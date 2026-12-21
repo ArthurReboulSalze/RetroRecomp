@@ -114,6 +114,12 @@ impl Menu {
         }
     }
 
+    /// A cascade shown open, for the offscreen pictures (preview.rs).
+    #[cfg(test)]
+    pub fn open(&mut self, index: usize) {
+        self.open_sub(index);
+    }
+
     fn open_sub(&mut self, index: usize) {
         if self.sub.as_ref().is_some_and(|(at, _)| *at == index) {
             return;

@@ -95,6 +95,19 @@ class PlayStationProfile(SystemProfile):
         from ..psx import claims_set
         return self.available() and claims_set(paths)
 
+    # Such a game was converted one exe per disc before 1.15.7: each disc alone as a game (earlier_exports), whose memory cards the
+    # new game's card is made from the first time it is delivered (psx_cards).
+    def earlier_games(self, path: Path, variant: str = '') -> tuple:
+        from ..disc_digests import remembered
+        from ..disc_zip import disc_path
+        from ..psx import read_input
+        with remembered():              # the digests a scan already took: known without reading the discs again
+            return read_input(disc_path(path)).earlier_games
+
+    def merge_earlier_saves(self, folder: Path, title: str, identity: str, parts) -> list:
+        from ..psx_cards import carry
+        return carry(folder, title, identity, [part.identity for part in parts])
+
     def identify_playlist(self, path: Path, selected_system: str | None):
         """A playlist of PlayStation discs: itself, its refusal (a listed disc that is missing or not a PlayStation one), or None."""
         from ..psx import recognise

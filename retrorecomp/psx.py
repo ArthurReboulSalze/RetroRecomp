@@ -167,12 +167,17 @@ class PsxInput:
     def serial(self) -> str | None:
         return self.discs[0].serial
 
+    @property
+    def earlier_games(self) -> tuple[str, ...]:
+        """Each disc alone as a game, in disc order (one exe per disc, as a conversion before 1.15.7 made of separate disc files): the
+        identities that link such exports to this game (earlier_exports, psx_cards). Empty for a game of one disc."""
+        return tuple(game_key((digest,)) for digest in self.disc_digests) if len(self.discs) > 1 else ()
+
     def metadata(self) -> dict:
         return {'name': self.path.name, 'path': str(self.path), 'sha256': self.sha256, 'size': self.size,
                 'format': self.discs[0].container, 'serial': self.serial, 'region': self.region,
                 'discs': [d.metadata() for d in self.discs],
-                # Each disc alone as a game (one exe per disc, as before 1.15.7): what links such an export to this game (psx_cards).
-                **({'disc_games': [game_key((digest,)) for digest in self.disc_digests]} if len(self.discs) > 1 else {})}
+                **({'disc_games': list(self.earlier_games)} if self.earlier_games else {})}
 
 
 def game_key(digests) -> str:

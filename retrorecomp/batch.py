@@ -64,6 +64,10 @@ class BatchItem:
     # The title a readable one replaced (gui_titles: the file's own name) and whether a readable one was looked for already.
     file_title: str = ""
     title_checked: bool = False
+    # The parts of this game exported as games of their own by an earlier conversion (earlier_exports: a PlayStation game converted
+    # one exe per disc before 1.15.7), their identities in order; and the row's choice for them: « Replace » takes disc 1's name.
+    earlier: tuple = ()
+    replace_earlier: bool = False
 
     @property
     def key(self) -> str:
@@ -504,11 +508,17 @@ class _OutputNames:
                 previous.stem.casefold().startswith(item.title.casefold() + ' (') or
                 previous.stem.casefold() == item.key.casefold())
 
-    def reserve(self, item: BatchItem, export_title: str | None = None) -> tuple[Path, list[Path]]:
+    def reserve(self, item: BatchItem, export_title: str | None = None, replacing=None) -> tuple[Path, list[Path]]:
+        """The exe's name and the earlier exes of the same game it replaces. `replacing` (earlier_exports.Earlier): an export of a part
+        of this game whose name the row's « Replace » takes, when the game has no export of its own yet."""
         base = executable_name(export_title or item.title)
         own_names = [path.name for path, identity in self.original if identity == item.sha256]
         target = None
+        if replacing is not None and not own_names and replacing.executable.name.casefold() not in self.reserved:
+            target = self.output / replacing.executable.name
         for name in sorted(own_names, key=lambda value: (value.casefold() != base.casefold(), value.casefold())):
+            if target is not None:
+                break
             preserved_edition = (export_title is None and
                 re.fullmatch(re.escape((base[:-4] if os.name == 'nt' else base)) + r' \([^)]*\)' + (r'\.exe' if os.name == 'nt' else ''), name))
             if (name == base or preserved_edition or
@@ -537,6 +547,22 @@ class _OutputNames:
         if succeeded:
             self.existing.add(target.name.casefold())
             self.owners[target.name.casefold()] = {identity}
+
+
+def _replacing(item: BatchItem, game_output: Path, emit):
+    """The export of disc 1 whose name the row's « Replace » takes (earlier_exports), or None: « Keep both », no such export, or one
+    that could not go to the Recycle Bin (said in the log: the new game then keeps its own name)."""
+    if not item.replace_earlier or not item.earlier:
+        return None
+    from . import earlier_exports
+    first = next(iter(earlier_exports.found(game_output, item.earlier[:1])), None)
+    if first is None:
+        return None
+    if not earlier_exports.replaceable(first, [game_output]):
+        emit(f'{item.title}: {first.executable.name} is kept (no Recycle Bin for it, or not a converter\'s own export): '
+             'the new game keeps its own name.')
+        return None
+    return first
 
 
 def _missing_hardware(report_path) -> dict:
@@ -807,6 +833,7 @@ class _Conversion:
 
     def publish(self):
         """The build takes the place of the game there, or waits for it to close (`pending`); the report is finished first."""
+        self.take_over_earlier()
         report, target, emit = self.report, self.target, self.emit
         temporary = self.reports / "published-executable.tmp"
         stage_build(report, self.executable, temporary)
@@ -856,6 +883,44 @@ class _Conversion:
             except OSError as exc:
                 emit(f"Ancien exécutable conservé : {previous_executable.name} : {exc}")
 
+    def take_over_earlier(self):
+        """« Replace » (earlier_exports): the export of disc 1 whose name this game takes goes to the Recycle Bin first (its exe, report
+        folder and settings; its saves stay). When it cannot go (in use), the game keeps a name of its own and nothing is replaced."""
+        from . import earlier_exports
+        self.replaced = None
+        replacing = next((part for part in earlier_exports.found(self.game_output, self.item.earlier)
+                          if part.executable.name.casefold() == self.target.name.casefold()), None)
+        if replacing is None:
+            return
+        if earlier_exports.retire(replacing, [self.game_output]):
+            self.replaced = replacing
+            self.emit(f'{self.item.title}: {replacing.executable.name} (disc {replacing.disc} alone) went to the Recycle Bin; '
+                      'the game takes its name. Its saves stay.')
+            return
+        suffix = 2
+        while (candidate := self.game_output / executable_name(self.item.title, suffix=f' ({suffix})')).exists():
+            suffix += 1
+        self.emit(f'{self.item.title}: {replacing.executable.name} could not go to the Recycle Bin (in use?): it is kept, and the game '
+                  f'is named {candidate.name}.')
+        self.target = candidate
+
+    def earlier_left(self):
+        """After the game is delivered: its disc exports still there (the window offers to remove them) and its saves made from theirs."""
+        from . import earlier_exports
+        item = self.item
+        if not item.earlier:
+            return
+        left = [part for part in earlier_exports.found(self.game_output, item.earlier) if part.executable != self.target]
+        for line in earlier_exports.carry_saves(self.system, self.game_output, item.title, item.sha256,
+                                                [*left, *([self.replaced] if getattr(self, 'replaced', None) else [])]):
+            self.emit(f'{item.title}: {line}')
+        if left:
+            self.result['earlier'] = [part.record() for part in left]
+            self.emit(f'{item.title}: also converted one exe per disc before: '
+                      + ', '.join(f'{part.executable.name} (disc {part.disc})' for part in left) + '.')
+        if getattr(self, 'replaced', None):
+            self.result['earlier_replaced'] = self.replaced.executable.name
+
     def record_receipt(self):
         """The receipt freshness compares at the next batch: the request, the stamps and the bytes published."""
         from .freshness import digest, feedback, request_parts
@@ -904,6 +969,7 @@ class _Conversion:
             self.result['missing_hardware'] = report['missing_hardware']
         if self.shared_used:
             self.result['shared_paths'] = self.shared_used
+        self.earlier_left()
         line = timings.describe(report.get('timings'))
         if line:
             emit(f'{item.title}: {line}')
@@ -1115,8 +1181,10 @@ def convert_batch(items: list[BatchItem], output: Path, *, cancel: Event | None 
                         system = get_profile(item.system)
                         if profile_for_path(item.path, item.selected_system or None).id != system.id:
                             raise ConversionError("La console de cette ROM a changé depuis son ajout au lot.")
-                        if read_source(system, item.path, item.variant).sha256 != item.sha256:
+                        reading = read_source(system, item.path, item.variant)
+                        if reading.sha256 != item.sha256:
                             raise ConversionError("La ROM a changé depuis son ajout au lot ; ajoute-la à nouveau.")
+                        item.earlier = tuple(getattr(reading, 'earlier_games', ()) or ())
                         if identity in seen:
                             result.update(status="duplicate", duplicate_of=seen[identity],
                                 message=f"Contenu ROM identique à « {seen[identity]} » malgré le nom différent.")
@@ -1145,7 +1213,8 @@ def convert_batch(items: list[BatchItem], output: Path, *, cancel: Event | None 
                                 seen[identity] = item.title
                                 emit(f"{item.title} : {result['message']}")
                             else:
-                                target, previous = names[system.id].reserve(item, variant_titles.get(index))
+                                replacing = _replacing(item, game_output, emit)
+                                target, previous = names[system.id].reserve(item, variant_titles.get(index), replacing)
                                 reports = names[system.id].report_folder(item, target)
                                 on_event("start", index, item.title)
                                 future = executor.submit(_convert_in_budget, jobs, index, item, len(items), system,

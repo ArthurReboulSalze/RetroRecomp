@@ -93,6 +93,8 @@ INTERFACE_MODULES = frozenset(('__init__', 'i18n',
                                'bios_tree',
                                # The ROM folder mapping (a front-end's folder names under one root) and its bridge requests.
                                'rom_folder_map', 'ui_bridge_roms',
+                               # The row's « Replace » / « Keep both » and the « Remove » after it, for the exes made one per disc.
+                               'ui_bridge_earlier',
                                # Front-end: the compiled games as a wall of box art (another view of Compiled Games).
                                'front_end', 'front_end_common',
                                # the multiplayer window's logic without an interface, shared by the bridge's services
@@ -134,6 +136,9 @@ INTERFACE_MODULES = frozenset(('__init__', 'i18n',
                                # A PlayStation game whose discs were once converted one per exe: its new card made from theirs
                                # at its first delivery (never over a card; the old ones only read). A save, never a game.
                                'psx_cards',
+                               # The exes made of a game's parts before they were one game (one exe per disc before 1.15.7): found,
+                               # « Replace » takes disc 1's name, « Remove » sends them to the Recycle Bin. Never into a game.
+                               'earlier_exports',
                                # The newest version an export is compatible with (the library only; reads the stamps).
                                'compatibility',
                                'report_schema',

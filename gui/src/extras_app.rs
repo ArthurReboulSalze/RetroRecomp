@@ -97,6 +97,8 @@ pub struct Extras {
     firmware: Vec<String>,
     /// What the last « Fetch the BIOS » did (copied, already there, failed), said in the ROM folders panel once the settings are saved.
     pub fetch_note: String,
+    /// The rows whose exes made one per disc were already asked about after a line (earlier.rs): never twice.
+    pub earlier_asked: std::collections::HashSet<String>,
 }
 
 impl Extras {
@@ -130,6 +132,7 @@ pub(crate) enum XPending {
     RomsOptions,
     RomsSaved(usize),
     RomsPaste,
+    EarlierRemove,
 }
 
 impl Ui {
@@ -354,6 +357,8 @@ impl App {
     pub(crate) fn extra_act(&mut self, act: XAct) {
         match act {
             XAct::Close => self.close_panel(),
+            XAct::EarlierReplace(replace) => self.earlier_replace(replace),
+            XAct::EarlierRemove(keys) => self.earlier_remove(keys),
             XAct::Open(address) => crate::local::open_page(address),
             XAct::Faq => self.request("open_faq", Json::Obj(Vec::new()), Pending::Ignore),
             XAct::Report => self.report(None, None),
@@ -517,6 +522,7 @@ impl App {
                 }
             }
             XPending::PatchSuggest => self.patch_suggested(answer),
+            XPending::EarlierRemove => self.earlier_removed(answer, error),
             XPending::PatchApply => {
                 if let Some(text) = answer.get("error").opt_str().filter(|text| !text.is_empty()).map(str::to_string).or(error) {
                     self.message(text);

@@ -1086,6 +1086,17 @@ STRINGS = {
     'delete_game_confirm': ('Delete', 'Supprimer'),
     'delete_game_busy': ('A game cannot be deleted while a conversion, an update or a scan is running.', 'Impossible de supprimer un jeu pendant une conversion, une mise à jour ou un scan.'),
     'delete_game_running': ('Close the game before deleting it.', 'Ferme le jeu avant de le supprimer.'),
+    # A game converted one exe per disc before its discs were one game (earlier.rs, ui_bridge_earlier.py). English only: the other
+    # languages follow once the lead has seen the pictures.
+    'earlier_exes': ('Old exes, one per disc', 'Old exes, one per disc'),
+    'earlier_keep_both': ('Keep both', 'Keep both'),
+    'earlier_replace': ("Replace disc 1's exe", "Replace disc 1's exe"),
+    'earlier_notice': ('These exes were made one per disc, before the discs became one game:\n{names}\n\nRemove them? They go to the Recycle Bin. Their saves stay.',
+                       'These exes were made one per disc, before the discs became one game:\n{names}\n\nRemove them? They go to the Recycle Bin. Their saves stay.'),
+    'earlier_remove': ('Remove', 'Remove'),
+    'earlier_keep': ('Keep', 'Keep'),
+    'earlier_no_trash': ('No Recycle Bin on that drive: the exes were kept.', 'No Recycle Bin on that drive: the exes were kept.'),
+    'earlier_kept': ('These exes stay (in use, or not made by Retro-Recomp):\n{names}', 'These exes stay (in use, or not made by Retro-Recomp):\n{names}'),
     'custom_settings': ('Custom settings', 'Réglages personnalisés'),
     'custom_settings_reset': ('Reset custom settings', 'Réinitialiser les réglages'),
     'custom_settings_reset_question': ('Replace this game’s custom settings with the system’s settings?', 'Remplacer les réglages personnalisés de ce jeu par ceux du système ?'),

@@ -1298,6 +1298,8 @@ impl App {
                         bridge.quit();
                     }
                     self.bridge = None;
+                } else {
+                    self.earlier_notice();
                 }
             }
             _ => {
@@ -1727,6 +1729,7 @@ impl App {
             }
         }
         items.extend(self.patch_items(info, one && free));
+        items.extend(crate::earlier::earlier_items(&self.ui, info, one && free));
         items.push(Item::Separator);
         items.push(command(ui.tr("open_rom_folder"), one, Action::OpenRomFolder));
         let executable = row.is_some_and(|row| !row.result.get("executable").str().is_empty());
