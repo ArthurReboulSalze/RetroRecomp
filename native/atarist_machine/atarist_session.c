@@ -649,6 +649,10 @@ RrStSession *rr_st_open(const RrStGame *game, char *error, size_t error_size) {
         snprintf(error, error_size, "invalid autostart program");
         return NULL;
     }
+    if (game->resolution && !INF_SetResolution(game->resolution, 0)) {
+        snprintf(error, error_size, "invalid screen resolution");
+        return NULL;
+    }
     retro_init();
     memset(&info, 0, sizeof info);
     info.path = game->disk_count > 1 ? VFS_PREFIX "\\game.m3u" : current->disk_paths[0];
