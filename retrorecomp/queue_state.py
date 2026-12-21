@@ -560,10 +560,11 @@ IDENT_FLAGS = ('title_checked', 'unknown', 'skipped')
 # 3 (1.15.7): a playlist of PlayStation discs is read whole (each disc checked, a disc in its own ZIP read): only `.m3u` is read again.
 # 4 (1.15.7): two CPS-1 sets refused until now are taken (Street Fighter II World and USA 910228, sf2ee and sf2ue): only `.zip` is
 #   read again.
-READING_REVISION = 4
+# 5 (1.15.7): an Amiga WHDLoad install on a hard-disk image (`.hdf`) is read (it was an unread format): only `.hdf` is read again.
+READING_REVISION = 5
 # An older revision whose difference touches a few kinds of file only: {number: the suffixes read again}. The other readings stay
 # good, so a large library on a network drive is not read whole for it. A revision that is not here is dropped whole.
-READ_AGAIN_SINCE = {1: ('.bin', '.rom', '.m3u', '.zip'), 2: ('.m3u', '.zip'), 3: ('.zip',)}
+READ_AGAIN_SINCE = {1: ('.bin', '.rom', '.m3u', '.zip', '.hdf'), 2: ('.m3u', '.zip', '.hdf'), 3: ('.zip', '.hdf'), 4: ('.hdf',)}
 # Written by a converter that saved its version in place of this number: the readings it made are those of revision 1.
 READING_OF_VERSION = {'1.15.6': 1}
 # Why such a file gives no game may change without it: it names other files (a playlist's discs, a sheet's tracks), or a tool that
