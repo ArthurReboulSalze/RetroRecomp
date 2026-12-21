@@ -341,6 +341,7 @@ static bool pack_raw_name(wchar_t *raw, size_t capacity, const wchar_t *path) {
  * S3): no kit writes one for it, and a packed file that reaches it is never taken for another state. */
 static bool rrhk_state_file_ex(const RrhkMachine *m, const wchar_t *path, bool load, bool behind) {
     static wchar_t raw[PACK_PATH];
+    if (!path || !path[0]) return false;             /* no name: refused, never a file in the current folder */
     pack_wait();                                     /* what F8 left to pack is whole first */
     if (!pack_raw_name(raw, sizeof raw / sizeof *raw, path) || (m->state_deferred && !load)) return m->state_file(path, load);
     if (!load) {

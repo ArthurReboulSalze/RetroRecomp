@@ -21,7 +21,9 @@
  *  12. an F8 file a 1.12.1 game left aside when it was killed (rrhk_hold_recover): given back, or no file when there was none (never a
  *      phantom quick state), and a hold that cannot be given back stays;
  *  13. a rename that fails at the close (.last is a folder): nothing saved, nothing left, the game closes;
- *  14. a close while a deferred load is on its way: no save, the waiting session kept.
+ *  14. a close while a deferred load is on its way: no save, the waiting session kept;
+ *  15. a machine that names its state file only once its game runs (the Game Boy): F8 writes that file in a run that never resumes
+ *      too; one that never names it is refused with the usual notice, and nothing is written in the current folder.
  * No ROM, no visible window, no sound device. Original RetroRecomp code: MIT. */
 #define SDL_MAIN_HANDLED
 #include <SDL.h>
@@ -72,6 +74,8 @@ static wchar_t deferred_path[1024];
 static bool push_quit_while_saving;
 static bool row_seen_offered, row_seen_on;
 static bool toggle_at_frame_1, skip_at_frame_1;
+static int named_at, press_f8_at;    /* the frame the state file has its name from (0: at once, -1: never); F8 pressed then */
+static char notice_seen[128];         /* the kit's notice three frames after that F8 */
 static int stop_after;               /* a run the kit does not stop (nothing offered): the machine ends it */
 static int crash_at, restart_at, fresh_child_at;   /* the machine stops by itself (a crash), resets (rrhk_stop), restarts its process */
 
@@ -109,7 +113,10 @@ static int read_state(const wchar_t *path, uint64_t *value) {
     return 0;
 }
 
-static bool state_path(wchar_t *path, size_t capacity) { return rr_wide_copy(path, capacity, STATE) == 0; }
+static bool state_path(wchar_t *path, size_t capacity) {
+    if (named_at < 0 || frames < named_at) return false;
+    return rr_wide_copy(path, capacity, STATE) == 0;
+}
 static bool state_ready(void) { return ready_when_closing; }
 static bool state_file(const wchar_t *path, bool load) {
     if (!load) { ++saves; return write_state(path, counter); }
@@ -137,6 +144,13 @@ static bool run_frame(uint16_t p1, uint16_t p2) {
     if (fresh_child_at && frames == fresh_child_at) { rrhk_resume_fresh_child(); return false; }   /* the Amiga's restart */
     if (frames == 1 && toggle_at_frame_1) rrhk_toggle_resume();
     if (frames == 1 && skip_at_frame_1) rrhk_resume_skip();
+    if (press_f8_at && frames == press_f8_at) {
+        SDL_Event key; SDL_zero(key);
+        key.type = SDL_KEYDOWN; key.key.state = SDL_PRESSED; key.key.keysym.scancode = SDL_SCANCODE_F8; key.key.keysym.sym = SDLK_F8;
+        SDL_PushEvent(&key);
+        key.type = SDL_KEYUP; key.key.state = SDL_RELEASED; SDL_PushEvent(&key);
+    }
+    if (press_f8_at && frames == press_f8_at + 3) snprintf(notice_seen, sizeof notice_seen, "%s", rrhk_ui()->status);
     if (rrhk_resume_offered()) row_seen_offered = true;
     if (rrhk_resume_on()) row_seen_on = true;
     if (deferred_op && --deferred_wait <= 0) {
@@ -411,6 +425,31 @@ int main(int argc, char **argv) {
         CHECK(run(&deferred, "3") == 0);                                /* the load asked at frame 2, served at frame 5 */
         CHECK(loads == 0 && saves == 0 && file_value(LAST) == 7373);
         deferred_op = 0; }
+
+    fprintf(stderr, "== scenario 15\n"); fflush(stderr);
+    /* 15. The state file named late or never, in a run that never resumes (a test process). */
+    {   static const wchar_t *const STRAY[] = {L".raw", L".tmp", L".last", L".shot"};
+        for (int i = 0; i < 4; ++i) rr_remove(STRAY[i]);
+        rr_remove(STATE);
+        set_env("RETRO_RECOMP_TESTING", "1");
+        stop_after = 15; press_f8_at = 8; named_at = 3;
+        CHECK(run(&machine, "") == 0);
+        CHECK(!row_seen_offered && saves == 1 && file_value(STATE) == 8);     /* served before frame 9 */
+        rr_remove(STATE);
+        named_at = -1;
+        CHECK(run(&machine, "") == 0);
+        CHECK(saves == 0 && !rr_exists(STATE) && !strcmp(notice_seen, "Cannot save game state"));
+        set_env("RETRO_RECOMP_TESTING", "");
+        CHECK(run(&machine, "") == 0 && saves == 0 && !row_seen_offered);     /* the same in a player's run */
+        for (int i = 0; i < 4; ++i) { CHECK(!rr_exists(STRAY[i])); rr_remove(STRAY[i]); }
+        /* a player's run resumes from a file named late, and the restart that asked a fresh start is not forgotten meanwhile */
+        stop_after = 0; press_f8_at = 0; named_at = 3;
+        rr_remove(LAST);
+        CHECK(run(&machine, "20") == 0 && rr_exists(LAST));
+        CHECK(run(&machine, "20") == 0 && loads == 1);
+        set_env("RETRORECOMP_RESUME_FRESH", "1");
+        CHECK(run(&machine, "20") == 0 && loads == 0);
+        named_at = 0; }
     set_env("RETRORECOMP_HOST_RESUME_QUIT", "");
     rr_remove(STATE); rr_remove(LAST); rr_remove(ASIDE); rr_remove(TMP);
     printf("%d checks, %d failures\n", checks, failures);

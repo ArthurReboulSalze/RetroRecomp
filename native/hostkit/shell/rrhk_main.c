@@ -378,6 +378,14 @@ static bool open_picture_any(RrhkRun *r, const RrhkMachine *m, int open_w, int o
 
 static void resume_open(RrhkRun *r);      /* rrhk_resume.inc: « Resume last session » */
 
+/* The game's quick state file, asked until the machine names it: most do at open, the Game Boy once its game runs. false: no name
+ * yet, so nothing may be written or read (an empty name would give « .raw » and « .tmp » in the current folder). */
+static bool state_path_known(RrhkRun *r) {
+    const RrhkMachine *m = r->machine;
+    if (!r->state_path[0] && m->state_path && !m->state_path(r->state_path, 32768)) r->state_path[0] = 0;
+    return r->state_path[0] != 0;
+}
+
 static bool open_run(const RrhkMachine *m, const char *title, int scale) {
     RrhkRun *r = &run;
     memset(r, 0, sizeof *r);
@@ -436,7 +444,7 @@ static bool open_run(const RrhkMachine *m, const char *title, int scale) {
      * is the 60 Hz wait, which made the host kit's self-tests most of the suite's time. Never read outside a test run. */
     const char *test_unpaced = r->test_frames ? getenv("RETRORECOMP_HOST_TEST_UNPACED") : NULL;
     r->unpaced_test = test_unpaced && test_unpaced[0] == '1';
-    if (m->state_path) m->state_path(r->state_path, 32768);
+    state_path_known(r);
     if (scale < 1) scale = 3;
     rrhk_sync_load(r->test_frames != 0);     /* 1.7.7 (D30): before the renderer, whose driver Variable refresh chooses */
     snprintf(r->caption, sizeof(r->caption), "%s | %s", title, m->native_caption ? m->native_caption : "Native code");
@@ -676,7 +684,7 @@ static bool begin_frame(RrhkRun *r) {
     if (fast != r->fast) { r->fast = fast; r->fast_shown = 0; r->next = now_ticks(); rrhk_audio_pause_output(r); }
     if (r->pending_state && m->state_ready()) {
         bool load = r->pending_state == 2;
-        bool ok = rrhk_state_file_ex(m, r->state_path, load, !load);      /* a large F8 state packs behind the game (review S4) */
+        bool ok = state_path_known(r) && rrhk_state_file_ex(m, r->state_path, load, !load);      /* a large F8 state packs behind the game (review S4) */
         r->pending_state = 0;
         if (m->state_deferred) {
             /* The machine services the request at its own safe boundary and reports with rrhk_state_done. */

@@ -76,9 +76,12 @@ static void resume_key(const wchar_t *state_path) {
 }
 
 /* Whether this run resumes, once the machine names its state file (at open, or after its first frames for a machine whose
- * file is named by its running game: the Game Boy). */
+ * file is named by its running game: the Game Boy). The name is asked in every run, one that never resumes and a match included:
+ * F8, F9 and the save menu need it too, and a restart's mark below waits for it. */
 static void resume_setup(RrhkRun *r) {
     const RrhkMachine *m = r->machine;
+    resume.retry = !r->state_path[0] && m->state_path && m->state_file;
+    if (resume.retry) return;
     const char *testing = getenv("RETRO_RECOMP_TESTING"), *refused = getenv("RETRORECOMP_NO_RESUME");
     const bool may = m->resume && m->state_file && !r->test_frames && !rrhk_session_on && !(testing && *testing) &&
                      !(refused && *refused) && !(m->unattended && m->unattended());
@@ -86,7 +89,6 @@ static void resume_setup(RrhkRun *r) {
     const bool fresh = resume_restart_pending || (fresh_env && *fresh_env);
     resume_restart_pending = false;
     if (fresh_env && *fresh_env) resume_env("");        /* this run only: a game it starts in turn resumes as usual */
-    resume.retry = may && !r->state_path[0] && m->state_path;
     resume.offered = may && r->state_path[0];
     /* A network match commits the host's saves when it ends: a last session from before it would roll them back. */
     const bool match = m->resume && m->state_file && r->state_path[0] && rrhk_session_on;
@@ -167,7 +169,7 @@ static void resume_loaded(RrhkRun *r) {
 /* The load at start: once, after the first frames, out of the menus, at the machine's safe boundary. */
 static void resume_start(RrhkRun *r) {
     const RrhkMachine *m = r->machine;
-    if (resume.retry && !resume.closing && m->state_path(r->state_path, 32768) && r->state_path[0]) resume_setup(r);
+    if (resume.retry && !resume.closing && state_path_known(r)) resume_setup(r);
     if (!resume.load_due || resume.inflight || rrhk.menu || r->pending_state || r->frame < RESUME_FIRST_FRAMES ||
         !m->state_ready())
         return;
