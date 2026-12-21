@@ -988,6 +988,7 @@ INPUTS = _resolve({
         'retrorecomp.a1200_knowledge',
         'retrorecomp.amiga_kickstart',
         'retrorecomp.amiga_knowledge',
+        'retrorecomp.amiga_hdf',
         'retrorecomp.amiga_lha',
         'retrorecomp.amiga_vamiga',
         'retrorecomp.amiga_vamiga_display',
