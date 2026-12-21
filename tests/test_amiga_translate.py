@@ -1,7 +1,6 @@
-"""The Amiga's translator of 68000 forms, on text (no ROM; one check compiles a small C++ function when a compiler is there). What it translates is
+"""The Amiga's translator of 68000 forms, on text (no ROM; two checks compile a small C++ program with the project's toolchain). What it translates is
 proved elsewhere: tools/amiga_vector_selftest.py runs every translated opcode against Moira's handler, and each conversion compares every frame with
 the fresh reference."""
-import shutil
 import subprocess
 import tempfile
 import unittest
@@ -11,6 +10,23 @@ from retrorecomp import amiga_vamiga
 
 from retrorecomp import amiga_translate as translate
 from retrorecomp.amiga_translate import AI, AL, AN, BYTE, DI, DN, IM, IP, IX, LONG, PD, PI, WORD
+
+
+def run_cpp(test, program):
+    """Builds `program` (C++17) with the project's toolchain, as tests/test_amiga_resload.py does, runs it and gives its output."""
+    from retrorecomp.core import toolchain
+    from retrorecomp.platforms import build_executable, cmake_target_args
+    with tempfile.TemporaryDirectory(prefix='rr-amiga-kick-') as folder:
+        project = Path(folder)
+        (project / 'check.cpp').write_text(program, encoding='utf-8')
+        (project / 'CMakeLists.txt').write_text('cmake_minimum_required(VERSION 3.20)\nproject(KickChecks LANGUAGES CXX)\n'
+                                                'set(CMAKE_CXX_STANDARD 17)\nadd_executable(kick-checks check.cpp)\n', encoding='utf-8')
+        cmake, generator = toolchain()
+        for command in ([str(cmake), '-S', str(project), '-B', str(project / 'build'), '-G', generator, *cmake_target_args()],
+                        [str(cmake), '--build', str(project / 'build'), '--config', 'Release']):
+            built = subprocess.run(command, capture_output=True, text=True)
+            test.assertEqual(built.returncode, 0, built.stdout + built.stderr)
+        return subprocess.run([str(build_executable(project / 'build', 'kick-checks'))], check=True, capture_output=True, text=True).stdout
 
 
 class TranslateTest(unittest.TestCase):
@@ -124,7 +140,6 @@ class TranslateTest(unittest.TestCase):
         loop = [new for rel, _, new in amiga_vamiga.REPLACEMENTS if rel.endswith('Moira.cpp') and 'rrAt' in new]
         self.assertEqual(len(loop), 2)                                                                 # the fast and the slow path
 
-    @unittest.skipUnless(shutil.which('c++'), 'no C++ compiler')
     def test_the_return_address_of_a_kickstart_jsr(self):
         header = next(new for rel, _, new in amiga_vamiga.REPLACEMENTS if rel.endswith('Moira.h') and 'rr_moira_kick_return' in new)
         function = header[header.index('extern u32 rr_moira_kick_low'):header.index('class Moira')]
@@ -141,14 +156,9 @@ class TranslateTest(unittest.TestCase):
                    '           rr_moira_kick_return(0x001234, 0x002000),\n'                    # a RAM JSR: as it is
                    '           rr_moira_kick_return(0xFE4470, 0x01001000));\n'                 # 24 bits: chip RAM
                    '    return 0;\n}\n')
-        with tempfile.TemporaryDirectory() as folder:
-            source, binary = Path(folder) / 'kick.cpp', Path(folder) / 'kick'
-            source.write_text(program, encoding='utf-8')
-            subprocess.run(['c++', '-std=c++17', '-o', str(binary), str(source)], check=True, capture_output=True)
-            out = subprocess.run([str(binary)], check=True, capture_output=True, text=True).stdout.split()
+        out = run_cpp(self, program).split()
         self.assertEqual(out, ['fe4470', 'c24470', 'c24470', 'fe4470', 'fe4470', '001234', 'c24470'])
 
-    @unittest.skipUnless(shutil.which('c++'), 'no C++ compiler')
     def test_only_a_256_kib_kickstart_is_redirected(self):
         # The session sets the window from the Kickstart's size: a 256 KiB image (1.x) is redirected; a 512 KiB one (3.1, which the
         # slaves of Spot, Jouster 3 and Super Loopz load themselves with resload_LoadKick) keeps its ROM return addresses, as before.
@@ -170,11 +180,7 @@ class TranslateTest(unittest.TestCase):
                    '        printf("%x %06x %06x %06x\\n", rr_moira_kick_size, rr_moira_kick_low,\n'
                    '               rr_moira_kick_return(0xFE4470, 0x001000), rr_moira_kick_return(0xF84470, 0x001000));\n'
                    '    }\n    return 0;\n}\n')
-        with tempfile.TemporaryDirectory() as folder:
-            source, binary = Path(folder) / 'window.cpp', Path(folder) / 'window'
-            source.write_text(program, encoding='utf-8')
-            subprocess.run(['c++', '-std=c++17', '-o', str(binary), str(source)], check=True, capture_output=True)
-            out = subprocess.run([str(binary)], check=True, capture_output=True, text=True).stdout.splitlines()
+        out = run_cpp(self, program).splitlines()
         self.assertEqual(out, ['40000 fc0000 c24470 f84470',               # Kickstart 1.x: the copy's address
                                '0 000000 fe4470 f84470',                   # Kickstart 3.1: as it was
                                '0 000000 fe4470 f84470'])                  # no Kickstart: as it was

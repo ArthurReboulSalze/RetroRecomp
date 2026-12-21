@@ -733,7 +733,7 @@ int rr_resload_load_slave_kickstart(RrResload *r) {
    - a folder shows the spelling of its name that sorts first when several files spell it differently;
    - dates are the fixed start time of Control TIME_GET, protection bits are 0 (all allowed), no comment, no owner;
    - a file's fib_NumBlocks is its size in 512-byte blocks, rounded up; a folder's size and blocks are 0;
-   - the data folder itself is "" and examines as a folder with an empty name;
+   - the data folder itself is "" and examines as the root of a volume named « WHDLoad » (ST_ROOT), as WHDLoad 20.1 answers;
    - Examine and ExNext failures return their error without ending the program, with or without WHDLF_NoError (the
      autodoc says "only returns on success" of ListFiles alone), and Examine does not require WHDLF_Examine. */
 
