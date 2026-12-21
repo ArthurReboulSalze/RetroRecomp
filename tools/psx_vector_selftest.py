@@ -39,7 +39,8 @@ GTE_RECORD = struct.Struct('<129I')             # 64 inputs, the command, 64 out
 GTE_NO_COMMAND = 0xFFFFFFFF
 STEP_SPACING = 8                                # addresses of the steps: never consecutive, so each is one instruction
 MODEL_STATEMENT = ('SingleStepTests/r3000 is generated from ares\'s interpreter (a model of the R3000, MIT), not from hardware, and holds no '
-                   'COP0 or GTE instruction. The GTE vectors (JaCzekanski/ps1-tests, MIT) hold values its author recorded from a console. '
+                   'COP0 or GTE instruction. The GTE vectors (JaCzekanski/ps1-tests, MIT) hold values its author recorded from a console; '
+                   'since 1.15.7 each also runs as its COP2 instruction (commands, MTC2/CTC2, MFC2/CFC2) on the interpreter and the native steps. '
                    'Independent CPU evidence against one other implementation; nothing about hardware fidelity, gameplay or latency.')
 _ENTRY = re.compile(r'\.input\s*=\s*\{(.*?)\},\s*\.opcode\s*=\s*(0x[0-9a-fA-F]+)\s*,[^\n]*\n\s*\.output\s*=\s*\{(.*?)\}', re.S)
 _VALUE = re.compile(r'^\s*(0x[0-9a-fA-F]+)\s*,', re.M)
@@ -71,6 +72,15 @@ def opcodes_of(path: Path) -> list[int]:
     return out
 
 
+def cop2_words(records) -> list[int]:
+    """The COP2 instructions the GTE vectors run through the CPU (psx_vectors.c run_gte_cpu): each command, and MTC2/CTC2 from r1
+    and MFC2/CFC2 into r2 for every register."""
+    words = [0x4A000000 | (opcode & 0x01FFFFFF) for _, opcode, _ in records if opcode != GTE_NO_COMMAND]
+    for rs, rt in ((4, 1), (6, 1), (0, 2), (2, 2)):          # MTC2, CTC2, MFC2, CFC2
+        words += [0x48000000 | rs << 21 | rt << 16 | rd << 11 for rd in range(32)]
+    return words
+
+
 def step_pairs(opcodes) -> dict[int, int]:
     """Word -> the address of its one-instruction step, in the order first seen."""
     pairs: dict[int, int] = {}
@@ -81,7 +91,8 @@ def step_pairs(opcodes) -> dict[int, int]:
 
 def parse_log(text: str) -> dict:
     """The JSON lines of the checks program, as totals per path and file, the failures shown and the GTE result."""
-    report = {'interpreter': {}, 'native': {}, 'failures': [], 'gte': None, 'gte_failures': []}
+    report = {'interpreter': {}, 'native': {}, 'failures': [], 'gte': None, 'gte_failures': [], 'gte_cop2': {},
+              'gte_cop2_failures': []}
     for line in text.splitlines():
         if not line.startswith('{'):
             continue
@@ -94,7 +105,16 @@ def parse_log(text: str) -> dict:
             report['gte'] = row['gte']
         elif 'gte_failure' in row:
             report['gte_failures'].append(row)
+        elif 'gte_cop2' in row:
+            report['gte_cop2'][row['gte_cop2']['path']] = {k: row['gte_cop2'][k] for k in ('commands', 'transfers', 'without_step')}
+        elif 'gte_cop2_failure' in row:
+            report['gte_cop2_failures'].append(row)
     return report
+
+
+def cop2_failed(row: dict) -> int:
+    """Failed GTE vectors of one CPU path, commands and transfers together, plus those that found no step."""
+    return sum(row[k]['total'] - row[k]['passed'] for k in ('commands', 'transfers')) + row.get('without_step', 0)
 
 
 def summarise(files: dict) -> dict:
@@ -122,6 +142,12 @@ def regressions(report: dict, baseline: dict) -> list[str]:
     gte, old = report.get('gte') or {}, baseline.get('gte') or {}
     if gte.get('total', 0) - gte.get('passed', 0) > old.get('total', 0) - old.get('passed', 0):
         out.append(f"GTE: {gte.get('total', 0) - gte.get('passed', 0)} failures, {old.get('total', 0) - old.get('passed', 0)} in the baseline")
+    for path, row in (report.get('gte_cop2') or {}).items():
+        before = (baseline.get('gte_cop2') or {}).get(path)
+        if before is None:
+            out.append(f'GTE through COP2 ({path}): not in the baseline')
+        elif cop2_failed(row) > cop2_failed(before):
+            out.append(f'GTE through COP2 ({path}): {cop2_failed(row)} failures, {cop2_failed(before)} in the baseline')
     return out
 
 
@@ -158,12 +184,12 @@ def build(folder: Path, work: Path, emit=print) -> dict:
     project.mkdir(parents=True, exist_ok=True)
     names = [name for name, _, _ in corpus.FILES]
     words = [w for name in names for w in opcodes_of(corpus.r3000_folder(folder) / (name + corpus.SUFFIX))]
-    pairs = step_pairs(words)
+    records = gte_records(corpus.gte_file(folder).read_text(encoding='utf-8'))
+    pairs = step_pairs(words + cop2_words(records))
     observed = {(address, word): psx_native.Observed(1, False) for word, address in pairs.items()}
     summary = psx_native.write(tree / 'mednafen' / 'psx' / 'cpu.c', observed, project)
     (project / 'steps.txt').write_text(''.join(f'{w:08x} {a:x}\n' for w, a in pairs.items()), encoding='ascii', newline='\n')
     (project / 'files.txt').write_text(''.join(n + '\n' for n in names), encoding='ascii', newline='\n')
-    records = gte_records(corpus.gte_file(folder).read_text(encoding='utf-8'))
     (project / 'gte.bin').write_bytes(b''.join(GTE_RECORD.pack(*before, opcode, *after) for before, opcode, after in records))
     (project / 'CMakeLists.txt').write_text(cmake_project(ROOT / 'native' / 'psx_vector_checks', tree, summary['sources']),
                                             encoding='utf-8', newline='\n')
@@ -231,8 +257,10 @@ def check_the_check(built: dict, folder: Path, work: Path) -> dict:
     result = parse_log(completed.stdout)
     seen = {path: result[path][name]['total'] - result[path][name]['passed'] for path in ('interpreter', 'native')}
     gte_seen = result['gte']['total'] - result['gte']['passed']
-    return {'corrupted_vectors': 5, 'seen': seen, 'gte_corrupted': 1, 'gte_seen': gte_seen,
-            'detected': seen == {'interpreter': 5, 'native': 5} and gte_seen == 1}
+    cop2_seen = {path: cop2_failed(row) for path, row in result['gte_cop2'].items()}
+    return {'corrupted_vectors': 5, 'seen': seen, 'gte_corrupted': 1, 'gte_seen': gte_seen, 'gte_cop2_seen': cop2_seen,
+            'detected': seen == {'interpreter': 5, 'native': 5} and gte_seen == 1
+                        and cop2_seen == {'interpreter': 1, 'native': 1}}
 
 
 def main() -> int:
@@ -267,7 +295,8 @@ def main() -> int:
               'steps': {k: built['steps'][k] for k in ('steps', 'instructions', 'handler_digest')}, **results,
               'totals': {path: summarise(results[path]) for path in ('interpreter', 'native')}}
     (args.work / 'report.json').write_text(json.dumps(report, indent=1), encoding='utf-8')
-    print(json.dumps({'totals': report['totals'], 'gte': {k: results['gte'][k] for k in ('total', 'passed')} if results['gte'] else None}))
+    print(json.dumps({'totals': report['totals'], 'gte': {k: results['gte'][k] for k in ('total', 'passed')} if results['gte'] else None,
+                      'gte_cop2': results['gte_cop2']}))
     if args.baseline:
         if not args.baseline.is_file():
             args.baseline.write_text(json.dumps(report, indent=1), encoding='utf-8')
