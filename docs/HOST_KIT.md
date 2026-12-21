@@ -1117,7 +1117,12 @@ X68000 too, without asking again**.
     Gear, Mega Drive, Super Nintendo and others), an X68000's disks, a computer's files, and a load writes them. So `.last`
     exists only while the session before ended with its own save: it is **consumed when it loads**, and **any start that does
     not load it removes it** (the row off, for example in another profile; a network match, which commits the host's saves; a
-    restart). A session that ends without its save (a crash, a kill, the bound, a failed write) leaves nothing to resume, and
+    restart). One exception: a start that does not offer the row (the runs of « Never in » below but a match, a build without
+    states) keeps the waiting file, which is the player's, and since 1.15.7 leaves `<last>.save` beside it: the hash of the game's
+    save as that start found it (`session_save`, the image a match carries; the first such run's stays). The next start that would
+    resume compares it with the save it finds: the same, the session loads; written since, `.last` is set aside as `.last.old` and
+    the game starts from the newer save (the log says so). Nothing is compared when no such run came between. A game whose image
+    holds the time (a clock in its save memory) loses the waiting session to such a run, never its save. A session that ends without its save (a crash, a kill, the bound, a failed write) leaves nothing to resume, and
     the next start begins from the saves as they are.
   * **A restart starts fresh and writes nothing** (review B2). The kit's own reopen (`rrhk_stop`: the Master System's reset)
     and a machine that runs itself again (`rrhk_resume_fresh_child`: the Amiga's and the Atari ST's restart, a Neo Geo
@@ -1133,7 +1138,8 @@ X68000 too, without asking again**.
     System and Game Gear offer it only where their runtime serves a state: the banked engine, not the « functions » one, not
     the reference interpreter (`SMSRECOMP_REFERENCE`), not two Game Gears linked by the environment's switch.
   * **The special cases.**
-    * **Game Boy and Game Boy Color:** the adapter names the slot-1 file (`state_path`) and reads and writes any other path
+    * **Game Boy and Game Boy Color:** the adapter names the slot-1 file (`state_path`) once the game runs; the kit asks until it
+      has the name, in every run (F8, F9 and the save menu need it too: without a name they are refused, and nothing is written). It reads and writes any other path
       with the runtime's file functions, with the slot's resets after a load.
     * **Master System and Game Gear:** the runtime saves and loads the path it is given (`smsrecomp_state_file_now`, since 1.15.7), at the same instruction
       boundary as F8 and F9: the F8 file is never touched. Until 1.12.1 the adapter renamed it aside around the request; a file a killed game left

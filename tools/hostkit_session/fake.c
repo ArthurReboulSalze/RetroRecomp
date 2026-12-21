@@ -275,7 +275,12 @@ static bool run_frame(uint16_t p1, uint16_t p2) {
     return true;
 }
 
-static bool quick_path(wchar_t *path, size_t capacity) { swprintf(path, capacity, L"session-fake.state"); return true; }
+static bool late_path;               /* the state file has its name from the third frame (the Game Boy) */
+static bool quick_path(wchar_t *path, size_t capacity) {
+    if (late_path && state.frames < 3) return false;
+    swprintf(path, capacity, L"session-fake.state");
+    return true;
+}
 static bool quick_ready(void) { return true; }
 static bool quick_file(const wchar_t *path, bool load) { (void)path; (void)load; ++quick_calls; return true; }
 
@@ -491,6 +496,8 @@ int main(int argc, char **argv) {
     if (hub_pages && *hub_pages == '1') { machine.page = &dip_page; machine.page2 = &test_page; }
     const char *shots = getenv("SESSION_FAKE_HUB_SHOT");
     if (shots) snprintf(hub_shot, sizeof hub_shot, "%s", shots);
+    const char *late = getenv("SESSION_FAKE_LATE_PATH");
+    late_path = late && *late == '1';
     const char *own_loop = getenv("SESSION_FAKE_DRIVEN");
     driven = own_loop && *own_loop == '1';
     int status = 0;

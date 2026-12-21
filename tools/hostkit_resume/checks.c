@@ -23,7 +23,9 @@
  *  13. a rename that fails at the close (.last is a folder): nothing saved, nothing left, the game closes;
  *  14. a close while a deferred load is on its way: no save, the waiting session kept;
  *  15. a machine that names its state file only once its game runs (the Game Boy): F8 writes that file in a run that never resumes
- *      too; one that never names it is refused with the usual notice, and nothing is written in the current folder.
+ *      too; one that never names it is refused with the usual notice, and nothing is written in the current folder;
+ *  16. a run that never resumes keeps a waiting last session, which loads at the next start; when the game wrote its save in such a
+ *      run, that session is set aside and the newer save kept (the first such run's mark stands, whatever the number of runs).
  * No ROM, no visible window, no sound device. Original RetroRecomp code: MIT. */
 #define SDL_MAIN_HANDLED
 #include <SDL.h>
@@ -75,6 +77,7 @@ static bool push_quit_while_saving;
 static bool row_seen_offered, row_seen_on;
 static bool toggle_at_frame_1, skip_at_frame_1;
 static int named_at, press_f8_at;    /* the frame the state file has its name from (0: at once, -1: never); F8 pressed then */
+static uint8_t battery[16];           /* the cartridge's save, kept from a run to the next as its file is */
 static char notice_seen[128];         /* the kit's notice three frames after that F8 */
 static int stop_after;               /* a run the kit does not stop (nothing offered): the machine ends it */
 static int crash_at, restart_at, fresh_child_at;   /* the machine stops by itself (a crash), resets (rrhk_stop), restarts its process */
@@ -131,6 +134,10 @@ static bool deferred_file(const wchar_t *path, bool load) {
     deferred_wait = 3;                 /* a few frames, as an instruction boundary may take */
     rr_wide_copy(deferred_path, 1024, path);
     return true;
+}
+static size_t battery_save(void *out, size_t capacity) {
+    if (out && capacity >= sizeof battery) memcpy(out, battery, sizeof battery);
+    return sizeof battery;
 }
 static bool resume_allowed(const wchar_t *last) { (void)last; return allow_resume; }
 static bool unattended(void) { return unattended_now; }
@@ -450,6 +457,35 @@ int main(int argc, char **argv) {
         set_env("RETRORECOMP_RESUME_FRESH", "1");
         CHECK(run(&machine, "20") == 0 && loads == 0);
         named_at = 0; }
+
+    fprintf(stderr, "== scenario 16\n"); fflush(stderr);
+    /* 16. A last session waiting through runs that never resume, the game's save written in one of them or not. */
+    {   static const wchar_t *const MARK = L"resume-test.rrstate.last.save";
+        machine.session_save = battery_save;
+        for (int late = 0; late < 2; ++late) {                            /* the state file named at open, then late (the Game Boy) */
+            named_at = late ? 3 : 0;
+            rr_remove(LAST); rr_remove(ASIDE);
+            CHECK(run(&machine, "20") == 0 && rr_exists(LAST) && !rr_exists(MARK));
+            const uint64_t waiting = file_value(LAST);
+            stop_after = 15;
+            set_env("RETRO_RECOMP_TESTING", "1");
+            CHECK(run(&machine, "") == 0 && file_value(LAST) == waiting && rr_exists(MARK));
+            set_env("RETRO_RECOMP_TESTING", "");
+            stop_after = 0;
+            CHECK(run(&machine, "20") == 0 && loads == 1 && loaded_from == waiting && !rr_exists(MARK));    /* the save as it was */
+            const uint64_t older = file_value(LAST);
+            stop_after = 15;
+            set_env("RETRORECOMP_NO_RESUME", "1");
+            CHECK(run(&machine, "") == 0);
+            battery[3] ^= 0x55;                                          /* that run wrote the save */
+            CHECK(run(&machine, "") == 0 && file_value(LAST) == older);     /* another one: the first mark stands */
+            set_env("RETRORECOMP_NO_RESUME", "");
+            stop_after = 0;
+            CHECK(run(&machine, "20") == 0 && loads == 0 && file_value(ASIDE) == older && !rr_exists(MARK));
+            CHECK(file_value(LAST) == counter);                          /* this session's own, at its close */
+            battery[3] ^= 0x55;                                          /* a player's own runs compare nothing: their saves move */
+            CHECK(run(&machine, "20") == 0 && loads == 1); }
+        machine.session_save = NULL; named_at = 0; rr_remove(MARK); }
     set_env("RETRORECOMP_HOST_RESUME_QUIT", "");
     rr_remove(STATE); rr_remove(LAST); rr_remove(ASIDE); rr_remove(TMP);
     printf("%d checks, %d failures\n", checks, failures);

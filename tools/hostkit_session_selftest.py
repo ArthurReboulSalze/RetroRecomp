@@ -164,7 +164,8 @@ class Game:
                  restart_at: int = 0, chat_at: int = 0, load_at: int = 0, driven: bool = False, sticks: bool = False,
                  save: int | None = None, option_at: int = 0, keys: bool = False, pass_at: int = 0, pass_tile: bool = False,
                  link: bool = False, look: int = 0, guns: int = 0, gun_menu: bool = False, gun_pad: bool = False, pad_held: bool = False, pad_keys: Path | None = None, own_option: bool = False,
-                 image: bool = False, precision: int | None = None, precision_at: int = 0, hub_at: int = 0, hub_shot: Path | None = None):
+                 image: bool = False, precision: int | None = None, precision_at: int = 0, hub_at: int = 0, hub_shot: Path | None = None,
+                 late_path: bool = False):
         # A session is never a hidden-window test run (the kit ignores the pipes there): session runs set no frame count and
         # end by STOP or a closed pipe; SDL's dummy drivers keep every window and sound device away.
         # The PC's own pads stay out of every scenario (the sticks one reads « centred: no pad here »): a pad switched on
@@ -232,6 +233,9 @@ class Game:
         if precision_at:
             env['SESSION_FAKE_PRECISION_AT'] = str(precision_at)
         env.pop('SESSION_FAKE_IMAGE', None)
+        env.pop('SESSION_FAKE_LATE_PATH', None)
+        if late_path:
+            env['SESSION_FAKE_LATE_PATH'] = '1'
         for name in ('SESSION_FAKE_HUB_AT', 'SESSION_FAKE_HUB_PAGES', 'SESSION_FAKE_HUB_SHOT'):
             env.pop(name, None)
         if hub_at:                                      # F2's tiles at their fullest (D67), a machine with two pages of its own
@@ -568,6 +572,22 @@ def scenarios(executable: Path, out: Path) -> list[str]:
     seconds = time.perf_counter() - started
     assert ENDING_MS / 1000 <= seconds, seconds
     passed.append(f'converter gone: message shown, closed by itself in {seconds:.1f} s')
+
+    # 7c. A match removes a waiting last session (HOST_KIT D38: the host's save is written at the end), on a machine that names its
+    # state file at open and on one that names it once its game runs (the Game Boy).
+    for late_path in (False, True):
+        waiting = out / 'session-fake.state.last'
+        waiting.write_bytes(b'a last session')
+        game = Game(executable, out, late_path=late_path)
+        setup(game)
+        history = []
+        for frame in range(8):
+            live_frame(game, frame, (0, *remote(frame)), history)
+        stop(game)
+        code, result, text = game.finish()
+        assert code == 0 and int(result['frames']) == 8, (code, result, text)
+        assert 'last session removed: a network match' in text and not waiting.exists(), text
+    passed.append('a match removes a waiting last session, its file named at open or late')
 
     # 8b. A menu opened by the player asks everyone to pause; closing it while paused is reported, and the game resumes. The menu is the
     # F1 page (D66), drawn during the pause: it names what this player may press, the host or a guest.
