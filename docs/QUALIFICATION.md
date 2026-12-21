@@ -76,7 +76,7 @@ machine's status is never a threshold of this bar: leaving the experimental stat
 | MSX2 | supported | `█████████░` 90 % | ✅ 12 · 🟡 3 · ❔ 0 |
 | MSX2+ | supported | `█████████░` 91 % | ✅ 13 · 🟡 3 · ❔ 0 |
 | Commodore Amiga 1200 | supported | `████████░░` 84 % | ✅ 11 · 🟡 5 · ❔ 0 |
-| ZX Spectrum | supported | `█████████░` 89 % | ✅ 11 · 🟡 3 · ❔ 0 |
+| ZX Spectrum | supported | `██████████` 96 % | ✅ 13 · 🟡 1 · ❔ 0 |
 | PC Engine CD / TurboGrafx-CD | supported | `█████████░` 93 % | ✅ 13 · 🟡 2 · ❔ 0 |
 | SG-1000 | supported | `██████████` 96 % | ✅ 13 · 🟡 1 · ❔ 0 |
 | Game Boy Color | supported | `████████░░` 84 % | ✅ 11 · 🟡 5 · ❔ 0 |
@@ -107,8 +107,8 @@ machine's status is never a threshold of this bar: leaving the experimental stat
 | G5 Delivered file | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ❔ | ✅ |
 | G6 States | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | 🟡 | 🟡 | ✅ | ❔ | ✅ |
 | G7 Saves | ➖ | ➖ | ✅ | ✅ | ✅ | ✅ | ✅ | ➖ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ➖ | ✅ | ➖ | ✅ | ➖ | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | ➖ | ❔ | 🟡 |
-| G8 Liveness | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ❔ | ✅ |
-| G9 Route depth | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ❔ | 🟡 |
+| G8 Liveness | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ❔ | ✅ |
+| G9 Route depth | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ❔ | 🟡 |
 | G10 CPU vectors | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | 🟡 | 🟡 | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | 🟡 | 🟡 | ✅ | ✅ | ✅ | ✅ | ❔ | ✅ |
 | G11 Hardware proof | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | ❔ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | ❔ | 🟡 |
 | G12 Panel | ✅ | 🟡 | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ❔ | ✅ |
@@ -137,8 +137,8 @@ psx = Sony PlayStation, msx = MSX, msx2 = MSX2, msx2plus = MSX2+, zxs = ZX Spect
 | G5 | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | ? | Y |
 | G6 | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | P | P | Y | ? | Y |
 | G7 | - | - | Y | Y | Y | Y | Y | - | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | Y | Y | - | Y | - | Y | - | Y | Y | Y | P | Y | Y | Y | Y | Y | Y | P | - | ? | P |
-| G8 | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | ? | Y |
-| G9 | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | P | P | P | P | Y | Y | P | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | ? | P |
+| G8 | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | ? | Y |
+| G9 | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | P | P | P | Y | Y | Y | P | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | ? | P |
 | G10 | Y | Y | Y | Y | Y | Y | Y | Y | P | Y | Y | P | P | Y | P | Y | Y | Y | Y | P | Y | Y | Y | P | Y | Y | Y | Y | Y | Y | P | P | P | Y | Y | Y | Y | ? | Y |
 | G11 | P | P | P | P | P | P | P | P | P | P | P | P | P | P | ? | P | P | P | P | P | P | P | P | P | P | P | P | P | P | P | P | P | P | P | P | P | P | ? | P |
 | G12 | Y | P | Y | P | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | P | Y | Y | Y | Y | Y | ? | Y |
@@ -483,6 +483,33 @@ The page of each machine, which the README links its line to (a machine of the m
     PCs are not done. The game records nothing of the player's play (its
     runtime-feedback kind, 28, is reserved; F2 has no F12 row, as on the MSX), so code past the routes stays interpreted and
     counted. Not claimed: hardware fidelity, gameplay validation, physical latency.
+
+- ZX Spectrum, consolidation (21 December 2026; branch `spec/zxs-consolidation` on main 480352e3, Windows, an empty
+  scratch library; the matrix reading is the specialist's, the lead merges): **G8 and G9 move from `P` to `Y`; G11 stays `P`**.
+  - The panel was converted again at the extended level (attract and play of 3,600 frames, a long route of 18,000): **G8**: on
+    every route of every game the native run equals the reference, with 0 interpreted instructions. Seven of the eight games of
+    22 November animate and sound to the end (The Hobbit is silent), and so does a ninth, Cybernoid (128K, the AY), added to
+    the panel. The eighth, Elite, stays in the panel and stays frozen: its `.z80` carries I = 0, R = 0, IM 0 and interrupts off
+    (a tool that did not keep the state), it halts in MAME 0.289 at the same instruction, and the conversion says so (« the
+    picture stops moving very early on every test route »). **G9**: the captures of the long routes at frames 2,050, 9,000 and
+    17,990 were looked at: eight games reach play (Arkanoid, Head over Heels, The Hobbit, Jetpac, Manic Miner, Match Day II to
+    its second half, Robocop, Cybernoid); Elite does not. Random routes, not played games.
+  - **G11 stays `P`**, with evidence captured on real machines now, and one difference it found:
+    - Patrik Rak's z80test 1.2a (MIT; « values obtained from a real 48K Spectrum with Zilog Z80 CPU »): `z80full`, `z80doc`,
+      `z80docflags`, `z80flags`, `z80ccf` and `z80memptr` all print « all tests passed » on the reference machine.
+    - R. and T. Butler's Timing Tests 1.0: in the 128K version our 128K fails tests 4, 17, 18, 26 and 33 and no other, the set
+      that real 128K « toastrack » machines with early timings fail
+      ([record](https://github.com/redcode/ZXSpectrum/wiki/ZX-Spectrum-Timing-Tests-128K)). In the 48K version 72 results
+      pass and tests 36 and 37 (I/O in contended memory) fail.
+    - Philip Kendall's fusetest: the contention tests pass, the floating bus test fails (48K and 128K).
+    - The two 48K failures and fusetest's floating bus pass when the first floating bus fetch is 8 T-states earlier on the 48K
+      (14339 for 14347) and 3 on the 128K (14365 for 14368), and at no other value tried ([known failure](KNOWN_FAILURES.md)).
+      Not changed here: it moves the machine's game stamp, and Arkanoid, which reads this bus, must be compared with MAME
+      again first.
+    - z80full, Butler's 48K test and fusetest were also converted as games: native equals the reference on every frame of
+      their three routes, 0 interpreted instructions.
+
+  Not claimed: hardware fidelity beyond the behaviours named, gameplay validation, physical latency.
 
 - Atari ST (6 to 9 November 2026; experimental profile of 1.7.1, raised on the branch of 1.7.2): G1 `P`: the profile is declared experimental and
   `tools/status_lint.py` agrees, and the machine is offered to players in 1.7.1. G2 `P`: the common report v2 of every conversion. G3 `P`:
