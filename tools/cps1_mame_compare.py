@@ -302,10 +302,11 @@ def compare(name: str, exe: Path, mame: Path, roms: Path, frames: int, step: int
     initial = ','.join(str(v) for v in events[0][1:]) if events and events[0][0] == 0 else ','.join(
         str(game['inputs'].get(p, {}).get('default', 0xffff)) for p in ('IN0', 'IN1', 'IN2', 'IN3'))
     ports = game.get('ports', (0, 0, 0))
+    base_address = 0x8001c0 if game.get('init') == 'init_sf2ee' else CPS_B_BASE        # the B-board of sf2ee/sf2ue maps them there
     lua = work / 'capture.lua'
     for stale in ('cfg', 'nvram'):          # MAME keeps the EEPROM between runs: a game that starts blank is compared with a blank one
         shutil.rmtree(work / stale, ignore_errors=True)
-    lua.write_text(LUA % {'out': (work / 'mame').as_posix(), 'last': frames + 8, 'step': step, 'initial': initial, 'base_address': CPS_B_BASE, 'phase': phase, 'taps': (CPS2_TAPS if game['machine'] == 'cps2' else CPS1_TAPS) % {'base_address': CPS_B_BASE} + (
+    lua.write_text(LUA % {'out': (work / 'mame').as_posix(), 'last': frames + 8, 'step': step, 'initial': initial, 'base_address': base_address, 'phase': phase, 'taps': (CPS2_TAPS if game['machine'] == 'cps2' else CPS1_TAPS) % {'base_address': base_address} + (
                               DIAL_TAPS % {'turns': dial_turns(script)} if game['machine'] == 'forgottn' else ''),
                           'in2': ports[0], 'in3': ports[1],
                           'events': '{' + ','.join('{%d,%d,%d,%d,%d}' % e for e in events) + '}'}, encoding='utf-8')

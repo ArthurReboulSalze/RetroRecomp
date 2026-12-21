@@ -15,6 +15,12 @@ This page keeps the rules, the current release and the one before it, and still 
 [UPGRADES_HISTORY.md](UPGRADES_HISTORY.md), and that of 1.6.5 and before in [UPGRADES_HISTORY_OLDER.md](UPGRADES_HISTORY_OLDER.md) (the same text,
 the same anchors).
 
+## CPS-1: Street Fighter II World 910228 (1.15.7)
+
+`sf2ee` and `sf2ue` convert ([CPS1.md](CPS1.md#street-fighter-ii-world-910228)); they were refused before. The board model gained the
+address of the CPS-B registers (`native/cps1_machine.*`), which moves the **CPS-1 and CPS-2 game stamps**, both already moving in 1.15.7.
+Quick states and every other game's board description are unchanged.
+
 ## Sega System 32: opaque tile pens, sprites that blend with a layer below, pen priority (1.15.7)
 
 The System 32 picture now also follows two newer MAME commits, checked by their author against real boards: pen 0 of a tile plane can be

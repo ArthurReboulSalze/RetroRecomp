@@ -29,7 +29,7 @@ Processors: [CPU_68000.md](CPU_68000.md) (main CPU) and [CPU_Z80.md](CPU_Z80.md)
 |---|---|
 | Status | Supported since 1.6.6, on the owner's decision of 1 November 2026 and the evidence in [QUALIFICATION.md](QUALIFICATION.md); the owner's play trials of 3 November (the standard boards) and 5 November 2026 (the QSound boards) are recorded there. The report says `completed` when no 68000 or Z80 instruction was interpreted on the final routes, `experimental` when some was (as for the Neo Geo) |
 | Accepted | MAME or FBNeo romset `.zip` files, chosen with **Automatic** detection or **Capcom CPS-1** |
-| Scope | 129 of the 233 sets of the catalogue, derived from MAME's CPS-1 driver, and the 18 sets of the QSound boards ([below](#cps-15-qsound-boards)); since 1.15.0, also [Forgotten Worlds, Pang! 3 and the CPS Changer](#forgotten-worlds-pang-3-and-the-cps-changer) in the experimental tier. For a set outside the scope the converter names the reason (timekeeper RAM, bootleg or hack, special start-up, incomplete dump, not working) |
+| Scope | 131 of the 233 sets of the catalogue, derived from MAME's CPS-1 driver, and the 18 sets of the QSound boards ([below](#cps-15-qsound-boards)); since 1.15.0, also [Forgotten Worlds, Pang! 3 and the CPS Changer](#forgotten-worlds-pang-3-and-the-cps-changer) in the experimental tier. For a set outside the scope the converter names the reason (timekeeper RAM, bootleg or hack, incomplete dump, not working) |
 | Firmware | None for the standard boards. The QSound boards (18 sets) and the CPS Changer cartridge `wofch` need your own QSound DSP ROM, `dl-1425.bin` or the `qsound.zip` that holds it ([below](#cps-15-qsound-boards)) |
 | Multiplayer | Up to four players, in the advanced mode ([MULTIPLAYER.md](MULTIPLAYER.md#machines)) |
 | Output | `Games/CPS-1` |
@@ -38,7 +38,7 @@ Processors: [CPU_68000.md](CPU_68000.md) (main CPU) and [CPU_Z80.md](CPU_Z80.md)
 Sets are recognised by the CRC of their program ROMs, never by name, then every
 file is checked against the catalogue's SHA-1, so renamed members and both
 romset dialects work. A split clone (for example `sf2ua.zip`) needs its parent
-ZIP (`sf2.zip`) in the same folder; nothing is written there. 12 of the 129 sets
+ZIP (`sf2.zip`) in the same folder; nothing is written there. 12 of the 131 sets
 have a graphics mapper that MAME marks as unverified (for example `pnickj`,
 `pokonyan`): they convert, but never count as evidence for a qualification.
 
@@ -412,6 +412,13 @@ The panel is every set of the perimeter (129 sets) that the test collection hold
 A player who owns one of those sets gets the same checks as any other conversion (fresh reference, 0-interpreted accounting, states); the
 sets are simply not part of the qualification evidence.
 
+## Street Fighter II World 910228
+
+`sf2ee` and `sf2ue` (World and USA, 28 February 1991) have a B-board whose PAL maps the CPS-B registers at `0x8001C0` instead of
+`0x800140` (MAME's `init_sf2ee`); nothing else differs, so the board description carries that one address (`cps_b_base`). They convert
+since 1.15.7. Checked on 21 December 2026: both pixel-identical to MAME 0.289 on the attract and credited play routes (180 captured
+frames a route). Sound and interactive play are not checked.
+
 ## Forgotten Worlds, Pang! 3 and the CPS Changer
 
 Three players' reports of 13 December 2026 asked for sets the catalogue excluded. They are **experimental** (catalogue column `tier`):
@@ -520,7 +527,7 @@ wired (the [service switch](#the-games-settings-the-test-menu) of the test menu 
   limits listed in their section (DSP16 modelled, 5 of 18 sets converted; `wof` and `slammast` run on Linux, headless, on 21 December 2026). The 26 sets of the table were requalified on the 1.6.5 tree (29 October
   2026) and measured again on the 1.6.6 tree where the CPUs changed.
 - **Out of scope**: CPS-2 (a profile of its own), timekeeper boards, bootlegs and hacks, sets that
-  need board-specific start-up, and sets with a never-dumped part.
+  are marked not working, and sets with a never-dumped part.
 - **Graphics mapper**: 12 convertible sets have a mapper MAME marks as
   unverified (`pnickj`, `pokonyan`, `striderua`, `mercsj` and others); they
   never count as qualification evidence.
