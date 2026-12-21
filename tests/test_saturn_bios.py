@@ -53,8 +53,26 @@ class SaturnBiosTests(unittest.TestCase):
         self.assertEqual(saturn_bios.bios_identity(first), saturn_bios.bios_identity(second))
         self.assertEqual(saturn_bios.bios_identity(None), '')
 
-    def test_the_supported_table_is_mpr_17933_alone(self):
-        self.assertEqual(set(saturn_bios.SUPPORTED), {saturn_bios.MPR_17933})
+    def test_the_supported_table_is_mpr_17933_and_the_two_japanese_bios(self):
+        self.assertEqual(set(saturn_bios.SUPPORTED), {saturn_bios.MPR_17933, saturn_bios.JAPAN_100, saturn_bios.JAPAN_101})
+        self.assertEqual(set(saturn_bios.ZONES), set(saturn_bios.SUPPORTED))
+        self.assertEqual(i18n.STRINGS['saturn_bios_japan'][0], saturn_bios.JAPAN)
+        self.assertIn('saturn_bios_japan', i18n.LOG_SENTENCES)
+
+    def test_a_folder_gives_the_bios_of_the_disc_zone(self):
+        america, japan = bytes(range(256)) * 2048, bytes(range(255, -1, -1)) * 2048
+        stand_ins = {hashlib.sha256(data).hexdigest(): data for data in (america, japan)}
+        first, second = stand_ins
+        paths = {digest: self.write(name, data) for (digest, data), name in zip(stand_ins.items(), ('a.bin', 'b.bin'))}
+        self.enterContext(mock.patch.dict(saturn_bios.SUPPORTED, {first: 'stand-in U', second: 'stand-in J'}))
+        self.enterContext(mock.patch.dict(saturn_bios.ZONES, {first: 'U', second: 'J'}))
+        self.assertEqual(saturn_bios.find(self.folder, 'J')[2], second)
+        self.assertEqual(saturn_bios.find(self.folder, 'U')[2], first)
+        self.assertEqual(saturn_bios.find(self.folder, 'JTU')[2], first)    # both zones: North America first, its direct boot
+        self.assertEqual(saturn_bios.find(paths[second])[2], second)          # no disc given: any supported BIOS
+        with self.assertRaises(saturn_bios.SaturnBiosError) as caught:
+            saturn_bios.find(paths[first], 'J')
+        self.assertIn(saturn_bios.JAPAN, str(caught.exception))
 
 
 if __name__ == '__main__':

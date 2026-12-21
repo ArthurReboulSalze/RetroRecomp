@@ -140,14 +140,16 @@ class DiscTests(unittest.TestCase):
         self.assertIsNone(saturn.recognise(write_disc(self.folder, 'blank', bytes(2048))))
 
     def test_a_disc_of_another_region_is_refused_with_its_reason(self):
-        """The engine starts discs for North America only: said before anything is built, in the words i18n translates."""
+        """The engine starts discs for North America and Japan (their 60 Hz clocks): another region is said before anything is built, in the
+        words i18n translates."""
         from retrorecomp.i18n import STRINGS
-        for area in ('E', 'J', 'JT'):
+        for area in ('E', 'T', 'EA'):
             path = write_disc(self.folder, 'other' + area, header(area=area))
             self.assertEqual(saturn.recognise(path), f'{path.name}: {saturn_disc.OTHER_REGION}')
-            with self.assertRaisesRegex(ConversionError, 'only North American|Only North American'):
+            with self.assertRaisesRegex(ConversionError, 'Only North American and Japanese'):
                 saturn.read_input(path)
-        self.assertIs(saturn.recognise(write_disc(self.folder, 'many', header(area='JTUE'))), True)
+        for area in ('JTUE', 'J', 'JT'):
+            self.assertIs(saturn.recognise(write_disc(self.folder, 'many' + area, header(area=area))), True)
         self.assertEqual(STRINGS['saturn_disc_region'][0], saturn_disc.OTHER_REGION)
 
     def test_the_input_holds_the_disc_digest_and_its_files(self):
@@ -189,6 +191,17 @@ class TitleTests(unittest.TestCase):
         self.assertEqual(saturn_title.manifest(listed)['boot'], 'firmware')
         other = saturn_disc.describe(write_disc(self.folder, 'other', header(product=product, version='V9.999')))
         self.assertEqual(saturn_title.boot(other), 'direct')   # another edition is another program
+
+    def test_a_japanese_bios_makes_a_japanese_console_started_through_its_firmware(self):
+        identity = saturn_disc.describe(write_disc(self.folder, 'japan', header(product='T-99999G', area='J')))
+        bios = saturn_title.saturn_bios.JAPAN_101
+        manifest = saturn_title.manifest(identity, bios_sha256=bios)
+        self.assertEqual((manifest['bios_sha256'], manifest['boot'], manifest['bios_name']), (bios, 'firmware', 'NTSC-J BIOS 1.01'))
+        self.assertEqual(saturn_title.area_code(bios), 1)
+        self.assertEqual(saturn_title.bios_name(saturn_title.saturn_bios.JAPAN_100), 'NTSC-J BIOS 1.00')
+        plain = saturn_title.manifest(identity)          # on MPR-17933 (a disc of both zones): North America, the direct boot
+        self.assertEqual((plain['bios_name'], saturn_title.area_code()), ('NTSC-U MPR-17933', 4))
+        self.assertNotIn('boot', plain)
 
     def test_high_ram_starts_after_the_first_file_on_a_module_boundary(self):
         identity = saturn_disc.describe(write_disc(self.folder, 'disc', header(first_bytes=0x1A000)))

@@ -273,13 +273,30 @@ def play_route() -> list[str]:
 FIRMWARE_BOOT: dict[tuple[str, str], str] = {}
 
 
-def boot(identity: DiscIdentity) -> str:
-    """How the disc starts: 'firmware' for the discs of FIRMWARE_BOOT, else 'direct' (the engine loads the IP and the first file itself)."""
-    return 'firmware' if (identity.header.product, identity.header.version) in FIRMWARE_BOOT else 'direct'
+# The console each BIOS makes: the SMPC's area code (patch 26: 4 North America, 1 Japan) and the name the title gives the BIOS.
+CONSOLES = {'U': (4, 'NTSC-U MPR-17933'), 'J': (1, 'NTSC-J')}
+
+
+def boot(identity: DiscIdentity, bios_sha256: str = saturn_bios.MPR_17933) -> str:
+    """How the disc starts: 'firmware' for the discs of FIRMWARE_BOOT and on a BIOS other than MPR-17933 (the direct boot knows that
+    image's layout only), else 'direct' (the engine loads the IP and the first file itself)."""
+    firmware = (identity.header.product, identity.header.version) in FIRMWARE_BOOT or saturn_bios.ZONES.get(bios_sha256) != 'U'
+    return 'firmware' if firmware else 'direct'
+
+
+def bios_name(bios_sha256: str = saturn_bios.MPR_17933) -> str:
+    """The BIOS as the title names it: 'NTSC-U MPR-17933', 'NTSC-J BIOS 1.01'."""
+    zone = saturn_bios.ZONES.get(bios_sha256, 'U')
+    return CONSOLES[zone][1] if zone == 'U' else f"{CONSOLES[zone][1]} {saturn_bios.SUPPORTED[bios_sha256].split(', ')[-1]}"
+
+
+def area_code(bios_sha256: str = saturn_bios.MPR_17933) -> int:
+    """The SMPC's area code of the console the BIOS makes (the engine's SATURNLLR_SMPC_AREA)."""
+    return CONSOLES[saturn_bios.ZONES.get(bios_sha256, 'U')][0]
 
 
 def manifest(identity: DiscIdentity, frames: int = PREPARE_FRAMES, *, roots=(), overlays=(), files=(), entries=(), replaced=None,
-             sound_ranges: list[dict] = ()) -> dict:
+             sound_ranges: list[dict] = (), bios_sha256: str = saturn_bios.MPR_17933) -> dict:
     header, first = identity.header, identity.first_file
     product = header.product or 'saturn'
     return {
@@ -292,14 +309,14 @@ def manifest(identity: DiscIdentity, frames: int = PREPARE_FRAMES, *, roots=(), 
         'region': ', '.join(header.zones) or header.area,
         'players': 2,
         'cover': 'assets/cover.png',
-        'bios_sha256': saturn_bios.MPR_17933,
+        'bios_sha256': bios_sha256,
         'disc': {'product': header.product, 'revision': header.version, 'region': header.area, 'first_read_name': first.name,
                  'first_read_address': header.first_read_address, 'first_read_bytes': first.size,      # the file's own size: what the engine checks the disc against (title.hpp); the load stops at the header's
                  'track_count': len(identity.geometry['tracks'])},
-        **({'boot': 'firmware'} if boot(identity) == 'firmware' else {}),     # patch 24; the direct boot is the engine's default
+        **({'boot': 'firmware'} if boot(identity, bios_sha256) == 'firmware' else {}),     # patch 24; the direct boot is the engine's default
         'sources': ['src/empty.c'],
         'widescreen': False,
         'prepare': {'frames': frames, 'function_modules': modules(identity, roots, overlays, files, entries, replaced), 'sound_ranges': list(sound_ranges),
                     'pad': play_route()},          # the engine's own preparation plays it (its build_title.py), and keeps it in what makes a capture
-        'bios_name': 'NTSC-U MPR-17933',
+        'bios_name': bios_name(bios_sha256),
     }

@@ -161,7 +161,7 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
     if not saturn_bios:
         raise ConversionError(f'The Sega Saturn needs your own BIOS: choose it in Options. {bios_check.NEEDED}')
     try:
-        bios, bios_name, bios_sha = bios_check.find(saturn_bios)
+        bios, bios_name, bios_sha = bios_check.find(saturn_bios, item.identity.header.area)
     except bios_check.SaturnBiosError as error:
         raise ConversionError(str(error)) from None
     header = item.identity.header

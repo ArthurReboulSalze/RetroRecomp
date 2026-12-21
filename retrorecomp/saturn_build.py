@@ -20,7 +20,7 @@ import zlib
 from pathlib import Path
 from typing import Callable
 
-from . import psx_disc, saturn_disc, saturn_engine, saturn_limits, saturn_script, saturn_title
+from . import psx_disc, saturn_bios, saturn_disc, saturn_engine, saturn_limits, saturn_script, saturn_title
 from .conversion_common import write_if_changed
 from .core import ConversionError
 from .paths import ASSETS, data_directory
@@ -110,11 +110,12 @@ def host_cmake(host: Path) -> str:
 
 
 def write_title(project: Path, identity: saturn_disc.DiscIdentity, engine: Path, host: Path | None = None, *,
-                roots=(), overlays=(), files=(), entries=(), replaced=None, sound_ranges: list = ()) -> Path:
+                roots=(), overlays=(), files=(), entries=(), replaced=None, sound_ranges: list = (),
+                bios_sha256: str = saturn_bios.MPR_17933) -> Path:
     """The title folder of the game (rewritten only where it changes, so the engine's build keeps its receipts)."""
     title = project / 'title'
     manifest = saturn_title.manifest(identity, roots=roots, overlays=overlays, files=files, entries=entries, replaced=replaced,
-                                     sound_ranges=sound_ranges)
+                                     sound_ranges=sound_ranges, bios_sha256=bios_sha256)
     for placement in files:
         write_if_changed(title / 'files' / f'{saturn_title.file_symbol(placement)}.bin', placement.data)
     write_if_changed(title / 'title.json', (json.dumps(manifest, indent=2) + '\n').encode('utf-8'))
@@ -187,8 +188,10 @@ def build(project: Path, identity: saturn_disc.DiscIdentity, disc: Path, digest:
     except saturn_engine.EngineError as error:
         raise ConversionError(str(error)) from None
     host = stage_host(project, digest, engine, name, presentation)
+    found = saturn_bios.identify(bios)
+    bios_sha256 = found[1] if found else saturn_bios.MPR_17933
     title = write_title(project, identity, engine, host, roots=roots, overlays=overlays, files=files, entries=entries,
-                        replaced=replaced, sound_ranges=sound_ranges)
+                        replaced=replaced, sound_ranges=sound_ranges, bios_sha256=bios_sha256)
     cue = write_disc(disc, project, digest)
     cmake, _ = core.toolchain()
     compilers = [(tools_directory() / 'llvm-mingw' / 'bin' / name).as_posix() for name in ('clang.exe', 'clang++.exe')] if sys.platform == 'win32' else ['cc', 'c++']
@@ -200,7 +203,8 @@ def build(project: Path, identity: saturn_disc.DiscIdentity, disc: Path, digest:
     sdl = sdl_install()
     if not (sdl / sdl_library()).exists():
         _, sdl, _, _ = core.dependencies(emit)
-    for value in (*_configure_values(), f'-DCMAKE_PREFIX_PATH={Path(sdl).as_posix()}'):
+    area = saturn_title.area_code(bios_sha256)            # patch 26: the console's area code; the engine's default is North America
+    for value in (*_configure_values(), f'-DCMAKE_PREFIX_PATH={Path(sdl).as_posix()}', *([f'-DSATURNLLR_SMPC_AREA={area}'] if area != 4 else [])):
         command.append('--rr-configure=' + value)       # the equals form: the value itself starts with a dash
     for name in ('prepare.log', 'prepare-images.log'):     # an earlier build's verdict must not be read as this one's
         (project / 'build' / 'native-inputs' / name).unlink(missing_ok=True)
