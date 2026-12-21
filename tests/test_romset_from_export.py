@@ -205,6 +205,16 @@ class Romsets(unittest.TestCase):
                 recovered.forget(made.out)
                 self.assertIsNone(taken_keys.answer(given[sorted(keys)[0]], *next(iter(undone.decrypted(system, made.row, undone.unpack(again))[0]))))
 
+    def test_a_stand_in_key_never_decrypts(self):
+        stand_in = taken_keys.stand_in_key('d' * 64, 8192)
+        with tempfile.TemporaryDirectory() as folder:
+            taken_keys.register(Path(folder) / 'x.zip', taken_keys.Taken('d' * 64, {'k.key': stand_in}, {('fd1094', 0, 4): b'answer'}, ('k.key',)))
+            self.assertEqual(taken_keys.answer(stand_in, 'fd1094', 0, 4), b'answer')
+            with self.assertRaises(ValueError):                 # no image of that size: refused, never decrypted with the stand-in
+                taken_keys.answer(stand_in, 'fd1094', 0, 8)
+            taken_keys.forget(folder)
+        self.assertIsNone(taken_keys.answer(stand_in, 'fd1094', 0, 4))
+
     def test_without_the_record_of_its_export_a_set_still_asks_for_its_key(self):
         with authored_game('sys16', 'bayroute', receipt=False) as made:
             why = []

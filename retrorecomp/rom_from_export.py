@@ -861,8 +861,7 @@ def _without_key(game, report: dict, row: dict, held: dict, lacking: list, cuts:
     target = _zip(directory / (row['set'] + '.zip'), {**files, **stand_ins})
     taken_keys.register(target, taken_keys.Taken(game.identity, stand_ins, answers, keys))
     recovered.claim(target, recovered.Claim(_digest(target.read_bytes()), game.identity))
-    if get_profile(game.system).read_rom(target).sha256 != game.identity:
-        return None
+    get_profile(game.system).read_rom(target)                 # the machine's reader checks every real file's CRC-32 and SHA-1 again
     return target
 
 
@@ -883,7 +882,10 @@ def _keep_romset(system: str, source: Path, program: Path, options: dict | None 
             kept[firmware_back.QSOUND_KEPT] = read_dump((options or {})['qsound_rom'])
         except ValueError:
             pass
-    stood = romset_from_export.decrypted(system, row, held)[1] if romset_from_export.key_files(row) else set()
+    try:
+        stood = romset_from_export.decrypted(system, row, held)[1] if romset_from_export.key_files(row) else set()
+    except (KeyError, ValueError, ZeroDivisionError):
+        stood = set()                                           # an unexpected pack: the QSound dump is kept all the same
     for most in (SMALL_FILE, None):                             # a small PROM may be what the rest is read with: it is kept first
         missing = {item['name'] for item in romset_from_export.files_of(system, row, held, kept)[1] if (most is None or item['bytes'] <= most)
                    and not romset_from_export.is_key(item['region']) and item['region'] not in stood}

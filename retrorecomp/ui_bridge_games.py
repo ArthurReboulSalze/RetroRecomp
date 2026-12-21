@@ -545,7 +545,10 @@ class GamesServices(CoverApplier):
         known = [*self.compiled_inventory.snapshot(),
                  *(Game('', item.system, item.sha256, item.title, source=str(item.path))
                    for item in self.items.values() if item.system and item.sha256)]
-        self.looking_up = True
+        with self.originals_lock:                   # an original asked for by a failed reconversion (next_original) may take the lookup first
+            if self.looking_up:
+                return {'started': False}
+            self.looking_up = True
         self.lookup_cancel.clear()
 
         def worker():

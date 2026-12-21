@@ -84,7 +84,12 @@ def answer(key: bytes, kind: str, address: int, size: int) -> bytes | None:
     """What the decryption of `kind` answers for a program of `size` bytes read at `address`, when `key` is a stand-in; None for a real key."""
     with _LOCK:
         answers = _ANSWERS.get(bytes(key))
-    return None if answers is None else answers.get((kind, address, size))
+    if answers is None:
+        return None
+    found = answers.get((kind, address, size))
+    if found is None:                   # a stand-in is no key: decrypting with it would give garbage under the game's identity
+        raise ValueError(f'The game holds no {kind} image for a program of {size} bytes at {address:#x}: its original is needed.')
+    return found
 
 
 def games(taken: Taken, row: dict) -> list[dict]:

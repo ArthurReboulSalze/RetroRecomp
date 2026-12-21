@@ -80,6 +80,21 @@ class Firmware(unittest.TestCase):
         self.assertEqual(found.taken, ['atarist_tos'])
         self.assertTrue(Path(found.options['atarist_tos']).is_dir())          # the option names the folder the machine reads
 
+    def test_the_games_own_digest_proves_no_firmware(self):
+        # The report always records the game's identity: a blob with that digest (the cartridge) is never a firmware.
+        self.exe.write_bytes(pe_with_resources({103: TOS}))
+        found = firmware_back.complete(self.game('atarist'), {'atarist_tos': ''}, self.scratch,
+                                       report={'rom': {'sha256': hashlib.sha256(TOS).hexdigest()}})
+        self.assertEqual(found.taken, [])
+
+    def test_a_path_saved_relative_to_the_export_folder_is_the_players(self):
+        from retrorecomp import paths
+        with patch.object(paths, 'export_directory', return_value=self.root):
+            (self.root / 'bios').mkdir()
+            (self.root / 'bios' / 'coleco.rom').write_bytes(b'his own')
+            found = firmware_back.complete(self.game(), {'coleco_bios': 'bios/coleco.rom'}, self.scratch)
+        self.assertEqual((found.taken, found.options['coleco_bios']), ([], 'bios/coleco.rom'))
+
     def test_the_whole_qsound_dump_kept_beside_a_new_game(self):
         dump = b'DSP an authored dump'.ljust(24576, b'\x03')
         self.exe.write_bytes(kept_original.insert(pe_with_resources({201: b'board'}), {firmware_back.QSOUND_KEPT: dump}))

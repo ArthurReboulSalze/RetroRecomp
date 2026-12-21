@@ -169,11 +169,12 @@ class ReconvertSide:
                                                              firmware=window.tr_en(labels.get(name) or name))))
             return found.options
 
-        def convert_with(game, source, chosen):
+        def convert_with(game, source, firmware_options):
             if not isinstance(source, rom_from_export.Embedded):
-                result = convert_from(game, source, chosen=chosen)
+                result = convert_from(game, source, firmware_options=firmware_options)
                 if result['status'] in ('success', 'current'):
                     take_back_marks.clear(game.system, game.identity)       # its export may be asked again
+                    (getattr(window, 'take_back_failed', None) or set()).discard((game.system, game.identity))
                 return result
             import tempfile
             kept = Untouched(game)
@@ -202,7 +203,7 @@ class ReconvertSide:
                     if window.cancel.is_set():
                         return None
                     window.messages.put(('log', window.tr_en('rom_from_export', title=game.title)))
-                    result = convert_from(game, taken, scratch=folder, chosen=chosen)
+                    result = convert_from(game, taken, scratch=folder, firmware_options=firmware_options)
                 except Exception:
                     if not window.cancel.is_set():
                         ask_for_the_original()
@@ -213,7 +214,7 @@ class ReconvertSide:
                 ask_for_the_original()
             return result
 
-        def convert_from(game, source, scratch=None, chosen=None):
+        def convert_from(game, source, scratch=None, firmware_options=None):
             from .queue_state import console_jobs
             from .batch import _convert_in_budget, _embedded_export_identity, reported_owner
             from .freshness import digest
@@ -257,7 +258,7 @@ class ReconvertSide:
             try:
                 result = _convert_in_budget(games_at_once,0,item,len(chosen),get_profile(item.system),target.parent,
                     folder,target,[],lambda text:window.messages.put(('log',text)),
-                    {**(options if chosen is None else chosen),'gb_parallel_games':games_at_once,'ng_parallel_games':games_at_once,'shared_paths':shared})
+                    {**(options if firmware_options is None else firmware_options),'gb_parallel_games':games_at_once,'ng_parallel_games':games_at_once,'shared_paths':shared})
             finally:
                 if scratch:             # published or not, no report keeps the scratch copy as the player's source
                     keep_original_source(folder/'conversion-report.json', kept_source, report.get('rom'), scratch=scratch)
