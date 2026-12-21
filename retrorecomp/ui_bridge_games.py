@@ -414,7 +414,7 @@ class GamesServices(CoverApplier):
 
     def op_delete_plan(self, keys):
         """« Delete game… »: what would go for each game (game_removal.plan), kept for `delete`; the titles refused."""
-        from .game_removal import Newer, Refused, plan, selection_refusal, share_out
+        from .game_removal import Newer, Refused, plan, share_out
         from .ui_bridge import conversion_preferences
         games = self.chosen_games(keys)
         if self.games_running or self.line is not None:
@@ -435,14 +435,6 @@ class GamesServices(CoverApplier):
             # Said with its own sentence, and nothing of the selection goes: the player takes those out and asks again.
             self.delete_plans = []
             raise ValueError(f"{', '.join(newer)}: {self.tr('newer_export')}")
-        refusal = selection_refusal(plans) if plans else None
-        if refusal:
-            # A Recycle Bin that would delete these files for good (too small for the whole selection, or set to delete at
-            # once): nothing of the selection goes, and the log says why, in English (game_removal, Arthur, 21 December 2026).
-            self.delete_plans = []
-            line = f"{', '.join(item.game.title for item in plans)}: {refusal}"
-            self.log(f'Not deleted: {line}')
-            raise ValueError(self.tr('delete_game_failed', errors=line))
         share_out(plans)
         self.delete_plans = plans
         return {'plans': [{'title': item.game.title, 'files': [str(path) for path in item.files]} for item in plans],
@@ -450,15 +442,15 @@ class GamesServices(CoverApplier):
                 'kept': any(getattr(item, 'kept', None) for item in plans), 'refused': refused}
 
     def op_delete(self, with_saves=False):
-        from .game_removal import delete_selection
+        from .game_removal import delete
         plans, self.delete_plans = self.delete_plans, []
-        failed = delete_selection(plans, bool(with_saves))      # one removal: the bin refuses all of it or takes all of it
-        errors = [f'{item.game.title}: {error}' for item, error in failed]
-        for line in errors:
-            self.log(f'Not deleted: {line}')
+        errors = []
         for item in plans:
-            if not any(item is other for other, _ in failed):
+            try:
+                delete(item, bool(with_saves))
                 self.compiled_inventory.forget(item.game)
+            except (OSError, subprocess.SubprocessError) as error:
+                errors.append(f'{item.game.title}: {error}')
         self.compiled_inventory.save()
         return {'done': len(plans) - len(errors), 'errors': errors}
 
