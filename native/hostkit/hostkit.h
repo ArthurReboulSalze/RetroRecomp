@@ -320,7 +320,7 @@ typedef struct RrhkMachine {
     int host_pause;                   /* 1 + the index of a host-side Pause/Menu action (its `bit` is 0), 0: none */
     bool minimum_window;              /* the window cannot be made smaller than the picture it opened with */
     int open_width, open_height;      /* the machine's usual picture when it only reports it after its first frame (Mega Drive: 320 x 240); 0: what it reports at open */
-    bool state_deferred;              /* state_file only requests; the machine reports the outcome with rrhk_state_done */
+    bool no_states;                   /* this build keeps no quick state: F8 and F9 say `save_failed_*`, no save menu; state_file is never called */
     /* « Resume last session » (D38): the machine offers the F2 row (its quick states load in a fresh process). Off: the row is
      * absent (Nintendo 64, PlayStation). */
     bool resume;
@@ -342,6 +342,8 @@ typedef struct RrhkMachine {
     uint64_t (*device_interpreted)(void);   /* NULL without a cartridge device */
     bool (*state_path)(wchar_t *path, size_t capacity);
     bool (*state_ready)(void);
+    /* The state written to or read from `path` before it returns (true: done). Called at the machine's safe boundary only (state_ready);
+     * the kit packs what it writes and hands it back unpacked (rrhk_pack.inc). */
     bool (*state_file)(const wchar_t *path, bool load);
     /* D38, optional: false when this game's last session must not be loaded now (the X68000: its disks were written since). */
     bool (*resume_allowed)(const wchar_t *last_path);
@@ -581,8 +583,6 @@ bool rrhk_motion_mouse(int player, int *dx, int *dy, unsigned *buttons);
 void rrhk_stick_travel(int x, int y, int *out_x, int *out_y);
 /* After the guns of this PC were read (rrhk_pointer_local): two mice on the platform, the system cursor shown or hidden. */
 void rrhk_pointer_cursor(SDL_Window *window);
-/* The outcome of a deferred quick-state request: 0 done, 1 nothing saved, 2 incompatible, 3 invalid, 4 input/output error. */
-void rrhk_state_done(bool load, int result);
 /* D38, « Resume last session »: this game's last-session file while the row is offered (NULL otherwise); whether this run wrote
  * it when it closed; a stop that must not write it (a Neo Geo restarting itself in its other mode). */
 const wchar_t *rrhk_resume_last(void);

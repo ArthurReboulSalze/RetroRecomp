@@ -290,7 +290,7 @@ const RrhkMachine *rrhk_adapter(void) {
       t->up = C_UP; t->down = C_DOWN; t->left = C_LEFT; t->right = C_RIGHT; t->start = C_START;
       t->max_width = CPC_SCREEN_WIDTH; t->max_height = CPC_SCREEN_HEIGHT;
       t->frame_seconds = 64.0 * 312.0 / 1000000.0;              /* the firmware's screen: 312 lines of 64 us */
-      t->own_audio = true; t->driven = true; t->state_deferred = false;
+      t->own_audio = true; t->driven = true;
       t->video_section = L"CPC"; t->autofire_section = L"CPC"; t->indexed_bindings = true;
       t->machine_fkeys = 10;
       t->reset = c_reset; t->run_frame = c_run_frame; t->pause = c_pause;

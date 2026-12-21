@@ -438,7 +438,7 @@ extern RrhkMotionDevice rrhk_motion_device;
 
 /* main.c (rrhk_saves.inc): the save menu, the first F2 tile. A row of slots at the bottom (the quick save first, which this menu
  * only loads, then numbered slots), each with the picture the machine showed when it was saved, pixel for pixel; Undo and Redo
- * above it on the left. Offered out of a session, on a machine whose quick states are written at once (not state_deferred). */
+ * above it on the left. Offered out of a session, on a machine that keeps quick states (not no_states). */
 bool rrhk_saves_offered(void);
 extern int rrhk_pack_refused;
 bool rrhk_saves_slot_shown(int slot);  /* saves.inc: the page shows that slot's picture (the self-tests) */

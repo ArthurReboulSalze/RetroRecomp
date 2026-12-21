@@ -1099,9 +1099,8 @@ X68000 too, without asking again**.
   `.build/next-version/autosave-study.md`). A per-game F2 row, « Resume last session », off by default. With it on, closing the
   game writes a quick state of its own, and the next start loads it after its first frames. The shell's part is
   `native/hostkit/shell/rrhk_resume.inc` (included in `rrhk_main.c`, like the session).
-  * **Its own file.** `<the game's quick state path>.last`, beside the F8 file, which is never touched. A machine that serves
-    states at once writes `<last>.tmp`, renamed over `.last` when it is complete. A deferred one (`state_deferred`; no machine
-    since 1.15.7) writes `.last` itself, atomically, and reports with `rrhk_state_done`.
+  * **Its own file.** `<the game's quick state path>.last`, beside the F8 file, which is never touched. The state is
+    written to `<last>.tmp`, renamed over `.last` when it is complete.
   * **The tick** is `[Resume] g<16 hex>` in the preferences (a profile's, when the game runs on one): a hash of the state path,
     which names the game. A copy of the game in another folder starts with the row off.
   * **Saved on every normal stop.** Esc then Yes, the pad's Quit, the F2 Quit tile, the window's close box and a computer's own
@@ -1152,8 +1151,8 @@ X68000 too, without asking again**.
   * **The converter's resume check.** `RETRORECOMP_HOST_RESUME_QUIT=<frame>` stops a run as a player does, at that frame.
     The log gives `last session saving` / `last session resumed` with the guest frame and the machine's digest, which must
     match. Self-test: `tools/hostkit_resume_selftest.py` (fake machines, no ROM): the save and the load, the runs that never
-    resume, a deferred machine, the bound, a crash after a resume, the row off, restarts, a file a 1.12.1 game left aside, a failed
-    rename, a close during a deferred load.
+    resume, a build without states, the bound, a crash after a resume, the row off, restarts, a file a 1.12.1 game left aside, a failed
+    rename, a close before the load, a state file named late or never, a save written by a run that does not resume.
   * **Only at the start and at the close** (Arthur, 29 November 2026): no save while the game runs, so nothing can slow it.
     A tick in the converter's per-game menus may come later.
 * <a id="d39"></a>**D39 — The mouse cursor hides while playing** (players' feedback relayed by Arthur, 1 December 2026). In a
@@ -1666,10 +1665,11 @@ X68000 too, without asking again**.
   the slots, Undo's, the last session) is packed the same way (`native/hostkit/shell/rrhk_pack.inc`, the screenshots' deflate with
   fixed codes and its reader): « RRZS », version 1, the machine's own state's size, then the machine's own file as a zlib stream,
   unpacked beside the state for a load (`<state>.raw`) and checked by its Adler-32. A file without « RRZS » (saved before) is read
-  as it is; a machine whose state is served later (`state_deferred`) writes its own file unpacked and refuses a packed one before
-  its runtime reads anything. Since 1.15.7 no machine is served later: the Master System and the Game Gear hand every frame to the
-  kit at the end of an instruction and write at once there, so their states are packed like the others and an unpacked one saved
-  before still loads. Their adapter still sets the flag where no state exists (the « Functions » core), which hides the save menu. A 264 KB NES state becomes about
+  as it is. Every machine writes and reads its state before `state_file` returns: since 1.15.7 the Master System and the Game Gear too, which
+  hand every frame to the kit at the end of an instruction, so their states are packed like the others and an unpacked one saved
+  before still loads (the deferred way, `state_deferred` and `rrhk_state_done`, is gone from the kit). A build that keeps no state
+  says so (`RrhkMachine.no_states`: the « Functions » core, the reference interpreter, two linked Game Gears): F8 and F9 show its own
+  notice, its `state_file` is never called and the save menu is hidden. A 264 KB NES state becomes about
   5 KB, a 1.3 MB Super Nintendo state about 170 KB, a picture about 15 KB. The packing takes a few milliseconds for a small state
   and grows with its size and content: on a development bench (a busy PC, not an official figure), 1.3 MB in 2 to 30 ms and 8 MB
   in 15 to 200 ms. So F8 in play packs a state or a picture of 1 MB or more on a thread of its own (the game's frame pays only the
@@ -1685,15 +1685,14 @@ X68000 too, without asking again**.
   finished at the next press, never erased, and every file the kit writes (states, pictures, Undo's copies) is flushed before its
   rename, so a power cut leaves the former file or the new one, never an empty one (about 1.5 to 4 ms more a file on the development
   PC's SSD). A packing behind the game that fails says « Cannot save game state » as soon as it ends. Offered out
-  of a session and where state requests are served at once: not on a `state_deferred` build (a Master System or Game Gear game of
-  the « Functions » core, which keeps no state). A
+  of a session, on a build that keeps states (not `no_states`). A
   machine whose guest owns the loop (`driven`) closes the menu as it asks, as F8/F9 wait for the menus to close there. For every
   menu, not this one alone: the keys and pad buttons held as a menu closes into the game (the Enter or A that loaded a slot, which is
   Start in most games) stay the menu's until each is let go (`rrhk_keep_held_keys`, on D54's hold of the keys and pad buttons
   pressed for the screen-mode question, beside D45's Alt+Enter and the Options combination's hold).
   `native/hostkit/shell/rrhk_saves.inc`. Self-test: `tools/hostkit_capabilities_selftest.py` (`saves_script`: a save with its
   picture's size and pixels, Undo and Redo of a save, a load, Undo and Redo of the load, the quick save neither written nor loaded
-  when empty, the page's notice drawn on its hint line, no Saves on a `state_deferred` machine, a packed state whose size its file
+  when empty, the page's notice drawn on its hint line, no Saves on a `no_states` build, a packed state whose size its file
   could not give refused, F1 over the page). The page is drawn in the 66 % panel (D57) and says its own notices on its last line
   while they last; on a computer the quick save's slot says « Ctrl+F8 »; a request waits while a rewind runs (D53).
 * <a id="d63"></a>**D63 — In a window, the picture fills it, at whole pixels** (Arthur, 7 December 2026, Mario Kart Super Circuit
@@ -2489,14 +2488,15 @@ mid-frame refresh of the pads (`host_refresh_input`, at most once a millisecond,
 `rrhk_pointer_poll`), the Light Phaser (mouse to picture with the crop, the P2 trigger alias, the trigger held while a menu closed does not
 shoot), the sprite-flicker option (F5, Master System only; the Game Gear keeps its "Config unavailable"), the Pause menu text, the
 crop of the picture (the Game Gear window inside the 256 x 192 frame, the Master System left column the VDP blanks) and its placement rule,
-the quick-state requests (`smsrecomp_request_state`, serviced by the guest at a banked-instruction boundary, reported by its callback),
+the quick-state requests (`smsrecomp_request_state`, serviced by the guest at a banked-instruction boundary, reported by its callback;
+since 1.15.7 `smsrecomp_state_file_now`, at once, D60),
 and the sound: `native/audio_output.inc` (the stereo callback ring with its FIR source conversion) is included by the adapter
 unchanged. D5 holds for it (a callback ring), but the kit's own mono ring (`rrhk_ring.c`, the NES) and this stereo one are still
 two implementations; merging them is a later step with its own measurement.
 
 New per-machine fields and hooks of `RrhkMachine` (all optional, none an `if` on the machine): `driven`, `host_pause` (a row that
 is the host's own, no pad bit), `pause_page` (the body of the Pause menu, `RRHK_MENU_PAUSE`), `minimum_window`, `state_deferred`
-(with `rrhk_state_done`), `legacy_ini` (the former preferences file, read while `Retro-Recomp.ini` does not exist and copied to it
+(with `rrhk_state_done`; both gone in 1.15.7, D60: `no_states` says a build keeps none), `legacy_ini` (the former preferences file, read while `Retro-Recomp.ini` does not exist and copied to it
 before the first write, as the Master System host did), `window_icon`, and `RRHK_POINTER_PHASER` (the Light Phaser page; the
 `[MasterSystem.Pointer]` keys). Shell behaviour added for everyone, from the SMS/GG host: a menu opened from the Pause menu returns to it
 (`parent_menu`), `rrhk_write_ready` (the one place a preference write starts), the window rectangle and the hint set (below).
