@@ -409,18 +409,31 @@ def selection_refusal(plans) -> str | None:
 
 
 def delete_selection(plans, with_saves: bool) -> list:
-    """Delete a selection as one removal: everything that goes to the Recycle Bin in a single call (its files counted together
-    and checked at the last moment), then what has no bin. When the bin refuses or fails, nothing at all is deleted. The plans
+    """Delete a selection as one removal: on Windows everything that goes to the Recycle Bin in a single call (its files counted
+    together and checked at the last moment), then what has no bin. When the bin refuses or fails, nothing at all is deleted.
+    The Linux trash has no size that would empty one game for the next, and fails rather than delete: there each game goes to
+    it on its own, so a failure names only the games that stayed. Nothing has its final deletion after a failure. The plans
     that failed, with their error."""
-    binned = [path for item in plans if item.trash for path in item.files + (item.saves if with_saves else [])]
+    def going(item):
+        return item.files + (item.saves if with_saves else [])
     try:
         refusal = next((item.refusal for item in plans if item.refusal), None)
         if refusal:
             raise OSError(f'not moved to the Recycle Bin, nothing deleted: {refusal}')
-        to_trash(binned)
+        if sys.platform == 'win32':
+            to_trash([path for item in plans if item.trash for path in going(item)])
     except (OSError, subprocess.SubprocessError) as error:
         return [(item, error) for item in plans]
     failed = []
+    if sys.platform != 'win32':
+        for item in plans:
+            if item.trash:
+                try:
+                    to_trash(going(item))
+                except (OSError, subprocess.SubprocessError) as error:
+                    failed.append((item, error))
+        if failed:
+            return failed + [(item, OSError('kept: another game could not go to the trash')) for item in plans if not item.trash]
     for item in plans:
         if not item.trash:
             try:
