@@ -1413,10 +1413,15 @@ mod tests {
         for (name, pal) in names().map(|name| (name.to_string(), Palette::named(name))).chain(custom_samples()) {
             let mut u = ui();
             // a lit tile's drawing turns pale gold over the band, in a few whole steps; no block of gold and no negative (Arthur, 21
-            // December 2026); the present page's tile and the others alike
+            // December 2026)
             for btn in [Btn::Queue, Btn::Library] {
                 let inks: Vec<_> = (0..=100).map(|tint| ink_of(&u, btn, tint as f32 / 100.0, &pal)).collect();
-                assert_eq!(inks[0], pal.gold, "{name}: the gold drawing at rest");
+                // the page shown (Recomp.) keeps its drawing a touch whiter, half way to the pale gold
+                if btn == Btn::Queue {
+                    assert!(inks[0] == inks[50] && inks[50] != inks[100] || pal.gold == pal.text, "{name}: the page shown, half way");
+                } else {
+                    assert_eq!(inks[0], pal.gold, "{name}: the gold drawing at rest");
+                }
                 for ink in &inks {
                     assert!(Palette::contrast(pal.header, *ink) >= 3.0, "{name}: {:.1} for {btn:?}", Palette::contrast(pal.header, *ink));
                 }

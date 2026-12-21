@@ -47,6 +47,8 @@ const CLEAR: f32 = 2.0;
 /// How far a lit tile's drawing goes from the gold toward the text's colour, and in how many steps.
 const PALE: f32 = 0.55;
 const PALE_STEPS: u32 = 4;
+/// Where the page shown keeps its drawing, from the gold (0) to the pale gold (1).
+const SHOWN: f32 = 0.5;
 /// The marks at a tile's foot: the present page's bar, the three strokes of the open pane (the length of one, and from one to
 /// the next), and their middle over the foot.
 const BAR: (f32, f32) = (26.0, 3.0);
@@ -170,11 +172,13 @@ fn gilt(ui: &Ui, btn: Btn, pal: &crate::theme::Palette) -> Rgb {
     if ui.hover == target && ui.pressed == target { pal.gold_hover } else { pal.gold }
 }
 
-/// The ink of a tile's drawing: the gold at rest, pale gold once its light has risen (`tint` 0 to 1), in whole steps.
+/// The ink of a tile's drawing: the gold at rest, pale gold once its light has risen (`tint` 0 to 1), in whole steps. The page
+/// shown keeps it half way, a touch whiter than the others (Arthur, 21 December 2026).
 pub fn ink_of(ui: &Ui, btn: Btn, tint: f32, pal: &crate::theme::Palette) -> Rgb {
     if !ui.enabled(btn) {
         return pal.disabled;
     }
+    let tint = if present(ui, btn) { tint.max(SHOWN) } else { tint };
     mix(pal.gold, mix(pal.gold, pal.text, PALE), stepped(tint, PALE_STEPS))
 }
 
@@ -206,10 +210,11 @@ fn picture(ui: &Ui, part: usize, icon: Icon, mut pose: Pose, size: i32, centre: 
 pub fn paint(ui: &Ui, band: &Band, p: &mut Paint) {
     let pal = p.pal;
     let (Some((_, first)), Some((_, last))) = (band.tiles.first().copied(), band.tiles.last().copied()) else { return };
-    // a lit tile's light, under its lines
+    // a lit tile's light, under its lines; the page shown keeps its own (Arthur, 21 December 2026: a mark of the click)
     let tint = |part: usize, btn: Btn| if ui.enabled(btn) { ui.band_motion.tint(part) } else { 0.0 };
     for (part, (btn, rect)) in band.tiles.iter().enumerate() {
-        if let Some(light) = footlight(*rect, band.slant, p.s, tint(part, *btn), pal.header, gilt(ui, *btn, &pal)) {
+        let risen = if ui.enabled(*btn) && present(ui, *btn) { 1.0 } else { tint(part, *btn) };
+        if let Some(light) = footlight(*rect, band.slant, p.s, risen, pal.header, gilt(ui, *btn, &pal)) {
             p.c.image(&light, rect.x, rect.y);
         }
     }
