@@ -13,7 +13,7 @@ is left out.
 | Switches, test menu, quick states | F2's DIP switches page, the cabinet's Test (key 0) and Service (key 9), F8, F9 and F2 › Saves: [what the arcade boards of 1.15.0 share](CONTROLS.md#the-arcade-boards-of-1150) |
 | What the cabinet keeps | the 93C46 EEPROM: settings and scores |
 | Players | up to four, in the advanced mode; tried on one PC only ([MULTIPLAYER.md](MULTIPLAYER.md#machines)) |
-| Qualification | the `sys32` column of [QUALIFICATION.md](QUALIFICATION.md#progress-through-the-qualification-list); partial: the CPU vectors (G10: none exists for the V60), the hardware proof (G11) and the panel (G12) |
+| Qualification | the `sys32` column of [QUALIFICATION.md](QUALIFICATION.md#progress-through-the-qualification-list); partial: the CPU evidence (G10: an independent model, with differences listed [below](#the-v60-against-an-independent-model)), the hardware proof (G11) and the panel (G12) |
 | Sources | section 4, and [UPSTREAMS.md](UPSTREAMS.md#the-pins): this machine has a MAME pin of its own, for the V60 core |
 
 ## What "supported" means here
@@ -23,7 +23,8 @@ is left out.
   apart, the FD1149 modules are **simulated after MAME**. Up to four players, quick states, the controls pages, CRT looks, multiplayer rollback.
 * **What backs it.** An agreement with MAME 0.289 on seventeen sets (memories and, on all but `f1lapj`, pictures), the converter's own fresh interpreted
   reference on every conversion, and the owner's play of F1 Super Lap, Alien3 and Jurassic Park (« perfect »). It is not hardware fidelity: nothing was compared with a real board, and
-  the V60 has no independent test vectors (the Z80's pass, `tools/z80_boards_selftest.py`).
+  no test vectors exist for the V60; an independent model of its instruction set stands in, with the differences listed
+  [below](#the-v60-against-an-independent-model) (the Z80's vectors pass, `tools/z80_boards_selftest.py`).
 * **Known limits.**
   * Rad Rally (`radr`) is refused: « no picture was produced » (its ZIP lacks two sound ROMs and the factory EEPROM; with substitutes, MAME shows black too).
   * Burning Rival (`brival`) and Dragon Ball Z: V.R. V.S. (`dbzvrvs`) were never run: no romset here matches the catalogue.
@@ -80,10 +81,30 @@ The Super Visual Football sets run with nothing installed in that slot.
 | A set's memory regions from the player's archives: the shared loader of the arcade machines (`retrorecomp/arcade_regions.py`) and what is the System 32's own | `retrorecomp/sys32_board.py` | `tests/test_sys32_v60.py` (authored bytes) |
 | The conversion: the board behind the shared player's contract, and what the machine declares to the shared loop (controls, switches, routes with wheels, pedals, guns and trackballs moving, what is simulated or emulated) | `native/sys32_machine/sys32_arcade.cpp`, `retrorecomp/sys32_machine.py` | `tests/test_sys32_machine.py`; the conversions, below |
 
+### The V60 against an independent model
+
+No test vectors exist for the V60, and no chip is at hand. `tools/sys32_v60_model.py` is an independent model of its instruction set, written
+from the processor's documentation by an author who had read neither MAME nor this project's V60 code. `tools/sys32_v60_vectors.py` runs it
+against the pinned core and the native step: 101 mnemonics (data movement, arithmetic, logic, shifts, multiply and divide, single bits,
+decimal) and the conditional branches, 482 encodings, 34,476 cases of edge and seeded random values. Floating point, strings, bit fields,
+control transfer and privileged instructions are not modelled.
+
+* **The native step and the core agreed on every case.**
+* **The model and the core agree** on moves and extensions, add, subtract, compare, negate, logic, `ROT`, the branch conditions and decimal
+  digits that are valid.
+* **The core differs from the documentation**, and the difference is kept (MAME wins by default): `OV` of a left `SHA` that changes the sign
+  bit, `OV` of a signed `MUL`, `CY` of a right `SHA` beyond the width; counts of 32 or more, taken modulo 32, and a count of -128; no
+  exception on a zero divisor, a bit number above 31 or a bad decimal digit; `OV` left as it was by `MULX` and by a division that worked.
+* **The documentation can be read two ways** (`ROTC` by a count of the width or more, among others): counted apart, not judged. The core turns
+  the whole ring of width + 1 bits.
+
+The list is in the tool: a difference that is not in it fails the run. It is evidence about what the instructions should do, not a measure of
+a real V60; which of these cases a game executes was not measured.
+
 ### Where MAME is not followed, and where nothing can be
 
 * **`DIVX` and `DIVUX` whose quotient does not fit, or by zero** (« manual wins », the one case): MAME's program stops with the host's own
-  exception there (seen on the 0.289 binary), so it gives no result to follow. The destination is kept and OV is set, after the NEC manual.
+  exception there (seen on the 0.289 binary), so it gives no result to follow. The destination is kept and OV is set, as the processor's documentation says.
 * `SHL.B` by -128 is undefined in MAME's C; its compiler made a flag that does not match the byte. Not imitated.
 * The eighth addressing mode as an address operand: MAME logs it and goes on with what the operand before it left. It stays on the core,
   counted as interpreted, and stops where the left-over would be no register. MAME's note says F1 Super Lap meets it: the 3,000 frames
@@ -356,8 +377,8 @@ What a player's window lacks is what the shared player lacks ([its limits](ARCAD
 ## 3. The five measures
 
 Native code, CPU fidelity, hardware fidelity, gameplay validation and physical latency are separate measures. **Native code**: 0 interpreted instructions of the V60
-and the Z80 on every route tried (the V25 is emulated and counted apart). **CPU fidelity**: the native steps equal the pinned core they replace; no independent V60
-vectors. **Hardware fidelity**: none claimed, only agreement with MAME on the runs above. **Gameplay validation**: the owner played F1 Super Lap, Alien3 and Jurassic Park
+and the Z80 on every route tried (the V25 is emulated and counted apart). **CPU fidelity**: the native steps equal the pinned core they replace; against an independent
+model of the V60 the core differs in the cases listed above. **Hardware fidelity**: none claimed, only agreement with MAME on the runs above. **Gameplay validation**: the owner played F1 Super Lap, Alien3 and Jurassic Park
 (13 December 2026); no set has been played through by a person. **Physical latency**: not measured.
 
 ## 4. Licences and upstreams
