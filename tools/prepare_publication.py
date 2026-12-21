@@ -447,7 +447,7 @@ native/arcade_player/arcade_dip_page.h native/arcade_player/arcade_dip_page.c na
 native/arcade_player/arcade_hints.h native/arcade_player/arcade_hints.c retrorecomp/arcade_hints.py tests/test_arcade_hints.py tests/test_arcade_receipt.py
 native/arcade_player/arcade_saves_checks.c tools/arcade_saves_selftest.py tests/test_arcade_saves.py
 native/hostkit/adapters/rrhk_arcade.c native/arcade_player_checks.c retrorecomp/arcade_machine.py retrorecomp/arcade_regions.py retrorecomp/arcade_game.py retrorecomp/arcade_conversion.py
-tools/arcade_player_selftest.py tests/test_arcade_player.py docs/ARCADE_PLAYER.md native/sys16_board.c
+tools/arcade_player_selftest.py tests/test_arcade_player.py tools/arcade_states_check.py tests/test_arcade_states_check.py docs/ARCADE_PLAYER.md native/sys16_board.c
 native/mcs48/mcs48.c native/mcs48/mcs48.h native/sys16_core.inc native/sys16a_machine.c
 native/sys16_machine.h native/sys16b_machine.c native/sys18_machine.c native/sega_arcade/sega_vdp18.c native/sega_arcade/sega_vdp18.h native/sys16_probe.c native/sys16_probe_guns.h native/sys18_guns.h native/sys16_bat.h retrorecomp/sys16_board.py retrorecomp/sys16_project.py retrorecomp/sys18_board.py tools/sys16_probe.py tools/sys16_mame_compare.py tools/sega16_selftest.py
 native/z80_board_cpu.h native/z80_board_cpu.c native/z80_board_checks.c retrorecomp/z80_boards.py tools/z80_boards_selftest.py tests/test_z80_boards.py

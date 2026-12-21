@@ -22,7 +22,7 @@ the shared 68000 translation for both 68000, and a counted interpreter for the r
 | Hardware fidelity | none claimed: compared with MAME 0.289, which does not keep the two 68000 in the same order |
 | Gameplay validation | the owner played After Burner II and Super Monaco GP, an impression and not a measure |
 | Physical latency | not measured |
-| Qualification | the `xboard` column of [QUALIFICATION.md](QUALIFICATION.md#progress-through-the-qualification-list); partial: states (G6), the hardware proof (G11) and Linux (G13) |
+| Qualification | the `xboard` column of [QUALIFICATION.md](QUALIFICATION.md#progress-through-the-qualification-list); partial: the hardware proof (G11, MAME 0.289 only) |
 | Sources | the pins of MAME's driver, of the 68000 and Z80 translation and of the sound chips are in [UPSTREAMS.md](UPSTREAMS.md#the-pins) |
 
 ## 1. What is converted and what is not
@@ -196,7 +196,7 @@ arcade player and the host kit, which the [System 16](SEGA_SYSTEM16.md) uses too
 | DIP switches, test menu, service | shared |
 | Multiplayer | rollback, delay and turns on one PC for the games named in each page; not two PCs, not Internet |
 | Box art, front-end, command line | shared; offered since 13 December 2026 |
-| Windows and Linux | Bonanza Bros., Gain Ground, Power Drift, After Burner II and A.B. Cop were converted on both from one commit (standard level, Debian 13 in WSL, 3 December 2026): the frame traces of their ten routes are equal. The same five, Super Monaco GP, Galaxy Force 2 and Hot Rod at the extended level (three routes each, one of 18,000 frames): the 24 traces are equal too. No Linux game was run in a window |
+| Windows and Linux | Bonanza Bros., Gain Ground, Power Drift, After Burner II and A.B. Cop were converted on both from one commit (standard level, Debian 13 in WSL, 3 December 2026): the frame traces of their ten routes are equal. The same five, Super Monaco GP, Galaxy Force 2 and Hot Rod at the extended level (three routes each, one of 18,000 frames): the 24 traces are equal too. On 21 December 2026 the traces of After Burner II, Super Monaco GP, Power Drift, Galaxy Force 2 and the three System 24 games were equal again (standard level), their states were refused when damaged or missing, and a window opened in WSL on SDL's offscreen driver. No Linux PC with a real display was used |
 
 Left out, with the reason:
 
