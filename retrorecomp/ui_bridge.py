@@ -78,7 +78,8 @@ DISCS_AT_ONCE = 4
 
 
 def read_ahead(files, prepare, skipped, cancel):
-    """(path, its future or None) for each file in order; the discs' futures run DISCS_AT_ONCE at a time, ahead of the one asked."""
+    """(path, its future or None) for each file in order; the discs' futures run DISCS_AT_ONCE at a time, ahead of the one asked.
+    A scan that stops early (it closes this generator) leaves none queued: only the discs being read are waited for."""
     from concurrent.futures import ThreadPoolExecutor
     with ThreadPoolExecutor(max_workers=DISCS_AT_ONCE, thread_name_prefix='retro-recomp-scan-disc') as pool:
         futures = {}
@@ -87,14 +88,17 @@ def read_ahead(files, prepare, skipped, cancel):
             path = files[index]
             if index not in futures and path.suffix.lower() in DISC_SUFFIXES and not skipped(path):
                 futures[index] = pool.submit(prepare, path)
-        for index, path in enumerate(files):
-            for later in range(index, min(len(files), index + 2 * DISCS_AT_ONCE)):
-                if cancel.is_set():
-                    break
-                start(later)
-            yield path, futures.pop(index, None)
-        for future in futures.values():
-            future.cancel()
+        try:
+            for index, path in enumerate(files):
+                for later in range(index, min(len(files), index + 2 * DISCS_AT_ONCE)):
+                    if cancel.is_set():
+                        break
+                    start(later)
+                yield path, futures.get(index)
+                futures.pop(index, None)
+        finally:
+            for future in futures.values():
+                future.cancel()
 
 
 def columns(value) -> list:

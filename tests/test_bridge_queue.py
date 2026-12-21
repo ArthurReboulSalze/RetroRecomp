@@ -309,6 +309,23 @@ class ReadAhead(unittest.TestCase):
             seen.append((path.name, future.result() if future else None))
         self.assertEqual(seen, [('a.chd', 'A.CHD'), ('b.sms', None), ('c.cue', 'C.CUE'), ('d.chd', 'D.CHD'), ('skip.chd', None)])
 
+    def test_a_scan_that_stops_early_reads_no_disc_still_queued(self):
+        from retrorecomp.ui_bridge import DISCS_AT_ONCE, read_ahead
+        files = [Path(f'{number}.chd') for number in range(2 * DISCS_AT_ONCE)]
+        read, busy, release = [], threading.Semaphore(0), threading.Event()
+
+        def prepare(path):
+            read.append(path)
+            busy.release()
+            release.wait(running.WAIT)
+        ahead = read_ahead(files, prepare, lambda path: False, threading.Event())
+        next(ahead)
+        for _ in range(DISCS_AT_ONCE):
+            self.assertTrue(busy.acquire(timeout=running.WAIT))
+        threading.Timer(0.3, release.set).start()       # the discs being read end once the generator is closing
+        ahead.close()
+        self.assertEqual(len(read), DISCS_AT_ONCE)
+
 
 if __name__ == '__main__':
     unittest.main()
