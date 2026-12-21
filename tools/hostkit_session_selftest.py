@@ -6,7 +6,8 @@ The kit's shell is compiled as an export compiles it, around the fake machine of
 the four ports' words of every frame), and driven through two anonymous pipes by a scripted worker written here, which folds the
 same words in Python and compares digests. Scenarios: alone (no session: the game plays as before, F8 still saves); delay
 (four ports, players 3 and 4 included); rollback (snapshots, loads, silent frames, then the live frame); a guest (no side
-effects); pause for everyone; an option the machine cannot honour; the pipe lost; the restart (alone at once as before; in a
+effects); pause for everyone; an option the machine cannot honour; the pipe lost; the converter
+gone, so that nobody reads either (SIGPIPE on Linux); the restart (alone at once as before; in a
 session the host's Shift+F1 is a request in its LOCAL and the machine restarts only on the worker's RUN, live or silent; a
 guest's is refused); the match's state (the host's F8 / F9: requests in its LOCALs, saved and loaded only on the worker's
 RUN, again after a correction; a guest's refused; a load with nothing saved ends the session). Runs under SDL's
@@ -253,6 +254,7 @@ class Game:
         self.messages: queue.Queue = queue.Queue()
         self.pending: list = []
         self.write = None
+        self.leave_at: int | None = None        # the reader closes its end once the game reported this frame (`leave`)
         kwargs = dict(cwd=out, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         if session:
             game_in, self.write = os.pipe()
@@ -272,7 +274,8 @@ class Game:
             self.process = subprocess.Popen([str(executable)], **kwargs)
             os.close(game_in)
             os.close(game_out)
-            threading.Thread(target=self._reader, daemon=True).start()
+            self.reader = threading.Thread(target=self._reader, daemon=True)
+            self.reader.start()
         else:
             if os.name == 'nt':
                 kwargs.update(creationflags=subprocess.CREATE_NO_WINDOW)
@@ -293,11 +296,24 @@ class Game:
                 kind, size = struct.unpack_from('<HH', buffer)
                 if len(buffer) < 4 + size:
                     break
-                self.messages.put((kind, buffer[4:4 + size]))
+                message = buffer[4:4 + size]
+                self.messages.put((kind, message))
                 buffer = buffer[4 + size:]
+                if self.leave_at is not None and kind == CONSTANTS['RRHK_MSG_LOCAL'] and struct.unpack_from('<I', message)[0] == self.leave_at:
+                    os.close(self.read)                 # the game's next write meets a pipe nobody reads
+                    return
 
     def send(self, kind: str, payload: bytes = b''):
         os.write(self.write, struct.pack('<HH', CONSTANTS[kind], len(payload)) + payload)
+
+    def leave(self, last: bytes):
+        """The converter goes away between two frames, both its ends closed at once (killed, crashed): `last` is the RUN it had
+        sent, so the game's next word is a write to a pipe nobody reads (SIGPIPE on Linux)."""
+        self.reader.join(WAIT_SECONDS)
+        assert not self.reader.is_alive(), 'the reader still waits: the game never reported the frame'
+        self.send('RRHK_MSG_RUN', last)
+        os.close(self.write)
+        self.write = None
 
     def receive(self, timeout: float = WAIT_SECONDS):
         """The next message as (name, payload), or None when the game closed its pipe."""
@@ -534,6 +550,24 @@ def scenarios(executable: Path, out: Path) -> list[str]:
     # bound): about that long on a quiet PC, more under load (a starved frame, a slow exit), never less.
     assert ENDING_MS / 1000 <= seconds, seconds
     passed.append(f'pipe lost: message shown, closed by itself in {seconds:.1f} s')
+
+    # 7b. The converter gone altogether, nobody left to read either: the same end. On Linux the first write then raises SIGPIPE,
+    # which killed the game (exit -13: no message, no close, so no save and no report); Python starts a child with the signal's
+    # default action, as the converter's own start does.
+    game = Game(executable, out)
+    game.leave_at = 20
+    setup(game)
+    history = []
+    for frame in range(20):
+        live_frame(game, frame, (0, *remote(frame)), history)
+    started = time.perf_counter()
+    game.leave(run_payload(20, (0, *remote(20))))
+    code, result, text = game.finish()
+    assert code == 0 and int(result['frames']) == 21, (code, result, text)
+    assert 'pipe is closed' in text, text
+    seconds = time.perf_counter() - started
+    assert ENDING_MS / 1000 <= seconds, seconds
+    passed.append(f'converter gone: message shown, closed by itself in {seconds:.1f} s')
 
     # 8b. A menu opened by the player asks everyone to pause; closing it while paused is reported, and the game resumes. The menu is the
     # F1 page (D66), drawn during the pause: it names what this player may press, the host or a guest.
