@@ -63,6 +63,17 @@ class Pauses(unittest.TestCase):
         self.assertTrue(self.bridge.cancel.is_set() and self.bridge.stop_now.is_set())
         self.done()
 
+    def test_closing_the_window_after_a_gentle_stop_kills_the_running_games(self):
+        """No compiler outlives the window: closed while the running games were let to finish, it used to leave them alone."""
+        from retrorecomp import core
+        self.start()
+        self.assertEqual(self.bridge.op_stop(), {'stopped': True})
+        self.assertFalse(core.stop_processes.called or self.bridge.stop_now.is_set(), 'the running games finish')
+        self.bridge.close()
+        self.assertTrue(self.bridge.stop_now.is_set())
+        core.stop_processes.assert_called_once_with()
+        self.done()
+
     def test_it_says_pausing_until_every_conversion_is_held(self):
         self.start()
         with patch('retrorecomp.conversion_pause.Pause.settled', return_value=False):

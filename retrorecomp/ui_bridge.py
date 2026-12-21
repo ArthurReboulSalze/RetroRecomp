@@ -1424,8 +1424,13 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
             swallowed('queue at close', error)
         self.closing = True                     # a scan cut by the close keeps its unread files in the saved queue
         self.resume()
-        if self.line is not None:
-            self.op_stop(now=True)
+        line = self.line
+        if line is not None and not self.op_stop(now=True)['stopped']:
+            # a gentle Stop (« finish the running games ») was in progress: op_stop leaves it alone, the close ends its games too
+            from .core import stop_processes
+            self.stop_now.set()
+            stop_processes()
+            line.wake()
         self.scan_cancel.set()
         self.lookup_cancel.set()
         if self.cover_retry is not None:
