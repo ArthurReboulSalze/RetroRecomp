@@ -38,3 +38,133 @@ index 1c0ff6c..880dc18 100644
      /* Both ROM services are called by the post-IP system setup at 060006b0. */
      saturn_write_be(high_ram + 0x328, 4, 0x04c8);
      saturn_write_be(high_ram + 0x32c, 4, 0x1800);
+diff --git a/engine/machine.c b/engine/machine.c
+index 67d3b03..510619b 100644
+--- a/engine/machine.c
++++ b/engine/machine.c
+@@ -54,6 +54,7 @@ typedef struct {
+     Sh7604System system;
+     Sh7604Cache cache;
+     Sh7604Divu divu;
++    uint16_t break_unit[32];         /* the user break controller, 0xffffff40-0xffffff7f: kept, never breaks (ubc_read, ubc_write) */
+     Sh7604Dmac dmac;
+     Sh7604Frt frt;
+     SaturnCpuStats stats;
+@@ -238,12 +239,45 @@ static SaturnPerfBucket external_bus_bucket(uint32_t physical)
+     return physical < 0x05fe0000 ? SATURN_PERF_BUS_VDP2 : SATURN_PERF_BUS_SCU;
+ }
+ 
++/* The user break controller (UBC) of the SH7604, 0xffffff40-0xffffff7f. Games write it at start, usually to clear it (Panzer Dragoon II
++   Zwei, through a ROM service): its words are kept and read back. No break is ever taken, so a write that arms one (a break condition in
++   BBRA or BBRB) is left unhandled and the run says so. */
++enum { UBC_BASE = 0xffffff40, UBC_BYTES = 0x40, UBC_BBRA = 0x08, UBC_BBRB = 0x18 };
++
++static bool ubc_read(const SaturnCpu *cpu, uint32_t address, unsigned size, uint32_t *value)
++{
++    const uint32_t offset = address - UBC_BASE;
++    if (offset >= UBC_BYTES || (size != 2 && size != 4) || (offset & (size - 1)))
++        return false;
++    *value = cpu->break_unit[offset / 2];
++    if (size == 4)
++        *value = *value << 16 | cpu->break_unit[offset / 2 + 1];
++    return true;
++}
++
++static bool ubc_write(SaturnCpu *cpu, uint32_t address, unsigned size, uint32_t value)
++{
++    const uint32_t offset = address - UBC_BASE;
++    if (offset >= UBC_BYTES || (size != 2 && size != 4) || (offset & (size - 1)))
++        return false;
++    for (unsigned i = 0; i < size / 2; ++i) {
++        const unsigned word = offset / 2 + i;
++        const uint16_t part = (uint16_t)(size == 4 && !i ? value >> 16 : value);
++        if ((word == UBC_BBRA / 2 || word == UBC_BBRB / 2) && (part & 0xfc))
++            return false;
++        cpu->break_unit[word] = part;
++    }
++    return true;
++}
++
+ static bool read_internal(SaturnCpu *cpu, uint32_t address, unsigned size, bool instruction, uint32_t *value)
+ {
+     if (sh7604_cache_array_read(&cpu->cache, address, size, value))
+         return true;
+     if (instruction)
+         return false;
++    if (ubc_read(cpu, address, size, value))
++        return true;
+     if (address - SH7604_WATCHDOG_CONTROL < 16) {
+         sh7604_system_advance_watchdog(&cpu->system, cpu->stats.elapsed_clocks);
+         if (sh7604_system_read_watchdog(&cpu->system, address, size, value))
+@@ -489,6 +523,8 @@ static void run_dmac(SaturnCpu *cpu)
+ static bool write_internal(SaturnCpu *cpu, uint32_t address, unsigned size, uint32_t value)
+ {
+     unsigned wait = 0;
++    if (ubc_write(cpu, address, size, value))
++        return true;
+     if (address - SH7604_WATCHDOG_CONTROL < 16) {
+         sh7604_system_advance_watchdog(&cpu->system, cpu->stats.elapsed_clocks);
+         if (sh7604_system_write_watchdog(&cpu->system, address, size, value))
+@@ -1063,6 +1099,7 @@ static void reset_cpu(SaturnCpu *cpu, bool slave, uint64_t clocks)
+ #endif
+     static const Sh2Bus bus = {read_data, write_data, fetch_word};
+     sh2_init(&cpu->context, &bus, cpu);
++    memset(cpu->break_unit, 0, sizeof(cpu->break_unit));
+     sh7604_bsc_power_on(&cpu->bsc, slave);
+     sh7604_system_power_on(&cpu->system);
+     sh7604_frt_power_on(&cpu->frt);
+diff --git a/tests/board.c b/tests/board.c
+index 1ee8a26..9d86800 100644
+--- a/tests/board.c
++++ b/tests/board.c
+@@ -426,6 +426,42 @@ static int test_scu_copies_in_a_row(void)
+     return 0;
+ }
+ 
++static const uint16_t break_unit_program[] = {
++    0xd123, 0xd224, 0x2121, 0x6311, /* r1 = BARAH, r2 = the word; written, read back into r3 */
++    0xd423, 0x2431, 0xaffe, 0x0009  /* published at 0x06000100, then nothing */
++};
++static const uint32_t break_unit_pool[] = {UINT32_C(0xffffff40), UINT32_C(0x1234), UINT32_C(0x06000100)};
++static const uint16_t armed_break_program[] = {0xd123, 0xd224, 0x2121, 0xaffe, 0x0009}; /* BBRA = 0x00fc: a break armed */
++static const uint32_t armed_break_pool[] = {UINT32_C(0xffffff48), UINT32_C(0x00fc)};
++
++static int test_break_unit_is_kept_and_never_armed(void)
++{
++    static uint8_t bios[SATURN_BIOS_SIZE];
++    static const Sh2Catalog catalog = {NULL, 0};
++    boot_dmac_guest(bios, break_unit_program, sizeof(break_unit_program) / sizeof(*break_unit_program),
++                    break_unit_pool, sizeof(break_unit_pool) / sizeof(*break_unit_pool), 0);
++    SaturnMachine *machine = saturn_machine_create(bios, sizeof(bios), &catalog, NULL, 0);
++    CHECK(machine);
++    CHECK(saturn_machine_power_on(machine) == SH2_STEP_OK);
++    for (unsigned steps = 0; steps < 200; ++steps)
++        CHECK(saturn_machine_step(machine) == SH2_STEP_OK);
++    size_t ram_size;
++    const uint8_t *ram = saturn_machine_high_ram(machine, &ram_size);
++    CHECK(ram[0x100] == 0x12 && ram[0x101] == 0x34);
++    saturn_machine_destroy(machine);
++    boot_dmac_guest(bios, armed_break_program, sizeof(armed_break_program) / sizeof(*armed_break_program),
++                    armed_break_pool, sizeof(armed_break_pool) / sizeof(*armed_break_pool), 0);
++    machine = saturn_machine_create(bios, sizeof(bios), &catalog, NULL, 0);
++    CHECK(machine);
++    CHECK(saturn_machine_power_on(machine) == SH2_STEP_OK);
++    Sh2StepResult result = SH2_STEP_OK;
++    for (unsigned steps = 0; steps < 200 && result == SH2_STEP_OK; ++steps)
++        result = saturn_machine_step(machine);
++    CHECK(result != SH2_STEP_OK);                          /* never taken silently */
++    saturn_machine_destroy(machine);
++    return 0;
++}
++
+ static int test_dmac_bus_error(void)
+ {
+     static uint8_t bios[SATURN_BIOS_SIZE];
+@@ -970,6 +1006,7 @@ int main(void)
+     CHECK(test_wide_projected_quad() == 0);
+     CHECK(test_indirect_count() == 0);
+     CHECK(test_scu_copies_in_a_row() == 0);
++    CHECK(test_break_unit_is_kept_and_never_armed() == 0);
+     CHECK(test_manual_dma_starts_one_level() == 0);
+     CHECK(test_vdp1_list_goes_on() == 0);
+     CHECK(test_vdp1_late_change() == 0);
