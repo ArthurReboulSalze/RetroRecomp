@@ -1081,7 +1081,9 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
             self.channel.event('titles', titles=titles)
 
     def op_restore(self):
-        """The rows of the runs left unfinished (queue_state.recover): a converter closed, killed or stopped in the middle."""
+        """The rows of the runs left unfinished (queue_state.recover): a converter closed, killed or stopped in the middle. They
+        convert into the games folder of the preferences, never the run's own: a run always wrote where the preferences said, so
+        another folder there is one the player chose since."""
         from .queue_state import recover
         runs = recover(data_directory() / 'pending-batches', lambda name: self.log_tr('queue_set_aside', name=name))
         with QUEUE_LOCK:
@@ -1089,20 +1091,7 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
             epoch = getattr(self, 'queue_epoch', 0)
             rows = [self.row({'item': item, 'status': 'invalid' if item.error else 'waiting', 'result': None})
                     for item in (runs.pending_items() if runs is not None else ())]
-        if runs is not None:
-            self.write_where(runs.output)
         return {'rows': rows, 'epoch': epoch}
-
-    def write_where(self, output: Path):
-        """The games folder of a run restored becomes the window's, which may have changed since. The default folder stays the default,
-        never a path of the player's own choice: a portable installation would keep converting there after it moved."""
-        def same(one, other):
-            return os.path.normcase(os.path.realpath(one)) == os.path.normcase(os.path.realpath(other))
-        default, _ = preferred_games_root({})
-        if same(output, preferred_games_root(self.saved)[0]):
-            return
-        self.set_preferences({'output': str(default), 'custom_output': False} if same(output, default)
-                             else {'output': str(output), 'custom_output': True})
 
     def settle_unfinished(self, rows, status):
         """These rows ((file, game)) are no longer to convert in any unfinished run held; a run without any left is deleted."""

@@ -138,8 +138,19 @@ class Recovery(unittest.TestCase):
         rows = host.op_restore()['rows']
         self.assertEqual([row['title'] for row in rows], ['One', 'Second'])
         self.assertEqual(list(host.items.values()), [self.items[0], self.items[2]])
-        self.assertEqual(host.saved['output'], str(self.root / 'Games'), 'they go where that run was writing')
+        self.assertNotIn('output', host.saved, 'the games folder is the preferences\' own')
         self.assertEqual(self.host().op_restore()['rows'], [], 'a second converter never takes the same rows')
+
+    def test_a_games_folder_changed_since_the_run_stays_the_players_at_every_start(self):
+        self.interrupted()                       # into Games
+        chosen = {'output': str(self.root / 'Elsewhere'), 'custom_output': True}
+        host = self.host()
+        for _start in range(2):
+            host.saved = dict(chosen)
+            self.assertEqual(len(host.op_restore()['rows']), 3)
+            self.assertEqual(host.saved, chosen)
+            host.recovered_batch.close()
+            host = self.host()
 
     def test_a_row_removed_from_a_recovered_run_is_gone_for_good_and_its_neighbours_stay(self):
         self.interrupted()

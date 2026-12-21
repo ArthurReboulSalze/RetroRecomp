@@ -463,7 +463,7 @@ What 1.15.6 left is read as it is; nothing is asked of the player.
   all is kept beside it as `queue-<date>.unread`, and named in the log.
 - `datas/pending-batches` holds unfinished runs only. A run that ended or was cleared deletes its files, and the first start deletes those earlier versions
   left. Several unfinished runs come back together; a row that a newer run converted does not come back from an older one. A run stopped, then converted or
-  cleared in the same window, does not come back either. The default games folder stays the default after a restored run.
+  cleared in the same window, does not come back either. The games folder stays the one of Options after a restored run.
 - In the settings, `bios_free` counts only for a field a free replacement runs without; the others are filled from the BIOS folder when empty.
 
 ## Exports of 1.15.6 in 1.15.7: the CD-i
