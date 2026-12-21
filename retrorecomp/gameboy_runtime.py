@@ -117,6 +117,20 @@ def adapt_halt_mode3(source: str) -> str:
         '        }\n')
 
 
+def adapt_halt_line_start(source: str) -> str:
+    """The halted fast-forward of gb_run_cycles (gbrt.c, original Game Boy only) jumped from dot 0 of a visible line straight to dot 80, the end of the
+    object search. Dot 4 is an event of the picture unit (mode 2 and the LY=LYC equality show in STAT, gameboy_hardware.adapt_lyc_interrupt raises the
+    STAT interrupt there): a CPU waiting in HALT for that interrupt woke 76 dots late, after the row's objects and registers were taken (dmg-acid2,
+    rows 88 and 128). The step now stops at dot 4 while the line still shows mode 0, the same test the picture unit's own next-event function makes
+    (ppu_cycles_until_next_event), then goes on to dot 80 as before."""
+    return replace_once(source,
+        '        case PPU_MODE_OAM: target = CYCLES_OAM_SCAN; break;\n',
+        '        /* Dot 4 of a visible line shows mode 2 and LY=LYC in STAT and may raise its interrupt: stop there first. */\n'
+        '        case PPU_MODE_OAM:\n'
+        '            target = ppu->visible_mode == PPU_MODE_HBLANK && ppu->mode_cycles < 4u ? 4u : CYCLES_OAM_SCAN;\n'
+        '            break;\n')
+
+
 def adapt_unused_io_bits(source: str) -> str:
     """The pinned runtime returns the stored value for the registers it does not model, so a bit that is not wired reads back as it was
     written. On the original Game Boy such a bit reads 1: the serial control (bits 6 to 1), the timer control (bits 7 to 3), the
@@ -410,6 +424,7 @@ def adapt_generated_project(project: Path, storage_id: str, rom_sha256: str, tit
     source = adapt_boot_ppu_phase(source)
     source = adapt_serial_phase(source)
     source = adapt_link_cable(source)
+    source = adapt_halt_line_start(source)
     if halt_mode3_bound:
         source = adapt_halt_mode3(source)
     # The machine snapshot and digest (native/gb_machine_state.h) come last: they use the static core-state capture and restore above.

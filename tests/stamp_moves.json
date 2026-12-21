@@ -141,6 +141,18 @@
    ],
    "why": "On Linux, vAmiga's build stamp (__DATE__, __TIME__) stays a warning under its -Werror (Retro-Anvil's clang stopped on it), and the build folder is one per toolchain (GitHub issue 22).",
    "change": "docs/UPGRADES.md#commodore-amiga-500-and-1200-on-linux-a-conversion-with-retro-anvil-builds-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "gb",
+    "gbc"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "The LY=LYC interrupt is requested at dot 4 of a visible line, where STAT shows it, on both machines; on the Game Boy the halted fast-forward stops at that dot; the runtime profiles are recorded again, so a conversion builds with them (since 1.15.0 it built without).",
+   "change": "docs/UPGRADES.md#game-boy-and-game-boy-color-the-lylyc-interrupt-on-time-and-the-speed-profile-used-again-1157"
   }
  ]
 }
