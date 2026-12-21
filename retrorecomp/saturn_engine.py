@@ -11,7 +11,8 @@ this repository. A conversion uses a staged copy:
   13 gives a run that plays the room to record all its calls, 14 makes the way from native code to the interpreter and back cheap, 17
   ends a slice of native code at an event the program has just made, 18 reads a turned
   background's table in the colour memory, 19 holds the native code against the interpreter while a game runs, 20 makes a processor wait
-  for the SCU copy still running, 22 changes stacks on Linux in a few instructions, 23 starts more discs (low stacks, the whole first file, two more ROM services); 15, 16 and 21 are out (21 waits for the bus waits);
+  for the SCU copy still running, 22 changes stacks on Linux in a few instructions, 23 starts more discs (low stacks, the whole first file, two more ROM services), 24 lets a disc start through the
+  firmware (a console past its first setup: the backup device formatted, the clock set); 15, 16 and 21 are out (21 waits for the bus waits);
   the preparation's pad pulses are the title's own `prepare.pad`, which the engine plays since 25be3b4);
 * with the adaptations below, each one checked to match exactly once: the build runs headless with our portable tools, in a build folder
   wherever the converter keeps them, and takes its revisions from us instead of from git (a staged copy is not a repository).
@@ -42,7 +43,7 @@ SERIES = (('01-word-lanes.patch', ''), ('02-sh2-dma.patch', ''), ('03-machine-st
           ('12-picture-bands.patch', ''), ('13-longer-evidence.patch', ''),
           ('14-cheaper-episodes.patch', ''), ('17-slice-at-event.patch', ''), ('18-colour-coefficients.patch', ''),
           ('19-native-check.patch', ''), ('20-copies-in-a-row.patch', ''), ('22-linux-fibers.patch', ''),
-          ('23-disc-start.patch', ''))
+          ('23-disc-start.patch', ''), ('24-firmware-boot.patch', ''))
 # The patches that change only how a finished picture is made or shown, or the released game's native code (the preparation runs the engine's
 # other processor model): what a preparation run captures does not depend on them.
 PRESENTATION = ('12-picture-bands.patch', '14-cheaper-episodes.patch', '17-slice-at-event.patch', '18-colour-coefficients.patch',
@@ -67,8 +68,8 @@ ADAPTATIONS = (
          "                                            'rev-parse','HEAD'],text=True).strip()}\n",
          "             'core':args.rr_core_id}\n"),
         # Our toolchain's own configure values (the static runtime, no link timestamp), and the revisions the title records.
-        ("               '-DSATURNLLR_DISC=direct', '-DSATURNLLR_BOOT='+('firmware' if firmware else 'direct')]\n",
-         "               '-DSATURNLLR_DISC=direct', '-DSATURNLLR_BOOT=direct', *args.rr_configure,\n"
+        ("               '-DSATURNLLR_DISC=direct', '-DSATURNLLR_BOOT='+('firmware' if firmware or data.get('boot')=='firmware' else 'direct')]\n",
+         "               '-DSATURNLLR_DISC=direct', '-DSATURNLLR_BOOT='+('firmware' if data.get('boot')=='firmware' else 'direct'), *args.rr_configure,\n"
          "               '-DRR_SATURN_engine_COMMIT='+args.rr_engine_id, '-DRR_SATURN_source_COMMIT='+digest(args.title_root/'title.json'),\n"
          "               '-DRR_SATURN_ui_COMMIT=none']\n"),
         # The script runs inside the converter (saturn_script), so it takes the converter's own functions: a large generated module is compiled in

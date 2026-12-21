@@ -266,6 +266,19 @@ def play_route() -> list[str]:
     return [f'{field}:{fields}:{mask:04x}' for field, fields, mask in starts + held]     # no 0x: the title's own form (engine's build_title.py)
 
 
+# The discs that start through the firmware instead of the direct boot (patch 24: the console past its first setup), each with the reason: a program
+# that relies on what the firmware's own boot sets up. Keyed by the header's product and version, the edition the title declares. The firmware's
+# own start takes about 670 fields (logo and disc check), so the play route's first Start comes about 19 s into the game instead of 30.
+FIRMWARE_BOOT = {
+    ('MK-81022', 'V1.000'): 'Panzer Dragoon II Zwei calls the firmware\'s change of clock (ROM service at 0600026c) at the end of its intro',
+}
+
+
+def boot(identity: DiscIdentity) -> str:
+    """How the disc starts: 'firmware' for the discs of FIRMWARE_BOOT, else 'direct' (the engine loads the IP and the first file itself)."""
+    return 'firmware' if (identity.header.product, identity.header.version) in FIRMWARE_BOOT else 'direct'
+
+
 def manifest(identity: DiscIdentity, frames: int = PREPARE_FRAMES, *, roots=(), overlays=(), files=(), entries=(), replaced=None,
              sound_ranges: list[dict] = ()) -> dict:
     header, first = identity.header, identity.first_file
@@ -284,6 +297,7 @@ def manifest(identity: DiscIdentity, frames: int = PREPARE_FRAMES, *, roots=(), 
         'disc': {'product': header.product, 'revision': header.version, 'region': header.area, 'first_read_name': first.name,
                  'first_read_address': header.first_read_address, 'first_read_bytes': first.size,      # the file's own size: what the engine checks the disc against (title.hpp); the load stops at the header's
                  'track_count': len(identity.geometry['tracks'])},
+        **({'boot': 'firmware'} if boot(identity) == 'firmware' else {}),     # patch 24; the direct boot is the engine's default
         'sources': ['src/empty.c'],
         'widescreen': False,
         'prepare': {'frames': frames, 'function_modules': modules(identity, roots, overlays, files, entries, replaced), 'sound_ranges': list(sound_ranges),

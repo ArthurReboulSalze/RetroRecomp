@@ -179,6 +179,16 @@ class TitleTests(unittest.TestCase):
         for module in manifest['prepare']['function_modules']:
             self.assertNotIn('roots', module)
 
+    def test_a_disc_of_the_firmware_list_starts_through_the_firmware_and_others_do_not(self):
+        plain = saturn_title.manifest(saturn_disc.describe(write_disc(self.folder, 'plain', header(product='MK-99999'))))
+        self.assertNotIn('boot', plain)                     # the engine's default, the direct boot
+        (product, version), = list(saturn_title.FIRMWARE_BOOT)[:1]
+        listed = saturn_disc.describe(write_disc(self.folder, 'listed', header(product=product, version=version)))
+        self.assertEqual(saturn_title.boot(listed), 'firmware')
+        self.assertEqual(saturn_title.manifest(listed)['boot'], 'firmware')
+        other = saturn_disc.describe(write_disc(self.folder, 'other', header(product=product, version='V9.999')))
+        self.assertEqual(saturn_title.boot(other), 'direct')   # another edition is another program
+
     def test_high_ram_starts_after_the_first_file_on_a_module_boundary(self):
         identity = saturn_disc.describe(write_disc(self.folder, 'disc', header(first_bytes=0x1A000)))
         high = {m['symbol']: m for m in saturn_title.modules(identity)}['game_high']
