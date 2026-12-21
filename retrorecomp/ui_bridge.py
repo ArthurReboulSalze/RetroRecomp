@@ -39,7 +39,7 @@ from .queue_import import (
 from .shared_run import SharedBaseRun
 from .ui_bridge_extras import ExtrasServices
 from .ui_bridge_front_end import FrontEndServices
-from .ui_bridge_games import GamesServices, background
+from .ui_bridge_games import LINE_LOCK, GamesServices, background
 from .ui_bridge_multiplayer import MultiplayerServices
 from .ui_bridge_nearby import NearbyServices
 from .ui_bridge_online import OnlineServices
@@ -1214,22 +1214,41 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
             raise ValueError(self.tr('need_rom'))
         if self.cleaning:
             raise ValueError(self.tr('object_store_busy'))
-        if self.line is not None:
-            if new_only:
-                again = {key for key, result in self.results.items() if result.get('status') in ('error', 'stopped')}
-                keys = [key for key in keys if key not in self.active or key in again]
-            joined = self.join(keys)
-            return {'joined': len(joined), 'keys': joined}
-        settings = self.settings(keys)
-        line = self.open_line(settings['jobs'], settings['per_console'])
-        self.attach_batch(line, settings)
-        self.hand(line, keys, first=True)
-        self.start_estimate_clock(keys)
+        with LINE_LOCK:
+            if self.line is not None:
+                if new_only:
+                    again = {key for key, result in self.results.items() if result.get('status') in ('error', 'stopped')}
+                    keys = [key for key in keys if key not in self.active or key in again]
+                joined = self.join(keys)
+                return {'joined': len(joined), 'keys': joined}
+            settings = self.settings(keys)
+            line = self.open_line(settings['jobs'], settings['per_console'])
+            try:
+                self.attach_batch(line, settings)
+                self.start_estimate_clock(keys)
+                self.start_line(line)
+            except BaseException:
+                self.close_line()           # nothing of it runs yet
+                raise
+            # Last: the first unit converts from here on, so the thread that ends the line is there already. It waits for LINE_LOCK.
+            self.hand(line, keys, first=True)
+            return {'joined': len(keys)}
+
+    def start_line(self, line):
+        """The thread that runs a line just opened and ends it (run_line), LINE_LOCK held."""
         threading.Thread(target=self.run_line, args=(line,), daemon=True, name='retro-recomp-line').start()
-        return {'joined': len(keys)}
+
+    def close_line(self):
+        """No line any more, LINE_LOCK held: at a line's end, or when one just opened could not start."""
+        from .core import reset_stop
+        self.line = None
+        self.converting = False
+        self.stop_estimate_clock()
+        self.resume()
+        reset_stop()
 
     def open_line(self, jobs, per_console):
-        """A new line, for a run of the queue or a reconversion (gui_conversion.open_line)."""
+        """A new line, for a run of the queue or a reconversion (gui_conversion.open_line), LINE_LOCK held."""
         from .core import reset_stop
         from .live_queue import LiveLine
         reset_stop()
@@ -1261,12 +1280,14 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
     def hand(self, line, keys, first=False):
         side = line.batch_side
         side.add(keys)
-        start = line.add_rows([(self.items[key].system, self.row_keys(self.items[key])) for key in keys], first=first,
-                              on_taken=side.taken_up_to)
+
+        def taken(start, count):            # before any unit can start: a row's first event finds its key
+            side.taken_up_to(start, count)
+            self.active.extend(keys)
+        start = line.add_rows([(self.items[key].system, self.row_keys(self.items[key])) for key in keys], first=first, on_taken=taken)
         if start is None:
             side.take_back(len(keys))
             return None
-        self.active.extend(keys)
         if not first:
             side.save_rows()
         self.counts()
@@ -1294,6 +1315,8 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
 
     def run_line(self, line):
         record = fatal = fatal_log = counts = None
+        with LINE_LOCK:
+            pass                            # op_convert hands the first rows once this thread is there: the line is not empty then
         try:
             with run_priority.conversions(line.low_priority):
                 units = line.run()
@@ -1308,27 +1331,24 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
                 line.batch_side.keep_unfinished()
         finally:
             self.stop_shared_source()
-        self.line = None
-        self.converting = False
-        self.stop_estimate_clock()
-        self.resume()
-        from .core import reset_stop
-        reset_stop()
-        if record is not None:
-            self.announce(record)
-        self.channel.event('line_done', record=_summary(record), fatal=log_text(fatal, self.language) if fatal else None,
-                           fatal_log=log_text(fatal_log, 'en') if fatal else None,
-                           unfinished=sorted(self.running), counts=counts)
-        self.running.clear()
+        with LINE_LOCK:                     # the next line opens once this one is told and reset
+            self.close_line()
+            if record is not None:
+                self.announce(record)
+            self.channel.event('line_done', record=_summary(record), fatal=log_text(fatal, self.language) if fatal else None,
+                               fatal_log=log_text(fatal_log, 'en') if fatal else None,
+                               unfinished=sorted(self.running), counts=counts)
+            self.running.clear()
         if line.batch_side is not None and line.rows:
             self.refresh_first_use()         # tools and engines built by this line are ready now
             self.send_discoveries_soon()     # this account's new discoveries leave (at most every SEND_EVERY)
             self.send_counts()               # and the number of games recompiled with them
         self.apply_dropped_covers()          # the images given during the run reach their games now
-        if self.deferred_reconversions and not self.looking_up:
-            waiting, self.deferred_reconversions = self.deferred_reconversions, []
-            for chosen, level in waiting:
-                self.begin_reconvert(chosen, level)
+        with LINE_LOCK:
+            if self.deferred_reconversions and not self.looking_up:
+                waiting, self.deferred_reconversions = self.deferred_reconversions, []
+                for chosen, level in waiting:
+                    self.begin_reconvert(chosen, level)
 
     def announce(self, record):
         minutes, seconds = divmod(int(record.get('elapsed_seconds') or 0), 60)
@@ -1353,18 +1373,19 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
 
     def op_stop(self, now=False):
         """« Stop now »: no more games start and the running ones are killed; otherwise the running ones finish."""
-        if self.line is None or self.cancel.is_set():
-            return {'stopped': False}
-        if now:
-            self.stop_now.set()
-        self.cancel.set()
-        if now:
-            from .core import stop_processes
-            stop_processes()
-        self.resume()
-        self.line.wake()
-        self.counts()
-        return {'stopped': True}
+        with LINE_LOCK:                     # never against the reset of a line that ends
+            if self.line is None or self.cancel.is_set():
+                return {'stopped': False}
+            if now:
+                self.stop_now.set()
+            self.cancel.set()
+            if now:
+                from .core import stop_processes
+                stop_processes()
+            self.resume()
+            self.line.wake()
+            self.counts()
+            return {'stopped': True}
 
     def op_pause(self):
         if self.line is None or self.cancel.is_set() or self.conversion_pause is not None:
@@ -1411,15 +1432,15 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
         except Exception as error:              # never in the way of closing
             from .game_logs import swallowed
             swallowed('queue at close', error)
-        self.closing = True                     # a scan cut by the close keeps its unread files in the saved queue
-        self.resume()
-        line = self.line
-        if line is not None and not self.op_stop(now=True)['stopped']:
-            # a gentle Stop (« finish the running games ») was in progress: op_stop leaves it alone, the close ends its games too
-            from .core import stop_processes
-            self.stop_now.set()
-            stop_processes()
-            line.wake()
+        with LINE_LOCK:
+            self.closing = True                 # a scan cut by the close keeps its unread files in the saved queue; no line opens
+            self.resume()
+            if self.line is not None and not self.op_stop(now=True)['stopped']:
+                # a gentle Stop (« finish the running games ») was in progress: op_stop leaves it alone, the close ends its games too
+                from .core import stop_processes
+                self.stop_now.set()
+                stop_processes()
+                self.line.wake()
         self.scan_cancel.set()
         self.lookup_cancel.set()
         if self.cover_retry is not None:

@@ -32,6 +32,12 @@ from .systems import get_profile
 
 THUMBNAILS = box_art_cache.THUMBNAILS     # bounded by their bytes, the least recently used out (box_art_cache.py)
 THUMBNAIL_BOUND = 512           # the card's picture and the box-art window's are drawn from this size at most
+# The running line's life (`Bridge.line`): held while « is there a line » is asked and one is opened (op_convert, begin_reconvert),
+# while it is stopped, and while its end is told and reset (run_line), so that two lines are never open at once. Taken from the
+# window's requests, the ROM lookup's workers and the line's own thread. Lock order: LINE_LOCK first, then any of cover_lock,
+# LiveLine.events_lock, LiveLine.condition, BatchSide.lock and the channel's; nothing that holds one of those takes LINE_LOCK (what
+# the line calls back, `counts` included, reads `line` without it). It is never held together with QUEUE_LOCK.
+LINE_LOCK = threading.RLock()
 APPLY_RETRY = 1.5               # an image given while a line runs is looked at again after this (gui_covers.APPLY_RETRY_MS)
 
 
@@ -637,10 +643,11 @@ class GamesServices(CoverApplier):
     def end_lookup(self, started):
         self.lookup, self.looking_up = None, False
         self.channel.event('lookup_end', started=bool(started))
-        if self.line is None and self.deferred_reconversions:
-            waiting, self.deferred_reconversions = self.deferred_reconversions, []
-            for chosen, level in waiting:
-                self.begin_reconvert(chosen, level)
+        with LINE_LOCK:
+            if self.line is None and self.deferred_reconversions:
+                waiting, self.deferred_reconversions = self.deferred_reconversions, []
+                for chosen, level in waiting:
+                    self.begin_reconvert(chosen, level)
         self.next_original()
 
     def ask_original(self, game, sentence):
@@ -703,7 +710,12 @@ class GamesServices(CoverApplier):
 
     def begin_reconvert(self, chosen, level=None):
         """Reconvert (game, source) pairs: one task per game on the line; a new line when none runs. False when nothing
-        was handed (the line was closing: kept for its end; stopped: refused)."""
+        was handed (the line was closing: kept for its end; stopped, or the window closed: refused)."""
+        with LINE_LOCK:
+            return not getattr(self, 'closing', False) and self._begin_reconvert(chosen, level)
+
+    def _begin_reconvert(self, chosen, level):
+        """begin_reconvert, LINE_LOCK held."""
         from .ui_bridge import conversion_preferences
         preferences = conversion_preferences(self.saved)
         options, use_shared, per_console = reconvert_options(preferences, level)
@@ -727,10 +739,14 @@ class GamesServices(CoverApplier):
             return True
         jobs = core_budget.resolve_conversions(preferences.get('jobs', 0))
         line = self.open_line(jobs, per_console)
-        side = line.reconvert_side = ReconvertSide(self, line)
-        line.add_tasks(side.tasks(chosen, options, line.jobs, line.per_console, use_shared))
+        try:
+            side = line.reconvert_side = ReconvertSide(self, line)
+            line.add_tasks(side.tasks(chosen, options, line.jobs, line.per_console, use_shared))
+            self.start_line(line)
+        except BaseException:
+            self.close_line()               # nothing of it runs: tasks start from the line's own thread
+            raise
         self.counts()
-        threading.Thread(target=self.run_line, args=(line,), daemon=True, name='retro-recomp-line').start()
         return True
 
     # --- the box-art window -----------------------------------------------------------------------------------------------

@@ -176,6 +176,67 @@ class Line(unittest.TestCase):
         side.assert_called_once_with(self.bridge, line)
         self.assertIs(self.bridge.line, line)
 
+    def test_a_reconversion_asked_while_convert_opens_the_line_joins_it(self):
+        """The ROM lookup ends in its worker while Convert checks its settings: two lines were open, and the first to end left the
+        other without Stop."""
+        settings, opened, workers = self.bridge.settings, [], []
+        open_line = self.bridge.open_line
+        self.bridge.open_line = lambda *arguments: opened.append(1) or open_line(*arguments)
+        reconverted = threading.Event()
+
+        def slow(keys):
+            worker = threading.Thread(target=self.bridge.begin_reconvert, args=(['game'],), daemon=True)
+            workers.append(worker)
+            worker.start()
+            worker.join(0.5)             # time enough to open a line, were it let to
+            return settings(keys)
+        self.bridge.settings = slow
+        with patch('retrorecomp.ui_bridge_games.ReconvertSide') as side:
+            side.return_value.tasks.return_value = [('sms', (('id', 'sms', 'other'),), reconverted.set)]
+            side.return_value.finish.return_value = {}
+            self.assertEqual(self.bridge.op_convert(['a']), {'joined': 1})
+            workers[0].join(WAIT)
+            self.assertFalse(workers[0].is_alive())
+            self.assertEqual(len(opened), 1)
+            self.done()
+        self.assertTrue(reconverted.wait(WAIT))
+        self.assertEqual(self.results(), {'a': 'success'})
+        self.assertEqual(sum(call.args == ('line_done',) for call in self.channel.event.call_args_list), 1)
+
+    def test_the_first_event_of_the_first_unit_finds_its_row(self):
+        from retrorecomp.live_queue import LiveLine
+        self.converter.release.set()
+
+        def at_once(line, target, value):       # a unit as fast as can be: over before add_rows returns
+            line.threads += 1
+            target(value)
+        with patch.object(LiveLine, '_thread', at_once):
+            self.bridge.op_convert(['a', 'b'])
+        self.done()
+        self.assertEqual(self.results(), {'a': 'success', 'b': 'success'})
+
+    def test_a_line_that_cannot_start_is_not_left_open(self):
+        def closed():
+            self.assertIsNone(self.bridge.line)
+            self.assertFalse(self.bridge.converting)
+            self.assertEqual(self.converter.calls, [])
+        with patch.object(self.bridge, 'start_estimate_clock', side_effect=OSError('no estimate')), self.assertRaises(OSError):
+            self.bridge.op_convert(['a'])
+        closed()
+        with patch('retrorecomp.ui_bridge_games.ReconvertSide'), patch.object(threading.Thread, 'start', side_effect=RuntimeError('no thread')):
+            for ask in (lambda: self.bridge.op_convert(['a']), lambda: self.bridge.begin_reconvert(['game'])):
+                with patch('retrorecomp.live_queue.LiveLine.add_tasks', return_value=True), self.assertRaises(RuntimeError):
+                    ask()
+                closed()
+        self.assertEqual(self.bridge.op_convert(['a']), {'joined': 1}, 'the next Convert opens a line')
+        self.done()
+        self.assertEqual(self.results(), {'a': 'success'})
+
+    def test_no_reconversion_opens_a_line_once_the_window_closed(self):
+        self.bridge.closing = True
+        self.assertFalse(self.bridge.begin_reconvert(['game']))
+        self.assertIsNone(self.bridge.line)
+
     def test_low_priority_is_off_by_default_and_the_line_takes_the_saved_choice(self):
         line = self.bridge.open_line(1, {})
         self.assertFalse(line.low_priority)
