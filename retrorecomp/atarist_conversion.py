@@ -314,7 +314,7 @@ def knowledge_block(record, promotion, used, received, sharing: bool) -> dict:
 
 
 def payload(project: Path, source, disks: list[Path], tos: Path, title: str, mouse_game: bool, sources: Path | None = None,
-            autostart: str | None = None, timer_d: str = 'patched') -> dict:
+            autostart: str | None = None, timer_d: str = 'patched', resolution: str | None = None) -> dict:
     """The resources of the exported game: its disks and its TOS (as embedded files), the notices and the Windows metadata; with
     EmuTOS, its complete source archive too (`sources`), which the game writes out with --write-sources."""
     from .metadata import write_game_metadata
@@ -349,6 +349,7 @@ def payload(project: Path, source, disks: list[Path], tos: Path, title: str, mou
               '#define RR_ST_SOURCES_NAME ' + json.dumps(sources.name if sources is not None else ''),
               '#define RR_ST_MACHINE ' + json.dumps(MACHINE), f'#define RR_ST_MEMORY_KB {MEMORY_KB}',
               '#define RR_ST_AUTOSTART ' + json.dumps(autostart or ''), f'#define RR_ST_TIMER_D_EXACT {int(timer_d == "exact")}',
+              '#define RR_ST_RESOLUTION ' + json.dumps(resolution or ''),
               f'#define RR_ST_TOS_TAG 0x{tos_tag(tos)}u',
               'typedef struct {const char *name;unsigned resource;} RrStPayloadDisk;',
               'static const RrStPayloadDisk rr_st_disks[]={', *rows, '{0,0}};',
@@ -445,7 +446,7 @@ def generate(project: Path, samples: list, table: Path, hatari_build: Path, wind
 
 # ---------------------------------------------------------------------------------------------------------- replays
 def replay(binary: Path, folder: Path, frames: int, events: Path, *, disks: list[Path] | None = None, tos: Path | None = None,
-           observe: bool = False, lengths: Path | None = None, autostart: str | None = None, extra=(), timer_d: str = 'patched') -> dict:
+           observe: bool = False, lengths: Path | None = None, autostart: str | None = None, extra=(), timer_d: str = 'patched', resolution: str | None = None) -> dict:
     """One headless run. `timer_d` is the machine's mode this run must have: the reference player is told it, a game's own binary has
     it fixed by its payload, and the run's report must say it."""
     folder.mkdir(parents=True, exist_ok=True)
@@ -457,6 +458,8 @@ def replay(binary: Path, folder: Path, frames: int, events: Path, *, disks: list
             args += ['--disk', str(disk)]
         if autostart:
             args += ['--autostart', autostart]
+        if resolution:
+            args += ['--resolution', resolution]
         args += ['--timer-d', timer_d]
     if observe:
         args += ['--observations', str(folder / 'observations.txt')]
@@ -605,7 +608,8 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
     if choice not in TIMER_D_CHOICES:
         raise ConversionError(f'Atari ST: timer D is {", ".join(TIMER_D_CHOICES)}, not {choice}.')
     stamp = sdk_stamp()
-    base = ROOT / '.build/atarist' / (('win' + toolchain_suffix()) if os.name == 'nt' else 'linux') / stamp[:12]
+    # One folder per toolchain on Linux too: a build folder keeps its compiler in CMake's cache (as the Amiga's, GitHub issue 22).
+    base = ROOT / '.build/atarist' / (('win' if os.name == 'nt' else 'linux') + toolchain_suffix()) / stamp[:12]
     base.mkdir(parents=True, exist_ok=True)
     if not output:
         from .paths import games_directory
@@ -644,6 +648,13 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
         if autostart and tos.player_supplied and tos.version < 0x0104:
             autostart, autostart_reason = None, f'TOS {tos.version_text()} has no autostart line (TOS 1.04 and EmuTOS have one)'
         start_autostart, start_reason = autostart, autostart_reason
+        from .atarist_notes import boot_resolution
+        resolution = boot_resolution(hashlib.sha256(disks[0].read_bytes()).hexdigest())
+        resolution_reason = 'reviewed for this disk (atarist_notes)' if resolution else None
+        if resolution and tos.player_supplied and tos.version < 0x0104:
+            resolution, resolution_reason = None, f'TOS {tos.version_text()} has no desktop file for it (TOS 1.04 and EmuTOS have one)'
+        if resolution:
+            emit(f'Atari ST: the desktop starts in {resolution} resolution (reviewed for this disk).')
 
         def reference_runs(mode):
             """Every route's fresh reference on the machine in `mode`, side by side. The autostart is dropped on the first route (in
@@ -653,7 +664,8 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
                     name, frames_, _ = route
                     dump = ['--ram-dump-at', frames_, '--ram-dump', checks / f'reference-{name}' / MEMORY_IMAGE]
                     return replay(reference_player, checks / f'reference-{name}', frames_, scripts[name], disks=disks,
-                                  tos=media / 'tos.img', observe=True, lengths=lengths, autostart=program, timer_d=mode, extra=dump)
+                                  tos=media / 'tos.img', observe=True, lengths=lengths, autostart=program, timer_d=mode, extra=dump,
+                                  resolution=resolution)
                 return replay_routes(chosen, reference_run, workers=route_workers(len(chosen)))
             program, reason = start_autostart, start_reason
             reports = pass_(routes, program)
@@ -721,7 +733,7 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
         artwork = prepare_icon(payload_dir, source.path, title, payload_dir, explicit=Path(cover) if cover else None, online=online_cover,
                                enabled=use_cover, system_id='atarist', cache_directory=boxart_cache_directory('atarist'), emit=emit)
         metadata = payload(payload_dir, source, disks, media / 'tos.img', title, mouse_game,
-                           sources=None if tos.player_supplied else tos.source, autostart=autostart, timer_d=timer_d)
+                           sources=None if tos.player_supplied else tos.source, autostart=autostart, timer_d=timer_d, resolution=resolution)
         candidate = generation = None
         results = {}
         for attempt in range(max(1, min(int(passes or 3), 10))):
@@ -845,6 +857,7 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
                                 'native': 'its instructions seen running become native code like the RAM code; positions in the '
                                           'TOS are not kept in any shared path'}},
             'tos_note': hint,
+            'boot_resolution': {'resolution': resolution, 'reason': resolution_reason},
             'desktop_autostart': {'program': autostart, 'candidate': candidate_program, 'candidates': desktop['candidates'],
                                   'rule': desktop['rule'], 'reason': autostart_reason,
                                   **({'data_disk': True, 'files': desktop['files']} if desktop.get('data_disk') else {}),

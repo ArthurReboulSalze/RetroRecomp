@@ -141,6 +141,17 @@
    ],
    "why": "On Linux, vAmiga's build stamp (__DATE__, __TIME__) stays a warning under its -Werror (Retro-Anvil's clang stopped on it), and the build folder is one per toolchain (GitHub issue 22).",
    "change": "docs/UPGRADES.md#commodore-amiga-500-and-1200-on-linux-a-conversion-with-retro-anvil-builds-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "atarist"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "A disk the player changes is seen after a game's own loader (The Pawn saves to the blank disk), Trinity starts in medium resolution, and Hatari builds with Retro-Anvil on Linux.",
+   "change": "docs/UPGRADES.md#atari-st-the-pawn-saves-trinity-starts-and-linux-converts-again-1157"
   }
  ]
 }
