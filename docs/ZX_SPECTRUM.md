@@ -141,15 +141,15 @@ without it, and Head over Heels' 8 %.
 
 ## 6. Qualification
 
-The machine's column of [QUALIFICATION.md](QUALIFICATION.md), as read for the exit on 27 November 2026 (the evidence is in its
-entries there):
+The machine's column of [QUALIFICATION.md](QUALIFICATION.md), as read for the exit on 27 November 2026 and at the consolidation
+of 21 December 2026 (the evidence is in its entries there):
 
 | Gates | Reading |
 |---|---|
 | G1 to G6, G10, G12, G13, G14, G15 | `Y` |
-| G8 (liveness) | `P`: seven of the eight panel games animate to the end of their play route; Elite's snapshot halts (section 5) |
-| G9 (route depth) | `P`: random routes, and an 18,000-frame route on four games; no game was played to its end |
-| G11 (hardware evidence) | `P`: agreement with MAME 0.289 (below); no real Spectrum |
+| G8 (liveness) | `Y` (21 December 2026): eight panel games animate to the end of their routes; a ninth, Elite, is a faulty snapshot that stays frozen (section 5) |
+| G9 (route depth) | `Y` (21 December 2026): an 18,000-frame route on the whole panel, captures looked at; no game was played to its end |
+| G11 (hardware evidence) | `P`: agreement with MAME 0.289 and, since 21 December 2026, test programs whose results were taken on real Spectrums: all pass but the floating bus, read a few T-states late ([known failure](KNOWN_FAILURES.md)) |
 | G7 (saves) | `-`: a snapshot has no cartridge or battery save |
 | G16 (shared paths) | `-`: declined on its measure (below) |
 

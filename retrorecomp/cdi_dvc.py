@@ -36,6 +36,9 @@ EDITS = (
      'g[i] = d->atten[i] >= 0x80 ? 0 : (int64_t)rr_cdi_gain[d->atten[i]] * d->volume / 0x400000;', 1),
     ('dvc.c', 'const double mix[2] = { f[0] * g[0] + f[1] * g[3], f[0] * g[1] + f[1] * g[2] };',
      'const int64_t mix[2] = { (f[0] * g[0] + f[1] * g[3]) / 32768, (f[0] * g[1] + f[1] * g[2]) / 32768 };', 1),
+    # A play after a stop starts without the pictures decoded and never shown. The engine kept them: with the queue full the decoder took nothing more, the
+    # driver stopped feeding the cartridge and the CD play ended after a second (Playboy's Complete Massage starts each film, stops it and starts it again).
+    ('dvc.c', '\t\td->vplay = 1;\n\t\td->vpause = 0;\n', '\t\td->vplay = 1;\n\t\tif (d->vpause)\n\t\t\td->queued = 0;\n\t\td->vpause = 0;\n', 1),
 )
 APPENDS = {'dvc.c': '\n#include "cdi_dvc_state.inc"\n', 'mpeg1v.c': '\n#include "cdi_dvc_state_video.inc"\n',
            'mpeg1a.c': '\n#include "cdi_dvc_state_audio.inc"\n'}

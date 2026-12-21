@@ -15,6 +15,36 @@ This page keeps the rules, the current release and the one before it, and still 
 [UPGRADES_HISTORY.md](UPGRADES_HISTORY.md), and that of 1.6.5 and before in [UPGRADES_HISTORY_OLDER.md](UPGRADES_HISTORY_OLDER.md) (the same text,
 the same anchors).
 
+## Atari ST: The Pawn saves, Trinity starts and Linux converts again (1.15.7)
+
+- **The Pawn saves.** A disk you change (Ctrl+Alt+Page Up or Page Down) is now noticed even after a game's own loader: the machine shows the
+  write-protect signal of the disk leaving after any command, where Hatari showed it after some only. The Pawn saves to the blank save disk
+  and a later game restores it; the first save or restore after the change still fails once, the second works. This behaviour is chosen, not
+  measured on a real floppy controller ([ATARI_ST.md](ATARI_ST.md#5-known-limits)).
+- **Trinity starts.** It asks for more than the low resolution: its desktop now starts in medium resolution (TOS 1.04 or EmuTOS). Only the
+  disks of a reviewed list are changed.
+- **On Linux**, a conversion with the bundled build tools (Retro-Anvil) stopped while the machine was compiled. It converts again.
+- A game made earlier needs one new conversion. Quick saves made before may be refused; the file is left as it is.
+- **What moves:** the **game stamp of the Atari ST** (the adapted Hatari, the player, the conversion). No other machine's.
+
+## CPS-1: Street Fighter II World 910228 (1.15.7)
+
+`sf2ee` and `sf2ue` convert ([CPS1.md](CPS1.md#street-fighter-ii-world-910228)); they were refused before. The board model gained the
+address of the CPS-B registers (`native/cps1_machine.*`), which moves the **CPS-1 and CPS-2 game stamps**, both already moving in 1.15.7.
+Quick states and every other game's board description are unchanged.
+
+## Sega System 32: opaque tile pens, sprites that blend with a layer below, pen priority (1.15.7)
+
+The System 32 picture now also follows two newer MAME commits, checked by their author against real boards: pen 0 of a tile plane can be
+opaque (`2ff302b`), a sprite can blend with a layer below that asks for it, and a tile plane's pens 8 to F can cover a sprite of its own
+priority (`3fbae46`). A few games' pictures change where they use these: Dark Edge's sky, the title screens of Dark Edge, Rad Mobile and
+Dragon Ball Z: V.R. V.S., Title Fight's backgrounds, Rad Mobile's rear-view mirror. What the games run is the same. A game made earlier keeps
+its old picture until it is converted again: System 32 games are on the 1.15.7 reconversion list.
+
+- **Quick saves made before are refused** with « No compatible quick state to load », and the file is left as it is: each sprite buffer
+  now keeps a blend mark beside it, part of the state.
+- **What moves:** the **game stamp of the Sega System 32**. No other machine's.
+
 ## Commodore Amiga 1200: ExpMem in fast RAM for every game (1.15.7)
 
 An Amiga 1200 game now always gets the memory it asks for as extra (ExpMem) in fast RAM, as on an A1200 with a fast RAM card, the
@@ -193,6 +223,20 @@ sound differs on Laydock 2, Golvellius II, F-1 Spirit 3D Special and Arc (they w
 Contra, 1942 and Quinpl. A quick state of a game converted before loads in the new one. This is the chip's envelope, not a comparison with
 a real YM2413 or a listening test.
 
+
+## Konami 68000: Teenage Mutant Ninja Turtles without the overscan columns (1.15.7)
+
+The Teenage Mutant Ninja Turtles board sends 320 columns, and its first 8 fall in the overscan of the monitor: a test on a real US 4-player
+board found them drawn there, hidden on a monitor set up for the game ([MAME Testers 04790](https://mametesters.org/view.php?id=4790)).
+At the start of a level the game leaves its own scenery there, a bar of wall colour down the left edge until the picture scrolls. The
+picture of the 14 sets of this board (`tmnt` and its clones, two and four players) now starts at column 9: 312 columns, the right edge as before.
+The flip of the screen still turns the 320 columns the chips send. Reported by Dax Rider on Discord.
+
+- **What moves:** the **game stamps of the « base » unit of the Konami 68000** (`native/konami_machine/konami_board1.c`,
+  `retrorecomp/konami_base.py`): the 14 Turtles sets and M.I.A. (`mia`, `mia2`), whose picture is unchanged. Their exports are converted
+  again once. The Turtles in Time, X-Men and Run and Gun boards do not move, and no other machine.
+- **Checked** against MAME 0.289, whose picture keeps the 8 columns: with them taken off, MAME's frames and ours are compared pixel
+  for pixel (`tools/konami_mame_compare.py`).
 
 <!-- The README and the index link to this heading: keep its words, or change the links with it (check_doc_links.py). -->
 ## When an export is upgraded
@@ -411,6 +455,12 @@ the whole image the EBOOT holds; its identity is unchanged, so its reconversion 
 The names a disc set is read from grow for every machine of CDs (the PlayStation and the Philips CD-i): « (CD 1) », « (Disque 1) », « (Disco 1) »,
 « (1 of 2) », and « - Disc 1 » or « CD1 » at the end of a name, beside « (Disc 1) »; what the discs hold still decides. A sheet and the image of the same
 name beside it are one disc. On a pad, Change disc is Select + R1 held half a second (the F1 page names it).
+
+The same move of the stamp carries three checks of the conversion (`psx_conversion.py`, the PlayStation's own): each route row of the report says that the
+route equals its reference and that the routes ran on the delivered file (the release check read them as differing); the quick-state check refuses twenty
+damaged states and checks that loading a missing one creates nothing (`console16_states.py`, owned by the PlayStation alone); and an EBOOT whose table of
+contents lists no music track while it holds CD audio is named in the log and the report (its music is not heard; the game plays the same). A disc the
+conversion only identified reports the profile's status. No other machine's stamp moves.
 
 ## The queue's saved files in 1.15.7 (no stamp moves)
 

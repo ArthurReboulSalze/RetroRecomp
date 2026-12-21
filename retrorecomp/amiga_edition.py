@@ -1,0 +1,62 @@
+"""The Amiga's own label of an edition (editions.py): language, chipset, video and platform of a WHDLoad install (MIT).
+
+Read from the install's name as WHDLoad archives are named (« ATrain_v1.0_De_0123 », « Lotus2_v1.2_AGA_NTSC »), from a
+language glued to the end of a name (« ATrainDe », « ATrain.Pl »), and from the slave's own flags (ReqAGA: an AGA game).
+The slave is read through amiga_whdload.install, never member by member, so a container another reader opens is read the same
+way. Nothing here is a proof of the game's timing or language: it only tells editions of one game apart.
+
+A judge module: it names files, it puts nothing into a game (stamp_inputs.JUDGE_MODULES).
+"""
+from __future__ import annotations
+
+from pathlib import Path
+import re
+
+# Language codes and words of WHDLoad and TOSEC names -> the label shown.
+LANGUAGES = {
+    'en': 'En', 'de': 'De', 'fr': 'Fr', 'it': 'It', 'es': 'Es', 'pl': 'Pl', 'cz': 'Cz', 'cs': 'Cz', 'dk': 'Dk', 'da': 'Dk',
+    'fi': 'Fi', 'se': 'Se', 'sv': 'Se', 'nl': 'Nl', 'pt': 'Pt', 'hu': 'Hu', 'gr': 'Gr', 'no': 'No', 'ru': 'Ru', 'tr': 'Tr',
+    'english': 'En', 'german': 'De', 'deutsch': 'De', 'french': 'Fr', 'francais': 'Fr', 'italian': 'It', 'italiano': 'It',
+    'spanish': 'Es', 'espanol': 'Es', 'polish': 'Pl', 'polski': 'Pl', 'czech': 'Cz', 'danish': 'Dk', 'finnish': 'Fi',
+    'swedish': 'Se', 'dutch': 'Nl', 'portuguese': 'Pt', 'hungarian': 'Hu', 'greek': 'Gr', 'norwegian': 'No',
+}
+CHIPSETS = {'aga': 'AGA', 'ecs': 'ECS', 'ocs': 'OCS'}
+VIDEOS = {'ntsc': 'NTSC', 'pal': 'PAL'}
+PLATFORMS = {'cd32': 'CD32', 'cdtv': 'CDTV'}
+# A language glued to the end of a name: a capital and a small letter after a small letter or a digit (« ATrainDe »).
+_GLUED = re.compile(r'(?<=[a-z0-9])([A-Z][a-z])$')
+
+
+def _tokens(stem: str) -> list[str]:
+    return [token for token in re.split(r'[\s_.,;+\-()\[\]]+', stem) if token]
+
+
+def _slave_flags(path: Path, variant: str) -> frozenset:
+    from . import amiga_whdload
+    try:
+        return frozenset(amiga_whdload.install(Path(path).read_bytes(), choose=variant or None).slave.flag_names)
+    except (OSError, ValueError):
+        return frozenset()
+
+
+def edition_parts(path, variant: str = '') -> tuple[str, str, str, str]:
+    """(language, chipset, video, platform) of the install at `path` (one game of several: `variant`); '' for a part not
+    known. The chipset is OCS when nothing says otherwise: an AGA edition beside it is told apart."""
+    stem = Path(path).stem
+    tokens = _tokens(stem)
+    language = chipset = video = platform = ''
+    for position, token in enumerate(tokens):
+        word = token.casefold()
+        # A two-letter code is a language only after the name's first word (« It_Came_From... » is a title).
+        if word in LANGUAGES and (len(word) > 2 or position > 0) and not language:
+            language = LANGUAGES[word]
+        chipset = chipset or CHIPSETS.get(word, '')
+        video = video or VIDEOS.get(word, '')
+        platform = platform or PLATFORMS.get(word, '')
+    if not language and tokens:
+        glued = _GLUED.search(tokens[-1] if len(tokens) == 1 else tokens[0])
+        if glued and glued.group(1).casefold() in LANGUAGES:
+            language = LANGUAGES[glued.group(1).casefold()]
+    if not chipset:
+        chipset = 'AGA' if 'ReqAGA' in _slave_flags(path, variant) else 'OCS'
+    return language, chipset, video, platform

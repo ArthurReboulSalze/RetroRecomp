@@ -38,6 +38,9 @@ typedef struct RrStGame {
     /* The program the desktop starts once GEM is up ("A:\\NAME.PRG"), through the TOS's own autostart line (#Z) of a
      * desktop file Hatari serves in memory (its inffile.c; TOS 1.04 and EmuTOS); NULL: none. */
     const char *autostart;
+    /* The resolution the desktop starts in ("low", "med" or "high"), through the same desktop file (TOS 1.04 and EmuTOS); NULL:
+     * the TOS's own. A game that asks for more than the low resolution has it from its reviewed table (retrorecomp/atarist_notes.py). */
+    const char *resolution;
     /* The MFP's timer D: 0 runs Hatari's patch of it (the TOS's own start of the timer is slowed down), 1 the machine as it is
      * (docs/ATARI_ST.md, known limits). A game's mode is chosen by the conversion and fixed in the exported game. */
     int timer_d_exact;

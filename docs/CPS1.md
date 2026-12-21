@@ -29,16 +29,16 @@ Processors: [CPU_68000.md](CPU_68000.md) (main CPU) and [CPU_Z80.md](CPU_Z80.md)
 |---|---|
 | Status | Supported since 1.6.6, on the owner's decision of 1 November 2026 and the evidence in [QUALIFICATION.md](QUALIFICATION.md); the owner's play trials of 3 November (the standard boards) and 5 November 2026 (the QSound boards) are recorded there. The report says `completed` when no 68000 or Z80 instruction was interpreted on the final routes, `experimental` when some was (as for the Neo Geo) |
 | Accepted | MAME or FBNeo romset `.zip` files, chosen with **Automatic** detection or **Capcom CPS-1** |
-| Scope | 129 of the 233 sets of the catalogue, derived from MAME's CPS-1 driver, and the 18 sets of the QSound boards ([below](#cps-15-qsound-boards)); since 1.15.0, also [Forgotten Worlds, Pang! 3 and the CPS Changer](#forgotten-worlds-pang-3-and-the-cps-changer) in the experimental tier. For a set outside the scope the converter names the reason (timekeeper RAM, bootleg or hack, special start-up, incomplete dump, not working) |
+| Scope | 131 of the 233 sets of the catalogue, derived from MAME's CPS-1 driver, and the 18 sets of the QSound boards ([below](#cps-15-qsound-boards)); since 1.15.0, also [Forgotten Worlds, Pang! 3 and the CPS Changer](#forgotten-worlds-pang-3-and-the-cps-changer) in the experimental tier. For a set outside the scope the converter names the reason (timekeeper RAM, bootleg or hack, incomplete dump, not working) |
 | Firmware | None for the standard boards. The QSound boards (18 sets) and the CPS Changer cartridge `wofch` need your own QSound DSP ROM, `dl-1425.bin` or the `qsound.zip` that holds it ([below](#cps-15-qsound-boards)) |
 | Multiplayer | Up to four players, in the advanced mode ([MULTIPLAYER.md](MULTIPLAYER.md#machines)) |
 | Output | `Games/CPS-1` |
-| Linux | The profile is marked `witnessed` since 1.6.6 on three conversions (Final Fight, Street Fighter II' Champion Edition, 1941) that gave the same route hashes on Debian 13 as on Windows; interactive play, sound and pads on Linux were not witnessed |
+| Linux | The profile is marked `witnessed`; on 21 December 2026 eight sets (two of them QSound) gave the same final checks on Debian 13 in WSL as on Windows. Interactive play, sound and pads on Linux were not witnessed |
 
 Sets are recognised by the CRC of their program ROMs, never by name, then every
 file is checked against the catalogue's SHA-1, so renamed members and both
 romset dialects work. A split clone (for example `sf2ua.zip`) needs its parent
-ZIP (`sf2.zip`) in the same folder; nothing is written there. 12 of the 129 sets
+ZIP (`sf2.zip`) in the same folder; nothing is written there. 12 of the 131 sets
 have a graphics mapper that MAME marks as unverified (for example `pnickj`,
 `pokonyan`): they convert, but never count as evidence for a qualification.
 
@@ -139,7 +139,8 @@ is counted in the conversion report (`knowledge`).
 - The sharing can be withdrawn in one line (`path_profiles.EXPERIMENTAL_SHARED`).
   Details:
   [COMPILATION_LIBRARY.md](COMPILATION_LIBRARY.md#cps-1-joins-the-base-step-5-of-the-standardisation-27-october-2026-part-of-160).
-  No CPS-1 path is qualified yet.
+  A path is qualified when a conversion that received it from another player
+  reached and checked it; it holds for the engine revision that did.
 
 ## In the project
 
@@ -346,10 +347,10 @@ first stage and `1941` looping through play and its title.
 | G10 independent CPU evidence | 68000: 3,787 of 3,787 vectors; Z80: 51,328 vectors, 99.87 percent of the state and all clocks after the 1.6.6 corrections, the `SCF`/`CCF` flags named | met, with that named exception |
 | G11 independent hardware evidence | MAME 0.289, picture and sound, repeated on the 1.6.5 tree (30 October and 1 November): 23 sets identical on every compared frame of both routes, one slips; sound within 0.42 dB (median level) and 0.99 (averaged spectra) on 24 sets | partial |
 | G12 panel | the 26 sets of the perimeter that the test collection holds, all converted and validated (the owner chose criterion 1, "every set of the perimeter you own", on 1 November 2026); what the panel does not cover is listed under [Panel coverage](#panel-coverage) | met on that criterion |
-| G13 cross-OS witness | Final Fight (27 October), Street Fighter II' Champion Edition (30 October) and 1941 (1 November): the same route hashes on Windows and Debian 13 | partial: three sets of 26 |
+| G13 cross-OS witness | 21 December 2026, one tree, 3,600 frames, empty libraries: `1941`, `ffight`, `sf2ce`, `strider`, `ghouls`, `wof`, `slammast`, `forgottn`, the 16 routes' final checks equal on Windows and on Debian 13 in WSL; headless | met |
 | G14 owner acceptance | exit from the experimental status accepted by the owner on 1 November 2026 on the evidence of 1.6.6; the play trial list is still to do on the 1.6.6 executable ([QUALIFICATION.md](QUALIFICATION.md#owner-acceptance)) | partial |
 | G15 honesty | the five measures separate everywhere; "zero" means the routes run | met |
-| G16 shared knowledge | numeric paths only, rechecked by every conversion, a conversion that fails with shared paths starts again without them; experimental tier of the base, sharing withdrawable in one line; no CPS-1 path is qualified yet | partial |
+| G16 shared knowledge | numeric paths only, rechecked by every conversion, a conversion that fails with shared paths starts again without them; on 21 December 2026 a second empty library imported the 8 paths of `slammast` (628 bytes) and converted it in one pass instead of two, with equal final checks; experimental tier of the base, sharing withdrawable in one line | met |
 
 ### Reference games and risk cases
 
@@ -410,6 +411,13 @@ The panel is every set of the perimeter (129 sets) that the test collection hold
 
 A player who owns one of those sets gets the same checks as any other conversion (fresh reference, 0-interpreted accounting, states); the
 sets are simply not part of the qualification evidence.
+
+## Street Fighter II World 910228
+
+`sf2ee` and `sf2ue` (World and USA, 28 February 1991) have a B-board whose PAL maps the CPS-B registers at `0x8001C0` instead of
+`0x800140` (MAME's `init_sf2ee`); nothing else differs, so the board description carries that one address (`cps_b_base`). They convert
+since 1.15.7. Checked on 21 December 2026: both pixel-identical to MAME 0.289 on the attract and credited play routes (180 captured
+frames a route). Sound and interactive play are not checked.
 
 ## Forgotten Worlds, Pang! 3 and the CPS Changer
 
@@ -509,17 +517,17 @@ branch `spec/cps1-169`): `slammast`, the one set of the five that learns paths (
 **What is still not claimed.** The QSound chip's DSP16 is not run: the sound is a high-level model after MAME's, which MAME itself plays by
 default, so the agreement with MAME says nothing about the DSP16 program or the hardware; a run of the DSP16 (MAME's `qsound.cpp` and
 `dsp16.cpp`) is possible later and would be a third counted processor. Of the 18 sets only five were converted, the five of the test collection;
-the Linux witness of the CPS-1 was made on standard-board sets, and nobody has run a QSound game on Linux; the service *coin* button is not
+on Linux, `wof` and `slammast` ran headless on 21 December 2026 and gave the same final checks as on Windows, and nobody has played a QSound game there; the service *coin* button is not
 wired (the [service switch](#the-games-settings-the-test-menu) of the test menu is).
 
 ## Known limits
 
-- **Supported, with open items**: no CPS-1 path is qualified yet, and
-  the shared base keeps CPS-1 in its experimental tier. The QSound boards left their experimental tier on 5 November 2026 with the
-  limits listed in their section (DSP16 modelled, 5 of 18 sets converted, no Linux run of a QSound game). The 26 sets of the table were requalified on the 1.6.5 tree (29 October
+- **Supported, with open items**: the shared base keeps CPS-1 in its
+  experimental tier, and only one set measured (`slammast`) learns paths. The QSound boards left their experimental tier on 5 November 2026 with the
+  limits listed in their section (DSP16 modelled, 5 of 18 sets converted; `wof` and `slammast` run on Linux, headless, on 21 December 2026). The 26 sets of the table were requalified on the 1.6.5 tree (29 October
   2026) and measured again on the 1.6.6 tree where the CPUs changed.
 - **Out of scope**: CPS-2 (a profile of its own), timekeeper boards, bootlegs and hacks, sets that
-  need board-specific start-up, and sets with a never-dumped part.
+  are marked not working, and sets with a never-dumped part.
 - **Graphics mapper**: 12 convertible sets have a mapper MAME marks as
   unverified (`pnickj`, `pokonyan`, `striderua`, `mercsj` and others); they
   never count as qualification evidence.
@@ -543,8 +551,8 @@ wired (the [service switch](#the-games-settings-the-test-menu) of the test menu 
 - **Gameplay and hardware**: complete playthroughs, fidelity against original
   boards and physical latency are not measured. "Zero interpreted" always means
   that the measured routes met no interpreted instruction, not that none exists.
-- **Linux**: three sets give the same route hashes on Debian 13 as on Windows; interactive play, sound and pads
-  on Linux were not witnessed.
+- **Linux**: eight sets give the same final checks on Debian 13 (WSL) as on Windows (21 December 2026), headless;
+  interactive play, sound and pads on Linux were not witnessed.
 - **Quick-state writer**: no test of its own beyond the magic pinned by
   `tests/test_legacy_compat.py`.
 

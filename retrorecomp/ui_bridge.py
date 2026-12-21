@@ -468,6 +468,7 @@ class QueueScan:
                 bridge.tell_waiting()
         bridge.channel.event('scan_done', again=self.again)
         bridge.learn_titles()
+        bridge.label_editions()
 
 
 class EnglishView:
@@ -1061,6 +1062,24 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
             self.channel.event('titles', titles=titles)
             self.log_tr('titles_readable', count=len(titles))
 
+    def label_editions(self):
+        """The queue's editions of one game told apart (editions.py: « A-Train (De) », « A-Train (Fr) »), as their executables
+        are or will be named; the titles that change go as one `titles` event. Nothing is relabelled while a line converts:
+        a running game's export name is chosen from its label."""
+        from .editions import queue_titles
+        if self.converting:
+            return
+        shown = self.__dict__.setdefault('shown_titles', {})
+        with QUEUE_LOCK:
+            rows = [(key, item, (self.results.get(key) or {}).get('executable')) for key, item in self.items.items()]
+        items = {key: item for key, item, _ in rows}
+        titles = {key: title for key, title in queue_titles(rows).items() if title != shown.get(key, items[key].title)}
+        shown.update(titles)
+        for key in [key for key in shown if key not in items]:
+            shown.pop(key)
+        if titles:
+            self.channel.event('titles', titles=titles)
+
     def op_restore(self):
         """The rows of the runs left unfinished (queue_state.recover): a converter closed, killed or stopped in the middle."""
         from .queue_state import recover
@@ -1115,6 +1134,8 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
                     self.forget_restored(item)
                     removed.append((str(item.path), item.variant))
         self.settle_unfinished(removed, 'removed')
+        if not reload:
+            self.label_editions()
         self.queue_changed()
         return {}
 

@@ -21,7 +21,7 @@ Sources and licences: [sega-system24.md](../licenses/sega-system24.md).
 | Hardware fidelity | none claimed: 16 sets compared with MAME 0.289, the sound on three |
 | Gameplay validation | the owner played Hot Rod and Bonanza Bros., an impression and not a measure |
 | Physical latency | not measured |
-| Qualification | the `sys24` column of [QUALIFICATION.md](QUALIFICATION.md#progress-through-the-qualification-list); partial: states (G6), saves (G7), the hardware proof (G11) and Linux (G13: the same traces on three games under WSL, no window opened there) |
+| Qualification | the `sys24` column of [QUALIFICATION.md](QUALIFICATION.md#progress-through-the-qualification-list); partial: the hardware proof (G11, MAME 0.289 only) |
 | Sources | the pins of MAME's driver, of the 68000 and Z80 translation and of the sound chips are in [UPSTREAMS.md](UPSTREAMS.md#the-pins) |
 
 ## 1. Scope
@@ -138,7 +138,12 @@ gives them the four places of the Japanese ones, so a match offers a fourth seat
 started five times with the window's loop on SDL's offscreen driver (1,500 frames each): its own counter on the two kept tracks reads 225 after the third start, 300 after the fourth, 375 after the fifth, 75 more at
 each, with its two checksums renewed. In longer scripted runs Bonanza Bros., Crack Down and Hot Rod write the same tracks (coins, times).
 
-**Not done**: the two mahjong games (their panel), a high score followed from one start to the next, a Linux window, the time a picture costs.
+**Saves, states and Linux** (21 December 2026). Three starts of the window, without F8/F9: Hot Rod and Bonanza Bros. (a coin and Start) and Gain Ground (in its attract mode) each take their two tracks back and
+rewrite them; a start with the save removed writes what the first one wrote. Gain Ground writes them only at the end of a cycle: in a played game nothing had changed at frame 16,000, and had by frame 30,000. A missing
+state is refused and creates nothing, and fifteen damaged states are refused and left as they were, on Windows and Linux (`tools/arcade_states_check.py`). Hot Rod, Gain Ground and Bonanza Bros. converted in Debian 13
+(WSL) give the same frame traces as on Windows, and a window opens there on SDL's offscreen driver.
+
+**Not done**: the two mahjong games (their panel), a high score followed from one start to the next, a Linux PC with a real display, the time a picture costs.
 
 In the project: the profile `retrorecomp/systems/sega_system24.py`; the catalogue `assets/sys24-catalogue.json` (`tools/build_sys24_catalogue.py`, `retrorecomp/sys24_catalogue.py`); the romsets
 `retrorecomp/sys24.py`; the machine `retrorecomp/sys24_board.py` and `native/sys24_board.c`, `sys24_machine.c`, `sys24_loader.c`; the tests `tests/test_sys24.py`.

@@ -1,0 +1,131 @@
+"""Editions of one game told apart in the queue and in their executables' names (editions.py, amiga_edition.py), on synthetic
+archives written by the test (authored words, no game, no ROM, no Kickstart)."""
+import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+from retrorecomp import amiga, editions  # noqa: F401 (amiga: patched below)
+from retrorecomp.amiga_edition import edition_parts
+from retrorecomp.batch import BatchItem, _OutputNames, _variant_titles
+from tests.test_amiga_lha import level1
+from tests.test_amiga_whdload import hunk_file, slave_code
+
+EXE = '.exe' if os.name == 'nt' else ''
+
+
+def archive(data=b'\x01', flags=0x1002):
+    return level1('Game/Game.Slave', hunk_file(slave_code(flags=flags))) + level1('Game/data/Disk.1', data * 64) + b'\x00'
+
+
+def item(path, sha, title='A-Train', system='amiga', **extra):
+    return BatchItem(Path(path), title, system, sha * 64, **extra)
+
+
+class AmigaLabelTests(unittest.TestCase):
+    def setUp(self):
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name)
+
+    def write(self, name, blob=None):
+        path = self.folder / name
+        path.write_bytes(blob if blob is not None else archive())
+        return path
+
+    def test_languages_glued_or_in_whdload_names(self):
+        self.assertEqual(edition_parts(self.write('ATrainDe.lha'))[0], 'De')
+        self.assertEqual(edition_parts(self.write('ATrain.Pl.lha'))[0], 'Pl')
+        self.assertEqual(edition_parts(self.write('ATrain_v1.0_Cz_0123.lha'))[0], 'Cz')
+        self.assertEqual(edition_parts(self.write('ATrain.lha'))[0], '')
+        self.assertEqual(edition_parts(self.write('It_Came_From_The_Desert.lha'))[0], '')
+
+    def test_chipset_from_the_name_or_the_slave(self):
+        self.assertEqual(edition_parts(self.write('Lotus2.lha'))[1], 'OCS')
+        self.assertEqual(edition_parts(self.write('Lotus2Aga.lha', archive(flags=0x1002 | 0x20)))[1], 'AGA')
+        self.assertEqual(edition_parts(self.write('Lotus2_v1.2_AGA_NTSC.lha'))[1:3], ('AGA', 'NTSC'))
+
+
+class GroupTests(unittest.TestCase):
+    def setUp(self):
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name)
+        available = patch('retrorecomp.amiga.converter_available', return_value=True)
+        available.start()
+        self.addCleanup(available.stop)
+
+    def write(self, name, blob=None):
+        path = self.folder / name
+        path.write_bytes(blob if blob is not None else archive())
+        return path
+
+    def test_the_four_a_trains_are_named_by_language(self):
+        items = [item(self.write(name), sha) for name, sha in
+                 (('ATrainCz.lha', 'a'), ('ATrainDe.lha', 'b'), ('ATrainFr.lha', 'c'), ('ATrain.Pl.lha', 'd'))]
+        self.assertEqual(sorted(_variant_titles(items).values()),
+                         ['A-Train (Cz)', 'A-Train (De)', 'A-Train (Fr)', 'A-Train (Pl)'])
+
+    def test_a_part_every_edition_shares_is_left_out_and_aga_tells_apart(self):
+        items = [item(self.write('Lotus2.lha'), 'a', 'Lotus 2'),
+                 item(self.write('Lotus2Aga.lha', archive(flags=0x1022)), 'b', 'Lotus 2')]
+        self.assertEqual(_variant_titles(items), {0: 'Lotus 2 (OCS)', 1: 'Lotus 2 (AGA)'})
+
+    def test_the_part_of_the_name_that_differs_comes_before_version_letters(self):
+        items = [item('/roms/Sonic Alpha.md', 'a', 'Sonic', 'megadrive'), item('/roms/Sonic Beta.md', 'b', 'Sonic', 'megadrive')]
+        self.assertEqual(_variant_titles(items), {0: 'Sonic (Alpha)', 1: 'Sonic (Beta)'})
+
+    def test_names_that_differ_in_their_kind_alone_say_it(self):
+        items = [item('/roms/1943_v1.2.lha', 'a', '1943'), item('/roms/1943_v1.2.hdf', 'b', '1943')]
+        with patch.object(editions, 'machine_parts', return_value=('', 'OCS', '', '')):
+            self.assertEqual(_variant_titles(items), {0: '1943 (LHA)', 1: '1943 (HDF)'})
+
+    def test_brackets_stay_as_before_and_version_letters_last(self):
+        items = [item('/roms/Game (Europe).md', 'a', 'Game', 'megadrive'), item('/roms/Game (USA).md', 'b', 'Game', 'megadrive')]
+        self.assertEqual(_variant_titles(items), {0: 'Game (Europe)', 1: 'Game (USA)'})
+        same = [item('/a/Game.md', 'b', 'Game', 'megadrive'), item('/b/Game.md', 'a', 'Game', 'megadrive')]
+        self.assertEqual(_variant_titles(same), {0: 'Game (version B)', 1: 'Game (version A)'})
+
+    def test_one_game_alone_has_no_label_unless_the_queue_gave_one(self):
+        self.assertEqual(_variant_titles([item('/roms/ATrainDe.lha', 'a')]), {})
+        self.assertEqual(_variant_titles([item('/roms/ATrainDe.lha', 'a', edition='De')]), {0: 'A-Train (De)'})
+
+    def test_the_queue_shows_the_label_and_a_converted_game_its_executable_s(self):
+        rows = [('r0', item(self.write('ATrainCz.lha'), 'a'), None),
+                ('r1', item(self.write('ATrainDe.lha'), 'b'), f'/out/A-Train (version B){EXE}'),
+                ('r2', item(self.write('Other.lha'), 'c', 'Other'), None)]
+        self.assertEqual(editions.queue_titles(rows), {'r0': 'A-Train (Cz)', 'r1': 'A-Train (version B)', 'r2': 'Other'})
+        self.assertEqual([row[1].edition for row in rows], ['Cz', 'version B', ''])
+
+
+class KeptNameTests(unittest.TestCase):
+    def setUp(self):
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.output = Path(folder.name)
+
+    def names(self, owned):
+        names = _OutputNames.__new__(_OutputNames)
+        names.output, names.reserved, names.sources = self.output, {}, {}
+        names.original = [(self.output / name, sha * 64) for name, sha in owned]
+        names.owners = {name.casefold(): {sha * 64} for name, sha in owned}
+        names.existing = set(names.owners)
+        return names
+
+    def test_a_converted_edition_keeps_its_name_whatever_its_new_label(self):
+        names = self.names([(f'A-Train (version B){EXE}', 'b'), (f'A-Train{EXE}', 'c')])
+        target, previous = names.reserve(item('/roms/ATrainDe.lha', 'b'), 'A-Train (De)')
+        self.assertEqual(target.name, f'A-Train (version B){EXE}')
+        self.assertEqual(previous, [])
+        target, _ = names.reserve(item('/roms/ATrainFr.lha', 'c'), 'A-Train (Fr)')
+        self.assertEqual(target.name, f'A-Train{EXE}')
+
+    def test_a_new_edition_takes_its_label(self):
+        names = self.names([(f'A-Train (version B){EXE}', 'b')])
+        target, _ = names.reserve(item('/roms/ATrainCz.lha', 'a'), 'A-Train (Cz)')
+        self.assertEqual(target.name, f'A-Train (Cz){EXE}')
+
+
+if __name__ == '__main__':
+    unittest.main()

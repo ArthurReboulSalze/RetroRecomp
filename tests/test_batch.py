@@ -707,8 +707,9 @@ class BatchTests(unittest.TestCase):
         duplicate.write_bytes(generated(first))
         with patch('retrorecomp.systems.master_system.MasterSystemProfile.convert', side_effect=self.compiler):
             result = convert_batch([second, first], self.games_root, emit=lambda text: None)
-        names = {item.sha256: f'Same title (Europe, version {letter}){EXT}'
-                 for letter, item in zip('AB', sorted((first, second), key=lambda game: game.sha256))}
+        # Each edition keeps the executable it had (Arthur, 21 December 2026: no rename on a reconversion); up to 1.15.6 both
+        # were renamed « Same title (Europe, version A/B) ».
+        names = {first.sha256: 'Same title' + EXT, second.sha256: 'Same title (2)' + EXT}
         self.assertEqual([Path(game['executable']).name for game in result['games']],
                          [names[second.sha256], names[first.sha256]])
         self.assertEqual(result['succeeded'], 2)

@@ -20,6 +20,14 @@ from __future__ import annotations
 from .conversion_gates import STALLED_SHARE
 
 BLACK_SHARE = 0.05             # fewer than one picture in twenty that is not all black
+# Atari ST dumps seen not to run on EmuTOS, the free TOS a conversion takes when the player gave none, and seen to run on Atari's TOS 1.04
+# (conversions and headless runs of 13 November and 21 December 2026), by the report's `source_identity`. Their routes can move as a game's
+# do (Pharaoh III's "Panic" screen answers the keys), so no figure tells. Only the dump that was run is named.
+NEEDS_ATARI_TOS = frozenset((
+    'b4405614f56831f8ac1b470bdd93f3bb8fb4eb1ec61f396de89c9e92811ea8f1',     # Turrican II: black after its first intro
+    '1f204778eb5298535821944c74f2cc2d1f853bdfbfad33de63924ba8abb77805',     # Metro-Cross: a blank screen
+    '1d04ed8256e85f30930c20cd9f9c4f07a8bf4aa89339cef334d8f14a22e93219',     # Pharaoh III: EmuTOS "Panic: Bus Error"
+))
 MIN_FRAMES = 300               # a shorter route (a test program, a probe) says nothing about a game
 INTERPRETED_PERCENT = 50       # from here on the interpreted share is worth saying beside a still or black picture, never alone
 
@@ -48,7 +56,10 @@ def _kind(row: dict) -> str | None:
 
 
 def verdict(report: dict, interpreter_percent: float | None = None) -> dict | None:
-    """{'kind': 'black' or 'still', 'routes': N, 'interpreted_percent': share or None}, or None for a game there is nothing to say about."""
+    """{'kind': 'black', 'still' or 'needs_tos', 'routes': N, 'interpreted_percent': share or None}, or None for a game there is
+    nothing to say about."""
+    if report.get('tos_note') and report.get('source_identity') in NEEDS_ATARI_TOS:        # `tos_note`: it was built on EmuTOS
+        return {'kind': 'needs_tos', 'routes': len(routes(report)), 'interpreted_percent': None}
     kinds = [kind for kind in (_kind(row) for row in routes(report)) if kind]
     if not kinds or 'moving' in kinds:
         return None

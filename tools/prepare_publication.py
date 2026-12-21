@@ -26,7 +26,7 @@ tests/test_gba_profile.py tests/test_gba_conversion.py tests/test_gba_player.py 
 retrorecomp/gba_knowledge.py retrorecomp/gba_link.py tests/test_gba_link.py tests/test_gba_knowledge.py tools/gba_bogus_rows_audit.py tests/test_gba_bogus_rows_audit.py
 tools/gba_hardware_selftest.py tests/test_gba_hardware_selftest.py tools/gba_upstream_fixes_selftest.py tests/test_gba_upstream_fixes.py tools/gba_bridge_selftest.py tests/test_gba_bridge_selftest.py tools/gba_irq_return_selftest.py tests/test_gba_irq_return_selftest.py
 tools/fetch_gba_vectors.py tools/gba_vector_selftest.py tests/test_gba_vector_selftest.py tools/gba_fresh_process.py tests/test_gba_fresh_process.py tools/gba_routes/advance_wars_field_training.keys tools/gba_routes/metroid_fusion_new_game.keys tools/gba_routes/sonic_advance_2_save_show.keys tools/gba_routes/sonic_advance_2_save_write.keys tools/gba_routes/wario_land_4_entry_passage.keys tools/gba_routes/pokemon_emerald_new_game_house.keys tools/gba_routes/minish_cap_new_file_home.keys tools/gba_routes/golden_sun_new_game_vale.keys tools/gba_routes/pokemon_emerald_save_write.keys tools/gba_routes/pokemon_emerald_save_show.keys tools/gba_routes/pokemon_ruby_new_game_house.keys tools/gba_routes/mario_and_luigi_superstar_saga_new_game_toad.keys tools/gba_routes/mario_kart_super_circuit_first_race.keys tools/gba_routes/mega_man_zero_3_new_game_first_stage.keys tools/gba_routes/crazy_taxi_catch_a_ride_driving.keys tools/gba_routes/minish_cap_save_show.keys tools/gba_routes/f_zero_maximum_velocity_save_write.keys tools/gba_routes/f_zero_maximum_velocity_save_show.keys tools/gba_routes/minish_cap_walk_in_the_house.keys tools/gba_routes/mario_kart_super_circuit_long_race.keys tools/gba_routes/crazy_taxi_catch_a_ride_long_drive.keys tools/gba_routes/golden_sun_vale_walk.keys tools/gba_route_captures.py tests/test_gba_route_captures.py
-tools/fetch_psx_vectors.py tools/psx_vector_selftest.py tests/test_psx_vector_selftest.py native/psx_vector_checks/psx_vectors.c tools/psx_hardware_selftest.py native/psx_vector_checks/psx_hardware.c tests/test_psx_hardware_selftest.py tools/psx_spirv_reflect_selftest.py tests/test_psx_spirv_reflect.py tests/test_psx_beetle.py tests/test_psx_trace.py tools/psx_route_captures.py tools/psx_saves_check.py tools/psx_routes/wipeout2097_save.inputs tools/psx_routes/wipeout2097_load.inputs tools/psx_routes/gt2_load.inputs
+tools/fetch_psx_vectors.py tools/psx_vector_selftest.py tests/test_psx_vector_selftest.py native/psx_vector_checks/psx_vectors.c tools/psx_hardware_selftest.py native/psx_vector_checks/psx_hardware.c tests/test_psx_hardware_selftest.py tools/psx_spirv_reflect_selftest.py tests/test_psx_spirv_reflect.py tests/test_psx_beetle.py tests/test_psx_trace.py tools/psx_route_captures.py tools/psx_saves_check.py tools/psx_routes/wipeout2097_save.inputs tools/psx_routes/wipeout2097_load.inputs tools/psx_routes/gt2_load.inputs retrorecomp/console16_states.py tests/test_psx_states.py
 native/gba_vector_checks/ss_common.h native/gba_vector_checks/ss_gen.cpp native/gba_vector_checks/ss_run.cpp
 native/gba_vector_checks/ss_interp.cpp
 retrorecomp/pce_rom.py retrorecomp/pce_conversion.py retrorecomp/route_start.py retrorecomp/pce_knowledge.py retrorecomp/systems/pc_engine.py
@@ -100,12 +100,12 @@ native/x68000_native/observe.h tools/x68000_native.py tools/x68000_reference.py
 tools/x68000_reference_check.py tools/x68000_base74.py tools/x68000_state_hardware.py tools/x68000_play_route.py tools/x68000_play_routes.py tools/x68000_saves_check.py tools/x68000_mouse_survey.py tools/x68000_disk_rewrite.py tests/test_x68000_disk_rewrite.py
 retrorecomp/x68000_scan.py retrorecomp/x68000_program.py
 retrorecomp/m68k_observed.py retrorecomp/m68k_media_knowledge.py retrorecomp/path_records.py retrorecomp/m68020_lengths.py tests/test_m68020_lengths.py retrorecomp/m68k_record_walk.py tests/test_m68k_observed.py tests/test_m68k_media_knowledge.py tests/test_m68k_record_walk.py retrorecomp/x68_knowledge.py tests/test_x68_knowledge.py tests/x68_generator_pins.json tests/test_schema3_modules.py
-retrorecomp/systems/amiga.py retrorecomp/amiga.py retrorecomp/amiga_lha.py retrorecomp/amiga_whdload.py
+retrorecomp/systems/amiga.py retrorecomp/amiga.py retrorecomp/amiga_lha.py retrorecomp/amiga_whdload.py retrorecomp/amiga_edition.py
 retrorecomp/amiga_codegen.py retrorecomp/amiga_translate.py retrorecomp/amiga_conversion.py retrorecomp/amiga_kickstart.py retrorecomp/amiga_knowledge.py retrorecomp/a1200_knowledge.py retrorecomp/amiga_vamiga.py retrorecomp/amiga_vamiga_display.py retrorecomp/amiga_vamiga_ports.py retrorecomp/amiga_vamiga_session.py docs/AMIGA.md tests/test_amiga_knowledge.py tests/amiga_generator_pins.json
 native/amiga_whdload/rr_resload.c native/amiga_whdload/rr_resload.h native/amiga_whdload/rr_decrunch.c native/amiga_whdload/rr_decrunch.h
 native/amiga_machine/CMakeLists.txt native/amiga_machine/amiga_session.h native/amiga_machine/amiga_session.cpp
 native/amiga_machine/amiga_player.c native/amiga_machine/moira_map.cpp native/hostkit/adapters/rrhk_amiga.inc licenses/vamiga.md
-tests/amiga_menu_harness.c tests/test_amiga_codegen.py tests/test_amiga_translate.py tests/test_amiga_vamiga_display.py tests/test_amiga_kickstart.py tests/test_amiga_lha.py tests/test_git_steps.py tests/test_bridge_stdin.py tests/test_amiga_profile.py tests/test_amiga_resload.py tests/test_amiga_routes.py tests/test_amiga_whdload.py
+tests/amiga_menu_harness.c tests/test_amiga_codegen.py tests/test_amiga_translate.py tests/test_amiga_vamiga_display.py tests/test_amiga_kickstart.py tests/test_amiga_lha.py tests/test_git_steps.py tests/test_bridge_stdin.py tests/test_amiga_profile.py tests/test_amiga_resload.py tests/test_amiga_routes.py tests/test_amiga_whdload.py tests/test_editions.py
 tests/amiga_resload_harness.c tests/test_observed_index_contract.py
 retrorecomp/systems/atari_st.py retrorecomp/atarist.py retrorecomp/atarist_tos.py retrorecomp/atarist_disk.py retrorecomp/atarist_emutos.py retrorecomp/atarist_hatari.py retrorecomp/atarist_hatari_rollback.py retrorecomp/atarist_codegen.py retrorecomp/atarist_conversion.py retrorecomp/atarist_notes.py retrorecomp/atarist_knowledge.py docs/ATARI_ST.md
 native/atarist_machine/CMakeLists.txt native/atarist_machine/atarist_session.c native/atarist_machine/atarist_session.h native/atarist_machine/atarist_snapshot.h
@@ -269,7 +269,7 @@ licenses/upx-5.3.0-src.tar.xz
 licenses/SingleStepTests-z80.md licenses/SingleStepTests-sm83.md licenses/SingleStepTests-huc6280.md licenses/SingleStepTests-m68000.md licenses/Python.md
 licenses/Pillow.md licenses/PyInstaller.md licenses/PyInstaller-hooks.md
 licenses/OpenSSL.md licenses/zlib.md licenses/zlib-ng.md licenses/cryptography.md
-retrorecomp/__init__.py retrorecomp/imported_store.py retrorecomp/artwork.py retrorecomp/batch.py
+retrorecomp/__init__.py retrorecomp/imported_store.py retrorecomp/artwork.py retrorecomp/batch.py retrorecomp/editions.py
 retrorecomp/build_cleanup.py tests/test_build_cleanup.py
 retrorecomp/cover_settings.py retrorecomp/cover_sources.py tests/test_cover_sources.py
 retrorecomp/cover_titles.py tests/test_cover_titles.py
@@ -447,7 +447,7 @@ native/arcade_player/arcade_dip_page.h native/arcade_player/arcade_dip_page.c na
 native/arcade_player/arcade_hints.h native/arcade_player/arcade_hints.c retrorecomp/arcade_hints.py tests/test_arcade_hints.py tests/test_arcade_receipt.py
 native/arcade_player/arcade_saves_checks.c tools/arcade_saves_selftest.py tests/test_arcade_saves.py
 native/hostkit/adapters/rrhk_arcade.c native/arcade_player_checks.c retrorecomp/arcade_machine.py retrorecomp/arcade_regions.py retrorecomp/arcade_game.py retrorecomp/arcade_conversion.py
-tools/arcade_player_selftest.py tests/test_arcade_player.py docs/ARCADE_PLAYER.md native/sys16_board.c
+tools/arcade_player_selftest.py tests/test_arcade_player.py tools/arcade_states_check.py tests/test_arcade_states_check.py docs/ARCADE_PLAYER.md native/sys16_board.c
 native/mcs48/mcs48.c native/mcs48/mcs48.h native/sys16_core.inc native/sys16a_machine.c
 native/sys16_machine.h native/sys16b_machine.c native/sys18_machine.c native/sega_arcade/sega_vdp18.c native/sega_arcade/sega_vdp18.h native/sys16_probe.c native/sys16_probe_guns.h native/sys18_guns.h native/sys16_bat.h retrorecomp/sys16_board.py retrorecomp/sys16_project.py retrorecomp/sys18_board.py tools/sys16_probe.py tools/sys16_mame_compare.py tools/sega16_selftest.py
 native/z80_board_cpu.h native/z80_board_cpu.c native/z80_board_checks.c retrorecomp/z80_boards.py tools/z80_boards_selftest.py tests/test_z80_boards.py
@@ -470,7 +470,7 @@ retrorecomp/sh2_chain.py retrorecomp/sh2_core.py retrorecomp/sh2_decode.py tools
 native/sh2_chain/sh2_runtime.h native/sh2_chain/sh2_runtime.c native/sh2_chain/sh2_native_ops.h native/sh2_chain/sh2_chain_checks.c native/sh2_chain/sh2_decode_dump.c native/sh2_chain/sh2_onchip.c native/sh2_chain/sh2_onchip_checks.c
 retrorecomp/systems/sega_system32.py retrorecomp/sys32.py retrorecomp/sys32_catalogue.py assets/sys32-catalogue.json tools/build_sys32_catalogue.py
 licenses/sys32-mame.md docs/SYSTEM32.md tests/test_sys32_profile.py tests/test_sys32_v60.py
-retrorecomp/sys32_board.py retrorecomp/sys32_mame.py retrorecomp/sys32_v60.py tools/sys32_probe.py tools/sys32_v60_selftest.py
+retrorecomp/sys32_board.py retrorecomp/sys32_mame.py retrorecomp/sys32_v60.py tools/sys32_probe.py tools/sys32_v60_selftest.py tools/sys32_v60_model.py tools/sys32_v60_vectors.py
 native/sys32_machine/mame/corefloat.h native/sys32_machine/mame/emu.h native/sys32_machine/sys32_board.c native/sys32_machine/sys32_board.h
 native/sys32_machine/sys32_eeprom.c native/sys32_machine/sys32_probe.c native/sys32_machine/sys32_sched.c native/sys32_machine/sys32_sched.h
 native/sys32_machine/sys32_v60.cpp native/sys32_machine/sys32_v60.h native/sys32_machine/sys32_v60_checks.cpp
@@ -478,7 +478,7 @@ native/sys32_machine/sys32_native.cpp native/sys32_machine/sys32_native.h native
 native/sys32_machine/mame_v25/emu.h native/sys32_machine/mame_v25/endianness.h native/sys32_machine/mame_v25/logmacro.h native/sys32_machine/mame_v25/necdasm.h
 native/sys32_machine/sys32_state.c native/sys32_machine/sys32_state.h native/sys32_machine/sys32_walk.c native/sys32_machine/sys32_extra.c native/sys32_machine/sys32_extra.h native/sys32_machine/sys32_gun_save.c native/sys32_machine/sys32_v25.cpp native/sys32_machine/sys32_v25.h
 native/sys32_machine/sys32_arcade.cpp retrorecomp/sys32_machine.py tests/test_sys32_machine.py
-native/sys32_machine/sys32_video.c native/sys32_machine/sys32_video.h retrorecomp/sys32_codegen.py tools/sys32_mame_compare.py tests/test_sys32_codegen.py
+native/sys32_machine/sys32_video.c native/sys32_machine/sys32_video.h retrorecomp/sys32_codegen.py tools/sys32_mame_compare.py tests/test_sys32_codegen.py tests/test_sys32_video.py
 retrorecomp/systems/sega_system24.py retrorecomp/sys24.py retrorecomp/sys24_catalogue.py assets/sys24-catalogue.json tools/build_sys24_catalogue.py
 licenses/sega-system24.md docs/SEGA_SYSTEM24.md tests/test_sys24.py retrorecomp/sys24_board.py native/sys24_board.c native/sys24_loader.c
 native/sys24_machine.c native/sys24_machine.h native/sega_arcade/sega24_video.c native/sega_arcade/sega24_video.h

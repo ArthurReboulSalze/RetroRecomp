@@ -248,6 +248,9 @@ JUDGE_MODULES = frozenset((
     # The identity of a source rebuilt from a game's own export (rom_from_export), for this process only: it says which game
     # a rebuilt archive stands for, once its pieces are proved; it puts nothing into a game.
     'recovered',
+    # The label that tells apart editions of one game in the queue and in their executables' names (« A-Train (De) »), and
+    # the Amiga's reader of it (language, chipset, video): they name files; they put nothing into a game.
+    'editions', 'amiga_edition',
     # Where the converter keeps other players' paths, one file per game (Arthur's go of 1 December 2026), and the readers
     # it binds in knowledge.py's place: the same record and rows for the same paths, checked the same way (a test
     # compares them before and after the migration). It locates and records; it puts nothing into a game.
@@ -1847,6 +1850,9 @@ INPUTS = _resolve({
         'retrorecomp.psx_bios',
         'retrorecomp.psx_build',
         'retrorecomp.psx_conversion',
+        # the damaged copies of a quick state on console16_state.c's envelope (RR16ST1); the PC Engine, the Mega-CD and the CD-i join
+        # when their stamps may move (they carry copies of the same list)
+        'retrorecomp.console16_states',
         'retrorecomp.psx_native',
         'retrorecomp.psx_knowledge',
         'retrorecomp.psx_pack',

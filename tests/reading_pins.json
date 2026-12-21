@@ -107,7 +107,7 @@
 "retrorecomp.atarist_disk:_ordinal": "79649645e92a",
 "retrorecomp.atarist_disk:disk_order_key": "74d44c4441bd",
 "retrorecomp.atarist_disk:order_disks": "eff5f1b725f5",
-"retrorecomp.batch:BatchItem": "6ed9ef4d8c52",
+"retrorecomp.batch:BatchItem": "2b32eb69f0ee",
 "retrorecomp.batch:_identified": "faab84e4fa76",
 "retrorecomp.batch:_remembers": "822b3c432d51",
 "retrorecomp.batch:audio_cd": "9b6cca00aa10",
@@ -195,7 +195,7 @@
 "retrorecomp.capcom_sets:read_set": "0c2e8d7961b6",
 "retrorecomp.cartridge16:Cartridge16": "07ef5ec04047",
 "retrorecomp.cartridge16:cartridge_bytes": "c67d7f9fe11e",
-"retrorecomp.catalogue_pins:SHA256": "f8cbe2c4ef3a",
+"retrorecomp.catalogue_pins:SHA256": "e3509f1ba815",
 "retrorecomp.cd_chd:Chd": "80d4c815f742",
 "retrorecomp.cd_chd:ChdCodecError": "8ae8106a400d",
 "retrorecomp.cd_chd:ChdError": "bfb4b274b020",
@@ -1080,5 +1080,5 @@
 "retrorecomp.zxs_tzx:parse": "c1710597359e",
 "retrorecomp.zxs_tzx:standard_tap": "5b50013403c4"
 },
-"revision": 3
+"revision": 4
 }

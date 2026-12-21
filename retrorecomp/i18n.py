@@ -1465,6 +1465,7 @@ STRINGS = {
     'created_look': ('Ready · check the picture', 'Créé · image à vérifier'),
     'route_verdict_black': ('Check this game before counting on it: the picture is nearly always black on every test route (routes: {log}).', "Vérifie ce jeu avant de compter dessus : l'image est presque toujours noire sur tous les parcours de test (parcours : {log})."),
     'route_verdict_still': ('Check this game before counting on it: the picture stops moving very early on every test route (routes: {log}).', "Vérifie ce jeu avant de compter dessus : l'image se fige très tôt sur tous les parcours de test (parcours : {log})."),
+    'route_verdict_needs_tos': ("Needs Atari's TOS 1.04 (EmuTOS cannot run it): add yours in Options > Atari ST, then convert again.", "Demande le TOS 1.04 d'Atari (EmuTOS ne le fait pas tourner) : ajoute le tien dans Options > Atari ST, puis reconvertis."),
     'route_verdict_interpreted': ('up to {percent} % of the processor was interpreted there', "jusqu'à {percent} % du processeur y était interprété"),
     'fallback16': ('Fallback on the tested routes, at most: main CPU {opcodes} instructions · sound CPU {audio_opcodes} instructions · hardware unverified', 'Secours sur les parcours testés, au plus : CPU principal {opcodes} instructions · CPU audio {audio_opcodes} instructions · matériel non validé'),
     'fallback_other_cpu': ('processor {number} ({name}) {opcodes} instructions', 'processeur {number} ({name}) {opcodes} instructions'),
@@ -2179,7 +2180,7 @@ LOG_PATTERNS = [
 # with what comes before them on the line (the title of the game).
 LOG_SENTENCES = ('ipf_amiga_why', 'ipf_foreign_why', 'scummvm_download_failed', 'saturn_bios_needed', 'scummvm_build_failed', 'amiga_several_slaves', 'pce_supergrafx_why', 'cdi_set_why', 'cdi_dvc_why', 'msx_own_bios_hint', 'msx_own_disk_hint',
                  'waiting_for_memory', 'md_realtec_mapper', 'md_mapper_chip', 'md_prototype_no_header', 'megacd_jp_needs_mega_cd_2', 'route_verdict_black',
-                 'route_verdict_still', 'cpc_no_program', 'cpc_start_unknown',
+                 'route_verdict_still', 'route_verdict_needs_tos', 'cpc_no_program', 'cpc_start_unknown',
                  'neogeo_other_dump', 'neogeo_rename_for_parent', 'neogeo_needs_parent',
                  'fmt_fds', 'fmt_amiga_disk', 'fmt_hdf', 'fmt_c64', 'fmt_archive', 'fmt_disc_image', 'fmt_cdt', 'fmt_cas', 'fmt_ndd', 'fmt_sgx', 'fmt_cpc_snapshot', 'fmt_atari_dim', 'fmt_sufami', 'fmt_msx_disk', 'zxs_refused_disk')
 # What Python says when a step of the conversion goes past its time limit (subprocess.TimeoutExpired): the whole command line
