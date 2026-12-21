@@ -72,6 +72,27 @@ class FreshnessTests(unittest.TestCase):
         file.unlink()
         self.assertEqual(self.run_batch()['status'],'current') # converter retains it
 
+    def test_a_report_whose_parts_are_no_objects_is_not_current_and_never_an_error(self):
+        from retrorecomp import freshness
+        self.run_batch()
+        path = next((self.output/'Master System/datas/reports').rglob('conversion-report.json'))
+        written = path.read_text(encoding='utf-8')
+        target = self.output/'Master System'/json.loads(written)['executable']
+        parts = {**freshness.request_parts(self.item, {}), 'host': 'moved'}
+        for value in (None, [], ['x'], 'x', 1):
+            for damage in ({'export_receipt': value}, {'native_validation': value}, {'runtime_feedback': {}, 'runtime_data': value}):
+                with self.subTest(**damage):
+                    report = {**json.loads(written), **damage}
+                    path.write_text(json.dumps(report), encoding='utf-8')
+                    # the request and the game part of the receipt itself, so that every other check passes
+                    receipt = json.loads(written)['export_receipt']
+                    if 'native_validation' not in damage:      # `current` does not read it
+                        self.assertIsNone(freshness.current(self.item, target, path, receipt['request'], lambda _: None))
+                    self.assertIsNone(freshness.upgradable(self.item, target, path, {**parts, 'game': receipt['game']}, lambda _: None))
+        path.write_text(json.dumps({**json.loads(written), 'export_receipt': None}), encoding='utf-8')
+        self.assertEqual(self.run_batch()['status'], 'success', 'converted in full')
+        self.assertEqual(self.run_batch()['status'], 'current')
+
     def test_modified_missing_or_older_binary_receipt_never_skips(self):
         result=self.run_batch();target=Path(result['executable']);target.write_bytes(b'changed')
         self.assertEqual(self.run_batch()['status'],'success')
