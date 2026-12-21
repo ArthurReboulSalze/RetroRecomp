@@ -27,6 +27,16 @@ compared with the figures of a machine whose game code is translated, and it say
   editions side by side are two games. A missing disc is said in one log line and the discs found are converted. A disc dropped alone brings the
   others of its folder; a queue saved by 1.15.6 with the discs as separate rows comes back as one (`ui_bridge.regrouped`). A signed EBOOT from the PlayStation Store is refused (decrypting it would
   circumvent its protection).
+- **A game converted one exe per disc before 1.15.7** (« Game.exe », « Game (2).exe »): its discs grouped are a new game, and the earlier exes are
+  found by their reports (each disc alone has the identity the report's `rom.disc_games` lists; `earlier_exports.py`). The row's menu offers
+  « Old exes, one per disc » › Keep both (default: the new game gets a name of its own) or Replace disc 1's exe: that exe, its report folder and its
+  settings go to the Recycle Bin and the new game takes its name; with no Recycle Bin, or the exe in use, the new game keeps a name of its own
+  and the log says why. After the line, the disc exes still there are asked about once: Remove (to the Recycle Bin) or Keep (default). Saves are
+  never removed. The new game's memory card is made from the disc exes' cards at its first delivery (`psx_cards.carry`: a save on both cards goes in
+  once, the newer copy wins, what does not fit stays in its old card and the log names it); the old cards are only read, and a card the new game
+  already has is never written over. In Compiled Games and the gamelist a disc exe beside its whole game reads « (Disc 2 of 2) ». In a multiplayer
+  room, discs grouped otherwise on the two sides give « other version » (identity rules); when the host has the whole game and the guest only the
+  disc exes, that is found by the machine, the title and a numbered disc name, because no disc identity travels in the room (lobby 8).
 - **An EBOOT made by a PSP tool** may carry a table of contents of its own, the same on every disc (one data track, lead-out 27:19:22): since
   1.15.7 the game gets the whole image the EBOOT holds, and the log and the report say « the disc's table of contents was shorter than its data:
   the data was used ». Before, the disc was cut there and the game stopped after the PlayStation logo (Arthur's French Command & Conquer).

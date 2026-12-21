@@ -304,7 +304,12 @@ the options' « Automatic disc change » row turns it off, and Change disc (N) s
 
 The discs of one game kept as separate files (« Game (Disc 1).cue », « Game (Disc 2).cue ») are now one row and one game holding them all, instead of one game
 per disc (docs/PLAYSTATION.md, section 1). Such a game is a new game with its own identity: the exports made of each disc alone stay as they are, and their
-memory cards stay beside them.
+memory cards stay beside them. When such exports are in the games folder, the row's menu offers « Old exes, one per disc »: Keep both (the default, the new game
+gets a name of its own) or Replace disc 1's exe (it goes to the Recycle Bin and the new game takes its name). After the line, the disc exes still there are
+offered to the Recycle Bin (Remove) or kept (Keep, the default); their saves always stay, and nothing is deleted for good: with no Recycle Bin the files are kept.
+The new game's memory card is made from the disc exes' cards the first time it is delivered, never over a card (`earlier_exports.py`, `psx_cards.py`).
+Compiled Games and the front-end's gamelist show a disc exe beside its whole game as « (Disc 2 of 2) ». In a multiplayer room, a guest whose discs are grouped
+otherwise than the host's is told « other version », by the identity rules, instead of « not found ». Nothing here moves a stamp beyond the PlayStation's.
 An EBOOT made by some PSP tools (the same table of contents on every disc: one data track, a lead-out of 27:19:22) gave the game a disc cut at
 about 270 MB: the game stopped after the PlayStation logo, on a black screen (Arthur's French Command & Conquer and Red Alert). The game now gets
 the whole image the EBOOT holds; its identity is unchanged, so its reconversion replaces the export and keeps its memory card.
