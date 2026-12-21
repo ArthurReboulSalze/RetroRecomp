@@ -117,7 +117,8 @@ changed. The player supplies the disks (and his TOS if he wants it); Retro-Recom
    → 16,085 at the quick level) and little on the others. The speed value is **not measured**: the added forms run Hatari's handlers like any other, and what they save is the interpreter's
    dispatch; the chips dominate a frame, and no timing run was made. **Safety, on Turrican II:** a record whose spans were moved to addresses no run reaches (8,039 instructions added to no
    purpose) leaves the conversion equal to the fresh reference on its route with 0 interpreted instructions, and a record of other disks is ignored with its reason ("Atari ST hints are for other
-   disks"), the native code then identical to the conversion without import. The Linux half of G16 was not run.
+   disks"), the native code then identical to the conversion without import. The Linux half of G16 was run on 21 December 2026, the
+   paths recorded on Windows and received on Linux ([QUALIFICATION.md](QUALIFICATION.md), the dated entry).
 
 ## 3. The five measures
 
