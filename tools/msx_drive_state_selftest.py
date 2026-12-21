@@ -26,7 +26,7 @@ def run_checks(project: Path | None = None) -> dict:
 project(RetroMsxDriveState C)
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
-add_executable(checks "{native}/msx_machine/msx_drive_state_checks.c" "{native}/msx_machine/msx_fdc.c")
+add_executable(checks "{native}/msx_machine/msx_drive_state_checks.c" "{native}/msx_machine/msx_fdc.c" "{native}/platform_io.c")
 target_include_directories(checks PRIVATE "{native}/msx_machine" "{native}")
 ''', encoding='utf-8')
     cmake, generator = toolchain()
