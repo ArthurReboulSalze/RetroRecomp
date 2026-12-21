@@ -41,6 +41,9 @@ FIRMWARE_ROWS = {
                         'resolve': True, 'folder': True, 'text': True, 'check': ('amiga_kickstart', 'validate_kickstarts')},
     'a1200_kickstart': {'pady': (0, 8), 'title': 'label', 'filetypes': [('Kickstart', '*.rom *.bin'), ('All files', '*.*')],
                         'resolve': True, 'folder': True, 'text': True, 'check': ('amiga_kickstart', 'validate_kickstarts')},
+    # The CD-i's Digital Video cartridge: optional, one file (read by content, no Check button).
+    'cdi_cartridge_rom': {'pady': (0, 8), 'title': 'label', 'filetypes': [('ZIP / ROM', '*.zip *.rom *.bin'), ('All files', '*.*')],
+                          'resolve': True},
     # A BIOS per zone: a folder holding one of each zone serves every disc, so the row offers the folder too.
     'psx_bios': {'pady': (0, 8), 'title': 'label', 'filetypes': [('BIOS', '*.bin *.rom'), ('All files', '*.*')],
                  'resolve': True, 'folder': True},

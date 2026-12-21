@@ -319,6 +319,15 @@ What 1.15.6 left is read as it is; nothing is asked of the player.
   cleared in the same window, does not come back either. The default games folder stays the default after a restored run.
 - In the settings, `bios_free` counts only for a field a free replacement runs without; the others are filled from the BIOS folder when empty.
 
+## Exports of 1.15.6 in 1.15.7: the CD-i
+
+**The game stamp of the CD-i moves** for the Digital Video cartridge ([CDI.md](CDI.md), section 3): a CD-i export of 1.15.6 is
+converted once more, from what it already learned. A game whose disc holds no MPEG video is built without the cartridge and
+computes the same pictures and sound; adding the cartridge ROM later converts again only the games whose discs hold MPEG. Its
+quick states of 1.15.6 are refused (the machine's sources changed); its in-game saves are kept. The same move carries a fix of the player's change
+of disc: a game that asks for another disc while it runs (Creature Shock, from disc 1 to disc 2) went black, and now goes on; a game that never changes disc
+computes the same as before. (The MSX family moves for its own fix, at the top of this page.)
+
 ## Exports of 1.15.5 in 1.15.6
 
 **Every export of 1.15.5 is kept as it is.** 1.15.6 moves no game, host or build stamp, so nothing is converted again and nothing is refreshed. The scan's

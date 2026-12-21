@@ -128,3 +128,78 @@ def choose(candidates) -> PlayerRom | None:
                 continue
     found.sort(key=lambda rom: (KNOWN.index(rom.known), rom.path.name.lower(), rom.member.lower()))
     return found[0] if found else None
+
+
+# The Digital Video cartridge's ROM (22ER9141, « VMPEG »): 128 KiB of CD-RTOS modules, its drivers. Told by CRC-32 and size, as facts from the
+# pinned engine's main.c (its own loader) and MAME's cdi.cpp: the 128 KiB image, the same twice (vmpega.rom), or MAME's two halves of the even
+# and the odd bytes (cdi490a.zip).
+CARTRIDGE_BYTES = 128 * 1024
+CARTRIDGE_CRC, CARTRIDGE_TWICE_CRC = 0x3685382E, 0xDB264E8B
+CARTRIDGE_EVEN_CRC, CARTRIDGE_ODD_CRC = 0x30BA9273, 0x623EDB1F
+# Looked for beside the file given, by these names (a folder or a ZIP given is searched whole).
+CARTRIDGE_NAMES = ('vmpega.rom', 'cdi490a.zip')
+
+
+@dataclass(frozen=True)
+class CartridgeRom:
+    path: Path
+    data: bytes            # the 128 KiB image
+
+    @property
+    def sha256(self) -> str:
+        return hashlib.sha256(self.data).hexdigest()
+
+
+def _cartridge_image(blob: bytes) -> bytes | None:
+    if len(blob) == CARTRIDGE_BYTES and zlib.crc32(blob) == CARTRIDGE_CRC:
+        return blob
+    if len(blob) == 2 * CARTRIDGE_BYTES and zlib.crc32(blob) == CARTRIDGE_TWICE_CRC:
+        return blob[:CARTRIDGE_BYTES]
+    return None
+
+
+def cartridge_in(path: Path) -> bytes | None:
+    """The cartridge image a file holds (a raw ROM, or a ZIP with it whole or in MAME's two halves)."""
+    size = path.stat().st_size
+    if path.suffix.lower() != '.zip':
+        return _cartridge_image(path.read_bytes()) if size in (CARTRIDGE_BYTES, 2 * CARTRIDGE_BYTES) else None
+    if size > MAX_ARCHIVE:
+        return None
+    halves = {}
+    with zipfile.ZipFile(path) as archive:
+        for info in archive.infolist()[:MAX_MEMBERS]:
+            if info.is_dir() or info.file_size not in (CARTRIDGE_BYTES // 2, CARTRIDGE_BYTES, 2 * CARTRIDGE_BYTES):
+                continue
+            blob = archive.read(info)
+            if (image := _cartridge_image(blob)) is not None:
+                return image
+            if len(blob) == CARTRIDGE_BYTES // 2 and zlib.crc32(blob) in (CARTRIDGE_EVEN_CRC, CARTRIDGE_ODD_CRC):
+                halves[zlib.crc32(blob)] = blob
+    if len(halves) == 2:
+        image = bytearray(CARTRIDGE_BYTES)
+        image[0::2], image[1::2] = halves[CARTRIDGE_EVEN_CRC], halves[CARTRIDGE_ODD_CRC]
+        return _cartridge_image(bytes(image))
+    return None
+
+
+def cartridge(*options) -> CartridgeRom | None:
+    """The first Digital Video cartridge ROM of these places, in order (the cartridge's own field, then the player ROM's): the file itself
+    or its folder's `CARTRIDGE_NAMES`, or any file of a folder given (None: none there)."""
+    return next((found for option in options if (found := _cartridge_at(option)) is not None), None)
+
+
+def _cartridge_at(option) -> CartridgeRom | None:
+    if not option:
+        return None
+    path = Path(option)
+    try:
+        files = sorted(path.iterdir()) if path.is_dir() else [path, *(path.parent / name for name in CARTRIDGE_NAMES)]
+    except OSError:
+        return None
+    for file in files:
+        try:
+            if file.is_file() and (image := cartridge_in(file)) is not None:
+                return CartridgeRom(file, image)
+        except (OSError, zipfile.BadZipFile, zlib.error, NotImplementedError, RuntimeError):
+            continue
+    return None

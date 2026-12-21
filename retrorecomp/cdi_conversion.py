@@ -19,7 +19,7 @@ from pathlib import Path
 import shutil
 import time
 
-from . import __version__, cdi, cdi_build, cdi_codegen, cdi_disc, cdi_engine, cdi_static, cdi_translate, core_budget, disc_pack
+from . import __version__, cdi, cdi_build, cdi_codegen, cdi_disc, cdi_engine, cdi_rom, cdi_static, cdi_translate, core_budget, disc_pack
 from .core import ASSETS, ConversionError, executable_name
 from .platforms import target_id
 from .report_schema import write_report
@@ -29,6 +29,9 @@ BUTTON_1, BUTTON_2 = 1, 2
 # The press that starts the disc from the player's menu: PLAY CD-I of the 220 F2's screen, which is up after three seconds.
 PLAY = ((300, 572, 320, 0), (310, 572, 320, BUTTON_1), (320, 572, 320, 0))
 WALK_START = 900            # the loading of the disc, its maker's logos
+# With the Digital Video cartridge the player starts its drivers first: its menu is up at about field 390 (measured on the 220 F2), so a
+# route of such a game presses everything this much later.
+CARTRIDGE_LATE = 200
 PLAY_FRAMES = 1800          # the shortest play route
 # Discs whose own menus the walk does not get through: the places pressed with button 1 (field, x, y) before it, keyed by the disc's digest. Numbers about a disc, reviewed
 # on pictures; a disc without a row only has the walk.
@@ -91,15 +94,21 @@ def play_rows(frames: int, seed: int, opening: tuple = ()) -> list[tuple[int, in
     return [row for row in rows if row[0] < frames]
 
 
-def routes(identity: str, *, frames: int, level: str) -> list[tuple[str, int, str]]:
-    """(name, fields, script): `attract` (PLAY CD-I, then nothing), `play`, then long routes at the extended and thorough levels."""
+def delayed(rows, late: int) -> list:
+    """The same presses, `late` fields later."""
+    return [(frame + late, x, y, buttons) for frame, x, y, buttons in rows]
+
+
+def routes(identity: str, *, frames: int, level: str, late: int = 0) -> list[tuple[str, int, str]]:
+    """(name, fields, script): `attract` (PLAY CD-I, then nothing), `play`, then long routes at the extended and thorough levels; with
+    `late`, every press and every end that much later."""
     seed = int(identity[:8], 16)
-    rows = [] if level == 'quick' else [('attract', frames, script_text(PLAY))]
+    rows = [] if level == 'quick' else [('attract', frames + late, script_text(delayed(PLAY, late)))]
     opening = OPENINGS.get(identity, ())
     play = max(frames, PLAY_FRAMES) + (opening[-1][0] - WALK_START if opening else 0)          # as many fields of walk as any disc
-    rows.append(('play', play, script_text(play_rows(play, seed, opening))))
+    rows.append(('play', play + late, script_text(delayed(play_rows(play, seed, opening), late))))
     for index in range(LONG_ROUTES[level]):
-        rows.append((f'long-{index + 1}', LONG_FRAMES, script_text(play_rows(LONG_FRAMES, seed + 7919 * (index + 1), opening))))
+        rows.append((f'long-{index + 1}', LONG_FRAMES + late, script_text(delayed(play_rows(LONG_FRAMES, seed + 7919 * (index + 1), opening), late))))
     return rows
 
 
@@ -278,7 +287,8 @@ def read_handlers(executable: Path, target: Path) -> list[str]:
 # ------------------------------------------------------------------ the conversion
 
 def convert(path, *, title=None, output=None, cover=None, use_cover=True, online_cover=True, boxart_dir=None, passes=3, frames=3600, scan_level=None,
-            standard_override=None, profile=None, cdi_player_rom=None, emit=print, **unused) -> Path:
+            standard_override=None, profile=None, cdi_player_rom=None, cdi_cartridge_rom=None,
+            emit=print, **unused) -> Path:
     if not converter_available():
         raise ConversionError(NOT_YET)
     item = cdi.read_input(path)          # of a set of discs, all of them: `item.path` is the one the game starts from
@@ -310,13 +320,17 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
     output.mkdir(parents=True, exist_ok=True)
     feedback = ingest('cdi', item.sha256, output, emit=emit)
     field_count = max(1200, min(int(frames or 3600), 20000))
-    plan = routes(item.disc_sha256, frames=field_count, level=level)
+    # The cartridge, when the player's ROM of it is there and the disc holds MPEG: its boot moves the routes (CARTRIDGE_LATE).
+    cartridge = cdi_rom.cartridge(cdi_cartridge_rom, cdi_player_rom)
+    late = CARTRIDGE_LATE if cartridge is not None and cdi.holds_video(path, item.sha256) else 0
+    plan = routes(item.disc_sha256, frames=field_count, level=level, late=late)
     # Each further disc the player can start from has a route of its own, started with it in the drive: its code is seen and compared too.
     starts = {}
     for number, (member, digest) in enumerate(zip(item.later, item.disc_digests[1:]), 2):
         if cdi.recognise(member) is True:
             name = f'disc-{number}'
-            plan.append((name, max(field_count, PLAY_FRAMES), script_text(play_rows(max(field_count, PLAY_FRAMES), int(digest[:8], 16)))))
+            length = max(field_count, PLAY_FRAMES)
+            plan.append((name, length + late, script_text(delayed(play_rows(length, int(digest[:8], 16)), late))))
             starts[name] = ('--start-disc', str(number))
     work, timings = ROOT / '.build' / 'cdi' / item.sha256[:12], {}
     suffix = '.exe' if os.name == 'nt' else ''
@@ -346,8 +360,11 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
         timings['disc'] = round(time.perf_counter() - phase, 3)
         emit(f'Philips CD-i: {held.describe()}')
         video = cdi_static.video_discs(pack)
-        if video:
-            emit('Philips CD-i: This game holds MPEG video: it needs the Digital Video cartridge, which is not emulated. Its films, or the whole game, will not play.')
+        cartridge = cartridge if video else None
+        if cartridge is not None:
+            emit(f'Philips CD-i: This game holds MPEG video: it is built with the Digital Video cartridge ({cartridge.path.name}), which no real game has been played with yet.')
+        elif video:
+            emit('Philips CD-i: This game holds MPEG video: it needs the Digital Video cartridge, and no cartridge ROM was found (Options, Philips CD-i). Its films, or the whole game, will not play.')
         phase = time.perf_counter()
         presentation = {'rom_path': Path(path), 'cover': Path(cover) if cover else None, 'use_cover': use_cover, 'online_cover': online_cover,
                         'boxart_dir': boxart_dir, 'emit': emit}
@@ -355,7 +372,7 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
         cdi_engine.check_engine(checkout)
         emit('Philips CD-i: building the machine (everything interpreted, recording the instructions it runs).')
         with stages.phase('code_generation'):
-            prepared = cdi_build.prepare_game(work, item, rom, title=title, pal=pal, checkout=checkout, presentation=presentation)
+            prepared = cdi_build.prepare_game(work, item, rom, title=title, pal=pal, checkout=checkout, presentation=presentation, cartridge=cartridge)
             written = cdi_build.write_steps(work, (), [''] * 65536)
         with stages.phase('compile'):
             observer = checks / ('observer' + suffix)
@@ -475,7 +492,10 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
                                    'reset_starts_the_disc_in_the_drive': bool(item.later),
                                    'left_out': [{'disc': number, 'file': name, 'why': why} for number, name, why in item.left_out]}}
                           if item.later or item.left_out else {})},
-              'firmware': {'player_rom': rom.metadata() | {'carried': 'embedded in the executable (resource 103); never shipped by Retro-Recomp'}},
+              'firmware': {'player_rom': rom.metadata() | {'carried': 'embedded in the executable (resource 103); never shipped by Retro-Recomp'},
+                           **({'digital_video_rom': {'name': cartridge.path.name, 'sha256': cartridge.sha256,
+                                                     'carried': 'embedded in the executable (resource 104); never shipped by Retro-Recomp'}}
+                              if cartridge is not None else {})},
               'bios': player,
               'compiler': {'engine': 'cdiPC (MIT)', 'engine_repository': cdi_engine.ENGINE_URL, 'engine_revision': cdi_engine.ENGINE_REV,
                            'native_cpu': 'two tiers, counted apart. Translated: the code the routes came to, CD-RTOS and the game alike, written in C by regions from the pinned machine\'s '
@@ -484,7 +504,7 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
               'cdi_checks': {'translated_regions': {key: value for key, value in written['translated'].items() if key != 'files'} | translation,
                              'native_steps': written['steps'], 'instructions_seen': len(known), 'static_candidates': written['steps'] - len(known) - len(hinted - known), 'instructions_from_play': len(hinted), 'static_discovery': static,
                              'translation_units': len(written['files']), 'passes': attempt + 1,
-                             'video_standard': 'pal' if pal else 'ntsc', 'digital_video_cartridge': 'absent', 'start': 'a press on PLAY CD-I in the player\'s own menu'},
+                             'video_standard': 'pal' if pal else 'ntsc', 'digital_video_cartridge': 'present' if cartridge is not None else 'absent', 'start': 'a press on PLAY CD-I in the player\'s own menu'},
               'final_checks': rows, 'route_warnings': warnings,
               'native_validation': {'passed': True, **delivered.validation_fields(), 'reference_before_learning': True,
                                     'reference_kind': 'the same machine with every instruction on its interpreter', 'cpu_agreement': True, 'cpu_fidelity_validated': False,

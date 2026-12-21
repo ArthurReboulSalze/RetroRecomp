@@ -8,7 +8,7 @@ import os
 from pathlib import Path
 from typing import Callable, Iterable
 
-from . import __version__, cdi_codegen, cdi_engine, cdi_translate, disc_pack, hostkit
+from . import __version__, cdi_codegen, cdi_dvc, cdi_engine, cdi_translate, disc_pack, hostkit
 from .conversion_common import write_if_changed
 from .core import ASSETS, executable_name
 
@@ -34,11 +34,14 @@ def _write(path: Path, text: str) -> bool:
     return write_if_changed(path, text.encode('utf-8'))
 
 
-def state_config(sha256: str, title: str, rom_sha256: str, pal: bool) -> str:
-    """Quick states load only into the same disc, the same player ROM, the same engine revision and the same machine sources."""
+def state_config(sha256: str, title: str, rom_sha256: str, pal: bool, cartridge_sha256: str = '') -> str:
+    """Quick states load only into the same disc, the same player ROM, the same engine revision and the same machine sources (with the
+    Digital Video cartridge, its sources and its ROM too)."""
     abi = hashlib.sha256(b'CDI-field-state-v1:' + cdi_engine.ENGINE_REV.encode() + rom_sha256.encode())
-    for name in (*cdi_engine.OWN_SOURCES, *cdi_engine.OWN_HEADERS, 'cdi_game.c'):
+    for name in (*cdi_engine.OWN_SOURCES, *cdi_engine.OWN_HEADERS, 'cdi_game.c', *(cdi_dvc.OWN_HEADERS if cartridge_sha256 else ())):
         abi.update((ASSETS / 'native/cdi_machine' / name).read_text(encoding='utf-8').encode('utf-8'))
+    if cartridge_sha256:
+        abi.update(cartridge_sha256.encode() + repr((cdi_dvc.EDITS, cdi_dvc.APPENDS)).encode())
     if os.name != 'nt':
         from .platforms import target_id
         abi.update(target_id().encode())
@@ -48,8 +51,8 @@ def state_config(sha256: str, title: str, rom_sha256: str, pal: bool) -> str:
             f'#define RR16_STATE_NAME {json.dumps(Path(name).stem if os.name == "nt" else name)}\n')
 
 
-def game_cmake() -> str:
-    machine = ' '.join(f'{MACHINE}/{name}' for name in (*cdi_engine.SOURCES, *cdi_engine.OWN_SOURCES))
+def game_cmake(cartridge: bool = False) -> str:
+    machine = ' '.join(f'{MACHINE}/{name}' for name in cdi_engine.machine_sources(cartridge))
     lines = [
         'cmake_minimum_required(VERSION 3.20)', 'project(RetroCdi LANGUAGES C)', 'set(CMAKE_C_STANDARD 11)',
         'if(WIN32)', '  enable_language(RC)', 'else()', '  enable_language(ASM)', 'endif()',
@@ -69,6 +72,9 @@ def game_cmake() -> str:
         f'target_compile_definitions(game PRIVATE SDL_MAIN_HANDLED [[RR_RECOMP_VERSION="{__version__}"]])',
         'if(WIN32)', '  target_link_options(game PRIVATE -Wl,--subsystem,windows -Wl,--entry,mainCRTStartup)', 'endif()',
     ]
+    if cartridge:
+        # The decoders' arithmetic is the same on every system: no multiply and add made one.
+        lines += ['target_compile_options(cdi_machine PRIVATE -ffp-contract=off)', 'target_compile_definitions(game PRIVATE RR_CDI_CARTRIDGE)']
     return '\n'.join(lines) + '\n'
 
 
@@ -78,14 +84,14 @@ def write_steps(project: Path, instructions: Iterable[tuple[int, ...]], names: l
     return cdi_codegen.write_steps(project / STEPS, instructions, names) | {'translated': cdi_translate.write_regions(project / STEPS, regions)}
 
 
-def prepare_game(project: Path, item, rom, *, title: str, pal: bool, checkout: Path, presentation: dict | None = None) -> dict:
+def prepare_game(project: Path, item, rom, *, title: str, pal: bool, checkout: Path, presentation: dict | None = None, cartridge=None) -> dict:
     """Everything of the project but the steps (`write_steps`). Files are only written when they change."""
     from .feedback import stage
     from .metadata import write_game_metadata
     from .notices import notice_text
     from .resources import embed_resources
     project.mkdir(parents=True, exist_ok=True)
-    cdi_engine.stage(checkout, project / MACHINE)
+    cdi_engine.stage(checkout, project / MACHINE, cartridge is not None)
     for name in GAME_FILES:
         _write(project / Path(name).name, (ASSETS / 'native' / name).read_text(encoding='utf-8'))
     disc_pack.stage_decoder(project)
@@ -93,6 +99,11 @@ def prepare_game(project: Path, item, rom, *, title: str, pal: bool, checkout: P
     _write(project / 'notices.txt', notice_text('cdi'))
     if write_if_changed(project / 'player.rom', rom.data()) and (project / 'content.rc').is_file():
         (project / 'content.rc').touch()      # the resource compiler does not track the file it includes
+    resources = {103: project / 'player.rom', 203: project / 'notices.txt', 205: project / 'export-identity.bin'}
+    if cartridge is not None:
+        resources[cdi_dvc.ROM_RESOURCE] = project / 'cartridge.rom'
+        if write_if_changed(project / 'cartridge.rom', cartridge.data) and (project / 'content.rc').is_file():
+            (project / 'content.rc').touch()
     icon, artwork = False, {'embedded': False, 'source': 'disabled'}
     if presentation is not None:
         from .artwork import prepare_icon
@@ -107,13 +118,16 @@ def prepare_game(project: Path, item, rom, *, title: str, pal: bool, checkout: P
     from .conversion_common import export_identity_marker
     write_if_changed(project / 'export-identity.bin', export_identity_marker(item.sha256))
     _write(project / 'content.rc', '#pragma code_page(65001)\n103 RCDATA "player.rom"\n203 RCDATA "notices.txt"\n'
-                                   '205 RCDATA "export-identity.bin"\n#include "game_resources.rc"\n')
-    embed_resources(project, {103: project / 'player.rom', 203: project / 'notices.txt', 205: project / 'export-identity.bin'})
+                                   '205 RCDATA "export-identity.bin"\n' + (f'{cdi_dvc.ROM_RESOURCE} RCDATA "cartridge.rom"\n' if cartridge is not None else '')
+                                   + '#include "game_resources.rc"\n')
+    embed_resources(project, resources)
     _write(project / STEPS / 'cdi_game.h', '#pragma once\n'
            f'#define RR_CDI_TITLE {json.dumps(title)}\n#define RR_CDI_VERSION {json.dumps(__version__)}\n#define RR_CDI_PAL {int(pal)}\n'
-           + (f'#define RR_CDI_HELP_{HELP[item.disc_sha256]}\n' if item.disc_sha256 in HELP else ''))
-    _write(project / 'retro16_state_config.h', state_config(item.sha256, title, rom.sha256, pal))
-    _write(project / 'CMakeLists.txt', game_cmake())
+           + (f'#define RR_CDI_HELP_{HELP[item.disc_sha256]}\n' if item.disc_sha256 in HELP else '')
+           # A game with the Digital Video cartridge is another machine: two players match only with the same one.
+           + (f'#define RR_CDI_CARTRIDGE_ROM "{cartridge.sha256}"\n' if cartridge is not None else ''))
+    _write(project / 'retro16_state_config.h', state_config(item.sha256, title, rom.sha256, pal, cartridge.sha256 if cartridge is not None else ''))
+    _write(project / 'CMakeLists.txt', game_cmake(cartridge is not None))
     stage(project, 'cdi', item.sha256)
     return {'artwork': artwork, 'windows_metadata': metadata}
 

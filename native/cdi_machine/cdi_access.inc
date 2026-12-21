@@ -22,6 +22,10 @@ const uint8_t *rr_cdi_code(void *machine, uint32_t address) {
     if (a < 0x80000) return m->ram[0] + within;
     if (a >= 0x200000 && a < 0x280000) return m->ram[1] + within;
     if (a >= 0x400000 && a < 0x4ffc00) return m->rom + within;
+    if (m->dv.rom) {        /* the Digital Video cartridge plugged in: its 1 MB of RAM and its ROM hold code too */
+        if (a >= 0xd00000 && a < 0xe00000) return m->dv.ram + (a - 0xd00000);
+        if (a >= 0x500000 && a < 0x580000) return m->dv.rom + (a - 0x500000);
+    }
     return NULL;
 }
 
@@ -65,6 +69,13 @@ void rr_cdi_hashes(const cdi *m, RrCdiHashes *out) {
  * One list, member by member: no pointer, no padding, nothing of the logs, of the counters of instructions or of what the CPU only keeps while it runs one (its opcode, its
  * address, its clocks), which the translated regions do not write. The 4 bytes of `fields` are the low half of a
  * Linux `long` (a game would need two years to fill them). The picture is part of it: an interlaced field leaves the other field's lines as they were. */
+/* The cartridge's part, after the machine's: its own files' in a game built with the Digital Video cartridge (cdi_dvc_state.inc), nothing in
+ * the others (cdi_dvc_absent.c). */
+size_t rr_dvc_state_size(void);
+int rr_dvc_state_save(const dvc *d, uint8_t *out);
+int rr_dvc_state_load(dvc *d, const uint8_t *in);
+uint64_t rr_dvc_digest(const dvc *d, uint64_t hash);
+
 #define S(member) {offsetof(cdi, member), sizeof(((cdi *)0)->member)}
 static const struct { size_t at, size; } rr_state[] = {
     S(cpu.d), S(cpu.a), S(cpu.usp), S(cpu.ssp), S(cpu.pc), S(cpu.sr), S(cpu.stopped), S(cpu.halted), S(cpu.ipl), S(cpu.nmi_pending),
@@ -79,10 +90,10 @@ static const struct { size_t at, size; } rr_state[] = {
     S(vdsc.cursor_ctl), S(vdsc.cursor_pat), S(vdsc.line), S(vdsc.field_lines), S(vdsc.blank_lines), S(vdsc.active_lines), S(vdsc.parity), S(vdsc.vac),
     S(vdsc.dca), {offsetof(cdi, vdsc.fields), 4}, S(vdsc.blink), S(vdsc.width), S(vdsc.height),
     S(io.q), S(io.head), S(io.count), S(io.ready), S(io.delay), S(io.in), S(io.nin), S(io.pal), S(io.polling), S(io.x), S(io.y), S(io.buttons), S(io.sent_x),
-    S(io.sent_y), S(io.sent_buttons), S(io.moved), S(io.reset), S(io.report_lines), S(io.tray), S(io.tray_lines), S(io.disc), S(io.status), S(io.lcd), S(io.nlcd),
+    S(io.sent_y), S(io.sent_buttons), S(io.moved), S(io.reset), S(io.report_lines), S(io.tray), S(io.tray_lines), S(io.disc), S(io.status), S(io.fresh), S(io.swapped), S(io.lcd), S(io.nlcd),
     S(io.muted), S(io.atten),
     S(cd.ram), S(cd.command), S(cd.time), S(cd.file), S(cd.channel), S(cd.audio_channel), S(cd.abuf), S(cd.xbuf), S(cd.zbuf), S(cd.ivec), S(cd.dbuf),
-    S(cd.mode), S(cd.one), S(cd.lba), S(cd.wait), S(cd.phase), S(cd.xa_old), S(cd.play), S(cd.play_addr), S(cd.play_wait), S(cd.play_started), S(cd.fresh),
+    S(cd.mode), S(cd.one), S(cd.lba), S(cd.wait), S(cd.phase), S(cd.xa_old), S(cd.play), S(cd.play_addr), S(cd.play_wait), S(cd.play_started), S(cd.swapped), S(cd.last_buf), S(cd.fresh),
     S(cd.audio_next), S(cd.data_next), S(cd.audio_phase), S(cd.rs_pos), S(cd.rs_prev), S(cd.out), S(cd.out_head), S(cd.out_count), S(cd.out_ready),
     S(cd.out_phase), S(cd.atten), S(cd.muted),
     S(vdsc.fb),                 /* the last one: the digest leaves the picture out, it follows from the rest */
@@ -93,15 +104,21 @@ static const struct { size_t at, size; } rr_state[] = {
 size_t rr_cdi_state_size(void) {
     size_t size = 0;
     for (size_t i = 0; i < RR_STATE_ROWS; i++) size += rr_state[i].size;
-    return size;
+    return size + rr_dvc_state_size();
 }
 
-void rr_cdi_state_save(const cdi *m, uint8_t *out) {
+int rr_cdi_state_save(const cdi *m, uint8_t *out) {
     for (size_t i = 0; i < RR_STATE_ROWS; out += rr_state[i++].size) memcpy(out, (const uint8_t *)m + rr_state[i].at, rr_state[i].size);
+    return rr_dvc_state_save(&m->dv, out);
 }
 
-void rr_cdi_state_load(cdi *m, const uint8_t *in) {
+/* The cartridge first: a state it refuses leaves the machine as it was. */
+int rr_cdi_state_load(cdi *m, const uint8_t *in) {
+    size_t machine = 0;
+    for (size_t i = 0; i < RR_STATE_ROWS; i++) machine += rr_state[i].size;
+    if (!rr_dvc_state_load(&m->dv, in + machine)) return 0;
     for (size_t i = 0; i < RR_STATE_ROWS; in += rr_state[i++].size) memcpy((uint8_t *)m + rr_state[i].at, in, rr_state[i].size);
+    return 1;
 }
 
 uint64_t rr_cdi_digest(const cdi *m) {
@@ -116,5 +133,5 @@ uint64_t rr_cdi_digest(const cdi *m) {
         }
         hash = fnv(hash, at, left);
     }
-    return hash;
+    return rr_dvc_digest(&m->dv, hash);
 }
