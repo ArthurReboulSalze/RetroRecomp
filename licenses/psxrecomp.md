@@ -4,8 +4,9 @@ In development, developer only: no installation offers it and no game of it is p
 
 The core is built from [PSXRecomp](https://github.com/RetroPortingToolKit/psxrecomp) (RetroPortingToolKit, mstan) at the revision pinned in
 `retrorecomp/psxr_engine.py` (`PSXRECOMP_REV`), read from a checkout: nothing of it is copied into this repository. Copyright (c) 2026
-Matthew Stanley. The lines our corrections add to it (`FIXES`) are Retro-Recomp's own work, placed by a line number and the SHA-256 of the
-file they go into; in a game they come under PSXRecomp's terms, with that file.
+Matthew Stanley. Our corrections to it (`FIXES`) name their place by a line number and the SHA-256 of the file. The corrections
+are Retro-Recomp's own lines, under Retro-Recomp's licence (MIT), applied to PSXRecomp when the game is built; the program that results is
+under PSXRecomp's terms.
 
 A game of this core carries its notices in the executable (resource 203, where every machine's game keeps them): the page a player reads first
 is [psxrecomp-game.md](psxrecomp-game.md), then come both texts below and the licence of each part (`psxr_engine.notices`).
