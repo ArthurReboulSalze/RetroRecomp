@@ -11,6 +11,7 @@ timing, chips and pictures: nothing here says CPU fidelity, hardware fidelity or
 """
 from __future__ import annotations
 
+import base64
 import json
 import os
 import shutil
@@ -30,6 +31,9 @@ EXE = 'RetroPsxr'
 # Frames of the BIOS's introduction this core skips, so that a route's presses fall on the screens they fall on with Beetle PSX: read on the
 # same pictures of both cores (22 December 2026), Tomba! with the SCPH-5501 and WipEout 2097 with the SCPH-5502, the same number on both.
 SKIPPED_INTRODUCTION = 840
+CAPTURE_FRAMES = 60             # how often an observation run writes down the code it sees in RAM
+INTRODUCTION_FRAMES = 1200       # by then the BIOS has started the game (frame 789 with the SCPH-5501, 665 with the SCPH-5502)
+NOTICES_RC = 'notices.rc'
 INTERNAL_RESOLUTION = '1x'
 QUIET = {'SDL_VIDEODRIVER': 'dummy', 'SDL_AUDIODRIVER': 'dummy', 'SDL_JOYSTICK_HIDAPI': '0', 'SDL_JOYSTICK_RAWINPUT': '0',
          'SDL_XINPUT_ENABLED': '0', 'SDL_JOYSTICK_WGI': '0', 'SDL_DIRECTINPUT_ENABLED': '0'}
@@ -160,7 +164,7 @@ def game_config(project: Path, item, title: str, boot: str, exe: bytes, sheet: P
         f'text_size = "0x{size:08X}"', f'stack_base = "0x{stack:08X}"', '',
         '[recompiler]', f'seeds = {text(project / "seeds.txt")}', f'out_dir = {text(project / "generated")}', 'strict = true',
         f'bios_config = {text(profile)}', '',
-        # The BIOS's introduction is skipped (`bios_hle`): with the SCPH-5501 the engine stops in the BIOS's own shell, before the game.
+        # The routes skip the BIOS's introduction (`bios_hle`), as `routes` counts from the game; `introduction` plays it in a run of its own.
         '[runtime]', f'window_title = {text(EXE)}', f'memcard_dir = {text(project / "cards")}', 'overlay_cache = true', 'bios_hle = true', '',
         '[video]', 'renderer = "software"', 'aspect_ratio = "4:3"', '', '[controller]', 'default_mode = "digital"', ''))
 
@@ -187,7 +191,9 @@ def project_cmake(engine: Path, project: Path, boot: str, sdl: Path, bios: Path,
         f'    WINDOW_TITLE "{EXE}"', f'    DEFAULT_GAME_CONFIG_PATH "{(project / "game.toml").as_posix()}"', f'    EXE_NAME "{EXE}"',
         *([f'    GAME_OVERLAY_STATIC_C "{overlays.as_posix()}"'] if overlays else []),
         '    PRELOADED_MODS_DIR NONE', '    TCP_DEBUG_RELEASE DIAG_RINGS_RELEASE)',
-        f'set_property(SOURCE "${{PSXRECOMP_ROOT}}/runtime/src/gpu_gl_renderer.c" APPEND PROPERTY COMPILE_DEFINITIONS {names})', ''))
+        f'set_property(SOURCE "${{PSXRECOMP_ROOT}}/runtime/src/gpu_gl_renderer.c" APPEND PROPERTY COMPILE_DEFINITIONS {names})',
+        # The notices travel in the executable, where every machine's game keeps them.
+        'if(WIN32)', '    enable_language(RC)', f'    target_sources({TARGET} PRIVATE "{(project / NOTICES_RC).as_posix()}")', 'endif()', ''))
 
 
 def linked_bioses(said: str) -> set[str]:
@@ -196,20 +202,62 @@ def linked_bioses(said: str) -> set[str]:
     return {name for name in line.partition('linked:')[2].strip().split(';') if name}
 
 
-def overlay_code(engine: Path, tools: Path, project: Path, captures: Path, log: Path) -> tuple[Path | None, dict]:
+def merged_captures(captures: Path, entries=()) -> list[dict]:
+    """Every image of the code the observation runs saw in RAM, one record per variant, with the entries the interpreter was asked for.
+
+    The engine forgets which words of a page ran as soon as the game writes to that page, so a program that keeps its variables beside its
+    code (the film player of Ridge Racer Type 4) leaves pages without the entry of the code it runs all the time. The run's own report still
+    has these entries: `entries`, addresses in RAM. An entry given to the wrong variant costs a translation nobody calls, never a wrong one:
+    the game compares the words in RAM with those the code was made from before it calls it."""
+    held = {}
+    for path in sorted((captures.parent / f'{captures.name}.d').glob('*.json')) or [captures]:
+        for row in json.loads(path.read_text(encoding='utf-8')) if path.is_file() else ():
+            start, data = int(row['load_addr'], 16), base64.b64decode(row['bytes_b64'])
+            ran = {pc: data[pc - start:pc - start + 4] for pc in (int(value, 16) for value in row['executed_pcs'])}
+            for other in held.setdefault((start, len(data)), []):
+                _, words, bytes_ = other
+                if all(bytes_[pc - start:pc - start + 4] == word for pc, word in ran.items()) and all(
+                        data[pc - start:pc - start + 4] == word for pc, word in words.items()):
+                    words.update(ran)
+                    for name in ('dispatch_entry_pcs', 'function_entry_pcs', 'seeds'):
+                        other[0][name] = sorted({*other[0].get(name, ()), *row.get(name, ())})
+                    for name, values in row.get('dispatch_entry_segments', {}).items():
+                        named = other[0].setdefault('dispatch_entry_segments', {})
+                        named[name] = sorted({*named.get(name, ()), *values})
+                    break
+            else:
+                held[(start, len(data))].append((dict(row), ran, data))
+    rows = []
+    for (start, size), variants in sorted(held.items()):
+        for row, ran, data in variants:
+            for pc in (entry & 0x1FFFFFFF | 0x80000000 for entry in entries):
+                if start <= pc < start + size - 4 and data[pc - start:pc - start + 4] != bytes(4):
+                    ran[pc] = data[pc - start:pc - start + 4]
+                    for name in ('dispatch_entry_pcs', 'seeds'):
+                        row[name] = sorted({*row.get(name, ()), f'0x{pc:08X}'})
+                    named = row.setdefault('dispatch_entry_segments', {})
+                    named['kseg0'] = sorted({*named.get('kseg0', ()), f'0x{pc:08X}'})
+            row['executed_pcs'] = [f'0x{pc:08X}' for pc in sorted(ran)]
+            rows.append(row)
+    return rows
+
+
+def overlay_code(engine: Path, tools: Path, project: Path, captures: Path, entries, log: Path) -> tuple[Path | None, dict]:
     """(the C of the code the routes saw arriving from the disc, what was made): the engine's own tool, given the captures of this
     conversion's runs. The game calls that code only while the words in RAM are the ones it was made from; the rest stays interpreted.
     Nothing is compiled on a player's PC. The captures hold the game's own code: they stay in the work folder."""
     import sys
     from .core import run
     from .platforms import build_jobs, cmake_target_args
-    held = json.loads(captures.read_text(encoding='utf-8')) if captures.is_file() else []
+    held = merged_captures(captures, entries)
     facts = {'captured_images': len(held), 'captured_bytes': sum(int(row.get('size') or 0) for row in held)}
     if not held:
         return None, facts
     compiler = next((value.split('=', 1)[1] for value in map(str, cmake_target_args()) if value.startswith('-DCMAKE_C_COMPILER=')), 'clang')
-    out = project / 'overlays'
-    run([sys.executable, '-B', engine / 'tools' / 'compile_overlays.py', '--static', '--cps', '--captures', captures, '--game-toml',
+    out, given = project / 'overlays', project / 'overlays.json'
+    shutil.rmtree(out, ignore_errors=True)          # the tool keeps an earlier result as it is, whatever it is given
+    given.write_text(json.dumps(held), encoding='utf-8')
+    run([sys.executable, '-B', engine / 'tools' / 'compile_overlays.py', '--static', '--cps', '--captures', given, '--game-toml',
          project / 'game.toml', '--recompiler', psxr_engine.tool(tools, 'psxrecomp-game'), '--runtime-include', engine / 'runtime' / 'include',
          '--out-dir', out, '--gcc', compiler, '--jobs', build_jobs()], cwd=project, log=log, timeout=3600)
     made = out / 'overlays_static.c'
@@ -256,9 +304,9 @@ def free_port() -> int:
 
 
 def run_route(executable: Path, project: Path, bios: Path, folder: Path, frames: int, script: str, skipped: int, *, every: int = 0,
-              environment: dict | None = None) -> dict:
+              observed: bool = False, environment: dict | None = None) -> dict:
     """One hidden, silent, unhurried run of `frames` frames: its counts, its pictures every `every` frames (as close as the asking falls: the
-    run does not wait), its sound. `environment`: the engine's own switches for this run."""
+    run does not wait), its sound. `observed`: the code in RAM is written down every second as well, not at the end alone. `environment`: the engine's own switches for this run."""
     folder.mkdir(parents=True, exist_ok=True)
     port = free_port()
     environment = {**os.environ, **QUIET, 'PSX_HEADLESS': '1', 'PSX_DEBUG_SERVER': '1', 'PSX_INTERNAL_RESOLUTION': INTERNAL_RESOLUTION,
@@ -281,13 +329,16 @@ def run_route(executable: Path, project: Path, bios: Path, folder: Path, frames:
                     raise ConversionError(f'PSXRecomp: the route was refused ({answer.get("err") or answer}).')
             if segments:
                 link.ask('input_route_start', at_frame=first)
-            following = every or frames + 1
+            following, look = every or frames + 1, CAPTURE_FRAMES if observed else frames + 1
             while (now := int(link.ask('frame').get('frame', 0))) < frames:
                 if now >= following:
                     target = folder / f'frame-{now:06d}.png'
                     if link.ask('screenshot', path=target.resolve().as_posix()).get('ok'):
                         pictures.append(now)
                     following = now - now % every + every
+                if now >= look:
+                    link.ask('overlay_capture_dump')
+                    look = now + CAPTURE_FRAMES
                 if time.monotonic() - started > 60 + frames:        # a frame a second: far below any machine this runs on
                     raise ConversionError(f'PSXRecomp: the route did not end (frame {now} of {frames}).')
                 time.sleep(0.02)
@@ -302,10 +353,25 @@ def run_route(executable: Path, project: Path, bios: Path, folder: Path, frames:
     share = report['native_share']
     said = (folder / 'run.log').read_text(encoding='utf-8', errors='replace')
     used = next((line.rsplit('image=', 1)[1].strip() for line in said.splitlines() if 'bios_backend=' in line and 'image=' in line), None)
-    places = report.get('interp_detail', {}).get('per_address', {}).get('by_place', {})
+    detail = report.get('interp_detail', {}).get('per_address', {})
+    places = detail.get('by_place', {})
     return {'frames': int(report['frame']), 'bios_run': used, 'native_entries': share['native_instructions'], 'interpreted_opcodes': share['interpreted_instructions'],
             'interpreter_percent': round(share['interpreted_percent'], 4), 'interpreted_dispatches_by_place': {k: v.get('hits') for k, v in places.items()},
+            'interpreted_entries': [int(row['pc'], 16) for row in detail.get('hottest', ()) if row.get('place') == 'overlay'],
             'pictures': pictures, 'sound_samples': int(sound.get('frames') or 0), 'seconds': round(time.monotonic() - started, 2)}
+
+
+def introduction(folder: Path, row: dict) -> dict:
+    """What a start through the BIOS's own introduction did: the frame the game was entered at and what the interpreter ran. The BIOS's shell
+    has no translated code in the engine: it is interpreted, and counted apart from the routes. A start that never reaches the game is an
+    error (until 22 December 2026 the SCPH-5501 and SCPH-5502 stopped here: `psxr_engine.FIXES`)."""
+    said = (folder / 'run.log').read_text(encoding='utf-8', errors='replace')
+    line = next((line for line in said.splitlines() if 'bios phase:' in line), '')
+    facts = dict(part.split('=', 1) for part in line.partition('bios phase:')[2].split() if '=' in part)
+    if facts.get('end') != 'game_entry':
+        raise ConversionError(f'PSXRecomp: the game was not reached through the introduction of the BIOS {row["bios_run"]} (frame {facts.get("frame")}).')
+    return {'bios_run': row['bios_run'], 'game_entered_at_frame': int(facts['frame']), 'frames': row['frames'], 'pictures': row['pictures'],
+            'native_entries': row['native_entries'], 'interpreted_opcodes': row['interpreted_opcodes']}
 
 
 def trial(path: Path, *, title=None, psx_bios=None, frames: int = 3600, scan_level=None, every: int = 0, emit=print) -> dict:
@@ -357,6 +423,9 @@ def trial(path: Path, *, title=None, psx_bios=None, frames: int = 3600, scan_lev
         build, captures = project / 'build', project / 'captures' / 'overlay_captures.json'
         executable = build_executable(build, EXE)
 
+        write_if_changed(project / 'notices.txt', psxr_engine.notices(engine).encode('utf-8'))
+        write_if_changed(project / NOTICES_RC, f'{psxr_engine.NOTICE_RESOURCE} RCDATA "{(project / "notices.txt").as_posix()}"\n'.encode('utf-8'))
+
         def make(overlays=None):
             text = project_cmake(engine, project, boot, sdl_install(), code, images, overlays)
             write_if_changed(project / 'CMakeLists.txt', text.encode('utf-8'))
@@ -379,7 +448,7 @@ def trial(path: Path, *, title=None, psx_bios=None, frames: int = 3600, scan_lev
                 folder = project / kind / label
                 shutil.rmtree(folder, ignore_errors=True)
                 row = run_route(executable, project, image, folder, count - skipped, script, skipped, every=every if kind == 'routes' else 0,
-                                environment={'PSX_OVERLAY_CAPTURES': str(captures)})
+                                observed=kind == 'observation', environment={'PSX_OVERLAY_CAPTURES': str(captures if kind == 'observation' else folder / 'left.json')})
                 if (row['bios_run'] or '').replace('-', '').casefold() != name.casefold():
                     raise ConversionError(f'PSXRecomp: the game ran on the BIOS {row["bios_run"]}, not on {name}.')
                 rows.append({'name': label, 'route_frames': count, **row})
@@ -389,21 +458,27 @@ def trial(path: Path, *, title=None, psx_bios=None, frames: int = 3600, scan_lev
         captures.parent.mkdir(parents=True)
         observed = play('observation')
         lap('observation')
-        overlays, seen = overlay_code(engine, tools, project, captures, log)
+        overlays, seen = overlay_code(engine, tools, project, captures, {pc for row in observed for pc in row['interpreted_entries']}, log)
         if overlays:
             emit(f'PlayStation (PSXRecomp): linking the code that arrived from the disc ({seen["captured_images"]} images).')
             make(overlays)
         lap('overlays')
         rows = play('routes')
         lap('routes')
+        emit('PlayStation (PSXRecomp): the start through the introduction of the BIOS, hidden.')
+        folder = project / 'introduction'
+        shutil.rmtree(folder, ignore_errors=True)
+        started = introduction(folder, run_route(executable, project, image, folder, INTRODUCTION_FRAMES, plan[0][2], 0, every=every,
+                                                 environment={'PSX_BIOS_HLE': '0'}))
+        lap('introduction')
     report = {
-        'tool': 'Retro-Recomp', 'system': 'psx', 'core': 'psxrecomp', 'engine_revision': psxr_engine.PSXRECOMP_REV, 'title': title,
+        'tool': 'Retro-Recomp', 'system': 'psx', 'core': 'psxrecomp', 'engine_revision': psxr_engine.PSXRECOMP_REV, 'engine_with_our_corrections': psxr_engine.revision(), 'title': title,
         'serial': item.serial, 'identity': item.sha256, 'bios': bios.metadata() if bios else {'model': 'OpenBIOS', 'free': True}, 'video_mode': video_mode,
         'boot_program': {'name': boot, 'bytes': len(exe), 'starting_points': len(seeds)}, 'translation': generated, 'overlays': seen,
         'executable': str(executable), 'executable_bytes': executable.stat().st_size, 'final_checks': rows, 'before_the_overlays': observed,
         'counter_unit': 'retired instructions', 'phases_seconds': timings, 'wall_seconds': round(time.perf_counter() - began, 1),
         'compared_with_a_reference': False, 'cpu_fidelity_validated': False, 'hardware_fidelity': 'not measured', 'full_game_validated': False,
-        'latency_ms': None, 'bios_introduction': f'skipped ({skipped} frames)', 'published': False}
+        'latency_ms': None, 'introduction': started, 'routes_start': f'introduction skipped ({skipped} frames)', 'published': False}
     (project / 'psxr-report.json').write_text(json.dumps(report, indent=1), encoding='utf-8')
     for row in rows:
         emit(f'PlayStation (PSXRecomp): {row["name"]}: {row["native_entries"]:,} native instructions, {row["interpreted_opcodes"]:,} interpreted '

@@ -445,8 +445,10 @@ is made by one core, never both in one executable.
 
 What it reads: every container of this machine but a CloneCD image and a game of several discs (our reader writes the disc as BIN/CUE for it),
 with the version 3.0 BIOS of each region, or OpenBIOS. The boot program is translated from its entry and its JAL targets, nothing written for
-one title; code a game loads later from the disc runs on the engine's interpreter, counted. The first runs and what they measured are in
-the specialist's notes until a game can be published.
+one title; the code a game loads later from the disc is seen on our routes, translated too and linked, and what is left runs on the engine's
+interpreter, counted. The routes skip the BIOS's introduction; one more run plays it, checks that the game is reached and counts it apart (the
+BIOS's shell has no translated code, so it is interpreted). One correction of ours is carried ([UPSTREAMS.md](UPSTREAMS.md)). The first runs
+and what they measured are in the specialist's notes until a game can be published.
 
 ## 8. The exit from the experimental status (15 November 2026, supported from 1.7.6)
 

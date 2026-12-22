@@ -310,6 +310,7 @@ licenses/mupen64plus-next.md
 licenses/musashi.md
 licenses/nesrecomp.md
 licenses/pcenginerecomp.md
+licenses/psxrecomp-game.md
 licenses/psxrecomp.md
 licenses/s32x-machine.md
 licenses/saturn-engine.md

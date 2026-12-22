@@ -1,6 +1,8 @@
 """PSXRecomp, the PlayStation's second core (in development): what our side of it does. No ROM, no engine, no build."""
 from __future__ import annotations
 
+import base64
+import json
 import os
 import struct
 import tempfile
@@ -54,7 +56,7 @@ class CoreDeclaration(unittest.TestCase):
 
     def test_its_files_are_in_its_own_stamps_only(self):
         owner = stamp_inputs.unit_owner('psx', 'psxrecomp')
-        self.assertEqual(set(stamp_inputs.INPUTS[(owner,)]), {'retrorecomp.psxr_engine', 'retrorecomp.psxr_conversion'})
+        self.assertEqual(set(stamp_inputs.INPUTS[(owner,)]), {'retrorecomp.psxr_engine', 'retrorecomp.psxr_conversion', psxr_engine.GAME_PAGE})
         self.assertFalse(any('psxr' in name for name in stamp_inputs.INPUTS[('psx',)]))
 
     def test_it_publishes_nothing(self):
@@ -82,6 +84,67 @@ class Licences(unittest.TestCase):
 
     def test_the_engine_s_own_reader_of_a_texture_pack_format_is_its_own_code(self):
         psxr_engine.check_link_inputs(self.ninja('gpu.c.obj', 'src/duckstation_texture_pack.cpp.obj', 'spu.c.obj'))
+
+
+class Notices(unittest.TestCase):
+    """What a game of this core tells a player about its licences, in the executable itself."""
+
+    def engine(self, folder) -> Path:
+        for title, name in psxr_engine.LICENCES:
+            path = Path(folder) / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(f'terms of {title}\n', encoding='utf-8')
+        return Path(folder)
+
+    def test_it_opens_with_the_noncommercial_terms_and_the_permission(self):
+        with tempfile.TemporaryDirectory() as folder:
+            text = psxr_engine.notices(self.engine(folder))
+        opening = text.partition('## ')[0]
+        for word in ('PolyForm Noncommercial License 1.0.0', 'additional permissions', 'Matthew', 'Nobody may sell', 'corrections of its own'):
+            self.assertIn(word, ' '.join(opening.split()))
+        self.assertLess(text.index('terms of PSXRecomp: PolyForm'), text.index('terms of PSXRecomp: additional permissions'))
+        for title, _ in psxr_engine.LICENCES:
+            self.assertIn(f'terms of {title}', text)
+        for name in ('Retro-Recomp', 'zlib', 'SDL2', 'llvm-mingw'):
+            self.assertIn(f'\n## {name}\n', text)
+
+    def test_it_never_carries_the_other_core_s_notice(self):
+        with tempfile.TemporaryDirectory() as folder:
+            self.assertNotIn('Beetle', psxr_engine.notices(self.engine(folder)))
+
+    def test_a_missing_licence_text_stops_the_build(self):
+        with tempfile.TemporaryDirectory() as folder:
+            (self.engine(folder) / 'PERMISSIONS.md').unlink()
+            self.assertRaisesRegex(ConversionError, 'PERMISSIONS', psxr_engine.notices, Path(folder))
+
+
+class Corrections(unittest.TestCase):
+    """Our corrections to the engine (`FIXES`)."""
+
+    def test_each_finds_its_place_once_or_the_build_stops(self):
+        for name in {file for file, _, _ in psxr_engine.FIXES}:
+            pairs = [(original, ours) for file, original, ours in psxr_engine.FIXES if file == name]
+            text = psxr_engine.corrected(name, '\n'.join(original for original, _ in pairs))
+            for _, ours in pairs:
+                self.assertIn(ours, text)
+            self.assertRaisesRegex(ConversionError, 'no longer finds its place', psxr_engine.corrected, name, 'another revision')
+        self.assertEqual(psxr_engine.corrected('another.c', 'as it is'), 'as it is')
+
+    def test_the_checkout_is_never_written(self):
+        with tempfile.TemporaryDirectory() as folder:
+            engine, held = Path(folder) / 'engine', Path(folder) / 'cache'
+            for name, original, _ in psxr_engine.FIXES:
+                path = engine / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                with path.open('a', encoding='utf-8', newline='\r\n') as file:            # as git writes it on Windows
+                    file.write(original + '\n')
+            (engine / '.git').mkdir()
+            before = {path: path.read_bytes() for path in engine.rglob('*') if path.is_file()}
+            with patch.object(psxr_engine, 'cache', lambda: held):
+                copy = psxr_engine.source(engine, lambda *_: None)
+            self.assertEqual(before, {path: path.read_bytes() for path in engine.rglob('*') if path.is_file()})
+            self.assertIn('lands the link', (copy / 'runtime/src/dirty_ram_interp.c').read_text(encoding='utf-8'))
+            self.assertFalse((copy / '.git').exists())
 
 
 class Bioses(unittest.TestCase):
@@ -114,6 +177,55 @@ class Routes(unittest.TestCase):
 
     def test_a_route_without_input_gives_nothing_to_hold(self):
         self.assertEqual(psxr_conversion.route_segments('0 0000 0000\n', 1000, 840), (0, []))
+
+
+class Introduction(unittest.TestCase):
+    """The start through the player's BIOS: it reaches the game, or the conversion says so."""
+
+    def read(self, line):
+        row = {'bios_run': 'SCPH-5501', 'frames': 1200, 'pictures': [], 'native_entries': 5, 'interpreted_opcodes': 7}
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / 'run.log').write_text(f'first line\npsxrecomp: bios phase: {line} disp_interp=9 shell=9\n', encoding='utf-8')
+            return psxr_conversion.introduction(Path(folder), row)
+
+    def test_it_says_when_the_game_was_entered_and_counts_the_shell(self):
+        started = self.read('end=game_entry frame=789')
+        self.assertEqual((started['game_entered_at_frame'], started['interpreted_opcodes']), (789, 7))
+
+    def test_a_start_that_stops_in_the_bios_is_refused(self):
+        self.assertRaisesRegex(ConversionError, 'introduction of the BIOS SCPH-5501', self.read, 'end=exit_no_game_entry frame=386')
+
+
+class Captures(unittest.TestCase):
+    """The code seen in RAM: every variant kept, the same code seen twice joined, and the entries of the run's report given back."""
+
+    def record(self, words, ran, load=0x80114000):
+        named = [f'0x{load + index * 4:08X}' for index in ran]
+        return {'load_addr': f'0x{load:08X}', 'size': len(words) * 4, 'bytes_b64': base64.b64encode(struct.pack(f'<{len(words)}I', *words)).decode('ascii'),
+                'executed_pcs': named, 'dispatch_entry_pcs': named[:1], 'dispatch_entry_segments': {'kseg0': named[:1]}, 'seeds': named[:1]}
+
+    def merged(self, *records, entries=()):
+        with tempfile.TemporaryDirectory() as folder:
+            store = Path(folder) / 'seen.json'
+            history = Path(folder) / 'seen.json.d'
+            history.mkdir()
+            store.write_text('[]', encoding='ascii')            # the last run saw nothing: what the others saw still counts
+            for index, record in enumerate(records):
+                (history / f'{index}.json').write_text(json.dumps([record]), encoding='ascii')
+            return psxr_conversion.merged_captures(store, entries)
+
+    def test_the_same_code_beside_other_data_is_one_variant(self):
+        rows = self.merged(self.record([1, 2, 3, 70, 0], [0, 1]), self.record([1, 2, 3, 80, 0], [1, 2]))
+        self.assertEqual([row['executed_pcs'] for row in rows], [['0x80114000', '0x80114004', '0x80114008']])
+        self.assertEqual(rows[0]['dispatch_entry_segments'], {'kseg0': ['0x80114000', '0x80114004']})
+
+    def test_other_code_at_the_same_place_stays_apart(self):
+        self.assertEqual(len(self.merged(self.record([1, 2, 3, 0], [0, 1]), self.record([1, 9, 3, 0], [0, 1]))), 2)
+
+    def test_an_entry_of_the_report_joins_the_page_it_is_in(self):
+        row, = self.merged(self.record([5, 6, 7, 0, 0], [1]), entries=(0x00114000, 0x0011400C, 0x00200000))
+        self.assertEqual(row['dispatch_entry_pcs'], ['0x80114000', '0x80114004'])        # not the empty word, not the other page
+        self.assertEqual(row['executed_pcs'], ['0x80114000', '0x80114004'])
 
 
 class Programs(unittest.TestCase):

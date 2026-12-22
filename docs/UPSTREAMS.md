@@ -590,6 +590,18 @@ and the native steps' hook, the Analog button, the CPU state of the trace). Two 
 `streams/data_transfer_file.c` and `streams/image_texture_file.c` (MIT) to the compiled files. A bump of the pin re-checks the
 anchors before anything else.
 
+## PlayStation, second core: a fix carried on PSXRecomp (in development)
+
+`psxr_engine.FIXES` holds our corrections to PSXRecomp. Our builds read a copy of the checkout under `.build` with them applied; the checkout
+itself is never written, and a correction that no longer finds its text at a new pin stops the build.
+
+- **A call right after a load of its own link register** (`runtime/src/dirty_ram_interp.c`, 22 December 2026). In `beq; lw ra; jal`, the
+  interpreter gave `ra` back to the load when the call's delay slot started, over the link the `jal` had just written. The callee then
+  returned one call too high and its caller's frame was never released. The BIOS shell of the SCPH-5501 and SCPH-5502 does this at
+  `0x80047268`: 40 bytes of stack were lost and the console's introduction stopped before the game. Reproduced without a BIOS by three
+  short programs in the engine's own `test_interp_load_delay.c`; with the fix that test passes whole and both BIOSes play their
+  introduction and start their game. Not offered upstream yet.
+
 ## Commodore Amiga: a picture fix carried on vAmiga (1.7.7), merged upstream
 
 vAmiga's Core is prepared by anchored replacements (`amiga_vamiga.REPLACEMENTS`, and since 1.7.7 the picture-only ones of

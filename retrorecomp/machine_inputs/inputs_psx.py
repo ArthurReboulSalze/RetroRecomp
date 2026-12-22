@@ -40,5 +40,6 @@ INPUTS = {
     ('psx/psxrecomp',): (
         'retrorecomp.psxr_engine',
         'retrorecomp.psxr_conversion',
+        'licenses/psxrecomp-game.md',           # the page its games open their notices with
     ),
 }

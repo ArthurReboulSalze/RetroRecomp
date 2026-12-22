@@ -5,8 +5,9 @@ runtime of its own (GPU, SPU, CD-ROM, MDEC, GTE). It is under the PolyForm Nonco
 its PERMISSIONS.md (licenses/psxrecomp.md). **No part of Beetle PSX (GPL-2.0), the machine's other core, is ever linked with it**: a game
 is made by one core, and `check_link_inputs` refuses a build that names a GPL source.
 
-The engine is a git checkout at the pin, used as it is: nothing of it is copied into this repository and nothing of it is changed. What our
-portable tools need besides is given from outside: the C++ standard headers it takes through others (`STD_HEADERS`, libc++ is stricter), two
+The engine is a git checkout at the pin, never written: nothing of it is copied into this repository. Our builds read a copy of it under
+.build with `FIXES` applied, corrections to its code that are ours until upstream has them (docs/UPSTREAMS.md). What our portable tools need
+besides is given from outside: the C++ standard headers it takes through others (`STD_HEADERS`, libc++ is stricter), two
 SDL2 names (`SDL2_NAMES`), our static SDL2 and a static zlib. Its own dependencies (libchdr in its tree; libwebp's decoder) are fetched by
 its build from the addresses and SHA-256 of its `third_party/deps.manifest`.
 
@@ -39,6 +40,24 @@ STD_HEADERS = ('algorithm', 'array', 'atomic', 'cmath', 'condition_variable', 'c
                'exception', 'functional', 'iomanip', 'iterator', 'limits', 'memory', 'mutex', 'optional', 'sstream', 'stdexcept',
                'string', 'system_error', 'thread', 'utility', 'vector')
 SDL2_NAMES = {'SDL_LockSpinlock': 'SDL_AtomicLock', 'SDL_UnlockSpinlock': 'SDL_AtomicUnlock'}     # gl_postfx.inc says SDL3's names
+
+# Our corrections to the engine: (its file, its text, ours). Each text is there exactly once at the pin, or the build stops: a new pin is
+# looked at again. In order: the interpreter gave `ra` back to a load over the link of the `jal` that follows it. The shell of the SCPH-5501
+# and 5502 does that at 0x80047268 (`beq; lw ra; jal`), so its introduction lost 40 bytes of stack and stopped (22 December 2026).
+FIXES = (
+    ('runtime/src/dirty_ram_interp.c',
+     'static int dirty_ram_same_pc(uint32_t a, uint32_t b);\n\n/* The delay-slot instruction is done',
+     'static int dirty_ram_same_pc(uint32_t a, uint32_t b);\nstatic int ld_instruction_writes(uint32_t insn, uint32_t reg);\n\n'
+     '/* The delay-slot instruction is done'),
+    ('runtime/src/dirty_ram_interp.c',
+     '        s_ld_pend_age = LD_HIDING;\n        return ((uint64_t)s_ld_pend_seq << 1) | 1u;\n',
+     '        s_ld_pend_age = LD_HIDING;\n'
+     '        /* A call that links into rt: its write comes after the load and wins. The load lands when the call\'s own delay slot\n'
+     '         * starts, so it lands the link. */\n'
+     '        const int links = op == 3u || (op == 0u && fn == 9u) || (op == 1u && ((insn >> 16) & 0x1eu) == 0x10u);\n'
+     '        if (links && ld_instruction_writes(insn, s_ld_pend_rt)) s_ld_pend_val = pc + 8u;\n'
+     '        return ((uint64_t)s_ld_pend_seq << 1) | 1u;\n'),
+)
 
 
 def checkout() -> Path:
@@ -87,6 +106,36 @@ def cache() -> Path:
     """What every game of this core shares: the engine's tools, zlib, the BIOS as C, the archives its build fetches."""
     from . import toolchain
     return ROOT / '.build' / 'psxr' / f'engine-{PSXRECOMP_REV[:12]}{toolchain.suffix()}'
+
+
+def revision() -> str:
+    """What our builds of the engine are made from: the pin and our corrections."""
+    return f'{PSXRECOMP_REV}-{hashlib.sha256(repr(FIXES).encode()).hexdigest()[:12]}'
+
+
+def corrected(name: str, text: str) -> str:
+    """One file of the engine with our corrections to it."""
+    for file, original, ours in FIXES:
+        if file == name:
+            if text.count(original) != 1:
+                raise ConversionError(f'PSXRecomp: our correction to {name} no longer finds its place at the pin {PSXRECOMP_REV[:8]}.')
+            text = text.replace(original, ours)
+    return text
+
+
+def source(engine: Path, emit=print) -> Path:
+    """The copy of the checkout our builds read, with our corrections, made once for the pin and them."""
+    import shutil
+    held = cache() / 'source'
+    if not _built(held / 'rr-built.txt', revision()):
+        emit('PlayStation (PSXRecomp): copying the engine, with our corrections to it, once.')
+        shutil.rmtree(held, ignore_errors=True)
+        shutil.copytree(engine, held, ignore=lambda folder, names: {'.git'} & set(names))
+        for name in sorted({file for file, _, _ in FIXES}):
+            text = (engine / name).read_bytes().decode('utf-8').replace('\r\n', '\n')
+            (held / name).write_text(corrected(name, text), encoding='utf-8', newline='\n')
+        (held / 'rr-built.txt').write_text(revision() + '\n', encoding='ascii')
+    return held
 
 
 def headers_file(folder: Path) -> Path:
@@ -158,14 +207,15 @@ def zlib(engine: Path, emit=print) -> Path:
 
 
 def tools(emit=print) -> tuple[Path, Path]:
-    """(the engine, the build folder of its two translators, psxrecomp-game and psxrecomp-bios), built once for the pin and the compiler."""
+    """(our copy of the engine, the build folder of its two translators, psxrecomp-game and psxrecomp-bios), made once for the compiler."""
     from .core import run, toolchain
     from .library import entry_lock
     from .platforms import build_jobs
     engine = fetch(emit)
     held = cache()
-    build, key = held / 'tools', PSXRECOMP_REV
+    build, key = held / 'tools', revision()
     with entry_lock(held, timeout=3600):
+        engine = source(engine, emit)
         zlib(engine, emit)
         if not _built(build / 'rr-built.txt', key):
             emit('PlayStation (PSXRecomp): building the translators of the engine, once.')
@@ -203,7 +253,7 @@ def bios_code(engine: Path, build: Path, bios, emit=print) -> Path:
     folder = held / f'bios-{name}'
     stems = [OPEN_BIOS] if name == OPEN_BIOS else [OPEN_BIOS, name]
     with entry_lock(held / 'bios', timeout=1200):
-        if _built(folder / 'rr-built.txt', PSXRECOMP_REV):
+        if _built(folder / 'rr-built.txt', revision()):
             return folder
         folder.mkdir(parents=True, exist_ok=True)
         cmake, _ = toolchain()
@@ -217,7 +267,7 @@ def bios_code(engine: Path, build: Path, bios, emit=print) -> Path:
                          f'-DRECOMP_SHARED_CORE_ROOT={(engine / SUBMODULES).as_posix()}', '-P',
                          engine / 'tools' / 'bios_emitter_fingerprint.cmake'], cwd=engine, log=log)
             (folder / f'{stem}.emitter.sha').write_text(stamp.strip() + '\n', encoding='ascii', newline='\n')
-        (folder / 'rr-built.txt').write_text(PSXRECOMP_REV + '\n', encoding='ascii')
+        (folder / 'rr-built.txt').write_text(revision() + '\n', encoding='ascii')
     return folder
 
 
@@ -232,6 +282,43 @@ def check_link_inputs(ninja: Path) -> None:
         raise ConversionError('PSXRecomp: a comparison emulator is among the sources of the game: ' + ', '.join(foreign))
 
 
-def licence_texts(engine: Path) -> list[tuple[str, str]]:
-    """The engine's own terms, for a game's notices: (title, text)."""
-    return [(name, (engine / name).read_text(encoding='utf-8')) for name in ('LICENSE', 'PERMISSIONS.md', 'THIRD_PARTY_ATTRIBUTION.md')]
+# What a game of this core says about its parts, in order: (title, file of the engine). Its own terms first, then those of the parts its build
+# links (the shared cores that are only MIT follow one text), read at the pin: a file that is no longer there stops the build.
+LICENCES = (
+    ('PSXRecomp: PolyForm Noncommercial License 1.0.0', 'LICENSE'),
+    ('PSXRecomp: additional permissions', 'PERMISSIONS.md'),
+    ('PSXRecomp: third-party attribution', 'THIRD_PARTY_ATTRIBUTION.md'),
+    ('recomp-image-core', 'external/shared-cores/recomp-image-core/LICENSE'),
+    ('recomp-image-core: whose terms cover what', 'external/shared-cores/recomp-image-core/LICENSE-SCOPE.md'),
+    ('recomp-presentation-core', 'external/shared-cores/recomp-presentation-core/LICENSE'),
+    ('recomp-audio-core; also mips-, input-, persistence-, diagnostics- and mod-core', 'external/shared-cores/recomp-audio-core/LICENSE'),
+    ('OpenBIOS', 'bios/OpenBIOS.LICENSE'),
+    ('libchdr, with Zstandard, LZMA and miniz', 'runtime/licenses/libchdr-NOTICES.txt'),
+    ('libwebp', 'runtime/licenses/libwebp-NOTICES.txt'),
+    ('stb_image', 'runtime/licenses/stb_image-NOTICES.txt'),
+    ('json11', 'runtime/licenses/json11-LICENSE.txt'),
+    ('toml11', 'runtime/licenses/toml11-NOTICES.txt'),
+    ('xxHash', 'runtime/licenses/xxhash-NOTICES.txt'),
+    ('FidelityFX FSR 1', 'runtime/licenses/FidelityFX-FSR1-LICENSE.txt'),
+    ('font8x8', 'tools/release/licenses/static/font8x8-NOTICE.txt'),
+    ('fmt', 'tools/release/licenses/static/fmt-LICENSE.rst'))
+GAME_PAGE = 'licenses/psxrecomp-game.md'                                                 # what a player reads first
+OUR_PARTS = ('licenses/zlib.md', 'licenses/SDL2.md', 'licenses/llvm-mingw.md')          # what our build adds to the engine's
+NOTICE_RESOURCE = 203                                                                    # where every machine's game keeps this text
+
+
+def notices(engine: Path) -> str:
+    """The whole notice text of a game of this core. It is not the machine's (`notices.notice_text`): that one names Beetle PSX, which a game
+    of this core does not hold."""
+    from .notices import HEADER, OWN_LICENCE
+    from .paths import ASSETS
+
+    def section(title, path):
+        try:
+            return f'## {title}\n\n' + path.read_text(encoding='utf-8').strip()
+        except OSError as error:
+            raise ConversionError(f'PSXRecomp: the licence text {path} is missing, no game is built without it.') from error
+    return '\n\n'.join((HEADER.format(name='Sony PlayStation, PSXRecomp core'), (ASSETS / GAME_PAGE).read_text(encoding='utf-8').strip(),
+                        *(section(title, engine / name) for title, name in LICENCES),
+                        section('Retro-Recomp', ASSETS / OWN_LICENCE),
+                        *(section(name.removeprefix('licenses/').removesuffix('.md'), ASSETS / name) for name in OUR_PARTS))) + '\n'
