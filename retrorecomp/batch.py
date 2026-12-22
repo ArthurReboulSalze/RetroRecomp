@@ -1141,7 +1141,7 @@ def convert_batch(items: list[BatchItem], output: Path, *, cancel: Event | None 
     with ThreadPoolExecutor(max_workers=jobs, thread_name_prefix='retro-recomp') as executor:
         pending = {}
         while queued or pending:
-            core_budget.wait_resumed()      # the window's Pause (U13): no game is read or submitted until the resume
+            core_budget.hold_while_paused() # the window's Pause (U13): no game is read or submitted until the resume
             while queued and len(pending) < jobs and not (cancel and cancel.is_set()):
                 # A second copy of the same ROM waits for the first result: if
                 # the first failed, the later copy is still allowed to retry.

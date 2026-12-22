@@ -58,7 +58,11 @@ class Pauses(unittest.TestCase):
         self.start()
         self.bridge.op_pause()
         self.assertTrue(self.counts()['paused'])
-        self.bridge.close()
+        from retrorecomp import core
+        seen, real = [], core_budget.resume
+        with patch.object(core_budget, 'resume', side_effect=lambda: (seen.append(core.stop_processes.called), real())):
+            self.bridge.close()
+        self.assertEqual(seen, [True], 'stopped first: a game held between two steps starts no other')
         self.assertFalse(core_budget.paused())
         self.assertTrue(self.bridge.cancel.is_set() and self.bridge.stop_now.is_set())
         self.done()
