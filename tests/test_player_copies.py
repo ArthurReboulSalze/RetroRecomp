@@ -163,7 +163,7 @@ class AfterTheConversion(Scratch):
             self.log = []
             player_copies.settle('Sonic', 'sms', self.game.sha256, [self.copy], {place(self.copy)}, result, self.log.append)
             self.assertEqual(self.copy.read_bytes(), changed)
-            self.assertIn('no longer holds this game', self.said(self.copy))
+            self.assertIn('does not say that it is this game', self.said(self.copy))
 
     def test_one_that_names_another_machine_at_its_end_stays(self):
         record = {'version': '9.0', 'system': {'id': 'zz9'}, 'rom': {'sha256': self.game.sha256}}
@@ -259,6 +259,32 @@ class Question(Scratch):
         self.copy.write_bytes(program('cd' * 32, b'another game now'))
         self.assertEqual(self.asked(rows), [])
 
+    def test_a_game_its_conversion_finds_up_to_date_is_not_asked_about(self):
+        # nothing would be removed: « about to be converted again » would be false (seen on a real conversion, 22 December 2026)
+        rows = self.listed()
+        asked = lambda options: [Path(copy['path']) for copy in offered([self.one], self.games, rows, options=options)[0]]
+        for current, expected in ((True, []), (False, [self.copy])):
+            with patch('retrorecomp.freshness.current', return_value=current) as judged:
+                self.assertEqual(asked({'overwrite': True, 'language': 'en'}), expected)
+            (_, target, report, *_), _ = judged.call_args
+            self.assertEqual((target.name, report.is_file()), ('Sonic' + EXT, True))
+        with patch('retrorecomp.freshness.current', side_effect=AssertionError('judged')):
+            self.assertEqual(asked({'force': True}), [self.copy])
+            with patch('retrorecomp.player_copies.READ_WHOLE', 10):
+                self.assertEqual(asked({}), [self.copy], 'too large to read: asked about')
+        with patch('retrorecomp.freshness.request_parts', side_effect=ValueError('no firmware')), \
+                patch('retrorecomp.game_logs.swallowed'):
+            self.assertEqual(asked({}), [self.copy])
+
+    def test_the_question_judges_with_the_request_of_the_run(self):
+        with patch('retrorecomp.freshness.request_parts', side_effect=ValueError('seen')) as before, patch('retrorecomp.game_logs.swallowed'):
+            offered([self.one], self.games, self.listed(), options={'overwrite': True, 'passes': 2, 'language': 'en'})
+        with patch('retrorecomp.freshness.request_parts', side_effect=ValueError('seen')) as run:
+            self.convert([self.one], force=False, passes=2, language='en')
+        same = lambda settings: {key: value for key, value in settings.items() if key != 'parallel_games'}
+        self.assertEqual(same(before.call_args[0][1]).keys() - same(run.call_args[0][1]).keys(), set())
+        self.assertEqual(before.call_args[0][1]['passes'], run.call_args[0][1]['passes'])
+
     def test_nothing_is_asked_for_a_game_the_batch_leaves_under_another_name(self):
         import shutil
         shutil.rmtree(self.console / 'datas/reports')
@@ -309,13 +335,9 @@ class Bridge(Scratch):
         self.host = ui_bridge.Bridge(Mock())
         self.host.compiled_inventory = Inventory(self.root / 'converter/compiled-games.json')
         scan(self.host.compiled_inventory, [self.games], {})
-        self.host.saved = {'custom_output': str(self.games), 'write_gamelist': False}
+        self.host.saved = {'custom_output': True, 'output': str(self.games), 'write_gamelist': False}
         self.host.items = {'a': self.one}
         self.host.log = Mock()
-        preferences = ui_bridge.conversion_preferences
-        patcher = patch('retrorecomp.ui_bridge.conversion_preferences', side_effect=lambda saved: {**preferences(saved), 'output': str(self.games)})
-        patcher.start()
-        self.addCleanup(patcher.stop)
         for name in ('prepare_shared_paths', 'share_source', 'stop_shared_source', 'refresh_first_use', 'send_discoveries_soon', 'send_counts',
                      'start_estimate_clock', 'stop_estimate_clock', 'note_conversion'):
             setattr(self.host, name, Mock(return_value={}))

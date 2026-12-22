@@ -25,6 +25,7 @@ import time
 LAST_NUMBER = 99                # `Title (2)` to `Title (99)`: a higher number is more likely a year or the player's own
 READ_SECONDS = 3.0              # the most the question waits for exes that no list knows yet
 OPEN_SECONDS = 2.0              # and for opening the copies found, once those are read
+READ_WHOLE = 256 * 1024 * 1024  # a game and its ROM larger than this are not read to know whether it is up to date
 
 
 def _fold(name: str) -> str:
@@ -130,9 +131,10 @@ def _record(folder: Path, name: str, system: str, identity: str) -> dict:
     return {'path': str(folder / name), 'machine': get_profile(system).name, 'system': system, 'identity': identity}
 
 
-def offered(items, output: Path, rows, *, seconds: float = READ_SECONDS) -> tuple[list[dict], int]:
+def offered(items, output: Path, rows, *, options: dict | None = None, seconds: float = READ_SECONDS) -> tuple[list[dict], int]:
     """(the player's copies of the queued games `items`, the exes left unread): what the window asks about before a line of the queue.
-    `rows`: the library's (compiled_games.Game). Each game's exe is chosen as its conversion will choose it (batch.kept_name)."""
+    `rows`: the library's (compiled_games.Game). Each game's exe is chosen as its conversion will choose it (batch.kept_name).
+    `options`: the run's; a game its conversion would find up to date is not asked about, since it removes nothing."""
     from .batch import kept_name, system_output, _variant_titles
     from . import report_folders
     from .core import executable_name
@@ -159,8 +161,27 @@ def offered(items, output: Path, rows, *, seconds: float = READ_SECONDS) -> tupl
             continue
         if kept is None and not _converts(folder.folder, item, names, reports):
             continue                            # the conversion will say « already there under another name » and make nothing
+        if options is not None and kept in names and _is_current(folder, item, kept, options):
+            continue
         found += [_record(folder.folder, name, system, identity) for name in others if folder.ours(name)]
     return _sorted(found), sum(folder.unread for folder in folders.values())
+
+
+def _is_current(folder: Folder, item, kept: str, options: dict) -> bool:
+    """Whether the conversion would find the game up to date (batch.leaves_as_it_is). It reads the game's files whole: not once the
+    time is up nor for a large one, and then the question is asked."""
+    from . import report_folders
+    from .batch import leaves_as_it_is
+    executable = folder.folder / kept
+    try:
+        if time.monotonic() > folder.deadline or folder.files[kept][0] + item.path.stat().st_size > READ_WHOLE:
+            return False
+        report = report_folders.choose(report_folders.entries_of(folder.folder, item.sha256, listing=folder.listing), folder.folder, kept)
+        return report is not None and leaves_as_it_is(item, folder.folder, executable, report.report, options)
+    except Exception as error:                  # its own conversion will say what is wrong with it
+        from .game_logs import swallowed
+        swallowed('whether a game with copies is up to date', error)
+        return False
 
 
 def _converts(folder: Path, item, names, entries) -> bool:
@@ -251,7 +272,7 @@ def _remove(path: Path, system: str, identity: str, in_use) -> str | None:
         return 'it is running'
     try:
         if not _still_that_game(path, system, identity):
-            return 'it no longer holds this game'
+            return 'the file does not say that it is this game'
         with path.open('r+b'):                  # refused while something holds the file, or when it is protected
             pass
         path.unlink()

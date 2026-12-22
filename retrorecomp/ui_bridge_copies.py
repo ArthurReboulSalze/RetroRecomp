@@ -54,7 +54,9 @@ class CopiesServices:
             return [], 0                    # a game already there is not converted again
         with QUEUE_LOCK:
             items = [self.items[key] for key in keys if key in self.items]
-        return player_copies.offered(items, preferences['output'], rows)
+        from .gui_common import run_options
+        options = run_options({**preferences, 'language': self.language})       # the run's own (Bridge.settings)
+        return player_copies.offered(items, preferences['output'], rows, options=options)
 
     def copies_to_remove(self, number) -> dict:
         """The copies of the question `number`, answered « Remove them »: once, and only the last one asked."""

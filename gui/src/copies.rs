@@ -55,6 +55,11 @@ impl App {
             Waiting::Queue { keys, .. } => (keys.clone(), "queue"),
             Waiting::Games { keys, .. } => (keys.clone(), "games"),
         };
+        // said at once: the look can take a moment (a network folder, many copies)
+        match kind {
+            "queue" => self.ui.set_status("starting", vec![("count", keys.len().into())]),
+            _ => self.ui.games.note = Some(self.ui.tr("rom_searching")),
+        }
         self.ui.extras.copies = Asked { waiting: Some(waiting), number: 0.0, looking: true };
         self.request("copies", obj([("keys", keys.into()), ("kind", kind.into())]), Pending::Extra(XPending::Copies));
     }
@@ -131,6 +136,7 @@ mod tests {
         let found = Json::parse(r#"{"id":7,"copies":[{"path":"/g/S - Copy","machine":"Mega Drive"}]}"#).unwrap();
         app.convert(vec!["p0".into()], true);
         assert!(app.copies_looking() && !app.ui.converting, "nothing starts before the converter has looked");
+        assert_eq!(app.ui.status.0, "starting", "but the press is seen");
         app.convert(vec!["p0".into()], true);
         app.copies_found(&found, None);
         assert!(matches!(app.ui.overlay, Some(Overlay::Sheet(_))) && !app.ui.converting);

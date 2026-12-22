@@ -1,7 +1,7 @@
 """Bounded mixed-console ROM queue and atomic per-console exports."""
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 import json
 import os
@@ -578,6 +578,17 @@ def _convert_one(index: int, item: BatchItem, count: int, system, game_output: P
     return result
 
 
+def leaves_as_it_is(item: BatchItem, game_output: Path, target: Path, report_path: Path, options: dict) -> bool:
+    """Whether the batch, asked with these `options`, would find this export current and convert nothing: the same test, before the
+    run, with nothing said and no folder's choices written."""
+    options = {key: value for key, value in options.items() if key != 'overwrite'}       # convert_batch's own, in no request
+    conversion = _Conversion('', replace(item), get_profile(item.system), game_output, report_path.parent, target, [],
+                             lambda text: None, options, {})
+    conversion.settle_cover()
+    conversion.resolve_settings()
+    return conversion.is_current()
+
+
 class _Conversion:
     """One game converted and published, in its steps (`run`); `result` is filled for the row."""
 
@@ -596,6 +607,7 @@ class _Conversion:
     def run(self):
         self.settle_cover()
         self.resolve_settings()
+        self.keep_folder_choices()
         if self.up_to_date():
             return
         self.choose_paths()
@@ -661,18 +673,25 @@ class _Conversion:
         from .freshness import request_parts
         self.parts = request_parts(item, settings)
         self.run_settings = settings
-        from .paths import save_game_language, save_game_pad_light
-        save_game_language(self.game_output, settings.get('language', 'en'))
-        save_game_pad_light(self.game_output, keep=True)     # D61: a new console's folder gets the converter's choice
         # the report of the export of another core being replaced, read before it is rewritten
         self.replaced = (report_folders.read_report(self.report_path) or {}) if self.other_core else {}
 
+    def keep_folder_choices(self):
+        """The console's folder takes the language and the pad light its games start with."""
+        settings = self.settings
+        from .paths import save_game_language, save_game_pad_light
+        save_game_language(self.game_output, settings.get('language', 'en'))
+        save_game_pad_light(self.game_output, keep=True)     # D61: a new console's folder gets the converter's choice
+
+    def is_current(self) -> bool:
+        from .freshness import current
+        return not self.force and self.target.is_file() and bool(current(
+            self.item, self.target, self.report_path, self.parts['request'], self.emit, self.parts.get('former_requests', ())))
+
     def up_to_date(self) -> bool:
         """The export there is the one this request would make: nothing to do."""
-        from .freshness import current
         item, target, report_path, emit = self.item, self.target, self.report_path, self.emit
-        if self.force or not target.is_file() or not current(item, target, report_path, self.parts['request'], emit,
-                                                             self.parts.get('former_requests', ())):
+        if not self.is_current():
             return False
         from .linux_desktop import publish_launcher
         publish_launcher(target, report_path, json.loads(report_path.read_text(encoding='utf-8')))

@@ -362,7 +362,7 @@ from the runtime's brand and unique embedded ROM SHA256. Regeneration keeps the
 plain game filename and removes the duplicates the converter named itself
 (`Title (2).exe`); unrelated files and other ROM revisions are preserved. Any
 other EXE of the same ROM (`Title - Copy.exe`) is the player's copy: it stays,
-unless he answers « Remove » to the window's question before the conversion
+unless the answer is « Remove » to the window's question before the conversion
 (`retrorecomp/player_copies.py`).
 
 ## Responsibilities
