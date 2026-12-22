@@ -793,6 +793,9 @@
     "Reverse": "Retour",
     "Yellow": "Jaune"
   },
+  "runtime:atarist": {
+    "Acts as": "Sert de"
+  },
   "runtime:c64": {
     "Ctrl or Alt": "Ctrl ou Alt",
     "Ctrl+Alt+J  Player 1's joystick is in port 1": "Ctrl+Alt+J  Manette du joueur 1 au port 1",

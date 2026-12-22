@@ -4,7 +4,7 @@
  * Included by native/atarist_machine/atarist_player.c, which owns the Atari ST session (atarist_session.h) and defines the frontend
  * variables that rrhk_computer.inc reads. What the computers share (the guest keyboard and its Ctrl+Alt chords, the captured
  * mouse, the mouse-game profile, the floppy keys, the function keys, the rows of the F1 page, the window preferences) comes from
- * rrhk_computer.inc, unchanged; what is the ST's stays here: the joysticks of ports 1 and 0, the mouse of port 0, the keys as
+ * rrhk_computer.inc, unchanged; what is the ST's stays here: the joysticks of ports 1 and 0, the mouse of port 0, which of them player 1's pad is, the keys as
  * libretro key codes (Hatari's IKBD maps them to ST scan codes), the floppy changes, the picture and the sound of the session.
  * Guest state is never filtered. */
 #include "hostkit/hostkit.h"
@@ -12,6 +12,7 @@
 #include "runtime_i18n.h"
 #include "display_settings.h"
 #include "../../atarist_machine/atarist_snapshot.h"
+#include "hostkit/words/atarist.inc"   /* its own game-menu words (rr_words_add) */
 #include <math.h>
 
 /* The actions, in menu order; the bit of an action is 1 << its index. Fire is the joystick's button (and the mouse's left
@@ -92,6 +93,62 @@ static struct {
    int rate; unsigned rate_held;    /* the picture rate of the last live frame, and for how many frames it has held */
 } sa;
 
+/* ---- what player 1's pad is: the joystick of port 1 (the default) or the mouse -------------------------------------------------
+ * The row « Acts as » at the top of player 1's gamepad page (the shell's RrhkPadRow, as the Amiga's « Mouse port »). As the mouse the
+ * pad is what a mouse game's is on every computer (rrhk_computer.inc: mouse_game): its stick and its directions move the pointer,
+ * Button A and Button B are the left and the right button, Start stays Return, and a control that holds a key stays that key.
+ * Player 2's joystick is not concerned. Kept per game, one line "pad=N" in pad-mode.cfg beside the game's player.cfg. */
+static bool s_pad_mouse;
+
+/* Whether this PC's pad is the mouse now. In a match with one controller per player (a port a seat) the machine's mouse is the host's
+ * (seat_map.pointers: port 0's), so a guest's pad stays its joystick there. Asked for what this PC sends only, never for what the
+ * machine is given (s_inputs). */
+static bool s_pad_is_mouse(void) {
+   return s_pad_mouse && !(rrhk_session_active() && rrhk_session_guest() && rrhk_session_ports() > 1);
+}
+static bool s_pad_mode_path(wchar_t *wide, size_t capacity) {
+   static const wchar_t keys_name[] = L"pad-keys.cfg", name[] = L"pad-mode.cfg";      /* the same folder, a name of the same length */
+   if (!x_pad_keys_path(wide, capacity)) return false;
+   memcpy(wide + wcslen(wide) - (sizeof keys_name / sizeof keys_name[0] - 1), name, sizeof name);
+   return true;
+}
+static void s_pad_mode_load(void) {
+   static wchar_t path[PATH_CAP];
+   FILE *f = s_pad_mode_path(path, PATH_CAP) ? rr_fopen(path, L"rb") : NULL;
+   int mode = 0;
+   char extra;
+   s_pad_mouse = mouse_game;                      /* what the conversion says; the joystick for every game today */
+   if (!f) return;
+   if (fscanf(f, "pad=%d %c", &mode, &extra) == 1 && (mode == 0 || mode == 1)) s_pad_mouse = mode != 0;      /* anything else: the default */
+   fclose(f);
+}
+static int s_pad_mode(void) { return s_pad_mouse; }
+static void s_pad_mode_set(int mode) {
+   static wchar_t path[PATH_CAP];
+   FILE *f;
+   s_pad_mouse = mode != 0;
+   if (!s_pad_mode_path(path, PATH_CAP) || !(f = rr_fopen(path, L"wb"))) return;
+   fprintf(f, "pad=%d\n", mode != 0);
+   fclose(f);
+}
+static int s_pad_mode_icon(void) { return s_pad_is_mouse() ? RR_ICON_ROW_PORT_MOUSE : RR_ICON_ROW_PORT_JOYSTICK; }
+static const char *const s_pad_modes[2] = {"Joystick", "Mouse"};
+static const RrhkPadRow s_pad_rows[1] = {{1, "Acts as", 2, s_pad_modes, s_pad_mode, s_pad_mode_set, s_pad_mode_icon}};
+
+/* In a match the setting is each player's own, so no machine may read it: a seat whose pad is the mouse says so in what it sends. Its
+ * pointer (port 0's of the RUN, the same on every seat) carries `secondary`, a button no mouse of a computer has, while its pad holds
+ * a direction or Button A, and every seat then leaves player 1's joystick at rest for that frame (s_inputs). */
+static bool s_session_mouse(RrhkPointer *mouse) {
+   int x = 0, y = 0;
+   SDL_GameController *pad = rrhk_ui()->pads[0];
+   mouse_game = s_pad_is_mouse();
+   if (!x_session_mouse(mouse)) return false;
+   if (!mouse_game) return true;
+   if (pad) rrhk_stick_travel(SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_LEFTX), SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_LEFTY), &x, &y);
+   mouse->secondary = x || y || rrc_held(S_UP) || rrc_held(S_DOWN) || rrc_held(S_LEFT) || rrc_held(S_RIGHT) || rrc_held(S_FIRE) || x_action_held(0, S_FIRE);
+   return true;
+}
+
 static unsigned s_joystick_bits(uint16_t pad) {
    unsigned bits = 0;
    if (pad & S_BIT(S_UP)) bits |= RR_ST_JOY_UP;
@@ -118,9 +175,11 @@ static void s_inputs(void) {
    int left = 0, right = 0, dx = 0, dy = 0;
    SDL_Keymod mod = SDL_GetModState();
    memset(held, 0, sizeof held);
+   mouse_game = s_pad_is_mouse();
    player_poll();
    if (!player_blocked() && input_focus) {
-      if (!mouse_game) { bits1 = s_joystick_bits(ca.pad[0]); bits0 = s_joystick_bits(ca.pad[1]); }
+      if (!mouse_game) bits1 = s_joystick_bits(ca.pad[0]);
+      bits0 = s_joystick_bits(ca.pad[1]);
       left = player_mouse(RETRO_DEVICE_ID_MOUSE_LEFT, mouse_grab && (mouse_buttons & SDL_BUTTON_LMASK) != 0);
       right = player_mouse(RETRO_DEVICE_ID_MOUSE_RIGHT, mouse_grab && (mouse_buttons & SDL_BUTTON_RMASK) != 0);
       dx = player_mouse(RETRO_DEVICE_ID_MOUSE_X, mouse_dx);
@@ -131,13 +190,14 @@ static void s_inputs(void) {
    }
    /* In a match the guest gets the frame's words and the host's keys only, the same on every seat, whatever this window's focus
     * or menus: the two joysticks, the keys the host types (session ABI 9), else Start as Return, the mouse of the frame (session
-    * ABI 10, player_mouse). */
+    * ABI 10, player_mouse). Never this PC's own « Acts as »: a pad that is the mouse says it in the frame's pointer (s_session_mouse). */
    if (rrhk_session_active()) {
+      RrhkPointer pointer;
       memset(held, 0, sizeof held);
       left = player_mouse(RETRO_DEVICE_ID_MOUSE_LEFT, 0); right = player_mouse(RETRO_DEVICE_ID_MOUSE_RIGHT, 0);
       dx = player_mouse(RETRO_DEVICE_ID_MOUSE_X, 0); dy = player_mouse(RETRO_DEVICE_ID_MOUSE_Y, 0);
-      bits1 = bits0 = 0;
-      if (!mouse_game) { bits1 = s_joystick_bits(ca.pad[0]); bits0 = s_joystick_bits(ca.pad[1]); }
+      bits1 = rrhk_session_pointer(0, &pointer) && pointer.secondary ? 0 : s_joystick_bits(ca.pad[0]);
+      bits0 = s_joystick_bits(ca.pad[1]);
       s_keyboard(held, mod);
       if (!guest_keyboard && player_start() > 0) held[RETROK_RETURN] = 1;
    }
@@ -354,7 +414,12 @@ static const RrhkGuestKey s_guest_keys[] = {
    {"k/", "KEYPAD /", SDL_SCANCODE_KP_DIVIDE}, {"k*", "KEYPAD *", SDL_SCANCODE_KP_MULTIPLY}, {"k(", "KEYPAD (", SDL_SCANCODE_KP_LEFTPAREN}, {"k)", "KEYPAD )", SDL_SCANCODE_KP_RIGHTPAREN}, {0},
    {"k1", "KEYPAD 1", SDL_SCANCODE_KP_1}, {"k2", "KEYPAD 2", SDL_SCANCODE_KP_2}, {"k3", "KEYPAD 3", SDL_SCANCODE_KP_3}, {"k0", "KEYPAD 0", SDL_SCANCODE_KP_0},
    {"k.", "KEYPAD .", SDL_SCANCODE_KP_PERIOD}, {"kE", "KEYPAD ENTER", SDL_SCANCODE_KP_ENTER}, {0}, {0}, {0}, {0}, {0}, {0}, {0}};
-static const char *s_pad_default(int player, int action) { (void)player; return action == S_START ? "RETURN" : NULL; }
+/* What a control of the pad does without a key, on the gamepad page: Return, the joystick (NULL) or the mouse. */
+static const char *s_pad_default(int player, int action) {
+   if (action == S_START) return "RETURN";
+   if (player || action > S_FIRE2 || !s_pad_is_mouse()) return NULL;
+   return rr_tr(action == S_FIRE ? "Left click" : action == S_FIRE2 ? "Right click" : "Mouse");
+}
 
 const RrhkMachine *rrhk_adapter(void) {
    static RrhkMachine machine;
@@ -384,7 +449,9 @@ const RrhkMachine *rrhk_adapter(void) {
       machine.snap_bound = s_snap_bound; machine.snap_save = s_snap_save; machine.snap_load = s_snap_load;
       machine.digest = s_digest; machine.side_effects = s_side_effects; machine.session_begin = s_session_begin;
       machine.session_keys = x_session_keys;
-      machine.session_mouse = x_session_mouse;
+      machine.session_mouse = s_session_mouse;
+      machine.words = RR_WORDS_ATARIST_ROWS; machine.word_count = RR_WORDS_ATARIST_COUNT;
+      machine.pad_rows = s_pad_rows; machine.pad_row_count = 1;      /* « Acts as » on player 1's gamepad page */
       machine.session_save = s_session_save; machine.session_save_put = s_session_save_put; machine.session_save_commit = s_session_save_commit;
       rrc_pad_key_table(&machine, s_guest_keys, sizeof s_guest_keys / sizeof s_guest_keys[0], S_KEY_COLUMNS, S_KEY1, s_pad_default);
    }
@@ -395,6 +462,7 @@ const RrhkMachine *rrhk_adapter(void) {
 static int player_run_windowed(const char *title) {
    RrhkMachine *machine = (RrhkMachine *)rrhk_adapter();
    machine->audio_rate = rr_st_audio_rate(session);
+   s_pad_mode_load();
    ca.windowed = true;
    return rrhk_main(machine, title, 2);
 }

@@ -12,6 +12,7 @@ INPUTS = {
         'native/atarist_machine/atarist_snapshot.h',
         'native/atarist_machine/libretro/libretro.h',
         'native/hostkit/adapters/rrhk_atarist.inc',
+        'native/hostkit/words/atarist.inc',     # its adapter's own game-menu words (tools/build_languages.word_file)
         'retrorecomp.atarist',
         'retrorecomp.atarist_codegen',
         'retrorecomp.atarist_conversion',

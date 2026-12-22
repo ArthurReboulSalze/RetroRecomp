@@ -329,6 +329,17 @@
    ],
    "why": "46 self-test programs that no game is built from (md_*_checks.c, neogeo_*_checks.c, gb_*_checks.c, gg_ext_checks.c) are inputs no more: a stronger self-test moves no stamp. The generated games are the same.",
    "change": "docs/UPGRADES.md#mega-drive-neo-geo-game-boy-and-game-gear-the-self-test-programs-leave-the-stamps-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "atarist"
+   ],
+   "roles": [
+    "host"
+   ],
+   "why": "Player 1's gamepad can be the machine's mouse, a row of its gamepad page kept per game (the joystick by default), with the pointer code the computers share.",
+   "change": "docs/UPGRADES.md#atari-st-the-gamepad-can-be-the-mouse-1157"
   }
  ]
 }

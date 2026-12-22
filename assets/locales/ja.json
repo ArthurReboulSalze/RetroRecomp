@@ -793,6 +793,9 @@
     "Reverse": "巻き戻し",
     "Yellow": "黄"
   },
+  "runtime:atarist": {
+    "Acts as": "動作"
+  },
   "runtime:c64": {
     "Ctrl or Alt": "Ctrl or Alt",
     "Ctrl+Alt+J  Player 1's joystick is in port 1": "Ctrl+Alt+J  Player 1's joystick is in port 1",

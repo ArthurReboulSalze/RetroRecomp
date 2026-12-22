@@ -38,6 +38,7 @@ class Failures(unittest.TestCase):
             tr_en=lambda key, **values: tr(key, 'en', **values), saved={'write_gamelist': False}, take_back_failed=set(),
             compiled_inventory=SimpleNamespace(remember=lambda game: None, save=lambda: None, snapshot=list), shared_rom_keys=lambda rows, options: [],
             prepare_shared_paths=lambda keys, use: {}, share_source=lambda *arguments: None, note_conversion=lambda *arguments: None,
+            place_folder_icons=lambda *arguments: None,
             ask_original=lambda game, sentence: self.asked.append((game.identity, sentence)), forget_rejected_shared=lambda *arguments: None)
 
     def game(self):

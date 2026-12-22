@@ -793,6 +793,9 @@
     "Reverse": "Rückwärts",
     "Yellow": "Gelb"
   },
+  "runtime:atarist": {
+    "Acts as": "Dient als"
+  },
   "runtime:c64": {
     "Ctrl or Alt": "Strg oder Alt",
     "Ctrl+Alt+J  Player 1's joystick is in port 1": "Ctrl+Alt+J  Joystick 1 in Port 1",

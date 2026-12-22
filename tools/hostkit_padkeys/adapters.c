@@ -43,10 +43,14 @@ UNUSED(tms9918_set_all_sprites) UNUSED(msx_v9938_set_all_sprites)
 #define rrhk_session_active harness_session_active
 #define rrhk_session_keys harness_session_keys
 #define rrhk_session_pointer harness_session_pointer
+#define rrhk_session_guest harness_session_guest
+#define rrhk_session_ports harness_session_ports
 #define SDL_GetRelativeMouseState harness_mouse
 #include "hostkit/hostkit.h"
 #include "platform_io.h"
-static bool in_session, host_types;
+static bool in_session, host_types, is_guest;
+static int ports = 2;
+static RrhkPointer run_pointer = {.x = -1, .y = -1, .offscreen = true};      /* port 0's of the RUN */
 static Uint8 host_keys[SDL_NUM_SCANCODES];
 static Uint32 harness_buttons;
 static Uint32 harness_mouse(int *x, int *y) { if (x) *x = 0; if (y) *y = 0; return harness_buttons; }
@@ -54,7 +58,9 @@ static Uint32 harness_mouse(int *x, int *y) { if (x) *x = 0; if (y) *y = 0; retu
 void rrhk_mouse_hide(Uint32 buttons);       /* the kit's (rrhk_pointer.c): the buttons down when the screen-mode question ended */
 bool harness_session_active(void) { return in_session; }
 bool harness_session_keys(uint8_t *state) { memcpy(state, host_keys, SDL_NUM_SCANCODES); return host_types; }
-bool harness_session_pointer(int port, RrhkPointer *pointer) { (void)port; memset(pointer, 0, sizeof *pointer); pointer->offscreen = true; return false; }
+bool harness_session_pointer(int port, RrhkPointer *pointer) { *pointer = run_pointer; return in_session && !port && !run_pointer.offscreen; }
+bool harness_session_guest(void) { return in_session && is_guest; }
+int harness_session_ports(void) { return in_session ? ports : 0; }
 
 /* ---- what the frontend of a game gives its adapter ---- */
 static bool guest_keyboard, mouse_grab, mouse_game, input_focus = true, fast_forward, want_swap, want_eject;
@@ -449,6 +455,9 @@ static void fkeys(Uint8 *held, const uint8_t *unused) {
     if (!memcmp(given, base, sizeof given)) { fprintf(stderr, "FAIL F3 pressed again does not reach the guest\n"); ++failures; }
     held[SDL_SCANCODE_F3] = 0; key_event(SDL_KEYUP, SDL_SCANCODE_F3, KMOD_NONE); frame(0, 0);
 }
+#ifdef PADKEYS_ATARIST
+#include "atarist_pad_mouse.inc"
+#endif
 static int check(Uint8 *held) {
     const RrhkMachine *m = rrhk_adapter();
     static uint8_t typed[sizeof given], rest[sizeof given];
@@ -601,6 +610,9 @@ static int check(Uint8 *held) {
         if (c_actions[C_KEY1].pad[0] != SDL_CONTROLLER_BUTTON_X) { fprintf(stderr, "FAIL C64 RUN/STOP is not on X\n"); ++failures; }
     }
 #endif
+#ifdef PADKEYS_ATARIST
+    pad_mouse_checks();
+#endif
     fkeys(held, rest);
     /* not with the focus elsewhere nor in a menu */
     map_one(0, up, SDL_SCANCODE_A);
@@ -637,6 +649,9 @@ int main(int argc, char **argv) {
     Uint8 *held = (Uint8 *)SDL_GetKeyboardState(NULL);
     int result = 3;
     if (argc > 2 && !strcmp(argv[1], "shot")) result = shot(argv[2]);
+#ifdef PADKEYS_ATARIST
+    else if (argc > 4 && !strcmp(argv[1], "pad-page")) result = pad_page(argv[2], atoi(argv[3]), atoi(argv[4]));
+#endif
     else if (argc > 1 && !strcmp(argv[1], "trace")) result = trace(held);
 #ifdef RRHK_KEY_ROWS
     else result = check(held);
