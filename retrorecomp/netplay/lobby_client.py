@@ -49,7 +49,8 @@ def host_config(address: str, port: int, name: str, sharing: str, log_dir, tests
     `internet`: an Internet room, still bound to this local address (the box's port leads to it). Its invitation is the RR2
     key, made with `public_address` (what the host typed, or what was found); '' until an address is known. `address6`: the
     IPv6 address of this PC it listens on too (ipv6_address.for_room), known without asking anyone. `typed_here`: the public address
-    the host typed is this PC's own (`own_address`): the room listens on it too, and it is in the key once it does."""
+    the host typed is another one of this PC's own (`own_address`): the room is asked to listen on it too, and it is in the key once it
+    does. The room's own address typed there changes nothing: the public one is searched for, as when the field is left empty."""
     invitation.check_bind_address(address, tests)
     secret = invitation.new_secret()
     log = Path(log_dir)
@@ -59,7 +60,7 @@ def host_config(address: str, port: int, name: str, sharing: str, log_dir, tests
     if internet:
         if address6:
             config['room']['address6'] = address6
-        if typed_here:
+        if typed_here and typed_here != address:
             config['typed_here'] = typed_here
             return config, ''
         return config, (_key(public_address, int(port), secret, tests) if public_address else '')
@@ -82,13 +83,16 @@ def joinable_address(public: str | None, tests: bool = False) -> bool:
 
 
 def own_address(public: str | None) -> str | None:
-    """The address a host typed when it is one of this PC's that a room may listen on (its VPN's, another adapter's), else None: an
-    address of the box, which leads here by its port, or anything else."""
+    """The address a host typed when it is one of this PC's (its VPN's, another adapter's), else None: an address of the box, which
+    leads here by its port, or anything else. Whether a room may listen there is the room's to say (`invitation.check_bind_address`:
+    not on Radmin VPN's 26.x or Hamachi's 25.x, which are public ranges): one that may not is refused, and the host is told."""
     import ipaddress
+    from . import adapters
     from .lan_transport import local_addresses
     try:
         address = str(ipaddress.IPv4Address((public or '').strip()))
-        return address if address in local_addresses() else None
+        mine = [found.address for found in adapters.system_addresses() if found.kind != adapters.LOOPBACK]
+        return address if address in (mine or local_addresses()) else None
     except (OSError, ValueError):
         return None
 
@@ -405,6 +409,8 @@ class LobbyController:
         self.ipv6_hooks: dict = {}                  # tests: the box of `room_ipv6`
         self.own_address = own_address              # (a test gives its own)
         self._typed_here: str | None = None         # an address of this PC the host typed, until the room listens on it
+        self._chosen: str | None = None             # the address the host's room was opened on
+        self._searched = False                      # the public address was searched for (once in a room), and the box's port with it
         # A host's room: Windows' firewall is read once it is open (read-only; a test gives its own or none).
         self.firewall = firewall_check.check
         self._reach_found: 'reach.Reach | None' = None
@@ -420,16 +426,22 @@ class LobbyController:
                 self.model.version += 1
                 self.model.notices.append({'code': 'ipv4_only', 'detail': ''})
             return
-        self._typed_here = here = self.own_address(text) if self.model.internet else None
+        here = self.own_address(text) if self.model.internet else None
+        self._typed_here = here = here if here != self._chosen else None        # the room listens on its own already
+        opened = self.worker is not None and self.model.address is not None
         if here is None:
             self.model.set_public(text, 'typed')
-        elif self.worker is not None and self.model.address is not None:
+            if opened:
+                self._start_search()                            # an address of the box leads here by the port the search asks for
+                self._follow_firewall(self.model.address[0])
+        elif opened:
             self.worker.call('room_also', address=here)         # `_on_also` puts it in the key: not before a guest can join by it
 
     def start(self, config: dict, log=None) -> WorkerProcess:
         """Starts the room's worker for `config` (`host_config` / `guest_config`), wired to this controller."""
         room = config.get('room', {})
         self._typed_here = config.get('typed_here')         # listened on as soon as the room is open
+        self._chosen, self._searched = room.get('address'), False
         with self.model.lock:
             self.model.secret = bytes.fromhex(room['secret']) if room.get('role') == 'host' else None
             self.model.tests = config.get('tests') is True
@@ -482,12 +494,11 @@ class LobbyController:
 
     def on_event(self, event: dict) -> None:
         self.model.apply(event)
-        if (event.get('event') == 'room_open' and self.model.internet and self.model.secret is not None
-                and self.model.reach != 'typed'):
-            if self._typed_here:
+        if event.get('event') == 'room_open' and self.model.internet and self.model.secret is not None:
+            if self._typed_here:                    # also after a public one typed before it: the key keeps that one until then
                 self.worker.call('room_also', address=self._typed_here)
-            else:
-                self._start_search(event.get('address'), event.get('port'))
+            elif self.model.reach != 'typed':
+                self._start_search()
         if event.get('event') == 'room_also':
             self._on_also(event)
         if event.get('event') == 'room_open' and self.model.internet and self.model.secret is not None:
@@ -512,8 +523,12 @@ class LobbyController:
             self.ipv6 = watch
             watch.start(address6, address, port)
 
-    def _start_search(self, address: str, port: int) -> None:
-        threading.Thread(target=self._search, args=(address, port), name='room-reach', daemon=True).start()
+    def _start_search(self) -> None:
+        """The search of the public address and of the box's port, once in a room: two would ask the box for one port twice."""
+        with self._lock:
+            started, self._searched = self._searched, True
+        if not started:
+            threading.Thread(target=self._search, args=self.model.address, name='room-reach', daemon=True).start()
 
     def _on_also(self, event: dict) -> None:
         """The room listens on the address of this PC the host typed (then the key names it), or could not. The host may have typed
@@ -524,14 +539,17 @@ class LobbyController:
         self._typed_here = None
         if not event.get('refused'):
             self.model.set_public(address, 'typed')
-            if self.firewall is not None and not self.model.tests:
-                self._read_firewall(address, self.model.address[1])          # that adapter's network may have other rules
+            self._follow_firewall(address)          # that adapter's network may have other rules
             return
         with self.model.lock:
             self.model.version += 1
             self.model.notices.append({'code': 'typed_refused', 'detail': '', 'words': {'address': address}})
-        if self.model.reach == reach.PROBING and self._reach_found is None:
-            self._start_search(*self.model.address)            # typed before the room opened: nothing was looked for yet
+        self._start_search()                        # typed before the room opened: nothing was looked for yet
+
+    def _follow_firewall(self, address: str) -> None:
+        """The firewall is read for the address of this PC the key leads to: the room's own behind a box, or the one typed."""
+        if self.firewall is not None and not self.model.tests and (address, self.model.address[1]) != self._firewall_where:
+            self._read_firewall(address, self.model.address[1])
 
     def _read_firewall(self, address: str, port: int) -> None:
         self._firewall_where, self._firewall_reading = (address, port), True

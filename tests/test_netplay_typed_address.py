@@ -6,7 +6,7 @@ import threading
 import unittest
 from unittest import mock
 
-from retrorecomp.netplay import (WorkerProcess, control, dual_stack, input_records as wire, internet_key, invitation, lan_also,
+from retrorecomp.netplay import (WorkerProcess, adapters, control, dual_stack, input_records as wire, internet_key, invitation, lan_also,
                                  lan_transport, lobby_client, reach)
 from tests import test_netplay_ipv6 as families
 
@@ -149,10 +149,16 @@ class BoundTests(unittest.TestCase):
         self.assertEqual(host._asked_also, [])
 
     def test_which_typed_addresses_are_this_pcs_own(self):
-        with mock.patch.object(lan_transport, 'local_addresses', return_value=['192.168.1.58', '100.101.102.103']):
+        here = [adapters.LocalAddress(address, kind=kind) for address, kind in (
+            ('192.168.1.58', adapters.LAN), ('100.101.102.103', adapters.VPN), ('26.10.20.30', adapters.VPN), ('10.255.255.254', adapters.LOOPBACK))]
+        with mock.patch.object(adapters, 'system_addresses', return_value=here):
             for typed, own in ((' 100.101.102.103 ', '100.101.102.103'), ('192.168.1.58', '192.168.1.58'), ('100.101.102.104', None),
+                               ('26.10.20.30', '26.10.20.30'), ('10.255.255.254', None),
                                ('82.65.10.20', None), ('', None), (None, None), ('my-pc', None), ('2a01:e0a::5', None)):
                 self.assertEqual(lobby_client.own_address(typed), own, typed)
+        with mock.patch.object(adapters, 'system_addresses', return_value=[]), \
+                mock.patch.object(lan_transport, 'local_addresses', return_value=['192.168.1.58']):
+            self.assertEqual(lobby_client.own_address('192.168.1.58'), '192.168.1.58', 'the probes, when the system tells nothing')
 
 
 class ControllerTests(unittest.TestCase):
@@ -163,8 +169,9 @@ class ControllerTests(unittest.TestCase):
         self.searched, self.read = [], []
         found = reach.Reach(reach.FORWARD_NEEDED, ipv4='82.65.10.20')
         controller.search = lambda address, port: (self.searched.append((address, port)), found)[1]
-        controller.own_address = lambda typed: typed.strip() if typed.strip().startswith('100.') else None
-        controller.firewall = lambda program, address, port, internet: (self.read.append(address), ('open', '', '', ''))[1]
+        controller.own_address = lambda typed: typed.strip() if typed.strip().startswith(('100.', '26.', '192.168.1.58')) else None
+        self.verdicts = {}
+        controller.firewall = lambda program, address, port, internet: (self.read.append(address), self.verdicts.get(address, ('open', '', '', '')))[1]
         controller.read6 = lambda address, current=None: None
         with mock.patch.object(lobby_client, 'WorkerProcess'), tempfile.TemporaryDirectory() as folder:
             config, self.text = lobby_client.host_config('192.168.1.58', 24611, 'Arthur', 'per_player', folder, internet=True, **(config or {}))
@@ -223,6 +230,92 @@ class ControllerTests(unittest.TestCase):
         self.assertEqual((model.reach, internet_key.parse_key(model.key).addresses), ('typed', ('82.65.10.99',)))
         self.assertEqual(self.asked(controller), ['100.101.102.103'])
 
+    def addresses(self, model):
+        return internet_key.parse_key(model.key).addresses
+
+    def searching(self):
+        return len([thread for thread in threading.enumerate() if thread.name == 'room-reach'])
+
+    def also(self, controller, refused=False, address='100.101.102.103'):
+        controller.on_event({'event': 'room_also', 'address': address, 'refused': refused})
+
+    def test_the_rooms_own_address_typed_in_the_form_does_not_stop_the_search(self):
+        controller, model = self.controller({'public_address': '192.168.1.58', 'typed_here': '192.168.1.58'})
+        controller.on_event(self.OPEN)
+        self.assertTrue(self.wait(lambda: model.reach == 'forward_needed'), model.reach)
+        self.assertEqual((self.asked(controller), self.searched, self.addresses(model)), ([], [('192.168.1.58', 24611)], ('82.65.10.20',)))
+        controller.set_public_address('192.168.1.58')                       # typed in the open room: taken as it was, and nothing to open
+        self.assertEqual((self.asked(controller), model.reach, self.addresses(model)), ([], 'typed', ('192.168.1.58',)))
+
+    def test_a_boxs_address_typed_after_a_vpns_in_the_form_has_its_port_asked_for(self):
+        controller, model = self.controller({'public_address': '100.101.102.103', 'typed_here': '100.101.102.103'})
+        controller.on_event(self.OPEN)
+        self.also(controller)
+        self.assertEqual(self.searched, [])
+        controller.set_public_address('82.65.10.99')
+        self.assertTrue(self.wait(lambda: controller._reach_found is not None))
+        self.assertEqual((self.searched, model.reach, self.addresses(model)), ([('192.168.1.58', 24611)], 'typed', ('82.65.10.99',)))
+        controller.set_public_address('82.65.10.98')
+        self.assertTrue(self.wait(lambda: not self.searching()))
+        self.assertEqual(len(self.searched), 1)
+
+    def test_a_vpns_address_out_of_the_rooms_ranges_is_refused_and_the_public_one_searched(self):
+        controller, model = self.controller({'public_address': '26.10.20.30', 'typed_here': '26.10.20.30'})
+        self.assertEqual(self.text, '')
+        controller.on_event(self.OPEN)
+        self.assertEqual(self.asked(controller), ['26.10.20.30'], 'the room is the one that says no')
+        self.also(controller, True, '26.10.20.30')
+        self.assertTrue(self.wait(lambda: model.key))
+        self.assertEqual((model.notices[-1]['code'], self.addresses(model)), ('typed_refused', ('82.65.10.20',)))
+
+    def test_the_firewall_is_read_for_the_address_the_key_names(self):
+        controller, model = self.controller()
+        self.verdicts['192.168.1.58'] = ('blocked', '', 'no_rule', '')
+        controller.on_event(self.OPEN)
+        self.assertTrue(self.wait(lambda: model.firewall == 'blocked'))
+        controller.set_public_address('100.101.102.103')
+        self.also(controller)
+        self.assertTrue(self.wait(lambda: model.firewall == 'open'))
+        controller.set_public_address('82.65.10.99')                        # the box leads to the room's own address again
+        self.assertTrue(self.wait(lambda: model.firewall == 'blocked'), self.read)
+        controller.set_public_address('82.65.10.98')
+        self.assertEqual((self.read, controller._firewall_where), (['192.168.1.58', '100.101.102.103', '192.168.1.58'], ('192.168.1.58', 24611)))
+
+    def test_a_late_answer_of_the_firewall_about_the_former_address_is_dropped(self):
+        controller, model = self.controller()
+        controller._firewall_where = ('100.101.102.103', 24611)
+        self.verdicts['192.168.1.58'] = ('blocked', '', 'no_rule', '')
+        controller._firewall('192.168.1.58', 24611)
+        self.assertNotEqual(model.firewall, 'blocked')
+        controller._firewall('100.101.102.103', 24611)
+        self.assertEqual(model.firewall, 'open')
+
+    def test_an_address_refused_while_the_search_runs_starts_no_second_one(self):
+        controller, model = self.controller()
+        self.assertTrue(self.wait(lambda: not self.searching()))            # another test's
+        going, real = threading.Event(), controller.search
+        self.addCleanup(going.set)
+        controller.search = lambda address, port: (real(address, port), going.wait(20))[0]
+        controller.on_event(self.OPEN)
+        self.assertTrue(self.wait(lambda: self.searched))
+        controller.set_public_address('100.101.102.103')
+        self.also(controller, True)
+        self.assertEqual(self.searching(), 1)
+        going.set()
+        self.assertTrue(self.wait(lambda: model.key))
+        self.assertEqual((len(self.searched), self.addresses(model)), (1, ('82.65.10.20',)))
+
+    def test_a_vpns_address_typed_after_a_public_one_before_the_room_opens_is_not_dropped(self):
+        for refused, kept in ((False, '100.101.102.103'), (True, '82.65.10.99')):
+            controller, model = self.controller()
+            controller.set_public_address('82.65.10.99')
+            controller.set_public_address('100.101.102.103')
+            controller.on_event(self.OPEN)
+            self.assertEqual((self.asked(controller), self.addresses(model)), (['100.101.102.103'], ('82.65.10.99',)))
+            self.also(controller, refused)
+            self.assertEqual((self.addresses(model), [note['code'] for note in model.notices]), ((kept,), ['typed_refused'] if refused else []))
+            self.assertTrue(self.wait(lambda: len(self.searched) == refused), 'the public one needs its port')
+
 
 class WorkerTests(unittest.TestCase):
     def test_the_rooms_worker_is_told_and_answers(self):
@@ -233,8 +326,12 @@ class WorkerTests(unittest.TestCase):
                 self.assertIsNotNone(host.wait_event('room_open', 30), host.events)
                 host.call('room_also', address=CHOSEN)
                 self.assertEqual(host.wait_event('room_also', 10)['refused'], False)
-                host.call('room_also', address='0.0.0.0')                   # said, and the room goes on
-                self.assertIsNotNone(host.wait_event('room_trouble', 10))
+                for number, address in enumerate(('0.0.0.0', '26.10.20.30', None), 2):      # said, and the room goes on
+                    host.call('room_also', address=address)
+                    self.assertTrue(host.wait_for(lambda worker: len([e for e in worker.events if e['event'] == 'room_also']) == number, 10))
+                    last = [e for e in host.events if e['event'] == 'room_also'][-1]
+                    self.assertEqual((last['address'], last['refused']), (address, True))
+                self.assertFalse([e for e in host.events if e['event'] == 'room_trouble'])
             finally:
                 host.call('close_room')
                 host.join(30)

@@ -37,7 +37,7 @@ There is a [short video](https://retro-recomp.com/#video-multiplayer) on the web
   system. On 7 December 2026 the owner, on Windows, hosted a player on Linux over the Internet, from France to Egypt, with a preview of
   1.15: Contra (NES), Streets of Rage 2 (Mega Drive) and Tetris (Game Boy). The other way round, a Linux host and a Windows guest, was
   checked by automatic runs only: Mario Kart 64 on two PCs of one network in November 2026, and Streets of Rage 2 on 1.15.6 with both
-  systems on one PC. The other machines were not all tried between the two systems.
+  systems on one PC (Linux in WSL). The other machines were not all tried between the two systems.
 - When your game matches, press the big **I'm ready** button. The host clicks **Launch**, and the game opens on every PC.
 - The lobby has a chat, and the room shows each player's link while a match runs.
 - **Remove** on a player's row (the host only) asks first, then takes that player out of the room. They cannot come back from the
@@ -215,9 +215,12 @@ test: the input delay is still counted in frames, and physical latency is not me
   off: Internet then goes straight on.
 - **How the host's address is found**, in this order: your box (UPnP, then NAT-PMP), then, only when it does not answer and
   the window says so, retro-recomp.com, which answers with the address it saw. That says nothing about the port, which is
-  then yours to open. You can always type the IPv4 address yourself. When it is another address of your own PC (a VPN's, such as
-  Tailscale's 100.x), the room listens there too, and the key carries it. The converter does not check any other address you type:
-  if it does not lead to your PC, guests get no answer.
+  then yours to open. You can always type the IPv4 address yourself. When it is another address of your own PC, in one
+  of the ranges a room accepts, the room listens there too until it closes, and the key carries it. Those ranges are the home networks'
+  (10.x, 172.16.x to 172.31.x, 192.168.x, 169.254.x) and 100.64.x to 100.127.x, which Tailscale uses. A VPN that gives other
+  addresses, such as Radmin VPN (26.x) or Hamachi (25.x), cannot carry a room: the room says that it could not listen there, and the
+  address stays out of the key. The converter does not check an address that is not your PC's: if it does not lead to your PC,
+  guests get no answer.
 - **IPv6.** When your PC has a public IPv6 address, the room listens on it as well, on the same port, and the key carries both
   addresses. A guest tries IPv6 first and IPv4 right after. So you can host behind an operator's shared IPv4 (CGNAT, DS-Lite,
   many 4G lines) if your line has IPv6, for guests who have IPv6 too: nothing joins a guest with IPv4 only to a host with IPv6

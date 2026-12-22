@@ -6,7 +6,8 @@ the PC's own, the room now listens on it as well, on the same port, and the key 
 
 - **Typed before the room opens or while it is open:** both work, and nobody in the room is put out. An address of the PC typed before the
   room opens is kept: it was replaced by the one the box or the site gave.
-- **If the room cannot listen there** (another program has that port), the room says so, the address stays out of the key, and the public
+- **If the room cannot listen there** (another program has that port, or the VPN's addresses are out of the ranges a room accepts, as
+  Radmin VPN's 26.x and Hamachi's 25.x are), the room says so, the address stays out of the key, and the public
   address is looked for as usual.
 - **Nothing changes for a host behind a box:** a public address that is not the PC's own is taken as before. The converter does not check
   it: if it does not lead to the PC, guests get no answer.
