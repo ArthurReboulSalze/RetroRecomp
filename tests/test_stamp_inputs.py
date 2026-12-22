@@ -180,6 +180,7 @@ class ManifestTests(unittest.TestCase):
         # An edit of the Mega Drive's profile, build or quick states converts no PC Engine, PlayStation, CD-i, Neo Geo, CPS or arcade game again.
         for name in ('console16', 'console16_optimization', 'console16_state', 'systems.console16'):
             self.assertEqual(owners('retrorecomp.' + name), {'md', 'snes', 's32x'}, name)
+        self.assertFalse(owners('retrorecomp.pinned_text') & {'pce', 'pcecd', 'cdi', 'psx'}, 'none of them imports it')
         self.assertEqual(owners('retrorecomp.gun16_runtime'), {'md', 'snes', 's32x', 'megacd'})
         self.assertEqual(owners('native/gun16.c'), {'md', 'snes', 's32x', 'megacd'})
         self.assertEqual(sorted(stamp_inputs.sharing('conversion_gates')),

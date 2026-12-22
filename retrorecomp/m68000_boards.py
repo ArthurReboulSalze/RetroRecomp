@@ -26,7 +26,7 @@ from .m68000 import adapt_semantics, instruction_literal, mnemonic_names, operat
 from .m68000_state_rules import adapt_state_rules
 from .pinned_text import ARITHMETIC_CLOCKS, cut, write_changed
 from .musashi_fixes import adapt_musashi_ops
-from .neogeo_codegen import canonical_instruction, decoder_tool, shared_registers, structural_body, structural_key
+from .neogeo_codegen import canonical_instruction, decoder_tool, shared_registers, step_form, structural_body, structural_key
 from .paths import ASSETS, ROOT
 
 MUSASHI_FILES = ('m68k.h', 'm68kcpu.c', 'm68kcpu.h', 'm68kops.c', 'm68kops.h', 'm68kfpu.c', 'm68kmmu.h')
@@ -417,11 +417,12 @@ def generate_steps(project: Path, naming: Naming, regions, images: dict, observe
         # A swept image shares its descriptors, over the states of an encrypted CPU too; a RAM variant keeps its own place in a chain.
         key = (literal, None, 0) if ins['region'] in swept else (literal, ins['offset'], ins['region'])
         if key not in descriptors:
-            form = structural_key(ins)
+            shared = step_form(ins, name)
+            form = structural_key(shared)
             if form not in forms:
                 symbol = f'{prefix}_form_{len(forms)}'
                 forms[form] = symbol
-                body = structural_body(ins, name, bodies[name]).replace('rr_ng_', prefix + '_')
+                body = structural_body(shared, name, bodies[name]).replace('rr_ng_', prefix + '_')
                 chunks[(ins['words'][0] >> 1) % CHUNKS].append(
                     f'M68kiStatus {symbol}(const M68KInstr *compiled,uint32_t *next_pc) {{\n{body}}}\n')
                 declarations.append(f'extern M68kiStatus {symbol}(const M68KInstr*,uint32_t*);\n')

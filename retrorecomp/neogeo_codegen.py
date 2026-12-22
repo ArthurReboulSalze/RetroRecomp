@@ -35,6 +35,13 @@ def canonical_instruction(ins, name):
     return value
 
 
+def step_form(ins,name):
+    """What the key and the body of a step are made of: the instruction, but for the words that are none (illegal, line A,
+    line F: thousands of data words of a ROM swept whole). Those share one body, which reads the word, and so its vector,
+    from the descriptor of its own step."""
+    return dict(ins,words=(None,)) if name=='MN_ILLEGAL' else ins
+
+
 def structural_key(ins):
     return (ins['words'][0],*(ins[field] for field in STRUCTURAL_FIELDS))
 
@@ -45,9 +52,10 @@ def structural_body(ins,name,body):
     Extension words and immediates come from the offline immutable descriptor.
     The full live-word guard in the adapter remains mandatory, including RAM.
     """
+    word=ins['words'][0]
     def literal(match):
         field,index=match[1],match[2]
-        if field=='words' and index=='0':return str(ins['words'][0])
+        if field=='words' and index=='0' and word is not None:return str(word)
         if field in STRUCTURAL_FIELDS:return name if field=='mnemonic' else str(ins[field])
         return match[0]
     body=re.sub(r'ins->(\w+)(?:\[(\d+)\])?',literal,body)
@@ -56,7 +64,7 @@ def structural_body(ins,name,body):
         '    const M68KInstr *ins=&decoded;\n    ExtR er;er_init(&er,ins);\n'
         f'    const uint32_t fall=ins->addr+{ins["byte_length"]}u;\n    *next_pc=fall;\n'
         f'    const M68KSize sz=(M68KSize){ins["size"]};\n'
-        f'    const int dir={(ins["words"][0]>>8)&1},cc={(ins["words"][0]>>8)&15};\n'
+        f'    const int dir={((word or 0)>>8)&1},cc={((word or 0)>>8)&15};\n'
         +body+'\n')
 
 
@@ -231,10 +239,10 @@ def generate(project: Path, seeds: set[int],physical_entries=None,ram_variants=N
         # RAM chains retain distinct nodes at each observed offset.
         key=(literal,ins['offset'] if ins['region']==3 else None)
         if key not in descriptors:
-            form=structural_key(ins)
+            shared=step_form(ins,name);form=structural_key(shared)
             if form not in forms:
                 symbol=f'rr_ng_form_{len(forms)}';forms[form]=symbol
-                body=structural_body(ins,name,bodies[name])
+                body=structural_body(shared,name,bodies[name])
                 chunks[(ins['words'][0]>>1)%len(chunks)].append(
                     f'M68kiStatus {symbol}(const M68KInstr *compiled,uint32_t *next_pc) {{\n{body}}}\n')
                 declarations.append(f'extern M68kiStatus {symbol}(const M68KInstr*,uint32_t*);\n')
