@@ -800,6 +800,8 @@ pub struct App {
     pub(crate) cover_patterns: Vec<String>,
     /// A reconversion's ROM lookup asks for a folder: the console, how many games, where the picker opens.
     pub(crate) lookup_words: Option<(String, usize, String)>,
+    /// The question of that lookup, until it is answered: asked again when another card took its place.
+    pub(crate) lookup_question: Option<Json>,
     /// The last click on a row of Compiled Games, for a double click.
     pub(crate) last_click: Option<(Target, Instant)>,
     /// The window closes at this time, or as soon as a send it waits for ends (gui.send_before_closing).
@@ -893,7 +895,7 @@ impl App {
             assets, proxy, context: None, window: None, surface: None, scale: 1.0, mouse: (-1, -1), mods: ModifiersState::empty(),
             drag: None, columns_click: None, hover_since: None, anim_next: None, backdrop: Vec::new(), stale: std::cell::Cell::new(true), band_frame: Default::default(), band_next: None, names_frame: Default::default(), names_next: None, names_whole: false, dropped: Vec::new(), waiting_scans: Vec::new(), scan_quiet: false, scan_added: Vec::new(),
             reload: None, close_when_idle: false, started: Instant::now(), chinese: false, rom_patterns: Vec::new(),
-            roms_dir: String::new(), home_dir: String::new(), native: Default::default(), exit_now: false, boxart_dir: String::new(), cover_patterns: Vec::new(), lookup_words: None,
+            roms_dir: String::new(), home_dir: String::new(), native: Default::default(), exit_now: false, boxart_dir: String::new(), cover_patterns: Vec::new(), lookup_words: None, lookup_question: None,
             last_click: None, close_deadline: None, wall_decoder: None, root: root.clone(), local_next: LOCAL_REQUESTS, early: false,
             front_end_at_start: None, window_normal: None, geometry_kept: None, geometry_due: None,
             #[cfg(test)]
@@ -2693,7 +2695,7 @@ impl App {
 
     /// The next moment something must move on its own: the spinner's next frame, a hint to show.
     fn next_wake(&mut self) -> Option<Instant> {
-        if self.restart_due() {
+        if self.lookup_again() || self.restart_due() {
             self.redraw();
         }
         if self.geometry_due.is_some_and(|due| Instant::now() >= due) {
@@ -3156,6 +3158,22 @@ mod protocol_tests {
         app.ui.overlay = None;
         app.on_event("line_done", &Json::parse("{}").unwrap());
         assert!(app.ui.overlay.is_none(), "asked once per row");
+    }
+
+    #[test]
+    fn a_lookup_question_another_card_replaced_is_asked_again_until_it_is_answered() {
+        let Some(mut app) = App::for_tests() else { return };
+        let asked = |app: &App| matches!(&app.ui.overlay, Some(Overlay::Dialog(dialog))
+            if dialog.choices.iter().any(|choice| matches!(choice.action, Action::Games(crate::games_app::GAct::LookupCancel))));
+        app.on_event("lookup_ask", &Json::parse(r#"{"console":"NES","count":1,"titles":["G"],"again":true}"#).unwrap());
+        assert!(asked(&app));
+        app.offer_compiled(vec!["a".to_string()]);
+        assert!(!asked(&app) && !app.lookup_again(), "the other card is read first");
+        app.ui.overlay = None;
+        assert!(app.lookup_again() && asked(&app));
+        app.ui.overlay = None;
+        app.games_act(crate::games_app::GAct::LookupCancel);
+        assert!(!app.lookup_again() && app.ui.overlay.is_none(), "answered: never asked again");
     }
 
     #[test]

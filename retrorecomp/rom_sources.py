@@ -208,7 +208,7 @@ def _kept_by(playlist):
         owner = _remembered_machine(playlist)
         kinds = claiming_kinds(shared)
         if (owner in {kind.profile for kind in kinds}
-                or owner is None and any(kind.claims([Path(disk) for disk in shared]) for kind in kinds)):
+                or owner is None and any(_claims(kind, [Path(disk) for disk in shared]) for kind in kinds)):
             kept.update(shared)
         else:
             refused.update(shared)
@@ -216,6 +216,14 @@ def _kept_by(playlist):
 
 
 LEFT_OUT = '# retrorecomp-left-out\t'      # a playlist the queue writes: the discs of the set its game will not hold
+
+
+def _claims(kind, files):
+    """The machine's answer; a disc its reader fails on (a damaged sheet) costs its set, never the import."""
+    try:
+        return kind.claims(files)
+    except Exception:
+        return False
 
 
 def _claim(kind, files, target):
@@ -230,12 +238,12 @@ def _claim(kind, files, target):
             lines = []
         return True, tuple((int(number), name, why) for number, name, why in
                            (line[len(LEFT_OUT):].split('\t', 2) for line in lines if line.startswith(LEFT_OUT)))
-    claim = kind.claims(files)
+    claim = _claims(kind, files)
     return (True, tuple(claim) if isinstance(claim, tuple) else ()) if claim else False
 
 
 def _playlist_path(directory, name, disks):
-    digest = hashlib.sha256('\0'.join(os.path.normcase(str(path)) for path in disks).encode('utf-8')).hexdigest()[:16]
+    digest = hashlib.sha256('\0'.join(os.path.normcase(str(path)) for path in disks).encode('utf-8', 'surrogateescape')).hexdigest()[:16]
     return directory / digest / (name + '.m3u')
 
 
@@ -375,7 +383,7 @@ def disk_sets(paths, directory=None):
             grouped += 1
             if kind.claims:
                 claimed.append((kind.profile, prefix, len(files), left_out))
-        except OSError:
+        except (OSError, ValueError):       # ValueError: a name that is not UTF-8
             result.extend(files)
     return DiskSets(result, grouped, incomplete, claimed)
 
@@ -475,9 +483,8 @@ class RomSources:
         return found
 
     def matches(self, path, game):
-        from .core import ConversionError
         try:return game.identity in self.identities(path, game.system)
-        except (OSError, ValueError, KeyError, TypeError, ConversionError):return False
+        except Exception:return False       # whatever a reader raises on a damaged file, only that file is left out
 
     def candidates(self, preferences, system, cancel) -> list:
         """The ROM files of a machine's folders (search_folders); in a shared arcade folder, its sets only."""

@@ -53,6 +53,12 @@ class CardsTests(unittest.TestCase):
         self.assertEqual([s.name for s in psx_cards.saves(merged.card)], ['FULL'])
         self.assertEqual(merged.left, [('disc2.mcr', 'BIG', 'no room left on the new card')])
 
+    def test_a_newer_copy_that_does_not_fit_leaves_the_older_one(self):
+        one = card_with(save('GAME', 1, 1), save('OTHER', 14, 20))
+        merged = psx_cards.merge([('disc1.mcr', one, 1.0), ('disc2.mcr', card_with(save('GAME', 3, 60)), 2.0)])
+        self.assertEqual(merged.card, one)
+        self.assertEqual(merged.left, [('disc2.mcr', 'GAME', 'no room left on the new card')])
+
     def test_an_unreadable_card_is_skipped_and_none_is_nothing(self):
         self.assertIsNone(psx_cards.merge([('x', b'junk', 1.0)]))
         merged = psx_cards.merge([('x', b'junk', 1.0), ('disc2.mcr', card_with(save('NOD')), 2.0)])

@@ -252,8 +252,8 @@ an interface module: no stamp moves). On a scratch copy of the executable:
    game's tags;
 3. Windows: the executable's icon group is replaced;
 4. the window icon linked into the program (Linux, and the Master System / Game
-   Gear player) is overwritten in place, same size, only where a BMP of its exact
-   shape holds the previous icon's bytes (read from the icon resource or the
+   Gear player) is overwritten in place, in the room it has, only where an icon of its
+   exact shape (packed since 1.15.7, a BMP before) holds the previous picture (read from the icon resource or the
    launcher's icon), exactly once; anything else leaves the game as it is;
 5. the copy is packed again with the converter's own packing (method, level,
    call filter, `upx -t`);

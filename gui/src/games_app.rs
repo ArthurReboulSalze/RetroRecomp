@@ -97,6 +97,9 @@ impl App {
     }
 
     pub(crate) fn games_request(&mut self, op: &str, fields: Json, pending: GPending) {
+        if op.starts_with("lookup_") {
+            self.lookup_question = None;
+        }
         self.request(op, fields, Pending::Games(pending));
     }
 
@@ -374,6 +377,7 @@ impl App {
             }
             "lookup_ask" => self.lookup_ask(event),
             "lookup_end" => {
+                self.lookup_question = None;
                 self.ui.games.looking_up = false;
                 if event.get("started").bool() {
                     self.ui.games.reconverting = true;
@@ -983,7 +987,18 @@ impl App {
 
     // --- the ROM lookup of a reconversion -----------------------------------------------------------------------------
 
+    /// Another card replaced the lookup's question and is closed now: the question comes back (the lookup waits for its answer).
+    pub(crate) fn lookup_again(&mut self) -> bool {
+        if self.ui.overlay.is_some() || self.native.waiting.is_some() {
+            return false;
+        }
+        let Some(event) = self.lookup_question.take() else { return false };
+        self.lookup_ask(&event);
+        true
+    }
+
     fn lookup_ask(&mut self, event: &Json) {
+        self.lookup_question = Some(event.clone());
         let ui = &self.ui;
         let console = event.get("console").str().to_string();
         let count = event.get("count").num() as usize;

@@ -157,7 +157,8 @@ def _remembers(system) -> bool:
 def _identified(path: Path, selected_system: str | None, system=None, variant: str = '', variant_title: str = '', scan: bool = False):
     """(the item, the profile that recognised the file or None): `system` given, the file is not recognised again. `scan`: a disc file
     a scan already identified, whose files did not change since, is named from what that scan remembered (disc_digests)."""
-    title = re.sub(r"\s*[\(\[][^\)\]]*[\)\]]", "", path.stem).strip() or path.stem
+    stem = path.stem.encode('utf-8', 'replace').decode('utf-8')       # a Linux file name need not be UTF-8; the game's title is
+    title = re.sub(r"\s*[\(\[][^\)\]]*[\)\]]", "", stem).strip() or stem
     files = None
     if scan and system is None and not variant:
         known = disc_digests.known_identity(path, selected_system or '')
@@ -202,8 +203,8 @@ def _identified(path: Path, selected_system: str | None, system=None, variant: s
                              unknown=not exc.detected_system, selected_system=selected_system or ""), system
         return BatchItem(path, title, error=str(exc), unknown=True,
                          selected_system=selected_system or ""), None
-    except (ConversionError, OSError, ValueError) as exc:
-        return BatchItem(path, title, error=str(exc), selected_system=selected_system or ""), None
+    except Exception as exc:            # whatever a reader raises on a damaged file (zlib.error, struct.error): this item's error
+        return BatchItem(path, title, error=str(exc) or type(exc).__name__, selected_system=selected_system or ""), None
 
 
 def _variant_titles(items: list[BatchItem]) -> dict[int, str]:
@@ -710,8 +711,7 @@ class _Conversion:
         item, target, report_path, emit = self.item, self.target, self.report_path, self.emit
         if not self.is_current():
             return False
-        from .linux_desktop import publish_launcher
-        publish_launcher(target, report_path, json.loads(report_path.read_text(encoding='utf-8')))
+        self.place_launcher(json.loads(report_path.read_text(encoding='utf-8')))
         emit(f'{item.title}: up to date; same version/settings and no new fallback hints.')
         from .msu1_pack import place_for
         place_for(self.system.id, item.path, target, item.title, item.sha256, emit)
@@ -915,14 +915,22 @@ class _Conversion:
         if pending:
             emit(f"Nouvelle version prête ; remplacement à la fermeture du jeu : {target}")
             return
-        from .linux_desktop import publish_launcher, retire_launcher
-        publish_launcher(target, self.report_path, report)
+        self.place_launcher(report)
+        from .linux_desktop import retire_launcher
         for previous_executable in self.previous_executables:
             try:
                 previous_executable.unlink(missing_ok=True)
                 retire_launcher(previous_executable, self.item.sha256)
             except OSError as exc:
                 emit(f"Ancien exécutable conservé : {previous_executable.name} : {exc}")
+
+    def place_launcher(self, report):
+        """The Linux launcher. The game is in place already: a launcher that cannot be written is said, never an error of the game."""
+        from .linux_desktop import publish_launcher
+        try:
+            publish_launcher(self.target, self.report_path, report)
+        except (OSError, ValueError) as exc:
+            self.emit(f'{self.item.title}: no launcher was made ({exc}).')
 
     def set_aside_earlier(self):
         """« Replace »: the export of disc 1 that convert_batch chose for this row (never one found again by name) makes room for the

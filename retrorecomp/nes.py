@@ -336,7 +336,8 @@ def _compare_references(exe: Path, work: Path, rows: list[dict], scripts: dict) 
 
 
 def _probe(exe: Path, work: Path, scenario: str, frames: int, seed: Path,
-           script: Path | None = None, *, differential: bool = False, defer_reference: bool = False) -> dict:
+           script: Path | None = None, *, differential: bool = False, defer_reference: bool = False,
+           log: Path | None = None) -> dict:
     """One native run, which learns into the seed. With differential, its frame states and sound are kept for the
     comparison; with defer_reference too, the caller runs the references later (_compare_references)."""
     command: list[str | Path] = [exe, '--frames', str(frames)]
@@ -354,7 +355,7 @@ def _probe(exe: Path, work: Path, scenario: str, frames: int, seed: Path,
             for suffix in ('hash', 'wav'):
                 (work / f'{scenario}-{kind}.{suffix}').unlink(missing_ok=True)
         command += ['--wav-out', work / f'{scenario}-native.wav']
-    output = _run_probe(command, work)
+    output = _run_probe(command, work, log)
     if not trace.is_file():
         raise ConversionError(f'NES {scenario} probe wrote no frame trace.')
     summary, interpreted = SUMMARY.search(output), INTERPRETED.search(output)
@@ -386,6 +387,30 @@ def _probe(exe: Path, work: Path, scenario: str, frames: int, seed: Path,
         _reference_run(exe, work, scenario, frames, script)
         _judge_reference(work, row)
     return row
+
+
+def _probe_routes(exe: Path, work: Path, scripts: dict, budgets: dict, seed: Path, *, differential: bool) -> list[dict]:
+    """The native run of every route, side by side when the budget allows, with the rows and the seed one after the other gives.
+
+    A run reads the seed only at its end, to add to it. What an earlier route added changes what a later one learns in one case:
+    code in RAM, whose instructions are followed from every recorded entry (nes_ram.inc, rr_nes_ram_sweep). Each route then learns
+    into its own copy, and one that comes after new RAM entries is run again on the shared seed."""
+    def probe(scenario, into, log=None):
+        return _probe(exe, work, scenario, budgets[scenario], into, scripts[scenario], differential=differential,
+                      defer_reference=True, log=log)
+    if core_budget.workers(len(scripts), per_worker_mb=PROBE_MEMORY_MB) < 2:
+        return [probe(scenario, seed) for scenario in scripts]
+    copies = {scenario: shutil.copyfile(seed, work / f'{scenario}-seeds.trace') for scenario in scripts}
+    known_ram, found = ram_sites(seed), {}
+    _side_by_side(work, 'native', [{'scenario': scenario} for scenario in scripts],
+                  lambda row, log: found.update({row['scenario']: probe(row['scenario'], copies[row['scenario']], log)}))
+    for scenario, copy in copies.items():
+        if ram_sites(seed) != known_ram:
+            found[scenario] = probe(scenario, seed)
+        else:
+            seed.write_text(trace_text(_seed_sites(seed) | _seed_sites(copy), known_ram | ram_sites(copy)), encoding='ascii')
+        copy.unlink()
+    return [found[scenario] for scenario in scripts]
 
 
 def _ordinary_saves(rom: 'NesRom', title: str) -> dict:
@@ -630,10 +655,11 @@ def convert_nes(rom_path: Path, *, title: str | None = None, output: Path | None
             raise ConversionError('NES build produced no executable.')
         final_checks = []
         compared_executable_sha = hashlib.sha256(executable.read_bytes()).hexdigest()
-        for scenario, script in scripts.items():
-            with timings.phase('native_runs'):
-                check = _probe(executable, project, scenario, budgets[scenario], seed, script,
-                               differential=nes_advanced_scan, defer_reference=True)
+        with timings.phase('native_runs'):
+            routes = _probe_routes(executable, project, scripts, budgets, seed, differential=nes_advanced_scan)
+        for check in routes:
+            scenario = check['scenario']
+            script = scripts[scenario]
             check['executable_sha256'] = compared_executable_sha
             check['input_sha256'] = hashlib.sha256(script.read_bytes()).hexdigest() if script else None
             check['pass'] = number

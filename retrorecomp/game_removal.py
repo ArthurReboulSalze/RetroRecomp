@@ -1,7 +1,7 @@
 """Delete a converted game from the player's disk: Compiled Games' « Delete game… » (the owner's request of 27 November 2026)
 and the front-end's (his, 14 December 2026: the same plan and the same removal after a question, the saves always kept).
 
-What goes: the game's executable, its conversion report folder (`datas/reports/<game>/`) and its custom settings
+What goes: the game's executable, its conversion report folder (`datas/reports/<game>/`), its Linux launcher and its custom settings
 (`datas/profiles/<game>.ini`, game_profiles; the owner, 29 November 2026: « quand on supprime le jeu, on supprime aussi ses
 réglages »), and, only when the player ticks it, its saves and quick states (`datas/games/<…>-<ROM identity>`). What never goes: the source ROM, the library's
 observations and the shared paths (knowledge, not the game), another game's files.
@@ -195,9 +195,11 @@ def plan(game, roots, leaving=()) -> Plan:
     profile = profile_path(executable)             # its custom settings go with it (never alone: the game must be shown first)
     if profile.is_file() and inside(profile, roots):
         result.files.append(profile)
+    from .linux_desktop import launcher_files
+    result.files += launcher_files(executable, game.identity)
     result.saves = [entry for entry in save_entries(game, leaving) if inside(entry, roots)]
     result.kept = [entry for entry in kept_saves(game, leaving) if inside(entry, roots)]
-    result.trash = all(trash_available(path) for path in result.files + result.saves)
+    result.trash = trash_available(*result.files, *result.saves)
     return result
 
 
@@ -216,19 +218,23 @@ def _xdg_trash() -> Path | None:
     return Path(data) / 'Trash'
 
 
-def trash_available(path) -> bool:
-    """Can `path` go to a Recycle Bin or trash (else its deletion is final)?"""
-    path = Path(path)
+def trash_available(*paths) -> bool:
+    """Can all of `paths` go to a Recycle Bin or trash (else their deletion is final)?"""
     if sys.platform == 'win32':
         try:
-            return _windows_fixed_drive(path)
+            return all(_windows_fixed_drive(path) for path in paths)
         except OSError:
             return False
     if shutil.which('gio'):
-        return True
+        try:                # asked of the system: some drives (a tmpfs, a mount of the system) have no trash
+            answer = subprocess.run(['gio', 'info', '-a', 'access::can-trash', '--', *map(str, paths)],
+                                    capture_output=True, text=True, errors='replace', timeout=60)
+        except (OSError, subprocess.SubprocessError):
+            return False
+        return answer.returncode == 0 and answer.stdout.count('access::can-trash: TRUE') == len(paths)
     trash = _xdg_trash()
     try:
-        return trash is not None and os.stat(path).st_dev == os.stat(Path.home()).st_dev
+        return trash is not None and all(os.stat(path).st_dev == os.stat(Path.home()).st_dev for path in paths)
     except OSError:
         return False
 

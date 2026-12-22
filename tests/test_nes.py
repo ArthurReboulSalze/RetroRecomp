@@ -5,9 +5,10 @@ import unittest
 from unittest.mock import patch
 from zipfile import ZipFile
 
+from retrorecomp import nes
 from retrorecomp.batch import identify
 from retrorecomp.core import ConversionError, run, toolchain
-from retrorecomp.nes import _compare_references, _probe, _write_probe_scripts, read_nes_rom
+from retrorecomp.nes import _compare_references, _probe, _probe_routes, _write_probe_scripts, read_nes_rom
 from retrorecomp.nes_codegen import prepare_compiler
 from retrorecomp.nes_catalog import zapper_game
 from retrorecomp.metadata import game_metadata
@@ -226,6 +227,45 @@ class NesProfileTests(unittest.TestCase):
         self.assertEqual(delayed[-1], 'boot')
         self.assertEqual((self.root / 'validation.log').read_text(encoding='utf-8').split(), list(routes))
         self.assertEqual(list(self.root.glob('*-reference.log')), [])
+
+    def test_routes_side_by_side_learn_what_one_after_the_other_does(self):
+        executable = self.root / 'game.exe'
+        executable.write_bytes(b'fixture executable')
+        routes = ('boot', 'play_right', 'play_left')
+        learned = {'boot': '4k:0:8000 3', 'play_right': '4k:0:8010 2', 'play_left': '4k:1:9000 1'}
+
+        def learn(ram, workers):
+            """The seed, the rows and the runs of each route; `ram`: the route that finds code in RAM."""
+            seed, runs = self.root / 'seeds.trace', []
+            seed.write_text('4k:0:C000 1\n', encoding='ascii')
+
+            def simulate_game(command, **_kwargs):
+                command = [str(item) for item in command]
+                scenario = Path(command[command.index('--hash-out') + 1]).name.removesuffix('-native.hash')
+                runs.append(scenario)
+                Path(command[command.index('--hash-out') + 1]).write_bytes(b'state\n')
+                log = Path(command[command.index('--miss-log') + 1])
+                text = log.read_text(encoding='ascii')
+                # As the game's sweep at the end of a run: an instruction that follows from an entry already in the log.
+                followed = '# ram:0203:60\n' if scenario == 'play_left' and '# ram:0200:A9' in text else ''
+                log.write_text(text + learned[scenario] + '\n' + followed +
+                               ('# ram:0200:A9\n' if scenario == ram else ''), encoding='ascii')
+                return 'mode=native frames=1 cycles=100 native_cycles=100 (100.0%)'
+
+            with patch('retrorecomp.nes.run', side_effect=simulate_game), \
+                    patch('retrorecomp.core_budget.workers', return_value=workers):
+                rows = _probe_routes(executable, self.root, dict.fromkeys(routes), dict.fromkeys(routes, 1), seed,
+                                     differential=False)
+            self.assertEqual(list(self.root.glob('*-seeds.trace')), [])
+            return (nes._seed_sites(seed), nes.ram_sites(seed), rows), sorted(runs)
+
+        for ram in (None, 'boot', 'play_right', 'play_left'):
+            with self.subTest(ram=ram):
+                serial, once = learn(ram, 1)
+                beside, runs = learn(ram, 3)
+                self.assertEqual(beside, serial)
+                again = {'boot': ['play_left', 'play_right'], 'play_right': ['play_left']}.get(ram, [])
+                self.assertEqual((once, runs), (sorted(routes), sorted([*routes, *again])))
 
     def test_all_banks_have_native_entries_with_live_boundary_operands(self):
         engine = ROOT / '.deps/nesrecomp'

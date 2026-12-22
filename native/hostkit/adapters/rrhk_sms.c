@@ -37,7 +37,7 @@
 
 #ifndef _WIN32
 #include "embedded_icon.h"
-/* The shared window-icon routine of the kit asks for resource 101: the game's BMP icon. */
+/* The shared window-icon routine of the kit asks for resource 101: the game's icon. */
 const void *rr_resource(unsigned id, size_t *size) {
     if (id == 101 && rr_icon_size) { *size = rr_icon_size; return rr_icon_data; }
     *size = 0;
@@ -326,7 +326,9 @@ static void option_rows(int slot, RrhkOptionRows *rows) {
 static void help_rows(RrhkHelp *help) { rr_sprite_option_help(help); }
 
 
+#ifdef _WIN32
 static void window_icon(SDL_Window *window) { smsrecomp_set_window_icon(window); }
+#endif
 
 static void pause_text(const RrhkMenuCtx *ctx, int y, const char *text, int red, int green, int blue) {
     rr_menu_text(ctx->renderer, ctx->ox, ctx->oy, ctx->unit, 14, y, text, red, green, blue);
@@ -488,7 +490,10 @@ const RrhkMachine *rrhk_adapter(void) {
             .max_width = SMS_SCREEN_W, .max_height = SMS_SCREEN_H, .frame_seconds = 1.0 / 60.0,
             .pointer = sms_light_phaser ? RRHK_POINTER_PHASER : RRHK_POINTER_NONE,
             .own_audio = true, .driven = true, .host_pause = PAUSE + 1, .minimum_window = true,
-            .legacy_ini = L"SMSRecomp.ini", .window_icon = window_icon,
+            .legacy_ini = L"SMSRecomp.ini",
+#ifdef _WIN32
+            .window_icon = window_icon,
+#endif
             .pointer_keeps_player2 = true, .pointer_section = SECTION L".Pointer", .pointer_max = 5,
             .pointer_trigger_only = true,
             .save_failed_en = "Game states need the native banked backend", .save_failed_fr = "Etats : moteur natif par banques requis",

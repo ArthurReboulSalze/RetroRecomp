@@ -332,7 +332,7 @@ licenses/smsggrecomp.md
 licenses/snesrecomp.md
 licenses/superzazu-z80.md
 licenses/sys32-mame.md
-licenses/upx-5.3.0-src.tar.xz
+licenses/upx-5.3.1-src.tar.xz
 licenses/vamiga.md
 licenses/virtualc64.md
 licenses/x68000-machine.md
@@ -430,6 +430,7 @@ native/cdi_machine/cdi_steps.c
 native/cdi_machine/cdi_steps.h
 native/cdi_translate_checks.inc
 native/chd_sectors/chd_sectors.c
+native/cmake/build_common.cmake
 native/coleco_machine/coleco_glue.inc
 native/coleco_machine/coleco_headless.inc
 native/coleco_machine/coleco_machine.c
@@ -604,6 +605,7 @@ native/hostkit/shell/rrhk_events.c
 native/hostkit/shell/rrhk_fit.inc
 native/hostkit/shell/rrhk_flash.inc
 native/hostkit/shell/rrhk_help.inc
+native/hostkit/shell/rrhk_icon.inc
 native/hostkit/shell/rrhk_input.c
 native/hostkit/shell/rrhk_lcd_gbc.inc
 native/hostkit/shell/rrhk_lcd_sameboy.inc
@@ -2101,6 +2103,7 @@ tests/test_cps2_crypt.py
 tests/test_cps2_knowledge.py
 tests/test_credits.py
 tests/test_crt_looks.py
+tests/test_damaged_inputs.py
 tests/test_data_directory_guard.py
 tests/test_delivery_evidence.py
 tests/test_dense_tables.py
@@ -2478,6 +2481,7 @@ tests/test_validation.py
 tests/test_vector_groups_deviations.py
 tests/test_vulkan_picture.py
 tests/test_wide_digest.py
+tests/test_window_icon.py
 tests/test_window_notices.py
 tests/test_x68000_adpcm.py
 tests/test_x68000_availability.py

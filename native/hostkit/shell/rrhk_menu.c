@@ -18,6 +18,11 @@
 #include "hostkit/hostkit_internal.h"
 #include "hostkit/hostkit_session.h"
 
+/* The menu's pages: built small rather than fast by clang (nothing here is in a frame's work). */
+#ifdef __clang__
+#pragma clang attribute push(__attribute__((minsize)), apply_to = function)
+#endif
+
 void rrhk_menu_line(const RrhkMenuCtx *ctx, int y, const char *text) {
     rr_menu_text(ctx->renderer, ctx->ox, ctx->oy, ctx->unit, 14, y, text, RR_MENU_GOLD);
 }
@@ -911,3 +916,7 @@ int rrhk_gfx_icon(const char *name) {
     for (size_t i = 0; name && i < sizeof screen / sizeof screen[0]; ++i) if (!strcmp(name, screen[i])) return RR_ICON_ROW_DISPLAY;
     return RR_ICON_ROW_GENERIC;
 }
+
+#ifdef __clang__
+#pragma clang attribute pop
+#endif

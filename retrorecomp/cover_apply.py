@@ -2,12 +2,13 @@
 
 Arthur's rule: a game is never reconverted only for its cover. The cover of an export lives in two places: the Windows icon
 resource (RT_GROUP_ICON, what Explorer and the taskbar show) and, on Linux (and in the Master System / Game Gear player on
-both systems), a 256 x 256 BMP linked into the program for the window icon. Both are rewritten here, on a scratch copy:
+both systems), the 256 x 256 window icon linked into the program: packed
+(resources.window_icon, from 1.15.7) or a BMP (before). Both are rewritten here, on a scratch copy:
 
 1. the copy is unpacked (`upx -d`) when the published file was packed;
 2. the icon files are made by the conversion's own code (artwork.prepare_icon, with the game's own tags);
 3. Windows: the first icon group is replaced (scummvm_export.apply_icon, UpdateResource);
-4. the window-icon BMP is overwritten in place, same size, only where it is found by its exact signature AND its bytes are
+4. the window icon is overwritten in place, in its own format and room, only where it is found by its exact signature AND its bytes are
    the previous icon's (never a guess: two candidates, or one that is not the previous icon, and the game is skipped);
 5. the copy is packed again with the converter's own packing (packing.compact_windows / compact_linux, the same method,
    level and call filter) and tested by UPX;
@@ -95,8 +96,8 @@ def read_report(game) -> tuple[Path, dict]:
 
 
 def window_bitmap(png: bytes) -> bytes:
-    """The window icon as the conversion links it (resources.write_embedding, sega8_conversion.prepare_runtime): the 256-pixel square
-    in RGBA, saved as a BMP by the same library."""
+    """The window icon as the conversions before 1.15.7 linked it: the 256-pixel square in RGBA, saved as a BMP by the same
+    library."""
     with Image.open(BytesIO(png)) as image:
         buffer = BytesIO()
         image.convert('RGBA').save(buffer, format='BMP')
@@ -135,6 +136,53 @@ def replace_window_bitmap(data: bytearray, previous: bytes | None, new: bytes) -
         raise ApplyRefused('cover_apply_icon_ambiguous', f'{len(places)} window-icon candidates, {len(matching)} with the '
                                                          'previous icon')
     data[matching[0]:matching[0] + BMP_BYTES] = new
+    return 'replaced'
+
+
+def packed_icon_offsets(data: bytes) -> list[int]:
+    """Every place holding the header of a packed 256 x 256 window icon (resources.packed_icon)."""
+    from .resources import icon_header
+    header, found, at = icon_header(ICON_EDGE, ICON_EDGE), [], -1
+    while (at := data.find(header, at + 1)) >= 0:
+        found.append(at)
+    return found
+
+
+def _holds_packed_icon(data: bytes, at: int, planes: bytes) -> bool:
+    """Whether the room at `at` holds the picture of `planes` (resources.icon_planes) and zeros after it. The pixels are compared,
+    not the packed bytes: another version of liblzma may pack the same picture otherwise."""
+    import lzma
+    from .resources import ICON_FILTER, ICON_ROOM
+    room = data[at + 8:at + ICON_ROOM]
+    if len(room) != ICON_ROOM - 8:
+        return False
+    reader = lzma.LZMADecompressor(lzma.FORMAT_RAW, filters=[ICON_FILTER])
+    try:
+        return reader.decompress(room, len(planes) + 1) == planes and reader.eof and not reader.unused_data.strip(b'\0')
+    except lzma.LZMAError:
+        return False
+
+
+def replace_window_icon(data: bytearray, previous: bytes | None, new: bytes) -> str:
+    """Give an unpacked program the window icon `new` in place of `previous` (both the 256-pixel PNG), in the format it carries:
+    packed, or the BMP of an earlier export. The answers and the refusals are those of `replace_window_bitmap`."""
+    from .resources import ICON_ROOM, icon_planes, window_icon
+    places = packed_icon_offsets(bytes(data))
+    if not places:
+        return replace_window_bitmap(data, window_bitmap(previous) if previous else None, window_bitmap(new))
+    if previous is None:
+        raise ApplyRefused('cover_apply_previous_unknown')
+    with Image.open(BytesIO(new)) as image:
+        packed = window_icon(image)
+        if image.size != (ICON_EDGE, ICON_EDGE) or len(packed) != ICON_ROOM:
+            raise ApplyRefused('cover_apply_icon_shape')
+    with Image.open(BytesIO(previous)) as image:
+        planes = icon_planes(image)
+    matching = [at for at in places if _holds_packed_icon(bytes(data), at, planes)]
+    if len(places) != 1 or len(matching) != 1 or bitmap_offsets(bytes(data)):
+        raise ApplyRefused('cover_apply_icon_ambiguous', f'{len(places)} packed window-icon candidates, {len(matching)} with the '
+                                                         'previous icon')
+    data[matching[0]:matching[0] + ICON_ROOM] = packed
     return 'replaced'
 
 
@@ -580,7 +628,7 @@ def _apply(game, image, *, work, busy, start, emit) -> dict:
         if end is None or end < len(data):
             raise ApplyRefused('cover_apply_overlay')
         previous = previous_icon_png(game, report, published)
-        window = replace_window_bitmap(data, window_bitmap(previous) if previous else None, window_bitmap(square))
+        window = replace_window_icon(data, previous, square)
         staged.write_bytes(bytes(data))
         resource = 'none'
         if os.name == 'nt' and data[:2] == b'MZ':

@@ -4,7 +4,7 @@ import os
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from retrorecomp import toolchain
 
@@ -82,9 +82,12 @@ class ToolchainTests(unittest.TestCase):
         install_fake(self.tools)
         arguments = toolchain.cmake_arguments()
         self.assertIn('-DCMAKE_BUILD_TYPE=Release', arguments)
-        self.assertIn('-DCMAKE_EXE_LINKER_FLAGS=-static -s -Wl,--no-insert-timestamp', arguments)
+        self.assertIn('-DCMAKE_EXE_LINKER_FLAGS=-static -s -Wl,--no-insert-timestamp,--gc-sections', arguments)
         for name in ('CMAKE_C_COMPILER=', 'CMAKE_CXX_COMPILER=', 'CMAKE_RC_COMPILER=', 'CMAKE_MAKE_PROGRAM='):
             self.assertTrue(any(part.startswith('-D' + name) and ':' in part for part in arguments), name)
+        for flags in toolchain.SECTION_ARGUMENTS:
+            self.assertIn(flags, arguments)
+        self.assertFalse(any('CMAKE_PROJECT_INCLUDE' in part for part in arguments))      # Windows x64 needs its unwind tables
         self.assertNotIn('-A', arguments)
         self.assertEqual(toolchain.suffix(), '-llvm')
         self.assertEqual(toolchain.describe()['kind'], toolchain.LLVM)
@@ -140,6 +143,19 @@ class ToolchainTests(unittest.TestCase):
         ninja = configured('ninja', 'Ninja', compiler)
         toolchain.reset_incompatible_cache(['cmake', '-S', 'src', '-B', str(ninja), '-G', 'Visual Studio 17 2022', '-A', 'x64'])
         self.assertFalse(ninja.exists())
+
+
+@unittest.skipIf(os.name == 'nt', 'Linux build arguments')
+class LinuxArgumentsTests(unittest.TestCase):
+    def test_both_compilers_leave_out_what_nothing_refers_to(self):
+        for kind, linker in ((toolchain.ANVIL, '-Wl,--strip-all'), (toolchain.NATIVE, '-Wl,--gc-sections,--strip-all')):
+            with self.subTest(kind=kind), patch.object(toolchain, 'select', return_value=Mock(kind=kind)):
+                arguments = toolchain.cmake_arguments()
+                self.assertEqual([part for part in arguments if 'LINKER_FLAGS' in part], [f'-DCMAKE_EXE_LINKER_FLAGS={linker}'])
+                for flags in toolchain.SECTION_ARGUMENTS:
+                    self.assertIn(flags, arguments)
+                hook = next(part.split('=', 1)[1] for part in arguments if part.startswith('-DCMAKE_PROJECT_INCLUDE='))
+                self.assertTrue(Path(hook).is_file())
 
 
 class MovedSourceTests(unittest.TestCase):

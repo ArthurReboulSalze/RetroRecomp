@@ -127,7 +127,7 @@ def _unpack(executable: Path, scratch: Path) -> bytes:
     if os.name == 'nt':
         tool = ASSETS / 'assets/tools/upx.exe'
         if not tool.is_file() or _digest(tool.read_bytes()) != packing.UPX_SHA256:
-            raise RuntimeError('Bundled UPX 5.3.0 is missing or failed its integrity check.')
+            raise RuntimeError(f'Bundled UPX {packing.UPX_VERSION} is missing or failed its integrity check.')
     else:
         tool, private = packing._linux_tool(scratch)
     try:
@@ -397,6 +397,9 @@ def _psx_files(game, report: dict, directory: Path) -> Path | None:
             _room(directory, end - start)
             primary = directory / (stem + '.pbp')
             _copy(stream, start, end - start, primary)
+            for name, _, offsets, size, _ in held.files:
+                if name == 'disc1.sbi':         # its LibCrypt record, kept beside it (psx_pack)
+                    _copy(stream, offsets[0], size, primary.with_suffix('.sbi'))
             return primary if psx.read_input(primary).sha256 == game.identity else None
         sheets = [line.split(' ')[1] for line in held.lines if line]
         files = {name: (offsets[0], size) for name, _, offsets, size, _ in held.files}
@@ -406,7 +409,7 @@ def _psx_files(game, report: dict, directory: Path) -> Path | None:
             base = stem if len(sheets) == 1 else f'{stem} (Disc {number})'
             kind = sheet.rsplit('.', 1)[-1]
             for name, (offset, size) in files.items():
-                part = re.fullmatch(rf'disc{number}(?:-\d+\.bin|\.ccd|\.img|\.sub|\.cue)', name)
+                part = re.fullmatch(rf'disc{number}(?:-\d+\.bin|\.ccd|\.img|\.sub|\.cue|\.sbi)', name)
                 if part:
                     target = directory / (name if '-' in name else base + Path(name).suffix)
                     _copy(stream, offset, size, target)

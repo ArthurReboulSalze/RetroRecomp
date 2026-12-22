@@ -54,7 +54,7 @@ python3 -m venv .venv
 The game is an executable ELF, with its ROM, SDL2, menu font and notices embedded.
 It needs compatible Linux system/display/audio libraries, with no Python or
 compiler required to play. Validated Linux x86-64 game ELFs, X68000 games
-included, are packed with the bundled UPX 5.3.0, like Windows games (below).
+included, are packed with the bundled UPX 5.3.1, like Windows games (below).
 The converter supports manual GitHub updates. `--credits` prints the game notices. Settings,
 quick states and shutdown-only fallback hints use `datas` beside the game.
 Source usage exports to `Export/Games/<console>`.
@@ -288,17 +288,17 @@ fixed input, else the plain build is exported with the reason (`retrorecomp/nes_
 
 The packaged converter includes Python. Generated games include their runtime
 and SDL2 and do not need a development environment to play.
-The converter bundles UPX 5.3.0 and compacts each validated game executable
+The converter bundles UPX 5.3.1 and compacts each validated game executable
 before replacing the previous export, then has UPX test it. On Windows
 (`assets/tools/upx.exe`, `-9 --compress-resources=0 --compress-icons=0`; `--lzma` from 1.6.7 to 1.8.x) every
 machine is packed; resources stay readable. On Linux x86-64
 (`assets/tools/upx-amd64_linux`, `-9`) every machine is packed too, the X68000
 included. Both
-binaries are the unmodified official builds of the v5.3.0 release, checked by
+binaries are the unmodified official builds of the v5.3.1 release, checked by
 SHA-256 before each use (`retrorecomp/packing.py`): the Linux one is `upx` from
-`upx-5.3.0-amd64_linux.tar.xz` (archive
-`79cea8a50b6fa102d10c7b79a419cd77dead3cc2d78661de2dc5e5815dc505c1`, binary
-`39bbf81cb4c56ce3e2e13a1755a31ec4970e33f061db8e214e9fac59354fc9aa`). Each
+`upx-5.3.1-amd64_linux.tar.xz` (archive
+`a559745c9de96101f77cab4a71c396556181b748fcade73e51cc5a6268dcecad`, binary
+`8cdbad936829094c42bec43270e94449e2e45c0dea9b263bb539b23fe63af1e1`). Each
 converter carries only its own packer. Neo Geo and CPS-1 replay their routes
 on the packed executable; the other machines validate the build before packing.
 UPX restores the same program in memory at start-up: Linux games still find
@@ -426,7 +426,7 @@ Gear game converted by the commit before and by this change are identical files.
 **A compressed copy that fails its replay is published unpacked (1.6.7).** Every conversion replays a compressed copy
 of the build on all its routes against the fresh reference (gate G5, `retrorecomp/delivery_evidence.py`). On Linux one
 X68000 game builds and runs unpacked and `upx -t` passes, but the compressed copy stopped at start (SIGTRAP, exit
-133) at `-9`, `-1` and `--lzma` (a bug of UPX 5.3.0's 64-bit Linux stub, upx/upx#18967, for about 0.27 % of builds, by where the executable segment ends: see [KNOWN_FAILURES.md](KNOWN_FAILURES.md)), and the replay refused the whole conversion. When the replay of a copy that really
+133) at `-9`, `-1` and `--lzma` (a bug of UPX 5.3.0's 64-bit Linux stub, upx/upx#18967, for about 0.27 % of builds, by where the executable segment ends; fixed in UPX 5.3.1, bundled since 1.15.7), and the replay refused the whole conversion. When the replay of a copy that really
 was compressed fails (the replay raises, or the comparison does not hold), the compressed copy is kept aside
 (`<file>.upx-failed`), the build exactly as built and validated takes its place, the conversion log says "the compressed
 copy failed its replay on this system (...); replaying the unpacked build instead", and every route is replayed again on
@@ -435,7 +435,7 @@ compressed copy is put back and replayed once more on the first route that faile
 - If it fails again, the conversion goes on with the unpacked file (that route is replayed once more on it, so that its
   outputs are the build's) and `packed_reference_match` is true for the file actually delivered. The build is then
   registered with `packing.refuse_compression`, so the publication leaves the same build unpacked (UPX would pack it into
-  the same failing file), and the report says `packing.packed` false with the notice "The compressed copy (UPX 5.3.0) did
+  the same failing file), and the report says `packing.packed` false with the notice "The compressed copy (UPX 5.3.1) did
   not replay correctly on this system, twice (...). It is published unpacked, exactly as built and validated: a larger
   file, the same program." as `packing.unpacked_reason`.
 - If it passes, the first failure was not reproducible (a loaded host, a race): the first error is raised with a note and
@@ -588,12 +588,11 @@ compiler made and gives it back only when every input is the same:
   preprocessed text of its file, the options that shape code, the compiler's bytes and, when there is one, the
   profile's bytes. A header that changes always changes the key; a definition the file does not use (the version
   label every game carries, the title) does not, so a new release recompiles `retro_menu.c` and the files it changed.
-  The project's folder is in the preprocessed text, so two folders never share an object. The X68000 and the Nintendo 64
-  build in folders named after a stamp that includes the host's inputs (`x68000_conversion`, `n64_conversion`): an
-  upgrade whose host changed moves their folder and finds none of their objects (measured on the X68000: 60 of 188
-  compiles hit). Mapping the folder away in the compiler's arguments would change the games' bytes and make builds with
-  and without the cache differ; naming those folders by the game-side inputs instead is the clean way, left to those
-  machines' own changes.
+  Two games share the object of the same file (`CCACHE_BASEDIR`, the `.build` folder, since 1.15.7): the paths ccache hashes
+  and gives the compiler are relative to the game's folder. What is shared is the player shell above all, on the machines that
+  compile it without a profile of the game: the Super Nintendo and the Mega Drive compile everything with the game's own
+  profile, and find none of another game's objects. The published games had the same bytes with the cache and without it (NES,
+  Master System and two Super Nintendo games, 22 December 2026, Linux).
 - **Compiler profiles** of the Mega Drive and the Super Nintendo (`console16_optimization`): the profile a training
   run measured is kept under the key of the game-side files it was measured on (`profile_key`: the project's sources,
   cartridge and CMake file without the version, title and job count, the host kit and the host files left out, the
@@ -752,7 +751,7 @@ python tools/prepare_publication.py --source .build/publication/repository --exe
 ```
 
 The EXE contains the converter and its legal notices. The matching
-[UPX 5.3.0 source archive](https://github.com/ArthurReboulSalze/RetroRecomp/blob/3846c13bf21575ecb9dbaecead2943f72403e5c9/licenses/upx-5.3.0-src.tar.xz)
+[UPX 5.3.1 source archive](https://github.com/upx/upx/releases/download/v5.3.1/upx-5.3.1-src.tar.xz)
 stays in the public repository. Link it clearly beside the EXE on every
 download page. No loose license files are needed beside the local EXE.
 Keep source staging and

@@ -57,6 +57,16 @@ class PrivateData(unittest.TestCase):
         self.assertIn('/frame/12', clean)
         self.assertIn('<path>/file.bin', clean, 'the file name of an unknown path helps and stays')
 
+    def test_a_folder_name_with_a_space_leaves_nothing_behind(self):
+        for path in ('D:\\Jean Dupont\\Mes jeux\\Zelda.zip', '\\\\nas2\\Jean Dupont\\Mes jeux\\Zelda.zip',
+                     '/mnt/Jean Dupont/Mes jeux/Zelda.zip', "/mnt/Jean Dupont/l'autre jeu/Zelda.zip"):
+            for quote in ('', '"'):
+                clean = online.scrub(f'cannot read {quote}{path}{quote}: no such file')
+                self.assertEqual(clean, f'cannot read {quote}<path>/Zelda.zip{quote}: no such file')
+        for path in ("/mnt/Jean v1.2 d'Arc/G.zip", "D:\\Jean v1.2 d'Arc\\G.zip"):      # an apostrophe inside, the same quote around
+            self.assertEqual(online.scrub(f"cannot read '{path}': no such file"), "cannot read '<path>/G.zip': no such file")
+        self.assertEqual(online.scrub('/mnt/a.c and /mnt/b.c failed'), '<path>/a.c and <path>/b.c failed')
+
     def test_nested_data_is_scrubbed_in_values_and_keys(self):
         data = {'rom': {'name': 'Mario (USA).sfc', 'path': f'{ROMS}\\Mario.sfc'},
                 'checks': [{'log': f'{HOME}\\x', 'frames': 3600, 'ok': True, 'none': None}],

@@ -147,11 +147,14 @@ def merge(cards: list[tuple[str, bytes, float]]) -> Merged | None:
             if held is not None and when <= held[1]:
                 left.append((name, save.name, 'an older copy of a save the new card holds'))
                 continue
+            trial = bytearray(card)             # the older copy leaves only when the newer one fits
             if held is not None:
-                _remove(card, save.name)
-                taken = [entry for entry in taken if entry[1] != save.name]
-                left.append((held[0], save.name, 'an older copy of a save the new card holds'))
-            if _put(card, save):
+                _remove(trial, save.name)
+            if _put(trial, save):
+                card = trial
+                if held is not None:
+                    taken = [entry for entry in taken if entry[1] != save.name]
+                    left.append((held[0], save.name, 'an older copy of a save the new card holds'))
                 owner[save.name] = (name, when, save.data)
                 taken.append((name, save.name))
             else:

@@ -303,11 +303,19 @@ static void renderer_ready(RrhkRun *r) {
     rrhk_sync.vrr_renderer = info.name && !strcmp(info.name, "direct3d12");
 }
 
+/* On Linux the window opens hidden and is shown once it is ready (open_run): for OpenGL SDL destroys the window it was given and makes
+ * another, and the player saw the first one flash. Direct3D keeps the window. */
+#ifdef __linux__
+#define RRHK_OPENING_WINDOW SDL_WINDOW_HIDDEN
+#else
+#define RRHK_OPENING_WINDOW 0
+#endif
+
 /* The window, a renderer and the picture's texture on the current video driver; false (all destroyed) when one is missing. */
 static bool open_picture(RrhkRun *r, const RrhkMachine *m, int open_w, int open_h, const RrhkOpenTry *t) {
     r->win = SDL_CreateWindow(r->caption, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
         open_w, open_h, SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI |
-        (r->test_frames ? SDL_WINDOW_HIDDEN : 0));
+        (r->test_frames ? SDL_WINDOW_HIDDEN : RRHK_OPENING_WINDOW));
     if (!r->win) {
         fprintf(stderr, "[host] video driver %s: no window (SDL: %s)\n", video_driver(), SDL_GetError());
         return false;
@@ -318,7 +326,7 @@ static bool open_picture(RrhkRun *r, const RrhkMachine *m, int open_w, int open_
         if (size && sscanf(size, "%dx%d", &w, &h) == 2 && w > 0 && h > 0) SDL_SetWindowSize(r->win, w, h);
         rrhk_window_kit_resize(true);       /* D63: the opening; the window takes the picture's shape at its first frames */
     }
-    if (m->window_icon) m->window_icon(r->win); else rr_set_window_icon(r->win);
+    if (m->window_icon) m->window_icon(r->win);
     if (m->minimum_window) SDL_SetWindowMinimumSize(r->win, m->display_width(), m->raster_height());
     restore_window();
     if (rrhk.fullscreen && SDL_SetWindowFullscreen(r->win, SDL_WINDOW_FULLSCREEN_DESKTOP) != 0) rrhk.fullscreen = 0;
@@ -350,6 +358,59 @@ static const char *retry_driver(const char *first, const RrhkOpenTry *t) {
     return !strcmp(first, "wayland") && display && display[0] ? "x11" : NULL;
 }
 
+/* SDL's search for the pads. On Linux it reads every input device through udev several times (about 0.1 s) and needs nothing of the
+ * window, the graphics card or the sound device, nor they of it: it runs beside their opening, and is waited for before anything
+ * asks for a pad. Elsewhere SDL_Init did it: on Windows SDL ties it to the thread that reads the events.
+ *
+ * What the two sides share in SDL 2.32 (read in its sources, and run under ThreadSanitizer with X11 and Wayland, OpenGL and software):
+ * - the event queue, its watchers and the pads themselves have SDL's own locks; errors are each thread's own;
+ * - the subsystem counts: video is started before the search and sound before or after it, so only the search changes the events' and pads'.
+ *   When another video driver is tried (open_picture_any), the search is waited for first;
+ * - the list of hints has no lock. Only the search adds entries while it runs (pads_begin makes the one a window would add). The window's
+ *   and the sound's threads read the list meanwhile: SDL fills an entry before it puts it at the head, so a reader finds the old head or a
+ *   whole entry. That holds where writes are seen in their order, as on x86-64; another processor searches in SDL_Init, as before.
+ * A hint set, or a subsystem started, between pads_begin and pads_ready must keep to this. */
+#if defined(__linux__) && defined(__x86_64__)
+static SDL_Thread *pad_search;
+static int pad_search_failed;
+static int SDLCALL search_pads(void *unused) {
+    (void)unused;
+    if (SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER) == 0) return 0;
+    fprintf(stderr, "[host] SDL: %s\n", SDL_GetError());       /* the error is this thread's own */
+    return -1;
+}
+static void SDLCALL hint_entry(void *data, const char *name, const char *before, const char *now) {
+    (void)data; (void)name; (void)before; (void)now;
+}
+static bool pads_begin(void) {
+    /* The one entry a (Wayland) window adds to the hints, made now: see above. */
+    SDL_AddHintCallback(SDL_HINT_VIDEO_EGL_ALLOW_TRANSPARENCY, hint_entry, NULL);
+    SDL_DelHintCallback(SDL_HINT_VIDEO_EGL_ALLOW_TRANSPARENCY, hint_entry, NULL);
+    pad_search_failed = 0;
+    pad_search = SDL_CreateThread(search_pads, "pads", NULL);
+    return pad_search || search_pads(NULL) == 0;
+}
+static bool pads_ready(void) {
+    if (pad_search) SDL_WaitThread(pad_search, &pad_search_failed);
+    pad_search = NULL;
+    return !pad_search_failed;
+}
+#define RRHK_INIT_PADS 0
+#else
+static bool pads_begin(void) { return true; }
+static bool pads_ready(void) { return true; }
+#define RRHK_INIT_PADS SDL_INIT_GAMECONTROLLER
+#endif
+
+/* Built small rather than fast by clang, as the menu is: none of it is in a frame's work. */
+#ifdef __clang__
+#pragma clang attribute push(__attribute__((minsize)), apply_to = function)
+#endif
+#include "rrhk_icon.inc"          /* the window's icon where the program carries it itself */
+#ifdef __clang__
+#pragma clang attribute pop
+#endif
+
 static bool open_picture_any(RrhkRun *r, const RrhkMachine *m, int open_w, int open_h) {
     RrhkOpenTry t = {r->test_frames ? getenv("RETRORECOMP_HOST_TEST_RENDERER_FAIL") : NULL,
                      r->test_frames ? getenv("RETRORECOMP_HOST_TEST_RETRY_DRIVER") : NULL, true};
@@ -363,6 +424,7 @@ static bool open_picture_any(RrhkRun *r, const RrhkMachine *m, int open_w, int o
     if (retry) {
         fprintf(stderr, "[host] no picture with the video driver %s: trying %s once\n", first, retry);
         t.first = false;
+        pads_ready();       /* the driver changes with nothing else running; a failed search is said by its own line */
         SDL_QuitSubSystem(SDL_INIT_VIDEO);
         SDL_SetHintWithPriority(SDL_HINT_VIDEODRIVER, retry, SDL_HINT_OVERRIDE);
         if (SDL_InitSubSystem(SDL_INIT_VIDEO) != 0)
@@ -374,7 +436,13 @@ static bool open_picture_any(RrhkRun *r, const RrhkMachine *m, int open_w, int o
     return false;
 }
 
+#ifdef __clang__
+#pragma clang attribute push(__attribute__((minsize)), apply_to = function)
+#endif
 #include "rrhk_script.inc"
+#ifdef __clang__
+#pragma clang attribute pop
+#endif
 
 static void resume_open(RrhkRun *r);      /* rrhk_resume.inc: « Resume last session » */
 
@@ -405,7 +473,7 @@ static bool open_run(const RrhkMachine *m, const char *title, int scale) {
 #endif
     /* A driven machine that opens its own sound device (Master System, Game Gear) starts no audio subsystem; one that plays
      * through the kit's ring (Game Boy) does, with the timer. */
-    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER |
+    if (SDL_Init(SDL_INIT_VIDEO | RRHK_INIT_PADS |
                  (m->driven && m->own_audio ? SDL_INIT_TIMER : SDL_INIT_AUDIO | (m->driven ? SDL_INIT_TIMER : 0))) != 0) {
         fprintf(stderr, "[host] SDL: %s\n", SDL_GetError());
         return false;
@@ -450,11 +518,15 @@ static bool open_run(const RrhkMachine *m, const char *title, int scale) {
     snprintf(r->caption, sizeof(r->caption), "%s | %s", title, m->native_caption ? m->native_caption : "Native code");
     int open_w, open_h;
     opening_size(m, scale, &open_w, &open_h);
-    if (!open_picture_any(r, m, open_w, open_h)) return false;
+    if (!pads_begin()) return false;
+    icon_begin();
+    if (!open_picture_any(r, m, open_w, open_h)) { icon_give(NULL); pads_ready(); return false; }
+    icon_give(r->win);
     r->upscaled = (uint32_t *)malloc(m->max_width * 2 * m->max_height * 2 * sizeof(uint32_t));
     r->upscaled_pixels = (size_t)m->max_width * 2 * m->max_height * 2;
     if (!r->upscaled) {
         fprintf(stderr, "[host] cannot open the game's picture: no memory for the scaled picture\n");
+        pads_ready();
         SDL_DestroyTexture(r->tex); SDL_DestroyRenderer(r->ren); SDL_DestroyWindow(r->win);
         r->tex = NULL; r->ren = NULL; r->win = NULL;
         return false;
@@ -466,7 +538,9 @@ static bool open_run(const RrhkMachine *m, const char *title, int scale) {
      * the player chose; one that opens it later (Master System, Game Gear) asks rrhk_audio_device() itself. */
     if (m->sound_ready) m->sound_ready();
     if (m->own_audio && !m->driven && m->audio_reopen && rrhk_audio_device()) m->audio_reopen();
+    const bool pads = pads_ready();
     rrhk_open_pads();
+    if (!r->test_frames) SDL_ShowWindow(r->win);      /* does nothing to a window already shown */
     r->frequency = SDL_GetPerformanceFrequency();
     r->next = SDL_GetPerformanceCounter();
     r->test_started = r->next;
@@ -504,7 +578,7 @@ static bool open_run(const RrhkMachine *m, const char *title, int scale) {
     screen_rate = read_screen_rate();
     if (!r->test_frames && !start_shown) { start_shown = true; start_until = start_help ? SDL_GetTicks64() + 4500 : 0; }
     /* Multiplayer: only when the converter started this game in a session (hostkit_session.h); alone, nothing happens. */
-    if (!rrhk_session_open(r)) { close_run(r); return false; }
+    if (!pads || !rrhk_session_open(r)) { close_run(r); return false; }
     resume_open(r);           /* after the session: never in a match */
     return true;
 }
@@ -529,10 +603,22 @@ void rrhk_main_settings_reload(void) {
     if (resume.offered && resume.key[0]) resume.on = rr_ini_int(L"Resume", resume.key, 0, rrhk.read_file) == 1;
     rewind_reload();                   /* D53: this game's own settings or the shared ones (D36) */
 }
+#ifdef __clang__
+#pragma clang attribute push(__attribute__((minsize)), apply_to = function)
+#endif
 #include "rrhk_shot.inc"          /* D43: screenshots */
+#ifdef __clang__
+#pragma clang attribute pop
+#endif
 #include "rrhk_rewind.inc"        /* D53: rewind */
 #include "rrhk_refresh.inc"       /* D54: the screen's rate in full screen */
+#ifdef __clang__
+#pragma clang attribute push(__attribute__((minsize)), apply_to = function)
+#endif
 #include "rrhk_saves.inc"         /* the save menu: slots with their pictures, undo and redo (the first F2 tile) */
+#ifdef __clang__
+#pragma clang attribute pop
+#endif
 
 /* A computer's fast loading shows few pictures: a sign that moves tells it from a game that hangs. */
 static void fast_sign(RrhkRun *r, int ox, int oy, int unit, int y, Uint64 now) {
