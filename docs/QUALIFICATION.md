@@ -2091,15 +2091,15 @@ measures stay apart; nothing here says hardware fidelity, whole games or latency
 | Gate | Commodore 64 | Evidence | What is missing |
 |---|---|---|---|
 | G1 Status | Y | Profile `supported`, README, this matrix and [COMMODORE_64.md](COMMODORE_64.md) agree | |
-| G2 Report | Y | The common report (main 6510 by its counts; the VIC-II and the SID as devices); every final row holds the drive's 6502 count (`drive_interpreted_opcodes`) | The drive's 6502 has no entry of its own in the common view |
-| G3 Native code | Y | Every interpreted instruction is counted on every final scenario; on the route that taught nothing the panel's game code is 98.41 % (Archon) to 99.98 % native | The count comes from a table of shapes; the drive's 6502 is interpreted |
+| G2 Report | Y | The common report (the main 6510 and, since 22 December 2026, the drive's 6502 as a second processor, each by its counts; the VIC-II and the SID as devices) | |
+| G3 Native code | Y | Every interpreted instruction is counted on every final scenario; on the route that taught nothing the panel's game code is 98.41 % (Archon) to 99.98 % native (16 December 2026). Since 22 December 2026 the drive's 6502 and the interrupt entries of both processors run on generated code too; the drive is counted apart (`drive_native_percent`) | The count comes from a table of shapes; 19 opcodes stay on the interpreter, counted; the panel's percentages were not taken again |
 | G4 CPU check | Y | Every conversion compares the native game with the reference (Peddle) on picture, sound, RAM, the drive's RAM and the registers of every frame | Peddle is the reference, not a real chip |
 | G5 Delivered file | Y | The compressed executable is replayed against the reference on both routes | |
 | G6 States | Y | A fresh process goes on from a quick state as the run that saved it (every conversion); old, cut and damaged states are refused, a missing one creates nothing | |
 | G7 Saves | P | An authored program writes a count to its disk; a second and a third process read it back and add to it; the player's images are never written | No real game was seen saving |
 | G8 Liveness | Y | Every report holds it; the main route's picture must move | |
 | G9 Route depth | P | The routes start the program and play a stick and keys; several reach play, others stay on a title, a trainer or a menu; the owner played seven games | No authored route per game |
-| G10 CPU vectors | Y | 2,370,000 SingleStepTests 6502 cases (237 opcodes), 0 differences; the generated code against Peddle with random RDY, IRQ and NMI, 0 differences; an independent core agrees | The Lorenz suite was not run; where the machine follows Peddle rather than the vectors the page says so |
+| G10 CPU vectors | Y | 2,370,000 SingleStepTests 6502 cases (237 opcodes), 0 differences; the generated code against Peddle with random RDY, IRQ and NMI, 0 differences; an independent core agrees; the drive's generated 6502 against Peddle, its whole state compared at random stops, 0 differences | The Lorenz suite was not run; where the machine follows Peddle rather than the vectors the page says so |
 | G11 Hardware proof | P | VirtualC64's own model of the machine and the drive | No comparison with another emulator or with hardware for a named behaviour |
 | G12 Panel | Y | Nine games above; five risk cases in `tools/campaign-risk-cases.json` | |
 | G13 Cross-OS | Y | Bomb Jack, IK+, Turrican II and Maniac Mansion converted at the standard level on Debian 13 (WSL) and on Windows: the frame-by-frame traces of both routes are identical (8 of 8), as the table of shapes of Bomb Jack was before; a two-player match gives the same start on both | Play by hand on Linux was not done |
