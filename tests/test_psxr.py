@@ -485,6 +485,14 @@ class OurWindow(unittest.TestCase):
                 exe.write_bytes(b'')
                 self.assertRaises(core.StopRequested, psxr_conversion.run_window, exe, Path(folder) / 'run', 100, '', 0)
 
+    def test_the_checked_console_is_watched_without_the_engine_s_sampler(self):
+        """The sampler moves the moments at which the devices are looked at, so the console with it is not the one a player gets."""
+        with tempfile.TemporaryDirectory() as folder, patch.object(psxr_conversion.subprocess, 'Popen', side_effect=InterruptedError) as started:
+            self.assertRaises(InterruptedError, psxr_conversion.run_route, Path('game.exe'), Path(folder), Path('bios'), Path(folder) / 'run', 60, '', 0,
+                              environment={'PSX_BIOS_HLE': '0'})
+        given = started.call_args.kwargs['env']
+        self.assertEqual((given['PSX_GCP_PERIOD'], given['PSX_BIOS_HLE'], given['SDL_VIDEODRIVER']), ('0', '0', 'dummy'))
+
     def test_the_played_game_must_do_what_the_checked_one_did(self):
         one = {blank: (str(blank * 9), '0', f'ram{blank}', 'sound', 'picture') for blank in (60, 120, 180, 240)}
         idle = {**one, 180: ('1620', '0', 'other', 'sound', 'picture')}

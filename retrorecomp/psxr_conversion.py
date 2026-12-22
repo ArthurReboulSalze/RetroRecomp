@@ -40,6 +40,9 @@ INTRODUCTION_FRAMES = 1200       # by then the BIOS has started the game (frame 
 NOTICES_RC = 'notices.rc'
 CONVERTER = 'RR_PSXR_CONVERTER'  # to a hidden game, the process it ends with: this converter (psxr_main.c, `watch_converter`)
 INTERNAL_RESOLUTION = '1x'
+# The engine's sampler of guest time, which its diagnostics start, cuts the intervals between two looks at the devices (psx_cycles.c), so the
+# console it watches is not quite the one a player gets: Tomba!'s RAM and count parted at blank 3120 of a start through the introduction.
+NO_SAMPLER = {'PSX_GCP_PERIOD': '0'}
 QUIET = {'SDL_VIDEODRIVER': 'dummy', 'SDL_AUDIODRIVER': 'dummy', 'SDL_JOYSTICK_HIDAPI': '0', 'SDL_JOYSTICK_RAWINPUT': '0',
          'SDL_XINPUT_ENABLED': '0', 'SDL_JOYSTICK_WGI': '0', 'SDL_DIRECTINPUT_ENABLED': '0'}
 HIDDEN = subprocess.CREATE_NO_WINDOW | subprocess.BELOW_NORMAL_PRIORITY_CLASS if os.name == 'nt' else 0
@@ -401,7 +404,7 @@ def run_route(executable: Path, project: Path, bios: Path, folder: Path, frames:
     port = free_port()
     environment = {**os.environ, **QUIET, **frame_limit(2 * frames + 3600), CONVERTER: str(os.getpid()), 'PSX_HEADLESS': '1', 'PSX_DEBUG_SERVER': '1',
                    'PSX_X_DEBUG_PAUSE': '1', 'RR_PSXR_TRACE': str((folder / 'trace.txt').resolve()), 'PSX_INTERNAL_RESOLUTION': INTERNAL_RESOLUTION,
-                   **(environment or {})}
+                   **NO_SAMPLER, **(environment or {})}
     first, segments = route_segments(script, frames, skipped)
     if len(segments) >= STEP_LIMIT:
         raise ConversionError('PSXRecomp: the route has more presses than the engine takes.')

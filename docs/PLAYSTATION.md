@@ -462,7 +462,8 @@ are given to our file when it is compiled (`retrorecomp/psxr_window.py`). It is 
 the engine's diagnostics and no window; the game a player opens is built in the engine's release mode, without its debug server and its
 diagnostic rings, and a conversion stops if the build says otherwise (`psxr_engine.check_player_build`). A conversion plays the same route in both and stops unless
 both did the same, by a digest of the RAM at every frame, of every picture and of every sample of sound, and by their instruction counts
-(`same_console`); it also says by which frame the route's presses changed the run, or that this was not shown (the quick scan level plays no
+(`same_console`). The engine's sampler of guest time is off in the checked one: it moves the moments at which the devices are looked
+at. The report also says by which frame the route's presses changed the run, or that this was not shown (the quick scan level plays no
 route without a press to compare with). Not there yet: the disc and the BIOS packed with the game,
 quick states, multiplayer, several discs, light guns, graphics options and the card of port 2.
 
