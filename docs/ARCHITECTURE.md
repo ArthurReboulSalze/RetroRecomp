@@ -359,9 +359,10 @@ filename; a running game is replaced after it exits. Converter observations and
 settings stay outside the public repository.
 If conversion reports were deleted, generated EXEs can recover their ownership
 from the runtime's brand and unique embedded ROM SHA256. Regeneration keeps the
-plain game filename and removes the duplicates the converter named itself
-(`Title (2).exe`); unrelated files and other ROM revisions are preserved. Any
-other EXE of the same ROM (`Title - Copy.exe`) is the player's copy: it stays,
+plain game filename and removes the former export a conversion's own report of
+the ROM names (a title that changed); unrelated files and other ROM revisions
+are preserved. Any other EXE of the same ROM (`Title - Copy.exe`, or the
+`Title (2).exe` Explorer pastes) is the player's copy: it stays,
 unless the answer is « Remove » to the window's question before the conversion
 (`retrorecomp/player_copies.py`).
 

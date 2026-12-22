@@ -3,10 +3,10 @@
 Until 1.15.6 a conversion deleted every other exe of the same ROM in its games folder, the player's copies included. Arthur's rule
 (22 December 2026):
 
-- the exes the converter named itself keep being retired without a word: `Title (2).exe` and the oldest `<slug>-<sha12>` names
-  (`converter_duplicate`). A label's name (`Title (De)`) is the converter's when it is the exe being kept; beside another it is taken
-  for the player's: nothing is deleted on a doubt;
-- the window asks about the others once, before the first conversion of a line (`offered`, `beside`): « Keep them » or « Remove them »;
+- an exe that a real report of this ROM names (not one the scan rebuilt) is the converter's own former export and keeps being retired
+  without a word (`former_export`): a game whose title changed leaves no twin. Any other is the player's, whatever its name: Explorer
+  calls a pasted copy `Title (2).exe` too, so a name proves nothing;
+- the window asks about the player's once, before the first conversion of a line (`offered`, `beside`): « Keep them » or « Remove them »;
 - a copy goes only when the player said so, once its game is converted and in place, and once it is proved as « Delete game » proves an
   exe: inside the output folders, and an export of that ROM by its own bytes; for that machine too, when its end names one (`settle`). No
   answer (Escape, the command line, a row that joins a running line) keeps them all. Saves, reports and settings stay. There is no Recycle Bin and no remembered choice;
@@ -21,12 +21,10 @@ from collections import defaultdict
 import os
 from pathlib import Path
 import queue
-import re
 import sys
 import threading
 import time
 
-LAST_NUMBER = 99                # `Title (2)` to `Title (99)`: a higher number is more likely a year or the player's own
 READ_SECONDS = 3.0              # the most the question waits for exes that no list knows yet
 READERS = 8                     # exes read at once for it
 OPEN_SECONDS = 2.0              # and for opening the copies found, once those are read
@@ -42,19 +40,10 @@ def place(path) -> str:
     return os.path.normcase(os.path.abspath(str(path)))
 
 
-def converter_duplicate(name: str, titles, identity: str) -> bool:
-    """Whether the converter gave this name itself to one more exe of the game: `Title (n)` for one of `titles` (its title, and its
-    title with its edition's label), n from 2, or the oldest `<slug>-<sha12>`."""
-    from .core import executable_name
-    suffix = r'\.exe' if os.name == 'nt' else ''
-    flags = re.IGNORECASE if os.name == 'nt' else 0
-    slug = re.fullmatch('[A-Za-z0-9_]+-([0-9a-f]{12})' + suffix, name, flags)
-    if slug is not None and _fold(slug[1]) == identity[:12]:
-        return True
-    number = re.search(r' \(([1-9][0-9]?)\)' + suffix + r'\Z', name, flags)
-    if number is None or not 2 <= int(number[1]) <= LAST_NUMBER:
-        return False
-    return any(_fold(name) == _fold(executable_name(title, suffix=f' ({number[1]})')) for title in titles)
+def former_export(name: str, reports) -> bool:
+    """Whether the exe `name` is one the converter made of this game, by the game's `reports` (report_folders.Entry): a conversion's own
+    report names it."""
+    return any(not report.rebuilt and _fold(report.executable) == _fold(name) for report in reports)
 
 
 def _may_be_a_game(name: str) -> bool:
@@ -286,9 +275,11 @@ def offered(items, output: Path, rows, *, options: dict | None = None, seconds: 
         export_title = titles.get((system, identity)) or item.title
         base, plain = executable_name(export_title), executable_name(item.title)
         # An exe that is gone but that a report still names gives its name to the conversion all the same (batch._OutputNames).
-        reports = [] if base in names else report_folders.entries_of(folder.folder, identity, listing=folder.listing)
+        if list(names) == [base]:
+            continue
+        reports = report_folders.entries_of(folder.folder, identity, listing=folder.listing)
         kept = kept_name({*names, *(entry.executable for entry in reports)}, base, plain)
-        others = [name for name in names if name != kept and not converter_duplicate(name, (item.title, export_title), identity)]
+        others = [name for name in names if name != kept and not former_export(name, reports)]
         if not others:
             continue
         if kept is None and not _converts(folder.folder, item, names, reports):
@@ -350,16 +341,20 @@ def _converts(folder: Path, item, names, entries) -> bool:
 
 def beside(games, rows, *, seconds: float = READ_SECONDS, read: bool = True) -> tuple[dict, int]:
     """({game.key: the player's copies beside it}, the exes left unread) for games of the library (compiled_games.Game) about to be
-    reconverted: each keeps the exe it has, so its copies are the others. Neither an exe reconverted too, nor one the converter named,
-    the game's plain title included, is a copy. `read` False: from what is known, no folder is opened (the log after a conversion)."""
+    reconverted: each keeps the exe it has, so its copies are the others. Neither an exe reconverted too, nor one a real report names, nor
+    the game's plain title, is a copy. `read` False: from what is known, no folder is opened (the log after a conversion)."""
     from .batch import _foreign_binary
     from .core import executable_name
+    from . import report_folders
     chosen = {game.key for game in games}
     deadline, folders, found, copies = time.monotonic() + seconds, {}, {}, []
-    listed = defaultdict(list)
+    listed, reported = defaultdict(list), defaultdict(list)
     if not read:
         for row in rows:
-            listed[(row.system, row.identity, os.path.dirname(row.key))].append(os.path.basename(row.executable))
+            name, where = os.path.basename(row.executable), (row.system, row.identity, os.path.dirname(row.key))
+            listed[where].append(name)
+            if row.report:
+                reported[where].append(report_folders.Entry(Path(row.report), row.identity, name, row.rebuilt))
     for game in games:
         parent = Path(game.executable).parent
         if read:
@@ -368,9 +363,12 @@ def beside(games, rows, *, seconds: float = READ_SECONDS, read: bool = True) -> 
                 folders[where] = Folder(parent, game.system, rows, deadline)
             names = folders[where].names.get(game.identity, ())
         else:
-            names = listed.get((game.system, game.identity, os.path.dirname(game.key)), ())
-        others = [name for name in names if place(parent / name) not in chosen
-                  and _fold(name) != _fold(executable_name(game.title)) and not converter_duplicate(name, (game.title,), game.identity)]
+            known = (game.system, game.identity, os.path.dirname(game.key))
+            names = listed.get(known, ())
+        others = [name for name in names if place(parent / name) not in chosen and _fold(name) != _fold(executable_name(game.title))]
+        if others:
+            reports = report_folders.entries_of(parent, game.identity, listing=folders[where].listing) if read else reported[known]
+            others = [name for name in others if not former_export(name, reports)]
         if read:
             found[game.key] = []
             copies += [(folders[where], name, os.path.basename(game.executable), game.identity, game.title, game.key)

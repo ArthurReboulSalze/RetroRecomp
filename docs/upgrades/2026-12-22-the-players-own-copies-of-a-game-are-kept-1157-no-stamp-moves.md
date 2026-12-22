@@ -12,7 +12,7 @@ included (« Sonic - Copy.exe », « Sonic for Tom.exe »).
   and a copy that runs or is locked stays. The log has one line for every copy, kept or removed, and why.
 - **Without an answer every copy stays:** the command line, a reconversion started from the front-end or for multiplayer, a game added while
   others are being converted.
-- **The names the converter gives itself are still cleaned without a question:** « Title (2).exe » and the oldest « title-1a2b3c4d5e6f.exe ».
-  « Title (De).exe » or « Title (version B).exe » beside the game's executable is taken for the player's.
-- An executable under an older title of its game now counts as a copy too: it was replaced without a word before.
+- **An executable that a conversion's own report of this ROM names is the converter's former export** (a game whose title changed) and is still
+  replaced without a question; any other executable of the ROM is taken for the player's, « Title (2).exe » included (the name Explorer
+  gives a pasted copy).
 - **What moves:** no stamp (`player_copies.py` and `ui_bridge_copies.py` judge and ask, they put nothing into a game).

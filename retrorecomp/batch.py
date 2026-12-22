@@ -475,10 +475,10 @@ class _OutputNames:
         return same_source(item, previous.name, self.sources.get((previous.name.casefold(), item.sha256)))
 
     def reserve(self, item: BatchItem, export_title: str | None = None, replacing=None) -> tuple[Path, list[Path]]:
-        """The exe's name and the earlier exes of the same game it replaces: those the converter named itself (player_copies; the
+        """The exe's name and the earlier exes of the same game it replaces: those a real report names (player_copies.former_export; the
         others are `copies`). `replacing` (earlier_exports.Earlier): an export of a part of this game whose name the row's « Replace »
         takes, when the game has no export of its own yet."""
-        from .player_copies import converter_duplicate
+        from .player_copies import former_export
         base = executable_name(export_title or item.title)
         own_names = [path.name for path, identity in self.original if identity == item.sha256]
         plain = executable_name(item.title)
@@ -499,8 +499,7 @@ class _OutputNames:
                 suffix += 1
             target = self.output / candidate
         self.reserved[target.name.casefold()] = item.sha256
-        previous = [path for path in self.others(item, target)
-                    if converter_duplicate(path.name, (item.title, export_title or item.title), item.sha256)]
+        previous = [path for path in self.others(item, target) if former_export(path.name, self.reports.get(item.sha256, ()))]
         return target, previous
 
     def others(self, item: BatchItem, target: Path) -> list[Path]:

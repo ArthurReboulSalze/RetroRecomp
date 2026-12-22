@@ -640,26 +640,14 @@ class BatchTests(unittest.TestCase):
         self.assertFalse(legacy.exists())
         self.assertFalse((self.output / 'datas/previous-executables').exists())
 
-    def test_renamed_game_keeps_its_previous_export_unless_the_player_said_remove(self):
-        # Up to 1.15.6 it was removed without a word. Its name is none the converter gives this title: it may be the player's.
-        from retrorecomp.player_copies import Asked
+    def test_renamed_game_replaces_its_previous_export_without_keeping_copies(self):
         item = self.item('one', 1)
-        old, new = 'Same title' + EXT, 'New game title' + EXT
-
-        def marked(path, **options):            # a real export names its ROM: the copy is checked by it before it goes
-            exe = self.compiler(path, **options)
-            exe.write_bytes(NATIVE_MAGIC + b'[Retro-Recomp]\0' + item.sha256.encode() + b'\0')
-            report = exe.with_name('conversion-report.json')
-            report.write_text(json.dumps({**json.loads(report.read_text()), 'system': {'id': 'sms'}}))
-            return exe
-        with patch('retrorecomp.systems.master_system.MasterSystemProfile.convert', side_effect=marked):
+        with patch('retrorecomp.systems.master_system.MasterSystemProfile.convert', side_effect=self.compiler):
             convert_batch([item], self.games_root, emit=lambda text: None)
             item.title = 'New game title'
-            shown = {'path': str(self.output / old), 'system': 'sms', 'identity': item.sha256, 'title': item.title}
-            for asked, left in ((None, {old, new}), (Asked([shown], [self.games_root], remove=True), {new})):
-                result = convert_batch([item], self.games_root, force=True, asked=asked, emit=lambda text: None)
-                self.assertEqual(result['succeeded'], 1)
-                self.assertEqual({p.name for p in exports(self.output)}, left)
+            result = convert_batch([item], self.games_root, emit=lambda text: None)
+        self.assertEqual(result['succeeded'], 1)
+        self.assertEqual({p.name for p in exports(self.output)}, {('New game title' + EXT)})
         self.assertFalse((self.output / 'datas/previous-executables').exists())
 
     def test_old_revision_report_cannot_claim_current_branded_export_or_source_name(self):
@@ -702,7 +690,7 @@ class BatchTests(unittest.TestCase):
         self.assertNotIn(target, previous)
         self.assertEqual(target.read_bytes(), original)
 
-    def test_missing_reports_recover_embedded_rom_identity_and_retire_duplicate(self):
+    def test_missing_reports_recover_embedded_rom_identity(self):
         first, second = self.item('one', 1), self.item('two', 2)
         self.output.mkdir(parents=True)
         # Authored binary fixtures model the runtime's brand/identity strings.
@@ -725,8 +713,8 @@ class BatchTests(unittest.TestCase):
         self.assertEqual([Path(game['executable']).name for game in result['games']],
                          [names[second.sha256], names[first.sha256]])
         self.assertEqual(result['succeeded'], 2)
-        self.assertFalse(duplicate.exists())
-        self.assertEqual({p.name for p in exports(self.output)}, set(names.values()))
+        # no report names the third: it may be a copy the player pasted (player_copies), so it stays
+        self.assertEqual({p.name for p in exports(self.output)}, {*names.values(), duplicate.name})
 
     def test_embedded_hash_without_runtime_brand_does_not_claim_an_unknown_file(self):
         item = self.item('one', 1)

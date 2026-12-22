@@ -1,6 +1,6 @@
 //! « Other copies of these games »: before a line starts, the exes the player made of games it converts again (`Sonic - Copy.exe`),
 //! asked about once (Arthur, 22 December 2026). Keep them or remove them, for this line only: what joins it is not asked about, and
-//! no answer keeps them. The exes the converter named itself are replaced without a question. The converter finds the copies and does
+//! no answer keeps them. An exe a conversion's own report names is replaced without a question. The converter finds the copies and does
 //! what is answered (ui_bridge_copies.py, player_copies.py); this file asks, then lets the conversion go on.
 //!
 //! A press of Convert or Reconvert always ends in its conversion: closing the card, or another message that takes its place, is « Keep »,
