@@ -3,6 +3,7 @@ part of the Bridge replaces another's method. No game is started and nothing is 
 from __future__ import annotations
 
 import ast
+import re
 import tempfile
 import threading
 import time
@@ -11,9 +12,10 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from retrorecomp import firmware_search, firmware_store, game_profiles, game_removal, ui_bridge
+from retrorecomp import firmware_search, firmware_store, game_logs, game_profiles, game_removal, ui_bridge
 from retrorecomp.compiled_games import Game
 from retrorecomp.i18n import tr
+from retrorecomp.platforms import target_id
 from tests.bridge_host import bridge
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -69,6 +71,61 @@ class Profiles(unittest.TestCase):
             for node in ast.walk(tree):
                 if isinstance(node, ast.Call) and getattr(node.func, 'attr', '') == 'Popen' and 'path' in ast.unparse(node.args[0]):
                     self.assertIn('env', [keyword.arg for keyword in node.keywords], f'{name}:{node.lineno}')
+
+
+class StartLine(unittest.TestCase):
+    """datas/logs/bridge.log says where the time of each start went (players' reports F-D1 and F-D6: a freeze before the game)."""
+
+    def play(self, folder, started=None, line=None):
+        """op_play on a game that is not started, on a clock that gives each step its own length; (the log's text, the events)."""
+        log = Path(folder) / 'bridge.log'
+        channel = Mock()
+        owner = host(channel=channel, played_memory=Mock(), op_games_refresh=Mock())
+        owner.game = lambda key: Game(str(Path(folder) / 'My Games' / 'One Game.exe'), 'sms', 'a' * 64, 'One',
+                                      target=target_id())
+        clock = [100.0]
+
+        def step(seconds, answer=None):
+            def run(*arguments, **named):
+                clock[0] += seconds
+                return answer
+            return run
+        process = Mock(poll=Mock(return_value=0))
+        ended = threading.Event()
+        owner.op_games_refresh.side_effect = lambda keys: ended.set()
+        with patch('retrorecomp.ui_bridge_games.time', Mock(wraps=time, perf_counter=lambda: clock[0])), \
+                patch('retrorecomp.game_logs.bridge_log_path', return_value=log), \
+                patch('retrorecomp.device_settings.share_devices', side_effect=step(1.25)), \
+                patch.object(game_profiles, 'launch_environment', side_effect=step(0.030, {})), \
+                patch('retrorecomp.game_logs.new_game_log', side_effect=step(0.012)), \
+                patch('retrorecomp.ui_bridge_games.subprocess.Popen', side_effect=started or step(4.5, process)), \
+                patch('retrorecomp.ui_bridge_games.append_bridge_log', side_effect=line, wraps=game_logs.append_bridge_log):
+            try:
+                self.assertEqual(owner.op_play('k'), {'started': True})
+                self.assertTrue(ended.wait(10))
+            finally:
+                text = log.read_text(encoding='utf-8') if log.is_file() else ''
+        return text, channel.event.call_args_list
+
+    def test_a_start_leaves_one_line_with_its_three_times(self):
+        with tempfile.TemporaryDirectory() as folder:
+            text, events = self.play(folder)
+        self.assertRegex(text, r'\A\d{4}-\d\d-\d\d \d\d:\d\d:\d\d \[game start\] One Game\.exe: shared devices 1250 ms, '
+                               r'custom settings and logs 42 ms, process creation 4500 ms\n\Z')
+        self.assertNotIn('My Games', text)              # the file's name, never the player's folders
+        self.assertEqual([event.args[0] for event in events], ['played'])   # and nothing in the log panel
+
+    def test_a_line_that_cannot_be_written_never_loses_the_end_of_the_game(self):
+        with tempfile.TemporaryDirectory() as folder, patch('retrorecomp.ui_bridge_games.swallowed') as told:
+            text, events = self.play(folder, line=RuntimeError('no folder'))
+        self.assertEqual((text, [event.args[0] for event in events]), ('', ['played']))
+        told.assert_called_once()
+
+    def test_a_game_that_does_not_start_leaves_no_line(self):
+        with tempfile.TemporaryDirectory() as folder:
+            with self.assertRaisesRegex(ValueError, re.escape(tr('game_launch_failed', 'en'))):
+                self.play(folder, started=OSError('refused'))
+            self.assertFalse((Path(folder) / 'bridge.log').exists())
 
 
 class Removal(unittest.TestCase):

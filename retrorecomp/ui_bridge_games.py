@@ -22,7 +22,7 @@ from . import box_art_cache, core_budget, game_names, run_priority
 from .compiled_games import Game, base_key, default_roots, folder_system, folders_changed, gone, refresh, refresh_changed, scan
 from .cover_requests import CoverApplier, CoverRefused, CoverRequests, box_art_missing, image_bytes, read_cover, \
     saved_card_cover
-from .game_logs import swallowed
+from .game_logs import append_bridge_log, swallowed
 from .i18n import english_of
 from .path_profiles import STABLE_SHARED
 from .paths import data_directory
@@ -39,6 +39,15 @@ THUMBNAIL_BOUND = 512           # the card's picture and the box-art window's ar
 # the line calls back, `counts` included, reads `line` without it). It is never held together with QUEUE_LOCK.
 LINE_LOCK = threading.RLock()
 APPLY_RETRY = 1.5               # an image given while a line runs is looked at again after this (gui_covers.APPLY_RETRY_MS)
+
+
+def start_line(executable, devices: float, settings: float, process: float) -> str:
+    """The line of datas/logs/bridge.log that says where the time of a game's start went, in milliseconds (a player's « the game
+    freezes a moment before it starts »): `devices`, the other consoles' settings files read (device_settings.share_devices);
+    `settings`, the game's custom settings and its new log, the old ones tidied; `process`, its creation by the system. The game's
+    file name only, never its folder."""
+    return (f'{time.strftime("%Y-%m-%d %H:%M:%S")} [game start] {Path(executable).name}: shared devices {devices * 1000:.0f} ms, '
+            f'custom settings and logs {settings * 1000:.0f} ms, process creation {process * 1000:.0f} ms')
 
 
 def background(method):
@@ -392,14 +401,18 @@ class GamesServices(CoverApplier):
         from . import device_settings, game_profiles
         from .game_logs import new_game_log
         path = Path(game.executable)
+        asked = time.perf_counter()
         try:
             device_settings.share_devices(game.executable)
+            shared = time.perf_counter()
             environment = game_profiles.launch_environment(game)
             log = new_game_log(path)
             output = open(log, 'wb') if log is not None else subprocess.DEVNULL
+            ready = time.perf_counter()
             try:
                 process = subprocess.Popen([str(path)], cwd=path.parent, stdout=output, stderr=subprocess.STDOUT,
                                            env=environment, creationflags=run_priority.player_flags())
+                created = time.perf_counter()
             finally:
                 if log is not None:
                     output.close()
@@ -412,6 +425,10 @@ class GamesServices(CoverApplier):
             swallowed('last played', error)
 
         def watch():
+            try:                            # from this worker: the start never waits for its own line
+                append_bridge_log(start_line(path, shared - asked, ready - shared, created - ready))
+            except Exception as error:      # the line is lost, never the « played » the window waits for
+                swallowed('game start line', error)
             process.wait()
             self.channel.event('played', key=game.key)
             self.op_games_refresh([game.key])
