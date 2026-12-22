@@ -1105,12 +1105,8 @@ impl App {
                 self.ui.mp.editing = Some(edit);
             }
             Hit::Bar(area) => {
-                // a click on the bar jumps there
-                if let Some((room, content)) = self.ui.mp.extent.get(&area).copied() {
-                    let share = (y - room.y) as f32 / room.h.max(1) as f32;
-                    let first = (share * (content - room.h).max(0) as f32) as i32;
-                    self.ui.mp.scroll.insert(area, first);
-                }
+                self.mouse = (x, y);
+                self.bar_pressed(crate::bars::Whose::Multi(area));
             }
             _ => {
                 self.ui.mp.editing = None;

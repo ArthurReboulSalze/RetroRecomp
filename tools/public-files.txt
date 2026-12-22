@@ -205,6 +205,7 @@ gui/src/account_app.rs
 gui/src/app.rs
 gui/src/band.rs
 gui/src/band_motion.rs
+gui/src/bars.rs
 gui/src/board.rs
 gui/src/bridge.rs
 gui/src/columns.rs

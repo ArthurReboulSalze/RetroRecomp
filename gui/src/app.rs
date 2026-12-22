@@ -134,6 +134,8 @@ pub(crate) enum Drag {
     OptionSlider(usize, usize),
     GamesThumb(i32),
     BoardThumb(i32),
+    /// The bar of a card or of the multiplayer window, and how far under its thumb's top it is held (bars.rs).
+    Bar(crate::bars::Whose, i32),
     WallThumb(i32),
     /// The front-end's covers or its strip of consoles, held and dragged (wall_app.rs).
     WallGrab(crate::wall_app::Grab),
@@ -1524,8 +1526,10 @@ impl App {
                     Action::OpenRomFolder => row.path.clone(),
                     _ => row.result.get("executable").str().to_string(),
                 });
-                if let Some(folder) = row.as_deref().and_then(|file| std::path::Path::new(file).parent()) {
-                    crate::local::open_folder(folder);
+                match row.as_deref().map(std::path::Path::new) {
+                    Some(file) if matches!(action, Action::OpenRomFolder) => crate::local::show_file(file),
+                    Some(file) => file.parent().into_iter().for_each(crate::local::open_folder),
+                    None => {}
                 }
             }
             Action::OpenConversionLog => {
@@ -1824,7 +1828,7 @@ impl App {
 
     // --- the pointer ------------------------------------------------------------------------------------------------------
 
-    fn pointer_moved(&mut self, x: i32, y: i32) {
+    pub(crate) fn pointer_moved(&mut self, x: i32, y: i32) {
         self.mouse = (x, y);
         if let Some(Drag::Grip(held)) = self.drag {
             self.drag = Some(Drag::Grip(self.grip_moved(held, x, y)));
@@ -1868,6 +1872,10 @@ impl App {
                 Drag::GamesThumb(grab) => {
                     let grab = *grab;
                     self.games_thumb(grab, y);
+                }
+                Drag::Bar(whose, grab) => {
+                    let (whose, grab) = (*whose, *grab);
+                    self.bar_moved(whose, grab);
                 }
                 Drag::BoardThumb(grab) => {
                     let grab = *grab;
@@ -2036,6 +2044,10 @@ impl App {
         let (x, y) = self.mouse;
         self.ui.tooltip = None;
         self.hover_since = None;
+        if button == MouseButton::Left && self.card_bar_pressed() {
+            self.redraw();
+            return;
+        }
         if let Some(overlay) = &mut self.ui.overlay {
             let outcome = match (overlay, button) {
                 (Overlay::Menu(menu), MouseButton::Left) => menu.click(x, y),

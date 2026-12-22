@@ -4,9 +4,10 @@
 //! chose (`Action::Sheet`).
 
 use crate::app::Action;
+use crate::bars::Bar;
 use crate::gfx::Rect;
 use crate::overlay::{Choice, Outcome};
-use crate::paint::{thumb, Look, Paint, State};
+use crate::paint::{Look, Paint, State};
 use std::time::{Duration, Instant};
 use winit::keyboard::{Key, NamedKey};
 
@@ -82,7 +83,7 @@ pub struct Sheet {
     pub escape: Action,
     pub need: Need,
     pub focus: usize,
-    first: usize,
+    pub(crate) first: usize,
     shown: usize,
     hover: Option<Hit>,
     rows_rect: Rect,
@@ -327,6 +328,11 @@ impl Sheet {
         widths
     }
 
+    /// Its scrollbar (bars.rs), None when every row shows.
+    pub fn bar(&self) -> Option<Bar> {
+        Bar::new(self.bar, self.first, self.shown, self.rows.len())
+    }
+
     fn hit(&self, x: i32, y: i32) -> Option<Hit> {
         if let Some(index) = self.button_rects.iter().position(|rect| rect.contains(x, y)) {
             return Some(Hit::Button(index));
@@ -373,15 +379,6 @@ impl Sheet {
                 }
                 Outcome::Redraw
             }
-            Some(Hit::Bar) => {
-                let (top, h) = thumb(self.bar, self.first as f32, self.shown as f32, self.rows.len() as f32);
-                if y < top {
-                    self.wheel(self.shown as i32);
-                } else if y >= top + h {
-                    self.wheel(-(self.shown as i32));
-                }
-                Outcome::Redraw
-            }
             Some(Hit::Row(index)) => {
                 if let Some(tick) = &mut self.rows[index].tick {
                     *tick = !*tick;
@@ -399,7 +396,7 @@ impl Sheet {
                 Outcome::Redraw
             }
             None if !self.frame.is_empty() && !self.frame.contains(x, y) => Outcome::Act(self.escape.clone()),
-            None => Outcome::Nothing,
+            _ => Outcome::Nothing,
         }
     }
 
