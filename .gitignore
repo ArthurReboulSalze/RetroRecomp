@@ -75,6 +75,10 @@ docs/*
 !docs/COMPILED_GAMES.md
 !docs/UPGRADES.md
 !docs/UPGRADES_HISTORY.md
+!docs/upgrades/
+docs/upgrades/*
+!docs/upgrades/README.md
+!docs/upgrades/[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]-*.md
 !docs/UPGRADES_HISTORY_OLDER.md
 !docs/UPSTREAMS.md
 !docs/BUILDING.md

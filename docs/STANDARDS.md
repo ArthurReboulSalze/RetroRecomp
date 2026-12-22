@@ -41,6 +41,7 @@ yet. How the pipeline works today is described in [ARCHITECTURE.md](ARCHITECTURE
    [UPGRADES.md](UPGRADES.md#roles).
 5. **Stamps hash explicit lists, never what is on disk.** A fingerprint, ABI key
    or SDK stamp names its files: the manifest in `retrorecomp/stamp_inputs.py`
+   (and `retrorecomp/machine_inputs/` for what one machine owns alone)
    lists every module and file with the machines that own it; a file that is
    not listed is ignored, a listed one that is missing is an error. Text inputs
    are hashed with normalised line ends and pinned to LF in `.gitattributes`.

@@ -1,0 +1,37 @@
+"""The stamp inputs that Sega Saturn alone owns (machine_inputs/__init__.py)."""
+
+INPUTS = {
+    # The Sega Saturn (in development).
+    ('saturn',): (
+        'retrorecomp.saturn',
+        'retrorecomp.saturn_bios',
+        'retrorecomp.saturn_build',
+        'retrorecomp.saturn_conversion',
+        'retrorecomp.saturn_disc',
+        'retrorecomp.saturn_engine',
+        'retrorecomp.saturn_guns',
+        'retrorecomp.saturn_files',
+        'retrorecomp.saturn_learned',
+        'retrorecomp.saturn_split',
+        'retrorecomp.saturn_title',
+        'native/saturn_machine/patches/01-word-lanes.patch',
+        'native/saturn_machine/patches/02-sh2-dma.patch',
+        'native/saturn_machine/patches/03-machine-state.patch',
+        'native/saturn_machine/patches/04-converter.patch',
+        'native/saturn_machine/patches/05-sh2-core-word-lanes.patch',
+        'native/saturn_machine/patches/06-boot-video-state.patch',
+        'native/saturn_machine/patches/07-vdp1-list.patch',
+        'native/saturn_machine/patches/08-scu-bus-wait.patch',
+        'native/saturn_machine/patches/09-vdp1-late-change.patch',
+        'native/saturn_machine/patches/10-vdp1-time-and-manual-dma.patch',
+        'native/saturn_machine/patches/11-learn-programs.patch',
+        'native/saturn_machine/patches/12-picture-bands.patch',
+        'native/saturn_machine/patches/13-longer-evidence.patch',
+        'native/saturn_machine/patches/14-cheaper-episodes.patch',
+        'native/saturn_machine/patches/17-slice-at-event.patch',
+        'native/saturn_machine/saturn_game.c',
+        'native/saturn_machine/saturn_host.c',
+        'native/saturn_machine/saturn_bands.c',
+        'native/saturn_machine/saturn_host.h',
+    ),
+}

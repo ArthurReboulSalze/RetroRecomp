@@ -1,0 +1,39 @@
+"""The stamp inputs that Sony PlayStation alone owns (machine_inputs/__init__.py)."""
+
+INPUTS = {
+    # The Sony PlayStation (experimental, docs/PLAYSTATION.md): its disc and BIOS readers, its input module, the pack of the disc,
+    # the preparation of the pinned Beetle PSX machine, the session that drives it and the machine's notices.
+    ('psx',): (
+        'native/hostkit/words/psx.inc',         # its adapter's own game-menu words (tools/build_languages.word_file)
+        'native/psx_machine/CMakeLists.txt',
+        'native/psx_machine/psx_main.c',
+        'native/psx_machine/psx_observe.c',
+        'native/psx_machine/psx_reference.c',
+        'native/psx_machine/psx_session.c',
+        'native/psx_machine/psx_session.h',
+        # the resource layout of the Vulkan renderer's prebuilt shaders, in place of upstream's SPIRV-Cross (Apache-2.0)
+        'native/psx_machine/psx_spirv_reflect.c',
+        # HDR switched off for the Vulkan renderer (its upstream transform and tables are not compiled)
+        'native/psx_machine/psx_hdr_none.c',
+        # the one helper that sets an unusable save file aside (the memory card here); cart_save.c, the Atari ST and the
+        # X68000 move to it in a later release, with identical results, and join its owners then
+        'native/save_set_aside.c',
+        'native/save_set_aside.h',
+        'retrorecomp.psx',
+        'retrorecomp.psx_beetle',
+        'retrorecomp.psx_bios',
+        'retrorecomp.psx_build',
+        'retrorecomp.psx_conversion',
+        # the damaged copies of a quick state on console16_state.c's envelope (RR16ST1); the PC Engine, the Mega-CD and the CD-i join
+        # when their stamps may move (they carry copies of the same list)
+        'retrorecomp.console16_states',
+        'retrorecomp.psx_native',
+        'retrorecomp.psx_knowledge',
+        'retrorecomp.psx_pack',
+        # the light gun of each port for the games that read one (a reviewed table by serial)
+        'retrorecomp.psx_guns',
+        # static candidates of the disc's code (trial of 28 November 2026; no conversion calls it yet)
+        'retrorecomp.psx_static',
+        # the converter's CHD reader (libchdr, the PC Engine CD's pin): a CHD's sectors for the game key and the disc pack
+    ),
+}
