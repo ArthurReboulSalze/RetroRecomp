@@ -838,8 +838,8 @@ fn paint_button(ui: &Ui, p: &mut Paint, btn: Btn, rect: Rect) {
         let top = rect.y + (rect.h - picture_h - p.px(4.0) - line) / 2;
         let time = ui.convert_play.filter(|(played, _)| *played == btn && enabled)
             .map_or(1.0, |(_, since)| (since.elapsed().as_secs_f64() / crate::band_motion::PLAY.as_secs_f64()).min(1.0));
-        let picture = crate::band::button_picture(icon, size, time, enabled, p);
-        p.c.image(&picture, cx - picture.width as i32 / 2, top);
+        let (picture, room) = crate::band::button_picture(icon, size, time, enabled, p);
+        p.c.image(&picture, cx - picture.width as i32 / 2, top - room);
         let ink = if enabled { pal.text } else { pal.disabled };
         p.text_centred(Rect::new(rect.x + p.px(4.0), top + picture_h + p.px(4.0), rect.w - p.px(8.0), line), &word, style, ink);
     } else {
