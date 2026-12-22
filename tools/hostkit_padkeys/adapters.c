@@ -475,10 +475,13 @@ static void fkeys(Uint8 *held, const uint8_t *unused) {
     held[SDL_SCANCODE_F3] = 0; key_event(SDL_KEYUP, SDL_SCANCODE_F3, KMOD_NONE); frame(0, 0);
 }
 #ifdef PADKEYS_ATARIST
+#define s_pad_mouse x_pad_mouse            /* the names its checks were written with, before the Amiga shared the code (rrhk_pad_mouse.inc) */
+#define s_pad_mode_load x_pad_mode_load
 #include "atarist_pad_mouse.inc"
 #endif
 #ifdef PADKEYS_AMIGA
 #include "amiga_match_mouse.inc"
+#include "amiga_pad_mouse.inc"
 #endif
 static int check(Uint8 *held) {
     const RrhkMachine *m = rrhk_adapter();
@@ -547,7 +550,7 @@ static int check(Uint8 *held) {
     }
 #if defined(PADKEYS_AMIGA)
     /* a mouse game, its mouse captured: the left click stays the mouse's while Button A holds a key, and the click types nothing */
-    mouse_game = mouse_grab = true;
+    x_pad_mouse = mouse_game = mouse_grab = true;
     map_one(0, RRC_BUTTON_A, SDL_SCANCODE_A);
     harness_buttons = SDL_BUTTON_LMASK;
     if (x_action_held(0, RRC_BUTTON_A)) { fprintf(stderr, "FAIL the click is Button A, which holds a key\n"); ++failures; }
@@ -556,7 +559,7 @@ static int check(Uint8 *held) {
     for (int k = 0; k < 128; ++k) if (given[k]) { fprintf(stderr, "FAIL the click types\n"); ++failures; }
     map_one(0, RRC_BUTTON_A, 0);
     if (!x_action_held(0, RRC_BUTTON_A)) { fprintf(stderr, "FAIL without a key the click is Button A\n"); ++failures; }
-    harness_buttons = 0; mouse_game = mouse_grab = false;
+    harness_buttons = 0; x_pad_mouse = mouse_game = mouse_grab = false;
     frame(0, 0);
 #endif
 #if defined(PADKEYS_CD32)
@@ -637,6 +640,7 @@ static int check(Uint8 *held) {
 #endif
 #ifdef PADKEYS_AMIGA
     match_mouse_checks();
+    pad_mouse_checks();
 #endif
     fkeys(held, rest);
     /* not with the focus elsewhere nor in a menu */
@@ -674,7 +678,7 @@ int main(int argc, char **argv) {
     Uint8 *held = (Uint8 *)SDL_GetKeyboardState(NULL);
     int result = 3;
     if (argc > 2 && !strcmp(argv[1], "shot")) result = shot(argv[2]);
-#ifdef PADKEYS_ATARIST
+#if defined PADKEYS_ATARIST || defined PADKEYS_AMIGA
     else if (argc > 4 && !strcmp(argv[1], "pad-page")) result = pad_page(argv[2], atoi(argv[3]), atoi(argv[4]));
 #endif
     else if (argc > 1 && !strcmp(argv[1], "trace")) result = trace(held);

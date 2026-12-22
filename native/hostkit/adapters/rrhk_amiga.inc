@@ -4,7 +4,7 @@
  * variables that rrhk_computer.inc reads. What the computers share (the guest keyboard and its Ctrl+Alt chords, the captured
  * mouse, the mouse-game profile, the function keys, the rows of the F1 page, the window preferences) comes from
  * rrhk_computer.inc, unchanged; what is the Amiga's stays here: the joystick of port 2, port 1 (the mouse, or the second player's
- * joystick: a_port1_*), the raw key codes, the picture and the sound of the session. Guest state is never filtered. */
+ * joystick: a_port1_*), which device player 1's pad is (rrhk_pad_mouse.inc), the raw key codes, the picture and the sound of the session. Guest state is never filtered. */
 #include "hostkit/hostkit.h"
 #include "hostkit/hostkit_session.h"
 #include "retro_menu.h"
@@ -75,6 +75,7 @@ static const RrhkAction a_cd32_actions[A_CD32_ACTIONS] = {
 #define RRC_HELP_MOUSE 1
 #define RRC_HELP_DISKS 0   /* a WHDLoad install has no disk to change: the keys do nothing here, the help lists none */
 #include "hostkit/adapters/rrhk_computer.inc"
+#include "hostkit/adapters/rrhk_pad_mouse.inc"   /* player 1's pad as the mouse */
 
 /* The Amiga raw key code of an SDL scancode (US layout positions), 0xFF: none. */
 static uint8_t a_raw_key(SDL_Scancode k) {
@@ -166,7 +167,15 @@ static void a_help_rows(RrhkHelp *help) { x_help_rows(help); rrhk_help_note(help
 static const char *const a_port1_values[3] = {"Auto (last used)", "Mouse", "Pad 2"};
 static void a_pad_port1_set(int value) { a_set_port1_mode(value, true); }
 static int a_pad_port1_icon(void) { return a_port1_device() ? RR_ICON_ROW_PORT_JOYSTICK : RR_ICON_ROW_PORT_MOUSE; }
-static const RrhkPadRow a_pad_rows[1] = {{2, "Mouse port", 3, a_port1_values, a_port1_mode, a_pad_port1_set, a_pad_port1_icon}};
+/* The row "Acts as" at the top of player 1's gamepad page: its pad is the joystick of port 2 or the mouse (rrhk_pad_mouse.inc). A port 1 kept
+ * on "Pad 2" would never read that mouse: choosing Mouse puts the port back to the device used last. A CD32 install has no such row: as the
+ * mouse its pad would lose the CD32's other buttons, Play included. */
+static void a_pad_mode_set(int mode) {
+   if (mode && a_port1_choice == RR_AMIGA_PORT1_JOYSTICK) a_set_port1_mode(RR_AMIGA_PORT1_FOLLOW, true);
+   x_pad_mode_set(mode);
+}
+static const RrhkPadRow a_pad_rows[2] = {{2, "Mouse port", 3, a_port1_values, a_port1_mode, a_pad_port1_set, a_pad_port1_icon},
+                                         {1, "Acts as", 2, x_pad_modes, x_pad_mode, a_pad_mode_set, x_pad_mode_icon}};      /* not on a CD32 install */
 
 /* The CPU's speed, the player's option (HOST_KIT D14's one exception, the owner's decision of 15 November 2026): Normal (the model's
  * own clock, the default), x2 or x4, as an accelerator card gave. The row on F2's options page cycles it; the choice is kept per game in
@@ -269,7 +278,8 @@ static void a_session_port1(unsigned bits2) {
 
 /* The guest's inputs of this frame from the kit's pad words, the keyboard and the mouse. In a multiplayer session, from the frame's
  * words and the host's keys alone, whatever this window's focus or menus (they are the same on every seat): the two joysticks, the
- * keys the host types (session ABI 9), else Start as the guest's Return; the mouse of the frame (session ABI 10, player_mouse). */
+ * keys the host types (session ABI 9), else Start as the guest's Return; the mouse of the frame (session ABI 10, player_mouse). Never this
+ * PC's own "Acts as": a pad that is the mouse says it in the frame's pointer (x_pad_run_mouse). */
 static void a_inputs(void) {
    uint8_t held[128];
    unsigned bits = 0, bits2 = 0;
@@ -277,11 +287,12 @@ static void a_inputs(void) {
    int left = 0, right = 0, dx = 0, dy = 0;
    SDL_Keymod mod = SDL_GetModState();
    memset(held, 0, sizeof held);
+   mouse_game = x_pad_is_mouse();
    player_poll();
    if (rrhk_session_active()) {
       a_keyboard(held, mod);
       if (!guest_keyboard && !cd32_pad && (pad & A_BIT(A_START))) held[0x44] = 1;   /* a CD32 pad's Start is its play button */
-      rr_amiga_joystick(session, a_joy_bits(pad));
+      rr_amiga_joystick(session, x_pad_run_mouse() ? 0 : a_joy_bits(pad));
       a_session_port1(a_joy_bits(pad2));
       rr_amiga_keys(session, held);
       return;
@@ -487,7 +498,8 @@ static const RrhkGuestKey a_guest_keys[] = {
    {"k(", "KEYPAD (", SDL_SCANCODE_KP_LEFTPAREN}, {"k)", "KEYPAD )", SDL_SCANCODE_KP_RIGHTPAREN}, {"k/", "KEYPAD /", SDL_SCANCODE_KP_DIVIDE}, {"k*", "KEYPAD *", SDL_SCANCODE_KP_MULTIPLY}, {0},
    {"k1", "KEYPAD 1", SDL_SCANCODE_KP_1}, {"k2", "KEYPAD 2", SDL_SCANCODE_KP_2}, {"k3", "KEYPAD 3", SDL_SCANCODE_KP_3}, {"k0", "KEYPAD 0", SDL_SCANCODE_KP_0},
    {"k.", "KEYPAD .", SDL_SCANCODE_KP_PERIOD}, {"kE", "KEYPAD ENTER", SDL_SCANCODE_KP_ENTER}, {0}, {0}, {0}, {0}, {0}, {0}, {0}};
-static const char *a_pad_default(int player, int action) { (void)player; return action == A_START ? "RETURN" : NULL; }
+/* What a control of the pad does without a key, on the gamepad page: Return, the joystick (NULL) or the mouse. */
+static const char *a_pad_default(int player, int action) { return action == A_START ? "RETURN" : x_pad_mouse_label(player, action); }
 
 const RrhkMachine *rrhk_adapter(void) {
    static RrhkMachine machine;
@@ -516,14 +528,14 @@ const RrhkMachine *rrhk_adapter(void) {
       machine.frame_start = x_frame_start; machine.finished = x_finished;
       machine.event = x_event; machine.keyboard_pad = x_keyboard_pad; machine.fast_forward = x_fast_forward; machine.game_rect = x_game_rect;
       machine.action_held = x_action_held; machine.combo_actions = 1u << RRC_PAUSE;
-      machine.pad_rows = a_pad_rows; machine.pad_row_count = 1;      /* "Mouse port" on player 2's gamepad page */
+      machine.pad_rows = a_pad_rows; machine.pad_row_count = cd32_pad ? 1 : 2;      /* "Mouse port" on player 2's gamepad page, "Acts as" on player 1's */
       machine.snap_bound = a_snap_bound; machine.snap_save = a_snap_save; machine.snap_load = a_snap_load;
       machine.digest = a_digest; machine.side_effects = a_side_effects;
       machine.session_save = a_session_save; machine.session_save_put = a_session_save_put;
       machine.session_save_commit = a_session_save_commit;
       machine.session_option = a_session_option; machine.session_options = a_session_options; machine.session_begin = a_session_begin;
       machine.session_keys = x_session_keys;
-      machine.session_mouse = x_session_mouse;
+      machine.session_mouse = x_pad_session_mouse;
       rrc_pad_key_table(&machine, a_guest_keys, sizeof a_guest_keys / sizeof a_guest_keys[0], A_KEY_COLUMNS, cd32_pad ? A_CD32_KEY1 : A_KEY1, a_pad_default);
    }
    return &machine;
@@ -534,6 +546,7 @@ static int player_run_windowed(const char *title, int ntsc) {
    RrhkMachine *machine = (RrhkMachine *)rrhk_adapter();
    machine->frame_seconds = ntsc ? 1.0 / 59.94 : 1.0 / 49.92;
    ca.windowed = true;
+   if (!cd32_pad) x_pad_mode_load();
    a_port1_load();
    a_port1_shown = a_port1_device();
    a_cpu_load();

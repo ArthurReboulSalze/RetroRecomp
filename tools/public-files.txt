@@ -582,6 +582,7 @@ native/hostkit/adapters/rrhk_msx.inc
 native/hostkit/adapters/rrhk_n64.inc
 native/hostkit/adapters/rrhk_nes.c
 native/hostkit/adapters/rrhk_ng.c
+native/hostkit/adapters/rrhk_pad_mouse.inc
 native/hostkit/adapters/rrhk_pce.c
 native/hostkit/adapters/rrhk_pcecd.c
 native/hostkit/adapters/rrhk_psx.c
@@ -2731,6 +2732,7 @@ tools/hostkit_keypad/checks.c
 tools/hostkit_keypad_selftest.py
 tools/hostkit_padkeys/adapters.c
 tools/hostkit_padkeys/amiga_match_mouse.inc
+tools/hostkit_padkeys/amiga_pad_mouse.inc
 tools/hostkit_padkeys/atarist_pad_mouse.inc
 tools/hostkit_padkeys/checks.c
 tools/hostkit_padkeys_selftest.py

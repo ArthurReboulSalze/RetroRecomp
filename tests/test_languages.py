@@ -117,7 +117,9 @@ class LanguageTests(unittest.TestCase):
     def test_a_group_word_is_used_by_its_adapter_only(self):
         # A word of a group table is found only once its adapter has registered the table (rrhk_bind): named anywhere else, it
         # would stay in English there. Each group is named after an adapter (native/hostkit/adapters/rrhk_<group>.*), which
-        # includes its table and registers it, and no other file names one of its words.
+        # includes its table and registers it, and no other file names one of its words. A word that two machines need is a row of
+        # both tables (« Acts as », the Atari ST's and the Amiga's): the shell's catalogue would move every machine's host stamp.
+        # It is then named by those adapters, all of them, and nowhere else.
         import sys
         sys.path.insert(0, str(ASSETS / 'tools'))
         import build_languages
@@ -132,6 +134,13 @@ class LanguageTests(unittest.TestCase):
             text=path.read_text(encoding='utf-8',errors='replace')
             return text if path.suffix=='.py' else re.sub(r'//[^\n]*','',re.sub(r'/\*.*?\*/','',text,flags=re.S))
         texts={path:code(path) for path in sources}
+        owners={}
+        for group in groups:
+            for word in data['fr']['runtime:'+group]:
+                owners.setdefault(word,set()).update(str(path.relative_to(ASSETS)) for path in (ASSETS/'native/hostkit/adapters').glob(f'rrhk_{group}.*'))
+        for code in data:       # one word, one translation
+            rows=[(word,text) for group in groups for word,text in data[code]['runtime:'+group].items()]
+            self.assertEqual(len(dict(rows)),len(set(rows)),code)
         for group in groups:
             adapters=sorted((ASSETS/'native/hostkit/adapters').glob(f'rrhk_{group}.*'))
             self.assertEqual(len(adapters),1,group)
@@ -143,7 +152,7 @@ class LanguageTests(unittest.TestCase):
                 literal=json.dumps(word) if adapters[0].suffix!='.py' else None
                 users=sorted(str(path.relative_to(ASSETS)) for path,text in texts.items()
                              if literal in text or repr(word) in text)
-                self.assertEqual(users,[str(adapters[0].relative_to(ASSETS))],(group,word))
+                self.assertEqual(users,sorted(owners[word]),(group,word))
         # Every adapter that registers a table registers its own.
         for path in (ASSETS/'native/hostkit/adapters').glob('rrhk_*'):
             for group in re.findall(r'RR_WORDS_([A-Z0-9_]+)_ROWS',texts.get(path,'')):

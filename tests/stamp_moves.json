@@ -353,6 +353,19 @@
    ],
    "why": "In a match port 1 is the host's mouse until player 2's pad is used (it held the joystick for the whole match), and a loaded image starts the mouse's buttons and the pad's second button afresh.",
    "change": "docs/UPGRADES.md#commodore-amiga-500-and-1200-the-hosts-mouse-works-in-a-match-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "amiga",
+    "a1200",
+    "atarist"
+   ],
+   "roles": [
+    "host"
+   ],
+   "why": "Player 1's gamepad can be the Amiga's mouse (« Acts as », the joystick by default); the Atari ST's code for it moves to rrhk_pad_mouse.inc, which both adapters include, with the same behaviour.",
+   "change": "docs/UPGRADES.md#commodore-amiga-500-and-1200-the-gamepad-can-be-the-mouse-1157"
   }
  ]
 }
