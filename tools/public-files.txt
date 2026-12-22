@@ -1428,6 +1428,7 @@ retrorecomp/firmware_back.py
 retrorecomp/firmware_held.py
 retrorecomp/firmware_search.py
 retrorecomp/firmware_store.py
+retrorecomp/folder_icons.py
 retrorecomp/format_routing.py
 retrorecomp/freshness.py
 retrorecomp/front_end.py
@@ -2113,6 +2114,7 @@ tests/test_firmware_back.py
 tests/test_firmware_held.py
 tests/test_firmware_not_games.py
 tests/test_firmware_search.py
+tests/test_folder_icons.py
 tests/test_formats.py
 tests/test_freshness.py
 tests/test_front_end.py

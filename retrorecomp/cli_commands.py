@@ -539,6 +539,52 @@ def cmd_sync(args, sync=None) -> int:
     return cli.emit(args, 'sync', result, text, code)
 
 
+# ---- folder-icons ------------------------------------------------------------------------------------------------------
+
+def place_folder_icons(args, games) -> None:
+    """After `convert` and `batch`: the icons of the folders the games went to, when the option is on and `--no-folder-icons` was not
+    given. Never an error or a change of the exit code (the machine's picture may take a few seconds to fetch, once)."""
+    if getattr(args, 'no_folder_icons', False):
+        return
+    from . import folder_icons
+    try:
+        for game in games:
+            if game.get('status') in ('success', 'current') and game.get('executable') and game.get('system'):
+                folder_icons.after_conversion(game['executable'], game['system'])
+    except Exception:  # noqa: BLE001 - an icon is never worth a conversion
+        pass
+
+
+def cmd_folder_icons(args) -> int:
+    """`folder-icons [on|off]`: without a word, says the option; `on` saves it and marks the games folder and the machine folders
+    now; `off` saves it and takes ours away (folder_icons.py)."""
+    from . import folder_icons
+    from .paths import load_preferences, preferences_set, preferred_games_root, update_preferences
+    preferences = load_preferences()
+    root = Path(args.output) if args.output else preferred_games_root(preferences)[0]
+    report = None
+    try:
+        if args.state in ('on', 'off'):
+            update_preferences(preferences_set({folder_icons.PREFERENCE: args.state == 'on'}))
+            report = folder_icons.apply(root) if args.state == 'on' else folder_icons.remove(root)
+    except OSError as error:
+        return cli.fail(args, 'folder-icons', cli.FAILED, f'the option cannot be saved: {error}')
+    state = 'on' if (args.state == 'on' or (args.state is None and folder_icons.enabled(preferences))) else 'off'
+    result = {'folder_icons': state, 'games_folder': str(root), **(report.summary() if report else {})}
+
+    def text(r):
+        lines = [f"Folder icons: {r['folder_icons']} ({r['games_folder']})."]
+        if report is not None:
+            done = r['marked'] + r['current'] if state == 'on' else r['removed']
+            lines.append(f"{done} folder(s) {'with our icon' if state == 'on' else 'cleaned'}"
+                         + (f", {r['foreign']} left as they were (not ours)" if r['foreign'] else '')
+                         + (f", {r['waiting']} waiting for a picture (offline)" if r['waiting'] else '') + '.')
+            if r['stopped']:
+                lines.append(f"Stopped at {r['stopped'][0]}: {r['stopped'][1]}.")
+        return '\n'.join(lines)
+    return cli.emit(args, 'folder-icons', result, text, cli.FAILED if report and report.stopped else cli.OK)
+
+
 # ---- profile -----------------------------------------------------------------------------------------------------------
 
 def cmd_profile(args) -> int:

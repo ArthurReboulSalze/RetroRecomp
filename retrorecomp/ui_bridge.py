@@ -757,6 +757,7 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
         with the option « Load the ROMS folder at start » (`load_roms_at_start`, on by default) and no unfinished run restored, the
         installation's ROMS folder, which the scan walks as a folder dropped on the window (QueueScan.not_converted). From a worker:
         a share that does not answer takes its time. `epoch`: the queue it is of, for a « Clear list » meanwhile."""
+        self.folder_icons_at_start()
         with QUEUE_LOCK:
             epoch = getattr(self, 'queue_epoch', 0)
             if self.saved.get('restore_queue_at_start', True) is False:
@@ -773,6 +774,16 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
         if not paths:
             self.tell_waiting()                 # else the scan says it, once it knows what it could not read
         return {'paths': paths, 'epoch': epoch}
+
+    def folder_icons_at_start(self) -> None:
+        """Once per start, after the window is up (this runs for its first reading): with the option on, the games folder and the
+        machine folders that exist get their icons, in a worker (folder_icons.py)."""
+        from . import folder_icons
+        if getattr(self, 'folder_icons_started', False):
+            return
+        self.folder_icons_started = True
+        if folder_icons.enabled(self.saved):
+            self.start_folder_icons(preferred_games_root(self.saved)[0])
 
     # --- the queue kept between starts (F-V12) -------------------------------------------------------------------------------
     def queue_file(self) -> Path:

@@ -122,7 +122,22 @@ class RunHost:
             self.note_conversion(result, game)
             if preferences.get('write_gamelist', True) is not False:
                 self.write_gamelists([game])
+            self.place_folder_icons(game, preferences)
         except (OSError,ValueError,TypeError,KeyError):pass
+
+    def place_folder_icons(self, game, preferences):
+        """The icons of the game's machine folder and of the games folder, in a worker (the machine's picture may have to be fetched):
+        never a wait or an error for a conversion (folder_icons.py; the option « Folder icons »)."""
+        from . import folder_icons
+        if not folder_icons.enabled(preferences):
+            return
+
+        def worker():
+            report = folder_icons.after_conversion(game.executable, game.system, preferences=preferences)
+            if report is not None and report.stopped:
+                self.messages.put(('log', self.tr_en('folder_icons_stopped', folder=str(report.stopped[0]),
+                                                     error=report.stopped[1])))
+        threading.Thread(target=worker, daemon=True, name='retro-recomp-folder-icons').start()
 
     def write_gamelists(self, games):
         """Write or merge the gamelist.xml of the folders these games sit in (gamelist_xml.py); never an error for a conversion."""

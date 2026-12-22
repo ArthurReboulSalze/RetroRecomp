@@ -196,6 +196,9 @@ INTERFACE_MODULES = frozenset(('__init__', 'i18n', 'interface_strings',
                                'game_details','game_metadata','rom_sources',
                                # EmulationStation's gamelist.xml beside the games, written after a conversion and read for the card.
                                'gamelist_xml',
+                               # The icons of the games folder and of each machine's folder in the file manager (desktop.ini, .directory):
+                               # placed after a conversion and when the option changes; no host, build or game module imports it.
+                               'folder_icons',
                                # Sharing discoveries never runs during a conversion.
                                'knowledge_build','knowledge_exchange','kept_base','base_download','online','shared_batch',
                                # knowledge_exchange.py's parts (rule 12): the .rrknowledge document and the base's archive.

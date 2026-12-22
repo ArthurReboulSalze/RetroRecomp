@@ -298,6 +298,7 @@ STRINGS = {
     'gamelists_written': ('gamelist.xml written for {count} folders', 'gamelist.xml écrit pour {count} dossiers'),
     'gamelists_current': ('gamelist.xml already up to date', 'gamelist.xml déjà à jour'),
     'gamelists_failed': ('gamelist.xml not written: {error}', 'gamelist.xml non écrit : {error}'),
+    'folder_icons_stopped': ('Folder icons stopped at {folder}: {error}', 'Folder icons stopped at {folder}: {error}'),
     'front_end_menu_style': ('Front-end actions menu', 'Menu Actions du front-end'),
     'front_end_menu_wheel': ('Wheel', 'Roue'),
     'front_end_menu_list': ('Whole list', 'Liste entière'),
