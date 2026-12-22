@@ -122,6 +122,16 @@ class Programs(unittest.TestCase):
         # the entry, and the JAL targets inside the text (0x80010040 and 0x800107FC); 0x80000000 is outside
         self.assertEqual([hex(seed) for seed in psxr_conversion.jal_seeds(exe)], ['0x80010008', '0x80010040', '0x800107fc'])
 
+    def test_the_build_names_the_player_s_bios_and_says_what_it_linked(self):
+        # Without its image the engine's build leaves a profile out with a warning, and the game runs on the free BIOS unseen.
+        text = psxr_conversion.project_cmake(Path('C:/e'), Path('C:/p'), 'SLUS_000.01', Path('C:/sdl'), Path('C:/b'), {'SCPH5501': Path('C:/my/bios.bin')})
+        self.assertIn('set(PSXRECOMP_BIOS_SCPH5501_IMAGE "C:/my/bios.bin" CACHE FILEPATH "" FORCE)', text)
+        self.assertIn('"OpenBIOS;SCPH5501"', text)
+        free = psxr_conversion.project_cmake(Path('C:/e'), Path('C:/p'), 'SLUS_000.01', Path('C:/sdl'), Path('C:/b'), {})
+        self.assertIn('set(PSXRECOMP_BIOS_STEMS "OpenBIOS" ', free)
+        self.assertEqual(psxr_conversion.linked_bioses('x\n-- BIOS backends linked: OpenBIOS;SCPH5501\n'), {'OpenBIOS', 'SCPH5501'})
+        self.assertEqual(psxr_conversion.linked_bioses('nothing'), set())
+
     def test_what_the_translator_could_not_translate_is_counted(self):
         with tempfile.TemporaryDirectory() as folder:
             source = Path(folder) / 'x_full_00.c'

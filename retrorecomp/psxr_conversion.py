@@ -27,7 +27,9 @@ NOT_PLAYABLE = ('PSXRecomp runs hidden only for now (no window, menus or saves o
                 'untouched. What it measured: {report}')
 TARGET = 'psx-game'
 EXE = 'RetroPsxr'
-SKIPPED_INTRODUCTION = {'ntsc': 840, 'pal': 700}     # frames of the BIOS's introduction this core skips, so that a route's presses fall on the same screens
+# Frames of the BIOS's introduction this core skips, so that a route's presses fall on the screens they fall on with Beetle PSX: read on the
+# same pictures of both cores (22 December 2026), Tomba! with the SCPH-5501 and WipEout 2097 with the SCPH-5502, the same number on both.
+SKIPPED_INTRODUCTION = 840
 INTERNAL_RESOLUTION = '1x'
 QUIET = {'SDL_VIDEODRIVER': 'dummy', 'SDL_AUDIODRIVER': 'dummy', 'SDL_JOYSTICK_HIDAPI': '0', 'SDL_JOYSTICK_RAWINPUT': '0',
          'SDL_XINPUT_ENABLED': '0', 'SDL_JOYSTICK_WGI': '0', 'SDL_DIRECTINPUT_ENABLED': '0'}
@@ -163,7 +165,9 @@ def game_config(project: Path, item, title: str, boot: str, exe: bytes, sheet: P
         '[video]', 'renderer = "software"', 'aspect_ratio = "4:3"', '', '[controller]', 'default_mode = "digital"', ''))
 
 
-def project_cmake(engine: Path, project: Path, boot: str, sdl: Path, bios: Path, stems: list[str], shell: bool) -> str:
+def project_cmake(engine: Path, project: Path, boot: str, sdl: Path, bios: Path, images: dict[str, Path], overlays: Path | None = None) -> str:
+    """`images`: the player's BIOS by its profile's name ({} for the free one); the engine's build leaves out a profile whose image it is not
+    shown, with a warning only, and the game would then run on the free BIOS (found on 22 December 2026: `linked_bioses` checks it)."""
     from .platforms import sdl_library
     windows = ('mingw32', (sdl / 'lib' / 'libSDL2main.a').as_posix(), (sdl / sdl_library()).as_posix(), 'm', 'kernel32', 'user32', 'gdi32', 'winmm',
                'imm32', 'ole32', 'oleaut32', 'version', 'uuid', 'advapi32', 'setupapi', 'shell32', 'dinput8')
@@ -172,16 +176,45 @@ def project_cmake(engine: Path, project: Path, boot: str, sdl: Path, bios: Path,
         'cmake_minimum_required(VERSION 3.24)', f'project({EXE} LANGUAGES C CXX)', 'set(CMAKE_C_STANDARD 11)', 'set(CMAKE_CXX_STANDARD 17)',
         *(f'set({name} {value} CACHE {kind} "" FORCE)' for name, value, kind in (
             ('PSX_REWIND', 'OFF', 'BOOL'), ('PSX_NETPLAY', 'OFF', 'BOOL'), ('PSX_RECOMP_UI', 'OFF', 'BOOL'), ('PSX_ENABLE_VULKAN', 'OFF', 'BOOL'),
-            ('PSX_SDL_BACKEND', 'SDL2', 'STRING'), ('PSX_SHELLWIN_INTERP', 'ON' if shell else 'OFF', 'BOOL'),
-            ('PSXRECOMP_BIOS_STEMS', f'"{";".join(stems)}"', 'STRING'), ('PSXRECOMP_BIOS_GENERATED_DIR', f'"{bios.as_posix()}"', 'PATH'),
+            ('PSX_SDL_BACKEND', 'SDL2', 'STRING'), ('PSX_SHELLWIN_INTERP', 'ON' if images else 'OFF', 'BOOL'),
+            ('PSXRECOMP_BIOS_STEMS', f'"{";".join([psxr_engine.OPEN_BIOS, *images])}"', 'STRING'),
+            *((f'PSXRECOMP_BIOS_{name}_IMAGE', f'"{path.as_posix()}"', 'FILEPATH') for name, path in images.items()), ('PSXRECOMP_BIOS_GENERATED_DIR', f'"{bios.as_posix()}"', 'PATH'),
             ('SDL2_INCLUDE_DIRS', f'"{(sdl / "include" / "SDL2").as_posix()}"', 'STRING'), ('SDL2_LIBRARIES', f'"{";".join(windows)}"', 'STRING'))),
         f'set(PSXRECOMP_ROOT "{engine.as_posix()}")', f'file(GLOB rr_game "{(project / "generated").as_posix()}/{boot}_full_*.c")',
         'include("${PSXRECOMP_ROOT}/runtime/runtime.cmake")',
         f'psxrecomp_add_runtime_target({TARGET}', '    GAME_GENERATED_FULL_C ${rr_game}',
         f'    GAME_GENERATED_DISPATCH_C "{(project / "generated").as_posix()}/{boot}_dispatch.c"', '    DEBUG_PORT 4601',
         f'    WINDOW_TITLE "{EXE}"', f'    DEFAULT_GAME_CONFIG_PATH "{(project / "game.toml").as_posix()}"', f'    EXE_NAME "{EXE}"',
+        *([f'    GAME_OVERLAY_STATIC_C "{overlays.as_posix()}"'] if overlays else []),
         '    PRELOADED_MODS_DIR NONE', '    TCP_DEBUG_RELEASE DIAG_RINGS_RELEASE)',
         f'set_property(SOURCE "${{PSXRECOMP_ROOT}}/runtime/src/gpu_gl_renderer.c" APPEND PROPERTY COMPILE_DEFINITIONS {names})', ''))
+
+
+def linked_bioses(said: str) -> set[str]:
+    """The BIOS a configuration says it links ('BIOS backends linked: OpenBIOS;SCPH5501')."""
+    line = next((line for line in said.splitlines() if 'BIOS backends linked:' in line), '')
+    return {name for name in line.partition('linked:')[2].strip().split(';') if name}
+
+
+def overlay_code(engine: Path, tools: Path, project: Path, captures: Path, log: Path) -> tuple[Path | None, dict]:
+    """(the C of the code the routes saw arriving from the disc, what was made): the engine's own tool, given the captures of this
+    conversion's runs. The game calls that code only while the words in RAM are the ones it was made from; the rest stays interpreted.
+    Nothing is compiled on a player's PC. The captures hold the game's own code: they stay in the work folder."""
+    import sys
+    from .core import run
+    from .platforms import build_jobs, cmake_target_args
+    held = json.loads(captures.read_text(encoding='utf-8')) if captures.is_file() else []
+    facts = {'captured_images': len(held), 'captured_bytes': sum(int(row.get('size') or 0) for row in held)}
+    if not held:
+        return None, facts
+    compiler = next((value.split('=', 1)[1] for value in map(str, cmake_target_args()) if value.startswith('-DCMAKE_C_COMPILER=')), 'clang')
+    out = project / 'overlays'
+    run([sys.executable, '-B', engine / 'tools' / 'compile_overlays.py', '--static', '--cps', '--captures', captures, '--game-toml',
+         project / 'game.toml', '--recompiler', psxr_engine.tool(tools, 'psxrecomp-game'), '--runtime-include', engine / 'runtime' / 'include',
+         '--out-dir', out, '--gcc', compiler, '--jobs', build_jobs()], cwd=project, log=log, timeout=3600)
+    made = out / 'overlays_static.c'
+    parts = sorted(out.glob('overlays_static_*.c'))
+    return (made if made.is_file() and parts else None), {**facts, 'files': len(parts), 'bytes': sum(part.stat().st_size for part in parts)}
 
 
 class Link:
@@ -267,8 +300,10 @@ def run_route(executable: Path, project: Path, bios: Path, folder: Path, frames:
                 process.wait(10)
     report = json.loads((folder / 'psx_last_run_report.json').read_text(encoding='utf-8'))
     share = report['native_share']
+    said = (folder / 'run.log').read_text(encoding='utf-8', errors='replace')
+    used = next((line.rsplit('image=', 1)[1].strip() for line in said.splitlines() if 'bios_backend=' in line and 'image=' in line), None)
     places = report.get('interp_detail', {}).get('per_address', {}).get('by_place', {})
-    return {'frames': int(report['frame']), 'native_entries': share['native_instructions'], 'interpreted_opcodes': share['interpreted_instructions'],
+    return {'frames': int(report['frame']), 'bios_run': used, 'native_entries': share['native_instructions'], 'interpreted_opcodes': share['interpreted_instructions'],
             'interpreter_percent': round(share['interpreted_percent'], 4), 'interpreted_dispatches_by_place': {k: v.get('hits') for k, v in places.items()},
             'pictures': pictures, 'sound_samples': int(sound.get('frames') or 0), 'seconds': round(time.monotonic() - started, 2)}
 
@@ -317,31 +352,55 @@ def trial(path: Path, *, title=None, psx_bios=None, frames: int = 3600, scan_lev
         sources = sorted((project / 'generated').glob(f'{boot}_full_*.c'))
         generated = {'files': len(sources), 'bytes': sum(source.stat().st_size for source in sources), **translated(said, sources)}
         lap('translation')
-        stems = [psxr_engine.OPEN_BIOS] + ([name] if name != psxr_engine.OPEN_BIOS else [])
+        images = {} if name == psxr_engine.OPEN_BIOS else {name: bios.path}
         cmake, generator = toolchain()
-        text = project_cmake(engine, project, boot, sdl_install(), code, stems, name != psxr_engine.OPEN_BIOS)
-        write_if_changed(project / 'CMakeLists.txt', text.encode('utf-8'))
-        build = project / 'build'
-        emit(f'PlayStation (PSXRecomp): building the game ({generated["bytes"] >> 20} MB of C, most of it switched off).')
-        run([cmake, '-S', project, '-B', build, '-G', generator, *psxr_engine.cmake_values(psxr_engine.cache())], log=log, timeout=1200)
-        psxr_engine.check_link_inputs(build / 'build.ninja')
-        run([cmake, '--build', build, '--target', TARGET, '--parallel', build_jobs()], log=log, timeout=7200)
+        build, captures = project / 'build', project / 'captures' / 'overlay_captures.json'
         executable = build_executable(build, EXE)
+
+        def make(overlays=None):
+            text = project_cmake(engine, project, boot, sdl_install(), code, images, overlays)
+            write_if_changed(project / 'CMakeLists.txt', text.encode('utf-8'))
+            said = run([cmake, '-S', project, '-B', build, '-G', generator, *psxr_engine.cmake_values(psxr_engine.cache())], log=log, timeout=1200)
+            if linked_bioses(said) != {psxr_engine.OPEN_BIOS, *images}:
+                raise ConversionError(f'PSXRecomp: the build left out the BIOS {name}.')
+            psxr_engine.check_link_inputs(build / 'build.ninja')
+            run([cmake, '--build', build, '--target', TARGET, '--parallel', build_jobs()], log=log, timeout=7200)
+        emit(f'PlayStation (PSXRecomp): building the game ({generated["bytes"] >> 20} MB of C, most of it switched off).')
+        make()
         lap('build')
-        skipped = SKIPPED_INTRODUCTION[video_mode]
-        rows = []
+        skipped = SKIPPED_INTRODUCTION
         image = bios.path if bios else engine / 'bios' / 'openbios.bin'
-        for label, count, script in routes(item.sha256, frames=max(BOOT_FRAMES + 600, min(int(frames or 3600), 20000)), level=resolve_scan_level(scan_level)):
-            emit(f'PlayStation (PSXRecomp): route {label} ({count - skipped} frames), hidden.')
-            folder = project / 'routes' / label
-            shutil.rmtree(folder, ignore_errors=True)
-            rows.append({'name': label, 'route_frames': count, **run_route(executable, project, image, folder, count - skipped, script, skipped, every=every)})
+        plan = routes(item.sha256, frames=max(BOOT_FRAMES + 600, min(int(frames or 3600), 20000)), level=resolve_scan_level(scan_level))
+
+        def play(kind):
+            rows = []
+            for label, count, script in plan:
+                emit(f'PlayStation (PSXRecomp): {kind}, route {label} ({count - skipped} frames), hidden.')
+                folder = project / kind / label
+                shutil.rmtree(folder, ignore_errors=True)
+                row = run_route(executable, project, image, folder, count - skipped, script, skipped, every=every if kind == 'routes' else 0,
+                                environment={'PSX_OVERLAY_CAPTURES': str(captures)})
+                if (row['bios_run'] or '').replace('-', '').casefold() != name.casefold():
+                    raise ConversionError(f'PSXRecomp: the game ran on the BIOS {row["bios_run"]}, not on {name}.')
+                rows.append({'name': label, 'route_frames': count, **row})
+            return rows
+        # The first runs show which code arrives from the disc; the game is linked again with that code translated, and played again.
+        shutil.rmtree(captures.parent, ignore_errors=True)
+        captures.parent.mkdir(parents=True)
+        observed = play('observation')
+        lap('observation')
+        overlays, seen = overlay_code(engine, tools, project, captures, log)
+        if overlays:
+            emit(f'PlayStation (PSXRecomp): linking the code that arrived from the disc ({seen["captured_images"]} images).')
+            make(overlays)
+        lap('overlays')
+        rows = play('routes')
         lap('routes')
     report = {
         'tool': 'Retro-Recomp', 'system': 'psx', 'core': 'psxrecomp', 'engine_revision': psxr_engine.PSXRECOMP_REV, 'title': title,
         'serial': item.serial, 'identity': item.sha256, 'bios': bios.metadata() if bios else {'model': 'OpenBIOS', 'free': True}, 'video_mode': video_mode,
-        'boot_program': {'name': boot, 'bytes': len(exe), 'starting_points': len(seeds)}, 'translation': generated,
-        'executable': str(executable), 'executable_bytes': executable.stat().st_size, 'final_checks': rows,
+        'boot_program': {'name': boot, 'bytes': len(exe), 'starting_points': len(seeds)}, 'translation': generated, 'overlays': seen,
+        'executable': str(executable), 'executable_bytes': executable.stat().st_size, 'final_checks': rows, 'before_the_overlays': observed,
         'counter_unit': 'retired instructions', 'phases_seconds': timings, 'wall_seconds': round(time.perf_counter() - began, 1),
         'compared_with_a_reference': False, 'cpu_fidelity_validated': False, 'hardware_fidelity': 'not measured', 'full_game_validated': False,
         'latency_ms': None, 'bios_introduction': f'skipped ({skipped} frames)', 'published': False}
