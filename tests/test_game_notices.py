@@ -62,6 +62,7 @@ NOT_COMPILED = {
     ('atarist', 'segagenesisrecomp'): 'the generator\'s 68000 decoder runs at conversion time; the bodies are Hatari\'s handlers',
     ('cdi', 'm68k-recomp-core-scc68070'): 'four rules of the search for code, written again in the converter (licenses/m68k-recomp-core-scc68070.md)',
     ('atarist', 'm68k-recomp-core'): 'the generator\'s 68000 decoder runs at conversion time; the bodies are Hatari\'s handlers',
+    ('psx', 'psxrecomp'): 'the second core, in development: no game of it is published, and it is never in a Beetle PSX game (licenses/psxrecomp.md)',
 }
 
 
@@ -142,6 +143,10 @@ class CoverageTests(unittest.TestCase):
         self.assertFalse(any('licenses/Noto.md' in profile.declared_notice_files for profile in ALL_PROFILES))
 
 
+# The notice page only the games of one core of a machine embed, by the stamp unit of that core (machine_cores.py).
+CORE_PAGES = {'licenses/psxrecomp-game.md': stamp_inputs.unit_owner('psx', 'psxrecomp')}
+
+
 class OwnershipTests(unittest.TestCase):
     def owners(self, name):
         return {profile.id for profile in ALL_PROFILES if name in inputs.machine_names(profile.id)}
@@ -157,8 +162,10 @@ class OwnershipTests(unittest.TestCase):
                 if name.startswith('licenses/'):
                     self.assertEqual(inputs.role(name), 'host')
         listed = {name for name in inputs.manifest_names() if name.startswith('licenses/')}
-        self.assertEqual(listed, {name for name in embedders if name.startswith('licenses/')},
-                         'a licence file is a stamp input only through a profile that embeds it')
+        self.assertEqual(listed, {*(name for name in embedders if name.startswith('licenses/')), *CORE_PAGES},
+                         'a licence file is a stamp input only through a profile that embeds it, or the one core that does')
+        for name, unit in CORE_PAGES.items():
+            self.assertEqual([key for key, names in stamp_inputs.INPUTS.items() if name in names], [(unit,)], name)
         self.assertNotIn(stamp_inputs.ALL, [key for key, names in stamp_inputs.INPUTS.items()
                                             if any(name.startswith('licenses/') for name in names)])
 

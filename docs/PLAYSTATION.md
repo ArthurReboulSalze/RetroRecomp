@@ -435,6 +435,23 @@ zeros give the R3000A's NOP, which real code holds too).
 Mouse, multitap, a second light gun, the hardware renderers, LibCrypt and other sub-channel protections, the PSP-derived BIOS. (CHD
 images were here until 1.10.0: section 1.)
 
+### A second core in development: PSXRecomp (22 December 2026, developer only)
+
+Beetle PSX is the PlayStation's core and the only one offered. A second one is being tried beside it, on Arthur's word: PSXRecomp
+(RetroPortingToolKit, mstan), which translates a disc's boot program and the BIOS to C ahead of time. It is declared in `machine_cores.py`,
+appears only where a developer names a checkout of it (`RETRO_RECOMP_PSXRECOMP`), has stamps of its own (`psx/psxrecomp`), runs hidden only and
+publishes no game. Its licence is noncommercial and Beetle PSX's is the GPL, so one game is made by one core; and the engine's authors say
+that parts of its runtime still follow Beetle PSX's and DuckStation's source, which bars publication
+([licenses/psxrecomp.md](../licenses/psxrecomp.md)).
+
+What it reads: every container of this machine, zipped or not, but a CloneCD image and a game of several discs (our reader writes the disc as
+BIN/CUE for it),
+with the version 3.0 BIOS of each region, or OpenBIOS. The boot program is translated from its entry and its JAL targets, nothing written for
+one title; the code a game loads later from the disc is seen on our routes, translated too and linked, and what is left runs on the engine's
+interpreter, counted. The routes skip the BIOS's introduction; one more run plays it, checks that the game is reached and counts it apart (the
+BIOS's shell has no translated code, so it is interpreted). One correction of ours is carried ([UPSTREAMS.md](UPSTREAMS.md)). The first runs
+and what they measured are in the specialist's notes until a game can be published.
+
 ## 8. The exit from the experimental status (15 November 2026, supported from 1.7.6)
 
 The owner played the delivered exports on 15 November 2026 (said of the Nintendo 64 and the PlayStation together):

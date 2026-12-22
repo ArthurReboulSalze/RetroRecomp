@@ -179,6 +179,12 @@ BEETLE_PSX = Upstream(
     'no SPIRV-Cross, no HDR transform), fetched at the pin when a conversion needs it and compiled into the game (no copy in the '
     'repository)',
     _py('retrorecomp/psx_beetle.py', 'BEETLE_REV'), checkout='beetle-psx')
+PSXRECOMP = Upstream(
+    'psxrecomp', 'RetroPortingToolKit/psxrecomp', 'master', 'PlayStation, second core (in development, developer only)',
+    "PolyForm Noncommercial 1.0.0 with additional permissions (its LICENSE and PERMISSIONS.md); used with its author's permission",
+    'its translators and its runtime, built from a checkout at the pin (retrorecomp/psxr_engine.py); nothing of it in the repository '
+    '(our corrections are our own lines, placed by line number and digest); its docs/PROVENANCE.md names code that follows Beetle PSX and DuckStation, so no game of it is published',
+    _py('retrorecomp/psxr_engine.py', 'PSXRECOMP_REV'), checkout='psxrecomp')
 VULKAN_HEADERS = Upstream(
     'Vulkan-Headers', 'KhronosGroup/Vulkan-Headers', 'main', 'the Vulkan C headers the PlayStation\'s Vulkan renderer compiles against',
     'Apache-2.0 OR MIT (taken under MIT: licenses/beetle-psx.md)',
@@ -464,7 +470,7 @@ MACHINE_UPSTREAMS: dict[str, tuple[Upstream, ...]] = {
     # The Nintendo 64 runs on Mupen64Plus-Next; its native blocks call the core's own instruction functions.
     'n64': (MUPEN64PLUS_NEXT,),
     'scummvm': (SCUMMVM, FREETYPE, LIBOGG, LIBVORBIS, LIBFLAC, LIBMAD),
-    'psx': (BEETLE_PSX, VULKAN_HEADERS),
+    'psx': (BEETLE_PSX, VULKAN_HEADERS, PSXRECOMP),
     # The MSX runs on the banked Z80 chain of the Master System (smsggrecomp's generator on the MSX's own region map) and boots C-BIOS.
     'msx': (SMSGGRECOMP, Z80_RECOMP_CORE, CBIOS, EMU2413),
     'msx2': (SMSGGRECOMP, Z80_RECOMP_CORE, CBIOS, EMU2413),

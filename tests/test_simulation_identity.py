@@ -258,18 +258,26 @@ class EngineContentTest(unittest.TestCase):
 
     def test_every_machine_reads_its_pins_as_the_upstreams_page_does(self):
         from retrorecomp import upstreams
+        # Written by hand: the upstreams that only another core of the machine is built from. A new one is added here on purpose.
+        another_core_s = {'psx': {'psxrecomp'}}
+        own_unit_s = {('psx', 'psxrecomp'): {'psxrecomp'}}
         for profile in ALL_PROFILES:
             with self.subTest(machine=profile.id):
+                foreign = another_core_s.get(profile.id, set())
                 pins = identity.engine_pins(profile.id)
                 expected = {item.key: upstreams.read_pin(item.pin) for item in upstreams.MACHINE_UPSTREAMS[profile.id]
-                            if item.pin.kind != 'submodule'}
+                            if item.pin.kind != 'submodule' and item.key not in foreign}
                 self.assertEqual(pins, expected)
                 self.assertTrue(pins)
                 self.assertTrue(all(isinstance(value, str) and value for value in pins.values()))
-                contents = [identity.engine_content(profile.id, unit) for unit in (compilation_inputs.stamp_units(profile.id) or ('',))]
-                for content in contents:
+                units = compilation_inputs.stamp_units(profile.id) or ('',)
+                contents = [identity.engine_content(profile.id, unit) for unit in units]
+                for unit, content in zip(units, contents):
                     self.assertEqual(len(content['sha256']), 64)
-                    self.assertEqual(content['pins'], pins)
+                    if (profile.id, unit) in own_unit_s:
+                        self.assertEqual(set(content['pins']), own_unit_s[profile.id, unit])
+                    else:
+                        self.assertEqual(content['pins'], pins)
                 self.assertEqual(len({content['sha256'] for content in contents}), len(contents))
 
     def test_a_set_of_a_machine_with_units_takes_its_own_family_s_engine(self):
