@@ -955,7 +955,6 @@ INPUTS = _resolve({
         'native/amiga_machine/amiga_player.c',
         'native/amiga_machine/amiga_savefile.h',
         'native/amiga_machine/amiga_session.cpp',
-        'native/amiga_machine/amiga_session.h',
         'native/amiga_machine/moira_map.cpp',
         'native/amiga_whdload/rr_decrunch.c',
         'native/amiga_whdload/rr_decrunch.h',
@@ -969,13 +968,8 @@ INPUTS = _resolve({
         'retrorecomp.amiga_translate',
         'retrorecomp.amiga_conversion',
         'retrorecomp.a1200_knowledge',
-        'retrorecomp.amiga_kickstart',
         'retrorecomp.amiga_knowledge',
         'retrorecomp.amiga_lha',
-        'retrorecomp.amiga_vamiga',
-        'retrorecomp.amiga_vamiga_display',
-        'retrorecomp.amiga_vamiga_ports',
-        'retrorecomp.amiga_vamiga_session',
         'retrorecomp.amiga_whdload',
         'retrorecomp.m68020_lengths',
     ),
@@ -1746,10 +1740,27 @@ INPUTS = _resolve({
         'retrorecomp.c64_firmware',
         'retrorecomp.c64_routes',
     ),
-    # The Amiga CD32 (in development): its discs are recognised, nothing is built yet.
+    # What the Amiga CD32 shares with the other two: vAmiga as they adapt it, the picture's format and the reading of a ROM file.
+    ('amiga', 'a1200', 'cd32'): (
+        'native/amiga_machine/amiga_session.h',
+        'retrorecomp.amiga_kickstart',
+        'retrorecomp.amiga_vamiga',
+        'retrorecomp.amiga_vamiga_display',
+        'retrorecomp.amiga_vamiga_ports',
+        'retrorecomp.amiga_vamiga_session',
+    ),
+    # The Amiga CD32 (in development): its discs and its ROMs are recognised, its machine starts, no game is built yet.
     ('cd32',): (
+        'native/amiga_cd32/CMakeLists.txt',
+        'native/amiga_cd32/akiko.cpp',
+        'native/amiga_cd32/akiko.h',
+        'native/amiga_cd32/cd32_machine.cpp',
+        'native/amiga_cd32/cd32_machine.h',
+        'native/amiga_cd32/cd32_reference.cpp',
         'retrorecomp.amiga_cd32',
         'retrorecomp.amiga_cd32_disc',
+        'retrorecomp.amiga_cd32_rom',
+        'retrorecomp.amiga_cd32_vamiga',
     ),
     # The Sega Saturn (in development).
     ('saturn',): (

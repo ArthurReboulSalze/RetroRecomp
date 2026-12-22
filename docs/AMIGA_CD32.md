@@ -1,6 +1,7 @@
 # Amiga CD32
 
-In development, developer only (`cd32`, from 22 December 2026): the converter's code recognises the discs, **nothing is converted yet**, no
+In development, developer only (`cd32`, from 22 December 2026): the converter's code recognises the discs and the console
+starts to its own animation, **nothing is converted yet**, no
 installation offers the machine and no date is promised. WHDLoad installs of CD32 games are another road and already convert, for the
 Amiga 1200 ([AMIGA.md](AMIGA.md#1-what-is-converted-and-what-is-not)).
 
@@ -39,16 +40,33 @@ nothing found yet tells the two apart. No CDTV disc has been read. The identity 
 A game's identity is the digest of the disc's tracks: a CHD and the CUE and BIN set it was made from are one game. A 2,048-byte dump
 and a raw dump of the same disc are two, since the first has left out what the second keeps.
 
-## 2. What is missing
+## 2. The machine
 
-- The machine: vAmiga, the core of the Amiga profiles, has the 68EC020, AGA and an extended ROM, but no Akiko chip (CD controller, battery
-  memory, chunky-to-planar), no CD drive and no CD audio.
-- The start from the player's own Kickstart 3.1 (40.60, CRC-32 `1E62D4A5`) and CD32 extended ROM (40.60, CRC-32 `87746BE2`), 512 KiB
-  each, checked by their hashes and never supplied.
-- The conversion, the player, the saves, a panel of games.
+`native/amiga_cd32` is the console without a disc, in a run without a window (`tools/amiga_cd32_reference.py`):
+
+- **vAmiga's Amiga 1200**: 68EC020, AGA, 2 MiB of chip RAM, with the extended ROM at `$E00000`, no floppy drive and no clock.
+  `retrorecomp/amiga_cd32_vamiga.py` gives a copy of the Core one port at `$B80000`; the Core of the Amiga 500 and 1200 has none of it.
+- **Akiko** (`akiko.h`, `akiko.cpp`): the identifier, the chunky-to-planar converter, the 1 KiB memory of the saves and the controller of
+  the drive, with its tray empty. Rewritten from CopperScreen (MIT, [notice](../licenses/copperscreen.md)).
+- **The player's two ROMs**, Kickstart 3.1 (40.60, CRC-32 `1E62D4A5`) and extended ROM (40.60, CRC-32 `87746BE2`), 512 KiB each: told by
+  their SHA-1, in two files or one, never supplied (`retrorecomp/amiga_cd32_rom.py`).
+
+On 22 December 2026, with real ROMs, it started to the console's animation and music in PAL and in NTSC (the picture up after 500 frames
+in PAL). The pad opened the console's own save manager and left it, and the ROM wrote its 1 KiB of saves. Two runs gave the same pictures
+and the same sound. What was not compared with a real console: the times of the drive and of Akiko's transfers, and the place of
+the picture on the screen (the ten columns on the right are empty in this window of the overscan).
+
+`native/amiga_cd32` starts the machine by itself because the Amiga's session starts WHDLoad installs only. The two are meant to become
+one when that session starts from a Kickstart.
+
+## 3. What is missing
+
+- The disc in the drive: commands that read it, its table of contents, the transfer of sectors, CD audio.
+- The time-of-day clock of CIA-A follows the picture; on the console Akiko drives it.
+- The conversion, the player, quick states, the saves of a game, a panel of games.
 
 Not planned: the Digital Video (FMV) module and CDTV discs.
 
-## 3. The five measures
+## 4. The five measures
 
-Native code, CPU fidelity, hardware fidelity, gameplay validation and physical latency: none is measured, since nothing runs yet.
+Native code, CPU fidelity, hardware fidelity, gameplay validation and physical latency: none is measured, since no game runs yet.

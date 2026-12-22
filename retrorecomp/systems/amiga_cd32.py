@@ -4,7 +4,7 @@ What it will convert: a CD32 disc as the player gives it (a CHD, a CUE sheet wit
 Kickstart and extended ROM. The machine is an Amiga 1200 (68EC020, AGA, 2 MiB of chip RAM) with a CD drive, the Akiko chip and 1 KiB of
 battery memory.
 
-This first stage recognises the discs and converts nothing. The machine is offered nowhere: developer only, `available` false.
+So far the discs are recognised and the console starts without one (native/amiga_cd32); nothing is converted. The machine is offered nowhere: developer only, `available` false.
 WHDLoad installs of CD32 games are not this machine's: they stay the Amiga 1200's (systems/amiga.py).
 """
 from __future__ import annotations
@@ -30,9 +30,9 @@ class AmigaCd32Profile(SystemProfile):
     linux = 'pending'
     # The per-game generated files of the simulation identity, below the build project: the Amiga's step functions, the same generator.
     simulation_sources = (SimulationSource('native/steps/*.cpp'), SimulationSource('native/steps/*.c'))
-    notice_files = ('licenses/vamiga.md',)      # the machine it will run on; no game holds it yet
+    notice_files = ('licenses/vamiga.md', 'licenses/copperscreen.md')      # the machine and its Akiko; no game holds them yet
     developer_only = True
-    scope_note = 'Amiga CD32 discs; in development: they are recognised, nothing converts them yet'
+    scope_note = 'Amiga CD32 discs; in development: they are recognised and the console starts, nothing converts them yet'
     cpus = (Cpu('m68ec020', 'main', 'instructions'),)
     media_kinds = ('disc',)
     quick_state_family = 'cd32'
