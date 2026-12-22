@@ -721,6 +721,17 @@ before anything else.
 
 Merged upstream, 7 December 2026: [mupen64plus-core pull request 1210](https://github.com/mupen64plus/mupen64plus-core/pull/1210) (`eb40331`, "savestates: save the addresses of the two queued AI DMAs (version 1.10)"), from our pull request of 15 November 2026. It writes `ai.fifo[0].address` and `ai.fifo[1].address` into the core's own state and raises its format to 1.10. We do not carry it as an anchored replacement: our quick state keeps the two addresses itself, in the extra block of `rr_n64_core_extra` (`native/n64_machine/n64_cpu.c`), so nothing in `n64_core.REPLACEMENTS` is to be removed. The pinned tree (`15bada8`) and the head of `libretro/mupen64plus-libretro-nx` of 24 November 2026 (`8623e49`) still hold the 1.9 format (`savestate_latest_version = 0x00010900`): the change reaches the libretro core only when it syncs its copy of `mupen64plus-core`. At a bump to a revision that holds `0x00010A00`, the two addresses may leave our extra block (a smaller block, so a new quick-state format that refuses old states cleanly), once the Banjo-Tooie resume check shows the same frames as before; until then the block stays, and keeping it does no harm (it restores the same values the core restores).
 
+## The shared 68000: what the review of 22 December 2026 found (1.15.7)
+
+The pins do not move. Every rule is an anchored replacement of our copy, written from the Motorola manual or seen on the machine, never an
+upstream change; described in [CPU_68000.md](CPU_68000.md) and [UPGRADES.md](UPGRADES.md).
+
+| Fix | Machines | Our file |
+|---|---|---|
+| `NEGX` with X set borrows on a zero operand too (`flags_sub` of the pinned `runner/m68k_interp.c` looks at the operand alone) | every machine of the chain; the Mega-CD's engine, whose text is the same | `megadrive_rules.STATE_RULES` |
+| Every word the pinned decoder names and the 68000 does not define is the illegal instruction (7,424 beyond the 390 of 1.6.6) | the same; on the Mega-CD through a patch of `m68k_decode_68000` | `native/md_exception_decode.h`, `megacd_patches.py` |
+| `TAS` on memory loses its write on the console | Mega Drive, 32X | `megadrive_bus_rules.TAS_RULES` |
+
 ## Deferred
 
 Upstream work that is worth having but not taken yet, with the event that brings it back. Time measurements need a
