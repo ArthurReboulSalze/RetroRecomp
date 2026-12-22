@@ -78,6 +78,8 @@ PATH_CAPS = {'x68_span': SPAN_LIMIT, 'x68_ipl': IPL_LIMIT}
 # the part the generator takes, so that the Neo Geo's chained run or the Mega Drive's prefetch changes no X68000 path. The small shared
 # helpers come from pinned_text.py (same text generated). tests/test_engine_inputs.py fails when a file the engine is built from is neither
 # in these lists nor named there with its reason.
+# 22 December 2026, revision unchanged: neogeo_codegen.py gained `step_form` (one body for the words that are no instruction) for the machines
+# that translate a ROM whole. The X68000 does not call it, so its translated code is the same: the pin follows.
 GENERATOR_REVISION = 3
 NATIVE_INPUTS = ('native/x68000_native/CMakeLists.txt', 'native/x68000_native/decode.c', 'native/x68000_native/guard_checks.c',
                  'native/x68000_native/observe.c', 'native/x68000_native/observe.h',

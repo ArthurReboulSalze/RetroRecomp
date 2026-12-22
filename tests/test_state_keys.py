@@ -3,12 +3,13 @@
 A quick state loads in a game whose key is the one it was written under, and is refused by every other build. Most keys hash the text of
 native files and of converter modules, import lines included, so an edit that changes nothing in a game can refuse every player's quick
 states. `tests/state_keys.json` holds the keys of the last release; a key that differs needs a line in its `moves`: the release that ships
-it, the machines, why, and where the change is told. It failed? Keep the key when the machine's code did not really change (put the import
-line back), else add that line and tell the players. Once a release is recorded, `python -B -m tests.test_state_keys --write` starts the
-file again from it.
+it, the machines, why, and where the change is told. `new` lists the keys that release did not have. It failed? Keep the key when the machine's code did not really change (put the import
+line back), else add that line and tell the players. Once a release is recorded (tools/release_stamps.py --write),
+`python -B -m tests.test_state_keys --write` starts the file again from it. A machine whose engine is not in `.deps` keeps its line and its
+declared move then, and is named in `kept`: the same command where the engine is, on the released tree, fills it in.
 
 Here: the machines on the 16-bit family's quick-state file, and the NES. No ROM, no compiler; the keys that hash a patched engine (NES,
-Mega-CD, 32X) are compared where the pinned checkout is in `.deps`. Not here: the Amiga, Atari ST, C64, N64 and X68000, whose keys hold the
+Mega-CD, 32X) are compared where the pinned checkout is in `.deps`, and named in a skip elsewhere. Not here: the Amiga, Atari ST, C64, N64 and X68000, whose keys hold the
 stamp of the build (their states are refused each time tests/stamp_moves.json declares them), and the machines whose key is a layout name
 written by hand. Windows only: elsewhere a key also names its system."""
 import ast
@@ -135,7 +136,8 @@ def keys() -> dict:
              'cdi': key(cdi(game, 'Test', 'e' * 64, True)), 'cdi/video-cartridge': key(cdi(game, 'Test', 'e' * 64, True, 'f' * 64)),
              'psx': key(module('psx_build').state_config(game, 'Test', 'ntsc', None)),
              **{system: arcade(system, build) for system, build in (
-                 ('gx400', 'gx400_board'), ('sys24', 'sys24_board'), ('sys32', 'sys32_machine'), ('xboard', 'xboard_board'), ('yboard', 'yboard_board'))}}
+                 ('gx400', 'gx400_board'), ('mitchell', 'mitchell_board'), ('sys24', 'sys24_board'), ('sys32', 'sys32_machine'), ('xboard', 'xboard_board'),
+                 ('yboard', 'yboard_board'))}}
     konami = module('konami_machine')
     for unit in stamp_units.units('konami'):
         found['konami/' + unit] = arcade('konami', 'konami_machine', files=konami.native_files(konami.unit(unit)))
@@ -151,12 +153,35 @@ def last_release() -> str:
     return max(compatibility.load(ROOT / compatibility.RESOURCE), key=lambda version: tuple(map(int, version.split('.'))))
 
 
+def recorded(document: dict, now: dict, release: str) -> dict:
+    """The file started again from `release`, the last one recorded, whose tree has the keys `now`."""
+    absent = [name for name, value in now.items() if value is None]
+    if document['since'] == release:
+        filled = {name: now[name] for name in document.get('kept', ()) if now.get(name)}
+        if not filled:
+            raise ValueError(f'tests/state_keys.json already starts from {release}, the last release recorded: run tools/release_stamps.py --write '
+                             'first. A key that moved since then needs a line in `moves`.')
+        return {**document, 'keys': {**document['keys'], **filled}, 'kept': [name for name in document['kept'] if name not in filled],
+                'moves': [{**entry, 'machines': left} for entry in document['moves'] if (left := [name for name in entry['machines'] if name not in filled])]}
+    if lost := [name for name in absent if name not in document['keys']]:
+        raise ValueError('No pinned engine in .deps and no line to keep for ' + ', '.join(lost))
+    return {**document, 'since': release, 'keys': {name: value or document['keys'][name] for name, value in now.items()}, 'new': [], 'kept': absent,
+            'moves': [{**entry, 'machines': left} for entry in document['moves'] if (left := [name for name in entry['machines'] if name in absent])]}
+
+
+def forgotten(document: dict, now: dict, published) -> list:
+    """The keys of this tree without a line, but those of a machine the last release did not have."""
+    return sorted(name for name in now if name not in document['keys'] and name not in document['new']
+                  and any(name.partition('/')[0] == machine.partition('/')[0] for machine in published))
+
+
 @unittest.skipUnless(os.name == 'nt', 'a key names its system everywhere but on Windows')
 class StateKeyTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.data, cls.now = json.loads(KEYS.read_text(encoding='utf-8')), keys()
         cls.moved = {name for name, was in cls.data['keys'].items() if cls.now.get(name, 'gone') not in (was, None)}
+        cls.absent = {name for name, value in cls.now.items() if value is None}
         cls.declared = {name for entry in cls.data['moves'] for name in entry['machines']}
 
     def test_every_moved_key_is_declared(self):
@@ -164,8 +189,7 @@ class StateKeyTests(unittest.TestCase):
                          'tests/state_keys.json. ' + __doc__.split('It failed? ', 1)[1].split('Once a release')[0])
 
     def test_every_declared_key_moved(self):
-        absent = {name for name, value in self.now.items() if value is None}
-        self.assertEqual(sorted(self.declared - self.moved - absent), [], 'declared in tests/state_keys.json, but the key is the published one')
+        self.assertEqual(sorted(self.declared - self.moved - self.absent), [], 'declared in tests/state_keys.json, but the key is the published one')
 
     def test_the_file_starts_from_the_last_release_and_says_why(self):
         self.assertEqual(self.data['since'], last_release(), 'record the release: python -B -m tests.test_state_keys --write')
@@ -177,14 +201,57 @@ class StateKeyTests(unittest.TestCase):
     def test_no_machine_of_the_family_is_forgotten(self):
         from retrorecomp.stamp_inputs import RR16_FAMILY
         self.assertEqual({name.partition('/')[0] for name in self.now}, {*RR16_FAMILY, 'nes'})
+        published = compatibility.load(ROOT / compatibility.RESOURCE)[self.data['since']]
+        self.assertEqual(forgotten(self.data, self.now, published), [], 'without a line in tests/state_keys.json: put it back, or name in `new` a '
+                                                                        'key the last release did not have')
+        self.assertEqual(sorted({*self.data['keys'], *self.data['new']} - set(self.now)), [], 'a line of tests/state_keys.json no machine has')
+        self.assertEqual(sorted(set(self.data['new']) & set(self.data['keys'])), [])
+
+    def test_every_key_is_compared(self):
+        if self.absent:
+            self.skipTest('NOT COMPARED, no pinned engine in .deps: ' + ', '.join(sorted(self.absent)))
+
+
+class RecordTests(unittest.TestCase):
+    """What `--write` does, on a small file."""
+    FILE = {'since': '1.0.0', 'keys': {'md': 'a', 'megacd': 'b'}, 'new': ['cdi'],
+            'moves': [{'release': '1.0.1', 'machines': ['md', 'megacd'], 'why': 'w', 'change': 'docs/'}]}
+
+    def test_the_file_starts_again_from_the_recorded_release(self):
+        found = recorded(self.FILE, {'md': 'A', 'megacd': 'B', 'cdi': 'C'}, '1.0.1')
+        self.assertEqual(found, {'since': '1.0.1', 'keys': {'md': 'A', 'megacd': 'B', 'cdi': 'C'}, 'new': [], 'kept': [], 'moves': []})
+
+    def test_nothing_is_written_before_the_release_is_recorded(self):
+        with self.assertRaisesRegex(ValueError, 'release_stamps.py'):
+            recorded(self.FILE, {'md': 'A', 'megacd': 'B', 'cdi': 'C'}, '1.0.0')
+
+    def test_a_machine_without_its_engine_keeps_its_line_until_the_engine_is_there(self):
+        kept = recorded(self.FILE, {'md': 'A', 'megacd': None, 'cdi': 'C'}, '1.0.1')
+        self.assertEqual((kept['keys'], kept['kept']), ({'md': 'A', 'megacd': 'b', 'cdi': 'C'}, ['megacd']))
+        self.assertEqual([entry['machines'] for entry in kept['moves']], [['megacd']])      # its line is of the release before: still a declared move
+        filled = recorded(kept, {'md': 'other', 'megacd': 'B', 'cdi': 'C'}, '1.0.1')
+        self.assertEqual((filled['keys'], filled['kept'], filled['moves']), ({'md': 'A', 'megacd': 'B', 'cdi': 'C'}, [], []))
+        with self.assertRaises(ValueError):
+            recorded(filled, {'md': 'other', 'megacd': 'B', 'cdi': 'C'}, '1.0.1')
+
+    def test_a_removed_line_is_seen(self):
+        now = {'md': 'A', 'megacd': None, 'cdi': 'C', 'cdi/more': 'D', 'later': 'E'}
+        self.assertEqual(forgotten(self.FILE, now, ('md', 'megacd', 'cdi')), ['cdi/more'])
+        self.assertEqual(forgotten({**self.FILE, 'keys': {}}, now, ('md', 'megacd', 'cdi')), ['cdi/more', 'md', 'megacd'])
 
 
 if __name__ == '__main__':
     if sys.argv[1:] == ['--write']:
-        now = keys()
-        if missing := [name for name, value in now.items() if value is None]:
-            raise SystemExit('No pinned engine in .deps for ' + ', '.join(missing))
-        document = json.loads(KEYS.read_text(encoding='utf-8')) if KEYS.is_file() else {'schema': 1}
-        KEYS.write_text(json.dumps({**document, 'since': last_release(), 'keys': now, 'moves': []}, indent=1, ensure_ascii=False) + '\n', encoding='utf-8', newline='\n')
+        if os.name != 'nt':
+            raise SystemExit('The keys are recorded on Windows: elsewhere a key names its system.')
+        try:
+            document = recorded(json.loads(KEYS.read_text(encoding='utf-8')), keys(), last_release())
+        except ValueError as refusal:
+            raise SystemExit(str(refusal)) from None
+        KEYS.write_text(json.dumps(document, indent=1, ensure_ascii=False) + '\n', encoding='utf-8', newline='\n')
+        print(f'{KEYS.name}: {len(document["keys"])} keys of {document["since"]}')
+        if document['kept']:
+            print('NOT recorded, no pinned engine in .deps: ' + ', '.join(document['kept']) + '. Their lines are those of the release before; run this '
+                  'again on this tree where the engines are.')
     else:
         unittest.main()

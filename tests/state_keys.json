@@ -28,6 +28,10 @@
   "megacd": "1268ba1f4ef49d6e5fdfa9aaffc0564a51d170e5e1d3eade33572c62144d4249",
   "s32x": "5eb86609bc53706d0580fa1eaa1c455f9a38bbce9c948b2867abead81e1a340a"
  },
+ "new": [
+  "cdi/video-cartridge"
+ ],
+ "kept": [],
  "moves": [
   {
    "release": "1.15.7",

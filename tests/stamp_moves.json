@@ -288,8 +288,19 @@
    "roles": [
     "game"
    ],
-   "why": "The small helpers these machines took from the Mega Drive's and the Super Nintendo's modules (console16.py, gun16_runtime.py, megadrive_codegen.py) are in neutral modules, so each of those modules is owned by its own machines only. The generated games are the same. In one move with the 68000 review (Arthur, 22 December 2026).",
+   "why": "The small helpers these machines took from the Mega Drive's and the Super Nintendo's modules (console16.py, gun16_runtime.py, megadrive_codegen.py) are in neutral modules, and the build, quick states and profiles of the 16-bit consoles (console16_optimization.py, console16_state.py, systems/console16.py) are inputs of their own machines only: none of these machines but the Super Nintendo owns one of the six any more. The PC Engine, PC Engine CD, CD-i and PlayStation do not own the neutral pinned_text.py either. The generated games are the same. In one move with the 68000 review (Arthur, 22 December 2026).",
    "change": "docs/UPGRADES.md#the-16-bit-modules-each-owned-by-its-own-machines-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "c64"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "The 1541 drive's own 6502 runs on generated code instead of the core's interpreter and is counted as a second processor of the machine, with its own table of shapes; the 6510's interrupt entries are generated too; the frames, the sound, the drive's memory and the format of the states are the same.",
+   "change": "docs/UPGRADES.md#commodore-64-the-disk-drives-own-processor-on-generated-code-1157"
   }
  ]
 }

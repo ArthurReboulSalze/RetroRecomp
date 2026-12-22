@@ -241,6 +241,8 @@ hardware).
 | 8 | Philips CD-i | supported (13 December 2026) | SCC68070 (68000 family) | 3 | the 68000 | the player and its discs |
 | 9 | Commodore 64 | supported (16 December 2026) | 6510, and the 1541 drive's own 6502 | 4 | the Amiga's route: a pinned emulator core for the hardware, native code for what the conversion saw run | games that unpack and rewrite themselves from the disk, a cycle-exact machine, the player's own system ROMs |
 
+The Mitchell board (Pang and its family) joined the list on 22 December 2026, on the owner's word: a Z80 with the CPS-1.5's decryption and two known sound chips. It is in development, offered in no installation
+([MITCHELL.md](MITCHELL.md)); next: a person's play test, the other sets, Linux and longer routes.
 Players keep asking for the Capcom CPS-3 (Street Fighter III, JoJo, Red Earth): it joined the machines to study later on
 16 December 2026. Its main processor is a Hitachi SH-2, the family of the 32X and the Saturn; nothing is started and no date is promised.
 The Multi 32 was taken off the list on 3 December 2026: another processor (V70), another sound chip and two screens at once, for 11 sets.
