@@ -2,9 +2,11 @@
 
 `trial` does what a conversion of this core will do: it reads the disc with this machine's own reader (every container it knows, an EBOOT
 included), translates the disc's boot program and the player's BIOS to C, builds the engine with them, plays routes hidden and silent, and
-counts what ran as native code and what the engine's interpreter ran, then opens the same executable in our own window, hidden (psxr_window.py). `convert` is the converter the batch calls for this core
-(machine_cores.Core.converter): it runs `trial`, then stops with its report's place, because a game of this core still
-reads the disc and the BIOS from outside, must never replace a playable export, and may not be published (`bars`).
+counts what ran as native code and what the engine's interpreter ran. The checks run a build with the engine's debug server; the game a
+player opens is a second build without it, played on the same route in our own window, hidden (psxr_window.py), and it must do what the
+checked one did (`same_console`). `convert` is the converter the batch calls for this core (machine_cores.Core.converter): it runs `trial`,
+then stops with its report's place, because a game of this core still reads the disc and the BIOS from outside, must never replace a
+playable export, and may not be published (`bars`).
 
 What the figures say: the share of retired R3000A instructions run by translated code, on those routes only. The engine keeps its own
 timing, chips and pictures: nothing here says CPU fidelity, hardware fidelity or latency, and no route is compared with a reference yet.
@@ -32,6 +34,7 @@ EXE = 'RetroPsxr'
 # Frames of the BIOS's introduction this core skips, so that a route's presses fall on the screens they fall on with Beetle PSX: read on the
 # same pictures of both cores (22 December 2026), Tomba! with the SCPH-5501 and WipEout 2097 with the SCPH-5502, the same number on both.
 SKIPPED_INTRODUCTION = 840
+TRACE = ('translated instructions', 'interpreted instructions', 'RAM', 'sound', 'pictures')     # a line of psxr_main.c's trace_frame
 CAPTURE_FRAMES = 60             # how often an observation run writes down the code it sees in RAM
 INTRODUCTION_FRAMES = 1200       # by then the BIOS has started the game (frame 789 with the SCPH-5501, 665 with the SCPH-5502)
 NOTICES_RC = 'notices.rc'
@@ -172,9 +175,12 @@ def game_config(project: Path, item, title: str, boot: str, exe: bytes, sheet: P
         '[video]', 'renderer = "software"', 'aspect_ratio = "4:3"', '', '[controller]', 'default_mode = "digital"', ''))
 
 
-def project_cmake(engine: Path, project: Path, boot: str, sdl: Path, bios: Path, images: dict[str, Path], overlays: Path | None = None) -> str:
+def project_cmake(engine: Path, project: Path, boot: str, sdl: Path, bios: Path, images: dict[str, Path], overlays: Path | None = None,
+                  *, checked: bool) -> str:
     """`images`: the player's BIOS by its profile's name ({} for the free one); the engine's build leaves out a profile whose image it is not
-    shown, with a warning only, and the game would then run on the free BIOS (found on 22 December 2026: `linked_bioses` checks it)."""
+    shown, with a warning only, and the game would then run on the free BIOS (found on 22 December 2026: `linked_bioses` checks it). `checked`:
+    with the engine's debug server and its diagnostic rings (one is a thread that stops the game's a thousand times a second); a game a player
+    opens has neither."""
     from .platforms import sdl_library
     windows = ('mingw32', (sdl / 'lib' / 'libSDL2main.a').as_posix(), (sdl / sdl_library()).as_posix(), 'm', 'kernel32', 'user32', 'gdi32', 'winmm',
                'imm32', 'ole32', 'oleaut32', 'version', 'uuid', 'advapi32', 'setupapi', 'shell32', 'dinput8')
@@ -193,7 +199,7 @@ def project_cmake(engine: Path, project: Path, boot: str, sdl: Path, bios: Path,
         f'    GAME_GENERATED_DISPATCH_C "{(project / "generated").as_posix()}/{boot}_dispatch.c"', '    DEBUG_PORT 4601',
         f'    WINDOW_TITLE "{EXE}"', f'    DEFAULT_GAME_CONFIG_PATH "{(project / "game.toml").as_posix()}"', f'    EXE_NAME "{EXE}"',
         *([f'    GAME_OVERLAY_STATIC_C "{overlays.as_posix()}"'] if overlays else []),
-        '    PRELOADED_MODS_DIR NONE', '    TCP_DEBUG_RELEASE DIAG_RINGS_RELEASE)',
+        '    PRELOADED_MODS_DIR NONE' + ('\n    TCP_DEBUG_RELEASE DIAG_RINGS_RELEASE' if checked else '') + ')',
         f'set_property(SOURCE "${{PSXRECOMP_ROOT}}/runtime/src/gpu_gl_renderer.c" APPEND PROPERTY COMPILE_DEFINITIONS {names})',
         # The notices travel in the executable, where every machine's game keeps them.
         'if(WIN32)', '    enable_language(RC)', f'    target_sources({TARGET} PRIVATE "{(project / NOTICES_RC).as_posix()}")', 'endif()', ''))
@@ -329,6 +335,26 @@ def frame_limit(frames: int) -> dict:
     return {'PSX_RUNTIME_PERF_DIAG': '1', 'PSX_RUNTIME_PERF_DIAG_MS': '600000', 'PSX_BENCH_WINDOW': f'1:{frames}', 'PSX_BENCH_EXIT': '1'}
 
 
+def read_trace(file: Path) -> dict[int, tuple[str, ...]]:
+    """What a console did (psxr_main.c, `trace_frame`), by vertical blank: `TRACE`."""
+    rows = [line.split() for line in file.read_text(encoding='ascii').splitlines()] if file.is_file() else []
+    return {int(row[0]): tuple(row[1:]) for row in rows if len(row) == 1 + len(TRACE)}
+
+
+def same_console(checked: dict, played: dict, idle: dict, frames: int) -> dict:
+    """The played game against the checked run of the same route, `frames` frames: every line both wrote must be the same, or the conversion
+    stops with the first that is not. `idle`: the run without a press; where it parts from the route, the presses did something, so the
+    comparison saw them arrive."""
+    blanks = [blank for blank in sorted(played) if blank <= frames]
+    if not blanks or blanks[-1] + blanks[0] <= frames or any(blank not in checked for blank in blanks):
+        raise ConversionError(f'PSXRecomp: the played game and the checked run cannot be compared ({len(checked)} and {len(played)} lines).')
+    for blank in blanks:
+        if wrong := [name for name, one, other in zip(TRACE, checked[blank], played[blank]) if one != other]:
+            raise ConversionError(f'PSXRecomp: the played game is not the checked one by frame {blank} ({", ".join(wrong)}).')
+    acted = next((blank for blank in blanks if blank in idle and idle[blank] != checked[blank]), None)
+    return {'compared': list(TRACE), 'at_frames': [blanks[0], blanks[-1], len(blanks)], 'the_presses_act_by_frame': acted}
+
+
 def wait_for(now: int, then: int, seconds: float) -> float:
     """How long to leave a game alone that made `now` frames in `seconds`, before asking whether it is at frame `then`: most of what it needs
     at its own pace, so that few questions are asked and a frame is not missed by much."""
@@ -348,7 +374,8 @@ def run_route(executable: Path, project: Path, bios: Path, folder: Path, frames:
     folder.mkdir(parents=True, exist_ok=True)
     port = free_port()
     environment = {**os.environ, **QUIET, **frame_limit(2 * frames + 3600), 'PSX_HEADLESS': '1', 'PSX_DEBUG_SERVER': '1',
-                   'PSX_INTERNAL_RESOLUTION': INTERNAL_RESOLUTION, **(environment or {})}
+                   'PSX_X_DEBUG_PAUSE': '1', 'RR_PSXR_TRACE': str((folder / 'trace.txt').resolve()), 'PSX_INTERNAL_RESOLUTION': INTERNAL_RESOLUTION,
+                   **(environment or {})}
     first, segments = route_segments(script, frames, skipped)
     if len(segments) >= STEP_LIMIT:
         raise ConversionError('PSXRecomp: the route has more presses than the engine takes.')
@@ -361,12 +388,16 @@ def run_route(executable: Path, project: Path, bios: Path, folder: Path, frames:
         core_process(process)                       # the window's Stop kills it, its Pause holds it
         try:
             link = Link(process, port, clock)
+            if segments:                            # the game waits while it is given its route, or a slow PC would hear of a press too late
+                link.ask('pause')
             for held, word in segments:
                 answer = link.ask('input_route_append', frames=held, buttons=word)
                 if not answer.get('ok'):
                     raise ConversionError(f'PSXRecomp: the route was refused ({answer.get("err") or answer}).')
             if segments:
                 link.ask('input_route_start', at_frame=first)
+                if (at := int(link.ask('frame').get('frame', first))) >= first or not link.ask('continue').get('ok'):
+                    raise ConversionError(f'PSXRecomp: the route came too late (frame {at}, its first press is at {first}).')
             following, look = every or frames + 1, CAPTURE_FRAMES if observed else frames + 1
             while (now := int(link.ask('frame').get('frame', 0))) < frames:
                 if now >= following:
@@ -403,8 +434,8 @@ def run_route(executable: Path, project: Path, bios: Path, folder: Path, frames:
 
 
 def run_window(executable: Path, folder: Path, frames: int, script: str, skipped: int) -> dict:
-    """The same executable as a player starts it, `frames` frames in our own window, hidden, silent and unhurried: what it counted. Same input,
-    same console: the counts are those of a checked run of as many frames."""
+    """The played game as a player starts it, `frames` frames in our own window, hidden, silent and unhurried: what it counted. `trace.txt`
+    in `folder` is what `same_console` compares with the checked run's."""
     from .core import run_process
     folder.mkdir(parents=True, exist_ok=True)
     first, segments = route_segments(script, frames, skipped)
@@ -415,19 +446,22 @@ def run_window(executable: Path, folder: Path, frames: int, script: str, skipped
     (folder / 'input.txt').write_text('\n'.join(lines) + '\n', encoding='ascii')
     own = folder / executable.name                  # its data folder is beside it: never a player's, never the last run's
     shutil.copyfile(executable, own)
-    quiet = {name: value for name, value in QUIET.items() if name != 'SDL_VIDEODRIVER'}     # the kit hides a real window; SDL's dummy has no renderer
+    quiet = {name: value for name, value in {**os.environ, **QUIET}.items() if name != 'SDL_VIDEODRIVER'}     # the kit hides a real window; SDL's dummy has no renderer
     try:
         with open(folder / 'run.log', 'wb') as log:
-            run_process([str(own), '--report', str(folder / 'report.json')], cwd=folder, timeout=60 + frames, stdout=log, stderr=log, creationflags=HIDDEN,
-                        env={**os.environ, **quiet, 'RETRORECOMP_HOST_TEST_FRAMES': str(frames), 'RETRORECOMP_HOST_TEST_UNPACED': '1',
-                             'RETRORECOMP_NO_RESUME': '1', 'RETRORECOMP_HOST_TEST_INPUT': str(folder / 'input.txt')})
+            done = run_process([str(own), '--report', str(folder / 'report.json')], cwd=folder, timeout=60 + frames, stdout=log, stderr=log, creationflags=HIDDEN,
+                        env={**quiet, 'RETRORECOMP_HOST_TEST_FRAMES': str(frames - 1), 'RETRORECOMP_HOST_TEST_UNPACED': '1',
+                             'RETRORECOMP_NO_RESUME': '1', 'RETRORECOMP_HOST_TEST_INPUT': str(folder / 'input.txt'),
+                             'RR_PSXR_TRACE': str((folder / 'trace.txt').resolve())})
         row = json.loads((folder / 'report.json').read_text(encoding='utf-8'))
     except (OSError, ValueError, subprocess.TimeoutExpired) as error:
         raise ConversionError(f'PSXRecomp: the game did not play in our window ({error}).') from None
     finally:
         own.unlink(missing_ok=True)
-    if row['frames'] != frames or row['card_notice']:
-        raise ConversionError(f'PSXRecomp: the game did not play its {frames} frames in our window with a memory card ({row}).')
+    if row['frames'] != frames or row['card_notice'] or done.returncode:
+        raise ConversionError(f'PSXRecomp: the game did not play its {frames} frames in our window with a memory card (exit {done.returncode}, {row}).')
+    if abs(3 * row['shown_width'] - 4 * row['height']) > 6:
+        raise ConversionError(f'PSXRecomp: the picture is not shown at 4:3 ({row}).')
     return row
 
 
@@ -490,8 +524,8 @@ def trial(path: Path, *, title=None, psx_bios=None, frames: int = 3600, scan_lev
         lap('translation')
         images = {} if name == psxr_engine.OPEN_BIOS else {name: bios.path}
         cmake, generator = toolchain()
-        build, captures = project / 'build', project / 'captures' / 'overlay_captures.json'
-        executable = build_executable(build, EXE)
+        captures = project / 'captures' / 'overlay_captures.json'
+        executable, game = build_executable(project / 'build', EXE), build_executable(project / 'played' / 'build', EXE)     # of the checks, of the player
 
         write_if_changed(project / 'notices.txt', psxr_engine.notices(engine).encode('utf-8'))
         write_if_changed(project / NOTICES_RC, f'{psxr_engine.NOTICE_RESOURCE} RCDATA "{(project / "notices.txt").as_posix()}"\n'.encode('utf-8'))
@@ -499,13 +533,17 @@ def trial(path: Path, *, title=None, psx_bios=None, frames: int = 3600, scan_lev
         sdl, image = sdl_install(), bios.path if bios else engine / 'bios' / 'openbios.bin'
         window = psxr_window.stage(project, title=title, identity=item.sha256, config=project / 'game.toml', bios=image)
 
-        def make(overlays=None):
-            text = project_cmake(engine, project, boot, sdl, code, images, overlays) + '\n'.join(psxr_window.cmake(window, sdl, TARGET)) + '\n'
-            write_if_changed(project / 'CMakeLists.txt', text.encode('utf-8'))
-            said = run([cmake, '-S', project, '-B', build, '-G', generator, *psxr_engine.cmake_values(psxr_engine.cache())], log=log, timeout=1200)
+        def make(overlays=None, checked=True):
+            made = executable if checked else game
+            build, source = made.parent, made.parent.parent
+            source.mkdir(exist_ok=True)
+            text = project_cmake(engine, project, boot, sdl, code, images, overlays, checked=checked) + '\n'.join(
+                psxr_window.cmake(window, sdl, TARGET, checked=checked)) + '\n'
+            write_if_changed(source / 'CMakeLists.txt', text.encode('utf-8'))
+            said = run([cmake, '-S', source, '-B', build, '-G', generator, *psxr_engine.cmake_values(psxr_engine.cache())], log=log, timeout=1200)
             if linked_bioses(said) != {psxr_engine.OPEN_BIOS, *images}:
                 raise ConversionError(f'PSXRecomp: the build left out the BIOS {name}.')
-            psxr_engine.check_link_inputs(build / 'build.ninja', executable.name)
+            psxr_engine.check_link_inputs(build / 'build.ninja', made.name)
             run([cmake, '--build', build, '--config', 'Release', '--target', TARGET, '--parallel', build_jobs()], log=log, timeout=7200)
         emit(f'PlayStation (PSXRecomp): building the game ({generated["bytes"] >> 20} MB of C, most of it switched off).')
         make()
@@ -544,17 +582,23 @@ def trial(path: Path, *, title=None, psx_bios=None, frames: int = 3600, scan_lev
         started = introduction(folder, run_route(executable, project, image, folder, INTRODUCTION_FRAMES, plan[0][2], 0, every=every,
                                                  environment={'PSX_BIOS_HLE': '0'}))
         lap('introduction')
-        emit('PlayStation (PSXRecomp): the same game in our window, hidden.')
+        emit('PlayStation (PSXRecomp): building the game a player opens (the same code, without the diagnostics of the checks).')
+        make(overlays, checked=False)
+        lap('played_build')
+        emit('PlayStation (PSXRecomp): that game in our window, hidden, against the checked run.')
         folder = project / 'window-run'
         shutil.rmtree(folder, ignore_errors=True)
         label, count, script = plan[-1]
-        played = {'route': label, **run_window(executable, folder, count - skipped, script, skipped)}
+        played = {'route': label, **run_window(game, folder, count - skipped, script, skipped)}
+        idle = next((project / 'routes' / name / 'trace.txt' for name, _, presses in plan if not route_segments(presses, count - skipped, skipped)[1]), None)
+        played['same_console'] = same_console(read_trace(project / 'routes' / label / 'trace.txt'), read_trace(folder / 'trace.txt'),
+                                              read_trace(idle) if idle else {}, count - skipped)
         lap('window')
     report = {
         'tool': 'Retro-Recomp', 'system': 'psx', 'core': 'psxrecomp', 'engine_revision': psxr_engine.PSXRECOMP_REV, 'engine_with_our_corrections': psxr_engine.revision(), 'title': title,
         'serial': item.serial, 'identity': item.sha256, 'bios': bios.metadata() if bios else {'model': 'OpenBIOS', 'free': True}, 'video_mode': video_mode,
         'boot_program': {'name': boot, 'bytes': len(exe), 'starting_points': len(seeds)}, 'translation': generated, 'overlays': seen,
-        'executable': str(executable), 'executable_bytes': executable.stat().st_size, 'final_checks': rows, 'before_the_overlays': observed,
+        'executable': str(game), 'executable_bytes': game.stat().st_size, 'checked_executable': str(executable), 'final_checks': rows, 'before_the_overlays': observed,
         'counter_unit': 'retired instructions', 'phases_seconds': timings, 'wall_seconds': round(time.perf_counter() - began, 1),
         # Five measures, never one figure. The first is the only one measured here: the counts above are of the CPU's instructions alone.
         'measures': {

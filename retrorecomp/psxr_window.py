@@ -1,7 +1,8 @@
 """The window of a game on PSXRecomp: our own main over the host kit (native/psxr_machine/psxr_main.c), linked beside the engine.
 
-The engine's sources stay as they are: five names its main.cpp calls are given to our file (HOOKS), and its main() is the SDL_main that
-SDL's header makes of it, called by ours. The checked run (`--headless`) and the played game are the same executable."""
+The engine's sources stay as they are: six names its main.cpp calls are given to our file (HOOKS), and its main() is the SDL_main that
+SDL's header makes of it, called by ours. The checks run a build with the engine's diagnostics and no window; the played game is the plain
+build of the same sources, and the conversion compares what both consoles do (`psxr_conversion.same_console`)."""
 import json
 from pathlib import Path
 
@@ -14,7 +15,8 @@ FILES = ('platform_io.c', 'platform_io.h', 'embedded_resources.h', 'console16_vi
          'audio_cushion.h', 'scanline_sdl.h', 'scanlines.h', 'xbr_sdl.h', 'xbr_filter.h', 'scale2x.h', 'save_set_aside.c', 'save_set_aside.h')
 MAIN = 'psxr_machine/psxr_main.c'
 HOOKS = {'gpu_set_vblank_callback': 'rr_psxr_vblank', 'spu_output_pop': 'rr_psxr_sound', 'memcard_init_slots': 'rr_psxr_cards',
-         'debug_server_set_shutdown_callback': 'rr_psxr_stop', 'freeze_heartbeat_start': 'rr_psxr_watch'}
+         'debug_server_set_shutdown_callback': 'rr_psxr_stop', 'freeze_heartbeat_start': 'rr_psxr_watch',
+         'GetModuleFileNameW': 'rr_psxr_module'}
 
 
 def stage(project: Path, *, title: str, identity: str, config: Path, bios: Path) -> Path:
@@ -35,15 +37,16 @@ def stage(project: Path, *, title: str, identity: str, config: Path, bios: Path)
     return folder
 
 
-def cmake(folder: Path, sdl: Path, target: str) -> tuple[str, ...]:
-    """The lines after the engine's target: our objects, compiled with our own options, and the names main.cpp calls."""
+def cmake(folder: Path, sdl: Path, target: str, *, checked: bool) -> tuple[str, ...]:
+    """The lines after the engine's target: our objects, compiled with our own options, and the names main.cpp calls. `checked`: the build of
+    the checks, which opens no window; else the game a player opens."""
     from . import __version__
     sources = ('psxr_main.c', *('hostkit/' + name for name in hostkit.SHELL), 'retro_menu.c', 'runtime_feedback.c', 'save_set_aside.c')
     renamed = ' '.join(f'{theirs}={ours}' for theirs, ours in HOOKS.items())
     return (
         'add_library(rr_window OBJECT ' + ' '.join(f'"{(folder / name).as_posix()}"' for name in sources) + ')',
         f'target_include_directories(rr_window PRIVATE "{folder.as_posix()}" "{(sdl / "include" / "SDL2").as_posix()}" "${{PSXRECOMP_ROOT}}/runtime/include")',
-        f'target_compile_definitions(rr_window PRIVATE SDL_MAIN_HANDLED [[RR_RECOMP_VERSION="{__version__}"]])',
+        f'target_compile_definitions(rr_window PRIVATE SDL_MAIN_HANDLED RR_PSXR_CHECKED={int(checked)} [[RR_RECOMP_VERSION="{__version__}"]])',
         'target_compile_options(rr_window PRIVATE -O2)',
         f'target_sources({target} PRIVATE $<TARGET_OBJECTS:rr_window>)',
         f'set_property(SOURCE "${{PSXRECOMP_ROOT}}/runtime/src/main.cpp" APPEND PROPERTY COMPILE_DEFINITIONS {renamed})')

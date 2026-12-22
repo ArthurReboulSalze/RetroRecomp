@@ -4,14 +4,17 @@
  * terms (licenses/psxrecomp.md).
  *
  * The engine starts exactly as it was checked, by its own main(), renamed SDL_main by SDL's header. psxr_window.cmake gives
- * five names of its main.cpp to this file, and the engine's source stays as it is:
+ * six names of its main.cpp to this file, and the engine's source stays as it is:
  *   gpu_set_vblank_callback             rr_psxr_vblank: what the console's vertical blank calls;
  *   spu_output_pop                      rr_psxr_sound: the samples it takes, and throws away in its hidden mode;
  *   memcard_init_slots                  rr_psxr_cards: where the memory cards are;
  *   debug_server_set_shutdown_callback  rr_psxr_stop: the engine's own clean stop;
  *   freeze_heartbeat_start              rr_psxr_watch: its watch over a stuck console, which writes 40 MB when a PC is slow or a menu is open.
- * With --headless on the command line no window opens and the engine keeps its frame; only the console is the same: two pads, a card in port 1,
- * none in port 2. The checked run and the played game are one executable, and the same input gives the same instructions.
+ *   GetModuleFileNameW                  rr_psxr_module: the program's own place, from which it finds its files and searches the folders above.
+ *
+ * It is compiled twice. The checked build (RR_PSXR_CHECKED) has the engine's diagnostics, takes --headless only and never opens a window: the
+ * engine keeps its frame, and the console alone is the same (two pads, a card in port 1, none in port 2). The played game has none of them.
+ * RR_PSXR_TRACE=FILE makes either write what its console did (trace_frame): the conversion compares the two.
  *
  * What it does not do yet, and does not show: quick states, multiplayer, several discs, light guns, graphics options, port 2's card. */
 #include <SDL.h>
@@ -34,6 +37,9 @@
 #include "psx_video_timing.h"
 #include "sio.h"
 #include "spu.h"
+#ifndef RR_PSXR_CHECKED
+#error "RR_PSXR_CHECKED: 1 for the build of the checks, 0 for the game a player opens (psxr_window.cmake)"
+#endif
 
 int SDL_main(int argc, char *argv[]);
 typedef void (*Stop)(void);
@@ -44,13 +50,16 @@ void rr_psxr_cards(const char *folder, const MemcardSlotConfig slots[2]);
 void rr_psxr_stop(Stop callback);
 void rr_psxr_watch(const char *name);
 void freeze_heartbeat_start(const char *name);
+DWORD WINAPI rr_psxr_module(HMODULE module, wchar_t *out, DWORD size);
+uint8_t *memory_get_ram_ptr(void);                  /* its C files declare it themselves: 2 MB */
 
-enum { MAX_WIDTH = 640, MAX_HEIGHT = 576, CLOCK = 33868800, RATE = 44100, SOUND = 16384, CARD_FRAMES = 300, STICK_THRESHOLD = 16000 };
+enum { MAX_WIDTH = 640, MAX_HEIGHT = 576, CLOCK = 33868800, RATE = 44100, SOUND = 16384, CARD_FRAMES = 300, STICK_THRESHOLD = 16000,
+       RAM = 1 << 21, TRACE_FRAMES = 60, CARD_PATH = 512 };        /* CARD_PATH: the engine cuts a longer one (memcard.c, MemCard.filepath) */
 
 static bool windowed, opened, restarting;
 static gpu_vblank_cb engine_frame;
 static Stop engine_stop;
-static uint64_t frame;
+static uint64_t frame;          /* vertical blanks since the start, the one in hand included: the engine's own count */
 static uint16_t held[2];
 static unsigned card_notice;    /* 0 nothing to say; 1 an unusable card file was set aside; 2 it could not be, saving is off */
 static char report_path[4096];
@@ -77,14 +86,39 @@ static const uint32_t *pixels(void) { return canvas; }
 static int pixel_pitch(void) { return width; }
 static int visible_width(void) { return width; }
 static int visible_height(void) { return height; }
-/* 4:3 on a television, whatever the dot clock; a picture of more than 288 rows is two fields of the same screen. */
-static int display_width(void) { return height > 288 ? 640 : 320; }
+/* 4:3 for the rows shown, whatever their number and the dot clock, as the other core (hostkit/adapters/rrhk_psx.c); a picture of more than
+ * 288 rows is two fields of the same screen. */
+static int display_width(void) { return (int)(4.0 / 3.0 * (height > 288 ? height / 2 : height) + 0.5) * (height > 288 ? 2 : 1); }
+
+/* ---- what the console did, for the checks: every TRACE_FRAMES blanks a line of the instructions run so far (translated, interpreted) and of
+ * three running digests, of the RAM at every blank, of every sample of the sound and of every picture. The same input on the same console
+ * gives the same lines, whatever the build. ---- */
+static FILE *trace;
+static uint64_t seen[3] = {0xCBF29CE484222325u, 0xCBF29CE484222325u, 0xCBF29CE484222325u};
+static void digest(int which, const void *data, size_t words) {
+    const uint32_t *word = data;
+    uint64_t sum = seen[which];
+    for (size_t i = 0; i < words; ++i) sum = (sum ^ word[i]) * 0x100000001B3u;
+    seen[which] = sum;
+}
+static void trace_frame(void) {
+    if (!trace) return;
+    digest(0, memory_get_ram_ptr(), RAM / 4);
+    digest(2, canvas, (size_t)width * (size_t)height);
+    if (frame % TRACE_FRAMES) return;
+    uint64_t native = 0, fallback = 0;
+    psx_execution_counts(&native, &fallback, NULL);
+    fprintf(trace, "%llu %llu %llu %016llx %016llx %016llx\n", (unsigned long long)frame, (unsigned long long)native, (unsigned long long)fallback,
+            (unsigned long long)seen[0], (unsigned long long)seen[1], (unsigned long long)seen[2]);
+    fflush(trace);
+}
 
 /* ---- the sound: what the engine took from its SPU since the last frame (the game's thread alone) ---- */
 static int16_t taken[2 * SOUND];
 static uint32_t taken_count, played;
 uint32_t rr_psxr_sound(int16_t *out, uint32_t frames) {
     const uint32_t got = spu_output_pop(out, frames);
+    if (trace) digest(1, out, got);
     if (!windowed) return got;
     if (played == taken_count) played = taken_count = 0;
     const uint32_t room = SOUND - taken_count, kept = got < room ? got : room;
@@ -173,7 +207,8 @@ void rr_psxr_cards(const char *folder, const MemcardSlotConfig slots[2]) {
     MemcardSlotConfig ours[2] = {slots[0], {NULL, 0}};
     if (!windowed) { memcard_init_slots(folder, ours); return; }
     ours[0] = (MemcardSlotConfig){path, 1};
-    bool usable = rr_game_data_file(file, 4096, "psxrecomp\\saves", RR_PSXR_STATE_NAME, RR_PSXR_DISC_SHA, ".mcr") && rr_to_utf8(file, path, sizeof path);
+    bool usable = rr_game_data_file(file, 4096, "psxrecomp\\saves", RR_PSXR_STATE_NAME, RR_PSXR_DISC_SHA, ".mcr") &&
+                  rr_to_utf8(file, path, sizeof path) && strlen(path) < CARD_PATH;
     if (usable) {
         for (int level = 3; level > 0; --level) {           /* datas, datas/psxrecomp, then its saves */
             rr_wide_copy(up, 4096, file);
@@ -188,11 +223,12 @@ void rr_psxr_cards(const char *folder, const MemcardSlotConfig slots[2]) {
             if (!whole) usable = (card_notice = rr_save_set_aside(file) ? 1 : 2) == 1;
         } else if (rr_exists(file)) usable = (card_notice = rr_save_set_aside(file) ? 1 : 2) == 1;     /* a folder, or unreadable */
     } else card_notice = 2;
-    if (!usable) {                  /* a card in memory only: the file stays untouched */
-        fprintf(stderr, "The memory card file could not be used nor set aside: nothing is saved.\n");
-        ours[0].enabled = 0;
-    }
+    if (!usable) ours[0].enabled = 0;       /* no card in the port: the file stays untouched */
     memcard_init_slots(folder, ours);
+    if (!memcard_is_present(0)) {           /* nor when the engine could not open or make the file */
+        card_notice = 2;
+        fprintf(stderr, "The memory card file cannot be used: nothing is saved.\n");
+    }
 }
 
 /* ---- the machine ---- */
@@ -242,8 +278,8 @@ static void report(void) {
     psx_execution_counts(&native, &fallback, &missed);
     FILE *f = report_path[0] ? fopen(report_path, "wb") : NULL;
     if (!f) return;
-    fprintf(f, "{\"stage\":\"psxr\",\"frames\":%llu,\"native_entries\":%llu,\"interpreted_opcodes\":%llu,\"width\":%d,\"height\":%d,\"card_notice\":%u}\n",
-            (unsigned long long)frame, (unsigned long long)native, (unsigned long long)fallback, width, height, card_notice);
+    fprintf(f, "{\"stage\":\"psxr\",\"frames\":%llu,\"native_entries\":%llu,\"interpreted_opcodes\":%llu,\"width\":%d,\"height\":%d,\"shown_width\":%d,\"card_notice\":%u}\n",
+            (unsigned long long)frame, (unsigned long long)native, (unsigned long long)fallback, width, height, display_width(), card_notice);
     fclose(f);
 }
 
@@ -260,23 +296,32 @@ static void finish(int status) {
 static void end_frame(void) {
     sio_set_pad_connected(0, 1);
     sio_set_pad_connected(1, 1);
-    if (!windowed) { engine_frame(); return; }
+    if (!windowed) {
+        ++frame;                            /* before the engine's work: a run with an end ends inside it */
+        engine_frame();
+        if (trace) picture();
+        trace_frame();
+        return;
+    }
     if (!opened) {
         if (!rrhk_open(rrhk_adapter(), RR_PSXR_TITLE, 3)) { fprintf(stderr, "The window could not be opened.\n"); finish(3); }
         opened = true;
         if (card_notice) rrhk_notice(rr_tr(card_notice == 1 ? "Save unreadable: set aside" : "Save unreadable: saving is off"), 6000);
     }
+    ++frame;                    /* the kit asks for the pads of this blank, as the engine's own input of a check is given at this blank */
     engine_frame();
     picture();
+    trace_frame();
     follow_frame_rate();
     if (!rrhk_frame_done()) finish(0);
-    ++frame;
     feed_pads();
     rumble(false);
     if (!(frame % CARD_FRAMES)) memcard_flush_all();     /* writes a card that changed, nothing else */
 }
 
 void rr_psxr_vblank(gpu_vblank_cb callback) {
+    const wchar_t *file = _wgetenv(L"RR_PSXR_TRACE");
+    if (!trace && file && *file) trace = _wfopen(file, L"wb");
     engine_frame = callback;
     gpu_set_vblank_callback(end_frame);
 }
@@ -285,23 +330,48 @@ void rr_psxr_stop(Stop callback) {
     debug_server_set_shutdown_callback(callback);
 }
 
-/* The engine writes its own notes (a run report, a crash trace) in the current folder: datas/psxrecomp, beside the game. */
-static void own_folder(void) {
-    wchar_t folder[4096];
-    if (!rr_executable_directory(folder, 4096)) return;
-    for (int n = 0; n < 2; ++n) { rr_wide_append(folder, 4096, n ? L"\\psxrecomp" : L"\\datas"); rr_mkdir(folder); }
-    _wchdir(folder);
+/* The engine keeps its files beside the program and looks for some in the folders above it: its settings, mods, notes of the code it saw, a
+ * catalogue that starts another program (three folders up), a BIOS (up to the root of the drive). The played game answers with a place of its
+ * own, datas/psxrecomp/<disc>/engine beside the game: all of it is written there, and three folders up is still the game's own datas. The BIOS
+ * and the notes are given whole, so neither is searched for. */
+static wchar_t home[4096];
+static bool own_folder(void) {
+    if (!rr_executable_directory(home, 4096)) return false;
+    wchar_t disc[16];
+    swprintf(disc, 16, L"\\%.12hs", RR_PSXR_DISC_SHA);
+    const wchar_t *const parts[] = {L"\\datas", L"\\psxrecomp", disc, L"\\engine"};
+    for (int n = 0; n < 4; ++n) {
+        if (rr_wide_append(home, 4096, parts[n])) return false;
+        rr_mkdir(home);
+    }
+    wchar_t notes[4200];
+    if (swprintf(notes, 4200, L"PSX_OVERLAY_CAPTURES=%ls\\overlay_captures.json", home) < 0 || _wputenv(notes)) return false;
+    return !_wchdir(home);              /* its run report and crash trace go to the current folder */
 }
+DWORD WINAPI rr_psxr_module(HMODULE module, wchar_t *out, DWORD size) {
+    if (!windowed || module) return GetModuleFileNameW(module, out, size);
+    const int length = swprintf(out, size, L"%ls\\game.exe", home);
+    return length < 0 ? size : (DWORD)length;      /* as Windows says « too long » */
+}
+static bool there(const char *file) { wchar_t wide[4096]; return rr_from_utf8(file, wide, 4096) && rr_exists(wide); }
 
 void rr_psxr_watch(const char *name) { if (!windowed) freeze_heartbeat_start(name); }
 
 int main(int argc, char *argv[]) {
-    for (int i = 1; i < argc; ++i) if (!strcmp(argv[i], "--headless")) return SDL_main(argc, argv);
+    bool hidden = false;
+    for (int i = 1; i < argc; ++i) hidden = hidden || !strcmp(argv[i], "--headless");
+    if (RR_PSXR_CHECKED) {
+        if (hidden) return SDL_main(argc, argv);
+        fprintf(stderr, "This build is for the conversion's checks: --headless.\n");
+        return 2;
+    }
     windowed = true;
     if (argc == 3 && !strcmp(argv[1], "--report")) { if (!_fullpath(report_path, argv[2], sizeof report_path)) return 2; }
     else if (argc != 1) { fprintf(stderr, "Usage: %s [--report FILE]\n", argv[0]); return 2; }
-    own_folder();
-    _putenv("PSX_DEBUG_SERVER=0");
+    if (!own_folder() || !there(RR_PSXR_CONFIG) || !there(RR_PSXR_BIOS)) {
+        fprintf(stderr, "The game's data folder, its description or the BIOS cannot be used.\n");
+        return 3;
+    }
     _putenv("PSX_INTERNAL_RESOLUTION=1x");
     char *arguments[] = {argv[0], "--no-launcher", "--headless", "--game", RR_PSXR_CONFIG, "--bios", RR_PSXR_BIOS, "--renderer", "software", NULL};
     const int status = SDL_main((int)(sizeof arguments / sizeof *arguments) - 1, arguments);
