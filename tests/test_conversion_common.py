@@ -495,7 +495,7 @@ class HelperTests(unittest.TestCase):
 
     def test_resource_embedding_leaves_unchanged_files_alone(self):
         from retrorecomp.resources import write_embedding
-        names = ('embedded-window-icon.bmp', 'embedded_resources.S', 'embedded_resources.c')
+        names = ('embedded-window-icon.bin', 'embedded_resources.S', 'embedded_resources.c')
         data = self.root / 'data.bin'
         data.write_bytes(b'x')
         write_embedding(self.root, {201: data})

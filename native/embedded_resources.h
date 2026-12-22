@@ -16,17 +16,6 @@ static inline const void *rr_resource(unsigned id,size_t *size) {
 #else
 const void *rr_resource(unsigned id,size_t *size);
 #endif
-static inline void rr_set_window_icon(SDL_Window *window) {
-#ifndef _WIN32
-    size_t size;const void *data=rr_resource(101,&size);
-    if(!window || !data || !size || size>0x7fffffff)return;
-    SDL_RWops *rw=SDL_RWFromConstMem(data,(int)size);
-    SDL_Surface *icon=rw?SDL_LoadBMP_RW(rw,1):NULL;
-    if(icon){SDL_SetWindowIcon(window,icon);SDL_FreeSurface(icon);}
-#else
-    (void)window;
-#endif
-}
 #ifdef __cplusplus
 }
 #endif

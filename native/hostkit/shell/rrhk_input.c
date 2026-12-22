@@ -236,7 +236,14 @@ static bool profile_variable(wchar_t *out, size_t cap) {
     return true;
 }
 
+/* Built small rather than fast by clang, as the menu is: none of it is in a frame's work. */
+#ifdef __clang__
+#pragma clang attribute push(__attribute__((minsize)), apply_to = function)
+#endif
 #include "rrhk_profile_switch.inc"      /* the F2 switch and the game's own profile (D36, 3 December 2026) */
+#ifdef __clang__
+#pragma clang attribute pop
+#endif
 
 void rrhk_settings_path(void) {
     legacy_file[0] = 0;

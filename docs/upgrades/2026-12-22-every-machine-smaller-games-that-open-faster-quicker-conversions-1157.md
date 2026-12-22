@@ -6,6 +6,15 @@ Nothing is removed from a game: the same pictures, menus and options, and the sa
   C only no longer carries unwind tables (`native/build_common.cmake`), and a game built with the system's compiler is stripped, as the
   kit's are. The menu's pages are compiled for size. Published sizes: Super Mario Bros. 1,147,291 to 1,112,015 bytes, Actraiser 2
   2,341,487 to 2,292,923 (Retro-Anvil, Linux); a Master System program 1,666,550 to 1,483,470 with the system's GCC.
+- **Smaller still on Linux, and without loss.** The window's icon (256 x 256) is stored in less room and every pixel comes back
+  as it was; it is unpacked beside the opening of the window, in about 5 ms of another core. A Game Boy game's C files carry no unwind
+  tables either: no exception crosses them. Free programs, before and after: 240p Test Suite 1,090,887 to 1,071,979 bytes (NES) and
+  1,545,018 to 1,495,454 (Game Boy), uCity 2,775,603 to 2,706,191 (Game Boy Color), Super Boss Gaiden 1,434,160 to 1,417,488 (Super
+  Nintendo), Bomb on Basic City 3,409,433 to 3,392,493 (Mega Drive).
+- **The Z80 machines, on Windows as on Linux.** A game no longer carries the table of the instruction at each position of its ROM, nor the
+  sorted list its RAM code is looked up in: a position finds its instruction the first time it runs and keeps it, through a search table
+  built at the start. Silver Valley (Master System) 1,844,026 to 1,539,222 bytes, Inkfall (ZX Spectrum) 1,170,150 to 1,104,306. The step
+  reads its bank without going through memory: about 2 % less time for the same frames.
 - **Games open faster on Linux.** The search for the pads (about 0.1 s) runs beside the opening of the window, the graphics card and the
   sound, and is over before the first frame. A run of one frame, from start to exit: 238 to 159 ms (NES) and 268 to 191 ms (Super
   Nintendo) on Wayland. On Windows SDL ties that search to the thread that reads the events: unchanged.
@@ -19,5 +28,5 @@ Nothing is removed from a game: the same pictures, menus and options, and the sa
   between games ([BUILDING.md](BUILDING.md#compiled-code-cache)); a build with it still gives the same bytes as one without.
 - **Checked:** conversions on Linux with Retro-Anvil and with GCC (NES, Super Nintendo, Master System). For Windows, an NES game
   cross-built with clang and lld and run under Wine gave the same frame states before and after; no conversion was run on Windows itself.
-- **What moves:** the **build and host stamps of every machine**, and the **game stamps of the NES, Master System and Game Gear**. An
+- **What moves:** the **build, host and game stamps of the machines** (the icon belongs to every game). An
   existing export stays playable; converting it again gives it the new size and opening.

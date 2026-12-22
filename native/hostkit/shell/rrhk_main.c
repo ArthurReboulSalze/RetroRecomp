@@ -326,7 +326,7 @@ static bool open_picture(RrhkRun *r, const RrhkMachine *m, int open_w, int open_
         if (size && sscanf(size, "%dx%d", &w, &h) == 2 && w > 0 && h > 0) SDL_SetWindowSize(r->win, w, h);
         rrhk_window_kit_resize(true);       /* D63: the opening; the window takes the picture's shape at its first frames */
     }
-    if (m->window_icon) m->window_icon(r->win); else rr_set_window_icon(r->win);
+    if (m->window_icon) m->window_icon(r->win);
     if (m->minimum_window) SDL_SetWindowMinimumSize(r->win, m->display_width(), m->raster_height());
     restore_window();
     if (rrhk.fullscreen && SDL_SetWindowFullscreen(r->win, SDL_WINDOW_FULLSCREEN_DESKTOP) != 0) rrhk.fullscreen = 0;
@@ -393,6 +393,15 @@ static bool pads_ready(void) { return true; }
 #define RRHK_INIT_PADS SDL_INIT_GAMECONTROLLER
 #endif
 
+/* Built small rather than fast by clang, as the menu is: none of it is in a frame's work. */
+#ifdef __clang__
+#pragma clang attribute push(__attribute__((minsize)), apply_to = function)
+#endif
+#include "rrhk_icon.inc"          /* the window's icon where the program carries it itself */
+#ifdef __clang__
+#pragma clang attribute pop
+#endif
+
 static bool open_picture_any(RrhkRun *r, const RrhkMachine *m, int open_w, int open_h) {
     RrhkOpenTry t = {r->test_frames ? getenv("RETRORECOMP_HOST_TEST_RENDERER_FAIL") : NULL,
                      r->test_frames ? getenv("RETRORECOMP_HOST_TEST_RETRY_DRIVER") : NULL, true};
@@ -418,7 +427,13 @@ static bool open_picture_any(RrhkRun *r, const RrhkMachine *m, int open_w, int o
     return false;
 }
 
+#ifdef __clang__
+#pragma clang attribute push(__attribute__((minsize)), apply_to = function)
+#endif
 #include "rrhk_script.inc"
+#ifdef __clang__
+#pragma clang attribute pop
+#endif
 
 static void resume_open(RrhkRun *r);      /* rrhk_resume.inc: « Resume last session » */
 
@@ -495,7 +510,9 @@ static bool open_run(const RrhkMachine *m, const char *title, int scale) {
     int open_w, open_h;
     opening_size(m, scale, &open_w, &open_h);
     if (!pads_begin()) return false;
-    if (!open_picture_any(r, m, open_w, open_h)) { pads_ready(); return false; }
+    icon_begin();
+    if (!open_picture_any(r, m, open_w, open_h)) { icon_give(NULL); pads_ready(); return false; }
+    icon_give(r->win);
     r->upscaled = (uint32_t *)malloc(m->max_width * 2 * m->max_height * 2 * sizeof(uint32_t));
     r->upscaled_pixels = (size_t)m->max_width * 2 * m->max_height * 2;
     if (!r->upscaled) {
@@ -577,10 +594,22 @@ void rrhk_main_settings_reload(void) {
     if (resume.offered && resume.key[0]) resume.on = rr_ini_int(L"Resume", resume.key, 0, rrhk.read_file) == 1;
     rewind_reload();                   /* D53: this game's own settings or the shared ones (D36) */
 }
+#ifdef __clang__
+#pragma clang attribute push(__attribute__((minsize)), apply_to = function)
+#endif
 #include "rrhk_shot.inc"          /* D43: screenshots */
+#ifdef __clang__
+#pragma clang attribute pop
+#endif
 #include "rrhk_rewind.inc"        /* D53: rewind */
 #include "rrhk_refresh.inc"       /* D54: the screen's rate in full screen */
+#ifdef __clang__
+#pragma clang attribute push(__attribute__((minsize)), apply_to = function)
+#endif
 #include "rrhk_saves.inc"         /* the save menu: slots with their pictures, undo and redo (the first F2 tile) */
+#ifdef __clang__
+#pragma clang attribute pop
+#endif
 
 /* A computer's fast loading shows few pictures: a sign that moves tells it from a game that hangs. */
 static void fast_sign(RrhkRun *r, int ox, int oy, int unit, int y, Uint64 now) {

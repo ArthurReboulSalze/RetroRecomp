@@ -598,6 +598,7 @@ native/hostkit/shell/rrhk_events.c
 native/hostkit/shell/rrhk_fit.inc
 native/hostkit/shell/rrhk_flash.inc
 native/hostkit/shell/rrhk_help.inc
+native/hostkit/shell/rrhk_icon.inc
 native/hostkit/shell/rrhk_input.c
 native/hostkit/shell/rrhk_lcd_gbc.inc
 native/hostkit/shell/rrhk_lcd_sameboy.inc
@@ -2435,6 +2436,7 @@ tests/test_validation.py
 tests/test_vector_groups_deviations.py
 tests/test_vulkan_picture.py
 tests/test_wide_digest.py
+tests/test_window_icon.py
 tests/test_window_notices.py
 tests/test_x68000_adpcm.py
 tests/test_x68000_availability.py

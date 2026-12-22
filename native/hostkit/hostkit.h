@@ -325,7 +325,7 @@ typedef struct RrhkMachine {
      * absent (Nintendo 64, PlayStation). */
     bool resume;
     const wchar_t *legacy_ini;        /* the machine's former preferences file name, beside the executable (read until the first write) */
-    void (*window_icon)(SDL_Window *window);   /* NULL: the shared embedded icon */
+    void (*window_icon)(SDL_Window *window);   /* Windows, a machine with its own; elsewhere resource 101 (rrhk_icon.inc) */
 
     /* the machine (still the rr16_* functions) */
     void (*reset)(void);

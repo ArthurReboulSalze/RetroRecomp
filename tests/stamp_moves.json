@@ -336,6 +336,36 @@
    ],
    "why": "The NES plays its test routes side by side and learns the same entries; the Master System and Game Gear keep their identity marker from the linker.",
    "change": "docs/UPGRADES.md#every-machine-smaller-games-that-open-faster-quicker-conversions-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "c64",
+    "coleco",
+    "cpc",
+    "gba",
+    "gx400",
+    "konami/rungun",
+    "konami/tmnt2",
+    "konami/xmen",
+    "md",
+    "n64",
+    "ng",
+    "pce",
+    "s32x",
+    "saturn",
+    "scummvm",
+    "sg1000",
+    "snes",
+    "x68",
+    "yboard",
+    "zxs"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "The window icon of a Linux game is stored without loss in less room (packed_icon, resources.py); the Z80 machines find the body of a ROM position the first time it runs instead of carrying a table of them.",
+   "change": "docs/UPGRADES.md#every-machine-smaller-games-that-open-faster-quicker-conversions-1157"
   }
  ]
 }

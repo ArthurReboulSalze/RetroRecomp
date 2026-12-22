@@ -573,7 +573,8 @@ static void rr_gb_feedback(GBContext *ctx) {
     cmake = project / "CMakeLists.txt"
     source = cmake.read_text(encoding="utf-8")
     source = replace_once(source, 'project(game C CXX)',
-                          'project(game C CXX)\nif(MSVC)\n    set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")\nendif()')
+                          '# The one catch of its C++ (platform_sdl.cpp, a path taken apart) calls C++ only: no exception crosses a C file.\n'
+                          'set(RR_C_WITHOUT_UNWIND ON)\nproject(game C CXX)\nif(MSVC)\n    set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")\nendif()')
     source = replace_once(source, '''    ${GBRT_DIR}/src/platform_sdl.cpp
 )''',
         '''    ${GBRT_DIR}/src/platform_sdl.cpp
