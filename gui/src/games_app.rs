@@ -671,6 +671,7 @@ impl App {
     /// These games go to the converter. `remove_copies`: the question about the player's copies, answered « Remove them ».
     pub(crate) fn reconvert_now(&mut self, keys: Vec<String>, level: Option<String>, skip_missing: bool, remove_copies: Option<f64>) {
         if !self.can_reconvert() {
+            self.ui.games.note = None;          // what ask_copies said while it looked
             return;
         }
         self.ui.games.looking_up = true;
