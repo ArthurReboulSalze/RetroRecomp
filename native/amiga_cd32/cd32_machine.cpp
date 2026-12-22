@@ -28,6 +28,7 @@ struct Machine::Parts {
     Emulator *emulator = new Emulator;
     Amiga *amiga = nullptr;
     std::unique_ptr<Akiko> akiko;
+    std::unique_ptr<Code> code;
     bool ntsc = false, held = false;
     unsigned pad = 0;
     uint64_t frames = 0;
@@ -76,6 +77,7 @@ Machine::Machine(const std::vector<uint8_t> &kickstart, const std::vector<uint8_
     e.set(Opt::HOST_TEX_FORMAT, (i64)TexFormat::ARGB);
     e.set(Opt::MEM_EXT_START, 0xE0);
     p.amiga = &e.rrMain();
+    p.code = std::make_unique<Code>(*p.amiga);
 
     rr_cd32::Memory ram;                                // the controller of the drive reaches the chip RAM only
     ram.self = &p;
@@ -190,5 +192,40 @@ int Machine::picture_lines() const { return parts->lines; }
 const std::vector<int16_t> &Machine::sound() const { return parts->sound; }
 uint32_t Machine::pc() const { return parts->amiga->cpu.getPC() & 0xFFFFFF; }
 Akiko &Machine::akiko() { return *parts->akiko; }
+
+
+Code &Machine::code() { return *parts->code; }
+
+void Machine::write_memory(const std::string &path) const {
+    std::ofstream out(path, std::ios::binary);
+    const uint32_t size = (uint32_t)parts->amiga->mem.chipRamSize();
+    const char head[8] = {0, 0, 0, 0, (char)(size >> 24), (char)(size >> 16), (char)(size >> 8), (char)size};
+    out.write(head, sizeof head);
+    out.write((const char *)parts->amiga->mem.chip, size);
+    if (!out.flush()) throw std::runtime_error("cannot write " + path);
+}
+
+uint64_t Machine::digest() const {
+    uint64_t h = 14695981039346656037ull;
+    auto add = [&](const void *data, size_t size) {     // FNV-1a over 8 bytes at a time: a whole memory for every frame
+        const uint8_t *p = (const uint8_t *)data;
+        for (; size >= 8; size -= 8, p += 8) { uint64_t v; std::memcpy(&v, p, 8); h = (h ^ v) * 1099511628211ull; h ^= h >> 29; }
+        while (size--) h = (h ^ *p++) * 1099511628211ull;
+    };
+    const Amiga &amiga = *parts->amiga;
+    add(parts->picture.data(), parts->picture.size() * sizeof(uint32_t));
+    add(parts->sound.data(), parts->sound.size() * sizeof(int16_t));
+    add(amiga.mem.chip, (size_t)amiga.mem.chipRamSize());
+    uint32_t registers[18];
+    for (int i = 0; i < 8; i++) { registers[i] = amiga.cpu.getD(i); registers[8 + i] = amiga.cpu.getA(i); }
+    registers[16] = amiga.cpu.getPC0();
+    registers[17] = amiga.cpu.getSR();
+    add(registers, sizeof registers);
+    const int64_t clock = parts->now();
+    add(&clock, sizeof clock);
+    const auto saves = parts->akiko->eeprom.image();
+    add(saves.data(), saves.size());
+    return h;
+}
 
 }

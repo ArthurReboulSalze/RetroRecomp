@@ -2,7 +2,9 @@
 // pictures asked for, the sound, the packets of the drive and one summary line per second. Original Retro-Recomp code, MIT.
 //
 //   cd32_reference --kickstart FILE --extended FILE --frames N [--disc PACK] [--ntsc] [--nvram FILE] [--shot FRAME FILE.ppm]... [--sound FILE.raw]
-//                  [--press FRAME BITS]... [--trace]
+//                  [--press FRAME BITS]... [--trace] [--native] [--hashes FILE] [--observe FILE] [--memory FILE] [--blitter FILE]
+//
+// --native runs the code this build was made with (RR_CD32_GENERATED); --hashes writes one number per frame, to compare two runs.
 #include "cd32_disc.h"
 #include "cd32_machine.h"
 
@@ -31,9 +33,9 @@ static void write_picture(const rr_cd32::Machine &machine, const std::string &pa
 }
 
 int main(int count, char **words) try {
-    const char *kickstart = nullptr, *extended = nullptr, *nvram = nullptr, *disc = nullptr, *sound = nullptr;
+    const char *kickstart = nullptr, *extended = nullptr, *nvram = nullptr, *disc = nullptr, *sound = nullptr, *hashes = nullptr, *observe = nullptr, *memory = nullptr, *blitter = nullptr;
     uint64_t frames = 0;
-    bool ntsc = false, trace = false;
+    bool ntsc = false, trace = false, native = false;
     std::multimap<uint64_t, std::string> shots;
     std::map<uint64_t, unsigned> presses;
     for (int i = 1; i < count; i++) {
@@ -44,6 +46,11 @@ int main(int count, char **words) try {
         else if (word == "--disc") disc = next();
         else if (word == "--nvram") nvram = next();
         else if (word == "--sound") sound = next();
+        else if (word == "--hashes") hashes = next();
+        else if (word == "--observe") observe = next();
+        else if (word == "--memory") memory = next();
+        else if (word == "--blitter") blitter = next();
+        else if (word == "--native") native = true;
         else if (word == "--frames") frames = std::strtoull(next(), nullptr, 10);
         else if (word == "--shot") { const uint64_t at = std::strtoull(next(), nullptr, 10); shots.emplace(at, next()); }
         else if (word == "--press") { const uint64_t at = std::strtoull(next(), nullptr, 10); presses[at] = (unsigned)std::strtoul(next(), nullptr, 0); }
@@ -71,7 +78,10 @@ int main(int count, char **words) try {
             std::printf("\n");
         };
     }
-    std::ofstream pcm;
+    if (native && !machine.code().native(true)) throw std::runtime_error("this build holds no native code");
+    machine.code().observe(observe != nullptr);
+    std::ofstream pcm, numbers;
+    if (hashes) numbers.open(hashes, std::ios::binary);
     if (sound) pcm.open(sound, std::ios::binary);
     size_t audible = 0;
     for (uint64_t at = 1; at <= frames; at++) {
@@ -79,6 +89,11 @@ int main(int count, char **words) try {
         machine.frame();
         for (int16_t sample : machine.sound()) audible += sample > 64 || sample < -64;
         if (sound) pcm.write((const char *)machine.sound().data(), (std::streamsize)(machine.sound().size() * sizeof(int16_t)));
+        if (hashes) {
+            char line[20];
+            std::snprintf(line, sizeof line, "%016llx\n", (unsigned long long)machine.digest());
+            numbers << line;
+        }
         for (auto shot = shots.lower_bound(at); shot != shots.upper_bound(at); ++shot) write_picture(machine, shot->second);
         if (at % (ntsc ? 60 : 50) == 0) {
             size_t lit = 0;
@@ -87,6 +102,15 @@ int main(int count, char **words) try {
                         machine.akiko().drive.heard_now());
             audible = 0;
         }
+    }
+    if (observe) machine.code().write_observations(observe);
+    if (memory) machine.write_memory(memory);
+    if (blitter) machine.code().write_blitter(blitter);
+    if (native || observe) {
+        const rr_cd32::Counts c = machine.code().counts();
+        std::printf("instructions: game %llu native, %llu interpreted; ROM %llu native, %llu interpreted; of the native, %llu swept, %llu translated\n",
+                    (unsigned long long)c.game_native, (unsigned long long)c.game_interpreted, (unsigned long long)c.rom_native,
+                    (unsigned long long)c.rom_interpreted, (unsigned long long)c.swept, (unsigned long long)c.translated);
     }
     if (nvram && machine.akiko().eeprom.changed()) {
         const auto image = machine.akiko().eeprom.image();

@@ -7,6 +7,7 @@
 #ifndef RR_CD32_MACHINE_H
 #define RR_CD32_MACHINE_H
 #include "akiko.h"
+#include "cd32_code.h"
 #include "../amiga_machine/amiga_session.h"
 
 #include <memory>
@@ -41,6 +42,12 @@ public:
     /* The sound of the last frame: interleaved stereo at RR_AMIGA_AUDIO_RATE. */
     const std::vector<int16_t> &sound() const;
     uint32_t pc() const;
+
+    /* The code it runs: native or interpreted, observed and counted (cd32_code.h). */
+    Code &code();
+    void write_memory(const std::string &path) const;   /* the chip RAM, for the generator: the start, the size, the bytes */
+    /* The frame in one number: picture, sound, memory, the processor's registers and the memory of the saves. */
+    uint64_t digest() const;
     Akiko &akiko();
 
 private:

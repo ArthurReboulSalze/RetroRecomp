@@ -1754,6 +1754,8 @@ INPUTS = _resolve({
         'native/amiga_cd32/CMakeLists.txt',
         'native/amiga_cd32/akiko.cpp',
         'native/amiga_cd32/akiko.h',
+        'native/amiga_cd32/cd32_code.cpp',
+        'native/amiga_cd32/cd32_code.h',
         'native/amiga_cd32/cd32_disc.cpp',
         'native/amiga_cd32/cd32_disc.h',
         'native/amiga_cd32/cd32_machine.cpp',
