@@ -78,7 +78,7 @@ int rr_cps1_code_word(uint32_t pc, uint16_t *word) {
 }
 
 /* ---------------------------------------------------------------- one vector */
-typedef struct { uint32_t reg[19]; int clocks; unsigned native; int ram_ok; } Outcome;
+typedef struct { uint32_t reg[19]; int clocks; unsigned native, interpreted; int ram_ok; } Outcome;
 
 static void run_slice(const CorpusCase *t, int reference, int slice, Outcome *out) {
     clear_bus();
@@ -93,7 +93,9 @@ static void run_slice(const CorpusCase *t, int reference, int slice, Outcome *ou
     m68k_set_reg(M68K_REG_PC, t->initial[18]);
     rr_cps1_force_reference = reference;
     const uint64_t native_before = rr_cps1_native_instructions;
+    const unsigned interpreted_before = (unsigned)interpreted;
     out->clocks = m68k_execute(slice);
+    out->interpreted = (unsigned)interpreted - interpreted_before;
     out->native = (unsigned)(rr_cps1_native_instructions - native_before);
     for (unsigned i = 0; i < 8; ++i) out->reg[i] = m68k_get_reg(NULL, (m68k_register_t)(M68K_REG_D0 + i));
     for (unsigned i = 0; i < 7; ++i) out->reg[8 + i] = m68k_get_reg(NULL, (m68k_register_t)(M68K_REG_A0 + i));
@@ -106,7 +108,8 @@ static void run_slice(const CorpusCase *t, int reference, int slice, Outcome *ou
 static void run_vector(const CorpusCase *t, int reference, Outcome *out) { run_slice(t, reference, 1, out); }
 
 /* A branch or a jump to itself runs for a whole slice: both paths must leave it with the same clocks, whether the slice is a multiple of the
- * instruction's clocks (200) or not (205). Other vectors run one instruction. */
+ * instruction's clocks (200) or not (205). The native slice must have run natively from end to end:
+ * one left to the interpreter would only equal itself. Other vectors run one instruction. */
 static int slices_equal(const CorpusCase *t) {
     static const int slices[] = {200, 205};
     if (!strstr(t->name, " to itself")) return 1;
@@ -115,7 +118,7 @@ static int slices_equal(const CorpusCase *t) {
         Outcome native, reference;
         run_slice(t, 0, slices[i], &native);
         run_slice(t, 1, slices[i], &reference);
-        if (native.clocks != reference.clocks || memcmp(native.reg, reference.reg, sizeof native.reg)) equal = 0;
+        if (!native.native || native.interpreted || native.clocks != reference.clocks || memcmp(native.reg, reference.reg, sizeof native.reg)) equal = 0;
     }
     return equal;
 }

@@ -80,7 +80,7 @@ int geo_get_system(void) { return 1; }   /* an MVS board: the BIOS is region 2 *
 void rr_ng_reference_bind(void) {}
 
 /* ---------------------------------------------------------------- one vector */
-typedef struct { uint32_t reg[19]; int clocks; uint64_t native; int ram_ok; } Outcome;
+typedef struct { uint32_t reg[19]; int clocks; uint64_t native, interpreted; int ram_ok; } Outcome;
 
 static void run_slice(const CorpusCase *t, int reference, int slice, Outcome *out) {
     clear_bus();
@@ -97,6 +97,7 @@ static void run_slice(const CorpusCase *t, int reference, int slice, Outcome *ou
     native_count = fallback_count = 0;
     out->clocks = m68k_execute(slice);
     out->native = native_count;
+    out->interpreted = fallback_count;
     for (unsigned i = 0; i < 8; ++i) out->reg[i] = m68k_get_reg(NULL, (m68k_register_t)(M68K_REG_D0 + i));
     for (unsigned i = 0; i < 7; ++i) out->reg[8 + i] = m68k_get_reg(NULL, (m68k_register_t)(M68K_REG_A0 + i));
     out->reg[15] = m68k_get_reg(NULL, M68K_REG_USP);
@@ -108,7 +109,8 @@ static void run_slice(const CorpusCase *t, int reference, int slice, Outcome *ou
 static void run_vector(const CorpusCase *t, int reference, Outcome *out) { run_slice(t, reference, 1, out); }
 
 /* A branch or a jump to itself runs for a whole slice: both paths must leave it with the same clocks, whether the slice is a multiple of the
- * instruction's clocks (200) or not (205). Other vectors run one instruction. */
+ * instruction's clocks (200) or not (205). The native slice must have run natively from end to end:
+ * one left to the interpreter would only equal itself. Other vectors run one instruction. */
 static int slices_equal(const CorpusCase *t) {
     static const int slices[] = {200, 205};
     if (!strstr(t->name, " to itself")) return 1;
@@ -117,7 +119,7 @@ static int slices_equal(const CorpusCase *t) {
         Outcome native, reference;
         run_slice(t, 0, slices[i], &native);
         run_slice(t, 1, slices[i], &reference);
-        if (native.clocks != reference.clocks || memcmp(native.reg, reference.reg, sizeof native.reg)) equal = 0;
+        if (!native.native || native.interpreted || native.clocks != reference.clocks || memcmp(native.reg, reference.reg, sizeof native.reg)) equal = 0;
     }
     return equal;
 }
