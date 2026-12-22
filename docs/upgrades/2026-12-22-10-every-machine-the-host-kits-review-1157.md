@@ -2,8 +2,9 @@
 ## Every machine: the host kit's review (1.15.7)
 
 Four corrections of the player shell, in one move of the **host stamp of every machine**: a game made earlier is only upgraded (its
-shell is rebuilt, nothing is discovered again). **No game stamp moves**, no text of the window changes, quick states and saves are read as
-before.
+shell is rebuilt, nothing is discovered again). **No game stamp moves**, no text of the window changes, in-game saves are read as before.
+Quick states are too, except on six machines whose states name the whole build: the **C64, Nintendo 64, X68000, Amiga 500 and 1200 and Atari ST**
+refuse those of 1.15.6 (« No compatible quick state to load », the file is left as it is).
 
 - **Linux, a match:** when Retro-Recomp closes or stops during a match, the game says « Connection to Retro-Recomp lost » and closes
   properly, as on Windows. It was killed at once.

@@ -26,7 +26,8 @@ and load as before):
 - **Mega Drive, 32X and Mega-CD**: the 68000's own files changed, the words that are no instruction and the write `TAS` loses.
 - **Neo Geo**: its native 68000 changed (the same words, the branch to itself).
 - **CPS-1 and CPS-2**: refused in 1.15.7 already, for the board model of Street Fighter II World 910228; the same change of the 68000 is in it.
-- **X68000, Amiga 500 and 1200, Atari ST**: refused in 1.15.7 already, as at every move of one of their stamps.
+- **X68000, Amiga 500 and 1200, Atari ST**: refused in 1.15.7 already, as at every move of one of their stamps (the C64 and the Nintendo 64 too,
+  for [the host kit's review](#every-machine-the-host-kits-review-1157), not for this change).
 
 The Super Nintendo, PC Engine, PC Engine CD, GX400, System 16, 18 and 24, X Board and Y Board, and the three other Konami boards keep theirs.
 `tests/test_state_keys.py` now fails when a key moves without a declared line (`tests/state_keys.json`).
