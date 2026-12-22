@@ -357,7 +357,7 @@ def input_files(path) -> list | None:
     when they cannot all be named. Read from the sheets and playlists only, never from a disc."""
     try:
         return [_state(file) for file in sorted(_named_by(Path(path)), key=str)]
-    except (OSError, ValueError):
+    except Exception:       # whatever a damaged sheet raises (IndexError on a cut line): the reading itself says what is wrong
         return None
 
 

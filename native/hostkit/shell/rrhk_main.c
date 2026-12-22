@@ -360,8 +360,17 @@ static const char *retry_driver(const char *first, const RrhkOpenTry *t) {
 
 /* SDL's search for the pads. On Linux it reads every input device through udev several times (about 0.1 s) and needs nothing of the
  * window, the graphics card or the sound device, nor they of it: it runs beside their opening, and is waited for before anything
- * asks for a pad. Elsewhere SDL_Init did it: on Windows SDL ties it to the thread that reads the events. */
-#ifdef __linux__
+ * asks for a pad. Elsewhere SDL_Init did it: on Windows SDL ties it to the thread that reads the events.
+ *
+ * What the two sides share in SDL 2.32 (read in its sources, and run under ThreadSanitizer with X11 and Wayland, OpenGL and software):
+ * - the event queue, its watchers and the pads themselves have SDL's own locks; errors are each thread's own;
+ * - the subsystem counts: video is started before the search and sound before or after it, so only the search changes the events' and pads'.
+ *   When another video driver is tried (open_picture_any), the search is waited for first;
+ * - the list of hints has no lock. Only the search adds entries while it runs (pads_begin makes the one a window would add). The window's
+ *   and the sound's threads read the list meanwhile: SDL fills an entry before it puts it at the head, so a reader finds the old head or a
+ *   whole entry. That holds where writes are seen in their order, as on x86-64; another processor searches in SDL_Init, as before.
+ * A hint set, or a subsystem started, between pads_begin and pads_ready must keep to this. */
+#if defined(__linux__) && defined(__x86_64__)
 static SDL_Thread *pad_search;
 static int pad_search_failed;
 static int SDLCALL search_pads(void *unused) {
@@ -374,7 +383,7 @@ static void SDLCALL hint_entry(void *data, const char *name, const char *before,
     (void)data; (void)name; (void)before; (void)now;
 }
 static bool pads_begin(void) {
-    /* SDL's list of hints has no lock: the one entry a (Wayland) window adds is made now, so that only the search adds any. */
+    /* The one entry a (Wayland) window adds to the hints, made now: see above. */
     SDL_AddHintCallback(SDL_HINT_VIDEO_EGL_ALLOW_TRANSPARENCY, hint_entry, NULL);
     SDL_DelHintCallback(SDL_HINT_VIDEO_EGL_ALLOW_TRANSPARENCY, hint_entry, NULL);
     pad_search_failed = 0;

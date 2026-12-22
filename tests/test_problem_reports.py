@@ -63,6 +63,8 @@ class PrivateData(unittest.TestCase):
             for quote in ('', '"'):
                 clean = online.scrub(f'cannot read {quote}{path}{quote}: no such file')
                 self.assertEqual(clean, f'cannot read {quote}<path>/Zelda.zip{quote}: no such file')
+        for path in ("/mnt/Jean v1.2 d'Arc/G.zip", "D:\\Jean v1.2 d'Arc\\G.zip"):      # an apostrophe inside, the same quote around
+            self.assertEqual(online.scrub(f"cannot read '{path}': no such file"), "cannot read '<path>/G.zip': no such file")
         self.assertEqual(online.scrub('/mnt/a.c and /mnt/b.c failed'), '<path>/a.c and <path>/b.c failed')
 
     def test_nested_data_is_scrubbed_in_values_and_keys(self):

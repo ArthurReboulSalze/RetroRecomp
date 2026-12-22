@@ -7,6 +7,6 @@
 - **Linux.** « Replace » and « Delete game » take care of the launcher; a drive without a trash is said before the deletion; the
   conversion log opens; a settings file that is not clean UTF-8 is edited line by line, its comments kept.
 - **The window.** A ROM folder question that another card replaced comes back once that card is closed.
-- A download cut off part way is tried again. A problem report hides a whole path when a folder's name has a space.
+- A download cut off part way is tried again: MinGit, the build tools and kits, C-BIOS, EmuTOS and the converter's own update. A problem report hides a whole path when a folder's name has a space.
 - **What moves:** the **game stamps of the PlayStation, PC Engine CD, Mega-CD and CD-i** (the reader of zipped discs; the PlayStation's
   player). No other machine's. Zipped files of the saved queue are read again once.

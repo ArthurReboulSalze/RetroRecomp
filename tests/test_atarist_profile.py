@@ -188,7 +188,7 @@ class EmuTosTests(unittest.TestCase):
         self.addCleanup(patcher.stop)
         self.downloads = []
 
-    def fake_download(self, url, destination, size, digest, limit, mismatch):
+    def fake_download(self, url, destination, size, digest, limit, mismatch, stopped=None, progress=None):
         self.downloads.append(url.rsplit('/', 1)[-1])
         Path(destination).write_bytes(self.files[url.rsplit('/', 1)[-1]])
 

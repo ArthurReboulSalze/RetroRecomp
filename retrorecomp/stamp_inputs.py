@@ -436,7 +436,7 @@ HOST_NATIVE = frozenset((
     # below native/hostkit is host-side.
     'hostkit/hostkit.h', 'hostkit/hostkit_internal.h', 'hostkit/hostkit_session.h',
     # How the C compiler is called on Linux, whatever is built (toolchain.cmake_arguments).
-    'build_common.cmake',
+    'cmake/build_common.cmake',
     'hostkit/shell/rrhk_audio.c', 'hostkit/shell/rrhk_events.c', 'hostkit/shell/rrhk_input.c',
     'hostkit/shell/rrhk_main.c', 'hostkit/shell/rrhk_menu.c', 'hostkit/shell/rrhk_options.c',
     'hostkit/shell/rrhk_pointer.c', 'hostkit/shell/rrhk_ring.c', 'hostkit/shell/rrhk_session.inc', 'hostkit/shell/rrhk_chat.inc',
@@ -574,7 +574,7 @@ SHARED_INPUTS = {
         'assets/Retro-Recomp-icon-64.png',
         'assets/Retro-Recomp.ico',
         'assets/tag-shooting.png',
-        'native/build_common.cmake',
+        'native/cmake/build_common.cmake',
         'native/hostkit/hostkit.h',
         'native/hostkit/hostkit_internal.h',
         'native/hostkit/hostkit_session.h',

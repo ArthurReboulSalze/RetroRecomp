@@ -59,7 +59,7 @@ _UNC_PATH = re.compile(r'(?<![\w\\])\\\\+[^\s\\/"\'<>|*?:]+[\\/]+' + _REST)
 _POSIX_ROOT = (r'/(?:home|Users|root|mnt|media|run|tmp|var|opt|srv|usr|private|Volumes|'
                r'Library|data|storage|sdcard)')
 _POSIX_PATH = re.compile(r'(?<![\w<>.:/\\-])' + _POSIX_ROOT + '(?:/' + _REST + ')?')
-_QUOTED_PATH = re.compile(r'(["\'])((?:[A-Za-z]:[\\/]|\\\\|' + _POSIX_ROOT + r'/)[^\n]*?)\1')
+_QUOTED_PATH = re.compile(r'(["\'])((?:[A-Za-z]:[\\/]|\\\\|' + _POSIX_ROOT + r'/)[^\n]*?)\1(?!\w)')     # an apostrophe in a word closes nothing (« d'Arc »)
 _PATH_END = '.,;)]}'
 
 

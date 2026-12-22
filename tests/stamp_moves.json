@@ -393,54 +393,10 @@
    ],
    "roles": [
     "build",
+    "game",
     "host"
    ],
-   "why": "What nothing refers to is left out of a game (sections, unwind tables of C-only programs on Linux, stripped GCC builds), the menu pages are compiled for size, and on Linux the pads are searched for beside the opening of the window: same pictures and states.",
-   "change": "docs/UPGRADES.md#every-machine-smaller-games-that-open-faster-quicker-conversions-1157"
-  },
-  {
-   "release": "1.15.7",
-   "machines": [
-    "gg",
-    "gg/functions",
-    "nes",
-    "sms",
-    "sms/functions"
-   ],
-   "roles": [
-    "game"
-   ],
-   "why": "The NES plays its test routes side by side and learns the same entries; the Master System and Game Gear keep their identity marker from the linker.",
-   "change": "docs/UPGRADES.md#every-machine-smaller-games-that-open-faster-quicker-conversions-1157"
-  },
-  {
-   "release": "1.15.7",
-   "machines": [
-    "c64",
-    "coleco",
-    "cpc",
-    "gba",
-    "gx400",
-    "konami/rungun",
-    "konami/tmnt2",
-    "konami/xmen",
-    "md",
-    "n64",
-    "ng",
-    "pce",
-    "s32x",
-    "saturn",
-    "scummvm",
-    "sg1000",
-    "snes",
-    "x68",
-    "yboard",
-    "zxs"
-   ],
-   "roles": [
-    "game"
-   ],
-   "why": "The window icon of a Linux game is stored without loss in less room (packed_icon, resources.py); the Z80 machines find the body of a ROM position the first time it runs instead of carrying a table of them.",
+   "why": "What nothing refers to is left out of a game (sections, unwind tables of C-only programs on Linux, stripped GCC builds), the menu pages are compiled for size, and on Linux the pads are searched for beside the opening of the window. The window icon of a Linux game is stored without loss in less room (resources.py). The Z80 machines find the body of a ROM position the first time it runs instead of carrying a table of them; the NES plays its test routes side by side and learns the same entries; the Master System and Game Gear keep their identity marker from the linker. Same pictures and states.",
    "change": "docs/UPGRADES.md#every-machine-smaller-games-that-open-faster-quicker-conversions-1157"
   }
  ]

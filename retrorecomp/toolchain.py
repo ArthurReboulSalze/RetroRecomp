@@ -177,7 +177,7 @@ def cmake_arguments() -> list[str]:
         # LIBDIR=lib: CMake's GNUInstallDirs default is lib64 on Fedora and its relatives, and the converter looks for
         # what a CMake install leaves (the static SDL2 above all) in lib/ on every system. A deviation can never loop.
         common = ['-DCMAKE_BUILD_TYPE=Release', '-DCMAKE_INSTALL_LIBDIR=lib', *SECTION_ARGUMENTS,
-                  f'-DCMAKE_PROJECT_INCLUDE={(ASSETS / "native/build_common.cmake").as_posix()}']
+                  f'-DCMAKE_PROJECT_INCLUDE={(ASSETS / "native/cmake/build_common.cmake").as_posix()}']
         if select().kind == ANVIL:
             from . import anvil
             return [*common, *anvil.cmake_arguments()]

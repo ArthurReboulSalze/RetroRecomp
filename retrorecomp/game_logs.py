@@ -264,7 +264,7 @@ def write_conversion_log(title: str, lines, result: dict, language: str = 'en', 
     if trace:
         text += ['', trace.rstrip()]
     try:
-        path.write_text('\n'.join(text) + '\n', encoding='utf-8')
+        path.write_text('\n'.join(text) + '\n', encoding='utf-8', errors='backslashreplace')      # a Linux file name need not be UTF-8
     except OSError:
         return None
     cut(path)

@@ -179,6 +179,15 @@ class UpdaterTests(unittest.TestCase):
                 updater.install_git(lambda *args: None)
         self.assertFalse((self.root / 'other/mingit').exists())
 
+    def test_the_tools_downloads_are_tried_again(self):
+        from retrorecomp import updater
+        for install in (updater.install_git, updater.install_toolchain):
+            with self.subTest(install=install.__name__), patch.object(updater, 'tools_directory', return_value=self.root / 'tools'), \
+                    patch('retrorecomp.updater.urllib.request.urlopen', side_effect=ConnectionResetError('cut')) as opened, patch('time.sleep'):
+                with self.assertRaises(updater.ToolInstallError):
+                    install(lambda *args: None)
+                self.assertEqual(opened.call_count, 3)
+
     def _toolchain_archives(self):
         import zipfile
         def archive(files):
@@ -377,9 +386,15 @@ class UpdaterTests(unittest.TestCase):
 
         update = Update("0.14.3", "https://github.com/example/Retro-Recomp.exe",
                         "page", "0" * 64, 123)
-        with patch("retrorecomp.updater.urllib.request.urlopen", side_effect=raw):
+        with patch("retrorecomp.updater.urllib.request.urlopen", side_effect=raw) as opened, patch('time.sleep'):
             with self.assertRaises(UpdateConnectionError):
                 prepare_update(update, self.exe)
+        self.assertEqual(opened.call_count, 3)
+        # Stopped while it waits to try again: no other try, nothing left.
+        with patch("retrorecomp.updater.urllib.request.urlopen", side_effect=raw) as opened, patch('time.sleep'):
+            with self.assertRaises(InterruptedError):
+                prepare_update(update, self.exe, lambda: opened.call_count == 1)
+        self.assertEqual(opened.call_count, 1)
         self.assertEqual(list(self.root.iterdir()), [self.exe])
 
     def test_http_service_error_is_not_reported_as_a_firewall_block(self):
@@ -503,7 +518,7 @@ class PinnedDownloadTests(unittest.TestCase):
         from retrorecomp import updater
         calls = []
 
-        def fake(url, destination, size, digest, limit, mismatch):
+        def fake(url, destination, size, digest, limit, mismatch, stopped=None, progress=None):
             calls.append(url)
             outcome = outcomes[len(calls) - 1]
             if outcome is not None:

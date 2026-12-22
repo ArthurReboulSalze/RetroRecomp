@@ -240,12 +240,12 @@ def prepare_runtime(game: Path, rom: core.Rom, title: str, engine: Path, standar
     if standard not in ("ntsc", "pal"):
         raise core.ConversionError("Video standard must be 'ntsc' or 'pal'.")
     # Linux window icons use SDL, independently of PE resources or loose files.
-    from .resources import packed_icon
+    from .resources import window_icon
     icon_data = b''
     if (game / 'game-icon.png').is_file():
         from PIL import Image
         with Image.open(game / 'game-icon.png') as image:
-            icon_data = packed_icon(image)
+            icon_data = window_icon(image)
     from .notices import notice_text
     # As bytes (UTF-8, signed, NUL-terminated): the text is longer than the string literal some compilers accept.
     legal = ','.join(str(n - 256 if n > 127 else n) for n in notice_text(rom.system_id).encode('utf-8') + b'\0')

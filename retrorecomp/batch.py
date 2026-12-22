@@ -156,7 +156,8 @@ def _remembers(system) -> bool:
 def _identified(path: Path, selected_system: str | None, system=None, variant: str = '', variant_title: str = '', scan: bool = False):
     """(the item, the profile that recognised the file or None): `system` given, the file is not recognised again. `scan`: a disc file
     a scan already identified, whose files did not change since, is named from what that scan remembered (disc_digests)."""
-    title = re.sub(r"\s*[\(\[][^\)\]]*[\)\]]", "", path.stem).strip() or path.stem
+    stem = path.stem.encode('utf-8', 'replace').decode('utf-8')       # a Linux file name need not be UTF-8; the game's title is
+    title = re.sub(r"\s*[\(\[][^\)\]]*[\)\]]", "", stem).strip() or stem
     files = None
     if scan and system is None and not variant:
         known = disc_digests.known_identity(path, selected_system or '')

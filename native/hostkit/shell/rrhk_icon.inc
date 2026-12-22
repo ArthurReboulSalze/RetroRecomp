@@ -3,6 +3,8 @@
  * a transparent one too. Written by retrorecomp/resources.py (`packed_icon`), which has the format:
  *   "RRIC", width and height (16 bits each, little-endian), then a raw LZMA stream (lc 4, lp 0, pb 0) of width x height x 4 bytes: the
  *   planes A, G, R, B, each byte the zigzag of its difference from the prediction of its neighbours, red and blue less green first.
+ * Zeros follow the stream up to a fixed room (resources.py `ICON_ROOM`), so that another cover can take its place (cover_apply.py).
+ * The decoder is this project's own code (MIT); no LZMA library is linked.
  * Unpacked by a thread of its own beside the opening of the window and the search for the pads. */
 #ifndef _WIN32
 

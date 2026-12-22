@@ -398,7 +398,6 @@ native/banked_emitter.inc
 native/banked_reference_state.inc
 native/banked_runtime.inc
 native/banked_vectors.c
-native/build_common.cmake
 native/c64_machine/CMakeLists.txt
 native/c64_machine/c64_player.c
 native/c64_machine/c64_session.cpp
@@ -431,6 +430,7 @@ native/cdi_machine/cdi_steps.c
 native/cdi_machine/cdi_steps.h
 native/cdi_translate_checks.inc
 native/chd_sectors/chd_sectors.c
+native/cmake/build_common.cmake
 native/coleco_machine/coleco_glue.inc
 native/coleco_machine/coleco_headless.inc
 native/coleco_machine/coleco_machine.c

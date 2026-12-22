@@ -45,6 +45,7 @@ KEEP_SECONDS = 6 * 3600
 MARKER = 'disc-zip.json'
 SCHEMA = 1
 CHUNK = 1 << 20
+RECORD_BYTES = 1 << 20          # an .sbi record is a few hundred bytes; psx_pack.py reads none larger
 
 # What a zipped disc holds: its sheet, its track files, and notes or pictures beside them. A ZIP holding anything else (an adventure's
 # game folder with a CD image in it, a romset) is not one disc: it is handed back unchanged, unread and never unpacked.
@@ -164,7 +165,7 @@ def _plan(archive: ZipFile, path: Path, sheet: str) -> list[tuple[str, object]]:
         raise DiscZipError(f'{path.name}: its CUE sheet names no track file.')
     # A PlayStation disc's LibCrypt record: the one of the sheet's name, else the only one, written under the sheet's name.
     records = {name[len(prefix):]: entry for name, entry in entries.items()
-               if name.startswith(prefix.casefold()) and name.endswith('.sbi') and entry.file_size <= 1 << 20 and '/' not in name[len(prefix):]}
+               if name.startswith(prefix.casefold()) and name.endswith('.sbi') and entry.file_size <= RECORD_BYTES and '/' not in name[len(prefix):]}
     stem = os.path.splitext(sheet_name)[0]
     record = records.get(stem.casefold() + '.sbi') or (next(iter(records.values())) if len(records) == 1 else None)
     if len(plan) > MAX_FILES + 1:
@@ -249,6 +250,28 @@ def _prune(root: Path, keep: Path) -> None:
         total -= size
 
 
+def _keep_record(path: Path, record: Path) -> None:
+    """`record` made the same as the .sbi beside the ZIP `path` (removed when there is none). It is left alone when it already is, and
+    put in place whole otherwise: another conversion, in this process or not, may be reading it."""
+    beside = next((file for file in path.parent.glob(glob_escape(path.stem) + '.*')
+                   if file.suffix.casefold() == '.sbi' and file.stat().st_size <= RECORD_BYTES), None)
+    if beside is None:
+        record.unlink(missing_ok=True)
+        return
+    data = beside.read_bytes()
+    try:
+        if record.read_bytes() == data:
+            return
+    except FileNotFoundError:
+        pass
+    partial = record.with_name(f'.{record.name}-{os.getpid()}-{threading.get_ident()}')
+    try:
+        partial.write_bytes(data)
+        os.replace(partial, record)
+    finally:
+        partial.unlink(missing_ok=True)
+
+
 def _lock(name: str) -> threading.Lock:
     with _LOCKS_GUARD:
         return _LOCKS.setdefault(name, threading.Lock())
@@ -295,12 +318,7 @@ def unpacked(path) -> Path:
                     _prune(root, folder)
                 record = Path(plan[0][0]).stem + '.sbi'
                 if record not in sizes:         # a record kept beside the ZIP: read again each time, it is no part of the ZIP's key
-                    beside = next((file for file in path.parent.glob(glob_escape(path.stem) + '.*')
-                                   if file.suffix.casefold() == '.sbi'), None)
-                    if beside is not None:
-                        shutil.copyfile(beside, folder / record)
-                    else:
-                        (folder / record).unlink(missing_ok=True)
+                    _keep_record(path, folder / record)
                 os.utime(folder / MARKER)
     except NotImplementedError as exc:
         raise DiscZipError(f'{path.name} uses a compression the converter cannot read: unzip it and add the .cue.') from exc

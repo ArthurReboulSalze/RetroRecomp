@@ -494,7 +494,6 @@ const RrhkMachine *rrhk_adapter(void) {
 #ifdef _WIN32
             .window_icon = window_icon,
 #endif
-           
             .pointer_keeps_player2 = true, .pointer_section = SECTION L".Pointer", .pointer_max = 5,
             .pointer_trigger_only = true,
             .save_failed_en = "Game states need the native banked backend", .save_failed_fr = "Etats : moteur natif par banques requis",

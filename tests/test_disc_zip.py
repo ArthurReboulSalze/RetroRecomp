@@ -80,6 +80,37 @@ class RecordTests(ZippedDiscs):
         outside.with_suffix('.sbi').write_bytes(record)      # added later: the copy already unpacked gets it
         disc_zip.disc_path(outside)
         self.assertEqual(unpacked.read_bytes(), record)
+        written = unpacked.stat()
+        disc_zip.disc_path(outside)                          # the same record: the file is not touched again
+        self.assertEqual((unpacked.stat().st_ino, unpacked.stat().st_mtime_ns), (written.st_ino, written.st_mtime_ns))
+
+    def test_a_record_that_changes_is_never_seen_short(self):
+        import threading
+        outside = zip_disc(self.sheet('psx'), self.player / 'outside.zip')
+        beside, records = outside.with_suffix('.sbi'), [b'SBI\0' + bytes([n]) * 60_000 for n in (1, 2)]
+        beside.write_bytes(records[0])
+        unpacked, seen, over = disc_zip.disc_path(outside).with_suffix('.sbi'), set(), threading.Event()
+
+        def read():
+            while not over.is_set():
+                try:
+                    seen.add(unpacked.read_bytes())
+                except PermissionError:         # Windows, at the instant it is replaced
+                    pass
+        reader = threading.Thread(target=read)
+        reader.start()
+        try:
+            for n in range(200):
+                disc_zip._keep_record(outside, unpacked)
+                if os.name != 'nt':             # Windows does not replace a file that is open
+                    partial = beside.with_name('next')
+                    partial.write_bytes(records[n % 2])
+                    os.replace(partial, beside)
+        finally:
+            over.set()
+            reader.join()
+        self.assertLessEqual(seen, set(records))
+        self.assertEqual([path.name for path in unpacked.parent.iterdir() if path.name.startswith('.') and 'sbi' in path.name], [])
 
 
 class RecognitionTests(ZippedDiscs):

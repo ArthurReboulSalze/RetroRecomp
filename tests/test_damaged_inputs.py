@@ -35,6 +35,16 @@ class DamagedInputs(unittest.TestCase):
         with patch.object(sources, 'identities', side_effect=__import__('struct').error('short')):
             self.assertFalse(sources.matches(path, type('Game', (), {'identity': 'a', 'system': 'nes'})))
 
+    def test_an_incomplete_sheet_is_an_item_in_error(self):
+        # Through the whole scan, nothing replaced: the files of a sheet are listed before the disc is read.
+        (self.root / 'cut.bin').write_bytes(bytes(2352))
+        for line in ('INDEX 01', 'INDEX', 'TRACK', 'INDEX 01 00:00'):
+            path = self.root / 'cut.cue'
+            path.write_text(f'FILE "cut.bin" BINARY\n  TRACK 01 MODE2/2352\n    {line}\n', encoding='ascii')
+            with self.subTest(line=line):
+                item, = batch.identify_all(path)
+                self.assertTrue(item.error)
+
     def test_sheets_with_an_incomplete_line_stay_separate_files(self):
         sheets = []
         for number in (1, 2):
@@ -53,6 +63,17 @@ class DamagedInputs(unittest.TestCase):
         self.assertEqual(json.loads(wire.getvalue().decode('utf-8'))['path'], name)
         self.assertIn('\u30bc\u30eb\u30c0'.encode(), wire.getvalue())
         self.assertTrue(rom_sources._playlist_path(self.root, 'x', [name]))
+
+    @unittest.skipIf(os.name == 'nt', 'a Linux file name')
+    def test_a_name_that_is_not_utf8_goes_through_a_batch(self):
+        path = self.root / os.fsdecode(b'Pok\xe9mon (Europe).nes')
+        path.write_bytes(b'not a game')
+        item, = batch.identify_all(path)
+        self.assertEqual(item.title, 'Pok?mon')
+        record = batch.convert_batch([item], self.root / 'out', emit=lambda text: None)      # refused, and recorded
+        self.assertEqual(len(record['games']), 1)
+        written = (self.root / 'out/datas/Retro-Recomp-batch.json').read_bytes()
+        self.assertEqual(json.loads(written.decode('utf-8'))['games'][0]['rom'], str(path))
 
     @unittest.skipIf(os.name == 'nt', "Windows' own functions write it there")
     def test_a_settings_file_is_edited_line_by_line(self):
