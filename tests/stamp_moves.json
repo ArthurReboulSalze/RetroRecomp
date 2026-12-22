@@ -265,6 +265,77 @@
    ],
    "why": "The reader of zipped discs (disc_zip, which these machines share with the PlayStation and the CD-i) takes a ZIP that holds a PlayStation .sbi record, or has one beside it. Their own discs are read as before.",
    "change": "docs/UPGRADES.md#damaged-files-linux-launchers-and-playstation-records-sixteen-fixes-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "a1200",
+    "amiga",
+    "atarist",
+    "c64",
+    "cdi",
+    "coleco",
+    "cpc",
+    "cps1",
+    "cps2",
+    "gb",
+    "gba",
+    "gbc",
+    "gg",
+    "gg/functions",
+    "gx400",
+    "konami/base",
+    "konami/rungun",
+    "konami/tmnt2",
+    "konami/xmen",
+    "md",
+    "megacd",
+    "msx",
+    "msx2",
+    "msx2plus",
+    "n64",
+    "nes",
+    "ng",
+    "pce",
+    "pcecd",
+    "psx",
+    "s32x",
+    "saturn",
+    "scummvm",
+    "sg1000",
+    "sms",
+    "sms/functions",
+    "snes",
+    "sys16",
+    "sys18",
+    "sys24",
+    "sys32",
+    "x68",
+    "xboard",
+    "yboard",
+    "zxs"
+   ],
+   "roles": [
+    "build",
+    "host"
+   ],
+   "why": "What nothing refers to is left out of a game (sections, unwind tables of C-only programs on Linux, stripped GCC builds), the menu pages are compiled for size, and on Linux the pads are searched for beside the opening of the window: same pictures and states.",
+   "change": "docs/UPGRADES.md#every-machine-smaller-games-that-open-faster-quicker-conversions-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "gg",
+    "gg/functions",
+    "nes",
+    "sms",
+    "sms/functions"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "The NES plays its test routes side by side and learns the same entries; the Master System and Game Gear keep their identity marker from the linker.",
+   "change": "docs/UPGRADES.md#every-machine-smaller-games-that-open-faster-quicker-conversions-1157"
   }
  ]
 }

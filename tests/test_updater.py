@@ -754,7 +754,7 @@ class FedoraContainerTests(unittest.TestCase):
         from types import SimpleNamespace
         with patch('retrorecomp.toolchain.os.name', 'posix'), \
                 patch('retrorecomp.toolchain.select', return_value=SimpleNamespace(kind=toolchain.NATIVE)):   # the system's tools
-            self.assertEqual(toolchain.cmake_arguments(), ['-DCMAKE_BUILD_TYPE=Release', '-DCMAKE_INSTALL_LIBDIR=lib'])
+            self.assertEqual(toolchain.cmake_arguments()[:2], ['-DCMAKE_BUILD_TYPE=Release', '-DCMAKE_INSTALL_LIBDIR=lib'])
 
     def test_a_check_that_fails_after_the_build_names_the_missing_file(self):
         from retrorecomp import core, platforms, updater

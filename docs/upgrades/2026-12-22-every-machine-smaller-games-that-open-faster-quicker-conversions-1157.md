@@ -1,0 +1,18 @@
+## Every machine: smaller games that open faster, quicker conversions (1.15.7)
+
+Nothing is removed from a game: the same pictures, menus and options, and the same frame states and speed as before.
+
+- **Smaller games.** The linker leaves out the functions and tables nothing refers to, on Windows as on Linux. On Linux a game written in
+  C only no longer carries unwind tables (`native/build_common.cmake`), and a game built with the system's compiler is stripped, as the
+  kit's are. The menu's pages are compiled for size. Published sizes: Super Mario Bros. 1,147,291 to 1,112,015 bytes, Actraiser 2
+  2,341,487 to 2,292,923 (Retro-Anvil, Linux); a Master System program 1,666,550 to 1,483,470 with the system's GCC.
+- **Games open faster on Linux.** The search for the pads (about 0.1 s) runs beside the opening of the window, the graphics card and the
+  sound, and is over before the first frame. A run of one frame, from start to exit: 238 to 159 ms (NES) and 268 to 191 ms (Super
+  Nintendo) on Wayland. On Windows SDL ties that search to the thread that reads the events: unchanged.
+- **Quicker conversions.** The NES plays its test routes side by side (19 s to 7 s of a 54 s conversion); a route that comes after new
+  code found in RAM is run again in order, so what is learned is the same. The compiled-code cache shares the player shell's objects
+  between games ([BUILDING.md](BUILDING.md#compiled-code-cache)); a build with it still gives the same bytes as one without.
+- **Checked:** conversions on Linux with Retro-Anvil and with GCC (NES, Super Nintendo, Master System). For Windows, an NES game
+  cross-built with clang and lld and run under Wine gave the same frame states before and after; no conversion was run on Windows itself.
+- **What moves:** the **build and host stamps of every machine**, and the **game stamps of the NES, Master System and Game Gear**. An
+  existing export stays playable; converting it again gives it the new size and opening.

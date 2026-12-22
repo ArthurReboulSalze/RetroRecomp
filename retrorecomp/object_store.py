@@ -143,6 +143,8 @@ def environment(chosen: dict | None = None, program: Path | None = None) -> dict
     values.update(CCACHE_DIR=str(objects_directory()),
                   # Its own configuration only: a ccache.conf of the player's (or a CCACHE_* of theirs) never steers ours.
                   CCACHE_CONFIGPATH=str(store_directory() / 'ccache.conf'),
+                  # The games' folders are named from this one, so the same file built for two games is one object.
+                  CCACHE_BASEDIR=str(store_directory().parent),
                   CCACHE_NODIRECT='1', CCACHE_COMPILERCHECK='content', CCACHE_MAXSIZE=f'{mebibytes}Mi')
     if not chosen['enabled']:
         values['CCACHE_DISABLE'] = '1'
@@ -162,7 +164,7 @@ def activate(environ=None) -> dict:
     if environ is None and _testing():
         return {}
     values = environment()
-    for name in (*LAUNCHERS, 'CCACHE_DIR', 'CCACHE_CONFIGPATH', 'CCACHE_NODIRECT', 'CCACHE_COMPILERCHECK',
+    for name in (*LAUNCHERS, 'CCACHE_DIR', 'CCACHE_CONFIGPATH', 'CCACHE_BASEDIR', 'CCACHE_NODIRECT', 'CCACHE_COMPILERCHECK',
                  'CCACHE_MAXSIZE', 'CCACHE_DISABLE'):
         if name not in values:
             target.pop(name, None)

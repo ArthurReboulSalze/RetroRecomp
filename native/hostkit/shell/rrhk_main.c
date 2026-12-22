@@ -350,6 +350,41 @@ static const char *retry_driver(const char *first, const RrhkOpenTry *t) {
     return !strcmp(first, "wayland") && display && display[0] ? "x11" : NULL;
 }
 
+/* SDL's search for the pads. On Linux it reads every input device through udev several times (about 0.1 s) and needs nothing of the
+ * window, the graphics card or the sound device, nor they of it: it runs beside their opening, and is waited for before anything
+ * asks for a pad. Elsewhere SDL_Init did it: on Windows SDL ties it to the thread that reads the events. */
+#ifdef __linux__
+static SDL_Thread *pad_search;
+static int pad_search_failed;
+static int SDLCALL search_pads(void *unused) {
+    (void)unused;
+    if (SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER) == 0) return 0;
+    fprintf(stderr, "[host] SDL: %s\n", SDL_GetError());       /* the error is this thread's own */
+    return -1;
+}
+static void SDLCALL hint_entry(void *data, const char *name, const char *before, const char *now) {
+    (void)data; (void)name; (void)before; (void)now;
+}
+static bool pads_begin(void) {
+    /* SDL's list of hints has no lock: the one entry a (Wayland) window adds is made now, so that only the search adds any. */
+    SDL_AddHintCallback(SDL_HINT_VIDEO_EGL_ALLOW_TRANSPARENCY, hint_entry, NULL);
+    SDL_DelHintCallback(SDL_HINT_VIDEO_EGL_ALLOW_TRANSPARENCY, hint_entry, NULL);
+    pad_search_failed = 0;
+    pad_search = SDL_CreateThread(search_pads, "pads", NULL);
+    return pad_search || search_pads(NULL) == 0;
+}
+static bool pads_ready(void) {
+    if (pad_search) SDL_WaitThread(pad_search, &pad_search_failed);
+    pad_search = NULL;
+    return !pad_search_failed;
+}
+#define RRHK_INIT_PADS 0
+#else
+static bool pads_begin(void) { return true; }
+static bool pads_ready(void) { return true; }
+#define RRHK_INIT_PADS SDL_INIT_GAMECONTROLLER
+#endif
+
 static bool open_picture_any(RrhkRun *r, const RrhkMachine *m, int open_w, int open_h) {
     RrhkOpenTry t = {r->test_frames ? getenv("RETRORECOMP_HOST_TEST_RENDERER_FAIL") : NULL,
                      r->test_frames ? getenv("RETRORECOMP_HOST_TEST_RETRY_DRIVER") : NULL, true};
@@ -363,6 +398,7 @@ static bool open_picture_any(RrhkRun *r, const RrhkMachine *m, int open_w, int o
     if (retry) {
         fprintf(stderr, "[host] no picture with the video driver %s: trying %s once\n", first, retry);
         t.first = false;
+        pads_ready();       /* the driver changes with nothing else running; a failed search is said by its own line */
         SDL_QuitSubSystem(SDL_INIT_VIDEO);
         SDL_SetHintWithPriority(SDL_HINT_VIDEODRIVER, retry, SDL_HINT_OVERRIDE);
         if (SDL_InitSubSystem(SDL_INIT_VIDEO) != 0)
@@ -405,7 +441,7 @@ static bool open_run(const RrhkMachine *m, const char *title, int scale) {
 #endif
     /* A driven machine that opens its own sound device (Master System, Game Gear) starts no audio subsystem; one that plays
      * through the kit's ring (Game Boy) does, with the timer. */
-    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER |
+    if (SDL_Init(SDL_INIT_VIDEO | RRHK_INIT_PADS |
                  (m->driven && m->own_audio ? SDL_INIT_TIMER : SDL_INIT_AUDIO | (m->driven ? SDL_INIT_TIMER : 0))) != 0) {
         fprintf(stderr, "[host] SDL: %s\n", SDL_GetError());
         return false;
@@ -450,11 +486,13 @@ static bool open_run(const RrhkMachine *m, const char *title, int scale) {
     snprintf(r->caption, sizeof(r->caption), "%s | %s", title, m->native_caption ? m->native_caption : "Native code");
     int open_w, open_h;
     opening_size(m, scale, &open_w, &open_h);
-    if (!open_picture_any(r, m, open_w, open_h)) return false;
+    if (!pads_begin()) return false;
+    if (!open_picture_any(r, m, open_w, open_h)) { pads_ready(); return false; }
     r->upscaled = (uint32_t *)malloc(m->max_width * 2 * m->max_height * 2 * sizeof(uint32_t));
     r->upscaled_pixels = (size_t)m->max_width * 2 * m->max_height * 2;
     if (!r->upscaled) {
         fprintf(stderr, "[host] cannot open the game's picture: no memory for the scaled picture\n");
+        pads_ready();
         SDL_DestroyTexture(r->tex); SDL_DestroyRenderer(r->ren); SDL_DestroyWindow(r->win);
         r->tex = NULL; r->ren = NULL; r->win = NULL;
         return false;
@@ -466,6 +504,7 @@ static bool open_run(const RrhkMachine *m, const char *title, int scale) {
      * the player chose; one that opens it later (Master System, Game Gear) asks rrhk_audio_device() itself. */
     if (m->sound_ready) m->sound_ready();
     if (m->own_audio && !m->driven && m->audio_reopen && rrhk_audio_device()) m->audio_reopen();
+    const bool pads = pads_ready();
     rrhk_open_pads();
     r->frequency = SDL_GetPerformanceFrequency();
     r->next = SDL_GetPerformanceCounter();
@@ -504,7 +543,7 @@ static bool open_run(const RrhkMachine *m, const char *title, int scale) {
     screen_rate = read_screen_rate();
     if (!r->test_frames && !start_shown) { start_shown = true; start_until = start_help ? SDL_GetTicks64() + 4500 : 0; }
     /* Multiplayer: only when the converter started this game in a session (hostkit_session.h); alone, nothing happens. */
-    if (!rrhk_session_open(r)) { close_run(r); return false; }
+    if (!pads || !rrhk_session_open(r)) { close_run(r); return false; }
     resume_open(r);           /* after the session: never in a match */
     return true;
 }

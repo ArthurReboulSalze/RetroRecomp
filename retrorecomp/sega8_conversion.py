@@ -255,6 +255,8 @@ def prepare_runtime(game: Path, rom: core.Rom, title: str, engine: Path, standar
     (game / 'embedded_icon.c').write_text('#include "embedded_icon.h"\nconst unsigned char rr_icon_data[]={' +
         ','.join(str(n) for n in icon_data or b'\0') + '};\nconst size_t rr_icon_size=' + str(len(icon_data)) +
         ';\nconst char rr_game_legal[]={' + legal + '};\n'
+        # Read in the file, never by the program: `retain` keeps it from the linker, which drops what nothing refers to.
+        '#if defined(__ELF__) && defined(__has_attribute)\n#if __has_attribute(retain)\n__attribute__((retain))\n#endif\n#endif\n'
         '__attribute__((used)) const unsigned char rr_export_identity[]={' +
         ','.join(str(n) for n in core.export_identity_marker(rom.sha256)) + '};\n', encoding='ascii')
     clocks = (engine / "runner/include/sms_clocks.h").read_text(encoding="utf-8")

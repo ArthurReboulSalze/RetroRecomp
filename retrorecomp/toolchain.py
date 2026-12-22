@@ -39,7 +39,12 @@ NINJA_URL = f'https://github.com/ninja-build/ninja/releases/download/v{NINJA_VER
 NINJA_SHA256 = '07fc8261b42b20e71d1720b39068c2e14ffcee6396b76fb7a795fb460b78dc65'
 NINJA_BYTES = 291570
 STAMP = 'retro-recomp-tool.json'
-LLVM_LINKER_FLAGS = '-static -s -Wl,--no-insert-timestamp'
+LLVM_LINKER_FLAGS = '-static -s -Wl,--no-insert-timestamp,--gc-sections'
+# One section per function and per table, so that the linker leaves out what nothing refers to (the Linux kit's linker does it unasked).
+# The code of a function is the same with or without. Visual Studio's Release settings already do both (/Gy, /OPT:REF).
+SECTION_FLAGS = '-ffunction-sections -fdata-sections'
+SECTION_ARGUMENTS = [f'-DCMAKE_C_FLAGS={SECTION_FLAGS}', f'-DCMAKE_CXX_FLAGS={SECTION_FLAGS}']
+NATIVE_LINKER_FLAGS = '-Wl,--gc-sections,--strip-all'       # Linux, the system's compiler: stripped as the kit's programs are
 
 
 class ToolchainError(RuntimeError):
@@ -168,13 +173,15 @@ def _prepare_path() -> None:
 def cmake_arguments() -> list[str]:
     """Generator-independent configure arguments for the active toolchain."""
     if os.name != 'nt':
+        from .paths import ASSETS
         # LIBDIR=lib: CMake's GNUInstallDirs default is lib64 on Fedora and its relatives, and the converter looks for
         # what a CMake install leaves (the static SDL2 above all) in lib/ on every system. A deviation can never loop.
-        common = ['-DCMAKE_BUILD_TYPE=Release', '-DCMAKE_INSTALL_LIBDIR=lib']
+        common = ['-DCMAKE_BUILD_TYPE=Release', '-DCMAKE_INSTALL_LIBDIR=lib', *SECTION_ARGUMENTS,
+                  f'-DCMAKE_PROJECT_INCLUDE={(ASSETS / "native/build_common.cmake").as_posix()}']
         if select().kind == ANVIL:
             from . import anvil
             return [*common, *anvil.cmake_arguments()]
-        return common
+        return [*common, f'-DCMAKE_EXE_LINKER_FLAGS={NATIVE_LINKER_FLAGS}']
     if select().kind != LLVM:
         return ['-A', 'x64']
     llvm = tools_directory() / 'llvm-mingw' / 'bin'
@@ -183,7 +190,7 @@ def cmake_arguments() -> list[str]:
     # time. -s drops the symbol and debug tables (a quarter of the raw size).
     # --no-insert-timestamp writes 0 instead of the link time in the PE header: the same game built twice, in any
     # folder, gives the same bytes (1.6.7; LLVM_LINKER_FLAGS).
-    return ['-DCMAKE_BUILD_TYPE=Release',
+    return ['-DCMAKE_BUILD_TYPE=Release', *SECTION_ARGUMENTS,
             f'-DCMAKE_C_COMPILER={(llvm / "clang.exe").as_posix()}',
             f'-DCMAKE_CXX_COMPILER={(llvm / "clang++.exe").as_posix()}',
             f'-DCMAKE_RC_COMPILER={(llvm / "llvm-windres.exe").as_posix()}',
