@@ -2377,7 +2377,9 @@ and only with the option *Use the shared base*. The converter reads the
 service's small manifest; when the local version has a difference file, only
 that file is downloaded (a few entries); otherwise it downloads the latest
 complete base attached to a release, then the difference that leads on from
-it. A
+it. When a difference cannot be applied because entries of the local base are
+gone (the program's copy is no longer beside the program, a file was deleted),
+the same update takes the complete base instead, once, and the log says so. A
 complete base, which comes from GitHub's release files, goes on where a lost
 connection stopped it (HTTP Range and the file's ETag, a few tries with a
 pause; `retrorecomp/base_download.py`), and what came waits a week for the next

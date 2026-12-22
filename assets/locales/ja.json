@@ -932,6 +932,7 @@
     "base_update_failed": "共有ベースを更新できませんでした：{error}",
     "base_update_finished": "共有ベースがバージョン {version} になりました。",
     "base_update_first": "共有ベース：第{version}版をインストールします（ダウンロード {size}）。",
+    "base_update_repair": "共有ベース：ローカルのベース（第{previous}版）が不完全なため、代わりに完全なベースを取得し、第{version}版に更新します（ダウンロード {size}）。",
     "base_update_start": "共有ベース：第{previous}版から第{version}版に更新します（ダウンロード {size}）。",
     "base_update_working": "共有ベースを更新しています…",
     "base_updated": "共有ベースを第{version}版に更新しました（{size} をダウンロード）。",
