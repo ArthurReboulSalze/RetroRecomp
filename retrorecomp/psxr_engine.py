@@ -196,7 +196,7 @@ def zlib(engine: Path, emit=print) -> Path:
     log = held / 'zlib.log'
     run([cmake, '-S', next(source.iterdir()), '-B', build, '-G', generator, *cmake_target_args(), '-DCMAKE_BUILD_TYPE=Release',
          f'-DCMAKE_INSTALL_PREFIX={target.as_posix()}'], log=log)
-    run([cmake, '--build', build, '--target', 'install', '--parallel', build_jobs()], log=log)
+    run([cmake, '--build', build, '--config', 'Release', '--target', 'install', '--parallel', build_jobs()], log=log)
     static = next((path for path in (target / 'lib' / 'libzlibstatic.a', target / 'lib' / 'libz.a') if path.is_file()), None)
     if static is None:
         raise ConversionError('zlib was built without its static library.')
@@ -222,7 +222,7 @@ def tools(emit=print) -> tuple[Path, Path]:
             cmake, generator = toolchain()
             log = held / 'tools.log'
             run([cmake, '-S', engine / 'recompiler', '-B', build, '-G', generator, *cmake_values(held)], log=log, timeout=1200)
-            run([cmake, '--build', build, '--target', 'psxrecomp-game', 'psxrecomp-bios', '--parallel', build_jobs()], log=log, timeout=3600)
+            run([cmake, '--build', build, '--config', 'Release', '--target', 'psxrecomp-game', 'psxrecomp-bios', '--parallel', build_jobs()], log=log, timeout=3600)
             (build / 'rr-built.txt').write_text(key + '\n', encoding='ascii')
     return engine, build
 
