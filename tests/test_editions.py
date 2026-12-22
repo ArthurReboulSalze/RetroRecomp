@@ -144,6 +144,16 @@ class GroupTests(unittest.TestCase):
         self.assertEqual(labels[1], 'Game (Europe)')
         self.assertNotEqual(labels[0].casefold(), labels[1].casefold())
 
+    def test_a_file_whose_own_brackets_say_version_a_shares_it_with_none(self):
+        def named(path, sha, **extra):
+            return item(path, sha, 'Game', 'megadrive', **extra)
+        items = [named('/a/Game.md', 'a'), named('/b/Game.md', 'b'), named('/c/Game (version A).md', 'c')]
+        labels = {items[0].path: 'version C', items[1].path: 'version B', items[2].path: 'version A'}
+        for order in (items, items[::-1]):
+            self.assertEqual(_variant_titles(order), {index: f'Game ({labels[one.path]})' for index, one in enumerate(order)})
+        kept = [named('/a/Game.md', 'a', edition='version A'), named('/b/Game.md', 'b'), named('/c/Game (version B).md', 'c')]
+        self.assertEqual(_variant_titles(kept), {0: 'Game (version A)', 1: 'Game (version C)', 2: 'Game (version B)'})
+
     def test_the_queue_shows_the_label_and_a_converted_game_its_executable_s(self):
         rows = [('r0', item(self.write('ATrainCz.lha'), 'a'), None),
                 ('r1', item(self.write('ATrainDe.lha'), 'b'), f'/out/A-Train (version B){EXE}'),

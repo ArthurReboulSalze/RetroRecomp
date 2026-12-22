@@ -123,8 +123,8 @@ def _distinct(labels) -> bool:
 
 
 def _old_suffixes(editions, given) -> list[str]:
-    """Up to 1.15.6: the brackets, with « version A », « version B »... where they do not tell editions apart (by SHA-256); a
-    letter that gives a label of `given` is passed over for the first free one."""
+    """Up to 1.15.6: the brackets, with « version A », « version B »... where they do not tell editions apart (by SHA-256). A
+    label given already, or that a file's own brackets say (« Game (version A) »), is replaced by the first free letter's."""
     hints = defaultdict(list)
     for position, item in enumerate(editions):
         hints[bracket_hint(item.path).casefold()].append((item.sha256, position, item))
@@ -134,16 +134,19 @@ def _old_suffixes(editions, given) -> list[str]:
             hint = bracket_hint(item.path)
             found[position] = (hint + ', ' if hint else '') + 'version ' + version_letter(number) \
                 if len(members) > 1 or not hint else hint
-    kept = {label.casefold() for label in given.values()}
-    used = kept | {label.casefold() for label, item in zip(found, editions) if item.sha256 not in given}
-    for position, item in enumerate(editions):
-        if item.sha256 in given or found[position].casefold() not in kept:
-            continue
-        hint, number = bracket_hint(item.path), 0
-        while (label := (hint + ', ' if hint else '') + 'version ' + version_letter(number)).casefold() in used:
-            number += 1
-        used.add(label.casefold())
-        found[position] = label
+    used = {label.casefold() for label in given.values()}
+    # The files whose brackets are their whole label first, then by SHA-256: the same labels whatever the queue's order.
+    left = sorted((position for position, item in enumerate(editions) if item.sha256 not in given),
+                  key=lambda position: (found[position] != bracket_hint(editions[position].path), editions[position].sha256))
+    wanted = used | {found[position].casefold() for position in left}
+    for position in left:
+        if found[position].casefold() in used:
+            hint, number = bracket_hint(editions[position].path), 0
+            while (label := (hint + ', ' if hint else '') + 'version ' + version_letter(number)).casefold() in wanted:
+                number += 1
+            wanted.add(label.casefold())
+            found[position] = label
+        used.add(found[position].casefold())
     return found
 
 
