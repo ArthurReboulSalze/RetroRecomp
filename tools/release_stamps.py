@@ -2,7 +2,8 @@
 
 At release time, on the tree that is published:
     python -B tools/release_stamps.py --write    adds (or replaces) the entry of the running version
-    python -B tools/release_stamps.py --check    fails when that entry is missing or differs from the tree
+    python -B tools/release_stamps.py --check    fails when that entry is missing or differs from the tree, or when change
+                                                 notes still wait in docs/upgrades/ (tools/upgrade_notes.py --write)
 
 The next releases read it to show an export of this release as compatible with them when its console's stamps did
 not move, nor its per-game tables and catalogue (the digest recorded beside them). No ROM, no export is read.
@@ -28,6 +29,7 @@ from retrorecomp import __version__  # noqa: E402
 from retrorecomp.compatibility import RESOURCE, ROLES, load, record, rows_digest, stamp_keys  # noqa: E402
 from retrorecomp.compilation_inputs import role_stamps  # noqa: E402
 from retrorecomp.systems import system_ids  # noqa: E402
+from tools import upgrade_notes  # noqa: E402
 
 
 def tree_stamps() -> dict:
@@ -55,6 +57,9 @@ def main(argv=None) -> int:
                   + ('missing' if recorded is None else 'not those of this tree') + ' (run --write)')
             return 1
         print(f'{options.file.name}: {__version__} recorded for {len(stamps)} consoles')
+        if options.file.resolve() == (ROOT / RESOURCE).resolve() and (notes := upgrade_notes.fragments()):
+            print(f'{len(notes)} change notes are not in docs/UPGRADES.md yet: run tools/upgrade_notes.py --write')
+            return 1
         return 0
     from retrorecomp.compilation_inputs import STAMP_LABEL
     where = {'platform': sys.platform, 'python': '%d.%d' % sys.version_info[:2], 'label': STAMP_LABEL}

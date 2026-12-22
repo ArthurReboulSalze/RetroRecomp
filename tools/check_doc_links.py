@@ -7,6 +7,8 @@ Inline Markdown links, image links and HTML ``href`` attributes are checked.
 The anchor of a link to a Markdown page must be a heading of that page (as GitHub
 names it) or an ``id`` written in it. Upstream licence texts under ``licenses/`` are
 skipped: their links refer to files of the original projects.
+docs/UPGRADES.md is read as the release will have it, with the change notes that
+wait in docs/upgrades/ (tools/upgrade_notes.py); the notes are not read apart.
 
 In ``--public`` mode a link from a public file to a file outside the public
 allowlist is an error too: such a link is broken for readers of the public
@@ -23,6 +25,8 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from tools import upgrade_notes  # noqa: E402
 INLINE = re.compile(r"\]\(<?([^)<>\s]+?)>?(?:\s+\"[^\"]*\")?\)")
 HREF = re.compile(r"""href=["']([^"'?]+)""")
 HEADING = re.compile(r" {0,3}#{1,6}\s+(.*?)\s*#*\s*$")
@@ -62,7 +66,15 @@ def markdown_files(root: Path, public: bool) -> list[Path]:
                 paths.append(start)
             elif start.is_dir():
                 paths.extend(sorted(start.rglob("*.md")))
-    return [path for path in paths if path.is_file() and not _skipped(path, root)]
+    return [path for path in paths if path.is_file() and not _skipped(path, root)
+            and not upgrade_notes.is_fragment(path.relative_to(root).as_posix())]
+
+
+def page_text(path: Path, root: Path) -> str:
+    """A page's text; docs/UPGRADES.md with the change notes that wait."""
+    if path == root / upgrade_notes.PAGE:
+        return upgrade_notes.joined(root)
+    return path.read_text(encoding="utf-8")
 
 
 def anchors(text: str) -> set[str]:
@@ -93,7 +105,7 @@ def check_links(root: Path = ROOT, public: bool = False) -> Report:
     pages: dict[Path, set[str]] = {}
     for path in markdown_files(root, public):
         report.files += 1
-        text = path.read_text(encoding="utf-8")
+        text = page_text(path, root)
         for target in INLINE.findall(text) + HREF.findall(text):
             if "://" in target or target.startswith("mailto:"):
                 continue
@@ -115,7 +127,7 @@ def check_links(root: Path = ROOT, public: bool = False) -> Report:
             elif anchor and resolved.suffix == ".md":
                 page = resolved.resolve()
                 if page not in pages:
-                    pages[page] = anchors(page.read_text(encoding="utf-8"))
+                    pages[page] = anchors(page_text(page, root.resolve()))
                 if anchor not in pages[page]:
                     report.broken.append((source, target))
     return report

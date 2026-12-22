@@ -55,7 +55,9 @@ never ROM bytes.
 - Every file has a declared role and every stamp hashes explicit lists, not the
   disk: a new native, asset or converter file is added to
   `retrorecomp/stamp_inputs.py` with its owners, and a change to a host or game
-  file says which exports it affects ([docs/UPGRADES.md](docs/UPGRADES.md)).
+  file says which exports it affects, in a change note of its own
+  ([docs/upgrades/](docs/upgrades/README.md), joined into
+  [docs/UPGRADES.md](docs/UPGRADES.md) at release).
 - A new machine follows [docs/NEW_MACHINE.md](docs/NEW_MACHINE.md) (an
   experimental profile first) and is judged by the checklist in
   [docs/QUALIFICATION.md](docs/QUALIFICATION.md).

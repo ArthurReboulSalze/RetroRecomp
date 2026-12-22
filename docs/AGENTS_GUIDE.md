@@ -75,7 +75,8 @@ that converts a real game needs the player's own ROM, outside the repository.
   declared on its machine's profile instead, `notice_files`: `retrorecomp/notices.py`), or
   `tests/test_stamp_inputs.py` fails. Editing a host or game file moves the
   stamps of the consoles that own it and affects existing exports: say so in
-  the change notes ([UPGRADES.md](UPGRADES.md)).
+  the change notes: one file per change in [upgrades/](upgrades/README.md) (`python -B tools/upgrade_notes.py --new "Title (version)"`),
+  joined into [UPGRADES.md](UPGRADES.md) at release.
   A module that only decides, schedules, locates or records (freshness, batch, scan levels, paths) is a **judge**:
   in no stamp (`JUDGE_MODULES`); to overturn its earlier verdicts, raise `freshness.JUDGE_REVISION`. Owners follow
   the builds and imports: `tests/test_stamp_isolation.py` fails when one machine's change would move another's stamp.

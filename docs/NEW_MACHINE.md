@@ -112,7 +112,7 @@ The registration steps below have the detail; this is the list a reviewer ticks 
   one unit, never added across CPUs (registration 7).
 - [ ] Its own group in `stamp_inputs.INPUTS`, the shared groups it reuses in `stamp_groups` (registration 8). Measure the
   stamps of every other machine before and after (`compilation_inputs.role_stamps`): they must not move, or the move is
-  declared in [UPGRADES.md](UPGRADES.md).
+  declared in a change note ([upgrades/](upgrades/README.md)).
 - [ ] Licence pages in `licenses/`, declared in the profile's `notice_files`, a row in `THIRD_PARTY_NOTICES.md`, the
   upstream's notice in `tests/test_game_notices.py` (registration 14).
 - [ ] The converter's strings in eight languages, every Chinese, Japanese and Russian character in
@@ -247,7 +247,7 @@ encryption come from the converter and the kit: the machine brings its state and
   paths, compute the same frames.
 - [ ] The machine's row in MULTIPLAYER.md (mode, players, notes) and the README's table, which reads the profile.
 
-Evidence, in this order, each recorded in [UPGRADES.md](UPGRADES.md):
+Evidence, in this order, each recorded in a change note ([upgrades/](upgrades/README.md)):
 
 1. The kit's session on the machine's adapter, ROM-free where the machine allows (`tools/hostkit_session_selftest.py`).
 2. A real export as two copies on one PC, then three or four when it seats them, with simulated latency, jitter and loss,
@@ -310,6 +310,8 @@ Gate: G16 `Y`, or `-` with its evidence.
 
 For the release that ships the machine (and every release after it):
 
+- [ ] **The change notes joined**: `python -B tools/upgrade_notes.py --write` puts the files of [upgrades/](upgrades/README.md) into
+  UPGRADES.md and removes them (`release_stamps.py --check` fails while one waits).
 - [ ] **UPGRADES.md**, « Exports of the previous release in this one »: the game, host and build stamps measured between the
   two trees (`compilation_inputs.role_stamps` on `git archive` copies), the quick-state key of each machine checked with the
   code that holds it, and what is kept (cartridge saves, memory cards, written disks).

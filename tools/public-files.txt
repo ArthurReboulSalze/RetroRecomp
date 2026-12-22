@@ -195,6 +195,7 @@ docs/UPSTREAMS.md
 docs/VIDEO.md
 docs/X68000.md
 docs/ZX_SPECTRUM.md
+docs/upgrades/README.md
 gui/Cargo.lock
 gui/Cargo.toml
 gui/src/account.rs
@@ -2372,6 +2373,7 @@ tests/test_toolchain.py
 tests/test_ui_bridge.py
 tests/test_updater.py
 tests/test_updater_base.py
+tests/test_upgrade_notes.py
 tests/test_upstreams.py
 tests/test_validation.py
 tests/test_vector_groups_deviations.py
@@ -2858,6 +2860,7 @@ tools/tms9918_sprite_selftest.py
 tools/toolchain_compare.py
 tools/upd765_selftest.py
 tools/upd7759_selftest.py
+tools/upgrade_notes.py
 tools/vector_deviations.py
 tools/video_selftest.py
 tools/wide_digest_selftest.py

@@ -16,6 +16,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from retrorecomp import __version__ as VERSION
+from tools import upgrade_notes
 PUBLIC_LIST = "tools/public-files.txt"
 
 
@@ -33,6 +34,14 @@ def public_list_text(path: Path) -> str:
 
 PUBLIC_FILES = read_public_list(ROOT / PUBLIC_LIST)
 PUBLIC_SET = frozenset(PUBLIC_FILES)
+
+
+def is_public(name: str) -> bool:
+    """On the public list, or a change note of the coming release (docs/upgrades/, tools/upgrade_notes.py): its text goes into
+    docs/UPGRADES.md, a public page, so the notes are not listed one by one."""
+    return name in PUBLIC_SET or upgrade_notes.is_fragment(name)
+
+
 # Every public converter module is frozen into the executable, including ones
 # no application path imports yet (profiles in development): packaging passes
 # these as hidden imports and audit_executable checks each against its source.
@@ -135,7 +144,7 @@ SENSITIVE = {
 
 def check_public_file(name: str, data: bytes) -> None:
     """Fail with the rule name only, without printing sensitive contents."""
-    if name not in PUBLIC_SET:
+    if not is_public(name):
         raise ValueError(f"Not on the public allowlist: {name}")
     if name == 'assets/cover-references.json':
         from retrorecomp.cover_references import MAX_BYTES, validate_payload
@@ -182,6 +191,8 @@ def audit_sources(root: Path) -> dict:
 
 
 def stage_sources(root: Path, target: Path) -> dict:
+    if pending := upgrade_notes.fragments(root):
+        raise ValueError(f"{len(pending)} change notes are not in docs/UPGRADES.md yet: run tools/upgrade_notes.py --write")
     report = audit_sources(root)
     if target == root or root.is_relative_to(target):
         raise ValueError("The public snapshot must be separate from the source root.")
@@ -219,7 +230,7 @@ def audit_tracked(root: Path) -> dict:
     if (root / PUBLIC_LIST).read_bytes().decode("utf-8") != public_list_text(root / PUBLIC_LIST):
         raise ValueError(f"{PUBLIC_LIST} is not sorted, or names a file twice: run tools/prepare_publication.py --sort")
     for name in paths:
-        if name not in PUBLIC_SET:
+        if not is_public(name):
             raise ValueError(f"Not on the public allowlist: {name}")
         check_public_file(name, (root / name).read_bytes())
     missing = sorted(PUBLIC_SET.difference(paths))
