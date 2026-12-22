@@ -1,8 +1,9 @@
-"""Commodore Amiga input: a WHDLoad install archive (`.lha` holding one `.Slave`), read without changing it (MIT).
+"""Commodore Amiga input: a WHDLoad install, as an archive (`.lha` holding one `.Slave`) or as a hard-disk image (`.hdf`, one
+AmigaDOS volume holding the install), read without changing it (MIT).
 
-The game's identity is the SHA-256 of the archive the player gave: the report's rom.sha256, the export's marker, the library
-key. The archive is read with `amiga_lha` (member names, then the slave and the data files) and described with
-`amiga_whdload.install`; nothing in it is run here.
+The game's identity is the SHA-256 of the file the player gave: the report's rom.sha256, the export's marker, the library
+key. The file is read with `amiga_media` (which chooses `amiga_lha` or `amiga_hdf` from its bytes: member names, then the slave
+and the data files) and described with `amiga_whdload.install`; nothing in it is run here.
 """
 from __future__ import annotations
 
@@ -30,9 +31,9 @@ def converter_available() -> bool:
 
 def _slaves(path: Path) -> list:
     """The archive's WHDLoad slaves, as listed members (empty: none, or not an LHA archive)."""
-    from . import amiga_lha
+    from . import amiga_media
     try:
-        return [m for m in amiga_lha.members(Path(path)) if m.name.lower().endswith('.slave')]
+        return [m for m in amiga_media.members(Path(path)) if m.name.lower().endswith('.slave')]
     except (OSError, ValueError):
         return []
 
@@ -62,7 +63,7 @@ def variants(path: Path) -> list[tuple[str, str]]:
     in the archive's order; empty when the archive is one install (`slave_member` chooses its slave) or holds fewer than two slaves.
     Each slave of such an archive is one game: its own identity (`variant_identity`), report, library entry and export. Titles
     are the slaves' own names (ws_name), made distinct by the slave's file name when two are alike."""
-    from . import amiga_lha, amiga_whdload
+    from . import amiga_media, amiga_whdload
     path = Path(path)
     try:
         if path.stat().st_size > MAX_ARCHIVE_BYTES:
@@ -73,7 +74,7 @@ def variants(path: Path) -> list[tuple[str, str]]:
             return []
         names = []
         for member in slaves:
-            slave = amiga_whdload.slave_header(amiga_whdload.hunks(amiga_lha.extract(blob, member)))
+            slave = amiga_whdload.slave_header(amiga_whdload.hunks(amiga_media.extract(blob, member)))
             names.append((slave.name.split('\n', 1)[0].strip() or Path(member.name).stem)[:160])
     except (OSError, ValueError):
         return []
@@ -82,8 +83,8 @@ def variants(path: Path) -> list[tuple[str, str]]:
 
 def _game_slaves(blob: bytes) -> list:
     """The slaves of an archive of several games, each one game (`variants`); empty when the archive is one install or not one."""
-    from . import amiga_lha, amiga_whdload
-    slaves = [m for m in amiga_lha.members(blob) if m.name.lower().endswith('.slave')]
+    from . import amiga_media, amiga_whdload
+    slaves = [m for m in amiga_media.members(blob) if m.name.lower().endswith('.slave')]
     if len(slaves) < 2 or len(amiga_whdload.slave_choice(slaves)) == 1:
         return []
     return slaves
@@ -110,8 +111,17 @@ SEVERAL_SLAVES = 'holds several WHDLoad slaves ({log}): one install per archive 
 
 
 def no_install_reason(path: Path) -> str:
-    """Why an .lha that slave_member refused is no Amiga install: no slave at all, or several of which none is the install's
-    own (a collection of games: one install per archive)."""
+    """Why an .lha or an .hdf that slave_member refused is no Amiga install: a hard-disk image the reader refuses (its reason:
+    another file system, a partitioned disk, a damaged block), no slave at all, or several of which none is the install's own
+    (a collection of games: one install per archive)."""
+    from . import amiga_hdf, amiga_media
+    try:
+        if Path(path).stat().st_size <= MAX_ARCHIVE_BYTES and amiga_media.kind(path) == 'hdf':
+            amiga_hdf.members(Path(path))
+    except amiga_hdf.HdfError as error:
+        return f'{Path(path).name}: {error}.'
+    except OSError:
+        pass
     slaves = slave_members(path)
     if len(slaves) > 1:
         names = ', '.join(Path(name).name for name in slaves[:3]) + (', …' if len(slaves) > 3 else '')
@@ -126,7 +136,7 @@ def slave_wants_a1200(path: Path, slave: str | None = None) -> bool:
     """True when the install's slave (`slave`, else the one `slave_member` chooses) asks for a 68020 or for AGA (its WHDLF_Req68020
     or WHDLF_ReqAGA flag), accepts only Kickstart images built for a 68020, or is one of SLAVES_FOR_A_68020: it is an Amiga 1200's. A slave
     that tests the machine itself without any of them is told by the folder or the player's choice instead."""
-    from . import amiga_kickstart, amiga_lha, amiga_whdload
+    from . import amiga_kickstart, amiga_media, amiga_whdload
     path = Path(path)
     try:
         if path.stat().st_size > MAX_ARCHIVE_BYTES:
@@ -135,8 +145,8 @@ def slave_wants_a1200(path: Path, slave: str | None = None) -> bool:
         install = amiga_whdload.install(blob, choose=slave)
         if {'Req68020', 'ReqAGA'} & set(install.slave.flag_names):
             return True
-        member = next(m for m in amiga_lha.members(blob) if m.name == install.slave_path)
-        content = amiga_lha.extract(blob, member)
+        member = next(m for m in amiga_media.members(blob) if m.name == install.slave_path)
+        content = amiga_media.extract(blob, member)
         if hashlib.sha256(content).hexdigest() in SLAVES_FOR_A_68020:
             return True
         request = amiga_kickstart.request_of_slave(content)
@@ -159,6 +169,7 @@ class AmigaInput:
     archive_sha256: str = ''      # the archive's own SHA-256 ('' = the identity itself)
     variant: str = ''             # the slave chosen in an archive of several games ('' = the install's only game)
     content_sha256: str = ''      # the file's own digest when it was rebuilt from the game's export
+    media: str = 'lha'            # what the file is: an LHA archive ('lha') or a hard-disk image ('hdf'), told by its bytes
 
     @property
     def game_key(self) -> str:
@@ -173,7 +184,7 @@ class AmigaInput:
 
     def metadata(self) -> dict:
         found = {'name': self.path.name, 'path': str(self.path), 'sha256': self.sha256, 'size': self.size,
-                 'format': 'whdload-lha', 'slave': self.slave_path, 'slave_version': self.slave_version,
+                 'format': 'whdload-' + self.media, 'slave': self.slave_path, 'slave_version': self.slave_version,
                  'kickemu': self.kickemu}
         if self.variant:
             # What finds the game again in its archive (reconversion, upgrades, the ROM lookup): docs/ARCHITECTURE.md, « Variants ».
@@ -204,7 +215,7 @@ def archive_title(stem: str) -> str:
 def read_input(path, variant: str = '') -> AmigaInput:
     """The install at `path`; `variant` names the slave of one game in an archive of several (`variants`), whose identity is then
     `variant_identity`. Without it, an archive of several games is refused as before (`amiga_whdload.install`)."""
-    from . import amiga_whdload
+    from . import amiga_media, amiga_whdload
     path = Path(path)
     size = path.stat().st_size
     if size > MAX_ARCHIVE_BYTES:
@@ -217,6 +228,7 @@ def read_input(path, variant: str = '') -> AmigaInput:
         return AmigaInput(path, claim.identity, size, (slave.name.split('\n', 1)[0].strip() or path.stem)[:160], install.slave_path,
                           slave.version, slave.kickemu, slave.base_mem, slave.exp_mem, archive_sha256=claim.archive_sha256,
                           variant=claim.variant, content_sha256=claim.content_sha256)
+    media = amiga_media.kind(blob)
     if variant and variant not in {m.name for m in _game_slaves(blob)}:
         raise ConversionError(f'{path.name} holds no game {variant!r} among several.')
     try:
@@ -227,6 +239,7 @@ def read_input(path, variant: str = '') -> AmigaInput:
     title = (slave.name.split('\n', 1)[0].strip() or path.stem)[:160]
     archive = hashlib.sha256(blob).hexdigest()
     if not variant:
-        return AmigaInput(path, archive, size, title, install.slave_path, slave.version, slave.kickemu, slave.base_mem, slave.exp_mem)
+        return AmigaInput(path, archive, size, title, install.slave_path, slave.version, slave.kickemu, slave.base_mem, slave.exp_mem,
+                          media=media)
     return AmigaInput(path, variant_identity(archive, variant), size, title, install.slave_path, slave.version, slave.kickemu,
-                      slave.base_mem, slave.exp_mem, archive_sha256=archive, variant=variant)
+                      slave.base_mem, slave.exp_mem, archive_sha256=archive, variant=variant, media=media)
