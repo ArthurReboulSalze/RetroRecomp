@@ -420,7 +420,7 @@ def merge_records(items, results, groups, records, shared, elapsed, output):
             # Rows of a group that never started, or killed by Stop, were not converted.
             "pending": len(items) - len(games) + stopped, "stopped": stopped,
             "succeeded": total('succeeded'), "failed": total('failed'),
-            "unrecognized": total('unrecognized'), "skipped": total('skipped'),
+            "unrecognized": total('unrecognized'), "skipped": total('skipped'), "measured": total('measured'),
             "duplicates": total('duplicates'), "games": games,
             "existing": total('existing'), "current": total('current'),
             "pending_installations": total('pending_installations'),

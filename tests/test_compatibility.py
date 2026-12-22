@@ -79,6 +79,31 @@ class FromTheStampsOnly(unittest.TestCase):
         self.assertNotIn('1.0.0', releases)
 
 
+class DeveloperOnlyCores(unittest.TestCase):
+    """A core in development has stamps, and no released game: its key is in no release's table and asked of no export."""
+
+    def test_its_key_is_computed_and_never_released(self):
+        self.assertEqual(compatibility.stamp_keys('psx'), ['psx', 'psx/psxrecomp'])
+        self.assertEqual(compatibility.released_keys('psx'), ['psx'])
+        self.assertEqual(compatibility.released_keys('sms'), ['sms', 'sms/functions'], 'an experimental core that is offered is released')
+        self.assertEqual(compatibility.released_keys('md'), ['md'])
+
+    def test_an_export_that_does_not_say_its_core_is_not_asked_for_it(self):
+        stamps = ('p' * 64, 'q' * 64, 's' * 64)
+        table = {'1.9.0': {'psx': {**dict(zip(compatibility.ROLES, stamps)), 'rows': DIGEST}}}
+        self.assertEqual(check(system='psx', table=table, now=lambda key: stamps), '1.9.1')
+
+    def test_the_table_is_the_one_there_would_be_without_the_core(self):
+        from retrorecomp import machine_cores
+        from tools import release_stamps
+        with_it = json.dumps(release_stamps.tree_stamps(), sort_keys=True)
+        cores = {system: tuple(core for core in declared if not core.developer_only) for system, declared in machine_cores.CORES.items()}
+        self.assertNotEqual(cores, machine_cores.CORES)
+        with patch.object(machine_cores, 'CORES', cores):
+            self.assertEqual(json.dumps(release_stamps.tree_stamps(), sort_keys=True), with_it)
+        self.assertNotIn('psxrecomp', with_it)
+
+
 class TheDigestOfTheTables(unittest.TestCase):
     """What converts a game again without moving a stamp removes the label of its machine, and of no other."""
     MACHINES = ('sms', 'gg', 'md', 's32x', 'snes', 'megacd', 'psx', 'amiga', 'a1200', 'nes', 'cps1', 'cps2', 'ng')

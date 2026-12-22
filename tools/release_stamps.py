@@ -26,7 +26,7 @@ SETS = ROOT / 'tests' / 'published_sets.json'
 sys.path.insert(0, str(ROOT))
 
 from retrorecomp import __version__  # noqa: E402
-from retrorecomp.compatibility import RESOURCE, ROLES, load, record, rows_digest, stamp_keys  # noqa: E402
+from retrorecomp.compatibility import RESOURCE, ROLES, load, record, rows_digest, released_keys  # noqa: E402
 from retrorecomp.compilation_inputs import role_stamps  # noqa: E402
 from retrorecomp.systems import system_ids  # noqa: E402
 from tools import upgrade_notes  # noqa: E402
@@ -34,9 +34,10 @@ from tools import upgrade_notes  # noqa: E402
 
 def tree_stamps() -> dict:
     """{key: {role: stamp, 'rows': digest}}: one key per machine, or one 'machine/unit' per stamp unit of a machine that has
-    units; `rows` is the machine's digest of what converts a game again without moving a stamp (compatibility.py)."""
+    units, but none for a core that is developer only (`released_keys`); `rows` is the machine's digest of what converts a game
+    again without moving a stamp (compatibility.py)."""
     return {key: {**{role: role_stamps(*key.split('/', 1))[role] for role in ROLES}, 'rows': rows_digest(system)}
-            for system in sorted(system_ids()) for key in stamp_keys(system)}
+            for system in sorted(system_ids()) for key in released_keys(system)}
 
 
 def main(argv=None) -> int:

@@ -50,22 +50,17 @@ STD_HEADERS = ('algorithm', 'array', 'atomic', 'cmath', 'condition_variable', 'c
                'string', 'system_error', 'thread', 'utility', 'vector')
 SDL2_NAMES = {'SDL_LockSpinlock': 'SDL_AtomicLock', 'SDL_UnlockSpinlock': 'SDL_AtomicUnlock'}     # gl_postfx.inc says SDL3's names
 
-# Our corrections to the engine: (its file, its text, ours). Each text is there exactly once at the pin, or the build stops: a new pin is
-# looked at again. In order: the interpreter gave `ra` back to a load over the link of the `jal` that follows it. The shell of the SCPH-5501
-# and 5502 does that at 0x80047268 (`beq; lw ra; jal`), so its introduction lost 40 bytes of stack and stopped (22 December 2026).
+# Our corrections to the engine: (its file, the SHA-256 of that file at the pin with LF line ends, ((a line number of it, our lines, which go
+# after that line), ...)). Our lines only: nothing of the engine's text is here. A file that is not the pin's stops the build, so that a new
+# pin is looked at again. In order: the interpreter gave `ra` back to a load over the link of the `jal` that follows it. The shell of the
+# SCPH-5501 and 5502 does that at 0x80047268 (`beq; lw ra; jal`), so its introduction lost 40 bytes of stack and stopped (22 December 2026).
 FIXES = (
-    ('runtime/src/dirty_ram_interp.c',
-     'static int dirty_ram_same_pc(uint32_t a, uint32_t b);\n\n/* The delay-slot instruction is done',
-     'static int dirty_ram_same_pc(uint32_t a, uint32_t b);\nstatic int ld_instruction_writes(uint32_t insn, uint32_t reg);\n\n'
-     '/* The delay-slot instruction is done'),
-    ('runtime/src/dirty_ram_interp.c',
-     '        s_ld_pend_age = LD_HIDING;\n        return ((uint64_t)s_ld_pend_seq << 1) | 1u;\n',
-     '        s_ld_pend_age = LD_HIDING;\n'
-     '        /* A call that links into rt: its write comes after the load and wins. The load lands when the call\'s own delay slot\n'
-     '         * starts, so it lands the link. */\n'
-     '        const int links = op == 3u || (op == 0u && fn == 9u) || (op == 1u && ((insn >> 16) & 0x1eu) == 0x10u);\n'
-     '        if (links && ld_instruction_writes(insn, s_ld_pend_rt)) s_ld_pend_val = pc + 8u;\n'
-     '        return ((uint64_t)s_ld_pend_seq << 1) | 1u;\n'),
+    ('runtime/src/dirty_ram_interp.c', '3fcfd102d8b5ddd3c16137053a6206cf28d263a053b4098346cb9f088b4c9a22', (
+        (421, 'static int ld_instruction_writes(uint32_t insn, uint32_t reg);\n'),
+        (471, '        /* A call that links into rt: its write comes after the load and wins. The load lands when the call\'s own delay slot\n'
+              '         * starts, so it lands the link. */\n'
+              '        const int links = op == 3u || (op == 0u && fn == 9u) || (op == 1u && ((insn >> 16) & 0x1eu) == 0x10u);\n'
+              '        if (links && ld_instruction_writes(insn, s_ld_pend_rt)) s_ld_pend_val = pc + 8u;\n'))),
 )
 
 
@@ -125,11 +120,14 @@ def revision() -> str:
 
 def corrected(name: str, text: str) -> str:
     """One file of the engine with our corrections to it."""
-    for file, original, ours in FIXES:
+    for file, digest, added in FIXES:
         if file == name:
-            if text.count(original) != 1:
-                raise ConversionError(f'PSXRecomp: our correction to {name} no longer finds its place at the pin {PSXRECOMP_REV[:8]}.')
-            text = text.replace(original, ours)
+            if hashlib.sha256(text.encode('utf-8')).hexdigest() != digest:
+                raise ConversionError(f'PSXRecomp: {name} is not the file of the pin {PSXRECOMP_REV[:8]} that our correction to it was written for.')
+            lines = text.splitlines(keepends=True)
+            for line, ours in sorted(added, reverse=True):
+                lines.insert(line, ours)
+            text = ''.join(lines)
     return text
 
 
@@ -141,7 +139,7 @@ def source(engine: Path, emit=print) -> Path:
         emit('PlayStation (PSXRecomp): copying the engine, with our corrections to it, once.')
         shutil.rmtree(held, ignore_errors=True)
         shutil.copytree(engine, held, ignore=lambda folder, names: {'.git'} & set(names))
-        for name in sorted({file for file, _, _ in FIXES}):
+        for name in sorted(file for file, _, _ in FIXES):
             text = (engine / name).read_bytes().decode('utf-8').replace('\r\n', '\n')
             (held / name).write_text(corrected(name, text), encoding='utf-8', newline='\n')
         (held / 'rr-built.txt').write_text(revision() + '\n', encoding='ascii')

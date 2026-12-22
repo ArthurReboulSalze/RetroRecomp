@@ -147,7 +147,8 @@ def stamp_keys(system: str) -> list:
 
 
 def released_keys(system: str) -> list:
-    """The keys a released game of the machine may have: `stamp_keys` without those of its developer-only cores."""
+    """The keys a released game of the machine may have, and the only ones a release records (tools/release_stamps.py, the packaged
+    `_compilation-stamps`): `stamp_keys` without those of its developer-only cores, whose stamps are still computed."""
     from .machine_cores import cores
     return [key for key in stamp_keys(system) if key not in {f'{system}/{core.id}' for core in cores(system) if core.developer_only}]
 

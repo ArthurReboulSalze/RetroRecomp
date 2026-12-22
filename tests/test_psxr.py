@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import base64
+import hashlib
+import io
 import json
 import os
 import re
@@ -102,40 +104,104 @@ class CoreDeclaration(unittest.TestCase):
 class InABatch(unittest.TestCase):
     """What the player's folder is after the batch ran this core on a game it already has, made by Beetle PSX."""
 
-    def test_it_runs_once_and_the_present_export_its_report_and_its_saves_stay(self):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.sha, self.said = 'ab' * 32, []
+        root = self.root = Path(folder.name)
+        self.checkout, self.output = root / 'engine', root / 'games'
+        self.reports = self.output / 'datas' / 'reports' / self.sha
+        (self.checkout / 'runtime').mkdir(parents=True)
+        (self.checkout / 'runtime' / 'runtime.cmake').write_text('', encoding='ascii')
+        saves = self.output / 'datas' / 'saves' / 'Game'
+        for made in (self.reports, saves):
+            made.mkdir(parents=True)
+        self.rom, self.target, self.cover = root / 'game.cue', self.output / 'Game.exe', root / 'cover.png'
+        self.rom.write_bytes(b'not a disc')
+        self.cover.write_bytes(b'cover')
+        self.target.write_bytes(b'MZ the game Beetle PSX made')
+        self.report = self.reports / 'conversion-report.json'
+        self.report.write_text(json.dumps({'core': 'beetle', 'rom': {'sha256': self.sha}}), encoding='utf-8')
+        (saves / 'card1.mcd').write_bytes(b'a save')
+        self.before = {path: path.read_bytes() for path in (self.target, self.report, saves / 'card1.mcd')}
+
+    def converted(self, *, trial=None, paused=False, converter=None):
+        """(the row, how many times the core tried the game), with paths another player shared; `paused`: the window's Pause held it."""
         from retrorecomp import batch, knowledge
         from retrorecomp.systems import get_profile
-        profile, sha, said = get_profile('psx'), 'ab' * 32, []
-        with tempfile.TemporaryDirectory() as folder:
-            root = Path(folder)
-            checkout, output, reports = root / 'engine', root / 'games', root / 'games' / 'datas' / 'reports' / sha
-            (checkout / 'runtime').mkdir(parents=True)
-            (checkout / 'runtime' / 'runtime.cmake').write_text('', encoding='ascii')
-            saves = output / 'datas' / 'saves' / 'Game'
-            for made in (reports, saves):
-                made.mkdir(parents=True)
-            rom, target, cover = root / 'game.cue', output / 'Game.exe', root / 'cover.png'
-            rom.write_bytes(b'not a disc')
-            cover.write_bytes(b'cover')
-            target.write_bytes(b'MZ the game Beetle PSX made')
-            (reports / 'conversion-report.json').write_text(json.dumps({'core': 'beetle', 'rom': {'sha256': sha}}), encoding='utf-8')
-            (saves / 'card1.mcd').write_bytes(b'a save')
-            before = {path: path.read_bytes() for path in (target, reports / 'conversion-report.json', saves / 'card1.mcd')}
-            item = batch.BatchItem(rom, 'Game', 'psx', sha, 9, cover=cover, video_hint='ntsc')
-            with patch.dict(os.environ, {psxr_engine.CHECKOUT: str(checkout)}), \
-                    patch.object(psxr_conversion, 'trial', return_value={'report': 'here'}) as trial, \
-                    patch('retrorecomp.toolchain.active', return_value='llvm'), \
-                    patch('retrorecomp.disc_zip.disc_path', side_effect=lambda path: path), \
-                    patch('retrorecomp.psx.playable', side_effect=lambda path: path), \
-                    patch.object(knowledge, 'imported_game', return_value=b'paths another player shared'), \
-                    patch('retrorecomp.core_budget.paused_seconds', side_effect=iter(range(1000))):      # and a pause held it
-                result = batch._convert_admitted(1, 0, item, 1, profile, output, reports, target, [], said.append,
-                                                 {'psx_core': 'psxrecomp', 'use_cover': False, 'language': 'en', 'passes': 3, 'force': True})
-            self.assertEqual((result['status'], trial.call_count), ('skipped', 1), (result, said))
-            self.assertIn('Nothing was published', result['message'])
-            self.assertNotIn('_trace', result)
-            self.assertEqual({path: path.read_bytes() for path in before}, before)
-            self.assertEqual(sorted(path.name for path in output.glob('*.exe')), ['Game.exe'])
+        item = batch.BatchItem(self.rom, 'Game', 'psx', self.sha, 9, cover=self.cover, video_hint='ntsc')
+        clock = iter(range(1000)) if paused else None
+        with patch.dict(os.environ, {psxr_engine.CHECKOUT: str(self.checkout)}), \
+                patch.object(psxr_conversion, 'trial', **(trial or {'return_value': {'report': 'here'}})) as tried, \
+                patch.object(psxr_conversion, 'convert', converter or psxr_conversion.convert), \
+                patch('retrorecomp.toolchain.active', return_value='llvm'), \
+                patch('retrorecomp.disc_zip.disc_path', side_effect=lambda path: path), \
+                patch('retrorecomp.psx.playable', side_effect=lambda path: path), \
+                patch.object(knowledge, 'imported_game', return_value=b'paths another player shared'), \
+                patch('retrorecomp.core_budget.paused_seconds', side_effect=lambda: next(clock) if clock else 0):
+            result = batch._convert_admitted(1, 0, item, 1, get_profile('psx'), self.output, self.reports, self.target, [], self.said.append,
+                                             {'psx_core': 'psxrecomp', 'use_cover': False, 'language': 'en', 'passes': 3, 'force': True})
+        return result, tried.call_count
+
+    def untouched(self):
+        self.assertEqual({path: path.read_bytes() for path in self.before}, self.before)
+        self.assertEqual(sorted(path.name for path in self.output.glob('*.exe')), ['Game.exe'])
+
+    def test_it_runs_once_and_the_present_export_its_report_and_its_saves_stay(self):
+        result, tries = self.converted(paused=True)
+        self.assertEqual((result['status'], tries), ('measured', 1), (result, self.said))
+        self.assertIn('Nothing was published', result['message'])
+        self.assertNotIn('_trace', result)
+        self.untouched()
+
+    def test_a_failure_of_its_own_is_not_tried_again_without_paths_it_does_not_read(self):
+        failure = {'side_effect': ConversionError('the introduction did not end')}
+        result, tries = self.converted(trial=failure)
+        self.assertEqual((result['status'], tries), ('error', 1), self.said)
+        result, tries = self.converted(trial=failure, paused=True)
+        self.assertEqual((result['status'], tries), ('error', 2), 'once more after a pause, as every machine')
+        self.untouched()
+
+    def test_a_core_that_reads_them_is_tried_without_them(self):
+        self.assertTrue(machine_cores.reads_imported('psx', {}))
+        self.assertTrue(machine_cores.reads_imported('sms', {'sms_core': 'functions'}))
+        self.assertTrue(machine_cores.reads_imported('md', {}))
+        with patch.dict(os.environ, {psxr_engine.CHECKOUT: str(self.checkout)}):
+            self.assertFalse(machine_cores.reads_imported('psx', {'psx_core': 'psxrecomp'}))
+
+    def test_the_batch_publishes_no_game_of_it_whatever_its_converter_returns(self):
+        built = self.root / 'build' / 'RetroPsxr.exe'
+
+        def makes_a_game(path, *, output, **options):
+            built.parent.mkdir(exist_ok=True)
+            built.write_bytes(b'MZ a game of the core in development')
+            (output / 'conversion-report.json').write_text(json.dumps({'core': 'psxrecomp', 'executable': str(built)}), encoding='utf-8')
+            return built
+        result, _ = self.converted(converter=makes_a_game)
+        self.assertEqual(result['status'], 'measured', (result, self.said))
+        self.assertIn(str(built), result['message'])
+        self.assertNotIn('executable', result)
+        self.assertTrue(built.is_file())
+        self.untouched()
+        # and where the game was never converted: no report of a game that is not there
+        self.report.unlink()
+        self.target.unlink()
+        self.assertEqual(self.converted(converter=makes_a_game)[0]['status'], 'measured')
+        self.assertFalse(self.report.exists() or self.target.exists())
+
+    def test_a_report_names_its_core_only_where_there_is_a_choice(self):
+        from retrorecomp import batch
+        from retrorecomp.systems import get_profile
+        for offered in (False, True):
+            item = batch.BatchItem(self.rom, 'Game', 'psx', self.sha, 9)
+            conversion = batch._Conversion('1/1', item, get_profile('psx'), self.output, self.reports, self.target, [], self.said.append, {}, {})
+            conversion.settings, conversion.core, conversion.other_core = {}, machine_cores.primary('psx'), False
+            self.report.write_text('{}', encoding='utf-8')
+            with patch.object(psxr_engine, 'offered', return_value=offered), patch('retrorecomp.simulation_identity.for_conversion', return_value={}), \
+                    patch.object(batch, 'fallback_summary', return_value={'interpreter_percent': 0}), \
+                    patch('retrorecomp.route_verdict.verdict', return_value=None):
+                conversion.complete_report()
+            self.assertEqual(conversion.report.get('core'), 'beetle' if offered else None)
 
 
 class HiddenRun(unittest.TestCase):
@@ -428,31 +494,66 @@ class Notices(unittest.TestCase):
 
 class Corrections(unittest.TestCase):
     """Our corrections to the engine (`FIXES`)."""
+    FILE, TEXT = 'runtime/src/authored.c', 'int one;\nint two;\nint three;\n'
 
-    def test_each_finds_its_place_once_or_the_build_stops(self):
-        for name in {file for file, _, _ in psxr_engine.FIXES}:
-            pairs = [(original, ours) for file, original, ours in psxr_engine.FIXES if file == name]
-            text = psxr_engine.corrected(name, '\n'.join(original for original, _ in pairs))
-            for _, ours in pairs:
-                self.assertIn(ours, text)
-            self.assertRaisesRegex(ConversionError, 'no longer finds its place', psxr_engine.corrected, name, 'another revision')
-        self.assertEqual(psxr_engine.corrected('another.c', 'as it is'), 'as it is')
+    def fixes(self):
+        digest = hashlib.sha256(self.TEXT.encode()).hexdigest()
+        return patch.object(psxr_engine, 'FIXES', ((self.FILE, digest, ((1, 'int ours;\n'), (3, 'int last;\n'))),))
+
+    def test_our_lines_go_after_the_lines_named_or_the_build_stops(self):
+        with self.fixes():
+            self.assertEqual(psxr_engine.corrected(self.FILE, self.TEXT), 'int one;\nint ours;\nint two;\nint three;\nint last;\n')
+            self.assertRaisesRegex(ConversionError, 'authored.c is not the file of the pin', psxr_engine.corrected, self.FILE,
+                                   self.TEXT.replace('two', 'deux'))
+            self.assertEqual(psxr_engine.corrected('another.c', 'as it is'), 'as it is')
+
+    @unittest.skipUnless(os.environ.get(psxr_engine.CHECKOUT), 'needs a checkout of PSXRecomp at the pin')
+    def test_the_pin_is_corrected_as_it_was_tested(self):
+        """The introductions of 22 December 2026 were run with this file."""
+        name = 'runtime/src/dirty_ram_interp.c'
+        text = (psxr_engine.checkout() / name).read_bytes().decode('utf-8').replace('\r\n', '\n')
+        self.assertEqual(hashlib.sha256(psxr_engine.corrected(name, text).encode('utf-8')).hexdigest(),
+                         '8ae95cef69eab331033e69874087e1e3e31b4a917978718a7339bd5d94a43634')
 
     def test_the_checkout_is_never_written(self):
-        with tempfile.TemporaryDirectory() as folder:
+        with tempfile.TemporaryDirectory() as folder, self.fixes():
             engine, held = Path(folder) / 'engine', Path(folder) / 'cache'
-            for name, original, _ in psxr_engine.FIXES:
-                path = engine / name
-                path.parent.mkdir(parents=True, exist_ok=True)
-                with path.open('a', encoding='utf-8', newline='\r\n') as file:            # as git writes it on Windows
-                    file.write(original + '\n')
+            path = engine / self.FILE
+            path.parent.mkdir(parents=True)
+            path.write_text(self.TEXT, encoding='utf-8', newline='\r\n')            # as git writes it on Windows
             (engine / '.git').mkdir()
             before = {path: path.read_bytes() for path in engine.rglob('*') if path.is_file()}
             with patch.object(psxr_engine, 'cache', lambda: held):
                 copy = psxr_engine.source(engine, lambda *_: None)
             self.assertEqual(before, {path: path.read_bytes() for path in engine.rglob('*') if path.is_file()})
-            self.assertIn('lands the link', (copy / 'runtime/src/dirty_ram_interp.c').read_text(encoding='utf-8'))
+            self.assertIn('int ours;', (copy / self.FILE).read_text(encoding='utf-8'))
             self.assertFalse((copy / '.git').exists())
+
+
+class SharedArchive(unittest.TestCase):
+    """zlib, from the engine's own list of archives (`psxr_engine.zlib`)."""
+
+    def test_an_archive_that_is_not_the_pinned_one_is_removed_alone(self):
+        with tempfile.TemporaryDirectory() as folder:
+            engine, held = Path(folder) / 'engine', Path(folder) / 'cache'
+            (engine / 'third_party').mkdir(parents=True)
+            (engine / 'third_party' / 'deps.manifest').write_text(
+                f'{psxr_engine.ZLIB} zlib.tar.gz {"0" * 64} https://example.invalid/zlib.tar.gz\n', encoding='utf-8')
+            for name in ('zlib/include/zlib.h', 'another.tar.gz', 'source/rr-built.txt'):
+                (held / name).parent.mkdir(parents=True, exist_ok=True)
+                (held / name).write_bytes(b'kept')
+            files = lambda: {path: path.read_bytes() for path in Path(folder).rglob('*') if path.is_file()}
+            before = files()
+            with patch.object(psxr_engine, 'cache', lambda: held), \
+                    patch('urllib.request.urlopen', side_effect=lambda *_, **__: io.BytesIO(b'a cut transfer')) as fetched:
+                for _ in range(2):          # fetched again at the next run, never kept
+                    self.assertRaisesRegex(ConversionError, 'not the archive PSXRecomp pins', psxr_engine.zlib, engine, lambda *_: None)
+                self.assertEqual((files(), fetched.call_count), (before, 2))
+                # the checkout's own copy is the developer's: refused, and left there
+                (engine / 'third_party' / 'zlib.tar.gz').write_bytes(b'another archive')
+                before = files()
+                self.assertRaisesRegex(ConversionError, 'not the archive PSXRecomp pins', psxr_engine.zlib, engine, lambda *_: None)
+                self.assertEqual((files(), fetched.call_count), (before, 2))
 
 
 class Bioses(unittest.TestCase):

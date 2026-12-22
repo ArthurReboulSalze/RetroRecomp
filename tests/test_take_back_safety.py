@@ -90,6 +90,13 @@ class Failures(unittest.TestCase):
     def test_the_conversion_raises(self):
         self.failed_alike(self.run_one(rom_from_export.Embedded(), result=RuntimeError('a later change')))
 
+    def test_a_core_that_only_measures_is_no_failure(self):
+        side = self.run_one(rom_from_export.Embedded(), result={'status': 'measured', 'message': 'Nothing was published.'})
+        self.assertEqual((side.counts, side.errors), ({'success': 0, 'failed': 0}, ['Nothing was published.']))
+        self.assertEqual((self.exe.read_bytes(), self.report.read_bytes()), self.before)
+        self.assertFalse(take_back_marks.marked('sys16', IDENTITY))
+        self.assertEqual(self.asked, [])
+
     def test_a_stop_marks_nothing(self):
         self.window.cancel.set()
         self.run_one(rom_from_export.Embedded(), result=RuntimeError('stopped'))

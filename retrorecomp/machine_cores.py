@@ -54,7 +54,10 @@ class Core:
     former switch and `--backend` keep their meaning; `converter`: 'module:function', for a core with a converter of its own: it
     receives the arguments of the profile's `convert`, and the batch's file as it is, before anything that `convert` does to open it;
     '' when the machine's converter makes this core's games too. A core that publishes no game yet ends its converter with an
-    exception that has `nothing_published` true: the batch says its sentence and converts nothing again."""
+    exception that has `nothing_published` true: the batch says its sentence and converts nothing again (batch.MEASURED). A game
+    that the converter of a `developer_only` core returns all the same is never published (batch._Conversion.convert);
+    `imported`: whether its converter reads the discoveries other players shared: a core that does not is never converted a
+    second time without them."""
     id: str
     label: str
     status: str = 'supported'
@@ -65,6 +68,7 @@ class Core:
     backend: str = ''
     origin: str = ''
     converter: str = ''
+    imported: bool = True
 
 
 # The Master System and the Game Gear (1.15.2, Arthur's decision of 15 December 2026): their two engines, built from one generator
@@ -81,7 +85,7 @@ SEGA8 = (Core('banked', 'RR-Banked', backend=BANKED_MODE),
 PLAYSTATION = (Core('beetle', 'Beetle PSX (libretro)', origin='libretro', upstreams=('beetle-psx-libretro', 'Vulkan-Headers')),
                Core('psxrecomp', 'PSXRecomp (RetroPortingToolKit, mstan)', status='experimental', developer_only=True,
                     available='retrorecomp.psxr_engine:offered', upstreams=('psxrecomp',), origin='RetroPortingToolKit, mstan',
-                    converter='retrorecomp.psxr_conversion:convert'))
+                    converter='retrorecomp.psxr_conversion:convert', imported=False))
 CORES: dict[str, tuple[Core, ...]] = {'sms': SEGA8, 'gg': SEGA8, 'psx': PLAYSTATION}
 
 
@@ -241,6 +245,15 @@ def converter(core: Core | None, profile):
     if core is None or not core.converter:
         return profile.convert
     return _function(core.converter)
+
+
+def reads_imported(system: str, options: dict) -> bool:
+    """Whether the conversion these options ask for reads the discoveries other players shared (`Core.imported`)."""
+    try:
+        core = chosen(system, options)
+    except ValueError:
+        return True         # a refused choice: the conversion says so itself
+    return core is None or core.imported
 
 
 def resolve(system: str, settings: dict) -> Core | None:

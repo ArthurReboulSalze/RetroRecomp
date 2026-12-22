@@ -10,8 +10,9 @@ a payment to download, open or play it. Its author's
 and advertising around a project that uses it, as long as the program, its updates and its content remain free for everyone. Both texts
 follow in full; they are what counts, not this summary.
 
-**Changes.** Retro-Recomp builds PSXRecomp from the revision named in this game's report, with small corrections of its own. They are listed
-in Retro-Recomp's source (`FIXES` in `retrorecomp/psxr_engine.py`) under the same terms as PSXRecomp.
+**Changes.** Retro-Recomp builds PSXRecomp from the revision named in this game's report, with small corrections of its own, listed
+in Retro-Recomp's source (`FIXES` in `retrorecomp/psxr_engine.py`). The corrections are Retro-Recomp's own lines, under Retro-Recomp's licence
+(MIT), applied to PSXRecomp when the game is built; the program that results is under PSXRecomp's terms.
 
 **The game itself.** These licences give no right to the original game or to the console's BIOS. Both were supplied by the player, belong to
 their owners, and are not to be passed on.
