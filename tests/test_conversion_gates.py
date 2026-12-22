@@ -5,7 +5,7 @@
 f81a873), by running the `collect_*` functions below through the entry points that stay in place (`console16.probe16`,
 `neogeo_state_checks.probe/check`, `neogeo_conversion.check_routes`, `neogeo_persistence_checks.check`,
 `cps1_conversion.run/check_states`, `neogeo_build.pinned_dependency/_replace/probe_failure`,
-`console16.dependencies16`, `cps1_build._write/_replace_once`) with a fake process, a fake game that answers from the
+`engine_checkouts.dependencies16`, `cps1_build._write/_replace_once`) with a fake process, a fake game that answers from the
 command line and a fake `git`. The same functions run on the new tree and must record the same values: argv, timeout,
 capture options, environment changes, the order of the git commands, the files written, the gate decisions on synthetic
 traces and states, exception types and messages. No ROM and no executable is needed.
@@ -34,7 +34,7 @@ if str(Path(__file__).parent) not in sys.path:
     sys.path.insert(0, str(Path(__file__).parent))
 
 from retrorecomp.core import ConversionError  # noqa: E402
-from retrorecomp import (console16, cps1_build, cps1_conversion, neogeo_build, neogeo_conversion,  # noqa: E402
+from retrorecomp import (console16, cps1_build, cps1_conversion, engine_checkouts, neogeo_build, neogeo_conversion,  # noqa: E402
                          neogeo_persistence_checks, neogeo_state_checks, timings)
 from test_conversion_common import fake_phase_factory, flags, outcome, plain  # noqa: E402
 
@@ -299,9 +299,9 @@ def collect_pinned_dependency(root):
 
 def collect_dependencies16(root):
     result = {}
-    revisions = {key: value[1] for key, value in console16.REPOSITORIES.items()}
+    revisions = {key: value[1] for key, value in engine_checkouts.REPOSITORIES.items()}
     for system in ('md', 'snes'):
-        directory = console16.REPOSITORIES[system][2]
+        directory = engine_checkouts.REPOSITORIES[system][2]
         for label, setup in (('fresh', {}), ('at_revision', dict(head=revisions[system])),
                              ('moved', dict(head='b' * 40)), ('dirty', dict(head=revisions[system], dirty=True)),
                              ('moved_and_dirty', dict(head='b' * 40, dirty=True)),
@@ -314,15 +314,15 @@ def collect_dependencies16(root):
             fake = FakeGit(folder, dirty=setup.get('dirty', False), stuck=setup.get('stuck', False))
             if 'head' in setup:
                 fake.heads[checkout(folder, directory, setup['head'], populated=not setup.get('empty'))] = setup['head']
-            with patch('retrorecomp.console16.run', fake), patch.object(console16, 'ROOT', folder), \
+            with patch('retrorecomp.engine_checkouts.run', fake), patch.object(engine_checkouts, 'ROOT', folder), \
                     patch('retrorecomp.platforms.require_backend', lambda system_id: None), \
-                    patch.object(console16, 'toolchain', lambda: (Path('cmake'), 'Ninja')), \
-                    patch.object(console16, 'sdl_install', lambda: folder / 'sdl'), \
-                    patch.object(console16, 'sdl_library', lambda: 'sdl.lib'), \
-                    patch.object(console16, 'build_executable', lambda build, name: build / (name + '.exe')), \
-                    patch.object(console16, 'cmake_target_args', lambda: ['-DTARGET=1']), \
-                    patch.object(console16, 'build_jobs', lambda: '4'):
-                call = outcome(lambda: tuple(str(part) for part in console16.dependencies16(system, lambda text: None)))
+                    patch.object(engine_checkouts, 'toolchain', lambda: (Path('cmake'), 'Ninja')), \
+                    patch.object(engine_checkouts, 'sdl_install', lambda: folder / 'sdl'), \
+                    patch.object(engine_checkouts, 'sdl_library', lambda: 'sdl.lib'), \
+                    patch.object(engine_checkouts, 'build_executable', lambda build, name: build / (name + '.exe')), \
+                    patch.object(engine_checkouts, 'cmake_target_args', lambda: ['-DTARGET=1']), \
+                    patch.object(engine_checkouts, 'build_jobs', lambda: '4'):
+                call = outcome(lambda: tuple(str(part) for part in engine_checkouts.dependencies16(system, lambda text: None)))
             result[f'{system}-{label}'] = {'outcome': call, 'commands': fake.calls}
     return plain(result, root)
 
@@ -978,7 +978,8 @@ class AdoptionTests(unittest.TestCase):
 
     def test_the_converters_call_the_shared_helpers(self):
         for module, names in (('console16', ('spawn(', 'check_exit(', 'probe_environment(', 'check_run_budget(',
-                                              'resolve_scan_level(', 'convert_single(', 'pinned_checkout(')),
+                                              'resolve_scan_level(', 'convert_single(')),
+                              ('engine_checkouts', ('pinned_checkout(',)),
                               ('neogeo_conversion', ('spawn(', 'check_exit(', 'resolve_scan_level(', 'deliver_packed(',
                                                      'replay_routes(')),
                               ('neogeo_state_checks', ('spawn(', 'check_exit(', 'continuation_difference(', 'require(',

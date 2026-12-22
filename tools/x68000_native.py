@@ -25,8 +25,9 @@ from tools.x68000_reference import ensure_sources, PX68K_REV,prepare_bundle,_ato
 from retrorecomp.core import run,toolchain
 from retrorecomp.platforms import build_executable,cmake_target_args,sdl_install
 from retrorecomp import m68k_observed
+from retrorecomp.m68000 import replace_pinned
 from retrorecomp.neogeo_codegen import canonical_instruction
-from retrorecomp.megadrive_codegen import write_changed
+from retrorecomp.pinned_text import ARITHMETIC_CLOCKS,cut,write_changed
 from retrorecomp.systems import get_profile
 
 
@@ -49,6 +50,8 @@ def private_path(path:Path)->Path:
 # without spans (schema 1) reads as before. Other windows (RAM, text VRAM, the SCSI stub built into the machine)
 # stay variants.
 IPL_BYTES=128*1024
+# The part of native/neogeo_native.c the runner is made from: the step dispatch. The Neo Geo's chained run after it is not taken.
+NEOGEO_RUNNER=('','void rr_ng_native_bind(void)')
 IPL_SPANS=((0xfc0000,0,IPL_BYTES),(0xfe0000,0,IPL_BYTES))
 IPL_CODE_END=0xfffffe  # the last word of the window is not fetchable as code (rr_x68k_code_word)
 
@@ -338,7 +341,7 @@ def generate(project:Path,samples:list[tuple[int,str]],px:Path,receipts=(),machi
         # retain its source bytes exactly, including the original encoding.
         data=source.encode('utf-8',errors='surrogateescape');target=project/filename
         if not target.is_file() or target.read_bytes()!=data:target.write_bytes(data)
-    from retrorecomp.console16 import REPOSITORIES
+    from retrorecomp.engine_checkouts import REPOSITORIES
     if subprocess.check_output(['git','-C',str(engine),'rev-parse','HEAD'],text=True,creationflags=NO_WINDOW).strip()!=REPOSITORIES['md'][1]:
         raise ValueError('Qualified MC68000 dependency changed.')
     observed=get_profile('x68').observed_code
@@ -351,15 +354,16 @@ def generate(project:Path,samples:list[tuple[int,str]],px:Path,receipts=(),machi
         write_changed(project/name,path.read_text(encoding='utf-8'))
     header=(SDK/'native/neogeo_native.h').read_text(encoding='utf-8')
     header=header.replace('RR_NEOGEO_NATIVE_H','RR_X68000_NATIVE_CPU_H').replace('rr_ng_','rr_x68k_').replace('RrNgNativeStep','RrX68NativeStep')
-    header=header.replace('/* Called before opcode fetch.', 'const RrX68NativeStep *rr_x68k_lookup(uint32_t pc);\n'
+    header=replace_pinned(header,'/* Called before opcode fetch.', 'const RrX68NativeStep *rr_x68k_lookup(uint32_t pc);\n'
         'const RrX68NativeStep *rr_x68k_lookup_next(const RrX68NativeStep *previous,uint32_t pc);\n/* Called before opcode fetch.')
     header+='\nvoid rr_x68k_reset_instruction(void);\n'
     write_changed(project/'cpu.h',header)
-    cpu=(SDK/'native/neogeo_native.c').read_text(encoding='utf-8')
-    cpu=cpu.replace('"m68k/m68kcpu.h"','"m68kcpu.h"').replace('"neogeo_reference.h"','"observe.h"').replace('"ng_step_semantics.h"','"step_semantics.h"')
+    cpu=cut((SDK/'native/neogeo_native.c').read_text(encoding='utf-8'),*NEOGEO_RUNNER)
+    for old,new in (('"m68k/m68kcpu.h"','"m68kcpu.h"'),('"neogeo_reference.h"','"observe.h"'),('"ng_step_semantics.h"','"step_semantics.h"')):
+        cpu=replace_pinned(cpu,old,new)
     cpu=cpu.replace('rr_ng_','rr_x68k_').replace('RrNgNativeStep','RrX68NativeStep')
-    cpu=cpu.replace('int rr_x68k_force_reference;','')
-    cpu=cpu.replace('void rr_x68k_set_sr(uint16_t value) {',
+    cpu=replace_pinned(cpu,'int rr_x68k_force_reference;','')
+    cpu=replace_pinned(cpu,'void rr_x68k_set_sr(uint16_t value) {',
         'void rr_x68k_set_sr(uint16_t value) {\n'
         '    REG_SP_BASE[(g_cpu.SR&SR_S)?4:0]=g_cpu.A[7];')
     begin=cpu.index('    RrM68000CodeLocation location;',cpu.index('int rr_x68k_native_execute('))
@@ -368,8 +372,8 @@ def generate(project:Path,samples:list[tuple[int,str]],px:Path,receipts=(),machi
     const RrX68NativeStep *op=rr_x68k_lookup(pc);
     if(!op)return 0;
 '''+cpu[end:]
-    cpu=cpu.replace('rr_x68k_note_instruction(pc,1)','rr_x68k_note(pc,1)')
-    cpu=cpu.replace('    rr_x68k_note(pc,1);return 1;',
+    cpu=replace_pinned(cpu,'rr_x68k_note_instruction(pc,1)','rr_x68k_note(pc,1)')
+    cpu=replace_pinned(cpu,'    rr_x68k_note(pc,1);return 1;',
         '    /* Preserve the reference self-branch slice/IRQ boundary. */\n'
         '    if(!rr_x68k_exception_cycles && REG_PC==pc &&\n'
         '       (op->instruction.mnemonic==MN_BRA || op->instruction.mnemonic==MN_JMP))USE_ALL_CYCLES();\n'
@@ -387,12 +391,11 @@ def generate(project:Path,samples:list[tuple[int,str]],px:Path,receipts=(),machi
         cpu='#include <stdint.h>\nextern uint32_t BusErrFlag;\n'+cpu
     if 'g_cpu.D[n]=' in cpu or 'REG_D[n]=g_cpu' in cpu:raise ValueError('Native template copies registers again.')
     cpu=alias(cpu)
-    cpu=cpu[:cpu.index('void rr_x68k_native_bind(void)')]
     cpu+='\nvoid rr_x68k_reset_instruction(void) {m68ki_output_reset();rr_x68k_exception_cycles=CYC_RESET+CYC_INSTRUCTION[0x4e70];}\n'
     if machine_base=='hissorii':cpu+=NATIVE_RUN
     write_changed(project/'cpu.c',cpu)
     math=(SDK/'native/md_prefetch.inc').read_text(encoding='utf-8')
-    math=math[math.index('unsigned rr_md_multiply_clocks('):math.index('void rr_md_arithmetic_phase(')]
+    math=cut(math,*ARITHMETIC_CLOCKS)
     write_changed(project/'arithmetic.c','#include "cpu.h"\n'+math.replace('rr_md_','rr_x68k_')+
         '\nvoid rr_x68k_arithmetic_phase(unsigned base,unsigned ea,int multiply){(void)multiply;rr_x68k_arithmetic_cycles=base+ea;}\n')
     original=(geo/'src/m68k/m68kcpu.c').read_text(encoding='utf-8')

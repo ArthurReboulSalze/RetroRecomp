@@ -10,10 +10,13 @@ import hashlib
 import json
 import random
 import unittest
+from unittest import mock
 
 from retrorecomp import x68_knowledge
 
 # What `x68_outcomes()` gave on retrorecomp/x68_knowledge.py of main 9f9e9ce9 (the module before the cut).
+# The engine identity the outcomes were taken with (generator revision 2): a later revision changes the `core` of a record, not its outcome.
+X68000_CORE = '1393261e376a0d3bab24f12393f1a75a56565360'
 X68000_OUTCOMES = '59729b75e860a0baaaaa32a0bd9b203790baba24769d6ad083fe301387279a5c'
 
 PROGRAM_WORDS = (bytes.fromhex('303c1234'), bytes.fromhex('4e71'), bytes.fromhex('203c11223344'), bytes.fromhex('4e75'),
@@ -144,7 +147,8 @@ class ReceivedUseTests(unittest.TestCase):
 
 class X68000OutcomesTests(unittest.TestCase):
     def test_the_x68000_outcomes_are_those_of_the_module_before_the_cut(self):
-        self.assertEqual(hashlib.sha256(x68_outcomes().encode('ascii')).hexdigest(), X68000_OUTCOMES)
+        with mock.patch.object(x68_knowledge, 'engine_core', return_value=X68000_CORE):
+            self.assertEqual(hashlib.sha256(x68_outcomes().encode('ascii')).hexdigest(), X68000_OUTCOMES)
 
 
 if __name__ == '__main__':

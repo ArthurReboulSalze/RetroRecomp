@@ -173,7 +173,7 @@ def memory_file(rom) -> Path:
 
 def bundled_record(rom) -> dict:
     """The qualified bank's record for this exact ROM, without imported hints."""
-    from .console16 import REPOSITORIES
+    from .engine_checkouts import REPOSITORIES
     from .knowledge import bundled_record as bundled
     return bundled('md', rom, REPOSITORIES['md'][1])
 
@@ -183,7 +183,7 @@ def read_entries(rom, *, imported: bool = True) -> set[int]:
     snapshot only. Other players' hints guide a conversion but are remembered
     (and shared again) only once a conversion observes them."""
     from .feedback import records
-    from .console16 import REPOSITORIES
+    from .engine_checkouts import REPOSITORIES
     record = record_for('md', rom, REPOSITORIES['md'][1]) if imported else bundled_record(rom)
     shared = {address for (address,) in record.get('rom_entries', [])
               if _entry_signature(rom, address) is not None}
@@ -215,7 +215,7 @@ RAM_VARIANT_LIMIT = 2048    # the library keeps, and the exported game records, 
 
 def _ram_variant_pairs(rom, imported: bool) -> list[tuple[int, str]]:
     """Every distinct (address, bytes) of work-RAM code the library knows for this ROM, ascending, before any limit."""
-    from .console16 import REPOSITORIES
+    from .engine_checkouts import REPOSITORIES
     shared = (shared_ram_variants('md', rom, REPOSITORIES['md'][1]) if imported else
               [{'address': address, 'bytes': rom.data[offset:offset+length].hex()}
                for address, offset, length in bundled_record(rom).get('ram_refs', [])])
@@ -398,10 +398,11 @@ def analysis_identity(project: Path, engine_revision: str, rom) -> dict:
     # Include both the exact ROM and all profile/discovery inputs. A library
     # addition or compiler-adapter edit invalidates the native source cache.
     config_hash = hashlib.sha256((project / 'game.toml').read_bytes()).hexdigest()
-    from . import megadrive_codegen, m68000
+    from . import megadrive_codegen, m68000, m68000_decoder_tool
     return {'rom': rom.sha256, 'engine': engine_revision, 'config': config_hash,
             'adapter': module_fingerprint(__name__),
             'codegen': module_fingerprint(megadrive_codegen.__name__),
+            'decoder': module_fingerprint(m68000_decoder_tool.__name__),
             'cpu_core': module_fingerprint(m68000.__name__),
             'entries': sorted(read_entries(rom)), 'ram_variants': read_ram_variants(rom), 'schema': 4,
             # The tables are in no stamp nor fingerprint: what they say of this dump is (request_rows.py).
