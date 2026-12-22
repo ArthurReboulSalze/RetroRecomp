@@ -103,6 +103,17 @@ class GroupTests(unittest.TestCase):
         first.write_bytes(archive(b'\x02' * 2, flags=0x1022))
         self.assertEqual(edition_parts(first)[1], 'AGA', 'another file under the same name')
 
+    def test_an_archive_cut_anywhere_gives_no_chipset_and_never_an_error(self):
+        whole = archive(flags=0x1022)
+        for size in range(len(whole)):
+            path = self.write(f'Cut{size}.lha', whole[:size])
+            try:
+                self.assertIn(edition_parts(path)[1], ('OCS', 'AGA'))
+            except Exception as error:
+                self.fail(f'cut to {size} bytes: {error!r}')
+        first, second = self.write('Lotus2.lha', whole[:22]), self.write('Lotus2b.lha')
+        self.assertEqual(len(editions.queue_titles([('r0', item(first, 'a', 'Lotus 2'), None), ('r1', item(second, 'b', 'Lotus 2'), None)])), 2)
+
     def test_a_file_out_of_reach_is_asked_again(self):
         path = self.write('Lotus2.lha', archive(flags=0x1022))
         with patch.object(Path, 'read_bytes', side_effect=OSError('the drive is asleep')):

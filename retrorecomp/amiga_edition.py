@@ -12,6 +12,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 import re
+import struct
 
 # Language codes and words of WHDLoad and TOSEC names -> the label shown.
 LANGUAGES = {
@@ -46,7 +47,7 @@ def _slave_flags(path: Path, variant: str) -> frozenset:
             blob = Path(path).read_bytes()
             try:
                 _FLAGS[key] = frozenset(amiga_whdload.install(blob, choose=variant or None).slave.flag_names)
-            except ValueError:
+            except (ValueError, struct.error):          # no install, or one cut short
                 _FLAGS[key] = frozenset()
         return _FLAGS[key]
     except OSError:
