@@ -548,6 +548,9 @@ def static_roots(engine, project, rom, seeds: set, ram_variants) -> tuple[set, d
                 break
             pending.update(reached | extra)
         for instruction in decoded:
+            # The discovery reads a word that is no 68000 instruction as the decoder does (`discovery`, native/md_exception_decode.h): a table of
+            # such words behind real code must not refuse the code before it. Only the addresses of the roots leave this module.
+            instruction.update(instruction.get('discovery', {}))
             instruction['name'] = state['names'][instruction['mnemonic']]
         return sorted(decoded, key=lambda ins: (ins['addr'], ins['words']))
 

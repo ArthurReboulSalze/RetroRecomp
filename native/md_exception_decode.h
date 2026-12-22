@@ -126,3 +126,18 @@ static inline void rr_md_normalize_exception(M68KInstr *ins) {
         for (unsigned i = 1; i < 8; ++i) ins->words[i] = 0;
     }
 }
+
+#ifdef RR_MD_DISCOVERY    /* the offline decoders define it, after m68k_validator.h */
+/* The decoder's own reading of a word that is no 68000 instruction, for the discovery alone: the CPU stops there (its step is the illegal instruction), but
+ * a table behind real code often holds such words, and the discovery goes on after them, as it always did, so that the code before the table is kept
+ * and code nothing else names is found behind it. What it reaches is a candidate only, guarded like any other. The forms of LEA, PEA, JMP and JSR
+ * without a control mode, BKPT and MOVEC have ended the discovery since 1.6.6. */
+static inline const M68KInstr *rr_md_flow_view(const M68KInstr *named, const M68KInstr *ins) {
+    static const M68KValidatorOptions options;
+    if (ins->mnemonic != MN_ILLEGAL) return ins;
+    switch (named->mnemonic) {
+    case MN_ILLEGAL: case MN_LEA: case MN_PEA: case MN_JMP: case MN_JSR: case MN_MOVEC: return ins;
+    default: return m68k_validate(named, &options) == M68K_LEGAL ? named : ins;
+    }
+}
+#endif

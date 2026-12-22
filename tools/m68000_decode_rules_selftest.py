@@ -116,6 +116,16 @@ def main() -> None:
     (output / 'md-pcs.txt').write_text(''.join(f'{BASE + i * 16:06x}\n' for i in range(len(SLOTS))), encoding='ascii')
     run([md_decoder(ENGINE), output / 'md.bin', output / 'md-pcs.txt', output / 'md.json'])
     result['mega_drive_and_cps1'] = expect(decoded(output / 'md.json', names), 'Mega Drive')
+    # The discovery goes on behind a word that is no 68000 instruction, with the decoder's own reading beside the step (rr_md_flow_view): MOVE.B A0,D0,
+    # then the code after it; LEA D0,A0 ends it.
+    run([md_decoder(ENGINE), output / 'md.bin', output / 'md-pcs.txt', output / 'md-flow.json', '--follow-flow'])
+    flow = {item['addr']: item for item in json.loads((output / 'md-flow.json').read_text(encoding='utf-8'))}
+    at = {label: BASE + index * 16 for index, (label, _, _) in enumerate(SLOTS)}
+    behind, ended = flow[at['MOVE.B A0,D0']], flow[at['LEA D0,A0']]
+    if names[behind['mnemonic']] != 'MN_ILLEGAL' or names[behind.get('discovery', {}).get('mnemonic', 0)] != 'MN_MOVE' or behind['addr'] + 2 not in flow:
+        FAILURES.append('Mega Drive: the discovery stops at a word that is no 68000 instruction')
+    if 'discovery' in ended or ended['addr'] + 2 in flow:
+        FAILURES.append('Mega Drive: the discovery goes on behind LEA D0,A0')
 
     # Neo Geo tool: a bounded region of bytes, the entries listed.
     from retrorecomp.neogeo_codegen import decoder_tool as ng_decoder
