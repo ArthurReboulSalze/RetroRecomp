@@ -19,7 +19,7 @@ from .dense_tables import dense_map
 from .library import atomic_json
 from .m68000 import adapt_semantics, operation_bodies, mnemonic_names, instruction_literal
 from .m68000_state_rules import adapt_state_rules
-from .megadrive_codegen import write_changed
+from .pinned_text import ARITHMETIC_CLOCKS, cut, write_changed
 from .neogeo_codegen import canonical_instruction, structural_key, structural_body, shared_registers, decoder_tool
 from .megadrive_z80 import opcode_key
 
@@ -93,9 +93,9 @@ def adapt_decrypted_reads(helper: str) -> str:
 def _semantics(project: Path):
     engine = ROOT / '.deps/segagenesisrecomp'
     if not (engine / 'external/m68k-recomp-core/common/m68k_decoder.h').is_file():
-        from .console16 import dependencies16
+        from .engine_checkouts import dependencies16
         engine, *_ = dependencies16('md', print)
-    from .console16 import REPOSITORIES
+    from .engine_checkouts import REPOSITORIES
     if run(['git', '-C', engine, 'rev-parse', 'HEAD']).strip() != REPOSITORIES['md'][1]:
         raise ValueError('MC68000 translation dependency differs from its qualified pin.')
     source = adapt_state_rules(adapt_semantics((engine / 'runner/m68k_interp.c').read_text(encoding='utf-8'), hook_prefix=PREFIX))
@@ -115,7 +115,7 @@ def _semantics(project: Path):
         'static int genesis_game_instruction_hook(uint32_t pc) {(void)pc;return 0;}\n'
         'static void discover(uint32_t pc) {(void)pc;}\n' + shared_registers(helper + '\n' + timing))
     prefetch = (ASSETS / 'native/md_prefetch.inc').read_text(encoding='utf-8')
-    arithmetic = prefetch[prefetch.index('unsigned rr_md_multiply_clocks('):prefetch.index('void rr_md_arithmetic_phase(')]
+    arithmetic = cut(prefetch, *ARITHMETIC_CLOCKS)
     write_changed(project / 'cps1_arithmetic.c', '#include "cps1_native.h"\n' + arithmetic.replace('rr_md_', PREFIX + '_') +
         f'\nvoid {PREFIX}_arithmetic_phase(unsigned base,unsigned ea,int multiply) {{\n'
         f' (void)multiply;{PREFIX}_arithmetic_cycles=base+ea;\n}}\n')

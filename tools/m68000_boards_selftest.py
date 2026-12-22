@@ -57,7 +57,7 @@ CPS1_NAMING = boards.Naming('rr_cps1', 'RrCps1NativeStep', 'cps1_native.h', 'cps
 
 def cps1_bodies(source: str) -> dict:
     """The CPS-1's one override: RESET is unconnected there, so its body has no hook."""
-    bodies = boards.instruction_bodies(source, 'rr_cps1', corrected=False)
+    bodies = boards.instruction_bodies(source, 'rr_cps1')
     bodies['MN_RESET'] = bodies['MN_RESET'].replace('        rr_cps1_reset_instruction();\n', '')
     return bodies
 

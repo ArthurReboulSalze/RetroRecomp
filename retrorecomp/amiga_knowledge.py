@@ -74,10 +74,13 @@ RECORD_RULES = {
 #    Also in 4, the same release (1.15.7): the vertical display window closes on the last line of a short frame too (vAmiga closed it only
 #    on a long frame's; 21 December 2026, Alien Breed: Tower Assault's title began 18 lines low). The generator is unchanged; the machine's
 #    DMA in such frames is not.
+#    Also in 4, the same release: a word that is no 68000 instruction is one word long in the table of lengths an Amiga 500 record is read with
+#    (m68k_media_knowledge.py, 22 December 2026). The generated code takes Moira's own lengths and is unchanged.
+# 22 December 2026, revision unchanged: amiga_codegen.py and m68k_observed.py take write_changed from pinned_text.py; the text is the same.
 GENERATOR_REVISION = 4
 NATIVE_INPUTS = ('native/amiga_machine/amiga_bus.cpp', 'native/amiga_machine/amiga_bus.h', 'native/amiga_machine/moira_map.cpp')
 GENERATOR_SOURCES = ('retrorecomp/amiga_codegen.py', 'retrorecomp/amiga_translate.py', 'retrorecomp/amiga_vamiga.py', 'retrorecomp/m68k_observed.py',
-                     'retrorecomp/m68020_lengths.py')
+                     'retrorecomp/m68020_lengths.py', 'retrorecomp/m68k_record_walk.py')
 
 
 def text_digest(name: str, root: Path | None = None) -> str:

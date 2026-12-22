@@ -250,6 +250,12 @@ class EngineTests(unittest.TestCase):
     def test_the_word_counts_are_the_common_modules_table(self):
         self.assertIs(ak.word_count, media.word_count)
 
+    def test_the_table_of_lengths_its_records_are_read_with_is_the_pinned_one(self):
+        pins = json.loads(Path(__file__).with_name('atarist_generator_pins.json').read_text(encoding='utf-8'))
+        self.assertEqual(hashlib.sha256(ak.word_counts()).hexdigest(), pins['word_counts_sha256'],
+                         'The word-count table changed: a span of an older record may hold a word read otherwise; raise '
+                         'atarist_knowledge.GENERATOR_REVISION, then update tests/atarist_generator_pins.json')
+
 
 class ProfileTests(unittest.TestCase):
     def test_the_profile_declares_the_experimental_tier_its_module_and_the_common_stamp_group(self):

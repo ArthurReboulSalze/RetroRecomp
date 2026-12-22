@@ -7,6 +7,7 @@
 #include "m68k_validator.h"
 #include "rom_parser.h"
 #include "md_cycle_estimate.h"
+#define RR_MD_DISCOVERY 1
 #include "md_exception_decode.h"
 
 static int decode_mc68000(const GenesisRom *rom, unsigned pc, M68KInstr *ins) {
@@ -22,17 +23,22 @@ static uint8_t ram_fetch(unsigned pc, void *user) {
     return offset < 16 ? ram->bytes[offset] : 0xff;
 }
 
-static void write_instruction(FILE *output, const M68KInstr *ins, int *comma) {
+/* `view`: what the discovery reads there (rr_md_flow_view); written beside the instruction when it is another reading. */
+static void write_instruction(FILE *output, const M68KInstr *ins, const M68KInstr *view, int *comma) {
     fprintf(output, "%s{\"addr\":%u,\"mnemonic\":%d,\"size\":%d,\"words\":[",
             *comma ? "," : "", ins->addr, ins->mnemonic, ins->size);
     for (int i = 0; i < 8; ++i) fprintf(output, "%s%u", i ? "," : "", ins->words[i]);
     fprintf(output, "],\"word_count\":%d,\"byte_length\":%u,\"src_ea\":%d,"
         "\"dst_ea\":%d,\"reg\":%d,\"imm32\":%u,\"target_addr\":%u,"
         "\"has_target\":%d,\"dst_is_ea\":%d,\"predec_mem_form\":%d,"
-        "\"mem_shift\":%d,\"cycles\":%d}",
+        "\"mem_shift\":%d,\"cycles\":%d",
         ins->word_count, ins->byte_length, ins->src_ea, ins->dst_ea, ins->reg,
         ins->imm32, ins->target_addr, ins->has_target, ins->dst_is_ea,
         ins->predec_mem_form, ins->mem_shift, interp_estimate_cycles(ins));
+    if (view != ins)
+        fprintf(output, ",\"discovery\":{\"mnemonic\":%d,\"byte_length\":%u,\"target_addr\":%u,\"has_target\":%d}",
+                view->mnemonic, view->byte_length, view->target_addr, view->has_target);
+    fputs("}", output);
     *comma = 1;
 }
 
@@ -103,7 +109,7 @@ int main(int argc, char **argv) {
         if ((pc & 1) || available < 2 || !decode_mc68000(&view, pc, &ins)
             || ins.byte_length > available || m68k_validate(&ins, &opts) != M68K_LEGAL)
             continue;
-        write_instruction(output, &ins, &comma);
+        write_instruction(output, &ins, &ins, &comma);
     }
     /* At most one queue entry per aligned ROM position, even for loops or
      * overlapping entry streams. All decoding remains offline. */
@@ -112,8 +118,11 @@ int main(int argc, char **argv) {
         pc = flow.pcs[head];
         if (!decode_mc68000(&rom, pc, &ins) || ins.byte_length > rom.rom_size - pc
             || m68k_validate(&ins, &opts) != M68K_LEGAL) continue;
-        write_instruction(output, &ins, &comma);
-        successors(&flow, &ins);
+        M68KInstr named = {0};
+        m68k_decode(&rom, pc, &named);
+        const M68KInstr *view = rr_md_flow_view(&named, &ins);
+        write_instruction(output, &ins, view, &comma);
+        successors(&flow, view);
     }
     free(flow.pcs); free(flow.seen);
     fputs("]", output); fclose(input); fclose(output); rom_free(&rom);

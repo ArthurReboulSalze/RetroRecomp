@@ -476,7 +476,7 @@ class StateCompatibilityHeader(unittest.TestCase):
     def sixteen_bit_config(self, system):
         import importlib
         from retrorecomp import console16_state
-        from retrorecomp.console16 import REPOSITORIES
+        from retrorecomp.engine_checkouts import REPOSITORIES
         for module in ('snes_timing', 'snes_video', 'snes_cart', 'snes_dma', 'snes_bus', 'snes_ppu_bus', 'snes_chips'):
             importlib.import_module('retrorecomp.' + module)
         with tempfile.TemporaryDirectory() as folder:
@@ -690,7 +690,7 @@ class StateKeyLayoutOnlyTests(unittest.TestCase):
     def key(self, assets, system):
         import importlib
         from retrorecomp import console16_state
-        from retrorecomp.console16 import REPOSITORIES
+        from retrorecomp.engine_checkouts import REPOSITORIES
         for module in ('snes_timing', 'snes_video', 'snes_cart', 'snes_dma', 'snes_bus', 'snes_ppu_bus', 'snes_chips'):
             importlib.import_module('retrorecomp.' + module)
         with patch('retrorecomp.paths.ASSETS', assets), tempfile.TemporaryDirectory() as folder:

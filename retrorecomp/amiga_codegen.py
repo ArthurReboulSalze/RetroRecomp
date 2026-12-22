@@ -32,7 +32,7 @@ import hashlib
 from pathlib import Path
 
 from . import amiga_translate, amiga_vamiga, m68k_observed
-from .megadrive_codegen import write_changed
+from .pinned_text import write_changed
 
 FORMAT = 7
 # Moira's template parameter for the CPU of the machine: the A500's 68000, or the 68020 core for the A1200's 68EC020 (set by `load_opcode_map`).
