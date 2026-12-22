@@ -11,4 +11,4 @@ guns' model and hooks (`gun16.c`, `gun16_runtime.py`, `guns16.py`) the Mega Driv
 
 **What moves:** one **game stamp** of every machine that owned one of these modules, with the 68000 change above and never alone. New with this
 change: Super Nintendo, PC Engine and PC Engine CD; the CD-i, the PlayStation and the System 32 are already converted again in 1.15.7. No host or
-build stamp. A quick state of a Super Nintendo game made by 1.15.6 is refused cleanly, the in-game saves are kept.
+build stamp.
