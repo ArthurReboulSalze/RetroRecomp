@@ -5,6 +5,7 @@ import io
 import json
 from pathlib import Path
 import re
+import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -128,6 +129,17 @@ class UpgradeNotesTests(unittest.TestCase):
         self.assertTrue(is_public('docs/upgrades/2026-12-22-a-title.md'))
         for name in ('docs/upgrades/PLAN.md', 'docs/upgrades/2026-12-22-a/b.md', 'docs/upgrades/2026-12-22-a.zip', 'docs/2026-12-22-a.md'):
             self.assertFalse(is_public(name), name)
+
+    def test_git_ignores_any_other_file_of_the_folder(self):
+        names = {'docs/upgrades/2026-12-22-a-title.md': False, 'docs/upgrades/README.md': False, 'docs/upgrades/PLAN.md': True,
+                 'docs/upgrades/2026-12-22-a-title.txt': True, 'docs/upgrades/drafts/2026-12-22-a.md': True}
+        try:
+            if subprocess.run(['git', 'rev-parse', '--git-dir'], cwd=ROOT, capture_output=True).returncode:
+                self.skipTest('not a git checkout')
+        except OSError:
+            self.skipTest('git is not available')
+        done = subprocess.run(['git', 'check-ignore', '--no-index', *names], cwd=ROOT, capture_output=True, text=True)
+        self.assertEqual(set(done.stdout.split()), {name for name, ignored in names.items() if ignored})
 
 
 if __name__ == '__main__':

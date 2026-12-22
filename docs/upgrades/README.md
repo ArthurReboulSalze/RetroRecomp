@@ -5,6 +5,7 @@ One file per change, so that two branches never write in the same place. At rele
 
 - Start one with `python -B tools/upgrade_notes.py --new "Mega Drive: what changed (1.15.7)"`: it is named after the day and
   the title.
+- That name alone makes it public, without a line in `tools/public-files.txt`; any other file of this folder is ignored by git.
 - It is one section of UPGRADES.md: a `## ` title that ends with the version, what a player sees, then **What moves** (the stamps
   of which machines, or none).
 - Its links are written as on UPGRADES.md, from `docs/`; `python -B tools/check_doc_links.py` reads the joined page, and a link to

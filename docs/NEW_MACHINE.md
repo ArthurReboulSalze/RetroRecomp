@@ -656,7 +656,7 @@ names machines. The first rows stay on purpose; the others have a remedy if they
 | `upstreams.py`: the machine's upstreams or the reason it has none (1 place) | A recorded decision; it could move onto the profile |
 | Translations: `options_<id>`, `options_<id>_note`, `scan_note_<id>`, one label per firmware, in eight languages (14 places) | Content; a generic scan note would save one key |
 | Documents: README (the sentence that names the newest machines), COMPATIBILITY, QUALIFICATION column, SYSTEM_PROFILES, UPGRADES kit row, CONTROLS, ROADMAP | Prose. The number of machines of the README, the FAQ, the index, the standards and the agents' guide, and the README's table, are written from the registry by `tools/qualification_gauges.py --write` |
-| `tools/public-files.txt` and the `.gitignore` whitelist of the machine's page | On purpose: the public file list is explicit; a `docs/*.md` pattern would make it implicit |
+| `tools/public-files.txt` and the `.gitignore` whitelist of the machine's page | On purpose: the public file list is explicit; a `docs/*.md` pattern would make it implicit. Only the change notes (`docs/upgrades/<date>-<title>.md`) are public by their name, since they are joined into UPGRADES.md |
 | `path_profiles._validate_sources`, `_validate_layout` (`ng`, `cps1`, `x68` branches) | Only for a machine whose key needs a cross-check or layout fields; a validator on `PathSpec` would remove them |
 | `path_profiles.LEGACY_FIELDS`, `knowledge_build.engines()` | Schema 1 is closed; the engine revision matters only for a shared (supported) machine of the site's base |
 | `random_routes.SCRIPT_WRITERS`, `campaign.SHARE_FOLDERS` | Only for a new script format, or a share that names its folder differently |

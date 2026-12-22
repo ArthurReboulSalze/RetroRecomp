@@ -85,7 +85,8 @@ that converts a real game needs the player's own ROM, outside the repository.
   units (`stamp_units.py`), so that a new board moves its own sets only.
 - **The public file list is explicit.** A file ships only if it is in
   `tools/public-files.txt` (one path per line, sorted; `prepare_publication.py --sort` puts it in order) and, for `docs/`,
-  is un-ignored in `.gitignore`. Check with `prepare_publication.py --tracked`.
+  is un-ignored in `.gitignore`. Check with `prepare_publication.py --tracked`. One exception: a change note,
+  `docs/upgrades/<year>-<month>-<day>-<title>.md`, is public by its name alone, because its text goes into a public page.
   Private notes, site and service tools, secrets and the user's ROM library
   stay out.
 - **Five measures stay separate** everywhere (code, reports, interface,
