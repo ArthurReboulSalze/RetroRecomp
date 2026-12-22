@@ -117,6 +117,15 @@ class HdfInputTests(unittest.TestCase):
         with self.assertRaisesRegex(UnsupportedConsoleError, 'data block .* of data/Disk.1'):
             profile_for_path(path)
 
+    def test_a_whole_hard_disk_is_refused_by_its_size_and_never_read(self):
+        path = self.folder / 'Workbench.hdf'
+        path.write_bytes(volume())
+        with patch.object(amiga, 'MAX_ARCHIVE_BYTES', path.stat().st_size - 1), \
+                patch.object(Path, 'read_bytes', side_effect=AssertionError('read whole')):
+            self.assertIsNone(amiga.slave_member(path))
+            self.assertEqual(amiga.variants(path), [])
+            self.assertIn('Workbench.hdf is larger than an Amiga floppy install', amiga.no_install_reason(path))
+
     def test_an_hdf_without_a_slave_is_refused_as_no_install(self):
         v = Volume('Empty', blocks=200)
         v.add('s/startup-sequence', b'Game\n')

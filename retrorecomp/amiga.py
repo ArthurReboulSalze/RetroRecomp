@@ -19,6 +19,7 @@ from .paths import ASSETS
 
 # An install bigger than this is not a floppy game (the whole archive is read in memory).
 MAX_ARCHIVE_BYTES = 64 * 1024 * 1024
+TOO_LARGE = '{name} is larger than an Amiga floppy install ({size} bytes).'
 
 
 def converter_available() -> bool:
@@ -33,6 +34,9 @@ def _slaves(path: Path) -> list:
     """The archive's WHDLoad slaves, as listed members (empty: none, or not an LHA archive)."""
     from . import amiga_media
     try:
+        # Asked of every .hdf a scan meets: a whole hard disk (gigabytes) is refused by its size, never read into memory.
+        if Path(path).stat().st_size > MAX_ARCHIVE_BYTES:
+            return []
         return [m for m in amiga_media.members(Path(path)) if m.name.lower().endswith('.slave')]
     except (OSError, ValueError):
         return []
@@ -116,7 +120,10 @@ def no_install_reason(path: Path) -> str:
     (a collection of games: one install per archive)."""
     from . import amiga_hdf, amiga_media
     try:
-        if Path(path).stat().st_size <= MAX_ARCHIVE_BYTES and amiga_media.kind(path) == 'hdf':
+        size = Path(path).stat().st_size
+        if size > MAX_ARCHIVE_BYTES:
+            return TOO_LARGE.format(name=Path(path).name, size=size)
+        if amiga_media.kind(path) == 'hdf':
             amiga_hdf.members(Path(path))
     except amiga_hdf.HdfError as error:
         return f'{Path(path).name}: {error}.'
@@ -219,7 +226,7 @@ def read_input(path, variant: str = '') -> AmigaInput:
     path = Path(path)
     size = path.stat().st_size
     if size > MAX_ARCHIVE_BYTES:
-        raise ConversionError(f'{path.name} is larger than an Amiga floppy install ({size} bytes).')
+        raise ConversionError(TOO_LARGE.format(name=path.name, size=size))
     blob = path.read_bytes()
     claim = recovered.claimed(path, hashlib.sha256(blob).hexdigest())
     if claim is not None:       # an archive rebuilt from the game's export keeps the game's identity and its slave
