@@ -18,6 +18,7 @@ INPUTS = {
         'retrorecomp.c64_conversion',
         'retrorecomp.c64_core',
         'retrorecomp.c64_cpu_forms',
+        'retrorecomp.c64_drive_forms',
         'retrorecomp.c64_shapes',
         'retrorecomp.c64_disk',
         'retrorecomp.c64_firmware',

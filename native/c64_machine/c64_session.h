@@ -89,6 +89,11 @@ uint64_t rr_c64_drive_interpreted(const RrC64Session *s);
  * in the interpreted figure. Off after rr_c64_open: the host chooses (the player's --native-cpu and --peddle-cpu). Either way the frames are the same: that is the gate. */
 void rr_c64_set_native(RrC64Session *s, int on);
 uint64_t rr_c64_native(const RrC64Session *s);
+/* The same for the disk drive's own 6502 (rr_native/RRDrive.inc), apart: off after rr_c64_open (the player's --native-drive and --peddle-drive). What the
+ * generated code ran, by the drive's own table of shapes: instructions of its ROM (listed, not listed), of its RAM, where a game's loader sends code (observed,
+ * swept, reused, not listed), and interrupt entries; the others are rr_c64_drive_interpreted. The frames are the same either way. */
+void rr_c64_set_native_drive(RrC64Session *s, int on);
+void rr_c64_drive_counts(const RrC64Session *s, uint64_t out[7]);
 /* The table of shapes (retrorecomp/c64_shapes.py): what of the generated code's work counts as native. `teach` makes the machine record every instruction it runs (on
  * Peddle or on the generated code); `save` walks what the code left in memory and gives the table (malloc'd, freed by the caller); `load` takes one (0: refused, nothing is
  * counted as native). `counts` gives observed, swept, reused, rom_native, rom_interpreted and the game's instructions that the table does not know. */

@@ -183,7 +183,8 @@ class ProfileDataTests(unittest.TestCase):
             roles = [cpu.role for cpu in profile.cpus]
             self.assertEqual(roles.count('main'), 1, profile.id)
             # `sub`, `sub2`, `sub3`: the further main CPUs of a machine that has several (the lead's names, 2 December 2026)
-            further = {'megacd': {'sub'}, 's32x': {'sub', 'sub2'}, 'xboard': {'sub'}, 'yboard': {'sub', 'sub2'}, 'sys24': {'sub'}, 'saturn': {'sub'}}.get(profile.id, set())       # the CD unit's 68000; the two SH-2; the X Board's second 68000
+            further = {'megacd': {'sub'}, 's32x': {'sub', 'sub2'}, 'xboard': {'sub'}, 'yboard': {'sub', 'sub2'}, 'sys24': {'sub'}, 'saturn': {'sub'},
+                       'c64': {'sub'}}.get(profile.id, set())       # the CD unit's 68000; the two SH-2; the X Board's second 68000; the 1541 drive's 6502
             self.assertTrue(set(roles) <= {'main', 'sound'} | further, profile.id)
             self.assertTrue(all(cpu.unit in ('cycles', 'instructions') for cpu in profile.cpus), profile.id)
         self.assertEqual([(cpu.arch, cpu.role) for cpu in get_profile('snes').cpus],

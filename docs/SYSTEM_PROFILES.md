@@ -136,7 +136,7 @@ The profile is `retrorecomp/systems/philips_cdi.py`; see [Philips CD-i](CDI.md).
 The **Commodore 64** profile (`c64`, supported from 16 December 2026) identifies a `.d64` or `.g64` disk image, a `.prg` or `.t64` program (checked: not an Atari ST program, a tape with a program), a ZIP that holds
 only such images (asked before the arcade sets, at the identification order 36) and an M3U that lists them, and exports to `Games/Commodore 64`. Its game runs on VirtualC64's core with the
 player's own ROMs, given as the four path options `c64_kernal`, `c64_basic`, `c64_chars` and `c64_drive` (recognised by their SHA-1, none shipped; the request identity holds their SHA-256, never a path). Its CPU
-is the `6502` (main), the 6510 and the 1541 drive's 6502 counted in one unit; its path section is `mos6502/c64` (sources `disk`, `kernal` and `basic`), path order 38, and nothing is recorded or shared yet.
+is the `6502` (main), the 6510, and the 1541 drive's own `6502` (sub), counted apart; its path section is `mos6502/c64` (sources `disk`, `kernal` and `basic`), path order 38, and nothing is recorded or shared yet.
 It has no gameplay feedback kind yet and its quick states are the family `c64`. The profile is `retrorecomp/systems/commodore_64.py`; see [Commodore 64](COMMODORE_64.md).
 
 The **Sega System 16** and **Sega System 18** profiles (`sys16`, `sys18`, supported from 13 December 2026) identify the MAME and FBNeo

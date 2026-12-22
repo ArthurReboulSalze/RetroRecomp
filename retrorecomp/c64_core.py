@@ -16,7 +16,7 @@ import subprocess
 import tarfile
 from pathlib import Path
 
-from . import c64_cpu_forms, c64_shapes
+from . import c64_cpu_forms, c64_drive_forms, c64_shapes
 from .paths import ASSETS, ROOT
 
 REPOSITORY = 'https://github.com/dirkwhoffmann/virtualc64.git'
@@ -141,6 +141,9 @@ EDITS = [
      '    u64 rrNativeInstructions = 0;\n'
      '    u64 rrFrameTarget = 0;     // the frame rrRunFrame runs to, for the fetch that waits for RDY (it ends the frame there, as the loop does)\n'
      '    bool rrNativeInstruction();\n'
+     '    // The disk drive\'s own 6502 on generated code (rr_native/RRDrive.inc) instead of Peddle. Off until the host turns it on; rrDispatch says whether it can run\n'
+     '    // (drive 8 alone, no parallel cable: the serial bus is all the two machines share).\n'
+     '    bool rrNativeDrive = false, rrDriveOn = false;\n'
      '    // The table of shapes (retrorecomp/c64_shapes.py): taught by a run (rrTeach) or loaded; the counters of what the generated code ran, by what the table says.\n'
      '    std::unique_ptr<rrshapes::Table> rrShapes;\n'
      '    bool rrTeach = false;\n'
@@ -173,13 +176,15 @@ EDITS = [
      'void\nC64::rrDispatch()\n{\n'
      '    rrDrive8 = drive8.isPoweredOn() && drive8.mem.hasRom();\n'
      '    rrDrive9 = drive9.isPoweredOn() && drive9.mem.hasRom();\n'
-     '    rrExpansion = expansionport.needsAccurateEmulation();\n}\n\n'
+     '    rrExpansion = expansionport.needsAccurateEmulation();\n'
+     '    rrDriveOn = rrNativeDrive && rrDrive8 && !drive9.connectedAndOn() && !drive8.hasParCable();\n}\n\n'
      'alwaysinline void\nC64::rrBefore()\n{\n'
      '    Cycle cycle = ++cpu.clock;\n'
      '    if (nextTrigger <= cycle) processEvents(cycle);\n'
      '    (vic.*vic.vicfunc[rasterCycle])();\n}\n\n'
      'alwaysinline void\nC64::rrDrives()\n{\n'
-     '    if (rrDrive8) { if (drive8.needsEmulation) drive8.execute(durationOfOneCycle); }\n'
+     '    if (rrDriveOn) { if (drive8.needsEmulation && drive8.rrRun(1, durationOfOneCycle)) iec.setNeedsUpdate(); }\n'
+     '    else if (rrDrive8) { if (drive8.needsEmulation) drive8.execute(durationOfOneCycle); }\n'
      '    if (rrDrive9) { if (drive9.needsEmulation) drive9.execute(durationOfOneCycle); }\n'
      '    if (rrExpansion) { expansionport.execute(); }\n}\n\n'
      'alwaysinline void\nC64::rrRest()\n{\n'
@@ -212,13 +217,46 @@ EDITS = [
      '    std::unique_ptr<FloppyDisk> diskToInsert;\n\n'
      '    ' + OURS + 'the instructions this drive\'s 6502 ran. The host\'s counter: in no snapshot.\n'
      '    u64 rrInstructions = 0;\n\n'
+     '    ' + OURS + 'this drive\'s 6502 on generated code (rr_native/RRDrive.inc). rrRun gives the drive so many cycles of the C64 (of `slice`\n'
+     '    // each) at once; it stops where a line of the serial bus that the drive changed is due (rrBusChanged), and says whether one is due at its very end.\n'
+     '    bool rrRun(u64 slices, u64 slice);\n'
+     '    void rrBusChanged();\n'
+     '    bool rrRunning = false;\n'
+     '    // The drive\'s own table of shapes (retrorecomp/c64_shapes.py), taught and loaded with the 6510\'s, and what the generated code ran by what it says.\n'
+     '    std::unique_ptr<rrshapes::Table> rrShapes;\n'
+     '    bool rrTeach = false;\n'
+     '    u64 rrRomNative = 0, rrRomUnlisted = 0, rrNativeObserved = 0, rrNativeSwept = 0, rrNativeReused = 0, rrRamUnlisted = 0, rrNativeEntries = 0;\n'
+     '    void rrShapesAttach();\n'
+     '    void rrShapesDrop();\n'
+     '    void rrRecord(u16 pc, u8 op);\n'
+     '    std::vector<u8> rrShapesSave();\n\n'
+     'private:\n\n'
+     '    i64 rrStart = 0, rrSlice = 0, rrLimit = 0, rrEdge = 0;         // of the run under way: nothing of it lives between two runs\n'
+     '    bool rrUpdate = false, rrAtEdge = false;\n\n'
+     'public:\n\n'
      '    ' + OURS + 'a state that carries the disk apart (as a delta against the image it started from): the snapshot, its size and its checksum leave the\n'
      '    // inserted disk out, and a load puts a blank one there for the host to fill. Set by the host around one save, one size or one load.\n'
      '    bool rrLean = false;\n'),
+    ('Peripherals/Drive/Drive.h', '#include "DriveMemory.h"\n', '#include "DriveMemory.h"\n#include "rr_native/RRShapes.h"\n'),
+    # The drive's memory marks the pages of its table that are written, as the C64's does.
+    ('Peripherals/Drive/DriveMemory.h', '    void pokeZP(u8 addr, u8 value) { ram[addr] = value; }\n    void pokeStack(u8 sp, u8 value) { ram[0x100 + sp] = value; }\n',
+     '    void pokeZP(u8 addr, u8 value) { rrMark(addr); ram[addr] = value; }\n    void pokeStack(u8 sp, u8 value) { rrMark(u16(0x100 + sp)); ram[0x100 + sp] = value; }\n\n'
+     '    ' + OURS + 'the table of shapes: where its marks are, not part of any snapshot.\n'
+     '    u8 *rrOpAt = nullptr;\n    u8 *rrDirty = nullptr;\n'
+     '    void rrMark(u16 addr) { if (rrOpAt && rrOpAt[addr]) rrDirty[addr >> 8] = 1; }\n'),
+    ('Peripherals/Drive/DriveMemory.cpp', '            ram[addr & 0x07FF] = value;\n', '            rrMark(addr & 0x07FF);\n            ram[addr & 0x07FF] = value;\n'),
     ('Peripherals/Drive/Drive.cpp', '            cpu.execute<CPURevision::MOS_6502>();\n',
      '            bool rrFetch = cpu.inFetchPhase();\n'
+     '            if (rrTeach && rrFetch && !cpu.doIrq && !cpu.doNmi) rrRecord(cpu.reg.pc, mem.spypeek(cpu.reg.pc));\n'
      '            cpu.execute<CPURevision::MOS_6502>();\n'
      '            if (rrFetch && !cpu.inFetchPhase()) rrInstructions++;\n'),
+    ('Peripherals/Drive/Drive.cpp', '    // Terminate the disk change procedure\n    terminate();\n}\n\n}\n',
+     '    // Terminate the disk change procedure\n    terminate();\n}\n\n' + OURS + 'the drive\'s 6502 on generated code.\n#include "rr_native/RRDrive.inc"\n\n}\n'),
+    ('Components/CPU/CPU.h', '    friend class C64;\n\n    Descriptions',
+     '    friend class C64;\n\n    ' + OURS + 'the drive runs its 6502 on generated code.\n    friend class Drive;\n\n    Descriptions'),
+    ('Ports/SerialPort.cpp', 'SerialPort::setNeedsUpdate()\n{\n',
+     'SerialPort::setNeedsUpdate()\n{\n    ' + OURS + 'while the generated 6502 of the drive runs, it does this update itself, at the cycle it is due.\n'
+     '    if (drive8.rrRunning) { drive8.rrBusChanged(); return; }\n'),
     # A snapshot taken while a disk change is under way: the checksum covers the disk waiting to go in, but the snapshot did not carry it, so
     # the load was refused (SNAP_CORRUPTED). It carries it now.
     ('Peripherals/Drive/DriveBase.cpp', '    if (hasDisk()) disk->serialize(worker);\n\n    // Add the ROM size\n',
@@ -337,6 +375,7 @@ def stage(clone: Path, out: Path) -> str:
     files = adapt(read_clone(clone))
     files.update({f'rr_stubs/{path.name}': path.read_bytes() for path in sorted(STUBS.iterdir())})
     files['rr_native/RRNative.inc'] = c64_cpu_forms.source().encode('utf-8')
+    files['rr_native/RRDrive.inc'] = c64_drive_forms.source().encode('utf-8')
     files['rr_native/RRShapes.h'] = c64_shapes.header_text().encode('utf-8')
     out.mkdir(parents=True, exist_ok=True)
     for path in [p for p in out.rglob('*') if p.is_file() and p.relative_to(out).as_posix() not in files]:
@@ -362,7 +401,7 @@ def adaptation_digest() -> str:
     for rows in (EDITS, CUTS):
         for row in rows:
             value.update(b'\0\0' + b'\0'.join(part.encode() for part in row))
-    value.update(b'\0\0rr_native\0' + c64_cpu_forms.source().encode('utf-8') + b'\0' + c64_shapes.header_text().encode('utf-8'))
+    value.update(b'\0\0rr_native\0' + c64_cpu_forms.source().encode('utf-8') + b'\0' + c64_drive_forms.source().encode('utf-8') + b'\0' + c64_shapes.header_text().encode('utf-8'))
     for path in sorted(STUBS.iterdir()):
         value.update(b'\0\0' + path.name.encode() + b'\0' + path.read_bytes().replace(b'\r\n', b'\n'))
     for name in ('CMakeLists.txt', 'folders.cmake'):

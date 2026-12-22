@@ -505,11 +505,18 @@ int rr_c64_drive_turning(const RrC64Session *s) { return s->c64.drive8.isRotatin
 uint64_t rr_c64_interpreted(const RrC64Session *s) { return s->c64.rrInstructions; }
 uint64_t rr_c64_drive_interpreted(const RrC64Session *s) { return s->c64.drive8.rrInstructions; }
 void rr_c64_set_native(RrC64Session *s, int on) { s->c64.rrNative = on != 0; }
+void rr_c64_set_native_drive(RrC64Session *s, int on) { s->c64.rrNativeDrive = on != 0; }
+void rr_c64_drive_counts(const RrC64Session *s, uint64_t out[7])
+{
+    auto &d = s->c64.drive8;
+    out[0] = d.rrRomNative; out[1] = d.rrRomUnlisted; out[2] = d.rrNativeObserved; out[3] = d.rrNativeSwept; out[4] = d.rrNativeReused; out[5] = d.rrRamUnlisted;
+    out[6] = d.rrNativeEntries;
+}
 uint64_t rr_c64_native(const RrC64Session *s) { return s->c64.rrNativeInstructions; }
 void rr_c64_shapes_teach(RrC64Session *s, int on)
 {
     if (on) s->c64.rrShapesAttach();
-    s->c64.rrTeach = on != 0;
+    s->c64.rrTeach = s->c64.drive8.rrTeach = on != 0;
 }
 size_t rr_c64_shapes_save(RrC64Session *s, uint8_t **out)
 {
@@ -590,7 +597,7 @@ size_t rr_c64_state_save(const RrC64Session *s, void *buffer, size_t capacity)
 }
 int rr_c64_state_load(RrC64Session *s, const void *buffer, size_t size)
 {
-    try { int loaded = s->load((const u8 *)buffer, size); if (loaded && s->c64.rrShapes) s->c64.rrShapes->dirtyAll(); return loaded; }
+    try { int loaded = s->load((const u8 *)buffer, size); if (loaded && s->c64.rrShapes) s->c64.rrShapesAttach(); return loaded; }
     catch (const std::exception &problem) { s->error = problem.what(); }
     catch (...) { s->error = "the core refused the state"; }
     return 0;

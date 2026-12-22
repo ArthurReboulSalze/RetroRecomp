@@ -1319,6 +1319,7 @@ retrorecomp/c64_conversion.py
 retrorecomp/c64_core.py
 retrorecomp/c64_cpu_forms.py
 retrorecomp/c64_disk.py
+retrorecomp/c64_drive_forms.py
 retrorecomp/c64_firmware.py
 retrorecomp/c64_routes.py
 retrorecomp/c64_shapes.py
@@ -1995,6 +1996,7 @@ tests/test_bulk_detection.py
 tests/test_c64_core_stage.py
 tests/test_c64_cpu_forms.py
 tests/test_c64_disk.py
+tests/test_c64_drive_forms.py
 tests/test_c64_firmware.py
 tests/test_c64_profile.py
 tests/test_c64_routes.py
@@ -2553,9 +2555,11 @@ tools/build_xboard_catalogue.py
 tools/build_yboard_catalogue.py
 tools/c64_core/CMakeLists.txt
 tools/c64_core/build.py
+tools/c64_core/fast_loader.py
 tools/c64_core/gate.cpp
 tools/c64_core/gate.py
 tools/c64_core/loop.py
+tools/c64_cpu/drive_bench.cpp
 tools/c64_cpu/peddle_bench.cpp
 tools/c64_cpu/shapes_test.cpp
 tools/c64_cpu/stub/SubComponent.h

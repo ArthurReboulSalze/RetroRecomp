@@ -14,8 +14,11 @@ eight may differ, since code patches its own opcodes); otherwise it counts as
 The KERNAL and BASIC are counted apart (`rom_native`, `rom_interpreted`): they run fifty times a second whatever the game is, and would flatter the figure.
 The headline is the game's own code.
 
-The file the conversion writes from its teaching run and the exported game embeds (`shapes.bin`, 8 bytes `RRC64SH1`, u32 records, u32 dropped, then 5 bytes a
-record: page, generation, offset, opcode, swept) is read by the machine (RRShapes.h, staged next to the core by retrorecomp/c64_core.py) and by this module for
+The 1541's own 6502 (c64_drive_forms.py) has a table of its own, taught by the same run and read by the same rules: its DOS ROM is counted apart from the code a
+game sends to the drive's 2 KiB of RAM, and what the table does not hold (`*_unlisted`) or holds for another program (`reused`) is never in the native count.
+
+The file the conversion writes from its teaching run and the exported game embeds (`shapes.bin`: the 6510's table, then the drive's, each 8 bytes `RRC64SH2`,
+u32 records, u32 dropped, then 5 bytes a record: page, generation, offset, opcode, swept) is read by the machine (RRShapes.h, staged next to the core by retrorecomp/c64_core.py) and by this module for
 the report. A table that does not parse is refused and the game counts nothing as native: it is never guessed.
 """
 from __future__ import annotations
@@ -24,7 +27,7 @@ import struct
 
 from . import c64_cpu_forms as forms
 
-MAGIC = b'RRC64SH1'
+MAGIC = b'RRC64SH2'
 RECORD = struct.Struct('<BBBBB')
 HEADER = struct.Struct('<8sII')
 MAX_GENERATIONS = 8
@@ -39,14 +42,17 @@ SPECIAL = {'BRK': (2, 4), 'PHA': (1, 0), 'PHP': (1, 0), 'PLA': (1, 0), 'PLP': (1
 
 # What the figure does not say (REPORT section 4), written in the report's `means` field so that nobody quotes it for more than it is.
 MEANS = [
-    'An instruction is native when the conversion generated code for that address and that opcode, seen on the route that taught the table (native_observed) '
-    'or reached from it by a walk through the code left in memory at the end of that route (native_swept). The opcode is read live through the current banking, '
-    'and the operands are always read live.',
+    'The code is generated once for each opcode, not for each address of a game. An instruction counts as native when the route that taught the table ran that '
+    'opcode at that address (native_observed), or when a walk through the code left in memory at the end of that route reaches it (native_swept). The opcode is '
+    'read live through the current banking, and the operands are always read live.',
     'The generated code runs every instruction of the 6510 except 19 opcodes (the JAMs and the unstable ones) and the interrupt entries, which stay on Peddle; '
     'that it ran an instruction proves nothing about the game, so what it ran without the table knowing is counted apart (fast_interpreted_opcodes).',
     'Each 256-byte page keeps up to eight generations of the opcodes seen together; code that a later load puts where another program ran is native_reused and '
     'is never in the native share.',
     'The KERNAL and BASIC run at fifty hertz whatever the game is; they are counted apart (rom_native, rom_interpreted) and the headline is the game\'s own code.',
+    "The disk drive's own 6502 is counted apart, by the same rule on a table of its own: its DOS ROM (drive_rom_native), the code a game sends to its RAM "
+    '(drive_ram_native), what the table does not know (drive_unlisted) or knew as another program (drive_native_reused) and what ran on Peddle '
+    '(drive_interpreted_opcodes); its interrupt entries are generated too (drive_interrupt_entries).',
     'The main route teaches the table, so its figure is near 100 % by construction; the figure to quote is a route that taught nothing.',
 ]
 
@@ -169,7 +175,7 @@ public:
 
     std::vector<uint8_t> save() const {
         std::vector<uint8_t> out(16);
-        memcpy(out.data(), "RRC64SH1", 8);
+        memcpy(out.data(), "RRC64SH2", 8);
         uint32_t count = 0;
         for (unsigned page = 0; page < 256; page++)
             for (unsigned g = 0; g < ngen[page]; g++)
@@ -182,8 +188,15 @@ public:
         return out;
     }
 
+    // The bytes of the table that `data` starts with; 0 when there is none, or when it would run past the end.
+    static size_t sizeOf(const uint8_t *data, size_t size) {
+        if (size < 16 || memcmp(data, "RRC64SH2", 8)) return 0;
+        uint32_t count; memcpy(&count, data + 8, 4);
+        return (uint64_t)count * 5 <= size - 16 ? 16 + (size_t)count * 5 : 0;
+    }
+
     bool load(const uint8_t *data, size_t size) {
-        if (size < 16 || memcmp(data, "RRC64SH1", 8)) return false;
+        if (size < 16 || memcmp(data, "RRC64SH2", 8)) return false;
         uint32_t count; memcpy(&count, data + 8, 4);
         if ((size_t)count * 5 != size - 16) return false;
         for (uint32_t i = 0; i < count; i++) {
@@ -272,8 +285,16 @@ def header_text() -> str:
             .replace('@MAXENTRIES@', str(MAX_ENTRIES)))
 
 
+def split(data: bytes) -> tuple[bytes, bytes]:
+    """The two tables of the file: the 6510's and the drive's."""
+    size = HEADER.size + HEADER.unpack_from(data)[1] * RECORD.size if len(data) >= HEADER.size else 0
+    if not HEADER.size <= size <= len(data):
+        raise ValueError('the table of shapes is too short')
+    return data[:size], data[size:]
+
+
 def summary(data: bytes) -> dict:
-    """What a table holds, for the report: entries, how many were swept, the pages and generations in use, the entries dropped for lack of room."""
+    """What one table holds, for the report: entries, how many were swept, the pages and generations in use, the entries dropped for lack of room."""
     if len(data) < HEADER.size:
         raise ValueError('the table of shapes is too short')
     magic, count, dropped = HEADER.unpack_from(data)

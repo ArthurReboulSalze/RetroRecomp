@@ -96,9 +96,19 @@ class Shapes(unittest.TestCase):
             with self.assertRaises(ValueError):
                 shapes.summary(bad)
 
+    def test_the_file_holds_the_two_tables_one_after_the_other(self):
+        first = shapes.HEADER.pack(shapes.MAGIC, 1, 0) + shapes.RECORD.pack(0xC0, 0, 0, 0xA9, 0)
+        second = shapes.HEADER.pack(shapes.MAGIC, 0, 0)
+        self.assertEqual(shapes.split(first + second), (first, second))
+        for bad in (first[:-1], b''):
+            with self.assertRaises(ValueError):
+                shapes.split(bad)
+        with self.assertRaises(ValueError):
+            shapes.summary(shapes.split(first)[1])            # the drive's table is missing
+
     def test_what_the_report_may_not_claim_is_written_in_it(self):
         text = ' '.join(shapes.MEANS)
-        for word in ('native_observed', 'native_swept', 'native_reused', 'KERNAL', 'taught nothing', 'Peddle'):
+        for word in ('native_observed', 'native_swept', 'native_reused', 'KERNAL', 'taught nothing', 'Peddle', 'drive_unlisted', 'not for each address'):
             self.assertIn(word, text)
 
 

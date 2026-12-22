@@ -352,27 +352,33 @@ C64::rrShapesAttach()
     mem.rrOpAt = rrShapes->opAt.data();
     mem.rrDirty = rrShapes->dirty.data();
     rrShapes->dirtyAll();
+    drive8.rrShapesAttach();
 }
 
 bool
 C64::rrShapesLoad(const u8 *data, size_t size)
 {
+    // Two tables, one after the other: the 6510's, then the drive's.
+    size_t first = rrshapes::Table::sizeOf(data, size);
     rrShapesAttach();
-    if (rrShapes->load(data, size)) return true;
+    if (first && rrShapes->load(data, first) && drive8.rrShapes->load(data + first, size - first)) return true;
     rrShapes.reset();                       // a table that does not parse counts nothing: it is never guessed
     mem.rrOpAt = nullptr;
     mem.rrDirty = nullptr;
+    drive8.rrShapesDrop();
     return false;
 }
 
-// The teaching run's table, after the walk through what its code left in memory.
+// The teaching run's two tables, each after the walk through what its code left in memory.
 std::vector<u8>
 C64::rrShapesSave()
 {
     if (!rrShapes) return { };
     RRMem view{mem};
     rrShapes->sweep(view);
-    return rrShapes->save();
+    std::vector<u8> tables = rrShapes->save(), drive = drive8.rrShapesSave();
+    tables.insert(tables.end(), drive.begin(), drive.end());
+    return tables;
 }
 
 bool
