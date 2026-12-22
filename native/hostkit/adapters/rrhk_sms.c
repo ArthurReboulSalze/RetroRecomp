@@ -513,7 +513,7 @@ const RrhkMachine *rrhk_adapter(void) {
         };
     }
     machine.resume = resume_possible();      /* D38 */
-    machine.state_deferred = !resume_possible();    /* no states here (the functions engine, two linked consoles): no save menu */
+    machine.no_states = !resume_possible();  /* the functions engine, the reference interpreter, two linked consoles */
     return &machine;
 }
 

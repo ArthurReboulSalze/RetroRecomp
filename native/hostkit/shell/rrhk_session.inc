@@ -29,6 +29,7 @@ typedef HANDLE RrhkPipe;
 #include <errno.h>
 #include <fcntl.h>
 #include <poll.h>
+#include <signal.h>
 #include <unistd.h>
 typedef int RrhkPipe;
 #define RRHK_NO_PIPE (-1)
@@ -407,6 +408,9 @@ bool rrhk_session_open(RrhkRun *run) {
     if (!pipe_from(in_text, &s.in)) { fprintf(stderr, "[session] the input pipe is not valid\n"); return false; }
 #ifndef _WIN32
     fcntl(s.in, F_SETFL, fcntl(s.in, F_GETFL) | O_NONBLOCK);
+    /* The converter gone, a write to its pipe raises SIGPIPE, whose default action kills the game: ignored, the write fails (EPIPE)
+     * and the match ends as on Windows, its message shown and the game closed properly. */
+    signal(SIGPIPE, SIG_IGN);
 #endif
     s.broken = false; s.rx_len = 0;
     /* HELLO: what this game can do in a session; the worker decides the tier (delay, rollback) or refuses the machine. */
