@@ -73,7 +73,8 @@ PATH_CAPS = {'x68_span': SPAN_LIMIT, 'x68_ipl': IPL_LIMIT}
 # is the same and no RAM path can notice: the pin follows.
 # 3: the review of the shared 68000 chain (22 December 2026): NEGX borrows whenever X is set (it cleared C and X on a zero operand, where
 # Musashi sets them); every word that is no 68000 instruction decodes as the illegal instruction (one word in the table of lengths);
-# the three native texts the runner is made from join NATIVE_INPUTS, so an edit of them is seen from now on.
+# the three native texts the runner is made from join NATIVE_INPUTS, so an edit of them is seen from now on. The small shared helpers come
+# from pinned_text.py (same text generated).
 GENERATOR_REVISION = 3
 NATIVE_INPUTS = ('native/x68000_native/CMakeLists.txt', 'native/x68000_native/decode.c', 'native/x68000_native/guard_checks.c',
                  'native/x68000_native/observe.c', 'native/x68000_native/observe.h',
@@ -90,7 +91,7 @@ def text_digest(name: str, root: Path | None = None) -> str:
 
 @lru_cache(maxsize=1)
 def engine_core() -> str:
-    from .console16 import REPOSITORIES
+    from .engine_checkouts import REPOSITORIES
     from .neogeo_build import GEOLITH_REV
     from tools.x68000_base74 import COMMIT
     native = hashlib.sha256(''.join(name + text_digest(name) for name in NATIVE_INPUTS).encode()).hexdigest()

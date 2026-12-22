@@ -24,7 +24,7 @@ from .dense_tables import dense_map
 from .core import run
 from .m68000 import adapt_semantics, instruction_literal, mnemonic_names, operation_bodies
 from .m68000_state_rules import adapt_state_rules
-from .megadrive_codegen import write_changed
+from .pinned_text import write_changed
 from .musashi_fixes import adapt_musashi_ops
 from .neogeo_codegen import canonical_instruction, decoder_tool, shared_registers, structural_body, structural_key
 from .paths import ASSETS, ROOT
@@ -132,9 +132,9 @@ def write_semantics(project: Path, naming: Naming, *, encrypted: bool = False) -
     """(engine checkout, adapted interpreter text): writes the helpers and the arithmetic clocks every step file uses."""
     engine = ROOT / '.deps/segagenesisrecomp'
     if not (engine / 'external/m68k-recomp-core/common/m68k_decoder.h').is_file():
-        from .console16 import dependencies16
+        from .engine_checkouts import dependencies16
         engine, *_ = dependencies16('md', print)
-    from .console16 import REPOSITORIES
+    from .engine_checkouts import REPOSITORIES
     if run(['git', '-C', engine, 'rev-parse', 'HEAD']).strip() != REPOSITORIES['md'][1]:
         raise ValueError('MC68000 translation dependency differs from its qualified pin.')
     prefix = naming.prefix

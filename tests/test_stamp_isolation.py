@@ -46,11 +46,8 @@ TO_REVIEW = {
 # Modules shared by several machines that take a machine's own branch: what they name or import for one machine is that machine's
 # (reviewed, 1 December 2026). Their files are still owned by one of their runners (checked).
 BRANCHING_MODULES = {
-    'retrorecomp.console16': 'the Mega Drive / Super Nintendo converter; the other 16-bit machines and the computers take its '
-                             'setup and pins (dependencies16, REPOSITORIES), never its Mega Drive or Super Nintendo branch',
+    'retrorecomp.console16': 'the converter of the Mega Drive and of the Super Nintendo: each takes its own branch',
     'retrorecomp.neogeo_build': 'the Neo Geo build; CPS-1, CPS-2 and the X68000 take its build helpers and Geolith pin',
-    'retrorecomp.megadrive_codegen': 'the Mega Drive code generator; the others take its helpers (write_changed, the decoder '
-                                     'tool, _masked), never its Mega Drive branch',
 }
 # (module, native file) -> the machines that run the module without its branch for that file.
 BRANCH_FILES = {
@@ -91,6 +88,7 @@ ALLOWED_IMPORTS = {
     ('retrorecomp.path_profiles', 'retrorecomp.neogeo_knowledge'): 'the Neo Geo records only',
     ('retrorecomp.path_profiles', 'retrorecomp.snes_knowledge'): 'the Super Nintendo records only',
     ('retrorecomp.megadrive_z80', 'retrorecomp.megadrive'): 'read_variants, the Mega Drive\'s own bundled record',
+    ('retrorecomp.megadrive_z80', 'retrorecomp.engine_checkouts'): 'read_variants, the pin of the Mega Drive\'s own records',
     ('retrorecomp.neogeo_codegen', 'retrorecomp.neogeo'): 'parse_neo, Neo Geo cartridges only',
     ('retrorecomp.neogeo_z80', 'retrorecomp.neogeo'): 'parse_neo, Neo Geo cartridges only',
     ('retrorecomp.pce_build', 'retrorecomp.pcecd_build'): 'the PC Engine CD branch of the shared build',

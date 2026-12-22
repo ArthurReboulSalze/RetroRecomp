@@ -991,7 +991,7 @@ def _convert_once(path, *, title=None, output=None, cover=None, use_cover=True, 
     from .feedback import ingest, records
     feedback = ingest(model.feedback, source.sha256, output, emit=emit)
     windows = [(row.address, row.data) for row in records(model.feedback, source.sha256, FEEDBACK_KIND)] if use_remembered else []
-    from .console16 import dependencies16
+    from .engine_checkouts import dependencies16
     dependencies16('md', emit)   # SDL and the shared 68000 decoder of the generator
     core = machine_core(base, emit)
     reference_player, table = reference_build(base, core, stamp, emit, model)

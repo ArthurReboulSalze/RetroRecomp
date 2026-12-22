@@ -58,7 +58,7 @@ class AmigaProfile(SystemProfile):
     fallback_display = 'opcodes'
     # megadrive_codegen, neogeo_codegen, m68000_state_rules: m68k_observed builds with their decoder tool and state rules.
     stamp_groups = ('m68k_observed', 'hostkit_computer', 'conversion_gates', 'm68k_media_knowledge', 'path_records',
-                    'megadrive_codegen', 'neogeo_codegen', 'm68000_state_rules')
+                    'neogeo_codegen', 'm68000_state_rules')
     # A record's sources (retrorecomp/amiga_knowledge.py): the install's media (the slave and its files, each padded to an even length) and,
     # when it holds Kickstart rows, the 256 KiB Kickstart they belong to. Spans run in RAM, Kickstart rows in the Kickstart window.
     path_spec = PathSpec(order=12, sections=(('m68k', 'amiga'),),

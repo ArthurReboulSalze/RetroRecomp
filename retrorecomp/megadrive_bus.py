@@ -1,5 +1,5 @@
 """Resumable CPU accesses to the DMA-owned main bus, in private copies."""
-from .gun16_runtime import replace
+from .pinned_text import replace
 from .core import ConversionError
 
 

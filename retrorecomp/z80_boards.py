@@ -18,7 +18,7 @@ from pathlib import Path
 import re
 
 from .conversion_common import replace_counted
-from .megadrive_codegen import write_changed
+from .pinned_text import write_changed
 from .megadrive_z80 import opcode_key
 from .neogeo_z80 import Emitter, adapt_source
 from .paths import ASSETS

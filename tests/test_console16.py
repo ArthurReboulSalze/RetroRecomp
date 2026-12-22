@@ -77,7 +77,7 @@ class Console16Tests(unittest.TestCase):
 
     def test_md_state_config_lists_its_own_key_and_no_other(self):
         # One key, on Windows and elsewhere: no compatibility line (tests/test_legacy_compat.py pins the refusal).
-        from retrorecomp.console16 import REPOSITORIES
+        from retrorecomp.engine_checkouts import REPOSITORIES
         from retrorecomp.console16_state import write_config
         rom = read_megadrive_rom(self.source('state.md', md()))
         (self.root/'retro_md_game.h').write_text('#define RR_MD_PAL 0\n')

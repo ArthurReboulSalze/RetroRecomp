@@ -62,6 +62,7 @@ PATH_CAPS = {'atarist_span': SPAN_LIMIT, 'atarist_tos': TOS_LIMIT}
 # text in a packaged executable, so GENERATOR_SOURCES are pinned by tests/test_atarist_knowledge.py: editing one without raising the revision fails the test.
 # Raise GENERATOR_REVISION whenever the generator, the guards or the handlers change in a way a path could notice; every qualified path is then "waiting" again.
 # 1: first revision (14 November 2026, the Atari ST joins the base).
+# 22 December 2026, revision unchanged: atarist_codegen.py takes write_changed from pinned_text.py; the generated text is the same.
 GENERATOR_REVISION = 1
 NATIVE_INPUTS = ('native/atarist_machine/CMakeLists.txt', 'native/atarist_machine/atarist_player.c', 'native/atarist_machine/atarist_session.c',
                  'native/atarist_machine/atarist_session.h')

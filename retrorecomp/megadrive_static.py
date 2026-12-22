@@ -515,7 +515,7 @@ def static_roots(engine, project, rom, seeds: set, ram_variants) -> tuple[set, d
     This is the only part of the module that does input and output (the decoder tool, a listing and its output in the
     project folder); it sits here, with the rules it feeds, because only the Mega Drive asks the decoder for them."""
     import json
-    from . import megadrive_codegen
+    from . import megadrive_codegen, m68000_decoder_tool
     from .core import run
     from .m68000 import mnemonic_names
     from .megadrive import valid_ram_variant
@@ -533,7 +533,7 @@ def static_roots(engine, project, rom, seeds: set, ram_variants) -> tuple[set, d
     # touched for this).
     def decode(pcs):
         if not state:
-            state['tool'] = megadrive_codegen.decoder_tool(engine, md_rules=True)
+            state['tool'] = m68000_decoder_tool.decoder_tool(engine, md_rules=True)
             state['names'] = mnemonic_names(engine)
         pending, examined = set(pcs), set()
         while True:

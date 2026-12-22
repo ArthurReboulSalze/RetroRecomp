@@ -1,7 +1,7 @@
 """Ordinary SNES cartridge RAM, separate from player data and quick states."""
 from .snes_rom import snes_header
 from .core import ConversionError
-from .gun16_runtime import replace
+from .pinned_text import replace
 
 REPORT_FIELDS = ('sram_bytes', 'sram_battery', 'sram_mapping', 'sram_hash')
 MAX_RAM_BYTES = 0x20000

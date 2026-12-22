@@ -95,7 +95,7 @@ def staging_project(identity: str,native: bool,inputs: list[Path]) -> Path:
 def prepare_project(project: Path, *, content: Path | None = None, bios: Path | None = None,
                     title: str = 'Neo Geo reference prototype', native: bool = False,
                     native_sound: bool = False, presentation: dict | None = None) -> None:
-    from .megadrive_codegen import write_changed
+    from .pinned_text import write_changed
     geo = pinned_dependency('geolith-libretro', 'https://github.com/libretro/geolith-libretro.git', GEOLITH_REV)
     litho = pinned_dependency('lithogen', 'https://github.com/carmiker/lithogen.git', LITHOGEN_REV)
     project.mkdir(parents=True, exist_ok=True)

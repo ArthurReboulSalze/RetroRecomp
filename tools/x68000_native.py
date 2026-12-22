@@ -27,7 +27,7 @@ from retrorecomp.platforms import build_executable,cmake_target_args,sdl_install
 from retrorecomp import m68k_observed
 from retrorecomp.m68000 import replace_pinned
 from retrorecomp.neogeo_codegen import canonical_instruction
-from retrorecomp.megadrive_codegen import write_changed
+from retrorecomp.pinned_text import write_changed
 from retrorecomp.systems import get_profile
 
 
@@ -339,7 +339,7 @@ def generate(project:Path,samples:list[tuple[int,str]],px:Path,receipts=(),machi
         # retain its source bytes exactly, including the original encoding.
         data=source.encode('utf-8',errors='surrogateescape');target=project/filename
         if not target.is_file() or target.read_bytes()!=data:target.write_bytes(data)
-    from retrorecomp.console16 import REPOSITORIES
+    from retrorecomp.engine_checkouts import REPOSITORIES
     if subprocess.check_output(['git','-C',str(engine),'rev-parse','HEAD'],text=True,creationflags=NO_WINDOW).strip()!=REPOSITORIES['md'][1]:
         raise ValueError('Qualified MC68000 dependency changed.')
     observed=get_profile('x68').observed_code

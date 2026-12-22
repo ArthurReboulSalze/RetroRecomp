@@ -10,6 +10,7 @@ import re
 
 from .conversion_common import replace_counted
 from .core import ConversionError
+from .pinned_text import mask_source
 
 
 def replace_pinned(source: str, old: str, new: str, count: int = 1) -> str:
@@ -19,15 +20,9 @@ def replace_pinned(source: str, old: str, new: str, count: int = 1) -> str:
         f'Pinned 68000 text changed; its adaptation is refused ({lost.strip().splitlines()[0][:60]}).'))
 
 
-def _masked(source: str) -> str:
-    """Preserve offsets while hiding C comments and quoted literals."""
-    pattern = r'/\*[\s\S]*?\*/|//[^\n]*|"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\''
-    return re.sub(pattern, lambda m: ''.join('\n' if c == '\n' else ' ' for c in m[0]), source)
-
-
 def operation_bodies(source: str) -> dict[str, str]:
     start = source.index('switch (ins->mnemonic)', source.index('static M68kiStatus exec_one('))
-    masked = _masked(source)
+    masked = mask_source(source)
     opening = masked.index('{', start)
     level = 1
     cursor = opening + 1
@@ -60,7 +55,7 @@ def operation_bodies(source: str) -> dict[str, str]:
 
 def mnemonic_names(engine: Path) -> list[str]:
     header = (engine / 'external/m68k-recomp-core/common/m68k_decoder.h').read_text(encoding='utf-8')
-    block = _masked(header).split('MN_OTHER', 1)[1].split('} M68KMnemonic', 1)[0]
+    block = mask_source(header).split('MN_OTHER', 1)[1].split('} M68KMnemonic', 1)[0]
     return ['MN_OTHER'] + re.findall(r'\bMN_\w+\b', block)
 
 

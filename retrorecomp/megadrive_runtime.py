@@ -1,5 +1,5 @@
 """Checked hardware adaptations of the pinned Mega Drive engine."""
-from .gun16_runtime import replace
+from .pinned_text import replace
 from .core import ConversionError
 
 

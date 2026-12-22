@@ -163,10 +163,10 @@ class DecoderToolIsolationTests(unittest.TestCase):
 
     def written(self, **options):
         from unittest import mock
-        from retrorecomp import megadrive_codegen
+        from retrorecomp import m68000_decoder_tool
         files = {}
-        with mock.patch.object(megadrive_codegen, 'write_changed', lambda path, text: files.__setitem__(Path(path).name, (Path(path).parent, text))),                 mock.patch.object(megadrive_codegen, 'run', lambda *a, **k: ''),                 mock.patch.object(megadrive_codegen, 'toolchain', lambda: ('cmake', 'Ninja')),                 mock.patch.object(megadrive_codegen, 'build_executable', lambda folder, name: Path(folder) / name):
-            megadrive_codegen.decoder_tool(ROOT / '.deps/segagenesisrecomp', **options)
+        with mock.patch.object(m68000_decoder_tool, 'write_changed', lambda path, text: files.__setitem__(Path(path).name, (Path(path).parent, text))),                 mock.patch.object(m68000_decoder_tool, 'run', lambda *a, **k: ''),                 mock.patch.object(m68000_decoder_tool, 'toolchain', lambda: ('cmake', 'Ninja')),                 mock.patch.object(m68000_decoder_tool, 'build_executable', lambda folder, name: Path(folder) / name):
+            m68000_decoder_tool.decoder_tool(ROOT / '.deps/segagenesisrecomp', **options)
         return files
 
     def test_the_default_decoder_is_the_one_of_the_previous_release(self):
@@ -189,7 +189,7 @@ class DecoderToolIsolationTests(unittest.TestCase):
         for path in (ROOT / 'retrorecomp').glob('*.py'):
             users[path.name] = len(re.findall(r'decoder_tool\([^)]*md_rules', path.read_text(encoding='utf-8')))
         # megadrive_static.py is the second Mega Drive-only module that asks (the static discovery of 1.7.3).
-        self.assertEqual({name for name, n in users.items() if n}, {'megadrive_codegen.py', 'megadrive_static.py'})
+        self.assertEqual({name for name, n in users.items() if n}, {'megadrive_codegen.py', 'megadrive_static.py', 'm68000_decoder_tool.py'})
         for name in ('neogeo_codegen.py', 'cps1_codegen.py'):
             self.assertEqual(users[name], 0)
         self.assertNotIn('md_rules', (ROOT / 'tools/x68000_native.py').read_text(encoding='utf-8'))

@@ -195,6 +195,22 @@
    ],
    "why": "The review of the shared 68000 chain (22 December 2026): NEGX borrows whenever X is set (it cleared C and X on a zero operand); every word that is no 68000 instruction is the illegal instruction, on both paths; a branch to itself ends the slice as the reference does (Neo Geo, CPS-1, CPS-2); TAS on memory loses its write on the Mega Drive and the 32X, as on the console (Gargoyles, Ex-Mutants).",
    "change": "docs/UPGRADES.md, The shared 68000: what the review of 22 December settled"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "snes",
+    "pce",
+    "pcecd",
+    "cdi",
+    "psx",
+    "sys32"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "The small helpers these machines took from the Mega Drive's and the Super Nintendo's modules (console16.py, gun16_runtime.py, megadrive_codegen.py) are in neutral modules, so each of those modules is owned by its own machines only. The generated games are the same. In one move with the 68000 review (Arthur, 22 December 2026).",
+   "change": "docs/UPGRADES.md#the-16-bit-modules-each-owned-by-its-own-machines-1157"
   }
  ]
 }

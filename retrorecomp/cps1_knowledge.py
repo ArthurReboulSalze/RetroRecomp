@@ -145,7 +145,7 @@ PATH_CAPS = {'m68k_ram': ROW_LIMIT, 'z80_ram': ROW_LIMIT}
 # table slimming). The body run for each fetch is unchanged. A revision of its own, so that lead/wave3 never holds two generator states at 17.
 # 19: the review of the shared 68000 chain (22 December 2026): NEGX borrows whenever X is set (it cleared C and X on a zero operand, where
 # Musashi sets them); every word that is no 68000 instruction decodes as the illegal instruction.
-# The adapters' anchors are strict (same text generated).
+# The adapters' anchors are strict (same text generated), and the small shared helpers come from pinned_text.py (same text generated).
 GENERATOR_REVISION = 19
 # native/md_prefetch.inc is the source of the generated cps1_arithmetic.c (cps1_codegen._semantics cuts the
 # multiply/divide timing out of it), so it decides what a RAM path becomes like the CPS-1 files do.
@@ -165,7 +165,7 @@ def text_digest(name: str, root: Path | None = None) -> str:
 @lru_cache(maxsize=2)
 def engine_parts(system: str = SYSTEM) -> tuple[str, str]:
     """(68000 section core, Z80 section core) of a board (the two boards have engines of their own: the same files, another name)."""
-    from .console16 import REPOSITORIES
+    from .engine_checkouts import REPOSITORIES
     from .neogeo_build import GEOLITH_REV
     native = hashlib.sha256(''.join(name + text_digest(name) for name in NATIVE_INPUTS).encode()).hexdigest()
     return (hashlib.sha1(f'{system}-m68k:{GENERATOR_REVISION}:{REPOSITORIES["md"][1]}:{GEOLITH_REV}:{native}'.encode()).hexdigest(),

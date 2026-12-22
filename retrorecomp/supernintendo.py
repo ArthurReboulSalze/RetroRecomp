@@ -299,7 +299,7 @@ def memory_file(rom) -> Path:
 
 def knowledge_engine(rom) -> str:
     """The CPU/runtime revision recorded by SNES conversion reports."""
-    from .console16 import REPOSITORIES
+    from .engine_checkouts import REPOSITORIES
     return REPOSITORIES['snes'][1]
 
 

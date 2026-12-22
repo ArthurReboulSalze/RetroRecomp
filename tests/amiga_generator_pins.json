@@ -5,10 +5,10 @@
   "3 December 2026": "amiga_vamiga.py: the ROM overlay is over once the slave runs (Memory.cpp). A RAM path is an instruction seen running from RAM; behind the overlay the CPU reads the ROM, so no path was ever recorded there and none can notice the change. Agreed by the lead, docs/AMIGA.md"
  },
  "sources": {
-  "retrorecomp/amiga_codegen.py": "adca6d8327b28910538eece5358dc8979af54efc95eb56f0c5bdd89f24abcfbc",
+  "retrorecomp/amiga_codegen.py": "21cb5b61fe99c3d8811ce28fa1425f737f0a8e4807226352de862e2714612387",
   "retrorecomp/amiga_translate.py": "b796bd9f5faf99369d4d71974b9d50d6d532fcf7f708b0a44b7804c9aec8a6aa",
   "retrorecomp/amiga_vamiga.py": "dacbd412b6a7197c8558183c22a99a3bac3651de47aa1f1bf3917166c3678182",
-  "retrorecomp/m68k_observed.py": "fea2669cae49f6a42d81742b70b32b722cbbfd3f38c34cd6865600108c23becc",
+  "retrorecomp/m68k_observed.py": "9c1c279d8bdd876374e22ec80e397a8529fb3d3d08c69253ba7ad2fa0e276440",
   "retrorecomp/m68020_lengths.py": "b7fed82386143eddc3b2d8d9dfa288a3b27e42272b249b430681ee0a100a62b0"
  }
 }

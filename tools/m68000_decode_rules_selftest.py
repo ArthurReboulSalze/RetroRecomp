@@ -107,7 +107,7 @@ def main() -> None:
         FAILURES.append('opcode table: ' + str(error).strip().splitlines()[-1])
 
     # Mega Drive and CPS-1 tool: a cartridge image with the SEGA header and the hand-written code.
-    from retrorecomp.megadrive_codegen import decoder_tool as md_decoder
+    from retrorecomp.m68000_decoder_tool import decoder_tool as md_decoder
     image = bytearray(b'\xff' * 0x1000)
     image[0x100:0x104] = b'SEGA'
     for index in range(len(SLOTS)):

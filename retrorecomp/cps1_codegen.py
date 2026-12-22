@@ -19,7 +19,7 @@ from .dense_tables import dense_map
 from .library import atomic_json
 from .m68000 import adapt_semantics, operation_bodies, mnemonic_names, instruction_literal
 from .m68000_state_rules import adapt_state_rules
-from .megadrive_codegen import write_changed
+from .pinned_text import write_changed
 from .neogeo_codegen import canonical_instruction, structural_key, structural_body, shared_registers, decoder_tool
 from .megadrive_z80 import opcode_key
 
@@ -93,9 +93,9 @@ def adapt_decrypted_reads(helper: str) -> str:
 def _semantics(project: Path):
     engine = ROOT / '.deps/segagenesisrecomp'
     if not (engine / 'external/m68k-recomp-core/common/m68k_decoder.h').is_file():
-        from .console16 import dependencies16
+        from .engine_checkouts import dependencies16
         engine, *_ = dependencies16('md', print)
-    from .console16 import REPOSITORIES
+    from .engine_checkouts import REPOSITORIES
     if run(['git', '-C', engine, 'rev-parse', 'HEAD']).strip() != REPOSITORIES['md'][1]:
         raise ValueError('MC68000 translation dependency differs from its qualified pin.')
     source = adapt_state_rules(adapt_semantics((engine / 'runner/m68k_interp.c').read_text(encoding='utf-8'), hook_prefix=PREFIX))
