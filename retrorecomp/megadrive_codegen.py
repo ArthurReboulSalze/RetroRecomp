@@ -62,20 +62,23 @@ def jump_table_entries(data: bytes, reached: set[int], examined: set[int] | None
 
 def decode(engine: Path, project: Path, rom_file: Path, addresses: set[int], ram_variants=(),
            *, follow_flow=True) -> list[dict]:
-    listing = project / 'instruction-pcs.txt'
     ram = sorted({(item['address'], item['bytes']) for item in ram_variants})
-    tool = decoder_tool(engine, md_rules=True)
+    return decode_closure(decoder_tool(engine, md_rules=True), rom_file, rom_file.read_bytes() if follow_flow else b'', addresses, ram,
+                          project / 'instruction-pcs.txt', project / 'decoded-instructions.json', follow_flow=follow_flow)
+
+
+def decode_closure(tool: Path, rom_file: Path, data: bytes, addresses, ram, listing: Path, output: Path, *, follow_flow=True) -> list[dict]:
+    """What `tool` reaches from `addresses` and the jump tables of the code it finds, until nothing is added. `ram`: sorted (address, hex) pairs;
+    `listing` and `output` are the tool's own files, in the project folder."""
     pending, examined = set(addresses), set()
-    data = rom_file.read_bytes() if follow_flow else b''
+    project = listing.parent
     while True:
         if follow_flow:
             pending.update(jump_table_entries(data, pending, examined))
         listing.write_text(''.join(f'{pc:06x}\n' for pc in sorted(pending)) +
                            ''.join(f'{pc:06x}:{raw}\n' for pc, raw in ram), encoding='ascii')
-        run([tool, rom_file, listing, project / 'decoded-instructions.json',
-             *(['--follow-flow'] if follow_flow else [])],
-            cwd=project, log=project / 'decode.log')
-        decoded = json.loads((project / 'decoded-instructions.json').read_text(encoding='utf-8'))
+        run([tool, rom_file, listing, output, *(['--follow-flow'] if follow_flow else [])], cwd=project, log=project / 'decode.log')
+        decoded = json.loads(output.read_text(encoding='utf-8'))
         reached = {ins['addr'] for ins in decoded if ins['addr'] < len(data)}
         extra = jump_table_entries(data, reached, examined) - reached if follow_flow else set()
         if not extra:
