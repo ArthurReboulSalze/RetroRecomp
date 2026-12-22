@@ -62,11 +62,15 @@ PATH_CAPS = {'atarist_span': SPAN_LIMIT, 'atarist_tos': TOS_LIMIT}
 # text in a packaged executable, so GENERATOR_SOURCES are pinned by tests/test_atarist_knowledge.py: editing one without raising the revision fails the test.
 # Raise GENERATOR_REVISION whenever the generator, the guards or the handlers change in a way a path could notice; every qualified path is then "waiting" again.
 # 1: first revision (14 November 2026, the Atari ST joins the base).
-# 22 December 2026, revision unchanged: atarist_codegen.py takes write_changed from pinned_text.py; the generated text is the same.
-GENERATOR_REVISION = 1
+# 2: every word that is no 68000 instruction is one word long, the illegal instruction (the table of lengths of m68k_media_knowledge.py and the
+#    decoder; 22 December 2026). A span of an older record that holds such a word reads as other instructions now, or is refused, so its paths are
+#    validated again. The decoder's two files are hashed from here on. The key moved in the same release anyway (the session files, 1.15.7).
+GENERATOR_REVISION = 2
 NATIVE_INPUTS = ('native/atarist_machine/CMakeLists.txt', 'native/atarist_machine/atarist_player.c', 'native/atarist_machine/atarist_session.c',
-                 'native/atarist_machine/atarist_session.h')
-GENERATOR_SOURCES = ('retrorecomp/atarist_codegen.py', 'retrorecomp/atarist_hatari.py')
+                 'native/atarist_machine/atarist_session.h',
+                 # the decoder of the observed instructions, the X68000's, and its decode rules
+                 'native/x68000_native/decode.c', 'native/md_exception_decode.h')
+GENERATOR_SOURCES = ('retrorecomp/atarist_codegen.py', 'retrorecomp/atarist_hatari.py', 'retrorecomp/m68k_observed.py', 'retrorecomp/m68k_record_walk.py')
 
 UnknownFormat = pp.UnknownFormat
 

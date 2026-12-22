@@ -9,6 +9,8 @@
   "retrorecomp/amiga_translate.py": "b796bd9f5faf99369d4d71974b9d50d6d532fcf7f708b0a44b7804c9aec8a6aa",
   "retrorecomp/amiga_vamiga.py": "dacbd412b6a7197c8558183c22a99a3bac3651de47aa1f1bf3917166c3678182",
   "retrorecomp/m68k_observed.py": "9c1c279d8bdd876374e22ec80e397a8529fb3d3d08c69253ba7ad2fa0e276440",
-  "retrorecomp/m68020_lengths.py": "b7fed82386143eddc3b2d8d9dfa288a3b27e42272b249b430681ee0a100a62b0"
- }
+  "retrorecomp/m68020_lengths.py": "b7fed82386143eddc3b2d8d9dfa288a3b27e42272b249b430681ee0a100a62b0",
+  "retrorecomp/m68k_record_walk.py": "e5a5020c94684761d94fa7dbd3855b1e369e79f1c63275c537728fe87e486529"
+ },
+ "word_counts_sha256": "ef22c4abd4ea018684d0216b57653fd27acceedccf7b5dc4aaa7e011bce786d2"
 }

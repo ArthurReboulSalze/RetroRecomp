@@ -23,6 +23,9 @@ NATIVE = [path.relative_to(ROOT).as_posix() for path in (ROOT / 'native').rglob(
 HELPERS = 'writes, locates or builds: it decides no generated text (a strict replacement refuses, a part that is cut is hashed)'
 HOST = 'the player around the machine: window, sound output, pads, menus, saves'
 DEVICE = 'a device beside the CPU: a path is an address and the words found there, checked against this same machine at each conversion'
+RECOMPILER = "the instruction bodies of the Mega Drive recompiler, which this machine replaces by its own CPU's"
+MNEMONICS = 'the names of the mnemonics, from the pinned recompiler; the bodies are Hatari\'s'
+TYPES = 'the declared shape of a profile (types only)'
 COMMON = {f'retrorecomp/{name}.py': HELPERS for name in
           ('conversion_common', 'core', 'engine_checkouts', 'library', 'neogeo_build', 'paths', 'pinned_text', 'platforms')}
 
@@ -41,7 +44,7 @@ OUTSIDE = {
         'retrorecomp/dense_tables.py': "the Neo Geo's step maps; the X68000's index is written by m68k_observed.py",
         'retrorecomp/m68000_decoder_tool.py': 'the clock estimate of the other decoders; decode.c takes none',
         'retrorecomp/neogeo.py': "reads the Neo Geo's cartridge files",
-        'retrorecomp/systems/specs.py': 'the declared shape of a profile (types only)',
+        'retrorecomp/systems/specs.py': TYPES,
         'retrorecomp/x68000_media.py': 'packs the disks of an export',
         'tools/x68000_reference.py': 'fetches the pinned sources (their revision is in the key) and packs the export',
         'tools/x68000_state_hardware.py': 'quick states',
@@ -82,6 +85,18 @@ OUTSIDE = {
         'native/retro_console16.h': HOST, 'native/runtime_*.h': HOST, 'native/snes_timing.h': HOST,
         'retrorecomp/disc_pack.py': HOST, 'retrorecomp/gun16_runtime.py': DEVICE, 'retrorecomp/guns16.py': DEVICE,
         'retrorecomp/z80_boards.py': "the sound Z80, which has no path in the key's section",
+    },
+    'atarist': COMMON | {
+        'native/atarist_machine/atarist_snapshot.h': HOST, 'native/display_settings.h': HOST, 'native/embedded_resources.h': HOST,
+        'native/hostkit/*': HOST, 'native/platform_io.h': HOST, 'native/retro_menu.h': HOST, 'native/runtime_*.h': HOST,
+        'retrorecomp/atarist_hatari_rollback.py': "a match's snapshots",
+        'retrorecomp/m68000.py': MNEMONICS, 'retrorecomp/m68000_state_rules.py': RECOMPILER, 'retrorecomp/neogeo_codegen.py': RECOMPILER,
+        'retrorecomp/systems/specs.py': TYPES,
+    },
+    'amiga': COMMON | {
+        'retrorecomp/m68000.py': RECOMPILER, 'retrorecomp/m68000_state_rules.py': RECOMPILER, 'retrorecomp/neogeo_codegen.py': RECOMPILER,
+        'retrorecomp/m68k_media_knowledge.py': 'reads the records; its table of lengths is pinned by tests/test_amiga_knowledge.py',
+        'retrorecomp/systems/specs.py': TYPES,
     },
 }
 
