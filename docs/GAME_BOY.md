@@ -120,7 +120,7 @@ Adaptations we carry on the generated project:
   repository, one per machine (`native/gb_pgo_dmg.profdata` with its record `native/gb_pgo_dmg.json`; the Color has its own), recorded by
   `tools/gameboy_pgo_profile.py record` on three real games run on a route that is not the check route. The converter applies it only with its own clang (llvm-mingw) of the version recorded, and when what those files are built from (the files and every file they include,
   the library's CMake sources and definitions; line endings do not count) hashes to the value in the record. It copies the profile into the project and says so in the conversion log
-  (`Game Boy runtime profile: ...`) and in the report (`runtime_profile`); otherwise the build is the plain one and the log says why. With another compiler (Visual Studio, a Linux
+  (`Game Boy runtime profile: ...`) and in the report (`runtime_profile`); otherwise the build is the plain one: the log warns when it builds and again at the end, the report keeps the reason, and `tools/release_check.py` fails on it. `tests/test_gameboy_pgo.py` makes a project from an authored program with the pinned engine and fails when its digest is not the recorded one (it is skipped where the engine is not built). With another compiler (Visual Studio, a Linux
   distribution's GCC) there is no profile and the log says nothing: the speed measure is Windows and llvm-mingw only. One link option keeps two builds of the same inputs byte for byte equal. It changes the layout and inlining of the same C,
   not what the machine computes: `tools/gameboy_pgo_profile.py check` (which fails if the two executables are the same file, and treats a profile that no longer matches a function as an error) compares, on every kept change, the picture, the sound and the machine state of each frame
   and the interpreter fallback counted over the run, with and without the profile (identical on the games it was checked on). It is a speed measure only, not a fidelity measure.
@@ -519,6 +519,26 @@ say nothing about a game.
 The same two suites were run again on 4 December 2026 (tree `4b717435`, 1.12.1, engine `9150f87d`, the same archives), converted
 like a player's game and run with no window: 144 of 152 again, test for test. Mooneye passes 94 of 94; blargg passes 50 of 58, with
 the same six failures and two runs without a verdict, for the same causes.
+
+#### Run again on 21 December 2026, with the LY=LYC interrupt on time (1.15.7)
+
+Two changes of 1.15.7 move the LY=LYC interrupt of a visible line from dot 80 (when the picture unit starts drawing) to dot 4, as on the console: the picture unit now
+requests it when it shows the match in STAT (`adapt_lyc_interrupt` in `retrorecomp/gameboy_hardware.py`), and a halted CPU no longer skips from dot 0 to dot 80 of
+the line in one step (`adapt_halt_line_start` in `retrorecomp/gameboy_runtime.py`; the Game Boy only, the Color does not take that path). The picture test `dmg-acid2`,
+which changes registers from that interrupt in the middle of the picture, had 32 pixels in the wrong shade; it is now equal to its reference (0 differ, frames 30 and 60).
+The two suites, run again with both changes (engine `9150f87d`, the same archives): 144 of 152, test for test as on 4 December.
+
+`tools/gameboy_halt_selftest.py` proves something else: that the halted fast-forward, which jumps over the dots where nothing can happen, changes nothing. It builds the
+runtime twice, as the converter makes it and as the exact reference (a halted CPU steps four cycles at a time in every mode), and compares the whole state after each of
+66,843 slices (48 authored scenarios, 6 frames each): no difference, with 165,812 long steps in the first build and none in the reference. Until 22 December 2026 its
+reference kept the jumps of the other modes and only lacked the one of mode 3, so it could not see `adapt_halt_line_start`.
+
+The dot itself is pinned by authored checks, without a test ROM: in both builds of that self-test and, for the Color at both speeds, in `tools/gameboy_color_selftest.py`, the
+interrupt is requested in mode 2 at dot 4 of the line, once a frame, and the CPU waiting in HALT is awake at its next step. They fail when either change is taken out.
+
+**Only the visible lines (0 to 143) moved.** On the lines of vertical blank (144 to 153) the runtime still shows LY=LYC and requests the interrupt at dot 0. For line 153 the console
+does otherwise: the test ROMs gbmicrotest (`line_153_lyc*`) and wilbertpol (`ly_lyc_153-GS`) expect LY=LYC with 153 for one M-cycle from dot 4, and with 0 from dot 12. For lines 144
+to 152 no test ROM we ran decides. Not corrected; found on 22 December 2026. On the visible lines too, gbmicrotest still counts the interrupt one M-cycle late (`int_lyc_*`; 20 before 1.15.7).
 
 ### Letters missing in a menu of Final Fantasy Legend II
 

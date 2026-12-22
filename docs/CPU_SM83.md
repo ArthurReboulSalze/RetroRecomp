@@ -26,8 +26,8 @@ sound and cartridge hardware of the machine are on [GAME_BOY.md](GAME_BOY.md).
 | Game Boy Color (supported since 1.10.0) | Main and only CPU | the same, or twice that in double speed | [GAME_BOY_COLOR.md](GAME_BOY_COLOR.md) |
 
 The Game Boy profile rejects Game Boy Color-only cartridges (header flag `$C0`), which go to the Game Boy Color profile; a
-`.gb` cartridge that also runs on the DMG is converted as a DMG game. No other machine of the project has an SM83. STOP and
-double speed, the Color's, are not covered by the vectors below. In the machine profile the CPU is declared as
+`.gb` cartridge that also runs on the DMG is converted as a DMG game. No other machine of the project has an SM83. STOP's speed
+switch and double speed, the Color's, are not covered by the vectors below; what is known of them is at the end of [section 6](#6-tests-and-vectors). In the machine profile the CPU is declared as
 `Cpu("sm83", "main", "cycles")`: the interpreter counters are in clock cycles at 4.194304 MHz (a `NOP` is 4 cycles).
 The frame constant is in `native/hostkit/adapters/rrhk_gb.inc`.
 
@@ -214,6 +214,11 @@ goes 0, 1 (`EI` just ran), 2, then IME, promoted at the start of each tick, befo
 The one-instruction RAM executor matches all 51,654 vectors it takes; the RAM dispatch, which tries the store helper, the upstream stub and then
 the executor, matches all 58,153 it takes and leaves 638 to an interpreter session: `STOP`, `HALT` and the eight `RST`, the documented limit of the
 executors. A vector whose final value is altered by one is caught on all three paths. The undocumented opcodes are not in the corpus.
+
+**On the Game Boy Color's build (21 December 2026).** `--model cgb` runs the same vectors against the runtime with every Color replacement applied: the
+same numbers on the three paths. For double speed, blargg `interrupt_time` (public test ROM, not in the repository) switches speed and times interrupts in
+both: its picture equals the suite's Color reference. The AGE speed-switch and double-speed tests (nine, revisions CGB B/C/E) all fail: the timing around
+`STOP`'s speed switch (DIV, TIMA, sound channel 2, STAT mode, the prefetch) is not the console's, and nothing claims it.
 
 ## 7. Deep dives
 

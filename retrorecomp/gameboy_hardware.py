@@ -34,13 +34,27 @@ def adapt_hardware(project: Path, model: str = 'dmg') -> None:
         source = adapt_color_audio(source)
     path.write_text(source, encoding='utf-8')
     ppu = project / 'runtime/src/ppu.c'
-    ppu_source = adapt_ppu_object_spans(ppu.read_text(encoding='utf-8'))
+    ppu_source = adapt_lyc_interrupt(adapt_ppu_object_spans(ppu.read_text(encoding='utf-8')))
     if model == 'cgb':
         from .gameboy_color_hardware import adapt_color_cpu, adapt_color_ppu
         ppu_source = adapt_color_ppu(ppu_source)
         cpu = project / 'runtime/src/gbrt.c'
         cpu.write_text(adapt_color_cpu(cpu.read_text(encoding='utf-8')), encoding='utf-8')
     ppu.write_text(ppu_source, encoding='utf-8')
+
+
+def adapt_lyc_interrupt(source: str) -> str:
+    """The STAT interrupt of LY=LYC is requested when the equality shows in STAT, four dots into a visible line, not 76 dots later when the picture
+    transfer starts. The pinned runtime sets the STAT bit at dot 4 without looking at the interrupt line, so the next check (mode 2 to mode 3) raised
+    it. A program that changes LCDC from that interrupt, as the test pictures cgb-acid2 and dmg-acid2 do on rows 88 and 128 (object size, tile data
+    and map), wrote after the row's objects and tiles were taken: 40 pixels differed from the reference picture on the Color, 32 on the Game Boy
+    (where the halted fast-forward also stepped over dot 4: gameboy_runtime.adapt_halt_line_start); with both fixes 0 differ on each."""
+    return replace_once(source,
+        '                    if (ppu->mode_cycles == 4u) {\n                        ppu->visible_mode = PPU_MODE_OAM;\n                        update_stat(ppu, ctx);\n'
+        '                        break;\n',
+        '                    if (ppu->mode_cycles == 4u) {\n                        ppu->visible_mode = PPU_MODE_OAM;\n                        update_stat(ppu, ctx);\n'
+        '                        check_stat_interrupt(ppu, ctx, "lyc-visible");   /* retrorecomp/gameboy_hardware.adapt_lyc_interrupt */\n'
+        '                        break;\n')
 
 
 def adapt_ppu_object_spans(source: str) -> str:
