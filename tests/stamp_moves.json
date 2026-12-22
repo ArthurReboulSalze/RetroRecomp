@@ -301,6 +301,17 @@
    ],
    "why": "The 1541 drive's own 6502 runs on generated code instead of the core's interpreter and is counted as a second processor of the machine, with its own table of shapes; the 6510's interrupt entries are generated too; the frames, the sound, the drive's memory and the format of the states are the same.",
    "change": "docs/UPGRADES.md#commodore-64-the-disk-drives-own-processor-on-generated-code-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "atarist"
+   ],
+   "roles": [
+    "host"
+   ],
+   "why": "The player follows the machine's own picture rate once it has held ten frames: read before the first frame it was the 60 Hz of the reset, so a 50 Hz game was locked to a 60 Hz screen, 20 % too fast, and its sound piled up in the queue.",
+   "change": "docs/UPGRADES.md#atari-st-a-50-hz-game-is-no-longer-locked-to-a-60-hz-screen-1157"
   }
  ]
 }
