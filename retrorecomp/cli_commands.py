@@ -548,9 +548,10 @@ def place_folder_icons(args, games) -> None:
         return
     from . import folder_icons
     try:
-        for game in games:
-            if game.get('status') in ('success', 'current') and game.get('executable') and game.get('system'):
-                folder_icons.after_conversion(game['executable'], game['system'])
+        pairs = [(game['executable'], game['system']) for game in games
+                 if game.get('status') in ('success', 'current') and game.get('executable') and game.get('system')]
+        # once for every distinct folder, not once a game; the player's « online covers » choice and `--no-online-cover` rule the network
+        folder_icons.after_conversions(pairs, online=folder_icons.online() and not getattr(args, 'no_online_cover', False))
     except Exception:  # noqa: BLE001 - an icon is never worth a conversion
         pass
 
@@ -561,12 +562,13 @@ def cmd_folder_icons(args) -> int:
     from . import folder_icons
     from .paths import load_preferences, preferences_set, preferred_games_root, update_preferences
     preferences = load_preferences()
-    root = Path(args.output) if args.output else preferred_games_root(preferences)[0]
+    root = Path(os.path.abspath(args.output)) if args.output else preferred_games_root(preferences)[0]
     report = None
     try:
         if args.state in ('on', 'off'):
             update_preferences(preferences_set({folder_icons.PREFERENCE: args.state == 'on'}))
-            report = folder_icons.apply(root) if args.state == 'on' else folder_icons.remove(root)
+            report = (folder_icons.apply(root, online=folder_icons.online(preferences) and not args.no_online_cover) if args.state == 'on'
+                      else folder_icons.remove(root))
     except OSError as error:
         return cli.fail(args, 'folder-icons', cli.FAILED, f'the option cannot be saved: {error}')
     state = 'on' if (args.state == 'on' or (args.state is None and folder_icons.enabled(preferences))) else 'off'

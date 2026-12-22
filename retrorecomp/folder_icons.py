@@ -12,10 +12,16 @@ an interface module (stamp_inputs.INTERFACE_MODULES) that no host, build or game
 * Linux, best effort: KDE's `.directory` (`Icon=` with an absolute path, so that icon does not follow a moved folder) and, where
   `gio` answers, `metadata::custom-icon` (stored in the user's profile, never in the folder). Read in the desktops' trackers and
   never run on a real desktop by the authors. Nothing for Xfce.
-* Only the folders Retro-Recomp made: the games folder, when it holds a machine's folder, and a direct child named like a machine's
-  export folder that holds an export. A `desktop.ini` or a `.directory` that is not exactly ours is left as it is, and that folder
-  gets nothing. Switching the option off removes ours (the file, the picture, the mark) and nothing else.
-* Never an error for the caller: a folder that cannot be written stops the pass, quietly (`Report.stopped`)."""
+* Only the folders Retro-Recomp made: the games folder (the configured one, never a drive's or a share's root itself) and a direct
+  child named like a machine's export folder that holds an export of ours (its settings, its reports, or an executable with the
+  converter's identity record). A link (a junction, a symbolic link) is never followed or written through. A `desktop.ini` or a
+  `.directory` that is not ours, a folder that was already SYSTEM, a gio icon that is not ours: left as it is, and that folder gets
+  nothing. Switching the option off removes ours (the file, the picture, the mark) and nothing else, folder by folder, whatever
+  one of them refuses.
+* Linux writes only where the desktop is one we know: `.directory` on KDE, gio's metadata on the GNOME family.
+* One pass at a time (a lock) and every pass checks a generation number before each folder: « off » stops a pass in flight.
+* Never an error for the caller: a folder that cannot be written stops the pass, quietly (`Report.stopped`); the machine
+  pictures follow the player's « online covers » choice (a picture not cached is then simply not drawn)."""
 from __future__ import annotations
 
 import hashlib
@@ -25,6 +31,7 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
 from dataclasses import dataclass, field
 from io import BytesIO
 
@@ -39,6 +46,9 @@ _WINDOWS_PICTURE = re.compile(r'folder-[0-9a-f]{8}\.ico')
 _LINUX_PICTURE = re.compile(r'folder-[0-9a-f]{8}\.png')
 _WINDOWS_LINES = ('[.ShellClassInfo]', 'IconResource=datas\\folder-')
 _DIRECTORY_MARK = '# Retro-Recomp folder icon'
+_DIRECTORY_ICON = re.compile(r'Icon=(?:.*[\\/])?datas[\\/]folder-[0-9a-f]{8}\.png')
+GIO_DESKTOPS = frozenset({'gnome', 'unity', 'budgie', 'cinnamon', 'x-cinnamon', 'mate', 'pantheon', 'ubuntu', 'zorin', 'pop'})
+MAX_EXECUTABLES = 20            # how many executables of a folder are looked at for the converter's identity record
 FILE_ATTRIBUTE_HIDDEN, FILE_ATTRIBUTE_SYSTEM = 0x2, 0x4
 
 
@@ -49,12 +59,13 @@ class Report:
     current: list = field(default_factory=list)      # already had ours
     foreign: list = field(default_factory=list)      # has a desktop.ini or .directory that is not ours: left as it is
     removed: list = field(default_factory=list)      # ours taken away
+    failed: list = field(default_factory=list)       # (folder, error) of the folders « off » could not clean: tried again by the next « off »
     waiting: list = field(default_factory=list)      # no picture yet (offline): a later pass
     stopped: tuple | None = None                     # (folder, the error) of the folder that stopped the pass
 
     def summary(self) -> dict:
         return {'marked': len(self.marked), 'current': len(self.current), 'foreign': len(self.foreign),
-                'removed': len(self.removed), 'waiting': len(self.waiting),
+                'removed': len(self.removed), 'waiting': len(self.waiting), 'failed': len(self.failed),
                 'stopped': [str(self.stopped[0]), self.stopped[1]] if self.stopped else None}
 
 
@@ -79,6 +90,62 @@ def _platform(platform: str | None) -> str:
     return 'windows' if (platform or sys.platform).startswith(('win', 'cygwin')) else 'linux'
 
 
+def online(preferences: dict | None = None) -> bool:
+    """Whether the machines' pictures may be fetched: the player's « online covers » choice, as every cover path reads it."""
+    if preferences is None:
+        from .paths import load_preferences
+        preferences = load_preferences()
+    return preferences.get('online_cover', True) is not False
+
+
+# One pass at a time, and a pass in flight is stopped by `stop_passes()` (the generation it started with is no longer the current
+# one): « off » and every change of the option or of the games folder call it first.
+_LOCK = threading.Lock()
+_GENERATION = [0]
+_SAID: set[str] = set()
+_SAID_LOCK = threading.Lock()
+
+
+def generation() -> int:
+    return _GENERATION[0]
+
+
+def stop_passes() -> None:
+    _GENERATION[0] += 1
+
+
+def to_say(report: Report | None) -> tuple[str, str] | None:
+    """(folder, error) of the one log line a pass that stopped deserves, once a process and folder (500 games, one line)."""
+    if report is None:
+        return None
+    problem = report.stopped or (report.failed[0] if report.failed else None)
+    if not problem:
+        return None
+    with _SAID_LOCK:
+        if str(problem[0]) in _SAID:
+            return None
+        _SAID.add(str(problem[0]))
+    return str(problem[0]), problem[1]
+
+
+def _is_top(root: Path) -> bool:
+    """A drive's root or a share's root (pathlib sees it as its own parent): never marked itself, its machine folders are."""
+    return root.parent == root
+
+
+def _linked(path: Path) -> bool:
+    from .compiled_games import linked
+    return linked(path)
+
+
+def _writable_here(folder: Path, own: bool) -> bool:
+    """Our files go only into the folder itself: not through a link, and not into a `datas` that is one (`own`: the games folder
+    itself may be the player's link, its `datas` may not)."""
+    if not own and _linked(folder):
+        return False
+    return not (os.path.lexists(folder / DATA) and _linked(folder / DATA))
+
+
 # ---- which folders ---------------------------------------------------------------------------------------------------------
 
 def _machine_names() -> dict[str, str]:
@@ -93,25 +160,35 @@ def _machine_names() -> dict[str, str]:
 
 
 def _holds_an_export(folder: Path) -> bool:
-    """The folder holds something Retro-Recomp made: its settings or reports under `datas`, or an executable."""
+    """The folder holds an export of ours: its settings or reports under `datas`, or an executable the converter recognises as its
+    own (its identity record). An emulator's folder that happens to carry a machine's name is none."""
     if (folder / DATA / 'Retro-Recomp.ini').is_file() or (folder / DATA / 'reports').is_dir():
         return True
     try:
+        from . import export_identity
+        looked = 0
         with os.scandir(folder) as entries:
-            return any(entry.is_file() and entry.name.casefold().endswith('.exe') for entry in entries)
+            for entry in entries:
+                if entry.is_file() and entry.name.casefold().endswith('.exe'):
+                    looked += 1
+                    if export_identity.read(entry.path) is not None:
+                        return True
+                    if looked >= MAX_EXECUTABLES:
+                        break
     except OSError:
-        return False
+        pass
+    return False
 
 
 def machine_folders(root: Path) -> list[tuple[Path, str]]:
-    """The machine folders directly under a games folder, each with the machine whose picture it takes."""
+    """The machine folders directly under a games folder (links left out), each with the machine whose picture it takes."""
     names, found = _machine_names(), []
     try:
         with os.scandir(root) as entries:
             children = sorted(entries, key=lambda entry: entry.name.casefold())
         for entry in children:
             system = names.get(entry.name.casefold())
-            if system and entry.is_dir(follow_symlinks=False) and _holds_an_export(Path(entry.path)):
+            if system and entry.is_dir(follow_symlinks=False) and not _linked(Path(entry.path)) and _holds_an_export(Path(entry.path)):
                 found.append((Path(entry.path), system))
     except OSError:
         pass
@@ -119,8 +196,17 @@ def machine_folders(root: Path) -> list[tuple[Path, str]]:
 
 
 def is_games_folder(root: Path) -> bool:
-    """The games folder: not a drive's root, and it holds at least one machine's folder."""
-    return root.parent != root and root.is_dir() and bool(machine_folders(root))
+    """The games folder: it holds at least one machine's folder."""
+    return root.is_dir() and bool(machine_folders(root))
+
+
+def _same_folder(first: Path, second: Path) -> bool:
+    return os.path.normcase(os.path.abspath(first)) == os.path.normcase(os.path.abspath(second))
+
+
+def _configured_root(preferences: dict | None) -> Path:
+    from .paths import load_preferences, preferred_games_root
+    return preferred_games_root(load_preferences() if preferences is None else preferences)[0]
 
 
 def machine_folder_of(executable: Path, system: str) -> Path | None:
@@ -186,14 +272,19 @@ def _attributes(path: Path, add: int = 0, remove: int = 0) -> None:
         raise OSError(f'attributes of {path}')
 
 
-def _has_system_mark(path: Path) -> bool:
+def _is_system(path: Path) -> bool:
+    """The SYSTEM attribute is set (Windows only: False elsewhere)."""
     if sys.platform != 'win32':
-        return True
+        return False
     import ctypes
     kernel = ctypes.WinDLL('kernel32', use_last_error=True)
     kernel.GetFileAttributesW.restype = ctypes.c_uint32
     value = kernel.GetFileAttributesW(str(path))
     return value != 0xFFFFFFFF and bool(value & FILE_ATTRIBUTE_SYSTEM)
+
+
+def _has_system_mark(path: Path) -> bool:
+    return _is_system(path) or sys.platform != 'win32'
 
 
 def _tell_the_shell(folder: Path) -> None:
@@ -239,9 +330,9 @@ def _windows_state(folder: Path) -> tuple[str, str | None]:
 
 
 def _write(path: Path, data: bytes) -> None:
-    temporary = path.with_name(path.name + '.tmp')
-    temporary.write_bytes(data)
-    os.replace(temporary, path)
+    """Atomic, under a unique temporary name beside the target (the writer of gamelist.xml: a player's own `<name>.tmp` is never ours)."""
+    from .gamelist_xml import atomic_write
+    atomic_write(path, data)
 
 
 def _drop_old_pictures(folder: Path, pattern: re.Pattern, keep: str | None) -> None:
@@ -249,22 +340,23 @@ def _drop_old_pictures(folder: Path, pattern: re.Pattern, keep: str | None) -> N
         for entry in os.scandir(folder / DATA):
             if pattern.fullmatch(entry.name) and entry.name != keep:
                 Path(entry.path).unlink(missing_ok=True)
+        if keep is None:
+            os.rmdir(folder / DATA)         # the `datas` we made, once nothing else is in it (a `datas` with files stays)
     except OSError:
         pass
 
 
 def _mark_windows(folder: Path, picture: bytes, kind: str) -> str:
-    ico = _ico(picture) if kind == 'png' else picture
     name = f'folder-{_digest(picture)}.ico'
     state, current = _windows_state(folder)
-    if state == 'foreign':
+    if state == 'foreign' or (state == 'none' and _is_system(folder)):      # not ours: another desktop.ini, or SYSTEM before us
         return 'foreign'
     icon = folder / DATA / name
     if state == 'ours' and current == name and icon.is_file() and _has_system_mark(folder):
         return 'current'
     (folder / DATA).mkdir(exist_ok=True)
-    if not icon.is_file() or icon.stat().st_size != len(ico):
-        _write(icon, ico)
+    if not icon.is_file():
+        _write(icon, _ico(picture) if kind == 'png' else picture)
     ini = folder / 'desktop.ini'
     if ini.exists():
         _attributes(ini, remove=FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM)
@@ -277,14 +369,16 @@ def _mark_windows(folder: Path, picture: bytes, kind: str) -> str:
 
 
 def _unmark_windows(folder: Path) -> bool:
+    """Ours away; the order matters: the mark first and our desktop.ini last, so that a step that fails leaves a folder the next
+    « off » still recognises as ours."""
     state, _ = _windows_state(folder)
     if state != 'ours':
         return False
     ini = folder / 'desktop.ini'
+    _attributes(folder, remove=FILE_ATTRIBUTE_SYSTEM)
+    _drop_old_pictures(folder, _WINDOWS_PICTURE, None)
     _attributes(ini, remove=FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM)
     ini.unlink(missing_ok=True)
-    _drop_old_pictures(folder, _WINDOWS_PICTURE, None)
-    _attributes(folder, remove=FILE_ATTRIBUTE_SYSTEM)
     _tell_the_shell(folder)
     return True
 
@@ -307,7 +401,7 @@ def _gio_value(folder: Path) -> str | None:
         return None
     for line in answer.stdout.splitlines():
         if line.strip().startswith('metadata::custom-icon:'):
-            return line.split(':', 2)[2].strip()
+            return line.split(': ', 1)[1].strip() if ': ' in line else None
     return None
 
 
@@ -318,46 +412,110 @@ def _our_uri(value: str | None, folder: Path) -> bool:
     return value.startswith(prefix) and bool(_LINUX_PICTURE.fullmatch(value[len(prefix):]))
 
 
-def _directory_text(folder: Path, name: str) -> str:
-    return f'{_DIRECTORY_MARK}\n[Desktop Entry]\nIcon={folder / DATA / name}\n'
+def _desktops() -> set[str]:
+    return {token.strip().casefold() for token in os.environ.get('XDG_CURRENT_DESKTOP', '').split(':') if token.strip()}
+
+
+def _writes_directory() -> bool:
+    return 'kde' in _desktops()
+
+
+def _writes_gio() -> bool:
+    return bool(_desktops() & GIO_DESKTOPS)
+
+
+def _directory_lines(folder: Path) -> list[str] | None:
+    text = _read_text(folder / '.directory')
+    return None if text is None else text.replace('\r\n', '\n').split('\n')
+
+
+def _directory_ours(lines: list[str] | None) -> tuple[int, int, int] | None:
+    """(the marker's line, the `[Desktop Entry]` line, our `Icon=` line) when the file is ours: our marker, and an `Icon=` of the
+    shape we write in that section. What the player added around them is theirs."""
+    if lines is None:
+        return None
+    stripped = [line.strip() for line in lines]
+    if _DIRECTORY_MARK not in stripped or '[Desktop Entry]' not in stripped:
+        return None
+    header = stripped.index('[Desktop Entry]')
+    for index in range(header + 1, len(stripped)):
+        if stripped[index].startswith('['):
+            break
+        if _DIRECTORY_ICON.fullmatch(stripped[index]):
+            return stripped.index(_DIRECTORY_MARK), header, index
+    return None
 
 
 def _directory_state(folder: Path) -> str:
-    path = folder / '.directory'
-    if not path.exists():
+    if not (folder / '.directory').exists():
         return 'none'
-    text = _read_text(path)
-    return 'ours' if text is not None and text.startswith(_DIRECTORY_MARK + '\n') else 'foreign'
+    return 'ours' if _directory_ours(_directory_lines(folder)) else 'foreign'
+
+
+def _directory_write(folder: Path, name: str) -> bool:
+    """Our `.directory`: written fresh, or only our `Icon=` line changed in a file that is ours. True when something was written."""
+    wanted = f'Icon={folder / DATA / name}'
+    lines = _directory_lines(folder)
+    found = _directory_ours(lines)
+    if found is None:
+        _write(folder / '.directory', f'{_DIRECTORY_MARK}\n[Desktop Entry]\n{wanted}\n'.encode('utf-8'))
+        return True
+    if lines[found[2]].strip() == wanted:
+        return False
+    lines[found[2]] = wanted
+    _write(folder / '.directory', '\n'.join(lines).encode('utf-8'))
+    return True
+
+
+def _directory_remove(folder: Path) -> bool:
+    """Our two lines away (and the section's header when nothing else is in it); the file goes only when nothing else is left."""
+    lines = _directory_lines(folder)
+    found = _directory_ours(lines)
+    if found is None:
+        return False
+    marker, header, icon = found
+    keep = [line for index, line in enumerate(lines) if index not in (marker, icon)]
+    header -= int(marker < header)
+    end = next((i for i in range(header + 1, len(keep)) if keep[i].strip().startswith('[')), len(keep))
+    if not any(line.strip() for line in keep[header + 1:end]):
+        del keep[header:end]
+    if any(line.strip() for line in keep):
+        _write(folder / '.directory', '\n'.join(keep).encode('utf-8'))
+    else:
+        (folder / '.directory').unlink(missing_ok=True)
+    return True
 
 
 def _mark_linux(folder: Path, picture: bytes) -> str:
     name = f'folder-{_digest(picture)}.png'
-    directory = _directory_state(folder)
     target = folder / DATA / name
-    value = _gio_value(folder)
-    gio_free = value is None or _our_uri(value, folder)
-    if directory == 'foreign' and not gio_free:
+    use_directory, use_gio = _writes_directory(), _writes_gio()
+    directory = _directory_state(folder) if use_directory else 'foreign'
+    value = _gio_value(folder) if use_gio else None
+    by_directory = use_directory and directory != 'foreign'
+    by_gio = use_gio and (value is None or _our_uri(value, folder))
+    if not by_directory and not by_gio:
         return 'foreign'
-    if (directory == 'ours' and (folder / '.directory').read_text(encoding='utf-8') == _directory_text(folder, name)
-            and target.is_file() and (value is None or value == target.as_uri())):
+    lines = _directory_lines(folder) if directory == 'ours' else None
+    found = _directory_ours(lines)
+    directory_current = (not by_directory) or (found is not None and lines[found[2]].strip() == f'Icon={target}')
+    gio_current = (not by_gio) or value == target.as_uri() or shutil.which('gio') is None
+    if target.is_file() and directory_current and gio_current:
         return 'current'
     (folder / DATA).mkdir(exist_ok=True)
     if not target.is_file():
         _write(target, picture)
-    if directory != 'foreign':
-        _write(folder / '.directory', _directory_text(folder, name).encode('utf-8'))
-    if gio_free:
+    if by_directory:
+        _directory_write(folder, name)
+    if by_gio:
         _gio('set', '-t', 'string', '--', str(folder), 'metadata::custom-icon', target.as_uri())
     _drop_old_pictures(folder, _LINUX_PICTURE, name)
     return 'marked'
 
 
 def _unmark_linux(folder: Path) -> bool:
-    removed = False
-    if _directory_state(folder) == 'ours':
-        (folder / '.directory').unlink(missing_ok=True)
-        removed = True
-    if _our_uri(_gio_value(folder), folder):
+    removed = _directory_remove(folder)
+    if _writes_gio() and _our_uri(_gio_value(folder), folder):
         _gio('set', '-t', 'unset', '--', str(folder), 'metadata::custom-icon')
         removed = True
     if removed:
@@ -375,83 +533,121 @@ def _folder_picture(folder: Path, system: str | None, system_kind: str, online: 
     return _machine_picture(system, online), 'png'
 
 
-def mark_folder(folder: Path, system: str | None = None, *, online: bool = True, platform: str | None = None,
+def mark_folder(folder: Path, system: str | None = None, *, online: bool, platform: str | None = None,
                 report: Report | None = None) -> str:
     """Give one folder its icon (`system`: the machine whose picture it takes; None: the games folder, Retro-Recomp's). Returns
-    'marked', 'current', 'foreign' or 'waiting' (no picture yet); an OSError is the caller's to stop on."""
+    'marked', 'current', 'foreign' (not ours to touch, or a link) or 'waiting' (no picture yet); an OSError is the caller's to stop on."""
     kind = _platform(platform)
-    picture, form = _folder_picture(folder, system, kind, online)
-    if picture is None:
-        outcome = 'waiting'
-    elif kind == 'windows':
-        outcome = _mark_windows(folder, picture, form)
+    if not _writable_here(folder, own=system is None):
+        outcome = 'foreign'
     else:
-        outcome = _mark_linux(folder, picture)
+        picture, form = _folder_picture(folder, system, kind, online)
+        if picture is None:
+            outcome = 'waiting'
+        elif kind == 'windows':
+            outcome = _mark_windows(folder, picture, form)
+        else:
+            outcome = _mark_linux(folder, picture)
     if report is not None:
         {'marked': report.marked, 'current': report.current, 'foreign': report.foreign,
          'waiting': report.waiting}[outcome].append(folder)
     return outcome
 
 
-def apply(root: Path, *, online: bool = True, platform: str | None = None) -> Report:
-    """Mark the games folder and every machine folder under it; the pass stops at the first folder that raises."""
-    report = Report()
-    root = Path(root)
-    try:
-        if _protected(root) or not is_games_folder(root):
-            return report
-        targets = [(root, None), *machine_folders(root)]
+def _nothing_to_do(kind: str) -> bool:
+    """Linux where the desktop is none we know (Xfce, a server): nothing is written."""
+    return kind == 'linux' and not (_writes_directory() or _writes_gio())
+
+
+def _mark_all(targets, *, online: bool, platform: str | None, report: Report, mine: int) -> None:
+    with _LOCK:
         for folder, system in targets:
+            if _GENERATION[0] != mine:
+                break
             try:
                 mark_folder(folder, system, online=online, platform=platform, report=report)
             except Exception as error:  # noqa: BLE001 - the first folder that cannot be written ends the pass
                 report.stopped = (folder, f'{type(error).__name__}: {error}')
                 break
+
+
+def apply(root: Path, *, online: bool, platform: str | None = None, generation: int | None = None) -> Report:
+    """Mark the machine folders under the games folder, then the games folder itself (a refusal there denies nothing else); the
+    pass stops at the first folder that raises, and when `stop_passes()` was called since `generation`."""
+    report = Report()
+    root = Path(root)
+    mine = _GENERATION[0] if generation is None else generation
+    try:
+        if _protected(root) or _nothing_to_do(_platform(platform)) or not is_games_folder(root):
+            return report
+        targets = machine_folders(root) + ([] if _is_top(root) else [(root, None)])
+        _mark_all(targets, online=online, platform=platform, report=report, mine=mine)
     except Exception as error:  # noqa: BLE001
         report.stopped = (root, f'{type(error).__name__}: {error}')
     return report
 
 
-def remove(root: Path, *, platform: str | None = None) -> Report:
-    """Take ours away from the games folder and its machine folders, and nothing else."""
+def remove(root: Path, *, platform: str | None = None, generation: int | None = None) -> Report:
+    """Take ours away from the games folder and its machine folders, and nothing else. A folder that refuses is reported
+    (`failed`) and the others are still cleaned; the next « off » tries it again."""
     report = Report()
     root = Path(root)
     kind = _platform(platform)
+    mine = _GENERATION[0] if generation is None else generation
     try:
-        if _protected(root) or not root.is_dir() or root.parent == root:
+        if _protected(root) or not root.is_dir():
             return report
         names = _machine_names()
-        folders = [root]
         with os.scandir(root) as entries:
-            folders += [Path(entry.path) for entry in sorted(entries, key=lambda e: e.name.casefold())
-                        if entry.is_dir(follow_symlinks=False) and entry.name.casefold() in names]
-        for folder in folders:
-            try:
-                if (_unmark_windows(folder) if kind == 'windows' else _unmark_linux(folder)):
-                    report.removed.append(folder)
-            except Exception as error:  # noqa: BLE001
-                report.stopped = (folder, f'{type(error).__name__}: {error}')
-                break
+            folders = [Path(entry.path) for entry in sorted(entries, key=lambda e: e.name.casefold())
+                       if entry.is_dir(follow_symlinks=False) and entry.name.casefold() in names and not _linked(Path(entry.path))]
+        if not _is_top(root):
+            folders.append(root)
+        with _LOCK:
+            for folder in folders:
+                if _GENERATION[0] != mine:
+                    break
+                try:
+                    if (_unmark_windows(folder) if kind == 'windows' else _unmark_linux(folder)):
+                        report.removed.append(folder)
+                except Exception as error:  # noqa: BLE001
+                    report.failed.append((folder, f'{type(error).__name__}: {error}'))
+        if report.failed:
+            report.stopped = report.failed[0]
     except Exception as error:  # noqa: BLE001
         report.stopped = (root, f'{type(error).__name__}: {error}')
     return report
 
 
-def after_conversion(executable, system: str, *, online: bool = True, preferences: dict | None = None,
-                     platform: str | None = None) -> Report | None:
-    """After a game was made: its machine folder and the games folder above it take their icons (when the option is on). Never an
-    error for the conversion."""
+def after_conversions(games, *, online: bool, preferences: dict | None = None, platform: str | None = None,
+                      generation: int | None = None) -> Report | None:
+    """After games were made (`games`: (executable, system) pairs): each distinct machine folder, and the games folder above
+    them, once, take their icons (when the option is on). Only inside the configured games folder: a one-off `--output` is left
+    alone. Never an error for the conversion."""
     report = Report()
+    mine = _GENERATION[0] if generation is None else generation
+    root = Path('.')
     try:
-        if not enabled(preferences):
+        if not enabled(preferences) or _nothing_to_do(_platform(platform)):
             return None
-        folder = machine_folder_of(Path(executable), system)
-        if folder is None or _protected(folder):
-            return None
-        for target, machine in ((folder.parent, None), (folder, system)):
-            if machine is None and not is_games_folder(target):
+        root = _configured_root(preferences)
+        targets, seen = [], set()
+        for executable, system in games:
+            folder = machine_folder_of(Path(executable), system)
+            if folder is None or _protected(folder) or not _same_folder(folder.parent, root):
                 continue
-            mark_folder(target, machine, online=online, platform=platform, report=report)
+            if os.path.normcase(str(folder)) not in seen:
+                seen.add(os.path.normcase(str(folder)))
+                targets.append((folder, system))
+        if targets and not _is_top(root):
+            targets.append((root, None))
+        _mark_all(targets, online=online, platform=platform, report=report, mine=mine)
     except Exception as error:  # noqa: BLE001 - a folder icon is never worth a conversion
-        report.stopped = (Path(str(executable)), f'{type(error).__name__}: {error}')
+        report.stopped = (root, f'{type(error).__name__}: {error}')
     return report
+
+
+def after_conversion(executable, system: str, *, online: bool, preferences: dict | None = None,
+                     platform: str | None = None, generation: int | None = None) -> Report | None:
+    return after_conversions([(executable, system)], online=online, preferences=preferences, platform=platform,
+                             generation=generation)

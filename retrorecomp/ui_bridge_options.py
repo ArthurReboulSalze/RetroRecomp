@@ -302,21 +302,29 @@ class OptionsServices:
         from .paths import preferred_games_root
         on_before, on_after = folder_icons.enabled(before), folder_icons.enabled(after)
         root_before, root_after = preferred_games_root(before)[0], preferred_games_root(after)[0]
-        if on_after and (not on_before or root_before != root_after):
-            self.start_folder_icons(root_after, 'apply')
-        elif on_before and not on_after:
-            self.start_folder_icons(root_before, 'remove')
+        changed = on_before != on_after or (on_after and root_before != root_after)
+        if not changed:
+            return
+        folder_icons.stop_passes()             # a pass in flight (« on » while « off » is pressed) ends at its next folder
+        if on_before:                          # off, or another games folder: the old one is cleaned
+            self.start_folder_icons(root_before, 'remove', after)
+        if on_after:
+            self.start_folder_icons(root_after, 'apply', after)
 
-    def start_folder_icons(self, root, what='apply') -> None:
-        """A pass over the games folder in a daemon thread: one English log line when it stops on a folder, nothing else."""
+    def start_folder_icons(self, root, what='apply', preferences=None) -> None:
+        """A pass over the games folder in a daemon thread: one English log line, once a folder, when it stops on a folder."""
+        preferences = self.saved if preferences is None else preferences
+        online, generation = folder_icons.online(preferences), folder_icons.generation()
+
         def worker():
             try:
-                report = folder_icons.apply(root) if what == 'apply' else folder_icons.remove(root)
+                report = (folder_icons.apply(root, online=online, generation=generation) if what == 'apply'
+                          else folder_icons.remove(root, generation=generation))
             except Exception as error:  # noqa: BLE001 - a folder icon is never worth a failure
-                self.log_tr('folder_icons_stopped', folder=str(root), error=str(error))
-                return
-            if report.stopped:
-                self.log_tr('folder_icons_stopped', folder=str(report.stopped[0]), error=report.stopped[1])
+                report = folder_icons.Report(stopped=(root, str(error)))
+            said = folder_icons.to_say(report)
+            if said:
+                self.log_tr('folder_icons_stopped', folder=said[0], error=said[1])
         threading.Thread(target=worker, daemon=True, name='retro-recomp-folder-icons').start()
 
     # --- firmware ---------------------------------------------------------------------------------------------------------

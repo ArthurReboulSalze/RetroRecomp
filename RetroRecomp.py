@@ -516,6 +516,7 @@ def main() -> int:
     icons = sub.add_parser("folder-icons", parents=[common], help="Show Retro-Recomp's icons on the games folders in the file manager: on, off, or the state.")
     icons.add_argument("state", nargs="?", choices=("on", "off"), help="Save the option and apply it now; without it, say the option.")
     icons.add_argument("--output", type=Path, help="The games folder (default: the one of the options).")
+    icons.add_argument("--no-online-cover", action="store_true", help="Draw only the pictures already on this PC.")
     sync = sub.add_parser("sync", parents=[common], help="Sync with the shared base (the Knowledge menu's), then send when signed in.")
     sync.add_argument("--no-send", action="store_true", help="Update the base only.")
     profile = sub.add_parser("profile", parents=[common], help="A game's custom settings: enable, disable, reset or show.")

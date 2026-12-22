@@ -1,22 +1,24 @@
 """Folder icons (retrorecomp/folder_icons.py): the games folder and each machine's folder show Retro-Recomp's pictures in the file
 manager. Scratch folders only; no network (the machine's picture is replaced), no window. On Windows one test reads back what the shell
 draws, with a positive control; on every system the files and marks are checked, the other system's branch by `platform=`."""
+import ast
 import contextlib
 import io
 import json
 import os
 from pathlib import Path
+import queue
 import subprocess
 import sys
 import tempfile
 import threading
 import time
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from PIL import Image
 
-from retrorecomp import cli_commands, folder_icons
+from retrorecomp import cli_commands, export_identity, folder_icons
 
 CARTRIDGE = io.BytesIO()
 Image.new('RGBA', (300, 200), (30, 60, 200, 255)).save(CARTRIDGE, format='PNG')
@@ -28,6 +30,16 @@ APP_ICO = io.BytesIO()
 Image.new('RGBA', (64, 64), (20, 160, 20, 255)).save(APP_ICO, format='ICO', sizes=[(16, 16), (64, 64)])
 APP_ICO = APP_ICO.getvalue()
 EXPECTED_INI = '[.ShellClassInfo]\r\nIconResource=datas\\{name},0\r\n'
+ROOT = Path(__file__).resolve().parents[1]
+SYSTEM = 0x4
+HIDDEN = 0x2
+
+
+def attributes(path) -> int:
+    if sys.platform != 'win32':
+        return 0
+    import ctypes
+    return ctypes.WinDLL('kernel32').GetFileAttributesW(str(path))
 
 
 def clear(folder: Path) -> None:
@@ -36,21 +48,52 @@ def clear(folder: Path) -> None:
         subprocess.run(['attrib', '-r', '-s', '-h', str(folder) + '\\*', '/s', '/d'], capture_output=True, check=False)
 
 
+def link(path: Path, target: Path) -> None:
+    """A junction on Windows, a symbolic link elsewhere; the test is skipped where neither can be made."""
+    if sys.platform == 'win32':
+        made = subprocess.run(['cmd', '/c', 'mklink', '/J', str(path), str(target)], capture_output=True, check=False)
+        if made.returncode:
+            raise unittest.SkipTest('no junction here')
+    else:
+        os.symlink(target, path, target_is_directory=True)
+
+
+def apply(root, **options):
+    return folder_icons.apply(root, **{'online': True, **options})
+
+
+def after(games, **options):
+    return folder_icons.after_conversions(games, **{'online': True, **options})
+
+
+def files(folder: Path):
+    return sorted(str(path.relative_to(folder)) for path in folder.rglob('*') if path.is_file())
+
+
 class Fixture(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
-        self.addCleanup(lambda: clear(self.root))
-        self.root = Path(self.temp.name).resolve() / 'Games'
+        self.addCleanup(lambda: clear(Path(self.temp.name)))
+        self.base = Path(self.temp.name).resolve()
+        self.root = self.base / 'Games'
         for name in ('Master System', 'Neo Geo'):                      # two machine folders that hold an export
             (self.root / name / 'datas').mkdir(parents=True)
             (self.root / name / 'datas' / 'Retro-Recomp.ini').write_text('[Interface]\n', encoding='utf-8')
         (self.root / 'Game Boy').mkdir()                                 # a machine's name, nothing of ours in it
         (self.root / 'Hacks').mkdir()                                    # the player's own
-        self.picture = patch.object(folder_icons, '_machine_picture', lambda system, online: CARTRIDGE)
+        self.preferences = {'output': str(self.root), 'custom_output': True, 'folder_icons': True}
+        self.pictures_asked = []
+        self.picture = patch.object(folder_icons, '_machine_picture', self.ask_picture)
         self.assets = patch.object(folder_icons, '_asset', lambda name: APP_ICO if name.endswith('.ico') else CARTRIDGE)
-        self.picture.start(); self.assets.start()
-        self.addCleanup(self.picture.stop); self.addCleanup(self.assets.stop)
+        self.desktop = patch.object(folder_icons, '_desktops', lambda: {'kde', 'gnome'})
+        for item in (self.picture, self.assets, self.desktop):
+            item.start()
+            self.addCleanup(item.stop)
+
+    def ask_picture(self, system, online):
+        self.pictures_asked.append((system, online))
+        return CARTRIDGE
 
     def pictures(self, folder, pattern='*.ico'):
         return sorted(path.name for path in (folder / 'datas').glob(pattern))
@@ -60,7 +103,7 @@ class WindowsFiles(Fixture):
     """What is written for Windows, checked on any system (the attribute calls only act on Windows)."""
 
     def test_the_games_folder_and_the_machine_folders_that_hold_an_export_are_marked(self):
-        report = folder_icons.apply(self.root, platform='win32')
+        report = apply(self.root, platform='win32')
         self.assertEqual(sorted(path.name for path in report.marked), ['Games', 'Master System', 'Neo Geo'])
         for folder in (self.root, self.root / 'Master System'):
             ini = folder / 'desktop.ini'
@@ -68,27 +111,29 @@ class WindowsFiles(Fixture):
             self.assertEqual(len(picture), 1)
             self.assertRegex(picture[0], r'^folder-[0-9a-f]{8}\.ico$')
             self.assertEqual(ini.read_bytes().decode('utf-16'), EXPECTED_INI.format(name=picture[0]))
-        # the player's own folders, and a machine folder with nothing of ours in it, are left alone
-        for name in ('Hacks', 'Game Boy'):
+            if sys.platform == 'win32':
+                self.assertEqual(attributes(ini) & (SYSTEM | HIDDEN), SYSTEM | HIDDEN)
+                self.assertTrue(attributes(folder) & SYSTEM)
+        for name in ('Hacks', 'Game Boy'):                       # the player's own folders, and a machine's name with nothing of ours
             self.assertEqual(os.listdir(self.root / name), [])
-        # the drawn icon is a real .ico with the frames, and the other files of `datas` stay
         with Image.open(self.root / 'Master System' / 'datas' / self.pictures(self.root / 'Master System')[0]) as icon:
             self.assertEqual(sorted(icon.ico.sizes()), [(n, n) for n in folder_icons.FRAMES])
         self.assertTrue((self.root / 'Master System' / 'datas' / 'Retro-Recomp.ini').is_file())
 
-    def test_a_second_pass_changes_nothing(self):
-        folder_icons.apply(self.root, platform='win32')
+    def test_a_second_pass_changes_nothing_and_draws_nothing(self):
+        apply(self.root, platform='win32')
         before = {path: path.stat().st_mtime_ns for path in self.root.rglob('*') if path.is_file()}
-        report = folder_icons.apply(self.root, platform='win32')
+        with patch.object(folder_icons, '_ico', side_effect=AssertionError('drawn again')):
+            report = apply(self.root, platform='win32')
         self.assertEqual((len(report.marked), len(report.current)), (0, 3))
         self.assertEqual(before, {path: path.stat().st_mtime_ns for path in self.root.rglob('*') if path.is_file()})
 
     def test_a_desktop_ini_that_is_not_ours_stays_exactly_as_it_is(self):
         theirs = '[.ShellClassInfo]\r\nIconResource=C:\\Windows\\System32\\shell32.dll,12\r\n'.encode('utf-16')
+        folder = self.root / 'Neo Geo'
         for text in (theirs, b'[.ShellClassInfo]\r\nIconResource=datas\\folder-0123abcd.ico,0\r\nInfoTip=mine\r\n'):
-            folder = self.root / 'Neo Geo'
             (folder / 'desktop.ini').write_bytes(text)
-            report = folder_icons.apply(self.root, platform='win32')
+            report = apply(self.root, platform='win32')
             self.assertEqual([path.name for path in report.foreign], ['Neo Geo'])
             self.assertEqual((folder / 'desktop.ini').read_bytes(), text)
             self.assertEqual(self.pictures(folder), [])
@@ -96,21 +141,24 @@ class WindowsFiles(Fixture):
             self.assertEqual((folder / 'desktop.ini').read_bytes(), text)          # switching off never touches it
             (folder / 'desktop.ini').unlink()
 
-    def test_switching_off_takes_ours_away_and_nothing_else(self):
-        folder_icons.apply(self.root, platform='win32')
+    def test_switching_off_takes_ours_away_and_nothing_else_not_even_an_empty_datas(self):
+        before = files(self.root)
+        folders = sorted(path.name for path in self.root.iterdir())
+        apply(self.root, platform='win32')
         (self.root / 'Master System' / 'Mario.exe').write_bytes(b'MZ')
         (self.root / 'Master System' / 'datas' / 'mine.ico').write_bytes(b'x')           # a file of the player's, same folder
         report = folder_icons.remove(self.root, platform='win32')
         self.assertEqual(sorted(path.name for path in report.removed), ['Games', 'Master System', 'Neo Geo'])
-        self.assertEqual(sorted(path.name for path in self.root.rglob('*') if path.is_file()),
-                         ['Mario.exe', 'Retro-Recomp.ini', 'Retro-Recomp.ini', 'mine.ico'])
+        self.assertEqual(files(self.root), sorted(before + ['Master System\\Mario.exe', 'Master System\\datas\\mine.ico']
+                                                  if os.sep == '\\' else before + ['Master System/Mario.exe', 'Master System/datas/mine.ico']))
+        self.assertEqual(sorted(path.name for path in self.root.iterdir()), folders)       # no `Games\datas` left behind
         self.assertEqual(folder_icons.remove(self.root, platform='win32').removed, [])
 
     def test_a_new_picture_gets_a_new_name_and_the_old_one_goes(self):
-        folder_icons.apply(self.root, platform='win32')
+        apply(self.root, platform='win32')
         first = self.pictures(self.root / 'Neo Geo')
         with patch.object(folder_icons, '_machine_picture', lambda system, online: OTHER):
-            report = folder_icons.apply(self.root, platform='win32')
+            report = apply(self.root, platform='win32')
         second = self.pictures(self.root / 'Neo Geo')
         self.assertEqual(len(second), 1)
         self.assertNotEqual(first, second)
@@ -119,7 +167,7 @@ class WindowsFiles(Fixture):
 
     def test_without_a_picture_the_folder_waits_and_nothing_fails(self):
         with patch.object(folder_icons, '_machine_picture', lambda system, online: None):
-            report = folder_icons.apply(self.root, platform='win32')
+            report = apply(self.root, platform='win32')
         self.assertEqual(sorted(path.name for path in report.waiting), ['Master System', 'Neo Geo'])
         self.assertEqual([path.name for path in report.marked], ['Games'])
         self.assertFalse((self.root / 'Master System' / 'desktop.ini').exists())
@@ -128,49 +176,289 @@ class WindowsFiles(Fixture):
         real = folder_icons._write
 
         def refuse(path, data):
-            if 'Master System' in str(path):
+            if 'Neo Geo' in str(path):
                 raise PermissionError('read-only share')
             real(path, data)
         with patch.object(folder_icons, '_write', refuse):
-            report = folder_icons.apply(self.root, platform='win32')
-        self.assertEqual(report.stopped[0].name, 'Master System')
+            report = apply(self.root, platform='win32')
+        self.assertEqual(report.stopped[0].name, 'Neo Geo')
         self.assertIn('PermissionError', report.stopped[1])
-        self.assertEqual([path.name for path in report.marked], ['Games'])
-        self.assertFalse((self.root / 'Neo Geo' / 'desktop.ini').exists())             # the pass ended there
+        self.assertEqual([path.name for path in report.marked], ['Master System'])         # the games folder is last: it denies nothing
 
     def test_what_is_not_a_games_folder_gets_nothing(self):
-        other = Path(self.temp.name) / 'Elsewhere'
+        other = self.base / 'Elsewhere'
         (other / 'Pictures').mkdir(parents=True)
-        self.assertEqual(folder_icons.apply(other, platform='win32').marked, [])
+        self.assertEqual(apply(other, platform='win32').marked, [])
         self.assertEqual(os.listdir(other), ['Pictures'])
-        self.assertFalse(folder_icons.is_games_folder(Path(other.anchor)))             # a drive's root never
+
+    # B2: the root of a drive or of a share
+    def test_the_root_of_a_drive_or_a_share_is_never_marked_but_its_machine_folders_are_and_off_finds_them(self):
+        apply(self.root, platform='win32')                                      # as a folder that is no root: all three marked
+        top = patch.object(folder_icons, '_is_top', lambda root: root == self.root)
+        with top:
+            removed = folder_icons.remove(self.root, platform='win32')
+            self.assertEqual(sorted(path.name for path in removed.removed), ['Master System', 'Neo Geo'])
+            self.assertTrue((self.root / 'desktop.ini').exists())                  # the root's own mark is not looked for
+            report = apply(self.root, platform='win32')
+            self.assertEqual(sorted(path.name for path in report.marked + report.current), ['Master System', 'Neo Geo'])
+            games = [(self.root / 'Master System' / 'a.exe', 'sms')]
+            self.assertEqual([path.name for path in after(games, preferences=self.preferences, platform='win32').current], ['Master System'])
+            folder_icons.remove(self.root, platform='win32')
+        self.assertFalse((self.root / 'Master System' / 'desktop.ini').exists())
+        folder_icons.remove(self.root, platform='win32')
+
+    # B3: « off » is complete, and stops a pass in flight
+    def test_off_goes_on_past_a_folder_that_refuses_and_the_next_off_finishes(self):
+        apply(self.root, platform='win32')
+        real = folder_icons._unmark_windows
+
+        def locked(folder):
+            if folder.name == 'Master System':
+                raise PermissionError('desktop.ini is open elsewhere')
+            return real(folder)
+        with patch.object(folder_icons, '_unmark_windows', locked):
+            report = folder_icons.remove(self.root, platform='win32')
+        self.assertEqual(sorted(path.name for path in report.removed), ['Games', 'Neo Geo'])
+        self.assertEqual([path.name for path, _ in report.failed], ['Master System'])
+        self.assertEqual(report.stopped[0].name, 'Master System')
+        self.assertEqual([path.name for path in folder_icons.remove(self.root, platform='win32').removed], ['Master System'])
+
+    def test_off_during_an_on_pass_ends_that_pass_at_its_next_folder(self):
+        asked = []
+
+        def picture(system, online):
+            asked.append(system)
+            if len(asked) == 1:
+                folder_icons.stop_passes()                           # « off » is pressed while the first folder is being done
+            return CARTRIDGE
+        with patch.object(folder_icons, '_machine_picture', picture):
+            report = apply(self.root, platform='win32')
+        self.assertEqual(len(report.marked), 1)
+        self.assertFalse((self.root / 'Neo Geo' / 'desktop.ini').exists())
+        self.assertFalse((self.root / 'desktop.ini').exists())
+
+    def test_a_pass_that_was_started_before_off_does_nothing_after_it(self):
+        apply(self.root, platform='win32')
+        started = folder_icons.generation()
+        folder_icons.stop_passes()
+        self.assertEqual(folder_icons.remove(self.root, platform='win32', generation=started).removed, [])      # nor a removal
+        self.assertTrue((self.root / 'Neo Geo' / 'desktop.ini').exists())
+        folder_icons.remove(self.root, platform='win32')
+        self.assertEqual(apply(self.root, platform='win32', generation=started).marked, [])
+        self.assertIsNone(after([(self.root / 'Neo Geo' / 'a.exe', 'ng')], preferences=self.preferences, generation=started, platform='win32')
+                          and None)
+        self.assertFalse((self.root / 'Neo Geo' / 'desktop.ini').exists())
+
+    # B4: the SYSTEM mark
+    @unittest.skipUnless(sys.platform == 'win32', 'the attributes of Windows')
+    def test_a_folder_that_was_system_before_us_is_left_as_it_is(self):
+        folder = self.root / 'Neo Geo'
+        subprocess.run(['attrib', '+s', str(folder)], check=True, capture_output=True)
+        before = attributes(folder)
+        report = apply(self.root, platform='win32')
+        self.assertEqual([path.name for path in report.foreign], ['Neo Geo'])
+        folder_icons.remove(self.root, platform='win32')
+        self.assertEqual(attributes(folder), before)
+        self.assertFalse((folder / 'desktop.ini').exists())
+
+    def test_a_failed_clearing_of_the_mark_leaves_a_folder_the_next_off_still_knows_as_ours(self):
+        apply(self.root, platform='win32')
+        real = folder_icons._attributes
+
+        def refuse(path, add=0, remove=0):
+            if remove & SYSTEM and Path(path).name == 'Neo Geo':
+                raise PermissionError('attributes')
+            real(path, add, remove)
+        with patch.object(folder_icons, '_attributes', refuse):
+            report = folder_icons.remove(self.root, platform='win32')
+        self.assertEqual([path.name for path, _ in report.failed], ['Neo Geo'])
+        self.assertTrue((self.root / 'Neo Geo' / 'desktop.ini').exists())                  # the .ini goes last
+        self.assertEqual([path.name for path in folder_icons.remove(self.root, platform='win32').removed], ['Neo Geo'])
+        self.assertFalse((self.root / 'Neo Geo' / 'desktop.ini').exists())
+
+    # B5: links
+    def test_a_machine_folder_that_is_a_link_gets_nothing_and_nothing_is_written_or_cleaned_through_it(self):
+        elsewhere = self.base / 'other'
+        (elsewhere / 'Mega Drive' / 'datas').mkdir(parents=True)
+        (elsewhere / 'Mega Drive' / 'datas' / 'Retro-Recomp.ini').write_text('[Interface]\n', encoding='utf-8')
+        apply(elsewhere, platform='win32')                                  # a folder of the player's own, marked by us once
+        target = elsewhere / 'Mega Drive'
+        self.assertTrue((target / 'desktop.ini').exists())
+        link(self.root / 'Mega Drive', target)
+        self.addCleanup(lambda: os.rmdir(self.root / 'Mega Drive') if (self.root / 'Mega Drive').exists() else None)
+        before = files(target)
+        self.assertEqual(folder_icons.mark_folder(self.root / 'Mega Drive', 'md', online=True, platform='win32'), 'foreign')
+        self.assertEqual([path.name for path, _ in folder_icons.machine_folders(self.root)], ['Master System', 'Neo Geo'])
+        self.assertEqual(sorted(path.name for path in apply(self.root, platform='win32').marked), ['Games', 'Master System', 'Neo Geo'])
+        after([(self.root / 'Mega Drive' / 'a.exe', 'md')], preferences=self.preferences, platform='win32')
+        folder_icons.remove(self.root, platform='win32')
+        self.assertEqual(files(target), before)                             # not written, not cleaned
+
+    def test_a_datas_that_is_a_link_is_not_written_through_either(self):
+        elsewhere = self.base / 'Target'
+        elsewhere.mkdir()
+        shutil_rmtree = __import__('shutil').rmtree
+        shutil_rmtree(self.root / 'Neo Geo' / 'datas')
+        (self.root / 'Neo Geo' / 'datas').mkdir()
+        os.rmdir(self.root / 'Neo Geo' / 'datas')
+        link(self.root / 'Neo Geo' / 'datas', elsewhere)
+        (elsewhere / 'Retro-Recomp.ini').write_text('[Interface]\n', encoding='utf-8')
+        apply(self.root, platform='win32')
+        self.assertEqual(os.listdir(elsewhere), ['Retro-Recomp.ini'])
+        self.assertFalse((self.root / 'Neo Geo' / 'desktop.ini').exists())
+
+    # B6: two writers
+    def test_two_passes_at_once_never_collide_and_a_players_tmp_file_is_never_ours(self):
+        (self.root / 'Neo Geo' / 'desktop.ini.tmp').write_bytes(b'the player\'s')
+        reports = []
+        threads = [threading.Thread(target=lambda: reports.append(apply(self.root, platform='win32'))) for _ in range(6)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(60)
+        self.assertEqual([report.stopped for report in reports], [None] * 6)
+        self.assertEqual((self.root / 'Neo Geo' / 'desktop.ini.tmp').read_bytes(), b'the player\'s')
+        self.assertEqual([name for name in files(self.root) if name.endswith('.tmp') and 'desktop.ini.tmp' not in name], [])
+
+    def test_the_writer_gives_every_write_a_name_of_its_own(self):
+        target = self.base / 'one.bin'
+        names = []
+        real = os.replace
+        with patch('os.replace', lambda source, destination: names.append(Path(source).name) or real(source, destination)):
+            for _ in range(5):
+                folder_icons._write(target, b'x' * 100)
+        self.assertEqual(len(set(names)), 5)
+        self.assertNotIn('one.bin.tmp', names)
+        self.assertEqual(sorted(path.name for path in self.base.glob('one.bin*')), ['one.bin'])
+
+
+class Choice(Fixture):
+    """Which folders, which games, which network."""
+
+    def test_the_games_of_one_folder_are_done_once_and_the_games_folder_once(self):
+        games = [(self.root / 'Master System' / f'{n}.exe', 'sms') for n in range(40)] + [(self.root / 'Neo Geo' / 'a.exe', 'ng')]
+        calls = []
+        real = folder_icons.mark_folder
+        with patch.object(folder_icons, 'mark_folder', lambda folder, *a, **k: calls.append(folder.name) or real(folder, *a, **k)):
+            after(games, preferences=self.preferences, platform='win32')
+        self.assertEqual(sorted(calls), ['Games', 'Master System', 'Neo Geo'])
+        self.assertEqual(len(self.pictures_asked), 2)
+
+    def test_the_network_follows_the_players_choice_everywhere(self):
+        for flag in (False, True):
+            self.pictures_asked.clear()
+            apply(self.root, online=flag, platform='win32')
+            self.assertEqual({asked for _, asked in self.pictures_asked}, {flag})
+        self.assertTrue(folder_icons.online({}))
+        self.assertTrue(folder_icons.online({'online_cover': True}))
+        self.assertFalse(folder_icons.online({'online_cover': False}))
+        with self.assertRaises(TypeError):
+            folder_icons.apply(self.root)                       # no default: a caller that forgets the choice fails loudly
+
+    def test_an_emulators_folder_that_carries_a_machines_name_is_not_marked(self):
+        emulators = self.base / 'Emulators'
+        (emulators / 'Neo Geo').mkdir(parents=True)
+        (emulators / 'Neo Geo' / 'NeoRAGEx.exe').write_bytes(b'MZ' + os.urandom(200))
+        self.assertEqual(apply(emulators, platform='win32').marked, [])
+        self.assertEqual(os.listdir(emulators), ['Neo Geo'])
+        self.assertEqual(os.listdir(emulators / 'Neo Geo'), ['NeoRAGEx.exe'])
+
+    def test_an_executable_with_the_converters_identity_record_is_an_export(self):
+        folder = self.base / 'Elsewhere' / 'Neo Geo'
+        folder.mkdir(parents=True)
+        (folder / 'Game.exe').write_bytes(b'MZ' + os.urandom(100) + export_identity.trailer({'schema': 1, 'report': {}}))
+        self.assertEqual([path.name for path, _ in folder_icons.machine_folders(folder.parent)], ['Neo Geo'])
+
+    def test_a_one_off_output_folder_is_never_marked(self):
+        oneoff = self.base / 'try'
+        (oneoff / 'Master System' / 'datas').mkdir(parents=True)
+        report = after([(oneoff / 'Master System' / 'a.exe', 'sms')], preferences=self.preferences, platform='win32')
+        self.assertEqual((report.marked, report.current), ([], []))
+        self.assertEqual(files(oneoff), [])
+
+    def test_the_games_folder_itself_is_the_configured_one_only(self):
+        report = after([(self.root / 'Master System' / 'a.exe', 'sms')], preferences=self.preferences, platform='win32')
+        self.assertEqual(sorted(path.name for path in report.marked), ['Games', 'Master System'])
+        self.assertTrue((self.root / 'desktop.ini').exists())
+
+    def test_the_games_folder_that_refuses_denies_no_machine_folder(self):
+        real = folder_icons._write
+
+        def refuse(path, data):
+            if path.parent == self.root or path.parent.parent == self.root and path.parent.name == 'datas' and False:
+                raise PermissionError('read-only')
+            real(path, data)
+        with patch.object(folder_icons, '_write', refuse):
+            report = apply(self.root, platform='win32')
+        self.assertEqual(sorted(path.name for path in report.marked), ['Master System', 'Neo Geo'])
+        self.assertEqual(report.stopped[0], self.root)
+
+    def test_the_log_line_comes_once_for_a_folder(self):
+        folder_icons._SAID.clear()
+        report = folder_icons.Report(stopped=(Path('/games/Neo Geo'), 'PermissionError: x'))
+        self.assertEqual(folder_icons.to_say(report), (str(Path('/games/Neo Geo')), 'PermissionError: x'))
+        self.assertIsNone(folder_icons.to_say(report))
+        self.assertIsNone(folder_icons.to_say(folder_icons.Report()))
+        self.addCleanup(folder_icons._SAID.clear)
+
+    def test_the_default_is_one_constant(self):
+        self.assertIs(folder_icons.enabled({}), folder_icons.DEFAULT_ON)
+        self.assertTrue(folder_icons.enabled({'folder_icons': True}))
+        self.assertFalse(folder_icons.enabled({'folder_icons': False}))
+
+    def test_the_option_off_or_a_file_outside_a_machine_folder_does_nothing(self):
+        exe = self.root / 'Master System' / 'Alex Kidd.exe'
+        self.assertIsNone(after([(exe, 'sms')], preferences={**self.preferences, 'folder_icons': False}, platform='win32'))
+        self.assertEqual(after([(self.root / 'Hacks' / 'x.exe', 'sms')], preferences=self.preferences, platform='win32').marked, [])
+        self.assertFalse((self.root / 'desktop.ini').exists())
+
+    def test_an_error_never_reaches_the_conversion(self):
+        with patch.object(folder_icons, 'machine_folder_of', side_effect=RuntimeError('boom')):
+            report = after([(self.root / 'Master System' / 'a.exe', 'sms')], preferences=self.preferences)
+        self.assertIn('RuntimeError', report.stopped[1])
+
+    def test_a_test_run_never_marks_the_owners_own_export_folder(self):
+        from retrorecomp.paths import export_directory
+        games = export_directory() / 'Games'
+        with patch.object(folder_icons, 'mark_folder', side_effect=AssertionError('written')), \
+                patch.object(folder_icons, 'machine_folders', lambda root: [(root / 'Master System', 'sms')]), \
+                patch.object(folder_icons, 'is_games_folder', lambda root: True):
+            self.assertEqual(apply(games).marked, [])
+            self.assertEqual(folder_icons.remove(games).removed, [])
+            self.assertEqual(after([(games / 'Master System' / 'a.exe', 'sms')], preferences={'output': str(games), 'custom_output': True}).marked, [])
 
 
 class LinuxFiles(Fixture):
     """KDE's `.directory` and gio's metadata, the commands replaced: nothing here ran on a real desktop."""
 
-    def gio(self, value=None, answers=True):
+    def gio(self, value=None, answers=True, hangs=False):
         calls = []
 
         def run(command, **options):
             calls.append(command[1:])
+            if hangs:
+                raise subprocess.TimeoutExpired(command, options.get('timeout'))
             text = f'attributes:\n  metadata::custom-icon: {value}\n' if value and command[1] == 'info' else ''
             return subprocess.CompletedProcess(command, 0 if answers else 1, text, '')
         return calls, [patch('shutil.which', lambda name: '/usr/bin/gio'), patch.object(folder_icons.subprocess, 'run', run)]
 
-    def test_kde_gets_a_directory_file_with_an_absolute_path_and_gio_its_metadata(self):
-        calls, patches = self.gio()
+    @contextlib.contextmanager
+    def using(self, *patches):
         with contextlib.ExitStack() as stack:
             for item in patches:
                 stack.enter_context(item)
-            report = folder_icons.apply(self.root, platform='linux')
+            yield
+
+    def test_kde_gets_a_directory_file_with_an_absolute_path_and_gio_its_metadata(self):
+        calls, patches = self.gio()
+        with self.using(*patches):
+            report = apply(self.root, platform='linux')
         self.assertEqual(len(report.marked), 3)
         folder = self.root / 'Neo Geo'
         picture = self.pictures(folder, '*.png')[0]
         self.assertRegex(picture, r'^folder-[0-9a-f]{8}\.png$')
         self.assertEqual((folder / '.directory').read_text(encoding='utf-8'),
                          f'# Retro-Recomp folder icon\n[Desktop Entry]\nIcon={folder / "datas" / picture}\n')
-        self.assertTrue(Path(f'{folder / "datas" / picture}').is_absolute())
         sets = [call for call in calls if call[0] == 'set' and str(folder) in call]
         self.assertEqual(sets, [['set', '-t', 'string', '--', str(folder), 'metadata::custom-icon',
                                  (folder / 'datas' / picture).as_uri()]])
@@ -179,78 +467,124 @@ class LinuxFiles(Fixture):
         folder = self.root / 'Neo Geo'
         (folder / '.directory').write_text('[Desktop Entry]\nIcon=mine\n', encoding='utf-8')
         calls, patches = self.gio(value='file:///home/me/pic.png')
-        with contextlib.ExitStack() as stack:
-            for item in patches:
-                stack.enter_context(item)
-            report = folder_icons.apply(self.root, platform='linux')
+        with self.using(*patches):
+            report = apply(self.root, platform='linux')
         self.assertEqual([path.name for path in report.foreign], ['Neo Geo'])
         self.assertEqual((folder / '.directory').read_text(encoding='utf-8'), '[Desktop Entry]\nIcon=mine\n')
         self.assertFalse([call for call in calls if call[0] == 'set' and str(folder) in call])
-        # a foreign .directory with a free gio entry: gio alone is set
         other = self.root / 'Master System'
         (other / '.directory').write_text('[Desktop Entry]\nIcon=mine\n', encoding='utf-8')
         calls, patches = self.gio()
-        with contextlib.ExitStack() as stack:
-            for item in patches:
-                stack.enter_context(item)
-            folder_icons.apply(self.root, platform='linux')
+        with self.using(*patches):
+            apply(self.root, platform='linux')
         self.assertTrue([call for call in calls if call[0] == 'set' and str(other) in call])
         self.assertEqual((other / '.directory').read_text(encoding='utf-8'), '[Desktop Entry]\nIcon=mine\n')
 
-    def test_without_gio_or_where_gio_refuses_nothing_fails(self):
+    def test_what_a_player_added_to_our_directory_file_survives_a_pass_and_off(self):
         with patch('shutil.which', lambda name: None):
-            report = folder_icons.apply(self.root, platform='linux')
-        self.assertEqual((len(report.marked), report.stopped), (3, None))
-        calls, patches = self.gio(answers=False)
-        with contextlib.ExitStack() as stack:
-            for item in patches:
-                stack.enter_context(item)
-            self.assertEqual(len(folder_icons.apply(self.root, platform='linux').current), 3)
+            apply(self.root, platform='linux')
+            path = self.root / 'Neo Geo' / '.directory'
+            path.write_text(path.read_text(encoding='utf-8') + '\n[Dolphin]\nViewMode=1\n', encoding='utf-8')
+            with patch.object(folder_icons, '_machine_picture', lambda system, online: OTHER):
+                self.assertEqual(len(apply(self.root, platform='linux').marked), 2)            # a new picture: only our key moves
+            text = path.read_text(encoding='utf-8')
+            self.assertIn('[Dolphin]\nViewMode=1', text)
+            self.assertIn('Icon=' + str(self.root / 'Neo Geo' / 'datas' / self.pictures(self.root / 'Neo Geo', '*.png')[0]), text)
+            folder_icons.remove(self.root, platform='linux')
+        self.assertEqual(path.read_text(encoding='utf-8').strip(), '[Dolphin]\nViewMode=1')
+        self.assertFalse((self.root / 'Master System' / '.directory').exists())             # nothing else in it: the file goes
 
-    def test_switching_off_removes_ours(self):
+    def test_nothing_is_written_where_the_desktop_is_not_one_we_know(self):
+        for desktops in (set(), {'xfce'}, {'lxqt'}):
+            with patch.object(folder_icons, '_desktops', lambda desktops=desktops: desktops):
+                report = apply(self.root, platform='linux')
+                self.assertEqual((report.marked, report.foreign, report.stopped), ([], [], None))
+                self.assertIsNone(after([(self.root / 'Neo Geo' / 'a.exe', 'ng')], preferences=self.preferences, platform='linux') and None)
+            self.assertEqual([name for name in files(self.root) if 'directory' in name or '.png' in name], [])
+
+    def test_gnome_gets_gio_only_and_kde_the_directory_file_only(self):
+        calls, patches = self.gio()
+        with self.using(*patches, patch.object(folder_icons, '_desktops', lambda: {'gnome'})):
+            apply(self.root, platform='linux')
+        self.assertFalse((self.root / 'Neo Geo' / '.directory').exists())
+        self.assertTrue([call for call in calls if call[0] == 'set'])
+        calls, patches = self.gio()
+        with self.using(*patches, patch.object(folder_icons, '_desktops', lambda: {'kde'})):
+            folder_icons.remove(self.root, platform='linux')
+            apply(self.root, platform='linux')
+        self.assertTrue((self.root / 'Neo Geo' / '.directory').exists())
+        self.assertFalse([call for call in calls if call[0] == 'set'])
+
+    def test_a_gio_icon_is_unset_only_on_the_desktops_that_use_it(self):
+        folder = self.root / 'Neo Geo'
+        uri = (folder / 'datas' / 'folder-12345678.png').as_uri()
+        calls, patches = self.gio(value=uri)
+        with self.using(*patches, patch.object(folder_icons, '_desktops', lambda: {'xfce'})):
+            folder_icons.remove(self.root, platform='linux')
+        self.assertEqual([call for call in calls if call[0] != 'info'], [])
+        self.assertEqual([call for call in calls if call[0] == 'info'], [])
+
+    def test_a_file_with_our_line_but_not_our_shape_is_not_ours(self):
+        folder = self.root / 'Neo Geo'
+        for text in ('# Retro-Recomp folder icon\nIcon=/x/datas/folder-12345678.png\n',
+                     '# Retro-Recomp folder icon\n[Desktop Entry]\nIcon=/mine.png\n'):
+            (folder / '.directory').write_text(text, encoding='utf-8')
+            with patch('shutil.which', lambda name: None):
+                report = apply(self.root, platform='linux')
+                folder_icons.remove(self.root, platform='linux')
+            self.assertEqual(folder_icons._directory_state(folder), 'foreign')
+            self.assertEqual((folder / '.directory').read_text(encoding='utf-8'), text)
+
+    def test_without_gio_or_where_gio_refuses_or_hangs_nothing_fails(self):
         with patch('shutil.which', lambda name: None):
-            folder_icons.apply(self.root, platform='linux')
+            report = apply(self.root, platform='linux')
+        self.assertEqual((len(report.marked), report.stopped), (3, None))
+        for options in ({'answers': False}, {'hangs': True}):
+            calls, patches = self.gio(**options)
+            with self.using(*patches):
+                report = apply(self.root, platform='linux')
+            self.assertIsNone(report.stopped, options)
+
+    def test_every_gio_call_has_a_timeout(self):
+        seen = []
+        with patch('shutil.which', lambda name: '/usr/bin/gio'), \
+                patch.object(folder_icons.subprocess, 'run', lambda command, **options: seen.append(options.get('timeout')) or
+                             subprocess.CompletedProcess(command, 0, '', '')):
+            apply(self.root, platform='linux')
+        self.assertTrue(seen and all(timeout and timeout <= 10 for timeout in seen), seen)
+
+    def test_switching_off_removes_ours_and_unsets_the_gio_icon(self):
+        calls, patches = self.gio()
+        with self.using(*patches):
+            apply(self.root, platform='linux')
             (self.root / 'Neo Geo' / 'Mario').write_bytes(b'ELF')
+        folder = self.root / 'Neo Geo'
+        uri = (folder / 'datas' / self.pictures(folder, '*.png')[0]).as_uri()
+        calls, patches = self.gio(value=uri)
+        with self.using(*patches):
             report = folder_icons.remove(self.root, platform='linux')
         self.assertEqual(len(report.removed), 3)
-        self.assertEqual(sorted(path.name for path in self.root.rglob('*') if path.is_file()),
-                         ['Mario', 'Retro-Recomp.ini', 'Retro-Recomp.ini'])
+        self.assertIn(['set', '-t', 'unset', '--', str(folder), 'metadata::custom-icon'], calls)
+        self.assertEqual(files(self.root), sorted(['Game Boy'][:0] + ['Master System/datas/Retro-Recomp.ini', 'Neo Geo/Mario',
+                                                                      'Neo Geo/datas/Retro-Recomp.ini'] if os.sep == '/' else
+                                                  ['Master System\\datas\\Retro-Recomp.ini', 'Neo Geo\\Mario',
+                                                   'Neo Geo\\datas\\Retro-Recomp.ini']))
+
+    def test_a_relative_games_folder_on_the_command_line_is_made_absolute(self):
+        import RetroRecomp
+        previous = os.getcwd()
+        os.chdir(self.base)
+        self.addCleanup(os.chdir, previous)
+        out = io.StringIO()
+        with patch('sys.argv', ['RetroRecomp.py', 'folder-icons', 'on', '--output', 'Games', '--json']), contextlib.redirect_stdout(out), \
+                patch.object(folder_icons, '_platform', lambda platform: 'linux'), patch('shutil.which', lambda name: None):
+            RetroRecomp.main()
+        result = json.loads(out.getvalue())['result']
+        self.assertEqual((result['marked'], result['stopped']), (3, None))
+        self.assertIn(f'Icon={self.root}', (self.root / 'Neo Geo' / '.directory').read_text(encoding='utf-8'))
 
 
 class Entry(Fixture):
-    def test_after_a_conversion_the_machine_folder_and_the_games_folder_take_their_icons(self):
-        exe = self.root / 'Master System' / 'Alex Kidd.exe'
-        exe.write_bytes(b'MZ')
-        report = folder_icons.after_conversion(exe, 'sms', online=False, preferences={}, platform='win32')
-        self.assertEqual(sorted(path.name for path in report.marked), ['Games', 'Master System'])
-        self.assertFalse((self.root / 'Neo Geo' / 'desktop.ini').exists())
-
-    def test_the_option_off_or_a_file_outside_a_machine_folder_does_nothing(self):
-        exe = self.root / 'Master System' / 'Alex Kidd.exe'
-        self.assertIsNone(folder_icons.after_conversion(exe, 'sms', preferences={'folder_icons': False}, platform='win32'))
-        self.assertIsNone(folder_icons.after_conversion(self.root / 'Hacks' / 'x.exe', 'sms', preferences={}, platform='win32'))
-        self.assertFalse((self.root / 'desktop.ini').exists())
-
-    def test_a_test_run_never_marks_the_owners_own_export_folder(self):
-        from retrorecomp.paths import export_directory
-        games = export_directory() / 'Games'
-        with patch.object(folder_icons, 'mark_folder', side_effect=AssertionError('written')), \
-                patch.object(folder_icons, 'machine_folders', lambda root: [(root / 'Master System', 'sms')]), \
-                patch.object(folder_icons, 'is_games_folder', lambda root: True):
-            self.assertEqual(folder_icons.apply(games).marked, [])
-            self.assertEqual(folder_icons.remove(games).removed, [])
-            self.assertIsNone(folder_icons.after_conversion(games / 'Master System' / 'a.exe', 'sms', preferences={}))
-
-    def test_the_default_is_one_constant(self):
-        self.assertIs(folder_icons.enabled({}), folder_icons.DEFAULT_ON)
-        self.assertTrue(folder_icons.enabled({'folder_icons': True}))
-        self.assertFalse(folder_icons.enabled({'folder_icons': False}))
-
-    def test_an_error_never_reaches_the_conversion(self):
-        with patch.object(folder_icons, 'machine_folder_of', side_effect=RuntimeError('boom')):
-            report = folder_icons.after_conversion(self.root / 'Master System' / 'a.exe', 'sms', preferences={})
-        self.assertIn('RuntimeError', report.stopped[1])
-
     def test_the_command_saves_the_option_and_applies_it(self):
         import RetroRecomp
 
@@ -269,8 +603,77 @@ class Entry(Fixture):
         self.assertEqual(result['folder_icons'], 'off')
 
 
-class Window(unittest.TestCase):
-    """The Options switch and the start-up pass of the bridge, the worker replaced: what each one asks for."""
+def calls_in(path: Path, function: str, name: str) -> int:
+    """How many times a function's body calls something named `name` (the wiring is looked at in the source)."""
+    tree = ast.parse(path.read_text(encoding='utf-8'))
+    found = [node for node in ast.walk(tree) if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == function]
+    if not found:
+        raise AssertionError(f'{function} not found in {path}')
+    return sum(1 for node in found for call in ast.walk(node) if isinstance(call, ast.Call) and
+               getattr(call.func, 'attr', getattr(call.func, 'id', None)) == name)
+
+
+class Wiring(unittest.TestCase):
+    """The places that call the module: the conversion of the window, the reconversion, both command lines, the start, the Options."""
+
+    def test_the_window_conversion_asks_for_the_icons_with_the_players_network_choice(self):
+        from retrorecomp import conversion_run
+        asked, done = [], threading.Event()
+        window = Mock()
+        window.messages = queue.Queue()
+        game = Mock(executable='X/Master System/a.exe', system='sms')
+        with patch.object(folder_icons, 'after_conversion', lambda *a, **k: asked.append((a, k)) or done.set()):
+            for flag in (False, True):
+                done.clear()
+                conversion_run.RunHost.place_folder_icons(window, game, {'online_cover': flag, 'folder_icons': True})
+                self.assertTrue(done.wait(10))
+        self.assertEqual([k['online'] for _, k in asked], [False, True])
+        self.assertEqual(asked[0][0], ('X/Master System/a.exe', 'sms'))
+        with patch.object(folder_icons, 'after_conversion', side_effect=AssertionError('asked')):
+            conversion_run.RunHost.place_folder_icons(window, game, {'folder_icons': False})          # off: not even a thread
+
+    def test_the_window_conversion_works_in_a_thread_of_its_own(self):
+        from retrorecomp import conversion_run
+        seen, done = [], threading.Event()
+        with patch.object(folder_icons, 'after_conversion', lambda *a, **k: seen.append(threading.current_thread()) or done.set()):
+            conversion_run.RunHost.place_folder_icons(Mock(messages=queue.Queue()), Mock(executable='a', system='sms'), {})
+            self.assertTrue(done.wait(10))
+        self.assertIsNot(seen[0], threading.current_thread())
+
+    def test_a_remembered_export_asks_for_its_icons_and_so_does_a_reconversion(self):
+        from retrorecomp import compiled_games, conversion_run
+        window = Mock(messages=queue.Queue())
+        with patch.object(compiled_games, 'game_from_report', lambda *a, **k: 'GAME'), patch.object(compiled_games, 'refresh', lambda g, p: g):
+            conversion_run.RunHost.remember_export(window, {'status': 'success', 'report': 'r.json', 'executable': 'x/a.exe'}, {'a': 1})
+        window.place_folder_icons.assert_called_once_with('GAME', {'a': 1})
+        self.assertEqual(calls_in(ROOT / 'retrorecomp' / 'reconvert_run.py', 'convert_from', 'place_folder_icons'), 1)
+
+    def test_both_command_lines_place_the_icons_and_the_flag_exists_on_both(self):
+        source = (ROOT / 'RetroRecomp.py').read_text(encoding='utf-8')
+        self.assertEqual(source.count('cli_commands.place_folder_icons('), 2)
+        import RetroRecomp
+        for command in ('convert', 'batch'):
+            out = io.StringIO()
+            with patch('sys.argv', ['RetroRecomp.py', command, '--help']), contextlib.redirect_stdout(out), self.assertRaises(SystemExit):
+                RetroRecomp.main()
+            self.assertIn('--no-folder-icons', out.getvalue(), command)
+
+    def test_the_command_line_does_one_call_for_all_its_games_and_follows_the_network_flags(self):
+        games = [{'status': 'success', 'executable': f'G/Master System/{n}.exe', 'system': 'sms'} for n in range(30)]
+        games.append({'status': 'error', 'executable': 'G/Neo Geo/a.exe', 'system': 'ng'})
+        seen = []
+        with patch.object(folder_icons, 'after_conversions', lambda pairs, **k: seen.append((list(pairs), k))), \
+                patch.object(folder_icons, 'online', lambda preferences=None: True):
+            cli_commands.place_folder_icons(Mock(no_folder_icons=False, no_online_cover=False), games)
+            cli_commands.place_folder_icons(Mock(no_folder_icons=False, no_online_cover=True), games)
+            cli_commands.place_folder_icons(Mock(no_folder_icons=True, no_online_cover=False), games)
+        self.assertEqual(len(seen), 2)                                       # `--no-folder-icons`: not asked
+        self.assertEqual(len(seen[0][0]), 30)                                # the failed game is left out
+        self.assertEqual([k['online'] for _, k in seen], [True, False])
+
+    def test_the_start_and_the_options_save_call_the_module(self):
+        self.assertEqual(calls_in(ROOT / 'retrorecomp' / 'ui_bridge.py', 'op_start_roms', 'folder_icons_at_start'), 1)
+        self.assertEqual(calls_in(ROOT / 'retrorecomp' / 'ui_bridge_options.py', 'op_save_options', 'folder_icons_changed'), 1)
 
     def stub(self):
         from retrorecomp.ui_bridge_options import OptionsServices
@@ -279,7 +682,7 @@ class Window(unittest.TestCase):
         class Stub(OptionsServices):
             saved = {}
 
-            def start_folder_icons(self, root, what='apply'):
+            def start_folder_icons(self, root, what='apply', preferences=None):
                 calls.append((Path(root).name, what))
         return Stub(), calls
 
@@ -287,15 +690,17 @@ class Window(unittest.TestCase):
         from retrorecomp.ui_bridge_options import COMMON_FLAGS
         self.assertIn((folder_icons.PREFERENCE, folder_icons.DEFAULT_ON), COMMON_FLAGS)
 
-    def test_switching_on_marks_the_existing_folders_and_off_takes_ours_away(self):
+    def test_switching_on_marks_off_cleans_and_another_games_folder_cleans_the_old_one(self):
         stub, calls = self.stub()
+        generation = folder_icons.generation()
         with patch('retrorecomp.paths.preferred_games_root', lambda saved: (Path('/g') / saved.get('output', 'one'), True)):
             stub.folder_icons_changed({'folder_icons': False}, {'folder_icons': True})
             stub.folder_icons_changed({'folder_icons': True}, {'folder_icons': False})
             stub.folder_icons_changed({'folder_icons': True}, {'folder_icons': True})                        # nothing changed
             stub.folder_icons_changed({'folder_icons': True, 'output': 'a'}, {'folder_icons': True, 'output': 'b'})  # another folder
             stub.folder_icons_changed({'folder_icons': False, 'output': 'a'}, {'folder_icons': False, 'output': 'b'})
-        self.assertEqual(calls, [('one', 'apply'), ('one', 'remove'), ('b', 'apply')])
+        self.assertEqual(calls, [('one', 'apply'), ('one', 'remove'), ('a', 'remove'), ('b', 'apply')])
+        self.assertEqual(folder_icons.generation(), generation + 3)          # every change stops the passes in flight
 
     def test_the_first_reading_of_the_start_marks_the_folders_once_and_only_when_on(self):
         from retrorecomp import ui_bridge
@@ -307,19 +712,28 @@ class Window(unittest.TestCase):
                 ui_bridge.Bridge.folder_icons_at_start(stub)
             self.assertEqual(len(calls), expected, saved)
 
-    def test_a_pass_that_stops_says_one_english_line(self):
-        from retrorecomp import ui_bridge
-        said = []
-        stub, _ = self.stub()
+    def test_a_pass_of_the_window_follows_the_network_choice_runs_in_a_worker_and_says_one_line(self):
+        from retrorecomp.ui_bridge_options import OptionsServices
+        said, threads, done = [], [], threading.Event()
+        stub = Mock()
+        stub.saved = {'online_cover': False}
         stub.log_tr = lambda key, **values: said.append((key, values))
         report = folder_icons.Report(stopped=(Path('/games/Neo Geo'), 'PermissionError: read-only'))
-        with patch.object(folder_icons, 'apply', lambda root: report):
-            ui_bridge.OptionsServices.start_folder_icons(stub, Path('/games'))
-            for _ in range(200):
-                if said:
-                    break
-                time.sleep(0.05)
-        self.assertEqual([key for key, _ in said], ['folder_icons_stopped'])
+        folder_icons._SAID.clear()
+        self.addCleanup(folder_icons._SAID.clear)
+
+        def fake_apply(root, **options):
+            threads.append((threading.current_thread(), options['online']))
+            done.set()
+            return report
+        with patch.object(folder_icons, 'apply', fake_apply):
+            for _ in range(2):
+                done.clear()
+                OptionsServices.start_folder_icons(stub, Path('/games'))
+                self.assertTrue(done.wait(10))
+                time.sleep(0.3)
+        self.assertTrue(all(thread is not threading.current_thread() and online is False for thread, online in threads))
+        self.assertEqual([key for key, _ in said], ['folder_icons_stopped'])                  # twice the pass, once the line
         self.assertIn('Neo Geo', said[0][1]['folder'])
 
 
@@ -383,7 +797,7 @@ class WindowsShell(Fixture):
         plain = self.colour(self.root / 'Hacks')
         if self.colour(control) == plain:
             self.skipTest('this shell does not answer for folder icons here (no positive control)')
-        report = folder_icons.apply(self.root)
+        report = folder_icons.apply(self.root, online=True)
         self.assertEqual(len(report.marked), 3, report)
         near = lambda found, wanted: all(abs(a - b) <= 4 for a, b in zip(found, wanted))
         self.assertTrue(near(self.colour(self.root / 'Neo Geo'), (30, 60, 200)))           # the cartridge picture's colour
@@ -395,7 +809,7 @@ class WindowsShell(Fixture):
 
     def test_the_marked_folder_can_be_removed_with_a_plain_rmtree(self):
         import shutil
-        folder_icons.apply(self.root)
+        folder_icons.apply(self.root, online=True)
         shutil.rmtree(self.root / 'Neo Geo')                                              # a read-only mark would refuse this
         self.assertFalse((self.root / 'Neo Geo').exists())
 

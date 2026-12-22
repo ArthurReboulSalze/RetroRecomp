@@ -332,6 +332,9 @@ def _atomic(path: Path, data: bytes) -> None:
         raise
 
 
+atomic_write = _atomic        # the one atomic writer of the interface files (folder_icons.py writes through it too)
+
+
 def _our_covers(folder: Path) -> dict:
     """{image file name: sha256 of the picture we wrote} (datas/gamelist-images.json), so that a picture of the player's with
     the same name is never replaced."""

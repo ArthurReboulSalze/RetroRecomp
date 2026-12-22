@@ -327,11 +327,19 @@ icons of the set above). The layout is the one of today: `Games`, then one folde
 folders that already exist are marked when the option is switched on and at each start (in a worker, after the window is up); a
 conversion marks the folder it made. Presentation only, like a cover: no stamp moves and no game is converted again.
 
-**Which folders.** The games folder (when it holds a machine's folder; never a drive's root) and its direct children named like a
-machine's export folder that hold an export (`datas/Retro-Recomp.ini`, `datas/reports` or an executable). The player's own folders
-(`Hacks`, a folder of their own) are never touched. A `desktop.ini` or a `.directory` that is not exactly ours is left as it is, and
-that folder gets nothing. Switched off, ours is removed (the file, the picture, the mark) and nothing else. A folder that cannot be
-written stops the pass, quietly, with one English line in the log; an icon never delays or fails a conversion or the window's start.
+**Which folders.** The games folder of Options (never a drive's or a share's root itself: its machine folders are marked and « off »
+finds them) and its direct children named like a machine's export folder that hold an export of ours (`datas/Retro-Recomp.ini`,
+`datas/reports`, or an executable with the converter's identity record: an emulator's folder called « Neo Geo » is none). A
+conversion marks only inside that games folder: a one-off `--output` is left alone. A link (a junction, a symbolic link) is never
+followed: a machine folder or a `datas` that is one gets nothing. The player's own folders (`Hacks`) are never touched. A `desktop.ini` or
+a `.directory` that is not ours (or whose section Explorer or Dolphin has changed: it is then the player's file), a folder that was
+already SYSTEM, a gio icon that is not ours: left as it is, and that folder gets nothing. Switched off, ours is removed (the file,
+the picture, the mark, an empty `datas` we made), folder by folder: one that refuses is named in the log and the next « off » tries it
+again; an « on » pass in flight stops at its next folder, and a games folder changed in Options has the old one cleaned. A conversion
+by the window, a reconversion or the command line marks each folder once, in a worker or after the batch. The machines' pictures follow the
+« online covers » choice (and `--no-online-cover`): a picture not cached and not allowed to be fetched gives no icon for that folder yet.
+A folder that cannot be written stops the pass, quietly, with one English line in the log for that folder; an icon never delays or fails
+a conversion or the window's start.
 
 **Windows (run on Windows 11, build 26300).** `desktop.ini` with `IconResource=datas\folder-<8 hex>.ico,0`, hidden and system, and the
 folder marked **system** (read-only works too, but a read-only folder cannot be removed by a plain `rmtree`). The path is relative:
@@ -344,10 +352,13 @@ back what the shell draws, with a positive control (the shell answers « plain f
 the icon on a share, and a window that is already open may need F5. *Not run:* Windows 10, a folder synchronised by a cloud client
 (these tools are said to skip `desktop.ini`), the owner's NAS, any Explorer window.
 
-**Linux, best effort (read in the desktops' own trackers, never run on a desktop).** KDE (Dolphin): `.directory` with `Icon=`; the
+**Linux, best effort (read in the desktops' own trackers, never run on a desktop).** Written only where `XDG_CURRENT_DESKTOP` names a
+desktop we know: KDE (Dolphin): `.directory` with `Icon=` (what the player adds to the file stays, « off » removes only our two lines and
+the file only when nothing else is in it); the GNOME family (GNOME, Cinnamon, MATE, Budgie, Unity...): gio. Nothing on Xfce, LXQt or
+a server. KDE: the
 path is **absolute**, because relative paths are an open wish, so that icon does not follow a moved folder (the next pass writes it
-again). Where `gio` answers: `gio set -t string DIR metadata::custom-icon file://…`, kept in the user's profile and not in the folder,
-so also absolute. GNOME Files uses it; Nemo and Caja probably do. Nothing for Xfce. Known limits of the desktops: not shown on an SMB
+again). `gio set -t string DIR metadata::custom-icon file://…` (where `gio` answers), kept in the user's profile and not in the folder,
+so also absolute. GNOME Files uses it; Nemo and Caja probably do. Known limits of the desktops: not shown on an SMB
 share, ignored by KDE while folder previews are on. The commands and files are tested with `gio` replaced; in WSL `gio set` answers
 « not supported » (no gvfs metadata), so the look was never seen.
 

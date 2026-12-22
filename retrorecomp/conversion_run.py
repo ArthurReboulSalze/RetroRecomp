@@ -132,11 +132,14 @@ class RunHost:
         if not folder_icons.enabled(preferences):
             return
 
+        online, generation = folder_icons.online(preferences), folder_icons.generation()
+
         def worker():
-            report = folder_icons.after_conversion(game.executable, game.system, preferences=preferences)
-            if report is not None and report.stopped:
-                self.messages.put(('log', self.tr_en('folder_icons_stopped', folder=str(report.stopped[0]),
-                                                     error=report.stopped[1])))
+            report = folder_icons.after_conversion(game.executable, game.system, online=online, preferences=preferences,
+                                                   generation=generation)
+            said = folder_icons.to_say(report)
+            if said:
+                self.messages.put(('log', self.tr_en('folder_icons_stopped', folder=said[0], error=said[1])))
         threading.Thread(target=worker, daemon=True, name='retro-recomp-folder-icons').start()
 
     def write_gamelists(self, games):

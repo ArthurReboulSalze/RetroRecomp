@@ -8,8 +8,9 @@ and `batch` skips it once). Details, and what was run and what was only read: [F
 
 - **Windows:** a `desktop.ini` and a picture in the machine folder's own `datas`, the folder marked as a system folder. The icon follows a
   folder you move or copy. Explorer may need F5 on a window already open, and may show the plain icon on a network share.
-- **Linux, best effort:** KDE's `.directory` and, where `gio` answers, GNOME's `metadata::custom-icon`. Never a failure.
-- A folder that already has its own `desktop.ini` or `.directory` is left exactly as it is. Switched off, only ours is removed.
+- **Linux, best effort:** KDE's `.directory` and, on the GNOME family, gio's `metadata::custom-icon`; nothing on a desktop we do not know. Never a failure.
+- A folder that already has its own `desktop.ini` or `.directory`, or was already a system folder, is left exactly as it is; a link is never followed. Switched off, only ours is removed, in every folder.
+- The machines' pictures follow your « online covers » choice. A one-off `--output` folder is never marked.
 - Drawn from the machine's PNG the converter already fetches and checks: no new download, no new pin.
 - **What moves:** no stamp, no game converted again. `retrorecomp/folder_icons.py` is an interface module that no host, build or game
   module imports; the three cover modules and the Options page are unchanged in what they do for a game.
