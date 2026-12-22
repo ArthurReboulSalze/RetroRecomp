@@ -393,34 +393,6 @@ def reported_owner(path: Path, identity: str) -> bool:
     return claims == {identity}
 
 
-def export_target(item: BatchItem, output: Path) -> Path:
-    """Readable filenames; only identical titles need a numeric suffix.
-
-    Keep existing files of unknown ownership and other cartridge revisions.
-    Reports and generated EXEs retain the full ROM identity, so reconversion
-    reuses the same name even after deleting the reports.
-    """
-    owners = {}
-    own_names = []
-    for name, identity in _export_records(output):
-        owners.setdefault(name.casefold(), set()).add(identity)
-        if identity == item.sha256:
-            own_names.append(name)
-    base = executable_name(item.title)
-    for name in sorted(own_names, key=lambda name: (name.casefold() != base.casefold(), name.casefold())):
-        # Upgrade legacy hash/underscore filenames to the current readable form.
-        if name == base or re.fullmatch(re.escape((base[:-4] if os.name == 'nt' else base)) + r' \(\d+\)' + (r'\.exe' if os.name == 'nt' else ''), name):
-            if owners.get(name.casefold()) == {item.sha256}:
-                return output / name
-    existing = {path.name.casefold() for path in output.iterdir()}
-    candidate = base
-    index = 2
-    while candidate.casefold() in existing and owners.get(candidate.casefold()) != {item.sha256}:
-        candidate = executable_name(item.title, suffix=f' ({index})')
-        index += 1
-    return output / candidate
-
-
 def system_output(output: Path, system_id: str) -> Path:
     """Route every batch, including a custom destination, by console."""
     return output.resolve() / get_profile(system_id).export_folder
@@ -481,6 +453,7 @@ class _OutputNames:
     def reserve(self, item: BatchItem, export_title: str | None = None, replacing=None) -> tuple[Path, list[Path]]:
         """The exe's name and the earlier exes of the same game it replaces. `replacing` (earlier_exports.Earlier): an export of a part
         of this game whose name the row's « Replace » takes, when the game has no export of its own yet."""
+        from .editions import LABEL_PATTERN
         base = executable_name(export_title or item.title)
         own_names = [path.name for path, identity in self.original if identity == item.sha256]
         plain = executable_name(item.title)
@@ -493,7 +466,7 @@ class _OutputNames:
                 break
             # An edition converted already keeps its name, whatever label the batch gives it now (« A-Train (version B) »
             # or « A-Train » stays when its label becomes « De »: Arthur, 21 December 2026, no rename on a reconversion).
-            preserved_edition = re.fullmatch(re.escape((plain[:-4] if os.name == 'nt' else plain)) + r'(?: \([^)]*\))?'
+            preserved_edition = re.fullmatch(re.escape((plain[:-4] if os.name == 'nt' else plain)) + f'(?:{LABEL_PATTERN})?'
                                              + (r'\.exe' if os.name == 'nt' else ''), name)
             if (name == base or preserved_edition or
                     re.fullmatch(re.escape((base[:-4] if os.name == 'nt' else base)) + r' \(\d+\)' + (r'\.exe' if os.name == 'nt' else ''), name)) and \
@@ -1168,7 +1141,7 @@ def convert_batch(items: list[BatchItem], output: Path, *, cancel: Event | None 
     with ThreadPoolExecutor(max_workers=jobs, thread_name_prefix='retro-recomp') as executor:
         pending = {}
         while queued or pending:
-            core_budget.wait_resumed()      # the window's Pause (U13): no game is read or submitted until the resume
+            core_budget.hold_while_paused() # the window's Pause (U13): no game is read or submitted until the resume
             while queued and len(pending) < jobs and not (cancel and cancel.is_set()):
                 # A second copy of the same ROM waits for the first result: if
                 # the first failed, the later copy is still allowed to retry.

@@ -24,7 +24,7 @@ import os
 import re
 
 # The machines' readers of an edition's own label, by the kind of media a profile declares (`media_kinds`): the module's
-# `edition_parts(path, variant)`, a tuple of short strings by position. A table here, not a profile method: a profile's
+# `edition_parts(path, variant, read)`, a tuple of short strings by position (`read` False: from the name alone). A table here, not a profile method: a profile's
 # module is hashed as code into its machine's game stamps, and a file's name must move no export.
 EDITION_READERS = {'whdload': 'amiga_edition'}
 _SEPARATORS = ' _-.,;+'
@@ -43,8 +43,9 @@ def version_letter(number: int) -> str:
     return label
 
 
-def machine_parts(item) -> tuple[str, ...]:
-    """The parts of an edition's own label its machine reads (`EDITION_READERS`); () for a machine without a reader."""
+def machine_parts(item, read: bool = True) -> tuple[str, ...]:
+    """The parts of an edition's own label its machine reads (`EDITION_READERS`), without opening its file unless `read`; ()
+    for a machine without a reader."""
     from .systems import get_profile
     try:
         kinds = getattr(get_profile(item.system), 'media_kinds', None) or ()
@@ -53,8 +54,8 @@ def machine_parts(item) -> tuple[str, ...]:
     for kind in kinds:
         if kind in EDITION_READERS:
             try:
-                found = import_module('.' + EDITION_READERS[kind], __package__).edition_parts(item.path,
-                                                                                              getattr(item, 'variant', '') or '')
+                reader = import_module('.' + EDITION_READERS[kind], __package__)
+                found = reader.edition_parts(item.path, getattr(item, 'variant', '') or '', read)
             except (OSError, ValueError):
                 return ()
             return tuple(str(part or '') for part in found)
@@ -62,7 +63,12 @@ def machine_parts(item) -> tuple[str, ...]:
 
 
 def _machine_labels(members) -> list[str] | None:
-    parts = [machine_parts(item) for item in members]
+    """The machine's labels: from the names alone when they tell the editions apart, else with what the files say."""
+    named = _part_labels([machine_parts(item, False) for item in members])
+    return named if _distinct(named) else _part_labels([machine_parts(item) for item in members])
+
+
+def _part_labels(parts) -> list[str] | None:
     width = max((len(found) for found in parts), default=0)
     if not width:
         return None
@@ -116,8 +122,9 @@ def _distinct(labels) -> bool:
     return labels is not None and all(labels) and len({label.casefold() for label in labels}) == len(labels)
 
 
-def _old_suffixes(editions) -> list[str]:
-    """Up to 1.15.6: the brackets, with « version A », « version B »... where they do not tell editions apart (by SHA-256)."""
+def _old_suffixes(editions, given) -> list[str]:
+    """Up to 1.15.6: the brackets, with « version A », « version B »... where they do not tell editions apart (by SHA-256). A
+    label given already, or that a file's own brackets say (« Game (version A) »), is replaced by the first free letter's."""
     hints = defaultdict(list)
     for position, item in enumerate(editions):
         hints[bracket_hint(item.path).casefold()].append((item.sha256, position, item))
@@ -127,22 +134,38 @@ def _old_suffixes(editions) -> list[str]:
             hint = bracket_hint(item.path)
             found[position] = (hint + ', ' if hint else '') + 'version ' + version_letter(number) \
                 if len(members) > 1 or not hint else hint
+    used = {label.casefold() for label in given.values()}
+    # The files whose brackets are their whole label first, then by SHA-256: the same labels whatever the queue's order.
+    left = sorted((position for position, item in enumerate(editions) if item.sha256 not in given),
+                  key=lambda position: (found[position] != bracket_hint(editions[position].path), editions[position].sha256))
+    wanted = used | {found[position].casefold() for position in left}
+    for position in left:
+        if found[position].casefold() in used:
+            hint, number = bracket_hint(editions[position].path), 0
+            while (label := (hint + ', ' if hint else '') + 'version ' + version_letter(number)).casefold() in wanted:
+                number += 1
+            wanted.add(label.casefold())
+            found[position] = label
+        used.add(found[position].casefold())
     return found
 
 
-def group_labels(editions) -> list[str]:
-    """The label of each edition of one group (one item per dump), in the order given (see the module's text)."""
+def group_labels(editions, given=None) -> list[str]:
+    """The label of each edition of one group (one item per dump), in the order given (see the module's text). `given`: SHA-256 ->
+    the label an edition has already; a way that would give one of these to another edition is passed over."""
+    given = given or {}
+    kept = {label.casefold() for label in given.values()}
     for labels in (_machine_labels(editions), [bracket_hint(item.path) for item in editions],
                    name_labels([item.path for item in editions]), kind_labels([item.path for item in editions])):
-        if _distinct(labels):
+        if _distinct(labels) and not any(label.casefold() in kept for label, item in zip(labels, editions) if item.sha256 not in given):
             return labels
-    return _old_suffixes(editions)
+    return _old_suffixes(editions, given)
 
 
 def labels(items) -> dict[int, str]:
     """index -> label for the items that share their machine and title with another dump; the others have none. An item the
     queue already labelled (`edition`, over the whole queue) keeps its label, alone in the batch too, so that the executable
-    is named as its row; the others of its group are labelled as the whole group would be. Every alias of one dump (the same
+    is named as its row; the others of its group are labelled as the whole group would be, never as one of those. Every alias of one dump (the same
     file twice) has its label."""
     groups = defaultdict(list)
     result = {}
@@ -158,12 +181,18 @@ def labels(items) -> dict[int, str]:
         editions = {}
         for index, item in group:
             editions.setdefault(item.sha256, item)
-        chosen = dict(zip(editions, group_labels(list(editions.values())))) if len(given) < len(editions) else {}
+        chosen = dict(zip(editions, group_labels(list(editions.values()), given))) if len(given) < len(editions) else {}
         chosen.update(given)
         for index, item in group:
             if chosen.get(item.sha256):
                 result[index] = chosen[item.sha256]
     return result
+
+
+# The label in an executable's name, after its title: everything between the first bracket and the last, so a name with several
+# groups (« Game (version B) (2) », « Game (Europe) (Beta) ») is one label, and « title (label) » is that name again.
+# batch._OutputNames.reserve keeps by it the names `exported_label` reads by it.
+LABEL_PATTERN = r' \((.+)\)'
 
 
 def exported_label(title: str, executable) -> str:
@@ -172,7 +201,7 @@ def exported_label(title: str, executable) -> str:
     from .core import executable_name
     plain = os.path.splitext(executable_name(title))[0] if os.name == 'nt' else executable_name(title)
     stem = os.path.splitext(os.path.basename(str(executable)))[0] if os.name == 'nt' else os.path.basename(str(executable))
-    found = re.fullmatch(re.escape(plain) + r' \((.+)\)', stem, flags=re.IGNORECASE)
+    found = re.fullmatch(re.escape(plain) + LABEL_PATTERN, stem, flags=re.IGNORECASE)
     return found.group(1) if found else ''
 
 

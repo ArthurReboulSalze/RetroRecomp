@@ -184,11 +184,6 @@ class UnfinishedRuns:
         self.journals=list(journals)
         self.lock=threading.RLock()         # the line's threads and the window's requests both settle rows
 
-    @property
-    def output(self):
-        """Where the newest of them was writing."""
-        return Path(self.journals[0].definition['output'])
-
     def __len__(self):
         return len(self.journals)
 

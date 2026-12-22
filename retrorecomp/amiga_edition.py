@@ -9,8 +9,10 @@ A judge module: it names files, it puts nothing into a game (stamp_inputs.JUDGE_
 """
 from __future__ import annotations
 
+import os
 from pathlib import Path
 import re
+import struct
 
 # Language codes and words of WHDLoad and TOSEC names -> the label shown.
 LANGUAGES = {
@@ -31,17 +33,31 @@ def _tokens(stem: str) -> list[str]:
     return [token for token in re.split(r'[\s_.,;+\-()\[\]]+', stem) if token]
 
 
+# (path, variant, size, modification time) -> the slave's flags, for the process: the whole archive is read for them, and the
+# queue's labels are asked again at each change of the queue. A file that is no install is kept too; one out of reach is not.
+_FLAGS: dict[tuple, frozenset] = {}
+
+
 def _slave_flags(path: Path, variant: str) -> frozenset:
     from . import amiga_whdload
     try:
-        return frozenset(amiga_whdload.install(Path(path).read_bytes(), choose=variant or None).slave.flag_names)
-    except (OSError, ValueError):
+        info = os.stat(path)
+        key = (str(path), variant, info.st_size, info.st_mtime_ns)
+        if key not in _FLAGS:
+            blob = Path(path).read_bytes()
+            try:
+                _FLAGS[key] = frozenset(amiga_whdload.install(blob, choose=variant or None).slave.flag_names)
+            except (ValueError, struct.error):          # no install, or one cut short
+                _FLAGS[key] = frozenset()
+        return _FLAGS[key]
+    except OSError:
         return frozenset()
 
 
-def edition_parts(path, variant: str = '') -> tuple[str, str, str, str]:
+def edition_parts(path, variant: str = '', read: bool = True) -> tuple[str, str, str, str]:
     """(language, chipset, video, platform) of the install at `path` (one game of several: `variant`); '' for a part not
-    known. The chipset is OCS when nothing says otherwise: an AGA edition beside it is told apart."""
+    known. The chipset is OCS when nothing says otherwise: an AGA edition beside it is told apart. Without `read` the name
+    alone is asked, the file never opened: a chipset it does not say is ''."""
     stem = Path(path).stem
     tokens = _tokens(stem)
     language = chipset = video = platform = ''
@@ -57,6 +73,6 @@ def edition_parts(path, variant: str = '') -> tuple[str, str, str, str]:
         glued = _GLUED.search(tokens[-1] if len(tokens) == 1 else tokens[0])
         if glued and glued.group(1).casefold() in LANGUAGES:
             language = LANGUAGES[glued.group(1).casefold()]
-    if not chipset:
+    if not chipset and read:
         chipset = 'AGA' if 'ReqAGA' in _slave_flags(path, variant) else 'OCS'
     return language, chipset, video, platform

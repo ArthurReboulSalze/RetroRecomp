@@ -66,7 +66,7 @@ class CompilerDurabilityTests(unittest.TestCase):
                     self.assertLessEqual(len(executable_name('🎮' * 150, suffix=' (2)').encode('utf-16-le')), 308)
 
     def test_name_reservation_terminates_and_preserves_existing_files(self):
-        from retrorecomp.batch import BatchItem, _OutputNames, export_target
+        from retrorecomp.batch import BatchItem, _OutputNames
         title = 'Long name ' * 35
         item = BatchItem(self.root / 'authored.sms', title, 'sms', 'a' * 64)
         old = self.root / executable_name(title)
@@ -75,7 +75,7 @@ class CompilerDurabilityTests(unittest.TestCase):
         target, retired = names.reserve(item)
         self.assertEqual(target.name, executable_name(title, suffix=' (2)'))
         self.assertEqual(retired, [])
-        self.assertEqual(export_target(item, self.root), target)
+        self.assertEqual(_OutputNames(self.root).reserve(item), (target, []), 'the same name at the next batch')
         other, _ = names.reserve(BatchItem(item.path, title, 'sms', 'b' * 64))
         self.assertEqual(other.name, executable_name(title, suffix=' (3)'))
         self.assertEqual(old.read_bytes(), b'unrelated user file')

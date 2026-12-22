@@ -72,6 +72,54 @@ class GroupTests(unittest.TestCase):
                  item(self.write('Lotus2Aga.lha', archive(flags=0x1022)), 'b', 'Lotus 2')]
         self.assertEqual(_variant_titles(items), {0: 'Lotus 2 (OCS)', 1: 'Lotus 2 (AGA)'})
 
+    def reads(self):
+        """One entry (the archive's size) for each install read from here on."""
+        from retrorecomp import amiga_whdload
+        real, seen = amiga_whdload.install, []
+
+        def install(blob, choose=None):
+            seen.append(len(blob))
+            return real(blob, choose=choose)
+        patcher = patch.object(amiga_whdload, 'install', install)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        return seen
+
+    def test_names_that_tell_the_editions_apart_open_no_file(self):
+        seen = self.reads()
+        items = [item(self.write('ATrainDe.lha'), 'a'), item(self.write('ATrainFr.lha'), 'b')]
+        self.assertEqual(_variant_titles(items), {0: 'A-Train (De)', 1: 'A-Train (Fr)'})
+        self.assertEqual(seen, [])
+
+    def test_a_file_is_read_once_until_it_changes(self):
+        seen = self.reads()
+        first, second = self.write('Lotus2.lha'), self.write('Lotus2Aga.lha', archive(flags=0x1022))
+        broken = self.write('Lotus2b.lha', b'no archive')
+        items = [item(first, 'a', 'Lotus 2'), item(second, 'b', 'Lotus 2')]
+        for _ in range(3):
+            self.assertEqual(_variant_titles(items), {0: 'Lotus 2 (OCS)', 1: 'Lotus 2 (AGA)'})
+            self.assertEqual(edition_parts(broken)[1], 'OCS')
+        self.assertEqual(len(seen), 3, 'each once, the one that is no install too')
+        first.write_bytes(archive(b'\x02' * 2, flags=0x1022))
+        self.assertEqual(edition_parts(first)[1], 'AGA', 'another file under the same name')
+
+    def test_an_archive_cut_anywhere_gives_no_chipset_and_never_an_error(self):
+        whole = archive(flags=0x1022)
+        for size in range(len(whole)):
+            path = self.write(f'Cut{size}.lha', whole[:size])
+            try:
+                self.assertIn(edition_parts(path)[1], ('OCS', 'AGA'))
+            except Exception as error:
+                self.fail(f'cut to {size} bytes: {error!r}')
+        first, second = self.write('Lotus2.lha', whole[:22]), self.write('Lotus2b.lha')
+        self.assertEqual(len(editions.queue_titles([('r0', item(first, 'a', 'Lotus 2'), None), ('r1', item(second, 'b', 'Lotus 2'), None)])), 2)
+
+    def test_a_file_out_of_reach_is_asked_again(self):
+        path = self.write('Lotus2.lha', archive(flags=0x1022))
+        with patch.object(Path, 'read_bytes', side_effect=OSError('the drive is asleep')):
+            self.assertEqual(edition_parts(path)[1], 'OCS')
+        self.assertEqual(edition_parts(path)[1], 'AGA')
+
     def test_the_part_of_the_name_that_differs_comes_before_version_letters(self):
         items = [item('/roms/Sonic Alpha.md', 'a', 'Sonic', 'megadrive'), item('/roms/Sonic Beta.md', 'b', 'Sonic', 'megadrive')]
         self.assertEqual(_variant_titles(items), {0: 'Sonic (Alpha)', 1: 'Sonic (Beta)'})
@@ -90,6 +138,32 @@ class GroupTests(unittest.TestCase):
     def test_one_game_alone_has_no_label_unless_the_queue_gave_one(self):
         self.assertEqual(_variant_titles([item('/roms/ATrainDe.lha', 'a')]), {})
         self.assertEqual(_variant_titles([item('/roms/ATrainDe.lha', 'a', edition='De')]), {0: 'A-Train (De)'})
+
+    def test_a_label_kept_is_never_given_to_another_edition(self):
+        def same(sha, **extra):
+            return item(f'/{sha}/Game.md', sha, 'Game', 'megadrive', **extra)
+        # by SHA-256 the new dump would be « version B », which the converted one is already
+        self.assertEqual(_variant_titles([same('a', edition='version B'), same('b')]), {0: 'Game (version B)', 1: 'Game (version A)'})
+        self.assertEqual(_variant_titles([same('a', edition='Version A'), same('b', edition='version B'), same('c'), same('d')]),
+                         {0: 'Game (Version A)', 1: 'Game (version B)', 2: 'Game (version C)', 3: 'Game (version D)'})
+        self.assertEqual(_variant_titles([same('c', edition='version A'), same('a'), same('b')]),
+                         {0: 'Game (version A)', 1: 'Game (version C)', 2: 'Game (version B)'})
+        # a label the brackets give is taken: the next way that tells them apart
+        europe = [item('/roms/Game (Europe).md', 'a', 'Game', 'megadrive'),
+                  item('/roms/Game (USA).md', 'b', 'Game', 'megadrive', edition='Europe')]
+        labels = _variant_titles(europe)
+        self.assertEqual(labels[1], 'Game (Europe)')
+        self.assertNotEqual(labels[0].casefold(), labels[1].casefold())
+
+    def test_a_file_whose_own_brackets_say_version_a_shares_it_with_none(self):
+        def named(path, sha, **extra):
+            return item(path, sha, 'Game', 'megadrive', **extra)
+        items = [named('/a/Game.md', 'a'), named('/b/Game.md', 'b'), named('/c/Game (version A).md', 'c')]
+        labels = {items[0].path: 'version C', items[1].path: 'version B', items[2].path: 'version A'}
+        for order in (items, items[::-1]):
+            self.assertEqual(_variant_titles(order), {index: f'Game ({labels[one.path]})' for index, one in enumerate(order)})
+        kept = [named('/a/Game.md', 'a', edition='version A'), named('/b/Game.md', 'b'), named('/c/Game (version B).md', 'c')]
+        self.assertEqual(_variant_titles(kept), {0: 'Game (version A)', 1: 'Game (version C)', 2: 'Game (version B)'})
 
     def test_the_queue_shows_the_label_and_a_converted_game_its_executable_s(self):
         rows = [('r0', item(self.write('ATrainCz.lha'), 'a'), None),
@@ -120,6 +194,14 @@ class KeptNameTests(unittest.TestCase):
         self.assertEqual(previous, [])
         target, _ = names.reserve(item('/roms/ATrainFr.lha', 'c'), 'A-Train (Fr)')
         self.assertEqual(target.name, f'A-Train{EXE}')
+
+    def test_a_name_with_two_bracket_groups_is_kept_with_or_without_the_queue(self):
+        for name in ('Game (version B) (2)', 'Game (Europe) (Beta)'):
+            title = editions.queue_titles([('r', item('/roms/Game.md', 'b', 'Game', 'megadrive'), f'/out/{name}{EXE}')])['r']
+            self.assertEqual(title, name, 'shown as its executable is named')
+            for export_title in (title, None):      # the queue's row, the command line
+                target, previous = self.names([(name + EXE, 'b')]).reserve(item('/roms/Game.md', 'b', 'Game', 'megadrive'), export_title)
+                self.assertEqual((target.name, previous), (name + EXE, []))
 
     def test_a_new_edition_takes_its_label(self):
         names = self.names([(f'A-Train (version B){EXE}', 'b')])
