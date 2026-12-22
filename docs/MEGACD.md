@@ -89,6 +89,9 @@ without any game of the gate needing them became behaviours, after the Mega-CD o
 | a word at an odd address | the 68000's exception (vector 3); its frame always says "read" and holds the address of the next instruction |
 | the Z80's I/O instructions | open bus, nothing |
 
+`TAS` on memory loses its write on the console's 68000 and keeps it on the CD unit's, since 1.15.7 ([CPU_68000.md](CPU_68000.md) names the sources); the self-test
+checks both processors, on RAM and on a register.
+
 What still stops a game, with the reason and the program counters: an unreadable sector, a program that runs out of the memory, an instruction the interpreter
 does not know, a memory wait nobody ends, an odd stack during such an exception. `tools/megacd_machine_selftest.py` checks these on authored programs, native
 code included, with two positive controls.

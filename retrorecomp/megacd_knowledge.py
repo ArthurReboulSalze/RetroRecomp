@@ -84,7 +84,7 @@ RECORD_RULES = {
 # 1: the Mega-CD joins the base (13 December 2026). 2: the VDP drops a word sent under a read command (same day). 3: the six-button pad after its fourth pulse.
 # 4: a VRAM fill takes its time (15 December 2026).
 # 5: NEGX borrows whenever X is set (the shared state rule of megadrive_rules.py), and a word that is no 68000 instruction is the illegal
-# instruction (22 December 2026).
+# instruction; TAS on memory loses its write on the console's 68000 (22 December 2026).
 GENERATOR_REVISION = 5
 NATIVE_INPUTS = ('native/megacd_machine/megacd_machine.c', 'native/megacd_machine/megacd_machine.h', 'native/megacd_machine/megacd_steps.c')
 GENERATOR_SOURCES = ('retrorecomp/megacd_build.py', 'retrorecomp/megacd_patches.py')

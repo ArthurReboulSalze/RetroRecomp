@@ -20,6 +20,7 @@ VDP = 'external/segagenesisrecomp/runner/video/genesis_vdp.c'
 VDP_H = 'external/segagenesisrecomp/runner/video/genesis_vdp.h'
 DECODER = 'external/segagenesisrecomp/external/m68k-recomp-core/common/m68k_decoder.c'
 BUS = 'external/segagenesisrecomp/runner/video/genesis_bus.c'
+STEP_H = 'external/segagenesisrecomp/external/m68k-recomp-core/runtime/m68k_step.h'
 
 LUNAR = 'Lunar Eternal Blue: the main 68000 reads word RAM the CD unit holds, and the run stopped'
 TABLES = 'Rolling Thunder 2 (Mega Drive): the status bar, in the window plane, read $800 too high'
@@ -35,6 +36,8 @@ FILL = ('Japanese BIOS 1.00 (first Mega-CD): its control panel clears the VRAM w
 DROPPED = 'the VDP stored a word sent under a read command; Knuckles\' Chaotix (32X, the same chip) showed a wrong cell'
 FIFTH = 'the six-button pad gave its extra buttons and terminator past the fourth pulse: a game took that for no controller'
 LATER = 'the review of the 68000 of 22 December 2026: the authored vectors of words that are no 68000 instruction (tools/megacd_m68000_vectors.py)'
+TAS = ('Gargoyles and Ex-Mutants (Mega Drive): the console\'s bus does not complete the write of TAS; MAME 0.289 and ares both take it from the '
+       'console\'s 68000 and leave it to the CD unit\'s')
 VECTORS = 'the independent 68000 vectors (tools/megacd_m68000_vectors.py)'
 STOPS = 'stopped the game; no game of the gate needed it'
 Z80 = 'the sound Z80 is the piece the arcade boards share (native/megacd_machine/megacd_z80.c), not the generated ABI of the engine'
@@ -282,6 +285,14 @@ PATCHES = (
      '        out->size=M68K_SIZE_NONE;out->mnemonic=MN_ILLEGAL;out->reg=-1;\n'
      '    }\n    return true;\n}\n\nbool m68k_is_terminator(', 1, LATER),
 
+    # TAS on memory: the console's 68000 loses the write, as on the Mega Drive (its clocks stay); the CD unit's 68000 has its own bus and keeps it.
+    (STEP_H, '    unsigned block_stop;\n} M68kStepContext;\n',
+     '    unsigned block_stop;\n    unsigned tas_write_lost;  /* Retro-Recomp: set for the console\'s 68000, whose bus does not complete the write of TAS */\n} M68kStepContext;\n', 1, TAS),
+    (CD + 'segacd_coordinator.c', 'm68k_step_init(&c->cpu[n],&bus,&c->binding[n]);\n',
+     'm68k_step_init(&c->cpu[n],&bus,&c->binding[n]);c->cpu[n].tas_write_lost=n==SEGACD_MAIN;\n', 1, TAS),
+    (OPS, '        write_ea_ex(ctx, ins, ins->src_ea, M68K_SIZE_B, &er, v | 0x80u, 1);\n',
+     '        if (!ctx->tas_write_lost || ((ins->src_ea >> 3) & 7) == 0) write_ea_ex(ctx, ins, ins->src_ea, M68K_SIZE_B, &er, v | 0x80u, 1);\n'
+     '        else if (((ins->src_ea >> 3) & 7) == 3) g_cpu.A[ins->src_ea & 7] += (ins->src_ea & 7) == 7 ? 2u : 1u;\n', 1, TAS),
     # ------------------------------------------------------------------ what stopped the game
     # A register or an address nothing answers: open bus on a read, nothing on a write (ares: the same), counted per processor.
     (CD + 'segacd_coordinator.h', '    uint64_t native_steps[2],floor_steps[2];\n',

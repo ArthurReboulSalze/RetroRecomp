@@ -730,7 +730,7 @@ upstream change; described in [CPU_68000.md](CPU_68000.md) and [UPGRADES.md](UPG
 |---|---|---|
 | `NEGX` with X set borrows on a zero operand too (`flags_sub` of the pinned `runner/m68k_interp.c` looks at the operand alone) | every machine of the chain; the Mega-CD's engine, whose text is the same | `megadrive_rules.STATE_RULES` |
 | Every word the pinned decoder names and the 68000 does not define is the illegal instruction (7,424 beyond the 390 of 1.6.6) | the same; on the Mega-CD through a patch of `m68k_decode_68000` | `native/md_exception_decode.h`, `megacd_patches.py` |
-| `TAS` on memory loses its write on the console | Mega Drive, 32X | `megadrive_bus_rules.TAS_RULES` |
+| `TAS` on memory loses its write on the console | Mega Drive, 32X, Mega-CD (main 68000 only) | `megadrive_bus_rules.TAS_RULES`, `megacd_patches.py` (`TAS`) |
 
 ## Deferred
 
