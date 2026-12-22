@@ -1,8 +1,9 @@
 // The reference run of the Amiga CD32: the machine without a window, started from the player's two ROMs (cd32_machine.h). It writes the
 // pictures asked for, the sound, the packets of the drive and one summary line per second. Original Retro-Recomp code, MIT.
 //
-//   cd32_reference --kickstart FILE --extended FILE --frames N [--ntsc] [--nvram FILE] [--shot FRAME FILE.ppm]... [--sound FILE.raw]
+//   cd32_reference --kickstart FILE --extended FILE --frames N [--disc PACK] [--ntsc] [--nvram FILE] [--shot FRAME FILE.ppm]... [--sound FILE.raw]
 //                  [--press FRAME BITS]... [--trace]
+#include "cd32_disc.h"
 #include "cd32_machine.h"
 
 #include <cstdio>
@@ -30,7 +31,7 @@ static void write_picture(const rr_cd32::Machine &machine, const std::string &pa
 }
 
 int main(int count, char **words) try {
-    const char *kickstart = nullptr, *extended = nullptr, *nvram = nullptr, *sound = nullptr;
+    const char *kickstart = nullptr, *extended = nullptr, *nvram = nullptr, *disc = nullptr, *sound = nullptr;
     uint64_t frames = 0;
     bool ntsc = false, trace = false;
     std::multimap<uint64_t, std::string> shots;
@@ -40,6 +41,7 @@ int main(int count, char **words) try {
         auto next = [&]() -> const char * { if (++i >= count) throw std::runtime_error(word + " needs a value"); return words[i]; };
         if (word == "--kickstart") kickstart = next();
         else if (word == "--extended") extended = next();
+        else if (word == "--disc") disc = next();
         else if (word == "--nvram") nvram = next();
         else if (word == "--sound") sound = next();
         else if (word == "--frames") frames = std::strtoull(next(), nullptr, 10);
@@ -51,7 +53,10 @@ int main(int count, char **words) try {
     }
     if (!kickstart || !extended || !frames) throw std::runtime_error("--kickstart, --extended and --frames are needed");
 
+    std::unique_ptr<rr_cd32::PackDisc> tray;
+    if (disc) tray = std::make_unique<rr_cd32::PackDisc>(disc);
     rr_cd32::Machine machine(file_bytes(kickstart), file_bytes(extended), ntsc);
+    machine.insert(tray.get());
     if (nvram) {
         std::ifstream saved(nvram, std::ios::binary);
         const std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(saved)), {});

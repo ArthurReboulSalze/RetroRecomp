@@ -1,6 +1,6 @@
 """The Amiga CD32's machine in development: its two ROMs told by what they are, vAmiga's port for Akiko applied to a copy of its own, and
-Akiko itself (native/amiga_cd32/akiko_checks.cpp, built here). No ROM: the images are authored and declared known for the test. The
-start of the real console is checked by tools/amiga_cd32_reference.py, with the player's ROMs."""
+Akiko itself with its drive and its disc (native/amiga_cd32, built here). No ROM, no game: the images and the discs are authored, and
+the ROMs declared known for the test. The start of the real console is checked by tools/amiga_cd32_reference.py, with the player's ROMs."""
 import hashlib
 import subprocess
 import tempfile
@@ -8,7 +8,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from retrorecomp import amiga_cd32_rom, amiga_cd32_vamiga, amiga_kickstart, amiga_vamiga_session
+from retrorecomp import amiga_cd32_rom, amiga_cd32_vamiga, amiga_kickstart, amiga_vamiga_session, cd_chd, disc_pack
+from tests import test_disc_pack
 from tests.test_amiga_vamiga_display import PINNED, at_pin
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -52,12 +53,15 @@ class RomTests(unittest.TestCase):
 class CoreLayerTests(unittest.TestCase):
     def test_the_port_does_nothing_until_a_machine_is_plugged_in(self):
         for rel, old, new in amiga_cd32_vamiga.REPLACEMENTS:
+            if rel == 'Peripherals/Drive/FloppyDrive.cpp':      # a refusal taken away: the drive stays unless the host asks
+                self.assertNotIn('if (', new)
+                continue
             added = new.replace(old, '') if old in new else None
             if added is None:                        # text put inside the pinned one: every pinned line is still there, in order
                 rest = iter(new.splitlines())
                 self.assertTrue(all(line in rest for line in old.splitlines()), rel)
                 added = '\n'.join(line for line in new.splitlines() if line not in old.splitlines())
-            if rel != 'Components/Memory/Memory.h':
+            if rel != 'Components/Memory/Memory.h' and not old.startswith('#include'):
                 self.assertRegex(added, r'if \(rr_akiko_bus\.(read|line|irq|reset)\b', rel)
 
     @unittest.skipUnless(at_pin(), 'the pinned vAmiga is not in this tree')
@@ -69,23 +73,97 @@ class CoreLayerTests(unittest.TestCase):
             self.assertEqual(text.count('(addr >> 16) == 0xB8'), 7)
 
 
-class AkikoTests(unittest.TestCase):
-    def test_the_chip(self):
+# What the reader of a disc pack asks of the pinned decoders, for a pack of version 1, which compresses nothing.
+NO_DECODER = {
+    'zstd.h': """#include <stddef.h>
+typedef struct ZSTD_DCtx_s ZSTD_DCtx;
+ZSTD_DCtx *ZSTD_createDCtx(void);
+size_t ZSTD_freeDCtx(ZSTD_DCtx *context);
+size_t ZSTD_decompressDCtx(ZSTD_DCtx *context, void *out, size_t most, const void *in, size_t size);
+""",
+    'none.c': """#include "zstd.h"
+#include <stdint.h>
+ZSTD_DCtx *ZSTD_createDCtx(void) { return 0; }
+size_t ZSTD_freeDCtx(ZSTD_DCtx *c) { (void)c; return 0; }
+size_t ZSTD_decompressDCtx(ZSTD_DCtx *c, void *o, size_t m, const void *i, size_t s) { (void)c; (void)o; (void)m; (void)i; (void)s; return 0; }
+int rr_disc_pack_flac(uint8_t *i, size_t f, uint8_t *o, uint32_t b, uint8_t *m, size_t n) { (void)i; (void)f; (void)o; (void)b; (void)m; (void)n; return 0; }
+""",
+}
+# The tracks, a line each, then every sector the drive would read, written to a file.
+DISC_MAIN = """#include "cd32_disc.h"
+#include <cstdio>
+#include <exception>
+int main(int argc, char **argv) {
+    if (argc != 3) return 2;
+    try {
+        rr_cd32::PackDisc disc(argv[1]);
+        for (const auto &t : disc.tracks()) std::printf("%d %d %d %d\\n", t.number, (int)t.index0, (int)t.start, (int)t.audio);
+        std::FILE *out = std::fopen(argv[2], "wb");
+        uint8_t raw[rr_cd32::Disc::RAW];
+        for (int32_t s = 0; s < disc.sectors(); s++) if (!disc.read(s, raw) || std::fwrite(raw, 1, sizeof raw, out) != sizeof raw) return 1;
+        return std::fclose(out);
+    } catch (const std::exception &e) { std::puts(e.what()); return 3; }
+}
+"""
+
+
+class NativeTests(unittest.TestCase):
+    """Parts of native/amiga_cd32 built alone: no Core, no ROM."""
+
+    def build(self, project: Path, name: str, sources: list[str], includes: str = '') -> Path:
         from retrorecomp.core import toolchain
         from retrorecomp.platforms import build_executable, cmake_target_args
+        (project / 'CMakeLists.txt').write_text(
+            'cmake_minimum_required(VERSION 3.20)\nproject(CD32Checks LANGUAGES C CXX)\nset(CMAKE_CXX_STANDARD 20)\n'
+            f'add_executable({name} {" ".join(f'"{source}"' for source in sources)})\n{includes}', encoding='utf-8')
+        cmake, generator = toolchain()
+        for command in ([str(cmake), '-S', str(project), '-B', str(project / 'build'), '-G', generator, *cmake_target_args()],
+                        [str(cmake), '--build', str(project / 'build'), '--config', 'Release']):
+            built = subprocess.run(command, capture_output=True, text=True)
+            self.assertEqual(built.returncode, 0, built.stdout + built.stderr)
+        return build_executable(project / 'build', name)
+
+    def test_akiko_and_its_drive(self):
         native = (ROOT / 'native' / 'amiga_cd32').as_posix()
         with tempfile.TemporaryDirectory() as folder:
-            project = Path(folder)
-            (project / 'CMakeLists.txt').write_text(
-                'cmake_minimum_required(VERSION 3.20)\nproject(AkikoChecks LANGUAGES CXX)\nset(CMAKE_CXX_STANDARD 20)\n'
-                f'add_executable(akiko_checks "{native}/akiko_checks.cpp" "{native}/akiko.cpp")\n', encoding='utf-8')
-            cmake, generator = toolchain()
-            for command in ([str(cmake), '-S', str(project), '-B', str(project / 'build'), '-G', generator, *cmake_target_args()],
-                            [str(cmake), '--build', str(project / 'build'), '--config', 'Release']):
-                built = subprocess.run(command, capture_output=True, text=True)
-                self.assertEqual(built.returncode, 0, built.stdout + built.stderr)
-            result = subprocess.run([str(build_executable(project / 'build', 'akiko_checks'))], capture_output=True, text=True)
+            program = self.build(Path(folder), 'akiko_checks', [f'{native}/akiko_checks.cpp', f'{native}/akiko.cpp'])
+            result = subprocess.run([str(program)], capture_output=True, text=True)
         self.assertEqual((result.returncode, result.stdout.strip()), (0, 'passed'))
+
+    def test_the_drive_reads_whole_sectors_from_any_dump(self):
+        native = (ROOT / 'native').as_posix()
+        with tempfile.TemporaryDirectory() as folder:
+            project = Path(folder)
+            for name, text in {**NO_DECODER, 'main.cpp': DISC_MAIN}.items():
+                (project / name).write_text(text, encoding='utf-8')
+            program = self.build(project, 'disc', ['main.cpp', 'none.c', f'{native}/amiga_cd32/cd32_disc.cpp', f'{native}/amiga_cd32/akiko.cpp',
+                                                   f'{native}/disc_pack.c', f'{native}/disc_pack_sector.c'],
+                                 f'target_include_directories(disc PRIVATE "{project.as_posix()}" "{native}/amiga_cd32")\n')
+
+            def read(make):
+                disc = make(project)
+                try:
+                    disc_pack.write([disc], project / 'pack')
+                finally:
+                    disc.close()
+                result = subprocess.run([str(program), str(project / 'pack'), str(project / 'sectors')], capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                data = (project / 'sectors').read_bytes()
+                return result.stdout.split('\n')[:-1], [data[at:at + 2352] for at in range(0, len(data), 2352)]
+
+            tracks, sectors = read(test_disc_pack.mixed)        # data and sound, whole: as they are; the pregap left out: silence
+            self.assertEqual(tracks, ['1 0 0 0', '2 20 24 1', '3 32 182 1'])
+            self.assertEqual(sectors[:32], [test_disc_pack.sector(n) for n in range(20)] + [test_disc_pack.sector(40 + n, mode=0) for n in range(12)])
+            self.assertEqual(sectors[32:182], [bytes(2352)] * 150)
+            self.assertEqual(sectors[182:], [test_disc_pack.sector(90 + n, mode=0) for n in range(5)])
+            tracks, sectors = read(test_disc_pack.cooked)       # 2,048 bytes: the sync, the address, the mode and the codes made again
+            self.assertEqual((tracks, len(sectors)), (['1 0 0 0'], 9))
+            for number, raw in enumerate(sectors):
+                self.assertEqual(raw[:16], test_disc_pack.SYNC + bytes([0, 2, number, 1]))
+                self.assertEqual(raw[16:2064], test_disc_pack.sector(number, 2048, 0))
+                again = bytearray(raw)
+                cd_chd._ecc_generate(again)
+                self.assertEqual(bytes(again), raw)
 
 
 if __name__ == '__main__':

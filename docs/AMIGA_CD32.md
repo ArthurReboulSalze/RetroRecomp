@@ -1,8 +1,7 @@
 # Amiga CD32
 
-In development, developer only (`cd32`, from 22 December 2026): the converter's code recognises the discs and the console
-starts to its own animation, **nothing is converted yet**, no
-installation offers the machine and no date is promised. WHDLoad installs of CD32 games are another road and already convert, for the
+In development, developer only (`cd32`, from 22 December 2026): the converter's code recognises the discs and a
+developer's run plays them, without the CD's sound; **nothing is converted yet**, no installation offers the machine and no date is promised. WHDLoad installs of CD32 games are another road and already convert, for the
 Amiga 1200 ([AMIGA.md](AMIGA.md#1-what-is-converted-and-what-is-not)).
 
 ## 1. The discs
@@ -42,12 +41,17 @@ and a raw dump of the same disc are two, since the first has left out what the s
 
 ## 2. The machine
 
-`native/amiga_cd32` is the console without a disc, in a run without a window (`tools/amiga_cd32_reference.py`):
+`native/amiga_cd32` is the console in a run without a window (`tools/amiga_cd32_reference.py`, with `--disc` for a disc in the drive):
 
 - **vAmiga's Amiga 1200**: 68EC020, AGA, 2 MiB of chip RAM, with the extended ROM at `$E00000`, no floppy drive and no clock.
-  `retrorecomp/amiga_cd32_vamiga.py` gives a copy of the Core one port at `$B80000`; the Core of the Amiga 500 and 1200 has none of it.
-- **Akiko** (`akiko.h`, `akiko.cpp`): the identifier, the chunky-to-planar converter, the 1 KiB memory of the saves and the controller of
-  the drive, with its tray empty. Rewritten from CopperScreen (MIT, [notice](../licenses/copperscreen.md)).
+  `retrorecomp/amiga_cd32_vamiga.py` gives a copy of the Core one port at `$B80000`; the Core of the Amiga 500 and 1200 has none of it. The copy differs in three more
+  things games showed: the ROM stays hidden once the Kickstart has hidden it (the bit that maps it on an Amiga 500 mutes the CD here), the
+  blitter is busy from the write that starts it, and the internal floppy drive is really absent, which leaves its memory to the game.
+- **Akiko** (`akiko.h`, `akiko.cpp`): the identifier, the chunky-to-planar converter, the 1 KiB memory of the saves and the drive with
+  its controller: the table of contents, seeks, reading at one and two times the speed, the transfer of sectors, the subcode, and the play
+  of a sound track with its pauses and its position (its sound is not heard yet). Rewritten from CopperScreen (MIT, [notice](../licenses/copperscreen.md)).
+- **The disc** (`cd32_disc.h`, `cd32_disc.cpp`): the converter's common disc pack. The drive reads whole sectors of 2,352 bytes; what a
+  2,048-byte dump has left out (sync, address, error codes) is made again.
 - **The player's two ROMs**, Kickstart 3.1 (40.60, CRC-32 `1E62D4A5`) and extended ROM (40.60, CRC-32 `87746BE2`), 512 KiB each: told by
   their SHA-1, in two files or one, never supplied (`retrorecomp/amiga_cd32_rom.py`).
 
@@ -57,12 +61,23 @@ and the same sound. The console's screen has the place and the width WinUAE give
 pixels, from a picture of it); it is interlaced, and the run's pictures weave its two fields. Nothing was compared with a real console; the times of the drive and
 of Akiko's transfers are the ones to check first.
 
+**With a disc**, the same day, about 25 commercial discs were started, with some presses of the pad:
+
+- Ultimate Super Skidmarks (CHD) goes through its menu and its choice of track, and a race was driven. Its menu takes about 36 seconds:
+  it reads the disc some 90 times, with a seek each time.
+- One disc of each container reaches play: Super Skidmarks (CHD), Exile (CUE and BIN), Pinball Prelude (ISO).
+- Cannon Fodder reaches its first mission; Alien Breed 3D its question for the manual's code; Superfrog and Super Stardust their introduction.
+- **Apidya** (an unofficial disc) stops at the AmigaDOS prompt: its program asks for more memory than the console has.
+
+A run is a start and a few presses, not a game played through.
+
 `native/amiga_cd32` starts the machine by itself because the Amiga's session starts WHDLoad installs only. The two are meant to become
 one when that session starts from a Kickstart.
 
 ## 3. What is missing
 
-- The disc in the drive: commands that read it, its table of contents, the transfer of sectors, CD audio.
+- The CD's sound: its tracks play and their position moves, nothing is heard.
+- Discs without the trademark file of section 1 (Jim Power in Mutant Planet, Metro Siege), refused today.
 - The time-of-day clock of CIA-A follows the picture; on the console Akiko drives it.
 - The conversion, the player, quick states, the saves of a game, a panel of games.
 
@@ -70,4 +85,4 @@ Not planned: the Digital Video (FMV) module and CDTV discs.
 
 ## 4. The five measures
 
-Native code, CPU fidelity, hardware fidelity, gameplay validation and physical latency: none is measured, since no game runs yet.
+Native code, CPU fidelity, hardware fidelity, gameplay validation and physical latency: none is measured, since no game is converted yet.

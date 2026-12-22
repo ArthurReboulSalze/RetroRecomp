@@ -40,6 +40,13 @@ struct Machine::Parts {
         if (down && !held) amiga->paula.raiseIrq(IrqSource::PORTS);
         held = down;
     }
+    // The Core's frames begin as a checkerboard, and keep the last picture where a frame draws no line: a frame of fewer lines than the
+    // display (a game's own height) must end in black.
+    void blacken(const Texture &texture) const {
+        uint32_t *pixels = (uint32_t *)texture.pixels.ptr;
+        std::fill_n(pixels + (size_t)(ntsc ? FIRST_LINE_NTSC : FIRST_LINE_PAL) * Tex::width,
+                    (size_t)(ntsc ? PICTURE_LINES_NTSC : PICTURE_LINES_PAL) * Tex::width, 0xFF000000u);
+    }
     static Parts &of(void *self) { return *static_cast<Parts *>(self); }
 };
 
@@ -86,9 +93,9 @@ Machine::Machine(const std::vector<uint8_t> &kickstart, const std::vector<uint8_
     };
     bus.line = [](void *self) { Parts &q = Parts::of(self); q.akiko->advance(q.now()); q.interrupt(); };
     bus.irq = [](void *self) { return Parts::of(self).akiko->irq(); };
-    bus.reset = [](void *self) { Parts &q = Parts::of(self); q.akiko->reset(false); q.held = false; };
+    bus.reset = [](void *self) { Parts &q = Parts::of(self); q.akiko->reset(false, q.now()); q.held = false; rr_overlay_over = false; };
 
-    rr_overlay_over = false;                            // the Kickstart shows and hides its ROM at 0 by itself
+    rr_overlay_over = false;                            // the ROM is at 0 until the Kickstart hides it (amiga_cd32_vamiga.py)
     p.amiga->audioPort.setSampleRate((double)RR_AMIGA_AUDIO_RATE);
     p.amiga->mem.loadRom(kickstart.data(), (isize)kickstart.size());
     p.amiga->mem.loadExt(extended.data(), (isize)extended.size());
@@ -97,11 +104,14 @@ Machine::Machine(const std::vector<uint8_t> &kickstart, const std::vector<uint8_
     p.amiga->controlPort1.setDevice(ControlPortDevice::MOUSE);
     p.amiga->controlPort2.setDevice(ControlPortDevice::JOYSTICK);
     p.amiga->controlPort1.joystick.rrCd32 = p.amiga->controlPort2.joystick.rrCd32 = true;
+    for (isize i = 0; i < RUN_BEHIND_FRAMES + 2; i++) p.blacken(p.amiga->denise.pixelEngine.getStableBuffer(-i));
     p.lines = ntsc ? PICTURE_LINES_NTSC : PICTURE_LINES_PAL;
     p.picture.assign((size_t)PICTURE_WIDTH * (size_t)p.lines, 0xFF000000u);
 }
 
 Machine::~Machine() { vamiga::rr_akiko_bus = RrAkikoBus{}; }
+
+void Machine::insert(Disc *disc) { parts->akiko->drive.mount(disc, parts->now()); }
 
 void Machine::frame() {
     Parts &p = *parts;
@@ -128,6 +138,7 @@ void Machine::frame() {
         uint32_t *out = p.field.data() + (size_t)y * PICTURE_WIDTH;
         for (int x = 0; x < PICTURE_WIDTH; x++) out[x] = 0xFF000000u | row[2 * x];
     }
+    p.blacken(texture);                                 // shown: the Core draws the next frames over it
     if (!amiga.denise.lace()) {
         p.lines = height;
         p.picture = p.field;

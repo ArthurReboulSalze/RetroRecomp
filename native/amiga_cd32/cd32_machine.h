@@ -28,6 +28,8 @@ public:
     Machine(const Machine &) = delete;
     Machine &operator=(const Machine &) = delete;
 
+    /* The disc in the drive, the caller's to keep; null: the tray is empty. */
+    void insert(Disc *disc);
     void frame();
     uint64_t frames() const;
     /* The pad of the first player (port 2), RR_AMIGA_JOY_* bits. */

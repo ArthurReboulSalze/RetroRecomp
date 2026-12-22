@@ -1,5 +1,5 @@
 // Checks of akiko.cpp without an Amiga: the identifier, the converter, the memory of the saves driven line by line as an I2C master does,
-// and the drive with its tray empty (tests/test_amiga_cd32_machine.py builds and runs it). Original Retro-Recomp code, MIT.
+// the drive with its tray empty, and with an authored disc of data and sound (tests/test_amiga_cd32_machine.py builds and runs it). Original Retro-Recomp code, MIT.
 #include "akiko.h"
 
 #include <cstdio>
@@ -86,7 +86,7 @@ static void saves() {
     b.start();
     check(!b.put(0xB2), "another device's address is not answered");
     b.stop();
-    b.akiko.reset(false);
+    b.akiko.reset(false, b.now);
     check(b.akiko.eeprom.image() == image, "a reset keeps the saves");
     Eeprom other(CLOCK);
     other.load(image.data());
@@ -118,8 +118,121 @@ static void drive() {
     static const uint8_t answers[] = {0x21, 0xF9, 0xE5, 0x35, 0x89, 0x41, 0x44, 0x01, 0xBA};
     check(!std::memcmp(&b.ram[0x10000], answers, sizeof answers), "no disc, a bad packet, no disc");
     check((b.akiko.read(B + 0x04, 4, b.now) & 0x18000000) == 0x18000000, "both rings came to their end");
-    b.akiko.reset(false);
+    b.akiko.write(B + 0x1F, 1, 9, b.now);
+    check(!(b.akiko.read(B + 0x04, 4, b.now) & 0x10000000), "a new end takes the notice away");
+    b.lines(4);
+    check(b.akiko.read(B + 0x04, 4, b.now) & 0x10000000, "the end where the ring stands is reached at once");
+    b.akiko.reset(false, b.now);
     check(!b.akiko.irq() && b.akiko.read(B + 0x24, 4, b.now) == 0, "a reset");
+}
+
+// Two tracks: 400 sectors of data, each byte told by its sector, then 300 of sound with a pregap of 150. Sector 390 cannot be read.
+struct Authored : Disc {
+    std::vector<Track> list{{1, 0, 0, false}, {2, 400, 550, true}};
+    const std::vector<Track> &tracks() const override { return list; }
+    int32_t sectors() const override { return 700; }
+    bool read(int32_t sector, uint8_t *raw) override {
+        for (int i = 0; i < RAW; i++) raw[i] = (uint8_t)(sector * 7 + i);
+        return sector != 390;
+    }
+};
+
+struct Loaded : Bench {
+    Authored disc;
+    uint8_t rx = 0;
+    Loaded() {
+        akiko.drive.mount(&disc, now);
+        akiko.write(B + 0x10, 4, 0x20000, now);
+        akiko.write(B + 0x14, 4, 0x10000, now);
+        akiko.write(B + 0x24, 1, 0x20, now);                            // the answers go to the ring by themselves
+        akiko.write(B + 0x1F, 1, 0xFF, now);
+    }
+    void send(std::vector<uint8_t> packet) {
+        uint8_t sum = 0xFF;
+        for (uint8_t v : packet) sum = (uint8_t)(sum - v);
+        packet.push_back(sum);
+        for (uint8_t v : packet) akiko.write(B + 0x28, 1, v, now);
+        lines(2);
+    }
+    // The next packet in the ring is this one; it waits for it up to a second.
+    bool hear(std::vector<uint8_t> packet) {
+        for (int i = 0; i < CLOCK / LINE && (uint8_t)(akiko.read(B + 0x1A, 1, now) - rx) < packet.size() + 1; i++) lines(1);
+        bool same = true;
+        for (uint8_t v : packet) same = ram[0x10000u + rx++] == v && same;
+        rx++;
+        akiko.write(B + 0x1F, 1, (uint8_t)(rx - 1), now);
+        return same;
+    }
+    uint32_t requests() { return akiko.read(B + 0x04, 4, now); }
+};
+
+static void disc_index() {
+    Loaded b;
+    check(b.hear({0x0A, 1}), "the disc is announced");
+    b.send({0x14, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0});
+    check(b.hear({0x14, 0}), "its index asked for");
+    const std::vector<uint8_t> points[] = {{0x41, 0, 0xA0, 1, 0, 0}, {0x01, 0, 0xA1, 2, 0, 0}, {0x01, 0, 0xA2, 0, 0x11, 0x25}, {0x41, 0, 1, 0, 2, 0}, {0x01, 0, 2, 0, 9, 0x25}};
+    int packet = 0;
+    for (const auto &p : points)
+        for (int time = 0; time < 3; time++, packet++)
+            check(b.hear({6, 0x0A, 0, p[0], 0, p[2], 0x99, 0x24, (uint8_t)(packet / 10 << 4 | packet % 10), 0, p[3], p[4], p[5], 0, 0}), "a line of the index");
+    b.lines(2000);
+    check((uint8_t)b.akiko.read(B + 0x1A, 1, b.now) == b.rx, "nothing after its last line");
+}
+
+static void reading() {
+    Loaded b;
+    b.hear({0x0A, 1});
+    b.akiko.write(B + 0x24, 1, 0xAC, b.now);                            // subcode, answers, blocks, sectors
+    b.akiko.write(B + 0x20, 2, 0x8002, b.now);
+    b.send({0x24, 0, 2, 5, 0, 0, 0, 0x80, 0x40, 0, 0, 0});              // sector 5, two speeds
+    check(b.hear({0x24, 2}), "the read is accepted");
+    b.lines(30);
+    check(!(b.requests() & 0x04000000), "no sector yet");
+    while (!(b.requests() & 0x04000000)) b.lines(1);
+    const uint8_t *block = &b.ram[0x20000 + 15 * 4096];
+    bool same = !block[0] && !block[1] && !block[2] && !block[3];
+    for (int i = 4; i < Disc::RAW; i++) same = same && block[i] == (uint8_t)(35 + i);
+    check(same, "the sector is in the highest block, its count in front");
+    check(b.akiko.read(B + 0x20, 2, b.now) == 2, "its block is taken off the list");
+    check((b.requests() & 0x80000000) && b.akiko.read(B + 0x18, 1, b.now) == 100 && b.ram[0x10100 + 1] == 0x40, "its subcode beside");
+    b.akiko.write(B + 0x20, 2, 0, b.now);
+    const int64_t before = b.now;
+    while (!(b.requests() & 0x04000000)) b.lines(1);
+    check((b.now - before) * 150 > CLOCK / 2 && (b.now - before) * 150 < CLOCK * 3 / 2, "150 sectors in a second");
+    check(b.ram[0x21000 + 3] == 1 && b.ram[0x21000 + 4] == 46, "the next sector");
+    b.akiko.write(B + 0x20, 2, 0, b.now);
+    b.lines(1000);
+    check(!(b.requests() & 0x04000000), "no block free: the drive waits");
+    b.akiko.write(B + 0x20, 2, 1, b.now);
+    while (!(b.requests() & 0x04000000)) b.lines(1);
+    check(b.ram[0x20000 + 3] == 2 && b.ram[0x20000 + 4] == 53, "and no sector is lost");
+    b.send({0x34, 0, 7, 0x15, 0, 0, 0, 0x80, 0, 0, 0, 0});              // sector 390: damaged
+    check(b.hear({0x34, 2}), "another read");
+    b.akiko.write(B + 0x20, 2, 1, b.now);
+    for (int i = 0; i < 20000 && !(b.requests() & 0x04000000); i++) b.lines(1);
+    check((b.requests() & 0x06000000) == 0x06000000 && b.akiko.read(B + 0x20, 2, b.now) == 1, "a sector that cannot be read is said so");
+    b.send({0x44, 0, 9, 0x25, 0, 0, 0, 0x80, 0, 0, 0, 0});
+    check(b.hear({0x44, 0xA1}), "a track of sound is not data");
+}
+
+static void playing() {
+    Loaded b;
+    b.hear({0x0A, 1});
+    b.send({0x14, 0, 9, 0x25, 0, 0x10, 0x25, 0, 0, 0, 0, 0});           // from 550 to 625: one second
+    check(b.hear({0x14, 0x42}) && b.hear({4, 0x0B}), "the track starts");
+    b.lines((int)(CLOCK / LINE / 2));
+    b.send({0x22});
+    check(b.hear({0x22, 9}), "a pause");
+    b.send({0x36});
+    b.lines((int)(CLOCK / LINE));
+    check(b.ram[0x10000u + b.rx + 4] == 2 && b.ram[0x10000u + b.rx + 5] == 1 && b.ram[0x10000u + b.rx + 11] == 9, "where the sound is");
+    b.rx = (uint8_t)(b.rx + 16);
+    b.send({0x43});
+    const int64_t before = b.now;
+    check(b.hear({0x43, 9}) && b.hear({4, 1}), "it goes on to its end");
+    check(b.now - before > CLOCK * 2 / 5 && b.now - before < CLOCK * 3 / 5, "for the half second left");
+    b.send({0x51, 0});
 }
 
 int main() {
@@ -127,6 +240,9 @@ int main() {
     converter();
     saves();
     drive();
+    disc_index();
+    reading();
+    playing();
     std::printf(failures ? "%d checks failed\n" : "passed\n", failures);
     return failures ? 1 : 0;
 }
