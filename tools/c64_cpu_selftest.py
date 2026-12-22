@@ -182,7 +182,7 @@ def main() -> int:
                 continue
             wrong = build(work, core, text.replace(old, new), f'control{number}')
             # One instruction at a time, then whole programs: an interrupt's entry comes after the first instruction.
-            caught = run(wrong, args.runs, 90, args.seed, 0, 1)[0] != 0 or run(wrong, args.free, args.cycles, args.seed + 100, 0)[0] != 0
+            caught = run(wrong, args.runs, 90, args.seed, 0, 1)[0] != 0 or run(wrong, args.free, args.cycles, args.seed + 100, 0, 0)[0] != 0
             print(f'control, {name}: {"caught" if caught else "NOT CAUGHT"}')
             if not caught:
                 failed.append(f'control {name} was not caught')
