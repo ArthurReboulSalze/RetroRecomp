@@ -10,6 +10,7 @@ struct ym_opll {
     ymfm::ymfm_interface intf;                    /* no timer, no interrupt, no memory: the defaults */
     ymfm::ym2413 chip;
     std::vector<uint8_t> scratch;                 /* keeps its capacity */
+    std::vector<uint8_t> fresh;                   /* the chip as it starts */
     ym_opll() : chip(intf) {}
     void save() { scratch.clear(); ymfm::ymfm_saved_state state(scratch, true); chip.save_restore(state); }
 };
@@ -19,11 +20,16 @@ extern "C" {
 ym_opll *ym_opll_create(void)
 {
     ym_opll *chip = new (std::nothrow) ym_opll();
-    if (chip) chip->chip.reset();
+    if (!chip) return nullptr;
+    chip->chip.reset();
+    chip->chip.write_address(0);
+    chip->save();
+    chip->fresh = chip->scratch;
     return chip;
 }
 void ym_opll_destroy(ym_opll *chip) { delete chip; }
-void ym_opll_reset(ym_opll *chip) { chip->chip.reset(); chip->chip.write_address(0); }
+/* ymfm's own reset leaves the phases and the envelope's counter where they were: a machine switched off and on would not start twice the same. */
+void ym_opll_reset(ym_opll *chip) { ym_opll_state_set(chip, chip->fresh.data(), chip->fresh.size()); }
 void ym_opll_write(ym_opll *chip, unsigned offset, uint8_t data) { chip->chip.write(offset & 1, data); }
 void ym_opll_generate(ym_opll *chip, int32_t *melody, int32_t *rhythm)
 {

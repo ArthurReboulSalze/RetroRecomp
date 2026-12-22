@@ -2,6 +2,8 @@
 import hashlib
 from pathlib import Path
 import random
+import re
+import shutil
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -9,10 +11,11 @@ import zipfile
 import zlib
 
 from retrorecomp import arcade_game, capcom_sets, mitchell, mitchell_board, mitchell_catalogue, romset_from_export
+from retrorecomp.core import ConversionError
 from retrorecomp.paths import ASSETS
 from retrorecomp.systems import UnsupportedConsoleError, registry
 from retrorecomp.systems.mitchell import MITCHELL
-from tools import build_mitchell_catalogue as builder
+from tools import build_mitchell_catalogue as builder, mitchell_board_selftest, mitchell_mame_compare
 
 ROOT = Path(__file__).resolve().parents[1]
 CACHE = ROOT / '.deps' / ('mame-mitchell-' + builder.MAME_REVISION[:7])
@@ -92,6 +95,7 @@ class SetTests(unittest.TestCase):
         self.assertEqual((MITCHELL.status, MITCHELL.developer_only, MITCHELL.available()), ('experimental', True, False))
         self.assertTrue(registry.in_development(MITCHELL))
         self.assertNotIn(MITCHELL, registry.convertible_profiles())
+        self.assertFalse(MITCHELL.netplay_session)                                  # no match between two PCs has proved it
 
 
 class BoardTests(unittest.TestCase):
@@ -140,19 +144,58 @@ class BoardTests(unittest.TestCase):
         self.assertIn(' a0=', mitchell_board.routes({**block, 'analogue': [{}]}, 'x', 'standard', 1200)[-1][2])
         self.assertNotIn(' a0=', mitchell_board.routes(pang, 'x', 'standard', 1200)[-1][2])
 
-    def test_the_quizzes_that_open_on_a_menu_get_the_second_start(self):
-        quiz, pang = (mitchell_catalogue.by_set()[name] for name in ('qtono1', 'pang'))
-        for name, _, script in mitchell_board.routes(quiz, 'x', 'standard', 1200):
-            self.assertEqual(script.splitlines()[:3], ['0 000 000', '300 000 040', '308 000 000'], name)
-            frames = [int(line.split()[0]) for line in script.splitlines()]
-            self.assertEqual(frames, sorted(frames), name)
-        self.assertNotIn('300 000 040', mitchell_board.routes(pang, 'x', 'standard', 1200)[-1][2])
-        self.assertLessEqual(mitchell_board.MENU_FIRST, set(mitchell_catalogue.by_set()))
+    def test_the_two_quizzes_that_open_on_the_operators_menu_leave_it(self):
+        catalogue = mitchell_catalogue.by_set()
+        self.assertEqual(set(mitchell_board.MENU_FIRST), {'qtono1', 'qsangoku'})
+        for name, game in catalogue.items():
+            if mitchell_catalogue.supported(game):
+                lines = [line for line in mitchell_board.descriptor(game).splitlines() if 'menu' in line]
+                self.assertEqual(lines, [f'menu {mitchell_board.MENU_FIRST[name]}', 'leave_menu IN2 4'] if name in mitchell_board.MENU_FIRST else [], name)
+        # the routes of the conversion press nothing for it, and the compare tool gives MAME the frames of the game's report
+        self.assertEqual(mitchell_board.routes(catalogue['qtono1'], 'x', 'standard', 1200)[0][2], mitchell_board.routes(catalogue['cworld'], 'x', 'standard', 1200)[0][2])
+        self.assertEqual(mitchell_mame_compare.past_menu('0 000 000\n600 080 000\n', 95, 103), '0 000 000\n95 000 040\n103 000 000\n600 080 000\n')
 
     def test_the_ports_are_the_models(self):
         source = (ROOT / 'native/mitchell_machine/mitchell_board.c').read_text(encoding='utf-8')
         for port in mitchell_board.PORTS:
             self.assertIn(f'"{port}"', source)
+
+    def test_the_board_and_its_chips_on_authored_data(self):
+        """Compiles the board, its picture, its side of the player and, where the pinned ymfm is, the YM2413: no other check without a ROM does."""
+        folder = Path(tempfile.mkdtemp(prefix='rr-mitchell-'))
+        self.addCleanup(shutil.rmtree, folder, True)
+        try:
+            result = mitchell_board_selftest.run_checks(folder)
+        except ConversionError as error:
+            if 'CMake' not in str(error) and 'compiler' not in str(error):
+                raise
+            self.skipTest(str(error).splitlines()[0])
+        self.assertEqual(result['failures'], [])
+        self.assertGreaterEqual(result['passed'], 69 if len(result['parts']) == 2 else 57)
+
+    def test_what_it_takes_of_the_shared_chips(self):
+        """The two lines of tests/test_stamp_isolation.py for this machine rest on this: neither the YM2151's files nor the CPS-1's catalogue enter a game."""
+        text = lambda name: (ROOT / 'retrorecomp' / name).read_text(encoding='utf-8')
+        self.assertIn('from .ym_opm import REPOSITORY, REVISION, ymfm_text\n', text('ym_opll.py'))
+        for name in ('mitchell_board.py', 'mitchell.py', 'mitchell_catalogue.py', 'ym_opll.py'):
+            self.assertNotRegex(text(name), r'ym_opm\.(?!ymfm_text)|keys_for|cps1_catalogue', name)
+        self.assertEqual(set(re.findall(r'cps1_kabuki\.(\w+)', text('mitchell_board.py'))), {'decode'})
+
+
+class CompareToolTests(unittest.TestCase):
+    def test_no_play_route_of_a_board_with_dials(self):
+        for name in ('block', 'blockr1', 'blockr2', 'blockbl'):
+            with self.subTest(name), self.assertRaisesRegex(SystemExit, 'dials'):
+                mitchell_mame_compare.compare(name, Path('game'), Path('mame'), '', 10, 1, 'play', Path('work'), 1)
+
+    def test_the_voices_given_to_mame(self):
+        table = lambda size: 'uint8_t const ym2413::s_default_instruments[] =\n{\n' + ''.join(f'\t0x{n:02X}, // 0xEE\n' for n in range(size)) + '};\n'
+        with tempfile.TemporaryDirectory(prefix='rr-mitchell-') as folder:
+            place = mitchell_mame_compare.voices_romset(Path(folder) / 'voices', table(144))
+            with zipfile.ZipFile(place / 'ym2413.zip') as file:
+                self.assertEqual((file.namelist(), file.read('ym2413_instruments.bin')), (['ym2413_instruments.bin'], bytes(range(144))))
+            with self.assertRaises(SystemExit):
+                mitchell_mame_compare.voices_romset(Path(folder) / 'voices', table(143))
 
 
 if __name__ == '__main__':

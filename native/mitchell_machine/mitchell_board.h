@@ -21,6 +21,11 @@ typedef struct {
     char set[32];
     int battery;                        /* the work RAM keeps its contents without power */
     int dials;                          /* the players' ports go through the dial counters */
+    /* Two games open on a menu of the operator. `menu`: the FNV-1a of the tile numbers while it is shown (0: the game has none), `menu_port` and `menu_mask`: the button that leaves
+     * it. The board presses it once after each start; the test switch brings the menu back, and it then stays. */
+    uint32_t menu;
+    int menu_port;
+    uint8_t menu_mask;
     uint8_t port_default[MITCHELL_PORTS];
 } mitchell_config;
 
@@ -62,6 +67,8 @@ void mitchell_hashes(uint64_t *machine, uint64_t *memories);    /* of the state:
 
 typedef struct { uint64_t native, interpreted; uint32_t pc; } mitchell_counters;
 void mitchell_get_counters(mitchell_counters *out);
+/* The frames the menu's button went down and up since the start of the process, -1: never. Not state. */
+void mitchell_menu_frames(int64_t *down, int64_t *up);
 void mitchell_force_reference(int on);                  /* every instruction interpreted */
 void mitchell_observe(int on);                          /* keep where interpreted instructions run, for the next pass of a conversion */
 void mitchell_each_observed(void (*rom)(uint32_t offset), void (*ram)(uint16_t address, const uint8_t bytes[4]));

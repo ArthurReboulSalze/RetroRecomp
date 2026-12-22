@@ -13,10 +13,12 @@ from retrorecomp import machine_icons
 from retrorecomp.artwork import ArtworkError, prepare_icon
 from retrorecomp.cover_requests import box_art_missing
 from retrorecomp.paths import ASSETS, save_preferences
-from retrorecomp.systems import ALL_PROFILES
+from retrorecomp.systems import ALL_PROFILES, registry
 
 # The machines Arthur's set has no icon for: they take Retro-Recomp's. Remove a name when its icon is pinned.
-WITHOUT_ICON: set[str] = {'c64', 'mitchell'}      # the set's Commodore 64 icon is not pinned yet (no download from an agent); Mitchell's board is offered to nobody yet
+WITHOUT_ICON: set[str] = {'c64'}      # the set's Commodore 64 icon is not pinned yet (no download from an agent)
+# And the ones that may wait for theirs only while no installation offers them: pinning it is part of opening the machine.
+WITHOUT_ICON_IN_DEVELOPMENT: set[str] = {'mitchell'}
 NO_ACCOUNTS = {'box_3d': False, 'accounts': {}}
 
 
@@ -32,7 +34,9 @@ RED, BLUE = (220, 20, 20, 255), (20, 20, 220, 255)
 class Mapping(unittest.TestCase):
     def test_every_profile_has_its_icon_or_is_named_here(self):
         ids = {profile.id for profile in ALL_PROFILES}
-        self.assertEqual(ids - set(machine_icons.ICONS), WITHOUT_ICON)
+        waiting = {profile.id for profile in ALL_PROFILES if profile.id in WITHOUT_ICON_IN_DEVELOPMENT and registry.in_development(profile)}
+        self.assertEqual(waiting, WITHOUT_ICON_IN_DEVELOPMENT, 'a machine that opens has its icon')
+        self.assertEqual(ids - set(machine_icons.ICONS), WITHOUT_ICON | waiting)
         self.assertEqual(set(machine_icons.ICONS) - ids, set())
 
     def test_pins_are_a_commit_and_distinct_checksums(self):

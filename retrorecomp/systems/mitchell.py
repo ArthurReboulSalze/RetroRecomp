@@ -13,7 +13,7 @@ from .specs import Catalogues, Identify, LibraryLayout, PathSpec, ReportShape
 
 class MitchellProfile(SystemProfile):
     id = 'mitchell'
-    netplay_session = True
+    netplay_session = False         # until a match between two PCs has proved it (the player shell and the snapshots are there)
     netplay_seats = 2
     name = 'Mitchell'
     extensions = ('.zip',)

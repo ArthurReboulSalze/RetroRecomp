@@ -1,6 +1,8 @@
 /* Mitchell's Kabuki board for the shared arcade player (arcade_player/arcade_board.h): mitchell_board.c as one ArcadeBoard. MIT, Retro-Recomp. */
 #include "arcade_player/arcade_board.h"
 #include "mitchell_board.h"
+#include <inttypes.h>
+#include <stdlib.h>
 #include <string.h>
 
 static ArcadeBoard board;
@@ -19,6 +21,9 @@ static bool init(const ArcadeRegion *regions, int count, char *error, size_t err
     memcpy(text, found[0].data, found[0].size);
     text[found[0].size] = 0;
     if (!mitchell_config_parse(&config, text, error, error_bytes)) return false;
+    /* A development switch: the plain start-up of the two games that open on the operator's menu, the reference of tools/mitchell_mame_compare.py. */
+    const char *plain = getenv("RETRO_RECOMP_OPERATOR_MENU");
+    if (plain && plain[0] == '1') config.menu = 0;
     const mitchell_regions roms = {.program = found[1].data, .program_size = found[1].size, .opcodes = found[2].data, .opcodes_size = found[2].size,
                                    .chars = found[3].data, .chars_size = found[3].size, .sprites = found[4].data, .sprites_size = found[4].size,
                                    .oki = found[5].data, .oki_size = found[5].size, .eeprom = found[6].data, .eeprom_size = found[6].size};
@@ -55,12 +60,19 @@ static void note_rom(uint32_t offset) { noted(0, ARCADE_HINT_ROM, offset, 0, (co
 static void note_ram(uint16_t address, const uint8_t bytes[4]) { noted(0, ARCADE_HINT_SOUND_RAM, address, 0, bytes, 4); }
 static void each_observed(ArcadeNote note) { noted = note; mitchell_each_observed(note_rom, note_ram); }
 
+static void report(FILE *file)
+{
+    int64_t down, up;
+    mitchell_menu_frames(&down, &up);
+    if (down >= 0) fprintf(file, ",\"operator_menu\":{\"button_down\":%" PRId64 ",\"button_up\":%" PRId64 "}", down, up);
+}
+
 static ArcadeBoard board = {
     .name = "Mitchell", .ini_section = L"Mitchell", .init = init, .reset = mitchell_reset, .run_frame = run_frame, .shutdown = mitchell_shutdown,
     .frames_numerator = MITCHELL_FRAMES_NUMERATOR, .frames_denominator = MITCHELL_FRAMES_DENOMINATOR, .screens = 1, .max_width = MITCHELL_WIDTH, .max_height = MITCHELL_HEIGHT,
     .picture = picture, .audio_numerator = MITCHELL_AUDIO_CLOCK, .audio_denominator = MITCHELL_AUDIO_DIVIDER, .audio_channels = 1, .audio = mitchell_audio,
     .state_bytes = mitchell_state_bytes, .state_save = mitchell_state_save, .state_load = state_load, .cpu_hash = cpu_hash, .ram_hash = ram_hash,
-    .cpus = cpus, .force_reference = force_reference, .observe = observe, .write_observed = mitchell_write_observed, .each_observed = each_observed,
+    .cpus = cpus, .force_reference = force_reference, .observe = observe, .write_observed = mitchell_write_observed, .each_observed = each_observed, .report = report,
     .saves = {{"eeprom", "93C46 EEPROM", MITCHELL_EEPROM_BYTES, mitchell_eeprom_get, mitchell_eeprom_put},
               {"backup1", "battery RAM", MITCHELL_WORK_BYTES, mitchell_work_get, mitchell_work_put}}, .save_count = 1};
 const ArcadeBoard *arcade_board(void) { return &board; }

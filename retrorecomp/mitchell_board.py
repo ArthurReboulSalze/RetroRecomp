@@ -22,8 +22,10 @@ NATIVE_FILES = (*(f'mitchell_machine/{name}' for name in ('mitchell_board.c', 'm
 # The whole program is swept, at every byte. The work RAM may run code too (Super Pang copies some there): it follows what a run saw, guarded by the live bytes.
 CPU = z80_boards.BoardZ80(0, swept=((0, FIXED), (BANKS, PROGRAM_BYTES)), ram=((0xe000, 0x10000),), opcodes=True)
 COIN_FRAME = 600
-# These two games open on a menu of the operator (game information, analyser, test program), silent, and wait there: the second player's Start begins the game.
-MENU_FIRST, MENU_FRAME = frozenset(('qtono1', 'qsangoku')), 300
+# These two games open on a menu of the operator (game information, analyser, test program), silent, and wait there: the second player's Start begins the game. The
+# game leaves it by itself after each start (Arthur, 22 December 2026): the board knows the menu by the FNV-1a of the tile numbers on the screen, the same in both games
+# (docs/MITCHELL.md), and presses that Start.
+MENU_FIRST = {'qtono1': 0xeac17035, 'qsangoku': 0xeac17035}
 
 
 def refusal(game: dict) -> str:
@@ -34,6 +36,9 @@ def refusal(game: dict) -> str:
 def descriptor(game: dict) -> str:
     """Plain key/value text read by the C runtime."""
     lines = ['mitchell-board 1', 'set ' + game['set'], f'battery {int(game["board"] == "pangnv")}', f'dials {int(game["dials"])}']
+    if game['set'] in MENU_FIRST:
+        mask = next(mask for mask, kind, _ in game['inputs']['IN2']['inputs'] if kind == 'start2')
+        lines += [f'menu {MENU_FIRST[game["set"]]}', f'leave_menu IN2 {mask}']
     lines += [f'input {port} {game["inputs"][port]["default"]}' for port in sorted(game['inputs'])]
     return '\n'.join(lines) + '\n'
 
@@ -87,12 +92,6 @@ target_link_libraries(board PUBLIC z80_cpu0)
                  (('z80.c', (geolith / 'src/z80/z80.c').read_text(encoding='utf-8').split('*/', 1)[0] + '*/'),))
 
 
-def past_menu(script: str) -> str:
-    """The same route with the second player's Start pressed once on the menu that comes before the game (every other row is later: COIN_FRAME)."""
-    first, rest = script.split('\n', 1)
-    return f'{first}\n{MENU_FRAME} 000 {konami_routes.START:03x}\n{MENU_FRAME + 8} 000 000\n{rest}'
-
-
 def turned(script: str) -> str:
     """A pad route for a game with dials: the left and right of each player also turn that player's dial, a step a row."""
     places, rows = [0, 0], []
@@ -106,8 +105,7 @@ def turned(script: str) -> str:
 
 def routes(game: dict, identity: str, level: str, frames: int) -> list[tuple[str, int, str]]:
     rows = konami_routes.routes(game, identity, level, frames, COIN_FRAME)
-    change = turned if game['analogue'] else past_menu if game['set'] in MENU_FIRST else None
-    return [(name, length, change(script)) for name, length, script in rows] if change else rows
+    return [(name, length, turned(script)) for name, length, script in rows] if game['analogue'] else rows
 
 
 def controls(game: dict) -> dict:

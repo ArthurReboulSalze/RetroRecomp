@@ -1,11 +1,21 @@
 """Compare a converted game of Mitchell's Kabuki board with MAME 0.289, frame by frame (development check, nothing here is shipped).
 
-    python -B tools/mitchell_mame_compare.py SET --game Game.exe --mame MAME.exe --roms ROMS_FOLDER [--frames 3600] [--step 10] [--route attract|play] [--work DIR]
+    python -B tools/mitchell_mame_compare.py SET --game Game.exe --mame MAME.exe --roms ROMS_FOLDER [--frames 3600] [--step 10] [--route attract|play] [--voices ymfm|own] [--operator-menu] [--work DIR]
 
 The converted game and MAME run the same set with the same inputs, from a blank memory. A frame runs from one start of the vertical blank to the next on both
 sides: MAME's machine time is a whole number of frames there. The game plays the route as its script; a Lua script replaces what the Z80 reads of the players'
 three ports in MAME by the values of the frame the read falls in (the blanking and the EEPROM's line stay MAME's). MAME gives its picture at its native size
 every `step` frames, compared pixel for pixel, and its sound at the rate of the YM2413: levels and spectra of every second, then the difference of the samples.
+
+The YM2413's voices. The chip holds a table of 144 bytes. MAME reads it from the device romset `ym2413.zip`; our games have ymfm's free table, which differs from it in
+24 bytes. `--voices ymfm` (the default, and what docs/MITCHELL.md gives) writes a `ym2413.zip` from the table in the pinned ymfm's source (BSD-3-Clause, in .deps after a first
+conversion) in the work folder and puts that folder first in MAME's path, so that both sides play the same voices: MAME says that its checksum is wrong and goes on.
+Nothing else is needed to make the figures again but MAME, the romset and the converted game. `--voices own` leaves MAME the `ym2413.zip` of your own `--roms` folder, a
+dump of a real chip that this project neither holds nor points to: the figures then include the difference of the two tables. The report names the choice.
+
+The two games that open on the operator's menu (mitchell_board.MENU_FIRST) leave it by themselves here. The game runs first and its report gives the frames its button went
+down and up; MAME then gets the second player's Start at the same frames, and `from_the_game_on` counts the pictures after it. `--operator-menu` compares the plain start-up
+instead: the game leaves the menu alone (RETRO_RECOMP_OPERATOR_MENU=1) and the route presses that Start on both sides.
 
 What it measures: agreement with MAME 0.289, whose source this model was written from. It is not a measure of the boards themselves.
 MAME must be a local copy you obtained yourself; nothing of it, and no ROM, enters this repository. The romset folder is read in place.
@@ -15,9 +25,11 @@ import argparse
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
+import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -88,6 +100,29 @@ def port_events(game: dict, script: str) -> dict[int, list[tuple[int, int]]]:
     return events
 
 
+MENU_FRAME = 300                                             # the plain start-up: the menu has long been up
+
+
+def past_menu(script: str, down: int, up: int) -> str:
+    """The same route with the second player's Start held from frame `down` to frame `up`, before the route's first row but the one at 0 (mitchell_board.COIN_FRAME)."""
+    first, rest = script.split('\n', 1)
+    if rest and int(rest.split()[0]) < up:
+        raise SystemExit('The route starts before the menu is left.')
+    return f'{first}\n{down} 000 {konami_routes.START:03x}\n{up} 000 000\n{rest}'
+
+
+def voices_romset(folder: Path, source: str) -> Path:
+    """MAME's `ym2413.zip` with the voices of ymfm's own YM2413 (`source`: the text of ymfm_opl.cpp) in place of the chip's."""
+    table = re.search(r'uint8_t const ym2413::s_default_instruments\[\] =\s*\{(.*?)\};', source, re.S)
+    values = bytes(int(value, 16) for value in re.findall(r'0x([0-9A-Fa-f]{2})\b', re.sub(r'//.*', '', table[1]))) if table else b''
+    if len(values) != 144:
+        raise SystemExit("The YM2413's table was not found in ymfm's source.")
+    folder.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(folder / 'ym2413.zip', 'w') as file:
+        file.writestr('ym2413_instruments.bin', values)
+    return folder
+
+
 def samples(path: Path):
     import numpy
     import wave
@@ -103,7 +138,7 @@ def compare_sound(mame_wav: Path, pcm: Path) -> dict:
     """Levels and averaged spectra of the windows of a second that sound on both sides, and what is left of a second once the two are laid on each other."""
     import numpy
     theirs, ours = samples(mame_wav), samples(pcm)
-    levels, left, lags, spectra, silent = [], [], [], [0.0, 0.0], 0
+    levels, left, lags, spectra, high, silent = [], [], [], [0.0, 0.0], [], 0
     window = numpy.hanning(RATE)
     for start in range(RATE, min(len(theirs), len(ours)) - 2 * RATE, RATE):
         a, b = theirs[start:start + RATE], ours[start:start + RATE]
@@ -121,12 +156,15 @@ def compare_sound(mame_wav: Path, pcm: Path) -> dict:
         moved = moved - moved.mean()
         lags.append(lag)
         left.append(20 * numpy.log10(max((moved - b).std(), 1e-9) / a.std()))
+        power = abs(numpy.fft.rfft((moved - b) * window)) ** 2              # a second: one value a hertz
+        high.append(100 * float(power[4000:].sum() / max(power.sum(), 1e-9)))
     if not levels:
         return {'compared': False, 'reason': 'no window sounds on both sides', 'one_side_silent': silent}
     cosine = float((spectra[0] * spectra[1]).sum() / numpy.sqrt((spectra[0] ** 2).sum() * (spectra[1] ** 2).sum()))
     return {'compared': True, 'windows': len(levels), 'one_side_silent': silent, 'level_median_db': round(float(numpy.median(levels)), 3),
             'level_worst_db': round(float(max(levels, key=abs)), 3), 'spectrum_cosine': round(cosine, 5),
-            'difference_median_db': round(float(numpy.median(left)), 1), 'difference_worst_db': round(float(max(left)), 1), 'lag_samples': [min(lags), max(lags)]}
+            'difference_median_db': round(float(numpy.median(left)), 1), 'difference_worst_db': round(float(max(left)), 1),
+            'difference_above_4khz_percent': round(float(numpy.median(high))), 'lag_samples': [min(lags), max(lags)]}
 
 
 def bitmap(path: Path) -> bytes:
@@ -146,26 +184,34 @@ def bitmap(path: Path) -> bytes:
     return bytes(out)
 
 
-def compare(name: str, exe: Path, mame: Path, roms: str, frames: int, step: int, route: str, work: Path, offset: int) -> dict:
+def compare(name: str, exe: Path, mame: Path, roms: str, frames: int, step: int, route: str, work: Path, offset: int, voices: str = 'ymfm', operator_menu: bool = False) -> dict:
     game = mitchell_catalogue.by_set()[name]
-    if game['analogue'] and route != 'attract':
-        raise SystemExit('The play route of a game with dials is not compared: the board counts them, and a tap on its ports does not reach the counters.')
+    if game['dials'] and route != 'attract':
+        raise SystemExit('The play route of a board with dials is not compared: the board counts them, and a tap on its ports does not reach the counters.')
     work = work / name / route
     shutil.rmtree(work, ignore_errors=True)
     for folder in ('mame', 'ours'):
         (work / folder).mkdir(parents=True)
+    if voices == 'ymfm':
+        ymfm = ROOT / '.deps/ymfm/src/ymfm_opl.cpp'
+        if not ymfm.is_file():
+            raise SystemExit(f'{ymfm} is not here: a conversion fetches the pinned ymfm. Or give --voices own.')
+        roms = f'{voices_romset(work / "voices", ymfm.read_text(encoding="utf-8"))};{roms}'
     script = konami_routes.route(game, f'mame:{name}', frames, mitchell_board.COIN_FRAME) if route == 'play' else '0 000 000\n'
-    if name in mitchell_board.MENU_FIRST:
-        script = mitchell_board.past_menu(script)
+    if name in mitchell_board.MENU_FIRST and operator_menu:
+        script = past_menu(script, MENU_FRAME, MENU_FRAME + 8)
     (work / 'route.txt').write_text(script, encoding='ascii', newline='\n')
+    hidden = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
+    quiet = dict(os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', RETRO_RECOMP_OPERATOR_MENU=str(int(operator_menu)))
+    subprocess.run([str(exe), '--headless', '--frames', str(frames), '--script', str(work / 'route.txt'), '--capture', str(work / 'ours'), '--capture-every', '1' if step < 5 else str(step),
+                    '--pcm', str(work / 'ours.pcm'), '--report', str(work / 'ours.json')], check=True, capture_output=True, timeout=1800, creationflags=hidden, env=quiet)
+    menu = json.loads((work / 'ours.json').read_text(encoding='utf-8')).get('operator_menu')
+    if menu:
+        script = past_menu(script, menu['button_down'], menu['button_up'])
     events = port_events(game, script)
     lua = work / 'capture.lua'
     lua.write_text(LUA % {'out': (work / 'mame').as_posix(), 'last': frames, 'step': step,
                           'events': '{' + ','.join('[%d]={%s}' % (port, ','.join('{%d,%d}' % row for row in rows)) for port, rows in events.items()) + '}'}, encoding='utf-8')
-    hidden = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
-    quiet = dict(os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy')
-    subprocess.run([str(exe), '--headless', '--frames', str(frames), '--script', str(work / 'route.txt'), '--capture', str(work / 'ours'), '--capture-every', '1' if step < 5 else str(step),
-                    '--pcm', str(work / 'ours.pcm'), '--report', str(work / 'ours.json')], check=True, capture_output=True, timeout=1800, creationflags=hidden, env=quiet)
     run = subprocess.run([str(mame), name, '-rompath', roms, '-video', 'none', '-sound', 'none', '-nothrottle', '-skip_gameinfo', '-nomouse',
                           '-snapview', 'native', '-snapsize', f'{WIDTH}x{HEIGHT}', '-nosnapbilinear', '-norotate',
                           '-autoboot_script', str(lua), '-autoboot_delay', '0', '-cfg_directory', str(work / 'cfg'), '-nvram_directory', str(work / 'nvram'),
@@ -187,9 +233,12 @@ def compare(name: str, exe: Path, mame: Path, roms: str, frames: int, step: int,
         theirs[0::3], theirs[1::3], theirs[2::3] = raw[0::4], raw[1::4], raw[2::4]
         different = 0 if theirs == mine else sum(theirs[at:at + 3] != mine[at:at + 3] for at in range(0, len(mine), 3))
         results.append({'frame': int(capture.stem), 'different_pixels': different})
-    summary = {'set': name, 'route': route, 'comparable': True, 'compared': len(results), 'identical': sum(not row['different_pixels'] for row in results),
+    summary = {'set': name, 'route': route, 'voices': voices, 'comparable': True, 'compared': len(results), 'identical': sum(not row['different_pixels'] for row in results),
                'first_difference': next((row['frame'] for row in results if row['different_pixels']), None),
                'worst_pixels': max((row['different_pixels'] for row in results), default=0), 'sound': compare_sound(work / 'mame.wav', work / 'ours.pcm')}
+    if menu:
+        after = [row for row in results if row['frame'] >= menu['button_up']]
+        summary |= {'operator_menu': menu, 'from_the_game_on': {'compared': len(after), 'identical': sum(not row['different_pixels'] for row in after)}}
     if (odd := work / 'mame' / 'ports.txt').is_file():
         summary['resting_ports_that_differ'] = odd.read_text(encoding='ascii').splitlines()
     (work / 'report.json').write_text(json.dumps({**summary, 'frames': results}, indent=1), encoding='utf-8')
@@ -205,12 +254,14 @@ def main() -> int:
     parser.add_argument('--frames', type=int, default=3600)
     parser.add_argument('--step', type=int, default=10)
     parser.add_argument('--route', choices=('attract', 'play'), default='attract')
+    parser.add_argument('--voices', choices=('ymfm', 'own'), default='ymfm', help="the YM2413's table in MAME (above)")
+    parser.add_argument('--operator-menu', action='store_true', help='the plain start-up of the two quizzes of 1991 (above)')
     parser.add_argument('--offset', type=int, default=1, help='our picture = MAME picture + offset')
     parser.add_argument('--work', type=Path, default=ROOT / '.build' / 'mitchell-mame-compare')
     options = parser.parse_args()
     if not options.mame or not options.roms:
         parser.error('--mame and --roms (or RETRO_RECOMP_MAME and RETRO_RECOMP_MAME_ROMS) are required')
-    print(json.dumps(compare(options.set, options.game, Path(options.mame), options.roms, options.frames, options.step, options.route, options.work, options.offset), indent=1))
+    print(json.dumps(compare(options.set, options.game, Path(options.mame), options.roms, options.frames, options.step, options.route, options.work, options.offset, options.voices, options.operator_menu), indent=1))
     return 0
 
 

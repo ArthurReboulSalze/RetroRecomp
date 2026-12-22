@@ -20,7 +20,8 @@ enum {
     OKI_CLOCKS = 8 * 132,                               /* 1 MHz / 132 */
     PORT_DELAY = 7,                                     /* from the start of IN A,(n) or OUT (n),A to its port access */
     AUDIO_CAPACITY = 2048,
-    OKI_BANK = 0x40000
+    OKI_BANK = 0x40000,
+    MENU_LEFT = 0xff, MENU_PATIENCE = 128, MENU_HOLD = 8    /* frames: down as long as up, and no longer than two seconds in all */
 };
 
 static struct {
@@ -35,9 +36,12 @@ static struct {
     int32_t oki_level, oki_previous;
     uint8_t bank, control, objects_mapped, eeprom_lines;      /* control: the last byte of port 0 */
     uint8_t dial_selected, dial[2], dial_forward[2];
+    uint8_t menu;                                       /* the operator's menu: 0 not seen since the reset, the frames it has been up, MENU_LEFT */
     cps1_eeprom eeprom;
     cps1_oki oki;
     /* not state */
+    uint8_t menu_pressed;                               /* during a frame: its button is down */
+    int64_t menu_down, menu_up;
     size_t ym_bytes;
     uint8_t *undo;                                      /* one state, for a load that is refused half way and for the hashes */
     uint16_t pens[MITCHELL_WIDTH * MITCHELL_HEIGHT];
@@ -67,6 +71,8 @@ int mitchell_config_parse(mitchell_config *config, const char *text, char *error
         if (!strcmp(key, "set")) snprintf(config->set, sizeof config->set, "%s", value);
         else if (!strcmp(key, "battery")) config->battery = value[0] == '1';
         else if (!strcmp(key, "dials")) config->dials = value[0] == '1';
+        else if (!strcmp(key, "menu")) config->menu = (uint32_t)strtoul(value, NULL, 10);
+        else if (!strcmp(key, "leave_menu") && (port = mitchell_port(value)) >= 0) { config->menu_port = port; config->menu_mask = (uint8_t)number; }
         else if (!strcmp(key, "input") && (port = mitchell_port(value)) >= 0) config->port_default[port] = (uint8_t)number;
         else { snprintf(error, error_size, "unknown line: %.40s", line); return 0; }
         line = strchr(line, '\n');
@@ -167,11 +173,14 @@ static uint8_t dial_read(int player)
     return (uint8_t)((delta > 0x3f ? 0x3f : delta) << 2);
 }
 
+/* A players' port, active low, with the button of the operator's menu when the board holds it. */
+static uint8_t buttons(int port) { return (uint8_t)(M.port[port] & ~(M.menu_pressed && port == M.config.menu_port ? M.config.menu_mask : 0)); }
+
 uint8_t rr_bz0_port_in(uint16_t address)
 {
     const unsigned port = address & 0xff;
-    if (port == 0) return M.port[MITCHELL_IN0];
-    if (port <= 2) return M.config.dials ? dial_read((int)port - 1) : M.port[MITCHELL_IN1 + port - 1];
+    if (port == 0) return buttons(MITCHELL_IN0);
+    if (port <= 2) return M.config.dials ? dial_read((int)port - 1) : buttons(MITCHELL_IN1 + (int)port - 1);
     if (port != 5) return 0;
     const uint64_t now = access_time();
     /* the beam as it is at the access itself, which an instruction begun before a boundary may make after it; the board starts in the blanking, as
@@ -183,9 +192,10 @@ uint8_t rr_bz0_port_in(uint16_t address)
     return (uint8_t)((M.port[MITCHELL_SYS0] & 0x76) | (blanking ? 0 : 8) | cps1_eeprom_read_port(&M.eeprom, now) << 7 | second_interrupt);
 }
 
-static void eeprom_line(unsigned bit, uint8_t value)
+/* The select and the clock rise on any value but 0, the data line is bit 0 of its own (mitchell.cpp, eeprom_cs_w, eeprom_clock_w and eeprom_serial_w). */
+static void eeprom_line(unsigned bit, int level)
 {
-    M.eeprom_lines = (uint8_t)((M.eeprom_lines & ~(1u << bit)) | (value & 1u) << bit);
+    M.eeprom_lines = (uint8_t)((M.eeprom_lines & ~(1u << bit)) | (unsigned)level << bit);
     cps1_eeprom_write_port(&M.eeprom, M.eeprom_lines, access_time());
 }
 
@@ -207,9 +217,9 @@ void rr_bz0_port_out(uint16_t address, uint8_t value)
     case 0x04: sound_until(access_time()); ym_opll_write(M.ym, 0, value); break;
     case 0x05: sound_until(access_time()); cps1_oki_write(&M.oki, value); break;
     case 0x07: M.objects_mapped = value != 0; break;
-    case 0x08: eeprom_line(7, value); break;
-    case 0x10: eeprom_line(6, value); break;
-    case 0x18: eeprom_line(0, value); break;
+    case 0x08: eeprom_line(7, value != 0); break;
+    case 0x10: eeprom_line(6, value != 0); break;
+    case 0x18: eeprom_line(0, value & 1); break;
     default: break;                                     /* 6 starts the copy of the sprites (a 86S105): the picture reads them where they are */
     }
 }
@@ -228,9 +238,25 @@ static void draw_frame(void)
     for (int n = 0; n < MITCHELL_WIDTH * MITCHELL_HEIGHT; n++) M.rgb[n] = colors[M.pens[n]];
 }
 
+/* Before a frame: the operator's menu is recognised by what the game shows, whatever the time it took to come up, and left by its own button. */
+static void leave_menu(void)
+{
+    M.menu_pressed = 0;
+    if (!M.config.menu || M.menu == MENU_LEFT) return;
+    uint32_t hash = 0x811c9dc5u;
+    for (size_t n = 0; n < sizeof M.codes; n++) hash = (hash ^ M.codes[n]) * 0x01000193u;
+    if (hash == M.config.menu && M.menu < MENU_PATIENCE) {
+        M.menu_pressed = !(M.menu++ / MENU_HOLD & 1);
+        if (M.menu_down < 0) M.menu_down = (int64_t)M.frame;
+    } else if (M.menu) M.menu = MENU_LEFT;
+    if (!M.menu_pressed && M.menu_down >= 0 && M.menu_up < 0) M.menu_up = (int64_t)M.frame;
+}
+void mitchell_menu_frames(int64_t *down, int64_t *up) { *down = M.menu_down; *up = M.menu_up; }
+
 void mitchell_run_frame(void)
 {
     const uint64_t first = M.frame * LINES;
+    leave_menu();
     M.audio_count = 0;
     rr_bz0_ops.run_until(line_clock(first + LINES - FIRST_LINE));                       /* line 0 */
     rr_bz0_ops.pulse_irq();
@@ -252,6 +278,7 @@ int mitchell_init(const mitchell_config *config, const mitchell_regions *regions
     if (regions->program_size != MITCHELL_PROGRAM_BYTES || regions->opcodes_size != MITCHELL_PROGRAM_BYTES || regions->chars_size != MITCHELL_CHARS_BYTES ||
         regions->sprites_size != MITCHELL_SPRITES_BYTES || regions->oki_size != 2 * OKI_BANK || (regions->eeprom_size && regions->eeprom_size != MITCHELL_EEPROM_BYTES)) return 0;
     M.config = *config;
+    M.menu_down = M.menu_up = -1;
     M.rom = *regions;
     M.ym = ym_opll_create();
     if (!M.ym) return 0;
@@ -282,7 +309,7 @@ void mitchell_reset(void)
     memcpy(M.port, M.config.port_default, sizeof M.port);
     M.frame = M.ym_made = M.oki_made = 0;
     M.oki_level = M.oki_previous = 0;
-    M.bank = M.control = M.objects_mapped = M.eeprom_lines = M.dial_selected = 0;
+    M.bank = M.control = M.objects_mapped = M.eeprom_lines = M.dial_selected = M.menu = 0;
     memset(M.dial, 0, sizeof M.dial); memset(M.dial_forward, 0, sizeof M.dial_forward);
     cps1_oki_init(&M.oki, M.rom.oki, OKI_BANK, 1);
     ym_opll_reset(M.ym);
@@ -338,7 +365,7 @@ static void block(walk *w, uint8_t *bytes, size_t size)
 }
 
 #define STATE_MAGIC "RRMITCH1"
-enum { HEAD_BYTES = 16, VOICE_BYTES = 1 + 6 * 4, CHIP_BYTES = 3 * 8 + 2 * 4 + 5 + 4 + MITCHELL_PORTS + 4 + 4 * VOICE_BYTES,
+enum { HEAD_BYTES = 16, VOICE_BYTES = 1 + 6 * 4, CHIP_BYTES = 3 * 8 + 2 * 4 + 6 + 4 + MITCHELL_PORTS + 4 + 4 * VOICE_BYTES,
        MEMORY_BYTES = MITCHELL_WORK_BYTES + 0x1000 + 0x1000 + 0x800 + 0x1000 };
 
 static void walk_board(walk *w)
@@ -346,7 +373,7 @@ static void walk_board(walk *w)
     field(w, &M.frame, 8); field(w, &M.ym_made, 8); field(w, &M.oki_made, 8);
     field(w, &M.oki_level, 4); field(w, &M.oki_previous, 4);
     field(w, &M.bank, 1); field(w, &M.control, 1); field(w, &M.objects_mapped, 1); field(w, &M.eeprom_lines, 1);
-    field(w, &M.dial_selected, 1);
+    field(w, &M.dial_selected, 1); field(w, &M.menu, 1);
     block(w, M.dial, 2); block(w, M.dial_forward, 2); block(w, M.port, MITCHELL_PORTS);
     uint32_t command = (uint32_t)M.oki.command;                                /* -1: none */
     field(w, &command, 4);
@@ -381,9 +408,10 @@ void mitchell_state_save(uint8_t *out)
 /* What the code of the board and of its chips relies on; every other value is one the game could have written. */
 static int plausible(void)
 {
+    if (M.frame > UINT64_C(1) << 32) return 0;                                  /* two years of play; line_clock() holds ten times that in 64 bits */
     const uint64_t end = line_clock(M.frame * LINES);
-    if (M.frame > UINT64_C(1) << 40 || M.ym_made != end / YM_CLOCKS || M.oki_made != end / OKI_CLOCKS) return 0;
-    if (M.bank > 15 || M.objects_mapped > 1 || M.eeprom_lines & 0x3e || M.dial_selected > 1 || M.dial_forward[0] > 1 || M.dial_forward[1] > 1) return 0;
+    if (M.ym_made != end / YM_CLOCKS || M.oki_made != end / OKI_CLOCKS) return 0;
+    if (M.bank > 15 || M.objects_mapped > 1 || M.eeprom_lines & 0x3e || M.dial_selected > 1 || M.dial_forward[0] > 1 || M.dial_forward[1] > 1 || (M.menu > MENU_PATIENCE && M.menu != MENU_LEFT)) return 0;
     if (M.oki.command < -1 || M.oki.command > 127) return 0;
     if (M.oki_level > 4 * 65536 || M.oki_level < -4 * 65536 || M.oki_previous > 4 * 65536 || M.oki_previous < -4 * 65536) return 0;
     for (int n = 0; n < 4; n++) {

@@ -784,6 +784,7 @@ native/megacd_machine/retro_console16.h
 native/mitchell_machine/mitchell_arcade.c
 native/mitchell_machine/mitchell_board.c
 native/mitchell_machine/mitchell_board.h
+native/mitchell_machine/mitchell_board_checks.c
 native/mitchell_machine/mitchell_video.c
 native/mitchell_machine/mitchell_video.h
 native/msx_machine/emu2413/LICENSE
@@ -2767,6 +2768,7 @@ tools/megadrive_vdp_batch_selftest.py
 tools/megadrive_video_selftest.py
 tools/megadrive_z80_resume_selftest.py
 tools/megadrive_z80_selftest.py
+tools/mitchell_board_selftest.py
 tools/mitchell_mame_compare.py
 tools/mixed_build_gate.py
 tools/msx_drive_state_selftest.py

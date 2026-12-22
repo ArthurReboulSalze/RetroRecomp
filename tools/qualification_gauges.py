@@ -67,6 +67,8 @@ MULTIPLAYER_NOTE = (
 COMING_MACHINES: dict[str, str] = {}
 # How far a machine in development is, as the maintainer judges it (Arthur, 14 December 2026): a rough figure, never a count of the gates.
 COMING_PROGRESS = {'Sega Saturn': 60}
+# In development and not judged yet: its row says « no figure yet ». It leaves this list with its first figure, or when it opens.
+WITHOUT_FIGURE = frozenset({'Mitchell'})
 COMING_PROGRESS_NOTE = '† A rough estimate of the way to a first public version, by the maintainer: not a count of the qualification gates.'
 COMING_ANCHOR = 'docs/ROADMAP.md#next-machines-order-of-1-december-2026'
 # What each status of COMING_MACHINES means, under the table; only the statuses a row uses are explained.
@@ -332,7 +334,7 @@ def short(text: str) -> str:
     def rough(name: str) -> str:
         percent = COMING_PROGRESS.get(name)
         if percent is None:
-            return 'no figure yet'              # the maintainer has not judged it
+            return 'no figure yet' if name in WITHOUT_FIGURE else 'not started'
         filled = int(percent / 100 * README_CELLS + 0.5)
         return f"`{'█' * filled}{'░' * (README_CELLS - filled)}` ~{percent} % †"
 

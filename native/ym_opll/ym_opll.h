@@ -13,7 +13,7 @@ extern "C" {
 typedef struct ym_opll ym_opll;
 ym_opll *ym_opll_create(void);                                          /* NULL without memory */
 void ym_opll_destroy(ym_opll *chip);
-void ym_opll_reset(ym_opll *chip);
+void ym_opll_reset(ym_opll *chip);                                      /* to the very state ym_opll_create gives */
 void ym_opll_write(ym_opll *chip, unsigned offset, uint8_t data);       /* 0 address, 1 data */
 void ym_opll_generate(ym_opll *chip, int32_t *melody, int32_t *rhythm); /* one sample of its two outputs, about -32768 to 32767 each */
 /* The same bytes on every system; a constant size; nothing is allocated after the first save. */

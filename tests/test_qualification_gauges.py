@@ -105,8 +105,11 @@ class PageTests(unittest.TestCase):
         for name, status in waiting.items():
             line = next(row for row in text.splitlines() if row.startswith(f'| [{name}]('))
             self.assertIn(f' | {status} | ', line)
-            self.assertIn(f'~{qg.COMING_PROGRESS[name]} % †' if name in qg.COMING_PROGRESS else 'no figure yet', line)
+            self.assertIn('no figure yet' if name in qg.WITHOUT_FIGURE else f'~{qg.COMING_PROGRESS[name]} % †', line)
             self.assertIn(qg.COMING_ANCHOR, line)
+        # The only machine without a figure is named, and leaves the list when it has one or when it opens.
+        self.assertEqual(qg.WITHOUT_FIGURE, {'Mitchell'})
+        self.assertLessEqual(qg.WITHOUT_FIGURE, set(waiting) - set(qg.COMING_PROGRESS))
         for name in qg.COMING_MACHINES:
             self.assertNotIn(name.casefold(), names, 'a machine with a profile leaves COMING_MACHINES')
         self.assertIn(qg.COMING_PROGRESS_NOTE, text)

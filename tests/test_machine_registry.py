@@ -61,8 +61,7 @@ DECLINED = {
     # The Sega X Board (in development, 2 Dec 2026): nothing converts yet; its routes will drive a stick, a wheel or pedals, in a script of its own.
     # The Sega Saturn (in development): its conversion checks the attract mode only; no pad script writer yet.
     # The Commodore 64: its routes type the start command and play keyboard and joystick events in a script of its own (c64_routes), no pad layout.
-    # Mitchell's board (in development): the scripted routes of the Konami boards (konami_routes), its dials turned by left and right.
-    'random_routes': {'x68', 'pce', 'pcecd', 'amiga', 'a1200', 'atarist', 'n64', 'psx', 'msx', 'msx2', 'msx2plus', 'zxs', 'sg1000', 'coleco', 'cpc', 'konami', 'gx400', 'mitchell', 'cdi', 'megacd', 's32x', 'xboard', 'yboard', 'sys24', 'saturn', 'c64'},
+    'random_routes': {'x68', 'pce', 'pcecd', 'amiga', 'a1200', 'atarist', 'n64', 'psx', 'msx', 'msx2', 'msx2plus', 'zxs', 'sg1000', 'coleco', 'cpc', 'konami', 'gx400', 'cdi', 'megacd', 's32x', 'xboard', 'yboard', 'sys24', 'saturn', 'c64'},
     # Libretro-thumbnails folders and the shared box-art provider tables (retrorecomp/artwork.py): every machine has one
     # since 1.7.0 (the Capcom boards use the MAME thumbnails). The Sega Saturn (in development): its catalogue pages are
     # not read yet, and nothing of it is published.
@@ -77,8 +76,7 @@ DECLINED = {
     # The Sega System 32 (in development): the shared arcade loop keeps what a set's runs observed, and no summary reads it yet.
     # The Sega Saturn (in development): no conversion writes a library record yet.
     # The Commodore 64: its conversion writes no path record (nothing is learned), so there is nothing to summarise.
-    # Mitchell's board (in development): the same loop, no summary yet.
-    'memory_view': {'cps1', 'cps2', 'konami', 'gx400', 'mitchell', 'sys16', 'sys18', 'pce', 'pcecd', 'gba', 'psx', 'cdi', 'sys32', 'megacd', 's32x', 'xboard', 'yboard', 'sys24', 'saturn', 'c64'},
+    'memory_view': {'cps1', 'cps2', 'konami', 'gx400', 'sys16', 'sys18', 'pce', 'pcecd', 'gba', 'psx', 'cdi', 'sys32', 'megacd', 's32x', 'xboard', 'yboard', 'sys24', 'saturn', 'c64'},
     # Path sharing (gate G16) for a supported machine. Arthur, 14 Nov 2026: a machine on which sharing paths serves no purpose
     # does not share them and can still leave the experimental status. A console is listed here only on the measured evidence
     # of its panel (received paths would add no native instruction and save no conversion pass, or a gain Arthur judges too small to be
@@ -140,6 +138,14 @@ DECLINED = {
 # also no random pad routes (the games are played with the pointer) and no library record to summarise (nothing is learned).
 DECLINED['random_routes'] |= {'scummvm'}
 DECLINED['memory_view'] |= {'scummvm'}
+# What a machine may leave out only while no installation offers it (registry.in_development). The day it opens, these lines no longer count and the registry asks
+# again: join the registry then, or decline it above with the reason. Mitchell's board: its routes are the scripted ones of the Konami boards (konami_routes), its
+# dials turned by left and right, and no summary reads what the shared arcade loop keeps of its runs yet.
+WHILE_IN_DEVELOPMENT = {'mitchell': ('random_routes', 'memory_view')}
+for _profile in ALL_PROFILES:
+    if in_development(_profile):
+        for _name in WHILE_IN_DEVELOPMENT.get(_profile.id, ()):
+            DECLINED[_name] |= {_profile.id}
 
 QUALIFICATION_CELLS = set('YPN?-')
 
@@ -445,6 +451,8 @@ class RegistryTests(unittest.TestCase):
         ids = set(system_ids())
         for registry, declined in DECLINED.items():
             self.assertLessEqual(declined, ids, registry)
+        self.assertEqual({profile.id for profile in ALL_PROFILES if profile.id in WHILE_IN_DEVELOPMENT and in_development(profile)}, set(WHILE_IN_DEVELOPMENT),
+                         'the machine has opened: settle what it left out, then take it off WHILE_IN_DEVELOPMENT')
         self.assertTrue(DECLINED['random_routes'].isdisjoint(random_routes.CONSOLES))
         self.assertTrue(DECLINED['artwork'].isdisjoint(artwork.REPOSITORIES))
         # A machine waiting for its feedback kind records nothing and is still experimental.
