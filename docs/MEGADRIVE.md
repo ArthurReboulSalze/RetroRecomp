@@ -66,7 +66,7 @@ The table and the review record are in [UPSTREAMS.md](UPSTREAMS.md); the licence
 
 | Upstream | Pin | Role here | Licence |
 |---|---|---|---|
-| [mstan/segagenesisrecomp](https://github.com/mstan/segagenesisrecomp) | `00c60bc` (`console16.REPOSITORIES['md']`) | Recompiler and runner: 68000 instruction bodies (shared with Neo Geo, CPS-1 and X68000), VDP, bus, YM2612 and PSG glue. Its Mega-CD code (`runner/cd/`) is not used. | PolyForm Noncommercial 1.0.0 plus the vendored licences it retains |
+| [mstan/segagenesisrecomp](https://github.com/mstan/segagenesisrecomp) | `00c60bc` (`engine_checkouts.REPOSITORIES['md']`) | Recompiler and runner: 68000 instruction bodies (shared with Neo Geo, CPS-1 and X68000), VDP, bus, YM2612 and PSG glue. Its Mega-CD code (`runner/cd/`) is not used. | PolyForm Noncommercial 1.0.0 plus the vendored licences it retains |
 | [mstan/m68k-recomp-core](https://github.com/mstan/m68k-recomp-core) (submodule) | `921f67b` | 68000 decoder | PolyForm Noncommercial 1.0.0 |
 | [mstan/z80-recomp-core](https://github.com/mstan/z80-recomp-core) (submodule) | `0e6606a` | Z80 headers and sources, also used by Master System and Game Gear | PolyForm Noncommercial 1.0.0 |
 | [RetroPortingToolKit/rbengine](https://github.com/RetroPortingToolKit/rbengine) (submodule) | `2a03e73` | Rollback engine; initialised with the checkout, nothing compiled | MIT |

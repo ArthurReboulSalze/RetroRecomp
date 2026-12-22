@@ -20,6 +20,17 @@ this change: Mega Drive, 32X, Mega-CD, Neo Geo, X68000, Y Board, GX400, the thre
 development, offered nowhere). Already converted again in 1.15.7 for another reason: Amiga 500 and 1200, Atari ST, CPS-1, CPS-2, System 16, 18 and 24,
 X Board, the first Konami board. The arcade boards' own `NEGX` was right before, and their translated text changes only on words that are no instruction.
 
+**Quick states of 1.15.6 that are refused** (« No compatible quick state to load », the file is left as it is; the in-game saves are untouched
+and load as before):
+
+- **Mega Drive, 32X and Mega-CD**: the 68000's own files changed, the words that are no instruction and the write `TAS` loses.
+- **Neo Geo**: its native 68000 changed (the same words, the branch to itself).
+- **CPS-1 and CPS-2**: refused in 1.15.7 already, for the board model of Street Fighter II World 910228; the same change of the 68000 is in it.
+- **X68000, Amiga 500 and 1200, Atari ST**: refused in 1.15.7 already, as at every move of one of their stamps.
+
+The Super Nintendo, PC Engine, PC Engine CD, GX400, System 16, 18 and 24, X Board and Y Board, and the three other Konami boards keep theirs.
+`tests/test_state_keys.py` now fails when a key moves without a declared line (`tests/state_keys.json`).
+
 **Shared paths of the CPS-1, X68000, Mega-CD and Atari ST:** their engine keys move with this change (revisions 19, 3, 5 and 2), so a path qualified by
 1.15.6 waits for one conversion again; the Amiga's had moved in 1.15.7 already. The table of instruction lengths a record is read with changes on 2,578
 words, none of them an instruction of the 68000: an Atari ST, Amiga 500 or X68000 record that holds one is read otherwise, or refused whole. The keys now also see the decode rules, the step helpers and the shared parts they were built from without saying so; an edit of the

@@ -137,7 +137,7 @@ class SnesProfile(SystemProfile):
     shared_knowledge = SharedKnowledge('stable', site_builder=True)
     host_adapter = 'adapters/rrhk_snes.c'
     scan_budget = 'console16'        # scan_levels.console16_budget
-    # megadrive_codegen: snes_codegen and snes_spc call its helpers; conversion_gates: snes_evidence calls delivery_evidence.
+    # conversion_gates: snes_evidence calls delivery_evidence.
     stamp_groups = ('guns16', 'conversion_gates')
     identify = Identify(content_order=4)
 
