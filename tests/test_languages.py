@@ -22,6 +22,20 @@ class LanguageTests(unittest.TestCase):
                 self.assertEqual(sorted(fields(english)),sorted(fields(values[key])),(code,key))
                 self.assertEqual(tr(key,code),values[key]) if not fields(english) else None
 
+    def test_no_string_of_the_converter_is_written_twice(self):
+        # A dict literal keeps the last of two equal keys, without a word; interface_strings.joined refuses a key in two areas.
+        import ast
+        from retrorecomp import interface_strings
+        folder=Path(interface_strings.__file__).parent
+        self.assertEqual({path.stem for path in folder.glob('*.py')},{'__init__',*interface_strings.MODULES})
+        count=0
+        for module in interface_strings.MODULES:
+            tree=ast.parse((folder/f'{module}.py').read_text(encoding='utf-8'))
+            keys=[key.value for node in tree.body if isinstance(node,ast.Assign) for key in node.value.keys]
+            self.assertEqual(sorted(key for key in set(keys) if keys.count(key)>1),[],module)
+            count+=len(keys)
+        self.assertEqual(count,len(STRINGS))
+
     def test_the_locales_are_sorted_by_key(self):
         # Sorted, two branches that add strings write them in different places (a list that grows at its end always conflicts).
         import sys

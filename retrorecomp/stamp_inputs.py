@@ -34,7 +34,7 @@ the stamps (game, host and build) of each console's exported games.
   exports stay upgradable. Editing it never changes a stamp.
 """
 
-from . import machine_inputs
+from . import interface_strings, machine_inputs
 from .systems import ALL_PROFILES
 
 # Owner of an input that every console uses (including a console added later).
@@ -59,7 +59,7 @@ def sharing(group: str) -> tuple:
     return tuple(profile.id for profile in ALL_PROFILES if group in profile.stamp_groups)
 
 
-INTERFACE_MODULES = frozenset(('__init__', 'i18n',
+INTERFACE_MODULES = frozenset(('__init__', 'i18n', 'interface_strings',
                                # Retro-Anvil's git: serves the pinned upstream trees from archives, checked against their
                                # recorded digests (assets/anvil-sources.json); the files are the ones git checks out.
                                'anvil_git',
@@ -237,7 +237,7 @@ INTERFACE_MODULES = frozenset(('__init__', 'i18n',
                                'stamp_units',
                                # The cores of the machines that have several (1.15.2): which core a request names and which stamp
                                # unit that is; a game's request holds its core's stamps, a primary-core request today's.
-                               'machine_cores')) | frozenset(machine_inputs.MODULES)
+                               'machine_cores')) | frozenset(machine_inputs.MODULES) | frozenset(interface_strings.MODULES)
 
 # Modules that judge, never build (docs/UPGRADES.md, "Roles"): they decide whether an export is current, schedule and
 # organise conversions, say where files live, choose how long discovery runs, or record what happened, and put nothing into

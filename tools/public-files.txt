@@ -1454,6 +1454,14 @@ retrorecomp/gx400_catalogue.py
 retrorecomp/hostkit.py
 retrorecomp/i18n.py
 retrorecomp/imported_store.py
+retrorecomp/interface_strings/__init__.py
+retrorecomp/interface_strings/strings_games.py
+retrorecomp/interface_strings/strings_help.py
+retrorecomp/interface_strings/strings_machines.py
+retrorecomp/interface_strings/strings_multiplayer.py
+retrorecomp/interface_strings/strings_online.py
+retrorecomp/interface_strings/strings_options.py
+retrorecomp/interface_strings/strings_window.py
 retrorecomp/kept_base.py
 retrorecomp/kept_original.py
 retrorecomp/knowledge.py

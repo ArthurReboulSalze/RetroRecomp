@@ -68,8 +68,8 @@ that converts a real game needs the player's own ROM, outside the repository.
   may show covers as they appear in the app (Arthur, 20 November 2026); do not
   flag them.
 - **Every file has a declared role** (host, build or game) and its owners in
-  `retrorecomp/stamp_inputs.py`, or in `retrorecomp/machine_inputs/inputs_<machine>.py` when one machine owns it alone; stamps hash those explicit lists, never what
-  is on disk. A new file under `native/`, `assets/`, `profiles/` or
+  `retrorecomp/stamp_inputs.py`, or in `retrorecomp/machine_inputs/inputs_<machine>.py` when one machine owns it
+  alone; stamps hash those explicit lists, never what is on disk. A new file under `native/`, `assets/`, `profiles/` or
   `licenses/`, or a new converter module, is added there (with its owners, or
   declared out of the stamps) when it is created (a licence page a game embeds is
   declared on its machine's profile instead, `notice_files`: `retrorecomp/notices.py`), or
@@ -114,7 +114,8 @@ that converts a real game needs the player's own ROM, outside the repository.
   hooks fails `tests/test_reading_revision.py` until `queue_state.READING_REVISION` is raised (the same file can now give another answer) or the pins
   are written again (it cannot): `python -B -m tests.test_reading_revision --write`.
 - Text files are LF (`.gitattributes`). A user-visible string is translated in
-  the eight interface languages; characters must exist in the font subsets
+  the eight interface languages (English and French in `retrorecomp/interface_strings/strings_<area>.py`, the six others in
+  `assets/locales/*.json`, sorted by key: `python -B tools/build_languages.py --sort`); characters must exist in the font subsets
   (`tests/test_languages.py` checks this).
 - **A test run never writes the real `Export/datas`.** `paths.data_directory()` gives a unittest, pytest, `tests/` script,
   or self-test process a scratch folder (and `RETRO_RECOMP_DATA_DIR` redirects any tool);

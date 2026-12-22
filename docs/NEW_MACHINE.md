@@ -538,7 +538,7 @@ catalogue tables from `catalogues`; the memory window from `library_layout` (a m
 artwork or the memory window with a reason in `DECLINED` of `tests/test_machine_registry.py`).
 
 **12. Translations.** Keys `options_<id>` (the first three consoles kept `options_master_system`, `options_game_gear`, `options_game_boy`),
-`options_<id>_note`, `scan_note_<id>`, one label per firmware: in `retrorecomp/i18n.py` (EN, FR) and the six files of `assets/locales/`
+`options_<id>_note`, `scan_note_<id>`, one label per firmware: in `retrorecomp/interface_strings/` (EN, FR; `strings_machines.py`, `strings_options.py`) and the six files of `assets/locales/`
 (it, es, de, ja, ru, zh); `tests/test_languages.py` requires every key in every language and every character of the Chinese, Japanese and
 Russian text to be in `assets/font-coverage.json` (a new character means rebuilding the font subsets with fontTools; the dry run
 reworded instead). The games themselves speak five languages ([LANGUAGES.md](LANGUAGES.md)).

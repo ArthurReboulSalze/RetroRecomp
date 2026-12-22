@@ -387,8 +387,8 @@ mod tests {
     fn every_language(key: &str) -> Vec<String> {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
         let mut found = Vec::new();
-        let i18n = std::fs::read_to_string(root.join("retrorecomp/i18n.py")).unwrap();
-        let line = i18n.lines().find(|line| line.trim_start().starts_with(&format!("'{key}':"))).unwrap_or_else(|| panic!("{key}"));
+        let strings = crate::i18n::converter_strings();
+        let line = strings.lines().find(|line| line.trim_start().starts_with(&format!("'{key}':"))).unwrap_or_else(|| panic!("{key}"));
         found.extend(line.split('\'').skip(3).step_by(2).take(2).map(str::to_string));
         for code in ["de", "es", "it", "ja", "ru", "zh"] {
             let text = std::fs::read_to_string(root.join(format!("assets/locales/{code}.json"))).unwrap();
