@@ -34,6 +34,17 @@ class PublicationTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(json.loads(report.read_text())['source']['count'], len(PUBLIC_FILES))
 
+    def test_the_public_list_is_sorted_and_names_no_file_twice(self):
+        from tools.prepare_publication import PUBLIC_LIST, public_list_text, read_public_list
+        path = Path(__file__).resolve().parents[1] / PUBLIC_LIST
+        self.assertEqual(path.read_bytes().decode('utf-8'), public_list_text(path), 'run tools/prepare_publication.py --sort')
+        self.assertEqual(read_public_list(path), PUBLIC_FILES)
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / 'list.txt'
+            path.write_text('# a note\nb.py\na.py\n\nb.py\n', encoding='utf-8')
+            self.assertEqual(read_public_list(path), ('a.py', 'b.py'))
+            self.assertEqual(public_list_text(path), '# a note\na.py\nb.py\n')
+
     def test_every_public_module_is_frozen_by_both_packaging_scripts(self):
         from tools.prepare_publication import PUBLIC_MODULES, RUNTIME_MODULES, write_module_hook
         expected = {name[:-3].replace('/', '.').removesuffix('.__init__') for name in PUBLIC_FILES

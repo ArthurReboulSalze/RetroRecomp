@@ -269,7 +269,7 @@ const RrhkMachine *rrhk_adapter(void) {
       machine.up = Z_UP; machine.down = Z_DOWN; machine.left = Z_LEFT; machine.right = Z_RIGHT; machine.start = Z_START;
       machine.max_width = ZXS_WIDTH; machine.max_height = ZXS_HEIGHT;
       machine.frame_seconds = 69888.0 / 3500000.0;            /* the 48K's frame; zxs_host_open sets the model's */
-      machine.own_audio = true; machine.driven = true; machine.state_deferred = false;
+      machine.own_audio = true; machine.driven = true;
       machine.video_section = L"ZXSpectrum"; machine.autofire_section = L"ZXSpectrum"; machine.indexed_bindings = true;
      
       machine.machine_fkeys = 0;          /* the Spectrum has no function key: they all stay Retro-Recomp's, as before R26 */

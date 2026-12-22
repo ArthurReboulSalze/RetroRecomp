@@ -1,4 +1,4 @@
-//! The interface's words in the player's language: templates from the converter's catalogues (retrorecomp/i18n.py and
+//! The interface's words in the player's language: templates from the converter's catalogues (retrorecomp/interface_strings and
 //! assets/locales, sent by the bridge), filled here. The fields are Python's: {name}, {name:g}, {name:.1f}, and {{ }}.
 
 use std::collections::HashMap;
@@ -41,6 +41,18 @@ impl From<f64> for Arg {
     }
 }
 
+/// For the tests: the converter's English and French words as they are written, the text of every retrorecomp/interface_strings/strings_*.py.
+#[cfg(test)]
+pub fn converter_strings() -> String {
+    let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../retrorecomp/interface_strings");
+    let mut files: Vec<_> = std::fs::read_dir(folder).unwrap().map(|entry| entry.unwrap().path())
+        .filter(|path| path.file_name().unwrap().to_str().unwrap().starts_with("strings_") && path.extension().is_some_and(|kind| kind == "py"))
+        .collect();
+    files.sort();
+    assert!(!files.is_empty(), "retrorecomp/interface_strings");
+    files.iter().map(|path| std::fs::read_to_string(path).unwrap()).collect()
+}
+
 impl Strings {
     /// For the tests: the repository's own words in `language`, read without the converter (English and French are Python's pairs, one a
     /// line; the others are JSON).
@@ -73,7 +85,7 @@ impl Strings {
             }
             None
         }
-        for line in std::fs::read_to_string(root.join("retrorecomp/i18n.py")).unwrap().lines() {
+        for line in converter_strings().lines() {
             let pair = literal(line.trim_start()).and_then(|(key, rest)| {
                 let (english, rest) = literal(rest.strip_prefix(": (")?)?;
                 let (french, _) = literal(rest.strip_prefix(", ")?)?;

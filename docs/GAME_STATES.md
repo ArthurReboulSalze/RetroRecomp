@@ -92,8 +92,11 @@ by default. With it on:
 - **A last session never rolls a save back.** It is used once: loading it removes it, and a start that does not load it (the
   row off, a network match, a restart) removes it too. A session that ends without its own save (a crash, a forced close)
   leaves nothing to resume: the next start begins from the game's saves as they are, battery saves and disks included.
+- **A run that never resumes** (`play --headless`, a hidden test run) keeps a waiting last session and leaves a small
+  `.last.save` beside it, which says what the game's save was. If the game's save has changed by the next start, the last
+  session is set aside as `.last.old` and the game starts from the newer save; only the log says so (1.15.7).
 - **A restart** (the Restart combination or tile, a computer's restart, a Neo Geo changing mode) starts fresh.
-- Multiplayer matches and the converter's own runs never resume and never save.
+- Multiplayer matches and the converter's own runs never resume and never write a last session.
 
 Details: [HOST_KIT.md, D38](HOST_KIT.md#d38).
 

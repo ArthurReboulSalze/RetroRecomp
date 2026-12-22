@@ -48,7 +48,7 @@ class ProfileTests(unittest.TestCase):
         profile = get_profile('amiga')
         self.assertEqual((profile.name, profile.status, profile.linux, profile.developer_only),
                          ('Commodore Amiga', 'supported', 'witnessed', False))   # the owner's G14 of 14 November 2026
-        self.assertEqual(profile.extensions, ('.lha', '.lzh'))
+        self.assertEqual(profile.extensions, ('.lha', '.lzh', '.hdf'))
         self.assertEqual([cpu.arch for cpu in profile.cpus], ['m68000'])
         a1200 = get_profile('a1200')
         self.assertEqual((a1200.name, a1200.status, a1200.linux, a1200.developer_only),

@@ -335,14 +335,13 @@ static bool pack_raw_name(wchar_t *raw, size_t capacity, const wchar_t *path) {
     return !rr_wide_copy(raw, capacity, path) && !rr_wide_append(raw, capacity, L".raw");
 }
 
-/* F8, F9, the save menu and the last session save and load a state through here. A machine whose state is served later
- * (`state_deferred`: the Master System and the Game Gear, whose runtime keeps its own quick file and ignores a path it is given)
- * writes its own file as it is and refuses a packed one, which it could only read as its own quick file (the save menu's review,
- * S3): no kit writes one for it, and a packed file that reaches it is never taken for another state. */
+/* F8, F9, the save menu and the last session save and load a state through here. A build that keeps no state (`no_states`: the
+ * Master System's and the Game Gear's « functions » engine, two linked Game Gears) is refused before its runtime is asked. */
 static bool rrhk_state_file_ex(const RrhkMachine *m, const wchar_t *path, bool load, bool behind) {
     static wchar_t raw[PACK_PATH];
+    if (m->no_states || !path || !path[0]) return false;     /* no name: refused, never a file in the current folder */
     pack_wait();                                     /* what F8 left to pack is whole first */
-    if (!pack_raw_name(raw, sizeof raw / sizeof *raw, path) || (m->state_deferred && !load)) return m->state_file(path, load);
+    if (!pack_raw_name(raw, sizeof raw / sizeof *raw, path)) return m->state_file(path, load);
     if (!load) {
         if (!m->state_file(raw, false)) { rr_remove(raw); return false; }
         if (!rr_exists(raw)) return true;            /* saved, and kept its own way: nothing to pack */
@@ -370,11 +369,6 @@ static bool rrhk_state_file_ex(const RrhkMachine *m, const wchar_t *path, bool l
     size_t length = 0;
     uint8_t *file = pack_read_file(path, PACK_STATE_MOST, &length);
     if (!file || length < PACK_HEAD + 6 || memcmp(file, pack_magic, 4)) { free(file); return m->state_file(path, true); }
-    if (m->state_deferred) {
-        free(file);
-        fprintf(stderr, "[host] states: a packed state given to a machine that reads only its own: refused\n");
-        return false;
-    }
     const uint32_t version = (uint32_t)file[4] | (uint32_t)file[5] << 8 | (uint32_t)file[6] << 16 | (uint32_t)file[7] << 24;
     const uint32_t size = (uint32_t)file[8] | (uint32_t)file[9] << 8 | (uint32_t)file[10] << 16 | (uint32_t)file[11] << 24;
     const bool possible = size && size <= PACK_STATE_MOST && size <= (uint64_t)(length - PACK_HEAD) * PACK_RATIO_MOST;

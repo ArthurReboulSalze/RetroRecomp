@@ -378,6 +378,14 @@ static bool open_picture_any(RrhkRun *r, const RrhkMachine *m, int open_w, int o
 
 static void resume_open(RrhkRun *r);      /* rrhk_resume.inc: « Resume last session » */
 
+/* The game's quick state file, asked until the machine names it: most do at open, the Game Boy once its game runs. false: no name
+ * yet, so nothing may be written or read (an empty name would give « .raw » and « .tmp » in the current folder). */
+static bool state_path_known(RrhkRun *r) {
+    const RrhkMachine *m = r->machine;
+    if (!r->state_path[0] && m->state_path && !m->state_path(r->state_path, 32768)) r->state_path[0] = 0;
+    return r->state_path[0] != 0;
+}
+
 static bool open_run(const RrhkMachine *m, const char *title, int scale) {
     RrhkRun *r = &run;
     memset(r, 0, sizeof *r);
@@ -436,7 +444,7 @@ static bool open_run(const RrhkMachine *m, const char *title, int scale) {
      * is the 60 Hz wait, which made the host kit's self-tests most of the suite's time. Never read outside a test run. */
     const char *test_unpaced = r->test_frames ? getenv("RETRORECOMP_HOST_TEST_UNPACED") : NULL;
     r->unpaced_test = test_unpaced && test_unpaced[0] == '1';
-    if (m->state_path) m->state_path(r->state_path, 32768);
+    state_path_known(r);
     if (scale < 1) scale = 3;
     rrhk_sync_load(r->test_frames != 0);     /* 1.7.7 (D30): before the renderer, whose driver Variable refresh chooses */
     snprintf(r->caption, sizeof(r->caption), "%s | %s", title, m->native_caption ? m->native_caption : "Native code");
@@ -506,7 +514,7 @@ static uint64_t now_ticks(void) { return SDL_GetPerformanceCounter(); }
 /* D53 (rrhk_rewind.inc, below): a resumed session and the settings reload forget or read the rewind copies again. */
 static void rewind_forget(void);
 static void rewind_reload(void);
-/* A state was loaded (F9, a deferred machine's report, a resumed session, the save menu): the sound and the pacing start again
+/* A state was loaded (F9, a resumed session, the save menu): the sound and the pacing start again
  * from now, and no rewind copy from before it is kept. */
 static void state_loaded(RrhkRun *r) { rrhk_audio_pause_output(r); r->next = now_ticks(); rewind_forget(); }
 #include "rrhk_pack.inc"          /* deflate for the screenshots, the quick states and the save menu's pictures */
@@ -676,22 +684,17 @@ static bool begin_frame(RrhkRun *r) {
     if (fast != r->fast) { r->fast = fast; r->fast_shown = 0; r->next = now_ticks(); rrhk_audio_pause_output(r); }
     if (r->pending_state && m->state_ready()) {
         bool load = r->pending_state == 2;
-        bool ok = rrhk_state_file_ex(m, r->state_path, load, !load);      /* a large F8 state packs behind the game (review S4) */
+        bool ok = state_path_known(r) && rrhk_state_file_ex(m, r->state_path, load, !load);      /* a large F8 state packs behind the game (review S4) */
         r->pending_state = 0;
-        if (m->state_deferred) {
-            /* The machine services the request at its own safe boundary and reports with rrhk_state_done. */
-            if (ok) { rrhk.menu = rrhk.parent_menu = 0; rrhk.capturing = 0; }
-            else rrhk_notice(m->save_failed_en ? rrhk_tr(m->save_failed_en, m->save_failed_fr) : rrhk_tr("Cannot save game state", "Impossible de sauvegarder"), 1800);
-        } else {
-            const char *message = ok ? (load ? rrhk_tr("Quick state loaded", "Partie chargee") : rrhk_tr("Quick state saved", "Partie sauvegardee")) :
-                (load ? rrhk_tr("No compatible quick state to load", "Aucune sauvegarde compatible") :
-                 m->save_failed_en ? rrhk_tr(m->save_failed_en, m->save_failed_fr) : rrhk_tr("Cannot save game state", "Impossible de sauvegarder"));
-            rrhk_notice(message, 1800);
-            if (ok) { rrhk.menu = rrhk.parent_menu = 0; rrhk.capturing = 0; }
-            if (ok && load) state_loaded(r);
-            if (ok && !load) saves_quick_saved();      /* the save menu shows the quick save with its picture */
-            pack_behind_start();
-        }
+        /* A build without states has one answer for both keys: its own notice. */
+        const char *message = ok ? (load ? rrhk_tr("Quick state loaded", "Partie chargee") : rrhk_tr("Quick state saved", "Partie sauvegardee")) :
+            (load && !m->no_states ? rrhk_tr("No compatible quick state to load", "Aucune sauvegarde compatible") :
+             m->save_failed_en ? rrhk_tr(m->save_failed_en, m->save_failed_fr) : rrhk_tr("Cannot save game state", "Impossible de sauvegarder"));
+        rrhk_notice(message, 1800);
+        if (ok) { rrhk.menu = rrhk.parent_menu = 0; rrhk.capturing = 0; }
+        if (ok && load) state_loaded(r);
+        if (ok && !load) saves_quick_saved();      /* the save menu shows the quick save with its picture */
+        pack_behind_start();
     }
     saves_serve(r);                    /* the save menu's request, at the same safe boundary */
     pack_behind_poll();                /* F8's packing behind the game: a failure said as soon as it ends */
@@ -1085,17 +1088,6 @@ void rrhk_toggle_fullscreen(void) { display_mode(rrhk.fullscreen ? 0 : rrhk.full
 void rrhk_notice(const char *text, Uint64 milliseconds) {
     snprintf(rrhk.status, sizeof rrhk.status, "%s", text);
     rrhk.status_until = SDL_GetTicks64() + milliseconds;
-}
-
-/* The outcome of a deferred state request (RrhkMachine.state_deferred), from the machine's own safe boundary. */
-void rrhk_state_done(bool load, int result) {
-    const RrhkMachine *m = run.machine;
-    if (resume_report(load, result)) return;     /* this game's .last: rrhk_resume.inc */
-    if (result == 0) {
-        rrhk_notice(load ? rrhk_tr("Quick state loaded", "Partie chargee") : rrhk_tr("Quick state saved", "Partie sauvegardee"), 1800);
-        if (load) state_loaded(&run);
-    } else if (load) rrhk_notice(rrhk_tr("No compatible quick state to load", "Aucune sauvegarde compatible"), 1800);
-    else rrhk_notice(m && m->save_failed_en ? rrhk_tr(m->save_failed_en, m->save_failed_fr) : rrhk_tr("Cannot save game state", "Impossible de sauvegarder"), 1800);
 }
 
 /* Multiplayer (hostkit_session.h): included here so that no machine's build list changes. */
