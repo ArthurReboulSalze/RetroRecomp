@@ -121,10 +121,10 @@ class Preferences(unittest.TestCase):
         preferences = ui_bridge.conversion_preferences(self.saved())
         queue = run_options(preferences)
         again, _shared, _per_console = reconvert_options(preferences)
-        # A core that is developer only gives its machine no choice where its files are absent (the PlayStation's PSXRecomp).
-        offered = {machine_cores.option_name(system) for system in machine_cores.CORES if len(machine_cores.offered(system)) > 1}
-        self.assertTrue(offered)
-        self.assertLessEqual(offered, set(queue) & set(again), 'the request names the core on both paths')
+        # Every machine's core choice but the PlayStation's, whose second core is developer only: written here, not read from what
+        # the converter offers, so that a core that is no longer offered by mistake fails this.
+        self.assertIn('psx_core', cores)
+        self.assertLessEqual(cores - {'psx_core'}, set(queue) & set(again), 'the request names the core on both paths')
         self.assertEqual(set(queue) - accepted - consumed, set())
         self.assertEqual(set(again) - accepted - consumed, set())
         same = {key: value for key, value in queue.items() if key not in ('overwrite', 'force')}

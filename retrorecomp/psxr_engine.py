@@ -2,8 +2,12 @@
 
 PSXRecomp (RetroPortingToolKit, mstan) translates a disc's boot program and a BIOS to C ahead of time and links them with a PlayStation
 runtime of its own (GPU, SPU, CD-ROM, MDEC, GTE). It is under the PolyForm Noncommercial License 1.0.0 with the additional permissions of
-its PERMISSIONS.md (licenses/psxrecomp.md). **No part of Beetle PSX (GPL-2.0), the machine's other core, is ever linked with it**: a game
-is made by one core, and `check_link_inputs` refuses a build that names a GPL source.
+its PERMISSIONS.md (licenses/psxrecomp.md). A game is made by one core: our Beetle PSX core (GPL-2.0) is never built into a game of this
+one, and `check_link_inputs` refuses the comparison front ends the engine carries (they are named after their emulators).
+
+**That is not enough to publish a game.** At the pin, the engine's own docs/PROVENANCE.md names code of its runtime that follows the source
+of Beetle PSX (one routine of spu.c « ported verbatim », the cycle and instruction-cache model, mdec.c, cdrom.c) and of DuckStation
+(CC BY-NC-ND: gpu.c, cdrom.c). Every game of this core holds that code; no check of ours can take it out. `PROVENANCE_CLEARED` is the bar.
 
 The engine is a git checkout at the pin, never written: nothing of it is copied into this repository. Our builds read a copy of it under
 .build with `FIXES` applied, corrections to its code that are ours until upstream has them (docs/UPSTREAMS.md). What our portable tools need
@@ -11,12 +15,14 @@ besides is given from outside: the C++ standard headers it takes through others 
 SDL2 names (`SDL2_NAMES`), our static SDL2 and a static zlib. Its own dependencies (libchdr in its tree; libwebp's decoder) are fetched by
 its build from the addresses and SHA-256 of its `third_party/deps.manifest`.
 
-The core is offered nowhere: `offered` is true only where a developer names a checkout (RETRO_RECOMP_PSXRECOMP).
+The core is offered nowhere: `offered` is true only where a developer who runs Retro-Recomp from its source names a checkout
+(RETRO_RECOMP_PSXRECOMP).
 """
 from __future__ import annotations
 
 import hashlib
 import os
+import sys
 from pathlib import Path
 
 from .core import ConversionError
@@ -25,6 +31,9 @@ from .paths import ROOT
 PSXRECOMP_REV = '76458d969881cbfa5ca11c48be95687dfda04289'
 PSXRECOMP_URL = 'https://github.com/RetroPortingToolKit/psxrecomp.git'
 CHECKOUT = 'RETRO_RECOMP_PSXRECOMP'
+# The revision at which the engine's runtime was found free of code that follows Beetle PSX or DuckStation, on Arthur's word: none yet. A game
+# of this core may be published only when this is the pin, so that a new pin is read again (`publication_bar`).
+PROVENANCE_CLEARED = ''
 # The submodules a game's build reads. The netplay ones (lib/recomp-net, lib/retcomm-rbengine) are switched off and never fetched.
 SUBMODULES = 'external/shared-cores'
 ZLIB = 'psx_zlib'                       # its row in the engine's own list of archives
@@ -68,7 +77,8 @@ def checkout() -> Path:
 def offered() -> bool:
     """Whether this installation may show the core: a developer names a checkout of the engine that holds its runtime."""
     named = os.environ.get(CHECKOUT)
-    return bool(named) and (Path(named) / 'runtime' / 'runtime.cmake').is_file()
+    # not in the packaged converter: a step of the engine is a Python program, and `sys.executable` is the converter there
+    return bool(named) and not getattr(sys, 'frozen', False) and (Path(named) / 'runtime' / 'runtime.cmake').is_file()
 
 
 def fetch(emit=print) -> Path:
@@ -186,6 +196,8 @@ def zlib(engine: Path, emit=print) -> Path:
         with urllib.request.urlopen(url, timeout=120) as response:
             archive.write_bytes(response.read())
     if hashlib.sha256(archive.read_bytes()).hexdigest() != digest:
+        if archive.parent == held:
+            archive.unlink()            # ours: a cut transfer is fetched again at the next run
         raise ConversionError(f'{archive.name} is not the archive PSXRecomp pins.')
     source, build = held / 'zlib-source', held / 'zlib-build'
     for folder in (source, build, target):
@@ -271,15 +283,50 @@ def bios_code(engine: Path, build: Path, bios, emit=print) -> Path:
     return folder
 
 
-def check_link_inputs(ninja: Path) -> None:
-    """Refuse a build whose objects come from an emulator of another licence: the engine carries Beetle PSX's and DuckStation's front ends as
-    comparison tools of its authors, which must never reach a game (GPL and noncommercial code never meet in one executable)."""
-    import re
-    objects = set(re.findall(r'[\w.-]*(?:beetle|mednafen|duckstation)[\w.-]*\.(?:c|cc|cpp)\.o(?:bj)?\b',
-                             ninja.read_text(encoding='utf-8', errors='replace')))
-    foreign = sorted(name for name in objects if not name.startswith('duckstation_texture_pack.'))      # its own reader of a file format
+def publication_bar() -> str:
+    """Why no game of this core may be published, whatever it can do; '' when nothing in its licences stands in the way."""
+    if PROVENANCE_CLEARED == PSXRECOMP_REV:
+        return ''
+    return ('PSXRecomp\'s own docs/PROVENANCE.md says that parts of its runtime follow the source of Beetle PSX (GPL) and DuckStation '
+            '(CC BY-NC-ND): no game of this core is published before that is settled.')
+
+
+def link_inputs(ninja: str, target: str) -> set[str]:
+    """Every file the build of `target` is made from, through its objects and libraries, as the Ninja file `ninja` (its text) names them."""
+    made = {}
+    for line in ninja.replace('$\n', ' ').splitlines():
+        if line.startswith('build '):
+            outputs, _, inputs = line[6:].replace('$:', '\0').partition(':')
+            words = [[word.replace('\0', ':').replace('\1', ' ') for word in part.replace('$ ', '\1').split()] for part in (outputs, inputs)]
+            used = words[1][1:]                                             # after the rule
+            used = used[:used.index('||')] if '||' in used else used          # what only has to be there first is not in the result
+            for output in words[0]:
+                made[output] = [word for word in used if word != '|']
+    found, left = set(), [target]
+    while left:
+        for name in made.get(left.pop(), ()):
+            if name not in found:
+                found.add(name)
+                left.append(name)
+    return found
+
+
+def check_link_inputs(ninja: Path, target: str) -> None:
+    """Refuse a build of `target` with a file or a folder named after an emulator the engine is compared with (its front ends for Beetle PSX
+    and DuckStation are in its tree), or that names none of the engine's files. It reads names only: code that follows an emulator's source
+    inside a file of the engine's own is `publication_bar`'s matter."""
+    names = link_inputs(ninja.read_text(encoding='utf-8', errors='replace'), target)
+    if not names:
+        raise ConversionError(f'PSXRecomp: {ninja} does not say what {target} is made from.')
+    root = ROOT.as_posix().casefold()
+    foreign = set()
+    for name in names:
+        inside = name.replace('\\', '/').casefold().replace(root, '').replace(root.replace(':', '_', 1), '')
+        if any(word in part and not part.startswith('duckstation_texture_pack.')            # its own reader of a file format
+               for part in inside.split('/') for word in ('beetle', 'mednafen', 'duckstation')):
+            foreign.add(name.rsplit('/', 1)[-1])
     if foreign:
-        raise ConversionError('PSXRecomp: a comparison emulator is among the sources of the game: ' + ', '.join(foreign))
+        raise ConversionError('PSXRecomp: a comparison emulator is among the sources of the game: ' + ', '.join(sorted(foreign)))
 
 
 # What a game of this core says about its parts, in order: (title, file of the engine). Its own terms first, then those of the parts its build

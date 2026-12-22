@@ -13,15 +13,20 @@ is [psxrecomp-game.md](psxrecomp-game.md), then come both texts below and the li
 additional permissions of its `PERMISSIONS.md`: donations, sponsorship and advertising are permitted; the software, the games built with it,
 their updates and their content must be free. A copy carries both texts or their addresses.
 
-**Never with Beetle PSX.** The PlayStation's other core is Beetle PSX, under the GPL v2, whose terms do not allow the noncommercial
-condition above. A game is made by one core, so the two never meet in one executable, and the build refuses a source that names an emulator
-the engine's authors compare it with (`psxr_engine.check_link_inputs`).
+**Beside Beetle PSX.** The PlayStation's other core is Beetle PSX, under the GPL v2, whose terms do not allow the noncommercial
+condition above. A game is made by one core: our Beetle PSX core is not built into a game of this one, and the build refuses a file or a
+folder named after an emulator the engine's authors compare it with (`psxr_engine.check_link_inputs`, which reads names only).
+
+**What bars publication.** The engine's own `docs/PROVENANCE.md`, at the pinned revision, says that code of its runtime follows the source of
+Beetle PSX (GPL v2: a routine of `spu.c` « ported verbatim », the cycle and instruction-cache model, `mdec.c`, `cdrom.c`) and of DuckStation
+(CC BY-NC-ND 4.0, which allows no modified copy: `gpu.c`, `cdrom.c`). Its authors are replacing these parts (their issue 443). They are in
+every game of this core, so none is published: `psxr_engine.PROVENANCE_CLEARED` names the revision found free of them, none today.
 
 Compiled into a game of this core:
 
 | Part | Licence |
 |---|---|
-| The PlayStation runtime (GPU, SPU, CD-ROM, MDEC, GTE, timers, pads, cards) and the C it generates from the disc and the BIOS | PolyForm Noncommercial 1.0.0 |
+| The PlayStation runtime (GPU, SPU, CD-ROM, MDEC, GTE, timers, pads, cards) and the C it generates from the disc and the BIOS | PolyForm Noncommercial 1.0.0, except the parts named above, whose terms are not settled |
 | The shared cores of the same author (image, audio, input, persistence, presentation, diagnostics, mod, MIPS, compression) | their own licence files at the pinned revision |
 | OpenBIOS (PCSX-Redux), used when the player gives no BIOS | MIT |
 | libchdr, with its zstd (BSD option), LZMA and miniz | BSD-3-Clause, public domain, MIT |
@@ -29,7 +34,3 @@ Compiled into a game of this core:
 | zlib | zlib |
 | toml11, json11, fmt, stb_image, xxHash, FidelityFX FSR 1 | MIT, public domain, BSD-2-Clause |
 | SDL2 | zlib |
-
-The engine's `docs/PROVENANCE.md` lists parts of its runtime whose code still follows an emulator's source (Beetle PSX, DuckStation), which its
-authors say they will replace (their issue 443). It is recorded here as they state it; it must be looked at again before any game of this core is
-published.

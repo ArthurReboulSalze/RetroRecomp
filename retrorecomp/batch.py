@@ -544,6 +544,12 @@ def _convert_one(index: int, item: BatchItem, count: int, system, game_output: P
         result.update(status="stopped", message="Conversion arrêtée ; l’export précédent est conservé.")
         emit(f"{item.title} : {result['message']}")
     except Exception as exc:
+        if getattr(exc, 'nothing_published', False):
+            # A core in development did all it does today, and publishes no game (machine_cores.Core.converter): not a failure, so
+            # it is not converted again, and the export there keeps its place, its report and its saves.
+            result.update(status='skipped', message=str(exc))
+            emit(f'{item.title}: {exc}')
+            return result
         result.update(status="error", message=str(exc))
         import traceback
         result['_trace'] = traceback.format_exc()[-6000:]       # for its conversion log only, never kept
@@ -744,7 +750,7 @@ class _Conversion:
         try:
             self.executable = self.convert_with(self.run_settings)
         except Exception as exc:
-            if not (self.legacy or self.known_used) or isinstance(exc, StopRequested):
+            if not (self.legacy or self.known_used) or isinstance(exc, StopRequested) or getattr(exc, 'nothing_published', False):
                 raise
             # The earlier export is still in place: nothing was published. Never leave it
             # half-upgraded; convert the game in full, with every route, instead.
@@ -783,7 +789,9 @@ class _Conversion:
         # Do two exports of this game compute the same frames (multiplayer)? Read from the generated sources
         # while the build project is still there; never from the cover, the title or the folder.
         from . import simulation_identity
-        if self.core is not None:
+        from .machine_cores import offered as offered_cores
+        if self.core is not None and (self.other_core or len(offered_cores(self.system.id)) > 1):
+            # only where there is a choice: a game of a machine with one core offered keeps the report it had
             report['core'] = self.core.id     # the core the game was converted with: its identity, its stamps, the lobby's check
         report[simulation_identity.REPORT_KEY] = simulation_identity.for_conversion(self.system, self.item.sha256, self.settings, report)
 

@@ -601,7 +601,8 @@ A machine may be converted by **more than one core** (engine), so that a new one
 its place when it is ready (1.15.2). Each game is converted by one core only, so a GPL core and a noncommercial one never meet in
 one executable. The Master System and the Game Gear declare two (« RR-Banked » and « Functions (smsggrecomp, mstan) », two modes of
 one build: `Core.backend`), and the PlayStation a second one in development, offered nowhere (« PSXRecomp (RetroPortingToolKit,
-mstan) » beside Beetle PSX, with a converter of its own: `Core.converter`);
+mstan) » beside Beetle PSX, with a converter of its own: `Core.converter`, which receives the batch's file as it is, before the machine's converter unpacks it, and
+ends with an exception whose `nothing_published` is true while it publishes no game);
 `tests/test_machine_cores.py` proves the mechanism on a machine of its own as well.
 
 1. **Declare the cores** in `retrorecomp/machine_cores.py` (`CORES`), never in the machine's profile: the profile module is a

@@ -182,8 +182,8 @@ BEETLE_PSX = Upstream(
 PSXRECOMP = Upstream(
     'psxrecomp', 'RetroPortingToolKit/psxrecomp', 'master', 'PlayStation, second core (in development, developer only)',
     "PolyForm Noncommercial 1.0.0 with additional permissions (its LICENSE and PERMISSIONS.md); used with its author's permission",
-    'its translators and its runtime, built from a checkout at the pin (retrorecomp/psxr_engine.py); nothing of it in the repository, never '
-    'in an executable with Beetle PSX',
+    'its translators and its runtime, built from a checkout at the pin (retrorecomp/psxr_engine.py); nothing of it in the repository but '
+    'the lines our corrections replace; its docs/PROVENANCE.md names code that follows Beetle PSX and DuckStation, so no game of it is published',
     _py('retrorecomp/psxr_engine.py', 'PSXRECOMP_REV'), checkout='psxrecomp')
 VULKAN_HEADERS = Upstream(
     'Vulkan-Headers', 'KhronosGroup/Vulkan-Headers', 'main', 'the Vulkan C headers the PlayStation\'s Vulkan renderer compiles against',

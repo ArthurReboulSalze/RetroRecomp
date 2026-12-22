@@ -51,8 +51,10 @@ class Core:
     (`SystemProfile.path_spec.sections`); `upstreams`: the keys (upstreams.py) of the projects it is built from; `backend`: for
     a core that is a mode of the machine's own build, the value of the converter's `backend` argument it runs with (the Master
     System's « banked » and « functions »): a request that chooses no core takes the core of its `backend` setting, so the
-    former switch and `--backend` keep their meaning; `converter`: 'module:function', for a core with a converter of its own (called as
-    the machine's profile is, `SystemProfile.convert`); '' when the machine's converter makes this core's games too."""
+    former switch and `--backend` keep their meaning; `converter`: 'module:function', for a core with a converter of its own: it
+    receives the arguments of the profile's `convert`, and the batch's file as it is, before anything that `convert` does to open it;
+    '' when the machine's converter makes this core's games too. A core that publishes no game yet ends its converter with an
+    exception that has `nothing_published` true: the batch says its sentence and converts nothing again."""
     id: str
     label: str
     status: str = 'supported'
@@ -75,7 +77,7 @@ SEGA8 = (Core('banked', 'RR-Banked', backend=BANKED_MODE),
          Core('functions', 'Functions (smsggrecomp, mstan)', status='experimental', backend=FUNCTIONS_MODE, origin='smsggrecomp, mstan'))
 # The PlayStation (22 December 2026, Arthur's word: start on mstan's PSXRecomp beside Beetle PSX): Beetle PSX stays the primary core and
 # the only one offered. PSXRecomp is in development, developer only (psxr_engine.offered: a developer names a checkout), and publishes no
-# game yet. The two never meet in one executable: Beetle PSX is GPL, PSXRecomp noncommercial.
+# game yet. A game is built by one of the two: Beetle PSX is GPL, PSXRecomp noncommercial.
 PLAYSTATION = (Core('beetle', 'Beetle PSX (libretro)', origin='libretro', upstreams=('beetle-psx-libretro', 'Vulkan-Headers')),
                Core('psxrecomp', 'PSXRecomp (RetroPortingToolKit, mstan)', status='experimental', developer_only=True,
                     available='retrorecomp.psxr_engine:offered', upstreams=('psxrecomp',), origin='RetroPortingToolKit, mstan',
@@ -94,15 +96,20 @@ def primary(system: str) -> Core | None:
     return declared[0] if declared else None
 
 
+def _function(place: str):
+    """What a core names by 'module:function' (`available`, `converter`)."""
+    module, _, function = place.partition(':')
+    return getattr(importlib.import_module(module), function)
+
+
 def is_available(core: Core) -> bool:
     """True when this installation may offer the core: always, unless it is developer only and its files are absent."""
     if not core.developer_only:
         return True
     if not core.available:
         return False
-    module, _, function = core.available.partition(':')
     try:
-        return bool(getattr(importlib.import_module(module), function)())
+        return bool(_function(core.available)())
     except Exception as error:   # a broken check offers nothing, never a crash of the Options page
         from .game_logs import swallowed
         swallowed('core availability', error, ImportError)
@@ -233,8 +240,7 @@ def converter(core: Core | None, profile):
     """What makes a game with `core`: the core's own converter, else the machine's (`SystemProfile.convert`)."""
     if core is None or not core.converter:
         return profile.convert
-    module, _, function = core.converter.partition(':')
-    return getattr(importlib.import_module(module), function)
+    return _function(core.converter)
 
 
 def resolve(system: str, settings: dict) -> Core | None:
