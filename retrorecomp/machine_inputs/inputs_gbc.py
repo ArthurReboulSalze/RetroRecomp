@@ -4,7 +4,6 @@ INPUTS = {
     ('gbc',): (
         'native/gb_pgo_cgb.json',
         'native/gb_pgo_cgb.profdata',
-        'native/gbc_link_checks.c',
         'retrorecomp.gbc_knowledge',
     ),
 }

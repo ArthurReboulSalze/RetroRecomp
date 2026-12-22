@@ -2444,6 +2444,7 @@ tests/test_state_checks.py
 tests/test_state_keys.py
 tests/test_status_lint.py
 tests/test_std_baseline.py
+tests/test_step_form_sites.py
 tests/test_stop_now.py
 tests/test_sys16.py
 tests/test_sys24.py

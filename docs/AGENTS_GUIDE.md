@@ -111,6 +111,8 @@ that converts a real game needs the player's own ROM, outside the repository.
 - **Shared 68000 files are pinned by several machines.** `retrorecomp/m68000.py`, `m68000_state_rules.py`, `megadrive_rules.py`, `neogeo_codegen.py` and `musashi_fixes.py` are generator
   sources of the CPS-1 (`tests/cps1_generator_pins.json`) and the X68000 (`tests/x68_generator_pins.json`), the two rule files of the Mega-CD too (`tests/megacd_generator_pins.json`).
   An edit made for the Mega Drive or the Neo Geo in one of them fails those pin tests until `GENERATOR_REVISION` is raised in each `*_knowledge.py` and its pin file is updated.
+  Where the text generated for a machine is the same, its pin follows without a raise: a raise makes its players' qualified paths wait again for nothing. Show it (generate a game
+  before and after) and add a dated line above the revision, as `x68_knowledge.py` does.
   `tests/test_engine_inputs.py` fails when an engine (these three, the Amiga, the Atari ST) reads a file its key does not see: add the file, or write there why no path can notice it.
 - **How a file is recognised is pinned** (`tests/reading_pins.json`): the saved queue keeps its readings across updates. A change to a machine's reader or
   hooks fails `tests/test_reading_revision.py` until `queue_state.READING_REVISION` is raised (the same file can now give another answer) or the pins
