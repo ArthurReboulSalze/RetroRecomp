@@ -54,7 +54,7 @@ def _replace(source: str, old: str, new: str) -> str:
 
 def patch_engine(engine: Path) -> None:
     """The hook in `geo.c` and its two call sites in `geo_m68k.c` of a staged engine copy (written again by every staging)."""
-    from .megadrive_codegen import write_changed
+    from .pinned_text import write_changed
     geo = (engine / 'geo.c').read_text(encoding='utf-8')
     if MARK not in geo:
         geo = _replace(geo, 'static unsigned rr_ng_master_step(unsigned cpu_clocks) {',

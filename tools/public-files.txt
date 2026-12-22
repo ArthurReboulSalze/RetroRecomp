@@ -1408,6 +1408,7 @@ retrorecomp/disc_unpack.py
 retrorecomp/disc_zip.py
 retrorecomp/earlier_exports.py
 retrorecomp/editions.py
+retrorecomp/engine_checkouts.py
 retrorecomp/export_identity.py
 retrorecomp/feedback.py
 retrorecomp/firmware_back.py
@@ -1488,6 +1489,7 @@ retrorecomp/linux_desktop.py
 retrorecomp/live_queue.py
 retrorecomp/m68000.py
 retrorecomp/m68000_boards.py
+retrorecomp/m68000_decoder_tool.py
 retrorecomp/m68000_state_rules.py
 retrorecomp/m68020_lengths.py
 retrorecomp/m68k_media_knowledge.py
@@ -1688,6 +1690,7 @@ retrorecomp/pcecd_routes.py
 retrorecomp/peripherals.py
 retrorecomp/pgo_guard.py
 retrorecomp/pinned_files.py
+retrorecomp/pinned_text.py
 retrorecomp/platforms.py
 retrorecomp/player_copies.py
 retrorecomp/player_gamepad.py
@@ -1930,6 +1933,7 @@ tests/pinned_sources.py
 tests/published_sets.json
 tests/reading_pins.json
 tests/stamp_moves.json
+tests/state_keys.json
 tests/test_ab_conversion_guard.py
 tests/test_amiga_blitter.py
 tests/test_amiga_cd32_pad.py
@@ -2081,6 +2085,7 @@ tests/test_disk_sets.py
 tests/test_doc_links.py
 tests/test_earlier_exports.py
 tests/test_editions.py
+tests/test_engine_inputs.py
 tests/test_export_identity.py
 tests/test_f1_lines.py
 tests/test_feedback.py
@@ -2409,6 +2414,7 @@ tests/test_stamp_inputs.py
 tests/test_stamp_isolation.py
 tests/test_startup_cost.py
 tests/test_state_checks.py
+tests/test_state_keys.py
 tests/test_status_lint.py
 tests/test_std_baseline.py
 tests/test_stop_now.py

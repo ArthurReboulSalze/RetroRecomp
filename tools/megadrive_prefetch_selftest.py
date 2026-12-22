@@ -75,8 +75,10 @@ def build(fixture_name='md-prefetch', folder=None, harness=None):
         (0xff1008,'7001'),(0xff1008,'7002'))]
     variants.append({'address':0xff1000,'bytes':'4e71'})
     variants.append({'address':0xff1000,'bytes':'33d000ff2000'})
+    variants+=[{'address':0xff1010,'bytes':'4ad0'},{'address':0xff1012,'bytes':'4ac0'},    # TAS (A0) and TAS D0
+               {'address':0xff1014,'bytes':'4af900a11100'},{'address':0xff101a,'bytes':'4ad8'},{'address':0xff101c,'bytes':'4adf'}]
     stats = generate_steps(engine, project, rom, pcs,variants,follow_flow=False)
-    assert stats['translated_instructions'] == len(pcs)+7, stats
+    assert stats['translated_instructions'] == len(pcs)+12, stats
     (project / 'prefetch_fixture.h').write_text('\n'.join(arrays) +
         '\nstatic const CorpusCase corpus_cases[] = {' + ',\n'.join(cases) + '};\n', encoding='utf-8')
     for name in ('md_native_steps.h', 'md_exception_decode.h', 'md_bus_scheduler.h'):

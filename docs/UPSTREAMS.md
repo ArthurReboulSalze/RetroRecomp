@@ -33,11 +33,11 @@ Machine ids: `sms` Master System, `gg` Game Gear, `gb` Game Boy, `gbc` Game Boy 
 | [mstan/z80-recomp-core](https://github.com/mstan/z80-recomp-core) (submodule) | sms, gg, md, msx, msx2, msx2plus, zxs, sg1000, coleco, cpc | `0e6606a` | `0e6606a41245d54c5fd0c3dc322ef9d6890d3923` | submodule `external/z80-recomp-core` of smsggrecomp and segagenesisrecomp |
 | [arcanite24/gb-recompiled](https://github.com/arcanite24/gb-recompiled) | gb, gbc | `9150f87` | `9150f87d82fa98abcb6ea22329170463f9702eb8` | `gameboy.ENGINE_REV` |
 | [mstan/nesrecomp](https://github.com/mstan/nesrecomp) | nes | `1b0c621` | `1b0c621a927db17afa9723bf456a89ad15809907` | `nes.ENGINE_REV` |
-| [mstan/segagenesisrecomp](https://github.com/mstan/segagenesisrecomp) | md, ng, cps1, cps2, konami, gx400, x68, atarist, sys16, sys18, megacd, xboard, yboard, sys24 | `00c60bc` | `00c60bc855a7998f92e5614585d52bca8fffcaf2` | `console16.REPOSITORIES['md']`; the Mega-CD has its own revision, `767e17d` (`767e17df75a7276c24ccae62229153bfd52c9cca`), submodule `external/segagenesisrecomp` of segacdrecomp |
+| [mstan/segagenesisrecomp](https://github.com/mstan/segagenesisrecomp) | md, ng, cps1, cps2, konami, gx400, x68, atarist, sys16, sys18, megacd, xboard, yboard, sys24 | `00c60bc` | `00c60bc855a7998f92e5614585d52bca8fffcaf2` | `engine_checkouts.REPOSITORIES['md']`; the Mega-CD has its own revision, `767e17d` (`767e17df75a7276c24ccae62229153bfd52c9cca`), submodule `external/segagenesisrecomp` of segacdrecomp |
 | [mstan/m68k-recomp-core](https://github.com/mstan/m68k-recomp-core) (submodule) | md, ng, cps1, cps2, konami, gx400, x68, atarist, sys16, sys18, megacd, xboard, yboard, sys24 | `921f67b` | `921f67b1e62bf24ee0a8f2aaad0ff50cbbc4b41a` | submodule `external/m68k-recomp-core` of segagenesisrecomp; the Mega-CD has its own revision, `6326f4f` (`6326f4f70d9f3b144fa9d39786da61f87c3ed172`), the submodule of that segagenesisrecomp; the CD-i only read `e6673d7` (`e6673d7c1ae80c6d15a3367988fa41b8e7989ae8`, `cdi_static.OS9_RULES_REV`) |
 | [mstan/segacdrecomp](https://github.com/mstan/segacdrecomp) | megacd | `73c9508` | `73c9508cf2fa21a5c7f7c9270bdc65bcb329d7c8` | `megacd_engine.SEGACD_REV` |
 | [RetroPortingToolKit/rbengine](https://github.com/RetroPortingToolKit/rbengine) (submodule) | md | `2a03e73` | `2a03e73693acee0fb78076ea058642c931bef12e` | submodule `external/rbengine` of segagenesisrecomp |
-| [RetroPortingToolKit/snesrecomp](https://github.com/RetroPortingToolKit/snesrecomp) | snes | `fb8cf15` | `fb8cf15d9296c59e7653e495ef38c9136546e9c1` | `console16.REPOSITORIES['snes']` |
+| [RetroPortingToolKit/snesrecomp](https://github.com/RetroPortingToolKit/snesrecomp) | snes | `fb8cf15` | `fb8cf15d9296c59e7653e495ef38c9136546e9c1` | `engine_checkouts.REPOSITORIES['snes']` |
 | [libretro/geolith-libretro](https://github.com/libretro/geolith-libretro) | ng, cps1, cps2, konami, gx400, x68, sys16, sys18, sys32, megacd, xboard, yboard, sys24 | `2dc88e3` | `2dc88e3fa72ff404213a65d6eb5bb33baa687f73` | `neogeo_build.GEOLITH_REV` |
 | [carmiker/lithogen](https://github.com/carmiker/lithogen) | ng | `ef0f9bd` | `ef0f9bd94e31689def44b49e0f8351e0206b622d` | `neogeo_build.LITHOGEN_REV` (also `neogeo_catalogue.LOADER`) |
 | [aaronsgiles/ymfm](https://github.com/aaronsgiles/ymfm) | cps1, cps2, konami, gx400, sys16, sys18, sys32, xboard, yboard, sys24 | `81aec25` | `81aec25ccbb98f4873a255f7551ac4dadac59b4a` | `cps1_build.YMFM_REVISION` (also `ym_opm.REVISION`, `ym_opn.REVISION`) |
@@ -266,7 +266,7 @@ A bump breaks our adapters when the upstream text they look for has changed. Mea
 from the number of commits.
 
 1. **Extract the anchors.** Parse each adapter module with `ast` and collect the literal first arguments of the
-   strict helpers (`replace_once` of `core`, `replace` of `cpu`, `gun16_runtime`, `snes_timing`, and the local
+   strict helpers (`replace_once` of `core`, `replace` of `cpu`, `pinned_text`, `snes_timing`, and the local
    `replace` functions of the Mega Drive modules) and of the plain `str.replace` calls that act on upstream text.
    Those strings are the anchors; each one must be found, usually exactly once.
 2. **Export the upstream tree.** Make a clean export (`git archive` or a clone under `.build/`) of the candidate
@@ -720,6 +720,17 @@ To propose upstream (the maintainer posts, on Arthur's word): the rounding check
 before anything else.
 
 Merged upstream, 7 December 2026: [mupen64plus-core pull request 1210](https://github.com/mupen64plus/mupen64plus-core/pull/1210) (`eb40331`, "savestates: save the addresses of the two queued AI DMAs (version 1.10)"), from our pull request of 15 November 2026. It writes `ai.fifo[0].address` and `ai.fifo[1].address` into the core's own state and raises its format to 1.10. We do not carry it as an anchored replacement: our quick state keeps the two addresses itself, in the extra block of `rr_n64_core_extra` (`native/n64_machine/n64_cpu.c`), so nothing in `n64_core.REPLACEMENTS` is to be removed. The pinned tree (`15bada8`) and the head of `libretro/mupen64plus-libretro-nx` of 24 November 2026 (`8623e49`) still hold the 1.9 format (`savestate_latest_version = 0x00010900`): the change reaches the libretro core only when it syncs its copy of `mupen64plus-core`. At a bump to a revision that holds `0x00010A00`, the two addresses may leave our extra block (a smaller block, so a new quick-state format that refuses old states cleanly), once the Banjo-Tooie resume check shows the same frames as before; until then the block stays, and keeping it does no harm (it restores the same values the core restores).
+
+## The shared 68000: what the review of 22 December 2026 found (1.15.7)
+
+The pins do not move. Every rule is an anchored replacement of our copy, written from the Motorola manual or seen on the machine, never an
+upstream change; described in [CPU_68000.md](CPU_68000.md) and [UPGRADES.md](UPGRADES.md).
+
+| Fix | Machines | Our file |
+|---|---|---|
+| `NEGX` with X set borrows on a zero operand too (`flags_sub` of the pinned `runner/m68k_interp.c` looks at the operand alone) | every machine of the chain; the Mega-CD's engine, whose text is the same | `megadrive_rules.STATE_RULES` |
+| Every word the pinned decoder names and the 68000 does not define is the illegal instruction (7,424 beyond the 390 of 1.6.6) | the same; on the Mega-CD through a patch of `m68k_decode_68000` | `native/md_exception_decode.h`, `megacd_patches.py` |
+| `TAS` on memory loses its write on the console | Mega Drive, 32X, Mega-CD (main 68000 only) | `megadrive_bus_rules.TAS_RULES`, `megacd_patches.py` (`TAS`) |
 
 ## Deferred
 

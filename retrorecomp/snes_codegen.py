@@ -12,14 +12,14 @@ from pathlib import Path
 import re
 
 from .core import ConversionError, module_fingerprint, replace_once
-from .megadrive_codegen import _masked, write_changed
+from .pinned_text import mask_source, write_changed
 from .library import atomic_json
 
 
 def operation_bodies(source: str) -> dict[int, str]:
     start = source.index('static void interp816_doOpcode(Interp816* cpu, uint8_t opcode) {')
     switch = source.index('switch(opcode)', start)
-    masked = _masked(source)
+    masked = mask_source(source)
     cursor = masked.index('{', switch) + 1
     depth, labels = 1, []
     case = re.compile(r'case\s+(0x[0-9a-fA-F]+)\s*:')
@@ -40,7 +40,7 @@ def operation_bodies(source: str) -> dict[int, str]:
 
 def cycle_costs(source: str) -> list[int]:
     block = source.split('static const int cyclesPerOpcode[256] = {', 1)[1].split('};', 1)[0]
-    values = [int(value) for value in re.findall(r'\b\d+\b', _masked(block))]
+    values = [int(value) for value in re.findall(r'\b\d+\b', mask_source(block))]
     if len(values) != 256 or any(value < 1 for value in values):
         raise ConversionError('Pinned 65816 cycle table changed.')
     return values

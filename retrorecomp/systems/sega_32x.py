@@ -38,7 +38,7 @@ class Sega32XProfile(SystemProfile):
     # The Mega Drive half is staged by the Mega Drive's own modules, with its host (s32x_build.py).
     quick_state_family = 'rr16'
     host_adapter = 'adapters/rrhk_md.c'
-    stamp_groups = ('megadrive_codegen', 'megadrive_z80', 'md_prefetch', 'guns16', 'conversion_gates')
+    stamp_groups = ('megadrive_z80', 'md_prefetch', 'guns16', 'conversion_gates')
     # Battery RAM and serial EEPROM cartridges.
     capabilities = Capabilities(battery=True)
     # The machine's own number, for a record of SH-2 code: reserved, no record is written yet (as the MSX family's 26 and 27). Player feedback is off in its games.
