@@ -5,8 +5,10 @@ owners from the profiles). `compilation_inputs` reads it to compute
 the stamps (game, host and build) of each console's exported games.
 
 * `INPUTS` is the explicit, reviewed manifest: every converter module and every
-  file that may enter a stamp, grouped by the consoles that own it. Nothing is
-  discovered on disk. It is the only place an owner is stated (there is no
+  file that may enter a stamp, grouped by the consoles that own it: the groups
+  several consoles own here (`SHARED_INPUTS`), the files of one console in its
+  own `machine_inputs/inputs_<machine>.py`. Nothing is
+  discovered on disk. They are the only places an owner is stated (there is no
   default scope by file name); the consoles of a CPU family come from the
   profiles. A file or module that is not listed here is ignored by the stamps,
   and a listed one that is missing is an error. A new file is therefore added
@@ -32,6 +34,7 @@ the stamps (game, host and build) of each console's exported games.
   exports stay upgradable. Editing it never changes a stamp.
 """
 
+from . import interface_strings, machine_inputs
 from .systems import ALL_PROFILES
 
 # Owner of an input that every console uses (including a console added later).
@@ -56,7 +59,7 @@ def sharing(group: str) -> tuple:
     return tuple(profile.id for profile in ALL_PROFILES if group in profile.stamp_groups)
 
 
-INTERFACE_MODULES = frozenset(('__init__', 'i18n',
+INTERFACE_MODULES = frozenset(('__init__', 'i18n', 'interface_strings',
                                # Retro-Anvil's git: serves the pinned upstream trees from archives, checked against their
                                # recorded digests (assets/anvil-sources.json); the files are the ones git checks out.
                                'anvil_git',
@@ -217,6 +220,8 @@ INTERFACE_MODULES = frozenset(('__init__', 'i18n',
                                # The registration list of the machines: a new machine adds one line there and
                                # no other console's stamp moves (docs/NEW_MACHINE.md).
                                'registry',
+                               # The files each machine owns alone (one module per machine, added below the list): the manifest's own data.
+                               'machine_inputs',
                                # The definition of the stamps: see the docstring above.
                                'compilation_inputs', 'stamp_inputs', 'stamp_exclusions',
                                # The SHA-256 pins of the arcade catalogues (sliced files, see SLICED_FILES): checked when a
@@ -232,7 +237,7 @@ INTERFACE_MODULES = frozenset(('__init__', 'i18n',
                                'stamp_units',
                                # The cores of the machines that have several (1.15.2): which core a request names and which stamp
                                # unit that is; a game's request holds its core's stamps, a primary-core request today's.
-                               'machine_cores'))
+                               'machine_cores')) | frozenset(machine_inputs.MODULES) | frozenset(interface_strings.MODULES)
 
 # Modules that judge, never build (docs/UPGRADES.md, "Roles"): they decide whether an export is current, schedule and
 # organise conversions, say where files live, choose how long discovery runs, or record what happened, and put nothing into
@@ -547,7 +552,8 @@ def _resolve(entries: dict) -> dict:
 
 
 
-INPUTS = _resolve({
+# The groups several machines own. The files one machine owns alone are in its own file, machine_inputs/inputs_<machine>.py.
+SHARED_INPUTS = {
     # (No licence file is listed below: the notices a game embeds come from the profiles, see _resolve.)
     ALL: (
         'assets/Retro-Recomp-cartridge-256.png',
@@ -721,50 +727,6 @@ INPUTS = _resolve({
         'retrorecomp.gameboy_pgo',
         'retrorecomp.gameboy_runtime',
     ),
-    # The recorded clang profile of the runtime, one per machine (retrorecomp/gameboy_pgo.py): a new profile moves only its own stamp.
-    ('gb',): (
-        'native/gb_pgo_dmg.json',
-        'native/gb_pgo_dmg.profdata',
-    ),
-    ('gbc',): (
-        'native/gb_pgo_cgb.json',
-        'native/gb_pgo_cgb.profdata',
-        'native/gbc_link_checks.c',
-        'retrorecomp.gbc_knowledge',
-    ),
-    ('nes',): (
-        'native/nes_audio_checks.c',
-        'native/nes_dense_checks.c',
-        'native/nes_dense_codegen.inc',
-        'native/nes_guarded_checks.c',
-        'native/nes_live_codegen.inc',
-        'native/nes_machine_checks.c',
-        'native/nes_machine_state.inc',
-        'native/nes_mmc1_checks.c',
-        'native/nes_mapper_state.inc',
-        'native/nes_ppu_checks.c',
-        'native/nes_ppu_fast.inc',
-        'native/nes_ppu_lazy.inc',
-        'native/nes_apu_batch.inc',
-        'native/nes_ram.inc',
-        'native/nes_ram_sweep_checks.c',
-        'native/nes_sprite_extra.inc',
-        'native/nes_sprite_shift.h',
-        'native/nes_state.c',
-        'native/nes_windows_checks.c',
-        'native/retro_nes.h',
-        'retrorecomp.nes',
-        'retrorecomp.nes_build',
-        'retrorecomp.nes_catalog',
-        'retrorecomp.nes_checks',
-        'retrorecomp.nes_codegen',
-        'retrorecomp.nes_refusal',
-        'retrorecomp.nes_machine',
-        'retrorecomp.nes_optimization',
-        'retrorecomp.nes_ram',
-        'retrorecomp.nes_runtime',
-        'retrorecomp.nes_state_layout',
-    ),
     # The cartridge save file the machines with a battery or a backup unit share (the format of each is in its own *_battery.c /
     # pce_backup.c / msx_sram.c). Game role.
     ('md', 'snes', 'pce', 'pcecd', 'msx', 'msx2', 'msx2plus', 'sms', 'gg', 'megacd', 's32x', 'cdi', 'shares:arcade_player'): (
@@ -850,121 +812,6 @@ INPUTS = _resolve({
     ('s32x', 'sys32', 'zxs', 'cpc'): (
         'retrorecomp.pinned_files',
     ),
-    # The Sega 32X (docs/SEGA_32X.md): its cartridge reader and the
-    # SH-2 chain (the pinned core, the generator of native runs, the runtime), which knows no machine, the adapter's board and its join
-    # to the staged Mega Drive. Nothing is offered yet.
-    ('s32x',): (
-        'native/s32x_machine/s32x_board.c',
-        'native/s32x_machine/s32x_board.h',
-        'native/s32x_machine/s32x_md.c',
-        'native/s32x_machine/s32x_md.h',
-        'native/s32x_machine/s32x_wait68.inc',
-        'native/sh2_chain/sh2_native_ops.h',
-        'native/sh2_chain/sh2_onchip.c',
-        'native/sh2_chain/sh2_runtime.c',
-        'native/sh2_chain/sh2_runtime.h',
-        'retrorecomp.s32x',
-        'retrorecomp.s32x_board',
-        'retrorecomp.s32x_build',
-        'retrorecomp.s32x_conversion',
-        'retrorecomp.s32x_patch',
-        'retrorecomp.s32x_sh2',
-        'retrorecomp.sh2_chain',
-        'retrorecomp.sh2_core',
-        'retrorecomp.sh2_decode',
-    ),
-    ('snes',): (
-        'native/snes_backend.c',
-        # Below native/ in a folder of its own: the save-state key hashes the files directly below native/.
-        'native/snes_cpu/interrupt_checks.c',
-        'native/snes_battery.c',
-        'native/snes_battery.h',
-        'native/snes_bus.h',
-        'native/snes_bus.inc',
-        'native/snes_bus_checks.c',
-        'native/snes_cart.h',
-        'native/snes_cart_checks.c',
-        'native/snes_chip_checks.c',
-        'native/snes_dma.h',
-        'native/snes_dma_checks.c',
-        'native/snes_dsp1_projection.inc',
-        'native/snes_dsp1_vectors.h',
-        'native/snes_hdma.inc',
-        'native/snes_msu1.c',
-        'native/snes_msu1.h',
-        'native/snes_cpu/machine_checks.c',
-        'native/snes_cpu/msu1_checks.c',
-        'native/snes_native_checks.c',
-        'native/snes_native_steps.h',
-        'native/snes_ppu_bus.inc',
-        'native/snes_ppu_bus_checks.c',
-        'native/snes_ppu_cache.inc',
-        'native/snes_ppu_cache_checks.c',
-        'native/snes_spc_checks.c',
-        'native/snes_spc_native.h',
-        'native/snes_spc_runtime.c',
-        'native/snes_superfx_checks.c',
-        'native/snes_timing.h',
-        'native/snes_timing_checks.c',
-        'native/snes_video_checks.c',
-        'retrorecomp.snes_bus',
-        'retrorecomp.snes_cart',
-        'retrorecomp.snes_chips',
-        'retrorecomp.snes_msu1',
-        'retrorecomp.snes_multitap',
-        'retrorecomp.snes_codegen',
-        'retrorecomp.snes_dma',
-        'retrorecomp.snes_evidence',
-        'retrorecomp.snes_gsu',
-        'retrorecomp.snes_knowledge',
-        'retrorecomp.snes_ppu_bus',
-        'retrorecomp.snes_rom',
-        'retrorecomp.snes_routes',
-        'retrorecomp.snes_spc',
-        'retrorecomp.snes_timing',
-        'retrorecomp.snes_video',
-        'retrorecomp.supernintendo',
-    ),
-    ('ng',): (
-        'native/neogeo_board_checks.c',
-        'native/neogeo_code_view.inc',
-        'native/neogeo_controls_checks.c',
-        'native/neogeo_fixmask.h',
-        'native/neogeo_fixmask_checks.c',
-        'native/neogeo_host.c',
-        'native/neogeo_host.h',
-        'native/neogeo_input.h',
-        'native/neogeo_lithogen.c',
-        'native/neogeo_lspc_checks.c',
-        'native/neogeo_lspc_state.inc',
-        'native/neogeo_m68000_checks.c',
-        'native/neogeo_main.c',
-        'native/neogeo_path_io.h',
-        'native/neogeo_persistence.c',
-        'native/neogeo_persistence.h',
-        'native/neogeo_persistence_checks.c',
-        'native/neogeo_reference.c',
-        'native/neogeo_sound_checks.c',
-        'native/neogeo_sprite_decode.h',
-        'native/neogeo_sprite_scan.h',
-        'native/neogeo_state.c',
-        'native/neogeo_state_validate.c',
-        'native/neogeo_timer_checks.c',
-        'native/neogeo_ui_test.c',
-        'native/neogeo_ym_checks.c',
-        'native/neogeo_ym_state.inc',
-        'native/neogeo_z80_checks.c',
-        'native/neogeo_z80_native.h',
-        'retrorecomp.neogeo',
-        'retrorecomp.neogeo_catalogue',
-        'retrorecomp.neogeo_conversion',
-        'retrorecomp.neogeo_enhanced_sound',
-        'retrorecomp.neogeo_knowledge',
-        'retrorecomp.neogeo_optimization',
-        'retrorecomp.neogeo_persistence_checks',
-        'retrorecomp.neogeo_state_checks',
-        'retrorecomp.neogeo_validation',
-    ),
     # The Commodore Amiga (experimental since 1.7.0): its converter modules, the WHDLoad resload layer
     # (MIT, our own), the vAmiga machine session (MPL-2.0 engine, patched at build time by amiga_vamiga) and its host-kit
     # adapter (host role: it is in HOST_NATIVE above). The profile module comes from the profile; the CPU chain, the
@@ -991,35 +838,15 @@ INPUTS = _resolve({
         'retrorecomp.a1200_knowledge',
         'retrorecomp.amiga_kickstart',
         'retrorecomp.amiga_knowledge',
+        'retrorecomp.amiga_hdf',
         'retrorecomp.amiga_lha',
+        'retrorecomp.amiga_media',
         'retrorecomp.amiga_vamiga',
         'retrorecomp.amiga_vamiga_display',
         'retrorecomp.amiga_vamiga_ports',
         'retrorecomp.amiga_vamiga_session',
         'retrorecomp.amiga_whdload',
         'retrorecomp.m68020_lengths',
-    ),
-    # The Atari ST (supported since 1.7.5, open as experimental in 1.7.1): its converter modules, the machine session on Hatari (GPL-2.0 engine, patched at
-    # build time by atarist_hatari), the libretro API header (MIT, vendored) and its host-kit adapter (host role: in HOST_NATIVE
-    # above). The profile module comes from the profile; the computer adapter and the gates it shares come from stamp_groups.
-    ('atarist',): (
-        'native/atarist_machine/CMakeLists.txt',
-        'native/atarist_machine/atarist_player.c',
-        'native/atarist_machine/atarist_session.c',
-        'native/atarist_machine/atarist_session.h',
-        'native/atarist_machine/atarist_snapshot.h',
-        'native/atarist_machine/libretro/libretro.h',
-        'native/hostkit/adapters/rrhk_atarist.inc',
-        'retrorecomp.atarist',
-        'retrorecomp.atarist_codegen',
-        'retrorecomp.atarist_conversion',
-        'retrorecomp.atarist_disk',
-        'retrorecomp.atarist_emutos',
-        'retrorecomp.atarist_hatari',
-        'retrorecomp.atarist_hatari_rollback',
-        'retrorecomp.atarist_knowledge',
-        'retrorecomp.atarist_notes',
-        'retrorecomp.atarist_tos',
     ),
     # The MSX (experimental from 1.7.3): its converter modules (the cartridge reader, the C-BIOS pin, the build and the conversion),
     # the machine (TMS9918A, AY-3-8910, PPI, slots, mappers, SCC: our own C), the glue of the banked Z80 chain, the player, the
@@ -1068,234 +895,6 @@ INPUTS = _resolve({
         'retrorecomp.msx_knowledge', 'retrorecomp.msx2plus_knowledge',
         'retrorecomp.msx_rom',
         'retrorecomp.msx_routes',
-    ),
-    # The ZX Spectrum (in development, stage 2): its converter modules (the snapshot reader, the ROM pin, the build, the routes, the
-    # conversion), the machine (ULA, beeper, paging: our own C), the glue of the banked Z80 chain, the headless route, the player,
-    # the native and reference runners the conversion builds to learn and compare, and the host-kit adapter (host role: in
-    # HOST_NATIVE above, from the profile's host_adapter). The profile module comes from the profile, the ROMs' notice from its
-    # notice_files; the Z80 chain, the AY-3-8910 and the computer adapter come from stamp_groups.
-    ('zxs',): (
-        'native/hostkit/adapters/rrhk_zxs.inc',
-        'native/zxs_machine/zxs_cpu_start.inc',
-        'native/zxs_machine/zxs_glue.inc',
-        'native/zxs_machine/zxs_headless.inc',
-        'native/zxs_machine/zxs_machine.c',
-        'native/zxs_machine/zxs_machine.h',
-        'native/zxs_machine/zxs_native_main.c',
-        'native/zxs_machine/zxs_player.c',
-        'native/zxs_machine/zxs_reference_main.c',
-        'native/zxs_machine/zxs_tape.inc',
-        'retrorecomp.zxs_build',
-        'retrorecomp.zxs_conversion',
-        'retrorecomp.zxs_roms',
-        'retrorecomp.zxs_routes',
-        'retrorecomp.zxs_snapshot',
-        'retrorecomp.zxs_starts',
-        'retrorecomp.zxs_tape',
-        'retrorecomp.zxs_tzx',
-    ),
-    # The SG-1000 (experimental, developer only): its converter modules, the cartridge reader and the conversion, the machine (our own
-    # C), the glue of the banked Z80 chain, the player (stage 3: the game's main and its quick states) and the native and reference
-    # runners the conversion builds to compare. Its profile module and its host-kit adapter (host role: in HOST_NATIVE above) come
-    # from the profile; the Z80 chain, the TMS9918A, the SN76489A and the gates come from stamp_groups.
-    ('sg1000',): (
-        'native/sg1000_machine/sg1000_glue.inc',
-        'native/sg1000_machine/sg1000_headless.inc',
-        'native/sg1000_machine/sg1000_machine.c',
-        'native/sg1000_machine/sg1000_machine.h',
-        'native/sg1000_machine/sg1000_native_main.c',
-        'native/sg1000_machine/sg1000_player.c',
-        'native/sg1000_machine/sg1000_reference_main.c',
-        'retrorecomp.sg1000_build',
-        'native/sg1000_machine/sg1000_state_file.inc',
-        'retrorecomp.sg1000_conversion',
-        'retrorecomp.sg1000_rom',
-        'retrorecomp.sg1000_routes',
-    ),
-    # The ColecoVision (experimental, developer only, in development): its converter modules, the cartridge reader, the BIOS check and
-    # the conversion. Its profile module comes from the profile; the Z80 chain, the TMS9918A, the SN76489A and the gates from stamp_groups.
-    ('coleco',): (
-        'native/hostkit/words/coleco.inc',      # its adapter's own game-menu words (tools/build_languages.word_file)
-        'native/coleco_machine/coleco_glue.inc',
-        'native/coleco_machine/coleco_headless.inc',
-        'native/coleco_machine/coleco_machine.c',
-        'native/coleco_machine/coleco_machine.h',
-        'native/coleco_machine/coleco_native_main.c',
-        'native/coleco_machine/coleco_player.c',
-        'native/coleco_machine/coleco_reference_main.c',
-        'native/coleco_machine/coleco_state_file.inc',
-        'retrorecomp.coleco_bios',
-        'retrorecomp.coleco_build',
-        'retrorecomp.coleco_conversion',
-        'retrorecomp.coleco_rom',
-        'retrorecomp.coleco_routes',
-    ),
-    # The Amstrad CPC (in development, developer only): its disk reader and firmware table, its chips (CRTC, Gate Array, PPI and
-    # keyboard) and the uPD765 with the DSK / EXTENDED DSK reader (machine-neutral, the CPC its first user; the ZX Spectrum +3
-    # would make it a shared group). The game (cpc_player.c) is built by developers only so far: these move only the CPC's own
-    # stamp.
-    ('cpc',): (
-        'native/hostkit/words/cpc.inc',         # its adapter's own game-menu words (tools/build_languages.word_file)
-        'native/cpc_machine/cpc_boot_input.h',
-        'native/cpc_machine/cpc_bus.h',
-        'native/cpc_machine/cpc_crtc.c',
-        'native/cpc_machine/cpc_crtc.h',
-        'native/cpc_machine/cpc_gate_array.c',
-        'native/cpc_machine/cpc_gate_array.h',
-        'native/cpc_machine/cpc_glue.inc',
-        'native/cpc_machine/cpc_headless.inc',
-        'native/cpc_machine/cpc_machine.c',
-        'native/cpc_machine/cpc_machine.h',
-        'native/cpc_machine/cpc_native_main.c',
-        'native/cpc_machine/cpc_player.c',
-        'native/cpc_machine/cpc_reference_main.c',
-        'native/cpc_machine/cpc_ppi.c',
-        'native/cpc_machine/cpc_ppi.h',
-        'native/cpc_machine/cpc_state.c',
-        'native/cpc_machine/cpc_state_file.inc',
-        'native/cpc_machine/cpc_state.h',
-        'native/upd765/dsk_image.c',
-        'native/upd765/dsk_image.h',
-        'native/upd765/upd765.c',
-        'native/upd765/upd765.h',
-        'native/hostkit/adapters/rrhk_boot_keys.h',
-        'native/hostkit/adapters/rrhk_cpc_keys.h',
-        'retrorecomp.cpc_build',
-        'retrorecomp.cpc_conversion',
-        'retrorecomp.cpc_disk',
-        'retrorecomp.cpc_firmware',
-        'retrorecomp.cpc_keys',
-        'retrorecomp.cpc_roms',
-        'retrorecomp.cpc_routes',
-        'retrorecomp.cpc_timing',
-    ),
-    # The Nintendo 64 (experimental): its converter modules, the machine on Mupen64Plus-Next (GPL-2.0-or-later core, MIT ParaLLEl,
-    # adapted at build time by n64_core), our MIT glue in place of the unmarked upstream files, the VR4300 hooks, the session and
-    # the player, and its host-kit adapter (host role: in HOST_NATIVE above).
-    ('n64',): (
-        'native/hostkit/adapters/rrhk_n64.inc',
-        'native/n64_machine/CMakeLists.txt',
-        'native/n64_machine/glue/GLideN64_libretro.h',
-        'native/n64_machine/glue/libretro_memory.h',
-        'native/n64_machine/glue/libretro_private.h',
-        'native/n64_machine/glue/osal_export.h',
-        'native/n64_machine/glue/parallel.h',
-        'native/n64_machine/glue/parallel_glue.cpp',
-        'native/n64_machine/n64_cpu.c',
-        'native/n64_machine/n64_cpu.h',
-        'native/n64_machine/n64_player.c',
-        'native/n64_machine/n64_session.cpp',
-        'native/n64_machine/n64_session.h',
-        'native/n64_machine/n64_stubs.c',
-        'retrorecomp.n64',
-        'retrorecomp.n64_conversion',
-        'retrorecomp.n64_core',
-        'retrorecomp.n64_native',
-    ),
-    ('x68',): (
-        'native/hostkit/adapters/rrhk_x68k.inc',
-        'native/x68000_machine/PROVENANCE.md',
-        'native/x68000_machine/base74/alias/libretro/dswin.h',
-        'native/x68000_machine/base74/alias/libretro/joystick.h',
-        'native/x68000_machine/base74/alias/libretro/keyboard.h',
-        'native/x68000_machine/base74/alias/libretro/mouse.h',
-        'native/x68000_machine/base74/alias/m68000/musashi/m68k.h',
-        'native/x68000_machine/base74/alias/x68k/x68kmemory.h',
-        'native/x68000_machine/base74/alias/x68kmemory.h',
-        'native/x68000_machine/base74/audio_mix.c',
-        'native/x68000_machine/base74/bridge.c',
-        'native/x68000_machine/base74/config.c',
-        'native/x68000_machine/base74/cpu_bus.c',
-        'native/x68000_machine/base74/fileio.c',
-        'native/x68000_machine/base74/host_draw.c',
-        'native/x68000_machine/base74/m68000/m68000.h',
-        'native/x68000_machine/base74/mercury_absent.c',
-        'native/x68000_machine/base74/musashi/m68kconf.h',
-        'native/x68000_machine/base74/x11/common.h',
-        'native/x68000_machine/base74/x11/dosio.h',
-        'native/x68000_machine/base74/x11/dswin.h',
-        'native/x68000_machine/base74/x11/fileio.h',
-        'native/x68000_machine/base74/x11/joystick.h',
-        'native/x68000_machine/base74/x11/juliet.h',
-        'native/x68000_machine/base74/x11/keyboard.h',
-        'native/x68000_machine/base74/x11/mmsystem.h',
-        'native/x68000_machine/base74/x11/mouse.h',
-        'native/x68000_machine/base74/x11/prop.h',
-        'native/x68000_machine/base74/x11/status.h',
-        'native/x68000_machine/base74/x11/timer.h',
-        'native/x68000_machine/base74/x11/windows.h',
-        'native/x68000_machine/base74/x11/windraw.h',
-        'native/x68000_machine/base74/x11/winui.h',
-        'native/x68000_machine/base74/x11/winx68k.h',
-        'native/x68000_machine/colour.h',
-        'native/x68000_machine/glue.h',
-        'native/x68000_machine/glue_line.h',
-        'native/x68000_machine/input.c',
-        'native/x68000_machine/libretro_api.c',
-        'native/x68000_machine/machine.c',
-        'native/x68000_machine/provenance.json',
-        'native/x68000_machine/state/legacy_stub.c',
-        'native/x68000_machine/state/rr_state.c',
-        'native/x68000_machine/state/rr_state.h',
-        'native/x68000_machine/state/snapshot.c',
-        'native/x68000_native/CMakeLists.txt',
-        'native/x68000_native/guard_checks.c',
-        'native/x68000_native/observe.c',
-        'native/x68000_native/observe.h',
-        'native/x68000_reference/CMakeLists.txt',
-        'native/x68000_reference/audio_checks.c',
-        'native/x68000_reference/audio_checks.h',
-        'native/x68000_reference/check_compat.h',
-        'native/x68000_reference/disk_checks.c',
-        'native/x68000_reference/disk_checks.h',
-        'native/x68000_reference/hardware_clock.c',
-        'native/x68000_reference/hardware_clock.h',
-        'native/x68000_reference/key_places.h',
-        'native/x68000_reference/loading.h',
-        'native/x68000_reference/media_session.c',
-        'native/x68000_reference/media_session.h',
-        'native/x68000_reference/mouse_games.json',
-        'native/x68000_reference/pad_keys.json',
-        'native/x68000_reference/payload.c',
-        'native/x68000_reference/payload.h',
-        'native/x68000_reference/probe.c',
-        'native/x68000_reference/probe.h',
-        'native/x68000_reference/reference_host.c',
-        'native/x68000_reference/rtc_clock_shim.h',
-        'native/x68000_reference/session_checks.c',
-        'native/x68000_reference/session_checks.h',
-        'native/x68000_reference/state_store.c',
-        'native/x68000_reference/state_store.h',
-        'native/x68000_reference/state_store_test.c',
-        'native/x68000_reference/timing_checks.c',
-        'native/x68000_reference/timing_checks.h',
-        'native/x68000_reference/video_checks.c',
-        'native/x68000_reference/video_checks.h',
-        'retrorecomp.x68000',
-        'retrorecomp.x68000_conversion',
-        'retrorecomp.x68000_media',
-        'retrorecomp.x68000_program',
-        'retrorecomp.x68000_scan',
-        'retrorecomp.x68_knowledge',
-        'tools/x68000_base74.py',
-        'tools/x68000_native.py',
-        'tools/x68000_reference.py',
-        'tools/x68000_reference_check.py',
-        'tools/x68000_state_hardware.py',
-    ),
-    ('gba',): (
-        'native/gba_driver.h',
-        'native/gba_machine.cpp',
-        'native/gba_machine.h',
-        'retrorecomp.gba',
-        'retrorecomp.gba_analysis',
-        'retrorecomp.gba_build',
-        'retrorecomp.gba_conversion',
-        'retrorecomp.gba_engine',
-        'retrorecomp.gba_knowledge',
-        'retrorecomp.gba_link',
-        'retrorecomp.gba_patches',
-        'retrorecomp.gba_player',
     ),
     # The walk of a player's own record, shared by the two 68000 computers that keep one.
     # The driver of the qualified 68000 decoder tool (m68k_observed.build_decoder): the X68000 and the Atari ST build theirs from
@@ -1364,48 +963,6 @@ INPUTS = _resolve({
         'native/cps1_eeprom.c',
         'native/cps1_eeprom.h',
     ),
-    # The Sega System 32 (in development, developer only): its catalogue and romset reader, the
-    # staged V60 core of MAME with its stand-in for emu.h, the board with its picture and its sound, the V60 decoder and the generator of the
-    # native steps. No game is delivered yet: these move only its own stamp.
-    # Its bounded ZIP reading and its sound Z80 come from the shared groups its profile names (`stamp_groups`), its sound and I/O chips from the
-    # neutral chips below.
-    ('sys32',): (
-        'native/sys32_machine/mame/corefloat.h',
-        'native/sys32_machine/mame/emu.h',
-        'native/sys32_machine/mame_v25/emu.h',
-        'native/sys32_machine/mame_v25/endianness.h',
-        'native/sys32_machine/mame_v25/logmacro.h',
-        'native/sys32_machine/mame_v25/necdasm.h',
-        'native/sys32_machine/sys32_arcade.cpp',
-        'native/sys32_machine/sys32_board.c',
-        'native/sys32_machine/sys32_board.h',
-        'native/sys32_machine/sys32_eeprom.c',
-        'native/sys32_machine/sys32_extra.c',
-        'native/sys32_machine/sys32_extra.h',
-        'native/sys32_machine/sys32_gun_save.c',
-        'native/sys32_machine/sys32_native.cpp',
-        'native/sys32_machine/sys32_native.h',
-        'native/sys32_machine/sys32_sched.c',
-        'native/sys32_machine/sys32_sched.h',
-        'native/sys32_machine/sys32_sound.c',
-        'native/sys32_machine/sys32_sound.h',
-        'native/sys32_machine/sys32_state.c',
-        'native/sys32_machine/sys32_state.h',
-        'native/sys32_machine/sys32_v25.cpp',
-        'native/sys32_machine/sys32_v25.h',
-        'native/sys32_machine/sys32_v60.cpp',
-        'native/sys32_machine/sys32_v60.h',
-        'native/sys32_machine/sys32_video.c',
-        'native/sys32_machine/sys32_video.h',
-        'native/sys32_machine/sys32_walk.c',
-        'retrorecomp.sys32',
-        'retrorecomp.sys32_board',
-        'retrorecomp.sys32_catalogue',
-        'retrorecomp.sys32_codegen',
-        'retrorecomp.sys32_machine',
-        'retrorecomp.sys32_mame',
-        'retrorecomp.sys32_v60',
-    ),
     # The encrypted processors of Sega's boards (docs/SEGA_SYSTEM16.md): neutral, a board that takes one adds its id.
     # A set without its key file, rebuilt from its own game (1.15.7): what its processor executes, taken from that game. Read by the romset
     # readers and the decryptions of the encrypted boards; the CPS-1 owns the CPS-2's reader and decryption (one pipeline, cps1_conversion).
@@ -1440,20 +997,6 @@ INPUTS = _resolve({
         'native/sys16_machine.h',
         'native/sys16_bat.h',
         'native/sys18_guns.h',
-    ),
-    # Each machine's own boards: sys16_project is what they share.
-    ('sys16',): (
-        'native/mcs48/mcs48.c',
-        'native/mcs48/mcs48.h',
-        'native/sys16a_machine.c',
-        'native/sys16b_machine.c',
-        'retrorecomp.sys16_board',
-    ),
-    ('sys18',): (
-        'native/sega_arcade/sega_vdp18.c',
-        'native/sega_arcade/sega_vdp18.h',
-        'native/sys18_machine.c',
-        'retrorecomp.sys18_board',
     ),
     # The neutral chips of the arcade boards (docs/SEGA_SYSTEM16.md, « The shared chips »). A machine that takes one adds its id here.
     ('konami/base', 'sys16'): (
@@ -1501,66 +1044,6 @@ INPUTS = _resolve({
     ('gx400', 'sys24', 'xboard', 'yboard'): (
         'retrorecomp.sega_cabinets',
     ),
-    # The Sega System 24 (in development, docs/SEGA_SYSTEM24.md).
-    ('sys24',): (
-        'native/sega_arcade/sega24_video.c',
-        'native/sega_arcade/sega24_video.h',
-        'native/sys24_board.c',
-        'native/sys24_loader.c',
-        'native/sys24_machine.c',
-        'native/sys24_machine.h',
-        'retrorecomp.sys24_board',
-        'retrorecomp.sys24',
-        'retrorecomp.sys24_catalogue',
-    ),
-    # The Sega Y Board (in development, docs/SEGA_YBOARD.md).
-    ('yboard',): (
-        'native/sega_arcade/sega_ysprite.c',
-        'native/sega_arcade/sega_ysprite.h',
-        'native/yboard_board.c',
-        'native/yboard_machine.c',
-        'native/yboard_machine.h',
-        'retrorecomp.yboard',
-        'retrorecomp.yboard_board',
-        'retrorecomp.yboard_catalogue',
-    ),
-    ('xboard',): (
-        'native/sega_arcade/sega_road.c',
-        'native/sega_arcade/sega_road.h',
-        'native/sega_arcade/sega_xsprite.c',
-        'native/sega_arcade/sega_xsprite.h',
-        'native/xboard_board.c',
-        'native/xboard_machine.c',
-        'native/xboard_machine.h',
-        'retrorecomp.xboard',
-        'retrorecomp.xboard_board',
-        'retrorecomp.xboard_catalogue',
-    ),
-    # What only the CPS-2 adds: its catalogue, its romset reader and the key decryption of its program.
-    ('cps2',): (
-        'retrorecomp.cps2_knowledge',
-    ),
-    # Konami's GX400 family (experimental, in development, docs/KONAMI_GX400.md), and what it shares with the Konami 68000 boards.
-    ('gx400',): (
-        'native/gx400_machine/gx400_arcade.c',
-        'native/gx400_machine/gx400_board.c',
-        'native/gx400_machine/gx400_board.h',
-        'native/gx400_machine/gx400_psg.c',
-        'native/gx400_machine/gx400_psg.h',
-        'native/gx400_machine/gx400_video.c',
-        'native/gx400_machine/gx400_video.h',
-        'native/k051649/k051649.c',       # neutral: a machine that takes one adds its id
-        'native/k051649/k051649.h',
-        'native/ym_opl/ym_opl.cpp',
-        'native/ym_opl/ym_opl.h',
-        'retrorecomp.ym_opl',
-        'native/gx400_machine/vlm5030.c',
-        'native/gx400_machine/vlm5030.h',
-        'native/gx400_machine/vlm5030_tables.h',
-        'retrorecomp.gx400',
-        'retrorecomp.gx400_board',
-        'retrorecomp.gx400_catalogue',
-    ),
     ('gx400', 'konami'): (
         'native/konami_machine/k007232.h',              # konami_walk.h walks its state
         'native/konami_machine/konami_walk.h',
@@ -1568,119 +1051,6 @@ INPUTS = _resolve({
     ),
     ('gx400', 'konami/base'): (
         'native/konami_machine/k007232.c',
-    ),
-    # The Konami 68000 boards (experimental, in development, docs/KONAMI.md): their own files.
-    # The trunk, in every family's game, then each family's own file and module, then the chips that several families use (docs/KONAMI.md, section 8).
-    ('konami',): (
-        'native/konami_machine/konami_arcade.c',
-        'native/konami_machine/konami_board.c',
-        'native/konami_machine/konami_board.h',
-        'native/konami_machine/konami_internal.h',
-        'native/konami_machine/sprite_cell.h',
-        'retrorecomp.konami_board',
-        'retrorecomp.konami_catalogue',
-        'retrorecomp.konami_machine',
-        'retrorecomp.konami_sets',
-        'retrorecomp.konami_unit',
-    ),
-    ('konami/base',): (
-        'native/konami_machine/konami_board1.c',
-        'retrorecomp.konami_base',
-    ),
-    ('konami/tmnt2',): (
-        'native/konami_machine/k053245.c',
-        'native/konami_machine/k053245.h',
-        'native/konami_machine/k053260.c',
-        'native/konami_machine/k053260.h',
-        'native/konami_machine/k054000.c',
-        'native/konami_machine/k054000.h',
-        'native/konami_machine/konami_board2.c',
-        'native/konami_machine/konami_zoom.h',
-        'retrorecomp.konami_tmnt2',
-    ),
-    ('konami/xmen',): (
-        'native/konami_machine/konami_board3.c',
-        'retrorecomp.konami_xmen',
-    ),
-    ('konami/rungun',): (
-        'native/konami_machine/k053936.h',
-        'native/konami_machine/konami_board4.c',
-        'retrorecomp.konami_rungun',
-    ),
-    ('konami/base', 'konami/tmnt2'): (
-        'native/konami_machine/k051960.c',
-        'native/konami_machine/k051960.h',
-    ),
-    ('konami/base', 'konami/tmnt2', 'konami/xmen'): (
-        'native/konami_machine/k052109.c',
-        'native/konami_machine/k052109.h',
-    ),
-    ('konami/tmnt2', 'konami/xmen'): (
-        'native/konami_machine/konami_layers.c',
-        'native/konami_machine/konami_layers.h',
-    ),
-    ('konami/tmnt2', 'konami/xmen', 'konami/rungun'): (
-        'native/konami_machine/er5911.c',
-        'native/konami_machine/er5911.h',
-    ),
-    ('konami/xmen', 'konami/rungun'): (
-        'native/konami_machine/k053247.c',
-        'native/konami_machine/k053247.h',
-        'native/konami_machine/k054321.c',
-        'native/konami_machine/k054321.h',
-        'native/konami_machine/k054539.c',
-        'native/konami_machine/k054539.h',
-        'native/konami_machine/konami_volumes.h',
-    ),
-    # The Mega-CD (experimental, in development, docs/MEGACD.md): its own files. The disc containers are read by the common readers below.
-    ('megacd',): (
-        'retrorecomp.megacd',
-        'retrorecomp.megacd_bios',
-        'retrorecomp.megacd_conversion',
-        'retrorecomp.megacd_disc',
-        'retrorecomp.megacd_build',
-        'retrorecomp.megacd_engine',
-        'retrorecomp.megacd_knowledge',
-        'retrorecomp.megacd_patches',
-        'retrorecomp.megacd_player',
-        'retrorecomp.megacd_routes',
-        'native/hostkit/adapters/rrhk_megacd.c',
-        'native/megacd_machine/megacd_backup.c',
-        'native/megacd_machine/megacd_backup.h',
-        'native/megacd_machine/megacd_format.c',
-        'native/megacd_machine/megacd_main.c',
-        'native/megacd_machine/megacd_sound.cpp',
-        'native/megacd_machine/megacd_sound.h',
-        'native/megacd_machine/megacd_disc.c',
-        'native/megacd_machine/megacd_disc.h',
-        'native/megacd_machine/megacd_gun.c',
-        'native/megacd_machine/megacd_gun.h',
-        'native/megacd_machine/megacd_machine.c',
-        'native/megacd_machine/megacd_machine.h',
-        'native/megacd_machine/megacd_no_steps.c',
-        'native/megacd_machine/megacd_probe.c',
-        'native/megacd_machine/megacd_state.c',
-        'native/megacd_machine/megacd_steps.c',
-        'native/megacd_machine/megacd_z80.c',
-        'native/megacd_machine/megacd_z80.h',
-        'native/megacd_machine/retro_console16.h',
-    ),
-    # The PC Engine (experimental, docs/PC_ENGINE.md): its reader, its report writer and the engine's notices.
-    # Adventure (ScummVM): the GPL patch of the runtime and its notices are the game side of its exes (the runtime is the
-    # machine, like native/x68000_machine); scummvm_build decides the runtime (build role, BUILD_MODULES).
-    ('scummvm',): (
-        'native/scummvm/LICENSE',
-        'native/scummvm/README.md',
-        'native/scummvm/patches/0001-retrorecomp-pack-launch-nodialog.patch',
-        'native/scummvm/patches/0002-retrorecomp-options-page.patch', 'native/scummvm/patches/0003-retrorecomp-theme-colours.patch',
-        'native/scummvm/patches/0004-retrorecomp-crt-looks.patch', 'native/scummvm/patches/0005-retrorecomp-game-profiles.patch',
-                       'native/scummvm/patches/0006-retrorecomp-screen-effect-row.patch', 'native/scummvm/patches/0007-retrorecomp-crt-light.patch', 'native/scummvm/patches/0008-retrorecomp-settings-switch-row.patch', 'native/scummvm/patches/0009-retrorecomp-f3-looks.patch', 'native/scummvm/patches/0010-retrorecomp-style-order.patch',
-        'native/scummvm/libmad/md_size.diff', 'native/scummvm/libmad/length-check.patch',
-        # (The CRT looks of patch 0004 are the host kit's own sources, put beside the patched ScummVM at build time
-        # (scummvm_build.KIT_FILES): scanlines.h, scanline_sdl.h, rrhk_crts.inc and rrhk_crt_shader.inc are inputs of every machine.)
-        'retrorecomp.scummvm_build',
-        'retrorecomp.scummvm_disc',
-        'retrorecomp.scummvm_export',
     ),
     # The machine of the PC Engine and of the PC Engine CD (docs/PC_ENGINE_CD.md): the bridge to the pinned engine, its snapshot, the
     # backup memory, our copies of nine engine files and the build module. One machine, two kinds of media: no second copy.
@@ -1709,108 +1079,6 @@ INPUTS = _resolve({
         'native/pce_snapshot.h',
         'retrorecomp.pce_build',
     ),
-    ('pce',): (
-    ),
-    # The PC Engine CD (docs/PC_ENGINE_CD.md): its disc and System Card readers, the CHD reader, its input module and
-    # its report writer. The disc reader of the CUE and ISO containers is the PlayStation's (shared below).
-    ('pcecd',): (
-        'native/pcecd_disc.cpp',
-        'native/pcecd_disc.h',
-        'native/pcecd_pack.c',
-        'native/pcecd_pack.h',
-        'retrorecomp.pcecd',
-        'retrorecomp.pcecd_card',
-        'retrorecomp.pcecd_conversion',
-        'retrorecomp.pcecd_disc',
-        'retrorecomp.pcecd_routes',
-    ),
-    # The Philips CD-i (experimental, in development, docs/CDI.md): its disc and player ROM readers and its input module. The containers
-    # are read by the common readers just below.
-    ('cdi',): (
-        'retrorecomp.cdi',
-        'retrorecomp.cdi_build',
-        'retrorecomp.cdi_codegen',
-        'retrorecomp.cdi_conversion',
-        'retrorecomp.cdi_disc',
-        'retrorecomp.cdi_dvc',                  # the Digital Video cartridge, built only into games whose disc holds MPEG
-        'retrorecomp.cdi_engine',
-        'retrorecomp.cdi_rom',
-        'retrorecomp.cdi_static',
-        'retrorecomp.cdi_translate',
-        'native/hostkit/words/cdi.inc',         # its adapter's own game-menu words (tools/build_languages.word_file)
-        'native/cdi_machine/cdi_access.inc',
-        'native/cdi_machine/cdi_disc.c',
-        'native/cdi_machine/cdi_dvc_absent.c',
-        'native/cdi_machine/cdi_dvc_audio_tables.inc',
-        'native/cdi_machine/cdi_dvc_idct.inc',
-        'native/cdi_machine/cdi_dvc_state.h',
-        'native/cdi_machine/cdi_dvc_state.inc',
-        'native/cdi_machine/cdi_dvc_state_audio.inc',
-        'native/cdi_machine/cdi_dvc_state_video.inc',
-        'native/cdi_machine/cdi_game.c',
-        'native/cdi_machine/cdi_host.h',
-        'native/cdi_machine/cdi_machine.c',
-        'native/cdi_machine/cdi_machine.h',
-        'native/cdi_machine/cdi_regions.h',
-        'native/cdi_machine/cdi_regions.inc',
-        'native/cdi_machine/cdi_steps.c',
-        'native/cdi_machine/cdi_steps.h',
-    ),
-    # The Commodore 64: its converter modules, the machine session and player on VirtualC64's core (staged and adapted by
-    # c64_core from its own file list) and its host-kit adapter (host role, from the profile).
-    ('c64',): (
-        'native/hostkit/words/c64.inc',         # its adapter's own game-menu words (tools/build_languages.word_file)
-        'native/c64_machine/CMakeLists.txt',
-        'native/c64_machine/c64_player.c',
-        'native/c64_machine/c64_session.cpp',
-        'native/c64_machine/c64_session.h',
-        'native/c64_machine/core/CMakeLists.txt',
-        'native/c64_machine/core/core_files.txt',
-        'native/c64_machine/core/folders.cmake',
-        'native/c64_machine/core/stubs/RemoteManager.h',
-        'native/c64_machine/core/stubs/RetroShell.h',
-        'retrorecomp.c64_build',
-        'retrorecomp.c64_conversion',
-        'retrorecomp.c64_core',
-        'retrorecomp.c64_cpu_forms',
-        'retrorecomp.c64_shapes',
-        'retrorecomp.c64_disk',
-        'retrorecomp.c64_firmware',
-        'retrorecomp.c64_routes',
-    ),
-    # The Sega Saturn (in development).
-    ('saturn',): (
-        'retrorecomp.saturn',
-        'retrorecomp.saturn_bios',
-        'retrorecomp.saturn_build',
-        'retrorecomp.saturn_conversion',
-        'retrorecomp.saturn_disc',
-        'retrorecomp.saturn_engine',
-        'retrorecomp.saturn_guns',
-        'retrorecomp.saturn_files',
-        'retrorecomp.saturn_learned',
-        'retrorecomp.saturn_split',
-        'retrorecomp.saturn_title',
-        'native/saturn_machine/patches/01-word-lanes.patch',
-        'native/saturn_machine/patches/02-sh2-dma.patch',
-        'native/saturn_machine/patches/03-machine-state.patch',
-        'native/saturn_machine/patches/04-converter.patch',
-        'native/saturn_machine/patches/05-sh2-core-word-lanes.patch',
-        'native/saturn_machine/patches/06-boot-video-state.patch',
-        'native/saturn_machine/patches/07-vdp1-list.patch',
-        'native/saturn_machine/patches/08-scu-bus-wait.patch',
-        'native/saturn_machine/patches/09-vdp1-late-change.patch',
-        'native/saturn_machine/patches/10-vdp1-time-and-manual-dma.patch',
-        'native/saturn_machine/patches/11-learn-programs.patch',
-        'native/saturn_machine/patches/12-picture-bands.patch',
-        'native/saturn_machine/patches/13-longer-evidence.patch',
-        'native/saturn_machine/patches/14-cheaper-episodes.patch',
-        'native/saturn_machine/patches/17-slice-at-event.patch',
-        'native/saturn_machine/saturn_game.c',
-        'native/saturn_machine/saturn_host.c',
-        'native/saturn_machine/saturn_bands.c',
-        'native/saturn_machine/saturn_host.h',
-    ),
     # The CUE and ISO reader of the PlayStation, which the PC Engine CD, the CD images of adventure games and the CD-i use too.
     ('psx', 'pcecd', 'scummvm', 'cdi', 'megacd', 'saturn'): (
         'retrorecomp.pcecd_build',
@@ -1830,52 +1098,10 @@ INPUTS = _resolve({
     # the PC Engine and the MSX family call it.
     ('pce', 'pcecd', 'msx', 'msx2', 'msx2plus'): (
     ),
-    # The Sony PlayStation (experimental, docs/PLAYSTATION.md): its disc and BIOS readers, its input module, the pack of the disc,
-    # the preparation of the pinned Beetle PSX machine, the session that drives it and the machine's notices.
-    ('psx',): (
-        'native/hostkit/words/psx.inc',         # its adapter's own game-menu words (tools/build_languages.word_file)
-        'native/psx_machine/CMakeLists.txt',
-        'native/psx_machine/psx_main.c',
-        'native/psx_machine/psx_observe.c',
-        'native/psx_machine/psx_reference.c',
-        'native/psx_machine/psx_session.c',
-        'native/psx_machine/psx_session.h',
-        # the resource layout of the Vulkan renderer's prebuilt shaders, in place of upstream's SPIRV-Cross (Apache-2.0)
-        'native/psx_machine/psx_spirv_reflect.c',
-        # HDR switched off for the Vulkan renderer (its upstream transform and tables are not compiled)
-        'native/psx_machine/psx_hdr_none.c',
-        # the one helper that sets an unusable save file aside (the memory card here); cart_save.c, the Atari ST and the
-        # X68000 move to it in a later release, with identical results, and join its owners then
-        'native/save_set_aside.c',
-        'native/save_set_aside.h',
-        'retrorecomp.psx',
-        'retrorecomp.psx_beetle',
-        'retrorecomp.psx_bios',
-        'retrorecomp.psx_build',
-        'retrorecomp.psx_conversion',
-        # the damaged copies of a quick state on console16_state.c's envelope (RR16ST1); the PC Engine, the Mega-CD and the CD-i join
-        # when their stamps may move (they carry copies of the same list)
-        'retrorecomp.console16_states',
-        'retrorecomp.psx_native',
-        'retrorecomp.psx_knowledge',
-        'retrorecomp.psx_pack',
-        # the light gun of each port for the games that read one (a reviewed table by serial)
-        'retrorecomp.psx_guns',
-        # static candidates of the disc's code (trial of 28 November 2026; no conversion calls it yet)
-        'retrorecomp.psx_static',
-        # the converter's CHD reader (libchdr, the PC Engine CD's pin): a CHD's sectors for the game key and the disc pack
-    ),
     # The text of the three state rules of the MC68000 steps (LINK A7, UNLK A7, NEGX) is the Mega Drive's own: it is an input of the four
     # machines that apply it. It is listed with owners by id because the Mega Drive cannot join a shared group without editing its
     # profile, which would move its stamp; the three others take the module that applies it through `shares:m68000_state_rules`.
     ('cps1', 'md', 'ng', 'x68'): (
-    ),
-    # The Game Gear's Gear-to-Gear cable (docs/GAME_GEAR.md): the EXT port and its serial link, the checks of its model, and the
-    # scheduler that runs two consoles in one process. Game role; the Master System does not own them.
-    ('gg',): (
-        'native/gg_ext.h',
-        'native/gg_ext_checks.c',
-        'native/gg_link.inc',
     ),
     # The Light Phaser catalogue of the Master System (`light_phaser_game`, `game_tags`); the 16-bit guns (`guns16`) reuse its
     # title normaliser. Game role.
@@ -2219,4 +1445,6 @@ INPUTS = _resolve({
         'native/m68000_decode_rules_checks.c',
         'native/m68000_state_helpers.h',
     ),
-})
+}
+
+INPUTS = _resolve(machine_inputs.manifest(SHARED_INPUTS))

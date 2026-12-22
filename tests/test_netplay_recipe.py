@@ -87,9 +87,9 @@ class RecipeDocumentTest(Environment):
     def test_no_stamp_hashes_the_module_and_it_is_published(self):
         from retrorecomp.stamp_inputs import INTERFACE_MODULES
         self.assertIn('netplay_recipe', INTERFACE_MODULES)
-        public = (ROOT / 'tools' / 'prepare_publication.py').read_text(encoding='utf-8')
+        from tools.prepare_publication import PUBLIC_FILES
         for name in ('retrorecomp/netplay_recipe.py', 'tests/test_netplay_recipe.py', 'tools/netplay_recipe_selftest.py'):
-            self.assertIn(name, public)
+            self.assertIn(name, PUBLIC_FILES)
 
     def test_round_trip_as_bytes_and_as_a_file(self):
         document = recipe()

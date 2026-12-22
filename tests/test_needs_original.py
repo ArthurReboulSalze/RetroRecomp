@@ -7,6 +7,7 @@ import unittest
 
 from retrorecomp import rom_from_export, romset_from_export
 from retrorecomp.systems import ALL_PROFILES
+from tools import upgrade_notes
 
 ROOT = Path(__file__).resolve().parents[1]
 PAGES = ('docs/FAQ.md', 'docs/UPGRADES.md')
@@ -23,7 +24,7 @@ def documented(page: str) -> list:
 
 class NeedsOriginalTests(unittest.TestCase):
     def test_how_many_sets_carry_a_key_is_the_number_documented(self):
-        text = ' '.join((ROOT / 'docs/UPGRADES.md').read_text(encoding='utf-8').split())
+        text = ' '.join(upgrade_notes.joined().split())     # with the change notes that wait
         for system, name in (('cps2', 'CPS-2'), ('sys16', 'System 16'), ('sys18', 'System 18'), ('sys24', 'System 24'), ('xboard', 'X Board')):
             module = romset_from_export.catalogue(system)
             sets = [game for game in module.games() if module.supported(game)]

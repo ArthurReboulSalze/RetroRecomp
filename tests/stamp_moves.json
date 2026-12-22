@@ -178,6 +178,85 @@
   {
    "release": "1.15.7",
    "machines": [
+    "gb",
+    "gbc"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "The LY=LYC interrupt is requested at dot 4 of a visible line, where STAT shows it, on both machines; on the Game Boy the halted fast-forward stops at that dot; the runtime profiles are recorded again, so a conversion builds with them (since 1.15.0 it built without).",
+   "change": "docs/UPGRADES.md#game-boy-and-game-boy-color-the-lylyc-interrupt-on-time-and-the-speed-profile-used-again-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "a1200",
+    "amiga",
+    "atarist",
+    "c64",
+    "cdi",
+    "coleco",
+    "cpc",
+    "cps1",
+    "cps2",
+    "gb",
+    "gba",
+    "gbc",
+    "gg",
+    "gg/functions",
+    "gx400",
+    "konami/base",
+    "konami/rungun",
+    "konami/tmnt2",
+    "konami/xmen",
+    "md",
+    "megacd",
+    "msx",
+    "msx2",
+    "msx2plus",
+    "n64",
+    "nes",
+    "ng",
+    "pce",
+    "pcecd",
+    "psx",
+    "s32x",
+    "saturn",
+    "scummvm",
+    "sg1000",
+    "sms",
+    "sms/functions",
+    "snes",
+    "sys16",
+    "sys18",
+    "sys24",
+    "sys32",
+    "x68",
+    "xboard",
+    "yboard",
+    "zxs"
+   ],
+   "roles": [
+    "host"
+   ],
+   "why": "The host kit's review of 22 December 2026 (approved by Arthur as one grouped move): on Linux a match survives the converter's end (SIGPIPE), F8 without a state path is refused, a waiting last session never loads over a newer save, the deferred state protocol is removed.",
+   "change": "docs/UPGRADES.md#every-machine-the-host-kits-review-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "amiga",
+    "a1200"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "WHDLoad installs given as a hard-disk image (.hdf, one OFS volume) are read: amiga_hdf (the volume reader) and amiga_media (the reader chosen from the bytes, used by every Amiga module in place of amiga_lha) join the game stamp. An LHA archive is read as before.",
+   "change": "docs/UPGRADES.md#commodore-amiga-500-and-1200-whdload-installs-on-a-hard-disk-image-hdf-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
     "gx400",
     "konami/rungun",
     "konami/tmnt2",
@@ -194,7 +273,7 @@
     "game"
    ],
    "why": "The review of the shared 68000 chain (22 December 2026): NEGX borrows whenever X is set (it cleared C and X on a zero operand); every word that is no 68000 instruction is the illegal instruction, on both paths; a branch to itself ends the slice as the reference does (Neo Geo, CPS-1, CPS-2); TAS on memory loses its write on the Mega Drive, the 32X and the Mega-CD's main 68000, as on the console (Gargoyles, Ex-Mutants).",
-   "change": "docs/UPGRADES.md, The shared 68000: what the review of 22 December settled"
+   "change": "docs/UPGRADES.md#the-shared-68000-what-the-review-of-22-december-settled-1157"
   },
   {
    "release": "1.15.7",

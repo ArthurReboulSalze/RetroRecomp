@@ -382,7 +382,7 @@ the dependency itself is unchanged. See [game-state format and limits](GAME_STAT
 
 | Area | Files |
 | --- | --- |
-| Desktop/CLI | `RetroRecomp.py`, `gui/` and `retrorecomp/ui_bridge*.py` (the window, below), `retrorecomp/i18n.py` |
+| Desktop/CLI | `RetroRecomp.py`, `gui/` and `retrorecomp/ui_bridge*.py` (the window, below), `retrorecomp/i18n.py` and its strings (`retrorecomp/interface_strings/`) |
 | Machine profiles | `retrorecomp/systems/__init__.py`, `retrorecomp/systems/master_system.py` |
 | Conversion and CPU adaptations | `retrorecomp/core.py`, `retrorecomp/cpu.py`, `native/banked_*` |
 | Learning and file identity | `retrorecomp/library.py`, `native/learning.c`, `native/manifest.inc` |

@@ -145,7 +145,16 @@ def paused_seconds() -> float:
 
 
 def wait_resumed() -> None:
-    """core.run_process before a new step: waits while paused, on a conversion's thread only."""
+    """core.run_process before a new step: waits while paused, on a conversion's thread only. StopRequested when « Stop now » or
+    the window's close came meanwhile: core looked at Stop before the wait, and a step started after it is one nothing kills."""
+    from . import core
+    _wait_resumed()
+    if core.stop_requested() and not _window_own():
+        raise core.StopRequested('Arrêt demandé.')
+
+
+def hold_while_paused() -> None:
+    """The batch's scheduling loop: waits while paused and never raises, it looks at Stop itself and still collects its results."""
     _wait_resumed()
 
 

@@ -14,8 +14,8 @@ pub const PARTS: usize = 5;
 pub const RADIO: usize = 4;
 /// One play, the same for all.
 pub const PLAY: Duration = Duration::from_millis(440);
-/// A lit tile's gold opens from the middle of the band to its top and its foot, and closes again.
-const TINT: Duration = Duration::from_millis(200);
+/// A lit tile's light rises from its foot row by row, and goes down again (Arthur, 22 December 2026: faster, it was 200 ms).
+const TINT: Duration = Duration::from_millis(110);
 /// The marks at the tiles' foot, which are drawn again as one part: the present page's bar and the pane's three strokes.
 pub const MARKS: usize = PARTS;
 /// A mark's way from a place to the next, and how long after a stroke the next one leaves.

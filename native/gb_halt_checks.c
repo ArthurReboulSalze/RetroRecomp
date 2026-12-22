@@ -1,5 +1,5 @@
-/* Authored scenarios: the halted fast-forward of the pinned runtime, with or without the mode 3 bound of 1.6.7
- * (gameboy_runtime.adapt_halt_mode3). No original cartridge bytes or assets.
+/* Authored scenarios: the halted fast-forward of the converter's runtime against its exact reference, four cycles at a time
+ * (gameboy_runtime.adapt_halt_four_cycles). No original cartridge bytes or assets.
  *
  * A program that waits in HALT (`EI` or `DI`, then `HALT ; NOP ; clear IF ; JR` back to the HALT) runs in short slices of random length
  * (gb_run_cycles with a budget) on random video memory, sprites, scroll, window and palettes, with an interrupt source that wakes the CPU
@@ -8,9 +8,9 @@
  * memory blocks, the whole PPU and the sound unit's registers (not the lazy bookkeeping of its scheduling), and, in two further columns, the
  * count and the hash of the samples handed out so far.
  *
- * tools/gameboy_halt_selftest.py builds the runtime twice, with the bound and without, runs this on both and compares the traces line by
- * line: the state must be the same after every slice. ppu_tick is wrapped (the link option --wrap=ppu_tick) to count the long steps taken
- * inside mode 3, which the build without the bound never takes. */
+ * tools/gameboy_halt_selftest.py builds the runtime twice, with the fast-forward and as the reference, runs this on both and compares the
+ * traces line by line: the state must be the same after every slice. ppu_tick is wrapped (the link option --wrap=ppu_tick) to count the long
+ * steps, which the reference never takes, and to see the dot at which an interrupt is requested (lyc_checks). */
 #include "gb_state_compare.h"
 
 static uint8_t rom_image[0x8000];
@@ -25,13 +25,30 @@ void gb_dispatch(GBContext* ctx, uint16_t addr) {
 
 static GBContext* counted;
 static unsigned long long mode3_long_steps, mode3_dots_in_long_steps, other_long_steps;
+static GBContext* lyc_watched;                        /* lyc_checks: the console whose STAT interrupt is watched */
+static unsigned lyc_line, lyc_requests, lyc_wakes;
+static int lyc_awaits_wake;
 void __real_ppu_tick(GBPPU* ppu, GBContext* ctx, uint32_t cycles);
 void __wrap_ppu_tick(GBPPU* ppu, GBContext* ctx, uint32_t cycles) {
     if (ctx == counted && cycles > 24u) {            /* longer than any instruction or interrupt dispatch: a halted step */
         if (ppu->mode == PPU_MODE_DRAW) { ++mode3_long_steps; mode3_dots_in_long_steps += cycles; }
         else ++other_long_steps;
     }
+    if (ctx != lyc_watched) { __real_ppu_tick(ppu, ctx, cycles); return; }
+    if (lyc_awaits_wake) {                           /* the first step after the request: the CPU already runs, still at that dot */
+        assert(!ctx->halted && ppu->scanline == lyc_line && ppu->mode_cycles >= 4u && ppu->mode_cycles < 8u);
+        lyc_awaits_wake = 0; ++lyc_wakes;
+    }
+    const unsigned before = ctx->io[0x0F] & 0x02u;
     __real_ppu_tick(ppu, ctx, cycles);
+    if (!before && (ctx->io[0x0F] & 0x02u)) {
+        assert(ppu->scanline == lyc_line && ppu->ly == lyc_line);
+        assert(ppu->mode == PPU_MODE_OAM && ppu->visible_mode == PPU_MODE_OAM);
+        assert(ppu->mode_cycles >= 4u && ppu->mode_cycles < 8u);      /* dot 4, seen at the end of a four-cycle step */
+        assert(ppu->stat & 0x04u);                                    /* and the equality shows in STAT */
+        assert(ctx->halted);
+        lyc_awaits_wake = 1; ++lyc_requests;
+    }
 }
 
 static void build_rom(unsigned ime) {
@@ -165,8 +182,45 @@ static unsigned ei_and_halt_checks(void) {
     return done;
 }
 
+/* The LY=LYC interrupt of a visible line (gameboy_hardware.adapt_lyc_interrupt, gameboy_runtime.adapt_halt_line_start): requested at dot 4 of the
+ * line, in mode 2, once a frame, and it wakes a CPU that waits in HALT there and not later. With IME (the handler is a RETI) and without, the
+ * program started after four different delays. The checks are in __wrap_ppu_tick. Returns the interrupts seen. */
+static unsigned lyc_checks(void) {
+    static const uint8_t lines[] = {1, 2, 15, 88, 142, 143};
+    unsigned seen = 0;
+    for (unsigned i = 0; i < sizeof lines; ++i) {
+        for (unsigned ime = 0; ime < 2; ++ime) {
+            for (unsigned offset = 0; offset < 4; ++offset) {
+                const unsigned frames = 3;
+                build_rom(ime);
+                GBContext* ctx = gb_context_create(NULL);
+                assert(ctx && gb_context_load_rom(ctx, rom_image, sizeof rom_image));
+                gb_write8(ctx, 0xFF40, 0x00);
+                gb_write8(ctx, 0xFF45, lines[i]);
+                gb_write8(ctx, 0xFF41, 0x40);                      /* the LY=LYC source alone */
+                gb_write8(ctx, 0xFFFF, 0x02);                      /* and STAT alone wakes the CPU */
+                gb_write8(ctx, 0xFF40, 0x91);
+                gb_tick(ctx, 4u * offset);
+                gb_write8(ctx, 0xFF0F, 0x00);
+                ctx->pc = 0x150; ctx->halted = 0; ctx->ime = 0; ctx->ime_pending = 0;
+                lyc_watched = ctx; lyc_line = lines[i]; lyc_requests = lyc_wakes = 0; lyc_awaits_wake = 0;
+                for (unsigned frame = 0; frame < frames;) {        /* from the start of the picture to the third vertical blank */
+                    gb_run_cycles(ctx, 4096);
+                    if (ctx->frame_done) { gb_reset_frame(ctx); ++frame; }
+                }
+                assert(lyc_requests == frames && lyc_wakes == frames);
+                seen += lyc_requests;
+                lyc_watched = NULL;
+                gb_context_destroy(ctx);
+            }
+        }
+    }
+    return seen;
+}
+
 int main(int argc, char** argv) {
     const unsigned interrupt_checks = ei_and_halt_checks();
+    const unsigned lyc_interrupts = lyc_checks();
     FILE* trace = argc > 1 ? fopen(argv[1], "w") : NULL;
     assert(trace);
     const unsigned variants = 48, frames = 6;
@@ -190,11 +244,12 @@ int main(int argc, char** argv) {
             halted_slices += ctx->halted != 0;
             if (frame_end) gb_reset_frame(ctx);
         }
+        counted = NULL;                                                    /* the next console may get this address */
         gb_context_destroy(ctx);
     }
     fclose(trace);
     printf("{\"variants\":%u,\"frames_each\":%u,\"slices\":%llu,\"slices_that_ended_halted\":%llu,"
-           "\"long_steps_inside_mode3\":%llu,\"dots_in_those_steps\":%llu,\"long_steps_elsewhere\":%llu,\"ei_and_halt_checks\":%u}\n",
-           variants, frames, slices, halted_slices, mode3_long_steps, mode3_dots_in_long_steps, other_long_steps, interrupt_checks);
+           "\"long_steps_inside_mode3\":%llu,\"dots_in_those_steps\":%llu,\"long_steps_elsewhere\":%llu,\"ei_and_halt_checks\":%u,\"lyc_interrupts_at_dot_4\":%u}\n",
+           variants, frames, slices, halted_slices, mode3_long_steps, mode3_dots_in_long_steps, other_long_steps, interrupt_checks, lyc_interrupts);
     return 0;
 }

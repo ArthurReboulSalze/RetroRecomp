@@ -1,11 +1,13 @@
-"""The mode 3 bound of the halted fast-forward (1.6.7) against the pinned runtime without it: the state after every slice must be the same.
+"""The halted fast-forward of the original Game Boy against its exact reference, a halted CPU that steps four cycles at a time: the state after every
+slice must be the same.
 
 native/gb_halt_checks.c runs a program that waits in HALT, in short random slices, on random video memory, sprites, scroll and window, with an
 interrupt source that wakes the CPU on a different PPU event in each variant, and writes a digest of the whole state after every slice. The
-runtime is built twice from the same generated project, once as the converter adapts it and once without the bound
-(`adapt_generated_project(..., halt_mode3_bound=False)`), and the two traces must be identical line by line, except for the two columns of the
+runtime is built twice from the same generated project, once as the converter adapts it and once as the reference
+(`adapt_generated_project(..., halt_fast_forward=False)`), and the two traces must be identical line by line, except for the two columns of the
 sound unit's samples, which are compared on their own: the moment the pinned runtime hands samples out depends on how its ticks are cut.
-The build with the bound must take long steps inside mode 3 and the other none, so that an equal result is not an empty one.
+The converter's build must take long steps inside mode 3 and in the other modes, and the reference none at all, so that an equal result is not
+an empty one. Both builds also run the authored checks of the C file: EI and the dispatch, and the dot of the LY=LYC interrupt.
 """
 from pathlib import Path
 import json
@@ -20,7 +22,7 @@ from retrorecomp.resources import embed_resources
 from retrorecomp.paths import ASSETS
 
 
-def build(project: Path, bound: bool) -> Path:
+def build(project: Path, fast: bool) -> Path:
     project.mkdir(parents=True, exist_ok=True)
     rom = bytearray(32768)
     rom[0x100:0x104] = bytes.fromhex('00 c3 50 01')     # an authored program; the runtime only needs a valid image
@@ -29,7 +31,7 @@ def build(project: Path, bound: bool) -> Path:
     log = project / 'build.log'
     run([compiler, project / 'fixture.gb', '-o', project, '--runtime-dir', engine / 'runtime',
          '--output-prefix', 'game', '--no-comments'], log=log, timeout=600)
-    adapt_generated_project(project, 'halt-fixture', '0' * 64, 'Authored halt fixture', halt_mode3_bound=bound)
+    adapt_generated_project(project, 'halt-fixture', '0' * 64, 'Authored halt fixture', halt_fast_forward=fast)
     (project / 'game_resources.rc').write_text('1 RCDATA { 0 }\n', encoding='utf-8')
     embed_resources(project, {})
     with (project / 'CMakeLists.txt').open('a', encoding='utf-8') as out:
@@ -44,8 +46,8 @@ target_link_options(retro_gb_halt_checks PRIVATE -Wl,--wrap=ppu_tick)
     return build_executable(project / 'build', 'retro_gb_halt_checks')
 
 
-def trace_of(project: Path, bound: bool) -> tuple[list[list[str]], dict]:
-    executable = build(project, bound)
+def trace_of(project: Path, fast: bool) -> tuple[list[list[str]], dict]:
+    executable = build(project, fast)
     trace = project / 'trace.txt'
     output = run([executable, trace], timeout=1800)
     (project / 'checks.log').write_text(output, encoding='utf-8')
@@ -54,21 +56,23 @@ def trace_of(project: Path, bound: bool) -> tuple[list[list[str]], dict]:
 
 
 def main():
-    with_bound, summary_with = trace_of(ROOT / '.build/gb-halt-selftest/with-bound', True)
-    without, summary_without = trace_of(ROOT / '.build/gb-halt-selftest/without-bound', False)
-    assert len(with_bound) == len(without), (len(with_bound), len(without))
+    converted, summary = trace_of(ROOT / '.build/gb-halt-selftest/fast-forward', True)
+    reference, summary_reference = trace_of(ROOT / '.build/gb-halt-selftest/four-cycles', False)
+    assert len(converted) == len(reference), (len(converted), len(reference))
     # columns: variant, slice, cycles, frame end, digest of the state, samples so far, hash of the samples
-    state_differences = [i for i, (x, y) in enumerate(zip(with_bound, without)) if x[:5] != y[:5]]
-    frame_ends = [i for i, row in enumerate(with_bound) if row[3] == '1']
-    sample_differences = [i for i in frame_ends if with_bound[i][5:] != without[i][5:]]
-    result = {'slices': len(with_bound), 'state_differences': len(state_differences),
+    state_differences = [i for i, (x, y) in enumerate(zip(converted, reference)) if x[:5] != y[:5]]
+    frame_ends = [i for i, row in enumerate(converted) if row[3] == '1']
+    sample_differences = [i for i in frame_ends if converted[i][5:] != reference[i][5:]]
+    result = {'slices': len(converted), 'state_differences': len(state_differences),
               'first_state_difference': state_differences[0] if state_differences else None,
               'frame_ends': len(frame_ends), 'frame_ends_with_other_samples': len(sample_differences),
-              'with_bound': summary_with, 'without_bound': summary_without}
-    assert summary_with['long_steps_inside_mode3'] > 0 and summary_without['long_steps_inside_mode3'] == 0, result
-    assert summary_with['ei_and_halt_checks'] == summary_without['ei_and_halt_checks'] == 3, result      # EI and the dispatch, EI ; HALT
-    assert not state_differences, result
+              'fast_forward': summary, 'four_cycles': summary_reference}
     (ROOT / '.build/gb-halt-selftest/results.json').write_text(json.dumps(result, indent=2) + '\n', encoding='utf-8')
+    assert summary['long_steps_inside_mode3'] > 0 and summary['long_steps_elsewhere'] > 0, result
+    assert summary_reference['long_steps_inside_mode3'] == summary_reference['long_steps_elsewhere'] == 0, result
+    assert summary['ei_and_halt_checks'] == summary_reference['ei_and_halt_checks'] == 3, result      # EI and the dispatch, EI ; HALT
+    assert summary['lyc_interrupts_at_dot_4'] == summary_reference['lyc_interrupts_at_dot_4'] > 0, result
+    assert not state_differences, result
     print(json.dumps(result), flush=True)
 
 

@@ -5,7 +5,8 @@
 Builds `native/msx_machine/msx_drive_state_checks.c` with the disk controller and runs it: a state saved with one disk of the set in
 drive A and loaded with another in puts its own disk back and writes its bytes on that disk only; a damaged state, or one of
 another build, leaves the player's disk in and every disk as it was. A match's state (msx_snapshot.inc) loaded after a disk was
-first written puts that disk back as the run, or the match, began. No ROM, no game.
+first written puts that disk back as the run, or the match, began. Asking for the save image (session_save) changes no disk, however much
+was rewritten; a match on disks too large to share plays the original ones. No ROM, no game.
 """
 from __future__ import annotations
 import json

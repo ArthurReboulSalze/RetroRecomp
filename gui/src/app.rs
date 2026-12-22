@@ -2750,7 +2750,7 @@ impl App {
             if at <= Instant::now() {
                 if let Some(target) = self.ui.hover {
                     let text = match target {
-                        Target::Row(index) => self.cut_cell(index),
+                        Target::Row(index) => self.row_hint(index),
                         Target::GRow(_) => None,
                         Target::Opt(column, index) => self.layout.options.as_ref().and_then(|placed| placed.widget(column, index))
                             .and_then(|widget| widget.tip.clone()).filter(|tip| !tip.trim().is_empty()),
@@ -2782,7 +2782,18 @@ impl App {
         self.ui.convert_play.map(|(_, since)| since.elapsed()).filter(|since| *since < crate::band_motion::PLAY + Duration::from_millis(60))
     }
 
-    /// The whole text of the cell under the pointer when the list shows it cut (« … »): a row's hint.
+    /// A row's hint: where its file is (the list has no column for it; Arthur, 22 December 2026), under the whole text of the
+    /// cell under the pointer when the list shows it cut.
+    fn row_hint(&mut self, index: usize) -> Option<String> {
+        let cut = self.cut_cell(index);
+        let path = self.ui.queue.rows.get(index).map(|row| row.path.trim().to_string()).filter(|path| !path.is_empty());
+        match (cut, path) {
+            (Some(cut), Some(path)) => Some(format!("{cut}\n{path}")),
+            (cut, path) => cut.or(path),
+        }
+    }
+
+    /// The whole text of the cell under the pointer when the list shows it cut (« … »).
     fn cut_cell(&mut self, index: usize) -> Option<String> {
         let text = self.text.as_mut()?;
         let l = &self.layout;

@@ -24,7 +24,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / 'tools'))
 
-from retrorecomp import hostkit, path_profiles, random_routes, report_schema, scan_levels, stamp_inputs  # noqa: E402
+from retrorecomp import hostkit, machine_inputs, path_profiles, random_routes, report_schema, scan_levels, stamp_inputs  # noqa: E402
 from retrorecomp import compilation_inputs, feedback  # noqa: E402
 from retrorecomp.i18n import STRINGS, catalog  # noqa: E402
 from retrorecomp.languages import LANGUAGES  # noqa: E402
@@ -291,6 +291,8 @@ def registry_problems(profile: SystemProfile) -> list[str]:
             add('report_schema._SHAPES disagrees with the profile on the sound CPU')
 
     # --- fingerprints --------------------------------------------------------------------------
+    if system not in machine_inputs.MACHINES:
+        add('machine_inputs.MACHINES: the machine has no file of the stamp inputs the machine owns alone (retrorecomp/machine_inputs)')
     try:
         names = compilation_inputs.machine_names(system)
         if f'retrorecomp.systems.{_module_leaf(profile)}' not in names:
@@ -536,7 +538,7 @@ class DetectionOfGapsTests(unittest.TestCase):
             problems = ' | '.join(registry_problems(fake))
         for expected in ('scan_levels.CONSOLES', 'feedback.KINDS', 'compilation_inputs.SYSTEMS',
                          'path_profiles.SYSTEMS', 'path_profiles.SYSTEM_SECTIONS', 'path_profiles.SOURCE_BOUNDS',
-                         'report_schema._SHAPES', 'stamp_inputs.INPUTS', 'hostkit.ADAPTERS', "i18n.STRINGS has no 'options_zx'",
+                         'report_schema._SHAPES', 'stamp_inputs.INPUTS', 'machine_inputs.MACHINES', 'hostkit.ADAPTERS', "i18n.STRINGS has no 'options_zx'",
                          "i18n.STRINGS has no 'scan_note_zx'", 'the window has no options page', 'status_lint',
                          'README.md', 'docs/COMPATIBILITY.md', 'docs/QUALIFICATION.md has no column',
                          'prepare_publication', 'release_check', 'campaign.py', 'std_baseline',

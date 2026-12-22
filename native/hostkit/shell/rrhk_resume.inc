@@ -5,9 +5,8 @@
  * Offered only where the machine opts in (RrhkMachine.resume) and has a state path, never in a hidden-window test run, an
  * unattended run of the converter (RrhkMachine.unattended), a test process or a network match. Saving on close: every way the
  * loop stops (Esc then Yes, the pad's Quit, the F2 Quit tile, the window's close box, a computer's own quit key) first posts a
- * save of .last and lets the machine run on until it is done, two seconds at most; a hung machine never blocks closing. A
- * machine that serves states at once writes <last>.tmp, renamed over .last when complete; a deferred one (Master System, Game
- * Gear) writes .last itself, atomically, and reports with rrhk_state_done. A .last that does not load (another version's, a
+ * save of .last and lets the machine run on until it is done, two seconds at most; a hung machine never blocks closing. The
+ * state is written to <last>.tmp, renamed over .last when complete. A .last that does not load (another version's, a
  * damaged file) or that the machine refuses to resume (RrhkMachine.resume_allowed: the X68000's disks changed since) is set
  * aside as .last.old and the game starts fresh, with one notice.
  *
@@ -15,6 +14,10 @@
  * files, and a load writes them. So .last exists only while the session before ended with its own save: it is consumed when it
  * loads, and any start that does not load it removes it (the row off, a network match, a restart). A session that ends without
  * its save (a crash, a kill, the bound) therefore leaves nothing to resume, and the game starts from its saves as they are.
+ * A run that does not offer the row (a hidden test run, a converter's or an agent's headless one) keeps the player's .last, but
+ * may write the game's save: it leaves <last>.save, the hash of the save image as it found it (session_save, a match's image). The
+ * next start that would resume compares it with the save it finds, and a save written since sets the last session aside. No such
+ * run in between, no mark: nothing is compared.
  * A restart starts fresh and writes nothing (review B2): the kit's own reopen (rrhk_stop, the Master System's reset) and a
  * machine that runs itself again (rrhk_resume_fresh_child: the Amiga, the Atari ST, a Neo Geo changing mode). */
 
@@ -27,9 +30,8 @@ static struct {
     bool offered;              /* this run may resume: the machine opts in, a state path, not a test, not a match */
     bool on;                   /* the player's choice for this game ([Resume] <key> in the preferences) */
     wchar_t key[24];
-    wchar_t last[32768], aside[32768], tmp[32768];
+    wchar_t last[32768], aside[32768], tmp[32768], mark[32768];
     bool load_due;             /* a .last waits to be loaded once the machine has run its first frames */
-    int inflight;              /* a deferred machine: 1 the save of .last, 2 its load, asked and not reported yet */
     int closing;               /* 1: asked to stop, running on until .last is written (closing_until at most); 2: done */
     Uint64 closing_until;
     bool saved;                /* this run wrote .last when it closed */
@@ -75,10 +77,56 @@ static void resume_key(const wchar_t *state_path) {
     swprintf(resume.key, sizeof resume.key / sizeof resume.key[0], L"g%016llx", (unsigned long long)hash);
 }
 
+static uint64_t rewind_hash(const uint8_t *data, size_t size);     /* rrhk_rewind.inc */
+#define RESUME_MARK_TEXT 64
+/* The game's save as this start finds it, before its first frame (after the first ones where the state file has no name before):
+ * the size and the hash of the image a match carries, « none » without one. false: no memory to read it. */
+static bool resume_save_text(const RrhkMachine *m, char text[RESUME_MARK_TEXT]) {
+    const size_t size = m->session_save(NULL, 0);
+    uint8_t *image = size ? (uint8_t *)malloc(size) : NULL;
+    if (size && !image) return false;
+    const size_t got = image ? m->session_save(image, size) : 0;
+    if (got && got <= size) snprintf(text, RESUME_MARK_TEXT, "RRSAVE1 %llu %016llx", (unsigned long long)got, (unsigned long long)rewind_hash(image, got));
+    else snprintf(text, RESUME_MARK_TEXT, "RRSAVE1 none");
+    free(image);
+    return true;
+}
+/* This run does not offer the row: a last session waits on, with the mark of the save as it was. The first such run's stays. */
+static void resume_mark_save(const RrhkMachine *m) {
+    char text[RESUME_MARK_TEXT];
+    if (!m->session_save || !rr_exists(resume.last) || rr_exists(resume.mark)) return;
+    if (!resume_save_text(m, text)) text[0] = 0;         /* not known: the mark matches no save */
+    FILE *f = rr_fopen(resume.mark, L"wb");
+    bool ok = f && fwrite(text, 1, strlen(text), f) == strlen(text);
+    if (f && fclose(f)) ok = false;
+    fprintf(stderr, "[host] last session kept, the row not offered in this run: the game's save %s\n", ok ? "marked" : "could not be marked");
+}
+static bool resume_save_moved(const RrhkMachine *m) {
+    char now[RESUME_MARK_TEXT], then[RESUME_MARK_TEXT] = {0};
+    if (!m->session_save || !rr_exists(resume.mark)) return false;
+    FILE *f = rr_fopen(resume.mark, L"rb");
+    if (!f) return true;                                 /* a mark that cannot be read matches no save */
+    then[fread(then, 1, sizeof then - 1, f)] = 0;
+    fclose(f);
+    return !resume_save_text(m, now) || strcmp(now, then) != 0;
+}
+/* The last session goes, its mark with it. */
+static void resume_drop(void) { rr_remove(resume.last); rr_remove(resume.mark); }
+/* A .last that will not resume: set aside (one .old kept), the game goes on from its start. */
+static void resume_set_aside(const char *why) {
+    rr_remove(resume.aside);
+    if (!rr_replace(resume.last, resume.aside)) rr_remove(resume.last);
+    rr_remove(resume.mark);
+    fprintf(stderr, "[host] last session set aside: %s\n", why);
+}
+
 /* Whether this run resumes, once the machine names its state file (at open, or after its first frames for a machine whose
- * file is named by its running game: the Game Boy). */
+ * file is named by its running game: the Game Boy). The name is asked in every run, one that never resumes and a match included:
+ * F8, F9 and the save menu need it too, and a restart's mark below waits for it. */
 static void resume_setup(RrhkRun *r) {
     const RrhkMachine *m = r->machine;
+    resume.retry = !r->state_path[0] && m->state_path && m->state_file;
+    if (resume.retry) return;
     const char *testing = getenv("RETRO_RECOMP_TESTING"), *refused = getenv("RETRORECOMP_NO_RESUME");
     const bool may = m->resume && m->state_file && !r->test_frames && !rrhk_session_on && !(testing && *testing) &&
                      !(refused && *refused) && !(m->unattended && m->unattended());
@@ -86,25 +134,24 @@ static void resume_setup(RrhkRun *r) {
     const bool fresh = resume_restart_pending || (fresh_env && *fresh_env);
     resume_restart_pending = false;
     if (fresh_env && *fresh_env) resume_env("");        /* this run only: a game it starts in turn resumes as usual */
-    resume.retry = may && !r->state_path[0] && m->state_path;
     resume.offered = may && r->state_path[0];
-    /* A network match commits the host's saves when it ends: a last session from before it would roll them back. */
-    const bool match = m->resume && m->state_file && r->state_path[0] && rrhk_session_on;
-    if (!resume.offered && !match) return;
+    if (!m->state_file || !r->state_path[0]) return;
     if (rr_wide_copy(resume.last, 32768, r->state_path) != 0 || rr_wide_append(resume.last, 32768, L".last") != 0 ||
-        !resume_path(resume.aside, L".old") || !resume_path(resume.tmp, L".tmp")) { resume.offered = false; return; }
-    if (match) {
-        if (rr_exists(resume.last)) { rr_remove(resume.last); fprintf(stderr, "[host] last session removed: a network match\n"); }
-        resume.offered = false;
+        !resume_path(resume.aside, L".old") || !resume_path(resume.tmp, L".tmp") || !resume_path(resume.mark, L".save")) { resume.offered = false; return; }
+    /* A network match commits the host's saves when it ends: a last session from before it would roll them back. */
+    if (rrhk_session_on) {
+        if (rr_exists(resume.last)) { resume_drop(); fprintf(stderr, "[host] last session removed: a network match\n"); }
         return;
     }
+    if (!resume.offered) { resume_mark_save(m); return; }
     resume_key(r->state_path);
     resume.on = rr_ini_int(L"Resume", resume.key, 0, rrhk.read_file) == 1;
     /* Only the session just before, ended with its own save, may be resumed: any other start removes it. */
     if (rr_exists(resume.last) && (!resume.on || fresh)) {
-        rr_remove(resume.last);
+        resume_drop();
         fprintf(stderr, "[host] last session removed: %s\n", fresh ? "a restart starts fresh" : "the row is off");
     }
+    if (rr_exists(resume.last) && resume_save_moved(m)) resume_set_aside("the game's save was written since, by a run that does not resume");
     resume.load_due = resume.on && !fresh && rr_exists(resume.last);
     const char *quit_at = getenv("RETRORECOMP_HOST_RESUME_QUIT");
     resume.quit_at = quit_at ? strtoull(quit_at, NULL, 10) : 0;
@@ -150,16 +197,9 @@ void rrhk_toggle_resume(void) {
     }
 }
 
-/* A .last that will not resume: set aside (one .old kept), the game goes on from its start, said once. */
-static void resume_set_aside(const char *why) {
-    rr_remove(resume.aside);
-    if (!rr_replace(resume.last, resume.aside)) rr_remove(resume.last);
-    fprintf(stderr, "[host] last session set aside: %s\n", why);
-}
-
 static void resume_loaded(RrhkRun *r) {
     resume_trace("resumed");
-    rr_remove(resume.last);            /* consumed: only this session's own close writes the next one */
+    resume_drop();                     /* consumed: only this session's own close writes the next one */
     rrhk_notice(rr_tr("Last session resumed"), 2500);
     state_loaded(r);                   /* D53: no copy from before the resumed session */
 }
@@ -167,8 +207,8 @@ static void resume_loaded(RrhkRun *r) {
 /* The load at start: once, after the first frames, out of the menus, at the machine's safe boundary. */
 static void resume_start(RrhkRun *r) {
     const RrhkMachine *m = r->machine;
-    if (resume.retry && !resume.closing && m->state_path(r->state_path, 32768) && r->state_path[0]) resume_setup(r);
-    if (!resume.load_due || resume.inflight || rrhk.menu || r->pending_state || r->frame < RESUME_FIRST_FRAMES ||
+    if (resume.retry && !resume.closing && state_path_known(r)) resume_setup(r);
+    if (!resume.load_due || rrhk.menu || r->pending_state || r->frame < RESUME_FIRST_FRAMES ||
         !m->state_ready())
         return;
     resume.load_due = false;
@@ -177,12 +217,7 @@ static void resume_start(RrhkRun *r) {
         rrhk_notice(rr_tr("Disks changed since the last session: new start"), 4000);
         return;
     }
-    const bool ok = rrhk_state_file(m, resume.last, true);
-    if (m->state_deferred) {
-        if (ok) resume.inflight = 2;     /* refused (a Master System linked to another): the file waits for a later start */
-        return;
-    }
-    if (ok) resume_loaded(r);
+    if (rrhk_state_file(m, resume.last, true)) resume_loaded(r);
     else {
         resume_set_aside("it does not load here");
         rrhk_notice(rr_tr("Last session is from another version: new start"), 4000);
@@ -192,7 +227,7 @@ static void resume_start(RrhkRun *r) {
 /* The loop was asked to stop: true when it must run on to write .last first (the stop then comes from resume_closing). */
 static bool resume_hold_stop(RrhkRun *r) {
     if (resume.closing == 1) { r->running = true; return true; }      /* asked again (the close box twice): still saving */
-    if (!resume.on || resume.skip || resume.closing || resume.load_due || resume.inflight == 2 || !r->win) return false;
+    if (!resume.on || resume.skip || resume.closing || resume.load_due || !r->win) return false;
     resume.closing = 1;
     resume.closing_until = SDL_GetTicks64() + RESUME_CLOSING_MS;
     r->pending_state = 0;
@@ -213,37 +248,12 @@ static void resume_closing(RrhkRun *r) {
         resume_stop(r);
         return;
     }
-    if (resume.inflight || !m->state_ready()) return;     /* a deferred save on its way, or no boundary yet: one more frame */
-    if (m->state_deferred) {          /* traced when the machine reports it written (resume_report): the frame it was taken at */
-        if (rrhk_state_file(m, resume.last, false)) resume.inflight = 1;
-        else resume_stop(r);
-        return;
-    }
+    if (!m->state_ready()) return;     /* no boundary yet: one more frame */
     rr_remove(resume.tmp);
     resume_trace("saving");
-    if (rrhk_state_file(m, resume.tmp, false) && rr_replace(resume.tmp, resume.last)) resume.saved = true;
+    if (rrhk_state_file(m, resume.tmp, false) && rr_replace(resume.tmp, resume.last)) { resume.saved = true; rr_remove(resume.mark); }
     else { rr_remove(resume.tmp); fprintf(stderr, "[host] last session not saved: the machine could not write it\n"); }
     resume_stop(r);
-}
-
-/* A deferred machine's report for a request of this file: true when it was one (the F8 / F9 notices are not shown). */
-static bool resume_report(bool load, int result) {
-    if (!resume.inflight) return false;
-    const int asked = resume.inflight;
-    resume.inflight = 0;
-    if (asked == 1) {
-        resume.saved = !load && result == 0;
-        if (resume.saved) resume_trace("saving");
-        if (!resume.saved) fprintf(stderr, "[host] last session not saved (result %d)\n", result);
-        resume_stop(&run);
-        return true;
-    }
-    if (result == 0) resume_loaded(&run);
-    else if (result != 1) {           /* 1 (RR_STATE_MISSING): no file; anything else: refused, set aside */
-        resume_set_aside("it does not load here");
-        rrhk_notice(rr_tr("Last session is from another version: new start"), 4000);
-    }
-    return true;
 }
 
 /* The converter's resume check: the stop a player makes (Esc then Yes), at a frame. */

@@ -11,6 +11,7 @@ from . import box_art_cache, core_budget
 from .gui_common import CUSTOM_THEME, CUSTOM_THEME_START, DEFAULT_THEME, PROFILES, saved_theme_shown, saved_themes, custom_theme, hex_colour, random_theme, SENDING_AVAILABLE, corner_strength
 from .i18n import STRINGS, english_of, log_text
 from .options_service import firmware_row, firmware_status, level_estimate_text, page_note, PAGE_LAYOUT
+from .ui_bridge_games import LINE_LOCK
 from .paths import (PreferencesUnreadable, console_options, games_root, load_preferences, preferences_change, read_preferences,
                     update_preferences)
 
@@ -374,7 +375,7 @@ class OptionsServices:
     def op_space_free(self, part):
         """Remove what the page offers (the player confirmed): the build folders no conversion uses, the build tools of a
         packaged installation, the compiled-code cache, or the box-art cache. No conversion starts meanwhile (`cleaning`), except
-        while the box art goes: no conversion reads it."""
+        while the box art goes: no conversion reads it. Refused during a conversion, or the ROM lookup that will start one."""
         if part == 'boxart':
             def clear():
                 try:
@@ -386,8 +387,10 @@ class OptionsServices:
                     self.channel.event('cleaning_done', part=part)
             threading.Thread(target=clear, daemon=True, name='retro-recomp-box-art').start()
             return {'started': True}
-        if self.converting or getattr(self, 'cleaning', False):
-            raise ValueError(self.tr('object_store_busy'))
+        def refuse_busy():
+            if self.converting or getattr(self, 'cleaning', False) or getattr(self, 'looking_up', False):
+                raise ValueError(self.tr('object_store_busy'))
+        refuse_busy()
         from . import build_cleanup, object_store
         emit = self.log
         if part == 'disk':
@@ -396,7 +399,9 @@ class OptionsServices:
                 return {'started': False}
         elif part == 'tools' and getattr(self, 'space_tools', None) is None:
             return {'started': False}
-        self.cleaning = True
+        with LINE_LOCK:                     # a lookup's worker may have opened a line since
+            refuse_busy()
+            self.cleaning = True
 
         def worker():
             try:
@@ -421,6 +426,7 @@ class OptionsServices:
             finally:
                 self.cleaning = False
                 self.channel.event('cleaning_done', part=part)
+                self.start_deferred()
         threading.Thread(target=worker, daemon=True, name='retro-recomp-cleanup').start()
         return {'started': True}
 

@@ -325,13 +325,13 @@ def reference_build(base: Path, core: Path, stamp: str, emit, model: Model = A50
 
 def extract_install(source, folder: Path, model: Model = A500) -> dict:
     """The slave and the data files, extracted from the archive into `folder` with an `install.txt` the reference player reads."""
-    from . import amiga_lha, amiga_whdload
+    from . import amiga_media, amiga_whdload
     blob = source.data()
     install = amiga_whdload.install(blob, choose=source.slave_path)
     if folder.exists():
         shutil.rmtree(folder)
     (folder / 'files').mkdir(parents=True)
-    slave = amiga_lha.extract(blob, next(m for m in amiga_lha.members(blob) if m.name == install.slave_path))
+    slave = amiga_media.extract(blob, next(m for m in amiga_media.members(blob) if m.name == install.slave_path))
     (folder / 'game.slave').write_bytes(slave)
     custom = amiga_whdload.custom_options(blob, install)
     lines = ['slave game.slave', f'ntsc {int(ntsc_install(source))}', *([f'model {model.number}'] if model is not A500 else []),
@@ -340,7 +340,7 @@ def extract_install(source, folder: Path, model: Model = A500) -> dict:
     for n, (name, member) in enumerate(sorted(install.files.items())):
         if '\t' in name or '\n' in name:
             raise ConversionError(f'Amiga: an install file name the player cannot carry: {name!r}.')
-        data = amiga_lha.extract(blob, member)
+        data = amiga_media.extract(blob, member)
         stored = f'files/{n:05d}.bin'
         (folder / stored).write_bytes(data)
         names[name] = stored
@@ -352,11 +352,11 @@ def extract_install(source, folder: Path, model: Model = A500) -> dict:
 def recovery_record(source, extracted: dict, folder: Path) -> dict:
     """What a later reconversion needs to take the install back from the exported game without its archive (rom_from_export):
     each file the game holds by name and SHA-256, the data folder, and the icon's ToolTypes the conversion reads (no game byte)."""
-    from . import amiga_lha, amiga_whdload
+    from . import amiga_media, amiga_whdload
     blob, install = source.data(), extracted['install']
-    icon = amiga_whdload.slave_icon(amiga_lha.members(blob), install.slave_path)
+    icon = amiga_whdload.slave_icon(amiga_media.members(blob), install.slave_path)
     tooltypes = [] if icon is None else [
-        text for text in amiga_whdload.icon_strings(amiga_lha.extract(blob, icon))
+        text for text in amiga_whdload.icon_strings(amiga_media.extract(blob, icon))
         if amiga_whdload._CUSTOM.match(text.strip()) or amiga_whdload._DATA_TOOLTYPE.match(text.strip())]
     return {'slave': [install.slave_path, hashlib.sha256(extracted['slave']).hexdigest()], 'data_dir': install.data_dir,
             'files': [[name, hashlib.sha256((folder / stored).read_bytes()).hexdigest()] for name, stored in sorted(extracted['files'].items())],

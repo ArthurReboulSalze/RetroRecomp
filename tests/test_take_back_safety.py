@@ -125,7 +125,7 @@ class Failures(unittest.TestCase):
                                deferred_reconversions=[], log_tr=lambda *arguments, **values: None)
         host.lookup_thread = lambda work: work()
         host.saved_rom_folder = lambda system: ''
-        for name in ('next_original', 'locate_missing', 'end_lookup', 'ask_original'):
+        for name in ('next_original', 'locate_missing', 'end_lookup', 'start_deferred', 'ask_original'):
             setattr(host, name, getattr(GamesServices, name).__get__(host))
         host.ask_original(self.game(), 'Could not rebuild Alpha from its game: choose its original.')
         host.ask_original(Game(str(self.exe), 'sys16', 'c' * 64, 'Beta', str(self.report)), 'Beta: the same.')

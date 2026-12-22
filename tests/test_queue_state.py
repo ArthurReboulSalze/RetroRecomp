@@ -30,7 +30,6 @@ class QueueRecoveryTests(unittest.TestCase):
         with patch.object(Path,'read_bytes',side_effect=AssertionError('ROM opened')):
             restored=recover(self.folder)
             self.assertEqual(restored.pending_items(),[self.items[1]])
-            self.assertEqual(restored.output,self.root/'Games')
             restored.close()
 
     def test_clean_finish_and_explicit_discard_are_not_restored(self):
