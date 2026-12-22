@@ -89,6 +89,7 @@ static struct {
    char commit_path[PATH_CAP];      /* the host's own disk-writes file */
    uint8_t *boot, *scratch;         /* in a match: the machine after its first frame (a restart goes back to it) and room to compose the restart */
    size_t boot_size, capacity;
+   int rate; unsigned rate_held;    /* the picture rate of the last live frame, and for how many frames it has held */
 } sa;
 
 static unsigned s_joystick_bits(uint16_t pad) {
@@ -188,6 +189,20 @@ static size_t s_audio(int16_t *pcm, size_t capacity) {
    return n;
 }
 
+/* The kit paces the game, and decides Sync to display, by frame_seconds, which it reads at every frame. The machine's rate is
+ * not known when the game opens: Hatari comes out of its reset at 60 Hz and the TOS of a PAL machine sets 50 Hz three frames
+ * later (and a game may switch at any time). The rate is taken once it has held S_RATE_HELD frames, so that neither the reset
+ * nor a frame or two at another rate moves the pace. Read once before the first frame, as before 1.15.7, it stayed at 60 Hz
+ * for the whole game: on a 60 Hz screen a 50 Hz game was locked to it, 20 % too fast, and its sound piled up in the queue
+ * (tools/atarist_display_rate_check.py). */
+#define S_RATE_HELD 10u
+static void s_follow_rate(void) {
+   const int rate = rr_st_refresh_rate(session);
+   sa.rate_held = rate == sa.rate ? sa.rate_held + 1 : 1;
+   sa.rate = rate;
+   if (sa.rate_held == S_RATE_HELD && rate > 0) ((RrhkMachine *)rrhk_adapter())->frame_seconds = 1.0 / (double)rate;
+}
+
 static bool s_run_frame(uint16_t p1, uint16_t p2) {
    size_t got;
    int w, h, stride;
@@ -198,6 +213,7 @@ static bool s_run_frame(uint16_t p1, uint16_t p2) {
    s_disks();
    if (rr_st_frame(session) != 0) { fail(rr_st_error(session)); return false; }
    frame_number++;
+   if (!rrhk_session_silent()) s_follow_rate();      /* a frame run again after a correction is no new frame */
    if (sa.boot && !sa.boot_size && rrhk_session_active()) sa.boot_size = rr_st_snapshot_save(session, sa.boot, sa.capacity);      /* the first frame of a match: what a restart goes back to */
    if (!sa.effects_off) writes_tick(false);
    rr_st_picture(session, &w, &h, &stride);
@@ -349,7 +365,7 @@ const RrhkMachine *rrhk_adapter(void) {
       machine.actions = s_actions; machine.action_count = S_ACTIONS;
       machine.up = S_UP; machine.down = S_DOWN; machine.left = S_LEFT; machine.right = S_RIGHT; machine.start = S_START;
       machine.max_width = RR_ST_PICTURE_MAX_WIDTH; machine.max_height = RR_ST_PICTURE_MAX_HEIGHT;
-      machine.frame_seconds = 1.0 / 50.0;
+      machine.frame_seconds = 1.0 / 50.0;          /* until s_follow_rate knows the machine's */
       machine.audio_model = RRHK_AUDIO_QUEUE; machine.audio_rate = 44100; machine.audio_chunked = true;
       machine.video_section = L"AtariST"; machine.autofire_section = L"AtariST"; machine.indexed_bindings = true;
       machine.machine_fkeys = 10;
@@ -378,7 +394,6 @@ const RrhkMachine *rrhk_adapter(void) {
 /* The windowed game: the kit runs the loop and calls s_run_frame for each guest frame. */
 static int player_run_windowed(const char *title) {
    RrhkMachine *machine = (RrhkMachine *)rrhk_adapter();
-   machine->frame_seconds = 1.0 / (double)(rr_st_refresh_rate(session) > 0 ? rr_st_refresh_rate(session) : 50);
    machine->audio_rate = rr_st_audio_rate(session);
    ca.windowed = true;
    return rrhk_main(machine, title, 2);

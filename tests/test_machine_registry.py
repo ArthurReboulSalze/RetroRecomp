@@ -138,6 +138,14 @@ DECLINED = {
 # also no random pad routes (the games are played with the pointer) and no library record to summarise (nothing is learned).
 DECLINED['random_routes'] |= {'scummvm'}
 DECLINED['memory_view'] |= {'scummvm'}
+# What a machine may leave out only while no installation offers it (registry.in_development). The day it opens, these lines no longer count and the registry asks
+# again: join the registry then, or decline it above with the reason. Mitchell's board: its routes are the scripted ones of the Konami boards (konami_routes), its
+# dials turned by left and right, and no summary reads what the shared arcade loop keeps of its runs yet.
+WHILE_IN_DEVELOPMENT = {'mitchell': ('random_routes', 'memory_view')}
+for _profile in ALL_PROFILES:
+    if in_development(_profile):
+        for _name in WHILE_IN_DEVELOPMENT.get(_profile.id, ()):
+            DECLINED[_name] |= {_profile.id}
 
 QUALIFICATION_CELLS = set('YPN?-')
 
@@ -212,6 +220,19 @@ def core_problems(profile: SystemProfile) -> list[str]:
         if core is not first and not core.backend and stamp_inputs.unit_owner(profile.id, core.id) not in owned:
             add(f'cores: {core.id} owns no input in stamp_inputs.INPUTS and names no backend of the machine\'s build '
                 '(its unit would be the primary core again)')
+        if core.converter:
+            if core is first or core.backend:
+                add(f'cores: {core.id}: the primary core and a mode of the machine\'s build take the machine\'s converter')
+            module = core.converter.partition(':')[0]
+            if stamp_inputs.unit_owner(profile.id, core.id) not in {
+                    owner for owners, names in stamp_inputs.INPUTS.items() if module in names
+                    for owner in (owners if isinstance(owners, tuple) else (owners,))}:
+                add(f'cores: {core.id}: its converter {module} is not an input of its own unit')
+            try:
+                if not callable(machine_cores.converter(core, profile)):
+                    add(f'cores: {core.id}: {core.converter} is not a function')
+            except (ImportError, AttributeError, ValueError):
+                add(f'cores: {core.id}: {core.converter} is not \'module:function\'')
     backends = [core.backend for core in declared]
     if any(backends) and (not all(backends) or len(set(backends)) != len(backends)):
         add('cores: the cores of one build each name their own backend, all of them or none')
@@ -443,6 +464,8 @@ class RegistryTests(unittest.TestCase):
         ids = set(system_ids())
         for registry, declined in DECLINED.items():
             self.assertLessEqual(declined, ids, registry)
+        self.assertEqual({profile.id for profile in ALL_PROFILES if profile.id in WHILE_IN_DEVELOPMENT and in_development(profile)}, set(WHILE_IN_DEVELOPMENT),
+                         'the machine has opened: settle what it left out, then take it off WHILE_IN_DEVELOPMENT')
         self.assertTrue(DECLINED['random_routes'].isdisjoint(random_routes.CONSOLES))
         self.assertTrue(DECLINED['artwork'].isdisjoint(artwork.REPOSITORIES))
         # A machine waiting for its feedback kind records nothing and is still experimental.

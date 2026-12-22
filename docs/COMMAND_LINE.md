@@ -170,7 +170,8 @@ Writes one bundle to attach to a bug report (default `datas/doctor/retro-recomp-
 distribution, the dependency check of the window, the toolchain, each `.deps` pin against its checkout, free disk, total and free memory, the
 core budget's view (conversions running, share, compile jobs, and what "Automatic" and the maximum mean on this PC), the local path base
 (`shared_base`: `version`; `store`, which is `copy` for the program's own copy read in place, `archive` for a complete base kept as downloaded, or `files`
-for one a release before 1.15.0 unpacked; `files` and `bytes` in `datas/knowledge/base`; `copy_version`) and the newest `N` (default 5) logs: the converter's own, the games', the conversions', the shared-source setup log, and the last
+for one a release before 1.15.0 unpacked; `files` and `bytes` in `datas/knowledge/base`; `copy_version`; `missing`, how many entries the base in use names and
+no longer finds) and the newest `N` (default 5) logs: the converter's own, the games', the conversions', the shared-source setup log, and the last
 batch record. **It redacts** the user name and the computer's name, the home folder and every absolute path (`<app>`, `<games>`,
 `<datas>`, `<home>`, `<path>`), e-mail addresses, the account token and IP addresses; `doctor.json` lists what was redacted. It
 reads no ROM, save, cover or account file and makes no network call. The exit code is 3 when the dependencies are not ready.
@@ -180,7 +181,7 @@ reads no ROM, save, cover or account file and makes no network call. The exit co
 
 | Code | Name | Meaning |
 |---|---|---|
-| 0 | `ok` | Done. |
+| 0 | `ok` | Done. Also when a core in development measured the game and made none ([below](#a-game-measured-and-not-made)). |
 | 1 | `failed` | Anything unexpected (a file that cannot be written). |
 | 2 | `usage` | A wrong or missing option, or an empty path (a quoting mistake never scans the current folder). |
 | 3 | `missing_dependency` | A compiler, a build tool or a pinned source is missing: run `setup`, or install what is named. |
@@ -191,6 +192,13 @@ reads no ROM, save, cover or account file and makes no network call. The exit co
 
 `play` returns the game's own code (124 after `--timeout`). Before this page, `batch` and a failed `convert` returned 1 for every
 failure; scripts that test for 1 should test for non-zero.
+
+### A game measured and not made
+
+A core in development, offered in no installation, can build and measure a game without publishing one. That is neither a success nor a
+failure: `convert` and `batch` say its sentence and return 0, the game's `status` is `measured` with that sentence in `message` and no
+`executable`, the batch record counts it in `measured`, and nothing in the games folder changed. A script that needs the game reads
+`status`: `success` or `current`.
 
 ## JSON
 
@@ -228,7 +236,7 @@ results (one game: its result, as before).
 | Batch record | `<output>/datas/Retro-Recomp-batch.json` |
 | Game logs | `datas/logs/games/` |
 | Conversion logs | `datas/logs/conversions/` |
-| What the window's helper printed, and the failures nobody was told about (place, short trace) | `datas/logs/bridge.log` |
+| What the window's helper printed, the failures nobody was told about (place, short trace), and where the time of each game's start from the window went (`[game start]`) | `datas/logs/bridge.log` |
 | Doctor bundles | `datas/doctor/` |
 | A game's saves, settings and profile | `datas/` beside the game's own executable; profiles in `datas/profiles/<name>.ini` |
 | Covers kept per game | `datas/game-cards/<machine>/<identity>/` |

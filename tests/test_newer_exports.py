@@ -204,6 +204,7 @@ class Collection(Scratch):
         window = SimpleNamespace(chosen_games=lambda keys: [ours, self.game], games_running=False, line=None, saved={},
                                  game_running=lambda game: False, tr=lambda key, **values: tr(key, 'fr', **values),
                                  compiled_inventory=SimpleNamespace(roots=[str(self.games)]), delete_plans=['stale'])
+        window.output_folders = lambda: holder.output_folders(window)
         with patch('retrorecomp.ui_bridge.conversion_preferences', return_value={}), \
                 patch.object(ui_bridge_games, 'default_roots', return_value=[]):
             with self.assertRaises(ValueError) as said:

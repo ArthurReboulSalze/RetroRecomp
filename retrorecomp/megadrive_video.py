@@ -12,7 +12,7 @@ Table bases: in 40 columns the window's table lies on 4 KiB and the sprite table
 2 KiB: the chip ignores the lower bits of registers 3 and 5 (MAME's 315-5313 and Genesis Plus GX agree). The pinned VDP
 kept one more bit of each: Rolling Thunder 2 writes $36 in register 3, so its status bar was read $800 too high.
 """
-from .gun16_runtime import replace
+from .pinned_text import replace
 
 
 SPRITE_OPERATOR = {

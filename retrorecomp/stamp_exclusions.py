@@ -60,8 +60,29 @@ NOT_INPUTS = (
     'licenses/m68k-recomp-core-atari-st-permission.md',
     # The notice of four rules of the CD-i's converter: embedded in no game.
     'licenses/m68k-recomp-core-scc68070.md',
+    # The PlayStation's core in development (psxr_engine.py): no game embeds it yet.
+    'licenses/psxrecomp.md',
     # tools/cdi_translate_selftest.py: the checking build of the CD-i's translated regions, never in a game.
     'native/cdi_machine/cdi_regions_check.inc', 'native/cdi_translate_checks.inc',
+    # The older harnesses of tools/megadrive_*_selftest.py, neogeo_*_selftest.py, gameboy_*_selftest.py and gg_ext_selftest.py, game inputs until 1.15.7:
+    # no game build compiles them and no converter module names them, so a stronger self-test moves no stamp and no quick-state key.
+    # Mega Drive and 32X:
+    'native/md_audio_bridge_checks.c', 'native/md_audio_mix_checks.c', 'native/md_boundary_checks.c', 'native/md_bus_checks.c',
+    'native/md_cart_checks.c', 'native/md_cycle_checks.c', 'native/md_dma_checks.c', 'native/md_eeprom_checks.c', 'native/md_exception_checks.c',
+    'native/md_fifo_checks.c', 'native/md_mapper_checks.c', 'native/md_native_checks.c', 'native/md_prefetch_checks.c',
+    'native/md_prefetch_plan_checks.c', 'native/md_raster_checks.c', 'native/md_read_checks.c', 'native/md_sram_checks.c',
+    'native/md_timing_checks.c', 'native/md_vdp_batch_checks.c', 'native/md_video_checks.c', 'native/md_z80_checks.c',
+    'native/md_z80_resume_checks.c',
+    # Neo Geo:
+    'native/neogeo_board_checks.c', 'native/neogeo_controls_checks.c', 'native/neogeo_fixmask_checks.c', 'native/neogeo_lspc_checks.c',
+    'native/neogeo_m68000_checks.c', 'native/neogeo_persistence_checks.c', 'native/neogeo_sound_checks.c', 'native/neogeo_timer_checks.c',
+    'native/neogeo_ym_checks.c', 'native/neogeo_z80_checks.c',
+    # Game Boy and Game Boy Color (gb_state_compare.h is included by two of them only):
+    'native/gb_audio_checks.c', 'native/gb_boundary_checks.c', 'native/gb_halt_checks.c', 'native/gb_link_checks.c', 'native/gb_machine_checks.c',
+    'native/gb_ppu_span_checks.c', 'native/gb_ram_checks.c', 'native/gb_tick_checks.c', 'native/gb_wisdom_checks.c', 'native/gb_latency_checks.cpp',
+    'native/gbc_hardware_checks.c', 'native/gbc_link_checks.c', 'native/gb_state_compare.h',
+    # Game Gear:
+    'native/gg_ext_checks.c',
     # Developer harnesses (tools/cps1_vector_selftest.py, tools/cps1_z80_vector_selftest.py, tools/neogeo_vector_selftest.py,
     # tools/neogeo_z80_vector_selftest.py, tools/cps1_kabuki_selftest.py, tools/cps1_eeprom_selftest.py, tools/cps1_qsound_selftest.py,
     # tools/cps1_persistence_selftest.py, tools/x68000_vector_selftest.py, tools/gameboy_sm83_vector_selftest.py, tools/pce_huc6280_vector_selftest.py, tools/pce_huc6280_native_vector_selftest.py): never built
@@ -108,6 +129,7 @@ NOT_INPUTS = (
     'native/konami_machine/konami_probe.c',         # tools/konami_mame_compare.py: the board without a window, never in a game
     'native/konami_machine/konami_chip_checks.c',   # tools/konami_chips_selftest.py: the Konami chips on authored data, never in a game
     'native/gx400_machine/gx400_chip_checks.c',     # tools/gx400_chips_selftest.py: the VLM5030 and the picture of the GX400 boards on authored data, never in a game
+    'native/mitchell_machine/mitchell_board_checks.c',   # tools/mitchell_board_selftest.py: Mitchell's board on authored data, never in a game
     # The SH-2 chain's self-test (tools/sh2_chain_selftest.py): the checks and the decoder dump, never in a game
     'native/sh2_chain/sh2_chain_checks.c',
     'native/sh2_chain/sh2_decode_dump.c',

@@ -320,12 +320,34 @@ pub fn open_folder(folder: &Path) {
     }
 }
 
-/// Run the system's opener (`opener`, else open on macOS and xdg-open elsewhere) on `target`, waited for on a thread.
-/// Never under the tests or an offscreen preview.
-fn open_with_system(opener: &[&str], target: &std::ffi::OsStr) {
-    if cfg!(test) || std::env::var_os("RETRO_RECOMP_PREVIEW").is_some() {
+/// Show a file in the system's file manager: on Windows its folder opens with the file selected; elsewhere, and when the file is no
+/// longer there, the folder alone (no file manager of Linux takes a file on its command line the same way as the others).
+pub fn show_file(file: &Path) {
+    #[cfg(windows)]
+    if file.is_file() {
+        use std::os::windows::process::CommandExt;
+        let mut command = tool(&["explorer"]);
+        command.raw_arg(select_argument(file));
+        start(command);
         return;
     }
+    if let Some(folder) = file.parent() {
+        open_folder(folder);
+    }
+}
+
+/// Explorer's own form of it: the quotes around the path alone, never around the whole argument (a comma or a space in a name). The
+/// path is made absolute, its links and mapped drives left as they are.
+#[cfg(windows)]
+fn select_argument(file: &Path) -> std::ffi::OsString {
+    let mut argument = std::ffi::OsString::from("/select,\"");
+    argument.push(std::path::absolute(file).unwrap_or_else(|_| file.to_path_buf()));
+    argument.push("\"");
+    argument
+}
+
+/// Run the system's opener (`opener`, else open on macOS and xdg-open elsewhere) on `target`, waited for on a thread.
+fn open_with_system(opener: &[&str], target: &std::ffi::OsStr) {
     let opener: &[&str] = if !opener.is_empty() {
         opener
     } else if cfg!(target_os = "macos") {
@@ -334,7 +356,16 @@ fn open_with_system(opener: &[&str], target: &std::ffi::OsStr) {
         &["xdg-open"]
     };
     let mut command = tool(opener);
-    command.arg(target).stdin(Stdio::null()).stdout(Stdio::null());
+    command.arg(target);
+    start(command);
+}
+
+/// Start what opens a window of the system's. Never under the tests or an offscreen preview.
+fn start(mut command: Command) {
+    if cfg!(test) || std::env::var_os("RETRO_RECOMP_PREVIEW").is_some() {
+        return;
+    }
+    command.stdin(Stdio::null()).stdout(Stdio::null());
     // waited for on a thread, so the opener never stays behind as a zombie
     let _ = std::thread::Builder::new().name("open-page".into()).spawn(move || {
         if let Ok(mut child) = command.spawn() {
@@ -422,6 +453,15 @@ fn clipboard_set(text: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(windows)]
+    #[test]
+    fn explorer_is_asked_to_select_the_file_whatever_its_name() {
+        let asked = |file: &str| select_argument(Path::new(file)).into_string().unwrap();
+        assert_eq!(asked(r"D:\ROMs\Sega, Mega Drive\Sonic & Knuckles (W).md"), r#"/select,"D:\ROMs\Sega, Mega Drive\Sonic & Knuckles (W).md""#);
+        assert_eq!(asked(r"\\nas\roms\é.sms"), r#"/select,"\\nas\roms\é.sms""#);
+        assert_eq!(asked("D:/ROMs/a.sms"), r#"/select,"D:\ROMs\a.sms""#, "Explorer takes no forward slash");
+    }
 
     fn scratch(name: &str) -> PathBuf {
         let folder = std::env::temp_dir().join(format!("retro-recomp-local-{name}-{}", std::process::id()));

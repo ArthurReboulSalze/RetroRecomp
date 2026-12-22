@@ -11,8 +11,8 @@ load reaches at that frame is embedded, and a run of the delivered copy from it 
 The reference is Peddle, the core's interpreter, on both CPUs, every instruction counted. The exported game runs the 6510 on generated code
 (retrorecomp/c64_cpu_forms.py) and its frames must equal the reference's: that is the gate. What the report counts as native is smaller than what the
 generated code runs (retrorecomp/c64_shapes.py): the addresses and opcodes the main route taught, and what a walk through the code it left in memory reached,
-counted apart from the instructions of a program the table did not see. The drive's 6502 stays on Peddle, counted apart. Nothing is claimed beyond the
-bounded routes: the hardware fidelity is VirtualC64's, unmeasured here, and the routes are scripts, not play.
+counted apart from the instructions of a program the table did not see. So with the drive's own 6502 (retrorecomp/c64_drive_forms.py), counted apart: the
+code a game sends it, its DOS ROM on a line of its own. The counters of both must add up to what the reference ran. Nothing is claimed beyond the bounded routes: the hardware fidelity is VirtualC64's, unmeasured here, and the routes are scripts, not play.
 """
 from __future__ import annotations
 
@@ -46,6 +46,7 @@ PLAY_FRAMES = 6000
 MAX_ROUTE_FRAMES = 30000
 STARTED_FRAMES = 1500                # how long the copy started after the load is compared with the reference
 ROUTE_PEAK_MB = 160
+PEDDLE = ('--peddle-cpu', '--peddle-drive')         # a reference run: both processors on the core's own interpreter
 LIVENESS_FIELDS = {'frames': 'frames', 'distinct_pictures': 'distinct_pictures', 'distinct_audio_blocks': 'distinct_sound_blocks',
                    'distinct_ram_states': 'distinct_ram_states', 'distinct_program_counters': 'distinct_program_counters',
                    'picture_changes': 'picture_changes', 'last_picture_change_frame': 'last_picture_change_frame'}
@@ -60,7 +61,8 @@ HARDWARE_DEVICES = (
 OTHER_DEVICES = (
     {'id': 'cia_6526', 'mode': 'emulated', 'by': 'VirtualC64 (Components/CIA)', 'what': 'both CIAs: timers, interrupts, the keyboard and the joysticks'},
     {'id': 'drive_1541', 'mode': 'emulated', 'by': 'VirtualC64 (Peripherals/Drive)',
-     'what': "the whole drive: its own 6502 on the player's drive ROM, its VIAs and the disk as the head reads it (GCR bits)"})
+     'what': "the drive's VIAs and the disk as the head reads it (GCR bits); its own 6502 runs the player's drive ROM on generated code and is counted as a "
+             'processor (cpus, sub)'})
 
 
 def route_workers(count: int) -> int:
@@ -94,18 +96,67 @@ def replay(binary: Path, folder: Path, frames: int, events: Path, *, game=(), ex
     return report
 
 
+def native_share(native: int, total: int) -> float | None:
+    """A share for a reader, None when there was nothing to run: never shown as 100 while one instruction is outside it."""
+    if not total:
+        return None
+    return 100.0 if native == total else min(round(100.0 * native / total, 2), 99.99)
+
+
 def route_counts(result: dict, taught: bool) -> dict:
     """What one run of the exported game says of its 6510, by the table of shapes. The game's native share leaves out the KERNAL and BASIC, which run at fifty
-    hertz whatever the game is, and counts a program the table does not hold (`native_reused`, or an address it never saw) against it."""
+    hertz whatever the game is. `main_interpreted_opcodes` is the fallback of the common report: what the interpreter ran and what the generated code ran without
+    the table knowing it (`fast_interpreted_opcodes`, an address it never saw; `native_reused`, another program); each is beside it on its own."""
     native = result['native_observed'] + result['native_swept']
     others = result['native_reused'] + result['fast_interpreted'] + result['interpreted']
     total = native + others
-    return {'native_entries': native, 'native_observed': result['native_observed'], 'native_swept': result['native_swept'], 'native_reused': result['native_reused'],
-            'rom_native': result['rom_native'], 'rom_interpreted': result['rom_interpreted'], 'peddle_interrupt_entries': result['peddle_entries'],
+    return {'native_entries': native, 'main_interpreted_opcodes': others, 'native_observed': result['native_observed'], 'native_swept': result['native_swept'],
+            'native_reused': result['native_reused'],
+            'rom_native': result['rom_native'], 'rom_interpreted': result['rom_interpreted'], 'interrupt_entries': result['native_entries'],
+            'peddle_interrupt_entries': result['peddle_entries'],
             'peddle_flagged_instructions': result['peddle_flagged'], 'peddle_opcodes': result['peddle_opcodes'], 'fast_interpreted_opcodes': result['fast_interpreted'],
             'interpreted_opcodes': result['interpreted'], 'translated': native + result['native_reused'] + result['rom_native'], 'peddle_specialised': 0,
-            'game_instructions': total, 'native_percent': round(100.0 * native / total, 2) if total else 0.0,
-            'interpreter_percent': round(100.0 * (1 - native / total), 2) if total else 100.0, 'taught_the_table': taught}
+            **drive_counts(result), 'game_instructions': total, 'native_percent': native_share(native, total) or 0.0,
+            'interpreter_percent': round(100.0 * others / total, 6) if total else 100.0, 'taught_the_table': taught}
+
+
+def drive_counts(result: dict) -> dict:
+    """The same of the disk drive's own 6502, by its own table, by the same rule: the figures are those of the code the game sends to the drive, and the drive's
+    DOS ROM is apart (`drive_rom_native`, `drive_rom_unlisted`), in none of them. `sub_*` are the names the common report reads for a second processor. A game
+    that sends no code to the drive has 0 and 0 there, and no share (`drive_native_percent` None)."""
+    native = result['drive_observed'] + result['drive_swept']
+    others = result['drive_reused'] + result['drive_ram_unlisted'] + result['drive_interpreted']
+    return {'sub_native_entries': native, 'sub_interpreted_opcodes': others, 'drive_game_instructions': native + others,
+            'drive_native_percent': native_share(native, native + others), 'drive_native_reused': result['drive_reused'],
+            'drive_unlisted': result['drive_ram_unlisted'], 'drive_interpreted_opcodes': result['drive_interpreted'],
+            'drive_rom_native': result['drive_rom_native'], 'drive_rom_unlisted': result['drive_rom_unlisted'], 'drive_interrupt_entries': result['drive_entries']}
+
+
+# Every instruction and every interrupt entry of a run is in one of these, and in one only (`interpreted` holds the entries and the instructions left to Peddle).
+MAIN_COUNTERS = ('native_observed', 'native_swept', 'native_reused', 'fast_interpreted', 'rom_native', 'rom_interpreted', 'native_entries', 'interpreted')
+DRIVE_COUNTERS = ('drive_observed', 'drive_swept', 'drive_reused', 'drive_ram_unlisted', 'drive_rom_native', 'drive_rom_unlisted', 'drive_entries', 'drive_interpreted')
+
+
+def require_whole_counts(route: str, result: dict, reference: dict) -> None:
+    """The counters of a run add up to what the reference, all of it on the interpreter, ran on the same route, for both processors: nothing is counted twice,
+    and nothing that ran is missing from the report."""
+    for processor, counters, total in (('6510', MAIN_COUNTERS, 'interpreted'), ("drive's 6502", DRIVE_COUNTERS, 'drive_interpreted')):
+        counted = sum(result[name] for name in counters)
+        if counted != reference[total]:
+            raise ConversionError(f'Commodore 64 {route}: the counters of the {processor} hold {counted} instructions, the reference ran {reference[total]}; '
+                                  'existing export preserved.')
+    for name in ('jams', 'drive_jams'):
+        if result[name] != reference[name]:
+            raise ConversionError(f'Commodore 64 {route}: {result[name]} JAM opcodes ({name}), the reference ran {reference[name]}; existing export preserved.')
+
+
+def drive_text(row: dict) -> str:
+    """What the report says of the drive's own processor on one route."""
+    rom = f"its DOS ROM is counted apart ({row['drive_rom_native']} instructions on generated code)"
+    if not row['drive_game_instructions']:
+        return f"the drive's own 6502 runs on generated code too; this game sends it no code of its own on that route, so there is no native share to give, and {rom}"
+    return (f"the drive's own 6502 runs on generated code too and is counted apart, by the same rule on its own table: {row['drive_native_percent']} % of the "
+            f"{row['drive_game_instructions']} instructions of the code the game sends it on that route, {row['drive_interpreted_opcodes']} on Peddle; {rom}")
 
 
 def trace_rows(path: Path):
@@ -192,7 +243,7 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
         nothing.write_text('', encoding='ascii')
         with timings.phase('reference_runs'):
             loading = replay(reference_player, checks / 'loading', LOAD_FRAMES, nothing, game=game,
-                             extra=['--peddle-cpu', '--started-state', checks / 'loading' / 'started.bin'])
+                             extra=[*PEDDLE, '--started-state', checks / 'loading' / 'started.bin'])
         began = loading['started_frame']
         if not began:
             raise ConversionError(f'Commodore 64: {source.start.command} started nothing in {LOAD_FRAMES} frames. The command a player types can be given in a file '
@@ -210,7 +261,7 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
         def reference_run(route):
             # The reference is Peddle's, every route. The main one teaches the table of shapes on the way (it changes nothing the machine does).
             teach = ['--record-shapes', shapes_file] if route[0] == 'main' else []
-            return replay(reference_player, checks / f'reference-{route[0]}', route[1], scripts[route[0]], game=game, extra=['--peddle-cpu', *teach])
+            return replay(reference_player, checks / f'reference-{route[0]}', route[1], scripts[route[0]], game=game, extra=[*PEDDLE, *teach])
         with timings.phase('reference_runs'):
             expected = dict(zip((name for name, _ in routes), replay_routes(routes, reference_run, workers=route_workers(len(routes)))))
         from .artwork import prepare_icon
@@ -222,7 +273,7 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
             raise ConversionError('Commodore 64: the main route made no table of shapes.')
         shapes_bytes = shapes_file.read_bytes()
         try:
-            shapes = c64_shapes.summary(shapes_bytes)
+            shapes, drive_shapes = map(c64_shapes.summary, c64_shapes.split(shapes_bytes))
         except ValueError as error:
             raise ConversionError(f'Commodore 64: {error}.') from None
         metadata = payload(payload_dir, source, disks, rom_files, title, standard, checks / 'loading' / 'started.bin', shapes_file)
@@ -287,11 +338,12 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
             raise ConversionError('Commodore 64: the game started after its load does not go on as the one that loads; existing export preserved.')
         rows = []
         for (name, count), result in zip(routes, results):
+            require_whole_counts(name, result, expected[name])
             trace = checks / 'packed' / name / 'trace.tsv'
             rows.append({'route': name, 'frames': count, **route_counts(result, name == 'main'),
-                         'drive_interpreted_opcodes': result['drive_interpreted'], 'reference_match': True, 'packed_reference_match': True,
-                         'reference_interpreted_opcodes': expected[name]['interpreted'], 'trace_sha256': file_sha256(trace), **trace_digests(trace),
-                         'steps': len(scripts[name].read_text(encoding='ascii').splitlines()), 'script_sha256': file_sha256(scripts[name]), 'jams': result['jams'],
+                         'reference_match': True, 'packed_reference_match': True,
+                         'reference_interpreted_opcodes': expected[name]['interpreted'], 'drive_reference_interpreted_opcodes': expected[name]['drive_interpreted'], 'trace_sha256': file_sha256(trace), **trace_digests(trace),
+                         'steps': len(scripts[name].read_text(encoding='ascii').splitlines()), 'script_sha256': file_sha256(scripts[name]), 'jams': result['jams'], 'drive_jams': result['drive_jams'],
                          **({'state_saved_at': state_frame, 'state_restart_match': True} if name == 'main' else {})})
         sound_routes = [name for (name, _), result in zip(routes, results) if result['audible_frames']]
         profile = get_profile(SYSTEM)
@@ -300,8 +352,8 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
         headline_row = min(untaught, key=lambda row: row['native_percent']) if untaught else rows[0]
         native_text = (f"the 6510 runs on generated code, equal to Peddle's frame by frame on every route; it counts as native only where the table of shapes "
                        f"holds the address and the opcode: {headline_row['native_percent']} % of the game's instructions on the route « {headline_row['route']} » "
-                       f"({'a route that taught nothing' if untaught else 'the route that taught the table, so near 100 % by construction'}); the drive's 6502 runs on "
-                       "Peddle, every instruction counted (drive_interpreted_opcodes)")
+                       f"({'a route that taught nothing' if untaught else 'the route that taught the table, so near 100 % by construction'}); "
+                       + drive_text(headline_row))
         from .feedback import ingest
         feedback = ingest(SYSTEM, source.sha256, output, emit=emit)
         report = {
@@ -326,7 +378,7 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
                                   'scope': "fresh same-machine reference (the interpreted machine in the reference player): picture, sound, RAM, the drive's RAM and the "
                                            'CPU registers of every frame, on bounded joystick and keyboard scripts'},
             'native_coverage': native_text,
-            'native_shapes': {'table': shapes, 'sha256': hashlib.sha256(shapes_bytes).hexdigest(), 'taught_by': 'the main route, on Peddle (the reference)',
+            'native_shapes': {'table': shapes, 'drive_table': drive_shapes, 'sha256': hashlib.sha256(shapes_bytes).hexdigest(), 'taught_by': 'the main route, on Peddle (the reference)',
                               'headline_route': headline_row['route'], 'headline_native_percent': headline_row['native_percent'],
                               'means': c64_shapes.MEANS},
             'hardware_devices': [dict(entry, details=dict(entry['details'])) for entry in HARDWARE_DEVICES],

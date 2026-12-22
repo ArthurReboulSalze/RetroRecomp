@@ -14,7 +14,7 @@ spec.loader.exec_module(selftest)
 
 class VectorHeaderTests(unittest.TestCase):
     def test_every_fixture_makes_one_flat_image_without_conflicting_code(self):
-        expected = {'m68k-shifts': 834, 'md-prefetch': 2089 + 82, 'md-exceptions': 864}
+        expected = {'m68k-shifts': 834, 'md-prefetch': 2089 + 109, 'md-exceptions': 864}
         for name, count in expected.items():
             with self.subTest(fixture=name):
                 header, image, fixture = selftest.cases_header(name)

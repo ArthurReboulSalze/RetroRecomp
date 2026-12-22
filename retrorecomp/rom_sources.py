@@ -402,15 +402,30 @@ def rom_folders(preferences):
     return result
 
 
+def real_place(path) -> str:
+    """Where a path really is once its links are followed: two paths of one folder have the same."""
+    return os.path.normcase(os.path.realpath(path))
+
+
 def walk_files(root, extensions, cancel=None) -> list:
-    """The files of `root` and its folders with these suffixes: links, the front-ends' artwork folders and depths past 12
-    are left out, at most MAX_GAMES."""
+    """The files of `root` and its folders with these suffixes: the front-ends' artwork folders and depths past 12 are left out, at
+    most MAX_GAMES. A folder that is a link is entered like another, each real folder once, and never one that holds `root`."""
     root, files = Path(root), []
-    for base, dirs, names in os.walk(root, followlinks=False):
+    top = real_place(root)
+    places, seen = {root: top}, {top}
+
+    def new(path) -> bool:
+        place = real_place(path) if linked(path) else os.path.join(places[path.parent], os.path.normcase(path.name))
+        if place in seen or top.startswith(os.path.join(place, '')):
+            return False
+        places[path] = place
+        seen.add(place)
+        return True
+    for base, dirs, names in os.walk(root, followlinks=True):
         if (cancel is not None and cancel.is_set()) or len(files) >= MAX_GAMES:break
         folder = Path(base)
-        dirs[:] = [d for d in dirs if d.casefold() not in SKIP and not linked(folder/d)]
         if len(folder.relative_to(root).parts) >= 12:dirs[:] = []
+        dirs[:] = [d for d in dirs if d.casefold() not in SKIP and new(folder/d)]
         files.extend(folder/n for n in names if Path(n).suffix.casefold() in extensions)
     return files[:MAX_GAMES]
 
@@ -422,8 +437,7 @@ def search_folders(preferences, system) -> list:
     folders = []
     saved = rom_folders(preferences).get(system)
     for folder in ([saved] if saved else []) + mapped_folders(preferences, system):
-        if folder.is_dir() and all(os.path.normcase(os.path.abspath(folder)) != os.path.normcase(os.path.abspath(other))
-                                   for other in folders):
+        if folder.is_dir() and all(real_place(folder) != real_place(other) for other in folders):
             folders.append(folder)
     return folders
 

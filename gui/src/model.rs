@@ -176,7 +176,7 @@ impl Row {
         let status = result.get("status").str();
         let mut key = match status {
             "success" => "created",
-            "error" | "stopped" | "duplicate" | "unrecognized" | "skipped" | "existing" | "current" => status,
+            "error" | "stopped" | "duplicate" | "unrecognized" | "skipped" | "existing" | "current" | "measured" => status,
             _ => "error",
         };
         if status == "success" && result.get("conversion_stage").str() == "experimental" {
@@ -729,6 +729,11 @@ mod tests {
         assert_eq!(Row::status_of(&result), "created_look");
         let result = Json::parse(r#"{"status":"success","pending_install":true}"#).unwrap();
         assert_eq!(Row::status_of(&result), "pending_install");
+        // a core in development measured the game and made none: neither red nor green
+        let mut game = row("a", "alpha", 1);
+        game.result = Json::parse(r#"{"status":"measured","message":"Nothing was published."}"#).unwrap();
+        assert_eq!(Row::status_of(&game.result), "measured");
+        assert!(game.tint() == Tint::Normal);
         assert_eq!(short_error("\n  boom: a long line\nsecond", 8), "boom: a…");
     }
 }

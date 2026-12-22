@@ -42,7 +42,7 @@ class SegaYBoardProfile(SystemProfile):
     # The per-game generated files of the simulation identity: the steps of the three 68000 and the set's board description.
     simulation_sources = (SimulationSource('native/cpu*/steps/*.c'), SimulationSource('native/board/board.txt'))
     # The shared 68000 and Z80 pieces of the new arcade boards and the groups they read; nothing of them is edited for this machine.
-    stamp_groups = ('arcade_player', 'z80_boards', 'm68000_boards', 'megadrive_codegen', 'megadrive_z80', 'conversion_gates', 'neogeo_codegen', 'neogeo_build', 'musashi_fixes',
+    stamp_groups = ('arcade_player', 'z80_boards', 'm68000_boards', 'megadrive_z80', 'conversion_gates', 'neogeo_codegen', 'neogeo_build', 'musashi_fixes',
                     'm68000_state_rules', 'md_prefetch')
     # Code in RAM is not expected; the shape holds it if a game has some. Not shared.
     path_spec = PathSpec(order=34, sections=(('m68k', 'yboard'),),

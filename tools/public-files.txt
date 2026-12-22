@@ -86,6 +86,7 @@ assets/locales/it.json
 assets/locales/ja.json
 assets/locales/ru.json
 assets/locales/zh.json
+assets/mitchell-catalogue.json
 assets/neogeo-catalogue.json
 assets/release-stamps.json
 assets/rom-folders.json
@@ -156,6 +157,7 @@ docs/MEGADRIVE_MAPPERS.md
 docs/MEGADRIVE_PREFETCH.md
 docs/MEGADRIVE_VIDEO.md
 docs/MEGADRIVE_Z80_TIMING.md
+docs/MITCHELL.md
 docs/MSX.md
 docs/MULTIPLAYER.md
 docs/NEOGEO.md
@@ -203,9 +205,11 @@ gui/src/account_app.rs
 gui/src/app.rs
 gui/src/band.rs
 gui/src/band_motion.rs
+gui/src/bars.rs
 gui/src/board.rs
 gui/src/bridge.rs
 gui/src/columns.rs
+gui/src/copies.rs
 gui/src/cover_cache.rs
 gui/src/covers.rs
 gui/src/credits.rs
@@ -306,10 +310,13 @@ licenses/llvm-mingw.md
 licenses/m68k-recomp-core-atari-st-permission.md
 licenses/m68k-recomp-core-scc68070.md
 licenses/misc-fixed.md
+licenses/mitchell.md
 licenses/mupen64plus-next.md
 licenses/musashi.md
 licenses/nesrecomp.md
 licenses/pcenginerecomp.md
+licenses/psxrecomp-game.md
+licenses/psxrecomp.md
 licenses/s32x-machine.md
 licenses/saturn-engine.md
 licenses/scummvm.md
@@ -780,6 +787,12 @@ native/megacd_machine/megacd_steps.c
 native/megacd_machine/megacd_z80.c
 native/megacd_machine/megacd_z80.h
 native/megacd_machine/retro_console16.h
+native/mitchell_machine/mitchell_arcade.c
+native/mitchell_machine/mitchell_board.c
+native/mitchell_machine/mitchell_board.h
+native/mitchell_machine/mitchell_board_checks.c
+native/mitchell_machine/mitchell_video.c
+native/mitchell_machine/mitchell_video.h
 native/msx_machine/emu2413/LICENSE
 native/msx_machine/emu2413/emu2413.c
 native/msx_machine/emu2413/emu2413.h
@@ -1241,6 +1254,8 @@ native/yboard_machine.c
 native/yboard_machine.h
 native/ym_opl/ym_opl.cpp
 native/ym_opl/ym_opl.h
+native/ym_opll/ym_opll.cpp
+native/ym_opll/ym_opll.h
 native/ym_opn/ym_opn.cpp
 native/ym_opn/ym_opn.h
 native/ym_opn_checks.cpp
@@ -1321,6 +1336,7 @@ retrorecomp/c64_conversion.py
 retrorecomp/c64_core.py
 retrorecomp/c64_cpu_forms.py
 retrorecomp/c64_disk.py
+retrorecomp/c64_drive_forms.py
 retrorecomp/c64_firmware.py
 retrorecomp/c64_routes.py
 retrorecomp/c64_shapes.py
@@ -1409,6 +1425,7 @@ retrorecomp/disc_unpack.py
 retrorecomp/disc_zip.py
 retrorecomp/earlier_exports.py
 retrorecomp/editions.py
+retrorecomp/engine_checkouts.py
 retrorecomp/export_identity.py
 retrorecomp/feedback.py
 retrorecomp/firmware_back.py
@@ -1489,6 +1506,7 @@ retrorecomp/linux_desktop.py
 retrorecomp/live_queue.py
 retrorecomp/m68000.py
 retrorecomp/m68000_boards.py
+retrorecomp/m68000_decoder_tool.py
 retrorecomp/m68000_state_rules.py
 retrorecomp/m68020_lengths.py
 retrorecomp/m68k_media_knowledge.py
@@ -1515,6 +1533,7 @@ retrorecomp/machine_inputs/inputs_gx400.py
 retrorecomp/machine_inputs/inputs_konami.py
 retrorecomp/machine_inputs/inputs_md.py
 retrorecomp/machine_inputs/inputs_megacd.py
+retrorecomp/machine_inputs/inputs_mitchell.py
 retrorecomp/machine_inputs/inputs_msx.py
 retrorecomp/machine_inputs/inputs_msx2.py
 retrorecomp/machine_inputs/inputs_msx2plus.py
@@ -1573,6 +1592,9 @@ retrorecomp/megadrive_video.py
 retrorecomp/megadrive_z80.py
 retrorecomp/megadrive_z80_timing.py
 retrorecomp/metadata.py
+retrorecomp/mitchell.py
+retrorecomp/mitchell_board.py
+retrorecomp/mitchell_catalogue.py
 retrorecomp/msu1_pack.py
 retrorecomp/msx2plus_knowledge.py
 retrorecomp/msx_build.py
@@ -1689,7 +1711,9 @@ retrorecomp/pcecd_routes.py
 retrorecomp/peripherals.py
 retrorecomp/pgo_guard.py
 retrorecomp/pinned_files.py
+retrorecomp/pinned_text.py
 retrorecomp/platforms.py
+retrorecomp/player_copies.py
 retrorecomp/player_gamepad.py
 retrorecomp/psx.py
 retrorecomp/psx_beetle.py
@@ -1703,6 +1727,8 @@ retrorecomp/psx_knowledge.py
 retrorecomp/psx_native.py
 retrorecomp/psx_pack.py
 retrorecomp/psx_static.py
+retrorecomp/psxr_conversion.py
+retrorecomp/psxr_engine.py
 retrorecomp/publishing.py
 retrorecomp/queue_import.py
 retrorecomp/queue_state.py
@@ -1821,6 +1847,7 @@ retrorecomp/systems/konami_gx400.py
 retrorecomp/systems/lookup.py
 retrorecomp/systems/master_system.py
 retrorecomp/systems/mega_cd.py
+retrorecomp/systems/mitchell.py
 retrorecomp/systems/msx.py
 retrorecomp/systems/n64.py
 retrorecomp/systems/neogeo.py
@@ -1850,6 +1877,7 @@ retrorecomp/timings.py
 retrorecomp/tls_roots.py
 retrorecomp/toolchain.py
 retrorecomp/ui_bridge.py
+retrorecomp/ui_bridge_copies.py
 retrorecomp/ui_bridge_earlier.py
 retrorecomp/ui_bridge_extras.py
 retrorecomp/ui_bridge_front_end.py
@@ -1877,6 +1905,7 @@ retrorecomp/yboard.py
 retrorecomp/yboard_board.py
 retrorecomp/yboard_catalogue.py
 retrorecomp/ym_opl.py
+retrorecomp/ym_opll.py
 retrorecomp/ym_opm.py
 retrorecomp/ym_opn.py
 retrorecomp/z80_boards.py
@@ -1929,6 +1958,7 @@ tests/pinned_sources.py
 tests/published_sets.json
 tests/reading_pins.json
 tests/stamp_moves.json
+tests/state_keys.json
 tests/test_ab_conversion_guard.py
 tests/test_amiga_blitter.py
 tests/test_amiga_cd32_pad.py
@@ -1960,6 +1990,7 @@ tests/test_arcade_states_check.py
 tests/test_artwork.py
 tests/test_atarist_codegen.py
 tests/test_atarist_disk.py
+tests/test_atarist_display_rate.py
 tests/test_atarist_hardware.py
 tests/test_atarist_ipf_platform.py
 tests/test_atarist_keys_check.py
@@ -1997,6 +2028,7 @@ tests/test_bulk_detection.py
 tests/test_c64_core_stage.py
 tests/test_c64_cpu_forms.py
 tests/test_c64_disk.py
+tests/test_c64_drive_forms.py
 tests/test_c64_firmware.py
 tests/test_c64_profile.py
 tests/test_c64_routes.py
@@ -2081,6 +2113,7 @@ tests/test_disk_sets.py
 tests/test_doc_links.py
 tests/test_earlier_exports.py
 tests/test_editions.py
+tests/test_engine_inputs.py
 tests/test_export_identity.py
 tests/test_f1_lines.py
 tests/test_feedback.py
@@ -2211,6 +2244,7 @@ tests/test_megadrive_sram.py
 tests/test_megadrive_static.py
 tests/test_megadrive_z80.py
 tests/test_metadata.py
+tests/test_mitchell.py
 tests/test_mixed_build_gate.py
 tests/test_module_forms.py
 tests/test_msx_drive_state.py
@@ -2300,6 +2334,7 @@ tests/test_pcecd_routes.py
 tests/test_peripherals.py
 tests/test_pinned_checkout_move.py
 tests/test_pinned_files.py
+tests/test_player_copies.py
 tests/test_player_gamepad.py
 tests/test_popup_menu.py
 tests/test_problem_reports.py
@@ -2319,6 +2354,7 @@ tests/test_psx_states.py
 tests/test_psx_static.py
 tests/test_psx_trace.py
 tests/test_psx_vector_selftest.py
+tests/test_psxr.py
 tests/test_publication.py
 tests/test_published_stamps.py
 tests/test_publishing.py
@@ -2408,8 +2444,10 @@ tests/test_stamp_inputs.py
 tests/test_stamp_isolation.py
 tests/test_startup_cost.py
 tests/test_state_checks.py
+tests/test_state_keys.py
 tests/test_status_lint.py
 tests/test_std_baseline.py
+tests/test_step_form_sites.py
 tests/test_stop_now.py
 tests/test_sys16.py
 tests/test_sys24.py
@@ -2519,6 +2557,7 @@ tools/amiga_vector_selftest.py
 tools/arcade_player_selftest.py
 tools/arcade_saves_selftest.py
 tools/arcade_states_check.py
+tools/atarist_display_rate_check.py
 tools/atarist_hardware_asm.py
 tools/atarist_hardware_check.py
 tools/atarist_keys_check.py
@@ -2545,6 +2584,7 @@ tools/build_konami_catalogue.py
 tools/build_languages.py
 tools/build_m68000_groups_fixture.py
 tools/build_m68000_shift_fixture.py
+tools/build_mitchell_catalogue.py
 tools/build_neogeo_knowledge.py
 tools/build_player_gamepad.py
 tools/build_scummvm_source_archive.py
@@ -2557,9 +2597,13 @@ tools/build_xboard_catalogue.py
 tools/build_yboard_catalogue.py
 tools/c64_core/CMakeLists.txt
 tools/c64_core/build.py
+tools/c64_core/bus_test.py
+tools/c64_core/fast_loader.py
 tools/c64_core/gate.cpp
 tools/c64_core/gate.py
 tools/c64_core/loop.py
+tools/c64_cpu/drive_bench.cpp
+tools/c64_cpu/machine_bench.cpp
 tools/c64_cpu/peddle_bench.cpp
 tools/c64_cpu/shapes_test.cpp
 tools/c64_cpu/stub/SubComponent.h
@@ -2696,6 +2740,7 @@ tools/hostkit_renderer/checks.c
 tools/hostkit_renderer_selftest.py
 tools/hostkit_resume/checks.c
 tools/hostkit_resume_selftest.py
+tools/hostkit_screen_stand_in.c
 tools/hostkit_session/fake.c
 tools/hostkit_session_selftest.py
 tools/hostkit_shell_stubs.h
@@ -2753,6 +2798,8 @@ tools/megadrive_vdp_batch_selftest.py
 tools/megadrive_video_selftest.py
 tools/megadrive_z80_resume_selftest.py
 tools/megadrive_z80_selftest.py
+tools/mitchell_board_selftest.py
+tools/mitchell_mame_compare.py
 tools/mixed_build_gate.py
 tools/msx_drive_state_selftest.py
 tools/msx_fdc_selftest.py

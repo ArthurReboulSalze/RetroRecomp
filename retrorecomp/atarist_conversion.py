@@ -617,7 +617,7 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
     output = Path(output).resolve()
     output.mkdir(parents=True, exist_ok=True)
     emit(f'Atari ST: reading {len(source.disks)} floppy image(s); {tos.label()}.')
-    from .console16 import dependencies16
+    from .engine_checkouts import dependencies16
     dependencies16('md', emit)   # SDL, and the shared 68000 decoder that tells the length and the target of an observed instruction during the conversion
     tree, hatari_build = machine_core(base.parent, emit)
     reference_player = reference_build(base, tree, hatari_build, stamp, emit)

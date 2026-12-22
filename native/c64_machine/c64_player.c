@@ -363,12 +363,13 @@ static int run_headless(const Headless *run) {
       if (!ok) { fail("Cannot write the table of shapes"); return 1; }
    }
    if (run->report) {
-      uint64_t shapes[6], stayed[2], ops[256];
+      uint64_t shapes[6], stayed[3], ops[256], drive[7];
       char top[128] = "";
       int shown, best, k;
       FILE *r = open_utf8(run->report, L"wb");
       rr_c64_shapes_counts(session, shapes);
       rr_c64_peddle_counts(session, stayed, ops);
+      rr_c64_drive_counts(session, drive);
       for (shown = 0; shown < 6; shown++) {                 /* the opcodes the generated code does not write that ran, the most frequent first */
          for (best = -1, k = 0; k < 256; k++) if (ops[k] && (best < 0 || ops[k] > ops[best])) best = k;
          if (best < 0) break;
@@ -376,12 +377,14 @@ static int run_headless(const Headless *run) {
          ops[best] = 0;
       }
       if (!r) { fail("Cannot write the report"); return 1; }
-      fprintf(r, "{\"frames\":%u,\"stopped\":%s,\"error\":\"%s\",\"native\":%llu,\"native_observed\":%llu,\"native_swept\":%llu,\"native_reused\":%llu,\"rom_native\":%llu,\"rom_interpreted\":%llu,\"peddle_entries\":%llu,\"peddle_flagged\":%llu,\"peddle_opcodes\":\"%s\",\"fast_interpreted\":%llu,\"interpreted\":%llu,\"drive_interpreted\":%llu,\"nonblack_frames\":%u,\"audible_frames\":%u,"
-                 "\"fps\":%.3f,\"audio_rate\":%d,\"picture\":[%d,%d],\"disk\":%u,\"state_loaded\":%s,\"started_frame\":%llu,\"starting\":%s,\"jams\":%llu,\"disk_writes\":%u}\n",
-              n, error ? "true" : "false", error ? error : "", (unsigned long long)(shapes[0] + shapes[1]), (unsigned long long)shapes[0], (unsigned long long)shapes[1], (unsigned long long)shapes[2], (unsigned long long)shapes[3], (unsigned long long)shapes[4], (unsigned long long)stayed[0], (unsigned long long)stayed[1], top, (unsigned long long)shapes[5], (unsigned long long)rr_c64_interpreted(session), (unsigned long long)rr_c64_drive_interpreted(session),
+      fprintf(r, "{\"frames\":%u,\"stopped\":%s,\"error\":\"%s\",\"native\":%llu,\"native_observed\":%llu,\"native_swept\":%llu,\"native_reused\":%llu,\"rom_native\":%llu,\"rom_interpreted\":%llu,\"native_entries\":%llu,\"peddle_entries\":%llu,\"peddle_flagged\":%llu,\"peddle_opcodes\":\"%s\",\"fast_interpreted\":%llu,\"interpreted\":%llu,\"drive_interpreted\":%llu,\"drive_rom_native\":%llu,\"drive_rom_unlisted\":%llu,\"drive_observed\":%llu,\"drive_swept\":%llu,\"drive_reused\":%llu,\"drive_ram_unlisted\":%llu,\"drive_entries\":%llu,\"nonblack_frames\":%u,\"audible_frames\":%u,"
+                 "\"fps\":%.3f,\"audio_rate\":%d,\"picture\":[%d,%d],\"disk\":%u,\"state_loaded\":%s,\"started_frame\":%llu,\"starting\":%s,\"jams\":%llu,\"drive_jams\":%llu,\"disk_writes\":%u}\n",
+              n, error ? "true" : "false", error ? error : "", (unsigned long long)(shapes[0] + shapes[1]), (unsigned long long)shapes[0], (unsigned long long)shapes[1], (unsigned long long)shapes[2], (unsigned long long)shapes[3], (unsigned long long)shapes[4], (unsigned long long)stayed[2], (unsigned long long)stayed[0], (unsigned long long)stayed[1], top, (unsigned long long)shapes[5], (unsigned long long)rr_c64_interpreted(session), (unsigned long long)rr_c64_drive_interpreted(session),
+              (unsigned long long)drive[0], (unsigned long long)drive[1], (unsigned long long)drive[2], (unsigned long long)drive[3], (unsigned long long)drive[4],
+              (unsigned long long)drive[5], (unsigned long long)drive[6],
               nonblack, audible, rr_c64_refresh_rate(session), RR_C64_AUDIO_RATE, RR_C64_PICTURE_WIDTH, rr_c64_picture_height(session), rr_c64_disk_index(session),
               run->load_start ? "true" : "false", (unsigned long long)rr_c64_started_frame(session), rr_c64_starting(session) ? "true" : "false",
-              (unsigned long long)rr_c64_jams(session), rr_c64_writes_count(session));
+              (unsigned long long)rr_c64_jams(session), (unsigned long long)rr_c64_drive_jams(session), rr_c64_writes_count(session));
       if (fclose(r)) { fail("Cannot write the report"); return 1; }
    }
    if (error) fprintf(stderr, "frame %u: %s\n", n, error);
@@ -429,7 +432,7 @@ int main(int argc, char **argv) {
 #endif
    RrC64Disk disks[RR_C64_MAX_DISKS];
    RrC64Game game;
-   bool headless = false, started = false, power_on_asked = false, native_cpu = true;
+   bool headless = false, started = false, power_on_asked = false, native_cpu = true, native_drive = true;
    const char *shapes_path = NULL;
    char error[256], *base;
    int i, result;
@@ -448,6 +451,8 @@ int main(int argc, char **argv) {
       else if (!strcmp(a, "--power-on")) power_on_asked = true;        /* play: with the load of the first program */
       else if (!strcmp(a, "--native-cpu")) native_cpu = true;          /* the 6510 on the generated code (stage 1d); --peddle-cpu: Peddle alone */
       else if (!strcmp(a, "--peddle-cpu")) native_cpu = false;
+      else if (!strcmp(a, "--native-drive")) native_drive = true;      /* the same for the disk drive's own 6502 */
+      else if (!strcmp(a, "--peddle-drive")) native_drive = false;
 #ifdef RR_C64_LINKED
       else if (!strcmp(a, "--from-started")) started = true;           /* a headless run: without it */
 #endif
@@ -455,7 +460,7 @@ int main(int argc, char **argv) {
       else if (!strcmp(a, "--ntsc")) game.ntsc = 1;
 #endif
       else if (!strcmp(a, "--help")) {
-         puts("Retro-Recomp Commodore 64 player\n--native-cpu --peddle-cpu (the 6510 on the generated code, the default, or on Peddle alone) --shapes FILE --record-shapes FILE\n--headless --frames N --input-events FILE --trace TSV --report JSON --capture PPM --shots DIR --shot-every N\n"
+         puts("Retro-Recomp Commodore 64 player\n--native-cpu --peddle-cpu (the 6510 on the generated code, the default, or on Peddle alone) --native-drive --peddle-drive (the same for the disk drive's 6502) --shapes FILE --record-shapes FILE\n--headless --frames N --input-events FILE --trace TSV --report JSON --capture PPM --shots DIR --shot-every N\n"
               "--power-on (play: start with the load) --from-started (headless: an exported game, without it) --started-state FILE\n"
               "--audio-out FILE --state-slot FILE --state-save-at FRAME --state-load-start --state-reload-every N --bare-frames --disk-writes FILE\n"
               "a build without an embedded game: --kernal FILE --basic FILE --characters FILE --drive FILE --disk FILE (up to 8, in order) --start COMMAND --ntsc");
@@ -525,6 +530,7 @@ int main(int argc, char **argv) {
    if (events_path && !load_events(events_path)) { fail("Invalid input event file"); return 1; }
    if (!(session = rr_c64_open(&game, error, sizeof error))) { fail(error); return 1; }
    rr_c64_set_native(session, native_cpu);
+   rr_c64_set_native_drive(session, native_drive);
    if (run.record_shapes) rr_c64_shapes_teach(session, 1);
    else load_shapes(shapes_path);
    if (headless ? started : !power_on_asked) started = from_started();

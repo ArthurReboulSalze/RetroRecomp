@@ -6,7 +6,7 @@ drive's. They are recognised by their content (retrorecomp/c64_firmware.py); non
 enough games. The whole drive is emulated, so a game's own fast loader and protection run.
 
 The 6510 runs on generated code (retrorecomp/c64_cpu_forms.py), equal to Peddle's frame by frame; only what the main route taught counts as native
-(retrorecomp/c64_shapes.py); the drive's 6502 runs on Peddle. Every report counts each apart.
+(retrorecomp/c64_shapes.py). So does the drive's own 6502 (retrorecomp/c64_drive_forms.py), by its own table. Every report counts each apart.
 Not yet: tapes (.tap), cartridges (.crt), a second drive, the SID 8580, the C128.
 """
 from __future__ import annotations
@@ -36,8 +36,9 @@ class Commodore64Profile(SystemProfile):
     linux = 'witnessed'
     developer_only = False
     scope_note = ("Commodore 64 disk games (D64 and G64 images of the 1541 drive) and single programs (.prg, .t64) with the player's own ROMs; "
-                  'the 6510 runs on generated code, counted native only where a route taught it')
-    cpus = (Cpu('6502', 'main', 'instructions'),)
+                  "the 6510 and the drive's own 6502 run on generated code, counted native only where a route taught it")
+    # The 6510, then the 6502 of the 1541 drive.
+    cpus = (Cpu('6502', 'main', 'instructions'), Cpu('6502', 'sub', 'instructions'))
     media_kinds = ('disk',)
     # The player's own ROMs, all four needed. Not part of the request signature; the identity of the files used is (request_identity).
     firmware = ('kernal', 'basic', 'chars', 'drive')

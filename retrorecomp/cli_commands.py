@@ -54,7 +54,7 @@ def machine_name(system: str) -> str:
 
 
 def game_core(game):
-    """The core an export was built with, from its report; None for a machine with one core, an unreadable report, or a core
+    """The core an export was built with, from its report; None for a machine that offers one core, an unreadable report, or a core
     this version no longer declares."""
     from . import machine_cores
     if not machine_cores.cores(game.system) or not game.report:
@@ -63,7 +63,11 @@ def game_core(game):
         report = json.loads(Path(game.report).read_text(encoding='utf-8'))
     except (OSError, ValueError):
         return None
-    return machine_cores.core_of_report(game.system, report) if isinstance(report, dict) else None
+    core = machine_cores.core_of_report(game.system, report) if isinstance(report, dict) else None
+    # nothing to tell while one core is offered here and it made the game (the PlayStation, whose second core is in development)
+    if core == machine_cores.primary(game.system) and len(machine_cores.offered(game.system)) < 2:
+        return None
+    return core
 
 
 def core_memories(system: str, rom) -> list:

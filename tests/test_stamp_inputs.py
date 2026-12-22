@@ -174,10 +174,17 @@ class ManifestTests(unittest.TestCase):
         used = {group for profile in ALL_PROFILES for group in profile.stamp_groups}
         self.assertEqual(used, stamp_inputs.SHARED_GROUPS, 'a profile names a group nobody defines, or a group has no machine')
         # The reuse chains of the nine consoles of 1.6.2, now stated by the profiles.
-        # Stamp algorithm v3: the machines whose builds call its helpers joined (the Super Nintendo, the Neo Geo, the computers).
-        self.assertEqual(stamp_inputs.sharing('megadrive_codegen'), ('md', 'snes', 'ng', 'x68', 'cps1', 'cps2', 'amiga', 'a1200', 'atarist', 'konami', 'sys16', 'sys18', 'sys32', 'megacd', 's32x', 'xboard', 'yboard', 'sys24', 'gx400'))
+        # 1.15.7: the small helpers left the Mega Drive's modules, so each is owned by its machines only.
+        owners = lambda name: {system for system in inputs.SYSTEMS if name in inputs.machine_names(system)}
+        self.assertEqual(owners('retrorecomp.megadrive_codegen'), {'md', 's32x'})
+        # An edit of the Mega Drive's profile, build or quick states converts no PC Engine, PlayStation, CD-i, Neo Geo, CPS or arcade game again.
+        for name in ('console16', 'console16_optimization', 'console16_state', 'systems.console16'):
+            self.assertEqual(owners('retrorecomp.' + name), {'md', 'snes', 's32x'}, name)
+        self.assertFalse(owners('retrorecomp.pinned_text') & {'pce', 'pcecd', 'cdi', 'psx'}, 'none of them imports it')
+        self.assertEqual(owners('retrorecomp.gun16_runtime'), {'md', 'snes', 's32x', 'megacd'})
+        self.assertEqual(owners('native/gun16.c'), {'md', 'snes', 's32x', 'megacd'})
         self.assertEqual(sorted(stamp_inputs.sharing('conversion_gates')),
-                         sorted(('sms', 'gg', 'gb', 'gbc', 'nes', 'md', 'snes', 'ng', 'x68', 'cps1', 'cps2', 'pce', 'pcecd', 'gba', 'amiga', 'a1200', 'atarist', 'n64', 'psx', 'msx', 'msx2', 'msx2plus', 'sg1000', 'zxs', 'coleco', 'cpc', 'konami', 'sys16', 'sys18', 'sys32', 'megacd', 's32x', 'cdi', 'xboard', 'yboard', 'sys24', 'gx400', 'saturn', 'c64')))  # the NES joined in 1.6.6, the CPS-2 and the PC Engine in 1.6.9, the Amiga in 1.7, the Atari ST in 1.7.1, the Nintendo 64 after, the MSX and MSX2 with their stage 8
+                         sorted(('sms', 'gg', 'gb', 'gbc', 'nes', 'md', 'snes', 'ng', 'x68', 'cps1', 'cps2', 'pce', 'pcecd', 'gba', 'amiga', 'a1200', 'atarist', 'n64', 'psx', 'msx', 'msx2', 'msx2plus', 'sg1000', 'zxs', 'coleco', 'cpc', 'konami', 'sys16', 'sys18', 'sys32', 'megacd', 's32x', 'cdi', 'xboard', 'yboard', 'sys24', 'gx400', 'saturn', 'c64', 'mitchell')))  # the NES joined in 1.6.6, the CPS-2 and the PC Engine in 1.6.9, the Amiga in 1.7, the Atari ST in 1.7.1, the Nintendo 64 after, the MSX and MSX2 with their stage 8
         self.assertEqual(stamp_inputs.sharing('guns16')[:2], ('md', 'snes'))
         self.assertEqual(stamp_inputs.RR16_FAMILY[:4], ('md', 'snes', 'ng', 'cps1'))
         self.assertEqual(stamp_inputs.HOST_KIT_FAMILY[:8], ('sms', 'gg', 'gb', 'nes', 'md', 'snes', 'ng', 'cps1'))
@@ -218,7 +225,7 @@ class ManifestTests(unittest.TestCase):
         from retrorecomp.x68000_conversion import SDK_TOOLS
         self.assertEqual({name for name in inputs.manifest_names('x68') if name.startswith('tools/')},
                          {'tools/' + name for name in SDK_TOOLS})
-        for name in ('retrorecomp.neogeo_codegen', 'retrorecomp.megadrive_codegen', 'native/neogeo_native.h',
+        for name in ('retrorecomp.neogeo_codegen', 'retrorecomp.m68000_decoder_tool', 'retrorecomp.engine_checkouts', 'native/neogeo_native.h',
                      'native/neogeo_native.c', 'native/md_prefetch.inc'):
             self.assertIn(name, inputs.manifest_names('x68'))
 
@@ -229,9 +236,9 @@ class ManifestTests(unittest.TestCase):
                 out = Path(folder) / (command + '.json')
                 subprocess.run([sys.executable, '-B', str(ROOT / 'RetroRecomp.py'), command, str(out)], cwd=ROOT, check=True)
                 written = json.loads(out.read_text(encoding='utf-8'))
-                from retrorecomp.compatibility import stamp_keys
+                from retrorecomp.compatibility import released_keys
                 from retrorecomp.systems import system_ids
-                keys = [key for system in system_ids() for key in stamp_keys(system)]           # one a machine, or one a unit
+                keys = [key for system in system_ids() for key in released_keys(system)]        # one a machine, or one a unit
                 self.assertEqual(sorted(written), sorted(keys))
                 self.assertEqual(written, {key: expected(*key.split('/', 1)) for key in keys})
 

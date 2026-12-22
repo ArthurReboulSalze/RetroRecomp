@@ -8,6 +8,6 @@ The flip of the screen still turns the 320 columns the chips send. Reported by D
 
 - **What moves:** the **game stamps of the « base » unit of the Konami 68000** (`native/konami_machine/konami_board1.c`,
   `retrorecomp/konami_base.py`): the 14 Turtles sets and M.I.A. (`mia`, `mia2`), whose picture is unchanged. Their exports are converted
-  again once. The Turtles in Time, X-Men and Run and Gun boards do not move, and no other machine.
+  again once; the quick states of 1.15.6 are refused (their key holds that file), the in-game saves are kept. The Turtles in Time, X-Men and Run and Gun boards do not move, and no other machine.
 - **Checked** against MAME 0.289, whose picture keeps the 8 columns: with them taken off, MAME's frames and ours are compared pixel
   for pixel (`tools/konami_mame_compare.py`).

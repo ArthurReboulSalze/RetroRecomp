@@ -154,6 +154,15 @@ class Games(Fixture):
         _, out, _ = run('games', '--system', 'gb', inventory=self.inventory)
         self.assertNotIn('CORE', out)
 
+    def test_a_core_is_told_only_where_there_is_a_choice(self):
+        report = self.root / 'conversion-report.json'
+        report.write_text(json.dumps({'core': 'beetle'}), encoding='utf-8')
+        game = Game(str(self.root / 'Game.exe'), 'psx', 'd' * 64, 'Game', report=str(report))
+        with patch('retrorecomp.psxr_engine.offered', return_value=False):
+            self.assertIsNone(cli_commands.game_core(game))
+        with patch('retrorecomp.psxr_engine.offered', return_value=True):
+            self.assertEqual(cli_commands.game_core(game).id, 'beetle')
+
     def test_the_text_list_names_each_game(self):
         code, out, _ = run('games', inventory=self.inventory)
         self.assertEqual(code, 0)
@@ -165,6 +174,36 @@ class Games(Fixture):
                                                                       return_value=self.inventory):
             cli_commands.load_inventory(scan=True)
         scan.assert_called_once()
+
+
+class MeasuredGames(unittest.TestCase):
+    """A core in development measured the game and published none: one meaning for `convert` and `batch`, exit code 0."""
+
+    def ran(self, command, status):
+        row = {'title': 'Game', 'system': 'gb', 'sha256': 'a' * 64, 'status': status, 'message': 'Nothing was published.'}
+        with tempfile.TemporaryDirectory() as folder:
+            rom = Path(folder) / 'game.gb'
+            rom.write_bytes(b'authored')
+            item = Mock(path=rom, title='Game', system='gb', sha256='a' * 64, error='', skipped=False, unknown=False)
+            record = {'games': [row], 'requested': 1, 'succeeded': 0, 'failed': int(status == 'error'), 'current': 0, 'existing': 0,
+                      'pending': 0, 'measured': int(status == 'measured')}
+            with patch('RetroRecomp.identify_all', return_value=[item]), patch('RetroRecomp.convert_batch', return_value=record), \
+                    patch.object(cli_commands, 'ensure_build_tools'), patch('retrorecomp.conversion_counts.after_run'), \
+                    patch('retrorecomp.shared_batch.prepare', return_value={'paths': {}, 'summary': None, 'error': None, 'base': None}), \
+                    patch('retrorecomp.shared_batch.start_source'), patch('retrorecomp.shared_batch.rom_keys', return_value=[]):
+                code, out, err = run(command, rom, '--output', folder, '--json')
+        return code, json.loads(out), err
+
+    def test_it_is_a_command_that_ended_well_and_says_so(self):
+        code, answer, _ = self.ran('convert', 'measured')
+        self.assertEqual((code, answer['ok'], answer['status'], answer['result']['status']), (0, True, 'ok', 'measured'))
+        code, answer, err = self.ran('batch', 'measured')
+        self.assertEqual((code, answer['ok'], answer['result']['games'][0]['status']), (0, True, 'measured'))
+        self.assertIn('1 measured without a game', err)
+
+    def test_a_failure_stays_one(self):
+        for command in ('convert', 'batch'):
+            self.assertEqual(self.ran(command, 'error')[0], cli.CONVERSION_FAILED, command)
 
 
 class Play(Fixture):
@@ -454,7 +493,7 @@ class Doctor(unittest.TestCase):
             report = json.loads(zipfile.ZipFile(output).read('doctor.json'))
             self.assertTrue(any('e-mail' in line for line in report['redacted']))
             self.assertEqual(report['schema'], 2)
-            self.assertEqual(sorted(report['shared_base']), ['bytes', 'copy_version', 'files', 'store', 'version'])
+            self.assertEqual(sorted(report['shared_base']), ['bytes', 'copy_version', 'files', 'missing', 'store', 'version'])
             self.assertIn('Shared base: ', zipfile.ZipFile(output).read('doctor.txt').decode('utf-8'))
             budget = report['resources']['budget']       # what "Automatic" meant on this PC (docs/COMMAND_LINE.md)
             self.assertGreaterEqual(budget['max_conversions'], budget['automatic_conversions'])

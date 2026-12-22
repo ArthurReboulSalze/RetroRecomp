@@ -30,9 +30,11 @@ cases add TRAP, line-A/F, privilege faults, CHK, MOVE to SR and RTE. Selection
 uses declared EA buckets and bus-error exclusions, never the runtime's results.
 Authored additions check stale RAM, self-modification, an extension changed by
 the source read, post-instruction trace and autovector entry. These authored
-cases are separate from the external corpus. `authored.json` adds 82 literal
+cases are separate from the external corpus. `authored.json` adds 109 literal
 expectations: 60 DBcc outcomes including expiry, 18 arithmetic limits, two
-post-arithmetic trace entries and two divide-by-zero frames. On DIV overflow,
+post-arithmetic trace entries, two divide-by-zero frames and, since 1.15.7, 15
+`NEGX` on a zero or full operand, nine words that are no 68000 instruction
+(vector 4) and three branches or jumps to themselves. On DIV overflow,
 the external comparison masks only N/Z, which Motorola explicitly declares
 undefined. All other SR bits, preserved destination and bus phases remain
 checked; authored overflow cases also check our deterministic N/Z convention.

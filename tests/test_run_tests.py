@@ -88,6 +88,11 @@ class PlanningTests(unittest.TestCase):
         self.assertEqual(run_tests.counts('Ran 12 tests in 1.0s\n\nOK (skipped=3)'), (12, 3))
         self.assertEqual(run_tests.counts('Ran 1 test in 0.1s\n\nOK'), (1, 0))
 
+    def test_what_was_not_compared_is_named_in_the_summary(self):
+        output = "..s\nNOT COMPARED, no pinned engine in .deps: megacd, nes\ns.\nRan 12 tests in 1.0s\n\nOK (skipped=3)"
+        self.assertEqual(run_tests.not_compared(output), ['NOT COMPARED, no pinned engine in .deps: megacd, nes'])
+        self.assertEqual(run_tests.not_compared("test_a ... skipped 'NOT COMPARED, x'"), [])
+
 
 if __name__ == '__main__':
     unittest.main()

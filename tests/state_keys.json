@@ -1,0 +1,97 @@
+{
+ "schema": 1,
+ "_doc": "The quick-state keys of the last release, and the moves since it (tests/test_state_keys.py, which says how a key is computed). An entry of `moves`: the release that ships it, the machines whose players' quick states are refused, why, and where the change is told. The NES, the Mega-CD and the 32X are compared where the pinned engine is in .deps.",
+ "since": "1.15.6",
+ "keys": {
+  "md": "50b0f886e3c5aa91073b0842dbf1602fa0403887e79fd10da5a1ce61c9d76a1a",
+  "snes": "b6f3cc055c9912b683960cbbab5f2bcd6f065565f3fdf39ad4be2a86e4b1523b",
+  "ng": "40644a4ef7e16d18adbdbbd7be9d75ca41dd037a3166b3160ff0e3c9975b4f12",
+  "cps1": "0bbb9aabcc0058644bd6249b26c992373e3726455ea4dc6b38ef5bf1f0cbbeb4",
+  "cps2": "0bbb9aabcc0058644bd6249b26c992373e3726455ea4dc6b38ef5bf1f0cbbeb4",
+  "pce": "38289ecf98276da7690b860923317a2f1405f6be218d9f9d70fa35ae8e3a0172",
+  "pcecd": "b80103ca8a55d4927dbfe1cae8d1c638bd44d573b3432e464fd2f1494fcc3b09",
+  "cdi": "f000d84ccf853b8dff959093a6cbbb80f47c15cea5f08f768161bbc2be080e9e",
+  "psx": "2cc2d026586f406abb08444f4d0e759ae4fb2e7969ad27ce9910c89c73972027",
+  "gx400": "1313871f1088f69ca8eb5073ba79d6767cdf59679364c92fb73dcc219a822e6b",
+  "sys24": "c9c889f01b8dc7c5e8cb5b7ba3a9b79e5d31bdb23753b70218d544c0945bb3c4",
+  "sys32": "8f694dff1a48db749024b9207d1fc52ebfbf801c224b47df63d75df54c58e8be",
+  "xboard": "70a9a643b3b8a090450059b1a6617e98c9bd19e1c20b200c5dc5cc783c2e3cbe",
+  "yboard": "66513b6f4cc67b625c53a8dfd2a4c2c70549e3266d84eb8797ea10a12d3aa8ea",
+  "konami/base": "1499ba0e6c399fee4048e7a7595b470082ec7bceebc424d3cc0858e2df1e8b96",
+  "konami/rungun": "a87a373465184e88890d4339427b2c7743418e5c741e12d2cfe5503886615896",
+  "konami/tmnt2": "e34b16bfd72752f4b44811641662201cb2deb7dc194e153ad399dfb67d94abfe",
+  "konami/xmen": "10912e0c1468ef307b20d69f6f16b874b0ab9a037b6b53693706b7970bd9b59f",
+  "sys16/system_16a": "baf414b87e96e5bc4364f930116faae63cd3807e9eadcc3352e14b9a68ec5963",
+  "sys16/system_16b": "db09635a3f9755760f7345a1a0e356ccee561f8192dd56892f39145ab989cca2",
+  "sys18": "085cc5edabc9da13211b1d14bf3d609342a4dbb6647a9f8330f1a3d533a791c8",
+  "nes": "3080e798ecc56ad882f07b5247faa4253219df2f2764539553e80ccd3fba7d6a",
+  "megacd": "1268ba1f4ef49d6e5fdfa9aaffc0564a51d170e5e1d3eade33572c62144d4249",
+  "s32x": "5eb86609bc53706d0580fa1eaa1c455f9a38bbce9c948b2867abead81e1a340a"
+ },
+ "new": [
+  "cdi/video-cartridge"
+ ],
+ "kept": [],
+ "moves": [
+  {
+   "release": "1.15.7",
+   "machines": [
+    "cps1",
+    "cps2"
+   ],
+   "why": "The CPS-B registers of Street Fighter II World 910228 are described in the board's own file (cps1_machine.c); then the native 68000 knows the words that are no instruction and the branch to itself (cps1_native.c).",
+   "change": "docs/UPGRADES.md#the-shared-68000-what-the-review-of-22-december-settled-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "cdi"
+   ],
+   "why": "The machine's own sources changed: a disc changed while the game runs, the drawer pushed back, the Digital Video cartridge.",
+   "change": "docs/UPGRADES.md, « Exports of 1.15.6 in 1.15.7: the CD-i »"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "psx"
+   ],
+   "why": "The adapted core changed: a state holds a disc swap that is going on, and its lid follows it.",
+   "change": "docs/UPGRADES.md#playstation-the-disc-change-works-and-an-iso-starts-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "sys32"
+   ],
+   "why": "The sprite buffers a state holds changed, with the V60's corrections.",
+   "change": "docs/UPGRADES.md#sega-system-32-opaque-tile-pens-sprites-that-blend-with-a-layer-below-pen-priority-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "konami/base"
+   ],
+   "why": "The board's picture leaves out the first 8 columns, in the file that also holds the board's state.",
+   "change": "docs/UPGRADES.md#konami-68000-teenage-mutant-ninja-turtles-without-the-overscan-columns-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "md",
+    "s32x",
+    "megacd",
+    "ng"
+   ],
+   "why": "The 68000 itself changed in the files a state's key hashes: the words that are no instruction and the write TAS loses (md_exception_decode.h, md_prefetch.h; the Mega-CD's patched engine), the Neo Geo's branch to itself (neogeo_native.c).",
+   "change": "docs/UPGRADES.md#the-shared-68000-what-the-review-of-22-december-settled-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "md"
+   ],
+   "why": "The 22 self-test programs the key also hashed are in it no more; in the same release as the 68000 change above, which refuses the same states.",
+   "change": "docs/UPGRADES.md#mega-drive-neo-geo-game-boy-and-game-gear-the-self-test-programs-leave-the-stamps-1157"
+  }
+ ]
+}
