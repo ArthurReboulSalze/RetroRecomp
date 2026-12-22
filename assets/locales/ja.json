@@ -783,6 +783,7 @@
   },
   "runtime:amiga": {
     "2 players: game menu | pad 2: mouse port": "2人: ゲームのメニュー | パッド2: マウスポート",
+    "Acts as": "動作",
     "Auto (last used)": "自動（最後に使用）",
     "Forward": "早送り",
     "Mouse port": "マウスポート",

@@ -450,7 +450,7 @@ HOST_NATIVE = frozenset((
     'hostkit/shell/rrhk_video.c',
     # (the adapters of the machines on the kit are added from their profiles below)
     'hostkit/adapters/rrhk_x68k.inc', 'hostkit/adapters/rrhk_computer.inc', 'hostkit/adapters/rrhk_amiga.inc',
-    'hostkit/adapters/rrhk_atarist.inc', 'hostkit/adapters/rrhk_n64.inc', 'hostkit/adapters/rrhk_keypad.inc',
+    'hostkit/adapters/rrhk_atarist.inc', 'hostkit/adapters/rrhk_n64.inc', 'hostkit/adapters/rrhk_keypad.inc', 'hostkit/adapters/rrhk_pad_mouse.inc',
     'hostkit/adapters/rrhk_sprite_option.inc',
     # The Amstrad CPC's (in development, its adapter to come): the boot key sequence player and its key table.
     'hostkit/adapters/rrhk_boot_keys.h', 'hostkit/adapters/rrhk_cpc_keys.h')) | frozenset('hostkit/' + profile.host_adapter for profile in ALL_PROFILES
@@ -1407,8 +1407,11 @@ SHARED_INPUTS = {
     ('cpc', 'zxs', 'msx', 'msx2', 'msx2plus', 'sg1000', 'coleco'): (
         'retrorecomp.state_envelope',
     ),
-    # The walk of observed RAM code (the Amiga 500 and 1200, the Atari ST). Game role.
+    # The walk of observed RAM code (the Amiga 500 and 1200, the Atari ST), game role; player 1's gamepad as the joystick or the mouse
+    # (« Acts as »), included by their two adapters, host role (in HOST_NATIVE above). The second is here and not a stamp group: a group
+    # is named by the machines' profiles, and a profile is a game input.
     ('amiga', 'a1200', 'atarist'): (
+        'native/hostkit/adapters/rrhk_pad_mouse.inc',
         'retrorecomp.m68k_record_walk',
     ),
     'family:rr16': (

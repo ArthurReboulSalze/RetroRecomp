@@ -783,6 +783,7 @@
   },
   "runtime:amiga": {
     "2 players: game menu | pad 2: mouse port": "2 Spieler: Spielmenü | Pad 2: Mausport",
+    "Acts as": "Dient als",
     "Auto (last used)": "Auto (zuletzt benutzt)",
     "Forward": "Vorwärts",
     "Mouse port": "Mausport",

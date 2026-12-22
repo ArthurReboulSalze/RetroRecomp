@@ -1409,13 +1409,21 @@ static void after_load(RrAmigaSession *s, RrResload rl, uint64_t frame, unsigned
     s->frame = frame;
     // The inputs held when the state was saved: what the machine's ports hold now.
     s->joy = joy; s->joy2 = joy2; s->mouse_left = mouse_left; s->mouse_right = mouse_right;
-    // vAmiga's joysticks and mouse buttons come back from a snapshot neutral (a fire button held at the save was lost: a state saved in a
-    // Lotus 2 race, fire held, continued with the fire released, 14 Nov 2026), and the next frame's inputs, unchanged, would not press them
-    // again: what was held is pressed again here, from neutral, as the frame's inputs would. Port 1 is then plugged as it was saved.
+    // vAmiga's joysticks come back from a snapshot neutral (a fire button held at the save was lost: a state saved in a Lotus 2 race,
+    // fire held, continued with the fire released, 14 Nov 2026), and the next frame's inputs, unchanged, would not press them again: what
+    // was held is pressed again here, from neutral, as the frame's inputs would. Port 1 is then plugged as it was saved. vAmiga leaves the
+    // second button as the frames taken back held it (Joystick::_didLoad), so it is let go first.
+    s->amiga->controlPort2.joystick.trigger(GamePadAction::RELEASE_FIRE2);
+    s->amiga->controlPort1.joystick.trigger(GamePadAction::RELEASE_FIRE2);
     joystick_actions(s->amiga->controlPort2.joystick, 0, s->joy);
     joystick_actions(s->amiga->controlPort1.joystick, 0, s->joy2);
-    if (s->mouse_left) s->amiga->controlPort1.mouse.trigger(GamePadAction::PRESS_LEFT);
-    if (s->mouse_right) s->amiga->controlPort1.mouse.trigger(GamePadAction::PRESS_RIGHT);
+    // The mouse's buttons are not neutral after a load: vAmiga keeps them, with the frame of their last change (Sticky: a value shows for
+    // two frames at least). A frame run again would read a click of the frames taken back, so they start afresh. In a match they show at
+    // once, without the two frames, which no image holds: a seat that rolled back and one that did not read the same button.
+    auto &mouse = s->amiga->controlPort1.mouse;
+    mouse.leftButton = mouse.rightButton = Sticky<bool>(s->session ? 0 : 2);
+    if (s->mouse_left) mouse.trigger(GamePadAction::PRESS_LEFT);
+    if (s->mouse_right) mouse.trigger(GamePadAction::PRESS_RIGHT);
     s->port1_joystick = port1_joystick;
     s->amiga->controlPort1.setDevice(s->port1_joystick ? ControlPortDevice::JOYSTICK : ControlPortDevice::MOUSE);
     memcpy(s->keys, keys, sizeof s->keys);

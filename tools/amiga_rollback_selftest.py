@@ -39,6 +39,7 @@ COPPER, PLANE, BLIT_TO, SAMPLE, WORK = 0x20000, 0x30000, 0x34000, 0x40000, 0x500
 COUNTERS = 0x60000        # +0 VBLs, +4 CIA-A timer A, +8 audio, +12 saved, +16 loaded twice, +20 loaded once
 NAME, SAVED, LOADED = 0x60100, 0x60200, 0x60400
 KEY = 0x60018           # the last byte the keyboard sent
+PORT1 = 0x6001C         # what the program read of port 1: JOY0DAT, POTINP, CIA-A's PRA
 SAVE_AT, LOAD_AT, FIRST_LOAD_AT = 120, 160, 40
 RESLOAD_LOADFILE, RESLOAD_SAVEFILE = 8, 12
 CUSTOM = 0xDFF000
@@ -155,6 +156,10 @@ def program() -> bytes:
     loop = code.here
     code.w(0x0879, 0x0000)                                  # bchg #0,$bfe201: PA0 in turn an input (high) and an output (low). The ROM
     code.l(0xBFE201)                                        # overlay must stay off in both, or this program's memory is gone
+    for opcode, source, at in ((0x33F9, CUSTOM + 0x00A, PORT1), (0x33F9, CUSTOM + 0x016, PORT1 + 2), (0x13F9, 0xBFE001, PORT1 + 4)):
+        code.w(opcode)                                      # move JOY0DAT, POTINP and CIA-A's PRA to PORT1: what a game reads of port 1
+        code.l(source)
+        code.l(at)
     code.wait_blitter()
     code.move_w_imm_abs(0x09F0, CUSTOM + 0x040)
     code.move_w_imm_abs(0, CUSTOM + 0x042)

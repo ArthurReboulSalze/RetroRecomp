@@ -12,10 +12,9 @@
 #define UNUSED(name) void name(void) { fprintf(stderr, "FAIL the adapter called " #name "\n"); abort(); }
 #ifdef PADKEYS_AMIGA
 UNUSED(rr_amiga_snap_load) UNUSED(rr_amiga_frame) UNUSED(rr_amiga_error) UNUSED(rr_amiga_viewport) UNUSED(rr_amiga_picture) UNUSED(rr_amiga_audio)
-UNUSED(rr_amiga_interpreted_count) UNUSED(rr_amiga_state_load) UNUSED(rr_amiga_state_save) UNUSED(rr_amiga_cpu_factor) UNUSED(rr_amiga_snap_bound)
+UNUSED(rr_amiga_interpreted_count) UNUSED(rr_amiga_state_load) UNUSED(rr_amiga_state_save) UNUSED(rr_amiga_snap_bound)
 UNUSED(rr_amiga_snap_save) UNUSED(rr_amiga_digest) UNUSED(rr_amiga_side_effects) UNUSED(rr_amiga_session_save) UNUSED(rr_amiga_session_save_put)
-UNUSED(rr_amiga_session_save_commit) UNUSED(rr_amiga_port1_mode)
-int rr_amiga_port1_device(void *session) { (void)session; return 0; }
+UNUSED(rr_amiga_session_save_commit)
 #endif
 #ifdef PADKEYS_ATARIST
 UNUSED(rr_snap_size) UNUSED(rr_st_disk_count) UNUSED(rr_st_disk_index) UNUSED(rr_st_insert_disk) UNUSED(rr_st_frame) UNUSED(rr_st_error)
@@ -139,8 +138,28 @@ static bool cd32_pad = true;
 static bool cd32_pad;
 #endif
 void rr_amiga_joystick(RrAmigaSession *s, unsigned bits) { (void)s; given[200] = (uint8_t)bits; given[205] = (uint8_t)(bits >> 8); }
-void rr_amiga_joystick2(RrAmigaSession *s, unsigned bits) { (void)s; given[201] = (uint8_t)bits; given[206] = (uint8_t)(bits >> 8); }
-void rr_amiga_mouse(RrAmigaSession *s, int dx, int dy, int left, int right) { (void)s; given[202] = (uint8_t)dx; given[203] = (uint8_t)dy; given[204] = (uint8_t)(left | right << 1); }
+void rr_amiga_cpu_factor(RrAmigaSession *s, int factor) { (void)s; (void)factor; }
+/* Port 1 as amiga_session.cpp keeps it (rr_amiga_mouse, rr_amiga_joystick2, rr_amiga_port1_mode): the device used last holds it, a mode keeps
+ * the other device out, and what is kept out never reaches the guest. */
+static struct { int mode, joystick; unsigned bits; int dx, dy, left, right, sent_left, sent_right; } port1;
+void rr_amiga_joystick2(RrAmigaSession *s, unsigned bits) {
+    (void)s; given[201] = (uint8_t)bits; given[206] = (uint8_t)(bits >> 8);
+    if (port1.mode != RR_AMIGA_PORT1_MOUSE && ((bits ^ port1.bits) & 0x3Fu)) port1.joystick = 1;
+    port1.bits = bits;
+}
+void rr_amiga_mouse(RrAmigaSession *s, int dx, int dy, int left, int right) {
+    (void)s; given[202] = (uint8_t)dx; given[203] = (uint8_t)dy; given[204] = (uint8_t)(left | right << 1);
+    if (port1.mode != RR_AMIGA_PORT1_JOYSTICK) {
+        if (dx || dy || left != port1.sent_left || right != port1.sent_right) port1.joystick = 0;
+        port1.dx = dx; port1.dy = dy; port1.left = left; port1.right = right;
+    }
+    port1.sent_left = left; port1.sent_right = right;
+}
+void rr_amiga_port1_mode(RrAmigaSession *s, int mode) {
+    (void)s; port1.mode = mode;
+    if (mode != RR_AMIGA_PORT1_FOLLOW) port1.joystick = mode == RR_AMIGA_PORT1_JOYSTICK;
+}
+int rr_amiga_port1_device(RrAmigaSession *s) { (void)s; return port1.joystick; }
 void rr_amiga_keys(RrAmigaSession *s, const uint8_t held[128]) { (void)s; memcpy(given, held, 128); }
 #include "hostkit/adapters/rrhk_amiga.inc"
 static void inputs(void) { a_inputs(); }
@@ -456,7 +475,13 @@ static void fkeys(Uint8 *held, const uint8_t *unused) {
     held[SDL_SCANCODE_F3] = 0; key_event(SDL_KEYUP, SDL_SCANCODE_F3, KMOD_NONE); frame(0, 0);
 }
 #ifdef PADKEYS_ATARIST
+#define s_pad_mouse x_pad_mouse            /* the names its checks were written with, before the Amiga shared the code (rrhk_pad_mouse.inc) */
+#define s_pad_mode_load x_pad_mode_load
 #include "atarist_pad_mouse.inc"
+#endif
+#ifdef PADKEYS_AMIGA
+#include "amiga_match_mouse.inc"
+#include "amiga_pad_mouse.inc"
 #endif
 static int check(Uint8 *held) {
     const RrhkMachine *m = rrhk_adapter();
@@ -525,7 +550,7 @@ static int check(Uint8 *held) {
     }
 #if defined(PADKEYS_AMIGA)
     /* a mouse game, its mouse captured: the left click stays the mouse's while Button A holds a key, and the click types nothing */
-    mouse_game = mouse_grab = true;
+    x_pad_mouse = mouse_game = mouse_grab = true;
     map_one(0, RRC_BUTTON_A, SDL_SCANCODE_A);
     harness_buttons = SDL_BUTTON_LMASK;
     if (x_action_held(0, RRC_BUTTON_A)) { fprintf(stderr, "FAIL the click is Button A, which holds a key\n"); ++failures; }
@@ -534,7 +559,7 @@ static int check(Uint8 *held) {
     for (int k = 0; k < 128; ++k) if (given[k]) { fprintf(stderr, "FAIL the click types\n"); ++failures; }
     map_one(0, RRC_BUTTON_A, 0);
     if (!x_action_held(0, RRC_BUTTON_A)) { fprintf(stderr, "FAIL without a key the click is Button A\n"); ++failures; }
-    harness_buttons = 0; mouse_game = mouse_grab = false;
+    harness_buttons = 0; x_pad_mouse = mouse_game = mouse_grab = false;
     frame(0, 0);
 #endif
 #if defined(PADKEYS_CD32)
@@ -613,6 +638,10 @@ static int check(Uint8 *held) {
 #ifdef PADKEYS_ATARIST
     pad_mouse_checks();
 #endif
+#ifdef PADKEYS_AMIGA
+    match_mouse_checks();
+    pad_mouse_checks();
+#endif
     fkeys(held, rest);
     /* not with the focus elsewhere nor in a menu */
     map_one(0, up, SDL_SCANCODE_A);
@@ -649,7 +678,7 @@ int main(int argc, char **argv) {
     Uint8 *held = (Uint8 *)SDL_GetKeyboardState(NULL);
     int result = 3;
     if (argc > 2 && !strcmp(argv[1], "shot")) result = shot(argv[2]);
-#ifdef PADKEYS_ATARIST
+#if defined PADKEYS_ATARIST || defined PADKEYS_AMIGA
     else if (argc > 4 && !strcmp(argv[1], "pad-page")) result = pad_page(argv[2], atoi(argv[3]), atoi(argv[4]));
 #endif
     else if (argc > 1 && !strcmp(argv[1], "trace")) result = trace(held);

@@ -445,12 +445,16 @@ int main(int argc, char **argv) {
             if (!memcmp(&memory[at], mark, 8)) { found++; if (memory[at + 26] != 0x78) fail_check("debug_key", memory[at + 26]); }
         if (found != 1) fail_check("debug_key_slave", found);
     }
-    // Each frame's inputs follow its number (the same on every timeline): the two joysticks and the Return key, held for a few frames.
-    auto frame = [&](long at) {
+    // Each frame's inputs follow its number (the same on every timeline): the two joysticks and the Return key, held for a few frames,
+    // and port 1 in turn the second joystick's and the mouse's for twenty frames, its buttons clicked for one or two (vAmiga shows a
+    // button for two frames at least, by its own clock: a frame run again must not read a click of the frames taken back).
+    auto frame = [&](long at, bool still = false) {
         uint8_t held[128] = {0};
+        const bool mouse = !still && (at / 20) % 2;
         held[0x44] = (at / 7) % 2;
         rr_amiga_joystick(s, (unsigned)((at / 5) * 0x9E37u >> 4) & 0x3Fu);
-        rr_amiga_joystick2(s, (unsigned)((at / 3) * 0x7F4Bu >> 5) & 0x3Fu);
+        rr_amiga_mouse(s, mouse ? (int)(at % 11) - 5 : 0, mouse ? (int)(at % 7) - 3 : 0, mouse && at % 5 < 2, mouse && at % 3 == 0);
+        rr_amiga_joystick2(s, (at / 20) % 2 ? 0 : (unsigned)((at / 3) * 0x7F4Bu >> 5) & 0x3Fu);
         rr_amiga_keys(s, held);
         if (rr_amiga_frame(s) != 0) { fprintf(stderr, "frame %ld: %s\n", at, rr_amiga_error(s)); exit(2); }
     };
@@ -564,6 +568,11 @@ int main(int argc, char **argv) {
             if (rr_amiga_digest(s) != digests[n]) { fail_check("replay_digest", n); break; }
         }
     }
+
+    // The mouse of a match reaches the program: it keeps what it reads of port 1 in its RAM, so the same frames with the mouse still differ.
+    if (!rr_amiga_snap_load(s, kept[0].data(), kept_size[0])) fail_check("load", marks[0]);
+    for (int n = marks[0] + 1; n < marks[0] + 6; n++) frame(warm + n, true);
+    if (print_of(s).ram == plain[marks[0] + 5].ram) fail_check("mouse_read", marks[0] + 5);
 
     // Refused loads: one byte short, one byte more, foreign bytes. The machine stays at the frame it was.
     const uint64_t here = rr_amiga_digest(s);
