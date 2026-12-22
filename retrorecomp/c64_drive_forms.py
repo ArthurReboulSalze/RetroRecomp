@@ -216,10 +216,11 @@ Drive::rrShapesSave()
 void
 Drive::rrBusChanged()
 {
-    // The bus sees a line that the drive changes at the start of the next cycle of the C64, before both CPUs: the drive's run stops there.
-    if (rrUpdate) return;
+    // The bus sees a line that the drive changes at the start of the next cycle of the C64, before both CPUs: the drive's run stops there. An update asks for
+    // another one while it runs (it reads CIA 2's port): the core's own cancels that at its end, so nothing is due after it here either.
+    if (rrUpdate || rrAtEdge) return;
     rrUpdate = true;
-    if (rrAtEdge) rrEdge += rrSlice; else rrEdge = rrStart + ((nextClock - rrStart) / rrSlice + 1) * rrSlice;
+    rrEdge = rrStart + ((nextClock - rrStart) / rrSlice + 1) * rrSlice;
     if (rrEdge < rrLimit) rrLimit = rrEdge;
 }
 

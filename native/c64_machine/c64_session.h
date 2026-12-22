@@ -59,6 +59,7 @@ int rr_c64_frame(RrC64Session *s);
 const char *rr_c64_error(const RrC64Session *s);
 uint64_t rr_c64_frame_number(const RrC64Session *s);
 uint64_t rr_c64_jams(const RrC64Session *s);
+uint64_t rr_c64_drive_jams(const RrC64Session *s);        /* the same of the disk drive's own 6502 */
 
 /* The start script: 1 until the first program is loaded and started (what a player would wait for); the frame it started at (RUN was typed, or it
  * started by itself), 0 before. */

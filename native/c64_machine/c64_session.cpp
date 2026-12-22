@@ -85,7 +85,6 @@ struct RrC64Session {
     std::vector<i16> sound;
     size_t soundTaken = 0;
     RrC64FrameInfo info = { };
-    u64 jams = 0;
     bool wasTurning = false, pending = false;
 
     int lines() const { return c64.vic.pal() ? 284 : 234; }
@@ -245,7 +244,7 @@ struct RrC64Session {
         c64.rrDispatch();
         for (;;) {
             try { c64.rrRunFrame(target); break; }
-            catch (StateChangeException &) { jams++; c64.rrDispatch(); }
+            catch (StateChangeException &) { c64.rrDispatch(); }
         }
         host.frame++;
         capture();
@@ -419,6 +418,7 @@ struct RrC64Session {
             ~Lean() { drive.rrLean = false; }
         } held { c64.drive8 };
         c64.drive8.rrLean = lean;
+        c64.rrDriveTime = 0;            // a frame that failed may have left cycles of the machine that goes away
         c64.load(from.at);
         c64.drive8.rrLean = false;
         apply(out);
@@ -481,7 +481,8 @@ int rr_c64_frame(RrC64Session *s)
 }
 const char *rr_c64_error(const RrC64Session *s) { return s->error.c_str(); }
 uint64_t rr_c64_frame_number(const RrC64Session *s) { return u64(s->host.frame); }
-uint64_t rr_c64_jams(const RrC64Session *s) { return s->jams; }
+uint64_t rr_c64_jams(const RrC64Session *s) { return s->c64.cpu.rrJams; }
+uint64_t rr_c64_drive_jams(const RrC64Session *s) { return s->c64.drive8.cpu.rrJams; }
 int rr_c64_starting(const RrC64Session *s) { return !s->start.empty() && !s->host.started; }
 uint64_t rr_c64_started_frame(const RrC64Session *s) { return u64(s->host.started); }
 
