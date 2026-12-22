@@ -177,6 +177,7 @@ STRINGS = {
     'mp_notice_ipv6_lost': ('This PC has no IPv6 any more: the room goes on over IPv4.', "Ce PC n'a plus d'IPv6 : le salon continue en IPv4."),
     'mp_notice_ipv6_refused': ('The room could not listen on your new IPv6 address: it goes on over IPv4.', "Le salon n'a pas pu écouter sur ta nouvelle adresse IPv6 : il continue en IPv4."),
     'mp_notice_ipv4_only': ('Type a public IPv4 address (like 203.0.113.7). The IPv6 address of this PC is found by itself.', "Il faut une adresse IPv4 publique (du genre 203.0.113.7). L'adresse IPv6 de ce PC est trouvée toute seule."),
+    'mp_notice_typed_refused': ('The room could not listen on {address}: it is not in the key.', "Le salon n'a pas pu écouter sur {address} : elle n'est pas dans la clé."),
     'mp_notice_udp_closed': ('The match did not start: nothing came from {name}. UDP port {port} of the host is probably closed (TCP is open).', "Le match n'a pas démarré : rien n'est arrivé de {name}. Le port UDP {port} de l'hôte est sans doute fermé (le TCP est ouvert)."),
     'mp_error_too_far': ('your link to this room ({ping} ms) is above its max ping', 'ton lien vers ce salon ({ping} ms) dépasse son ping max'),
     'mp_keep_open': ('Keep seats open', 'Garder des places ouvertes'),

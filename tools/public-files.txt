@@ -1644,6 +1644,7 @@ retrorecomp/netplay/internet_key.py
 retrorecomp/netplay/invitation.py
 retrorecomp/netplay/ipv6_address.py
 retrorecomp/netplay/lag_link.py
+retrorecomp/netplay/lan_also.py
 retrorecomp/netplay/lan_late.py
 retrorecomp/netplay/lan_online.py
 retrorecomp/netplay/lan_transport.py
@@ -2295,6 +2296,7 @@ tests/test_netplay_rollback.py
 tests/test_netplay_seat_map.py
 tests/test_netplay_security.py
 tests/test_netplay_transport.py
+tests/test_netplay_typed_address.py
 tests/test_netplay_worker.py
 tests/test_newer_exports.py
 tests/test_object_store.py

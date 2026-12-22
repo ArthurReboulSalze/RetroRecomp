@@ -464,6 +464,8 @@ class RoomWorker:
             self.room.set_max_ping(message.get('ms'))
         elif name == 'room_ipv6' and self.role == 'host':
             self.room.move_ipv6(message.get('address') or None)
+        elif name == 'room_also' and self.role == 'host':
+            self.room.listen_also(message.get('address'))
         elif name == 'online_block' and self.role == 'host':
             self.room.block(str(message.get('tag') or ''))
         elif name == 'online_admit' and self.role == 'host':

@@ -1833,6 +1833,7 @@
     "mp_notice_ipv6_lost": "この PC の IPv6 がなくなりました。ルームは IPv4 で続きます。",
     "mp_notice_ipv6_refused": "ルームは新しい IPv6 アドレスを使えませんでした。IPv4 で続きます。",
     "mp_notice_ping_refused": "{name} を断りました：回線 {ping} ms は最大 {max} ms を超えています。",
+    "mp_notice_typed_refused": "ルームは {address} を使えませんでした。キーには入っていません。",
     "mp_notice_udp_closed": "試合を開始できませんでした。{name} から何も届いていません。作成者の UDP ポート {port} が閉じているようです（TCP は開いています）。",
     "mp_notice_wrong_key_attempts": "誰かが間違ったキーを試しています。",
     "mp_online_accept": "受け入れる",

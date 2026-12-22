@@ -1833,6 +1833,7 @@
     "mp_notice_ipv6_lost": "Este PC ya no tiene IPv6: la sala sigue por IPv4.",
     "mp_notice_ipv6_refused": "La sala no pudo escuchar en tu nueva dirección IPv6: sigue por IPv4.",
     "mp_notice_ping_refused": "{name} fue rechazado: enlace de {ping} ms, por encima de tu máximo de {max} ms.",
+    "mp_notice_typed_refused": "La sala no pudo escuchar en {address}: no está en la clave.",
     "mp_notice_udp_closed": "La partida no empezó: no llegó nada de {name}. El puerto UDP {port} del anfitrión está probablemente cerrado (el TCP está abierto).",
     "mp_notice_wrong_key_attempts": "Alguien está probando una clave incorrecta.",
     "mp_online_accept": "Aceptar",

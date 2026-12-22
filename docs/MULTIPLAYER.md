@@ -210,7 +210,9 @@ test: the input delay is still counted in frames, and physical latency is not me
   off: Internet then goes straight on.
 - **How the host's address is found**, in this order: your box (UPnP, then NAT-PMP), then, only when it does not answer and
   the window says so, retro-recomp.com, which answers with the address it saw. That says nothing about the port, which is
-  then yours to open. You can always type the IPv4 address yourself.
+  then yours to open. You can always type the IPv4 address yourself. When it is another address of your own PC (a VPN's, such as
+  Tailscale's 100.x), the room listens there too, and the key carries it. The converter does not check any other address you type:
+  if it does not lead to your PC, guests get no answer.
 - **IPv6.** When your PC has a public IPv6 address, the room listens on it as well, on the same port, and the key carries both
   addresses. A guest tries IPv6 first and IPv4 right after. So you can host behind an operator's shared IPv4 (CGNAT, DS-Lite,
   many 4G lines) if your line has IPv6, for guests who have IPv6 too: nothing joins a guest with IPv4 only to a host with IPv6
