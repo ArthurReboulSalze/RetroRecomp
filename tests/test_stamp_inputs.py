@@ -236,9 +236,9 @@ class ManifestTests(unittest.TestCase):
                 out = Path(folder) / (command + '.json')
                 subprocess.run([sys.executable, '-B', str(ROOT / 'RetroRecomp.py'), command, str(out)], cwd=ROOT, check=True)
                 written = json.loads(out.read_text(encoding='utf-8'))
-                from retrorecomp.compatibility import stamp_keys
+                from retrorecomp.compatibility import released_keys
                 from retrorecomp.systems import system_ids
-                keys = [key for system in system_ids() for key in stamp_keys(system)]           # one a machine, or one a unit
+                keys = [key for system in system_ids() for key in released_keys(system)]        # one a machine, or one a unit
                 self.assertEqual(sorted(written), sorted(keys))
                 self.assertEqual(written, {key: expected(*key.split('/', 1)) for key in keys})
 

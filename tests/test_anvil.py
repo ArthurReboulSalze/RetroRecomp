@@ -450,7 +450,8 @@ class GlibcCeilingTests(Scratch):
         by itself (converter_publishes), is called from the batch only, which then passes publish_result=False."""
         import re
         root = Path(__file__).resolve().parents[1]
-        call = re.compile(r'\b(?:system|profile|get_profile\([^)]*\))\.convert\(')
+        # `core_converter` (machine_cores.converter) gives the machine's convert, or the one of the core the player chose.
+        call = re.compile(r'\b(?:system|profile|get_profile\([^)]*\))\.convert\(|\bcore_converter\([^)]*\)\(')
         callers = sorted(path.relative_to(root).as_posix() for path in [root / 'RetroRecomp.py', *(root / 'retrorecomp').rglob('*.py')]
                          if call.search(path.read_text(encoding='utf-8')))
         self.assertEqual(callers, ['retrorecomp/batch.py'])

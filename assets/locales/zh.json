@@ -1614,6 +1614,7 @@
     "md_mapper_chip": "不支持超过4MiB且自带芯片的卡带（如Paprium）。",
     "md_prototype_no_header": "不支持没有 Mega Drive 文件头的原型版。",
     "md_realtec_mapper": "不支持 Realtec 映射器。",
+    "measured": "已测量 · 未生成游戏",
     "megacd_bios": "光盘区域的 Mega-CD BIOS（文件或文件夹）",
     "megacd_jp_needs_mega_cd_2": "日本光盘需要 Mega-CD 2 的 BIOS（2.00 或更新）。",
     "memory": "游戏资料库",

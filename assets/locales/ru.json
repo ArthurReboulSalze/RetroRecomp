@@ -1614,6 +1614,7 @@
     "md_mapper_chip": "Картридж больше 4 МиБ с собственным чипом (например, Paprium) не поддерживается.",
     "md_prototype_no_header": "Прототип без заголовка Mega Drive не поддерживается.",
     "md_realtec_mapper": "Маппер Realtec не поддерживается.",
+    "measured": "Измерено · игра не создана",
     "megacd_bios": "BIOS Mega-CD зоны диска (файл или папка)",
     "megacd_jp_needs_mega_cd_2": "Японским дискам нужен BIOS Mega-CD 2 (2.00 или новее).",
     "memory": "База знаний игр",

@@ -180,7 +180,7 @@ reads no ROM, save, cover or account file and makes no network call. The exit co
 
 | Code | Name | Meaning |
 |---|---|---|
-| 0 | `ok` | Done. |
+| 0 | `ok` | Done. Also when a core in development measured the game and made none ([below](#a-game-measured-and-not-made)). |
 | 1 | `failed` | Anything unexpected (a file that cannot be written). |
 | 2 | `usage` | A wrong or missing option, or an empty path (a quoting mistake never scans the current folder). |
 | 3 | `missing_dependency` | A compiler, a build tool or a pinned source is missing: run `setup`, or install what is named. |
@@ -191,6 +191,13 @@ reads no ROM, save, cover or account file and makes no network call. The exit co
 
 `play` returns the game's own code (124 after `--timeout`). Before this page, `batch` and a failed `convert` returned 1 for every
 failure; scripts that test for 1 should test for non-zero.
+
+### A game measured and not made
+
+A core in development, offered in no installation, can build and measure a game without publishing one. That is neither a success nor a
+failure: `convert` and `batch` say its sentence and return 0, the game's `status` is `measured` with that sentence in `message` and no
+`executable`, the batch record counts it in `measured`, and nothing in the games folder changed. A script that needs the game reads
+`status`: `success` or `current`.
 
 ## JSON
 
