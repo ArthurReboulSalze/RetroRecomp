@@ -439,7 +439,7 @@ images were here until 1.10.0: section 1.)
 
 Beetle PSX is the PlayStation's core and the only one offered. A second one is being tried beside it, on Arthur's word: PSXRecomp
 (RetroPortingToolKit, mstan), which translates a disc's boot program and the BIOS to C ahead of time. It is declared in `machine_cores.py`,
-appears only where a developer names a checkout of it (`RETRO_RECOMP_PSXRECOMP`), has stamps of its own (`psx/psxrecomp`), runs hidden only and
+appears only where a developer names a checkout of it (`RETRO_RECOMP_PSXRECOMP`), has stamps of its own (`psx/psxrecomp`) and
 publishes no game. Its licence is noncommercial and Beetle PSX's is the GPL, so one game is made by one core; and the engine's authors say
 that parts of its runtime still follow Beetle PSX's and DuckStation's source, which bars publication
 ([licenses/psxrecomp.md](../licenses/psxrecomp.md)).
@@ -451,6 +451,13 @@ one title; the code a game loads later from the disc is seen on our routes, tran
 interpreter, counted. The routes skip the BIOS's introduction; one more run plays it, checks that the game is reached and counts it apart (the
 BIOS's shell has no translated code, so it is interpreted). One correction of ours is carried ([UPSTREAMS.md](UPSTREAMS.md)). The first runs
 and what they measured are in the specialist's notes until a game can be published.
+
+Its game opens in Retro-Recomp's own window (`native/psxr_machine/psxr_main.c` over the host kit; the engine's front end never opens): picture at
+1x, two pads with their sticks and rumble, sound, the kit's menus, and the memory card of port 1 as the raw `datas/saves/*.mcr` file of the
+other core. The engine starts as it was checked, by its own `main()`, and its sources stay as they are: five names its `main.cpp` calls are given
+to our file when it is compiled (`retrorecomp/psxr_window.py`). The checked run and the played game are one executable, and the same input gives
+the same instruction counts in both. Not there yet: the disc and the BIOS packed with the game, quick states, multiplayer, several discs, light
+guns, graphics options and the card of port 2.
 
 ## 8. The exit from the experimental status (15 November 2026, supported from 1.7.6)
 

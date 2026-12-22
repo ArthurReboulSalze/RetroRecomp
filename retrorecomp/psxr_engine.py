@@ -119,8 +119,8 @@ def cache() -> Path:
 
 
 def revision() -> str:
-    """What our builds of the engine are made from: the pin and our corrections."""
-    return f'{PSXRECOMP_REV}-{hashlib.sha256(repr(FIXES).encode()).hexdigest()[:12]}'
+    """What our builds of the engine are made from: the pin, our corrections and the headers we force."""
+    return f'{PSXRECOMP_REV}-{hashlib.sha256(repr((FIXES, STD_HEADERS)).encode()).hexdigest()[:12]}'
 
 
 def corrected(name: str, text: str) -> str:
@@ -350,7 +350,8 @@ LICENCES = (
     ('font8x8', 'tools/release/licenses/static/font8x8-NOTICE.txt'),
     ('fmt', 'tools/release/licenses/static/fmt-LICENSE.rst'))
 GAME_PAGE = 'licenses/psxrecomp-game.md'                                                 # what a player reads first
-OUR_PARTS = ('licenses/zlib.md', 'licenses/SDL2.md', 'licenses/llvm-mingw.md')          # what our build adds to the engine's
+# What our build adds to the engine's: its libraries, then the host kit's filters, screen looks and font (MIT, CC0 or public domain, all of them).
+OUR_PARTS = ('licenses/zlib.md', 'licenses/SDL2.md', 'licenses/llvm-mingw.md', 'licenses/xbr.md', 'licenses/crt-lottes.md', 'licenses/misc-fixed.md')
 NOTICE_RESOURCE = 203                                                                    # where every machine's game keeps this text
 
 

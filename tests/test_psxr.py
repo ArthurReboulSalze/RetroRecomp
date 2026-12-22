@@ -4,6 +4,7 @@ from __future__ import annotations
 import base64
 import json
 import os
+import re
 import struct
 import tempfile
 import tomllib
@@ -12,7 +13,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from retrorecomp import machine_cores, psxr_conversion, psxr_engine, stamp_inputs
+from retrorecomp import machine_cores, psxr_conversion, psxr_engine, psxr_window, stamp_inputs
 from retrorecomp.core import ConversionError
 
 
@@ -56,7 +57,8 @@ class CoreDeclaration(unittest.TestCase):
 
     def test_its_files_are_in_its_own_stamps_only(self):
         owner = stamp_inputs.unit_owner('psx', 'psxrecomp')
-        self.assertEqual(set(stamp_inputs.INPUTS[(owner,)]), {'retrorecomp.psxr_engine', 'retrorecomp.psxr_conversion', psxr_engine.GAME_PAGE})
+        self.assertEqual(set(stamp_inputs.INPUTS[(owner,)]), {'retrorecomp.psxr_engine', 'retrorecomp.psxr_conversion', 'retrorecomp.psxr_window',
+                                                                  'native/' + psxr_window.MAIN, psxr_engine.GAME_PAGE})
         self.assertFalse(any('psxr' in name for name in stamp_inputs.INPUTS[('psx',)]))
 
     def test_it_publishes_nothing(self):
@@ -183,6 +185,55 @@ class HiddenRun(unittest.TestCase):
         self.assertAlmostEqual(psxr_conversion.wait_for(1000, 1050, 4.0), 0.18)
         self.assertEqual(psxr_conversion.wait_for(1000, 1001, 4.0), 0.02)
         self.assertEqual(psxr_conversion.wait_for(0, 60, 0.0), 0.05)
+
+
+class OurWindow(unittest.TestCase):
+    """The game a player would open: our main over the host kit, the engine's own program under it."""
+    MAIN = (psxr_window.ASSETS / 'native' / psxr_window.MAIN).read_text(encoding='utf-8')
+
+    def test_each_name_given_to_our_file_is_there_and_is_called_by_the_engine_s_main_only(self):
+        lines = '\n'.join(psxr_window.cmake(Path('window'), Path('sdl'), 'psx-game'))
+        for theirs, ours in psxr_window.HOOKS.items():
+            self.assertIn(f'{theirs}={ours}', lines)
+            self.assertRegex(self.MAIN, rf'(?m)^(void|uint32_t) {ours}\([^;]*{{')
+            self.assertIn(f'{theirs}(', self.MAIN.split('#include <SDL.h>')[1])        # ours calls the real one
+        self.assertEqual(lines.count('set_property(SOURCE'), 1)
+        self.assertIn('/runtime/src/main.cpp"', lines)
+
+    def test_the_card_has_the_other_core_s_name_and_extension(self):
+        other = (psxr_window.ASSETS / 'native/psx_machine/psx_main.c').read_text(encoding='utf-8')
+        self.assertIn('"saves"', self.MAIN)
+        for text in (self.MAIN, other):
+            self.assertRegex(text, r'rr_game_data_file\([^;]*"saves"[^;]*"\.mcr"\)')
+
+    def test_a_player_s_controls_are_the_other_core_s(self):
+        def table(text):
+            return re.findall(r'\{"(\w+)", L"\w+", \w+, RRHK_\w+, (\w+), \{(\w+), (\w+)\}, PADS\((\w+)\)\}', text)
+        ours = table(self.MAIN)
+        self.assertEqual(len(ours), 17)
+        self.assertEqual(ours, table((psxr_window.ASSETS / 'native/hostkit/adapters/rrhk_psx.c').read_text(encoding='utf-8'))[:len(ours)])
+
+    def play(self, **row):
+        def game(args, *, cwd, env, **rest):
+            self.seen = env, (cwd / 'input.txt').read_text(encoding='ascii')
+            Path(args[2]).write_text(json.dumps({'frames': 100, 'card_notice': 0, **row}), encoding='utf-8')
+        with tempfile.TemporaryDirectory() as folder, patch('retrorecomp.core.run_process', side_effect=game):
+            exe = Path(folder) / 'RetroPsxr.exe'
+            exe.write_bytes(b'')
+            result = psxr_conversion.run_window(exe, Path(folder) / 'run', 100, '20 0001 0\n30 0000 0\n', 10)
+            self.assertFalse((Path(folder) / 'run' / exe.name).exists())
+            return result
+
+    def test_its_check_is_hidden_silent_and_plays_the_route(self):
+        self.assertEqual(self.play()['frames'], 100)
+        env, script = self.seen
+        self.assertEqual((env['SDL_AUDIODRIVER'], env['RETRORECOMP_HOST_TEST_FRAMES']), ('dummy', '100'))
+        self.assertEqual(script.splitlines()[1:], ['10 1 0x4000', '20 1 0x0000'])
+
+    def test_a_window_that_closes_early_or_saves_nothing_stops_the_conversion(self):
+        for wrong in ({'frames': 40}, {'card_notice': 2}):
+            with self.assertRaises(ConversionError):
+                self.play(**wrong)
 
 
 class Licences(unittest.TestCase):

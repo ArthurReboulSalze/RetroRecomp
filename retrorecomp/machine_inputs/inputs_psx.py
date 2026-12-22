@@ -40,6 +40,8 @@ INPUTS = {
     ('psx/psxrecomp',): (
         'retrorecomp.psxr_engine',
         'retrorecomp.psxr_conversion',
+        'retrorecomp.psxr_window',
+        'native/psxr_machine/psxr_main.c',      # our main over the host kit, in place of the engine's front end
         'licenses/psxrecomp-game.md',           # the page its games open their notices with
     ),
 }
