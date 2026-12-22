@@ -1614,6 +1614,7 @@
     "md_mapper_chip": "Cartucho de más de 4 MiB con su propio chip (como Paprium), no compatible.",
     "md_prototype_no_header": "Prototipo sin cabecera de Mega Drive, no compatible.",
     "md_realtec_mapper": "Mapper Realtec, no compatible.",
+    "measured": "Medido · ningún juego creado",
     "megacd_bios": "BIOS de Mega-CD de la zona del disco (archivo o carpeta)",
     "megacd_jp_needs_mega_cd_2": "Los discos japoneses necesitan una BIOS de Mega-CD 2 (2.00 o posterior).",
     "memory": "Memoria de juegos",

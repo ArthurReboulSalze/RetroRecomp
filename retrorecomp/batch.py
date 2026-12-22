@@ -523,6 +523,16 @@ def _missing_hardware(report_path) -> dict:
     return {'missing_hardware': found} if found else {}
 
 
+# The outcome of a game whose core publishes none (machine_cores.Core): it was built and measured, and no file of the player's changed.
+# Neither a success nor a failure: never converted again for it, no original asked for, exit code 0 (docs/COMMAND_LINE.md).
+MEASURED = 'measured'
+
+
+class NotPublished(ConversionError):
+    """A converter made a game of a core that is developer only (`_Conversion.convert`)."""
+    nothing_published = True
+
+
 def _convert_one(index: int, item: BatchItem, count: int, system, game_output: Path,
                  reports: Path, target: Path, previous_executables: list[Path],
                  emit, options: dict, replacing=None, in_use=None) -> dict:
@@ -547,7 +557,7 @@ def _convert_one(index: int, item: BatchItem, count: int, system, game_output: P
         if getattr(exc, 'nothing_published', False):
             # A core in development did all it does today, and publishes no game (machine_cores.Core.converter): not a failure, so
             # it is not converted again, and the export there keeps its place, its report and its saves.
-            result.update(status='skipped', message=str(exc))
+            result.update(status=MEASURED, message=str(exc))
             emit(f'{item.title}: {exc}')
             return result
         result.update(status="error", message=str(exc))
@@ -747,6 +757,8 @@ class _Conversion:
     def convert(self):
         """The machine's converter; a quick rebuild that does not pass its checks is followed by the conversion in full."""
         item = self.item
+        if self.core is not None and self.core.developer_only:
+            return self.convert_unpublished()
         try:
             self.executable = self.convert_with(self.run_settings)
         except Exception as exc:
@@ -762,6 +774,22 @@ class _Conversion:
             self.inherited, self.known_used, self.run_settings = None, None, self.settings
             timings.collapse(timings.FAILED_QUICK)
             self.executable = self.convert_with(self.run_settings)
+
+    def convert_unpublished(self):
+        """A developer-only core publishes no game, whatever its converter does: a game it returns is refused here, before the
+        report and the publication, and the report of the export there is put back when the converter wrote over it."""
+        try:
+            before = self.report_path.read_bytes()
+        except OSError:
+            before = None
+        try:
+            made = self.convert_with(self.run_settings)
+        finally:
+            if before is None:
+                self.report_path.unlink(missing_ok=True)
+            elif not self.report_path.is_file() or self.report_path.read_bytes() != before:
+                self.report_path.write_bytes(before)
+        raise NotPublished(f'{self.core.label} is in development: nothing was published. The game it built stays at {made}.')
 
     # --- its report and its publication -----------------------------------------------------------------------------------
     def complete_report(self):
@@ -1021,6 +1049,9 @@ def _convert_admitted(parallel_games, *args):
         if recipe_directory() is not None:
             # Recipe mode (multiplayer): the paths are the host's record; without them it would be another game.
             return result
+        from .machine_cores import reads_imported
+        if not reads_imported(item.system or '', args[9]):
+            return result           # its core reads none of them: without them it would fail the same way
         # Shared hints may come from another converter and be wrong: a failed
         # conversion that had some (hints or observations) is retried once
         # without them. If it then succeeds, they caused the failure and leave
@@ -1234,8 +1265,9 @@ def convert_batch(items: list[BatchItem], output: Path, *, cancel: Event | None 
                     result = future.result()
                     succeeded = result['status'] in ('success', 'current')
                     names[identity[0]].finish(target, identity[1], succeeded)
+                    if succeeded or result['status'] == MEASURED:
+                        seen[identity] = items[index].title     # a second copy of the ROM would give the same
                     if succeeded:
-                        seen[identity] = items[index].title
                         from . import take_back_marks
                         take_back_marks.clear(*identity)        # a game whose reconversion from its export failed: its export may be asked again
                     results[index] = result
@@ -1255,6 +1287,7 @@ def convert_batch(items: list[BatchItem], output: Path, *, cancel: Event | None 
         "failed": sum(r["status"] == "error" for r in completed),
         "unrecognized": sum(r["status"] == "unrecognized" for r in completed),
         "skipped": sum(r["status"] == "skipped" for r in completed),
+        "measured": sum(r["status"] == MEASURED for r in completed),
         "duplicates": sum(r["status"] == "duplicate" for r in completed), "games": completed}
     record['existing'] = sum(r['status'] == 'existing' for r in completed)
     record['current'] = sum(r['status'] == 'current' for r in completed)

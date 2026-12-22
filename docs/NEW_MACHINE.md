@@ -602,7 +602,8 @@ its place when it is ready (1.15.2). Each game is converted by one core only, so
 one executable. The Master System and the Game Gear declare two (« RR-Banked » and « Functions (smsggrecomp, mstan) », two modes of
 one build: `Core.backend`), and the PlayStation a second one in development, offered nowhere (« PSXRecomp (RetroPortingToolKit,
 mstan) » beside Beetle PSX, with a converter of its own: `Core.converter`, which receives the batch's file as it is, before the machine's converter unpacks it, and
-ends with an exception whose `nothing_published` is true while it publishes no game);
+ends with an exception whose `nothing_published` is true while it publishes no game: the row's outcome is then `measured`,
+neither a success nor a failure);
 `tests/test_machine_cores.py` proves the mechanism on a machine of its own as well.
 
 1. **Declare the cores** in `retrorecomp/machine_cores.py` (`CORES`), never in the machine's profile: the profile module is a
@@ -614,7 +615,9 @@ ends with an exception whose `nothing_published` is true while it publishes no g
    « experimental » after an experimental one; a machine whose cores differ in a way one line can say gets its own tooltip
    (`machine_cores.HINTS`, in the eight languages). Each other core gives its `id` (lowercase), its `label` (its name, never translated), its `status`,
    `developer_only` with an `available` check (`'module:function'`, as a developer-only machine: offered only where the
-   installation carries its files), the path `sections` it learns (some of the machine's `path_spec.sections`) and its
+   installation carries its files; the batch never publishes a game of it, whatever its converter returns, and its stamps are
+   in no release's table), `imported=False` when its converter reads no discovery other players shared (a failed game is then
+   never converted a second time without them), the path `sections` it learns (some of the machine's `path_spec.sections`) and its
    `upstreams` (keys of the machine's entries in `upstreams.py`).
 2. **Give it its files**: a core that is a mode of the machine's own build names the converter's `backend` value it runs
    with (`Core.backend`, every core of that machine then names one) and may own no file; otherwise every file only the new core uses is owned by `stamp_inputs.unit_owner(machine, core)`

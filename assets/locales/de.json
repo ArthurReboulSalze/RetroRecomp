@@ -1614,6 +1614,7 @@
     "md_mapper_chip": "Modul über 4 MiB mit eigenem Mapper-Chip (wie Paprium), nicht unterstützt.",
     "md_prototype_no_header": "Prototyp ohne Mega-Drive-Header, nicht unterstützt.",
     "md_realtec_mapper": "Realtec-Mapper, nicht unterstützt.",
+    "measured": "Gemessen · kein Spiel erstellt",
     "megacd_bios": "Mega-CD-BIOS der Zone der Disc (Datei oder Ordner)",
     "megacd_jp_needs_mega_cd_2": "Japanische Discs brauchen ein Mega-CD-2-BIOS (2.00 oder neuer).",
     "memory": "Spielewissen",

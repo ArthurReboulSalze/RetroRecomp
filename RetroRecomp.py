@@ -38,7 +38,7 @@ from retrorecomp.library import GameMemory, list_games, library_root
 from retrorecomp.paths import ROOT, save_game_language, games_root, load_preferences, console_options
 from retrorecomp.i18n import log_text
 from retrorecomp import conversion_counts
-from retrorecomp.batch import identify_all, convert_batch, system_output
+from retrorecomp.batch import MEASURED, identify_all, convert_batch, system_output
 from retrorecomp.systems import MASTER_SYSTEM, UnsupportedConsoleError, available_profiles, get_profile, profile_for_path
 from retrorecomp.systems.registry import discover_games
 PROFILES = available_profiles()
@@ -284,13 +284,14 @@ def game_languages(folders) -> dict:
 def main() -> int:
     if len(sys.argv)==3 and sys.argv[1] in ('_compilation-stamps','_compilation-inputs'):
         # Package qualification only: no ROM access, GUI or compiler launch.
-        from retrorecomp.compatibility import stamp_keys
+        from retrorecomp.compatibility import released_keys
         from retrorecomp.compilation_inputs import engine_stamp,input_fingerprints
         from retrorecomp.library import atomic_json
         describe=input_fingerprints if sys.argv[1]=='_compilation-inputs' else engine_stamp
         from retrorecomp.systems import system_ids
-        # One key per machine, or per stamp unit ('machine/unit') of a machine that has units (retrorecomp/stamp_units.py).
-        atomic_json(Path(sys.argv[2]),{key:describe(*key.split('/',1)) for s in system_ids() for key in stamp_keys(s)})
+        # One key per machine, or per stamp unit ('machine/unit') of a machine that has units (retrorecomp/stamp_units.py),
+        # but none for a core that is developer only: no released game is made with it.
+        atomic_json(Path(sys.argv[2]),{key:describe(*key.split('/',1)) for s in system_ids() for key in released_keys(s)})
         return 0
     if sys.argv[1:] == ['_install-launcher'] and sys.platform == 'linux':
         from retrorecomp.linux_desktop import publish_converter_launcher
@@ -813,7 +814,8 @@ def main() -> int:
                 minutes, seconds = divmod(int(record.get('elapsed_seconds') or 0), 60)
                 print(f"Retro-Recomp: batch finished in {minutes} min {seconds} s: "
                       f"{record['succeeded']}/{record['requested']} ready, {record['failed']} errors, "
-                      f"{record['current'] + record['existing']} unchanged, {record['pending']} not started.",
+                      f"{record['current'] + record['existing']} unchanged, {record['pending']} not started"
+                      + (f", {record['measured']} measured without a game (core in development)." if record.get('measured') else '.'),
                       file=sys.stderr)
                 for game in record['games']:      # where a failed game's whole log is (datas/logs/conversions)
                     if game['status'] == 'error' and game.get('conversion_log'):
@@ -871,7 +873,8 @@ def main() -> int:
                         game_output = Path(result['executable']).parent.resolve()
                         if game_output not in kept:
                             save_game_language(game_output, args.language)
-                failed = [result for result in results if result['status'] not in ('success', 'current')]
+                # `measured`: a core in development did all it does and publishes no game: not a failure (batch.MEASURED).
+                failed = [result for result in results if result['status'] not in ('success', 'current', MEASURED)]
                 if failed:
                     made = [Path(result['executable']).name for result in results if result['status'] in ('success', 'current')]
                     # A file of several games: the games that were made are named beside the failure (review L4).
