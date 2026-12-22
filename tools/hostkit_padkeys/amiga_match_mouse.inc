@@ -42,6 +42,15 @@ static void match_mouse_checks(void) {
     mm_run(0, 2, 0, false, false); MM_CHECK(!port1.joystick && !port1.left && port1.dx == 2);
     mm_run(1u << A_FIRE, 0, 0, false, false); MM_CHECK(port1.joystick && port1.bits == RR_AMIGA_JOY_FIRE);
     mm_run(0, 0, 0, false, false); MM_CHECK(port1.joystick && !port1.bits);
+#ifdef PADKEYS_CD32
+    /* the CD32 pad's own buttons take it too, each alone after a click of the mouse */
+    static const int own[5] = {A_YELLOW, A_GREEN, A_FORWARD, A_REVERSE, A_START};
+    for (int i = 0; i < 5; ++i) {
+        mm_run(0, 0, 0, true, false); mm_run(0, 0, 0, false, false); MM_CHECK(!port1.joystick);
+        mm_run(1u << own[i], 0, 0, false, false); MM_CHECK(port1.joystick && port1.bits);
+        mm_run(0, 0, 0, false, false);
+    }
+#endif
     /* nothing of this PC counts: its own choice of the port, its captured mouse, its role */
     for (int way = 0; way < 8; ++way) {
         a_port1_choice = way & 1 ? RR_AMIGA_PORT1_JOYSTICK : RR_AMIGA_PORT1_FOLLOW;

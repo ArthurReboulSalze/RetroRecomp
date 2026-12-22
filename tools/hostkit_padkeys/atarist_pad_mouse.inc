@@ -73,6 +73,9 @@ static void pad_mouse_checks(void) {
     PM_CHECK(moved.x < 0 && moved.fire && moved.secondary && !moved.offscreen && word == (1u << S_LEFT | 1u << S_FIRE));
     pm_axis(0); pm_button(SDL_CONTROLLER_BUTTON_A, 0);
     PM_CHECK(pm_local(&other) == 0 && !other.x && !other.fire && !other.secondary);      /* at rest it holds nobody's joystick */
+    pm_button(SDL_CONTROLLER_BUTTON_B, 1);                                  /* the right click alone: the joystick has no second button to rest */
+    pm_local(&other); PM_CHECK(other.aux && !other.secondary);
+    pm_button(SDL_CONTROLLER_BUTTON_B, 0);
     /* the same frame given to two PCs whose own rows, pads and roles differ: the same machine */
     for (int way = 0; way < 8; ++way) {
         row->set(way & 1); is_guest = (way & 2) != 0; ports = way & 4 ? 1 : 2;

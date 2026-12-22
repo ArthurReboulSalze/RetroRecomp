@@ -144,7 +144,7 @@ void rr_amiga_cpu_factor(RrAmigaSession *s, int factor) { (void)s; (void)factor;
 static struct { int mode, joystick; unsigned bits; int dx, dy, left, right, sent_left, sent_right; } port1;
 void rr_amiga_joystick2(RrAmigaSession *s, unsigned bits) {
     (void)s; given[201] = (uint8_t)bits; given[206] = (uint8_t)(bits >> 8);
-    if (port1.mode != RR_AMIGA_PORT1_MOUSE && ((bits ^ port1.bits) & 0x3Fu)) port1.joystick = 1;
+    if (port1.mode != RR_AMIGA_PORT1_MOUSE && bits != port1.bits) port1.joystick = 1;
     port1.bits = bits;
 }
 void rr_amiga_mouse(RrAmigaSession *s, int dx, int dy, int left, int right) {
@@ -156,7 +156,9 @@ void rr_amiga_mouse(RrAmigaSession *s, int dx, int dy, int left, int right) {
     port1.sent_left = left; port1.sent_right = right;
 }
 void rr_amiga_port1_mode(RrAmigaSession *s, int mode) {
-    (void)s; port1.mode = mode;
+    const int joystick = port1.joystick;
+    rr_amiga_mouse(s, 0, 0, 0, 0); rr_amiga_joystick2(s, 0);      /* what is held is let go before the mode changes */
+    port1.mode = mode; port1.joystick = joystick;
     if (mode != RR_AMIGA_PORT1_FOLLOW) port1.joystick = mode == RR_AMIGA_PORT1_JOYSTICK;
 }
 int rr_amiga_port1_device(RrAmigaSession *s) { (void)s; return port1.joystick; }
