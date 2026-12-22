@@ -9,6 +9,7 @@ extern RrMdPrefetch rr_md_prefetch;
 int rr_md_prefetch_active(void);
 void rr_md_cpu_idle(unsigned clocks);
 void rr_md_cpu_bus_lock(int locked);
+void rr_md_cpu_lost_write(void);              /* the write half of TAS: its slot on the bus, no store */
 void rr_md_prefetch_reset(void);
 uint16_t rr_md_instruction_word(uint32_t pc);
 void rr_md_prefetch_before_write(void);

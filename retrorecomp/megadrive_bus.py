@@ -102,6 +102,11 @@ static void rr_md_cpu_bus_wait(void) {
     rr_md_cpu_transaction=g_audio_cycle_counter;
     g_audio_cycle_counter+=4;g_cycle_accumulator+=4;rr_cpu_bus_cycles+=4;
 }
+/* The write half of TAS, which the console's bus does not complete: a transaction like another for the clocks and the prefetch, and no store. */
+void rr_md_cpu_lost_write(void) {
+    rr_md_prefetch_before_write();
+    rr_md_cpu_bus_wait();
+}
 void rr_md_cpu_fetch_cycles(unsigned words,int locked) {
     rr_cpu_bus_cycles=0;rr_cpu_bus_locked=0;
     rr_cpu_bus_pc=g_cpu.PC;

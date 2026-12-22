@@ -63,8 +63,10 @@ uint16_t m68k_read16(uint32_t a) {
 }
 uint16_t rr_md_read_instruction_word(uint32_t a) {program_read=1;uint16_t v=m68k_read16(a);program_read=0;return v;}
 uint32_t m68k_read32(uint32_t a) {uint32_t hi=m68k_read16(a);uint32_t lo=m68k_read16(a+2);return (hi<<16)|lo;}
-void m68k_write8(uint32_t a,uint8_t v) {rr_md_prefetch_before_write();log_tx('w',a,v,1);flat_bus[a&0xffffffu]=v;}
-void m68k_write16(uint32_t a,uint16_t v) {rr_md_prefetch_before_write();log_tx('w',a,v,2);flat_bus[a&0xffffffu]=v>>8;flat_bus[(a+1)&0xffffffu]=v;}
+static unsigned stores;
+void rr_md_cpu_lost_write(void) {rr_md_prefetch_before_write();tick(4);}
+void m68k_write8(uint32_t a,uint8_t v) {++stores;rr_md_prefetch_before_write();log_tx('w',a,v,1);flat_bus[a&0xffffffu]=v;}
+void m68k_write16(uint32_t a,uint16_t v) {++stores;rr_md_prefetch_before_write();log_tx('w',a,v,2);flat_bus[a&0xffffffu]=v>>8;flat_bus[(a+1)&0xffffffu]=v;}
 void m68k_write32(uint32_t a,uint32_t v) {m68k_write16(a,v>>16);m68k_write16(a+2,v);}
 /* RR_MD_COLLECT_FAILURES=1 (maintainer's exploration of a new fixture): a failing case is listed and the next one runs,
  * and the exit status is 1 at the end. Without it the first failure ends the run, as the self-test always did. */
@@ -195,25 +197,34 @@ static void changing_move_extension(void) {
        flat_bus[0xff2002]!=0x12 || flat_bus[0xff2003]!=0x34 ||
        g_cpu.PC!=0xff1006 || g_audio_cycle_counter!=20 || fallback!=(unsigned)force_reference)abort();
 }
-/* TAS on a memory operand: the console loses the write, the flags are those of the byte read and the clocks the pinned table's, unchanged
- * by the rule (megadrive_bus_rules.TAS_RULES);
- * TAS on a data register sets the bit. */
+/* TAS on a memory operand: the console loses the write. No store reaches the bus, on memory or on a register (the Z80's bus request at
+ * $A11100, where the byte read would be a command); the flags are those of the byte read, the address register moves as for any byte, and the
+ * clocks are the pinned table's, unchanged by the rule (megadrive_bus_rules.TAS_RULES). TAS on a data register sets the bit. */
 static void lost_tas_write(void) {
-    static const struct {uint16_t word;uint8_t value;unsigned flags,clocks,accesses;} cases[]={
-        {0x4ad0,0x41,0x00,18,3},{0x4ad0,0x00,0x04,18,3},{0x4ad0,0x80,0x08,18,3},{0x4ac0,0x41,0x00,4,1}};
-    for(unsigned n=0;n<4;++n) {
-        const unsigned pc=cases[n].word==0x4ad0?0xff1010:0xff1012;
+    static const struct {uint32_t pc,at;uint16_t words[3];unsigned count;uint8_t value;unsigned flags,clocks,accesses;int reg,moves;} cases[]={
+        {0xff1010,0xff3000,{0x4ad0},1,0x41,0x00,18,2,0,0},{0xff1010,0xff3000,{0x4ad0},1,0x00,0x04,18,2,0,0},
+        {0xff1010,0xff3000,{0x4ad0},1,0x80,0x08,18,2,0,0},{0xff1012,0xff3000,{0x4ac0},1,0x41,0x00,4,1,0,0},
+        {0xff1014,0xa11100,{0x4af9,0x00a1,0x1100},3,0x01,0x00,26,4,0,0},      /* TAS $A11100 */
+        {0xff101a,0xff3000,{0x4ad8},1,0x01,0x00,18,2,0,1},                    /* TAS (A0)+ */
+        {0xff101c,0xff3000,{0x4adf},1,0x80,0x08,18,2,7,2}};                   /* TAS (A7)+: two bytes */
+    for(unsigned n=0;n<sizeof cases/sizeof *cases;++n) {
+        const uint32_t pc=cases[n].pc;const int data=cases[n].words[0]==0x4ac0;
         memset(flat_bus,0,sizeof flat_bus);memset(g_ram,0,sizeof g_ram);memset(&g_cpu,0,sizeof g_cpu);
-        g_ram[pc&0xffff]=flat_bus[pc]=(uint8_t)(cases[n].word>>8);g_ram[(pc&0xffff)+1]=flat_bus[pc+1]=(uint8_t)cases[n].word;
-        flat_bus[0xff3000]=cases[n].value;g_cpu.D[0]=0x12345600u|cases[n].value;
-        g_cpu.PC=pc;g_cpu.A[0]=0xff3000;g_cpu.SR=0x271f;
-        rr_md_prefetch_reset();rr_md_prefetch=(RrMdPrefetch){pc,2,{cases[n].word,0x4e71}};
-        g_audio_cycle_counter=g_cycle_accumulator=rr_md_cpu_stopped=tx_count=fallback=0;
-        if(m68k_interp_step()!=M68KI_OK || g_cpu.PC!=pc+2 || (g_cpu.SR&0x1fu)!=(0x10u|cases[n].flags) ||
-           flat_bus[0xff3000]!=cases[n].value || g_audio_cycle_counter!=cases[n].clocks || tx_count!=cases[n].accesses ||
-           g_cpu.D[0]!=(0x12345600u|cases[n].value|(cases[n].word==0x4ac0?0x80u:0u)) || fallback!=(unsigned)force_reference) {
-            fprintf(stderr,"FAIL TAS %04x on %02x: memory %02x, SR %04x, D0 %08x, %u clocks, %u accesses\n",cases[n].word,cases[n].value,
-                    flat_bus[0xff3000],g_cpu.SR,g_cpu.D[0],g_audio_cycle_counter,tx_count);
+        for(unsigned i=0;i<cases[n].count;++i) {
+            g_ram[(pc&0xffff)+2*i]=flat_bus[pc+2*i]=(uint8_t)(cases[n].words[i]>>8);
+            g_ram[(pc&0xffff)+2*i+1]=flat_bus[pc+2*i+1]=(uint8_t)cases[n].words[i];
+        }
+        flat_bus[cases[n].at]=cases[n].value;g_cpu.D[0]=0x12345600u|cases[n].value;
+        g_cpu.PC=pc;g_cpu.A[cases[n].reg]=0xff3000;g_cpu.SR=0x271f;
+        rr_md_prefetch_reset();rr_md_prefetch=(RrMdPrefetch){pc,2,{cases[n].words[0],cases[n].count>1?cases[n].words[1]:0x4e71}};
+        if(cases[n].count==1)flat_bus[pc+2]=0x4e,flat_bus[pc+3]=0x71;
+        g_audio_cycle_counter=g_cycle_accumulator=rr_md_cpu_stopped=tx_count=fallback=stores=0;
+        if(m68k_interp_step()!=M68KI_OK || g_cpu.PC!=pc+2*cases[n].count || (g_cpu.SR&0x1fu)!=(0x10u|cases[n].flags) ||
+           flat_bus[cases[n].at]!=cases[n].value || stores || g_audio_cycle_counter!=cases[n].clocks || tx_count!=cases[n].accesses ||
+           g_cpu.A[cases[n].reg]!=0xff3000u+(unsigned)cases[n].moves ||
+           g_cpu.D[0]!=(0x12345600u|cases[n].value|(data?0x80u:0u)) || fallback!=(unsigned)force_reference) {
+            fprintf(stderr,"FAIL TAS case %u (%04x): memory %02x, %u stores, SR %04x, D0 %08x, %u clocks, %u accesses, fallback %u\n",n,cases[n].words[0],
+                    flat_bus[cases[n].at],stores,g_cpu.SR,g_cpu.D[0],g_audio_cycle_counter,tx_count,fallback);
             exit(1);
         }
     }

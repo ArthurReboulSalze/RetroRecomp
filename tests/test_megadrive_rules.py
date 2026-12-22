@@ -68,6 +68,7 @@ class InstructionRulesTests(unittest.TestCase):
 
     def test_the_lost_write_of_tas_is_the_mega_drive_s_alone(self):
         rule = megadrive_bus_rules.TAS_RULES[0]
+        self.assertNotIn('write_ea', rule[1][rule[1].index('else'):])     # on memory nothing is stored, not even the byte read
         self.assertIn(rule[1], self.adapted)
         self.assertNotIn(rule[1], self.rules_only)                      # the text the other machines share keeps the write
         for prefix in ('rr_ng', 'rr_cps1', 'rr_x68k'):

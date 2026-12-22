@@ -47,6 +47,7 @@ uint8_t m68k_read8(uint32_t a) {tick(4);return flat_bus[a&0xffffffu];}
 uint16_t m68k_read16(uint32_t a) {a&=0xffffffu;tick(4);return ((unsigned)flat_bus[a]<<8)|flat_bus[(a+1)&0xffffffu];}
 uint16_t rr_md_read_instruction_word(uint32_t a) {return m68k_read16(a);}
 uint32_t m68k_read32(uint32_t a) {uint32_t hi=m68k_read16(a);uint32_t lo=m68k_read16(a+2);return (hi<<16)|lo;}
+void rr_md_cpu_lost_write(void) {rr_md_prefetch_before_write();tick(4);}
 void m68k_write8(uint32_t a,uint8_t v) {rr_md_prefetch_before_write();tick(4);flat_bus[a&0xffffffu]=v;}
 void m68k_write16(uint32_t a,uint16_t v) {rr_md_prefetch_before_write();tick(4);flat_bus[a&0xffffffu]=v>>8;flat_bus[(a+1)&0xffffffu]=v;}
 void m68k_write32(uint32_t a,uint32_t v) {m68k_write16(a,v>>16);m68k_write16(a+2,v);}
