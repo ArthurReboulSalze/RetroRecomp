@@ -1348,11 +1348,7 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
             self.send_discoveries_soon()     # this account's new discoveries leave (at most every SEND_EVERY)
             self.send_counts()               # and the number of games recompiled with them
         self.apply_dropped_covers()          # the images given during the run reach their games now
-        with LINE_LOCK:
-            if self.deferred_reconversions and not self.looking_up:
-                waiting, self.deferred_reconversions = self.deferred_reconversions, []
-                for chosen, level in waiting:
-                    self.begin_reconvert(chosen, level)
+        self.start_deferred()
 
     def announce(self, record):
         minutes, seconds = divmod(int(record.get('elapsed_seconds') or 0), 60)

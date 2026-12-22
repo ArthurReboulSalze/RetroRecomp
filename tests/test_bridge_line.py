@@ -232,6 +232,36 @@ class Line(unittest.TestCase):
         self.done()
         self.assertEqual(self.results(), {'a': 'success'})
 
+    def test_no_folder_is_removed_while_a_rom_lookup_is_pending(self):
+        self.bridge.looking_up = True
+        with patch('retrorecomp.object_store.clear') as clear, \
+                self.assertRaisesRegex(ValueError, tr('object_store_busy', 'en')[:10]):
+            self.bridge.op_space_free('store')
+        clear.assert_not_called()
+        self.assertFalse(self.bridge.cleaning)
+
+    def test_a_reconversion_whose_lookup_ends_during_a_cleaning_waits_for_its_end(self):
+        removing, over, reconverted = threading.Event(), threading.Event(), threading.Event()
+
+        def clear():
+            removing.set()
+            over.wait(WAIT)
+            return 0
+        self.bridge.space_event = Mock()
+        with patch('retrorecomp.object_store.clear', side_effect=clear), patch('retrorecomp.ui_bridge_games.ReconvertSide') as side:
+            side.return_value.tasks.return_value = [('sms', (), reconverted.set)]
+            side.return_value.finish.return_value = {}
+            self.assertEqual(self.bridge.op_space_free('store'), {'started': True})
+            self.assertTrue(removing.wait(WAIT))
+            self.assertFalse(self.bridge.begin_reconvert(['game']))
+            self.bridge.end_lookup(False)
+            self.assertIsNone(self.bridge.line)
+            self.assertFalse(reconverted.is_set())
+            over.set()
+            self.assertTrue(reconverted.wait(WAIT), 'started once the folders are gone')
+            self.done()
+        self.assertEqual(self.bridge.deferred_reconversions, [])
+
     def test_no_reconversion_opens_a_line_once_the_window_closed(self):
         self.bridge.closing = True
         self.assertFalse(self.bridge.begin_reconvert(['game']))

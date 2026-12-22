@@ -643,12 +643,17 @@ class GamesServices(CoverApplier):
     def end_lookup(self, started):
         self.lookup, self.looking_up = None, False
         self.channel.event('lookup_end', started=bool(started))
+        self.start_deferred()
+        self.next_original()
+
+    def start_deferred(self):
+        """The reconversions kept while a line closed or Options removed folders, once nothing is in their way (the end of a line, of
+        a lookup, of a cleaning); one still in the way keeps them again."""
         with LINE_LOCK:
-            if self.line is None and self.deferred_reconversions:
+            if self.deferred_reconversions and not self.looking_up:
                 waiting, self.deferred_reconversions = self.deferred_reconversions, []
                 for chosen, level in waiting:
                     self.begin_reconvert(chosen, level)
-        self.next_original()
 
     def ask_original(self, game, sentence):
         """A reconversion from the game's export failed (reconvert_run): its original's folder is asked for at once, with the reason, by the
@@ -710,12 +715,15 @@ class GamesServices(CoverApplier):
 
     def begin_reconvert(self, chosen, level=None):
         """Reconvert (game, source) pairs: one task per game on the line; a new line when none runs. False when nothing
-        was handed (the line was closing: kept for its end; stopped, or the window closed: refused)."""
+        was handed (the line was closing, or Options removes folders: kept for the end of that; stopped, or the window closed: refused)."""
         with LINE_LOCK:
             return not getattr(self, 'closing', False) and self._begin_reconvert(chosen, level)
 
     def _begin_reconvert(self, chosen, level):
         """begin_reconvert, LINE_LOCK held."""
+        if self.cleaning:                   # a lookup that ends then: no line converts over the folders being removed
+            self.deferred_reconversions.append((chosen, level))
+            return False
         from .ui_bridge import conversion_preferences
         preferences = conversion_preferences(self.saved)
         options, use_shared, per_console = reconvert_options(preferences, level)
