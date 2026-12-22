@@ -691,12 +691,13 @@ fn recomp_one(p: &mut Pic, pose: Option<&Pose>) {
 }
 
 /// The picture of Convert all or Convert: the band's drawing in the button's own colours, its play under the pointer (`time`, 1 at
-/// rest) and nothing of the tile's gold.
-pub fn button_picture(icon: Icon, size: i32, time: f64, enabled: bool, p: &mut Paint) -> Image {
+/// rest) and nothing of the tile's gold. With it, the room around it that its push needs, in pixels.
+pub fn button_picture(icon: Icon, size: i32, time: f64, enabled: bool, p: &mut Paint) -> (Image, i32) {
     let pal = p.pal;
     let (ink, touch) = if enabled { (pal.gold, pal.text) } else { (pal.disabled, pal.disabled) };
     let pose = Pose { time, before: ink, after: ink, light: pal.text, behind: pal.button, touch };
-    posed(icon, size, 0, &pose)
+    let room = p.px(PUSH as f32) + 1;
+    (posed(icon, size, room, &pose), room)
 }
 
 /// A gamepad and the same, smaller: each row's first and last cell of its left half (38 x 24, and 25 x 16).
@@ -838,20 +839,17 @@ const CABINET: [&str; 39] = [
     "..#########################..",
     "..#########################..",
 ];
-/// Which play the cabinet has: 0 the stick and the buttons, 1 the screen that comes on, 2 a shot played (Arthur chooses).
-pub static CABINET_PLAY: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(2);
-
-/// The cabinet's screen and its stick: where the ball is at rest, and the first column and row of the screen's inside.
+/// The inside of the cabinet's screen, from its first column and row to the ones after its last; its first button.
 const SCREEN: (i32, i32, i32, i32) = (5, 11, 24, 21);
-const BUTTONS: [i32; 3] = [15, 19, 23];
+const BUTTON: (i32, i32) = (15, 26);
 /// What the little game shows: the player's ship and the thing it shoots at.
 const SHIP: [&str; 2] = ["..#..", "#####"];
 const PREY: [&str; 3] = [".###.", "#.#.#", "#####"];
 const BURST: [&str; 3] = ["..#..", "#...#", "..#.."];
 
-/// Played, the cabinet gives the pads' push while the light passes over it, and someone plays: see CABINET_PLAY.
+/// Played, the cabinet gives the pads' push while the light passes over it, and someone plays (Arthur's choice of three, 22 December
+/// 2026): the stick leans, the ship goes with it, a button goes down, the shot leaves and what it shot at bursts.
 fn front_end(p: &mut Pic, pose: Option<&Pose>) {
-    let which = CABINET_PLAY.load(std::sync::atomic::Ordering::Relaxed);
     let time = pose.map_or(1.0, |pose| pose.time);
     let (light, touch) = (Tone::from(ink(pose, LIGHT.0, LIGHT.1)), Tone::from(touched(pose)));
     let mut all = Cells::new(29, 39);
@@ -878,26 +876,7 @@ fn front_end(p: &mut Pic, pose: Option<&Pose>) {
             }
         }
     };
-    let leant = if which == 1 { 0.0 } else { swell(share(time, 0.05, 0.75)) };
-    if which == 1 && time < 0.92 {
-        // the picture opens from its middle: a line that widens, then two that part to the screen's edges, the triangle of Play between
-        let wide = (9.0 * smooth(share(time, 0.0, 0.25))).round() as i32;
-        let apart = (4.0 * smooth(share(time, 0.22, 0.6))).round() as i32;
-        for x in 14 - wide..=14 + wide {
-            for y in [15 - apart, 16 + apart] {
-                inside(&mut all, x, y, touch);
-            }
-        }
-        for y in -apart..=apart {
-            for x in 0..=(2 * (3 - y.abs())).max(-1) {
-                if apart > 2 {
-                    inside(&mut all, 13 + x, 15 + y, touch);
-                }
-            }
-        }
-    }
-    if which == 2 && (0.04..0.96).contains(&time) {
-        // the ship goes with the stick, shoots, and what it shot at bursts
+    if (0.04..0.96).contains(&time) {
         let ship = 12 + (5.0 * smooth(share(time, 0.05, 0.4))).round() as i32;
         drawn(&mut all, ship, 18, &SHIP);
         let shot = share(time, 0.42, 0.62);
@@ -911,18 +890,10 @@ fn front_end(p: &mut Pic, pose: Option<&Pose>) {
             inside(&mut all, 19, y, touch);
         }
     }
-    if which != 1 {
-        stick(&mut all, (2.0 * leant).round() as i32, light);
-        // a button pressed goes down: the panel closes over it
-        for (index, x) in BUTTONS.into_iter().enumerate() {
-            let pressed = match which {
-                0 => { let from = 0.22 + 0.2 * index as f64; (from..from + 0.24).contains(&time) }
-                _ => index == 0 && (0.38..0.64).contains(&time),
-            };
-            if pressed {
-                all.rect(x, 26, x + 2, 28, Some(light));
-            }
-        }
+    stick(&mut all, (2.0 * swell(share(time, 0.05, 0.75))).round() as i32, light);
+    if (0.38..0.64).contains(&time) {
+        // the button is down: the panel closes over it
+        all.rect(BUTTON.0, BUTTON.1, BUTTON.0 + 2, BUTTON.1 + 2, Some(light));
     }
     let push = push(p, pose, PUSHED.0, PUSHED.1);
     p.shift.0 += push;
@@ -971,4 +942,49 @@ fn antenna(p: &mut Pic, pose: Option<&Pose>) {
         }
     }
     all.emit(p);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const DRAWINGS: [Icon; 4] = [Icon::TileRecomp, Icon::TilePlay, Icon::TileFrontEnd, Icon::TileMulti];
+
+    /// A drawing at one moment of its play, a cell a pixel, 8 px of room around it; one ink all along, so only shapes change.
+    fn at(icon: Icon, time: f64) -> Vec<u32> {
+        let pose = Pose { time, before: 0xd4a832, after: 0xd4a832, light: 0xd4a832, behind: 0x1a1a1a, touch: 0xffffff };
+        posed(icon, design(icon).0 as i32, 8, &pose).pixels
+    }
+
+    #[test]
+    fn each_drawing_moves_and_comes_back_to_its_rest() {
+        for icon in DRAWINGS {
+            let rest = at(icon, 1.0);
+            assert!(at(icon, 0.0) == rest, "{icon:?}: a play begins as it ends");
+            assert!((1..10).any(|tenth| at(icon, tenth as f64 / 10.0) != rest), "{icon:?}: and moves in between");
+        }
+    }
+
+    #[test]
+    fn a_push_stays_in_the_room_of_the_button() {
+        // Convert all's picture: what the push moves is not cut at its edge
+        for (scale, tenth) in [1.0, 1.25, 1.5, 2.0].into_iter().flat_map(|scale| (0..=10).map(move |tenth| (scale, tenth))) {
+            let pose = Pose { time: tenth as f64 / 10.0, before: 1, after: 1, light: 1, behind: 0, touch: 1 };
+            let size = (48.0 * scale) as i32;
+            let drawn = |room: i32| posed(Icon::TileRecomp, size, room, &pose).pixels.iter().filter(|pixel| **pixel != 0).count();
+            assert_eq!(drawn((PUSH * scale).round() as i32 + 1), drawn(20), "scale {scale}, {tenth} tenths");
+        }
+    }
+
+    #[test]
+    fn the_cabinet_at_rest_is_the_one_drawn() {
+        let image = at(Icon::TileFrontEnd, 1.0);
+        for (y, line) in CABINET.iter().enumerate() {
+            for (x, cell) in line.bytes().enumerate() {
+                let pixel = image[(y + 8) * (29 + 16) + x + 8];
+                let wanted = match cell { b'#' => 0xffd4a832, b'o' => 0xffffffff, _ => 0 };
+                assert_eq!(pixel, wanted, "cell {x}, {y}");
+            }
+        }
+    }
 }
