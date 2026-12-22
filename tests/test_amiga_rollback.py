@@ -66,6 +66,14 @@ class ImageChecksTests(unittest.TestCase):
             self.assertIn('resload_image(s, rl)', self.body(name))
             self.assertNotIn('&s->rl', self.body(name))
 
+    def test_a_load_lets_the_buttons_go_before_it_presses_them(self):
+        """vAmiga keeps the mouse's buttons and the pad's second button through a load: a frame run again would read those taken back."""
+        load = self.body('static void after_load(')
+        for let_go, pressed in (('mouse.leftButton = mouse.rightButton = Sticky<bool>(', 'mouse.trigger(GamePadAction::PRESS_LEFT'),
+                                ('controlPort1.joystick.trigger(GamePadAction::RELEASE_FIRE2)', 'joystick_actions(s->amiga->controlPort1'),
+                                ('controlPort2.joystick.trigger(GamePadAction::RELEASE_FIRE2)', 'joystick_actions(s->amiga->controlPort2')):
+            self.assertLess(load.index(let_go), load.index(pressed))
+
 
 class AdapterTests(unittest.TestCase):
     def test_the_adapter_gives_the_session_hooks(self):

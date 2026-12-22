@@ -534,8 +534,12 @@ he had kept on 16 November; see above).
 Both Amigas play in a multiplayer session at the NES's level: the rollback tier and the host's F8 / F9 for everyone (Arthur, 17 November
 2026: « pour les consoles à sprite, j'aimerais quand même atteindre ce qu'on arrive à faire avec la NES… Y compris pour de l'Amiga »).
 
-- **What the session carries.** The two joysticks (port 2, and port 1, which holds the joystick for the whole match) and Start, the
-  guest's Return key; and the host's keyboard (Ctrl+Alt+K) and mouse, the same on every PC. A guest's own keyboard and mouse are not carried.
+- **What the session carries.** The two joysticks (port 2, and port 1) and Start, the guest's Return key; and the host's keyboard
+  (Ctrl+Alt+K) and mouse, the same on every PC. A guest's own keyboard and mouse are not carried.
+- **Port 1 in a match (1.15.7)** holds the host's mouse until player 2's pad is used, then the pad; only a click of the mouse with that
+  pad at rest gives it back, so a nudged mouse never takes the port from player 2 (a CD32 install starts with the pad). Before, port 1
+  held the joystick for the whole match and the mouse never reached the game
+  ([UPGRADES.md](UPGRADES.md#commodore-amiga-500-and-1200-the-hosts-mouse-works-in-a-match-1157)).
 - **The snapshot** (`rr_amiga_snap_*`, in memory only, one per frame on the rollback tier) is the whole machine: vAmiga's state through
   its own serialiser without its per-component checksums, the sound path, the resload state, the inputs and the keyboard's held keys,
   and the session's saves. No allocation per call. About 2.2 MB on the Amiga 500 and 3.7 MB on the Amiga 1200 (the boot ROM, the same on every

@@ -126,7 +126,7 @@ static void a_set_port1_mode(int mode, bool save) {
    wchar_t wide[PATH_CAP];
    if (mode < RR_AMIGA_PORT1_FOLLOW || mode > RR_AMIGA_PORT1_JOYSTICK) mode = RR_AMIGA_PORT1_FOLLOW;
    a_port1_choice = mode;
-   if (!rrhk_session_active()) rr_amiga_port1_mode(session, mode);    /* a session keeps the joystick in port 1 (a_session_begin) */
+   if (!rrhk_session_active()) rr_amiga_port1_mode(session, mode);    /* a match has its own rule (a_session_port1) */
    if (!save || !port1_config[0] || !rr_from_utf8(port1_config, wide, PATH_CAP) || !(f = rr_fopen(wide, L"wb"))) return;
    fprintf(f, "port1=%d\n", mode);
    fclose(f);
@@ -157,8 +157,8 @@ static void a_port1_notice(void) {
 }
 
 /* The F1 page: the computers' rows, then how two players play. An Amiga game chooses one or two players in its own menu, and its player 2 holds the
- * joystick of port 1, where the mouse usually is: player 2's pad plays there (a_port1_*; in a session port 1 is the joystick on every
- * seat). Arthur did not find Alien Breed 2's two-player mode (19 Nov 2026): it is its title screen's "Number Of Players", 1 by default. */
+ * joystick of port 1, where the mouse usually is: player 2's pad plays there (a_port1_*; in a match,
+ * a_session_port1). Arthur did not find Alien Breed 2's two-player mode (19 Nov 2026): it is its title screen's "Number Of Players", 1 by default. */
 static void a_help_rows(RrhkHelp *help) { x_help_rows(help); rrhk_help_note(help, RRHK_HELP_GAME, "2 players: game menu | pad 2: mouse port"); }
 
 /* The row "Mouse port" at the top of player 2's gamepad page (the shell's RrhkPadRow): its value is the player's choice, kept per game; its
@@ -255,6 +255,18 @@ static void a_keyboard(uint8_t held[128], SDL_Keymod mod) {
    }
 }
 
+/* Port 1 in a match, from the frame's own words and pointer and from what the port holds (in the snapshot), so the same on every seat
+ * and in a frame run again: player 2's pad takes the port as soon as it is used, and only a click of the match's mouse, with that pad
+ * at rest, gives it back. A mouse that only moves never takes it from the pad: between two players on pads, a host whose captured
+ * mouse is nudged changes nothing. The mouse goes first: the button that the pad's press lets go would plug the mouse in again. */
+static void a_session_port1(unsigned bits2) {
+   int left = player_mouse(RETRO_DEVICE_ID_MOUSE_LEFT, 0), right = player_mouse(RETRO_DEVICE_ID_MOUSE_RIGHT, 0);
+   int dx = player_mouse(RETRO_DEVICE_ID_MOUSE_X, 0), dy = player_mouse(RETRO_DEVICE_ID_MOUSE_Y, 0);
+   if (bits2 || (a_port1_device() && !left && !right)) left = right = dx = dy = 0;
+   rr_amiga_mouse(session, dx, dy, left, right);
+   rr_amiga_joystick2(session, bits2);
+}
+
 /* The guest's inputs of this frame from the kit's pad words, the keyboard and the mouse. In a multiplayer session, from the frame's
  * words and the host's keys alone, whatever this window's focus or menus (they are the same on every seat): the two joysticks, the
  * keys the host types (session ABI 9), else Start as the guest's Return; the mouse of the frame (session ABI 10, player_mouse). */
@@ -270,9 +282,7 @@ static void a_inputs(void) {
       a_keyboard(held, mod);
       if (!guest_keyboard && !cd32_pad && (pad & A_BIT(A_START))) held[0x44] = 1;   /* a CD32 pad's Start is its play button */
       rr_amiga_joystick(session, a_joy_bits(pad));
-      rr_amiga_joystick2(session, a_joy_bits(pad2));
-      rr_amiga_mouse(session, player_mouse(RETRO_DEVICE_ID_MOUSE_X, 0), player_mouse(RETRO_DEVICE_ID_MOUSE_Y, 0),
-                     player_mouse(RETRO_DEVICE_ID_MOUSE_LEFT, 0), player_mouse(RETRO_DEVICE_ID_MOUSE_RIGHT, 0));
+      a_session_port1(a_joy_bits(pad2));
       rr_amiga_keys(session, held);
       return;
    }
@@ -414,7 +424,10 @@ static size_t a_session_options(char *out, size_t capacity) {
 /* No real-time clock to set: the machine has none fitted, and resload's TIME_GET answers a fixed date. */
 static void a_session_begin(uint64_t clock) {
    (void)clock;
-   rr_amiga_port1_mode(session, RR_AMIGA_PORT1_JOYSTICK);
+   /* Port 1 starts with the mouse, as alone (a CD32 install: with player 2's pad, which a game may look for once, at its start), then
+    * follows a_session_port1's rule: this player's own "Mouse port" is not the match's. */
+   rr_amiga_port1_mode(session, cd32_pad ? RR_AMIGA_PORT1_JOYSTICK : RR_AMIGA_PORT1_MOUSE);
+   rr_amiga_port1_mode(session, RR_AMIGA_PORT1_FOLLOW);
    a_set_cpu(a_session_cpu ? a_session_cpu : 1, false);
    if (a_boot_used) return;
    a_boot_size = rr_amiga_snap_bound(session);
