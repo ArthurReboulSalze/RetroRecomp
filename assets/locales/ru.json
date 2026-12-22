@@ -932,6 +932,7 @@
     "base_update_failed": "Общая база не обновлена: {error}",
     "base_update_finished": "Общая база теперь версии {version}.",
     "base_update_first": "Общая база: установка версии {version} (загрузить: {size}).",
+    "base_update_repair": "Общая база: локальная база (версия {previous}) неполная; вместо разницы загружается полная база, до версии {version} (загрузить: {size}).",
     "base_update_start": "Общая база: обновление с версии {previous} до версии {version} (загрузить: {size}).",
     "base_update_working": "Обновление общей базы…",
     "base_updated": "Общая база обновлена до версии {version} (загружено: {size}).",

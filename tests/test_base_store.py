@@ -739,6 +739,174 @@ class StoreTests(BaseHarness):
         self.assertEqual(log[-1], 'Shared base: installing 0 / 1 games (0 s)')
 
 
+class RepairTests(BaseHarness):
+    """A local base that lost entries (a player's, 22 December 2026: no. 38, the program's copy gone): no difference can be applied
+    to it, so the same update takes the complete base, once."""
+
+    def setUp(self):
+        super().setUp()
+        self.one, self.two = entry(part(1, 'standard', (0x100,))), entry(part(1, 'standard', (0x100,)), part(2, 'standard', (0x200,)))
+        self.other = entry(part(3, 'standard', (0x300,)), identity='cd' * 32)
+        self.third = entry(part(4, 'standard', (0x400,)), identity='ef' * 32)
+
+    def at_two(self, full=True):
+        """Base 2 in use, by a difference on the program's copy of base 1; base 3 is published (`full`: its complete base)."""
+        first = {KEY: (self.one[0], [1]), OTHER_KEY: (self.other[0], [3])}
+        second = {**first, KEY: (self.two[0], [1, 2])}
+        self.publish(1, first, entries=[self.one, self.other])
+        self.install(1, first, [self.one, self.other])
+        self.publish(2, second, entries=[self.two])
+        self.assertEqual(online.update_base()['source'], 'delta')
+        self.publish(3, {**second, 'sms:' + 'ef' * 32: (self.third[0], [4])}, entries=[self.third], full=full)
+        self.server.hits.clear()
+
+    def lose_copy(self):
+        self.installer.unlink()
+
+    def update(self):
+        seen = []
+        result = online.update_base(progress=lambda stage, done, total: seen.append((stage, done, total)))
+        return result, seen
+
+    def held(self):
+        """The version in use and every file of the store but the service's facts."""
+        return knowledge_exchange.local_base()['version'], {path.relative_to(self.store).as_posix(): path.read_bytes()
+                for path in self.store.rglob('*') if path.is_file() and path.name != 'site.json'}
+
+    DELTA, FULL = 'base3/files/retro-recomp-base3-2-3.zip', 'dl/retro-recomp-base3-3.zip'
+
+    def whole(self, version):
+        base = knowledge_exchange.local_base()
+        self.assertEqual((base['version'], knowledge_exchange.missing_entries(base)), (version, set()))
+        with knowledge_exchange.BaseEntries() as entries:
+            for game in base['index']['games'].values():
+                self.assertEqual(hashlib.sha256(entries.text(game['entry']) or b'').hexdigest(), game['entry'])
+
+    def test_a_base_whose_copy_is_gone_ends_on_the_target_number(self):
+        self.at_two()
+        self.lose_copy()
+        result, _ = self.update()
+        self.assertEqual((result['version'], result['previous'], result['source'], result['error']), (3, 2, 'full', None))
+        self.assertEqual(self.gets(), ['base3', self.DELTA, self.FULL])
+        manifest = self.server.base['manifest']
+        self.assertEqual(result['downloaded_bytes'], manifest['deltas']['2']['bytes'] + manifest['full']['bytes'])
+        self.whole(3)
+        self.server.hits.clear()
+        self.assertEqual((online.update_base()['error'], self.gets()), (None, ['base3']), 'and it stays up to date')
+
+    def test_one_deleted_entry_is_repaired_too_and_so_is_a_batchs_daily_update(self):
+        self.at_two()
+        (self.store / 'entries' / f'{self.two[0]}.json').unlink()
+        summary = online.sync_base([KEY, OTHER_KEY], now=self.later())
+        self.assertEqual((summary['version'], summary['games'], summary['error'], summary['update']['source']), (3, 2, None, 'full'))
+        self.whole(3)
+
+    def test_a_kept_archive_that_lost_a_later_entry_is_repaired(self):
+        self.publish(1, {KEY: (self.one[0], [1])}, entries=[self.one])
+        online.update_base()
+        self.publish(2, {KEY: (self.two[0], [1, 2])}, entries=[self.two])
+        online.update_base()
+        self.publish(3, {KEY: (self.two[0], [1, 2]), OTHER_KEY: (self.other[0], [3])}, entries=[self.other])
+        (self.store / 'v2/entries' / f'{self.two[0]}.json').unlink()
+        self.assertEqual((online.update_base()['source'], knowledge_exchange.local_base()['store']), ('full', 'archive'))
+        self.whole(3)
+
+    def test_an_older_complete_base_and_the_difference_that_follows_it_repair_too(self):
+        self.at_two(full=1)
+        self.lose_copy()
+        result, seen = self.update()
+        self.assertEqual((result['version'], result['source'], result['error']), (3, 'full', None))
+        self.assertEqual(self.gets(), ['base3', self.DELTA, 'dl/retro-recomp-base3-1.zip', 'base3/files/retro-recomp-base3-1-3.zip'])
+        manifest = self.server.base['manifest']
+        self.assertIn(('base_plan', 2, {'version': 3, 'bytes': manifest['full']['bytes'] + manifest['deltas']['1']['bytes'],
+                                        'repair': True}), seen)
+        self.whole(3)
+
+    def test_the_log_says_it_with_the_size_before_the_download(self):
+        from retrorecomp.cli_commands import base_steps
+        self.at_two()
+        self.lose_copy()
+        lines = []
+        self.assertIsNone(online.update_base(base_steps(lines.append))['error'])
+        size = shared_batch.byte_size(self.server.base['manifest']['full']['bytes'])
+        said = f'Shared base: the local base (no. 2) is incomplete; the complete base is fetched instead, up to no. 3 ({size} to download).'
+        self.assertEqual(lines.count(said), 1)
+        first = next(at for at, line in enumerate(lines) if line.startswith('Shared base: downloading the complete base'))
+        self.assertLess(lines.index(said), first)
+
+    def test_the_windows_log_says_it_in_english_in_every_language(self):
+        self.at_two()
+        self.lose_copy()
+        owner, log = StoreTests.window(self)
+        owner.language = 'fr'
+        StoreTests.shown(self, owner)
+        self.assertEqual(owner.update_base_told()['version'], 3)
+        self.assertEqual(len([line for line in log if 'the local base (no. 2) is incomplete' in line]), 1, log)
+
+    def test_a_cut_difference_fails_as_before_without_the_complete_base(self):
+        self.at_two()
+        self.lose_copy()
+        name = self.DELTA.rsplit('/', 1)[1]
+        self.server.base['files'][name] = self.server.base['files'][name][:-100]
+        before = self.held()
+        result, _ = self.update()
+        self.assertEqual((result['version'], result['source'], result['error']), (2, None, 'verify'))
+        self.assertEqual(self.gets(), ['base3', self.DELTA])
+        self.assertEqual(self.held(), before)
+
+    def test_a_difference_that_lacks_an_entry_itself_does_not_blame_a_healthy_base(self):
+        self.at_two()
+        base = self.server.base
+        games = base['versions'][3]
+        blob = base_archive(3, games, base['entries'], wanted=[])
+        base['files'][self.DELTA.rsplit('/', 1)[1]] = blob
+        base['manifest']['deltas']['2'].update(sha256=hashlib.sha256(blob).hexdigest(), bytes=len(blob))
+        result, _ = self.update()
+        self.assertEqual((result['version'], result['error'], self.gets()), (2, 'verify', ['base3', self.DELTA]))
+
+    def test_the_complete_base_is_tried_once_and_the_old_base_stays_when_it_fails_too(self):
+        self.at_two()
+        self.lose_copy()
+        base, before = self.server.base, self.held()
+        name = self.FULL.rsplit('/', 1)[1]
+        # Right size and hash, but without an entry its index names: 'incomplete' again, the very reason that starts the repair.
+        blob = base_archive(3, base['versions'][3], base['entries'], wanted=[self.third[0]])
+        good, base['downloads'][name] = base['downloads'][name], blob
+        base['manifest']['full'].update(sha256=hashlib.sha256(blob).hexdigest(), bytes=len(blob))
+        result, seen = self.update()
+        self.assertEqual((result['version'], result['source'], result['error']), (2, None, 'verify'))
+        self.assertEqual(self.gets(), ['base3', self.DELTA, self.FULL])
+        self.assertEqual(len([item for item in seen if item[0] == 'base_plan']), 2)
+        self.assertEqual(self.held(), before)
+        # The next update tries again, and goes through once the file is right.
+        base['downloads'][name] = good
+        base['manifest']['full'].update(sha256=hashlib.sha256(good).hexdigest(), bytes=len(good))
+        self.assertEqual(self.update()[0]['version'], 3)
+
+    def test_without_a_complete_base_that_reaches_the_target_the_update_fails_as_before(self):
+        self.at_two(full=False)
+        self.lose_copy()
+        result, seen = self.update()
+        self.assertEqual((result['version'], result['error'], self.gets()), (2, 'verify', ['base3', self.DELTA]))
+        self.assertEqual(len([item for item in seen if item[0] == 'base_plan']), 1)
+
+    def test_a_healthy_base_makes_no_other_request(self):
+        self.at_two()
+        result, seen = self.update()
+        self.assertEqual((result['version'], result['source'], result['error']), (3, 'delta', None))
+        self.assertEqual(self.gets(), ['base3', self.DELTA])
+        size = self.server.base['manifest']['deltas']['2']['bytes']
+        self.assertEqual(result['downloaded_bytes'], size)
+        self.assertEqual([item for item in seen if item[0] == 'base_plan'], [('base_plan', 2, {'version': 3, 'bytes': size})])
+
+    def test_doctor_says_how_many_entries_are_missing(self):
+        from retrorecomp.cli_doctor import base_line
+        self.at_two()
+        self.assertNotIn('missing', base_line(knowledge_exchange.base_facts()))
+        self.lose_copy()
+        self.assertTrue(base_line(knowledge_exchange.base_facts()).endswith('; incomplete, entries missing: 1'))
+
+
 class SplitTests(BaseHarness):
     """Qualified paths of this converter's engine go to the qualified bank; the
     rest to the imported banks, checked again by every conversion."""

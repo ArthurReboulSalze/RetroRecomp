@@ -932,6 +932,7 @@
     "base_update_failed": "Base común no actualizada: {error}",
     "base_update_finished": "La base común está ahora en la versión {version}.",
     "base_update_first": "Base común: instalación de la n.º {version} ({size} por descargar).",
+    "base_update_repair": "Base común: la base local (n.º {previous}) está incompleta; se descarga en su lugar la base completa, hasta la n.º {version} ({size} por descargar).",
     "base_update_start": "Base común: actualización de la n.º {previous} a la n.º {version} ({size} por descargar).",
     "base_update_working": "Actualizando la base común…",
     "base_updated": "Base común actualizada a la n.º {version} ({size} descargados).",

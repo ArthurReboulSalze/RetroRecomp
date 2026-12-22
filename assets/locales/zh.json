@@ -932,6 +932,7 @@
     "base_update_failed": "共享库未能更新：{error}",
     "base_update_finished": "共享库现在是版本 {version}。",
     "base_update_first": "共享库：安装第 {version} 版（需下载 {size}）。",
+    "base_update_repair": "共享库：本地库（第 {previous} 版）不完整，改为下载完整库，更新到第 {version} 版（需下载 {size}）。",
     "base_update_start": "共享库：从第 {previous} 版更新到第 {version} 版（需下载 {size}）。",
     "base_update_working": "正在更新共享库…",
     "base_updated": "共享库已更新到第 {version} 版（已下载 {size}）。",

@@ -201,8 +201,9 @@ def base_line(base: dict) -> str:
     if base['version'] is None:
         return 'Shared base: none'
     copy = f"; the program's copy is no. {base['copy_version']}" if base['copy_version'] is not None else ''
+    missing = f"; incomplete, entries missing: {base['missing']}" if base['missing'] else ''
     return (f"Shared base: no. {base['version']} ({BASE_STORES[base['store']]}); datas/knowledge/base holds {base['files']} files, "
-            f"{base['bytes'] >> 20} MB{copy}")
+            f"{base['bytes'] >> 20} MB{copy}{missing}")
 
 
 def text_report(report: dict) -> str:

@@ -454,7 +454,7 @@ class Doctor(unittest.TestCase):
             report = json.loads(zipfile.ZipFile(output).read('doctor.json'))
             self.assertTrue(any('e-mail' in line for line in report['redacted']))
             self.assertEqual(report['schema'], 2)
-            self.assertEqual(sorted(report['shared_base']), ['bytes', 'copy_version', 'files', 'store', 'version'])
+            self.assertEqual(sorted(report['shared_base']), ['bytes', 'copy_version', 'files', 'missing', 'store', 'version'])
             self.assertIn('Shared base: ', zipfile.ZipFile(output).read('doctor.txt').decode('utf-8'))
             budget = report['resources']['budget']       # what "Automatic" meant on this PC (docs/COMMAND_LINE.md)
             self.assertGreaterEqual(budget['max_conversions'], budget['automatic_conversions'])
