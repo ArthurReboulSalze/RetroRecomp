@@ -38,6 +38,9 @@ class Names(unittest.TestCase):
                 for name in ('Sonic (2).exe', f'Sonic-{SHA[:12]}.exe', 'Sonic for Tom.exe'):
                     self.assertFalse(former_export(name, reports), name)
                 self.assertFalse(former_export('Sonic.exe', ()))
+                self.assertTrue(former_export('Sonic.exe', reports, 'Sonic for Tom.exe'), 'the game has no report of its own')
+                reports.append(report('New title.exe'))
+                self.assertFalse(former_export('Sonic.exe', reports, 'New title.exe'))
                 self.assertEqual(former_export('SONIC.exe', reports), system == 'nt', 'Windows names have no case')
 
 
@@ -119,8 +122,7 @@ class AfterTheConversion(Scratch):
         self.copy = self.exe('Sonic - Copy', self.game.sha256)
         self.gift = self.exe('Sonic for Tom', self.game.sha256)
 
-    def test_without_an_answer_every_copy_stays_and_the_converters_former_export_goes(self):
-        self.report(self.exe('Sonic the old title', self.game.sha256), self.game.sha256)
+    def test_without_an_answer_every_copy_stays_whatever_its_name(self):
         pasted, oldest = self.exe('Sonic (2)', self.game.sha256), self.exe(self.game.key, self.game.sha256)
         self.report(pasted, self.game.sha256, rebuilt={'schema': 1})       # the scan wrote it for the copy: no conversion's own
         record = self.convert([self.game])
@@ -348,8 +350,6 @@ class Question(Scratch):
     def test_the_question_is_about_what_the_conversion_then_leaves(self):
         for name in ('Sonic (2)', self.one.key, 'Sonic (version B)'):
             self.exe(name, self.one.sha256)
-        former = self.exe('Sonic the old title', self.one.sha256)
-        self.report(former, self.one.sha256)
         pasted = sorted(('Sonic (2)', self.one.key, 'Sonic (version B)', 'Sonic - Copy'), key=lambda name: (name + EXT).casefold())
         rows = self.listed()
         with patch('retrorecomp.batch._embedded_export_identity', side_effect=AssertionError('an exe was read whole')):
@@ -359,7 +359,16 @@ class Question(Scratch):
         self.convert([self.one, self.two])
         stays = {line.rsplit(os.sep, 1)[-1] for line in self.log if 'your copy stays' in line}
         self.assertEqual(stays, {name + EXT for name in pasted})
-        self.assertFalse(former.exists())
+
+    def test_a_title_that_comes_back_leaves_no_twin_either(self):
+        # a report of the first title is still there, its exe is not: the exe of the second goes
+        old = self.exe('Sonic the old title', self.one.sha256)
+        self.report(old, self.one.sha256)
+        for name in ('Sonic', 'Sonic - Copy'):
+            (self.console / (name + EXT)).unlink()
+        self.assertEqual(self.asked(self.listed()), [])
+        self.convert([self.one])
+        self.assertEqual(self.names(), {'Sonic', 'Columns'})
 
     def test_a_game_whose_title_changed_leaves_no_twin_and_asks_nothing(self):
         self.copy.unlink()
@@ -562,16 +571,16 @@ class Question(Scratch):
 
     def test_reconvert_asks_about_the_other_exes_neither_chosen_nor_named_by_a_report(self):
         self.exe('Sonic (2)', self.one.sha256)
-        self.report(self.exe('Sonic the old title', self.one.sha256), self.one.sha256)
         rows = {Path(row.executable).stem if EXT else Path(row.executable).name: row for row in self.listed()}
         names = lambda chosen, **options: sorted({Path(copy['path']).name for copies in beside(
             [rows[name] for name in chosen], list(rows.values()), **options)[0].values() for copy in copies})
+        title, rows['Sonic - Copy'].title = rows['Sonic - Copy'].title, 'Another title'
         for options in ({}, {'read': False}):
             self.assertEqual(names(['Sonic', 'Columns'], **options), ['Sonic (2)' + EXT, 'Sonic - Copy' + EXT])
             self.assertEqual(names(['Sonic', 'Sonic - Copy'], **options), ['Sonic (2)' + EXT], 'both are reconverted')
-        title = rows['Sonic - Copy'].title
-        rows['Sonic - Copy'].title = 'Sonic'
-        self.assertEqual(names(['Sonic - Copy']), ['Sonic (2)' + EXT], f'the converter named the game itself (listed as {title})')
+            self.assertEqual(names(['Sonic - Copy'], **options), ['Sonic (2)' + EXT], 'a report names « Sonic »: the converter made it')
+        rows['Sonic - Copy'].title = title
+        self.assertEqual(names(['Sonic - Copy']), ['Sonic (2)' + EXT], 'the converter named the game itself')
 
 
 class Bridge(Scratch):
@@ -676,6 +685,22 @@ class Bridge(Scratch):
         self.host.log.assert_not_called()
         self.run_queue(copies=number)
         self.assertEqual(sum('4 exe(s) of the games folders' in text for (text,), _ in self.host.log.call_args_list), 1)
+
+    def test_a_copy_reconverted_from_the_collection_is_still_the_players(self):
+        # its reconversion wrote it a report of its own: the queue then took it for a former export and deleted it without a word
+        copy = next(row for row in self.host.compiled_inventory.snapshot() if Path(row.executable) == self.copy)
+        with patch('retrorecomp.systems.master_system.MasterSystemProfile.convert', side_effect=self.compiler):
+            self.assertTrue(self.host.begin_reconvert([(copy, self.one.path)], None, Asked()))
+            self.ended()
+        rows = {Path(row.executable): row for row in self.host.compiled_inventory.snapshot()}
+        self.assertFalse(rows[self.copy].rebuilt)
+        game = rows[self.console / ('Sonic' + EXT)]
+        for keys, kind in ((['a'], 'queue'), ([game.key], 'games')):
+            self.assertEqual([copy['path'] for copy in self.host.op_copies(keys, kind)['copies']], [str(self.copy)])
+        self.assertEqual([copy['path'] for copy in beside([game], list(rows.values()), read=False)[0][game.key]], [str(self.copy)])
+        self.convert([self.one])
+        self.assertEqual(self.names(), {'Sonic', 'Sonic - Copy'})
+        self.assertIn('it was not asked about', self.said(self.copy))
 
     def test_convert_keeps_them_without_the_answer_and_removes_them_with_it(self):
         self.host.op_copies(['a'])

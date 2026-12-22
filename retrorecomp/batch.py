@@ -499,7 +499,8 @@ class _OutputNames:
                 suffix += 1
             target = self.output / candidate
         self.reserved[target.name.casefold()] = item.sha256
-        previous = [path for path in self.others(item, target) if former_export(path.name, self.reports.get(item.sha256, ()))]
+        there = target.name if report_folders.is_there(target) else None
+        previous = [path for path in self.others(item, target) if former_export(path.name, self.reports.get(item.sha256, ()), there)]
         return target, previous
 
     def others(self, item: BatchItem, target: Path) -> list[Path]:

@@ -14,5 +14,5 @@ included (« Sonic - Copy.exe », « Sonic for Tom.exe »).
   others are being converted.
 - **An executable that a conversion's own report of this ROM names is the converter's former export** (a game whose title changed) and is still
   replaced without a question; any other executable of the ROM is taken for the player's, « Title (2).exe » included (the name Explorer
-  gives a pasted copy).
+  gives a pasted copy), and so is a copy that was itself reconverted from Compiled Games.
 - **What moves:** no stamp (`player_copies.py` and `ui_bridge_copies.py` judge and ask, they put nothing into a game).

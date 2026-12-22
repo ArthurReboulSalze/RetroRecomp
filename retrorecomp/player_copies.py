@@ -4,7 +4,8 @@ Until 1.15.6 a conversion deleted every other exe of the same ROM in its games f
 (22 December 2026):
 
 - an exe that a real report of this ROM names (not one the scan rebuilt) is the converter's own former export and keeps being retired
-  without a word (`former_export`): a game whose title changed leaves no twin. Any other is the player's, whatever its name: Explorer
+  without a word (`former_export`): a game whose title changed leaves no twin (while the game's own exe is there with its report, another
+  that has one is a copy the player reconverted). Any other is the player's, whatever its name: Explorer
   calls a pasted copy `Title (2).exe` too, so a name proves nothing;
 - the window asks about the player's once, before the first conversion of a line (`offered`, `beside`): « Keep them » or « Remove them »;
 - a copy goes only when the player said so, once its game is converted and in place, and once it is proved as « Delete game » proves an
@@ -40,10 +41,12 @@ def place(path) -> str:
     return os.path.normcase(os.path.abspath(str(path)))
 
 
-def former_export(name: str, reports) -> bool:
+def former_export(name: str, reports, there: str | None = None) -> bool:
     """Whether the exe `name` is one the converter made of this game, by the game's `reports` (report_folders.Entry): a conversion's own
-    report names it."""
-    return any(not report.rebuilt and _fold(report.executable) == _fold(name) for report in reports)
+    report names it. Not when one names the game's exe too (`there`, the one its conversion replaces, None when there is none): then the
+    game changed no name, and this one is a copy the player reconverted from Compiled Games, which gave it a report of its own."""
+    named = {_fold(report.executable) for report in reports if not report.rebuilt}
+    return _fold(name) in named and (there is None or _fold(there) not in named)
 
 
 def _may_be_a_game(name: str) -> bool:
@@ -279,7 +282,7 @@ def offered(items, output: Path, rows, *, options: dict | None = None, seconds: 
             continue
         reports = report_folders.entries_of(folder.folder, identity, listing=folder.listing)
         kept = kept_name({*names, *(entry.executable for entry in reports)}, base, plain)
-        others = [name for name in names if name != kept and not former_export(name, reports)]
+        others = [name for name in names if name != kept and not former_export(name, reports, kept if kept in names else None)]
         if not others:
             continue
         if kept is None and not _converts(folder.folder, item, names, reports):
@@ -368,7 +371,7 @@ def beside(games, rows, *, seconds: float = READ_SECONDS, read: bool = True) -> 
         others = [name for name in names if place(parent / name) not in chosen and _fold(name) != _fold(executable_name(game.title))]
         if others:
             reports = report_folders.entries_of(parent, game.identity, listing=folders[where].listing) if read else reported[known]
-            others = [name for name in others if not former_export(name, reports)]
+            others = [name for name in others if not former_export(name, reports, os.path.basename(game.executable))]
         if read:
             found[game.key] = []
             copies += [(folders[where], name, os.path.basename(game.executable), game.identity, game.title, game.key)
