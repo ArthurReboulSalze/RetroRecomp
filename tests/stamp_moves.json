@@ -262,7 +262,7 @@
    "roles": [
     "game"
    ],
-   "why": "The 1541 drive's own 6502 runs on generated code instead of the core's interpreter and is counted as a second processor of the machine, with its own table of shapes; the frames, the sound and the drive's memory are the same.",
+   "why": "The 1541 drive's own 6502 runs on generated code instead of the core's interpreter and is counted as a second processor of the machine, with its own table of shapes; the 6510's interrupt entries are generated too; the frames, the sound, the drive's memory and the format of the states are the same.",
    "change": "docs/UPGRADES.md#commodore-64-the-disk-drives-own-processor-on-generated-code-1157"
   }
  ]
