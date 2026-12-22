@@ -197,7 +197,9 @@ copy beside the game. « Resume last session » loads the same way, so quitting 
 state of a game of several disks now names its disk, and loading it puts that disk back in drive A first.
 
 In a match, the host's F9 (and a correction under rollback) also puts a disk the game first wrote **after** the loaded state back as the match
-began; before, that disk kept the later bytes.
+began; before, that disk kept the later bytes. And asking a game for its save image, which only a match did and « Resume last session » now does
+too, no longer puts the original disks back when almost every sector of three disks or more was rewritten: that is done where such a match
+begins, and the game alone keeps its disks and saves them.
 
 - **Quick states and last sessions of multi-disk games made before are refused**, the game going on and no disk touched (« No compatible quick
   state to load », « Last session is from another version: new start »; the old last session is set aside, not deleted). In-game saves on the user

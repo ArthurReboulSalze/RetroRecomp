@@ -171,7 +171,8 @@ static void msx_side_effects(bool allowed) { msx_effects_allowed = allowed; }
  * and its 512 bytes each), so a disk game's few saved sectors travel, not its whole disks. Every seat then plays the same
  * bytes: the SRAM and the disk in drive A are in the digest (the quick state's body), the other disks are put the same
  * everywhere. A host whose rewritten sectors would pass the session's bound plays the embedded disks for the match like every
- * seat, keeps its copies untouched and is told. The MSX2 clock keeps no file (it starts at the same date on every machine). A
+ * seat, keeps its copies untouched and is told, all at the match's start (msx_session_begin): msx_session_save only answers, for the
+ * kit asks it out of a match too (Resume). The MSX2 clock keeps no file (it starts at the same date on every machine). A
  * restart for everyone keeps these bytes, as the machine's own reset does (power_on leaves the SRAM and the disks). */
 #include "hostkit/hostkit_session.h"
 #define MSX_SAVE_MAGIC 0x3156415358534D52ull       /* "RMSXSAV1" read little-endian */
@@ -275,6 +276,9 @@ static uint8_t *msx_session_held;
 static size_t msx_session_held_size;
 static uint8_t *msx_session_start;
 static size_t msx_session_start_size;
+#if RR_MSX_DISKS
+static int msx_session_originals;     /* the held image is this seat's, without its disks: they pass the session's bound */
+#endif
 
 static void msx_session_hold(const void *image, size_t size)
 {
@@ -300,37 +304,28 @@ static void msx_session_begin(uint64_t clock)
     (void)clock;                                     /* the MSX2 clock starts on the same date on every machine (msx_rtc_reset) */
     if (msx_session_start) msx_snap_load(msx_session_start, msx_session_start_size);
     if (msx_session_held) msx_session_image_take(msx_session_held, msx_session_held_size, 1);
+#if RR_MSX_DISKS
+    if (msx_session_originals) {
+        /* The image just laid holds the embedded disks: this host's copies stay as they are, nothing is written beside the game
+         * until it closes. Once: a restart of the match finds it done. */
+        msx_session_originals = 0;
+        disk_copies = 0;
+        fprintf(stderr, "[msx] the disks' saved sectors pass the session's bound: the match plays the original disks\n");
+        rrhk_notice(rrhk_tr("Your disk saves are too large to share: this match plays the original disks",
+                            "Sauvegardes disquette trop grandes a partager : la partie joue les disquettes d'origine"), 8000);
+    }
+#endif
 }
 
+/* This seat's save image. It changes nothing of the run (hostkit.h session_save): only the copy a match would begin on is kept. */
 static size_t msx_session_save(void *out, size_t capacity)
 {
     if (!sram_size && !RR_MSX_DISKS)
         return 0;                                    /* a game with no save */
-    int disks = 1;
     size_t size = msx_session_image(NULL, 0, 1);
-#if RR_MSX_DISKS
-    if (size > RRHK_SESSION_MAX_SAVE) {
-        /* Too many rewritten sectors to send: this match plays the embedded disks on every seat, the host's included, and the
-         * host's copies stay as they are (nothing is written beside the game until it closes). */
-        disks = 0;
+    const int disks = size <= RRHK_SESSION_MAX_SAVE; /* 0: too many rewritten sectors to send, a match plays the embedded disks */
+    if (!disks)
         size = msx_session_image(NULL, 0, 0);
-        static int told;
-        if (out && !told) {
-            told = 1;
-            size_t total = 0, base = 0;
-            const uint8_t *embedded = rr_resource(106, &total);
-            for (unsigned n = 0; embedded && n < RR_MSX_DISKS; ++n) {
-                memcpy(disk_data[n], embedded + base, disk_sizes[n]);
-                disk_dirty[n] = 0;
-                base += disk_sizes[n];
-            }
-            disk_copies = 0;
-            fprintf(stderr, "[msx] the disks' saved sectors pass the session's bound: the match plays the original disks\n");
-            rrhk_notice(rrhk_tr("Your disk saves are too large to share: this match plays the original disks",
-                                "Sauvegardes disquette trop grandes a partager : la partie joue les disquettes d'origine"), 8000);
-        }
-    }
-#endif
     if (!out)
         return size;
     if (capacity < size)
@@ -338,6 +333,9 @@ static size_t msx_session_save(void *out, size_t capacity)
     if (msx_session_image((uint8_t *)out, capacity, disks) != size)
         return 0;
     msx_session_hold(out, size);                     /* the host plays the match on the bytes it sends */
+#if RR_MSX_DISKS
+    msx_session_originals = !disks;
+#endif
     return size;
 }
 
@@ -346,6 +344,9 @@ static bool msx_session_save_put(const void *in, size_t size)
     if (!msx_session_image_take((const uint8_t *)in, size, 0))
         return false;                                /* another game's image, or a broken one: nothing is changed */
     msx_session_hold(in, size);
+#if RR_MSX_DISKS
+    msx_session_originals = 0;                       /* the host's image, or the one this host's match began on */
+#endif
     msx_session_image_take((const uint8_t *)in, size, 1);
     return true;                                     /* session_begin, which follows, lays it again over the power-on state */
 }
