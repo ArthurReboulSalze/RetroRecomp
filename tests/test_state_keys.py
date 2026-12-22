@@ -136,7 +136,8 @@ def keys() -> dict:
              'cdi': key(cdi(game, 'Test', 'e' * 64, True)), 'cdi/video-cartridge': key(cdi(game, 'Test', 'e' * 64, True, 'f' * 64)),
              'psx': key(module('psx_build').state_config(game, 'Test', 'ntsc', None)),
              **{system: arcade(system, build) for system, build in (
-                 ('gx400', 'gx400_board'), ('sys24', 'sys24_board'), ('sys32', 'sys32_machine'), ('xboard', 'xboard_board'), ('yboard', 'yboard_board'))}}
+                 ('gx400', 'gx400_board'), ('mitchell', 'mitchell_board'), ('sys24', 'sys24_board'), ('sys32', 'sys32_machine'), ('xboard', 'xboard_board'),
+                 ('yboard', 'yboard_board'))}}
     konami = module('konami_machine')
     for unit in stamp_units.units('konami'):
         found['konami/' + unit] = arcade('konami', 'konami_machine', files=konami.native_files(konami.unit(unit)))
