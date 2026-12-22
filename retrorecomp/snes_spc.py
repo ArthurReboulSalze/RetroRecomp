@@ -16,7 +16,7 @@ import zlib
 from .core import ConversionError, module_fingerprint
 from .library import atomic_json, entry_lock, library_root
 from .knowledge import record_for
-from .megadrive_codegen import _masked, write_changed
+from .pinned_text import mask_source, write_changed
 from .snes_codegen import cycle_costs
 
 MASK_BYTES = 65536 * 32
@@ -180,7 +180,7 @@ def operation_bodies(source):
     signature = 'static void spc_doOpcode(Spc* spc, uint8_t opcode) {'
     try:
         start = source.index(signature)
-        masked = _masked(source)
+        masked = mask_source(source)
         cursor = masked.index('{', masked.index('switch(opcode)', start)) + 1
         depth, labels = 1, []
         pattern = re.compile(r'case\s+(0x[0-9a-fA-F]+)\s*:')
@@ -212,7 +212,7 @@ def operation_bodies(source):
 def boot_bytes(source):
     try:
         block = source.split('static const uint8_t bootRom[0x40] = {', 1)[1].split('};', 1)[0]
-        values = bytes(int(value, 16) for value in re.findall(r'0x[0-9a-fA-F]+', _masked(block)))
+        values = bytes(int(value, 16) for value in re.findall(r'0x[0-9a-fA-F]+', mask_source(block)))
     except (ValueError, IndexError) as error:
         raise ConversionError('Pinned SPC700 boot mapping changed.') from error
     if len(values) != 64:

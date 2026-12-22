@@ -67,7 +67,7 @@ def memory_file(rom):
 
 def read_variants(rom, *, imported=True):
     """Without `imported`: no hints from other players (see megadrive.read_entries)."""
-    from .console16 import REPOSITORIES
+    from .engine_checkouts import REPOSITORIES
     if imported:
         shared = shared_ram_variants('md', rom, REPOSITORIES['md'][1], field='z80_refs')
     else:

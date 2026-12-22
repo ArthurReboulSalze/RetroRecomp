@@ -47,7 +47,7 @@ class MitchellProfile(SystemProfile):
                             arcadeitalia=True, local_catalogue='assets/mitchell-catalogue.json')
     library_layout = LibraryLayout(folder='mitchell')
     # The bounded reading of arcade ZIPs, the gates, and what the shared Z80 module of the arcade boards reads.
-    stamp_groups = ('arcade_player', 'neogeo_build', 'conversion_gates', 'z80_boards', 'megadrive_z80', 'megadrive_codegen')
+    stamp_groups = ('arcade_player', 'neogeo_build', 'conversion_gates', 'z80_boards', 'megadrive_z80')
     # Before the Neo Geo: this claim rests on the CRC of the program ROMs, the Neo Geo's on names.
     identify = Identify(path_order=19)
 

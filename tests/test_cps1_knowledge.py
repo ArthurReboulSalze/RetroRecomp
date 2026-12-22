@@ -225,10 +225,10 @@ class EngineTests(unittest.TestCase):
                 self.assertNotEqual(moved[1], base[1], 'the sound core moves with ' + name)
                 self.assertNotEqual(moved[0], base[0], 'the 68000 core moves with ' + name)
         # The 68000 semantics come from the Mega Drive recompiler: its pin moves the 68000 core only.
-        from retrorecomp.console16 import REPOSITORIES
+        from retrorecomp.engine_checkouts import REPOSITORIES
         cps1_knowledge.engine_parts.cache_clear()
         pinned = dict(REPOSITORIES, md=(REPOSITORIES['md'][0], '5' * 40))
-        with patch('retrorecomp.console16.REPOSITORIES', pinned):
+        with patch('retrorecomp.engine_checkouts.REPOSITORIES', pinned):
             moved = cps1_knowledge.engine_parts()
         self.assertNotEqual(moved[0], base[0])
         self.assertEqual(moved[1], base[1])
@@ -262,7 +262,8 @@ class EngineTests(unittest.TestCase):
         'retrorecomp/cps1_codegen.py': None, 'retrorecomp/cps1_build.py': None, 'retrorecomp/cps1_kabuki.py': None,
         'retrorecomp/m68000.py': None,
         'retrorecomp/neogeo_codegen.py': None, 'retrorecomp/neogeo_z80.py': None, 'retrorecomp/megadrive_z80.py': None,
-        'retrorecomp/m68000_state_rules.py': None, 'retrorecomp/megadrive_rules.py': None, 'retrorecomp/dense_tables.py': None}
+        'retrorecomp/m68000_state_rules.py': None, 'retrorecomp/megadrive_rules.py': None, 'retrorecomp/dense_tables.py': None,
+        'retrorecomp/m68000_decoder_tool.py': None, 'retrorecomp/musashi_fixes.py': None, 'retrorecomp/megadrive_z80_timing.py': None}
     PINNED_REVISION = 1
 
     def test_the_generator_sources_are_pinned_to_their_revision(self):

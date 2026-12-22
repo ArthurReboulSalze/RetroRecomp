@@ -409,6 +409,12 @@ pub fn draw(icon: Icon, p: &mut Pic, pose: Option<&Pose>) {
     }
 }
 
+/// The push every drawing gives when it plays (the pad's, Arthur, 22 December 2026: the four tiles as one family): a little to
+/// the right and back, in whole pixels, between two moments of the play.
+fn push(p: &Pic, pose: Option<&Pose>, from: f64, to: f64) -> f64 {
+    (PUSH * p.scale * swell(share(pose.map_or(1.0, |pose| pose.time), from, to))).round()
+}
+
 /// The ink, or the light's passage between two moments of the play.
 fn ink(pose: Option<&Pose>, from: f64, to: f64) -> Fill {
     pose.map_or(Fill::Ink, |pose| Fill::Colour(pose.lit(from, to)))
@@ -529,6 +535,23 @@ impl Cells {
         }
     }
 
+    /// These cells over what is drawn, `right` pixels from their place: a cell of nothing around what they hold.
+    fn emit_apart(&self, p: &mut Pic, right: f64) {
+        let mut room = Cells::new(self.w + 2, self.h + 2);
+        for y in 0..room.h {
+            for x in 0..room.w {
+                if (-1..=1).any(|dy| (-1..=1).any(|dx| self.at(x - 1 + dx, y - 1 + dy).is_some())) {
+                    room.set(x, y, Some(self.at(x - 1, y - 1).unwrap_or(Tone::Erase)));
+                }
+            }
+        }
+        p.shift.0 += right - p.scale;
+        p.shift.1 -= p.scale;
+        room.emit(p);
+        p.shift.0 -= right - p.scale;
+        p.shift.1 += p.scale;
+    }
+
     /// Each row's runs of one tone, a rectangle each.
     fn emit(&self, p: &mut Pic) {
         for y in 0..self.h {
@@ -569,6 +592,9 @@ const ARC: f64 = 13.5;
 const GAP: f64 = 0.3;
 /// When the light passes over a whole drawing, as shares of its play: the cabinet, the pads.
 const LIGHT: (f64, f64) = (0.0, 0.6);
+/// How far a drawing's push goes, in design pixels, and when.
+const PUSH: f64 = 2.0;
+const PUSHED: (f64, f64) = (0.0, 0.6);
 
 /// A cartridge turned into a chip: the two with an arrow each way, and two gears. Played, the arrows run, the light goes from the
 /// cartridge to the chip and the gears turn by one tooth.
@@ -600,9 +626,18 @@ fn recomp(p: &mut Pic, pose: Option<&Pose>) {
         }
     }
     // the light goes round with the arrows: the cartridge, then the chip; a cell of nothing between them and the arrows
-    let (cartridge, chip) = (Tone::from(ink(pose, 0.0, 0.45)), Tone::from(ink(pose, 0.36, 0.86)));
+    // each gives its push as the light reaches it: the cartridge toward the chip, which takes it
+    let (given, taken) = ((0.0, 0.45), (0.36, 0.86));
+    let chip = Tone::from(ink(pose, taken.0, taken.1));
+    let turned = usize::from((0.25..0.75).contains(&smooth(time)));
+    all.rows(38, 0, &GEAR[turned], Tone::Ink);
+    all.rows(1, 32, &SMALL_GEAR[turned], Tone::Ink);
+    all.emit(p);
     let mut front = Cells::new(48, 39);
-    cartridge_body(&mut front, 10, cartridge);
+    cartridge_body(&mut front, 10, ink(pose, given.0, given.1).into());
+    cartridge_face(&mut front, 10, touched(pose).into());
+    front.emit_apart(p, push(p, pose, given.0, given.1));
+    let mut front = Cells::new(48, 39);
     for at in [0, 3, 6, 9] {
         front.rect(32 + at, 11, 34 + at, 14, Some(chip));
         front.rect(32 + at, 28, 34 + at, 31, Some(chip));
@@ -613,15 +648,10 @@ fn recomp(p: &mut Pic, pose: Option<&Pose>) {
     for (x, y) in [(30, 14), (43, 14), (30, 27), (43, 27)] {
         front.set(x, y, None);
     }
-    all.over(&front, 0, 0, true);
-    cartridge_face(&mut all, 10, touched(pose).into());
-    // the chip: its frame, its die
-    all.rect(31, 15, 43, 27, None);
-    all.rect(33, 17, 41, 25, Some(touched(pose).into()));
-    let turned = usize::from((0.25..0.75).contains(&smooth(time)));
-    all.rows(38, 0, &GEAR[turned], Tone::Ink);
-    all.rows(1, 32, &SMALL_GEAR[turned], Tone::Ink);
-    all.emit(p);
+    // its frame, its die
+    front.rect(31, 15, 43, 27, None);
+    front.rect(33, 17, 41, 25, Some(touched(pose).into()));
+    front.emit_apart(p, push(p, pose, taken.0, taken.1));
 }
 
 /// The cartridge's shape, its top at `y`.
@@ -661,12 +691,13 @@ fn recomp_one(p: &mut Pic, pose: Option<&Pose>) {
 }
 
 /// The picture of Convert all or Convert: the band's drawing in the button's own colours, its play under the pointer (`time`, 1 at
-/// rest) and nothing of the tile's gold.
-pub fn button_picture(icon: Icon, size: i32, time: f64, enabled: bool, p: &mut Paint) -> Image {
+/// rest) and nothing of the tile's gold. With it, the room around it that its push needs, in pixels.
+pub fn button_picture(icon: Icon, size: i32, time: f64, enabled: bool, p: &mut Paint) -> (Image, i32) {
     let pal = p.pal;
     let (ink, touch) = if enabled { (pal.gold, pal.text) } else { (pal.disabled, pal.disabled) };
     let pose = Pose { time, before: ink, after: ink, light: pal.text, behind: pal.button, touch };
-    posed(icon, size, 0, &pose)
+    let room = p.px(PUSH as f32) + 1;
+    (posed(icon, size, room, &pose), room)
 }
 
 /// A gamepad and the same, smaller: each row's first and last cell of its left half (38 x 24, and 25 x 16).
@@ -725,7 +756,7 @@ fn with_cable(body: &Cells, cable: &[(i32, i32)]) -> Cells {
 /// 22 December 2026: the cabinet's little glow on every tile).
 fn play(p: &mut Pic, pose: Option<&Pose>) {
     let time = pose.map_or(1.0, |pose| pose.time);
-    let push = (2.0 * p.scale * swell(share(time, 0.0, 0.6))).round();
+    let push = push(p, pose, PUSHED.0, PUSHED.1);
     let slide = (4.5 * p.scale * swell(share(time, 0.08, 1.0).powf(0.8))).round();
     p.shift.0 += push;
     let mut all = Cells::new(47, 33);
@@ -744,14 +775,18 @@ fn play(p: &mut Pic, pose: Option<&Pose>) {
     p.shift.0 -= slide;
 }
 
-/// Two pads and the wireless sign. Played, its waves go out one by one and the light passes over the pads.
+/// Two pads and the wireless sign. Played, the near pad gives its push, the sign's waves go out one by one and the far pad takes it
+/// a moment later; the light passes over each with its push.
 fn multi(p: &mut Pic, pose: Option<&Pose>) {
     let wave = |index: usize| pose.map_or(Tone::Ink, |pose| Tone::Colour(pose.dimmed(0.08 + 0.17 * index as f64, pose.touch)));
-    let mut all = Cells::new(53, 38);
-    let pad = small_pad().toned(ink(pose, LIGHT.0, LIGHT.1).into());
     // the far pad, then the near one with a cell of nothing around it
-    all.over(&pad, 28, 6, false);
-    all.over(&pad, 1, 16, true);
+    let later = 0.3;
+    for (x, y, wait) in [(28, 6, later), (1, 16, 0.0)] {
+        let mut one = Cells::new(54, 38);
+        one.over(&small_pad().toned(ink(pose, LIGHT.0 + wait, LIGHT.1 + wait).into()), x, y, false);
+        one.emit_apart(p, push(p, pose, PUSHED.0 + wait, PUSHED.1 + wait));
+    }
+    let mut all = Cells::new(53, 38);
     all.rect(22, 13, 24, 15, Some(touched(pose).into()));
     for (index, radius) in [5.0, 9.0, 13.0].into_iter().enumerate() {
         all.ring((23.0, 14.0), (radius - 1.0, radius + 1.0), (228.0, 312.0), wave(index));
@@ -804,8 +839,18 @@ const CABINET: [&str; 39] = [
     "..#########################..",
     "..#########################..",
 ];
-/// Played, the light passes over the cabinet; its own play comes with Arthur's remarks on the buttons' animations.
+/// The inside of the cabinet's screen, from its first column and row to the ones after its last; its first button.
+const SCREEN: (i32, i32, i32, i32) = (5, 11, 24, 21);
+const BUTTON: (i32, i32) = (15, 26);
+/// What the little game shows: the player's ship and the thing it shoots at.
+const SHIP: [&str; 2] = ["..#..", "#####"];
+const PREY: [&str; 3] = [".###.", "#.#.#", "#####"];
+const BURST: [&str; 3] = ["..#..", "#...#", "..#.."];
+
+/// Played, the cabinet gives the pads' push while the light passes over it, and someone plays (Arthur's choice of three, 22 December
+/// 2026): the stick leans, the ship goes with it, a button goes down, the shot leaves and what it shot at bursts.
 fn front_end(p: &mut Pic, pose: Option<&Pose>) {
+    let time = pose.map_or(1.0, |pose| pose.time);
     let (light, touch) = (Tone::from(ink(pose, LIGHT.0, LIGHT.1)), Tone::from(touched(pose)));
     let mut all = Cells::new(29, 39);
     for (y, line) in CABINET.iter().enumerate() {
@@ -818,7 +863,60 @@ fn front_end(p: &mut Pic, pose: Option<&Pose>) {
             all.set(x as i32, y as i32, Some(tone));
         }
     }
+    let inside = |all: &mut Cells, x: i32, y: i32, tone: Tone| {
+        // the picture is behind the stick
+        if x >= SCREEN.0 && y >= SCREEN.1 && x < SCREEN.2 && y < SCREEN.3 && (x >= 12 || y < 18) {
+            all.set(x, y, Some(tone));
+        }
+    };
+    let drawn = |all: &mut Cells, x: i32, y: i32, rows: &[&str]| {
+        for (row, line) in rows.iter().enumerate() {
+            for (column, _) in line.bytes().enumerate().filter(|(_, cell)| *cell == b'#') {
+                inside(all, x + column as i32, y + row as i32, touch);
+            }
+        }
+    };
+    if (0.04..0.96).contains(&time) {
+        let ship = 12 + (5.0 * smooth(share(time, 0.05, 0.4))).round() as i32;
+        drawn(&mut all, ship, 18, &SHIP);
+        let shot = share(time, 0.42, 0.62);
+        if shot < 1.0 {
+            drawn(&mut all, 17, 12, &PREY);
+        } else if time < 0.82 {
+            drawn(&mut all, 17, 12, &BURST);
+        }
+        if shot > 0.0 && shot < 1.0 {
+            let y = 17 - (2.0 * shot).round() as i32;
+            inside(&mut all, 19, y, touch);
+        }
+    }
+    stick(&mut all, (2.0 * swell(share(time, 0.05, 0.75))).round() as i32, light);
+    if (0.38..0.64).contains(&time) {
+        // the button is down: the panel closes over it
+        all.rect(BUTTON.0, BUTTON.1, BUTTON.0 + 2, BUTTON.1 + 2, Some(light));
+    }
+    let push = push(p, pose, PUSHED.0, PUSHED.1);
+    p.shift.0 += push;
     all.emit(p);
+    p.shift.0 -= push;
+}
+
+/// The cabinet's stick leaning `lean` cells to the right: the ball and the cell of nothing around it, the shaft half as far.
+fn stick(all: &mut Cells, lean: i32, tone: Tone) {
+    if lean == 0 {
+        return;
+    }
+    // the screen's frame as it is without a stick before it
+    all.rect(3, 18, 5, 24, Some(tone));
+    all.rect(5, 18, 12, 21, None);
+    all.rect(5, 21, 12, 24, Some(tone));
+    all.rect(6, 24, 12, 25, None);
+    let mut ball = Cells::new(6, 5);
+    ball.rows(0, 0, &[".####.", "######", "######", "######", ".####."], tone);
+    all.over(&ball, 5 + lean, 19, true);
+    let foot = 7 + lean / 2;
+    all.rect(5 + lean, 24, 11 + lean, 25, None);
+    all.rect(foot, 24, foot + 2, 25, Some(tone));
 }
 
 /// A mast and its waves on both sides, leaning as the tiles do (Arthur, 14 December 2026: the sign and its switch on one
@@ -844,4 +942,49 @@ fn antenna(p: &mut Pic, pose: Option<&Pose>) {
         }
     }
     all.emit(p);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const DRAWINGS: [Icon; 4] = [Icon::TileRecomp, Icon::TilePlay, Icon::TileFrontEnd, Icon::TileMulti];
+
+    /// A drawing at one moment of its play, a cell a pixel, 8 px of room around it; one ink all along, so only shapes change.
+    fn at(icon: Icon, time: f64) -> Vec<u32> {
+        let pose = Pose { time, before: 0xd4a832, after: 0xd4a832, light: 0xd4a832, behind: 0x1a1a1a, touch: 0xffffff };
+        posed(icon, design(icon).0 as i32, 8, &pose).pixels
+    }
+
+    #[test]
+    fn each_drawing_moves_and_comes_back_to_its_rest() {
+        for icon in DRAWINGS {
+            let rest = at(icon, 1.0);
+            assert!(at(icon, 0.0) == rest, "{icon:?}: a play begins as it ends");
+            assert!((1..10).any(|tenth| at(icon, tenth as f64 / 10.0) != rest), "{icon:?}: and moves in between");
+        }
+    }
+
+    #[test]
+    fn a_push_stays_in_the_room_of_the_button() {
+        // Convert all's picture: what the push moves is not cut at its edge
+        for (scale, tenth) in [1.0, 1.25, 1.5, 2.0].into_iter().flat_map(|scale| (0..=10).map(move |tenth| (scale, tenth))) {
+            let pose = Pose { time: tenth as f64 / 10.0, before: 1, after: 1, light: 1, behind: 0, touch: 1 };
+            let size = (48.0 * scale) as i32;
+            let drawn = |room: i32| posed(Icon::TileRecomp, size, room, &pose).pixels.iter().filter(|pixel| **pixel != 0).count();
+            assert_eq!(drawn((PUSH * scale).round() as i32 + 1), drawn(20), "scale {scale}, {tenth} tenths");
+        }
+    }
+
+    #[test]
+    fn the_cabinet_at_rest_is_the_one_drawn() {
+        let image = at(Icon::TileFrontEnd, 1.0);
+        for (y, line) in CABINET.iter().enumerate() {
+            for (x, cell) in line.bytes().enumerate() {
+                let pixel = image[(y + 8) * (29 + 16) + x + 8];
+                let wanted = match cell { b'#' => 0xffd4a832, b'o' => 0xffffffff, _ => 0 };
+                assert_eq!(pixel, wanted, "cell {x}, {y}");
+            }
+        }
+    }
 }

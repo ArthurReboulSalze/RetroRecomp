@@ -5,7 +5,7 @@ ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
 from retrorecomp.platforms import build_executable, cmake_target_args
 from retrorecomp.core import run,toolchain
-from retrorecomp.megadrive_codegen import write_changed
+from retrorecomp.pinned_text import write_changed
 
 def main():
     project=ROOT/'.build/neogeo-prototype-20261013/cpu-boundary'

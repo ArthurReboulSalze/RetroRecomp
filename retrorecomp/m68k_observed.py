@@ -27,7 +27,7 @@ from typing import Callable, TYPE_CHECKING
 from .core import run, toolchain
 from .m68000 import adapt_semantics, instruction_literal, mnemonic_names, operation_bodies
 from .m68000_state_rules import adapt_state_rules
-from .megadrive_codegen import write_changed
+from .pinned_text import write_changed
 from .neogeo_codegen import decoder_tool, structural_body, structural_key
 from .platforms import build_executable, cmake_target_args
 

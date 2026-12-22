@@ -24,15 +24,12 @@ ROOT = Path(__file__).resolve().parents[1]
 # trunk. They may shrink, never grow; a new machine's id is never added here.
 REVIEWED = {
     'retrorecomp.artwork': {'sms', 'ng'},
-    'retrorecomp.console16_optimization': {'md', 'snes'},
-    'retrorecomp.console16_state': {'md', 'snes'},
     'retrorecomp.core': {'sms', 'gg', 'gb', 'nes', 'md', 'snes'},
     'retrorecomp.feedback': {'gb', 'nes'},
     'retrorecomp.knowledge': {'snes', 'ng'},
     'retrorecomp.library': {'sms'},
     'retrorecomp.metadata': {'sms'},           # the default of game_metadata's system_id
     'retrorecomp.path_profiles': {'sms', 'gg', 'gb', 'nes', 'md', 'snes', 'ng', 'x68', 'cps1'},
-    'retrorecomp.systems.console16': {'md', 'snes'},
 }
 # The base hooks of every profile (systems/hooks.py, a game input of every machine), reviewed 7 December 2026.
 BASE_HOOKS = ('available', 'check_sample', 'convert', 'declared_notice_files', 'default_video_mode', 'experimental',

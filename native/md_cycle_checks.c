@@ -31,6 +31,7 @@ int rr_md_prefetch_active(void) { return 0; }
 void rr_md_cpu_iack(unsigned level) { (void)level; }
 void rr_md_cpu_idle(unsigned clocks) { (void)clocks; }
 void rr_md_cpu_bus_lock(int locked) { (void)locked; }
+void rr_md_cpu_lost_write(void) { }
 uint16_t rr_md_read_instruction_word(uint32_t pc) { return m68k_read16(pc); }
 uint8_t m68k_read8(uint32_t a) { if(a>=0xe00000)++reads;return flat[a&0xffffff]; }
 uint16_t m68k_read16(uint32_t a) { return (m68k_read8(a)<<8)|m68k_read8(a+1); }

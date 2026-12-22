@@ -786,6 +786,7 @@ SHARED_INPUTS = {
         'retrorecomp.megadrive_bus',
         'retrorecomp.megadrive_bus_rules',
         'retrorecomp.megadrive_cart',
+        'retrorecomp.megadrive_codegen',
         'retrorecomp.megadrive_dma',
         'retrorecomp.megadrive_evidence',
         'retrorecomp.megadrive_fifo',
@@ -800,10 +801,16 @@ SHARED_INPUTS = {
         'retrorecomp.megadrive_static',
         'retrorecomp.megadrive_video',
     ),
-    # What the two cartridge readers of the 16-bit family share (the identity record, reading a file or a ZIP); each one's header
-    # rules are its own (`megadrive_rom`, `snes_rom`). Game role.
+    # The Mega Drive and Super Nintendo converter with its main loop, its build and its quick states, their two profiles (the 32X plays the Mega
+    # Drive's routes and reads its pad), and what the two cartridge readers share (the identity record, reading a file or a ZIP); each one's
+    # header rules are its own (`megadrive_rom`, `snes_rom`). Game role.
     ('md', 'snes', 's32x'): (
+        'native/console16_main.c',
         'retrorecomp.cartridge16',
+        'retrorecomp.console16',
+        'retrorecomp.console16_optimization',
+        'retrorecomp.console16_state',
+        'retrorecomp.systems.console16',
     ),
     # The fetching of files one by one from a pinned revision (sh2_core, sys32_mame, zxs_roms, cpc_roms). Game role.
     ('s32x', 'sys32', 'zxs', 'cpc'): (
@@ -1167,7 +1174,17 @@ SHARED_INPUTS = {
     ),
     # The shell every converter shares (conversion_common) is under ALL above, with the host kit's shell (every console
     # links it; console16_video.h is included by the kit's video shell). Game role.
+    # The interface of the 16-bit host, which includes the guns' header: the machines that compile it, with a gun or not. Game role.
+    ('md', 'snes', 's32x', 'megacd', 'ng', 'cps1', 'cps2', 'shares:arcade_player'): (
+        'native/gun16.h',
+        'native/retro_console16.h',
+    ),
+    # The light guns of the 16-bit consoles: the model (the Mega-CD compiles the Mega Drive's as it is), the table of games and the hooks in the
+    # private engine copies. Game role.
     'shares:guns16': (
+        'native/gun16.c',
+        'native/gun16_checks.c',
+        'retrorecomp.gun16_runtime',
         'retrorecomp.guns16',
     ),
     'shares:md_prefetch': (
@@ -1198,9 +1215,6 @@ SHARED_INPUTS = {
     'shares:neogeo_build': (
         'retrorecomp.neogeo_z80',
         'retrorecomp.zip_sets',
-    ),
-    'shares:megadrive_codegen': (
-        'retrorecomp.megadrive_codegen',
     ),
     # The corrections of Geolith's Musashi 68000 (m68kops.c) that the Neo Geo, the CPS-1 and the X68000 build from; the Mega Drive
     # does not use this copy. Game role.
@@ -1380,28 +1394,25 @@ SHARED_INPUTS = {
     ('md', 's32x', 'megacd'): (
         'native/md_timing.h',
     ),
-    # The guns of the 16-bit consoles: the Mega-CD compiles the Mega Drive's model as it is. Game role.
-    ('family:rr16', 'megacd'): (
-        'native/gun16.c',
-        'native/gun16.h',
-    ),
-    # The guns' runtime helpers of the 16-bit host (the 68000 core's adaptation reuses its `replace`). Game role.
+    # The small helpers of every generator of adapted engine text (replace, mask_source, write_changed). They name no machine: the module of
+    # one machine is an input of its machines only (1.15.7). Game role.
     ('family:rr16', 'family:m68000', 'a1200'): (
-        'retrorecomp.gun16_runtime',
+        'retrorecomp.pinned_text',
     ),
-    # The drivers of the qualified 68000 decoder tools (megadrive_codegen.decoder_tool, neogeo_codegen.decoder_tool): every
-    # machine whose build runs them, through neogeo_codegen or m68k_observed. Game role.
-    ('md', 'shares:neogeo_codegen', 'shares:m68k_observed'): (
+    # The pinned checkouts of the 16-bit consoles and their setup (REPOSITORIES, dependencies16): the two consoles, the 32X, and every machine
+    # whose generator reads the Mega Drive engine's 68000 decoder. Game role.
+    ('md', 'snes', 's32x', 'shares:neogeo_codegen'): (
+        'retrorecomp.engine_checkouts',
+    ),
+    # The qualified 68000 decoder tool and its driver (m68000_decoder_tool.decoder_tool): every machine whose build runs it, through the Mega
+    # Drive's generator, neogeo_codegen or m68k_observed. Game role.
+    ('md', 's32x', 'shares:neogeo_codegen', 'shares:m68k_observed'): (
         'native/md_decode_dump.c',
+        'retrorecomp.m68000_decoder_tool',
     ),
     # The Neo Geo's decoder driver, built by neogeo_codegen.decoder_tool for every machine that runs it. Game role.
     ('shares:neogeo_codegen', 'shares:m68k_observed'): (
         'native/neogeo_decode.c',
-    ),
-    # The 16-bit converter: the machines of the 16-bit family, and the computers whose setup and pins it gives
-    # (dependencies16, REPOSITORIES). Game role.
-    ('family:rr16', 'amiga', 'a1200', 'atarist', 'x68'): (
-        'retrorecomp.console16',
     ),
     # The Neo Geo build: the machines that build with it, and the X68000, which takes its Geolith pin (GEOLITH_REV,
     # pinned_dependency). Game role.
@@ -1425,14 +1436,8 @@ SHARED_INPUTS = {
         'retrorecomp.m68k_record_walk',
     ),
     'family:rr16': (
-        'native/console16_main.c',
         'native/console16_state.c',
         'native/console16_state.h',
-        'native/gun16_checks.c',
-        'native/retro_console16.h',
-        'retrorecomp.console16_optimization',
-        'retrorecomp.console16_state',
-        'retrorecomp.systems.console16',
     ),
     # Its staging module: the machines on the kit get a copy of it in their project (the X68000 compiles it from the tree).
     # The Master System and the Game Gear get it beside the common runtime (prepare_native_source); the Game Boy gets it

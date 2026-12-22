@@ -109,7 +109,7 @@ SEGAGENESISRECOMP = Upstream(
     'PolyForm Noncommercial 1.0.0 plus retained vendor licences',
     'the recompiler, runner/ and m68k_interp.c (adapted by m68000.adapt_semantics for Mega Drive, Neo Geo, CPS-1, '
     'X68000); runner/cd is not used',
-    Pin('dict', 'retrorecomp/console16.py', 'REPOSITORIES', 'md', 1), checkout='segagenesisrecomp')
+    Pin('dict', 'retrorecomp/engine_checkouts.py', 'REPOSITORIES', 'md', 1), checkout='segagenesisrecomp')
 M68K_RECOMP_CORE = Upstream(
     'm68k-recomp-core', 'mstan/m68k-recomp-core', 'main', '68000 decoder (submodule of segagenesisrecomp)',
     "PolyForm Noncommercial 1.0.0; also MIT on its author's own contributions only (grant of 27 November 2026), third-party ones unchanged", 'common/m68k_decoder.h, read by the Mega Drive, Neo Geo, CPS-1 and X68000 generators and by the index of native steps of the Amiga',
@@ -138,7 +138,7 @@ SNESRECOMP = Upstream(
     'snesrecomp', 'RetroPortingToolKit/snesrecomp', 'main', 'Super Nintendo interpreter and runner',
     'PolyForm Noncommercial 1.0.0 plus MIT/ISC and other retained vendor licences',
     'the 65816 interpreter, SPC700/DSP core and runner/ (runtime and adapters); the analyser is not used',
-    Pin('dict', 'retrorecomp/console16.py', 'REPOSITORIES', 'snes', 1), checkout='snesrecomp')
+    Pin('dict', 'retrorecomp/engine_checkouts.py', 'REPOSITORIES', 'snes', 1), checkout='snesrecomp')
 PCENGINERECOMP = Upstream(
     'pcenginerecomp', 'rages4calm/pcenginerecomp', 'main',
     'PC Engine HuC6280 recompiler (Python analysis and emitter) and C++ runtime', 'MIT (with the BSD MAME opcode notice and '
