@@ -25,7 +25,8 @@
  *  15. a machine that names its state file only once its game runs (the Game Boy): F8 writes that file in a run that never resumes
  *      too; one that never names it is refused with the usual notice, and nothing is written in the current folder;
  *  16. a run that never resumes keeps a waiting last session, which loads at the next start; when the game wrote its save in such a
- *      run, that session is set aside and the newer save kept (the first such run's mark stands, whatever the number of runs).
+ *      run, that session is set aside and the newer save kept (the first such run's mark stands, whatever the number of runs);
+ *      a mark that cannot be opened sets it aside too.
  * No ROM, no visible window, no sound device. Original RetroRecomp code: MIT. */
 #define SDL_MAIN_HANDLED
 #include <SDL.h>
@@ -37,7 +38,11 @@
 #include <wchar.h>
 #include "platform_io.h"
 #include "hostkit/hostkit_internal.h"
-#ifndef _WIN32
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#else
+#include <sys/stat.h>
 #include <unistd.h>
 #endif
 
@@ -125,6 +130,20 @@ static bool state_file(const wchar_t *path, bool load) {
     if (read_state(path, &value) != 0) return false;
     counter = loaded_from = value; ++loads;
     return true;
+}
+/* A file that is there and that nobody can open, then as it was. false: this account reads every file (root). */
+static bool mark_shut(const wchar_t *path, bool shut) {
+#ifdef _WIN32
+    static HANDLE held = INVALID_HANDLE_VALUE;
+    if (!shut) return CloseHandle(held) != 0;
+    held = CreateFileW(path, GENERIC_READ, 0, NULL, OPEN_EXISTING, 0, NULL);
+    return held != INVALID_HANDLE_VALUE;
+#else
+    char name[512];
+    if (geteuid() == 0 || !rr_to_utf8(path, name, sizeof name)) return false;
+    if (shut) return chmod(name, 0) == 0;
+    return chmod(name, 0600) == 0 || !rr_exists(path);     /* the kit may have removed it: its folder allows that */
+#endif
 }
 static size_t battery_save(void *out, size_t capacity) {
     if (out && capacity >= sizeof battery) memcpy(out, battery, sizeof battery);
@@ -459,7 +478,18 @@ int main(int argc, char **argv) {
             CHECK(run(&machine, "20") == 0 && loads == 0 && file_value(ASIDE) == older && !rr_exists(MARK));
             CHECK(file_value(LAST) == counter);                          /* this session's own, at its close */
             battery[3] ^= 0x55;                                          /* a player's own runs compare nothing: their saves move */
-            CHECK(run(&machine, "20") == 0 && loads == 1); }
+            CHECK(run(&machine, "20") == 0 && loads == 1);
+            stop_after = 15;                                             /* a mark that is there and cannot be read: the safe way */
+            set_env("RETRORECOMP_NO_RESUME", "1");
+            CHECK(run(&machine, "") == 0 && rr_exists(MARK));
+            set_env("RETRORECOMP_NO_RESUME", "");
+            stop_after = 0;
+            const uint64_t unread = file_value(LAST);
+            if (mark_shut(MARK, true)) {
+                CHECK(run(&machine, "20") == 0 && loads == 0 && file_value(ASIDE) == unread);
+                mark_shut(MARK, false); }
+            else printf("  (root reads every file: the unreadable mark is not checked)\n");
+            rr_remove(MARK); }
         machine.session_save = NULL; named_at = 0; rr_remove(MARK); }
     set_env("RETRORECOMP_HOST_RESUME_QUIT", "");
     rr_remove(STATE); rr_remove(LAST); rr_remove(ASIDE); rr_remove(TMP);

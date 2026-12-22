@@ -103,8 +103,9 @@ static void resume_mark_save(const RrhkMachine *m) {
 }
 static bool resume_save_moved(const RrhkMachine *m) {
     char now[RESUME_MARK_TEXT], then[RESUME_MARK_TEXT] = {0};
-    FILE *f = m->session_save ? rr_fopen(resume.mark, L"rb") : NULL;
-    if (!f) return false;
+    if (!m->session_save || !rr_exists(resume.mark)) return false;
+    FILE *f = rr_fopen(resume.mark, L"rb");
+    if (!f) return true;                                 /* a mark that cannot be read matches no save */
     then[fread(then, 1, sizeof then - 1, f)] = 0;
     fclose(f);
     return !resume_save_text(m, now) || strcmp(now, then) != 0;
