@@ -1034,7 +1034,7 @@ def _convert_in_budget(parallel_games, *args, copies=(), asked=None, in_use=None
         result = _convert_admitted(parallel_games, *args[:8], recorded, *args[9:], **({'copies': copies} if copies else {}))
     if copies:
         from .player_copies import Asked, settle
-        settle(args[1].title, args[1].sha256, copies, asked or Asked(), result, recorded, in_use)
+        settle(args[1].title, args[1].system, args[1].sha256, copies, asked or Asked(), result, recorded, in_use)
     trace = result.pop('_trace', None)
     if result.get('status') in ('success', 'error', 'stopped'):
         options = args[9] if len(args) > 9 and isinstance(args[9], dict) else {}

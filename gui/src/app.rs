@@ -1609,7 +1609,7 @@ impl App {
             Action::Account(act) => self.account_act(act),
             Action::Wall(act) => self.wall_act(act),
             Action::Mp(act) => self.mp_act(act),
-            Action::Copies(remove) => self.copies_answered(remove),
+            Action::Copies(_) => self.sheet_answer(action, crate::sheet::Answer::default()),      // Escape, a click beside the card
             Action::Extra(act) => self.extra_act(act),
             Action::ToolsInstall(keys, missing) => self.tools_install(keys, missing),
         }

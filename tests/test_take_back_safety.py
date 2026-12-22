@@ -122,8 +122,8 @@ class Failures(unittest.TestCase):
         events = []
         host = SimpleNamespace(looking_up=False, lookup=None, lookup_cancel=threading.Event(), originals_asked=[], originals_lock=threading.Lock(),
                                channel=SimpleNamespace(event=lambda name, **fields: events.append((name, fields))), saved={}, line=None,
-                               deferred_reconversions=[], lookup_copies=None, log_tr=lambda *arguments, **values: None)
-        host.lookup_thread = lambda work: work()
+                               deferred_reconversions=[], log_tr=lambda *arguments, **values: None)
+        host.lookup_thread = lambda work, state: work()
         host.saved_rom_folder = lambda system: ''
         for name in ('next_original', 'locate_missing', 'end_lookup', 'start_deferred', 'ask_original'):
             setattr(host, name, getattr(GamesServices, name).__get__(host))
@@ -132,7 +132,7 @@ class Failures(unittest.TestCase):
         self.assertEqual([(name, fields['titles'], fields['reason']) for name, fields in events],
                          [('lookup_ask', ['Alpha'], 'Could not rebuild Alpha from its game: choose its original.')])
         host.lookup_cancel.set()
-        host.end_lookup(False)
+        host.end_lookup(False, host.lookup)
         self.assertEqual(events[-1][0], 'lookup_ask')
         self.assertEqual((events[-1][1]['titles'], events[-1][1]['reason']), (['Beta'], 'Beta: the same.'))
 

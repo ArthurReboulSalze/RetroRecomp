@@ -255,7 +255,7 @@ class Line(unittest.TestCase):
             self.assertEqual(self.bridge.op_space_free('store'), {'started': True})
             self.assertTrue(removing.wait(WAIT))
             self.assertFalse(self.bridge.begin_reconvert(['game']))
-            self.bridge.end_lookup(False)
+            self.bridge.end_lookup(False, None)
             self.assertIsNone(self.bridge.line)
             self.assertFalse(reconverted.is_set())
             over.set()

@@ -92,7 +92,7 @@ pub struct Sheet {
     button_rects: Vec<Rect>,
     last_click: Option<(usize, Instant)>,
     /// The card as last drawn: a press outside it is Escape (Arthur, 15 December 2026, as Help and the credits).
-    frame: Rect,
+    pub(crate) frame: Rect,
 }
 
 const MOST_ROWS: usize = 8;

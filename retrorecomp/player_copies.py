@@ -8,8 +8,8 @@ Until 1.15.6 a conversion deleted every other exe of the same ROM in its games f
   for the player's: nothing is deleted on a doubt;
 - the window asks about the others once, before the first conversion of a line (`offered`, `beside`): « Keep them » or « Remove them »;
 - a copy goes only when the player said so, once its game is converted and in place, and once it is proved as « Delete game » proves an
-  exe: inside the output folders, and an export of that ROM by its own bytes (`settle`). No answer (Escape, the command line, a row that
-  joins a running line) keeps them all. Saves, reports and settings stay. There is no Recycle Bin and no remembered choice;
+  exe: inside the output folders, and an export of that ROM by its own bytes; for that machine too, when its end names one (`settle`). No
+  answer (Escape, the command line, a row that joins a running line) keeps them all. Saves, reports and settings stay. There is no Recycle Bin and no remembered choice;
 - the card's list is the run's (`Asked`): every copy it showed ends in one line of the log, removed or kept and why, whatever became of
   its game (`Asked.rest`).
 
@@ -18,9 +18,9 @@ It judges and it files; it puts nothing into a game.
 from __future__ import annotations
 
 from collections import defaultdict
-from concurrent.futures import ThreadPoolExecutor
 import os
 from pathlib import Path
+import queue
 import re
 import sys
 import threading
@@ -142,6 +142,35 @@ def _end(path: Path, mark, *, late: bool = False):
     return known[1]
 
 
+def _together(items, work, deadline: float) -> dict:
+    """{item: work(item)} for those done by `deadline`. Several at once: each waits for its file (an antivirus, a network folder). One
+    that takes too long is left to its thread, which nothing waits for, neither the question nor the end of the program."""
+    waiting, turn, done, answers = iter(items), threading.Lock(), queue.SimpleQueue(), {}
+
+    def reader():
+        while time.monotonic() < deadline:
+            with turn:
+                item = next(waiting, turn)
+            if item is turn:
+                return
+            try:
+                done.put((item, True, work(item)))
+            except Exception as error:          # this one is not known, the others go on
+                from .game_logs import swallowed
+                swallowed('a copy of a game', error)
+                done.put((item, False, None))
+    for _ in range(min(READERS, len(items))):
+        threading.Thread(target=reader, daemon=True, name='retro-recomp-copies').start()
+    for _ in items:
+        try:
+            item, known, answer = done.get(timeout=max(0.0, deadline - time.monotonic()))
+        except queue.Empty:
+            break
+        if known:
+            answers[item] = answer
+    return answers
+
+
 class Folder:
     """The exes of one machine's games folder and the ROM each one holds, for the question before a line: from what the converter
     already knows (the library's rows, then the folder's own index) while a file's size and date are the ones it knew. Another file is
@@ -179,13 +208,11 @@ class Folder:
                 unknown.append(name)
             elif identity:
                 self.names[identity].append(name)
-        if unknown:                             # several at once: each one waits for its file (an antivirus, a network folder)
-            with ThreadPoolExecutor(min(READERS, len(unknown)), 'retro-recomp-copies') as readers:
-                for name, identity in zip(unknown, readers.map(self.read, unknown)):
-                    if identity is None:
-                        self.unread += 1
-                    elif identity:
-                        self.names[identity].append(name)
+        for name, end in self.read(unknown).items():
+            if end is None:
+                self.unread += 1
+            elif self.here(end[0]):
+                self.names[end[0][1]].append(name)
 
     def indexed(self, index, name: str, mark) -> str | None:
         """The ROM the folder's index gives this exe, '' for a file that is not a game; None when it does not know it as it is."""
@@ -201,19 +228,13 @@ class Folder:
     def here(self, found) -> str:
         return found[1] if found is not None and found[0] == self.system else ''
 
-    def ours(self, name: str) -> bool:
-        """Whether this system can run it: another one's program is no copy. It opens the file: it has a little more time
-        than the reading, which must not cost the copies already known their question."""
-        from .batch import _foreign_binary
-        if time.monotonic() > self.deadline + OPEN_SECONDS:
-            self.unread += 1
-            return False
-        return not _foreign_binary(self.folder / name)
-
-    def read(self, name: str) -> str | None:
-        """The ROM the end of the file names, '' for none; None: no time was left to read it."""
-        end = _end(self.folder / name, self.files[name], late=time.monotonic() > self.deadline)
-        return None if end is None else self.here(end[0])
+    def read(self, names) -> dict:
+        """{name: what the end of the file says (`_end`), None when it was not read by the deadline}, in the order of `names`.
+        What a late one reads serves the next question."""
+        found = {name: _end(self.folder / name, self.files[name], late=True) for name in names}
+        found.update(_together([name for name, end in found.items() if end is None],
+                               lambda name: _end(self.folder / name, self.files[name]), self.deadline))
+        return found
 
     def other_build(self, name: str, own: str | None) -> str:
         """How the copy `name` was converted, where it is not as the game `own`: its core and its video standard, as the record at the
@@ -221,9 +242,8 @@ class Folder:
         the first, PAL beside NTSC) is not taken for the same file twice."""
         if own not in self.files:
             return ''
-        late = time.monotonic() > self.deadline + OPEN_SECONDS
-        ends = [_end(self.folder / each, self.files[each], late=late) for each in (name, own)]
-        if None in ends or None in (ends[0][1], ends[1][1]):
+        ends = [_end(self.folder / each, self.files[each]) for each in (name, own)]
+        if None in (ends[0][1], ends[1][1]):
             return ''
         from .machine_cores import cores, option_name, primary
         option, first = option_name(self.system), primary(self.system)
@@ -275,9 +295,23 @@ def offered(items, output: Path, rows, *, options: dict | None = None, seconds: 
             continue                            # the conversion will say « already there under another name » and make nothing
         if options is not None and kept in names and _is_current(folder, item, kept, options):
             continue
-        found += [_record(folder.folder, name, system, identity, item.title, folder.other_build(name, kept))
-                  for name in others if folder.ours(name)]
-    return _sorted(found), sum(folder.unread for folder in folders.values())
+        found += [(folder, name, kept, identity, item.title) for name in others]
+    shown, unread = _opened(found, deadline)
+    return _sorted(shown.values()), unread + sum(folder.unread for folder in folders.values())
+
+
+def _opened(copies, deadline: float) -> tuple[dict, int]:
+    """({copy: its row of the card}, how many were not opened in time) for (folder, name, the game's own exe, ROM, title, ...). Another
+    system's program is no copy. They have a little more time than the reading, which must not cost the copies already known their
+    question."""
+    from .batch import _foreign_binary
+
+    def row(copy):
+        folder, name, own, identity, title, *_ = copy
+        return None if _foreign_binary(folder.folder / name) else _record(
+            folder.folder, name, folder.system, identity, title, folder.other_build(name, own))
+    opened = _together(copies, row, deadline + OPEN_SECONDS)
+    return {copy: shown for copy, shown in opened.items() if shown is not None}, len(copies) - len(opened)
 
 
 def _is_current(folder: Folder, item, kept: str, options: dict) -> bool:
@@ -321,7 +355,7 @@ def beside(games, rows, *, seconds: float = READ_SECONDS, read: bool = True) -> 
     from .batch import _foreign_binary
     from .core import executable_name
     chosen = {game.key for game in games}
-    deadline, folders, found, unread = time.monotonic() + seconds, {}, {}, 0
+    deadline, folders, found, copies = time.monotonic() + seconds, {}, {}, []
     listed = defaultdict(list)
     if not read:
         for row in rows:
@@ -337,11 +371,17 @@ def beside(games, rows, *, seconds: float = READ_SECONDS, read: bool = True) -> 
             names = listed.get((game.system, game.identity, os.path.dirname(game.key)), ())
         others = [name for name in names if place(parent / name) not in chosen
                   and _fold(name) != _fold(executable_name(game.title)) and not converter_duplicate(name, (game.title,), game.identity)]
-        own = os.path.basename(game.executable)
-        found[game.key] = _sorted([
-            _record(parent, name, game.system, game.identity, game.title, folders[where].other_build(name, own) if read else '')
-            for name in others if (folders[where].ours(name) if read else not _foreign_binary(parent / name))])
-    return found, sum(folder.unread for folder in folders.values())
+        if read:
+            found[game.key] = []
+            copies += [(folders[where], name, os.path.basename(game.executable), game.identity, game.title, game.key)
+                       for name in others]
+        else:
+            found[game.key] = _sorted([_record(parent, name, game.system, game.identity, game.title)
+                                       for name in others if not _foreign_binary(parent / name)])
+    shown, unread = _opened(copies, deadline)
+    for copy, row in shown.items():
+        found[copy[-1]].append(row)
+    return {key: _sorted(rows) for key, rows in found.items()}, unread + sum(folder.unread for folder in folders.values())
 
 
 def _sorted(copies) -> list[dict]:
@@ -368,8 +408,10 @@ def _running(path: Path) -> bool:
     return False
 
 
-def _remove(path: Path, identity: str, roots, in_use) -> str | None:
-    """The copy deleted for good; else why it stays (English, for the log). It is proved as « Delete game » proves an exe."""
+def _remove(path: Path, system: str, identity: str, roots, in_use) -> str | None:
+    """The copy deleted for good; else why it stays (English, for the log). It is proved as « Delete game » proves an exe; and one whose
+    end names another machine (or one unknown here) is another build of the ROM, not a copy of this game."""
+    from .compiled_games import trailer_identity, trailer_record
     from .game_removal import identity_of, inside
     if path.is_symlink() or not path.is_file():
         return 'it is a link' if path.is_symlink() else 'it is no longer there'
@@ -379,6 +421,9 @@ def _remove(path: Path, identity: str, roots, in_use) -> str | None:
         return 'it is outside the output folders'
     if identity_of(path) != identity:
         return 'the file does not say that it is this game'
+    record = trailer_record(path)
+    if record is not None and (trailer_identity(record) or ('',))[0] != system:
+        return 'it was made for another machine'
     try:
         with path.open('r+b'):                  # refused while something holds the file, or when it is protected
             pass
@@ -399,7 +444,7 @@ NOT_DONE = {'current': 'the game was up to date, nothing was converted', 'stoppe
             'duplicate': 'the game is already there under another name', 'existing': 'the game is already there and is not replaced'}
 
 
-def settle(title: str, identity: str, copies, asked: Asked, result: dict, emit, in_use=None) -> list[str]:
+def settle(title: str, system: str, identity: str, copies, asked: Asked, result: dict, emit, in_use=None) -> list[str]:
     """After a conversion: the player's `copies` of the game, those of the card among them, removed when the answer was « Remove them »
     and the game is converted and in place, kept otherwise; one line each. The removed ones are named in `result`
     (`copies_removed`)."""
@@ -418,7 +463,7 @@ def settle(title: str, identity: str, copies, asked: Asked, result: dict, emit, 
             reason = 'the new game waits for the one that runs to close'
         else:
             try:
-                reason = _remove(path, identity, asked.roots, in_use)
+                reason = _remove(path, system, identity, asked.roots, in_use)
             except Exception as error:          # the game is converted: nothing about a copy fails it
                 reason = str(error) or type(error).__name__
         if reason is None:

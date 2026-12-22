@@ -97,9 +97,9 @@ class Scratch(unittest.TestCase):
         return Asked([{'path': str(path), 'system': 'sms', 'identity': self.game.sha256, 'title': 'Sonic'} for path in paths], [self.games],
                      remove=remove)
 
-    def settle(self, *paths, card=None, **result):
+    def settle(self, *paths, card=None, system='sms', **result):
         self.log = []
-        return player_copies.settle('Sonic', self.game.sha256, paths, card or self.card(*paths), {'status': 'success', **result}, self.log.append)
+        return player_copies.settle('Sonic', system, self.game.sha256, paths, card or self.card(*paths), {'status': 'success', **result}, self.log.append)
 
     def said(self, path):
         """The log's lines that name this copy: there is one."""
@@ -183,6 +183,39 @@ class AfterTheConversion(Scratch):
         self.settle(elsewhere)
         self.assertTrue(elsewhere.is_file())
         self.assertIn('outside the output folders', self.said(elsewhere))
+
+    def test_another_machines_build_of_the_rom_stays(self):
+        record = lambda machine, identity: export_identity.trailer(export_identity.record_of(
+            {'version': '9.0', 'system': {'id': machine}, 'rom': {'sha256': identity}}))
+        marker, own = program(self.game.sha256), self.game.sha256
+        for body, machine, stays in ((marker, 'gg', True), (MAGIC, 'gg', True), (marker, 'zz9', True), (marker, 'sms', False),
+                                     (MAGIC, 'sms', False)):
+            with self.subTest(marker=body is marker, machine=machine):
+                self.copy.write_bytes(body + record(machine, own))
+                self.settle(self.copy)
+                self.assertEqual(self.copy.is_file(), stays, self.log)
+                if stays and machine == 'gg':
+                    self.assertIn('it was made for another machine', self.said(self.copy))
+        # the marker says which game it is, as for « Delete game »; the end says for which machine
+        self.copy.write_bytes(marker + record('sms', 'cd' * 32))
+        self.settle(self.copy)
+        self.assertFalse(self.copy.exists())
+
+    def test_a_folder_that_leads_out_of_the_output_folders_is_outside(self):
+        outside, inner = self.root / 'outside', self.console / 'linked'
+        outside.mkdir()
+        try:
+            inner.symlink_to(outside, target_is_directory=True)
+        except OSError:
+            if os.name != 'nt':
+                raise
+            import _winapi
+            _winapi.CreateJunction(str(outside), str(inner))
+        (outside / self.copy.name).write_bytes(self.copy.read_bytes())
+        for path in (inner / self.copy.name, self.games / '..' / 'outside' / self.copy.name):
+            self.settle(path)
+            self.assertTrue(path.is_file())
+            self.assertIn('outside the output folders', self.said(path))
 
     def test_a_link_stays_and_so_does_what_it_leads_to(self):
         link = self.console / ('Sonic linked' + EXT)
@@ -338,12 +371,56 @@ class Question(Scratch):
         fresh = self.console / ('Sonic today' + EXT)
         fresh.write_bytes(program(self.one.sha256) + export_identity.trailer(record))
         self.exe('Sonic without a record', self.one.sha256)
-        self.asked(rows)
+        asked = lambda: [Path(copy['path']).name[:-len(EXT) or None] for copy in offered([self.one], self.games, rows, seconds=WAIT)[0]]
+        asked()
         with patch('retrorecomp.compiled_games.trailer_record', side_effect=AssertionError('read again')):
-            self.assertEqual(self.asked(rows), ['Sonic - Copy', 'Sonic today'])
+            self.assertEqual(asked(), ['Sonic - Copy', 'Sonic today'])
             self.assertEqual(offered([self.one], self.games, rows, seconds=-1)[1], 0, 'known, even out of time')
         fresh.write_bytes(program('cd' * 32, b'another game') + b'!')
-        self.assertEqual(self.asked(rows), ['Sonic - Copy'], 'a file that changed is read again')
+        self.assertEqual(asked(), ['Sonic - Copy'], 'a file that changed is read again')
+
+    def test_a_file_that_does_not_answer_holds_neither_the_question_nor_the_program(self):
+        rows, free = self.listed(), threading.Event()
+        self.addCleanup(free.set)
+        record = export_identity.record_of({'version': '1.0', 'system': {'id': 'sms'}, 'rom': {'sha256': self.one.sha256}})
+        for name in ('Sonic slow', 'Sonic today'):
+            (self.console / (name + EXT)).write_bytes(program(self.one.sha256) + export_identity.trailer(record))
+        from retrorecomp.compiled_games import trailer_record as real
+
+        def slow(path):
+            if 'slow' in Path(path).name:
+                free.wait(3 * WAIT)             # a share that hangs
+            return real(path)
+        answers = []
+        with patch('retrorecomp.compiled_games.trailer_record', side_effect=slow):
+            question = threading.Thread(target=lambda: answers.append(offered([self.one], self.games, rows, seconds=1)), daemon=True)
+            question.start()
+            question.join(WAIT)
+            self.assertFalse(question.is_alive(), 'the question waits for the slow file')
+            self.assertEqual(([Path(copy['path']).stem if EXT else Path(copy['path']).name for copy in answers[0][0]], answers[0][1]),
+                             (['Sonic - Copy', 'Sonic today'], 1))
+            left = [thread for thread in threading.enumerate() if thread.name == 'retro-recomp-copies']
+            self.assertTrue(left and all(thread.daemon for thread in left), 'nothing holds the end of the program')
+            free.set()
+            for thread in left:
+                thread.join(WAIT)
+        self.assertEqual(offered([self.one], self.games, rows, seconds=-1)[1], 0, 'what it read then is known')
+
+    def test_a_copy_that_cannot_be_opened_is_not_asked_about_and_holds_nothing(self):
+        rows, free = self.listed(), threading.Event()
+        self.addCleanup(free.set)
+        with patch('retrorecomp.batch._foreign_binary', side_effect=lambda path: free.wait(3)), \
+                patch('retrorecomp.player_copies.OPEN_SECONDS', 0.2):
+            self.assertEqual(offered([self.one], self.games, rows, seconds=0.2), ([], 1))
+            game = next(row for row in rows if Path(row.executable).name == 'Sonic' + EXT)
+            self.assertEqual(beside([game], rows, seconds=0.2), ({game.key: []}, 1))
+
+    def test_each_copy_of_the_card_goes_with_its_own_game(self):
+        other = self.exe('Columns - Copy', self.two.sha256)
+        found, _ = offered([self.one, self.two], self.games, self.listed())
+        card = Asked(found, [self.games], remove=True)
+        self.assertEqual({(item.title, Path(path)) for item in (self.one, self.two) for path in card.of('sms', item.sha256, self.console)},
+                         {('Sonic', self.copy), ('Columns', other)})
 
     def test_a_copy_converted_another_way_says_how(self):
         def exe(name, **options):
@@ -642,6 +719,86 @@ class Bridge(Scratch):
             self.assertFalse(self.reconvert(remove_copies=True))
         self.assertIn('its game was not converted', self.line_about(self.copy))
         self.assertTrue(self.copy.is_file())
+
+    def test_a_reconversion_that_joins_a_line_brings_its_answer(self):
+        game = next(row for row in self.host.compiled_inventory.snapshot() if Path(row.executable) != self.copy)
+        asked = self.host.copies_answered(self.host.op_copies([game.key], kind='games')['id'], True)
+        side = SimpleNamespace(copies=Asked(), tasks=Mock(return_value=[]))
+
+        def add_tasks(tasks, taken):
+            taken()
+            return True
+        self.host.line, self.host.counts = SimpleNamespace(reconvert_side=side, jobs=1, per_console={}, add_tasks=add_tasks), Mock()
+        with patch.object(self.host, 'joinable', return_value=True):
+            self.assertTrue(self.host.begin_reconvert([(game, self.one.path)], None, asked))
+        self.assertEqual((asked.copies, [copy['remove'] for copy in side.copies.copies.values()]), ({}, [True]))
+
+    def test_a_lookup_cancelled_and_asked_again_starts_its_own_games_only(self):
+        game = next(row for row in self.host.compiled_inventory.snapshot() if Path(row.executable) != self.copy)
+        ask = lambda level, remove: self.host.op_reconvert(
+            [game.key], level, copies=self.host.op_copies([game.key], kind='games')['id'], remove_copies=remove)
+        for cancelled_in in ('the search of the ROMs', 'the look into the exports'):
+            reading, over, began, looked = threading.Event(), threading.Event(), [], []
+
+            def hold(step):
+                if step == cancelled_in and not reading.is_set():
+                    reading.set()
+                    over.wait(WAIT)             # the first one still reads when the second has ended
+
+            def resolve(games, *_, **named):
+                hold('the search of the ROMs')
+                return [(each, self.one.path) for each in games]
+
+            def take_back(pairs):
+                looked.append(threading.current_thread())
+                hold('the look into the exports')
+                return pairs
+
+            def begin(chosen, level, asked):
+                began.append((level, [copy['remove'] for copy in asked.copies.values()]))
+                asked.copies.clear()
+                return True
+            with self.subTest(cancelled_in), patch('retrorecomp.rom_sources.RomSources.resolve', side_effect=resolve), \
+                    patch.object(self.host, 'begin_reconvert', begin), patch.object(self.host, 'take_back_from_exports', side_effect=take_back):
+                before = set(threading.enumerate())
+                self.assertTrue(ask('first', False)['started'])
+                self.assertTrue(reading.wait(WAIT))
+                first, = [thread for thread in set(threading.enumerate()) - before if thread.name == 'retro-recomp-lookup']
+                self.host.op_lookup_cancel()
+                self.assertIn('you chose to keep it', self.line_about(self.copy))
+                self.assertTrue(ask('second', True)['started'])
+                deadline = time.monotonic() + WAIT
+                while self.host.looking_up and time.monotonic() < deadline:
+                    time.sleep(0.01)
+                over.set()
+                first.join(WAIT)
+                self.assertEqual((began, self.host.looking_up), ([('second', [True])], False))
+                self.assertEqual(first in looked, cancelled_in == 'the look into the exports', 'it stops where it was')
+
+    def test_a_window_closed_with_the_card_open_starts_nothing_and_every_copy_stays(self):
+        self.host.op_copies(['a'])
+        self.host.close()
+        self.assertIsNone(self.host.line)
+        self.assertEqual(self.names(), {'Sonic', 'Sonic - Copy'})
+
+    def test_a_pause_holds_the_copies_with_their_game(self):
+        number = self.host.op_copies(['a'])['id']
+        built, compiler = threading.Event(), self.compiler
+
+        def paused(*arguments, **options):
+            self.host.op_pause()
+            built.set()
+            return compiler(*arguments, **options)
+        self.host.settings = lambda keys: {'options': {'force': True}, 'output': self.games, 'per_console': {}, 'jobs': 1, 'use_shared': False,
+                                           'pad_light': None}
+        with patch('retrorecomp.systems.master_system.MasterSystemProfile.convert', side_effect=paused), \
+                patch('retrorecomp.ui_bridge.check_firmware'):
+            self.host.op_convert(['a'], copies=number, remove_copies=True)
+            self.assertTrue(built.wait(WAIT))
+            self.host.op_resume()
+            self.ended()
+        self.assertIn('was removed, as you asked', self.line_about(self.copy))
+        self.assertEqual(self.names(), {'Sonic'})
 
     def test_a_reconversion_kept_for_later_keeps_the_answer(self):
         self.assertTrue(self.reconvert(sources=self.one.path, cleaning=True, remove_copies=True))

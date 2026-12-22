@@ -170,8 +170,10 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::gfx::Rect;
     use crate::i18n::Strings;
     use crate::overlay::Outcome;
+    use crate::sheet::Answer;
     use winit::keyboard::{Key, NamedKey};
 
     fn copies(count: usize) -> Vec<Copy> {
@@ -229,7 +231,7 @@ mod tests {
         }
         match last {
             Outcome::Act(Action::Sheet(action, answer)) => app.sheet_answer(*action, answer),
-            Outcome::Act(Action::Copies(remove)) => app.copies_answered(remove),
+            Outcome::Act(action) => app.sheet_answer(action, Answer::default()),        // as App::act
             _ => panic!("the card did not answer"),
         }
     }
@@ -253,6 +255,50 @@ mod tests {
                 assert_eq!(sent(&app, op), [(7.0, remove)], "{op} {keys:?}");
             }
         }
+    }
+
+    #[test]
+    fn without_a_card_nothing_is_removed() {
+        let none = Json::parse(r#"{"id":7,"copies":[]}"#).unwrap();
+        // copies found while another dialog is open: it stays, no card comes over it; none found; the converter could not look
+        for case in ["busy", "none", "error"] {
+            let Some((mut app, found)) = window() else { return };
+            app.convert(vec!["p0".into()], true);
+            match case {
+                "busy" => {
+                    app.message("a word from the converter".into());
+                    app.copies_found(&found, None);
+                    assert!(matches!(app.ui.overlay, Some(Overlay::Dialog(_))), "the dialog stays");
+                }
+                "none" => app.copies_found(&none, None),
+                _ => app.copies_found(&found, Some("a share that went away".into())),
+            }
+            assert_eq!(sent(&app, "convert"), [(7.0, false)], "{case}");
+        }
+    }
+
+    #[test]
+    fn a_click_beside_the_card_keeps_them() {
+        let Some((mut app, found)) = window() else { return };
+        app.convert(vec!["p0".into()], true);
+        app.copies_found(&found, None);
+        let Some(Overlay::Sheet(card)) = &mut app.ui.overlay else { panic!("no card") };
+        card.frame = Rect::new(100, 100, 400, 300);
+        let Outcome::Act(action) = card.click(5, 5) else { panic!("it closes the card") };
+        app.ui.overlay = None;
+        app.sheet_answer(action, Answer::default());
+        assert_eq!(sent(&app, "convert"), [(7.0, false)]);
+    }
+
+    #[test]
+    fn a_window_closed_or_a_converter_gone_with_the_card_open_sends_nothing() {
+        let Some((mut app, found)) = window() else { return };
+        app.convert(vec!["p0".into()], true);
+        app.copies_found(&found, None);
+        app.ui.failure = Some("gone".into());
+        app.ui.overlay = None;
+        app.copies_go_on();
+        assert!(sent(&app, "convert").is_empty());
     }
 
     #[test]
