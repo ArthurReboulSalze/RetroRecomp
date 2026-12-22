@@ -98,7 +98,7 @@ in stages that each end in a commit:
 The registration steps below have the detail; this is the list a reviewer ticks before the merge.
 
 - [ ] Page `docs/<MACHINE>.md` (scope, what is not converted, the five measures apart), whitelisted in `.gitignore` and in
-  `PUBLIC_FILES` of `tools/prepare_publication.py`, with every new module, native file, test and tool (registration 1).
+  `tools/public-files.txt`, with every new module, native file, test and tool (registration 1).
 - [ ] Profile `retrorecomp/systems/<module>.py` with `status = 'experimental'`, `linux = 'pending'`, registered in
   `systems/registry.py` (registration 2).
 - [ ] Each firmware option with its line in `RECOGNISERS` of `retrorecomp/firmware_search.py` in the same change, so that
@@ -465,7 +465,7 @@ The detail of [step 1](#step-1-experimental-profile-and-registries). Do them in 
 
 **1. Scope and files.** A document `docs/<MACHINE>.md` stating what is converted, what is not, and the five measures kept
 apart. It must be whitelisted twice: `!docs/<MACHINE>.md` in `.gitignore` (`docs/*` is ignored by default: the file is
-silently untracked otherwise) and `tools/prepare_publication.py` `PUBLIC_FILES`, which also lists every new module, native
+silently untracked otherwise) and `tools/public-files.txt` (one path per line, sorted), which also lists every new module, native
 file, test and tool.
 
 **2. Profile.** `retrorecomp/systems/<module>.py` (a `SystemProfile` v2: `id`, `name`, `extensions`, `export_folder`,
@@ -588,7 +588,7 @@ status and CPU declarations; `ROM_CANDIDATE_EXTENSIONS`; the derived lists (`sca
 module listed, stamps computable, kit adapter for `rr16`); the firmware options in the command line, preferences and window, and their
 recognisers in `firmware_search.RECOGNISERS`; the title of its Options page and its scan
 note in `i18n` and in the six locale files; the machine in the window's options (`gui_common.PROFILES`); `status_lint`, README, COMPATIBILITY, the QUALIFICATION column,
-`PUBLIC_FILES`; `release_check`, `campaign`, risk cases, `std_baseline`; `tests/test_upstreams.py` checks that the machine declares its upstreams and that each pin is on the [UPSTREAMS.md](UPSTREAMS.md) page. Registries a machine may decline (random routes, artwork,
+`tools/public-files.txt`; `release_check`, `campaign`, risk cases, `std_baseline`; `tests/test_upstreams.py` checks that the machine declares its upstreams and that each pin is on the [UPSTREAMS.md](UPSTREAMS.md) page. Registries a machine may decline (random routes, artwork,
 memory view) are listed in `DECLINED` with the reason, in the same change. Only for `supported`: Linux witness, shared knowledge, four risk
 cases, no failed gate. Synthetic profiles prove each gap is found.
 
@@ -653,7 +653,7 @@ names machines. The first rows stay on purpose; the others have a remedy if they
 | `upstreams.py`: the machine's upstreams or the reason it has none (1 place) | A recorded decision; it could move onto the profile |
 | Translations: `options_<id>`, `options_<id>_note`, `scan_note_<id>`, one label per firmware, in eight languages (14 places) | Content; a generic scan note would save one key |
 | Documents: README (the sentence that names the newest machines), COMPATIBILITY, QUALIFICATION column, SYSTEM_PROFILES, UPGRADES kit row, CONTROLS, ROADMAP | Prose. The number of machines of the README, the FAQ, the index, the standards and the agents' guide, and the README's table, are written from the registry by `tools/qualification_gauges.py --write` |
-| `PUBLIC_FILES` of `tools/prepare_publication.py` and the `.gitignore` whitelist of the machine's page | On purpose: the public file list is explicit; a `docs/*.md` pattern would make it implicit |
+| `tools/public-files.txt` and the `.gitignore` whitelist of the machine's page | On purpose: the public file list is explicit; a `docs/*.md` pattern would make it implicit |
 | `path_profiles._validate_sources`, `_validate_layout` (`ng`, `cps1`, `x68` branches) | Only for a machine whose key needs a cross-check or layout fields; a validator on `PathSpec` would remove them |
 | `path_profiles.LEGACY_FIELDS`, `knowledge_build.engines()` | Schema 1 is closed; the engine revision matters only for a shared (supported) machine of the site's base |
 | `random_routes.SCRIPT_WRITERS`, `campaign.SHARE_FOLDERS` | Only for a new script format, or a share that names its folder differently |

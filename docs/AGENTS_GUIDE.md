@@ -83,8 +83,8 @@ that converts a real game needs the player's own ROM, outside the repository.
   catalogue (`assets/*-catalogue.json`) is in no stamp, each game hashes the record of its own set (`catalogue_record.py`, `SLICED_FILES`); and a family of boards can be cut into
   units (`stamp_units.py`), so that a new board moves its own sets only.
 - **The public file list is explicit.** A file ships only if it is in
-  `PUBLIC_FILES` in `tools/prepare_publication.py` and, for `docs/`, is
-  un-ignored in `.gitignore`. Check with `prepare_publication.py --tracked`.
+  `tools/public-files.txt` (one path per line, sorted; `prepare_publication.py --sort` puts it in order) and, for `docs/`,
+  is un-ignored in `.gitignore`. Check with `prepare_publication.py --tracked`.
   Private notes, site and service tools, secrets and the user's ROM library
   stay out.
 - **Five measures stay separate** everywhere (code, reports, interface,

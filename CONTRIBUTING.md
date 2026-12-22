@@ -60,8 +60,8 @@ never ROM bytes.
   experimental profile first) and is judged by the checklist in
   [docs/QUALIFICATION.md](docs/QUALIFICATION.md).
 - A file is published only if it is on the explicit list in
-  `tools/prepare_publication.py` (and, under `docs/`, un-ignored in
-  `.gitignore`).
+  `tools/public-files.txt`, one path per line, sorted (and, under `docs/`,
+  un-ignored in `.gitignore`).
 - Pinned upstream repositories (revisions, licences, how to check them and when to move a pin) are
   tracked in [docs/UPSTREAMS.md](docs/UPSTREAMS.md); a new machine declares its upstreams in
   `retrorecomp/upstreams.py`.
