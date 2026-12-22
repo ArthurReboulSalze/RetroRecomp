@@ -291,7 +291,7 @@ says `netplay_rollback = False` in its profile and plays the delay tier with its
 | `driven` | a machine whose guest owns its loop takes silent frames too: `rrhk_frame_done` returns as for a live frame, the guest runs one frame, and its next `rrhk_frame_done` ends it without a picture. It must call `rrhk_frame_done` on a complete state. |
 | `side_effects` | cartridge-save writes, recordings and rumble only when allowed: never in a silent frame, never on a guest. |
 | `session_options`, `session_option` | the run-changing options as `key=value` lines: the host's go to every seat at SETUP; a guest's rows and F-keys of those options are refused, and the host's change starts the match again (session ABI 9, D32). |
-| `session_save`, `session_save_put` | the game's own save image (battery, EEPROM, memory card, save files): the host's is handed to every guest before SETUP and played in memory only. |
+| `session_save`, `session_save_put` | the game's own save image (battery, EEPROM, memory card, save files): the host's is handed to every guest before SETUP and played in memory only. `session_save` is also read out of a match, by rewind and by Resume last session (D38): it must change nothing. |
 | `session_begin` | the session's clock (1 January 2000 UTC on every seat) for a machine with a real-time clock, at SETUP and after a restart. |
 | `stick_actions` | the actions that push the left stick from keys: the kit folds them into the sticks this PC sends (sticks travel as int8, the original pads' precision). |
 | `session_no_restart` | a machine whose restart relaunches its process: the kit refuses the restart in a session with a notice. |
@@ -1113,14 +1113,17 @@ X68000 too, without asking again**.
     notice. Nothing else changes and nothing crashes. A stop before the load happened saves nothing, so the waiting
     session is not replaced by a fresh start.
   * **A last session never rolls a save back** (Fable's review, B1). A state carries the cartridge RAM (Master System, Game
-    Gear, Mega Drive, Super Nintendo and others), an X68000's disks, a computer's files, and a load writes them. So `.last`
+    Gear, Mega Drive, Super Nintendo and others) or what the game wrote on its disks (X68000, Atari ST, Commodore 64, MSX,
+    Amstrad CPC), and a load brings it back (not the Amiga's: its saves are files of their own, which no state holds). So `.last`
     exists only while the session before ended with its own save: it is **consumed when it loads**, and **any start that does
     not load it removes it** (the row off, for example in another profile; a network match, which commits the host's saves; a
     restart). One exception: a start that does not offer the row (the runs of « Never in » below but a match, a build without
     states) keeps the waiting file, which is the player's, and since 1.15.7 leaves `<last>.save` beside it: the hash of the game's
     save as that start found it (`session_save`, the image a match carries; the first such run's stays). The next start that would
     resume compares it with the save it finds: the same, the session loads; written since, `.last` is set aside as `.last.old` and
-    the game starts from the newer save (the log says so). Nothing is compared when no such run came between. A game whose image
+    the game starts from the newer save (the log says so); a mark that cannot be read counts as a save that moved. Nothing is
+    compared when no such run came between, nor when the machine gives no image on both sides: a game without a save, the Amiga,
+    or a save too large for a match (disks rewritten beyond 64 KiB on the Atari ST, 2 MiB elsewhere): the session then loads. A game whose image
     holds the time (a clock in its save memory) loses the waiting session to such a run, never its save. A session that ends without its save (a crash, a kill, the bound, a failed write) leaves nothing to resume, and
     the next start begins from the saves as they are.
   * **A restart starts fresh and writes nothing** (review B2). The kit's own reopen (`rrhk_stop`: the Master System's reset)

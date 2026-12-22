@@ -492,7 +492,9 @@ typedef struct RrhkMachine {
     size_t (*session_options)(char *out, size_t capacity);
     /* The game's own saves in a session (cartridge battery, memory card, EEPROM, a disk's save files): the host's travel to every
      * seat for the match (Arthur, 17 Nov 2026). session_save writes this PC's save image into `out` and returns its size
-     * (`out` NULL: only the size; 0: none; at most RRHK_SESSION_MAX_SAVE). session_save_put makes the machine play on the
+     * (`out` NULL: only the size; 0: none, or one too large to carry; at most RRHK_SESSION_MAX_SAVE). The kit also calls it out of
+     * a match, with a buffer: rewind at each copy it keeps, Resume last session at a start. So it only reads: the machine, its
+     * disks and its files stay as they were, and nothing is shown. session_save_put makes the machine play on the
      * host's bytes, in memory only (a guest never writes its own save), before the boot digest and after a restart. NULL:
      * none (each seat keeps its own, and two different saves are refused by the boot digest). */
     size_t (*session_save)(void *out, size_t capacity);
