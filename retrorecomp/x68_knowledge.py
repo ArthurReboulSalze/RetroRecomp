@@ -72,10 +72,13 @@ PATH_CAPS = {'x68_span': SPAN_LIMIT, 'x68_ipl': IPL_LIMIT}
 # slimming). The X68000 takes only the decoder, the structural bodies and their keys from that file, which did not change, so its translated code
 # is the same and no RAM path can notice: the pin follows.
 # 3: the review of the shared 68000 chain (22 December 2026): NEGX borrows whenever X is set (it cleared C and X on a zero operand, where
-# Musashi sets them); every word that is no 68000 instruction decodes as the illegal instruction (one word in the table of lengths).
+# Musashi sets them); every word that is no 68000 instruction decodes as the illegal instruction (one word in the table of lengths);
+# the three native texts the runner is made from join NATIVE_INPUTS, so an edit of them is seen from now on.
 GENERATOR_REVISION = 3
 NATIVE_INPUTS = ('native/x68000_native/CMakeLists.txt', 'native/x68000_native/decode.c', 'native/x68000_native/guard_checks.c',
-                 'native/x68000_native/observe.c', 'native/x68000_native/observe.h')
+                 'native/x68000_native/observe.c', 'native/x68000_native/observe.h',
+                 # the texts tools/x68000_native.py makes the runner's cpu.h, cpu.c and arithmetic.c from
+                 'native/neogeo_native.c', 'native/neogeo_native.h', 'native/md_prefetch.inc')
 GENERATOR_SOURCES = ('tools/x68000_native.py', 'tools/x68000_base74.py', 'retrorecomp/m68k_observed.py', 'retrorecomp/m68000.py', 'retrorecomp/m68000_state_rules.py',
                      'retrorecomp/megadrive_rules.py', 'retrorecomp/musashi_fixes.py', 'retrorecomp/neogeo_codegen.py')
 
