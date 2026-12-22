@@ -103,15 +103,20 @@ static const Written written[] = {
 };
 
 int main(void) {
-    unsigned words_total = 0, illegal_words = 0, other_words = 0, unnamed_words = 0, per_family[7] = {0}, accepted_before[7] = {0}, branch_words = 0;
+    unsigned words_total = 0, illegal_words = 0, other_words = 0, unnamed_words = 0, legal_unnamed_words = 0, per_family[7] = {0}, accepted_before[7] = {0}, branch_words = 0;
     M68KValidatorOptions options = {0};
     for (unsigned w = 0; w < 0x10000; ++w) {
         M68KInstr raw, now;
         int raw_ok = decode_word(w, &raw, 0), now_ok = decode_word(w, &now, 1);
         CHECK(raw_ok == now_ok);
+        const int known = (musashi_words[w >> 3] >> (w & 7)) & 1;
+        /* An instruction of the 68000 the decoder refuses or does not name would stop a game without a word: counted, none is expected. */
+        if (known && (!now_ok || now.mnemonic == MN_OTHER)) {
+            ++legal_unnamed_words;
+            fprintf(stderr, "FAIL $%04x is an instruction of the MC68000 the decoder does not name\n", w);
+        }
         if (!raw_ok) continue;
         ++words_total;
-        const int known = (musashi_words[w >> 3] >> (w & 7)) & 1;
         CHECK(rr_md_mc68000_word(w) == known);
         if (w == 0x4afa || w == 0x4afb) {
             /* The reserved words of the earlier rule: one word, the illegal instruction. */
@@ -156,6 +161,7 @@ int main(void) {
     CHECK(per_family[LEA] == 288 && per_family[JSR] == 36 && per_family[JMP] == 36);
     CHECK(per_family[PEA] == 20 && per_family[BKPT] == 8 && per_family[MOVEC] == 2);
     CHECK(other_words == 7424 && unnamed_words == 3712);      /* named by the decoder; not named */
+    CHECK(legal_unnamed_words == 0);
     CHECK(branch_words == 16);                                /* $60FF to $6FFF */
     for (unsigned i = 0; i < sizeof written / sizeof *written; ++i) {
         M68KInstr ins;
@@ -166,10 +172,10 @@ int main(void) {
         }
         ++checks;
     }
-    printf("{\"passed\":true,\"checks\":%u,\"opcode_words\":65536,\"decoded_words\":%u,\"not_mc68000_words\":%u,\"other_words\":%u,\"unnamed_words\":%u,"
+    printf("{\"passed\":true,\"checks\":%u,\"opcode_words\":65536,\"decoded_words\":%u,\"not_mc68000_words\":%u,\"other_words\":%u,\"unnamed_words\":%u,\"legal_unnamed_words\":%u,"
            "\"accepted_by_the_pinned_decoder\":{\"LEA\":%u,\"JSR\":%u,\"JMP\":%u,\"PEA\":%u,\"BKPT\":%u,\"MOVEC\":%u},"
            "\"branch_words_ff\":%u,\"written_cases\":%u}\n",
-           checks, words_total, illegal_words, other_words, unnamed_words, accepted_before[LEA], accepted_before[JSR], accepted_before[JMP],
+           checks, words_total, illegal_words, other_words, unnamed_words, legal_unnamed_words, accepted_before[LEA], accepted_before[JSR], accepted_before[JMP],
            accepted_before[PEA], accepted_before[BKPT], accepted_before[MOVEC], branch_words,
            (unsigned)(sizeof written / sizeof *written));
     return 0;
