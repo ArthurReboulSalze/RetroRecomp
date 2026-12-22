@@ -47,6 +47,7 @@ def main():
     directory.mkdir(parents=True, exist_ok=True)
     learning = Path(tempfile.mkdtemp(prefix="learning-run-", dir=directory))
     os.environ["SMSRECOMP_LIBRARY_DIR"] = str(learning)
+    os.environ.pop('RETRO_RECOMP_LIBRARY_DIR', None)        # it would win (library.py), and a second run would not start cold
     # The authored program draws nothing: the refusal of a play route whose picture never changes (sega_evidence, 1.6.6)
     # does not apply to it, as in tools/cpu_selftest.py.
     os.environ['RETRO_RECOMP_STILL_ROUTE_OK'] = '1'
@@ -191,7 +192,7 @@ def main():
     from unittest.mock import patch
     from retrorecomp import core
     output = directory / 'Banked_Mutating_RAM_Guard'
-    exported = output / 'Banked_Mutating_RAM_Guard.exe'
+    exported = output / reports[-1]['executable']       # the delivered name: `.exe` on Windows, none on Linux
     before = hashlib.sha256(exported.read_bytes()).hexdigest()
     real_probe = core.probe
     def wrong_reference(*args, **kwargs):
