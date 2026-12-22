@@ -57,6 +57,7 @@ def command(system: str, exe: Path, folder: Path, frames: int) -> tuple[list[str
                   'sys16', 'sys18',      # the Sega System 16 and 18 (in development): the same
                   'cdi',         # the Philips CD-i (in development): the same line, kept for its player
                   'saturn',      # the Sega Saturn (in development): the same line, kept for its player
+                  'cd32',        # the Amiga CD32 (in development): the Amiga's line, kept for its player
                   'c64',         # the Commodore 64: the same line (c64_player.c: --headless --frames --report)
                   'sys32',       # the Sega System 32 (in development): the shared arcade player's line
                   'megacd',     # the Mega-CD: the same line, kept for its player

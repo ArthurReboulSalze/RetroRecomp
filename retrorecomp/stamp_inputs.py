@@ -1746,6 +1746,11 @@ INPUTS = _resolve({
         'retrorecomp.c64_firmware',
         'retrorecomp.c64_routes',
     ),
+    # The Amiga CD32 (in development): its discs are recognised, nothing is built yet.
+    ('cd32',): (
+        'retrorecomp.amiga_cd32',
+        'retrorecomp.amiga_cd32_disc',
+    ),
     # The Sega Saturn (in development).
     ('saturn',): (
         'retrorecomp.saturn',
@@ -1780,7 +1785,7 @@ INPUTS = _resolve({
         'native/saturn_machine/saturn_host.h',
     ),
     # The CUE and ISO reader of the PlayStation, which the PC Engine CD, the CD images of adventure games and the CD-i use too.
-    ('psx', 'pcecd', 'scummvm', 'cdi', 'megacd', 'saturn'): (
+    ('psx', 'pcecd', 'scummvm', 'cdi', 'megacd', 'saturn', 'cd32'): (
         'retrorecomp.pcecd_build',
         'retrorecomp.cd_chd',
         'retrorecomp.chd_native',

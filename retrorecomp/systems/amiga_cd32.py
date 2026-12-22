@@ -1,0 +1,88 @@
+"""Amiga CD32 profile (experimental, developer only, from 22 December 2026: see docs/AMIGA_CD32.md).
+
+What it will convert: a CD32 disc as the player gives it (a CHD, a CUE sheet with its BIN files, or an ISO), with the player's own
+Kickstart and extended ROM. The machine is an Amiga 1200 (68EC020, AGA, 2 MiB of chip RAM) with a CD drive, the Akiko chip and 1 KiB of
+battery memory.
+
+This first stage recognises the discs and converts nothing. The machine is offered nowhere: developer only, `available` false.
+WHDLoad installs of CD32 games are not this machine's: they stay the Amiga 1200's (systems/amiga.py).
+"""
+from __future__ import annotations
+
+from pathlib import Path
+
+from . import Capabilities, ConsoleMismatchError, Cpu, SimulationSource, SystemProfile, UnsupportedConsoleError
+from .specs import Catalogues, Identify, LibraryLayout, PathSpec, ReportShape
+
+# Where 68EC020 code may run on the machine as sold: chip RAM (2 MiB), the extended ROM (512 KiB) and the Kickstart (512 KiB).
+APERTURES = ((0x000000, 0x200000), (0xE00000, 0xE80000), (0xF80000, 0x1000000))
+
+
+class AmigaCd32Profile(SystemProfile):
+    id = 'cd32'
+    name = 'Amiga CD32'
+    extensions = ('.chd', '.cue', '.iso')
+    # Claimed by what the disc holds only (identify_path): a `.bin` is a cartridge or another machine's disc.
+    claimed_by_content = ('.bin',)
+    export_folder = 'Amiga CD32'
+    video_modes = ('native',)
+    status = 'experimental'
+    linux = 'pending'
+    # The per-game generated files of the simulation identity, below the build project: the Amiga's step functions, the same generator.
+    simulation_sources = (SimulationSource('native/steps/*.cpp'), SimulationSource('native/steps/*.c'))
+    notice_files = ('licenses/vamiga.md',)      # the machine it will run on; no game holds it yet
+    developer_only = True
+    scope_note = 'Amiga CD32 discs; in development: they are recognised, nothing converts them yet'
+    cpus = (Cpu('m68ec020', 'main', 'instructions'),)
+    media_kinds = ('disc',)
+    quick_state_family = 'cd32'
+    # 1 KiB of battery memory, on the machine.
+    capabilities = Capabilities(battery=True)
+    default_frames = 3000
+    quick_frames = 3000
+    fallback_display = 'opcodes'
+    # A path is an instruction's address and length where it was seen, and its place in the disc or a ROM: numbers, no ROM byte.
+    path_spec = PathSpec(order=39, sections=(('m68k', 'cd32'),),
+                         source_bounds=(('disc', (1, 1 << 32)), ('kickstart', (0x80000, 0x80000)), ('extended', (0x80000, 0x80000))),
+                         required_sources=('disc',), hashed_sources=('disc', 'kickstart', 'extended'),
+                         shapes=(('m68k', 'cd32', dict(roles=('disc', 'kickstart', 'extended'), caps={'insn': 65536, 'span': 16384},
+                                                       windows=APERTURES, contained=True, length=(2, 22), length_align=2,
+                                                       offset_align=2, address_align=2, span_max=131072)),))
+    report_shape = ReportShape('amiga_cd32_conversion', 'cd32_checks')
+    # No catalogue is reviewed yet (no cover is fetched for it).
+    catalogues = Catalogues()
+    library_layout = LibraryLayout(folder='cd32')
+    # A CHD, a CUE sheet or an ISO is also the container of other machines' discs: it is claimed by what the disc holds.
+    identify = Identify(path_order=72)
+
+    def available(self) -> bool:
+        return False                    # in development: offered to nobody
+
+    def identify_path(self, path: Path, suffix: str, selected_system: str | None):
+        # Nothing is claimed, opened or announced while the machine is offered to nobody; a chosen console says why.
+        if suffix not in self.extensions + self.claimed_by_content or selected_system != self.id and not self.available():
+            return None
+        from ..amiga_cd32 import recognise
+        verdict = recognise(path)
+        if verdict is None:
+            return None
+        if isinstance(verdict, str):
+            raise UnsupportedConsoleError(verdict)
+        if not self.available():
+            raise UnsupportedConsoleError(f'{path.name}: an Amiga CD32 disc; the Amiga CD32 is in development and not converted yet.')
+        if selected_system and selected_system != self.id:
+            raise ConsoleMismatchError('Detected Amiga CD32; choose Automatic or Amiga CD32.', self.id)
+        return self
+
+    def read_rom(self, path: Path):
+        from ..amiga_cd32 import read_input
+        return read_input(path)
+
+    def default_video_mode(self, path: Path) -> str:
+        return 'native'
+
+    def convert(self, path, **options):
+        raise UnsupportedConsoleError(f'{Path(path).name}: the Amiga CD32 is in development and not converted yet.')
+
+
+AMIGA_CD32 = AmigaCd32Profile()

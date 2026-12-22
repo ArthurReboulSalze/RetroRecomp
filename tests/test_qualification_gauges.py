@@ -100,7 +100,7 @@ class PageTests(unittest.TestCase):
         # Arthur, 14 December 2026: the Saturn (a profile no installation offers) is in development, with a rough figure; the Commodore 64 joined 1.15.2 as an experimental machine (15 December 2026).
         unlisted = [profile.name for profile in ALL_PROFILES if profile.developer_only and profile.status == 'experimental']
         waiting = {**dict.fromkeys(unlisted, 'in development'), **qg.COMING_MACHINES}
-        self.assertEqual(waiting, {'Sega Saturn': 'in development'})
+        self.assertEqual(waiting, {'Sega Saturn': 'in development', 'Amiga CD32': 'in development'})
         for name, status in waiting.items():
             line = next(row for row in text.splitlines() if row.startswith(f'| [{name}]('))
             self.assertIn(f' | {status} | ', line)
