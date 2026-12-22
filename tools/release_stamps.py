@@ -2,8 +2,8 @@
 
 At release time, on the tree that is published:
     python -B tools/release_stamps.py --write    adds (or replaces) the entry of the running version
-    python -B tools/release_stamps.py --check    fails when that entry is missing or differs from the tree, or when change
-                                                 notes still wait in docs/upgrades/ (tools/upgrade_notes.py --write)
+    python -B tools/release_stamps.py --check    fails when that entry is missing or differs from the tree
+Both refuse while change notes wait in docs/upgrades/: tools/upgrade_notes.py --write joins them first.
 
 The next releases read it to show an export of this release as compatible with them when its console's stamps did
 not move, nor its per-game tables and catalogue (the digest recorded beside them). No ROM, no export is read.
@@ -49,6 +49,10 @@ def main(argv=None) -> int:
     if options.write and sys.platform != 'win32':
         print('release stamps are recorded by the Windows converter: run --write on Windows')
         return 2
+    # The release's own page says what it changes: neither recorded nor checked while a note of it waits.
+    if options.file.resolve() == (ROOT / RESOURCE).resolve() and (notes := upgrade_notes.fragments()):
+        print(f'{len(notes)} change notes are not in docs/UPGRADES.md yet: run tools/upgrade_notes.py --write')
+        return 1
     stamps = tree_stamps()
     if options.check:
         recorded = load(options.file).get(__version__)
@@ -57,9 +61,6 @@ def main(argv=None) -> int:
                   + ('missing' if recorded is None else 'not those of this tree') + ' (run --write)')
             return 1
         print(f'{options.file.name}: {__version__} recorded for {len(stamps)} consoles')
-        if options.file.resolve() == (ROOT / RESOURCE).resolve() and (notes := upgrade_notes.fragments()):
-            print(f'{len(notes)} change notes are not in docs/UPGRADES.md yet: run tools/upgrade_notes.py --write')
-            return 1
         return 0
     from retrorecomp.compilation_inputs import STAMP_LABEL
     where = {'platform': sys.platform, 'python': '%d.%d' % sys.version_info[:2], 'label': STAMP_LABEL}

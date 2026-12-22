@@ -1,10 +1,13 @@
 """The change notes of docs/upgrades/ and the page they are joined into (tools/upgrade_notes.py). No ROM is needed."""
+import contextlib
 import datetime
+import io
 import json
 from pathlib import Path
 import re
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from tools import upgrade_notes as notes
 from tools.check_doc_links import ROOT, anchors, check_links
@@ -93,6 +96,18 @@ class UpgradeNotesTests(unittest.TestCase):
                 (root / notes.PAGE).write_bytes(page.encode())
                 with self.assertRaises(ValueError):
                     notes.joined(root)
+
+    def test_a_release_is_neither_recorded_nor_checked_while_a_note_waits(self):
+        from tools import release_stamps
+        record = (ROOT / release_stamps.RESOURCE).read_bytes()
+        for action in ('--write', '--check'):
+            said = io.StringIO()
+            with self.subTest(action), patch.object(release_stamps.sys, 'platform', 'win32'), contextlib.redirect_stdout(said), \
+                    patch.object(notes, 'fragments', lambda: ['docs/upgrades/2026-12-22-a.md']), \
+                    patch.object(release_stamps, 'tree_stamps', side_effect=AssertionError('refused before any stamp')):
+                self.assertEqual(release_stamps.main([action]), 1)
+            self.assertIn('upgrade_notes.py --write', said.getvalue())
+        self.assertEqual((ROOT / release_stamps.RESOURCE).read_bytes(), record)
 
     def test_a_file_that_is_not_a_note_is_refused(self):
         with tempfile.TemporaryDirectory() as temp:

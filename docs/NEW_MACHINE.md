@@ -311,7 +311,7 @@ Gate: G16 `Y`, or `-` with its evidence.
 For the release that ships the machine (and every release after it):
 
 - [ ] **The change notes joined**: `python -B tools/upgrade_notes.py --write` puts the files of [upgrades/](upgrades/README.md) into
-  UPGRADES.md and removes them (`release_stamps.py --check` fails while one waits).
+  UPGRADES.md and removes them (`release_stamps.py --write` and `--check` refuse while one waits).
 - [ ] **UPGRADES.md**, « Exports of the previous release in this one »: the game, host and build stamps measured between the
   two trees (`compilation_inputs.role_stamps` on `git archive` copies), the quick-state key of each machine checked with the
   code that holds it, and what is kept (cartridge saves, memory cards, written disks).
