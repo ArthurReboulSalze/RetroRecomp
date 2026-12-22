@@ -264,7 +264,7 @@ class HiddenRun(unittest.TestCase):
     def test_it_ends_with_its_converter(self):
         """Held before its first frame, it has no frame limit: our main watches the converter, in both builds and before anything else."""
         main = OurWindow.MAIN[OurWindow.MAIN.index('int main(int argc'):]
-        self.assertIn(f'getenv("{psxr_conversion.CONVERTER}")', main)
+        self.assertRegex(main, rf'converter = getenv\("{psxr_conversion.CONVERTER}"\);\s+if \(converter && \*converter\) \{{')
         self.assertLess(main.index('watch_converter'), main.index('SDL_main('))
         self.assertRegex(OurWindow.MAIN, r'while \(WaitForSingleObject\(converter, \d+\) == WAIT_TIMEOUT\) fflush\(stdout\);\s+TerminateProcess\(GetCurrentProcess\(\)')
 
