@@ -206,6 +206,11 @@ def counts(output: str) -> tuple[int, int]:
     return int(ran.group(1)) if ran else 0, int(skipped.group(1)) if skipped else 0
 
 
+def not_compared(output: str) -> list[str]:
+    """What a test could not compare on this PC and says so itself (« NOT COMPARED, ... », a line of its own: unittest names a skip with -v only)."""
+    return re.findall(r'^NOT COMPARED.*', output, re.M)
+
+
 def parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter,
                                      epilog='A full run is a heavy job: it keeps the cores it is given busy for minutes. Where heavy '
@@ -240,7 +245,7 @@ def run(args) -> int:
     timings = load_timings()
     units = batches(names, timings)
     started = time.monotonic()
-    failed, retry, results, module_seconds, total_ran, total_skipped, tests = set(), [], {}, {}, 0, 0, []
+    failed, retry, results, module_seconds, total_ran, total_skipped, tests, left_out = set(), [], {}, {}, 0, 0, [], []
     width, done = len(str(len(units))), 0
     print(f'{len(names)} test modules in {len(units)} processes, {args.jobs} at once')
     with concurrent.futures.ThreadPoolExecutor(max(1, args.jobs)) as pool:
@@ -255,6 +260,7 @@ def run(args) -> int:
                     module_seconds[module_of(name)] = module_seconds.get(module_of(name), 0.0) + results[name]
                 ran, skipped = counts(output)
                 tests += slowest_tests(output)
+                left_out += [line for line in not_compared(output) if line not in left_out]
                 total_ran, total_skipped = total_ran + ran, total_skipped + skipped
                 done += 1
                 status = 'ok' if code == 0 else 'FAILED' if args.no_rerun else 'failed'
@@ -281,6 +287,8 @@ def run(args) -> int:
     wall = time.monotonic() - started
     print(f'\n{total_ran} tests in {len(names)} modules, {total_skipped} skipped, {wall:.1f} s '
           f'({sum(module_seconds.values()):.0f} s of process time)')
+    for line in left_out:
+        print(line)
     if args.slowest:
         print('slowest:', ', '.join(f'{name} {module_seconds[name]:.0f} s'
                                     for name in sorted(module_seconds, key=module_seconds.get, reverse=True)[:args.slowest]))

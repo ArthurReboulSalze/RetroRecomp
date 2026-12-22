@@ -20,7 +20,8 @@ An independent review read the chain that every 68000 machine but the Amiga and 
 **What moves:** the **game stamp** of every machine that owns a file of the chain; no host or build stamp, and no machine without a 68000. New with
 this change: Mega Drive, 32X, Mega-CD, Neo Geo, X68000, Y Board, GX400, the three other Konami boards (Run and Gun, TMNT 2, X-Men) and the Saturn (in
 development, offered nowhere). Already converted again in 1.15.7 for another reason: Amiga 500 and 1200, Atari ST, CPS-1, CPS-2, System 16, 18 and 24,
-X Board, the first Konami board. The arcade boards' own `NEGX` was right before, and their translated text changes only on words that are no instruction.
+X Board, the first Konami board. The arcade boards' own `NEGX` was right before: their translated text changes on the words that are no instruction, and
+`NEG` and `NOT`, which share the pinned body of `NEGX`, carry its new line, which never acts for them (X is not read there).
 
 **Quick states of 1.15.6 that are refused** (« No compatible quick state to load », the file is left as it is; the in-game saves are untouched
 and load as before):
