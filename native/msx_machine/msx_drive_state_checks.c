@@ -244,8 +244,9 @@ int main(void)
     msx_session_begin(0);
     expect("tells nothing again", notices == 1 && !disk_copies && disk_is(2, 0x12));
     disk_saves = 0;
-    msx_session_save_commit();
+    const bool updated = msx_session_save_commit();
     expect("and its end writes no disk", disk_saves == 0);
+    expect("nor says that the save was updated", !updated);
 
     /* The same disks on a guest: it plays the host's, and is not told about its own. */
     static uint8_t hosts[sizeof disk_data + 4096];
@@ -265,6 +266,7 @@ int main(void)
     msx_session_begin(0);
     expect("a host whose disks fit plays on them and keeps saving",
            disk_copies == 1 && !notices && disk_data[2][MSX_FDC_SECTOR] == 0x66 && disk_is(1, 0x11));
+    expect("and its end says so", msx_session_save_commit() && disk_saves == 1);
     printf("{\"passed\": %u, \"failed\": %u}\n", passed, failed);
     return failed != 0;
 }

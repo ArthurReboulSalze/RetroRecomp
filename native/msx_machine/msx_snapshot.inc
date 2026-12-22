@@ -372,7 +372,8 @@ static bool msx_keep_backup(const wchar_t *path)
 /* The host, when a match ends cleanly (hostkit.h session_save_commit): nobody wrote a save file during the match, so the host's
  * own files take the match's save now, once: the SRAM file (written atomically by msx_sram.c) when the SRAM changed from what
  * the host sent, and the copy of each disk the game wrote (disks_save, a staged file then a rename), each previous file kept as
- * ".bak". A host whose disks were too large to share played the embedded disks: its copies are not touched. */
+ * ".bak". A host whose disks were too large to share played the embedded disks: its copies are not touched,
+ * and the answer is false (the kit then says that the save was not updated). */
 static bool msx_session_save_commit(void)
 {
     bool ok = true;
@@ -397,6 +398,8 @@ static bool msx_session_save_commit(void)
         }
         disks_save();
         ok = !disk_dirty_any() && ok;
+    } else if (!sram_size) {
+        ok = false;                                      /* the match played the original disks: nothing was written, and the host is told so */
     }
     for (unsigned n = 0; n < RR_MSX_DISKS; ++n)
         fprintf(stderr, "[msx] match end: disk %u %016llx\n", n + 1, (unsigned long long)msx_sram_hash(disk_data[n], disk_sizes[n]));

@@ -22,7 +22,7 @@ class DriveStateTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             result = selftest.run_checks(Path(folder))
         self.assertEqual(result['failed'], 0)
-        self.assertGreaterEqual(result['passed'], 37)
+        self.assertGreaterEqual(result['passed'], 39)
 
     def test_only_a_game_of_several_disks_has_new_states(self):
         from retrorecomp.msx_conversion import state_binding
