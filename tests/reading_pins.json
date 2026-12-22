@@ -139,7 +139,7 @@
 "retrorecomp.atarist_disk:disk_order_key": "74d44c4441bd",
 "retrorecomp.atarist_disk:order_disks": "eff5f1b725f5",
 "retrorecomp.batch:BatchItem": "2b32eb69f0ee",
-"retrorecomp.batch:_identified": "faab84e4fa76",
+"retrorecomp.batch:_identified": "a4fadac8cf8c",
 "retrorecomp.batch:_remembers": "822b3c432d51",
 "retrorecomp.batch:audio_cd": "9b6cca00aa10",
 "retrorecomp.batch:identify_all": "a6fb7cc91bf8",
@@ -421,7 +421,7 @@
 "retrorecomp.disc_zip:CACHE_BYTES": "1063b322e842",
 "retrorecomp.disc_zip:CACHE_FOLDER": "9c14756d9dfb",
 "retrorecomp.disc_zip:CHUNK": "c2856a66a5c6",
-"retrorecomp.disc_zip:DISC_SUFFIXES": "243b86f6dbbf",
+"retrorecomp.disc_zip:DISC_SUFFIXES": "9446fe83de3a",
 "retrorecomp.disc_zip:DiscZipError": "86e03162b763",
 "retrorecomp.disc_zip:KEEP_SECONDS": "6d5a6c192ea6",
 "retrorecomp.disc_zip:MARKER": "7db3b9cf4938",
@@ -439,7 +439,7 @@
 "retrorecomp.disc_zip:_complete": "8822a89999db",
 "retrorecomp.disc_zip:_key": "a6a8bdc23b2e",
 "retrorecomp.disc_zip:_lock": "27c6051db5f1",
-"retrorecomp.disc_zip:_plan": "86b82d349a16",
+"retrorecomp.disc_zip:_plan": "34a67a49ca7e",
 "retrorecomp.disc_zip:_posix": "a2b98896d758",
 "retrorecomp.disc_zip:_prune": "fd68814b7c6f",
 "retrorecomp.disc_zip:_remove": "f54250e0fc6f",
@@ -449,7 +449,7 @@
 "retrorecomp.disc_zip:disc_path": "5c6c81b7e61a",
 "retrorecomp.disc_zip:disc_view": "4b10380d7e5b",
 "retrorecomp.disc_zip:sheet_in": "bdb5a16a1505",
-"retrorecomp.disc_zip:unpacked": "37eea35cf0dd",
+"retrorecomp.disc_zip:unpacked": "a5842795cf89",
 "retrorecomp.format_routing:ALIASES": "2719666de324",
 "retrorecomp.format_routing:ATARI_DIM_MAGIC": "58c3b7dbcc7d",
 "retrorecomp.format_routing:C64_TAPE_MAGIC": "2537c400915f",
@@ -1111,5 +1111,5 @@
 "retrorecomp.zxs_tzx:parse": "c1710597359e",
 "retrorecomp.zxs_tzx:standard_tap": "5b50013403c4"
 },
-"revision": 5
+"revision": 6
 }

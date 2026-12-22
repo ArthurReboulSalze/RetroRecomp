@@ -156,7 +156,9 @@ def retire(taken: SetAside) -> str | None:
     """The new game is in place: disc 1's exe (moved beside), report folder and settings removed through game_removal.delete (to the
     Recycle Bin, for good where its drive has none), never its saves. None when they went, else why they stayed (English)."""
     from . import game_removal
-    files = [taken.aside if path == taken.earlier.executable else path for path in taken.plan.files]
+    executable = taken.earlier.executable
+    launcher = executable.with_name(executable.name + '.desktop')       # the new game's by now: it has the same name
+    files = [taken.aside if path == executable else path for path in taken.plan.files if path != launcher]
     try:
         game_removal.delete(replace(taken.plan, files=[path for path in files if path is not None]), with_saves=False)
         return None

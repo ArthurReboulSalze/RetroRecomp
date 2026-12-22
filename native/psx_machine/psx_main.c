@@ -327,6 +327,7 @@ static int analog_held[2];
 void rr_psx_host_analog(int player) { if (player >= 0 && player < 2) analog_held[player] = ANALOG_PRESS_FRAMES; }
 
 int rr_psx_host_frame(const uint16_t pads[2], const int16_t axes[2][4]) {
+    if (!session) return 0;             /* it could not be opened again: `fault` says why */
     unsigned words[2] = {pads[0], pads[1]};
     if (scripted) {
         while (script_pos < script_count && script[script_pos].frame <= frame) {
@@ -615,10 +616,8 @@ static int self_path(char *out, size_t capacity) {
     DWORD n = GetModuleFileNameW(NULL, wide, 4096);
     return n > 0 && n < 4096 && rr_to_utf8(wide, out, capacity);
 #else
-    ssize_t n = readlink("/proc/self/exe", out, capacity - 1);
-    if (n <= 0) return 0;
-    out[n] = 0;
-    return 1;
+    /* the link itself, never the name it reads: an export replaced while it runs is only reachable through it (as disc_pack.c) */
+    return snprintf(out, capacity, "/proc/self/exe") < (int)capacity;
 #endif
 }
 

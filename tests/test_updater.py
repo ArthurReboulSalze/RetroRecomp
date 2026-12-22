@@ -527,6 +527,26 @@ class PinnedDownloadTests(unittest.TestCase):
         self.assertEqual((len(calls), waits), (3, [3, 6]))
         self.assertIsInstance(error, UpdateConnectionError)
 
+    def test_a_download_cut_off_part_way_is_a_broken_connection(self):
+        import http.client
+        import io
+        import tempfile
+        from retrorecomp import updater
+
+        def cut(*_, **__):
+            wire = io.BytesIO(b'HTTP/1.1 200 OK\r\nContent-Length: 300\r\n\r\n' + bytes(100))
+            response = http.client.HTTPResponse(type('Socket', (), {'makefile': lambda *_: wire})())
+            response.begin()
+            return response
+        with tempfile.TemporaryDirectory() as folder, patch('urllib.request.urlopen', side_effect=cut) as opened, patch('time.sleep'):
+            target = Path(folder) / 'f'
+            with self.assertRaises(updater.UpdateConnectionError):
+                updater.download_pinned('https://example.invalid/f', target, 300, '0' * 64, 400, 'bad')
+            self.assertEqual(opened.call_count, 3)
+            with self.assertRaises(updater.ToolInstallError):
+                updater._download_retried('https://example.invalid/f', target, lambda *_: None, limit=400, label='kit')
+            self.assertEqual(opened.call_count, 6)
+
     def test_a_wrong_file_is_never_fetched_again(self):
         calls, waits, error = self.run_with([ValueError('bad')])
         self.assertEqual((len(calls), waits, str(error)), (1, [], 'bad'))

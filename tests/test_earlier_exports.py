@@ -100,6 +100,12 @@ class RemovalTests(unittest.TestCase):
             removed = delete.call_args.args[0]
             self.assertEqual((removed.files, removed.trash, delete.call_args.kwargs), ([taken.aside, report], trash, {'with_saves': False}))
             taken.aside.unlink()
+        # the launcher in the plan is the new game's once it is published under that name: it stays
+        launcher = first.executable.with_name(first.executable.name + '.desktop')
+        taken = earlier_exports.SetAside(first, game_removal.Plan(None, files=[first.executable, launcher]), folder / 'aside')
+        with mock.patch.object(game_removal, 'delete') as delete:
+            earlier_exports.retire(taken)
+        self.assertEqual(delete.call_args.args[0].files, [folder / 'aside'])
         # a publication that failed: disc 1 takes its name back
         first.executable.write_bytes(b'disc 1')
         with mock.patch.object(earlier_exports, '_plan', return_value=game_removal.Plan(None, files=[first.executable])):

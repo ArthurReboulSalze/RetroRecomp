@@ -13,6 +13,7 @@ import inspect
 import json
 import os
 from pathlib import Path
+import subprocess
 import sys
 import threading
 import time
@@ -172,7 +173,8 @@ class Channel:
         self.lock = threading.Lock()
 
     def send(self, message: dict) -> None:
-        line = json.dumps(message, ensure_ascii=False, separators=(',', ':'), default=_plain).encode('utf-8') + b'\n'
+        # backslashreplace: a Linux file name that is not UTF-8 goes as JSON's own \udcXX escape
+        line = json.dumps(message, ensure_ascii=False, separators=(',', ':'), default=_plain).encode('utf-8', 'backslashreplace') + b'\n'
         with self.lock:
             try:
                 self.writer.write(line)
@@ -747,7 +749,11 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
             path = None
         if path is None:
             return {'opened': False}
-        open_local(path)
+        shown = str(path)
+        if os.name == 'nt':
+            open_local(path)
+        else:           # a log too: open_local starts a file as a program (its module is in every machine's build stamp)
+            subprocess.Popen(['xdg-open', shown], start_new_session=True)
         return {'opened': True}
 
     @background

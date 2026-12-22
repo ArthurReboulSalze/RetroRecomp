@@ -63,9 +63,12 @@ def _open_release_url(request: urllib.request.Request, timeout: int):
 
 def _read_release_bytes(response, size: int) -> bytes:
     try:
-        return response.read(size)
+        block = response.read(size)
     except (OSError, http.client.IncompleteRead) as error:
         raise UpdateConnectionError() from error
+    if not block and getattr(response, 'length', None):     # closed before the end: read(n) says nothing of it
+        raise UpdateConnectionError()
+    return block
 
 
 @dataclass(frozen=True)
@@ -828,6 +831,8 @@ def _download(url: str, destination: Path, progress, *, limit: int, label: str) 
                     raise ToolInstallError(f'{label}: unexpected download size.')
                 out.write(block)
                 progress(label, done, total)
+            if done < total:
+                raise ConnectionError('the connection closed before the end')
     except urllib.error.URLError as error:
         raise ToolInstallError(f'{label}: download failed ({error.reason}).') from error
     except OSError as error:

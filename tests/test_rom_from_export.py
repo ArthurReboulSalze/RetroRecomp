@@ -221,6 +221,16 @@ class DiscAndDiskTests(unittest.TestCase):
         game.identity = '0' * 64                                            # not this game's disc
         self.assertIsNone(reader.write(game, self.scratch))
 
+    def test_a_playstation_disc_s_sbi_record_comes_back(self):
+        cue = self.disc('g')
+        record = b'SBI\0' + bytes(14) * 4
+        cue.with_suffix('.sbi').write_bytes(record)
+        program = self.folder / 'program'
+        program.write_bytes(pe_with_resources({101: authored(4096)}))
+        exe = psx_pack.write_embedded(cue, program, self.folder / 'game.exe')
+        target = reader.write(self.game('psx', exe, psx.read_input(cue).sha256, {'source_rom': 'g.cue'}), self.scratch)
+        self.assertEqual(target.with_suffix('.sbi').read_bytes(), record)
+
     def test_two_discs_come_back_as_a_playlist(self):
         self.disc('a', 1), self.disc('b', 2)
         playlist = self.folder / 'Two.m3u'

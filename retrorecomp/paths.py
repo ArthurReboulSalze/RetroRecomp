@@ -440,26 +440,45 @@ def save_game_pad_light(output: Path, choice: str | None = None, *, keep: bool =
     write_ini_entries(target, {'Manettes': {'pad_light': choice}})
 
 
+def _with_ini_entry(text: str, section: str, key: str, value: str) -> str:
+    """`text` with this entry set and every other line as it was, as the games' own rr_ini_set does."""
+    newline = '\r\n' if '\r\n' in text else '\n'
+    lines, entry = text.splitlines(keepends=True), f'{key}={value}{newline}'
+    if lines and not lines[-1].endswith('\n'):
+        lines[-1] += newline
+    active, end = False, None
+    for index, line in enumerate(map(str.strip, lines)):
+        if line.startswith('['):
+            active = line[1:].split(']')[0].strip().lower() == section.lower()
+        elif active and '=' in line and line.split('=', 1)[0].strip().lower() == key.lower():
+            lines[index] = entry
+            return ''.join(lines)
+        if active and line:
+            end = index + 1
+    if end is None:
+        lines += [newline] * bool(lines) + [f'[{section}]{newline}']
+        end = len(lines)
+    lines.insert(end, entry)
+    return ''.join(lines)
+
+
 def write_ini_entries(destination: Path, sections: dict[str, dict[str, str]]) -> None:
     """Set these entries of a console's settings file and nothing else, the way a game writes it (Windows' own functions there;
     elsewhere under the lock the games take, a whole new file moved over the old one)."""
     if os.name != 'nt':
-        import configparser
         import fcntl
+        from .game_profiles import _decode
         with destination.with_suffix('.ini.lock').open('a+b') as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
-            config = configparser.ConfigParser(interpolation=None, strict=False)
-            config.optionxform = str
-            config.read(destination, encoding='utf-8')
+            text, encoding = _decode(destination.read_bytes()) if destination.is_file() else ('', 'utf-8')
             for section, entries in sections.items():
-                if not config.has_section(section):
-                    config.add_section(section)
                 for key, value in entries.items():
-                    config.set(section, key, value)
+                    text = _with_ini_entry(text, section, key, value)
+            data = text.encode(encoding, 'strict' if encoding == 'utf-16' else 'surrogateescape')
             fd, temporary = tempfile.mkstemp(prefix='Retro-Recomp.', suffix='.tmp', dir=destination.parent)
             try:
-                with os.fdopen(fd, 'w', encoding='utf-8') as stream:
-                    config.write(stream)
+                with os.fdopen(fd, 'wb') as stream:
+                    stream.write(data)
                     stream.flush()
                     os.fsync(stream.fileno())
                 os.replace(temporary, destination)

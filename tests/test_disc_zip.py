@@ -68,6 +68,20 @@ class ZippedDiscs(Discs):
         return sheet
 
 
+class RecordTests(ZippedDiscs):
+    def test_the_sbi_record_in_the_zip_or_beside_it_is_kept(self):
+        sheet, record = self.sheet('psx'), b'SBI\0' + bytes(14)
+        inside = zip_disc(sheet, self.player / 'inside.zip', extra={'Other name.SBI': record})
+        self.assertEqual(profile_for_path(inside).id, 'psx')
+        self.assertEqual(disc_zip.disc_path(inside).with_suffix('.sbi').read_bytes(), record)
+        outside = zip_disc(sheet, self.player / 'outside.zip')
+        unpacked = disc_zip.disc_path(outside).with_suffix('.sbi')
+        self.assertFalse(unpacked.exists())
+        outside.with_suffix('.sbi').write_bytes(record)      # added later: the copy already unpacked gets it
+        disc_zip.disc_path(outside)
+        self.assertEqual(unpacked.read_bytes(), record)
+
+
 class RecognitionTests(ZippedDiscs):
     def test_each_machines_zipped_disc_is_its_own_and_the_same_game_as_unzipped(self):
         for machine in ('psx', 'pcecd', 'megacd', 'cdi'):
