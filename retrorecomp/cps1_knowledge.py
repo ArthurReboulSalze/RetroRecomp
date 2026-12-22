@@ -147,7 +147,9 @@ PATH_CAPS = {'m68k_ram': ROW_LIMIT, 'z80_ram': ROW_LIMIT}
 # 19: the review of the shared 68000 chain (22 December 2026): NEGX borrows whenever X is set (it cleared C and X on a zero operand, where
 # Musashi sets them); every word that is no 68000 instruction decodes as the illegal instruction.
 # The adapters' anchors are strict (same text generated), and the small shared helpers come from pinned_text.py (same text generated).
-GENERATOR_REVISION = 19
+# 20: the words that are no instruction (illegal, line A, line F) share one step body, which reads the word from the descriptor of its step
+# (22 December 2026). The vector, the frame and the clocks are the same; the revision is raised because the pins cover the whole generator.
+GENERATOR_REVISION = 20
 # native/md_prefetch.inc is the source of the generated cps1_arithmetic.c (cps1_codegen._semantics cuts the
 # multiply/divide timing out of it), so it decides what a RAM path becomes like the CPS-1 files do; that part alone is hashed.
 # The decoder (neogeo_decode.c and the decode rules it includes), the helpers every step includes and the reference's configuration

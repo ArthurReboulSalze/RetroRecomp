@@ -20,7 +20,7 @@ from .library import atomic_json
 from .m68000 import adapt_semantics, operation_bodies, mnemonic_names, instruction_literal
 from .m68000_state_rules import adapt_state_rules
 from .pinned_text import ARITHMETIC_CLOCKS, cut, write_changed
-from .neogeo_codegen import canonical_instruction, structural_key, structural_body, shared_registers, decoder_tool
+from .neogeo_codegen import canonical_instruction, step_form, structural_key, structural_body, shared_registers, decoder_tool
 from .megadrive_z80 import opcode_key
 
 PREFIX = 'rr_cps1'
@@ -211,11 +211,12 @@ def generate_m68k(project: Path, program: bytes, ram_records=(), gfx_records=())
         literal = instruction_literal(canonical_instruction(ins, name), name)
         key = (literal, ins['offset'] if ins['region'] != 1 else None, ins['region'])
         if key not in descriptors:
-            form = structural_key(ins)
+            shared = step_form(ins, name)
+            form = structural_key(shared)
             if form not in forms:
                 symbol = f'{PREFIX}_form_{len(forms)}'
                 forms[form] = symbol
-                body = structural_body(ins, name, bodies[name]).replace('rr_ng_', PREFIX + '_')
+                body = structural_body(shared, name, bodies[name]).replace('rr_ng_', PREFIX + '_')
                 chunks[(ins['words'][0] >> 1) % CHUNKS].append(
                     f'M68kiStatus {symbol}(const M68KInstr *compiled,uint32_t *next_pc) {{\n{body}}}\n')
                 declarations.append(f'extern M68kiStatus {symbol}(const M68KInstr*,uint32_t*);\n')

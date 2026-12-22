@@ -8,7 +8,7 @@
   "retrorecomp/m68000_state_rules.py": "634ce5ca2288e70d207a0ec7068532c9e6109b90f5d317eb5b7aecaf306ad52e",
   "retrorecomp/megadrive_rules.py": "40832e5bb49e716c3770b35b9ff92b35ff0a472253c7e89a869599fef72c94cb",
   "retrorecomp/musashi_fixes.py": "9d1047a843253bf8d3407420b4472584bbd6e28f0b371c97c3d9def807bdf21d",
-  "retrorecomp/neogeo_codegen.py": "2f2aca7f601224f4fe162182d2e504556a337583753831d1bd5b4bc6af964417"
+  "retrorecomp/neogeo_codegen.py": "d681ed9ff0ba38dfa235430e654e3833d552387520596b99946d45ed87c8f04a"
  },
  "word_counts_sha256": "ef22c4abd4ea018684d0216b57653fd27acceedccf7b5dc4aaa7e011bce786d2"
 }
