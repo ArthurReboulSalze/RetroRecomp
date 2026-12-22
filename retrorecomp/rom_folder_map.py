@@ -10,7 +10,8 @@ of those folders are shared by many arcade boards. The preferences are:
 
 They add to `rom_paths` (rom_sources.rom_folders), which keeps working as it did; a release that does not know them ignores
 them. Only `create` writes anything on the disk, and only on the player's order: it creates missing folders and never
-overwrites, renames or deletes. Every function here reads the disk, which may be a network share: the window calls them
+overwrites, renames or deletes, nor writes through a link. A machine's folder may itself be a link (a symbolic link or a
+junction to a network share): it is found and read as a folder. Every function here reads the disk, which may be a network share: the window calls them
 through background bridge requests only.
 """
 from __future__ import annotations
@@ -22,6 +23,7 @@ from pathlib import Path, PurePosixPath
 
 from .compiled_games import linked
 from .paths import ASSETS, export_directory
+from .rom_sources import real_place
 from .systems import ALL_PROFILES, get_profile
 from .systems.registry import in_development
 
@@ -93,11 +95,12 @@ def candidate_names(preferences: dict, system: str) -> list[str]:
 
 
 def _children(folder: Path) -> dict:
-    """{casefolded name: real name} of the directories in `folder` (links left out); {} when it cannot be read."""
+    """{casefolded name: real name} of the directories in `folder`, links to a directory included while it is there (Windows calls a
+    junction that leads nowhere a directory); {} when it cannot be read."""
     try:
         with os.scandir(folder) as entries:
             return {entry.name.casefold(): entry.name for entry in entries
-                    if entry.is_dir() and not linked(Path(entry.path))}
+                    if entry.is_dir() and (not linked(Path(entry.path)) or os.path.isdir(entry.path))}
     except OSError:
         return {}
 
@@ -115,6 +118,16 @@ def find_folder(root: Path, name: str, cache: dict | None = None) -> tuple[Path,
         folder = folder / real
         spelled.append(real)
     return folder, '/'.join(spelled)
+
+
+def _found(root: Path, names, cache: dict) -> list[tuple[Path, str]]:
+    """The folders of these names that exist, each real folder once (a front-end's second name is often a link to the first)."""
+    found: list = []
+    for name in names:
+        hit = find_folder(root, name, cache)
+        if hit and all(real_place(hit[0]) != real_place(folder) for folder, _ in found):
+            found.append(hit)
+    return found
 
 
 @lru_cache(maxsize=None)
@@ -153,13 +166,7 @@ def mapped_folders(preferences: dict, system: str, cache: dict | None = None) ->
     root = root_path(preferences)
     if root is None:
         return []
-    cache = {} if cache is None else cache
-    found = []
-    for name in candidate_names(preferences, system):
-        hit = find_folder(root, name, cache)
-        if hit and hit[0] not in found:
-            found.append(hit[0])
-    return found
+    return [folder for folder, _ in _found(root, candidate_names(preferences, system), {} if cache is None else cache)]
 
 
 def state(preferences: dict, language: str = 'en') -> dict:
@@ -174,7 +181,7 @@ def state(preferences: dict, language: str = 'en') -> dict:
     shown = lambda profile: menu_label(profile, language)
     for profile in alphabetical([profile for profile in ALL_PROFILES if not in_development(profile)], shown):
         names = candidate_names(preferences, profile.id)
-        found = [hit for name in names if (hit := find_folder(root, name, cache))] if root_ok else []
+        found = _found(root, names, cache) if root_ok else []
         folder = found[0][1] if found else (names[0] if names else '')
         machines.append({'id': profile.id, 'name': profile.name, 'label': shown(profile), 'family': family(profile),
                          'maker': maker(profile), 'tip': machine_tip(profile, language), 'folder': folder, 'custom': profile.id in custom,
@@ -205,7 +212,8 @@ def list_folders(preferences: dict, inside: str = '') -> dict:
 def create(preferences: dict, systems) -> tuple[list, list]:
     """Create the missing folder of each machine in `systems` (the player's order): (machines done, (machine, error)).
 
-    A folder that exists, whatever its letters' case, is left as it is and counts as done. The root is never created."""
+    A folder that exists, whatever its letters' case, is left as it is and counts as done. The root is never created, nor a
+    folder inside one that is a link."""
     root = root_path(preferences)
     if root is None or not root.is_dir():
         return [], [(system, 'root') for system in systems]
@@ -222,6 +230,8 @@ def create(preferences: dict, systems) -> tuple[list, list]:
             folder = root
             for part in names[0].split('/'):
                 hit = find_folder(folder, part)
+                if not hit and folder != root and linked(folder):
+                    raise OSError(f'{folder} is a link')
                 folder = hit[0] if hit else folder / part
                 if not hit:
                     folder.mkdir()
