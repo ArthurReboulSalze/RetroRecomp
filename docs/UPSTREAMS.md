@@ -88,6 +88,8 @@ The three submodule pins are not in our code: they are recorded by the pinned tr
 them with `git ls-tree` on the pinned checkout under `.deps` when it is there, and asks GitHub for the parent's
 tree otherwise. SDL is followed on its `release-2.32.x` branch, because the pin is a release commit and the
 `SDL2` branch does not contain it.
+The games look for gamepads on a second thread while the window opens (`native/hostkit/shell/rrhk_main.c`), which rests on how
+this release starts its parts: read `SDL_hints.c` and `SDL.c` again at each SDL pin.
 
 <!-- The README and the index link to this heading: keep its words, or change the links with it (check_doc_links.py). -->
 ## Role, licence, what we compile, and the last review
