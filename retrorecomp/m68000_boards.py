@@ -24,7 +24,7 @@ from .dense_tables import dense_map
 from .core import run
 from .m68000 import adapt_semantics, instruction_literal, mnemonic_names, operation_bodies
 from .m68000_state_rules import adapt_state_rules
-from .pinned_text import write_changed
+from .pinned_text import ARITHMETIC_CLOCKS, cut, write_changed
 from .musashi_fixes import adapt_musashi_ops
 from .neogeo_codegen import canonical_instruction, decoder_tool, shared_registers, structural_body, structural_key
 from .paths import ASSETS, ROOT
@@ -154,7 +154,7 @@ def write_semantics(project: Path, naming: Naming, *, encrypted: bool = False) -
         'static int genesis_game_instruction_hook(uint32_t pc) {(void)pc;return 0;}\n'
         'static void discover(uint32_t pc) {(void)pc;}\n' + shared_registers(helper + '\n' + timing))
     prefetch = (ASSETS / 'native/md_prefetch.inc').read_text(encoding='utf-8')
-    arithmetic = prefetch[prefetch.index('unsigned rr_md_multiply_clocks('):prefetch.index('void rr_md_arithmetic_phase(')]
+    arithmetic = cut(prefetch, *ARITHMETIC_CLOCKS)
     write_changed(project / f'{naming.stem}_arithmetic.c', f'#include "{naming.header}"\n' + arithmetic.replace('rr_md_', prefix + '_') +
         f'\nvoid {prefix}_arithmetic_phase(unsigned base,unsigned ea,int multiply) {{\n'
         f' (void)multiply;{prefix}_arithmetic_cycles=base+ea;\n}}\n')

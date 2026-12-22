@@ -19,7 +19,7 @@ from .library import atomic_json
 from .dense_tables import dense_map
 from .m68000 import adapt_semantics, operation_bodies, mnemonic_names, instruction_literal
 from .m68000_state_rules import adapt_state_rules
-from .pinned_text import write_changed
+from .pinned_text import ARITHMETIC_CLOCKS, cut, write_changed
 
 
 STRUCTURAL_FIELDS=('mnemonic','size','word_count','byte_length','src_ea','dst_ea',
@@ -151,7 +151,7 @@ def generate(project: Path, seeds: set[int],physical_entries=None,ram_variants=N
     # Reuse our dynamic arithmetic clock implementation without importing
     # Mega Drive bus or scheduler state into this console.
     pf=(ASSETS/'native/md_prefetch.inc').read_text(encoding='utf-8')
-    arithmetic=pf[pf.index('unsigned rr_md_multiply_clocks('):pf.index('void rr_md_arithmetic_phase(')]
+    arithmetic=cut(pf,*ARITHMETIC_CLOCKS)
     write_changed(project/'ng_arithmetic.c','#include "neogeo_native.h"\n'+arithmetic.replace('rr_md_','rr_ng_')+
         '\nvoid rr_ng_arithmetic_phase(unsigned base,unsigned ea,int multiply) {\n'
         ' (void)multiply;rr_ng_arithmetic_cycles=base+ea;\n}\n')

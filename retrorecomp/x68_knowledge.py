@@ -30,6 +30,7 @@ from pathlib import Path
 from . import m68k_media_knowledge as media
 from . import path_profiles as pp
 from .paths import ASSETS
+from .pinned_text import ARITHMETIC_CLOCKS, input_digest
 
 SYSTEM = 'x68'
 # Version of the record. It is `layout.format` of the schema 3 document. A reader skips (never refuses) a record of a format
@@ -73,20 +74,25 @@ PATH_CAPS = {'x68_span': SPAN_LIMIT, 'x68_ipl': IPL_LIMIT}
 # is the same and no RAM path can notice: the pin follows.
 # 3: the review of the shared 68000 chain (22 December 2026): NEGX borrows whenever X is set (it cleared C and X on a zero operand, where
 # Musashi sets them); every word that is no 68000 instruction decodes as the illegal instruction (one word in the table of lengths);
-# the three native texts the runner is made from join NATIVE_INPUTS, so an edit of them is seen from now on. The small shared helpers come
-# from pinned_text.py (same text generated).
+# the native texts the runner is made from join NATIVE_INPUTS, so an edit of them is seen from now on: of neogeo_native.c and md_prefetch.inc
+# the part the generator takes, so that the Neo Geo's chained run or the Mega Drive's prefetch changes no X68000 path. The small shared
+# helpers come from pinned_text.py (same text generated). tests/test_engine_inputs.py fails when a file the engine is built from is neither
+# in these lists nor named there with its reason.
 GENERATOR_REVISION = 3
 NATIVE_INPUTS = ('native/x68000_native/CMakeLists.txt', 'native/x68000_native/decode.c', 'native/x68000_native/guard_checks.c',
                  'native/x68000_native/observe.c', 'native/x68000_native/observe.h',
                  # the texts tools/x68000_native.py makes the runner's cpu.h, cpu.c and arithmetic.c from
-                 'native/neogeo_native.c', 'native/neogeo_native.h', 'native/md_prefetch.inc')
+                 'native/neogeo_native.c', 'native/neogeo_native.h', 'native/md_prefetch.inc',
+                 # what decode.c and every step include, and the configuration of the reference
+                 'native/md_exception_decode.h', 'native/m68000_state_helpers.h', 'native/x68000_machine/base74/musashi/m68kconf.h')
 GENERATOR_SOURCES = ('tools/x68000_native.py', 'tools/x68000_base74.py', 'retrorecomp/m68k_observed.py', 'retrorecomp/m68000.py', 'retrorecomp/m68000_state_rules.py',
                      'retrorecomp/megadrive_rules.py', 'retrorecomp/musashi_fixes.py', 'retrorecomp/neogeo_codegen.py')
 
 def text_digest(name: str, root: Path | None = None) -> str:
-    """SHA-256 of a text file with CR LF read as LF (the checkout and the package differ only there)."""
-    data = ((root or ASSETS) / name).read_bytes().replace(b'\r\n', b'\n')
-    return hashlib.sha256(data).hexdigest()
+    """SHA-256 of an input of the engine, line ends normalised; of a text the generator cuts, the part it takes."""
+    from tools.x68000_native import NEOGEO_RUNNER
+    parts = {'native/md_prefetch.inc': ARITHMETIC_CLOCKS, 'native/neogeo_native.c': NEOGEO_RUNNER}
+    return input_digest((root or ASSETS) / name, parts.get(name))
 
 
 @lru_cache(maxsize=1)

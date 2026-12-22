@@ -85,16 +85,22 @@ RECORD_RULES = {
 # 4: a VRAM fill takes its time (15 December 2026).
 # 5: NEGX borrows whenever X is set (the shared state rule of megadrive_rules.py), and a word that is no 68000 instruction is the illegal
 # instruction; TAS on memory loses its write on the console's 68000 (22 December 2026).
+# The parts of two shared native texts its engine takes join NATIVE_INPUTS in 5, and the modules its patches come from GENERATOR_SOURCES;
+# tests/test_engine_inputs.py fails when a file the engine is built from is neither here nor named there with its reason.
 GENERATOR_REVISION = 5
-NATIVE_INPUTS = ('native/megacd_machine/megacd_machine.c', 'native/megacd_machine/megacd_machine.h', 'native/megacd_machine/megacd_steps.c')
-GENERATOR_SOURCES = ('retrorecomp/megacd_build.py', 'retrorecomp/megacd_patches.py')
+NATIVE_INPUTS = ('native/megacd_machine/megacd_machine.c', 'native/megacd_machine/megacd_machine.h', 'native/megacd_machine/megacd_steps.c',
+                 'native/md_prefetch.inc', 'native/md_exception_decode.h')
+GENERATOR_SOURCES = ('retrorecomp/megacd_build.py', 'retrorecomp/megacd_patches.py', 'retrorecomp/megacd_engine.py', 'retrorecomp/m68000_state_rules.py',
+                     'retrorecomp/megadrive_rules.py')
 
 
 def text_digest(name: str, root: Path | None = None) -> str:
-    """SHA-256 of a text file with CR LF read as LF (the checkout and the package differ only there)."""
+    """SHA-256 of an input of the engine, line ends normalised; of a text the generator cuts, the part it takes."""
+    from .megacd_engine import INSTRUCTION_WORDS
     from .paths import ASSETS
-    data = ((root or ASSETS) / name).read_bytes().replace(b'\r\n', b'\n')
-    return hashlib.sha256(data).hexdigest()
+    from .pinned_text import ARITHMETIC_CLOCKS, input_digest
+    parts = {'native/md_prefetch.inc': ARITHMETIC_CLOCKS, 'native/md_exception_decode.h': INSTRUCTION_WORDS}
+    return input_digest((root or ASSETS) / name, parts.get(name))
 
 
 @lru_cache(maxsize=1)

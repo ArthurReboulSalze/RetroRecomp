@@ -1796,10 +1796,11 @@ unreadable game, each writer, the switch off and on again, the room, the foreign
 **Engine identity (`cores`).** A record carries the cores of its two sections, 40-digit digests (`cps1_knowledge.engine_parts`)
 of: the pins of the Mega Drive recompiler (the 68000 semantics and decoder) and of Geolith (Musashi and the Z80 core); the
 text of `native/cps1_native.c`, `cps1_native.h`, `cps1_z80_native.h`, `cps1_machine.c`, `cps1_machine.h` (the guards and the
-code view) and `md_prefetch.inc` (the source of the generated `cps1_arithmetic.c`), line ends normalised; and `GENERATOR_REVISION`, for the Python that generates the code (a packaged executable
+code view), the decoder (`neogeo_decode.c`, `md_exception_decode.h`), `m68000_state_helpers.h`, `cps1_m68kconf.h` and the part of `md_prefetch.inc` the generated
+`cps1_arithmetic.c` is cut from, line ends normalised; and `GENERATOR_REVISION`, for the Python that generates the code (a packaged executable
 has no Python text to hash, and a bytecode hash would differ between Python versions and split the players).
 `tests/test_cps1_knowledge.py` pins the text of `GENERATOR_SOURCES` (`tests/cps1_generator_pins.json`): editing one without
-raising the revision fails the test. The base's `cores` for a record is `<68000 core>:<Z80 core>`. A path is qualified only
+raising the revision fails the test. `tests/test_engine_inputs.py` fails when a file the engine is built from is in neither list (CPS-1, X68000, Mega-CD). The base's `cores` for a record is `<68000 core>:<Z80 core>`. A path is qualified only
 for the `cores` that validated it: a changed engine makes the qualified paths leave the qualified side bank and come back as
 paths to check, with their level, until a conversion of the new engine reaches them (tested with a base whose engine moves).
 
@@ -1991,7 +1992,8 @@ there. The fresh reference runs of a conversion (every instruction interpreted) 
   IPL with that hash; a record read with another IPL keeps its disk paths and ignores these, and says so (`knowledge.use.ignored`).
 - What cannot be tied to an image (code unpacked, relocated or built at run time, text VRAM, the SCSI stub) **stays private** and is counted in the report.
 
-**The engine identity** (`cores`, `x68_knowledge.engine`): the pins of the decoder, Geolith and px68k, the text of `native/x68000_native/`, and
+**The engine identity** (`cores`, `x68_knowledge.engine`): the pins of the decoder, Geolith and px68k, the text of `native/x68000_native/`,
+of the decode rules, the step helpers and the reference's configuration, of the parts of `neogeo_native.c` and `md_prefetch.inc` the runner is cut from, and
 `GENERATOR_REVISION` for the Python that generates (`tests/x68_generator_pins.json` pins those sources, as for the CPS-1). Qualified means a path reached
 and validated against the fresh reference by a conversion that received it from another player; none is yet.
 

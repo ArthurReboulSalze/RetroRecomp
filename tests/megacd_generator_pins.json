@@ -3,6 +3,9 @@
  "digest_changes_without_a_new_revision": {},
  "sources": {
   "retrorecomp/megacd_build.py": "557c0b9ac184da1ecf90660829a4eb747317afc3bfd3178f1a097869b70bb4b8",
-  "retrorecomp/megacd_patches.py": "9905d9a5b89fe590c9d5ab87d97c28d4aa61e31593b230f9bd8f88568b0e4804"
+  "retrorecomp/megacd_patches.py": "9905d9a5b89fe590c9d5ab87d97c28d4aa61e31593b230f9bd8f88568b0e4804",
+  "retrorecomp/megacd_engine.py": "d02fa2cda79ae6e60cd891f8a300c374bd59cbdfb6a560d6a38266eda69a134e",
+  "retrorecomp/m68000_state_rules.py": "634ce5ca2288e70d207a0ec7068532c9e6109b90f5d317eb5b7aecaf306ad52e",
+  "retrorecomp/megadrive_rules.py": "40832e5bb49e716c3770b35b9ff92b35ff0a472253c7e89a869599fef72c94cb"
  }
 }

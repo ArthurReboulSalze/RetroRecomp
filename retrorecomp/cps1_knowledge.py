@@ -42,6 +42,7 @@ import re
 
 from . import path_profiles as pp
 from .paths import ASSETS
+from .pinned_text import ARITHMETIC_CLOCKS, input_digest
 
 SYSTEM = 'cps1'
 # What differs between the two boards: the label of messages, the two section maps, the image the 68000 rows point into, the catalogue.
@@ -148,18 +149,21 @@ PATH_CAPS = {'m68k_ram': ROW_LIMIT, 'z80_ram': ROW_LIMIT}
 # The adapters' anchors are strict (same text generated), and the small shared helpers come from pinned_text.py (same text generated).
 GENERATOR_REVISION = 19
 # native/md_prefetch.inc is the source of the generated cps1_arithmetic.c (cps1_codegen._semantics cuts the
-# multiply/divide timing out of it), so it decides what a RAM path becomes like the CPS-1 files do.
+# multiply/divide timing out of it), so it decides what a RAM path becomes like the CPS-1 files do; that part alone is hashed.
+# The decoder (neogeo_decode.c and the decode rules it includes), the helpers every step includes and the reference's configuration
+# joined in 19. tests/test_engine_inputs.py fails when a file the engine is built from is neither here nor named there with its reason.
 NATIVE_INPUTS = ('native/cps1_native.c', 'native/cps1_native.h', 'native/cps1_z80_native.h',
-                 'native/cps1_machine.c', 'native/cps1_machine.h', 'native/cps1_cps2_board.inc', 'native/md_prefetch.inc')
+                 'native/cps1_machine.c', 'native/cps1_machine.h', 'native/cps1_cps2_board.inc', 'native/md_prefetch.inc',
+                 'native/md_exception_decode.h', 'native/neogeo_decode.c', 'native/m68000_state_helpers.h', 'native/cps1_m68kconf.h')
 GENERATOR_SOURCES = ('retrorecomp/cps1_codegen.py', 'retrorecomp/cps1_build.py', 'retrorecomp/cps1_kabuki.py', 'retrorecomp/m68000.py',
                      'retrorecomp/neogeo_codegen.py', 'retrorecomp/neogeo_z80.py', 'retrorecomp/megadrive_z80.py',
-                     'retrorecomp/m68000_state_rules.py', 'retrorecomp/megadrive_rules.py', 'retrorecomp/dense_tables.py')
+                     'retrorecomp/m68000_state_rules.py', 'retrorecomp/megadrive_rules.py', 'retrorecomp/dense_tables.py',
+                     'retrorecomp/m68000_decoder_tool.py', 'retrorecomp/musashi_fixes.py', 'retrorecomp/megadrive_z80_timing.py')
 
 
 def text_digest(name: str, root: Path | None = None) -> str:
-    """SHA-256 of a text file with CR LF read as LF (the checkout and the package differ only there)."""
-    data = ((root or ASSETS) / name).read_bytes().replace(b'\r\n', b'\n')
-    return hashlib.sha256(data).hexdigest()
+    """SHA-256 of an input of the engine, line ends normalised; of a text the generator cuts, the part it takes."""
+    return input_digest((root or ASSETS) / name, {'native/md_prefetch.inc': ARITHMETIC_CLOCKS}.get(name))
 
 
 @lru_cache(maxsize=2)

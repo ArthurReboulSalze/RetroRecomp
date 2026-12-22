@@ -243,6 +243,10 @@ this change: Mega Drive, 32X, Mega-CD, Neo Geo, X68000, Y Board, GX400, the thre
 development, offered nowhere). Already converted again in 1.15.7 for another reason: Amiga 500 and 1200, Atari ST, CPS-1, CPS-2, System 16, 18 and 24,
 X Board, the first Konami board. The arcade boards' own `NEGX` was right before, and their translated text changes only on words that are no instruction.
 
+**Shared paths of the CPS-1, X68000 and Mega-CD:** their engine keys move with this change (revisions 19, 3 and 5), so a path qualified by 1.15.6 waits
+for one conversion again. The keys now also see the decode rules, the step helpers and the shared parts they were built from without saying so; an edit of the
+Neo Geo's chained run or of the Mega Drive's prefetch no longer moves them.
+
 ## The 16-bit modules: each owned by its own machines (1.15.7)
 
 Seven small names lived in modules of the Mega Drive and the Super Nintendo, and made other machines own those modules: a fix of the Mega Drive's

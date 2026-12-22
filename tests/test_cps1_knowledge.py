@@ -262,7 +262,8 @@ class EngineTests(unittest.TestCase):
         'retrorecomp/cps1_codegen.py': None, 'retrorecomp/cps1_build.py': None, 'retrorecomp/cps1_kabuki.py': None,
         'retrorecomp/m68000.py': None,
         'retrorecomp/neogeo_codegen.py': None, 'retrorecomp/neogeo_z80.py': None, 'retrorecomp/megadrive_z80.py': None,
-        'retrorecomp/m68000_state_rules.py': None, 'retrorecomp/megadrive_rules.py': None, 'retrorecomp/dense_tables.py': None}
+        'retrorecomp/m68000_state_rules.py': None, 'retrorecomp/megadrive_rules.py': None, 'retrorecomp/dense_tables.py': None,
+        'retrorecomp/m68000_decoder_tool.py': None, 'retrorecomp/musashi_fixes.py': None, 'retrorecomp/megadrive_z80_timing.py': None}
     PINNED_REVISION = 1
 
     def test_the_generator_sources_are_pinned_to_their_revision(self):

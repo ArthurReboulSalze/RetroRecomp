@@ -27,7 +27,7 @@ from retrorecomp.platforms import build_executable,cmake_target_args,sdl_install
 from retrorecomp import m68k_observed
 from retrorecomp.m68000 import replace_pinned
 from retrorecomp.neogeo_codegen import canonical_instruction
-from retrorecomp.pinned_text import write_changed
+from retrorecomp.pinned_text import ARITHMETIC_CLOCKS,cut,write_changed
 from retrorecomp.systems import get_profile
 
 
@@ -50,6 +50,8 @@ def private_path(path:Path)->Path:
 # without spans (schema 1) reads as before. Other windows (RAM, text VRAM, the SCSI stub built into the machine)
 # stay variants.
 IPL_BYTES=128*1024
+# The part of native/neogeo_native.c the runner is made from: the step dispatch. The Neo Geo's chained run after it is not taken.
+NEOGEO_RUNNER=('','void rr_ng_native_bind(void)')
 IPL_SPANS=((0xfc0000,0,IPL_BYTES),(0xfe0000,0,IPL_BYTES))
 IPL_CODE_END=0xfffffe  # the last word of the window is not fetchable as code (rr_x68k_code_word)
 
@@ -356,7 +358,7 @@ def generate(project:Path,samples:list[tuple[int,str]],px:Path,receipts=(),machi
         'const RrX68NativeStep *rr_x68k_lookup_next(const RrX68NativeStep *previous,uint32_t pc);\n/* Called before opcode fetch.')
     header+='\nvoid rr_x68k_reset_instruction(void);\n'
     write_changed(project/'cpu.h',header)
-    cpu=(SDK/'native/neogeo_native.c').read_text(encoding='utf-8')
+    cpu=cut((SDK/'native/neogeo_native.c').read_text(encoding='utf-8'),*NEOGEO_RUNNER)
     for old,new in (('"m68k/m68kcpu.h"','"m68kcpu.h"'),('"neogeo_reference.h"','"observe.h"'),('"ng_step_semantics.h"','"step_semantics.h"')):
         cpu=replace_pinned(cpu,old,new)
     cpu=cpu.replace('rr_ng_','rr_x68k_').replace('RrNgNativeStep','RrX68NativeStep')
@@ -389,12 +391,11 @@ def generate(project:Path,samples:list[tuple[int,str]],px:Path,receipts=(),machi
         cpu='#include <stdint.h>\nextern uint32_t BusErrFlag;\n'+cpu
     if 'g_cpu.D[n]=' in cpu or 'REG_D[n]=g_cpu' in cpu:raise ValueError('Native template copies registers again.')
     cpu=alias(cpu)
-    cpu=cpu[:cpu.index('void rr_x68k_native_bind(void)')]
     cpu+='\nvoid rr_x68k_reset_instruction(void) {m68ki_output_reset();rr_x68k_exception_cycles=CYC_RESET+CYC_INSTRUCTION[0x4e70];}\n'
     if machine_base=='hissorii':cpu+=NATIVE_RUN
     write_changed(project/'cpu.c',cpu)
     math=(SDK/'native/md_prefetch.inc').read_text(encoding='utf-8')
-    math=math[math.index('unsigned rr_md_multiply_clocks('):math.index('void rr_md_arithmetic_phase(')]
+    math=cut(math,*ARITHMETIC_CLOCKS)
     write_changed(project/'arithmetic.c','#include "cpu.h"\n'+math.replace('rr_md_','rr_x68k_')+
         '\nvoid rr_x68k_arithmetic_phase(unsigned base,unsigned ea,int multiply){(void)multiply;rr_x68k_arithmetic_cycles=base+ea;}\n')
     original=(geo/'src/m68k/m68kcpu.c').read_text(encoding='utf-8')
