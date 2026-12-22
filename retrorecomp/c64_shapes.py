@@ -14,8 +14,9 @@ eight may differ, since code patches its own opcodes); otherwise it counts as
 The KERNAL and BASIC are counted apart (`rom_native`, `rom_interpreted`): they run fifty times a second whatever the game is, and would flatter the figure.
 The headline is the game's own code.
 
-The 1541's own 6502 (c64_drive_forms.py) has a table of its own, taught by the same run and read by the same rules: its DOS ROM is counted apart from the code a
-game sends to the drive's 2 KiB of RAM, and what the table does not hold (`*_unlisted`) or holds for another program (`reused`) is never in the native count.
+The 1541's own 6502 (c64_drive_forms.py) has a table of its own, taught by the same run and read by the same rules: its headline is the code a
+game sends to the drive's 2 KiB of RAM, its DOS ROM is counted apart as the KERNAL is, and what the table does not hold (`*_unlisted`) or holds for another
+program (`reused`) is never in the native count. In the common report that code is fallback, for both processors, though the interpreter ran none of it.
 
 The file the conversion writes from its teaching run and the exported game embeds (`shapes.bin`: the 6510's table, then the drive's, each 8 bytes `RRC64SH2`,
 u32 records, u32 dropped, then 5 bytes a record: page, generation, offset, opcode, swept) is read by the machine (RRShapes.h, staged next to the core by retrorecomp/c64_core.py) and by this module for
@@ -46,13 +47,15 @@ MEANS = [
     'opcode at that address (native_observed), or when a walk through the code left in memory at the end of that route reaches it (native_swept). The opcode is '
     'read live through the current banking, and the operands are always read live.',
     'The generated code runs every instruction of the 6510 except 19 opcodes (the JAMs and the unstable ones), which stay on Peddle, and its interrupt entries (interrupt_entries); '
-    'that it ran an instruction proves nothing about the game, so what it ran without the table knowing is counted apart (fast_interpreted_opcodes).',
+    'that it ran an instruction proves nothing about the game, so what it ran without the table knowing is counted apart (fast_interpreted_opcodes, native_reused) and is part of the fallback the report gives '
+    '(main_interpreted_opcodes), with what Peddle ran.',
     'Each 256-byte page keeps up to eight generations of the opcodes seen together; code that a later load puts where another program ran is native_reused and '
     'is never in the native share.',
     'The KERNAL and BASIC run at fifty hertz whatever the game is; they are counted apart (rom_native, rom_interpreted) and the headline is the game\'s own code.',
-    "The disk drive's own 6502 is counted apart, by the same rule on a table of its own: its DOS ROM (drive_rom_native), the code a game sends to its RAM "
-    '(drive_ram_native), what the table does not know (drive_unlisted) or knew as another program (drive_native_reused) and what ran on Peddle '
-    '(drive_interpreted_opcodes); its interrupt entries are generated too (drive_interrupt_entries).',
+    "The disk drive's own 6502 is counted apart, by the same rule on a table of its own. Its figures (sub_native_entries, sub_interpreted_opcodes, drive_native_percent) are "
+    'those of the code the game sends to the drive; a game that sends none has no share there. The fallback holds what the table does not know (drive_unlisted) or knew as '
+    'another program (drive_native_reused) and what ran on Peddle (drive_interpreted_opcodes). The DOS ROM is apart (drive_rom_native, drive_rom_unlisted), and so are '
+    'the interrupt entries, generated too (drive_interrupt_entries).',
     'The main route teaches the table, so its figure is near 100 % by construction; the figure to quote is a route that taught nothing.',
 ]
 
