@@ -803,7 +803,7 @@ static bool joystick_actions(Joystick &joy, unsigned was, unsigned bits) {
     axis(RR_AMIGA_JOY_UP, RR_AMIGA_JOY_DOWN, GamePadAction::PULL_UP, GamePadAction::PULL_DOWN, GamePadAction::RELEASE_Y);
     if ((bits ^ was) & RR_AMIGA_JOY_FIRE) joy.trigger(bits & RR_AMIGA_JOY_FIRE ? GamePadAction::PRESS_FIRE : GamePadAction::RELEASE_FIRE);
     if ((bits ^ was) & RR_AMIGA_JOY_FIRE2) joy.trigger(bits & RR_AMIGA_JOY_FIRE2 ? GamePadAction::PRESS_FIRE2 : GamePadAction::RELEASE_FIRE2);
-    // A CD32 pad's five other buttons: held as given (no vAmiga action: they plug nothing, and a joystick never reads them).
+    // A CD32 pad's five other buttons: held as given (no vAmiga action, so nothing is plugged here: rr_amiga_joystick2).
     if ((bits ^ was) & RR_AMIGA_JOY_CD32) {
         const bool held[5] = {(bits & RR_AMIGA_JOY_YELLOW) != 0, (bits & RR_AMIGA_JOY_GREEN) != 0, (bits & RR_AMIGA_JOY_FORWARD) != 0,
                               (bits & RR_AMIGA_JOY_REVERSE) != 0, (bits & RR_AMIGA_JOY_PLAY) != 0};
@@ -830,15 +830,24 @@ extern "C" void rr_amiga_mouse(RrAmigaSession *s, int dx, int dy, int left, int 
 }
 
 extern "C" void rr_amiga_joystick2(RrAmigaSession *s, unsigned bits) {
-    if (s->port1_mode != RR_AMIGA_PORT1_MOUSE && joystick_actions(s->amiga->controlPort1.joystick, s->joy2, bits)) s->port1_joystick = 1;
+    if (s->port1_mode != RR_AMIGA_PORT1_MOUSE) {
+        if (joystick_actions(s->amiga->controlPort1.joystick, s->joy2, bits)) s->port1_joystick = 1;
+        // A CD32 pad's five other buttons are a use of the pad too, though no action of vAmiga's plugs it in.
+        if ((bits ^ s->joy2) & RR_AMIGA_JOY_CD32) { s->amiga->controlPort1.setDevice(ControlPortDevice::JOYSTICK); s->port1_joystick = 1; }
+    }
     s->joy2 = bits;
 }
 
 extern "C" void rr_amiga_port1_mode(RrAmigaSession *s, int mode) {
     if (mode < RR_AMIGA_PORT1_FOLLOW || mode > RR_AMIGA_PORT1_JOYSTICK) mode = RR_AMIGA_PORT1_FOLLOW;
+    const int joystick = mode == RR_AMIGA_PORT1_FOLLOW ? s->port1_joystick : mode == RR_AMIGA_PORT1_JOYSTICK;
+    // What both devices hold is let go while the mode before still lets it through: the new one could keep the release away from the
+    // port, and the button would stay down there. A device still held is pressed again by the next frame's inputs.
+    rr_amiga_mouse(s, 0, 0, 0, 0);
+    rr_amiga_joystick2(s, 0);
     s->port1_mode = mode;
-    if (mode == RR_AMIGA_PORT1_MOUSE) { s->amiga->controlPort1.setDevice(ControlPortDevice::MOUSE); s->port1_joystick = 0; }
-    if (mode == RR_AMIGA_PORT1_JOYSTICK) { s->amiga->controlPort1.setDevice(ControlPortDevice::JOYSTICK); s->port1_joystick = 1; }
+    s->amiga->controlPort1.setDevice(joystick ? ControlPortDevice::JOYSTICK : ControlPortDevice::MOUSE);
+    s->port1_joystick = joystick;
 }
 
 // vAmiga's CPU_OVERCLOCKING for the session's factor: its A1200 scheme sets 2 (the 68EC020's 14 MHz, twice the 68000's 7 MHz, which

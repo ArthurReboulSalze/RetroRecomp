@@ -12,6 +12,8 @@
 //             low), then a high bit and a low bit; with joysticks, nine times the blue button's line (Fire 2), as before;
 //   joystick  each port read as a joystick between two serial reads: red on CIA-A's port A (pin 6), blue on POTGOR (pin 9);
 //   ports     the two ports hold different buttons and each reads its own;
+//   port 1    in the mode that follows the device used last: with pads, each of the five buttons a joystick has not takes the port from the
+//             mouse as red does; a button held while the mode changes never stays down, and one still held afterwards is pressed;
 //   replay    with pads, a load of a snapshot taken between two frames (a read may be under way) gives the same reads and digests.
 #include "amiga_session.h"
 
@@ -149,6 +151,40 @@ int main(int argc, char **argv) {
                 fail_check("replay_reads", i);
         }
     }
+    // Port 1 between the mouse and the second joystick, as the player's « Mouse port » row and a match change it.
+    auto port1 = [&](int left, unsigned bits, long at) {
+        rr_amiga_mouse(s, 0, 0, left, 0);
+        rr_amiga_joystick2(s, bits);
+        frames(4, at);                                        // vAmiga shows a mouse button for some frames at least
+        return reads(s, memory);
+    };
+    const auto pressed = [](const Reads &r) { return !(r.pra & 0x40); };       // pin 6: the mouse's left button, the joystick's red
+    rr_amiga_joystick(s, 0);
+    port1(0, 0, 300);
+    rr_amiga_port1_mode(s, RR_AMIGA_PORT1_FOLLOW);
+    for (int i = 2; pad && i < 7; i++) {                      // yellow, green, forward, reverse, play: pressed alone after a click
+        if (!pressed(port1(1, 0, 310 + i)) || rr_amiga_port1_device(s) != 0) fail_check("click_takes_port1", i);
+        port1(0, 0, 320 + i);
+        const Reads r = port1(0, ORDER[i], 330 + i);
+        if (rr_amiga_port1_device(s) != 1 || (r.port1 & 0x1FF) != expected_serial(ORDER[i], true)) fail_check("cd32_button_takes_port1", i);
+        port1(0, 0, 340 + i);
+    }
+    if (!pressed(port1(1, 0, 400))) fail_check("mouse_button", 0);
+    rr_amiga_port1_mode(s, RR_AMIGA_PORT1_JOYSTICK);          // held as the mode changes, let go before the next frame
+    if (pressed(port1(0, 0, 401))) fail_check("mouse_button_stays", 1);
+    rr_amiga_port1_mode(s, RR_AMIGA_PORT1_FOLLOW);
+    rr_amiga_mouse(s, 3, 0, 0, 0);
+    if (pressed(port1(0, 0, 402)) || rr_amiga_port1_device(s) != 0) fail_check("mouse_button_stays", 2);
+    if (!pressed(port1(0, RR_AMIGA_JOY_FIRE, 403))) fail_check("joystick_button", 0);
+    rr_amiga_port1_mode(s, RR_AMIGA_PORT1_MOUSE);
+    if (pressed(port1(0, 0, 404))) fail_check("joystick_button_stays", 1);
+    rr_amiga_port1_mode(s, RR_AMIGA_PORT1_FOLLOW);
+    if (rr_amiga_port1_device(s) != 0) fail_check("follow_keeps_the_device", 0);
+    if (pressed(port1(0, RR_AMIGA_JOY_LEFT, 405)) || rr_amiga_port1_device(s) != 1) fail_check("joystick_button_stays", 2);
+    port1(0, 0, 406);
+    port1(1, 0, 407);
+    rr_amiga_port1_mode(s, RR_AMIGA_PORT1_MOUSE);             // still held: pressed for the mode chosen
+    if (!pressed(port1(1, 0, 408))) fail_check("held_button_lost", 0);
     printf("{\"model\": %d, \"pad\": %s, \"patterns\": %d, \"reads\": %u, \"failures\": [%s], \"passed\": %s}\n", model,
            pad ? "true" : "false", checked, last_count, failures.c_str(), failures.empty() ? "true" : "false");
     fflush(stdout);

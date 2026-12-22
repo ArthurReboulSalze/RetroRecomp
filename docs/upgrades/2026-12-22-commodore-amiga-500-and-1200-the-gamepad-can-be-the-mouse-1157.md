@@ -12,7 +12,7 @@ the Return key. A control you gave a key of the Amiga keeps that key. The PC's o
   With one controller per player the computer's mouse is the host's, so a guest's gamepad stays a joystick; with shared controls, whoever
   plays can use it.
 - **No such row on a CD32 install** for now: as the mouse, its gamepad would lose the CD32's other buttons, Play included.
-- **What does not change:** a game left on Joystick, player 2's gamepad, saves and quick states, and the Atari ST, whose code the two
-  machines now share. The row is kept per game, in `pad-mode.cfg` beside its `player.cfg`.
+- **What does not change:** a game left on Joystick, player 2's gamepad, the game's own saves, and the Atari ST, whose code the two
+  machines now share. Quick states keep their format, but as with every update a game converted again refuses its older ones. The row is kept per game, in `pad-mode.cfg` beside its `player.cfg`.
 - **Checked** on Arkanoid through a virtual gamepad, alone and with two copies in a match on one PC (both tiers). Not yet tried on two PCs.
 - **What moves:** the **host stamps of the Amiga 500, the Amiga 1200 and the Atari ST**. No game or build stamp, and no other machine's.

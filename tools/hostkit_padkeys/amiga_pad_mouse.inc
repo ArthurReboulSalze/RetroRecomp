@@ -115,6 +115,16 @@ static void pad_mouse_checks(void) {
         pm_run(1u << A_FIRE, 0, (RrhkPointer){.fire = true, .secondary = true});
         PM_CHECK(!given[200] && !port1.joystick && port1.left);
     }
+    /* the keys bound to player 1's controls are the mouse too, but not while the host types (Ctrl+Alt+K): then its pad alone is */
+    Uint8 *typed = (Uint8 *)SDL_GetKeyboardState(NULL);
+    const SDL_Scancode click = rrhk_ui()->keys[0][A_FIRE], go = rrhk_ui()->keys[0][A_LEFT];
+    row->set(1); is_guest = false; ports = 2; pm_axis(0); pm_button(SDL_CONTROLLER_BUTTON_B, 0);
+    typed[click] = typed[go] = 1;
+    pm_local(&moved); PM_CHECK(click && go && moved.fire && moved.x < 0 && moved.secondary);
+    session_typing = true;
+    pm_local(&moved); PM_CHECK(!moved.fire && !moved.x && !moved.secondary);
+    pm_button(SDL_CONTROLLER_BUTTON_A, 1); pm_local(&moved); PM_CHECK(moved.fire && !moved.x && moved.secondary);
+    pm_button(SDL_CONTROLLER_BUTTON_A, 0); session_typing = false; typed[click] = typed[go] = 0;
     /* one controller per player: the machine's mouse is the host's, so a guest's pad stays its joystick; shared controls carry it */
     row->set(1); is_guest = true; pm_axis(-32000); pm_button(SDL_CONTROLLER_BUTTON_B, 0);
     ports = 2; PM_CHECK(pm_local(&moved) == 1u << A_LEFT && moved.offscreen);
