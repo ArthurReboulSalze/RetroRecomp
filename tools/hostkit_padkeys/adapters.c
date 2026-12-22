@@ -19,7 +19,7 @@ int rr_amiga_port1_device(void *session) { (void)session; return 0; }
 #endif
 #ifdef PADKEYS_ATARIST
 UNUSED(rr_snap_size) UNUSED(rr_st_disk_count) UNUSED(rr_st_disk_index) UNUSED(rr_st_insert_disk) UNUSED(rr_st_frame) UNUSED(rr_st_error)
-UNUSED(rr_st_picture) UNUSED(rr_st_audio) UNUSED(rr_st_interpreted_count) UNUSED(rr_snap_digest) UNUSED(rr_st_writes_count)
+UNUSED(rr_st_refresh_rate) UNUSED(rr_st_picture) UNUSED(rr_st_audio) UNUSED(rr_st_interpreted_count) UNUSED(rr_snap_digest) UNUSED(rr_st_writes_count)
 UNUSED(rr_st_mouse_pending) UNUSED(rr_st_writes_serialize) UNUSED(rr_st_writes_restore) UNUSED(rr_rtc_session_clock) UNUSED(rr_st_mouse_set_pending)
 UNUSED(rr_mouse_rest_reset) UNUSED(rr_snap_save) UNUSED(rr_snap_load)
 #endif
