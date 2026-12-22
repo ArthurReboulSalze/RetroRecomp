@@ -6,7 +6,8 @@ states. `tests/state_keys.json` holds the keys of the last release; a key that d
 it, the machines, why, and where the change is told. `new` lists the keys that release did not have. It failed? Keep the key when the machine's code did not really change (put the import
 line back), else add that line and tell the players. Once a release is recorded (tools/release_stamps.py --write),
 `python -B -m tests.test_state_keys --write` starts the file again from it. A machine whose engine is not in `.deps` keeps its line and its
-declared move then, and is named in `kept`: the same command where the engine is, on the released tree, fills it in.
+declared move then, and is named in `kept`: the same command where the engine is, on the released tree, fills it in. On any other tree it refuses
+(the machine's stamps or another machine's key are not the release's), and a skip names the line that still waits.
 
 Here: the machines on the 16-bit family's quick-state file, and the NES. No ROM, no compiler; the keys that hash a patched engine (NES,
 Mega-CD, 32X) are compared where the pinned checkout is in `.deps`, and named in a skip elsewhere. Not here: the Amiga, Atari ST, C64, N64 and X68000, whose keys hold the
@@ -25,7 +26,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from retrorecomp import compatibility, stamp_units
+from retrorecomp import compatibility, compilation_inputs, stamp_units
 from retrorecomp.paths import ASSETS, ROOT
 
 KEYS = ROOT / 'tests' / 'state_keys.json'
@@ -153,14 +154,26 @@ def last_release() -> str:
     return max(compatibility.load(ROOT / compatibility.RESOURCE), key=lambda version: tuple(map(int, version.split('.'))))
 
 
-def recorded(document: dict, now: dict, release: str) -> dict:
+def changed_since(release: str, names) -> list:
+    """The machines of `names` whose stamps in this tree are not the ones the release recorded: their keys are not the release's either."""
+    published = compatibility.load(ROOT / compatibility.RESOURCE)[release]
+    return [name for name in names if any(published.get(name, {}).get(part) != stamp for part, stamp in compilation_inputs.role_stamps(name).items())]
+
+
+def recorded(document: dict, now: dict, release: str, changed=changed_since) -> dict:
     """The file started again from `release`, the last one recorded, whose tree has the keys `now`."""
     absent = [name for name, value in now.items() if value is None]
     if document['since'] == release:
-        filled = {name: now[name] for name in document.get('kept', ()) if now.get(name)}
-        if not filled:
+        kept = document.get('kept', ())
+        filled = {name: now[name] for name in kept if now.get(name)}
+        if not kept:
             raise ValueError(f'tests/state_keys.json already starts from {release}, the last release recorded: run tools/release_stamps.py --write '
                              'first. A key that moved since then needs a line in `moves`.')
+        if not filled:
+            raise ValueError(f'{release} is recorded, but for {", ".join(kept)}: no pinned engine in .deps here either.')
+        if other := sorted({name for name, was in document['keys'].items() if name not in kept and now.get(name) not in (was, None)} | set(changed(release, filled))):
+            raise ValueError(f'This is not the tree of {release} ({", ".join(other)} changed since): run it on that tree, or the keys of {", ".join(filled)} '
+                             'would be recorded as published while no player has them.')
         return {**document, 'keys': {**document['keys'], **filled}, 'kept': [name for name in document['kept'] if name not in filled],
                 'moves': [{**entry, 'machines': left} for entry in document['moves'] if (left := [name for name in entry['machines'] if name not in filled])]}
     if lost := [name for name in absent if name not in document['keys']]:
@@ -209,7 +222,20 @@ class StateKeyTests(unittest.TestCase):
 
     def test_every_key_is_compared(self):
         if self.absent:
-            self.skipTest('NOT COMPARED, no pinned engine in .deps: ' + ', '.join(sorted(self.absent)))
+            self.not_compared('no pinned engine in .deps: ' + ', '.join(sorted(self.absent)))
+
+    def test_no_line_waits_for_an_engine_that_is_here(self):
+        waiting = [name for name in self.data['kept'] if self.now.get(name)]
+        if not waiting:
+            return
+        since, command = self.data['since'], 'python -B -m tests.test_state_keys --write'
+        self.assertTrue(changed_since(since, waiting), f'this tree is the one of {since} and has the engine of {", ".join(waiting)}: {command}')
+        self.not_compared(f'the line is still the one before {since}: {", ".join(waiting)}. On the tree of {since}, with the engine in .deps: {command}')
+
+    def not_compared(self, reason: str):
+        """A skip said in every run: unittest gives a reason with -v only, and tools/run_tests.py repeats such a line in its summary."""
+        print('\nNOT COMPARED, ' + reason, file=sys.stderr)
+        self.skipTest('NOT COMPARED, ' + reason)
 
 
 class RecordTests(unittest.TestCase):
@@ -229,10 +255,29 @@ class RecordTests(unittest.TestCase):
         kept = recorded(self.FILE, {'md': 'A', 'megacd': None, 'cdi': 'C'}, '1.0.1')
         self.assertEqual((kept['keys'], kept['kept']), ({'md': 'A', 'megacd': 'b', 'cdi': 'C'}, ['megacd']))
         self.assertEqual([entry['machines'] for entry in kept['moves']], [['megacd']])      # its line is of the release before: still a declared move
-        filled = recorded(kept, {'md': 'other', 'megacd': 'B', 'cdi': 'C'}, '1.0.1')
-        self.assertEqual((filled['keys'], filled['kept'], filled['moves']), ({'md': 'A', 'megacd': 'B', 'cdi': 'C'}, [], []))
-        with self.assertRaises(ValueError):
-            recorded(filled, {'md': 'other', 'megacd': 'B', 'cdi': 'C'}, '1.0.1')
+        there = {'md': 'A', 'megacd': 'B', 'cdi': 'C'}
+        filled = recorded(kept, there, '1.0.1', lambda *_: [])
+        self.assertEqual((filled['keys'], filled['kept'], filled['moves']), (there, [], []))
+        with self.assertRaisesRegex(ValueError, 'release_stamps.py'):
+            recorded(filled, there, '1.0.1')
+        with self.assertRaisesRegex(ValueError, 'but for megacd: no pinned engine'):
+            recorded(kept, {**there, 'megacd': None}, '1.0.1')
+
+    def test_a_kept_line_is_filled_on_the_released_tree_only(self):
+        kept = recorded(self.FILE, {'md': 'A', 'megacd': None, 'cdi': 'C'}, '1.0.1')
+        later = {'md': 'A', 'megacd': 'moved again', 'cdi': 'C'}
+        with self.assertRaisesRegex(ValueError, r'not the tree of 1.0.1 \(megacd changed'):           # only its own key moved: its stamps say so
+            recorded(kept, later, '1.0.1', lambda release, names: list(names))
+        with self.assertRaisesRegex(ValueError, r'not the tree of 1.0.1 \(md changed'):
+            recorded(kept, {**later, 'md': 'other'}, '1.0.1', lambda *_: [])
+        with self.assertRaisesRegex(ValueError, r'not the tree of 1.0.1 \(cdi changed'):
+            recorded(kept, {**later, 'cdi': 'other'}, '1.0.1', lambda *_: [])
+
+    def test_the_stamps_tell_the_released_tree(self):
+        releases = {'1.0.1': {'megacd': {'game': 'g', 'host': 'h', 'build': 'b', 'rows': 'r'}, 's32x': {'game': 'g', 'host': 'h', 'build': 'b'}}}
+        stamps = {'megacd': {'game': 'g', 'host': 'h', 'build': 'b'}, 's32x': {'game': 'later', 'host': 'h', 'build': 'b'}, 'nes': {'game': 'g', 'host': 'h', 'build': 'b'}}
+        with patch.object(compatibility, 'load', return_value=releases), patch.object(compilation_inputs, 'role_stamps', stamps.get):
+            self.assertEqual(changed_since('1.0.1', ['megacd', 's32x', 'nes']), ['s32x', 'nes'])
 
     def test_a_removed_line_is_seen(self):
         now = {'md': 'A', 'megacd': None, 'cdi': 'C', 'cdi/more': 'D', 'later': 'E'}

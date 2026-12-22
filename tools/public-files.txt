@@ -205,9 +205,11 @@ gui/src/account_app.rs
 gui/src/app.rs
 gui/src/band.rs
 gui/src/band_motion.rs
+gui/src/bars.rs
 gui/src/board.rs
 gui/src/bridge.rs
 gui/src/columns.rs
+gui/src/copies.rs
 gui/src/cover_cache.rs
 gui/src/covers.rs
 gui/src/credits.rs
@@ -1710,6 +1712,7 @@ retrorecomp/pgo_guard.py
 retrorecomp/pinned_files.py
 retrorecomp/pinned_text.py
 retrorecomp/platforms.py
+retrorecomp/player_copies.py
 retrorecomp/player_gamepad.py
 retrorecomp/psx.py
 retrorecomp/psx_beetle.py
@@ -1874,6 +1877,7 @@ retrorecomp/timings.py
 retrorecomp/tls_roots.py
 retrorecomp/toolchain.py
 retrorecomp/ui_bridge.py
+retrorecomp/ui_bridge_copies.py
 retrorecomp/ui_bridge_earlier.py
 retrorecomp/ui_bridge_extras.py
 retrorecomp/ui_bridge_front_end.py
@@ -2329,6 +2333,7 @@ tests/test_pcecd_routes.py
 tests/test_peripherals.py
 tests/test_pinned_checkout_move.py
 tests/test_pinned_files.py
+tests/test_player_copies.py
 tests/test_player_gamepad.py
 tests/test_popup_menu.py
 tests/test_problem_reports.py
@@ -2441,6 +2446,7 @@ tests/test_state_checks.py
 tests/test_state_keys.py
 tests/test_status_lint.py
 tests/test_std_baseline.py
+tests/test_step_form_sites.py
 tests/test_stop_now.py
 tests/test_sys16.py
 tests/test_sys24.py

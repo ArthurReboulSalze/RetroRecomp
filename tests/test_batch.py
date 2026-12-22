@@ -719,7 +719,7 @@ class BatchTests(unittest.TestCase):
         self.assertNotIn(target, previous)
         self.assertEqual(target.read_bytes(), original)
 
-    def test_missing_reports_recover_embedded_rom_identity_and_retire_duplicate(self):
+    def test_missing_reports_recover_embedded_rom_identity(self):
         first, second = self.item('one', 1), self.item('two', 2)
         self.output.mkdir(parents=True)
         # Authored binary fixtures model the runtime's brand/identity strings.
@@ -742,8 +742,8 @@ class BatchTests(unittest.TestCase):
         self.assertEqual([Path(game['executable']).name for game in result['games']],
                          [names[second.sha256], names[first.sha256]])
         self.assertEqual(result['succeeded'], 2)
-        self.assertFalse(duplicate.exists())
-        self.assertEqual({p.name for p in exports(self.output)}, set(names.values()))
+        # no report names the third: it may be a copy the player pasted (player_copies), so it stays
+        self.assertEqual({p.name for p in exports(self.output)}, {*names.values(), duplicate.name})
 
     def test_embedded_hash_without_runtime_brand_does_not_claim_an_unknown_file(self):
         item = self.item('one', 1)

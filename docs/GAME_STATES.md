@@ -507,7 +507,9 @@ revisions and, for the Super Nintendo, the fingerprints of the `snes_*` modules.
   `xbr_checks.c`, `xbr_filter.h`, `xbr_sdl.h`; and for the Mega Drive `md_audio_loop.inc` and `md_audio_resample.inc` (29 files of 137
   for the Mega Drive, 27 of 108 for the Super Nintendo). They draw the menus and pictures, read the pad and options, and resample and
   queue the sound: none of them writes or reads part of a state, and none names a state symbol (`tests/test_legacy_compat.py` checks it).
-- **In the key (game role):** the other 108 Mega Drive and 81 Super Nintendo files, among them `console16_state.c`/`.h` (the format),
+- **Left out since 1.15.7:** the 22 self-test programs of the Mega Drive (`md_*_checks.c`), which no game is built from: declared in no stamp
+  (`stamp_exclusions.py`), so that a new case in one moves no key. The Super Nintendo's and `gun16_checks.c` are still in it.
+- **In the key (game role):** the other 108 Mega Drive and 81 Super Nintendo files of 1.7.5, among them `console16_state.c`/`.h` (the format),
   `md_backend.c`, `snes_backend.c` and every file of the machine they serialise (CPU, bus, VDP/PPU, sound chips, cartridge,
   `gun16.c`). A host file that ever writes or reads part of a state must stay in the key: change its role, or the test fails.
 - **The previous release:** the layout files, the layout versions, `console16_state.py` and the `snes_*` modules are byte for byte those

@@ -4,9 +4,10 @@
 //! chose (`Action::Sheet`).
 
 use crate::app::Action;
+use crate::bars::Bar;
 use crate::gfx::Rect;
 use crate::overlay::{Choice, Outcome};
-use crate::paint::{thumb, Look, Paint, State};
+use crate::paint::{Look, Paint, State};
 use std::time::{Duration, Instant};
 use winit::keyboard::{Key, NamedKey};
 
@@ -68,6 +69,8 @@ pub struct Sheet {
     pub rows: Vec<SheetRow>,
     /// The kind of each row (`level`), for a list grouped by headings; empty for a plain list.
     pub levels: Vec<u8>,
+    /// What a row says more while the pointer is on it (a file's whole path); empty for a list without.
+    pub tips: Vec<String>,
     /// Most rows shown at once before the list scrolls.
     pub most: usize,
     /// One row is chosen by a click (a double click presses the primary button).
@@ -80,7 +83,7 @@ pub struct Sheet {
     pub escape: Action,
     pub need: Need,
     pub focus: usize,
-    first: usize,
+    pub(crate) first: usize,
     shown: usize,
     hover: Option<Hit>,
     rows_rect: Rect,
@@ -90,7 +93,7 @@ pub struct Sheet {
     button_rects: Vec<Rect>,
     last_click: Option<(usize, Instant)>,
     /// The card as last drawn: a press outside it is Escape (Arthur, 15 December 2026, as Help and the credits).
-    frame: Rect,
+    pub(crate) frame: Rect,
 }
 
 const MOST_ROWS: usize = 8;
@@ -99,7 +102,7 @@ impl Sheet {
     pub fn new(title: String, message: String, rows: Vec<SheetRow>, buttons: Vec<Choice>, escape: Action) -> Sheet {
         let focus = buttons.iter().position(|choice| choice.primary).unwrap_or(0);
         Sheet {
-            title, message, headings: Vec::new(), rows, levels: Vec::new(), most: MOST_ROWS, pick: false, selected: None, notes: Vec::new(), check: None,
+            title, message, headings: Vec::new(), rows, levels: Vec::new(), tips: Vec::new(), most: MOST_ROWS, pick: false, selected: None, notes: Vec::new(), check: None,
             after: Vec::new(), buttons, escape, need: Need::Nothing, focus, first: 0, shown: 0, hover: None,
             rows_rect: Rect::default(), row_h: 1, bar: Rect::default(), check_rect: Rect::default(), button_rects: Vec::new(),
             last_click: None, frame: Rect::default(),
@@ -199,7 +202,7 @@ impl Sheet {
             let rect = Rect::new(rows_rect.x, rows_rect.y + slot as i32 * row_h, rows_rect.w, row_h);
             if selected == Some(index) {
                 p.c.fill(rect, pal.selected);
-            } else if hover == Some(Hit::Row(index)) && (self.pick || row.tick.is_some()) {
+            } else if hover == Some(Hit::Row(index)) && (self.pick || row.tick.is_some() || self.tips.len() > index) {
                 p.c.fill(rect, pal.hover);
             }
             let kind = self.levels.get(index).copied().unwrap_or(0);
@@ -307,10 +310,11 @@ impl Sheet {
     }
 
     /// The columns' widths: with headings, the first takes what the others leave (each as wide as its widest cell, at most a
-    /// third); without, the first takes all but the room of the row's note.
+    /// third); without, the first takes all but the room of the row's note (at most half of a plain list of two columns).
     fn cell_widths(&self, p: &mut Paint, room: i32) -> Vec<i32> {
         let columns = self.rows.iter().map(|row| row.cells.len()).max().unwrap_or(1).max(self.headings.len()).max(1);
         let small = p.ui(9.0);
+        let most = if columns == 2 && self.headings.is_empty() && self.levels.is_empty() { room / 2 } else { room / 3 };
         let mut widths = vec![0; columns];
         for column in 1..columns {
             let mut widest = self.headings.get(column).map_or(0, |caption| p.text.width(caption, small));
@@ -318,10 +322,15 @@ impl Sheet {
                 widest = widest.max(p.text.width(cell, small));
             }
             let mark = if self.levels.is_empty() { 0 } else { p.px(18.0) };
-            widths[column] = (widest + p.px(20.0) + mark).min(room / 3);
+            widths[column] = (widest + p.px(20.0) + mark).min(most);
         }
         widths[0] = room - widths[1..].iter().sum::<i32>();
         widths
+    }
+
+    /// Its scrollbar (bars.rs), None when every row shows.
+    pub fn bar(&self) -> Option<Bar> {
+        Bar::new(self.bar, self.first, self.shown, self.rows.len())
     }
 
     fn hit(&self, x: i32, y: i32) -> Option<Hit> {
@@ -348,6 +357,14 @@ impl Sheet {
         changed
     }
 
+    /// The word of the row under the pointer, if it has one.
+    pub fn tip(&self) -> Option<&str> {
+        match self.hover {
+            Some(Hit::Row(index)) => self.tips.get(index).map(String::as_str),
+            _ => None,
+        }
+    }
+
     pub fn wheel(&mut self, lines: i32) {
         let most = self.rows.len().saturating_sub(self.shown) as i32;
         self.first = (self.first as i32 - lines).clamp(0, most.max(0)) as usize;
@@ -359,15 +376,6 @@ impl Sheet {
             Some(Hit::Check) => {
                 if let Some((_, on, true)) = &mut self.check {
                     *on = !*on;
-                }
-                Outcome::Redraw
-            }
-            Some(Hit::Bar) => {
-                let (top, h) = thumb(self.bar, self.first as f32, self.shown as f32, self.rows.len() as f32);
-                if y < top {
-                    self.wheel(self.shown as i32);
-                } else if y >= top + h {
-                    self.wheel(-(self.shown as i32));
                 }
                 Outcome::Redraw
             }
@@ -388,7 +396,7 @@ impl Sheet {
                 Outcome::Redraw
             }
             None if !self.frame.is_empty() && !self.frame.contains(x, y) => Outcome::Act(self.escape.clone()),
-            None => Outcome::Nothing,
+            _ => Outcome::Nothing,
         }
     }
 
@@ -416,8 +424,18 @@ impl Sheet {
                 }
                 Outcome::Redraw
             }
+            // a list to read only: the keys scroll it
+            Key::Named(NamedKey::ArrowDown) if !self.pick => self.scroll(-1),
+            Key::Named(NamedKey::ArrowUp) if !self.pick => self.scroll(1),
+            Key::Named(NamedKey::PageDown) if !self.pick => self.scroll(-(self.shown as i32)),
+            Key::Named(NamedKey::PageUp) if !self.pick => self.scroll(self.shown as i32),
             _ => Outcome::Nothing,
         }
+    }
+
+    fn scroll(&mut self, lines: i32) -> Outcome {
+        self.wheel(lines);
+        Outcome::Redraw
     }
 }
 

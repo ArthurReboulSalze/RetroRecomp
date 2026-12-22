@@ -657,13 +657,23 @@ impl App {
         !self.ui.games.looking_up && !self.ui.options.cleaning && !self.ui.stopping && self.ui.scanning.is_none()
     }
 
-    fn reconvert(&mut self, keys: Vec<String>, level: Option<String>, skip_missing: bool) {
+    pub(crate) fn reconvert(&mut self, keys: Vec<String>, level: Option<String>, skip_missing: bool) {
         if keys.is_empty() || !self.can_reconvert() {
             return;
         }
+        if self.ui.converting {
+            self.reconvert_now(keys, level, skip_missing, None);        // joins the line: not asked about
+        } else {
+            self.ask_copies(crate::copies::Waiting::Games { keys, level, skip_missing });
+        }
+    }
+
+    /// These games go to the converter. `reply`: the answer to the question about the player's copies (copies.rs).
+    pub(crate) fn reconvert_now(&mut self, keys: Vec<String>, level: Option<String>, skip_missing: bool, reply: Option<crate::copies::Reply>) {
         self.ui.games.looking_up = true;
         self.ui.games.note = Some(self.ui.tr("rom_searching"));
-        let fields = obj([("keys", keys.into()), ("level", level.into()), ("skip_missing", skip_missing.into())]);
+        let [copies, remove] = crate::copies::reply_fields(reply);
+        let fields = obj([("keys", keys.into()), ("level", level.into()), ("skip_missing", skip_missing.into()), copies, remove]);
         self.games_request("reconvert", fields, GPending::Reconvert);
     }
 
@@ -902,6 +912,7 @@ impl App {
                 None => self.next_info(),
             },
             Action::Games(GAct::MetaSkip) => self.games_act(GAct::MetaSkip),
+            Action::Copies(remove) => self.copies_answered(remove),
             _ => {}
         }
     }

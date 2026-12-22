@@ -27,6 +27,7 @@ from .i18n import english_of
 from .path_profiles import STABLE_SHARED
 from .paths import data_directory
 from .platforms import target_id
+from .player_copies import Asked
 from .reconvert_run import ReconvertSide, reconvert_options
 from .systems import get_profile
 
@@ -435,16 +436,20 @@ class GamesServices(CoverApplier):
         threading.Thread(target=watch, daemon=True, name='retro-recomp-played').start()
         return {'started': True}
 
+    def output_folders(self):
+        """The folders nothing is deleted outside of: « Delete game » and the player's copies (player_copies)."""
+        from .ui_bridge import conversion_preferences
+        return [*default_roots(conversion_preferences(self.saved)), *map(Path, self.compiled_inventory.roots)]
+
     def op_delete_plan(self, keys):
         """« Delete game… »: what would go for each game (game_removal.plan), kept for `delete`; the titles refused."""
         from .game_removal import Newer, Refused, plan, share_out
-        from .ui_bridge import conversion_preferences
         games = self.chosen_games(keys)
         if self.games_running or self.line is not None:
             raise ValueError(self.tr('delete_game_busy'))
         if any(self.game_running(game) for game in games):
             raise ValueError(self.tr('delete_game_running'))
-        roots = [*default_roots(conversion_preferences(self.saved)), *map(Path, self.compiled_inventory.roots)]
+        roots = self.output_folders()
         plans, refused, newer = [], [], []
         leaving = {game.identity for game in games}
         for game in games:
@@ -555,12 +560,24 @@ class GamesServices(CoverApplier):
     def can_reconvert(self):
         return not self.looking_up and not self.cleaning and (self.line is None or self.joinable())
 
-    def op_reconvert(self, keys, level=None, skip_missing=False):
+    def op_reconvert(self, keys, level=None, skip_missing=False, copies=None, remove_copies=False):
         """Reconvert (or « Go further » at `level`): the ROMs found off the window's thread, then asked for by console
-        (lookup_ask) when some are missing; `skip_missing` (new paths) leaves those for later."""
+        (lookup_ask) when some are missing; `skip_missing` (new paths) leaves those for later. `copies`: the question asked
+        before (op_copies), `remove_copies`: it was answered « Remove them »."""
+        asked, started = self.copies_answered(copies, remove_copies), False
+        try:
+            started = self.start_lookup(keys, level, skip_missing, asked)
+            return {'started': started}
+        finally:
+            if not started:
+                asked.rest(self.log)
+
+    def start_lookup(self, keys, level, skip_missing, asked):
+        """The ROMs of these games searched on a thread of their own; whether it began. `asked` is then the lookup's,
+        kept in its own state: one that was cancelled finds another in its place, or none, and stops there."""
         games = self.chosen_games(keys)
         if not games or not self.can_reconvert():
-            return {'started': False}
+            return False
         if any(game.target and game.target != target_id() for game in games):
             raise ValueError(self.tr('game_other_platform'))
         from .ui_bridge import conversion_preferences
@@ -570,25 +587,28 @@ class GamesServices(CoverApplier):
                    for item in self.items.values() if item.system and item.sha256)]
         with self.originals_lock:                   # an original asked for by a failed reconversion (next_original) may take the lookup first
             if self.looking_up:
-                return {'started': False}
+                return False
             self.looking_up = True
-        self.lookup_cancel.clear()
+            cancel = self.lookup_cancel = threading.Event()         # its own: a cancelled one may still be reading
+            state = self.lookup = {'pairs': [], 'level': level, 'asked': {}, 'asking': None, 'copies': asked}
 
         def worker():
             from .rom_sources import RomSources
             try:
-                pairs = RomSources().resolve(games, options, known=known, cancel=self.lookup_cancel)
+                pairs = RomSources().resolve(games, options, known=known, cancel=cancel)
             except Exception:
                 pairs = [(game, None) for game in games]
+            if self.lookup is not state:
+                return
             pairs = self.take_back_from_exports(pairs)
             if skip_missing:
                 pairs = [(game, source) for game, source in pairs if source is not None]
-            self.lookup = {'pairs': list(pairs), 'level': level, 'asked': {}, 'asking': None}
-            self.locate_missing()
-        self.lookup_thread(worker)
-        return {'started': True}
+            state['pairs'] = list(pairs)
+            self.locate_missing(state)
+        self.lookup_thread(worker, state)
+        return True
 
-    def lookup_thread(self, work):
+    def lookup_thread(self, work, state):
         """A step of the lookup, off the window's thread. Whatever happens in it the lookup ends: the window would wait for
         ever and refuse every reconversion."""
         def guarded():
@@ -596,7 +616,7 @@ class GamesServices(CoverApplier):
                 work()
             except Exception as exc:
                 self.log(str(exc))
-                self.end_lookup(False)
+                self.end_lookup(False, state)
         threading.Thread(target=guarded, daemon=True, name='retro-recomp-lookup').start()
 
     def take_back_from_exports(self, pairs):
@@ -628,13 +648,14 @@ class GamesServices(CoverApplier):
         mapped = mapped_folders(self.saved, system)
         return str(mapped[0]) if mapped else ''
 
-    def locate_missing(self):
+    def locate_missing(self, state):
         """The ROMs still missing (gui_collection.locate_missing): the folder of each console's ROMs is asked for, at most
         twice per console (the second time with the choice to skip them); then the reconversion starts with what was
-        found, the games skipped logged."""
-        state = self.lookup
-        if state is None or self.lookup_cancel.is_set():
-            return self.end_lookup(False)
+        found, the games skipped logged. `state`: the lookup's own; nothing is done for one that is over."""
+        if self.lookup is not state:
+            return None
+        if self.lookup_cancel.is_set():
+            return self.end_lookup(False, state)
         missing = {}
         for game, source in state['pairs']:
             if source is None:
@@ -654,11 +675,18 @@ class GamesServices(CoverApplier):
                 self.log_tr('rom_skipped', title=game.title)
         started = False
         if chosen:
-            started = self.begin_reconvert(chosen, state['level'])
-        return self.end_lookup(started)
+            started = self.begin_reconvert(chosen, state['level'], state.get('copies'))
+        return self.end_lookup(started, state)
 
-    def end_lookup(self, started):
-        self.lookup, self.looking_up = None, False
+    def end_lookup(self, started, state):
+        """The end of the lookup `state`, once: the next one may begin."""
+        with self.originals_lock:
+            if self.lookup is not state:
+                return
+            self.lookup, self.looking_up = None, False
+        asked = (state or {}).get('copies')
+        if asked is not None:
+            asked.rest(self.log)            # a game whose ROM was not found, a lookup that was cancelled
         self.channel.event('lookup_end', started=bool(started))
         self.start_deferred()
         self.next_original()
@@ -669,8 +697,9 @@ class GamesServices(CoverApplier):
         with LINE_LOCK:
             if self.deferred_reconversions and not self.looking_up:
                 waiting, self.deferred_reconversions = self.deferred_reconversions, []
-                for chosen, level in waiting:
-                    self.begin_reconvert(chosen, level)
+                for chosen, level, asked in waiting:
+                    self.begin_reconvert(chosen, level, asked)
+                    asked.rest(self.log)
 
     def ask_original(self, game, sentence):
         """A reconversion from the game's export failed (reconvert_run): its original's folder is asked for at once, with the reason, by the
@@ -685,9 +714,9 @@ class GamesServices(CoverApplier):
                 return
             game, sentence = self.originals_asked.pop(0)
             self.looking_up = True
-            self.lookup_cancel.clear()
-            self.lookup = {'pairs': [(game, None)], 'level': None, 'asked': {}, 'asking': None, 'reason': sentence}
-        self.lookup_thread(self.locate_missing)
+            self.lookup_cancel = threading.Event()
+            state = self.lookup = {'pairs': [(game, None)], 'level': None, 'asked': {}, 'asking': None, 'reason': sentence}
+        self.lookup_thread(lambda: self.locate_missing(state), state)
 
     def op_lookup_answer(self, folder=None, skip=False):
         """The answer to lookup_ask: a folder to search, or (skip) the console's games left out; neither cancels."""
@@ -697,11 +726,12 @@ class GamesServices(CoverApplier):
         system, state['asking'] = state['asking'], None
         if skip:
             state['asked'][system] = 2
-            self.lookup_thread(self.locate_missing)
+            self.lookup_thread(lambda: self.locate_missing(state), state)
             return {}
+        cancel = self.lookup_cancel
         if not folder:
-            self.lookup_cancel.set()
-            self.end_lookup(False)
+            cancel.set()
+            self.end_lookup(False, state)
             return {}
         state['asked'][system] = state['asked'].get(system, 0) + 1
         games = [game for game, source in state['pairs'] if source is None and game.system == system]
@@ -709,7 +739,7 @@ class GamesServices(CoverApplier):
         def worker():
             from .rom_sources import RomSources
             try:
-                found = RomSources().resolve(games, {'rom_paths': {system: str(folder)}}, cancel=self.lookup_cancel)
+                found = RomSources().resolve(games, {'rom_paths': {system: str(folder)}}, cancel=cancel)
             except Exception:
                 found = [(game, None) for game in games]
             sources = {id(game): source for game, source in found if source is not None}
@@ -720,27 +750,34 @@ class GamesServices(CoverApplier):
                 self.set_preferences({'rom_paths': paths})
             self.log_tr('rom_folder_found', console=get_profile(system).name, found=len(sources), total=len(found),
                              folder=str(folder))
-            self.locate_missing()
-        self.lookup_thread(worker)
+            self.locate_missing(state)
+        self.lookup_thread(worker, state)
         return {}
 
     def op_lookup_cancel(self):
-        if self.lookup is not None:
+        state = self.lookup
+        if state is not None:
             self.lookup_cancel.set()
-            self.end_lookup(False)
+            self.end_lookup(False, state)
         return {}
 
-    def begin_reconvert(self, chosen, level=None):
+    def begin_reconvert(self, chosen, level=None, asked=None):
         """Reconvert (game, source) pairs: one task per game on the line; a new line when none runs. False when nothing
-        was handed (the line was closing, or Options removes folders: kept for the end of that; stopped, or the window closed: refused)."""
+        was handed (the line was closing, or Options removes folders: kept for the end of that; stopped, or the window closed: refused).
+        `asked`: the copies the card showed (player_copies.Asked), emptied by whoever keeps them."""
         with LINE_LOCK:
-            return not getattr(self, 'closing', False) and self._begin_reconvert(chosen, level)
+            return not getattr(self, 'closing', False) and self._begin_reconvert(chosen, level, asked or Asked())
 
-    def _begin_reconvert(self, chosen, level):
+    def defer_reconvert(self, chosen, level, asked):
+        kept = Asked()
+        kept.take(asked)
+        self.deferred_reconversions.append((chosen, level, kept))
+        return False
+
+    def _begin_reconvert(self, chosen, level, asked):
         """begin_reconvert, LINE_LOCK held."""
         if self.cleaning:                   # a lookup that ends then: no line converts over the folders being removed
-            self.deferred_reconversions.append((chosen, level))
-            return False
+            return self.defer_reconvert(chosen, level, asked)
         from .ui_bridge import conversion_preferences
         preferences = conversion_preferences(self.saved)
         options, use_shared, per_console = reconvert_options(preferences, level)
@@ -749,16 +786,15 @@ class GamesServices(CoverApplier):
             if self.cancel.is_set():
                 self.log_tr('queue_closed')
                 return False
-            self.deferred_reconversions.append((chosen, level))
-            return False
+            return self.defer_reconvert(chosen, level, asked)
         if line is not None:
             side = line.reconvert_side or ReconvertSide(self, line)
 
             def taken():
                 line.reconvert_side = side
+                side.copies.take(asked)
             if not line.add_tasks(side.tasks(chosen, options, line.jobs, line.per_console, use_shared), taken):
-                self.deferred_reconversions.append((chosen, level))
-                return False
+                return self.defer_reconvert(chosen, level, asked)
             self.log_tr('queue_joined', count=len(chosen))
             self.counts()
             return True
@@ -768,6 +804,7 @@ class GamesServices(CoverApplier):
             side = line.reconvert_side = ReconvertSide(self, line)
             line.add_tasks(side.tasks(chosen, options, line.jobs, line.per_console, use_shared))
             self.start_line(line)
+            side.copies.take(asked)          # its thread waits for LINE_LOCK before it runs anything
         except BaseException:
             self.close_line()               # nothing of it runs: tasks start from the line's own thread
             raise

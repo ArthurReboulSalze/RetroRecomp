@@ -35,6 +35,8 @@ pub enum UserEvent {
 #[derive(Clone, Debug)]
 pub enum Action {
     None,
+    /// The player's copies of the games about to be converted: remove them (true) or keep them (copies.rs).
+    Copies(bool),
     Btn(Btn),
     SystemPicked(usize),
     LanguagePicked(usize),
@@ -132,6 +134,8 @@ pub(crate) enum Drag {
     OptionSlider(usize, usize),
     GamesThumb(i32),
     BoardThumb(i32),
+    /// The bar of a card or of the multiplayer window, and how far under its thumb's top it is held (bars.rs).
+    Bar(crate::bars::Whose, i32),
     WallThumb(i32),
     /// The front-end's covers or its strip of consoles, held and dragged (wall_app.rs).
     WallGrab(crate::wall_app::Grab),
@@ -816,6 +820,9 @@ pub struct App {
     /// move: not a write at every step of a drag).
     pub(crate) geometry_kept: Option<crate::local::Geometry>,
     pub(crate) geometry_due: Option<Instant>,
+    /// The requests made, for the tests (they have no converter).
+    #[cfg(test)]
+    pub(crate) sent: Vec<(String, Json)>,
 }
 
 /// The first number of the requests local.rs answers.
@@ -889,6 +896,8 @@ impl App {
             roms_dir: String::new(), home_dir: String::new(), native: Default::default(), exit_now: false, boxart_dir: String::new(), cover_patterns: Vec::new(), lookup_words: None,
             last_click: None, close_deadline: None, wall_decoder: None, root: root.clone(), local_next: LOCAL_REQUESTS, early: false,
             front_end_at_start: None, window_normal: None, geometry_kept: None, geometry_due: None,
+            #[cfg(test)]
+            sent: Vec::new(),
         };
         match Text::load(&app.assets, false) {
             Ok(text) => app.text = Some(text),
@@ -909,6 +918,8 @@ impl App {
     }
 
     pub(crate) fn request(&mut self, op: &str, fields: Json, pending: Pending) {
+        #[cfg(test)]
+        self.sent.push((op.to_string(), fields.clone()));
         if crate::local::serves(op) {
             // answered here, on a thread (a clipboard tool may take a moment), through the same path as the bridge's answers
             let number = self.local_next;
@@ -1515,8 +1526,10 @@ impl App {
                     Action::OpenRomFolder => row.path.clone(),
                     _ => row.result.get("executable").str().to_string(),
                 });
-                if let Some(folder) = row.as_deref().and_then(|file| std::path::Path::new(file).parent()) {
-                    crate::local::open_folder(folder);
+                match row.as_deref().map(std::path::Path::new) {
+                    Some(file) if matches!(action, Action::OpenRomFolder) => crate::local::show_file(file),
+                    Some(file) => file.parent().into_iter().for_each(crate::local::open_folder),
+                    None => {}
                 }
             }
             Action::OpenConversionLog => {
@@ -1600,6 +1613,7 @@ impl App {
             Action::Account(act) => self.account_act(act),
             Action::Wall(act) => self.wall_act(act),
             Action::Mp(act) => self.mp_act(act),
+            Action::Copies(_) => self.sheet_answer(action, crate::sheet::Answer::default()),      // Escape, a click beside the card
             Action::Extra(act) => self.extra_act(act),
             Action::ToolsInstall(keys, missing) => self.tools_install(keys, missing),
         }
@@ -1621,6 +1635,16 @@ impl App {
         if new_line && !self.tools_before(&keys) {
             return;
         }
+        if new_line {
+            self.ask_copies(crate::copies::Waiting::Queue { keys, all });      // then convert_now
+        } else if new_request || !self.ui.stopping {
+            self.convert_now(keys, all, None);
+        }
+    }
+
+    /// These rows go to the converter. `reply`: the answer to the question about the player's copies (copies.rs).
+    pub(crate) fn convert_now(&mut self, keys: Vec<String>, all: bool, reply: Option<crate::copies::Reply>) {
+        let new_line = !self.ui.converting;
         let mut before = Vec::new();
         if new_line {
             // the rows wait at once: the line's first events can come before the answer
@@ -1634,11 +1658,10 @@ impl App {
             self.ui.counts = (0, 0, keys.len());
             self.ui.log.clear();
             self.ui.set_status("starting", vec![("count", keys.len().into())]);
-        } else if !new_request && self.ui.stopping {
-            return;
         }
         let pending = Pending::Convert { before, new_line, keys: keys.clone() };
-        self.request("convert", obj([("keys", keys.into()), ("new_only", Json::Bool(all && !new_line))]), pending);
+        let [copies, remove] = crate::copies::reply_fields(reply);
+        self.request("convert", obj([("keys", keys.into()), ("new_only", Json::Bool(all && !new_line)), copies, remove]), pending);
     }
 
     pub(crate) fn reload_queue(&mut self) {
@@ -1805,7 +1828,7 @@ impl App {
 
     // --- the pointer ------------------------------------------------------------------------------------------------------
 
-    fn pointer_moved(&mut self, x: i32, y: i32) {
+    pub(crate) fn pointer_moved(&mut self, x: i32, y: i32) {
         self.mouse = (x, y);
         if let Some(Drag::Grip(held)) = self.drag {
             self.drag = Some(Drag::Grip(self.grip_moved(held, x, y)));
@@ -1850,6 +1873,10 @@ impl App {
                     let grab = *grab;
                     self.games_thumb(grab, y);
                 }
+                Drag::Bar(whose, grab) => {
+                    let (whose, grab) = (*whose, *grab);
+                    self.bar_moved(whose, grab);
+                }
                 Drag::BoardThumb(grab) => {
                     let grab = *grab;
                     if let Some(board) = &mut self.ui.board {
@@ -1892,7 +1919,11 @@ impl App {
                 }
                 Overlay::Dialog(dialog) => dialog.hover(x, y),
                 Overlay::Picker(picker) => picker.hover(x, y),
-                Overlay::Sheet(sheet) => sheet.hover(x, y),
+                Overlay::Sheet(sheet) => {
+                    let changed = sheet.hover(x, y);
+                    list_tip = Some(sheet.tip().map(str::to_string));
+                    changed
+                }
                 Overlay::Prompt(card) => {
                     let changed = card.hover(x, y);
                     if let Some(window) = &self.window {
@@ -2013,6 +2044,10 @@ impl App {
         let (x, y) = self.mouse;
         self.ui.tooltip = None;
         self.hover_since = None;
+        if button == MouseButton::Left && self.card_bar_pressed() {
+            self.redraw();
+            return;
+        }
         if let Some(overlay) = &mut self.ui.overlay {
             let outcome = match (overlay, button) {
                 (Overlay::Menu(menu), MouseButton::Left) => menu.click(x, y),
@@ -3068,6 +3103,7 @@ impl App {
             }
             self.redraw();
         }
+        self.copies_go_on();
         match self.next_wake() {
             Some(at) => event_loop.set_control_flow(ControlFlow::WaitUntil(at)),
             None => event_loop.set_control_flow(ControlFlow::Wait),
