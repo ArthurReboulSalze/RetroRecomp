@@ -282,7 +282,7 @@ class Reconversion(unittest.TestCase):
         item = BatchItem(source, 'Example', system='sms', sha256=identity)
         lock, at_once, most, seen = threading.Lock(), [], [], []
 
-        def convert(*args):
+        def convert(*args, **_):
             with lock:
                 at_once.append(1)
                 most.append(len(at_once))

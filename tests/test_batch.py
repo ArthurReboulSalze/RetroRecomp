@@ -640,14 +640,25 @@ class BatchTests(unittest.TestCase):
         self.assertFalse(legacy.exists())
         self.assertFalse((self.output / 'datas/previous-executables').exists())
 
-    def test_renamed_game_replaces_its_previous_export_without_keeping_copies(self):
+    def test_renamed_game_keeps_its_previous_export_unless_the_player_said_remove(self):
+        # Up to 1.15.6 it was removed without a word. Its name is none the converter gives this title: it may be the player's.
+        from retrorecomp.player_copies import place
         item = self.item('one', 1)
-        with patch('retrorecomp.systems.master_system.MasterSystemProfile.convert', side_effect=self.compiler):
+        old, new = 'Same title' + EXT, 'New game title' + EXT
+
+        def marked(path, **options):            # a real export names its ROM: the copy is checked by it before it goes
+            exe = self.compiler(path, **options)
+            exe.write_bytes(NATIVE_MAGIC + b'[Retro-Recomp]\0' + item.sha256.encode() + b'\0')
+            report = exe.with_name('conversion-report.json')
+            report.write_text(json.dumps({**json.loads(report.read_text()), 'system': {'id': 'sms'}}))
+            return exe
+        with patch('retrorecomp.systems.master_system.MasterSystemProfile.convert', side_effect=marked):
             convert_batch([item], self.games_root, emit=lambda text: None)
             item.title = 'New game title'
-            result = convert_batch([item], self.games_root, emit=lambda text: None)
-        self.assertEqual(result['succeeded'], 1)
-        self.assertEqual({p.name for p in exports(self.output)}, {('New game title' + EXT)})
+            for remove, left in (((), {old, new}), ({place(self.output / old)}, {new})):
+                result = convert_batch([item], self.games_root, force=True, remove_copies=remove, emit=lambda text: None)
+                self.assertEqual(result['succeeded'], 1)
+                self.assertEqual({p.name for p in exports(self.output)}, left)
         self.assertFalse((self.output / 'datas/previous-executables').exists())
 
     def test_old_revision_report_cannot_claim_current_branded_export_or_source_name(self):

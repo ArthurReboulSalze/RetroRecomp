@@ -288,7 +288,7 @@ tests/test_leaderboard.py
 retrorecomp/time_estimates.py assets/conversion-times.json tools/conversion_times.py tests/test_time_estimates.py
 retrorecomp/firmware_search.py tests/test_firmware_search.py
 retrorecomp/firmware_held.py tests/test_firmware_held.py
-retrorecomp/rom_folder_map.py retrorecomp/ui_bridge_roms.py retrorecomp/ui_bridge_earlier.py retrorecomp/earlier_exports.py tests/test_earlier_exports.py retrorecomp/firmware_store.py assets/rom-folders.json tests/test_rom_folders.py
+retrorecomp/rom_folder_map.py retrorecomp/ui_bridge_roms.py retrorecomp/ui_bridge_earlier.py retrorecomp/earlier_exports.py tests/test_earlier_exports.py retrorecomp/player_copies.py retrorecomp/ui_bridge_copies.py tests/test_player_copies.py retrorecomp/firmware_store.py assets/rom-folders.json tests/test_rom_folders.py
 retrorecomp/bios_tree.py tests/test_bios_tree.py
 tests/test_gui_covers.py
 retrorecomp/front_end.py retrorecomp/front_end_common.py tests/test_front_end.py

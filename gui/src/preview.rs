@@ -639,7 +639,7 @@ fn preview() {
                              if index % 2 == 0 { "Master System" } else { "Mega Drive" }),
             }).collect();
             ui.converting = false;
-            let mut sheet = crate::copies::sheet(&copies, Action::None, Action::None);
+            let mut sheet = crate::copies::sheet(&ui, &copies);
             // the pointer on the second row (three copies): its whole path. The card is drawn once to know where its rows are
             if name == "copies-3" {
                 let mut pixels = vec![0u32; (width * height) as usize];

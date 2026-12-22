@@ -45,6 +45,7 @@ from .ui_bridge_nearby import NearbyServices
 from .ui_bridge_online import OnlineServices
 from .ui_bridge_options import OptionsServices
 from .ui_bridge_roms import RomFolderServices
+from .ui_bridge_copies import CopiesServices
 from .ui_bridge_earlier import EarlierServices
 
 PROTOCOL = 1
@@ -496,7 +497,7 @@ class EnglishView:
 
 
 class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServices, FrontEndServices, MultiplayerServices,
-             NearbyServices, ExtrasServices, RomFolderServices, EarlierServices):
+             NearbyServices, ExtrasServices, RomFolderServices, EarlierServices, CopiesServices):
     """The converter's side of the Rust interface: the queue's items by key, the preferences, and the running line."""
 
     # set in __init__; here too for a bridge a test builds without it (always replaced, never changed in place)
@@ -1210,9 +1211,11 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
         return {'options': options, 'output': output, 'per_console': per_console, 'jobs': shared_jobs,
                 'use_shared': use_shared, 'pad_light': pad_light_choice(self.saved)}
 
-    def op_convert(self, keys, new_only=False):
+    def op_convert(self, keys, new_only=False, remove_copies=None):
         """Convert these rows (the window's order): a new line, or the rows join the running one. `new_only` (« Convert all »
-        during a run): a running line takes only the rows it does not hold yet, or that failed in it."""
+        during a run): a running line takes only the rows it does not hold yet, or that failed in it. `remove_copies`: the question
+        (op_copies) answered « Remove them »."""
+        remove = self.copies_to_remove(remove_copies)
         keys = [key for key in dict.fromkeys(keys) if key in self.items]
         if not keys:
             raise ValueError(self.tr('need_rom'))
@@ -1223,7 +1226,7 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
                 if new_only:
                     again = {key for key, result in self.results.items() if result.get('status') in ('error', 'stopped')}
                     keys = [key for key in keys if key not in self.active or key in again]
-                joined = self.join(keys)
+                joined = self.join(keys, remove)
                 return {'joined': len(joined), 'keys': joined}
             settings = self.settings(keys)
             line = self.open_line(settings['jobs'], settings['per_console'])
@@ -1235,7 +1238,7 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
                 self.close_line()           # nothing of it runs yet
                 raise
             # Last: the first unit converts from here on, so the thread that ends the line is there already. It waits for LINE_LOCK.
-            self.hand(line, keys, first=True)
+            self.hand(line, keys, first=True, remove=remove)
             return {'joined': len(keys)}
 
     def start_line(self, line):
@@ -1281,8 +1284,9 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
         line.on_row_event = side.event
         line.convert_unit = side.convert_unit
 
-    def hand(self, line, keys, first=False):
+    def hand(self, line, keys, first=False, remove=None):
         side = line.batch_side
+        side.remove_copies.update(remove or {})
         side.add(keys)
 
         def taken(start, count):            # before any unit can start: a row's first event finds its key
@@ -1297,7 +1301,7 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
         self.counts()
         return start
 
-    def join(self, keys):
+    def join(self, keys, remove=None):
         line = self.line
         if line is None or self.cancel.is_set() or not line.accepting():
             return []
@@ -1310,7 +1314,7 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
         else:
             check_firmware([self.items[key] for key in keys], line.batch_side.settings['options'], self.language, self.tr, note=self.log,
                            log_tr=self.tr_en)
-        if self.hand(line, keys) is None:
+        if self.hand(line, keys, remove=remove) is None:
             return []
         if getattr(self, 'batch_started', None) is not None:      # the run's usual time now covers these rows too
             self.batch_estimate = self.rows_estimate([key for key in dict.fromkeys(self.active) if key in self.items], first_use=False)

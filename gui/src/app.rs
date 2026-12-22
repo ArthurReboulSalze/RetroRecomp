@@ -35,6 +35,8 @@ pub enum UserEvent {
 #[derive(Clone, Debug)]
 pub enum Action {
     None,
+    /// The player's copies of the games about to be converted: remove them (true) or keep them (copies.rs).
+    Copies(bool),
     Btn(Btn),
     SystemPicked(usize),
     LanguagePicked(usize),
@@ -1600,6 +1602,7 @@ impl App {
             Action::Account(act) => self.account_act(act),
             Action::Wall(act) => self.wall_act(act),
             Action::Mp(act) => self.mp_act(act),
+            Action::Copies(remove) => self.copies_answered(remove),
             Action::Extra(act) => self.extra_act(act),
             Action::ToolsInstall(keys, missing) => self.tools_install(keys, missing),
         }
@@ -1621,6 +1624,16 @@ impl App {
         if new_line && !self.tools_before(&keys) {
             return;
         }
+        if new_line {
+            self.ask_copies(crate::copies::Waiting::Queue { keys, all });      // then convert_now
+        } else if new_request || !self.ui.stopping {
+            self.convert_now(keys, all, None);
+        }
+    }
+
+    /// These rows go to the converter. `remove_copies`: the question about the player's copies, answered « Remove them ».
+    pub(crate) fn convert_now(&mut self, keys: Vec<String>, all: bool, remove_copies: Option<f64>) {
+        let new_line = !self.ui.converting;
         let mut before = Vec::new();
         if new_line {
             // the rows wait at once: the line's first events can come before the answer
@@ -1634,11 +1647,9 @@ impl App {
             self.ui.counts = (0, 0, keys.len());
             self.ui.log.clear();
             self.ui.set_status("starting", vec![("count", keys.len().into())]);
-        } else if !new_request && self.ui.stopping {
-            return;
         }
         let pending = Pending::Convert { before, new_line, keys: keys.clone() };
-        self.request("convert", obj([("keys", keys.into()), ("new_only", Json::Bool(all && !new_line))]), pending);
+        self.request("convert", obj([("keys", keys.into()), ("new_only", Json::Bool(all && !new_line)), ("remove_copies", remove_copies.into())]), pending);
     }
 
     pub(crate) fn reload_queue(&mut self) {

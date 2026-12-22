@@ -7,7 +7,7 @@ from pathlib import Path
 import threading
 
 from .batch import identify
-from . import recovered, rom_from_export, take_back_marks
+from . import player_copies, recovered, rom_from_export, take_back_marks
 from .i18n import SaidError, english_of
 from .systems import get_profile
 
@@ -111,9 +111,21 @@ class ReconvertSide:
         self.errors, self.results, self.shared = [], [], {}
         self.lock = threading.Lock()
 
-    def tasks(self, chosen, options, jobs, per_console, use_shared):
-        """(console, keys, work) for the line: one cartridge never converts twice at once (its identity is the key)."""
-        window = self.window
+    def tasks(self, chosen, options, jobs, per_console, use_shared, remove=None):
+        """(console, keys, work) for the line: one cartridge never converts twice at once (its identity is the key). `remove`: the
+        player's copies to remove once their game is reconverted (player_copies.place), as the player answered."""
+        window, remove = self.window, remove or {}
+        copies, copies_once = {}, threading.Lock()
+
+        def copies_of(game):
+            """The player's copies beside this game's exe: those the library lists, and those the question found."""
+            with copies_once:
+                if not copies:
+                    from .player_copies import beside
+                    copies.update(beside([game for game, _ in chosen], window.compiled_inventory.snapshot(), read=False)[0])
+            listed = [copy['path'] for copy in copies.get(game.key, ())]
+            asked = [copy['path'] for copy in remove.values() if copy.get('game') == game.key]
+            return list({player_copies.place(path): path for path in [*listed, *asked]}.values())
         prepared, once = {}, threading.Lock()
 
         def shared_paths():
@@ -258,7 +270,8 @@ class ReconvertSide:
             try:
                 result = _convert_in_budget(games_at_once,0,item,len(chosen),get_profile(item.system),target.parent,
                     folder,target,[],lambda text:window.messages.put(('log',text)),
-                    {**(options if firmware_options is None else firmware_options),'gb_parallel_games':games_at_once,'ng_parallel_games':games_at_once,'shared_paths':shared})
+                    {**(options if firmware_options is None else firmware_options),'gb_parallel_games':games_at_once,'ng_parallel_games':games_at_once,'shared_paths':shared},
+                    copies=copies_of(game), remove=remove, in_use=getattr(window, 'earlier_in_use', None))
             finally:
                 if scratch:             # published or not, no report keeps the scratch copy as the player's source
                     keep_original_source(folder/'conversion-report.json', kept_source, report.get('rom'), scratch=scratch)
@@ -271,6 +284,7 @@ class ReconvertSide:
                 retire_rebuilt(game, Path(result['report']))
                 game = game_from_report(Path(result['report']),target.parent,source=kept_source)
                 window.compiled_inventory.remember(refresh(game,{}))
+                player_copies.forget(window.compiled_inventory, result)
                 window.note_conversion(result, game)
                 if window.saved.get('write_gamelist', True) is not False:
                     window.write_gamelists([game])
