@@ -2265,6 +2265,7 @@ tests/test_n64_native.py
 tests/test_n64_profile.py
 tests/test_n64_sticks.py
 tests/test_native_dialog.py
+tests/test_native_portability.py
 tests/test_needs_original.py
 tests/test_neogeo.py
 tests/test_neogeo_converter.py
