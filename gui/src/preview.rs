@@ -68,6 +68,10 @@ fn motion() {
     if let Ok(theme) = std::env::var("RETRO_RECOMP_PREVIEW_THEME") {
         ui.pal = crate::theme::Palette::named(&theme);
     }
+    // RETRO_RECOMP_CABINET=0, 1 or 2: the play of the Front-end's cabinet
+    if let Some(which) = std::env::var("RETRO_RECOMP_CABINET").ok().and_then(|which| which.parse().ok()) {
+        crate::band::CABINET_PLAY.store(which, std::sync::atomic::Ordering::Relaxed);
+    }
     let (mut text, mut icons, s) = (Text::load(&root.join("assets"), false).unwrap(), Icons::default(), Scale(scale));
     let (width, height) = ((1120.0 * scale) as i32, (83.0 * scale) as i32);
     let start = Instant::now();
