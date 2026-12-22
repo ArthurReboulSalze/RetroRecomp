@@ -1892,7 +1892,11 @@ impl App {
                 }
                 Overlay::Dialog(dialog) => dialog.hover(x, y),
                 Overlay::Picker(picker) => picker.hover(x, y),
-                Overlay::Sheet(sheet) => sheet.hover(x, y),
+                Overlay::Sheet(sheet) => {
+                    let changed = sheet.hover(x, y);
+                    list_tip = Some(sheet.tip().map(str::to_string));
+                    changed
+                }
                 Overlay::Prompt(card) => {
                     let changed = card.hover(x, y);
                     if let Some(window) = &self.window {

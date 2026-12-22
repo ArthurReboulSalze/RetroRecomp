@@ -269,7 +269,8 @@ fn preview() {
              ("tile-tip", 1120, 940, 1.0, false), ("games-tip", 1120, 940, 1.0, false), ("welcome-arthur", 1113, 932, 1.0, true),
              ("firmware", 1120, 940, 1.0, false), ("firmware-least", 1060, 530, 1.0, false), ("firmware-end", 1120, 940, 1.0, false), ("tips-off", 1120, 940, 1.0, false), ("corners-square", 1120, 940, 1.0, false), ("options-pill", 1120, 940, 1.0, false), ("corners-pill", 1120, 940, 1.0, false), ("update-choice", 1060, 530, 1.0, false), ("update-base", 1060, 530, 1.0, false), ("update-notes", 1060, 530, 1.0, false),
              ("earlier-menu", 1120, 940, 1.0, false), ("earlier-notice", 1120, 940, 1.0, false), ("earlier-final", 1120, 940, 1.0, false),
-             ("earlier-least", 1060, 530, 1.0, false)];
+             ("earlier-least", 1060, 530, 1.0, false), ("copies-1", 1120, 940, 1.0, false), ("copies-3", 1120, 940, 1.0, false),
+             ("copies-40", 1120, 940, 1.0, false), ("copies-least", 1060, 530, 1.0, false)];
     if language != "en" && std::env::var("RETRO_RECOMP_PREVIEW_ONLY").is_err() {
         shots.retain(|shot| matches!(shot.0, "design" | "least" | "options" | "options-least" | "games" | "games-least" | "compiled-prompt" | "signed" | "signed-least" | "signed-bare" | "signed-long" | "signed-wide" | "signed-play" | "board"
                                           | "wall" | "wall-least" | "wall-icons" | "tile-tip" | "games-tip" | "welcome-arthur" | "wall-quit" | "wall-deck"
@@ -290,6 +291,7 @@ fn preview() {
     games(&mut ui, &root);
     let answer = options_answer(&root, &language);
     for (name, width, height, scale, empty) in shots {
+        let mut tip = None;
         if empty {
             ui.queue.rows.clear();
             ui.converting = false;
@@ -625,6 +627,30 @@ fn preview() {
                 ui.overlay = Some(Overlay::Dialog(crate::earlier::earlier_dialog(&ui, vec!["p0".into()], &names, trash)));
             }
         }
+        if let Some(which) = name.strip_prefix("copies-") {
+            // the player's own copies of games about to be converted again (copies.rs)
+            let named = [("Sonic the Hedgehog (PAL).exe", "Mega Drive"), ("Sonic the Hedgehog - Copy.exe", "Mega Drive"), ("Wonder Boy for Tom.exe", "Master System")];
+            let games = ["Alex Kidd in Miracle World", "Columns", "Fantasy Zone", "Golden Axe", "Out Run", "Phantasy Star", "Shinobi", "Streets of Rage"];
+            let file = |name: &str, machine: &str| crate::copies::Copy { path: format!("D:\\Retro-Recomp\\Games\\{machine}\\{name}"), machine: machine.into() };
+            let count = which.parse().unwrap_or(40);
+            let copies: Vec<_> = (0..count).map(|index: usize| match named.get(if count == 1 { 1 } else { index }) {
+                Some((name, machine)) => file(name, machine),
+                None => file(&format!("{} - Copy{}.exe", games[index % 8], if index < 11 { String::new() } else { format!(" ({})", index / 8 + 1) }),
+                             if index % 2 == 0 { "Master System" } else { "Mega Drive" }),
+            }).collect();
+            ui.converting = false;
+            let mut sheet = crate::copies::sheet(&copies, Action::None, Action::None);
+            // the pointer on the second row (three copies): its whole path. The card is drawn once to know where its rows are
+            if name == "copies-3" {
+                let mut pixels = vec![0u32; (width * height) as usize];
+                let (mut canvas, pal) = (Canvas::new(&mut pixels, width, height), ui.pal);
+                sheet.paint(&mut Paint { c: &mut canvas, text: &mut text, icons: &mut icons, pal, s: Scale(scale) }, (width, height));
+                let at = (width / 2 - 120, (0..height).find(|&y| { sheet.hover(width / 2 - 120, y); sheet.tip() == Some(&copies[1].path) }).unwrap() + 12);
+                sheet.hover(at.0, at.1);
+                tip = sheet.tip().map(|path| (path.to_string(), at));
+            }
+            ui.overlay = Some(Overlay::Sheet(sheet));
+        }
         if name == "menu" {
             let items = vec![Item::Command { label: ui.tr("start_selected"), enabled: true, action: Action::None }, Item::Separator,
                              Item::Cascade { label: ui.tr("video_timing"), enabled: true, items: vec![
@@ -632,7 +658,7 @@ fn preview() {
                              Item::Command { label: ui.tr("open_conversion_log"), enabled: false, action: Action::None }];
             ui.overlay = Some(Overlay::Menu(Menu::new((600, 300), items)));
         }
-        ui.tooltip = None;
+        ui.tooltip = tip;
         // the band's tiles say their pad button (wall_app.pad_event): Recomp. in the queue, the front-end's tile over the list
         if let Some(btn) = match name { "tile-tip" => Some(Btn::Queue), "games-tip" => Some(Btn::FrontEnd), _ => None } {
             let rect = layout.band.tiles.iter().find(|(tile, _)| *tile == btn).map(|(_, rect)| *rect).unwrap();

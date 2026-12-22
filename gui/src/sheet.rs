@@ -68,6 +68,8 @@ pub struct Sheet {
     pub rows: Vec<SheetRow>,
     /// The kind of each row (`level`), for a list grouped by headings; empty for a plain list.
     pub levels: Vec<u8>,
+    /// What a row says more while the pointer is on it (a file's whole path); empty for a list without.
+    pub tips: Vec<String>,
     /// Most rows shown at once before the list scrolls.
     pub most: usize,
     /// One row is chosen by a click (a double click presses the primary button).
@@ -99,7 +101,7 @@ impl Sheet {
     pub fn new(title: String, message: String, rows: Vec<SheetRow>, buttons: Vec<Choice>, escape: Action) -> Sheet {
         let focus = buttons.iter().position(|choice| choice.primary).unwrap_or(0);
         Sheet {
-            title, message, headings: Vec::new(), rows, levels: Vec::new(), most: MOST_ROWS, pick: false, selected: None, notes: Vec::new(), check: None,
+            title, message, headings: Vec::new(), rows, levels: Vec::new(), tips: Vec::new(), most: MOST_ROWS, pick: false, selected: None, notes: Vec::new(), check: None,
             after: Vec::new(), buttons, escape, need: Need::Nothing, focus, first: 0, shown: 0, hover: None,
             rows_rect: Rect::default(), row_h: 1, bar: Rect::default(), check_rect: Rect::default(), button_rects: Vec::new(),
             last_click: None, frame: Rect::default(),
@@ -199,7 +201,7 @@ impl Sheet {
             let rect = Rect::new(rows_rect.x, rows_rect.y + slot as i32 * row_h, rows_rect.w, row_h);
             if selected == Some(index) {
                 p.c.fill(rect, pal.selected);
-            } else if hover == Some(Hit::Row(index)) && (self.pick || row.tick.is_some()) {
+            } else if hover == Some(Hit::Row(index)) && (self.pick || row.tick.is_some() || self.tips.len() > index) {
                 p.c.fill(rect, pal.hover);
             }
             let kind = self.levels.get(index).copied().unwrap_or(0);
@@ -348,6 +350,14 @@ impl Sheet {
         changed
     }
 
+    /// The word of the row under the pointer, if it has one.
+    pub fn tip(&self) -> Option<&str> {
+        match self.hover {
+            Some(Hit::Row(index)) => self.tips.get(index).map(String::as_str),
+            _ => None,
+        }
+    }
+
     pub fn wheel(&mut self, lines: i32) {
         let most = self.rows.len().saturating_sub(self.shown) as i32;
         self.first = (self.first as i32 - lines).clamp(0, most.max(0)) as usize;
@@ -416,8 +426,18 @@ impl Sheet {
                 }
                 Outcome::Redraw
             }
+            // a list to read only: the keys scroll it
+            Key::Named(NamedKey::ArrowDown) if !self.pick => self.scroll(-1),
+            Key::Named(NamedKey::ArrowUp) if !self.pick => self.scroll(1),
+            Key::Named(NamedKey::PageDown) if !self.pick => self.scroll(-(self.shown as i32)),
+            Key::Named(NamedKey::PageUp) if !self.pick => self.scroll(self.shown as i32),
             _ => Outcome::Nothing,
         }
+    }
+
+    fn scroll(&mut self, lines: i32) -> Outcome {
+        self.wheel(lines);
+        Outcome::Redraw
     }
 }
 

@@ -10,6 +10,8 @@ mod band_motion;
 mod board;
 mod bridge;
 mod columns;
+#[cfg(test)] // drawn for Arthur first (22 December 2026): the window asks it once the converter finds the copies
+mod copies;
 mod covers;
 mod cover_cache;
 mod credits;
