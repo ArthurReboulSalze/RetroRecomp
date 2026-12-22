@@ -1930,6 +1930,7 @@ tests/pinned_sources.py
 tests/published_sets.json
 tests/reading_pins.json
 tests/stamp_moves.json
+tests/state_keys.json
 tests/test_ab_conversion_guard.py
 tests/test_amiga_blitter.py
 tests/test_amiga_cd32_pad.py
@@ -2409,6 +2410,7 @@ tests/test_stamp_inputs.py
 tests/test_stamp_isolation.py
 tests/test_startup_cost.py
 tests/test_state_checks.py
+tests/test_state_keys.py
 tests/test_status_lint.py
 tests/test_std_baseline.py
 tests/test_stop_now.py
