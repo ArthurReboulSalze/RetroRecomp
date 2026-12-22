@@ -29,16 +29,14 @@ The other undefined results (the flags the manual leaves undefined) are not mode
 """
 from __future__ import annotations
 
+from .conversion_common import replace_counted
 from .core import ConversionError
-from .gun16_runtime import replace as strict_replace
 
 
 def replace(source: str, old: str, new: str) -> str:
-    # The shared strict one-time replacement; only the message is ours (gun16_runtime is in the stamps of every 16-bit machine).
-    try:
-        return strict_replace(source, old, new)
-    except ConversionError:
-        raise ConversionError('Pinned 68000 interpreter changed; the Mega Drive instruction rules are refused (' + old.strip().splitlines()[0][:60] + ').') from None
+    # The shared strict one-time replacement; only the message is ours.
+    return replace_counted(source, old, new, error=lambda lost: ConversionError(
+        'Pinned 68000 interpreter changed; the Mega Drive instruction rules are refused (' + lost.strip().splitlines()[0][:60] + ').'))
 
 
 # The static lines of the cycle estimate (after m68000.adapt_cycle_estimates) and what the manual gives.

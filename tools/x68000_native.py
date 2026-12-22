@@ -25,6 +25,7 @@ from tools.x68000_reference import ensure_sources, PX68K_REV,prepare_bundle,_ato
 from retrorecomp.core import run,toolchain
 from retrorecomp.platforms import build_executable,cmake_target_args,sdl_install
 from retrorecomp import m68k_observed
+from retrorecomp.m68000 import replace_pinned
 from retrorecomp.neogeo_codegen import canonical_instruction
 from retrorecomp.megadrive_codegen import write_changed
 from retrorecomp.systems import get_profile
@@ -351,15 +352,16 @@ def generate(project:Path,samples:list[tuple[int,str]],px:Path,receipts=(),machi
         write_changed(project/name,path.read_text(encoding='utf-8'))
     header=(SDK/'native/neogeo_native.h').read_text(encoding='utf-8')
     header=header.replace('RR_NEOGEO_NATIVE_H','RR_X68000_NATIVE_CPU_H').replace('rr_ng_','rr_x68k_').replace('RrNgNativeStep','RrX68NativeStep')
-    header=header.replace('/* Called before opcode fetch.', 'const RrX68NativeStep *rr_x68k_lookup(uint32_t pc);\n'
+    header=replace_pinned(header,'/* Called before opcode fetch.', 'const RrX68NativeStep *rr_x68k_lookup(uint32_t pc);\n'
         'const RrX68NativeStep *rr_x68k_lookup_next(const RrX68NativeStep *previous,uint32_t pc);\n/* Called before opcode fetch.')
     header+='\nvoid rr_x68k_reset_instruction(void);\n'
     write_changed(project/'cpu.h',header)
     cpu=(SDK/'native/neogeo_native.c').read_text(encoding='utf-8')
-    cpu=cpu.replace('"m68k/m68kcpu.h"','"m68kcpu.h"').replace('"neogeo_reference.h"','"observe.h"').replace('"ng_step_semantics.h"','"step_semantics.h"')
+    for old,new in (('"m68k/m68kcpu.h"','"m68kcpu.h"'),('"neogeo_reference.h"','"observe.h"'),('"ng_step_semantics.h"','"step_semantics.h"')):
+        cpu=replace_pinned(cpu,old,new)
     cpu=cpu.replace('rr_ng_','rr_x68k_').replace('RrNgNativeStep','RrX68NativeStep')
-    cpu=cpu.replace('int rr_x68k_force_reference;','')
-    cpu=cpu.replace('void rr_x68k_set_sr(uint16_t value) {',
+    cpu=replace_pinned(cpu,'int rr_x68k_force_reference;','')
+    cpu=replace_pinned(cpu,'void rr_x68k_set_sr(uint16_t value) {',
         'void rr_x68k_set_sr(uint16_t value) {\n'
         '    REG_SP_BASE[(g_cpu.SR&SR_S)?4:0]=g_cpu.A[7];')
     begin=cpu.index('    RrM68000CodeLocation location;',cpu.index('int rr_x68k_native_execute('))
@@ -368,8 +370,8 @@ def generate(project:Path,samples:list[tuple[int,str]],px:Path,receipts=(),machi
     const RrX68NativeStep *op=rr_x68k_lookup(pc);
     if(!op)return 0;
 '''+cpu[end:]
-    cpu=cpu.replace('rr_x68k_note_instruction(pc,1)','rr_x68k_note(pc,1)')
-    cpu=cpu.replace('    rr_x68k_note(pc,1);return 1;',
+    cpu=replace_pinned(cpu,'rr_x68k_note_instruction(pc,1)','rr_x68k_note(pc,1)')
+    cpu=replace_pinned(cpu,'    rr_x68k_note(pc,1);return 1;',
         '    /* Preserve the reference self-branch slice/IRQ boundary. */\n'
         '    if(!rr_x68k_exception_cycles && REG_PC==pc &&\n'
         '       (op->instruction.mnemonic==MN_BRA || op->instruction.mnemonic==MN_JMP))USE_ALL_CYCLES();\n'

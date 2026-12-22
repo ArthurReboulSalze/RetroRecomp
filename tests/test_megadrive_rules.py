@@ -79,6 +79,45 @@ class InstructionRulesTests(unittest.TestCase):
             self.assertNotIn('BUS_ORDER', (ROOT / 'retrorecomp' / (other + '.py')).read_text(encoding='utf-8'))
 
 
+@unittest.skipUnless(PINNED.is_file(), 'pinned segagenesisrecomp sources are not cached')
+class AdaptationAnchorTests(unittest.TestCase):
+    """The plain replacements of adapt_interpreter and adapt_irq_glue: a pin that moves one of their lines is refused, never patched in part."""
+
+    def test_every_line_the_adaptation_rewrites_is_checked(self):
+        import ast
+        from retrorecomp import megadrive_codegen, megadrive_memory
+        tree = ast.parse(Path(megadrive_codegen.__file__).read_text(encoding='utf-8'))
+        lines = {kind: [line for _, _, line, _ in rows] for kind, rows in megadrive_memory.ANCHORS.items()}
+        for function, kind in (('adapt_interpreter', 'interpreter'), ('adapt_irq_glue', 'glue')):
+            node = next(item for item in tree.body if isinstance(item, ast.FunctionDef) and item.name == function)
+            anchors = [call.args[0].value for call in ast.walk(node) if isinstance(call, ast.Call) and isinstance(call.func, ast.Attribute)
+                       and call.func.attr == 'replace' and isinstance(call.args[0], ast.Constant)]
+            self.assertGreater(len(anchors), 1)
+            for anchor in anchors:
+                if anchor in ('&ins', 'ins.'):                 # every use of a name, not a line
+                    continue
+                pinned = anchor.replace('&ins, retired_native', '&ins').replace('rr_md_decode(', 'm68k_decode(')
+                self.assertTrue(any(pinned == line for line in lines[kind]), anchor)
+
+    def test_a_missing_line_is_refused(self):
+        from retrorecomp import megadrive_codegen, megadrive_memory
+        interpreter = PINNED.read_text(encoding='utf-8')
+        glue = PINNED.with_name('glue.c').read_text(encoding='utf-8')
+        for kind, text in (('interpreter', interpreter), ('glue', glue)):
+            megadrive_memory.check_anchors(text, kind)
+            for start, _, line, _ in megadrive_memory.ANCHORS[kind]:
+                at = text.index(line, text.index(start))
+                moved = text[:at] + '?' + text[at + 1:]
+                with self.assertRaisesRegex(ConversionError, 'its adaptation is refused'):
+                    megadrive_memory.check_anchors(moved, kind)
+        with self.assertRaisesRegex(ConversionError, 'int cyc = -1'):
+            megadrive_codegen.adapt_interpreter(interpreter.replace('    int cyc = -1;', '    int cyc = 0;'))
+        # The interpreted instructions are counted in the adapted text: ROM and RAM, once each.
+        adapted = megadrive_codegen.adapt_interpreter(interpreter)
+        for call in ('rr16_note_rom_fallback(ins->addr);', 'rr16_note_ram_instruction(ins);'):
+            self.assertEqual(adapted.count(call), 1)
+
+
 class PrefetchPlanTests(unittest.TestCase):
     """The static bus setup of a few forms (the live preparation and the plan are replayed against each other by
     tools/megadrive_prefetch_plan_selftest.py)."""

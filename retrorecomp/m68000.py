@@ -8,7 +8,16 @@ from __future__ import annotations
 from pathlib import Path
 import re
 
+from .conversion_common import replace_counted
 from .core import ConversionError
+
+
+def replace_pinned(source: str, old: str, new: str, count: int = 1) -> str:
+    """A strict replacement in a pinned 68000 text: `old` must stand there exactly `count` times, or the conversion is refused, never patched
+    in part. The 68000 family's own helper: a light gun's module is no input of these machines."""
+    return replace_counted(source, old, new, count=count, error=lambda lost: ConversionError(
+        f'Pinned 68000 text changed; its adaptation is refused ({lost.strip().splitlines()[0][:60]}).'))
+
 
 def _masked(source: str) -> str:
     """Preserve offsets while hiding C comments and quoted literals."""
@@ -72,10 +81,9 @@ def adapt_cycle_estimates(source: str) -> str:
         /* This decoder stores both MOVE SR directions' EA in src_ea. */
         return instr->dst_is_ea ? (((instr->src_ea >> 3) & 7) == 0 ? 6 : 8 + ea_src)
                                : 12 + ea_src;''', 1)
-    from .gun16_runtime import replace
     # Single-EA operations store their operand in src_ea in this decoder.
     # The upstream timing table mistook zero-initialized dst_ea for D0.
-    source = replace(source, '    int      dst_is_reg = (dst_mode <= 1);', '''    int      dst_is_reg = (dst_mode <= 1);
+    source = replace_pinned(source, '    int      dst_is_reg = (dst_mode <= 1);', '''    int      dst_is_reg = (dst_mode <= 1);
     switch(instr->mnemonic) {
     case MN_TST: case MN_CLR: case MN_NEG: case MN_NEGX: case MN_NOT:
     case MN_NBCD: case MN_TAS: case MN_Scc: case MN_ADDQ: case MN_SUBQ:
@@ -89,41 +97,41 @@ def adapt_cycle_estimates(source: str) -> str:
         break;
     default: break;
     }''')
-    source = replace(source, '    case MN_TST:\n    case MN_CLR:',
+    source = replace_pinned(source, '    case MN_TST:\n    case MN_CLR:',
         '    case MN_TST: return 4 + ea_src;\n    case MN_CLR:')
-    source = replace(source, '    case MN_BTST: return dst_is_reg ? 6 : (4 + ea_dst);\n'
+    source = replace_pinned(source, '    case MN_BTST: return dst_is_reg ? 6 : (4 + ea_dst);\n'
         '    case MN_BCHG: case MN_BCLR: return dst_is_reg ? 8 : (8 + ea_dst);\n'
         '    case MN_BSET: return dst_is_reg ? 8 : (8 + ea_dst);', '''    case MN_BTST:
         return (instr->reg<0?4:0) + (dst_is_reg?6:4+interp_ea_read_cost(instr->src_ea,M68K_SIZE_B));
     case MN_BCHG: case MN_BCLR: case MN_BSET:
         return (instr->reg<0?4:0) + (dst_is_reg?(instr->mnemonic==MN_BCLR?10:8):
             8+interp_ea_read_cost(instr->src_ea,M68K_SIZE_B));''')
-    source = replace(source, '        if (!dst_is_reg) return 8 + ea_dst;',
+    source = replace_pinned(source, '        if (!dst_is_reg) return 8 + ea_dst;',
         '        if (instr->mem_shift) return 8+interp_ea_read_cost(instr->src_ea,M68K_SIZE_W);')
-    source = replace(source, '        if (dst_is_reg) return is_long ? 8 : 4;',
+    source = replace_pinned(source, '        if (dst_is_reg) return is_long ? 8 : 4;',
         '        if (dst_mode==1) return 8;\n        if (dst_is_reg) return is_long ? 8 : 4;')
-    source = replace(source, '    case MN_ADDX: case MN_SUBX:\n        return is_long ? 8 : 4;',
+    source = replace_pinned(source, '    case MN_ADDX: case MN_SUBX:\n        return is_long ? 8 : 4;',
         '    case MN_CMPM: return is_long ? 20 : 12;\n'
         '    case MN_ADDX: case MN_SUBX:\n'
         '        return instr->predec_mem_form ? (is_long ? 30 : 18) : (is_long ? 8 : 4);')
-    source = replace(source, '    case MN_ABCD: case MN_SBCD: return 6;',
+    source = replace_pinned(source, '    case MN_ABCD: case MN_SBCD: return 6;',
         '    case MN_ABCD: case MN_SBCD: return instr->predec_mem_form ? 18 : 6;')
-    source = replace(source, '    case MN_JSR:   return 18 + ea_src;',
+    source = replace_pinned(source, '    case MN_JSR:   return 18 + ea_src;',
         '    case MN_JSR: return 16 + interp_control_ea_cost(instr->src_ea,0);')
-    source = replace(source, '    case MN_JMP:   return 10 + ea_src;',
+    source = replace_pinned(source, '    case MN_JMP:   return 10 + ea_src;',
         '    case MN_JMP: return 8 + interp_control_ea_cost(instr->src_ea,0);')
-    source = replace(source, '    case MN_LEA:   return ea_src ? ea_src : 4;',
+    source = replace_pinned(source, '    case MN_LEA:   return ea_src ? ea_src : 4;',
         '    case MN_LEA: return 4 + interp_control_ea_cost(instr->src_ea,1);')
-    source = replace(source, '    case MN_PEA:   return 12 + ea_src;',
+    source = replace_pinned(source, '    case MN_PEA:   return 12 + ea_src;',
         '    case MN_PEA: return 12 + interp_control_ea_cost(instr->src_ea,1);')
-    source = replace(source,'    case MN_MOVE:  return 4 + ea_src + ea_dst;',
+    source = replace_pinned(source,'    case MN_MOVE:  return 4 + ea_src + ea_dst;',
         '    case MN_MOVE: return 4 + ea_src + ea_dst - (dst_mode==4?2:0);')
-    source = replace(source, '        return (is_long ? 12 + 8*nregs : 8 + 4*nregs) + ea_src;',
+    source = replace_pinned(source, '        return (is_long ? 12 + 8*nregs : 8 + 4*nregs) + ea_src;',
         '''        unsigned mode=(instr->src_ea>>3)&7u,reg=instr->src_ea&7u;
         unsigned extra=mode<=4?0u:mode==6 || (mode==7 && reg==3)?6u:
                        mode==7 && reg==1?8u:4u;
         return ((instr->words[0]&0x400u)?12:8)+(is_long?8:4)*nregs+extra;''')
-    source = replace(source,'static int interp_estimate_cycles(const M68KInstr *instr) {', '''static int interp_control_ea_cost(int ea,int address_only) {
+    source = replace_pinned(source,'static int interp_estimate_cycles(const M68KInstr *instr) {', '''static int interp_control_ea_cost(int ea,int address_only) {
     unsigned mode=(ea>>3)&7u,reg=ea&7u;
     if(mode==2)return 0;
     if(mode==6 || (mode==7 && reg==3))return address_only?8:6;
@@ -150,18 +158,17 @@ def adapt_semantics(source: str, *, hook_prefix: str = 'rr_md') -> str:
     """
     if not re.fullmatch(r'rr_[a-z][a-z0-9_]*', hook_prefix):
         raise ValueError('Invalid MC68000 board hook prefix.')
-    from .gun16_runtime import replace
-    source=replace(source, 'static uint16_t er_next(ExtR *e)        { uint16_t v = e->ins->words[e->wi]; e->wi++; e->bp += 2; return v; }',
+    source=replace_pinned(source, 'static uint16_t er_next(ExtR *e)        { uint16_t v = e->ins->words[e->wi]; e->wi++; e->bp += 2; return v; }',
         'static uint16_t er_next(ExtR *e) { uint16_t v=rr_md_operand_extension(e->ins->addr,e->wi,e->ins->words[e->wi]);e->wi++;e->bp+=2;return v; }')
-    source=replace(source, '        write_ea(ins, ins->dst_ea, sz, &er, v);',
+    source=replace_pinned(source, '        write_ea(ins, ins->dst_ea, sz, &er, v);',
         '        rr_md_move_source_done();\n        write_ea(ins, ins->dst_ea, sz, &er, v);')
-    source=replace(source, '            if (sz == M68K_SIZE_L) m68k_write32(mb, rv); else m68k_write16(mb, (uint16_t)rv);',
+    source=replace_pinned(source, '            if (sz == M68K_SIZE_L) m68k_write32(mb, rv); else m68k_write16(mb, (uint16_t)rv);',
         '            if(sz==M68K_SIZE_L) {m68k_write16(mb+2,(uint16_t)rv);m68k_write16(mb,(uint16_t)(rv>>16));}\n'
         '            else m68k_write16(mb,(uint16_t)rv);')
     anchor='        if (mode == 3) g_cpu.A[reg] = mb;\n    }\n}\n\n/* =========================================================================\n * Single-instruction execution.'
-    source=replace(source,anchor,
+    source=replace_pinned(source,anchor,
         '        (void)m68k_read16(mb); /* MC68000 MOVEM load discards one final word. */\n'+anchor)
-    source=replace(source, '    case 4: if (!rmw) g_cpu.A[reg] -= sb; mem_write(sz, g_cpu.A[reg], val); break;',
+    source=replace_pinned(source, '    case 4: if (!rmw) g_cpu.A[reg] -= sb; mem_write(sz, g_cpu.A[reg], val); break;',
         '''    case 4:
         if(!rmw)g_cpu.A[reg]-=sb;
         if(ins->mnemonic==MN_MOVE && sz==M68K_SIZE_L) {
@@ -276,9 +283,9 @@ def adapt_semantics(source: str, *, hook_prefix: str = 'rr_md') -> str:
         source, matches = re.subn(pattern, body, source)
         if matches != 1:
             raise ConversionError('Pinned 68000 SR operation changed; stack-mode adaptation refused.')
-    source = source.replace('    case MN_MOVE_USP:\n',
+    source = replace_pinned(source, '    case MN_MOVE_USP:\n',
         '    case MN_MOVE_USP:\n        if (!(g_cpu.SR & SR_S))\n'
-        '            return rr_md_instruction_exception(next_pc, 8, ins->addr, 34);\n', 1)
+        '            return rr_md_instruction_exception(next_pc, 8, ins->addr, 34);\n')
     # Equality means a quotient of at least 65536, which cannot fit.
     if source.count('if (abs_src >= (abs_dest >> 16))') != 1:
         raise ConversionError('Pinned 68000 divide overflow precheck changed.')
@@ -313,39 +320,34 @@ def adapt_semantics(source: str, *, hook_prefix: str = 'rr_md') -> str:
         source = source.replace(old, body, 1)
     # CMPM has two independently postincremented address operands, including
     # the word step for either byte operand using A7.
-    source = source.replace('g_cpu.A[ay] += sb;',
+    source = replace_pinned(source, 'g_cpu.A[ay] += sb;',
         'g_cpu.A[ay] += (ay==7 && sz==M68K_SIZE_B)?2:sb;')
-    source = source.replace('g_cpu.A[ax] += sb;',
+    source = replace_pinned(source, 'g_cpu.A[ax] += sb;',
         'g_cpu.A[ax] += (ax==7 && sz==M68K_SIZE_B)?2:sb;')
     # Byte accesses via A7 still move the stack by a word on MC68000.
-    source = source.replace('int mode = (ea >> 3) & 7, reg = ea & 7, sb = szbytes(sz);',
+    source = replace_pinned(source, 'int mode = (ea >> 3) & 7, reg = ea & 7, sb = szbytes(sz);',
         'int mode = (ea >> 3) & 7, reg = ea & 7, sb = szbytes(sz);\n'
-        '    if (sz == M68K_SIZE_B && reg == 7) sb = 2;')
-    source = source.replace('g_cpu.A[ay] += sb;',
-        'g_cpu.A[ay] += (sz == M68K_SIZE_B && ay == 7) ? 2 : sb;')
-    source = source.replace('g_cpu.A[ax] += sb;',
-        'g_cpu.A[ax] += (sz == M68K_SIZE_B && ax == 7) ? 2 : sb;')
+        '    if (sz == M68K_SIZE_B && reg == 7) sb = 2;', count=2)
     # MC68000 (unlike later variants) reads a memory destination before CLR
     # and Scc writes it. Retain predecrement/postincrement exactly once.
-    from .gun16_runtime import replace
-    source = replace(source, '        write_ea(ins, ins->src_ea, sz, &er, 0);', '''        ExtR save=er;
+    source = replace_pinned(source, '        write_ea(ins, ins->src_ea, sz, &er, 0);', '''        ExtR save=er;
         (void)read_ea_ex(ins,ins->src_ea,sz,&er,1);
         er=save;write_ea_ex(ins,ins->src_ea,sz,&er,0,1);''')
-    source = replace(source, '        write_ea(ins, ins->src_ea, M68K_SIZE_B, &er, val);', '''        ExtR save=er;
+    source = replace_pinned(source, '        write_ea(ins, ins->src_ea, M68K_SIZE_B, &er, val);', '''        ExtR save=er;
         (void)read_ea_ex(ins,ins->src_ea,M68K_SIZE_B,&er,1);
         er=save;write_ea_ex(ins,ins->src_ea,M68K_SIZE_B,&er,val,1);''')
-    source = replace(source,'        discover(tgt);\n        push32(fall);',
+    source = replace_pinned(source,'        discover(tgt);\n        push32(fall);',
         '        discover(tgt);\n        rr_md_prefetch_target(tgt);\n        push32(fall);')
     # MC68000 PRM, shift/rotate with a register count of zero (modulo 64):
     # X is unchanged and C is cleared, except ROXL/ROXR which load C from X.
-    source = replace(source,
+    source = replace_pinned(source,
         '    } else if (reg_count && cnt == 0) {                        /* count 0: preserve X, C=0 */\n'
         '        g_cpu.SR &= ~0x0Fu;\n',
         '    } else if (reg_count && cnt == 0) {                        /* count 0: preserve X, C=0 */\n'
         '        g_cpu.SR &= ~0x0Fu;\n'
         '        if ((mn == MN_ROXL || mn == MN_ROXR) && (g_cpu.SR & SR_X)) g_cpu.SR |= SR_C;\n')
     # ASL.L by 31 tests 32 top bits: 1u << 32 is undefined in C, so the mask is 64-bit.
-    source = replace(source,
+    source = replace_pinned(source,
         'uint32_t allm = (uint32_t)((1u << (cnt + 1)) - 1u);',
         'uint32_t allm = (uint32_t)((UINT64_C(1) << (cnt + 1)) - 1u);')
     result = adapt_cycle_estimates(source)
