@@ -2,6 +2,7 @@
 from io import BytesIO
 import hashlib
 import json
+import os
 from pathlib import Path
 import struct
 import tempfile
@@ -216,8 +217,11 @@ class ApplyTests(unittest.TestCase):
         outcome = self.apply()
         self.assertTrue(outcome.applied, outcome)
         self.assertEqual(outcome.record['window_icon'], 'replaced')
-        launcher = (self.games / 'datas' / 'launchers' / ('a' * 64 + '.png')).read_bytes()
-        self.assertIn(PackedIconTests.linked(launcher), self.exe.read_bytes())
+        square_now = ap.icon_files(png((0, 0, 200, 255)), report, 'gb', self.work / 'icon')[1]
+        self.assertIn(PackedIconTests.linked(square_now), self.exe.read_bytes())
+        if os.name != 'nt':                                                # only Linux has launchers: theirs follows
+            launcher = self.games / 'datas' / 'launchers' / ('a' * 64 + '.png')
+            self.assertEqual(launcher.read_bytes(), square_now)
 
     def replayed(self):
         """What the next conversion concludes about the published file (freshness.published_was_replayed)."""
