@@ -38,6 +38,7 @@ TRACE = ('translated instructions', 'interpreted instructions', 'RAM', 'sound', 
 CAPTURE_FRAMES = 60             # how often an observation run writes down the code it sees in RAM
 INTRODUCTION_FRAMES = 1200       # by then the BIOS has started the game (frame 789 with the SCPH-5501, 665 with the SCPH-5502)
 NOTICES_RC = 'notices.rc'
+CONVERTER = 'RR_PSXR_CONVERTER'  # to a hidden game, the process it ends with: this converter (psxr_main.c, `watch_converter`)
 INTERNAL_RESOLUTION = '1x'
 QUIET = {'SDL_VIDEODRIVER': 'dummy', 'SDL_AUDIODRIVER': 'dummy', 'SDL_JOYSTICK_HIDAPI': '0', 'SDL_JOYSTICK_RAWINPUT': '0',
          'SDL_XINPUT_ENABLED': '0', 'SDL_JOYSTICK_WGI': '0', 'SDL_DIRECTINPUT_ENABLED': '0'}
@@ -240,7 +241,7 @@ def merged_captures(captures: Path, entries=()) -> list[dict]:
     for (start, size), variants in sorted(held.items()):
         for row, ran, data in variants:
             for pc in (entry & 0x1FFFFFFF | 0x80000000 for entry in entries):
-                if start <= pc < start + size - 4 and data[pc - start:pc - start + 4] != bytes(4):
+                if start <= pc <= start + size - 4 and data[pc - start:pc - start + 4] != bytes(4):
                     ran[pc] = data[pc - start:pc - start + 4]
                     for name in ('dispatch_entry_pcs', 'seeds'):
                         row[name] = sorted({*row.get(name, ()), f'0x{pc:08X}'})
@@ -276,20 +277,19 @@ def overlay_code(engine: Path, tools: Path, project: Path, captures: Path, entri
 
 class Link:
     """The engine's loopback debug server: how a hidden run is given its input and asked for its counts. It closes the connection after each
-    answer, so the questions are few (`POLL`). `clock`: the time a pause of the window does not count."""
+    answer, so the questions are few (`POLL`). `clock`: the time a pause of the window does not count. `log`: what this game says; nothing is
+    asked before it says there that it listens on `port`, which it holds alone, so another game that has the port never gets our route."""
 
-    def __init__(self, process, port: int, clock=time.monotonic, patience: float = 60):
+    def __init__(self, process, port: int, log: Path, clock=time.monotonic, patience: float = 60):
         self.process, self.port, self.count, self.clock = process, port, 0, clock
         end = clock() + patience
-        while True:
+        while (said := listens(log, port)) is None:
             stop_when_asked()
-            try:
-                socket.create_connection(('127.0.0.1', port), 5).close()
-                return
-            except OSError:
-                if process.poll() is not None or clock() > end:
-                    raise ConversionError(f'PSXRecomp: the game stopped before its first frame (exit {process.poll()}).') from None
-                time.sleep(0.1)
+            if process.poll() is not None or clock() > end:
+                raise ConversionError(f'PSXRecomp: the game stopped before its first frame (exit {process.poll()}).')
+            time.sleep(0.1)
+        if not said:
+            raise ConversionError(f'PSXRecomp: the game could not listen on port {port}; another program may have it. Convert it again.')
 
     def ask(self, command: str, **fields) -> dict:
         self.count += 1
@@ -315,7 +315,29 @@ class Link:
                 return {}
             stop_when_asked()                       # Stop killed the game: that is why it no longer answers
             raise ConversionError(f'PSXRecomp: the game stopped during its route (exit {self.process.poll()}; {error}).') from None
-        return json.loads(data) if data.strip() else {}
+        try:
+            return json.loads(data) if data.strip() else {}
+        except ValueError:
+            raise ConversionError(f'PSXRecomp: the game\'s answer to « {command} » was cut (exit {self.process.poll()}).') from None
+
+
+def listens(log: Path, port: int) -> bool | None:
+    """Whether the game of this log listens on `port`, in the engine's own words (debug_server.c); None: it has not said yet."""
+    lines = [line for line in log.read_text(encoding='utf-8', errors='replace').splitlines(keepends=True)
+             if 'debug server' in line and line.endswith('\n')]
+    if any(line.rstrip().endswith(f'LISTENING on 127.0.0.1:{port}') for line in lines):
+        return True
+    return False if any('FAILED' in line for line in lines) else None
+
+
+def wait_for_end(process, seconds: float, clock=time.monotonic) -> None:
+    """A game asked to end has `seconds` to do it, by a clock that a pause of the window stops."""
+    end = clock() + seconds
+    while process.poll() is None:
+        stop_when_asked()
+        if clock() > end:
+            raise ConversionError('PSXRecomp: the game did not end when it was asked to.')
+        time.sleep(0.02)
 
 
 def stop_when_asked() -> None:
@@ -331,7 +353,7 @@ def free_port() -> int:
 
 
 def frame_limit(frames: int) -> dict:
-    """The engine's own end of a finite run, far after the route's: a hidden game whose converter was killed does not stay."""
+    """The engine's own end of a finite run, far after the route's: a second bound beside `CONVERTER`'s."""
     return {'PSX_RUNTIME_PERF_DIAG': '1', 'PSX_RUNTIME_PERF_DIAG_MS': '600000', 'PSX_BENCH_WINDOW': f'1:{frames}', 'PSX_BENCH_EXIT': '1'}
 
 
@@ -373,7 +395,7 @@ def run_route(executable: Path, project: Path, bios: Path, folder: Path, frames:
         return time.monotonic() - core_budget.paused_seconds()
     folder.mkdir(parents=True, exist_ok=True)
     port = free_port()
-    environment = {**os.environ, **QUIET, **frame_limit(2 * frames + 3600), 'PSX_HEADLESS': '1', 'PSX_DEBUG_SERVER': '1',
+    environment = {**os.environ, **QUIET, **frame_limit(2 * frames + 3600), CONVERTER: str(os.getpid()), 'PSX_HEADLESS': '1', 'PSX_DEBUG_SERVER': '1',
                    'PSX_X_DEBUG_PAUSE': '1', 'RR_PSXR_TRACE': str((folder / 'trace.txt').resolve()), 'PSX_INTERNAL_RESOLUTION': INTERNAL_RESOLUTION,
                    **(environment or {})}
     first, segments = route_segments(script, frames, skipped)
@@ -387,7 +409,7 @@ def run_route(executable: Path, project: Path, bios: Path, folder: Path, frames:
                                    creationflags=HIDDEN)
         core_process(process)                       # the window's Stop kills it, its Pause holds it
         try:
-            link = Link(process, port, clock)
+            link = Link(process, port, folder / 'run.log', clock)
             if segments:                            # the game waits while it is given its route, or a slow PC would hear of a press too late
                 link.ask('pause')
             for held, word in segments:
@@ -415,14 +437,19 @@ def run_route(executable: Path, project: Path, bios: Path, folder: Path, frames:
                     time.sleep(wait_for(now, min(frames, following, look), clock() - started))
             sound = link.ask('audio_wav', path=(folder / 'sound.wav').resolve().as_posix(), tap=0)
             link.ask('quit')
-            process.wait(60)
+            wait_for_end(process, 60, clock)
         finally:
-            if process.poll() is None:
-                process.kill()
-                process.wait(10)
-            core_process(process, add=False)
-    report = json.loads((folder / 'psx_last_run_report.json').read_text(encoding='utf-8'))
-    share = report['native_share']
+            try:
+                if process.poll() is None:
+                    process.kill()
+                    process.wait(10)
+            finally:
+                core_process(process, add=False)
+    try:
+        report = json.loads((folder / 'psx_last_run_report.json').read_text(encoding='utf-8'))
+        share = report['native_share']
+    except (OSError, ValueError, KeyError) as error:
+        raise ConversionError(f'PSXRecomp: the game left no report of its route (exit {process.poll()}; {error}).') from None
     said = (folder / 'run.log').read_text(encoding='utf-8', errors='replace')
     used = next((line.rsplit('image=', 1)[1].strip() for line in said.splitlines() if 'bios_backend=' in line and 'image=' in line), None)
     detail = report.get('interp_detail', {}).get('per_address', {})
@@ -450,7 +477,7 @@ def run_window(executable: Path, folder: Path, frames: int, script: str, skipped
     try:
         with open(folder / 'run.log', 'wb') as log:
             done = run_process([str(own), '--report', str(folder / 'report.json')], cwd=folder, timeout=60 + frames, stdout=log, stderr=log, creationflags=HIDDEN,
-                        env={**quiet, 'RETRORECOMP_HOST_TEST_FRAMES': str(frames - 1), 'RETRORECOMP_HOST_TEST_UNPACED': '1',
+                        env={**quiet, CONVERTER: str(os.getpid()), 'RETRORECOMP_HOST_TEST_FRAMES': str(frames - 1), 'RETRORECOMP_HOST_TEST_UNPACED': '1',
                              'RETRORECOMP_NO_RESUME': '1', 'RETRORECOMP_HOST_TEST_INPUT': str(folder / 'input.txt'),
                              'RR_PSXR_TRACE': str((folder / 'trace.txt').resolve())})
         row = json.loads((folder / 'report.json').read_text(encoding='utf-8'))

@@ -51,12 +51,12 @@ STD_HEADERS = ('algorithm', 'array', 'atomic', 'cmath', 'condition_variable', 'c
 SDL2_NAMES = {'SDL_LockSpinlock': 'SDL_AtomicLock', 'SDL_UnlockSpinlock': 'SDL_AtomicUnlock'}     # gl_postfx.inc says SDL3's names
 
 # Our corrections to the engine: (its file, the SHA-256 of that file at the pin with LF line ends, ((a line number of it, our lines, which go
-# after that line), ...)). Our lines only: nothing of the engine's text is here. A file that is not the pin's stops the build, so that a new
+# after that line), ...)), one row per file. Our lines only: nothing of the engine's text is here. A file that is not the pin's stops the build, so that a new
 # pin is looked at again. In order: the interpreter gave `ra` back to a load over the link of the `jal` that follows it. The shell of the
 # SCPH-5501 and 5502 does that at 0x80047268 (`beq; lw ra; jal`), so its introduction lost 40 bytes of stack and stopped (22 December 2026).
 FIXES = (
     ('runtime/src/dirty_ram_interp.c', '3fcfd102d8b5ddd3c16137053a6206cf28d263a053b4098346cb9f088b4c9a22', (
-        (421, 'static int ld_instruction_writes(uint32_t insn, uint32_t reg);\n'),
+        (421, 'static int ld_instruction_writes(uint32_t, uint32_t);\n'),
         (471, '        /* A call that links into rt: its write comes after the load and wins. The load lands when the call\'s own delay slot\n'
               '         * starts, so it lands the link. */\n'
               '        const int links = op == 3u || (op == 0u && fn == 9u) || (op == 1u && ((insn >> 16) & 0x1eu) == 0x10u);\n'
@@ -243,8 +243,9 @@ def tool(build: Path, name: str) -> Path:
 
 
 def bios_profile(bios) -> str:
-    """The engine's profile of the player's BIOS (`psx_bios.Bios`, None for the free one). A BIOS without a profile is refused by name."""
-    if bios is None or bios.free:
+    """The engine's profile of the player's BIOS (`psx_bios.Bios`; None is the free one: `psx_bios.choose` returns
+    retail images only). A BIOS without a profile is refused by name."""
+    if bios is None:
         return OPEN_BIOS
     name = BIOS_PROFILES.get(bios.sha256)
     if name is None:

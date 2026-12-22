@@ -196,8 +196,9 @@ failure; scripts that test for 1 should test for non-zero.
 
 A core in development, offered in no installation, can build and measure a game without publishing one. That is neither a success nor a
 failure: `convert` and `batch` say its sentence and return 0, the game's `status` is `measured` with that sentence in `message` and no
-`executable`, the batch record counts it in `measured`, and nothing in the games folder changed. A script that needs the game reads
-`status`: `success` or `current`.
+`executable`, and the batch record counts it in `measured`. No game, report, save or cover changed; the machine's folder is made if it was
+not there, with its `datas/Retro-Recomp.ini`, and `datas/Retro-Recomp-batch.json` is written, as for any batch. A script that needs the
+game reads `status`: `success` or `current`.
 
 ## JSON
 

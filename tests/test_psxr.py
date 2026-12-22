@@ -14,7 +14,7 @@ import tomllib
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from retrorecomp import machine_cores, psxr_conversion, psxr_engine, psxr_window, stamp_inputs
 from retrorecomp.core import ConversionError
@@ -170,12 +170,17 @@ class InABatch(unittest.TestCase):
             self.assertFalse(machine_cores.reads_imported('psx', {'psx_core': 'psxrecomp'}))
 
     def test_the_batch_publishes_no_game_of_it_whatever_its_converter_returns(self):
-        built = self.root / 'build' / 'RetroPsxr.exe'
+        built, given = self.root / 'build' / 'RetroPsxr.exe', []
 
         def makes_a_game(path, *, output, **options):
             built.parent.mkdir(exist_ok=True)
             built.write_bytes(b'MZ a game of the core in development')
-            (output / 'conversion-report.json').write_text(json.dumps({'core': 'psxrecomp', 'executable': str(built)}), encoding='utf-8')
+            given.append(output)
+            self.assertEqual(list(output.iterdir()), [])
+            for name in ('conversion-report.json', 'other-file.json'):
+                (output / name).write_text(json.dumps({'core': 'psxrecomp', 'executable': str(built)}), encoding='utf-8')
+            if self.report.is_file():
+                self.untouched()                # now, not once it returned: a converter killed here leaves the export as it was
             return built
         result, _ = self.converted(converter=makes_a_game)
         self.assertEqual(result['status'], 'measured', (result, self.said))
@@ -183,6 +188,14 @@ class InABatch(unittest.TestCase):
         self.assertNotIn('executable', result)
         self.assertTrue(built.is_file())
         self.untouched()
+
+        def dies(path, **options):
+            makes_a_game(path, **options)
+            raise ConversionError('after its report')
+        self.assertEqual(self.converted(converter=dies)[0]['status'], 'error')
+        self.untouched()
+        self.assertEqual(sorted(path.name for path in self.reports.iterdir()), ['conversion-report.json'])
+        self.assertFalse(any(folder.exists() for folder in given), 'the folder it was given stays')
         # and where the game was never converted: no report of a game that is not there
         self.report.unlink()
         self.target.unlink()
@@ -225,7 +238,7 @@ class HiddenRun(unittest.TestCase):
         game, registered = self.Game(), []
 
         class Link:
-            def __init__(self, process, port, clock):
+            def __init__(self, process, port, log, clock):
                 pass
 
             def ask(self, command, **fields):
@@ -246,6 +259,45 @@ class HiddenRun(unittest.TestCase):
             self.assertRaises(core.StopRequested, self.run_it, lambda command, game: {'frame': 5})
         self.assertEqual(self.environment['PSX_BENCH_EXIT'], '1')            # and it ends by itself if the converter is killed
         self.assertEqual(self.environment['PSX_BENCH_WINDOW'], '1:4800')
+        self.assertEqual(self.environment[psxr_conversion.CONVERTER], str(os.getpid()))
+
+    def test_it_ends_with_its_converter(self):
+        """Held before its first frame, it has no frame limit: our main watches the converter, in both builds and before anything else."""
+        main = OurWindow.MAIN[OurWindow.MAIN.index('int main(int argc'):]
+        self.assertIn(f'getenv("{psxr_conversion.CONVERTER}")', main)
+        self.assertLess(main.index('watch_converter'), main.index('SDL_main('))
+        self.assertRegex(OurWindow.MAIN, r'while \(WaitForSingleObject\(converter, \d+\) == WAIT_TIMEOUT\) fflush\(stdout\);\s+TerminateProcess\(GetCurrentProcess\(\)')
+
+    def test_only_the_game_that_holds_the_port_is_asked(self):
+        """Two games started together can be given one port: the engine holds it alone and says so, or says that it could not."""
+        with tempfile.TemporaryDirectory() as folder:
+            log = Path(folder) / 'run.log'
+
+            def link(said, code=None):
+                log.write_text(said, encoding='ascii')
+                game = self.Game()
+                game.code = code
+                return psxr_conversion.Link(game, 5000, log, patience=0)
+            line = 'psxrecomp: debug server {}\n'
+            self.assertEqual(link('start\n' + line.format('LISTENING on 127.0.0.1:5000')).port, 5000)
+            with self.assertRaisesRegex(ConversionError, 'another program may have it'):
+                link(line.format('bind(5000) FAILED'))
+            for unsaid in ('', line.format('LISTENING on 127.0.0.1:50001'), line.format('LISTENING on 127.0.0.1:5000').rstrip()):
+                with self.assertRaisesRegex(ConversionError, 'before its first frame'):       # another's port, or a line half written
+                    link(unsaid, code=1)
+
+    def test_a_run_that_breaks_off_is_a_conversion_error(self):
+        """The row then says what happened, not Python's own words."""
+        with self.assertRaisesRegex(ConversionError, 'left no report'):
+            self.run_it(lambda command, game: game.kill() or {} if command == 'quit' else {'frame': 600})
+        with self.assertRaisesRegex(ConversionError, 'did not end'):
+            psxr_conversion.wait_for_end(self.Game(), 5, iter(range(0, 100, 3)).__next__)
+        link = psxr_conversion.Link.__new__(psxr_conversion.Link)
+        link.process, link.port, link.count, link.clock = self.Game(), 1, 0, lambda: 0
+        sock = MagicMock()
+        sock.__enter__.return_value.recv.side_effect = [b'{"frame": 6', b'']
+        with patch.object(psxr_conversion.socket, 'create_connection', return_value=sock), self.assertRaisesRegex(ConversionError, 'was cut'):
+            link.ask('frame')
 
     def test_the_game_waits_while_it_is_given_its_route(self):
         """A route that arrives after its first press would play another game than the window's."""
@@ -391,6 +443,7 @@ class OurWindow(unittest.TestCase):
                                                            'RETRORECOMP_NO_RESUME')},
                          {'SDL_AUDIODRIVER': 'dummy', 'SDL_VIDEODRIVER': None, 'RETRORECOMP_HOST_TEST_FRAMES': '99', 'RETRORECOMP_HOST_TEST_UNPACED': '1',
                           'RETRORECOMP_NO_RESUME': '1'})        # the kit stops at the blank after its last frame
+        self.assertEqual(env.get(psxr_conversion.CONVERTER), str(os.getpid()))
         executable, folder, flags = self.ran
         self.assertEqual(executable.parent, folder)             # a copy, with its data beside it: never the one that was built
         self.assertEqual(flags, psxr_conversion.HIDDEN)
@@ -513,7 +566,7 @@ class Corrections(unittest.TestCase):
         name = 'runtime/src/dirty_ram_interp.c'
         text = (psxr_engine.checkout() / name).read_bytes().decode('utf-8').replace('\r\n', '\n')
         self.assertEqual(hashlib.sha256(psxr_engine.corrected(name, text).encode('utf-8')).hexdigest(),
-                         '8ae95cef69eab331033e69874087e1e3e31b4a917978718a7339bd5d94a43634')
+                         'cd22b26f0652f83980b7abe27c697272608c7d417b4a1c3b2cdad2d6cddb3811')
 
     def test_the_checkout_is_never_written(self):
         with tempfile.TemporaryDirectory() as folder, self.fixes():
@@ -635,6 +688,10 @@ class Captures(unittest.TestCase):
         row, = self.merged(self.record([5, 6, 7, 0, 0], [1]), entries=(0x00114000, 0x0011400C, 0x00200000))
         self.assertEqual(row['dispatch_entry_pcs'], ['0x80114000', '0x80114004'])        # not the empty word, not the other page
         self.assertEqual(row['executed_pcs'], ['0x80114000', '0x80114004'])
+
+    def test_the_last_word_of_a_page_can_be_an_entry(self):
+        row, = self.merged(self.record([5, 6, 7], [1]), entries=(0x00114008, 0x0011400C))
+        self.assertEqual(row['executed_pcs'], ['0x80114004', '0x80114008'])
 
 
 class Programs(unittest.TestCase):

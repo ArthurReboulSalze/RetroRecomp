@@ -357,7 +357,20 @@ static bool there(const char *file) { wchar_t wide[4096]; return rr_from_utf8(fi
 
 void rr_psxr_watch(const char *name) { if (!windowed) freeze_heartbeat_start(name); }
 
+/* A hidden game of the conversion ends with the converter that started it, however that one ended. What the engine says reaches its log as
+ * it is said (its stdout is fully buffered on Windows): the converter reads there which port the game holds. */
+static DWORD WINAPI watch_converter(void *converter) {
+    while (WaitForSingleObject(converter, 50) == WAIT_TIMEOUT) fflush(stdout);
+    TerminateProcess(GetCurrentProcess(), 4);
+    return 0;
+}
+
 int main(int argc, char *argv[]) {
+    const char *converter = getenv("RR_PSXR_CONVERTER");
+    if (converter && *converter) {
+        const HANDLE process = OpenProcess(SYNCHRONIZE, FALSE, strtoul(converter, NULL, 10));
+        if (!process || !CreateThread(NULL, 0, watch_converter, process, 0, NULL)) return 4;
+    }
     bool hidden = false;
     for (int i = 1; i < argc; ++i) hidden = hidden || !strcmp(argv[i], "--headless");
     if (RR_PSXR_CHECKED) {
