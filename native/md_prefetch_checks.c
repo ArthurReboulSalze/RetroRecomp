@@ -195,6 +195,29 @@ static void changing_move_extension(void) {
        flat_bus[0xff2002]!=0x12 || flat_bus[0xff2003]!=0x34 ||
        g_cpu.PC!=0xff1006 || g_audio_cycle_counter!=20 || fallback!=(unsigned)force_reference)abort();
 }
+/* TAS on a memory operand: the console loses the write, the flags are those of the byte read and the clocks the pinned table's, unchanged
+ * by the rule (megadrive_bus_rules.TAS_RULES);
+ * TAS on a data register sets the bit. */
+static void lost_tas_write(void) {
+    static const struct {uint16_t word;uint8_t value;unsigned flags,clocks,accesses;} cases[]={
+        {0x4ad0,0x41,0x00,18,3},{0x4ad0,0x00,0x04,18,3},{0x4ad0,0x80,0x08,18,3},{0x4ac0,0x41,0x00,4,1}};
+    for(unsigned n=0;n<4;++n) {
+        const unsigned pc=cases[n].word==0x4ad0?0xff1010:0xff1012;
+        memset(flat_bus,0,sizeof flat_bus);memset(g_ram,0,sizeof g_ram);memset(&g_cpu,0,sizeof g_cpu);
+        g_ram[pc&0xffff]=flat_bus[pc]=(uint8_t)(cases[n].word>>8);g_ram[(pc&0xffff)+1]=flat_bus[pc+1]=(uint8_t)cases[n].word;
+        flat_bus[0xff3000]=cases[n].value;g_cpu.D[0]=0x12345600u|cases[n].value;
+        g_cpu.PC=pc;g_cpu.A[0]=0xff3000;g_cpu.SR=0x271f;
+        rr_md_prefetch_reset();rr_md_prefetch=(RrMdPrefetch){pc,2,{cases[n].word,0x4e71}};
+        g_audio_cycle_counter=g_cycle_accumulator=rr_md_cpu_stopped=tx_count=fallback=0;
+        if(m68k_interp_step()!=M68KI_OK || g_cpu.PC!=pc+2 || (g_cpu.SR&0x1fu)!=(0x10u|cases[n].flags) ||
+           flat_bus[0xff3000]!=cases[n].value || g_audio_cycle_counter!=cases[n].clocks || tx_count!=cases[n].accesses ||
+           g_cpu.D[0]!=(0x12345600u|cases[n].value|(cases[n].word==0x4ac0?0x80u:0u)) || fallback!=(unsigned)force_reference) {
+            fprintf(stderr,"FAIL TAS %04x on %02x: memory %02x, SR %04x, D0 %08x, %u clocks, %u accesses\n",cases[n].word,cases[n].value,
+                    flat_bus[0xff3000],g_cpu.SR,g_cpu.D[0],g_audio_cycle_counter,tx_count);
+            exit(1);
+        }
+    }
+}
 int main(void) {
     collecting = getenv("RR_MD_COLLECT_FAILURES") != NULL;
     unsigned count = sizeof corpus_cases / sizeof *corpus_cases;
@@ -204,7 +227,7 @@ int main(void) {
         printf("{\"corpus_cases\":%u,\"failed_cases\":%u,\"passed\":false}\n", count, failed_cases);
         return 1;
     }
-    for(force_reference=0;force_reference<2;++force_reference) {stale_queue();exception_phases();changing_move_extension();}
-    printf("{\"corpus_cases\":%u,\"native_checks\":%u,\"reference_checks\":%u,\"stale_ram_and_self_modifying_pipeline\":true,\"authored_trace_and_autovector\":true,\"concurrent_MOVE_extension\":true,\"passed\":true}\n", count, count, count);
+    for(force_reference=0;force_reference<2;++force_reference) {stale_queue();exception_phases();changing_move_extension();lost_tas_write();}
+    printf("{\"corpus_cases\":%u,\"native_checks\":%u,\"reference_checks\":%u,\"stale_ram_and_self_modifying_pipeline\":true,\"authored_trace_and_autovector\":true,\"concurrent_MOVE_extension\":true,\"lost_TAS_write\":true,\"passed\":true}\n", count, count, count);
     return 0;
 }

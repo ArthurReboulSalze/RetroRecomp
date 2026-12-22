@@ -234,6 +234,8 @@ An independent review read the chain that every 68000 machine but the Amiga and 
   the chip and as Musashi does. The words are written from the manual (`native/md_exception_decode.h`) and equal Musashi's table on all 65,536.
 - **A branch or a jump to itself ends the slice at once** on the Neo Geo, CPS-1 and CPS-2, as their reference does (the X68000 already did): a
   game that waits for an interrupt that way is woken on the same clock on both paths.
+- **Mega Drive and 32X: `TAS` on memory loses its write, as on the console.** Gargoyles skipped its first level and went straight to the Continue
+  screen, and Ex-Mutants lost objects (birds, bonuses, platforms); both now show the scenes MAME shows at the same frames. The other machines complete the write, as their boards do.
 
 ## When an export is upgraded
 

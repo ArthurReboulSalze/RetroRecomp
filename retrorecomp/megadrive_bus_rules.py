@@ -11,6 +11,13 @@ read its state rules) and none of their behaviour changes here.
   forms) is written low word first.
 * `ADDX.L` and `SUBX.L` on two predecrement operands read each long from its low word, and write the low word, then the next
   prefetch, then the high word.
+
+And one rule of the console, not of the chip (22 December 2026):
+
+* `TAS` on a memory operand loses its write. The 68000 reads and writes the byte in one unbroken cycle, which the Mega Drive's bus does not
+  complete: the flags follow the byte read, and the memory keeps it. Gargoyles and Ex-Mutants depend on it (with the write the first ends its
+  first level at once on the Continue screen, the second loses objects), and MAME's Mega Drive does the same. The cycle keeps its clocks; the byte read is what the write carries, so nothing changes in
+  memory. `TAS Dn` sets the bit as on every 68000. The other machines' boards complete the write: this rule is the Mega Drive's and the 32X's.
 """
 from __future__ import annotations
 
@@ -59,9 +66,16 @@ BUS_ORDER_RULES = (
      '    if (ins->predec_mem_form) { if (sz == M68K_SIZE_L) mem_write_split(g_cpu.A[dst], r); else mem_write(sz, g_cpu.A[dst], r); }\n'),
 )
 
+# TAS on a memory operand: the console loses the write of the read-modify-write cycle.
+TAS_RULES = (
+    ('        write_ea_ex(ins, ins->src_ea, M68K_SIZE_B, &er, v | 0x80u, 1);\n',
+     '        write_ea_ex(ins, ins->src_ea, M68K_SIZE_B, &er, ((ins->src_ea >> 3) & 7) ? v : v | 0x80u, 1); /* the bus loses the write */\n'),
+)
+
 
 def adapt_bus_order_rules(source: str) -> str:
-    """The interpreter text (after `megadrive_rules.adapt_instruction_rules`) with the write order of the long operations."""
-    for old, new in BUS_ORDER_RULES:
+    """The interpreter text (after `megadrive_rules.adapt_instruction_rules`) with the write order of the long operations and the lost write of
+    `TAS`."""
+    for old, new in BUS_ORDER_RULES + TAS_RULES:
         source = replace(source, old, new)
     return source

@@ -22,6 +22,7 @@ class InstructionRulesTests(unittest.TestCase):
 
     def test_every_rule_replaces_exactly_one_pinned_line(self):
         for old, new in (*megadrive_rules.ESTIMATE_RULES, *megadrive_rules.STATE_RULES, *megadrive_bus_rules.BUS_ORDER_RULES,
+                         *megadrive_bus_rules.TAS_RULES,
                          *megadrive_rules.CLOCK_RULES):
             self.assertEqual(self.shared.count(old), 1, old.splitlines()[0])
             self.assertEqual(self.adapted.count(new), 1, new.splitlines()[0])
@@ -64,6 +65,15 @@ class InstructionRulesTests(unittest.TestCase):
         for name in ('retrorecomp/neogeo_codegen.py', 'retrorecomp/cps1_codegen.py', 'tools/x68000_native.py'):
             self.assertNotIn('megadrive_rules', (ROOT / name).read_text(encoding='utf-8'), name)
 
+
+    def test_the_lost_write_of_tas_is_the_mega_drive_s_alone(self):
+        rule = megadrive_bus_rules.TAS_RULES[0]
+        self.assertIn(rule[1], self.adapted)
+        self.assertNotIn(rule[1], self.rules_only)                      # the text the other machines share keeps the write
+        for prefix in ('rr_ng', 'rr_cps1', 'rr_x68k'):
+            self.assertIn(rule[0], m68000.adapt_semantics(self.raw, hook_prefix=prefix))
+        users = {path.name for path in (ROOT / 'retrorecomp').rglob('*.py') if 'megadrive_bus_rules' in path.read_text(encoding='utf-8')}
+        self.assertEqual(users - {'megadrive_bus_rules.py', 'stamp_inputs.py', 'megadrive_rules.py'}, {'megadrive_codegen.py'})
 
     def test_the_bus_order_rules_write_low_word_first_and_leave_the_state_rules_alone(self):
         text = self.adapted

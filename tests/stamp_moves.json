@@ -193,7 +193,7 @@
    "roles": [
     "game"
    ],
-   "why": "The review of the shared 68000 chain (22 December 2026): NEGX borrows whenever X is set (it cleared C and X on a zero operand); every word that is no 68000 instruction is the illegal instruction, on both paths; a branch to itself ends the slice as the reference does (Neo Geo, CPS-1, CPS-2).",
+   "why": "The review of the shared 68000 chain (22 December 2026): NEGX borrows whenever X is set (it cleared C and X on a zero operand); every word that is no 68000 instruction is the illegal instruction, on both paths; a branch to itself ends the slice as the reference does (Neo Geo, CPS-1, CPS-2); TAS on memory loses its write on the Mega Drive and the 32X, as on the console (Gargoyles, Ex-Mutants).",
    "change": "docs/UPGRADES.md, The shared 68000: what the review of 22 December settled"
   }
  ]
