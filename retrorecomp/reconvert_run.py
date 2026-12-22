@@ -288,6 +288,7 @@ class ReconvertSide:
                 window.note_conversion(result, game)
                 if window.saved.get('write_gamelist', True) is not False:
                     window.write_gamelists([game])
+                window.place_folder_icons(game, window.saved)
             return result
 
         def work(pair):

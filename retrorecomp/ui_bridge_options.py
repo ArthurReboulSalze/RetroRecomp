@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import threading
 
-from . import box_art_cache, core_budget
+from . import box_art_cache, core_budget, folder_icons
 from .gui_common import CUSTOM_THEME, CUSTOM_THEME_START, DEFAULT_THEME, PROFILES, saved_theme_shown, saved_themes, custom_theme, hex_colour, random_theme, SENDING_AVAILABLE, corner_strength
 from .i18n import STRINGS, english_of, log_text
 from .options_service import firmware_row, firmware_status, level_estimate_text, page_note, PAGE_LAYOUT
@@ -20,7 +20,8 @@ COMMON_FLAGS = (('use_shared_base', True), ('startup_update_check', True), ('bet
                 ('start_front_end_fullscreen', False), ('load_roms_at_start', True), ('restore_queue_at_start', True), ('internet_warning', True), ('show_tips', True), ('overwrite', True), ('force', False),
                 ('low_priority_conversions', False), ('compress_games', True), ('rounded_corners', False), ('log_timestamps', False),
                 ('use_cover', True), ('icon_tags', True), ('online_cover', True), ('ask_missing_cover', True),
-                ('machine_icon_always', False), ('send_after_batch', True), ('object_store', True), ('write_gamelist', True))
+                ('machine_icon_always', False), ('send_after_batch', True), ('object_store', True), ('write_gamelist', True),
+                (folder_icons.PREFERENCE, folder_icons.DEFAULT_ON))
 FRONT_END_MENUS = ('wheel', 'list')
 
 
@@ -287,11 +288,44 @@ class OptionsServices:
         if prefs[box_art_cache.PREFERENCE] != box_art_cache.chosen_mb(saved):
             threading.Thread(target=box_art_cache.choose, args=(prefs[box_art_cache.PREFERENCE],), daemon=True,
                              name='retro-recomp-box-art').start()
+        self.folder_icons_changed(saved, prefs)
         # the other channel: what the last look offered is forgotten, the window looks again
         channel_changed = bool(saved.get('beta_channel')) != prefs['beta_channel']
         if channel_changed:
             self.update_found = None
         return {'output_changed': preferred_games_root(prefs) != before, 'channel_changed': channel_changed}
+
+    # --- folder icons -----------------------------------------------------------------------------------------------------
+    def folder_icons_changed(self, before: dict, after: dict) -> None:
+        """The option switched on (or the games folder changed while it is on): the existing folders are marked; switched off: ours
+        are taken away. In a worker, never a failure of the save."""
+        from .paths import preferred_games_root
+        on_before, on_after = folder_icons.enabled(before), folder_icons.enabled(after)
+        root_before, root_after = preferred_games_root(before)[0], preferred_games_root(after)[0]
+        changed = on_before != on_after or (on_after and root_before != root_after)
+        if not changed:
+            return
+        folder_icons.stop_passes()             # a pass in flight (« on » while « off » is pressed) ends at its next folder
+        if on_before:                          # off, or another games folder: the old one is cleaned
+            self.start_folder_icons(root_before, 'remove', after)
+        if on_after:
+            self.start_folder_icons(root_after, 'apply', after)
+
+    def start_folder_icons(self, root, what='apply', preferences=None) -> None:
+        """A pass over the games folder in a daemon thread: one English log line, once a folder, when it stops on a folder."""
+        preferences = self.saved if preferences is None else preferences
+        online, generation = folder_icons.online(preferences), folder_icons.generation()
+
+        def worker():
+            try:
+                report = (folder_icons.apply(root, online=online, generation=generation) if what == 'apply'
+                          else folder_icons.remove(root, generation=generation))
+            except Exception as error:  # noqa: BLE001 - a folder icon is never worth a failure
+                report = folder_icons.Report(stopped=(root, str(error)))
+            said = folder_icons.to_say(report)
+            if said:
+                self.log_tr('folder_icons_stopped', folder=said[0], error=said[1])
+        threading.Thread(target=worker, daemon=True, name='retro-recomp-folder-icons').start()
 
     # --- firmware ---------------------------------------------------------------------------------------------------------
     def op_firmware_status(self, name, value):

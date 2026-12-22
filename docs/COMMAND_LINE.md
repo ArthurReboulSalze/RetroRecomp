@@ -159,6 +159,16 @@ Per-game custom settings. `enable` makes the profile from the machine's settings
 and keeps the profile; `reset` copies the machine's settings again over the profile; `show` changes nothing. Exports made by 1.10.0
 or before cannot use profiles: the command refuses (exit 5).
 
+### folder-icons
+
+```
+retro-recomp folder-icons [on|off] [--output DIR]
+```
+
+The icons of the games folders in your file manager ([Folder icons](BOXART.md#folder-icons)). Without a word: says the option. `on`
+saves it and marks the games folder and each machine folder now; `off` saves it and removes ours, and nothing else. `--output` names the
+games folder (default: the one of Options). `convert` and `batch` follow the saved option; `--no-folder-icons` skips it once.
+
 ### doctor
 
 ```

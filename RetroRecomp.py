@@ -430,6 +430,7 @@ def main() -> int:
     build.add_argument("--boxart-dir", type=Path, help="Box art folder (default: BoxArt beside Retro-Recomp.exe).")
     build.add_argument("--no-online-cover", action="store_true", help="Use local box art only, without network access.")
     build.add_argument("--no-icon-tags", action="store_true", help="Keep box art icons without automatic peripheral badges.")
+    build.add_argument("--no-folder-icons", action="store_true", help="Do not put Retro-Recomp's icons on the games folders this time.")
     build.add_argument('--compress', action=argparse.BooleanOptionalAction, default=None,
         help="Compress the published games with UPX (default: the 'Compress games' option saved in Options, on unless turned off). "
              "--no-compress publishes them unpacked: 3 to 4 times larger, the same program; it exists because Windows Defender "
@@ -467,6 +468,7 @@ def main() -> int:
         help="Bring the shared base up to date before the batch (default: the option saved in Options). Its qualified "
              "paths apply either way, so a known game takes the quick check instead of a discovery.")
     batch.add_argument("--no-icon-tags", action="store_true", help="Keep box art icons without automatic peripheral badges.")
+    batch.add_argument("--no-folder-icons", action="store_true", help="Do not put Retro-Recomp's icons on the games folders this time.")
     batch.add_argument('--compress', action=argparse.BooleanOptionalAction, default=None,
         help="Compress the published games with UPX (default: the 'Compress games' option saved in Options, on unless turned off). "
              "--no-compress publishes them unpacked: 3 to 4 times larger, the same program; it exists because Windows Defender "
@@ -511,6 +513,10 @@ def main() -> int:
     covers.add_argument("--all", action="store_true", help="Search every game again, not only those without a saved cover.")
     covers.add_argument("--limit", type=int, metavar="N", help="Search at most N games.")
     covers.add_argument("--dry-run", action="store_true", help="List what would be searched or changed; write nothing.")
+    icons = sub.add_parser("folder-icons", parents=[common], help="Show Retro-Recomp's icons on the games folders in the file manager: on, off, or the state.")
+    icons.add_argument("state", nargs="?", choices=("on", "off"), help="Save the option and apply it now; without it, say the option.")
+    icons.add_argument("--output", type=Path, help="The games folder (default: the one of the options).")
+    icons.add_argument("--no-online-cover", action="store_true", help="Draw only the pictures already on this PC.")
     sync = sub.add_parser("sync", parents=[common], help="Sync with the shared base (the Knowledge menu's), then send when signed in.")
     sync.add_argument("--no-send", action="store_true", help="Update the base only.")
     profile = sub.add_parser("profile", parents=[common], help="A game's custom settings: enable, disable, reset or show.")
@@ -546,9 +552,10 @@ def main() -> int:
             from retrorecomp.window import launch
             use_installed_tools()
             return launch()
-        elif args.command in ("games", "play", "covers", "sync", "profile", "doctor"):
+        elif args.command in ("games", "play", "covers", "sync", "profile", "doctor", "folder-icons"):
             return {"games": cli_commands.cmd_games, "play": cli_commands.cmd_play, "covers": cli_commands.cmd_covers,
                     "sync": cli_commands.cmd_sync, "profile": cli_commands.cmd_profile,
+                    "folder-icons": cli_commands.cmd_folder_icons,
                     "doctor": cli_doctor.cmd_doctor}[args.command](args)
         elif args.command == "recipe":
             from retrorecomp import netplay_recipe
@@ -808,6 +815,7 @@ def main() -> int:
                     for game_output, language in kept.items():
                         save_game_language(game_output, language)
                 conversion_counts.after_run()
+                cli_commands.place_folder_icons(args, record['games'])
                 shared_batch.forget_rejected(outcome['paths'], record['games'])
                 for game_output in {system_output(args.output, game['system']) for game in record['games']
                                     if game['status'] == 'success'} - set(kept):
@@ -865,6 +873,7 @@ def main() -> int:
                     for game_output, language in kept.items():
                         save_game_language(game_output, language)
                 conversion_counts.after_run()
+                cli_commands.place_folder_icons(args, record['games'])
                 results = record['games']
                 for result in results:
                     if result['status'] == 'error' and result.get('conversion_log'):

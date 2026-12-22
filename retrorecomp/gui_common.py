@@ -59,6 +59,8 @@ INTERFACE_PREFERENCES = ('bios_free', 'coverage_default_revision', 'gb_validatio
                          'start_front_end', 'start_front_end_fullscreen',
                          # Write gamelist.xml beside the converted games (gamelist_xml.py): read by the bridge after a conversion.
                          'write_gamelist',
+                         # « Folder icons » (folder_icons.PREFERENCE): placed by the bridge after a conversion and at start.
+                         'folder_icons',
                          # Read by the bridge's start_roms: whether the ROMS folder is queued at start.
                          'load_roms_at_start', 'restore_queue_at_start',
                          # The front-end's actions menu, a wheel or the whole list: read by the front-end as it draws it.

@@ -243,6 +243,7 @@ STRINGS = {
     'machine_konami': ('68000 boards', 'Cartes 68000'),
     'write_gamelist': ('Write gamelist.xml', 'Écrire gamelist.xml'),
     'write_gamelist_now': ('Write gamelist.xml now', 'Écrire gamelist.xml maintenant'),
+    'folder_icons': ('Folder icons', 'Icônes des dossiers'),
     'load_roms_at_start': ('Load the ROMS folder at start', 'Charger le dossier ROMS au démarrage'),
     'restore_queue_at_start': ('Restore the queue at start', 'Rétablir la file au démarrage'),
     'theme': ('Colour theme', 'Thème de couleurs'),
