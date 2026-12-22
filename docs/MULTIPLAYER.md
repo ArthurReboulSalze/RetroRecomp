@@ -33,6 +33,11 @@ There is a [short video](https://retro-recomp.com/#video-multiplayer) on the web
   has to convert again. For an executable copied alone, the converter recreates a short report from what the executable
   says. That report does not say which version the game is, so the room asks you to copy the original folder or
   to reconvert. It never says « same game ».
+- **Windows and Linux play together.** Each player converts the game on their own PC, and the room compares what computes it, not the
+  system. On 7 December 2026 the owner, on Windows, hosted a player on Linux over the Internet, from France to Egypt, with a preview of
+  1.15: Contra (NES), Streets of Rage 2 (Mega Drive) and Tetris (Game Boy). The other way round, a Linux host and a Windows guest, was
+  checked by automatic runs only: Mario Kart 64 on two PCs of one network in November 2026, and Streets of Rage 2 on 1.15.6 with both
+  systems on one PC. The other machines were not all tried between the two systems.
 - When your game matches, press the big **I'm ready** button. The host clicks **Launch**, and the game opens on every PC.
 - The lobby has a chat, and the room shows each player's link while a match runs.
 - **Remove** on a player's row (the host only) asks first, then takes that player out of the room. They cannot come back from the
