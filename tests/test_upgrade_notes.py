@@ -88,6 +88,10 @@ class UpgradeNotesTests(unittest.TestCase):
             self.assertEqual(notes.joined(root), text)          # the newest first, at the marker
             report = check_links(root)                          # read on the joined page, the notes not apart
             self.assertEqual((report.files, report.broken), (2, [('docs/UPGRADES.md', '#gone')]))
+            self.assertEqual(report.waiting, [])                # from note to note
+            (root / 'README.md').write_text('[a note](docs/UPGRADES.md#nes-later) [a rule](docs/UPGRADES.md#rules)\n', encoding='utf-8')
+            self.assertEqual(check_links(root).waiting, [('README.md', 'docs/UPGRADES.md#nes-later')])
+            (root / 'README.md').unlink()
             self.assertEqual(notes.write(root), [f'{notes.FOLDER}/{second.name}', f'{notes.FOLDER}/{first.name}'])
             self.assertEqual((root / notes.PAGE).read_bytes(), text.encode())
             self.assertEqual(notes.fragments(root), [])
