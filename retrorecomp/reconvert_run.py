@@ -6,7 +6,7 @@ from __future__ import annotations
 from pathlib import Path
 import threading
 
-from .batch import identify
+from .batch import MEASURED, identify
 from . import player_copies, recovered, rom_from_export, take_back_marks
 from .i18n import SaidError, english_of
 from .systems import get_profile
@@ -220,8 +220,10 @@ class ReconvertSide:
                     raise
                 finally:
                     recovered.forget(folder)
-            if result is not None and result['status'] not in ('success', 'current') and not window.cancel.is_set():
+            if result is not None and result['status'] not in ('success', 'current', MEASURED) and not window.cancel.is_set():
                 ask_for_the_original()
+            elif result is not None and result['status'] == MEASURED:
+                kept.restore()
             return result
 
         def convert_from(game, source, scratch=None, firmware_options=None):
@@ -293,6 +295,9 @@ class ReconvertSide:
                 result = convert(pair)
                 if result is None:return
                 with self.lock:
+                    if result['status'] == MEASURED:        # no game to publish, and none that failed: its sentence is the news
+                        self.errors.append(result.get('message', ''))
+                        return
                     self.counts['success' if result['status'] in ('success','current') else 'failed'] += 1
                     if result['status']=='error':self.errors.append(result.get('message',''))
             except Exception as exc:

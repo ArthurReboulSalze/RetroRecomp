@@ -644,7 +644,7 @@ class RunAgainAfterAPause(unittest.TestCase):
                 core_budget.pause(); core_budget.resume()                   # a pause during the first conversion
             return dict(outcomes[len(calls) - 1])
         item = mock.Mock(system='nes', sha256='ab' * 32, title='Game')
-        args = (0, item, 1, None, None, None, None, None, lambda text: None)
+        args = (0, item, 1, None, None, None, None, None, lambda text: None, {})           # as _convert_one takes them, options last
         with mock.patch.object(batch, '_convert_one', convert_one), \
                 mock.patch('retrorecomp.knowledge.recipe_directory', return_value=None), \
                 mock.patch('retrorecomp.knowledge.imported_record', return_value=None), \

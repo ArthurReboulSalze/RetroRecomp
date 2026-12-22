@@ -220,6 +220,19 @@ def core_problems(profile: SystemProfile) -> list[str]:
         if core is not first and not core.backend and stamp_inputs.unit_owner(profile.id, core.id) not in owned:
             add(f'cores: {core.id} owns no input in stamp_inputs.INPUTS and names no backend of the machine\'s build '
                 '(its unit would be the primary core again)')
+        if core.converter:
+            if core is first or core.backend:
+                add(f'cores: {core.id}: the primary core and a mode of the machine\'s build take the machine\'s converter')
+            module = core.converter.partition(':')[0]
+            if stamp_inputs.unit_owner(profile.id, core.id) not in {
+                    owner for owners, names in stamp_inputs.INPUTS.items() if module in names
+                    for owner in (owners if isinstance(owners, tuple) else (owners,))}:
+                add(f'cores: {core.id}: its converter {module} is not an input of its own unit')
+            try:
+                if not callable(machine_cores.converter(core, profile)):
+                    add(f'cores: {core.id}: {core.converter} is not a function')
+            except (ImportError, AttributeError, ValueError):
+                add(f'cores: {core.id}: {core.converter} is not \'module:function\'')
     backends = [core.backend for core in declared]
     if any(backends) and (not all(backends) or len(set(backends)) != len(backends)):
         add('cores: the cores of one build each name their own backend, all of them or none')

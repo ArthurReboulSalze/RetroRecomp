@@ -149,6 +149,8 @@ change or clear the model. The models' names, and their sources, are in
   in `mame`, `fbneo` or `arcade`, a board gets the sets of its own catalogue.
 - **Create missing folders** makes them, only on your click. Nothing is ever
   renamed, overwritten or deleted, and the main folder itself is never created.
+- A machine's folder may be a link (a symbolic link or a junction to a network drive, say). Nothing is created
+  through it.
 - **Find BIOS files…** is the search above, started in the same place.
 
 ## What the installers contain

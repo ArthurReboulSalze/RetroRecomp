@@ -113,6 +113,7 @@ STRINGS = {
     'shared_full': ('Shared base full: {taken} of {total} games taken in; the others at the next batch.', 'Base commune pleine : {taken} jeux sur {total} intégrés ; les autres au prochain lot.'),
     'base_update_start': ('Shared base: updating from no. {previous} to no. {version} ({size} to download).', 'Base commune : mise à jour de la version {previous} à la version {version} ({size} à télécharger).'),
     'base_update_first': ('Shared base: installing no. {version} ({size} to download).', 'Base commune : installation de la version {version} ({size} à télécharger).'),
+    'base_update_repair': ('Shared base: the local base (no. {previous}) is incomplete; the complete base is fetched instead, up to no. {version} ({size} to download).', 'Base commune : la base locale (version {previous}) est incomplète ; la base complète est téléchargée à la place, jusqu’à la version {version} ({size} à télécharger).'),
     'shared_unavailable': ('Shared base: {error} The conversions go on with the paths already here.', 'Base commune : {error} Les conversions continuent avec les chemins déjà présents.'),
     'shared_base_received': ('Shared base no. {version}: {games} games received.', 'Base commune, version {version} : {games} jeux reçus.'),
     'shared_base_nothing': ('Shared base no. {version}: nothing new for these games.', 'Base commune, version {version} : rien de nouveau pour ces jeux.'),

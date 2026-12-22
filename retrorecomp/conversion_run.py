@@ -347,6 +347,6 @@ def unit_record(results):
     return {'requested': len(results), 'games': games, 'cancelled': False,
             'pending': len(results) - len(games) + count('stopped'), 'stopped': count('stopped'),
             'succeeded': count('success'), 'failed': count('error'), 'unrecognized': count('unrecognized'),
-            'skipped': count('skipped'), 'duplicates': count('duplicate'), 'existing': count('existing'),
+            'skipped': count('skipped'), 'measured': count('measured'), 'duplicates': count('duplicate'), 'existing': count('existing'),
             'current': count('current'),
             'pending_installations': sum(bool(result.get('pending_install')) for result in games)}
