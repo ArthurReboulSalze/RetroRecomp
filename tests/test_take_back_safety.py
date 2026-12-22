@@ -36,7 +36,7 @@ class Failures(unittest.TestCase):
         self.window = SimpleNamespace(
             cancel=threading.Event(), messages=queue.Queue(), tr=lambda key, **values: tr(key, 'fr', **values),
             tr_en=lambda key, **values: tr(key, 'en', **values), saved={'write_gamelist': False}, take_back_failed=set(),
-            compiled_inventory=SimpleNamespace(remember=lambda game: None, save=lambda: None), shared_rom_keys=lambda rows, options: [],
+            compiled_inventory=SimpleNamespace(remember=lambda game: None, save=lambda: None, snapshot=list), shared_rom_keys=lambda rows, options: [],
             prepare_shared_paths=lambda keys, use: {}, share_source=lambda *arguments: None, note_conversion=lambda *arguments: None,
             ask_original=lambda game, sentence: self.asked.append((game.identity, sentence)), forget_rejected_shared=lambda *arguments: None)
 
@@ -50,7 +50,7 @@ class Failures(unittest.TestCase):
         writes = taken if callable(taken) else (lambda game, folder: scratch if taken is None else taken)
         item = item or SimpleNamespace(error='', sha256=IDENTITY, key='alpha', title='Alpha', system='sys16', standard_override=None, cover=None)
 
-        def convert(*arguments):
+        def convert(*arguments, **_):
             if isinstance(result, Exception):
                 raise result
             self.report.write_text('{"a failed conversion wrote this"}', encoding='utf-8')     # what a late failure may leave
@@ -130,7 +130,7 @@ class Failures(unittest.TestCase):
         host = SimpleNamespace(looking_up=False, lookup=None, lookup_cancel=threading.Event(), originals_asked=[], originals_lock=threading.Lock(),
                                channel=SimpleNamespace(event=lambda name, **fields: events.append((name, fields))), saved={}, line=None,
                                deferred_reconversions=[], log_tr=lambda *arguments, **values: None)
-        host.lookup_thread = lambda work: work()
+        host.lookup_thread = lambda work, state: work()
         host.saved_rom_folder = lambda system: ''
         for name in ('next_original', 'locate_missing', 'end_lookup', 'start_deferred', 'ask_original'):
             setattr(host, name, getattr(GamesServices, name).__get__(host))
@@ -139,7 +139,7 @@ class Failures(unittest.TestCase):
         self.assertEqual([(name, fields['titles'], fields['reason']) for name, fields in events],
                          [('lookup_ask', ['Alpha'], 'Could not rebuild Alpha from its game: choose its original.')])
         host.lookup_cancel.set()
-        host.end_lookup(False)
+        host.end_lookup(False, host.lookup)
         self.assertEqual(events[-1][0], 'lookup_ask')
         self.assertEqual((events[-1][1]['titles'], events[-1][1]['reason']), (['Beta'], 'Beta: the same.'))
 

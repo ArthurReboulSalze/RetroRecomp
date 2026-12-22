@@ -10,6 +10,7 @@ mod band_motion;
 mod board;
 mod bridge;
 mod columns;
+mod copies;
 mod covers;
 mod cover_cache;
 mod credits;
