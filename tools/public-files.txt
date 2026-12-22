@@ -2555,11 +2555,13 @@ tools/build_xboard_catalogue.py
 tools/build_yboard_catalogue.py
 tools/c64_core/CMakeLists.txt
 tools/c64_core/build.py
+tools/c64_core/bus_test.py
 tools/c64_core/fast_loader.py
 tools/c64_core/gate.cpp
 tools/c64_core/gate.py
 tools/c64_core/loop.py
 tools/c64_cpu/drive_bench.cpp
+tools/c64_cpu/machine_bench.cpp
 tools/c64_cpu/peddle_bench.cpp
 tools/c64_cpu/shapes_test.cpp
 tools/c64_cpu/stub/SubComponent.h

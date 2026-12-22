@@ -14,6 +14,10 @@ checked apart, against the published SingleStepTests vectors, with `generate(ped
 The 1541's own 6502 (retrorecomp/c64_drive_forms.py) has a bench of its own, tools/c64_cpu/drive_bench.cpp: its code can stop before any cycle, so it is
 stopped at random and its whole state must be Peddle's there, with the same bus accesses; its own wrong versions must be caught too.
 
+The two processors are then run together, in the staged core itself, on authored programs in the place of the ROMs (tools/c64_core/bus_test.py): every frame and
+every state against the same machine on Peddle, the counters, and wrong versions of what couples the two, each of which must be caught. That part needs the core
+of this very version, built.
+
 It needs a compiler (the portable llvm-mingw of the converter) and no ROM. Below normal priority.
 """
 from __future__ import annotations
@@ -30,6 +34,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from retrorecomp import c64_cpu_forms, c64_drive_forms, c64_shapes, toolchain          # noqa: E402
+from tools.c64_core import bus_test          # noqa: E402
 
 LOW = getattr(subprocess, 'BELOW_NORMAL_PRIORITY_CLASS', 0) | getattr(subprocess, 'CREATE_NO_WINDOW', 0)
 
@@ -187,13 +192,15 @@ def main() -> int:
             if not caught:
                 failed.append(f'control {name} was not caught')
         failed += drive_check(work, core, args.runs, args.seed)
+        failed += bus_test.check(work, core, compiler())
     finally:
         if not args.work:
             shutil.rmtree(work, ignore_errors=True)
     if failed:
         print('FAILED: ' + '; '.join(failed))
         return 1
-    print('PASSED: the generated code (the 6510 and the drive\'s 6502) and Peddle make the same bus accesses at the same clocks and end every instruction in the same state, with the lines at random.')
+    print('PASSED: the generated code (the 6510 and the drive\'s 6502) and Peddle make the same bus accesses at the same clocks and end every instruction in the same state, with the lines at random; '
+          'the two together make the same frames and the same states.')
     return 0
 
 
