@@ -605,9 +605,43 @@ def _plan(manifest: dict, previous: int | None):
     return None
 
 
+def _follow(manifest: dict, full: dict) -> dict | None:
+    """The difference that leads on from the complete base `full` to the manifest's version, or None."""
+    return manifest['deltas'].get(str(full['version'])) if full['version'] < manifest['version'] else None
+
+
+def _plan_repair(manifest: dict) -> dict | None:
+    """The complete base that reaches the manifest's version without anything local (alone, or with the difference that follows
+    it), or None."""
+    full = manifest['full']
+    return full if full and (full['version'] == manifest['version'] or _follow(manifest, full)) else None
+
+
+def _take_full(item: dict, manifest: dict, previous: int | None, progress, result: dict, repair: bool = False) -> None:
+    """Download and install the complete base `item`, then the difference that follows it. `repair`: it takes the place of a
+    difference the local base was too incomplete for, and 'base_plan' says so."""
+    from .knowledge_exchange import base_directory, require_room_for
+    latest, follow = manifest['version'], _follow(manifest, item)
+    plan = {'version': latest if follow else item['version'], 'bytes': item['bytes'] + (follow['bytes'] if follow else 0)}
+    _told(progress, 'base_plan', previous, {**plan, 'repair': True} if repair else plan)
+    # A complete base is kept as it is: the room is asked before the first byte, the difference that follows included.
+    try:
+        here = _resume_path(item).stat().st_size
+    except OSError:
+        here = 0
+    require_room_for(base_directory(), max(0, item['bytes'] - here) + (follow['bytes'] if follow else 0))
+    path = _fetch_archive('full', item, progress, result, 'base_full')
+    base = _apply_archive(path, item['version'], manifest['cursor'] if item['version'] == latest else 0, progress, complete=True)
+    result.update(version=base['version'], source='full')
+    if follow is not None:
+        path = _fetch_archive('delta', follow, progress, result, 'base_follow')
+        base = _apply_archive(path, latest, manifest['cursor'], progress)
+        result['version'] = base['version']
+
+
 def _update(result: dict, progress, now: float) -> None:
     """The work of `update_base`; raises what went wrong."""
-    from .knowledge_exchange import base_directory, require_room_for, settle_local_base
+    from .knowledge_exchange import BaseArchiveError, missing_entries, settle_local_base
     if not service_url():
         raise ServiceError(0, 'unavailable')
     _told(progress, 'base_ask', 0, 0)
@@ -629,29 +663,23 @@ def _update(result: dict, progress, now: float) -> None:
         # No difference from this version and no complete base that leads on: the base in use stays.
         raise ServiceError(200, 'no_path')
     kind, item = plan
-    follow = manifest['deltas'].get(str(item['version'])) if kind == 'full' and item['version'] < latest else None
-    # What is about to happen, once: the version in use, then where the update leads and all it downloads.
-    _told(progress, 'base_plan', previous, {'version': latest if kind == 'delta' or follow else item['version'],
-                                            'bytes': item['bytes'] + (follow['bytes'] if follow else 0)})
     if kind == 'full':
-        # A complete base is kept as it is: the room is asked before the first byte, the difference that follows included.
-        try:
-            here = _resume_path(item).stat().st_size
-        except OSError:
-            here = 0
-        require_room_for(base_directory(), max(0, item['bytes'] - here) + (follow['bytes'] if follow else 0))
-    if kind == 'delta':
-        path = _fetch_archive('delta', item, progress, result, 'base_delta')
-        base = _apply_archive(path, latest, manifest['cursor'], progress)
-        result.update(version=base['version'], source='delta')
+        _take_full(item, manifest, previous, progress, result)
     else:
-        path = _fetch_archive('full', item, progress, result, 'base_full')
-        base = _apply_archive(path, item['version'], manifest['cursor'] if item['version'] == latest else 0, progress, complete=True)
-        result.update(version=base['version'], source='full')
-        if follow is not None:
-            path = _fetch_archive('delta', follow, progress, result, 'base_follow')
-            base = _apply_archive(path, latest, manifest['cursor'], progress)
-            result['version'] = base['version']
+        # What is about to happen, once: the version in use, then where the update leads and all it downloads.
+        _told(progress, 'base_plan', previous, {'version': latest, 'bytes': item['bytes']})
+        path = _fetch_archive('delta', item, progress, result, 'base_delta')
+        try:
+            applied = _apply_archive(path, latest, manifest['cursor'], progress)
+        except BaseArchiveError as error:
+            # Entries the local base should hold are gone: no difference can work, now or later. The complete base does not need
+            # them. Once only: whatever fails in `_take_full` ends the update.
+            full = _plan_repair(manifest) if error.reason == 'incomplete' and missing_entries(base) else None
+            if full is None:
+                raise
+            _take_full(full, manifest, previous, progress, result, repair=True)
+        else:
+            result.update(version=applied['version'], source='delta')
     _stamp_updated(now)
     _told(progress, 'base_done', result['version'], result['downloaded_bytes'])
 
@@ -670,12 +698,14 @@ def update_base(progress=None, now: float | None = None) -> dict:
     manifest; then, when it names a difference from the local version, only that
     difference (`GET base3/files/<file>`); otherwise, when its latest complete
     base is newer than the local one, that base from its direct address, then
-    the difference that leads on from it. Sizes and SHA-256 are checked and the
+    the difference that leads on from it. When a difference cannot be applied because entries of the local base are
+    missing, the complete base is taken instead, once, in the same call. Sizes and SHA-256 are checked and the
     result applied atomically (knowledge_exchange.apply_base_archive); the
     earlier base stays whenever something fails. Never raises of itself (an `UpdateStopped` that
     `progress` raises passes through), never uses the GitHub API. `progress(stage, done, total)` hears each step on this thread:
     'base_ask' (0, 0); 'base_plan' (the version in use or None, {'version',
-    'bytes'}: where it leads and all it downloads); 'base_delta' or 'base_full',
+    'bytes'}: where it leads and all it downloads; a second one, with 'repair', when the complete base
+    replaces a difference); 'base_delta' or 'base_full',
     then 'base_follow' for the difference after a complete base (bytes);
     'base_check' and 'base_install' (entries of the archive); 'base_done' (the
     version, bytes downloaded). Returns {'version' (the version in use now, or

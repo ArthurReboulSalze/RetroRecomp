@@ -51,7 +51,13 @@ class Core:
     (`SystemProfile.path_spec.sections`); `upstreams`: the keys (upstreams.py) of the projects it is built from; `backend`: for
     a core that is a mode of the machine's own build, the value of the converter's `backend` argument it runs with (the Master
     System's « banked » and « functions »): a request that chooses no core takes the core of its `backend` setting, so the
-    former switch and `--backend` keep their meaning."""
+    former switch and `--backend` keep their meaning; `converter`: 'module:function', for a core with a converter of its own: it
+    receives the arguments of the profile's `convert`, and the batch's file as it is, before anything that `convert` does to open it;
+    '' when the machine's converter makes this core's games too. A core that publishes no game yet ends its converter with an
+    exception that has `nothing_published` true: the batch says its sentence and converts nothing again (batch.MEASURED). A game
+    that the converter of a `developer_only` core returns all the same is never published (batch._Conversion.convert);
+    `imported`: whether its converter reads the discoveries other players shared: a core that does not is never converted a
+    second time without them."""
     id: str
     label: str
     status: str = 'supported'
@@ -61,6 +67,8 @@ class Core:
     available: str = ''
     backend: str = ''
     origin: str = ''
+    converter: str = ''
+    imported: bool = True
 
 
 # The Master System and the Game Gear (1.15.2, Arthur's decision of 15 December 2026): their two engines, built from one generator
@@ -71,7 +79,14 @@ class Core:
 BANKED_MODE, FUNCTIONS_MODE = 'banked', 'functions'
 SEGA8 = (Core('banked', 'RR-Banked', backend=BANKED_MODE),
          Core('functions', 'Functions (smsggrecomp, mstan)', status='experimental', backend=FUNCTIONS_MODE, origin='smsggrecomp, mstan'))
-CORES: dict[str, tuple[Core, ...]] = {'sms': SEGA8, 'gg': SEGA8}
+# The PlayStation (22 December 2026, Arthur's word: start on mstan's PSXRecomp beside Beetle PSX): Beetle PSX stays the primary core and
+# the only one offered. PSXRecomp is in development, developer only (psxr_engine.offered: a developer names a checkout), and publishes no
+# game yet. A game is built by one of the two: Beetle PSX is GPL, PSXRecomp noncommercial.
+PLAYSTATION = (Core('beetle', 'Beetle PSX (libretro)', origin='libretro', upstreams=('beetle-psx-libretro', 'Vulkan-Headers')),
+               Core('psxrecomp', 'PSXRecomp (RetroPortingToolKit, mstan)', status='experimental', developer_only=True,
+                    available='retrorecomp.psxr_engine:offered', upstreams=('psxrecomp',), origin='RetroPortingToolKit, mstan',
+                    converter='retrorecomp.psxr_conversion:convert', imported=False))
+CORES: dict[str, tuple[Core, ...]] = {'sms': SEGA8, 'gg': SEGA8, 'psx': PLAYSTATION}
 
 
 def cores(system: str) -> tuple[Core, ...]:
@@ -85,15 +100,20 @@ def primary(system: str) -> Core | None:
     return declared[0] if declared else None
 
 
+def _function(place: str):
+    """What a core names by 'module:function' (`available`, `converter`)."""
+    module, _, function = place.partition(':')
+    return getattr(importlib.import_module(module), function)
+
+
 def is_available(core: Core) -> bool:
     """True when this installation may offer the core: always, unless it is developer only and its files are absent."""
     if not core.developer_only:
         return True
     if not core.available:
         return False
-    module, _, function = core.available.partition(':')
     try:
-        return bool(getattr(importlib.import_module(module), function)())
+        return bool(_function(core.available)())
     except Exception as error:   # a broken check offers nothing, never a crash of the Options page
         from .game_logs import swallowed
         swallowed('core availability', error, ImportError)
@@ -218,6 +238,22 @@ def chosen(system: str, options: dict) -> Core | None:
     if core not in offered(system):
         raise ValueError(f'{system}: the core « {core.label} » is not offered on this installation')
     return core
+
+
+def converter(core: Core | None, profile):
+    """What makes a game with `core`: the core's own converter, else the machine's (`SystemProfile.convert`)."""
+    if core is None or not core.converter:
+        return profile.convert
+    return _function(core.converter)
+
+
+def reads_imported(system: str, options: dict) -> bool:
+    """Whether the conversion these options ask for reads the discoveries other players shared (`Core.imported`)."""
+    try:
+        core = chosen(system, options)
+    except ValueError:
+        return True         # a refused choice: the conversion says so itself
+    return core is None or core.imported
 
 
 def resolve(system: str, settings: dict) -> Core | None:

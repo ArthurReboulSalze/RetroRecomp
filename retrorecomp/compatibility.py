@@ -146,6 +146,13 @@ def stamp_keys(system: str) -> list:
     return [f'{system}/{unit}' if unit else system for unit in stamp_units(system)] or [system]
 
 
+def released_keys(system: str) -> list:
+    """The keys a released game of the machine may have, and the only ones a release records (tools/release_stamps.py, the packaged
+    `_compilation-stamps`): `stamp_keys` without those of its developer-only cores, whose stamps are still computed."""
+    from .machine_cores import cores
+    return [key for key in stamp_keys(system) if key not in {f'{system}/{core.id}' for core in cores(system) if core.developer_only}]
+
+
 def export_unit(system: str, report_path) -> str | None:
     """The stamp unit of an export of a machine of several cores (machine_cores.py), read from its report: '' for the primary
     core, the core's id for another, UNKNOWN_CORE for one this version no longer declares; a report of 1.15.1 or before names
@@ -178,7 +185,8 @@ def compatible_version(version: str, system: str, table: dict | None = None, sta
     # its game is: never more than what is proved).
     # An export of a machine of several cores is judged on its own core's key alone (`unit`, export_unit): a Banked export on
     # 'sms', a Functions export on 'sms/functions'.
-    for key in stamp_keys(system) if unit is None else [f'{system}/{unit}' if unit else system]:
+    # A core that is developer only has made no released game: its key is not asked of an export that does not say its core.
+    for key in released_keys(system) if unit is None else [f'{system}/{unit}' if unit else system]:
         recorded = entries.get(key)
         if not isinstance(recorded, dict):
             return ''

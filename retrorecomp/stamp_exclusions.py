@@ -60,6 +60,8 @@ NOT_INPUTS = (
     'licenses/m68k-recomp-core-atari-st-permission.md',
     # The notice of four rules of the CD-i's converter: embedded in no game.
     'licenses/m68k-recomp-core-scc68070.md',
+    # The PlayStation's core in development (psxr_engine.py): no game embeds it yet.
+    'licenses/psxrecomp.md',
     # tools/cdi_translate_selftest.py: the checking build of the CD-i's translated regions, never in a game.
     'native/cdi_machine/cdi_regions_check.inc', 'native/cdi_translate_checks.inc',
     # Developer harnesses (tools/cps1_vector_selftest.py, tools/cps1_z80_vector_selftest.py, tools/neogeo_vector_selftest.py,

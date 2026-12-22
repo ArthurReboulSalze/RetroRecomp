@@ -186,6 +186,7 @@ STRINGS = {
     'invalid': ('Invalid ROM', 'ROM invalide'),
     'unrecognized': ('Unknown system · skipped', 'Système inconnu · ignoré'),
     'skipped': ('Different system · skipped', 'Autre système · ignoré'),
+    'measured': ('Measured · no game made', 'Mesuré · aucun jeu créé'),
     'created': ('Ready', 'Créé'),
     'existing': ('Already generated', 'Déjà généré'),
     'pending_install': ('Ready · waiting for game to close', 'Prêt · en attente de fermeture du jeu'),
