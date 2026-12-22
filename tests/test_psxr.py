@@ -200,11 +200,21 @@ class OurWindow(unittest.TestCase):
         self.assertEqual(lines.count('set_property(SOURCE'), 1)
         self.assertIn('/runtime/src/main.cpp"', lines)
 
-    def test_the_card_has_the_other_core_s_name_and_extension(self):
+    def test_the_card_is_never_the_other_core_s(self):
+        """Same disc, same folder: each core has its card in a folder of its own, so none opens or sets aside the other's."""
         other = (psxr_window.ASSETS / 'native/psx_machine/psx_main.c').read_text(encoding='utf-8')
-        self.assertIn('"saves"', self.MAIN)
-        for text in (self.MAIN, other):
-            self.assertRegex(text, r'rr_game_data_file\([^;]*"saves"[^;]*"\.mcr"\)')
+        folders = [re.findall(r'rr_game_data_file\([^;]*?"([^"]+)", *\w+, *\w+, "\.mcr"\)', text) for text in (self.MAIN, other)]
+        self.assertEqual(folders, [['psxrecomp\\\\saves'], ['saves']])
+        self.assertNotIn('"saves"', self.MAIN)
+
+    def test_the_known_differences_of_its_console_are_in_the_report_and_on_the_page(self):
+        page = (psxr_window.ASSETS / 'docs/PLAYSTATION.md').read_text(encoding='utf-8').split('Known differences of its console')[1].split('\n## ')[0]
+        self.assertIn("'known_hardware_differences': list(HARDWARE_DIFFERENCES)", Path(psxr_conversion.__file__).read_text(encoding='utf-8'))
+        self.assertEqual(page.count('\n- **'), len(psxr_conversion.HARDWARE_DIFFERENCES))
+        for figure in ('564,480', '60.00', '59.94', '59.83', '49.75', '3 seconds', '1.3 times'):
+            self.assertIn(figure, page)
+            self.assertIn(figure, ' '.join(psxr_conversion.HARDWARE_DIFFERENCES))
+        self.assertIn('machine.frame_seconds = (double)g_psx_vblank_cycles / CLOCK', self.MAIN)        # the kit's clock follows the engine's frame
 
     def test_a_player_s_controls_are_the_other_core_s(self):
         def table(text):

@@ -164,16 +164,18 @@ static bool event(const SDL_Event *e, bool *running) {
     return false;
 }
 
-/* ---- the memory card of port 1: the raw 128 KiB, under the name and the rules of the other core (psx_machine/psx_main.c) ---- */
+/* ---- the memory card of port 1: the raw 128 KiB, by the rules of the other core (psx_machine/psx_main.c), in a folder of this core's
+ * own, datas/psxrecomp/saves beside the game. The other core's is datas/saves: a game of this core started beside an export of the same
+ * disc never opens nor sets aside the card that export plays with. ---- */
 void rr_psxr_cards(const char *folder, const MemcardSlotConfig slots[2]) {
     static char path[8192];
     wchar_t file[4096], up[4096];
     MemcardSlotConfig ours[2] = {slots[0], {NULL, 0}};
     if (!windowed) { memcard_init_slots(folder, ours); return; }
     ours[0] = (MemcardSlotConfig){path, 1};
-    bool usable = rr_game_data_file(file, 4096, "saves", RR_PSXR_STATE_NAME, RR_PSXR_DISC_SHA, ".mcr") && rr_to_utf8(file, path, sizeof path);
+    bool usable = rr_game_data_file(file, 4096, "psxrecomp\\saves", RR_PSXR_STATE_NAME, RR_PSXR_DISC_SHA, ".mcr") && rr_to_utf8(file, path, sizeof path);
     if (usable) {
-        for (int level = 2; level > 0; --level) {           /* datas, then datas/saves */
+        for (int level = 3; level > 0; --level) {           /* datas, datas/psxrecomp, then its saves */
             rr_wide_copy(up, 4096, file);
             for (int n = 0; n < level; ++n) { wchar_t *slash = wcsrchr(up, L'\\'); if (slash) *slash = 0; }
             rr_mkdir(up);

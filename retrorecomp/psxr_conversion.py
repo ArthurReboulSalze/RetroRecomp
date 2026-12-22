@@ -562,6 +562,7 @@ def trial(path: Path, *, title=None, psx_bios=None, frames: int = 3600, scan_lev
             'emulated_devices': ['GPU', 'SPU', 'CD-ROM', 'MDEC', 'DMA', 'timers', 'pads and memory cards'],
             'cpu_fidelity': 'not compared with a reference', 'hardware_fidelity': 'not compared with a reference',
             'gameplay': 'not validated', 'physical_latency_ms': None},
+        'known_hardware_differences': list(HARDWARE_DIFFERENCES),
         'compared_with_a_reference': False, 'cpu_fidelity_validated': False, 'hardware_fidelity': 'not measured', 'full_game_validated': False,
         'latency_ms': None, 'introduction': started, 'our_window': played, 'routes_start': f'introduction skipped ({skipped} frames)', 'published': False}
     (project / 'psxr-report.json').write_text(json.dumps(report, indent=1), encoding='utf-8')
@@ -569,6 +570,15 @@ def trial(path: Path, *, title=None, psx_bios=None, frames: int = 3600, scan_lev
         emit(f'PlayStation (PSXRecomp): {row["name"]}: {row["native_entries"]:,} native instructions, {row["interpreted_opcodes"]:,} interpreted '
              f'({row["interpreter_percent"]} %), counted.')
     return {**report, 'report': str(project / 'psxr-report.json')}
+
+
+# What this core's console is known to do otherwise, declared in every report and in docs/PLAYSTATION.md. Seen against Beetle PSX or read in the
+# engine's source; neither core was measured against a console, so the list is what is known and not all there is.
+HARDWARE_DIFFERENCES = (
+    'An NTSC frame lasts 564,480 cycles of the CPU, so 60.00 frames a second, where a console gives 59.94 (interlaced) or 59.83 (progressive): '
+    'what a game counts in frames goes 0.1 to 0.3 % fast; the CPU and the pitch of the sound do not. PAL: 49.75, whatever the picture.',
+    'Loads from the disc end sooner than in Beetle PSX (about 3 seconds at the title of WipEout 2097).',
+    'The sound is louder than in Beetle PSX (about 1.3 times in one scene of Tomba!); the cause is not known.')
 
 
 def bars() -> list[str]:
