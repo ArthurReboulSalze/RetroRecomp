@@ -1980,6 +1980,7 @@ tests/test_arcade_states_check.py
 tests/test_artwork.py
 tests/test_atarist_codegen.py
 tests/test_atarist_disk.py
+tests/test_atarist_display_rate.py
 tests/test_atarist_hardware.py
 tests/test_atarist_ipf_platform.py
 tests/test_atarist_keys_check.py
@@ -2541,6 +2542,7 @@ tools/amiga_vector_selftest.py
 tools/arcade_player_selftest.py
 tools/arcade_saves_selftest.py
 tools/arcade_states_check.py
+tools/atarist_display_rate_check.py
 tools/atarist_hardware_asm.py
 tools/atarist_hardware_check.py
 tools/atarist_keys_check.py
@@ -2723,6 +2725,7 @@ tools/hostkit_renderer/checks.c
 tools/hostkit_renderer_selftest.py
 tools/hostkit_resume/checks.c
 tools/hostkit_resume_selftest.py
+tools/hostkit_screen_stand_in.c
 tools/hostkit_session/fake.c
 tools/hostkit_session_selftest.py
 tools/hostkit_shell_stubs.h
