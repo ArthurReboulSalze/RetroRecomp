@@ -14,7 +14,7 @@ spec.loader.exec_module(selftest)
 
 class ObservationTests(unittest.TestCase):
     def test_each_vector_instruction_is_observed_at_its_own_address_with_its_own_bytes(self):
-        for name, count in {'m68k-shifts': 834, 'md-prefetch': 2089 + 106, 'md-exceptions': 864}.items():
+        for name, count in {'m68k-shifts': 834, 'md-prefetch': 2089 + 109, 'md-exceptions': 864}.items():
             with self.subTest(fixture=name):
                 header, program, fixture = selftest.shared.cases_header(name)
                 samples = selftest.observations(name, program)
