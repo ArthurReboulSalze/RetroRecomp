@@ -7,6 +7,7 @@ mod account_app;
 mod app;
 mod band;
 mod band_motion;
+mod bars;
 mod board;
 mod bridge;
 mod columns;
