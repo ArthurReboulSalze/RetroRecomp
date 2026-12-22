@@ -6,10 +6,12 @@
  *
  * It knows nothing of the emulator around it: the host gives the time (`now`, in clocks of `clock_hz`) with every call and the memory
  * through two functions, calls `advance` once per line, and holds the level 2 interrupt while `irq()` is true. The whole state is
- * plain data, the disc apart. The drive reads data tracks; it plays the tracks of sound at their pace, but nothing hears them yet
- * (docs/AMIGA_CD32.md). */
+ * plain data, the disc apart. The drive reads data tracks and plays the tracks of sound, which `drive.sound` gives
+ * to the host (cd32_sound.h). */
 #ifndef RR_AKIKO_H
 #define RR_AKIKO_H
+#include "cd32_sound.h"
+
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -85,7 +87,7 @@ public:
 /* The controller of the drive: bytes go to the drive's own processor and come back, by the CPU ($28) or by itself through the rings. */
 class Drive {
 public:
-    Drive(int64_t clock_hz, int64_t line_clocks, Memory memory) : second(clock_hz), line(line_clocks), ram(memory) { reset(0); }
+    Drive(int64_t clock_hz, int64_t line_clocks, Memory memory) : sound(clock_hz), second(clock_hz), line(line_clocks), ram(memory) { reset(0); }
 
     void reset(int64_t now);
     void mount(Disc *disc, int64_t now);                /* the host's, which outlives it in the drive; null: the tray is empty */
@@ -94,7 +96,11 @@ public:
     void advance(int64_t now);                          /* once per line */
     bool irq() const { return (mask & requests) != 0; }
     bool led() const { return light; }
+    void hear(bool on) { heard_outside = on; }          /* the mute of the sound, a pin of the machine's and not of the drive's */
+    bool heard_now() const { return playing && !paused && heard && heard_outside; }
     bool ntsc_clock() const { return (control & 0x00800000) != 0; }
+
+    CdSound sound;
 
     /* A trace of the packets, for the reference tool: the bytes and whether they come from the drive. */
     void (*trace)(void *self, bool from_drive, const uint8_t *bytes, int count) = nullptr;
@@ -115,7 +121,8 @@ private:
     uint8_t take_answer(int64_t now);
     uint8_t state() const { return !disc ? 0xF9 : playing ? 9 : 1; }
     void stop_read();
-    void stop_play() { sound_at = NEVER; playing = paused = heard = false; }
+    void end_play() { sound_at = NEVER; playing = paused = heard = false; }
+    void stop_play() { end_play(); sound.stop(); }
     void clear_notices() { start_notice = false; end_notice = 0; }
     void tell(uint8_t what, int64_t now);
     void accept_sector();
@@ -139,7 +146,7 @@ private:
     bool light = false;
 
     Disc *disc = nullptr;
-    std::array<uint8_t, Disc::RAW> raw{}, sound{};
+    std::array<uint8_t, Disc::RAW> raw{}, music{};
     std::array<uint8_t, SUBCODE_BYTES> subcode{};
     int64_t notice_at = NEVER, sector_at = NEVER, sound_at = NEVER, paused_at = 0;     /* when the next of each is due */
     int64_t sector_rest = 0, sound_rest = 0;                                           /* what the division by the rate left */
@@ -147,7 +154,7 @@ private:
     int rate = 75, counter = 0, contents = -1;          /* counter: of the sectors of this read; contents: the next packet of the disc's index */
     int slot = -1, sent = 0, subcode_sent = 0;          /* the block under way (-1: none) and the bytes of it already in memory */
     uint32_t block_base = 0, subcode_base = 0;
-    bool changed = false, start_notice = false, playing = false, paused = false, heard = false, with_subcode = false, subcode_due = false;
+    bool changed = false, start_notice = false, playing = false, paused = false, heard = false, with_subcode = false, subcode_due = false, heard_outside = true;
     uint8_t end_notice = 0;
 };
 

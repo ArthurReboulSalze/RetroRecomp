@@ -34,6 +34,7 @@ REPLACEMENTS = [
      '    void (*line)(void *self);\n'
      '    bool (*irq)(void *self);\n'
      '    void (*reset)(void *self);\n'
+     '    bool heard;     // CIA-A\'s first bit: the sound of the CD is not muted\n'
      '};\n'
      'extern RrAkikoBus rr_akiko_bus;\n\n'
      'class Memory final : public SubComponent'),
@@ -80,7 +81,8 @@ REPLACEMENTS = [
      'void\nCIAA::updatePA()\n{\n    u8 oldpa = pa;\n    pa = computePA();\n',
      f'extern bool rr_overlay_over;    // {_NOTE}: Memory.cpp\n\n'
      'void\nCIAA::updatePA()\n{\n    u8 oldpa = pa;\n    pa = computePA();\n'
-     f'    if (rr_akiko_bus.read && (oldpa & ~pa & 1)) rr_overlay_over = true;   // {_NOTE}\n'),
+     f'    if (rr_akiko_bus.read && (oldpa & ~pa & 1)) rr_overlay_over = true;   // {_NOTE}\n'
+     f'    rr_akiko_bus.heard = pa & 1;   // {_NOTE}\n'),
     # No floppy drive at all: the Core refuses to take the internal one away, and the Kickstart then keeps 24 KiB of the only memory for it
     # (Super Stardust starts with less than that to spare).
     ('Peripherals/Drive/FloppyDrive.cpp',

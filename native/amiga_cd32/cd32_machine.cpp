@@ -19,6 +19,10 @@ static constexpr int64_t CRYSTAL_PAL = 28375160, CRYSTAL_NTSC = 28636360, LINE_C
 // The first line and texel of the picture in the Core's texture, a super-hires texel each. The console's screen starts at line 29, texel 244.
 static constexpr int FIRST_LINE_PAL = 28, FIRST_LINE_NTSC = 26, FIRST_TEXEL = 240;
 
+// What two of Paula's channels at their loudest give on one side in the Core (AudioPort: 128 * 64 * 0.000025 each). A disc at full scale is
+// given the same: the level between the two on a real console has not been measured.
+static constexpr float PAULA_FULL = 0.4096f;
+
 struct Machine::Parts {
     // Never deleted: vAmiga's destructor stops a thread, and this machine has none (the host runs it frame by frame).
     Emulator *emulator = new Emulator;
@@ -68,6 +72,7 @@ Machine::Machine(const std::vector<uint8_t> &kickstart, const std::vector<uint8_
     e.set(Opt::MON_PALETTE, (i64)Palette::RGB);
     e.set(Opt::MEM_RAM_INIT_PATTERN, (i64)RamInitPattern::ALL_ZEROES);
     e.set(Opt::AUD_ASR, 0);
+    e.set(Opt::AUD_FILTER_TYPE, (i64)FilterType::A1200);  // no fixed low-pass on this board: only the one the power light switches
     e.set(Opt::HOST_TEX_FORMAT, (i64)TexFormat::ARGB);
     e.set(Opt::MEM_EXT_START, 0xE0);
     p.amiga = &e.rrMain();
@@ -91,7 +96,7 @@ Machine::Machine(const std::vector<uint8_t> &kickstart, const std::vector<uint8_
         q.akiko->write(a, size, value, q.now());
         q.interrupt();
     };
-    bus.line = [](void *self) { Parts &q = Parts::of(self); q.akiko->advance(q.now()); q.interrupt(); };
+    bus.line = [](void *self) { Parts &q = Parts::of(self); q.akiko->drive.hear(vamiga::rr_akiko_bus.heard); q.akiko->advance(q.now()); q.interrupt(); };
     bus.irq = [](void *self) { return Parts::of(self).akiko->irq(); };
     bus.reset = [](void *self) { Parts &q = Parts::of(self); q.akiko->reset(false, q.now()); q.held = false; rr_overlay_over = false; };
 
@@ -125,6 +130,7 @@ void Machine::frame() {
     const size_t count = (size_t)amiga.audioPort.stream.count();
     p.mix.resize(count * 2);
     const size_t got = count ? (size_t)amiga.audioPort.copyInterleaved(p.mix.data(), (isize)count) : 0;
+    p.akiko->drive.sound.render(p.mix.data(), got, PAULA_FULL);
     p.sound.resize(got * 2);
     for (size_t i = 0; i < got * 2; i++) p.sound[i] = (int16_t)std::clamp(p.mix[i] * 32767.0f, -32768.0f, 32767.0f);
 

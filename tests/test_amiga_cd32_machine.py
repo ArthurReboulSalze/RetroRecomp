@@ -126,7 +126,7 @@ class NativeTests(unittest.TestCase):
     def test_akiko_and_its_drive(self):
         native = (ROOT / 'native' / 'amiga_cd32').as_posix()
         with tempfile.TemporaryDirectory() as folder:
-            program = self.build(Path(folder), 'akiko_checks', [f'{native}/akiko_checks.cpp', f'{native}/akiko.cpp'])
+            program = self.build(Path(folder), 'akiko_checks', [f'{native}/akiko_checks.cpp', f'{native}/akiko.cpp', f'{native}/cd32_sound.cpp'])
             result = subprocess.run([str(program)], capture_output=True, text=True)
         self.assertEqual((result.returncode, result.stdout.strip()), (0, 'passed'))
 
@@ -136,7 +136,7 @@ class NativeTests(unittest.TestCase):
             project = Path(folder)
             for name, text in {**NO_DECODER, 'main.cpp': DISC_MAIN}.items():
                 (project / name).write_text(text, encoding='utf-8')
-            program = self.build(project, 'disc', ['main.cpp', 'none.c', f'{native}/amiga_cd32/cd32_disc.cpp', f'{native}/amiga_cd32/akiko.cpp',
+            program = self.build(project, 'disc', ['main.cpp', 'none.c', f'{native}/amiga_cd32/cd32_disc.cpp', f'{native}/amiga_cd32/akiko.cpp', f'{native}/amiga_cd32/cd32_sound.cpp',
                                                    f'{native}/disc_pack.c', f'{native}/disc_pack_sector.c'],
                                  f'target_include_directories(disc PRIVATE "{project.as_posix()}" "{native}/amiga_cd32")\n')
 

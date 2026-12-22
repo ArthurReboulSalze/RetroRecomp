@@ -269,6 +269,7 @@ void Drive::write(int offset, uint8_t value, int64_t now) {
 }
 
 void Drive::advance(int64_t now) {
+    sound.run(now, paused, heard_outside);              // what was played until now, before a command or a sector changes it
     if (tx_hold) tx_hold--;
     // An end written where the ring already stands is reached at once. A driver that left before an answer came (Cannon Fodder)
     // writes the same end again when it returns, and waits for this notice to find the byte.
@@ -402,7 +403,8 @@ void Drive::read_or_play(uint8_t tag, int64_t now) {
         sound_sector = from;
         sound_end = to > from && to < disc->sectors() ? to : disc->sectors();
         sound_rest = 0;
-        sound_at = now + line;
+        // The head has to get there, as for data: the answer comes at once, the notice with the first sector.
+        sound_at = now + line + travel(from > last_sector ? from - last_sector : last_sector - from, 75) * (second / 75);
         status(tag, 0x42);
     } else {
         status(tag, 0xA9);
@@ -508,11 +510,12 @@ void Drive::block_done() {
 void Drive::play_sector(int64_t now) {
     if (paused) return;
     const bool ended = sound_sector >= sound_end;
-    if (ended || !disc->holds(sound_sector, true) || !disc->read(sound_sector, sound.data())) {
-        stop_play();
+    if (ended || !disc->holds(sound_sector, true) || !disc->read(sound_sector, music.data())) {
+        end_play();                                     // the last samples are still on their way
         tell(ended ? 1 : 0x81, now);
         return;
     }
+    sound.load(music.data());
     if (!heard) tell(0x0B, now);
     heard = true;
     if ((control & SUBCODE) && !subcode_due) {
@@ -521,7 +524,7 @@ void Drive::play_sector(int64_t now) {
         prepare_subcode(sound_sector);
         subcode_due = true;
     }
-    sound_sector++;
+    last_sector = sound_sector++;
     const int64_t ticks = second + sound_rest;
     sound_at += ticks / 75;
     sound_rest = ticks % 75;

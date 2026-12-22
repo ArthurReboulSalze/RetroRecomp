@@ -1759,6 +1759,8 @@ INPUTS = _resolve({
         'native/amiga_cd32/cd32_machine.cpp',
         'native/amiga_cd32/cd32_machine.h',
         'native/amiga_cd32/cd32_reference.cpp',
+        'native/amiga_cd32/cd32_sound.cpp',
+        'native/amiga_cd32/cd32_sound.h',
         'retrorecomp.amiga_cd32',
         'retrorecomp.amiga_cd32_disc',
         'retrorecomp.amiga_cd32_rom',

@@ -1,7 +1,9 @@
 // Checks of akiko.cpp without an Amiga: the identifier, the converter, the memory of the saves driven line by line as an I2C master does,
-// the drive with its tray empty, and with an authored disc of data and sound (tests/test_amiga_cd32_machine.py builds and runs it). Original Retro-Recomp code, MIT.
+// the drive with its tray empty, and with an authored disc of data and sound, and what is heard of it (tests/test_amiga_cd32_machine.py builds and runs it). Original Retro-Recomp code, MIT.
 #include "akiko.h"
 
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <vector>
@@ -235,6 +237,107 @@ static void playing() {
     b.send({0x51, 0});
 }
 
+// A tone on the disc comes out at the same pitch and at its own level, without a break from one sector to the next, at the rate of the
+// Amiga's sound; paused, muted and stopped it is silent, and it goes on where it was.
+struct Tone : Authored {
+    static constexpr double PI = 3.14159265358979323846;
+    double hertz = 1000;
+    bool read(int32_t sector, uint8_t *raw) override {
+        for (int i = 0; i < CdSound::SECTOR; i++) {
+            const double turn = 2 * PI * hertz * (i + (double)(sector - 550) * CdSound::SECTOR) / CdSound::IN;
+            for (int side = 0; side < 2; side++) {
+                const int16_t value = (int16_t)std::lround((side ? 8000 : 16000) * std::sin(turn));
+                *raw++ = (uint8_t)value;
+                *raw++ = (uint8_t)(value >> 8);
+            }
+        }
+        return true;
+    }
+};
+
+struct Listener : Bench {
+    Tone disc;
+    std::vector<float> heard;
+    int64_t given = 0;
+    explicit Listener(double hertz) {
+        disc.hertz = hertz;
+        akiko.drive.mount(&disc, now);
+        send({0x14, 0, 9, 0x25, 0, 0x11, 0x25, 0, 0, 0, 0, 0});         // two seconds from the start of the track
+    }
+    void send(std::vector<uint8_t> packet) {
+        uint8_t sum = 0xFF;
+        for (uint8_t v : packet) sum = (uint8_t)(sum - v);
+        packet.push_back(sum);
+        for (int i = 0; i < 200; i++) { akiko.read(B + 0x28, 1, now); lines(1); }                     // what the drive had to say
+        for (uint8_t v : packet) akiko.write(B + 0x28, 1, v, now);
+        lines(2);
+    }
+    // Frames of 313 lines, the samples of each as the Amiga's own sound gives them.
+    void frames(int n) {
+        for (; n--; ) {
+            lines(313);
+            const int64_t end = now * CdSound::OUT / CLOCK;
+            std::vector<float> mix((size_t)(end - given) * 2);
+            given = end;
+            akiko.drive.sound.render(mix.data(), mix.size() / 2, 1);
+            heard.insert(heard.end(), mix.begin(), mix.end());
+        }
+    }
+    float loudest() const { float most = 0; for (float v : heard) most = std::max(most, std::fabs(v)); return most; }
+    // What is left of one side once the best tone of this pitch is taken away, and the level of that tone.
+    void fit(int side, double &level, double &rest) const {
+        double s = 0, c = 0, all = 0;
+        const size_t n = heard.size() / 2;
+        const size_t whole = (size_t)(std::floor(n * disc.hertz / CdSound::OUT) * CdSound::OUT / disc.hertz);
+        for (size_t i = 0; i < whole; i++) {
+            const double turn = 2 * Tone::PI * disc.hertz * (double)i / CdSound::OUT, v = heard[2 * i + (size_t)side];
+            s += v * std::sin(turn); c += v * std::cos(turn); all += v * v;
+        }
+        level = 2 * std::sqrt(s * s + c * c) / (double)whole;
+        rest = std::sqrt(std::max(0.0, all / (double)whole - level * level / 2));
+    }
+};
+
+static void hearing() {
+    for (double hertz : {1000.0, 15000.0}) {
+        Listener b(hertz);
+        b.frames(20);                                                   // the head is there
+        b.heard.clear();
+        b.frames(75);                                                   // a second and a half
+        double left, right, rest;
+        b.fit(1, right, rest);
+        b.fit(0, left, rest);
+        check(std::fabs(left - 16000 / 32768.0) < 0.002 && std::fabs(right - 8000 / 32768.0) < 0.002, "a tone at its level, each side its own");
+        check(rest < left / 1000, "and nothing else, 60 dB down");
+    }
+    Listener b(1000);
+    b.frames(25);
+    b.send({0x22});
+    b.frames(2);
+    b.heard.clear();
+    b.frames(10);
+    check(b.loudest() == 0, "a pause is silent");
+    b.send({0x33});
+    b.frames(2);
+    b.heard.clear();
+    b.frames(20);
+    double level, rest;
+    b.fit(0, level, rest);
+    check(std::fabs(level - 16000 / 32768.0) < 0.002 && rest < level / 1000, "it goes on, whole");
+    b.akiko.drive.hear(false);
+    b.frames(2);
+    b.heard.clear();
+    b.frames(10);
+    check(b.loudest() == 0, "muted");
+    b.akiko.drive.hear(true);
+    b.frames(2);
+    check(b.loudest() > 0.4f, "the disc went by meanwhile and is heard again");
+    b.frames(80);
+    b.heard.clear();
+    b.frames(5);
+    check(b.loudest() == 0, "the end of the piece");
+}
+
 int main() {
     identifier();
     converter();
@@ -243,6 +346,7 @@ int main() {
     disc_index();
     reading();
     playing();
+    hearing();
     std::printf(failures ? "%d checks failed\n" : "passed\n", failures);
     return failures ? 1 : 0;
 }

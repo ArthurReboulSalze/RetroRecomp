@@ -83,7 +83,8 @@ int main(int count, char **words) try {
         if (at % (ntsc ? 60 : 50) == 0) {
             size_t lit = 0;
             for (uint32_t pixel : machine.picture()) lit += (pixel & 0xFFFFFF) != 0;
-            std::printf("frame %llu pc %06X lit %zu audible %zu led %d\n", (unsigned long long)at, machine.pc(), lit, audible, machine.akiko().drive.led());
+            std::printf("frame %llu pc %06X lit %zu audible %zu led %d cd %d\n", (unsigned long long)at, machine.pc(), lit, audible, machine.akiko().drive.led(),
+                        machine.akiko().drive.heard_now());
             audible = 0;
         }
     }
