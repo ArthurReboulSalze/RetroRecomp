@@ -801,12 +801,16 @@ SHARED_INPUTS = {
         'retrorecomp.megadrive_static',
         'retrorecomp.megadrive_video',
     ),
-    # The Mega Drive and Super Nintendo converter with its main loop, and what the two cartridge readers share (the identity record, reading a
-    # file or a ZIP); each one's header rules are its own (`megadrive_rom`, `snes_rom`). Game role.
+    # The Mega Drive and Super Nintendo converter with its main loop, its build and its quick states, their two profiles (the 32X plays the Mega
+    # Drive's routes and reads its pad), and what the two cartridge readers share (the identity record, reading a file or a ZIP); each one's
+    # header rules are its own (`megadrive_rom`, `snes_rom`). Game role.
     ('md', 'snes', 's32x'): (
         'native/console16_main.c',
         'retrorecomp.cartridge16',
         'retrorecomp.console16',
+        'retrorecomp.console16_optimization',
+        'retrorecomp.console16_state',
+        'retrorecomp.systems.console16',
     ),
     # The fetching of files one by one from a pinned revision (sh2_core, sys32_mame, zxs_roms, cpc_roms). Game role.
     ('s32x', 'sys32', 'zxs', 'cpc'): (
@@ -1428,9 +1432,6 @@ SHARED_INPUTS = {
     'family:rr16': (
         'native/console16_state.c',
         'native/console16_state.h',
-        'retrorecomp.console16_optimization',
-        'retrorecomp.console16_state',
-        'retrorecomp.systems.console16',
     ),
     # Its staging module: the machines on the kit get a copy of it in their project (the X68000 compiles it from the tree).
     # The Master System and the Game Gear get it beside the common runtime (prepare_native_source); the Game Boy gets it
