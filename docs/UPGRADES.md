@@ -11,8 +11,9 @@ Coming from 1.15.2? [Exports of 1.15.2 in 1.15.3](#exports-of-1152-in-1153): eve
 are converted once more. Coming from 1.15.0? Read it with [Exports of 1.15.0 in 1.15.1](#exports-of-1150-in-1151): what either converts
 again is converted again. Coming from 1.12.1? [Exports of 1.12.1 in 1.15.0](#exports-of-1121-in-1150): every game is converted once more.
 
-The changes of the release being prepared are written one file each in [upgrades/](upgrades/README.md), so that two branches never write
-in the same place; `python -B tools/upgrade_notes.py --write` joins them here, the newest first, when the release is made.
+The changes of the release being prepared are not on this page yet: they are written one file each in [upgrades/](upgrades/README.md), so
+that two branches never write in the same place. When the release is made, `python -B tools/upgrade_notes.py --write` joins them after the
+rules ([Roles](#roles)), above the sections of the last release, the newest first.
 
 This page keeps the rules, the current release and the one before it, and still the sections of 1.7.x and 1.6.8. The detail of releases 1.8.0, 1.6.9, 1.6.7 and 1.6.6 is in
 [UPGRADES_HISTORY.md](UPGRADES_HISTORY.md), and that of 1.6.5 and before in [UPGRADES_HISTORY_OLDER.md](UPGRADES_HISTORY_OLDER.md) (the same text,
@@ -189,89 +190,7 @@ includes it).
 A converter module a machine's conversion imports is owned by that machine too (`tests/test_stamp_isolation.py` follows
 the imports from each profile's convert hook; the per-machine branches of shared modules are listed there, reviewed).
 
-## The log panel is English, and a silent failure leaves a trace (1.15.7, no stamp moves)
-
-- The log panel, the line under Compiled Games when it repeats the log, the conversion log files (`datas/logs/conversions`, what « Report a
-  problem » sends) and the lines of a running conversion are English in every interface language; the status line, the dialogs, the tooltips and
-  the tables keep the player's language. A sentence shown in both is formatted twice: `Bridge.log_tr` on the converter's side, `Ui::log_tr`
-  (fed by `strings_en`, the English catalogue the converter sends when the language is not English) on the window's. The lines batch.py and core.py write in
-  French go through `i18n.log_text(text, 'en')`; `tests/test_log_english.py` fails on a French sentence of the core with no English entry, and on a new
-  `self.log(self.tr(` or its Rust equivalent. The command line keeps `--language`.
-- `datas/logs/bridge.log` is written on Windows and Linux, from the source and from the exe, by one helper (`game_logs.record_failure`): the failure's line,
-  its place and a short traceback, cut at the start of the converter, e-mail addresses and tokens removed, at most five lines per place and a few
-  hundred per run (a failure at each frame or each file leaves a few lines, then one that says the rest is not written). It is also on stderr when there is one.
-  The broad excepts of the converter that passed in silence now use it, except the ones whose failure is an ordinary answer (offline, a file in use)
-  and the stamped ones (`core.py`, `neogeo_knowledge.py`, `delivery_evidence.py`, `systems/scummvm.py`, `anvil.py`), left until their stamps move.
-
-## PlayStation: the disc change works, and an ISO starts (1.15.7)
-
-« Change disc » closed the lid on an empty drive in every game of several discs: the core holds only the discs it was given when the game loads, and it was given the
-first one. The game's pack now holds a playlist of its discs (`psx_pack.py`) and the session loads it (`psx_session.c`); Restart keeps the disc in the drive (`psx_main.c`);
-a quick state keeps a swap that was going on, and the core's lid follows a loaded state (`psx_beetle.py`). A 2,048-byte `.iso` opened the console's CD player instead of
-the game: it is now read as Mode 2, and the checksum table the core computes for such sectors is fixed (`psx_beetle.py`, `psx_pack.py`). Such an image still lacks the
-game's films and XA sound. Every conversion now changes to each further disc, restarts on it, plays it and loads a quick state of it; a disc the core does not have in its
-drive refuses the conversion (`psx_conversion.py`). **What moves:** the PlayStation's game stamp: each PlayStation game is converted once more. A game of one disc plays the
-same. Memory cards are kept (same file, same name); a quick state of an earlier export is refused with its notice and left as it is, as at every move of this stamp.
-
-Three behaviours of the machine now match the console's (SWC2 with the GTE off, GPUSTAT bit 15 after GP0(E1h), a DMA channel disabled in DPCR):
-six games play the same, frame by frame (docs/PLAYSTATION.md, section 5).
-
-A game of several discs now changes disc by itself when it asks for another one and waits for the lid (Final Fantasy VII, Metal Gear Solid);
-the options' « Automatic disc change » row turns it off, and Change disc (N) stays (docs/PLAYSTATION.md, section 1).
-
-The discs of one game kept as separate files (« Game (Disc 1).cue », « Game (Disc 2).cue ») are now one row and one game holding them all, instead of one game
-per disc (docs/PLAYSTATION.md, section 1). Such a game is a new game with its own identity: the exports made of each disc alone stay as they are, and their
-memory cards stay beside them. When such exports are in the games folder, the row's menu offers « Old exes, one per disc »: Keep both (the default, the new game
-gets a name of its own) or Replace disc 1's exe (it is removed like Delete game, for good on a network or removable drive, and the new game takes its name). After the line, the disc exes still there are
-removed (Remove, as Delete game does: to the Recycle Bin, for good on a network or removable drive, which the question says) or kept
-(Keep, the default); their saves always stay.
-The new game's memory card is made from the disc exes' cards the first time it is delivered, never over a card (`earlier_exports.py`, `psx_cards.py`).
-Compiled Games and the front-end's gamelist show a disc exe beside its whole game as « (Disc 2 of 2) ». In a multiplayer room, a guest whose discs are grouped
-otherwise than the host's is told « other version », by the identity rules, instead of « not found ». Nothing here moves a stamp beyond the PlayStation's.
-An EBOOT made by some PSP tools (the same table of contents on every disc: one data track, a lead-out of 27:19:22) gave the game a disc cut at
-about 270 MB: the game stopped after the PlayStation logo, on a black screen (Arthur's French Command & Conquer and Red Alert). The game now gets
-the whole image the EBOOT holds; its identity is unchanged, so its reconversion replaces the export and keeps its memory card.
-
-The names a disc set is read from grow for every machine of CDs (the PlayStation and the Philips CD-i): « (CD 1) », « (Disque 1) », « (Disco 1) »,
-« (1 of 2) », and « - Disc 1 » or « CD1 » at the end of a name, beside « (Disc 1) »; what the discs hold still decides. A sheet and the image of the same
-name beside it are one disc. On a pad, Change disc is Select + R1 held half a second (the F1 page names it).
-
-The same move of the stamp carries three checks of the conversion (`psx_conversion.py`, the PlayStation's own): each route row of the report says that the
-route equals its reference and that the routes ran on the delivered file (the release check read them as differing); the quick-state check refuses twenty
-damaged states and checks that loading a missing one creates nothing (`console16_states.py`, owned by the PlayStation alone); and an EBOOT whose table of
-contents lists no music track while it holds CD audio is named in the log and the report (its music is not heard; the game plays the same). A disc the
-conversion only identified reports the profile's status. No other machine's stamp moves.
-
-## The queue's saved files in 1.15.7 (no stamp moves)
-
-What 1.15.6 left is read as it is; nothing is asked of the player.
-
-- `datas/queue.json` stays at schema 2, written compact (a full set of 30,000 games comes back: past 16 MB it was saved, then refused at the next
-  start). It also keeps why a file is no game, so that it is not read again at each start. An error whose reason may lie outside the file (a drive,
-  a missing tool, a set beside it) is read again. Its `reading` number says which recognition code made the readings
-  (`queue_state.READING_REVISION`): they now survive an update. The number is raised when recognising the same file can give
-  another answer; `tests/test_reading_revision.py` fails when that code changes, until the number or its pins (`tests/reading_pins.json`) say that the
-  change was looked at. The readings of 1.15.6 are those of revision 1. 1.15.7 is revision 2
-  (a ColecoVision cartridge dumped as `.bin` or `.rom` is recognised in any folder): of a 1.15.6 queue, only the `.bin` and `.rom` files are
-  read again, once (`READ_AGAIN_SINCE`). Revision 3 reads a playlist of PlayStation discs whole (each disc checked, a disc in its own ZIP read): of a
-  1.15.6 queue, the `.bin`, `.rom` and `.m3u` files are read again; of a revision 2 queue, the `.m3u` files. A queue that kept the discs of one
-  PlayStation game as separate rows brings them back as one row, with the first disc's video timing and box art.
-- The queue is written about a second after it changes, off the requests, and always when the window closes: a kill loses that second.
-- A row is not lost in silence: files out of reach keep their rows in `queue.json` and one log line counts them; a file that cannot be read at
-  all is kept beside it as `queue-<date>.unread`, and named in the log.
-- `datas/pending-batches` holds unfinished runs only. A run that ended or was cleared deletes its files, and the first start deletes those earlier versions
-  left. Several unfinished runs come back together; a row that a newer run converted does not come back from an older one. A run stopped, then converted or
-  cleared in the same window, does not come back either. The default games folder stays the default after a restored run.
-- In the settings, `bios_free` counts only for a field a free replacement runs without; the others are filled from the BIOS folder when empty.
-
-## Exports of 1.15.6 in 1.15.7: the CD-i
-
-**The game stamp of the CD-i moves** for the Digital Video cartridge ([CDI.md](CDI.md), section 3): a CD-i export of 1.15.6 is
-converted once more, from what it already learned. A game whose disc holds no MPEG video is built without the cartridge and
-computes the same pictures and sound; adding the cartridge ROM later converts again only the games whose discs hold MPEG. Its
-quick states of 1.15.6 are refused (the machine's sources changed); its in-game saves are kept. The same move carries a fix of the player's change
-of disc: a game that asks for another disc while it runs (Creature Shock, from disc 1 to disc 2) went black, and now goes on; a game that never changes disc
-computes the same as before. (The MSX family moves for its own fix, at the top of this page.)
+<!-- The change notes of docs/upgrades/ are joined below this line, the newest first (tools/upgrade_notes.py). -->
 
 ## Exports of 1.15.5 in 1.15.6
 
@@ -1009,79 +928,6 @@ that table takes its original back from any of its exports.
 **Moves:** no stamp for the cartridge machines, PlayStation, CPC, MSX, X68000, CD-i and Mega-CD. The Amiga and Atari ST game stamps move
 (their readers know a rebuilt archive, and the Amiga's report gains the record), and the PC Engine CD and Adventure ones (their
 reports gain the record); no exe grows.
-
-## Arcade, Neo Geo and ZX Spectrum games give their original back (1.15.7, no stamp moves)
-
-A reconversion or an update of these games no longer asks for a file that has left the PC, for the games already converted as for new ones
-([the whole table](#reconvert-or-update-a-game-without-its-original)). Nothing has to be converted again for it.
-
-- **Arcade boards** (`retrorecomp/romset_from_export.py`). The game holds the board's memory; every byte of it came from a place of a file the
-  catalogue names. The same load operations are walked from the last to the first, after what the board does on top of them (Pang! 3's
-  program, the Kabuki's data view, the V25's program, the two boards of M.I.A. and Turtles). Bytes the converter replaced (four, in Jurassic
-  Park) are solved from the file's CRC-32 and proved by its SHA-1. One reader for the nine machines, driven by their catalogues.
-- **Neo Geo** (`native/neogeo_unprepare.c`, built once on the PC). No board has its inverse written: the pinned loader is run on made-up files
-  whose contents say where each byte is, and the image it gives says where each one went. `tools/neogeo_unprepare_selftest.py` checks it
-  without a ROM: 250 sets of 282 come back whole whatever their files hold, and King of Fighters '98 does with its own. A romset's identity covers every file of its archive, other versions included; the game holds its own
-  version only. So the ZIP rebuilt from a merged archive is converted under the game's recorded identity (`recovered.py`): the report, the
-  library, the saves and the cover are the same, while the marker inside the program is the one of the set alone.
-- **ZX Spectrum** (`retrorecomp/zxs_from_export.py`). The snapshot is written again from the machine the game starts with, trying the few values
-  programs give the bits a conversion does not read, until the SHA-256 is the game's. On 371 snapshots of the maintainer's library, 332.
-- **What a game does not hold is kept beside it** (`retrorecomp/kept_original.py`), for conversions from 1.15.7 on: the Spectrum file, the
-  files of the arcade and Neo Geo sets named there. It is compressed after the published program and before its identity trailer, so
-  the program is the bytes the conversion replayed, and reads nothing of it. A Spectrum game grows by the size of its file (10 to 120 KB);
-  every other game stays as it was. The report counts it (`kept_original`).
-
-On Linux, a packed game of any machine now gives its original back too: UPX does not recognise a packed Linux program followed by data, and the
-identity trailer is such data since 1.11.0, so the converter asked for the file.
-
-A key file is never kept nor given back. **Moves: nothing**, neither a game, a host nor a build stamp.
-
-## Encrypted arcade sets without their key file (1.15.7)
-
-A CPS-2 set, or a System 16, 18, 24 or X Board set with an encrypted processor, now comes back from its exported game without its key file
-(Arthur's choice of 21 December 2026, knowing that these games are converted once more). The game holds what the processor executes, decrypted
-at its conversion: the CPS-2's opcode view, the FD1094's image of each state and their table (the end of the board's description), the FD1089's
-and the MC-8123's two views. `retrorecomp/taken_keys.py`:
-
-- the romset rebuilt from the game holds every file it gives back, proved by the catalogue's checksums, and a stand-in for the key file (a few
-  bytes that are no key) and, on the FD1089 and MC-8123 boards, for the encrypted program the processor reads only through its images;
-- the machine's reader takes that romset with the stand-ins' checksums, under the identity the game recorded, and the decryption, asked with
-  a stand-in key, answers with the game's own images, exactly the bytes it gave the first conversion. They are used only when the export is
-  proved to be the file its conversion published (its receipt, or the program it replayed: `rom_from_export._replayed`);
-- all of it lives in the reconversion's process and scratch folder only. The key is never written, kept or logged.
-
-A romset with its key file is read and decrypted as before: the same executable, byte for byte (Final Fight, Super Street Fighter II, Bay Route,
-Alien Storm, Crack Down and A.B. Cop converted from the full romset before and after). **Moves:** the game stamps of the CPS-1, CPS-2, System
-16, System 18, System 24 and X Board (`tests/stamp_moves.json`): `taken_keys` is read by their romset readers and their decryptions, and the CPS-1
-owns the CPS-2's reader and decryption (`cps2.py`, `cps2_crypt.py`: one pipeline, `cps1_conversion`). The Konami boards, the GX400, the System 32
-and the Y Board do not move: the shared romset reader (`capcom_sets.py`) is unchanged. Their games are converted once more; nothing else.
-
-## A reconversion from the game that fails asks for the original (1.15.7, no stamp moves)
-
-Any failure of a reconversion whose source came from the export (the export refuses, gives nothing, the rebuilt file is refused, or the conversion
-from it fails) now marks the game (`retrorecomp/take_back_marks.py`, `datas/take-back-failed.json`) and asks at once for its original's folder,
-with the reason, by the prompt of a reconversion's missing ROMs (`rom_export_retry`, eight languages). Every later reconversion asks for the
-original instead of trying the export again, until one conversion of the game succeeds, from any source. The published game is never touched by
-a failed attempt (it is replaced only after a conversion succeeds), and a report a late failure wrote is put back as it was
-(`reconvert_run.Untouched`). The window shows the reason in the prompt (`gui/src/games_app.rs`, `lookup_ask`).
-
-## The firmware comes back from the game too (1.15.7, no stamp moves)
-
-« Comme pour les ROM » (Arthur, 21 December 2026): a converted game carries the firmware it was converted with, whole (the PlayStation, Mega-CD,
-PC Engine CD and CD-i BIOS, the Game Boy Advance, ColecoVision, MSX and X68000 ROMs, the Commodore 64's four ROMs, the Amiga Kickstart, a
-player's TOS, the Neo Geo BIOS members). At a reconversion, a firmware option that is empty, or names a file that is gone, is given those bytes
-(`retrorecomp/firmware_back.py`): written in the reconversion's scratch folder, for that conversion only, never into the player's BIOS folder.
-
-- Each one is proved by the converter's own recogniser of the option (`firmware_search.RECOGNISERS`), or, for a firmware nothing recognises by its
-  digest (the MSX2+ kanji ROM, a player's TOS), by the SHA-256 the report recorded. An option the player emptied for the free replacement
-  (`bios_free`) stays empty.
-- A firmware the game holds but that cannot be proved is said in the queue: the game is converted again without it, with the free replacement where there is one
-  (`firmware_free_replacement`) instead of silently.
-- The QSound DSP: a game holds only the chip's first 8 KiB, so a CPS-1.5 or CPS-2 game converted from 1.15.7 on keeps the whole dump beside its
-  program (`kept_original`, about 10 KB compressed); an older one asks for it once.
-- Not here: the ZX Spectrum's and the CPC's ROMs, which the converter fetches itself, and the Saturn, whose BIOS is beside its game, not in it.
-
-The rule « a BIOS never comes back » (since `37e5703e7`) is withdrawn: the FAQ and this page say what is true instead.
 
 ## Every machine: the new logo (1.15.0)
 

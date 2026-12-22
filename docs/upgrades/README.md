@@ -9,5 +9,7 @@ One file per change, so that two branches never write in the same place. At rele
   of which machines, or none).
 - Its links are written as on UPGRADES.md, from `docs/`; `python -B tools/check_doc_links.py` reads the joined page, and a link to
   the note from another page is `UPGRADES.md#its-title`, as it will be once joined.
-- On the joined page the newest note comes first (the highest file name).
-- A change to a section already on UPGRADES.md is made there.
+- They are joined at the marker line of UPGRADES.md, after its rules and above the sections of the last release, the newest first
+  (the highest file name).
+- A correction of a section already on UPGRADES.md is made there; a new section of the coming release never is
+  (`tests/test_upgrade_notes.py`).

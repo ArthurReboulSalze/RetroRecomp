@@ -6,8 +6,8 @@
 
 A note is one section of docs/UPGRADES.md: its first line is the `## ` title. Its links are written as on that page
 (`GAME_STATES.md#...`, from docs/). Its file name is the day and the title, `2026-12-22-mega-drive-what-changed-1157.md`, so two
-branches never choose the same one. The joined page has the notes before its first section, the highest file name first (the newest
-first). Every check of the page (tools/check_doc_links.py, tests/test_upgrade_notes.py) reads the joined text.
+branches never choose the same one. The joined page has the notes at its marker line (MARKER), after the rules and above the sections of the
+last release, the highest file name first (the newest first). Every check of the page (tools/check_doc_links.py, tests/test_upgrade_notes.py) reads the joined text.
 """
 from __future__ import annotations
 
@@ -20,6 +20,8 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 PAGE = 'docs/UPGRADES.md'
 FOLDER = 'docs/upgrades'
+# Where the notes are joined: this line of the page, once, after its rules.
+MARKER = '<!-- The change notes of docs/upgrades/ are joined below this line, the newest first (tools/upgrade_notes.py). -->'
 NAME = re.compile(re.escape(FOLDER) + r'/\d{4}-\d{2}-\d{2}-[a-z0-9]+(?:-[a-z0-9]+)*\.md')
 FENCE = re.compile(r'\s*(```|~~~)')
 
@@ -61,8 +63,12 @@ def joined(root: Path = ROOT) -> str:
     """docs/UPGRADES.md with the notes that wait, as the release will have it."""
     page = (root / PAGE).read_text(encoding='utf-8')
     notes = ''.join(read_note(root, name) + '\n' for name in fragments(root))
-    at = sections(page)[0] if notes else 0
-    return page[:at] + notes + page[at:]
+    if not notes:
+        return page
+    before, line, after = page.partition(f'\n{MARKER}\n\n')
+    if not line or MARKER in after:
+        raise ValueError(f'{PAGE}: one line « {MARKER} », followed by an empty one, says where the notes are joined')
+    return before + line + notes + after
 
 
 def write(root: Path = ROOT) -> list[str]:

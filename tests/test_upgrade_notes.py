@@ -2,13 +2,37 @@
 import datetime
 import json
 from pathlib import Path
+import re
 import tempfile
 import unittest
 
 from tools import upgrade_notes as notes
 from tools.check_doc_links import ROOT, anchors, check_links
 
-PAGE = '# Upgrading\n\nIntro.\n\n```\n## not a title\n```\n\n<!-- kept with its title -->\n## Rules\n\nText.\n'
+AFTER = '## Exports of 1.0 in 1.1\n\nText.\n'
+PAGE = ('# Upgrading\n\nIntro.\n\n```\n## not a title\n```\n\n<!-- kept with its title -->\n## Rules\n\nText.\n\n'
+        + notes.MARKER + '\n\n' + AFTER)
+# The sections of the page above the marker. A new rule is added here; a change of the coming release is a note (docs/upgrades/README.md).
+RULES = ['When an export is upgraded', 'The rule: the previous release only', 'Exports a newer release leaves as they are: « compatible »',
+         'Exports of a later release are left as they are', 'What an upgrade does', 'Roles']
+
+
+def titles(text):
+    return [re.search('^## (.*)', text[start:], re.M)[1] for start in notes.sections(text)]
+
+
+def version(title):
+    """The last version a title names: « Exports of 1.15.5 in 1.15.6 » is 1.15.6's."""
+    found = re.findall(r'\d+(?:\.\d+)+', title)
+    return tuple(map(int, found[-1].split('.'))) if found else ()
+
+
+def by_hand(page, since):
+    """The sections written in the page that should be notes: above the marker and no rule, first below it with no version of a release,
+    or anywhere with the version of a release after `since`."""
+    above, _, below = page.partition(notes.MARKER)
+    return ([title for title in titles(above) if title not in RULES] + [title for title in titles(below)[:1] if not version(title)]
+            + [title for title in titles(below) if version(title) > since])
 
 
 class UpgradeNotesTests(unittest.TestCase):
@@ -19,6 +43,21 @@ class UpgradeNotesTests(unittest.TestCase):
             text = notes.read_note(ROOT, name)
             self.assertNotIn(text.splitlines()[0], titles, name)
             self.assertIn(text, notes.joined())
+
+    def test_no_change_of_the_coming_release_is_written_in_the_page(self):
+        since = json.loads((ROOT / 'tests/stamp_moves.json').read_text(encoding='utf-8'))['since']
+        since = tuple(map(int, since.split('.')))
+        page = (ROOT / notes.PAGE).read_text(encoding='utf-8')
+        self.assertEqual(page.count(notes.MARKER), 1)
+        if notes.fragments():       # none waits: they were just joined, and release_stamps.py --write has not recorded the release yet
+            self.assertEqual(by_hand(page, since), [], 'write it as a note: python -B tools/upgrade_notes.py --new "Title (version)"')
+        coming = '%d.%d.%d' % (*since[:2], since[2] + 1)
+        first = f'## {RULES[0]}\n'
+        for title, where in ((f'NES: a change ({coming})', first), ('NES: a change', first), ('NES: a change', notes.MARKER + '\n\n'),
+                             (f'The queue in {coming} (no stamp moves)', '## Exports of 1.15.1 in 1.15.2\n')):
+            text = f'## {title}\n\nText.\n\n'
+            at = page.index(where) + (len(where) if where.startswith('<!--') else 0)
+            self.assertIn(title, by_hand(page[:at] + text + page[at:], since))
 
     def test_every_declared_stamp_move_names_a_section_that_exists(self):
         moves = json.loads((ROOT / 'tests/stamp_moves.json').read_text(encoding='utf-8'))['moves']
@@ -41,13 +80,19 @@ class UpgradeNotesTests(unittest.TestCase):
             second = notes.new('NES: later (1.15.7)', root, datetime.date(2026, 12, 23))
             first.write_bytes(b'## Mega Drive: one\n\n[a rule](#rules)\n')
             second.write_bytes(b'## NES: later\n\n[the other](UPGRADES.md#mega-drive-one) [gone](#gone)\n')
-            text = PAGE.replace('<!--', second.read_text() + '\n' + first.read_text() + '\n<!--')
-            self.assertEqual(notes.joined(root), text)          # the newest first, before the first section and its comment
+            text = PAGE.replace(AFTER, second.read_text() + '\n' + first.read_text() + '\n' + AFTER)
+            self.assertEqual(notes.joined(root), text)          # the newest first, at the marker
             report = check_links(root)                          # read on the joined page, the notes not apart
             self.assertEqual((report.files, report.broken), (2, [('docs/UPGRADES.md', '#gone')]))
             self.assertEqual(notes.write(root), [f'{notes.FOLDER}/{second.name}', f'{notes.FOLDER}/{first.name}'])
             self.assertEqual((root / notes.PAGE).read_bytes(), text.encode())
             self.assertEqual(notes.fragments(root), [])
+            notes.new('SNES: next (1.15.8)', root, datetime.date(2027, 1, 2))
+            self.assertLess(notes.joined(root).index('SNES: next'), notes.joined(root).index('NES: later'))      # the marker stays
+            for page in (PAGE.replace(notes.MARKER, ''), PAGE + '\n' + notes.MARKER + '\n'):
+                (root / notes.PAGE).write_bytes(page.encode())
+                with self.assertRaises(ValueError):
+                    notes.joined(root)
 
     def test_a_file_that_is_not_a_note_is_refused(self):
         with tempfile.TemporaryDirectory() as temp:
