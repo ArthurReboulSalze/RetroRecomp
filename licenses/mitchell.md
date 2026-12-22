@@ -9,7 +9,12 @@ included.**
 * `src/emu/ioport.cpp` (labels of the switches, of which these boards have none): `license:BSD-3-Clause`, `copyright-holders:Aaron Giles`.
 
 The board model is in `native/mitchell_machine/` and `retrorecomp/mitchell_board.py`. It follows these files of the same revision, each `license:BSD-3-Clause` on
-its first line. The YM2413 is ymfm's, in [cps1-ymfm.md](cps1-ymfm.md); the Z80 core is in [superzazu-z80.md](superzazu-z80.md).
+its first line. The Z80 core is in [superzazu-z80.md](superzazu-z80.md).
+
+The YM2413 is ymfm's, by Aaron Giles (BSD-3-Clause), [`aaronsgiles/ymfm` at `81aec25ccbb98f4873a255f7551ac4dadac59b4a`](https://github.com/aaronsgiles/ymfm/tree/81aec25ccbb98f4873a255f7551ac4dadac59b4a):
+`src/ymfm.h`, `ymfm_fm.h`, `ymfm_fm.ipp`, and `ymfm_opl`, `ymfm_adpcm` and `ymfm_pcm` (`.h` and `.cpp`), copied by `retrorecomp/ym_opll.py` behind our interface `native/ym_opll/`.
+`ymfm_fm.ipp` gets small corrections there, so that a restored chip goes on exactly like the saved one; the others are unmodified. Its instrument table is the one in
+ymfm's source, not a dump of a chip. The licence text is the one of [cps1-ymfm.md](cps1-ymfm.md), which names ymfm's other chips; no YM2151 and no YM3812 is in these games.
 
 | MAME file | Copyright holders | Here |
 |---|---|---|
