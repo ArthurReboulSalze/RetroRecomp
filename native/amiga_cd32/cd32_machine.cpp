@@ -16,8 +16,8 @@ namespace rr_cd32 {
 
 // The Core counts its time in clocks of the 28 MHz crystal, 8 per colour clock, 227 colour clocks per line.
 static constexpr int64_t CRYSTAL_PAL = 28375160, CRYSTAL_NTSC = 28636360, LINE_CLOCKS = 227 * 8;
-// The first line and texel of the picture (native/amiga_machine/amiga_session.cpp shows the same part of the screen).
-static constexpr int FIRST_LINE_PAL = 32, FIRST_LINE_NTSC = 26, FIRST_TEXEL = 308;
+// The first line and texel of the picture in the Core's texture, a super-hires texel each. The console's screen starts at line 29, texel 244.
+static constexpr int FIRST_LINE_PAL = 28, FIRST_LINE_NTSC = 26, FIRST_TEXEL = 240;
 
 struct Machine::Parts {
     // Never deleted: vAmiga's destructor stops a thread, and this machine has none (the host runs it frame by frame).
@@ -27,7 +27,9 @@ struct Machine::Parts {
     bool ntsc = false, held = false;
     unsigned pad = 0;
     uint64_t frames = 0;
-    std::vector<uint32_t> picture;
+    std::vector<uint32_t> picture, field, before;       // what is shown; this frame's lines, and the last frame's while interlaced
+    int lines = 0;                                      // of `picture`
+    bool before_long = false;
     std::vector<int16_t> sound;
     std::vector<float> mix;
 
@@ -95,7 +97,8 @@ Machine::Machine(const std::vector<uint8_t> &kickstart, const std::vector<uint8_
     p.amiga->controlPort1.setDevice(ControlPortDevice::MOUSE);
     p.amiga->controlPort2.setDevice(ControlPortDevice::JOYSTICK);
     p.amiga->controlPort1.joystick.rrCd32 = p.amiga->controlPort2.joystick.rrCd32 = true;
-    p.picture.assign((size_t)RR_AMIGA_PICTURE_WIDTH * (size_t)picture_lines(), 0xFF000000u);
+    p.lines = ntsc ? PICTURE_LINES_NTSC : PICTURE_LINES_PAL;
+    p.picture.assign((size_t)PICTURE_WIDTH * (size_t)p.lines, 0xFF000000u);
 }
 
 Machine::~Machine() { vamiga::rr_akiko_bus = RrAkikoBus{}; }
@@ -118,11 +121,30 @@ void Machine::frame() {
     const Texture &texture = amiga.denise.pixelEngine.getStableBuffer();
     const uint32_t *pixels = (const uint32_t *)texture.pixels.ptr;
     const int first = p.ntsc ? FIRST_LINE_NTSC : FIRST_LINE_PAL;
-    for (int y = 0; y < picture_lines(); y++) {
+    const int height = p.ntsc ? PICTURE_LINES_NTSC : PICTURE_LINES_PAL;
+    p.field.resize((size_t)PICTURE_WIDTH * (size_t)height);
+    for (int y = 0; y < height; y++) {
         const uint32_t *row = pixels + (size_t)(first + y) * Tex::width + FIRST_TEXEL;
-        uint32_t *out = p.picture.data() + (size_t)y * RR_AMIGA_PICTURE_WIDTH;
-        for (int x = 0; x < RR_AMIGA_PICTURE_WIDTH; x++) out[x] = 0xFF000000u | row[2 * x];
+        uint32_t *out = p.field.data() + (size_t)y * PICTURE_WIDTH;
+        for (int x = 0; x < PICTURE_WIDTH; x++) out[x] = 0xFF000000u | row[2 * x];
     }
+    if (!amiga.denise.lace()) {
+        p.lines = height;
+        p.picture = p.field;
+        p.before.clear();
+        return;
+    }
+    // The long field's line y is row 2y, the short field's row 2y + 1; a field without its pair is shown on both.
+    const bool long_field = texture.lof;
+    const std::vector<uint32_t> &other = p.before.size() == p.field.size() && p.before_long != long_field ? p.before : p.field;
+    p.lines = 2 * height;
+    p.picture.resize((size_t)PICTURE_WIDTH * (size_t)p.lines);
+    for (int row = 0; row < p.lines; row++) {
+        const std::vector<uint32_t> &from = (row % 2 == 0) == long_field ? p.field : other;
+        std::copy_n(from.data() + (size_t)(row / 2) * PICTURE_WIDTH, PICTURE_WIDTH, p.picture.data() + (size_t)row * PICTURE_WIDTH);
+    }
+    p.before.swap(p.field);
+    p.before_long = long_field;
 }
 
 void Machine::pad(unsigned bits) {
@@ -147,7 +169,7 @@ void Machine::pad(unsigned bits) {
 
 uint64_t Machine::frames() const { return parts->frames; }
 const std::vector<uint32_t> &Machine::picture() const { return parts->picture; }
-int Machine::picture_lines() const { return parts->ntsc ? RR_AMIGA_PICTURE_LINES_NTSC : RR_AMIGA_PICTURE_LINES_PAL; }
+int Machine::picture_lines() const { return parts->lines; }
 const std::vector<int16_t> &Machine::sound() const { return parts->sound; }
 uint32_t Machine::pc() const { return parts->amiga->cpu.getPC() & 0xFFFFFF; }
 Akiko &Machine::akiko() { return *parts->akiko; }

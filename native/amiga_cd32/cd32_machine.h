@@ -3,7 +3,7 @@
  * MIT; the Core it links is MPL-2.0.
  *
  * It is the CD32's own beginning, kept apart from native/amiga_machine/amiga_session.cpp while that one learns to start from a
- * Kickstart (the floppy games): the two share the picture's format (amiga_session.h) and are meant to become one session. */
+ * Kickstart (the floppy games): the two share the pad's bits and the sound's rate (amiga_session.h) and are meant to become one session. */
 #ifndef RR_CD32_MACHINE_H
 #define RR_CD32_MACHINE_H
 #include "akiko.h"
@@ -16,6 +16,9 @@
 namespace rr_cd32 {
 
 constexpr size_t ROM_BYTES = 0x80000;                   /* each of the two */
+/* The picture: hires pixels, 360 lores pixels wide. Wider than the Amiga's (amiga_session.h, 352): the console's own screen opens 358 of
+ * them, further left than a game does, and 283 lines in PAL. WinUAE shows the same 358 (compared on 22 December 2026). */
+constexpr int PICTURE_WIDTH = 720, PICTURE_LINES_PAL = 284, PICTURE_LINES_NTSC = 236;
 
 class Machine {
 public:
@@ -29,7 +32,8 @@ public:
     uint64_t frames() const;
     /* The pad of the first player (port 2), RR_AMIGA_JOY_* bits. */
     void pad(unsigned bits);
-    /* The last picture, 0xAARRGGBB, RR_AMIGA_PICTURE_WIDTH by picture_lines(): one field of an interlaced screen. */
+    /* The last picture, 0xAARRGGBB, PICTURE_WIDTH by picture_lines(). While the screen is interlaced, as the
+     * console's own is, the picture holds twice the lines: this frame's field between the lines of the one before. */
     const std::vector<uint32_t> &picture() const;
     int picture_lines() const;
     /* The sound of the last frame: interleaved stereo at RR_AMIGA_AUDIO_RATE. */

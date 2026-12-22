@@ -1740,7 +1740,7 @@ INPUTS = _resolve({
         'retrorecomp.c64_firmware',
         'retrorecomp.c64_routes',
     ),
-    # What the Amiga CD32 shares with the other two: vAmiga as they adapt it, the picture's format and the reading of a ROM file.
+    # What the Amiga CD32 shares with the other two: vAmiga as they adapt it, the pad's bits and the reading of a ROM file.
     ('amiga', 'a1200', 'cd32'): (
         'native/amiga_machine/amiga_session.h',
         'retrorecomp.amiga_kickstart',

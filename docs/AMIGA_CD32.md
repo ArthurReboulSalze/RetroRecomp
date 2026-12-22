@@ -53,8 +53,9 @@ and a raw dump of the same disc are two, since the first has left out what the s
 
 On 22 December 2026, with real ROMs, it started to the console's animation and music in PAL and in NTSC (the picture up after 500 frames
 in PAL). The pad opened the console's own save manager and left it, and the ROM wrote its 1 KiB of saves. Two runs gave the same pictures
-and the same sound. What was not compared with a real console: the times of the drive and of Akiko's transfers, and the place of
-the picture on the screen (the ten columns on the right are empty in this window of the overscan).
+and the same sound. The console's screen has the place and the width WinUAE gives it (358 lores
+pixels, from a picture of it); it is interlaced, and the run's pictures weave its two fields. Nothing was compared with a real console; the times of the drive and
+of Akiko's transfers are the ones to check first.
 
 `native/amiga_cd32` starts the machine by itself because the Amiga's session starts WHDLoad installs only. The two are meant to become
 one when that session starts from a Kickstart.

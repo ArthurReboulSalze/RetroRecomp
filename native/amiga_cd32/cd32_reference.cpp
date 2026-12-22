@@ -21,7 +21,7 @@ static std::vector<uint8_t> file_bytes(const char *path) {
 
 static void write_picture(const rr_cd32::Machine &machine, const std::string &path) {
     std::ofstream out(path, std::ios::binary);
-    out << "P6\n" << RR_AMIGA_PICTURE_WIDTH << ' ' << machine.picture_lines() << "\n255\n";
+    out << "P6\n" << rr_cd32::PICTURE_WIDTH << ' ' << machine.picture_lines() << "\n255\n";
     for (uint32_t pixel : machine.picture()) {
         const char rgb[3] = {(char)(pixel >> 16), (char)(pixel >> 8), (char)pixel};
         out.write(rgb, 3);
