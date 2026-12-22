@@ -1847,6 +1847,7 @@
     "mp_notice_ipv6_lost": "Questo PC non ha più IPv6: la stanza continua in IPv4.",
     "mp_notice_ipv6_refused": "La stanza non ha potuto usare il tuo nuovo indirizzo IPv6: continua in IPv4.",
     "mp_notice_ping_refused": "{name} è stato rifiutato: collegamento di {ping} ms, sopra il tuo massimo di {max} ms.",
+    "mp_notice_typed_refused": "La stanza non ha potuto usare {address}: non è nella chiave.",
     "mp_notice_udp_closed": "La partita non è iniziata: da {name} non è arrivato nulla. La porta UDP {port} dell'host è probabilmente chiusa (il TCP è aperto).",
     "mp_notice_wrong_key_attempts": "Qualcuno sta provando una chiave sbagliata.",
     "mp_online_accept": "Accetta",

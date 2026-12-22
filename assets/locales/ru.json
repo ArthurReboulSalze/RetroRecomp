@@ -1847,6 +1847,7 @@
     "mp_notice_ipv6_lost": "У этого ПК больше нет IPv6: комната продолжает работать по IPv4.",
     "mp_notice_ipv6_refused": "Комната не смогла использовать ваш новый адрес IPv6: она продолжает работать по IPv4.",
     "mp_notice_ping_refused": "{name} не впущен: связь {ping} мс выше вашего максимума {max} мс.",
+    "mp_notice_typed_refused": "Комната не смогла использовать {address}: этого адреса нет в ключе.",
     "mp_notice_udp_closed": "Матч не начался: от {name} ничего не пришло. UDP-порт {port} хоста, вероятно, закрыт (TCP открыт).",
     "mp_notice_wrong_key_attempts": "Кто-то пробует неверный ключ.",
     "mp_online_accept": "Принять",

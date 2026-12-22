@@ -36,6 +36,7 @@ from typing import Callable
 
 from . import adapters, control, datagram, handshake, invitation, limits, lobby as lobbies, ping_probe, seat_map
 from . import input_records as wire
+from .lan_also import HostAlso
 from .lan_late import GuestLate, HostLate
 from . import dual_stack
 from .lan_online import BARRED_KEPT, HostOnline
@@ -251,6 +252,7 @@ class _HostMatch:
         self.failed = False
         self.mirrored: set[int] = set()
         self.heard: set[int] = set()            # the seats a datagram of this match came from
+        self.by: dict = {}                      # seat -> the socket its newest datagram came to: its answers leave by that one
 
 
 class _HostLink:
@@ -283,7 +285,25 @@ class _HostLink:
         self._room._link_closed(self._match, self._outcome)
 
 
-class RoomHost(HostOnline, HostLate):
+def _pair(address: str, port: int) -> tuple[socket.socket, socket.socket]:
+    """The TCP listener and the UDP socket of a room on one port number of `address`; OSError, and neither, when one is taken."""
+    tcp, udp = socket.socket(socket.AF_INET, socket.SOCK_STREAM), socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        _exclusive(tcp, True)
+        _exclusive(udp, False)
+        tcp.bind((address, port))
+        udp.bind((address, tcp.getsockname()[1]))
+        tcp.listen(16)
+        tcp.setblocking(False)
+        udp.setblocking(False)
+        return tcp, udp
+    except OSError:
+        tcp.close()
+        udp.close()
+        raise
+
+
+class RoomHost(HostOnline, HostLate, HostAlso):
     PENDING_LIMIT_BASE = PENDING_LIMIT
 
     def __init__(self, address: str, port: int = invitation.DEFAULT_PORT, secret: bytes | None = None, capacity: int = 4, *,
@@ -300,6 +320,7 @@ class RoomHost(HostOnline, HostLate):
             raise ValueError('a local room is over IPv4')
         self.address6 = dual_stack.check_bind(address6, tests) if address6 is not None else None
         self._tcp6 = self._udp6 = None
+        self._no_other_address()
         self._move6: tuple | None = None        # (the address to listen on from now on, or None,), for the room's own thread
         self._handshake_seconds = limits.INTERNET_HANDSHAKE_SECONDS if self.internet else limits.HANDSHAKE_SECONDS
         self._wrong_key_notice = -limits.ROOM_FAILURE_WINDOW
@@ -348,19 +369,10 @@ class RoomHost(HostOnline, HostLate):
         TCP port inside such a block has no UDP twin (WinError 10013), nor have the next ones (22 Nov 2026, a suite run)."""
         last: Exception | None = None
         for attempt in range(BIND_TRIES):
-            tcp = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-            udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
             try:
-                _exclusive(tcp, True)
-                _exclusive(udp, False)
-                tcp.bind((self.address, self.port if attempt == 0 else secrets.choice(DYNAMIC_PORTS)))
-                udp.bind((self.address, tcp.getsockname()[1]))
-                tcp.listen(16)
-                return tcp, udp
+                return _pair(self.address, self.port if attempt == 0 else secrets.choice(DYNAMIC_PORTS))
             except OSError as error:
                 last = error
-                tcp.close()
-                udp.close()
         raise RoomError(f'the room could not open a port on {self.address}: {last.strerror or type(last).__name__}')
 
     def open(self) -> int:
@@ -369,13 +381,10 @@ class RoomHost(HostOnline, HostLate):
             if self._thread is not None:
                 raise RoomError('the room is already open')
             tcp, udp = self._bind()
-            tcp.setblocking(False)
-            udp.setblocking(False)
             self._tcp, self._udp = tcp, udp
             self.port = tcp.getsockname()[1]
             self._selector = selectors.DefaultSelector()
-            self._selector.register(tcp, selectors.EVENT_READ, 'accept')
-            self._selector.register(udp, selectors.EVENT_READ, 'datagram')
+            self._hear(tcp, udp)
             self._listen6(self.address6)
             self._thread = threading.Thread(target=self._run, name='netplay-room-host', daemon=True)
             self._thread.start()
@@ -383,6 +392,16 @@ class RoomHost(HostOnline, HostLate):
         self.log.room('opened', self.address, self.port)
         self._flush()
         return self.port
+
+    def _hear(self, tcp: socket.socket, udp: socket.socket) -> None:
+        self._selector.register(tcp, selectors.EVENT_READ, 'accept')
+        self._selector.register(udp, selectors.EVENT_READ, 'datagram')
+
+    def _open_pair(self, address: str) -> tuple:
+        """The room on another address of this PC (lan_also), on its own port number. OSError when it is taken there."""
+        tcp, udp = _pair(address, self.port)
+        self._hear(tcp, udp)
+        return tcp, udp
 
     def _listen6(self, address: str | None) -> None:
         """The room's IPv6 sockets on `address` (None: none any more), the ones it had closed. An address that cannot be listened on
@@ -400,8 +419,7 @@ class RoomHost(HostOnline, HostLate):
             self.log.note(f'no IPv6 for this room: {error.strerror or type(error).__name__}')
             return
         self.address6 = address
-        self._selector.register(self._tcp6, selectors.EVENT_READ, 'accept')
-        self._selector.register(self._udp6, selectors.EVENT_READ, 'datagram')
+        self._hear(self._tcp6, self._udp6)
 
     def move_ipv6(self, address: str | None) -> None:
         """This PC's IPv6 address changed (None: it has none): the room listens there from its next turn on, and says `room_ipv6`.
@@ -453,6 +471,7 @@ class RoomHost(HostOnline, HostLate):
                 (address,), self._move6 = self._move6, None
                 self._listen6(address)
                 self._emit({'event': 'room_ipv6', 'address': self.address6, 'refused': address is not None and self.address6 is None})
+            self._take_also()
             self._timers(now)
         self._write_counts()
         self._flush()
@@ -463,7 +482,7 @@ class RoomHost(HostOnline, HostLate):
                 if peer.writer is not None and not peer.closed:
                     peer.send(control.Bye(BYE_CLOSED))
                 self._close(peer, 'the room closed', quiet=True)
-            for sock in (self._tcp, self._udp, self._tcp6, self._udp6):
+            for sock in (self._tcp, self._udp, self._tcp6, self._udp6, *self._also_sockets()):
                 if sock is not None:
                     try:
                         self._selector.unregister(sock)
@@ -891,13 +910,15 @@ class RoomHost(HostOnline, HostLate):
             except OSError:         # ConnectionResetError after a datagram sent to a closed port; 10040 for a long one
                 self._counters.count('receive_error')
                 continue
-            if ping_probe.looks_like_probe(data) and ':' not in source[0]:       # the online list's probe (M2): never a match datagram (< 40 bytes)
+            if ping_probe.looks_like_probe(data) and ':' not in source[0] and sock in (None, self._udp):       # the online list's probe (M2): never a match datagram (< 40 bytes)
                 self._probe(data, source, now)
                 continue
             accepted = self._receiver.receive(source, data, now)
             if accepted is not None:
                 self.stats['datagrams_in'] += 1
                 self._match.heard.add(accepted.seat)
+                if accepted.address == tuple(source):
+                    self._match.by[accepted.seat] = sock or self._udp
                 self._outbox.append(('sink', self._match, accepted.seat, accepted.packet))
 
     def _send_echo(self, echo: bytes, source) -> None:
@@ -928,7 +949,8 @@ class RoomHost(HostOnline, HostLate):
             try:
                 packet = sender.pack(kind, body, flags)
                 # by the family its newest datagram came from; without IPv6 any more, that seat hears nothing until it is gone
-                (self._udp6 if ':' in channel.ip else self._udp).sendto(packet, (channel.ip, channel.port))
+                sock = self._udp6 if ':' in channel.ip else match.by.get(to_seat) or self._udp
+                sock.sendto(packet, (channel.ip, channel.port))
                 self.stats['datagrams_out'] += 1
             except (OSError, ValueError, AttributeError):
                 self._counters.count('send_error')

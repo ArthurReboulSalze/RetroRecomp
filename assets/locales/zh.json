@@ -1847,6 +1847,7 @@
     "mp_notice_ipv6_lost": "此电脑已没有 IPv6：会话将继续使用 IPv4。",
     "mp_notice_ipv6_refused": "会话无法使用你的新 IPv6 地址：将继续使用 IPv4。",
     "mp_notice_ping_refused": "{name} 被拒绝：连接 {ping} ms，高于你的上限 {max} ms。",
+    "mp_notice_typed_refused": "会话无法使用 {address}：它不在密钥中。",
     "mp_notice_udp_closed": "游戏没有开始：没有收到 {name} 的数据。主机的 UDP 端口 {port} 可能已关闭（TCP 是打开的）。",
     "mp_notice_wrong_key_attempts": "有人正在尝试错误的密钥。",
     "mp_online_accept": "接受",

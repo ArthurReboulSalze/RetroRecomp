@@ -1847,6 +1847,7 @@
     "mp_notice_ipv6_lost": "Dieser PC hat kein IPv6 mehr: Der Raum läuft über IPv4 weiter.",
     "mp_notice_ipv6_refused": "Der Raum konnte deine neue IPv6-Adresse nicht nutzen: Er läuft über IPv4 weiter.",
     "mp_notice_ping_refused": "{name} wurde abgewiesen: Verbindung {ping} ms, über deinem Maximum von {max} ms.",
+    "mp_notice_typed_refused": "Der Raum konnte {address} nicht nutzen: Sie steht nicht im Schlüssel.",
     "mp_notice_udp_closed": "Die Partie startete nicht: Von {name} kam nichts an. Der UDP-Port {port} des Hosts ist wohl geschlossen (TCP ist offen).",
     "mp_notice_wrong_key_attempts": "Jemand probiert einen falschen Schlüssel aus.",
     "mp_online_accept": "Annehmen",
