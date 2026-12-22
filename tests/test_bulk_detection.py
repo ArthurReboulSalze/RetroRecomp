@@ -14,7 +14,7 @@ import unittest
 import zipfile
 import zlib
 
-from retrorecomp import (cps1_catalogue, cps2_catalogue, gx400_catalogue, konami_catalogue, sys16_catalogue, sys18_catalogue,
+from retrorecomp import (cps1_catalogue, cps2_catalogue, gx400_catalogue, konami_catalogue, mitchell_catalogue, sys16_catalogue, sys18_catalogue,
                          sys24_catalogue, sys32_catalogue, xboard_catalogue, yboard_catalogue)
 from retrorecomp.queue_import import expand_paths
 from retrorecomp.systems import UnsupportedConsoleError, get_profile, profile_for_path, registry
@@ -36,10 +36,10 @@ from tests.test_x68000_identification import d88_header
 from tests.test_zx_spectrum import BANKS, z80_v1
 
 # The ten machines in development at the time of writing (registry.in_development): each gets `available` true here only.
-NEW = ('s32x', 'megacd', 'cdi', 'sys16', 'sys18', 'sys24', 'xboard', 'yboard', 'sys32', 'konami', 'gx400', 'c64')
+NEW = ('s32x', 'megacd', 'cdi', 'sys16', 'sys18', 'sys24', 'xboard', 'yboard', 'sys32', 'konami', 'gx400', 'mitchell', 'c64')
 # The catalogue each romset machine reads (the catalogue of the machine, never a file of a library).
 CATALOGUES = {'sys16': sys16_catalogue, 'sys18': sys18_catalogue, 'sys24': sys24_catalogue, 'xboard': xboard_catalogue,
-              'yboard': yboard_catalogue, 'sys32': sys32_catalogue, 'konami': konami_catalogue, 'gx400': gx400_catalogue,
+              'yboard': yboard_catalogue, 'sys32': sys32_catalogue, 'konami': konami_catalogue, 'gx400': gx400_catalogue, 'mitchell': mitchell_catalogue,
               'cps1': cps1_catalogue, 'cps2': cps2_catalogue}
 # Machines whose sample is not in the mixed folder: a folder, or a set of files that only its own tests build.
 NOT_SAMPLED = {'scummvm': 'a game folder or an archive of an engine; tests/test_scummvm_export.py',
@@ -134,7 +134,7 @@ class MixedFolder(Discs):
         self.put('amiga500/game.lha', amiga_install('Game.Slave'), 'amiga')
         self.put('amiga1200/game.lha', amiga_install('Game.Slave'), 'a1200')
         # arcade romsets: the published ones (CPS-1, CPS-2, Neo Geo) and the machines in development, one set each
-        for machine in ('cps1', 'cps2', 'sys16', 'sys18', 'sys24', 'xboard', 'yboard', 'sys32', 'konami', 'gx400'):
+        for machine in ('cps1', 'cps2', 'sys16', 'sys18', 'sys24', 'xboard', 'yboard', 'sys32', 'konami', 'gx400', 'mitchell'):
             self.expected[romset(root / f'{machine}game.zip', machine)] = machine
         with zipfile.ZipFile(root / 'ngame.zip', 'w') as archive:
             for name in ('ngame-p1.bin', 'ngame-c1.bin', 'ngame-m1.bin'):

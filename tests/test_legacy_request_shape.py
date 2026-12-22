@@ -48,7 +48,7 @@ table = json.loads(legacy) if legacy else None
 # A set is identified by its file's name, a disk set of the X68000 stubbed: no sample needs a real file.
 named = [patch('retrorecomp.x68000.machine', return_value=(None, SimpleNamespace(sha256='m' * 64)))]
 named += [patch(f'retrorecomp.{module}.identify_set', side_effect=lambda path, *a, **k: {'set': Path(path).stem})
-          for module in ('gx400', 'konami_sets', 'sys24', 'sys32', 'xboard', 'yboard')
+          for module in ('gx400', 'konami_sets', 'mitchell', 'sys24', 'sys32', 'xboard', 'yboard')
           if find_spec(f'retrorecomp.{module}')]        # an older release has fewer machines
 for stub in named:
     stub.start()

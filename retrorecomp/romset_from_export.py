@@ -257,6 +257,17 @@ def _capcom(game: dict, pack: dict, size: Callable, kept: dict) -> dict[str, Reg
     return regions
 
 
+def _mitchell(game: dict, pack: dict, size: Callable, kept: dict) -> dict[str, Region]:
+    from .mitchell_board import segments
+    regions = _same_names()(game, {tag: data for tag, data in pack.items() if tag not in ('program', 'opcodes')}, size, kept)
+    if game['kabuki'] is None:                                  # the dump holds the two views, the data first
+        return {**regions, 'maincpu': whole(pack['program'] + pack['opcodes'])}
+    program = bytearray(pack['program'])
+    for place, base, length in segments():
+        program[place:place + length] = _kabuki_inverse(program[place:place + length], {**game['kabuki'], 'base': base, 'length': length})
+    return {**regions, 'maincpu': whole(program)}
+
+
 def _words(data: bytes) -> array:
     words = array('I', data)
     if sys.byteorder == 'big':
@@ -357,7 +368,7 @@ class Board:
 
 
 UNDO = {'cps1': Board('cps1_catalogue', _capcom), 'cps2': Board('cps2_catalogue', _capcom), 'konami': Board('konami_catalogue', _konami),
-        'gx400': Board('gx400_catalogue', _same_names()), 'sys16': Board('sys16_catalogue', _system16), 'sys18': Board('sys18_catalogue', _system16),
+        'gx400': Board('gx400_catalogue', _same_names()), 'mitchell': Board('mitchell_catalogue', _mitchell), 'sys16': Board('sys16_catalogue', _system16), 'sys18': Board('sys18_catalogue', _system16),
         'sys24': Board('sys24_catalogue', _same_names(rest_is_empty=True)), 'sys32': Board('sys32_catalogue', _system32),
         'xboard': Board('xboard_catalogue', _same_names(rest_is_empty=True)), 'yboard': Board('yboard_catalogue', _same_names())}
 

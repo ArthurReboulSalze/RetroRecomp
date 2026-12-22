@@ -44,7 +44,7 @@ FEEDBACK_FAMILIES = (
     ('gb', ('gbc',), 'one SM83 record'),
     ('md', ('megacd',), 'a 68000 in ROM and RAM, a Z80; the processor in the auxiliary word'),
     # The arcade player's « arcade places » (native/arcade_player/arcade_hints.h) in the numbers of the CPS-1, whose own records have another meaning and stay in the CPS-1's files.
-    ('cps1', ('konami', 'gx400', 'sys16', 'sys18', 'sys24', 'sys32', 'xboard', 'yboard'), 'the numbers 14, 15 and 16'),
+    ('cps1', ('konami', 'gx400', 'mitchell', 'sys16', 'sys18', 'sys24', 'sys32', 'xboard', 'yboard'), 'the numbers 14, 15 and 16'),
 )
 
 
@@ -292,7 +292,7 @@ class ProfileContractTests(unittest.TestCase):
                 if catalogues.local_catalogue:
                     self.assertIn(catalogues.local_catalogue, stamp_inputs.RAW_FILES)
                     self.assertTrue((REPO / catalogues.local_catalogue).is_file())
-        self.assertEqual({p.id for p in ALL_PROFILES if p.catalogues.local_catalogue}, {'ng', 'cps1', 'cps2', 'sys16', 'sys18', 'konami', 'gx400', 'sys32', 'xboard', 'yboard', 'sys24'})
+        self.assertEqual({p.id for p in ALL_PROFILES if p.catalogues.local_catalogue}, {'ng', 'cps1', 'cps2', 'sys16', 'sys18', 'konami', 'gx400', 'mitchell', 'sys32', 'xboard', 'yboard', 'sys24'})
 
     def test_every_machine_with_covers_names_its_platform_on_every_cover_service(self):
         """Arthur, 20 Nov 2026: the services stopped at the older machines. Each profile with box art gives its ScreenScraper and
@@ -307,7 +307,7 @@ class ProfileContractTests(unittest.TestCase):
                 self.assertIsInstance(catalogues.igdb, str)
                 self.assertRegex(catalogues.igdb, r'^(?:[a-z0-9]+(?:-{1,2}[a-z0-9]+)*)?$')
                 # ArcadeItalia knows MAME sets: only the arcade boards ask it
-                self.assertEqual(catalogues.arcadeitalia, profile.id in ('cps1', 'cps2', 'sys16', 'sys18', 'konami', 'gx400', 'ng', 'sys32', 'xboard', 'yboard', 'sys24'))
+                self.assertEqual(catalogues.arcadeitalia, profile.id in ('cps1', 'cps2', 'sys16', 'sys18', 'konami', 'gx400', 'mitchell', 'ng', 'sys32', 'xboard', 'yboard', 'sys24'))
 
 
     def test_input_layout_equals_the_random_route_pads_and_scripts(self):
@@ -381,7 +381,7 @@ class ProfileContractTests(unittest.TestCase):
         from retrorecomp.systems import registry
         # The format table first (no machine: format_routing). A game folder (Adventure (ScummVM)) is claimed next; a file is never that machine's. A CPC disk (its signature)
         # before the MSX2+, which takes every other .dsk.
-        self.assertEqual([p.id for p in registry.path_stage()], ['formats', 'scummvm', 'cpc', 'msx2plus', 'c64', 'x68', 'cps1', 'gx400', 'sys24', 'yboard', 'xboard', 'cps2', 'sys16', 'sys18', 'konami', 'sys32', 'ng', 'atarist', 'a1200', 'amiga', 'n64', 'gba', 'msx2', 'psx', 'pcecd', 'megacd', 'zxs', 'sg1000', 'coleco', 'cdi', 's32x', 'saturn'])
+        self.assertEqual([p.id for p in registry.path_stage()], ['formats', 'scummvm', 'cpc', 'msx2plus', 'c64', 'x68', 'mitchell', 'cps1', 'gx400', 'sys24', 'yboard', 'xboard', 'cps2', 'sys16', 'sys18', 'konami', 'sys32', 'ng', 'atarist', 'a1200', 'amiga', 'n64', 'gba', 'msx2', 'psx', 'pcecd', 'megacd', 'zxs', 'sg1000', 'coleco', 'cdi', 's32x', 'saturn'])
         # The iNES signature wins over the Mega Drive one; the Sega region header comes before the SNES map.
         self.assertEqual([p.id for p in registry.content_stage()], ['nes', 'md', 'sms', 'snes', 'gb', 'msx', 'gbc'])
         self.assertEqual([p.id for p in PROFILES if p.id in IDS], ['sms', 'gg', 'gb', 'nes', 'md', 'snes', 'ng', 'cps1'])
