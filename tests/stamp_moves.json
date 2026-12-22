@@ -301,6 +301,23 @@
    ],
    "why": "The 1541 drive's own 6502 runs on generated code instead of the core's interpreter and is counted as a second processor of the machine, with its own table of shapes; the 6510's interrupt entries are generated too; the frames, the sound, the drive's memory and the format of the states are the same.",
    "change": "docs/UPGRADES.md#commodore-64-the-disk-drives-own-processor-on-generated-code-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "gb",
+    "gbc",
+    "gg",
+    "gg/functions",
+    "md",
+    "ng",
+    "s32x"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "46 self-test programs that no game is built from (md_*_checks.c, neogeo_*_checks.c, gb_*_checks.c, gg_ext_checks.c) are inputs no more: a stronger self-test moves no stamp. The generated games are the same.",
+   "change": "docs/UPGRADES.md#mega-drive-neo-geo-game-boy-and-game-gear-the-self-test-programs-leave-the-stamps-1157"
   }
  ]
 }
