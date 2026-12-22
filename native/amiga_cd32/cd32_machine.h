@@ -33,8 +33,8 @@ public:
     void insert(Disc *disc);
     void frame();
     uint64_t frames() const;
-    /* The pad of the first player (port 2), RR_AMIGA_JOY_* bits. */
-    void pad(unsigned bits);
+    /* The pads, RR_AMIGA_JOY_* bits: the first player's is in port 2; the second's takes port 1 the first time it is used. */
+    void pad(unsigned bits, unsigned second = 0);
     /* The last picture, 0xAARRGGBB, PICTURE_WIDTH by picture_lines(). While the screen is interlaced, as the
      * console's own is, the picture holds twice the lines: this frame's field between the lines of the one before. */
     const std::vector<uint32_t> &picture() const;
@@ -46,8 +46,17 @@ public:
     /* The code it runs: native or interpreted, observed and counted (cd32_code.h). */
     Code &code();
     void write_memory(const std::string &path) const;   /* the chip RAM, for the generator: the start, the size, the bytes */
-    /* The frame in one number: picture, sound, memory, the processor's registers and the memory of the saves. */
-    uint64_t digest() const;
+    /* The last frame as numbers: the processor's registers with the clock and the memory of the saves; the chip RAM; the picture; its sound. */
+    struct Hashes { uint64_t cpu, ram, image, sound; };
+    Hashes hashes() const;
+
+    /* The whole machine between two frames, as bytes of this build (a quick state): `save` gives the bytes written, 0 when they do not
+     * fit; `load` false: refused, and the machine is to be started again (its parts were checked by the file's own checksum before). */
+    size_t state_bound() const;
+    size_t save(uint8_t *out, size_t capacity) const;
+    bool load(const uint8_t *in, size_t size);
+    /* The power off and on again: the disc stays in the drive and the saves in their memory. */
+    void restart();
     Akiko &akiko();
 
 private:

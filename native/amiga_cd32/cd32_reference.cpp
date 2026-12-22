@@ -3,8 +3,10 @@
 //
 //   cd32_reference --kickstart FILE --extended FILE --frames N [--disc PACK] [--ntsc] [--nvram FILE] [--shot FRAME FILE.ppm]... [--sound FILE.raw]
 //                  [--press FRAME BITS]... [--trace] [--native] [--hashes FILE] [--observe FILE] [--memory FILE] [--blitter FILE]
+//                  [--rewind EVERY] [--restart FRAME]
 //
-// --native runs the code this build was made with (RR_CD32_GENERATED); --hashes writes one number per frame, to compare two runs.
+// --native runs the code this build was made with (RR_CD32_GENERATED); --hashes writes four numbers per frame (processor, memory, picture, sound), to compare two runs.
+// --rewind keeps a state every so many frames, runs away from it and takes it back; --restart switches the console off and on at a frame.
 #include "cd32_disc.h"
 #include "cd32_machine.h"
 
@@ -36,6 +38,7 @@ int main(int count, char **words) try {
     const char *kickstart = nullptr, *extended = nullptr, *nvram = nullptr, *disc = nullptr, *sound = nullptr, *hashes = nullptr, *observe = nullptr, *memory = nullptr, *blitter = nullptr;
     uint64_t frames = 0;
     bool ntsc = false, trace = false, native = false;
+    uint64_t rewind = 0, restart = 0;
     std::multimap<uint64_t, std::string> shots;
     std::map<uint64_t, unsigned> presses;
     for (int i = 1; i < count; i++) {
@@ -50,6 +53,8 @@ int main(int count, char **words) try {
         else if (word == "--observe") observe = next();
         else if (word == "--memory") memory = next();
         else if (word == "--blitter") blitter = next();
+        else if (word == "--rewind") rewind = std::strtoull(next(), nullptr, 10);
+        else if (word == "--restart") restart = std::strtoull(next(), nullptr, 10);
         else if (word == "--native") native = true;
         else if (word == "--frames") frames = std::strtoull(next(), nullptr, 10);
         else if (word == "--shot") { const uint64_t at = std::strtoull(next(), nullptr, 10); shots.emplace(at, next()); }
@@ -84,14 +89,26 @@ int main(int count, char **words) try {
     if (hashes) numbers.open(hashes, std::ios::binary);
     if (sound) pcm.open(sound, std::ios::binary);
     size_t audible = 0;
+    unsigned pressed = 0;
     for (uint64_t at = 1; at <= frames; at++) {
-        if (auto press = presses.find(at); press != presses.end()) machine.pad(press->second);
+        if (auto press = presses.find(at); press != presses.end()) machine.pad(pressed = press->second);
+        // A state kept, half a second of another future with every button held, then the state taken back: the run must go on as if nothing happened.
+        if (rewind && at % rewind == 0) {
+            std::vector<uint8_t> state(machine.state_bound());
+            state.resize(machine.save(state.data(), state.size()));
+            const unsigned held = pressed;
+            for (int i = 0; i < 25; i++) { machine.pad(2047, 2047); machine.frame(); }
+            if (state.empty() || !machine.load(state.data(), state.size())) throw std::runtime_error("the state was not taken back");
+            machine.pad(held);
+        }
+        if (at == restart) { machine.restart(); machine.pad(pressed); }
         machine.frame();
         for (int16_t sample : machine.sound()) audible += sample > 64 || sample < -64;
         if (sound) pcm.write((const char *)machine.sound().data(), (std::streamsize)(machine.sound().size() * sizeof(int16_t)));
         if (hashes) {
-            char line[20];
-            std::snprintf(line, sizeof line, "%016llx\n", (unsigned long long)machine.digest());
+            char line[72];
+            const auto h = machine.hashes();
+            std::snprintf(line, sizeof line, "%016llx %016llx %016llx %016llx\n", (unsigned long long)h.cpu, (unsigned long long)h.ram, (unsigned long long)h.image, (unsigned long long)h.sound);
             numbers << line;
         }
         for (auto shot = shots.lower_bound(at); shot != shots.upper_bound(at); ++shot) write_picture(machine, shot->second);

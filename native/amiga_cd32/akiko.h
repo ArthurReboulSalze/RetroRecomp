@@ -96,6 +96,7 @@ public:
     void advance(int64_t now);                          /* once per line */
     bool irq() const { return (mask & requests) != 0; }
     bool led() const { return light; }
+    Disc *mounted() const { return disc; }
     void hear(bool on) { heard_outside = on; }          /* the mute of the sound, a pin of the machine's and not of the drive's */
     bool heard_now() const { return playing && !paused && heard && heard_outside; }
     bool ntsc_clock() const { return (control & 0x00800000) != 0; }
@@ -107,6 +108,7 @@ public:
     void *trace_self = nullptr;
 
 private:
+    friend class Akiko;
     static constexpr int BLOCK = 4096, TAIL = 146, SUBCODE_BYTES = 100, WORDS_PER_LINE = 96;
     static constexpr uint32_t SUBCODE = 0x80000000, DRIVE_TX = 0x40000000, DRIVE_RX = 0x20000000, RX_DONE = 0x10000000,
                               TX_DONE = 0x08000000, BLOCK_DONE = 0x04000000, DATA_ERROR = 0x02000000;
@@ -169,6 +171,12 @@ public:
     void write(uint32_t address, int size, uint32_t value, int64_t now);
     void advance(int64_t now) { eeprom.commit(now); drive.advance(now); }
     bool irq() const { return drive.irq(); }
+
+    /* The whole state as bytes of this build, for a quick state: what belongs to the host (the disc, the memory, the trace) is left out
+     * of a save and kept by a load; `mounted` says whether the saved drive held the disc. */
+    static size_t state_size();
+    void save(uint8_t *out) const;
+    void load(const uint8_t *in, bool mounted, Disc *disc);
 
     Eeprom eeprom;
     Drive drive;

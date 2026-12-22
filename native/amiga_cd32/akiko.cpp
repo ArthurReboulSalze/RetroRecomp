@@ -651,4 +651,27 @@ void Akiko::write(uint32_t address, int size, uint32_t value, int64_t now) {
     }
 }
 
+size_t Akiko::state_size() { return sizeof(Akiko); }
+
+void Akiko::save(uint8_t *out) const {
+    static_assert(std::is_trivially_copyable_v<Akiko>, "Akiko's state is copied as it is");
+    Akiko copy = *this;
+    copy.drive.disc = nullptr;
+    copy.drive.ram = {};
+    copy.drive.trace = nullptr;
+    copy.drive.trace_self = nullptr;
+    std::memcpy(out, &copy, sizeof copy);
+}
+
+void Akiko::load(const uint8_t *in, bool mounted, Disc *disc) {
+    const Memory ram = drive.ram;
+    const auto trace = drive.trace;
+    void *const trace_self = drive.trace_self;
+    std::memcpy((void *)this, in, sizeof *this);
+    drive.disc = mounted ? disc : nullptr;
+    drive.ram = ram;
+    drive.trace = trace;
+    drive.trace_self = trace_self;
+}
+
 }
