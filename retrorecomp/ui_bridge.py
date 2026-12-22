@@ -1392,11 +1392,12 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
             return {'stopped': True}
 
     def op_pause(self):
-        if self.line is None or self.cancel.is_set() or self.conversion_pause is not None:
-            return {}
         from .conversion_pause import Pause
-        self.conversion_pause = Pause()
-        self.conversion_pause.start()
+        with LINE_LOCK:                     # a line's end resumes: a pause made just after it would hold the next line
+            if self.line is None or self.cancel.is_set() or self.conversion_pause is not None:
+                return {}
+            self.conversion_pause = Pause()
+            self.conversion_pause.start()
         self.log_tr('paused_log')
         self.counts()
         threading.Thread(target=self.watch_pause, daemon=True, name='retro-recomp-pause').start()

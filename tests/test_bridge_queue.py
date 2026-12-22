@@ -78,6 +78,28 @@ class Pauses(unittest.TestCase):
         core.stop_processes.assert_called_once_with()
         self.done()
 
+    def test_a_pause_asked_as_the_line_ends_never_outlives_it(self):
+        from retrorecomp.conversion_pause import Pause
+        self.start()
+        enders = []
+
+        def end():
+            with ui_bridge.LINE_LOCK:
+                self.bridge.close_line()
+
+        def pause_as_the_line_ends():
+            enders.append(threading.Thread(target=end, daemon=True))
+            enders[0].start()
+            enders[0].join(0.5)          # time enough to end the line, were it let to
+            return Pause()
+        with patch('retrorecomp.conversion_pause.Pause', side_effect=pause_as_the_line_ends):
+            self.bridge.op_pause()
+        enders[0].join(running.WAIT)
+        self.assertIsNone(self.bridge.line)
+        self.assertFalse(core_budget.paused())
+        self.assertIsNone(self.bridge.conversion_pause)
+        self.done()
+
     def test_it_says_pausing_until_every_conversion_is_held(self):
         self.start()
         with patch('retrorecomp.conversion_pause.Pause.settled', return_value=False):
