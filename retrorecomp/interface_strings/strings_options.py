@@ -85,6 +85,7 @@ STRINGS = {
     'tip_atarist_timer_d': ("auto: Hatari's patch of timer D is kept, and dropped for a game that shows signs of using this timer as the TOS left it. patched: always with the patch (lighter on the PC). exact: never with it (the TOS starts the timer as it asks; heavier on the PC).", "auto : le patch de Hatari sur le timer D est gardé, et retiré pour un jeu qui montre des signes d'usage de ce timer tel que le TOS l'a laissé. patched : toujours avec le patch (plus léger pour le PC). exact : jamais avec (le TOS démarre le timer comme il le demande ; plus lourd pour le PC)."),
     'options_konami': ('Konami 68000', 'Konami 68000'),
     'options_gx400': ('Konami GX400', 'Konami GX400'),
+    'options_mitchell': ('Mitchell', 'Mitchell'),
     'options_msx': ('MSX', 'MSX'),
     'options_zxs': ('ZX Spectrum', 'ZX Spectrum'),
     'options_msx2': ('MSX2', 'MSX2'),

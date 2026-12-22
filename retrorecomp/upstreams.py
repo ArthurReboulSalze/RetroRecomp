@@ -205,6 +205,7 @@ MAME = Upstream(
     _py('retrorecomp/cps1_catalogue.py', 'MAME_REVISION'), also=(_py('tools/mame_driver_parse.py', 'MAME_REVISION'), _py('retrorecomp/cps2_catalogue.py', 'MAME_REVISION'),
                                                                _py('retrorecomp/konami_catalogue.py', 'MAME_REVISION'),
                                                                _py('retrorecomp/gx400_catalogue.py', 'MAME_REVISION'),
+                                                               _py('retrorecomp/mitchell_catalogue.py', 'MAME_REVISION'),
                                                                _py('retrorecomp/sys16_catalogue.py', 'MAME_REVISION'),
                                                                _py('retrorecomp/xboard_catalogue.py', 'MAME_REVISION'),
                                                                _py('retrorecomp/yboard_catalogue.py', 'MAME_REVISION'),
@@ -439,6 +440,8 @@ MACHINE_UPSTREAMS: dict[str, tuple[Upstream, ...]] = {
     'konami': (SEGAGENESISRECOMP, M68K_RECOMP_CORE, GEOLITH, YMFM, MAME),
     # Konami's GX400 family: the same.
     'gx400': (SEGAGENESISRECOMP, M68K_RECOMP_CORE, GEOLITH, YMFM, MAME),
+    # Mitchell's Kabuki board: one Z80 (Geolith's core), ymfm's YM2413; MAME's driver is the model.
+    'mitchell': (GEOLITH, YMFM, MAME),
     # The Sega System 16 and System 18: the CPS-1's route.
     'sys16': (SEGAGENESISRECOMP, M68K_RECOMP_CORE, GEOLITH, YMFM, MAME),
     'sys18': (SEGAGENESISRECOMP, M68K_RECOMP_CORE, GEOLITH, YMFM, MAME),

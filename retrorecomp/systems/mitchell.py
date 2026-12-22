@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from . import Capabilities, Cpu, SimulationSource, SystemProfile
+from . import Capabilities, Cpu, SimulationSource, SystemProfile, UnsupportedConsoleError
 from .specs import Catalogues, Identify, LibraryLayout, PathSpec, ReportShape
 
 
@@ -51,16 +51,23 @@ class MitchellProfile(SystemProfile):
     # Before the Neo Geo: this claim rests on the CRC of the program ROMs, the Neo Geo's on names.
     identify = Identify(path_order=19)
 
+    def available(self) -> bool:
+        return False                    # in development: offered to nobody
+
     def identify_path(self, path: Path, suffix: str, selected_system: str | None):
-        # Recognised by the CRC of the program ROMs, never by name.
-        if suffix != '.zip' or selected_system not in (None, self.id):
+        # Recognised by the CRC of the program ROMs, never by name. Nothing is claimed while the machine is offered to nobody; a chosen console says why.
+        if suffix != '.zip' or selected_system not in (None, self.id) or selected_system is None and not self.available():
             return None
         from ..mitchell import looks_like_zip
         try:
             detected = selected_system == self.id or looks_like_zip(path)
         except ValueError:
             detected = False
-        return self if detected else None
+        if not detected:
+            return None
+        if not self.available():
+            raise UnsupportedConsoleError(f'{path.name}: Mitchell\'s board is in development and not converted yet.')
+        return self
 
     def read_rom(self, path: Path):
         from ..mitchell import read_set
@@ -85,6 +92,7 @@ class MitchellProfile(SystemProfile):
         return catalogue_sets(games(), path)
 
     def convert(self, path: Path, **options) -> Path:
+        """For development: `available()` still says no, so the interface offers nothing."""
         from ..arcade_conversion import convert
         from ..mitchell_board import MACHINE
         return convert(MACHINE, path, **options)

@@ -97,14 +97,15 @@ class PageTests(unittest.TestCase):
         text = qg.short(_page())
         names = {profile.name.casefold() for profile in ALL_PROFILES}
         self.assertNotIn('Sega Saturn', qg.COMING_MACHINES)          # its experimental profile joined the registry
-        # Arthur, 14 December 2026: the Saturn (a profile no installation offers) is in development, with a rough figure; the Commodore 64 joined 1.15.2 as an experimental machine (15 December 2026).
+        # Arthur, 14 December 2026: the Saturn (a profile no installation offers) is in development, with a rough figure; the Commodore 64 joined 1.15.2 as an experimental machine (15 December 2026);
+        # Mitchell's board is one since 22 December 2026.
         unlisted = [profile.name for profile in ALL_PROFILES if profile.developer_only and profile.status == 'experimental']
         waiting = {**dict.fromkeys(unlisted, 'in development'), **qg.COMING_MACHINES}
-        self.assertEqual(waiting, {'Sega Saturn': 'in development'})
+        self.assertEqual(waiting, {'Sega Saturn': 'in development', 'Mitchell': 'in development'})
         for name, status in waiting.items():
             line = next(row for row in text.splitlines() if row.startswith(f'| [{name}]('))
             self.assertIn(f' | {status} | ', line)
-            self.assertIn(f'~{qg.COMING_PROGRESS[name]} % †', line)
+            self.assertIn(f'~{qg.COMING_PROGRESS[name]} % †' if name in qg.COMING_PROGRESS else 'no figure yet', line)
             self.assertIn(qg.COMING_ANCHOR, line)
         for name in qg.COMING_MACHINES:
             self.assertNotIn(name.casefold(), names, 'a machine with a profile leaves COMING_MACHINES')

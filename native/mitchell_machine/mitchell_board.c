@@ -174,9 +174,11 @@ uint8_t rr_bz0_port_in(uint16_t address)
     if (port <= 2) return M.config.dials ? dial_read((int)port - 1) : M.port[MITCHELL_IN1 + port - 1];
     if (port != 5) return 0;
     const uint64_t now = access_time();
-    /* the beam as it is at the access itself, which an instruction begun before a boundary may make after it */
+    /* the beam as it is at the access itself, which an instruction begun before a boundary may make after it; the board starts in the blanking, as
+     * MAME's does (Pang reads this port 85 clocks after the reset and starts a frame later on another answer). Bit 0 before
+     * the first interrupt is not known: MAME gives 0 or 1 there from one run to the next */
     const uint64_t frame = M.frame + (now >= line_clock((M.frame + 1) * LINES)), first = frame * LINES;
-    const int blanking = frame && now < line_clock(first) + BLANK_CLOCKS;
+    const int blanking = now < line_clock(first) + BLANK_CLOCKS;
     const int second_interrupt = now < line_clock(first + LINES - FIRST_LINE) ? frame != 0 : now >= line_clock(first + LINES - FIRST_LINE + INTERRUPT_LINE);
     return (uint8_t)((M.port[MITCHELL_SYS0] & 0x76) | (blanking ? 0 : 8) | cps1_eeprom_read_port(&M.eeprom, now) << 7 | second_interrupt);
 }
@@ -270,7 +272,13 @@ void mitchell_reset(void)
     cps1_eeprom_set_wide(&M.eeprom, 1);
     memcpy(M.eeprom.data, kept, sizeof kept);
     if (!M.config.battery) memset(M.work, 0, sizeof M.work);
-    memset(M.codes, 0, sizeof M.codes); memset(M.objects, 0, sizeof M.objects); memset(M.colors, 0, sizeof M.colors); memset(M.palette, 0, sizeof M.palette);
+    memset(M.codes, 0, sizeof M.codes); memset(M.objects, 0, sizeof M.objects); memset(M.colors, 0, sizeof M.colors);
+    /* What a board's palette RAM holds at power-on is not known. These are the colours MAME starts with: Quiz Tonosama no Yabou shows its
+     * first menu before it writes any, and nobody would see it on black. */
+    for (int n = 0; n < MITCHELL_PENS; n++) {
+        M.palette[2 * n] = (uint8_t)((n & 2 ? 0xf0 : 0) | (n & 4 ? 0x0f : 0));
+        M.palette[2 * n + 1] = n & 1 ? 0x0f : 0;
+    }
     memcpy(M.port, M.config.port_default, sizeof M.port);
     M.frame = M.ym_made = M.oki_made = 0;
     M.oki_level = M.oki_previous = 0;
@@ -330,7 +338,7 @@ static void block(walk *w, uint8_t *bytes, size_t size)
 }
 
 #define STATE_MAGIC "RRMITCH1"
-enum { HEAD_BYTES = 16, VOICE_BYTES = 1 + 6 * 4, CHIP_BYTES = 3 * 8 + 2 * 4 + 6 + 4 + MITCHELL_PORTS + 4 + 4 * VOICE_BYTES,
+enum { HEAD_BYTES = 16, VOICE_BYTES = 1 + 6 * 4, CHIP_BYTES = 3 * 8 + 2 * 4 + 5 + 4 + MITCHELL_PORTS + 4 + 4 * VOICE_BYTES,
        MEMORY_BYTES = MITCHELL_WORK_BYTES + 0x1000 + 0x1000 + 0x800 + 0x1000 };
 
 static void walk_board(walk *w)

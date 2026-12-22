@@ -84,7 +84,7 @@ def port_events(game: dict, script: str) -> dict[int, list[tuple[int, int]]]:
                 if where == number and seat < len(words) and words[seat] & bit:
                     value ^= mask
             if value != events[number][-1][1]:
-                events[number].append((int(frame) - 1, value))          # our frames are numbered from 1, MAME's from 0
+                events[number].append((int(frame), value))              # both count the vertical blanks since the reset
     return events
 
 
@@ -148,13 +148,15 @@ def bitmap(path: Path) -> bytes:
 
 def compare(name: str, exe: Path, mame: Path, roms: str, frames: int, step: int, route: str, work: Path, offset: int) -> dict:
     game = mitchell_catalogue.by_set()[name]
-    if game['analogue']:
-        raise SystemExit('A game with dials is not compared: the board counts them, and a tap on its ports does not reach the counters.')
+    if game['analogue'] and route != 'attract':
+        raise SystemExit('The play route of a game with dials is not compared: the board counts them, and a tap on its ports does not reach the counters.')
     work = work / name / route
     shutil.rmtree(work, ignore_errors=True)
     for folder in ('mame', 'ours'):
         (work / folder).mkdir(parents=True)
     script = konami_routes.route(game, f'mame:{name}', frames, mitchell_board.COIN_FRAME) if route == 'play' else '0 000 000\n'
+    if name in mitchell_board.MENU_FIRST:
+        script = mitchell_board.past_menu(script)
     (work / 'route.txt').write_text(script, encoding='ascii', newline='\n')
     events = port_events(game, script)
     lua = work / 'capture.lua'
@@ -203,7 +205,7 @@ def main() -> int:
     parser.add_argument('--frames', type=int, default=3600)
     parser.add_argument('--step', type=int, default=10)
     parser.add_argument('--route', choices=('attract', 'play'), default='attract')
-    parser.add_argument('--offset', type=int, default=2, help='our picture = MAME picture + offset')
+    parser.add_argument('--offset', type=int, default=1, help='our picture = MAME picture + offset')
     parser.add_argument('--work', type=Path, default=ROOT / '.build' / 'mitchell-mame-compare')
     options = parser.parse_args()
     if not options.mame or not options.roms:

@@ -65,9 +65,9 @@ BRANCH_FILES.update({
     ('retrorecomp.sega8_conversion', 'native/gg_link.inc'): {'sms'},            # the Game Gear's link cable only
     ('retrorecomp.z80_chain', 'native/banked_reference_state.inc'): {'sms', 'gg'},   # machines with reference_state only
     # The Mega Drive profile's simulation sources name its build project's copy (a glob), not a read of native/.
-    ('retrorecomp.systems.console16', 'native/m68000_state_helpers.h'): {'pce', 'pcecd', 'psx', 'snes', 'cdi', 'sys32'},
-    # The System 32 has no YM2151: its YM3438 module takes ymfm_text only.
-    **{('retrorecomp.ym_opm', name): {'sys32'} for name in ('native/cps1_opm.cpp', 'native/cps1_opm.h')},
+    ('retrorecomp.systems.console16', 'native/m68000_state_helpers.h'): {'pce', 'pcecd', 'psx', 'snes', 'cdi', 'sys32', 'mitchell'},
+    # The System 32 and Mitchell's board have no YM2151: the modules of their YM3438 and YM2413 take ymfm_text only.
+    **{('retrorecomp.ym_opm', name): {'sys32', 'mitchell'} for name in ('native/cps1_opm.cpp', 'native/cps1_opm.h')},
     # Cut into ng_arithmetic.c for the Neo Geo build; the computers take only neogeo_codegen's decoder tool and keys.
     ('retrorecomp.neogeo_codegen', 'native/md_prefetch.inc'): {'amiga', 'a1200', 'atarist'},
     # The PlayStation, ScummVM, the CD-i, the Mega-CD and the Saturn take only the libchdr pin and its CMake lines (chd_native), not the CD build.
@@ -87,6 +87,7 @@ ALLOWED_IMPORTS = {
     ('retrorecomp.core', 'retrorecomp.z80_chain'): 'core.dependencies builds the Z80 translator as every conversion\'s setup; '
                                                    'its output enters only the Z80 chain\'s games',
     ('retrorecomp.feedback', 'retrorecomp.nes'): 'the NES records only (nes_sites)',
+    ('retrorecomp.cps1_kabuki', 'retrorecomp.cps1_catalogue'): 'keys_for, the CPS-1.5 sets only: Mitchell\'s board gives its own numbers to decode()',
     ('retrorecomp.knowledge', 'retrorecomp.snes_knowledge'): 'the Super Nintendo records only',
     ('retrorecomp.path_profiles', 'retrorecomp.neogeo_knowledge'): 'the Neo Geo records only',
     ('retrorecomp.path_profiles', 'retrorecomp.snes_knowledge'): 'the Super Nintendo records only',

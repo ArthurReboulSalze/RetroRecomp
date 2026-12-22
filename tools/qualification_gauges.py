@@ -332,7 +332,7 @@ def short(text: str) -> str:
     def rough(name: str) -> str:
         percent = COMING_PROGRESS.get(name)
         if percent is None:
-            return 'not started'
+            return 'no figure yet'              # the maintainer has not judged it
         filled = int(percent / 100 * README_CELLS + 0.5)
         return f"`{'█' * filled}{'░' * (README_CELLS - filled)}` ~{percent} % †"
 

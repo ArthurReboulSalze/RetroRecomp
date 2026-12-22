@@ -86,6 +86,7 @@ assets/locales/it.json
 assets/locales/ja.json
 assets/locales/ru.json
 assets/locales/zh.json
+assets/mitchell-catalogue.json
 assets/neogeo-catalogue.json
 assets/release-stamps.json
 assets/rom-folders.json
@@ -156,6 +157,7 @@ docs/MEGADRIVE_MAPPERS.md
 docs/MEGADRIVE_PREFETCH.md
 docs/MEGADRIVE_VIDEO.md
 docs/MEGADRIVE_Z80_TIMING.md
+docs/MITCHELL.md
 docs/MSX.md
 docs/MULTIPLAYER.md
 docs/NEOGEO.md
@@ -306,6 +308,7 @@ licenses/llvm-mingw.md
 licenses/m68k-recomp-core-atari-st-permission.md
 licenses/m68k-recomp-core-scc68070.md
 licenses/misc-fixed.md
+licenses/mitchell.md
 licenses/mupen64plus-next.md
 licenses/musashi.md
 licenses/nesrecomp.md
@@ -778,6 +781,11 @@ native/megacd_machine/megacd_steps.c
 native/megacd_machine/megacd_z80.c
 native/megacd_machine/megacd_z80.h
 native/megacd_machine/retro_console16.h
+native/mitchell_machine/mitchell_arcade.c
+native/mitchell_machine/mitchell_board.c
+native/mitchell_machine/mitchell_board.h
+native/mitchell_machine/mitchell_video.c
+native/mitchell_machine/mitchell_video.h
 native/msx_machine/emu2413/LICENSE
 native/msx_machine/emu2413/emu2413.c
 native/msx_machine/emu2413/emu2413.h
@@ -1239,6 +1247,8 @@ native/yboard_machine.c
 native/yboard_machine.h
 native/ym_opl/ym_opl.cpp
 native/ym_opl/ym_opl.h
+native/ym_opll/ym_opll.cpp
+native/ym_opll/ym_opll.h
 native/ym_opn/ym_opn.cpp
 native/ym_opn/ym_opn.h
 native/ym_opn_checks.cpp
@@ -1513,6 +1523,7 @@ retrorecomp/machine_inputs/inputs_gx400.py
 retrorecomp/machine_inputs/inputs_konami.py
 retrorecomp/machine_inputs/inputs_md.py
 retrorecomp/machine_inputs/inputs_megacd.py
+retrorecomp/machine_inputs/inputs_mitchell.py
 retrorecomp/machine_inputs/inputs_msx.py
 retrorecomp/machine_inputs/inputs_msx2.py
 retrorecomp/machine_inputs/inputs_msx2plus.py
@@ -1571,6 +1582,9 @@ retrorecomp/megadrive_video.py
 retrorecomp/megadrive_z80.py
 retrorecomp/megadrive_z80_timing.py
 retrorecomp/metadata.py
+retrorecomp/mitchell.py
+retrorecomp/mitchell_board.py
+retrorecomp/mitchell_catalogue.py
 retrorecomp/msu1_pack.py
 retrorecomp/msx2plus_knowledge.py
 retrorecomp/msx_build.py
@@ -1819,6 +1833,7 @@ retrorecomp/systems/konami_gx400.py
 retrorecomp/systems/lookup.py
 retrorecomp/systems/master_system.py
 retrorecomp/systems/mega_cd.py
+retrorecomp/systems/mitchell.py
 retrorecomp/systems/msx.py
 retrorecomp/systems/n64.py
 retrorecomp/systems/neogeo.py
@@ -1875,6 +1890,7 @@ retrorecomp/yboard.py
 retrorecomp/yboard_board.py
 retrorecomp/yboard_catalogue.py
 retrorecomp/ym_opl.py
+retrorecomp/ym_opll.py
 retrorecomp/ym_opm.py
 retrorecomp/ym_opn.py
 retrorecomp/z80_boards.py
@@ -2208,6 +2224,7 @@ tests/test_megadrive_sram.py
 tests/test_megadrive_static.py
 tests/test_megadrive_z80.py
 tests/test_metadata.py
+tests/test_mitchell.py
 tests/test_mixed_build_gate.py
 tests/test_module_forms.py
 tests/test_msx_drive_state.py
@@ -2541,6 +2558,7 @@ tools/build_konami_catalogue.py
 tools/build_languages.py
 tools/build_m68000_groups_fixture.py
 tools/build_m68000_shift_fixture.py
+tools/build_mitchell_catalogue.py
 tools/build_neogeo_knowledge.py
 tools/build_player_gamepad.py
 tools/build_scummvm_source_archive.py
@@ -2749,6 +2767,7 @@ tools/megadrive_vdp_batch_selftest.py
 tools/megadrive_video_selftest.py
 tools/megadrive_z80_resume_selftest.py
 tools/megadrive_z80_selftest.py
+tools/mitchell_mame_compare.py
 tools/mixed_build_gate.py
 tools/msx_drive_state_selftest.py
 tools/msx_fdc_selftest.py

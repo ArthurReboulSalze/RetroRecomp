@@ -464,7 +464,7 @@ HOST_PREFIXES = ('licenses/', 'assets/Retro-Recomp-icon-', 'assets/Retro-Recomp.
 TEXT_SUFFIXES = frozenset(('.c', '.cmake', '.cpp', '.def', '.h', '.hpp', '.inc', '.json', '.md', '.py', '.rc', '.toml', '.txt'))
 BINARY_SUFFIXES = frozenset(('.gz', '.ico', '.otf', '.png', '.profdata', '.xz'))
 # Text files whose exact bytes are pinned by a checksum (-text in .gitattributes).
-RAW_FILES = frozenset(('native/saturn_machine/patches/01-word-lanes.patch', 'native/saturn_machine/patches/02-sh2-dma.patch', 'native/saturn_machine/patches/03-machine-state.patch', 'native/saturn_machine/patches/04-converter.patch', 'native/saturn_machine/patches/05-sh2-core-word-lanes.patch', 'native/saturn_machine/patches/06-boot-video-state.patch', 'native/saturn_machine/patches/07-vdp1-list.patch', 'native/saturn_machine/patches/08-scu-bus-wait.patch', 'native/saturn_machine/patches/09-vdp1-late-change.patch', 'native/saturn_machine/patches/10-vdp1-time-and-manual-dma.patch', 'native/saturn_machine/patches/11-learn-programs.patch', 'native/saturn_machine/patches/12-picture-bands.patch', 'native/saturn_machine/patches/13-longer-evidence.patch', 'native/saturn_machine/patches/14-cheaper-episodes.patch', 'native/saturn_machine/patches/17-slice-at-event.patch', 'assets/neogeo-catalogue.json', 'assets/cps1-catalogue.json', 'assets/cps2-catalogue.json', 'assets/konami-catalogue.json', 'assets/gx400-catalogue.json',
+RAW_FILES = frozenset(('native/saturn_machine/patches/01-word-lanes.patch', 'native/saturn_machine/patches/02-sh2-dma.patch', 'native/saturn_machine/patches/03-machine-state.patch', 'native/saturn_machine/patches/04-converter.patch', 'native/saturn_machine/patches/05-sh2-core-word-lanes.patch', 'native/saturn_machine/patches/06-boot-video-state.patch', 'native/saturn_machine/patches/07-vdp1-list.patch', 'native/saturn_machine/patches/08-scu-bus-wait.patch', 'native/saturn_machine/patches/09-vdp1-late-change.patch', 'native/saturn_machine/patches/10-vdp1-time-and-manual-dma.patch', 'native/saturn_machine/patches/11-learn-programs.patch', 'native/saturn_machine/patches/12-picture-bands.patch', 'native/saturn_machine/patches/13-longer-evidence.patch', 'native/saturn_machine/patches/14-cheaper-episodes.patch', 'native/saturn_machine/patches/17-slice-at-event.patch', 'assets/neogeo-catalogue.json', 'assets/cps1-catalogue.json', 'assets/cps2-catalogue.json', 'assets/konami-catalogue.json', 'assets/gx400-catalogue.json', 'assets/mitchell-catalogue.json',
                        'assets/sys16-catalogue.json', 'assets/sys18-catalogue.json', 'assets/sys32-catalogue.json', 'assets/xboard-catalogue.json', 'assets/yboard-catalogue.json', 'assets/sys24-catalogue.json',
                        # The ScummVM patch is applied byte for byte (-text) and the GPL text is pinned LF (.gitattributes).
                        'native/scummvm/patches/0001-retrorecomp-pack-launch-nodialog.patch',
@@ -922,8 +922,6 @@ SHARED_INPUTS = {
         'native/cps1_main.c',
         'native/cps1_native.c',
         'native/cps1_native.h',
-        'native/cps1_oki.c',
-        'native/cps1_oki.h',
         'native/cps1_persistence.c',
         'native/cps1_persistence.h',
         'native/cps1_probe.c',
@@ -936,7 +934,6 @@ SHARED_INPUTS = {
         'retrorecomp.cps1_build',
         'retrorecomp.cps1_codegen',
         'retrorecomp.cps1_conversion',
-        'retrorecomp.cps1_kabuki',
         'retrorecomp.cps1_knowledge',
         'retrorecomp.cps1_qsound',
     ),
@@ -947,18 +944,24 @@ SHARED_INPUTS = {
     ),
     # The record of one set of an arcade catalogue (its row, its parent's, the table entries they name), hashed in the request of
     # each game of the machines that read a catalogue (SLICED_FILES).
-    ('ng', 'cps1', 'cps2', 'konami', 'gx400', 'sys16', 'sys18', 'sys24', 'sys32', 'xboard', 'yboard'): (
+    ('ng', 'cps1', 'cps2', 'konami', 'gx400', 'mitchell', 'sys16', 'sys18', 'sys24', 'sys32', 'xboard', 'yboard'): (
         'retrorecomp.catalogue_record',
     ),
     # The arcade romset reader and the reading of a catalogue, shared by the Capcom boards, the Konami ones, the Sega System 16, 18 and 32 and the X Board.
-    ('cps1', 'cps2', 'gx400', 'konami', 'sys16', 'sys18', 'sys24', 'sys32', 'xboard', 'yboard'): (
+    ('cps1', 'cps2', 'gx400', 'konami', 'mitchell', 'sys16', 'sys18', 'sys24', 'sys32', 'xboard', 'yboard'): (
         'retrorecomp.capcom_catalogue',
         'retrorecomp.capcom_sets',
     ),
-    # The 93C46 serial EEPROM: the Capcom boards' and the System 32's.
-    ('cps1', 'cps2', 'sys32'): (
+    # The 93C46 serial EEPROM: the Capcom boards', the System 32's and Mitchell's.
+    ('cps1', 'cps2', 'mitchell', 'sys32'): (
         'native/cps1_eeprom.c',
         'native/cps1_eeprom.h',
+    ),
+    # The MSM6295 and the Kabuki decryption of the Capcom boards: Mitchell's board has both.
+    ('cps1', 'cps2', 'mitchell'): (
+        'native/cps1_oki.c',
+        'native/cps1_oki.h',
+        'retrorecomp.cps1_kabuki',
     ),
     # The encrypted processors of Sega's boards (docs/SEGA_SYSTEM16.md): neutral, a board that takes one adds its id.
     # A set without its key file, rebuilt from its own game (1.15.7): what its processor executes, taken from that game. Read by the romset
@@ -1000,8 +1003,8 @@ SHARED_INPUTS = {
         'native/upd7759/upd7759.c',
         'native/upd7759/upd7759.h',
     ),
-    # The YM2151's sources, and the corrections of ymfm's text its sister module of the YM3438 (ym_opn) takes: the System 32 has no YM2151.
-    ('gx400', 'konami', 'sys16', 'sys18', 'sys24', 'sys32', 'xboard', 'yboard'): (
+    # The YM2151's sources, and the corrections of ymfm's text its sister modules of the YM3438 (ym_opn) and of the YM2413 (ym_opll) take: the System 32 and Mitchell's board have no YM2151.
+    ('gx400', 'konami', 'mitchell', 'sys16', 'sys18', 'sys24', 'sys32', 'xboard', 'yboard'): (
         'retrorecomp.ym_opm',
     ),
     # The Sega 315-5296: the System 18's, the System 32's and the Y Board's.
@@ -1027,7 +1030,7 @@ SHARED_INPUTS = {
         'native/sega_arcade/sega16_video.h',
     ),
     # Neutral: a board that calls one of them adds its id.
-    ('gx400', 'konami', 'sys16', 'sys18', 'sys24', 'xboard', 'yboard'): (
+    ('gx400', 'konami', 'mitchell', 'sys16', 'sys18', 'sys24', 'xboard', 'yboard'): (
         'retrorecomp.board_places',
     ),
     # The Sega X Board (in development, docs/SEGA_XBOARD.md): its catalogue, its romset reader and the chips no other
@@ -1044,6 +1047,9 @@ SHARED_INPUTS = {
     ('gx400', 'konami'): (
         'native/konami_machine/k007232.h',              # konami_walk.h walks its state
         'native/konami_machine/konami_walk.h',
+    ),
+    # The scripted play routes of a cabinet with a stick and buttons.
+    ('gx400', 'konami', 'mitchell'): (
         'retrorecomp.konami_routes',
     ),
     ('gx400', 'konami/base'): (

@@ -22,6 +22,8 @@ NATIVE_FILES = (*(f'mitchell_machine/{name}' for name in ('mitchell_board.c', 'm
 # The whole program is swept, at every byte. The work RAM may run code too (Super Pang copies some there): it follows what a run saw, guarded by the live bytes.
 CPU = z80_boards.BoardZ80(0, swept=((0, FIXED), (BANKS, PROGRAM_BYTES)), ram=((0xe000, 0x10000),), opcodes=True)
 COIN_FRAME = 600
+# These two games open on a menu of the operator (game information, analyser, test program), silent, and wait there: the second player's Start begins the game.
+MENU_FIRST, MENU_FRAME = frozenset(('qtono1', 'qsangoku')), 300
 
 
 def refusal(game: dict) -> str:
@@ -36,6 +38,11 @@ def descriptor(game: dict) -> str:
     return '\n'.join(lines) + '\n'
 
 
+def segments() -> tuple[tuple[int, int, int], ...]:
+    """(place in the program ROM, address the Z80 gives there, bytes) of what the Kabuki decodes: the fixed half, then each bank at 0x8000."""
+    return ((0, 0, FIXED), *((place, 0x8000, BANK) for place in range(BANKS, PROGRAM_BYTES, BANK)))
+
+
 def views(game: dict, program: bytes) -> tuple[bytes, bytes]:
     """(the program as an instruction fetch sees it, as a data read sees it). The Kabuki takes the address the Z80 gives: every bank is decoded at 0x8000. A set
     whose dump holds the instructions already decrypted has them after the data."""
@@ -46,7 +53,7 @@ def views(game: dict, program: bytes) -> tuple[bytes, bytes]:
     if len(program) != PROGRAM_BYTES:
         raise ValueError(f'Mitchell: the program of {game["set"]} has not its size.')
     opcodes, data = bytearray(program), bytearray(program)
-    for place, base, length in ((0, 0, FIXED), *((offset, 0x8000, BANK) for offset in range(BANKS, PROGRAM_BYTES, BANK))):
+    for place, base, length in segments():
         part = cps1_kabuki.decode(program[place:place + length], {**game['kabuki'], 'base': base, 'length': length})
         opcodes[place:place + length], data[place:place + length] = part
     return bytes(opcodes), bytes(data)
@@ -80,6 +87,12 @@ target_link_libraries(board PUBLIC z80_cpu0)
                  (('z80.c', (geolith / 'src/z80/z80.c').read_text(encoding='utf-8').split('*/', 1)[0] + '*/'),))
 
 
+def past_menu(script: str) -> str:
+    """The same route with the second player's Start pressed once on the menu that comes before the game (every other row is later: COIN_FRAME)."""
+    first, rest = script.split('\n', 1)
+    return f'{first}\n{MENU_FRAME} 000 {konami_routes.START:03x}\n{MENU_FRAME + 8} 000 000\n{rest}'
+
+
 def turned(script: str) -> str:
     """A pad route for a game with dials: the left and right of each player also turn that player's dial, a step a row."""
     places, rows = [0, 0], []
@@ -93,7 +106,8 @@ def turned(script: str) -> str:
 
 def routes(game: dict, identity: str, level: str, frames: int) -> list[tuple[str, int, str]]:
     rows = konami_routes.routes(game, identity, level, frames, COIN_FRAME)
-    return [(name, length, turned(script)) for name, length, script in rows] if game['analogue'] else rows
+    change = turned if game['analogue'] else past_menu if game['set'] in MENU_FIRST else None
+    return [(name, length, change(script)) for name, length, script in rows] if change else rows
 
 
 def controls(game: dict) -> dict:
