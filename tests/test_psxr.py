@@ -357,6 +357,8 @@ class OurWindow(unittest.TestCase):
         for word in ('TCP_DEBUG_RELEASE', 'DIAG_RINGS_RELEASE', 'RR_PSXR_CHECKED=1 '):
             self.assertIn(word, build(True))
             self.assertNotIn(word, build(False))
+        self.assertIn('set(PSX_BUILD_MODE release CACHE STRING "" FORCE)', build(False))       # in any other mode the words above are ignored
+        self.assertNotIn('PSX_BUILD_MODE release', build(True))
         self.assertIn('RR_PSXR_CHECKED=0 ', build(False))
         checked, played = self.function('main').split('windowed = true;')
         self.assertRegex(checked, r'if \(RR_PSXR_CHECKED\) \{\s+if \(hidden\) return SDL_main\(argc, argv\);[^}]*return 2;\s+\}')
@@ -377,6 +379,21 @@ class OurWindow(unittest.TestCase):
         self.assertEqual(folders, ['L"\\\\datas"', 'L"\\\\psxrecomp"', 'disc', 'L"\\\\engine"'])
         self.assertIn('L"%ls\\\\game.exe", home', self.function('rr_psxr_module'))
         self.assertIn('PSX_OVERLAY_CAPTURES=%ls', self.function('own_folder'))
+
+    def test_the_engine_is_started_in_that_folder_and_its_watch_is_off(self):
+        folder = self.function('own_folder')
+        self.assertRegex(folder, r'\|\| _wputenv\(notes\)\) return false;')
+        self.assertIn('return !_wchdir(home);', folder)
+        self.assertIn(' if (!windowed) freeze_heartbeat_start(name); }', self.function('rr_psxr_watch'))
+
+    def test_a_card_of_the_wrong_size_or_unreadable_is_set_aside(self):
+        """Never opened by the engine, which would write over it; and no card at all when it cannot be set aside."""
+        cards = self.function('rr_psxr_cards')
+        self.assertIn('const bool whole = ftell(f) == MEMCARD_SIZE;', cards)
+        aside = 'usable = (card_notice = rr_save_set_aside(file) ? 1 : 2) == 1;'
+        self.assertRegex(cards, r'if \(!whole\) ' + re.escape(aside) + r'\s+\} else if \(rr_exists\(file\)\) ' + re.escape(aside))
+        self.assertLess(cards.index(aside), cards.index('if (!usable) ours[0].enabled = 0;'))
+        self.assertLess(cards.index('ours[0].enabled = 0;'), cards.rindex('memcard_init_slots('))
 
     def test_a_card_the_engine_could_not_open_is_said(self):
         cards = self.function('rr_psxr_cards')
@@ -420,7 +437,7 @@ class OurWindow(unittest.TestCase):
         self.assertEqual(section[0], ['L"PlayStation"'])
         self.assertEqual(*section)
 
-    def play(self, **row):
+    def play(self, *, held=False, **row):
         status = row.pop('status', 0)
 
         def game(args, *, cwd, env, **rest):
@@ -433,7 +450,7 @@ class OurWindow(unittest.TestCase):
             exe = Path(folder) / 'RetroPsxr.exe'
             exe.write_bytes(b'')
             result = psxr_conversion.run_window(exe, Path(folder) / 'run', 100, '20 0001 0\n30 0000 0\n', 10)
-            self.assertFalse((Path(folder) / 'run' / exe.name).exists())
+            self.assertEqual((Path(folder) / 'run' / exe.name).exists(), held)
             return result
 
     def test_its_check_is_hidden_silent_and_plays_the_route(self):
@@ -456,13 +473,29 @@ class OurWindow(unittest.TestCase):
             with self.assertRaises(ConversionError):
                 self.play(**wrong)
 
+    def test_a_copy_still_held_never_hides_how_the_run_ended(self):
+        from retrorecomp import core
+        with patch.object(Path, 'unlink', side_effect=PermissionError('held by an antivirus')):
+            self.assertEqual(self.play(held=True)['frames'], 100)
+            with self.assertRaisesRegex(ConversionError, '40'):
+                self.play(held=True, frames=40)
+            with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder, \
+                    patch.object(core, 'run_process', side_effect=core.StopRequested('Stop')):
+                exe = Path(folder) / 'RetroPsxr.exe'
+                exe.write_bytes(b'')
+                self.assertRaises(core.StopRequested, psxr_conversion.run_window, exe, Path(folder) / 'run', 100, '', 0)
+
     def test_the_played_game_must_do_what_the_checked_one_did(self):
         one = {blank: (str(blank * 9), '0', f'ram{blank}', 'sound', 'picture') for blank in (60, 120, 180, 240)}
         idle = {**one, 180: ('1620', '0', 'other', 'sound', 'picture')}
         played = {blank: row for blank, row in one.items() if blank < 240}
         self.assertEqual(psxr_conversion.same_console(one, played, idle, 200),
-                         {'compared': list(psxr_conversion.TRACE), 'at_frames': [60, 180, 3], 'the_presses_act_by_frame': 180})
-        self.assertIsNone(psxr_conversion.same_console(one, played, one, 200)['the_presses_act_by_frame'])
+                         {'compared': list(psxr_conversion.TRACE), 'at_frames': [60, 180, 3], 'the_presses_act_by_frame': 180,
+                          'the_presses': 'they changed the run by frame 180, the same in both builds'})
+        for without, why in ((one, 'ran the same without them'), ({}, 'no route without a press')):
+            unproved = psxr_conversion.same_console(one, played, without, 200)
+            self.assertIsNone(unproved['the_presses_act_by_frame'])
+            self.assertIn(why, unproved['the_presses'])
         for part, name in enumerate(psxr_conversion.TRACE):
             wrong = list(one[120])
             wrong[part] = 'x'
@@ -511,6 +544,83 @@ class Licences(unittest.TestCase):
 
     def test_the_engine_s_own_reader_of_a_texture_pack_format_is_its_own_code(self):
         psxr_engine.check_link_inputs(self.ninja('gpu.c.obj', 'src/duckstation_texture_pack.cpp.obj', 'spu.c.obj'), 'game.exe')
+
+
+    def test_a_player_s_build_with_the_engine_s_diagnostics_is_refused(self):
+        with tempfile.TemporaryDirectory() as folder:
+            ninja = Path(folder) / 'build.ninja'
+
+            def check(*flags):
+                ninja.write_text(''.join(f'build a.obj: C\n  DEFINES = -DX=1 {one}\n' for one in flags), encoding='ascii')
+                psxr_engine.check_player_build(ninja)
+            plain = '-DPSX_HAS_DIAGNOSTIC_RINGS=0 -DPSX_HAS_TCP_DEBUG=0'
+            check(plain, plain)
+            for wrong in (plain.replace('RINGS=0', 'RINGS=1'), plain.replace('DEBUG=0', 'DEBUG=1')):
+                self.assertRaises(ConversionError, check, plain, wrong)
+            for unsaid in ('', '-DPSX_HAS_TCP_DEBUG=0', '-DPSX_HAS_DIAGNOSTIC_RINGS=0'):
+                self.assertRaises(ConversionError, check, unsaid)
+
+
+@unittest.skipUnless(os.name == 'nt', 'this core is built on Windows only')
+class WholeTrial(unittest.TestCase):
+    """`trial` from end to end with the tools, the engine and the games stood in for: which build is played, and what is compared."""
+
+    def tried(self, level='standard', *, obeys=True, window=None):
+        from retrorecomp import conversion_common, core, library, paths, platforms, psx
+        self.played = []
+
+        def run(args, **options):
+            words = [str(word) for word in args]
+            if '-S' in words:                       # the engine's own rule: the diagnostics are out in its release mode alone
+                source, build = (Path(words[words.index(word) + 1]) for word in ('-S', '-B'))
+                build.mkdir(parents=True, exist_ok=True)
+                on = int(not (obeys and 'set(PSX_BUILD_MODE release ' in (source / 'CMakeLists.txt').read_text(encoding='utf-8')))
+                (build / 'build.ninja').write_text(f'  DEFINES = -DPSX_HAS_TCP_DEBUG={on} -DPSX_HAS_DIAGNOSTIC_RINGS={on}\n', encoding='ascii')
+                return '-- BIOS backends linked: OpenBIOS'
+            if '--build' in words:
+                build = Path(words[words.index('--build') + 1])
+                (build / 'RetroPsxr.exe').write_bytes(b'played' if 'played' in build.parts else b'checked')
+            return ''
+
+        def trace(folder, frames, acted, ram='same'):
+            folder.mkdir(parents=True, exist_ok=True)
+            (folder / 'trace.txt').write_text(''.join(f'{at} {at} 0 {ram}{int(bool(acted) and at >= 720)} s p\n' for at in range(60, frames + 1, 60)), encoding='ascii')
+
+        def route(executable, project, bios, folder, frames, script, skipped, **options):
+            self.assertEqual(executable.read_bytes(), b'checked')
+            trace(folder, frames, psxr_conversion.route_segments(script, frames, skipped)[1])
+            return {'bios_run': 'OpenBIOS', 'interpreted_entries': [], 'native_entries': 1, 'interpreted_opcodes': 0, 'interpreter_percent': 0.0}
+
+        def in_the_window(executable, folder, frames, script, skipped):
+            self.played.append(executable.read_bytes())
+            trace(folder, frames, True, window or 'same')
+            return {}
+        item = SimpleNamespace(path=Path('disc.cue'), title='Game', sha256='ab' * 32, serial='SLUS-00001')
+        with tempfile.TemporaryDirectory() as folder, patch.object(paths, 'ROOT', Path(folder)), \
+                patch.multiple(psx, read_input=lambda path: item, video_mode=lambda path: 'ntsc', bios_for=lambda *a: None), \
+                patch.multiple(core, run=run, toolchain=lambda: ('cmake', 'Ninja')), \
+                patch.multiple(platforms, sdl_install=lambda *a: Path('sdl'), build_executable=lambda build, name: build / f'{name}.exe'), \
+                patch.object(library, 'entry_lock', lambda *a, **k: MagicMock()), \
+                patch.multiple(psxr_engine, tools=lambda emit: (Path(folder), Path(folder)), bios_code=lambda *a: Path('bios'), notices=lambda engine: '',
+                               cache=lambda: Path('cache'), cmake_values=lambda cache: [], check_link_inputs=lambda *a: None, revision=lambda: 'pin'), \
+                patch.multiple(psxr_conversion, write_disc=lambda *a: Path('disc.cue'), boot_program=lambda path: ('SLUS_000.01', program([0])), \
+                               translated=lambda *a: {}, overlay_code=lambda *a: (None, {}), introduction=lambda *a: {}, run_route=route, run_window=in_the_window):
+            return psxr_conversion.trial(Path('disc.cue'), scan_level=level, emit=lambda text: None)
+
+    def test_the_plain_build_is_what_plays_in_the_window_and_is_compared(self):
+        report = self.tried()
+        self.assertEqual(self.played, [b'played'])
+        self.assertEqual(report['our_window']['same_console']['the_presses_act_by_frame'], 720)
+        self.assertRaisesRegex(ConversionError, r'not the checked one by frame 60 \(RAM\)', self.tried, window='other')
+
+    def test_a_build_that_keeps_the_diagnostics_stops_the_conversion(self):
+        self.assertRaisesRegex(ConversionError, 'diagnostics', self.tried, obeys=False)
+        self.assertEqual(self.played, [])
+
+    def test_the_quick_level_says_that_no_press_was_shown_to_act(self):
+        compared = self.tried('quick')['our_window']['same_console']
+        self.assertIsNone(compared['the_presses_act_by_frame'])
+        self.assertIn('quick scan level', compared['the_presses'])
 
 
 class Notices(unittest.TestCase):

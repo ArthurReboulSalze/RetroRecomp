@@ -455,12 +455,15 @@ and what they measured are in the specialist's notes until a game can be publish
 Its game opens in Retro-Recomp's own window (`native/psxr_machine/psxr_main.c` over the host kit; the engine's front end never opens): picture at
 1x, two pads with their sticks and rumble, sound, the kit's menus, and the memory card of port 1 as a raw `.mcr` file. That file is in
 `datas/psxrecomp/saves` beside the game, never in the other core's `datas/saves`, so a game in development cannot touch the saves of an export.
-The engine's own files (its notes, settings and mods) are in a folder of the disc under `datas/psxrecomp`, and it looks for nothing outside
-the game's `datas`. The engine starts as it was checked, by its own `main()`, and its sources stay as they are: six names its `main.cpp` calls
+The engine's own files (its notes, settings and mods) are in a folder of the disc under `datas/psxrecomp`, and beside the game it looks for
+nothing outside `datas`. Beside the description it is given (`game.toml`, with the disc, in the conversion's work folder for now) it also
+reads `game_options.toml` and a `translations` folder when there are any, and it makes the `cards` folder that description names. The engine starts as it was checked, by its own `main()`, and its sources stay as they are: six names its `main.cpp` calls
 are given to our file when it is compiled (`retrorecomp/psxr_window.py`). It is built twice from the same sources: the checks run a build with
-the engine's diagnostics and no window; the game a player opens has none of them. A conversion plays the same route in both and stops unless
+the engine's diagnostics and no window; the game a player opens is built in the engine's release mode, without its debug server and its
+diagnostic rings, and a conversion stops if the build says otherwise (`psxr_engine.check_player_build`). A conversion plays the same route in both and stops unless
 both did the same, by a digest of the RAM at every frame, of every picture and of every sample of sound, and by their instruction counts
-(`same_console`); it also says by which frame the route's presses changed the run. Not there yet: the disc and the BIOS packed with the game,
+(`same_console`); it also says by which frame the route's presses changed the run, or that this was not shown (the quick scan level plays no
+route without a press to compare with). Not there yet: the disc and the BIOS packed with the game,
 quick states, multiplayer, several discs, light guns, graphics options and the card of port 2.
 
 Known differences of its console, declared in every report (`known_hardware_differences`); neither core was measured against a console:

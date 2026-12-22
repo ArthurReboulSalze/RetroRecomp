@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -326,6 +327,15 @@ def check_link_inputs(ninja: Path, target: str) -> None:
             foreign.add(name.rsplit('/', 1)[-1])
     if foreign:
         raise ConversionError('PSXRecomp: a comparison emulator is among the sources of the game: ' + ', '.join(sorted(foreign)))
+
+
+def check_player_build(ninja: Path) -> None:
+    """Refuse a build for a player that has the engine's debug server or its diagnostic rings, or that does not say: read in what the
+    compiler is given, since the engine ignores the words of a target in every mode but `release` (runtime/psx_diagnostics_policy.cmake)."""
+    text = ninja.read_text(encoding='utf-8', errors='replace')
+    for name in ('PSX_HAS_TCP_DEBUG', 'PSX_HAS_DIAGNOSTIC_RINGS'):
+        if set(re.findall(rf'-D{name}=(\w+)', text)) != {'0'}:
+            raise ConversionError(f"PSXRecomp: the game a player opens would have the engine's diagnostics ({name} is not 0 everywhere).")
 
 
 # What a game of this core says about its parts, in order: (title, file of the engine). Its own terms first, then those of the parts its build

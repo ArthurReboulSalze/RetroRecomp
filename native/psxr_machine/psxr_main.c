@@ -13,7 +13,8 @@
  *   GetModuleFileNameW                  rr_psxr_module: the program's own place, from which it finds its files and searches the folders above.
  *
  * It is compiled twice. The checked build (RR_PSXR_CHECKED) has the engine's diagnostics, takes --headless only and never opens a window: the
- * engine keeps its frame, and the console alone is the same (two pads, a card in port 1, none in port 2). The played game has none of them.
+ * engine keeps its frame, and the console alone is the same (two pads, a card in port 1, none in port 2). The played game is
+ * built in the engine's release mode, without them (psxr_engine.check_player_build reads that in the build).
  * RR_PSXR_TRACE=FILE makes either write what its console did (trace_frame): the conversion compares the two.
  *
  * What it does not do yet, and does not show: quick states, multiplayer, several discs, light guns, graphics options, port 2's card. */

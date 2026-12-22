@@ -180,8 +180,9 @@ def project_cmake(engine: Path, project: Path, boot: str, sdl: Path, bios: Path,
                   *, checked: bool) -> str:
     """`images`: the player's BIOS by its profile's name ({} for the free one); the engine's build leaves out a profile whose image it is not
     shown, with a warning only, and the game would then run on the free BIOS (found on 22 December 2026: `linked_bioses` checks it). `checked`:
-    with the engine's debug server and its diagnostic rings (one is a thread that stops the game's a thousand times a second); a game a player
-    opens has neither."""
+    with the engine's debug server and its diagnostic rings (one is a thread that stops the game's a thousand times a second). A game a player
+    opens has neither: the engine leaves them out in its `release` mode alone, whatever a target asks for in another, so the mode is set here
+    and `psxr_engine.check_player_build` reads what the build got (until 22 December 2026 the mode was not set and both were in)."""
     from .platforms import sdl_library
     windows = ('mingw32', (sdl / 'lib' / 'libSDL2main.a').as_posix(), (sdl / sdl_library()).as_posix(), 'm', 'kernel32', 'user32', 'gdi32', 'winmm',
                'imm32', 'ole32', 'oleaut32', 'version', 'uuid', 'advapi32', 'setupapi', 'shell32', 'dinput8')
@@ -189,7 +190,7 @@ def project_cmake(engine: Path, project: Path, boot: str, sdl: Path, bios: Path,
     return '\n'.join((
         'cmake_minimum_required(VERSION 3.24)', f'project({EXE} LANGUAGES C CXX)', 'set(CMAKE_C_STANDARD 11)', 'set(CMAKE_CXX_STANDARD 17)',
         *(f'set({name} {value} CACHE {kind} "" FORCE)' for name, value, kind in (
-            ('PSX_REWIND', 'OFF', 'BOOL'), ('PSX_NETPLAY', 'OFF', 'BOOL'), ('PSX_RECOMP_UI', 'OFF', 'BOOL'), ('PSX_ENABLE_VULKAN', 'OFF', 'BOOL'),
+            ('PSX_BUILD_MODE', 'quick' if checked else 'release', 'STRING'), ('PSX_REWIND', 'OFF', 'BOOL'), ('PSX_NETPLAY', 'OFF', 'BOOL'), ('PSX_RECOMP_UI', 'OFF', 'BOOL'), ('PSX_ENABLE_VULKAN', 'OFF', 'BOOL'),
             ('PSX_SDL_BACKEND', 'SDL2', 'STRING'), ('PSX_SHELLWIN_INTERP', 'ON' if images else 'OFF', 'BOOL'),
             ('PSXRECOMP_BIOS_STEMS', f'"{";".join([psxr_engine.OPEN_BIOS, *images])}"', 'STRING'),
             *((f'PSXRECOMP_BIOS_{name}_IMAGE', f'"{path.as_posix()}"', 'FILEPATH') for name, path in images.items()), ('PSXRECOMP_BIOS_GENERATED_DIR', f'"{bios.as_posix()}"', 'PATH'),
@@ -365,8 +366,8 @@ def read_trace(file: Path) -> dict[int, tuple[str, ...]]:
 
 def same_console(checked: dict, played: dict, idle: dict, frames: int) -> dict:
     """The played game against the checked run of the same route, `frames` frames: every line both wrote must be the same, or the conversion
-    stops with the first that is not. `idle`: the run without a press; where it parts from the route, the presses did something, so the
-    comparison saw them arrive."""
+    stops with the first that is not. `idle`: the run without a press ({}: there was none); where it parts from the route, the presses did
+    something, so the comparison saw them arrive. Where that is not shown, `the_presses` says why."""
     blanks = [blank for blank in sorted(played) if blank <= frames]
     if not blanks or blanks[-1] + blanks[0] <= frames or any(blank not in checked for blank in blanks):
         raise ConversionError(f'PSXRecomp: the played game and the checked run cannot be compared ({len(checked)} and {len(played)} lines).')
@@ -374,7 +375,10 @@ def same_console(checked: dict, played: dict, idle: dict, frames: int) -> dict:
         if wrong := [name for name, one, other in zip(TRACE, checked[blank], played[blank]) if one != other]:
             raise ConversionError(f'PSXRecomp: the played game is not the checked one by frame {blank} ({", ".join(wrong)}).')
     acted = next((blank for blank in blanks if blank in idle and idle[blank] != checked[blank]), None)
-    return {'compared': list(TRACE), 'at_frames': [blanks[0], blanks[-1], len(blanks)], 'the_presses_act_by_frame': acted}
+    shown = (f'they changed the run by frame {acted}, the same in both builds' if acted else
+             'not shown to act: this route ran the same without them' if idle else
+             'not shown to act: no route without a press was played to compare with (the quick scan level plays one route)')
+    return {'compared': list(TRACE), 'at_frames': [blanks[0], blanks[-1], len(blanks)], 'the_presses_act_by_frame': acted, 'the_presses': shown}
 
 
 def wait_for(now: int, then: int, seconds: float) -> float:
@@ -484,7 +488,10 @@ def run_window(executable: Path, folder: Path, frames: int, script: str, skipped
     except (OSError, ValueError, subprocess.TimeoutExpired) as error:
         raise ConversionError(f'PSXRecomp: the game did not play in our window ({error}).') from None
     finally:
-        own.unlink(missing_ok=True)
+        try:
+            own.unlink(missing_ok=True)
+        except OSError:                             # still held by Windows or an antivirus: the next trial clears the folder
+            pass
     if row['frames'] != frames or row['card_notice'] or done.returncode:
         raise ConversionError(f'PSXRecomp: the game did not play its {frames} frames in our window with a memory card (exit {done.returncode}, {row}).')
     if abs(3 * row['shown_width'] - 4 * row['height']) > 6:
@@ -571,6 +578,8 @@ def trial(path: Path, *, title=None, psx_bios=None, frames: int = 3600, scan_lev
             if linked_bioses(said) != {psxr_engine.OPEN_BIOS, *images}:
                 raise ConversionError(f'PSXRecomp: the build left out the BIOS {name}.')
             psxr_engine.check_link_inputs(build / 'build.ninja', made.name)
+            if not checked:
+                psxr_engine.check_player_build(build / 'build.ninja')
             run([cmake, '--build', build, '--config', 'Release', '--target', TARGET, '--parallel', build_jobs()], log=log, timeout=7200)
         emit(f'PlayStation (PSXRecomp): building the game ({generated["bytes"] >> 20} MB of C, most of it switched off).')
         make()
@@ -620,6 +629,7 @@ def trial(path: Path, *, title=None, psx_bios=None, frames: int = 3600, scan_lev
         idle = next((project / 'routes' / name / 'trace.txt' for name, _, presses in plan if not route_segments(presses, count - skipped, skipped)[1]), None)
         played['same_console'] = same_console(read_trace(project / 'routes' / label / 'trace.txt'), read_trace(folder / 'trace.txt'),
                                               read_trace(idle) if idle else {}, count - skipped)
+        emit(f'PlayStation (PSXRecomp): the game in our window did what the checked run did; the presses: {played["same_console"]["the_presses"]}.')
         lap('window')
     report = {
         'tool': 'Retro-Recomp', 'system': 'psx', 'core': 'psxrecomp', 'engine_revision': psxr_engine.PSXRECOMP_REV, 'engine_with_our_corrections': psxr_engine.revision(), 'title': title,

@@ -204,7 +204,9 @@ game reads `status`: `success` or `current`.
 ## JSON
 
 `--json` prints one object on stdout, with the keys below in every command; a new key means a new `schema` number (3 since 1.15.2: `games` says
-each game's core; 2 since 1.15.0: `sync` and `doctor` say how the shared base is kept).
+each game's core; 2 since 1.15.0: `sync` and `doctor` say how the shared base is kept). The record of `convert` and `batch`, and its rows,
+may gain keys and statuses without a new number: read them by name, ignore a key you do not know, and take a `status` you do not know as
+« no game made ».
 
 ```json
 {"schema": 3, "command": "games", "ok": true, "exit_code": 0, "status": "ok", "result": {}, "error": null}

@@ -782,7 +782,8 @@ class _Conversion:
         that nothing it writes there, and no moment it could die at, touches the export."""
         with tempfile.TemporaryDirectory(prefix='retro-recomp-unpublished-', ignore_cleanup_errors=True) as folder:
             made = self.convert_with(self.run_settings, Path(folder))
-        raise NotPublished(f'{self.core.label} is in development: nothing was published. The game it built stays at {made}.')
+        stays = f' The game it built stays at {made}.' if made and Path(made).is_file() else ''      # not one built in that folder
+        raise NotPublished(f'{self.core.label} is in development: nothing was published.{stays}')
 
     # --- its report and its publication -----------------------------------------------------------------------------------
     def complete_report(self):
