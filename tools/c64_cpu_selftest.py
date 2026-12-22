@@ -45,6 +45,8 @@ CONTROLS = [
     ('BRK does not look for the NMI edge in the cycle that pushes the low byte of PC',
      'bool nmi = b.write_hijack((uint16_t)(0x100 | r.sp--), (uint8_t)r.pc);', 'b.write((uint16_t)(0x100 | r.sp--), (uint8_t)r.pc); bool nmi = false;'),
     ('BRK leaves the NMI it has polled when it took the IRQ vector', 'if (!nmi) b.clear_nmi();', ''),
+    ('an IRQ entry does not look for the NMI edge', 'else nmi = b.write_hijack((uint16_t)(0x100 | r.sp--), (uint8_t)r.pc);', 'else b.write((uint16_t)(0x100 | r.sp--), (uint8_t)r.pc);'),
+    ('an interrupt entry pushes the B flag', 'b.write((uint16_t)(0x100 | r.sp--), get_p(r));', 'b.write((uint16_t)(0x100 | r.sp--), (uint8_t)(get_p(r) | 0x10));'),
     ('SEI polls the IRQ line again after its read', 'b.rd(r.pc); b.poll_nmi(); b.end();', 'b.rd(r.pc); b.poll_nmi(); b.poll_irq(); b.end();'),
 ]
 
@@ -179,8 +181,8 @@ def main() -> int:
                 print(f'control FAILED, the text to change is gone: {name}')
                 continue
             wrong = build(work, core, text.replace(old, new), f'control{number}')
-            code, output = run(wrong, args.runs, 90, args.seed, 0, 1)
-            caught = code != 0
+            # One instruction at a time, then whole programs: an interrupt's entry comes after the first instruction.
+            caught = run(wrong, args.runs, 90, args.seed, 0, 1)[0] != 0 or run(wrong, args.free, args.cycles, args.seed + 100, 0)[0] != 0
             print(f'control, {name}: {"caught" if caught else "NOT CAUGHT"}')
             if not caught:
                 failed.append(f'control {name} was not caught')

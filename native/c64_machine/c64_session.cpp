@@ -527,9 +527,9 @@ size_t rr_c64_shapes_save(RrC64Session *s, uint8_t **out)
     return table.size();
 }
 int rr_c64_shapes_load(RrC64Session *s, const void *data, size_t size) { return s->c64.rrShapesLoad((const u8 *)data, size); }
-void rr_c64_peddle_counts(const RrC64Session *s, uint64_t out[2], uint64_t ops[256])
+void rr_c64_peddle_counts(const RrC64Session *s, uint64_t out[3], uint64_t ops[256])
 {
-    out[0] = s->c64.rrEntries; out[1] = s->c64.rrFlagged;
+    out[0] = s->c64.rrEntries; out[1] = s->c64.rrFlagged; out[2] = s->c64.rrNativeEntries;
     for (int i = 0; i < 256; i++) ops[i] = s->c64.rrPeddleOps[i];
 }
 void rr_c64_shapes_counts(const RrC64Session *s, uint64_t out[6])

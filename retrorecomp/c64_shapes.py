@@ -45,7 +45,7 @@ MEANS = [
     'The code is generated once for each opcode, not for each address of a game. An instruction counts as native when the route that taught the table ran that '
     'opcode at that address (native_observed), or when a walk through the code left in memory at the end of that route reaches it (native_swept). The opcode is '
     'read live through the current banking, and the operands are always read live.',
-    'The generated code runs every instruction of the 6510 except 19 opcodes (the JAMs and the unstable ones) and the interrupt entries, which stay on Peddle; '
+    'The generated code runs every instruction of the 6510 except 19 opcodes (the JAMs and the unstable ones), which stay on Peddle, and its interrupt entries (interrupt_entries); '
     'that it ran an instruction proves nothing about the game, so what it ran without the table knowing is counted apart (fast_interpreted_opcodes).',
     'Each 256-byte page keeps up to eight generations of the opcodes seen together; code that a later load puts where another program ran is native_reused and '
     'is never in the native share.',

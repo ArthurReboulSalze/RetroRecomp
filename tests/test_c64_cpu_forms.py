@@ -48,7 +48,7 @@ class Generated(unittest.TestCase):
 
     def test_the_machine_side_keeps_to_peddles_rules(self):
         machine = forms.MACHINE
-        self.assertIn('cpu.doNmi || cpu.doIrq || cpu.flags || flags', machine)     # a pending interrupt, a breakpoint, a flag of the run loop: Peddle's
+        self.assertIn('if (cpu.flags || flags) return false;', machine)            # a breakpoint, a flag of the run loop: Peddle's
         self.assertIn('Peddle::actionFunc[op]', machine)                            # what it does not write goes on to Peddle, counted apart
         self.assertIn('held', machine)                                              # no StateChangeException leaves in the middle of an instruction
 
