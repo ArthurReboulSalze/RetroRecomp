@@ -26,7 +26,7 @@ from pathlib import Path
 import struct
 import zlib
 
-from . import amiga_lha
+from . import amiga_lha, amiga_media
 
 FORMAT = 1
 SIZES = (256 * 1024, 512 * 1024)
@@ -340,8 +340,8 @@ def kickstart_request(path, slave: str | None = None) -> Request | None:
         if member is None or path.stat().st_size > amiga.MAX_ARCHIVE_BYTES:
             return None
         blob = path.read_bytes()
-        listed = next(m for m in amiga_lha.members(blob) if m.name == member)
-        request = request_of_slave(amiga_lha.extract(blob, listed))
+        listed = next(m for m in amiga_media.members(blob) if m.name == member)
+        request = request_of_slave(amiga_media.extract(blob, listed))
     except (OSError, ValueError, StopIteration):
         return None
     return request if request.mode else None

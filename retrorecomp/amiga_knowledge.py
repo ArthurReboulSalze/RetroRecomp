@@ -106,11 +106,11 @@ UnknownFormat = pp.UnknownFormat
 def install_content(blob: bytes, slave_path: str | None = None) -> bytes:
     """The install as the paths count it: the slave, then every file the slave may load in the order of their names, each padded to an even
     length (a file may start at any byte of the archive; the 68000's code starts at even addresses). The same archive gives the same bytes."""
-    from . import amiga_lha, amiga_whdload
+    from . import amiga_media, amiga_whdload
     install = amiga_whdload.install(blob, choose=slave_path)
-    members = {member.name: member for member in amiga_lha.members(blob)}
-    parts = [amiga_lha.extract(blob, members[install.slave_path])]
-    parts += [amiga_lha.extract(blob, member) for _, member in sorted(install.files.items())]
+    members = {member.name: member for member in amiga_media.members(blob)}
+    parts = [amiga_media.extract(blob, members[install.slave_path])]
+    parts += [amiga_media.extract(blob, member) for _, member in sorted(install.files.items())]
     return b''.join(part + b'\0' * (len(part) & 1) for part in parts)
 
 
