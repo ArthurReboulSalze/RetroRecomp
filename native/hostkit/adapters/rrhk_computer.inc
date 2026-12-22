@@ -145,8 +145,17 @@ static int session_mouse_value(unsigned id) {
  * Button B are its buttons: a host with a pad alone plays a mouse game in a match); false while neither moves it (not
  * captured and no mouse game, no focus, a menu): the seat sends a mouse at rest. The click that captured it stays the host's.
  * Read here only, so what the RUN carries is all the guest gets. */
-/* In a mouse game a control with a key (D48) is that key alone: no mouse button and no movement, the stick's side of that direction included. */
-static int rrc_held(int action) { return !rrhk_pad_key(0, action) && rrhk_action_held(0, action); }
+/* In a mouse game a control with a key (D48) is that key alone: no mouse button and no movement, the stick's side of that direction included.
+ * rrc_held is for what this PC sends in a match only: alone, the mouse is read from the pad word (player_mouse), which follows x_keyboard_pad by
+ * itself. While the host types, or in a Ctrl+Alt chord, the keys are no control: the pad's part of rrhk_action_held is left. */
+static bool x_keyboard_pad(void);
+static int rrc_held(int action) {
+   SDL_GameController *pad = rrhk_ui()->pads[0];
+   const SDL_GameControllerButton button = rrhk_ui()->buttons[0][action];
+   if (rrhk_pad_key(0, action)) return 0;
+   if (x_keyboard_pad()) return rrhk_action_held(0, action);
+   return pad && button >= 0 && button < SDL_CONTROLLER_BUTTON_MAX && !rrhk_options_hidden(0, button) && SDL_GameControllerGetButton(pad, button);
+}
 static int rrc_mouse_axis(SDL_GameController *pad, bool horizontal) {
    const int axis = pad ? SDL_GameControllerGetAxis(pad, horizontal ? SDL_CONTROLLER_AXIS_LEFTX : SDL_CONTROLLER_AXIS_LEFTY) : 0;
    return rrhk_pad_key(0, horizontal ? (axis < 0 ? RRC_LEFT : RRC_RIGHT) : (axis < 0 ? RRC_UP : RRC_DOWN)) ? 0 : axis;

@@ -485,6 +485,7 @@ static void fkeys(Uint8 *held, const uint8_t *unused) {
 #include "amiga_match_mouse.inc"
 #include "amiga_pad_mouse.inc"
 #endif
+#include "mouse_held.inc"
 static int check(Uint8 *held) {
     const RrhkMachine *m = rrhk_adapter();
     static uint8_t typed[sizeof given], rest[sizeof given];
@@ -645,6 +646,7 @@ static int check(Uint8 *held) {
     pad_mouse_checks();
 #endif
     fkeys(held, rest);
+    mouse_held_checks(held);
     /* not with the focus elsewhere nor in a menu */
     map_one(0, up, SDL_SCANCODE_A);
     input_focus = false; frame(1u << up, 0);
