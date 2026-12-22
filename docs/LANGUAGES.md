@@ -25,7 +25,9 @@ These options translate Retro-Recomp's menus, not a cartridge's dialogue.
 Window execution labels remain English (`Native code` / `Interpreter fallback`).
 
 Translation sources are `retrorecomp/i18n.py` for the original converter EN/FR
-strings and `assets/locales/*.json` for additional converter/runtime text.
+strings and `assets/locales/*.json` for additional converter/runtime text. The
+locale files are sorted by key: add a string anywhere, then run
+`python -B tools/build_languages.py --sort` (a full run sorts them too).
 All runtime adapters use the shared catalogue and ASCII drawing service in
 `native/retro_menu.c`; stray accented Latin-1 letters fall back to their base
 letter and other characters to `?`. Existing language IDs 0/1 remain EN/FR; new IDs append

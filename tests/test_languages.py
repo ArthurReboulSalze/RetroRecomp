@@ -22,6 +22,24 @@ class LanguageTests(unittest.TestCase):
                 self.assertEqual(sorted(fields(english)),sorted(fields(values[key])),(code,key))
                 self.assertEqual(tr(key,code),values[key]) if not fields(english) else None
 
+    def test_the_locales_are_sorted_by_key(self):
+        # Sorted, two branches that add strings write them in different places (a list that grows at its end always conflicts).
+        import sys
+        sys.path.insert(0, str(ASSETS / 'tools'))
+        import build_languages
+        for code in LANGUAGES[1:]:
+            path=ASSETS/'assets/locales'/f'{code}.json'
+            self.assertEqual(path.read_bytes().decode('utf-8'),build_languages.locale_text(build_languages.read_locale(path)),
+                             f'{path.name}: run python -B tools/build_languages.py --sort')
+        with tempfile.TemporaryDirectory() as temp:
+            path=Path(temp)/'xx.json'
+            path.write_text('{"ui": {"b": "é", "a": "1"}}',encoding='utf-8')
+            self.assertEqual(build_languages.sort_locales(Path(temp)),['xx.json'])
+            self.assertEqual(path.read_bytes(),'{\n  "ui": {\n    "a": "1",\n    "b": "é"\n  }\n}\n'.encode('utf-8'))
+            self.assertEqual(build_languages.sort_locales(Path(temp)),[])
+            path.write_text('{"ui": {"a": "1", "a": "2"}}',encoding='utf-8')
+            with self.assertRaises(ValueError):build_languages.sort_locales(Path(temp))
+
     def test_stable_codes_and_persistent_shared_setting(self):
         self.assertEqual(len(LANGUAGES),8)
         self.assertEqual(GAME_LANGUAGES,('en','fr','it','es','de'))
