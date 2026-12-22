@@ -435,6 +435,18 @@
    ],
    "why": "Player 1's gamepad can be the Amiga's mouse (« Acts as », the joystick by default); the Atari ST's code for it moves to rrhk_pad_mouse.inc, which both adapters include, with the same behaviour.",
    "change": "docs/UPGRADES.md#commodore-amiga-500-and-1200-the-gamepad-can-be-the-mouse-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "a1200",
+    "amiga"
+   ],
+   "roles": [
+    "host"
+   ],
+   "why": "A game on several floppy disks changes the disk of df0 by itself, from the keyboard or the game menu, and its loading is sped up; nothing else of the window changes.",
+   "change": "docs/UPGRADES.md#commodore-amiga-500-and-1200-games-on-floppy-disks-1157"
   }
  ]
 }

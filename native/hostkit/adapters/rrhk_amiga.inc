@@ -73,9 +73,14 @@ static const RrhkAction a_cd32_actions[A_CD32_ACTIONS] = {
 #define RRC_KEYBOARD_ON "Full guest keyboard: ON (every key sent to the Amiga)"
 #define RRC_HELP_FKEYS "F1 to F10 alone: the computer's"
 #define RRC_HELP_MOUSE 1
-#define RRC_HELP_DISKS 0   /* a WHDLoad install has no disk to change: the keys do nothing here, the help lists none */
+#if defined(RR_AMIGA_DISK_COUNT) && RR_AMIGA_DISK_COUNT > 1
+#define RRC_HELP_DISKS 1   /* a floppy game of several disks: the disk in df0 (a_disks) */
+#else
+#define RRC_HELP_DISKS 0   /* a WHDLoad install, or a game of one disk, has none to change: the keys do nothing here, the help lists none */
+#endif
 #include "hostkit/adapters/rrhk_computer.inc"
 #include "hostkit/adapters/rrhk_pad_mouse.inc"   /* player 1's pad as the mouse */
+#include "hostkit/hostkit_internal.h"      /* rrhk_start_help: read only */
 
 /* The Amiga raw key code of an SDL scancode (US layout positions), 0xFF: none. */
 static uint8_t a_raw_key(SDL_Scancode k) {
@@ -377,11 +382,50 @@ static size_t a_audio(int16_t *pcm, size_t capacity) {
    return n;
 }
 
+/* The disks of a floppy game by Ctrl+Alt+Page Up/Down, the one asked for going into df0 (rr_amiga_insert_disk). */
+static void a_disks(void) {
+   static bool told;
+   static unsigned changes;
+   uint64_t frame;
+   int press;
+   const unsigned count = rr_amiga_disk_count(session);
+   unsigned at;
+   char text[96];
+   if (rrhk_session_active() || count < 2) { want_eject = want_swap = false; return; }
+   if (!told && ca.windowed) {      /* the game's own « insert disk » screen asks the player to act: say there is nothing to do, or, when the
+                                     * drive is left to the player (amiga_player.c), which keys change the disk */
+      told = true;
+      if (rrhk_start_help()) rrhk_notice(getenv("RETRO_RECOMP_AMIGA_MANUAL_DISKS") ? rr_tr("Ctrl+Alt+Page Down  Next disk")
+                                                                                   : rr_tr("Game wants a disk? Wait: it changes by itself"), 8000);
+   }
+   if (rr_amiga_disk_auto_change(session, 0, &frame, &at, &press) != changes) {      /* the session put one in by itself (amiga_disk_wait.h) */
+      changes = rr_amiga_disk_auto_change(session, 0, &frame, &at, &press);
+      snprintf(text, sizeof text, rr_tr("Disk %u of %u in drive df0"), rr_amiga_disk_index(session) + 1, count);
+      if (ca.windowed) rrhk_notice(text, 2000);
+   }
+   want_eject = false;
+   if (!want_swap) return;
+   want_swap = false;
+   at = (rr_amiga_disk_index(session) + (swap_direction < 0 ? count - 1 : 1)) % count;
+   if (rr_amiga_insert_disk(session, at)) return;      /* a change is under way: the next press counts */
+   snprintf(text, sizeof text, rr_tr("Disk %u of %u in drive df0"), at + 1, count);
+   if (ca.windowed) rrhk_notice(text, 3500);
+}
+/* The same on the kit's menu row; no row for a game of one disk. */
+static int a_media_count(void) { const unsigned count = rr_amiga_disk_count(session); return count > 1 ? (int)count : 0; }
+static int a_media_current(void) { return (int)rr_amiga_disk_index(session); }
+static bool a_media_select(int index) { return !rrhk_session_active() && rr_amiga_insert_disk(session, (unsigned)index) == 0; }
+
+/* Fast loading by the key, and by itself while a floppy game reads its disk behind a picture that stands still. Never in a match. No input holds
+ * it off, as on the C64: a game that answers moves its picture, and runs at its own speed again. */
+static bool a_fast_forward(void) { return x_fast_forward() || (!rrc_session() && !player_blocked() && rr_amiga_loading(session)); }
+
 static bool a_run_frame(uint16_t p1, uint16_t p2) {
    size_t got;
    rrc_pads(p1, p2);
-   fast_forward = x_fast_forward();
+   fast_forward = a_fast_forward();
    a_inputs();
+   a_disks();
    if (rr_amiga_frame(session) != 0) { fail(rr_amiga_error(session)); return false; }
    frame_number++;
    a_view_follow();
@@ -460,7 +504,7 @@ static void a_reset(void) {
 static uint64_t a_interpreted(void) { return interpreter_only ? 1 : rr_amiga_interpreted_count(session); }
 static uint64_t a_zero(void) { return 0; }
 static uint64_t a_input_frame(void) { return frame_number; }
-static bool a_state_ready(void) { return true; }
+static bool a_state_ready(void) { return !rr_amiga_disk_changing(session); }
 /* D38: a windowed run of the converter's (--frames) never resumes and never writes a last session. */
 static bool a_unattended(void) { return frame_limit != 0; }
 static bool a_state_path(wchar_t *path, size_t capacity) { return rr_from_utf8(state_slot, path, capacity) != 0; }
@@ -526,9 +570,10 @@ const RrhkMachine *rrhk_adapter(void) {
       /* The F2 row "Keyboard (Ctrl+Alt+K): game controls / computer only" of rrhk_computer.inc, kept per game in player.cfg. */
       machine.option_rows = a_option_rows; machine.key_event = a_key_event;   /* the computers' keyboard row, then the CPU's speed */
       machine.frame_start = x_frame_start; machine.finished = x_finished;
-      machine.event = x_event; machine.keyboard_pad = x_keyboard_pad; machine.fast_forward = x_fast_forward; machine.game_rect = x_game_rect;
+      machine.event = x_event; machine.keyboard_pad = x_keyboard_pad; machine.fast_forward = a_fast_forward; machine.game_rect = x_game_rect;
       machine.action_held = x_action_held; machine.combo_actions = 1u << RRC_PAUSE;
       machine.pad_rows = a_pad_rows; machine.pad_row_count = cd32_pad ? 1 : 2;      /* "Mouse port" on player 2's gamepad page, "Acts as" on player 1's */
+      machine.media_count = a_media_count; machine.media_current = a_media_current; machine.media_select = a_media_select;
       machine.snap_bound = a_snap_bound; machine.snap_save = a_snap_save; machine.snap_load = a_snap_load;
       machine.digest = a_digest; machine.side_effects = a_side_effects;
       machine.session_save = a_session_save; machine.session_save_put = a_session_save_put;

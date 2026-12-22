@@ -482,6 +482,36 @@ def _lha(members: list) -> bytes:
     return bytes(out)
 
 
+def _amiga_floppy(game, report: dict, record: dict, resources: dict, directory: Path) -> Path | None:
+    """The game's floppy disks: one as a plain image, several in a ZIP of them. The player's own files when that is what they were, else
+    (ADZ, DMS) the same sectors, claimed under the identity of the game."""
+    disks = record['disks']
+    images = [resources.get(300 + n) for n in range(len(disks))]
+    if any(image is None or _digest(image) != disk['sha256'] for image, disk in zip(images, disks)):
+        return None
+    rom = report.get('rom') or {}
+    target = directory / (Path(str(rom.get('name') or _stem(game, report)).replace('\\', '/')).stem + ('.adf' if len(disks) == 1 else '.zip'))
+    if len(disks) > 1:
+        import zipfile
+        with zipfile.ZipFile(target, 'w', zipfile.ZIP_DEFLATED) as bundle:
+            for disk, image in zip(disks, images):       # a fixed date: the same game gives the same file
+                bundle.writestr(zipfile.ZipInfo(Path(disk['name']).stem + '.adf'), image, zipfile.ZIP_DEFLATED)
+        blob = target.read_bytes()
+        from . import amiga_floppy
+        try:
+            same = amiga_floppy.read_floppy(target).sha256 == game.identity
+        except (ValueError, RuntimeError):               # disks a playlist put in order, whose names say none
+            return None
+        if not same:
+            recovered.claim(target, recovered.Claim(_digest(blob), game.identity, '', '', ''))
+        return target
+    image = images[0]
+    target.write_bytes(image)
+    if _digest(image) != game.identity:
+        recovered.claim(target, recovered.Claim(_digest(image), game.identity, '', '', ''))
+    return target
+
+
 def _amiga_files(game, report: dict, directory: Path) -> Path | None:
     from . import amiga_whdload
     rom, record = report.get('rom') or {}, report.get('recovery')
@@ -490,6 +520,8 @@ def _amiga_files(game, report: dict, directory: Path) -> Path | None:
     if not isinstance(record, dict):
         raise CannotGiveBack('rom_export_old')      # an older export: nothing proves its files
     _, resources = _program(Path(game.executable))
+    if record.get('disks'):
+        return _amiga_floppy(game, report, record, resources, directory)
     slave_name, slave_sha = record['slave']
     names = [name for name, _ in record['files']]
     found = [resources.get(301 + n) for n in range(len(names))]

@@ -1,0 +1,28 @@
+## Commodore Amiga 500 and 1200: games on floppy disks (1.15.7)
+
+Contributed by Lorenzo Castelletta.
+
+A game on floppy disks (`.adf`, `.adz`, `.dms`) converts, with the player's own Kickstart ([AMIGA.md](AMIGA.md#2d-games-on-floppy-disks)): 1.3 for the Amiga 500; 3.1 for
+the Amiga 1200, chosen when the name says « (AGA) » or the game sits in an Amiga 1200 folder. Before, only WHDLoad installs did.
+
+- **Several disks, one executable.** Loose files of one folder, a `.zip` or an `.m3u` of the disks of a game give one row and one game.
+- **The disk changes by itself.** On an « insert disk » screen there is nothing to do but wait a few seconds; a notice at the start of the game says so.
+  Ctrl+Alt+Page Down still puts the next disk in by hand.
+- **Loading is sped up by itself**: while the drive reads and the picture stands still, the game runs as fast as the PC can, then at its normal
+  speed again.
+- **Saves.** What a game writes on a disk is kept beside its other saves; the disk images are never changed.
+- **ADZ and DMS are supported, not guaranteed to work in every case**: they were tried on files made from ADF disks, none from a
+  player's collection. If you keep games in these formats, try them, and send « Report this problem » with the file's name and format when one fails.
+- `.ipf` images are still refused.
+- **The last pixels of a wide AGA picture are drawn**, WHDLoad installs included: Pinball Illusions' table lost its last 10 pixels
+  ([AMIGA.md](AMIGA.md)). Amiga 500 pictures do not change.
+
+**What moves:** the **game and host stamps of the Amiga 500 and the Amiga 1200** (session, player, conversion, picture, window). No other machine's. A game
+converted before is unchanged until it is converted again; WHDLoad installs run as before. The paths already learned stay qualified. The queue reads
+its Amiga floppy images, its ZIPs and its playlists again, once.
+
+**Proof:** 12 games converted (7 Amiga 500, 5 Amiga 1200; 7 of them on several disks), from loose files, ZIPs and playlists; nine compared with the interpreted
+machine over 12,000 to 15,600 frames, disk changes included: whole traces equal. `tests/test_amiga_disk.py`, `tests/test_amiga_dms.py`,
+`tests/test_amiga_floppy.py`, on authored disks. One game from a ZIP of ADZ and one from a playlist
+of DMS give the same traces as from their ADF. **Not covered:** a copy protection an image does not hold; IPF; ADZ and DMS files of players,
+DMS above all (its compressed modes are checked on authored archives only); the converted games on Linux were not played by a person.

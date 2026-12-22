@@ -73,8 +73,7 @@ class UnreadFormats(Folder):
         self.addCleanup(patcher.stop)
 
     def test_a_known_format_nobody_reads_is_named_with_its_reason(self):
-        for suffix, key in (('.fds', 'fmt_fds'), ('.adf', 'fmt_amiga_disk'), ('.adz', 'fmt_amiga_disk'), ('.dms', 'fmt_amiga_disk'),
-                            ('.crt', 'fmt_c64'),
+        for suffix, key in (('.fds', 'fmt_fds'), ('.crt', 'fmt_c64'),
                             ('.7z', 'fmt_archive'), ('.rar', 'fmt_archive'), ('.mds', 'fmt_disc_image'), ('.mdf', 'fmt_disc_image'),
                             ('.nrg', 'fmt_disc_image'), ('.cdt', 'fmt_cdt'), ('.cas', 'fmt_cas'), ('.ndd', 'fmt_ndd'),
                             ('.sgx', 'fmt_sgx')):
@@ -120,7 +119,7 @@ class UnreadFormats(Folder):
         self.assertNotIn(ROUTER.id, [profile.id for profile in registry.all_profiles()])
 
     def test_a_folder_says_one_line_per_format_with_its_number(self):
-        for name in ('a.fds', 'b.fds', 'c.fds', 'd.adf', 'e.adz', 'f.crt'):
+        for name in ('a.fds', 'b.fds', 'c.fds', 'd.cdt', 'e.cdt', 'f.crt'):
             self.write(name, folder='games')
         self.write('keep.gb', folder='games')
         logs = []
@@ -130,7 +129,7 @@ class UnreadFormats(Folder):
         self.assertEqual([path.name for path in files], ['keep.gb'])
         self.assertEqual(len(notes), 3)
         self.assertTrue(any(i18n.STRINGS['fmt_fds'][0] in line and line.endswith('Skipped: 3.') for line in notes))
-        self.assertTrue(any(i18n.STRINGS['fmt_amiga_disk'][0] in line and line.endswith('Skipped: 2.') for line in notes))
+        self.assertTrue(any(i18n.STRINGS['fmt_cdt'][0] in line and line.endswith('Skipped: 2.') for line in notes))
         self.assertTrue(any(i18n.STRINGS['fmt_c64'][0] in line and line.endswith('Skipped: 1.') for line in notes))
         self.assertEqual(logs, [])
 
@@ -318,7 +317,7 @@ class Playlists(Folder):
 
     def test_a_playlist_of_an_unread_format_says_the_format(self):
         self.write('disk.adf')
-        self.refused_with(self.write('Amiga.m3u', b'disk.adf\n'), 'fmt_amiga_disk')
+        self.refused_with(self.write('Amiga.m3u', b'disk.adf\nother.d64\n'), 'fmt_amiga_disk')
 
     def test_the_playlists_of_disk_machines_keep_their_owners(self):
         self.write('a.dsk', msx_disk())

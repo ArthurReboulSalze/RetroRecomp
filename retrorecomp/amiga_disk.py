@@ -1,0 +1,231 @@
+"""One Amiga floppy disk, whatever file it came from, and the ordered disks of one game (MIT).
+
+What the rest of Retro-Recomp sees of a floppy is a `Disk`: the sectors of the whole disk in AmigaDOS order (cylinder, head, sector; 11
+sectors of 512 bytes a track, 22 on a high-density disk), the layout vAmiga and every Amiga emulator read from an `.adf`. The formats
+players keep their disks in are only ways to write that image, and `read_disk` is the one place that reads them: it chooses the format from
+the file's bytes, never from its name, and either gives the whole image or raises `DiskError` with the reason. No sector is guessed: a
+file that does not give every one of them is refused.
+
+    ADF   the image itself.
+    ADZ   the image compressed by gzip (`.adz`, `.adf.gz`).
+    DMS   a Disk Masher System archive (`amiga_dms`).
+
+An IPF (a preservation image, with its tracks' copy protection) is refused by name of its format: it is not converted.
+
+A game on several disks is a `DiskSet`: its `Disk`s in the order the game numbers them, disk 1 being the one the machine boots from. A
+container (an archive, a playlist) only supplies names and bytes to `disk_set`.
+
+Identities. `DiskSet.sha256` is the SHA-256 of the file the player gave, as for the machine's other formats (`amiga.AmigaInput`): an `.adf`
+and its `.adz` are two games. `Disk.sha256` is the image's, the same whatever file it came from, and `DiskSet.content_sha256` is made of the
+disks' in their order: they say that two files hold the same disks, and never name a game.
+
+Nothing on a disk is run here, and this module imports no reader of another machine.
+"""
+from __future__ import annotations
+
+from collections.abc import Iterable
+from dataclasses import dataclass
+import gzip
+import hashlib
+import io
+import re
+import struct
+import zlib
+
+from . import amiga_dms
+
+FORMAT = 1
+SECTOR = 512
+HEADS = 2
+CYLINDERS = range(80, 85)             # a drive steps a little past the 80 cylinders of AmigaDOS, and some disks use it
+SECTORS = {11: 'DD', 22: 'HD'}        # sectors a track -> density
+# Every size a whole sector image can have -> (cylinders, sectors a track).
+SIZES = {cylinders * HEADS * sectors * SECTOR: (cylinders, sectors) for sectors in SECTORS for cylinders in CYLINDERS}
+MAX_IMAGE = max(SIZES)
+MAX_DISKS = 32                        # no Amiga game known here comes on more; a longer list is not one game
+
+
+class DiskError(ValueError):
+    """A file that gives no whole floppy disk, with the reason."""
+
+
+@dataclass(frozen=True)
+class Disk:
+    name: str                                         # the image's own file name, without a folder
+    format: str                                       # 'adf', 'adz' or 'dms': the file it was read from
+    image: bytes                                      # every sector, in AmigaDOS order
+    file_sha256: str                                  # the file's (the member's, in a container)
+
+    @property
+    def sha256(self) -> str:
+        return hashlib.sha256(self.image).hexdigest()
+
+    @property
+    def cylinders(self) -> int:
+        return SIZES[len(self.image)][0]
+
+    @property
+    def density(self) -> str:
+        return SECTORS[SIZES[len(self.image)][1]]
+
+    @property
+    def bootable(self) -> bool:
+        """Whether a Kickstart would start this disk: `DOS` and a right checksum on its two boot sectors."""
+        return boots(self.image)
+
+    def metadata(self) -> dict:
+        """The disk's line in a report."""
+        return {'name': self.name, 'format': self.format, 'sha256': self.sha256, 'file_sha256': self.file_sha256,
+                'cylinders': self.cylinders, 'density': self.density, 'bootable': self.bootable}
+
+
+@dataclass(frozen=True)
+class DiskSet:
+    sha256: str                       # the game's identity: the SHA-256 of the file the player gave
+    disks: tuple[Disk, ...]           # disk 1 first
+
+    @property
+    def content_sha256(self) -> str:
+        return hashlib.sha256(''.join(disk.sha256 for disk in self.disks).encode('ascii')).hexdigest()
+
+
+def boots(image: bytes) -> bool:
+    """`DOS` and a boot checksum that adds up: the sum of the 256 longs of the first two sectors, carries added back, is all ones."""
+    if image[:3] != b'DOS' or len(image) < 2 * SECTOR:
+        return False
+    total = sum(struct.unpack_from('>256I', image))
+    while total >> 32:
+        total = (total & 0xFFFFFFFF) + (total >> 32)
+    return total == 0xFFFFFFFF
+
+
+def disk_format(blob: bytes) -> str:
+    """'adz', 'dms', 'ipf', 'extended' or 'adf' (anything else, which is an ADF when its size is one), from the first bytes."""
+    if blob[:2] == b'\x1f\x8b':
+        return 'adz'
+    if blob[:4] == b'DMS!':
+        return 'dms'
+    if blob[:4] == b'CAPS':
+        return 'ipf'
+    if blob[:8] in (b'UAE-1ADF', b'UAE--ADF'):
+        return 'extended'
+    return 'adf'
+
+
+def read_disk(blob: bytes, name: str) -> Disk:
+    """The floppy a file holds. `name` is only carried, and named in the reason of a refusal."""
+    kind = disk_format(blob)
+    try:
+        image = _READERS[kind](blob)
+        _check_size(image)
+    except DiskError as error:
+        raise DiskError(f'{name}: {error}') from None
+    return Disk(re.split(r'[\\/]', name)[-1], kind, image, hashlib.sha256(blob).hexdigest())
+
+
+def _check_size(image: bytes) -> None:
+    size = len(image)
+    if size in SIZES:
+        return
+    whole = 80 * HEADS * 11 * SECTOR
+    if size < whole:
+        raise DiskError(f'the disk image is cut short ({size} bytes; a whole disk has at least {whole})')
+    raise DiskError(f'{size} bytes is not the size of an Amiga disk image ({whole} for 80 cylinders)')
+
+
+def _adf(blob: bytes):
+    return blob
+
+
+def _adz(blob: bytes):
+    try:
+        with gzip.GzipFile(fileobj=io.BytesIO(blob)) as packed:
+            image = packed.read(MAX_IMAGE + 1)         # never more than one byte past the largest disk
+            if len(image) <= MAX_IMAGE:
+                packed.read(1)                         # the end of the stream, where gzip checks its CRC
+    except (OSError, EOFError, zlib.error) as error:
+        raise DiskError(f'the compressed file is damaged ({error})') from None
+    if len(image) > MAX_IMAGE:
+        raise DiskError('the compressed file holds more than one disk image')
+    if disk_format(image) != 'adf':
+        raise DiskError('the compressed file holds another disk format, not a plain disk image')
+    return image
+
+
+def _dms(blob: bytes):
+    try:
+        return amiga_dms.unpack(blob)
+    except amiga_dms.DmsError as error:
+        raise DiskError(str(error)) from None
+
+
+def _unread(reason: str):
+    def refuse(blob: bytes):
+        raise DiskError(reason)
+    return refuse
+
+
+_READERS = {
+    'adf': _adf,
+    'adz': _adz,
+    'dms': _dms,
+    'ipf': _unread('an IPF image keeps the tracks of a protected disk, and is not converted'),
+    'extended': _unread('an extended ADF holds raw tracks, not only sectors, and is not read'),
+}
+
+
+# ------------------------------------------------------------------------------------------------------- the disks of one game
+_OF = re.compile(r'(?<!\d)(\d{1,2})\s*of\s*\d{1,2}(?!\d)', re.I)                               # « Disk 2 of 5 », « _2of5 »
+_NUMBER = re.compile(r'(?<![a-z])(?:dis[kc]|side|part|volume|vol)[\s_.-]*(\d{1,2}|[a-z])(?![a-z0-9])', re.I)
+_GLUED = re.compile(r'(?<=[a-z0-9])Dis[kc][\s_.-]?(\d{1,2}|[A-Z])(?![A-Za-z0-9])')        # « SkidmarksDisk2 »
+_BOOT = re.compile(r'(?<![a-z])(?:boot|program|game|start[\s_-]?up|loader|main)[\s_-]*dis[kc](?![a-z])', re.I)
+_BOOT_GLUED = re.compile(r'(?:Boot|Program|Game|StartUp|Loader|Main)Dis[kc](?![a-z])')     # « Skidmarks_ProgramDisk »
+
+
+def disk_number(name: str) -> int | None:
+    """The number a disk's file name gives it in its game: « (Disk 2 of 5) » first, then « Disk 2 », « Disk B », « Side B »; a boot,
+    program or game disk without a number is 0, before disk 1. None when the name says nothing."""
+    stem = re.split(r'[\\/]', name)[-1]
+    stem = re.sub(r'\.(?:adf|adz|dms|ipf|gz)$', '', re.sub(r'\.gz$', '', stem, flags=re.I), flags=re.I).replace('_', ' ')
+    found = _OF.search(stem)
+    if found:
+        return int(found.group(1))
+    found = _NUMBER.search(stem) or _GLUED.search(stem)
+    if found:
+        token = found.group(1)
+        return int(token) if token.isdigit() else ord(token.upper()) - 64
+    return 0 if _BOOT.search(stem) or _BOOT_GLUED.search(stem) else None
+
+
+def _natural(name: str) -> list:
+    """Sort key where « disk 10 » follows « disk 9 »."""
+    return [(1, int(part), '') if part.isdigit() else (0, 0, part) for part in re.split(r'(\d+)', name.casefold()) if part]
+
+
+def order_names(names: Iterable[str]) -> list[str]:
+    """The names of one game's disks in disk order: by number, then the disks whose name gives none, by name. Two disks with one
+    number are refused: which one the game wants is not known."""
+    names = list(names)
+    numbers = {name: disk_number(name) for name in names}
+    taken: dict[int, str] = {}
+    for name in names:
+        number = numbers[name]
+        if number is not None and len(names) > 1 and taken.setdefault(number, name) != name:
+            raise DiskError(f'two files say they are disk {number} ({taken[number]}, {name})')
+    return sorted(names, key=lambda name: (numbers[name] is None, numbers[name] or 0, _natural(name)))
+
+
+def disk_set(sha256: str, files: Iterable[tuple[str, bytes]], ordered: bool = False) -> DiskSet:
+    """The disks of one game, from (name, bytes) pairs and the identity of the file the player gave. `ordered` keeps the order given
+    (a playlist's), else the names give it (`order_names`). One disk that cannot be read refuses the game."""
+    files = list(files)
+    if not files:
+        raise DiskError('no disk image')
+    if len(files) > MAX_DISKS:
+        raise DiskError(f'{len(files)} disk images: more than one game')
+    if not ordered:
+        by_name = dict(files)
+        if len(by_name) != len(files):
+            raise DiskError('two disk images have the same name')
+        files = [(name, by_name[name]) for name in order_names(by_name)]
+    return DiskSet(sha256, tuple(read_disk(blob, name) for name, blob in files))

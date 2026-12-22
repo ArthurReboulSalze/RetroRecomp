@@ -29,7 +29,7 @@ A Super Nintendo ROM patched for the **MSU-1** takes your pack with it: `<name o
 ## Formats not read
 
 One sentence per format, in the eight interface languages, in a single drop, a folder drop (one line per format with a count), a scan and
-the command line: `.fds`; `.adf`, `.adz`, `.dms`, Amiga `.ipf` (only WHDLoad `.lha`/`.lzh` are read); `.hdf`; C64 `.crt` and
+the command line: `.fds`; Amiga `.ipf` (WHDLoad installs, `.lha`, `.lzh` or `.hdf`, and `.adf`, `.adz`, `.dms` disks are read, several in a `.zip` or an `.m3u`); C64 `.crt` and
 `.tap` (the `.d64`, `.g64`, `.prg` and `.t64` files are the Commodore 64's); the Spectrum's `.trd`, `.scl` and +3 disks; `.7z`, `.rar`; `.mds`, `.mdf`, `.nrg`; `.cdt`; `.cas`; `.ndd`; `.sgx`; a CPC `.sna`; an Atari ST `.dim`; a Sufami Turbo `.st`.
 A machine that later lists one of these extensions in its profile is asked first, and the sentence is no longer said.
 

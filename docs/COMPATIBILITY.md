@@ -215,7 +215,7 @@ The **Commodore Amiga** profile is supported since 1.7.5, on the owner's decisio
 WHDLoad (an `.lha` with a `.Slave`), with a Kickstart of your own for those that ask for one (1.2, 1.3, or the 3.1 made for the A500, A600 and A2000), within [its documented scope](AMIGA.md). It has
 no list of compatible games: native code, CPU fidelity, hardware fidelity, gameplay validation and physical latency are separate measures there too.
 Native code and CPU fidelity are measured on a panel of eight installs, hardware fidelity is not claimed, gameplay rests on owner play trials, latency is
-not measured ([AMIGA.md](AMIGA.md#3-the-five-measures)). ADF disks are not converted; the Amiga 1200 has a profile of its own.
+not measured ([AMIGA.md](AMIGA.md#3-the-five-measures)). Games on floppy disks (ADF, ADZ, DMS), of one disk or several, are converted with the player's Kickstart, for the Amiga 500 and the Amiga 1200 (AGA); ADZ and DMS are supported but not guaranteed to work in every case, and reports on such files are welcome ([AMIGA.md](AMIGA.md#2d-games-on-floppy-disks)). The Amiga 1200 has a profile of its own.
 
 The **Commodore Amiga 1200** profile (`a1200`) is supported since 1.7.8 and no longer experimental, on the owner's decision of 16 November 2026 (it
 opened in 1.7.6; [G14](QUALIFICATION.md#owner-acceptance), [status](AMIGA.md#7-the-amiga-1200-a1200)): it converts Amiga 1200 WHDLoad installs (an

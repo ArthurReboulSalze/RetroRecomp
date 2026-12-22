@@ -622,6 +622,9 @@ Since 1.15.0, a third layer, `amiga_vamiga_ports.REPLACEMENTS` (between the pict
 pad: vAmiga's joystick has three buttons, and the CD32 installs read seven through the pad's serial protocol. It is our own
 addition, off unless the session turns it on; it could be offered upstream as a new device of the control port (on Arthur's word).
 
+Since 22 December 2026 the picture's layer carries a fix that could be offered upstream too: the words of an AGA wide fetch drawn after the
+end of the line no longer cover the last pixels of the line (`rrWordAt`; Pinball Illusions' table, [AMIGA.md](AMIGA.md)).
+
 ## NES: a PAL NES 2.0 header carried on nesrecomp (1.7.9)
 
 The staged copy of `common/nes_cart.h` is prepared by one anchored replacement (`nes_codegen.patched_cart_header`, used by the compiler's

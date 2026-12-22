@@ -14,7 +14,8 @@
 UNUSED(rr_amiga_snap_load) UNUSED(rr_amiga_frame) UNUSED(rr_amiga_error) UNUSED(rr_amiga_viewport) UNUSED(rr_amiga_picture) UNUSED(rr_amiga_audio)
 UNUSED(rr_amiga_interpreted_count) UNUSED(rr_amiga_state_load) UNUSED(rr_amiga_state_save) UNUSED(rr_amiga_snap_bound)
 UNUSED(rr_amiga_snap_save) UNUSED(rr_amiga_digest) UNUSED(rr_amiga_side_effects) UNUSED(rr_amiga_session_save) UNUSED(rr_amiga_session_save_put)
-UNUSED(rr_amiga_session_save_commit)
+UNUSED(rr_amiga_session_save_commit) UNUSED(rr_amiga_insert_disk) UNUSED(rr_amiga_disk_index)
+UNUSED(rr_amiga_disk_count) UNUSED(rr_amiga_disk_changing) UNUSED(rr_amiga_disk_auto_change) UNUSED(rr_amiga_loading)
 #endif
 #ifdef PADKEYS_ATARIST
 UNUSED(rr_snap_size) UNUSED(rr_st_disk_count) UNUSED(rr_st_disk_index) UNUSED(rr_st_insert_disk) UNUSED(rr_st_frame) UNUSED(rr_st_error)

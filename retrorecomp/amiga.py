@@ -222,8 +222,10 @@ def archive_title(stem: str) -> str:
 def read_input(path, variant: str = '') -> AmigaInput:
     """The install at `path`; `variant` names the slave of one game in an archive of several (`variants`), whose identity is then
     `variant_identity`. Without it, an archive of several games is refused as before (`amiga_whdload.install`)."""
-    from . import amiga_media, amiga_whdload
+    from . import amiga_floppy, amiga_media, amiga_whdload
     path = Path(path)
+    if amiga_floppy.is_floppy(path):
+        return amiga_floppy.read_floppy(path)
     size = path.stat().st_size
     if size > MAX_ARCHIVE_BYTES:
         raise ConversionError(TOO_LARGE.format(name=path.name, size=size))

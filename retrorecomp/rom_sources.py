@@ -47,6 +47,8 @@ class DiskSetKind:
     by_folder: bool = False     # files named by their number alone are a set too, under their folder's name
     # For suffixes several machines share (a CUE sheet, a CHD): given the files of a set, whether they are this machine's.
     claims: object = None
+    # The square brackets after the number describe each disk (TOSEC's « [bootable] »): only a dump code there tells another copy of the set.
+    described: bool = False
 
 
 def disk_set_kinds() -> tuple:
@@ -58,7 +60,7 @@ def disk_set_kinds() -> tuple:
         declared = getattr(profile, 'disk_set', None)
         if declared:
             kinds.append(DiskSetKind(profile.id, tuple(declared[0]), declared[1], True, bool(getattr(profile, 'disk_set_by_folder', False)),
-                                     getattr(profile, 'disk_set_claims', None)))
+                                     getattr(profile, 'disk_set_claims', None), bool(getattr(profile, 'disk_set_described', False))))
     return tuple(kinds)
 
 
@@ -127,11 +129,11 @@ DISC_LABEL = re.compile(r'\([^)]*\b(?:Disc|Disk)\)', re.IGNORECASE)
 DUMP_CODE = re.compile(r'\[(?:(?:a|b|c|cr|f|h|m|o|p|t|tr|u|v)\d*(?:[ +-][^\]]*)?|T[+-][^\]]*)\]')
 
 
-def disk_tag(name, by_folder=False, disc=False):
+def disk_tag(name, by_folder=False, disc=False, described=False):
     """(prefix, dump flags, number, total) of a disk named as part of a set; `by_folder`: of one named by its number alone too.
     `disc`: of a CD (a kind with `claims`), named as Redump or TOSEC do: every group in parentheses after the number tells an edition
     apart (a region, a revision), so two editions are never one set; in square brackets only a dump code does; and « I » is a Roman
-    numeral, not a ninth disc."""
+    numeral, not a ninth disc. `described`: the brackets of such a floppy count the same way."""
     stem = Path(name).stem
     match = DISK_TAG.search(stem) or (BARE_DISK.fullmatch(stem) if by_folder else None)
     trailing = False
@@ -154,7 +156,7 @@ def disk_tag(name, by_folder=False, disc=False):
         flags = ''.join(' ' + group for group in re.findall(r'\[[^\]]*\]|\([^)]*\)', rest)
                         if group.startswith('(') and not DISC_LABEL.fullmatch(group) or DUMP_CODE.fullmatch(group))
     else:
-        flags = ''.join(re.findall(r'\[[^\]]*\]', rest))
+        flags = ''.join(group for group in re.findall(r'\[[^\]]*\]', rest) if not described or DUMP_CODE.fullmatch(group))
     prefix = stem[:match.start()]
     return (prefix.rstrip(' -_.') if trailing else prefix.rstrip()), flags, number, total
 
@@ -278,6 +280,32 @@ def _one_per_disc(disks):
             or (os.path.normcase(str(Path(disk[4]).parent)), Path(disk[4]).stem.casefold()) not in sheets]
 
 
+def _complete_described(groups, membership):
+    """The sets of a machine whose dump codes sit on single disks (« (Disk 1 of 2)[cr X] » beside a plain « (Disk 2 of 2) »: only the first was
+    changed): a set with disks missing takes each from the other sets of its title, when one alone has it. Two sets that complete each
+    other become one."""
+    def missing(group):
+        numbers = {disk[2] for disk in group.values()}
+        return set(range(1, max((disk[3] or disk[2] for disk in group.values()), default=0) + 1)) - numbers
+
+    for key in list(groups):
+        if key not in groups or not missing(groups[key]):
+            continue
+        others = [other for other in groups if other != key and (other[:2], other[3]) == (key[:2], key[3])]
+        found = {}
+        for number in missing(groups[key]):
+            having = [(other, name, disk) for other in others for name, disk in groups[other].items() if disk[2] == number]
+            if len(having) != 1:
+                break
+            found[number] = having[0]
+        else:
+            groups[key].update({name: disk for _, name, disk in found.values()})
+            for other in {other for other, _, _ in found.values()}:
+                if missing(groups[other]) and set(groups[other]) <= set(groups[key]):      # wholly in this set: no game of its own
+                    del groups[other]
+                    membership.update({name: key for name, old in membership.items() if old == other})
+
+
 def disk_sets(paths, directory=None):
     """Queue each multi-disk set once, as an ordered playlist.
 
@@ -301,7 +329,7 @@ def disk_sets(paths, directory=None):
     suffixes = {suffix for kind in kinds for suffix in kind.suffixes}
     for path in paths:
         kind = disk_kind(path)
-        tag = disk_tag(path.name, kind.by_folder, bool(kind.claims)) if kind else None
+        tag = disk_tag(path.name, kind.by_folder, bool(kind.claims), kind.described) if kind else None
         if not tag or not path.is_file():
             continue
         name = _normalized(path)
@@ -319,13 +347,20 @@ def disk_sets(paths, directory=None):
             groups[key] = {}
             for sibling in [path, *folders[parent]]:
                 same = disk_kind(sibling)
-                other = disk_tag(sibling.name, bool(same and same.by_folder), bool(same and same.claims))
+                other = disk_tag(sibling.name, bool(same and same.by_folder), bool(same and same.claims), bool(same and same.described))
                 if (other and same and (DISC_GROUP if same.claims else same.profile) == key[3]
                         and (other[0].casefold(), other[1].casefold()) == key[1:3]
                         and _normalized(sibling) not in covered):
                     groups[key].setdefault(_normalized(sibling), (*other, sibling))
         membership[name] = key
         listed.add(name)
+    described = {kind.profile for kind in kinds if kind.described}
+    if any(key[3] in described for key in groups):
+        loose = {key: group for key, group in groups.items() if key[3] in described}
+        whole = set(loose)
+        _complete_described(loose, membership)
+        for key in whole - set(loose):
+            del groups[key]
     result, emitted, left = [], set(), set()
     grouped, incomplete, claimed = 0, [], []
     by_profile = {kind.profile: kind for kind in kinds}
