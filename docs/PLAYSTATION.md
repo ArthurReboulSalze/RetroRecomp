@@ -439,7 +439,7 @@ images were here until 1.10.0: section 1.)
 
 Beetle PSX is the PlayStation's core and the only one offered. A second one is being tried beside it, on Arthur's word: PSXRecomp
 (RetroPortingToolKit, mstan), which translates a disc's boot program and the BIOS to C ahead of time. It is declared in `machine_cores.py`,
-appears only where a developer names a checkout of it (`RETRO_RECOMP_PSXRECOMP`), has stamps of its own (`psx/psxrecomp`), runs hidden only and
+appears only where a developer names a checkout of it (`RETRO_RECOMP_PSXRECOMP`), has stamps of its own (`psx/psxrecomp`) and
 publishes no game. Its licence is noncommercial and Beetle PSX's is the GPL, so one game is made by one core; and the engine's authors say
 that parts of its runtime still follow Beetle PSX's and DuckStation's source, which bars publication
 ([licenses/psxrecomp.md](../licenses/psxrecomp.md)).
@@ -451,6 +451,30 @@ one title; the code a game loads later from the disc is seen on our routes, tran
 interpreter, counted. The routes skip the BIOS's introduction; one more run plays it, checks that the game is reached and counts it apart (the
 BIOS's shell has no translated code, so it is interpreted). One correction of ours is carried ([UPSTREAMS.md](UPSTREAMS.md)). The first runs
 and what they measured are in the specialist's notes until a game can be published.
+
+Its game opens in Retro-Recomp's own window (`native/psxr_machine/psxr_main.c` over the host kit; the engine's front end never opens): picture at
+1x, two pads with their sticks and rumble, sound, the kit's menus, and the memory card of port 1 as a raw `.mcr` file. That file is in
+`datas/psxrecomp/saves` beside the game, never in the other core's `datas/saves`, so a game in development cannot touch the saves of an export.
+The engine's own files (its notes, settings and mods) are in a folder of the disc under `datas/psxrecomp`, and beside the game it looks for
+nothing outside `datas`. Beside the description it is given (`game.toml`, with the disc, in the conversion's work folder for now) it also
+reads `game_options.toml` and a `translations` folder when there are any, and it makes the `cards` folder that description names. The engine starts as it was checked, by its own `main()`, and its sources stay as they are: six names its `main.cpp` calls
+are given to our file when it is compiled (`retrorecomp/psxr_window.py`). It is built twice from the same sources: the checks run a build with
+the engine's diagnostics and no window; the game a player opens is built in the engine's release mode, without its debug server and its
+diagnostic rings, and a conversion stops if the build says otherwise (`psxr_engine.check_player_build`). A conversion plays the same route in both and stops unless
+both did the same, by a digest of the RAM at every frame, of every picture and of every sample of sound, and by their instruction counts
+(`same_console`). The engine's sampler of guest time is off in the checked one: it moves the moments at which the devices are looked
+at. The report also says by which frame the route's presses changed the run, or that this was not shown (the quick scan level plays no
+route without a press to compare with). Not there yet: the disc and the BIOS packed with the game,
+quick states, multiplayer, several discs, light guns, graphics options and the card of port 2.
+
+Known differences of its console, declared in every report (`known_hardware_differences`); neither core was measured against a console:
+
+- **Frames:** an NTSC frame lasts 564,480 cycles of the CPU, so 60.00 frames a second, where a console gives 59.94 (interlaced) or 59.83
+  (progressive). What a game counts in frames goes 0.1 to 0.3 % fast. PAL is 49.75 whatever the picture (a console: 49.76 or 50). Our window
+  gives the host kit's clock that same length, frame by frame, and a frame brings 735 samples of sound (NTSC): 60 of them make the 44,100 a
+  second the device plays, so picture and sound do not drift apart and the pitch is right.
+- **Loads** end sooner than Beetle PSX's: about 3 seconds at the title of WipEout 2097.
+- **Loudness:** about 1.3 times Beetle PSX's in one scene of Tomba!; the cause is not known.
 
 ## 8. The exit from the experimental status (15 November 2026, supported from 1.7.6)
 

@@ -581,8 +581,8 @@ class FailureTests(unittest.TestCase):
         self.assertEqual([type(source) for _, source in pairs], [type(None), reader.Embedded])
         self.assertEqual(said, ['rom_export_failed:full', 'rom_export_planned:1'])
         ended = threading.Event()
-        host = SimpleNamespace(log=said.append, end_lookup=lambda started: ended.set())
-        GamesServices.lookup_thread(host, lambda: (_ for _ in ()).throw(OSError('gone')))
+        host = SimpleNamespace(log=said.append, end_lookup=lambda started, state: ended.set())
+        GamesServices.lookup_thread(host, lambda: (_ for _ in ()).throw(OSError('gone')), {})
         self.assertTrue(ended.wait(10))
 
     def test_no_room_is_said_as_such(self):

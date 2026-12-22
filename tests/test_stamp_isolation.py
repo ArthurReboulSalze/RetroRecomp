@@ -109,6 +109,11 @@ NAMED_BUT_NOT_BUILT = {('retrorecomp.amiga_knowledge', 'native/amiga_machine/ami
                        # The converter's own CHD reader, built with the converter's toolchain for the converter (NOT_INPUTS says why).
                        ('retrorecomp.chd_native', 'native/chd_sectors/chd_sectors.c'),
                        ('retrorecomp.disc_digests', 'native/disc_stream/disc_stream.c')}
+# Files declared out of the stamps that a listed file names behind a switch no export's build sets: (the listed file, the file out) -> the switch.
+NAMED_BEHIND_A_SWITCH = {
+    **{('native/amiga_machine/CMakeLists.txt', f'native/amiga_machine/amiga_bus.{suffix}'): 'RR_AMIGA_SHADOW' for suffix in ('cpp', 'h')},
+    ('native/cdi_machine/cdi_regions.inc', 'native/cdi_machine/cdi_regions_check.inc'): 'RR_CDI_CHECK',
+}
 
 
 # A machine in its first stage (docs/NEW_MACHINE.md, step 1): registered and identified, with no build yet (developer-only, no
@@ -145,6 +150,12 @@ def owners_of(name) -> set:
 
 def listed_native() -> set:
     return {name for name in inputs.manifest_names() if name.startswith('native/')}
+
+
+def native_out_of_stamps() -> set:
+    """The files of native/ declared out of the stamps, one by one (a declaration may be a prefix)."""
+    return {name for path in (ASSETS / 'native').rglob('*') if path.is_file()
+            and (name := path.relative_to(ASSETS).as_posix()).startswith(stamp_inputs.NOT_INPUTS)}
 
 
 def _normalise(path: str) -> str:
@@ -356,6 +367,18 @@ class NativeOwnershipTests(unittest.TestCase):
             found = module_references(module, set(out))
             named += [(module, name) for name in sorted(found) if (module, name) not in NAMED_BUT_NOT_BUILT]
         self.assertEqual(named, [])
+
+    def test_no_listed_native_file_takes_one_declared_out_of_the_stamps(self):
+        # Such a file would be compiled into games and move no stamp: an edit of it would leave every old export looking current. A check harness still
+        # listed is no part of a game: it may take another.
+        out = native_out_of_stamps()
+        self.assertGreater(len(out), 100)
+        taken = {(name, other) for name in self.listed if '_checks.' not in name for other in native_references(name, self.listed | out) & out}
+        self.assertEqual(sorted(taken - set(NAMED_BEHIND_A_SWITCH)), [], 'a file games are built from includes or compiles a file declared out of the '
+                         'stamps: list that file as an input of its machines, with its owners, and take it out of NOT_INPUTS (stamp_exclusions.py)')
+        self.assertEqual(sorted(set(NAMED_BEHIND_A_SWITCH) - taken), [], 'not named any more: remove from NAMED_BEHIND_A_SWITCH')
+        for (name, _), switch in NAMED_BEHIND_A_SWITCH.items():
+            self.assertIn(switch, (ASSETS / name).read_text(encoding='utf-8'), name)
 
     def test_no_machine_owns_a_shared_native_file_its_build_never_uses(self):
         # Files owned by several machines (a machine's own files are its own business). A check harness (`*_checks.*`) is

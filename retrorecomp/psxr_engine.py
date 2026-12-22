@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -51,12 +52,12 @@ STD_HEADERS = ('algorithm', 'array', 'atomic', 'cmath', 'condition_variable', 'c
 SDL2_NAMES = {'SDL_LockSpinlock': 'SDL_AtomicLock', 'SDL_UnlockSpinlock': 'SDL_AtomicUnlock'}     # gl_postfx.inc says SDL3's names
 
 # Our corrections to the engine: (its file, the SHA-256 of that file at the pin with LF line ends, ((a line number of it, our lines, which go
-# after that line), ...)). Our lines only: nothing of the engine's text is here. A file that is not the pin's stops the build, so that a new
+# after that line), ...)), one row per file. Our lines only: nothing of the engine's text is here. A file that is not the pin's stops the build, so that a new
 # pin is looked at again. In order: the interpreter gave `ra` back to a load over the link of the `jal` that follows it. The shell of the
 # SCPH-5501 and 5502 does that at 0x80047268 (`beq; lw ra; jal`), so its introduction lost 40 bytes of stack and stopped (22 December 2026).
 FIXES = (
     ('runtime/src/dirty_ram_interp.c', '3fcfd102d8b5ddd3c16137053a6206cf28d263a053b4098346cb9f088b4c9a22', (
-        (421, 'static int ld_instruction_writes(uint32_t insn, uint32_t reg);\n'),
+        (421, 'static int ld_instruction_writes(uint32_t, uint32_t);\n'),
         (471, '        /* A call that links into rt: its write comes after the load and wins. The load lands when the call\'s own delay slot\n'
               '         * starts, so it lands the link. */\n'
               '        const int links = op == 3u || (op == 0u && fn == 9u) || (op == 1u && ((insn >> 16) & 0x1eu) == 0x10u);\n'
@@ -114,8 +115,8 @@ def cache() -> Path:
 
 
 def revision() -> str:
-    """What our builds of the engine are made from: the pin and our corrections."""
-    return f'{PSXRECOMP_REV}-{hashlib.sha256(repr(FIXES).encode()).hexdigest()[:12]}'
+    """What our builds of the engine are made from: the pin, our corrections and the headers we force."""
+    return f'{PSXRECOMP_REV}-{hashlib.sha256(repr((FIXES, STD_HEADERS)).encode()).hexdigest()[:12]}'
 
 
 def corrected(name: str, text: str) -> str:
@@ -243,8 +244,9 @@ def tool(build: Path, name: str) -> Path:
 
 
 def bios_profile(bios) -> str:
-    """The engine's profile of the player's BIOS (`psx_bios.Bios`, None for the free one). A BIOS without a profile is refused by name."""
-    if bios is None or bios.free:
+    """The engine's profile of the player's BIOS (`psx_bios.Bios`; None is the free one: `psx_bios.choose` returns
+    retail images only). A BIOS without a profile is refused by name."""
+    if bios is None:
         return OPEN_BIOS
     name = BIOS_PROFILES.get(bios.sha256)
     if name is None:
@@ -327,6 +329,15 @@ def check_link_inputs(ninja: Path, target: str) -> None:
         raise ConversionError('PSXRecomp: a comparison emulator is among the sources of the game: ' + ', '.join(sorted(foreign)))
 
 
+def check_player_build(ninja: Path) -> None:
+    """Refuse a build for a player that has the engine's debug server or its diagnostic rings, or that does not say: read in what the
+    compiler is given, since the engine ignores the words of a target in every mode but `release` (runtime/psx_diagnostics_policy.cmake)."""
+    text = ninja.read_text(encoding='utf-8', errors='replace')
+    for name in ('PSX_HAS_TCP_DEBUG', 'PSX_HAS_DIAGNOSTIC_RINGS'):
+        if set(re.findall(rf'-D{name}=(\w+)', text)) != {'0'}:
+            raise ConversionError(f"PSXRecomp: the game a player opens would have the engine's diagnostics ({name} is not 0 everywhere).")
+
+
 # What a game of this core says about its parts, in order: (title, file of the engine). Its own terms first, then those of the parts its build
 # links (the shared cores that are only MIT follow one text), read at the pin: a file that is no longer there stops the build.
 LICENCES = (
@@ -348,7 +359,8 @@ LICENCES = (
     ('font8x8', 'tools/release/licenses/static/font8x8-NOTICE.txt'),
     ('fmt', 'tools/release/licenses/static/fmt-LICENSE.rst'))
 GAME_PAGE = 'licenses/psxrecomp-game.md'                                                 # what a player reads first
-OUR_PARTS = ('licenses/zlib.md', 'licenses/SDL2.md', 'licenses/llvm-mingw.md')          # what our build adds to the engine's
+# What our build adds to the engine's: its libraries, then the host kit's filters, screen looks and font (MIT, CC0 or public domain, all of them).
+OUR_PARTS = ('licenses/zlib.md', 'licenses/SDL2.md', 'licenses/llvm-mingw.md', 'licenses/xbr.md', 'licenses/crt-lottes.md', 'licenses/misc-fixed.md')
 NOTICE_RESOURCE = 203                                                                    # where every machine's game keeps this text
 
 

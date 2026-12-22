@@ -5,10 +5,11 @@
 //! player did. It stays over the main window until closed; a picker or a message may open over it.
 
 use crate::form::Editing;
+use crate::bars::Bar;
 use crate::gfx::{Image, Rect};
 use crate::i18n::Strings;
 use crate::json::Json;
-use crate::paint::{thumb, Look, Paint, State};
+use crate::paint::{Look, Paint, State};
 use std::collections::HashMap;
 
 pub struct CoverRow {
@@ -299,6 +300,11 @@ impl CoverWindow {
         }
     }
 
+    /// Its scrollbar (bars.rs), None when every row shows.
+    pub fn bar(&self) -> Option<Bar> {
+        Bar::new(self.bar, self.first, self.shown, self.rows.len())
+    }
+
     pub fn hit(&self, x: i32, y: i32) -> Option<Hit> {
         if let Some((hit, _)) = self.buttons.iter().find(|(_, rect)| rect.contains(x, y)) {
             return Some(*hit);
@@ -370,11 +376,6 @@ impl CoverWindow {
             Some(Hit::Go) => self.go(),
             Some(Hit::Close) => Ask::Close,
             Some(Hit::Never) => Ask::Never,
-            Some(Hit::Bar) => {
-                let (top, h) = thumb(self.bar, self.first as f32, self.shown as f32, self.rows.len() as f32);
-                self.wheel(if y < top { 1 } else if y >= top + h { -1 } else { 0 });
-                Ask::Redraw
-            }
             _ => Ask::Nothing,
         }
     }

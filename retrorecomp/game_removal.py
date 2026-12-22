@@ -41,7 +41,8 @@ class Plan:
     trash: bool = True                             # False: no Recycle Bin or trash for these files, the deletion is final
 
 
-def _inside(path: Path, roots) -> bool:
+def inside(path: Path, roots) -> bool:
+    """Whether `path` really is under one of `roots` (resolved): a link that leads elsewhere is not. player_copies asks it too."""
     try:
         path = path.resolve()
     except OSError:
@@ -49,7 +50,8 @@ def _inside(path: Path, roots) -> bool:
     return any(path == root or path.is_relative_to(root) for root in roots)
 
 
-def _identity_of(executable: Path) -> str | None:
+def identity_of(executable: Path) -> str | None:
+    """The ROM an executable says it was made from, by its own bytes. player_copies asks it too."""
     from .batch import _embedded_export_identity
     from .compiled_games import trailer_identity, trailer_record
     try:
@@ -162,7 +164,7 @@ def plan(game, roots, leaving=()) -> Plan:
     identities of the other games deleted in the same selection (`_shared_saves`)."""
     roots = [Path(root).resolve() for root in roots if root]
     executable = Path(game.executable)
-    if not _inside(executable.parent, roots):
+    if not inside(executable.parent, roots):
         raise Refused('outside the output folders')
     from .batch import newer_export
     if newer_export(executable.parent, game.identity, [executable]):
@@ -171,7 +173,7 @@ def plan(game, roots, leaving=()) -> Plan:
     if executable.exists():
         if executable.is_dir():
             raise Refused('the executable does not carry this game')
-        found = _identity_of(executable)
+        found = identity_of(executable)
         if found != game.identity and (found is not None or not _receipt_proves(game, executable)):
             raise Refused('the executable does not carry this game')
         result.files.append(executable)
@@ -184,17 +186,17 @@ def plan(game, roots, leaving=()) -> Plan:
                 raise Refused('the report cannot be read')
             folder = report.parent
             if (data.get('rom', {}).get('sha256') != game.identity or data.get('executable') != executable.name
-                    or folder.parent != executable.parent / 'datas' / 'reports' or not _inside(folder, roots)):
+                    or folder.parent != executable.parent / 'datas' / 'reports' or not inside(folder, roots)):
                 raise Refused('the report is not this game\'s')
             result.files.append(folder)
     if not result.files:
         raise Refused('nothing of this game is left')
     from .game_profiles import profile_path
     profile = profile_path(executable)             # its custom settings go with it (never alone: the game must be shown first)
-    if profile.is_file() and _inside(profile, roots):
+    if profile.is_file() and inside(profile, roots):
         result.files.append(profile)
-    result.saves = [entry for entry in save_entries(game, leaving) if _inside(entry, roots)]
-    result.kept = [entry for entry in kept_saves(game, leaving) if _inside(entry, roots)]
+    result.saves = [entry for entry in save_entries(game, leaving) if inside(entry, roots)]
+    result.kept = [entry for entry in kept_saves(game, leaving) if inside(entry, roots)]
     result.trash = all(trash_available(path) for path in result.files + result.saves)
     return result
 

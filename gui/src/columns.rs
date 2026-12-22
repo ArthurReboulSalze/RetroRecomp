@@ -11,12 +11,13 @@ pub fn near(heading_h: i32) -> i32 {
     (heading_h / 6).max(3)
 }
 
-/// The design widths of a list's columns: the player's own when they fit the list, else the list's.
+/// The design widths of a list's columns: the player's own when they fit the list, else the list's. One pulled to its least is kept
+/// in whole pixels, so a little under it once divided by the scale (81 pixels at 125 % for a least of 65: 64.8): it is its least.
 pub fn design(own: &[f32], list: &[(f32, bool, f32)]) -> Vec<(f32, bool, f32)> {
     if own.len() != list.len() {
         return list.to_vec();
     }
-    list.iter().zip(own).map(|(&(w, stretch, least), &mine)| (if mine.is_finite() && mine >= least { mine } else { w }, stretch, least)).collect()
+    list.iter().zip(own).map(|(&(w, stretch, least), &mine)| (if mine.is_finite() && mine > least - 1.0 { mine.max(least) } else { w }, stretch, least)).collect()
 }
 
 /// The edge under `x` (the one after column `index`), from the columns as placed: (x, width) from the list's left; `near` in pixels.
@@ -109,7 +110,29 @@ mod tests {
         let list = [(100.0, true, 60.0), (50.0, false, 40.0)];
         assert_eq!(design(&[], &list), list.to_vec());
         assert_eq!(design(&[120.0, 35.0], &list), vec![(120.0, true, 60.0), (50.0, false, 40.0)], "35 is under its least");
+        assert_eq!(design(&[120.0, 39.2], &list), vec![(120.0, true, 60.0), (40.0, false, 40.0)], "its least, a pixel's rounding under");
         assert_eq!(design(&[1.0, 2.0, 3.0], &list), list.to_vec(), "another number of columns: the list's");
+    }
+
+    #[test]
+    fn a_column_pulled_to_its_least_stays_there_at_every_scale() {
+        let lists: [Vec<(f32, bool, f32)>; 2] = [
+            crate::games::GCOLUMNS.iter().map(|&(_, _, w, stretch, least)| (w, stretch, least)).collect(),
+            crate::model::COLUMNS.iter().map(|column| (column.caption().1 as f32, column.caption().2, crate::view::least_width(*column))).collect()];
+        for list in lists {
+            for scale in [1.0f32, 1.1, 1.25, 1.35, 1.5, 1.75, 2.0, 2.25, 3.0] {
+                let s = Scale(scale);
+                let least: Vec<i32> = list.iter().map(|(_, _, least)| s.px(*least)).collect();
+                for index in 0..list.len() {
+                    let mut own: Vec<f32> = list.iter().map(|(w, _, _)| *w).collect();
+                    // as a drag leaves it, then as the preferences keep it: one decimal
+                    for kept in [least[index] as f32 / scale, (least[index] as f32 / scale * 10.0).round() / 10.0] {
+                        own[index] = kept;
+                        assert_eq!(s.px(design(&own, &list)[index].0), least[index], "column {index} at {scale}");
+                    }
+                }
+            }
+        }
     }
 
     #[test]
