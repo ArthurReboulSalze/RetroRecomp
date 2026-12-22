@@ -10,4 +10,5 @@ inputs for now: their stamps or keys would move for this alone, or a build still
 
 **What moves:** the **game stamp** of the Mega Drive, 32X, Neo Geo, Game Boy, Game Boy Color and Game Gear, each already converted again in 1.15.7 for
 another reason. The Mega Drive's quick-state key, refused in 1.15.7 already for
-[the 68000 change](#the-shared-68000-what-the-review-of-22-december-settled-1157); no other quick-state key, no host or build stamp.
+[the 68000 change](#the-shared-68000-what-the-review-of-22-december-settled-1157). This change moves no other quick-state key: those of the 32X, the Mega-CD
+and the Neo Geo differ from 1.15.6's because of that same 68000 change, not of this one. No host or build stamp moves.

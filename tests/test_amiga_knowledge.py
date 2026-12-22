@@ -15,6 +15,7 @@ from unittest.mock import patch
 
 from retrorecomp import m68k_media_knowledge as media
 from retrorecomp import amiga_conversion, amiga_knowledge, knowledge, path_profiles as pp
+from tests.pinned_sources import generator_changed
 
 IDENTITY = '5' * 64
 MOVE_W = bytes.fromhex('303c1234')            # move.w #$1234,d0 (two words)
@@ -450,16 +451,14 @@ class EngineTests(unittest.TestCase):
             self.assertTrue((Path(__file__).resolve().parents[1] / name).is_file(), name)
 
     # The Python that generates the code a RAM path becomes. Editing one of these files without raising amiga_knowledge.GENERATOR_REVISION
-    # would let a path validated by the old code count as qualified for the new one, so this test fails until both are done: raise the
-    # revision, then update the digests of tests/amiga_generator_pins.json.
+    # would let a path validated by the old code count as qualified for the new one, so this test fails until the pins
+    # follow: its message says when the revision is raised and when it is not.
     def test_the_generator_sources_are_pinned_to_their_revision(self):
         root = Path(__file__).resolve().parents[1]
         found = {name: amiga_knowledge.text_digest(name, root) for name in amiga_knowledge.GENERATOR_SOURCES}
         pins = json.loads(Path(__file__).with_name('amiga_generator_pins.json').read_text(encoding='utf-8'))
         self.assertEqual(pins['revision'], amiga_knowledge.GENERATOR_REVISION, 'GENERATOR_REVISION changed: update tests/amiga_generator_pins.json')
-        self.assertEqual(pins['sources'], found,
-                         'An Amiga generator source changed: raise amiga_knowledge.GENERATOR_REVISION (the Amiga paths qualified by the old code '
-                         'must be validated again), then update tests/amiga_generator_pins.json')
+        self.assertEqual(pins['sources'], found, generator_changed('Amiga', 'amiga_knowledge', 'tests/amiga_generator_pins.json'))
 
     def test_the_table_of_lengths_its_records_are_read_with_is_the_pinned_one(self):
         pins = json.loads(Path(__file__).with_name('amiga_generator_pins.json').read_text(encoding='utf-8'))
