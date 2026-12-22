@@ -303,11 +303,19 @@ static void renderer_ready(RrhkRun *r) {
     rrhk_sync.vrr_renderer = info.name && !strcmp(info.name, "direct3d12");
 }
 
+/* On Linux the window opens hidden and is shown once it is ready (open_run): for OpenGL SDL destroys the window it was given and makes
+ * another, and the player saw the first one flash. Direct3D keeps the window. */
+#ifdef __linux__
+#define RRHK_OPENING_WINDOW SDL_WINDOW_HIDDEN
+#else
+#define RRHK_OPENING_WINDOW 0
+#endif
+
 /* The window, a renderer and the picture's texture on the current video driver; false (all destroyed) when one is missing. */
 static bool open_picture(RrhkRun *r, const RrhkMachine *m, int open_w, int open_h, const RrhkOpenTry *t) {
     r->win = SDL_CreateWindow(r->caption, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
         open_w, open_h, SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI |
-        (r->test_frames ? SDL_WINDOW_HIDDEN : 0));
+        (r->test_frames ? SDL_WINDOW_HIDDEN : RRHK_OPENING_WINDOW));
     if (!r->win) {
         fprintf(stderr, "[host] video driver %s: no window (SDL: %s)\n", video_driver(), SDL_GetError());
         return false;
@@ -506,6 +514,7 @@ static bool open_run(const RrhkMachine *m, const char *title, int scale) {
     if (m->own_audio && !m->driven && m->audio_reopen && rrhk_audio_device()) m->audio_reopen();
     const bool pads = pads_ready();
     rrhk_open_pads();
+    if (!r->test_frames) SDL_ShowWindow(r->win);      /* does nothing to a window already shown */
     r->frequency = SDL_GetPerformanceFrequency();
     r->next = SDL_GetPerformanceCounter();
     r->test_started = r->next;

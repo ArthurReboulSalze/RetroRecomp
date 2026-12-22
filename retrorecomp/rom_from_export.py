@@ -127,7 +127,7 @@ def _unpack(executable: Path, scratch: Path) -> bytes:
     if os.name == 'nt':
         tool = ASSETS / 'assets/tools/upx.exe'
         if not tool.is_file() or _digest(tool.read_bytes()) != packing.UPX_SHA256:
-            raise RuntimeError('Bundled UPX 5.3.0 is missing or failed its integrity check.')
+            raise RuntimeError(f'Bundled UPX {packing.UPX_VERSION} is missing or failed its integrity check.')
     else:
         tool, private = packing._linux_tool(scratch)
     try:

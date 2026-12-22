@@ -9,6 +9,11 @@ Nothing is removed from a game: the same pictures, menus and options, and the sa
 - **Games open faster on Linux.** The search for the pads (about 0.1 s) runs beside the opening of the window, the graphics card and the
   sound, and is over before the first frame. A run of one frame, from start to exit: 238 to 159 ms (NES) and 268 to 191 ms (Super
   Nintendo) on Wayland. On Windows SDL ties that search to the thread that reads the events: unchanged.
+- **No flash at the opening on Linux.** SDL replaces the window it is given when it opens OpenGL, and the first one was seen for an
+  instant (in full screen, the picture went full screen twice). The window now opens hidden and is shown once, when it is ready.
+- **UPX 5.3.1.** The bundled packer is the official 5.3.1, for Windows and Linux, in place of 5.3.0. With 5.3.0, about one Linux game in 370
+  could not start once compressed, by where its code ended in memory (upx/upx#18967): the replay of the delivered file caught it and the
+  game was published uncompressed, about three times larger. Such a game is now compressed like the others.
 - **Quicker conversions.** The NES plays its test routes side by side (19 s to 7 s of a 54 s conversion); a route that comes after new
   code found in RAM is run again in order, so what is learned is the same. The compiled-code cache shares the player shell's objects
   between games ([BUILDING.md](BUILDING.md#compiled-code-cache)); a build with it still gives the same bytes as one without.

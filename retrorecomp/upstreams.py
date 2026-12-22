@@ -357,7 +357,7 @@ CCACHE = Upstream(
     _py('retrorecomp/object_store.py', 'CCACHE_VERSION'), tag='v{}', shared_by=('*',))
 UPX = Upstream(
     'UPX', 'upx/upx', 'devel', 'executable packer for the finished games', 'GPL with special exception for packed executables',
-    'the official 5.3.0 binaries (Windows and Linux) and the corresponding source archive in licenses/',
+    'the official 5.3.1 binaries (Windows and Linux) and the corresponding source archive in licenses/',
     _py('retrorecomp/packing.py', 'UPX_VERSION'), tag='v{}', shared_by=('*',))
 SST_Z80 = Upstream(
     'SingleStepTests/z80', 'SingleStepTests/z80', 'main', 'independent Z80 test vectors (development tests only)', 'MIT',

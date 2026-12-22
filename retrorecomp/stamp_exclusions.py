@@ -46,7 +46,7 @@ NOT_INPUTS = (
     'assets/credits/', 'assets/locales/', 'assets/tools/',
     # emu2413's own licence file, kept beside the vendored sources (its text is licenses/emu2413.md, which games embed).
     'native/msx_machine/emu2413/LICENSE',
-    'licenses/upx-5.3.0-src.tar.xz',
+    'licenses/upx-5.3.1-src.tar.xz',
     # Notices of the converter's own distribution (its Python runtime, its interface fonts, its Linux desktop parts) and of
     # development test vectors: no game embeds them, so they move no game's stamp. A notice a game embeds is declared on
     # its machine's profile instead (`notice_files`), and is then a host input of that machine only.

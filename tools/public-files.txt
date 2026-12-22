@@ -325,7 +325,7 @@ licenses/smsggrecomp.md
 licenses/snesrecomp.md
 licenses/superzazu-z80.md
 licenses/sys32-mame.md
-licenses/upx-5.3.0-src.tar.xz
+licenses/upx-5.3.1-src.tar.xz
 licenses/vamiga.md
 licenses/virtualc64.md
 licenses/x68000-machine.md
