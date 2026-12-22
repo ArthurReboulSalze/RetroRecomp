@@ -67,6 +67,19 @@ class EditTest(unittest.TestCase):
         for edit in (*stage.EDITS, *stage.CUTS):
             self.assertIn(edit[0], names)
 
+    def test_the_drive_catches_up_wherever_the_two_machines_meet(self):
+        """The drive's cycles are run in groups: each place where the C64 sees or moves the serial bus, or where the host may look at the drive, has its catch-up."""
+        added = {}
+        for name, old, new in stage.EDITS:
+            for text in ('rrDriveSync();', 'rrDriveSync(RRDue::event);', 'rrDriveSync(RRDue::later);'):
+                if text in new:
+                    added.setdefault(text, []).append(old)
+        for place in ('CIA2::updatePA()', 'CIA2::pokePRA(u8 value)', 'CIA2::pokeDDRA(u8 value)', 'isDue<SLOT_DC8>'):
+            self.assertTrue(any(place in old for old in added['rrDriveSync();']), place)
+        self.assertTrue(any('isDue<SLOT_SER>' in old for old in added['rrDriveSync(RRDue::event);']))
+        self.assertTrue(any('sidBridge.endFrame();' in old for old in added['rrDriveSync(RRDue::later);']))
+        self.assertTrue(any('rrDriveSync(RRDue::later);\n}' in new for _, _, new in stage.EDITS))          # the end of rrRunFrame
+
 
 @unittest.skipUnless(CLONE, 'RETRO_RECOMP_C64_CLONE does not name a clone of VirtualC64')
 class PinnedCoreTest(unittest.TestCase):

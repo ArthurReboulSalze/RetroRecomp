@@ -144,6 +144,13 @@ EDITS = [
      '    // The disk drive\'s own 6502 on generated code (rr_native/RRDrive.inc) instead of Peddle. Off until the host turns it on; rrDispatch says whether it can run\n'
      '    // (drive 8 alone, no parallel cable: the serial bus is all the two machines share).\n'
      '    bool rrNativeDrive = false, rrDriveOn = false;\n'
+     '    // The drive\'s time is kept until somebody looks: rrDriveTime cycles of the C64 that it has not run yet. Everything the two sides share goes through the\n'
+     '    // serial bus, so the drive catches up before the C64 reads or changes its port of the bus (CIA 2, port A), before a bus event, a disk change, the end of\n'
+     '    // the frame and the end of rrRunFrame. A line the drive changed in the last of those cycles is due now, in the event being served, or at the next cycle.\n'
+     '    enum class RRDue { now, event, later };\n'
+     '    u64 rrDriveTime = 0;\n'
+     '    void rrDriveRun(RRDue due);\n'
+     '    void rrDriveSync(RRDue due = RRDue::now) { if (rrDriveTime) rrDriveRun(due); }\n'
      '    // The table of shapes (retrorecomp/c64_shapes.py): taught by a run (rrTeach) or loaded; the counters of what the generated code ran, by what the table says.\n'
      '    std::unique_ptr<rrshapes::Table> rrShapes;\n'
      '    bool rrTeach = false;\n'
@@ -166,6 +173,13 @@ EDITS = [
      'Memory::pokeZP(u8 addr, u8 value)\n{\n    if (rrOpAt && rrOpAt[addr]) rrDirty[0] = 1;\n    if (trace.enabled) trace.record(addr, true);\n'),
     ('Components/Memory/Memory.cpp', 'Memory::pokeStack(u8 sp, u8 value)\n{\n    if (trace.enabled) trace.record(0x100 + sp, true);\n',
      'Memory::pokeStack(u8 sp, u8 value)\n{\n    if (rrOpAt && rrOpAt[0x100 + sp]) rrDirty[1] = 1;\n    if (trace.enabled) trace.record(0x100 + sp, true);\n'),
+    # Where the drive catches up when it runs on generated code (rrDriveSync does nothing otherwise).
+    ('Components/C64.cpp', '        if (isDue<SLOT_SER>(cycle)) {\n', '        if (isDue<SLOT_SER>(cycle)) {\n            rrDriveSync(RRDue::event);\n'),
+    ('Components/C64.cpp', '            if (isDue<SLOT_DC8>(cycle)) {\n', '            if (isDue<SLOT_DC8>(cycle)) {\n                rrDriveSync();\n'),
+    ('Components/C64.cpp', '    sidBridge.endFrame();\n    iec.execute();\n', '    sidBridge.endFrame();\n    rrDriveSync(RRDue::later);\n    iec.execute();\n'),
+    ('Components/CIA/CIA.cpp', 'CIA2::updatePA()\n{\n', 'CIA2::updatePA()\n{\n    ' + OURS + 'the drive runs up to this cycle before the port is read.\n    c64.rrDriveSync();\n'),
+    ('Components/CIA/CIA.cpp', 'CIA2::pokePRA(u8 value)\n{\n', 'CIA2::pokePRA(u8 value)\n{\n    ' + OURS + 'the drive runs up to this cycle on the lines as they were.\n    c64.rrDriveSync();\n'),
+    ('Components/CIA/CIA.cpp', 'CIA2::pokeDDRA(u8 value)\n{\n', 'CIA2::pokeDDRA(u8 value)\n{\n    ' + OURS + 'the drive runs up to this cycle on the lines as they were.\n    c64.rrDriveSync();\n'),
     ('Components/C64.cpp', '    drive8.vsyncHandler();\n    drive9.vsyncHandler();\n}\n',
      '    drive8.vsyncHandler();\n    drive9.vsyncHandler();\n\n'
      '    ' + OURS + 'the host\'s end-of-frame hook (stage 1b).\n'
@@ -178,12 +192,17 @@ EDITS = [
      '    rrDrive9 = drive9.isPoweredOn() && drive9.mem.hasRom();\n'
      '    rrExpansion = expansionport.needsAccurateEmulation();\n'
      '    rrDriveOn = rrNativeDrive && rrDrive8 && !drive9.connectedAndOn() && !drive8.hasParCable();\n}\n\n'
+     'void\nC64::rrDriveRun(RRDue due)\n{\n'
+     '    u64 cycles = rrDriveTime;\n'
+     '    rrDriveTime = 0;\n'
+     '    if (!drive8.rrRun(cycles, durationOfOneCycle)) return;\n'
+     '    if (due == RRDue::now) iec.update(); else if (due == RRDue::later) iec.setNeedsUpdate();\n}\n\n'
      'alwaysinline void\nC64::rrBefore()\n{\n'
      '    Cycle cycle = ++cpu.clock;\n'
      '    if (nextTrigger <= cycle) processEvents(cycle);\n'
      '    (vic.*vic.vicfunc[rasterCycle])();\n}\n\n'
      'alwaysinline void\nC64::rrDrives()\n{\n'
-     '    if (rrDriveOn) { if (drive8.needsEmulation && drive8.rrRun(1, durationOfOneCycle)) iec.setNeedsUpdate(); }\n'
+     '    if (rrDriveOn) { rrDriveTime += drive8.needsEmulation; }\n'
      '    else if (rrDrive8) { if (drive8.needsEmulation) drive8.execute(durationOfOneCycle); }\n'
      '    if (rrDrive9) { if (drive9.needsEmulation) drive9.execute(durationOfOneCycle); }\n'
      '    if (rrExpansion) { expansionport.execute(); }\n}\n\n'
@@ -210,7 +229,8 @@ EDITS = [
      '        if (rrFetch && !cpu.inFetchPhase()) { rrInstructions++; if (rrEntry) rrEntries++; else if (rrNative) rrFlagged++; }\n'
      '        rrDrives();\n'
      '        rrRest();\n'
-     '    }\n}\n\n'
+     '    }\n'
+     '    rrDriveSync(RRDue::later);\n}\n\n'
      'void\nC64::processFlags()\n{\n'),
     # The instructions of the drive's 6502, counted the same way.
     ('Peripherals/Drive/Drive.h', '    std::unique_ptr<FloppyDisk> diskToInsert;\n',
