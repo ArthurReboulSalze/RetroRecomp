@@ -668,16 +668,12 @@ impl App {
         }
     }
 
-    /// These games go to the converter. `remove_copies`: the question about the player's copies, answered « Remove them ».
-    pub(crate) fn reconvert_now(&mut self, keys: Vec<String>, level: Option<String>, skip_missing: bool, remove_copies: Option<f64>) {
-        if !self.can_reconvert() {
-            self.ui.games.note = None;          // what ask_copies said while it looked
-            return;
-        }
+    /// These games go to the converter. `reply`: the answer to the question about the player's copies (copies.rs).
+    pub(crate) fn reconvert_now(&mut self, keys: Vec<String>, level: Option<String>, skip_missing: bool, reply: Option<crate::copies::Reply>) {
         self.ui.games.looking_up = true;
         self.ui.games.note = Some(self.ui.tr("rom_searching"));
-        let fields = obj([("keys", keys.into()), ("level", level.into()), ("skip_missing", skip_missing.into()),
-                          ("remove_copies", remove_copies.into())]);
+        let [copies, remove] = crate::copies::reply_fields(reply);
+        let fields = obj([("keys", keys.into()), ("level", level.into()), ("skip_missing", skip_missing.into()), copies, remove]);
         self.games_request("reconvert", fields, GPending::Reconvert);
     }
 

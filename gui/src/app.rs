@@ -818,6 +818,9 @@ pub struct App {
     /// move: not a write at every step of a drag).
     pub(crate) geometry_kept: Option<crate::local::Geometry>,
     pub(crate) geometry_due: Option<Instant>,
+    /// The requests made, for the tests (they have no converter).
+    #[cfg(test)]
+    pub(crate) sent: Vec<(String, Json)>,
 }
 
 /// The first number of the requests local.rs answers.
@@ -891,6 +894,8 @@ impl App {
             roms_dir: String::new(), home_dir: String::new(), native: Default::default(), exit_now: false, boxart_dir: String::new(), cover_patterns: Vec::new(), lookup_words: None,
             last_click: None, close_deadline: None, wall_decoder: None, root: root.clone(), local_next: LOCAL_REQUESTS, early: false,
             front_end_at_start: None, window_normal: None, geometry_kept: None, geometry_due: None,
+            #[cfg(test)]
+            sent: Vec::new(),
         };
         match Text::load(&app.assets, false) {
             Ok(text) => app.text = Some(text),
@@ -911,6 +916,8 @@ impl App {
     }
 
     pub(crate) fn request(&mut self, op: &str, fields: Json, pending: Pending) {
+        #[cfg(test)]
+        self.sent.push((op.to_string(), fields.clone()));
         if crate::local::serves(op) {
             // answered here, on a thread (a clipboard tool may take a moment), through the same path as the bridge's answers
             let number = self.local_next;
@@ -1631,8 +1638,8 @@ impl App {
         }
     }
 
-    /// These rows go to the converter. `remove_copies`: the question about the player's copies, answered « Remove them ».
-    pub(crate) fn convert_now(&mut self, keys: Vec<String>, all: bool, remove_copies: Option<f64>) {
+    /// These rows go to the converter. `reply`: the answer to the question about the player's copies (copies.rs).
+    pub(crate) fn convert_now(&mut self, keys: Vec<String>, all: bool, reply: Option<crate::copies::Reply>) {
         let new_line = !self.ui.converting;
         let mut before = Vec::new();
         if new_line {
@@ -1649,7 +1656,8 @@ impl App {
             self.ui.set_status("starting", vec![("count", keys.len().into())]);
         }
         let pending = Pending::Convert { before, new_line, keys: keys.clone() };
-        self.request("convert", obj([("keys", keys.into()), ("new_only", Json::Bool(all && !new_line)), ("remove_copies", remove_copies.into())]), pending);
+        let [copies, remove] = crate::copies::reply_fields(reply);
+        self.request("convert", obj([("keys", keys.into()), ("new_only", Json::Bool(all && !new_line)), copies, remove]), pending);
     }
 
     pub(crate) fn reload_queue(&mut self) {
@@ -3083,6 +3091,7 @@ impl App {
             }
             self.redraw();
         }
+        self.copies_go_on();
         match self.next_wake() {
             Some(at) => event_loop.set_control_flow(ControlFlow::WaitUntil(at)),
             None => event_loop.set_control_flow(ControlFlow::Wait),

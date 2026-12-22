@@ -642,7 +642,7 @@ class BatchTests(unittest.TestCase):
 
     def test_renamed_game_keeps_its_previous_export_unless_the_player_said_remove(self):
         # Up to 1.15.6 it was removed without a word. Its name is none the converter gives this title: it may be the player's.
-        from retrorecomp.player_copies import place
+        from retrorecomp.player_copies import Asked
         item = self.item('one', 1)
         old, new = 'Same title' + EXT, 'New game title' + EXT
 
@@ -655,8 +655,9 @@ class BatchTests(unittest.TestCase):
         with patch('retrorecomp.systems.master_system.MasterSystemProfile.convert', side_effect=marked):
             convert_batch([item], self.games_root, emit=lambda text: None)
             item.title = 'New game title'
-            for remove, left in (((), {old, new}), ({place(self.output / old)}, {new})):
-                result = convert_batch([item], self.games_root, force=True, remove_copies=remove, emit=lambda text: None)
+            shown = {'path': str(self.output / old), 'system': 'sms', 'identity': item.sha256, 'title': item.title}
+            for asked, left in ((None, {old, new}), (Asked([shown], [self.games_root], remove=True), {new})):
+                result = convert_batch([item], self.games_root, force=True, asked=asked, emit=lambda text: None)
                 self.assertEqual(result['succeeded'], 1)
                 self.assertEqual({p.name for p in exports(self.output)}, left)
         self.assertFalse((self.output / 'datas/previous-executables').exists())

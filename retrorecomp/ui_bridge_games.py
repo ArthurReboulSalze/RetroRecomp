@@ -27,6 +27,7 @@ from .i18n import english_of
 from .path_profiles import STABLE_SHARED
 from .paths import data_directory
 from .platforms import target_id
+from .player_copies import Asked
 from .reconvert_run import ReconvertSide, reconvert_options
 from .systems import get_profile
 
@@ -122,6 +123,7 @@ class GamesServices(CoverApplier):
         self.unidentified, self.rebuilt_games = [], []
         self.game_process, self.played = None, None
         self.looking_up = False
+        self.lookup_copies = None               # the player's copies the card showed for these games (player_copies.Asked)
         self.lookup = None
         self.lookup_cancel = threading.Event()
         self.deferred_reconversions = []
@@ -418,16 +420,20 @@ class GamesServices(CoverApplier):
         threading.Thread(target=watch, daemon=True, name='retro-recomp-played').start()
         return {'started': True}
 
+    def output_folders(self):
+        """The folders nothing is deleted outside of: « Delete game » and the player's copies (player_copies)."""
+        from .ui_bridge import conversion_preferences
+        return [*default_roots(conversion_preferences(self.saved)), *map(Path, self.compiled_inventory.roots)]
+
     def op_delete_plan(self, keys):
         """« Delete game… »: what would go for each game (game_removal.plan), kept for `delete`; the titles refused."""
         from .game_removal import Newer, Refused, plan, share_out
-        from .ui_bridge import conversion_preferences
         games = self.chosen_games(keys)
         if self.games_running or self.line is not None:
             raise ValueError(self.tr('delete_game_busy'))
         if any(self.game_running(game) for game in games):
             raise ValueError(self.tr('delete_game_running'))
-        roots = [*default_roots(conversion_preferences(self.saved)), *map(Path, self.compiled_inventory.roots)]
+        roots = self.output_folders()
         plans, refused, newer = [], [], []
         leaving = {game.identity for game in games}
         for game in games:
@@ -538,14 +544,23 @@ class GamesServices(CoverApplier):
     def can_reconvert(self):
         return not self.looking_up and not self.cleaning and (self.line is None or self.joinable())
 
-    def op_reconvert(self, keys, level=None, skip_missing=False, remove_copies=None):
+    def op_reconvert(self, keys, level=None, skip_missing=False, copies=None, remove_copies=False):
         """Reconvert (or « Go further » at `level`): the ROMs found off the window's thread, then asked for by console
-        (lookup_ask) when some are missing; `skip_missing` (new paths) leaves those for later. `remove_copies`: the question
-        (op_copies) answered « Remove them »."""
-        remove = self.copies_to_remove(remove_copies)
+        (lookup_ask) when some are missing; `skip_missing` (new paths) leaves those for later. `copies`: the question asked
+        before (op_copies), `remove_copies`: it was answered « Remove them »."""
+        asked, started = self.copies_answered(copies, remove_copies), False
+        try:
+            started = self.start_lookup(keys, level, skip_missing, asked)
+            return {'started': started}
+        finally:
+            if not started:
+                asked.rest(self.log)
+
+    def start_lookup(self, keys, level, skip_missing, asked):
+        """The ROMs of these games searched on a thread of their own; whether it began. `asked` is then the lookup's."""
         games = self.chosen_games(keys)
         if not games or not self.can_reconvert():
-            return {'started': False}
+            return False
         if any(game.target and game.target != target_id() for game in games):
             raise ValueError(self.tr('game_other_platform'))
         from .ui_bridge import conversion_preferences
@@ -555,8 +570,8 @@ class GamesServices(CoverApplier):
                    for item in self.items.values() if item.system and item.sha256)]
         with self.originals_lock:                   # an original asked for by a failed reconversion (next_original) may take the lookup first
             if self.looking_up:
-                return {'started': False}
-            self.looking_up = True
+                return False
+            self.looking_up, self.lookup_copies = True, asked
         self.lookup_cancel.clear()
 
         def worker():
@@ -568,10 +583,10 @@ class GamesServices(CoverApplier):
             pairs = self.take_back_from_exports(pairs)
             if skip_missing:
                 pairs = [(game, source) for game, source in pairs if source is not None]
-            self.lookup = {'pairs': list(pairs), 'level': level, 'asked': {}, 'asking': None, 'remove': remove}
+            self.lookup = {'pairs': list(pairs), 'level': level, 'asked': {}, 'asking': None}
             self.locate_missing()
         self.lookup_thread(worker)
-        return {'started': True}
+        return True
 
     def lookup_thread(self, work):
         """A step of the lookup, off the window's thread. Whatever happens in it the lookup ends: the window would wait for
@@ -639,10 +654,13 @@ class GamesServices(CoverApplier):
                 self.log_tr('rom_skipped', title=game.title)
         started = False
         if chosen:
-            started = self.begin_reconvert(chosen, state['level'], state.get('remove'))
+            started = self.begin_reconvert(chosen, state['level'], self.lookup_copies)
         return self.end_lookup(started)
 
     def end_lookup(self, started):
+        asked, self.lookup_copies = self.lookup_copies, None
+        if asked is not None:
+            asked.rest(self.log)            # a game whose ROM was not found, a lookup that was cancelled
         self.lookup, self.looking_up = None, False
         self.channel.event('lookup_end', started=bool(started))
         self.start_deferred()
@@ -654,8 +672,9 @@ class GamesServices(CoverApplier):
         with LINE_LOCK:
             if self.deferred_reconversions and not self.looking_up:
                 waiting, self.deferred_reconversions = self.deferred_reconversions, []
-                for chosen, level, remove in waiting:
-                    self.begin_reconvert(chosen, level, remove)
+                for chosen, level, asked in waiting:
+                    self.begin_reconvert(chosen, level, asked)
+                    asked.rest(self.log)
 
     def ask_original(self, game, sentence):
         """A reconversion from the game's export failed (reconvert_run): its original's folder is asked for at once, with the reason, by the
@@ -715,17 +734,23 @@ class GamesServices(CoverApplier):
             self.end_lookup(False)
         return {}
 
-    def begin_reconvert(self, chosen, level=None, remove=None):
+    def begin_reconvert(self, chosen, level=None, asked=None):
         """Reconvert (game, source) pairs: one task per game on the line; a new line when none runs. False when nothing
-        was handed (the line was closing, or Options removes folders: kept for the end of that; stopped, or the window closed: refused)."""
+        was handed (the line was closing, or Options removes folders: kept for the end of that; stopped, or the window closed: refused).
+        `asked`: the copies the card showed (player_copies.Asked), emptied by whoever keeps them."""
         with LINE_LOCK:
-            return not getattr(self, 'closing', False) and self._begin_reconvert(chosen, level, remove or {})
+            return not getattr(self, 'closing', False) and self._begin_reconvert(chosen, level, asked or Asked())
 
-    def _begin_reconvert(self, chosen, level, remove):
+    def defer_reconvert(self, chosen, level, asked):
+        kept = Asked()
+        kept.take(asked)
+        self.deferred_reconversions.append((chosen, level, kept))
+        return False
+
+    def _begin_reconvert(self, chosen, level, asked):
         """begin_reconvert, LINE_LOCK held."""
         if self.cleaning:                   # a lookup that ends then: no line converts over the folders being removed
-            self.deferred_reconversions.append((chosen, level, remove))
-            return False
+            return self.defer_reconvert(chosen, level, asked)
         from .ui_bridge import conversion_preferences
         preferences = conversion_preferences(self.saved)
         options, use_shared, per_console = reconvert_options(preferences, level)
@@ -734,16 +759,15 @@ class GamesServices(CoverApplier):
             if self.cancel.is_set():
                 self.log_tr('queue_closed')
                 return False
-            self.deferred_reconversions.append((chosen, level, remove))
-            return False
+            return self.defer_reconvert(chosen, level, asked)
         if line is not None:
             side = line.reconvert_side or ReconvertSide(self, line)
 
             def taken():
                 line.reconvert_side = side
-            if not line.add_tasks(side.tasks(chosen, options, line.jobs, line.per_console, use_shared, remove), taken):
-                self.deferred_reconversions.append((chosen, level, remove))
-                return False
+                side.copies.take(asked)
+            if not line.add_tasks(side.tasks(chosen, options, line.jobs, line.per_console, use_shared), taken):
+                return self.defer_reconvert(chosen, level, asked)
             self.log_tr('queue_joined', count=len(chosen))
             self.counts()
             return True
@@ -751,8 +775,9 @@ class GamesServices(CoverApplier):
         line = self.open_line(jobs, per_console)
         try:
             side = line.reconvert_side = ReconvertSide(self, line)
-            line.add_tasks(side.tasks(chosen, options, line.jobs, line.per_console, use_shared, remove))
+            line.add_tasks(side.tasks(chosen, options, line.jobs, line.per_console, use_shared))
             self.start_line(line)
+            side.copies.take(asked)          # its thread waits for LINE_LOCK before it runs anything
         except BaseException:
             self.close_line()               # nothing of it runs: tasks start from the line's own thread
             raise

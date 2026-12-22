@@ -109,23 +109,21 @@ class ReconvertSide:
         self.window, self.line = window, line
         self.counts = {'success': 0, 'failed': 0}
         self.errors, self.results, self.shared = [], [], {}
+        self.copies = player_copies.Asked()     # the player's copies its cards showed, and the answers
         self.lock = threading.Lock()
 
-    def tasks(self, chosen, options, jobs, per_console, use_shared, remove=None):
-        """(console, keys, work) for the line: one cartridge never converts twice at once (its identity is the key). `remove`: the
-        player's copies to remove once their game is reconverted (player_copies.place), as the player answered."""
-        window, remove = self.window, remove or {}
+    def tasks(self, chosen, options, jobs, per_console, use_shared):
+        """(console, keys, work) for the line: one cartridge never converts twice at once (its identity is the key)."""
+        window = self.window
         copies, copies_once = {}, threading.Lock()
 
         def copies_of(game):
-            """The player's copies beside this game's exe: those the library lists, and those the question found."""
+            """The player's copies beside this game's exe that the library lists (the card's own join them: _convert_in_budget)."""
             with copies_once:
                 if not copies:
                     from .player_copies import beside
                     copies.update(beside([game for game, _ in chosen], window.compiled_inventory.snapshot(), read=False)[0])
-            listed = [copy['path'] for copy in copies.get(game.key, ())]
-            asked = [copy['path'] for copy in remove.values() if copy.get('game') == game.key]
-            return list({player_copies.place(path): path for path in [*listed, *asked]}.values())
+            return [copy['path'] for copy in copies.get(game.key, ())]
         prepared, once = {}, threading.Lock()
 
         def shared_paths():
@@ -271,7 +269,7 @@ class ReconvertSide:
                 result = _convert_in_budget(games_at_once,0,item,len(chosen),get_profile(item.system),target.parent,
                     folder,target,[],lambda text:window.messages.put(('log',text)),
                     {**(options if firmware_options is None else firmware_options),'gb_parallel_games':games_at_once,'ng_parallel_games':games_at_once,'shared_paths':shared},
-                    copies=copies_of(game), remove=remove, in_use=getattr(window, 'earlier_in_use', None))
+                    copies=copies_of(game), asked=self.copies, in_use=getattr(window, 'earlier_in_use', None))
             finally:
                 if scratch:             # published or not, no report keeps the scratch copy as the player's source
                     keep_original_source(folder/'conversion-report.json', kept_source, report.get('rom'), scratch=scratch)

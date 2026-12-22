@@ -309,10 +309,11 @@ impl Sheet {
     }
 
     /// The columns' widths: with headings, the first takes what the others leave (each as wide as its widest cell, at most a
-    /// third); without, the first takes all but the room of the row's note.
+    /// third); without, the first takes all but the room of the row's note (at most half of a plain list of two columns).
     fn cell_widths(&self, p: &mut Paint, room: i32) -> Vec<i32> {
         let columns = self.rows.iter().map(|row| row.cells.len()).max().unwrap_or(1).max(self.headings.len()).max(1);
         let small = p.ui(9.0);
+        let most = if columns == 2 && self.headings.is_empty() && self.levels.is_empty() { room / 2 } else { room / 3 };
         let mut widths = vec![0; columns];
         for column in 1..columns {
             let mut widest = self.headings.get(column).map_or(0, |caption| p.text.width(caption, small));
@@ -320,7 +321,7 @@ impl Sheet {
                 widest = widest.max(p.text.width(cell, small));
             }
             let mark = if self.levels.is_empty() { 0 } else { p.px(18.0) };
-            widths[column] = (widest + p.px(20.0) + mark).min(room / 3);
+            widths[column] = (widest + p.px(20.0) + mark).min(most);
         }
         widths[0] = room - widths[1..].iter().sum::<i32>();
         widths

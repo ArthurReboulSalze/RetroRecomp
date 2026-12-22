@@ -7,23 +7,28 @@ Until 1.15.6 a conversion deleted every other exe of the same ROM in its games f
   (`converter_duplicate`). A label's name (`Title (De)`) is the converter's when it is the exe being kept; beside another it is taken
   for the player's: nothing is deleted on a doubt;
 - the window asks about the others once, before the first conversion of a line (`offered`, `beside`): « Keep them » or « Remove them »;
-- a copy goes only when the player said so, once its game is converted and in place, and once its own bytes say again that it is an
-  export of that ROM (`settle`). No answer (Escape, the command line, a row that joins a running line) keeps them all. Saves, reports
-  and settings stay. There is no Recycle Bin and no remembered choice; every copy kept or removed is one line of the log.
+- a copy goes only when the player said so, once its game is converted and in place, and once it is proved as « Delete game » proves an
+  exe: inside the output folders, and an export of that ROM by its own bytes (`settle`). No answer (Escape, the command line, a row that
+  joins a running line) keeps them all. Saves, reports and settings stay. There is no Recycle Bin and no remembered choice;
+- the card's list is the run's (`Asked`): every copy it showed ends in one line of the log, removed or kept and why, whatever became of
+  its game (`Asked.rest`).
 
 It judges and it files; it puts nothing into a game.
 """
 from __future__ import annotations
 
 from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
 import os
 from pathlib import Path
 import re
 import sys
+import threading
 import time
 
 LAST_NUMBER = 99                # `Title (2)` to `Title (99)`: a higher number is more likely a year or the player's own
 READ_SECONDS = 3.0              # the most the question waits for exes that no list knows yet
+READERS = 8                     # exes read at once for it
 OPEN_SECONDS = 2.0              # and for opening the copies found, once those are read
 READ_WHOLE = 256 * 1024 * 1024  # a game and its ROM larger than this are not read to know whether it is up to date
 
@@ -58,7 +63,85 @@ def _may_be_a_game(name: str) -> bool:
     return name.endswith('.exe') if os.name == 'nt' else not name.endswith((*NOT_GAMES, '.exe'))
 
 
+# --- the card's list, from the question to the log ------------------------------------------------------------------------------
+class Asked:
+    """The copies a card showed and what the player answered about them; it goes with the request to the line, which takes it over
+    (`take`). What the conversion of a game did with its copies is said by `settle`; the ones no conversion reached are said by `rest`.
+    `roots`: the output folders, nothing outside them is removed. `unread`: the exes the question had no time to look at."""
+
+    def __init__(self, copies=(), roots=(), unread: int = 0, remove: bool = False):
+        self.lock = threading.Lock()
+        self.copies = {place(copy['path']): {**copy, 'remove': remove} for copy in copies}
+        self.roots, self.unread = list(roots), unread
+
+    def answer(self, remove: bool) -> 'Asked':
+        for copy in self.copies.values():
+            copy['remove'] = remove
+        return self
+
+    def take(self, other: 'Asked') -> None:
+        """What `other` holds becomes this one's: it is said once."""
+        if other is self:
+            return
+        with other.lock:
+            copies, roots, unread = other.copies, other.roots, other.unread
+            other.copies, other.unread = {}, 0
+        with self.lock:
+            self.copies.update(copies)
+            self.roots += [root for root in roots if root not in self.roots]
+            self.unread += unread
+
+    def __contains__(self, path) -> bool:
+        return place(path) in self.copies
+
+    def of(self, system: str, identity: str, folder) -> list[Path]:
+        """The copies shown of this game, in the folder it is converted into."""
+        folder = place(folder)
+        with self.lock:
+            return [Path(copy['path']) for where, copy in self.copies.items()
+                    if (copy['system'], copy['identity'], os.path.dirname(where)) == (system, identity, folder)]
+
+    def pop(self, path) -> bool | None:
+        """The answer about this copy, now being settled: remove it or not; None when the card did not show it."""
+        with self.lock:
+            copy = self.copies.pop(place(path), None)
+        return None if copy is None else copy['remove']
+
+    def rest(self, emit, results=(), stopped: bool = False) -> None:
+        """One line for every copy of the card that no conversion settled: they all stay. `results`: what became of the games."""
+        with self.lock:
+            copies, unread = list(self.copies.values()), self.unread
+            self.copies, self.unread = {}, 0
+        status = {(result.get('system'), result.get('sha256')): result.get('status') for result in results}
+        for copy in copies:
+            reason = CHOSEN if not copy['remove'] else NOT_DONE.get(
+                status.get((copy['system'], copy['identity'])), NOT_DONE['stopped'] if stopped else 'its game was not converted')
+            emit(f'{copy["title"]}: your copy stays ({reason}): {copy["path"]}')
+        if unread:
+            emit(f'{unread} exe(s) of the games folders are not in the list yet and were not looked at: if one is a copy of a game '
+                 'converted now, it stayed.')
+
+
 # --- the question --------------------------------------------------------------------------------------------------------------
+_ends = {}                      # place -> (size, date, what `_end` read): kept while the converter runs, a question reads no file twice
+
+
+def _end(path: Path, mark, *, late: bool = False):
+    """((machine, ROM), the run's options) from the identity record at the end of an exe whose size and date are `mark`, each None when
+    it says none. `late`: only if it was read before; else None."""
+    known = _ends.get(place(path))
+    if known is None or known[0] != mark:
+        if late:
+            return None
+        from .compiled_games import trailer_identity, trailer_record
+        from .simulation_identity import REPORT_KEY
+        record = trailer_record(path)
+        run = (record or {}).get(REPORT_KEY)
+        options = run.get('options') if isinstance(run, dict) else None
+        known = _ends[place(path)] = (mark, (trailer_identity(record), options if isinstance(options, dict) else None))
+    return known[1]
+
+
 class Folder:
     """The exes of one machine's games folder and the ROM each one holds, for the question before a line: from what the converter
     already knows (the library's rows, then the folder's own index) while a file's size and date are the ones it knew. Another file is
@@ -82,7 +165,7 @@ class Folder:
         here = {place(self.folder), place(self.folder.resolve())}      # a report's row holds the resolved path
         known = {os.path.basename(row.executable): row for row in rows
                  if row.system == system and os.path.dirname(row.key) in here} if self.files else {}
-        index = None
+        index, unknown = None, []
         for name, mark in self.files.items():
             row = known.get(name)
             if row is not None and (row.size, row.modified) == mark:
@@ -93,9 +176,16 @@ class Folder:
                 index = ExeIndex(self.folder)
             identity = self.indexed(index, name, mark)
             if identity is None:
-                identity = self.read(name)
-            if identity:
+                unknown.append(name)
+            elif identity:
                 self.names[identity].append(name)
+        if unknown:                             # several at once: each one waits for its file (an antivirus, a network folder)
+            with ThreadPoolExecutor(min(READERS, len(unknown)), 'retro-recomp-copies') as readers:
+                for name, identity in zip(unknown, readers.map(self.read, unknown)):
+                    if identity is None:
+                        self.unread += 1
+                    elif identity:
+                        self.names[identity].append(name)
 
     def indexed(self, index, name: str, mark) -> str | None:
         """The ROM the folder's index gives this exe, '' for a file that is not a game; None when it does not know it as it is."""
@@ -106,7 +196,9 @@ class Folder:
 
     def named(self, record) -> str:
         from .compiled_games import trailer_identity
-        found = trailer_identity(record)
+        return self.here(trailer_identity(record))
+
+    def here(self, found) -> str:
         return found[1] if found is not None and found[0] == self.system else ''
 
     def ours(self, name: str) -> bool:
@@ -118,17 +210,37 @@ class Folder:
             return False
         return not _foreign_binary(self.folder / name)
 
-    def read(self, name: str) -> str:
-        if time.monotonic() > self.deadline:
-            self.unread += 1
+    def read(self, name: str) -> str | None:
+        """The ROM the end of the file names, '' for none; None: no time was left to read it."""
+        end = _end(self.folder / name, self.files[name], late=time.monotonic() > self.deadline)
+        return None if end is None else self.here(end[0])
+
+    def other_build(self, name: str, own: str | None) -> str:
+        """How the copy `name` was converted, where it is not as the game `own`: its core and its video standard, as the record at the
+        end of each says; '' when they are the same or one of the two does not say. So a second build of a game (another core beside
+        the first, PAL beside NTSC) is not taken for the same file twice."""
+        if own not in self.files:
             return ''
-        from .compiled_games import trailer_record
-        return self.named(trailer_record(self.folder / name))
+        late = time.monotonic() > self.deadline + OPEN_SECONDS
+        ends = [_end(self.folder / each, self.files[each], late=late) for each in (name, own)]
+        if None in ends or None in (ends[0][1], ends[1][1]):
+            return ''
+        from .machine_cores import cores, option_name, primary
+        option, first = option_name(self.system), primary(self.system)
+        core = [options.get(option) or (first.id if first is not None else '') for _, options in ends]
+        standard = [str(options.get('standard') or '') for _, options in ends]
+        said = []
+        if core[0] != core[1]:
+            said += [each.label.removesuffix(f' ({each.origin})') for each in cores(self.system) if each.id == core[0]]
+        if standard[0] != standard[1] and all(standard):
+            said.append(standard[0].upper())
+        return ' \u00b7 '.join(said)
 
 
-def _record(folder: Path, name: str, system: str, identity: str) -> dict:
+def _record(folder: Path, name: str, system: str, identity: str, title: str, build: str = '') -> dict:
     from .systems import get_profile
-    return {'path': str(folder / name), 'machine': get_profile(system).name, 'system': system, 'identity': identity}
+    return {'path': str(folder / name), 'machine': get_profile(system).name, 'system': system, 'identity': identity, 'title': title,
+            'build': build}
 
 
 def offered(items, output: Path, rows, *, options: dict | None = None, seconds: float = READ_SECONDS) -> tuple[list[dict], int]:
@@ -163,7 +275,8 @@ def offered(items, output: Path, rows, *, options: dict | None = None, seconds: 
             continue                            # the conversion will say « already there under another name » and make nothing
         if options is not None and kept in names and _is_current(folder, item, kept, options):
             continue
-        found += [_record(folder.folder, name, system, identity) for name in others if folder.ours(name)]
+        found += [_record(folder.folder, name, system, identity, item.title, folder.other_build(name, kept))
+                  for name in others if folder.ours(name)]
     return _sorted(found), sum(folder.unread for folder in folders.values())
 
 
@@ -224,8 +337,10 @@ def beside(games, rows, *, seconds: float = READ_SECONDS, read: bool = True) -> 
             names = listed.get((game.system, game.identity, os.path.dirname(game.key)), ())
         others = [name for name in names if place(parent / name) not in chosen
                   and _fold(name) != _fold(executable_name(game.title)) and not converter_duplicate(name, (game.title,), game.identity)]
-        found[game.key] = _sorted([_record(parent, name, game.system, game.identity) for name in others
-                                   if (folders[where].ours(name) if read else not _foreign_binary(parent / name))])
+        own = os.path.basename(game.executable)
+        found[game.key] = _sorted([
+            _record(parent, name, game.system, game.identity, game.title, folders[where].other_build(name, own) if read else '')
+            for name in others if (folders[where].ours(name) if read else not _foreign_binary(parent / name))])
     return found, sum(folder.unread for folder in folders.values())
 
 
@@ -234,17 +349,6 @@ def _sorted(copies) -> list[dict]:
 
 
 # --- after the conversion -------------------------------------------------------------------------------------------------------
-def _still_that_game(path: Path, system: str, identity: str) -> bool:
-    """The file itself says that it is an export of this ROM: its marker, or the identity record at its end; both when it has both."""
-    from .batch import _embedded_export_identity
-    from .export_identity import read
-    marked, record = _embedded_export_identity(path), read(path)
-    if record is not None:
-        from .compiled_games import trailer_identity
-        return trailer_identity(record) == (system, identity) and marked in (None, identity)
-    return marked == identity
-
-
 def _running(path: Path) -> bool:
     """Linux lets a running program's file be deleted: whether a process runs this one. Windows refuses the deletion itself."""
     if not sys.platform.startswith('linux'):
@@ -264,15 +368,18 @@ def _running(path: Path) -> bool:
     return False
 
 
-def _remove(path: Path, system: str, identity: str, in_use) -> str | None:
-    """The copy deleted for good; else why it stays (English, for the log)."""
+def _remove(path: Path, identity: str, roots, in_use) -> str | None:
+    """The copy deleted for good; else why it stays (English, for the log). It is proved as « Delete game » proves an exe."""
+    from .game_removal import identity_of, inside
     if path.is_symlink() or not path.is_file():
         return 'it is a link' if path.is_symlink() else 'it is no longer there'
     if in_use is not None and in_use(path) or _running(path):
         return 'it is running'
+    if not inside(path.parent, [Path(root).resolve() for root in roots]):
+        return 'it is outside the output folders'
+    if identity_of(path) != identity:
+        return 'the file does not say that it is this game'
     try:
-        if not _still_that_game(path, system, identity):
-            return 'the file does not say that it is this game'
         with path.open('r+b'):                  # refused while something holds the file, or when it is protected
             pass
         path.unlink()
@@ -286,28 +393,32 @@ def _remove(path: Path, system: str, identity: str, in_use) -> str | None:
     return None
 
 
+CHOSEN = 'you chose to keep it'
 NOT_DONE = {'current': 'the game was up to date, nothing was converted', 'stopped': 'the conversion was stopped',
-            'skipped': 'nothing was converted'}
+            'skipped': 'nothing was converted', 'error': 'the conversion failed', 'unrecognized': 'the ROM was not recognized',
+            'duplicate': 'the game is already there under another name', 'existing': 'the game is already there and is not replaced'}
 
 
-def settle(title: str, system: str, identity: str, copies, remove, result: dict, emit, in_use=None) -> list[str]:
-    """After a conversion: the player's `copies` of the game, removed when `remove` (their places) holds them and the game is converted
-    and in place, kept otherwise; one line each. The removed ones are named in `result` (`copies_removed`)."""
+def settle(title: str, identity: str, copies, asked: Asked, result: dict, emit, in_use=None) -> list[str]:
+    """After a conversion: the player's `copies` of the game, those of the card among them, removed when the answer was « Remove them »
+    and the game is converted and in place, kept otherwise; one line each. The removed ones are named in `result`
+    (`copies_removed`)."""
     removed = []
     for path in copies:
-        path = Path(path)
-        if place(path) not in remove:
-            emit(f'{title}: your copy stays: {path}')
-            continue
-        if result.get('status') != 'success':
-            reason = NOT_DONE.get(result.get('status'), 'the conversion failed')
+        path, remove = Path(path), asked.pop(path)
+        if remove is None and not path.exists():
+            continue                            # known by an older list only
+        if result.get('executable') and place(result['executable']) == place(path):
+            reason = 'it is the game itself'
+        elif not remove:
+            reason = 'it was not asked about' if remove is None else CHOSEN
+        elif result.get('status') != 'success':
+            reason = NOT_DONE.get(result.get('status'), NOT_DONE['error'])
         elif result.get('pending_install'):
             reason = 'the new game waits for the one that runs to close'
-        elif result.get('executable') and place(result['executable']) == place(path):
-            reason = 'it is the game itself'
         else:
             try:
-                reason = _remove(path, system, identity, in_use)
+                reason = _remove(path, identity, asked.roots, in_use)
             except Exception as error:          # the game is converted: nothing about a copy fails it
                 reason = str(error) or type(error).__name__
         if reason is None:

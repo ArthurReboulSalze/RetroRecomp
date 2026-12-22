@@ -629,7 +629,7 @@ fn preview() {
         }
         if let Some(which) = name.strip_prefix("copies-") {
             // the player's own copies of games about to be converted again (copies.rs)
-            let named = [("Sonic the Hedgehog (PAL).exe", "Mega Drive"), ("Sonic the Hedgehog - Copy.exe", "Mega Drive"), ("Wonder Boy for Tom.exe", "Master System")];
+            let named = [("Sonic the Hedgehog for Tom.exe", "Mega Drive · PAL"), ("Sonic the Hedgehog - Copy.exe", "Mega Drive"), ("Wonder Boy test.exe", "Master System · Functions · PAL")];
             let games = ["Alex Kidd in Miracle World", "Columns", "Fantasy Zone", "Golden Axe", "Out Run", "Phantasy Star", "Shinobi", "Streets of Rage"];
             let file = |name: &str, machine: &str| crate::copies::Copy { path: format!("D:\\Retro-Recomp\\Games\\{machine}\\{name}"), machine: machine.into() };
             let count = which.parse().unwrap_or(40);

@@ -170,7 +170,7 @@ class BatchSide:
         self.lock = threading.Lock()
         self.journal, self.journal_failed, self.checkpoint_failed = None, False, False
         self.shared, self.asked = {}, set()
-        self.remove_copies = {}               # the player's copies to remove once their game is converted (player_copies)
+        self.copies = player_copies.Asked()   # the player's copies its card showed, and the answer
         self.line, self.taken = None, 0       # the line, and how many of `items` it took (the journal holds those only)
         self.started = time.perf_counter()
 
@@ -286,7 +286,7 @@ class BatchSide:
         return convert_in_groups(items, settings['output'], jobs=settings['jobs'], per_console=settings['per_console'],
             cancel=window.cancel, stop_now=window.stop_now, convert=convert_batch, clear_stop=False,
             in_use=getattr(window, 'earlier_in_use', None),     # « Replace » never takes the game being played
-            remove_copies=self.remove_copies, **options, shared_paths=self.shared,
+            asked=self.copies, **options, shared_paths=self.shared,
             emit=window.batch_line, on_event=forward)
 
     def finish(self, units, count):

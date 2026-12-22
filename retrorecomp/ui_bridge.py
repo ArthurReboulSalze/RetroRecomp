@@ -1211,11 +1211,17 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
         return {'options': options, 'output': output, 'per_console': per_console, 'jobs': shared_jobs,
                 'use_shared': use_shared, 'pad_light': pad_light_choice(self.saved)}
 
-    def op_convert(self, keys, new_only=False, remove_copies=None):
+    def op_convert(self, keys, new_only=False, copies=None, remove_copies=False):
         """Convert these rows (the window's order): a new line, or the rows join the running one. `new_only` (« Convert all »
-        during a run): a running line takes only the rows it does not hold yet, or that failed in it. `remove_copies`: the question
-        (op_copies) answered « Remove them »."""
-        remove = self.copies_to_remove(remove_copies)
+        during a run): a running line takes only the rows it does not hold yet, or that failed in it. `copies`: the question asked
+        before (op_copies), `remove_copies`: it was answered « Remove them »."""
+        asked = self.copies_answered(copies, remove_copies)
+        try:
+            return self.convert_rows(keys, new_only, asked)
+        finally:
+            asked.rest(self.log)            # nothing left in it when a line took the rows
+
+    def convert_rows(self, keys, new_only, asked):
         keys = [key for key in dict.fromkeys(keys) if key in self.items]
         if not keys:
             raise ValueError(self.tr('need_rom'))
@@ -1226,7 +1232,7 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
                 if new_only:
                     again = {key for key, result in self.results.items() if result.get('status') in ('error', 'stopped')}
                     keys = [key for key in keys if key not in self.active or key in again]
-                joined = self.join(keys, remove)
+                joined = self.join(keys, asked)
                 return {'joined': len(joined), 'keys': joined}
             settings = self.settings(keys)
             line = self.open_line(settings['jobs'], settings['per_console'])
@@ -1238,7 +1244,7 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
                 self.close_line()           # nothing of it runs yet
                 raise
             # Last: the first unit converts from here on, so the thread that ends the line is there already. It waits for LINE_LOCK.
-            self.hand(line, keys, first=True, remove=remove)
+            self.hand(line, keys, first=True, asked=asked)
             return {'joined': len(keys)}
 
     def start_line(self, line):
@@ -1284,13 +1290,14 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
         line.on_row_event = side.event
         line.convert_unit = side.convert_unit
 
-    def hand(self, line, keys, first=False, remove=None):
+    def hand(self, line, keys, first=False, asked=None):
         side = line.batch_side
-        side.remove_copies.update(remove or {})
         side.add(keys)
 
         def taken(start, count):            # before any unit can start: a row's first event finds its key
             side.taken_up_to(start, count)
+            if asked is not None:
+                side.copies.take(asked)
             self.active.extend(keys)
         start = line.add_rows([(self.items[key].system, self.row_keys(self.items[key])) for key in keys], first=first, on_taken=taken)
         if start is None:
@@ -1301,7 +1308,7 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
         self.counts()
         return start
 
-    def join(self, keys, remove=None):
+    def join(self, keys, asked=None):
         line = self.line
         if line is None or self.cancel.is_set() or not line.accepting():
             return []
@@ -1314,7 +1321,7 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
         else:
             check_firmware([self.items[key] for key in keys], line.batch_side.settings['options'], self.language, self.tr, note=self.log,
                            log_tr=self.tr_en)
-        if self.hand(line, keys, remove=remove) is None:
+        if self.hand(line, keys, asked=asked) is None:
             return []
         if getattr(self, 'batch_started', None) is not None:      # the run's usual time now covers these rows too
             self.batch_estimate = self.rows_estimate([key for key in dict.fromkeys(self.active) if key in self.items], first_use=False)
@@ -1339,6 +1346,7 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
                 line.batch_side.keep_unfinished()
         finally:
             self.stop_shared_source()
+            self.copies_left(line)
         with LINE_LOCK:                     # the next line opens once this one is told and reset
             self.close_line()
             if record is not None:

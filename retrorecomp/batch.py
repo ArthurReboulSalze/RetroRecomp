@@ -1013,11 +1013,16 @@ def _past_time_limit(error: BaseException | None) -> bool:
     return False
 
 
-def _convert_in_budget(parallel_games, *args, copies=(), remove=(), in_use=None):
+def _convert_in_budget(parallel_games, *args, copies=(), asked=None, in_use=None):
     """One game of a batch (the window's queue, the command line, Reconvert in the collection), and what it said kept in
     `datas/logs/conversions` (game_logs.write_conversion_log; 4 December 2026, a player saw only « Error »): its lines, its
-    outcome, the trace of a failure. The result names the file (`conversion_log`). `copies`: the player's own copies of the game,
-    removed after a success when `remove` holds them (player_copies.settle)."""
+    outcome, the trace of a failure. The result names the file (`conversion_log`). `copies`: the player's own copies of the game
+    the caller found; those of the window's card (`asked`, player_copies.Asked) join them, and are removed after a success when the player
+    said so (player_copies.settle)."""
+    if asked is not None:
+        from .player_copies import place
+        shown = asked.of(args[1].system, args[1].sha256, args[4])
+        copies = list({place(path): path for path in [*copies, *shown]}.values())
     from .game_logs import write_conversion_log
     lines, emit = [], args[8]
 
@@ -1028,9 +1033,8 @@ def _convert_in_budget(parallel_games, *args, copies=(), remove=(), in_use=None)
     with report_folders.converting(getattr(args[1], 'sha256', '')):
         result = _convert_admitted(parallel_games, *args[:8], recorded, *args[9:], **({'copies': copies} if copies else {}))
     if copies:
-        from .player_copies import settle
-        item = args[1]
-        settle(item.title, item.system, item.sha256, copies, remove, result, recorded, in_use)
+        from .player_copies import Asked, settle
+        settle(args[1].title, args[1].sha256, copies, asked or Asked(), result, recorded, in_use)
     trace = result.pop('_trace', None)
     if result.get('status') in ('success', 'error', 'stopped'):
         options = args[9] if len(args) > 9 and isinstance(args[9], dict) else {}
@@ -1149,9 +1153,9 @@ def _needs_shared(items: list[BatchItem], queued: list[int]) -> bool:
 def convert_batch(items: list[BatchItem], output: Path, *, cancel: Event | None = None,
                   on_event=lambda kind, index, value: None, emit=print, jobs: int = 1,
                   overwrite: bool = True, prepare_shared: bool = False, clear_stop: bool = True,
-                  in_use=None, remove_copies=(), **options) -> dict:
-    """`remove_copies`: the player's copies of these games to remove once each is converted (player_copies.place), when the player
-    asked for it; without it they all stay."""
+                  in_use=None, asked=None, **options) -> dict:
+    """`asked`: the player's copies of these games the window's card showed, and the answer (player_copies.Asked); without it they all
+    stay."""
     if not isinstance(jobs, int) or jobs < 0:
         raise ValueError('Concurrent conversions must be 0 (automatic) or more.')
     jobs = core_budget.resolve_conversions(jobs)
@@ -1253,11 +1257,13 @@ def convert_batch(items: list[BatchItem], output: Path, *, cancel: Event | None 
                                     emit(f'{item.title}: « Replace » changes nothing, the game keeps its own exe ({target.name}); '
                                          f'{replacing.executable.name} stays.')
                                     replacing = None
+                                if asked is not None:       # what the card showed is the player's, whatever its name
+                                    previous = [path for path in previous if path not in asked]
                                 reports = names[system.id].report_folder(item, target)
                                 on_event("start", index, item.title)
                                 future = executor.submit(_convert_in_budget, jobs, index, item, len(items), system,
                                     game_output, reports, target, previous, emit, options, replacing, in_use,
-                                    copies=names[system.id].copies(item, target, previous), remove=remove_copies, in_use=in_use)
+                                    copies=names[system.id].copies(item, target, previous), asked=asked, in_use=in_use)
                                 pending[future] = (index, identity, target)
                                 active.add(identity)
                                 continue
