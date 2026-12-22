@@ -299,7 +299,7 @@ gameplay validation of any game, and it changes no gate.
   change it too. The player takes the rate once it has held ten frames, and Sync to display decides again from it: a 50 Hz game runs free on a 60 Hz screen and is locked to a 50 Hz one, a 60 Hz game is
   locked to a 60 Hz screen. Until 1.15.6 the rate was read once, before the first frame: a 50 Hz game was locked to a 60 Hz screen, about 20 % too fast, and its sound piled up. **Sound waiting in the
   player's own queue after 30 s of play, which is not a latency** (the reference player, hidden, a stand-in screen of 59.95 Hz, 22 December 2026): Captain Blood 5.6 s and Bomb Jack 5.7 s before,
-  0.05 s and 0.06 s after. The same with an authored program that turns the background white and starts a tone in the same instant (`python -B tools/atarist_display_rate_check.py`, no ROM, a made-up
+  0.05 s each after. The same with an authored program that turns the background white and starts a tone in the same instant (`python -B tools/atarist_display_rate_check.py`, no ROM, a made-up
   clock): 30 s of the machine's sound left 4.85 s in the queue before, 0.04 s after (0.05 s at most), and the tone leaves it 29 ms after its picture; the same program at 60 Hz, switching between the
   two, and on a 50 Hz screen stays under 0.08 s. Inside the machine the two are together: the colour and the tone start on the same scan line. What the screen and the sound device add on a real PC is
   not measured.
