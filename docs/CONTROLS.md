@@ -609,6 +609,10 @@ While the first program loads (a minute or more on the real drive) the player fa
 On the Amiga, player 2's gamepad page starts with a **Mouse port** row (1.7.5): Auto (the device used last), Mouse or Pad 2;
 Enter or A changes it, and its icon shows what is plugged in the port now.
 
+On the Atari ST, player 1's gamepad page starts with an **Acts as** row (1.15.7): Joystick, or Mouse for a game that reads the mouse only.
+As the mouse, the left stick and the directions move the pointer, Button A is the left click, Button B the right click and Start the Return
+key. It is kept per game.
+
 On the computers (Sharp X68000 and Commodore Amiga), a click in the window captures the mouse and a mouse game
 captures it at launch. **Ctrl+Alt+M** or, since 1.7.0, a **press of the middle button** (the wheel) releases it: neither
 machine's mouse had a middle button, so the game never needs it. Losing the window's focus releases it too.

@@ -2717,6 +2717,7 @@ tools/hostkit_guns_selftest.py
 tools/hostkit_keypad/checks.c
 tools/hostkit_keypad_selftest.py
 tools/hostkit_padkeys/adapters.c
+tools/hostkit_padkeys/atarist_pad_mouse.inc
 tools/hostkit_padkeys/checks.c
 tools/hostkit_padkeys_selftest.py
 tools/hostkit_players/checks.c

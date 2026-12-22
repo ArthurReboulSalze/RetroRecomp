@@ -312,6 +312,17 @@
    ],
    "why": "The player follows the machine's own picture rate once it has held ten frames: read before the first frame it was the 60 Hz of the reset, so a 50 Hz game was locked to a 60 Hz screen, 20 % too fast, and its sound piled up in the queue.",
    "change": "docs/UPGRADES.md#atari-st-a-50-hz-game-is-no-longer-locked-to-a-60-hz-screen-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "atarist"
+   ],
+   "roles": [
+    "host"
+   ],
+   "why": "Player 1's gamepad can be the machine's mouse, a row of its gamepad page kept per game (the joystick by default), with the pointer code the computers share.",
+   "change": "docs/UPGRADES.md#atari-st-the-gamepad-can-be-the-mouse-1157"
   }
  ]
 }

@@ -242,6 +242,8 @@ plugged is player 1). Player 2 plays the other port, the one the mouse uses (a t
 of the options, or a second gamepad. F1 to F10 are the Atari's own keys; Ctrl+F1 is the help, Ctrl+F2 (or F12) the options, Ctrl+F8 and Ctrl+F9 save and load a quick state, F11 pauses
 (Arthur, 6 December 2026: every Retro-Recomp shortcut of a computer is under Ctrl).
 **Ctrl+F5 held is fast loading**: no pacing, no sound, a few pictures a second; not in a multiplayer match.
+**A game that reads the mouse only** (Captain Blood): the row **Acts as** at the top of player 1's gamepad page makes the gamepad the mouse (1.15.7, kept per game; Joystick by default). The left stick
+and the directions move the pointer, A is the left click, B the right click, Start stays Return; the disk is still changed from the keyboard.
 A pad button can press a key of the machine, for a game played at the keyboard ([how](CONTROLS.md#a-key-of-the-computer-on-the-pad)).
 Two players can play together over a network ([MULTIPLAYER.md](MULTIPLAYER.md#machines)).
 Ctrl+Alt+K gives the whole keyboard to the Atari (to type a protection's word); Ctrl+Alt+M or a middle click lets the mouse go;
