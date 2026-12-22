@@ -598,10 +598,10 @@ cases, no failed gate. Synthetic profiles prove each gap is found.
 ## Adding a core
 
 A machine may be converted by **more than one core** (engine), so that a new one grows beside the core players use and takes
-its place when it is ready (1.15.2): for example a PlayStation core on another recompiler beside Beetle PSX. Each game is
-converted by one core only, so a GPL core and a noncommercial one never meet in one executable. No machine declares two
-cores but the Master System and the Game Gear (« RR-Banked » and « Functions (smsggrecomp, mstan) », two modes of one build:
-`Core.backend`);
+its place when it is ready (1.15.2). Each game is converted by one core only, so a GPL core and a noncommercial one never meet in
+one executable. The Master System and the Game Gear declare two (« RR-Banked » and « Functions (smsggrecomp, mstan) », two modes of
+one build: `Core.backend`), and the PlayStation a second one in development, offered nowhere (« PSXRecomp (RetroPortingToolKit,
+mstan) » beside Beetle PSX, with a converter of its own: `Core.converter`);
 `tests/test_machine_cores.py` proves the mechanism on a machine of its own as well.
 
 1. **Declare the cores** in `retrorecomp/machine_cores.py` (`CORES`), never in the machine's profile: the profile module is a
@@ -621,7 +621,9 @@ cores but the Master System and the Game Gear (« RR-Banked » and « Functions 
    declaring cores moves none of its games, and an edit of the new core's files moves the new core only. A file the machine
    owns is in every core's stamps. A machine is cut by its sets (`stamp_units.UNITS`) or by its cores, never both.
 3. **Let the converter choose**: the request carries `<machine>_core` only for a core that is not the primary
-   (`machine_cores.resolve`, called by the batch), and the machine's converter reads `machine_cores.chosen(machine, options)`.
+   (`machine_cores.resolve`, called by the batch), and the machine's converter reads `machine_cores.chosen(machine, options)`. A core
+   that shares nothing with the machine's build names a converter of its own (`Core.converter`, `'module:function'`, called as the
+   profile's `convert`): the machine's modules then stay as they are, and so do its games' stamps.
    The new core keeps its learned paths in `machine_cores.library_root(machine, core)`, apart from the primary's, and its
    gameplay records apart too: its converter stages the recorder with `core_records.tag` after `feedback.stage`, reads
    through `core_records.ingest` and `core_records.memory` (today the Sega ones), and the machine lists

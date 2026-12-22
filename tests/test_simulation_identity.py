@@ -258,18 +258,21 @@ class EngineContentTest(unittest.TestCase):
 
     def test_every_machine_reads_its_pins_as_the_upstreams_page_does(self):
         from retrorecomp import upstreams
+        from retrorecomp.machine_cores import foreign_upstreams
         for profile in ALL_PROFILES:
             with self.subTest(machine=profile.id):
                 pins = identity.engine_pins(profile.id)
+                # an upstream only another core of the machine is built from (the PlayStation's PSXRecomp) is not the primary core's
                 expected = {item.key: upstreams.read_pin(item.pin) for item in upstreams.MACHINE_UPSTREAMS[profile.id]
-                            if item.pin.kind != 'submodule'}
+                            if item.pin.kind != 'submodule' and item.key not in foreign_upstreams(profile.id)}
                 self.assertEqual(pins, expected)
                 self.assertTrue(pins)
                 self.assertTrue(all(isinstance(value, str) and value for value in pins.values()))
-                contents = [identity.engine_content(profile.id, unit) for unit in (compilation_inputs.stamp_units(profile.id) or ('',))]
-                for content in contents:
+                units = compilation_inputs.stamp_units(profile.id) or ('',)
+                contents = [identity.engine_content(profile.id, unit) for unit in units]
+                for unit, content in zip(units, contents):
                     self.assertEqual(len(content['sha256']), 64)
-                    self.assertEqual(content['pins'], pins)
+                    self.assertEqual(content['pins'], identity.engine_pins(profile.id, unit))
                 self.assertEqual(len({content['sha256'] for content in contents}), len(contents))
 
     def test_a_set_of_a_machine_with_units_takes_its_own_family_s_engine(self):

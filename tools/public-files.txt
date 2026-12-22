@@ -310,6 +310,7 @@ licenses/mupen64plus-next.md
 licenses/musashi.md
 licenses/nesrecomp.md
 licenses/pcenginerecomp.md
+licenses/psxrecomp.md
 licenses/s32x-machine.md
 licenses/saturn-engine.md
 licenses/scummvm.md
@@ -1701,6 +1702,8 @@ retrorecomp/psx_knowledge.py
 retrorecomp/psx_native.py
 retrorecomp/psx_pack.py
 retrorecomp/psx_static.py
+retrorecomp/psxr_conversion.py
+retrorecomp/psxr_engine.py
 retrorecomp/publishing.py
 retrorecomp/queue_import.py
 retrorecomp/queue_state.py
@@ -2316,6 +2319,7 @@ tests/test_psx_states.py
 tests/test_psx_static.py
 tests/test_psx_trace.py
 tests/test_psx_vector_selftest.py
+tests/test_psxr.py
 tests/test_publication.py
 tests/test_published_stamps.py
 tests/test_publishing.py

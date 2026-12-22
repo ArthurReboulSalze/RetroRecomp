@@ -36,4 +36,9 @@ INPUTS = {
         'retrorecomp.psx_static',
         # the converter's CHD reader (libchdr, the PC Engine CD's pin): a CHD's sectors for the game key and the disc pack
     ),
+    # PSXRecomp, the PlayStation's second core (machine_cores.py): its stamps only, never the primary core's.
+    ('psx/psxrecomp',): (
+        'retrorecomp.psxr_engine',
+        'retrorecomp.psxr_conversion',
+    ),
 }

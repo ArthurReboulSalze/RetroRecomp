@@ -435,6 +435,19 @@ zeros give the R3000A's NOP, which real code holds too).
 Mouse, multitap, a second light gun, the hardware renderers, LibCrypt and other sub-channel protections, the PSP-derived BIOS. (CHD
 images were here until 1.10.0: section 1.)
 
+### A second core in development: PSXRecomp (22 December 2026, developer only)
+
+Beetle PSX is the PlayStation's core and the only one offered. A second one is being tried beside it, on Arthur's word: PSXRecomp
+(RetroPortingToolKit, mstan), which translates a disc's boot program and the BIOS to C ahead of time. It is declared in `machine_cores.py`,
+appears only where a developer names a checkout of it (`RETRO_RECOMP_PSXRECOMP`), has stamps of its own (`psx/psxrecomp`), runs hidden only and
+publishes no game. Its licence is noncommercial ([licenses/psxrecomp.md](../licenses/psxrecomp.md)) and Beetle PSX's is the GPL: one game
+is made by one core, never both in one executable.
+
+What it reads: every container of this machine but a CloneCD image and a game of several discs (our reader writes the disc as BIN/CUE for it),
+with the version 3.0 BIOS of each region, or OpenBIOS. The boot program is translated from its entry and its JAL targets, nothing written for
+one title; code a game loads later from the disc runs on the engine's interpreter, counted. The first runs and what they measured are in
+the specialist's notes until a game can be published.
+
 ## 8. The exit from the experimental status (15 November 2026, supported from 1.7.6)
 
 The owner played the delivered exports on 15 November 2026 (said of the Nintendo 64 and the PlayStation together):

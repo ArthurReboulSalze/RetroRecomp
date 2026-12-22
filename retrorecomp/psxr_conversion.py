@@ -1,0 +1,358 @@
+"""A PlayStation disc on the machine's second core, PSXRecomp (psxr_engine.py): in development, headless, publishing nothing yet.
+
+`trial` does what a conversion of this core will do: it reads the disc with this machine's own reader (every container it knows, an EBOOT
+included), translates the disc's boot program and the player's BIOS to C, builds the engine with them, plays routes hidden and silent, and
+counts what ran as native code and what the engine's interpreter ran. `convert` is the converter the batch calls for this core
+(machine_cores.Core.converter): it runs `trial`, then stops with its report's place, because a game of this core has no window of ours yet
+(the host kit's adapter is the next step) and must never replace a playable export.
+
+What the figures say: the share of retired R3000A instructions run by translated code, on those routes only. The engine keeps its own
+timing, chips and pictures: nothing here says CPU fidelity, hardware fidelity or latency, and no route is compared with a reference yet.
+"""
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import socket
+import struct
+import subprocess
+import time
+from pathlib import Path
+
+from . import psxr_engine
+from .core import ConversionError
+
+NOT_PLAYABLE = ('PSXRecomp runs hidden only for now (no window, menus or saves of ours yet): nothing was published, the present export is '
+                'untouched. What it measured: {report}')
+TARGET = 'psx-game'
+EXE = 'RetroPsxr'
+SKIPPED_INTRODUCTION = {'ntsc': 840, 'pal': 700}     # frames of the BIOS's introduction this core skips, so that a route's presses fall on the same screens
+INTERNAL_RESOLUTION = '1x'
+QUIET = {'SDL_VIDEODRIVER': 'dummy', 'SDL_AUDIODRIVER': 'dummy', 'SDL_JOYSTICK_HIDAPI': '0', 'SDL_JOYSTICK_RAWINPUT': '0',
+         'SDL_XINPUT_ENABLED': '0', 'SDL_JOYSTICK_WGI': '0', 'SDL_DIRECTINPUT_ENABLED': '0'}
+# The routes' pad words are libretro's bits; the engine's are the console's own (active low).
+CONSOLE_BIT = {0: 14, 1: 15, 2: 0, 3: 3, 4: 4, 5: 6, 6: 7, 7: 5, 8: 13, 9: 12, 10: 10, 11: 11, 12: 8, 13: 9, 14: 1, 15: 2}
+STEP_LIMIT = 2000               # segments the engine's input route holds are fewer than this (checked when they are given)
+COPY = 1 << 22
+
+
+def console_word(word: int) -> int:
+    """A libretro pad word as the console's: 0 for a pressed button."""
+    out = 0xFFFF
+    for bit, pin in CONSOLE_BIT.items():
+        if word >> bit & 1:
+            out &= ~(1 << pin)
+    return out
+
+
+def route_segments(script: str, frames: int, skipped: int) -> tuple[int, list[tuple[int, int]]]:
+    """(the frame of the first press, [(frames held, the console's pad word)]) of a route's script (psx_conversion.routes), `skipped` frames
+    earlier. A route without input gives no segment."""
+    rows = [(int(at) - skipped, int(pad, 16)) for at, pad, _ in (line.split() for line in script.splitlines() if line.strip())]
+    rows = [(max(1, at), word) for at, word in rows if at < frames]
+    if not any(word for _, word in rows):
+        return 0, []
+    out = []
+    for (at, word), (then, _) in zip(rows, rows[1:] + [(frames, 0)]):
+        if then > at:
+            out.append((then - at, console_word(word)))
+    return rows[0][0], out
+
+
+def jal_seeds(exe: bytes) -> list[int]:
+    """Where functions of a PS-X EXE start, as far as it says so itself: its entry and the target of every JAL word of its text that falls
+    inside it (some are data that look like one; the translator's own search takes care of them)."""
+    entry, = struct.unpack_from('<I', exe, 0x10)
+    load, size = struct.unpack_from('<2I', exe, 0x18)
+    text = exe[0x800:0x800 + size]
+    seeds = {entry & ~3}
+    for offset in range(0, len(text) - 3, 4):
+        word, = struct.unpack_from('<I', text, offset)
+        if word >> 26 == 3:
+            target = (load + offset) & 0xF0000000 | (word & 0x03FFFFFF) << 2
+            if load <= target < load + len(text):
+                seeds.add(target)
+    return sorted(seeds)
+
+
+def write_disc(path: Path, folder: Path) -> Path:
+    """The disc as the engine reads it, a sheet and its images, from whatever the player gave (an EBOOT is inflated, a CHD decoded)."""
+    from . import psx_disc, psx_pack
+    if psx_disc.disc_count(path) > 1:
+        raise ConversionError('PSXRecomp: a game of several discs is not read by this core yet.')
+    entries, sheets = psx_pack.entries(path)
+    if not sheets[0].endswith('.cue'):
+        raise ConversionError('PSXRecomp: a CloneCD image is not read by this core yet; a CUE/BIN, CHD or EBOOT is.')
+    folder.mkdir(parents=True, exist_ok=True)
+    disc = psx_disc.open_disc(path, 0)
+    try:
+        sources = iter(disc.sources)
+        for entry in entries:
+            target = folder / entry.name
+            if entry.kind == 'text':
+                target.write_bytes(entry.text)
+                continue
+            source = next(sources) if entry.name.endswith('.bin') else None
+            if target.is_file() and target.stat().st_size == entry.size:
+                continue
+            part = target.with_suffix('.part')
+            with open(part, 'wb') as out:
+                if entry.kind == 'raw':
+                    with open(entry.path, 'rb') as held:
+                        held.seek(entry.offset)
+                        left = entry.size
+                        while left:
+                            block = held.read(min(COPY, left))
+                            if not block:
+                                raise ConversionError(f'{entry.path.name} is cut short.')
+                            out.write(block)
+                            left -= len(block)
+                else:
+                    for at in range(0, entry.size, COPY):
+                        out.write(source.read(at, min(COPY, entry.size - at)))
+            os.replace(part, target)
+    finally:
+        disc.close()
+    return folder / sheets[0]
+
+
+def translated(said: str, sources) -> dict:
+    """How many functions the translator made, and how many of them it left as a stop: an address it could not translate strictly (most are
+    data that looked like a function). A game that reaches one of those stops there, so the count is kept in the report."""
+    import re
+    functions = max((int(number) for number in re.findall(r'Generated (\d+) functions', said)), default=None)
+    stops = sum(len(re.findall(r'\{\s*psx_unknown_dispatch\(cpu, 0x', source.read_text(encoding='utf-8', errors='replace'))) for source in sources)
+    return {'functions': functions, 'functions_left_as_a_stop': stops}
+
+
+def boot_program(path: Path) -> tuple[str, bytes]:
+    """(the name SYSTEM.CNF gives, the boot program's bytes)."""
+    from . import psx_disc
+    disc = psx_disc.open_disc(path, 0)
+    try:
+        iso = psx_disc.Iso9660(disc)
+        config = iso.find('SYSTEM.CNF')
+        boot = psx_disc.boot_path(psx_disc.parse_system_cnf(iso.read(config))) if config else None
+        program = iso.find(boot) if boot else None
+        if program is None:
+            raise ConversionError('PSXRecomp: the disc names no boot program.')
+        return boot.rsplit('\\', 1)[-1], iso.read(program)
+    finally:
+        disc.close()
+
+
+def game_config(project: Path, item, title: str, boot: str, exe: bytes, sheet: Path, profile: Path) -> str:
+    """The engine's description of the game: what the disc says and nothing written for one title. Every path is whole: the translator looks
+    for the root of a git checkout above a relative one."""
+    entry, = struct.unpack_from('<I', exe, 0x10)
+    load, size = struct.unpack_from('<2I', exe, 0x18)
+    stack = struct.unpack_from('<I', exe, 0x30)[0] or 0x801FFFF0
+
+    def text(value) -> str:
+        return json.dumps(value.as_posix() if isinstance(value, Path) else value, ensure_ascii=True)
+    return '\n'.join((
+        '[game]', f'name = {text("".join(c for c in title if c.isascii() and (c.isalnum() or c == " ")).strip() or "Game")}',
+        f'id = {text(item.serial or boot)}', 'players = 2',
+        f'exe = {text(project / boot)}', f'disc = {text(sheet)}', f'load_address = "0x{load:08X}"', f'entry_pc = "0x{entry:08X}"',
+        f'text_size = "0x{size:08X}"', f'stack_base = "0x{stack:08X}"', '',
+        '[recompiler]', f'seeds = {text(project / "seeds.txt")}', f'out_dir = {text(project / "generated")}', 'strict = true',
+        f'bios_config = {text(profile)}', '',
+        # The BIOS's introduction is skipped (`bios_hle`): with the SCPH-5501 the engine stops in the BIOS's own shell, before the game.
+        '[runtime]', f'window_title = {text(EXE)}', f'memcard_dir = {text(project / "cards")}', 'overlay_cache = true', 'bios_hle = true', '',
+        '[video]', 'renderer = "software"', 'aspect_ratio = "4:3"', '', '[controller]', 'default_mode = "digital"', ''))
+
+
+def project_cmake(engine: Path, project: Path, boot: str, sdl: Path, bios: Path, stems: list[str], shell: bool) -> str:
+    from .platforms import sdl_library
+    windows = ('mingw32', (sdl / 'lib' / 'libSDL2main.a').as_posix(), (sdl / sdl_library()).as_posix(), 'm', 'kernel32', 'user32', 'gdi32', 'winmm',
+               'imm32', 'ole32', 'oleaut32', 'version', 'uuid', 'advapi32', 'setupapi', 'shell32', 'dinput8')
+    names = ' '.join(f'{old}={new}' for old, new in psxr_engine.SDL2_NAMES.items())
+    return '\n'.join((
+        'cmake_minimum_required(VERSION 3.24)', f'project({EXE} LANGUAGES C CXX)', 'set(CMAKE_C_STANDARD 11)', 'set(CMAKE_CXX_STANDARD 17)',
+        *(f'set({name} {value} CACHE {kind} "" FORCE)' for name, value, kind in (
+            ('PSX_REWIND', 'OFF', 'BOOL'), ('PSX_NETPLAY', 'OFF', 'BOOL'), ('PSX_RECOMP_UI', 'OFF', 'BOOL'), ('PSX_ENABLE_VULKAN', 'OFF', 'BOOL'),
+            ('PSX_SDL_BACKEND', 'SDL2', 'STRING'), ('PSX_SHELLWIN_INTERP', 'ON' if shell else 'OFF', 'BOOL'),
+            ('PSXRECOMP_BIOS_STEMS', f'"{";".join(stems)}"', 'STRING'), ('PSXRECOMP_BIOS_GENERATED_DIR', f'"{bios.as_posix()}"', 'PATH'),
+            ('SDL2_INCLUDE_DIRS', f'"{(sdl / "include" / "SDL2").as_posix()}"', 'STRING'), ('SDL2_LIBRARIES', f'"{";".join(windows)}"', 'STRING'))),
+        f'set(PSXRECOMP_ROOT "{engine.as_posix()}")', f'file(GLOB rr_game "{(project / "generated").as_posix()}/{boot}_full_*.c")',
+        'include("${PSXRECOMP_ROOT}/runtime/runtime.cmake")',
+        f'psxrecomp_add_runtime_target({TARGET}', '    GAME_GENERATED_FULL_C ${rr_game}',
+        f'    GAME_GENERATED_DISPATCH_C "{(project / "generated").as_posix()}/{boot}_dispatch.c"', '    DEBUG_PORT 4601',
+        f'    WINDOW_TITLE "{EXE}"', f'    DEFAULT_GAME_CONFIG_PATH "{(project / "game.toml").as_posix()}"', f'    EXE_NAME "{EXE}"',
+        '    PRELOADED_MODS_DIR NONE', '    TCP_DEBUG_RELEASE DIAG_RINGS_RELEASE)',
+        f'set_property(SOURCE "${{PSXRECOMP_ROOT}}/runtime/src/gpu_gl_renderer.c" APPEND PROPERTY COMPILE_DEFINITIONS {names})', ''))
+
+
+class Link:
+    """The engine's loopback debug server, one request per connection: how a hidden run is given its input and asked for its counts."""
+
+    def __init__(self, process, port: int, patience: float = 60):
+        self.process, self.port, self.count, end = process, port, 0, time.monotonic() + patience
+        while True:
+            try:
+                socket.create_connection(('127.0.0.1', port), 5).close()
+                return
+            except OSError:
+                if process.poll() is not None or time.monotonic() > end:
+                    raise ConversionError(f'PSXRecomp: the game stopped before its first frame (exit {process.poll()}).') from None
+                time.sleep(0.02)
+
+    def ask(self, command: str, **fields) -> dict:
+        self.count += 1
+        data = b''
+        try:
+            with socket.create_connection(('127.0.0.1', self.port), 60) as sock:
+                sock.sendall((json.dumps({'id': self.count, 'cmd': command, **fields}, separators=(',', ':')) + '\n').encode('utf-8'))
+                while not data.endswith(b'\n'):
+                    part = sock.recv(1 << 20)
+                    if not part:
+                        break
+                    data += part
+        except OSError as error:
+            if command == 'quit':
+                return {}
+            raise ConversionError(f'PSXRecomp: the game stopped during its route (exit {self.process.poll()}; {error}).') from None
+        return json.loads(data) if data.strip() else {}
+
+
+def free_port() -> int:
+    with socket.socket() as sock:
+        sock.bind(('127.0.0.1', 0))
+        return sock.getsockname()[1]
+
+
+def run_route(executable: Path, project: Path, bios: Path, folder: Path, frames: int, script: str, skipped: int, *, every: int = 0,
+              environment: dict | None = None) -> dict:
+    """One hidden, silent, unhurried run of `frames` frames: its counts, its pictures every `every` frames (as close as the asking falls: the
+    run does not wait), its sound. `environment`: the engine's own switches for this run."""
+    folder.mkdir(parents=True, exist_ok=True)
+    port = free_port()
+    environment = {**os.environ, **QUIET, 'PSX_HEADLESS': '1', 'PSX_DEBUG_SERVER': '1', 'PSX_INTERNAL_RESOLUTION': INTERNAL_RESOLUTION,
+                   **(environment or {})}
+    first, segments = route_segments(script, frames, skipped)
+    if len(segments) >= STEP_LIMIT:
+        raise ConversionError('PSXRecomp: the route has more presses than the engine takes.')
+    hidden = subprocess.CREATE_NO_WINDOW | subprocess.BELOW_NORMAL_PRIORITY_CLASS if os.name == 'nt' else 0
+    started = time.monotonic()
+    pictures = []
+    with open(folder / 'run.log', 'wb') as log:
+        process = subprocess.Popen([str(executable), '--no-launcher', '--headless', '--game', str(project / 'game.toml'), '--bios', str(bios),
+                                    '--renderer', 'software', '--debug-port', str(port)], cwd=folder, env=environment, stdout=log, stderr=log,
+                                   creationflags=hidden)
+        try:
+            link = Link(process, port)
+            for held, word in segments:
+                answer = link.ask('input_route_append', frames=held, buttons=word)
+                if not answer.get('ok'):
+                    raise ConversionError(f'PSXRecomp: the route was refused ({answer.get("err") or answer}).')
+            if segments:
+                link.ask('input_route_start', at_frame=first)
+            following = every or frames + 1
+            while (now := int(link.ask('frame').get('frame', 0))) < frames:
+                if now >= following:
+                    target = folder / f'frame-{now:06d}.png'
+                    if link.ask('screenshot', path=target.resolve().as_posix()).get('ok'):
+                        pictures.append(now)
+                    following = now - now % every + every
+                if time.monotonic() - started > 60 + frames:        # a frame a second: far below any machine this runs on
+                    raise ConversionError(f'PSXRecomp: the route did not end (frame {now} of {frames}).')
+                time.sleep(0.02)
+            sound = link.ask('audio_wav', path=(folder / 'sound.wav').resolve().as_posix(), tap=0)
+            link.ask('quit')
+            process.wait(60)
+        finally:
+            if process.poll() is None:
+                process.kill()
+                process.wait(10)
+    report = json.loads((folder / 'psx_last_run_report.json').read_text(encoding='utf-8'))
+    share = report['native_share']
+    places = report.get('interp_detail', {}).get('per_address', {}).get('by_place', {})
+    return {'frames': int(report['frame']), 'native_entries': share['native_instructions'], 'interpreted_opcodes': share['interpreted_instructions'],
+            'interpreter_percent': round(share['interpreted_percent'], 4), 'interpreted_dispatches_by_place': {k: v.get('hits') for k, v in places.items()},
+            'pictures': pictures, 'sound_samples': int(sound.get('frames') or 0), 'seconds': round(time.monotonic() - started, 2)}
+
+
+def trial(path: Path, *, title=None, psx_bios=None, frames: int = 3600, scan_level=None, every: int = 0, emit=print) -> dict:
+    """The disc translated, built and played on this core. Returns the report, also written as `psxr-report.json` in the work folder."""
+    from . import psx as psx_input
+    from .conversion_common import resolve_scan_level, write_if_changed
+    from .core import run, toolchain
+    from .library import entry_lock
+    from .paths import ROOT
+    from .platforms import build_executable, build_jobs, sdl_install
+    from .psx_conversion import BOOT_FRAMES, routes
+    if os.name != 'nt':
+        raise ConversionError('PSXRecomp is built on Windows only for now.')
+    began = time.perf_counter()
+    item = psx_input.read_input(Path(path))
+    title = title or item.title
+    video_mode = psx_input.video_mode(item.path)
+    bios = psx_input.bios_for(item, psx_bios)
+    name = psxr_engine.bios_profile(bios)
+    engine, tools = psxr_engine.tools(emit)
+    code = psxr_engine.bios_code(engine, tools, bios, emit)
+    project = ROOT / '.build' / 'psxr' / item.sha256[:12]
+    timings, phase = {}, time.perf_counter()
+
+    def lap(label):
+        nonlocal phase
+        now = time.perf_counter()
+        timings[label] = round(now - phase, 3)
+        phase = now
+    with entry_lock(project, timeout=3600):
+        sheet = write_disc(item.path, project / 'disc')
+        boot, exe = boot_program(item.path)
+        write_if_changed(project / boot, exe)
+        seeds = jal_seeds(exe)
+        write_if_changed(project / 'seeds.txt', ''.join(f'0x{seed:08X}\n' for seed in seeds).encode('ascii'))
+        config = game_config(project, item, title, boot, exe, sheet, engine / 'bios' / f'{name}.toml')
+        write_if_changed(project / 'game.toml', config.encode('utf-8'))
+        lap('disc')
+        emit(f'PlayStation (PSXRecomp): translating {boot} to C ({len(seeds)} starting points, none written by hand).')
+        shutil.rmtree(project / 'generated', ignore_errors=True)
+        log = project / 'build.log'
+        log.unlink(missing_ok=True)
+        said = run([psxr_engine.tool(tools, 'psxrecomp-game'), '--config', project / 'game.toml'], cwd=engine, log=log, timeout=1200)
+        sources = sorted((project / 'generated').glob(f'{boot}_full_*.c'))
+        generated = {'files': len(sources), 'bytes': sum(source.stat().st_size for source in sources), **translated(said, sources)}
+        lap('translation')
+        stems = [psxr_engine.OPEN_BIOS] + ([name] if name != psxr_engine.OPEN_BIOS else [])
+        cmake, generator = toolchain()
+        text = project_cmake(engine, project, boot, sdl_install(), code, stems, name != psxr_engine.OPEN_BIOS)
+        write_if_changed(project / 'CMakeLists.txt', text.encode('utf-8'))
+        build = project / 'build'
+        emit(f'PlayStation (PSXRecomp): building the game ({generated["bytes"] >> 20} MB of C, most of it switched off).')
+        run([cmake, '-S', project, '-B', build, '-G', generator, *psxr_engine.cmake_values(psxr_engine.cache())], log=log, timeout=1200)
+        psxr_engine.check_link_inputs(build / 'build.ninja')
+        run([cmake, '--build', build, '--target', TARGET, '--parallel', build_jobs()], log=log, timeout=7200)
+        executable = build_executable(build, EXE)
+        lap('build')
+        skipped = SKIPPED_INTRODUCTION[video_mode]
+        rows = []
+        image = bios.path if bios else engine / 'bios' / 'openbios.bin'
+        for label, count, script in routes(item.sha256, frames=max(BOOT_FRAMES + 600, min(int(frames or 3600), 20000)), level=resolve_scan_level(scan_level)):
+            emit(f'PlayStation (PSXRecomp): route {label} ({count - skipped} frames), hidden.')
+            folder = project / 'routes' / label
+            shutil.rmtree(folder, ignore_errors=True)
+            rows.append({'name': label, 'route_frames': count, **run_route(executable, project, image, folder, count - skipped, script, skipped, every=every)})
+        lap('routes')
+    report = {
+        'tool': 'Retro-Recomp', 'system': 'psx', 'core': 'psxrecomp', 'engine_revision': psxr_engine.PSXRECOMP_REV, 'title': title,
+        'serial': item.serial, 'identity': item.sha256, 'bios': bios.metadata() if bios else {'model': 'OpenBIOS', 'free': True}, 'video_mode': video_mode,
+        'boot_program': {'name': boot, 'bytes': len(exe), 'starting_points': len(seeds)}, 'translation': generated,
+        'executable': str(executable), 'executable_bytes': executable.stat().st_size, 'final_checks': rows,
+        'counter_unit': 'retired instructions', 'phases_seconds': timings, 'wall_seconds': round(time.perf_counter() - began, 1),
+        'compared_with_a_reference': False, 'cpu_fidelity_validated': False, 'hardware_fidelity': 'not measured', 'full_game_validated': False,
+        'latency_ms': None, 'bios_introduction': f'skipped ({skipped} frames)', 'published': False}
+    (project / 'psxr-report.json').write_text(json.dumps(report, indent=1), encoding='utf-8')
+    for row in rows:
+        emit(f'PlayStation (PSXRecomp): {row["name"]}: {row["native_entries"]:,} native instructions, {row["interpreted_opcodes"]:,} interpreted '
+             f'({row["interpreter_percent"]} %), counted.')
+    return {**report, 'report': str(project / 'psxr-report.json')}
+
+
+def convert(path, *, title=None, psx_bios=None, frames=3600, scan_level=None, emit=print, **unused) -> Path:
+    """The batch's converter for this core: measures, publishes nothing (NOT_PLAYABLE)."""
+    done = trial(Path(path), title=title, psx_bios=psx_bios, frames=frames, scan_level=scan_level, emit=emit)
+    raise ConversionError(NOT_PLAYABLE.format(report=done['report']))

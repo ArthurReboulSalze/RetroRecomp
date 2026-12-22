@@ -62,6 +62,7 @@ NOT_COMPILED = {
     ('atarist', 'segagenesisrecomp'): 'the generator\'s 68000 decoder runs at conversion time; the bodies are Hatari\'s handlers',
     ('cdi', 'm68k-recomp-core-scc68070'): 'four rules of the search for code, written again in the converter (licenses/m68k-recomp-core-scc68070.md)',
     ('atarist', 'm68k-recomp-core'): 'the generator\'s 68000 decoder runs at conversion time; the bodies are Hatari\'s handlers',
+    ('psx', 'psxrecomp'): 'the second core, in development: no game of it is published, and it is never in a Beetle PSX game (licenses/psxrecomp.md)',
 }
 
 

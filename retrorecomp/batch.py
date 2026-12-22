@@ -730,12 +730,12 @@ class _Conversion:
     def convert_with(self, arguments):
         # A core choice is part of the request and the identity, never a converter argument: the converter is told its
         # core's mode through `backend` (machine_cores.resolve).
-        from .machine_cores import option_names as core_options
+        from .machine_cores import converter as core_converter, option_names as core_options
         from .format_routing import prepared_input
         item = self.item
         arguments = {key: value for key, value in arguments.items() if key not in core_options()}
         with prepared_input(self.system, item.path, self.convert_emit) as source:
-            return self.system.convert(source, title=item.title, output=self.reports, cover=item.cover,
+            return core_converter(self.core, self.system)(source, title=item.title, output=self.reports, cover=item.cover,
                 emit=self.convert_emit, **({'variant': item.variant} if item.variant else {}), **arguments)
 
     def convert(self):
