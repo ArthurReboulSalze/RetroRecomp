@@ -34,7 +34,8 @@ class AmigaProfile(SystemProfile):
     notice_files = ('licenses/vamiga.md',)
     name = 'Commodore Amiga'
     # .lzh is the same archive format under its other name (the LHA tools write both).
-    extensions = ('.lha', '.lzh')
+    # .hdf: a hard-disk image holding one install (one OFS volume, retrorecomp/amiga_hdf.py), told from an archive by its bytes.
+    extensions = ('.lha', '.lzh', '.hdf')
     export_folder = 'Amiga'
     video_modes = ('native',)
     status = 'supported'

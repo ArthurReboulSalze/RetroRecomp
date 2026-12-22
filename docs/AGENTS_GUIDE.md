@@ -68,14 +68,15 @@ that converts a real game needs the player's own ROM, outside the repository.
   may show covers as they appear in the app (Arthur, 20 November 2026); do not
   flag them.
 - **Every file has a declared role** (host, build or game) and its owners in
-  `retrorecomp/stamp_inputs.py`; stamps hash those explicit lists, never what
-  is on disk. A new file under `native/`, `assets/`, `profiles/` or
+  `retrorecomp/stamp_inputs.py`, or in `retrorecomp/machine_inputs/inputs_<machine>.py` when one machine owns it
+  alone; stamps hash those explicit lists, never what is on disk. A new file under `native/`, `assets/`, `profiles/` or
   `licenses/`, or a new converter module, is added there (with its owners, or
   declared out of the stamps) when it is created (a licence page a game embeds is
   declared on its machine's profile instead, `notice_files`: `retrorecomp/notices.py`), or
   `tests/test_stamp_inputs.py` fails. Editing a host or game file moves the
   stamps of the consoles that own it and affects existing exports: say so in
-  the change notes ([UPGRADES.md](UPGRADES.md)).
+  the change notes: one file per change in [upgrades/](upgrades/README.md) (`python -B tools/upgrade_notes.py --new "Title (version)"`),
+  joined into [UPGRADES.md](UPGRADES.md) at release.
   A module that only decides, schedules, locates or records (freshness, batch, scan levels, paths) is a **judge**:
   in no stamp (`JUDGE_MODULES`); to overturn its earlier verdicts, raise `freshness.JUDGE_REVISION`. Owners follow
   the builds and imports: `tests/test_stamp_isolation.py` fails when one machine's change would move another's stamp.
@@ -83,8 +84,9 @@ that converts a real game needs the player's own ROM, outside the repository.
   catalogue (`assets/*-catalogue.json`) is in no stamp, each game hashes the record of its own set (`catalogue_record.py`, `SLICED_FILES`); and a family of boards can be cut into
   units (`stamp_units.py`), so that a new board moves its own sets only.
 - **The public file list is explicit.** A file ships only if it is in
-  `PUBLIC_FILES` in `tools/prepare_publication.py` and, for `docs/`, is
-  un-ignored in `.gitignore`. Check with `prepare_publication.py --tracked`.
+  `tools/public-files.txt` (one path per line, sorted; `prepare_publication.py --sort` puts it in order) and, for `docs/`,
+  is un-ignored in `.gitignore`. Check with `prepare_publication.py --tracked`. One exception: a change note,
+  `docs/upgrades/<year>-<month>-<day>-<title>.md`, is public by its name alone, because its text goes into a public page.
   Private notes, site and service tools, secrets and the user's ROM library
   stay out.
 - **Five measures stay separate** everywhere (code, reports, interface,
@@ -113,7 +115,8 @@ that converts a real game needs the player's own ROM, outside the repository.
   hooks fails `tests/test_reading_revision.py` until `queue_state.READING_REVISION` is raised (the same file can now give another answer) or the pins
   are written again (it cannot): `python -B -m tests.test_reading_revision --write`.
 - Text files are LF (`.gitattributes`). A user-visible string is translated in
-  the eight interface languages; characters must exist in the font subsets
+  the eight interface languages (English and French in `retrorecomp/interface_strings/strings_<area>.py`, the six others in
+  `assets/locales/*.json`, sorted by key: `python -B tools/build_languages.py --sort`); characters must exist in the font subsets
   (`tests/test_languages.py` checks this).
 - **A test run never writes the real `Export/datas`.** `paths.data_directory()` gives a unittest, pytest, `tests/` script,
   or self-test process a scratch folder (and `RETRO_RECOMP_DATA_DIR` redirects any tool);

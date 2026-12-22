@@ -359,8 +359,11 @@ filename; a running game is replaced after it exits. Converter observations and
 settings stay outside the public repository.
 If conversion reports were deleted, generated EXEs can recover their ownership
 from the runtime's brand and unique embedded ROM SHA256. Regeneration keeps the
-plain game filename and removes owned duplicates; unrelated files and other
-ROM revisions are preserved.
+plain game filename and removes the duplicates the converter named itself
+(`Title (2).exe`); unrelated files and other ROM revisions are preserved. Any
+other EXE of the same ROM (`Title - Copy.exe`) is the player's copy: it stays,
+unless he answers « Remove » to the window's question before the conversion
+(`retrorecomp/player_copies.py`).
 
 ## Responsibilities
 
@@ -382,7 +385,7 @@ the dependency itself is unchanged. See [game-state format and limits](GAME_STAT
 
 | Area | Files |
 | --- | --- |
-| Desktop/CLI | `RetroRecomp.py`, `gui/` and `retrorecomp/ui_bridge*.py` (the window, below), `retrorecomp/i18n.py` |
+| Desktop/CLI | `RetroRecomp.py`, `gui/` and `retrorecomp/ui_bridge*.py` (the window, below), `retrorecomp/i18n.py` and its strings (`retrorecomp/interface_strings/`) |
 | Machine profiles | `retrorecomp/systems/__init__.py`, `retrorecomp/systems/master_system.py` |
 | Conversion and CPU adaptations | `retrorecomp/core.py`, `retrorecomp/cpu.py`, `native/banked_*` |
 | Learning and file identity | `retrorecomp/library.py`, `native/learning.c`, `native/manifest.inc` |
