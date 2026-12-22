@@ -1,4 +1,5 @@
 """Stamps hash explicit lists and normalised text, never what happens to be on disk (docs/STANDARDS.md rule 5)."""
+import importlib
 import json
 import subprocess
 import sys
@@ -9,7 +10,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from retrorecomp import compilation_inputs as inputs
-from retrorecomp import stamp_inputs
+from retrorecomp import machine_inputs, stamp_inputs
 from retrorecomp.paths import ASSETS
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -59,6 +60,24 @@ class WorkTree:
 
 
 class ManifestTests(unittest.TestCase):
+    def test_each_machine_lists_what_it_owns_alone_in_its_own_file(self):
+        from retrorecomp.systems import system_ids
+        self.assertEqual(sorted(machine_inputs.MACHINES), sorted(system_ids()),
+                         'a registered machine has its retrorecomp/machine_inputs/inputs_<machine>.py and its place in MACHINES')
+        folder = Path(machine_inputs.__file__).parent
+        self.assertEqual({path.stem for path in folder.glob('*.py')}, {'__init__', *machine_inputs.MODULES})
+        # A group of one machine in the shared table would be a second place that says what it owns.
+        alone = [key for key in stamp_inputs.SHARED_INPUTS if isinstance(key, tuple) and not any(':' in owner for owner in key)
+                 and len({owner.partition('/')[0] for owner in key}) == 1]
+        self.assertEqual(alone, [], 'move it to the machine\'s own file')
+        self.assertLessEqual({'machine_inputs', *machine_inputs.MODULES}, stamp_inputs.INTERFACE_MODULES)
+
+    def test_a_machine_file_that_names_another_owner_is_refused(self):
+        module = importlib.import_module('retrorecomp.machine_inputs.inputs_md')
+        for owners in (('md', 's32x'), ('nes',), ('konami/base',), ()):
+            with self.subTest(owners), patch.object(module, 'INPUTS', {owners: ('native/planar_rows.h',)}), self.assertRaises(ValueError):
+                machine_inputs.entries()
+
     def test_every_tracked_input_is_listed_or_declared_out(self):
         tracked = tracked_files()
         if tracked is None:
@@ -68,7 +87,8 @@ class ManifestTests(unittest.TestCase):
                  if name.startswith(('native/', 'assets/', 'profiles/', 'licenses/'))
                  and name not in listed and name not in stamp_inputs.SLICED_FILES
                  and not name.startswith(stamp_inputs.NOT_INPUTS)]
-        self.assertEqual(stray, [], 'add each file to INPUTS (with its owners) or to NOT_INPUTS in retrorecomp/stamp_inputs.py')
+        self.assertEqual(stray, [], 'add each file to its machine\'s retrorecomp/machine_inputs/inputs_<machine>.py, to SHARED_INPUTS '
+                                    '(retrorecomp/stamp_inputs.py) when several machines own it, or to NOT_INPUTS (stamp_exclusions.py)')
         # A sliced file (an arcade catalogue) is in no machine's stamp: each game hashes its own set's record instead.
         self.assertFalse(listed & stamp_inputs.SLICED_FILES)
         self.assertFalse(stamp_inputs.SLICED_FILES & set(stamp_inputs.NOT_INPUTS))
@@ -77,7 +97,8 @@ class ManifestTests(unittest.TestCase):
                    and name != 'retrorecomp/__init__.py']
         unhashed = stamp_inputs.INTERFACE_MODULES | stamp_inputs.JUDGE_MODULES
         unlisted = [name for name in modules if name not in listed and name.rsplit('.', 1)[-1] not in unhashed]
-        self.assertEqual(unlisted, [], 'add each module to INPUTS, INTERFACE_MODULES or JUDGE_MODULES in retrorecomp/stamp_inputs.py')
+        self.assertEqual(unlisted, [], 'add each module to its machine\'s retrorecomp/machine_inputs/inputs_<machine>.py, or to SHARED_INPUTS, '
+                                       'INTERFACE_MODULES or JUDGE_MODULES in retrorecomp/stamp_inputs.py')
         # The complete public list is embedded in no game: each game embeds its own components' notices (test_game_notices.py).
         self.assertNotIn('THIRD_PARTY_NOTICES.md', listed)
         for name in listed:

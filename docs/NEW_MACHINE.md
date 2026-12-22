@@ -110,7 +110,7 @@ The registration steps below have the detail; this is the list a reviewer ticks 
 - [ ] Host adapter on the kit, or its own loop calling the kit, with its quick-state family (registration 6).
 - [ ] Report through `report_schema.write_report`, its shape in `_SHAPES`; the fallback counted per CPU and per device, in
   one unit, never added across CPUs (registration 7).
-- [ ] Its own group in `stamp_inputs.INPUTS`, the shared groups it reuses in `stamp_groups` (registration 8). Measure the
+- [ ] Its own files in `retrorecomp/machine_inputs/inputs_<id>.py` (and the id in its `MACHINES`), the shared groups it reuses in `stamp_groups` (registration 8). Measure the
   stamps of every other machine before and after (`compilation_inputs.role_stamps`): they must not move, or the move is
   declared in a change note ([upgrades/](upgrades/README.md)).
 - [ ] Licence pages in `licenses/`, declared in the profile's `notice_files`, a row in `THIRD_PARTY_NOTICES.md`, the
@@ -449,7 +449,7 @@ to `path_profiles.SHARED_SYSTEMS`, and change every prose sentence (`status_lint
    moves only its stamp, so the old exports are reconverted or rediscovered, and nothing is claimed upgradable. Do not
    add `LEGACY_GAME_STAMPS` entries for an experimental machine; list its own files under its own owner group; its licence
    pages are declared on its profile (`notice_files`), which makes them its own host inputs. A shared module (`m68000.py`, the kit) moves every machine that owns it.
-2. *Stamps.* The manifest (`stamp_inputs.INPUTS`) is explicit: an unlisted file is ignored, a listed missing one is an error, so
+2. *Stamps.* The manifest (`stamp_inputs.INPUTS`: the shared groups, and each machine's own file of `machine_inputs/`) is explicit: an unlisted file is ignored, a listed missing one is an error, so
    a work-in-progress file never moves a stamp by accident, and `tests/test_stamp_inputs.py` fails for a tracked file nobody
    listed.
 3. *Shared paths.* A qualified path is qualified for one engine revision (the `core` field of its schema 3 section, the
@@ -514,12 +514,12 @@ writer's marker key and `final_checks` rows. Add the shape to `report_schema._SH
 must equal the profile, the registry test checks). Nothing is derived from another measure: native code, CPU fidelity, hardware
 fidelity, gameplay and latency stay five objects. Gate: G2.
 
-**8. Fingerprints.** `stamp_inputs.INPUTS`: one group for the machine's own modules, native files and data (its licence pages come from its profile's `notice_files`; the
+**8. Fingerprints.** `retrorecomp/machine_inputs/inputs_<id>.py`, and the id in `MACHINES` beside it: one group for the machine's own modules, native files and data (its licence pages come from its profile's `notice_files`; the
 only edit; an unlisted file is ignored, a listed missing one is an error, and `tests/test_stamp_inputs.py` fails for a tracked
 file nobody listed). Its profile module, its host adapter, the 68000 / 16-bit-host / host-kit families and the shell every
 machine links come from the profile. The shared groups it reuses (`megadrive_codegen`, `neogeo_codegen`, `conversion_gates`,
 `megadrive_z80`, `neogeo_build`, `neogeo_native`, `md_prefetch`, `guns16`, `z80_main`) are named in `stamp_groups`; a new file several
-machines will share is a new `shares:<group>` key. `HOST_NATIVE` and `NOT_INPUTS` only for a file that is host-side or in no
+machines will share is a new `shares:<group>` key of `stamp_inputs.SHARED_INPUTS`. `HOST_NATIVE` and `NOT_INPUTS` only for a file that is host-side or in no
 stamp. Roles: host (player shell), build (toolchain), game (everything else, the safe default). Text types are listed in
 `TEXT_SUFFIXES`.
 
@@ -616,7 +616,7 @@ cores but the Master System and the Game Gear (« RR-Banked » and « Functions 
    `upstreams` (keys of the machine's entries in `upstreams.py`).
 2. **Give it its files**: a core that is a mode of the machine's own build names the converter's `backend` value it runs
    with (`Core.backend`, every core of that machine then names one) and may own no file; otherwise every file only the new core uses is owned by `stamp_inputs.unit_owner(machine, core)`
-   (`'psx/<core>'`) in `stamp_inputs.INPUTS`. The primary core is the whole machine (unit `''`, the stamps it had before):
+   (`'psx/<core>'`) in the machine's `machine_inputs/inputs_<machine>.py`. The primary core is the whole machine (unit `''`, the stamps it had before):
    declaring cores moves none of its games, and an edit of the new core's files moves the new core only. A file the machine
    owns is in every core's stamps. A machine is cut by its sets (`stamp_units.UNITS`) or by its cores, never both.
 3. **Let the converter choose**: the request carries `<machine>_core` only for a core that is not the primary
@@ -651,7 +651,7 @@ names machines. The first rows stay on purpose; the others have a remedy if they
 | Place | Why it stays, or the remedy |
 |---|---|
 | `systems/registry.py`: one import, one name (2 places) | On purpose: the explicit registration list, an interface module that no stamp hashes |
-| `stamp_inputs.INPUTS`: the group of the machine's own files (1 place) | On purpose: the manifest is explicit (STANDARDS rule 5); everything the profile can state is derived |
+| `machine_inputs/inputs_<id>.py`: the machine's own files (1 place) | On purpose: the manifest is explicit (STANDARDS rule 5); everything the profile can state is derived |
 | `upstreams.py`: the machine's upstreams or the reason it has none (1 place) | A recorded decision; it could move onto the profile |
 | Translations: `options_<id>`, `options_<id>_note`, `scan_note_<id>`, one label per firmware, in eight languages (14 places) | Content; a generic scan note would save one key |
 | Documents: README (the sentence that names the newest machines), COMPATIBILITY, QUALIFICATION column, SYSTEM_PROFILES, UPGRADES kit row, CONTROLS, ROADMAP | Prose. The number of machines of the README, the FAQ, the index, the standards and the agents' guide, and the README's table, are written from the registry by `tools/qualification_gauges.py --write` |

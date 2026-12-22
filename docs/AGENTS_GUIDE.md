@@ -68,7 +68,7 @@ that converts a real game needs the player's own ROM, outside the repository.
   may show covers as they appear in the app (Arthur, 20 November 2026); do not
   flag them.
 - **Every file has a declared role** (host, build or game) and its owners in
-  `retrorecomp/stamp_inputs.py`; stamps hash those explicit lists, never what
+  `retrorecomp/stamp_inputs.py`, or in `retrorecomp/machine_inputs/inputs_<machine>.py` when one machine owns it alone; stamps hash those explicit lists, never what
   is on disk. A new file under `native/`, `assets/`, `profiles/` or
   `licenses/`, or a new converter module, is added there (with its owners, or
   declared out of the stamps) when it is created (a licence page a game embeds is

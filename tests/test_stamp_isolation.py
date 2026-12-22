@@ -19,7 +19,7 @@ from pathlib import Path, PurePosixPath
 from unittest.mock import patch
 
 from retrorecomp import compilation_inputs as inputs
-from retrorecomp import stamp_inputs
+from retrorecomp import machine_inputs, stamp_inputs
 from retrorecomp.paths import ASSETS
 from retrorecomp.systems import ALL_PROFILES, SystemProfile, get_profile
 
@@ -375,12 +375,16 @@ class NativeOwnershipTests(unittest.TestCase):
 
     def test_no_owner_key_is_written_twice_in_the_manifest(self):
         # A dict literal keeps the last of two equal keys: the first group would vanish from every stamp without a word.
-        tree = ast.parse(Path(stamp_inputs.__file__).read_text(encoding='utf-8'))
-        call = next(node for node in ast.walk(tree)
-                    if isinstance(node, ast.Call) and getattr(node.func, 'id', '') == '_resolve')
+        def written(module, name):
+            tree = ast.parse(Path(module.__file__).read_text(encoding='utf-8'))
+            return next(node.value.keys for node in tree.body if isinstance(node, ast.Assign) and node.targets[0].id == name)
+
+        found = written(stamp_inputs, 'SHARED_INPUTS')
+        for name in machine_inputs.MODULES:         # each machine's own groups, a file per machine
+            found = [*found, *written(importlib.import_module('retrorecomp.machine_inputs.' + name), 'INPUTS')]
         # Compared by value, not by spelling: a key written another way that names the same owners (a name and its value,
         # (*RR16_FAMILY,) and the literal tuple) replaces the first entry just the same.
-        keys = [eval(compile(ast.Expression(key), 'stamp_inputs', 'eval'), vars(stamp_inputs)) for key in call.args[0].keys]
+        keys = [eval(compile(ast.Expression(key), 'stamp_inputs', 'eval'), vars(stamp_inputs)) for key in found]
         self.assertEqual([key for index, key in enumerate(keys) if key in keys[:index]], [])
 
     def test_the_former_shared_runtime_has_its_real_owners(self):
