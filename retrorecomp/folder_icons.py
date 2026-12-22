@@ -13,15 +13,14 @@ an interface module (stamp_inputs.INTERFACE_MODULES) that no host, build or game
   `gio` answers, `metadata::custom-icon` (stored in the user's profile, never in the folder). Read in the desktops' trackers and
   never run on a real desktop by the authors. Nothing for Xfce.
 * Only the folders Retro-Recomp made: the games folder (the configured one, never a drive's or a share's root itself) and a direct
-  child named like a machine's export folder that holds an export of ours (its settings, its reports, or an executable with the
-  converter's identity record). A link (a junction, a symbolic link) is never followed or written through. A `desktop.ini` or a
+  child named like a machine's export folder that holds an export of ours (its settings or its reports under `datas`). A link (a junction, a symbolic link) is never followed or written through. A `desktop.ini` or a
   `.directory` that is not ours, a folder that was already SYSTEM, a gio icon that is not ours: left as it is, and that folder gets
   nothing. Switching the option off removes ours (the file, the picture, the mark) and nothing else, folder by folder, whatever
   one of them refuses.
 * Linux writes only where the desktop is one we know: `.directory` on KDE, gio's metadata on the GNOME family.
 * One pass at a time (a lock) and every pass checks a generation number before each folder: « off » stops a pass in flight.
-* Never an error for the caller: a folder that cannot be written stops the pass, quietly (`Report.stopped`); the machine
-  pictures follow the player's « online covers » choice (a picture not cached is then simply not drawn)."""
+* Never an error for the caller: a folder that cannot be written is left, quietly (`Report.stopped` keeps the first), the others
+  go on; the machine pictures follow the player's « online covers » choice (a picture not cached is then simply not drawn)."""
 from __future__ import annotations
 
 import hashlib
@@ -45,10 +44,8 @@ DEPTH = 3                       # how far above an executable its machine folder
 _WINDOWS_PICTURE = re.compile(r'folder-[0-9a-f]{8}\.ico')
 _LINUX_PICTURE = re.compile(r'folder-[0-9a-f]{8}\.png')
 _WINDOWS_LINES = ('[.ShellClassInfo]', 'IconResource=datas\\folder-')
-_DIRECTORY_MARK = '# Retro-Recomp folder icon'
 _DIRECTORY_ICON = re.compile(r'Icon=(?:.*[\\/])?datas[\\/]folder-[0-9a-f]{8}\.png')
 GIO_DESKTOPS = frozenset({'gnome', 'unity', 'budgie', 'cinnamon', 'x-cinnamon', 'mate', 'pantheon', 'ubuntu', 'zorin', 'pop'})
-MAX_EXECUTABLES = 20            # how many executables of a folder are looked at for the converter's identity record
 FILE_ATTRIBUTE_HIDDEN, FILE_ATTRIBUTE_SYSTEM = 0x2, 0x4
 
 
@@ -59,13 +56,12 @@ class Report:
     current: list = field(default_factory=list)      # already had ours
     foreign: list = field(default_factory=list)      # has a desktop.ini or .directory that is not ours: left as it is
     removed: list = field(default_factory=list)      # ours taken away
-    failed: list = field(default_factory=list)       # (folder, error) of the folders « off » could not clean: tried again by the next « off »
     waiting: list = field(default_factory=list)      # no picture yet (offline): a later pass
-    stopped: tuple | None = None                     # (folder, the error) of the folder that stopped the pass
+    stopped: tuple | None = None                     # (folder, the error) of the first folder that refused
 
     def summary(self) -> dict:
         return {'marked': len(self.marked), 'current': len(self.current), 'foreign': len(self.foreign),
-                'removed': len(self.removed), 'waiting': len(self.waiting), 'failed': len(self.failed),
+                'removed': len(self.removed), 'waiting': len(self.waiting),
                 'stopped': [str(self.stopped[0]), self.stopped[1]] if self.stopped else None}
 
 
@@ -118,7 +114,7 @@ def to_say(report: Report | None) -> tuple[str, str] | None:
     """(folder, error) of the one log line a pass that stopped deserves, once a process and folder (500 games, one line)."""
     if report is None:
         return None
-    problem = report.stopped or (report.failed[0] if report.failed else None)
+    problem = report.stopped
     if not problem:
         return None
     with _SAID_LOCK:
@@ -160,24 +156,9 @@ def _machine_names() -> dict[str, str]:
 
 
 def _holds_an_export(folder: Path) -> bool:
-    """The folder holds an export of ours: its settings or reports under `datas`, or an executable the converter recognises as its
-    own (its identity record). An emulator's folder that happens to carry a machine's name is none."""
-    if (folder / DATA / 'Retro-Recomp.ini').is_file() or (folder / DATA / 'reports').is_dir():
-        return True
-    try:
-        from . import export_identity
-        looked = 0
-        with os.scandir(folder) as entries:
-            for entry in entries:
-                if entry.is_file() and entry.name.casefold().endswith('.exe'):
-                    looked += 1
-                    if export_identity.read(entry.path) is not None:
-                        return True
-                    if looked >= MAX_EXECUTABLES:
-                        break
-    except OSError:
-        pass
-    return False
+    """The folder holds an export of ours: its settings or its reports under `datas`. An emulator's folder that happens to carry a
+    machine's name is none."""
+    return (folder / DATA / 'Retro-Recomp.ini').is_file() or (folder / DATA / 'reports').is_dir()
 
 
 def machine_folders(root: Path) -> list[tuple[Path, str]]:
@@ -193,11 +174,6 @@ def machine_folders(root: Path) -> list[tuple[Path, str]]:
     except OSError:
         pass
     return found
-
-
-def is_games_folder(root: Path) -> bool:
-    """The games folder: it holds at least one machine's folder."""
-    return root.is_dir() and bool(machine_folders(root))
 
 
 def _same_folder(first: Path, second: Path) -> bool:
@@ -336,6 +312,8 @@ def _write(path: Path, data: bytes) -> None:
 
 
 def _drop_old_pictures(folder: Path, pattern: re.Pattern, keep: str | None) -> None:
+    if os.path.lexists(folder / DATA) and _linked(folder / DATA):      # a `datas` the player moved elsewhere: never cleaned through
+        return
     try:
         for entry in os.scandir(folder / DATA):
             if pattern.fullmatch(entry.name) and entry.name != keep:
@@ -429,20 +407,20 @@ def _directory_lines(folder: Path) -> list[str] | None:
     return None if text is None else text.replace('\r\n', '\n').split('\n')
 
 
-def _directory_ours(lines: list[str] | None) -> tuple[int, int, int] | None:
-    """(the marker's line, the `[Desktop Entry]` line, our `Icon=` line) when the file is ours: our marker, and an `Icon=` of the
-    shape we write in that section. What the player added around them is theirs."""
+def _directory_ours(lines: list[str] | None) -> tuple[int, int] | None:
+    """(the `[Desktop Entry]` line, our `Icon=` line) when the file is ours: an `Icon=` of the shape we write (a picture of ours under
+    a `datas`) in that section. What the player added around it is theirs."""
     if lines is None:
         return None
     stripped = [line.strip() for line in lines]
-    if _DIRECTORY_MARK not in stripped or '[Desktop Entry]' not in stripped:
+    if '[Desktop Entry]' not in stripped:
         return None
     header = stripped.index('[Desktop Entry]')
     for index in range(header + 1, len(stripped)):
         if stripped[index].startswith('['):
             break
         if _DIRECTORY_ICON.fullmatch(stripped[index]):
-            return stripped.index(_DIRECTORY_MARK), header, index
+            return header, index
     return None
 
 
@@ -458,24 +436,23 @@ def _directory_write(folder: Path, name: str) -> bool:
     lines = _directory_lines(folder)
     found = _directory_ours(lines)
     if found is None:
-        _write(folder / '.directory', f'{_DIRECTORY_MARK}\n[Desktop Entry]\n{wanted}\n'.encode('utf-8'))
+        _write(folder / '.directory', f'[Desktop Entry]\n{wanted}\n'.encode('utf-8'))
         return True
-    if lines[found[2]].strip() == wanted:
+    if lines[found[1]].strip() == wanted:
         return False
-    lines[found[2]] = wanted
+    lines[found[1]] = wanted
     _write(folder / '.directory', '\n'.join(lines).encode('utf-8'))
     return True
 
 
 def _directory_remove(folder: Path) -> bool:
-    """Our two lines away (and the section's header when nothing else is in it); the file goes only when nothing else is left."""
+    """Our `Icon=` line away (and the section's header when nothing else is in it); the file goes only when nothing else is left."""
     lines = _directory_lines(folder)
     found = _directory_ours(lines)
     if found is None:
         return False
-    marker, header, icon = found
-    keep = [line for index, line in enumerate(lines) if index not in (marker, icon)]
-    header -= int(marker < header)
+    header, icon = found
+    keep = lines[:icon] + lines[icon + 1:]
     end = next((i for i in range(header + 1, len(keep)) if keep[i].strip().startswith('[')), len(keep))
     if not any(line.strip() for line in keep[header + 1:end]):
         del keep[header:end]
@@ -498,7 +475,7 @@ def _mark_linux(folder: Path, picture: bytes) -> str:
         return 'foreign'
     lines = _directory_lines(folder) if directory == 'ours' else None
     found = _directory_ours(lines)
-    directory_current = (not by_directory) or (found is not None and lines[found[2]].strip() == f'Icon={target}')
+    directory_current = (not by_directory) or (found is not None and lines[found[1]].strip() == f'Icon={target}')
     gio_current = (not by_gio) or value == target.as_uri() or shutil.which('gio') is None
     if target.is_file() and directory_current and gio_current:
         return 'current'
@@ -566,9 +543,9 @@ def _mark_all(targets, *, online: bool, platform: str | None, report: Report, mi
                 break
             try:
                 mark_folder(folder, system, online=online, platform=platform, report=report)
-            except Exception as error:  # noqa: BLE001 - the first folder that cannot be written ends the pass
-                report.stopped = (folder, f'{type(error).__name__}: {error}')
-                break
+            except Exception as error:  # noqa: BLE001 - a folder that cannot be written is left; the others go on
+                report.stopped = report.stopped or (folder, f'{type(error).__name__}: {error}')
+                continue
 
 
 def apply(root: Path, *, online: bool, platform: str | None = None, generation: int | None = None) -> Report:
@@ -578,9 +555,13 @@ def apply(root: Path, *, online: bool, platform: str | None = None, generation: 
     root = Path(root)
     mine = _GENERATION[0] if generation is None else generation
     try:
-        if _protected(root) or _nothing_to_do(_platform(platform)) or not is_games_folder(root):
+        if _protected(root) or _nothing_to_do(_platform(platform)):
             return report
-        targets = machine_folders(root) + ([] if _is_top(root) else [(root, None)])
+        targets = machine_folders(root)
+        if not targets:                                                 # not a games folder
+            return report
+        if not _is_top(root):
+            targets.append((root, None))
         _mark_all(targets, online=online, platform=platform, report=report, mine=mine)
     except Exception as error:  # noqa: BLE001
         report.stopped = (root, f'{type(error).__name__}: {error}')
@@ -610,10 +591,8 @@ def remove(root: Path, *, platform: str | None = None, generation: int | None = 
                 try:
                     if (_unmark_windows(folder) if kind == 'windows' else _unmark_linux(folder)):
                         report.removed.append(folder)
-                except Exception as error:  # noqa: BLE001
-                    report.failed.append((folder, f'{type(error).__name__}: {error}'))
-        if report.failed:
-            report.stopped = report.failed[0]
+                except Exception as error:  # noqa: BLE001 - the next « off » tries it again
+                    report.stopped = report.stopped or (folder, f'{type(error).__name__}: {error}')
     except Exception as error:  # noqa: BLE001
         report.stopped = (root, f'{type(error).__name__}: {error}')
     return report

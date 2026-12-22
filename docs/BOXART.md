@@ -329,7 +329,7 @@ conversion marks the folder it made. Presentation only, like a cover: no stamp m
 
 **Which folders.** The games folder of Options (never a drive's or a share's root itself: its machine folders are marked and « off »
 finds them) and its direct children named like a machine's export folder that hold an export of ours (`datas/Retro-Recomp.ini`,
-`datas/reports`, or an executable with the converter's identity record: an emulator's folder called « Neo Geo » is none). A
+`datas/reports`: an emulator's folder called « Neo Geo » is none; bare executables with no `datas` get theirs at their next conversion). A
 conversion marks only inside that games folder: a one-off `--output` is left alone. A link (a junction, a symbolic link) is never
 followed: a machine folder or a `datas` that is one gets nothing. The player's own folders (`Hacks`) are never touched. A `desktop.ini` or
 a `.directory` that is not ours (or whose section Explorer or Dolphin has changed: it is then the player's file), a folder that was
@@ -338,8 +338,8 @@ the picture, the mark, an empty `datas` we made), folder by folder: one that ref
 again; an « on » pass in flight stops at its next folder, and a games folder changed in Options has the old one cleaned. A conversion
 by the window, a reconversion or the command line marks each folder once, in a worker or after the batch. The machines' pictures follow the
 « online covers » choice (and `--no-online-cover`): a picture not cached and not allowed to be fetched gives no icon for that folder yet.
-A folder that cannot be written stops the pass, quietly, with one English line in the log for that folder; an icon never delays or fails
-a conversion or the window's start.
+A folder that cannot be written is left, quietly, with one English line in the log for it, and the others go on; an icon never delays or
+fails a conversion or the window's start.
 
 **Windows (run on Windows 11, build 26300).** `desktop.ini` with `IconResource=datas\folder-<8 hex>.ico,0`, hidden and system, and the
 folder marked **system** (read-only works too, but a read-only folder cannot be removed by a plain `rmtree`). The path is relative:
@@ -353,7 +353,7 @@ the icon on a share, and a window that is already open may need F5. *Not run:* W
 (these tools are said to skip `desktop.ini`), the owner's NAS, any Explorer window.
 
 **Linux, best effort (read in the desktops' own trackers, never run on a desktop).** Written only where `XDG_CURRENT_DESKTOP` names a
-desktop we know: KDE (Dolphin): `.directory` with `Icon=` (what the player adds to the file stays, « off » removes only our two lines and
+desktop we know: KDE (Dolphin): `.directory` with `Icon=` (what the player adds to the file stays, « off » removes only our `Icon=` line, found by its shape, a picture of ours under a `datas`, and
 the file only when nothing else is in it); the GNOME family (GNOME, Cinnamon, MATE, Budgie, Unity...): gio. Nothing on Xfce, LXQt or
 a server. KDE: the
 path is **absolute**, because relative paths are an open wish, so that icon does not follow a moved folder (the next pass writes it

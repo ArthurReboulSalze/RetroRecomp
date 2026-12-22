@@ -18,7 +18,7 @@ from unittest.mock import Mock, patch
 
 from PIL import Image
 
-from retrorecomp import cli_commands, export_identity, folder_icons
+from retrorecomp import cli_commands, folder_icons
 
 CARTRIDGE = io.BytesIO()
 Image.new('RGBA', (300, 200), (30, 60, 200, 255)).save(CARTRIDGE, format='PNG')
@@ -56,6 +56,14 @@ def link(path: Path, target: Path) -> None:
             raise unittest.SkipTest('no junction here')
     else:
         os.symlink(target, path, target_is_directory=True)
+
+
+def unlink(path: Path) -> None:
+    """Take a link away without touching what it points to: a symbolic link is a file, a junction a folder."""
+    if path.is_symlink():
+        os.unlink(path)
+    elif path.exists():
+        os.rmdir(path)
 
 
 def apply(root, **options):
@@ -172,18 +180,18 @@ class WindowsFiles(Fixture):
         self.assertEqual([path.name for path in report.marked], ['Games'])
         self.assertFalse((self.root / 'Master System' / 'desktop.ini').exists())
 
-    def test_the_pass_stops_quietly_at_the_first_folder_that_cannot_be_written(self):
+    def test_a_folder_that_cannot_be_written_is_left_quietly_and_the_others_still_get_theirs(self):
         real = folder_icons._write
 
         def refuse(path, data):
-            if 'Neo Geo' in str(path):
+            if 'Master System' in str(path):
                 raise PermissionError('read-only share')
             real(path, data)
         with patch.object(folder_icons, '_write', refuse):
             report = apply(self.root, platform='win32')
-        self.assertEqual(report.stopped[0].name, 'Neo Geo')
+        self.assertEqual(report.stopped[0].name, 'Master System')                             # the first refusal is the one reported
         self.assertIn('PermissionError', report.stopped[1])
-        self.assertEqual([path.name for path in report.marked], ['Master System'])         # the games folder is last: it denies nothing
+        self.assertEqual([path.name for path in report.marked], ['Neo Geo', 'Games'])
 
     def test_what_is_not_a_games_folder_gets_nothing(self):
         other = self.base / 'Elsewhere'
@@ -219,7 +227,6 @@ class WindowsFiles(Fixture):
         with patch.object(folder_icons, '_unmark_windows', locked):
             report = folder_icons.remove(self.root, platform='win32')
         self.assertEqual(sorted(path.name for path in report.removed), ['Games', 'Neo Geo'])
-        self.assertEqual([path.name for path, _ in report.failed], ['Master System'])
         self.assertEqual(report.stopped[0].name, 'Master System')
         self.assertEqual([path.name for path in folder_icons.remove(self.root, platform='win32').removed], ['Master System'])
 
@@ -245,8 +252,8 @@ class WindowsFiles(Fixture):
         self.assertTrue((self.root / 'Neo Geo' / 'desktop.ini').exists())
         folder_icons.remove(self.root, platform='win32')
         self.assertEqual(apply(self.root, platform='win32', generation=started).marked, [])
-        self.assertIsNone(after([(self.root / 'Neo Geo' / 'a.exe', 'ng')], preferences=self.preferences, generation=started, platform='win32')
-                          and None)
+        self.assertEqual(after([(self.root / 'Neo Geo' / 'a.exe', 'ng')], preferences=self.preferences, generation=started,
+                               platform='win32').marked, [])
         self.assertFalse((self.root / 'Neo Geo' / 'desktop.ini').exists())
 
     # B4: the SYSTEM mark
@@ -271,7 +278,7 @@ class WindowsFiles(Fixture):
             real(path, add, remove)
         with patch.object(folder_icons, '_attributes', refuse):
             report = folder_icons.remove(self.root, platform='win32')
-        self.assertEqual([path.name for path, _ in report.failed], ['Neo Geo'])
+        self.assertEqual(report.stopped[0].name, 'Neo Geo')
         self.assertTrue((self.root / 'Neo Geo' / 'desktop.ini').exists())                  # the .ini goes last
         self.assertEqual([path.name for path in folder_icons.remove(self.root, platform='win32').removed], ['Neo Geo'])
         self.assertFalse((self.root / 'Neo Geo' / 'desktop.ini').exists())
@@ -285,7 +292,7 @@ class WindowsFiles(Fixture):
         target = elsewhere / 'Mega Drive'
         self.assertTrue((target / 'desktop.ini').exists())
         link(self.root / 'Mega Drive', target)
-        self.addCleanup(lambda: os.rmdir(self.root / 'Mega Drive') if (self.root / 'Mega Drive').exists() else None)
+        self.addCleanup(unlink, self.root / 'Mega Drive')
         before = files(target)
         self.assertEqual(folder_icons.mark_folder(self.root / 'Mega Drive', 'md', online=True, platform='win32'), 'foreign')
         self.assertEqual([path.name for path, _ in folder_icons.machine_folders(self.root)], ['Master System', 'Neo Geo'])
@@ -306,6 +313,18 @@ class WindowsFiles(Fixture):
         apply(self.root, platform='win32')
         self.assertEqual(os.listdir(elsewhere), ['Retro-Recomp.ini'])
         self.assertFalse((self.root / 'Neo Geo' / 'desktop.ini').exists())
+
+    def test_off_never_cleans_through_a_datas_the_player_moved_and_linked_after_on(self):
+        apply(self.root, platform='win32')
+        datas, moved = self.root / 'Neo Geo' / 'datas', self.base / 'Moved'
+        os.rename(datas, moved)
+        link(datas, moved)
+        self.addCleanup(unlink, datas)
+        before = files(moved)
+        self.assertTrue(any(name.endswith('.ico') for name in before))
+        folder_icons.remove(self.root, platform='win32')
+        self.assertEqual(files(moved), before)                                  # the picture is left where it is, not deleted through the link
+        self.assertTrue(datas.exists())                                         # and the link itself stays, the games keep their saves
 
     # B6: two writers
     def test_two_passes_at_once_never_collide_and_a_players_tmp_file_is_never_ours(self):
@@ -363,12 +382,6 @@ class Choice(Fixture):
         self.assertEqual(os.listdir(emulators), ['Neo Geo'])
         self.assertEqual(os.listdir(emulators / 'Neo Geo'), ['NeoRAGEx.exe'])
 
-    def test_an_executable_with_the_converters_identity_record_is_an_export(self):
-        folder = self.base / 'Elsewhere' / 'Neo Geo'
-        folder.mkdir(parents=True)
-        (folder / 'Game.exe').write_bytes(b'MZ' + os.urandom(100) + export_identity.trailer({'schema': 1, 'report': {}}))
-        self.assertEqual([path.name for path, _ in folder_icons.machine_folders(folder.parent)], ['Neo Geo'])
-
     def test_a_one_off_output_folder_is_never_marked(self):
         oneoff = self.base / 'try'
         (oneoff / 'Master System' / 'datas').mkdir(parents=True)
@@ -385,7 +398,7 @@ class Choice(Fixture):
         real = folder_icons._write
 
         def refuse(path, data):
-            if path.parent == self.root or path.parent.parent == self.root and path.parent.name == 'datas' and False:
+            if path.parent == self.root:
                 raise PermissionError('read-only')
             real(path, data)
         with patch.object(folder_icons, '_write', refuse):
@@ -421,8 +434,7 @@ class Choice(Fixture):
         from retrorecomp.paths import export_directory
         games = export_directory() / 'Games'
         with patch.object(folder_icons, 'mark_folder', side_effect=AssertionError('written')), \
-                patch.object(folder_icons, 'machine_folders', lambda root: [(root / 'Master System', 'sms')]), \
-                patch.object(folder_icons, 'is_games_folder', lambda root: True):
+                patch.object(folder_icons, 'machine_folders', lambda root: [(root / 'Master System', 'sms')]):
             self.assertEqual(apply(games).marked, [])
             self.assertEqual(folder_icons.remove(games).removed, [])
             self.assertEqual(after([(games / 'Master System' / 'a.exe', 'sms')], preferences={'output': str(games), 'custom_output': True}).marked, [])
@@ -458,7 +470,7 @@ class LinuxFiles(Fixture):
         picture = self.pictures(folder, '*.png')[0]
         self.assertRegex(picture, r'^folder-[0-9a-f]{8}\.png$')
         self.assertEqual((folder / '.directory').read_text(encoding='utf-8'),
-                         f'# Retro-Recomp folder icon\n[Desktop Entry]\nIcon={folder / "datas" / picture}\n')
+                         f'[Desktop Entry]\nIcon={folder / "datas" / picture}\n')
         sets = [call for call in calls if call[0] == 'set' and str(folder) in call]
         self.assertEqual(sets, [['set', '-t', 'string', '--', str(folder), 'metadata::custom-icon',
                                  (folder / 'datas' / picture).as_uri()]])
@@ -499,7 +511,7 @@ class LinuxFiles(Fixture):
             with patch.object(folder_icons, '_desktops', lambda desktops=desktops: desktops):
                 report = apply(self.root, platform='linux')
                 self.assertEqual((report.marked, report.foreign, report.stopped), ([], [], None))
-                self.assertIsNone(after([(self.root / 'Neo Geo' / 'a.exe', 'ng')], preferences=self.preferences, platform='linux') and None)
+                self.assertIsNone(after([(self.root / 'Neo Geo' / 'a.exe', 'ng')], preferences=self.preferences, platform='linux'))
             self.assertEqual([name for name in files(self.root) if 'directory' in name or '.png' in name], [])
 
     def test_gnome_gets_gio_only_and_kde_the_directory_file_only(self):
@@ -524,10 +536,9 @@ class LinuxFiles(Fixture):
         self.assertEqual([call for call in calls if call[0] != 'info'], [])
         self.assertEqual([call for call in calls if call[0] == 'info'], [])
 
-    def test_a_file_with_our_line_but_not_our_shape_is_not_ours(self):
+    def test_a_file_without_our_icon_line_in_the_right_section_is_not_ours(self):
         folder = self.root / 'Neo Geo'
-        for text in ('# Retro-Recomp folder icon\nIcon=/x/datas/folder-12345678.png\n',
-                     '# Retro-Recomp folder icon\n[Desktop Entry]\nIcon=/mine.png\n'):
+        for text in ('Icon=/x/datas/folder-12345678.png\n', '[Desktop Entry]\nIcon=/mine.png\n'):
             (folder / '.directory').write_text(text, encoding='utf-8')
             with patch('shutil.which', lambda name: None):
                 report = apply(self.root, platform='linux')
