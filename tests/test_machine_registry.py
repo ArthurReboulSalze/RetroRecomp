@@ -292,7 +292,7 @@ def registry_problems(profile: SystemProfile) -> list[str]:
 
     # --- fingerprints --------------------------------------------------------------------------
     if system not in machine_inputs.MACHINES:
-        add('machine_inputs.MACHINES has no file of the stamp inputs the machine owns alone (retrorecomp/machine_inputs)')
+        add('machine_inputs.MACHINES: the machine has no file of the stamp inputs the machine owns alone (retrorecomp/machine_inputs)')
     try:
         names = compilation_inputs.machine_names(system)
         if f'retrorecomp.systems.{_module_leaf(profile)}' not in names:

@@ -1441,4 +1441,4 @@ SHARED_INPUTS = {
     ),
 }
 
-INPUTS = _resolve({**SHARED_INPUTS, **machine_inputs.entries()})
+INPUTS = _resolve(machine_inputs.manifest(SHARED_INPUTS))

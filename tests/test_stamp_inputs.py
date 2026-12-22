@@ -63,13 +63,9 @@ class ManifestTests(unittest.TestCase):
     def test_each_machine_lists_what_it_owns_alone_in_its_own_file(self):
         from retrorecomp.systems import system_ids
         self.assertEqual(sorted(machine_inputs.MACHINES), sorted(system_ids()),
-                         'a registered machine has its retrorecomp/machine_inputs/inputs_<machine>.py and its place in MACHINES')
+                         'a registered machine has its retrorecomp/machine_inputs/inputs_<machine>.py')
         folder = Path(machine_inputs.__file__).parent
         self.assertEqual({path.stem for path in folder.glob('*.py')}, {'__init__', *machine_inputs.MODULES})
-        # A group of one machine in the shared table would be a second place that says what it owns.
-        alone = [key for key in stamp_inputs.SHARED_INPUTS if isinstance(key, tuple) and not any(':' in owner for owner in key)
-                 and len({owner.partition('/')[0] for owner in key}) == 1]
-        self.assertEqual(alone, [], 'move it to the machine\'s own file')
         self.assertLessEqual({'machine_inputs', *machine_inputs.MODULES}, stamp_inputs.INTERFACE_MODULES)
 
     def test_a_machine_file_that_names_another_owner_is_refused(self):
@@ -77,6 +73,18 @@ class ManifestTests(unittest.TestCase):
         for owners in (('md', 's32x'), ('nes',), ('konami/base',), ()):
             with self.subTest(owners), patch.object(module, 'INPUTS', {owners: ('native/planar_rows.h',)}), self.assertRaises(ValueError):
                 machine_inputs.entries()
+
+    def test_the_manifest_itself_refuses_what_would_lose_a_file(self):
+        # At import, not in a test only: a group of one machine left in the shared table (an old branch merged with no conflict) would
+        # win over the machine's own, or lose to it, and a machine without its file would have fewer inputs, both without a word.
+        shared = stamp_inputs.SHARED_INPUTS
+        self.assertEqual(stamp_inputs._resolve(machine_inputs.manifest(shared)), stamp_inputs.INPUTS)
+        for owners in (('nes',), ('md',), ('konami/base',), ('konami/base', 'konami/xmen')):
+            with self.subTest(owners), self.assertRaisesRegex(ValueError, 'machine_inputs/inputs_' + owners[0].partition('/')[0]):
+                machine_inputs.manifest({**shared, owners: ('native/planar_rows.h',)})
+        with patch.object(machine_inputs, 'MACHINES', (*machine_inputs.MACHINES, 'newmachine')), \
+                patch.object(machine_inputs, 'MODULES', (*machine_inputs.MODULES, 'inputs_newmachine')), self.assertRaises(ImportError):
+            machine_inputs.manifest(shared)
 
     def test_every_tracked_input_is_listed_or_declared_out(self):
         tracked = tracked_files()

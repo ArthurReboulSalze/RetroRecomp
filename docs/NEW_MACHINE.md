@@ -110,7 +110,8 @@ The registration steps below have the detail; this is the list a reviewer ticks 
 - [ ] Host adapter on the kit, or its own loop calling the kit, with its quick-state family (registration 6).
 - [ ] Report through `report_schema.write_report`, its shape in `_SHAPES`; the fallback counted per CPU and per device, in
   one unit, never added across CPUs (registration 7).
-- [ ] Its own files in `retrorecomp/machine_inputs/inputs_<id>.py` (and the id in its `MACHINES`), the shared groups it reuses in `stamp_groups` (registration 8). Measure the
+- [ ] Its own files in `retrorecomp/machine_inputs/inputs_<id>.py` (the converter does not start without that module), the shared
+  groups it reuses in `stamp_groups` (registration 8). Measure the
   stamps of every other machine before and after (`compilation_inputs.role_stamps`): they must not move, or the move is
   declared in a change note ([upgrades/](upgrades/README.md)).
 - [ ] Licence pages in `licenses/`, declared in the profile's `notice_files`, a row in `THIRD_PARTY_NOTICES.md`, the
@@ -514,7 +515,7 @@ writer's marker key and `final_checks` rows. Add the shape to `report_schema._SH
 must equal the profile, the registry test checks). Nothing is derived from another measure: native code, CPU fidelity, hardware
 fidelity, gameplay and latency stay five objects. Gate: G2.
 
-**8. Fingerprints.** `retrorecomp/machine_inputs/inputs_<id>.py`, and the id in `MACHINES` beside it: one group for the machine's own modules, native files and data (its licence pages come from its profile's `notice_files`; the
+**8. Fingerprints.** `retrorecomp/machine_inputs/inputs_<id>.py`: one group for the machine's own modules, native files and data (its licence pages come from its profile's `notice_files`; the
 only edit; an unlisted file is ignored, a listed missing one is an error, and `tests/test_stamp_inputs.py` fails for a tracked
 file nobody listed). Its profile module, its host adapter, the 68000 / 16-bit-host / host-kit families and the shell every
 machine links come from the profile. The shared groups it reuses (`megadrive_codegen`, `neogeo_codegen`, `conversion_gates`,
