@@ -225,7 +225,7 @@ pays the remaining cycles instead of charging them twice. A Z80 writer can
 therefore acquire the bus between the high and low words of a main-CPU read.
 The already completed high word is retained on the live continuation. DMA and
 device waits remain separate from these nominal clocks. TAS retains its nominal
-read/modify/write lock; the Genesis board's TAS behavior is not yet qualified.
+read/modify/write lock; its write keeps that slot and stores nothing (the console's bus does not complete it, [CPU_68000.md](CPU_68000.md)).
 
 This follows the four-clock ordinary bus cycle and end-of-current-cycle bus
 release in the [Motorola manual, sections 5 and 8](https://www.nxp.com/docs/en/reference-manual/MC68000UM.pdf).

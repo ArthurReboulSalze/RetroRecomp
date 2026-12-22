@@ -317,9 +317,9 @@ class EngineTests(unittest.TestCase):
             x68_knowledge.engine_core.cache_clear()
             self.assertNotEqual(x68_knowledge.engine(), base)
         x68_knowledge.engine_core.cache_clear()
-        from retrorecomp import console16
-        pinned = dict(console16.REPOSITORIES, md=(console16.REPOSITORIES['md'][0], '5' * 40))
-        with patch('retrorecomp.console16.REPOSITORIES', pinned):
+        from retrorecomp import engine_checkouts
+        pinned = dict(engine_checkouts.REPOSITORIES, md=(engine_checkouts.REPOSITORIES['md'][0], '5' * 40))
+        with patch('retrorecomp.engine_checkouts.REPOSITORIES', pinned):
             x68_knowledge.engine_core.cache_clear()
             self.assertNotEqual(x68_knowledge.engine(), base)
         x68_knowledge.engine_core.cache_clear()

@@ -616,7 +616,8 @@ def main() -> int:
                 if system.id in ('md', 'snes'):
                     if args.import_manifest:
                         raise ConversionError('16-bit proofs do not import Z80 observation manifests.')
-                    from retrorecomp.console16 import conversion_rom, REPOSITORIES
+                    from retrorecomp.console16 import conversion_rom
+                    from retrorecomp.engine_checkouts import REPOSITORIES
                     rom = conversion_rom(args.rom, system.id)
                     from retrorecomp import megadrive, supernintendo
                     entries = megadrive.read_entries(rom) if system.id == 'md' else set()

@@ -126,6 +126,10 @@ The **Konami GX400** profile (`gx400`, supported from 13 December 2026) identifi
 of boards by the CRC of their program ROMs, at the identification order 21. It exports to `Games/Konami GX400`. Its path sections are `m68k/gx400` and `z80/gx400-sound`
 (sources `maincpu` and `audiocpu`), path order 36; its quick states have the number 16. The profile is `retrorecomp/systems/konami_gx400.py`; see [Konami GX400](KONAMI_GX400.md).
 
+The **Mitchell** profile (`mitchell`, in development from 22 December 2026, developer-only) identifies the romset ZIPs of Pang and its family by the CRC of their program ROMs, at the identification
+order 19; while it is in development it claims nothing, and says so when the console is chosen. It exports to `Games/Mitchell`. Its path section is `z80/mitchell` (source `maincpu`), path order 39; its quick states have the number 18 and its gameplay
+feedback kinds are the arcade player's (14 to 16). See [Mitchell](MITCHELL.md).
+
 The **Philips CD-i** profile (`cdi`, supported from 13 December 2026) identifies a `.chd`, `.cue` or `.iso` by
 the CD-i label of its sector 16, after every other machine of the path stage (order 69), and refuses a disc whose sub-headers are lost and a
 CD-i Bridge disc with their reason. It exports to `Games/Philips CD-i`; its quick states are
@@ -136,7 +140,7 @@ The profile is `retrorecomp/systems/philips_cdi.py`; see [Philips CD-i](CDI.md).
 The **Commodore 64** profile (`c64`, supported from 16 December 2026) identifies a `.d64` or `.g64` disk image, a `.prg` or `.t64` program (checked: not an Atari ST program, a tape with a program), a ZIP that holds
 only such images (asked before the arcade sets, at the identification order 36) and an M3U that lists them, and exports to `Games/Commodore 64`. Its game runs on VirtualC64's core with the
 player's own ROMs, given as the four path options `c64_kernal`, `c64_basic`, `c64_chars` and `c64_drive` (recognised by their SHA-1, none shipped; the request identity holds their SHA-256, never a path). Its CPU
-is the `6502` (main), the 6510 and the 1541 drive's 6502 counted in one unit; its path section is `mos6502/c64` (sources `disk`, `kernal` and `basic`), path order 38, and nothing is recorded or shared yet.
+is the `6502` (main), the 6510, and the 1541 drive's own `6502` (sub), counted apart; its path section is `mos6502/c64` (sources `disk`, `kernal` and `basic`), path order 38, and nothing is recorded or shared yet.
 It has no gameplay feedback kind yet and its quick states are the family `c64`. The profile is `retrorecomp/systems/commodore_64.py`; see [Commodore 64](COMMODORE_64.md).
 
 The **Sega System 16** and **Sega System 18** profiles (`sys16`, `sys18`, supported from 13 December 2026) identify the MAME and FBNeo

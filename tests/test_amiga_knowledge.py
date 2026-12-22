@@ -13,6 +13,7 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from retrorecomp import m68k_media_knowledge as media
 from retrorecomp import amiga_conversion, amiga_knowledge, knowledge, path_profiles as pp
 
 IDENTITY = '5' * 64
@@ -459,6 +460,12 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(pins['sources'], found,
                          'An Amiga generator source changed: raise amiga_knowledge.GENERATOR_REVISION (the Amiga paths qualified by the old code '
                          'must be validated again), then update tests/amiga_generator_pins.json')
+
+    def test_the_table_of_lengths_its_records_are_read_with_is_the_pinned_one(self):
+        pins = json.loads(Path(__file__).with_name('amiga_generator_pins.json').read_text(encoding='utf-8'))
+        self.assertEqual(hashlib.sha256(media.word_counts()).hexdigest(), pins['word_counts_sha256'],
+                         'The word-count table changed: a span of an older record may hold a word read otherwise; raise '
+                         'amiga_knowledge.GENERATOR_REVISION, then update tests/amiga_generator_pins.json')
 
 
 class SharingTests(unittest.TestCase):

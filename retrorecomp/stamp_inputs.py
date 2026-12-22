@@ -464,7 +464,7 @@ HOST_PREFIXES = ('licenses/', 'assets/Retro-Recomp-icon-', 'assets/Retro-Recomp.
 TEXT_SUFFIXES = frozenset(('.c', '.cmake', '.cpp', '.def', '.h', '.hpp', '.inc', '.json', '.md', '.py', '.rc', '.toml', '.txt'))
 BINARY_SUFFIXES = frozenset(('.gz', '.ico', '.otf', '.png', '.profdata', '.xz'))
 # Text files whose exact bytes are pinned by a checksum (-text in .gitattributes).
-RAW_FILES = frozenset(('native/saturn_machine/patches/01-word-lanes.patch', 'native/saturn_machine/patches/02-sh2-dma.patch', 'native/saturn_machine/patches/03-machine-state.patch', 'native/saturn_machine/patches/04-converter.patch', 'native/saturn_machine/patches/05-sh2-core-word-lanes.patch', 'native/saturn_machine/patches/06-boot-video-state.patch', 'native/saturn_machine/patches/07-vdp1-list.patch', 'native/saturn_machine/patches/08-scu-bus-wait.patch', 'native/saturn_machine/patches/09-vdp1-late-change.patch', 'native/saturn_machine/patches/10-vdp1-time-and-manual-dma.patch', 'native/saturn_machine/patches/11-learn-programs.patch', 'native/saturn_machine/patches/12-picture-bands.patch', 'native/saturn_machine/patches/13-longer-evidence.patch', 'native/saturn_machine/patches/14-cheaper-episodes.patch', 'native/saturn_machine/patches/17-slice-at-event.patch', 'assets/neogeo-catalogue.json', 'assets/cps1-catalogue.json', 'assets/cps2-catalogue.json', 'assets/konami-catalogue.json', 'assets/gx400-catalogue.json',
+RAW_FILES = frozenset(('native/saturn_machine/patches/01-word-lanes.patch', 'native/saturn_machine/patches/02-sh2-dma.patch', 'native/saturn_machine/patches/03-machine-state.patch', 'native/saturn_machine/patches/04-converter.patch', 'native/saturn_machine/patches/05-sh2-core-word-lanes.patch', 'native/saturn_machine/patches/06-boot-video-state.patch', 'native/saturn_machine/patches/07-vdp1-list.patch', 'native/saturn_machine/patches/08-scu-bus-wait.patch', 'native/saturn_machine/patches/09-vdp1-late-change.patch', 'native/saturn_machine/patches/10-vdp1-time-and-manual-dma.patch', 'native/saturn_machine/patches/11-learn-programs.patch', 'native/saturn_machine/patches/12-picture-bands.patch', 'native/saturn_machine/patches/13-longer-evidence.patch', 'native/saturn_machine/patches/14-cheaper-episodes.patch', 'native/saturn_machine/patches/17-slice-at-event.patch', 'assets/neogeo-catalogue.json', 'assets/cps1-catalogue.json', 'assets/cps2-catalogue.json', 'assets/konami-catalogue.json', 'assets/gx400-catalogue.json', 'assets/mitchell-catalogue.json',
                        'assets/sys16-catalogue.json', 'assets/sys18-catalogue.json', 'assets/sys32-catalogue.json', 'assets/xboard-catalogue.json', 'assets/yboard-catalogue.json', 'assets/sys24-catalogue.json',
                        # The ScummVM patch is applied byte for byte (-text) and the GPL text is pinned LF (.gitattributes).
                        'native/scummvm/patches/0001-retrorecomp-pack-launch-nodialog.patch',
@@ -786,6 +786,7 @@ SHARED_INPUTS = {
         'retrorecomp.megadrive_bus',
         'retrorecomp.megadrive_bus_rules',
         'retrorecomp.megadrive_cart',
+        'retrorecomp.megadrive_codegen',
         'retrorecomp.megadrive_dma',
         'retrorecomp.megadrive_evidence',
         'retrorecomp.megadrive_fifo',
@@ -800,10 +801,16 @@ SHARED_INPUTS = {
         'retrorecomp.megadrive_static',
         'retrorecomp.megadrive_video',
     ),
-    # What the two cartridge readers of the 16-bit family share (the identity record, reading a file or a ZIP); each one's header
-    # rules are its own (`megadrive_rom`, `snes_rom`). Game role.
+    # The Mega Drive and Super Nintendo converter with its main loop, its build and its quick states, their two profiles (the 32X plays the Mega
+    # Drive's routes and reads its pad), and what the two cartridge readers share (the identity record, reading a file or a ZIP); each one's
+    # header rules are its own (`megadrive_rom`, `snes_rom`). Game role.
     ('md', 'snes', 's32x'): (
+        'native/console16_main.c',
         'retrorecomp.cartridge16',
+        'retrorecomp.console16',
+        'retrorecomp.console16_optimization',
+        'retrorecomp.console16_state',
+        'retrorecomp.systems.console16',
     ),
     # The fetching of files one by one from a pinned revision (sh2_core, sys32_mame, zxs_roms, cpc_roms). Game role.
     ('s32x', 'sys32', 'zxs', 'cpc'): (
@@ -922,8 +929,6 @@ SHARED_INPUTS = {
         'native/cps1_main.c',
         'native/cps1_native.c',
         'native/cps1_native.h',
-        'native/cps1_oki.c',
-        'native/cps1_oki.h',
         'native/cps1_persistence.c',
         'native/cps1_persistence.h',
         'native/cps1_probe.c',
@@ -936,7 +941,6 @@ SHARED_INPUTS = {
         'retrorecomp.cps1_build',
         'retrorecomp.cps1_codegen',
         'retrorecomp.cps1_conversion',
-        'retrorecomp.cps1_kabuki',
         'retrorecomp.cps1_knowledge',
         'retrorecomp.cps1_qsound',
     ),
@@ -947,18 +951,24 @@ SHARED_INPUTS = {
     ),
     # The record of one set of an arcade catalogue (its row, its parent's, the table entries they name), hashed in the request of
     # each game of the machines that read a catalogue (SLICED_FILES).
-    ('ng', 'cps1', 'cps2', 'konami', 'gx400', 'sys16', 'sys18', 'sys24', 'sys32', 'xboard', 'yboard'): (
+    ('ng', 'cps1', 'cps2', 'konami', 'gx400', 'mitchell', 'sys16', 'sys18', 'sys24', 'sys32', 'xboard', 'yboard'): (
         'retrorecomp.catalogue_record',
     ),
     # The arcade romset reader and the reading of a catalogue, shared by the Capcom boards, the Konami ones, the Sega System 16, 18 and 32 and the X Board.
-    ('cps1', 'cps2', 'gx400', 'konami', 'sys16', 'sys18', 'sys24', 'sys32', 'xboard', 'yboard'): (
+    ('cps1', 'cps2', 'gx400', 'konami', 'mitchell', 'sys16', 'sys18', 'sys24', 'sys32', 'xboard', 'yboard'): (
         'retrorecomp.capcom_catalogue',
         'retrorecomp.capcom_sets',
     ),
-    # The 93C46 serial EEPROM: the Capcom boards' and the System 32's.
-    ('cps1', 'cps2', 'sys32'): (
+    # The 93C46 serial EEPROM: the Capcom boards', the System 32's and Mitchell's.
+    ('cps1', 'cps2', 'mitchell', 'sys32'): (
         'native/cps1_eeprom.c',
         'native/cps1_eeprom.h',
+    ),
+    # The MSM6295 and the Kabuki decryption of the Capcom boards: Mitchell's board has both.
+    ('cps1', 'cps2', 'mitchell'): (
+        'native/cps1_oki.c',
+        'native/cps1_oki.h',
+        'retrorecomp.cps1_kabuki',
     ),
     # The encrypted processors of Sega's boards (docs/SEGA_SYSTEM16.md): neutral, a board that takes one adds its id.
     # A set without its key file, rebuilt from its own game (1.15.7): what its processor executes, taken from that game. Read by the romset
@@ -1000,8 +1010,8 @@ SHARED_INPUTS = {
         'native/upd7759/upd7759.c',
         'native/upd7759/upd7759.h',
     ),
-    # The YM2151's sources, and the corrections of ymfm's text its sister module of the YM3438 (ym_opn) takes: the System 32 has no YM2151.
-    ('gx400', 'konami', 'sys16', 'sys18', 'sys24', 'sys32', 'xboard', 'yboard'): (
+    # The YM2151's sources, and the corrections of ymfm's text its sister modules of the YM3438 (ym_opn) and of the YM2413 (ym_opll) take: the System 32 and Mitchell's board have no YM2151.
+    ('gx400', 'konami', 'mitchell', 'sys16', 'sys18', 'sys24', 'sys32', 'xboard', 'yboard'): (
         'retrorecomp.ym_opm',
     ),
     # The Sega 315-5296: the System 18's, the System 32's and the Y Board's.
@@ -1027,7 +1037,7 @@ SHARED_INPUTS = {
         'native/sega_arcade/sega16_video.h',
     ),
     # Neutral: a board that calls one of them adds its id.
-    ('gx400', 'konami', 'sys16', 'sys18', 'sys24', 'xboard', 'yboard'): (
+    ('gx400', 'konami', 'mitchell', 'sys16', 'sys18', 'sys24', 'xboard', 'yboard'): (
         'retrorecomp.board_places',
     ),
     # The Sega X Board (in development, docs/SEGA_XBOARD.md): its catalogue, its romset reader and the chips no other
@@ -1044,6 +1054,9 @@ SHARED_INPUTS = {
     ('gx400', 'konami'): (
         'native/konami_machine/k007232.h',              # konami_walk.h walks its state
         'native/konami_machine/konami_walk.h',
+    ),
+    # The scripted play routes of a cabinet with a stick and buttons.
+    ('gx400', 'konami', 'mitchell'): (
         'retrorecomp.konami_routes',
     ),
     ('gx400', 'konami/base'): (
@@ -1161,7 +1174,17 @@ SHARED_INPUTS = {
     ),
     # The shell every converter shares (conversion_common) is under ALL above, with the host kit's shell (every console
     # links it; console16_video.h is included by the kit's video shell). Game role.
+    # The interface of the 16-bit host, which includes the guns' header: the machines that compile it, with a gun or not. Game role.
+    ('md', 'snes', 's32x', 'megacd', 'ng', 'cps1', 'cps2', 'shares:arcade_player'): (
+        'native/gun16.h',
+        'native/retro_console16.h',
+    ),
+    # The light guns of the 16-bit consoles: the model (the Mega-CD compiles the Mega Drive's as it is), the table of games and the hooks in the
+    # private engine copies. Game role.
     'shares:guns16': (
+        'native/gun16.c',
+        'native/gun16_checks.c',
+        'retrorecomp.gun16_runtime',
         'retrorecomp.guns16',
     ),
     'shares:md_prefetch': (
@@ -1192,9 +1215,6 @@ SHARED_INPUTS = {
     'shares:neogeo_build': (
         'retrorecomp.neogeo_z80',
         'retrorecomp.zip_sets',
-    ),
-    'shares:megadrive_codegen': (
-        'retrorecomp.megadrive_codegen',
     ),
     # The corrections of Geolith's Musashi 68000 (m68kops.c) that the Neo Geo, the CPS-1 and the X68000 build from; the Mega Drive
     # does not use this copy. Game role.
@@ -1374,28 +1394,25 @@ SHARED_INPUTS = {
     ('md', 's32x', 'megacd'): (
         'native/md_timing.h',
     ),
-    # The guns of the 16-bit consoles: the Mega-CD compiles the Mega Drive's model as it is. Game role.
-    ('family:rr16', 'megacd'): (
-        'native/gun16.c',
-        'native/gun16.h',
+    # The small helpers of every generator of adapted engine text (replace, mask_source, write_changed). They name no machine: the module of
+    # one machine is an input of its machines only (1.15.7). Game role.
+    ('family:m68000', 'a1200', 'snes', 'sys32', 'mitchell'): (
+        'retrorecomp.pinned_text',
     ),
-    # The guns' runtime helpers of the 16-bit host (the 68000 core's adaptation reuses its `replace`). Game role.
-    ('family:rr16', 'family:m68000', 'a1200'): (
-        'retrorecomp.gun16_runtime',
+    # The pinned checkouts of the 16-bit consoles and their setup (REPOSITORIES, dependencies16): the two consoles, the 32X, and every machine
+    # whose generator reads the Mega Drive engine's 68000 decoder. Game role.
+    ('md', 'snes', 's32x', 'shares:neogeo_codegen'): (
+        'retrorecomp.engine_checkouts',
     ),
-    # The drivers of the qualified 68000 decoder tools (megadrive_codegen.decoder_tool, neogeo_codegen.decoder_tool): every
-    # machine whose build runs them, through neogeo_codegen or m68k_observed. Game role.
-    ('md', 'shares:neogeo_codegen', 'shares:m68k_observed'): (
+    # The qualified 68000 decoder tool and its driver (m68000_decoder_tool.decoder_tool): every machine whose build runs it, through the Mega
+    # Drive's generator, neogeo_codegen or m68k_observed. Game role.
+    ('md', 's32x', 'shares:neogeo_codegen', 'shares:m68k_observed'): (
         'native/md_decode_dump.c',
+        'retrorecomp.m68000_decoder_tool',
     ),
     # The Neo Geo's decoder driver, built by neogeo_codegen.decoder_tool for every machine that runs it. Game role.
     ('shares:neogeo_codegen', 'shares:m68k_observed'): (
         'native/neogeo_decode.c',
-    ),
-    # The 16-bit converter: the machines of the 16-bit family, and the computers whose setup and pins it gives
-    # (dependencies16, REPOSITORIES). Game role.
-    ('family:rr16', 'amiga', 'a1200', 'atarist', 'x68'): (
-        'retrorecomp.console16',
     ),
     # The Neo Geo build: the machines that build with it, and the X68000, which takes its Geolith pin (GEOLITH_REV,
     # pinned_dependency). Game role.
@@ -1419,14 +1436,8 @@ SHARED_INPUTS = {
         'retrorecomp.m68k_record_walk',
     ),
     'family:rr16': (
-        'native/console16_main.c',
         'native/console16_state.c',
         'native/console16_state.h',
-        'native/gun16_checks.c',
-        'native/retro_console16.h',
-        'retrorecomp.console16_optimization',
-        'retrorecomp.console16_state',
-        'retrorecomp.systems.console16',
     ),
     # Its staging module: the machines on the kit get a copy of it in their project (the X68000 compiles it from the tree).
     # The Master System and the Game Gear get it beside the common runtime (prepare_native_source); the Game Boy gets it

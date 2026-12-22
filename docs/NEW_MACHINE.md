@@ -518,7 +518,7 @@ fidelity, gameplay and latency stay five objects. Gate: G2.
 **8. Fingerprints.** `retrorecomp/machine_inputs/inputs_<id>.py`: one group for the machine's own modules, native files and data (its licence pages come from its profile's `notice_files`; the
 only edit; an unlisted file is ignored, a listed missing one is an error, and `tests/test_stamp_inputs.py` fails for a tracked
 file nobody listed). Its profile module, its host adapter, the 68000 / 16-bit-host / host-kit families and the shell every
-machine links come from the profile. The shared groups it reuses (`megadrive_codegen`, `neogeo_codegen`, `conversion_gates`,
+machine links come from the profile. The shared groups it reuses (`neogeo_codegen`, `conversion_gates`,
 `megadrive_z80`, `neogeo_build`, `neogeo_native`, `md_prefetch`, `guns16`, `z80_main`) are named in `stamp_groups`; a new file several
 machines will share is a new `shares:<group>` key of `stamp_inputs.SHARED_INPUTS`. `HOST_NATIVE` and `NOT_INPUTS` only for a file that is host-side or in no
 stamp. Roles: host (player shell), build (toolchain), game (everything else, the safe default). Text types are listed in

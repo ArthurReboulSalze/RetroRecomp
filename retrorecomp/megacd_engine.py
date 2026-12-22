@@ -16,7 +16,8 @@ from typing import Callable
 from .conversion_common import replace_counted, write_if_changed
 from .core import ASSETS, ROOT, ConversionError, run, serialized_setup
 from .gun16_runtime import md_bus
-from .megacd_patches import BUS, CLOCKS, PATCHES
+from .megacd_patches import BUS, CLOCKS, PATCHES, WORDS
+from .pinned_text import ARITHMETIC_CLOCKS, cut
 
 SEGACD_REPO = 'mstan/segacdrecomp'
 SEGACD_REV = '73c9508cf2fa21a5c7f7c9270bdc65bcb329d7c8'
@@ -49,6 +50,9 @@ READ = (f'{YMFM}/*.h', f'{YMFM}/*.ipp', 'runner/cd/*.h', 'runner/cd/*.inc', f'{G
         'external/recomp-image-core/include/**/*.h')
 INCLUDES = ('runner/cd', f'{GENESIS}/runner', f'{GENESIS}/runner/video', f'{GENESIS}/recompiler/src', f'{M68K}/runtime',
             f'{M68K}/common', f'{GENESIS}/external/z80-recomp-core/include', 'external/recomp-image-core/include')
+
+# The part of native/md_exception_decode.h `instruction_words` takes.
+INSTRUCTION_WORDS = ('/* The effective addresses by the six-bit EA field', '/* 1 when the opcode word is not an instruction')
 
 
 def checkout_path() -> Path:
@@ -107,8 +111,13 @@ def patched(name: str, text: str, patches=PATCHES) -> str:
 def arithmetic_clocks() -> str:
     """The clocks of MULU, MULS, DIVU and DIVS from their operands: the text every 68000 of the project takes from `native/md_prefetch.inc`."""
     text = (ASSETS / 'native/md_prefetch.inc').read_text(encoding='utf-8')
-    body = text[text.index('unsigned rr_md_multiply_clocks('):text.index('void rr_md_arithmetic_phase(')]
-    return body.replace('unsigned rr_md_', 'static unsigned rr_')
+    return cut(text, *ARITHMETIC_CLOCKS).replace('unsigned rr_md_', 'static unsigned rr_')
+
+
+def instruction_words() -> str:
+    """`rr_md_mc68000_word` and the addressing modes it reads: the text every 68000 of the project takes from `native/md_exception_decode.h`."""
+    text = (ASSETS / 'native/md_exception_decode.h').read_text(encoding='utf-8')
+    return cut(text, *INSTRUCTION_WORDS)
 
 
 def stage(engine: Path, target: Path) -> Path:
@@ -124,7 +133,7 @@ def stage(engine: Path, target: Path) -> Path:
     for name in names:
         data = (engine / name).read_bytes().replace(b'\r\n', b'\n')
         if name in wanted:
-            text = patched(name, data.decode('utf-8')).replace(CLOCKS, CLOCKS + arithmetic_clocks())
+            text = patched(name, data.decode('utf-8')).replace(CLOCKS, CLOCKS + arithmetic_clocks()).replace(WORDS, WORDS + instruction_words())
             data = (md_bus(text) if name == BUS else text).encode('utf-8')          # port 2 as a light gun: the Mega Drive's own edits
         write_if_changed(target / name, data)
     return target

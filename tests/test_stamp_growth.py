@@ -232,7 +232,7 @@ class NewSetGrowthTests(unittest.TestCase):
 
     def test_a_new_set_moves_no_other_set(self):
         systems = catalogue_machines()
-        self.assertEqual(len(systems), 11)
+        self.assertEqual(len(systems), 12)
         before = self.identities(systems)
         failures = {}
         for name in sorted(set(systems.values())):

@@ -231,7 +231,8 @@ def rollback_check(game: Path, folder: Path, expected: dict, frames: int) -> dic
 def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, online_cover=True, boxart_dir=None, scan_level=None, frames=None, standard_override=None,
             dependencies=None, emit=print, **unused) -> Path:
     """The executable of one cartridge. `dependencies`: (engine, its compiler, the SDL installation), when not the converter's own."""
-    from .console16 import dependencies16, stop_after_failure
+    from .engine_checkouts import dependencies16
+    from .console16 import stop_after_failure
     from .core import executable_name
     from .delivery_evidence import deliver_packed, replay_packed, replay_routes
     from .library import entry_lock
@@ -329,7 +330,8 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
     for words in said:
         emit(f'Warning: {words}. To be looked at.')
     covered = all(not row[key] for row in rows for key in ('interpreted_opcodes', 'sub_interpreted_opcodes', 'sub2_interpreted_opcodes', 'audio_interpreted_opcodes'))
-    from .console16 import REPOSITORIES, md_controls, md_multitap
+    from .engine_checkouts import REPOSITORIES
+    from .console16 import md_controls, md_multitap
     from .sh2_core import REVISION as SH2_REVISION
     memory = save_memory(rom)
     report = {**base_report(rom, level, rows), 'converted': True, 'native_coverage': covered, 'route_warnings': warnings, 'passes': history, 'game_states': quick_state, 'rollback_snapshot': rollback,
