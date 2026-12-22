@@ -197,7 +197,7 @@ static bool run_frame(uint16_t p1, uint16_t p2) {
 static bool want_question;           /* D54: count the question's gold in the next presented frame (refresh_confirm_script) */
 static bool want_saves_line;         /* D60: count the gold of the save menu's last line in the next presented frame */
 static int saves_line_gold[2], saves_line_at, saves_loads_before;
-static RrhkMachine *saves_machine;   /* the run's machine, for the deferred case */
+static RrhkMachine *saves_machine;   /* the run's machine, for a build without states */
 static int question_pixels = -1;
 static int count_question(SDL_Renderer *renderer);
 static int picture_checks, picture_scale_seen;
@@ -1868,25 +1868,25 @@ static void busy_save_script(void) {
     default: break;
     }
 }
-/* D60, the review's S3: F8 packs the quick state; the same file given to a machine whose state is served later (the Master
- * System's and the Game Gear's runtime reads only its own quick file) is refused before the machine reads anything. */
-static int deferred_loads;
-static void deferred_script(void) {
+/* D60: F8 packs the quick state; the same file under a build that keeps no states (the Master System's « functions » engine) is
+ * refused before the machine is asked anything, and read as before by the build that has them. */
+static int refused_loads;
+static void no_states_script(void) {
     RrhkUi *ui = rrhk_ui();
     switch (step++) {
     case 0: saves_shots_clean(); slot_value = 3; key(SDL_SCANCODE_F8); break;
     case 3:
         CHECK(slot_read(L"capabilities.state") == 3);                       /* packed by the kit */
-        saves_machine->state_deferred = true; deferred_loads = slot_loads; slot_value = 8;
+        saves_machine->no_states = true; refused_loads = slot_loads; slot_value = 8;
         key(SDL_SCANCODE_F9);
         break;
     case 6:
-        CHECK(slot_loads == deferred_loads && slot_value == 8 && ui->menu == 0);     /* refused: the machine never read it */
+        CHECK(slot_loads == refused_loads && slot_value == 8 && ui->menu == 0);     /* refused: the machine never read it */
         CHECK(!rr_exists(L"capabilities.state.raw"));
-        saves_machine->state_deferred = false;
+        saves_machine->no_states = false;
         key(SDL_SCANCODE_F9);
         break;
-    case 9: CHECK(slot_loads == deferred_loads + 1 && slot_value == 3); saves_shots_clean(); stop = true; break;     /* read as before */
+    case 9: CHECK(slot_loads == refused_loads + 1 && slot_value == 3); saves_shots_clean(); stop = true; break;     /* read as before */
     default: break;
     }
 }
@@ -2308,13 +2308,13 @@ static void saves_script(void) {
         break;
     case 17: CHECK(ui->menu == RRHK_MENU_SAVES && !rr_exists(L"capabilities.state.slot2")); key(SDL_SCANCODE_UP); key(SDL_SCANCODE_RETURN); break;
     case 18: CHECK(ui->menu == RRHK_MENU_SAVES && rr_exists(L"capabilities.state.slot2")); key(SDL_SCANCODE_ESCAPE); key(SDL_SCANCODE_ESCAPE); break;
-    case 19: {  /* a machine whose state is served later has no save menu (D60); a packed state whose size its file could not give
+    case 19: {  /* a build without states has no save menu (D60); a packed state whose size its file could not give
                  * is refused (A8), the game untouched */
         CHECK(ui->menu == 0);
         rr_remove(L"capabilities.state.slot2");
-        saves_machine->state_deferred = true;
+        saves_machine->no_states = true;
         CHECK(!rrhk_saves_offered());
-        saves_machine->state_deferred = false;
+        saves_machine->no_states = false;
         CHECK(rrhk_saves_offered());
         static const uint8_t absurd[18] = {'R', 'R', 'Z', 'S', 1, 0, 0, 0, 0, 0, 0, 0x1f, 3, 0, 0, 0, 0, 1};
         FILE *file = rr_fopen(slot1, L"wb");
@@ -5445,7 +5445,7 @@ int main(int argc, char **argv) {
     begin(busy_save_script);
     CHECK(rrhk_main(&plain, "Capabilities", 2) == 0);
     CHECK(step >= 34);
-    begin(deferred_script);
+    begin(no_states_script);
     CHECK(rrhk_main(&plain, "Capabilities", 2) == 0);
     CHECK(step >= 10);
     begin(s5_script);

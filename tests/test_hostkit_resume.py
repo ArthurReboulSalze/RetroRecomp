@@ -67,7 +67,7 @@ class WhoOffersIt(unittest.TestCase):
         sms = (ADAPTERS / 'rrhk_sms.c').read_text(encoding='utf-8')
         self.assertIn('smsrecomp_state_file_now(path, load) == RR_STATE_OK', sms)      # the last session by its own path: the F8 file is never touched
         self.assertIn('rrhk_hold_recover(quick_file, held);', sms)                  # one a 1.12.1 game left aside is given back
-        for gone in ('rrhk_hold_begin', 'rrhk_hold_finish'):
+        for gone in ('rrhk_hold_begin', 'rrhk_hold_finish', 'state_deferred', 'rrhk_state_done'):   # every machine serves a state at once (1.15.7)
             for path in (ROOT / 'native/hostkit').rglob('*.*'):
                 self.assertNotIn(gone, path.read_text(encoding='utf-8'), path.name)
         self.assertIn('machine.resume = resume_possible();', sms)      # not on the « functions » engine, nor linked

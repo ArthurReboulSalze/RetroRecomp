@@ -197,7 +197,9 @@ copy beside the game. « Resume last session » loads the same way, so quitting 
 state of a game of several disks now names its disk, and loading it puts that disk back in drive A first.
 
 In a match, the host's F9 (and a correction under rollback) also puts a disk the game first wrote **after** the loaded state back as the match
-began; before, that disk kept the later bytes.
+began; before, that disk kept the later bytes. And asking a game for its save image, which only a match did and « Resume last session » now does
+too, no longer puts the original disks back when almost every sector of three disks or more was rewritten: that is done where such a match
+begins, and the game alone keeps its disks and saves them.
 
 - **Quick states and last sessions of multi-disk games made before are refused**, the game going on and no disk touched (« No compatible quick
   state to load », « Last session is from another version: new start »; the old last session is set aside, not deleted). In-game saves on the user
@@ -239,6 +241,22 @@ The flip of the screen still turns the 320 columns the chips send. Reported by D
   for pixel (`tools/konami_mame_compare.py`).
 
 <!-- The README and the index link to this heading: keep its words, or change the links with it (check_doc_links.py). -->
+## Every machine: the host kit's review (1.15.7)
+
+Four corrections of the player shell, in one move of the **host stamp of every machine**: a game made earlier is only upgraded (its
+shell is rebuilt, nothing is discovered again). **No game stamp moves**, no text of the window changes, quick states and saves are read as
+before.
+
+- **Linux, a match:** when Retro-Recomp closes or stops during a match, the game says « Connection to Retro-Recomp lost » and closes
+  properly, as on Windows. It was killed at once.
+- **F8 and F9** are refused while the game has not named its quick state file (the Game Boy during its first frame, or for a whole test
+  run); nothing is written in the current folder any more. The Game Boy's F8 works in those runs too.
+- **Resume last session** never loads over a save written since by a run that does not resume (`play --headless`, or a hidden
+  test run of the game in its own folder): the waiting session is set aside as `<state>.last.old` and the game starts from the newer save. One
+  limit: a save too large for a match is not compared ([HOST_KIT.md, D38](HOST_KIT.md#d38)).
+- **For who writes an adapter:** `RrhkMachine.state_deferred` and `rrhk_state_done` are gone (no machine used them); `no_states` says
+  that a build keeps no quick state ([HOST_KIT.md](HOST_KIT.md), D38 and D60).
+
 ## When an export is upgraded
 
 A conversion batch (or **Reconvert** in the collection) upgrades a game only
