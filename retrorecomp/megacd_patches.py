@@ -18,6 +18,7 @@ CD = 'runner/cd/'
 OPS = CD + 'm68k_floor_ops.inc'
 VDP = 'external/segagenesisrecomp/runner/video/genesis_vdp.c'
 VDP_H = 'external/segagenesisrecomp/runner/video/genesis_vdp.h'
+DECODER = 'external/segagenesisrecomp/external/m68k-recomp-core/common/m68k_decoder.c'
 BUS = 'external/segagenesisrecomp/runner/video/genesis_bus.c'
 
 LUNAR = 'Lunar Eternal Blue: the main 68000 reads word RAM the CD unit holds, and the run stopped'
@@ -33,6 +34,7 @@ FILL = ('Japanese BIOS 1.00 (first Mega-CD): its control panel clears the VRAM w
         'word RAM; the fill ended at once, the word landed before the CD unit switched to 1M mode, and the panel took no button')
 DROPPED = 'the VDP stored a word sent under a read command; Knuckles\' Chaotix (32X, the same chip) showed a wrong cell'
 FIFTH = 'the six-button pad gave its extra buttons and terminator past the fourth pulse: a game took that for no controller'
+LATER = 'the review of the 68000 of 22 December 2026: the authored vectors of words that are no 68000 instruction (tools/megacd_m68000_vectors.py)'
 VECTORS = 'the independent 68000 vectors (tools/megacd_m68000_vectors.py)'
 STOPS = 'stopped the game; no game of the gate needed it'
 Z80 = 'the sound Z80 is the piece the arcade boards share (native/megacd_machine/megacd_z80.c), not the generated ABI of the engine'
@@ -79,6 +81,8 @@ BITS = ('''    case MN_BCHG:case MN_BCLR:case MN_BSET:
 # The clocks of a multiplication or a division depend on its operands; the project's other 68000 share the two functions (native/md_prefetch.inc), and
 # `megacd_engine.stage` puts their text where this line stands. CHK: the flags and the clocks MAME's chip gives.
 CLOCKS = '/* the clocks of MULU, MULS, DIVU and DIVS: native/md_prefetch.inc */\n'
+# The words that are an instruction of the 68000: `megacd_engine.stage` puts the text of native/md_exception_decode.h where this line stands.
+WORDS = '/* the instruction set of the 68000: native/md_exception_decode.h */\n'
 EXTRA = 'm68k_68000_operand_cycles((unsigned)ins->src_ea,0)'
 MULU = '        uint32_t source = read_ea(ctx, ins, ins->src_ea, M68K_SIZE_W, &er) & 0xFFFFu;\n'
 MULS = ('        int32_t source = (int32_t)(int16_t)(read_ea(ctx, ins, ins->src_ea,\n'
@@ -265,6 +269,18 @@ PATCHES = (
     (CD + 'm68k_floor.c', '    ctx->charge=(ins->mnemonic==MN_DIVU?140u:158u)+extra;\n',
      '    ctx->charge=rr_divide_clocks(g_cpu.D[ins->reg],source,ins->mnemonic==MN_DIVS)+extra;\n', 1, VECTORS),
     (CD + 'm68k_floor.c', *CHK, 1, VECTORS),
+
+    # A word the decoder reads as an instruction of a later CPU, or of none, is the illegal instruction (vector 4), as on every 68000 of the project; a word it
+    # does not name stays a miss.
+    (DECODER, 'bool m68k_decode_68000(const GenesisRom *rom, uint32_t addr, M68KInstr *out) {\n', WORDS +
+     'bool m68k_decode_68000(const GenesisRom *rom, uint32_t addr, M68KInstr *out) {\n', 1, LATER),
+    (DECODER, '    return m68k_decode(rom,addr,out);\n}\n\nbool m68k_is_terminator(',
+     '    if (!m68k_decode(rom,addr,out)) return false;\n'
+     '    if (out->mnemonic != MN_OTHER && !rr_md_mc68000_word(word)) {\n'
+     '        memset(out, 0, sizeof *out);\n'
+     '        out->addr=addr;out->words[0]=word;out->word_count=1;out->byte_length=2;\n'
+     '        out->size=M68K_SIZE_NONE;out->mnemonic=MN_ILLEGAL;out->reg=-1;\n'
+     '    }\n    return true;\n}\n\nbool m68k_is_terminator(', 1, LATER),
 
     # ------------------------------------------------------------------ what stopped the game
     # A register or an address nothing answers: open bus on a read, nothing on a write (ares: the same), counted per processor.

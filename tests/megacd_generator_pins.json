@@ -3,6 +3,6 @@
  "digest_changes_without_a_new_revision": {},
  "sources": {
   "retrorecomp/megacd_build.py": "557c0b9ac184da1ecf90660829a4eb747317afc3bfd3178f1a097869b70bb4b8",
-  "retrorecomp/megacd_patches.py": "7f895c73a80eae1cd791f4ce095ca8fc5844a9a46f111337104aa89905e1d7fb"
+  "retrorecomp/megacd_patches.py": "f3594ba5b4cd98181db8c34c17131e9e15aa174ff6ecb2e0956bb26ad6df169e"
  }
 }

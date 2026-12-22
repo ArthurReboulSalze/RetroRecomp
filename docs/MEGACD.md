@@ -148,7 +148,7 @@ interpreted on the three processors, every route equal to its reference, the qui
 digest over 7,200 frames and the same 300 snapshot digests as on Windows. Headless only.
 
 **The 68000 against independent vectors** (3 December 2026, `tools/megacd_m68000_vectors.py`): the interpreter both 68000 fall back to, from whose text the native steps are made, runs the
-repository's 6,764 vectors (SingleStepTests selections of 85 instruction groups, the shifts, 864 exceptions, the variable multiplications and divisions, and 82 authored ones) with no difference in the
+repository's 6,791 vectors (SingleStepTests selections of 85 instruction groups, the shifts, 864 exceptions, the variable multiplications and divisions, and 109 authored ones) with no difference in the
 final state, the clocks of the instruction or the bytes written. Before the corrections 33 of the first 2,895 differed in the state (`LINK` and `UNLK` on A7, `NEGX` when the result is zero,
 decimal instructions on bytes that are not digits) and 10 in the clocks (bit instructions); of the others, `CHK`'s flags and every multiplication and division, which cost a fixed
 number of clocks, whatever the operands. The corrections are the rules and the functions the project's other 68000 machines already use (`m68000_state_rules`, `native/md_prefetch.inc`); the clocks
@@ -387,7 +387,7 @@ middle value of the three. **No real console was measured and nobody has listene
 | Linux | built and checked on one game under WSL Debian (below); nothing played there, no other distribution |
 
 **The five measures, kept apart.** Native code: measured on the routes above only; a route that goes further meets code no run observed, which is interpreted and counted. CPU fidelity: equality with the same engine's interpreter, not
-exactness; 6,764 independent 68000 vectors with no difference (§4). Hardware fidelity: MAME and ares compared on the points above. Gameplay: the owner played converted discs (7 December 2026), an impression only; no route reaches the end of a game. Physical
+exactness; 6,791 independent 68000 vectors with no difference (§4). Hardware fidelity: MAME and ares compared on the points above. Gameplay: the owner played converted discs (7 December 2026), an impression only; no route reaches the end of a game. Physical
 latency: not measured.
 
 ## 8. What "supported" means here

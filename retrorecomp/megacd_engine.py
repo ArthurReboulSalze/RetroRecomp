@@ -16,7 +16,7 @@ from typing import Callable
 from .conversion_common import replace_counted, write_if_changed
 from .core import ASSETS, ROOT, ConversionError, run, serialized_setup
 from .gun16_runtime import md_bus
-from .megacd_patches import BUS, CLOCKS, PATCHES
+from .megacd_patches import BUS, CLOCKS, PATCHES, WORDS
 
 SEGACD_REPO = 'mstan/segacdrecomp'
 SEGACD_REV = '73c9508cf2fa21a5c7f7c9270bdc65bcb329d7c8'
@@ -111,6 +111,12 @@ def arithmetic_clocks() -> str:
     return body.replace('unsigned rr_md_', 'static unsigned rr_')
 
 
+def instruction_words() -> str:
+    """`rr_md_mc68000_word` and the addressing modes it reads: the text every 68000 of the project takes from `native/md_exception_decode.h`."""
+    text = (ASSETS / 'native/md_exception_decode.h').read_text(encoding='utf-8')
+    return text[text.index('/* The effective addresses by the six-bit EA field'):text.index('/* 1 when the opcode word is not an instruction')]
+
+
 def stage(engine: Path, target: Path) -> Path:
     """Write the patched copy of what a build reads to `target` (LF whatever the checkout's line ends; unchanged files keep their time)."""
     engine, target = Path(engine), Path(target)
@@ -124,7 +130,7 @@ def stage(engine: Path, target: Path) -> Path:
     for name in names:
         data = (engine / name).read_bytes().replace(b'\r\n', b'\n')
         if name in wanted:
-            text = patched(name, data.decode('utf-8')).replace(CLOCKS, CLOCKS + arithmetic_clocks())
+            text = patched(name, data.decode('utf-8')).replace(CLOCKS, CLOCKS + arithmetic_clocks()).replace(WORDS, WORDS + instruction_words())
             data = (md_bus(text) if name == BUS else text).encode('utf-8')          # port 2 as a light gun: the Mega Drive's own edits
         write_if_changed(target / name, data)
     return target

@@ -36,7 +36,7 @@ class PatchTests(unittest.TestCase):
     def test_every_patch_names_a_file_a_count_and_what_showed_it(self):
         for file, old, new, count, reason in megacd_patches.PATCHES:
             with self.subTest(old[:60]):
-                self.assertRegex(file, r'^(runner/cd/\w+\.([ch]|inc)|external/segagenesisrecomp/runner/video/genesis_(vdp\.[ch]|bus\.c))$')
+                self.assertRegex(file, r'^(runner/cd/\w+\.([ch]|inc)|external/segagenesisrecomp/(runner/video/genesis_(vdp\.[ch]|bus\.c)|external/m68k-recomp-core/common/m68k_decoder\.c))$')
                 self.assertNotEqual(old, new)
                 self.assertGreater(count, 0)
                 self.assertGreater(len(reason), 20)
@@ -55,6 +55,13 @@ class PatchTests(unittest.TestCase):
         self.assertEqual(megacd_engine.patched('runner/cd/cdc.c', 'old text', patches), 'old text')
         with self.assertRaisesRegex(ConversionError, "moved: runner/cd/cdd.c no longer holds 'old text'"):
             megacd_engine.patched('runner/cd/cdd.c', 'old text', patches)
+
+    def test_the_instruction_set_is_the_shared_header_s_text(self):
+        text = megacd_engine.instruction_words()
+        self.assertIn('static inline int rr_md_mc68000_word(unsigned w) {', text)
+        self.assertIn('static inline int rr_md_control_ea(unsigned ea)', text)
+        self.assertNotIn('#include', text)
+        self.assertNotIn('rr_md_not_mc68000', text)
 
     def test_a_staged_copy_needs_every_file_it_compiles(self):
         with tempfile.TemporaryDirectory() as folder:

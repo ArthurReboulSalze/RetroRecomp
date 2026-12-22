@@ -230,7 +230,7 @@ An independent review read the chain that every 68000 machine but the Amiga and 
   now share the same line.
 - **A word that is no 68000 instruction is the illegal instruction everywhere.** The pinned decoder also reads some 7,400 words as instructions
   that only a later CPU has, or that none has (a byte operation on an address register, an immediate destination, bit fields, `MOVE` from CCR): the
-  Mega Drive ran them so on both of its paths, the Neo Geo, CPS-1, CPS-2 and X68000 in their translated steps only. They now take vector 4, as on
+  Mega Drive ran them so on both of its paths, the Neo Geo, CPS-1, CPS-2 and X68000 in their translated steps only, the Mega-CD in its interpreter. They now take vector 4, as on
   the chip and as Musashi does. The words are written from the manual (`native/md_exception_decode.h`) and equal Musashi's table on all 65,536.
 - **A branch or a jump to itself ends the slice at once** on the Neo Geo, CPS-1 and CPS-2, as their reference does (the X68000 already did): a
   game that waits for an interrupt that way is woken on the same clock on both paths.
