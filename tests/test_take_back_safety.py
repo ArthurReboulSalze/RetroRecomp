@@ -122,7 +122,7 @@ class Failures(unittest.TestCase):
         events = []
         host = SimpleNamespace(looking_up=False, lookup=None, lookup_cancel=threading.Event(), originals_asked=[], originals_lock=threading.Lock(),
                                channel=SimpleNamespace(event=lambda name, **fields: events.append((name, fields))), saved={}, line=None,
-                               deferred_reconversions=[], log_tr=lambda *arguments, **values: None)
+                               deferred_reconversions=[], lookup_copies=None, log_tr=lambda *arguments, **values: None)
         host.lookup_thread = lambda work: work()
         host.saved_rom_folder = lambda system: ''
         for name in ('next_original', 'locate_missing', 'end_lookup', 'start_deferred', 'ask_original'):

@@ -157,7 +157,8 @@ class Line(unittest.TestCase):
         line = self.bridge.open_line(1, {})
         self.bridge.joinable = lambda: False
         self.assertFalse(self.bridge.begin_reconvert(['game']))
-        self.assertEqual(self.bridge.deferred_reconversions, [(['game'], None, {})])
+        self.assertEqual([entry[:2] for entry in self.bridge.deferred_reconversions], [(['game'], None)])
+        kept = self.bridge.deferred_reconversions[0][2]         # the player's copies its card showed
         self.assertIs(self.bridge.line, line, 'never a second line')
         self.bridge.cancel.set()
         self.assertFalse(self.bridge.begin_reconvert(['other']))
@@ -165,7 +166,7 @@ class Line(unittest.TestCase):
         self.bridge.cancel.clear()
         with patch.object(self.bridge, 'begin_reconvert') as begin:
             self.bridge.run_line(line)
-        begin.assert_called_once_with(['game'], None, {})
+        begin.assert_called_once_with(['game'], None, kept)
         self.assertEqual(self.bridge.deferred_reconversions, [])
 
     def test_a_reconversion_joins_the_running_line(self):
