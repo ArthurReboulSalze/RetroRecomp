@@ -211,6 +211,12 @@ def not_compared(output: str) -> list[str]:
     return re.findall(r'^NOT COMPARED.*', output, re.M)
 
 
+def printable(text: str) -> str:
+    """A test's output as this console can write it: a character it has none for becomes « ? » and never stops the run."""
+    encoding = sys.stdout.encoding or 'utf-8'
+    return text.encode(encoding, 'replace').decode(encoding)
+
+
 def parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter,
                                      epilog='A full run is a heavy job: it keeps the cores it is given busy for minutes. Where heavy '
@@ -275,7 +281,7 @@ def run(args) -> int:
                     failed.update(failing_modules(unit, output))
                     retry += [target for target in rerun_targets(unit, output) if target not in retry]
                 if args.verbose or (code != 0 and args.no_rerun):
-                    print(output.rstrip(), flush=True)
+                    print(printable(output.rstrip()), flush=True)
         except KeyboardInterrupt:
             for future in futures:
                 future.cancel()
@@ -288,7 +294,7 @@ def run(args) -> int:
     print(f'\n{total_ran} tests in {len(names)} modules, {total_skipped} skipped, {wall:.1f} s '
           f'({sum(module_seconds.values()):.0f} s of process time)')
     for line in left_out:
-        print(line)
+        print(printable(line))
     if args.slowest:
         print('slowest:', ', '.join(f'{name} {module_seconds[name]:.0f} s'
                                     for name in sorted(module_seconds, key=module_seconds.get, reverse=True)[:args.slowest]))
@@ -304,7 +310,7 @@ def run(args) -> int:
         if under_load:
             print(f'failed under load only, passed alone ({seconds:.1f} s): ' + ', '.join(under_load))
         if still:
-            print(output.rstrip().encode(sys.stdout.encoding or 'utf-8', 'replace').decode(sys.stdout.encoding or 'utf-8'))
+            print(printable(output.rstrip()))
         failed = still
     if failed:
         print(f'FAILED: {len(failed)} module(s): {" ".join(sorted(failed))}')

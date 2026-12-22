@@ -19,6 +19,7 @@ from retrorecomp import cps1_knowledge, knowledge, knowledge_exchange as kx, onl
 from tests import test_paths_exchange as paths_exchange
 from tests import test_shared_base as shared_base
 from tests.test_paths_schema import cps1_document
+from tests.pinned_sources import generator_changed
 
 IDENTITY = '2' * 64
 KEY = f'cps1:{IDENTITY}'
@@ -257,7 +258,7 @@ class EngineTests(unittest.TestCase):
 
     # The Python that generates the code a RAM path becomes. Editing one of these files without raising
     # cps1_knowledge.GENERATOR_REVISION would let a path validated by the old code count as qualified for the
-    # new one, so this test fails until both are done: raise the revision, then update the digests below.
+    # new one, so this test fails until the pins follow: its message says when the revision is raised and when it is not.
     PINNED_SOURCES = {
         'retrorecomp/cps1_codegen.py': None, 'retrorecomp/cps1_build.py': None, 'retrorecomp/cps1_kabuki.py': None,
         'retrorecomp/m68000.py': None,
@@ -273,9 +274,7 @@ class EngineTests(unittest.TestCase):
         pins = json.loads((Path(__file__).with_name('cps1_generator_pins.json')).read_text(encoding='utf-8'))
         self.assertEqual(pins['revision'], cps1_knowledge.GENERATOR_REVISION,
                          'GENERATOR_REVISION changed: update tests/cps1_generator_pins.json')
-        self.assertEqual(pins['sources'], found,
-                         'A CPS-1 generator source changed: raise cps1_knowledge.GENERATOR_REVISION (the CPS-1 paths '
-                         'qualified by the old code must be validated again), then update tests/cps1_generator_pins.json')
+        self.assertEqual(pins['sources'], found, generator_changed('CPS-1', 'cps1_knowledge', 'tests/cps1_generator_pins.json'))
 
 
 class Library:
