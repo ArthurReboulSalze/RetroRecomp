@@ -949,6 +949,7 @@ native/psx_machine/psx_session.h
 native/psx_machine/psx_spirv_reflect.c
 native/psx_vector_checks/psx_hardware.c
 native/psx_vector_checks/psx_vectors.c
+native/psxr_machine/psxr_main.c
 native/retro_console16.h
 native/retro_keyboard.h
 native/retro_menu.c
@@ -1727,6 +1728,7 @@ retrorecomp/psx_pack.py
 retrorecomp/psx_static.py
 retrorecomp/psxr_conversion.py
 retrorecomp/psxr_engine.py
+retrorecomp/psxr_window.py
 retrorecomp/publishing.py
 retrorecomp/queue_import.py
 retrorecomp/queue_state.py

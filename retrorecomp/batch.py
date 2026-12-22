@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import tempfile
 from threading import Event, Lock
 import time
 
@@ -785,7 +786,7 @@ class _Conversion:
         if message not in self.shown:
             self.emit(f"{self.item.title}: {message}")
 
-    def convert_with(self, arguments):
+    def convert_with(self, arguments, output=None):
         # A core choice is part of the request and the identity, never a converter argument: the converter is told its
         # core's mode through `backend` (machine_cores.resolve).
         from .machine_cores import converter as core_converter, option_names as core_options
@@ -793,7 +794,7 @@ class _Conversion:
         item = self.item
         arguments = {key: value for key, value in arguments.items() if key not in core_options()}
         with prepared_input(self.system, item.path, self.convert_emit) as source:
-            return core_converter(self.core, self.system)(source, title=item.title, output=self.reports, cover=item.cover,
+            return core_converter(self.core, self.system)(source, title=item.title, output=output or self.reports, cover=item.cover,
                 emit=self.convert_emit, **({'variant': item.variant} if item.variant else {}), **arguments)
 
     def convert(self):
@@ -819,19 +820,12 @@ class _Conversion:
 
     def convert_unpublished(self):
         """A developer-only core publishes no game, whatever its converter does: a game it returns is refused here, before the
-        report and the publication, and the report of the export there is put back when the converter wrote over it."""
-        try:
-            before = self.report_path.read_bytes()
-        except OSError:
-            before = None
-        try:
-            made = self.convert_with(self.run_settings)
-        finally:
-            if before is None:
-                self.report_path.unlink(missing_ok=True)
-            elif not self.report_path.is_file() or self.report_path.read_bytes() != before:
-                self.report_path.write_bytes(before)
-        raise NotPublished(f'{self.core.label} is in development: nothing was published. The game it built stays at {made}.')
+        report and the publication, and its converter is given an empty folder in place of the export's own report folder, so
+        that nothing it writes there, and no moment it could die at, touches the export."""
+        with tempfile.TemporaryDirectory(prefix='retro-recomp-unpublished-', ignore_cleanup_errors=True) as folder:
+            made = self.convert_with(self.run_settings, Path(folder))
+        stays = f' The game it built stays at {made}.' if made and Path(made).is_file() else ''      # not one built in that folder
+        raise NotPublished(f'{self.core.label} is in development: nothing was published.{stays}')
 
     # --- its report and its publication -----------------------------------------------------------------------------------
     def complete_report(self):
