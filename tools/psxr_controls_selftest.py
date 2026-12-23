@@ -3,7 +3,7 @@
     python -B tools/psxr_controls_selftest.py [--output DIR]
 
 The game's own main (native/psxr_machine/psxr_main.c) and the host kit, built as a conversion builds them (psxr_window), over a console that
-does nothing (tools/psxr_controls/engine.c). Its --input-check posts the key of each control of both pads to the hidden window, as Windows
+does nothing (tools/psxr_controls/engine.c), and linked as the game is. Its --input-check posts the key of each control of both pads to the hidden window, as Windows
 gives a key to a window, and reads the word the engine was handed. Built a second time with an engine that loses Cross, which the check must
 see. Windows only, as this core is."""
 from __future__ import annotations
@@ -36,7 +36,7 @@ def build(out: Path) -> dict[str, Path]:
     """The two games: `whole`, and `broken`, whose engine loses Cross."""
     from retrorecomp import psxr_window
     from retrorecomp.core import run, toolchain
-    from retrorecomp.platforms import build_executable, sdl_install
+    from retrorecomp.platforms import build_executable, cmake_target_args, sdl_install
     include = out / 'engine' / 'runtime' / 'include'
     include.mkdir(parents=True, exist_ok=True)
     for name in HEADERS:
@@ -53,11 +53,11 @@ def build(out: Path) -> dict[str, Path]:
                   f'target_include_directories({target} PRIVATE "${{PSXRECOMP_ROOT}}/runtime/include")',
                   f'target_link_libraries({target} PRIVATE SDL2::SDL2-static)']
     lines += [*(line for line in psxr_window.cmake(window, sdl, 'whole', checked=False) if not line.startswith('set_property(')),       # the engine's main.cpp is not here
-              'target_sources(broken PRIVATE $<TARGET_OBJECTS:rr_window>)', 'target_compile_definitions(broken PRIVATE RR_BREAK_CROSS)']
+              *(line.replace('(whole ', '(broken ') for line in psxr_window.cmake(window, sdl, 'whole', checked=False) if '(whole ' in line), 'target_compile_definitions(broken PRIVATE RR_BREAK_CROSS)']
     (out / 'CMakeLists.txt').write_text('\n'.join(lines) + '\n', encoding='utf-8')
     cmake, generator = toolchain()
     log = out / 'build.log'
-    run([cmake, '-S', out, '-B', out / 'build', '-G', generator, f'-DCMAKE_PREFIX_PATH={sdl.as_posix()}', '-DCMAKE_BUILD_TYPE=Release'], log=log)
+    run([cmake, '-S', out, '-B', out / 'build', '-G', generator, *cmake_target_args(), f'-DCMAKE_PREFIX_PATH={sdl.as_posix()}'], log=log)
     run([cmake, '--build', out / 'build', '--config', 'Release', '--parallel', '4'], log=log)
     return {name: build_executable(out / 'build', name) for name in ('whole', 'broken')}
 

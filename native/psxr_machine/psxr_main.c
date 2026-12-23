@@ -393,6 +393,9 @@ DWORD WINAPI rr_psxr_module(HMODULE module, wchar_t *out, DWORD size) {
     const int length = swprintf(out, size, L"%ls\\game.exe", home);
     return length < 0 ? size : (DWORD)length;      /* as Windows says « too long » */
 }
+/* Windows declares that name as a DLL's, so main.cpp calls ours through a pointer the linker makes, and lld's --gc-sections (toolchain.py) does
+ * not count that call: without another use it drops the function, and the game stopped before its first frame. main() is that use. */
+static DWORD (WINAPI *const volatile module_kept)(HMODULE, wchar_t *, DWORD) = rr_psxr_module;
 static bool there(const char *file) { wchar_t wide[4096]; return rr_from_utf8(file, wide, 4096) && rr_exists(wide); }
 
 void rr_psxr_watch(const char *name) { if (!windowed) freeze_heartbeat_start(name); }
@@ -406,6 +409,7 @@ static DWORD WINAPI watch_converter(void *converter) {
 }
 
 int main(int argc, char *argv[]) {
+    if (!module_kept) return 4;
     const char *converter = getenv("RR_PSXR_CONVERTER");
     if (converter && *converter) {
         const HANDLE process = OpenProcess(SYNCHRONIZE, FALSE, strtoul(converter, NULL, 10));

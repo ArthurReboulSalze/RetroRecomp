@@ -1,15 +1,19 @@
 /* A console that does nothing, in the engine's place under native/psxr_machine/psxr_main.c: it ends a frame, releases both pads as the
  * engine does in its hidden mode, and keeps the pad words it is given (tools/psxr_controls_selftest.py). Original Retro-Recomp code: MIT. */
 #include <SDL.h>
+#include <windows.h>
 #include "engine.h"
 uint32_t g_psx_vblank_cycles = 564480;
 static gpu_vblank_cb vblank;
 static uint16_t pads[2] = {0xFFFF, 0xFFFF};
 static int analog[2];
 void rr_psxr_vblank(gpu_vblank_cb callback);
+__declspec(dllimport) DWORD WINAPI rr_psxr_module(HMODULE module, wchar_t *out, DWORD size);      /* as Windows declares the name it replaces */
 static void end_of_frame(void) { pads[0] = pads[1] = 0xFFFF; }
 int SDL_main(int argc, char *argv[]) {
     (void)argc; (void)argv;
+    wchar_t own[1024];
+    if (!rr_psxr_module(NULL, own, 1024)) return 8;             /* dropped by the linker once: psxr_main.c, module_kept */
     rr_psxr_vblank(end_of_frame);
     for (int frame = 0; frame < 2000; ++frame) vblank();        /* psxr_main.c ends the process at the last frame of a check */
     return 9;
