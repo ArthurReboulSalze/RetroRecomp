@@ -649,6 +649,18 @@
    ],
    "why": "The comment of save_set_aside.h, which the PlayStation shares with the computers, says who follows it now: no code changes. Its game stamp already moves in this release.",
    "change": "docs/UPGRADES.md#the-computers-a-save-that-another-program-holds-is-never-written-over-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "gba"
+   ],
+   "roles": [
+    "game",
+    "host"
+   ],
+   "why": "A save that another program holds when a game or a match starts, or when a match ends, is never written over (save_read.h); the game starts without it and the player is told. A save larger than the chip is set aside as on the other machines (save_set_aside.c).",
+   "change": "docs/UPGRADES.md#game-boy-advance-a-save-that-another-program-holds-is-never-written-over-1157"
   }
  ]
 }

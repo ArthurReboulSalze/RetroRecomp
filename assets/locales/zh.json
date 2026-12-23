@@ -843,6 +843,9 @@
     "mono (built-in speaker)": "单声道 (内置扬声器)",
     "stereo (headphone jack)": "立体声 (耳机插孔)"
   },
+  "runtime:gba": {
+    "Save file in use elsewhere: nothing is saved": "Save file in use elsewhere: nothing is saved"
+  },
   "runtime:msx": {
     "F1-F5 alone: the MSX's; F6-F10: Shift+F1-F5": "单独 F1-F5：MSX；F6-F10：Shift+F1-F5",
     "Save file in use elsewhere: nothing is saved": "Save file in use elsewhere: nothing is saved",

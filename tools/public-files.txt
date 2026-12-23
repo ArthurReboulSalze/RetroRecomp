@@ -642,6 +642,7 @@ native/hostkit/words/c64.inc
 native/hostkit/words/cdi.inc
 native/hostkit/words/coleco.inc
 native/hostkit/words/cpc.inc
+native/hostkit/words/gba.inc
 native/hostkit/words/msx.inc
 native/hostkit/words/psx.inc
 native/hostkit/words/x68k.inc
@@ -2185,6 +2186,7 @@ tests/test_gba_conversion.py
 tests/test_gba_frame_cost.py
 tests/test_gba_fresh_process.py
 tests/test_gba_hardware_selftest.py
+tests/test_gba_held_save.py
 tests/test_gba_irq_return_selftest.py
 tests/test_gba_knowledge.py
 tests/test_gba_link.py

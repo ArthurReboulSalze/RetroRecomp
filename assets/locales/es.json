@@ -843,6 +843,9 @@
     "mono (built-in speaker)": "mono (altavoz)",
     "stereo (headphone jack)": "estéreo (auriculares)"
   },
+  "runtime:gba": {
+    "Save file in use elsewhere: nothing is saved": "Partida en uso en otro programa: no se guarda"
+  },
   "runtime:msx": {
     "F1-F5 alone: the MSX's; F6-F10: Shift+F1-F5": "F1-F5 solas: MSX; F6-F10: Mayús+F1-F5",
     "Save file in use elsewhere: nothing is saved": "Partida en uso en otro programa: no se guarda",

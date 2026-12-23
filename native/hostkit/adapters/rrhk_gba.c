@@ -14,6 +14,11 @@
 #include "gba_machine.h"
 #include "retro_menu.h"
 #include "hostkit/hostkit.h"
+#include "runtime_i18n.h"
+#include "hostkit/words/gba.inc"   /* its own game-menu words (rr_words_add) */
+
+static const struct { bool windowed; } ca = {true};   /* what the shared notice asks of a computer's adapter: here the kit always runs the loop */
+#include "hostkit/adapters/rrhk_save_held.inc"
 
 /* The pad word is the hardware's KEYINPUT, positive logic: bit 0 A, 1 B, 2 Select, 3 Start, 4 Right, 5 Left, 6 Up, 7 Down,
  * 8 R, 9 L. The machine inverts it for the register. */
@@ -39,7 +44,10 @@ static int width(void) { return WIDTH; }
 static int height(void) { return HEIGHT; }
 
 static void reset(void) { rrgba_reset(); }
-static bool run_frame(uint16_t p1, uint16_t p2) { return rrgba_frame_pads(p1, p2); }
+static bool run_frame(uint16_t p1, uint16_t p2) {
+    rrc_save_held_notice(rrgba_save_refused(), true);
+    return rrgba_frame_pads(p1, p2);
+}
 static void pause_machine(bool paused) { (void)paused; }
 static size_t audio(int16_t *pcm, size_t capacity) { return rrgba_audio(pcm, capacity); }
 static bool audio_enable(unsigned rate) { (void)rate; return true; }
@@ -71,7 +79,7 @@ const RrhkMachine *rrhk_adapter(void) {
             .session_save = rrgba_session_save, .session_save_put = rrgba_session_save_put,
             .session_save_commit = rrgba_session_save_commit, .session_begin = rrgba_session_begin,
             .link_consoles = (int)rrgba_link_seats(),
-            
+            .words = RR_WORDS_GBA_ROWS, .word_count = RR_WORDS_GBA_COUNT,
         };
     }
     return &machine;
