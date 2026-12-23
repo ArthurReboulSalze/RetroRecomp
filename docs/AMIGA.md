@@ -247,6 +247,13 @@ validation routes are longer (9,000 frames at least; 12,000 for a game of severa
   lines are outputs, so a read of `$BFD100` gives back what the game wrote there. A slave that reads the side-select bit to know which
   side of a disk the game asked for (Blood Money's does: 26 slaves of the library name `$BFD100`) otherwise reads the idle pin (1) and
   loads the wrong tracks.
+  The priority of the sprites over the playfields is also the system's (20 December 2026): `BPLCON2` `$0024`, every sprite in front, as
+  graphics.library's view leaves it (the Kickstart 1.3 writes it at boot). A register cannot be read back, so the value stays for the slave,
+  and a game that never writes it counts on it: Alpha-1 never does, and with the reset's 0 its ship flew behind the stars and the clouds
+  and its explosions behind the floor. On 3,000 frames Alpha-1's sound, memory and CPU are the same before and after (Amiga 500 and
+  Amiga 1200), its pictures change; Cannon Fodder, Street Rod 2, Larry 5 and Berlin 1948 give the same trace, and Alien Breed TA and
+  Arcade Pool (Amiga 1200) the same pictures, their timing moved by the boot program's one more instruction. Not checked against the
+  Kickstart 3.1's own value.
 - (1.7.2) The player's own record keeps at most 4,096 records per game, the default bound of the shared format (the Mega Drive alone has a larger one since 1.7.3). Each is one window of 16 bytes at an interpreted instruction, read when the instruction runs, so the instructions a walk finds are as they stood at that moment; each native instruction keeps its guard on the opcode. Past the limit the newest are kept and the file counts the others. Pinball Dreams used 1,337 and Lotus 2 used 5, none dropped. A game with much more unseen code could reach it (about 3 instructions per window on Pinball Dreams, so about 12,000 unseen instructions would fill it); not measured on such a game. Memory images are not taken at each load, and the Kickstart is not recorded.
 - (1.7.2) A key changing sets the keyboard's bit in CIA-A's interrupt mask (`CIAICRF_SP`), unless the slave has `WHDLF_NoKbd`. WHDLoad's autodoc says it sets that bit on each
   interrupt when it uses the VBR, and that before 19.0 AmigaOS's mask stayed active; a game that takes the machine over may install a level 2 handler and never enable the

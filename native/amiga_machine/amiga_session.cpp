@@ -565,6 +565,10 @@ static std::vector<uint8_t> boot_rom() {
         // the system changes them). Hammer Boy copies its screens with the Blitter and never sets them: with 0 it copies nothing.
         0x33FC, 0xFFFF, 0x00DF, 0xF044,          // move.w #$ffff,$dff044 (BLTAFWM)
         0x33FC, 0xFFFF, 0x00DF, 0xF046,          // move.w #$ffff,$dff046 (BLTALWM)
+        // The priority of the sprites over the playfields as graphics.library leaves it ($0024, BPLCON2: every sprite in front, its
+        // view's own value, which the Kickstart writes at boot). A register cannot be read back, so the value stays for the slave, and a
+        // game that never writes it draws its sprites in front: Alpha-1's ship flew behind the stars and the clouds with the reset's 0.
+        0x33FC, 0x0024, 0x00DF, 0xF104,          // move.w #$0024,$dff104 (BPLCON2)
         0x60FE};                                 // bra.s *
     auto put = [&](size_t at, const uint16_t *w, size_t n) {
         for (size_t i = 0; i < n; i++) { rom[at + 2 * i] = (uint8_t)(w[i] >> 8); rom[at + 2 * i + 1] = (uint8_t)w[i]; }
