@@ -467,6 +467,14 @@ at. The report also says by which frame the route's presses changed the run, or 
 route without a press to compare with). Not there yet: the disc and the BIOS packed with the game,
 quick states, multiplayer, several discs, light guns, graphics options and the card of port 2.
 
+Its controls are the other core's: one table, `native/psx_controls.h` (names, default keys and buttons, the left stick as the d-pad of a pad
+in digital mode), which `rrhk_psx.c` and `psxr_main.c` both include, saved under the same section of `Retro-Recomp.ini`; only Change disc is
+left out. A conversion gives the game a player opens each of its 31 default keys, for both pads, as Windows gives a key to a window, and stops unless each
+reaches its own button of the pad the engine reads, and no other (`--input-check`, the report's `input_check`); the routes cannot see that, because
+their script gives the pad's word in the keyboard's place. `tools/psxr_controls_selftest.py` runs the same check without a ROM or the engine. After a run, `controls.txt` in the
+engine's folder says how many keys the window was given and how long each control was held. On both cores Tomba! reads no direction once the
+pad is in analog mode (the Analog button, F on the keyboard), as the game was made for the digital pad; F again gives the arrows back.
+
 Known differences of its console, declared in every report (`known_hardware_differences`); neither core was measured against a console:
 
 - **Frames:** an NTSC frame lasts 564,480 cycles of the CPU, so 60.00 frames a second, where a console gives 59.94 (interlaced) or 59.83

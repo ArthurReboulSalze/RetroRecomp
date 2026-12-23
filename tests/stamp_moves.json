@@ -455,6 +455,18 @@
    ],
    "why": "In a match, while the host types (Ctrl+Alt+K) or holds a Ctrl+Alt chord, the keys bound to player 1's controls no longer move or click the mouse that the gamepad stands for (rrhk_computer.inc, rrc_held); playing alone is unchanged.",
    "change": "docs/UPGRADES.md#computers-typing-in-a-match-no-longer-clicks-the-mouse-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "psx"
+   ],
+   "roles": [
+    "game",
+    "host"
+   ],
+   "why": "The table of controls and the stick as the d-pad are in native/psx_controls.h, shared with the core in development; the generated game does the same.",
+   "change": "docs/UPGRADES.md#playstation-one-table-of-controls-for-its-two-cores-1157"
   }
  ]
 }
