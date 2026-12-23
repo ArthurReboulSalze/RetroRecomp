@@ -4,6 +4,7 @@
 #include "Amiga.h"
 
 #include "cd32_code.h"
+#include "cd_board.h"
 
 #include <cstdio>
 #include <stdexcept>
@@ -30,7 +31,6 @@ extern const unsigned rr_amiga_blit_shape_count;
 
 namespace rr_cd32 {
 
-static constexpr uint32_t CHIP = 0x200000, EXTENDED = 0xE00000, ROM = 0x80000;
 static Code *the_code = nullptr;
 
 Code::Code(Amiga &machine) : amiga(machine) {
@@ -39,8 +39,8 @@ Code::Code(Amiga &machine) : amiga(machine) {
 #ifdef RR_CD32_NATIVE
     rr_amiga_run_flags = amiga.rrRunFlags();
     rr_amiga_native_total = rr_amiga_translated_total = rr_amiga_swept_total = rr_amiga_kick_total = 0;
-    rr_amiga_kick_base = EXTENDED;                      // counted with the Kickstart, whose window the generator knows
-    rr_amiga_kick_size = ROM;
+    rr_amiga_kick_base = model.extended;                      // counted with the Kickstart, whose window the generator knows
+    rr_amiga_kick_size = (uint32_t)model.rom_bytes;
     for (unsigned n = 0; n < rr_amiga_blit_shape_count; n++)
         shapes[(uint32_t)rr_amiga_blit_shapes[n].con0 << 16 | rr_amiga_blit_shapes[n].con1].run = rr_amiga_blit_shapes[n].run;
 #endif
@@ -74,7 +74,8 @@ bool Code::instruction([[maybe_unused]] void *cpu, uint32_t pc, uint16_t opcode)
 #ifdef RR_CD32_NATIVE
     if (is_native) if (RrAmigaCode run = rr_amiga_lookup(pc, opcode)) { run(cpu); return true; }
 #endif
-    pc &= 0xFFFFFF;                                     // the 68EC020 drives 24 lines
+    pc &= 0xFFFFFF;                                     // 24 address lines
+    const uint32_t CHIP = (uint32_t)amiga.mem.chipRamSize(), EXTENDED = model.extended, ROM = (uint32_t)model.rom_bytes;
     const uint8_t *from = nullptr;
     uint32_t left = 0;
     if (pc < CHIP) { game++; from = amiga.mem.chip + pc; left = CHIP - pc; }

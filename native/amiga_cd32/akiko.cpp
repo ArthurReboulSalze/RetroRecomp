@@ -159,13 +159,6 @@ static void minutes(uint8_t *out, int32_t sectors) {
     out[2] = bcd(sectors % 75);
 }
 
-const Disc::Track &Disc::track_of(int32_t sector) const {
-    const auto &all = tracks();
-    size_t at = all.size() - 1;
-    while (at && all[at].index0 > sector) at--;
-    return all[at];
-}
-
 void Drive::mount(Disc *next, int64_t now) {
     disc = next;
     stop_play();
@@ -269,7 +262,7 @@ void Drive::write(int offset, uint8_t value, int64_t now) {
 }
 
 void Drive::advance(int64_t now) {
-    sound.run(now, paused, heard_outside);              // what was played until now, before a command or a sector changes it
+    sound.run(now, paused, heard_outside ? CdSound::FULL : 0);              // what was played until now, before a command or a sector changes it
     if (tx_hold) tx_hold--;
     // An end written where the ring already stands is reached at once. A driver that left before an answer came (Cannon Fodder)
     // writes the same end again when it returns, and waits for this notice to find the byte.
@@ -363,17 +356,6 @@ void Drive::execute(int64_t now) {
 int32_t Drive::place(int at) const {
     auto number = [&](int i) { return (command[(size_t)i] >> 4) * 10 + (command[(size_t)i] & 15); };
     return number(at) * 4500 + number(at + 1) * 75 + number(at + 2) - 150;
-}
-
-// How many sectors go by while the head travels: CopperScreen's table, from the times of a real drive on a PAL console.
-static int travel(int distance, int rate) {
-    struct Leg { int from, to, ms, to_ms; };
-    static constexpr Leg LEGS[] = {{100, 500, 67, 240}, {500, 1000, 240, 354}, {1000, 10000, 354, 566}, {10000, 100000, 566, 1010}, {100000, 200000, 1010, 1352}};
-    if (distance < 100) return 1;
-    int ms = 1352;
-    for (const Leg &leg : LEGS)
-        if (distance < leg.to) { ms = leg.ms + (int)((int64_t)(distance - leg.from) * (leg.to_ms - leg.ms) / (leg.to - leg.from)); break; }
-    return (ms * rate + 500) / 1000;
 }
 
 void Drive::read_or_play(uint8_t tag, int64_t now) {

@@ -1,18 +1,16 @@
-"""Amiga CD32 profile (experimental, developer only, from 22 December 2026: see docs/AMIGA_CD32.md).
+"""Amiga CD32 profile (experimental, from 22 December 2026: see docs/AMIGA_CD32.md).
 
-What it will convert: a CD32 disc as the player gives it (a CHD, a CUE sheet with its BIN files, or an ISO), with the player's own
+What it converts: a CD32 disc as the player gives it (a CHD, a CUE sheet with its BIN files, or an ISO), with the player's own
 Kickstart and extended ROM. The machine is an Amiga 1200 (68EC020, AGA, 2 MiB of chip RAM) with a CD drive, the Akiko chip and 1 KiB of
 battery memory.
 
-The discs are recognised, and a developer's tool converts them (tools/amiga_cd32_convert.py, amiga_cd32_conversion.py). The machine is offered nowhere yet: developer only,
-`available` false, and `convert` below refuses.
 WHDLoad installs of CD32 games are not this machine's: they stay the Amiga 1200's (systems/amiga.py).
 """
 from __future__ import annotations
 
 from pathlib import Path
 
-from . import Capabilities, ConsoleMismatchError, Cpu, SimulationSource, SystemProfile, UnsupportedConsoleError
+from . import Capabilities, ConsoleMismatchError, Cpu, OptionKey, SimulationSource, SystemProfile, UnsupportedConsoleError
 from .specs import Catalogues, Identify, LibraryLayout, ObservedCode, PathSpec, ReportShape
 
 # Where 68EC020 code may run on the machine as sold: chip RAM (2 MiB), the extended ROM (512 KiB) and the Kickstart (512 KiB).
@@ -33,20 +31,26 @@ class AmigaCd32Profile(SystemProfile):
     # The per-game generated files of the simulation identity, below the build project: the Amiga's step functions, the same generator.
     simulation_sources = (SimulationSource('native/steps/*.cpp'), SimulationSource('native/steps/*.c'))
     notice_files = ('licenses/vamiga.md', 'licenses/copperscreen.md', 'licenses/disc-decoders.md')      # the machine, its Akiko and the disc's decoders
-    developer_only = True
-    stamp_groups = ('disc_pack', 'conversion_gates')
+    # The Amiga's groups: the native code is written by its generator (retrorecomp/amiga_codegen.py).
+    stamp_groups = ('disc_pack', 'm68k_observed', 'hostkit_computer', 'conversion_gates', 'm68k_media_knowledge', 'path_records',
+                    'megadrive_codegen', 'neogeo_codegen', 'm68000_state_rules')
+    # The board beside the Amiga, for a build and a quick state (retrorecomp/amiga_cd32_build.py).
+    board_sources = ('native/amiga_cd32/akiko.cpp', 'native/amiga_cd32/akiko.h', 'native/amiga_cd32/cd32_board.cpp')
     host_adapter = 'adapters/rrhk_cd32.c'
     # The Amiga's number: the bytes at an instruction of the game the interpreter ran in a player's own session.
     feedback_kinds = frozenset({22})
     # The game ends with its disc, read in place from the end of the file: nothing may follow it (as the PlayStation).
     identity_trailer = False
-    scope_note = 'Amiga CD32 discs; in development: they are recognised, and converted by a developer\'s tool only'
+    scope_note = "Amiga CD32 discs (CHD, CUE/BIN, ISO) with the player's own Kickstart 3.1 (40.60) and extended ROM; no Digital Video cartridge"
     cpus = (Cpu('m68ec020', 'main', 'instructions'),)
     media_kinds = ('disc',)
+    firmware = ('roms',)
+    # The player's two ROMs: the folder that holds them, or one file with both.
+    option_keys = (OptionKey('cd32_roms', kind='path', label='cd32_roms'),)
     # The quick state is the 16-bit family's file (console16_state.c), machine number 18, the payload the whole machine (cd32_machine.cpp).
     quick_state_family = 'rr16'
     # 1 KiB of battery memory, on the machine.
-    capabilities = Capabilities(battery=True)
+    capabilities = Capabilities(battery=True, mouse=True, keyboard=True)
     default_frames = 3000
     quick_frames = 3000
     fallback_display = 'opcodes'
@@ -68,20 +72,20 @@ class AmigaCd32Profile(SystemProfile):
     identify = Identify(path_order=72)
 
     def available(self) -> bool:
-        return False                    # in development: offered to nobody
+        from ..amiga_cd32_build import CONSOLES, converter_available
+        return converter_available(CONSOLES[self.id])
 
     def identify_path(self, path: Path, suffix: str, selected_system: str | None):
-        # Nothing is claimed, opened or announced while the machine is offered to nobody; a chosen console says why.
         if suffix not in self.extensions + self.claimed_by_content or selected_system != self.id and not self.available():
             return None
         from ..amiga_cd32 import recognise
-        verdict = recognise(path)
+        verdict = recognise(path, chosen=selected_system == self.id)
         if verdict is None:
             return None
         if isinstance(verdict, str):
             raise UnsupportedConsoleError(verdict)
         if not self.available():
-            raise UnsupportedConsoleError(f'{path.name}: an Amiga CD32 disc; the Amiga CD32 is in development and not converted yet.')
+            raise UnsupportedConsoleError(f'{path.name}: an Amiga CD32 disc; this installation does not carry the Amiga CD32 files.')
         if selected_system and selected_system != self.id:
             raise ConsoleMismatchError('Detected Amiga CD32; choose Automatic or Amiga CD32.', self.id)
         return self
@@ -94,7 +98,13 @@ class AmigaCd32Profile(SystemProfile):
         return 'pal'
 
     def convert(self, path, **options):
-        raise UnsupportedConsoleError(f'{Path(path).name}: the Amiga CD32 is in development and not converted yet.')
+        from ..amiga_cd32_conversion import convert
+        return convert(path, system=self.id, amiga_kickstart=options.pop('cd32_roms', None), **options)
+
+    def request_identity(self, item, options: dict, settings: dict) -> None:
+        from ..amiga_cd32_rom import machine_identity
+        settings['machine_identity'] = machine_identity(options.get('cd32_roms'), self.id)
+        settings.pop('cd32_roms', None)
 
 
 AMIGA_CD32 = AmigaCd32Profile()

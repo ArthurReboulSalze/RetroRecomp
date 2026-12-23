@@ -140,7 +140,8 @@ and Adventure (ScummVM) comes beside them: point-and-click games, emulated, [a c
 New in 1.15.6: a library that agrees with itself and scans twice as fast; 1.15.5 brought big queues back at once; 1.15.4 brought one identity per game across the queue, the front-end and the scans, a queue that stays between starts, and batches that start
 at once. The Commodore 64 came with 1.15.2; the Philips CD-i, the Mega-CD, the 32X, Sega's System 16, 18, 24, 32, X Board and Y Board, and Konami's
 68000 and GX400 boards with 1.15.0 ([what each version brought](docs/RELEASE_NOTES.md)).
-The lines not marked « supported » are still to come, and no installation offers them ([what is planned](docs/ROADMAP.md#next-machines-order-of-1-december-2026)).
+The lines marked « experimental » can be tried and promise less ([Amiga CD32](docs/AMIGA_CD32.md): CHD, CUE with BIN, or ISO discs).
+The lines « in development » are still to come, and no installation offers them ([what is planned](docs/ROADMAP.md#next-machines-order-of-1-december-2026)).
 
 <!-- qualification-gauges:begin (written by tools/qualification_gauges.py from docs/QUALIFICATION.md: edit the matrix there, not this block) -->
 
@@ -160,6 +161,7 @@ The lines not marked « supported » are still to come, and no installation offe
 | [SG-1000](docs/SG1000.md) | supported | `█████` 96 % | Advanced rollback | [Win 0.37 ms (+7 %) · Linux 0.35 ms](docs/PERFORMANCE.md#the-figures) |
 | [Sony PlayStation](docs/PLAYSTATION.md)\* | supported | `████░` 81 % | Standard synchronised | [Win 4.18 ms (+22 %)](docs/PERFORMANCE.md#the-figures) |
 | [Super Nintendo](docs/SNES.md) | supported | `█████` 94 % | Advanced rollback | [Win 4.08 ms (+2 %) · Linux 4.70 ms (±0 %)](docs/PERFORMANCE.md#the-figures) |
+| [Amiga CD32](docs/AMIGA_CD32.md)\* | experimental | `░░░░░` 0 % | not offered | not measured |
 | **Handhelds** | | | | |
 | [Game Boy](docs/GAME_BOY.md) | supported | `█████` 97 % | Advanced rollback · link cable | [Win 0.26 ms (+2 %)](docs/PERFORMANCE.md#the-figures) |
 | [Game Boy Advance](docs/GAME_BOY_ADVANCE.md) | supported | `█████` 91 % | Standard synchronised · link cable | [Win 1.50 ms (+2 %)](docs/PERFORMANCE.md#the-figures) |
@@ -191,10 +193,9 @@ The lines not marked « supported » are still to come, and no installation offe
 | **Adventure** | | | | |
 | **[Adventure (ScummVM)](docs/SCUMMVM.md)** | supported | outside this list: emulated, 0 % native code | not offered | not measured |
 | **In development** | | | | |
-| [Amiga CD32](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | in development | `░░░░░` ~5 % † | — | — |
 | [Sega Saturn](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | in development | `███░░` ~60 % † | — | — |
 
-\* The PlayStation, the Nintendo 64, the Atari ST and the two Amigas are not fully recompiled systems: each game runs on a complete emulator core inside its executable, with native code for the main CPU only, so their native share is not comparable with the other machines' ([how to read it](docs/ARCHITECTURE.md#machines-that-run-on-an-emulator-core); detail on each machine's page).
+\* The PlayStation, the Nintendo 64, the Atari ST, the two Amigas and the Amiga CD32 are not fully recompiled systems: each game runs on a complete emulator core inside its executable, with native code for the main CPU only, so their native share is not comparable with the other machines' ([how to read it](docs/ARCHITECTURE.md#machines-that-run-on-an-emulator-core); detail on each machine's page).
 
 **Multiplayer**: every supported machine but the ScummVM adventures plays with friends on a local network or over the Internet ([MULTIPLAYER.md](docs/MULTIPLAYER.md)). Advanced: the game does not wait for the other players' buttons, it predicts them and corrects itself when they arrive, so a far player does not slow it down. Standard: the game waits one or two frames for every player's buttons.
 

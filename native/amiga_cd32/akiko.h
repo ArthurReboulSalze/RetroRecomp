@@ -11,6 +11,7 @@
 #ifndef RR_AKIKO_H
 #define RR_AKIKO_H
 #include "cd32_sound.h"
+#include "cd_board.h"
 
 #include <array>
 #include <cstddef>
@@ -18,8 +19,6 @@
 #include <vector>
 
 namespace rr_cd32 {
-
-constexpr int64_t NEVER = INT64_MAX;
 
 /* A 24C08: 1,024 bytes, pages of 16, written 5 ms after the stop condition. SDA is an open drain: either side can hold it low. */
 class Eeprom {
@@ -60,28 +59,6 @@ private:
     uint8_t output = 0, latch = 0, received = 0;
     bool scl = true, host_sda = true, pull_low = false, ack = false, dirty = false;
     Phase phase = Phase::IDLE, after_ack = Phase::IDLE;
-};
-
-/* The memory the drive's controller reads and writes by itself (its two rings of commands and answers, in chip RAM). */
-struct Memory {
-    void *self = nullptr;
-    uint8_t (*read)(void *self, uint32_t address) = nullptr;
-    void (*write)(void *self, uint32_t address, uint8_t value) = nullptr;
-};
-
-/* A disc, as the drive sees it. Sectors count from 0, which is 00:02:00. */
-class Disc {
-public:
-    static constexpr int RAW = 2352;
-    struct Track { int number; int32_t index0, start; bool audio; };
-    virtual ~Disc() = default;
-    virtual const std::vector<Track> &tracks() const = 0;       /* at least one, in order */
-    virtual int32_t sectors() const = 0;                        /* the lead-out's place */
-    /* The RAW bytes of a sector, a data one with its sync and its header; false when it cannot be read. */
-    virtual bool read(int32_t sector, uint8_t *raw) = 0;
-
-    const Track &track_of(int32_t sector) const;                /* the last one that begins before it, its pregap included */
-    bool holds(int32_t sector, bool audio) const { return sector >= 0 && sector < sectors() && track_of(sector).audio == audio; }
 };
 
 /* The controller of the drive: bytes go to the drive's own processor and come back, by the CPU ($28) or by itself through the rings. */

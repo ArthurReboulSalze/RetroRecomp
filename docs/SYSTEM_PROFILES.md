@@ -133,8 +133,8 @@ the 16-bit family's, machine number 13. Its CPU is the `scc68070`, a name of its
 family is built into it. Its path section is `scc68070/cdi` (path order 27, sources `disc` and `bios`), and its gameplay feedback kind is 22, the Amiga's number in its own files.
 The profile is `retrorecomp/systems/philips_cdi.py`; see [Philips CD-i](CDI.md).
 
-The **Amiga CD32** profile (`cd32`, experimental, developer only from 22 December 2026) recognises a CHD, a CUE sheet or an ISO by the disc's label
-and its trademark file, at the identification order 72, and converts nothing. Its CPU is the `m68ec020` (main); its path section is `m68k/cd32`
+The **Amiga CD32** profile (`cd32`, experimental, from 22 December 2026) recognises a CHD, a CUE sheet or an ISO by the disc's label
+and its trademark file, at the identification order 72. It exports to `Games/Amiga CD32`; its quick states are the 16-bit family's, machine number 18. Its CPU is the `m68ec020` (main); its path section is `m68k/cd32`
 (sources `disc`, `kickstart` and `extended`), path order 39. The profile is `retrorecomp/systems/amiga_cd32.py`; see [Amiga CD32](AMIGA_CD32.md).
 
 The **Commodore 64** profile (`c64`, supported from 16 December 2026) identifies a `.d64` or `.g64` disk image, a `.prg` or `.t64` program (checked: not an Atari ST program, a tape with a program), a ZIP that holds

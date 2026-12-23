@@ -61,13 +61,13 @@ DECLINED = {
     # The Sega X Board (in development, 2 Dec 2026): nothing converts yet; its routes will drive a stick, a wheel or pedals, in a script of its own.
     # The Sega Saturn (in development): its conversion checks the attract mode only; no pad script writer yet.
     # The Commodore 64: its routes type the start command and play keyboard and joystick events in a script of its own (c64_routes), no pad layout.
-    # The Amiga CD32 (in development): no conversion yet, so no route.
+    # The Amiga CD32: its routes walk the pad in a script of their own (amiga_cd32_conversion.play_rows).
     'random_routes': {'cd32', 'x68', 'pce', 'pcecd', 'amiga', 'a1200', 'atarist', 'n64', 'psx', 'msx', 'msx2', 'msx2plus', 'zxs', 'sg1000', 'coleco', 'cpc', 'konami', 'gx400', 'cdi', 'megacd', 's32x', 'xboard', 'yboard', 'sys24', 'saturn', 'c64'},
     # Libretro-thumbnails folders and the shared box-art provider tables (retrorecomp/artwork.py): every machine has one
     # since 1.7.0 (the Capcom boards use the MAME thumbnails). The Sega Saturn (in development): its catalogue pages are
     # not read yet, and nothing of it is published.
     # The Commodore 64: no catalogue page is read for it yet (a converted game takes the covers the player adds).
-    # The Amiga CD32 (in development): its catalogue pages are not read yet.
+    # The Amiga CD32: its catalogue pages are not read yet.
     'artwork': {'saturn', 'c64', 'cd32'},
     # Per-console reader of the local library for the memory window (retrorecomp/ui_bridge.py). The PC Engine
     # keeps no per-ROM library record (its report is conversion-report.json beside the game), so there is nothing to summarise.
@@ -78,7 +78,7 @@ DECLINED = {
     # The Sega System 32 (in development): the shared arcade loop keeps what a set's runs observed, and no summary reads it yet.
     # The Sega Saturn (in development): no conversion writes a library record yet.
     # The Commodore 64: its conversion writes no path record (nothing is learned), so there is nothing to summarise.
-    # The Amiga CD32 (in development): no conversion writes a library record yet.
+    # The Amiga CD32: no conversion writes a library record yet.
     'memory_view': {'cd32', 'cps1', 'cps2', 'konami', 'gx400', 'sys16', 'sys18', 'pce', 'pcecd', 'gba', 'psx', 'cdi', 'sys32', 'megacd', 's32x', 'xboard', 'yboard', 'sys24', 'saturn', 'c64'},
     # Path sharing (gate G16) for a supported machine. Arthur, 14 Nov 2026: a machine on which sharing paths serves no purpose
     # does not share them and can still leave the experimental status. A console is listed here only on the measured evidence

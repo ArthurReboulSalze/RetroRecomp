@@ -46,8 +46,9 @@ CELLS = 10
 README_CELLS = 5     # the README's shorter bar, next to its Multiplayer column (Arthur, 20 Nov 2026: « cette case un peu moins large »)
 # The machines of the matrix whose game runs on a complete emulator core, marked with an asterisk in the README (docs/ARCHITECTURE.md).
 EMULATOR_CORE = ('amiga', 'a1200', 'atarist', 'n64', 'psx')
+EXPERIMENTAL_ON_CORE = ('cd32',)      # the same, for machines not supported yet: marked, and in no count
 EMULATOR_CORE_NOTE = (
-    "\\* The PlayStation, the Nintendo 64, the Atari ST and the two Amigas are not fully recompiled systems: each game runs on a complete emulator core "
+    "\\* The PlayStation, the Nintendo 64, the Atari ST, the two Amigas and the Amiga CD32 are not fully recompiled systems: each game runs on a complete emulator core "
     "inside its executable, with native code for the main CPU only, so their native share is not comparable with the other machines' "
     "([how to read it](docs/ARCHITECTURE.md#machines-that-run-on-an-emulator-core); detail on each machine's page).")
 # The page of each emulated category (profile.emulated): these have no column in the matrix, so no entry in its table of pages.
@@ -66,7 +67,7 @@ MULTIPLAYER_NOTE = (
 # The Commodore 64 left it on 13 December 2026, when its profile joined the registry. Nothing is on the list now; the rows stay for the next machine that is only studied.
 COMING_MACHINES: dict[str, str] = {}
 # How far a machine in development is, as the maintainer judges it (Arthur, 14 December 2026): a rough figure, never a count of the gates.
-COMING_PROGRESS = {'Sega Saturn': 60, 'Amiga CD32': 5}
+COMING_PROGRESS = {'Sega Saturn': 60}
 COMING_PROGRESS_NOTE = '† A rough estimate of the way to a first public version, by the maintainer: not a count of the qualification gates.'
 COMING_ANCHOR = 'docs/ROADMAP.md#next-machines-order-of-1-december-2026'
 # What each status of COMING_MACHINES means, under the table; only the statuses a row uses are explained.
@@ -349,7 +350,7 @@ def short(text: str) -> str:
             lines.append(f"| **[{name}](docs/{EMULATED_PAGES[console]})** | {status} | outside this list: emulated, 0 % native code "
                          f"| {multiplayer.get(console, 'not offered')} | {cpu.get(console, 'not measured')} |")
             continue
-        mark = '\\*' if row['id'] in EMULATOR_CORE else ''
+        mark = '\\*' if row['id'] in EMULATOR_CORE + EXPERIMENTAL_ON_CORE else ''
         status = row['status']
         filled = int(row['percent'] / 100 * README_CELLS + 0.5)
         bar = '█' * filled + '░' * (README_CELLS - filled)

@@ -350,8 +350,9 @@ latency are not established.
 The **Sega Saturn** (`saturn`) is not in 1.15.0: the work has started, no installation offers it, and no date is promised
 ([ROADMAP.md](ROADMAP.md#next-machines-order-of-1-december-2026)).
 
-The **Amiga CD32** (`cd32`) is in development: its discs are recognised, nothing converts them, no installation offers it, and no date is
-promised ([page](AMIGA_CD32.md)). WHDLoad installs of CD32 games convert for the Amiga 1200.
+The **Amiga CD32** (`cd32`) is experimental ([page](AMIGA_CD32.md)): a CHD, a CUE sheet with its BIN files, or an ISO, with the player's own Kickstart 3.1 (40.60)
+and extended ROM. Twelve discs were converted and equal the same machine fully interpreted on their routes; hardware fidelity, whole games and physical latency
+are not established. WHDLoad installs of CD32 games convert for the Amiga 1200.
 
 The **Commodore 64** profile (`c64`) is supported (16 December 2026): it reads the disks of the 1541 drive (`.d64`, `.g64`, alone, in a ZIP
 or an M3U, or as the numbered files of a folder) and the single programs `.prg` and `.t64` (put on a one-disk D64), and runs them on VirtualC64's core with the player's own four ROMs (KERNAL, BASIC, characters, 1541 drive), never shipped ([page](COMMODORE_64.md)).

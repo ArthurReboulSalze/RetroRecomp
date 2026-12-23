@@ -1,14 +1,16 @@
-/* The Amiga CD32 as sold: vAmiga's 68EC020, AGA and 2 MiB of chip RAM, the player's Kickstart and extended ROM, and Akiko (akiko.h)
- * plugged into the Core's port (retrorecomp/amiga_cd32_vamiga.py). No floppy drive, no hard disk, no clock. Original Retro-Recomp code,
- * MIT; the Core it links is MPL-2.0.
+/* Commodore's CD machine as sold: vAmiga's chips, the player's Kickstart and extended ROM, and the console's own board (cd_board.h) plugged
+ * into the Core's port (retrorecomp/amiga_cd32_vamiga.py). The Amiga CD32 is a 68EC020, AGA and 2 MiB of chip RAM with Akiko (akiko.h). No floppy drive, no hard disk, no clock. Original
+ * Retro-Recomp code, MIT; the Core it links is MPL-2.0.
  *
- * It is the CD32's own beginning, kept apart from native/amiga_machine/amiga_session.cpp while that one learns to start from a
+ * It is their own beginning, kept apart from native/amiga_machine/amiga_session.cpp while that one learns to start from a
  * Kickstart (the floppy games): the two share the pad's bits and the sound's rate (amiga_session.h) and are meant to become one session. */
 #ifndef RR_CD32_MACHINE_H
 #define RR_CD32_MACHINE_H
-#include "akiko.h"
+#include "cd_board.h"
 #include "cd32_code.h"
 #include "../amiga_machine/amiga_session.h"
+
+#include "cd32_view.h"
 
 #include <memory>
 #include <string>
@@ -16,7 +18,6 @@
 
 namespace rr_cd32 {
 
-constexpr size_t ROM_BYTES = 0x80000;                   /* each of the two */
 /* The picture: hires pixels, 360 lores pixels wide. Wider than the Amiga's (amiga_session.h, 352): the console's own screen opens 358 of
  * them, further left than a game does, and 283 lines in PAL. WinUAE shows the same 358 (compared on 22 December 2026). */
 constexpr int PICTURE_WIDTH = 720, PICTURE_LINES_PAL = 284, PICTURE_LINES_NTSC = 236;
@@ -35,10 +36,20 @@ public:
     uint64_t frames() const;
     /* The pads, RR_AMIGA_JOY_* bits: the first player's is in port 2; the second's takes port 1 the first time it is used. */
     void pad(unsigned bits, unsigned second = 0);
+    /* The mouse of port 1 (relative motion; buttons: 1 left, 2 right), which takes the port back from a second pad when it is used. */
+    void mouse(int dx, int dy, unsigned buttons);
+    /* What port 1 holds (RR_AMIGA_PORT1_*): the device used last (0), or the mouse (1) or the second pad (2) whatever is used: the player's choice,
+     * in no state. `port1_device`: what it holds now, 0 the mouse, 1 the pad. */
+    void port1(int mode);
+    int port1_device() const;
+    /* A key of the keyboard, by its raw code (0 to 127), pressed or let go. */
+    void key(unsigned code, bool down);
     /* The last picture, 0xAARRGGBB, PICTURE_WIDTH by picture_lines(). While the screen is interlaced, as the
      * console's own is, the picture holds twice the lines: this frame's field between the lines of the one before. */
     const std::vector<uint32_t> &picture() const;
     int picture_lines() const;
+    /* The part of it a player is shown, in pixels and lines of the screen (cd32_view.h); no state holds it. */
+    const Rect &shown() const;
     /* The sound of the last frame: interleaved stereo at RR_AMIGA_AUDIO_RATE. */
     const std::vector<int16_t> &sound() const;
     uint32_t pc() const;
@@ -57,7 +68,7 @@ public:
     bool load(const uint8_t *in, size_t size);
     /* The power off and on again: the disc stays in the drive and the saves in their memory. */
     void restart();
-    Akiko &akiko();
+    Board &board();
 
 private:
     struct Parts;

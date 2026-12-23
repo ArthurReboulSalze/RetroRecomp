@@ -794,7 +794,13 @@
     "Yellow": "Jaune"
   },
   "runtime:cd32": {
+    "2 players: game menu | pad 2: mouse port": "2 joueurs : menu du jeu | manette 2 : port souris",
+    "Auto (last used)": "Auto (dernier utilisé)",
     "Forward": "Avance",
+    "Mouse port": "Port souris",
+    "Mouse port: mouse": "Port souris : souris",
+    "Mouse port: pad 2": "Port souris : manette 2",
+    "Pad 2": "Manette 2",
     "Reverse": "Retour",
     "Yellow": "Jaune"
   },

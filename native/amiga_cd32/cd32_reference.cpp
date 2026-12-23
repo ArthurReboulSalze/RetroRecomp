@@ -2,7 +2,7 @@
 // pictures asked for, the sound, the packets of the drive and one summary line per second. Original Retro-Recomp code, MIT.
 //
 //   cd32_reference --kickstart FILE --extended FILE --frames N [--disc PACK] [--ntsc] [--nvram FILE] [--shot FRAME FILE.ppm]... [--sound FILE.raw]
-//                  [--press FRAME BITS]... [--trace] [--native] [--hashes FILE] [--observe FILE] [--memory FILE] [--blitter FILE]
+//                  [--press FRAME BITS]... [--mouse FRAME DX DY BUTTONS]... [--key FRAME CODE DOWN]... [--trace] [--native] [--hashes FILE] [--observe FILE] [--memory FILE] [--blitter FILE]
 //                  [--rewind EVERY] [--restart FRAME]
 //
 // --native runs the code this build was made with (RR_CD32_GENERATED); --hashes writes four numbers per frame (processor, memory, picture, sound), to compare two runs.
@@ -41,6 +41,9 @@ int main(int count, char **words) try {
     uint64_t rewind = 0, restart = 0;
     std::multimap<uint64_t, std::string> shots;
     std::map<uint64_t, unsigned> presses;
+    struct Motion { int dx, dy; unsigned buttons; };
+    std::map<uint64_t, Motion> motions;
+    std::multimap<uint64_t, std::pair<unsigned, bool>> keys;
     for (int i = 1; i < count; i++) {
         const std::string word = words[i];
         auto next = [&]() -> const char * { if (++i >= count) throw std::runtime_error(word + " needs a value"); return words[i]; };
@@ -59,6 +62,15 @@ int main(int count, char **words) try {
         else if (word == "--frames") frames = std::strtoull(next(), nullptr, 10);
         else if (word == "--shot") { const uint64_t at = std::strtoull(next(), nullptr, 10); shots.emplace(at, next()); }
         else if (word == "--press") { const uint64_t at = std::strtoull(next(), nullptr, 10); presses[at] = (unsigned)std::strtoul(next(), nullptr, 0); }
+        else if (word == "--mouse") {
+            const uint64_t at = std::strtoull(next(), nullptr, 10);
+            const int dx = std::atoi(next()), dy = std::atoi(next());
+            motions[at] = {dx, dy, (unsigned)std::strtoul(next(), nullptr, 0)};
+        } else if (word == "--key") {
+            const uint64_t at = std::strtoull(next(), nullptr, 10);
+            const unsigned code = (unsigned)std::strtoul(next(), nullptr, 0);
+            keys.emplace(at, std::pair(code, std::atoi(next()) != 0));
+        }
         else if (word == "--ntsc") ntsc = true;
         else if (word == "--trace") trace = true;
         else throw std::runtime_error("unknown option " + word);
@@ -72,16 +84,16 @@ int main(int count, char **words) try {
     if (nvram) {
         std::ifstream saved(nvram, std::ios::binary);
         const std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(saved)), {});
-        if (bytes.size() == rr_cd32::Eeprom::CAPACITY) machine.akiko().eeprom.load(bytes.data());
-        else if (!bytes.empty()) throw std::runtime_error("the memory of the saves is not 1,024 bytes");
+        if (bytes.size() == rr_cd32::model.saves_bytes) machine.board().load_saves(bytes.data());
+        else if (!bytes.empty()) throw std::runtime_error("the memory of the saves is not " + std::to_string(rr_cd32::model.saves_bytes) + " bytes");
     }
+    const std::vector<uint8_t> kept = machine.board().saves();
     if (trace) {
-        machine.akiko().drive.trace_self = &machine;
-        machine.akiko().drive.trace = [](void *self, bool from_drive, const uint8_t *bytes, int size) {
+        machine.board().trace(&machine, [](void *self, bool from_drive, const uint8_t *bytes, int size) {
             std::printf("drive %llu %s", (unsigned long long)static_cast<rr_cd32::Machine *>(self)->frames(), from_drive ? "->" : "<-");
             for (int i = 0; i < size; i++) std::printf(" %02X", bytes[i]);
             std::printf("\n");
-        };
+        });
     }
     if (native && !machine.code().native(true)) throw std::runtime_error("this build holds no native code");
     machine.code().observe(observe != nullptr);
@@ -92,6 +104,8 @@ int main(int count, char **words) try {
     unsigned pressed = 0;
     for (uint64_t at = 1; at <= frames; at++) {
         if (auto press = presses.find(at); press != presses.end()) machine.pad(pressed = press->second);
+        if (auto motion = motions.find(at); motion != motions.end()) machine.mouse(motion->second.dx, motion->second.dy, motion->second.buttons);
+        for (auto key = keys.lower_bound(at); key != keys.upper_bound(at); ++key) machine.key(key->second.first, key->second.second);
         // A state kept, half a second of another future with every button held, then the state taken back: the run must go on as if nothing happened.
         if (rewind && at % rewind == 0) {
             std::vector<uint8_t> state(machine.state_bound());
@@ -115,8 +129,7 @@ int main(int count, char **words) try {
         if (at % (ntsc ? 60 : 50) == 0) {
             size_t lit = 0;
             for (uint32_t pixel : machine.picture()) lit += (pixel & 0xFFFFFF) != 0;
-            std::printf("frame %llu pc %06X lit %zu audible %zu led %d cd %d\n", (unsigned long long)at, machine.pc(), lit, audible, machine.akiko().drive.led(),
-                        machine.akiko().drive.heard_now());
+            std::printf("frame %llu pc %06X lit %zu audible %zu cd %d\n", (unsigned long long)at, machine.pc(), lit, audible, machine.board().playing());
             audible = 0;
         }
     }
@@ -129,8 +142,7 @@ int main(int count, char **words) try {
                     (unsigned long long)c.game_native, (unsigned long long)c.game_interpreted, (unsigned long long)c.rom_native,
                     (unsigned long long)c.rom_interpreted, (unsigned long long)c.swept, (unsigned long long)c.translated);
     }
-    if (nvram && machine.akiko().eeprom.changed()) {
-        const auto image = machine.akiko().eeprom.image();
+    if (const std::vector<uint8_t> image = machine.board().saves(); nvram && image != kept) {
         std::ofstream out(nvram, std::ios::binary);
         out.write((const char *)image.data(), (std::streamsize)image.size());
         std::printf("saves written\n");

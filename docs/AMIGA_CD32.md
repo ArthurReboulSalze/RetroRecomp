@@ -1,7 +1,7 @@
 # Amiga CD32
 
-In development, developer only (`cd32`, from 22 December 2026): the converter's code recognises the discs, and **only a developer's tool
-converts them**: no installation offers the machine and no date is promised. WHDLoad installs of CD32 games are another road and already convert, for the
+Experimental (`cd32`, from 22 December 2026): the window and the command line convert the discs, with **the player's own two ROMs** chosen in Options (a folder that
+holds them, or one file with both; `--cd32-roms`). They are never supplied. WHDLoad installs of CD32 games are another road and already convert, for the
 Amiga 1200 ([AMIGA.md](AMIGA.md#1-what-is-converted-and-what-is-not)).
 
 ## 1. The discs
@@ -33,8 +33,9 @@ A disc that passes 1 but not the others is refused with that reason. Six CD32 di
 | Ultimate Super Skidmarks | data, 2,048-byte sectors | the CD32's, 1993 |
 | Worms (Europe) | data, 7 audio | the CD32's, 1993 |
 
-**Known limit:** a CDTV title is taken too. CD32 games hold the CDTV's file, and the dates on the discs are no help (one says 1978), so
-nothing found yet tells the two apart. No CDTV disc has been read. The identity keeps which file was found (`trademark`).
+**A CDTV title** passes the three tests too, and CD32 games hold the CDTV's trademark file. A file named `CDTV.TM` in the root directory tells
+it: such a disc is the Commodore CDTV's, which has no machine here, and a CD32's only when the player chooses that console for it. The identity keeps which
+trademark file was found (`trademark`) and which machine the disc was made for (`made_for`).
 
 A game's identity is the digest of the disc's tracks: a CHD and the CUE and BIN set it was made from are one game. A 2,048-byte dump
 and a raw dump of the same disc are two, since the first has left out what the second keeps.
@@ -84,7 +85,7 @@ one when that session starts from a Kickstart.
 
 ## 3. The conversion
 
-`tools/amiga_cd32_convert.py --roms FOLDER --out FOLDER IMAGE...` (`retrorecomp/amiga_cd32_conversion.py`). The game's own program runs on the
+`retrorecomp/amiga_cd32_conversion.py` (`tools/amiga_cd32_convert.py --roms FOLDER --out FOLDER IMAGE...` converts several discs in one go for a developer). The game's own program runs on the
 player's own ROMs, from the start of the console; nothing of it is replaced or changed.
 
 1. The disc goes into the common pack, whatever file it came in, and vAmiga's Core is built, once for every game.
@@ -98,13 +99,17 @@ player's own ROMs, from the start of the console; nothing of it is replaced or c
 
 "Native" is what it is for the Amiga 500 and 1200: the Core's own processor code specialised for each instruction, not a translation ([AMIGA.md](AMIGA.md)).
 
-**The game** (`cd32_game.cpp`, `hostkit/adapters/rrhk_cd32.c`) is the host kit's window with two pads of seven buttons. On the keyboard: S red, D blue, A yellow,
-W green, E forward, Q reverse, Enter play. F8 and F9 take and give back the whole machine, with the drive and the sound in play. The console's 1 KiB of saves is a file
+**The game** (`cd32_game.cpp`, `hostkit/adapters/rrhk_cd32.c`) is the host kit's window with two pads of seven buttons. It shows the display window the program opens,
+in the middle and with no less around it than a standard screen (`cd32_view.h`); the machine's own picture, which the checks compare, stays whole. On the keyboard: S red, D blue, A yellow,
+W green, E forward, Q reverse, Enter play, as on the Amiga 1200. The other keys and the PC's mouse are the console's keyboard and mouse, F1 to F10 included: Retro-Recomp's keys are
+under Ctrl, and Ctrl+Alt+K gives every key to the game (`rrhk_amiga_cd.inc`, [CONTROLS.md](CONTROLS.md#computer-function-keys-the-computers)). Ctrl+F8 and Ctrl+F9 take and give back the whole machine, with the drive and the sound in play. The console's 1 KiB of saves is a file
 beside the game (`datas/saves`), written when a game writes it; a restart keeps it.
+
+The seven buttons of both pads reach the game: read one by one, as `lowlevel.library` does, and red and blue as the two buttons of a joystick.
 
 `tools/amiga_cd32_selftest.py` does the whole conversion of an authored program and an authored disc: no ROM is needed.
 
-**Converted on 23 December 2026**, on Windows, 4 to 7 minutes each, every check above passed and nobody has played them yet:
+**Converted on 23 December 2026**, on Windows, 4 to 10 minutes each, every check above passed. The author of this machine played four of them by hand: Banshee, Ultimate Super Skidmarks, Jim Power in Mutant Planet and Alien Breed 3D, past its question for the manual's code:
 
 | From | Games |
 |---|---|
@@ -113,17 +118,17 @@ beside the game (`datas/saves`), written when a game writes it; a restart keeps 
 | ISO | Pinball Prelude |
 
 No instruction was interpreted on the routes, but for 31 in Alien Breed 3D: after a wrong answer to the question for the manual's code, which the route
-cannot know, the game crashes on purpose and runs on from an odd address, where no native code is made. So its play is not proven, and both its routes were silent.
+cannot know, the game crashes on purpose and runs on from an odd address, where no native code is made. With the right code it plays; both its routes were silent.
 Superfrog's route without the pad is silent too, and its picture stops after 477 frames. The sweep of Metro Siege stopped at its limit of 150,000
 instructions: the interpreter may be needed further in the game. Pinball Prelude (an unofficial disc) shows noise for a moment between its loader and the table;
-it was not compared with another emulator.
+it was not compared with another emulator. Ultimate Super Skidmarks takes about 40 seconds to reach its menu, on the drive's modelled times: they were not compared with a real console.
 
 ## 4. What is missing
 
 - The time-of-day clock of CIA-A follows the picture; on the console Akiko drives it.
-- Games played by hand, multiplayer over a network, the offer in the window.
+- More games played by hand, Linux with a real game, multiplayer over a network, covers looked up online, sets of several discs in one game.
 
-Not planned: the Digital Video (FMV) module and CDTV discs.
+Not planned: the Digital Video (FMV) module.
 
 ## 5. The five measures
 

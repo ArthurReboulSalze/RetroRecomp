@@ -16,7 +16,7 @@ void CdSound::load(const uint8_t *raw) {
     for (int i = 0; i < SECTOR; i++, raw += 4) put({(int16_t)(raw[0] | raw[1] << 8), (int16_t)(raw[2] | raw[3] << 8)});
 }
 
-void CdSound::run(int64_t now, bool paused, bool heard) {
+void CdSound::run(int64_t now, bool paused, int volume) {
     const int64_t end = now / second * IN_RATE + now % second * IN_RATE / second;
     if (end - written > RING) written = end - RING;
     for (; written < end; written++) {
@@ -26,7 +26,7 @@ void CdSound::run(int64_t now, bool paused, bool heard) {
             first = (first + 1) % QUEUE;
             if (!--held) last = {};
         }
-        ring[(size_t)(written % RING)] = heard ? out : Pair{};
+        ring[(size_t)(written % RING)] = volume == FULL ? out : Pair{(int16_t)(out.left * volume / FULL), (int16_t)(out.right * volume / FULL)};
     }
 }
 

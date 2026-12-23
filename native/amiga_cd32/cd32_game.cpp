@@ -34,7 +34,6 @@ void rrhk_notice(const char *text, Uint64 milliseconds);
 #include <string>
 #include <vector>
 
-using rr_cd32::Eeprom;
 using rr_cd32::Machine;
 
 static std::unique_ptr<rr_cd32::PackDisc> disc;
@@ -58,31 +57,35 @@ static File create(const std::string &path) {
 
 /* ------------------------------------------------------------ the memory of the saves (cart_save.c: the rules) */
 
-static uint8_t kept[Eeprom::CAPACITY], seen[Eeprom::CAPACITY], memory[Eeprom::CAPACITY];
-static const RrCartSaveFormat save_format = {{'R', 'R', 'C', 'D', '3', '2', 'S', '1'}, RR_CART_SAVE_SET_ASIDE | RR_CART_SAVE_NOTICE_UNREADABLE,
-                                             Eeprom::CAPACITY, 0, 16};
+static const size_t &SAVES = rr_cd32::model.saves_bytes;
+static uint8_t kept[2048], seen[2048], memory[2048];
+static RrCartSaveFormat save_format = {{}, RR_CART_SAVE_SET_ASIDE | RR_CART_SAVE_NOTICE_UNREADABLE, 0, 0, 16};      /* the rest in saves_open */
+static_assert(sizeof RR_CD32_SAVES_MAGIC == sizeof save_format.magic + 1);
 static RrCartSave save = {&save_format, kept, seen, {}, false, 0, 0, 0, 0};
 
 static const uint8_t *saves_now() {
-    const auto image = machine->akiko().eeprom.image();
+    const std::vector<uint8_t> image = machine->board().saves();
     std::copy(image.begin(), image.end(), memory);
     return memory;
 }
 static const uint8_t *install(void *, const uint8_t *payload) {
-    if (payload) machine->akiko().eeprom.load(payload);
+    if (payload) machine->board().load_saves(payload);
     return saves_now();
 }
 static void saves_open(const char *path) {
     static wchar_t beside[32768];
-    if (path) rr_cart_save_open(&save, wide(path).c_str(), Eeprom::CAPACITY, nullptr, install, nullptr);
-    else if (!headless && rr_cart_save_path(beside, sizeof beside / sizeof *beside)) rr_cart_save_open(&save, beside, Eeprom::CAPACITY, nullptr, install, nullptr);
+    if (SAVES > sizeof kept) throw std::runtime_error("the console's memory for saves is larger than this program's");
+    std::memcpy(save_format.magic, RR_CD32_SAVES_MAGIC, sizeof save_format.magic);
+    save_format.capacity = SAVES;
+    if (path) rr_cart_save_open(&save, wide(path).c_str(), SAVES, nullptr, install, nullptr);
+    else if (!headless && rr_cart_save_path(beside, sizeof beside / sizeof *beside)) rr_cart_save_open(&save, beside, SAVES, nullptr, install, nullptr);
 }
 static void saves_flush(bool force) {
-    if (rr_cart_save_active(&save)) rr_cart_save_flush(&save, saves_now(), Eeprom::CAPACITY, nullptr, SDL_GetTicks64(), force);
+    if (rr_cart_save_active(&save)) rr_cart_save_flush(&save, saves_now(), SAVES, nullptr, SDL_GetTicks64(), force);
 }
 static uint64_t saves_hash() {
     uint64_t hash = 14695981039346656037ull;
-    for (const uint8_t *p = saves_now(); p != memory + Eeprom::CAPACITY; p++) hash = (hash ^ *p) * 1099511628211ull;
+    for (const uint8_t *p = saves_now(); p != memory + SAVES; p++) hash = (hash ^ *p) * 1099511628211ull;
     return hash;
 }
 
@@ -106,13 +109,24 @@ bool rr_cd32_frame(unsigned pad, unsigned second) {
     }
     return true;
 }
+void rr_cd32_mouse(int dx, int dy, unsigned buttons) { machine->mouse(dx, dy, buttons); }
+void rr_cd32_key(unsigned code, bool down) { machine->key(code, down); }
+void rr_cd32_port1(int mode) { machine->port1(mode); }
+int rr_cd32_port1_device(void) { return machine->port1_device(); }
 void rr_cd32_restart(void) { machine->restart(); audio_taken = machine->sound().size(); }
 unsigned rr_cd32_frame_index(void) { return (unsigned)machine->frames(); }
 bool rr_cd32_ntsc(void) { return RR_CD32_NTSC != 0; }
-const uint32_t *rr_cd32_picture(void) { return machine->picture().data(); }
-int rr_cd32_width(void) { return rr_cd32::PICTURE_WIDTH; }
-int rr_cd32_rows(void) { return machine->picture_lines(); }
-int rr_cd32_lines(void) { return RR_CD32_NTSC ? rr_cd32::PICTURE_LINES_NTSC : rr_cd32::PICTURE_LINES_PAL; }
+static const int full_lines = RR_CD32_NTSC ? rr_cd32::PICTURE_LINES_NTSC : rr_cd32::PICTURE_LINES_PAL;
+static int fields(void) { return machine->picture_lines() / full_lines; }
+const uint32_t *rr_cd32_picture(void) {
+    const rr_cd32::Rect &shown = machine->shown();
+    return machine->picture().data() + (size_t)(shown.y * fields()) * rr_cd32::PICTURE_WIDTH + shown.x;
+}
+int rr_cd32_width(void) { return machine->shown().w; }
+int rr_cd32_rows(void) { return machine->shown().h * fields(); }
+int rr_cd32_lines(void) { return machine->shown().h; }
+int rr_cd32_full_width(void) { return rr_cd32::PICTURE_WIDTH; }
+int rr_cd32_full_rows(void) { return 2 * full_lines; }
 size_t rr_cd32_take_audio(int16_t *out, size_t capacity) {
     const std::vector<int16_t> &sound = machine->sound();
     const size_t count = std::min(sound.size() - std::min(audio_taken, sound.size()), capacity & ~(size_t)1);
@@ -143,8 +157,9 @@ bool rr16_state_restore(const uint8_t *data, size_t size) {
 
 /* ------------------------------------------------------------ the command line */
 
-struct Press { unsigned frame, pad, second; };
-/* "frame pad second": the buttons held from that frame on (RR_AMIGA_JOY_* bits), frames counted by the machine. */
+struct Press { unsigned frame, pad, second; bool more; int dx, dy; unsigned buttons; int key; };
+/* "frame pad second": the buttons held from that frame on (RR_AMIGA_JOY_* bits), frames counted by the machine. A console with a mouse and keys adds
+ * "dx dy buttons key": the mouse's motion on each frame and its buttons, the raw code of the key held (-1: none). */
 static std::vector<Press> read_script(const std::string &path) {
     File file(rr_fopen(wide(path).c_str(), L"rb"));
     if (!file) throw std::runtime_error("cannot read " + path);
@@ -152,7 +167,10 @@ static std::vector<Press> read_script(const std::string &path) {
     char line[128];
     while (std::fgets(line, sizeof line, file.get())) {
         Press row{};
-        if (std::sscanf(line, "%u %u %u", &row.frame, &row.pad, &row.second) != 3 || row.pad > 2047 || row.second > 2047 ||
+        const int fields = std::sscanf(line, "%u %u %u %d %d %u %d", &row.frame, &row.pad, &row.second, &row.dx, &row.dy, &row.buttons, &row.key);
+        row.more = fields == 7;
+        if ((fields != 3 && !row.more) || row.pad > 2047 || row.second > 2047 || std::abs(row.dx) > 127 || std::abs(row.dy) > 127 || row.buttons > 3 ||
+            row.key < -1 || row.key > 127 ||
             (!rows.empty() && row.frame < rows.back().frame)) throw std::runtime_error("invalid script: " + path);
         rows.push_back(row);
     }
@@ -163,7 +181,7 @@ static void write_picture(const std::string &folder) {
     char name[32];
     std::snprintf(name, sizeof name, "/frame-%06u.ppm", rr_cd32_frame_index());
     File file = create(folder + name);
-    std::fprintf(file.get(), "P6\n%d %d\n255\n", rr_cd32_width(), rr_cd32_rows());
+    std::fprintf(file.get(), "P6\n%d %d\n255\n", rr_cd32::PICTURE_WIDTH, machine->picture_lines());
     std::vector<uint8_t> bytes;
     for (uint32_t pixel : machine->picture()) for (int shift : {16, 8, 0}) bytes.push_back((uint8_t)(pixel >> shift));
     if (std::fwrite(bytes.data(), 1, bytes.size(), file.get()) != bytes.size()) throw std::runtime_error("cannot write a picture");
@@ -172,7 +190,7 @@ static void write_picture(const std::string &folder) {
 static std::vector<uint8_t> rom(unsigned id) {
     size_t size = 0;
     const uint8_t *data = (const uint8_t *)rr_resource(id, &size);
-    if (!data || size != rr_cd32::ROM_BYTES) throw std::runtime_error("this executable does not hold the console's ROMs");
+    if (!data || size != rr_cd32::model.rom_bytes) throw std::runtime_error("this executable does not hold the console's ROMs");
     return {data, data + size};
 }
 
@@ -232,10 +250,16 @@ static int run(int argc, char **argv) {
     } else {
         size_t next = 0;
         Press held{};
+        int typed = -2;                                 /* the key held; -2: whatever a loaded state holds */
         for (unsigned n = 0; n < frames && fault.empty(); n++) {
             const unsigned frame = rr_cd32_frame_index();
             for (; next < presses.size() && presses[next].frame <= frame; next++) held = presses[next];
-            if (restart_at && n == restart_at) { rr_cd32_restart(); next = 0; held = {}; }
+            if (restart_at && n == restart_at) { rr_cd32_restart(); next = 0; held = {}; typed = -2; }
+            if (held.more) {
+                rr_cd32_mouse(held.dx, held.dy, held.buttons);
+                if (typed != held.key) for (int key = 0; key < 128; key++) if (typed == -2 || key == typed || key == held.key) rr_cd32_key((unsigned)key, key == held.key);
+                typed = held.key;
+            }
             if (!rr_cd32_frame(held.pad, held.second)) break;
             const std::vector<uint32_t> &picture = machine->picture();
             lit += std::any_of(picture.begin(), picture.end(), [&](uint32_t pixel) { return pixel != picture[0]; });
@@ -261,9 +285,10 @@ static int run(int argc, char **argv) {
         File file = create(report);
         std::fprintf(file.get(), "{\"stage\":\"cd32\",\"frames\":%u,\"reference\":%s,\"game_native\":%llu,\"game_interpreted\":%llu,\"rom_native\":%llu,\"rom_interpreted\":%llu,"
                      "\"translated\":%llu,\"swept\":%llu,\"lit_frames\":%u,\"audible_frames\":%u,\"save_failed\":%s,\"nvram_start_hash\":\"%016llx\",\"nvram_hash\":\"%016llx\","
-                     "\"nvram_notice\":%u}\n", rr_cd32_frame_index(), reference ? "true" : "false", (unsigned long long)c.game_native, (unsigned long long)c.game_interpreted,
+                     "\"nvram_notice\":%u,\"shown\":[%d,%d,%d,%d]}\n", rr_cd32_frame_index(), reference ? "true" : "false", (unsigned long long)c.game_native, (unsigned long long)c.game_interpreted,
                      (unsigned long long)c.rom_native, (unsigned long long)c.rom_interpreted, (unsigned long long)c.translated, (unsigned long long)c.swept, lit, audible,
-                     save_failed ? "true" : "false", (unsigned long long)saves_start, (unsigned long long)saves_hash(), save.notice);
+                     save_failed ? "true" : "false", (unsigned long long)saves_start, (unsigned long long)saves_hash(), save.notice,
+                     machine->shown().x, machine->shown().y, machine->shown().w, machine->shown().h);
         if (std::fclose(file.release())) throw std::runtime_error("cannot write the report");
     }
     rr_feedback_finish();

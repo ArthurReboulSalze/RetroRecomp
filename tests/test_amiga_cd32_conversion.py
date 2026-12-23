@@ -1,4 +1,4 @@
-"""The Amiga CD32's conversion in development: its routes, what it reads from a run, and the damaged states its games must refuse. No ROM, no compiler: the whole
+"""The conversion of the Amiga CD32: its routes, what it reads from a run, and the damaged states its games must refuse. No ROM, no compiler: the whole
 conversion of an authored program is tools/amiga_cd32_selftest.py."""
 from pathlib import Path
 import tempfile
@@ -7,6 +7,7 @@ import unittest
 from retrorecomp import amiga_cd32_build, amiga_cd32_conversion as conversion, amiga_cd32_rom, quick_state_damage
 
 IDENTITY = '9f' * 32
+CD32 = amiga_cd32_build.CONSOLES['cd32']
 
 
 class RouteTests(unittest.TestCase):
@@ -47,13 +48,13 @@ class RunTests(unittest.TestCase):
         first, second = self.folder / 'a', self.folder / 'b'
         first.write_text('001000 4e71' + 'aa' * 14 + '\n', encoding='ascii')
         second.write_text('001000 4e71' + '55' * 14 + '\n001002 4e75' + '00' * 14 + '\n', encoding='ascii')
-        self.assertEqual(conversion.read_observations([first, second]), [(0x1000, '4e71' + '55' * 14), (0x1002, '4e75' + '00' * 14)])
+        self.assertEqual(conversion.read_observations(CD32, [first, second]), [(0x1000, '4e71' + '55' * 14), (0x1002, '4e75' + '00' * 14)])
 
     def test_an_address_outside_the_machine_is_refused(self):
         path = self.folder / 'a'
         path.write_text('a00000 4e71' + '00' * 14 + '\n', encoding='ascii')
         with self.assertRaises(Exception):
-            conversion.read_observations([path])
+            conversion.read_observations(CD32, [path])
 
     def test_the_memory_of_a_run(self):
         path = self.folder / 'memory'
@@ -69,11 +70,11 @@ class RunTests(unittest.TestCase):
 
 class StateTests(unittest.TestCase):
     def test_a_state_belongs_to_one_disc_one_console_and_one_standard(self):
-        def config(identity=IDENTITY, kickstart=b'k', extended=b'e', ntsc=False):
-            return amiga_cd32_build.state_config(identity, 'A Game', amiga_cd32_rom.Roms(kickstart, extended), ntsc)
+        def config(console=CD32, identity=IDENTITY, kickstart=b'k', extended=b'e', ntsc=False):
+            return amiga_cd32_build.state_config(console, identity, 'A Game', amiga_cd32_rom.Roms(kickstart, extended), ntsc)
         self.assertEqual(config(), config())
         self.assertEqual(len({config(), config(identity='8e' * 32), config(kickstart=b'x'), config(extended=b'x'), config(ntsc=True)}), 5)
-        self.assertIn(f'#define RR16_STATE_SYSTEM {amiga_cd32_build.STATE_SYSTEM}\n', config())
+        self.assertIn(f'#define RR16_STATE_SYSTEM {CD32.state_system}\n', config())
 
     def test_every_damaged_copy_differs(self):
         state = bytes(range(256)) * 8

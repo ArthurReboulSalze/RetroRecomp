@@ -5,6 +5,7 @@ year in place of the trademark file. It is written as an ISO, as CUE sheets (one
 """
 from __future__ import annotations
 
+import hashlib
 import shutil
 import struct
 import tempfile
@@ -12,7 +13,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from retrorecomp import amiga_cd32, amiga_cd32_disc, psx_disc
+from retrorecomp import amiga_cd32, amiga_cd32_disc, amiga_cd32_rom, psx_disc
 from retrorecomp.core import ConversionError
 from retrorecomp.systems import UnsupportedConsoleError, profile_for_path
 from retrorecomp.systems.amiga_cd32 import AMIGA_CD32
@@ -27,16 +28,27 @@ def options(sector: int = 21, size: int = 2048) -> bytes:
     return b'\0' + b'FS\0\0' + b'TM' + struct.pack('>HII', 20, size, sector) + bytes(12)
 
 
-def user_sectors(system: bytes = b'CDTV', notice: bytes = NOTICE, use: bytes | None = None) -> list[bytes]:
+def root_directory(names) -> bytes:
+    """An ISO 9660 directory of files that hold nothing: the places of the names only."""
+    records = b''
+    for name in (b'\0', b'\1', *names):
+        size = 33 + len(name) + (len(name) + 1) % 2
+        records += (bytes([size]) + bytes(31) + bytes([len(name)]) + name).ljust(size, b'\0')
+    return records.ljust(2048, b'\0')
+
+
+def user_sectors(system: bytes = b'CDTV', notice: bytes = NOTICE, use: bytes | None = None, root=(b'GAME.;1',)) -> list[bytes]:
     sectors = [bytes([n]) * 2048 for n in range(DATA_SECTORS)]
     pvd = bytearray(2048)
     pvd[0], pvd[1:6], pvd[6] = 1, b'CD001', 1
     pvd[8:40] = system.ljust(32)
     pvd[40:72] = b'AuthoredDisc'.ljust(32, b'\0')
+    pvd[156:190] = b'\x22\0' + struct.pack('<I', 19) + struct.pack('>I', 19) + struct.pack('<I', 2048) + struct.pack('>I', 2048) + bytes(16)
     pvd[318:446] = b'Nobody'.ljust(128)
     use = options() if use is None else use
     pvd[883:883 + len(use)] = use
     sectors[16] = bytes(pvd)
+    sectors[19] = root_directory(root)
     sectors[21] = notice.ljust(2048, b'\0')
     return sectors
 
@@ -166,6 +178,19 @@ class RecognitionTests(DiscCase):
                 with self.assertRaises(ConversionError):
                     amiga_cd32.read_input(path)
 
+    def test_a_cdtv_title_is_told_by_the_file_at_its_root(self):
+        path = self.iso('cdtv', root=(b'C', b'CDTV.TM;1', b'S'))
+        self.assertIsNone(amiga_cd32.recognise(path))
+        self.assertIs(amiga_cd32.recognise(path, chosen=True), True)            # a CD32 plays it too, when the player asks
+        game = amiga_cd32.read_input(path).metadata()
+        self.assertEqual((game['system'], game['made_for'], game['trademark']), ('cd32', 'cdtv', 'cd32'))
+
+    def test_the_other_name_of_the_system_needs_the_trademark_file(self):
+        # The Case of the Cautious Condor and Mud Puddle, CDTV titles.
+        path = self.iso('named', system=b'COMMODORE_AMIGA', root=(b'cdtv.tm',))
+        self.assertIs(amiga_cd32.recognise(path, chosen=True), True)
+        self.assertIsNone(amiga_cd32.recognise(self.iso('amiga', system=b'COMMODORE_AMIGA', use=b'', root=(b'CDTV.TM',)), chosen=True))
+
     def test_another_machines_disc_is_left_alone(self):
         self.assertIsNone(amiga_cd32.recognise(self.iso('psx', system=b'PLAYSTATION')))
         (self.folder / 'zero.iso').write_bytes(bytes(2048 * 30))
@@ -177,14 +202,25 @@ class RecognitionTests(DiscCase):
 
 
 class ProfileTests(DiscCase):
-    def test_the_machine_is_offered_to_nobody_and_says_so_when_chosen(self):
-        self.assertTrue(in_development(AMIGA_CD32))
-        path = self.iso()
-        self.assertIsNone(AMIGA_CD32.identify_path(path, '.iso', None))
-        with self.assertRaisesRegex(UnsupportedConsoleError, 'in development'):
-            AMIGA_CD32.identify_path(path, '.iso', 'cd32')
-        with self.assertRaisesRegex(UnsupportedConsoleError, 'in development'):
-            AMIGA_CD32.convert(path)
+    def test_the_machine_is_experimental_and_asks_for_the_consoles_roms(self):
+        self.assertFalse(in_development(AMIGA_CD32))
+        self.assertEqual((AMIGA_CD32.status, AMIGA_CD32.available()), ('experimental', True))
+        self.assertIs(AMIGA_CD32.identify_path(self.iso(), '.iso', None), AMIGA_CD32)
+        with self.assertRaisesRegex(ConversionError, 'Kickstart 3.1'):
+            AMIGA_CD32.convert(self.iso(), cd32_roms=self.folder, output=self.folder / 'out')
+
+    def test_the_identity_of_a_request_follows_the_roms(self):
+        roms = {hashlib.sha1(data).hexdigest(): role for data, role in ((b'k' * amiga_cd32_rom.SIZE, 'kickstart'), (b'e' * amiga_cd32_rom.SIZE, 'extended'))}
+        place = self.folder / 'roms'
+        place.mkdir()
+        (place / 'one.rom').write_bytes(b'k' * amiga_cd32_rom.SIZE + b'e' * amiga_cd32_rom.SIZE)
+        with mock.patch.object(amiga_cd32_rom, 'KNOWN', roms), mock.patch.object(amiga_cd32_rom.amiga_kickstart, 'normalise', lambda data, key: (data, None)):
+            found = amiga_cd32_rom.machine_identity(place, 'cd32')
+            self.assertEqual({(system, role) for system, role, _ in amiga_cd32_rom.identify((place / 'one.rom').read_bytes())}, {('cd32', 'kickstart'), ('cd32', 'extended')})
+        settings = {'cd32_roms': str(place)}
+        AMIGA_CD32.request_identity(None, dict(settings), settings)
+        self.assertEqual(set(settings), {'machine_identity'})
+        self.assertNotEqual(settings['machine_identity'], found)
 
     def test_no_other_machine_takes_its_discs_once_it_is_offered(self):
         with mock.patch.object(type(AMIGA_CD32), 'available', lambda self: True):

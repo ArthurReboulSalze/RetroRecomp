@@ -1767,11 +1767,12 @@
     "mp_online_unnamed": "（見えない名前）",
     "mp_notice_firewall_ok": "ゲストが入りました。ファイアウォールはプレイヤーを通しています。",
     "options_cd32": "Amiga CD32",
-    "options_cd32_note": "Amiga CD32 のプロファイル（開発中、開発者専用）：CHD、CUE/BIN、ISO のディスクを認識します。まだ変換できません。",
+    "options_cd32_note": "Amiga CD32（実験的）：ディスク（CHD、CUE/BIN、ISO）。自分の Kickstart 3.1 (40.60) と拡張 ROM（40.60）が必要です（ハッシュで確認、同梱はしません）。ディスクはゲームに含まれます。",
+    "cd32_roms": "Amiga CD32 の Kickstart と拡張 ROM（フォルダー）",
     "options_saturn": "セガサターン",
     "options_saturn_note": "セガサターンのプロファイル（開発中、開発者専用）：CUE/BIN、CHD、ISO のディスクと、あなた自身の BIOS（まずアメリカ版 MPR-17933）が必要です。BIOS はハッシュで確認され、配布されません。まだ何も変換しません。",
     "saturn_bios": "セガサターン BIOS（ファイルまたはフォルダー）",
-    "scan_note_cd32": "まだ変換できません：Amiga CD32 は開発中のため、解析レベルはありません。",
+    "scan_note_cd32": "推奨：標準。操作する場合と、何も操作せずにディスクを起動した場合を、新しいインタープリター実行と比較します。上のレベルは長いルートを追加します。",
     "scan_note_saturn": "まだ変換できません：セガサターンは開発中のため、解析レベルはありません。",
     "saturn_bios_needed": "この BIOS ではまだサターンのゲームを起動できません。アメリカ版 BIOS 1.01 の MPR-17933（512 KiB のファイル）を使ってください。",
     "rom_from_export": "{title}: 書き出したゲームから元のデータを取り出しました。",
@@ -2628,7 +2629,13 @@
     "Yellow": "黄"
   },
   "runtime:cd32": {
+    "2 players: game menu | pad 2: mouse port": "2人: ゲームのメニュー | パッド2: マウスポート",
+    "Auto (last used)": "自動（最後に使用）",
     "Forward": "早送り",
+    "Mouse port": "マウスポート",
+    "Mouse port: mouse": "マウスポート: マウス",
+    "Mouse port: pad 2": "マウスポート: パッド2",
+    "Pad 2": "パッド2",
     "Reverse": "巻き戻し",
     "Yellow": "黄"
   },

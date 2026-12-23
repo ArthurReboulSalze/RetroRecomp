@@ -1,8 +1,8 @@
-/* The disc of a CD32 game, read from the converter's disc pack (native/disc_pack.h) and given to the drive (akiko.h) as the raw sectors
+/* The disc of a CD32 game, read from the converter's disc pack (native/disc_pack.h) and given to the drive (cd_board.h) as the raw sectors
  * its head sees. Original Retro-Recomp code, MIT. */
 #ifndef RR_CD32_DISC_H
 #define RR_CD32_DISC_H
-#include "akiko.h"
+#include "cd_board.h"
 #include "../disc_pack.h"
 
 #include <memory>

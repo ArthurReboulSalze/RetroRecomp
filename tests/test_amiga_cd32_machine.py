@@ -1,4 +1,4 @@
-"""The Amiga CD32's machine in development: its two ROMs told by what they are, vAmiga's port for Akiko applied to a copy of its own, and
+"""The Amiga CD32's machine: its two ROMs told by what they are, vAmiga's port for Akiko applied to a copy of its own, and
 Akiko itself with its drive and its disc (native/amiga_cd32, built here). No ROM, no game: the images and the discs are authored, and
 the ROMs declared known for the test. The start of the real console is checked by tools/amiga_cd32_reference.py, with the player's ROMs."""
 import hashlib
@@ -56,13 +56,16 @@ class CoreLayerTests(unittest.TestCase):
             if rel == 'Peripherals/Drive/FloppyDrive.cpp':      # a refusal taken away: the drive stays unless the host asks
                 self.assertNotIn('if (', new)
                 continue
+            if 'Mouse' in rel or rel.endswith(('Sticky.h', 'ControlPort.h')):      # the mouse in a state: more bytes of a snapshot, nothing of a run
+                self.assertNotIn('if (', new.replace(old, ''))
+                continue
             added = new.replace(old, '') if old in new else None
             if added is None:                        # text put inside the pinned one: every pinned line is still there, in order
                 rest = iter(new.splitlines())
                 self.assertTrue(all(line in rest for line in old.splitlines()), rel)
                 added = '\n'.join(line for line in new.splitlines() if line not in old.splitlines())
             if rel != 'Components/Memory/Memory.h' and not old.startswith('#include'):
-                self.assertRegex(added, r'if \(rr_akiko_bus\.(read|line|irq|reset)\b', rel)
+                self.assertRegex(added, r'if \(rr_akiko_bus\.(read|line|irq|reset|cd32)\b', rel)
 
     @unittest.skipUnless(at_pin(), 'the pinned vAmiga is not in this tree')
     def test_every_replacement_applies_once_above_the_amiga_layers(self):
@@ -70,7 +73,7 @@ class CoreLayerTests(unittest.TestCase):
             core = amiga_cd32_vamiga.adapt(PINNED.parent, Path(folder))
             self.assertTrue((core / amiga_vamiga_session.MARKER).is_file())
             text = (core / 'Components/Memory/Memory.cpp').read_text(encoding='utf-8')
-            self.assertEqual(text.count('(addr >> 16) == 0xB8'), 7)
+            self.assertEqual(text.count('rr_akiko_bus.banks[addr >> 15]'), 7)
 
 
 # What the reader of a disc pack asks of the pinned decoders, for a pack of version 1, which compresses nothing.

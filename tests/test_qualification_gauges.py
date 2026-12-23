@@ -100,7 +100,7 @@ class PageTests(unittest.TestCase):
         # Arthur, 14 December 2026: the Saturn (a profile no installation offers) is in development, with a rough figure; the Commodore 64 joined 1.15.2 as an experimental machine (15 December 2026).
         unlisted = [profile.name for profile in ALL_PROFILES if profile.developer_only and profile.status == 'experimental']
         waiting = {**dict.fromkeys(unlisted, 'in development'), **qg.COMING_MACHINES}
-        self.assertEqual(waiting, {'Sega Saturn': 'in development', 'Amiga CD32': 'in development'})
+        self.assertEqual(waiting, {'Sega Saturn': 'in development'})
         for name, status in waiting.items():
             line = next(row for row in text.splitlines() if row.startswith(f'| [{name}]('))
             self.assertIn(f' | {status} | ', line)
@@ -159,7 +159,7 @@ class ReadmeTests(unittest.TestCase):
         rows = [line for line in block.splitlines() if line.startswith('| [')]
         marked = {profile.id for profile in RECOMPILED
                   if next(row for row in rows if row.startswith('| [' + profile.name + '](docs/')).split(' | ')[0].endswith('\\*')}
-        self.assertEqual(marked, set(qg.EMULATOR_CORE))
+        self.assertEqual(marked, set(qg.EMULATOR_CORE + qg.EXPERIMENTAL_ON_CORE))
         notes = [line for line in block.splitlines() if line.startswith('\\* ')]
         self.assertEqual(notes, [qg.EMULATOR_CORE_NOTE])
         for word in ('PlayStation', 'Nintendo 64', 'Atari ST', 'Amiga', 'not fully recompiled'):

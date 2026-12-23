@@ -14,8 +14,9 @@ from . import amiga_cd32_disc
 from .core import ConversionError
 
 
-def recognise(path: Path):
-    """None: not a CD32 disc (left to the other machines). True: a CD32 disc. A string: a Commodore disc that is not taken (why)."""
+def recognise(path: Path, system: str = 'cd32', chosen: bool = False):
+    """None: not a disc of this machine (left to the others). True: one. A string: a Commodore disc that is not taken (why). `chosen`: the player
+    named the machine; a CD32 also plays CDTV titles, so it then takes them."""
     path = Path(path)
     if path.suffix.lower() not in amiga_cd32_disc.EXTENSIONS:
         return None
@@ -24,7 +25,8 @@ def recognise(path: Path):
     except (OSError, ValueError):
         return None
     try:
-        if amiga_cd32_disc.label(disc) is None:
+        label = amiga_cd32_disc.label(disc)
+        if label is None or amiga_cd32_disc.console(disc, label) != system and not (chosen and system == 'cd32'):
             return None
         reason = amiga_cd32_disc.refusal(disc)
         return True if reason is None else f'{path.name}: {reason}.'
@@ -40,6 +42,7 @@ class Cd32Input:
     size: int
     title: str
     identity: amiga_cd32_disc.DiscIdentity
+    system: str = 'cd32'
 
     @cached_property
     def sha256(self) -> str:
@@ -56,14 +59,14 @@ class Cd32Input:
 
     def metadata(self) -> dict:
         return {'name': self.path.name, 'path': str(self.path), 'sha256': self.sha256, 'size': self.size,
-                'format': self.identity.container, 'system': 'cd32', **self.identity.metadata()}
+                'format': self.identity.container, 'system': self.system, **self.identity.metadata()}
 
 
-def read_input(path) -> Cd32Input:
+def read_input(path, system: str = 'cd32') -> Cd32Input:
     path = Path(path)
     try:
         identity = amiga_cd32_disc.describe(path)
         size = sum(file.stat().st_size for file in amiga_cd32_disc.files_of(path))
     except (amiga_cd32_disc.DiscError, OSError) as error:
         raise ConversionError(f'{path.name}: {error}') from None
-    return Cd32Input(path, size, identity.title or path.stem, identity)
+    return Cd32Input(path, size, identity.title or path.stem, identity, system)

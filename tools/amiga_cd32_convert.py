@@ -1,4 +1,4 @@
-"""Convert Amiga CD32 discs while the machine is in development (docs/AMIGA_CD32.md): the converter offers it to nobody yet.
+"""Convert several Amiga CD32 discs in one go, without the window, for a developer (docs/AMIGA_CD32.md).
 
     python -B tools/amiga_cd32_convert.py --roms FOLDER --out FOLDER IMAGE [IMAGE ...] [--frames 3000] [--level standard] [--ntsc] [--covers]
 

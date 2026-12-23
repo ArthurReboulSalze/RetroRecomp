@@ -11,11 +11,12 @@ namespace rr_cd32 {
 class CdSound {
 public:
     static constexpr int IN_RATE = 44100, OUT_RATE = 48000, SECTOR = 588;   /* stereo samples */
+    static constexpr int FULL = 1024;                   /* the converter's loudest */
     explicit CdSound(int64_t clock_hz) : second(clock_hz) {}
 
     /* The drive's side. `now` never goes back. */
     void load(const uint8_t *raw);                      /* the sector under the head: 2,352 bytes, played after what is left of the last one */
-    void run(int64_t now, bool paused, bool heard);     /* the converter's output up to `now`; muted (not heard), the disc still goes by */
+    void run(int64_t now, bool paused, int volume);     /* the converter's output up to `now`, 0 to FULL; muted, the disc still goes by */
     void stop() { held = first = 0; last = {}; }
 
     /* The player's side: adds `count` stereo samples to `mix`, a full-scale disc reaching `level`. */

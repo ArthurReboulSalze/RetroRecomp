@@ -1,4 +1,4 @@
-"""Start the Amiga CD32 in development without a window, from the player's own two ROMs, and take pictures of it.
+"""Start the Amiga CD32 without a window, from the player's own two ROMs, and take pictures of it.
 
     python -B tools/amiga_cd32_reference.py --roms FOLDER [--disc IMAGE] [--frames 600] [--shot 600] [--ntsc] [--nvram FILE] [--out FOLDER]
     python -B tools/amiga_cd32_reference.py --build-only
@@ -39,7 +39,7 @@ def build(work: Path, vamiga: Path | None = None) -> Path:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('--roms', type=Path, nargs='+', default=[])
-    parser.add_argument('--disc', type=Path, help='a CHD, CUE or ISO of an Amiga CD32 disc')
+    parser.add_argument('--disc', type=Path, help='a CHD, CUE or ISO of a disc of this machine')
     parser.add_argument('--frames', type=int, default=600)
     parser.add_argument('--shot', type=int, action='append', default=[], help='a frame to keep as a picture')
     parser.add_argument('--ntsc', action='store_true')

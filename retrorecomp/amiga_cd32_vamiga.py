@@ -2,7 +2,7 @@
 
 vAmiga has the CD32's processor, chips, memory and extended ROM, but no Akiko. This layer gives the Core one small port
 (`RrAkikoBus`, Components/Memory/Memory.h) through which native/amiga_cd32 plugs its own Akiko in: the accesses of the CPU to $B80000,
-one call per line, the level 2 interrupt held while Akiko asks for it, and the CPU's RESET instruction. Three things are the console's too:
+one call per line, the level 2 interrupt held while Akiko asks for it, and the CPU's RESET instruction. A quick state holds the mouse, which the Core leaves out. Three things are the console's too:
 the first bit of CIA-A's port is not the ROM's overlay, as on an Amiga 500, but the mute of the CD's sound (the overlay ends when the
 bit first falls and comes back only with a reset); the blitter's busy flag rises with the write that starts it; and the internal floppy
 drive can be taken away. With nothing plugged in, only the last one is there.
@@ -19,7 +19,7 @@ from pathlib import Path
 from . import amiga_vamiga_session
 
 _NOTE = 'Retro-Recomp modification (MPL-2.0, like this file)'
-_AKIKO = 'rr_akiko_bus.read && (addr >> 16) == 0xB8'
+_AKIKO = 'rr_akiko_bus.read && rr_akiko_bus.banks[addr >> 15]'
 _PORT_32 = '     * two word transfers behind its back.\n     */\n'
 
 REPLACEMENTS = [
@@ -35,6 +35,8 @@ REPLACEMENTS = [
      '    bool (*irq)(void *self);\n'
      '    void (*reset)(void *self);\n'
      '    bool heard;     // CIA-A\'s first bit: the sound of the CD is not muted\n'
+     '    bool cd32;      // the three changes that are the CD32\'s alone\n'
+     '    bool banks[512];    // the banks of 32 KiB that are the host\'s\n'
      '};\n'
      'extern RrAkikoBus rr_akiko_bus;\n\n'
      'class Memory final : public SubComponent'),
@@ -54,7 +56,7 @@ REPLACEMENTS = [
     # Akiko answers a long word in one access (a 32-bit port, as the converter needs).
     ('Components/Memory/Memory.cpp',
      '    if (config.busWidth == 32) {\n        \n',
-     f'    if (rr_akiko_bus.read && (addr >> 16 & 0xFF) == 0xB8) return moira::DSACK_32;   // {_NOTE}\n'
+     f'    if (rr_akiko_bus.cd32 && (addr >> 16 & 0xFF) == 0xB8) return moira::DSACK_32;   // {_NOTE}\n'
      '    if (config.busWidth == 32) {\n        \n'),
     ('Components/Memory/Memory.cpp',
      _PORT_32,
@@ -81,7 +83,7 @@ REPLACEMENTS = [
      'void\nCIAA::updatePA()\n{\n    u8 oldpa = pa;\n    pa = computePA();\n',
      f'extern bool rr_overlay_over;    // {_NOTE}: Memory.cpp\n\n'
      'void\nCIAA::updatePA()\n{\n    u8 oldpa = pa;\n    pa = computePA();\n'
-     f'    if (rr_akiko_bus.read && (oldpa & ~pa & 1)) rr_overlay_over = true;   // {_NOTE}\n'
+     f'    if (rr_akiko_bus.cd32 && (oldpa & ~pa & 1)) rr_overlay_over = true;   // {_NOTE}\n'
      f'    rr_akiko_bus.heard = pa & 1;   // {_NOTE}\n'),
     # No floppy drive at all: the Core refuses to take the internal one away, and the Kickstart then keeps 24 KiB of the only memory for it
     # (Super Stardust starts with less than that to spare).
@@ -96,11 +98,11 @@ REPLACEMENTS = [
     ('Components/Agnus/Blitter/BlitterRegs.cpp',
      '    agnus.recordRegisterChange(DMA_CYCLES(1), Reg::BLTSIZE, value);\n',
      '    agnus.recordRegisterChange(DMA_CYCLES(1), Reg::BLTSIZE, value);\n'
-     f'    if (rr_akiko_bus.read) bbusy = true;   // {_NOTE}\n'),
+     f'    if (rr_akiko_bus.cd32) bbusy = true;   // {_NOTE}\n'),
     ('Components/Agnus/Blitter/BlitterRegs.cpp',
      '    if (!bltsizeH) bltsizeH = 0x0800;\n',
      '    if (!bltsizeH) bltsizeH = 0x0800;\n'
-     f'    if (rr_akiko_bus.read) bbusy = true;   // {_NOTE}\n'),
+     f'    if (rr_akiko_bus.cd32) bbusy = true;   // {_NOTE}\n'),
     ('Components/Agnus/Agnus.cpp',
      'Agnus::hsyncHandler()\n{\n    assert(pos.h == 0x12);\n',
      'Agnus::hsyncHandler()\n{\n    assert(pos.h == 0x12);\n'
@@ -109,6 +111,20 @@ REPLACEMENTS = [
      '            amiga.softReset();\n',
      f'            if (rr_akiko_bus.reset) rr_akiko_bus.reset(rr_akiko_bus.self);   // {_NOTE}\n'
      '            amiga.softReset();\n'),
+    # The mouse in a state: the Core leaves it out, and a button's own delay then compares two times that are not of one run.
+    ('utlib/include/utl/wrappers/Sticky.h',
+     '    void set(T value, i64 when) {\n',
+     f'    template <class W> void rrSerialize(W &worker) {{ worker << oldValue << change << newValue; }}   // {_NOTE}\n\n'
+     '    void set(T value, i64 when) {\n'),
+    ('Peripherals/Mouse/Mouse.h',
+     '            << config.pullUpResistors;\n',
+     f'            << config.pullUpResistors   // {_NOTE}: the rest\n'
+     '            << mouseX << mouseY << oldMouseX << oldMouseY << targetX << targetY;\n'
+     '            leftButton.rrSerialize(worker);\n            rightButton.rrSerialize(worker);\n'),
+    # Where the port last saw the mouse: its counters move by the difference.
+    ('Ports/ControlPort.h',
+     '        << mouseCounterX\n        << mouseCounterY\n',
+     f'        << mouseX << mouseY   // {_NOTE}\n        << mouseCounterX\n        << mouseCounterY\n'),
 ]
 
 MARKER = 'rr-cd32.json'      # inside Core/, so it goes when `amiga_vamiga.adapt` makes the folder again

@@ -420,6 +420,7 @@ HOST_NATIVE = frozenset((
     'hostkit/shell/rrhk_video.c',
     # (the adapters of the machines on the kit are added from their profiles below)
     'hostkit/adapters/rrhk_x68k.inc', 'hostkit/adapters/rrhk_computer.inc', 'hostkit/adapters/rrhk_amiga.inc',
+    'hostkit/adapters/rrhk_amiga_cd.inc', 'hostkit/adapters/rrhk_amiga_keys.h',
     'hostkit/adapters/rrhk_atarist.inc', 'hostkit/adapters/rrhk_n64.inc', 'hostkit/adapters/rrhk_keypad.inc',
     'hostkit/adapters/rrhk_sprite_option.inc',
     # The Amstrad CPC's (in development, its adapter to come): the boot key sequence player and its key table.
@@ -964,14 +965,11 @@ INPUTS = _resolve({
         'native/hostkit/words/amiga.inc',
         'native/wide_digest.h',      # the digest of a picture, a RAM or a state that the runs of one build compare (header only)
         'retrorecomp.amiga',
-        'retrorecomp.amiga_codegen',
-        'retrorecomp.amiga_translate',
         'retrorecomp.amiga_conversion',
         'retrorecomp.a1200_knowledge',
         'retrorecomp.amiga_knowledge',
         'retrorecomp.amiga_lha',
         'retrorecomp.amiga_whdload',
-        'retrorecomp.m68020_lengths',
     ),
     # The Atari ST (supported since 1.7.5, open as experimental in 1.7.1): its converter modules, the machine session on Hatari (GPL-2.0 engine, patched at
     # build time by atarist_hatari), the libretro API header (MIT, vendored) and its host-kit adapter (host role: in HOST_NATIVE
@@ -1740,32 +1738,36 @@ INPUTS = _resolve({
         'retrorecomp.c64_firmware',
         'retrorecomp.c64_routes',
     ),
-    # What the Amiga CD32 shares with the other two: vAmiga as they adapt it, the pad's bits and the reading of a ROM file.
+    # What the Amiga CD32 shares with the other two: vAmiga as they adapt it, the pad's bits, the reading of a ROM file and the generator of native code.
     ('amiga', 'a1200', 'cd32'): (
         'native/amiga_machine/amiga_session.h',
+        'retrorecomp.amiga_codegen',
         'retrorecomp.amiga_kickstart',
+        'retrorecomp.amiga_translate',
         'retrorecomp.amiga_vamiga',
         'retrorecomp.amiga_vamiga_display',
         'retrorecomp.amiga_vamiga_ports',
         'retrorecomp.amiga_vamiga_session',
+        'retrorecomp.m68020_lengths',
     ),
-    # The Amiga CD32 (in development): its discs, its ROMs, its machine, and a conversion only a developer can start.
+    # The Amiga CD32: its discs, its ROMs, the machine and its board, Akiko.
     ('cd32',): (
         'native/amiga_cd32/CMakeLists.txt',
-        'native/amiga_cd32/akiko.cpp',
-        'native/amiga_cd32/akiko.h',
         'native/amiga_cd32/cd32_code.cpp',
         'native/amiga_cd32/cd32_code.h',
         'native/amiga_cd32/cd32_disc.cpp',
         'native/amiga_cd32/cd32_disc.h',
         'native/amiga_cd32/cd32_game.cpp',
         'native/amiga_cd32/cd32_host.h',
-        'native/hostkit/words/cd32.inc',        # its adapter's own game-menu words (tools/build_languages.word_file)
         'native/amiga_cd32/cd32_machine.cpp',
         'native/amiga_cd32/cd32_machine.h',
         'native/amiga_cd32/cd32_reference.cpp',
         'native/amiga_cd32/cd32_sound.cpp',
         'native/amiga_cd32/cd32_sound.h',
+        'native/amiga_cd32/cd32_view.h',
+        'native/amiga_cd32/cd_board.h',
+        'native/hostkit/adapters/rrhk_amiga_cd.inc',
+        'native/hostkit/adapters/rrhk_amiga_keys.h',
         'retrorecomp.amiga_cd32',
         'retrorecomp.amiga_cd32_build',
         'retrorecomp.amiga_cd32_conversion',
@@ -1773,6 +1775,10 @@ INPUTS = _resolve({
         'retrorecomp.amiga_cd32_rom',
         'retrorecomp.amiga_cd32_vamiga',
         'retrorecomp.quick_state_damage',
+        'native/amiga_cd32/akiko.cpp',
+        'native/amiga_cd32/akiko.h',
+        'native/amiga_cd32/cd32_board.cpp',
+        'native/hostkit/words/cd32.inc',        # its adapter's own game-menu words (tools/build_languages.word_file)
     ),
     # The Sega Saturn (in development).
     ('saturn',): (
@@ -2135,7 +2141,7 @@ INPUTS = _resolve({
     ),
     # The 68000's instruction semantics and the decoder's exception table: the 68000 family and the Amiga 1200, whose
     # 68EC020 path generates through m68k_observed. Game role.
-    ('family:m68000', 'a1200'): (
+    ('family:m68000', 'a1200', 'cd32'): (
         'retrorecomp.m68000',
         'native/md_exception_decode.h',
     ),
@@ -2184,7 +2190,7 @@ INPUTS = _resolve({
         'retrorecomp.state_envelope',
     ),
     # The walk of observed RAM code (the Amiga 500 and 1200, the Atari ST). Game role.
-    ('amiga', 'a1200', 'atarist'): (
+    ('amiga', 'a1200', 'atarist', 'cd32'): (
         'retrorecomp.m68k_record_walk',
     ),
     'family:rr16': (

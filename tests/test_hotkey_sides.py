@@ -16,8 +16,7 @@ MODULE_ADAPTERS = {'amiga': 'rrhk_amiga.inc', 'a1200': 'rrhk_amiga.inc', 'ataris
                    'n64': 'rrhk_n64.inc'}
 
 # the machines with no adapter of the kit
-NO_ADAPTER = {'scummvm': "the Adventure runtime: not the kit's shell",
-              'cd32': 'the Amiga CD32 (in development): it has no player yet; its adapter takes it out of here'}
+NO_ADAPTER = {'scummvm': "the Adventure runtime: not the kit's shell"}
 
 
 def adapter_text(profile):
@@ -25,6 +24,8 @@ def adapter_text(profile):
     if not name:
         return None
     text = (ADAPTERS / name).read_text(encoding='utf-8')
+    if 'rrhk_amiga_cd.inc' in text:              # the two disc consoles' common part
+        text += (ADAPTERS / 'rrhk_amiga_cd.inc').read_text(encoding='utf-8')
     if 'rrhk_computer.inc' in text:              # a computer's adapter brings the common part with it
         text += (ADAPTERS / 'rrhk_computer.inc').read_text(encoding='utf-8')
     return text

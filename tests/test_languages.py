@@ -104,7 +104,10 @@ class LanguageTests(unittest.TestCase):
         for group in groups:
             for adapter in (ASSETS/'native/hostkit/adapters').glob(f'rrhk_{group}.*'):
                 for word in data['fr']['runtime:'+group]:
-                    having.setdefault(word,set()).add(str(adapter.relative_to(ASSETS)))
+                    # the Amiga CD32 has the computers' part in a file it includes after its table: a word may stand there instead
+                    common=ASSETS/'native/hostkit/adapters/rrhk_amiga_cd.inc'
+                    owner=common if group=='cd32' and json.dumps(word) in texts[common] else adapter
+                    having.setdefault(word,set()).add(str(owner.relative_to(ASSETS)))
         for group in groups:
             adapters=sorted((ASSETS/'native/hostkit/adapters').glob(f'rrhk_{group}.*'))
             self.assertEqual(len(adapters),1,group)
