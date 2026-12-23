@@ -70,7 +70,7 @@ Termux's PulseAudio. It needs root (Magisk). Installing or starting anything on 
 | `build_app.sh`, `app/` | the icon of the home screen: its source, our signatures of the few Android classes it uses, the signer |
 | `phone.sh`, `install.sh`, `install_games.sh`, `update.sh` | put files on the phone; refused while its screen is on, or while Retro-Recomp is open |
 | `trial.sh`, `trial_pack.py`, `trial.py`, `convert_there.sh`, `open_there.sh` | the bench's runs, a conversion, and the real window on the phone |
-| `pc_screen.sh`, `tests/` | the phone's root on a hidden screen of the PC; the scripts on a simulated phone (`scripts.sh`); the pad (`pad_window.sh`, `read_pad.sh`, `arm_filter.sh`, `virtual_pad.py`, `pad_window.py`, `pad_trace.py`, `read_pad.py`); the pad on the screen and the window under fingers, the screen turned (`touch_pad.sh`, `touch_pad.py`, `touch_window.py`, `touch_screen.py`); `xwd.py` |
+| `pc_screen.sh`, `tests/` | the phone's root on a hidden screen of the PC; the scripts on a simulated phone (`scripts.sh`); the pad, two models (`pad_window.sh`, `read_pad.sh`, `arm_filter.sh`, `virtual_pad.py`, `pad_window.py`, `pad_trace.py`, `read_pad.py`); the pad on the screen and the window under fingers, the screen turned (`touch_pad.sh`, `touch_pad.py`, `touch_window.py`, `touch_screen.py`); `xwd.py` |
 
 ## Licences and origins
 
