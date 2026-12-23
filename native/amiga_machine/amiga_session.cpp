@@ -2030,15 +2030,19 @@ extern "C" int rr_amiga_snap_load(RrAmigaSession *s, const void *buffer, size_t 
 // ---- the disk a game waits for, put in without the player --------------------------------------------------------------------
 // A wait is proved before the drive is touched: the machine is kept, the frames to come are run with another disk (and a fire press, for a
 // game that waits for one), and taken back. The disk is the right one when the game goes on to read many more cylinders with it than with
-// the disk already there, and writes nothing on it. Only then does it go in, for good, through the same calls: what follows is what the
+// the disk already there. A game may write on its disk as soon as it has it (a score table): a few sectors, written in place, are taken only
+// if it then loads from that disk and from no other one of the set. Only then does it go in, for good, through the same calls: what follows is what the
 // trial saw. Everything counts in frames of the machine, so the reference and the converted game change the same disk at the same frame.
 // Frames of a trial: without any reading (an AmigaDOS that idles looks at once), for a disk hardly read, for one the game began to read.
 static constexpr int TRIAL_NONE = 500, TRIAL_CALM = 300, TRIAL_FRAMES = 700, TRIAL_LONG = 1500;
 static constexpr int TRIAL_QUIET = 300, TRIAL_LEFT = 150;       // frames since the last reading that end it: of a disk being read, of one hardly read
 static constexpr size_t TRIAL_LOADS = 8, TRIAL_BEGUN = 3;     // cylinders read: a trial ends early; the least for a right disk
 
-// What the game does with a disk: the cylinders it reads (-1 when it wrote on it or stopped), the frames run, and those since its last reading.
-struct Trial { int cylinders = -1, frames = 0, quiet = 0; };
+static constexpr int TRIAL_WRITES = 11;                       // sectors a game may change on a disk it is tried with: a track's worth
+
+// What the game does with a disk: the cylinders it reads (-1 when it stopped, or wrote more than TRIAL_WRITES), the frames run, those since its
+// last reading, and whether it wrote.
+struct Trial { int cylinders = -1, frames = 0, quiet = 0; bool wrote = false; };
 
 // Every count the report makes of what ran. A trial's frames are taken back, so what they counted is too.
 struct Counts {
@@ -2092,7 +2096,7 @@ static Trial disk_trial(RrAmigaSession *s, size_t index, bool fire, int frames, 
         s->amiga->df0.ejectDisk(0);
         s->disk_dirty = 0; s->disk_at = index; s->disk_wait = SWAP_FRAMES;
     }
-    const size_t before = s->disks[index].changed.size();
+    const rr_amiga_disksave::Tracks before = s->disks[index].changed;
     s->press_at = fire ? start + FIRE_AFTER : 0;
     if (fire) {                                             // what the player holds now is let go before the press
         static const uint8_t none[128] = {};
@@ -2104,6 +2108,7 @@ static Trial disk_trial(RrAmigaSession *s, size_t index, bool fire, int frames, 
     uint64_t last = start;
     const auto on = [&] {
         const uint64_t ran = s->frame - start;
+        if (s->amiga->df0.isWriting() && ran < (uint64_t)TRIAL_LONG) return true;      // a track is judged once it is whole
         if (frames) return ran < (uint64_t)frames;
         if (cylinders.empty()) return ran < (uint64_t)(calm ? TRIAL_CALM : TRIAL_NONE);
         if (cylinders.size() < TRIAL_BEGUN) return ran < (uint64_t)TRIAL_FRAMES && s->frame - last < (uint64_t)TRIAL_LEFT;
@@ -2117,7 +2122,12 @@ static Trial disk_trial(RrAmigaSession *s, size_t index, bool fire, int frames, 
     Trial result;
     result.frames = (int)(s->frame - start);
     result.quiet = (int)(s->frame - last);
-    if (sound && !s->disk_wait && changed_tracks(s, index).size() != before && index != home) sound = false;
+    if (sound && !s->disk_wait && index != home) {
+        const auto after = changed_tracks(s, index);
+        result.wrote = after != before;
+        const int sectors = result.wrote ? rr_amiga_disksave::sectors_written(s->disks[index].original, before, after) : 0;
+        if (sectors < 0 || sectors > TRIAL_WRITES) sound = false;
+    }
 
     s->error.clear(); s->quit = false;
     const bool back = rr_amiga_snap_load(s, image.data(), size) != 0;
@@ -2181,6 +2191,12 @@ static void disk_auto(RrAmigaSession *s) {
         const Trial without = disk_trial(s, s->disk_at, fire, rest);
         right = with.cylinders >= (int)TRIAL_LOADS ? without.cylinders * 2 <= with.cylinders
                                                    : with.quiet >= TRIAL_QUIET && without.cylinders < with.cylinders && without.quiet < without.frames - SWAP_FRAMES;
+    }
+    // It wrote on it: the right disk is the only one the game loads from, whatever told of the request.
+    if (right && with.wrote) {
+        right = with.cylinders >= (int)TRIAL_LOADS;
+        for (size_t n = 0; right && n < s->disks.size(); n++)
+            if (n != index) right = disk_trial(s, n, fire, n == s->disk_at ? rest : with.frames).cylinders * 2 <= with.cylinders;
     }
     if (!s->error.empty()) return;
     if (!right && wait == rr_amiga_diskwait::ASKED) { s->auto_refused[0]++; s->watch.unasked(s->frame, index); return; }

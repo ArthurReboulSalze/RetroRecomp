@@ -78,6 +78,21 @@ inline bool sectors_of(const std::vector<uint8_t> &mfm, uint32_t track, std::vec
     return true;
 }
 
+/* The sectors that differ between two states of a disk's changed tracks, over its `original` ones; -1 when one of the tracks that differ is
+ * not AmigaDOS's (a disk being formatted, a track half written). */
+inline int sectors_written(const std::vector<std::vector<uint8_t>> &original, const Tracks &before, const Tracks &after) {
+    int count = 0;
+    for (uint32_t t = 0; t < original.size(); t++) {
+        const auto was = before.find(t), is = after.find(t);
+        const auto &old = was == before.end() ? original[t] : was->second, &now = is == after.end() ? original[t] : is->second;
+        if (old == now) continue;
+        std::vector<uint8_t> a, b;
+        if (!sectors_of(old, t, a) || !sectors_of(now, t, b)) return -1;
+        for (size_t at = 0; at < SECTORS_BYTES; at += SECTOR_BYTES) count += std::memcmp(a.data() + at, b.data() + at, SECTOR_BYTES) != 0;
+    }
+    return count;
+}
+
 inline std::vector<uint8_t> pack(uint64_t original, const File &tracks) {
     std::vector<uint8_t> out(MAGIC, MAGIC + sizeof MAGIC);
     put(out, original, 8);
