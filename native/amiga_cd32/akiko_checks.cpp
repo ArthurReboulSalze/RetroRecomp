@@ -244,7 +244,7 @@ struct Tone : Authored {
     double hertz = 1000;
     bool read(int32_t sector, uint8_t *raw) override {
         for (int i = 0; i < CdSound::SECTOR; i++) {
-            const double turn = 2 * PI * hertz * (i + (double)(sector - 550) * CdSound::SECTOR) / CdSound::IN;
+            const double turn = 2 * PI * hertz * (i + (double)(sector - 550) * CdSound::SECTOR) / CdSound::IN_RATE;
             for (int side = 0; side < 2; side++) {
                 const int16_t value = (int16_t)std::lround((side ? 8000 : 16000) * std::sin(turn));
                 *raw++ = (uint8_t)value;
@@ -276,7 +276,7 @@ struct Listener : Bench {
     void frames(int n) {
         for (; n--; ) {
             lines(313);
-            const int64_t end = now * CdSound::OUT / CLOCK;
+            const int64_t end = now * CdSound::OUT_RATE / CLOCK;
             std::vector<float> mix((size_t)(end - given) * 2);
             given = end;
             akiko.drive.sound.render(mix.data(), mix.size() / 2, 1);
@@ -288,9 +288,9 @@ struct Listener : Bench {
     void fit(int side, double &level, double &rest) const {
         double s = 0, c = 0, all = 0;
         const size_t n = heard.size() / 2;
-        const size_t whole = (size_t)(std::floor(n * disc.hertz / CdSound::OUT) * CdSound::OUT / disc.hertz);
+        const size_t whole = (size_t)(std::floor(n * disc.hertz / CdSound::OUT_RATE) * CdSound::OUT_RATE / disc.hertz);
         for (size_t i = 0; i < whole; i++) {
-            const double turn = 2 * Tone::PI * disc.hertz * (double)i / CdSound::OUT, v = heard[2 * i + (size_t)side];
+            const double turn = 2 * Tone::PI * disc.hertz * (double)i / CdSound::OUT_RATE, v = heard[2 * i + (size_t)side];
             s += v * std::sin(turn); c += v * std::cos(turn); all += v * v;
         }
         level = 2 * std::sqrt(s * s + c * c) / (double)whole;

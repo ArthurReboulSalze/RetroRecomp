@@ -17,7 +17,7 @@ void CdSound::load(const uint8_t *raw) {
 }
 
 void CdSound::run(int64_t now, bool paused, bool heard) {
-    const int64_t end = now / second * IN + now % second * IN / second;
+    const int64_t end = now / second * IN_RATE + now % second * IN_RATE / second;
     if (end - written > RING) written = end - RING;
     for (; written < end; written++) {
         Pair out{};

@@ -10,7 +10,7 @@ namespace rr_cd32 {
 
 class CdSound {
 public:
-    static constexpr int IN = 44100, OUT = 48000, SECTOR = 588;         /* stereo samples */
+    static constexpr int IN_RATE = 44100, OUT_RATE = 48000, SECTOR = 588;   /* stereo samples */
     explicit CdSound(int64_t clock_hz) : second(clock_hz) {}
 
     /* The drive's side. `now` never goes back. */
