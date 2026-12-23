@@ -14,8 +14,6 @@ X86_HEADER = re.compile(r'#\s*include\s*<((?:[a-z]*mmintrin|immintrin|x86intrin|
 # What a guard names: the processor, its vector unit, or a switch of ours that a line of the same file sets from them.
 X86_TEST = re.compile(r'\b(?:__x86_64__|__i386__|__amd64__|__SSE\d?(?:_\d)?__|__AVX\d?__|_M_X64|_M_AMD64|_M_IX86)\b')
 DIRECTIVE = re.compile(r'^\s*#\s*(if|ifdef|ifndef|elif|else|endif)\b(.*)')
-# Known and waiting: the Sega 32X's SH-2 cache lookup. It may leave this list, nothing joins it.
-KNOWN = {('native/sh2_chain/sh2_runtime.h', 'emmintrin.h')}
 
 
 def unguarded(text):
@@ -57,8 +55,7 @@ class NativePortability(unittest.TestCase):
         found = {(path.relative_to(ROOT).as_posix(), header)
                  for path in sorted((ROOT / 'native').rglob('*')) if path.suffix in SOURCES
                  for header in unguarded(path.read_text(encoding='utf-8', errors='replace'))}
-        self.assertEqual(found - KNOWN, set(), 'an x86 header needs `#if defined(__SSE2__) || defined(_M_X64)` and plain C beside it')
-        self.assertEqual(KNOWN - found, set(), 'fixed: take it out of KNOWN')
+        self.assertEqual(found, set(), 'an x86 header needs `#if defined(__SSE2__) || defined(_M_X64)` and plain C beside it')
 
     def test_the_reader_tells_a_guard_from_none(self):
         self.assertEqual(unguarded('#include <emmintrin.h>\n'), ['emmintrin.h'])
