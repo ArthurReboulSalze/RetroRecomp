@@ -5,6 +5,7 @@ INPUTS = {
     # the preparation of the pinned Beetle PSX machine, the session that drives it and the machine's notices.
     ('psx',): (
         'native/hostkit/words/psx.inc',         # its adapter's own game-menu words (tools/build_languages.word_file)
+        'native/psx_controls.h',                # the controls of both cores (hostkit/adapters/rrhk_psx.c, psxr_machine/psxr_main.c)
         'native/psx_machine/CMakeLists.txt',
         'native/psx_machine/psx_main.c',
         'native/psx_machine/psx_observe.c',

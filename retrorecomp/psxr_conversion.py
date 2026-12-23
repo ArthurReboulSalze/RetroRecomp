@@ -467,27 +467,19 @@ def run_route(executable: Path, project: Path, bios: Path, folder: Path, frames:
             'pictures': pictures, 'sound_samples': int(sound.get('frames') or 0), 'seconds': round(clock() - started, 2)}
 
 
-def run_window(executable: Path, folder: Path, frames: int, script: str, skipped: int) -> dict:
-    """The played game as a player starts it, `frames` frames in our own window, hidden, silent and unhurried: what it counted. `trace.txt`
-    in `folder` is what `same_console` compares with the checked run's."""
+def hidden_game(executable: Path, folder: Path, option: str, answer: str, frames: int, timeout: int, **environment):
+    """The played game as a player starts it, `frames` frames in our own window, hidden, silent and unhurried: (how it ended, what it wrote for
+    `option` in the file `answer` of `folder`)."""
     from .core import run_process
-    folder.mkdir(parents=True, exist_ok=True)
-    first, segments = route_segments(script, frames, skipped)
-    lines, at = ['# frame, player, pad word'], first
-    for held, word in segments:
-        lines.append(f'{at} 1 0x{~word & 0xFFFF:04X}')
-        at += held
-    (folder / 'input.txt').write_text('\n'.join(lines) + '\n', encoding='ascii')
     own = folder / executable.name                  # its data folder is beside it: never a player's, never the last run's
     shutil.copyfile(executable, own)
     quiet = {name: value for name, value in {**os.environ, **QUIET}.items() if name != 'SDL_VIDEODRIVER'}     # the kit hides a real window; SDL's dummy has no renderer
     try:
         with open(folder / 'run.log', 'wb') as log:
-            done = run_process([str(own), '--report', str(folder / 'report.json')], cwd=folder, timeout=60 + frames, stdout=log, stderr=log, creationflags=HIDDEN,
+            done = run_process([str(own), option, str(folder / answer)], cwd=folder, timeout=timeout, stdout=log, stderr=log, creationflags=HIDDEN,
                         env={**quiet, CONVERTER: str(os.getpid()), 'RETRORECOMP_HOST_TEST_FRAMES': str(frames - 1), 'RETRORECOMP_HOST_TEST_UNPACED': '1',
-                             'RETRORECOMP_NO_RESUME': '1', 'RETRORECOMP_HOST_TEST_INPUT': str(folder / 'input.txt'),
-                             'RR_PSXR_TRACE': str((folder / 'trace.txt').resolve())})
-        row = json.loads((folder / 'report.json').read_text(encoding='utf-8'))
+                             'RETRORECOMP_NO_RESUME': '1', **environment})
+        return done, (folder / answer).read_text(encoding='utf-8')
     except (OSError, ValueError, subprocess.TimeoutExpired) as error:
         raise ConversionError(f'PSXRecomp: the game did not play in our window ({error}).') from None
     finally:
@@ -495,11 +487,49 @@ def run_window(executable: Path, folder: Path, frames: int, script: str, skipped
             own.unlink(missing_ok=True)
         except OSError:                             # still held by Windows or an antivirus: the next trial clears the folder
             pass
+
+
+def run_window(executable: Path, folder: Path, frames: int, script: str, skipped: int) -> dict:
+    """A route in the played game (`hidden_game`): what it counted. `trace.txt` in `folder` is what `same_console` compares with the checked run's."""
+    folder.mkdir(parents=True, exist_ok=True)
+    first, segments = route_segments(script, frames, skipped)
+    lines, at = ['# frame, player, pad word'], first
+    for held, word in segments:
+        lines.append(f'{at} 1 0x{~word & 0xFFFF:04X}')
+        at += held
+    (folder / 'input.txt').write_text('\n'.join(lines) + '\n', encoding='ascii')
+    done, said = hidden_game(executable, folder, '--report', 'report.json', frames, 60 + frames, RETRORECOMP_HOST_TEST_INPUT=str(folder / 'input.txt'),
+                             RR_PSXR_TRACE=str((folder / 'trace.txt').resolve()))
+    try:
+        row = json.loads(said)
+    except ValueError as error:
+        raise ConversionError(f'PSXRecomp: the game did not play in our window ({error}).') from None
     if row['frames'] != frames or row['card_notice'] or done.returncode:
         raise ConversionError(f'PSXRecomp: the game did not play its {frames} frames in our window with a memory card (exit {done.returncode}, {row}).')
     if abs(3 * row['shown_width'] - 4 * row['height']) > 6:
         raise ConversionError(f'PSXRecomp: the picture is not shown at 4:3 ({row}).')
     return row
+
+
+CONTROLS = 17                   # of each of the two pads: its sixteen buttons and Analog (native/psx_controls.h)
+
+
+def input_check(executable: Path, folder: Path) -> dict:
+    """The played game given each default key of both pads as Windows gives it to a window: each must reach its own button of the pad the engine
+    reads, and Analog's change that pad's mode (psxr_main.c, --input-check). The routes cannot see that: a script gives them the pad's word. A key
+    whose place on this keyboard is not known is skipped and counted. The report's `input_check`."""
+    folder.mkdir(parents=True, exist_ok=True)
+    done, said = hidden_game(executable, folder, '--input-check', 'keys.txt', 2 * CONTROLS + 7300, 300)          # it ends itself; at most two waits of 3,600 frames for Analog
+    try:
+        rows = [json.loads(line) for line in said.splitlines()]
+        wrong = [f'player {row["player"]} {row["action"]}' for row in rows if not row['ok']]
+    except (KeyError, TypeError, ValueError):
+        rows, wrong = [], []
+    if done.returncode or wrong or len(rows) != 2 * CONTROLS:
+        raise ConversionError(f'PSXRecomp: a key does not reach its button of the pad ({", ".join(wrong) or f"{len(rows)} controls answered"}, '
+                              f'exit {done.returncode}).')
+    return {'checked': len(rows), 'with_a_key': sum(bool(row['key']) and not row['skipped'] for row in rows), 'skipped': sum(row['skipped'] for row in rows), 'failed': 0,
+            'mode_locked_by_the_game': any(row['mode_locked_by_the_game'] for row in rows), 'focus_checked': False, 'how': 'a key message to the hidden window, read in the engine'}
 
 
 def introduction(folder: Path, row: dict) -> dict:
@@ -633,6 +663,11 @@ def trial(path: Path, *, title=None, psx_bios=None, frames: int = 3600, scan_lev
         played['same_console'] = same_console(read_trace(project / 'routes' / label / 'trace.txt'), read_trace(folder / 'trace.txt'),
                                               read_trace(idle) if idle else {}, count - skipped)
         emit(f'PlayStation (PSXRecomp): the game in our window did what the checked run did; the presses: {played["same_console"]["the_presses"]}.')
+        folder = project / 'keys'
+        shutil.rmtree(folder, ignore_errors=True)
+        keys = input_check(game, folder)
+        emit(f'PlayStation (PSXRecomp): {keys["with_a_key"]} keys pressed in our window, each reached its button of the pad'
+             + (f'; {keys["skipped"]} not checked, their place on this keyboard is not known.' if keys['skipped'] else '.'))
         lap('window')
     report = {
         'tool': 'Retro-Recomp', 'system': 'psx', 'core': 'psxrecomp', 'engine_revision': psxr_engine.PSXRECOMP_REV, 'engine_with_our_corrections': psxr_engine.revision(), 'title': title,
@@ -648,7 +683,7 @@ def trial(path: Path, *, title=None, psx_bios=None, frames: int = 3600, scan_lev
             'gameplay': 'not validated', 'physical_latency_ms': None},
         'known_hardware_differences': list(HARDWARE_DIFFERENCES),
         'compared_with_a_reference': False, 'cpu_fidelity_validated': False, 'hardware_fidelity': 'not measured', 'full_game_validated': False,
-        'latency_ms': None, 'introduction': started, 'our_window': played, 'routes_start': f'introduction skipped ({skipped} frames)', 'published': False}
+        'latency_ms': None, 'introduction': started, 'our_window': played, 'input_check': keys, 'routes_start': f'introduction skipped ({skipped} frames)', 'published': False}
     (project / 'psxr-report.json').write_text(json.dumps(report, indent=1), encoding='utf-8')
     for row in rows:
         emit(f'PlayStation (PSXRecomp): {row["name"]}: {row["native_entries"]:,} native instructions, {row["interpreted_opcodes"]:,} interpreted '
