@@ -132,6 +132,7 @@ class ContainerTests(DiscCase):
             with self.subTest(path.name):
                 self.assertIs(amiga_cd32.recognise(path), True)
                 self.assertEqual(amiga_cd32_disc.describe(path).title, 'AuthoredDisc')
+                self.assertEqual(amiga_cd32.read_input(path).title, path.stem)      # the player's file names the game, not the mastering tool
 
     def test_a_raw_chd_is_the_same_game_as_its_cue_and_bin(self):
         digests = {amiga_cd32.read_input(path).sha256 for path in (self.cue('one', False), self.cue('two', True), self.chd('raw', True, True))}

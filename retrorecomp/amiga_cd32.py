@@ -69,4 +69,4 @@ def read_input(path, system: str = 'cd32') -> Cd32Input:
         size = sum(file.stat().st_size for file in amiga_cd32_disc.files_of(path))
     except (amiga_cd32_disc.DiscError, OSError) as error:
         raise ConversionError(f'{path.name}: {error}') from None
-    return Cd32Input(path, size, identity.title or path.stem, identity, system)
+    return Cd32Input(path, size, path.stem, identity, system)
