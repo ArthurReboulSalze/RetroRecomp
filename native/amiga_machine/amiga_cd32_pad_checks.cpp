@@ -13,7 +13,8 @@
 //   joystick  each port read as a joystick between two serial reads: red on CIA-A's port A (pin 6), blue on POTGOR (pin 9);
 //   ports     the two ports hold different buttons and each reads its own;
 //   port 1    in the mode that follows the device used last: with pads, each of the five buttons a joystick has not takes the port from the
-//             mouse as red does; a button held while the mode changes never stays down, and one still held afterwards is pressed;
+//             mouse as red does; a button held while the mode changes never stays down, and one still held afterwards is pressed; a state
+//             loaded under a mode that keeps one device leaves the port to it, and a button let go never takes the port;
 //   replay    with pads, a load of a snapshot taken between two frames (a read may be under way) gives the same reads and digests.
 #include "amiga_session.h"
 
@@ -185,6 +186,57 @@ int main(int argc, char **argv) {
     port1(1, 0, 407);
     rr_amiga_port1_mode(s, RR_AMIGA_PORT1_MOUSE);             // still held: pressed for the mode chosen
     if (!pressed(port1(1, 0, 408))) fail_check("held_button_lost", 0);
+    // A state loaded under another « Mouse port » than the one it was saved with: the row holds, and nothing stays pressed behind it.
+    const std::string state = std::string(memory) + ".state";
+    for (int i = 0; i < 4; i++) {                             // the second joystick's red, the mouse's left; a quick state, a rewind's image
+        const bool mouse = i & 1, image = i & 2;
+        const unsigned red = mouse ? 0 : RR_AMIGA_JOY_FIRE;
+        const int kept = mouse ? RR_AMIGA_PORT1_JOYSTICK : RR_AMIGA_PORT1_MOUSE, at = 500 + 10 * i;
+        std::vector<uint8_t> snap(rr_amiga_snap_bound(s));
+        size_t n = 0;
+        auto load = [&] {
+            if (image ? !rr_amiga_snap_load(s, snap.data(), n) : rr_amiga_state_load(s, state.c_str(), "abi", "identity")) fail_check("state_load", at);
+        };
+        rr_amiga_port1_mode(s, RR_AMIGA_PORT1_FOLLOW);
+        port1(0, 0, at);
+        if (!pressed(port1(mouse, red, at + 1))) fail_check("state_button", at);
+        if (image ? !(n = rr_amiga_snap_save(s, snap.data(), snap.size())) : rr_amiga_state_save(s, state.c_str(), "abi", "identity"))
+            fail_check("state_save", at);
+        port1(0, 0, at + 2);
+        load();                                               // under the same row: as it was saved
+        if (rr_amiga_port1_device(s) != !mouse || !pressed(port1(mouse, red, at + 3))) fail_check("state_follow", at);
+        port1(0, 0, at + 4);
+        rr_amiga_port1_mode(s, kept);
+        load();
+        if (rr_amiga_port1_device(s) != mouse) fail_check("state_takes_port1", at);
+        if (pressed(port1(0, 0, at + 5))) fail_check("state_button_stays", at);
+        rr_amiga_port1_mode(s, RR_AMIGA_PORT1_FOLLOW);
+        if (pressed(port1(0, 0, at + 6)) || rr_amiga_port1_device(s) != mouse) fail_check("state_button_stays", at + 1);
+        rr_amiga_port1_mode(s, kept);
+        load();
+        if (pressed(port1(mouse, red, at + 7))) fail_check("state_button_kept_out", at);
+        rr_amiga_port1_mode(s, RR_AMIGA_PORT1_FOLLOW);        // still held when the row lets its device in again: pressed
+        if (!pressed(port1(mouse, red, at + 8))) fail_check("state_button_lost", at);
+    }
+    remove(state.c_str());
+    if (pad) {
+        rr_amiga_port1_mode(s, RR_AMIGA_PORT1_FOLLOW);
+        port1(0, 0, 600);
+        port1(0, RR_AMIGA_JOY_PLAY, 601);
+        std::vector<uint8_t> snap(rr_amiga_snap_bound(s));
+        const size_t n = rr_amiga_snap_save(s, snap.data(), snap.size());
+        port1(0, 0, 602);
+        rr_amiga_port1_mode(s, RR_AMIGA_PORT1_MOUSE);
+        if (!n || !rr_amiga_snap_load(s, snap.data(), n)) fail_check("state_load", 600);
+        port1(0, 0, 603);
+        rr_amiga_port1_mode(s, RR_AMIGA_PORT1_JOYSTICK);
+        if ((port1(0, 0, 604).port1 & 0x1FF) != expected_serial(0, true)) fail_check("state_play_stays", 600);
+        // Play let go in the very frame of a click: the port is the mouse's, and the click is seen while it is held.
+        rr_amiga_port1_mode(s, RR_AMIGA_PORT1_FOLLOW);
+        port1(0, RR_AMIGA_JOY_PLAY, 610);
+        if (!pressed(port1(1, 0, 611)) || rr_amiga_port1_device(s) != 0) fail_check("release_takes_port1", 610);
+        port1(0, 0, 612);
+    }
     printf("{\"model\": %d, \"pad\": %s, \"patterns\": %d, \"reads\": %u, \"failures\": [%s], \"passed\": %s}\n", model,
            pad ? "true" : "false", checked, last_count, failures.c_str(), failures.empty() ? "true" : "false");
     fflush(stdout);
