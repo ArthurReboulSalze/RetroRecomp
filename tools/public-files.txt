@@ -642,6 +642,7 @@ native/hostkit/words/c64.inc
 native/hostkit/words/cdi.inc
 native/hostkit/words/coleco.inc
 native/hostkit/words/cpc.inc
+native/hostkit/words/gb.inc
 native/hostkit/words/msx.inc
 native/hostkit/words/psx.inc
 native/hostkit/words/x68k.inc
@@ -2166,6 +2167,7 @@ tests/test_gameboy_cross_os.py
 tests/test_gameboy_delivery.py
 tests/test_gameboy_ei_delay.py
 tests/test_gameboy_halt_bound.py
+tests/test_gameboy_held_save.py
 tests/test_gameboy_helper_counts.py
 tests/test_gameboy_link.py
 tests/test_gameboy_ly_wait.py

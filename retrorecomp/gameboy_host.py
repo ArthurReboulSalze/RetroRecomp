@@ -99,6 +99,29 @@ def block_start(source: str, title: str) -> str:
     return source[source.rindex('/*', 0, index):index + len(f' * {title}\n')]
 
 
+def held_saves(source: str) -> str:
+    """The two files a game reads at its start, the cartridge RAM's and the clock's, read by the adapter (rr_gb_read_save): one that another program
+    holds is not « no save », and nothing is written over either of them in that run."""
+    for name in ('battery_ram', 'rtc_data'):
+        first, last = f'static bool sdl_load_{name}(', f'static bool sdl_save_{name}('
+        body = source[source.index(first):source.index(last)]
+        read = replace_once(body, '''    FILE* f = fopen(filename, "rb");
+    if (!f) return false;
+
+    std::vector<uint8_t> loaded(size);
+    size_t read = fread(loaded.data(), 1, size, f);
+    const int trailing = fgetc(f);
+    fclose(f);
+
+    if (read != size || trailing != EOF) {''', '''    std::vector<uint8_t> loaded;
+    size_t read = 0;
+    if (!rr_gb_read_save(ctx, filename, size, &loaded, &read)) return false;
+
+    if (read != size) {''')
+        source = replace_once(source, body, read)
+    return source
+
+
 def kit_platform(source: str, title: str) -> str:
     """The pinned runtime/src/platform_sdl.cpp with its shell removed and the kit adapter included."""
     for line in ('#include "imgui.h"\n', '#include "backends/imgui_impl_sdl2.h"\n', '#include "backends/imgui_impl_sdlrenderer2.h"\n'):
@@ -140,6 +163,7 @@ def kit_platform(source: str, title: str) -> str:
         '''    if (!g_rr_effects) return true;   /* a guest's session and the silent frames write nothing (rrhk_gb.inc) */
     if (!ensure_parent_directory(destination)) return false;
     FILE* file = fopen(staged.string().c_str(), "wb");''')
+    source = held_saves(source)
     source = replace_once(source, '''    const bool success = gb_context_save_state_file(ctx, filename);''',
         '''    const bool success = ensure_parent_directory(fs::path(filename)) &&
         gb_context_save_state_file(ctx, filename);''')
@@ -181,6 +205,8 @@ def adapt_shell(project: Path, title: str, system_id: str = 'gb') -> None:
         ('runtime_i18n.h', project / 'runtime/include/runtime_i18n.h'),
         ('platform_io.h', project / 'runtime/include/platform_io.h'),
         ('platform_io.c', project / 'runtime/src/platform_io.c'),
+        ('save_read.h', project / 'runtime/include/save_read.h'),
+        ('save_set_aside.h', project / 'runtime/include/save_set_aside.h'),
         ('runtime_catalog.inc', project / 'runtime/src/runtime_catalog.inc'),
         ('scanlines.h', project / 'runtime/include/scanlines.h'),
         ('scanline_sdl.h', project / 'runtime/include/scanline_sdl.h'),

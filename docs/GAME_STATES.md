@@ -95,11 +95,11 @@ by default. With it on:
 - **A run that never resumes** (`play --headless`, a hidden test run) keeps a waiting last session and leaves a small
   `.last.save` beside it, which says what the game's save was. If the game's save has changed by the next start, the last
   session is set aside as `.last.old` and the game starts from the newer save; only the log says so (1.15.7).
-- **When another program holds the save** at the start of a computer's game (« Save file in use elsewhere: nothing is saved »), closing writes no last
+- **When another program holds the save** at the start of a computer's, a Game Boy's or a Game Boy Color's game (« Save file in use elsewhere: nothing is saved »), closing writes no last
   session: it would bring back disks without the player's saves, and the next start would put them over the file. A run that did resume a session writes its
   own, since the saves came with it, and the next start uses it only when the save file still holds what the session before left: another save, brought by
   that program meanwhile, wins, and the session is set aside as `.last.old`. Never written on the Amiga, nor on the MSX2+ for a game of several disks, whose
-  states hold the disk in the drive only. A held run that never resumes, or two held runs one after the other, set the waiting session aside too: a last session is
+  states hold the disk in the drive only, nor for a Game Boy cartridge with a clock. A held run that never resumes, or two held runs one after the other, set the waiting session aside too: a last session is
   worth less than a save. A quick state (F8, or a slot) made in such a run is without the player's saves as well: loaded later, it replaces them, as any older quick state does (1.15.7).
 - **A restart** (the Restart combination or tile, a computer's restart, a Neo Geo changing mode) starts fresh.
 - Multiplayer matches and the converter's own runs never resume and never write a last session.

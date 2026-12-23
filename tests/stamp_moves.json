@@ -649,6 +649,19 @@
    ],
    "why": "The comment of save_set_aside.h, which the PlayStation shares with the computers, says who follows it now: no code changes. Its game stamp already moves in this release.",
    "change": "docs/UPGRADES.md#the-computers-a-save-that-another-program-holds-is-never-written-over-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "gb",
+    "gbc"
+   ],
+   "roles": [
+    "game",
+    "host"
+   ],
+   "why": "A save or a clock file that another program holds when the game starts, or when a match ends, is told apart from « no save » and never written over (save_read.h, rrhk_gb.inc, gameboy_host.py); the player is told. A game whose files are free plays the same.",
+   "change": "docs/UPGRADES.md#game-boy-and-game-boy-color-a-save-that-another-program-holds-is-never-written-over-1157"
   }
  ]
 }

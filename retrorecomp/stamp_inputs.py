@@ -714,6 +714,7 @@ SHARED_INPUTS = {
         'native/gb_ram_helpers.h',
         'native/gb_frame_trace.h',
         'native/gb_tick_fast.h',
+        'native/hostkit/words/gb.inc',          # their adapter's own game-menu words (tools/build_languages.word_file)
         'retrorecomp.gameboy',
         'retrorecomp.gameboy_boundary',
         'retrorecomp.gameboy_build',

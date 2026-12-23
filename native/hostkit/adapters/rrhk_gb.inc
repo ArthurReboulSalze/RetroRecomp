@@ -13,6 +13,10 @@
 #include "display_settings.h"
 #include "platform_io.h"
 #include "embedded_resources.h"
+#include "save_read.h"
+#include "hostkit/words/gb.inc"   /* its own game-menu words (rr_words_add) */
+static const struct { bool windowed; } ca = {true};   /* what the next piece asks of a machine: its notices are given from rr_gb_run_frame, which only a window calls */
+#include "hostkit/adapters/rrhk_save_held.inc"
 
 /* ---- the controls ---- */
 /* The pad word given to the machine: the JOYP direction nibble (right, left, up, down) then the button nibble (A, B,
@@ -49,6 +53,12 @@ static GBJoypadState g_rr_link_pad[RR_GB_LINK_SLOTS];    /* the satellites' pad 
 static int g_rr_link_view;                               /* the console this PC shows and hears: its own seat's */
 static std::vector<ScriptEntry> g_rr_link_script;        /* headless tests only: the second console's input script (RETRO_RECOMP_GB_LINK_SCRIPT) */
 static bool g_rr_link_headless_tried;
+/* The game's two files (the cartridge RAM's .sav, the clock's .rtc) when another program holds one (native/save_read.h): neither is written in this run.
+ * The runtime's own `persistence_load_failed` closes every write of the game; these say why, to the player, to the kit and to a match's end. */
+static unsigned g_rr_save_tries = RR_SAVE_TRIES;         /* one budget for all that a start reads: the match's image, the .sav, the .rtc */
+static bool g_rr_save_held;              /* held when the game read it */
+static bool g_rr_match_save_held;        /* held when the kit asked for the match's save, before the game */
+static bool g_rr_state_loaded;           /* a state was loaded in this run: the cartridge RAM is the one it brought */
 /* Interleaved stereo produced since the kit last took the sound: a ring made once, so that a sample or a frame never allocates or moves the rest. */
 enum { RR_GB_PCM_LIMIT_FRAMES = 16384, RR_GB_PCM_CAPACITY = RR_GB_PCM_LIMIT_FRAMES * 2 };
 static int16_t g_rr_pcm_ring[RR_GB_PCM_CAPACITY];
@@ -195,10 +205,59 @@ static const uint32_t *rr_gb_pixels(void) { return g_rr_view; }
 static int rr_gb_width(void) { return GB_SCREEN_WIDTH; }
 static int rr_gb_height(void) { return GB_SCREEN_HEIGHT; }
 
+/* ---- the game's files ---- */
+static FILE *rr_gb_open_save(const void *path) {
+    FILE *file = fopen((const char *)path, "rb");
+    if (!file && errno == EINVAL) errno = ENOENT;         /* a cartridge title Windows takes for no file name (the runtime's former names): no such file */
+    return file;
+}
+
+/* The runtime's reading of one of the two files (sdl_load_battery_ram, sdl_load_rtc_data: gameboy_host.py). true: the file was read, `found` is its own size
+ * and `data` its bytes when that size is the one asked for. A held one refuses the other too, and a save under the game's former name: an older one. */
+static bool rr_gb_read_save(GBContext *ctx, const char *path, size_t size, std::vector<uint8_t> *data, size_t *found) {
+    if (g_rr_save_held) return false;
+    uint8_t *bytes;
+    const RrSaveFound answer = rr_save_read_by(rr_gb_open_save, path, size, &g_rr_save_tries, &bytes, found);
+    if (answer == RR_SAVE_READ && *found == size) data->assign(bytes, bytes + size);
+    free(bytes);
+    if (answer == RR_SAVE_HELD) {
+        g_rr_save_held = true;
+        if (ctx) ctx->persistence_load_failed = true;
+        fprintf(stderr, "[host] the save file '%s' is held by another program: it is left alone, nothing is saved in this run\n", path);
+    }
+    return answer == RR_SAVE_READ;
+}
+
+/* Whether a match's end may write: the file is not there, or it can be read and has the size of what replaces it (0: any size). */
+static bool rr_gb_file_free(const std::string &path, size_t size, unsigned *tries) {
+    uint8_t *bytes;
+    size_t found;
+    const RrSaveFound answer = rr_save_read_by(rr_gb_open_save, path.c_str(), 131072, tries, &bytes, &found);
+    free(bytes);
+    return answer == RR_SAVE_NONE || (answer == RR_SAVE_READ && (!size || found == size));
+}
+static bool rr_gb_has_clock(const GBContext *ctx) { return ctx->rom && ctx->rom_size > 0x147u && (ctx->rom[0x147] == 0x0F || ctx->rom[0x147] == 0x10); }   /* MBC3 with its timer */
+static bool rr_gb_match_may_write(const GBContext *ctx, const std::string &save) {
+    unsigned tries = RR_SAVE_TRIES;
+    const bool may = !g_rr_match_save_held && !ctx->persistence_load_failed && rr_gb_file_free(save, ctx->eram_size, &tries) &&
+                     (!rr_gb_has_clock(ctx) || rr_gb_file_free(save.substr(0, save.size() - 4) + ".rtc", 0, &tries));
+    if (!may) fprintf(stderr, "[session] the host's save is held by another program, or is not one of this game's: left as it is\n");
+    return may;
+}
+
+/* Each frame, for the kit clears it at its open: the player's notice, once, and « Resume last session ». A state holds the cartridge RAM and the clock, and
+ * rr_gb_session_save gives the RAM alone: with a clock, no last session is written by a run without its files. */
+static void rr_gb_tell_held(void) {
+    const GBContext *ctx = g_registered_ctx;
+    if (g_rr_save_held || (g_rr_match_save_held && rrhk_session_active()))
+        rrc_save_held_notice(1, ctx && ctx->eram && ctx->eram_size && !rr_gb_has_clock(ctx));
+}
+
 /* One frame of the machine is the guest running after the call returns: the kit only hands the pad over. */
 static void rr_gb_link_apply_pad(int index, uint16_t word);
 static bool rr_gb_run_frame(uint16_t p1, uint16_t p2) {
     rr_gb_apply_pad(g_registered_ctx, p1);
+    rr_gb_tell_held();
     if (gb_link_count() > 1) rr_gb_link_apply_pad(1, p2);        /* seat 1's pad drives the second console of a link */
     g_rr_sample_time = SDL_GetPerformanceCounter();
     return true;
@@ -260,7 +319,7 @@ static bool rr_gb_state_file(const wchar_t *path, bool load) {
             g_present_count = ctx->completed_frames;
         }
     }
-    if (done && load) { rr_gb_pcm_clear(); rrhk_autofire_reset(); }
+    if (done && load) { g_rr_state_loaded = true; rr_gb_pcm_clear(); rrhk_autofire_reset(); }
     return done;
 }
 
@@ -479,25 +538,35 @@ static void rr_gb_session_begin(uint64_t clock) {
 
 /* The match's cartridge RAM (session ABI 8): what the game would read at power-on. The host's is its save file, read here because the kit asks
  * before the game has loaded anything (the cartridge RAM has no size yet): the sizes a cartridge has, and a file of another size is what the
- * game itself rejects, so then the match has no save and every seat starts blank. A guest never reads or writes its own file in a session. */
+ * game itself rejects, so then the match has no save and every seat starts blank. So has one whose file another program holds: its end writes nothing.
+ * A guest never reads or writes its own file in a session. Outside a match the kit asks for the save that a last session goes with: in a run whose file
+ * is held, the one that the state loaded has brought. */
 static bool rr_gb_save_size_valid(size_t size) {
     return size == 512 || size == 2048 || size == 8192 || size == 32768 || size == 65536 || size == 131072;
 }
 
+static size_t rr_gb_state_save(void *out, size_t capacity) {
+    const GBContext *ctx = g_registered_ctx;
+    if (!ctx || !ctx->eram || !rr_gb_save_size_valid(ctx->eram_size)) return 0;
+    if (out && capacity >= ctx->eram_size) memcpy(out, ctx->eram, ctx->eram_size);
+    return !out || capacity >= ctx->eram_size ? ctx->eram_size : 0;
+}
+
 static size_t rr_gb_session_save(void *out, size_t capacity) {
+    if (g_rr_save_held && g_rr_state_loaded && !rrhk_session_active()) return rr_gb_state_save(out, capacity);
     if (g_persistence_dir.empty()) return 0;
     const fs::path directory(g_persistence_dir);
-    FILE *file = fopen((directory / (directory.filename().string() + ".sav")).string().c_str(), "rb");
-    if (!file) return 0;
-    std::vector<uint8_t> bytes(131073);
-    const size_t size = fread(bytes.data(), 1, bytes.size(), file);
-    fclose(file);
-    if (!rr_gb_save_size_valid(size)) return 0;
-    bytes.resize(size);
-    g_rr_session_image = bytes;               /* held, so that a restart gives the host its own save back */
+    const std::string file = (directory / (directory.filename().string() + ".sav")).string();
+    uint8_t *bytes;
+    size_t size;
+    const RrSaveFound found = rr_save_read_by(rr_gb_open_save, file.c_str(), 131072, &g_rr_save_tries, &bytes, &size);
+    if (found == RR_SAVE_HELD) g_rr_match_save_held = true;
+    if (found != RR_SAVE_READ || !rr_gb_save_size_valid(size)) { free(bytes); return 0; }
+    g_rr_session_image.assign(bytes, bytes + size);      /* kept, so that a restart gives the host its own save back */
+    free(bytes);
     if (!out) return size;
     if (capacity < size) return 0;
-    memcpy(out, bytes.data(), size);
+    memcpy(out, g_rr_session_image.data(), size);
     return size;
 }
 
@@ -509,7 +578,8 @@ static bool rr_gb_session_save_put(const void *in, size_t size) {
 
 /* At a clean end of a match the host writes the match's cartridge RAM (the in-memory one) to its own save file, once: the previous file stays as
  * `.bak` (a copy made first; no copy, no write), the new one goes through the runtime's atomic transaction (a staged file, then a replace). The
- * kit holds the side effects off from SETUP to the end, so the gate of that transaction is opened for this one write. The clock is the session's
+ * kit holds the side effects off from SETUP to the end, so the gate of that transaction is opened for this one write. Nothing is written when another
+ * program holds one of the game's files, now or at the start, or when the file is not of this game's size (rr_gb_match_may_write). The clock is the session's
  * and is not written. */
 static bool write_persistence_transaction(const char* filename, const void* data, size_t size, GBPersistenceTestTarget target);
 static bool rr_gb_session_save_commit(void) {
@@ -517,6 +587,7 @@ static bool rr_gb_session_save_commit(void) {
     if (!ctx || !ctx->eram || !rr_gb_save_size_valid(ctx->eram_size) || g_persistence_dir.empty()) return false;
     const fs::path directory(g_persistence_dir);
     const fs::path file = directory / (directory.filename().string() + ".sav");
+    if (!rr_gb_match_may_write(ctx, file.string())) return false;
     std::error_code error;
     if (fs::exists(file, error) && !error) {
         fs::copy_file(file, fs::path(file.string() + ".bak"), fs::copy_options::overwrite_existing, error);
@@ -605,6 +676,7 @@ static const RrhkMachine *rr_gb_adapter(void) {
         rr_gb_machine.ini_section = L"GameBoy";
         rr_gb_machine.console_name = "Game Boy";
 #endif
+        rr_gb_machine.words = RR_WORDS_GB_ROWS; rr_gb_machine.word_count = RR_WORDS_GB_COUNT;
         rr_gb_machine.table_players = 1;
         rr_gb_machine.players = rr_gb_players;
         rr_gb_machine.actions = rr_gb_actions;

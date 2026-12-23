@@ -44,7 +44,7 @@ SHELL_INCLUDED = ('shell/rrhk_session.inc', 'shell/rrhk_chat.inc',   # rrhk_sess
 # not compiled by itself). A new machine adds no line here.
 ADAPTERS = {profile.id: profile.host_adapter for profile in all_profiles() if profile.host_adapter}
 # A piece several adapters include and that no build lists by itself: staged beside the adapter that includes it.
-ADAPTER_PIECES = ('adapters/rrhk_sprite_option.inc',)
+ADAPTER_PIECES = ('adapters/rrhk_sprite_option.inc', 'adapters/rrhk_save_held.inc')
 
 
 def sources(family: str) -> list[str]:
