@@ -124,7 +124,10 @@ DECLINED = {
     # interpreted on play a conversion never saw, and a record of SH-2 code would need a format (QUALIFICATION.md, "Sega 32X, the exit"), with G16 `-`.
     # Commodore 64 (the owner's decision of 16 December 2026): the whole 6510 runs on one generated code whatever the table of shapes holds, which only counts, so a received path would
     # change nothing that runs; a conversion learns no path and a play records none (docs/QUALIFICATION.md, "Commodore 64: evidence behind its column"), with G16 `-`.
-    'path_sharing': {'c64', 's32x', 'konami', 'gx400', 'sys16', 'sys18', 'sys24', 'sys32', 'xboard', 'yboard', 'msx', 'msx2', 'n64', 'sg1000', 'coleco', 'cpc', 'zxs', 'pcecd', 'cdi'},
+    # Mitchell (the owner's decision of 23 December 2026, « Oui, sans partage »): the program is translated whole, and only Super Pang copies code to its work RAM; a library
+    # that knows those paths takes one pass and 16.6 s in place of two and 23.5 s, for the same game and 0 interpreted either way (docs/QUALIFICATION.md, "Mitchell's
+    # board: evidence behind its column"), with G16 `-`.
+    'path_sharing': {'mitchell', 'c64', 's32x', 'konami', 'gx400', 'sys16', 'sys18', 'sys24', 'sys32', 'xboard', 'yboard', 'msx', 'msx2', 'n64', 'sg1000', 'coleco', 'cpc', 'zxs', 'pcecd', 'cdi'},
     # A runtime-feedback kind: a machine in development that records nothing yet may wait for it. Since 1.15.0 a new machine
     # declares its own number, 32 to 255, in its profile (RR_FB_MAX_KIND, native/runtime_feedback.h, takes no more names), so no
     # other machine's stamp moves (stamps after 1.15.0, P3). The ZX Spectrum, SG-1000, ColecoVision and Amstrad CPC hold 28 to

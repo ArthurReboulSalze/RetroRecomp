@@ -1,4 +1,4 @@
-"""Mitchell's Kabuki board (in development from 22 December 2026, offered to players as experimental from 23 December: see docs/MITCHELL.md).
+"""Mitchell's Kabuki board (supported on the owner's acceptance of 23 December 2026: see docs/MITCHELL.md).
 
 What it is for: Pang, Super Pang, Block Block, Dokaben and Capcom's quiz games on the same board: one encrypted Z80 that runs the game and its sound, one map of
 tiles, sprites, a YM2413 and an MSM6295. The mahjong and poker games, which have a panel of their own, and the bootlegs on other boards are outside it.
@@ -19,7 +19,7 @@ class MitchellProfile(SystemProfile):
     extensions = ('.zip',)
     export_folder = 'Mitchell'
     video_modes = ('arcade',)
-    status = 'experimental'
+    status = 'supported'
     linux = 'witnessed'             # 23 December 2026: the same frame traces on Windows and in WSL, eight sets (docs/MITCHELL.md)
     scope_note = ('Mitchell and Capcom arcade games of the Kabuki board (MAME or FBNeo romsets): Pang, Super Pang, Block Block, Dokaben, quiz games; '
                   'the mahjong and poker games are not converted')
@@ -36,7 +36,8 @@ class MitchellProfile(SystemProfile):
     feedback_kinds = frozenset({14, 15, 16})                # the arcade player's one format (native/arcade_player/arcade_hints.h)
     # The per-game generated files of the simulation identity: the translated steps of the Z80. The ROMs are in it by the set's own hash.
     simulation_sources = (SimulationSource('native/z80cpu*/z80_steps.inc'), SimulationSource('native/board/board.txt'))
-    # The program is translated whole; what may be learned is the code a game writes in its work RAM.
+    # The program is translated whole; what may be learned is the code a game writes in its work RAM. Each PC keeps what it learned: nothing is shared
+    # (docs/QUALIFICATION.md, gate G16).
     path_spec = PathSpec(order=39, sections=(('z80', 'mitchell'),),
                          source_bounds=(('maincpu', (0x50000, 0xa0000)),), required_sources=('maincpu',), hashed_sources=('maincpu',),
                          shapes=(('z80', 'mitchell', dict(roles=('maincpu',), caps={'insn_masked': 4096}, windows=((0xe000, 0x10000),), length=(4, 4),

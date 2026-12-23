@@ -46,6 +46,7 @@ ScummVM adventures stay a category of their own). Release 1.15.0 adds eleven: th
 | Sega System 16 and System 18 | supported (13 December 2026) | known limits in [SEGA_SYSTEM16.md](SEGA_SYSTEM16.md) |
 | Konami 68000 and Konami GX400 | supported (13 December 2026) | known limits in [KONAMI.md](KONAMI.md#9-what-supported-means-here) and [KONAMI_GX400.md](KONAMI_GX400.md#8-what-supported-means-here) |
 | Sega System 24, X Board and Y Board | supported (13 December 2026) | known limits in [SEGA_SYSTEM24.md](SEGA_SYSTEM24.md#5-what-supported-means-here), [SEGA_XBOARD.md](SEGA_XBOARD.md#6-what-supported-means-here) and [SEGA_YBOARD.md](SEGA_YBOARD.md#what-supported-means-here) |
+| Mitchell | supported (23 December 2026) | a match between two PCs, the two sets never converted; known limits in [MITCHELL.md](MITCHELL.md#6-what-supported-means-here) |
 | Sega System 32 | supported (13 December 2026) | known limits in [SYSTEM32.md](SYSTEM32.md#what-supported-means-here) |
 | Sega 32X | supported (1.15.0) | known limits in [SEGA_32X.md](SEGA_32X.md#what-supported-means-here) |
 | Mega-CD | supported (13 December 2026) | known limits in [MEGACD.md](MEGACD.md#8-what-supported-means-here) |
@@ -241,7 +242,7 @@ hardware).
 | 8 | Philips CD-i | supported (13 December 2026) | SCC68070 (68000 family) | 3 | the 68000 | the player and its discs |
 | 9 | Commodore 64 | supported (16 December 2026) | 6510, and the 1541 drive's own 6502 | 4 | the Amiga's route: a pinned emulator core for the hardware, native code for what the conversion saw run | games that unpack and rewrite themselves from the disk, a cycle-exact machine, the player's own system ROMs |
 
-The Mitchell board (Pang and its family) joined the list on 22 December 2026, on the owner's word: a Z80 with the CPS-1.5's decryption and two known sound chips. It is experimental from 1.15.7, after
+The Mitchell board (Pang and its family) joined the list on 22 December 2026, on the owner's word: a Z80 with the CPS-1.5's decryption and two known sound chips. It is supported from 1.15.7, after
 the owner's play test of Pang and Quiz Tonosama no Yabou ([MITCHELL.md](MITCHELL.md)).
 Players keep asking for the Capcom CPS-3 (Street Fighter III, JoJo, Red Earth): it joined the machines to study later on
 16 December 2026. Its main processor is a Hitachi SH-2, the family of the 32X and the Saturn; nothing is started and no date is promised.

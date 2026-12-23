@@ -1,6 +1,6 @@
 # Mitchell's Kabuki board: Pang and its family
 
-**Experimental, offered from 1.15.7** (`mitchell`). The board converts through the shared arcade player ([ARCADE_PLAYER.md](ARCADE_PLAYER.md)). This page says what converts, what was
+**Supported from 1.15.7** (`mitchell`), on the owner's acceptance of 23 December 2026. The board converts through the shared arcade player ([ARCADE_PLAYER.md](ARCADE_PLAYER.md)). This page says what converts, what was
 measured and what is not known. The owner played two of its games, Pang and Quiz Tonosama no Yabou; the others were run by scripts only. Sources and licences: [mitchell.md](../licenses/mitchell.md).
 
 ## At a glance
@@ -147,12 +147,18 @@ and a small program run on native steps, through a state and interpreted.
 * **One coin slot** on every set but `block` and `blockr1`, as MAME gives the board: player 2's coin does nothing, player 1 inserts the coins for both, and each player presses their own Start.
 * **Linux**: the same eight sets, converted from the same commit on Debian 13 (WSL), give the hashes of Windows on the 24 routes (attract mode, play, 18,000 random frames: picture, sound, RAM, registers and the count of
   native steps), 0 interpreted, and refuse the same damaged states. Two were opened in a window without a screen, which draws their picture. Nobody has played them on Linux by hand.
-* **Shared paths**: not shared today. The program is translated whole, so there is nothing to learn on most sets; Super Pang copies code to its work RAM, which its conversion learns in a first pass. With that already
+* **Shared paths**: not shared, on the owner's decision of 23 December 2026 (« Oui, sans partage »). The program is translated whole, so there is nothing to learn on most sets; Super Pang copies code to its work RAM, which its conversion learns in a first pass. With that already
   known, a standard conversion took one pass and 16.6 s in place of two and 23.5 s, for the same game: the same hashes and 0 interpreted instructions either way.
 
-## 6. What it does not promise
+## 6. What "supported" means here
+
+A romset of this board that you own becomes one Windows or Linux program: the Z80 is translated to native code, what a game copies to its RAM is learned by the conversion itself, and every route played is compared
+with a fully interpreted run. It does not promise more than that. Known limits:
 
 - **20 of the 39 sets** are in scope, 18 were converted. The mahjong and poker games, the bootlegs on another board and the sets MAME marks as not working are refused.
 - **Code the routes never reached** is interpreted and counted when you play it (F12 records it, and converting again translates it).
+- **Two of its games were played by a person**, Pang and Quiz Tonosama no Yabou; the others by scripts only.
+- **Multiplayer** was tried on one PC only (hidden copies), not between two PCs or over the Internet.
+- **The battery RAM** of Super Pang and Block Block is kept, but nothing a player would see in it, a table of scores for example, was shown to survive.
 - The pictures and the sound are compared with MAME 0.289, an emulator, not with a board. The samples of the two sounds differ (section 3), and the cause is not established.
 - The player's own YM2413 instrument table cannot be used. Full-game coverage and physical latency are not claimed.
