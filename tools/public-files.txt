@@ -943,6 +943,7 @@ native/player_gamepad.c
 native/presentation_checks.c
 native/psg_runs.inc
 native/psg_state.inc
+native/psx_controls.h
 native/psx_machine/CMakeLists.txt
 native/psx_machine/psx_hdr_none.c
 native/psx_machine/psx_main.c
@@ -2898,6 +2899,9 @@ tools/psx_routes/wipeout2097_save.inputs
 tools/psx_saves_check.py
 tools/psx_spirv_reflect_selftest.py
 tools/psx_vector_selftest.py
+tools/psxr_controls/engine.c
+tools/psxr_controls/engine.h
+tools/psxr_controls_selftest.py
 tools/public-files.txt
 tools/publishing_selftest.py
 tools/qualification_gauges.py

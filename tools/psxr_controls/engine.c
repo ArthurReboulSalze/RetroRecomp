@@ -1,0 +1,40 @@
+/* A console that does nothing, in the engine's place under native/psxr_machine/psxr_main.c: it ends a frame, releases both pads as the
+ * engine does in its hidden mode, and keeps the pad words it is given (tools/psxr_controls_selftest.py). Original Retro-Recomp code: MIT. */
+#include <SDL.h>
+#include "engine.h"
+uint32_t g_psx_vblank_cycles = 564480;
+static gpu_vblank_cb vblank;
+static uint16_t pads[2] = {0xFFFF, 0xFFFF};
+static int analog[2];
+void rr_psxr_vblank(gpu_vblank_cb callback);
+static void end_of_frame(void) { pads[0] = pads[1] = 0xFFFF; }
+int SDL_main(int argc, char *argv[]) {
+    (void)argc; (void)argv;
+    rr_psxr_vblank(end_of_frame);
+    for (int frame = 0; frame < 2000; ++frame) vblank();        /* psxr_main.c ends the process at the last frame of a check */
+    return 9;
+}
+void gpu_set_vblank_callback(gpu_vblank_cb callback) { vblank = callback; }
+void gpu_get_display_info(GpuDisplayInfo *info) { *info = (GpuDisplayInfo){320, 240, 240, 0, 0}; }
+uint32_t gpu_display_pixel_argb(const GpuDisplayInfo *info, uint32_t x, uint32_t y) { (void)info; return x ^ y; }
+void gpu_depth24_stage_scanout(const GpuDisplayInfo *info, uint32_t *out, uint32_t pitch, int field) { (void)info; (void)out; (void)pitch; (void)field; }
+void psx_execution_counts(uint64_t *native, uint64_t *interpreted, uint64_t *missed) { if (native) *native = 0; if (interpreted) *interpreted = 0; if (missed) *missed = 0; }
+uint32_t spu_output_pop(int16_t *out, uint32_t frames) { (void)out; (void)frames; return 0; }
+void memcard_init_slots(const char *folder, const MemcardSlotConfig slots[2]) { (void)folder; (void)slots; }
+int memcard_is_present(int slot) { return !slot; }
+void memcard_flush_all(void) {}
+void sio_set_pad_connected(int slot, int connected) { (void)slot; (void)connected; }
+void sio_set_pad_state_slot(int slot, uint16_t released) {
+#ifdef RR_BREAK_CROSS                   /* the check's own control: a pad that never gets Cross must be seen */
+    released |= 1 << 14;
+#endif
+    pads[slot] = released;
+}
+void sio_set_pad_sticks(int slot, uint8_t lx, uint8_t ly, uint8_t rx, uint8_t ry) { (void)slot; (void)lx; (void)ly; (void)rx; (void)ry; }
+uint16_t sio_get_pad_buttons_slot(int slot) { return pads[slot]; }
+int sio_get_pad_analog(int slot) { return analog[slot]; }
+int sio_toggle_pad_mode(int slot) { analog[slot] = !analog[slot]; return 1; }
+void sio_get_pad_rumble(int slot, uint8_t *small, uint8_t *large) { (void)slot; *small = *large = 0; }
+void freeze_heartbeat_start(const char *name) { (void)name; }
+void debug_server_set_shutdown_callback(void (*callback)(void)) { (void)callback; }
+uint8_t *memory_get_ram_ptr(void) { static uint8_t ram[1 << 21]; return ram; }
