@@ -1005,7 +1005,7 @@ def convert_sega8(system, rom_path: Path, *, title: str | None = None, output: P
     for (scenario, _, _), check in zip(scenarios, final_checks):
         trace = game / "checks" / f"pass{len(history) // len(scenarios)}_{scenario}"
         check["liveness"] = route_liveness(trace / "vdp.csv")
-        require_main_route_moving(scenario, check["liveness"], trace)
+        require_main_route_moving(system.name, scenario, check["liveness"], trace)
     if banked:
         profile_stop = ("zero_fallback_on_tested_scenarios" if all(c.get("interpreter_cycles") == 0 for c in final_checks)
             else "pass_budget" if patterns_added and len(profile_history) == passes else "no_new_patterns")
@@ -1085,8 +1085,8 @@ def convert_sega8(system, rom_path: Path, *, title: str | None = None, output: P
         return [key for key, ok in checks.items() if not ok]
 
     with core.timings.phase('packed_replays'):
-        delivered, delivered_runs = replay_delivered(executable, packed, game / 'checks' / 'packed', replay_checks, references,
-                                                     replay_route, route_differences, emit)
+        delivered, delivered_runs = replay_delivered(system.name, executable, packed, game / 'checks' / 'packed', replay_checks,
+                                                     references, replay_route, route_differences, emit)
     for (scenario, _, _), check in zip(scenarios, final_checks):
         check['liveness'] = delivered_runs[scenario]['liveness']
     if banked:
