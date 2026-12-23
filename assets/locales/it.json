@@ -826,6 +826,7 @@
   },
   "runtime:cd32": {
     "2 players: game menu | pad 2: mouse port": "2 giocatori: menu del gioco | pad 2: porta mouse",
+    "Acts as": "Funziona come",
     "Auto (last used)": "Auto (ultimo usato)",
     "Forward": "Avanti",
     "Mouse port": "Porta del mouse",

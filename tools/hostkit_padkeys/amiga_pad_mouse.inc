@@ -1,27 +1,7 @@
 /* The Amiga's « Acts as » row: player 1's pad as the mouse, alone and in a match; the checks of atarist_pad_mouse.inc, with the Amiga's port 1
  * and its « Mouse port ». Included by adapters.c, inside the Amiga's program: the real adapter and kit, a virtual SDL pad; `given[200]` is the
  * joystick of port 2 (player 1's), `port1` what the guest reads of port 1 (adapters.c). Original Retro-Recomp code, MIT. */
-uint16_t rrhk_local_pad_word(int player, uint64_t frame);
-void rrhk_open_pads(void);
-
-#define PM_CHECK(condition) do { if (!(condition)) { fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #condition); ++failures; } } while (0)
-static SDL_Joystick *pm_pad;
-static void pm_axis(int value) { SDL_JoystickSetVirtualAxis(pm_pad, SDL_CONTROLLER_AXIS_LEFTX, (Sint16)value); SDL_JoystickUpdate(); }
-static void pm_button(int button, int down) { SDL_JoystickSetVirtualButton(pm_pad, button, (Uint8)down); SDL_JoystickUpdate(); }
-static bool pm_plug(void) {
-    if (SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER) != 0) return false;
-    const int index = SDL_JoystickAttachVirtual(SDL_JOYSTICK_TYPE_GAMECONTROLLER, SDL_CONTROLLER_AXIS_MAX, SDL_CONTROLLER_BUTTON_MAX, 0);
-    pm_pad = index < 0 ? NULL : SDL_JoystickOpen(index);
-    if (!pm_pad) return false;
-    rrhk_ui()->pads[0] = SDL_GameControllerOpen(index);
-    for (int a = 0; a <= A_START; ++a) rrhk_ui()->buttons[0][a] = rrhk_adapter()->actions[a].pad[0];
-    return rrhk_ui()->pads[0] != NULL;
-}
-static void pm_unplug(void) {
-    SDL_GameControllerClose(rrhk_ui()->pads[0]); rrhk_ui()->pads[0] = NULL;
-    SDL_JoystickClose(pm_pad); pm_pad = NULL;
-    SDL_JoystickDetachVirtual(0); SDL_QuitSubSystem(SDL_INIT_GAMECONTROLLER);
-}
+#include "pad_mouse_rig.inc"
 static uint16_t pm_word(void) { static uint64_t n; return rrhk_local_pad_word(0, ++n); }
 /* One frame alone: this PC's pad word, as the kit reads it, and player 2's. */
 static void pm_alone(uint16_t p2) { port1.dx = port1.dy = 0; frame(pm_word(), p2); }
@@ -32,11 +12,6 @@ static uint16_t pm_local(RrhkPointer *pointer) {
     return word;
 }
 static void pm_run(uint16_t p1, uint16_t p2, RrhkPointer pointer) { port1.dx = port1.dy = 0; run_pointer = pointer; frame(p1, p2); }
-static const RrhkPadRow *pm_row(int player) {
-    for (int i = 0; i < rrhk_adapter()->pad_row_count; ++i) if (rrhk_adapter()->pad_rows[i].player == player) return &rrhk_adapter()->pad_rows[i];
-    return NULL;
-}
-
 static void pad_mouse_checks(void) {
     const RrhkPadRow *row = pm_row(1), *port = pm_row(2);
     PM_CHECK(port && port->count == 3);

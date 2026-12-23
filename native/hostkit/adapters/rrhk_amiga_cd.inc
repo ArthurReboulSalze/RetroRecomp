@@ -3,7 +3,7 @@
  *
  * It takes the Amiga's keyboard and mouse, so its window answers as the Amiga 500's and 1200's: F1 to F10 are the machine's, Retro-Recomp's
  * own keys are under Ctrl, Ctrl+Alt+K gives the whole keyboard to the game, a click takes the mouse (rrhk_computer.inc, unchanged). What is here:
- * the keys, the joysticks and the mouse handed to cd32_game.cpp, the « Mouse port » row, the picture, the sound and the machine table.
+ * the keys, the joysticks and the mouse handed to cd32_game.cpp, the « Mouse port » and « Acts as » rows, the picture, the sound and the machine table.
  *
  * The including adapter defines, before the #include:
  *   the actions, in menu order, their bit 1 << the index: UP DOWN LEFT RIGHT FIRE FIRE2 START PAUSE and its « Key 1 », KEY1; ACTIONS
@@ -51,6 +51,10 @@ static char port1_config[1024];
 #define RRC_HELP_MOUSE 1
 #define RRC_HELP_DISKS 0
 #include "hostkit/adapters/rrhk_computer.inc"
+#ifndef PATH_CAP
+#define PATH_CAP 1024
+#endif
+#include "hostkit/adapters/rrhk_pad_mouse.inc"      /* player 1's pad: the console's pad or the mouse */
 #include "hostkit/adapters/rrhk_amiga_keys.h"
 
 /* ---- port 1: the mouse, or the second player's joystick, as on the Amiga 500 and 1200 (rrhk_amiga.inc): the device used last, or the one the
@@ -85,9 +89,18 @@ static void cd_port1_load(void) {
 }
 static int cd_port1_icon(void) { return rr_cd32_port1_device() ? RR_ICON_ROW_PORT_JOYSTICK : RR_ICON_ROW_PORT_MOUSE; }
 static const char *const cd_port1_values[] = {"Auto (last used)", "Mouse", "Pad 2"};
-static const RrhkPadRow cd_pad_rows[] = {{2, "Mouse port", 3, cd_port1_values, cd_port1, cd_port1_set, cd_port1_icon}};
+/* The row "Acts as" on player 1's gamepad page, as on the Amiga 500 and 1200: a disc made for the mouse is played with the pad alone. A port 1
+ * kept on player 2's pad would never read the mouse: choosing Mouse puts it back to « Auto ». Alone only: this game has no match yet. */
+static void cd_pad_mode_set(int mode) {
+    if (mode && port1_choice == RR_AMIGA_PORT1_JOYSTICK) cd_port1_set(RR_AMIGA_PORT1_FOLLOW);
+    x_pad_mode_set(mode);
+}
+static const RrhkPadRow cd_pad_rows[] = {{2, "Mouse port", 3, cd_port1_values, cd_port1, cd_port1_set, cd_port1_icon},
+                                         {1, "Acts as", 2, x_pad_modes, x_pad_mode, cd_pad_mode_set, x_pad_mode_icon}};
 
 /* ---- one frame ---- */
+/* What the pad does as the mouse: the pointer and the two clicks. Its other buttons stay the console's (Play, yellow, green...): a game may wait for one. */
+#define CD_MOUSE_ACTIONS (RRC_BIT(UP) | RRC_BIT(DOWN) | RRC_BIT(LEFT) | RRC_BIT(RIGHT) | RRC_BIT(FIRE) | RRC_BIT(FIRE2))
 static unsigned cd_joystick(uint16_t pad) {
     unsigned bits = 0;
     for (int a = 0; a < ACTIONS; a++) if (pad & RRC_BIT(a)) bits |= cd_joy[a];
@@ -99,10 +112,11 @@ static bool cd_run_frame(uint16_t p1, uint16_t p2) {
     unsigned one = 0, two = 0, buttons = 0;
     int dx = 0, dy = 0;
     rrc_pads(p1, p2);
+    mouse_game = x_pad_is_mouse();
     fast_forward = x_fast_forward();
     player_poll();
     if (rrc_session() || (!player_blocked() && input_focus)) {
-        if (!mouse_game) one = cd_joystick(ca.pad[0]);
+        one = cd_joystick(mouse_game ? ca.pad[0] & ~CD_MOUSE_ACTIONS : ca.pad[0]);
         two = cd_joystick(ca.pad[1]);
         dx = player_mouse(RETRO_DEVICE_ID_MOUSE_X, mouse_dx);
         dy = player_mouse(RETRO_DEVICE_ID_MOUSE_Y, mouse_dy);
@@ -125,7 +139,7 @@ static bool cd_run_frame(uint16_t p1, uint16_t p2) {
     return going;
 }
 
-static const char *cd_pad_default(int player, int action) { (void)player; return CD_START_KEY && action == START ? "RETURN" : NULL; }
+static const char *cd_pad_default(int player, int action) { return CD_START_KEY && action == START ? "RETURN" : x_pad_mouse_label(player, action); }
 static int cd_players(void) { return 2; }
 static void cd_reset(void) { rr_cd32_restart(); rrhk_autofire_reset(); }
 static void cd_pause(bool paused) { (void)paused; }
@@ -143,6 +157,7 @@ static void cd_help_rows(RrhkHelp *help) {
 /* ---- the machine table; the adapter adds what is its own ---- */
 static RrhkMachine *cd_machine(void) {
     static RrhkMachine machine;
+    (void)x_pad_session_mouse; (void)x_pad_run_mouse;       /* what a match asks of the row */
     if (!machine.actions) {
         machine = (RrhkMachine){
             .ini_section = CD_INI_SECTION, .console_name = CD_CONSOLE_NAME,
@@ -164,7 +179,7 @@ static RrhkMachine *cd_machine(void) {
             .settings_loaded = x_settings_loaded, .help_rows = cd_help_rows, .option_rows = x_option_rows, .key_event = x_key_event,
             .frame_start = x_frame_start, .finished = x_finished, .event = x_event,
             .keyboard_pad = x_keyboard_pad, .fast_forward = x_fast_forward, .action_held = x_action_held, .combo_actions = 1u << PAUSE,
-            .pad_rows = cd_pad_rows, .pad_row_count = 1,
+            .pad_rows = cd_pad_rows, .pad_row_count = (int)SDL_arraysize(cd_pad_rows),
         };
         rrc_pad_key_table(&machine, rrhk_amiga_keys, SDL_arraysize(rrhk_amiga_keys), RRHK_AMIGA_KEY_COLUMNS, KEY1, cd_pad_default);
     }
@@ -193,6 +208,7 @@ static void cd_data_folder(void) {
 int rr_cd32_window(const char *title) {
     ca.windowed = true;
     cd_data_folder();
+    x_pad_mode_load();
     cd_port1_load();
     return rrhk_main(cd_machine(), title, 3);
 }

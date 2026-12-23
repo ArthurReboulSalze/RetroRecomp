@@ -1,7 +1,8 @@
 # Amiga CD32
 
-Experimental (`cd32`, from 22 December 2026): the window and the command line convert the discs, with **the player's own two ROMs** chosen in Options (a folder that
-holds them, or one file with both; `--cd32-roms`). They are never supplied. WHDLoad installs of CD32 games are another road and already convert, for the
+Experimental (`cd32`, new in 1.15.7, by sanviler): the window and the command line convert the discs, with **the player's own two ROMs** chosen in Options (a folder that
+holds them, one file with both, or either file with the other beside it; `--cd32-roms`). They are never supplied. Nothing was compared with a real console: the
+times of the CD drive and of Akiko's transfers are modelled, and are the first ones to check. WHDLoad installs of CD32 games are another road and already convert, for the
 Amiga 1200 ([AMIGA.md](AMIGA.md#1-what-is-converted-and-what-is-not)).
 
 ## 1. The discs
@@ -50,7 +51,8 @@ and a raw dump of the same disc are two, since the first has left out what the s
   blitter is busy from the write that starts it, and the internal floppy drive is really absent, which leaves its memory to the game.
 - **Akiko** (`akiko.h`, `akiko.cpp`): the identifier, the chunky-to-planar converter, the 1 KiB memory of the saves and the drive with
   its controller: the table of contents, seeks, reading at one and two times the speed, the transfer of sectors, the subcode, and the play
-  of a sound track with its pauses and its position. Rewritten from CopperScreen (MIT, [notice](../licenses/copperscreen.md)).
+  of a sound track with its pauses and its position. Rewritten from CopperScreen (MIT), whose author names
+  WinUAE as his reference for this chip ([notice](../licenses/copperscreen.md)).
 - **The CD's sound** (`cd32_sound.h`, `cd32_sound.cpp`): the disc's 44,100 samples a second follow the console's clock and are brought to
   the Amiga's 48,000 with a 64-tap low-pass, then added to Paula's. The mute is the first bit of CIA-A's port.
 - **The disc** (`cd32_disc.h`, `cd32_disc.cpp`): the converter's common disc pack. The drive reads whole sectors of 2,352 bytes; what a
@@ -101,15 +103,19 @@ player's own ROMs, from the start of the console; nothing of it is replaced or c
 
 **The game** (`cd32_game.cpp`, `hostkit/adapters/rrhk_cd32.c`) is the host kit's window with two pads of seven buttons. It shows the display window the program opens,
 in the middle and with no less around it than a standard screen (`cd32_view.h`); the machine's own picture, which the checks compare, stays whole. On the keyboard: S red, D blue, A yellow,
-W green, E forward, Q reverse, Enter play, as on the Amiga 1200. The other keys and the PC's mouse are the console's keyboard and mouse, F1 to F10 included: Retro-Recomp's keys are
+W green, E forward, Q reverse, Enter play, as on the Amiga 1200. **A game made for the mouse** is played with the pad too: the row **Acts as** at the top of player 1's
+gamepad page makes it the mouse (stick and directions move the pointer, A and B click; Play and the four other buttons stay the console's), kept per game. The other keys and the PC's mouse are the console's keyboard and mouse, F1 to F10 included: Retro-Recomp's keys are
 under Ctrl, and Ctrl+Alt+K gives every key to the game (`rrhk_amiga_cd.inc`, [CONTROLS.md](CONTROLS.md#computer-function-keys-the-computers)). Ctrl+F8 and Ctrl+F9 take and give back the whole machine, with the drive and the sound in play. The console's 1 KiB of saves is a file
 beside the game (`datas/saves`), written when a game writes it; a restart keeps it.
 
 The seven buttons of both pads reach the game: read one by one, as `lowlevel.library` does, and red and blue as the two buttons of a joystick.
 
+A game is named after its file. It gives back the ROMs and the disc it was made from when they are no longer on the PC, for a new conversion
+(`firmware_back.py`, `rom_from_export.py`).
+
 `tools/amiga_cd32_selftest.py` does the whole conversion of an authored program and an authored disc: no ROM is needed.
 
-**Converted on 23 December 2026**, on Windows, 4 to 10 minutes each, every check above passed. The author of this machine played four of them by hand: Banshee, Ultimate Super Skidmarks, Jim Power in Mutant Planet and Alien Breed 3D, past its question for the manual's code:
+**Converted by its author on 23 December 2026**, on Windows, 4 to 10 minutes each, every check above passed. He played four of them by hand: Banshee, Ultimate Super Skidmarks, Jim Power in Mutant Planet and Alien Breed 3D, past its question for the manual's code:
 
 | From | Games |
 |---|---|
@@ -126,6 +132,7 @@ it was not compared with another emulator. Ultimate Super Skidmarks takes about 
 ## 4. What is missing
 
 - The time-of-day clock of CIA-A follows the picture; on the console Akiko drives it.
+- A disc kept in a ZIP is not read: unpack it first.
 - More games played by hand, Linux with a real game, multiplayer over a network, covers looked up online, sets of several discs in one game.
 
 Not planned: the Digital Video (FMV) module.

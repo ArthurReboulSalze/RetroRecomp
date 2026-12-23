@@ -826,6 +826,7 @@
   },
   "runtime:cd32": {
     "2 players: game menu | pad 2: mouse port": "双人: 游戏菜单 | 手柄2: 鼠标端口",
+    "Acts as": "用作",
     "Auto (last used)": "自动（最后使用）",
     "Forward": "快进",
     "Mouse port": "鼠标端口",

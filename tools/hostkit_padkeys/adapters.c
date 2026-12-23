@@ -19,7 +19,7 @@ UNUSED(rr_amiga_disk_count) UNUSED(rr_amiga_disk_changing) UNUSED(rr_amiga_disk_
 #endif
 #if defined(PADKEYS_CD32PLAYER)
 UNUSED(rr16_state_file) UNUSED(rr16_state_path) UNUSED(rr16_state_ready) UNUSED(rr_cd32_picture) UNUSED(rr_cd32_width) UNUSED(rr_cd32_rows)
-UNUSED(rr_cd32_lines) UNUSED(rr_cd32_take_audio) UNUSED(rr_cd32_interpreted) UNUSED(rr_cd32_restart) UNUSED(rr_cd32_port1) UNUSED(rr_cd32_frame_index)
+UNUSED(rr_cd32_lines) UNUSED(rr_cd32_take_audio) UNUSED(rr_cd32_interpreted) UNUSED(rr_cd32_restart) UNUSED(rr_cd32_frame_index)
 #endif
 #ifdef PADKEYS_ATARIST
 UNUSED(rr_snap_size) UNUSED(rr_st_disk_count) UNUSED(rr_st_disk_index) UNUSED(rr_st_insert_disk) UNUSED(rr_st_frame) UNUSED(rr_st_error)
@@ -188,6 +188,7 @@ bool rr_cd32_frame(unsigned pad, unsigned second) {
 void rr_cd32_mouse(int dx, int dy, unsigned buttons) { given[202] = (uint8_t)dx; given[203] = (uint8_t)dy; given[204] = (uint8_t)buttons; }
 void rr_cd32_key(unsigned code, bool down) { given[code] = down; }
 int rr_cd32_port1_device(void) { return 0; }
+void rr_cd32_port1(int mode) { (void)mode; }
 int rr_cd32_full_width(void) { return 720; }
 int rr_cd32_full_rows(void) { return 568; }
 bool rr_cd32_ntsc(void) { return false; }
@@ -511,6 +512,9 @@ static void fkeys(Uint8 *held, const uint8_t *unused) {
 #include "amiga_match_mouse.inc"
 #include "amiga_pad_mouse.inc"
 #endif
+#ifdef RR_CD_HARNESS
+#include "cd_pad_mouse.inc"
+#endif
 #include "mouse_held.inc"
 static int check(Uint8 *held) {
     const RrhkMachine *m = rrhk_adapter();
@@ -669,6 +673,9 @@ static int check(Uint8 *held) {
 #endif
 #ifdef PADKEYS_AMIGA
     match_mouse_checks();
+    pad_mouse_checks();
+#endif
+#ifdef RR_CD_HARNESS
     pad_mouse_checks();
 #endif
     fkeys(held, rest);

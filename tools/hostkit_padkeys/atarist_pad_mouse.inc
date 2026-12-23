@@ -1,27 +1,7 @@
 /* The Atari ST's « Acts as » row: player 1's pad as the mouse, alone and in a match. Included by adapters.c, inside the ST's program: the
  * real adapter and kit, a virtual SDL pad, what the machine is given in `given` (901 port 1, 900 port 0, 902 and 903 the mouse's movement,
  * 904 its buttons). Original Retro-Recomp code, MIT. */
-uint16_t rrhk_local_pad_word(int player, uint64_t frame);
-void rrhk_open_pads(void);
-
-#define PM_CHECK(condition) do { if (!(condition)) { fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #condition); ++failures; } } while (0)
-static SDL_Joystick *pm_pad;
-static void pm_axis(int value) { SDL_JoystickSetVirtualAxis(pm_pad, SDL_CONTROLLER_AXIS_LEFTX, (Sint16)value); SDL_JoystickUpdate(); }
-static void pm_button(int button, int down) { SDL_JoystickSetVirtualButton(pm_pad, button, (Uint8)down); SDL_JoystickUpdate(); }
-static bool pm_plug(void) {
-    if (SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER) != 0) return false;
-    const int index = SDL_JoystickAttachVirtual(SDL_JOYSTICK_TYPE_GAMECONTROLLER, SDL_CONTROLLER_AXIS_MAX, SDL_CONTROLLER_BUTTON_MAX, 0);
-    pm_pad = index < 0 ? NULL : SDL_JoystickOpen(index);
-    if (!pm_pad) return false;
-    rrhk_ui()->pads[0] = SDL_GameControllerOpen(index);
-    for (int a = 0; a <= S_START; ++a) rrhk_ui()->buttons[0][a] = s_actions[a].pad[0];
-    return rrhk_ui()->pads[0] != NULL;
-}
-static void pm_unplug(void) {
-    SDL_GameControllerClose(rrhk_ui()->pads[0]); rrhk_ui()->pads[0] = NULL;
-    SDL_JoystickClose(pm_pad); pm_pad = NULL;
-    SDL_JoystickDetachVirtual(0); SDL_QuitSubSystem(SDL_INIT_GAMECONTROLLER);
-}
+#include "pad_mouse_rig.inc"
 /* One frame alone: this PC's pad word, as the kit reads it. */
 static void pm_alone(void) { static uint64_t n; frame(rrhk_local_pad_word(0, ++n), 0); }
 /* This PC's part of a match's frame (its LOCAL), and the machine given a frame of the match (the RUN). */

@@ -2886,8 +2886,10 @@ tools/hostkit_padkeys/adapters.c
 tools/hostkit_padkeys/amiga_match_mouse.inc
 tools/hostkit_padkeys/amiga_pad_mouse.inc
 tools/hostkit_padkeys/atarist_pad_mouse.inc
+tools/hostkit_padkeys/cd_pad_mouse.inc
 tools/hostkit_padkeys/checks.c
 tools/hostkit_padkeys/mouse_held.inc
+tools/hostkit_padkeys/pad_mouse_rig.inc
 tools/hostkit_padkeys_selftest.py
 tools/hostkit_players/checks.c
 tools/hostkit_players/cps1_stub.h
