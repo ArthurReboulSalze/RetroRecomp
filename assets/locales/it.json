@@ -848,6 +848,9 @@
     "Save file in use elsewhere: nothing is saved": "Salvataggio occupato: nulla viene salvato",
     "Sprite flicker reduction: %s": "Riduci sfarfallio: %s"
   },
+  "runtime:nes": {
+    "Save file in use elsewhere: nothing is saved": "Salvataggio occupato: nulla viene salvato"
+  },
   "runtime:psx": {
     "Automatic disc change: %s": "Cambio disco automatico: %s",
     "Disc %d/%d (automatic)": "Disco %d/%d (auto)",

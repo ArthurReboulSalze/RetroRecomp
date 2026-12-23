@@ -29,7 +29,8 @@ SOURCE_SUFFIXES = ('.c', '.h', '.inc', '.cpp', '.hpp')
 CMAKE_SOURCE = re.compile(r'[A-Za-z0-9_./${}-]+\.(?:c|h|inc|cpp|hpp)\b')
 # A native file whose use no build names in a literal: the Master System and Game Gear build runs CMake on the folder
 # sega8_conversion.prepare_native_source copies native/ into (`cmake -S <that folder>`), which is native/CMakeLists.txt.
-UNNAMED_ROOTS = {'native/CMakeLists.txt': ('sms', 'gg')}
+# The NES's nes_runtime.py writes the include of save_read.h into the engine's host program.
+UNNAMED_ROOTS = {'native/CMakeLists.txt': ('sms', 'gg'), 'native/save_read.h': ('nes',)}
 # Shared ownerships this scan cannot confirm, kept as they were (fail closed: an owner too many moves a stamp too often, never
 # too rarely) until the machine's specialist reviews them. Each is a (file, machine) pair; a new pair fails the test.
 TO_REVIEW = {

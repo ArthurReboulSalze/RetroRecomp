@@ -848,6 +848,9 @@
     "Save file in use elsewhere: nothing is saved": "Spielstand anderswo offen: nichts gespeichert",
     "Sprite flicker reduction: %s": "Weniger Sprite-Flackern: %s"
   },
+  "runtime:nes": {
+    "Save file in use elsewhere: nothing is saved": "Spielstand anderswo offen: nichts gespeichert"
+  },
   "runtime:psx": {
     "Automatic disc change: %s": "Disc automatisch wechseln: %s",
     "Disc %d/%d (automatic)": "Disc %d/%d (automatisch)",

@@ -848,6 +848,9 @@
     "Save file in use elsewhere: nothing is saved": "Partida en uso en otro programa: no se guarda",
     "Sprite flicker reduction: %s": "Reducir parpadeo: %s"
   },
+  "runtime:nes": {
+    "Save file in use elsewhere: nothing is saved": "Partida en uso en otro programa: no se guarda"
+  },
   "runtime:psx": {
     "Automatic disc change: %s": "Cambio de disco auto: %s",
     "Disc %d/%d (automatic)": "Disco %d/%d (auto)",

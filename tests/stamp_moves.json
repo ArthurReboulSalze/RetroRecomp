@@ -649,6 +649,18 @@
    ],
    "why": "The comment of save_set_aside.h, which the PlayStation shares with the computers, says who follows it now: no code changes. Its game stamp already moves in this release.",
    "change": "docs/UPGRADES.md#the-computers-a-save-that-another-program-holds-is-never-written-over-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "nes"
+   ],
+   "roles": [
+    "game",
+    "host"
+   ],
+   "why": "A battery save that another program holds when the game starts no longer stops the game: tried for two seconds, then left alone for the whole run, and the player is told (save_read.h, rrhk_save_held.inc).",
+   "change": "docs/UPGRADES.md#nintendo-nes-a-save-that-another-program-holds-no-longer-stops-the-game-1157"
   }
  ]
 }

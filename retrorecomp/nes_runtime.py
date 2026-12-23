@@ -12,6 +12,99 @@ from .nes_build import stage_native
 from . import __version__, hostkit
 
 
+# The end of a multiplayer match (session ABI 8, session_save_commit), in cyc_host.c after cyc_save.inc.
+SESSION_COMMIT = """
+/* Multiplayer (session ABI 8, session_save_commit): when a match ends cleanly the host's own save files are written back once
+ * from the machine's memory, atomically (save_write: a temporary file, then a rename), the previous file kept as <file>.bak. A
+ * file already equal to the memory, or a blank memory with no file yet, is left alone, as at the end of a game played alone. A
+ * file that another program holds, since the start or now, is not replaced: the answer is false, and the kit tells the host. */
+static const char *retro_commit_file, *retro_commit_datach;
+static bool retro_backup(const char *path) {
+    FILE *in = fopen(path, "rb");
+    if (!in) return errno == ENOENT;
+    char backup[4200]; snprintf(backup, sizeof backup, "%s.bak", path);
+    FILE *out = fopen(backup, "wb"); bool ok = out != NULL; char chunk[4096]; size_t n;
+    while (ok && (n = fread(chunk, 1, sizeof chunk, in)) > 0) ok = fwrite(chunk, 1, n, out) == n;
+    ok = ok && !ferror(in); fclose(in);
+    if (out && fclose(out) != 0) ok = false;
+    return ok;
+}
+bool rr_nes_session_save_commit(void) {
+    rr_nes_saves_allowed(true);
+    bool ok = true;
+    unsigned tries = RR_SAVE_TRIES;
+    for (unsigned region = 0; region < 2; ++region) {
+        const char *path = region ? retro_commit_datach : retro_commit_file;
+        const size_t n = cyc_nvram_size(region);
+        if (!path || !n) continue;
+        if (save_hold[region].held) { ok = false; continue; }
+        uint8_t *now = (uint8_t *)malloc(n), *disk = NULL;
+        size_t size = 0;
+        if (!now || !cyc_nvram_export(region, now, n)) { free(now); ok = false; continue; }
+        const RrSaveFound found = rr_save_read_by(save_open_read, path, n, &tries, &disk, &size);
+        const bool exists = found == RR_SAVE_READ, same = exists && size == n && !memcmp(disk, now, n);
+        const bool blank_new = !exists && region == 0 && retro_auto_save && retro_initial_save &&
+                               n == retro_initial_size && !memcmp(now, retro_initial_save, n);
+        if (found == RR_SAVE_HELD) ok = false;
+        else if (!blank_new && !same) ok = (!exists || retro_backup(path)) && save_write(path, region) && ok;
+        free(disk); free(now);
+    }
+    rr_nes_saves_allowed(false);
+    return ok;
+}
+"""
+
+
+def adapt_saves(saves: str) -> str:
+    """The engine's save file (cyc_save.inc) for a game: the notes at each patch say why. The engine writes a temporary file and
+    puts it in place, and refuses a file of another size; both stay as they are."""
+    # A save that another program holds at the start (native/save_read.h). The engine refused to start the game; it now tries again
+    # for two seconds, shared by the two files, then plays without the save and leaves the file alone for the whole run.
+    saves = replace_once(saves, 'static bool save_load(const char *path, unsigned region)',
+        '/* A save that another program holds at the start is left alone for the whole run (save_read.h). [cartridge, Datach] */\n'
+        'static RrSaveHold save_hold[2];\n'
+        'static unsigned save_start_tries=RR_SAVE_TRIES;\n'
+        'static FILE *save_open_read(const void *path) { return fopen((const char *)path,"rb"); }\n'
+        'unsigned rr_nes_saves_refused(void) { return save_hold[0].refused+save_hold[1].refused; }\n'
+        'static bool save_load(const char *path, unsigned region)')
+    saves = replace_once(saves, """    FILE *f=fopen(path,"rb");
+    if (!f) {
+        if (errno==ENOENT) return true;
+        fprintf(stderr,"cannot read save %s: %s\\n",path,strerror(errno)); return false;
+    }
+    uint8_t *buffer=(uint8_t *)malloc(n);
+    bool ok=buffer && fread(buffer,1,n,f)==n && fgetc(f)==EOF && !ferror(f);
+    fclose(f);
+    if (ok) ok=cyc_nvram_import(region,buffer,n);
+""", """    uint8_t *buffer; size_t size;
+    const RrSaveFound found=rr_save_read_by(save_open_read,path,n,&save_start_tries,&buffer,&size);
+    if (found==RR_SAVE_NONE) return true;
+    if (found==RR_SAVE_HELD) {
+        save_hold[region].held=true; save_hold[region].refused++;
+        fprintf(stderr,"the save %s is held by another program: it is left alone, nothing is saved in this run\\n",path);
+        return true;
+    }
+    bool ok=size==n && cyc_nvram_import(region,buffer,n);
+""")
+    saves = replace_once(saves, '    bool ok=cyc_nvram_export(region,buffer,n);\n    int fd=-1;',
+        # A guest of a multiplayer session plays on the host's save and writes none of its own.
+        '    if (rr_nes_saves_blocked()) { free(buffer); free(temporary); return true; }\n'
+        # Nor does a run whose save another program held at the start: whatever became of the file since, it is left alone.
+        '    if (save_hold[region].held) { free(buffer); free(temporary); return true; }\n'
+        '    bool ok=cyc_nvram_export(region,buffer,n);\n'
+        '    if (ok && retro_auto_save && region == 0 && retro_initial_save &&\n'
+        '        n == retro_initial_size && memcmp(buffer,retro_initial_save,n) == 0) {\n'
+        '        free(buffer); free(temporary); return true;\n'
+        '    }\n'
+        '    if (ok && retro_auto_save && region == 0) {\n'
+        '        wchar_t dir[32768];\n'
+        '        if(rr_from_utf8(retro_games_dir,dir,32768)) { rr_mkdir(dir);\n'
+        '            if(!rr_wide_append(dir,32768,RR_SLASH_W L"games"))rr_mkdir(dir); }\n'
+        '    }\n'
+        '    int fd=-1;')
+    return saves
+
+
 def prepare_host(project: Path, engine: Path, rom_sha256: str, title: str,
                  *, standard: str = 'ntsc', zapper: bool = False, mapper: int | None = None, four_score: bool = False,
                  zapper_optional: bool = False, exact: bool = False) -> None:
@@ -34,7 +127,7 @@ def prepare_host(project: Path, engine: Path, rom_sha256: str, title: str,
                         '        cyc_run_ram_opcodes = (uint8_t *)calloc(0x800 * 32, 1);\n        rr_nes_ram_trace_enable();')
     host = replace_once(host, '#include "../../common/nes_cart.h"', '#include "nes_cart.h"')
     host = replace_once(host, '#include <string.h>',
-        '#include <string.h>\n#include "platform_io.h"\n#include "embedded_resources.h"\n#include "retro_nes.h"\n'
+        '#include <string.h>\n#include "save_read.h"\n#include "platform_io.h"\n#include "embedded_resources.h"\n#include "retro_nes.h"\n'
         'static char retro_save_dir[4096], retro_games_dir[4096], retro_save_file[4096];\n'
         'static int retro_auto_save;\nstatic uint8_t *retro_initial_save;\nstatic size_t retro_initial_size;')
     host = replace_once(host, 'static uint8_t *read_file(const char *path, size_t *size) {',
@@ -76,50 +169,7 @@ def prepare_host(project: Path, engine: Path, rom_sha256: str, title: str,
     host = replace_once(host, '    if (!save_load(save_file,0) || !save_load(datach_save,1)) return 2;',
         '    retro_commit_file = save_file; retro_commit_datach = datach_save;\n'
         '    if (!save_load(save_file,0) || !save_load(datach_save,1)) return 2;')
-    host = replace_once(host, 'int main(int argc, char **argv) {', '''
-/* Multiplayer (session ABI 8, session_save_commit): when a match ends cleanly the host's own save files are written back once
- * from the machine's memory, atomically (save_write: a temporary file, then a rename), the previous file kept as <file>.bak. A
- * file already equal to the memory, or a blank memory with no file yet, is left alone, as at the end of a game played alone. */
-static const char *retro_commit_file, *retro_commit_datach;
-static bool retro_file_equals(const char *path, const uint8_t *bytes, size_t n) {
-    FILE *f = fopen(path, "rb");
-    if (!f) return false;
-    uint8_t *disk = (uint8_t *)malloc(n);
-    bool same = disk && fread(disk, 1, n, f) == n && fgetc(f) == EOF && !memcmp(disk, bytes, n);
-    free(disk); fclose(f);
-    return same;
-}
-static bool retro_backup(const char *path) {
-    FILE *in = fopen(path, "rb");
-    if (!in) return errno == ENOENT;
-    char backup[4200]; snprintf(backup, sizeof backup, "%s.bak", path);
-    FILE *out = fopen(backup, "wb"); bool ok = out != NULL; char chunk[4096]; size_t n;
-    while (ok && (n = fread(chunk, 1, sizeof chunk, in)) > 0) ok = fwrite(chunk, 1, n, out) == n;
-    ok = ok && !ferror(in); fclose(in);
-    if (out && fclose(out) != 0) ok = false;
-    return ok;
-}
-bool rr_nes_session_save_commit(void) {
-    rr_nes_saves_allowed(true);
-    bool ok = true;
-    for (unsigned region = 0; region < 2; ++region) {
-        const char *path = region ? retro_commit_datach : retro_commit_file;
-        const size_t n = cyc_nvram_size(region);
-        if (!path || !n) continue;
-        uint8_t *now = (uint8_t *)malloc(n);
-        if (!now || !cyc_nvram_export(region, now, n)) { free(now); ok = false; continue; }
-        FILE *probe = fopen(path, "rb");
-        const bool exists = probe != NULL;
-        if (probe) fclose(probe);
-        const bool blank_new = !exists && region == 0 && retro_auto_save && retro_initial_save &&
-                               n == retro_initial_size && !memcmp(now, retro_initial_save, n);
-        if (!blank_new && !(exists && retro_file_equals(path, now, n)))
-            ok = (!exists || retro_backup(path)) && save_write(path, region) && ok;
-        free(now);
-    }
-    rr_nes_saves_allowed(false);
-    return ok;
-}
+    host = replace_once(host, 'int main(int argc, char **argv) {', SESSION_COMMIT + '''
 static bool retro_quick_file(const char *name, bool load) {
     wchar_t path[32768];
     if (!rr_from_utf8(name, path, 32768)) return false;
@@ -189,21 +239,7 @@ int main(int argc, char **argv) {
         }
         frame++;''')
     (project / 'cyc_host.c').write_text(host, encoding='utf-8')
-    saves = (engine / 'runner/cyc/cyc_save.inc').read_text(encoding='utf-8')
-    saves = replace_once(saves, '    bool ok=cyc_nvram_export(region,buffer,n);\n    int fd=-1;',
-        # A guest of a multiplayer session plays on the host's save and writes none of its own.
-        '    if (rr_nes_saves_blocked()) { free(buffer); free(temporary); return true; }\n'
-        '    bool ok=cyc_nvram_export(region,buffer,n);\n'
-        '    if (ok && retro_auto_save && region == 0 && retro_initial_save &&\n'
-        '        n == retro_initial_size && memcmp(buffer,retro_initial_save,n) == 0) {\n'
-        '        free(buffer); free(temporary); return true;\n'
-        '    }\n'
-        '    if (ok && retro_auto_save && region == 0) {\n'
-        '        wchar_t dir[32768];\n'
-        '        if(rr_from_utf8(retro_games_dir,dir,32768)) { rr_mkdir(dir);\n'
-        '            if(!rr_wide_append(dir,32768,RR_SLASH_W L"games"))rr_mkdir(dir); }\n'
-        '    }\n'
-        '    int fd=-1;')
+    saves = adapt_saves((engine / 'runner/cyc/cyc_save.inc').read_text(encoding='utf-8'))
     # retro_games_dir holds <exe>/datas; game saves live in its games child.
     (project / 'cyc_save.inc').write_text(saves, encoding='utf-8')
     shutil.copy2(engine / 'common/nes_cart.h', project / 'nes_cart.h')
