@@ -14,6 +14,7 @@
  * files, and a load writes them. So .last exists only while the session before ended with its own save: it is consumed when it
  * loads, and any start that does not load it removes it (the row off, a network match, a restart). A session that ends without
  * its save (a crash, a kill, the bound) therefore leaves nothing to resume, and the game starts from its saves as they are.
+ * So does a run whose save another program held at its start (rrhk_save_held): its session has none of the player's saves in it.
  * A run that does not offer the row (a hidden test run, a converter's or an agent's headless one) keeps the player's .last, but
  * may write the game's save: it leaves <last>.save, the hash of the save image as it found it (session_save, a match's image). The
  * next start that would resume compares it with the save it finds, and a save written since sets the last session aside. No such
@@ -36,6 +37,8 @@ static struct {
     Uint64 closing_until;
     bool saved;                /* this run wrote .last when it closed */
     bool skip;                 /* this stop must not save (a Neo Geo restarting itself in its other mode) */
+    bool save_held, whole;     /* rrhk_save_held: this run plays without the game's save; the states hold all of it */
+    bool resumed;              /* this run loaded a last session */
     bool retry;                /* the machine names its state file only once its game runs: asked again each frame */
     uint64_t quit_at;          /* the converter's resume check (RETRORECOMP_HOST_RESUME_QUIT): stop as a player does at this frame */
 } resume;
@@ -169,6 +172,7 @@ bool rrhk_resume_on(void) { return resume.offered && resume.on; }
 bool rrhk_resume_saved(void) { return resume.saved; }
 const wchar_t *rrhk_resume_last(void) { return resume.offered ? resume.last : NULL; }
 void rrhk_resume_skip(void) { resume.skip = true; }
+void rrhk_save_held(bool whole) { resume.save_held = true; resume.whole = whole; }
 void rrhk_resume_fresh_child(void) { resume.skip = true; resume_env("1"); }
 /* The kit's own reopen (rrhk_stop: the Master System's reset): no save at this stop, a fresh start at the next open. */
 static void resume_restart_in_process(void) { resume.skip = true; resume_restart_pending = true; }
@@ -199,6 +203,7 @@ void rrhk_toggle_resume(void) {
 
 static void resume_loaded(RrhkRun *r) {
     resume_trace("resumed");
+    resume.resumed = true;
     resume_drop();                     /* consumed: only this session's own close writes the next one */
     rrhk_notice(rr_tr("Last session resumed"), 2500);
     state_loaded(r);                   /* D53: no copy from before the resumed session */
@@ -228,6 +233,10 @@ static void resume_start(RrhkRun *r) {
 static bool resume_hold_stop(RrhkRun *r) {
     if (resume.closing == 1) { r->running = true; return true; }      /* asked again (the close box twice): still saving */
     if (!resume.on || resume.skip || resume.closing || resume.load_due || !r->win) return false;
+    if (resume.save_held && !(resume.resumed && resume.whole)) {
+        fprintf(stderr, "[host] last session not saved: another program held the game's save at the start\n");
+        return false;
+    }
     resume.closing = 1;
     resume.closing_until = SDL_GetTicks64() + RESUME_CLOSING_MS;
     r->pending_state = 0;

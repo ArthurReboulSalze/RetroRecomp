@@ -122,14 +122,15 @@ enum class Start {
     HELD         // a file that is there and cannot be read, or not set aside (another program has it open): nothing may be saved over it
 };
 
-/* A backup, a synchronisation or an antivirus keeps a file for a moment: it is tried `tries` times, a tenth of a second apart. */
-inline Start start_from(const std::filesystem::path &file, uint64_t original, File &tracks, unsigned tries = RR_SAVE_TRIES) {
+/* A backup, a synchronisation or an antivirus keeps a file for a moment: it is tried again, a tenth of a second apart, `tries` being shared by the disks
+ * of one start (rr_save_again). */
+inline Start start_from(const std::filesystem::path &file, uint64_t original, File &tracks, unsigned &tries) {
     namespace fs = std::filesystem;
-    for (unsigned n = 0; n < tries; n++) {
-        if (n) rr_save_wait();
+    do {
+        unsigned once = 1;
         std::error_code ec;
         std::vector<uint8_t> bytes;
-        const RrSaveFound found = rr_amiga_savefile::read_save(file, bytes, 1);
+        const RrSaveFound found = rr_amiga_savefile::read_save(file, bytes, once);
         if (found == RR_SAVE_NONE) return Start::NONE;
         if (found == RR_SAVE_HELD) continue;
         if (unpack(bytes, original, tracks)) return Start::READ;
@@ -141,7 +142,7 @@ inline Start start_from(const std::filesystem::path &file, uint64_t original, Fi
             if (!ec) return Start::ASIDE;
             break;
         }
-    }
+    } while (rr_save_again(&tries));
     return Start::HELD;
 }
 
@@ -151,7 +152,7 @@ struct Slot {
     bool unsaved = false;        // the last write was refused: to be tried again, even once the disk is out of the drive
     unsigned refused = 0;        // the times the player is to be told: one for a file held at the start, one more for each save since
 
-    Start start(const std::filesystem::path &file, uint64_t original, File &tracks, unsigned tries = RR_SAVE_TRIES) {
+    Start start(const std::filesystem::path &file, uint64_t original, File &tracks, unsigned &tries) {
         const Start found = start_from(file, original, tracks, tries);
         held = found == Start::HELD;
         refused = held;

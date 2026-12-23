@@ -361,7 +361,7 @@ static void cpc_main_service(void)
         return;
     machine.frame_ready = 0;
     /* What the game wrote goes to its copy once the disk has been quiet for about three seconds; never in a match. */
-    rrc_save_held_notice(copies.refused);
+    rrc_save_held_notice(copies.refused, true);
     rr_disk_copies_frame(&copies, disk_take_written(), cpc_effects_allowed && !rrhk_session_active());
     switch (cpc_host_frame(&machine)) {
     case 0: break;

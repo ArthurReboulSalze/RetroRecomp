@@ -45,6 +45,7 @@ UNUSED(tms9918_set_all_sprites) UNUSED(msx_v9938_set_all_sprites)
 #define rrhk_session_pointer harness_session_pointer
 #define rrhk_session_guest harness_session_guest
 #define rrhk_session_ports harness_session_ports
+#define rrhk_save_held harness_save_held
 #define SDL_GetRelativeMouseState harness_mouse
 #include "hostkit/hostkit.h"
 #include "platform_io.h"
@@ -60,6 +61,8 @@ bool harness_session_active(void) { return in_session; }
 bool harness_session_keys(uint8_t *state) { memcpy(state, host_keys, SDL_NUM_SCANCODES); return host_types; }
 bool harness_session_pointer(int port, RrhkPointer *pointer) { *pointer = run_pointer; return in_session && !port && !run_pointer.offscreen; }
 bool harness_session_guest(void) { return in_session && is_guest; }
+static int save_held_told;
+void harness_save_held(bool whole) { (void)whole; ++save_held_told; }
 int harness_session_ports(void) { return in_session ? ports : 0; }
 
 /* ---- what the frontend of a game gives its adapter ---- */
@@ -651,6 +654,17 @@ static int check(Uint8 *held) {
 #ifdef PADKEYS_AMIGA
     match_mouse_checks();
     pad_mouse_checks();
+#endif
+#ifndef PADKEYS_ZXS
+    /* a save another program holds (rrhk_save_held.inc): told once for each refusal, the kit knows; a match's guest is told nothing */
+    rrhk_ui()->status[0] = 0;
+    in_session = is_guest = true;
+    if (rrc_save_held_notice(1, true) || save_held_told || rrhk_ui()->status[0]) { fprintf(stderr, "FAIL a guest is told of its own save\n"); ++failures; }
+    in_session = is_guest = false;
+    if (rrc_save_held_notice(0, true) || save_held_told) { fprintf(stderr, "FAIL a held save without one\n"); ++failures; }
+    if (!rrc_save_held_notice(1, true) || !save_held_told || !rrhk_ui()->status[0]) { fprintf(stderr, "FAIL a held save is not told\n"); ++failures; }
+    if (rrc_save_held_notice(1, true)) { fprintf(stderr, "FAIL a held save is told twice\n"); ++failures; }
+    rrhk_ui()->status[0] = 0;
 #endif
     fkeys(held, rest);
     mouse_held_checks(held);

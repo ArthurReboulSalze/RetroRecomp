@@ -590,6 +590,10 @@ void rrhk_pointer_cursor(SDL_Window *window);
 const wchar_t *rrhk_resume_last(void);
 bool rrhk_resume_saved(void);
 void rrhk_resume_skip(void);
+/* This run started without the game's save: another program holds the file (native/save_read.h). A last session written when it closes holds no save
+ * either, and would replace the file at the next start: none is written. One exception: this run resumed a last session, which brought the saves, and
+ * the machine says that its states hold them all (`whole`): the closing one holds them too, and dropping it would lose both sessions. */
+void rrhk_save_held(bool whole);
 /* A machine that starts itself again (a restart: the Amiga, the Atari ST, a Neo Geo changing mode): no save at this stop, and
  * the process it starts next begins fresh (RETRORECOMP_RESUME_FRESH, for that process only). */
 void rrhk_resume_fresh_child(void);

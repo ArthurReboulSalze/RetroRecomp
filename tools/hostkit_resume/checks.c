@@ -27,6 +27,9 @@
  *  16. a run that never resumes keeps a waiting last session, which loads at the next start; when the game wrote its save in such a
  *      run, that session is set aside and the newer save kept (the first such run's mark stands, whatever the number of runs);
  *      a mark that cannot be opened sets it aside too.
+ *  17. a run whose save another program held at its start (rrhk_save_held) writes no last session: it has none of the player's saves, and the next
+ *      start would put it over the file; after a run that resumed one, which brought them, the close writes it, unless the machine's states hold
+ *      a part of the saves only.
  * No ROM, no visible window, no sound device. Original RetroRecomp code: MIT. */
 #define SDL_MAIN_HANDLED
 #include <SDL.h>
@@ -78,6 +81,7 @@ static bool ready_when_closing = true, unattended_now, allow_resume = true;
 static int busy_frames;              /* closing asked, the machine reaches no boundary for that many frames, a second close pushed meanwhile */
 static bool row_seen_offered, row_seen_on;
 static bool toggle_at_frame_1, skip_at_frame_1;
+static int held_save;                /* another program holds the save at the start: 1, the states hold all of it, 2, a part */
 static int named_at, press_at;       /* the frame the state file has its name from (0: at once, -1: never); the key pressed at that one */
 static SDL_Scancode press_key = SDL_SCANCODE_F8;
 static uint8_t battery[16];           /* the cartridge's save, kept from a run to the next as its file is */
@@ -161,6 +165,7 @@ static bool run_frame(uint16_t p1, uint16_t p2) {
     if (fresh_child_at && frames == fresh_child_at) { rrhk_resume_fresh_child(); return false; }   /* the Amiga's restart */
     if (frames == 1 && toggle_at_frame_1) rrhk_toggle_resume();
     if (frames == 1 && skip_at_frame_1) rrhk_resume_skip();
+    if (held_save) rrhk_save_held(held_save == 1);      /* at every frame, as the adapters do */
     if (press_at && frames == press_at) {
         SDL_Event key; SDL_zero(key);
         key.type = SDL_KEYDOWN; key.key.state = SDL_PRESSED; key.key.keysym.scancode = press_key; key.key.keysym.sym = SDL_GetKeyFromScancode(press_key);
@@ -491,6 +496,25 @@ int main(int argc, char **argv) {
             else printf("  (root reads every file: the unreadable mark is not checked)\n");
             rr_remove(MARK); }
         machine.session_save = NULL; named_at = 0; rr_remove(MARK); }
+
+    fprintf(stderr, "== scenario 17\n"); fflush(stderr);
+    /* 17. The save held by another program when the run starts. */
+    {   rr_remove(LAST); rr_remove(ASIDE);
+        held_save = 1;
+        CHECK(run(&machine, "20") == 0 && row_seen_on && loads == 0 && saves == 0 && !rr_exists(LAST) && !rr_exists(TMP));   /* nothing to put over it */
+        held_save = 0;
+        CHECK(run(&machine, "20") == 0 && loads == 0 && rr_exists(LAST));     /* the next start is a fresh one, on the file */
+        held_save = 1;
+        CHECK(run(&machine, "20") == 0 && loads == 1 && file_value(LAST) == counter);      /* resumed: the saves came with it */
+        CHECK(run(&machine, "1") == 0 && loads == 0 && rr_exists(LAST));      /* closed before the load: the waiting one stays */
+        CHECK(write_state(LAST, 1) && rr_exists(LAST));
+        {   FILE *f = rr_fopen(LAST, L"wb"); if (f) { fputs("another build's state", f); fclose(f); } }
+        CHECK(run(&machine, "20") == 0 && loads == 0 && rr_exists(ASIDE) && !rr_exists(LAST));     /* refused: nothing was resumed */
+        held_save = 0;
+        CHECK(run(&machine, "20") == 0 && rr_exists(LAST));
+        held_save = 2;
+        CHECK(run(&machine, "20") == 0 && loads == 1 && saves == 0 && !rr_exists(LAST));   /* the other disks may be without theirs */
+        held_save = 0; }
     set_env("RETRORECOMP_HOST_RESUME_QUIT", "");
     rr_remove(STATE); rr_remove(LAST); rr_remove(ASIDE); rr_remove(TMP);
     printf("%d checks, %d failures\n", checks, failures);

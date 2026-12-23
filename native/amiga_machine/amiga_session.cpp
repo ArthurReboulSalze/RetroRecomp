@@ -841,6 +841,7 @@ static bool open_floppy(const RrAmigaGame *game, char *error, size_t error_size)
     S->amiga->mem.loadRom(S->kick.data(), (isize)S->kick.size());
     rr_overlay_over = false;                     // the Kickstart shows and hides its ROM at 0 by itself
     S->amiga->powerOn();
+    unsigned tries = RR_SAVE_TRIES;              // for all the disks together
     for (unsigned n = 0; n < game->disk_count; n++) {
         S->disks.emplace_back();
         GameDisk &disk = S->disks.back();
@@ -851,7 +852,7 @@ static bool open_floppy(const RrAmigaGame *game, char *error, size_t error_size)
         for (isize t = 0; t < original->numTracks(); t++) disk.original.push_back(track_bytes(*original, t));
         if (!S->saves) continue;
         rr_amiga_disksave::File tracks;
-        switch (disk.slot.start(disk_save(S, n), disk.digest, tracks)) {
+        switch (disk.slot.start(disk_save(S, n), disk.digest, tracks, tries)) {
         case rr_amiga_disksave::Start::NONE: break;
         case rr_amiga_disksave::Start::READ: disk.changed = from_save(disk, tracks); break;
         case rr_amiga_disksave::Start::ASIDE: S->log += "a saved disk is damaged or another disk's: set aside\n"; break;

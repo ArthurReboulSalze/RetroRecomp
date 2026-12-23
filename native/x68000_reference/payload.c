@@ -147,6 +147,7 @@ int rr_x68k_payload_prepare(const char *base,char *directory,size_t capacity) {
         rr_wide_copy(file,4096,root);rr_wide_append(file,4096,RR_SLASH_W);rr_wide_append(file,4096,folders[i]);
         if(!directories(file,owned))return 0;
     }
+    unsigned tries=RR_SAVE_TRIES;      /* for all the disks together */
     for(unsigned i=0;i<RR_X68K_FILE_COUNT;i++){
         const RrX68kPayloadFile *item=&rr_x68k_files[i];size_t size=0;
         const unsigned char *bytes=rr_resource(item->resource,&size);wchar_t tail[256];
@@ -156,7 +157,7 @@ int rr_x68k_payload_prepare(const char *base,char *directory,size_t capacity) {
         /* The machine plays on the player's own disk files: one that another program holds would be set aside with the saves in it, or
          * replaced. It is left alone, and the game starts once it is free (save_read.h). A folder in its place is no save. */
         FILE *f=NULL;
-        if(item->writable&&is_file(file)&&rr_save_open_by(open_payload,file,RR_SAVE_TRIES,&f)==RR_SAVE_HELD){held=1;return 0;}
+        if(item->writable&&is_file(file)&&rr_save_open_by(open_payload,file,&tries,&f)==RR_SAVE_HELD){held=1;return 0;}
         if(!f)f=os_fopen(file,L"rb");
         if(f){
             int ok=1;

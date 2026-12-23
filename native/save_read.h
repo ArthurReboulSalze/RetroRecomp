@@ -3,7 +3,7 @@
  * A backup, a synchronisation, an antivirus or a second copy of the game can hold a file without sharing it. Taken for « no save », such
  * a file is replaced by the game's next one: the player loses what they had. The three answers are told apart here, for the machines that
  * keep what a game wrote on its disks (cart_save.c, on the cartridge machines, tells them apart itself):
- *   - a file that cannot be read is tried again for two seconds: most programs let it go by then;
+ *   - a file that cannot be read is tried again for two seconds, shared by all the files of a start: most programs let it go by then;
  *   - still held, it is left alone for the whole run: the game plays, nothing is written over it, whatever becomes of it since;
  *   - the player is told, at the start and again at each save that is not kept (`refused` counts them).
  *
@@ -25,7 +25,7 @@ __declspec(dllimport) void __stdcall Sleep(unsigned long);     /* as windows.h d
 #include <sys/select.h>
 #endif
 
-#define RR_SAVE_TRIES 20u                        /* a tenth of a second apart */
+#define RR_SAVE_TRIES 20u                        /* a tenth of a second apart; shared by all the files of one start, or of one match's end */
 
 typedef enum {
     RR_SAVE_NONE,                                /* no file: the game never saved */
@@ -50,28 +50,37 @@ static inline void rr_save_wait(void)
 #endif
 }
 
-/* The file open for reading in `*file`, tried `tries` times (RR_SAVE_READ: the caller closes it). */
-static inline RrSaveFound rr_save_open_by(RrSaveOpen open_path, const void *path, unsigned tries, FILE **file)
+/* After a try that failed: whether another is left, once waited for. The last one of `*tries` is never spent, so that each file has at least
+ * one, and the files read with the same count wait two seconds together, however many are held. */
+static inline bool rr_save_again(unsigned *tries)
 {
-    for (unsigned n = 0; n < tries; ++n) {
-        if (n) rr_save_wait();
+    if (*tries <= 1) return false;
+    --*tries;
+    rr_save_wait();
+    return true;
+}
+
+/* The file open for reading in `*file` (RR_SAVE_READ: the caller closes it). */
+static inline RrSaveFound rr_save_open_by(RrSaveOpen open_path, const void *path, unsigned *tries, FILE **file)
+{
+    do {
         errno = 0;
         if ((*file = open_path(path)) != NULL) return RR_SAVE_READ;
         if (errno == ENOENT) return RR_SAVE_NONE;
-    }
+    } while (rr_save_again(tries));
     return RR_SAVE_HELD;
 }
 
 /* The bytes of the file. RR_SAVE_READ: `*size` is the file's own size and `*data` (the caller frees it) its bytes, the first `limit` of
  * them when it is larger. The two others leave `*data` NULL. */
-static inline RrSaveFound rr_save_read_by(RrSaveOpen open_path, const void *path, size_t limit, unsigned tries, uint8_t **data, size_t *size)
+static inline RrSaveFound rr_save_read_by(RrSaveOpen open_path, const void *path, size_t limit, unsigned *tries, uint8_t **data, size_t *size)
 {
     *data = NULL;
     *size = 0;
-    for (unsigned n = 0; n < tries; ++n) {
+    do {
         FILE *f = NULL;
-        if (n) rr_save_wait();
-        const RrSaveFound found = rr_save_open_by(open_path, path, 1, &f);
+        unsigned once = 1;
+        const RrSaveFound found = rr_save_open_by(open_path, path, &once, &f);
         if (found == RR_SAVE_NONE) return found;
         if (found == RR_SAVE_HELD) continue;
         const long end = fseek(f, 0, SEEK_END) ? -1 : ftell(f);
@@ -85,7 +94,7 @@ static inline RrSaveFound rr_save_read_by(RrSaveOpen open_path, const void *path
             return RR_SAVE_READ;
         }
         free(bytes);
-    }
+    } while (rr_save_again(tries));
     return RR_SAVE_HELD;
 }
 
@@ -93,7 +102,7 @@ static inline RrSaveFound rr_save_read_by(RrSaveOpen open_path, const void *path
 #include "save_set_aside.h"
 
 static inline FILE *rr_save_open_wide(const void *path) { return rr_fopen((const wchar_t *)path, L"rb"); }
-static inline RrSaveFound rr_save_read(const wchar_t *path, size_t limit, unsigned tries, uint8_t **data, size_t *size)
+static inline RrSaveFound rr_save_read(const wchar_t *path, size_t limit, unsigned *tries, uint8_t **data, size_t *size)
 {
     return rr_save_read_by(rr_save_open_wide, path, limit, tries, data, size);
 }
@@ -104,7 +113,8 @@ static inline RrSaveFound rr_save_take(RrSaveHold *hold, const wchar_t *path, si
 {
     uint8_t *data;
     size_t size;
-    RrSaveFound found = rr_save_read(path, limit, RR_SAVE_TRIES, &data, &size);
+    unsigned tries = RR_SAVE_TRIES;
+    RrSaveFound found = rr_save_read(path, limit, &tries, &data, &size);
     hold->held = false;
     if (found == RR_SAVE_READ && (size > limit || restore(data, size))) {
         found = rr_save_set_aside(path) ? RR_SAVE_NONE : RR_SAVE_HELD;

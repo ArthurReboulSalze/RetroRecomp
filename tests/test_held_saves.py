@@ -38,8 +38,11 @@ COMMON = r'''
 static HANDLE holder;
 static void hold(const char *path) { wchar_t w[1024]; rr_from_utf8(path, w, 1024); holder = CreateFileW(w, GENERIC_READ, 0, NULL, OPEN_EXISTING, 0, NULL); }
 static void let_go(const char *path) { (void)path; CloseHandle(holder); }
+static void drop_folder(const char *path) { wchar_t w[1024]; rr_from_utf8(path, w, 1024); RemoveDirectoryW(w); }
 #else
 #include <sys/stat.h>
+#include <unistd.h>
+static void drop_folder(const char *path) { rmdir(path); }
 static void hold(const char *path) { chmod(path, 0); }                    /* no such lock there: the file cannot be read */
 static void let_go(const char *path) { chmod(path, 0600); }
 #endif
@@ -112,8 +115,35 @@ int main(int argc, char **argv) {
    CHECK_TOLD(2);
    writes_tick(true);
    CHECK(holds(writes_path, "again"));
+   AFTER
    printf("%s\n", failures ? "FAILED" : "PASSED");
    return failures != 0;
+}
+'''
+
+# The Atari ST's save when its file cannot be replaced during play (a folder in its place): tried again by itself, and at the close.
+AGAIN = r'''
+#define AFTER again_checks();
+static void writes_load(void);
+static void writes_tick(bool now);
+static void again_checks(void) {
+   wchar_t folder[1100];
+   writes_hold = (RrSaveHold){0};
+   rr_from_utf8(writes_path, folder, 1100);
+   for (int closing = 0; closing < 2; closing++) {
+      remove(writes_path);
+      rr_mkdir(folder);
+      game_writes("late");
+      writes_tick(false);
+      CHECK(!holds(writes_path, "late"));
+      drop_folder(writes_path);
+      if (closing) writes_tick(true);
+      else for (int n = 0; n < 300; n++) writes_tick(false);
+      CHECK(holds(writes_path, "late"));
+      remove(writes_path);
+      writes_tick(true);                          /* written once: nothing is due any more */
+      CHECK(!there(writes_path));
+   }
 }
 '''
 
@@ -243,11 +273,11 @@ class HeldSaveTests(unittest.TestCase):
             self.assertEqual((run.returncode, run.stdout.strip()), (0, 'PASSED'), run.stderr)
 
     def test_the_atari_st(self):
-        self.check(COMMON + WRITES + ATARIST + TOLD.format('writes_hold.refused') + functions('atarist_machine/atarist_player.c', 'open_utf8', 'read_file', 'writes_restore',
+        self.check(COMMON + WRITES + AGAIN + ATARIST + TOLD.format('writes_hold.refused') + functions('atarist_machine/atarist_player.c', 'open_utf8', 'read_file', 'writes_restore',
                                                              'writes_load', 'writes_save', 'writes_tick') + WRITES_MAIN)
 
     def test_the_commodore_64(self):
-        self.check(COMMON + WRITES + C64 + TOLD.format('writes_hold.refused') + functions('c64_machine/c64_player.c', 'open_utf8', 'read_file', 'write_file', 'writes_restore',
+        self.check(COMMON + WRITES + '#define AFTER\n' + C64 + TOLD.format('writes_hold.refused') + functions('c64_machine/c64_player.c', 'open_utf8', 'read_file', 'write_file', 'writes_restore',
                                                          'writes_load', 'writes_tick') + WRITES_MAIN)
 
     def test_the_msx(self):

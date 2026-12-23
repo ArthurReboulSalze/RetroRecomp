@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #ifdef _WIN32
 #include <direct.h>
 #define make_folder(path) _mkdir(path)
@@ -180,6 +181,18 @@ int main(int argc, char **argv)
                && read_file("held", "disk-1.dsk", read_back, sizeof read_back) == (long)sizeof other && !memcmp(read_back, other, sizeof other)
                && !exists("held", "disk-1.dsk.bak"));
     }
+
+    /* Six copies that cannot be read (a folder in the place of each) wait two seconds together, not two each. */
+    fresh(&c, "many");
+    c.count = 6;
+    for (unsigned n = 0; n < c.count; ++n) {
+        c.disk[n] = (RrDiskImage){ disk_a, sizeof disk_a, 0, 0 };
+        wchar_t folder[1100];
+        if (rr_disk_copy_path(&c, n, folder, 1100)) rr_mkdir(folder);
+    }
+    const time_t from = time(NULL);
+    expect("every held copy is told", rr_disk_copies_load(&c) == 0 && c.refused == 6 && c.disk[0].held && c.disk[5].held);
+    expect("the held copies share the tries", time(NULL) - from < 9);      /* two seconds, twelve before */
 
     /* A run without copies (headless) reads and writes nothing. */
     RrDiskCopies none;

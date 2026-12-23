@@ -342,7 +342,7 @@ static void msx_main_service(void)
     }
 #if RR_MSX_DISKS
     disks_swap();
-    rrc_save_held_notice(copies.refused);
+    rrc_save_held_notice(copies.refused, RR_MSX_DISKS == 1);
     {   /* what the game wrote goes to its copy once the disk has been quiet for about three seconds */
         static unsigned quiet;
         if (fdc.disk[0].written) { disk_take_written(); quiet = 0; }

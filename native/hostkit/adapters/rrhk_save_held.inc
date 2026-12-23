@@ -1,9 +1,13 @@
 /* The notice of a save that another program holds (native/save_read.h), one text for the machines that keep what a game wrote on its disks.
  * Included by an adapter after rrhk_computer.inc, whose word table (hostkit/words) carries the sentence. Original Retro-Recomp code, MIT.
  *
- * `refused` counts the times the player is to be told: true when one was new, so that a lesser notice of the start gives way. */
-static bool rrc_save_held_notice(unsigned refused) {
+ * `refused` counts the times the player is to be told: true when one was new, so that a lesser notice of the start gives way. A match's guest is told
+ * nothing: it plays on the host's save, and its own is neither read into the match nor written. `whole`: this machine's states hold all that its save
+ * files hold (rrhk_save_held); false where they hold the disk in the drive alone and the game has others. */
+static bool rrc_save_held_notice(unsigned refused, bool whole) {
    static unsigned told;
+   if (!refused || rrhk_session_guest()) return false;
+   rrhk_save_held(whole);      /* « Resume last session » would bring the disks without the save back over it at the next start */
    if (refused == told) return false;
    told = refused;
    if (ca.windowed) rrhk_notice(rr_tr("Save file in use elsewhere: nothing is saved"), 12000);

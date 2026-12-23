@@ -219,7 +219,7 @@ static bool s_run_frame(uint16_t p1, uint16_t p2) {
    live_test_tick(frame_number);
    s_inputs();
    s_disks();
-   rrc_save_held_notice(writes_hold.refused);
+   rrc_save_held_notice(writes_hold.refused, true);
    if (rr_st_frame(session) != 0) { fail(rr_st_error(session)); return false; }
    frame_number++;
    if (!rrhk_session_silent()) s_follow_rate();      /* a frame run again after a correction is no new frame */
@@ -302,9 +302,10 @@ static bool s_session_save_commit(void) {
    if (!sa.commit_path[0] || sa.save_kept) return false;
    if (!rr_st_writes_count(session)) return true;
    if (!(size = rr_st_writes_serialize(session, &data)) || !data) return false;
+   unsigned tries = RR_SAVE_TRIES;
    snprintf(temporary, sizeof temporary, "%s.tmp", sa.commit_path);
    snprintf(backup, sizeof backup, "%s.bak", sa.commit_path);
-   if (!rr_from_utf8(sa.commit_path, to, PATH_CAP) || rr_save_read(to, 64u << 20, RR_SAVE_TRIES, &previous, &previous_size) == RR_SAVE_HELD) { free(data); return false; }
+   if (!rr_from_utf8(sa.commit_path, to, PATH_CAP) || rr_save_read(to, 64u << 20, &tries, &previous, &previous_size) == RR_SAVE_HELD) { free(data); return false; }
    if (previous) {                                                       /* the file it replaces, kept */
       f = open_utf8(backup, L"wb");
       ok = f && fwrite(previous, 1, previous_size, f) == previous_size;

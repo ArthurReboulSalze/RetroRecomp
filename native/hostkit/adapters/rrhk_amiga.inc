@@ -399,7 +399,7 @@ static void a_disks(void) {
    const unsigned count = rr_amiga_disk_count(session);
    unsigned at;
    char text[96];
-   if (rrc_save_held_notice(rr_amiga_saves_refused(session))) told = true;      /* this one is worth more than the hint of the start */
+   if (rrc_save_held_notice(rr_amiga_saves_refused(session), count == 1)) told = true;      /* this one is worth more than the hint of the start */
    if (rrhk_session_active() || count < 2) { want_eject = want_swap = false; return; }
    if (!told && ca.windowed) {      /* the game's own « insert disk » screen asks the player to act: say that the disk changes by itself, and the keys
                                      * for a request that stays (a game that writes on the disk it asks for: disk_trial), or, when the drive is

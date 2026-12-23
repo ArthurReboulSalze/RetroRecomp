@@ -1133,6 +1133,11 @@ X68000 too, without asking again**.
     or a save too large for a match (disks rewritten beyond 64 KiB on the Atari ST, 2 MiB elsewhere): the session then loads. A game whose image
     holds the time (a clock in its save memory) loses the waiting session to such a run, never its save. A session that ends without its save (a crash, a kill, the bound, a failed write) leaves nothing to resume, and
     the next start begins from the saves as they are.
+  * **A run without the game's save writes none** (1.15.7). Another program held the save file at the start (`native/save_read.h`): the game plays from
+    its own disks, so its session holds none of the player's saves and the next start would put it over the file. The adapter says so
+    (`rrhk_save_held`, called by `rrc_save_held_notice` on the computers and the X68000), and the close writes nothing. Exception: the run resumed a last
+    session, which brought the saves, and the adapter says that its states hold all of them (`whole`: the Atari ST, the Commodore 64, the Amstrad CPC,
+    the X68000, a game of one disk on the MSX2+ and the Amiga); dropping that session would lose two.
   * **A restart starts fresh and writes nothing** (review B2). The kit's own reopen (`rrhk_stop`: the Master System's reset)
     and a machine that runs itself again (`rrhk_resume_fresh_child`: the Amiga's and the Atari ST's restart, a Neo Geo
     changing mode, through `RETRORECOMP_RESUME_FRESH` for the next process only) save nothing at that stop, and the next start

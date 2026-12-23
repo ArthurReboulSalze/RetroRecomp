@@ -319,10 +319,11 @@ static int sram_refused(const char *path)
 {
    char own[4096];
    FILE *file = NULL;
+   unsigned tries = RR_SAVE_TRIES;
    rr_x68k_sram_path(own, sizeof own);
    if (session_media || strcmp(path, own))
       return 0;
-   if (!sram.held && rr_save_open_by(open_sram, path, RR_SAVE_TRIES, &file) == RR_SAVE_HELD) {
+   if (!sram.held && rr_save_open_by(open_sram, path, &tries, &file) == RR_SAVE_HELD) {
       sram.held = true;
       sram.refused++;
    }

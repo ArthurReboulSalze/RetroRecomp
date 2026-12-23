@@ -171,7 +171,7 @@ static bool x_run_frame(uint16_t p1, uint16_t p2) {
    fast_forward = x_fast_forward();
    input_poll();
 #ifdef RR_X68000_LINKED
-   rrc_save_held_notice(rr_x68k_sram_held());
+   rrc_save_held_notice(rr_x68k_sram_held(), true);
 #endif
    if (!host_frame() || quit_requested || core_error) return false;
    return !frame_limit || frame_number < frame_limit;

@@ -66,13 +66,13 @@ static int rr_disk_copy_path(const RrDiskCopies *c, unsigned n, wchar_t *out, si
 /* The copies the game wrote in earlier runs, into memory; the number of disks that took one. */
 static unsigned rr_disk_copies_load(RrDiskCopies *c)
 {
-    unsigned taken = 0;
+    unsigned taken = 0, tries = RR_SAVE_TRIES;      /* shared: a folder whose copies are all held waits two seconds, not two for each */
     for (unsigned n = 0; n < c->count; ++n) {
         wchar_t path[1100];
         if (!rr_disk_copy_path(c, n, path, sizeof path / sizeof *path)) continue;
         uint8_t *copy;
         size_t got;
-        const RrSaveFound found = rr_save_read(path, c->disk[n].size, RR_SAVE_TRIES, &copy, &got);
+        const RrSaveFound found = rr_save_read(path, c->disk[n].size, &tries, &copy, &got);
         c->disk[n].held = found == RR_SAVE_HELD;
         if (c->disk[n].held) {
             ++c->refused;

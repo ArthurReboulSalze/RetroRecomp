@@ -210,26 +210,30 @@ static void writes_load(void) {
    if (writes_path[0] && rr_from_utf8(writes_path, path, PATH_CAP)) rr_save_take(&writes_hold, path, 64u << 20, writes_restore);
 }
 
-static void writes_save(void) {
+/* False when the file could not be written or put in place: to be tried again. */
+static bool writes_save(void) {
    uint8_t *data;
    size_t size = rr_st_writes_serialize(session, &data);
    char temporary[PATH_CAP + 8];
    wchar_t from[PATH_CAP], to[PATH_CAP];
    FILE *f;
    bool ok;
-   if (!size) return;
+   if (!size) return true;
    snprintf(temporary, sizeof temporary, "%s.tmp", writes_path);
-   if (!(f = open_utf8(temporary, L"wb"))) { free(data); return; }
+   if (!(f = open_utf8(temporary, L"wb"))) { free(data); return false; }
    ok = fwrite(data, 1, size, f) == size;
    free(data);
-   if (fclose(f) || !ok || !rr_from_utf8(temporary, from, PATH_CAP) || !rr_from_utf8(writes_path, to, PATH_CAP) || !rr_replace(from, to))
-      fprintf(stderr, "The disk writes could not be saved.\n");
+   ok = fclose(f) == 0 && ok && rr_from_utf8(temporary, from, PATH_CAP) && rr_from_utf8(writes_path, to, PATH_CAP) && rr_replace(from, to);
+   if (!ok) fprintf(stderr, "The disk writes could not be saved: tried again.\n");
+   return ok;
 }
 
 static void writes_tick(bool now) {
-   if (!writes_path[0] || !rr_st_writes_pending(session, now ? 0 : 25)) return;
+   static unsigned again;      /* the frames before a save that failed is tried again, at the latest when the game closes; 0: none failed */
+   if (!writes_path[0]) return;
+   if (!rr_st_writes_pending(session, now ? 0 : 25) && !(again && (now || !--again))) return;
    if (writes_hold.held) writes_hold.refused++;
-   else writes_save();
+   else again = writes_save() ? 0 : 250;
 }
 
 static bool write_capture(const char *path);
