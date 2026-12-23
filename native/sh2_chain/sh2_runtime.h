@@ -148,12 +148,21 @@ static inline void sh2c_store(uint8_t *p, unsigned n, uint32_t v)
     else *p = (uint8_t)v;
 }
 
+#if defined(__SSE2__) || defined(_M_X64)
 #include <emmintrin.h>
+#endif
 static inline int sh2c_way(const Sh7604CacheSet *set, uint32_t address)
 {
+#if defined(__SSE2__) || defined(_M_X64)
     const __m128i tags = _mm_loadu_si128((const __m128i *)set->tag);
     const unsigned hit = (unsigned)_mm_movemask_ps(_mm_castsi128_ps(_mm_cmpeq_epi32(tags, _mm_set1_epi32((int)(address >> 10))))) & set->valid;
     return hit ? __builtin_ctz(hit) : -1;
+#else       /* ARM64: the same four compares without a branch, which the compiler may turn into vector code */
+    const uint32_t tag = address >> 10;
+    const unsigned hit = ((set->tag[0] == tag) | (set->tag[1] == tag) << 1 | (set->tag[2] == tag) << 2
+                          | (set->tag[3] == tag) << 3) & set->valid;
+    return hit ? __builtin_ctz(hit) : -1;
+#endif
 }
 
 static inline bool sh2c_cached(const Sh7604 *c) { return (c->sys.cache_control & 0x09) == SH7604_CACHE_ENABLE; }   /* four-way, enabled */
