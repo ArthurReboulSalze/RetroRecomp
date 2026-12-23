@@ -7,6 +7,9 @@
 // WHDLoad 20.1 gives ws_GameLoader (read in the private oracle: SR $2000, marked registers, A0 = resload base, A7 = top of
 // BaseMem) and enters it. Each entry of the resload table carries a CPU breakpoint: when the CPU reaches one, the call is
 // answered by native/amiga_whdload/rr_resload.c and the CPU returns to the caller, with no emulated cycle for the call.
+//
+// A floppy game (RrAmigaGame.disks) takes none of that: the player's Kickstart is the machine's ROM, its start disk is in df0 and the machine
+// starts as a real one does at power-on (open_floppy). An Amiga 500 with 512 KiB of chip RAM and the 512 KiB expansion.
 #include "vaconfig.h"
 #include "Emulator.h"
 #include "Amiga.h"
@@ -14,6 +17,8 @@
 extern "C" {
 #include "rr_resload.h"
 }
+#include "amiga_disksave.h"
+#include "amiga_disk_wait.h"
 #include "amiga_savefile.h"
 #include "amiga_session.h"
 #include "../wide_digest.h"
@@ -58,6 +63,26 @@ static constexpr int FIRST_LINE_PAL = 32, FIRST_LINE_NTSC = 26, FIRST_TEXEL = 30
 // display window's edges (DIWSTRT/DIWSTOP, in that unit) land on picture column (edge - SHRES_AT_TEXEL0 - FIRST_TEXEL) / 2.
 static constexpr int SHRES_AT_TEXEL0 = HBLANK_MIN * 8;
 
+// One disk of a floppy game: the player's image, its tracks as the drive holds them, and those the game changed (since it left the drive).
+struct GameDisk {
+    const uint8_t *image = nullptr;
+    uint32_t size = 0;
+    std::vector<std::vector<uint8_t>> original;
+    uint64_t digest = 0;                                    // of the image: what its save file belongs to
+    rr_amiga_disksave::Tracks changed;
+    rr_amiga_disksave::Slot slot;                           // its save file
+};
+
+static std::string lower(std::string s);
+// The volume name of an AmigaDOS disk in lower case, from its root block (block 880 of a double-density disk), or empty.
+static std::string volume_name(const uint8_t *image, uint32_t size) {
+    if (size < 881 * 512) return "";
+    const uint8_t *root = image + 880 * 512;
+    static const uint8_t type[4] = {0, 0, 0, 2}, kind[4] = {0, 0, 0, 1};
+    if (memcmp(root, type, 4) || memcmp(root + 508, kind, 4) || !root[432] || root[432] > 30) return "";
+    return lower(std::string((const char *)root + 433, root[432]));
+}
+
 struct RrAmigaSession {
     Emulator *emu = nullptr;
     Amiga *amiga = nullptr;
@@ -81,7 +106,7 @@ struct RrAmigaSession {
     // motion or button plugs the mouse, a joystick action the joystick, a forced mode or a state load sets it).
     int port1_joystick = 0;
     uint8_t keys[128] = {};
-    bool no_keyboard = false;                            // the slave's WHDLF_NoKbd: nothing here touches its keyboard interrupt
+    bool no_keyboard = false;                            // the slave's WHDLF_NoKbd, or a floppy: nothing here touches its keyboard interrupt
     std::vector<int16_t> pcm;
     std::vector<uint32_t> picture;
     int lines = 0;
@@ -99,6 +124,8 @@ struct RrAmigaSession {
     int view[4] = {};          // union of the display windows opened so far: left, top, right, bottom (picture columns, rows)
     bool observing = false, native = false;
     std::set<std::pair<uint32_t, std::string>> observed;
+    struct Observed { uint32_t pc; int length; uint8_t bytes[16]; };
+    std::vector<Observed> last_observed;                     // `observe`: what each address showed last
     uint64_t interpreted_count = 0;
     // The Blitter's counters by shape (BLTCON0 and BLTCON1 without the shift fields): blits, and words or line steps, in a specialised routine (native) and in vAmiga's microprogram (interpreted).
     struct BlitCount { void (*run)(void *) = nullptr; uint64_t native_blits = 0, native_words = 0, interpreted_blits = 0, interpreted_words = 0; };
@@ -122,6 +149,27 @@ struct RrAmigaSession {
     bool session = false, effects = true;
     std::vector<uint8_t> overlay;    // OVERLAY_CAP bytes, sized once at the start; `overlay_used` of them hold entries
     size_t overlay_used = 0;
+    // A floppy game: its disks, the one in df0 (or going in: `disk_wait`, the frames before it does), and since when that disk holds
+    // something its save file does not.
+    bool floppy = false;
+    std::vector<GameDisk> disks;
+    size_t disk_at = 0;
+    int disk_wait = 0;
+    uint64_t disk_dirty = 0;
+    // The change of disk without the player (disk_auto): the watch of df0, the requests the conversion saw, the next trial, whether a
+    // trial runs (its frames are taken back), and the frame a fire press answers the game's request.
+    rr_amiga_diskwait::Watch watch;
+    std::vector<rr_amiga_diskwait::Cue> disk_cues;
+    bool cue_pictures = false;
+    rr_amiga_diskwait::Loading loading;      // of the host alone: in no quick state, read by nothing of the machine
+    std::vector<std::string> volumes;        // the disks' AmigaDOS names, '' for one that has none of its own
+    bool auto_disk = false, trial = false;
+    void (*alive)(void) = nullptr;   // called now and then while a trial runs: the window answers the system
+    size_t try_next = 0;
+    unsigned auto_refused[2] = {};   // trials that changed nothing: after a poll, after a request the conversion saw
+    uint64_t press_at = 0;
+    struct AutoChange { uint64_t frame; unsigned disk; bool press; };
+    std::vector<AutoChange> auto_changes;
     std::vector<uint8_t> idle;       // the state of the machine's parts no game of ours uses (idle_parts): kept at the start, the same in any image
 };
 
@@ -338,6 +386,7 @@ static void (*blit_begin(u16 con0, u16 con1, u32 size))(void *) {
 // Only a 256 KiB Kickstart (1.x) is redirected: the slaves that load the 512 KiB Kickstart 3.1 themselves (resload_LoadKick) gave a green
 // screen with it (Spot, Jouster 3, Super Loopz on the Amiga 1200), so a 512 KiB image keeps its ROM return addresses.
 static void native_kick_window() {
+    if (S->floppy) return;                                 // the Kickstart is the ROM itself: there is no copy
 #ifdef RR_AMIGA_NATIVE
     rr_amiga_kick_base = S->kick_base;
     rr_amiga_kick_size = S->kick_size;
@@ -355,7 +404,7 @@ static void native_kick_window() {
 // takes the whole $F80000 window, read-only there as an A1200's ROM is (the slave patches it through ExpMem).
 // The window over the copy in ExpMem (on), or vAmiga's own ROM mapping (off, around a snapshot).
 static void kick_window(bool on) {
-    if (!S->kick_size) return;
+    if (!S->kick_size || S->floppy) return;
     Memory &mem = S->amiga->mem;
     uint8_t *copy = on ? host_ram(S->kick_base, S->kick_size) : nullptr;
     mem.wom = copy;
@@ -431,6 +480,21 @@ static void record_window(uint32_t pc) {
     S->window_set = true;
 }
 
+// The `length` bytes (16 at most) at `pc` join the observations. A loop shows the same ones millions of times: those last seen at an
+// address are kept aside, and only others go through the set.
+static void observe(std::set<std::pair<uint32_t, std::string>> &seen, uint32_t pc, int length) {
+    uint8_t bytes[16] = {};
+    for (int i = 0; i < length; i++) bytes[i] = peek(nullptr, pc + (uint32_t)i);
+    if (S->last_observed.empty()) S->last_observed.resize(1u << 16);
+    auto &last = S->last_observed[(pc >> 1) & 0xFFFF];
+    if (last.length == length && last.pc == pc && !memcmp(last.bytes, bytes, sizeof bytes)) return;
+    last.pc = pc; last.length = length;
+    memcpy(last.bytes, bytes, sizeof bytes);
+    char hex[33];
+    for (int i = 0; i < length; i++) snprintf(hex + 2 * i, 3, "%02x", bytes[i]);
+    seen.insert({pc, hex});
+}
+
 // Observation and native steps: the hook Moira calls before each instruction (true: a native step ran it).
 static bool instruction_hook(vamiga::moira::Moira &m, u32 pc, u16 op) {
 #ifdef RR_AMIGA_NATIVE
@@ -451,10 +515,7 @@ static bool instruction_hook(vamiga::moira::Moira &m, u32 pc, u16 op) {
     if (in_kickstart(bus)) {
         S->kick_interpreted++;
         if (S->observing && bus >= kick_low()) {
-            char hex[33];
-            int length = (int)std::min<uint32_t>(S->model == RR_AMIGA_MODEL_A1200 ? 16 : 12, 0x1000000u - bus) & ~1;
-            for (int i = 0; i < length; i++) snprintf(hex + 2 * i, 3, "%02x", peek(nullptr, bus + (uint32_t)i));
-            S->kick_observed.insert({bus, hex});
+            observe(S->kick_observed, bus, (int)std::min<uint32_t>(S->model == RR_AMIGA_MODEL_A1200 ? 16 : 12, 0x1000000u - bus) & ~1);
         }
         return false;
     }
@@ -462,10 +523,7 @@ static bool instruction_hook(vamiga::moira::Moira &m, u32 pc, u16 op) {
     if (S->observing && in_ram(pc)) {
         // 12 bytes hold any 68000 instruction (10 at most). On the A1200, 16 (the bound of every machine's observations) hold every
         // 68EC020 instruction but a MOVE between two full-extension modes (up to 22 bytes), which stays interpreted and counted.
-        char hex[33];
-        int window = S->model == RR_AMIGA_MODEL_A1200 ? 16 : 12;
-        for (int i = 0; i < window; i++) snprintf(hex + 2 * i, 3, "%02x", peek(nullptr, pc + (uint32_t)i));
-        S->observed.insert({pc, hex});
+        observe(S->observed, pc, S->model == RR_AMIGA_MODEL_A1200 ? 16 : 12);
     }
     return false;
 }
@@ -517,7 +575,7 @@ static void jump(CPU &cpu, uint32_t pc) { cpu.setPC(pc); cpu.setIRD(peek16(pc));
 // A jump into the resload table stops the machine's run loop (amiga_vamiga.py: one comparison after each instruction).
 static void set_traps() {
     vamiga::moira::rr_moira_trap_base = S->resload_table;
-    vamiga::moira::rr_moira_trap_size = 4 * RR_RESLOAD_ENTRIES;
+    vamiga::moira::rr_moira_trap_size = S->floppy ? 0 : 4 * RR_RESLOAD_ENTRIES;     // a floppy game has no resload table
 }
 
 static FILE *open_file(const char *path, const char *mode) {
@@ -657,11 +715,181 @@ static bool enter_slave(const RrAmigaGame *game, char *error, size_t error_size)
 
 static std::vector<uint8_t> idle_settled(RrAmigaSession *s);
 
+// ---- a floppy game ---------------------------------------------------------------------------------------------------------
+static constexpr uint32_t CYLINDER_BYTES = 2 * 11 * 512;
+static constexpr uint32_t FLOPPY_SLOW_KB = 512;
+static constexpr uint64_t FIRE_AFTER = 150, FIRE_FRAMES = 10;     // from the change: the press that answers a request
+static constexpr int SWAP_FRAMES = 100;                    // the drive stays empty two seconds: every loader sees the change
+
+static std::vector<uint8_t> track_bytes(FloppyDisk &disk, isize t) {
+    auto view = disk.byteView(t);
+    return std::vector<uint8_t>(view.data(), view.data() + view.size());
+}
+
+// The save file of a disk: disk1.rrdisk, disk2.rrdisk...
+static fs::path disk_save(const RrAmigaSession *s, size_t index) {
+    return s->save_dir / ("disk" + std::to_string(index + 1) + ".rrdisk");
+}
+
+// The tracks of a disk that are not its original's: read from the drive for the one in it, kept since it went out for the others.
+static rr_amiga_disksave::Tracks changed_tracks(const RrAmigaSession *s, size_t index) {
+    const GameDisk &game = s->disks[index];
+    FloppyDisk *disk = s->amiga->df0.disk.get();
+    if (index != s->disk_at || !disk) return game.changed;
+    rr_amiga_disksave::Tracks changed;
+    for (size_t t = 0; t < game.original.size(); t++) {
+        auto now = track_bytes(*disk, (isize)t);
+        if (now != game.original[t]) changed[(uint32_t)t] = std::move(now);
+    }
+    return changed;
+}
+
+// The changed tracks as the save file holds them: an AmigaDOS track as its sectors, left out when they are the image's own again.
+static rr_amiga_disksave::File to_save(const GameDisk &game, const rr_amiga_disksave::Tracks &tracks) {
+    using namespace rr_amiga_disksave;
+    File out;
+    for (const auto &t : tracks) {
+        std::vector<uint8_t> sectors;
+        if (!sectors_of(t.second, t.first, sectors)) { out[t.first] = {true, t.second}; continue; }
+        const size_t at = (size_t)t.first * SECTORS_BYTES;
+        if (at + SECTORS_BYTES > game.size || memcmp(game.image + at, sectors.data(), SECTORS_BYTES)) out[t.first] = {false, std::move(sectors)};
+    }
+    return out;
+}
+
+// And back: the sectors laid out by this core, as the image's are. A track kept as MFM fills the core's own track length, cut or padded
+// with empty cells if another core kept it.
+static rr_amiga_disksave::Tracks from_save(const GameDisk &game, const rr_amiga_disksave::File &file) {
+    using namespace rr_amiga_disksave;
+    Tracks out;
+    std::vector<uint8_t> image(84 * CYLINDER_BYTES);
+    std::copy(game.image, game.image + game.size, image.begin());
+    for (const auto &t : file) if (!t.second.mfm) std::copy(t.second.bytes.begin(), t.second.bytes.end(), image.begin() + (ptrdiff_t)(t.first * SECTORS_BYTES));
+    ADFFile adf(image.data(), (isize)image.size());
+    auto disk = std::make_unique<FloppyDisk>(adf);
+    for (const auto &t : file) {
+        if (t.first >= game.original.size()) continue;
+        std::vector<uint8_t> track = t.second.mfm ? t.second.bytes : track_bytes(*disk, (isize)t.first);
+        track.resize(game.original[t.first].size(), 0xAA);
+        if (track != game.original[t.first]) out[t.first] = std::move(track);
+    }
+    return out;
+}
+
+// The save file of a disk, written with what the game changed on it; false when it is to be tried again (Slot::write).
+static bool write_disk(RrAmigaSession *s, size_t index) {
+    GameDisk &disk = s->disks[index];
+    return disk.slot.write(disk_save(s, index), disk.digest, to_save(disk, changed_tracks(s, index)));
+}
+
+// What the game wrote goes to the disk's save file once the drive's motor stops (its save is over), or after five seconds for a game that
+// never stops it. The core's own mark of a written disk says whether there is anything to do; it is cleared the same way in every run.
+static void keep_disk(RrAmigaSession *s, bool now) {
+    FloppyDrive &drive = s->amiga->df0;
+    if (s->saves && (now || s->frame % 250 == 0))               // a disk that went out while its file refused the write
+        for (size_t n = 0; n < s->disks.size(); n++)
+            if (s->disks[n].slot.unsaved && (n != s->disk_at || !drive.disk || !drive.disk->isModified())) write_disk(s, n);
+    if (!drive.disk || !drive.disk->isModified()) { s->disk_dirty = 0; return; }
+    if (!s->disk_dirty) s->disk_dirty = s->frame;
+    if (!now && (drive.isWriting() || (drive.getMotor() && s->frame - s->disk_dirty < 250))) return;
+    if (s->saves && !write_disk(s, s->disk_at)) { s->disk_dirty = s->frame; return; }     // tried again later
+    drive.disk->setModified(false);
+    s->disk_dirty = 0;
+}
+
+// The disk `index` as it is now, ready for the drive: its image with what the game wrote on it.
+static std::unique_ptr<FloppyDisk> disk_now(const GameDisk &game) {
+    ADFFile image(game.image, (isize)game.size);
+    auto disk = std::make_unique<FloppyDisk>(image);
+    for (const auto &t : game.changed) std::copy(t.second.begin(), t.second.end(), disk->byteView((isize)t.first).data());
+    disk->setModified(false);
+    return disk;
+}
+
+// The end of a change: the new disk goes in.
+static void finish_swap(RrAmigaSession *s) {
+    if (!s->disk_wait) return;
+    s->disk_wait = 0;
+    s->amiga->agnus.rrBeforeSave();                        // no disk event is left held back over the change
+    s->amiga->df0.insertDisk(disk_now(s->disks[s->disk_at]), 0);
+}
+
+// A state's disk becomes the one in the drive: what is there now is kept first, as when a hand takes it out.
+static void leave_disk(RrAmigaSession *s) {
+    if (!s->floppy) return;
+    finish_swap(s);
+    keep_disk(s, true);
+    s->disks[s->disk_at].changed = changed_tracks(s, s->disk_at);
+}
+
+static bool open_floppy(const RrAmigaGame *game, char *error, size_t error_size) {
+    const bool a1200 = S->model == RR_AMIGA_MODEL_A1200;
+    if (S->session) return fail(error, error_size, "A floppy game has no multiplayer session.");
+    if ((a1200 || S->kick.size() != 0x40000) && S->kick.size() != 0x80000)
+        return fail(error, error_size, a1200 ? "A floppy game of the Amiga 1200 needs a Kickstart image of 512 KiB." : "A floppy game needs a Kickstart image (256 or 512 KiB).");
+    if (game->disk_count > RR_AMIGA_MAX_DISKS || game->start_disk >= game->disk_count) return fail(error, error_size, "The game has too many disks.");
+    for (unsigned n = 0; n < game->disk_count; n++) {
+        const uint32_t size = game->disks[n].size;
+        if (!game->disks[n].data || size % CYLINDER_BYTES || size < 80 * CYLINDER_BYTES || size > 84 * CYLINDER_BYTES)
+            return fail(error, error_size, "The disk image does not have the size of an Amiga double-density disk.");
+    }
+    S->emu->set(Opt::MEM_SLOW_RAM, a1200 ? 0 : FLOPPY_SLOW_KB);      // a stock Amiga 1200 has its 2 MiB of chip RAM alone
+    S->amiga->mem.loadRom(S->kick.data(), (isize)S->kick.size());
+    rr_overlay_over = false;                     // the Kickstart shows and hides its ROM at 0 by itself
+    S->amiga->powerOn();
+    for (unsigned n = 0; n < game->disk_count; n++) {
+        S->disks.emplace_back();
+        GameDisk &disk = S->disks.back();
+        disk.image = game->disks[n].data;
+        disk.size = game->disks[n].size;
+        auto original = disk_now(disk);
+        disk.digest = rr_amiga_disksave::digest(disk.image, disk.size);
+        for (isize t = 0; t < original->numTracks(); t++) disk.original.push_back(track_bytes(*original, t));
+        if (!S->saves) continue;
+        rr_amiga_disksave::File tracks;
+        switch (disk.slot.start(disk_save(S, n), disk.digest, tracks)) {
+        case rr_amiga_disksave::Start::NONE: break;
+        case rr_amiga_disksave::Start::READ: disk.changed = from_save(disk, tracks); break;
+        case rr_amiga_disksave::Start::ASIDE: S->log += "a saved disk is damaged or another disk's: set aside\n"; break;
+        case rr_amiga_disksave::Start::HELD:
+            S->log += "a saved disk is held by another program: the game starts from its original disk and saves nothing on it\n";
+            break;
+        }
+    }
+    // A name two disks share says nothing of which one is asked for.
+    std::vector<std::string> names;
+    for (const auto &disk : S->disks) names.push_back(volume_name(disk.image, disk.size));
+    for (const auto &name : names) S->volumes.push_back(std::count(names.begin(), names.end(), name) == 1 ? name : "");
+    S->disk_at = game->start_disk;
+    S->amiga->df0.insertDisk(disk_now(S->disks[S->disk_at]), 0);
+    if (!S->amiga->df0.disk) return fail(error, error_size, "The disk could not be inserted.");
+    S->amiga->run();
+    S->amiga->controlPort1.setDevice(ControlPortDevice::MOUSE);
+    S->amiga->controlPort2.setDevice(ControlPortDevice::JOYSTICK);
+    S->host = RrResloadHost{};
+    S->host.read8 = peek;
+    S->host.write8 = poke;
+    rr_resload_init(&S->rl, &S->host, 0, 0, 0);
+    vamiga::moira::rr_moira_trap_base = vamiga::moira::rr_moira_trap_size = 0;
+    // Counted apart like an install's Kickstart, at its ROM addresses (in_kickstart); a 256 KiB image's mirror below them is not.
+    S->kick_size = (uint32_t)S->kick.size();
+    S->kick_base = 0x1000000u - S->kick_size;
+    return true;
+}
+
 extern "C" RrAmigaSession *rr_amiga_open(const RrAmigaGame *game, char *error, size_t error_size) {
     if (S) { fail(error, error_size, "One Amiga session per process."); return nullptr; }
     if (game->model != RR_AMIGA_MODEL_A500 && game->model != RR_AMIGA_MODEL_A1200) { fail(error, error_size, "Unknown Amiga model."); return nullptr; }
     S = new RrAmigaSession;
     S->ntsc = game->ntsc != 0;
+    S->floppy = game->disk_count != 0;
+    for (unsigned n = 0; n < game->disk_cue_count && n < RR_AMIGA_MAX_DISK_CUES; n++) {
+        const RrAmigaDiskCue &cue = game->disk_cues[n];
+        if (cue.disk < game->disk_count) S->disk_cues.push_back({cue.picture != 0, cue.value, cue.disk, cue.press != 0, 0});
+        S->cue_pictures = S->cue_pictures || cue.picture;
+    }
+    S->auto_disk = game->disk_count > 1 && !game->manual_disks;
+    S->no_keyboard = S->floppy;      // no WHDLoad under a game on its own disks: its keyboard interrupt is its own business
     S->model = game->model;
     for (unsigned i = 0; i < game->file_count; i++) {
         S->files[lower(game->files[i].name)] = std::vector<uint8_t>(game->files[i].data, game->files[i].data + game->files[i].size);
@@ -702,7 +930,7 @@ extern "C" RrAmigaSession *rr_amiga_open(const RrAmigaGame *game, char *error, s
     try {
         // The chip RAM the install's BaseMem needs (512 KiB, or 1 MiB, or 2 MiB above it), read before the machine is configured.
         uint32_t chip_kb = 512, fast_kb = 0;
-        {
+        if (!S->floppy) {
             const uint8_t *b = game->slave; size_t n = game->slave_size;
             auto be32 = [&](size_t o) -> uint32_t { return o + 4 <= n ? (uint32_t)b[o] << 24 | (uint32_t)b[o + 1] << 16 | (uint32_t)b[o + 2] << 8 | b[o + 3] : 0; };
             size_t q = 4; while (be32(q) && q < n) q += 4 + 4 * (size_t)be32(q); q += 4;
@@ -755,23 +983,27 @@ extern "C" RrAmigaSession *rr_amiga_open(const RrAmigaGame *game, char *error, s
         rr_blit_begin = blit_begin;
         rr_blit_left_midway = 0;
         S->amiga->audioPort.setSampleRate((double)RR_AMIGA_AUDIO_RATE);
-        auto rom = boot_rom();
-        S->amiga->mem.loadRom(rom.data(), (isize)rom.size());
-        rr_overlay_over = false;
-        S->amiga->powerOn();
-        S->amiga->run();
-        S->amiga->keyboard.rrHandshakeOver();   // as on a machine long up: its power-up codes do not reach the game (amiga_vamiga.py)
-        S->amiga->controlPort1.setDevice(ControlPortDevice::MOUSE);
-        S->amiga->controlPort2.setDevice(ControlPortDevice::JOYSTICK);
-        // The boot ROM quiets the machine, to its end: the Amiga 1200's first frame ends two instructions after the power-on, so one frame
-        // left its CIAs and its Blitter as a reset does (found on 13 December 2026: Virtual Karting waits for CIA-A's counter).
-        for (int n = 0; n < 4 && (S->amiga->cpu.getPC() & 0xFFFFFFu) != boot_end; n++) {
-            try { S->amiga->computeFrame(); } catch (StateChangeException &) {}
+        if (S->floppy) {
+            if (!open_floppy(game, error, error_size)) return nullptr;
+        } else {
+            auto rom = boot_rom();
+            S->amiga->mem.loadRom(rom.data(), (isize)rom.size());
+            rr_overlay_over = false;
+            S->amiga->powerOn();
+            S->amiga->run();
+            S->amiga->keyboard.rrHandshakeOver();   // as on a machine long up: its power-up codes do not reach the game (amiga_vamiga.py)
+            S->amiga->controlPort1.setDevice(ControlPortDevice::MOUSE);
+            S->amiga->controlPort2.setDevice(ControlPortDevice::JOYSTICK);
+            // The boot ROM quiets the machine, to its end: the Amiga 1200's first frame ends two instructions after the power-on, so one frame
+            // left its CIAs and its Blitter as a reset does (found on 13 December 2026: Virtual Karting waits for CIA-A's counter).
+            for (int n = 0; n < 4 && (S->amiga->cpu.getPC() & 0xFFFFFFu) != boot_end; n++) {
+                try { S->amiga->computeFrame(); } catch (StateChangeException &) {}
+            }
+            if ((S->amiga->cpu.getPC() & 0xFFFFFFu) != boot_end) { fail(error, error_size, "The Amiga machine's boot program did not end."); return nullptr; }
+            rr_overlay_over = true;
+            S->amiga->audioPort.stream.clear(SamplePair{0, 0});
+            if (!enter_slave(game, error, error_size)) return nullptr;
         }
-        if ((S->amiga->cpu.getPC() & 0xFFFFFFu) != boot_end) { fail(error, error_size, "The Amiga machine's boot program did not end."); return nullptr; }
-        rr_overlay_over = true;
-        S->amiga->audioPort.stream.clear(SamplePair{0, 0});
-        if (!enter_slave(game, error, error_size)) return nullptr;
     } catch (std::exception &e) {
         fail(error, error_size, std::string("The Amiga machine could not start: ") + e.what());
         return nullptr;
@@ -930,8 +1162,33 @@ static void weave(RrAmigaSession *s, std::vector<uint32_t> &&field, int lof) {
     s->held_frame = s->frame;
 }
 
+static void disk_auto(RrAmigaSession *s);
+
+// The digest of the picture shown, as the trace gives it (rr_amiga_frame_info).
+static uint64_t picture_digest(const RrAmigaSession *s) {
+    return rr_wide_digest(1469598103934665603ull, s->picture.data(), (size_t)RR_AMIGA_PICTURE_WIDTH * s->rows * sizeof(uint32_t));
+}
+
+static bool disk_read_now(RrAmigaSession *s) {
+    return s->amiga->paula.diskController.getState() == DriveDmaState::READ && s->amiga->df0.disk && s->amiga->df0.isSelected();
+}
+
+// Whether this frame was one of a loading that shows nothing (rr_amiga_loading).
+static void note_loading(RrAmigaSession *s) {
+    if (!s->floppy || !s->loading.busy(s->frame, s->disk_wait || disk_read_now(s))) return;
+    bool sounds = false;
+    for (int16_t v : s->pcm) if (v > 200 || v < -200) { sounds = true; break; }
+    s->loading.note(picture_digest(s), sounds);
+}
+extern "C" int rr_amiga_loading(const RrAmigaSession *s) { return s->loading.now; }
+extern "C" unsigned long long rr_amiga_loading_frames(const RrAmigaSession *s) { return s->loading.count; }
+
 extern "C" int rr_amiga_frame(RrAmigaSession *s) {
     if (!s->error.empty()) return -1;
+    if (s->press_at && s->frame >= s->press_at) {          // the answer to a request that waits for fire
+        if (s->frame < s->press_at + FIRE_FRAMES) rr_amiga_joystick(s, s->joy | RR_AMIGA_JOY_FIRE);
+        else { if (s->trial) rr_amiga_joystick(s, s->joy & ~(unsigned)RR_AMIGA_JOY_FIRE); s->press_at = 0; }
+    }
     Amiga &amiga = *s->amiga;
     CPU &cpu = amiga.cpu;
     bool done = false;
@@ -973,6 +1230,17 @@ extern "C" int rr_amiga_frame(RrAmigaSession *s) {
         return -1;
     }
     s->frame++;
+    if (s->floppy) {
+        keep_disk(s, false);
+        if (s->disk_wait == 1) finish_swap(s);
+        else if (s->disk_wait) s->disk_wait--;
+    }
+    if (s->trial) {                                        // a frame that will be taken back: nobody sees it or hears it
+        Message m; std::exception_ptr e;
+        while (amiga.msgQueue.get(m, e)) {}
+        amiga.audioPort.stream.clear();
+        return 0;
+    }
     // The display window of the frames just run: vAmiga's viewport tracking posts the widest DIWSTRT/DIWSTOP of a frame when it
     // changes. Only read here, never written: the guest is not touched. The queue is drained so it never fills.
     {
@@ -1012,18 +1280,74 @@ extern "C" int rr_amiga_frame(RrAmigaSession *s) {
         s->held.clear();
         s->prior_lof = -1;
         s->prior.clear();
-        return 0;
+        note_loading(s);
+        if (s->auto_disk && !s->trial) disk_auto(s);
+        return s->error.empty() ? 0 : -1;
     }
     weave(s, std::move(field), tex.lof ? 1 : 0);
-    return 0;
+    note_loading(s);
+    if (s->auto_disk && !s->trial) disk_auto(s);
+    return s->error.empty() ? 0 : -1;
 }
 
 extern "C" const char *rr_amiga_error(const RrAmigaSession *s) { return s->error.c_str(); }
 extern "C" int rr_amiga_quit(const RrAmigaSession *s) { return s->quit; }
 
+extern "C" void rr_amiga_finish(RrAmigaSession *s) { if (s->floppy) keep_disk(s, true); }
+
+extern "C" unsigned rr_amiga_saves_refused(const RrAmigaSession *s) {
+    unsigned refused = 0;
+    for (const GameDisk &disk : s->disks) refused += disk.slot.refused;
+    return refused;
+}
+extern "C" unsigned rr_amiga_disk_count(const RrAmigaSession *s) { return (unsigned)s->disks.size(); }
+extern "C" int rr_amiga_disk_changing(const RrAmigaSession *s) { return s->disk_wait != 0; }
+extern "C" unsigned rr_amiga_disk_index(const RrAmigaSession *s) { return (unsigned)s->disk_at; }
+
+extern "C" int rr_amiga_drive_cylinder(const RrAmigaSession *s) {
+    const FloppyDrive &drive = s->amiga->df0;
+    return s->floppy && drive.disk && drive.getMotor() ? (int)drive.currentCyl() : -1;
+}
+
+extern "C" int rr_amiga_insert_disk(RrAmigaSession *s, unsigned index) {
+    if (!s->floppy || index >= s->disks.size() || s->disk_wait) return -1;
+    if (index == s->disk_at) return 0;
+    leave_disk(s);
+    s->amiga->agnus.rrBeforeSave();
+    s->amiga->df0.ejectDisk(0);
+    s->disk_dirty = 0;
+    s->disk_at = index;
+    s->disk_wait = SWAP_FRAMES;
+    s->watch.restart(s->frame, 500);        // the player's own change, or one just made: time for the game to see it
+    return 0;
+}
+
+extern "C" void rr_amiga_set_alive(RrAmigaSession *s, void (*alive)(void)) { s->alive = alive; }
+extern "C" unsigned rr_amiga_disk_auto_refused(const RrAmigaSession *s, int cued) { return s->auto_refused[cued != 0]; }
+extern "C" unsigned rr_amiga_disk_auto_change(const RrAmigaSession *s, unsigned n, uint64_t *frame, unsigned *index, int *press) {
+    if (n < s->auto_changes.size()) { *frame = s->auto_changes[n].frame; *index = s->auto_changes[n].disk; *press = s->auto_changes[n].press; }
+    return (unsigned)s->auto_changes.size();
+}
+
+extern "C" int rr_amiga_disk(const RrAmigaSession *s, unsigned *changed, uint64_t *digest) {
+    if (!s->floppy) return 0;
+    *changed = 0;
+    *digest = rr_amiga_disksave::digest(nullptr, 0);
+    for (size_t n = 0; n < s->disks.size(); n++) {
+        const auto tracks = changed_tracks(s, n);
+        *changed += (unsigned)tracks.size();
+        for (size_t t = 0; t < s->disks[n].original.size(); t++) {
+            const auto written = tracks.find((uint32_t)t);
+            const auto &now = written == tracks.end() ? s->disks[n].original[t] : written->second;
+            *digest = rr_amiga_disksave::digest(now.data(), now.size(), *digest);
+        }
+    }
+    return 1;
+}
+
 extern "C" int rr_amiga_kickstart(const RrAmigaSession *s, uint32_t *size, uint16_t *crc16) {
     if (!s->kick_size) return 0;
-    *size = s->kick_size; *crc16 = s->rl.kick_crc;
+    *size = s->kick_size; *crc16 = s->floppy ? rr_resload_crc16(&s->rl, s->kick_base, s->kick_size) : s->rl.kick_crc;
     return 1;
 }
 extern "C" uint64_t rr_amiga_kickstart_interpreted_count(const RrAmigaSession *s) { return s->kick_interpreted; }
@@ -1197,6 +1521,7 @@ extern "C" int rr_amiga_write_resload_log(const RrAmigaSession *s, const char *p
 // memory. A state of another build or install, or one whose bytes changed, is refused before the machine is touched.
 // `port1`: the device port 1 holds (bit 0: the joystick; vAmiga's snapshot does not keep it) and the second joystick's held bits (8-18).
 struct StateHead { char magic[16]; char abi[72]; char identity[72]; uint64_t frame; uint32_t joy, mouse_left, mouse_right, snapshot_size, audio_size, port1; uint64_t checksum; };
+static constexpr unsigned WAIT_FIELDS = rr_amiga_diskwait::Watch::ALL + 2;
 static_assert(sizeof(StateHead) == 200, "the Amiga state header is 200 bytes (retrorecomp/amiga_conversion.py, damaged_states)");
 
 // The rows of the next picture already drawn. A frame ends at the first line of the next one, but only between two instructions: one
@@ -1286,6 +1611,22 @@ static std::vector<uint8_t> idle_settled(RrAmigaSession *s) {
     return all;
 }
 
+// A floppy game's df0, its disk in it: the head where a drive can hold it (vAmiga reads the track there without asking), the disk there,
+// and its shape (diameter and density, twice) this disk's own. The rest are times, numbers and the tracks' bytes.
+static bool disk_fits(FloppyDrive &drive, const uint8_t *p, size_t expected) {
+    static constexpr size_t TRACKS = 168 * 32768, FLAGS = 8;
+    std::vector<uint8_t> own(expected);
+    SerWriter writer(own.data() + 16);
+    static_cast<CoreComponent &>(drive) << writer;       // public there, as idle_settled uses it
+    size_t shape = 0;                               // the bytes of the disk's presence and shape, just before its tracks
+    { SerCounter counter; auto diameter = drive.disk->getDiameter(); auto density = drive.disk->getDensity();
+      counter << diameter << density << diameter << density; shape = (size_t)counter.count + 1; }
+    if (expected < 16 + 24 + shape + TRACKS + FLAGS) return false;
+    const size_t at = expected - FLAGS - TRACKS - shape;
+    return be64(p + 16) <= 83 && be64(p + 24) <= 1 && be64(p + 32) < (uint64_t)drive.disk->bitView(0).size() &&
+           !memcmp(p + at, own.data() + at, shape);
+}
+
 // The walk of CoreComponent::rrLoad and load(): each component's size (8 bytes), its checksum (8 bytes) and its state. Beside the
 // sizes, what a reader follows in the data: the memory's six sizes, a floppy drive's disk (none is ever inserted: the resload layer answers for
 // the disks), and the idle parts, which are this process's own byte for byte.
@@ -1310,6 +1651,8 @@ static bool machine_fits(RrAmigaSession *s, const uint8_t *data, size_t size) {
             for (int64_t one : sizes) bytes += (size_t)one;
             if (bytes + 16 > expected) { w->fits = false; return; }
             for (int k = 0; k < 6; k++) w->fits = w->fits && be64(p + expected - bytes + 8 * k) == (uint64_t)sizes[k];
+        } else if (w->s->floppy && c == &amiga.df0) {
+            w->fits = disk_fits(amiga.df0, p, expected);
         } else if (c == &amiga.df0 || c == &amiga.df1 || c == &amiga.df2 || c == &amiga.df3) {
             w->fits = p[expected - 1] == 0;
         } else if (w->part < IDLE_PARTS && c == w->parts[w->part]) {
@@ -1403,6 +1746,7 @@ static bool machine_load(RrAmigaSession *s, const uint8_t *data, size_t size, bo
 // frame, the inputs held, port 1's device, the keys, the CPU's speed (the player's own, or the session's), the traps and the hook.
 static void after_load(RrAmigaSession *s, RrResload rl, uint64_t frame, unsigned joy, unsigned joy2, int mouse_left, int mouse_right,
                        int port1_joystick, const uint8_t keys[128]) {
+    s->loading.moved();
     rl.host = s->rl.host;
     s->rl = rl;
     // The Kickstart the saved timeline had loaded, wherever it came from (a header loads it before the slave, but
@@ -1411,12 +1755,13 @@ static void after_load(RrAmigaSession *s, RrResload rl, uint64_t frame, unsigned
     if (s->rl.kick_loaded && s->rl.exp_mem && (s->rl.kick_size == 0x40000 || s->rl.kick_size == 0x80000) && s->kick.size() == s->rl.kick_size) {
         s->kick_base = s->rl.exp_mem;
         s->kick_size = s->rl.kick_size;
-    } else {
+    } else if (!s->floppy) {
         s->kick_base = s->kick_size = 0;
     }
     native_kick_window();
     kick_window(true);
     s->frame = frame;
+    if (!s->trial) { s->watch.restart(frame, 0); s->press_at = 0; }
     // The inputs held when the state was saved: what the machine's ports hold now.
     s->joy = joy; s->joy2 = joy2; s->mouse_left = mouse_left; s->mouse_right = mouse_right;
     // vAmiga's joysticks come back from a snapshot neutral (a fire button held at the save was lost: a state saved in a Lotus 2 race,
@@ -1449,6 +1794,7 @@ static void after_load(RrAmigaSession *s, RrResload rl, uint64_t frame, unsigned
 }
 
 extern "C" int rr_amiga_state_save(RrAmigaSession *s, const char *path, const char *abi, const char *identity) {
+    if (s->disk_wait) return 4;            // a disk is being changed: the drive is empty for two seconds
     try {
         // vAmiga saves an ordinary machine: the WOM over ExpMem is lifted around the snapshot (its reader reallocates
         // ROM and WOM buffers by the sizes it was configured with, which an alias is not), then set again. The image and
@@ -1464,7 +1810,7 @@ extern "C" int rr_amiga_state_save(RrAmigaSession *s, const char *path, const ch
         snprintf(head.abi, sizeof head.abi, "%s", abi ? abi : "");
         snprintf(head.identity, sizeof head.identity, "%s", identity ? identity : "");
         head.frame = s->frame; head.joy = s->joy; head.mouse_left = (uint32_t)s->mouse_left; head.mouse_right = (uint32_t)s->mouse_right;
-        head.port1 = (uint32_t)rr_amiga_port1_device(s) | (s->joy2 & 0x7FFu) << 8;
+        head.port1 = (uint32_t)rr_amiga_port1_device(s) | (s->joy2 & 0x7FFu) << 8 | (uint32_t)s->disk_at << 24;
         head.snapshot_size = (uint32_t)snap->data.size;
         // The sound path's own memory (samplers, filters, volume ramps), which the snapshot leaves out.
         std::vector<uint8_t> audio;
@@ -1493,7 +1839,12 @@ extern "C" int rr_amiga_state_save(RrAmigaSession *s, const char *path, const ch
         sum = fnv(sum, &prior_info, sizeof prior_info);
         sum = fnv(sum, s->prior.data(), prior_bytes);
         sum = fnv(sum, &next_rows, sizeof next_rows);
-        head.checksum = fnv(sum, next.data(), next.size());
+        sum = fnv(sum, next.data(), next.size());
+        int64_t waits[WAIT_FIELDS] = {};       // a game of several disks: its watch, the next trial, a press to come
+        const size_t waits_bytes = s->disks.size() > 1 ? sizeof waits : 0;
+        s->watch.save(waits, s->disk_cues);
+        waits[WAIT_FIELDS - 2] = (int64_t)s->try_next; waits[WAIT_FIELDS - 1] = (int64_t)s->press_at;
+        head.checksum = fnv(sum, waits, waits_bytes);
         std::string temporary = std::string(path) + ".tmp";
         FILE *f = open_file(temporary.c_str(), "wb");
         if (!f) return 4;
@@ -1502,7 +1853,7 @@ extern "C" int rr_amiga_state_save(RrAmigaSession *s, const char *path, const ch
                   fwrite(audio.data(), 1, audio.size(), f) == audio.size() && fwrite(&held_info, sizeof held_info, 1, f) == 1 &&
                   fwrite(s->held.data(), 1, held_bytes, f) == held_bytes && fwrite(&prior_info, sizeof prior_info, 1, f) == 1 &&
                   fwrite(s->prior.data(), 1, prior_bytes, f) == prior_bytes && fwrite(&next_rows, sizeof next_rows, 1, f) == 1 &&
-                  fwrite(next.data(), 1, next.size(), f) == next.size();
+                  fwrite(next.data(), 1, next.size(), f) == next.size() && fwrite(waits, 1, waits_bytes, f) == waits_bytes;
         ok = fclose(f) == 0 && ok;
         std::error_code ec;
         if (ok) fs::rename(upath(temporary), upath(path), ec);
@@ -1514,6 +1865,7 @@ extern "C" int rr_amiga_state_save(RrAmigaSession *s, const char *path, const ch
 }
 
 extern "C" int rr_amiga_state_load(RrAmigaSession *s, const char *path, const char *abi, const char *identity) {
+    finish_swap(s);                        // the checks below read the shape of the disk in the drive
     FILE *f = open_file(path, "rb");
     if (!f) return 1;
     StateHead head{};
@@ -1523,7 +1875,9 @@ extern "C" int rr_amiga_state_load(RrAmigaSession *s, const char *path, const ch
     bool ok = fread(&head, sizeof head, 1, f) == 1;
     if (ok && (memcmp(head.magic, STATE_MAGIC, sizeof head.magic) || strncmp(head.abi, abi ? abi : "", sizeof head.abi) ||
                strncmp(head.identity, identity ? identity : "", sizeof head.identity))) { fclose(f); return 2; }
-    ok = ok && !(head.port1 & ~0x7FF01u);      // only the device bit and the joystick's bits
+    ok = ok && !(head.port1 & ~0xF07FF01u);    // only the device bit, the joystick's bits and the disk in the drive
+    const size_t disk = head.port1 >> 24;
+    ok = ok && (disk < s->disks.size() || !disk);
     ok = ok && fread(&rl, sizeof rl, 1, f) == 1 && fread(keys, sizeof keys, 1, f) == 1 && head.snapshot_size && head.snapshot_size < (256u << 20) && head.audio_size < (64u << 20);
     std::vector<uint8_t> audio;
     if (ok) { data.resize(head.snapshot_size); ok = fread(data.data(), 1, data.size(), f) == data.size(); }
@@ -1540,6 +1894,9 @@ extern "C" int rr_amiga_state_load(RrAmigaSession *s, const char *path, const ch
     std::vector<uint8_t> next;
     ok = ok && fread(&next_rows, sizeof next_rows, 1, f) == 1 && next_valid(s, next_rows);
     if (ok) { next.resize(next_bytes(next_rows)); ok = fread(next.data(), 1, next.size(), f) == next.size(); }
+    int64_t waits[WAIT_FIELDS] = {};
+    const size_t waits_bytes = s->disks.size() > 1 ? sizeof waits : 0;
+    ok = ok && fread(waits, 1, waits_bytes, f) == waits_bytes;
     uint8_t extra;
     ok = ok && fread(&extra, 1, 1, f) == 0;      // nothing after the fields
     fclose(f);
@@ -1556,14 +1913,21 @@ extern "C" int rr_amiga_state_load(RrAmigaSession *s, const char *path, const ch
         sum = fnv(sum, &prior_info, sizeof prior_info);
         sum = fnv(sum, prior.data(), prior.size() * sizeof(uint32_t));
         sum = fnv(sum, &next_rows, sizeof next_rows);
-        ok = fnv(sum, next.data(), next.size()) == expected;
+        sum = fnv(sum, next.data(), next.size());
+        ok = fnv(sum, waits, waits_bytes) == expected;
     }
     // A checksum says the bytes are the ones written, not who wrote them.
-    ok = ok && inputs_fit(head.joy, head.port1 >> 8, head.mouse_left, head.mouse_right, head.port1 & 1u, keys) && resload_fits(s, rl) &&
+    ok = ok && inputs_fit(head.joy, head.port1 >> 8 & 0x7FFu, head.mouse_left, head.mouse_right, head.port1 & 1u, keys) && resload_fits(s, rl) &&
          audio_fits(s, audio.data(), audio.size()) && snapshot_fits(s, data.data(), data.size());
+    rr_amiga_diskwait::Watch watch;
+    auto cues = s->disk_cues;
+    ok = ok && (!waits_bytes || (watch.load(waits, head.frame, cues) && waits[WAIT_FIELDS - 2] >= 0 && waits[WAIT_FIELDS - 2] < (int64_t)(2 * s->disks.size()) &&
+                                 waits[WAIT_FIELDS - 1] >= 0 && waits[WAIT_FIELDS - 1] <= (int64_t)(head.frame + FIRE_AFTER)));
     if (!ok) return 3;
+    leave_disk(s);
     if (!machine_load(s, data.data(), data.size(), false, audio.data(), audio.size())) return 3;
     after_load(s, rl, head.frame, head.joy, head.port1 >> 8 & 0x7FFu, (int)head.mouse_left, (int)head.mouse_right, (int)(head.port1 & 1u), keys);
+    s->disk_at = disk;
     // The field the saved frame ended with, for the next frame's weave (none held: the next interlaced frame starts alone).
     s->held = std::move(held);
     s->held_lof = held_info ? (int)(held_info >> 1 & 1u) : -1;
@@ -1572,13 +1936,14 @@ extern "C" int rr_amiga_state_load(RrAmigaSession *s, const char *path, const ch
     s->prior_lof = prior_info ? (int)(prior_info >> 1 & 1u) : -1;
     s->prior_frame = head.frame - 1;
     rows_load(s, next.data(), next_rows);
+    if (waits_bytes) { s->watch = watch; s->disk_cues = std::move(cues); s->try_next = (size_t)waits[WAIT_FIELDS - 2]; s->press_at = (uint64_t)waits[WAIT_FIELDS - 1]; }
     return 0;
 }
 
 // ---- the in-process snapshot of a multiplayer session (rollback) ----------------------------------------------------------
 // The head (named fields), the resload state as this process holds it (its host callbacks are this process's: never sent), vAmiga's
 // state (CoreComponent::rrSave: the same bytes as a quick state's snapshot, without its checksums), the sound path, a session's saves.
-struct SnapHead { uint32_t magic, vamiga, audio, overlay, rows; uint64_t frame; uint32_t joy, joy2, mouse_left, mouse_right, port1_joystick; uint8_t keys[128], keys_down[128]; };
+struct SnapHead { uint32_t magic, vamiga, audio, overlay, rows, disk; uint64_t frame; uint32_t joy, joy2, mouse_left, mouse_right, port1_joystick; uint8_t keys[128], keys_down[128]; };
 static constexpr uint32_t SNAP_MAGIC = 0x52524153u;   // "RRAS"
 
 extern "C" size_t rr_amiga_snap_bound(RrAmigaSession *s) {
@@ -1593,7 +1958,7 @@ extern "C" size_t rr_amiga_snap_save(RrAmigaSession *s, void *buffer, size_t cap
     uint8_t *out = (uint8_t *)buffer;
     SnapHead head{};
     size_t at = sizeof head + sizeof s->rl;
-    if (capacity < at) return 0;
+    if (capacity < at || s->disk_wait) return 0;
     try {
         s->amiga->agnus.rrBeforeSave();     // as a quick state: no disk event or batched line is left held back
         kick_window(false);
@@ -1621,7 +1986,7 @@ extern "C" size_t rr_amiga_snap_save(RrAmigaSession *s, void *buffer, size_t cap
     rows_save(s, out + at, (int)(head.rows & NEXT_ROWS));
     at += rows;
     head.magic = SNAP_MAGIC;
-    head.frame = s->frame; head.joy = s->joy; head.joy2 = s->joy2;
+    head.frame = s->frame; head.joy = s->joy; head.joy2 = s->joy2; head.disk = (uint32_t)s->disk_at;
     head.mouse_left = (uint32_t)s->mouse_left; head.mouse_right = (uint32_t)s->mouse_right; head.port1_joystick = (uint32_t)s->port1_joystick;
     memcpy(head.keys, s->keys, sizeof head.keys);
     s->amiga->keyboard.rrKeysDown(head.keys_down);
@@ -1634,19 +1999,22 @@ extern "C" size_t rr_amiga_snap_save(RrAmigaSession *s, void *buffer, size_t cap
 
 extern "C" int rr_amiga_snap_load(RrAmigaSession *s, const void *buffer, size_t size) {
     const uint8_t *in = (const uint8_t *)buffer;
+    finish_swap(s);
     SnapHead head;
     RrResload rl;
     if (!buffer || size < sizeof head + sizeof rl) return 0;
     memcpy(&head, in, sizeof head);
     memcpy(&rl, in + sizeof head, sizeof rl);
-    if (head.magic != SNAP_MAGIC || !next_valid(s, head.rows) ||
+    if (head.magic != SNAP_MAGIC || (head.disk && head.disk >= s->disks.size()) || !next_valid(s, head.rows) ||
         (uint64_t)sizeof head + sizeof rl + head.vamiga + head.audio + head.overlay + next_bytes(head.rows) != size) return 0;
     // The parts are inside the image; each is checked before the first one is loaded, so a refused image changes nothing.
     const uint8_t *machine = in + sizeof head + sizeof rl, *audio = machine + head.vamiga, *saves = audio + head.audio, *rows = saves + head.overlay;
     if (!inputs_fit(head.joy, head.joy2, head.mouse_left, head.mouse_right, head.port1_joystick, head.keys) || !flags_only(head.keys_down, 128) ||
         !resload_fits(s, rl) || !overlay_valid(saves, head.overlay, s->overlay.size()) || !audio_fits(s, audio, head.audio) ||
         !machine_fits(s, machine, head.vamiga)) return 0;
+    leave_disk(s);
     if (!machine_load(s, machine, head.vamiga, true, audio, head.audio)) return 0;
+    s->disk_at = head.disk;
     memcpy(s->overlay.data(), saves, head.overlay);
     s->overlay_used = head.overlay;
     rows_load(s, rows, head.rows);
@@ -1657,6 +2025,171 @@ extern "C" int rr_amiga_snap_load(RrAmigaSession *s, const void *buffer, size_t 
     s->prior.clear(); s->prior_lof = -1;
     s->pcm.clear();
     return 1;
+}
+
+// ---- the disk a game waits for, put in without the player --------------------------------------------------------------------
+// A wait is proved before the drive is touched: the machine is kept, the frames to come are run with another disk (and a fire press, for a
+// game that waits for one), and taken back. The disk is the right one when the game goes on to read many more cylinders with it than with
+// the disk already there, and writes nothing on it. Only then does it go in, for good, through the same calls: what follows is what the
+// trial saw. Everything counts in frames of the machine, so the reference and the converted game change the same disk at the same frame.
+// Frames of a trial: without any reading (an AmigaDOS that idles looks at once), for a disk hardly read, for one the game began to read.
+static constexpr int TRIAL_NONE = 500, TRIAL_CALM = 300, TRIAL_FRAMES = 700, TRIAL_LONG = 1500;
+static constexpr int TRIAL_QUIET = 300, TRIAL_LEFT = 150;       // frames since the last reading that end it: of a disk being read, of one hardly read
+static constexpr size_t TRIAL_LOADS = 8, TRIAL_BEGUN = 3;     // cylinders read: a trial ends early; the least for a right disk
+
+// What the game does with a disk: the cylinders it reads (-1 when it wrote on it or stopped), the frames run, and those since its last reading.
+struct Trial { int cylinders = -1, frames = 0, quiet = 0; };
+
+// Every count the report makes of what ran. A trial's frames are taken back, so what they counted is too.
+struct Counts {
+    uint64_t interpreted, kick_interpreted, left_midway, lines[3], words[2], quiet_lines[2], idle[4], sprites;
+    long calls;
+    decltype(RrAmigaSession::blit) blit;
+#ifdef RR_AMIGA_NATIVE
+    uint64_t native[6];
+#endif
+};
+template <class Move> static void each_count(RrAmigaSession *s, Counts &c, Move move) {
+    auto &agnus = s->amiga->agnus;
+    move(s->interpreted_count, c.interpreted); move(s->kick_interpreted, c.kick_interpreted); move(s->calls, c.calls);
+    move(s->blit, c.blit); move(rr_blit_left_midway, c.left_midway); move(agnus.rrSprSkipped, c.sprites);
+    for (int n = 0; n < 3; n++) move(agnus.rrLines[n], c.lines[n]);
+    for (int n = 0; n < 2; n++) { move(agnus.rrWords[n], c.words[n]); move(s->amiga->denise.rrQuietLines[n], c.quiet_lines[n]); }
+    for (int n = 0; n < 4; n++) move(s->amiga->paula.diskController.rrCounts[n], c.idle[n]);
+#ifdef RR_AMIGA_NATIVE
+    uint64_t *const native[6] = {&rr_amiga_native_total, &rr_amiga_translated_total, &rr_amiga_swept_total, &rr_amiga_learned_total, &rr_amiga_walked_total,
+                                 &rr_amiga_kick_total};
+    for (int n = 0; n < 6; n++) move(*native[n], c.native[n]);
+#endif
+}
+
+// The game run for `frames` frames with the disk `index` in the drive (0: as long as it tells something). The session is as before afterwards.
+// `calm`: AmigaDOS idles, and looks at a disk as soon as it is in the drive.
+static Trial disk_trial(RrAmigaSession *s, size_t index, bool fire, int frames, bool calm = false) {
+    static std::vector<uint8_t> image;                      // kept: a trial allocates it once
+    image.resize(rr_amiga_snap_bound(s));
+    const size_t size = rr_amiga_snap_save(s, image.data(), image.size());
+    if (!size) return {};
+    struct Shown { std::vector<int16_t> pcm; std::vector<uint32_t> picture, held, prior; int rows, held_lof, prior_lof; uint64_t held_frame, prior_frame; bool seen; int view[4]; };
+    Shown shown{s->pcm, s->picture, s->held, s->prior, s->rows, s->held_lof, s->prior_lof, s->held_frame, s->prior_frame, s->view_seen, {}};
+    std::copy(s->view, s->view + 4, shown.view);
+    std::vector<rr_amiga_disksave::Tracks> written;
+    for (const auto &disk : s->disks) written.push_back(disk.changed);
+    const bool saves = s->saves, effects = s->effects, modified = s->amiga->df0.disk && s->amiga->df0.disk->isModified();
+    const uint64_t dirty = s->disk_dirty, press = s->press_at;
+    Counts counts{};
+    each_count(s, counts, [](auto &live, auto &kept) { kept = live; });
+    s->trial = true; s->saves = false; s->effects = false;
+    s->amiga->denise.frameSkips = 1 << 20;                  // no line is drawn: vAmiga's own warp mode, several times faster
+
+    const uint64_t start = s->frame;
+    const size_t home = s->disk_at;
+    std::set<int> cylinders;
+    bool sound = true;
+    if (index != s->disk_at) {
+        leave_disk(s);
+        s->amiga->agnus.rrBeforeSave();
+        s->amiga->df0.ejectDisk(0);
+        s->disk_dirty = 0; s->disk_at = index; s->disk_wait = SWAP_FRAMES;
+    }
+    const size_t before = s->disks[index].changed.size();
+    s->press_at = fire ? start + FIRE_AFTER : 0;
+    if (fire) {                                             // what the player holds now is let go before the press
+        static const uint8_t none[128] = {};
+        rr_amiga_joystick(s, 0);
+        if (s->joy2) rr_amiga_joystick2(s, 0);
+        if (s->mouse_left || s->mouse_right) rr_amiga_mouse(s, 0, 0, 0, 0);
+        rr_amiga_keys(s, none);
+    }
+    uint64_t last = start;
+    const auto on = [&] {
+        const uint64_t ran = s->frame - start;
+        if (frames) return ran < (uint64_t)frames;
+        if (cylinders.empty()) return ran < (uint64_t)(calm ? TRIAL_CALM : TRIAL_NONE);
+        if (cylinders.size() < TRIAL_BEGUN) return ran < (uint64_t)TRIAL_FRAMES && s->frame - last < (uint64_t)TRIAL_LEFT;
+        return cylinders.size() < TRIAL_LOADS && ran < (uint64_t)TRIAL_LONG && s->frame - last < (uint64_t)TRIAL_QUIET;
+    };
+    while (sound && on()) {
+        sound = rr_amiga_frame(s) == 0;
+        if (s->alive && !((s->frame - start) % 25)) s->alive();
+        if (sound && disk_read_now(s)) { cylinders.insert((int)s->amiga->df0.currentCyl()); last = s->frame; }
+    }
+    Trial result;
+    result.frames = (int)(s->frame - start);
+    result.quiet = (int)(s->frame - last);
+    if (sound && !s->disk_wait && changed_tracks(s, index).size() != before && index != home) sound = false;
+
+    s->error.clear(); s->quit = false;
+    const bool back = rr_amiga_snap_load(s, image.data(), size) != 0;
+    s->amiga->denise.frameSkips = 0;
+    each_count(s, counts, [](auto &live, auto &kept) { live = std::move(kept); });
+    s->trial = false; s->saves = saves; s->effects = effects; s->disk_dirty = dirty; s->press_at = press;
+    for (size_t n = 0; n < s->disks.size(); n++) s->disks[n].changed = std::move(written[n]);
+    if (s->amiga->df0.disk) s->amiga->df0.disk->setModified(modified);
+    s->pcm = std::move(shown.pcm); s->picture = std::move(shown.picture); s->held = std::move(shown.held); s->prior = std::move(shown.prior);
+    s->rows = shown.rows; s->held_lof = shown.held_lof; s->prior_lof = shown.prior_lof; s->held_frame = shown.held_frame; s->prior_frame = shown.prior_frame;
+    s->view_seen = shown.seen; std::copy(shown.view, shown.view + 4, s->view);
+    if (!back) { s->error = "The machine could not be put back after a disk was tried."; return {}; }
+    if (sound) result.cylinders = (int)cylinders.size();
+    return result;
+}
+
+static void disk_auto(RrAmigaSession *s) {
+    if (s->disk_wait || s->press_at || !s->amiga->df0.disk) return;
+    const FloppyDrive &drive = s->amiga->df0;
+    unsigned cue = 0;
+    const bool idles = !drive.getMotor() && in_kickstart(s->amiga->cpu.getPC() & 0xFFFFFFu);
+    const uint64_t picture = s->cue_pictures || (idles && s->watch.loaded) ? picture_digest(s) : 0;
+    auto wait = s->watch.note(s->frame, disk_read_now(s), (int)drive.currentCyl() * 2 + (int)drive.currentHead(), drive.getMotor(),
+                                    s->amiga->cpu.getPC(), picture, s->disk_cues, cue);
+    int asked = -1;
+    if (s->watch.look(s->frame, idles)) {
+        const Memory &mem = s->amiga->mem;
+        for (size_t n = 0; n < s->volumes.size() && asked < 0; n++) {
+            if (n == s->disk_at || s->volumes[n].empty()) continue;
+            int64_t places = rr_amiga_diskwait::asked(mem.chip, (size_t)mem.chipRamSize(), s->volumes[n]);
+            if (mem.slow) places ^= rr_amiga_diskwait::asked(mem.slow, (size_t)mem.slowRamSize(), s->volumes[n]) >> 1;
+            if (s->watch.worth(n, places)) asked = (int)n;
+        }
+        if (asked >= 0) wait = rr_amiga_diskwait::ASKED;
+    }
+    if (s->watch.calm(s->frame, idles ? picture : 0) && idles && wait == rr_amiga_diskwait::NONE) wait = rr_amiga_diskwait::CALM;
+    if (wait == rr_amiga_diskwait::NONE || drive.isWriting() || drive.disk->isModified()) return;
+    // One trial at a time, in turn: each other disk, alone and with a fire press; a request seen by the conversion starts with its own answer.
+    const size_t others = s->disks.size() - 1;
+    size_t index;
+    bool fire, known = false;
+    if (wait == rr_amiga_diskwait::ASKED) {              // by its name: that disk, and no fire (a requester closes by itself)
+        index = (size_t)asked; fire = false; known = true;
+    } else if (wait == rr_amiga_diskwait::CALM) {
+        index = (s->disk_at + 1 + s->watch.turn) % s->disks.size(); fire = false;
+    } else if (wait == rr_amiga_diskwait::CUED && !s->watch.tried && s->disk_cues[cue].disk != s->disk_at) {
+        index = s->disk_cues[cue].disk; fire = s->disk_cues[cue].press; known = true;
+    } else {
+        index = (s->disk_at + 1 + s->try_next / 2) % s->disks.size(); fire = s->try_next % 2 != 0;
+        s->try_next = (s->try_next + 1) % (2 * others);
+    }
+    // The disk of a request the conversion saw and proved needs no comparison. Else, right: the game reads much more than it does with the disk already there, or it stops polling while it goes on with that one.
+    const Trial with = disk_trial(s, index, fire, 0, wait == rr_amiga_diskwait::CALM);
+    // Without it: the frames the drive had with it, the two seconds it stood empty apart. A disk that is not clearly right gets them all.
+    const int rest = with.cylinders >= (int)TRIAL_LOADS ? with.frames - SWAP_FRAMES : with.frames;
+    bool right = false;
+    if (known && with.cylinders >= (int)TRIAL_LOADS) right = true;
+    else if (wait == rr_amiga_diskwait::CALM) right = with.cylinders >= (int)TRIAL_LOADS && disk_trial(s, s->disk_at, false, rest).cylinders < (int)TRIAL_BEGUN;
+    else if (wait == rr_amiga_diskwait::ASKED) right = with.cylinders >= (int)TRIAL_BEGUN && with.cylinders > disk_trial(s, s->disk_at, false, rest).cylinders;
+    else if (with.cylinders >= (int)TRIAL_BEGUN) {
+        const Trial without = disk_trial(s, s->disk_at, fire, rest);
+        right = with.cylinders >= (int)TRIAL_LOADS ? without.cylinders * 2 <= with.cylinders
+                                                   : with.quiet >= TRIAL_QUIET && without.cylinders < with.cylinders && without.quiet < without.frames - SWAP_FRAMES;
+    }
+    if (!s->error.empty()) return;
+    if (!right && wait == rr_amiga_diskwait::ASKED) { s->auto_refused[0]++; s->watch.unasked(s->frame, index); return; }
+    if (!right && wait == rr_amiga_diskwait::CALM) { s->auto_refused[0]++; s->watch.unmoved(s->frame, (unsigned)others); return; }
+    if (!right) { s->auto_refused[wait == rr_amiga_diskwait::CUED]++; s->watch.refused(s->frame, (unsigned)(2 * others)); return; }
+    if (rr_amiga_insert_disk(s, (unsigned)index)) return;
+    s->try_next = 0;
+    s->auto_changes.push_back({s->frame, (unsigned)index, fire});
+    if (fire) s->press_at = s->frame + FIRE_AFTER;
 }
 
 static void put_le(uint64_t &h, uint64_t value, int bytes) {

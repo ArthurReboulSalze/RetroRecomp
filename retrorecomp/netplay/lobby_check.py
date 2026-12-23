@@ -43,6 +43,7 @@ from pathlib import Path
 import re
 
 from . import control, gun_modes, seat_map
+from ..compiled_games import no_session
 from .control import CHECK_FAILED, CHECK_MISSING, CHECK_NO_REPORT, CHECK_OTHER, CHECK_REBUILT, CHECK_SAME, MODE_FULL, MODE_PORTABLE
 
 # The per-machine facts live in the machine profiles (`SystemProfile.netplay_*`, moved there on 17 Nov 2026; the multiplayer
@@ -230,6 +231,8 @@ def game_from_report(raw, title: str = '', *, seats_max: int | None = None, game
         return Candidate(None, 'the report names no machine')
     if version is None:
         return Candidate(None, 'the report does not name the converter version of the export')
+    if no_session(raw):
+        return Candidate(None, no_session(raw), version)
     record = raw.get('simulation_identity')
     if not isinstance(record, dict) or record.get('schema') != simulation_identity.SCHEMA:
         return Candidate(None, 'the export carries no simulation identity (reconvert it with this version)', version)
@@ -392,7 +395,7 @@ class LocalLibrary:
         for entry in self.inventory.snapshot():
             raw = self._read(entry)
             candidate = game_from_report(raw, entry.title) if raw is not None else None
-            if candidate is None:
+            if candidate is None or no_session(raw):
                 continue
             if candidate.game is not None:
                 if session_capable(candidate.game.machine) and (candidate.game.seats_max >= 2

@@ -735,9 +735,10 @@ impl App {
         let mut items = vec![command(ui.tr("play"), one && games.playing.is_none(), GAct::Play)];
         // Host: the Multiplayer window opens on the host's page with this game; greyed, with why, on a console that has none
         let mut host = ui.tr("mp_host_game");
-        let offered = one && ui.systems.get(&chosen[0].system).is_some_and(|system| system.session);
-        if one && !offered {
-            host = format!("{host} ({})", ui.tr("mp_not_offered"));
+        let refused = chosen[0].not_hosted(&ui.systems);
+        let offered = one && refused.is_none();
+        if let (true, Some(why)) = (one, refused) {
+            host = format!("{host} ({})", ui.tr(why));
         }
         items.push(command(host, offered, GAct::Host));
         let all_favourite = chosen.iter().all(|game| game.favorite);

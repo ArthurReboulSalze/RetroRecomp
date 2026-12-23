@@ -59,7 +59,7 @@ NOT_INPUTS = (
     # The m68k-recomp-core author's permission for the Atari ST (13 Nov 2026): a document of the repository, embedded in no game.
     'licenses/m68k-recomp-core-atari-st-permission.md',
     # The notice of four rules of the CD-i's converter: embedded in no game.
-    'licenses/m68k-recomp-core-scc68070.md',
+    'licenses/m68k-recomp-core-scc68070.md', 'licenses/xdms.md',
     # The PlayStation's core in development (psxr_engine.py): no game embeds it yet.
     'licenses/psxrecomp.md',
     # tools/cdi_translate_selftest.py: the checking build of the CD-i's translated regions, never in a game.

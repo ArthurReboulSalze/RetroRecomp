@@ -559,10 +559,15 @@ IDENT_FLAGS = ('title_checked', 'unknown', 'skipped')
 # 6 (1.15.7): a zipped disc that holds its `.sbi` record is taken: only `.zip` is read again.
 # 7 (1.15.7): the romsets of Mitchell's board (Pang, Super Pang, Block Block, Dokaben, Capcom's quizzes) are taken: only `.zip` is
 #   read again.
-READING_REVISION = 7
+# 8 (1.15.7): a game on Amiga floppy disks (`.adf`, `.adz`, `.dms`, or a `.zip` or an `.m3u` of them) is the Amiga's, refused until now: only
+#   those are read again.
+READING_REVISION = 8
 # An older revision whose difference touches a few kinds of file only: {number: the suffixes read again}. The other readings stay
 # good, so a large library on a network drive is not read whole for it. A revision that is not here is dropped whole.
-READ_AGAIN_SINCE = {1: ('.bin', '.rom', '.m3u', '.zip', '.hdf'), 2: ('.m3u', '.zip', '.hdf'), 3: ('.zip', '.hdf'), 4: ('.zip', '.hdf'), 5: ('.zip',), 6: ('.zip',)}
+READ_AGAIN_SINCE = {1: ('.bin', '.rom', '.m3u', '.zip', '.hdf', '.adf', '.adz', '.dms'), 2: ('.m3u', '.zip', '.hdf', '.adf', '.adz', '.dms'),
+                    3: ('.m3u', '.zip', '.hdf', '.adf', '.adz', '.dms'), 4: ('.m3u', '.zip', '.hdf', '.adf', '.adz', '.dms'),
+                    5: ('.m3u', '.zip', '.adf', '.adz', '.dms'), 6: ('.m3u', '.zip', '.adf', '.adz', '.dms'),
+                    7: ('.m3u', '.zip', '.adf', '.adz', '.dms')}
 # Written by a converter that saved its version in place of this number: the readings it made are those of revision 1.
 READING_OF_VERSION = {'1.15.6': 1}
 # Why such a file gives no game may change without it: it names other files (a playlist's discs, a sheet's tracks), or a tool that

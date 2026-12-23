@@ -471,6 +471,19 @@
   {
    "release": "1.15.7",
    "machines": [
+    "a1200",
+    "amiga"
+   ],
+   "roles": [
+    "game",
+    "host"
+   ],
+   "why": "Games on floppy disks: the disk of df0 changes by itself, from the keyboard or the game menu, their loading is sped up, a save file held by another program is never written over; a wide AGA picture shows its last 10 pixels.",
+   "change": "docs/UPGRADES.md#commodore-amiga-500-and-1200-games-on-floppy-disks-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
     "sms",
     "gg",
     "sms/functions",

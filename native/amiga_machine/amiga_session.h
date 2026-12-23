@@ -34,6 +34,12 @@ enum { RR_AMIGA_JOY_UP = 1, RR_AMIGA_JOY_DOWN = 2, RR_AMIGA_JOY_LEFT = 4, RR_AMI
 
 typedef struct RrAmigaFile { const char *name; const uint8_t *data; uint32_t size; } RrAmigaFile;
 
+typedef struct RrAmigaDisk { const uint8_t *data; uint32_t size; } RrAmigaDisk;
+#define RR_AMIGA_MAX_DISKS 16
+#define RR_AMIGA_MAX_DISK_CUES 8
+/* A request for a disk: the address of the loop the game waits in, or (`picture`) the digest of its screen; the disk; whether fire answers. */
+typedef struct { int picture; uint64_t value; unsigned disk; int press; } RrAmigaDiskCue;
+
 typedef struct RrAmigaGame {
     const uint8_t *slave; uint32_t slave_size;
     const RrAmigaFile *files; unsigned file_count;     /* the install's data files, names relative to its data folder */
@@ -52,6 +58,16 @@ typedef struct RrAmigaGame {
      * (rr_amiga_session_save_put); the host writes them back at the match's clean end (rr_amiga_session_save_commit);
      * what the game saves stays in that memory, carried by the in-process snapshot (rr_amiga_snap_*). */
     int session;
+    /* A floppy game: its disks in their order, sectors in AmigaDOS order (80 to 84 cylinders, double density); none: a WHDLoad install.
+     * The machine then starts as the real one does: `kickstart` is its ROM (required), it boots from `start_disk`, in df0, and there is
+     * no slave and no resload call. `slave`, `files` and `custom` are not read. What the game writes on a disk goes to `save_dir`
+     * ("disk1.rrdisk", "disk2.rrdisk"..., amiga_disksave.h), never into these images, which must stay readable while the session lives. */
+    RrAmigaDisk disks[RR_AMIGA_MAX_DISKS]; unsigned disk_count;
+    /* The other disks go in by themselves when the game waits for one (amiga_disk_wait.h), unless `manual_disks`. `disk_cues`: how
+     * this game's requests look, found by the conversion. */
+    RrAmigaDiskCue disk_cues[RR_AMIGA_MAX_DISK_CUES]; unsigned disk_cue_count;
+    int manual_disks;
+    unsigned start_disk;                 /* the disk in df0 as the machine is switched on, from 0 */
 } RrAmigaGame;
 
 enum { RR_AMIGA_MODEL_A500 = 0, RR_AMIGA_MODEL_A1200 = 1 };
@@ -89,6 +105,29 @@ void rr_amiga_cpu_factor(RrAmigaSession *s, int factor);
 int rr_amiga_frame(RrAmigaSession *s);
 /* 1 when the install stopped because it ended itself normally (resload_Abort with TDREASON_OK), 0 for any other stop. */
 int rr_amiga_quit(const RrAmigaSession *s);
+/* The end of a run: what a floppy game wrote on its disk and is not in its save folder yet is written there. Nothing for an install. */
+void rr_amiga_finish(RrAmigaSession *s);
+/* How many times a save of a floppy game was refused because its file was held by another program when the game started (one at the start, one more
+ * for each save since): the file is never written over in that run, and the player is told. */
+unsigned rr_amiga_saves_refused(const RrAmigaSession *s);
+/* The disk in df0, between two frames: the one there goes out, `index` goes in two seconds later, as a hand does it. 0: done or under way;
+ * -1: no such disk, or a change is still under way. A quick state cannot be saved during the change. */
+int rr_amiga_insert_disk(RrAmigaSession *s, unsigned index);
+unsigned rr_amiga_disk_index(const RrAmigaSession *s);    /* the disk in the drive, or the one going in */
+int rr_amiga_disk_changing(const RrAmigaSession *s);      /* 1 while the drive is empty */
+unsigned rr_amiga_disk_count(const RrAmigaSession *s);    /* 0 for an install */
+/* Called now and then during a trial, which runs many frames inside one rr_amiga_frame: a window stays alive with it. */
+void rr_amiga_set_alive(RrAmigaSession *s, void (*alive)(void));
+/* A floppy game is loading and its picture stands still: a host may run the frames unpaced (nothing changes in the machine). And how many did. */
+int rr_amiga_loading(const RrAmigaSession *s);
+unsigned long long rr_amiga_loading_frames(const RrAmigaSession *s);
+/* The changes the session made by itself: their number, and the frame and the disk of change `n`, and whether it pressed fire. */
+unsigned rr_amiga_disk_auto_refused(const RrAmigaSession *s, int cued);      /* the trials that changed nothing: after a poll, after a cue */
+unsigned rr_amiga_disk_auto_change(const RrAmigaSession *s, unsigned n, uint64_t *frame, unsigned *index, int *press);
+/* The cylinder df0 is on with its motor running, -1 with the motor off or no disk: what tells a game that loads from one that waits. */
+int rr_amiga_drive_cylinder(const RrAmigaSession *s);
+/* A floppy game's disks as they are now: 1, the tracks that differ from the originals and the digest of every track; 0 for an install. */
+int rr_amiga_disk(const RrAmigaSession *s, unsigned *changed_tracks, uint64_t *digest);
 uint64_t rr_amiga_kickstart_native_count(const RrAmigaSession *s);
 const char *rr_amiga_error(const RrAmigaSession *s);
 

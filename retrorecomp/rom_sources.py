@@ -25,6 +25,10 @@ DISK_TAG = re.compile(r'\(\s*dis[kc]\s+(\d{1,2}|[a-z])(?:\s+of\s+(\d{1,2}))?\s*\
 # (`disk_set_by_folder`): its folder then names the game.
 BARE_DISK = re.compile(r'(?:dis[kc]|side)[\s_-]*(\d{1,2}|[a-z])(?:\s+of\s+(\d{1,2}))?', re.I)
 MAX_SET_DISKS = 10
+# A floppy numbered at the end of its name without brackets (« Game Disk 1 », « Game_Disk2 of 3 »), read only for a machine that can tell whether
+# such files are one game (`disk_set_unbracketed`): a series of disks that each hold their own programs is named the same way.
+UNBRACKETED_DISK = re.compile(r'(?<=[\s_.-])dis[kc][\s_.-]*(\d{1,2}|[a-h])(?:[\s_]*of[\s_]*(\d{1,2}))?$', re.I)
+UNBRACKETED = '\0'          # their dump flags: never mixed with bracketed ones
 # A CD's number as players and other dumpers also write it, for the kinds of CD only (a kind with `claims`: what the discs hold decides,
 # never the name alone): « (CD 2) », « (Disque 2) », « (Disco 2) », « (CD 2 of 3) », « (2 of 3) », or at the end of the name without
 # brackets (« Game - Disc 2 », « Game CD2 »).
@@ -47,6 +51,11 @@ class DiskSetKind:
     by_folder: bool = False     # files named by their number alone are a set too, under their folder's name
     # For suffixes several machines share (a CUE sheet, a CHD): given the files of a set, whether they are this machine's.
     claims: object = None
+    # The square brackets after the number describe each disk (TOSEC's « [bootable] »): only a dump code there tells another copy of the set.
+    described: bool = False
+    most: int = MAX_SET_DISKS   # the disks its player holds
+    # Given the files of a whole set numbered without brackets, whether they can only be one game; None: such names are no set.
+    unbracketed: object = None
 
 
 def disk_set_kinds() -> tuple:
@@ -58,7 +67,8 @@ def disk_set_kinds() -> tuple:
         declared = getattr(profile, 'disk_set', None)
         if declared:
             kinds.append(DiskSetKind(profile.id, tuple(declared[0]), declared[1], True, bool(getattr(profile, 'disk_set_by_folder', False)),
-                                     getattr(profile, 'disk_set_claims', None)))
+                                     getattr(profile, 'disk_set_claims', None), bool(getattr(profile, 'disk_set_described', False)),
+                                     getattr(profile, 'disk_set_most', MAX_SET_DISKS), getattr(profile, 'disk_set_unbracketed', None)))
     return tuple(kinds)
 
 
@@ -127,11 +137,12 @@ DISC_LABEL = re.compile(r'\([^)]*\b(?:Disc|Disk)\)', re.IGNORECASE)
 DUMP_CODE = re.compile(r'\[(?:(?:a|b|c|cr|f|h|m|o|p|t|tr|u|v)\d*(?:[ +-][^\]]*)?|T[+-][^\]]*)\]')
 
 
-def disk_tag(name, by_folder=False, disc=False):
+def disk_tag(name, by_folder=False, disc=False, described=False, most=MAX_SET_DISKS, unbracketed=False):
     """(prefix, dump flags, number, total) of a disk named as part of a set; `by_folder`: of one named by its number alone too.
     `disc`: of a CD (a kind with `claims`), named as Redump or TOSEC do: every group in parentheses after the number tells an edition
     apart (a region, a revision), so two editions are never one set; in square brackets only a dump code does; and « I » is a Roman
-    numeral, not a ninth disc."""
+    numeral, not a ninth disc. `described`: the brackets of such a floppy count the same way. `unbracketed`: a number at
+    the end of the name without brackets is one too, its flags being UNBRACKETED."""
     stem = Path(name).stem
     match = DISK_TAG.search(stem) or (BARE_DISK.fullmatch(stem) if by_folder else None)
     trailing = False
@@ -140,13 +151,16 @@ def disk_tag(name, by_folder=False, disc=False):
     elif disc and (match := DISC_TAG.search(stem) or TRAILING_DISC.search(stem)):
         value, of = next((match.group(i), match.group(i + 1)) for i in range(1, match.re.groups, 2) if match.group(i))
         trailing = match.re is TRAILING_DISC
+    elif unbracketed and (match := UNBRACKETED_DISK.search(stem)):
+        value, of = match.groups()
+        trailing = True
     else:
         return None
     if disc and value.casefold() == 'i':
         return None
     number = int(value) if value.isdigit() else ord(value.casefold()) - ord('a') + 1
     total = int(of) if of else None
-    if number < 1 or (total is not None and not number <= total <= MAX_SET_DISKS):
+    if number < 1 or (total is not None and not number <= total <= most):
         return None
     # "[a]" alternate dumps form their own set, never mixed with the originals.
     rest = stem[match.end():]
@@ -154,9 +168,16 @@ def disk_tag(name, by_folder=False, disc=False):
         flags = ''.join(' ' + group for group in re.findall(r'\[[^\]]*\]|\([^)]*\)', rest)
                         if group.startswith('(') and not DISC_LABEL.fullmatch(group) or DUMP_CODE.fullmatch(group))
     else:
-        flags = ''.join(re.findall(r'\[[^\]]*\]', rest))
+        flags = ''.join(group for group in re.findall(r'\[[^\]]*\]', rest) if not described or DUMP_CODE.fullmatch(group))
+    if match.re is UNBRACKETED_DISK:
+        flags = UNBRACKETED
     prefix = stem[:match.start()]
     return (prefix.rstrip(' -_.') if trailing else prefix.rstrip()), flags, number, total
+
+
+def tag_for(path, kind):
+    """`disk_tag` of a file of that kind."""
+    return disk_tag(Path(path).name, kind.by_folder, bool(kind.claims), kind.described, kind.most, kind.unbracketed is not None)
 
 
 def _normalized(path):
@@ -230,10 +251,10 @@ def _kept_by(playlist):
 LEFT_OUT = '# retrorecomp-left-out\t'      # a playlist the queue writes: the discs of the set its game will not hold
 
 
-def _claims(kind, files):
-    """The machine's answer; a disc its reader fails on (a damaged sheet) costs its set, never the import."""
+def _claims(kind, files, ask=None):
+    """The machine's answer (`ask`: to another question than `claims`); a disc its reader fails on (a damaged sheet) costs its set, never the import."""
     try:
-        return kind.claims(files)
+        return (ask or kind.claims)(files)
     except Exception:
         return False
 
@@ -293,6 +314,32 @@ def _one_per_disc(disks):
             or (os.path.normcase(str(Path(disk[4]).parent)), Path(disk[4]).stem.casefold()) not in sheets]
 
 
+def _complete_described(groups, membership):
+    """The sets of a machine whose dump codes sit on single disks (« (Disk 1 of 2)[cr X] » beside a plain « (Disk 2 of 2) »: only the first was
+    changed): a set with disks missing takes each from the other sets of its title, when one alone has it. Two sets that complete each
+    other become one."""
+    def missing(group):
+        numbers = {disk[2] for disk in group.values()}
+        return set(range(1, max((disk[3] or disk[2] for disk in group.values()), default=0) + 1)) - numbers
+
+    for key in list(groups):
+        if key not in groups or not missing(groups[key]):
+            continue
+        others = [other for other in groups if other != key and (other[:2], other[3]) == (key[:2], key[3])]
+        found = {}
+        for number in missing(groups[key]):
+            having = [(other, name, disk) for other in others for name, disk in groups[other].items() if disk[2] == number]
+            if len(having) != 1:
+                break
+            found[number] = having[0]
+        else:
+            groups[key].update({name: disk for _, name, disk in found.values()})
+            for other in {other for other, _, _ in found.values()}:
+                if missing(groups[other]) and set(groups[other]) <= set(groups[key]):      # wholly in this set: no game of its own
+                    del groups[other]
+                    membership.update({name: key for name, old in membership.items() if old == other})
+
+
 def disk_sets(paths, directory=None):
     """Queue each multi-disk set once, as an ordered playlist.
 
@@ -301,8 +348,8 @@ def disk_sets(paths, directory=None):
     disk_set_kinds) become one generated M3U under datas, in the machine's
     folder (or `directory` when given); nothing is written beside the ROMs.
     The other disks of an explicitly added one join it. A set that repeats a
-    disk number, disagrees on its size or exceeds ten disks is left as
-    separate files.
+    disk number, disagrees on its size or exceeds the disks its machine takes
+    (`DiskSetKind.most`, ten for most) is left as separate files.
     """
     paths = [Path(path) for path in paths]
     covered, refused = set(), set()
@@ -316,7 +363,7 @@ def disk_sets(paths, directory=None):
     suffixes = {suffix for kind in kinds for suffix in kind.suffixes}
     for path in paths:
         kind = disk_kind(path)
-        tag = disk_tag(path.name, kind.by_folder, bool(kind.claims)) if kind else None
+        tag = tag_for(path, kind) if kind else None
         if not tag or not path.is_file():
             continue
         name = _normalized(path)
@@ -334,13 +381,20 @@ def disk_sets(paths, directory=None):
             groups[key] = {}
             for sibling in [path, *folders[parent]]:
                 same = disk_kind(sibling)
-                other = disk_tag(sibling.name, bool(same and same.by_folder), bool(same and same.claims))
-                if (other and same and (DISC_GROUP if same.claims else same.profile) == key[3]
+                other = tag_for(sibling, same) if same else None
+                if (other and (DISC_GROUP if same.claims else same.profile) == key[3]
                         and (other[0].casefold(), other[1].casefold()) == key[1:3]
                         and _normalized(sibling) not in covered):
                     groups[key].setdefault(_normalized(sibling), (*other, sibling))
         membership[name] = key
         listed.add(name)
+    described = {kind.profile for kind in kinds if kind.described}
+    if any(key[3] in described for key in groups):
+        loose = {key: group for key, group in groups.items() if key[3] in described and key[2] != UNBRACKETED}
+        whole = set(loose)
+        _complete_described(loose, membership)
+        for key in whole - set(loose):
+            del groups[key]
     result, emitted, left = [], set(), set()
     grouped, incomplete, claimed = 0, [], []
     by_profile = {kind.profile: kind for kind in kinds}
@@ -362,12 +416,17 @@ def disk_sets(paths, directory=None):
         totals = {disk[3] for disk in disks if disk[3]}
         total = max(totals or numbers)
         kind = by_profile.get(key[3])
-        clash = len(set(numbers)) != len(numbers) or len(totals) > 1 or total > MAX_SET_DISKS
-        prefix, flags = disks[0][0], disks[0][1]
+        clash = len(set(numbers)) != len(numbers) or len(totals) > 1 or total > (kind.most if kind else MAX_SET_DISKS)
+        prefix, flags = disks[0][0], disks[0][1].replace(UNBRACKETED, '')
         name = (prefix + flags).strip()
         missing = sorted(set(range(1, total + 1)) - set(numbers))
         title = name or (kind is not None and kind.by_folder and files[0].parent.name) or 'Disks'
         left_out = ()
+        if key[2] == UNBRACKETED and (clash or missing or len(files) < 2
+                                      or not all(disk[3] for disk in disks) and not _claims(kind, files, kind.unbracketed)):
+            left.add(key)                 # each file stays where it was in the queue
+            result.append(path)
+            continue
         if kind is None:
             # Numbered CDs: the first machine whose content check takes them (the CD-i, the PlayStation). A lone disc with nothing
             # missing is queued as it is, whatever it holds; a set a playlist of the player already showed to be another machine's is

@@ -152,6 +152,9 @@ FORMATS: dict[str, Format] = {
 }
 
 
+# The Amiga reads a game of one floppy disk (its profile lists these); a playlist of them is refused by the profile or here.
+AMIGA_DISKS = ('.adf', '.adz', '.dms')
+
 # Names that are another machine's format under another name, read by that machine's own reader: `.swc` is the Super Wild Card's, the
 # same 512-byte copier header as a `.smc`. Said here and not on the profile, whose file several machines share (a stamp).
 ALIASES = {'.swc': 'snes'}
@@ -242,6 +245,12 @@ class FormatRouter:
                 raise ConsoleMismatchError(f'Detected {profile.name}; choose Automatic or {profile.name}.', profile.id)
             return profile
         if suffix == '.zip':
+            # A ZIP holding only Amiga floppy disks (and texts) is the Amiga's: said before the machines that read other ZIPs.
+            from .systems import get_profile
+            amiga = get_profile('a1200' if selected_system == 'a1200' else 'amiga')
+            found = amiga.identify_path(path, suffix, selected_system) if amiga.available() else None
+            if found is not None:
+                return found
             # A ZIP holding one NEO container is a Neo Geo cartridge (the machine's own test of names does not see it).
             from .neogeo_homebrew import holds_neo
             if holds_neo(path):
@@ -270,7 +279,13 @@ class FormatRouter:
             return claimed.identify_playlist(path, selected_system)
         first = members[0]
         suffix = first.suffix.casefold()
-        key = unread_key(first, suffix, selected_system)
+        if suffix in ('.zip', '.gz', *AMIGA_DISKS):       # packed Amiga disks, whose names do not say the machine; a ZIP may hold a disc
+            from .systems import get_profile
+            amiga = get_profile('a1200' if selected_system == 'a1200' else 'amiga')
+            found = amiga.identify_playlist(path, selected_system) if amiga.available() else None
+            if found is not None:
+                return found
+        key = unread_key(first, suffix, selected_system) or ('fmt_amiga_disk' if suffix in AMIGA_DISKS else None)
         if key is not None and suffix not in ('.dsk', '.di1', '.di2'):
             raise UnreadFormatError(key)
         if suffix not in DISC_SUFFIXES:

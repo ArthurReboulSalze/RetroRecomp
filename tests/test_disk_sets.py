@@ -221,7 +221,8 @@ class EachMachinesGroupingTests(unittest.TestCase):
         self.never_grouped('.st', '.msa', '.stx', '.ipf')
 
     def test_amiga(self):
-        self.never_grouped('.lha', '.adf')
+        self.never_grouped('.lha')
+        self.keeps_todays_groupings('.adf', '.adz', '.dms')
 
     def test_amstrad_cpc(self):
         self.never_grouped('.dsk', fill=b'MV - CPCEMU Disk-File\r\nDisk-Info\r\n' + bytes(256))

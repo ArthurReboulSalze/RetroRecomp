@@ -66,6 +66,7 @@ STRINGS = {
     'mp_host_game': ('Host a multiplayer game…', 'Héberger une partie multijoueur…'),
     'mp_host_this': ('Host this game…', 'Héberger ce jeu…'),
     'mp_not_offered': ('not yet for this system', 'pas encore pour ce système'),
+    'mp_not_offered_game': ('not yet for this game', 'pas encore pour ce jeu'),
     'mp_name': ('Your name', 'Ton nom'),
     'mp_open_room': ('Open the room', 'Ouvrir le salon'),
     'mp_visible': ('Visible', 'Visible'),

@@ -493,6 +493,32 @@ def _lha(members: list) -> bytes:
     return bytes(out)
 
 
+def _amiga_floppy(game, report: dict, record: dict, resources: dict, directory: Path) -> Path | None:
+    """The game's floppy disks: one as a plain image, several in a ZIP of them. The game's identity is its sectors', so plain images give it back
+    whatever files the player had; disks a playlist put in an order their names do not say are numbered here."""
+    from . import amiga_floppy
+    disks = record['disks']
+    images = [resources.get(300 + n) for n in range(len(disks))]
+    if any(image is None or _digest(image) != disk['sha256'] for image, disk in zip(images, disks)):
+        return None
+    rom = report.get('rom') or {}
+    target = directory / (Path(str(rom.get('name') or _stem(game, report)).replace('\\', '/')).stem + ('.adf' if len(disks) == 1 else '.zip'))
+    names = [Path(disk['name']).stem + '.adf' for disk in disks]
+    for members in ([names[0]],) if len(disks) == 1 else (names, [f'(Disk {n} of {len(disks)}) {name}' for n, name in enumerate(names, 1)]):
+        if len(disks) == 1:
+            target.write_bytes(images[0])
+        else:
+            with zipfile.ZipFile(target, 'w', zipfile.ZIP_DEFLATED) as bundle:
+                for name, image in zip(members, images):       # a fixed date: the same game gives the same file
+                    bundle.writestr(zipfile.ZipInfo(name), image, zipfile.ZIP_DEFLATED)
+        try:
+            if amiga_floppy.read_floppy(target).sha256 == game.identity:
+                return target
+        except (ValueError, RuntimeError):
+            pass
+    return None
+
+
 def _amiga_files(game, report: dict, directory: Path) -> Path | None:
     from . import amiga_whdload
     rom, record = report.get('rom') or {}, report.get('recovery')
@@ -501,6 +527,8 @@ def _amiga_files(game, report: dict, directory: Path) -> Path | None:
     if not isinstance(record, dict):
         raise CannotGiveBack('rom_export_old')      # an older export: nothing proves its files
     _, resources = _program(Path(game.executable))
+    if record.get('disks'):
+        return _amiga_floppy(game, report, record, resources, directory)
     slave_name, slave_sha = record['slave']
     names = [name for name, _ in record['files']]
     found = [resources.get(301 + n) for n in range(len(names))]

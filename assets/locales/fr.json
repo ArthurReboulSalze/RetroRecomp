@@ -785,6 +785,9 @@
     "2 players: game menu | pad 2: mouse port": "2 joueurs : menu du jeu | manette 2 : port souris",
     "Acts as": "Sert de",
     "Auto (last used)": "Auto (dernier utilisé)",
+    "Auto disk change; if not, Ctrl+Alt+Page Down": "Le disque change seul, sinon Ctrl+Alt+Page bas",
+    "Ctrl+Alt+Page Down  Next disk": "Ctrl+Alt+Page bas  Disquette suivante",
+    "Disk %u of %u in drive df0": "Disquette %u sur %u dans le lecteur df0",
     "Forward": "Avance",
     "Mouse port": "Port souris",
     "Mouse port: mouse": "Port souris : souris",
@@ -792,6 +795,7 @@
     "Normal (this game)": "Normale (ce jeu)",
     "Pad 2": "Manette 2",
     "Reverse": "Retour",
+    "Save file in use elsewhere: nothing is saved": "Sauvegarde occupée : rien ne sera enregistré",
     "Yellow": "Jaune"
   },
   "runtime:atarist": {

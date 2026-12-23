@@ -799,6 +799,8 @@ SHARED_INPUTS = {
     # is listed here, not under every console (that would move every host stamp).
     ('amiga', 'a1200'): (
         'native/amiga_machine/CMakeLists.txt',
+        'native/amiga_machine/amiga_disk_wait.h',
+        'native/amiga_machine/amiga_disksave.h',
         'native/amiga_machine/amiga_player.c',
         'native/amiga_machine/amiga_savefile.h',
         'native/amiga_machine/amiga_session.cpp',
@@ -816,6 +818,9 @@ SHARED_INPUTS = {
         'retrorecomp.amiga_translate',
         'retrorecomp.amiga_conversion',
         'retrorecomp.a1200_knowledge',
+        'retrorecomp.amiga_disk',
+        'retrorecomp.amiga_dms',
+        'retrorecomp.amiga_floppy',
         'retrorecomp.amiga_kickstart',
         'retrorecomp.amiga_knowledge',
         'retrorecomp.amiga_hdf',
