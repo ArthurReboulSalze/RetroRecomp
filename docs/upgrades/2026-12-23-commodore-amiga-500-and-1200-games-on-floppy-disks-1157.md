@@ -3,18 +3,20 @@
 Contributed by Lorenzo Castelletta.
 
 A game on floppy disks (`.adf`, `.adz`, `.dms`) converts, with the player's own Kickstart ([AMIGA.md](AMIGA.md#2d-games-on-floppy-disks)): 1.3 for the Amiga 500; 3.1 for
-the Amiga 1200, chosen when the name says « (AGA) » or the game sits in an Amiga 1200 folder. Before, only WHDLoad installs did.
+the Amiga 1200, chosen when the name says « (AGA) », when the disks sit in an Amiga 1200 or CD32 folder, or by hand. Before, only WHDLoad installs did.
 
 - **Several disks, one executable.** Loose files of one folder, a `.zip` or an `.m3u` of the disks of a game (up to 16) give one row and one game.
-  The game is its disks' sectors: from ADF, ADZ or DMS it is the same game, with the same saves.
+  The game is its disks' sectors: from ADF, ADZ or DMS it is the same game, with the same saves. « Game Disk 1 » without brackets works too, when only disk 1 starts and no number is missing.
 - **The disk changes by itself.** On an « insert disk » screen there is nothing to do but wait a few seconds; a notice at the start of the game says so.
   Ctrl+Alt+Page Down still puts the next disk in by hand.
 - **Loading is sped up by itself**: while the drive reads and the picture stands still, the game runs as fast as the PC can, then at its normal
   speed again.
 - **Saves.** What a game writes on a disk is kept beside its other saves; the disk images are never changed.
+  A save file that another program holds when the game starts is never written over: the game says that nothing is saved.
+- **No multiplayer yet** for these games: the converter greys the entry and says so.
 - **ADZ and DMS are supported, not guaranteed to work in every case**: they were tried on files made from ADF disks, none from a
   player's collection. If you keep games in these formats, try them, and send « Report this problem » with the file's name and format when one fails.
-- `.ipf` images are still refused.
+- `.ipf` images are still refused. Every refusal says its reason in the eight languages.
 - **The last pixels of a wide AGA picture are drawn**, WHDLoad installs included: Pinball Illusions' table lost its last 10 pixels
   ([AMIGA.md](AMIGA.md)). Amiga 500 pictures do not change.
 

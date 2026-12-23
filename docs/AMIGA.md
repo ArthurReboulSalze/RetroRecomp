@@ -166,14 +166,15 @@ Counted on 3 December 2026 in the amiga500 folder of the maintainer's library (h
 
 A game given as the images of its disks starts as on the machine: the player's Kickstart (1.3 is tried first, then 1.2, then the 3.1 of
 the A500/A600; Options, Commodore Amiga) is the ROM, its disk is in df0, and the Amiga 500 has 512 KiB of chip RAM and 512 KiB of slow
-RAM. A game whose file name says « (AGA) », or that sits in an Amiga 1200 folder, runs on the Amiga 1200 (68EC020, AGA, 2 MiB of chip RAM) with
+RAM. A game whose file name says « (AGA) », whose disks sit in an Amiga 1200 or CD32 folder, or that the player gives to the Amiga 1200 by hand, runs on the Amiga 1200 (68EC020, AGA, 2 MiB of chip RAM) with
 the player's Kickstart 3.1: the A1200's own (40.068) first, else the A500/A600's (40.063), which knows AGA too. No WHDLoad slave and no resload call are involved. The machine reads the disk at the drive's own speed, so the
 validation routes are longer (9,000 frames at least; 12,000 for a game of several disks); the player waits less, see « Loading is sped up ».
 
-- **Several disks make one game, and one executable.** They come as loose files of one folder named with their numbers (« (Disk 1 of 2) »),
+- **Several disks make one game, and one executable.** They come as loose files of one folder named with their numbers (« (Disk 1 of 2) »; « Game Disk 1 » without brackets too, when only disk 1 starts and no number is missing,
+  so that a series of magazine or public domain disks is never taken for one game),
   as a `.zip` that holds only disk images (texts and pictures beside them are ignored; a `.md` is a Mega Drive cartridge), or as an `.m3u`. The game is its
   disks' sectors: the same disks give the same game, with the same saves, whichever way they came, ADF, ADZ or DMS. Up to 16 disks. A disk
-  given twice is refused. A dump code on one disk only (« (Disk 1 of 2)[cr X] » beside a plain disk 2) does not split a set.
+  given twice is refused, blank disks apart (a game may come with two to save on). A dump code on one disk only (« (Disk 1 of 2)[cr X] » beside a plain disk 2) does not split a set.
 - **The disk the machine starts with** is disk 1, or the one its name marks « [bootable] » when disk 1 is the story or the intro.
 - **When the game asks for another disk, do nothing: wait.** The « insert disk » screen is the game's own; after a few seconds the right disk goes in,
   the window says « Disk 2 of 3 in drive df0 » and the game goes on, without a key or a click. A notice says so when a game of several disks
@@ -202,14 +203,15 @@ validation routes are longer (9,000 frames at least; 12,000 for a game of severa
   that is cut or has no valid boot block.
 - **Saves.** What the game writes on a disk is kept in the game's save folder, one file for each disk (`disk1.rrdisk`, `disk2.rrdisk`...): the
   changed tracks only, with the digest of the original disk's sectors and a checksum. An AmigaDOS track is kept as its sectors, so a save does not
-  depend on how vAmiga lays a track out; only a track the game formats its own way is kept as the drive held it (`amiga_disksave.h`). The player's images are never changed. A damaged file is set aside (`.damaged`) and the game starts from its
-  original disk.
+  depend on how vAmiga lays a track out; only a track the game formats its own way is kept as the drive held it (`amiga_disksave.h`). The player's images are never changed. A damaged file is set aside (`.damaged`, `.damaged2`...) and the game starts from its
+  original disk. A file that another program holds (a backup, an antivirus) is tried for two seconds; still held, the game starts from its original disk, writes nothing over
+  the file during that run and says so on the screen, at the start and at each save.
 - **Quick states** hold the disk in the drive: loading one puts that disk back, as it was then; the other disks keep what they hold now. None is
   saved during the two seconds of a change.
 - **ADZ and DMS are supported, not guaranteed to work in every case**, alone or in a `.zip` or an `.m3u`: the files tried so far
   were made from ADF disks, none came from a player's collection. If you own one, please use it with Retro-Recomp, and report a file that does not work with « Report this
   problem », giving its name and its format: that is how their support gets better.
-- **Not yet:** multiplayer and shared paths for these games. A dump of a protected original may stop where the game checks its protection:
+- **Not yet:** multiplayer and shared paths for these games. The report says so (`multiplayer`), so the converter greys « Host a multiplayer game » for them. A dump of a protected original may stop where the game checks its protection:
   an ADF holds sectors only.
 
 ## 3. The five measures

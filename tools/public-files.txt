@@ -338,6 +338,7 @@ licenses/vamiga.md
 licenses/virtualc64.md
 licenses/x68000-machine.md
 licenses/xbr.md
+licenses/xdms.md
 licenses/z80-recomp-core.md
 licenses/zlib-ng.md
 licenses/zlib.md
