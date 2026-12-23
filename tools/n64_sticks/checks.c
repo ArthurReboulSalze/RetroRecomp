@@ -10,6 +10,7 @@
  *   - Y and B, the former C-Up and C-Down, press nothing now; the four Stick rows show "Left stick" on the gamepad page;
  *   - the machine declares the 16:9 screen format (widescreen) and one stick;
  *   - the « CPU speed » row of F2 cycles Normal, x2, x4, is kept in cpu.cfg, reads a damaged file as Normal, and a session sets the host's.
+ *   - a save that another program holds (n64_player.c saves_hold) is told to the player, once for each save not kept.
  * No ROM, no visible window, no sound device; a few seconds of run time. Original RetroRecomp code: MIT. */
 #define SDL_MAIN_HANDLED
 #include <SDL.h>
@@ -20,6 +21,7 @@
 #include <string.h>
 #include "n64_machine/n64_session.h"
 #include "platform_io.h"
+#include "save_read.h"
 
 static int failures;
 #define CHECK(condition) do { if (!(condition)) { fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #condition); ++failures; } } while (0)
@@ -51,6 +53,7 @@ static void gfx_changes_due(uint64_t frame) { (void)frame; }
 static int state_save(const char *slot) { (void)slot; return 1; }
 static int state_load(const char *slot) { (void)slot; return 1; }
 static bool saves_allowed = true;
+static RrSaveHold saves_hold;
 static bool saves_commit(void) { return false; }
 
 /* ---- the stub session: what the adapter calls ---- */
@@ -109,8 +112,19 @@ static const Step steps[] = {
 };
 static unsigned step, step_frame;
 
+/* The notice is given in the frame that follows the count (n64_run_frame), before the game's own frame. */
+static void held_save_checks(void) {
+    const char *text = rr_tr("Save file in use elsewhere: nothing is saved");
+    const bool told = !strcmp(rrhk_ui()->status, text);
+    if (frame_number == 4) { CHECK(!told); saves_hold.refused = 1; }
+    if (frame_number == 5) { CHECK(told); rrhk_ui()->status[0] = 0; }
+    if (frame_number == 6) { CHECK(!told); saves_hold.refused = 2; }
+    if (frame_number == 7) CHECK(told);
+}
+
 static bool player_frame(void) {
     ++frame_number;
+    held_save_checks();
     if (step >= sizeof steps / sizeof steps[0]) { quit_requested = true; return true; }
     const Step *s = &steps[step];
     if (step_frame == 0) {

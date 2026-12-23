@@ -848,6 +848,9 @@
     "Save file in use elsewhere: nothing is saved": "Save file in use elsewhere: nothing is saved",
     "Sprite flicker reduction: %s": "减少精灵闪烁: %s"
   },
+  "runtime:n64": {
+    "Save file in use elsewhere: nothing is saved": "Save file in use elsewhere: nothing is saved"
+  },
   "runtime:psx": {
     "Automatic disc change: %s": "自动换盘：%s",
     "Disc %d/%d (automatic)": "光盘 %d/%d（自动）",

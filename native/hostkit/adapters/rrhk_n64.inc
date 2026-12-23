@@ -12,6 +12,8 @@
 #include "hostkit/hostkit_session.h"
 #include "retro_keyboard.h"
 #include "retro_menu.h"
+#include "runtime_i18n.h"
+#include "hostkit/words/n64.inc"   /* its own game-menu words (rr_words_add) */
 
 /* The pad word's bits are the session's (RR_N64_PAD_*). The Stick actions are host-side (bit 0): the adapter reads their keys and
  * buttons itself and turns them into the stick (the pad word has sixteen bits and the console's fourteen buttons use them). */
@@ -274,8 +276,14 @@ static size_t n64_session_options(char *out, size_t capacity) {
     return n > 0 && (size_t)n < capacity ? (size_t)n : 0;
 }
 
+/* The notice of a save that another program holds. It asks the computers' adapter whether the game has a window: here it always has, a
+ * headless run never comes through the kit. */
+static const struct { bool windowed; } ca = {true};
+#include "hostkit/adapters/rrhk_save_held.inc"
+
 static bool n64_run_frame(uint16_t p1, uint16_t p2) {
     const uint64_t frame = frame_number;
+    rrc_save_held_notice(saves_hold.refused, false);                 /* false: a state holds none of the save file */
     gfx_changes_due(rr_n64_frame_index(session));
     if (event_count) scripted_inputs(rr_n64_frame_index(session));   /* a test run replays its script */
     else for (int p = 0; p < 4; ++p) {
@@ -377,6 +385,7 @@ const RrhkMachine *rrhk_adapter(void) {
     if (!machine.actions) {
         machine = (RrhkMachine){
             .ini_section = L"Nintendo64", .console_name = "Nintendo 64",
+            .words = RR_WORDS_N64_ROWS, .word_count = RR_WORDS_N64_COUNT,
             .table_players = 4, .players = n64_players,
             .actions = n64_actions, .action_count = N_ACTIONS,
             .up = N_UP, .down = N_DOWN, .left = N_LEFT, .right = N_RIGHT, .start = N_START,

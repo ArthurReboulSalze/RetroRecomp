@@ -643,6 +643,7 @@ native/hostkit/words/cdi.inc
 native/hostkit/words/coleco.inc
 native/hostkit/words/cpc.inc
 native/hostkit/words/msx.inc
+native/hostkit/words/n64.inc
 native/hostkit/words/psx.inc
 native/hostkit/words/x68k.inc
 native/icon.c
@@ -2277,6 +2278,7 @@ tests/test_msx_native.py
 tests/test_msx_reference.py
 tests/test_msx_rom.py
 tests/test_musashi_fixes.py
+tests/test_n64_held_saves.py
 tests/test_n64_native.py
 tests/test_n64_profile.py
 tests/test_n64_sticks.py
