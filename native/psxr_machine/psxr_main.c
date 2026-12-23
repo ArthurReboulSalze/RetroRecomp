@@ -290,7 +290,7 @@ static bool post_key(SDL_Scancode key, bool down) {
     return true;
 }
 static void input_check(bool pressed) {
-    enum { MODE_FRAMES = 900 };         /* the engine changes a pad's mode when the game next reads its pads, which a start may take a while to do */
+    enum { MODE_FRAMES = 3600 };         /* the engine changes a pad's mode when the game next reads its pads, which a start may take a while to do */
     static unsigned taken_before;
     static int mode_before, waited;
     static bool posted;

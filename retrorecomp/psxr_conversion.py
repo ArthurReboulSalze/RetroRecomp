@@ -519,7 +519,7 @@ def input_check(executable: Path, folder: Path) -> dict:
     reads, and Analog's change that pad's mode (psxr_main.c, --input-check). The routes cannot see that: a script gives them the pad's word. A key
     whose place on this keyboard is not known is skipped and counted. The report's `input_check`."""
     folder.mkdir(parents=True, exist_ok=True)
-    done, said = hidden_game(executable, folder, '--input-check', 'keys.txt', 2 * CONTROLS + 1900, 240)          # it ends itself; two waits of 900 frames for Analog
+    done, said = hidden_game(executable, folder, '--input-check', 'keys.txt', 2 * CONTROLS + 7300, 300)          # it ends itself; at most two waits of 3,600 frames for Analog
     try:
         rows = [json.loads(line) for line in said.splitlines()]
         wrong = [f'player {row["player"]} {row["action"]}' for row in rows if not row['ok']]

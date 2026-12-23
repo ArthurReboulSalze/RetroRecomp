@@ -27,7 +27,7 @@ int SDL_main(int argc, char *argv[]) {
     wchar_t own[1024];
     if (!rr_psxr_module(NULL, own, 1024)) return 8;             /* dropped by the linker once: psxr_main.c, module_kept */
     rr_psxr_vblank(end_of_frame);
-    for (int frame = 0; frame < 4000; ++frame) vblank();        /* psxr_main.c ends the process at the last frame of a check */
+    for (int frame = 0; frame < 8000; ++frame) vblank();        /* psxr_main.c ends the process at the last frame of a check */
     return 9;
 }
 void gpu_set_vblank_callback(gpu_vblank_cb callback) { vblank = callback; }
