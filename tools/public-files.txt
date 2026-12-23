@@ -94,6 +94,7 @@ arm64/phone/app/stubs/android/os/Bundle.java
 arm64/phone/build_app.sh
 arm64/phone/convert_there.sh
 arm64/phone/device/arrete.sh
+arm64/phone/device/change.sh
 arm64/phone/device/convertit.sh
 arm64/phone/device/cout.sh
 arm64/phone/device/dans-racine.sh
@@ -119,7 +120,9 @@ arm64/phone/phone.sh
 arm64/phone/prepare.sh
 arm64/phone/prises.c
 arm64/phone/source.sh
+arm64/phone/source_tar.sh
 arm64/phone/tests/arm_filter.sh
+arm64/phone/tests/change.sh
 arm64/phone/tests/pad_trace.py
 arm64/phone/tests/pad_window.py
 arm64/phone/tests/pad_window.sh
@@ -130,6 +133,7 @@ arm64/phone/tests/touch_pad.py
 arm64/phone/tests/touch_pad.sh
 arm64/phone/tests/touch_screen.py
 arm64/phone/tests/touch_window.py
+arm64/phone/tests/update.sh
 arm64/phone/tests/virtual_pad.py
 arm64/phone/tests/xwd.py
 arm64/phone/trial.py
