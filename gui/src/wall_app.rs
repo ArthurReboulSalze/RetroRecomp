@@ -458,8 +458,9 @@ impl App {
             let info = info.cloned().unwrap_or(Json::Null);
             // Two rows for two intents: host this game at once (greyed, with why, on a console that has no multiplayer), and the
             // Multiplayer page, where one joins, looks at the online games or hosts (this game waits there for who hosts)
-            let offered = ui.systems.get(&game.system).is_some_and(|system| system.session);
-            let host = if offered { ui.tr("mp_host_this") } else { format!("{} ({})", ui.tr("mp_host_this"), ui.tr("mp_not_offered")) };
+            let refused = game.not_hosted(&ui.systems);
+            let offered = refused.is_none();
+            let host = refused.map_or_else(|| ui.tr("mp_host_this"), |why| format!("{} ({})", ui.tr("mp_host_this"), ui.tr(why)));
             let play = vec![row(ui.tr("play"), true, WAct::Play),
                             row(host, offered, WAct::Host(key.clone())),
                             row(ui.tr(if game.favorite { "favorite_remove" } else { "favorite_add" }), true, WAct::Favorite(vec![key.clone()], !game.favorite))];

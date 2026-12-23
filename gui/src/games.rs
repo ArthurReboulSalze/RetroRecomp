@@ -47,6 +47,8 @@ pub struct Game {
     pub rebuilt: bool,
     /// Hardware its report says the game needs and is not emulated (`missing_<id>` in the strings).
     pub missing_hardware: Vec<String>,
+    /// Its machine plays matches over the network, and this game does not.
+    pub no_session: bool,
     pub target: String,
     /// When its executable last changed (ns): the front-end's « newest export first ».
     pub modified: i64,
@@ -70,6 +72,7 @@ impl Game {
             level: text("level"), version: text("version"), compatible: text("compatible"), hints: value.get("hints").num().max(0.0) as u64,
             status: text("status"), favorite: value.get("favorite").bool(), gun: value.get("gun").bool(), reportless: value.get("reportless").bool(),
             missing_hardware: value.get("missing_hardware").arr().iter().map(|id| id.str().to_string()).collect(),
+            no_session: value.get("no_session").bool(),
             rebuilt: value.get("rebuilt").bool(), target: text("target"), modified: value.get("modified").num() as i64, base_key: value.get("base_key").opt_str().map(str::to_string),
         }
     }
@@ -84,6 +87,14 @@ impl Game {
 
     pub fn attention(&self) -> bool {
         ATTENTION.contains(&self.status.as_str()) || self.reportless && CALM.contains(&self.status.as_str())
+    }
+
+    /// Why no room is hosted with this game, as a string's key; None when one can be.
+    pub fn not_hosted(&self, systems: &HashMap<String, System>) -> Option<&'static str> {
+        if !systems.get(&self.system).is_some_and(|system| system.session) {
+            return Some("mp_not_offered");
+        }
+        self.no_session.then_some("mp_not_offered_game")
     }
 
     /// Its scan level as lit stars (compiled_games.LEVEL_STARS): 0 while unknown.

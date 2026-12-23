@@ -1407,6 +1407,8 @@ def _convert_once(path, *, title=None, output=None, cover=None, use_cover=True, 
             'display': {'shown': 'the display window the game opens (union of DIWSTRT/DIWSTOP)', 'window': list(view) if view else None,
                         'unit': 'picture columns (hires) and lines; the standard window when none was opened',
                         'measured_on': [name for name, _, _ in routes]},
+            # A match starts every seat from the install's own files (amiga_session.cpp, open_floppy refuses it for a disk).
+            **({'multiplayer': {'session': False, 'reason': 'a game on floppy disks has no multiplayer match yet'}} if floppy else {}),
             'input_players': 2, 'peripheral': {'joystick_ports': 2, 'mouse': 'port 1, captured on a click',
                                                'port1': 'the mouse or the second joystick: the device used last holds the port (Mouse port on player 2\'s pad page)',
                                                'keyboard': 'guest keyboard (Ctrl+Alt+K for full typing)'},

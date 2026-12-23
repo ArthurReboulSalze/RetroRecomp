@@ -114,6 +114,8 @@ def game_record(game, shared=frozenset(), guns=frozenset(), shown=None) -> dict:
         record['tag'] = tag                    # the automatic difference at the end of `title` (« (4P) »): kept when the title is cut
     if game.missing_hardware:
         record['missing_hardware'] = game.missing_hardware
+    if game.no_session:
+        record['no_session'] = True
     if game.key in guns:
         record['gun'] = True
     if game.system in shared:

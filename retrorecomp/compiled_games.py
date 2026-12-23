@@ -18,6 +18,7 @@ from .paths import data_directory, games_root, preferred_games_root, feedback_se
 from .systems import available_profiles, get_profile
 PROFILES = available_profiles()
 from .library import atomic_json
+from .export_identity import no_session
 from . import game_titles
 from .report_folders import MAX_REPORT, read_bounded
 from .report_schema import OTHER_ROLES
@@ -86,6 +87,8 @@ class Game:
     rebuilt: bool = False
     # Hardware the report says the game needs and is not emulated (its `missing_hardware`). Written only when it names some.
     missing_hardware: list | None = None
+    # Its report says it plays no match though its machine does (export_identity.no_session). Written only when True.
+    no_session: bool = False
 
     @property
     def key(self):
@@ -137,7 +140,7 @@ class Inventory:
                     if (SHA.fullmatch(game.identity) and Path(game.executable).is_absolute()
                             and game.status in STATUSES and type(game.hints) is int and game.hints >= 0
                             and type(game.favorite) is bool and type(game.custom_settings) is bool
-                            and type(game.rebuilt) is bool
+                            and type(game.rebuilt) is bool and type(game.no_session) is bool
                             and all(isinstance(getattr(game,key),str) for key in
                                     ('title','report','version','target','source','digest','level','compatible'))):
                         if previous is not None:
@@ -161,7 +164,7 @@ class Inventory:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             atomic_json(self.path, {'schema': 1, 'base': str(self.base), 'roots': self.roots,
                 'games': [{key: value for key, value in asdict(game).items()
-                           if key not in ('custom_settings', 'rebuilt', 'missing_hardware') or value}
+                           if key not in ('custom_settings', 'rebuilt', 'missing_hardware', 'no_session') or value}
                           for game in self.games.values()]})
 
     def snapshot(self):
@@ -362,7 +365,7 @@ def game_from_report(path, folder=None, *, source=''):
                 source or str(data.get('source_rom','')),
                 status='fallback' if fallback else 'chip' if chip else 'no_hints', tested_fallback=fallback, tested_chip=chip,
                 level='' if data.get('rebuilt') else report_level(data), rebuilt=bool(data.get('rebuilt')),
-                missing_hardware=report_missing_hardware(data))
+                missing_hardware=report_missing_hardware(data), no_session=bool(no_session(data)))
 
 
 def report_missing_hardware(data) -> list | None:
@@ -520,7 +523,7 @@ def _refresh(game, preferences=None, *, verify_binary=False):
     if report:
         # A rebuilt report measured nothing: its level stays unknown, never « standard ».
         game.level = '' if report.get('rebuilt') else report_level(report)
-        game.missing_hardware = report_missing_hardware(report)
+        game.missing_hardware, game.no_session = report_missing_hardware(report), bool(no_session(report))
         if not report.get('rebuilt'):
             game.tested_fallback, game.tested_chip = report_fallbacks(report)
     receipt = report.get('export_receipt', {})

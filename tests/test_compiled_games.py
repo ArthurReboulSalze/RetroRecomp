@@ -57,6 +57,7 @@ class CompiledGamesTests(TestCase):
         from types import SimpleNamespace
         from retrorecomp.i18n import STRINGS
         from retrorecomp.queue_import import prepare_item
+        from retrorecomp.ui_bridge_games import game_record
         game = game_from_report(self.report)
         self.assertIsNone(game.missing_hardware)
         self.inventory.remember(game)
@@ -69,6 +70,14 @@ class CompiledGamesTests(TestCase):
         self.inventory.remember(game)
         self.inventory.save()
         self.assertEqual(Inventory(self.inventory.path).snapshot()[0].missing_hardware, ['digital_video'])
+        self.assertFalse(game.no_session)                           # a game that plays no match though its machine does: the same
+        self.assertNotIn('no_session', self.inventory.path.read_text(encoding='utf8') + str(game_record(game)))
+        self.data['multiplayer'] = {'session': False, 'reason': 'authored'}
+        self.report.write_text(json.dumps(self.data), encoding='utf8')
+        self.inventory.remember(game_from_report(self.report))
+        self.inventory.save()
+        self.assertTrue(Inventory(self.inventory.path).snapshot()[0].no_session)
+        self.assertTrue(game_record(self.inventory.snapshot()[0])['no_session'])
         item = SimpleNamespace(system='sms', key='example', sha256=self.identity, video_hint='ntsc', skipped=False, unknown=False, error=None)
         with patch('retrorecomp.queue_import.system_output', return_value=self.console):
             result = prepare_item(item, False, self.root)['result']

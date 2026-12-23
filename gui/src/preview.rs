@@ -912,7 +912,7 @@ fn games(ui: &mut Ui, root: &std::path::Path) {
         key: format!("/export/{index}"), executable: format!("/home/player/Export/{system}/{title}/{title}"), system: system.into(),
         identity: format!("{index:064}"), title: title.into(), real_title: title.into(), renamed: false, tag: String::new(), level: level.into(), version: "1.14.2".into(),
         compatible: if index == 2 { "1.15.0".into() } else { String::new() }, hints, status: status.into(), favorite,
-        gun: false, reportless: index == 3, rebuilt: false, missing_hardware: Vec::new(), target: "Linux".into(), modified: index as i64, base_key: Some(format!("{system}:{index}")),
+        gun: false, reportless: index == 3, rebuilt: false, missing_hardware: Vec::new(), no_session: false, target: "Linux".into(), modified: index as i64, base_key: Some(format!("{system}:{index}")),
     }).collect();
     ui.games.loaded = true;
     ui.games.selected.insert("/export/0".into());

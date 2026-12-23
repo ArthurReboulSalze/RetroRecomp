@@ -90,7 +90,7 @@ REASONS = {R_CONVERTER: 'converter version', R_ENGINE: 'engine', R_OPTIONS: 'opt
            R_FIRMWARE: 'firmware', R_SCHEMA: 'identity rules', R_NO_IDENTITY: 'no simulation identity'}
 # Where a report names the firmware it was converted with: top-level keys holding a record with a `sha256` (Neo Geo and
 # PlayStation write `bios`). A machine whose report names none has its firmware, if any, inside the generated sources.
-from ..export_identity import FIRMWARE_KEYS      # noqa: E402  the one list, also what the identity trailer carries
+from ..export_identity import FIRMWARE_KEYS, no_session      # noqa: E402  the one list, also what the identity trailer carries
 ZERO = bytes(32)
 _HEX = re.compile(r'[0-9a-f]{64}')
 
@@ -230,6 +230,8 @@ def game_from_report(raw, title: str = '', *, seats_max: int | None = None, game
         return Candidate(None, 'the report names no machine')
     if version is None:
         return Candidate(None, 'the report does not name the converter version of the export')
+    if no_session(raw):
+        return Candidate(None, no_session(raw), version)
     record = raw.get('simulation_identity')
     if not isinstance(record, dict) or record.get('schema') != simulation_identity.SCHEMA:
         return Candidate(None, 'the export carries no simulation identity (reconvert it with this version)', version)
@@ -392,7 +394,7 @@ class LocalLibrary:
         for entry in self.inventory.snapshot():
             raw = self._read(entry)
             candidate = game_from_report(raw, entry.title) if raw is not None else None
-            if candidate is None:
+            if candidate is None or no_session(raw):
                 continue
             if candidate.game is not None:
                 if session_capable(candidate.game.machine) and (candidate.game.seats_max >= 2
