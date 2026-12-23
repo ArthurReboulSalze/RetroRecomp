@@ -148,6 +148,25 @@ class ReadTests(unittest.TestCase):
         self.assertEqual(reader.recover(exe, 'gb', digest(rom)), rom)
         self.assertEqual(reader.recover(exe, 'gbc', digest(rom), size=len(rom)), rom)
 
+    def test_a_program_that_is_not_packed_needs_no_upx(self):
+        rom = authored(16384, 3)
+        for exe in (self.exe(elf_with_resources({103: rom})), self.exe(pe_with_resources({103: rom}), 'pe.exe')):
+            with patch.object(reader.subprocess, 'run', side_effect=AssertionError('UPX was started')):
+                self.assertEqual(reader.recover(exe, 'snes', digest(rom)), rom)
+
+    def test_a_packed_game_where_upx_cannot_start_says_so(self):
+        # The bundled UPX is an x86-64 program: a 64-bit ARM computer answers ENOEXEC.
+        refused = OSError(errno.ENOEXEC, 'Exec format error')
+        with patch.object(reader.subprocess, 'run', side_effect=refused) as started:
+            with self.assertRaises(reader.CannotGiveBack) as caught:
+                reader.recover(self.exe(b'\x7fELF' + bytes(232) + b'UPX!' + authored(9000, 1)), 'snes', digest(b'rom'))
+            self.assertEqual((caught.exception.key, caught.exception.lasting), ('rom_export_packed', True))
+            # The mark by chance in the game's own data: the program is read as it is.
+            rom = authored(9000, 3) + b'UPX!' + authored(7000, 5)
+            exe = self.exe(elf_with_resources({101: authored(5000, 7), 103: rom}))
+            self.assertEqual(reader.recover(exe, 'snes', digest(rom)), rom)
+            self.assertEqual(started.call_count, 2)
+
     def test_what_cannot_be_read_asks_for_the_rom(self):
         rom = authored(8192)
         exe = self.exe(pe_with_resources({103: rom}))
@@ -653,12 +672,12 @@ class FailureTests(unittest.TestCase):
         private.mkdir()
         (private / 'upx').write_bytes(b'tool')
         exe = folder / 'Game'
-        exe.write_bytes(b'program')
+        exe.write_bytes(b'UPX! program')
         with patch.object(reader, 'os', SimpleNamespace(name='posix')), \
                 patch.object(reader.packing, '_linux_tool', return_value=(private / 'upx', private)), \
                 patch.object(reader.packing, 'upx_timeout', return_value=10), \
                 patch.object(reader.subprocess, 'run', return_value=SimpleNamespace(returncode=1)):
-            self.assertEqual(reader._unpack(exe, folder), b'program')
+            self.assertEqual(reader._unpack(exe, folder), b'UPX! program')
         self.assertFalse(private.exists())
 
     def test_a_conversion_that_fails_late_keeps_the_player_s_source(self):

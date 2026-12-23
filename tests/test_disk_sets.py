@@ -5,7 +5,8 @@ from types import SimpleNamespace
 import unittest
 
 from retrorecomp.batch import identify
-from retrorecomp.rom_sources import RomSources, disk_sets, disk_tag
+from retrorecomp.rom_sources import RomSources, disk_sets, disk_tag, grouped_files
+from retrorecomp.ui_bridge import Bridge
 from retrorecomp.x68000 import read_input
 
 
@@ -57,6 +58,15 @@ class DiskSetTests(unittest.TestCase):
         handwritten.write_text(f'{first}\n{second}\n', encoding='utf-8')
         self.assertEqual(read_input(playlist).disks, (first.resolve(), second.resolve()))
         self.assertEqual(read_input(playlist).sha256, read_input(handwritten).sha256)
+        # The window shows where the player's disks are, never the playlist kept among the converter's files (the File column).
+        self.assertEqual(grouped_files(playlist), [str(first), str(second)])
+        self.assertEqual(grouped_files(handwritten), [], "a player's own playlist is the file to show")
+        self.assertEqual(grouped_files(other), [])
+        self.assertEqual(grouped_files(self.root / 'gone.m3u'), [])
+        bridge = SimpleNamespace(next_key=0, items={}, results={}, reported=lambda item: '')
+        row = lambda path: Bridge.row(bridge, {'item': SimpleNamespace(path=path, cover=None), 'status': 'waiting'})
+        self.assertEqual((row(playlist)['path'], row(playlist)['files']), (str(playlist), [str(first), str(second)]))
+        self.assertEqual((row(other)['path'], row(other)['files']), (str(other), []))
         item = identify(playlist)
         self.assertEqual((item.system, item.title, item.error), ('x68', 'Game', ''))
 

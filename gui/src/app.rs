@@ -38,6 +38,9 @@ pub enum Action {
     /// The player's copies of the games about to be converted: remove them (true) or keep them (copies.rs).
     Copies(bool),
     Btn(Btn),
+    /// A tick of the columns' menu (Compiled Games' list, or the queue's), and its last line (columns.rs).
+    Column(bool, &'static str),
+    ColumnsReset(bool),
     SystemPicked(usize),
     LanguagePicked(usize),
     VideoPicked(usize),
@@ -129,7 +132,7 @@ pub(crate) enum Drag {
     TableThumb(i32),
     LogThumb(i32),
     LogSelect,
-    OptionThumb(usize, i32),
+    OptionThumb(i32),
     /// A slider of the Options page (its column and widget), followed by the pointer.
     OptionSlider(usize, usize),
     GamesThumb(i32),
@@ -190,8 +193,8 @@ pub struct Ui {
     pub scanning: Option<(usize, usize, usize)>,
     pub scan: ScanWatch,
     pub log_share: f32,
-    /// The queue's column widths the player set (columns.rs), in design pixels; empty: as designed.
-    pub queue_widths: Vec<f32>,
+    /// The queue's columns as the player set them: their widths, the hidden ones.
+    pub queue_columns: crate::columns::Own,
     /// The log folded away: its handle alone, at the bottom edge.
     pub log_hidden: bool,
     pub tip: usize,
@@ -288,7 +291,7 @@ impl Ui {
             languages: Vec::new(), language: "en".into(), system_mode: "auto".into(), version: String::new(), platform: String::new(),
             sending_available: false, ready: false, failure: None, queue: Queue::default(), log: Log::default(),
             status: ("ready".into(), Vec::new()), before_prep: None, converting: false, stopping: false, paused: false, held: false, counts: (0, 0, 0),
-            scanning: None, scan: ScanWatch::default(), log_share: crate::grip::LOG_USUAL, queue_widths: Vec::new(), log_hidden: false, tip: seed % DAILY_TIPS, table_first: 0, hover: None, pressed: None, overlay: None,
+            scanning: None, scan: ScanWatch::default(), log_share: crate::grip::LOG_USUAL, queue_columns: Default::default(), log_hidden: false, tip: seed % DAILY_TIPS, table_first: 0, hover: None, pressed: None, overlay: None,
             tooltip: None, spin: 0.0, discord: None, logo: None, options: Options::default(), options_open: false, then_front_end: false, then_home: false, corners: crate::gfx::CORNERS_SQUARE, tips: true, picker_for: None,
             games: Default::default(), covers: None, target: String::new(), player: Default::default(), trophy: None, board: None, memory: None,
             clock: Instant::now(), knowledge: Default::default(), wall: Default::default(), mp: Default::default(),
@@ -1163,8 +1166,8 @@ impl App {
             ui.games.card_width = answer.get("card_width").opt_num().filter(|width| (100.0..=4000.0).contains(width)).unwrap_or(0.0) as f32;
             ui.games.card_closed = answer.get("card_closed").bool();
             ui.multi.open = answer.get("multi_open").bool();
-            ui.queue_widths = answer.get("queue_columns").arr().iter().filter_map(Json::opt_num).map(|w| w as f32).collect();
-            ui.games.widths = answer.get("games_columns").arr().iter().filter_map(Json::opt_num).map(|w| w as f32).collect();
+            ui.queue_columns = crate::columns::Own::read::<crate::model::Column>(answer.get("queue_columns"));
+            ui.games.columns = crate::columns::Own::read::<crate::games::GCol>(answer.get("games_columns"));
             ui.multi.height = answer.get("multi_height").opt_num().filter(|height| (100.0..=4000.0).contains(height)).unwrap_or(0.0) as f32;
         }
         ui.sending_available = answer.get("sending_available").bool();
@@ -1479,6 +1482,8 @@ impl App {
                 }
             }
             // the entry under the machines: their ROM folders
+            Action::Column(games, name) => self.column_ticked(games, name),
+            Action::ColumnsReset(games) => self.columns_reset(games),
             Action::SystemPicked(index) if index > self.ui.system_order.len() => self.roms_open(),
             Action::SystemPicked(index) => {
                 let mode = if index == 0 { "auto".to_string() } else { self.ui.system_order.get(index - 1).cloned().unwrap_or_default() };
@@ -1525,7 +1530,7 @@ impl App {
             Action::OpenRomFolder | Action::OpenGameFolder => {
                 // the dump's folder, or the one its export's executable sits in: the row knows both
                 let row = self.ui.queue.selection().first().map(|row| match action {
-                    Action::OpenRomFolder => row.path.clone(),
+                    Action::OpenRomFolder => row.place().to_string(),
                     _ => row.result.get("executable").str().to_string(),
                 });
                 match row.as_deref().map(std::path::Path::new) {
@@ -1863,9 +1868,9 @@ impl App {
                     let first = (share * (total - shown).max(0.0)).round();
                     self.ui.log.scroll = (total - shown - first).max(0.0) as usize;
                 }
-                Drag::OptionThumb(column, grab) => {
-                    let (column, grab) = (*column, *grab);
-                    self.option_thumb(column, grab, y);
+                Drag::OptionThumb(grab) => {
+                    let grab = *grab;
+                    self.option_thumb(grab, y);
                 }
                 Drag::OptionSlider(column, index) => {
                     let (column, index) = (*column, *index);
@@ -2188,9 +2193,10 @@ impl App {
             return;
         }
         match (button, target) {
-            (MouseButton::Left, Some(target @ (Target::Opt(..) | Target::OptBar(_) | Target::OptColumn(_)))) => self.option_press(target),
+            (MouseButton::Left, Some(target @ (Target::Opt(..) | Target::OptBar | Target::OptPanel))) => self.option_press(target),
             (MouseButton::Left, Some(target)) => self.press(target),
             (MouseButton::Right, Some(Target::Log)) => self.log_menu((x, y)),
+            (MouseButton::Right, Some(Target::Heading(_) | Target::HeadingEdge(_))) => self.columns_menu(false),
             (MouseButton::Right, Some(Target::Row(index))) => {
                 let key = self.ui.queue.rows[index].key.clone();
                 if !self.ui.queue.selected.contains(&key) {
@@ -2495,6 +2501,10 @@ impl App {
             self.redraw();
             return;
         }
+        if self.ui.options_open && self.option_tab(key) {
+            self.redraw();
+            return;
+        }
         if !typing && self.band_key(key, event_loop) {
             self.redraw();
             return;
@@ -2789,6 +2799,8 @@ impl App {
                     let text = match target {
                         Target::Row(index) => self.row_hint(index),
                         Target::GRow(_) => None,
+                        Target::Heading(index) => self.column_tip(false, index),
+                        Target::GHeading(index) => self.column_tip(true, index),
                         Target::Opt(column, index) => self.layout.options.as_ref().and_then(|placed| placed.widget(column, index))
                             .and_then(|widget| widget.tip.clone()).filter(|tip| !tip.trim().is_empty()),
                         _ => self.ui.tooltip_for(target),
@@ -2819,11 +2831,18 @@ impl App {
         self.ui.convert_play.map(|(_, since)| since.elapsed()).filter(|since| *since < crate::band_motion::PLAY + Duration::from_millis(60))
     }
 
-    /// A row's hint: where its file is (the list has no column for it; Arthur, 22 December 2026), under the whole text of the
-    /// cell under the pointer when the list shows it cut.
+    /// A row's hint: where its file is, whole (its column cuts it; Arthur, 22 December 2026), every disc of a set grouped here, under
+    /// the whole text of the cell under the pointer when the list shows it cut.
     fn row_hint(&mut self, index: usize) -> Option<String> {
         let cut = self.cut_cell(index);
-        let path = self.ui.queue.rows.get(index).map(|row| row.path.trim().to_string()).filter(|path| !path.is_empty());
+        let path = self.ui.queue.rows.get(index).map(|row| if row.files.is_empty() { row.place().to_string() } else { row.files.join("\n") })
+            .filter(|path| !path.is_empty());
+        // one game of an archive of several: which one
+        let inner = self.ui.queue.rows.get(index).map(|row| row.variant.trim().to_string()).filter(|inner| !inner.is_empty());
+        let path = match (path, inner) {
+            (Some(path), Some(inner)) => Some(format!("{path}\n› {inner}")),
+            (path, _) => path,
+        };
         match (cut, path) {
             (Some(cut), Some(path)) => Some(format!("{cut}\n{path}")),
             (cut, path) => cut.or(path),
@@ -2837,6 +2856,9 @@ impl App {
         let x = self.mouse.0 - l.heading.x;
         let &(column, _, width) = l.columns.iter().find(|&&(_, at, w)| x >= at && x < at + w)?;
         let rows = &self.ui.queue.rows;
+        if column == crate::model::Column::File {
+            return None;            // the hint says it whole
+        }
         if column == crate::model::Column::Report {
             return (!rows.get(index)?.reported.is_empty()).then(|| self.ui.tr("report_mark"));
         }
@@ -3136,6 +3158,39 @@ mod match_rig;
 #[cfg(test)]
 mod protocol_tests {
     use super::*;
+
+    #[test]
+    fn the_queue_says_where_a_rom_is_cut_in_its_column_and_whole_under_the_pointer() {
+        let Some(mut app) = App::for_tests() else { return };
+        let assets = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../assets");
+        let mut text = Text::load(&assets, false).unwrap();
+        let row = |json: &str| crate::model::Row::from_json(&Json::parse(json).unwrap());
+        app.ui.queue.rows = vec![
+            row(r#"{"key":"a","path":"/roms/snes/Zelda.sfc","title":"A title much too long for the column it is written in, whatever is done"}"#),
+            row(r#"{"key":"b","path":"/datas/psx/0123/FF7.m3u","files":["/iso/FF7/FF7 (Disc 1).cue","/iso/FF7/FF7 (Disc 2).cue"],"title":"FF7"}"#),
+            row(r#"{"key":"c","path":"/arcade/Bloodwych.lha","files":[],"variant":"Bloodwych/Extended.slave","title":"Bloodwych"}"#)];
+        app.layout = view::layout(&app.ui, &mut text, Scale(1.0), (1120, 940));
+        app.text = Some(text);
+        let over = |app: &mut App, column: crate::model::Column| {
+            let &(_, at, w) = app.layout.columns.iter().find(|(placed, _, _)| *placed == column).unwrap();
+            app.mouse = (app.layout.heading.x + at + w / 2, app.layout.body.y + 5);
+        };
+        over(&mut app, crate::model::Column::File);
+        assert_eq!(app.row_hint(0).as_deref(), Some("/roms/snes/Zelda.sfc"), "once, whole");
+        assert_eq!(app.row_hint(1).as_deref(), Some("/iso/FF7/FF7 (Disc 1).cue\n/iso/FF7/FF7 (Disc 2).cue"), "the discs, not the playlist made here");
+        over(&mut app, crate::model::Column::Title);
+        assert!(app.row_hint(0).unwrap().ends_with("whatever is done\n/roms/snes/Zelda.sfc"));
+        assert_eq!(app.row_hint(2).as_deref(), Some("/arcade/Bloodwych.lha\n› Bloodwych/Extended.slave"), "which game of the archive");
+        // by file name, whatever the folder, both ways
+        let at = app.layout.columns.iter().position(|(column, _, _)| *column == crate::model::Column::File).unwrap();
+        let keys = |app: &App| app.ui.queue.rows.iter().map(|row| row.key.clone()).collect::<String>();
+        app.sort_by(at);
+        assert_eq!(keys(&app), "cba");
+        app.sort_by(at);
+        assert_eq!(keys(&app), "abc");
+        // the list of the English window at its first size is 934 wide: every column has its designed width there
+        assert_eq!(crate::model::COLUMNS.iter().map(|column| column.caption().1).sum::<i32>(), 934);
+    }
 
     #[test]
     fn a_line_that_converted_a_game_with_disc_exes_asks_once_to_remove_them() {

@@ -1129,6 +1129,7 @@ impl App {
                 }
             }
             Target::GHeadingEdge(edge) if !right => self.columns_pressed(true, edge, x),
+            Target::GHeading(_) | Target::GHeadingEdge(_) if right => self.columns_menu(true),
             Target::GHeading(index) if !right => {
                 let column = l.columns[index].0;
                 let games = &mut self.ui.games;

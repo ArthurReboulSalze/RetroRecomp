@@ -269,6 +269,13 @@ static void a_keyboard(uint8_t held[128], SDL_Keymod mod) {
    }
 }
 
+/* This PC's mouse for a match (rrhk_pad_mouse.inc): the Amiga's joystick has a second button, Button B, which rests with the others. */
+static bool a_session_mouse(RrhkPointer *mouse) {
+   if (!x_pad_session_mouse(mouse)) return false;
+   if (mouse_game && (rrc_held(RRC_BUTTON_B) || x_action_held(0, RRC_BUTTON_B))) mouse->secondary = true;
+   return true;
+}
+
 /* Port 1 in a match, from the frame's own words and pointer and from what the port holds (in the snapshot), so the same on every seat
  * and in a frame run again: player 2's pad takes the port as soon as it is used, and only a click of the match's mouse, with that pad
  * at rest, gives it back. A mouse that only moves never takes it from the pad: between two players on pads, a host whose captured
@@ -444,9 +451,9 @@ static void a_pause(bool paused) { (void)paused; }
 static int a_players(void) { return 2; }
 /* ---- multiplayer (hostkit_session.h) ----------------------------------------------------------------------------------------
  * A session (RETRORECOMP_NETPLAY_PIPE at the start: amiga_player.c then opens the machine with
- * RrAmigaGame.session: the install's files and the match's saves, kept in memory) plays from the pad words alone (a_inputs), port 1 holding the
- * joystick, the CPU at the host's speed ("cpu": 1, 2 or 4, pushed to every seat; a game listed as needing the normal speed takes 1
- * only; the export's own speed when none is pushed). The guest keyboard and the mouse are not carried yet (the computers' shared rule, rrhk_computer.inc). */
+ * RrAmigaGame.session: the install's files and the match's saves, kept in memory) plays from what the match carries alone (a_inputs): the pad
+ * words, the host's keys and mouse, port 1 following a_session_port1's rule, the CPU at the host's speed ("cpu": 1, 2 or 4, pushed to every seat; a game listed as needing the normal speed takes 1
+ * only; the export's own speed when none is pushed). A guest's own keyboard and mouse are not carried (the computers' shared rule, rrhk_computer.inc). */
 static int a_session_cpu;            /* the host's "cpu" (a_session_option), 0: the export's own speed */
 static uint8_t *a_boot;              /* the machine as the session found it (a_session_begin): the session's restart */
 static size_t a_boot_size, a_boot_used;
@@ -580,7 +587,7 @@ const RrhkMachine *rrhk_adapter(void) {
       machine.session_save_commit = a_session_save_commit;
       machine.session_option = a_session_option; machine.session_options = a_session_options; machine.session_begin = a_session_begin;
       machine.session_keys = x_session_keys;
-      machine.session_mouse = x_pad_session_mouse;
+      machine.session_mouse = a_session_mouse;
       rrc_pad_key_table(&machine, a_guest_keys, sizeof a_guest_keys / sizeof a_guest_keys[0], A_KEY_COLUMNS, cd32_pad ? A_CD32_KEY1 : A_KEY1, a_pad_default);
    }
    return &machine;

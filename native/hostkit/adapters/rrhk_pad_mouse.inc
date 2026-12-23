@@ -47,7 +47,7 @@ static const char *const x_pad_modes[2] = {"Joystick", "Mouse"};
 
 /* In a match the setting is each player's own, so no machine may read it: a seat whose pad is the mouse says so in what it sends. Its
  * pointer (port 0's of the RUN, the same on every seat) carries `secondary`, a button no mouse of a computer has, while its pad holds
- * a direction or a button of the joystick, and every seat then leaves player 1's joystick at rest for that frame (x_pad_run_mouse). */
+ * a direction or Button A (an adapter whose joystick has a second button adds it), and every seat then leaves player 1's joystick at rest for that frame (x_pad_run_mouse). */
 static bool x_pad_session_mouse(RrhkPointer *mouse) {
    int x = 0, y = 0;
    SDL_GameController *pad = rrhk_ui()->pads[0];
@@ -56,7 +56,7 @@ static bool x_pad_session_mouse(RrhkPointer *mouse) {
    if (!mouse_game) return true;
    if (pad) rrhk_stick_travel(SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_LEFTX), SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_LEFTY), &x, &y);
    mouse->secondary = x || y || rrc_held(RRC_UP) || rrc_held(RRC_DOWN) || rrc_held(RRC_LEFT) || rrc_held(RRC_RIGHT) ||
-                      rrc_held(RRC_BUTTON_A) || x_action_held(0, RRC_BUTTON_A) || rrc_held(RRC_BUTTON_B) || x_action_held(0, RRC_BUTTON_B);
+                      rrc_held(RRC_BUTTON_A) || x_action_held(0, RRC_BUTTON_A);
    return true;
 }
 /* The frame of the match was sent by a pad that is the mouse: the same answer on every seat and in a frame run again. */

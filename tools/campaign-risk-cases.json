@@ -300,6 +300,12 @@
       {"title": "Hyper Crash", "set": "hcrash", "category": "wheel-pedal", "reason": "A wheel and a pedal through a converter; its play route parts from MAME at a DIVS", "source": "docs/KONAMI_GX400.md"},
       {"title": "City Bomber", "set": "citybomb", "category": "ym3812-timers", "reason": "A YM3812 whose timers give the tempo; joystick by default, not its wheel", "source": "docs/KONAMI_GX400.md"}
     ],
+    "mitchell": [
+      {"title": "Super Pang", "set": "spang", "category": "code-in-ram", "reason": "Copies code to its work RAM: a learning pass, then the copied code is translated; the battery RAM beside the EEPROM", "source": "docs/MITCHELL.md"},
+      {"title": "Block Block", "set": "blockr2", "category": "dials", "reason": "Two dials the board counts, turned by the directions or a stick; its first coin comes after a warning screen", "source": "docs/MITCHELL.md"},
+      {"title": "Quiz Tonosama no Yabou", "set": "qtono1", "category": "operator-menu", "reason": "Starts on its operator's menu, passed by a press the emulated board gives", "source": "docs/MITCHELL.md"},
+      {"title": "Pang bootleg", "set": "pangb", "category": "no-encryption", "reason": "A bootleg that holds its two views of the program instead of the Kabuki decryption", "source": "docs/MITCHELL.md"}
+    ],
     "s32x": [
       {"title": "Motocross Championship", "category": "start-time", "reason": "Its 68000 counts on the second the start takes to add up the cartridge: a start that answers at once stopped the picture for good", "source": "docs/SEGA_32X.md"},
       {"title": "NBA Jam Tournament Edition", "category": "serial-eeprom-four-players", "reason": "A 24C04 the header does not name, and the Team Player read over several frames, which a quick state must keep", "source": "docs/SEGA_32X.md"},

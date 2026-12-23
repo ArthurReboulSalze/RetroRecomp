@@ -22,7 +22,7 @@ when a pin or a repository is missing from this page.
 Machine ids: `sms` Master System, `gg` Game Gear, `gb` Game Boy, `gbc` Game Boy Color, `nes` NES, `md` Mega Drive, `snes` Super Nintendo,
 `ng` Neo Geo, `cps1` Capcom CPS-1, `cps2` Capcom CPS-2, `x68` Sharp X68000, `pce` PC Engine, `gba` Game Boy Advance, `amiga` Commodore Amiga, `a1200` Amiga 1200, `atarist` Atari ST, `psx` PlayStation, `n64` Nintendo 64, `msx`, `msx2` and `msx2plus` the MSX family, `zxs` ZX Spectrum, `cpc` Amstrad CPC,
 `sg1000` SG-1000, `coleco` ColecoVision, `pcecd` PC Engine CD, `megacd` Mega-CD, `s32x` Sega 32X, `cdi` Philips CD-i, `sys16` Sega System 16, `sys18` Sega System 18, `sys24` Sega System 24, `sys32` Sega System 32,
-`xboard` and `yboard` Sega X Board and Y Board, `konami` Konami 68000, `gx400` Konami GX400, `mitchell` Mitchell (in development), `scummvm` adventures, `saturn` Sega Saturn (in development).
+`xboard` and `yboard` Sega X Board and Y Board, `konami` Konami 68000, `gx400` Konami GX400, `mitchell` Mitchell, `scummvm` adventures, `saturn` Sega Saturn (in development).
 
 <!-- The README and the index link to this heading: keep its words, or change the links with it (check_doc_links.py). -->
 ## The pins

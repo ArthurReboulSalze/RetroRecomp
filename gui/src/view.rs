@@ -7,7 +7,7 @@
 use crate::app::Ui;
 use crate::gfx::{tinted, Rect};
 use crate::icons::Icon;
-use crate::model::{Column, RowTexts, Tint, COLUMNS};
+use crate::model::{Column, RowTexts, Tint};
 use crate::paint::{Look, Paint, Scale, State};
 use crate::text::{Style, Text};
 
@@ -191,12 +191,11 @@ pub enum Target {
     TipArrow,
     /// The « i » of the time left (progress.rs).
     TimeInfo,
-    /// A widget of Options: its column (3: the ones that stay, the machines' list and Close) and its number there.
+    /// A widget of Options: its list (options.rs PANEL or STAYS) and its number there.
     Opt(usize, usize),
-    /// The scrollbar of a column of Options.
-    OptBar(usize),
-    /// The free room of a column of Options.
-    OptColumn(usize),
+    /// The scrollbar of Options' panel, and the panel's free room.
+    OptBar,
+    OptPanel,
     // Compiled Games: the filters, the list, the card
     GConsole,
     GState,
@@ -336,7 +335,7 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, size: (i32, i32)) -> Layout {
     // the account's corner runs to the right edge: the console and language fields moved to the left panel
     let right = width - edge;
     l.divider = right + s.px(16.0);
-    // between them the four tiles and the radio sign (Arthur's mock-up, 14 Dec 2026). Where it gets narrow the
+    // between them the four tiles, then the radio sign against the corner (Arthur's mock-up, 14 Dec 2026; the sign there, 23 Dec). Where it gets narrow the
     // corner is shortened first (a title cut, a value less: its hint says them all), then the motto goes.
     let motto_right = edge + text.width(&ui.strings.t("brand_tagline"), tag);
     // The group stays beside the lettering whatever the window's width, as on the mock-up (Arthur, 14 Dec 2026: « du côté du logo »).
@@ -348,7 +347,7 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, size: (i32, i32)) -> Layout {
         l.corner = crate::account::layout(ui, text, s, l.header, l.divider, brand + group + least / 2); // (it keeps a margin of its own)
         let (from, to) = (brand + least, l.corner.left() - least - group);
         let at = (brand + apart).min(to).max(from);
-        l.band = crate::band::layout(s, l.header, at);
+        l.band = crate::band::layout(s, l.header, at, l.corner.left(), l.corner.first_lines());
         if (l.corner.whole || motto && l.corner.fair) && from <= to {
             break;
         }
@@ -417,7 +416,7 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, size: (i32, i32)) -> Layout {
     let area_bottom = l.footer.y - s.px(4.0);
     let area_h = (area_bottom - area_top).max(s.px(100.0));
     if ui.options_open {
-        l.options = Some(crate::options::build(ui, text, s, Rect::new(edge, area_top, width - 2 * edge, area_h)));
+        l.options = Some(crate::options_page::build(ui, text, s, Rect::new(edge, area_top, width - 2 * edge, area_h)));
         return l;
     }
     if ui.games.open {
@@ -514,7 +513,7 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, size: (i32, i32)) -> Layout {
     l.table_bar = Rect::new(inner.right() - bar, l.body.y, bar, l.body.h);
     l.row = s.px(ROW);
     l.rows_shown = (l.body.h / l.row.max(1)).max(1) as usize;
-    l.columns = columns(&ui.queue_widths, l.heading.w, s);
+    l.columns = ui.queue_columns.place(l.heading.w, s);
     if ui.queue.rows.is_empty() {
         l.empty = Some(l.body);
     }
@@ -528,17 +527,6 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, size: (i32, i32)) -> Layout {
     }
     l.log_rows = (l.log_text.h / text.line_height(mono_style(s)).max(1)).max(1) as usize;
     l
-}
-
-/// The least width of a queue column, in design pixels.
-pub fn least_width(column: Column) -> f32 {
-    if column == Column::Report { crate::model::REPORT_WIDTH } else { 60.0 }
-}
-
-fn columns(own: &[f32], room: i32, s: Scale) -> Vec<(Column, i32, i32)> {
-    let list: Vec<(f32, bool, f32)> = COLUMNS.iter().map(|column| (column.caption().1 as f32, column.caption().2, least_width(*column))).collect();
-    let design = crate::columns::design(own, &list);
-    COLUMNS.iter().zip(column_widths(&design, room, s)).map(|(&column, (at, w))| (column, at, w)).collect()
 }
 
 /// A list's columns, x and width in `room`, from their design widths, whether they stretch and their least width: more room
@@ -947,6 +935,11 @@ fn paint_table(ui: &Ui, l: &Layout, p: &mut Paint) {
                     }
                     continue;
                 }
+                if column == Column::File {
+                    let ground = if selected { pal.selected } else if index % 2 == 1 { pal.odd_row } else { pal.field };
+                    paint_file(&mut paint, row.place(), Rect::new(rect.x + at + pad, rect.y, w - 2 * pad, rect.h), ink, crate::theme::mix(ground, ink, 0.6));
+                    continue;
+                }
                 let mut value = texts.column(row, column, rows);
                 // a console's name too long for its column: its short one, the menus' own, rather than a cut one
                 if column == Column::System && paint.text.width(&value, style) > w - 2 * pad {
@@ -978,6 +971,21 @@ fn paint_table(ui: &Ui, l: &Layout, p: &mut Paint) {
         p.text_centred(Rect::new(area.x + p.px(8.0), y, area.w - p.px(16.0), title_h), &ui.strings.t("empty_title"), title, pal.text);
         y += title_h + p.px(2.0);
         p.text_centred(Rect::new(area.x + p.px(8.0), y, area.w - p.px(16.0), hint_h), &ui.strings.t(if crate::display::drops_off() { "empty_hint_no_drop" } else { "empty_hint" }), hint, pal.muted);
+    }
+}
+
+/// The File column: the ROM's own file name, whole when it fits, then its folder, dimmer, in the room left (Arthur, 23 December 2026):
+/// « Game (E).sfc   …\SNES\Europe ».
+fn paint_file(p: &mut Paint, path: &str, cell: Rect, ink: crate::theme::Rgb, dim: crate::theme::Rgb) {
+    let style = p.ui(9.0);
+    let (folder, name) = crate::text::split_path(path);
+    let name = p.text.elide_name(name, cell.w, style);
+    let room = cell.w - p.text.width(&name, style);
+    let gap = p.px(10.0);
+    let folder = p.text.elide_folder(folder.trim_end_matches(['/', '\\']), room - gap, style);
+    p.text_left(cell, &name, style, ink);
+    if !folder.is_empty() {
+        p.text_left(Rect::new(cell.right() - room + gap, cell.y, room - gap, cell.h), &folder, style, dim);
     }
 }
 
@@ -1259,6 +1267,26 @@ mod tests {
     }
 
     #[test]
+    fn the_radio_follows_the_players_corner_at_the_height_of_its_first_two_lines() {
+        // Arthur, 23 Dec 2026: beside the name, not the tiles, whatever the width; the sign on the name's line, the switch on the title's
+        let mut text = text();
+        for scale in [1.0, 1.25, 1.5, 2.0] {
+            for width in [1060.0, 1120.0, 1600.0, 2560.0] {
+                for mut u in [ui(), signed_corner(false), signed_corner(true)] {
+                    words(&mut u);
+                    let s = Scale(scale);
+                    let l = layout(&u, &mut text, s, ((width * scale) as i32, (940.0 * scale) as i32));
+                    assert_eq!(l.corner.left() - l.band.visible.right(), s.px(16.0), "{width} at {scale}");
+                    let lines = l.corner.first_lines();
+                    assert!((l.band.sign.centre().1 - lines.0).abs() <= 1, "the sign on the name's line: {:?} {lines:?}", l.band.sign);
+                    assert!((l.band.switch.centre().1 - lines.1).abs() <= s.px(3.0), "the switch on the next: {:?} {lines:?}", l.band.switch);
+                    assert!(l.band.sign.bottom() < l.band.switch.y && l.band.sign.y >= l.header.y && l.band.switch.bottom() <= l.header.bottom());
+                }
+            }
+        }
+    }
+
+    #[test]
     fn the_tiles_run_the_bands_whole_height_and_share_their_slanted_lines() {
         // Arthur, 14 Dec 2026: no gap, no top, no bottom; one line between two neighbours
         let mut text = text();
@@ -1272,13 +1300,12 @@ mod tests {
             for pair in l.band.tiles.windows(2) {
                 assert_eq!(pair[0].1.right() - l.band.slant, pair[1].1.x);
             }
-            // the radio sign and its switch lean with the last line: as far from it at the sign's foot as at the switch's
+            // the radio sign and its switch lean as the lines do, and keep clear of the last one
             let line = |y: i32| l.band.tiles[3].1.right() - l.band.slant + l.band.slant * (l.header.bottom() - y) / l.header.h;
             let (sign, switch) = (l.band.sign, l.band.switch);
             let apart = [switch.x - line(switch.bottom()), sign.x - line(sign.bottom())];
-            assert!(apart.iter().all(|&gap| gap >= Scale(scale).px(8.0)) && (apart[0] - apart[1]).abs() <= Scale(scale).px(2.0),
+            assert!(apart.iter().all(|&gap| gap >= Scale(scale).px(8.0)) && (apart[0] - apart[1]).abs() <= Scale(scale).px(3.0),
                     "the radio leaves the last line alone: {apart:?}");
-            assert!(l.band.visible.right() <= l.band.tiles[0].1.x + crate::band::width(Scale(scale)), "and stays in the group's width");
             // no hole between two of them, at any height
             for y in [l.header.y, l.header.centre().1, l.header.bottom() - 1] {
                 let lean = l.band.slant * (l.header.bottom() - y) / l.header.h;

@@ -29,6 +29,8 @@ pub enum Outcome {
 pub enum Item {
     Command { label: String, enabled: bool, action: Action },
     Radio { label: String, checked: bool, enabled: bool, action: Action },
+    /// A tick, on or off; the menu stays open after a click on it.
+    Check { label: String, checked: bool, enabled: bool, action: Action },
     Cascade { label: String, enabled: bool, items: Vec<Item> },
     Separator,
 }
@@ -46,7 +48,7 @@ pub struct Menu {
 
 fn item_label(item: &Item) -> Option<(&str, bool)> {
     match item {
-        Item::Command { label, enabled, .. } | Item::Radio { label, enabled, .. } | Item::Cascade { label, enabled, .. } => Some((label, *enabled)),
+        Item::Command { label, enabled, .. } | Item::Radio { label, enabled, .. } | Item::Check { label, enabled, .. } | Item::Cascade { label, enabled, .. } => Some((label, *enabled)),
         Item::Separator => None,
     }
 }
@@ -105,6 +107,12 @@ impl Menu {
             p.text_left(text_rect, label, if accent { p.bold(9.0) } else { style }, ink);
             if let Item::Radio { checked: true, .. } = item {
                 p.c.disc((rect.x + pad + mark / 2) as f32, (rect.y + rect.h / 2) as f32, p.s.0 * 3.5, ink);
+            }
+            if let Item::Check { checked: true, .. } = item {
+                let (cx, cy, r) = ((rect.x + pad + mark / 2 - p.px(2.0)) as f32, (rect.y + rect.h / 2) as f32, p.s.0 * 5.0);
+                let ink = if enabled { pal.gold } else { ink };
+                p.c.line((cx - r * 0.8, cy), (cx - r * 0.2, cy + r * 0.6), p.s.0 * 1.6, ink);
+                p.c.line((cx - r * 0.2, cy + r * 0.6), (cx + r * 0.9, cy - r * 0.6), p.s.0 * 1.6, ink);
             }
             if let Item::Cascade { .. } = item {
                 p.chevron((rect.right() - pad - mark / 2, rect.y + rect.h / 2), p.s.0 * 8.0, ink);
@@ -178,6 +186,7 @@ impl Menu {
         }
         match self.rects.iter().position(|rect| rect.contains(x, y)).map(|index| (index, &self.items[index])) {
             Some((_, Item::Command { enabled: true, action, .. })) | Some((_, Item::Radio { enabled: true, action, .. })) => Outcome::Act(action.clone()),
+            Some((_, Item::Check { enabled: true, action, .. })) => Outcome::Stay(action.clone()),
             Some((index, Item::Cascade { .. })) => {
                 self.open_sub(index);
                 Outcome::Redraw

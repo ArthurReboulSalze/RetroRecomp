@@ -17,9 +17,11 @@ from retrorecomp.batch import convert_batch, identify, newer_export
 from retrorecomp.compiled_games import Game, Inventory, scan
 from retrorecomp.i18n import tr
 from retrorecomp.library import atomic_json
+from retrorecomp.platforms import target_id
 
 EXT = '.exe' if os.name == 'nt' else ''
-MAGIC = b'MZ' if os.name == 'nt' else b'\x7fELF\x02\x01' + bytes(12) + b'\x3e\x00'
+MACHINE = 183 if target_id().endswith('arm64') else 62         # a game of this computer: AArch64 or x86-64
+MAGIC = b'MZ' if os.name == 'nt' else b'\x7fELF\x02\x01' + bytes(12) + MACHINE.to_bytes(2, 'little')
 UNKNOWN = 'zz9'
 
 

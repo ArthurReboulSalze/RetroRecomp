@@ -345,6 +345,10 @@ class LinuxInstallLifecycleTests(unittest.TestCase):
         libc = self.tools / 'getconf'
         libc.write_text('#!/bin/sh\necho "glibc 2.41"\n')
         libc.chmod(0o755)
+        # The same probe on an ARM64 computer: the package itself is x86-64 and refuses any other.
+        machine = self.tools / 'uname'
+        machine.write_text('#!/bin/sh\n[ "$1" = -m ] && echo x86_64 || echo Linux\n')
+        machine.chmod(0o755)
         self.env = dict(os.environ, HOME=str(self.home),
                         XDG_DATA_HOME=str(self.home/'menu'), PATH=str(self.tools)+':'+os.environ['PATH'])
         self.prefix = self.home / 'App space % & $ " /Retro-Recomp'

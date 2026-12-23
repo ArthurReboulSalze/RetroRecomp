@@ -117,7 +117,7 @@ INTERFACE_PREFERENCES = ('bios_free', 'coverage_default_revision', 'gb_validatio
                          'counts_told', 'counts_chosen',
                          # When the account's reports were last read from the site (ui_bridge_extras.refresh_reported).
                          'reports_checked', 'reports_site_answers',
-                         # The widths of the queue's and Compiled Games' columns, set by hand (gui/src/columns.rs).
+                         # The queue's and Compiled Games' columns: their widths set by hand, the hidden ones (gui/src/columns.rs).
                          'queue_columns', 'games_columns')
 
 # What a run reads besides the machines' own options; output, jobs and use_shared_base are taken out before.

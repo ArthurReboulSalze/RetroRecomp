@@ -5,6 +5,7 @@
 //! games_app.rs does what the clicks and the services' answers ask.
 
 use crate::app::Ui;
+use crate::columns::ListColumn;
 use crate::form::Editing;
 use crate::gfx::{Image, Rect};
 use crate::grip::Grip;
@@ -14,7 +15,7 @@ use crate::json::Json;
 use crate::model::System;
 use crate::paint::{Look, Paint, Scale, State};
 use crate::text::{Style, Text};
-use crate::view::{column_widths, paint_heading, Target};
+use crate::view::{paint_heading, Target};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::time::Instant;
 
@@ -122,16 +123,47 @@ pub enum GCol {
     Status,
 }
 
-/// The list's columns: caption key, design width, whether it takes more room, least width.
-pub const GCOLUMNS: [(GCol, &str, f32, bool, f32); 7] = [
-    (GCol::Favorite, "favorite_star", 36.0, false, 32.0),
-    (GCol::Title, "game", 200.0, true, 80.0),
-    (GCol::System, "console", 108.0, false, 102.0),
-    (GCol::Level, "scan_stars", 72.0, false, 68.0),
-    (GCol::Version, "build_version", 85.0, false, 65.0),
-    (GCol::Hints, "saved_hints_short", 95.0, false, 92.0),
-    (GCol::Status, "conversion", 200.0, true, 80.0),
-];
+impl ListColumn for GCol {
+    const ALL: &'static [GCol] = &[GCol::Favorite, GCol::Title, GCol::System, GCol::Level, GCol::Version, GCol::Hints, GCol::Status];
+    const FORMER: [&'static str; 7] = ["favorite", "title", "system", "level", "version", "hints", "status"];
+
+    fn name(self) -> &'static str {
+        match self {
+            GCol::Favorite => "favorite",
+            GCol::Title => "title",
+            GCol::System => "system",
+            GCol::Level => "level",
+            GCol::Version => "version",
+            GCol::Hints => "hints",
+            GCol::Status => "status",
+        }
+    }
+
+    fn design(self) -> (f32, bool, f32) {
+        match self {
+            GCol::Favorite => (36.0, false, 32.0),
+            GCol::Title => (200.0, true, 80.0),
+            GCol::System => (108.0, false, 102.0),
+            GCol::Level => (72.0, false, 68.0),
+            GCol::Version => (85.0, false, 65.0),
+            GCol::Hints => (95.0, false, 92.0),
+            GCol::Status => (200.0, true, 80.0),
+        }
+    }
+
+    /// Its caption's key too, but for the favourites, whose caption is a drawn star.
+    fn words(self) -> &'static str {
+        match self {
+            GCol::Favorite => "front_end_favorites",
+            GCol::Title => "game",
+            GCol::System => "console",
+            GCol::Level => "scan_stars",
+            GCol::Version => "build_version",
+            GCol::Hints => "saved_hints_short",
+            GCol::Status => "conversion",
+        }
+    }
+}
 
 /// What « Games to explore » read from the service (online.explored).
 #[derive(Default)]
@@ -206,8 +238,8 @@ pub struct Games {
     pub card: Card,
     /// The cover's pane: its width in units of 1x (0: the usual one) and whether it is closed, its tab alone at the right edge.
     pub card_width: f32,
-    /// The list's column widths the player set (columns.rs), in design pixels; empty: as designed.
-    pub widths: Vec<f32>,
+    /// The list's columns as the player set them: their widths, the hidden ones.
+    pub columns: crate::columns::Own,
     pub card_closed: bool,
     pub info: Option<InfoRun>,
     /// A `games` request is on its way (and another one is wanted after it).
@@ -612,9 +644,7 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, area: Rect) -> GamesLayout {
     l.bar = Rect::new(inner.right() - bar, l.body.y, bar, l.body.h);
     l.row = s.px(24.0);
     l.rows_shown = (l.body.h / l.row.max(1)).max(1) as usize;
-    let list: Vec<(f32, bool, f32)> = GCOLUMNS.iter().map(|&(_, _, w, stretch, least)| (w, stretch, least)).collect();
-    let design = crate::columns::design(&games.widths, &list);
-    l.columns = GCOLUMNS.iter().zip(column_widths(&design, l.heading.w, s)).map(|(&(column, ..), (at, w))| (column, at, w)).collect();
+    l.columns = games.columns.place(l.heading.w, s);
     // --- the card: its title, its cover at the pane's width, its details, the notice and the buttons
     if games.card_closed {
         return l;
@@ -767,8 +797,7 @@ fn paint_list(ui: &Ui, l: &GamesLayout, p: &mut Paint) {
     p.c.fill(l.table, pal.border);
     p.c.fill(l.table.inset(1, 1), pal.field);
     let captions: Vec<(String, i32, i32)> = l.columns.iter().map(|&(column, at, w)| {
-        let key = GCOLUMNS.iter().find(|entry| entry.0 == column).map_or("", |entry| entry.1);
-        (if column == GCol::Favorite { String::new() } else { ui.strings.t(key) }, at, w)
+        (if column == GCol::Favorite { String::new() } else { ui.strings.t(column.words()) }, at, w)
     }).collect();
     let hovered = match ui.hover { Some(Target::GHeading(index)) => Some(index), _ => None };
     let sorted = ui.games.sort.or(Some((GCol::Title, false)))

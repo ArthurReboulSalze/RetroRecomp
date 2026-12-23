@@ -36,6 +36,8 @@ STRINGS = {
                           '{title} : l’original n’a pas pu être repris ({reason}).'),
     'rom_export_none': ('{title}: this export does not give its original back; choose the original’s folder.',
                         '{title} : cet export ne rend pas son original ; choisissez le dossier de l’original.'),
+    'rom_export_packed': ('{title}: this compressed game can only be unpacked on a PC (x86-64); choose the original’s folder.',
+                          '{title} : ce jeu compressé ne se décompresse que sur un PC (x86-64) ; choisissez le dossier de l’original.'),
     'rom_export_planned': ('Originals to read from the exported games: {count}.',
                            'Originaux à reprendre des jeux exportés : {count}.'),
     'source_mismatch': ('{title}: the selected ROM does not match this export.', '{title} : la ROM choisie ne correspond pas à cet export.'),
@@ -111,7 +113,7 @@ STRINGS = {
     'rounded_corners_note': ('Buttons, fields and cards with rounded corners. Off, they are plain rectangles drawn without pictures, a little lighter on a slow computer. Applies at once.', 'Boutons, champs et cartes aux coins arrondis. Désactivés, ce sont de simples rectangles dessinés sans images, un peu plus légers sur un ordinateur lent. S’applique tout de suite.'),
     'newer_export': ('Made with a newer Retro-Recomp: nothing was touched. Update Retro-Recomp first.', 'Fait avec un Retro-Recomp plus récent : rien n’a été touché. Mets d’abord Retro-Recomp à jour.'),
     'send_after_batch': ('Send my new discoveries and the number of games I recompile (at most every 15 minutes)', 'Envoyer mes nouvelles découvertes et le nombre de jeux que je recompile (au plus toutes les 15 minutes)'),
-    'counts_told': ('The number of games you recompile now goes with your discoveries: one number per machine, never which games. It starts after your next batch or at the next start. To send nothing: Options → Retro-Recomp account.', 'Le nombre de jeux que tu recompiles part maintenant avec tes découvertes : un nombre par machine, jamais lesquels. Cela commence après ton prochain lot ou au prochain démarrage. Pour ne rien envoyer : Options → Compte Retro-Recomp.'),
+    'counts_told': ('The number of games you recompile now goes with your discoveries: one number per machine, never which games. It starts after your next batch or at the next start. To send nothing: Options → Account.', 'Le nombre de jeux que tu recompiles part maintenant avec tes découvertes : un nombre par machine, jamais lesquels. Cela commence après ton prochain lot ou au prochain démarrage. Pour ne rien envoyer : Options → Compte.'),
     'auto_send_done': ('Shared base: the new discoveries of {games} games were sent automatically.', 'Base commune : les nouvelles découvertes de {games} jeux sont parties automatiquement.'),
     'auto_send_failed': ('Shared base: automatic sending postponed. {error} It will be tried again after the next batch.', 'Base commune : envoi automatique reporté. {error} Il sera retenté après le prochain lot.'),
     'claims_refused': ('Shared base: the paths of a sent file were not counted ({reason}); the file itself was received.', 'Base commune : les chemins d’un fichier envoyé n’ont pas été comptés ({reason}) ; le fichier lui-même a bien été reçu.'),
@@ -134,6 +136,10 @@ STRINGS = {
     'upx_source_link': ('UPX source code ↗', 'Sources UPX ↗'),
     'close': ('Close', 'Fermer'),
     'game': ('Game', 'Jeu'),
+    'column_size': ('ROM size', 'Taille de la ROM'),     # the columns' menu (a right click on a list's captions)
+    'columns_reset': ('Reset the columns', 'Colonnes d’origine'),
+    'tip_columns': ('Right-click: choose the columns', 'Clic droit : choisir les colonnes'),
+    'queue_file': ('File', 'Fichier'),                   # the queue's column: the ROM's file name, its folder after it
     'console': ('System', 'Système'),
     'console_format': ('System format', 'Format de système'),
     'automatic': ('Automatic', 'Automatique'),

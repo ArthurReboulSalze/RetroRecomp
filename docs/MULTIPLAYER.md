@@ -110,6 +110,7 @@ match. On the PlayStation, a disc cannot be changed during a match.
 | Sega System 16, Sega System 18 | advanced | the set's own number, up to 4 | automatic runs on one PC only |
 | Konami 68000 | advanced | the set's own number, up to 4 | automatic runs on one PC only |
 | Konami GX400 | advanced | 2, one on the driving games | automatic runs on one PC only |
+| Mitchell | advanced | 2 | one coin slot on most sets: player 1 inserts the coins for both ([CONTROLS.md](CONTROLS.md#mitchell)); automatic runs on one PC only |
 | Sega System 32 | advanced | up to 4 | automatic runs on one PC only; no match between two PCs tried |
 | MSX, MSX2, MSX2+ | advanced | 2 | the host types on the keyboard |
 | SG-1000 | advanced | 2 | Pause is a bit of each seat's word; automatic runs on one PC and on two |
@@ -142,7 +143,7 @@ When you host, the room is **Local** (the default, every time) or **Internet** (
 
 ## Finding the PCs nearby
 
-- **Visible**, the ON / OFF switch under the radio sign, right of the Multiplayer tile, lets the PCs on your local network or VPN see this PC. It is off
+- **Visible**, the ON / OFF switch under the radio sign, beside the player's name at the top right, lets the PCs on your local network or VPN see this PC. It is off
   every time the converter starts. While it is on, a number on the Multiplayer tile counts the PCs nearby; click it
   to see them.
 - **Multiplayer › Nearby** lists the PCs that answered: the name their player chose (or « PC » and four letters), and
@@ -211,7 +212,7 @@ test: the input delay is still counted in frames, and physical latency is not me
   host can also give the three parts by hand: the address, the port (24611 by default) and the code.
 - **Local stays the default**, every time you host or join. Choosing **Internet** shows three warnings, and you confirm
   them before it is on: your public address is in the key you share; your box opens a port while the room is open and
-  closes it after; share the key only with people you trust. **Options › Internet warning**, on by default, turns them
+  closes it after; share the key only with people you trust. **Options › General › Internet warning**, on by default, turns them
   off: Internet then goes straight on.
 - **How the host's address is found**, in this order: your box (UPnP, then NAT-PMP), then, only when it does not answer and
   the window says so, retro-recomp.com, which answers with the address it saw. That says nothing about the port, which is

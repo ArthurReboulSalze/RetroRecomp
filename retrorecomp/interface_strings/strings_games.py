@@ -11,7 +11,6 @@ STRINGS = {
     'special_trackball': ('Trackball', 'Trackball'),
     'special_swing': ('Swing lever', 'Levier de swing'),
     'special_controls': ('Special controls', 'Commandes spéciales'),
-    'favorite_star': ('★','★'),
     'card_no_summary': ('No summary available from this source.', 'Aucun résumé disponible dans cette source.'),
     'card_batch_done': ('{count} game cards saved.', '{count} fiches enregistrées.'),
     'favorites_only': ('Favorites only','Favoris uniquement'),

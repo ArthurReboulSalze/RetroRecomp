@@ -227,6 +227,14 @@ impl Corner {
             .chain(self.badge).chain(self.pin).chain(self.medal.iter().map(|(_, rect)| *rect)).chain(self.numbers.iter().flat_map(|(_, _, value, word)| [*value, *word]))
     }
 
+    /// The middles of the first two lines: the name's, then the title's, or what stands under the name without one.
+    pub fn first_lines(&self) -> (i32, i32) {
+        let name = self.name.centre().1;
+        let second = self.title.as_ref().map(|(_, rect)| *rect).or(self.pin).or(self.numbers.first().map(|(_, _, value, _)| *value))
+            .or(self.notes.first().map(|(_, rect)| *rect));
+        (name, second.map_or(self.name.bottom(), |rect| rect.centre().1))
+    }
+
     /// Where the corner begins: the tagline stops before it.
     pub fn left(&self) -> i32 {
         self.words().map(|rect| rect.x).min().unwrap_or(self.portrait.x).min(self.portrait.x)

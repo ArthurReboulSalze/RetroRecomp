@@ -245,6 +245,7 @@ gui/src/names_app.rs
 gui/src/native_pick.rs
 gui/src/options.rs
 gui/src/options_app.rs
+gui/src/options_page.rs
 gui/src/overlay.rs
 gui/src/paint.rs
 gui/src/pictures.rs
@@ -2748,6 +2749,7 @@ tools/hostkit_padkeys/amiga_match_mouse.inc
 tools/hostkit_padkeys/amiga_pad_mouse.inc
 tools/hostkit_padkeys/atarist_pad_mouse.inc
 tools/hostkit_padkeys/checks.c
+tools/hostkit_padkeys/mouse_held.inc
 tools/hostkit_padkeys_selftest.py
 tools/hostkit_players/checks.c
 tools/hostkit_players/cps1_stub.h

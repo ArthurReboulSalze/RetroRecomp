@@ -303,6 +303,12 @@ int main(void){
     check(input_state(0,RETRO_DEVICE_MOUSE,0,RETRO_DEVICE_ID_MOUSE_X)>0,"mouse-controlled game accepts keyboard directions");
     release_all();held()[SDL_SCANCODE_LEFT]=1;ca.pad[0]=rrhk_pad_word(0,input_frame);
     check(input_state(0,RETRO_DEVICE_MOUSE,0,RETRO_DEVICE_ID_MOUSE_X)<0,"left mouse emulation preserves signed movement");
+    /* What this PC sends of it in a match (rrc_held): the kit's own answer with the controls on the keyboard, the pad alone otherwise. */
+    held()[SDL_SCANCODE_LEFT]=1;
+    check(rrc_held(RRC_LEFT)&&rrhk_action_held(0,RRC_LEFT)&&!rrc_held(RRC_RIGHT)&&!rrhk_action_held(0,RRC_RIGHT),"a match's mouse: the bound keys are the controls");
+    guest_keyboard=true;ca.pad[0]=rrhk_local_pad_word(0,input_frame);
+    check(!rrc_held(RRC_LEFT)&&!input_state(0,RETRO_DEVICE_MOUSE,0,RETRO_DEVICE_ID_MOUSE_X),"with the whole keyboard given to the computer its keys move no mouse, alone or for a match");
+    guest_keyboard=false;
     mouse_game=false;release_all();ca.pad[0]=0;
     /* The mouse is captured by a click on an unknown computer game, never from a menu. */
     rrhk_ui()->menu=1;mouse_grab=false;

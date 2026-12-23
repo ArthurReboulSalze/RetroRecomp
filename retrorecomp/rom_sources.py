@@ -184,6 +184,18 @@ def playlist_disks(path):
     return list(disks)
 
 
+def grouped_files(path):
+    """The player's own files behind a playlist this module wrote under datas (disk_sets), as they are named; empty for any other file."""
+    path = Path(path)
+    if path.suffix.casefold() != '.m3u':
+        return []
+    try:
+        lines = path.read_text(encoding='utf-8').splitlines() if path.stat().st_size <= 32768 else []
+    except (OSError, ValueError):
+        return []
+    return [line for line in lines[1:] if line and not line.startswith('#')] if lines[:1] == [GROUPED] else []
+
+
 def _remembered_machine(path):
     """The machine an earlier scan named a disc file or a playlist for, its files unchanged since (disc_digests); None when no scan did.
     Nothing of a disc is read."""
@@ -249,10 +261,13 @@ def _playlist_path(directory, name, disks):
     return directory / digest / (name + '.m3u')
 
 
+GROUPED = '# Retro-Recomp: disks grouped by name; the originals stay in place.'
+
+
 def _write_playlist(directory, name, disks, marker=None, left_out=()):
     lines = [str(path) for path in disks]
     target = _playlist_path(directory, name, disks)
-    text = ('# Retro-Recomp: disks grouped by name; the originals stay in place.\n'
+    text = (GROUPED + '\n'
             + (PLAYLIST_MARKER + marker + '\n' if marker else '')
             + ''.join(f'{LEFT_OUT}{number}\t{disk}\t{why}\n' for number, disk, why in left_out) + '\n'.join(lines) + '\n')
     try:

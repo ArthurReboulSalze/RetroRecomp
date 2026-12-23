@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import os
+import platform
 import shutil
 import subprocess
 from dataclasses import dataclass
@@ -152,6 +153,7 @@ def select_linux() -> Selection:
         return Selection(ANVIL, anvil.cmake(), 'Ninja')
     if wanted == ANVIL:
         raise ToolchainError('RETRO_RECOMP_TOOLCHAIN=anvil asks for Retro-Anvil, which is not installed.')
+    _prepare_architecture()
     return Selection(NATIVE, Path(shutil.which('cmake') or 'cmake'), 'Ninja')
 
 
@@ -168,6 +170,28 @@ def _prepare_path() -> None:
     wanted = [str(path) for path in portable_path_entries() if str(path) not in entries]
     if wanted:
         os.environ['PATH'] = os.pathsep.join([*wanted, *entries])
+
+
+# What an ARM64 compiler is told so that it computes as the x86-64 one does. Its processor can fuse a multiply and an add into
+# one rounding, which the compilers do unasked there and cannot do at our x86-64 baseline (no such instruction): a sound filter
+# or a coprocessor in floating point would drift. Plain `char` is unsigned there.
+ARM64_COMPILER_FLAGS = ('-ffp-contract=off', '-fsigned-char')
+
+
+def architecture_flags(machine: str | None = None) -> tuple[str, ...]:
+    """The flags above on an ARM64 computer, nothing elsewhere: for the few places that call a compiler without CMake."""
+    return ARM64_COMPILER_FLAGS if (machine or platform.machine()).lower() in ('aarch64', 'arm64') else ()
+
+
+def _prepare_architecture(machine: str | None = None) -> None:
+    """ARM64: the flags go with the compiler's name (CC, CXX), which CMake keeps apart from CMAKE_<LANG>_FLAGS. Joined there to
+    SECTION_FLAGS they would be lost with them wherever a machine passes a value of its own (SDL's path map, for every machine)
+    or an engine sets the variable: the last value wins. This way each keeps its own, and a build that never asks
+    cmake_arguments (ScummVM) has them too."""
+    flags = architecture_flags(machine)
+    for name, default in (('CC', 'cc'), ('CXX', 'c++')) if flags else ():
+        words = (os.environ.get(name) or default).split()
+        os.environ[name] = ' '.join([*words, *(flag for flag in flags if flag not in words)])
 
 
 def cmake_arguments() -> list[str]:
