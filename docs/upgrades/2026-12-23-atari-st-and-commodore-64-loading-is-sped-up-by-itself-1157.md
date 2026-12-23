@@ -11,7 +11,6 @@ do; the Atari ST and the Commodore 64 now follow.
   could run in jerks (Devious Designs).
 - **Nothing changes in the machine:** the same frames run, only without a wait between them.
 - **Ctrl+F5 held** works as before, for a loading behind a moving picture. **Never in a multiplayer match**, as before.
-- **On the Atari ST** the start of the machine is sped up too, up to its first reading.
 - **The MSX2+ and the Amstrad CPC gain nothing from it:** their disk operations already complete at once.
 
 **Seen** over the first four minutes of the machine (12,000 frames), as the seconds that run without a wait, with the first rule and with this one: Turrican II on

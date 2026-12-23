@@ -24,6 +24,8 @@ import re
 import struct
 
 PROGRAM_EXTENSIONS = ('PRG', 'APP', 'GTP', 'TOS')
+# Perhaps something of its own: a program that asks for its parameters, a desk accessory, a BASIC program, an archive (starts_something).
+DOUBTFUL_EXTENSIONS = ('TTP', 'ACC', 'BAS', 'GFA', 'LZH', 'LHA', 'ARC', 'ARJ', 'ZIP', 'ZOO')
 INSTALLER_PREFIX = 'INSTAL'
 MAX_SECTORS = 3000
 
@@ -349,8 +351,8 @@ BOOT_CHECKSUM = 0x1234      # the big-endian words of a boot sector the TOS runs
 
 def starts_something(blob: bytes, extension: str) -> bool | None:
     """Whether a disk put in drive A at power-on starts, or offers, something of its own: a boot sector the TOS runs, an AUTO folder or a program in its
-    root. None when it cannot be told: a folder of the root may hold a program, as those of the public domain disks do, and is not looked into.
-    DiskError for a disk that cannot be read that far."""
+    root. None when it cannot be told: a folder of the root may hold a program, as those of the public domain disks do, and is not looked into, nor is a file
+    of DOUBTFUL_EXTENSIONS. DiskError for a disk that cannot be read that far."""
     sectors = read_sectors(blob, extension)
     boot = sectors.get((0, 0, 1))
     if not boot or len(boot) != 512:
@@ -360,7 +362,7 @@ def starts_something(blob: bytes, extension: str) -> bool | None:
     entries = root_entries(sectors)
     if any(entry['ext'] in PROGRAM_EXTENSIONS and not entry['attr'] & 0x18 or entry['attr'] & 0x10 and entry['name'] == 'AUTO' for entry in entries):
         return True
-    return None if any(entry['attr'] & 0x10 and not entry['attr'] & 0x08 for entry in entries) else False
+    return None if any(not entry['attr'] & 0x08 and (entry['attr'] & 0x10 or entry['ext'] in DOUBTFUL_EXTENSIONS) for entry in entries) else False
 
 
 def _squash(name: str) -> str:

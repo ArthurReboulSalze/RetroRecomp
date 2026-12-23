@@ -50,6 +50,8 @@ class StartsSomethingTests(unittest.TestCase):
         self.assertTrue(atarist_disk.starts_something(st_image([entry('AUTO', '', attr=0x10)]), '.st'))
         self.assertIsNone(atarist_disk.starts_something(st_image([entry('LEVELS', 'DAT'), entry('FONTS', '', attr=0x10)]), '.st'))      # may hold a program
         self.assertIs(atarist_disk.starts_something(st_image([entry('QUEST', '', attr=0x08), entry('LEVELS', 'DAT')]), '.st'), False)     # the disk's label
+        for extension in ('TTP', 'ACC', 'BAS', 'LZH', 'ZIP'):            # perhaps a program of its own
+            self.assertIsNone(atarist_disk.starts_something(st_image([entry('LEVELS', 'DAT'), entry('TOOL', extension)]), '.st'), extension)
         boot = bytearray(data)
         boot[510:512] = struct.pack('>H', (0x1234 - sum(struct.unpack('>255H', data[:510]))) & 0xFFFF)
         self.assertTrue(atarist_disk.starts_something(bytes(boot), '.st'))
