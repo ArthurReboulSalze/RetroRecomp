@@ -17,7 +17,7 @@ Nothing of one computer or one phone is written in the scripts. Put it in `arm64
 | `RR_ARM64_REPOSITORY` | the git repository the trees are taken from (from a worktree made on Windows: the main one) | this one |
 | `RR_ARM64_SOURCES` | a `.deps` folder checked out on Linux, with the pinned engines; it is only read | asked for |
 | `RR_ARM64_FIRMWARE` | a folder of your own BIOS files, shown read-only to the emulated root | none |
-| `RR_PHONE`, `RR_PHONE_PORT` | `user@address` of the phone's Termux SSH server, by key only | asked for, 8022 |
+| `RR_PHONE`, `RR_PHONE_PORT`, `RR_PHONE_SSH` | `user@address` of the phone's Termux SSH server, by key only; more ssh options (`-o HostKeyAlias=...` when its address changes) | asked for, 8022, none |
 | `RR_PHONE_SCREEN`, `RR_PHONE_SCALE`, `RR_PHONE_PACKAGE`, `RR_PHONE_DNS` | the screen's size, how large the window's words and icons are, the icon's package name, the DNS servers | 1280x720, 1.3, `com.retrorecomp.phone`, two public ones |
 | `RR_PHONE_OTHER`, `_DISPLAY`, `_FOLDER` | another program of the phone that uses the same display app: its name, its display's process name, its folder with a `joue.sh ferme` that closes it | none |
 | `RR_PHONE_OUT` | what is prepared for the phone | `.build/arm64-phone` |
@@ -68,9 +68,9 @@ Termux's PulseAudio. It needs root (Magisk). Installing or starting anything on 
 | `openbox.xml` | the window manager's settings |
 | `prepare.sh`, `device/` | the scripts that live on the phone, with the settings above put in; their French names are the installed ones |
 | `build_app.sh`, `app/` | the icon of the home screen: its source, our signatures of the few Android classes it uses, the signer |
-| `phone.sh`, `install.sh`, `install_games.sh`, `update.sh` | put files on the phone; refused while its screen is on, or while Retro-Recomp is open |
+| `phone.sh`, `install.sh`, `install_games.sh`, `update.sh`, `source_tar.sh` | put files on the phone; refused while its screen is on, or while Retro-Recomp is open. `update.sh` brings a phone to a new version in one go (`device/change.sh` keeps what the player has there) and `update.sh avant` takes the earlier one back |
 | `trial.sh`, `trial_pack.py`, `trial.py`, `convert_there.sh`, `open_there.sh` | the bench's runs, a conversion, and the real window on the phone |
-| `pc_screen.sh`, `tests/` | the phone's root on a hidden screen of the PC; the scripts on a simulated phone (`scripts.sh`); the pad, two models (`pad_window.sh`, `read_pad.sh`, `arm_filter.sh`, `virtual_pad.py`, `pad_window.py`, `pad_trace.py`, `read_pad.py`); the pad on the screen and the window under fingers, the screen turned (`touch_pad.sh`, `touch_pad.py`, `touch_window.py`, `touch_screen.py`); `xwd.py` |
+| `pc_screen.sh`, `tests/` | the phone's root on a hidden screen of the PC; the scripts, the update and the way back on a simulated phone (`scripts.sh`, `update.sh`, `change.sh`); the pad, two models (`pad_window.sh`, `read_pad.sh`, `arm_filter.sh`, `virtual_pad.py`, `pad_window.py`, `pad_trace.py`, `read_pad.py`); the pad on the screen and the window under fingers, the screen turned (`touch_pad.sh`, `touch_pad.py`, `touch_window.py`, `touch_screen.py`); `xwd.py` |
 
 ## Licences and origins
 
