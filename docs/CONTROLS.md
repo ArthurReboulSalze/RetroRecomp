@@ -116,6 +116,7 @@ F1 in a game lists the keys of that game, as you set them (its last section, **T
 | Sharp X68000 | [function keys](#computer-function-keys-the-computers), [mouse](#the-mouse-of-a-computer) | [X68000.md](X68000.md#5-controls-and-options) |
 | Atari ST | [keyboard games](#keyboard-games-on-a-computer) | [ATARI_ST.md](ATARI_ST.md#4-controls) |
 | Amiga and Amiga 1200 | [second joystick](#the-amigas-second-joystick-175), [mouse](#the-mouse-of-a-computer), [the CD32's pad](#the-cd32s-pad-amiga-1200) | [AMIGA.md](AMIGA.md) |
+| Amiga CD32 | [function keys](#computer-function-keys-the-computers), [the CD32's pad](#the-cd32s-pad-amiga-1200) | [AMIGA_CD32.md](AMIGA_CD32.md#3-the-conversion) |
 | Philips CD-i | [the pointer](#the-pointer-of-a-cd-i) | [CDI.md](CDI.md#4-the-game) |
 | ZX Spectrum, Amstrad CPC | [keyboard games](#keyboard-games-on-a-computer) |  |
 | Commodore 64 | [here](#commodore-64) | [COMMODORE_64.md](COMMODORE_64.md#4-controls-saves-and-states) |

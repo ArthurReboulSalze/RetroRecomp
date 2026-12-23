@@ -65,13 +65,13 @@ BRANCH_FILES.update({
     ('retrorecomp.sega8_conversion', 'native/gg_link.inc'): {'sms'},            # the Game Gear's link cable only
     ('retrorecomp.z80_chain', 'native/banked_reference_state.inc'): {'sms', 'gg'},   # machines with reference_state only
     # The Mega Drive profile's simulation sources name its build project's copy (a glob), not a read of native/.
-    ('retrorecomp.systems.console16', 'native/m68000_state_helpers.h'): {'pce', 'pcecd', 'psx', 'snes', 'cdi', 'sys32'},
+    ('retrorecomp.systems.console16', 'native/m68000_state_helpers.h'): {'pce', 'pcecd', 'psx', 'snes', 'cdi', 'cd32', 'sys32'},
     # The System 32 has no YM2151: its YM3438 module takes ymfm_text only.
     **{('retrorecomp.ym_opm', name): {'sys32'} for name in ('native/cps1_opm.cpp', 'native/cps1_opm.h')},
     # Cut into ng_arithmetic.c for the Neo Geo build; the computers take only neogeo_codegen's decoder tool and keys.
-    ('retrorecomp.neogeo_codegen', 'native/md_prefetch.inc'): {'amiga', 'a1200', 'atarist'},
-    # The PlayStation, ScummVM, the CD-i, the Mega-CD and the Saturn take only the libchdr pin and its CMake lines (chd_native), not the CD build.
-    **{('retrorecomp.pcecd_build', name): {'psx', 'scummvm', 'cdi', 'megacd', 'saturn'} for name in (
+    ('retrorecomp.neogeo_codegen', 'native/md_prefetch.inc'): {'amiga', 'a1200', 'atarist', 'cd32'},
+    # The PlayStation, ScummVM, the CD-i, the Mega-CD, the Saturn and the Amiga CD32 take only the libchdr pin and its CMake lines (chd_native), not the CD build.
+    **{('retrorecomp.pcecd_build', name): {'psx', 'scummvm', 'cdi', 'megacd', 'saturn', 'cd32'} for name in (
         'native/pcecd_disc.cpp', 'native/pcecd_disc.h', 'native/pcecd_pack.c', 'native/pcecd_pack.h')},
 })
 # Import edges a machine's conversion follows into a module it does not own, each on another machine's branch (reviewed).
@@ -79,6 +79,9 @@ ALLOWED_IMPORTS = {
     ('retrorecomp.systems.sega_system16', 'retrorecomp.sys16_board'): 'the module of the two profiles: each convert() takes its own machine',
     ('retrorecomp.systems.sega_system16', 'retrorecomp.sys18_board'): 'the module of the two profiles: each convert() takes its own machine',
     ('retrorecomp.systems.console16', 'retrorecomp.supernintendo'): 'the module of the two profiles: each request_identity() takes its own machine',
+    ('retrorecomp.amiga_kickstart', 'retrorecomp.amiga'): 'scan, the Kickstart an install asks for; the CD32 takes normalise',
+    ('retrorecomp.amiga_kickstart', 'retrorecomp.amiga_lha'): 'an install\'s archive; the CD32 takes normalise',
+    ('retrorecomp.amiga_kickstart', 'retrorecomp.amiga_whdload'): 'an install\'s slave; the CD32 takes normalise',
     ('retrorecomp.core', 'retrorecomp.console16'): 'core.convert dispatches each machine to its own converter',
     ('retrorecomp.core', 'retrorecomp.gameboy'): 'core.convert dispatch',
     ('retrorecomp.core', 'retrorecomp.nes'): 'core.convert dispatch',

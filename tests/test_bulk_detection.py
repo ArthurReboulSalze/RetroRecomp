@@ -23,6 +23,7 @@ from retrorecomp.systems.registry import discover_games
 from tests import test_cdi_disc as cdi_fixtures
 from tests import test_pcecd_disc as pcecd_fixtures
 from tests import test_psx_disc as psx_fixtures
+from tests import test_amiga_cd32_disc as cd32_fixtures
 from tests.test_amiga_profile import install as amiga_install
 from tests.test_auto_detection import (coleco_cartridge, cpc_disk, gb_header, iso_volume, msx_cartridge, sega_header)
 from tests.test_console16 import md, snes
@@ -36,7 +37,7 @@ from tests.test_x68000_identification import d88_header
 from tests.test_zx_spectrum import BANKS, z80_v1
 
 # The ten machines in development at the time of writing (registry.in_development): each gets `available` true here only.
-NEW = ('s32x', 'megacd', 'cdi', 'sys16', 'sys18', 'sys24', 'xboard', 'yboard', 'sys32', 'konami', 'gx400', 'c64')
+NEW = ('s32x', 'megacd', 'cdi', 'sys16', 'sys18', 'sys24', 'xboard', 'yboard', 'sys32', 'konami', 'gx400', 'c64', 'cd32')
 # The catalogue each romset machine reads (the catalogue of the machine, never a file of a library).
 CATALOGUES = {'sys16': sys16_catalogue, 'sys18': sys18_catalogue, 'sys24': sys24_catalogue, 'xboard': xboard_catalogue,
               'yboard': yboard_catalogue, 'sys32': sys32_catalogue, 'konami': konami_catalogue, 'gx400': gx400_catalogue,
@@ -149,6 +150,12 @@ class MixedFolder(Discs):
         (root / 'psxgame.bin').write_bytes(b''.join(psx_fixtures.raw_sector(n, user) for n, user in enumerate(sectors)))
         (root / 'psxgame.cue').write_text('FILE "psxgame.bin" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\n', encoding='ascii')
         self.expected[root / 'psxgame.cue'] = 'psx'
+        cd32_track = cd32_fixtures.user_sectors()
+        (root / 'cd32game.bin').write_bytes(b''.join(cd32_fixtures.raw_sector(n, user) for n, user in enumerate(cd32_track)))
+        (root / 'cd32game.cue').write_text('FILE "cd32game.bin" BINARY\n  TRACK 01 MODE1/2352\n    INDEX 01 00:00:00\n', encoding='ascii')
+        self.expected[root / 'cd32game.cue'] = 'cd32'
+        self.put('cd32chd.chd', cd32_fixtures.chd_bytes([('MODE1', cd32_track)]), 'cd32')
+        self.put('cd32iso.iso', b''.join(cd32_track), 'cd32')
         # the same discs in the other containers: a CHD (CD-i, PC Engine CD) and a cooked ISO (Mega-CD, PC Engine CD, PlayStation)
         self.expected[cdi_fixtures.write_chd(root, cdi_fixtures.label(), name='cdichd')] = 'cdi'
         pcecd_fixtures.write_chd_v5(root / 'pcecdchd.chd', pcecd_fixtures.Layout(), None)
@@ -201,7 +208,7 @@ class OneClaimantChecks:
         (self.root / 'rip.ccd').write_text('[CloneCD]\nVersion=3\n', encoding='ascii')
         (self.root / 'rip.img').write_bytes(bytes(0x20000))
         names = {path.name for path in discover_games(self.root)[0]}
-        for stem in ('megacdgame', 'cdigame', 'pcecdgame', 'psxgame'):
+        for stem in ('megacdgame', 'cdigame', 'pcecdgame', 'psxgame', 'cd32game'):
             self.assertIn(stem + '.cue', names)
         self.assertFalse({name for name in names if name.endswith('.bin') and name not in ('bios_CD_U.bin', 'lone.bin')}, names)
         self.assertNotIn('rip.img', names)
@@ -235,7 +242,7 @@ class DiscScanTests(MixedFolder):
     def test_a_drop_of_every_file_hides_the_tracks_its_sheets_name(self):
         files = sorted(path for path in self.root.iterdir() if path.is_file())
         names = {path.name for path in expand_paths(files, lambda key, **values: key)[0]}
-        for stem in ('megacdgame', 'cdigame', 'pcecdgame', 'psxgame'):
+        for stem in ('megacdgame', 'cdigame', 'pcecdgame', 'psxgame', 'cd32game'):
             self.assertIn(stem + '.cue', names)
         self.assertNotIn('psxgame.bin', names)
         self.assertEqual(sorted(path.name for path in files if path.name not in names and path.suffix != '.bin'), [])
@@ -256,7 +263,7 @@ class DiscScanTests(MixedFolder):
         self.stack.enter_context(patch.object(disc_digests, 'fast_digest', return_value=None))
         discs = {path: machine for path, machine in self.expected.items()
                  if 'disc' in get_profile(machine).media_kinds and path.suffix in ('.cue', '.iso')}
-        self.assertEqual(set(discs.values()), {'megacd', 'cdi', 'pcecd', 'psx'})
+        self.assertEqual(set(discs.values()), {'megacd', 'cdi', 'pcecd', 'psx', 'cd32'})
         first = {path: batch.identify_all(path)[0] for path in discs}
         with patch.object(batch, 'profile_for_path', side_effect=AssertionError('read again')), \
                 patch.object(batch, 'read_source', side_effect=AssertionError('read again')):

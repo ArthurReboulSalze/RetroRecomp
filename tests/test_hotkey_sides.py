@@ -15,12 +15,17 @@ ADAPTERS = ROOT / 'native' / 'hostkit' / 'adapters'
 MODULE_ADAPTERS = {'amiga': 'rrhk_amiga.inc', 'a1200': 'rrhk_amiga.inc', 'atarist': 'rrhk_atarist.inc', 'x68': 'rrhk_x68k.inc',
                    'n64': 'rrhk_n64.inc'}
 
+# the machines with no adapter of the kit
+NO_ADAPTER = {'scummvm': "the Adventure runtime: not the kit's shell"}
+
 
 def adapter_text(profile):
     name = profile.host_adapter.split('/')[-1] if profile.host_adapter else MODULE_ADAPTERS.get(profile.id)
     if not name:
         return None
     text = (ADAPTERS / name).read_text(encoding='utf-8')
+    if 'rrhk_amiga_cd.inc' in text:              # the two disc consoles' common part
+        text += (ADAPTERS / 'rrhk_amiga_cd.inc').read_text(encoding='utf-8')
     if 'rrhk_computer.inc' in text:              # a computer's adapter brings the common part with it
         text += (ADAPTERS / 'rrhk_computer.inc').read_text(encoding='utf-8')
     return text
@@ -47,8 +52,8 @@ class HotkeySides(unittest.TestCase):
         checked = 0
         for profile in ALL_PROFILES:
             text = adapter_text(profile)
-            if text is None:                      # the Adventure runtime: not the kit's shell
-                self.assertEqual(profile.id, 'scummvm')
+            if text is None:
+                self.assertIn(profile.id, NO_ADAPTER)
                 continue
             with self.subTest(machine=profile.id):
                 self.assertEqual(adapter_side(text), expected_side(profile))

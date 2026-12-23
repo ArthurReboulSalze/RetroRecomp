@@ -1,0 +1,136 @@
+# Amiga CD32
+
+Experimental (`cd32`, from 22 December 2026): the window and the command line convert the discs, with **the player's own two ROMs** chosen in Options (a folder that
+holds them, or one file with both; `--cd32-roms`). They are never supplied. WHDLoad installs of CD32 games are another road and already convert, for the
+Amiga 1200 ([AMIGA.md](AMIGA.md#1-what-is-converted-and-what-is-not)).
+
+## 1. The discs
+
+| Container | Read |
+|---|---|
+| CHD (version 4 or 5) | yes, sectors of 2,048 bytes included (`MODE1` tracks, as a CHD made from an ISO holds) |
+| CUE sheet with its BIN files (one or several) | yes |
+| ISO of 2,048-byte sectors | yes; such a dump has lost the disc's audio tracks |
+| A single raw BIN without its sheet | yes, its data track only |
+
+The readers are the converter's common ones (`psx_disc`, `cd_chd`); `retrorecomp/amiga_cd32_disc.py` adds the `MODE1` track of a CHD, which
+the common reader refuses. It is added there because the common reader is part of every disc machine's stamps.
+
+**What makes a disc a CD32's.** What it holds, never its name or extension:
+
+1. its ISO 9660 volume names the system `CDTV` (or `CD32`): the CD32 discs read so far all say `CDTV`;
+2. the volume descriptor holds the options of the mastering tool (ISOCD), and the `TM` one gives the size and the sector of a trademark file;
+3. that file is one of Commodore's. Jim Power in Mutant Planet and Metro Siege give its sector and a size of 0: the file is there and is read.
+
+A disc that passes 1 but not the others is refused with that reason. Six CD32 discs were read on 22 December 2026, all recognised:
+
+| Disc | Tracks | Trademark file |
+|---|---|---|
+| Alien Breed 3D (Europe) | data, 5 audio | the CDTV's, 1990 |
+| Beneath a Steel Sky (Europe) | data | the CD32's, 1993 |
+| Cannon Fodder (Europe) | data, 1 of Mode 2 (played by the disc's `cdmpeg` program) | the CDTV's, 1990 |
+| Shadow Fighter (Europe) | data, 14 audio | the CD32's, 1993 |
+| Ultimate Super Skidmarks | data, 2,048-byte sectors | the CD32's, 1993 |
+| Worms (Europe) | data, 7 audio | the CD32's, 1993 |
+
+**A CDTV title** passes the three tests too, and CD32 games hold the CDTV's trademark file. A file named `CDTV.TM` in the root directory tells
+it: such a disc is the Commodore CDTV's, which has no machine here, and a CD32's only when the player chooses that console for it. The identity keeps which
+trademark file was found (`trademark`) and which machine the disc was made for (`made_for`).
+
+A game's identity is the digest of the disc's tracks: a CHD and the CUE and BIN set it was made from are one game. A 2,048-byte dump
+and a raw dump of the same disc are two, since the first has left out what the second keeps.
+
+## 2. The machine
+
+`native/amiga_cd32` is the console in a run without a window (`tools/amiga_cd32_reference.py`, with `--disc` for a disc in the drive):
+
+- **vAmiga's Amiga 1200**: 68EC020, AGA, 2 MiB of chip RAM, with the extended ROM at `$E00000`, no floppy drive and no clock.
+  `retrorecomp/amiga_cd32_vamiga.py` gives a copy of the Core one port at `$B80000`; the Core of the Amiga 500 and 1200 has none of it. The copy differs in three more
+  things games showed: the ROM stays hidden once the Kickstart has hidden it (the bit that maps it on an Amiga 500 mutes the CD here), the
+  blitter is busy from the write that starts it, and the internal floppy drive is really absent, which leaves its memory to the game.
+- **Akiko** (`akiko.h`, `akiko.cpp`): the identifier, the chunky-to-planar converter, the 1 KiB memory of the saves and the drive with
+  its controller: the table of contents, seeks, reading at one and two times the speed, the transfer of sectors, the subcode, and the play
+  of a sound track with its pauses and its position. Rewritten from CopperScreen (MIT, [notice](../licenses/copperscreen.md)).
+- **The CD's sound** (`cd32_sound.h`, `cd32_sound.cpp`): the disc's 44,100 samples a second follow the console's clock and are brought to
+  the Amiga's 48,000 with a 64-tap low-pass, then added to Paula's. The mute is the first bit of CIA-A's port.
+- **The disc** (`cd32_disc.h`, `cd32_disc.cpp`): the converter's common disc pack. The drive reads whole sectors of 2,352 bytes; what a
+  2,048-byte dump has left out (sync, address, error codes) is made again.
+- **The player's two ROMs**, Kickstart 3.1 (40.60, CRC-32 `1E62D4A5`) and extended ROM (40.60, CRC-32 `87746BE2`), 512 KiB each: told by
+  their SHA-1, in two files or one, never supplied (`retrorecomp/amiga_cd32_rom.py`).
+
+On 22 December 2026, with real ROMs, it started to the console's animation and music in PAL and in NTSC (the picture up after 500 frames
+in PAL). The pad opened the console's own save manager and left it, and the ROM wrote its 1 KiB of saves. Two runs gave the same pictures
+and the same sound. The console's screen has the place and the width WinUAE gives it (358 lores
+pixels, from a picture of it); it is interlaced, and the run's pictures weave its two fields. Nothing was compared with a real console; the times of the drive and
+of Akiko's transfers are the ones to check first.
+
+**With a disc**, the same day, about 25 commercial discs were started, with some presses of the pad:
+
+- Ultimate Super Skidmarks (CHD) goes through its menu and its choice of track, and a race was driven. Its menu takes about 36 seconds:
+  it reads the disc some 90 times, with a seek each time.
+- One disc of each container reaches play: Super Skidmarks (CHD), Exile (CUE and BIN), Pinball Prelude (ISO).
+- Cannon Fodder reaches its first mission; Alien Breed 3D its question for the manual's code; Superfrog and Super Stardust their introduction.
+- **Apidya** (an unofficial disc) stops at the AmigaDOS prompt: its program asks for more memory than the console has.
+
+A run is a start and a few presses, not a game played through.
+
+**The CD's sound**, on 23 December 2026: what the run gave was compared with the samples of the track on the disc. In Shadow Fighter,
+Super Stardust, The Chaos Engine, Pinball Fantasies, Exile, Banshee, Zool and Super Street Fighter II Turbo it is the track asked for, on its two
+sides, at a constant level, and what differs is 50 to 73 dB below it wherever Paula is silent. In Shadow Fighter a fight was started too, with its own track under the effects.
+Two things are choices, not measures: a
+disc at full scale is as loud as two of Paula's channels at their loudest, and the head takes the same time to reach a track of sound as to reach data.
+
+`native/amiga_cd32` starts the machine by itself because the Amiga's session starts WHDLoad installs only. The two are meant to become
+one when that session starts from a Kickstart.
+
+## 3. The conversion
+
+`retrorecomp/amiga_cd32_conversion.py` (`tools/amiga_cd32_convert.py --roms FOLDER --out FOLDER IMAGE...` converts several discs in one go for a developer). The game's own program runs on the
+player's own ROMs, from the start of the console; nothing of it is replaced or changed.
+
+1. The disc goes into the common pack, whatever file it came in, and vAmiga's Core is built, once for every game.
+2. Two routes of the pad (one plays, one touches nothing) run with every instruction interpreted. Each distinct instruction is noted, the game's and the ROMs'.
+3. The native code is written from them by the Amiga's generator (`amiga_codegen.py`), with what a sweep of the memory reaches from them. The words of the player's
+   ROMs and disc stay in the private work folder and in the player's own game.
+4. The same routes run on the native build: processor, memory, picture and sound must be the same on every frame. What has no native code runs on the interpreter,
+   counted, the game's and the ROMs' apart.
+5. The disc is attached after the program, and the delivered file is compared again. In fresh processes, a quick state must go on the same, the console's memory
+   for saves must be found again, damaged files of both must be refused, and a restart in the middle of a route must be the run of a fresh start.
+
+"Native" is what it is for the Amiga 500 and 1200: the Core's own processor code specialised for each instruction, not a translation ([AMIGA.md](AMIGA.md)).
+
+**The game** (`cd32_game.cpp`, `hostkit/adapters/rrhk_cd32.c`) is the host kit's window with two pads of seven buttons. It shows the display window the program opens,
+in the middle and with no less around it than a standard screen (`cd32_view.h`); the machine's own picture, which the checks compare, stays whole. On the keyboard: S red, D blue, A yellow,
+W green, E forward, Q reverse, Enter play, as on the Amiga 1200. The other keys and the PC's mouse are the console's keyboard and mouse, F1 to F10 included: Retro-Recomp's keys are
+under Ctrl, and Ctrl+Alt+K gives every key to the game (`rrhk_amiga_cd.inc`, [CONTROLS.md](CONTROLS.md#computer-function-keys-the-computers)). Ctrl+F8 and Ctrl+F9 take and give back the whole machine, with the drive and the sound in play. The console's 1 KiB of saves is a file
+beside the game (`datas/saves`), written when a game writes it; a restart keeps it.
+
+The seven buttons of both pads reach the game: read one by one, as `lowlevel.library` does, and red and blue as the two buttons of a joystick.
+
+`tools/amiga_cd32_selftest.py` does the whole conversion of an authored program and an authored disc: no ROM is needed.
+
+**Converted on 23 December 2026**, on Windows, 4 to 10 minutes each, every check above passed. The author of this machine played four of them by hand: Banshee, Ultimate Super Skidmarks, Jim Power in Mutant Planet and Alien Breed 3D, past its question for the manual's code:
+
+| From | Games |
+|---|---|
+| CHD | Shadow Fighter, Ultimate Super Skidmarks, Super Stardust, The Chaos Engine, Superfrog, Alien Breed 3D, Jim Power in Mutant Planet, Metro Siege |
+| CUE and BIN | Exile, Banshee, Cannon Fodder |
+| ISO | Pinball Prelude |
+
+No instruction was interpreted on the routes, but for 31 in Alien Breed 3D: after a wrong answer to the question for the manual's code, which the route
+cannot know, the game crashes on purpose and runs on from an odd address, where no native code is made. With the right code it plays; both its routes were silent.
+Superfrog's route without the pad is silent too, and its picture stops after 477 frames. The sweep of Metro Siege stopped at its limit of 150,000
+instructions: the interpreter may be needed further in the game. Pinball Prelude (an unofficial disc) shows noise for a moment between its loader and the table;
+it was not compared with another emulator. Ultimate Super Skidmarks takes about 40 seconds to reach its menu, on the drive's modelled times: they were not compared with a real console.
+
+## 4. What is missing
+
+- The time-of-day clock of CIA-A follows the picture; on the console Akiko drives it.
+- More games played by hand, Linux with a real game, multiplayer over a network, covers looked up online, sets of several discs in one game.
+
+Not planned: the Digital Video (FMV) module.
+
+## 5. The five measures
+
+Native code, CPU fidelity, hardware fidelity, gameplay validation and physical latency: only the first is counted, in each conversion's report. The reference is
+our own machine, interpreted: it proves that the native code changes nothing, not that the machine is the console's.

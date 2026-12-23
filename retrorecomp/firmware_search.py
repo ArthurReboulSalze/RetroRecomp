@@ -294,13 +294,19 @@ def _saturn(path: Path) -> list:
     return [('saturn_bios', found[0], (0,), found[1])] if found else []
 
 
+def _amiga_cd(path: Path) -> list:
+    from . import amiga_cd32_rom, amiga_kickstart
+    found = amiga_cd32_rom.identify(path.read_bytes(), amiga_kickstart._key_beside(path.parent))
+    return [(f'{system}_roms', f'{amiga_cd32_rom.NAMES[system][0]}: {role}', (0,), digest, '', False, role) for system, role, digest in found]
+
+
 def _sizes(*sizes) -> Callable[[int, str], bool]:
     wanted = frozenset(sizes)
     return lambda size, suffix: size in wanted
 
 
 def _checks() -> dict:
-    from . import amiga_kickstart, atarist_tos, cdi_rom, cps1_qsound, gba, megacd_bios, pcecd_card, psx_bios, saturn_bios, x68000_media
+    from . import amiga_cd32_rom, amiga_kickstart, atarist_tos, cdi_rom, cps1_qsound, gba, megacd_bios, pcecd_card, psx_bios, saturn_bios, x68000_media
     return {
         'neogeo': Check(lambda size, suffix: suffix == '.zip', _neogeo),
         'qsound': Check(lambda size, suffix: (suffix == '.zip' and size <= cps1_qsound.MAX_ARCHIVE) or size == cps1_qsound.SIZE,
@@ -311,6 +317,8 @@ def _checks() -> dict:
         'cdi': Check(lambda size, suffix: (suffix == '.zip' and size <= cdi_rom.MAX_ARCHIVE) or size == cdi_rom.ROM_BYTES, _cdi),
         'megacd': Check(_sizes(megacd_bios.BIOS_BYTES), _megacd),
         'saturn': Check(_sizes(saturn_bios.BIOS_BYTES), _saturn),
+        'amiga_cd': Check(_sizes(*(size * count + tag for size in (amiga_cd32_rom.SIZE,) for count in (1, 2)
+                                   for tag in (0, len(amiga_kickstart.CLOANTO_TAG)))), _amiga_cd),
         'kickstart': Check(_sizes(*amiga_kickstart.CANDIDATE_SIZES), _kickstart),
         'tos': Check(_sizes(atarist_tos.TOS_SIZE), _tos),
         'x68000': Check(_sizes(x68000_media.IPL_BYTES, x68000_media.CGROM_BYTES), _x68000),
@@ -341,6 +349,7 @@ RECOGNISERS = {
                                   target='folder'),
     'a1200_kickstart': Recogniser(CHECKS['kickstart'], 'amiga_kickstart.scan: the Kickstart header, version by CRC-32',
                                   target='folder'),
+    'cd32_roms': Recogniser(CHECKS['amiga_cd'], 'amiga_cd32_rom.images: the SHA-1 of the two ROMs', target='folder'),
     'atarist_tos': Recogniser(CHECKS['tos'], 'atarist_tos.identify: the TOS 1.0x header', target='folder'),
     'x68_ipl': Recogniser(CHECKS['x68000'], 'KNOWN_DIGESTS (MAME 0.289 SHA-1)'),
     'x68_cgrom': Recogniser(CHECKS['x68000'], 'KNOWN_DIGESTS (MAME 0.289 SHA-1)'),
