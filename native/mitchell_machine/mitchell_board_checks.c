@@ -274,6 +274,24 @@ static void states(void)
         put(other + 16, frames[n]); put(other + 24, end / 144); put(other + 32, end / 1056);
         check(mitchell_state_load(other, size) == !n, "a frame number past what the clock holds is refused, the last one below it is not");
     }
+    /* A chip written by an instruction that starts in the frame and reaches its port after it: the sample that ends in between is made, and the state is a right one. */
+    check(mitchell_state_load(state, size), "back to the third frame");
+    uint64_t end = 3 * UINT64_C(256) * 1562500 / 2871;
+    for (uint64_t n = 4; end % 144 < 138; n++) { mitchell_run_frame(); end = n * 256 * 1562500 / 2871; }
+    clock_now = end - 1;
+    out(0x03, 0); clock_now = end;
+    uint8_t *late = state_now();
+    check(late[24] == (uint8_t)(end / 144 + 1), "a write at the very end of a frame makes the sample it crosses");
+    mitchell_run_frame();
+    uint8_t *after = state_now();
+    check(mitchell_state_load(late, size) && same_state(late), "and that state loads");
+    mitchell_run_frame();
+    check(same_state(after), "and leads to the same frame");
+    put(late + 24, end / 144 + 2);
+    check(!mitchell_state_load(late, size), "two samples more are refused");
+    put(late + 24, end / 144 - 1);
+    check(!mitchell_state_load(late, size) && same_state(after), "and one less");
+    free(late); free(after);
     free(state); free(other);
 }
 

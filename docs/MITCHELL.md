@@ -70,6 +70,18 @@ ymfm's free table, which differs from it in 24 bytes. The tool writes a `ym2413.
 | `blockbl` | play, dials | 899 of 899 | -0.38 and -0.72 dB | 0.994 | -5.0 and -0.5 dB | 25 % |
 | `pang` | attract | 898 of 899 | -0.34 and -0.40 dB | 0.999 | -22.7 and -7.9 dB | 14 % |
 | `pang` | play | 899 of 899 | +0.06 and +0.62 dB | 0.993 | -11.7 and -2.5 dB | 77 % |
+| `bbros` | attract | 898 of 899 | -0.34 and -0.41 dB | 0.999 | -22.4 and -12.2 dB | 13 % |
+| `bbros` | play | 898 of 899 | +0.07 and +0.59 dB | 0.994 | -11.2 and -3.2 dB | 80 % |
+| `pangb` | attract | 898 of 899 | silent on both sides | | | |
+| `pangb` | play | 899 of 899 | +0.08 and +0.49 dB | 0.994 | -10.7 and -1.1 dB | 81 % |
+| `pangbold` | attract | 899 of 899 | silent on both sides | | | |
+| `pangbold` | play | 898 of 899 | +0.08 and +0.91 dB | 0.992 | -10.6 and -0.5 dB | 80 % |
+| `pangb2` | attract | 898 of 899 | -0.34 and -0.40 dB | 0.999 | -22.7 and -7.9 dB | 14 % |
+| `pangb2` | play | 898 of 899 | +0.04 and +0.57 dB | 0.996 | -12.2 and -3.4 dB | 68 % |
+| `sbbros` | attract | 898 of 899 | -0.06 and +1.21 dB | 0.980 | -16.1 and +0.5 dB | 45 % |
+| `sbbros` | play | 898 of 899 | +0.07 and +0.60 dB | 0.993 | -6.9 and -0.2 dB | 79 % |
+| `spangj` | attract | 898 of 899 | -0.04 and +1.17 dB | 0.979 | -11.2 and +0.8 dB | 46 % |
+| `spangj` | play | 899 of 899 | +0.13 and +0.61 dB | 0.989 | -5.5 and -0.2 dB | 80 % |
 | `spang` | attract | 899 of 899 | -0.02 and +1.16 dB | 0.979 | -11.2 and +0.7 dB | 43 % |
 | `spang` | play | 898 of 899 | +0.10 and +0.60 dB | 0.992 | -6.5 and -0.5 dB | 80 % |
 | `dokaben` | attract | 899 of 899 | -0.03 and -0.64 dB | 0.998 | -10.5 and -0.8 dB | 25 % |
@@ -86,13 +98,15 @@ ymfm's free table, which differs from it in 24 bytes. The tool writes a `ym2413.
 The pictures that differ:
 
 * one tile of 8 x 8, or 64 points at most, in ten pictures of Block Block's sets and in one of Quiz Tonosama no Yabou: the game is probably writing it at the moment the picture is drawn, where a few clocks decide;
-* the start of some games (picture 4 of Pang and of Super Pang, the first 84 frames of the two quizzes of 1991, the messages of the RAM test): **MAME itself gives two start-ups** from one launch to the next, and
+* the start of some games (picture 4 of Pang, of Super Pang and of their variants, the first 84 frames of the two quizzes of 1991, the messages of the RAM test): **MAME itself gives two start-ups** from one launch to the next, and
   ours is one of them. In eight launches each, MAME's start-up was ours twice for `qtono1` and five times for `qsangoku`; the table keeps the launch it was made with. Why MAME has two is not known.
+
+Two of Pang's bootlegs, `pangb` and `pangbold`, play no sound in attract mode, where Pang does: MAME is silent on them too, so it is the bootlegs' own program. Their games have sound.
 
 The two quizzes leave their operator's menu by themselves here (section 2). MAME is given the second player's Start at the frames our game pressed it, and « from the game on » counts what follows.
 
 « What is left » is the difference of the two sounds once laid on each other, against MAME's own level: -10 dB is a third of it, 0 dB as loud as the sound. The levels and the spectra agree; the samples do not. In
-the worst second the difference is as loud as the sound (Dokaben's play route, +0.5 dB) or louder (Super Pang's attract mode, +0.7 dB). Where it sits depends on the route: 14 to 80 % of it is above 4 kHz.
+the worst second the difference is as loud as the sound (Dokaben's play route, +0.5 dB) or louder (Super Pang's attract mode, +0.7 dB, and `spangj`'s, +0.8 dB). Where it sits depends on the route: 13 to 81 % of it is above 4 kHz.
 Its cause is not established; the two programs join the chips' samples differently, and that was not isolated.
 
 **The dials.** On `blockr2`, `blockj` and `blockbl` the tool turns MAME's own dials to the place ours have at the start of each frame. The games read a count that had moved 90 to 107 times for each player,
@@ -116,7 +130,8 @@ and a small program run on native steps, through a state and interpreted.
   interrupt (MAME gives 0 or 1 from one run to the next), the RAM at power-on. The YM2413's built-in instruments are ymfm's free table, which differs from the table read out of a real chip in 24 of 144 bytes: some voices
   sound slightly different. The levels are MAME's, with no analogue filter. One difference is on purpose: the two quizzes of 1991 pass their operator's menu by themselves (section 2).
 * **Gameplay validation**: the owner played Pang and Quiz Tonosama no Yabou and accepted them ([QUALIFICATION.md](QUALIFICATION.md#owner-acceptance-mitchells-board-23-december-2026)). The pictures of the scripted play routes
-  were looked at on twelve sets: each reaches its game, with two players. Nobody listened to those, and no game was played to its end.
+  were looked at on twelve sets: each reaches its game, with two players on `block` and `blockr1` and one on the ten others, whose board has one coin slot (section 5). On the 18,000-frame routes, looked at on nine sets, both
+  sides play on every one; `blockj` and `blockbl` have no such route, so no picture shows a second player there. Nobody listened to those, and no game was played to its end.
 * **Physical latency**: not measured. The cost of a frame is not measured either.
 
 ## 5. States, saves, multiplayer, Linux
@@ -124,9 +139,12 @@ and a small program run on native steps, through a state and interpreted.
 * **Quick states** (F8 and F9): every conversion checks that a fresh process goes on from a state as the run that saved it. On eight sets, 15 damaged or cut states were refused and left the game as it was, and a missing
   state creates nothing (`tools/arcade_states_check.py`).
 * **What the cabinet keeps**: the EEPROM of every game (a level set in Pang's test menu is there at the next start), and the 8 KiB of battery RAM of Super Pang and Block Block. That RAM is written to the save and read back:
-  after a played run and a restart, 612 of its bytes on Super Pang differ from a first start's, 6 on Block Block. Nothing a player would see in them, a table of scores for example, was shown to survive.
+  after a played run and a restart, 647 of its bytes on Super Pang are still the played run's and not a first start's, 9 on Block Block. Nothing a player would see in them, a table of scores for example, was shown to survive.
 * **Multiplayer** was tried on one PC only, two hidden copies of the same export: Pang, Super Pang, Block Block (`blockr2`) and Quiz Tonosama no Yabou, 3,000 frames each, on the delay tier and on the rollback tier with 60 ms of
-  latency, 10 ms of jitter and 2 % of loss: 50 digests of 50 equal every time. No match between two PCs was run.
+  latency, 10 ms of jitter and 2 % of loss: 50 digests of 50 equal every time. The same again on those four with a save, a load and a restart during the match, and on Pang and Super Pang with a save of the host's that the guest does not have
+  (a level set in the test menu, a battery RAM that has played): both start from it. One of these first failed on `blockr2`: the board refused a right snapshot, taken when an instruction at the very end of a frame had
+  written to the sound chip. The check was corrected on 23 December 2026, before the first release; a quick state taken at such a moment would have been refused too. No match between two PCs was run.
+* **One coin slot** on every set but `block` and `blockr1`, as MAME gives the board: player 2's coin does nothing, player 1 inserts the coins for both, and each player presses their own Start.
 * **Linux**: the same eight sets, converted from the same commit on Debian 13 (WSL), give the hashes of Windows on the 24 routes (attract mode, play, 18,000 random frames: picture, sound, RAM, registers and the count of
   native steps), 0 interpreted, and refuse the same damaged states. Two were opened in a window without a screen, which draws their picture. Nobody has played them on Linux by hand.
 * **Shared paths**: not shared today. The program is translated whole, so there is nothing to learn on most sets; Super Pang copies code to its work RAM, which its conversion learns in a first pass. With that already

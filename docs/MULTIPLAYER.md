@@ -110,7 +110,7 @@ match. On the PlayStation, a disc cannot be changed during a match.
 | Sega System 16, Sega System 18 | advanced | the set's own number, up to 4 | automatic runs on one PC only |
 | Konami 68000 | advanced | the set's own number, up to 4 | automatic runs on one PC only |
 | Konami GX400 | advanced | 2, one on the driving games | automatic runs on one PC only |
-| Mitchell | advanced | 2 | automatic runs on one PC only |
+| Mitchell | advanced | 2 | one coin slot on most sets: player 1 inserts the coins for both ([CONTROLS.md](CONTROLS.md#mitchell)); automatic runs on one PC only |
 | Sega System 32 | advanced | up to 4 | automatic runs on one PC only; no match between two PCs tried |
 | MSX, MSX2, MSX2+ | advanced | 2 | the host types on the keyboard |
 | SG-1000 | advanced | 2 | Pause is a bit of each seat's word; automatic runs on one PC and on two |

@@ -252,6 +252,7 @@ for about 20 seconds, as the board did: it is the game's own, and the coin count
 
 The shared arcade player's keys, as above; these games have no DIP switches: their settings are in the game's own test menu (key 0), and the board keeps them.
 
+- **One coin slot**, player 1's, as on the board: player 2's coin key does nothing. Player 1 inserts the coins for both, then each player presses their own Start. Two sets of Block Block, `block` and `blockr1`, have a slot for each player.
 - **Pang and Super Pang**: the directions and button 1 to fire.
 - **Quiz games**: the four answers are buttons 1 to 4. Quiz Tonosama no Yabou and Quiz Sangokushi pass their operator's menu by themselves at the start; key 0 brings it back.
 - **Block Block**: some sets are played with a joystick, others with the cabinet's dial (`blockr2`, `blockj`, `blockbl`): left and right turn it, and so does the left stick; the mouse does not. On those three the first coin counts after the

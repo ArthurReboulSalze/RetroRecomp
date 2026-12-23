@@ -2121,28 +2121,28 @@ Also proved, outside the gates: two players on the rollback tier on one PC (Wind
 
 ## Mitchell's board: evidence behind its column (23 December 2026)
 
-Read on branch `spec/mitchell-supported`, commit `8a10fc08c`, Windows and Debian 13 in WSL. The figures and their limits are in [MITCHELL.md](MITCHELL.md). The board is experimental and offered; « supported » waits for G16.
+Read on branch `spec/mitchell-supported`, commit `8a10fc08c`, Windows and Debian 13 in WSL. The check of a state was corrected after it (a right snapshot refused, [MITCHELL.md](MITCHELL.md#5-states-saves-multiplayer-linux)); four games converted again give the same hashes. The figures and their limits are in [MITCHELL.md](MITCHELL.md). The board is experimental and offered; « supported » waits for G16.
 
 | Gate | Mitchell | Evidence | What is missing |
 |---|---|---|---|
 | G1 Status | P | Profile, README, this matrix and the page say `experimental` | `supported`, once G16 is settled |
-| G2 Report | Y | The common report, read by `tools/release_check.py` with no problem on the ten sets of the final panel | |
+| G2 Report | Y | The common report, read by `tools/release_check.py` with no problem on the ten sets of the final panel and on the first reports of all 18 | |
 | G3 Native code | Y | 18 sets, 0 interpreted instructions on their own routes; nine of them on 18,000 random frames too; Super Pang on 18,000 frames its conversion had not seen | |
 | G4 CPU check | Y | Every route of every set equals its fully interpreted run (picture, sound, RAM, registers) | The reference is an interpreter, not a chip |
 | G5 Delivered file | Y | The packed executable is replayed at every conversion | |
 | G6 States | Y | A fresh process goes on from a state (every conversion); on eight sets 15 damaged states refused, a missing one creates nothing (`tools/arcade_states_check.py`) | |
 | G7 Saves | P | The EEPROM keeps a level set in Pang's test menu; Super Pang and Block Block write their battery RAM and read it back | Nothing a player would see in the battery RAM was shown to survive |
-| G8 Liveness | Y | Every report holds it, 59 to 14,544 different pictures by route | The first 1,200 frames of attract mode are silent on Super Pang, the four quiz games, `blockj` and `blockbl`; MAME's are too on the quiz games |
-| G9 Route depth | Y | The play route's pictures looked at on twelve sets, the 18,000-frame ones on nine: all in play, two players | Nobody listened; no whole game |
+| G8 Liveness | Y | Every report holds it, 59 to 14,544 different pictures by route | The first 1,200 frames of attract mode are silent on Super Pang (`spang`, `spangj`), two bootlegs of Pang (`pangb`, `pangbold`), the four quiz games, `blockj` and `blockbl`; MAME is silent too on the bootlegs and the quiz games, for 3,600 frames |
+| G9 Route depth | Y | The play route's pictures looked at on twelve sets: all in play, two players on `block` and `blockr1`, one on the ten sets with a single coin slot; the 18,000-frame ones on nine: both sides play on every one | No picture of a second player on `blockj` and `blockbl`; nobody listened; no whole game |
 | G10 CPU vectors | Y | The shared Z80 core: 51,272 of 51,340 states, 68 known exceptions ([CPU_Z80.md](CPU_Z80.md)) | |
-| G11 Hardware proof | P | MAME 0.289 on pictures, sound and the dials (`tools/mitchell_mame_compare.py`) | No real board |
+| G11 Hardware proof | P | MAME 0.289 on pictures, sound and the dials, all 18 sets (`tools/mitchell_mame_compare.py`) | No real board; `blockr1`, `blockj` and `blockbl` on their play route only |
 | G12 Panel | Y | 18 of 20 sets converted, none dropped; four risk cases in `tools/campaign-risk-cases.json` | `pompingw` (2 files missing) and `dokaben2` (9 files missing) were never converted |
 | G13 Cross-OS | Y | Eight sets on Debian 13 (WSL) and on Windows from one commit: 24 routes of 24 with the same traces, 1,200, 1,800 and 18,000 frames; the same states refused | Play by hand on Linux was not done |
 | G14 Owner OK | Y | [Owner acceptance](#owner-acceptance-mitchells-board-23-december-2026), Pang and Quiz Tonosama no Yabou | The other games were not played by a person |
 | G15 Honesty | P | The page, the report and the interface give the figures and their limits | An independent reading, before the exit |
 | G16 Shared hints | ? | Measured on Super Pang, the only game (with its variants) that learns code in RAM: known paths save one pass, 16.6 s in place of 23.5 s, and change no native instruction | The owner's decision |
 
-Outside the gates: two players on one PC, four games, 3,000 frames on each of the two tiers, every digest equal. No match between two PCs.
+Outside the gates: two players on one PC, four games, 3,000 frames on each of the two tiers, every digest equal; again with a save, a load and a restart during the match, and with a save of the host's that the guest does not have (Pang, Super Pang). No match between two PCs.
 
 ## Spot check across machines: 21 games converted from main (29 November 2026)
 
