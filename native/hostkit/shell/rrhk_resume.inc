@@ -103,17 +103,18 @@ static bool resume_write_mark(const char *text) {
     return ok;
 }
 /* This run leaves a last session waiting (it does not offer the row, or it was closed before the load without the game's save): the mark of the save as
- * it was goes with it. The first such run's stays. A save that another program held reads as « none », which no save there matches: the program at the
- * file may be bringing a newer one, and a last session is worth less than a save. */
+ * it was goes with it. The first such run's stays. A save that another program held is not known: the mark is empty and matches no save, since the program
+ * at the file may be bringing a newer one, and a last session is worth less than a save. */
 static void resume_mark_save(const RrhkMachine *m) {
     char text[RESUME_MARK_TEXT];
-    if (!m->session_save || !rr_exists(resume.last) || rr_exists(resume.mark)) return;
-    if (!resume_save_text(m, text)) text[0] = 0;         /* not known: the mark matches no save */
+    if (!rr_exists(resume.last) || (!resume.save_held && (!m->session_save || rr_exists(resume.mark)))) return;
+    if (resume.save_held || !resume_save_text(m, text)) text[0] = 0;         /* not known: the mark matches no save */
     fprintf(stderr, "[host] last session kept, not loaded in this run: the game's save %s\n", resume_write_mark(text) ? "marked" : "could not be marked");
 }
 static bool resume_save_moved(const RrhkMachine *m) {
     char now[RESUME_MARK_TEXT], then[RESUME_MARK_TEXT] = {0};
-    if (!m->session_save || !rr_exists(resume.mark)) return false;
+    if (!rr_exists(resume.mark)) return false;
+    if (!m->session_save) return true;                   /* left by a held run: nothing here can tell which save is there */
     FILE *f = rr_fopen(resume.mark, L"rb");
     if (!f) return true;                                 /* a mark that cannot be read matches no save */
     then[fread(then, 1, sizeof then - 1, f)] = 0;
@@ -179,7 +180,13 @@ bool rrhk_resume_on(void) { return resume.offered && resume.on; }
 bool rrhk_resume_saved(void) { return resume.saved; }
 const wchar_t *rrhk_resume_last(void) { return resume.offered ? resume.last : NULL; }
 void rrhk_resume_skip(void) { resume.skip = true; }
-void rrhk_save_held(bool whole) { resume.save_held = true; resume.whole = whole; }
+/* The empty mark at once: a machine that gives no image of its save (« none » each time) could not tell a newer one at the next start. A session that this
+ * run loads takes the mark with it. */
+void rrhk_save_held(bool whole) {
+    if (!resume.save_held && resume.mark[0] && rr_exists(resume.last)) resume_write_mark("");
+    resume.save_held = true;
+    resume.whole = whole;
+}
 void rrhk_resume_fresh_child(void) { resume.skip = true; resume_env("1"); }
 /* The kit's own reopen (rrhk_stop: the Master System's reset): no save at this stop, a fresh start at the next open. */
 static void resume_restart_in_process(void) { resume.skip = true; resume_restart_pending = true; }

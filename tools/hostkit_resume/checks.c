@@ -31,7 +31,8 @@
  *      start would put it over the file; after a run that resumed one, which brought them, the close writes it, unless the machine's states hold
  *      a part of the saves only or it gives no image of them;
  *  18. that session never replaces a save written meanwhile: it goes with the mark of the save it resumed, compared at the next start. Without a mark
- *      to give (the session resumed held no save), none is written; a held run that leaves a last session waiting marks it too;
+ *      to give (the session resumed held no save), none is written; a held run that leaves a last session waiting marks it too,
+ *      and that session is set aside whether or not the machine gives an image of its save;
  *  19. a close that comes before the first frame, where a machine says that its save is held, writes no last session.
  * No ROM, no visible window, no sound device. Original RetroRecomp code: MIT. */
 #define SDL_MAIN_HANDLED
@@ -170,6 +171,7 @@ static void frame_start(void *win, void *ren) {
     close_at_once = false;
     SDL_Event quit; SDL_zero(quit); quit.type = SDL_QUIT; SDL_PushEvent(&quit);
 }
+static size_t no_image(void *data, size_t size) { (void)data; (void)size; return 0; }       /* the Amiga's outside a match */
 static bool resume_allowed(const wchar_t *last) { (void)last; return allow_resume; }
 static bool unattended(void) { return unattended_now; }
 
@@ -589,6 +591,23 @@ int main(int argc, char **argv) {
             save_file = 5 + closed;
             run_with_save(false, "20");
             CHECK(save_file == 5u + closed && loads == 0 && rr_exists(ASIDE)); }
+        for (int kind = 0; kind < 5; ++kind) {                           /* the same where no image of the save tells anything: none is given, the */
+            const bool closed = kind & 1;                                /* machine has none, or it names its state file late (and loads at once) */
+            machine.session_save = kind < 2 ? no_image : kind < 4 ? NULL : one_save;
+            rr_remove(LAST); rr_remove(ASIDE); rr_remove(MARK);
+            save_file = 1;
+            run_with_save(false, "20");
+            CHECK(rr_exists(LAST) && !rr_exists(MARK));
+            if (kind == 4) { machine.session_save = no_image; named_at = 3; }
+            if (!closed) { set_env("RETRORECOMP_NO_RESUME", "1"); stop_after = 15; }
+            run_with_save(true, closed ? "1" : "");
+            CHECK(loads == 0 && rr_exists(LAST) && rr_exists(MARK));
+            set_env("RETRORECOMP_NO_RESUME", "");
+            stop_after = 0;
+            save_file = 7;
+            run_with_save(false, "20");
+            CHECK(save_file == 7 && loads == 0 && rr_exists(ASIDE));
+            named_at = 0; }
         machine.session_save = NULL; rr_remove(MARK); }
 
     fprintf(stderr, "== scenario 19\n"); fflush(stderr);

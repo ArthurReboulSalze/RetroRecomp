@@ -94,7 +94,10 @@ by default. With it on:
   leaves nothing to resume: the next start begins from the game's saves as they are, battery saves and disks included.
 - **A run that never resumes** (`play --headless`, a hidden test run) keeps a waiting last session and leaves a small
   `.last.save` beside it, which says what the game's save was. If the game's save has changed by the next start, the last
-  session is set aside as `.last.old` and the game starts from the newer save; only the log says so (1.15.7).
+  session is set aside as `.last.old` and the game starts from the newer save; only the log says so (1.15.7). Two cases where nothing can be
+  compared and the waiting session loads: an Amiga game on floppy disks goes back to the disk in the drive as the session held it, without what that run wrote
+  on it, and so does a game that rewrote a great part of its disks (more than 64 KiB on the Atari ST, 2 MiB elsewhere). An Amiga game from a WHDLoad install
+  keeps its save files, which are in no session.
 - **When another program holds the save** at the start of a computer's game (« Save file in use elsewhere: nothing is saved »), closing writes no last
   session: it would bring back disks without the player's saves, and the next start would put them over the file. A run that did resume a session writes its
   own, since the saves came with it, and the next start uses it only when the save file still holds what the session before left: another save, brought by
