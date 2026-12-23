@@ -116,12 +116,13 @@ def is_disk_image(path: Path) -> bool:
 
 
 def one_game(files) -> bool:
-    """Whether these disks, the first one first, can be nothing but one game: no other than the first starts anything (atarist_disk.starts_something).
-    A disk that cannot be read for it (an STX image, a custom format from the first track on) leaves the question open: False."""
+    """Whether these disks, the first one first, can be nothing but one game: the first one starts, and it is sure that no other does
+    (atarist_disk.starts_something). A disk that cannot be read for it (an STX image, a custom format from the first track on) leaves the question open: False."""
     try:
-        return not any(Path(file).stat().st_size > MAX_DISK_BYTES or starts_something(Path(file).read_bytes(), Path(file).suffix) for file in files[1:])
+        starts = [Path(file).stat().st_size <= MAX_DISK_BYTES and starts_something(Path(file).read_bytes(), Path(file).suffix) for file in files]
     except (OSError, ValueError, struct.error, IndexError):
         return False
+    return starts[0] is True and all(start is False for start in starts[1:])
 
 
 @dataclass(frozen=True)

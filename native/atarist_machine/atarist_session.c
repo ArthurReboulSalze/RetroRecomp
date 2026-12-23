@@ -82,7 +82,8 @@ struct RrStSession {
     int writes_dirty;
     /* Of the host alone: in no quick state, read by nothing of the machine. */
     RrDiskLoading loading;
-    char drive_text[32];                   /* what the disk controller was doing at the last frame */
+    char drive_text[32];                   /* what the disk controller was doing at the last frame... */
+    int drive_seen;                        /* ...0: not known (the start, a state just loaded) */
 };
 
 #define SITE_CAPACITY 65536u     /* a power of two */
@@ -949,8 +950,9 @@ static int drive_worked(RrStSession *s) {
     int worked;
     FDC_Get_Statusbar_Text(text, sizeof text);
     if ((side = strrchr(text, ':'))) *side = 0;
-    worked = strcmp(text, s->drive_text) != 0;
+    worked = s->drive_seen && strcmp(text, s->drive_text) != 0;      /* the first line, at the start or after a move, is none to compare */
     memcpy(s->drive_text, text, sizeof text);
+    s->drive_seen = 1;
     return worked;
 }
 
@@ -962,7 +964,8 @@ static uint64_t picture_digest(const RrStSession *s, uint64_t h) {
 
 int rr_st_loading(const RrStSession *s) { return s->loading.now; }
 uint64_t rr_st_loading_frames(const RrStSession *s) { return s->loading.count; }
-void rr_st_moved(RrStSession *s) { drive_worked(s); rr_loading_moved(&s->loading); }
+/* Hatari puts a state back inside the next frame: the drive's line is taken again after it, and is no reading. */
+void rr_st_moved(RrStSession *s) { s->drive_seen = 0; rr_loading_moved(&s->loading); }
 
 int rr_st_frame(RrStSession *s) {
     if (s->error[0]) return -1;

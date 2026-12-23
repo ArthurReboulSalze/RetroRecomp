@@ -187,9 +187,9 @@ validation routes are longer (9,000 frames at least; 12,000 for a game of severa
   with another disk, alone and then with a press of fire, does the same with the disk already there, and takes everything back. What the trial's frames counted (instructions, blits, lines) is taken back too, so the report counts what the game ran. The disk goes
   in only when the game reads much more with it, or stops polling, and wrote nothing on it. A trial takes a moment, during which the picture
   stands still. There is one drive, df0; it stays empty two seconds, so that every loader sees the change.
-- **Loading is sped up by itself.** While the drive reads and the picture stands still, the window runs the machine's frames as fast as the PC can,
-  without sound, with the « Fast loading » notice (`rr_amiga_loading`; the same way as Ctrl+F5 held). As soon as the picture moves the game is back at its
-  own speed, so an intro or a game that reads while it plays is not touched; while a sound plays, the picture must have been still for a second. Nothing
+- **Loading is sped up by itself.** While the drive reads, once the picture has stood still and silent for a second, the window runs the machine's frames as fast as the PC can,
+  with the « Fast loading » notice (`rr_amiga_loading`; the same way as Ctrl+F5 held). As soon as the picture moves or a sound plays the game is back at its
+  own speed, and so it is after three minutes of the same picture. A page that stays still and silent for longer than a second while the drive reads cannot be told from a loading: it is on screen for a shorter time. Nothing
   changes in the machine: the same frames run, only without a wait between them. A loading behind a moving picture keeps its real time. Never in
   a multiplayer match.
 - **Games that run on AmigaDOS** read nothing while they wait. AmigaDOS looks for a disk by its name: while the machine idles, the session finds

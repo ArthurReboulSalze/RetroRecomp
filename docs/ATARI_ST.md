@@ -29,7 +29,8 @@ changed. The player supplies the disks (and his TOS if he wants it); Retro-Recom
 1. **Reading the input.** `retrorecomp/atarist.py` reads the image or the ZIP (members put in disk order by `atarist_disk.disk_order_key`: the unlabelled and boot disks (Boot, StartUp, Program, Main, Loader) first, then the numbered ones by number or letter, so that Disk 10 follows Disk 9, then the disks that only have a name; a name without brackets is read from its end, `game2.st`, `game_b.st`) and takes the
    SHA-256 of the file as the identity of the game. An M3U is read in its own order and its identity is its disks' (the SHA-256 of the images one after the other, `atarist_notes.disk_set_sha256`): neither its
    name nor its folder counts, and the same disks in a ZIP are another game, with other saves. The queue writes one, under `datas/atarist-sets`, for the disks of a folder named `(Disk 1 of 2)`, `(Disk 2 of 2)`...
-   (`rom_sources.disk_sets`, the rule of the other computers); disks numbered without brackets (`Game Disk 1.st`) only when every number is there and the names say how many there are, or no disk but the first starts anything.
+   (`rom_sources.disk_sets`, the rule of the other computers); disks numbered without brackets (`Game Disk 1.st`) only when every number is there and the names say how many there are, or it is sure that the first disk starts and that no other does: a boot sector the TOS runs, an AUTO folder or a program in the root starts something; a folder may hold a program, so it leaves the disks apart.
+   **A player who had converted disk 1 alone** gets a new entry for the whole game, with saves of its own: nothing is carried over. The game made before stays in the library with its saves, and still works.
    Disks each in a ZIP of their own are not put together. `retrorecomp/atarist_tos.py` recognises the player's TOS by its header (never
    by its name) and takes its SHA-256 as the identity of the firmware. Without one, `retrorecomp/atarist_emutos.py` takes EmuTOS
    1.4: the first conversion fetches its two release files (`emutos-192k-1.4.zip` and the source `emutos-src-1.4.tar.gz`) from
@@ -245,9 +246,10 @@ plugged is player 1). Player 2 plays the other port, the one the mouse uses (a t
 of the options, or a second gamepad. F1 to F10 are the Atari's own keys; Ctrl+F1 is the help, Ctrl+F2 (or F12) the options, Ctrl+F8 and Ctrl+F9 save and load a quick state, F11 pauses
 (Arthur, 6 December 2026: every Retro-Recomp shortcut of a computer is under Ctrl).
 **Ctrl+F5 held is fast loading**: no pacing, no sound, a few pictures a second; not in a multiplayer match.
-**A loading is sped up the same way by itself** (1.15.7) while the drive works and the picture stands still (`native/disk_loading.h`, shared with the Amiga and the Commodore 64; `rr_st_loading`).
-The start of the machine counts as one, up to its first reading. As soon as the picture moves the game is back at its own speed; while a sound plays, the picture must have been still
-for a second. Nothing changes in the machine: the same frames run, only without a wait between them. That the drive works is read from the line Hatari writes for a status bar about its
+**A loading is sped up the same way by itself** (1.15.7) while the drive works, once the picture has stood still and silent for a second (`native/disk_loading.h`, shared with the Amiga and the Commodore 64; `rr_st_loading`).
+The start of the machine counts as one, up to its first reading; loading a quick state does not. As soon as the picture moves or a sound plays the game is back at its own speed, and so it is after
+three minutes of the same picture (a game that asks its drive again and again until the player changes the disk). A page that stays still and silent for longer than a second while the drive reads cannot be told from
+a loading: it is on screen for a shorter time. Nothing changes in the machine: the same frames run, only without a wait between them. That the drive works is read from the line Hatari writes for a status bar about its
 disk controller (the command, the track, the sector), so an IPF counts like the others.
 **A game that reads the mouse only** (Captain Blood): the row **Acts as** at the top of player 1's gamepad page makes the gamepad the mouse (1.15.7, kept per game). Captain Blood starts
 on Mouse (its disks are in a reviewed table, `PAD_MOUSE` in `retrorecomp/atarist_notes.py`; the report says so in `pad_acts_as`), every other game on Joystick. The left stick

@@ -9,8 +9,8 @@ the Amiga 1200, chosen when the name says « (AGA) », when the disks sit in an 
   The game is its disks' sectors: from ADF, ADZ or DMS it is the same game, with the same saves. « Game Disk 1 » without brackets works too, when only disk 1 starts and no number is missing.
 - **The disk changes by itself.** On an « insert disk » screen there is nothing to do but wait a few seconds; a notice at the start of the game says so.
   Ctrl+Alt+Page Down puts the next disk in by hand if the request stays: a game that writes on the disk it asks for (Devious Designs) needs it.
-- **Loading is sped up by itself**: while the drive reads and the picture stands still, the game runs as fast as the PC can, then at its normal
-  speed again.
+- **Loading is sped up by itself**: while the drive reads, once the picture has stood still and silent for a second, the game runs as fast as the PC can, then at its
+  normal speed again. A still page without a sound is shortened too.
 - **Saves.** What a game writes on a disk is kept beside its other saves; the disk images are never changed.
   A save file that another program holds when the game starts is never written over: the game says that nothing is saved.
 - **No multiplayer yet** for these games: the converter greys the entry and says so.

@@ -347,16 +347,20 @@ def read_sectors(blob: bytes, extension: str) -> dict:
 BOOT_CHECKSUM = 0x1234      # the big-endian words of a boot sector the TOS runs add up to it
 
 
-def starts_something(blob: bytes, extension: str) -> bool:
+def starts_something(blob: bytes, extension: str) -> bool | None:
     """Whether a disk put in drive A at power-on starts, or offers, something of its own: a boot sector the TOS runs, an AUTO folder or a program in its
-    root. DiskError for a disk that cannot be read that far."""
+    root. None when it cannot be told: a folder of the root may hold a program, as those of the public domain disks do, and is not looked into.
+    DiskError for a disk that cannot be read that far."""
     sectors = read_sectors(blob, extension)
     boot = sectors.get((0, 0, 1))
     if not boot or len(boot) != 512:
         raise DiskError('no boot sector')
     if sum(struct.unpack('>256H', boot)) & 0xFFFF == BOOT_CHECKSUM:
         return True
-    return any(entry['ext'] in PROGRAM_EXTENSIONS and not entry['attr'] & 0x18 or entry['attr'] & 0x10 and entry['name'] == 'AUTO' for entry in root_entries(sectors))
+    entries = root_entries(sectors)
+    if any(entry['ext'] in PROGRAM_EXTENSIONS and not entry['attr'] & 0x18 or entry['attr'] & 0x10 and entry['name'] == 'AUTO' for entry in entries):
+        return True
+    return None if any(entry['attr'] & 0x10 and not entry['attr'] & 0x08 for entry in entries) else False
 
 
 def _squash(name: str) -> str:

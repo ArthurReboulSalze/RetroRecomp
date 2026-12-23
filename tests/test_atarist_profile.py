@@ -133,9 +133,12 @@ class ProfileTests(unittest.TestCase):
     def test_disks_numbered_without_brackets_are_one_game_only_when_the_others_start_nothing(self):
         from tests.test_atarist_disk import entry, st_image
         first, data, own = st_image([entry('GAME', 'PRG')]), st_image([entry('LEVELS', 'DAT')]), st_image([entry('OTHER', 'TOS')])
-        for name, second, grouped in (('data', data, 1), ('program', own, 0), ('unreadable', b'x' * 512, 0)):
+        folder = st_image([entry('READ_ME', 'TXT'), entry('FONTS', '', attr=0x10)])          # a public domain disk: each program in its folder
+        for name, one, second, grouped in (('data', first, data, 1), ('program', first, own, 0), ('unreadable', first, b'x' * 512, 0),
+                                           ('folder', first, folder, 0), ('first starts nothing', data, data, 0), ('first is a folder', folder, data, 0),
+                                           ('first unreadable', b'x' * 512, data, 0)):
             with self.subTest(name):
-                disks = [self.put(f'{name}/Quest Disk 1.st', first), self.put(f'{name}/Quest Disk 2.st', second)]
+                disks = [self.put(f'{name}/Quest Disk 1.st', one), self.put(f'{name}/Quest Disk 2.st', second)]
                 self.assertEqual(rom_sources.disk_sets(disks, self.folder / 'sets').grouped, grouped)
 
     def test_a_foreign_file_and_an_empty_image_are_refused(self):

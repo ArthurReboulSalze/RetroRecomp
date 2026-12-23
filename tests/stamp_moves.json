@@ -691,7 +691,7 @@
    "roles": [
     "game"
    ],
-   "why": "A loading behind a picture that stands still is seen by one shared header (disk_loading.h): the Atari ST and the Commodore 64 report it, the Amiga's detection moved there with the same results; the Atari ST's digest is the shared one (wide_digest.h), of the same values.",
+   "why": "A loading behind a picture that stands still is seen by one shared header (disk_loading.h): the Atari ST and the Commodore 64 report it, the Amiga's detection moved there, and asks for a second of a still picture and of silence; the Atari ST's digest is the shared one (wide_digest.h), of the same values.",
    "change": "docs/UPGRADES.md#atari-st-and-commodore-64-loading-is-sped-up-by-itself-1157"
   },
   {
