@@ -38,6 +38,9 @@ pub enum Action {
     /// The player's copies of the games about to be converted: remove them (true) or keep them (copies.rs).
     Copies(bool),
     Btn(Btn),
+    /// A tick of the columns' menu (Compiled Games' list, or the queue's), and its last line (columns.rs).
+    Column(bool, &'static str),
+    ColumnsReset(bool),
     SystemPicked(usize),
     LanguagePicked(usize),
     VideoPicked(usize),
@@ -190,8 +193,8 @@ pub struct Ui {
     pub scanning: Option<(usize, usize, usize)>,
     pub scan: ScanWatch,
     pub log_share: f32,
-    /// The queue's column widths the player set (columns.rs), in design pixels; empty: as designed.
-    pub queue_widths: Vec<f32>,
+    /// The queue's columns as the player set them: their widths, the hidden ones.
+    pub queue_columns: crate::columns::Own,
     /// The log folded away: its handle alone, at the bottom edge.
     pub log_hidden: bool,
     pub tip: usize,
@@ -288,7 +291,7 @@ impl Ui {
             languages: Vec::new(), language: "en".into(), system_mode: "auto".into(), version: String::new(), platform: String::new(),
             sending_available: false, ready: false, failure: None, queue: Queue::default(), log: Log::default(),
             status: ("ready".into(), Vec::new()), before_prep: None, converting: false, stopping: false, paused: false, held: false, counts: (0, 0, 0),
-            scanning: None, scan: ScanWatch::default(), log_share: crate::grip::LOG_USUAL, queue_widths: Vec::new(), log_hidden: false, tip: seed % DAILY_TIPS, table_first: 0, hover: None, pressed: None, overlay: None,
+            scanning: None, scan: ScanWatch::default(), log_share: crate::grip::LOG_USUAL, queue_columns: Default::default(), log_hidden: false, tip: seed % DAILY_TIPS, table_first: 0, hover: None, pressed: None, overlay: None,
             tooltip: None, spin: 0.0, discord: None, logo: None, options: Options::default(), options_open: false, then_front_end: false, then_home: false, corners: crate::gfx::CORNERS_SQUARE, tips: true, picker_for: None,
             games: Default::default(), covers: None, target: String::new(), player: Default::default(), trophy: None, board: None, memory: None,
             clock: Instant::now(), knowledge: Default::default(), wall: Default::default(), mp: Default::default(),
@@ -1163,8 +1166,8 @@ impl App {
             ui.games.card_width = answer.get("card_width").opt_num().filter(|width| (100.0..=4000.0).contains(width)).unwrap_or(0.0) as f32;
             ui.games.card_closed = answer.get("card_closed").bool();
             ui.multi.open = answer.get("multi_open").bool();
-            ui.queue_widths = crate::columns::queue_widths(answer.get("queue_columns").arr().iter().filter_map(Json::opt_num).map(|w| w as f32).collect());
-            ui.games.widths = answer.get("games_columns").arr().iter().filter_map(Json::opt_num).map(|w| w as f32).collect();
+            ui.queue_columns = crate::columns::Own::read::<crate::model::Column>(answer.get("queue_columns"));
+            ui.games.columns = crate::columns::Own::read::<crate::games::GCol>(answer.get("games_columns"));
             ui.multi.height = answer.get("multi_height").opt_num().filter(|height| (100.0..=4000.0).contains(height)).unwrap_or(0.0) as f32;
         }
         ui.sending_available = answer.get("sending_available").bool();
@@ -1479,6 +1482,8 @@ impl App {
                 }
             }
             // the entry under the machines: their ROM folders
+            Action::Column(games, name) => self.column_ticked(games, name),
+            Action::ColumnsReset(games) => self.columns_reset(games),
             Action::SystemPicked(index) if index > self.ui.system_order.len() => self.roms_open(),
             Action::SystemPicked(index) => {
                 let mode = if index == 0 { "auto".to_string() } else { self.ui.system_order.get(index - 1).cloned().unwrap_or_default() };
@@ -2191,6 +2196,7 @@ impl App {
             (MouseButton::Left, Some(target @ (Target::Opt(..) | Target::OptBar(_) | Target::OptColumn(_)))) => self.option_press(target),
             (MouseButton::Left, Some(target)) => self.press(target),
             (MouseButton::Right, Some(Target::Log)) => self.log_menu((x, y)),
+            (MouseButton::Right, Some(Target::Heading(_) | Target::HeadingEdge(_))) => self.columns_menu(false),
             (MouseButton::Right, Some(Target::Row(index))) => {
                 let key = self.ui.queue.rows[index].key.clone();
                 if !self.ui.queue.selected.contains(&key) {
@@ -2789,6 +2795,8 @@ impl App {
                     let text = match target {
                         Target::Row(index) => self.row_hint(index),
                         Target::GRow(_) => None,
+                        Target::Heading(index) => self.column_tip(false, index),
+                        Target::GHeading(index) => self.column_tip(true, index),
                         Target::Opt(column, index) => self.layout.options.as_ref().and_then(|placed| placed.widget(column, index))
                             .and_then(|widget| widget.tip.clone()).filter(|tip| !tip.trim().is_empty()),
                         _ => self.ui.tooltip_for(target),

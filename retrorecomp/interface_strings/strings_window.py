@@ -136,6 +136,9 @@ STRINGS = {
     'upx_source_link': ('UPX source code ↗', 'Sources UPX ↗'),
     'close': ('Close', 'Fermer'),
     'game': ('Game', 'Jeu'),
+    'column_size': ('ROM size', 'Taille de la ROM'),     # the columns' menu (a right click on a list's captions)
+    'columns_reset': ('Reset the columns', 'Colonnes d’origine'),
+    'tip_columns': ('Right-click: choose the columns', 'Clic droit : choisir les colonnes'),
     'queue_file': ('File', 'Fichier'),                   # the queue's column: the ROM's file name, its folder after it
     'console': ('System', 'Système'),
     'console_format': ('System format', 'Format de système'),

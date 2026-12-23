@@ -46,6 +46,37 @@ impl Column {
     }
 }
 
+impl crate::columns::ListColumn for Column {
+    const ALL: &'static [Column] = &COLUMNS;
+    const FORMER: [&'static str; 7] = ["title", "system", "video", "size", "cover", "report", "status"];
+
+    fn name(self) -> &'static str {
+        match self {
+            Column::Title => "title",
+            Column::File => "file",
+            Column::System => "system",
+            Column::Video => "video",
+            Column::Size => "size",
+            Column::Cover => "cover",
+            Column::Report => "report",
+            Column::Status => "status",
+        }
+    }
+
+    fn design(self) -> (f32, bool, f32) {
+        let (_, width, stretch) = self.caption();
+        (width as f32, stretch, if self == Column::Report { REPORT_WIDTH } else { 60.0 })
+    }
+
+    fn words(self) -> &'static str {
+        match self {
+            Column::Size => "column_size",
+            Column::Report => "report_mark",
+            _ => self.caption().0.unwrap_or("conversion"),
+        }
+    }
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct System {
     pub id: String,

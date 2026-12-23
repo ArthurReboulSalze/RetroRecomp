@@ -196,6 +196,19 @@ class BridgeTest(unittest.TestCase):
         after = load_preferences()
         self.assertEqual((after['passes'], after['theme_saved'], after['look_reset']), (4, kept['theme_saved'], 1))
 
+    def test_the_lists_columns_are_kept_by_name(self):
+        columns = {'widths': {'title': 300.0, 'file': 180.5}, 'hidden': ['size']}
+        self.window.ask('preferences', values={'queue_columns': columns})
+        answer = self.window.ask('hello')
+        self.assertEqual(answer['queue_columns'], columns)
+        self.assertEqual(answer['games_columns'], [], 'nothing set: as designed')
+        former = [212, 104.0, 108, 70, 66, 28, 154]
+        self.assertEqual(ui_bridge.columns(former), former, 'the widths of 1.15.6, for the window to carry over')
+        self.assertEqual(ui_bridge.columns({'widths': {'title': 'wide', 'file': -3, 'size': 70}, 'hidden': [3, 'cover']}),
+                         {'widths': {'size': 70.0}, 'hidden': ['cover']})
+        self.assertEqual(ui_bridge.columns({'widths': 3}), {'widths': {}, 'hidden': []})
+        self.assertEqual(ui_bridge.columns('all'), [])
+
     def test_no_writer_overwrites_an_unreadable_preferences_file(self):
         # Arthur, 16 December 2026: a settings file that is there but cannot be read is never written over: every writer is
         # refused (paths.save_preferences), the file is kept byte for byte, and the player is told

@@ -7,7 +7,7 @@
 use crate::app::Ui;
 use crate::gfx::{tinted, Rect};
 use crate::icons::Icon;
-use crate::model::{Column, RowTexts, Tint, COLUMNS};
+use crate::model::{Column, RowTexts, Tint};
 use crate::paint::{Look, Paint, Scale, State};
 use crate::text::{Style, Text};
 
@@ -514,7 +514,7 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, size: (i32, i32)) -> Layout {
     l.table_bar = Rect::new(inner.right() - bar, l.body.y, bar, l.body.h);
     l.row = s.px(ROW);
     l.rows_shown = (l.body.h / l.row.max(1)).max(1) as usize;
-    l.columns = columns(&ui.queue_widths, l.heading.w, s);
+    l.columns = ui.queue_columns.place(l.heading.w, s);
     if ui.queue.rows.is_empty() {
         l.empty = Some(l.body);
     }
@@ -528,17 +528,6 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, size: (i32, i32)) -> Layout {
     }
     l.log_rows = (l.log_text.h / text.line_height(mono_style(s)).max(1)).max(1) as usize;
     l
-}
-
-/// The least width of a queue column, in design pixels.
-pub fn least_width(column: Column) -> f32 {
-    if column == Column::Report { crate::model::REPORT_WIDTH } else { 60.0 }
-}
-
-fn columns(own: &[f32], room: i32, s: Scale) -> Vec<(Column, i32, i32)> {
-    let list: Vec<(f32, bool, f32)> = COLUMNS.iter().map(|column| (column.caption().1 as f32, column.caption().2, least_width(*column))).collect();
-    let design = crate::columns::design(own, &list);
-    COLUMNS.iter().zip(column_widths(&design, room, s)).map(|(&column, (at, w))| (column, at, w)).collect()
 }
 
 /// A list's columns, x and width in `room`, from their design widths, whether they stretch and their least width: more room

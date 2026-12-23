@@ -1320,7 +1320,6 @@
     "fatal": "批量转换已中断：{error}",
     "favorite_add": "添加到收藏",
     "favorite_remove": "取消收藏",
-    "favorite_star": "★",
     "favorites_only": "仅收藏",
     "feedback_default": "仅默认文件夹",
     "feedback_folder": "用于收集备用解释器记录的其他游戏文件夹",

@@ -307,6 +307,7 @@ fn preview() {
              ("signed-gold", 2240, 1060, 2.0, false), ("signed-gradient", 2240, 1060, 2.0, false), ("signed-sparkle", 2240, 1060, 2.0, false),
              ("signed-scanline", 1120, 940, 1.0, false), ("signed-scanline-hidpi", 2240, 1060, 2.0, false), ("board-looks", 1120, 940, 1.0, false),
              ("board-looks-hidpi", 2240, 1880, 2.0, false), ("queue-big", 1120, 940, 1.0, false), ("queue-big-least", 1060, 530, 1.0, false), ("queue-path", 1120, 940, 1.0, false), ("queue-path-least", 1060, 530, 1.0, false),
+             ("queue-path-menu", 1120, 940, 1.0, false), ("queue-path-fewer", 1120, 940, 1.0, false), ("games-columns", 1120, 940, 1.0, false), ("games-columns-fewer", 1120, 940, 1.0, false),
              ("queue-stopped", 1120, 940, 1.0, false), ("drop-empty", 1113, 932, 1.0, false), ("drop", 1113, 932, 1.0, false), ("drop-done", 1113, 932, 1.0, false), ("games-renamed", 1120, 940, 1.0, false), ("games-versions", 1120, 940, 1.0, false),
              ("tile-tip", 1120, 940, 1.0, false), ("games-tip", 1120, 940, 1.0, false), ("welcome-arthur", 1113, 932, 1.0, true),
              ("firmware", 1120, 940, 1.0, false), ("firmware-least", 1060, 530, 1.0, false), ("firmware-end", 1120, 940, 1.0, false), ("tips-off", 1120, 940, 1.0, false), ("corners-square", 1120, 940, 1.0, false), ("options-pill", 1120, 940, 1.0, false), ("corners-pill", 1120, 940, 1.0, false), ("update-choice", 1060, 530, 1.0, false), ("update-base", 1060, 530, 1.0, false), ("update-notes", 1060, 530, 1.0, false),
@@ -357,6 +358,13 @@ fn preview() {
         ui.covers = None;
         ui.board = None;
         ui.memory = None;
+        (ui.queue_columns, ui.games.columns) = Default::default();
+        if name == "queue-path-fewer" {
+            ui.queue_columns.hidden.extend(["size", "cover"].map(String::from));
+        }
+        if name == "games-columns-fewer" {
+            ui.games.columns.hidden.extend(["version", "hints"].map(String::from));
+        }
         if name.starts_with("queue-path") {
             path_queue(&mut ui, &machines(&root, &language));
         } else if name.starts_with("queue-") {
@@ -723,6 +731,12 @@ fn preview() {
             let mut card = crate::options_app::theme_card(&ui);
             card.fields[0].text = "Midnight blue".into();
             ui.overlay = Some(Overlay::Prompt(card));
+        }
+        // the columns' menu open on a list's captions (columns.rs)
+        if name == "queue-path-menu" || name.starts_with("games-columns") {
+            let games = name.starts_with("games");
+            let heading = layout.games.as_ref().filter(|_| games).map_or(layout.heading, |l| l.heading);
+            ui.overlay = Some(Overlay::Menu(Menu::new((heading.x + 330, heading.y + 14), crate::columns::menu_items(&ui, games))));
         }
         // « machines-menu », « options-machines »: the lists of machines open, every registered machine by family and maker
         if name == "machines-menu" || name.starts_with("options-machines") {

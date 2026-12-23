@@ -1320,7 +1320,6 @@
     "fatal": "Il lotto è stato interrotto: {error}",
     "favorite_add": "Aggiungi ai preferiti",
     "favorite_remove": "Rimuovi dai preferiti",
-    "favorite_star": "★",
     "favorites_only": "Solo preferiti",
     "feedback_default": "Solo predefinita",
     "feedback_folder": "Cartella aggiuntiva per recuperare i fallback",

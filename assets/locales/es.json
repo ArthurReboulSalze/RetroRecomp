@@ -1320,7 +1320,6 @@
     "fatal": "El lote se interrumpió: {error}",
     "favorite_add": "Añadir a favoritos",
     "favorite_remove": "Quitar de favoritos",
-    "favorite_star": "★",
     "favorites_only": "Solo favoritos",
     "feedback_default": "Solo predeterminada",
     "feedback_folder": "Carpeta adicional para recuperar datos de fallback",

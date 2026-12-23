@@ -103,9 +103,15 @@ def read_ahead(files, prepare, skipped, cancel):
                 future.cancel()
 
 
-def columns(value) -> list:
-    """A list's column widths as the window saved them (gui/src/columns.rs): numbers only, at most a dozen."""
-    return [float(width) for width in value[:12] if type(width) in (int, float) and 0 < width < 5000] if isinstance(value, list) else []
+def columns(value) -> dict | list:
+    """A list's columns as the window saved them (gui/src/columns.rs), by name: {'widths': {name: width}, 'hidden': [name]}; or the
+    list of widths of 1.15.6 and before, which the window carries over. What is neither is left out."""
+    width = lambda number: type(number) in (int, float) and 0 < number < 5000
+    if isinstance(value, dict):
+        widths, hidden = value.get('widths'), value.get('hidden')
+        return {'widths': {name: float(number) for name, number in widths.items() if width(number)} if isinstance(widths, dict) else {},
+                'hidden': [name for name in hidden if isinstance(name, str)] if isinstance(hidden, list) else []}
+    return [float(number) for number in value[:12] if width(number)] if isinstance(value, list) else []
 
 
 def interface_strings(language: str) -> dict:

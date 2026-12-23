@@ -1320,7 +1320,6 @@
     "fatal": "一括変換を中断しました：{error}",
     "favorite_add": "お気に入りに追加",
     "favorite_remove": "お気に入りから削除",
-    "favorite_star": "★",
     "favorites_only": "お気に入りのみ",
     "feedback_default": "既定のみ",
     "feedback_folder": "フォールバック情報を取得する追加フォルダー",

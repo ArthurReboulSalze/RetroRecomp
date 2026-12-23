@@ -1320,7 +1320,6 @@
     "fatal": "Stapel unterbrochen: {error}",
     "favorite_add": "Zu Favoriten hinzufügen",
     "favorite_remove": "Aus Favoriten entfernen",
-    "favorite_star": "★",
     "favorites_only": "Nur Favoriten",
     "feedback_default": "Nur Standardordner",
     "feedback_folder": "Zusätzlicher Spieleordner für Fallback-Daten",
