@@ -621,7 +621,7 @@ Enter or A changes it, and its icon shows what is plugged in the port now.
 
 On the Atari ST and the Amiga, player 1's gamepad page starts with an **Acts as** row (1.15.7): Joystick, or Mouse for a game that reads the
 mouse only. As the mouse, the left stick and the directions move the pointer, Button A is the left click, Button B the right click and Start
-the Return key. It is kept per game. On the Amiga, choosing Mouse puts **Mouse port** back to Auto when it was on Pad 2, and a CD32 install
+the Return key. It is kept per game; Captain Blood on the Atari ST starts on Mouse, every other game on Joystick. On the Amiga, choosing Mouse puts **Mouse port** back to Auto when it was on Pad 2, and a CD32 install
 has no such row.
 
 On the computers (Sharp X68000 and Commodore Amiga), a click in the window captures the mouse and a mouse game

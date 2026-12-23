@@ -408,7 +408,8 @@ const RrhkMachine *rrhk_adapter(void) {
 static int player_run_windowed(const char *title) {
    RrhkMachine *machine = (RrhkMachine *)rrhk_adapter();
    machine->audio_rate = rr_st_audio_rate(session);
-   x_pad_mode_load();
+   x_pad_mode_load();       /* the conversion's default (RR_ST_MOUSE_GAME), then the player's choice */
+   mouse_game = false;      /* each frame's inputs say it (s_inputs); until then no game captures the PC's mouse, whatever the pad is */
    ca.windowed = true;
    return rrhk_main(machine, title, 2);
 }

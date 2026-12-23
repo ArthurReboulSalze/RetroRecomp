@@ -8,8 +8,14 @@ game, never its bytes.
 
 `BOOT_RESOLUTION` is the other reviewed table, and it does change the machine: the games that ask for a higher resolution than the low one
 start their desktop in it. Keyed by the SHA-256 of the first disk's image, so a ZIP and the bare image are the same game.
+
+`PAD_MOUSE` is the third: the games that read the mouse and never the joystick start with player 1's gamepad as the mouse. It only says
+where the row « Acts as » of the game's Controls page starts; the player's own choice, kept per game, always wins.
 """
 from __future__ import annotations
+
+import hashlib
+from collections.abc import Iterable
 
 ROUTE_STOPS: dict[str, str] = {
     '996d23479230da6190cf749bb2752d0c844965b99deaadf84cd92f7b2bb37694':
@@ -36,6 +42,28 @@ BOOT_RESOLUTION: dict[str, str] = {
     # Trinity (Europe) (r11): "Your screen resolution is too low" in low resolution (and in high); its title and play in medium.
     '8409cfc0e9edb51e1f00a998eac394e1e05a5f3e863faa2fafbccb350d15c019': 'med',
 }
+
+
+PAD_MOUSE: dict[str, str] = {
+    # The set's disks (`disk_set_sha256`), and what showed that the joystick does nothing there while the mouse plays.
+    '162128f610a24e24b6466d1de31e181b6103b788b412e07b8922099510883eb3':
+        "Captain Blood (Europe): the pad as the joystick does nothing; as the mouse the stick moves the arm and Button A clicks "
+        "(converted game, 22 December 2026)",
+}
+
+
+def disk_set_sha256(images: Iterable[bytes]) -> str:
+    """The identity of a set of disks, whatever holds them: the SHA-256 of their images one after the other, in the disks' order. A
+    game of one disk has its image's own SHA-256."""
+    digest = hashlib.sha256()
+    for image in images:
+        digest.update(image)
+    return digest.hexdigest()
+
+
+def pad_is_mouse(disk_set: str) -> bool:
+    """Whether player 1's gamepad starts as the mouse for a reviewed set of disks; False for any other: the joystick."""
+    return disk_set in PAD_MOUSE
 
 
 def boot_resolution(disk_sha256: str) -> str | None:
