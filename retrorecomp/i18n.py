@@ -143,11 +143,34 @@ LOG_PATTERNS = [
 ]
 # Sentences a conversion raises in English, since a build module knows no language: the window shows them in the player's own,
 # with what comes before them on the line (the title of the game).
-LOG_SENTENCES = ('ipf_amiga_why', 'ipf_foreign_why', 'scummvm_download_failed', 'saturn_bios_needed', 'scummvm_build_failed', 'amiga_several_slaves', 'amiga_floppy_several', 'amiga_floppy_unread', 'pce_supergrafx_why', 'cdi_set_why', 'cdi_dvc_why', 'msx_own_bios_hint', 'msx_own_disk_hint',
+LOG_SENTENCES = ('ipf_amiga_why', 'ipf_foreign_why', 'scummvm_download_failed', 'saturn_bios_needed', 'scummvm_build_failed', 'amiga_several_slaves', 'amiga_floppy_several', 'amiga_floppy_unread', 'amiga_floppy_kick_500', 'amiga_floppy_kick_1200', 'pce_supergrafx_why', 'cdi_set_why', 'cdi_dvc_why', 'msx_own_bios_hint', 'msx_own_disk_hint',
                  'waiting_for_memory', 'md_realtec_mapper', 'md_mapper_chip', 'md_prototype_no_header', 'megacd_jp_needs_mega_cd_2', 'route_verdict_black',
                  'route_verdict_still', 'route_verdict_needs_tos', 'cpc_no_program', 'cpc_start_unknown',
                  'neogeo_other_dump', 'neogeo_rename_for_parent', 'neogeo_needs_parent',
                  'fmt_fds', 'fmt_amiga_disk', 'fmt_hdf', 'fmt_c64', 'fmt_archive', 'fmt_disc_image', 'fmt_cdt', 'fmt_cas', 'fmt_ndd', 'fmt_sgx', 'fmt_cpc_snapshot', 'fmt_atari_dim', 'fmt_sufami', 'fmt_msx_disk', 'zxs_refused_disk')
+# A sentence raised in other words than the ones shown: its module is in the stamps of a machine that its words no longer concern (atarist.AMIGA_IPF_SENTENCE).
+RAISED_AS = {'ipf_amiga_why': 'is an Amiga disk image, not an Atari ST one. Amiga games are converted from WHDLoad installs (.lha), not from disk images.'}
+# The reason inside « amiga_floppy_unread », by the English its modules raise (amiga_disk, amiga_dms, amiga_floppy): the first one that is
+# found, its group being the value shown. Any other reason is a damaged file, shown with its English details.
+AMIGA_REASONS = tuple((re.compile(pattern), key) for pattern, key in (
+    (r'\(no boot block\)$', 'amiga_disk_no_boot'), (r'high-density disk', 'amiga_disk_high_density'), (r'are not numbered$', 'amiga_disk_no_number'),
+    (r'^(.+) is not there$', 'amiga_disk_absent'), (r'^(\d+) disk', 'amiga_disk_many'), (r'is encrypted', 'amiga_disk_password'),
+    (r'^an IPF image', 'amiga_disk_ipf'), (r'^an extended ADF', 'amiga_disk_extended'), (r'^the same disk is there twice \((.+)\)$', 'amiga_disk_twice'),
+    (r'^two files say they are disk \d+ \((.+)\)$', 'amiga_disk_one_number'), (r'only a part of the disk \(missing: track (.+)\)$', 'amiga_disk_part'),
+    (r'^(.+)$', 'amiga_disk_damaged')))
+
+
+def _amiga_reason(reason: str, language: str) -> str:
+    """The reason an Amiga disk is refused, in the player's language: « member.adf: » before it is kept."""
+    if language_code(language) == 'en':
+        return reason
+    member, said = re.fullmatch(r'(?s)((?:.*\.(?:adf|adz|dms|ipf|gz): )?)(.*)', reason, re.I).groups()
+    for pattern, key in AMIGA_REASONS:
+        if found := pattern.search(said):
+            return member + tr(key, language, log=found.group(1) if pattern.groups else '')
+    return reason
+
+
 # What Python says when a step of the conversion goes past its time limit (subprocess.TimeoutExpired): the whole command line
 # and the limit in seconds. The window says it in the player's language, with the step named by its program and first
 # arguments (which carry the compiler jobs, `--parallel N`). Read here, at display time, so no game stamp moves for it.
@@ -253,9 +276,11 @@ def log_text(text: str, language: str = 'en') -> str:
     if timed_out is not None:
         return timed_out
     for key in LOG_SENTENCES:
-        start, _, end = STRINGS[key][0].partition('{log}')
+        start, _, end = RAISED_AS.get(key, STRINGS[key][0]).partition('{log}')
         before, found, rest = text.partition(start)
         if found and rest.endswith(end):
+            if key == 'amiga_floppy_unread':
+                rest = _amiga_reason(rest[:len(rest) - len(end)], language) + end
             return before + tr(key, language, log=rest[:len(rest) - len(end)] if end else rest)
     batch = BATCH_LINE.match(text)
     if batch:

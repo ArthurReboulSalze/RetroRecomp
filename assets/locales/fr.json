@@ -795,6 +795,7 @@
     "Normal (this game)": "Normale (ce jeu)",
     "Pad 2": "Manette 2",
     "Reverse": "Retour",
+    "Save file in use elsewhere: nothing is saved": "Sauvegarde occupée : rien ne sera enregistré",
     "Yellow": "Jaune"
   },
   "runtime:atarist": {

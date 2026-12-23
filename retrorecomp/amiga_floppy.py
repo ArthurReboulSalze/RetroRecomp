@@ -147,8 +147,9 @@ def disks_named(name: str) -> int:
 
 
 # Why a disk is not taken, as interface sentences after the file's name (i18n.LOG_SENTENCES translates them where they are shown).
-SEVERAL = 'is not a whole game: it has {log} disks, and some are missing. Put them all in one folder, a .zip or an .m3u.'
+SEVERAL = 'is not a whole game: it has {log} disks, and each one must be there once. Put them all in one folder, a .zip or an .m3u.'
 UNREAD = 'is not an Amiga floppy disk that can be converted: {log}.'
+TOO_MANY = f'{{}} disks, and {MAX_DISKS} at most are read'
 
 
 def _unread(path: Path, reason) -> ConversionError:
@@ -157,6 +158,16 @@ def _unread(path: Path, reason) -> ConversionError:
 
 # What `zipfile` raises for an archive that is cut, changed, locked or packed in a way it does not know (NotImplementedError is a RuntimeError).
 _DAMAGED = (OSError, ValueError, EOFError, RuntimeError, zipfile.BadZipFile, zlib.error, lzma.LZMAError)
+
+
+def _member(bundle: zipfile.ZipFile, name: str) -> bytes:
+    """A disk image of a ZIP. Its bytes say how long they are: never read past the size its directory gives (which `_files` bounds first).
+    bzip2 and LZMA members are not read, since `zipfile` unpacks them without a bound."""
+    info = bundle.getinfo(name)
+    if info.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
+        raise NotImplementedError('its compression is not read')
+    with bundle.open(info) as stream:
+        return stream.read(info.file_size + 1)          # one more: the end, where the CRC is checked
 
 
 def _files(path: Path) -> tuple[list[tuple[str, bytes]], bool]:
@@ -180,14 +191,14 @@ def _files(path: Path) -> tuple[list[tuple[str, bytes]], bool]:
             except _DAMAGED as error:
                 raise _unread(path, f'the archive is damaged or locked ({error})') from None
         sizes = members(lambda bundle, name: (name, bundle.getinfo(name).file_size))
-        read = lambda: members(lambda bundle, name: (name.split('/')[-1], bundle.read(name)))
+        read = lambda: members(lambda bundle, name: (name.split('/')[-1], _member(bundle, name)))
     else:
         sizes, read = [(path.name, path.stat().st_size)], lambda: [(path.name, path.read_bytes())]
     if not 1 <= len(sizes) <= MAX_DISKS:
-        raise _unread(path, f'{len(sizes)} disks')
+        raise _unread(path, TOO_MANY.format(len(sizes)))
     for name, size in sizes:
         if size > MAX_FILE_BYTES:
-            raise _unread(path, f'{name}: {size} bytes' if name != path.name else f'{size} bytes')
+            raise _unread(path, f'{name}: {size} bytes is too large for a disk image')
     return read(), suffix == '.m3u'
 
 
@@ -196,6 +207,22 @@ def _start(disks) -> int | None:
     a Kickstart starts; None when it starts none."""
     boots = [n for n, disk in enumerate(disks) if disk.bootable]
     return next((n for n in boots if '[bootable]' in disks[n].name.lower()), boots[0] if boots else None)
+
+
+def one_game(files) -> bool:
+    """Whether these disks, the first one first, can be nothing but one game: only the first one starts, so none of the others is a game."""
+    try:
+        starts = [Path(file).stat().st_size <= MAX_FILE_BYTES and amiga_disk.read_disk(Path(file).read_bytes(), Path(file).name).bootable for file in files]
+    except (OSError, amiga_disk.DiskError):
+        return False
+    return starts[0] and not any(starts[1:])
+
+
+def folders(path) -> set[str]:
+    """The names, in lower case, of the folders the game's disks are in: a playlist may be anywhere (the queue writes its own under datas)."""
+    path = Path(path)
+    listed = playlist(path) if path.suffix.lower() == '.m3u' else None
+    return {path.parent.name.lower()} | {file.parent.name.lower() for file in listed or ()}
 
 
 def is_aga(path) -> bool:
@@ -212,6 +239,8 @@ def _read(path: Path):
         total = max(total, *map(amiga_disk.disk_number, names))
     elif total <= len(names):
         total = 0
+    if total > MAX_DISKS:
+        raise _unread(path, TOO_MANY.format(total))
     if total:
         raise ConversionError(f'{path.name} ' + SEVERAL.format(log=total))
     files, ordered = _files(path)
@@ -222,10 +251,10 @@ def _read(path: Path):
     except amiga_disk.DiskError as error:
         raise _unread(path, error) from None
     if any(disk.density != 'DD' for disk in disks):
-        raise _unread(path, 'high density')
+        raise _unread(path, 'a high-density disk is not read')
     start = _start(disks)
     if start is None:
-        raise _unread(path, 'no boot block')
+        raise _unread(path, 'it does not start by itself (no boot block)')
     return disks, start
 
 

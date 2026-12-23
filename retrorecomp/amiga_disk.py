@@ -23,6 +23,7 @@ Nothing on a disk is run here, and this module imports no reader of another mach
 """
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass
 import gzip
@@ -100,6 +101,15 @@ def boots(image: bytes) -> bool:
     while total >> 32:
         total = (total & 0xFFFFFFFF) + (total >> 32)
     return total == 0xFFFFFFFF
+
+
+BLANK_SECTORS = 8                     # what a formatted disk may hold beside its filling: the boot block, the root block, the bitmap
+
+
+def blank(image: bytes) -> bool:
+    """A disk that holds nothing yet: no Kickstart starts it, and all its sectors but BLANK_SECTORS at most are the same."""
+    sectors = Counter(image[at:at + SECTOR] for at in range(0, len(image), SECTOR))
+    return not boots(image) and sectors.total() - max(sectors.values()) <= BLANK_SECTORS
 
 
 def disk_format(blob: bytes) -> str:
@@ -247,7 +257,8 @@ def missing_number(names: Iterable[str]) -> int | None:
 
 def disk_set(files: Iterable[tuple[str, bytes]], ordered: bool = False) -> DiskSet:
     """The disks of one game, from (name, bytes) pairs. `ordered` keeps the order given (a playlist's), else the names give it
-    (`order_names`). One disk that cannot be read refuses the game, and so does the same disk given twice."""
+    (`order_names`). One disk that cannot be read refuses the game, and so does the same disk given twice, blank disks apart: a game may
+    come with two of them to save on."""
     files = list(files)
     if not files:
         raise DiskError('no disk image')
@@ -261,7 +272,7 @@ def disk_set(files: Iterable[tuple[str, bytes]], ordered: bool = False) -> DiskS
     disks = tuple(read_disk(blob, name) for name, blob in files)
     seen: dict[str, str] = {}
     for disk in disks:
-        if disk.sha256 in seen:
+        if disk.sha256 in seen and not blank(disk.image):
             raise DiskError(f'the same disk is there twice ({seen[disk.sha256]}, {disk.name})')
         seen[disk.sha256] = disk.name
     return DiskSet(disks)

@@ -852,14 +852,14 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
         choices (video timing, box art). Every saved file the grouping leaves out (a playlist's member, a disc a player's own M3U of
         the queue keeps) leaves the saved queue with its choices: none waits « out of reach » for ever. Only the files a grouping
         can concern are looked at (a disc named with its number, a playlist); a « Clear list » meanwhile leaves everything as it is."""
-        from .rom_sources import disk_kind, disk_sets, disk_tag, playlist_disks
+        from .rom_sources import disk_kind, disk_sets, playlist_disks, tag_for
 
         def concerned(path):
             path = Path(path)
             if path.suffix.casefold() == '.m3u':
                 return True
             kind = disk_kind(path)
-            return bool(kind and disk_tag(path.name, kind.by_folder, bool(kind.claims), kind.described, kind.most))
+            return bool(kind and tag_for(path, kind))
         place_of = lambda path: os.path.normcase(os.path.abspath(path))
         candidates = [path for path in found if concerned(path)]
         if not candidates:

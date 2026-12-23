@@ -478,7 +478,7 @@
     "game",
     "host"
    ],
-   "why": "A game on several floppy disks changes the disk of df0 by itself, from the keyboard or the game menu, and its loading is sped up; nothing else of the window changes.",
+   "why": "Games on floppy disks: the disk of df0 changes by itself, from the keyboard or the game menu, their loading is sped up, a save file held by another program is never written over; a wide AGA picture shows its last 10 pixels.",
    "change": "docs/UPGRADES.md#commodore-amiga-500-and-1200-games-on-floppy-disks-1157"
   },
   {

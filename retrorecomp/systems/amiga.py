@@ -44,6 +44,13 @@ class AmigaProfile(SystemProfile):
     disk_set = (('.adf', '.adz', '.dms'), 'amiga-sets')
     disk_set_described = True
     disk_set_most = 16                       # amiga_floppy.MAX_DISKS
+
+    def disk_set_unbracketed(self, files) -> bool:
+        """Whether disks numbered without brackets (« Game Disk 1.adf ») can only be one game: a series of magazine or public domain disks has
+        such names too, and each of those starts by itself."""
+        from ..amiga_floppy import one_game
+        return one_game(files)
+
     export_folder = 'Amiga'
     video_modes = ('native',)
     status = 'supported'
@@ -133,8 +140,10 @@ class AmigaProfile(SystemProfile):
         return self
 
     def identify_playlist(self, path: Path, selected_system: str | None):
-        """A playlist of Amiga disks (format_routing): the game, or the reason it is not one."""
-        return self.identify_path(path, '.m3u', selected_system)
+        """A playlist of Amiga disks (format_routing): the game, or the reason it is not one. The queue marks its own with the Amiga 500,
+        whose profile groups the disks (`disk_set`): the player's choice of the Amiga 1200 is that profile's to answer."""
+        machine = AMIGA1200 if selected_system == AMIGA1200.id else self
+        return machine.identify_path(path, '.m3u', selected_system)
 
     def cover_titles(self, path: Path) -> tuple[str, ...]:
         """The slave's own name, cleaned, as a further name for the box (artwork.profile_cover_titles): the archive's
@@ -243,9 +252,9 @@ class Amiga1200Profile(AmigaProfile):
             return None
         if selected_system not in (None, self.id):
             return None
-        from ..amiga_floppy import is_aga, is_floppy
+        from ..amiga_floppy import folders, is_aga, is_floppy
         if is_floppy(path):         # one an AGA name marks, one in the machine's folder, or the player's choice; the Amiga 500 takes the others
-            if selected_system != self.id and not is_aga(path) and path.parent.name.lower() not in A1200_FOLDERS:
+            if selected_system != self.id and not is_aga(path) and not folders(path) & A1200_FOLDERS:
                 return None
             if not self.available():
                 raise UnsupportedConsoleError('The Commodore Amiga 1200 profile is unavailable in this installation.')

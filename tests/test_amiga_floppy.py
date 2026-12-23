@@ -201,6 +201,69 @@ class SetTests(Folder):
         many = self.disks(*(f'H (Disk {n}).adf' for n in range(1, 18)))
         self.assertIn('17 disks', amiga_floppy.refusal(self.zipped('H.zip', many)))
 
+    def test_two_blank_disks_to_save_on_are_two_disks(self):
+        one = self.write('G (Disk 1 of 3).adf')
+        blank = [self.write(f'G (Disk {n} of 3).adf', bytes(901120)) for n in (2, 3)]
+        self.assertEqual(len(amiga_floppy.read_floppy(self.zipped('G.zip', [one, *blank])).disks), 3)
+        for file in blank:
+            file.write_bytes(adf(seed=4))
+        self.assertIn('twice', amiga_floppy.refusal(self.zipped('G2.zip', [one, *blank])))
+
+    def test_a_zip_that_lies_about_its_size_is_read_no_further(self):
+        import struct
+        import tracemalloc
+        bomb = self.root / 'bomb.zip'
+        with zipfile.ZipFile(bomb, 'w', zipfile.ZIP_DEFLATED) as bundle:
+            bundle.writestr('G.adf', bytes(100 << 20))
+        raw = bytearray(bomb.read_bytes())
+        at = raw.rindex(b'PK\x01\x02')
+        struct.pack_into('<I', raw, at + 24, 901120)                # what the directory says it holds
+        bomb.write_bytes(raw)
+        tracemalloc.start()
+        said = amiga_floppy.refusal(bomb)
+        most = tracemalloc.get_traced_memory()[1]
+        tracemalloc.stop()
+        self.assertIn('converted', said)
+        self.assertLess(most, 16 << 20)
+        for method in (zipfile.ZIP_BZIP2, zipfile.ZIP_LZMA):        # unpacked without a bound by zipfile: not read
+            path = self.root / f'packed{method}.zip'
+            with zipfile.ZipFile(path, 'w', method) as bundle:
+                bundle.writestr('G.adf', boot_disk())
+            self.assertIn('damaged or locked', amiga_floppy.refusal(path))
+
+    def test_disks_numbered_without_brackets_are_one_game_only_when_they_can_be_nothing_else(self):
+        from retrorecomp.rom_sources import disk_sets
+        def grouped(*names, starts=(0,)):
+            for old in self.root.glob('*.adf'):
+                old.unlink()
+            files = [self.write(name, boot_disk() if n in starts else adf(seed=n + 2)) for n, name in enumerate(names)]
+            found = disk_sets(files, self.root / 'sets')
+            return len(found.paths), found
+        for names in (('Q Disk 1.adf', 'Q Disk 2.adf'), ('Q_Disk1.adf', 'Q_Disk2.adf'), ('Q Disk A.adf', 'Q Disk B.adf'), ('Q-disk1of2.adf', 'Q-disk2of2.adf')):
+            count, found = grouped(*names)
+            self.assertEqual((count, found.incomplete), (1, []), names)
+            self.assertEqual(len(amiga_floppy.read_floppy(found.paths[0]).disks), 2)
+        for names, starts, rows in ((('Fish Disk 1.adf', 'Fish Disk 2.adf'), (0, 1), 2),               # a series: each one starts
+                                    (('Q Disk 1.adf', 'Q Disk 3.adf'), (0,), 2), (('Q Disk 1.adf', 'R Disk 2.adf'), (0,), 2),
+                                    (('Q Disk 2.adf', 'Q Disk 3.adf'), (), 2), (('Q Disk 1.adf', 'Q (Disk 2).adf'), (0,), 2),
+                                    (('Q Disk 1.adf', 'Q Disk 2.adf'), (), 2)):
+            self.assertEqual(grouped(*names, starts=starts)[0], rows, names)
+
+    def test_loose_disks_go_to_the_machine_of_their_folder_or_the_one_chosen(self):
+        from retrorecomp.batch import identify
+        from retrorecomp.rom_sources import disk_sets
+        for folder, wanted in (('amigacd32', 'a1200'), ('amiga1200', 'a1200'), ('amiga500', 'amiga')):
+            place = self.root / folder
+            place.mkdir()
+            files = [place / f'Deep (Disk {n} of 2).adf' for n in (1, 2)]
+            files[0].write_bytes(boot_disk())
+            files[1].write_bytes(adf(seed=3))
+            listed, = disk_sets(files, self.root / 'sets').paths
+            self.assertEqual((identify(listed, None).system, identify(listed, None).error), (wanted, ''), folder)
+            for chosen in ('amiga', 'a1200'):
+                row = identify(listed, chosen)
+                self.assertEqual((row.system, row.error), (chosen, ''), (folder, chosen))
+
     def test_what_is_not_a_whole_game_is_refused(self):
         one, two = self.disks('G (Disk 1 of 3).adf', 'G (Disk 2 of 3).adf')
         for path, reason in ((self.zipped('G.zip', [one, two]), 'it has 3 disks'), (self.write('G.m3u', b'G.adf\ngone.adf\n'), 'gone.adf is not there'),
@@ -374,7 +437,83 @@ static std::vector<uint8_t> encoded(const std::vector<uint8_t> &sectors, uint8_t
     }
     return out;
 }
-int main() {
+// A save file another program holds without sharing it, until the object goes.
+#ifdef _WIN32
+#include <windows.h>
+struct Holder {
+    HANDLE handle;
+    explicit Holder(const std::filesystem::path &file) : handle(CreateFileW(file.c_str(), GENERIC_READ, 0, nullptr, OPEN_EXISTING, 0, nullptr)) {}
+    ~Holder() { CloseHandle(handle); }
+};
+#else
+struct Holder {                                                            // no such lock there: the file cannot be read
+    std::filesystem::path file;
+    explicit Holder(const std::filesystem::path &f) : file(f) { std::filesystem::permissions(file, std::filesystem::perms::none); }
+    ~Holder() { std::filesystem::permissions(file, std::filesystem::perms::owner_all); }
+};
+#endif
+static void saves(const std::filesystem::path &folder) {
+    namespace fs = std::filesystem;
+    const fs::path file = folder / "disk1.rrdisk";
+    File first, second, back;
+    first[3] = {false, std::vector<uint8_t>(SECTORS_BYTES, 1)};
+    second[4] = {false, std::vector<uint8_t>(SECTORS_BYTES, 2)};
+    const auto bytes = [](const fs::path &p) { return rr_amiga_savefile::read_file(p); };
+    {   // the first run saves, the second one finds it
+        Slot slot;
+        CHECK(slot.start(file, 5, back) == Start::NONE && slot.write(file, 5, first) && !slot.unsaved && !slot.refused);
+        Slot next;
+        CHECK(next.start(file, 5, back) == Start::READ && back == first && !next.held);
+    }
+    const auto kept = bytes(file);
+    bool locked = false;
+    {   // held at the start, by a program that lets it go later: the run saves nothing over it and says so, and the next run has it all
+        Slot slot;
+        back.clear();
+        {
+            Holder holder(file);
+            locked = !std::ifstream(file, std::ios::binary).is_open();     // (root reads everything on Linux)
+            if (locked) CHECK(slot.start(file, 5, back, 2) == Start::HELD && back.empty() && slot.held && slot.refused == 1 && slot.write(file, 5, second) && slot.refused == 2);
+        }
+        if (locked) CHECK(slot.write(file, 5, second) && slot.refused == 3 && !slot.unsaved);
+#ifdef _WIN32
+        CHECK(locked);
+#endif
+        CHECK(bytes(file) == kept && !fs::exists(folder / "disk1.rrdisk.damaged") && !fs::exists(folder / "disk1.rrdisk.tmp"));
+        Slot next;
+        CHECK(next.start(file, 5, back) == Start::READ && back == first && !next.refused);
+    }
+#ifdef _WIN32
+    {   // held while the game plays: the write is tried again, and reaches the file once it is free
+        Slot slot;
+        CHECK(slot.start(file, 5, back) == Start::READ);
+        { Holder holder(file); CHECK(!slot.write(file, 5, second) && slot.unsaved); }
+        CHECK(bytes(file) == kept && slot.write(file, 5, second) && !slot.unsaved);
+        Slot next;
+        CHECK(next.start(file, 5, back) == Start::READ && back == second);
+    }
+    {   // a damaged file that is held cannot be set aside: it is held
+        auto bad = *bytes(file);
+        bad[60] ^= 4;
+        CHECK(rr_amiga_savefile::replace_file(folder / "disk2.rrdisk", bad));
+        const HANDLE shared = CreateFileW((folder / "disk2.rrdisk").c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
+        Slot slot;
+        CHECK(slot.start(folder / "disk2.rrdisk", 5, back, 2) == Start::HELD && slot.write(folder / "disk2.rrdisk", 5, first) && bytes(folder / "disk2.rrdisk") == bad);
+        CloseHandle(shared);
+    }
+#endif
+    {   // damaged files are set aside, a second one beside the first
+        const std::vector<uint8_t> one{1, 2, 3}, two{4, 5};
+        for (const auto &bad : {one, two}) {
+            CHECK(rr_amiga_savefile::replace_file(folder / "disk3.rrdisk", bad));
+            Slot slot;
+            CHECK(slot.start(folder / "disk3.rrdisk", 5, back) == Start::ASIDE && !slot.held && slot.write(folder / "disk3.rrdisk", 5, first));
+        }
+        CHECK(bytes(folder / "disk3.rrdisk.damaged") == one && bytes(folder / "disk3.rrdisk.damaged2") == two);
+    }
+}
+int main(int, char **argv) {
+    saves(argv[1]);
     File tracks, back;
     tracks[0] = {true, {1, 2, 3}};
     tracks[159] = {true, std::vector<uint8_t>(12668, 0xAA)};
@@ -513,6 +652,67 @@ int main() {
 '''
 
 
+class SentenceTests(Folder):
+    def test_every_refusal_is_said_in_the_players_language(self):
+        import gzip
+        import re
+        from retrorecomp import amiga_disk, amiga_dms, i18n
+        said = [amiga_floppy.refusal(self.write(name, data)) for name, data in (
+            ('G (Disk 1 of 3).adf', None), ('a.adf', adf()), ('b.adf', boot_disk()[:-512]), ('c.adz', gzip.compress(boot_disk())[:-9]), ('d.adf', b'UAE-1ADF' + bytes(99)))]
+        reasons = [reason for module in (amiga_disk, amiga_dms, amiga_floppy) for reason in
+                   re.findall(r"(?:DiskError|DmsError|_unread)\((?:path, )?f?'([^']+)'", Path(module.__file__).read_text(encoding='utf-8'))]
+        self.assertGreater(len(reasons), 20)
+        said += [f'G.zip {amiga_floppy.UNREAD.format(log=reason)}' for reason in reasons]
+        for option, a1200 in ((None, False), (None, True)):
+            with self.assertRaises(ConversionError) as caught:
+                amiga_floppy.kickstart(option, 'G', a1200)
+            said.append(str(caught.exception))
+        for sentence in said:
+            self.assertEqual(i18n.log_text(sentence, 'en'), sentence)
+            for language in ('fr', 'de', 'es', 'it', 'ja', 'ru', 'zh'):
+                shown = i18n.log_text(sentence, language)
+                self.assertNotEqual(shown, sentence)
+                self.assertNotIn('converted', shown)
+        self.assertIn('no boot block', said[1])
+        self.assertIn(i18n.tr('amiga_disk_no_boot', 'fr'), i18n.log_text(said[1], 'fr'))
+        self.assertIn('x.adf: ' + i18n.tr('amiga_disk_password', 'de'),
+                      i18n.log_text('G.m3u ' + amiga_floppy.UNREAD.format(log='x.adf: the DMS archive is encrypted: it needs its password'), 'de'))
+        self.assertIn('(a.adf, b.adf)', i18n.log_text('G.zip ' + amiga_floppy.UNREAD.format(log='the same disk is there twice (a.adf, b.adf)'), 'es'))
+
+    def test_an_amiga_ipf_no_longer_says_that_disks_do_not_convert(self):
+        from retrorecomp import atarist, i18n
+        self.assertEqual(i18n.RAISED_AS['ipf_amiga_why'], atarist.AMIGA_IPF_SENTENCE)
+        for language in ('en', 'fr', 'de', 'es', 'it', 'ja', 'ru', 'zh'):
+            shown = i18n.log_text('G.ipf ' + atarist.AMIGA_IPF_SENTENCE, language)
+            self.assertTrue(shown.startswith('G.ipf ') and '.adf' in shown, shown)
+
+
+class NoMultiplayerTests(unittest.TestCase):
+    """A floppy game's report says it plays no match: the lobby gives the reason and never offers it."""
+    SAID = {'session': False, 'reason': 'a game on floppy disks has no multiplayer match yet'}
+
+    def test_the_lobby_reads_the_reason_and_lists_no_such_game(self):
+        from retrorecomp import export_identity
+        from retrorecomp.netplay import lobby_check
+        from tests.test_netplay_lobby import Scratch, report
+        self.assertIn(self.SAID['reason'], (ROOT / 'retrorecomp/amiga_conversion.py').read_text(encoding='utf-8'))
+        first, second = '1' * 64, '2' * 64
+        plain, floppy = report(machine='amiga', rom=first), {**report(machine='amiga', rom=second), 'multiplayer': self.SAID}
+        self.assertEqual(export_identity.no_session(plain), '')
+        self.assertIsNotNone(lobby_check.game_from_report(plain, 'G').game)
+        said = lobby_check.game_from_report(floppy, 'G')
+        self.assertEqual((said.game, said.reason), (None, self.SAID['reason']))
+        self.assertEqual(export_identity.record_of(floppy)['report']['multiplayer'], self.SAID)        # kept with the executable
+        self.assertNotIn('multiplayer', export_identity.record_of(plain)['report'])
+        mine = Scratch(self)
+        mine.add(plain, machine='amiga', rom=first)
+        mine.add(floppy, machine='amiga', rom=second)
+        listed = repr(mine.library().hostable())
+        self.assertIn('amiga', listed)
+        self.assertNotIn(second[:32], listed)
+        self.assertEqual(len(mine.library().hostable()), 1)
+
+
 class SaveFileTests(Folder):
     def test_the_save_file_comes_back_whole_or_not_at_all(self):
         from retrorecomp.core import toolchain
@@ -530,7 +730,8 @@ class SaveFileTests(Folder):
                         [str(cmake), '--build', str(build), '--config', 'Release']):
             built = subprocess.run(command, capture_output=True, text=True)
             self.assertEqual(built.returncode, 0, built.stdout + built.stderr)
-        result = subprocess.run([str(build_executable(build, 'disksave-checks'))], capture_output=True, text=True)
+        (self.root / 'saves').mkdir()
+        result = subprocess.run([str(build_executable(build, 'disksave-checks')), str(self.root / 'saves')], capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
 

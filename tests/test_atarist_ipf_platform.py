@@ -52,7 +52,7 @@ class IpfPlatformTests(unittest.TestCase):
             row = identify(path)
             self.assertEqual((row.system, row.refusal, row.unknown), ('amiga', 'ipf_amiga', False))
             french = i18n.log_text(row.error, 'fr')
-            self.assertTrue(french.startswith(path.name + ' est une disquette Amiga'), french)
+            self.assertTrue(french.startswith(path.name + ' est une image IPF de l’Amiga') and '.adf' in french, french)
 
     def test_choosing_the_st_or_the_amiga_keeps_the_reason(self):
         path = self.disk('Turrican.ipf', 1)
