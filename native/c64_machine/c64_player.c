@@ -367,13 +367,13 @@ static int run_headless(const Headless *run) {
       }
       if (!r) { fail("Cannot write the report"); return 1; }
       fprintf(r, "{\"frames\":%u,\"stopped\":%s,\"error\":\"%s\",\"native\":%llu,\"native_observed\":%llu,\"native_swept\":%llu,\"native_reused\":%llu,\"rom_native\":%llu,\"rom_interpreted\":%llu,\"native_entries\":%llu,\"peddle_entries\":%llu,\"peddle_flagged\":%llu,\"peddle_opcodes\":\"%s\",\"fast_interpreted\":%llu,\"interpreted\":%llu,\"drive_interpreted\":%llu,\"drive_rom_native\":%llu,\"drive_rom_unlisted\":%llu,\"drive_observed\":%llu,\"drive_swept\":%llu,\"drive_reused\":%llu,\"drive_ram_unlisted\":%llu,\"drive_entries\":%llu,\"nonblack_frames\":%u,\"audible_frames\":%u,"
-                 "\"fps\":%.3f,\"audio_rate\":%d,\"picture\":[%d,%d],\"disk\":%u,\"state_loaded\":%s,\"started_frame\":%llu,\"starting\":%s,\"jams\":%llu,\"drive_jams\":%llu,\"disk_writes\":%u}\n",
+                 "\"fps\":%.3f,\"audio_rate\":%d,\"picture\":[%d,%d],\"disk\":%u,\"state_loaded\":%s,\"started_frame\":%llu,\"starting\":%s,\"jams\":%llu,\"drive_jams\":%llu,\"disk_writes\":%u,\"loading_frames\":%llu}\n",
               n, error ? "true" : "false", error ? error : "", (unsigned long long)(shapes[0] + shapes[1]), (unsigned long long)shapes[0], (unsigned long long)shapes[1], (unsigned long long)shapes[2], (unsigned long long)shapes[3], (unsigned long long)shapes[4], (unsigned long long)stayed[2], (unsigned long long)stayed[0], (unsigned long long)stayed[1], top, (unsigned long long)shapes[5], (unsigned long long)rr_c64_interpreted(session), (unsigned long long)rr_c64_drive_interpreted(session),
               (unsigned long long)drive[0], (unsigned long long)drive[1], (unsigned long long)drive[2], (unsigned long long)drive[3], (unsigned long long)drive[4],
               (unsigned long long)drive[5], (unsigned long long)drive[6],
               nonblack, audible, rr_c64_refresh_rate(session), RR_C64_AUDIO_RATE, RR_C64_PICTURE_WIDTH, rr_c64_picture_height(session), rr_c64_disk_index(session),
               run->load_start ? "true" : "false", (unsigned long long)rr_c64_started_frame(session), rr_c64_starting(session) ? "true" : "false",
-              (unsigned long long)rr_c64_jams(session), (unsigned long long)rr_c64_drive_jams(session), rr_c64_writes_count(session));
+              (unsigned long long)rr_c64_jams(session), (unsigned long long)rr_c64_drive_jams(session), rr_c64_writes_count(session), (unsigned long long)rr_c64_loading_frames(session));
       if (fclose(r)) { fail("Cannot write the report"); return 1; }
    }
    if (error) fprintf(stderr, "frame %u: %s\n", n, error);

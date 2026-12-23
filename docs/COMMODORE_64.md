@@ -55,8 +55,11 @@ for 1,500 frames exactly as the reference that loaded the disk (`floppy.start.em
 `--power-on` starts with the load instead: it then runs as fast as the PC can, without sound, and says so. Nothing the player does
 changes that, and no key or pad reaches the C64 until the program runs.
 
-The loads that a game does later are at the drive's own speed. Ctrl+F5 held speeds them up, and a notice says it at the first one. In a
-match they are always at the drive's speed.
+The loads that a game does later are sped up by themselves (1.15.7) while the drive sends to the machine and the picture stands still
+(`native/disk_loading.h`, shared with the Amiga and the Atari ST; `rr_c64_loading`): the same frames, only without a wait between them and
+without sound. A load behind a moving picture or a tune keeps the drive's own speed; Ctrl+F5 held speeds it up, and a notice says it at the
+first one. The motor alone does not count, since a game may leave it on: the bus between the drive and the machine must have moved within
+the second. In a match a load is always at the drive's speed.
 
 - **The program** is the first closed program of the disk's directory whose name can be typed (many cracks begin with separator
   entries, so `LOAD"*"` is not the first choice). A name that a wildcard pattern would also match on an earlier entry is skipped for the

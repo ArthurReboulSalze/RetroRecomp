@@ -91,6 +91,7 @@ OUTSIDE = {
         'native/atarist_machine/atarist_snapshot.h': HOST, 'native/display_settings.h': HOST, 'native/embedded_resources.h': HOST,
         'native/hostkit/*': HOST, 'native/platform_io.h': HOST, 'native/retro_menu.h': HOST, 'native/runtime_*.h': HOST,
         'native/save_read.h': HOST, 'native/save_set_aside.h': HOST,
+        'native/disk_loading.h': HOST, 'native/wide_digest.h': HOST,
         'native/audio_cushion.h': HOST, 'native/scanline*.h': HOST, 'native/xbr_*.h': HOST,      # by hostkit_internal.h
         'retrorecomp/atarist_hatari_rollback.py': "a match's snapshots",
         'retrorecomp/m68000.py': MNEMONICS, 'retrorecomp/m68000_state_rules.py': RECOMPILER, 'retrorecomp/neogeo_codegen.py': RECOMPILER,

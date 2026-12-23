@@ -505,6 +505,7 @@ native/disc_pack_unpack.c
 native/disc_stream/disc_stream.c
 native/disk_copies.inc
 native/disk_copies_checks.c
+native/disk_loading.h
 native/display_settings.h
 native/display_settings_checks.c
 native/embedded_resources.h
@@ -2131,6 +2132,7 @@ tests/test_disc_encoder.py
 tests/test_disc_pack.py
 tests/test_disc_zip.py
 tests/test_disk_copies.py
+tests/test_disk_loading.py
 tests/test_disk_sets.py
 tests/test_doc_links.py
 tests/test_earlier_exports.py

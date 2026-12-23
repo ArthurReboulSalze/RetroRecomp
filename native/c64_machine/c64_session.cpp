@@ -17,6 +17,8 @@
 #include <vector>
 
 #include "c64_session.h"
+#include "../disk_loading.h"
+#include "../wide_digest.h"
 
 using namespace vc64;
 using retro::vault::D64File;
@@ -86,6 +88,7 @@ struct RrC64Session {
     size_t soundTaken = 0;
     RrC64FrameInfo info = { };
     bool wasTurning = false, pending = false;
+    RrDiskLoading loading = { };            // of the host alone: in no state, read by nothing of the machine
 
     int lines() const { return c64.vic.pal() ? 284 : 234; }
 
@@ -251,6 +254,10 @@ struct RrC64Session {
         bool turning = c64.drive8.isRotating();
         if (wasTurning && !turning && c64.drive8.hasModifiedDisk()) pending = true;
         wasTurning = turning;
+        // The drive reads for the machine when it turns and the bus between them moved lately (the core counts its idle frames). The motor alone says nothing: a game may leave it on.
+        if (rr_loading_busy(&loading, u64(host.frame), turning && c64.iec.metrics.idle < 2))
+            rr_loading_note(&loading, rr_wide_digest(0, picture.data(), size_t(lines()) * RR_C64_PICTURE_WIDTH * 4),
+                            rr_loading_sounds(sound.data() + sound.size() - 2 * info.samples, 2 * info.samples));
         return true;
     }
 
@@ -445,6 +452,7 @@ struct RrC64Session {
         c64.rrDispatch();
         sound.clear(); soundTaken = 0;
         wasTurning = c64.drive8.isRotating();
+        rr_loading_moved(&loading);
         registers();
         return true;
     }
@@ -502,6 +510,8 @@ int rr_c64_insert_disk(RrC64Session *s, unsigned index) { return (index < s->dis
 unsigned rr_c64_disk_index(const RrC64Session *s) { return unsigned(s->host.disk); }
 unsigned rr_c64_disk_count(const RrC64Session *s) { return s->diskCount; }
 int rr_c64_drive_turning(const RrC64Session *s) { return s->c64.drive8.isRotating(); }
+int rr_c64_loading(const RrC64Session *s) { return s->loading.now; }
+uint64_t rr_c64_loading_frames(const RrC64Session *s) { return s->loading.count; }
 
 uint64_t rr_c64_interpreted(const RrC64Session *s) { return s->c64.rrInstructions; }
 uint64_t rr_c64_drive_interpreted(const RrC64Session *s) { return s->c64.drive8.rrInstructions; }

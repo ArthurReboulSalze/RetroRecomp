@@ -573,27 +573,6 @@ int main(int, char **argv) {
         for (uint64_t f = 0; f < 4000; f++) CHECK(watch.note(f, f % 20 < 12, (int)(f / 20 % 160), true, 0, 0, none, cue) == NONE);
         for (uint64_t f = 4000; f < 9000; f++) CHECK(watch.note(f, false, 5, false, 0, 0, none, cue) == NONE);
     }
-    {   // a loading behind a still picture may run fast; a picture that moves, a sound just heard or a drive long quiet may not
-        Loading loading;
-        const auto frame = [&](uint64_t f, bool reads, uint64_t picture, bool sounds) {
-            if (loading.busy(f, reads)) loading.note(picture, sounds);
-            return loading.now;
-        };
-        uint64_t f = 1000;
-        CHECK(!frame(f, false, 1, false));                                 // no reading yet, long after the start
-        for (unsigned n = 0; n < Loading::STILL + 1; n++) { CHECK(!loading.now); frame(++f, true, 7, false); }
-        CHECK(loading.now);
-        CHECK(!frame(++f, true, 8, false));                                // it moved
-        for (unsigned n = 0; n < 200; n++) { f++; CHECK(!frame(f, true, f, false)); }
-        for (unsigned n = 0; n < Loading::SOUNDING; n++) CHECK(!frame(++f, true, 7, true));      // with a sound: later
-        CHECK(frame(++f, true, 7, true));
-        for (unsigned n = 0; n < Loading::LATELY; n++) CHECK(frame(++f, false, 7, false));       // between two readings
-        CHECK(!frame(++f, false, 7, false));
-        for (unsigned n = 0; n < 20; n++) frame(++f, true, 7, false);
-        CHECK(loading.now);
-        loading.moved();                                                   // a quick state
-        CHECK(!loading.now && !frame(200000, false, 7, false));
-    }
     {   // a poll of two tracks is seen, and a refused trial makes the next one wait
         Watch watch;
         uint64_t first = 0, second = 0;

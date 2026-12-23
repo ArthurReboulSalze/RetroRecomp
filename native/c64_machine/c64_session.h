@@ -80,6 +80,9 @@ int rr_c64_insert_disk(RrC64Session *s, unsigned index);
 unsigned rr_c64_disk_index(const RrC64Session *s);       /* the disk in the drive, or the one going in */
 unsigned rr_c64_disk_count(const RrC64Session *s);
 int rr_c64_drive_turning(const RrC64Session *s);
+/* The game is loading and its picture stands still: a host may run the frames unpaced (nothing changes in the machine). And how many did. */
+int rr_c64_loading(const RrC64Session *s);
+uint64_t rr_c64_loading_frames(const RrC64Session *s);
 
 /* The instructions run on the core's interpreters since the start, per CPU and in their own unit, never added: the C64's 6510 and the drive's 6502
  * (an interrupt's entry counts as one). */

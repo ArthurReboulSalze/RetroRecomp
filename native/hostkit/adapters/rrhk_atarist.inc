@@ -214,11 +214,14 @@ static void s_follow_rate(void) {
    if (sa.rate_held == S_RATE_HELD && rate > 0) ((RrhkMachine *)rrhk_adapter())->frame_seconds = 1.0 / (double)rate;
 }
 
+/* Fast loading by the key, and by itself while the game reads its disk behind a picture that stands still. Never in a match. */
+static bool s_fast_forward(void) { return x_fast_forward() || (!rrc_session() && !player_blocked() && rr_st_loading(session)); }
+
 static bool s_run_frame(uint16_t p1, uint16_t p2) {
    size_t got;
    int w, h, stride;
    rrc_pads(p1, p2);
-   fast_forward = x_fast_forward();
+   fast_forward = s_fast_forward();
    live_test_tick(frame_number);
    s_inputs();
    s_disks();
@@ -396,7 +399,7 @@ const RrhkMachine *rrhk_adapter(void) {
       machine.settings_loaded = x_settings_loaded; machine.help_rows = x_help_rows;
       machine.option_rows = x_option_rows; machine.key_event = x_key_event;
       machine.frame_start = x_frame_start; machine.finished = x_finished;
-      machine.event = x_event; machine.keyboard_pad = x_keyboard_pad; machine.fast_forward = x_fast_forward; machine.game_rect = x_game_rect;
+      machine.event = x_event; machine.keyboard_pad = x_keyboard_pad; machine.fast_forward = s_fast_forward; machine.game_rect = x_game_rect;
       machine.action_held = x_action_held; machine.combo_actions = 1u << RRC_PAUSE;
       machine.snap_bound = s_snap_bound; machine.snap_save = s_snap_save; machine.snap_load = s_snap_load;
       machine.digest = s_digest; machine.side_effects = s_side_effects; machine.session_begin = s_session_begin;

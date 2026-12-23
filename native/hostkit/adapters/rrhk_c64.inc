@@ -187,10 +187,10 @@ static void c_disks(void) {
 }
 
 /* ---- the machine table ---- */
-/* Fast forward by itself until the first program runs, never in a match. No input holds it off (loading_holdoff is the X68000's): a mouse that moves
+/* Fast forward by itself until the first program runs, then while the game reads its disk behind a picture that stands still; never in a match. No input holds it off (loading_holdoff is the X68000's): a mouse that moves
  * over the window or a stick that is never at rest would keep the speed of a real drive for the whole load. */
 static bool c_fast_forward(void) {
-   return x_fast_forward() || (!rrc_session() && !player_blocked() && rr_c64_starting(session));
+   return x_fast_forward() || (!rrc_session() && !player_blocked() && (rr_c64_starting(session) || rr_c64_loading(session)));
 }
 /* What the player reads meanwhile, with a moving sign; a notice of the kit's own stays up until its time is over. Once the game runs, its own loads are
  * at the drive's speed: the first time the drive turns for five seconds, the key that speeds them up is said, once. */

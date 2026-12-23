@@ -114,6 +114,12 @@ size_t rr_st_observation_count(const RrStSession *s);
 int rr_st_frame(RrStSession *s);
 const char *rr_st_error(const RrStSession *s);
 
+/* The game is loading and its picture stands still: a host may run the frames unpaced (nothing changes in the machine). And how many did.
+ * moved: the machine went to another moment of the game by another way than rr_st_state_restore. */
+int rr_st_loading(const RrStSession *s);
+uint64_t rr_st_loading_frames(const RrStSession *s);
+void rr_st_moved(RrStSession *s);
+
 /* The picture of the last frame, 0x00RRGGBB, `stride` pixels per row. */
 const uint32_t *rr_st_picture(const RrStSession *s, int *width, int *height, int *stride);
 /* The video rate of the machine now (50, 60 or 71 Hz, from the GLUE's sync mode). */

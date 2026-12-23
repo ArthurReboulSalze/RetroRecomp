@@ -22,6 +22,7 @@ extern "C" {
 #include "amiga_savefile.h"
 #include "amiga_session.h"
 #include "../wide_digest.h"
+#include "../disk_loading.h"
 
 #include <algorithm>
 #include <cstddef>
@@ -163,7 +164,7 @@ struct RrAmigaSession {
     rr_amiga_diskwait::Watch watch;
     std::vector<rr_amiga_diskwait::Cue> disk_cues;
     bool cue_pictures = false;
-    rr_amiga_diskwait::Loading loading;      // of the host alone: in no quick state, read by nothing of the machine
+    RrDiskLoading loading = {};              // of the host alone: in no quick state, read by nothing of the machine
     std::vector<std::string> volumes;        // the disks' AmigaDOS names, '' for one that has none of its own
     bool auto_disk = false, trial = false;
     void (*alive)(void) = nullptr;   // called now and then while a trial runs: the window answers the system
@@ -1178,10 +1179,8 @@ static bool disk_read_now(RrAmigaSession *s) {
 
 // Whether this frame was one of a loading that shows nothing (rr_amiga_loading).
 static void note_loading(RrAmigaSession *s) {
-    if (!s->floppy || !s->loading.busy(s->frame, s->disk_wait || disk_read_now(s))) return;
-    bool sounds = false;
-    for (int16_t v : s->pcm) if (v > 200 || v < -200) { sounds = true; break; }
-    s->loading.note(picture_digest(s), sounds);
+    if (!s->floppy || !rr_loading_busy(&s->loading, s->frame, s->disk_wait || disk_read_now(s))) return;
+    rr_loading_note(&s->loading, picture_digest(s), rr_loading_sounds(s->pcm.data(), s->pcm.size()));
 }
 extern "C" int rr_amiga_loading(const RrAmigaSession *s) { return s->loading.now; }
 extern "C" unsigned long long rr_amiga_loading_frames(const RrAmigaSession *s) { return s->loading.count; }
@@ -1749,7 +1748,7 @@ static bool machine_load(RrAmigaSession *s, const uint8_t *data, size_t size, bo
 // frame, the inputs held, port 1's device, the keys, the CPU's speed (the player's own, or the session's), the traps and the hook.
 static void after_load(RrAmigaSession *s, RrResload rl, uint64_t frame, unsigned joy, unsigned joy2, int mouse_left, int mouse_right,
                        int port1_joystick, const uint8_t keys[128]) {
-    s->loading.moved();
+    rr_loading_moved(&s->loading);
     rl.host = s->rl.host;
     s->rl = rl;
     // The Kickstart the saved timeline had loaded, wherever it came from (a header loads it before the slave, but

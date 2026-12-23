@@ -245,6 +245,10 @@ plugged is player 1). Player 2 plays the other port, the one the mouse uses (a t
 of the options, or a second gamepad. F1 to F10 are the Atari's own keys; Ctrl+F1 is the help, Ctrl+F2 (or F12) the options, Ctrl+F8 and Ctrl+F9 save and load a quick state, F11 pauses
 (Arthur, 6 December 2026: every Retro-Recomp shortcut of a computer is under Ctrl).
 **Ctrl+F5 held is fast loading**: no pacing, no sound, a few pictures a second; not in a multiplayer match.
+**A loading is sped up the same way by itself** (1.15.7) while the drive works and the picture stands still (`native/disk_loading.h`, shared with the Amiga and the Commodore 64; `rr_st_loading`).
+The start of the machine counts as one, up to its first reading. As soon as the picture moves the game is back at its own speed; while a sound plays, the picture must have been still
+for a second. Nothing changes in the machine: the same frames run, only without a wait between them. That the drive works is read from the line Hatari writes for a status bar about its
+disk controller (the command, the track, the sector), so an IPF counts like the others.
 **A game that reads the mouse only** (Captain Blood): the row **Acts as** at the top of player 1's gamepad page makes the gamepad the mouse (1.15.7, kept per game). Captain Blood starts
 on Mouse (its disks are in a reviewed table, `PAD_MOUSE` in `retrorecomp/atarist_notes.py`; the report says so in `pad_acts_as`), every other game on Joystick. The left stick
 and the directions move the pointer, A is the left click, B the right click, Start stays Return; the disk is still changed from the keyboard.

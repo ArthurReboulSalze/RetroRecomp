@@ -812,7 +812,6 @@ SHARED_INPUTS = {
         'native/amiga_whdload/rr_resload.h',
         'native/hostkit/adapters/rrhk_amiga.inc',
         'native/hostkit/words/amiga.inc',
-        'native/wide_digest.h',      # the digest of a picture, a RAM or a state that the runs of one build compare (header only)
         'retrorecomp.amiga',
         'retrorecomp.amiga_codegen',
         'retrorecomp.amiga_translate',
@@ -1272,8 +1271,11 @@ SHARED_INPUTS = {
         'native/hostkit/adapters/rrhk_save_held.inc',
         'native/save_read.h',
     ),
-    # The one hint of a game's start (the disk keys, the first page's keys), of the adapters that say one. Host role.
+    # Whether a disk computer's program loads behind a picture that stands still, so that the host may run its frames unpaced (header only).
     ('amiga', 'a1200', 'atarist', 'c64'): (
+        'native/disk_loading.h',
+        'native/wide_digest.h',      # the digest of a picture, a RAM or a state that the runs of one build compare (header only)
+        # The one hint of a game's start (the disk keys, the first page's keys), of the adapters that say one. Host role.
         'native/hostkit/adapters/rrhk_start_hint.inc',
     ),
     # The on-screen keypad of a gamepad player (docs/HOST_KIT.md 2.6): an adapter includes it and calls it from hooks the shell already

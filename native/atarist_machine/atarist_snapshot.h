@@ -115,6 +115,7 @@ static inline int rr_st_snapshot_load(RrStSession *s, const void *buffer, size_t
    }
    if (!rr_snap_load(in + RR_ST_SNAPSHOT_HEADER, hatari)) return 0;
    rr_st_mouse_set_pending(s, (int32_t)rr_st_get32(in + 16), (int32_t)rr_st_get32(in + 20));
+   rr_st_moved(s);
    return 1;
 }
 

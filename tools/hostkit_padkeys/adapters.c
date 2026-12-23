@@ -21,7 +21,7 @@ UNUSED(rr_amiga_disk_count) UNUSED(rr_amiga_disk_changing) UNUSED(rr_amiga_disk_
 UNUSED(rr_snap_size) UNUSED(rr_st_disk_count) UNUSED(rr_st_disk_index) UNUSED(rr_st_insert_disk) UNUSED(rr_st_frame) UNUSED(rr_st_error)
 UNUSED(rr_st_refresh_rate) UNUSED(rr_st_picture) UNUSED(rr_st_audio) UNUSED(rr_st_interpreted_count) UNUSED(rr_snap_digest) UNUSED(rr_st_writes_count)
 UNUSED(rr_st_mouse_pending) UNUSED(rr_st_writes_serialize) UNUSED(rr_st_writes_restore) UNUSED(rr_rtc_session_clock) UNUSED(rr_st_mouse_set_pending)
-UNUSED(rr_mouse_rest_reset) UNUSED(rr_snap_save) UNUSED(rr_snap_load)
+UNUSED(rr_mouse_rest_reset) UNUSED(rr_snap_save) UNUSED(rr_snap_load) UNUSED(rr_st_moved)
 #endif
 #ifdef PADKEYS_C64
 UNUSED(rr_c64_insert_disk) UNUSED(rr_c64_picture) UNUSED(rr_c64_picture_height)
@@ -189,6 +189,8 @@ static uint64_t frame_number, frame_limit;
 static void fail(const char *text) { (void)text; }
 void rr_st_joystick(RrStSession *s, unsigned port, unsigned bits) { (void)s; given[900 + port] = (uint8_t)bits; }
 void rr_st_mouse(RrStSession *s, int dx, int dy, int left, int right) { (void)s; given[902] = (uint8_t)dx; given[903] = (uint8_t)dy; given[904] = (uint8_t)(left | right << 1); }
+static int game_loads;
+int rr_st_loading(const RrStSession *s) { (void)s; return game_loads; }
 void rr_st_key(RrStSession *s, unsigned key, int down) { (void)s; given[key] = (uint8_t)down; }
 static void live_test_tick(unsigned frame) { (void)frame; }
 static void writes_tick(bool now) { (void)now; }
@@ -214,7 +216,8 @@ static void fail(const char *text) { (void)text; }
 void rr_c64_joystick(RrC64Session *s, unsigned port, unsigned bits) { (void)s; given[100 + port] = (uint8_t)bits; }
 void rr_c64_keys(RrC64Session *s, const uint8_t held[RR_C64_KEYS]) { (void)s; memcpy(given, held, RR_C64_KEYS); }
 /* A machine that loads its first program, or not, and makes the sound of each frame it runs. */
-static int c64_starting, c64_turning;
+static int c64_starting, c64_turning, game_loads;
+int rr_c64_loading(const RrC64Session *s) { (void)s; return game_loads; }
 static size_t c64_sound;
 int rr_c64_starting(const RrC64Session *s) { (void)s; return c64_starting; }
 int rr_c64_drive_turning(const RrC64Session *s) { (void)s; return c64_turning; }
@@ -589,6 +592,22 @@ static int check(Uint8 *held) {
             if (given[0x44]) { fprintf(stderr, "FAIL CD32 action %d types Return\n", cd32[i].action); ++failures; }
         }
         frame(0, 0);
+    }
+#endif
+#if defined(PADKEYS_C64) || defined(PADKEYS_ATARIST)
+    {   /* a load of the game behind a still picture is sped up by itself, whatever the player holds; not in a match, nor behind a menu */
+        const RrhkMachine *m = rrhk_adapter();
+        const bool normal = !m->fast_forward();
+        game_loads = 1;
+        const bool sped = m->fast_forward();
+        in_session = true;
+        const bool match = !m->fast_forward();
+        in_session = false;
+        rrhk_ui()->menu = 1;
+        const bool menu = !m->fast_forward();
+        rrhk_ui()->menu = 0;
+        game_loads = 0;
+        if (!normal || !sped || !match || !menu) { fprintf(stderr, "FAIL the fast loading by itself: %d %d %d %d\n", normal, sped, match, menu); ++failures; }
     }
 #endif
 #if defined(PADKEYS_C64)

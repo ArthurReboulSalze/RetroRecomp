@@ -679,6 +679,32 @@
    ],
    "why": "The Atari ST says at the start of a game of several disks which keys change the disk; the hint of the start is one piece for the machines that say one (rrhk_start_hint.inc).",
    "change": "docs/UPGRADES.md#atari-st-the-disks-of-one-game-are-put-together-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "a1200",
+    "amiga",
+    "atarist",
+    "c64"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "A loading behind a picture that stands still is seen by one shared header (disk_loading.h): the Atari ST and the Commodore 64 report it, the Amiga's detection moved there with the same results; the Atari ST's digest is the shared one (wide_digest.h), of the same values.",
+   "change": "docs/UPGRADES.md#atari-st-and-commodore-64-loading-is-sped-up-by-itself-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "atarist",
+    "c64"
+   ],
+   "roles": [
+    "host"
+   ],
+   "why": "Fast loading starts by itself while the game reads its disk behind a still picture, never in a match.",
+   "change": "docs/UPGRADES.md#atari-st-and-commodore-64-loading-is-sped-up-by-itself-1157"
   }
  ]
 }
