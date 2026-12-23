@@ -3,8 +3,9 @@
 A DMS archive is a 56-byte header and one record a track, both sides of a cylinder together (11264 bytes), each packed on its own by one of
 seven modes: none, SIMPLE (run lengths), QUICK, MEDIUM and DEEP (a sliding window, then run lengths; DEEP with an adaptive Huffman tree) and
 HEAVY 1 and 2 (a sliding window with Huffman tables, as LHA's). The window and the tables run on from one track to the next unless a track's flags reset
-them. There is no official description of the format. This is an implementation of its own, written from the facts of two public ones: xDMS
-(André Rodrigues de la Rocha, public domain) and its Rust port, the crate `xdms` (MIT or Apache-2.0).
+them. There is no official description of the format. This module was written from a description of it made by reading the source of the Rust
+crate `xdms` 0.2.0 (MIT or Apache-2.0), a port of xDMS (André Rodrigues de la Rocha, public domain): the layouts, the constants and the rules
+are theirs, no code was copied or translated.
 
 Every record is checked before and after unpacking: the CRC-16 of its header and of its packed bytes, and the sum of the unpacked track. A
 wrong one refuses the archive with the track's number, so a mistake of the archive or of this module never becomes a disk image. Refused

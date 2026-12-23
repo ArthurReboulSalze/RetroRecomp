@@ -859,7 +859,7 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
             if path.suffix.casefold() == '.m3u':
                 return True
             kind = disk_kind(path)
-            return bool(kind and disk_tag(path.name, kind.by_folder, bool(kind.claims), kind.described))
+            return bool(kind and disk_tag(path.name, kind.by_folder, bool(kind.claims), kind.described, kind.most))
         place_of = lambda path: os.path.normcase(os.path.abspath(path))
         candidates = [path for path in found if concerned(path)]
         if not candidates:

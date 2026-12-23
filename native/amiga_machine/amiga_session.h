@@ -35,7 +35,7 @@ enum { RR_AMIGA_JOY_UP = 1, RR_AMIGA_JOY_DOWN = 2, RR_AMIGA_JOY_LEFT = 4, RR_AMI
 typedef struct RrAmigaFile { const char *name; const uint8_t *data; uint32_t size; } RrAmigaFile;
 
 typedef struct RrAmigaDisk { const uint8_t *data; uint32_t size; } RrAmigaDisk;
-#define RR_AMIGA_MAX_DISKS 10
+#define RR_AMIGA_MAX_DISKS 16
 #define RR_AMIGA_MAX_DISK_CUES 8
 /* A request for a disk: the address of the loop the game waits in, or (`picture`) the digest of its screen; the disk; whether fire answers. */
 typedef struct { int picture; uint64_t value; unsigned disk; int press; } RrAmigaDiskCue;

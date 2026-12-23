@@ -43,6 +43,7 @@ class AmigaProfile(SystemProfile):
     # (« [bootable] », « [intro] »): only a dump code tells another copy of the set.
     disk_set = (('.adf', '.adz', '.dms'), 'amiga-sets')
     disk_set_described = True
+    disk_set_most = 16                       # amiga_floppy.MAX_DISKS
     export_folder = 'Amiga'
     video_modes = ('native',)
     status = 'supported'

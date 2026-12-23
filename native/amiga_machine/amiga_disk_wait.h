@@ -57,7 +57,7 @@ struct Watch {
     int track = -1;
     uint64_t since = 0, quiet_until = 0, pause = PAUSE;
     static constexpr unsigned IDLE = 100, LOOK = 50;        // frames of an idle machine before its RAM is read for a request, and between two
-    static constexpr unsigned DISKS = 10, TWICE = 2;        // trials of a name found at the same places: it may be there for nothing
+    static constexpr unsigned DISKS = 16, TWICE = 2;        // trials of a name found at the same places: it may be there for nothing
     unsigned idle = 0;                                      // frames in a row the CPU ended in the Kickstart with the drive off
     int64_t places[DISKS] = {};                             // of each disk: where its name was (`asked`), and the trials that changed nothing
     unsigned vain[DISKS] = {};

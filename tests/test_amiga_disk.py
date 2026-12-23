@@ -111,27 +111,35 @@ class DiskSetTests(unittest.TestCase):
         with self.assertRaisesRegex(DiskError, 'disk 1'):
             order_names(['G (Disk 1 of 2).adf', 'G (Disk 1 of 2)[a].adf', 'G (Disk 2 of 2).adf'])
 
-    def test_a_game_keeps_the_file_s_identity_and_knows_its_content(self):
+    def test_a_game_is_its_sectors_whatever_files_they_came_in(self):
         one, two = adf(1), adf(2)
-        plain = disk_set('a' * 64, [('G (Disk 2 of 2).adf', two), ('G (Disk 1 of 2).adf', one)])
+        plain = disk_set([('G (Disk 2 of 2).adf', two), ('G (Disk 1 of 2).adf', one)])
         self.assertEqual([disk.image for disk in plain.disks], [one, two])
-        packed = disk_set('b' * 64, [('G (Disk 1 of 2).adz', gzip.compress(one)), ('G (Disk 2 of 2).adz', gzip.compress(two))])
-        self.assertNotEqual(plain.sha256, packed.sha256)
-        self.assertEqual(plain.content_sha256, packed.content_sha256)
-        swapped = disk_set('a' * 64, [('x.adf', two), ('y.adf', one)])
-        self.assertNotEqual(swapped.content_sha256, plain.content_sha256)
+        packed = disk_set([('G (Disk 1 of 2).adz', gzip.compress(one)), ('G (Disk 2 of 2).adz', gzip.compress(two))])
+        self.assertEqual(plain.sha256, packed.sha256)
+        self.assertNotEqual(disk_set([('x.adf', two), ('y.adf', one)]).sha256, plain.sha256)
+        self.assertEqual(disk_set([('x.adz', gzip.compress(one))]).sha256, read_disk(one, 'x.adf').sha256)
+
+    def test_the_same_disk_twice_is_refused(self):
+        with self.assertRaisesRegex(DiskError, 'twice'):
+            disk_set([('a.adf', adf(1)), ('b.adz', gzip.compress(adf(1)))], ordered=True)
+
+    def test_a_number_that_is_not_there(self):
+        for names, missing in ((('G (Disk 1).adf', 'G (Disk 3).adf'), 2), (('G Disk 2.adf', 'G Disk 3.adf'), 1), (('G Disk A.adf', 'G Disk B.adf'), None),
+                               (('G_ProgramDisk.adf', 'G_Disk2.adf'), None), (('G_BootDisk.adf', 'G_Disk1.adf'), None), (('G.adf', 'G Disk 3.adf'), None)):
+            self.assertEqual(amiga_disk.missing_number(names), missing, names)
 
     def test_a_given_order_is_kept(self):
-        game = disk_set('a' * 64, [('G (Disk 2 of 2).adf', adf(2)), ('G (Disk 1 of 2).adf', adf(1))], ordered=True)
+        game = disk_set([('G (Disk 2 of 2).adf', adf(2)), ('G (Disk 1 of 2).adf', adf(1))], ordered=True)
         self.assertEqual([disk.name for disk in game.disks], ['G (Disk 2 of 2).adf', 'G (Disk 1 of 2).adf'])
 
     def test_one_unreadable_disk_refuses_the_game(self):
         with self.assertRaisesRegex(DiskError, 'two.adf'):
-            disk_set('a' * 64, [('one.adf', adf()), ('two.adf', adf()[:512])])
+            disk_set([('one.adf', adf()), ('two.adf', adf()[:512])])
         with self.assertRaisesRegex(DiskError, 'no disk'):
-            disk_set('a' * 64, [])
+            disk_set([])
         with self.assertRaisesRegex(DiskError, 'more than one game'):
-            disk_set('a' * 64, [(f'{n}.adf', b'') for n in range(amiga_disk.MAX_DISKS + 1)])
+            disk_set([(f'{n}.adf', b'') for n in range(amiga_disk.MAX_DISKS + 1)])
 
 
 if __name__ == '__main__':

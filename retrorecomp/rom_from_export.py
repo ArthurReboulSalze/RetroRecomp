@@ -494,33 +494,29 @@ def _lha(members: list) -> bytes:
 
 
 def _amiga_floppy(game, report: dict, record: dict, resources: dict, directory: Path) -> Path | None:
-    """The game's floppy disks: one as a plain image, several in a ZIP of them. The player's own files when that is what they were, else
-    (ADZ, DMS) the same sectors, claimed under the identity of the game."""
+    """The game's floppy disks: one as a plain image, several in a ZIP of them. The game's identity is its sectors', so plain images give it back
+    whatever files the player had; disks a playlist put in an order their names do not say are numbered here."""
+    from . import amiga_floppy
     disks = record['disks']
     images = [resources.get(300 + n) for n in range(len(disks))]
     if any(image is None or _digest(image) != disk['sha256'] for image, disk in zip(images, disks)):
         return None
     rom = report.get('rom') or {}
     target = directory / (Path(str(rom.get('name') or _stem(game, report)).replace('\\', '/')).stem + ('.adf' if len(disks) == 1 else '.zip'))
-    if len(disks) > 1:
-        import zipfile
-        with zipfile.ZipFile(target, 'w', zipfile.ZIP_DEFLATED) as bundle:
-            for disk, image in zip(disks, images):       # a fixed date: the same game gives the same file
-                bundle.writestr(zipfile.ZipInfo(Path(disk['name']).stem + '.adf'), image, zipfile.ZIP_DEFLATED)
-        blob = target.read_bytes()
-        from . import amiga_floppy
+    names = [Path(disk['name']).stem + '.adf' for disk in disks]
+    for members in ([names[0]],) if len(disks) == 1 else (names, [f'(Disk {n} of {len(disks)}) {name}' for n, name in enumerate(names, 1)]):
+        if len(disks) == 1:
+            target.write_bytes(images[0])
+        else:
+            with zipfile.ZipFile(target, 'w', zipfile.ZIP_DEFLATED) as bundle:
+                for name, image in zip(members, images):       # a fixed date: the same game gives the same file
+                    bundle.writestr(zipfile.ZipInfo(name), image, zipfile.ZIP_DEFLATED)
         try:
-            same = amiga_floppy.read_floppy(target).sha256 == game.identity
-        except (ValueError, RuntimeError):               # disks a playlist put in order, whose names say none
-            return None
-        if not same:
-            recovered.claim(target, recovered.Claim(_digest(blob), game.identity, '', '', ''))
-        return target
-    image = images[0]
-    target.write_bytes(image)
-    if _digest(image) != game.identity:
-        recovered.claim(target, recovered.Claim(_digest(image), game.identity, '', '', ''))
-    return target
+            if amiga_floppy.read_floppy(target).sha256 == game.identity:
+                return target
+        except (ValueError, RuntimeError):
+            pass
+    return None
 
 
 def _amiga_files(game, report: dict, directory: Path) -> Path | None:

@@ -68,7 +68,7 @@ struct GameDisk {
     const uint8_t *image = nullptr;
     uint32_t size = 0;
     std::vector<std::vector<uint8_t>> original;
-    uint64_t digest = 0;
+    uint64_t digest = 0;                                    // of the image: what its save file belongs to
     rr_amiga_disksave::Tracks changed;
 };
 
@@ -743,6 +743,38 @@ static rr_amiga_disksave::Tracks changed_tracks(const RrAmigaSession *s, size_t 
     return changed;
 }
 
+// The changed tracks as the save file holds them: an AmigaDOS track as its sectors, left out when they are the image's own again.
+static rr_amiga_disksave::File to_save(const GameDisk &game, const rr_amiga_disksave::Tracks &tracks) {
+    using namespace rr_amiga_disksave;
+    File out;
+    for (const auto &t : tracks) {
+        std::vector<uint8_t> sectors;
+        if (!sectors_of(t.second, t.first, sectors)) { out[t.first] = {true, t.second}; continue; }
+        const size_t at = (size_t)t.first * SECTORS_BYTES;
+        if (at + SECTORS_BYTES > game.size || memcmp(game.image + at, sectors.data(), SECTORS_BYTES)) out[t.first] = {false, std::move(sectors)};
+    }
+    return out;
+}
+
+// And back: the sectors laid out by this core, as the image's are. A track kept as MFM fills the core's own track length, cut or padded
+// with empty cells if another core kept it.
+static rr_amiga_disksave::Tracks from_save(const GameDisk &game, const rr_amiga_disksave::File &file) {
+    using namespace rr_amiga_disksave;
+    Tracks out;
+    std::vector<uint8_t> image(84 * CYLINDER_BYTES);
+    std::copy(game.image, game.image + game.size, image.begin());
+    for (const auto &t : file) if (!t.second.mfm) std::copy(t.second.bytes.begin(), t.second.bytes.end(), image.begin() + (ptrdiff_t)(t.first * SECTORS_BYTES));
+    ADFFile adf(image.data(), (isize)image.size());
+    auto disk = std::make_unique<FloppyDisk>(adf);
+    for (const auto &t : file) {
+        if (t.first >= game.original.size()) continue;
+        std::vector<uint8_t> track = t.second.mfm ? t.second.bytes : track_bytes(*disk, (isize)t.first);
+        track.resize(game.original[t.first].size(), 0xAA);
+        if (track != game.original[t.first]) out[t.first] = std::move(track);
+    }
+    return out;
+}
+
 // What the game wrote goes to the disk's save file once the drive's motor stops (its save is over), or after five seconds for a game that
 // never stops it. The core's own mark of a written disk says whether there is anything to do; it is cleared the same way in every run.
 static void keep_disk(RrAmigaSession *s, bool now) {
@@ -751,7 +783,7 @@ static void keep_disk(RrAmigaSession *s, bool now) {
     if (!s->disk_dirty) s->disk_dirty = s->frame;
     if (!now && (drive.isWriting() || (drive.getMotor() && s->frame - s->disk_dirty < 250))) return;
     if (s->saves) {
-        const auto file = rr_amiga_disksave::pack(s->disks[s->disk_at].digest, changed_tracks(s, s->disk_at));
+        const auto file = rr_amiga_disksave::pack(s->disks[s->disk_at].digest, to_save(s->disks[s->disk_at], changed_tracks(s, s->disk_at)));
         if (!rr_amiga_savefile::replace_file(disk_save(s, s->disk_at), file)) { s->disk_dirty = s->frame; return; }     // tried again later
     }
     drive.disk->setModified(false);
@@ -804,19 +836,14 @@ static bool open_floppy(const RrAmigaGame *game, char *error, size_t error_size)
         disk.image = game->disks[n].data;
         disk.size = game->disks[n].size;
         auto original = disk_now(disk);
-        disk.digest = rr_amiga_disksave::digest(nullptr, 0);
-        for (isize t = 0; t < original->numTracks(); t++) {
-            disk.original.push_back(track_bytes(*original, t));
-            disk.digest = rr_amiga_disksave::digest(disk.original.back().data(), disk.original.back().size(), disk.digest);
-        }
+        disk.digest = rr_amiga_disksave::digest(disk.image, disk.size);
+        for (isize t = 0; t < original->numTracks(); t++) disk.original.push_back(track_bytes(*original, t));
         if (!S->saves) continue;
         const fs::path file = disk_save(S, n);
         if (auto saved = rr_amiga_savefile::read_file(file)) {
-            rr_amiga_disksave::Tracks tracks;
-            bool fits = rr_amiga_disksave::unpack(*saved, disk.digest, tracks);
-            for (auto &t : tracks) fits = fits && t.first < disk.original.size() && t.second.size() == disk.original[t.first].size();
-            if (fits) {
-                disk.changed = std::move(tracks);
+            rr_amiga_disksave::File tracks;
+            if (rr_amiga_disksave::unpack(*saved, disk.digest, tracks)) {
+                disk.changed = from_save(disk, tracks);
             } else {                             // kept aside, never overwritten: the game starts from its original disk
                 fs::path aside = file;
                 aside += ".damaged";
@@ -2005,6 +2032,29 @@ static constexpr size_t TRIAL_LOADS = 8, TRIAL_BEGUN = 3;     // cylinders read:
 // What the game does with a disk: the cylinders it reads (-1 when it wrote on it or stopped), the frames run, and those since its last reading.
 struct Trial { int cylinders = -1, frames = 0, quiet = 0; };
 
+// Every count the report makes of what ran. A trial's frames are taken back, so what they counted is too.
+struct Counts {
+    uint64_t interpreted, kick_interpreted, left_midway, lines[3], words[2], quiet_lines[2], idle[4], sprites;
+    long calls;
+    decltype(RrAmigaSession::blit) blit;
+#ifdef RR_AMIGA_NATIVE
+    uint64_t native[6];
+#endif
+};
+template <class Move> static void each_count(RrAmigaSession *s, Counts &c, Move move) {
+    auto &agnus = s->amiga->agnus;
+    move(s->interpreted_count, c.interpreted); move(s->kick_interpreted, c.kick_interpreted); move(s->calls, c.calls);
+    move(s->blit, c.blit); move(rr_blit_left_midway, c.left_midway); move(agnus.rrSprSkipped, c.sprites);
+    for (int n = 0; n < 3; n++) move(agnus.rrLines[n], c.lines[n]);
+    for (int n = 0; n < 2; n++) { move(agnus.rrWords[n], c.words[n]); move(s->amiga->denise.rrQuietLines[n], c.quiet_lines[n]); }
+    for (int n = 0; n < 4; n++) move(s->amiga->paula.diskController.rrCounts[n], c.idle[n]);
+#ifdef RR_AMIGA_NATIVE
+    uint64_t *const native[6] = {&rr_amiga_native_total, &rr_amiga_translated_total, &rr_amiga_swept_total, &rr_amiga_learned_total, &rr_amiga_walked_total,
+                                 &rr_amiga_kick_total};
+    for (int n = 0; n < 6; n++) move(*native[n], c.native[n]);
+#endif
+}
+
 // The game run for `frames` frames with the disk `index` in the drive (0: as long as it tells something). The session is as before afterwards.
 // `calm`: AmigaDOS idles, and looks at a disk as soon as it is in the drive.
 static Trial disk_trial(RrAmigaSession *s, size_t index, bool fire, int frames, bool calm = false) {
@@ -2019,6 +2069,8 @@ static Trial disk_trial(RrAmigaSession *s, size_t index, bool fire, int frames, 
     for (const auto &disk : s->disks) written.push_back(disk.changed);
     const bool saves = s->saves, effects = s->effects, modified = s->amiga->df0.disk && s->amiga->df0.disk->isModified();
     const uint64_t dirty = s->disk_dirty, press = s->press_at;
+    Counts counts{};
+    each_count(s, counts, [](auto &live, auto &kept) { kept = live; });
     s->trial = true; s->saves = false; s->effects = false;
     s->amiga->denise.frameSkips = 1 << 20;                  // no line is drawn: vAmiga's own warp mode, several times faster
 
@@ -2062,6 +2114,7 @@ static Trial disk_trial(RrAmigaSession *s, size_t index, bool fire, int frames, 
     s->error.clear(); s->quit = false;
     const bool back = rr_amiga_snap_load(s, image.data(), size) != 0;
     s->amiga->denise.frameSkips = 0;
+    each_count(s, counts, [](auto &live, auto &kept) { live = std::move(kept); });
     s->trial = false; s->saves = saves; s->effects = effects; s->disk_dirty = dirty; s->press_at = press;
     for (size_t n = 0; n < s->disks.size(); n++) s->disks[n].changed = std::move(written[n]);
     if (s->amiga->df0.disk) s->amiga->df0.disk->setModified(modified);

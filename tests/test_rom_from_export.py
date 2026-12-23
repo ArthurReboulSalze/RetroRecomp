@@ -357,6 +357,29 @@ class DiscAndDiskTests(unittest.TestCase):
         del report['recovery']                                                 # an older export: its archive is asked for
         self.assertEqual(self.refused(self.game('amiga', exe, source.sha256, report)), ['rom_export_old'])
 
+    def test_an_amiga_game_on_floppy_disks_in_the_order_it_was_given(self):
+        import gzip
+        from retrorecomp import amiga_floppy
+        from tests.test_amiga_disk import adf, boot_disk
+        for names in (('G.adz',), ('G (Disk 1 of 2).adz', 'G (Disk 2 of 2).adz'), ('Zeta.adz', 'Alpha.adz')):      # the last: a playlist's order alone
+            with self.subTest(names):
+                images = [boot_disk(), adf(4)][:len(names)]
+                for name, image in zip(names, images):
+                    (self.folder / name).write_bytes(gzip.compress(image, 1))
+                given = self.folder / names[0]
+                if len(names) > 1:
+                    given = self.folder / 'G.m3u'
+                    given.write_text('\n'.join(names), encoding='utf-8')
+                source = amiga_floppy.read_floppy(given)
+                exe = self.folder / 'floppy.exe'
+                exe.write_bytes(pe_with_resources({300 + n: image for n, image in enumerate(images)}))
+                report = {'rom': source.metadata(), 'recovery': amiga_conversion.recovery_record(source, {}, self.folder)}
+                target = reader.write(self.game('amiga', exe, source.sha256, report), self.scratch)
+                again = amiga_floppy.read_floppy(target)
+                self.assertEqual((again.sha256, [disk.image for disk in again.disks]), (source.sha256, images))
+                exe.write_bytes(pe_with_resources({300: adf(9)}))
+                self.assertIsNone(reader.write(self.game('amiga', exe, source.sha256, report), self.scratch))
+
     def refused(self, game):
         """The sentence's key the window is given when the export cannot give the original back."""
         said = []

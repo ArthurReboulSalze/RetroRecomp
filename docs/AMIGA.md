@@ -171,15 +171,16 @@ the player's Kickstart 3.1: the A1200's own (40.068) first, else the A500/A600's
 validation routes are longer (9,000 frames at least; 12,000 for a game of several disks); the player waits less, see « Loading is sped up ».
 
 - **Several disks make one game, and one executable.** They come as loose files of one folder named with their numbers (« (Disk 1 of 2) »),
-  as a `.zip` that holds only disk images (texts and pictures beside them are ignored), or as an `.m3u`. The same files give the same game
-  whichever way they came. Up to ten disks. A dump code on one disk only (« (Disk 1 of 2)[cr X] » beside a plain disk 2) does not split a set.
+  as a `.zip` that holds only disk images (texts and pictures beside them are ignored; a `.md` is a Mega Drive cartridge), or as an `.m3u`. The game is its
+  disks' sectors: the same disks give the same game, with the same saves, whichever way they came, ADF, ADZ or DMS. Up to 16 disks. A disk
+  given twice is refused. A dump code on one disk only (« (Disk 1 of 2)[cr X] » beside a plain disk 2) does not split a set.
 - **The disk the machine starts with** is disk 1, or the one its name marks « [bootable] » when disk 1 is the story or the intro.
 - **When the game asks for another disk, do nothing: wait.** The « insert disk » screen is the game's own; after a few seconds the right disk goes in,
   the window says « Disk 2 of 3 in drive df0 » and the game goes on, without a key or a click. A notice says so when a game of several disks
   starts. If a request ever stays on the screen, Ctrl+Alt+Page Down puts the next disk in by hand (below).
 - **The disk changes by itself.** A game that asks for another disk keeps reading the same few tracks; the session sees it
   (`native/amiga_machine/amiga_disk_wait.h`). Before it touches the drive it proves the wait: it keeps the machine, runs the frames to come
-  with another disk, alone and then with a press of fire, does the same with the disk already there, and takes everything back. The disk goes
+  with another disk, alone and then with a press of fire, does the same with the disk already there, and takes everything back. What the trial's frames counted (instructions, blits, lines) is taken back too, so the report counts what the game ran. The disk goes
   in only when the game reads much more with it, or stops polling, and wrote nothing on it. A trial takes a moment, during which the picture
   stands still. There is one drive, df0; it stays empty two seconds, so that every loader sees the change.
 - **Loading is sped up by itself.** While the drive reads and the picture stands still, the window runs the machine's frames as fast as the PC can,
@@ -197,10 +198,11 @@ validation routes are longer (9,000 frames at least; 12,000 for a game of severa
 - **By hand:** Ctrl+Alt+Page Down and Page Up, or the disk row of the game menu: for a request the session does not see (one that waits for fire
   in a way the conversion never met), and for a save disk, which it never puts in by itself unless the game loads from it. Resetting the game keeps
   the disk in the drive (Windows). `RETRO_RECOMP_AMIGA_MANUAL_DISKS=1` leaves the drive to the player alone.
-- **Refused, with the reason in the row:** a game with a disk missing (by the file names), a high-density disk, an image
+- **Refused, with the reason in the row:** a game with a disk missing (by the file names: « 1 of 3 », or a number left out), a damaged archive, a high-density disk, an image
   that is cut or has no valid boot block.
 - **Saves.** What the game writes on a disk is kept in the game's save folder, one file for each disk (`disk1.rrdisk`, `disk2.rrdisk`...): the
-  changed tracks only, with the original disk's digest and a checksum. The player's images are never changed. A damaged file is set aside (`.damaged`) and the game starts from its
+  changed tracks only, with the digest of the original disk's sectors and a checksum. An AmigaDOS track is kept as its sectors, so a save does not
+  depend on how vAmiga lays a track out; only a track the game formats its own way is kept as the drive held it (`amiga_disksave.h`). The player's images are never changed. A damaged file is set aside (`.damaged`) and the game starts from its
   original disk.
 - **Quick states** hold the disk in the drive: loading one puts that disk back, as it was then; the other disks keep what they hold now. None is
   saved during the two seconds of a change.

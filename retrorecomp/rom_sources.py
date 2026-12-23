@@ -49,6 +49,7 @@ class DiskSetKind:
     claims: object = None
     # The square brackets after the number describe each disk (TOSEC's « [bootable] »): only a dump code there tells another copy of the set.
     described: bool = False
+    most: int = MAX_SET_DISKS   # the disks its player holds
 
 
 def disk_set_kinds() -> tuple:
@@ -60,7 +61,8 @@ def disk_set_kinds() -> tuple:
         declared = getattr(profile, 'disk_set', None)
         if declared:
             kinds.append(DiskSetKind(profile.id, tuple(declared[0]), declared[1], True, bool(getattr(profile, 'disk_set_by_folder', False)),
-                                     getattr(profile, 'disk_set_claims', None), bool(getattr(profile, 'disk_set_described', False))))
+                                     getattr(profile, 'disk_set_claims', None), bool(getattr(profile, 'disk_set_described', False)),
+                                     getattr(profile, 'disk_set_most', MAX_SET_DISKS)))
     return tuple(kinds)
 
 
@@ -129,7 +131,7 @@ DISC_LABEL = re.compile(r'\([^)]*\b(?:Disc|Disk)\)', re.IGNORECASE)
 DUMP_CODE = re.compile(r'\[(?:(?:a|b|c|cr|f|h|m|o|p|t|tr|u|v)\d*(?:[ +-][^\]]*)?|T[+-][^\]]*)\]')
 
 
-def disk_tag(name, by_folder=False, disc=False, described=False):
+def disk_tag(name, by_folder=False, disc=False, described=False, most=MAX_SET_DISKS):
     """(prefix, dump flags, number, total) of a disk named as part of a set; `by_folder`: of one named by its number alone too.
     `disc`: of a CD (a kind with `claims`), named as Redump or TOSEC do: every group in parentheses after the number tells an edition
     apart (a region, a revision), so two editions are never one set; in square brackets only a dump code does; and « I » is a Roman
@@ -148,7 +150,7 @@ def disk_tag(name, by_folder=False, disc=False, described=False):
         return None
     number = int(value) if value.isdigit() else ord(value.casefold()) - ord('a') + 1
     total = int(of) if of else None
-    if number < 1 or (total is not None and not number <= total <= MAX_SET_DISKS):
+    if number < 1 or (total is not None and not number <= total <= most):
         return None
     # "[a]" alternate dumps form their own set, never mixed with the originals.
     rest = stem[match.end():]
@@ -329,8 +331,8 @@ def disk_sets(paths, directory=None):
     disk_set_kinds) become one generated M3U under datas, in the machine's
     folder (or `directory` when given); nothing is written beside the ROMs.
     The other disks of an explicitly added one join it. A set that repeats a
-    disk number, disagrees on its size or exceeds ten disks is left as
-    separate files.
+    disk number, disagrees on its size or exceeds the disks its machine takes
+    (`DiskSetKind.most`, ten for most) is left as separate files.
     """
     paths = [Path(path) for path in paths]
     covered, refused = set(), set()
@@ -344,7 +346,7 @@ def disk_sets(paths, directory=None):
     suffixes = {suffix for kind in kinds for suffix in kind.suffixes}
     for path in paths:
         kind = disk_kind(path)
-        tag = disk_tag(path.name, kind.by_folder, bool(kind.claims), kind.described) if kind else None
+        tag = disk_tag(path.name, kind.by_folder, bool(kind.claims), kind.described, kind.most) if kind else None
         if not tag or not path.is_file():
             continue
         name = _normalized(path)
@@ -362,7 +364,8 @@ def disk_sets(paths, directory=None):
             groups[key] = {}
             for sibling in [path, *folders[parent]]:
                 same = disk_kind(sibling)
-                other = disk_tag(sibling.name, bool(same and same.by_folder), bool(same and same.claims), bool(same and same.described))
+                other = disk_tag(sibling.name, bool(same and same.by_folder), bool(same and same.claims), bool(same and same.described),
+                                 same.most if same else MAX_SET_DISKS)
                 if (other and same and (DISC_GROUP if same.claims else same.profile) == key[3]
                         and (other[0].casefold(), other[1].casefold()) == key[1:3]
                         and _normalized(sibling) not in covered):
@@ -397,7 +400,7 @@ def disk_sets(paths, directory=None):
         totals = {disk[3] for disk in disks if disk[3]}
         total = max(totals or numbers)
         kind = by_profile.get(key[3])
-        clash = len(set(numbers)) != len(numbers) or len(totals) > 1 or total > MAX_SET_DISKS
+        clash = len(set(numbers)) != len(numbers) or len(totals) > 1 or total > (kind.most if kind else MAX_SET_DISKS)
         prefix, flags = disks[0][0], disks[0][1]
         name = (prefix + flags).strip()
         missing = sorted(set(range(1, total + 1)) - set(numbers))

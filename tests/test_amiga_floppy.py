@@ -147,6 +147,19 @@ class SetTests(Folder):
         self.assertFalse(amiga_floppy.is_floppy(self.write('gone.m3u', b'gone.zip\n')))
         self.assertFalse(amiga_floppy.is_floppy(self.write('other.gz', gzip.compress(adf()))))
 
+    def test_the_same_disk_is_the_same_game_in_every_format(self):
+        import gzip
+        from unittest.mock import patch
+        from retrorecomp import amiga_dms
+        one = self.write('G.adf')
+        packed = self.write('G.adz', gzip.compress(one.read_bytes()))
+        archive = self.write('G.dms', b'DMS!authored')
+        with patch.object(amiga_dms, 'unpack', return_value=one.read_bytes()) as unpack:
+            games = [amiga_floppy.read_floppy(path) for path in (one, packed, archive, archive)]
+        self.assertEqual({game.sha256 for game in games}, {games[0].disk.sha256})
+        self.assertEqual(unpack.call_count, 1)                      # an archive is unpacked once
+        self.assertEqual([game.disk.format for game in games], ['adf', 'adz', 'dms', 'dms'])
+
     def test_a_zip_of_one_disk_is_that_disk(self):
         one, = self.disks('G.adf')
         self.assertEqual(amiga_floppy.read_floppy(self.zipped('G.zip', [one])).sha256, amiga_floppy.read_floppy(one).sha256)
@@ -157,6 +170,36 @@ class SetTests(Folder):
         self.assertFalse(amiga_floppy.is_floppy(self.write('broken.zip', b'PK')))
         self.assertFalse(amiga_floppy.is_floppy(self.write('other.m3u', b'a.adf\nb.d64\n')))
         self.assertFalse(amiga_floppy.is_floppy(self.write('empty.m3u', b'# nothing\n')))
+
+    def test_a_damaged_zip_and_wrong_lists_are_refused_with_a_sentence(self):
+        one, two, three = self.disks('G (Disk 1).adf', 'G (Disk 2).adf', 'G (Disk 3).adf')
+        packed = self.root / 'P.zip'
+        with zipfile.ZipFile(packed, 'w', zipfile.ZIP_DEFLATED) as bundle:
+            for file in (one, two):
+                bundle.write(file, file.name)
+        whole = packed.read_bytes()
+        for at in (60, 200, 700, len(whole) // 2):                  # in the packed bytes of a disk
+            packed.write_bytes(whole[:at] + bytes(b ^ 0x55 for b in whole[at:at + 40]) + whole[at + 40:])
+            self.assertIn('damaged', amiga_floppy.refusal(packed), at)
+        self.write('of zips.m3u', b'P1.zip\n')
+        packed.rename(self.root / 'P1.zip')
+        self.assertFalse(amiga_floppy.is_floppy(self.root / 'of zips.m3u'))      # a ZIP of two disks in it
+        for path, reason in ((self.zipped('gap.zip', [one, three]), 'it has 3 disks'), (self.write('gap.m3u', b'G (Disk 1).adf\nG (Disk 3).adf\n'), 'it has 3 disks'),
+                             (self.write('twice.m3u', b'G (Disk 1).adf\nG (Disk 1).adf\n'), 'twice')):
+            self.assertIn(reason, amiga_floppy.refusal(path), path.name)
+        self.assertFalse(amiga_floppy.is_floppy(self.zipped('cartridge.zip', [one], game_md='x')))
+
+    def test_sixteen_disks_are_one_game_and_seventeen_are_not(self):
+        from retrorecomp.rom_sources import disk_sets
+        header = (ROOT / 'native/amiga_machine/amiga_session.h').read_text(encoding='utf-8')
+        self.assertIn(f'#define RR_AMIGA_MAX_DISKS {amiga_floppy.MAX_DISKS}\n', header)
+        self.assertIn(f'DISKS = {amiga_floppy.MAX_DISKS},', (ROOT / 'native/amiga_machine/amiga_disk_wait.h').read_text(encoding='utf-8'))
+        files = self.disks(*(f'G (Disk {n} of 16).adf' for n in range(1, 17)))
+        sets = disk_sets(files, self.root / 'sets')
+        self.assertEqual((len(sets.paths), sets.incomplete), (1, []))
+        self.assertEqual(len(amiga_floppy.read_floppy(sets.paths[0]).disks), 16)
+        many = self.disks(*(f'H (Disk {n}).adf' for n in range(1, 18)))
+        self.assertIn('17 disks', amiga_floppy.refusal(self.zipped('H.zip', many)))
 
     def test_what_is_not_a_whole_game_is_refused(self):
         one, two = self.disks('G (Disk 1 of 3).adf', 'G (Disk 2 of 3).adf')
@@ -170,7 +213,7 @@ class SetTests(Folder):
 
     def test_the_machine_starts_with_the_disk_that_starts_the_game(self):
         names = ('G (Disk 1 of 2)(Story).adf', 'G (Disk 2 of 2)[bootable].adf')
-        for first, second, start in ((boot_disk(), boot_disk(), 1), (adf(), boot_disk(), 1), (boot_disk(), adf(), 0)):
+        for first, second, start in ((boot_disk(), boot_disk()[:-1] + b'x', 1), (adf(), boot_disk(), 1), (boot_disk(), adf(), 0)):
             files = [self.write(name, data) for name, data in zip(names, (first, second))]
             game = amiga_floppy.read_floppy(self.zipped('G.zip', files))
             self.assertEqual(game.start, start)
@@ -302,11 +345,40 @@ HARNESS = r'''// Authored harness for native/amiga_machine/amiga_disksave.h.
 using namespace rr_amiga_disksave;
 static int failures = 0;
 #define CHECK(x) do { if (!(x)) { std::printf("FAIL line %d: %s\n", __LINE__, #x); failures++; } } while (0)
+// An AmigaDOS track: 11 sectors in MFM from `start` on, the first one sector `first`; the clock bits as the drive wants them.
+static std::vector<uint8_t> encoded(const std::vector<uint8_t> &sectors, uint8_t track, size_t start, uint32_t first) {
+    std::vector<uint8_t> out(12668, 0xAA);
+    for (uint32_t n = 0; n < SECTORS; n++) {
+        const uint32_t s = (first + n) % SECTORS;
+        std::vector<uint8_t> bits(1088, 0);
+        const auto split = [&](size_t at, const uint8_t *from, size_t size) {
+            for (size_t k = 0; k < size; k++) { bits[at + k] = from[k] >> 1 & 0x55; bits[at + size + k] = from[k] & 0x55; }
+        };
+        const auto sum = [&](size_t at, size_t size, size_t into) {
+            uint8_t total[4] = {};
+            for (size_t k = 0; k < size; k++) total[k % 4] ^= bits[at + k];
+            split(into, total, 4);
+        };
+        const uint8_t info[4] = {0xFF, track, (uint8_t)s, (uint8_t)(SECTORS - n)};
+        split(8, info, 4);
+        split(64, &sectors[s * SECTOR_BYTES], SECTOR_BYTES);
+        sum(8, 40, 48);
+        sum(64, 1024, 56);
+        for (size_t k = 8; k < 1088; k++) {                                // a clock bit between two zeros
+            const unsigned before = k > 8 ? bits[k - 1] & 1u : 1u, w = before << 8 | bits[k];
+            bits[k] = (uint8_t)(bits[k] | (~(w >> 1 | w << 1) & 0xAA));
+        }
+        for (size_t k = 0; k < 4; k++) bits[k] = 0xAA;
+        bits[4] = bits[6] = 0x44; bits[5] = bits[7] = 0x89;
+        for (size_t k = 0; k < 1088; k++) out[(start + n * 1088 + k) % out.size()] = bits[k];
+    }
+    return out;
+}
 int main() {
-    Tracks tracks, back;
-    tracks[0] = {1, 2, 3};
-    tracks[159] = std::vector<uint8_t>(12668, 0xAA);
-    tracks[7] = {};
+    File tracks, back;
+    tracks[0] = {true, {1, 2, 3}};
+    tracks[159] = {true, std::vector<uint8_t>(12668, 0xAA)};
+    tracks[7] = {false, std::vector<uint8_t>(SECTORS_BYTES, 5)};
     const auto file = pack(0x1122334455667788ull, tracks);
     CHECK(unpack(file, 0x1122334455667788ull, back) && back == tracks);
     CHECK(unpack(pack(5, {}), 5, back) && back.empty());
@@ -322,13 +394,35 @@ int main() {
     longer.push_back(0);
     CHECK(!unpack(longer, 0x1122334455667788ull, back));
     // A right checksum over wrong counts: refused by the sizes themselves.
-    Tracks wrong;
-    wrong[MAX_TRACKS] = {1};
+    File wrong;
+    wrong[MAX_TRACKS] = {true, {1}};
     CHECK(!unpack(pack(5, wrong), 5, back));
     wrong.clear();
-    wrong[1] = std::vector<uint8_t>(MAX_TRACK_BYTES + 1);
+    wrong[1] = {true, std::vector<uint8_t>(MAX_TRACK_BYTES + 1)};
+    CHECK(!unpack(pack(5, wrong), 5, back));
+    wrong[1] = {false, std::vector<uint8_t>(512)};
     CHECK(!unpack(pack(5, wrong), 5, back));
     CHECK(back == tracks);
+    {   // an AmigaDOS track is its sectors, in any order and from any place; anything more on it keeps it as MFM
+        std::vector<uint8_t> sectors(SECTORS_BYTES), out;
+        for (size_t n = 0; n < sectors.size(); n++) sectors[n] = (uint8_t)(n * 7 + n / 512 * 31);
+        for (size_t start : {0u, 300u, 12000u}) {
+            const auto mfm = encoded(sectors, 77, start, 3);
+            CHECK(sectors_of(mfm, 77, out) && out == sectors);
+            CHECK(!sectors_of(mfm, 78, out));                              // another track's header
+        }
+        const auto good = encoded(sectors, 77, 0, 0);
+        for (size_t p : {4u, 9u, 20u, 52u, 60u, 500u}) {                   // the mark, the header, the label, the sums, the data
+            auto bad = good;
+            bad[2 * 1088 + p] ^= 1;
+            CHECK(!sectors_of(bad, 77, out));
+        }
+        auto more = good;
+        more[12300] = more[12302] = 0x44; more[12301] = more[12303] = 0x89;    // a mark in the gap
+        CHECK(!sectors_of(more, 77, out) && !sectors_of(std::vector<uint8_t>(12668, 0xAA), 77, out) && !sectors_of({}, 77, out));
+        more.assign(12668, 0x44);
+        CHECK(!sectors_of(more, 77, out));
+    }
     using namespace rr_amiga_diskwait;
     std::vector<Cue> cues{{false, 0x2BEA2, 1, true, 0}, {true, 99, 1, false, 0}}, none;
     unsigned cue = 9;

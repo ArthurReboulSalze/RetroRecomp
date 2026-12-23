@@ -5,7 +5,8 @@ Contributed by Lorenzo Castelletta.
 A game on floppy disks (`.adf`, `.adz`, `.dms`) converts, with the player's own Kickstart ([AMIGA.md](AMIGA.md#2d-games-on-floppy-disks)): 1.3 for the Amiga 500; 3.1 for
 the Amiga 1200, chosen when the name says « (AGA) » or the game sits in an Amiga 1200 folder. Before, only WHDLoad installs did.
 
-- **Several disks, one executable.** Loose files of one folder, a `.zip` or an `.m3u` of the disks of a game give one row and one game.
+- **Several disks, one executable.** Loose files of one folder, a `.zip` or an `.m3u` of the disks of a game (up to 16) give one row and one game.
+  The game is its disks' sectors: from ADF, ADZ or DMS it is the same game, with the same saves.
 - **The disk changes by itself.** On an « insert disk » screen there is nothing to do but wait a few seconds; a notice at the start of the game says so.
   Ctrl+Alt+Page Down still puts the next disk in by hand.
 - **Loading is sped up by itself**: while the drive reads and the picture stands still, the game runs as fast as the PC can, then at its normal
@@ -23,6 +24,7 @@ its Amiga floppy images, its ZIPs and its playlists again, once.
 
 **Proof:** 12 games converted (7 Amiga 500, 5 Amiga 1200; 7 of them on several disks), from loose files, ZIPs and playlists; nine compared with the interpreted
 machine over 12,000 to 15,600 frames, disk changes included: whole traces equal. `tests/test_amiga_disk.py`, `tests/test_amiga_dms.py`,
-`tests/test_amiga_floppy.py`, on authored disks. One game from a ZIP of ADZ and one from a playlist
+`tests/test_amiga_floppy.py`, on authored disks. The counters of four games whose disk changes by itself equal those of the same
+route with the change scripted. `tools/amiga_display_selftest.py` draws a wide line of its own and fails without the picture fix. One game from a ZIP of ADZ and one from a playlist
 of DMS give the same traces as from their ADF. **Not covered:** a copy protection an image does not hold; IPF; ADZ and DMS files of players,
 DMS above all (its compressed modes are checked on authored archives only); the converted games on Linux were not played by a person.

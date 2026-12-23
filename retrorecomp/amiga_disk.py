@@ -15,9 +15,9 @@ An IPF (a preservation image, with its tracks' copy protection) is refused by na
 A game on several disks is a `DiskSet`: its `Disk`s in the order the game numbers them, disk 1 being the one the machine boots from. A
 container (an archive, a playlist) only supplies names and bytes to `disk_set`.
 
-Identities. `DiskSet.sha256` is the SHA-256 of the file the player gave, as for the machine's other formats (`amiga.AmigaInput`): an `.adf`
-and its `.adz` are two games. `Disk.sha256` is the image's, the same whatever file it came from, and `DiskSet.content_sha256` is made of the
-disks' in their order: they say that two files hold the same disks, and never name a game.
+Identities. A game is its sectors, whatever files they came in: `Disk.sha256` is the image's, and `DiskSet.sha256`, the game's identity, is
+that of its one disk or is made of its disks' in their order. An `.adf`, its `.adz` and a `.dms` of the same disk are one game, with one set
+of saves. `Disk.file_sha256` only says that the player's file is still the one that was read.
 
 Nothing on a disk is run here, and this module imports no reader of another machine.
 """
@@ -30,6 +30,7 @@ import hashlib
 import io
 import re
 import struct
+import threading
 import zlib
 
 from . import amiga_dms
@@ -81,12 +82,14 @@ class Disk:
 
 @dataclass(frozen=True)
 class DiskSet:
-    sha256: str                       # the game's identity: the SHA-256 of the file the player gave
     disks: tuple[Disk, ...]           # disk 1 first
 
     @property
-    def content_sha256(self) -> str:
-        return hashlib.sha256(''.join(disk.sha256 for disk in self.disks).encode('ascii')).hexdigest()
+    def sha256(self) -> str:
+        """The game's identity, from the sectors alone."""
+        if len(self.disks) == 1:
+            return self.disks[0].sha256
+        return hashlib.sha256(('amiga-disks\0' + ''.join(disk.sha256 for disk in self.disks)).encode('ascii')).hexdigest()
 
 
 def boots(image: bytes) -> bool:
@@ -152,11 +155,27 @@ def _adz(blob: bytes):
     return image
 
 
+# The images of the last archives unpacked, by the archive's digest: a DMS takes about a second, and the queue, the refusal and the
+# conversion each read the game's files. As many as one game may have disks (amiga_floppy.MAX_DISKS), 14 MiB at most.
+_UNPACKED: dict[bytes, bytes] = {}
+_UNPACKED_MOST = 16
+_UNPACKED_LOCK = threading.Lock()
+
+
 def _dms(blob: bytes):
-    try:
-        return amiga_dms.unpack(blob)
-    except amiga_dms.DmsError as error:
-        raise DiskError(str(error)) from None
+    key = hashlib.sha256(blob).digest()
+    with _UNPACKED_LOCK:
+        image = _UNPACKED.pop(key, None)
+    if image is None:
+        try:
+            image = amiga_dms.unpack(blob)
+        except amiga_dms.DmsError as error:
+            raise DiskError(str(error)) from None
+    with _UNPACKED_LOCK:
+        _UNPACKED[key] = image                         # the last used goes last, the first one leaves
+        while len(_UNPACKED) > _UNPACKED_MOST:
+            del _UNPACKED[next(iter(_UNPACKED))]
+    return image
 
 
 def _unread(reason: str):
@@ -215,9 +234,20 @@ def order_names(names: Iterable[str]) -> list[str]:
     return sorted(names, key=lambda name: (numbers[name] is None, numbers[name] or 0, _natural(name)))
 
 
-def disk_set(sha256: str, files: Iterable[tuple[str, bytes]], ordered: bool = False) -> DiskSet:
-    """The disks of one game, from (name, bytes) pairs and the identity of the file the player gave. `ordered` keeps the order given
-    (a playlist's), else the names give it (`order_names`). One disk that cannot be read refuses the game."""
+def missing_number(names: Iterable[str]) -> int | None:
+    """The first disk number that is not there when every name gives one (« Disk 1 », « Disk 3 »: 2), else None. A program or boot disk without
+    a number (0) stands for disk 1 when no other does."""
+    numbers = {disk_number(name) for name in names}
+    if None in numbers:
+        return None
+    if 0 in numbers:
+        numbers.add(1)
+    return next((number for number in range(1, max(numbers, default=0)) if number not in numbers), None)
+
+
+def disk_set(files: Iterable[tuple[str, bytes]], ordered: bool = False) -> DiskSet:
+    """The disks of one game, from (name, bytes) pairs. `ordered` keeps the order given (a playlist's), else the names give it
+    (`order_names`). One disk that cannot be read refuses the game, and so does the same disk given twice."""
     files = list(files)
     if not files:
         raise DiskError('no disk image')
@@ -228,4 +258,10 @@ def disk_set(sha256: str, files: Iterable[tuple[str, bytes]], ordered: bool = Fa
         if len(by_name) != len(files):
             raise DiskError('two disk images have the same name')
         files = [(name, by_name[name]) for name in order_names(by_name)]
-    return DiskSet(sha256, tuple(read_disk(blob, name) for name, blob in files))
+    disks = tuple(read_disk(blob, name) for name, blob in files)
+    seen: dict[str, str] = {}
+    for disk in disks:
+        if disk.sha256 in seen:
+            raise DiskError(f'the same disk is there twice ({seen[disk.sha256]}, {disk.name})')
+        seen[disk.sha256] = disk.name
+    return DiskSet(disks)

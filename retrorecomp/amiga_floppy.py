@@ -12,23 +12,25 @@ came. A game with a disk missing is refused with that reason: nothing is convert
 from __future__ import annotations
 
 from collections import Counter
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 import hashlib
+import lzma
 from pathlib import Path
 import re
 from types import SimpleNamespace
 import zipfile
+import zlib
 
 from . import amiga_disk
 from .core import ConversionError
 
 EXTENSIONS = ('.adf', '.adz', '.dms')
 CONTAINERS = ('.zip', '.m3u')
-TEXTS = ('.txt', '.nfo', '.diz', '.md', '.htm', '.html', '.pdf', '.jpg', '.png')      # what an archive of disks may hold beside them
+TEXTS = ('.txt', '.nfo', '.diz', '.htm', '.html', '.pdf', '.jpg', '.png')      # what an archive of disks may hold beside them (`.md` is a Mega Drive cartridge)
 PACKED = '.adf.gz'            # an ADZ under its other name: taken in a container only, a loose `.gz` may be anything
 MAX_FILE_BYTES = 8 * 1024 * 1024
 MAX_PLAYLIST_BYTES = 32768
-MAX_DISKS = 10                # RR_AMIGA_MAX_DISKS
+MAX_DISKS = 16                # RR_AMIGA_MAX_DISKS
 # A floppy game reads its disk at the drive's own speed: the Kickstart starts it after some seconds, and most need one minute or more to
 # reach a title. The routes are this long at least.
 MINIMUM_FRAMES = 9000
@@ -42,7 +44,7 @@ _SEVERAL = re.compile(r'(?<!\d)(\d{1,2})\s*of\s*(\d{1,2})(?!\d)', re.I)
 class FloppyInput:
     """The game, in the words the conversion uses for an install (`amiga.AmigaInput`): no slave, no Kickstart emulation."""
     path: Path
-    sha256: str                   # the game's identity: the SHA-256 of its disk's file, or of the list of them (`set_identity`)
+    sha256: str                   # the game's identity, from its disks' sectors (`amiga_disk.DiskSet`)
     size: int
     title: str
     disks: tuple[amiga_disk.Disk, ...]
@@ -72,14 +74,7 @@ class FloppyInput:
     def metadata(self) -> dict:
         kinds = {disk.format for disk in self.disks}
         return {'name': self.path.name, 'path': str(self.path), 'sha256': self.sha256, 'size': self.size,
-                'format': 'floppy-' + (kinds.pop() if len(kinds) == 1 else 'mixed'), 'disks': len(self.disks),
-                'disk_sha256': self.disk.sha256 if len(self.disks) == 1 else
-                amiga_disk.DiskSet(self.sha256, self.disks).content_sha256}
-
-
-def set_identity(disks) -> str:
-    """The identity of a game of several disks: its files' own, in disk order, so that loose files, a ZIP and a playlist of them are one game."""
-    return hashlib.sha256(('amiga-disks\0' + ''.join(disk.file_sha256 for disk in disks)).encode('ascii')).hexdigest()
+                'format': 'floppy-' + (kinds.pop() if len(kinds) == 1 else 'mixed'), 'disks': len(self.disks)}
 
 
 def is_floppy(path) -> bool:
@@ -157,7 +152,11 @@ UNREAD = 'is not an Amiga floppy disk that can be converted: {log}.'
 
 
 def _unread(path: Path, reason) -> ConversionError:
-    return ConversionError(f'{path.name} ' + UNREAD.format(log=str(reason).removeprefix(': ')))
+    return ConversionError(f'{path.name} ' + UNREAD.format(log=str(reason).removeprefix(f'{path.name}: ')))
+
+
+# What `zipfile` raises for an archive that is cut, changed, locked or packed in a way it does not know (NotImplementedError is a RuntimeError).
+_DAMAGED = (OSError, ValueError, EOFError, RuntimeError, zipfile.BadZipFile, zlib.error, lzma.LZMAError)
 
 
 def _files(path: Path) -> tuple[list[tuple[str, bytes]], bool]:
@@ -173,15 +172,15 @@ def _files(path: Path) -> tuple[list[tuple[str, bytes]], bool]:
         read = lambda: [disk or (member.name, member.read_bytes()) for member, disk in zip(listed, zipped)]
     elif suffix == '.zip':
         names = zip_members(path) or []
-        with zipfile.ZipFile(path) as bundle:
-            sizes = [(name, bundle.getinfo(name).file_size) for name in names]
 
-        def read():
+        def members(take):
             try:
                 with zipfile.ZipFile(path) as bundle:
-                    return [(name.split('/')[-1], bundle.read(name)) for name in names]
-            except (zipfile.BadZipFile, RuntimeError, NotImplementedError, EOFError) as error:
+                    return [take(bundle, name) for name in names]
+            except _DAMAGED as error:
                 raise _unread(path, f'the archive is damaged or locked ({error})') from None
+        sizes = members(lambda bundle, name: (name, bundle.getinfo(name).file_size))
+        read = lambda: members(lambda bundle, name: (name.split('/')[-1], bundle.read(name)))
     else:
         sizes, read = [(path.name, path.stat().st_size)], lambda: [(path.name, path.read_bytes())]
     if not 1 <= len(sizes) <= MAX_DISKS:
@@ -209,14 +208,17 @@ def _read(path: Path):
     """(the disks in their order, the one that starts), or ConversionError with the reason the game is not taken."""
     names = _names(path)
     total = max((disks_named(Path(name).stem) for name in names), default=1)
-    if total > len(names):
+    if len(names) > 1 and amiga_disk.missing_number(names) is not None:
+        total = max(total, *map(amiga_disk.disk_number, names))
+    elif total <= len(names):
+        total = 0
+    if total:
         raise ConversionError(f'{path.name} ' + SEVERAL.format(log=total))
     files, ordered = _files(path)
-    single = len(files) == 1
-    if not single and not ordered and any(amiga_disk.disk_number(name) is None for name, _ in files):
+    if len(files) > 1 and not ordered and any(amiga_disk.disk_number(name) is None for name, _ in files):
         raise _unread(path, 'its disks are not numbered')
     try:
-        disks = (replace(amiga_disk.read_disk(files[0][1], ''), name=files[0][0]),) if single else amiga_disk.disk_set('', files, ordered).disks
+        disks = amiga_disk.disk_set(files, ordered).disks
     except amiga_disk.DiskError as error:
         raise _unread(path, error) from None
     if any(disk.density != 'DD' for disk in disks):
@@ -243,7 +245,7 @@ def read_floppy(path) -> FloppyInput:
     disks, start = _read(path)
     blob = path.read_bytes()
     claim = recovered.claimed(path, hashlib.sha256(blob).hexdigest())
-    identity = claim.identity if claim else disks[0].file_sha256 if len(disks) == 1 else set_identity(disks)
+    identity = claim.identity if claim else amiga_disk.DiskSet(disks).sha256
     return FloppyInput(path, identity, len(blob), title_of(path.stem), disks, start)
 
 
