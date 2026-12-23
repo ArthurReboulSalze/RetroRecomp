@@ -70,6 +70,7 @@ struct GameDisk {
     std::vector<std::vector<uint8_t>> original;
     uint64_t digest = 0;                                    // of the image: what its save file belongs to
     rr_amiga_disksave::Tracks changed;
+    rr_amiga_disksave::Slot slot;                           // its save file
 };
 
 static std::string lower(std::string s);
@@ -775,17 +776,23 @@ static rr_amiga_disksave::Tracks from_save(const GameDisk &game, const rr_amiga_
     return out;
 }
 
+// The save file of a disk, written with what the game changed on it; false when it is to be tried again (Slot::write).
+static bool write_disk(RrAmigaSession *s, size_t index) {
+    GameDisk &disk = s->disks[index];
+    return disk.slot.write(disk_save(s, index), disk.digest, to_save(disk, changed_tracks(s, index)));
+}
+
 // What the game wrote goes to the disk's save file once the drive's motor stops (its save is over), or after five seconds for a game that
 // never stops it. The core's own mark of a written disk says whether there is anything to do; it is cleared the same way in every run.
 static void keep_disk(RrAmigaSession *s, bool now) {
     FloppyDrive &drive = s->amiga->df0;
+    if (s->saves && (now || s->frame % 250 == 0))               // a disk that went out while its file refused the write
+        for (size_t n = 0; n < s->disks.size(); n++)
+            if (s->disks[n].slot.unsaved && (n != s->disk_at || !drive.disk || !drive.disk->isModified())) write_disk(s, n);
     if (!drive.disk || !drive.disk->isModified()) { s->disk_dirty = 0; return; }
     if (!s->disk_dirty) s->disk_dirty = s->frame;
     if (!now && (drive.isWriting() || (drive.getMotor() && s->frame - s->disk_dirty < 250))) return;
-    if (s->saves) {
-        const auto file = rr_amiga_disksave::pack(s->disks[s->disk_at].digest, to_save(s->disks[s->disk_at], changed_tracks(s, s->disk_at)));
-        if (!rr_amiga_savefile::replace_file(disk_save(s, s->disk_at), file)) { s->disk_dirty = s->frame; return; }     // tried again later
-    }
+    if (s->saves && !write_disk(s, s->disk_at)) { s->disk_dirty = s->frame; return; }     // tried again later
     drive.disk->setModified(false);
     s->disk_dirty = 0;
 }
@@ -839,18 +846,14 @@ static bool open_floppy(const RrAmigaGame *game, char *error, size_t error_size)
         disk.digest = rr_amiga_disksave::digest(disk.image, disk.size);
         for (isize t = 0; t < original->numTracks(); t++) disk.original.push_back(track_bytes(*original, t));
         if (!S->saves) continue;
-        const fs::path file = disk_save(S, n);
-        if (auto saved = rr_amiga_savefile::read_file(file)) {
-            rr_amiga_disksave::File tracks;
-            if (rr_amiga_disksave::unpack(*saved, disk.digest, tracks)) {
-                disk.changed = from_save(disk, tracks);
-            } else {                             // kept aside, never overwritten: the game starts from its original disk
-                fs::path aside = file;
-                aside += ".damaged";
-                std::error_code ec;
-                fs::rename(file, aside, ec);
-                S->log += "a saved disk is damaged or another disk's: set aside\n";
-            }
+        rr_amiga_disksave::File tracks;
+        switch (disk.slot.start(disk_save(S, n), disk.digest, tracks)) {
+        case rr_amiga_disksave::Start::NONE: break;
+        case rr_amiga_disksave::Start::READ: disk.changed = from_save(disk, tracks); break;
+        case rr_amiga_disksave::Start::ASIDE: S->log += "a saved disk is damaged or another disk's: set aside\n"; break;
+        case rr_amiga_disksave::Start::HELD:
+            S->log += "a saved disk is held by another program: the game starts from its original disk and saves nothing on it\n";
+            break;
         }
     }
     // A name two disks share says nothing of which one is asked for.
@@ -1292,6 +1295,11 @@ extern "C" int rr_amiga_quit(const RrAmigaSession *s) { return s->quit; }
 
 extern "C" void rr_amiga_finish(RrAmigaSession *s) { if (s->floppy) keep_disk(s, true); }
 
+extern "C" unsigned rr_amiga_saves_refused(const RrAmigaSession *s) {
+    unsigned refused = 0;
+    for (const GameDisk &disk : s->disks) refused += disk.slot.refused;
+    return refused;
+}
 extern "C" unsigned rr_amiga_disk_count(const RrAmigaSession *s) { return (unsigned)s->disks.size(); }
 extern "C" int rr_amiga_disk_changing(const RrAmigaSession *s) { return s->disk_wait != 0; }
 extern "C" unsigned rr_amiga_disk_index(const RrAmigaSession *s) { return (unsigned)s->disk_at; }

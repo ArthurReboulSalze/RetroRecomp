@@ -13,6 +13,7 @@ static const char *const rr_words_amiga[][5] = {
     {"Normal (this game)","Normale (ce jeu)","Normale (questo gioco)","Normal (este juego)","Normal (dieses Spiel)"},
     {"Pad 2","Manette 2","Pad 2","Mando 2","Pad 2"},
     {"Reverse","Retour","Indietro","Retroceso","Rueckwaerts"},
+    {"Save file in use elsewhere: nothing is saved","Sauvegarde occupee : rien ne sera enregistre","Salvataggio occupato: nulla viene salvato","Partida en uso en otro programa: no se guarda","Spielstand anderswo offen: nichts gespeichert"},
     {"Yellow","Jaune","Giallo","Amarillo","Gelb"},
 };
 #define RR_WORDS_AMIGA_ROWS (&rr_words_amiga[0][0])

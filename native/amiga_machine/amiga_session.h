@@ -107,6 +107,9 @@ int rr_amiga_frame(RrAmigaSession *s);
 int rr_amiga_quit(const RrAmigaSession *s);
 /* The end of a run: what a floppy game wrote on its disk and is not in its save folder yet is written there. Nothing for an install. */
 void rr_amiga_finish(RrAmigaSession *s);
+/* How many times a save of a floppy game was refused because its file was held by another program when the game started (one at the start, one more
+ * for each save since): the file is never written over in that run, and the player is told. */
+unsigned rr_amiga_saves_refused(const RrAmigaSession *s);
 /* The disk in df0, between two frames: the one there goes out, `index` goes in two seconds later, as a hand does it. 0: done or under way;
  * -1: no such disk, or a change is still under way. A quick state cannot be saved during the change. */
 int rr_amiga_insert_disk(RrAmigaSession *s, unsigned index);

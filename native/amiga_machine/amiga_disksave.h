@@ -8,10 +8,18 @@
  *   | FNV-1a 64 of everything before, 8 bytes
  * A file that is cut, longer, changed or made for another disk is refused whole. */
 #pragma once
+#include <chrono>
 #include <cstdint>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <map>
+#include <string>
+#include <system_error>
+#include <thread>
 #include <vector>
+#include "amiga_savefile.h"
 
 namespace rr_amiga_disksave {
 
@@ -107,5 +115,60 @@ inline bool unpack(const std::vector<uint8_t> &in, uint64_t original, File &trac
     tracks = std::move(found);
     return true;
 }
+
+/* What stands at a disk's save file when the game starts. */
+enum class Start {
+    NONE,        // no file: the game never saved on this disk
+    READ,        // the saved tracks are in `tracks`
+    ASIDE,       // a damaged file, or another disk's: renamed `.damaged` (`.damaged2`... when there is one already), the original disk plays
+    HELD         // a file that is there and cannot be read, or not set aside (another program has it open): nothing may be saved over it
+};
+
+/* A backup, a synchronisation or an antivirus keeps a file for a moment: it is tried `tries` times, a tenth of a second apart. */
+inline Start start_from(const std::filesystem::path &file, uint64_t original, File &tracks, unsigned tries = 20) {
+    namespace fs = std::filesystem;
+    for (unsigned n = 0; n < tries; n++) {
+        if (n) std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        std::error_code ec;
+        const fs::file_status status = fs::status(file, ec);
+        if (status.type() == fs::file_type::not_found) return Start::NONE;
+        std::ifstream in(file, std::ios::binary);
+        if (!in.is_open()) continue;
+        const std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(in)), {});
+        const bool whole = !in.bad() && fs::file_size(file, ec) == bytes.size() && !ec;
+        in.close();
+        if (!whole) continue;
+        if (unpack(bytes, original, tracks)) return Start::READ;
+        for (unsigned copy = 1; copy < 100; copy++) {
+            fs::path aside = file;
+            aside += copy == 1 ? std::string(".damaged") : ".damaged" + std::to_string(copy);
+            if (fs::exists(aside, ec) || ec) continue;
+            fs::rename(file, aside, ec);
+            if (!ec) return Start::ASIDE;
+            break;
+        }
+    }
+    return Start::HELD;
+}
+
+/* The save file of one disk during a run. */
+struct Slot {
+    bool held = false;           // HELD at the start: this run plays from the original disk, so its saves would lose what the file holds
+    bool unsaved = false;        // the last write was refused: to be tried again, even once the disk is out of the drive
+    unsigned refused = 0;        // the times the player is to be told: one for a file held at the start, one more for each save since
+
+    Start start(const std::filesystem::path &file, uint64_t original, File &tracks, unsigned tries = 20) {
+        const Start found = start_from(file, original, tracks, tries);
+        held = found == Start::HELD;
+        refused = held;
+        return found;
+    }
+    /* False when the write is to be tried again. A held file is never written, whatever became of it since. */
+    bool write(const std::filesystem::path &file, uint64_t original, const File &tracks) {
+        if (held) { refused++; return true; }
+        unsaved = !rr_amiga_savefile::replace_file(file, pack(original, tracks));
+        return !unsaved;
+    }
+};
 
 }  // namespace rr_amiga_disksave

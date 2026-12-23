@@ -392,12 +392,17 @@ static size_t a_audio(int16_t *pcm, size_t capacity) {
 /* The disks of a floppy game by Ctrl+Alt+Page Up/Down, the one asked for going into df0 (rr_amiga_insert_disk). */
 static void a_disks(void) {
    static bool told;
-   static unsigned changes;
+   static unsigned changes, refused;
    uint64_t frame;
    int press;
    const unsigned count = rr_amiga_disk_count(session);
    unsigned at;
    char text[96];
+   if (rr_amiga_saves_refused(session) != refused) {      /* the disk's save file is another program's since the start: it is left alone */
+      refused = rr_amiga_saves_refused(session);
+      told = true;                                        /* this one is worth more than the hint of the start */
+      if (ca.windowed) rrhk_notice(rr_tr("Save file in use elsewhere: nothing is saved"), 12000);
+   }
    if (rrhk_session_active() || count < 2) { want_eject = want_swap = false; return; }
    if (!told && ca.windowed) {      /* the game's own « insert disk » screen asks the player to act: say there is nothing to do, or, when the
                                      * drive is left to the player (amiga_player.c), which keys change the disk */
