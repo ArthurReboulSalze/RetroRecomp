@@ -305,7 +305,8 @@ screens need is not known. Covers: Quinpl and Xak III found one (libretro); the 
 our own (an MSX-DOS boot sector, no game data) whose boot program refuses the MSX-DOS boot call, hooks H.STKE and, once BASIC has started,
 writes one 512-byte pattern to sector 20 through PHYDIO. Converted as a game (0 interpreted instructions), it writes; the copy kept beside the
 game differs from the image in sector 20 only, which holds the pattern, every other byte identical; a fresh process starts from the copy, and a
-copy of the wrong size is ignored. A first version wrote 256 sectors: it wrote from the MSX-DOS boot call, where page 0 is RAM, so its
+copy of the wrong size is ignored. A copy that another program holds at the start is left alone for the whole run, and the game says that nothing is saved
+(`native/save_read.h`). A first version wrote 256 sectors: it wrote from the MSX-DOS boot call, where page 0 is RAM, so its
 `CALL 0144h` ran RAM instead of PHYDIO (traced: the call never passed the H.PHYD hook). The controller wrote exactly what the disk ROM sent it,
 one WRITE command a sector, each ended by the terminal count. `tools/msx_fdc_selftest.py` checks the controller alone (21 checks, needs a C
 compiler): one sector asked, one written and the rest of the image unchanged; up to EOT; past EOT without terminal count; write protection; a

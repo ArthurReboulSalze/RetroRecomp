@@ -46,6 +46,7 @@ static const RrhkAction s_actions[S_ACTIONS] = {
 #define RRC_HELP_MOUSE 1
 #define RRC_HELP_DISKS 1   /* the game's disks and the blank save disk; no drive B, no eject (s_disks) */
 #include "hostkit/adapters/rrhk_computer.inc"
+#include "hostkit/adapters/rrhk_save_held.inc"
 #include "hostkit/adapters/rrhk_pad_mouse.inc"   /* player 1's pad as the mouse */
 
 /* The libretro key code of an SDL scancode (the code Hatari's frontend maps to an ST scan code), 0: none. Home is ClrHome,
@@ -218,6 +219,7 @@ static bool s_run_frame(uint16_t p1, uint16_t p2) {
    live_test_tick(frame_number);
    s_inputs();
    s_disks();
+   rrc_save_held_notice(writes_hold.refused);
    if (rr_st_frame(session) != 0) { fail(rr_st_error(session)); return false; }
    frame_number++;
    if (!rrhk_session_silent()) s_follow_rate();      /* a frame run again after a correction is no new frame */
@@ -291,7 +293,7 @@ static bool s_session_save_put(const void *in, size_t size) {
  * Nothing is written when the match played on the untouched disks because the saved one was too big, or when the host has no file and wrote nothing. */
 static bool s_session_save_commit(void) {
    uint8_t *data = NULL, *previous;
-   uint32_t previous_size;
+   size_t previous_size;
    size_t size;
    char temporary[PATH_CAP + 8], backup[PATH_CAP + 8];
    wchar_t from[PATH_CAP], to[PATH_CAP];
@@ -302,7 +304,8 @@ static bool s_session_save_commit(void) {
    if (!(size = rr_st_writes_serialize(session, &data)) || !data) return false;
    snprintf(temporary, sizeof temporary, "%s.tmp", sa.commit_path);
    snprintf(backup, sizeof backup, "%s.bak", sa.commit_path);
-   if ((previous = read_file(sa.commit_path, &previous_size))) {         /* the file it replaces, kept */
+   if (!rr_from_utf8(sa.commit_path, to, PATH_CAP) || rr_save_read(to, 64u << 20, RR_SAVE_TRIES, &previous, &previous_size) == RR_SAVE_HELD) { free(data); return false; }
+   if (previous) {                                                       /* the file it replaces, kept */
       f = open_utf8(backup, L"wb");
       ok = f && fwrite(previous, 1, previous_size, f) == previous_size;
       if (f && fclose(f)) ok = false;
@@ -319,7 +322,7 @@ static bool s_session_save_commit(void) {
  * more than the match can carry. Neither writes its file during the match: the writes stay in memory. */
 extern bool rrhk_session_guest(void);       /* the kit's: this seat is a guest in the match */
 static void s_session_begin(uint64_t clock) {
-   if (writes_path[0]) snprintf(sa.commit_path, sizeof sa.commit_path, "%s", writes_path);      /* the host's own file, written back once at a clean end */
+   if (writes_path[0] && !writes_hold.held) snprintf(sa.commit_path, sizeof sa.commit_path, "%s", writes_path);      /* the host's own file, written back once at a clean end; one that another program holds never */
    writes_path[0] = 0;
    if (rrhk_session_guest()) {
       if (!sa.save_put) rr_st_writes_forget(session);               /* a guest: the host had none */

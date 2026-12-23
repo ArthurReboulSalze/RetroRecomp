@@ -14,6 +14,7 @@
 #include <libretro.h>
 #include "atarist_session.h"
 #include "platform_io.h"
+#include "save_read.h"
 #ifdef _WIN32
 #include <windows.h>
 #endif
@@ -44,6 +45,7 @@ static bool quit_requested, restart_requested, failed, verbose;
 static unsigned dump_at;
 static const char *dump_path, *opcode_map_path, *opcode_lengths_path;
 static char writes_path[PATH_CAP];
+static RrSaveHold writes_hold;                   /* that file, when another program holds it (save_read.h) */
 
 static void fail(const char *message) {
    if (!failed) fprintf(stderr, "%s\n", message ? message : "failed");
@@ -201,25 +203,11 @@ static void write_trace_line(FILE *trace) {
 /* ---- what the game wrote to its disks: one file per game, beside its quick state ----
  * The game's own saves survive without F8/F9. Written in a temporary file then moved, once the game has written nothing for half
  * a second and at exit. A file that is not valid is kept aside as `<name>.unusable-N` and the game starts from its disks: a
- * damaged save never blocks a game. */
+ * damaged save never blocks a game. A file that another program holds is never written over (save_read.h). */
+static int writes_restore(const uint8_t *data, size_t size) { return rr_st_writes_restore(session, data, size); }
 static void writes_load(void) {
-   uint32_t size;
-   uint8_t *data;
-   wchar_t from[PATH_CAP], to[PATH_CAP];
-   char aside[PATH_CAP + 32];
-   int n;
-   if (!writes_path[0] || !(data = read_file(writes_path, &size))) return;
-   n = rr_st_writes_restore(session, data, size);
-   free(data);
-   if (!n) return;
-   fprintf(stderr, "The saved disk writes are not valid: kept aside, the game starts from its disks.\n");
-   for (n = 1; n < 1000; n++) {
-      FILE *probe;
-      snprintf(aside, sizeof aside, "%s.unusable-%d", writes_path, n);
-      if ((probe = open_utf8(aside, L"rb"))) { fclose(probe); continue; }
-      if (rr_from_utf8(writes_path, from, PATH_CAP) && rr_from_utf8(aside, to, PATH_CAP)) rr_replace(from, to);
-      break;
-   }
+   wchar_t path[PATH_CAP];
+   if (writes_path[0] && rr_from_utf8(writes_path, path, PATH_CAP)) rr_save_take(&writes_hold, path, 64u << 20, writes_restore);
 }
 
 static void writes_save(void) {
@@ -239,7 +227,9 @@ static void writes_save(void) {
 }
 
 static void writes_tick(bool now) {
-   if (writes_path[0] && rr_st_writes_pending(session, now ? 0 : 25)) writes_save();
+   if (!writes_path[0] || !rr_st_writes_pending(session, now ? 0 : 25)) return;
+   if (writes_hold.held) writes_hold.refused++;
+   else writes_save();
 }
 
 static bool write_capture(const char *path);

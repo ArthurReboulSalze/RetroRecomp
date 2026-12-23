@@ -71,7 +71,7 @@ class AtariStProfile(SystemProfile):
     quick_frames = 3000
     fallback_display = 'opcodes'
     # neogeo_codegen, m68000_state_rules: m68k_observed builds with their decoder tool and state rules.
-    stamp_groups = ('m68k_observed', 'hostkit_computer', 'conversion_gates', 'm68k_media_knowledge', 'path_records',
+    stamp_groups = ('m68k_observed', 'hostkit_computer', 'held_saves', 'conversion_gates', 'm68k_media_knowledge', 'path_records',
                     'neogeo_codegen', 'm68000_state_rules')
     path_spec = PathSpec(order=13, sections=(('m68k', 'atarist'),),
                          source_bounds=(('disk', (1, 1 << 30)), ('tos', (1, 1 << 20))),

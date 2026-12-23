@@ -56,6 +56,7 @@ static const RrhkAction m_actions[M_ACTIONS] = {
 #define RRC_HELP_MOUSE 0
 #define RRC_HELP_DISKS 0
 #include "hostkit/adapters/rrhk_computer.inc"
+#include "hostkit/adapters/rrhk_save_held.inc"
 
 /* ---- the keyboard matrix (international layout, as C-BIOS's): row and bit of an SDL scancode, -1 for none ---- */
 static int m_matrix(SDL_Scancode k, int *row, int *bit) {

@@ -79,6 +79,7 @@ static const RrhkAction a_cd32_actions[A_CD32_ACTIONS] = {
 #define RRC_HELP_DISKS 0   /* a WHDLoad install, or a game of one disk, has none to change: the keys do nothing here, the help lists none */
 #endif
 #include "hostkit/adapters/rrhk_computer.inc"
+#include "hostkit/adapters/rrhk_save_held.inc"
 #include "hostkit/adapters/rrhk_pad_mouse.inc"   /* player 1's pad as the mouse */
 #include "hostkit/hostkit_internal.h"      /* rrhk_start_help: read only */
 
@@ -392,17 +393,13 @@ static size_t a_audio(int16_t *pcm, size_t capacity) {
 /* The disks of a floppy game by Ctrl+Alt+Page Up/Down, the one asked for going into df0 (rr_amiga_insert_disk). */
 static void a_disks(void) {
    static bool told;
-   static unsigned changes, refused;
+   static unsigned changes;
    uint64_t frame;
    int press;
    const unsigned count = rr_amiga_disk_count(session);
    unsigned at;
    char text[96];
-   if (rr_amiga_saves_refused(session) != refused) {      /* the disk's save file is another program's since the start: it is left alone */
-      refused = rr_amiga_saves_refused(session);
-      told = true;                                        /* this one is worth more than the hint of the start */
-      if (ca.windowed) rrhk_notice(rr_tr("Save file in use elsewhere: nothing is saved"), 12000);
-   }
+   if (rrc_save_held_notice(rr_amiga_saves_refused(session))) told = true;      /* this one is worth more than the hint of the start */
    if (rrhk_session_active() || count < 2) { want_eject = want_swap = false; return; }
    if (!told && ca.windowed) {      /* the game's own « insert disk » screen asks the player to act: say that the disk changes by itself, and the keys
                                      * for a request that stays (a game that writes on the disk it asks for: disk_trial), or, when the drive is

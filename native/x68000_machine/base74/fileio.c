@@ -32,6 +32,7 @@ static char current_directory[4096];
  * journals are part of the session snapshot (rr_x68k_session_images). */
 #include <stdlib.h>
 #include "rr_state.h"
+#include "save_read.h"
 #define SESSION_IMAGES 10
 #define SESSION_BLOCK 1024u
 #define SESSION_IMAGE_MAX (2u * 1024u * 1024u)
@@ -309,18 +310,39 @@ static void joined(char *out, size_t size, const char *name)
       snprintf(out, size, "%s%s", current_directory, name);
 }
 
+/* The SRAM file, when another program holds it at the start (save_read.h): the machine then starts on an empty SRAM, and the one it writes
+ * at its end would replace the player's. It is neither opened nor made again in this run. */
+static RrSaveHold sram;
+unsigned rr_x68k_sram_held(void) { return sram.refused; }
+static FILE *open_sram(const void *path) { return open_utf8((const char *)path, "rb"); }
+static int sram_refused(const char *path)
+{
+   char own[4096];
+   FILE *file = NULL;
+   rr_x68k_sram_path(own, sizeof own);
+   if (session_media || strcmp(path, own))
+      return 0;
+   if (!sram.held && rr_save_open_by(open_sram, path, RR_SAVE_TRIES, &file) == RR_SAVE_HELD) {
+      sram.held = true;
+      sram.refused++;
+   }
+   if (file)
+      fclose(file);
+   return sram.held;
+}
+
 void *file_open_c(const char *name)
 {
    char path[4096];
    joined(path, sizeof path, name);
-   return file_open(path);
+   return sram_refused(path) ? NULL : file_open(path);
 }
 
 void *file_create_c(const char *name)
 {
    char path[4096];
    joined(path, sizeof path, name);
-   return file_create(path);
+   return sram_refused(path) ? NULL : file_create(path);
 }
 
 short file_attr_c(const char *name)

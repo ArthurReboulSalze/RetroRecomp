@@ -175,6 +175,9 @@ static const int old_controls = A_PAUSE, up = A_UP;
 #elif defined(PADKEYS_ATARIST)
 #include <libretro.h>
 #include "atarist_session.h"
+#include "platform_io.h"
+#include "save_read.h"
+static RrSaveHold writes_hold;
 enum { PATH_CAP = 1024 };
 static RrStSession *session;
 static char state_slot[PATH_CAP], writes_path[PATH_CAP];
@@ -196,6 +199,9 @@ static void variant(int n) { (void)n; }
 static const int old_controls = S_PAUSE, up = S_UP;
 #elif defined(PADKEYS_C64)
 #include "c64_session.h"
+#include "platform_io.h"
+#include "save_read.h"
+static RrSaveHold writes_hold;
 enum { PATH_CAP = 1024 };
 static RrC64Session *session;
 static char state_slot[PATH_CAP], game_dir[PATH_CAP], writes_path[PATH_CAP];

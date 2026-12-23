@@ -6,7 +6,7 @@ Builds native/disk_copies_checks.c with platform_io and runs it in .build/disk-c
 size is the disk's; the timed write after the disks are quiet, the marked disk only, held by a frame that may not write; a failed
 write leaving the old copy whole and the disk marked, then written when tried again; the clean end of a match keeping the
 previous copy as .bak (none when there was no copy) and refusing to rewrite a copy whose .bak cannot be made; a run without a
-copies folder reading and writing nothing.
+copies folder reading and writing nothing; a copy that another program holds at the start left alone for the whole run.
 """
 from __future__ import annotations
 import json

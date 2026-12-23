@@ -70,6 +70,7 @@ static const RrhkAction c_actions[C_ACTIONS] = {
 #define RRC_HELP_MOUSE 0
 #define RRC_HELP_DISKS 0                              /* one disk a game for now: no disk key to list */
 #include "hostkit/adapters/rrhk_computer.inc"
+#include "hostkit/adapters/rrhk_save_held.inc"
 
 /* ---- the keyboard: a host key to the CPC key at its position (rrhk_cpc_keys.h), 0xFF for none ---- */
 static uint8_t c_keymap[SDL_NUM_SCANCODES];

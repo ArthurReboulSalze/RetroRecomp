@@ -313,7 +313,8 @@ validation routes are longer (9,000 frames at least; 12,000 for a game of severa
   one once every byte is flushed and closed; a refusal is reported to the slave as a full disk and leaves the file and the game's view of it as they were).
   Shown on one game, 5th Gear (`tools/amiga_saves_check.py`, 8 November 2026): it writes `5thgear.highs` by itself on the exploration route, a relaunch keeps it, a fresh
   process reads it (through a one-byte-changed copy: the game saved what its install already holds), a quick state does not roll it back, a damaged file never stops the
-  game, and a refused save is reported as DOS error 221 (a slave that sets NoError then stops there, as WHDLoad does). On 13 November 2026, Panza Kick Boxing (FR) the
+  game, and a refused save is reported as DOS error 221 (a slave that sets NoError then stops there, as WHDLoad does). A saved file that another program holds when the game starts is left alone for that run, the
+  others are kept as usual: the game reads the install's own file, saves in memory only, and the screen says so. On 13 November 2026, Panza Kick Boxing (FR) the
   same way, on the route a player uses to save (OPTIONS, the save row, MAINTENANT): it writes its two boxer files through `resload_SaveFileOffset`, and the refused
   one stops the run after the other was written. Panza's default setting (SI PROGRES) saves only after progress, so a player who changes nothing finds no new file:
   MAINTENANT saves at once. A really full disk, a new high score and a changed boxer are not checked.

@@ -100,7 +100,8 @@ pen, gun, paddle or mouse is read yet: a game that needs one is not offered one.
 
 **Saves.** The player's disk images are never changed. What a game writes, on its own disks or on the blank save disk, is kept in
 `disk-writes.bin` beside the game (the tracks that differ, as the drive's head wrote them), written when the drive stops after a write and at exit; a file that is not valid is kept aside as `disk-writes.bin.unusable-N`
-and the game starts from its disks.
+and the game starts from its disks. A file that another program holds is tried for two seconds; still held, it is left alone for the whole run and
+the game says that nothing is saved (`native/save_read.h`).
 
 **The disks come back from the game.** When the player's disk images are gone, the converter reads them out of the exported game, checks each
 one against the report's SHA-256, and converts from them ([UPGRADES.md](UPGRADES.md)). The ROMs are still asked for.

@@ -58,6 +58,7 @@ static const RrhkAction c_actions[C_ACTIONS] = {
 #define RRC_HELP_MOUSE 0
 #define RRC_HELP_DISKS 0                              /* listed by c_help_rows itself, at the top of the C64's page */
 #include "hostkit/adapters/rrhk_computer.inc"
+#include "hostkit/adapters/rrhk_save_held.inc"
 
 /* ---- the keyboard, by position ---- */
 enum { C_SHIFT = RR_C64_KEY(6, 4), C_NONE = 255 };       /* the right SHIFT: what the machine's own cursor-up needs */
@@ -201,6 +202,7 @@ static void c_loading_notice(void) {
    const RrhkUi *ui = rrhk_ui();
    char text[sizeof shown];
    if (!ca.windowed) return;
+   if (rrc_save_held_notice(writes_hold.refused)) keys_told = true;      /* worth more than the hint of the start */
    if (!rr_c64_starting(session)) {
       if (!keys_told) {      /* what the first page of many games asks for */
          keys_told = true;
@@ -368,14 +370,15 @@ static bool c_session_save_put(const void *in, size_t size) {
  * Nothing is written when the match played on the untouched disks because the saved ones were too big, or when nothing was written. */
 static bool c_session_save_commit(void) {
    uint8_t *data = NULL, *previous;
-   uint32_t previous_size;
-   size_t size;
+   size_t previous_size, size;
    char backup[PATH_CAP + 16];
+   wchar_t path[PATH_CAP];
    if (!sa.commit_path[0] || sa.save_kept) return false;
    if (!rr_c64_writes_count(session)) return true;
    if (!(size = rr_c64_writes_serialize(session, &data)) || !data) return false;
    snprintf(backup, sizeof backup, "%s.bak", sa.commit_path);
-   if ((previous = read_file(sa.commit_path, &previous_size))) {      /* the file it replaces, kept */
+   if (!rr_from_utf8(sa.commit_path, path, PATH_CAP) || rr_save_read(path, 64u << 20, RR_SAVE_TRIES, &previous, &previous_size) == RR_SAVE_HELD) { free(data); return false; }
+   if (previous) {                                                     /* the file it replaces, kept */
       bool kept = write_file(backup, "", 0, previous, previous_size);
       free(previous);
       if (!kept) { free(data); return false; }
@@ -391,7 +394,7 @@ static bool c_session_save_commit(void) {
 extern bool rrhk_session_guest(void);       /* the kit's: this seat is a guest in the match */
 static void c_session_begin(uint64_t clock) {
    (void)clock;                              /* the machine has no clock of this PC's: its time-of-day clocks count the machine's own cycles */
-   if (writes_path[0]) snprintf(sa.commit_path, sizeof sa.commit_path, "%s", writes_path);
+   if (writes_path[0] && !writes_hold.held) snprintf(sa.commit_path, sizeof sa.commit_path, "%s", writes_path);
    writes_path[0] = 0;
    sa.save_kept = false;
    if (rrhk_session_guest()) {

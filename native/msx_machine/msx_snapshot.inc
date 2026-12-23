@@ -391,7 +391,8 @@ static bool msx_session_save_commit(void)
     if (disk_copies) {
         for (unsigned n = 0; n < RR_MSX_DISKS; ++n) {
             wchar_t path[1100];
-            if (disk_dirty[n] && disk_copy_path(n, path) && !msx_keep_backup(path)) {
+            if (disk_dirty[n] && copies.disk[n].held) ok = false;   /* another program's since the start: disks_save leaves it alone */
+            else if (disk_dirty[n] && disk_copy_path(n, path) && !msx_keep_backup(path)) {
                 ok = false;                              /* no backup: this disk's copy is not rewritten */
                 disk_dirty[n] = 0;
             }

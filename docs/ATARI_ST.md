@@ -330,7 +330,7 @@ gameplay validation of any game, and it changes no gate.
   snapshot holds down once a restore is over, and the adapter presses again the keys still held (`tools/atarist_keys_check.py`: 500 of 500 frames equal the timeline on The Lurking Horror, the pad cases 300 of 300 on Bomb Jack).
 - Saves: what a game writes to its disks (any image format; on IPF Hatari itself refused every write with "record not found") is kept beside the quick state, in
   `datas/games/atarist-<game>/disk-writes.bin`, and survives without F8/F9; the image is never changed. A file that is not valid is kept aside as
-  `disk-writes.bin.unusable-N` and the game starts from its disks. A state brings the disks back as they were when it was saved. Not kept: a track the game formats
+  `disk-writes.bin.unusable-N` and the game starts from its disks. A file that another program holds is tried for two seconds; still held, it is left alone for the whole run and the game says that nothing is saved (`native/save_read.h`). A state brings the disks back as they were when it was saved. Not kept: a track the game formats
   (WD1772 Write Track on an IPF answers an error, as before), and a Read Track shows the original track, not the written sectors.
 - **A blank save disk** (28 November 2026): every game also has a formatted, empty 720 KiB floppy, built in memory, for the games that save to a separate disk. The player
   puts it in drive A with Ctrl+Alt+Page Up or Page Down (it is the place after the game's last disk) and puts a game disk back the same way. What is written to it is

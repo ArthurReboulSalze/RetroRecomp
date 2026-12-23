@@ -572,6 +572,26 @@
    ],
    "why": "The CRT looks drawn without the card's pass: the slot mask's gaps are a shade over every row instead of a dark row fixed to the screen, which beat with the picture's lines wherever their periods differ (scanlines.h, host only; the Adventure runtime copies the file).",
    "change": "docs/UPGRADES.md#the-arcade-look-without-the-graphics-cards-pass-even-lines-at-every-size-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "a1200",
+    "amiga",
+    "atarist",
+    "c64",
+    "cpc",
+    "msx",
+    "msx2",
+    "msx2plus",
+    "x68"
+   ],
+   "roles": [
+    "game",
+    "host"
+   ],
+   "why": "A save that another program holds when the game starts is told apart from « no save » and never written over (save_read.h); the player is told. The MSX and the MSX2 share the MSX2+'s player.",
+   "change": "docs/UPGRADES.md#the-computers-a-save-that-another-program-holds-is-never-written-over-1157"
   }
  ]
 }

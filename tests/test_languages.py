@@ -128,13 +128,14 @@ class LanguageTests(unittest.TestCase):
         # would stay in English there. Each group is named after an adapter (native/hostkit/adapters/rrhk_<group>.*), which
         # includes its table and registers it, and no other file names one of its words. A word that two machines need is a row of
         # both tables (« Acts as », the Atari ST's and the Amiga's): the shell's catalogue would move every machine's host stamp.
-        # It is then named by those adapters, all of them, and nowhere else.
+        # It is then named by those adapters, all of them, and nowhere else; or once, by a piece that they all include and no other
+        # adapter does (rrhk_save_held.inc).
         import sys
         sys.path.insert(0, str(ASSETS / 'tools'))
         import build_languages
         data={code:catalog(code) for code in LANGUAGES[1:]}
         groups=build_languages.word_groups(data)
-        self.assertEqual(set(groups),{'amiga','atarist','c64','cdi','coleco','cpc','msx','psx'})
+        self.assertEqual(set(groups),{'amiga','atarist','c64','cdi','coleco','cpc','msx','psx','x68k'})
         sources=[path for path in (*(ASSETS/'native').rglob('*'),*(ASSETS/'retrorecomp').rglob('*.py'),*(ASSETS/'tools').rglob('*.py'))
                  if path.is_file() and path.suffix in ('.c','.h','.inc','.cpp','.py') and 'words' not in path.parts
                  and path.name!='runtime_catalog.inc']
@@ -161,6 +162,9 @@ class LanguageTests(unittest.TestCase):
                 literal=json.dumps(word) if adapters[0].suffix!='.py' else None
                 users=sorted(str(path.relative_to(ASSETS)) for path,text in texts.items()
                              if literal in text or repr(word) in text)
+                if len(users)==1 and len(owners[word])>1:
+                    piece='#include "hostkit/adapters/'+Path(users[0]).name+'"'
+                    users=sorted(str(path.relative_to(ASSETS)) for path,text in texts.items() if piece in text)
                 self.assertEqual(users,sorted(owners[word]),(group,word))
         # Every adapter that registers a table registers its own.
         for path in (ASSETS/'native/hostkit/adapters').glob('rrhk_*'):

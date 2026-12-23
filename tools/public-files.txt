@@ -592,6 +592,7 @@ native/hostkit/adapters/rrhk_pce.c
 native/hostkit/adapters/rrhk_pcecd.c
 native/hostkit/adapters/rrhk_psx.c
 native/hostkit/adapters/rrhk_saturn.c
+native/hostkit/adapters/rrhk_save_held.inc
 native/hostkit/adapters/rrhk_sg1000.inc
 native/hostkit/adapters/rrhk_sms.c
 native/hostkit/adapters/rrhk_snes.c
@@ -643,6 +644,7 @@ native/hostkit/words/coleco.inc
 native/hostkit/words/cpc.inc
 native/hostkit/words/msx.inc
 native/hostkit/words/psx.inc
+native/hostkit/words/x68k.inc
 native/icon.c
 native/icon.h
 native/icon_checks.c
@@ -997,6 +999,7 @@ native/saturn_machine/saturn_bands.c
 native/saturn_machine/saturn_game.c
 native/saturn_machine/saturn_host.c
 native/saturn_machine/saturn_host.h
+native/save_read.h
 native/save_set_aside.c
 native/save_set_aside.h
 native/scale2x.h
@@ -2198,6 +2201,7 @@ tests/test_gun_declarations.py
 tests/test_gun_rows.py
 tests/test_guns16.py
 tests/test_gx400.py
+tests/test_held_saves.py
 tests/test_hostkit.py
 tests/test_hostkit_ab.py
 tests/test_hostkit_adapters.py

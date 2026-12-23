@@ -65,7 +65,7 @@ KIT_FILES = ('media_request.h', 'retro_menu.c', 'retro_menu.h', 'font6x10.h', 'f
              'stereo_fir.h', 'audio_output.inc', 'scanline_sdl.h', 'scanlines.h', 'xbr_sdl.h', 'xbr_filter.h', 'scale2x.h',
              'platform_io.c', 'platform_io.h', 'embedded_resources.h', 'console16_video.h', 'runtime_feedback.h',
              'runtime_feedback.c', 'runtime_feedback_sdl.h', 'state_io.h', 'state_envelope.h', 'gamestate.h',
-             'cart_save.c', 'cart_save.h')
+             'cart_save.c', 'cart_save.h', 'disk_copies.inc', 'save_read.h', 'save_set_aside.h')
 BUILD_TIMEOUT = 2 * 3600
 
 
@@ -129,6 +129,7 @@ def stage_sources(work: Path) -> None:
     # What the computers' adapters share (the guest keyboard, the captured mouse), included by the MSX adapter (the kit stages its shared
     # pieces, rrhk_sprite_option.inc, by itself).
     _write(work / 'hostkit' / 'adapters' / 'rrhk_computer.inc', (ASSETS / 'native' / 'hostkit' / 'adapters' / 'rrhk_computer.inc').read_bytes())
+    _write(work / 'hostkit' / 'adapters' / 'rrhk_save_held.inc', (ASSETS / 'native' / 'hostkit' / 'adapters' / 'rrhk_save_held.inc').read_bytes())
 
 
 # MSX-MUSIC (the MSX2+'s YM2413): its module, the generated quick-state copy of the chip and emu2413 (vendored unmodified,

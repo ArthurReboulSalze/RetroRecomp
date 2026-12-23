@@ -16,10 +16,6 @@ INPUTS = {
         'native/psx_machine/psx_spirv_reflect.c',
         # HDR switched off for the Vulkan renderer (its upstream transform and tables are not compiled)
         'native/psx_machine/psx_hdr_none.c',
-        # the one helper that sets an unusable save file aside (the memory card here); cart_save.c, the Atari ST and the
-        # X68000 move to it in a later release, with identical results, and join its owners then
-        'native/save_set_aside.c',
-        'native/save_set_aside.h',
         'retrorecomp.psx',
         'retrorecomp.psx_beetle',
         'retrorecomp.psx_bios',
