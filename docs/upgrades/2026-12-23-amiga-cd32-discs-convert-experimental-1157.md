@@ -15,4 +15,4 @@ not yet a supported machine ([AMIGA_CD32.md](AMIGA_CD32.md)).
 
 **Proof:** `tools/amiga_cd32_selftest.py` converts an authored program on an authored disc (no ROM): both builds agree on every frame, each button of both pads,
 saves, quick states, damaged files. The author converted twelve discs and played four. `tests/test_amiga_cd32_*.py`, `tools/hostkit_padkeys_selftest.py`.
-**Not covered:** nothing was compared with a real console; the times of its CD drive are modelled.
+**Not covered:** nothing was compared with a real console; the times of its CD drive are modelled; no commercial disc was converted on Linux.

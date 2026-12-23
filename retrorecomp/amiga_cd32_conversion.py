@@ -399,7 +399,7 @@ def convert(path, *, system='cd32', title=None, output=None, cover=None, use_cov
     standard = 'ntsc' if ntsc else 'pal'
     report = {'tool': 'Retro-Recomp', 'version': __version__, 'created_utc': datetime.now(timezone.utc).isoformat(),
               'system': {'id': system, 'name': console.name, 'status': console.profile.status}, 'target': target_id(), 'rom': item.metadata(), 'converted': True,
-              'private_development_only': True,
+              'private_development_only': False,
               'disc': {'carried': 'appended to the executable and read in place', 'pack': held.metadata()},
               'firmware': {'kickstart_sha256': hashlib.sha256(roms.kickstart).hexdigest(), 'extended_sha256': hashlib.sha256(roms.extended).hexdigest(),
                            'carried': 'the player\'s own, embedded in the player\'s executable (resources 103 and 104); never shipped by Retro-Recomp'},

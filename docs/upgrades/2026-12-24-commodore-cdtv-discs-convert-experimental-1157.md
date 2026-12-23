@@ -14,4 +14,4 @@ A second machine by [sanviler](https://github.com/sanviler), on the Amiga CD32's
 
 **Proof:** the board's own checks (`tests/test_amiga_cd32_machine.py`) include a command sent in the middle of a read, a sector past the end of the disc and a restart
 during a read; `tools/amiga_cd32_selftest.py --machine cdtv` converts an authored program on an authored disc (no ROM). The author converted eight games and
-played three. **Not covered:** nothing was compared with a real console; no time of its CD drive is known; Start's new key was tried on no disc.
+played three. **Not covered:** nothing was compared with a real console; no time of its CD drive is known; Start's new key was tried on no disc; no commercial disc was converted on Linux.

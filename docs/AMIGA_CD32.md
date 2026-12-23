@@ -114,6 +114,8 @@ A game is named after its file. It gives back the ROMs and the disc it was made 
 (`firmware_back.py`, `rom_from_export.py`).
 
 `tools/amiga_cd32_selftest.py` does the whole conversion of an authored program and an authored disc: no ROM is needed.
+On 24 December 2026 it passed on Windows and on a Debian 13 PC, with the same count of instructions on both. The same day the console was started from the real
+ROMs with no disc on the two systems: the pictures of frames 200, 500 and 900 are the same files. No commercial disc has been converted on Linux yet.
 
 **Converted by its author on 23 December 2026**, on Windows, 4 to 10 minutes each, every check above passed. He played four of them by hand: Banshee, Ultimate Super Skidmarks, Jim Power in Mutant Planet and Alien Breed 3D, past its question for the manual's code:
 

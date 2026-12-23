@@ -54,6 +54,8 @@ python -B tools/amiga_cd32_convert.py --machine cdtv --roms <folder of the two R
 The routes hold the joystick and the mouse together, since some titles listen to one and some to the other, then the joystick alone, and press three keys of the remote
 control: Enter, 1 and Play. Every check of a CD32's conversion runs, on the CDTV's own machine and its 2 KiB of battery memory. The whole
 conversion of an authored program, without a ROM, is `python -B tools/amiga_cd32_selftest.py --machine cdtv`.
+On 24 December 2026 it passed on Windows and on a Debian 13 PC, with the same count of instructions on both. The same day the console was started from the real
+ROMs with no disc on the two systems: the pictures of frames 200, 500 and 900 are the same files. No commercial disc has been converted on Linux yet.
 
 **The game** (`hostkit/adapters/rrhk_cdtv.c`, with `rrhk_amiga_cd.inc`, which the CD32 shares) is played as on the Amiga 500: the joystick
 (arrows, S button A, D button B), the pad's Start as the remote control's Enter, the whole keyboard (Enter is the Amiga's Return), and the PC's mouse, taken by a click and freed by the middle button or Ctrl+Alt+M. F1 to F10 are the
