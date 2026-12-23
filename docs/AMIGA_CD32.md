@@ -104,10 +104,24 @@ beside the game (`datas/saves`), written when a game writes it; a restart keeps 
 
 `tools/amiga_cd32_selftest.py` does the whole conversion of an authored program and an authored disc: no ROM is needed.
 
+**Converted on 23 December 2026**, on Windows, 4 to 7 minutes each, every check above passed and nobody has played them yet:
+
+| From | Games |
+|---|---|
+| CHD | Shadow Fighter, Ultimate Super Skidmarks, Super Stardust, The Chaos Engine, Superfrog, Alien Breed 3D, Jim Power in Mutant Planet, Metro Siege |
+| CUE and BIN | Exile, Banshee, Cannon Fodder |
+| ISO | Pinball Prelude |
+
+No instruction was interpreted on the routes, but for 31 in Alien Breed 3D: after a wrong answer to the question for the manual's code, which the route
+cannot know, the game crashes on purpose and runs on from an odd address, where no native code is made. So its play is not proven, and both its routes were silent.
+Superfrog's route without the pad is silent too, and its picture stops after 477 frames. The sweep of Metro Siege stopped at its limit of 150,000
+instructions: the interpreter may be needed further in the game. Pinball Prelude (an unofficial disc) shows noise for a moment between its loader and the table;
+it was not compared with another emulator.
+
 ## 4. What is missing
 
 - The time-of-day clock of CIA-A follows the picture; on the console Akiko drives it.
-- A panel of games played, multiplayer over a network, the offer in the window.
+- Games played by hand, multiplayer over a network, the offer in the window.
 
 Not planned: the Digital Video (FMV) module and CDTV discs.
 
