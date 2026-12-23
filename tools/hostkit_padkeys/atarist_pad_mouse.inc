@@ -65,6 +65,14 @@ static void pad_mouse_checks(void) {
     { FILE *f = fopen("pad-mode.cfg", "wb"); fputs("pad=7\n", f); fclose(f); }
     mouse_game = false; s_pad_mode_load();
     PM_CHECK(row->get() == 0);
+    /* a game whose conversion says the mouse (RR_ST_MOUSE_GAME) starts as it, a damaged file included; the player's Joystick is kept */
+    mouse_game = true; s_pad_mode_load();
+    PM_CHECK(row->get() == 1);
+    remove("pad-mode.cfg"); mouse_game = true; s_pad_mode_load(); pm_axis(-32000); pm_alone();
+    PM_CHECK(row->get() == 1 && !given[901] && (int8_t)given[902] < 0);
+    row->set(0); mouse_game = true; s_pad_mode_load(); pm_alone();
+    PM_CHECK(row->get() == 0 && given[901] == RR_ST_JOY_LEFT && !given[902]);
+    pm_axis(0); mouse_game = false;
 
     /* a match: the pad that is the mouse sends the mouse, and says that its directions and Button A are not the joystick's */
     in_session = true; is_guest = false; ports = 2;

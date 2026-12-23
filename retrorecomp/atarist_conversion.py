@@ -726,7 +726,10 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
         received = set(received_rows)
         if received:
             emit(f"Atari ST: {len(received)} instructions named by shared or library paths are made native too ({shared_info['qualified']} qualified, {shared_info['imported']} imported, {shared_info['library']} from this library).")
-        mouse_game = False
+        from .atarist_notes import disk_set_sha256, pad_is_mouse
+        mouse_game = pad_is_mouse(disk_set_sha256(disk.read_bytes() for disk in disks))
+        if mouse_game:
+            emit('Atari ST: player 1\'s gamepad starts as the mouse (reviewed for this set of disks); the game\'s Controls page changes it.')
         from .artwork import prepare_icon
         payload_dir = work / 'payload'
         payload_dir.mkdir(parents=True, exist_ok=True)
@@ -896,6 +899,8 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
                                                                             zip(routes, packed_results) if result.get('disk_writes')}},
             'input_players': 2, 'peripheral': {'joystick_ports': 2, 'mouse': 'port 0, captured on a click',
                                                'keyboard': 'guest keyboard (Ctrl+Alt+K for full typing)'},
+            'pad_acts_as': {'default': 'mouse' if mouse_game else 'joystick', 'reason': 'reviewed for this set of disks (atarist_notes)' if mouse_game else None,
+                            'changed_by': "the row « Acts as » of player 1's gamepad page, kept per game"},
             'video_model': {'standard': 'PAL' if tos.pal else 'NTSC', 'frameskip': False, 'fps': packed_results[0]['fps']},
             'runtime_data': {'directory': 'datas', 'shared_config': 'datas/Retro-Recomp.ini', 'game_directory': 'datas/games/atarist-' + source.sha256},
             'artwork': artwork, 'windows_metadata': metadata,

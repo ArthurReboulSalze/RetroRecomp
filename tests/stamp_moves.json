@@ -467,6 +467,18 @@
    ],
    "why": "The table of controls and the stick as the d-pad are in native/psx_controls.h, shared with the core in development; the generated game does the same.",
    "change": "docs/UPGRADES.md#playstation-one-table-of-controls-for-its-two-cores-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "atarist"
+   ],
+   "roles": [
+    "game",
+    "host"
+   ],
+   "why": "Captain Blood's disks, in a reviewed table, start player 1's gamepad as the mouse; every other game's payload is the same, and the report names the default.",
+   "change": "docs/UPGRADES.md#atari-st-captain-blood-starts-with-the-gamepad-as-the-mouse-1157"
   }
  ]
 }
