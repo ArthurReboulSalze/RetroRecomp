@@ -221,9 +221,9 @@ mod tests {
     fn a_width_counts_when_it_reaches_the_columns_least() {
         let wide = |json: &str| own(json).design(Column::System).0;
         assert_eq!(wide(r#"{"widths":{"system":140}}"#), 140.0);
-        assert_eq!(wide(r#"{"widths":{"system":35}}"#), 104.0, "under its least: as designed");
+        assert_eq!(wide(r#"{"widths":{"system":35}}"#), Column::System.design().0, "under its least: as designed");
         assert_eq!(wide(r#"{"widths":{"system":59.2}}"#), 60.0, "its least, a pixel's rounding under");
-        assert_eq!(wide("null"), 104.0);
+        assert_eq!(wide("null"), Column::System.design().0);
     }
 
     #[test]

@@ -975,31 +975,20 @@ fn paint_table(ui: &Ui, l: &Layout, p: &mut Paint) {
     }
 }
 
-/// The File column: the ROM's own file name, whole when it fits, and its folder, dimmer, in the room it leaves (Arthur, 23 December 2026).
+/// The File column: the ROM's own file name, whole when it fits, then its folder, dimmer, in the room left (Arthur, 23 December 2026):
+/// « Game (E).sfc   …\SNES\Europe ».
 fn paint_file(p: &mut Paint, path: &str, cell: Rect, ink: crate::theme::Rgb, dim: crate::theme::Rgb) {
     let style = p.ui(9.0);
     let (folder, name) = crate::text::split_path(path);
     let name = p.text.elide_name(name, cell.w, style);
     let room = cell.w - p.text.width(&name, style);
-    if FILE_FIRST {
-        let gap = p.px(10.0);
-        let folder = p.text.elide_folder(folder.trim_end_matches(['/', '\\']), room - gap, style);
-        p.text_left(cell, &name, style, ink);
-        if !folder.is_empty() {
-            p.text_left(Rect::new(cell.right() - room + gap, cell.y, room - gap, cell.h), &folder, style, dim);
-        }
-    } else {
-        let folder = p.text.elide_folder(folder, room, style);
-        let used = p.text.width(&folder, style);
-        if !folder.is_empty() {
-            p.text_left(Rect::new(cell.x, cell.y, used, cell.h), &folder, style, dim);
-        }
-        p.text_left(Rect::new(cell.x + used, cell.y, cell.w - used, cell.h), &name, style, ink);
+    let gap = p.px(10.0);
+    let folder = p.text.elide_folder(folder.trim_end_matches(['/', '\\']), room - gap, style);
+    p.text_left(cell, &name, style, ink);
+    if !folder.is_empty() {
+        p.text_left(Rect::new(cell.right() - room + gap, cell.y, room - gap, cell.h), &folder, style, dim);
     }
 }
-
-/// The File column's two drawings, until Arthur chooses: « Game (E).sfc   …\SNES\Europe », or « …\SNES\Europe\Game (E).sfc ».
-const FILE_FIRST: bool = true;
 
 /// A list's caption row: each caption in its column, the hovered one lit, the sorted one with its arrow.
 pub fn paint_heading(p: &mut Paint, heading: Rect, bar: Rect, captions: &[(String, i32, i32)], hovered: Option<usize>,

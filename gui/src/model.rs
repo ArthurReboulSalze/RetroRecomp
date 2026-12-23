@@ -34,14 +34,14 @@ impl Column {
     /// window at its first size (1120), where none is cut down.
     pub fn caption(self) -> (Option<&'static str>, i32, bool) {
         match self {
-            Column::Title => (Some("game"), 202, true),
-            Column::File => (Some("queue_file"), 202, true),
-            Column::System => (Some("console"), 104, false),
-            Column::Video => (Some("video_timing"), 108, false),
+            Column::Title => (Some("game"), 197, true),
+            Column::File => (Some("queue_file"), 197, true),
+            Column::System => (Some("console"), 109, false),
+            Column::Video => (Some("video_timing"), 121, false),
             Column::Size => (None, 70, false),
-            Column::Cover => (Some("cover"), 66, false),
+            Column::Cover => (Some("cover"), 78, false),
             Column::Report => (None, REPORT_WIDTH as i32, false),
-            Column::Status => (Some("conversion"), 154, true),
+            Column::Status => (Some("conversion"), 134, true),
         }
     }
 }
