@@ -43,7 +43,8 @@ class GameGearTests(unittest.TestCase):
         from retrorecomp import batch, queue_state
         with tempfile.TemporaryDirectory() as temporary:
             # A folder that names the other machine has no say.
-            folder = Path(temporary) / 'mastersystem'
+            # Resolved: the queue keeps full paths, and a temporary folder can have a short name (RUNNER~1 on GitHub).
+            folder = Path(temporary).resolve() / 'mastersystem'
             folder.mkdir()
             expected = {}
             for nibble in (None, *range(16)):
