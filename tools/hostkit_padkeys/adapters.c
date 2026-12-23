@@ -17,7 +17,7 @@ UNUSED(rr_amiga_snap_save) UNUSED(rr_amiga_digest) UNUSED(rr_amiga_side_effects)
 UNUSED(rr_amiga_session_save_commit) UNUSED(rr_amiga_insert_disk) UNUSED(rr_amiga_disk_index)
 UNUSED(rr_amiga_disk_count) UNUSED(rr_amiga_disk_changing) UNUSED(rr_amiga_disk_auto_change) UNUSED(rr_amiga_loading) UNUSED(rr_amiga_saves_refused)
 #endif
-#if defined(PADKEYS_CD32PLAYER)
+#if defined(PADKEYS_CDTV) || defined(PADKEYS_CD32PLAYER)
 UNUSED(rr16_state_file) UNUSED(rr16_state_path) UNUSED(rr16_state_ready) UNUSED(rr_cd32_picture) UNUSED(rr_cd32_width) UNUSED(rr_cd32_rows)
 UNUSED(rr_cd32_lines) UNUSED(rr_cd32_take_audio) UNUSED(rr_cd32_interpreted) UNUSED(rr_cd32_restart) UNUSED(rr_cd32_frame_index)
 #endif
@@ -176,8 +176,8 @@ static const int old_controls = A_PAUSE, up = A_UP;
 #define KEY_FIRST A_CD32_KEY1
 #define KEY_COUNT 4
 #endif
-#elif defined(PADKEYS_CD32PLAYER)
-/* The Amiga CD32's window (rrhk_amiga_cd.inc): the raw keys at 0 to 127, the two joysticks at 200 and 205, 201 and 206, the mouse after 202. */
+#elif defined(PADKEYS_CDTV) || defined(PADKEYS_CD32PLAYER)
+/* The disc consoles' windows (rrhk_amiga_cd.inc): the raw keys at 0 to 127, the two joysticks at 200 and 205, 201 and 206, the mouse after 202. */
 #include "amiga_cd32/cd32_host.h"
 #define RR_CD_HARNESS
 #define RR16_STATE_ROM ""
@@ -192,9 +192,13 @@ void rr_cd32_port1(int mode) { (void)mode; }
 int rr_cd32_full_width(void) { return 720; }
 int rr_cd32_full_rows(void) { return 568; }
 bool rr_cd32_ntsc(void) { return false; }
+#ifdef PADKEYS_CDTV
+#include "hostkit/adapters/rrhk_cdtv.c"
+#else
 #include "hostkit/adapters/rrhk_cd32.c"
 #define KEY_FIRST KEY1
 #define KEY_COUNT 4
+#endif
 static void inputs(void) {}                 /* its run_frame gave them */
 static void variant(int n) { (void)n; }
 static const int old_controls = PAUSE, up = UP;

@@ -42,7 +42,7 @@ def ready() -> str | None:
 # adapter is checked by tests/test_x68000_controls.py, inside its frontend.
 ADAPTERS = {'zxs': ('zxs_machine', 'ay38910'), 'msx': ('msx_machine', 'tms9918', 'ay38910', 'ym_opl', 'k051649'), 'cpc': ('cpc_machine', 'ay38910', 'upd765'),
             'amiga': ('amiga_machine',), 'amiga_cd32': ('amiga_machine',), 'atarist': ('atarist_machine',), 'c64': ('c64_machine',),
-            'cd32player': ('amiga_machine',)}
+            'cd32player': ('amiga_machine',), 'cdtv': ('amiga_machine',)}
 LIBRETRO = ROOT / '.deps/geolith-libretro/deps/libretro-common/include'
 
 

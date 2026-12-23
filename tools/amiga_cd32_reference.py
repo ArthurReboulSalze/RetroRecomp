@@ -1,4 +1,4 @@
-"""Start the Amiga CD32 without a window, from the player's own two ROMs, and take pictures of it.
+"""Start the Amiga CD32 or the CDTV (`--machine cdtv`) without a window, from the player's own two ROMs, and take pictures of it.
 
     python -B tools/amiga_cd32_reference.py --roms FOLDER [--disc IMAGE] [--frames 600] [--shot 600] [--ntsc] [--nvram FILE] [--out FOLDER]
     python -B tools/amiga_cd32_reference.py --build-only
@@ -19,7 +19,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 
-def build(work: Path, vamiga: Path | None = None) -> Path:
+def build(work: Path, vamiga: Path | None = None, machine: str = 'cd32') -> Path:
     from retrorecomp import amiga_cd32_vamiga, amiga_vamiga, disc_pack
     from retrorecomp.core import run, toolchain
     from retrorecomp.platforms import build_executable, build_jobs, cmake_target_args
@@ -28,9 +28,9 @@ def build(work: Path, vamiga: Path | None = None) -> Path:
     decoder = work / 'decoder'
     decoder.mkdir(exist_ok=True)
     disc_pack.stage_decoder(decoder)
-    folder, log = work / 'build', work / 'build.log'
+    folder, log = work / ('build' if machine == 'cd32' else f'build-{machine}'), work / 'build.log'
     cmake, generator = toolchain()
-    run([cmake, '-S', ROOT / 'native' / 'amiga_cd32', '-B', folder, '-G', generator, *cmake_target_args(), '-DCMAKE_BUILD_TYPE=Release',
+    run([cmake, '-S', ROOT / 'native' / 'amiga_cd32', '-B', folder, '-G', generator, *cmake_target_args(), '-DCMAKE_BUILD_TYPE=Release', f'-DRR_CD_MACHINE={machine}',
          f'-DRR_VAMIGA_CORE={core.as_posix()}', f'-DRR_DISC_DECODER={decoder.as_posix()}'], log=log, cwd=work)
     run([cmake, '--build', folder, '--parallel', build_jobs(), '--target', 'cd32_reference'], log=log, timeout=7200, cwd=work)
     return build_executable(folder, 'cd32_reference')
@@ -38,6 +38,7 @@ def build(work: Path, vamiga: Path | None = None) -> Path:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument('--machine', choices=('cd32', 'cdtv'), default='cd32')
     parser.add_argument('--roms', type=Path, nargs='+', default=[])
     parser.add_argument('--disc', type=Path, help='a CHD, CUE or ISO of a disc of this machine')
     parser.add_argument('--frames', type=int, default=600)
@@ -52,11 +53,11 @@ def main() -> int:
     from retrorecomp import amiga_cd32_disc, amiga_cd32_rom, disc_pack
     if not args.build_only:
         try:
-            roms = amiga_cd32_rom.find(args.roms)
+            roms = amiga_cd32_rom.find(args.roms, args.machine)
         except amiga_cd32_rom.RomsMissing as missing:
             print(missing, file=sys.stderr)
             return 1
-    program = build(args.work.resolve(), args.vamiga)
+    program = build(args.work.resolve(), args.vamiga, args.machine)
     if args.build_only:
         print(program)
         return 0
@@ -67,7 +68,7 @@ def main() -> int:
             (Path(folder) / name).write_bytes(getattr(roms, name))
         command = [program, '--kickstart', Path(folder) / 'kickstart', '--extended', Path(folder) / 'extended', '--frames', args.frames, '--trace']
         for frame in args.shot or [args.frames]:
-            command += ['--shot', frame, args.out / f'cd32-{frame:05}.ppm']
+            command += ['--shot', frame, args.out / f'{args.machine}-{frame:05}.ppm']
         if args.disc:
             disc = amiga_cd32_disc.open_disc(args.disc)
             try:

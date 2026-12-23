@@ -199,6 +199,7 @@ docs/AGENTS_GUIDE.md
 docs/AGENT_TEAM.md
 docs/AMIGA.md
 docs/AMIGA_CD32.md
+docs/AMIGA_CDTV.md
 docs/AMSTRAD_CPC.md
 docs/ARCADE_PLAYER.md
 docs/ARCHITECTURE.md
@@ -409,6 +410,7 @@ licenses/lithogen.md
 licenses/llvm-mingw.md
 licenses/m68k-recomp-core-atari-st-permission.md
 licenses/m68k-recomp-core-scc68070.md
+licenses/mame-cdtv.md
 licenses/misc-fixed.md
 licenses/mitchell.md
 licenses/mupen64plus-next.md
@@ -461,6 +463,11 @@ native/amiga_cd32/cd32_sound.cpp
 native/amiga_cd32/cd32_sound.h
 native/amiga_cd32/cd32_view.h
 native/amiga_cd32/cd_board.h
+native/amiga_cdtv/cdtv_board.cpp
+native/amiga_cdtv/cdtv_checks.cpp
+native/amiga_cdtv/cr511.cpp
+native/amiga_cdtv/cr511.h
+native/amiga_cdtv/tpi6525.h
 native/amiga_machine/CMakeLists.txt
 native/amiga_machine/amiga_blit_checks.cpp
 native/amiga_machine/amiga_bus.cpp
@@ -693,6 +700,7 @@ native/hostkit/adapters/rrhk_boot_keys.h
 native/hostkit/adapters/rrhk_c64.inc
 native/hostkit/adapters/rrhk_cd32.c
 native/hostkit/adapters/rrhk_cdi.c
+native/hostkit/adapters/rrhk_cdtv.c
 native/hostkit/adapters/rrhk_coleco.inc
 native/hostkit/adapters/rrhk_computer.inc
 native/hostkit/adapters/rrhk_cpc.inc
@@ -760,6 +768,7 @@ native/hostkit/words/atarist.inc
 native/hostkit/words/c64.inc
 native/hostkit/words/cd32.inc
 native/hostkit/words/cdi.inc
+native/hostkit/words/cdtv.inc
 native/hostkit/words/coleco.inc
 native/hostkit/words/cpc.inc
 native/hostkit/words/msx.inc
@@ -1661,6 +1670,7 @@ retrorecomp/machine_inputs/inputs_atarist.py
 retrorecomp/machine_inputs/inputs_c64.py
 retrorecomp/machine_inputs/inputs_cd32.py
 retrorecomp/machine_inputs/inputs_cdi.py
+retrorecomp/machine_inputs/inputs_cdtv.py
 retrorecomp/machine_inputs/inputs_coleco.py
 retrorecomp/machine_inputs/inputs_cpc.py
 retrorecomp/machine_inputs/inputs_cps1.py
@@ -1973,6 +1983,7 @@ retrorecomp/sys32_v60.py
 retrorecomp/systems/__init__.py
 retrorecomp/systems/amiga.py
 retrorecomp/systems/amiga_cd32.py
+retrorecomp/systems/amiga_cdtv.py
 retrorecomp/systems/amstrad_cpc.py
 retrorecomp/systems/atari_st.py
 retrorecomp/systems/coleco.py

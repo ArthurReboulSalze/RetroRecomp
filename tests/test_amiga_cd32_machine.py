@@ -78,6 +78,16 @@ class RomTests(unittest.TestCase):
             amiga_cd32_rom.find(['/no/such/folder'])
         self.assertEqual(len(both.exception.missing), 2)
 
+    def test_a_cdtv_has_its_own_two(self):
+        kick, ext = KICK[:0x40000], EXT[:0x40000]
+        known = {hashlib.sha1(kick).hexdigest(): amiga_cd32_rom.KICKSTART, hashlib.sha1(ext).hexdigest(): amiga_cd32_rom.EXTENDED}
+        with mock.patch.object(amiga_cd32_rom, 'CDTV_KNOWN', known), tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / 'kick').write_bytes(kick)
+            with self.assertRaisesRegex(amiga_cd32_rom.RomsMissing, 'CDTV needs the extended ROM 1.0'):
+                amiga_cd32_rom.find([folder], 'cdtv')
+            (Path(folder) / 'ext').write_bytes(ext)
+            self.assertEqual(amiga_cd32_rom.find([folder], 'cdtv'), amiga_cd32_rom.Roms(kick, ext))
+
 
 class CoreLayerTests(unittest.TestCase):
     def test_the_port_does_nothing_until_a_machine_is_plugged_in(self):
@@ -159,6 +169,14 @@ class NativeTests(unittest.TestCase):
         native = (ROOT / 'native' / 'amiga_cd32').as_posix()
         with tempfile.TemporaryDirectory() as folder:
             program = self.build(Path(folder), 'akiko_checks', [f'{native}/akiko_checks.cpp', f'{native}/akiko.cpp', f'{native}/cd32_sound.cpp'])
+            result = subprocess.run([str(program)], capture_output=True, text=True)
+        self.assertEqual((result.returncode, result.stdout.strip()), (0, 'passed'))
+
+    def test_the_board_of_a_cdtv_and_its_drive(self):
+        native = (ROOT / 'native').as_posix()
+        with tempfile.TemporaryDirectory() as folder:
+            program = self.build(Path(folder), 'cdtv_checks', [f'{native}/amiga_cdtv/cdtv_checks.cpp', f'{native}/amiga_cdtv/cdtv_board.cpp', f'{native}/amiga_cdtv/cr511.cpp',
+                                                               f'{native}/amiga_cd32/cd32_sound.cpp'])
             result = subprocess.run([str(program)], capture_output=True, text=True)
         self.assertEqual((result.returncode, result.stdout.strip()), (0, 'passed'))
 

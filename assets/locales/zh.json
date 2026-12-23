@@ -842,6 +842,14 @@
     "Mouse released (click to take it back)": "已释放鼠标（单击即可收回）",
     "Up: lift. Shut every door to clear a floor": "上：电梯。关上所有的门即过关"
   },
+  "runtime:cdtv": {
+    "2 players: game menu | pad 2: mouse port": "双人: 游戏菜单 | 手柄2: 鼠标端口",
+    "Auto (last used)": "自动（最后使用）",
+    "Mouse port": "鼠标端口",
+    "Mouse port: mouse": "鼠标端口: 鼠标",
+    "Mouse port: pad 2": "鼠标端口: 手柄2",
+    "Pad 2": "手柄 2"
+  },
   "runtime:coleco": {
     "On-screen keypad": "屏幕小键盘"
   },
@@ -1024,6 +1032,7 @@
     "cdi_set_left_out": "Philips CD-i：{title}：第 {number}/{count} 个光盘不包含在游戏中（{name}）：{why}",
     "cdi_set_queued": "Philips CD-i：{title}：{count} 个光盘，一个游戏，全部包含在内。游戏中用“更换光盘”(N) 换下一个；重置后启动它。",
     "cdi_set_why": "此游戏包含 {log} 个光盘：游戏中用“更换光盘”(N) 更换；重置后启动当前光盘。",
+    "cdtv_roms": "Commodore CDTV 的 Kickstart 和扩展 ROM（文件夹）",
     "check_updates": "检查更新",
     "checking_updates": "正在检查 GitHub 发布版本…",
     "choose_cover": "选择封面…",
@@ -2150,6 +2159,8 @@
     "options_cd32_note": "Amiga CD32（实验性）：光盘（CHD、CUE/BIN、ISO）。请提供自己的 Kickstart 3.1 (40.60) 和扩展 ROM（40.60，会校验，绝不提供）。光盘保存在游戏内。",
     "options_cdi": "Philips CD-i",
     "options_cdi_note": "Philips CD-i：光盘（CHD、CUE/BIN）。请提供自己的播放器 ROM（CD-i 220 F2 或 200，会校验，绝不提供）。光盘保存在游戏内。带影片的游戏还需要你的 Digital Video 卡带 ROM（开发中）。",
+    "options_cdtv": "Commodore CDTV",
+    "options_cdtv_note": "Commodore CDTV（实验性）：光盘（CHD、CUE/BIN、ISO）。请提供自己的 Kickstart 1.3 和扩展 ROM（1.0，会校验，绝不提供）。光盘保存在游戏内。",
     "options_coleco": "ColecoVision",
     "options_coleco_note": "ColecoVision 配置：4 至 32 KiB 的卡带，读取自 .col，或读取自选为 ColecoVision 或放在名为 colecovision 的文件夹中的 .bin、.rom 或 ZIP。请在下一行选择你自己的 BIOS（8 KiB，必需，从不提供）；转换出的游戏包含该 BIOS，因此仅供你本人使用。两个带数字键盘的标准手柄（在游戏手柄上按 Y 打开屏幕键盘）。不支持：Super Action Controller、Roller 和 Driving 控制器、Super Game Module、MegaCart 及其他电路板、ADAM。卡带和 BIOS 会提前翻译，从 RAM 运行的代码会被学习；其他指令按解释执行计数。F5 减少精灵闪烁（默认关闭）；F8 保存，F9 读取即时存档。",
     "options_conversion": "转换",
@@ -2444,6 +2455,7 @@
     "scan_note_c64": "建议：标准。更长的级别只是用更长的路线进行更多检查。",
     "scan_note_cd32": "建议：标准：先走一条操作路线，再启动光盘不操作，各自与全新的解释器运行比较。更高级别会增加长路线。",
     "scan_note_cdi": "建议：标准：先启动光盘不操作，再加一条指针路线，各自与全新的解释器运行比较。更高级别会增加长路线。",
+    "scan_note_cdtv": "建议：标准：先走一条操作路线，再启动光盘不操作，各自与全新的解释器运行比较。更高级别会增加长路线。",
     "scan_note_coleco": "建议：标准：演示画面加一条游玩路线，各自与全新的解释器运行比较。路线没有走到的代码仍由解释器执行并计数。",
     "scan_note_cpc": "建议：标准。扫描级别尚未针对 Amstrad CPC 调整；路线没有走到的代码仍由解释器执行并计数。",
     "scan_note_cps1": "建议：标准。演示模式加一条投币游玩路线（Final Fight 约一分半钟）。快速只保留游玩路线；扩展增加一条 18,000 帧的伪随机路线，深入增加两条。",

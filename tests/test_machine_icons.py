@@ -16,7 +16,7 @@ from retrorecomp.paths import ASSETS, save_preferences
 from retrorecomp.systems import ALL_PROFILES, registry
 
 # The machines Arthur's set has no icon for: they take Retro-Recomp's. Remove a name when its icon is pinned.
-WITHOUT_ICON: set[str] = {'c64', 'cd32'}      # the set's Commodore 64 icon is not pinned yet (no download from an agent)
+WITHOUT_ICON: set[str] = {'c64', 'cd32', 'cdtv'}      # the set's Commodore 64 icon is not pinned yet (no download from an agent)
 # And the ones that may wait for theirs only while no installation offers them: pinning it is part of opening the machine.
 WITHOUT_ICON_IN_DEVELOPMENT: set[str] = set()
 NO_ACCOUNTS = {'box_3d': False, 'accounts': {}}

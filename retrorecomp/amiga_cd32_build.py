@@ -1,4 +1,4 @@
-"""The builds of an Amiga CD32 conversion (Retro-Recomp's own code, MIT): the machine's Core, built once for every game, and one game, with or without its native
+"""The builds of an Amiga CD32 or CDTV conversion (Retro-Recomp's own code, MIT): the machine's Core, built once for every game, and one game, with or without its native
 code, from native/amiga_cd32/CMakeLists.txt. The player's own two ROMs go into the player's own game (resources 103 and 104); the disc is not in the build:
 a run names its pack (`--disc`) and the delivered game holds it (`disc_pack`)."""
 from __future__ import annotations
@@ -25,7 +25,7 @@ KICKSTART, EXTENDED, NOTICES, IDENTITY = 103, 104, 203, 205
 
 @dataclass(frozen=True)
 class Console:
-    """What the builds and the conversion of the machine have of its own."""
+    """What the builds and the conversion of one of the two machines have of their own."""
     system: str
     name: str
     cpu: str                        # as amiga_machine/moira_map.cpp names it, whose own is the 68000
@@ -48,7 +48,10 @@ class Console:
 CONSOLES = {console.system: console for console in (
     Console('cd32', 'Amiga CD32', '68ec020', 19, 1024, b'RRCD32S1',
             'Amiga CD32 (68EC020, AGA, 2 MiB of chip RAM, Akiko, CD drive)',
-            'vAmiga Core (MPL-2.0) at its pinned revision, adapted at build time, with our own Akiko and drive'),)}
+            'vAmiga Core (MPL-2.0) at its pinned revision, adapted at build time, with our own Akiko and drive'),
+    Console('cdtv', 'Commodore CDTV', '68000', 19, 2048, b'RRCDTVS1',
+            'Commodore CDTV (68000, ECS Agnus and OCS Denise, 1 MiB of chip RAM, DMA controller, 6525, CR-511 drive)',
+            'vAmiga Core (MPL-2.0) at its pinned revision, adapted at build time, with our own board and drive (licenses/mame-cdtv.md)'))}
 
 
 def converter_available(console: Console) -> bool:
@@ -77,7 +80,7 @@ def _cmake(build: Path, targets: tuple[str, ...], options: dict[str, str], emit)
 
 def shared_machine(base: Path, emit: Callable[[str], None] = print) -> dict[str, Path]:
     """What every game shares, below `base`: the adapted Core (`core`), the targets file of its libraries (`prebuilt`), the disc pack's decoders (`decoder`) and
-    the table of each processor's opcodes (`opcodes-<cpu>`). Built once for each version of the Core and of the build file."""
+    the table of each processor's opcodes (`opcodes-<cpu>`). Built once, for the two machines, for each version of the Core and of the build file."""
     from . import amiga_vamiga
     from .conversion_common import check_exit, spawn
     from .core import ConversionError
@@ -95,11 +98,11 @@ def shared_machine(base: Path, emit: Callable[[str], None] = print) -> dict[str,
         tables = {console.cpu: folder / f'opcodes-{console.cpu}.txt' for console in CONSOLES.values()}
         ready = folder / 'ready.json'
         if not ready.is_file() or not found['prebuilt'].is_file() or not all(table.is_file() for table in tables.values()):
-            emit('Amiga CD32: building the machine (vAmiga\'s Core), once for every game.')
+            emit('Amiga CD32 and CDTV: building the machine (vAmiga\'s Core), once for every game.')
             _cmake(folder / 'build', ('cd32_opcodes',), {'RR_VAMIGA_CORE': core.as_posix(), 'RR_DISC_DECODER': decoder.as_posix()}, emit)
             for cpu, table in tables.items():
                 check_exit(spawn([build_executable(folder / 'build', 'cd32_opcodes'), table, *(() if cpu == '68000' else (cpu,))], cwd=folder, timeout=600, capture_output=True),
-                           lambda _: ConversionError('Amiga CD32: the table of a processor\'s opcodes could not be written.'))
+                           lambda _: ConversionError('Amiga CD32 and CDTV: the table of a processor\'s opcodes could not be written.'))
             write_if_changed(ready, json.dumps({'key': key}).encode())
     return {**found, **{'opcodes-' + cpu: table for cpu, table in tables.items()}}
 

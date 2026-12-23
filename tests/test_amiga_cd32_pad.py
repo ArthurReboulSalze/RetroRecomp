@@ -18,8 +18,8 @@ import amiga_cd32_pad_selftest as selftest  # noqa: E402
 
 
 class AmigaKeyTableTests(unittest.TestCase):
-    def test_the_cd32s_keyboard_is_the_amigas(self):
-        """rrhk_amiga_keys.h (the CD32's) and rrhk_amiga.inc hold the same two tables, row for row."""
+    def test_the_consoles_keyboard_is_the_amigas(self):
+        """rrhk_amiga_keys.h (the CD32's and the CDTV's) and rrhk_amiga.inc hold the same two tables, row for row."""
         adapters = ROOT / 'native/hostkit/adapters'
         texts = [(adapters / name).read_text('utf-8') for name in ('rrhk_amiga_keys.h', 'rrhk_amiga.inc')]
         for opening in (r'\braw; \} map\[\] = \{', r'static const RrhkGuestKey \w+\[\] = \{'):

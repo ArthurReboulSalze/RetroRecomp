@@ -1,4 +1,4 @@
-/* The sound of the CD32's drive, on its way to the player: the 44,100 samples a second of the disc, played on the console's own clock, and
+/* The sound of the CD32's or the CDTV's drive, on its way to the player: the 44,100 samples a second of the disc, played on the console's own clock, and
  * given at the rate of the Amiga's sound (48,000). Original Retro-Recomp code, MIT. */
 #ifndef RR_CD32_SOUND_H
 #define RR_CD32_SOUND_H

@@ -842,6 +842,14 @@
     "Mouse released (click to take it back)": "Mouse liberato (clic per riprenderlo)",
     "Up: lift. Shut every door to clear a floor": "Su: ascensore. Chiudi tutte le porte"
   },
+  "runtime:cdtv": {
+    "2 players: game menu | pad 2: mouse port": "2 giocatori: menu del gioco | pad 2: porta mouse",
+    "Auto (last used)": "Auto (ultimo usato)",
+    "Mouse port": "Porta del mouse",
+    "Mouse port: mouse": "Porta del mouse: mouse",
+    "Mouse port: pad 2": "Porta del mouse: pad 2",
+    "Pad 2": "Pad 2"
+  },
   "runtime:coleco": {
     "On-screen keypad": "Tastierino a schermo"
   },
@@ -1024,6 +1032,7 @@
     "cdi_set_left_out": "Philips CD-i: {title}: il disco {number} di {count} non entra nel gioco ({name}): {why}",
     "cdi_set_queued": "Philips CD-i: {title}: {count} dischi, un solo gioco, che li contiene tutti. In gioco, «Cambia disco» (N) inserisce il successivo; un reset lo avvia.",
     "cdi_set_why": "Questo gioco contiene {log} dischi: cambia disco in gioco con «Cambia disco» (N); un reset avvia il disco inserito.",
+    "cdtv_roms": "ROM Commodore CDTV: Kickstart e ROM estesa (cartella, o un file con entrambe)",
     "check_updates": "Cerca aggiornamenti",
     "checking_updates": "Ricerca delle release GitHub…",
     "choose_cover": "Scegli copertina…",
@@ -2150,6 +2159,8 @@
     "options_cd32_note": "Amiga CD32 (sperimentale): dischi in CHD, CUE/BIN o ISO; un ISO non ha la musica del CD. Servono il tuo Kickstart 3.1 (40.60) e la tua ROM estesa (40.60), verificati dal loro hash, che non vengono mai forniti. Il disco è dentro il gioco.",
     "options_cdi": "Philips CD-i",
     "options_cdi_note": "Philips CD-i: dischi in CHD o CUE/BIN, in settori grezzi. Serve la tua ROM del lettore (CD-i 220 F2 o 200), verificata dal suo hash, che non viene mai fornita. Il disco è dentro il gioco. I giochi con filmati richiedono anche la tua ROM della cartuccia Digital Video (in sviluppo).",
+    "options_cdtv": "Commodore CDTV",
+    "options_cdtv_note": "Commodore CDTV (sperimentale): dischi in CHD, CUE/BIN o ISO; un ISO non ha la musica del CD. Servono il tuo Kickstart 1.3 e la tua ROM estesa (1.0), verificati dal loro hash, che non vengono mai forniti. Il disco è dentro il gioco.",
     "options_coleco": "ColecoVision",
     "options_coleco_note": "Profilo ColecoVision: cartucce da 4 a 32 KiB lette da un .col, oppure da un .bin, .rom o ZIP scelto come ColecoVision o tenuto in una cartella chiamata colecovision, con la tua BIOS (8 KiB, obbligatoria, mai fornita) scelta nella riga qui sotto; un gioco convertito contiene quella BIOS, quindi è solo per te. Due controller standard con i loro tastierini (su un gamepad, Y apre il tastierino a schermo). Non coperti: il Super Action Controller, i moduli roller e di guida, il Super Game Module, MegaCart e altre schede, l’ADAM. La cartuccia e la BIOS sono tradotte in anticipo e il codice eseguito dalla RAM viene appreso; il resto è interpretato e contato. F5 riduce lo sfarfallio degli sprite (disattivato di default); F8 salva e F9 carica uno stato rapido.",
     "options_conversion": "Conversione",
@@ -2444,6 +2455,7 @@
     "scan_note_c64": "Consigliato: Standard. I livelli più lunghi controllano solo di più, con percorsi più lunghi.",
     "scan_note_cd32": "Consigliato: Standard: un percorso con il controller, poi il disco senza toccare nulla, ognuno confrontato con una nuova esecuzione interpretata. I livelli superiori aggiungono percorsi lunghi.",
     "scan_note_cdi": "Consigliato: Standard: il disco avviato senza toccare nulla, poi un percorso col puntatore, ognuno confrontato con una nuova esecuzione interpretata. I livelli superiori aggiungono percorsi lunghi.",
+    "scan_note_cdtv": "Consigliato: Standard: un percorso con il controller, poi il disco senza toccare nulla, ognuno confrontato con una nuova esecuzione interpretata. I livelli superiori aggiungono percorsi lunghi.",
     "scan_note_coleco": "Consigliato: Standard: la demo più un percorso di gioco, ciascuno confrontato con un’esecuzione interpretata nuova. Il codice che i percorsi non raggiungono resta interpretato e contato.",
     "scan_note_cpc": "Consigliato: Standard. I livelli di scansione non sono ancora regolati per l’Amstrad CPC; il codice che i percorsi non raggiungono resta interpretato e contato.",
     "scan_note_cps1": "Consigliato: Standard: la modalità demo più un percorso di gioco con credito (Final Fight: circa un minuto e mezzo). Rapido mantiene solo il percorso di gioco; Esteso aggiunge un percorso pseudo-casuale di 18.000 fotogrammi, Approfondito due.",

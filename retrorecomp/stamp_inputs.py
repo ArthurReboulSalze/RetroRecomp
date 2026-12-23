@@ -728,7 +728,7 @@ SHARED_INPUTS = {
     ),
     # The cartridge save file the machines with a battery or a backup unit share (the format of each is in its own *_battery.c /
     # pce_backup.c / msx_sram.c). Game role.
-    ('md', 'snes', 'pce', 'pcecd', 'msx', 'msx2', 'msx2plus', 'sms', 'gg', 'megacd', 's32x', 'cdi', 'cd32', 'shares:arcade_player'): (
+    ('md', 'snes', 'pce', 'pcecd', 'msx', 'msx2', 'msx2plus', 'sms', 'gg', 'megacd', 's32x', 'cdi', 'cd32', 'cdtv', 'shares:arcade_player'): (
         'native/cart_save.c',
         'native/cart_save.h',
     ),
@@ -1063,7 +1063,7 @@ SHARED_INPUTS = {
         'retrorecomp.pce_build',
     ),
     # What the Amiga CD32 shares with the other two: vAmiga as they adapt it, the pad's bits, the reading of a ROM file and the generator of native code.
-    ('amiga', 'a1200', 'cd32'): (
+    ('amiga', 'a1200', 'cd32', 'cdtv'): (
         'native/amiga_machine/amiga_session.h',
         'retrorecomp.amiga_codegen',
         'retrorecomp.amiga_kickstart',
@@ -1074,8 +1074,33 @@ SHARED_INPUTS = {
         'retrorecomp.amiga_vamiga_session',
         'retrorecomp.m68020_lengths',
     ),
+    # What Commodore's two CD machines share: their discs, their ROMs, the machine around the board of each.
+    ('cd32', 'cdtv'): (
+        'native/amiga_cd32/CMakeLists.txt',
+        'native/amiga_cd32/cd32_code.cpp',
+        'native/amiga_cd32/cd32_code.h',
+        'native/amiga_cd32/cd32_disc.cpp',
+        'native/amiga_cd32/cd32_disc.h',
+        'native/amiga_cd32/cd32_game.cpp',
+        'native/amiga_cd32/cd32_host.h',
+        'native/amiga_cd32/cd32_machine.cpp',
+        'native/amiga_cd32/cd32_machine.h',
+        'native/amiga_cd32/cd32_reference.cpp',
+        'native/amiga_cd32/cd32_sound.cpp',
+        'native/amiga_cd32/cd32_sound.h',
+        'native/amiga_cd32/cd32_view.h',
+        'native/amiga_cd32/cd_board.h',
+        'native/hostkit/adapters/rrhk_amiga_cd.inc',
+        'native/hostkit/adapters/rrhk_amiga_keys.h',
+        'retrorecomp.amiga_cd32',
+        'retrorecomp.amiga_cd32_build',
+        'retrorecomp.amiga_cd32_conversion',
+        'retrorecomp.amiga_cd32_disc',
+        'retrorecomp.amiga_cd32_rom',
+        'retrorecomp.amiga_cd32_vamiga',
+    ),
     # The CUE and ISO reader of the PlayStation, which the PC Engine CD, the CD images of adventure games and the CD-i use too.
-    ('psx', 'pcecd', 'scummvm', 'cdi', 'megacd', 'saturn', 'cd32'): (
+    ('psx', 'pcecd', 'scummvm', 'cdi', 'megacd', 'saturn', 'cd32', 'cdtv'): (
         'retrorecomp.pcecd_build',
         'retrorecomp.cd_chd',
         'retrorecomp.chd_native',
@@ -1087,7 +1112,7 @@ SHARED_INPUTS = {
         'retrorecomp.disc_zip',
     ),
     # The damaged copies of a quick state (« RR16ST1 ») a conversion shows its game. Game role.
-    ('psx', 'cd32'): (
+    ('psx', 'cd32', 'cdtv'): (
         'retrorecomp.console16_states',
     ),
     ('psx', 'pcecd'): (
@@ -1420,10 +1445,10 @@ SHARED_INPUTS = {
     ('cpc', 'zxs', 'msx', 'msx2', 'msx2plus', 'sg1000', 'coleco'): (
         'retrorecomp.state_envelope',
     ),
-    # The walk of observed RAM code (the Amiga 500 and 1200, the Amiga CD32, the Atari ST), game role; player 1's gamepad as the joystick or the mouse
+    # The walk of observed RAM code (the Amiga 500 and 1200, the Amiga CD32, the CDTV, the Atari ST), game role; player 1's gamepad as the joystick or the mouse
     # (« Acts as »), included by their adapters, host role (in HOST_NATIVE above). The second is here and not a stamp group: a group
     # is named by the machines' profiles, and a profile is a game input.
-    ('amiga', 'a1200', 'atarist', 'cd32'): (
+    ('amiga', 'a1200', 'atarist', 'cd32', 'cdtv'): (
         'native/hostkit/adapters/rrhk_pad_mouse.inc',
         'retrorecomp.m68k_record_walk',
     ),

@@ -1,4 +1,5 @@
-/* What Commodore's CD machine puts beside an Amiga: the disc in the drive, and the board that reads it. The CD32's is Akiko (akiko.h). The machine around it (cd32_machine.h) knows only this file. A program links
+/* What Commodore's CD machines put beside an Amiga: the disc in the drive, and the board that reads it. The CD32's is Akiko (akiko.h), the
+ * CDTV's a DMAC, a 6525 and a CR-511-B (native/amiga_cdtv). The machine around it (cd32_machine.h) knows only this file. A program links
  * the board of one console, `model`. Original Retro-Recomp code, MIT. */
 #ifndef RR_CD_BOARD_H
 #define RR_CD_BOARD_H
@@ -41,7 +42,7 @@ public:
 };
 
 /* How many sectors go by, at `rate` a second, while the head travels over `distance` of them: CopperScreen's table (licenses/copperscreen.md),
- * from the times of a real CD32's drive. */
+ * from the times of a real CD32's drive. No time of the CDTV's drive was found: it is given the same. */
 inline int travel(int distance, int rate) {
     struct Leg { int from, to, ms, to_ms; };
     constexpr Leg LEGS[] = {{100, 500, 67, 240}, {500, 1000, 240, 354}, {1000, 10000, 354, 566}, {10000, 100000, 566, 1010}, {100000, 200000, 1010, 1352}};
@@ -84,14 +85,14 @@ public:
 
 struct Model {
     const char *name;
-    bool cd32;                                                  /* an Amiga 1200's chips under the console */
+    bool cd32;                                                  /* an Amiga 1200's chips under the console; false: an Amiga 500's */
     size_t rom_bytes;                                           /* of each of its two ROMs */
     uint32_t extended;                                          /* where the second one is */
     size_t saves_bytes;
     std::vector<std::pair<uint32_t, uint32_t>> claims;          /* the addresses that are the board's: first, end; whole banks of 32 KiB */
     std::unique_ptr<Board> (*board)(int64_t clock_hz, int64_t line_clocks, Memory memory);
 };
-extern const Model model;                                       /* cd32_board.cpp */
+extern const Model model;                                       /* cd32_board.cpp or native/amiga_cdtv/cdtv_board.cpp */
 
 }
 #endif

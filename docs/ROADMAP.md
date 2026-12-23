@@ -250,7 +250,8 @@ The Multi 32 was taken off the list on 3 December 2026: another processor (V70),
 Maybe later, in multiplayer: each player would see their own screen on their own PC, as on the cabinet.
 The Commodore 64 joined the list on 3 December 2026, after players asked for it. Its experimental profile joined the registry on 13 December 2026
 (developer-only until then): disks of the 1541 drive and single programs with the player's own ROMs ([COMMODORE_64.md](COMMODORE_64.md)); it is supported from 16 December 2026, on the owner's play test.
-The Amiga CD32 ([AMIGA_CD32.md](AMIGA_CD32.md)) joined the registry in December 2026 as an experimental machine: its discs convert with the player's own ROMs.
+The Amiga CD32 ([AMIGA_CD32.md](AMIGA_CD32.md)) and the Commodore CDTV ([AMIGA_CDTV.md](AMIGA_CDTV.md)) joined the registry in December 2026 as experimental
+machines: their discs convert with the player's own ROMs.
 
 Work on the Sega Saturn started in December 2026, on a native route. A first game runs in our own tests. The
 Saturn is not in 1.15.0 nor in any installation, and no date is promised.

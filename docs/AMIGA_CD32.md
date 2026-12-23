@@ -35,7 +35,7 @@ A disc that passes 1 but not the others is refused with that reason. Six CD32 di
 | Worms (Europe) | data, 7 audio | the CD32's, 1993 |
 
 **A CDTV title** passes the three tests too, and CD32 games hold the CDTV's trademark file. A file named `CDTV.TM` in the root directory tells
-it: such a disc is the Commodore CDTV's, which has no machine here, and a CD32's only when the player chooses that console for it. The identity keeps which
+it: such a disc is the [Commodore CDTV](AMIGA_CDTV.md)'s, and a CD32's only when the player chooses that console for it. The identity keeps which
 trademark file was found (`trademark`) and which machine the disc was made for (`made_for`).
 
 A game's identity is the digest of the disc's tracks: a CHD and the CUE and BIN set it was made from are one game. A 2,048-byte dump

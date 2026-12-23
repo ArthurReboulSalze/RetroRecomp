@@ -842,6 +842,14 @@
     "Mouse released (click to take it back)": "Souris libérée (clic pour la reprendre)",
     "Up: lift. Shut every door to clear a floor": "Haut : ascenseur. Ferme toutes les portes"
   },
+  "runtime:cdtv": {
+    "2 players: game menu | pad 2: mouse port": "2 joueurs : menu du jeu | manette 2 : port souris",
+    "Auto (last used)": "Auto (dernier utilisé)",
+    "Mouse port": "Port souris",
+    "Mouse port: mouse": "Port souris : souris",
+    "Mouse port: pad 2": "Port souris : manette 2",
+    "Pad 2": "Manette 2"
+  },
   "runtime:coleco": {
     "On-screen keypad": "Pavé à l'écran"
   },

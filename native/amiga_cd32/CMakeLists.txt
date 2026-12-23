@@ -1,9 +1,9 @@
 cmake_minimum_required(VERSION 3.20)
 project(RetroRecompAmigaCD32 LANGUAGES C CXX)
 
-# The Amiga CD32 (docs/AMIGA_CD32.md): the board (Akiko) and the machine around it (MIT, ours) on vAmiga's Core (MPL-2.0), adapted at
+# The Amiga CD32 and the CDTV (docs/AMIGA_CD32.md, docs/AMIGA_CDTV.md): the board (Akiko, or native/amiga_cdtv) and the machine around it (MIT, ours) on vAmiga's Core (MPL-2.0), adapted at
 # build time by retrorecomp/amiga_cd32_vamiga.py: the reference run, and one game for a conversion (retrorecomp/amiga_cd32_build.py).
-#   RR_CD_MACHINE     cd32: the board the machine is linked with (cd_board.h)
+#   RR_CD_MACHINE     cd32, or cdtv: the board the machine is linked with (cd_board.h)
 #   RR_VAMIGA_CORE    the adapted Core folder (required)
 #   RR_DISC_DECODER   the folder with the disc pack's decoders (required: retrorecomp/disc_pack.py, stage_decoder)
 #   RR_CD32_GENERATED the native code of one game (retrorecomp/amiga_codegen.py): a run that can use it
@@ -14,11 +14,13 @@ option(RR_CD32_STATIC "Link the reference run statically (to run it on another L
 if(NOT RR_VAMIGA_CORE OR NOT EXISTS "${RR_VAMIGA_CORE}/CMakeLists.txt")
     message(FATAL_ERROR "RR_VAMIGA_CORE must name the adapted vAmiga Core folder")
 endif()
-set(RR_CD_MACHINE "cd32" CACHE STRING "The console: cd32")
+set(RR_CD_MACHINE "cd32" CACHE STRING "The console: cd32 or cdtv")
 if(RR_CD_MACHINE STREQUAL "cd32")
     set(RR_CD_BOARD cd32_board.cpp akiko.cpp)
+elseif(RR_CD_MACHINE STREQUAL "cdtv")
+    set(RR_CD_BOARD ../amiga_cdtv/cdtv_board.cpp ../amiga_cdtv/cr511.cpp)
 else()
-    message(FATAL_ERROR "RR_CD_MACHINE must be cd32")
+    message(FATAL_ERROR "RR_CD_MACHINE must be cd32 or cdtv")
 endif()
 set(RR_CD32_GENERATED "" CACHE PATH "The generated native code of one game (steps/*, step_semantics.h), or nothing")
 set(RR_DISC_DECODER "" CACHE PATH "Folder with zstddeclib.c, zstd.h, zstd_errors.h and dr_flac.h")

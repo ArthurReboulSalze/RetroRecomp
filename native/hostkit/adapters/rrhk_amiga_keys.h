@@ -1,5 +1,5 @@
-/* The Amiga's keyboard for a host kit adapter: the raw code of each PC key, and the keys as they are drawn. The CD32's
- * (rrhk_amiga_cd.inc) reads it; rrhk_amiga.inc still holds the same two tables, until its next change of its own: taking them out
+/* The Amiga's keyboard for a host kit adapter: the raw code of each PC key, and the keys as they are drawn. The CD32's and the CDTV's
+ * (rrhk_amiga_cd.inc) read it; rrhk_amiga.inc still holds the same two tables, until its next change of its own: taking them out
  * alone would mark every Amiga game already converted as out of date (tests/test_amiga_cd32_pad.py compares them). Original Retro-Recomp code, MIT. */
 #ifndef RRHK_AMIGA_KEYS_H
 #define RRHK_AMIGA_KEYS_H

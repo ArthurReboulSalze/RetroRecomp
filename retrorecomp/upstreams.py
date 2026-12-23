@@ -472,6 +472,7 @@ MACHINE_UPSTREAMS: dict[str, tuple[Upstream, ...]] = {
     'amiga': (VAMIGA,),
     'a1200': (VAMIGA,),          # the same vAmiga and Moira, run with the A1200 model
     'cd32': (VAMIGA, COPPERSCREEN),           # the Amiga CD32: the A1200 model, with the drive and Akiko of native/amiga_cd32
+    'cdtv': (VAMIGA, COPPERSCREEN),           # the Commodore CDTV: the Amiga 500 model, with the board of native/amiga_cdtv (its head takes the CD32's times)
     # The Atari ST runs on Hatari; the decoder of m68k-recomp-core will structure its guarded native steps (the bodies are Hatari's
     # own handlers), under Matthew Stan's permission of 6 November 2026 to combine it with GPL code in Retro-Recomp's exports.
     'atarist': (HATARI, EMUTOS, SEGAGENESISRECOMP, M68K_RECOMP_CORE),

@@ -184,7 +184,7 @@ class ManifestTests(unittest.TestCase):
         self.assertEqual(owners('retrorecomp.gun16_runtime'), {'md', 'snes', 's32x', 'megacd'})
         self.assertEqual(owners('native/gun16.c'), {'md', 'snes', 's32x', 'megacd'})
         self.assertEqual(sorted(stamp_inputs.sharing('conversion_gates')),
-                         sorted(('sms', 'gg', 'gb', 'gbc', 'nes', 'md', 'snes', 'ng', 'x68', 'cps1', 'cps2', 'pce', 'pcecd', 'gba', 'amiga', 'a1200', 'atarist', 'n64', 'psx', 'msx', 'msx2', 'msx2plus', 'sg1000', 'zxs', 'coleco', 'cpc', 'konami', 'sys16', 'sys18', 'sys32', 'megacd', 's32x', 'cdi', 'cd32', 'xboard', 'yboard', 'sys24', 'gx400', 'saturn', 'c64', 'mitchell')))  # the NES joined in 1.6.6, the CPS-2 and the PC Engine in 1.6.9, the Amiga in 1.7, the Atari ST in 1.7.1, the Nintendo 64 after, the MSX and MSX2 with their stage 8
+                         sorted(('sms', 'gg', 'gb', 'gbc', 'nes', 'md', 'snes', 'ng', 'x68', 'cps1', 'cps2', 'pce', 'pcecd', 'gba', 'amiga', 'a1200', 'atarist', 'n64', 'psx', 'msx', 'msx2', 'msx2plus', 'sg1000', 'zxs', 'coleco', 'cpc', 'konami', 'sys16', 'sys18', 'sys32', 'megacd', 's32x', 'cdi', 'cd32', 'cdtv', 'xboard', 'yboard', 'sys24', 'gx400', 'saturn', 'c64', 'mitchell')))  # the NES joined in 1.6.6, the CPS-2 and the PC Engine in 1.6.9, the Amiga in 1.7, the Atari ST in 1.7.1, the Nintendo 64 after, the MSX and MSX2 with their stage 8
         self.assertEqual(stamp_inputs.sharing('guns16')[:2], ('md', 'snes'))
         self.assertEqual(stamp_inputs.RR16_FAMILY[:4], ('md', 'snes', 'ng', 'cps1'))
         self.assertEqual(stamp_inputs.HOST_KIT_FAMILY[:8], ('sms', 'gg', 'gb', 'nes', 'md', 'snes', 'ng', 'cps1'))

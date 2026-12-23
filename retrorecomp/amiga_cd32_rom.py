@@ -1,4 +1,5 @@
-"""The two ROMs of the player's Amiga CD32, the Kickstart 3.1 (40.60) and the extended ROM (40.60), 512 KiB each (MIT).
+"""The two ROMs of the player's Amiga CD32, the Kickstart 3.1 (40.60) and the extended ROM (40.60), 512 KiB each, or those of a CDTV, the
+Kickstart 1.3 (34.5) and the extended ROM 1.0, 256 KiB each (MIT).
 
 They are the player's own files, read in place, checked and never copied, stored or shared. One is recognised by the SHA-1 of its plain
 image, never by its name; what `amiga_kickstart.normalise` undoes is undone here too (a byte-swapped dump, an Amiga Forever file with
@@ -22,7 +23,18 @@ KNOWN = {
     '3525be8887f79b5929e017b42380a79edfee542d': KICKSTART,
     '5bef3d628ce59cc02a66e6e4ae0da48f60e78f7f': EXTENDED,
 }
-NAMES = {'cd32': ('Amiga CD32', {KICKSTART: 'the Kickstart 3.1 (40.60)', EXTENDED: 'the extended ROM (40.60)'})}
+CDTV_SIZE = 256 * 1024
+# The extended ROMs 2.x of the CDTV are left out: none has been tried, and the 2.30 is the A570's, which wants a floppy drive.
+CDTV_KNOWN = {
+    '891e9a547772fe0c6c19b610baf8bc4ea7fcb785': KICKSTART,
+    '7ba40ffa17e500ed9fed041f3424bd81d9c907be': EXTENDED,
+}
+NAMES = {'cd32': ('Amiga CD32', {KICKSTART: 'the Kickstart 3.1 (40.60)', EXTENDED: 'the extended ROM (40.60)'}),
+         'cdtv': ('Commodore CDTV', {KICKSTART: 'the Kickstart 1.3 (34.5)', EXTENDED: 'the extended ROM 1.0'})}
+
+
+def _known(system: str) -> tuple[int, dict[str, str]]:
+    return (CDTV_SIZE, CDTV_KNOWN) if system == 'cdtv' else (SIZE, KNOWN)
 
 
 class RomsMissing(ValueError):
@@ -42,7 +54,7 @@ class Roms:
 
 def images(data: bytes, key: bytes | None = None, system: str = 'cd32') -> dict[str, bytes]:
     """The console's images a file holds (`KICKSTART` or `EXTENDED` -> its plain bytes): both, one or none."""
-    data, size = bytes(data), SIZE
+    data, (size, known) = bytes(data), _known(system)
     if data.startswith(CLOANTO_TAG) and len(data) == 2 * size + len(CLOANTO_TAG):
         if not key:
             return {}
@@ -54,7 +66,7 @@ def images(data: bytes, key: bytes | None = None, system: str = 'cd32') -> dict[
             image, _ = amiga_kickstart.normalise(part, key)
         except KickstartError:
             continue
-        role = KNOWN.get(hashlib.sha1(image).hexdigest())
+        role = known.get(hashlib.sha1(image).hexdigest())
         if role:
             found[role] = image
     return found
@@ -63,7 +75,8 @@ def images(data: bytes, key: bytes | None = None, system: str = 'cd32') -> dict[
 def find(paths, system: str = 'cd32') -> Roms:
     """The two ROMs among `paths` (files, or folders whose files are looked at, not their subfolders). Raises `RomsMissing`."""
     found: dict[str, bytes] = {}
-    sizes = {count + tag for count in (SIZE, 2 * SIZE) for tag in (0, len(CLOANTO_TAG))}
+    size = _known(system)[0]
+    sizes = {count + tag for count in (size, 2 * size) for tag in (0, len(CLOANTO_TAG))}
     for path in map(Path, paths):
         try:
             files = sorted(p for p in path.iterdir() if p.is_file()) if path.is_dir() else [path]

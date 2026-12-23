@@ -1,4 +1,4 @@
-"""Amiga CD32 input: the player's disc, read in place and never changed (Retro-Recomp's own code, MIT).
+"""Amiga CD32 and CDTV input: the player's disc, read in place and never changed (Retro-Recomp's own code, MIT).
 
 The game's identity (`Cd32Input.sha256`) is the digest of the disc's tracks (`psx_disc.Disc.digest`, the common reader's): a CHD and the
 CUE and BIN set it was made from are the same game. A dump of 2,048-byte sectors has another digest than a raw dump of the same disc:
@@ -16,7 +16,7 @@ from .core import ConversionError
 
 def recognise(path: Path, system: str = 'cd32', chosen: bool = False):
     """None: not a disc of this machine (left to the others). True: one. A string: a Commodore disc that is not taken (why). `chosen`: the player
-    named the machine; a CD32 also plays CDTV titles, so it then takes them."""
+    named the machine; a CD32 also plays CDTV titles, so it then takes them. The CDTV never takes a CD32 game."""
     path = Path(path)
     if path.suffix.lower() not in amiga_cd32_disc.EXTENSIONS:
         return None

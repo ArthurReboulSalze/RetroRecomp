@@ -141,6 +141,10 @@ The **Amiga CD32** profile (`cd32`, experimental, from 22 December 2026) recogni
 and its trademark file, at the identification order 72. It exports to `Games/Amiga CD32`; its quick states are the 16-bit family's, machine number 19. Its CPU is the `m68ec020` (main); its path section is `m68k/cd32`
 (sources `disc`, `kickstart` and `extended`), path order 40. The profile is `retrorecomp/systems/amiga_cd32.py`; see [Amiga CD32](AMIGA_CD32.md).
 
+The **Commodore CDTV** profile (`cdtv`, experimental, from 23 December 2026) recognises the same containers when the disc's root holds
+`CDTV.TM`, at the identification order 73. It exports to `Games/Commodore CDTV`; its quick states have the number 19. Its CPU is the `m68000` (main); its path section is `m68k/cdtv`, path order 40.
+The profile is `retrorecomp/systems/amiga_cdtv.py`; see [Commodore CDTV](AMIGA_CDTV.md).
+
 The **Commodore 64** profile (`c64`, supported from 16 December 2026) identifies a `.d64` or `.g64` disk image, a `.prg` or `.t64` program (checked: not an Atari ST program, a tape with a program), a ZIP that holds
 only such images (asked before the arcade sets, at the identification order 36) and an M3U that lists them, and exports to `Games/Commodore 64`. Its game runs on VirtualC64's core with the
 player's own ROMs, given as the four path options `c64_kernal`, `c64_basic`, `c64_chars` and `c64_drive` (recognised by their SHA-1, none shipped; the request identity holds their SHA-256, never a path). Its CPU

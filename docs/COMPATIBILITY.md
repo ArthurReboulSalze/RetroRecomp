@@ -357,6 +357,8 @@ The **Amiga CD32** (`cd32`) is experimental ([page](AMIGA_CD32.md)): a CHD, a CU
 and extended ROM. Twelve discs were converted and equal the same machine fully interpreted on their routes; hardware fidelity, whole games and physical latency
 are not established. WHDLoad installs of CD32 games convert for the Amiga 1200.
 
+The **Commodore CDTV** (`cdtv`) is experimental too ([page](AMIGA_CDTV.md)): the same containers, with the player's own Kickstart 1.3 and extended ROM 1.0.
+
 The **Commodore 64** profile (`c64`) is supported (16 December 2026): it reads the disks of the 1541 drive (`.d64`, `.g64`, alone, in a ZIP
 or an M3U, or as the numbered files of a folder) and the single programs `.prg` and `.t64` (put on a one-disk D64), and runs them on VirtualC64's core with the player's own four ROMs (KERNAL, BASIC, characters, 1541 drive), never shipped ([page](COMMODORE_64.md)).
 The 6510 and the drive's own 6502 run on generated code, counted native only where a route taught it, each apart in every report. Not converted: tapes, cartridges, a second drive, the SID 8580
