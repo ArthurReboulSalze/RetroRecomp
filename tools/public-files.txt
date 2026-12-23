@@ -1987,6 +1987,7 @@ retrorecomp/time_estimates.py
 retrorecomp/timings.py
 retrorecomp/tls_roots.py
 retrorecomp/toolchain.py
+retrorecomp/transfers.py
 retrorecomp/ui_bridge.py
 retrorecomp/ui_bridge_copies.py
 retrorecomp/ui_bridge_earlier.py
@@ -2583,6 +2584,7 @@ tests/test_timings.py
 tests/test_tls_roots.py
 tests/test_tms9918_sprites.py
 tests/test_toolchain.py
+tests/test_transfers.py
 tests/test_ui_bridge.py
 tests/test_updater.py
 tests/test_updater_base.py

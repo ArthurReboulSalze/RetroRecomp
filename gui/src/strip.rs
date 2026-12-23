@@ -1,7 +1,9 @@
-//! The toolbar's download strip (Arthur, 16 December 2026): every download that runs in the background (the paths database,
-//! the build tools, the software update) shows here, in the free room of the toolbar row between its two groups of buttons,
-//! never as a card over the window: a line of text, a slim bar under it (moving to and fro while the size is unknown) and a
-//! small × that cancels it. The window stays in the player's hands meanwhile; two at once show the first and « +1 ». It always
+//! The toolbar's strip (Arthur, 16 December 2026; every transfer since 18 December): whatever goes over the network, sent or
+//! downloaded (retrorecomp/transfers.py says which), shows here, in the free room of the toolbar row between its two groups of
+//! buttons, never as a card over the window: a line of text, a slim bar under it (it fills, or stripes go along it while the
+//! size is unknown) and a small × when it can be cancelled. The window stays in the player's hands meanwhile. Several at once: one
+//! bar, the total, with the words of the first and « +1 ». One too short to be seen stays long enough to be read as a movement: the
+//! bar's matter alone, the work never waits for it. It always
 //! shows while a job runs, at the least window width too (Arthur, 16 December 2026): its words are shortened with an ellipsis when a
 //! long language needs it, never its bar, its figures or its ×.
 
@@ -9,31 +11,55 @@ use crate::app::Ui;
 use crate::gfx::Rect;
 use crate::paint::Paint;
 use crate::text::Style;
+use std::collections::HashMap;
+use std::time::{Duration, Instant};
+
+/// A line stays at least so long, and a bar takes at least so long to fill.
+pub const STAY: Duration = Duration::from_millis(1200);
+pub const FILL: Duration = Duration::from_millis(700);
 
 /// Its gap from each group, and its widest.
 pub const APART: f32 = 22.0;
 pub const WIDEST: f32 = 520.0;
 
 /// One download: whose it is, its words, its figures (« 12 / 40 MB », or nothing), how far it is (None: not known), and
-/// whether its × can stop it.
-#[derive(Clone, Debug, PartialEq)]
+/// whether its × can stop it. `bytes`: what came and the whole, for the total of several (0, 0: not told in bytes).
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Item {
     pub tag: &'static str,
     pub text: String,
     pub detail: String,
     pub share: Option<f32>,
     pub cancel: bool,
+    pub bytes: (f64, f64),
 }
 
-/// The downloads' tags: the paths database, the build tools, the software update.
+/// The tags of what tells its own steps: the paths database (and the paths of the games in hand), the build tools, the software
+/// update. The others are the kinds of the converter's `transfer` events (Ui::transfer_told).
 pub const BASE: &str = "base";
 pub const TOOLS: &str = "tools";
 pub const UPDATE: &str = "update";
+pub const PATHS: &str = "paths";
 
 /// The downloads under way, the first shown.
 #[derive(Clone, Debug, Default)]
 pub struct Strip {
     pub items: Vec<Item>,
+    since: HashMap<&'static str, Instant>,
+    /// Over before they could be read: they stay until this moment.
+    leaving: Vec<(Item, Instant)>,
+    /// When the strip last had nothing to show, then had.
+    began: Option<Instant>,
+    /// The bytes of those over while others go on: the total never steps back.
+    past: (f64, f64),
+}
+
+/// The bar of everything under way: how far (None: no size known), and its figures when they are not the line's own.
+#[derive(Debug, PartialEq)]
+pub struct Whole {
+    pub share: Option<f32>,
+    pub bytes: Option<(f64, f64)>,
+    pub count: usize,
 }
 
 impl Strip {
@@ -41,28 +67,109 @@ impl Strip {
     pub fn set(&mut self, item: Item) {
         match self.items.iter_mut().find(|known| known.tag == item.tag) {
             Some(known) => *known = item,
-            None => self.items.push(item),
+            None => {
+                let now = Instant::now();
+                if self.items.is_empty() && self.leaving.is_empty() {
+                    self.began = Some(now);
+                }
+                // the same kind again before its line went: the same line goes on
+                match self.leaving.iter().position(|(gone, _)| gone.tag == item.tag) {
+                    Some(at) => drop(self.leaving.remove(at)),
+                    None => drop(self.since.insert(item.tag, now)),
+                }
+                self.items.push(item);
+            }
         }
     }
 
+    /// This one is over: its line stays the time to be read.
     pub fn remove(&mut self, tag: &str) {
+        let Some(at) = self.items.iter().position(|item| item.tag == tag) else { return };
+        let item = self.items.remove(at);
+        if self.items.is_empty() {
+            self.past = (0.0, 0.0);
+        } else {
+            self.past = (self.past.0 + item.bytes.0, self.past.1 + item.bytes.1);
+        }
+        if let Some(until) = self.since.get(item.tag).map(|since| *since + STAY).filter(|until| *until > Instant::now()) {
+            self.leaving.push((Item { cancel: false, ..item }, until));
+        }
+    }
+
+    /// Cancelled by its ×: gone at once.
+    pub fn cancelled(&mut self, tag: &str) {
         self.items.retain(|item| item.tag != tag);
+        self.past = (0.0, 0.0);
+    }
+
+    /// The lines that stayed long enough go. Whether one did: the window draws again.
+    pub fn tick(&mut self, now: Instant) -> bool {
+        let count = self.leaving.len();
+        self.leaving.retain(|(_, until)| *until > now);
+        count != self.leaving.len()
     }
 
     pub fn has(&self, tag: &str) -> bool {
         self.items.iter().any(|item| item.tag == tag)
     }
 
-    /// The line shown: the first that its × can stop, else the first (review of 16 December 2026: the build tools, which
-    /// have none, never hide the × of a download that has one; each × reached in turn).
-    pub fn shown(&self) -> Option<&Item> {
-        self.items.iter().find(|item| item.cancel).or(self.items.first())
+    fn all(&self) -> impl Iterator<Item = &Item> {
+        self.items.iter().chain(self.leaving.iter().map(|(item, _)| item))
     }
 
-    /// A bar without a size moves: the window draws again this often while one shows.
-    pub fn moving(&self) -> bool {
-        self.shown().is_some_and(|item| item.share.is_none())
+    /// The line shown: the first that its × can stop, else the first whose size is known, else the first (review of 16 December
+    /// 2026: the build tools, which have none, never hide the × of a download that has one; each × reached in turn).
+    pub fn shown(&self) -> Option<&Item> {
+        self.all().find(|item| item.cancel).or(self.all().find(|item| item.share.is_some())).or(self.all().next())
     }
+
+    /// The bar and the figures of all of them together: the bytes added up, or the mean when some count something else. One
+    /// without a size counts for nothing while another has one.
+    pub fn whole(&self) -> Whole {
+        let count = self.all().count();
+        if count < 2 && self.past.1 <= 0.0 {
+            return Whole { share: self.shown().and_then(|item| item.share), bytes: None, count };
+        }
+        let known: Vec<&Item> = self.all().filter(|item| item.share.is_some()).collect();
+        if known.is_empty() {
+            return Whole { share: None, bytes: None, count };
+        }
+        if known.iter().all(|item| item.bytes.1 > 0.0) {
+            // those that stay to be read are in `past` already, unless nothing else goes on
+            let live = self.items.iter().filter(|item| item.share.is_some());
+            let (done, total) = live.fold(self.past, |sum, item| (sum.0 + item.bytes.0, sum.1 + item.bytes.1));
+            if total > 0.0 {
+                return Whole { share: Some((done / total).clamp(0.0, 1.0) as f32), bytes: Some((done, total)), count };
+            }
+        }
+        let mean = known.iter().filter_map(|item| item.share).sum::<f32>() / known.len() as f32;
+        Whole { share: Some(mean), bytes: None, count }
+    }
+
+    /// For the pictures: the bar as it is once filled.
+    #[cfg(test)]
+    pub fn settled(&mut self) {
+        self.began = None;
+    }
+
+    /// How far the bar is drawn: never faster than FILL for a whole bar.
+    pub fn drawn(&self, share: f32) -> f32 {
+        self.began.map_or(share, |began| share.min(began.elapsed().as_secs_f32() / FILL.as_secs_f32()))
+    }
+
+    /// The window draws again often: stripes go along, the bar still fills, or a line waits to go.
+    pub fn moving(&self) -> bool {
+        !self.leaving.is_empty()
+            || self.shown().is_some() && (self.whole().share.is_none() || self.began.is_some_and(|began| began.elapsed() < FILL + Duration::from_millis(80)))
+    }
+}
+
+/// A line counted in games: « 3 / 40 », or nothing known.
+fn counted(done: f64, total: f64) -> Item {
+    if total <= 0.0 {
+        return Item::default();
+    }
+    Item { detail: format!("{done:.0} / {total:.0}"), share: Some((done / total).clamp(0.0, 1.0) as f32), ..Item::default() }
 }
 
 /// « 12,3 / 40,0 MB »: what came and the whole, one decimal each, the unit of the whole once.
@@ -121,9 +228,16 @@ pub fn cancel_box(s: crate::paint::Scale, rect: Rect) -> Rect {
 
 pub fn paint(ui: &Ui, rect: Rect, p: &mut Paint, hover: bool) {
     let Some(item) = ui.strip.shown() else { return };
+    let whole = ui.strip.whole();
+    let item = &match (whole.count, whole.bytes, whole.share) {
+        (0 | 1, None, _) | (_, None, None) => item.clone(),
+        // several: the figures of the bar, which is their total
+        (_, Some((done, total)), _) => Item { detail: figures(&ui.strings, &ui.language, done, total), ..item.clone() },
+        (_, None, Some(share)) => Item { detail: format!("{} %", (share * 100.0) as i64), ..item.clone() },
+    };
     let pal = p.pal;
     let cancel = cancel_box(p.s, rect);
-    let more = ui.strip.items.len().saturating_sub(1);
+    let more = whole.count.saturating_sub(1);
     let line = fit(p, rect, item, more);
     // « +1 » left of the ×, when another waits
     if let Some(pill) = line.pill {
@@ -146,18 +260,24 @@ pub fn paint(ui: &Ui, rect: Rect, p: &mut Paint, hover: bool) {
     let bar_h = p.px(3.0).max(2);
     let bar = Rect::new(rect.x, (text_y + line_h + p.px(5.0)).min(rect.bottom() - bar_h - p.px(2.0)), room, bar_h);
     p.c.round_rect(bar, bar_h / 2, pal.subtle_border);
-    let (from, to) = match item.share {
-        Some(share) => (0.0, share.clamp(0.0, 1.0)),
-        None => {
-            // a third of the bar going to and fro, two seconds a way
-            let t = ui.clock.elapsed().as_secs_f32() / 2.0;
-            let at = 1.0 - ((t % 2.0) - 1.0).abs();
-            (at * 0.7, at * 0.7 + 0.3)
+    if let Some(share) = whole.share {
+        let share = ui.strip.drawn(share.clamp(0.0, 1.0));
+        if share > 0.0 {
+            p.c.round_rect(Rect::new(bar.x, bar.y, ((bar.w as f32 * share).round() as i32).max(bar_h), bar_h), bar_h / 2, pal.gold);
         }
-    };
-    let fill = Rect::new(bar.x + (bar.w as f32 * from) as i32, bar.y, ((bar.w as f32 * (to - from)).round() as i32).max(if to > from { bar_h } else { 0 }), bar_h);
-    if fill.w > 0 {
-        p.c.round_rect(fill, bar_h / 2, pal.gold);
+    } else {
+        // no size known: slanted stripes along the whole bar, one step a second and a half
+        let (stripe, step) = (p.px(14.0), p.px(24.0));
+        let at = (ui.clock.elapsed().as_secs_f32() / 0.75 * step as f32) as i32 % step;
+        p.c.clipped(bar, |c| {
+            for row in 0..bar_h {
+                let mut x = bar.x - 2 * step + at + (bar_h - row);
+                while x < bar.right() {
+                    c.fill(Rect::new(x, bar.y + row, stripe, 1), pal.gold);
+                    x += step;
+                }
+            }
+        });
     }
     // the ×
     if !item.cancel {
@@ -190,6 +310,14 @@ impl Ui {
     /// nothing (the Update button shows its line at once). After its × the steps still told show nothing until it ends.
     pub(crate) fn base_progress(&mut self, event: &crate::json::Json) {
         let stage = event.get("stage").opt_str().map(str::to_string);
+        // the paths of the games in hand, asked by groups: the base's words, counted in games
+        if let Some("fetch" | "fetch_more") = stage.as_deref() {
+            let figures = event.get("figures");
+            let (done, total) = (figures.get("done").num(), figures.get("total").num());
+            self.strip.set(Item { tag: PATHS, text: self.tr("base_progress_download"), ..counted(done, total) });
+        } else {
+            self.strip.remove(PATHS);
+        }
         let step = match stage.as_deref() {
             Some("base_ask") => "base_progress_check",
             Some("base_plan" | "base_delta" | "base_full" | "base_follow") => "base_progress_download",
@@ -213,7 +341,8 @@ impl Ui {
             _ => None,
         };
         let detail = if step == "base_progress_download" && total > 0.0 { figures(&self.strings, &self.language, done, total) } else { String::new() };
-        self.strip.set(Item { tag: BASE, text: self.tr(step), detail, share, cancel: true });
+        let bytes = if step == "base_progress_download" { (done, total) } else { (0.0, 0.0) };
+        self.strip.set(Item { tag: BASE, text: self.tr(step), detail, share, cancel: true, bytes });
     }
 
     /// A software update's download starts: its line at once, and no « Restart » left waiting for the one it replaces (the
@@ -237,7 +366,36 @@ impl Ui {
         let text = self.strings.f("downloading_update", &[("version", crate::i18n::Arg::S(version))]);
         let (share, detail) = if total > 0.0 { (Some((done / total).clamp(0.0, 1.0) as f32), figures(&self.strings, &self.language, done, total)) }
                               else { (Some(0.0), String::new()) };
-        self.strip.set(Item { tag: UPDATE, text, detail, share, cancel: true });
+        self.strip.set(Item { tag: UPDATE, text, detail, share, cancel: true, bytes: (done, total) });
+    }
+
+    /// The converter's `transfer` events: every other sending and download, one line for each kind. The build tools' line
+    /// already tells the sources and the files its own steps fetch.
+    pub(crate) fn transfer_told(&mut self, event: &crate::json::Json) {
+        let (done, total) = (event.get("done").num(), event.get("total").num());
+        let (tag, text) = match event.get("kind").str() {
+            "covers" => ("covers", self.tr("cover")),
+            "details" => ("details", self.tr("card_searching")),
+            "sources" => ("sources", self.tr("deps_step_engine")),
+            "file" => ("file", self.strings.f("tools_step_download", &[("name", crate::i18n::Arg::S(event.get("name").str().to_string()))])),
+            "sending" => ("sending", self.tr("sending_discoveries")),
+            "report" => ("report", self.tr("report_send")),
+            _ => return,
+        };
+        let on = event.get("on").bool();
+        if !matches!(tag, "sources" | "file") || !self.strip.has(TOOLS) {
+            let item = if tag == "file" && total > 0.0 {
+                // under a tenth of a megabyte the figures would say 0.0
+                let detail = if total >= 104_858.0 { figures(&self.strings, &self.language, done, total) } else { String::new() };
+                Item { detail, share: Some((done / total).clamp(0.0, 1.0) as f32), bytes: (done, total), ..Item::default() }
+            } else {
+                counted(done, total)
+            };
+            self.strip.set(Item { tag, text, ..item });
+        }
+        if !on {
+            self.strip.remove(tag);
+        }
     }
 
     /// The build tools' line (`tools_progress`): a named step without a size (unpacking, building the shared pieces), or a
@@ -249,18 +407,18 @@ impl Ui {
             let (done, total) = (event.get("done").num(), event.get("total").num());
             let (share, detail) = if total > 0.0 { (Some((done / total).clamp(0.0, 1.0) as f32), figures(strings, &self.language, done, total)) }
                                   else { (None, String::new()) };
-            Item { tag: TOOLS, text: step.to_string(), detail, share, cancel: false }
+            Item { tag: TOOLS, text: step.to_string(), detail, share, ..Item::default() }
         } else {
             let (label, done, total) = (event.get("label").str(), event.get("done").num(), event.get("total").num());
             let share = (total > 0.0).then(|| (done / total).clamp(0.0, 1.0) as f32);
             if matches!(label, "Download" | "Install") {
                 let text = strings.t(if label == "Install" { "tools_step_packages" } else { "tools_step_fetch" });
                 let detail = share.map_or(String::new(), |share| format!("{} %", (share * 100.0) as i64));
-                Item { tag: TOOLS, text, detail, share, cancel: false }
+                Item { tag: TOOLS, text, detail, share, ..Item::default() }
             } else {
                 let text = strings.f("tools_step_download", &[("name", crate::i18n::Arg::S(label.to_string()))]);
                 let detail = if total > 0.0 { figures(strings, &self.language, done, total) } else { String::new() };
-                Item { tag: TOOLS, text, detail, share, cancel: false }
+                Item { tag: TOOLS, text, detail, share, cancel: false, bytes: (done, total) }
             }
         };
         self.strip.set(item);
@@ -272,7 +430,52 @@ mod tests {
     use super::*;
 
     fn item(tag: &'static str, share: Option<f32>) -> Item {
-        Item { tag, text: tag.into(), detail: String::new(), share, cancel: true }
+        Item { tag, text: tag.into(), share, cancel: true, ..Item::default() }
+    }
+
+    #[test]
+    fn every_transfer_shows_long_enough_to_be_read_and_several_are_one_bar_with_the_total() {
+        // Arthur, 18 December 2026: the bar for whatever is sent or downloaded, even when it goes very fast
+        use crate::json::Json;
+        let mut ui = Ui::new();
+        let tell = |ui: &mut Ui, kind: &str, done: f64, total: f64, on: bool| {
+            ui.transfer_told(&Json::parse(&format!(r#"{{"kind":"{kind}","name":"cbios.zip","done":{done},"total":{total},"on":{on}}}"#)).unwrap());
+        };
+        // a report leaves in a few milliseconds: its line is still there, going along, then it goes by itself
+        tell(&mut ui, "report", 0.0, 0.0, true);
+        tell(&mut ui, "report", 0.0, 0.0, false);
+        assert!(!ui.strip.has("report"), "it is over");
+        assert_eq!(ui.strip.shown().map(|item| (item.text.as_str(), item.share)), Some(("report_send", None)));
+        assert!(ui.strip.moving() && !ui.strip.tick(Instant::now()));
+        // the next one soon after is the same line, not a second one
+        tell(&mut ui, "report", 0.0, 0.0, true);
+        assert_eq!(ui.strip.whole().count, 1);
+        tell(&mut ui, "report", 0.0, 0.0, false);
+        assert!(ui.strip.tick(Instant::now() + STAY) && ui.strip.shown().is_none() && !ui.strip.moving());
+        // a known size fills, never all at once
+        tell(&mut ui, "file", 3e6, 3e6, true);
+        assert_eq!(ui.strip.whole().share, Some(1.0));
+        assert!(ui.strip.drawn(1.0) < 0.5, "it starts empty");
+        // several: one bar, the bytes added up; one without a size does not empty it, one that ends does not take its bytes back
+        ui.strip.set(Item { bytes: (1e6, 5e6), ..item(BASE, Some(0.2)) });
+        tell(&mut ui, "covers", 0.0, 0.0, true);
+        assert_eq!(ui.strip.whole(), Whole { share: Some(0.5), bytes: Some((4e6, 8e6)), count: 3 });
+        assert_eq!(ui.strip.shown().map(|item| item.tag), Some(BASE), "the one its × can stop");
+        tell(&mut ui, "file", 3e6, 3e6, false);
+        assert_eq!(ui.strip.whole().share, Some(0.5));
+        // its × takes it away at once
+        ui.strip.cancelled(BASE);
+        assert!(!ui.strip.has(BASE) && ui.strip.shown().is_some_and(|item| item.tag != BASE));
+        // counted in games
+        let mut ui = Ui::new();
+        tell(&mut ui, "covers", 3.0, 40.0, true);
+        assert_eq!(ui.strip.shown().map(|item| (item.detail.as_str(), item.share)), Some(("3 / 40", Some(0.075))));
+        // the build tools fetch sources and files of their own: their line says it
+        let mut ui = Ui::new();
+        ui.strip.set(Item { cancel: false, ..item(TOOLS, None) });
+        tell(&mut ui, "sources", 0.0, 0.0, true);
+        tell(&mut ui, "sources", 0.0, 0.0, false);
+        assert_eq!(ui.strip.whole().count, 1);
     }
 
     #[test]
@@ -283,7 +486,8 @@ mod tests {
         strip.set(item("base", Some(0.3)));
         assert_eq!(strip.items.len(), 2);
         assert_eq!(strip.shown(), Some(&item("base", Some(0.3))));
-        assert!(!strip.moving());
+        strip.settled();
+        assert!(!strip.moving(), "a known size, filled");
         strip.remove("base");
         assert!(strip.moving() && strip.has("tools") && !strip.has("base"));
         // a line without a × never hides one that has it
@@ -291,7 +495,7 @@ mod tests {
         tools_first.set(Item { cancel: false, ..item("tools", None) });
         tools_first.set(item("update", Some(0.5)));
         assert_eq!(tools_first.shown().map(|item| item.tag), Some("update"));
-        tools_first.remove("update");
+        tools_first.cancelled("update");
         assert_eq!(tools_first.shown().map(|item| item.tag), Some("tools"));
         let s = crate::paint::Scale(1.0);
         assert!(place(s, 300, 900, 50, 34).is_some_and(|rect| rect.w == 520 && rect.x == 340));
@@ -334,7 +538,12 @@ mod tests {
         // a failure goes on to the preparation's next step: gone too
         told(&mut ui, Some("base_delta"), Some((10.0, 20.0)));
         assert!(base(&ui).is_some());
+        told(&mut ui, Some("import"), Some((0.0, 3.0)));
+        assert!(ui.strip.items.is_empty());
+        // the paths of the games in hand are a download too
         told(&mut ui, Some("fetch"), Some((0.0, 3.0)));
+        assert!(ui.strip.has(PATHS) && !ui.strip.has(BASE));
+        told(&mut ui, Some("import"), Some((0.0, 3.0)));
         assert!(ui.strip.items.is_empty());
         // its ×: the steps still told show nothing until the update ends, then the next one has its line again
         told(&mut ui, Some("base_delta"), Some((10.0, 20.0)));
@@ -422,7 +631,7 @@ mod tests {
         let mut shortened = false;
         {
             for (key, words) in lines {
-                let item = Item { tag: BASE, text: words.clone(), detail: detail.clone(), share: Some(0.3), cancel: true };
+                let item = Item { tag: BASE, text: words.clone(), detail: detail.clone(), share: Some(0.3), cancel: true, ..Item::default() };
                 let line = fit(&mut paint, rect, &item, 1);       // « +1 » too: the narrowest line
                 let figures_w = paint.text.width(&detail, style);
                 let cross = cancel_box(s, rect);

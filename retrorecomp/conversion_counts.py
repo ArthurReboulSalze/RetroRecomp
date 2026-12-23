@@ -26,6 +26,7 @@ from .game_logs import record_exception
 from .library import entry_lock
 from .online_account import _account_path, _save_account, account
 from .online_link import DEFAULT_SERVICE, ServiceConnectionError, ServiceError, _call, _write_bytes, service_url
+from .transfers import transfer
 
 
 FOLDER = 'conversion-counts'        # in datas: the file and its lock
@@ -357,11 +358,17 @@ def deliver(games=(), now: float | None = None, line: dict | None = None) -> tup
         return _tell(current, record, now, line or {})
 
 
+def _sent(*request, **line) -> None:
+    """One of the requests that say something to the site: the window's bar shows it (transfers.py)."""
+    with transfer('sending'):
+        _call(*request, **line)
+
+
 def _tell(current: dict, record: dict, now: float, line: dict) -> tuple:
     token, outcome, asking = current['token'], 'nothing', False
 
     def withdraw() -> dict:
-        _call('DELETE', ROUTE, token=token, **line)
+        _sent('DELETE', ROUTE, token=token, **line)
         return _change(current, lambda r: r.update(withdraw=False, server='none', sent={}, sent_at=0))
     try:
         if record['withdraw']:
@@ -372,7 +379,7 @@ def _tell(current: dict, record: dict, now: float, line: dict) -> tuple:
         if record['server'] != 'yes':
             _change(current, lambda r: r.update(server='maybe'))   # an answer lost on the way still owes a DELETE
             asking = True
-            _call('POST', f'{ROUTE}/consent', token=token, **line)
+            _sent('POST', f'{ROUTE}/consent', token=token, **line)
             asking = False
             _change(current, lambda r: r.update(server='yes'))
             outcome = 'sent'
@@ -387,7 +394,7 @@ def _tell(current: dict, record: dict, now: float, line: dict) -> tuple:
             return outcome, None
         if record['sent_at'] <= now < record['sent_at'] + SPACING:
             return 'spaced', record['sent_at'] + SPACING - now
-        _call('POST', ROUTE, payload={'counts': counts}, token=token, **line)
+        _sent('POST', ROUTE, payload={'counts': counts}, token=token, **line)
 
         def keep(r):
             if r['consent'] and not r['withdraw']:

@@ -424,8 +424,9 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, size: (i32, i32)) -> Layout {
     for btn in [Btn::Help, Btn::Update, Btn::Options, Btn::Knowledge, Btn::Discord] {
         place_right(&mut l, btn, square, gap);
     }
-    // upright, the downloads' strip has its own line under the buttons while one shows
-    let strip_line = l.narrow && ui.strip.shown().is_some();
+    // upright, the strip has its own line under the buttons while one shows, and all along a conversion: its short downloads
+    // must not make the page jump
+    let strip_line = l.narrow && (ui.strip.shown().is_some() || ui.converting);
     let (from, to, strip_top) = if l.narrow { (0, width, bar_top + button_h + s.px(6.0)) } else { (x, right_x, bar_top) };
     (l.strip, l.strip_scale) = (crate::strip::place(s, from, to, strip_top, button_h).filter(|_| !l.narrow || strip_line), s.0);
     // --- the status line
@@ -1121,8 +1122,9 @@ fn paint_footer(ui: &Ui, l: &Layout, p: &mut Paint) {
     let line = p.text.line_height(style);
     let y = f.y + (f.h - line) / 2;
     let dot = p.px(7.0);
-    // while discoveries (or a count) travel, the green dot becomes a small turning gold circle and the line says so
-    let sending = ui.player.sending.last().cloned();
+    // while the discoveries are counted, the green dot becomes a small turning gold circle and the line says so; what leaves
+    // shows in the toolbar's strip
+    let sending = ui.player.counting().then(|| "knowledge_counting".to_string());
     if sending.is_some() {
         let centre = (f.x + dot / 2, f.y + f.h / 2);
         p.spinner(centre, p.px(5.0) as f32, ui.clock.elapsed().as_secs_f32() * 1.2, pal.gold);
@@ -1473,9 +1475,9 @@ mod tests {
         let cross = crate::strip::cancel_box(Scale(1.0), strip);
         let (x, y) = cross.centre();
         assert_eq!(hit(&u, &l, x, y), None, "nothing under way");
-        u.strip.set(Item { tag: crate::strip::TOOLS, text: "tools".into(), detail: String::new(), share: None, cancel: false });
+        u.strip.set(Item { tag: crate::strip::TOOLS, text: "tools".into(), share: None, ..Item::default() });
         assert_eq!(hit(&u, &l, x, y), None, "the build tools have no ×");
-        u.strip.set(Item { tag: crate::strip::BASE, text: "base".into(), detail: String::new(), share: Some(0.5), cancel: true });
+        u.strip.set(Item { tag: crate::strip::BASE, text: "base".into(), share: Some(0.5), cancel: true, ..Item::default() });
         assert_eq!(hit(&u, &l, x, y), Some(Target::StripCancel), "the base's line, shown first, has its ×");
     }
 

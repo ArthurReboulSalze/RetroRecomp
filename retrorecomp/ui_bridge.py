@@ -1593,9 +1593,12 @@ def serve(reader=None, writer=None) -> int:
         sys.stdout = err
         writer = os.fdopen(out, 'wb', buffering=0)
     reader = reader or private_stdin()
+    from . import transfers
     from .updater import use_installed_tools
     use_installed_tools()                  # the converter's own portable tools first on PATH: the conversions run here
     channel = Channel(reader, writer)
+    transfers.follow()                     # every download and every sending in the toolbar's bar
+    transfers.listen(lambda kind, name, done, total, on: channel.event('transfer', kind=kind, name=name, done=done, total=total, on=on))
     bridge = Bridge(channel)
     try:
         for request in channel.requests():

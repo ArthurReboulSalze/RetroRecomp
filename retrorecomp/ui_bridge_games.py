@@ -30,6 +30,7 @@ from .platforms import target_id
 from .player_copies import Asked
 from .reconvert_run import ReconvertSide, reconvert_options
 from .systems import get_profile
+from .transfers import transfer
 
 THUMBNAILS = box_art_cache.THUMBNAILS     # bounded by their bytes, the least recently used out (box_art_cache.py)
 THUMBNAIL_BOUND = 512           # the card's picture and the box-art window's are drawn from this size at most
@@ -535,7 +536,8 @@ class GamesServices(CoverApplier):
         def work():
             if not refresh and Cards().metadata(game, language):
                 return {'known': True, 'rows': []}
-            rows = search(game.title, game.system, language) or []
+            with transfer('details'):
+                rows = search(game.title, game.system, language) or []
             self.meta_rows[key] = rows
             return {'known': False, 'rows': [{'title': row.get('title', ''), 'release': row.get('release', ''),
                                               'provider': row.get('provider', '')} for row in rows]}
@@ -551,7 +553,12 @@ class GamesServices(CoverApplier):
         if not 0 <= index < len(rows):
             raise ValueError(self.tr('card_failed'))
         row = rows[index]
-        self.card_worker('meta_saved', key, lambda: {'metadata': Cards().save_metadata(game, language, complete(row))})
+
+        def work():
+            with transfer('details'):
+                chosen = complete(row)
+            return {'metadata': Cards().save_metadata(game, language, chosen)}
+        self.card_worker('meta_saved', key, work)
         return {}
 
     # --- reconversions ----------------------------------------------------------------------------------------------------

@@ -16,6 +16,7 @@ import sys
 import tempfile
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import uuid
 import select
@@ -362,7 +363,14 @@ def download_pinned(url: str, destination: Path, size: int, digest: str, limit: 
     """A pinned file from a project's download site (C-BIOS, EmuTOS), or the converter's own update. SourceForge sends each request to a mirror and a
     mirror may refuse it, which is not the player's network: a refused or broken connection is tried again, up to
     `attempts` times, waiting a little longer each time. A wrong size or hash is never retried. `stopped` and `progress`:
-    _download_verified's; `stopped` ends the waits too."""
+    _download_verified's; `stopped` ends the waits too. Without `progress` its caller has no line of its own: the window's bar
+    shows it (transfers.py)."""
+    if progress is None:
+        from .transfers import transfer
+        with transfer('file', urllib.parse.unquote(url.split('?', 1)[0].rsplit('/', 1)[-1]), size) as told:
+            download_pinned(url, destination, size, digest, limit, mismatch, attempts=attempts, wait=wait, stopped=stopped,
+                            progress=told.moved)
+        return
     import time
     for attempt in range(attempts):
         try:

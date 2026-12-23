@@ -2761,16 +2761,17 @@ impl App {
         // the account's animations: a card's rolling count, the podium rising, the footer's spinner
         let prompt = matches!(&self.ui.overlay, Some(Overlay::Prompt(card)) if card.animated());
         let board = self.ui.board.as_ref().and_then(|board| board.tick_ms());
-        let account = if prompt || !self.ui.player.sending.is_empty() { Some(40) } else { board };
+        let account = if prompt || self.ui.player.counting() { Some(40) } else { board };
         if let Some(period) = account {
             moving(period);
         }
         if let Some(period) = self.panels_animated() {
             moving(period);
         }
-        // a download without a known size: its bar goes to and fro
-        if self.ui.strip.moving() && self.layout.strip.is_some() {
-            moving(40);
+        // the toolbar's strip: its stripes, its bar that fills, its line that stays the time to be read
+        let gone = self.ui.strip.tick(Instant::now());
+        if self.ui.strip.moving() && self.layout.strip.is_some() || gone {
+            moving(33);
         }
         if let Some(period) = every {
             let now = Instant::now();

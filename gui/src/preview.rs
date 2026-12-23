@@ -302,7 +302,8 @@ fn preview() {
              ("mp-lobby-hidpi", 2240, 1880, 2.0, false), ("mp-lobby-pad", 1120, 940, 1.0, false), ("mp-lobby-kick", 1120, 940, 1.0, false), ("mp-lobby-ipv6", 1120, 940, 1.0, false), ("pane-lobby-four-ipv6", 1120, 940, 1.0, false), ("pane-lobby-kick", 1120, 940, 1.0, false), ("mp-details", 1120, 940, 1.0, false), ("help", 1120, 940, 1.0, false),
              ("help-least", 1060, 530, 1.0, false), ("help-hidpi", 2240, 1880, 2.0, false), ("help-end", 1120, 940, 1.0, false), ("credits", 1120, 940, 1.0, false),
              ("credits-least", 1060, 530, 1.0, false), ("credits-end", 1120, 940, 1.0, false), ("notices", 1120, 940, 1.0, false), ("notes", 1120, 940, 1.0, false),
-             ("report", 1120, 940, 1.0, false), ("report-least", 1060, 530, 1.0, false), ("progress", 1120, 940, 1.0, false), ("strip-base", 1120, 940, 1.0, false), ("strip-anvil", 1120, 940, 1.0, false), ("strip-update", 1120, 940, 1.0, false), ("strip-two", 1120, 940, 1.0, false), ("strip-base-least", 1060, 530, 1.0, false), ("strip-anvil-least", 1060, 530, 1.0, false), ("strip-update-least", 1060, 530, 1.0, false), ("strip-two-least", 1060, 530, 1.0, false), ("log-selected", 1120, 940, 1.0, false),
+             ("report", 1120, 940, 1.0, false), ("report-least", 1060, 530, 1.0, false), ("progress", 1120, 940, 1.0, false), ("strip-base", 1120, 940, 1.0, false), ("strip-anvil", 1120, 940, 1.0, false), ("strip-update", 1120, 940, 1.0, false), ("strip-two", 1120, 940, 1.0, false), ("strip-covers", 1120, 940, 1.0, false), ("strip-find", 1120, 940, 1.0, false), ("strip-sources", 1120, 940, 1.0, false), ("strip-file", 1120, 940, 1.0, false), ("strip-sending", 1120, 940, 1.0, false), ("strip-report", 1120, 940, 1.0, false), ("strip-total", 1120, 940, 1.0, false),
+             ("strip-base-least", 1060, 530, 1.0, false), ("strip-anvil-least", 1060, 530, 1.0, false), ("strip-update-least", 1060, 530, 1.0, false), ("strip-two-least", 1060, 530, 1.0, false), ("log-selected", 1120, 940, 1.0, false),
              ("log-folded", 1120, 940, 1.0, false), ("roms", 1120, 940, 1.0, false), ("roms-least", 1060, 530, 1.0, false),
              ("roms-model", 1120, 940, 1.0, false), ("roms-menu", 1120, 940, 1.0, false), ("wall-icons", 1120, 940, 1.0, false), ("signed-bare", 1120, 940, 1.0, false),
              ("signed-long", 1060, 530, 1.0, false), ("signed-wide", 1920, 1080, 1.0, false), ("signed-play", 1120, 940, 1.0, false),
@@ -358,13 +359,34 @@ fn preview() {
         if let Some(kind) = name.strip_prefix("strip-") {
             use crate::strip::Item;
             let base = Item { tag: "base", text: ui.tr("base_progress_download"), share: Some(0.3075),
-                              detail: crate::strip::figures(&ui.strings, &language, 12.3 * 1_048_576.0, 40.0 * 1_048_576.0), cancel: true };
+                              detail: crate::strip::figures(&ui.strings, &language, 12.3 * 1_048_576.0, 40.0 * 1_048_576.0), cancel: true,
+                              bytes: (12.3 * 1_048_576.0, 40.0 * 1_048_576.0) };
             let tools = Item { tag: "tools", text: if ui.strings.has("tools_step_unpack") { ui.strings.f("tools_step_unpack", &[("name", "Retro-Anvil".into())]) } else { "Décompression de Retro-Anvil…".into() },
-                               detail: String::new(), share: None, cancel: false };
+                               share: None, ..Item::default() };
             let update = Item { tag: "update", text: ui.strings.f("downloading_update", &[("version", "1.15.2".into())]), share: Some(0.64),
-                                detail: crate::strip::figures(&ui.strings, &language, 98.0 * 1_048_576.0, 153.4 * 1_048_576.0), cancel: true };
+                                detail: crate::strip::figures(&ui.strings, &language, 98.0 * 1_048_576.0, 153.4 * 1_048_576.0), cancel: true,
+                                bytes: (98.0 * 1_048_576.0, 153.4 * 1_048_576.0) };
+            // the others, as the converter's `transfer` events write them
+            let told = |ui: &mut Ui, kind: &str, file: &str, done: f64, total: f64| {
+                let event = format!(r#"{{"kind":"{kind}","name":"{file}","done":{done},"total":{total},"on":true}}"#);
+                ui.transfer_told(&Json::parse(&event).unwrap());
+            };
             let kind = kind.trim_end_matches("-least");
-            ui.strip.items = match kind { "anvil" => vec![tools], "update" => vec![update], "two" => vec![base, tools], _ => vec![base] };
+            match kind {
+                "covers" => told(&mut ui, "covers", "", 0.0, 0.0),
+                "find" => told(&mut ui, "covers", "", 14.0, 40.0),
+                "sources" => told(&mut ui, "sources", "", 0.0, 0.0),
+                "file" => told(&mut ui, "file", "emutos-512k-1.4.zip", 1.1e6, 2.3e6),
+                "sending" => told(&mut ui, "sending", "", 0.0, 0.0),
+                "report" => told(&mut ui, "report", "", 0.0, 0.0),
+                "total" => {
+                    told(&mut ui, "file", "emutos-512k-1.4.zip", 1.1e6, 2.3e6);
+                    told(&mut ui, "covers", "", 0.0, 0.0);
+                    ui.strip.items.push(base);
+                }
+                _ => ui.strip.items = match kind { "anvil" => vec![tools], "update" => vec![update], "two" => vec![base, tools], _ => vec![base] },
+            }
+            ui.strip.settled();
         }
         ui.overlay = None;
         ui.covers = None;

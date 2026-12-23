@@ -17,6 +17,7 @@ import time
 
 from .cover_sources import CoverServiceError
 from .game_logs import record_exception, swallowed
+from .transfers import transfer
 from .ui_bridge_games import thumbnail
 from .ui_bridge_online import background
 
@@ -146,29 +147,34 @@ class FrontEndServices:
         self.wall_finding = True
         cards, stop, typed = self.wall_cards(), self.wall_stop, str(typed or '')[:120]
 
-        def worker():
+        def search_all(told):
             from .front_end_common import search_limit_returns
             found = 0
-            try:
-                for done, game in enumerate(games, 1):
-                    if stop.is_set():
-                        return
+            for done, game in enumerate(games, 1):
+                if stop.is_set():
+                    return
+                try:
+                    payload = cards.online_cover(game, typed) if typed else cards.online_cover(game)
+                except Exception as error:
+                    swallowed('online cover search', error, CoverServiceError, ValueError)
+                    payload = None
+                found += bool(payload)
+                limit = None
+                if done == len(games) or not payload:
                     try:
-                        payload = cards.online_cover(game, typed) if typed else cards.online_cover(game)
+                        returns = search_limit_returns()
                     except Exception as error:
-                        swallowed('online cover search', error, CoverServiceError, ValueError)
-                        payload = None
-                    found += bool(payload)
-                    limit = None
-                    if done == len(games) or not payload:
-                        try:
-                            returns = search_limit_returns()
-                        except Exception as error:
-                            swallowed('cover search limit', error, CoverServiceError)
-                            returns = None
-                        limit = time.strftime('%H:%M', time.localtime(returns)) if returns else None
-                    self.channel.event('wall_found', key=game.key, path=thumbnail(payload) if payload else None,
-                                       done=done, total=len(games), found=found, limit=limit)
+                        swallowed('cover search limit', error, CoverServiceError)
+                        returns = None
+                    limit = time.strftime('%H:%M', time.localtime(returns)) if returns else None
+                told.moved(done)
+                self.channel.event('wall_found', key=game.key, path=thumbnail(payload) if payload else None,
+                                   done=done, total=len(games), found=found, limit=limit)
+
+        def worker():
+            try:
+                with transfer('covers', total=len(games) if len(games) > 1 else 0) as told:
+                    search_all(told)
             finally:
                 self.wall_finding = False
         threading.Thread(target=worker, daemon=True, name='retro-recomp-wall-find').start()

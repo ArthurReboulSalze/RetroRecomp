@@ -64,6 +64,11 @@ pub struct Player {
 }
 
 impl Player {
+    /// The discoveries are being counted, for a send or an export.
+    pub fn counting(&self) -> bool {
+        self.sending.iter().any(|key| key == "knowledge_counting")
+    }
+
     /// Take a view of the converter's (ui_bridge_online.player_view); `kept`: offline, the last corner stays.
     pub fn take(&mut self, view: &Json) {
         if view.get("kept").bool() && self.signed {
