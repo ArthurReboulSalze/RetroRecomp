@@ -467,6 +467,20 @@
    ],
    "why": "The table of controls and the stick as the d-pad are in native/psx_controls.h, shared with the core in development; the generated game does the same.",
    "change": "docs/UPGRADES.md#playstation-one-table-of-controls-for-its-two-cores-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "sms",
+    "gg",
+    "sms/functions",
+    "gg/functions"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "The refusals of a conversion name the machine converted, not both (F-Z5: Game Gear games read as taken for Master System ones); the generated games are the same.",
+   "change": "docs/UPGRADES.md#master-system-and-game-gear-a-refusal-names-the-one-machine-1157"
   }
  ]
 }
