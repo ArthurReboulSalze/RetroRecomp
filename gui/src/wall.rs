@@ -721,7 +721,7 @@ impl FrontEnd {
         let [favourites, searching, all, shoot] = words;
         let mut consoles: Vec<Shelf> = Vec::new();
         for system in order {
-            let games: Vec<usize> = list.iter().enumerate().filter(|(_, game)| &game.system == system && game.status != "missing")
+            let games: Vec<usize> = list.iter().enumerate().filter(|(_, game)| &game.system == system)
                 .map(|(index, _)| index).collect();
             if !games.is_empty() {
                 consoles.push(Shelf { id: system.clone(), name: names.get(system).cloned().unwrap_or_else(|| system.clone()), games });

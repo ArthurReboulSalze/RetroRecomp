@@ -803,6 +803,43 @@ mod tests {
     }
 
     #[test]
+    fn a_game_that_left_gives_its_place_and_one_on_an_absent_drive_stays_greyed_with_why() {
+        // F-C1, Arthur, 18 December 2026
+        use crate::json::Json;
+        let Some(mut app) = front_end((1120, 940)) else { return };
+        let answer = |titles: &[(&str, &str)]| Json::parse(&format!("{{\"games\":[{}]}}", titles.iter().map(|(title, status)| format!(
+            r#"{{"key":"/sms/{title}","title":"{title}","system":"sms","status":"{status}"}}"#)).collect::<Vec<_>>().join(","))).unwrap();
+        let told = |app: &mut crate::app::App, titles: &[(&str, &str)]| app.games_answer(crate::games_app::GPending::Games, &answer(titles), None);
+        let chosen = |app: &crate::app::App| app.ui.wall.focused(&app.ui.games.list).unwrap().title.clone();
+        told(&mut app, &[("A", "covered"), ("B", "covered"), ("C", "covered"), ("D", "covered")]);
+        app.ui.wall.focus = 2;
+        assert_eq!(chosen(&app), "C");
+        told(&mut app, &[("B", "covered"), ("C", "covered"), ("D", "covered")]);
+        assert_eq!(chosen(&app), "C", "another one left: the chosen game stays chosen");
+        told(&mut app, &[("B", "covered"), ("D", "covered")]);
+        assert_eq!(chosen(&app), "D", "it left: the one that took its place");
+        told(&mut app, &[("B", "covered"), ("D", "missing")]);
+        assert_eq!((app.ui.wall.games.len(), chosen(&app).as_str()), (2, "D"), "its drive is away: it stays");
+        let before = app.ui.wall.memory.played.len();
+        app.wall_act(crate::wall::WAct::Play);
+        assert_eq!(app.ui.wall.memory.played.len(), before, "not counted as played");
+
+        // the disks of this PC are asked while a list shows, never while a game plays
+        app.sent.clear();
+        app.games_present();
+        assert_eq!(app.sent, [("games_present".to_string(), Json::Obj(Vec::new()))], "back in front: every drive");
+        assert!(app.presence_tick().is_some());
+        app.presence_due = Some(std::time::Instant::now());
+        app.presence_tick();
+        assert_eq!(app.sent[1], ("games_present".to_string(), crate::json::obj([("local", true.into())])));
+        app.ui.games.playing = Some("/sms/B".into());
+        assert!(app.presence_tick().is_none());
+        app.ui.games.playing = None;
+        (app.ui.wall.open, app.ui.games.open) = (false, false);
+        assert!(app.presence_tick().is_none(), "no list shown: nothing is asked");
+    }
+
+    #[test]
     fn passing_over_the_magnifier_opens_nothing() {
         // Arthur, 18 December 2026: a small magnifier always left of the favourites; passing over it, even fast, opens nothing
         use crate::wall::{FAVORITES, SEARCH};

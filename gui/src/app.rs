@@ -827,6 +827,8 @@ pub struct App {
     /// move: not a write at every step of a drag).
     pub(crate) geometry_kept: Option<crate::local::Geometry>,
     pub(crate) geometry_due: Option<Instant>,
+    /// When the converted games shown are next asked for, on the disks of this PC (`presence_tick`).
+    pub(crate) presence_due: Option<Instant>,
     /// The requests made, for the tests (they have no converter).
     #[cfg(test)]
     pub(crate) sent: Vec<(String, Json)>,
@@ -902,7 +904,7 @@ impl App {
             reload: None, close_when_idle: false, started: Instant::now(), chinese: false, rom_patterns: Vec::new(),
             roms_dir: String::new(), home_dir: String::new(), native: Default::default(), exit_now: false, boxart_dir: String::new(), cover_patterns: Vec::new(), lookup_words: None, lookup_question: None,
             last_click: None, close_deadline: None, wall_decoder: None, root: root.clone(), local_next: LOCAL_REQUESTS, early: false,
-            front_end_at_start: None, window_normal: None, geometry_kept: None, geometry_due: None,
+            front_end_at_start: None, window_normal: None, geometry_kept: None, geometry_due: None, presence_due: None,
             #[cfg(test)]
             sent: Vec::new(),
         };
@@ -2717,7 +2719,7 @@ impl App {
         if self.geometry_due.is_some_and(|due| Instant::now() >= due) {
             self.keep_geometry();
         }
-        let mut wake: Option<Instant> = self.games_tick().into_iter().chain(self.geometry_due).min();
+        let mut wake: Option<Instant> = self.games_tick().into_iter().chain(self.geometry_due).chain(self.presence_tick()).min();
         // what moves by itself asks for its frame when it is due, at the fastest period asked: a redraw asked on every turn
         // of the loop drew as fast as the processor could (Arthur, 13 Dec 2026)
         let mut every: Option<u64> = None;
@@ -3026,6 +3028,7 @@ impl ApplicationHandler<UserEvent> for App {
             }
             WindowEvent::Focused(true) if self.ui.ready => {
                 self.ui.wall.focused_window = true;
+                self.games_present();
                 // games played or converted elsewhere meanwhile: what changed is read again, at most every 20 s
                 if self.ui.games.open {
                     self.request("games_refresh", obj([("every", Json::Num(20.0))]), Pending::Ignore);

@@ -78,6 +78,7 @@ impl App {
             self.reload_games();
         } else {
             self.wall_games_refresh();
+            self.games_present();
         }
         self.wall_request("pad", obj([("on", true.into())]), WPending::Pad);
         if fullscreen {
@@ -340,7 +341,7 @@ impl App {
     }
 
     /// Scroll so the tile shows, its growth and frame included.
-    fn wall_see(&mut self, index: usize) {
+    pub(crate) fn wall_see(&mut self, index: usize) {
         let wall = &mut self.ui.wall;
         let grid = wall.grid;
         if grid.columns == 0 {
@@ -608,8 +609,10 @@ impl App {
                 if self.ui.games.playing.is_some() {
                     return;
                 }
-                let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0.0, |since| since.as_secs_f64());
-                self.ui.wall.memory.played.insert(played, now);
+                if game.status != "missing" {
+                    let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0.0, |since| since.as_secs_f64());
+                    self.ui.wall.memory.played.insert(played, now);
+                }
                 self.games_request("play", obj([("key", key.clone().into())]), GPending::Play(key));
             }
             WAct::ChooseCovers(keys) => {

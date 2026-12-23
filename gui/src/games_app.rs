@@ -76,6 +76,8 @@ pub enum GPending {
 const LOG_SHOWN: usize = 2;
 const LOG_WIDTH: usize = 150;
 /// How long the search waits after a key before filtering (compiled_games_view.search_changed).
+/// How often the disks of this PC are asked whether the games shown are still there.
+const PRESENCE_EVERY: Duration = Duration::from_secs(3);
 const SEARCH_DELAY: Duration = Duration::from_millis(160);
 /// The details scroll by themselves one line every 2.5 s once left untouched 5 s (game_card_view.scroll_info).
 const INFO_STEP: Duration = Duration::from_millis(2500);
@@ -113,12 +115,53 @@ impl App {
         self.games_request("games", Json::Obj(Vec::new()), GPending::Games);
     }
 
+    /// Whether a list of converted games shows: Compiled Games or the front-end.
+    fn games_shown(&self) -> bool {
+        self.ui.ready && self.ui.games.loaded && (self.ui.games.open || self.ui.wall.open)
+    }
+
+    /// Are the games shown still on the disk? Asked of every drive: the window comes back to the front, or a list opens. The
+    /// converter answers at once and reads the folders apart, so a NAS asleep holds nothing here; `games_changed` follows.
+    pub(crate) fn games_present(&mut self) {
+        if self.games_shown() {
+            self.presence_due = Some(Instant::now() + PRESENCE_EVERY);
+            self.games_request("games_present", Json::Obj(Vec::new()), GPending::Plain);
+        }
+    }
+
+    /// The disks of this PC alone, every few seconds while a list shows: a game deleted beside the window leaves without a
+    /// click. Nothing is asked while a game plays or while the window is reduced.
+    pub(crate) fn presence_tick(&mut self) -> Option<Instant> {
+        let reduced = self.window.as_ref().is_some_and(|window| window.is_minimized() == Some(true));
+        if !self.games_shown() || self.ui.games.playing.is_some() || reduced {
+            self.presence_due = None;
+            return None;
+        }
+        let now = Instant::now();
+        let due = *self.presence_due.get_or_insert(now + PRESENCE_EVERY);
+        if due > now {
+            return Some(due);
+        }
+        self.games_request("games_present", obj([("local", true.into())]), GPending::Plain);
+        self.presence_due = Some(now + PRESENCE_EVERY);
+        self.presence_due
+    }
+
     fn take_games(&mut self, list: &[Json]) {
+        // the front-end's chosen game, read before the list changes under its indices
+        let chosen = self.ui.wall.focused(&self.ui.games.list).map(|game| (game.key.clone(), self.ui.wall.focus));
         let games = &mut self.ui.games;
         games.list = list.iter().map(Game::from_json).collect();
         games.loaded = true;
         self.refilter_games();
         self.wall_list_changed(false);
+        if let (true, Some((key, place))) = (self.ui.wall.open, chosen) {
+            // it left: the one that took its place
+            let wall = &mut self.ui.wall;
+            wall.focus = wall.games.iter().position(|&at| self.ui.games.list[at].key == key)
+                .unwrap_or(place.min(wall.games.len().saturating_sub(1)));
+            self.wall_see(self.ui.wall.focus);
+        }
         self.memory_retitle();
         if self.ui.mp.open && self.ui.mp.loaded {
             // the pane stays open while games are converted or scanned: those it can host are read again
@@ -155,6 +198,7 @@ impl App {
             if !self.ui.games.loaded {
                 self.reload_games();
             }
+            self.games_present();
             self.card_follow();
         }
     }
@@ -188,7 +232,11 @@ impl App {
                 if error.is_none() {
                     self.ui.games.unidentified = answer.get("unidentified").arr().iter().map(|name| name.str().to_string()).collect();
                     self.ui.games.rebuilt = answer.get("rebuilt").num() as usize;
+                    let first = !self.ui.games.loaded;
                     self.take_games(answer.get("games").arr());
+                    if first {
+                        self.games_present();
+                    }
                 }
                 if std::mem::take(&mut self.ui.games.reload_again) {
                     self.reload_games();

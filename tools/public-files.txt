@@ -1549,6 +1549,7 @@ retrorecomp/game_details.py
 retrorecomp/game_logs.py
 retrorecomp/game_metadata.py
 retrorecomp/game_names.py
+retrorecomp/game_presence.py
 retrorecomp/game_profiles.py
 retrorecomp/game_removal.py
 retrorecomp/game_titles.py
@@ -2248,6 +2249,7 @@ tests/test_game_gear.py
 tests/test_game_logs.py
 tests/test_game_names.py
 tests/test_game_notices.py
+tests/test_game_presence.py
 tests/test_game_profiles.py
 tests/test_game_removal.py
 tests/test_game_rows.py

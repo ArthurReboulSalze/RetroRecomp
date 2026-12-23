@@ -120,7 +120,7 @@ INTERFACE_MODULES = frozenset(('__init__', 'i18n', 'interface_strings',
                                # services, the command line and the updater share; it decides when a line is shown only.
                                'throttle',
                                # Every sending and download told to the window's bar: it says what happens, and changes nothing of it.
-                               'transfers',
+                               'transfers', 'game_presence',
                                # The conversion line that takes new games while it runs (the window's runs and
                                # reconversions); it calls convert_in_groups and changes nothing a game is or does.
                                'live_queue',

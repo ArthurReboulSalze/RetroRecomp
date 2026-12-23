@@ -294,7 +294,7 @@ fn preview() {
              ("memory", 1120, 940, 1.0, false), ("welcome", 1120, 940, 1.0, true), ("welcome-least", 1060, 530, 1.0, true),
              ("welcome-typing", 1120, 940, 1.0, true), ("wall", 1120, 940, 1.0, false), ("wall-scanning", 1120, 940, 1.0, false), ("wall-least", 1060, 530, 1.0, false),
              ("wall-tv", 1920, 1080, 1.0, false), ("wall-resizing", 1060, 530, 1.0, false), ("wall-menu", 1120, 940, 1.0, false), ("wall-menu-list", 1120, 940, 1.0, false), ("wall-search", 1120, 940, 1.0, false), ("wall-found", 1120, 940, 1.0, false), ("wall-magnifier", 1120, 940, 1.0, false),
-             ("wall-magnifier-found", 1120, 940, 1.0, false),
+             ("wall-magnifier-found", 1120, 940, 1.0, false), ("wall-away", 1120, 940, 1.0, false),
              ("wall-hidpi", 2240, 1880, 2.0, false), ("wall-question", 1060, 530, 1.0, false), ("wall-quit", 1280, 800, 1.0, false), ("wall-deck", 1280, 800, 1.0, false), ("wall-delete", 1120, 940, 1.0, false), ("mp-entry", 1120, 940, 1.0, false),
              ("mp-warn", 1120, 940, 1.0, false), ("mp-host", 1120, 940, 1.0, false), ("mp-host-least", 1060, 530, 1.0, false),
              ("mp-join", 1120, 940, 1.0, false), ("mp-nearby", 1120, 940, 1.0, false), ("mp-online", 1120, 940, 1.0, false),
@@ -974,6 +974,11 @@ fn front_end(ui: &mut Ui, root: &std::path::Path, name: &str) {
         game.favorite = index % 5 == 0;
         ui.games.list.push(game);
     }
+    if name == "wall-away" {
+        for game in ui.games.list.iter_mut().filter(|game| game.system == "sms").take(3) {
+            game.status = "missing".into();
+        }
+    }
     let machines = [("gb", "Game Boy"), ("snes", "Super Nintendo"), ("md", "Mega Drive"), ("ng", "Neo Geo"), ("psx", "PlayStation"), ("sys18", "System 18"),
                     ("cdi", "Philips CD-i"), ("amiga", "Commodore Amiga"), ("gba", "Game Boy Advance"), ("unknown", "No icon yet")];
     if name == "wall-icons" {
@@ -1006,7 +1011,7 @@ fn front_end(ui: &mut Ui, root: &std::path::Path, name: &str) {
     wall.build_shelves(&ui.games.list, &order, &names, words.each_ref().map(String::as_str), &[]);
     wall.shelf = wall.index_of(if search { crate::wall::SEARCH } else if name == "wall-icons" { crate::wall::ALL } else { "sms" });
     wall.games = wall.sorted(&wall.shelves[wall.shelf].games.clone(), &ui.games.list);
-    wall.focus = 1.min(wall.games.len().saturating_sub(1));
+    wall.focus = if name == "wall-away" { 0 } else { 1.min(wall.games.len().saturating_sub(1)) };
     wall.pad = name != "wall";
     if let Some(&at) = wall.games.get(wall.focus) {
         wall.facts.insert(ui.games.list[at].key.clone(), vec!["1986".into(), "Sega".into()]);

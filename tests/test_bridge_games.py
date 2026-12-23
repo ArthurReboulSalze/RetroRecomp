@@ -24,7 +24,7 @@ GAME = Game('C:/Games/One.exe', 'sms', 'a' * 64, 'One')
 
 def host(**attributes):
     return bridge(**{'game': lambda key: GAME, 'compiled_inventory': Mock(roots=[]), 'game_process': None, 'line': None,
-                     'games_running': False, 'game_running': Mock(return_value=False), **attributes})
+                     'games_running': False, 'op_games_present': Mock(), 'game_running': Mock(return_value=False), **attributes})
 
 
 class Profiles(unittest.TestCase):

@@ -759,6 +759,10 @@ fn paint_tile(ui: &Ui, l: &WallLayout, z: &Sizes, p: &mut Paint, index: usize, f
             rect
         }
     };
+    let away = game.status == "missing";
+    if away {
+        p.c.fill_alpha(frame, pal.background, 170);      // its drive does not answer: greyed, the line at the bottom says why
+    }
     if wall.selected.contains(&game.key) {
         p.c.frame(frame, pal.gold_hover, z.px(3.0));
         let r = z.px(11.0) as f32;
@@ -786,7 +790,7 @@ fn paint_tile(ui: &Ui, l: &WallLayout, z: &Sizes, p: &mut Paint, index: usize, f
     let mut text_y = tile_y + grid.cover_h + z.px(10.0) + if focus { z.px(4.0) } else { 0 };
     for text in lines {
         let w = p.text.width(&text, style);
-        p.text.draw(p.c, &text, tile_x + (grid.tile_w - w) / 2, text_y, style, if focus { pal.gold_hover } else { pal.text });
+        p.text.draw(p.c, &text, tile_x + (grid.tile_w - w) / 2, text_y, style, if focus { pal.gold_hover } else if away { pal.disabled } else { pal.text });
         text_y += line;
     }
 }
@@ -1108,6 +1112,9 @@ fn paint_details(ui: &Ui, l: &WallLayout, z: &Sizes, p: &mut Paint) {
     let lit = game.stars() as usize;
     if lit > 0 {
         facts.push(format!("{}{}", "★".repeat(lit), "☆".repeat(3 - lit.min(3))));
+    }
+    if game.status == "missing" {
+        facts.insert(0, ui.tr("game_missing"));
     }
     if game.status == "fallback" {
         facts.push(ui.tr("front_end_fallback"));

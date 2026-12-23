@@ -18,7 +18,7 @@ import subprocess
 import threading
 import time
 
-from . import box_art_cache, core_budget, game_names, run_priority
+from . import box_art_cache, core_budget, game_names, game_presence, run_priority
 from .compiled_games import Game, base_key, default_roots, folder_system, folders_changed, gone, refresh, refresh_changed, scan
 from .cover_requests import CoverApplier, CoverRefused, CoverRequests, box_art_missing, image_bytes, read_cover, \
     saved_card_cover
@@ -132,6 +132,8 @@ class GamesServices(CoverApplier):
         self.games_refreshed_at = {}           # by the machines refreshed (None: every one), when
         self.games_pending = None              # (kind, work) asked while a scan ran: run after it, the last one wins
         self.games_lock = threading.Lock()
+        self.presence = game_presence.Presence(self.games_told)
+        self.status_before = {}                # {key: its status before its drive went away}
         self.unidentified, self.rebuilt_games = [], []
         self.game_process, self.played = None, None
         self.looking_up = False
@@ -255,11 +257,51 @@ class GamesServices(CoverApplier):
             for game in games:
                 fresh = refresh(Game(**asdict(game)), preferences, verify_binary=True)
                 if fresh.status == 'missing' and gone(fresh.executable):
-                    self.compiled_inventory.forget(fresh)
+                    self.compiled_inventory.leave(fresh)
                 else:
                     self.compiled_inventory.remember(fresh)
             self.compiled_inventory.save()
         return {'started': bool(games) and self.games_work(work)}
+
+    def op_games_present(self, local=False):
+        """Are the games of the list still there? Asked when the window comes back to the front, when a list opens, and, for the
+        disks of this PC alone (`local`), every few seconds while one shows. Answers at once: the folders are read by a thread
+        for each drive (game_presence.py), and `games_changed` follows when something did."""
+        self.presence.ask(self.compiled_inventory.snapshot(), only_local=bool(local))
+        return {}
+
+    def games_told(self, games, answers):
+        """What a drive answered: a game whose executable is gone leaves the list, one whose drive is away is greyed until the
+        drive answers again. Nothing on the disk is touched."""
+        from .ui_bridge import conversion_preferences
+        inventory, here = self.compiled_inventory, game_presence
+        absent = [game.executable for game in games if answers.get(game.executable) == here.GONE]
+        if absent and self.line is not None:
+            time.sleep(1)                       # a conversion may be replacing it: asked once more
+            answers = {**answers, **here.look(absent)}
+        left, changed = set(), False
+        for asked in games:
+            game, answer = inventory.games.get(asked.key), answers.get(asked.executable)
+            if game is None:
+                continue
+            if answer == here.GONE:
+                inventory.leave(game)
+                left.add(game.system)
+            elif answer == here.AWAY and game.status != 'missing':
+                self.status_before[game.key] = game.status
+                game.status, changed = 'missing', True
+            elif answer == here.THERE and game.status == 'missing':
+                before = self.status_before.pop(game.key, None)
+                if before:
+                    game.status = before
+                else:
+                    inventory.remember(refresh(Game(**asdict(game)), conversion_preferences(self.saved)))
+                changed = True
+        if left or changed:
+            inventory.save()
+            self.channel.event('games_changed')
+        if left:
+            self.op_games_refresh(systems=sorted(left))        # renamed or moved beside: found again under its new name
 
     def op_games_refresh(self, keys=None, every=0, systems=None):
         """Re-read, in the background, the rows whose files changed (at most once per `every` seconds; with `systems`, only
@@ -402,6 +444,9 @@ class GamesServices(CoverApplier):
             return {'started': False}
         if game.target != target_id():
             raise ValueError(self.tr('game_other_platform'))
+        if game.status == 'missing':            # its drive is away: said without waiting for it, and asked again
+            self.op_games_present()
+            raise ValueError(self.tr('game_missing'))
         from . import device_settings, game_profiles
         from .game_logs import new_game_log
         path = Path(game.executable)
@@ -421,6 +466,7 @@ class GamesServices(CoverApplier):
                 if log is not None:
                     output.close()
         except OSError:
+            self.op_games_present()             # deleted a moment ago: it leaves the list
             raise ValueError(self.tr('game_launch_failed')) from None
         self.game_process, self.played = process, game
         try:
