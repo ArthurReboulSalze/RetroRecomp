@@ -155,7 +155,7 @@ RAISED_AS = {'ipf_amiga_why': 'is an Amiga disk image, not an Atari ST one. Amig
 AMIGA_REASONS = tuple((re.compile(pattern), key) for pattern, key in (
     (r'\(no boot block\)$', 'amiga_disk_no_boot'), (r'high-density disk', 'amiga_disk_high_density'), (r'are not numbered$', 'amiga_disk_no_number'),
     (r'^(.+) is not there$', 'amiga_disk_absent'), (r'^(\d+) disk', 'amiga_disk_many'), (r'is encrypted', 'amiga_disk_password'),
-    (r'^an IPF image', 'amiga_disk_ipf'), (r'^an extended ADF', 'amiga_disk_extended'), (r'^the same disk is there twice \((.+)\)$', 'amiga_disk_twice'),
+    (r'^its copy protection is not played yet: (.+)$', 'amiga_disk_ipf'), (r'^an extended ADF', 'amiga_disk_extended'), (r'^the same disk is there twice \((.+)\)$', 'amiga_disk_twice'),
     (r'^two files say they are disk \d+ \((.+)\)$', 'amiga_disk_one_number'), (r'only a part of the disk \(missing: track (.+)\)$', 'amiga_disk_part'),
     (r'^(.+)$', 'amiga_disk_damaged')))
 

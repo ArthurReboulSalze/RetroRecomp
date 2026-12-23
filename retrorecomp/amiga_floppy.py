@@ -2,10 +2,10 @@
 
 A WHDLoad install brings a slave that loads the game; a floppy game starts as on the real machine: the player's Kickstart boots from
 the disk in df0 (native/amiga_machine/amiga_session.cpp, open_floppy). The disks are read by `amiga_disk`, whatever their container, and the
-machine gets their sectors. This module reads the input, picks the Kickstart, writes what the reference player needs and finds when the
+machine gets their sectors, or an IPF as it is. This module reads the input, picks the Kickstart, writes what the reference player needs and finds when the
 game waits for another disk (`plan_changes`); the conversion itself (`amiga_conversion`) is the installs' own.
 
-What is taken today: games of double-density disks, on the Amiga 1200 when a file name says AGA (`is_aga`), else on the Amiga 500: one disk alone (`.adf`, `.adz`, `.dms`), or all the disks of a game in a
+What is taken today: games of double-density disks, on the Amiga 1200 when a file name says AGA (`is_aga`), else on the Amiga 500: one disk alone (`.adf`, `.adz`, `.dms`, `.ipf`), or all the disks of a game in a
 `.zip` or an `.m3u`, whose lines may also name one `.zip` for each disk (the queue writes one for the numbered disks of a folder, `rom_sources.disk_sets`). They become one game whichever way they
 came. A game with a disk missing is refused with that reason: nothing is converted that could not play.
 """
@@ -21,10 +21,11 @@ from types import SimpleNamespace
 import zipfile
 import zlib
 
-from . import amiga_disk
+from . import amiga_disk, amiga_ipf
 from .core import ConversionError
 
 EXTENSIONS = ('.adf', '.adz', '.dms')
+IPF = '.ipf'                  # the Atari ST's too: the file says which machine it is for (`is_amiga_ipf`)
 CONTAINERS = ('.zip', '.m3u')
 TEXTS = ('.txt', '.nfo', '.diz', '.htm', '.html', '.pdf', '.jpg', '.png')      # what an archive of disks may hold beside them (`.md` is a Mega Drive cartridge)
 PACKED = '.adf.gz'            # an ADZ under its other name: taken in a container only, a loose `.gz` may be anything
@@ -81,11 +82,28 @@ def is_floppy(path) -> bool:
     """Whether the Amiga reads the file as floppy disks: a disk image by its name, a container by what it holds."""
     path = Path(path)
     suffix = path.suffix.lower()
-    return suffix in EXTENSIONS or suffix == '.zip' and zip_members(path) is not None or suffix == '.m3u' and bool(playlist(path))
+    return suffix in EXTENSIONS or suffix == IPF and is_amiga_ipf(path) or suffix == '.zip' and zip_members(path) is not None or suffix == '.m3u' and bool(playlist(path))
 
 
 def _is_image(name) -> bool:
-    return Path(name).suffix.lower() in EXTENSIONS or str(name).lower().endswith(PACKED)
+    """Whether a name is a disk image's; an IPF's needs a look inside as well."""
+    return Path(name).suffix.lower() in (*EXTENSIONS, IPF) or str(name).lower().endswith(PACKED)
+
+
+def is_amiga_ipf(path) -> bool:
+    """Whether the file is an IPF that names the Amiga and not the Atari ST."""
+    try:
+        with open(path, 'rb') as stream:
+            return amiga_ipf.is_amiga(stream.read(amiga_ipf.HEAD))
+    except OSError:
+        return False
+
+
+def _amiga_member(bundle: zipfile.ZipFile, name: str) -> bool:
+    if Path(name).suffix.lower() != IPF or bundle.getinfo(name).compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
+        return True                         # `_member` refuses the other compressions
+    with bundle.open(name) as stream:
+        return amiga_ipf.is_amiga(stream.read(amiga_ipf.HEAD))
 
 
 def zip_members(path) -> list[str] | None:
@@ -93,9 +111,11 @@ def zip_members(path) -> list[str] | None:
     try:
         with zipfile.ZipFile(path) as bundle:
             names = [info.filename for info in bundle.infolist() if not info.is_dir()]
-    except (OSError, ValueError, zipfile.BadZipFile, RuntimeError):
+            disks = [name for name in names if _is_image(name)]
+            if not all(_amiga_member(bundle, name) for name in disks):
+                return None                 # the Atari ST's
+    except (OSError, ValueError, EOFError, zipfile.BadZipFile, RuntimeError, zlib.error, lzma.LZMAError):
         return None
-    disks = [name for name in names if _is_image(name)]
     others = [name for name in names if name not in disks and Path(name).suffix.lower() not in TEXTS]
     return disks if disks and not others else None
 
@@ -113,6 +133,9 @@ def playlist(path) -> list[Path] | None:
     if not lines or any('\x00' in line or '://' in line or not (_is_image(line) or Path(line).suffix.lower() == '.zip') for line in lines):
         return None
     files = [Path(line) if Path(line).is_absolute() else path.parent / line for line in lines]
+    listed = [file for file in files if file.suffix.lower() == IPF]
+    if any(file.is_file() and not is_amiga_ipf(file) for file in listed) or len(listed) == len(files) and not any(file.is_file() for file in listed):
+        return None                     # the Atari ST's, or nothing says whose they are
     return files if all(_is_image(file.name) or _one_disk(file) for file in files) else None
 
 
@@ -313,15 +336,15 @@ def kickstart(option, title: str, a1200: bool = False):
 
 # ---- the conversion's work folder and routes ----------------------------------------------------------------------------------
 def extract(source: FloppyInput, folder: Path, ntsc: bool, model: int = 500) -> dict:
-    """The disks' sectors in `folder`, with the `install.txt` the reference player reads (as `amiga_conversion.extract_install`)."""
+    """The disks in `folder`, as sectors or as the IPF they are, with the `install.txt` the reference player reads (as `amiga_conversion.extract_install`)."""
     import shutil
     source.data()                       # the files are still the ones that were read
     if folder.exists():
         shutil.rmtree(folder)
     folder.mkdir(parents=True)
-    images = [folder / f'disk{n}.adf' for n in range(1, len(source.disks) + 1)]
+    images = [folder / f"disk{n}.{'ipf' if disk.format == 'ipf' else 'adf'}" for n, disk in enumerate(source.disks, 1)]
     for image, disk in zip(images, source.disks):
-        image.write_bytes(disk.image)
+        image.write_bytes(disk.media)
     (folder / 'install.txt').write_text(''.join(f'disk {image.name}\n' for image in images) + (f'start {source.start}\n' if source.start else '')
                                         + (f'model {model}\n' if model != 500 else '') + f'ntsc {int(ntsc)}\n', encoding='utf-8')
     slave = SimpleNamespace(exp_mem=0, base_mem=0, key_exit=-1, version=0, flag_names=())

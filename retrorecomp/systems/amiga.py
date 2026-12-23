@@ -37,11 +37,11 @@ class AmigaProfile(SystemProfile):
     # .hdf: a hard-disk image holding one install (one OFS volume, retrorecomp/amiga_hdf.py), told from an archive by its bytes.
     # Then the floppy images (amiga_floppy.EXTENSIONS).
     extensions = ('.lha', '.lzh', '.hdf', '.adf', '.adz', '.dms')
-    # A ZIP or a playlist is the Amiga's by the disks it holds (format_routing asks it before the machines of the other ZIPs).
-    claimed_by_content = ('.zip', '.m3u')
+    # A ZIP or a playlist is the Amiga's by the disks it holds, an IPF by the machine it names (format_routing asks it before the others).
+    claimed_by_content = ('.zip', '.m3u', '.ipf')
     # The numbered disks of one game become one entry, an M3U (rom_sources.disk_sets). TOSEC describes each disk after its number
     # (« [bootable] », « [intro] »): only a dump code tells another copy of the set.
-    disk_set = (('.adf', '.adz', '.dms'), 'amiga-sets')
+    disk_set = (('.adf', '.adz', '.dms', '.ipf'), 'amiga-sets')
     disk_set_described = True
     disk_set_most = 16                       # amiga_floppy.MAX_DISKS
 

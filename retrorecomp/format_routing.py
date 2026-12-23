@@ -11,7 +11,7 @@ the eight languages: i18n `fmt_*`) and, for a name several machines share, the t
   against an Atari ST disk) and `.dsk` (a Spectrum +3 disk, or neither a CPC disk nor an MSX one): the bytes decide, and a file that is another machine's
   unread format is named with its reason instead of being handed to the wrong machine.
 
-An `.ipf` made for another machine is the Atari ST profile's own refusal (`atarist.other_machine`): not repeated here.
+An `.ipf` that names the Amiga is the Amiga's; one made for another machine is the Atari ST profile's own refusal (`atarist.other_machine`).
 
 The router (`ROUTER`, asked first by `systems.registry.path_stage`) also settles the M3U playlists: a playlist belongs to the machine of its
 first listed file (a PlayStation disc, a Saturn disc, an MSX2+ or X68000 disk set) and a member it lists that is not there is named.
@@ -244,13 +244,14 @@ class FormatRouter:
             if selected_system and selected_system != profile.id:
                 raise ConsoleMismatchError(f'Detected {profile.name}; choose Automatic or {profile.name}.', profile.id)
             return profile
-        if suffix == '.zip':
-            # A ZIP holding only Amiga floppy disks (and texts) is the Amiga's: said before the machines that read other ZIPs.
+        if suffix in ('.zip', '.ipf'):
+            # A ZIP holding only Amiga floppy disks (and texts), an IPF that names the Amiga: said before the machines that read the others.
             from .systems import get_profile
             amiga = get_profile('a1200' if selected_system == 'a1200' else 'amiga')
             found = amiga.identify_path(path, suffix, selected_system) if amiga.available() else None
             if found is not None:
                 return found
+        if suffix == '.zip':
             # A ZIP holding one NEO container is a Neo Geo cartridge (the machine's own test of names does not see it).
             from .neogeo_homebrew import holds_neo
             if holds_neo(path):
@@ -279,7 +280,7 @@ class FormatRouter:
             return claimed.identify_playlist(path, selected_system)
         first = members[0]
         suffix = first.suffix.casefold()
-        if suffix in ('.zip', '.gz', *AMIGA_DISKS):       # packed Amiga disks, whose names do not say the machine; a ZIP may hold a disc
+        if suffix in ('.zip', '.gz', '.ipf', *AMIGA_DISKS):       # packed Amiga disks, whose names do not say the machine; a ZIP may hold a disc
             from .systems import get_profile
             amiga = get_profile('a1200' if selected_system == 'a1200' else 'amiga')
             found = amiga.identify_playlist(path, selected_system) if amiga.available() else None

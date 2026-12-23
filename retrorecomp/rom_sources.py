@@ -83,6 +83,10 @@ def disk_kind(path):
         from .cpc_disk import looks_like_cpc
         if looks_like_cpc(Path(path)):
             return None
+    if kind is not None and suffix == '.ipf':        # a format two machines share: the file says whose it is
+        from .amiga_floppy import is_amiga_ipf
+        if not is_amiga_ipf(path):
+            return None
     return kind
 
 

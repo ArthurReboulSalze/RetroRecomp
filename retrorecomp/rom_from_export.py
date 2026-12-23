@@ -494,7 +494,7 @@ def _lha(members: list) -> bytes:
 
 
 def _amiga_floppy(game, report: dict, record: dict, resources: dict, directory: Path) -> Path | None:
-    """The game's floppy disks: one as a plain image, several in a ZIP of them. The game's identity is its sectors', so plain images give it back
+    """The game's floppy disks: one as a plain image (or the IPF it was), several in a ZIP of them. The game's identity is its sectors', so plain images give it back
     whatever files the player had; disks a playlist put in an order their names do not say are numbered here."""
     from . import amiga_floppy
     disks = record['disks']
@@ -502,8 +502,9 @@ def _amiga_floppy(game, report: dict, record: dict, resources: dict, directory: 
     if any(image is None or _digest(image) != disk['sha256'] for image, disk in zip(images, disks)):
         return None
     rom = report.get('rom') or {}
-    target = directory / (Path(str(rom.get('name') or _stem(game, report)).replace('\\', '/')).stem + ('.adf' if len(disks) == 1 else '.zip'))
-    names = [Path(disk['name']).stem + '.adf' for disk in disks]
+    suffixes = ['.ipf' if disk.get('format') == 'ipf' else '.adf' for disk in disks]
+    target = directory / (Path(str(rom.get('name') or _stem(game, report)).replace('\\', '/')).stem + (suffixes[0] if len(disks) == 1 else '.zip'))
+    names = [Path(disk['name']).stem + suffix for disk, suffix in zip(disks, suffixes)]
     for members in ([names[0]],) if len(disks) == 1 else (names, [f'(Disk {n} of {len(disks)}) {name}' for n, name in enumerate(names, 1)]):
         if len(disks) == 1:
             target.write_bytes(images[0])

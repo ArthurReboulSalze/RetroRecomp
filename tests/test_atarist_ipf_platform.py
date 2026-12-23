@@ -48,18 +48,14 @@ class IpfPlatformTests(unittest.TestCase):
         for path in (self.disk('Turrican.ipf', 1), self.archive('Turrican.zip', a_ipf=ipf_head(1), b_ipf=ipf_head(1))):
             with self.assertRaises(UnsupportedConsoleError) as raised:
                 profile_for_path(path)
-            self.assertIn('WHDLoad', str(raised.exception))
+            self.assertIn('is not an Amiga floppy disk that can be converted', str(raised.exception))      # a header alone holds no track
             row = identify(path)
             self.assertEqual((row.system, row.refusal, row.unknown), ('amiga', 'ipf_amiga', False))
-            french = i18n.log_text(row.error, 'fr')
-            self.assertTrue(french.startswith(path.name + ' est une image IPF de l’Amiga') and '.adf' in french, french)
 
-    def test_choosing_the_st_or_the_amiga_keeps_the_reason(self):
-        path = self.disk('Turrican.ipf', 1)
-        for chosen in ('atarist', 'amiga'):
-            with self.assertRaises(UnsupportedConsoleError) as raised:
-                profile_for_path(path, chosen)
-            self.assertIn('Amiga disk image', str(raised.exception))
+    def test_choosing_the_amiga_keeps_the_reason(self):
+        with self.assertRaises(UnsupportedConsoleError) as raised:
+            profile_for_path(self.disk('Turrican.ipf', 1), 'amiga')
+        self.assertIn('is not an Amiga floppy disk', str(raised.exception))
 
     def test_another_machines_ipf_is_named(self):
         row = identify(self.disk('game.ipf', 4))

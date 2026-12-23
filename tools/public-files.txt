@@ -352,6 +352,7 @@ native/amiga_machine/amiga_cd32_pad_checks.cpp
 native/amiga_machine/amiga_disk_wait.h
 native/amiga_machine/amiga_disksave.h
 native/amiga_machine/amiga_display_checks.cpp
+native/amiga_machine/amiga_ipf.h
 native/amiga_machine/amiga_player.c
 native/amiga_machine/amiga_rollback_checks.cpp
 native/amiga_machine/amiga_savefile.h
@@ -1303,6 +1304,7 @@ retrorecomp/amiga_dms.py
 retrorecomp/amiga_edition.py
 retrorecomp/amiga_floppy.py
 retrorecomp/amiga_hdf.py
+retrorecomp/amiga_ipf.py
 retrorecomp/amiga_kickstart.py
 retrorecomp/amiga_knowledge.py
 retrorecomp/amiga_lha.py
@@ -1983,6 +1985,7 @@ tests/test_amiga_dms.py
 tests/test_amiga_floppy.py
 tests/test_amiga_hdf.py
 tests/test_amiga_hdf_editions.py
+tests/test_amiga_ipf.py
 tests/test_amiga_kickstart.py
 tests/test_amiga_knowledge.py
 tests/test_amiga_lha.py
