@@ -73,18 +73,19 @@ game's name under its cover, made to be used from the sofa with a gamepad (keybo
 | X and Y together | A right click on any machine of the strip | The list of machines: A goes to the chosen one, B or X + Y again closes it. Neither X nor Y acts alone that time (Arthur, 6 December 2026) |
 | R2 / L2 | − / + (or Ctrl + wheel) | Fewer / more covers per row (4 to 12, kept per machine) |
 | B | Esc or Backspace | Back; leaving the front-end asks first |
-| Back (View) | Ctrl+F or F3 | Search a title |
+| Back (View) | Ctrl+F or F3 | Search a title, from any shelf; on the magnifier of the strip, A or Enter |
 | | A letter | The next game whose title starts with it |
 | | Ctrl+A | Every game of the shelf, for an action on all of them |
 | Start | Shift+F10 | Actions, as Y |
 | L3 + R3 held half a second | | « Quit Retro-Recomp? », the window's own card, as in the games: No is chosen, A quits, B cancels (Arthur, 16 December 2026) |
 
-The strip at the top holds your favourites, **All machines**, **Shoot** (the games played with a light gun, when you have any), then each
+The strip at the top holds a magnifier (the search), your favourites, **All machines**, **Shoot** (the games played with a light gun, when you have any), then each
 machine. The front-end opens on your favourites the first time, then where you left it. The strip is its first
 line, in the window as in full screen, and the gold cross at its left closes it.
 
 The star shows your favourites and the magnifier searches a title, over every machine; an on-screen keyboard lets you type with
-the gamepad. A game whose box art is not saved yet shows its machine's icon; **Find missing covers** (Actions menu) fetches
+the gamepad. Passing over the strip's magnifier opens nothing: a click on it, A or Enter does. The box closes once the search is done or on
+a click elsewhere, and what was found stays on the magnifier with the words typed; up, from the first row, goes back to the magnifier. A game whose box art is not saved yet shows its machine's icon; **Find missing covers** (Actions menu) fetches
 covers for the front-end only (the games and their icons do not change). **Remove the box art** puts the machine's icon in its place, on the
 game's file too, and no search brings the old image back by itself ([BOXART.md](BOXART.md#removing-a-cover)). **Delete game…** asks first, names
 the game and says what goes: its executable and its report, to the Recycle Bin where there is one; the saves and the ROM stay. (In Compiled Games, the same choice of

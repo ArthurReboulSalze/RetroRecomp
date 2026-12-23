@@ -2158,6 +2158,10 @@ impl App {
             return;
         }
         if self.ui.wall.open {
+            // a click off the front-end, or on nothing, closes the search box too
+            if self.ui.wall.editing && !matches!(target, Some(Target::Wall(_))) {
+                self.finish_editing();
+            }
             match (button, target) {
                 (MouseButton::Left, Some(target @ (Target::Button(_) | Target::SystemField | Target::LanguageField))) => self.press(target),
                 (MouseButton::Left, Some(Target::Wall(crate::wall_draw::WHit::Bar))) => {

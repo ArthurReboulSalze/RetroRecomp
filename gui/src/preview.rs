@@ -293,7 +293,8 @@ fn preview() {
              ("board", 1120, 940, 1.0, false), ("board-least", 1060, 530, 1.0, false), ("board-hidpi", 2240, 1880, 2.0, false),
              ("memory", 1120, 940, 1.0, false), ("welcome", 1120, 940, 1.0, true), ("welcome-least", 1060, 530, 1.0, true),
              ("welcome-typing", 1120, 940, 1.0, true), ("wall", 1120, 940, 1.0, false), ("wall-scanning", 1120, 940, 1.0, false), ("wall-least", 1060, 530, 1.0, false),
-             ("wall-tv", 1920, 1080, 1.0, false), ("wall-resizing", 1060, 530, 1.0, false), ("wall-menu", 1120, 940, 1.0, false), ("wall-menu-list", 1120, 940, 1.0, false), ("wall-search", 1120, 940, 1.0, false),
+             ("wall-tv", 1920, 1080, 1.0, false), ("wall-resizing", 1060, 530, 1.0, false), ("wall-menu", 1120, 940, 1.0, false), ("wall-menu-list", 1120, 940, 1.0, false), ("wall-search", 1120, 940, 1.0, false), ("wall-found", 1120, 940, 1.0, false), ("wall-magnifier", 1120, 940, 1.0, false),
+             ("wall-magnifier-found", 1120, 940, 1.0, false),
              ("wall-hidpi", 2240, 1880, 2.0, false), ("wall-question", 1060, 530, 1.0, false), ("wall-quit", 1280, 800, 1.0, false), ("wall-deck", 1280, 800, 1.0, false), ("wall-delete", 1120, 940, 1.0, false), ("mp-entry", 1120, 940, 1.0, false),
              ("mp-warn", 1120, 940, 1.0, false), ("mp-host", 1120, 940, 1.0, false), ("mp-host-least", 1060, 530, 1.0, false),
              ("mp-join", 1120, 940, 1.0, false), ("mp-nearby", 1120, 940, 1.0, false), ("mp-online", 1120, 940, 1.0, false),
@@ -975,15 +976,19 @@ fn front_end(ui: &mut Ui, root: &std::path::Path, name: &str) {
     let wall = &mut ui.wall;
     wall.fullscreen = name == "wall-tv";
     wall.memory.order = "title".into();
-    wall.search_open = name == "wall-search";
+    // the search: its box, what it found once closed, its tab chosen over that, and its shelf before anything was typed
+    let search = matches!(name, "wall-search" | "wall-found" | "wall-magnifier" | "wall-magnifier-found");
     wall.editing = name == "wall-search";
-    wall.query = if wall.editing { "alex".into() } else { String::new() };
+    wall.on_tab = name.starts_with("wall-magnifier");
+    wall.query = if search && name != "wall-magnifier" { "alex".into() } else { String::new() };
     wall.build_shelves(&ui.games.list, &order, &names, words.each_ref().map(String::as_str), &[]);
-    wall.shelf = wall.index_of(if wall.search_open { crate::wall::SEARCH } else if name == "wall-icons" { crate::wall::ALL } else { "sms" });
+    wall.shelf = wall.index_of(if search { crate::wall::SEARCH } else if name == "wall-icons" { crate::wall::ALL } else { "sms" });
     wall.games = wall.sorted(&wall.shelves[wall.shelf].games.clone(), &ui.games.list);
     wall.focus = 1.min(wall.games.len().saturating_sub(1));
     wall.pad = name != "wall";
-    wall.facts.insert(ui.games.list[wall.games[wall.focus]].key.clone(), vec!["1986".into(), "Sega".into()]);
+    if let Some(&at) = wall.games.get(wall.focus) {
+        wall.facts.insert(ui.games.list[at].key.clone(), vec!["1986".into(), "Sega".into()]);
+    }
     // sample art for the covers: a plain sunset, 0.7 wide for 1 high, as a box is
     let picture = Some(crate::gfx::Image { width: 280, height: 400, pixels: (0..280 * 400).map(|at: u32| {
         let (x, y) = ((at % 280) as i32, (at / 280) as i32);

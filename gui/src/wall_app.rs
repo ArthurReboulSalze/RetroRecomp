@@ -167,6 +167,7 @@ impl App {
             return;
         }
         let index = index % wall.shelves.len();
+        let stays = keep_focus && index == wall.shelf;
         let previous = if keep_focus { wall.focused(&ui.games.list).map(|game| game.key.clone()) } else { None };
         if slide && index != wall.shelf {
             let count = wall.shelves.len();
@@ -176,6 +177,11 @@ impl App {
         }
         wall.shelf = index;
         let id = wall.shelves[index].id.clone();
+        // the strip reached the magnifier: its tab is chosen, whatever was found before
+        wall.on_tab = id == SEARCH && (wall.on_tab || !stays);
+        if id != SEARCH {
+            wall.search_from = None;
+        }
         let ready = wall.loaded && ui.games.loaded;
         // placed for the first time (an opening): its machine checked too, as on a switch (a first visit is scanned once)
         let first = ready && !wall.placed;
@@ -218,22 +224,22 @@ impl App {
             let back = wall.index_of(&wall.return_shelf.clone());
             self.select_shelf(back, false, true);
         } else {
-            if wall.shelf_id() != SEARCH {
-                wall.return_shelf = wall.shelf_id().to_string();
-            }
+            wall.return_shelf = wall.shelf_id().to_string();
             let index = wall.index_of(FAVORITES);
             self.select_shelf(index, false, true);
         }
     }
 
+    /// The search box and its keyboard over the magnifier's shelf, with the words typed last time.
     pub(crate) fn open_search(&mut self) {
         let wall = &mut self.ui.wall;
         wall.menu = None;
-        if !wall.search_open {
-            if wall.shelf_id() != FAVORITES {
-                wall.return_shelf = wall.shelf_id().to_string();
+        if !wall.editing {
+            let from = wall.shelf_id().to_string();
+            if from != SEARCH {
+                wall.search_from = Some(from.clone());
             }
-            wall.search_open = true;
+            wall.search_was = (from, wall.query.clone());
         }
         wall.editing = true;
         wall.kb = (0, 0);
@@ -247,22 +253,33 @@ impl App {
         self.select_shelf(index, false, false);
     }
 
+    /// The search is done (OK, Enter, a click elsewhere): the box closes, what was found and its words stay on the magnifier's
+    /// shelf, the first game chosen. Nothing typed: back to the shelf the box opened on.
     pub(crate) fn finish_editing(&mut self) {
-        self.ui.wall.editing = false;
-        if self.ui.wall.query.trim().is_empty() {
+        let wall = &mut self.ui.wall;
+        if !wall.editing {
+            return;
+        }
+        if wall.query.trim().is_empty() {
+            wall.search_was.1.clear();
             self.close_search();
+        } else {
+            wall.editing = false;
+            wall.on_tab = wall.games.is_empty();
         }
     }
 
+    /// The search box cancelled (B, Escape): the shelf and the words it opened on are back.
     pub(crate) fn close_search(&mut self) {
         let wall = &mut self.ui.wall;
         wall.editing = false;
-        wall.search_open = false;
-        wall.query.clear();
-        let back = wall.return_shelf.clone();
-        self.build_shelves();
+        let (back, query) = std::mem::take(&mut wall.search_was);
+        wall.query = query;
+        self.refresh_search();
         let index = self.ui.wall.index_of(&back);
-        self.select_shelf(index, false, false);
+        if index != self.ui.wall.shelf {
+            self.select_shelf(index, false, false);
+        }
     }
 
     pub(crate) fn type_search(&mut self, key: &str) {
@@ -314,6 +331,7 @@ impl App {
         if count == 0 {
             return;
         }
+        self.ui.wall.on_tab = false;
         let index = index.min(count - 1);
         if index != self.ui.wall.focus {
             self.ui.wall.focus = index;
@@ -349,6 +367,18 @@ impl App {
         }
         if let Some(menu) = &mut wall.menu {
             menu.step(if dy != 0 { dy } else { dx }, now);
+            return;
+        }
+        // the magnifier's tab stands over what was found: up from the first row goes to it, any other way comes back to the games
+        if wall.on_magnifier() {
+            if dy >= 0 {
+                self.wall_go(self.ui.wall.focus);
+            }
+            return;
+        }
+        if dy < 0 && wall.shelf_id() == SEARCH && wall.focus < wall.grid.columns.max(1) {
+            wall.on_tab = true;
+            self.wall_scroll_to(0);
             return;
         }
         let target = step(wall.focus, wall.games.len(), wall.grid.columns, dx, dy);
@@ -546,6 +576,10 @@ impl App {
             }
             return;
         }
+        if self.ui.wall.on_magnifier() {
+            self.open_search();
+            return;
+        }
         self.wall_act(WAct::Play);
     }
 
@@ -555,8 +589,12 @@ impl App {
             wall.menu = None;
         } else if !wall.selected.is_empty() {
             wall.selected.clear();
-        } else if wall.search_open && (wall.editing || wall.shelf_id() == SEARCH) {
+        } else if wall.editing {
             self.close_search();
+        } else if let Some(from) = wall.search_from.take().filter(|_| wall.shelf_id() == SEARCH) {
+            // from what was found, back to the shelf the search was opened from; the words stay on the magnifier
+            let index = wall.index_of(&from);
+            self.select_shelf(index, false, true);
         } else {
             self.wall_act(WAct::Leave);
         }
