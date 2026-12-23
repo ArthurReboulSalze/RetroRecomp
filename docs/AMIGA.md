@@ -178,7 +178,10 @@ validation routes are longer (9,000 frames at least; 12,000 for a game of severa
 - **The disk the machine starts with** is disk 1, or the one its name marks « [bootable] » when disk 1 is the story or the intro.
 - **When the game asks for another disk, do nothing: wait.** The « insert disk » screen is the game's own; after a few seconds the right disk goes in,
   the window says « Disk 2 of 3 in drive df0 » and the game goes on, without a key or a click. A notice says so when a game of several disks
-  starts. If a request ever stays on the screen, Ctrl+Alt+Page Down puts the next disk in by hand (below).
+  starts, with the keys for a request that stays on the screen: Ctrl+Alt+Page Down puts the next disk in by hand (below).
+- **Known limit: a game that writes on the disk it asks for needs those keys.** A disk the game writes on while it is tried is never put in by
+  itself, so that nothing is written on a wrong disk. Devious Designs writes on its disk 2 as soon as it has it: at « Please insert data disk »,
+  press Ctrl+Alt+Page Down, then fire.
 - **The disk changes by itself.** A game that asks for another disk keeps reading the same few tracks; the session sees it
   (`native/amiga_machine/amiga_disk_wait.h`). Before it touches the drive it proves the wait: it keeps the machine, runs the frames to come
   with another disk, alone and then with a press of fire, does the same with the disk already there, and takes everything back. What the trial's frames counted (instructions, blits, lines) is taken back too, so the report counts what the game ran. The disk goes

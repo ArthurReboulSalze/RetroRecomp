@@ -404,11 +404,12 @@ static void a_disks(void) {
       if (ca.windowed) rrhk_notice(rr_tr("Save file in use elsewhere: nothing is saved"), 12000);
    }
    if (rrhk_session_active() || count < 2) { want_eject = want_swap = false; return; }
-   if (!told && ca.windowed) {      /* the game's own « insert disk » screen asks the player to act: say there is nothing to do, or, when the
-                                     * drive is left to the player (amiga_player.c), which keys change the disk */
+   if (!told && ca.windowed) {      /* the game's own « insert disk » screen asks the player to act: say that the disk changes by itself, and the keys
+                                     * for a request that stays (a game that writes on the disk it asks for: disk_trial), or, when the drive is
+                                     * left to the player (amiga_player.c), the keys alone. Never for a game of one disk (count) */
       told = true;
       if (rrhk_start_help()) rrhk_notice(getenv("RETRO_RECOMP_AMIGA_MANUAL_DISKS") ? rr_tr("Ctrl+Alt+Page Down  Next disk")
-                                                                                   : rr_tr("Game wants a disk? Wait: it changes by itself"), 8000);
+                                                                                   : rr_tr("Auto disk change; if not, Ctrl+Alt+Page Down"), 8000);
    }
    if (rr_amiga_disk_auto_change(session, 0, &frame, &at, &press) != changes) {      /* the session put one in by itself (amiga_disk_wait.h) */
       changes = rr_amiga_disk_auto_change(session, 0, &frame, &at, &press);

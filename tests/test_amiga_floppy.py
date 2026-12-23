@@ -687,6 +687,32 @@ class SentenceTests(Folder):
             self.assertTrue(shown.startswith('G.ipf ') and '.adf' in shown, shown)
 
 
+class StartNoticeTests(unittest.TestCase):
+    NOTICE = 'Auto disk change; if not, Ctrl+Alt+Page Down'
+
+    def test_it_fits_on_one_line_and_names_the_keys_as_the_other_texts_do(self):
+        """The plate of a notice holds 232 units of the menu's grid, the same in the smallest window (rr_menu_plate, retro_menu.c)."""
+        import re
+        root = Path(__file__).resolve().parents[1]
+        menu = (root / 'native/retro_menu.c').read_text(encoding='utf-8')
+        glyph = int(re.search(r'enum \{ GW = (\d+)', menu)[1])
+        room = int(re.search(r'if \(content > (\d+)\)', menu)[1])
+        rows = [re.findall(r'"([^"]*)"', line) for line in (root / 'native/hostkit/words/amiga.inc').read_text(encoding='ascii').splitlines()]
+        notice = next(row for row in rows if row and row[0] == self.NOTICE)
+        by_hand = next(row for row in rows if row and row[0] == 'Ctrl+Alt+Page Down  Next disk')
+        self.assertEqual((len(notice), len(set(notice))), (5, 5))
+        for text, other in zip(notice, by_hand):
+            self.assertLessEqual(len(text) * glyph, room, text)
+            self.assertTrue(text.endswith(' ' + other.split('  ')[0]), text)
+            self.assertNotIn(':', text)                      # a word before a colon would be drawn as a key
+
+    def test_a_game_of_one_disk_never_shows_it(self):
+        adapter = (Path(__file__).resolve().parents[1] / 'native/hostkit/adapters/rrhk_amiga.inc').read_text(encoding='utf-8')
+        body = adapter[adapter.index('static void a_disks(void) {'):]
+        self.assertEqual(adapter.count(self.NOTICE), 1)
+        self.assertLess(body.index('count < 2) { want_eject = want_swap = false; return; }'), body.index(self.NOTICE))
+
+
 class NoMultiplayerTests(unittest.TestCase):
     """A floppy game's report says it plays no match: the lobby gives the reason and never offers it."""
     SAID = {'session': False, 'reason': 'a game on floppy disks has no multiplayer match yet'}
