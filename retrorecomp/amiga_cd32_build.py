@@ -18,6 +18,8 @@ BUILD_TIMEOUT = 2 * 3600
 SOURCE = ASSETS / 'native/amiga_cd32'
 # What the layout and the meaning of a quick state depend on, beside the Core.
 STATE_SOURCES = ('cd_board.h', 'cd32_disc.cpp', 'cd32_disc.h', 'cd32_game.cpp', 'cd32_machine.cpp', 'cd32_machine.h', 'cd32_sound.cpp', 'cd32_sound.h', 'cd32_view.h')
+# Whose Akiko and drive ours are rewritten from (licenses/copperscreen.md): read, never fetched nor built.
+COPPERSCREEN_REV = '6387b164f97dc8935fe48cf42c1f1b57ec64cc8b'
 KICKSTART, EXTENDED, NOTICES, IDENTITY = 103, 104, 203, 205
 
 

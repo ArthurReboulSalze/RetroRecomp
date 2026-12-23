@@ -276,6 +276,13 @@ VAMIGA = Upstream(
     'Core/ only, copied into a build folder and adapted by retrorecomp/amiga_vamiga.py (each replacement must find its pinned '
     'text exactly once); the application and its tests are not used',
     _py('retrorecomp/amiga_vamiga.py', 'VAMIGA_REV'), checkout='vamiga')
+COPPERSCREEN = Upstream(
+    'copperscreen', 'ilehtoranta/CopperScreen', 'main', 'Amiga CD32: the Akiko chip and its CD drive our model is rewritten from',
+    'MIT; its author names WinUAE (GPL-2.0) as his reference for the chip (licenses/copperscreen.md)',
+    'nothing is compiled: native/amiga_cd32/akiko.cpp and the travel times of cd_board.h are rewritten from three of its files',
+    _py('retrorecomp/amiga_cd32_build.py', 'COPPERSCREEN_REV'),
+    watch=('CopperMod.Amiga.Lightweight/LightweightAkiko.cs', 'CopperMod.Amiga.Lightweight/LightweightAkikoCd.cs',
+           'CopperMod.Amiga.Lightweight/LightweightCd32Eeprom.cs'))
 HATARI = Upstream(
     'hatari', 'hatari/hatari', 'main',
     'Atari ST machine (WinUAE cycle-exact 68000, Shifter/GLUE/MMU video, YM2149, MFP, IKBD, WD1772 and DMA, IPF/STX/MSA readers) '
@@ -464,7 +471,7 @@ MACHINE_UPSTREAMS: dict[str, tuple[Upstream, ...]] = {
     # Everything the Amiga's native code comes from is vAmiga's Moira: its handlers, and the instructions' lengths through its disassembler.
     'amiga': (VAMIGA,),
     'a1200': (VAMIGA,),          # the same vAmiga and Moira, run with the A1200 model
-    'cd32': (VAMIGA,),           # the Amiga CD32: the A1200 model, with the drive and Akiko of native/amiga_cd32
+    'cd32': (VAMIGA, COPPERSCREEN),           # the Amiga CD32: the A1200 model, with the drive and Akiko of native/amiga_cd32
     # The Atari ST runs on Hatari; the decoder of m68k-recomp-core will structure its guarded native steps (the bodies are Hatari's
     # own handlers), under Matthew Stan's permission of 6 November 2026 to combine it with GPL code in Retro-Recomp's exports.
     'atarist': (HATARI, EMUTOS, SEGAGENESISRECOMP, M68K_RECOMP_CORE),
