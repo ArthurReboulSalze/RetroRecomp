@@ -52,7 +52,6 @@ REPORT_KEYS = {
     'peripheral': ('type', 'device', 'guns'),
     'input_players': None,
     'qualification_scope': ('controls',),
-    'multiplayer': ('session', 'reason'),        # only a game whose machine plays matches and that has none (no_session)
 }
 
 
@@ -71,16 +70,6 @@ def record_of(report: dict) -> dict:
                 continue
         kept[key] = value
     return {'schema': SCHEMA, 'report': kept}
-
-
-def no_session(raw) -> str:
-    """Why this very game plays no match though its machine does, as its own report says (`multiplayer`: {'session': False, 'reason'}); '' for
-    every game whose report says nothing of the kind."""
-    said = raw.get('multiplayer') if isinstance(raw, dict) else None
-    if not isinstance(said, dict) or said.get('session') is not False:
-        return ''
-    reason = said.get('reason')
-    return reason if isinstance(reason, str) and reason else 'this game has no multiplayer session'
 
 
 def trailer(record: dict) -> bytes:

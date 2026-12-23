@@ -18,7 +18,6 @@ from .paths import data_directory, games_root, preferred_games_root, feedback_se
 from .systems import available_profiles, get_profile
 PROFILES = available_profiles()
 from .library import atomic_json
-from .export_identity import no_session
 from . import game_titles
 from .report_folders import MAX_REPORT, read_bounded
 from .report_schema import OTHER_ROLES
@@ -87,7 +86,7 @@ class Game:
     rebuilt: bool = False
     # Hardware the report says the game needs and is not emulated (its `missing_hardware`). Written only when it names some.
     missing_hardware: list | None = None
-    # Its report says it plays no match though its machine does (export_identity.no_session). Written only when True.
+    # Its report says it plays no match though its machine does (no_session). Written only when True.
     no_session: bool = False
 
     @property
@@ -366,6 +365,17 @@ def game_from_report(path, folder=None, *, source=''):
                 status='fallback' if fallback else 'chip' if chip else 'no_hints', tested_fallback=fallback, tested_chip=chip,
                 level='' if data.get('rebuilt') else report_level(data), rebuilt=bool(data.get('rebuilt')),
                 missing_hardware=report_missing_hardware(data), no_session=bool(no_session(data)))
+
+
+def no_session(raw) -> str:
+    """Why this very game plays no match though its machine does, as its own report says (`multiplayer`: {'session': False, 'reason'}); '' for
+    every game whose report says nothing of the kind. The executable's trailer does not carry it (export_identity.py is in every machine's
+    stamp): a game copied without its report is offered like the others, and refuses the match itself."""
+    said = raw.get('multiplayer') if isinstance(raw, dict) else None
+    if not isinstance(said, dict) or said.get('session') is not False:
+        return ''
+    reason = said.get('reason')
+    return reason if isinstance(reason, str) and reason else 'this game has no multiplayer session'
 
 
 def report_missing_hardware(data) -> list | None:

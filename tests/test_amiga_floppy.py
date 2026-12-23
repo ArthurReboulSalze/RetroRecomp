@@ -692,18 +692,16 @@ class NoMultiplayerTests(unittest.TestCase):
     SAID = {'session': False, 'reason': 'a game on floppy disks has no multiplayer match yet'}
 
     def test_the_lobby_reads_the_reason_and_lists_no_such_game(self):
-        from retrorecomp import export_identity
+        from retrorecomp.compiled_games import no_session
         from retrorecomp.netplay import lobby_check
         from tests.test_netplay_lobby import Scratch, report
         self.assertIn(self.SAID['reason'], (ROOT / 'retrorecomp/amiga_conversion.py').read_text(encoding='utf-8'))
         first, second = '1' * 64, '2' * 64
         plain, floppy = report(machine='amiga', rom=first), {**report(machine='amiga', rom=second), 'multiplayer': self.SAID}
-        self.assertEqual(export_identity.no_session(plain), '')
+        self.assertEqual(no_session(plain), '')
         self.assertIsNotNone(lobby_check.game_from_report(plain, 'G').game)
         said = lobby_check.game_from_report(floppy, 'G')
         self.assertEqual((said.game, said.reason), (None, self.SAID['reason']))
-        self.assertEqual(export_identity.record_of(floppy)['report']['multiplayer'], self.SAID)        # kept with the executable
-        self.assertNotIn('multiplayer', export_identity.record_of(plain)['report'])
         mine = Scratch(self)
         mine.add(plain, machine='amiga', rom=first)
         mine.add(floppy, machine='amiga', rom=second)
