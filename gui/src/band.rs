@@ -31,13 +31,14 @@ const SLANT: f32 = 41.0;
 /// The slanted lines, and the share of their height they take to fade in from each end.
 const LINE: f32 = 1.25;
 const FADE: f32 = 0.38;
-/// The radio sign (its drawing's own size) and its switch. Both lean as the tiles do, the sign's mast on the leaning line
-/// through the middle of the switch: MAST is where the mast's foot is in the drawing.
-const SIGN: (f32, f32) = (40.0, 25.0);
-const MAST: f32 = 14.0;
-const SWITCH: (f32, f32) = (34.0, 13.0);
-/// Between the last slanted line and the switch, along the band; and what the two take after that line's foot.
-const APART: f32 = 20.0;
+/// The radio sign (its drawing's own size) and its switch, beside the player's corner and smaller than the tiles (Arthur, 23
+/// December 2026). Both lean as the tiles do, the sign's mast on the leaning line through the middle of the switch: MAST is
+/// where the mast's foot is in the drawing.
+const SIGN: (f32, f32) = (32.0, 20.0);
+const MAST: f32 = 11.0;
+const SWITCH: (f32, f32) = (29.0, 11.0);
+/// Between the sign and the corner; and the least room the two keep after the last slanted line's foot.
+const APART: f32 = 16.0;
 const GROUP: f32 = 80.0;
 /// A lit tile's light, row by row from its foot up: each row's share of the gold over the band, as a console draws a gradient;
 /// each row's height. It keeps CLEAR from the slanted lines, which stay whole over it.
@@ -71,12 +72,14 @@ pub struct Band {
     pub switch: Rect,
 }
 
-/// The width of the whole group: the tiles, the radio sign and its switch.
+/// The least width of the whole group: the tiles, the radio sign and its switch.
 pub fn width(s: Scale) -> i32 {
     4 * s.px(STEP) + s.px(GROUP)
 }
 
-pub fn layout(s: Scale, header: Rect, left: i32) -> Band {
+/// The tiles from `left`, beside the lettering; the radio sign and its switch against the player's corner, whose left edge is
+/// `corner`, at the height of its first two lines (`lines`: their middles), whatever the window's width.
+pub fn layout(s: Scale, header: Rect, left: i32, corner: i32, lines: (i32, i32)) -> Band {
     let (step, slant) = (s.px(STEP), s.px(SLANT));
     let mut band = Band { slant, ..Band::default() };
     let mut x = left;
@@ -85,15 +88,15 @@ pub fn layout(s: Scale, header: Rect, left: i32) -> Band {
         x += step;
     }
     let (w, h) = (s.px(SWITCH.0), s.px(SWITCH.1));
-    let (sign, between) = ((s.px(SIGN.0), s.px(SIGN.1)), s.px(4.0));
-    let top = header.y + (header.h - sign.1 - between - h) / 2;
-    let below = top + sign.1 + between;
+    let sign = (s.px(SIGN.0), s.px(SIGN.1));
+    let top = (lines.0 - sign.1 / 2).max(header.y);
+    let below = (lines.1 - h / 2).max(top + sign.1 + s.px(2.0)).min(header.bottom() - h);
     let lean = |y: i32| slant * (header.bottom() - y) / header.h.max(1);
-    let x = x + lean(below + h) + s.px(APART);
-    band.switch = Rect::new(x, below, w, h);
-    let foot = x + w / 2 + lean(top + sign.1) - lean(below + h / 2);
-    band.sign = Rect::new(foot - s.px(MAST), top, sign.0, sign.1);
-    band.visible = Rect::new(x, top, band.sign.right() - x, sign.1 + between + h);
+    band.sign = Rect::new(corner - s.px(APART) - sign.0, top, sign.0, sign.1);
+    let foot = band.sign.x + s.px(MAST);
+    band.switch = Rect::new(foot - lean(top + sign.1) + lean(below + h / 2) - w / 2, below, w, h);
+    let x = band.switch.x.min(band.sign.x);
+    band.visible = Rect::new(x, top, band.sign.right() - x, below + h - top);
     band
 }
 
@@ -308,7 +311,7 @@ fn switch(p: &mut Paint, rect: Rect, lean: i32, word: &str, on: bool, hover: boo
     let left = lean * inset / h + inset * across + lean * (h - 2.0 * inset) / h / 2.0;
     let (start, end) = if on { (left, left + from) } else { (left + base, left + room(inset)) };
     let free = Rect::new(rect.x + start.round() as i32, rect.y, (end - start).round() as i32, rect.h);
-    let style = p.bold(5.75);
+    let style = p.bold(5.0);
     p.text_centred(free, word, style, if on { pal.text } else { pal.muted });
 }
 
@@ -925,17 +928,17 @@ fn stick(all: &mut Cells, lean: i32, tone: Tone) {
 fn antenna(p: &mut Pic, pose: Option<&Pose>) {
     let wave = |index: usize| pose.map_or(Tone::Ink, |pose| Tone::Colour(pose.wave(0.1 + 0.3 * index as f64)));
     let mut all = Cells::new(SIGN.0 as i32, SIGN.1 as i32);
-    let (lean, centre) = ((SLANT / crate::view::HEADER) as f64, (MAST as f64, 11.0));
+    let (lean, centre) = ((SLANT / crate::view::HEADER) as f64, (MAST as f64, 9.0));
     for y in 0..all.h {
         for x in 0..all.w {
             let upright = (x as f64 + 0.5 - lean * (all.h as f64 - 1.0 - y as f64), y as f64 + 0.5);
             let (dx, dy) = (upright.0 - centre.0, upright.1 - centre.1);
             let (reach, angle) = (dx.hypot(dy), dy.atan2(dx).to_degrees().abs());
-            if reach < 2.8 || dx.abs() < 1.0 && dy >= 0.0 {
+            if reach < 2.4 || dx.abs() < 1.0 && dy >= 0.0 {
                 all.set(x, y, Some(Tone::Ink));
             }
-            for (index, radius) in [6.5, 10.5].into_iter().enumerate() {
-                if (reach - radius).abs() < 1.0 && !(42.0..=138.0).contains(&angle) {
+            for (index, radius) in [5.4, 8.8].into_iter().enumerate() {
+                if (reach - radius).abs() < 0.9 && !(42.0..=138.0).contains(&angle) {
                     all.set(x, y, Some(wave(index)));
                 }
             }

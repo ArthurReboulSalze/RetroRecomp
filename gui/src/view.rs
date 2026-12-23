@@ -336,7 +336,7 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, size: (i32, i32)) -> Layout {
     // the account's corner runs to the right edge: the console and language fields moved to the left panel
     let right = width - edge;
     l.divider = right + s.px(16.0);
-    // between them the four tiles and the radio sign (Arthur's mock-up, 14 Dec 2026). Where it gets narrow the
+    // between them the four tiles, then the radio sign against the corner (Arthur's mock-up, 14 Dec 2026; the sign there, 23 Dec). Where it gets narrow the
     // corner is shortened first (a title cut, a value less: its hint says them all), then the motto goes.
     let motto_right = edge + text.width(&ui.strings.t("brand_tagline"), tag);
     // The group stays beside the lettering whatever the window's width, as on the mock-up (Arthur, 14 Dec 2026: « du côté du logo »).
@@ -348,7 +348,7 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, size: (i32, i32)) -> Layout {
         l.corner = crate::account::layout(ui, text, s, l.header, l.divider, brand + group + least / 2); // (it keeps a margin of its own)
         let (from, to) = (brand + least, l.corner.left() - least - group);
         let at = (brand + apart).min(to).max(from);
-        l.band = crate::band::layout(s, l.header, at);
+        l.band = crate::band::layout(s, l.header, at, l.corner.left(), l.corner.first_lines());
         if (l.corner.whole || motto && l.corner.fair) && from <= to {
             break;
         }
@@ -1268,6 +1268,26 @@ mod tests {
     }
 
     #[test]
+    fn the_radio_follows_the_players_corner_at_the_height_of_its_first_two_lines() {
+        // Arthur, 23 Dec 2026: beside the name, not the tiles, whatever the width; the sign on the name's line, the switch on the title's
+        let mut text = text();
+        for scale in [1.0, 1.25, 1.5, 2.0] {
+            for width in [1060.0, 1120.0, 1600.0, 2560.0] {
+                for mut u in [ui(), signed_corner(false), signed_corner(true)] {
+                    words(&mut u);
+                    let s = Scale(scale);
+                    let l = layout(&u, &mut text, s, ((width * scale) as i32, (940.0 * scale) as i32));
+                    assert_eq!(l.corner.left() - l.band.visible.right(), s.px(16.0), "{width} at {scale}");
+                    let lines = l.corner.first_lines();
+                    assert!((l.band.sign.centre().1 - lines.0).abs() <= 1, "the sign on the name's line: {:?} {lines:?}", l.band.sign);
+                    assert!((l.band.switch.centre().1 - lines.1).abs() <= s.px(3.0), "the switch on the next: {:?} {lines:?}", l.band.switch);
+                    assert!(l.band.sign.bottom() < l.band.switch.y && l.band.sign.y >= l.header.y && l.band.switch.bottom() <= l.header.bottom());
+                }
+            }
+        }
+    }
+
+    #[test]
     fn the_tiles_run_the_bands_whole_height_and_share_their_slanted_lines() {
         // Arthur, 14 Dec 2026: no gap, no top, no bottom; one line between two neighbours
         let mut text = text();
@@ -1281,13 +1301,12 @@ mod tests {
             for pair in l.band.tiles.windows(2) {
                 assert_eq!(pair[0].1.right() - l.band.slant, pair[1].1.x);
             }
-            // the radio sign and its switch lean with the last line: as far from it at the sign's foot as at the switch's
+            // the radio sign and its switch lean as the lines do, and keep clear of the last one
             let line = |y: i32| l.band.tiles[3].1.right() - l.band.slant + l.band.slant * (l.header.bottom() - y) / l.header.h;
             let (sign, switch) = (l.band.sign, l.band.switch);
             let apart = [switch.x - line(switch.bottom()), sign.x - line(sign.bottom())];
-            assert!(apart.iter().all(|&gap| gap >= Scale(scale).px(8.0)) && (apart[0] - apart[1]).abs() <= Scale(scale).px(2.0),
+            assert!(apart.iter().all(|&gap| gap >= Scale(scale).px(8.0)) && (apart[0] - apart[1]).abs() <= Scale(scale).px(3.0),
                     "the radio leaves the last line alone: {apart:?}");
-            assert!(l.band.visible.right() <= l.band.tiles[0].1.x + crate::band::width(Scale(scale)), "and stays in the group's width");
             // no hole between two of them, at any height
             for y in [l.header.y, l.header.centre().1, l.header.bottom() - 1] {
                 let lean = l.band.slant * (l.header.bottom() - y) / l.header.h;
