@@ -200,6 +200,14 @@ class TranslateTest(unittest.TestCase):
         self.assertIn('0x33FC, 0x0024, 0x00DF, 0xF104,', session)
         self.assertLess(session.index('0x00DF, 0xF104'), session.index('0x60FE};'))
 
+    def test_a_floppy_game_has_neither_whdloads_wait_nor_the_slaves_tolerance(self):
+        # Both are set for a slave (enter_slave) and live outside the session: a new machine starts without them.
+        session = (Path(__file__).resolve().parents[1] / 'native/amiga_machine/amiga_session.cpp').read_text(encoding='utf-8')
+        start = session.index('S->amiga = &S->emu->rrMain();')
+        self.assertIn('slave_window(0, 0);', session[start:start + 400])
+        self.assertIn('rr_moira_whdload_keyboard = false;', session[start:start + 400])
+        self.assertLess(start, session.index('enter_slave(game, error, error_size)', start))
+
     def test_an_operand_at_an_odd_address_is_the_slaves_privilege(self):
         # Every check of an operand's address asks the same question in Moira's handlers and in the translated forms; a program counter
         # or a stack pointer keeps the plain one.

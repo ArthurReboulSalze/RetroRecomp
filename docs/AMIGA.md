@@ -253,8 +253,9 @@ validation routes are longer (9,000 frames at least; 12,000 for a game of severa
   and a game that never writes it counts on it: Alpha-1 never does, and with the reset's 0 its ship flew behind the stars and the clouds
   and its explosions behind the floor. On 3,000 frames Alpha-1's sound, memory and CPU are the same before and after (Amiga 500 and
   Amiga 1200), its pictures change; Cannon Fodder, Street Rod 2, Larry 5 and Berlin 1948 give the same trace, and Alien Breed TA and
-  Arcade Pool (Amiga 1200) the same pictures, their timing moved by the boot program's one more instruction. Not checked against the
-  Kickstart 3.1's own value.
+  Arcade Pool (Amiga 1200) the same pictures, their timing moved by the boot program's one more instruction. Read on the real WHDLoad 20.1
+  as a slave starts (23 December 2026, an authored slave in a private run of the interpreted machine): `$0024` on an Amiga 500 and on an Amiga 1200, both with
+  the Kickstart 3.1.
 - (1.7.2) The player's own record keeps at most 4,096 records per game, the default bound of the shared format (the Mega Drive alone has a larger one since 1.7.3). Each is one window of 16 bytes at an interpreted instruction, read when the instruction runs, so the instructions a walk finds are as they stood at that moment; each native instruction keeps its guard on the opcode. Past the limit the newest are kept and the file counts the others. Pinball Dreams used 1,337 and Lotus 2 used 5, none dropped. A game with much more unseen code could reach it (about 3 instructions per window on Pinball Dreams, so about 12,000 unseen instructions would fill it); not measured on such a game. Memory images are not taken at each load, and the Kickstart is not recorded.
 - (1.7.2) A key changing sets the keyboard's bit in CIA-A's interrupt mask (`CIAICRF_SP`), unless the slave has `WHDLF_NoKbd`. WHDLoad's autodoc says it sets that bit on each
   interrupt when it uses the VBR, and that before 19.0 AmigaOS's mask stayed active; a game that takes the machine over may install a level 2 handler and never enable the
@@ -398,7 +399,7 @@ validation routes are longer (9,000 frames at least; 12,000 for a game of severa
 - **The slave's own data at an odd address (20 December 2026).** Berlin 1948 is not Street Rod 2's cause. Its slave (StingRay's v1.01, 2013)
   has its `WHDLTAG` list right after the text « Out of memory! », whose length is odd, and reads two of its values with `TST.L` and one with
   `MOVE.L`. A 68020 reads a long at an odd address; a 68000 stops in an address error, here in the `_bootdos` at frame 169, and the
-  Kickstart's exception handler then waits for ever on a black picture. A real 68000 does the same, and WHDLoad ends a program on an address
+  Kickstart's exception handler then waits for ever on a black picture. **This is a tolerance, not the machine:** a real 68000 stops there too, and WHDLoad ends a program on an address
   error, so no slave can count on one. The instructions of the slave's image now reach an odd address on the Amiga 500 too, byte by byte with the
   bus cycles that takes (Moira's `read`, `write`, MOVE and MOVEM, and the translated forms: `rrMisalignedData`, `amiga_vamiga.py`;
   `GENERATOR_REVISION` 5). The game, the Kickstart and any odd program counter or stack pointer keep the 68000's address error.
@@ -426,7 +427,9 @@ validation routes are longer (9,000 frames at least; 12,000 for a game of severa
   the keyboard's CIA at each interrupt before the program's handler (its `NoVBRMove` option's text): that read waits for the E clock, which a
   frame does not divide, so the handler's start moves from frame to frame. The Amiga 1200 session now makes that wait (levels 1 to 3, not
   with `WHDLF_NoKbd`; `rr_moira_whdload_keyboard`, `amiga_vamiga.py`, `GENERATOR_REVISION` 5), and the game starts. The rest of WHDLoad's handler
-  has no cost here: its length is not documented and was not measured (20, 60 and 100 clocks more change nothing for Alpha-1). The instruction
+  has no cost here. Measured on the real WHDLoad 20.1 (23 December 2026, an authored slave, 61 vertical blanks, Moira's count of clocks): the program's handler starts after 152 to 162
+  clocks, 16 without the moved vector table; with `WHDLF_NoKbd`, 144 or 148, so without the wait; level 4 goes to the program at once. A program's handler therefore
+  still starts about 130 clocks earlier here than under WHDLoad on an Amiga 1200 (20, 60 and 100 clocks more change nothing for Alpha-1). The instruction
   cache stays off as WHDLoad leaves it without an MMU; turning it on also starts the game, but is not what WHDLoad does by default. The message of a
   conversion without a picture still names the Amiga 500 when the slave asks for neither a 68020 nor AGA.
 - The profile is hidden unless the installation carries the Amiga converter's files (`retrorecomp/amiga.py`, `converter_available`).

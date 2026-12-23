@@ -991,6 +991,8 @@ extern "C" RrAmigaSession *rr_amiga_open(const RrAmigaGame *game, char *error, s
         // texels without swapping red and blue in each pixel. Setting it repacks the palette (Host::setOption, updateRGBA).
         S->emu->set(Opt::HOST_TEX_FORMAT, (i64)TexFormat::ARGB);
         S->amiga = &S->emu->rrMain();
+        slave_window(0, 0);                                 // enter_slave says otherwise: a floppy game has neither a slave nor WHDLoad
+        vamiga::moira::rr_moira_whdload_keyboard = false;
 #ifdef RR_AMIGA_NATIVE
         rr_amiga_run_flags = S->amiga->rrRunFlags();
         rr_amiga_native_total = rr_amiga_translated_total = rr_amiga_swept_total = rr_amiga_learned_total = rr_amiga_walked_total = rr_amiga_kick_total = 0;
