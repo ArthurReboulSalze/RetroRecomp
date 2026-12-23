@@ -273,7 +273,7 @@ with any edit of them: a quick state of an earlier export is refused cleanly.
 
 ### Discovery levels and incremental builds
 
-**Options → Nintendo NES → Discovery scan** offers four levels; *Standard* is
+**Options → Machines → Nintendo NES → Discovery scan** offers four levels; *Standard* is
 the default. *Extended* (the former advanced scan, `--nes-advanced-scan`) adds three
 deterministic paths to boot/right/left: released menu/dialogue confirmations,
 Select and separate player-2 input, and varied movement/jump/button releases.

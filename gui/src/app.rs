@@ -132,7 +132,7 @@ pub(crate) enum Drag {
     TableThumb(i32),
     LogThumb(i32),
     LogSelect,
-    OptionThumb(usize, i32),
+    OptionThumb(i32),
     /// A slider of the Options page (its column and widget), followed by the pointer.
     OptionSlider(usize, usize),
     GamesThumb(i32),
@@ -1868,9 +1868,9 @@ impl App {
                     let first = (share * (total - shown).max(0.0)).round();
                     self.ui.log.scroll = (total - shown - first).max(0.0) as usize;
                 }
-                Drag::OptionThumb(column, grab) => {
-                    let (column, grab) = (*column, *grab);
-                    self.option_thumb(column, grab, y);
+                Drag::OptionThumb(grab) => {
+                    let grab = *grab;
+                    self.option_thumb(grab, y);
                 }
                 Drag::OptionSlider(column, index) => {
                     let (column, index) = (*column, *index);
@@ -2193,7 +2193,7 @@ impl App {
             return;
         }
         match (button, target) {
-            (MouseButton::Left, Some(target @ (Target::Opt(..) | Target::OptBar(_) | Target::OptColumn(_)))) => self.option_press(target),
+            (MouseButton::Left, Some(target @ (Target::Opt(..) | Target::OptBar | Target::OptPanel))) => self.option_press(target),
             (MouseButton::Left, Some(target)) => self.press(target),
             (MouseButton::Right, Some(Target::Log)) => self.log_menu((x, y)),
             (MouseButton::Right, Some(Target::Heading(_) | Target::HeadingEdge(_))) => self.columns_menu(false),
@@ -2498,6 +2498,10 @@ impl App {
         let typing = self.ui.options_open && (self.ui.options.editing.is_some() || self.ui.options.sliding.is_some())
             || self.ui.games.open && self.ui.games.editing.is_some();
         if !typing && !self.ui.games.open && self.log_key(typed, control, matches!(key, Key::Named(NamedKey::Escape))) {
+            self.redraw();
+            return;
+        }
+        if self.ui.options_open && self.option_tab(key) {
             self.redraw();
             return;
         }

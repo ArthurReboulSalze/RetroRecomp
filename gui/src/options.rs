@@ -1,17 +1,15 @@
-//! Options, in place of the queue and its panel (gui_options.py): three columns side by side, each scrolling on its own.
-//! 1: where games go, what starts with the window, how conversions run and how the window looks. 2: box art, BIOS and
-//! firmware, the account, disk space. 3: the machines: a list at the top, the page of the one chosen under it.
-//! `Options` holds what the page shows (its values, the machines' pages, the statuses of its tasks); `build` turns it into
-//! a list of placed widgets for each column; `paint` and `hit` use that list. The values are saved by the converter
-//! (ui_bridge_options.py) when the page closes.
+//! Options, in place of the queue and its panel: the list of its parts on the left, the panel of the one chosen on the right
+//! (Arthur, 23 December 2026). `Options` holds what the page shows (its values, the machines' pages, the statuses of its
+//! tasks); options_page.rs turns it into two lists of placed widgets, the panel's and the ones that stay; `paint` and `hit`
+//! use them. The values are saved by the converter (ui_bridge_options.py) when the page closes.
 
 use crate::app::Ui;
 use crate::form::Editing;
 use crate::gfx::Rect;
+use crate::icons::Icon;
 use crate::i18n::{Arg, Strings};
 use crate::json::Json;
-use crate::paint::{Look, Paint, Scale, State};
-use crate::text::{Style, Text};
+use crate::paint::{Look, Paint, State};
 use crate::view::Target;
 use std::collections::{HashMap, HashSet};
 
@@ -126,6 +124,61 @@ pub enum Act {
     DeleteTheme(String),
 }
 
+/// A part of the page: a line of its list, and the panel it opens.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Part {
+    #[default]
+    General,
+    Firmware,
+    Conversion,
+    Appearance,
+    BoxArt,
+    Machines,
+    DiskSpace,
+    Account,
+}
+
+impl Part {
+    pub const ALL: [Part; 8] = [Part::General, Part::Firmware, Part::Conversion, Part::Appearance, Part::BoxArt, Part::Machines, Part::DiskSpace, Part::Account];
+
+    /// The key of its name in the list.
+    pub fn name(self) -> &'static str {
+        if self == Part::Account { "options_account_short" } else { self.title() }
+    }
+
+    /// The key of its panel's title.
+    pub fn title(self) -> &'static str {
+        match self {
+            Part::General => "options_general",
+            Part::Firmware => "options_firmware",
+            Part::Conversion => "options_conversion",
+            Part::Appearance => "options_appearance",
+            Part::BoxArt => "options_boxart",
+            Part::Machines => "options_machines",
+            Part::DiskSpace => "options_disk_space",
+            Part::Account => "options_account",
+        }
+    }
+
+    fn icon(self) -> Icon {
+        match self {
+            Part::General => Icon::Sliders,
+            Part::Firmware => Icon::Chip,
+            Part::Conversion => Icon::Swap,
+            Part::Appearance => Icon::Palette,
+            Part::BoxArt => Icon::Picture,
+            Part::Machines => Icon::Machine,
+            Part::DiskSpace => Icon::Drive,
+            Part::Account => Icon::Person,
+        }
+    }
+}
+
+/// The two lists of widgets of `Placed::columns`: the panel's, which scroll, and the ones that stay (the parts, the panel's
+/// heading, Close).
+pub const PANEL: usize = 0;
+pub const STAYS: usize = 1;
+
 /// The Options value of the corners' strength (0 square to 100 pills; gfx::corner_radius).
 pub const CORNERS: &str = "corner_strength";
 
@@ -144,6 +197,10 @@ pub enum Kind {
     Spinner,
     /// The colour of the hex field `key` (the custom theme's rows).
     Swatch { key: String },
+    /// A line of the parts' list.
+    Part { part: Part, name: String },
+    /// The panel's title.
+    Title(String),
     /// A small square button with a picture (the theme's floppy disk and cross).
     Icon { act: Act, icon: crate::icons::Icon },
 }
@@ -165,9 +222,12 @@ pub struct Column {
     pub scrolls: bool,
 }
 
-/// The page placed: three scrolling columns, then the widgets that stay (the machines' list, Close) as column 3.
+/// The page placed: the parts' list, the panel and the height of its heading, then their widgets (`PANEL`, `STAYS`).
 #[derive(Clone, Debug, Default)]
 pub struct Placed {
+    pub list: Rect,
+    pub panel: Rect,
+    pub heading_h: i32,
     pub columns: Vec<Column>,
 }
 
@@ -215,18 +275,18 @@ pub struct Options {
     pub actions: HashMap<String, (String, String)>,
     pub importing: HashSet<String>,
     pub cleaning: bool,
-    pub scroll: [i32; 3],
+    /// The part shown, the last one again when the page is opened again, and how far its panel is scrolled.
+    pub part: Part,
+    pub scroll: i32,
+    /// The parts' list has the keyboard (Tab, then Up and Down).
+    pub list_focus: bool,
+    /// The queue's machine when the page was last opened (`land`).
+    queue_machine: String,
     pub editing: Option<Editing>,
     pub picking: Option<Pick>,
     /// The slider that has the keyboard (its key): arrows, Home, End, Page Up and Down move it.
     pub sliding: Option<String>,
 }
-
-const GAP: f32 = 8.0;
-const COLUMN_GAP: f32 = 8.0;
-const PAD: f32 = 10.0;
-const NOTE: f32 = 16.0;
-const CHECK: f32 = 15.0;
 
 /// The value a theme the player saved has in the theme list: this, then its name.
 pub const SAVED_THEME: &str = "saved/";
@@ -381,9 +441,46 @@ impl Options {
         if self.flag("custom_output") {
             self.custom_path = Some(self.text("output").to_string());
         }
-        self.scroll = [0; 3];
+        self.scroll = 0;
         self.editing = None;
         self.picking = None;
+    }
+
+    /// Another part shown, from its top; what was being typed or slid is left.
+    pub fn show(&mut self, part: Part) {
+        if self.part != part {
+            (self.part, self.scroll) = (part, 0);
+            (self.editing, self.sliding) = (None, None);
+        }
+    }
+
+    /// Where the page opens: the machine chosen in the queue since the last time, else the part shown last.
+    pub fn land(&mut self, system_mode: &str) {
+        self.list_focus = false;
+        let before = std::mem::replace(&mut self.queue_machine, system_mode.to_string());
+        if before != system_mode && self.machine == system_mode {
+            self.show(Part::Machines);
+        }
+    }
+
+    /// The part, and the machine when it is one's, of the first number out of its range or the empty games folder: what a save
+    /// refuses with one sentence for all (ui_bridge_options.op_save_options) may stand in a part that is not shown.
+    pub fn refused(&self) -> Option<(Part, Option<String>)> {
+        let out = |key: &str, least: i64, most: i64, may_be_empty: bool| {
+            let text = self.text(key).trim();
+            !(may_be_empty && text.is_empty()) && !text.parse::<i64>().is_ok_and(|value| (least..=most).contains(&value))
+        };
+        if self.flag("custom_output") && self.text("output").trim().is_empty() {
+            return Some((Part::General, None));
+        }
+        if out("frames", 1, 10000, false) {
+            return Some((Part::Conversion, None));
+        }
+        let machine = self.machines.iter().filter(|machine| machine.scan).find(|machine| {
+            [("scan_passes", 10), ("scan_frames", 10000), ("console_jobs", self.max_jobs as i64)].iter()
+                .any(|(key, most)| out(&format!("{key}/{}", machine.id), 1, *most, true))
+        });
+        machine.map(|machine| (Part::Machines, Some(machine.id.clone())))
     }
 
     /// The machines by family, then in the alphabetical order of their translated title (U9; Arthur, 15 December 2026).
@@ -624,599 +721,19 @@ pub fn space_words(ui: &Ui, part: &str) -> (String, String, bool) {
     }
 }
 
-// --- building the columns ----------------------------------------------------------------------------------------------
-
-/// A piece of a line of controls.
-enum Piece {
-    Label(String),
-    Note(String),
-    Button(Act, String, bool, Option<String>),
-    Choice(Pick, Vec<String>, usize, bool, Option<String>),
-    Field(String, bool, bool, Option<String>),
-    Number(String, i64, i64, i64, bool, Option<String>),
-    Spinner,
-    /// A square button with a picture: what it does, its picture, enabled, its tip.
-    Icon(Act, crate::icons::Icon, bool, Option<String>),
-}
-
-struct Flow<'a> {
-    text: &'a mut Text,
-    s: Scale,
-    style: Style,
-    line: i32,
-    control: i32,
-    left: i32,
-    right: i32,
-    y: i32,
-    widgets: Vec<Widget>,
-    sections: Vec<(usize, i32, i32, i32)>,
-}
-
-impl Flow<'_> {
-    fn px(&self, value: f32) -> i32 {
-        self.s.px(value)
-    }
-
-    fn push(&mut self, rect: Rect, kind: Kind, enabled: bool, tip: Option<String>) {
-        self.widgets.push(Widget { rect, kind, enabled, tip });
-    }
-
-    fn space(&mut self, value: f32) {
-        self.y += self.px(value);
-    }
-
-    fn paragraph(&mut self, words: &str, muted: bool) {
-        if words.trim().is_empty() {
-            return;
-        }
-        let room = self.right - self.left;
-        let lines = self.text.wrap(words, room, self.style);
-        let h = lines.len() as i32 * self.line;
-        self.push(Rect::new(self.left, self.y, room, h), Kind::Text { lines, muted }, true, None);
-        self.y += h + self.px(GAP);
-    }
-
-    /// A label, then a slider taking the rest of its line, then an « i » when `note` is given (17 December 2026). The slider starts
-    /// where the control of a line labelled `beside` does (the next row's list), so that the two line up.
-    fn slider(&mut self, key: &str, label: String, beside: &str, (least, most): (i64, i64), enabled: bool, tip: Option<String>,
-              note: Option<String>) {
-        let note_w = if note.is_some() { self.px(NOTE + GAP) } else { 0 };
-        let room = self.right - self.left;
-        let label_w = self.text.width(&label, self.style).max(self.text.width(beside, self.style)).min(room / 2);
-        let h = self.control;
-        self.push(Rect::new(self.left, self.y, label_w, h), Kind::Text { lines: vec![label], muted: false }, true, None);
-        let x = self.left + label_w + self.px(GAP);
-        self.push(Rect::new(x, self.y, self.right - x - note_w, h), Kind::Slider { key: key.to_string(), least, most }, enabled, tip);
-        if let Some(note) = note {
-            let size = self.px(NOTE);
-            self.push(Rect::new(self.right - size, self.y + (h - size) / 2, size, size), Kind::Note, true, Some(note));
-        }
-        self.y += h + self.px(GAP);
-    }
-
-    /// A check box (its label wrapped beside it), with an « i » after it when `note` is given.
-    fn check(&mut self, key: &str, label: String, enabled: bool, tip: Option<String>, note: Option<String>, indent: f32) {
-        let x = self.left + self.px(indent);
-        let note_w = if note.is_some() { self.px(NOTE + GAP) } else { 0 };
-        let room = self.right - x - self.px(CHECK + 7.0) - note_w;
-        let lines = self.text.wrap(&label, room.max(self.px(40.0)), self.style);
-        let widest = lines.iter().map(|line| self.text.width(line, self.style)).max().unwrap_or(0);
-        let h = (lines.len() as i32 * self.line).max(self.px(CHECK));
-        let w = self.px(CHECK + 7.0) + widest;
-        self.push(Rect::new(x, self.y, w, h), Kind::Check { key: key.to_string(), label: lines }, enabled, tip);
-        if let Some(note) = note {
-            let size = self.px(NOTE);
-            let top = self.y + (self.line.max(self.px(CHECK)) - size) / 2;
-            self.push(Rect::new(x + w + self.px(GAP), top, size, size), Kind::Note, true, Some(note));
-        }
-        self.y += h + self.px(GAP);
-    }
-
-    /// Controls side by side, wrapped to the next line when one does not fit; a field takes what is left of its line.
-    fn line(&mut self, pieces: Vec<Piece>) {
-        let gap = self.px(GAP);
-        let mut x = self.left;
-        let mut bottom = self.y;
-        let room = self.right - self.left;
-        // the square buttons after a list stay on its line: the list gives them its room (the theme's disk and cross)
-        let icons = pieces.iter().filter(|piece| matches!(piece, Piece::Icon(..))).count() as i32;
-        for piece in pieces {
-            let (w, h) = match &piece {
-                Piece::Label(words) => (self.text.width(words, self.style).min(room), self.control),
-                Piece::Note(_) => (self.px(NOTE), self.control),
-                Piece::Button(_, label, _, _) => ((self.text.width(label, self.style) + self.px(24.0)).min(room), self.control),
-                Piece::Choice(_, entries, _, _, _) => {
-                    let widest = entries.iter().map(|entry| self.text.width(entry, self.style)).max().unwrap_or(0);
-                    let w = (widest + self.px(34.0)).max(self.px(70.0)).min(room);
-                    let left = self.right - x - icons * (self.control + gap);
-                    (if icons > 0 { w.min(left.max(self.px(70.0))) } else { w }, self.control)
-                }
-                Piece::Field(..) => ((self.right - x).max(self.px(120.0)).min(room), self.control),
-                Piece::Number(..) => (self.px(84.0).min(room), self.control),
-                Piece::Spinner | Piece::Icon(..) => (self.control, self.control),
-            };
-            if x > self.left && x + w > self.right {
-                x = self.left;
-                self.y = bottom + self.px(6.0);
-            }
-            let w = if matches!(piece, Piece::Field(..)) { (self.right - x).max(self.px(60.0)) } else { w };
-            let rect = Rect::new(x, self.y, w, h);
-            match piece {
-                Piece::Label(words) => {
-                    let words = self.text.elide(&words, w, self.style);
-                    self.push(rect, Kind::Text { lines: vec![words], muted: false }, true, None);
-                }
-                Piece::Note(tip) => {
-                    let size = self.px(NOTE);
-                    self.push(Rect::new(x, self.y + (h - size) / 2, size, size), Kind::Note, true, Some(tip));
-                }
-                Piece::Button(act, label, enabled, tip) => self.push(rect, Kind::Button { act, label }, enabled, tip),
-                Piece::Choice(pick, entries, chosen, enabled, tip) => self.push(rect, Kind::Choice { pick, entries, chosen }, enabled, tip),
-                Piece::Field(key, secret, enabled, tip) => self.push(rect, Kind::Field { key, secret }, enabled, tip),
-                Piece::Number(key, least, most, empty, enabled, tip) => self.push(rect, Kind::Number { key, least, most, empty }, enabled, tip),
-                Piece::Spinner => self.push(rect, Kind::Spinner, true, None),
-                Piece::Icon(act, icon, enabled, tip) => self.push(rect, Kind::Icon { act, icon }, enabled, tip),
-            }
-            x += w + gap;
-            bottom = bottom.max(self.y + h);
-        }
-        self.y = bottom + self.px(GAP);
-    }
-
-    /// A framed section with a title; its content is indented until `end`.
-    fn section(&mut self, title: String) {
-        let index = self.widgets.len();
-        self.sections.push((index, self.y, self.left, self.right));
-        self.push(Rect::default(), Kind::Section(title), true, None);
-        self.y += self.line / 2 + self.px(8.0);
-        self.left += self.px(PAD);
-        self.right -= self.px(PAD);
-    }
-
-    fn end(&mut self) {
-        let Some((index, top, left, right)) = self.sections.pop() else { return };
-        self.y = self.y - self.px(GAP) + self.px(PAD);
-        self.widgets[index].rect = Rect::new(left, top, right - left, self.y - top);
-        self.left = left;
-        self.right = right;
-        self.y += self.px(14.0);
-    }
-}
-
-fn tip(strings: &Strings, key: &str) -> Option<String> {
-    (!key.is_empty() && strings.has(key)).then(|| strings.t(key))
-}
-
-/// The entries of a list of values and the chosen one.
-fn entries(values: &[String], words: impl Fn(&str) -> String, chosen: &str) -> (Vec<String>, usize) {
-    (values.iter().map(|value| words(value)).collect(), values.iter().position(|value| value == chosen).unwrap_or(0))
-}
-
-/// Place the page in `area` (the room under the toolbar).
-pub fn build(ui: &Ui, text: &mut Text, s: Scale, area: Rect) -> Placed {
-    let style = Style::ui(s.pt(9.0));
-    let line = text.line_height(style);
-    let control = line + s.px(10.0);
-    let foot = control + s.px(12.0);
-    let top = area.y + s.px(6.0);
-    let height = (area.h - foot - s.px(6.0)).max(s.px(60.0));
-    let gap = s.px(COLUMN_GAP);
-    let weights = [10, 12, 10];
-    let total = area.w - 2 * gap;
-    let mut x = area.x;
-    let mut columns = Vec::new();
-    // the machines' list stays at the top of the third column; its page scrolls under it
-    let picker_h = control + s.px(PAD + 6.0);
-    for (number, weight) in weights.into_iter().enumerate() {
-        let w = if number == 2 { area.right() - x } else { total * weight / 32 };
-        let (view_top, view_h) = if number == 2 { (top + picker_h, height - picker_h) } else { (top, height) };
-        let view = Rect::new(x, view_top, w, view_h.max(s.px(40.0)));
-        let bar_w = s.px(10.0);
-        let mut flow = Flow { text: &mut *text, s, style, line, control, left: x + s.px(PAD), right: x + w - s.px(PAD) - bar_w,
-                              y: view_top + s.px(PAD), widgets: Vec::new(), sections: Vec::new() };
-        match number {
-            0 => common(ui, &mut flow),
-            1 => second(ui, &mut flow),
-            _ => machine_page(ui, &mut flow),
-        }
-        let content = flow.y - view_top;
-        let widgets = flow.widgets;
-        columns.push(Column { view, content, widgets, bar: Rect::new(view.right() - bar_w - s.px(2.0), view.y + 2, bar_w, view.h - 4),
-                              scrolls: content > view.h });
-        x += w + gap;
-    }
-    // what stays: the machines' list and its note, the Close button
-    let third = columns[2].view;
-    let mut flow = Flow { text, s, style, line, control, left: third.x + s.px(PAD), right: third.right() - s.px(PAD + 4.0),
-                          y: top + s.px(PAD), widgets: Vec::new(), sections: Vec::new() };
-    let o = &ui.options;
-    let titles: Vec<String> = o.machines.iter().map(|machine| machine.title(&ui.strings)).collect();
-    let chosen = o.machines.iter().position(|machine| machine.id == o.machine).unwrap_or(0);
-    let note = o.current().map(|machine| ui.strings.t(&machine.note)).unwrap_or_default();
-    flow.line(vec![Piece::Choice(Pick::Machine, titles, chosen, true, None), Piece::Note(note)]);
-    let close_label = ui.strings.t("close_options");
-    let close_w = (flow.text.width(&close_label, style) + s.px(40.0)).max(s.px(200.0)).min(area.w);
-    flow.push(Rect::new(area.right() - close_w, area.bottom() - foot + s.px(8.0), close_w, control), Kind::Button { act: Act::Close, label: close_label },
-              true, None);
-    columns.push(Column { view: area, content: 0, widgets: flow.widgets, bar: Rect::default(), scrolls: false });
-    Placed { columns }
-}
-
-/// Column 1: where games go, what starts with the window, how conversions run, how the window looks.
-fn common(ui: &Ui, f: &mut Flow) {
-    let o = &ui.options;
-    let t = |key: &str| ui.strings.t(key);
-    let free = !o.cleaning;
-    let custom = o.flag("custom_output");
-    f.section(t("options_general"));
-    f.paragraph(&t("output"), false);
-    f.check("custom_output", t("custom_output"), free, tip(&ui.strings, "tip_custom_output"), None, 0.0);
-    f.line(vec![Piece::Field("output".into(), false, custom && free, tip(&ui.strings, "tip_output")),
-                Piece::Button(Act::BrowseOutput, t("browse"), custom && free, tip(&ui.strings, "tip_output"))]);
-    // the ROM folders beside the games folder: the entry under the machine list alone was not found (Arthur, 14 Dec 2026)
-    f.line(vec![Piece::Button(Act::RomFolders, t("roms_title"), free, tip(&ui.strings, "tip_rom_folders"))]);
-    f.check("load_roms_at_start", t("load_roms_at_start"), free, tip(&ui.strings, "tip_load_roms_at_start"), None, 0.0);
-    f.check("restore_queue_at_start", t("restore_queue_at_start"), free, tip(&ui.strings, "tip_restore_queue_at_start"), None, 0.0);
-    f.space(4.0);
-    for (key, label, hint) in [("use_shared_base", "use_shared_base", "tip_use_shared_base"),
-                               ("startup_update_check", "startup_update_check", "tip_startup_update_check"),
-                               ("beta_channel", "beta_channel", "tip_beta_channel"),
-                               ("start_front_end", "start_front_end", "tip_start_front_end")] {
-        f.check(key, t(label), free, tip(&ui.strings, hint), None, 0.0);
-    }
-    f.check("start_front_end_fullscreen", t("start_front_end_fullscreen"), free && o.flag("start_front_end"),
-            tip(&ui.strings, "tip_start_front_end_fullscreen"), None, 24.0);
-    f.check("write_gamelist", t("write_gamelist"), free, tip(&ui.strings, "tip_write_gamelist"), None, 0.0);
-    f.line(vec![Piece::Button(Act::WriteGamelist, t("write_gamelist_now"), free, tip(&ui.strings, "tip_write_gamelist"))]);
-    f.check("folder_icons", t("folder_icons"), free, tip(&ui.strings, "tip_folder_icons"), None, 0.0);
-    f.paragraph(&t("front_end_menu_style"), false);
-    f.y -= f.px(4.0);
-    let (menus, chosen) = entries(&o.menus, |menu| t(&format!("front_end_menu_{menu}")), o.text("front_end_menu"));
-    f.line(vec![Piece::Choice(Pick::Value("front_end_menu".into(), o.menus.clone()), menus, chosen, free, tip(&ui.strings, "tip_front_end_menu_style"))]);
-    f.paragraph(&t("pad_light"), false);
-    f.y -= f.px(4.0);
-    let (lights, chosen) = entries(&o.pad_lights, |light| t(&format!("pad_light_{light}")), o.text("pad_light"));
-    f.line(vec![Piece::Choice(Pick::Value("pad_light".into(), o.pad_lights.clone()), lights, chosen, free, tip(&ui.strings, "tip_pad_light"))]);
-    // the same list as at the foot of the main window (Arthur, 14 Dec 2026)
-    f.paragraph(&t("language"), false);
-    f.y -= f.px(4.0);
-    let chosen = ui.languages.iter().position(|(code, _)| *code == ui.language).unwrap_or(0);
-    f.line(vec![Piece::Choice(Pick::Language, ui.languages.iter().map(|(_, name)| name.clone()).collect(), chosen, free, tip(&ui.strings, "tip_language"))]);
-    f.check("internet_warning", t("internet_warning"), free, tip(&ui.strings, "tip_internet_warning"), None, 0.0);
-    f.check("show_tips", t("show_tips"), free, tip(&ui.strings, "tip_show_tips"), None, 0.0);
-    f.end();
-    // right under General, the ROM folders' neighbour (Arthur, 14 Dec 2026)
-    f.section(t("options_firmware"));
-    f.line(vec![Piece::Button(Act::FirmwareSearch, t("firmware_search"), free, tip(&ui.strings, "tip_firmware_search")),
-                Piece::Note(t("firmware_search_explain"))]);
-    f.end();
-    f.section(t("options_conversion"));
-    for (key, label, hint, note) in [("overwrite", "overwrite", "tip_overwrite", None), ("force", "force", "tip_force", None),
-                                     ("low_priority_conversions", "low_priority", "tip_low_priority", None),
-                                     ("compress_games", "compress_games", "compress_games_note", Some("compress_games_note"))] {
-        f.check(key, t(label), free, tip(&ui.strings, hint), note.map(t), 0.0);
-    }
-    // the shared limits: passes and frames side by side when they fit, then games at once
-    let passes: Vec<String> = (1..=10).map(|n| n.to_string()).collect();
-    let chosen = passes.iter().position(|value| value == o.text("passes")).unwrap_or(2);
-    let mut jobs: Vec<String> = vec!["0".into()];
-    jobs.extend((1..=o.max_jobs).map(|n| n.to_string()));
-    let mut job_words = vec![ui.strings.f("jobs_automatic", &[("count", o.automatic_jobs.into())])];
-    job_words.extend((1..=o.max_jobs).map(|n| n.to_string()));
-    let job_chosen = jobs.iter().position(|value| value == o.text("jobs")).unwrap_or(0);
-    f.space(2.0);
-    for (label, piece) in [(t("passes"), Piece::Choice(Pick::Value("passes".into(), passes.clone()), passes.clone(), chosen, free, tip(&ui.strings, "tip_passes"))),
-                           (t("frames"), Piece::Number("frames".into(), 1, 10000, 3600, free, tip(&ui.strings, "tip_frames"))),
-                           (t("jobs"), Piece::Choice(Pick::Value("jobs".into(), jobs), job_words, job_chosen, free, tip(&ui.strings, "tip_jobs")))] {
-        f.paragraph(&label, false);
-        f.y -= f.px(4.0);
-        f.line(vec![piece]);
-    }
-    f.end();
-}
-
-/// The custom theme's two colours (1.15.2): a label, a swatch, the hex field and the system's colour dialog, one row each; a line
-/// when the accent was moved to read on the background.
-fn custom_rows(ui: &Ui, f: &mut Flow, free: bool) {
-    let o = &ui.options;
-    let t = |key: &str| ui.strings.t(key);
-    let rows = [("theme_background", t("theme_background")), ("theme_accent", t("theme_accent"))];
-    let widest = rows.iter().map(|(_, label)| f.text.width(label, f.style)).max().unwrap_or(0).min((f.right - f.left) / 3);
-    let pick = t("theme_pick_colour");
-    let gap = f.px(8.0);
-    for (key, label) in rows {
-        let label = f.text.elide(&label, widest, f.style);
-        f.push(Rect::new(f.left, f.y, widest, f.control), Kind::Text { lines: vec![label], muted: false }, true, None);
-        let mut x = f.left + widest + f.px(12.0);
-        f.push(Rect::new(x, f.y + f.px(3.0), f.control - f.px(6.0), f.control - f.px(6.0)), Kind::Swatch { key: key.into() }, true, None);
-        x += f.control + gap;
-        let field = f.text.width("#DDDDDD", f.style) + f.px(18.0);
-        f.push(Rect::new(x, f.y, field, f.control), Kind::Field { key: key.into(), secret: false }, free, tip(&ui.strings, "tip_theme_hex"));
-        x += field + gap;
-        let w = f.text.width(&pick, f.style) + f.px(24.0);
-        if !o.no_colour_dialog && x + w <= f.right {
-            f.push(Rect::new(x, f.y, w, f.control), Kind::Button { act: Act::PickColour(key.into()), label: pick.clone() }, free, None);
-        }
-        f.y += f.control + f.px(6.0);
-    }
-    let (background, accent) = (crate::theme::parse_colour(o.text("theme_background")), crate::theme::parse_colour(o.text("theme_accent")));
-    if let (Some(background), Some(accent)) = (background, accent) {
-        let shown = crate::theme::readable_accent(background, accent);
-        if shown != accent {
-            let words = ui.strings.f("theme_accent_moved", &[("colour", Arg::S(crate::theme::hex(shown)))]);
-            f.paragraph(&words, true);
-        }
-    } else {
-        // the window keeps the last two colours that were colours, and so does the save
-        f.paragraph(&t("theme_colour_invalid"), true);
-    }
-    f.y += f.px(2.0);
-}
-
-/// Column 2: the window's appearance, then the account (Arthur, 16 December 2026: both above the box art), box art, disk
-/// space.
-fn second(ui: &Ui, f: &mut Flow) {
-    let o = &ui.options;
-    let t = |key: &str| ui.strings.t(key);
-    let free = !o.cleaning;
-    f.section(t("options_appearance"));
-    // Arthur, 17 December 2026: how round, from square to pills (the « Rounded corners » box before)
-    f.slider(CORNERS, t("corner_strength"), &t("theme"), (0, i64::from(crate::gfx::CORNERS_PILL)), free, tip(&ui.strings, "tip_corner_strength"),
-             Some(t("corner_strength_note")));
-    // the presets, the custom theme, then the player's own (their group's heading: Options::theme_groups)
-    let mut names: Vec<String> = crate::theme::names().map(str::to_string).collect();
-    names.push(crate::theme::CUSTOM.into());
-    let (mut themes, mut chosen) = entries(&names, |name| t(&format!("theme_{name}")), o.text("theme"));
-    let custom_at = names.len() - 1;
-    for (name, _) in &o.saved_themes {
-        names.push(format!("{SAVED_THEME}{name}"));
-        themes.push(name.clone());
-    }
-    let shown = o.saved_theme_shown();
-    if let Some(index) = shown {
-        chosen = custom_at + 1 + index;
-    }
-    let mut line = vec![Piece::Label(t("theme")), Piece::Choice(Pick::Value("theme".into(), names), themes, chosen, free, tip(&ui.strings, "tip_theme"))];
-    if o.text("theme") == crate::theme::CUSTOM {
-        line.push(Piece::Icon(Act::SaveTheme, crate::icons::Icon::Floppy, free, tip(&ui.strings, "tip_theme_save")));
-    }
-    if let Some(index) = shown {
-        let name = o.saved_themes[index].0.clone();
-        line.push(Piece::Icon(Act::DeleteTheme(name), crate::icons::Icon::Cross, free, tip(&ui.strings, "tip_theme_delete")));
-    }
-    f.line(line);
-    if o.text("theme") == crate::theme::CUSTOM {
-        custom_rows(ui, f, free);
-    }
-    f.check("theme_random", t("theme_random"), free, tip(&ui.strings, "tip_theme_random"), None, 0.0);
-    // Zungaru, 17 December 2026: the time of each line of the log, in its margin
-    f.check("log_timestamps", t("log_timestamps"), free, tip(&ui.strings, "tip_log_timestamps"), None, 0.0);
-    f.end();
-    // the account: who is signed in, signing in or out, the account's pages on the site
-    f.section(t("options_account"));
-    let (available, email) = &o.account;
-    let status = if !available { t("account_coming") } else if let Some(email) = email {
-        ui.strings.f("account_signed_as", &[("email", Arg::S(email.clone()))])
-    } else { t("account_invite") };
-    f.paragraph(&status, false);
-    let sign = t(if email.is_some() { "account_sign_out" } else { "account_sign_in" });
-    f.line(vec![Piece::Button(Act::AccountSign, sign, *available && free, None),
-                Piece::Button(Act::AccountSite, t("account_open_site"), *available, None)]);
-    if email.is_some() {
-        // the RR coins, spent in the site's shop; the converter only draws what the account equips
-        let coins = o.coins.map_or("–".to_string(), |coins| crate::looks::compact_number(coins, &ui.language, 100_000));
-        f.space(4.0);
-        f.line(vec![Piece::Label(ui.strings.f("account_balance", &[("coins", Arg::S(coins))])),
-                    Piece::Button(Act::AccountShop, t("account_shop_site"), true, tip(&ui.strings, "tip_account_shop")),
-                    Piece::Button(Act::AccountItems, t("account_items_site"), true, tip(&ui.strings, "tip_account_items"))]);
-        f.space(4.0);
-        f.check("send_after_batch", t("send_after_batch"), free, tip(&ui.strings, "tip_send_after_batch"), None, 0.0);
-    }
-    f.end();
-    f.section(t("options_boxart"));
-    for (key, label, hint) in [("use_cover", "icon", "tip_icon"), ("icon_tags", "icon_tags", "tip_icon_tags"),
-                               ("machine_icon_always", "machine_icon_always", "tip_machine_icon_always"),
-                               ("online_cover", "online", "tip_online"), ("cover_box_3d", "cover_box_3d", "tip_cover_box_3d"),
-                               ("ask_missing_cover", "cover_ask_option", "tip_cover_ask_option")] {
-        f.check(key, t(label), free, tip(&ui.strings, hint), None, 0.0);
-    }
-    let names: Vec<String> = o.providers.iter().map(|provider| provider.name.clone()).collect();
-    f.line(vec![Piece::Choice(Pick::Provider, names, o.provider, free, None), Piece::Note(t("cover_sources_note"))]);
-    if let Some(provider) = o.providers.get(o.provider) {
-        // each field beside its label, or under it when a label needs more than half the column (no label is cut)
-        let labels: Vec<String> = provider.fields.iter().map(|(field, _)| t(&format!("cover_field_{field}"))).collect();
-        let widest = labels.iter().map(|label| f.text.width(label, f.style)).max().unwrap_or(0);
-        let note = f.px(NOTE + GAP);
-        let beside = widest <= (f.right - f.left - note) / 2;
-        let first_y = f.y;
-        for ((field, secret), label) in provider.fields.iter().zip(labels) {
-            let key = format!("cover/{}/{field}", provider.id);
-            if beside {
-                f.push(Rect::new(f.left, f.y, widest, f.control), Kind::Text { lines: vec![label], muted: false }, true, None);
-                let x = f.left + widest + f.px(14.0);
-                f.push(Rect::new(x, f.y, (f.right - x - note).max(f.px(60.0)), f.control), Kind::Field { key, secret: *secret }, free, None);
-                f.y += f.control + f.px(6.0);
-            } else {
-                f.paragraph(&label, false);
-                f.y -= f.px(4.0);
-                f.push(Rect::new(f.left, f.y, f.right - f.left - note, f.control), Kind::Field { key, secret: *secret }, free, None);
-                f.y += f.control + f.px(8.0);
-            }
-        }
-        if !provider.fields.is_empty() {
-            // the « i » that says where the keys are kept, at the first field's end
-            let size = f.px(NOTE);
-            let top = if beside { first_y } else { first_y + f.line };
-            f.push(Rect::new(f.right - size, top + (f.control - size) / 2, size, size), Kind::Note, true, Some(t("cover_secrets_note")));
-        }
-        f.space(4.0);
-        f.line(vec![Piece::Button(Act::CoverLink(provider.id.clone()), t("cover_api_link"), free, None),
-                    Piece::Note(t(&format!("cover_note_{}", provider.id)))]);
-    }
-    if o.credential_error {
-        f.paragraph(&t("cover_unlock_failed"), false);
-    }
-    f.end();
-    // disk space
-    f.section(t("options_disk_space"));
-    let (status, label, ready) = space_words(ui, "disk");
-    f.line(vec![Piece::Button(Act::FreeDisk, label, ready && free, tip(&ui.strings, "tip_disk_space")), Piece::Note(t("disk_space_note"))]);
-    f.y -= f.px(2.0);
-    f.paragraph(&status, true);
-    if o.tools_space && o.space.get("tools").is_none_or(|state| state.get("phase").str() != "unavailable") {
-        f.space(6.0);
-        let (status, label, ready) = space_words(ui, "tools");
-        f.line(vec![Piece::Button(Act::RemoveTools, label, ready && free, tip(&ui.strings, "tip_tools_space")), Piece::Note(t("tools_space_note"))]);
-        f.y -= f.px(2.0);
-        f.paragraph(&status, true);
-    }
-    f.space(6.0);
-    f.check("object_store", t("object_store_enabled"), free, tip(&ui.strings, "tip_object_store"), Some(t("object_store_note")), 0.0);
-    let (status, label, ready) = space_words(ui, "store");
-    f.line(vec![Piece::Label(t("object_store_size")),
-                Piece::Number("object_store_gb".into(), 1, 1_000_000, 5, free, tip(&ui.strings, "tip_object_store")),
-                Piece::Button(Act::ClearStore, label, ready && free, None)]);
-    f.y -= f.px(2.0);
-    f.paragraph(&status, true);
-    // the covers the window shows: its scaled ones and the services' thumbnails, one size for both (box_art_cache.py)
-    f.space(6.0);
-    let (status, label, ready) = space_words(ui, "boxart");
-    f.line(vec![Piece::Label(t("box_art_cache_size")),
-                Piece::Number("box_art_cache_mb".into(), crate::cover_cache::LEAST_MB as i64, crate::cover_cache::MOST_MB as i64,
-                              crate::cover_cache::DEFAULT_MB as i64, free, tip(&ui.strings, "tip_box_art_cache")),
-                Piece::Button(Act::ClearBoxArt, label, ready && free, None)]);
-    f.y -= f.px(2.0);
-    f.paragraph(&status, true);
-    f.space(6.0);
-    f.line(vec![Piece::Button(Act::ClearDiscoveries, t("discoveries_cache_clear"), free, tip(&ui.strings, "tip_discoveries_cache")),
-                Piece::Note(t("discoveries_cache_note"))]);
-    if let Some(status) = o.statuses.get("discoveries") {
-        f.y -= f.px(2.0);
-        f.paragraph(status, true);
-    }
-    f.end();
-}
-
-/// Column 3: the page of the machine chosen in the list (gui_options.build_console_tab).
-fn machine_page(ui: &Ui, f: &mut Flow) {
-    let o = &ui.options;
-    let Some(machine) = o.current() else { return };
-    let t = |key: &str| ui.strings.t(key);
-    let free = !o.cleaning;
-    let id = machine.id.clone();
-    let label = |option: &Opt| if option.label_key { t(&option.label) } else { option.label.clone() };
-    let choice = |f: &mut Flow, option: &Opt| {
-        let values: Vec<String> = option.choices.iter().map(|(value, _, _)| value.clone()).collect();
-        let words: Vec<String> = option.choices.iter()
-            .map(|(value, key, text)| key.as_ref().map_or_else(|| text.clone().unwrap_or_else(|| value.clone()), |key| t(key))).collect();
-        let chosen = values.iter().position(|value| value == o.text(&option.name)).unwrap_or(0);
-        f.line(vec![Piece::Choice(Pick::Value(option.name.clone(), values), words, chosen, free, tip(&ui.strings, &option.hint))]);
-    };
-    // the machine's core first, above the scan settings: it must be seen at once (Arthur, 16 December 2026)
-    for option in machine.options.iter().filter(|option| option.top) {
-        f.section(label(option));
-        choice(f, option);
-        f.end();
-    }
-    if machine.scan {
-        f.section(t("scan_section"));
-        let level = o.text(&format!("scan_level/{id}")).to_string();
-        let (levels, chosen) = entries(&o.levels, |level| t(&format!("scan_{level}")), &level);
-        let timing = o.estimates.get(&format!("{id}/{level}")).cloned().unwrap_or_default();
-        f.line(vec![Piece::Label(t("scan_level")), Piece::Note(t(&format!("scan_note_{id}")))]);
-        f.y -= f.px(4.0);
-        let mut pieces = vec![Piece::Choice(Pick::Value(format!("scan_level/{id}"), o.levels.clone()), levels, chosen, free, tip(&ui.strings, "tip_scan_level"))];
-        if !timing.is_empty() {
-            pieces.push(Piece::Note(timing));
-        }
-        f.line(pieces);
-        let shared_jobs = if o.text("jobs") == "0" { o.automatic_jobs.to_string() } else { o.text("jobs").to_string() };
-        for (key, value, most, shared) in [("scan_passes", "scan_passes", 10, o.text("passes").to_string()),
-                                           ("scan_frames", "scan_frames", 10000, o.text("frames").to_string()),
-                                           ("scan_jobs", "console_jobs", o.max_jobs as i64, shared_jobs)] {
-            let label = ui.strings.f(key, &[("default", Arg::S(shared.clone()))]);
-            let empty = shared.parse().unwrap_or(1);
-            f.paragraph(&label, false);
-            f.y -= f.px(4.0);
-            f.line(vec![Piece::Number(format!("{value}/{id}"), 1, most, empty, free, tip(&ui.strings, &format!("tip_{key}")))]);
-        }
-        f.end();
-    }
-    for option in machine.options.iter().filter(|option| option.kind == OptKind::Flag) {
-        f.check(&option.name, label(option), free, tip(&ui.strings, &option.hint), None, 0.0);
-    }
-    for option in machine.options.iter().filter(|option| option.kind == OptKind::Path) {
-        f.space(4.0);
-        f.paragraph(&label(option), false);
-        f.y -= f.px(4.0);
-        f.line(vec![Piece::Field(option.name.clone(), false, free, None)]);
-        f.y -= f.px(2.0);
-        let mut pieces = vec![Piece::Button(Act::Browse { key: option.name.clone(), folder: false }, t("browse"), free, None)];
-        if option.folder {
-            pieces.push(Piece::Button(Act::Browse { key: option.name.clone(), folder: true }, t("browse_folder"), free, None));
-        }
-        if option.check {
-            pieces.push(Piece::Button(Act::CheckFirmware(option.name.clone()), t(&format!("{}_check", option.name)), free, None));
-        }
-        f.line(pieces);
-        if let Some(status) = o.statuses.get(&option.name).filter(|status| !status.is_empty()) {
-            f.space(4.0);
-            f.paragraph(status, true);
-        }
-    }
-    for option in machine.options.iter().filter(|option| option.kind == OptKind::Choice && !option.top) {
-        f.space(4.0);
-        f.paragraph(&label(option), false);
-        f.y -= f.px(4.0);
-        choice(f, option);
-    }
-    for option in machine.options.iter().filter(|option| option.kind == OptKind::Action) {
-        f.space(4.0);
-        f.section(t(&option.label));
-        let (phase, said) = o.actions.get(&option.name).cloned().unwrap_or_default();
-        let working = phase == "working";
-        let mut pieces = vec![Piece::Button(Act::Action(id.clone(), option.name.clone()), t(&format!("{}_button", option.label)),
-                                            free && !working, tip(&ui.strings, &option.hint)),
-                              Piece::Note(t(&format!("{}_note", option.label)))];
-        if working {
-            pieces.push(Piece::Spinner);
-        }
-        f.line(pieces);
-        f.paragraph(&said, true);
-        f.end();
-    }
-    f.space(4.0);
-    for (folder, title, note, import) in [("rom_paths", "rom_folder", "rom_folder_note", false),
-                                          ("feedback_paths", "feedback_folder", "feedback_folder_note", true)] {
-        let key = format!("{folder}/{id}");
-        f.section(t(title));
-        f.line(vec![Piece::Field(key.clone(), false, free, None)]);
-        f.y -= f.px(2.0);
-        f.line(vec![Piece::Button(Act::Browse { key: key.clone(), folder: true }, t("browse"), free, None),
-                    Piece::Button(Act::Default(key.clone()), t("feedback_default"), free, None), Piece::Note(t(note))]);
-        if import {
-            let busy = o.importing.contains(&id);
-            f.space(4.0);
-            f.line(vec![Piece::Button(Act::FeedbackImport(id.clone()), t("feedback_import"), free && !busy, None)]);
-            if let Some(status) = o.statuses.get(&format!("feedback/{id}")) {
-                f.paragraph(status, true);
-            }
-        }
-        f.end();
-    }
-}
-
 // --- painting and hitting ----------------------------------------------------------------------------------------------
 
 pub fn paint(ui: &mut Ui, placed: &Placed, p: &mut Paint) {
     let pal = p.pal;
     let style = p.ui(9.0);
+    p.card(placed.list, pal.subtle_border, pal.panel);
+    p.card(placed.panel, pal.subtle_border, pal.background);
+    let rule = Rect::new(placed.panel.x + p.px(18.0), placed.panel.y + placed.heading_h - 1, placed.panel.w - p.px(36.0), 1);
+    p.c.fill(rule, pal.subtle_border);
     for (number, column) in placed.columns.iter().enumerate() {
-        let scroll = if number < 3 { ui.options.scroll[number] } else { 0 };
-        if number < 3 {
-            p.c.fill(column.view, pal.background);
-        }
-        let clip = if number < 3 { column.view } else { Rect::new(0, 0, i32::MAX / 2, i32::MAX / 2) };
+        let scrolling = number == PANEL;
+        let scroll = if scrolling { ui.options.scroll } else { 0 };
+        let clip = if scrolling { column.view } else { Rect::new(0, 0, i32::MAX / 2, i32::MAX / 2) };
         let saved = p.c.clip;
         p.c.clip = saved.intersect(clip);
         // sections first: the controls are drawn over their frames
@@ -1242,6 +759,29 @@ pub fn paint(ui: &mut Ui, placed: &Placed, p: &mut Paint) {
                                 disabled: !widget.enabled };
             match &widget.kind {
                 Kind::Section(_) => {}
+                Kind::Part { part, name } => {
+                    let shown = ui.options.part == *part;
+                    let radius = p.px(4.0);
+                    if shown || state.hover {
+                        p.c.round_rect(rect, radius, if shown { pal.selected } else { pal.hover });
+                    }
+                    if shown {
+                        // the mark of the part shown, clear of the corners however round they are
+                        p.c.fill(Rect::new(rect.x + p.px(4.0), rect.y + rect.h / 4, p.px(3.0), rect.h - rect.h / 4 * 2), pal.gold);
+                    }
+                    if shown && ui.options.list_focus {
+                        p.c.round_frame(rect, radius, p.px(1.0).max(1), pal.gold);
+                    }
+                    let start = rect.x + p.px(crate::options_page::PART_TEXT);
+                    let ink = if shown || state.hover { pal.gold } else { pal.muted };
+                    p.icon(part.icon(), ink, p.px(24.0), false, (rect.x + p.px(26.0), rect.y + rect.h / 2));
+                    let words = if shown { p.bold(9.0) } else { style };
+                    p.text_left(Rect::new(start, rect.y, rect.right() - start - p.px(6.0), rect.h), name, words, pal.text);
+                }
+                Kind::Title(title) => {
+                    let style = p.bold(crate::options_page::TITLE);
+                    p.text_left(rect, title, style, pal.gold);
+                }
                 Kind::Text { lines, muted } => {
                     let line = p.text.line_height(style);
                     let top = rect.y + ((rect.h - lines.len() as i32 * line) / 2).max(0);   // a label beside a control: centred on it
@@ -1298,25 +838,24 @@ pub fn paint(ui: &mut Ui, placed: &Placed, p: &mut Paint) {
             }
         }
         p.c.clip = saved;
-        if number < 3 && column.scrolls {
-            let first = scroll as f32;
-            p.scrollbar(column.bar, first, column.view.h as f32, column.content as f32, ui.hover == Some(Target::OptBar(number)));
+        if scrolling && column.scrolls {
+            p.scrollbar(column.bar, scroll as f32, column.view.h as f32, column.content as f32, ui.hover == Some(Target::OptBar));
         }
     }
 }
 
 pub fn hit(ui: &Ui, placed: &Placed, x: i32, y: i32) -> Option<Target> {
     for (number, column) in placed.columns.iter().enumerate().rev() {
-        let scrolling = number < 3;
+        let scrolling = number == PANEL;
         if scrolling && !column.view.contains(x, y) {
             continue;
         }
         if scrolling && column.scrolls && column.bar.contains(x, y) {
-            return Some(Target::OptBar(number));
+            return Some(Target::OptBar);
         }
-        let scroll = if scrolling { ui.options.scroll[number] } else { 0 };
+        let scroll = if scrolling { ui.options.scroll } else { 0 };
         for (index, widget) in column.widgets.iter().enumerate() {
-            if matches!(widget.kind, Kind::Section(_)) {
+            if matches!(widget.kind, Kind::Section(_) | Kind::Title(_)) {
                 continue;
             }
             let interactive = !matches!(widget.kind, Kind::Text { .. }) || widget.tip.is_some();
@@ -1327,18 +866,16 @@ pub fn hit(ui: &Ui, placed: &Placed, x: i32, y: i32) -> Option<Target> {
             }
         }
         if scrolling {
-            return Some(Target::OptColumn(number));
+            return Some(Target::OptPanel);
         }
     }
     None
 }
 
-/// No column scrolled past its end (the page can have grown shorter).
+/// The panel not scrolled past its end (it can have grown shorter).
 pub fn clamp_scrolls(options: &mut Options, layout: &crate::view::Layout) {
     if let Some(placed) = &layout.options {
-        for (number, column) in placed.columns.iter().take(3).enumerate() {
-            options.scroll[number] = options.scroll[number].clamp(0, most_scroll(column));
-        }
+        options.scroll = options.scroll.clamp(0, most_scroll(&placed.columns[PANEL]));
     }
 }
 
@@ -1350,6 +887,9 @@ pub fn most_scroll(column: &Column) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::options_page::build;
+    use crate::text::Text;
+    use crate::paint::Scale;
 
     const ANSWER: &str = r#"{"values":{"output":"/games","custom_output":false,"passes":"3","frames":"3600","jobs":"0",
         "theme":"retro","pad_light":"orange","front_end_menu":"wheel","object_store_gb":"5","scan_level/ng":"standard",
@@ -1363,7 +903,10 @@ mod tests {
              "hint":"","folder":true,"check":true,"title":"label","patterns":["*.zip"],"status":"No BIOS selected."},
             {"kind":"choice","name":"ram","label":"RAM","label_key":false,"hint":"","choices":[{"value":"2","key":null}]},
             {"kind":"choice","name":"ng_core","label":"option_core","label_key":true,"hint":"","top":true,"choices":[{"value":"beta","key":null,"text":"Beta"}]},
-            {"kind":"action","name":"pack","label":"pack","label_key":false,"hint":"","choices":[]}]}]}"#;
+            {"kind":"action","name":"pack","label":"pack","label_key":false,"hint":"","choices":[]}]},
+            {"id":"snes","tab":"options_snes","note":"","scan":true,"options":[]},
+            {"id":"scummvm","tab":"options_scummvm","note":"","scan":false,"options":[
+            {"kind":"flag","name":"own","label":"own","label_key":false,"hint":"","choices":[]}]}]}"#;
 
     #[test]
     fn saved_themes_are_listed_picked_replaced_and_deleted() {
@@ -1380,6 +923,7 @@ mod tests {
         let presets = crate::theme::names().count();
         assert_eq!(ui.options.theme_groups(&ui.strings).iter().map(|(at, _)| *at).collect::<Vec<_>>(), [presets + 1], "under Custom");
         // what the theme's line holds: the list (presets, Custom, the saved ones), the disk on the custom theme, the cross on a saved one
+        ui.options.show(Part::Appearance);
         let mut line = |ui: &Ui| {
             let s = Scale(1.0);
             let placed = build(ui, &mut text, s, Rect::new(12, 140, 1096, 770));
@@ -1437,7 +981,7 @@ mod tests {
     }
 
     #[test]
-    fn nothing_leaves_its_column() {
+    fn nothing_leaves_the_panel_and_its_heading_stays() {
         let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
         let Ok(mut text) = Text::load(&root.join("assets"), false) else { return };
         let mut ui = Ui::default_for_tests();
@@ -1462,25 +1006,116 @@ mod tests {
         for (scale, width, height) in [(1.0, 1060, 530), (1.0, 1120, 940), (2.0, 2120, 1060)] {
             let s = Scale(scale);
             let area = Rect::new(s.px(12.0), s.px(140.0), width - 2 * s.px(12.0), height - s.px(170.0));
-            let placed = build(&ui, &mut text, s, area);
-            assert_eq!(placed.columns.len(), 4);
-            // the core is the first thing of the machine's page, above the scan settings, and shown once
-            let page = &placed.columns[2].widgets;
-            assert!(matches!(&page[0].kind, Kind::Section(title) if title == "option_core"), "{:?}", page[0]);
-            assert_eq!(page.iter().filter(|widget| format!("{widget:?}").contains("ng_core")).count(), 1);
-            for column in &placed.columns[..3] {
-                for widget in &column.widgets {
-                    assert!(widget.rect.x >= column.view.x && widget.rect.right() <= column.view.right(), "{widget:?} leaves {:?}", column.view);
+            for part in Part::ALL {
+                ui.options.show(part);
+                let machines = if part == Part::Machines { ui.options.machines.iter().map(|machine| machine.id.clone()).collect() } else { vec!["ng".to_string()] };
+                for machine in machines {
+                    ui.options.machine = machine;
+                    let placed = build(&ui, &mut text, s, area);
+                    let panel = &placed.columns[PANEL];
+                    assert!(!panel.widgets.is_empty(), "{part:?}");
+                    for widget in &panel.widgets {
+                        assert!(widget.rect.x >= panel.view.x && widget.rect.right() <= panel.view.right(), "{widget:?} leaves {:?}", panel.view);
+                    }
+                    for widget in placed.columns[STAYS].widgets.iter().filter(|widget| matches!(widget.kind, Kind::Part { .. })) {
+                        assert!(widget.rect.y >= placed.list.y && widget.rect.bottom() <= placed.list.bottom() && widget.rect.right() <= placed.list.right());
+                    }
+                    assert!(panel.view.y >= placed.panel.y + placed.heading_h && panel.view.bottom() <= placed.panel.bottom());
                 }
             }
-            let close = placed.columns[3].widgets.iter().position(|widget| matches!(widget.kind, Kind::Button { act: Act::Close, .. })).unwrap();
-            let rect = placed.columns[3].widgets[close].rect;
+            ui.options.machine = "ng".into();
+            ui.options.show(Part::Machines);
+            let placed = build(&ui, &mut text, s, area);
+            // the core is the first thing of the machine's page, above the scan settings, and shown once
+            let page = &placed.columns[PANEL].widgets;
+            assert!(matches!(&page[0].kind, Kind::Section(title) if title == "option_core"), "{:?}", page[0]);
+            assert_eq!(page.iter().filter(|widget| format!("{widget:?}").contains("ng_core")).count(), 1);
+            let close = placed.columns[STAYS].widgets.iter().position(|widget| matches!(widget.kind, Kind::Button { act: Act::Close, .. })).unwrap();
+            let rect = placed.columns[STAYS].widgets[close].rect;
             assert!(rect.right() <= area.right() && rect.bottom() <= area.bottom());
-            assert_eq!(hit(&ui, &placed, rect.x + 2, rect.y + 2), Some(Target::Opt(3, close)));
+            assert_eq!(hit(&ui, &placed, rect.x + 2, rect.y + 2), Some(Target::Opt(STAYS, close)));
         }
         let saved = ui.options.to_json();
         assert_eq!(saved.get("ng_bios").str(), "");
         assert!(saved.get("rounded_corners").bool());
+    }
+
+    /// Every control of the page of 1.15.6 (three columns), by the part it is in now: each is in exactly one, and there is no other.
+    /// The whole list, for each of the 39 machines, was compared control by control with the former page's (23 December 2026).
+    #[test]
+    fn every_option_is_in_exactly_one_part() {
+        const PLACES: [(Part, &str); 8] = [
+            (Part::General, "custom_output output BrowseOutput RomFolders write_gamelist WriteGamelist folder_icons Language internet_warning show_tips
+                load_roms_at_start restore_queue_at_start use_shared_base startup_update_check beta_channel start_front_end start_front_end_fullscreen
+                front_end_menu pad_light"),
+            (Part::Firmware, "FirmwareSearch"),
+            (Part::Conversion, "overwrite force low_priority_conversions compress_games passes frames jobs"),
+            (Part::Appearance, "theme SaveTheme theme_background PickColour(theme_background) theme_accent PickColour(theme_accent) theme_random
+                corner_strength log_timestamps"),
+            (Part::BoxArt, "use_cover icon_tags machine_icon_always online_cover cover_box_3d ask_missing_cover Provider cover/igdb/client_id
+                cover/igdb/client_secret CoverLink(igdb)"),
+            (Part::Machines, "Machine ng_core scan_level/ng scan_passes/ng scan_frames/ng console_jobs/ng ng_bios Browse(ng_bios,file) Browse(ng_bios,folder)
+                CheckFirmware(ng_bios) ram Action(ng,pack) rom_paths/ng Browse(rom_paths/ng,folder) Default(rom_paths/ng) feedback_paths/ng
+                Browse(feedback_paths/ng,folder) Default(feedback_paths/ng) FeedbackImport(ng)"),
+            (Part::DiskSpace, "FreeDisk RemoveTools ClearDiscoveries object_store object_store_gb ClearStore box_art_cache_mb ClearBoxArt"),
+            (Part::Account, "AccountSign AccountSite AccountShop AccountItems send_after_batch"),
+        ];
+        let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
+        let Ok(mut text) = Text::load(&root.join("assets"), false) else { return };
+        let mut ui = Ui::default_for_tests();
+        ui.options.load(&Json::parse(ANSWER).unwrap(), &ui.strings, "auto");
+        ui.options.account = (true, Some("player@example.org".into()));
+        ui.options.coins = Some(1);
+        ui.options.set_text("theme", crate::theme::CUSTOM.into());
+        for (part, wanted) in PLACES {
+            ui.options.show(part);
+            let placed = build(&ui, &mut text, Scale(1.0), Rect::new(12, 140, 1096, 770));
+            let mut found: Vec<String> = placed.columns.iter().flat_map(|column| &column.widgets).filter_map(|widget| Some(match &widget.kind {
+                Kind::Check { key, .. } | Kind::Field { key, .. } | Kind::Number { key, .. } | Kind::Slider { key, .. } => key.clone(),
+                Kind::Choice { pick: Pick::Value(key, _), .. } => key.clone(),
+                Kind::Choice { pick, .. } => format!("{pick:?}"),
+                Kind::Button { act: Act::Close, .. } => return None,        // it stays, whatever the part
+                Kind::Button { act: Act::Browse { key, folder }, .. } => format!("Browse({key},{})", if *folder { "folder" } else { "file" }),
+                Kind::Button { act, .. } | Kind::Icon { act, .. } => format!("{act:?}").replace(['"', ' '], ""),
+                _ => return None,
+            })).collect();
+            let mut wanted: Vec<&str> = wanted.split_whitespace().collect();
+            found.sort();
+            wanted.sort();
+            assert_eq!(found, wanted, "{part:?}");
+        }
+        let mut all: Vec<&str> = PLACES.iter().flat_map(|(_, keys)| keys.split_whitespace()).collect();
+        let count = all.len();
+        all.sort();
+        all.dedup();
+        assert_eq!(all.len(), count, "an option in two parts");
+    }
+
+    #[test]
+    fn the_page_opens_where_it_was_left_or_on_the_machine_just_chosen() {
+        let mut ui = Ui::default_for_tests();
+        let answer = Json::parse(ANSWER).unwrap();
+        let open = |ui: &mut Ui, mode: &str| {
+            ui.options.load(&answer, &ui.strings, mode);
+            ui.options.land(mode);
+            ui.options.part
+        };
+        assert_eq!(open(&mut ui, "auto"), Part::General);
+        ui.options.show(Part::BoxArt);
+        assert_eq!(open(&mut ui, "auto"), Part::BoxArt, "the part shown last");
+        assert_eq!(open(&mut ui, "ng"), Part::Machines, "a machine chosen in the queue since: its page");
+        ui.options.show(Part::Account);
+        assert_eq!(open(&mut ui, "ng"), Part::Account, "the same machine still chosen: the part shown last");
+        assert_eq!(open(&mut ui, "nowhere"), Part::Account, "a machine without a page");
+        // what a save refuses is shown, wherever it stands
+        assert_eq!(ui.options.refused(), None);
+        ui.options.set_text("scan_frames/ng", "0".into());
+        assert_eq!(ui.options.refused(), Some((Part::Machines, Some("ng".into()))));
+        ui.options.set_text("frames", String::new());
+        assert_eq!(ui.options.refused(), Some((Part::Conversion, None)));
+        ui.options.set_flag("custom_output", true);
+        ui.options.set_text("output", " ".into());
+        assert_eq!(ui.options.refused(), Some((Part::General, None)));
     }
 
     #[test]
