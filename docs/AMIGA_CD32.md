@@ -94,7 +94,7 @@ player's own ROMs, from the start of the console; nothing of it is replaced or c
 4. The same routes run on the native build: processor, memory, picture and sound must be the same on every frame. What has no native code runs on the interpreter,
    counted, the game's and the ROMs' apart.
 5. The disc is attached after the program, and the delivered file is compared again. In fresh processes, a quick state must go on the same, the console's memory
-   for saves must be found again, and damaged files of both must be refused.
+   for saves must be found again, damaged files of both must be refused, and a restart in the middle of a route must be the run of a fresh start.
 
 "Native" is what it is for the Amiga 500 and 1200: the Core's own processor code specialised for each instruction, not a translation ([AMIGA.md](AMIGA.md)).
 

@@ -131,10 +131,13 @@ Machine::Machine(const std::vector<uint8_t> &kickstart, const std::vector<uint8_
     for (isize i = 0; i < RUN_BEHIND_FRAMES + 2; i++) p.blacken(p.amiga->denise.pixelEngine.getStableBuffer(-i));
     p.lines = ntsc ? PICTURE_LINES_NTSC : PICTURE_LINES_PAL;
     p.picture.assign((size_t)PICTURE_WIDTH * (size_t)p.lines, 0xFF000000u);
-    // The first frame starts from the loaded copy, as every restart will: the two are then the same run.
-    p.beginning.resize(state_bound());
-    p.beginning.resize(save(p.beginning.data(), p.beginning.size()));
-    if (!load(p.beginning.data(), p.beginning.size())) throw std::runtime_error("The Amiga CD32 could not be started.");
+    // The first frame starts from the loaded copy, as every restart will: the two are then the same run. The first load of all names the Core's
+    // empty hard drives, which makes its state longer: the copy to start from again is the second one.
+    for (int time = 0; time < 2; time++) {
+        p.beginning.resize(state_bound());
+        p.beginning.resize(save(p.beginning.data(), p.beginning.size()));
+        if (!load(p.beginning.data(), p.beginning.size())) throw std::runtime_error("The Amiga CD32 could not be started.");
+    }
 }
 
 Machine::~Machine() { vamiga::rr_akiko_bus = RrAkikoBus{}; }

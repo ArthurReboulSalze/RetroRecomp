@@ -31,6 +31,7 @@ LONG_FRAMES = 18000
 FEEDBACK_KIND = 22              # the Amiga's number in native/runtime_feedback.h: the bytes at an instruction
 ROUTE_PEAK_MB = 400             # core_budget: one run, its memory and the disc's
 STATE_SETTLE = 600
+RESTART_AT, RESTART_FRAMES = 900, 1200
 SAVES_BYTES, SAVES_MAGIC, SAVES_FRAMES = 1024, b'RRCD32S1', 60
 OBSERVED_LIMIT = 1048576
 
@@ -194,6 +195,19 @@ def check_states(executable: Path, folder: Path, frames: int, script: Path, expe
                               damaged=damaged_states, error=ConversionError)
 
 
+def check_restart(executable: Path, folder: Path, script: Path, expected: Path) -> dict:
+    """The console switched off and on in the middle of the play route: it goes on, and is the run of a fresh start, but where the game had written its saves
+    (a restart keeps them, so the two may differ)."""
+    from .conversion_gates import require
+    result = run(executable, folder, 'restart', RESTART_AT + RESTART_FRAMES, script, '--restart-at', RESTART_AT, ends_at=RESTART_FRAMES)
+    same_saves = result['nvram_hash'] == result['nvram_start_hash']
+    if same_saves:
+        again = result['trace'].read_text(encoding='ascii').splitlines()[1 + RESTART_AT:]
+        require(again == expected.read_text(encoding='ascii').splitlines()[1:1 + RESTART_FRAMES],
+                lambda: ConversionError('Amiga CD32: a restart is not the run of a fresh start.'))
+    return {'at': RESTART_AT, 'frames': RESTART_FRAMES, 'goes_on': True, 'same_as_a_fresh_start': same_saves or None}
+
+
 def check_saves(executable: Path, folder: Path, frames: int, script: Path, sha256: str) -> dict:
     """The console's memory for saves, a file beside the game, in fresh processes: no file is a blank memory, a valid file reaches the game, a damaged one is set
     aside whole and stops nothing, and what the play route wrote is there in the next process."""
@@ -348,9 +362,10 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
                                      workers=core_budget.workers(len(plan), per_worker_mb=ROUTE_PEAK_MB))
         final = dict(zip(scripts, replayed))
         phase = timed('packed_replays', phase)
-        emit('Amiga CD32: checking F8/F9 and the saves in fresh processes, and refusing damaged files.')
+        emit('Amiga CD32: checking F8/F9, the restart and the saves in fresh processes, and refusing damaged files.')
         with stages.phase('state_checks'):
-            states, saves = side_by_side((lambda: check_states(packed, checks / 'states', play_frames, scripts['play'], final['play']['trace']),
+            states, restart, saves = side_by_side((lambda: check_states(packed, checks / 'states', play_frames, scripts['play'], final['play']['trace']),
+                                          lambda: check_restart(packed, checks / 'restart', scripts['play'], final['play']['trace']),
                                           lambda: check_saves(packed, checks / 'saves', play_frames, scripts['play'], item.sha256)), lambda check: check())
         timed('state_checks', phase)
     rows = []
@@ -385,6 +400,7 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
               'game_states': {'supported': True, 'save_key': 'F8', 'load_key': 'F9', 'compatibility': 'exact disc, ROMs, machine sources and target', 'validation': states},
               'battery_memory': {'supported': True, 'bytes': SAVES_BYTES, 'file': 'datas/saves/<game>-<disc>.rrsram', 'compatibility': 'exact disc; survives a rebuild',
                                  'validation': saves},
+              'restart': {'supported': True, 'validation': restart},
               **prepared, 'executable': executable_name(title), 'build_executable': str(game), 'toolchain': toolchain_description(), 'build_directory': str(work),
               **delivered.report_fields(), 'scan_level': level, 'conversion_phases_seconds': timings,
               'conversion_wall_seconds': round(time.perf_counter() - started, 3),
