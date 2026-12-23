@@ -27,8 +27,11 @@ public:
     bool native(bool on);                               /* false: this build holds none (RR_CD32_NATIVE) */
     void observe(bool on);
     Counts counts() const;
-    void write_observations(const std::string &path) const;
+    void write_observations(const std::string &path) const;     /* lines "pc words", 16 bytes: the player's own, never kept or shared */
     void write_blitter(const std::string &path) const;
+
+    /* Told once the 16 bytes at each instruction of the game (never of a ROM) that ran on the interpreter: the player's own record. */
+    void (*recorder)(uint32_t pc, const uint8_t *bytes, unsigned size) = nullptr;
 
     /* The two hooks of the Core. */
     bool instruction(void *cpu, uint32_t pc, uint16_t opcode);
@@ -41,6 +44,7 @@ private:
     bool is_native = false, observing = false;
     uint64_t game = 0, rom = 0;                         /* on the interpreter */
     std::set<std::pair<uint32_t, std::array<uint8_t, 16>>> seen;
+    std::set<uint64_t> told;
     std::map<uint32_t, Shape> shapes;                   /* by BLTCON0 and BLTCON1 without their shift fields */
 };
 

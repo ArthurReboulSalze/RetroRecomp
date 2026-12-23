@@ -133,8 +133,7 @@ DECLINED = {
     # A kind number belongs to its machine's own file, so a new machine needs a record format, not a new number (docs/NEW_MACHINE.md): the eight boards of the
     # arcade player share one since 3 December 2026 (tests/test_system_profiles.py, FEEDBACK_FAMILIES).
     # The Sega Saturn (in development): its engine keeps its own execution map; nothing is recorded yet.
-    # The Amiga CD32 (in development): nothing is played, so nothing is recorded.
-    'feedback_kind': {'saturn', 'cd32'},
+    'feedback_kind': {'saturn'},
 }
 # An emulated machine (SystemProfile.emulated) is not recompiled: its profile gives the reason in a sentence, and the registry
 # asks it for no CPU, path profile, scan level, feedback kind or quick-state family, no qualification column (it is a category

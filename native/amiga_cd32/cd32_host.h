@@ -1,0 +1,27 @@
+/* What the CD32 game (cd32_game.cpp) and its window (hostkit/adapters/rrhk_cd32.c) share. Original Retro-Recomp code, MIT. */
+#ifndef RR_CD32_HOST_H
+#define RR_CD32_HOST_H
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+bool rr_cd32_frame(unsigned pad, unsigned second);                   /* one frame with the two pads held (RR_AMIGA_JOY_*); false: the machine stopped */
+void rr_cd32_restart(void);
+unsigned rr_cd32_frame_index(void);
+bool rr_cd32_ntsc(void);
+const uint32_t *rr_cd32_picture(void);                               /* rows of rr_cd32_width() pixels, hires */
+int rr_cd32_width(void);
+int rr_cd32_rows(void);                                              /* of the last picture: twice the lines while it is interlaced */
+int rr_cd32_lines(void);                                             /* of the screen */
+size_t rr_cd32_take_audio(int16_t *out, size_t capacity);            /* the last frame's samples, left and right, once */
+uint64_t rr_cd32_interpreted(void);
+
+int rr_cd32_window(const char *title);                               /* the adapter's: the game in its window, until it is closed */
+
+#ifdef __cplusplus
+}
+#endif
+#endif

@@ -39,7 +39,7 @@ RECOMPILED = [profile for profile in ALL_PROFILES if not getattr(profile, 'emula
 FEEDBACK_FAMILIES = (
     ('sms', ('gg',), 'one Z80 record'),
     ('msx2', ('msx2plus',), 'one MSX2 record'),
-    ('amiga', ('a1200', 'cdi'), 'one window of code'),       # the CD-i: one whole instruction, in its own files
+    ('amiga', ('a1200', 'cdi', 'cd32'), 'one window of code'),       # the CD-i: one whole instruction, in its own files
     ('pce', ('pcecd',), 'one HuC6280 record'),
     ('gb', ('gbc',), 'one SM83 record'),
     ('md', ('megacd',), 'a 68000 in ROM and RAM, a Z80; the processor in the auxiliary word'),

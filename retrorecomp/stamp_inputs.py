@@ -750,7 +750,7 @@ INPUTS = _resolve({
     ),
     # The cartridge save file the machines with a battery or a backup unit share (the format of each is in its own *_battery.c /
     # pce_backup.c / msx_sram.c). Game role.
-    ('md', 'snes', 'pce', 'pcecd', 'msx', 'msx2', 'msx2plus', 'sms', 'gg', 'megacd', 's32x', 'cdi', 'shares:arcade_player'): (
+    ('md', 'snes', 'pce', 'pcecd', 'msx', 'msx2', 'msx2plus', 'sms', 'gg', 'megacd', 's32x', 'cdi', 'cd32', 'shares:arcade_player'): (
         'native/cart_save.c',
         'native/cart_save.h',
     ),
@@ -1749,7 +1749,7 @@ INPUTS = _resolve({
         'retrorecomp.amiga_vamiga_ports',
         'retrorecomp.amiga_vamiga_session',
     ),
-    # The Amiga CD32 (in development): its discs and its ROMs are recognised, its machine starts, no game is built yet.
+    # The Amiga CD32 (in development): its discs, its ROMs, its machine, and a conversion only a developer can start.
     ('cd32',): (
         'native/amiga_cd32/CMakeLists.txt',
         'native/amiga_cd32/akiko.cpp',
@@ -1758,15 +1758,21 @@ INPUTS = _resolve({
         'native/amiga_cd32/cd32_code.h',
         'native/amiga_cd32/cd32_disc.cpp',
         'native/amiga_cd32/cd32_disc.h',
+        'native/amiga_cd32/cd32_game.cpp',
+        'native/amiga_cd32/cd32_host.h',
+        'native/hostkit/words/cd32.inc',        # its adapter's own game-menu words (tools/build_languages.word_file)
         'native/amiga_cd32/cd32_machine.cpp',
         'native/amiga_cd32/cd32_machine.h',
         'native/amiga_cd32/cd32_reference.cpp',
         'native/amiga_cd32/cd32_sound.cpp',
         'native/amiga_cd32/cd32_sound.h',
         'retrorecomp.amiga_cd32',
+        'retrorecomp.amiga_cd32_build',
+        'retrorecomp.amiga_cd32_conversion',
         'retrorecomp.amiga_cd32_disc',
         'retrorecomp.amiga_cd32_rom',
         'retrorecomp.amiga_cd32_vamiga',
+        'retrorecomp.quick_state_damage',
     ),
     # The Sega Saturn (in development).
     ('saturn',): (

@@ -4,7 +4,8 @@ What it will convert: a CD32 disc as the player gives it (a CHD, a CUE sheet wit
 Kickstart and extended ROM. The machine is an Amiga 1200 (68EC020, AGA, 2 MiB of chip RAM) with a CD drive, the Akiko chip and 1 KiB of
 battery memory.
 
-So far the discs are recognised and the console runs them in a developer's run (native/amiga_cd32); nothing is converted. The machine is offered nowhere: developer only, `available` false.
+The discs are recognised, and a developer's tool converts them (tools/amiga_cd32_convert.py, amiga_cd32_conversion.py). The machine is offered nowhere yet: developer only,
+`available` false, and `convert` below refuses.
 WHDLoad installs of CD32 games are not this machine's: they stay the Amiga 1200's (systems/amiga.py).
 """
 from __future__ import annotations
@@ -26,18 +27,24 @@ class AmigaCd32Profile(SystemProfile):
     # Claimed by what the disc holds only (identify_path): a `.bin` is a cartridge or another machine's disc.
     claimed_by_content = ('.bin',)
     export_folder = 'Amiga CD32'
-    video_modes = ('native',)
+    video_modes = ('pal', 'ntsc')
     status = 'experimental'
     linux = 'pending'
     # The per-game generated files of the simulation identity, below the build project: the Amiga's step functions, the same generator.
     simulation_sources = (SimulationSource('native/steps/*.cpp'), SimulationSource('native/steps/*.c'))
-    notice_files = ('licenses/vamiga.md', 'licenses/copperscreen.md')      # the machine and its Akiko; no game holds them yet
+    notice_files = ('licenses/vamiga.md', 'licenses/copperscreen.md', 'licenses/disc-decoders.md')      # the machine, its Akiko and the disc's decoders
     developer_only = True
-    stamp_groups = ('disc_pack',)
-    scope_note = 'Amiga CD32 discs; in development: they are recognised and run in a developer\'s tool, nothing converts them yet'
+    stamp_groups = ('disc_pack', 'conversion_gates')
+    host_adapter = 'adapters/rrhk_cd32.c'
+    # The Amiga's number: the bytes at an instruction of the game the interpreter ran in a player's own session.
+    feedback_kinds = frozenset({22})
+    # The game ends with its disc, read in place from the end of the file: nothing may follow it (as the PlayStation).
+    identity_trailer = False
+    scope_note = 'Amiga CD32 discs; in development: they are recognised, and converted by a developer\'s tool only'
     cpus = (Cpu('m68ec020', 'main', 'instructions'),)
     media_kinds = ('disc',)
-    quick_state_family = 'cd32'
+    # The quick state is the 16-bit family's file (console16_state.c), machine number 18, the payload the whole machine (cd32_machine.cpp).
+    quick_state_family = 'rr16'
     # 1 KiB of battery memory, on the machine.
     capabilities = Capabilities(battery=True)
     default_frames = 3000
@@ -84,7 +91,7 @@ class AmigaCd32Profile(SystemProfile):
         return read_input(path)
 
     def default_video_mode(self, path: Path) -> str:
-        return 'native'
+        return 'pal'
 
     def convert(self, path, **options):
         raise UnsupportedConsoleError(f'{Path(path).name}: the Amiga CD32 is in development and not converted yet.')

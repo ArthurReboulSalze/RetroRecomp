@@ -2627,6 +2627,11 @@
     "Reverse": "快退",
     "Yellow": "黄"
   },
+  "runtime:cd32": {
+    "Forward": "快进",
+    "Reverse": "快退",
+    "Yellow": "黄"
+  },
   "runtime:coleco": {
     "On-screen keypad": "屏幕小键盘"
   },

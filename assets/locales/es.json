@@ -2627,6 +2627,11 @@
     "Reverse": "Retroceso",
     "Yellow": "Amarillo"
   },
+  "runtime:cd32": {
+    "Forward": "Avance",
+    "Reverse": "Retroceso",
+    "Yellow": "Amarillo"
+  },
   "runtime:coleco": {
     "On-screen keypad": "Teclado en pantalla"
   },

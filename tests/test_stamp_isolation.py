@@ -65,7 +65,7 @@ BRANCH_FILES.update({
     ('retrorecomp.sega8_conversion', 'native/gg_link.inc'): {'sms'},            # the Game Gear's link cable only
     ('retrorecomp.z80_chain', 'native/banked_reference_state.inc'): {'sms', 'gg'},   # machines with reference_state only
     # The Mega Drive profile's simulation sources name its build project's copy (a glob), not a read of native/.
-    ('retrorecomp.systems.console16', 'native/m68000_state_helpers.h'): {'pce', 'pcecd', 'psx', 'snes', 'cdi', 'sys32'},
+    ('retrorecomp.systems.console16', 'native/m68000_state_helpers.h'): {'pce', 'pcecd', 'psx', 'snes', 'cdi', 'cd32', 'sys32'},
     # The System 32 has no YM2151: its YM3438 module takes ymfm_text only.
     **{('retrorecomp.ym_opm', name): {'sys32'} for name in ('native/cps1_opm.cpp', 'native/cps1_opm.h')},
     # Cut into ng_arithmetic.c for the Neo Geo build; the computers take only neogeo_codegen's decoder tool and keys.

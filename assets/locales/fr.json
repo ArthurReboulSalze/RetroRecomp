@@ -793,6 +793,11 @@
     "Reverse": "Retour",
     "Yellow": "Jaune"
   },
+  "runtime:cd32": {
+    "Forward": "Avance",
+    "Reverse": "Retour",
+    "Yellow": "Jaune"
+  },
   "runtime:coleco": {
     "On-screen keypad": "Pavé à l'écran"
   },

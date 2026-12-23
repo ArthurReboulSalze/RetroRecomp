@@ -70,7 +70,7 @@ bool Code::native(bool on) {
 
 void Code::observe(bool on) { observing = on; update(); }
 
-bool Code::instruction([[maybe_unused]] void *cpu, uint32_t pc, [[maybe_unused]] uint16_t opcode) {
+bool Code::instruction([[maybe_unused]] void *cpu, uint32_t pc, uint16_t opcode) {
 #ifdef RR_CD32_NATIVE
     if (is_native) if (RrAmigaCode run = rr_amiga_lookup(pc, opcode)) { run(cpu); return true; }
 #endif
@@ -88,6 +88,7 @@ bool Code::instruction([[maybe_unused]] void *cpu, uint32_t pc, [[maybe_unused]]
         std::copy_n(from, 16, one.second.begin());
         seen.insert(one);
     }
+    if (recorder && pc < CHIP && left >= 16 && told.insert((uint64_t)pc << 16 | opcode).second) recorder(pc, from, 16);
     return false;
 }
 

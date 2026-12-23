@@ -2627,6 +2627,11 @@
     "Reverse": "Назад",
     "Yellow": "Жёлтая"
   },
+  "runtime:cd32": {
+    "Forward": "Вперёд",
+    "Reverse": "Назад",
+    "Yellow": "Жёлтая"
+  },
   "runtime:coleco": {
     "On-screen keypad": "Экранная клавиатура"
   },

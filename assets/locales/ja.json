@@ -2627,6 +2627,11 @@
     "Reverse": "巻き戻し",
     "Yellow": "黄"
   },
+  "runtime:cd32": {
+    "Forward": "早送り",
+    "Reverse": "巻き戻し",
+    "Yellow": "黄"
+  },
   "runtime:coleco": {
     "On-screen keypad": "画面キーパッド"
   },

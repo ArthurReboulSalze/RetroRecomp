@@ -2627,6 +2627,11 @@
     "Reverse": "Indietro",
     "Yellow": "Giallo"
   },
+  "runtime:cd32": {
+    "Forward": "Avanti",
+    "Reverse": "Indietro",
+    "Yellow": "Giallo"
+  },
   "runtime:coleco": {
     "On-screen keypad": "Tastierino a schermo"
   },

@@ -2627,6 +2627,11 @@
     "Reverse": "Rückwärts",
     "Yellow": "Gelb"
   },
+  "runtime:cd32": {
+    "Forward": "Vorwärts",
+    "Reverse": "Rückwärts",
+    "Yellow": "Gelb"
+  },
   "runtime:coleco": {
     "On-screen keypad": "Tastenfeld im Bild"
   },
