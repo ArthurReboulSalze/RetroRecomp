@@ -182,14 +182,16 @@ class RecognitionTests(DiscCase):
         path = self.iso('cdtv', root=(b'C', b'CDTV.TM;1', b'S'))
         self.assertIsNone(amiga_cd32.recognise(path))
         self.assertIs(amiga_cd32.recognise(path, chosen=True), True)            # a CD32 plays it too, when the player asks
-        game = amiga_cd32.read_input(path).metadata()
-        self.assertEqual((game['system'], game['made_for'], game['trademark']), ('cd32', 'cdtv', 'cd32'))
+        self.assertIs(amiga_cd32.recognise(path, 'cdtv'), True)
+        game = amiga_cd32.read_input(path, 'cdtv').metadata()
+        self.assertEqual((game['system'], game['made_for'], game['trademark']), ('cdtv', 'cdtv', 'cd32'))
+        self.assertIsNone(amiga_cd32.recognise(self.iso(), 'cdtv', chosen=True))        # a CDTV cannot run a CD32 game
 
     def test_the_other_name_of_the_system_needs_the_trademark_file(self):
         # The Case of the Cautious Condor and Mud Puddle, CDTV titles.
         path = self.iso('named', system=b'COMMODORE_AMIGA', root=(b'cdtv.tm',))
-        self.assertIs(amiga_cd32.recognise(path, chosen=True), True)
-        self.assertIsNone(amiga_cd32.recognise(self.iso('amiga', system=b'COMMODORE_AMIGA', use=b'', root=(b'CDTV.TM',)), chosen=True))
+        self.assertIs(amiga_cd32.recognise(path, 'cdtv'), True)
+        self.assertIsNone(amiga_cd32.recognise(self.iso('amiga', system=b'COMMODORE_AMIGA', use=b'', root=(b'CDTV.TM',)), 'cdtv'))
 
     def test_another_machines_disc_is_left_alone(self):
         self.assertIsNone(amiga_cd32.recognise(self.iso('psx', system=b'PLAYSTATION')))

@@ -9,7 +9,7 @@
   "games_at_once": 3
  },
  "measured_on": "2026-11-16",
- "method": "tools/conversion_times.py over the conversion reports of the reference PC (its exports and the campaign outputs), read only: the wall time of one game (timings.total), Windows reports built with the portable toolchain, releases 1.7.0 and later (1.6.x for a cell with fewer than three such reports), totals under 5 s left out (exports taken over as they were). seconds = [first quartile, median, third quartile]; longest = the longest seen. The games were converted in batches, three at once by default, so a figure is the time a player waits for one game of such a batch. cd32: not from the reference PC, but from an AMD Ryzen 5 5500 (6 cores, 12 threads), 23 December 2026, one or two games at once.",
+ "method": "tools/conversion_times.py over the conversion reports of the reference PC (its exports and the campaign outputs), read only: the wall time of one game (timings.total), Windows reports built with the portable toolchain, releases 1.7.0 and later (1.6.x for a cell with fewer than three such reports), totals under 5 s left out (exports taken over as they were). seconds = [first quartile, median, third quartile]; longest = the longest seen. The games were converted in batches, three at once by default, so a figure is the time a player waits for one game of such a batch. cd32 and cdtv: not from the reference PC, but from an AMD Ryzen 5 5500 (6 cores, 12 threads), 23 December 2026, one or two games at once.",
  "level_factors": {"quick": 0.5, "standard": 1.0, "extended": 2.3, "thorough": 2.5},
  "level_factors_source": "Used only for a level a machine has no measured cell for: the median ratio to the standard time of the machines measured at both levels in this table (quick: 7 machines, ratios 0.30 to 1.31, median 0.49; extended: 13 machines, 1.18 to 4.06, median 2.33; thorough: 5 machines, 1.69 to 3.85, median 2.43, rounded up to 2.5 since it runs one long route more than extended).",
  "machines": {
@@ -159,6 +159,9 @@
   },
   "cd32": {
    "standard": {"seconds": [275, 332, 443], "longest": 900, "reports": 28, "versions": "1.15.6..1.15.6"}
+  },
+  "cdtv": {
+   "standard": {"seconds": [235, 278, 354], "longest": 1111, "reports": 10, "versions": "1.15.6..1.15.6"}
   }
  },
  "with_paths": {

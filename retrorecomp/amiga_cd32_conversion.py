@@ -1,4 +1,4 @@
-"""Amiga CD32 conversion (experimental: docs/AMIGA_CD32.md). Retro-Recomp's own code, MIT.
+"""Amiga CD32 and CDTV conversion (experimental: docs/AMIGA_CD32.md, docs/AMIGA_CDTV.md). Retro-Recomp's own code, MIT.
 
 The same routes are played twice. First on a build without native code (every instruction on the interpreter of the machine's Core), which also records each
 distinct instruction that ran, in the game and in the console's ROMs. Then on the build whose native code was written from that record and from what a sweep
@@ -24,6 +24,8 @@ from .platforms import target_id
 from .report_schema import write_report
 
 UP, DOWN, LEFT, RIGHT, RED, BLUE, YELLOW, GREEN, FORWARD, REVERSE, PLAY = (1 << bit for bit in range(11))
+MOUSE_STEP = 3                  # a frame, on the walk of a CDTV
+REMOTE_KEYS = ((PLAY, 0x43), (YELLOW, 0x1D), (GREEN, 0x6C))       # Enter, 1, Play: raw codes
 WALK_START = 700                # the console's own start, then the first files of the disc
 PLAY_FRAMES = 4500              # ninety seconds: most titles are passed by then
 LONG_ROUTES = {'quick': 0, 'standard': 0, 'extended': 1, 'thorough': 2}
@@ -59,19 +61,31 @@ def play_rows(frames: int, seed: int) -> list[tuple[int, int]]:
     return rows
 
 
-def script_text(rows) -> str:
-    """'frame pad second' lines (native/amiga_cd32/cd32_game.cpp)."""
-    return ''.join(f'{frame} {pad} 0\n' for frame, pad in rows)
+def script_text(rows, system: str = 'cd32', *, mouse: bool = True) -> str:
+    """'frame pad second' lines (native/amiga_cd32/cd32_game.cpp), followed for a CDTV by 'dx dy buttons key': some of its titles listen to the joystick, others to
+    the mouse, and its remote control is either, as its player sets it. The walk holds both, or the joystick alone without `mouse`; its other buttons are keys of the remote control."""
+    if system == 'cd32':
+        return ''.join(f'{frame} {pad} 0\n' for frame, pad in rows)
+    lines = []
+    for frame, pad in rows:
+        dx, dy = (MOUSE_STEP * (bool(pad & more) - bool(pad & less)) for more, less in ((RIGHT, LEFT), (DOWN, UP)))
+        key = next((code for button, code in REMOTE_KEYS if pad & button), -1)
+        moved = (dx, dy, bool(pad & RED) + 2 * bool(pad & BLUE)) if mouse else (0, 0, 0)
+        lines.append(' '.join(map(str, (frame, pad & (UP | DOWN | LEFT | RIGHT | RED | BLUE), 0, *moved, key))) + '\n')
+    return ''.join(lines)
 
 
-def routes(identity: str, *, frames: int, level: str) -> list[tuple[str, int, str]]:
-    """(name, frames, script): `play`; but at the quick level, `attract` (nothing touched); then the long routes of the extended and thorough levels."""
+def routes(identity: str, *, frames: int, level: str, system: str = 'cd32') -> list[tuple[str, int, str]]:
+    """(name, frames, script): `play`; but at the quick level, `attract` (nothing touched) and, for a CDTV, `joystick` (`play` without the mouse: Tie Break
+    stays on a black screen when the mouse clicks while it starts); then the long routes of the extended and thorough levels."""
     seed, play = int(identity[:8], 16), max(frames, PLAY_FRAMES)
-    rows = [('play', play, script_text(play_rows(play, seed)))]
+    rows = [('play', play, script_text(play_rows(play, seed), system))]
     if level != 'quick':
         rows.append(('attract', frames, ''))
+        if system == 'cdtv':
+            rows.append(('joystick', play, script_text(play_rows(play, seed), system, mouse=False)))
     for index in range(LONG_ROUTES[level]):
-        rows.append((f'long-{index + 1}', LONG_FRAMES, script_text(play_rows(LONG_FRAMES, seed + 7919 * (index + 1)))))
+        rows.append((f'long-{index + 1}', LONG_FRAMES, script_text(play_rows(LONG_FRAMES, seed + 7919 * (index + 1)), system)))
     return rows
 
 
@@ -281,7 +295,7 @@ def convert(path, *, system='cd32', title=None, output=None, cover=None, use_cov
     output = Path(output or games_directory(system_id=system) / 'datas/reports' / item.sha256).resolve()
     output.mkdir(parents=True, exist_ok=True)
     feedback = ingest(system, item.sha256, output, emit=emit)
-    plan = routes(item.sha256, frames=max(1500, min(int(frames or 3000), 20000)), level=level)
+    plan = routes(item.sha256, frames=max(1500, min(int(frames or 3000), 20000)), level=level, system=system)
     play_frames = plan[0][1]
     base = ROOT / '.build' / system
     work, timings, suffix = base / item.sha256[:12], {}, '.exe' if os.name == 'nt' else ''
@@ -407,7 +421,7 @@ def convert(path, *, system='cd32', title=None, output=None, cover=None, use_cov
               **prepared, 'executable': executable_name(title), 'build_executable': str(game), 'toolchain': toolchain_description(), 'build_directory': str(work),
               **delivered.report_fields(), 'scan_level': level, 'conversion_phases_seconds': timings,
               'conversion_wall_seconds': round(time.perf_counter() - started, 3),
-              'qualification_scope': {'controls': 'bounded scripts: the first pad', 'universal_zero_fallback_claim': False}}
+              'qualification_scope': {'controls': 'bounded scripts: ' + ('the first pad' if system == 'cd32' else 'the joystick with and without the mouse, three keys of the remote control'), 'universal_zero_fallback_claim': False}}
     write_report(output / 'conversion-report.json', report)
     emit(f'{console.name}: {title} ready ({"no interpreter on the routes played" if native_coverage else "interpreter fallback reported"}).')
     return game

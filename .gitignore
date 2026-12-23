@@ -135,6 +135,7 @@ docs/*
 !docs/AMSTRAD_CPC.md
 !docs/COMMODORE_64.md
 !docs/AMIGA_CD32.md
+!docs/AMIGA_CDTV.md
 !docs/CDI.md
 !docs/SEGA_SYSTEM16.md
 !docs/ARCADE_PLAYER.md

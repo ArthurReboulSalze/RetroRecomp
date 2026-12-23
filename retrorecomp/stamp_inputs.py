@@ -751,7 +751,7 @@ INPUTS = _resolve({
     ),
     # The cartridge save file the machines with a battery or a backup unit share (the format of each is in its own *_battery.c /
     # pce_backup.c / msx_sram.c). Game role.
-    ('md', 'snes', 'pce', 'pcecd', 'msx', 'msx2', 'msx2plus', 'sms', 'gg', 'megacd', 's32x', 'cdi', 'cd32', 'shares:arcade_player'): (
+    ('md', 'snes', 'pce', 'pcecd', 'msx', 'msx2', 'msx2plus', 'sms', 'gg', 'megacd', 's32x', 'cdi', 'cd32', 'cdtv', 'shares:arcade_player'): (
         'native/cart_save.c',
         'native/cart_save.h',
     ),
@@ -1739,7 +1739,7 @@ INPUTS = _resolve({
         'retrorecomp.c64_routes',
     ),
     # What the Amiga CD32 shares with the other two: vAmiga as they adapt it, the pad's bits, the reading of a ROM file and the generator of native code.
-    ('amiga', 'a1200', 'cd32'): (
+    ('amiga', 'a1200', 'cd32', 'cdtv'): (
         'native/amiga_machine/amiga_session.h',
         'retrorecomp.amiga_codegen',
         'retrorecomp.amiga_kickstart',
@@ -1750,8 +1750,8 @@ INPUTS = _resolve({
         'retrorecomp.amiga_vamiga_session',
         'retrorecomp.m68020_lengths',
     ),
-    # The Amiga CD32: its discs, its ROMs, the machine and its board, Akiko.
-    ('cd32',): (
+    # What Commodore's two CD machines share: their discs, their ROMs, the machine around the board of each.
+    ('cd32', 'cdtv'): (
         'native/amiga_cd32/CMakeLists.txt',
         'native/amiga_cd32/cd32_code.cpp',
         'native/amiga_cd32/cd32_code.h',
@@ -1775,10 +1775,21 @@ INPUTS = _resolve({
         'retrorecomp.amiga_cd32_rom',
         'retrorecomp.amiga_cd32_vamiga',
         'retrorecomp.quick_state_damage',
+    ),
+    # The Amiga CD32: Akiko.
+    ('cd32',): (
         'native/amiga_cd32/akiko.cpp',
         'native/amiga_cd32/akiko.h',
         'native/amiga_cd32/cd32_board.cpp',
         'native/hostkit/words/cd32.inc',        # its adapter's own game-menu words (tools/build_languages.word_file)
+    ),
+    # The Commodore CDTV: its board and its drive.
+    ('cdtv',): (
+        'native/amiga_cdtv/cdtv_board.cpp',
+        'native/amiga_cdtv/cr511.cpp',
+        'native/amiga_cdtv/cr511.h',
+        'native/amiga_cdtv/tpi6525.h',
+        'native/hostkit/words/cdtv.inc',
     ),
     # The Sega Saturn (in development).
     ('saturn',): (
@@ -1814,7 +1825,7 @@ INPUTS = _resolve({
         'native/saturn_machine/saturn_host.h',
     ),
     # The CUE and ISO reader of the PlayStation, which the PC Engine CD, the CD images of adventure games and the CD-i use too.
-    ('psx', 'pcecd', 'scummvm', 'cdi', 'megacd', 'saturn', 'cd32'): (
+    ('psx', 'pcecd', 'scummvm', 'cdi', 'megacd', 'saturn', 'cd32', 'cdtv'): (
         'retrorecomp.pcecd_build',
         'retrorecomp.cd_chd',
         'retrorecomp.chd_native',
@@ -2190,7 +2201,7 @@ INPUTS = _resolve({
         'retrorecomp.state_envelope',
     ),
     # The walk of observed RAM code (the Amiga 500 and 1200, the Atari ST). Game role.
-    ('amiga', 'a1200', 'atarist', 'cd32'): (
+    ('amiga', 'a1200', 'atarist', 'cd32', 'cdtv'): (
         'retrorecomp.m68k_record_walk',
     ),
     'family:rr16': (

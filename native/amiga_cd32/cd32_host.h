@@ -1,4 +1,4 @@
-/* What a CD32 game (cd32_game.cpp) and its window (hostkit/adapters/rrhk_cd32.c) share. Original Retro-Recomp code, MIT. */
+/* What a CD32 or CDTV game (cd32_game.cpp) and its window (hostkit/adapters/rrhk_cd32.c, rrhk_cdtv.c) share. Original Retro-Recomp code, MIT. */
 #ifndef RR_CD32_HOST_H
 #define RR_CD32_HOST_H
 #include <stdbool.h>

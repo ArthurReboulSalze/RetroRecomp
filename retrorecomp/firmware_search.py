@@ -317,7 +317,7 @@ def _checks() -> dict:
         'cdi': Check(lambda size, suffix: (suffix == '.zip' and size <= cdi_rom.MAX_ARCHIVE) or size == cdi_rom.ROM_BYTES, _cdi),
         'megacd': Check(_sizes(megacd_bios.BIOS_BYTES), _megacd),
         'saturn': Check(_sizes(saturn_bios.BIOS_BYTES), _saturn),
-        'amiga_cd': Check(_sizes(*(size * count + tag for size in (amiga_cd32_rom.SIZE,) for count in (1, 2)
+        'amiga_cd': Check(_sizes(*(size * count + tag for size in (amiga_cd32_rom.SIZE, amiga_cd32_rom.CDTV_SIZE) for count in (1, 2)
                                    for tag in (0, len(amiga_kickstart.CLOANTO_TAG)))), _amiga_cd),
         'kickstart': Check(_sizes(*amiga_kickstart.CANDIDATE_SIZES), _kickstart),
         'tos': Check(_sizes(atarist_tos.TOS_SIZE), _tos),
@@ -350,6 +350,7 @@ RECOGNISERS = {
     'a1200_kickstart': Recogniser(CHECKS['kickstart'], 'amiga_kickstart.scan: the Kickstart header, version by CRC-32',
                                   target='folder'),
     'cd32_roms': Recogniser(CHECKS['amiga_cd'], 'amiga_cd32_rom.images: the SHA-1 of the two ROMs', target='folder'),
+    'cdtv_roms': Recogniser(CHECKS['amiga_cd'], 'amiga_cd32_rom.images: the SHA-1 of the two ROMs', target='folder'),
     'atarist_tos': Recogniser(CHECKS['tos'], 'atarist_tos.identify: the TOS 1.0x header', target='folder'),
     'x68_ipl': Recogniser(CHECKS['x68000'], 'KNOWN_DIGESTS (MAME 0.289 SHA-1)'),
     'x68_cgrom': Recogniser(CHECKS['x68000'], 'KNOWN_DIGESTS (MAME 0.289 SHA-1)'),

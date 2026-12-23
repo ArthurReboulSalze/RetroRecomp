@@ -1,4 +1,4 @@
-// The reference run of the Amiga CD32: the machine without a window, started from the player's two ROMs (cd32_machine.h). It writes the
+// The reference run of the Amiga CD32, or of the CDTV: the machine without a window, started from the player's two ROMs (cd32_machine.h). It writes the
 // pictures asked for, the sound, the packets of the drive and one summary line per second. Original Retro-Recomp code, MIT.
 //
 //   cd32_reference --kickstart FILE --extended FILE --frames N [--disc PACK] [--ntsc] [--nvram FILE] [--shot FRAME FILE.ppm]... [--sound FILE.raw]

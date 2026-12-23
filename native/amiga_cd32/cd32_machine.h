@@ -1,5 +1,6 @@
-/* Commodore's CD machine as sold: vAmiga's chips, the player's Kickstart and extended ROM, and the console's own board (cd_board.h) plugged
- * into the Core's port (retrorecomp/amiga_cd32_vamiga.py). The Amiga CD32 is a 68EC020, AGA and 2 MiB of chip RAM with Akiko (akiko.h). No floppy drive, no hard disk, no clock. Original
+/* Commodore's CD machines as sold: vAmiga's chips, the player's Kickstart and extended ROM, and the console's own board (cd_board.h) plugged
+ * into the Core's port (retrorecomp/amiga_cd32_vamiga.py). The Amiga CD32 is a 68EC020, AGA and 2 MiB of chip RAM with Akiko (akiko.h); the
+ * CDTV a 68000, the older chips and 1 MiB of chip RAM with the board of native/amiga_cdtv. No floppy drive, no hard disk, no clock. Original
  * Retro-Recomp code, MIT; the Core it links is MPL-2.0.
  *
  * It is their own beginning, kept apart from native/amiga_machine/amiga_session.cpp while that one learns to start from a
@@ -42,7 +43,8 @@ public:
      * in no state. `port1_device`: what it holds now, 0 the mouse, 1 the pad. */
     void port1(int mode);
     int port1_device() const;
-    /* A key of the keyboard, by its raw code (0 to 127), pressed or let go. */
+    /* A key of the keyboard, by its raw code (0 to 127), pressed or let go. A CDTV's remote control types too: the digits, Enter and Escape
+     * of the keypad, and 0x6C to 0x6F for play, stop, forward and back. */
     void key(unsigned code, bool down);
     /* The last picture, 0xAARRGGBB, PICTURE_WIDTH by picture_lines(). While the screen is interlaced, as the
      * console's own is, the picture holds twice the lines: this frame's field between the lines of the one before. */

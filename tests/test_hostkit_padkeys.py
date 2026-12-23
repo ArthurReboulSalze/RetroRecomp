@@ -29,7 +29,7 @@ class PadKeysSourceTests(unittest.TestCase):
         found = {}
         for path in ADAPTERS.iterdir():
             text = path.read_text(encoding='utf-8')
-            if path.name == 'rrhk_cd32.c':        # its computer's part is a file of its own (four rows on the CD32, as an Amiga 1200's)
+            if path.name in ('rrhk_cd32.c', 'rrhk_cdtv.c'):        # their computers' part is one file (four rows on the CD32, as an Amiga 1200's)
                 self.assertIn('#include "hostkit/adapters/rrhk_amiga_cd.inc"', text)
                 self.assertIn('RRHK_KEY_', text)
                 continue

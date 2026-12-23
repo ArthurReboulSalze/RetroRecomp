@@ -35,7 +35,7 @@ REPLACEMENTS = [
      '    bool (*irq)(void *self);\n'
      '    void (*reset)(void *self);\n'
      '    bool heard;     // CIA-A\'s first bit: the sound of the CD is not muted\n'
-     '    bool cd32;      // the three changes that are the CD32\'s alone\n'
+     '    bool cd32;      // the three changes that are the CD32\'s alone; false: the CDTV, an Amiga 500 beside its board\n'
      '    bool banks[512];    // the banks of 32 KiB that are the host\'s\n'
      '};\n'
      'extern RrAkikoBus rr_akiko_bus;\n\n'

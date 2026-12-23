@@ -1,4 +1,4 @@
-// The Amiga CD32 (see cd32_machine.h). Original Retro-Recomp code, MIT; links vAmiga Core (MPL-2.0).
+// The Amiga CD32 and the CDTV (see cd32_machine.h). Original Retro-Recomp code, MIT; links vAmiga Core (MPL-2.0).
 #include "vaconfig.h"
 #include "Emulator.h"
 #include "Amiga.h"
@@ -90,7 +90,13 @@ Machine::Machine(const std::vector<uint8_t> &kickstart, const std::vector<uint8_
     Emulator &e = *p.emulator;
     p.ntsc = ntsc;
     e.initialize();
-    e.set(ConfigScheme::A1200_2MB);                     // the same processor, chips, bus and memory
+    if (model.cd32) {
+        e.set(ConfigScheme::A1200_2MB);                 // the same processor, chips, bus and memory
+    } else {
+        e.set(ConfigScheme::A500_ECS_1MB);              // the CDTV: a 68000, the Agnus of 1 MiB, and all its memory is chip RAM
+        e.set(Opt::MEM_CHIP_RAM, 1024);
+        e.set(Opt::MEM_SLOW_RAM, 0);
+    }
     e.set(Opt::AMIGA_VIDEO_FORMAT, ntsc ? (i64)TV::NTSC : (i64)TV::PAL);
     e.set(Opt::RTC_MODEL, (i64)RTCRevision::NONE);
     e.set(Opt::DRIVE_CONNECT, 0, {0});
@@ -102,7 +108,7 @@ Machine::Machine(const std::vector<uint8_t> &kickstart, const std::vector<uint8_
     e.set(Opt::MEM_RAM_INIT_PATTERN, (i64)RamInitPattern::ALL_ZEROES);
     e.set(Opt::AUD_ASR, 0);
     // The CD32 has no fixed low-pass: only the one the power light switches.
-    e.set(Opt::AUD_FILTER_TYPE, (i64)FilterType::A1200);
+    e.set(Opt::AUD_FILTER_TYPE, (i64)(model.cd32 ? FilterType::A1200 : FilterType::A500));
     e.set(Opt::HOST_TEX_FORMAT, (i64)TexFormat::ARGB);
     e.set(Opt::MEM_EXT_START, model.extended >> 16);
     p.amiga = &e.rrMain();

@@ -37,7 +37,7 @@ from tests.test_x68000_identification import d88_header
 from tests.test_zx_spectrum import BANKS, z80_v1
 
 # The ten machines in development at the time of writing (registry.in_development): each gets `available` true here only.
-NEW = ('s32x', 'megacd', 'cdi', 'sys16', 'sys18', 'sys24', 'xboard', 'yboard', 'sys32', 'konami', 'gx400', 'c64', 'cd32')
+NEW = ('s32x', 'megacd', 'cdi', 'sys16', 'sys18', 'sys24', 'xboard', 'yboard', 'sys32', 'konami', 'gx400', 'c64', 'cd32', 'cdtv')
 # The catalogue each romset machine reads (the catalogue of the machine, never a file of a library).
 CATALOGUES = {'sys16': sys16_catalogue, 'sys18': sys18_catalogue, 'sys24': sys24_catalogue, 'xboard': xboard_catalogue,
               'yboard': yboard_catalogue, 'sys32': sys32_catalogue, 'konami': konami_catalogue, 'gx400': gx400_catalogue,
@@ -156,6 +156,7 @@ class MixedFolder(Discs):
         self.expected[root / 'cd32game.cue'] = 'cd32'
         self.put('cd32chd.chd', cd32_fixtures.chd_bytes([('MODE1', cd32_track)]), 'cd32')
         self.put('cd32iso.iso', b''.join(cd32_track), 'cd32')
+        self.put('cdtviso.iso', b''.join(cd32_fixtures.user_sectors(root=(b'CDTV.TM;1',))), 'cdtv')
         # the same discs in the other containers: a CHD (CD-i, PC Engine CD) and a cooked ISO (Mega-CD, PC Engine CD, PlayStation)
         self.expected[cdi_fixtures.write_chd(root, cdi_fixtures.label(), name='cdichd')] = 'cdi'
         pcecd_fixtures.write_chd_v5(root / 'pcecdchd.chd', pcecd_fixtures.Layout(), None)
@@ -263,7 +264,7 @@ class DiscScanTests(MixedFolder):
         self.stack.enter_context(patch.object(disc_digests, 'fast_digest', return_value=None))
         discs = {path: machine for path, machine in self.expected.items()
                  if 'disc' in get_profile(machine).media_kinds and path.suffix in ('.cue', '.iso')}
-        self.assertEqual(set(discs.values()), {'megacd', 'cdi', 'pcecd', 'psx', 'cd32'})
+        self.assertEqual(set(discs.values()), {'megacd', 'cdi', 'pcecd', 'psx', 'cd32', 'cdtv'})
         first = {path: batch.identify_all(path)[0] for path in discs}
         with patch.object(batch, 'profile_for_path', side_effect=AssertionError('read again')), \
                 patch.object(batch, 'read_source', side_effect=AssertionError('read again')):

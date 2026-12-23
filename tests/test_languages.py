@@ -91,7 +91,7 @@ class LanguageTests(unittest.TestCase):
         import build_languages
         data={code:catalog(code) for code in LANGUAGES[1:]}
         groups=build_languages.word_groups(data)
-        self.assertEqual(set(groups),{'amiga','c64','cd32','cdi','coleco','cpc','msx'})
+        self.assertEqual(set(groups),{'amiga','c64','cd32','cdi','cdtv','coleco','cpc','msx'})
         sources=[path for path in (*(ASSETS/'native').rglob('*'),*(ASSETS/'retrorecomp').rglob('*.py'),*(ASSETS/'tools').rglob('*.py'))
                  if path.is_file() and path.suffix in ('.c','.h','.inc','.cpp','.py') and 'words' not in path.parts
                  and path.name!='runtime_catalog.inc']
@@ -104,9 +104,9 @@ class LanguageTests(unittest.TestCase):
         for group in groups:
             for adapter in (ASSETS/'native/hostkit/adapters').glob(f'rrhk_{group}.*'):
                 for word in data['fr']['runtime:'+group]:
-                    # the Amiga CD32 has the computers' part in a file it includes after its table: a word may stand there instead
+                    # the two disc consoles have a common part, which each includes after its table: a word may stand there instead
                     common=ASSETS/'native/hostkit/adapters/rrhk_amiga_cd.inc'
-                    owner=common if group=='cd32' and json.dumps(word) in texts[common] else adapter
+                    owner=common if group in ('cd32','cdtv') and json.dumps(word) in texts[common] else adapter
                     having.setdefault(word,set()).add(str(owner.relative_to(ASSETS)))
         for group in groups:
             adapters=sorted((ASSETS/'native/hostkit/adapters').glob(f'rrhk_{group}.*'))

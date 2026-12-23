@@ -1,7 +1,7 @@
-/* The Amiga console with a disc drive (the CD32) as the computer it is: the common part of rrhk_cd32.c, for the host kit
+/* The Amiga consoles with a disc drive (CD32, CDTV) as the computers they are: what rrhk_cd32.c and rrhk_cdtv.c share, for the host kit
  * (docs/HOST_KIT.md). Original Retro-Recomp code, MIT.
  *
- * It takes the Amiga's keyboard and mouse, so its window answers as the Amiga 500's and 1200's: F1 to F10 are the machine's, Retro-Recomp's
+ * Both take the Amiga's keyboard and mouse, so their windows answer as the Amiga 500's and 1200's: F1 to F10 are the machine's, Retro-Recomp's
  * own keys are under Ctrl, Ctrl+Alt+K gives the whole keyboard to the game, a click takes the mouse (rrhk_computer.inc, unchanged). What is here:
  * the keys, the joysticks and the mouse handed to cd32_game.cpp, the « Mouse port » row, the picture, the sound and the machine table.
  *

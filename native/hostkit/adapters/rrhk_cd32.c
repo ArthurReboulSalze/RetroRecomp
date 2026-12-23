@@ -1,5 +1,5 @@
 /* Amiga CD32 adapter: the machine contract of the host kit over the CD32 game (native/amiga_cd32/cd32_game.cpp). Two pads of seven buttons and,
- * as on the console's own ports, a mouse and a keyboard. The Amiga's part of it is in rrhk_amiga_cd.inc: the window answers as an
+ * as on the console's own ports, a mouse and a keyboard. What it shares with the CDTV is in rrhk_amiga_cd.inc: the window answers as an
  * Amiga 1200's. The sound is 48 kHz stereo, already mixed with the disc's. Original Retro-Recomp code, MIT. */
 #ifndef SDL_MAIN_HANDLED
 #define SDL_MAIN_HANDLED

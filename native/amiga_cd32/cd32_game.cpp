@@ -1,6 +1,6 @@
-/* An Amiga CD32 game: the player's own disc (the pack this executable holds) and the two ROMs of the player's console (resources 103 and 104)
+/* An Amiga CD32 or CDTV game: the player's own disc (the pack this executable holds) and the two ROMs of the player's console (resources 103 and 104)
  * on the machine of cd32_machine.h, native code with every interpreted instruction counted. Windowed play goes through the host kit
- * (hostkit/adapters/rrhk_cd32.c); the converter's checks run the same executable without a window. No file is written unless the command
+ * (hostkit/adapters/rrhk_cd32.c, rrhk_cdtv.c); the converter's checks run the same executable without a window. No file is written unless the command
  * line asks for it, except, in a window, the memory of the saves beside the game. Original Retro-Recomp code, MIT. */
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX

@@ -1,4 +1,4 @@
-"""The conversion of the Amiga CD32: its routes, what it reads from a run, and the damaged states its games must refuse. No ROM, no compiler: the whole
+"""The conversion of the Amiga CD32 and the CDTV: its routes, what it reads from a run, and the damaged states its games must refuse. No ROM, no compiler: the whole
 conversion of an authored program is tools/amiga_cd32_selftest.py."""
 from pathlib import Path
 import tempfile
@@ -7,7 +7,7 @@ import unittest
 from retrorecomp import amiga_cd32_build, amiga_cd32_conversion as conversion, amiga_cd32_rom, quick_state_damage
 
 IDENTITY = '9f' * 32
-CD32 = amiga_cd32_build.CONSOLES['cd32']
+CD32, CDTV = (amiga_cd32_build.CONSOLES[system] for system in ('cd32', 'cdtv'))
 
 
 class RouteTests(unittest.TestCase):
@@ -36,6 +36,12 @@ class RouteTests(unittest.TestCase):
     def test_a_script_names_both_pads(self):
         self.assertEqual(conversion.script_text([(5, 16), (9, 0)]), '5 16 0\n9 0 0\n')
 
+    def test_a_cdtvs_script_holds_the_joystick_the_mouse_and_the_remote_controls_keys(self):
+        rows = [(5, conversion.RED | conversion.LEFT | conversion.DOWN), (9, conversion.PLAY), (12, conversion.BLUE), (20, 0)]
+        self.assertEqual(conversion.script_text(rows, 'cdtv'), '5 22 0 -3 3 1 -1\n9 0 0 0 0 0 67\n12 32 0 0 0 2 -1\n20 0 0 0 0 0 -1\n')
+        self.assertEqual(conversion.script_text(rows, 'cdtv', mouse=False), '5 22 0 0 0 0 -1\n9 0 0 0 0 0 67\n12 32 0 0 0 0 -1\n20 0 0 0 0 0 -1\n')
+        self.assertEqual([name for name, _, _ in conversion.routes(IDENTITY, frames=3000, level='standard', system='cdtv')], ['play', 'attract', 'joystick'])
+
 
 class RunTests(unittest.TestCase):
     def setUp(self):
@@ -56,6 +62,14 @@ class RunTests(unittest.TestCase):
         with self.assertRaises(Exception):
             conversion.read_observations(CD32, [path])
 
+    def test_a_cdtvs_instruction_is_cut_at_the_68000s_length(self):
+        path = self.folder / 'a'
+        path.write_text('fc0100 7001' + 'aa' * 14 + '\nfc0100 7001' + '55' * 14 + '\n', encoding='ascii')
+        self.assertEqual(conversion.read_observations(CDTV, [path]), [(0xFC0100, '7001' + '55' * 14)])
+        path.write_text('f80000 4e71' + '00' * 14 + '\n', encoding='ascii')       # no ROM there
+        with self.assertRaises(Exception):
+            conversion.read_observations(CDTV, [path])
+
     def test_the_memory_of_a_run(self):
         path = self.folder / 'memory'
         path.write_bytes((0).to_bytes(4, 'big') + (6).to_bytes(4, 'big') + b'abcdef')
@@ -73,8 +87,9 @@ class StateTests(unittest.TestCase):
         def config(console=CD32, identity=IDENTITY, kickstart=b'k', extended=b'e', ntsc=False):
             return amiga_cd32_build.state_config(console, identity, 'A Game', amiga_cd32_rom.Roms(kickstart, extended), ntsc)
         self.assertEqual(config(), config())
-        self.assertEqual(len({config(), config(identity='8e' * 32), config(kickstart=b'x'), config(extended=b'x'), config(ntsc=True)}), 5)
+        self.assertEqual(len({config(), config(CDTV), config(identity='8e' * 32), config(kickstart=b'x'), config(extended=b'x'), config(ntsc=True)}), 6)
         self.assertIn(f'#define RR16_STATE_SYSTEM {CD32.state_system}\n', config())
+        self.assertNotEqual(CD32.state_system, CDTV.state_system)
 
     def test_every_damaged_copy_differs(self):
         state = bytes(range(256)) * 8

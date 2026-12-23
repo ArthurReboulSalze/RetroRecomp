@@ -53,7 +53,7 @@ Machine ids: `sms` Master System, `gg` Game Gear, `gb` Game Boy, `gbc` Game Boy 
 | [YuutaTsubasa/ChaotixRecompiled](https://github.com/YuutaTsubasa/ChaotixRecompiled) | s32x | `cddc873` | `cddc8737e91f2bca2ea76b9940ae44f344b72dc9` | `s32x_board.CHAOTIX_REVISION` |
 | [mstan/gbarecomp](https://github.com/mstan/gbarecomp) | gba | `c1a5fda` | `c1a5fda36fb41c2fcba6c901692006ac69d50555` | `gba_conversion.ENGINE_REV` |
 | [mstan/arm-recomp-core](https://github.com/mstan/arm-recomp-core) (submodule) | gba | `63dd32d` | `63dd32dd210a8bf18bbd11933393a7b87f9b3bf6` | submodule `external/arm-recomp-core` of gbarecomp |
-| [dirkwhoffmann/vAmiga](https://github.com/dirkwhoffmann/vAmiga) | amiga, a1200, cd32 | `6b213ea` (v5.1) | `6b213ea37db742cba9c1837c350e928b500df34a` | `amiga_vamiga.VAMIGA_REV` |
+| [dirkwhoffmann/vAmiga](https://github.com/dirkwhoffmann/vAmiga) | amiga, a1200, cd32, cdtv | `6b213ea` (v5.1) | `6b213ea37db742cba9c1837c350e928b500df34a` | `amiga_vamiga.VAMIGA_REV` |
 | [dirkwhoffmann/virtualc64](https://github.com/dirkwhoffmann/virtualc64) | c64 | `0e724e1` | `0e724e1ccf7610ad4bf363d2ea9549f3e9671b02` | `c64_core.REVISION` |
 | [hatari/hatari](https://github.com/hatari/hatari) | atarist | `36a8acf` | `36a8acf02bb3f08749d1a4db165f85328e60793b` | `atarist_hatari.HATARI_REV` |
 | [libretro/mupen64plus-libretro-nx](https://github.com/libretro/mupen64plus-libretro-nx) | n64 | `15bada8` | `15bada85906593376e8fd697f1b0b3af3a20f512` | `n64_core.CORE_REV` |

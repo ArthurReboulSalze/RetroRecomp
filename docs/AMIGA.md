@@ -168,7 +168,7 @@ Counted on 3 December 2026 in the amiga500 folder of the maintainer's library (h
   for each file's information) and 1,040 of those also ask for a Kickstart. Until 1.7.1 they stopped at boot with a
   memory error (see UPGRADES); the fix is checked headless on eight of them, and through the converter on the ones listed
   in section 3. The other Examine installs are not checked.
-- ADF images, CD32 discs ([AMIGA_CD32.md](AMIGA_CD32.md)) and CDTV are out of its scope, and so are, on the Amiga 500, the installs that want the Amiga 1200's Kickstart 3.1; Linux is witnessed, not played (section 1). With a Kickstart, the operating system loads through the
+- ADF images, CD32 discs ([AMIGA_CD32.md](AMIGA_CD32.md)) and CDTV discs ([AMIGA_CDTV.md](AMIGA_CDTV.md)) are out of its scope, and so are, on the Amiga 500, the installs that want the Amiga 1200's Kickstart 3.1; Linux is witnessed, not played (section 1). With a Kickstart, the operating system loads through the
   resload layer at no emulated cost: loading is faster than on the real machine (a hardware-fidelity limit, not claimed
   otherwise).
 - The first conversion needs the pinned vAmiga sources (fetched into the workspace) and the C++ toolchain of the converter.
@@ -472,7 +472,7 @@ they stay `P`; no gate was relaxed for the exit.
 
 **Scope of the status.** Amiga 1200 WHDLoad installs (an `.lha` with a slave) on the A1200 model, with the player's own Kickstart 3.1
 (or 1.3) for those that ask for one, on the evidence above and [in QUALIFICATION.md](QUALIFICATION.md#commodore-amiga-1200-evidence-behind-its-column-15-november-2026).
-Not converted here: ADF disk images; CD32 discs have a machine of their own ([AMIGA_CD32.md](AMIGA_CD32.md)). Known: AGA super-hires at half its detail. Code past the routes runs interpreted, counted and
+Not converted here: ADF disk images; CD32 and CDTV discs have machines of their own ([AMIGA_CD32.md](AMIGA_CD32.md), [AMIGA_CDTV.md](AMIGA_CDTV.md)). Known: AGA super-hires at half its detail. Code past the routes runs interpreted, counted and
 shown; the hardware is vAmiga's (Alice, Lisa, Paula and the CIAs emulated, not translated), and neither its fidelity nor any latency is
 claimed. The slow RAM at `$C00000` is kept as it is, on the owner's decision of 16 November 2026 (« Ok, on garde comme ça, note-le »).
 

@@ -1,11 +1,11 @@
-"""The whole conversion of an Amiga CD32 disc without a ROM: an authored program in place of the console's, and an authored disc.
+"""The whole conversion of an Amiga CD32 disc, or a CDTV one, without a ROM: an authored program in place of the console's, and an authored disc.
 
-    python -B tools/amiga_cd32_selftest.py [--work FOLDER]
+    python -B tools/amiga_cd32_selftest.py [--work FOLDER] [--machine cdtv]
 
 The program changes the background colour, reads the pad's port and the mouse's, and plays a sample, in chip RAM. What is checked is the conversion's own: the native build and the
 interpreted one agree on every frame, a CD32 program reads each of the seven buttons of both pads in the delivered game (one by one, as lowlevel.library does, and
 red and blue as a joystick's two buttons), the window follows a display window open from line 0, the delivered file holds its disc, quick states and saves survive a fresh process, damaged ones are refused. It needs a
-compiler and builds vAmiga's Core the first time (about ten minutes). Nothing is written outside `--work` and .build/cd32.
+compiler and builds vAmiga's Core the first time (about ten minutes). Nothing is written outside `--work` and .build/cd32 (and .build/cdtv).
 """
 import argparse
 import json
@@ -23,6 +23,12 @@ from amiga_cd32_pad_selftest import CIAA_PRA, CUSTOM, RESULT, read_serial  # noq
 from amiga_rollback_selftest import Program  # noqa: E402
 
 PROGRAM_AT = 0x40000
+PROGRAM = bytes.fromhex('5240'            # again: addq.w #1,d0
+                        '33c000dff180'    #        move.w d0,COLOR00
+                        '123900bfe001'    #        move.b CIAAPRA,d1
+                        '33c100050000'    #        move.w d1,$50000
+                        '33f900dff00a00050002'   # move.w JOY0DAT,$50002
+                        '60e0')           #        bra again
 
 
 # The bits of the script's pads (RR_AMIGA_JOY_*) in the order a CD32 pad sends its buttons.
@@ -30,7 +36,7 @@ BUTTONS = {'blue': 32, 'red': 16, 'yellow': 64, 'green': 128, 'forward': 256, 'r
 
 
 def pad_program() -> bytes:
-    """The background colour changed, and both pads read over and over (tools/amiga_cd32_pad_selftest.py)."""
+    """The CD32's: the same, and both pads read over and over (tools/amiga_cd32_pad_selftest.py)."""
     code = Program(PROGRAM_AT)
     code.lea_abs(CIAA_PRA, 0)
     code.lea_abs(CUSTOM, 1)
@@ -84,7 +90,7 @@ def check_window(game: Path, folder: Path) -> list[str]:
     return [] if shown == [80, 0, 640, 284] else [f'the window shows {shown} of the picture (left, top, width, lines), not all its lines']
 
 
-def console(size: int, program: bytes) -> bytes:
+def console(size: int, program: bytes = PROGRAM) -> bytes:
     """The `size` bytes that end at $FFFFFF: the overlay off, the program copied to chip RAM, a sound started, the program."""
     def long(value: int, address: int) -> bytes:
         return struct.pack('>HII', 0x23FC, value, address)
@@ -105,18 +111,19 @@ def console(size: int, program: bytes) -> bytes:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('--work', type=Path)
+    parser.add_argument('--machine', choices=('cd32', 'cdtv'), default='cd32')
     args = parser.parse_args()
     from retrorecomp import amiga_cd32_conversion, amiga_cd32_rom
     from tests.test_amiga_cd32_disc import user_sectors
-    work = (args.work or ROOT / '.build' / 'amiga-cd32-selftest').resolve()
+    work = (args.work or ROOT / '.build' / f'amiga-{args.machine}-selftest').resolve()
     work.mkdir(parents=True, exist_ok=True)
     disc = work / 'Authored.iso'
-    disc.write_bytes(b''.join(user_sectors()).ljust(2048 * 400, b'\0'))
-    size = 512 * 1024
-    roms = amiga_cd32_rom.Roms(console(size, pad_program()), bytes(size))
+    disc.write_bytes(b''.join(user_sectors(root=(b'CDTV.TM;1',)) if args.machine == 'cdtv' else user_sectors()).ljust(2048 * 400, b'\0'))
+    size = 256 * 1024 if args.machine == 'cdtv' else 512 * 1024
+    roms = amiga_cd32_rom.Roms(console(size, PROGRAM if args.machine == 'cdtv' else pad_program()), bytes(size))
     # Long enough for the walk to move before the quick state is taken.
     with mock.patch.object(amiga_cd32_rom, 'find', lambda paths, system: roms), mock.patch.object(amiga_cd32_conversion, 'PLAY_FRAMES', 3600):
-        game = amiga_cd32_conversion.convert(disc, output=work / 'report', use_cover=False, online_cover=False, frames=1500)
+        game = amiga_cd32_conversion.convert(disc, system=args.machine, output=work / 'report', use_cover=False, online_cover=False, frames=1500)
     report = json.loads((work / 'report/conversion-report.json').read_text(encoding='utf-8'))
     for row in report['final_checks']:
         print(f"{row['name']}: {row['native_entries']} native and {row['interpreted_opcodes']} interpreted instructions, {row['liveness']}")
@@ -126,10 +133,11 @@ def main() -> int:
     if faults := check_window(Path(game), work / 'window'):
         print('\n'.join(faults), file=sys.stderr)
         return 1
-    faults = check_pads(Path(game), work / 'pads')
-    print('\n'.join(faults) or 'The seven buttons of both pads are read, one by one and as a joystick.')
-    if faults:
-        return 1
+    if args.machine == 'cd32':
+        faults = check_pads(Path(game), work / 'pads')
+        print('\n'.join(faults) or 'The seven buttons of both pads are read, one by one and as a joystick.')
+        if faults:
+            return 1
     print(f'{game}: every check passed.')
     return 0
 

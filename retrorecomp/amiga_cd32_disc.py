@@ -1,4 +1,4 @@
-"""Amiga CD32 discs as the player gives them, read in place and never changed (Retro-Recomp's own code, MIT).
+"""Amiga CD32 and CDTV discs as the player gives them, read in place and never changed (Retro-Recomp's own code, MIT).
 
 The containers are read by the converter's common readers (`psx_disc`, and `cd_chd` for a CHD): this module adds what is the CD32's,
 the label of its discs, and the one kind of CHD track the common reader leaves out: `MODE1`, sectors of 2,048 bytes with no sync nor
@@ -129,7 +129,7 @@ def open_disc(path: Path) -> psx_disc.Disc:
     path = Path(path)
     suffix = path.suffix.lower()
     if suffix not in EXTENSIONS:
-        raise DiscError(f'{path.name}: not a disc image the reader of the Amiga CD32 knows')
+        raise DiscError(f'{path.name}: not a disc image the reader of the Amiga CD32 and CDTV knows')
     return _open_chd(path) if suffix == '.chd' else psx_disc.open_disc(path)
 
 
@@ -190,7 +190,7 @@ def refusal(disc: psx_disc.Disc) -> str | None:
 def identity(disc: psx_disc.Disc) -> DiscIdentity:
     found = label(disc)
     if found is None:
-        raise DiscError(f'{disc.path.name}: not a disc of the Amiga CD32')
+        raise DiscError(f'{disc.path.name}: not a disc of the Amiga CD32 or of the CDTV')
     mark = trademark(disc, found)
     if mark is None:
         raise DiscError(f'{disc.path.name}: {NO_TRADEMARK}')
