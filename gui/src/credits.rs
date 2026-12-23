@@ -83,6 +83,11 @@ pub const REPOSITORIES: &[(&str, &[Project])] = &[
         ("libretro/geolith-libretro", "https://github.com/libretro/geolith-libretro", "credits_cps1_cpu"),
         ("mstan/m68k-recomp-core", "https://github.com/mstan/m68k-recomp-core", "credits_68000"),
     ]),
+    ("Mitchell", &[
+        ("mamedev/mame", "https://github.com/mamedev/mame", "credits_mitchell_board"),
+        ("aaronsgiles/ymfm", "https://github.com/aaronsgiles/ymfm", "credits_opll_sound"),
+        ("libretro/geolith-libretro", "https://github.com/libretro/geolith-libretro", "credits_z80"),
+    ]),
     ("Sega System 16 · System 18", &[
         ("mamedev/mame", "https://github.com/mamedev/mame", "credits_sega_board"),
         ("aaronsgiles/ymfm", "https://github.com/aaronsgiles/ymfm", "credits_fm_sound"),

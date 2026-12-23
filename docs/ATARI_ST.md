@@ -16,7 +16,7 @@ with the figures of a machine whose game code is translated, and it says nothing
 | Converted | Not yet |
 | --- | --- |
 | Atari ST, STF and Mega ST (68000 at 8 MHz) floppy games: one disk image of IPF, STX, MSA or ST format, or a ZIP holding only such images (up to 8, in the order their names mean: a boot or unlabelled disk first, then `x (Disk 1).ipf`, `x (Disk 2).ipf`, `Disk A`, `Side B`, `Reel 2`, `Volume II`; section 2) | STE, TT and Falcon games; hard-disk images and GEMDOS folders |
-| EmuTOS 1.4 (free, GPL), the default: fetched once from the EmuTOS project with its source (`retrorecomp/atarist_emutos.py`); or the player's own TOS 1.00, 1.02 or 1.04 (192 KiB), chosen in Options > Atari ST as a file or a folder of images and recognised by content (`retrorecomp/atarist_tos.py`) | TOS 1.6 and later (STE and beyond); EmuTOS in another language than English (UK) |
+| EmuTOS 1.4 (free, GPL), the default: fetched once from the EmuTOS project with its source (`retrorecomp/atarist_emutos.py`); or the player's own TOS 1.00, 1.02 or 1.04 (192 KiB), chosen in Options > Machines > Atari ST as a file or a folder of images and recognised by content (`retrorecomp/atarist_tos.py`) | TOS 1.6 and later (STE and beyond); EmuTOS in another language than English (UK) |
 | The joystick (the keyboard's arrows and keys, or a gamepad), the mouse and the keyboard; quick states (Ctrl+F8 and Ctrl+F9) | A played-through game |
 | A disk whose boot stops at the GEM desktop: the desktop starts its only program, or the one program a clear rule picks among several (section 2) | A disk with several programs and no clear rule, or none at its root: the player opens one at the desktop; TOS 1.00 and 1.02 (no autostart line) |
 | Windows; Linux (converted and validated headless on a Debian 13 PC, see below) | A game played on Linux |
@@ -287,7 +287,7 @@ gameplay validation of any game, and it changes no gate.
   by themselves (Pac-Mania through its AUTO folder, World Class Leader Board, and Leader Board, whose title then prints "INSERT SECURITY KEY": a hardware-key
   protection the converter does not answer, listed in the report's `route_warnings`); Metro-Cross starts by itself on TOS 1.04 and stays on a blank screen on
   EmuTOS, and Pharaoh III (PHAROAH.TOS, the only program once the root is read as the TOS reads it) starts its menu on TOS 1.04 and ends in an EmuTOS "Panic: Bus
-  Error" (choose your own TOS 1.04 in Options > Atari ST for both). Six others start their program since 1.7.3 (Battle Chess, The Chessmaster 2000, Championship Cricket,
+  Error" (choose your own TOS 1.04 in Options > Machines > Atari ST for both). Six others start their program since 1.7.3 (Battle Chess, The Chessmaster 2000, Championship Cricket,
   Logical, Outcast, Rody et Mastico III), Battle Probe (PROBE.PRG) and Conquests of Camelot (SIERRA.PRG, as MUSIC.PRG is a utility; its title shows on EmuTOS) since 1.7.4.
   Several disks that start by themselves (a boot sector of their own, an `AUTO` folder) are not concerned. A disk
   whose root is empty and whose boot sector is a plain one cannot be told apart statically from a data

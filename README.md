@@ -140,7 +140,7 @@ and Adventure (ScummVM) comes beside them: point-and-click games, emulated, [a c
 New in 1.15.6: a library that agrees with itself and scans twice as fast; 1.15.5 brought big queues back at once; 1.15.4 brought one identity per game across the queue, the front-end and the scans, a queue that stays between starts, and batches that start
 at once. The Commodore 64 came with 1.15.2; the Philips CD-i, the Mega-CD, the 32X, Sega's System 16, 18, 24, 32, X Board and Y Board, and Konami's
 68000 and GX400 boards with 1.15.0 ([what each version brought](docs/RELEASE_NOTES.md)).
-The lines not marked « supported » are still to come, and no installation offers them ([what is planned](docs/ROADMAP.md#next-machines-order-of-1-december-2026)).
+A line marked « experimental » can be tried and is not accepted as supported yet; one « in development » is still to come, and no installation offers it ([what is planned](docs/ROADMAP.md#next-machines-order-of-1-december-2026)).
 
 <!-- qualification-gauges:begin (written by tools/qualification_gauges.py from docs/QUALIFICATION.md: edit the matrix there, not this block) -->
 
@@ -177,6 +177,7 @@ The lines not marked « supported » are still to come, and no installation offe
 | [Sega System 32](docs/SYSTEM32.md) | supported | `█████` 93 % | Advanced rollback | [Win 2.15 ms](docs/PERFORMANCE.md#the-figures) |
 | [Sega X Board](docs/SEGA_XBOARD.md) | supported | `█████` 97 % | Advanced rollback | [Win 2.88 ms](docs/PERFORMANCE.md#the-figures) |
 | [Sega Y Board](docs/SEGA_YBOARD.md) | supported | `█████` 97 % | Advanced rollback | [Win 3.87 ms](docs/PERFORMANCE.md#the-figures) |
+| [Mitchell](docs/MITCHELL.md) | experimental | `████░` 81 % | Advanced rollback | not measured |
 | **Computers** | | | | |
 | [Amstrad CPC](docs/AMSTRAD_CPC.md) | supported | `█████` 97 % | Advanced rollback | [Win 0.86 ms (+9 %) · Linux 0.83 ms](docs/PERFORMANCE.md#the-figures) |
 | [Atari ST](docs/ATARI_ST.md)\* | supported | `█████` 97 % | Advanced rollback | [Win 1.05 ms (+2 %)](docs/PERFORMANCE.md#the-figures) |
@@ -192,7 +193,6 @@ The lines not marked « supported » are still to come, and no installation offe
 | **[Adventure (ScummVM)](docs/SCUMMVM.md)** | supported | outside this list: emulated, 0 % native code | not offered | not measured |
 | **In development** | | | | |
 | [Sega Saturn](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | in development | `███░░` ~60 % † | — | — |
-| [Mitchell](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | in development | no figure yet | — | — |
 
 \* The PlayStation, the Nintendo 64, the Atari ST and the two Amigas are not fully recompiled systems: each game runs on a complete emulator core inside its executable, with native code for the main CPU only, so their native share is not comparable with the other machines' ([how to read it](docs/ARCHITECTURE.md#machines-that-run-on-an-emulator-core); detail on each machine's page).
 

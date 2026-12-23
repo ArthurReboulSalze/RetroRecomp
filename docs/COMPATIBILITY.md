@@ -350,8 +350,8 @@ latency are not established.
 The **Sega Saturn** (`saturn`) is not in 1.15.0: the work has started, no installation offers it, and no date is promised
 ([ROADMAP.md](ROADMAP.md#next-machines-order-of-1-december-2026)).
 
-The **Mitchell** arcade board (`mitchell`: Pang, Super Pang, Block Block, Dokaben, Capcom's quizzes) is in development from 22 December 2026: no installation offers it, nobody has played it yet, and no date is
-promised ([page](MITCHELL.md)).
+The **Mitchell** profile (`mitchell`) is experimental from 1.15.7 ([limits](MITCHELL.md#6-what-it-does-not-promise)): it converts the MAME and FBNeo romsets of Pang, Super Pang, Block Block, Dokaben and four quiz games of Capcom
+(20 sets, 18 of them converted here). The mahjong and poker games and the bootlegs on another board are outside it. Code a route never reached is interpreted and counted. Hardware fidelity and physical latency are unmeasured.
 
 The **Commodore 64** profile (`c64`) is supported (16 December 2026): it reads the disks of the 1541 drive (`.d64`, `.g64`, alone, in a ZIP
 or an M3U, or as the numbered files of a folder) and the single programs `.prg` and `.t64` (put on a one-disk D64), and runs them on VirtualC64's core with the player's own four ROMs (KERNAL, BASIC, characters, 1541 drive), never shipped ([page](COMMODORE_64.md)).

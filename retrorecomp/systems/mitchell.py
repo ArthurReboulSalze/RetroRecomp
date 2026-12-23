@@ -1,4 +1,4 @@
-"""Mitchell's Kabuki board (in development from 22 December 2026: see docs/MITCHELL.md).
+"""Mitchell's Kabuki board (in development from 22 December 2026, offered to players as experimental from 23 December: see docs/MITCHELL.md).
 
 What it is for: Pang, Super Pang, Block Block, Dokaben and Capcom's quiz games on the same board: one encrypted Z80 that runs the game and its sound, one map of
 tiles, sprites, a YM2413 and an MSM6295. The mahjong and poker games, which have a panel of their own, and the bootlegs on other boards are outside it.
@@ -7,20 +7,20 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from . import Capabilities, Cpu, SimulationSource, SystemProfile, UnsupportedConsoleError
+from . import Capabilities, Cpu, SimulationSource, SystemProfile
 from .specs import Catalogues, Identify, LibraryLayout, PathSpec, ReportShape
 
 
 class MitchellProfile(SystemProfile):
     id = 'mitchell'
-    netplay_session = False         # until a match between two PCs has proved it (the player shell and the snapshots are there)
+    netplay_session = True          # matches of two hidden instances on one PC, 23 December 2026 (docs/MITCHELL.md); none between two PCs
     netplay_seats = 2
     name = 'Mitchell'
     extensions = ('.zip',)
     export_folder = 'Mitchell'
     video_modes = ('arcade',)
     status = 'experimental'
-    developer_only = True
+    linux = 'witnessed'             # 23 December 2026: the same frame traces on Windows and in WSL, eight sets (docs/MITCHELL.md)
     scope_note = ('Mitchell and Capcom arcade games of the Kabuki board (MAME or FBNeo romsets): Pang, Super Pang, Block Block, Dokaben, quiz games; '
                   'the mahjong and poker games are not converted')
     cpus = (Cpu('z80', 'main', 'instructions'),)
@@ -51,23 +51,16 @@ class MitchellProfile(SystemProfile):
     # Before the Neo Geo: this claim rests on the CRC of the program ROMs, the Neo Geo's on names.
     identify = Identify(path_order=19)
 
-    def available(self) -> bool:
-        return False                    # in development: offered to nobody
-
     def identify_path(self, path: Path, suffix: str, selected_system: str | None):
-        # Recognised by the CRC of the program ROMs, never by name. Nothing is claimed while the machine is offered to nobody; a chosen console says why.
-        if suffix != '.zip' or selected_system not in (None, self.id) or selected_system is None and not self.available():
+        # Recognised by the CRC of the program ROMs, never by name.
+        if suffix != '.zip' or selected_system not in (None, self.id):
             return None
         from ..mitchell import looks_like_zip
         try:
             detected = selected_system == self.id or looks_like_zip(path)
         except ValueError:
             detected = False
-        if not detected:
-            return None
-        if not self.available():
-            raise UnsupportedConsoleError(f'{path.name}: Mitchell\'s board is in development and not converted yet.')
-        return self
+        return self if detected else None
 
     def read_rom(self, path: Path):
         from ..mitchell import read_set
@@ -92,7 +85,6 @@ class MitchellProfile(SystemProfile):
         return catalogue_sets(games(), path)
 
     def convert(self, path: Path, **options) -> Path:
-        """For development: `available()` still says no, so the interface offers nothing."""
         from ..arcade_conversion import convert
         from ..mitchell_board import MACHINE
         return convert(MACHINE, path, **options)

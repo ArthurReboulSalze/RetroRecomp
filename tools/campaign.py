@@ -59,7 +59,7 @@ ROOT_ENV = 'RETRO_RECOMP_ROMS'
 # Folder names of a Batocera-style ROM share (override with --folder). They are the share's own names, not the
 # profile's: a machine that is not listed is looked for in a folder named after its id.
 SHARE_FOLDERS = {'sms': 'mastersystem', 'gg': 'gamegear', 'gb': 'gb', 'nes': 'nes', 'md': 'megadrive',
-                 'snes': 'snes', 'ng': 'neogeo', 'cps1': 'fbneo', 'cps2': 'fbneo', 'konami': 'fbneo', 'gx400': 'fbneo', 'x68': 'x68000', 'pce': 'pcengine',
+                 'snes': 'snes', 'ng': 'neogeo', 'cps1': 'fbneo', 'cps2': 'fbneo', 'konami': 'fbneo', 'gx400': 'fbneo', 'mitchell': 'fbneo', 'x68': 'x68000', 'pce': 'pcengine',
                  'msx': 'msx1', 'msx2plus': 'msx2+', 'zxs': 'zxspectrum', 'coleco': 'colecovision',
                  'sys32': 'mame'}
 # Files a share keeps beside the profile's own extensions (headerless Mega Drive dumps; .smd is the profile's own
@@ -192,6 +192,9 @@ def arcade_catalogue(console: str) -> dict:
     if console == 'konami':
         from retrorecomp import konami_catalogue
         return {game['set']: {'parent': game['parent'], 'ok': konami_catalogue.supported(game)} for game in konami_catalogue.games()}
+    if console == 'mitchell':
+        from retrorecomp import mitchell_catalogue
+        return {game['set']: {'parent': game['parent'], 'ok': mitchell_catalogue.supported(game)} for game in mitchell_catalogue.games()}
     if console == 'sys32':
         from retrorecomp import sys32_catalogue
         return {game['set']: {'parent': game['parent'], 'ok': sys32_catalogue.supported(game)} for game in sys32_catalogue.games()}

@@ -410,7 +410,8 @@ static int plausible(void)
 {
     if (M.frame > UINT64_C(1) << 32) return 0;                                  /* two years of play; line_clock() holds ten times that in 64 bits */
     const uint64_t end = line_clock(M.frame * LINES);
-    if (M.ym_made != end / YM_CLOCKS || M.oki_made != end / OKI_CLOCKS) return 0;
+    /* An instruction that starts just before the end of the frame writes to a chip just after it (access_time()), and the sample that ends in between is made by then: one more at most. */
+    if (M.ym_made - end / YM_CLOCKS > 1 || M.oki_made - end / OKI_CLOCKS > 1) return 0;
     if (M.bank > 15 || M.objects_mapped > 1 || M.eeprom_lines & 0x3e || M.dial_selected > 1 || M.dial_forward[0] > 1 || M.dial_forward[1] > 1 || (M.menu > MENU_PATIENCE && M.menu != MENU_LEFT)) return 0;
     if (M.oki.command < -1 || M.oki.command > 127) return 0;
     if (M.oki_level > 4 * 65536 || M.oki_level < -4 * 65536 || M.oki_previous > 4 * 65536 || M.oki_previous < -4 * 65536) return 0;

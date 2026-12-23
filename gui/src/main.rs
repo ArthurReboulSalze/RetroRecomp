@@ -44,6 +44,7 @@ mod mp_pane;
 mod mp_pane_app;
 mod options;
 mod options_app;
+mod options_page;
 mod overlay;
 mod paint;
 mod png;

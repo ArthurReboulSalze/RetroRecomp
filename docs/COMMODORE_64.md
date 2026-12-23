@@ -24,7 +24,7 @@ converter's own code stays MIT ([licenses/virtualc64.md](../licenses/virtualc64.
 
 The machine starts with four ROMs of the player's own. None is shipped, fetched or replaced by a free one: no free replacement runs
 enough games. They are recognised by their content (size and SHA-1, never the file name) by `retrorecomp/c64_firmware.py`;
-Options > Commodore 64 takes a file for each, and « Find firmware in a folder... » looks for all four.
+Options > Machines > Commodore 64 takes a file for each, and « Find firmware in a folder... » looks for all four.
 
 | Option | ROM | Size | SHA-1 |
 |---|---|---|---|

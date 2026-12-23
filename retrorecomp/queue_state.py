@@ -557,10 +557,12 @@ IDENT_FLAGS = ('title_checked', 'unknown', 'skipped')
 #   read again.
 # 5 (1.15.7): an Amiga WHDLoad install on a hard-disk image (`.hdf`) is read (it was an unread format): only `.hdf` is read again.
 # 6 (1.15.7): a zipped disc that holds its `.sbi` record is taken: only `.zip` is read again.
-READING_REVISION = 6
+# 7 (1.15.7): the romsets of Mitchell's board (Pang, Super Pang, Block Block, Dokaben, Capcom's quizzes) are taken: only `.zip` is
+#   read again.
+READING_REVISION = 7
 # An older revision whose difference touches a few kinds of file only: {number: the suffixes read again}. The other readings stay
 # good, so a large library on a network drive is not read whole for it. A revision that is not here is dropped whole.
-READ_AGAIN_SINCE = {1: ('.bin', '.rom', '.m3u', '.zip', '.hdf'), 2: ('.m3u', '.zip', '.hdf'), 3: ('.zip', '.hdf'), 4: ('.zip', '.hdf'), 5: ('.zip',)}
+READ_AGAIN_SINCE = {1: ('.bin', '.rom', '.m3u', '.zip', '.hdf'), 2: ('.m3u', '.zip', '.hdf'), 3: ('.zip', '.hdf'), 4: ('.zip', '.hdf'), 5: ('.zip',), 6: ('.zip',)}
 # Written by a converter that saved its version in place of this number: the readings it made are those of revision 1.
 READING_OF_VERSION = {'1.15.6': 1}
 # Why such a file gives no game may change without it: it names other files (a playlist's discs, a sheet's tracks), or a tool that

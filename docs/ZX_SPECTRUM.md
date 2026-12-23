@@ -39,7 +39,7 @@ copyright. On the maintainer's choice of 21 November 2026:
 - by default the converter fetches `48.rom`, `128-0.rom` and `128-1.rom` once from a pinned source (the `roms/` folder of the
   Fuse project, at one commit) and checks the size and SHA-256 of each on every use (`retrorecomp/zxs_roms.py`); nothing of them
   is in Retro-Recomp's repository or installer;
-- a player may give their own ROM in **Options → ZX Spectrum** instead (the 48K ROM, and the 128K ROM as one 32 KiB image or
+- a player may give their own ROM in **Options → Machines → ZX Spectrum** instead (the 48K ROM, and the 128K ROM as one 32 KiB image or
   its editor ROM with the BASIC ROM beside it). It is accepted when its SHA-256 is the one of the same images, so the game
   is the same either way; Options' « Find firmware in a folder… » looks for these files too.
 

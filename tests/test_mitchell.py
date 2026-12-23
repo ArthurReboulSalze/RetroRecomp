@@ -10,10 +10,10 @@ from unittest.mock import patch
 import zipfile
 import zlib
 
-from retrorecomp import arcade_game, capcom_sets, mitchell, mitchell_board, mitchell_catalogue, romset_from_export
+from retrorecomp import arcade_game, mitchell, mitchell_board, mitchell_catalogue, romset_from_export
 from retrorecomp.core import ConversionError
 from retrorecomp.paths import ASSETS
-from retrorecomp.systems import UnsupportedConsoleError, registry
+from retrorecomp.systems import registry
 from retrorecomp.systems.mitchell import MITCHELL
 from tools import build_mitchell_catalogue as builder, mitchell_board_selftest, mitchell_mame_compare
 
@@ -83,19 +83,15 @@ class SetTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             mitchell.read_set(archive(self.folder, ('a1', 'a2')), GAMES)
 
-    def test_the_profile_is_offered_in_no_installation(self):
-        path = archive(self.folder, ('a1', 'a2', 'snd'))
-        with patch.object(capcom_sets, 'looks_like_zip', return_value=True):
-            self.assertIsNone(MITCHELL.identify_path(path, '.zip', None))           # nobody's while the machine is in development
-            with self.assertRaisesRegex(UnsupportedConsoleError, 'in development'):
-                MITCHELL.identify_path(path, '.zip', 'mitchell')
-            with patch.object(type(MITCHELL), 'available', return_value=True):
-                self.assertIs(MITCHELL.identify_path(path, '.zip', None), MITCHELL)
-                self.assertIsNone(MITCHELL.identify_path(path, '.zip', 'cps1'))
-        self.assertEqual((MITCHELL.status, MITCHELL.developer_only, MITCHELL.available()), ('experimental', True, False))
-        self.assertTrue(registry.in_development(MITCHELL))
-        self.assertNotIn(MITCHELL, registry.convertible_profiles())
-        self.assertFalse(MITCHELL.netplay_session)                                  # no match between two PCs has proved it
+    def test_the_profile_takes_its_own_romsets_and_leaves_other_archives(self):
+        with patch.object(mitchell_catalogue, 'games', lambda: GAMES):
+            path = archive(self.folder, ('a1', 'a2', 'snd'))
+            self.assertIs(MITCHELL.identify_path(path, '.zip', None), MITCHELL)
+            self.assertIs(MITCHELL.identify_path(path, '.zip', 'mitchell'), MITCHELL)
+            self.assertIsNone(MITCHELL.identify_path(path, '.zip', 'cps1'))
+            self.assertIsNone(MITCHELL.identify_path(archive(self.folder, ('snd',), 'sound.zip'), '.zip', None))
+        self.assertEqual((MITCHELL.developer_only, MITCHELL.available()), (False, True))
+        self.assertIn(MITCHELL, registry.convertible_profiles())
 
 
 class BoardTests(unittest.TestCase):
@@ -183,10 +179,19 @@ class BoardTests(unittest.TestCase):
 
 
 class CompareToolTests(unittest.TestCase):
-    def test_no_play_route_of_a_board_with_dials(self):
-        for name in ('block', 'blockr1', 'blockr2', 'blockbl'):
-            with self.subTest(name), self.assertRaisesRegex(SystemExit, 'dials'):
-                mitchell_mame_compare.compare(name, Path('game'), Path('mame'), '', 10, 1, 'play', Path('work'), 1)
+    def test_the_places_given_to_the_dials(self):
+        script = mitchell_board.turned('0 000 000\n900 800 000\n912 801 400\n924 001 400\n936 400 000\n')
+        self.assertEqual(mitchell_mame_compare.dial_events(script), [[(-1, 0), (900, 24), (912, 48), (936, 24)], [(-1, 0), (912, 232), (924, 208)]])
+        events = mitchell_mame_compare.port_events(mitchell_catalogue.by_set()['blockr2'], script)
+        self.assertEqual(events[1], [(-1, 0xcf), (912, 0x4f), (936, 0xcf)])                  # the button alone: the board has no directions
+        self.assertEqual(mitchell_mame_compare.lua_rows(events[2]), '{{-1,207}}')
+
+    def test_the_first_coin_falls_when_the_game_takes_it(self):
+        for name, frame in (('pang', 600), ('block', 600), ('blockr1', 600), ('blockr2', 900), ('blockj', 900), ('blockbl', 900)):
+            game = mitchell_catalogue.by_set()[name]
+            for route, _, script in mitchell_board.routes(game, 'x', 'extended', 1200):
+                coins = [int(line.split()[0]) for line in script.splitlines() if int(line.split()[1], 16) & 0x80]
+                self.assertEqual(coins[:1], [] if route == 'attract' else [frame], (name, route))
 
     def test_the_voices_given_to_mame(self):
         table = lambda size: 'uint8_t const ym2413::s_default_instruments[] =\n{\n' + ''.join(f'\t0x{n:02X}, // 0xEE\n' for n in range(size)) + '};\n'

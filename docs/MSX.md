@@ -13,7 +13,7 @@ for the MSX most of them are not known yet.
 | --- | --- |
 | MSX1 cartridges, read from a `.rom`, a `.mx1` or a ZIP holding one (a `.rom` or `.bin` is the MSX's when its bytes hold an MSX cartridge header; a `.mx1` always is) | The turbo R; disk games (a `.dsk` is the MSX2+'s, section 9; the MSX2 is the `msx2` profile, section 8) |
 | Plain cartridges of 8 KiB to 64 KiB, and the Konami, Konami SCC, ASCII 8 KiB and ASCII 16 KiB mappers, with the battery SRAM of an ASCII cartridge (since 1.7.4, section 4); R-Type's own board (1.11.0: 16 KiB banks, 4000h-7FFFh fixed to bank 0Fh, where its header sits, 8000h-BFFFh switched by writes to 7000h-7FFFh) | The other mappers (the rare ones), FM-PAC and its SRAM, the MSX2 clock's memory between runs |
-| C-BIOS 0.29a (BSD-2-Clause), fetched by the converter from its official release on first use and pinned by SHA-256; or the player's own MSX1 BIOS (a 32 KiB main ROM; an MSX2 or later BIOS is refused), chosen in Options > MSX | Disks, cassettes, MSX-BASIC under C-BIOS |
+| C-BIOS 0.29a (BSD-2-Clause), fetched by the converter from its official release on first use and pinned by SHA-256; or the player's own MSX1 BIOS (a 32 KiB main ROM; an MSX2 or later BIOS is refused), chosen in Options > Machines > MSX | Disks, cassettes, MSX-BASIC under C-BIOS |
 | The keyboard, joysticks 1 and 2 (the keyboard's arrows and keys or a gamepad, and a second gamepad), the TMS9918A picture and sprites, the AY-3-8910 sound, the key click, the Konami SCC sound and MSX-MUSIC for a cartridge that looks for it (section 2); quick states (Ctrl+F8 and Ctrl+F9) | The FM-PAC cartridge's own ROM and its SRAM |
 | Windows; Linux: one MSX1 and one MSX2 game converted headless on a Debian 13 PC, with the same results as on Windows | Windowed play on Linux |
 
@@ -121,7 +121,7 @@ C-BIOS is a free BIOS, not Microsoft's, and a few games depend on what only the 
   the lives changed, on our machine and on openMSX 22.0 with the same C-BIOS. On the panel of the 1.7.3 release tree it is drawn under C-BIOS on all three
   routes, as with the owner's own MSX BIOS (the stars, the ships, the enemies, the mothership and the score panel of the first stage, the same pictures
   on both BIOSes). Why the earlier run differed is not established, and nothing past the start of the first stage was looked at; if your copy shows a
-  black playfield, choose your own MSX BIOS in Options > MSX.
+  black playfield, choose your own MSX BIOS in Options > Machines > MSX.
 - **Heroes of the Lance (Japan, MSX2): its Japanese text is drawn with the wrong characters under C-BIOS** (seen on the panel of 14 November 2026:
   the character introductions and the menus show Greek letters and symbols). C-BIOS's character set is not a Japanese MSX's; with your own Japanese
   MSX2 BIOS it is not checked yet. The game runs (0 interpreted instructions on every route).
@@ -163,11 +163,11 @@ keyboard, the sound and the cartridge mappers of the MSX1 and adds the V9938, a 
 
 **Converted:** MSX2 cartridges (plain, Konami, Konami SCC, ASCII 8 KiB and ASCII 16 KiB mappers, R-Type's board), from a `.mx2`, `.rom` or ZIP that you
 choose as MSX2 in the machine list or that sits in a folder named `msx2` (a `.mx2` with no such hint goes to the MSX2+: section 9). The machine (implemented, and checked only as section 8's table says): the V9938 drawn line by line (all screen modes, sprite mode 2, the
-palette, scrolling, the line interrupt, the display pages; VRAM is held as the chip holds it, in two banks, so Graphic 6 and 7 reach their logical addresses interleaved), the V9938 command engine (all twelve commands, HMMC, YMMM, HMMM, HMMV, LMMC, LMCM, LMMM, LMMV, LINE, SRCH, PSET and POINT, and STOP, with the logical operations, in the bitmap modes G4 to G7 only; V9938 commands: all twelve, timing approximated), the memory mapper (128, 256 or 512 KiB of RAM, chosen in Options > MSX2, default 256) and the
+palette, scrolling, the line interrupt, the display pages; VRAM is held as the chip holds it, in two banks, so Graphic 6 and 7 reach their logical addresses interleaved), the V9938 command engine (all twelve commands, HMMC, YMMM, HMMM, HMMV, LMMC, LMCM, LMMM, LMMV, LINE, SRCH, PSET and POINT, and STOP, with the logical operations, in the bitmap modes G4 to G7 only; V9938 commands: all twelve, timing approximated), the memory mapper (128, 256 or 512 KiB of RAM, chosen in Options > Machines > MSX2, default 256) and the
 RP5C01 clock, frozen at 2000-01-01 12:00:00 and then running on machine time (not your PC's clock). The picture is 544 x 228 (see [CONTROLS.md](CONTROLS.md#msx-and-msx2)).
 
 **Firmware:** C-BIOS 0.29a MSX2 images (main ROM, logo and sub-ROM), fetched and pinned like the MSX1's, or your own MSX2 BIOS pair: the main ROM
-(`msx2_bios`) and its 16 KiB sub-ROM (`msx2_subrom`, the file beginning "CD"), chosen in Options > MSX2 and never shipped. The same rules as for the MSX1:
+(`msx2_bios`) and its 16 KiB sub-ROM (`msx2_subrom`, the file beginning "CD"), chosen in Options > Machines > MSX2 and never shipped. The same rules as for the MSX1:
 the input is never changed, and a game converted with your own BIOS holds it and code translated from it.
 
 **Timing approximated** means an average cost per byte or dot in three classes (display off or outside the picture; picture with sprites off; with sprites on) plus a line-end cost; the chip's access slots and the slots the CPU takes are not modelled. C-BIOS's MSX2 logo, drawn by an HMMC, now appears.
@@ -211,7 +211,7 @@ in place of the V9938 and the I/O port F4h, and the same cartridges, mappers, SR
 
 The conversion says in one line which hint decided (`msx2+ folder`, `msx2 folder`, `chosen in the menu`, or `in doubt between MSX2 and
 MSX2+: MSX2+`). There is no table of checksums and no scan of the code. **Firmware:** C-BIOS 0.29a's MSX2+ images (main ROM, logo, and the MSX2 sub-ROM), from the same pinned archive as the MSX1's
-and MSX2's, or your own MSX2+ BIOS pair (the main ROM, byte 2Dh = 2, and its 16 KiB sub-ROM), chosen in Options > MSX2+ and never shipped.
+and MSX2's, or your own MSX2+ BIOS pair (the main ROM, byte 2Dh = 2, and its 16 KiB sub-ROM), chosen in Options > Machines > MSX2+ and never shipped.
 
 **The V9958, as written from Yamaha's V9958 technical data and the MSX2+ technical documents:** R#25 (CMD, VDS, YAE, YJK, WTE, MSK, SP2), R#26
 and R#27 (the horizontal scroll: R#26 moves the picture left in 8-dot steps, R#27 back right by 0 to 7 dots; SP2 shows two pages side by side;
@@ -225,12 +225,12 @@ disks on the MSX1 and MSX2 profiles.
 
 **MSX-MUSIC (1.7.6).** The YM2413 every MSX2+ has, on I/O ports 7Ch-7Dh, from emu2413 v1.7.1 (MIT, vendored unmodified in
 `native/msx_machine/emu2413/`, the files the NES engine vendors for its VRC7), one sample every 72 Z80 cycles at its own rate, added to the
-other sounds; its BIOS in slot 3-1 page 1: C-BIOS's music ROM by default, or your own (16 KiB with the "APRLOPLL" signature, Options > MSX2+,
+other sounds; its BIOS in slot 3-1 page 1: C-BIOS's music ROM by default, or your own (16 KiB with the "APRLOPLL" signature, Options > Machines > MSX2+,
 never shipped). Since 1.11.0 an MSX or MSX2 cartridge that names it gets it too ([section 2](#2-how-the-conversion-works)); every other MSX or MSX2 game links nothing of it. Its level against the PSG was set to openMSX 22.0's balance on an authored cartridge (`tools/msx_fm_cart.py`, one voice
 and one PSG tone): the FM 0.382 and the PSG 0.379 of openMSX's levels, the envelope per frame correlated at 0.91, the pitches within 0.5 %; not
 compared on games. The chip is in the quick state (layout `msx-state-7` since emu2413 1.6.4).
 
-**Kanji (1.7.6).** Your own kanji font ROM (128 KiB for JIS level 1, 256 KiB with level 2, Options > MSX2+, never shipped), on ports
+**Kanji (1.7.6).** Your own kanji font ROM (128 KiB for JIS level 1, 256 KiB with level 2, Options > Machines > MSX2+, never shipped), on ports
 D8h-DBh as openMSX's kanji device reads it: D8h/DAh set the address's bits 5-10, D9h/DBh bits 11-16, and each read of D9h/DBh returns a byte
 and steps the five low bits (the 32 bytes of a 16 x 16 glyph). C-BIOS has none: without your font the ports read FFh. Checked by ten fixtures
 (`msx_hardware_checks.c`) and an authored cartridge (`tools/msx_kanji_cart.py`): with the font its picture follows the glyphs (18 distinct
@@ -264,7 +264,7 @@ grouped as the Atari ST's and the X68000's are (`rom_sources.disk_sets`, shared:
 whose first line marks the machine (`# Retro-Recomp system: msx2plus`). A `.dsk` (or `.di1`, `.di2`, the same raw disk) is the MSX2+'s by its size (360 or 720 KiB; an Amstrad CPC disk is told by its signature, anything else is named as neither); an MSX1 or MSX2 disk game therefore goes to the MSX2+ too (only MSX2+ games were on the panel).
 The disks are embedded in the game, in order; the game boots from the first.
 
-**Firmware:** a disk game needs **your own** MSX2+ BIOS pair and **your own** disk ROM (16 KiB starting with "AB", chosen in Options > MSX2+
+**Firmware:** a disk game needs **your own** MSX2+ BIOS pair and **your own** disk ROM (16 KiB starting with "AB", chosen in Options > Machines > MSX2+
 disk ROM): C-BIOS has no disk ROM and cannot start a disk, also when its files are chosen as your own BIOS, and none is shipped. The panel
 used one machine's firmware (Panasonic FS-A1WSX: main ROM, sub-ROM, disk ROM).
 
@@ -344,7 +344,7 @@ mode 20h again); under the wrong layout the game says "INSERT SOUND CARTRIDGE" (
 logo and its title. Later it alternates modes 20h and 3Fh every frame to stream data into the RAM.
 
 **Which game gets it:** none by default. A reviewed table (`msx_rom.SOUND_CARTRIDGE`) lists the **first disk's SHA-256** of the Japanese and of the English set
-of SD Snatcher, and of Project Melancholia's English translation v0.92 as its player reported its disk 1 (issue 14; that set was not run here) (numbers about a file, no disk byte); **Options > MSX2+ > Konami Sound Cartridge** (`--msx2plus-soundcart auto|none|snatcher|sd-snatcher`) overrides it. The
+of SD Snatcher, and of Project Melancholia's English translation v0.92 as its player reported its disk 1 (issue 14; that set was not run here) (numbers about a file, no disk byte); **Options > Machines > MSX2+ > Konami Sound Cartridge** (`--msx2plus-soundcart auto|none|snatcher|sd-snatcher`) overrides it. The
 option exists for the MSX2+ only, which is where disk games are (an MSX1 or MSX2 disk game goes to the MSX2+). The report lists the cartridge under
 `hardware_devices`; code run from its RAM is learned and translated with byte guards like any RAM code, and what the routes did not reach is the counted
 interpreter fallback, shown per game as always. Quick states are `msx-state-8`: the mode, the banks and the 64 KB are in the state.

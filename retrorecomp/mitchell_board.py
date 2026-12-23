@@ -21,7 +21,6 @@ NATIVE_FILES = (*(f'mitchell_machine/{name}' for name in ('mitchell_board.c', 'm
                 'cps1_oki.c', 'cps1_oki.h', 'cps1_eeprom.c', 'cps1_eeprom.h')
 # The whole program is swept, at every byte. The work RAM may run code too (Super Pang copies some there): it follows what a run saw, guarded by the live bytes.
 CPU = z80_boards.BoardZ80(0, swept=((0, FIXED), (BANKS, PROGRAM_BYTES)), ram=((0xe000, 0x10000),), opcodes=True)
-COIN_FRAME = 600
 # These two games open on a menu of the operator (game information, analyser, test program), silent, and wait there: the second player's Start begins the game. The
 # game leaves it by itself after each start (Arthur, 22 December 2026): the board knows the menu by the FNV-1a of the tile numbers on the screen, the same in both games
 # (docs/MITCHELL.md), and presses that Start.
@@ -92,6 +91,11 @@ target_link_libraries(board PUBLIC z80_cpu0)
                  (('z80.c', (geolith / 'src/z80/z80.c').read_text(encoding='utf-8').split('*/', 1)[0] + '*/'),))
 
 
+def coin_frame(game: dict) -> int:
+    """When a route's first coin falls. The sets with dials show their warning longer and drop a Start pressed during it, and only their first player has a coin."""
+    return 900 if game['analogue'] else 600
+
+
 def turned(script: str) -> str:
     """A pad route for a game with dials: the left and right of each player also turn that player's dial, a step a row."""
     places, rows = [0, 0], []
@@ -104,7 +108,7 @@ def turned(script: str) -> str:
 
 
 def routes(game: dict, identity: str, level: str, frames: int) -> list[tuple[str, int, str]]:
-    rows = konami_routes.routes(game, identity, level, frames, COIN_FRAME)
+    rows = konami_routes.routes(game, identity, level, frames, coin_frame(game))
     return [(name, length, turned(script)) for name, length, script in rows] if game['analogue'] else rows
 
 

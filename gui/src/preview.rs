@@ -278,7 +278,8 @@ fn preview() {
     let mut shots: Vec<(&str, i32, i32, f32, bool)> =
         vec![("design", 1120, 940, 1.0, false), ("least", 1060, 530, 1.0, false), ("hidpi", 2240, 1880, 2.0, false),
              ("empty", 1120, 940, 1.0, true), ("menu", 1120, 940, 1.0, false), ("picker", 1120, 940, 1.0, false), ("options", 1120, 940, 1.0, false),
-             ("options-least", 1060, 530, 1.0, false), ("options-disk", 1120, 940, 1.0, false), ("options-neogeo", 1120, 940, 1.0, false), ("options-sms", 1120, 940, 1.0, false), ("options-gg", 1120, 940, 1.0, false), ("options-megacd", 1120, 940, 1.0, false),
+             ("options-least", 1060, 530, 1.0, false), ("options-disk", 1120, 940, 1.0, false), 
+             ("options-firmware", 1120, 940, 1.0, false), ("options-msx2plus", 1120, 940, 1.0, false), ("options-conversion", 1120, 940, 1.0, false), ("options-appearance", 1120, 940, 1.0, false), ("options-boxart", 1120, 940, 1.0, false), ("options-account", 1120, 940, 1.0, false), ("options-signed", 1120, 940, 1.0, false), ("options-least-machines", 1060, 530, 1.0, false), ("options-focus", 1120, 940, 1.0, false), ("options-large", 1920, 1080, 1.0, false), ("options-large-machines", 1920, 1080, 1.0, false), ("options-hidpi", 2240, 1880, 2.0, false), ("options-neogeo", 1120, 940, 1.0, false), ("options-sms", 1120, 940, 1.0, false), ("options-gg", 1120, 940, 1.0, false), ("options-megacd", 1120, 940, 1.0, false),
              ("options-themes", 1120, 940, 1.0, false), ("machines-menu", 1120, 940, 1.0, false), ("options-machines", 1120, 940, 1.0, false), ("options-machines-ng", 1120, 940, 1.0, false), ("options-themes-list", 1120, 940, 1.0, false), ("options-themes-card", 1120, 940, 1.0, false),
              ("games", 1120, 940, 1.0, false),
              ("games-least", 1060, 530, 1.0, false), ("games-hidpi", 2240, 1880, 2.0, false), ("games-covers", 1120, 940, 1.0, false),
@@ -557,7 +558,7 @@ fn preview() {
             ui.covers = Some(window);
         }
         if ui.options_open {
-            let machine = match name { "options-neogeo" | "options-machines-ng" => "ng", "options-megacd" => "megacd", "options-sms" => "sms", "options-gg" => "gg", _ => "scummvm" };
+            let machine = match name { "options-neogeo" | "options-machines-ng" => "ng", "options-megacd" => "megacd", "options-msx2plus" => "msx2plus", "options-least-machines" => "snes", "options-sms" => "sms", "options-gg" => "gg", _ => "scummvm" };
             ui.options.load(&answer, &ui.strings, machine);
             if let Some((background, accent)) = &custom {
                 ui.options.set_text("theme", crate::theme::CUSTOM.into());
@@ -572,11 +573,25 @@ fn preview() {
             ui.options.space.insert("disk".into(), Json::parse(r#"{"phase":"measured","removable":12,"removable_size":3221225472,"kept":1,"kept_size":1048576}"#).unwrap());
             ui.options.space.insert("store".into(), Json::parse(r#"{"phase":"measured","used":524288000,"free":1073741824,"available":true}"#).unwrap());
             ui.options.space.insert("boxart".into(), Json::parse(r#"{"phase":"measured","used":356515840,"thumbnail_each":262144,"cover_each":174080,"share":0.6}"#).unwrap());
-            ui.options.editing = Some(crate::form::Editing { key: "output".into(), cursor: 5, anchor: 12, scroll: 0 });
-            // « options-disk »: the second column at its end, where Disk space and the box-art cache are
-            ui.options.scroll = match name { "options-least" => [0, 200, 0], "options-disk" => [0, 100_000, 0], _ => [0; 3] };
-            if custom.is_some() {
-                // the Appearance section heads the second column: shown without scrolling
+            ui.options.set_text("output", r"C:\Retro-Recomp\Export\Games".into());
+            use crate::options::Part;
+            ui.options.show(Part::General);
+            ui.options.show(match name {
+                "options-firmware" => Part::Firmware,
+                "options-conversion" => Part::Conversion,
+                "options-appearance" | "options-hidpi" | "options-themes" | "options-themes-list" | "options-themes-card" => Part::Appearance,
+                "options-boxart" => Part::BoxArt,
+                "options-disk" | "options-focus" => Part::DiskSpace,
+                "options-account" | "options-signed" => Part::Account,
+                "options-machines" | "options-machines-ng" | "options-neogeo" | "options-sms" | "options-gg" | "options-megacd" | "options-msx2plus"
+                    | "options-least-machines" | "options-large-machines" => Part::Machines,
+                _ => Part::General,
+            });
+            ui.options.list_focus = name == "options-focus";
+            ui.hover = (name == "options-focus").then_some(Target::Opt(crate::options::STAYS, 1));
+            if name == "options-signed" {
+                ui.options.account = (true, Some("player@example.org".into()));
+                ui.options.coins = Some(1250);
             }
             // « options-themes »: two themes the player saved (the floppy disk), the second one shown; its list open, its card
             if name.starts_with("options-themes") {
@@ -718,12 +733,12 @@ fn preview() {
             ui.tooltip = ui.tooltip_for(Target::Button(btn)).map(|text| (text, at));
         }
         if name == "options-themes-list" {
-            let column = &layout.options.as_ref().unwrap().columns[1];
+            let column = &layout.options.as_ref().unwrap().columns[crate::options::PANEL];
             let (rect, entries, chosen) = column.widgets.iter().find_map(|widget| match &widget.kind {
                 crate::options::Kind::Choice { pick: crate::options::Pick::Value(key, _), entries, chosen } if key == "theme" => Some((widget.rect, entries.clone(), *chosen)),
                 _ => None,
             }).unwrap();
-            let rect = crate::gfx::Rect::new(rect.x, rect.y - ui.options.scroll[1], rect.w, rect.h);
+            let rect = crate::gfx::Rect::new(rect.x, rect.y - ui.options.scroll, rect.w, rect.h);
             let mut list = crate::overlay::Dropdown::new(rect, entries, chosen, Action::OptionPicked);
             list.groups = ui.options.theme_groups(&ui.strings);
             ui.overlay = Some(Overlay::Dropdown(list));
@@ -755,7 +770,7 @@ fn preview() {
                 list.makers = crate::model::maker_groups(&ui.systems, &ui.system_order, 1);
                 ui.overlay = Some(Overlay::Dropdown(list));
             } else {
-                let column = &layout.options.as_ref().unwrap().columns[3];
+                let column = &layout.options.as_ref().unwrap().columns[crate::options::STAYS];
                 let (rect, entries) = column.widgets.iter().find_map(|widget| match &widget.kind {
                     crate::options::Kind::Choice { pick: crate::options::Pick::Machine, entries, .. } => Some((widget.rect, entries.clone())),
                     _ => None,
