@@ -128,7 +128,7 @@ and after each reconversion from the collection; see
 ## Toolbar
 
 The band at the top holds four tiles, each a picture without words that leads to its page: the conversion queue, Compiled Games,
-the front-end and Multiplayer, then the radio sign with the ON / OFF switch of Multiplayer's **Visible**. A gold bar under a tile says
+the front-end and Multiplayer. On the right, beside the player's name, the radio sign has the ON / OFF switch of Multiplayer's **Visible**. A gold bar under a tile says
 which page is shown; it slides to the next one when the page changes.
 Multiplayer opens beside Compiled Games: while its pane is open, three short strokes stand under its tile. The hover hint names a tile:
 **Recompile**, **Play**, **Front-end**, **Multiplayer**. Tab goes over them and Enter presses the one lit. Under the pointer
