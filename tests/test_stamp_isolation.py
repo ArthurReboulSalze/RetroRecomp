@@ -79,6 +79,7 @@ ALLOWED_IMPORTS = {
     ('retrorecomp.amiga_kickstart', 'retrorecomp.amiga'): 'scan, the Kickstart an install asks for; the CD32 takes normalise',
     ('retrorecomp.amiga_kickstart', 'retrorecomp.amiga_lha'): 'an install\'s archive; the CD32 takes normalise',
     ('retrorecomp.amiga_kickstart', 'retrorecomp.amiga_whdload'): 'an install\'s slave; the CD32 takes normalise',
+    ('retrorecomp.amiga_kickstart', 'retrorecomp.amiga_media'): 'scan, the members of an install; the CD32 takes normalise',
     ('retrorecomp.core', 'retrorecomp.console16'): 'core.convert dispatches each machine to its own converter',
     ('retrorecomp.core', 'retrorecomp.gameboy'): 'core.convert dispatch',
     ('retrorecomp.core', 'retrorecomp.nes'): 'core.convert dispatch',

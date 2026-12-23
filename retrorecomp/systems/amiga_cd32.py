@@ -47,7 +47,7 @@ class AmigaCd32Profile(SystemProfile):
     firmware = ('roms',)
     # The player's two ROMs: the folder that holds them, or one file with both.
     option_keys = (OptionKey('cd32_roms', kind='path', label='cd32_roms'),)
-    # The quick state is the 16-bit family's file (console16_state.c), machine number 18, the payload the whole machine (cd32_machine.cpp).
+    # The quick state is the 16-bit family's file (console16_state.c), machine number 19, the payload the whole machine (cd32_machine.cpp).
     quick_state_family = 'rr16'
     # 1 KiB of battery memory, on the machine.
     capabilities = Capabilities(battery=True, mouse=True, keyboard=True)
@@ -58,7 +58,7 @@ class AmigaCd32Profile(SystemProfile):
     observed_code = ObservedCode('amiga_codegen:moira_bodies', 'rr_amiga_', 'RrAmigaStep', APERTURES,
                                  source_extension='.cpp', steps_head='#include "step_semantics.h"\n', index_extension='.c')
     # A path is an instruction's address and length where it was seen, and its place in the disc or a ROM: numbers, no ROM byte.
-    path_spec = PathSpec(order=39, sections=(('m68k', 'cd32'),),
+    path_spec = PathSpec(order=40, sections=(('m68k', 'cd32'),),
                          source_bounds=(('disc', (1, 1 << 32)), ('kickstart', (0x80000, 0x80000)), ('extended', (0x80000, 0x80000))),
                          required_sources=('disc',), hashed_sources=('disc', 'kickstart', 'extended'),
                          shapes=(('m68k', 'cd32', dict(roles=('disc', 'kickstart', 'extended'), caps={'insn': 65536, 'span': 16384},

@@ -309,7 +309,7 @@ def convert(path, *, system='cd32', title=None, output=None, cover=None, use_cov
         emit(f'{console.name}: {held.describe()}')
         phase = timed('disc', phase)
         with stages.phase('compile'):
-            shared = amiga_cd32_build.machine(ROOT / '.build/cd32/machine', emit)
+            shared = amiga_cd32_build.shared_machine(ROOT / '.build/cd32/machine', emit)
         phase = timed('machine_build', phase)
         presentation = {'rom_path': Path(path), 'cover': Path(cover) if cover else None, 'use_cover': use_cover, 'online_cover': online_cover,
                         'boxart_dir': boxart_dir, 'emit': emit}

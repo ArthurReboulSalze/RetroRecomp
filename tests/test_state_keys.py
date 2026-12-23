@@ -175,6 +175,8 @@ def keys() -> dict:
              'pcecd': key(module('pce_build').state_config(disc, 'Test', module('pcecd_build').GAME_FILES)),
              'cdi': key(cdi(game, 'Test', 'e' * 64, True)), 'cdi/video-cartridge': key(cdi(game, 'Test', 'e' * 64, True, 'f' * 64)),
              'psx': key(module('psx_build').state_config(game, 'Test', 'ntsc', None)),
+             **{name: key(module('amiga_cd32_build').state_config(console, game, 'Test', SimpleNamespace(kickstart=b'k', extended=b'e'), False))
+                for name, console in module('amiga_cd32_build').CONSOLES.items()},
              **{system: arcade(system, build) for system, build in (
                  ('gx400', 'gx400_board'), ('mitchell', 'mitchell_board'), ('sys24', 'sys24_board'), ('sys32', 'sys32_machine'), ('xboard', 'xboard_board'),
                  ('yboard', 'yboard_board'))}}

@@ -27,7 +27,7 @@ class Console:
     system: str
     name: str
     cpu: str                        # as amiga_machine/moira_map.cpp names it, whose own is the 68000
-    state_system: int               # the quick-state header's machine number (1 to 17: the other machines on console16_state.c)
+    state_system: int               # the quick-state header's machine number (1 to 18: the other machines on console16_state.c)
     saves_bytes: int
     saves_magic: bytes
     machine: str                    # in the report
@@ -44,7 +44,7 @@ class Console:
 
 
 CONSOLES = {console.system: console for console in (
-    Console('cd32', 'Amiga CD32', '68ec020', 18, 1024, b'RRCD32S1',
+    Console('cd32', 'Amiga CD32', '68ec020', 19, 1024, b'RRCD32S1',
             'Amiga CD32 (68EC020, AGA, 2 MiB of chip RAM, Akiko, CD drive)',
             'vAmiga Core (MPL-2.0) at its pinned revision, adapted at build time, with our own Akiko and drive'),)}
 
@@ -73,7 +73,7 @@ def _cmake(build: Path, targets: tuple[str, ...], options: dict[str, str], emit)
              log=log, emit=emit, timeout=BUILD_TIMEOUT)
 
 
-def machine(base: Path, emit: Callable[[str], None] = print) -> dict[str, Path]:
+def shared_machine(base: Path, emit: Callable[[str], None] = print) -> dict[str, Path]:
     """What every game shares, below `base`: the adapted Core (`core`), the targets file of its libraries (`prebuilt`), the disc pack's decoders (`decoder`) and
     the table of each processor's opcodes (`opcodes-<cpu>`). Built once for each version of the Core and of the build file."""
     from . import amiga_vamiga

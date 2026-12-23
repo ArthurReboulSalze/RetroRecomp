@@ -1381,7 +1381,7 @@ SHARED_INPUTS = {
     ),
     # The small helpers of every generator of adapted engine text (replace, mask_source, write_changed). They name no machine: the module of
     # one machine is an input of its machines only (1.15.7). Game role.
-    ('family:m68000', 'a1200', 'snes', 'sys32', 'mitchell'): (
+    ('family:m68000', 'a1200', 'snes', 'sys32', 'mitchell', 'cd32'): (
         'retrorecomp.pinned_text',
     ),
     # The pinned checkouts of the 16-bit consoles and their setup (REPOSITORIES, dependencies16): the two consoles, the 32X, and every machine
