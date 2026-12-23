@@ -1,0 +1,81 @@
+# ARM64: the bench and the phone's tools
+
+What Retro-Recomp needs to be tried on 64-bit ARM, and nothing a converter or a game uses. What serves every machine (compiler flags,
+architecture names, the ARM64 job of the public CI) is in the common code; what belongs to ARM packaging or to a phone stays here.
+
+**Role of every file: development tool.** No stamp hashes this folder, no conversion reads it and no executable embeds it.
+`tests/test_arm64_tools.py` checks this, and that no address, account, key, built program or ROM comes in.
+
+## Settings
+
+Nothing of one computer or one phone is written in the scripts. Put it in `arm64/local.sh`, which git ignores, as `export NAME=value` lines.
+
+| Name | What it is | Without it |
+|---|---|---|
+| `RR_ARM64_USER`, `RR_ARM64_WORK` | the bench's Linux user and folder, outside the repository | user 1000, `~/arm64` |
+| `RR_ARM64_PYTHON` | the Python of the x86-64 tree, with Pillow | `python3` |
+| `RR_ARM64_REPOSITORY` | the git repository the trees are taken from (from a worktree made on Windows: the main one) | this one |
+| `RR_ARM64_SOURCES` | a `.deps` folder checked out on Linux, with the pinned engines; it is only read | asked for |
+| `RR_ARM64_FIRMWARE` | a folder of your own BIOS files, shown read-only to the emulated root | none |
+| `RR_PHONE`, `RR_PHONE_PORT` | `user@address` of the phone's Termux SSH server, by key only | asked for, 8022 |
+| `RR_PHONE_SCREEN`, `RR_PHONE_PACKAGE`, `RR_PHONE_DNS` | the screen's size, the icon's package name, the DNS servers | 1280x720, `com.retrorecomp.phone`, two public ones |
+| `RR_PHONE_OTHER`, `_DISPLAY`, `_FOLDER` | another program of the phone that uses the same display app: its name, its display's process name, its folder with a `joue.sh ferme` that closes it | none |
+| `RR_PHONE_OUT` | what is prepared for the phone | `.build/arm64-phone` |
+| `RR_ANDROID_TOOLS`, `RR_ANDROID_JAR`, `RR_APK_KEY`, `RR_APK_KEY_PASSWORD`, `RR_PILLOW_PYTHON` | for the icon: `phone/build_app.sh` says what each one is | asked for |
+
+Your own games go in `bench/programs.local.txt` (ignored) and, as files, in the bench's `roms` folder, outside the repository.
+
+## `bench/`: ARM64 on an x86-64 PC
+
+A Debian 13 ARM64 root under QEMU's user emulation, on Debian 13 x86-64 (WSL works; Linux 6.7 or later). Every program there is an ARM64
+one, except the compiler, which is the PC's cross gcc of the same version. It proves that a game behaves the same; it says nothing of the
+speed, the picture's timing or the latency of a real ARM computer.
+
+| File | What it does |
+|---|---|
+| `rootfs.sh`, `apt.sh` | make the root, add packages to it |
+| `mark_tools.sh`, `ns.sh`, `enter.sh`, `check_root.sh` | enter it, refusing every other x86-64 program as a real ARM computer does |
+| `trees.sh` | the source trees at one branch |
+| `authored_sms.py`, `authored_z80.py`, `authored_group2.py`, `programs.sh`, `programs.txt` | the authored programs, one or more per machine, and how each is converted |
+| `convert.sh`, `run_converter.py`, `share.sh`, `share_msx.py` | a real conversion on either side; the x86-64 one's C compiled for ARM64 |
+| `witness.sh`, `witness_sega.py`, `witness_z80.py`, `witness_frames.py`, `picture_digest.inc` | every picture, every sample, memory, counters, saves and states of a run, as digests |
+| `compare.py`, `no_flags.py` | the two sides field by field; the controls that show a difference is seen |
+| `sega_states.sh`, `selftests.sh`, `suite.sh`, `window_tests.sh`, `platform_checks.sh` | the repository's own checks on either side |
+| `engines.sh`, `sweep.py`, `fused.py`, `flag_compare.sh`, `flag_compare.py` | what the ARM64 compiler says of an engine; that a flag change moves no x86-64 game |
+
+As the bench's user, except `enter.sh`, which starts as root and gives its rights up:
+
+```
+bash arm64/bench/trees.sh main                                   # once: rootfs.sh as root
+bash arm64/bench/programs.sh
+bash arm64/bench/convert.sh x64 authzx && bash arm64/bench/witness.sh x64 authzx
+bash arm64/bench/enter.sh bash "$PWD/arm64/bench/convert.sh" arm authzx      # root
+bash arm64/bench/enter.sh bash "$PWD/arm64/bench/witness.sh" arm authzx      # root
+RR_ARM64_WORK=~/arm64 python3 arm64/bench/compare.py authzx
+```
+
+## `phone/`: a rooted Android phone with Termux and Termux:X11
+
+A trial installation, not a product: the same Linux converter in a private Debian root, its window shown by Termux:X11, its sound by
+Termux's PulseAudio. It needs root (Magisk). Installing or starting anything on a phone is its owner's decision, each time.
+
+| File | What it does |
+|---|---|
+| `make_root.sh`, `helpers.sh`, `source.sh`, `pack.sh` | the phone's root, our two helpers, the converter and its window, the archives |
+| `partage.c` | shared memory for the pictures on a kernel without System V memory |
+| `prises.c` | keeps a pad's second copy, sent by Android as keys, from acting twice |
+| `openbox.xml` | the window manager's settings |
+| `prepare.sh`, `device/` | the scripts that live on the phone, with the settings above put in; their French names are the installed ones |
+| `build_app.sh`, `app/` | the icon of the home screen: its source, our signatures of the few Android classes it uses, the signer |
+| `phone.sh`, `install.sh`, `install_games.sh`, `update.sh` | put files on the phone; refused while its screen is on, or while Retro-Recomp is open |
+| `trial.sh`, `trial_pack.py`, `trial.py`, `convert_there.sh`, `open_there.sh` | the bench's runs, a conversion, and the real window on the phone |
+| `pc_screen.sh`, `tests/` | the phone's root on a hidden screen of the PC; the scripts on a simulated phone (`scripts.sh`); the pad (`pad_window.sh`, `read_pad.sh`, `arm_filter.sh`, `virtual_pad.py`, `pad_window.py`, `pad_trace.py`, `read_pad.py`); `xwd.py` |
+
+## Licences and origins
+
+Everything in this folder was written for Retro-Recomp and is under the repository's MIT licence. `app/stubs/` holds signatures written by us
+so that the icon compiles without Android's SDK: no Android code. `picture_digest.inc` is our own SHA-256, from the text of FIPS 180-4.
+
+Used, never copied here: Debian packages; QEMU (GPL-2.0), the GNU cross compiler (GPL-3.0 with its runtime exception); R8 (BSD-3-Clause),
+aapt2 and apksig (Apache-2.0) from Google's Maven repository; Termux and Termux:X11 (GPL-3.0) and Magisk (GPL-3.0), installed by the
+phone's owner from their own projects. A package made for other people would need its own notices: none is made here.

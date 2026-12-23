@@ -1,0 +1,1 @@
+package android.app; public class Activity extends android.content.Context { protected void onCreate(android.os.Bundle b){} public void finish(){} public boolean isFinishing(){return false;} public boolean isDestroyed(){return false;} public final void runOnUiThread(Runnable r){} public android.content.Intent getIntent(){return null;} }
