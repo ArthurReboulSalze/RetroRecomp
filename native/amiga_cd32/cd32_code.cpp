@@ -83,6 +83,8 @@ bool Code::instruction([[maybe_unused]] void *cpu, uint32_t pc, uint16_t opcode)
         if (pc >= 0x1000000 - ROM) { from = amiga.mem.rom + (pc & (ROM - 1)); left = 0x1000000 - pc; }
         else if (pc >= EXTENDED && pc < EXTENDED + ROM) { from = amiga.mem.ext + (pc - EXTENDED); left = EXTENDED + ROM - pc; }
     }
+    /* An odd address is a program that crashed (Alien Breed 3D does it on purpose after a wrong code of its manual): no native code is made there. */
+    if (pc & 1) left = 0;
     if (observing && left >= 16) {
         std::pair<uint32_t, std::array<uint8_t, 16>> one{pc, {}};
         std::copy_n(from, 16, one.second.begin());

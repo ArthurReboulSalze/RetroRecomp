@@ -20,7 +20,7 @@ the common reader refuses. It is added there because the common reader is part o
 
 1. its ISO 9660 volume names the system `CDTV` (or `CD32`): the CD32 discs read so far all say `CDTV`;
 2. the volume descriptor holds the options of the mastering tool (ISOCD), and the `TM` one gives the size and the sector of a trademark file;
-3. that file is one of Commodore's.
+3. that file is one of Commodore's. Jim Power in Mutant Planet and Metro Siege give its sector and a size of 0: the file is there and is read.
 
 A disc that passes 1 but not the others is refused with that reason. Six CD32 discs were read on 22 December 2026, all recognised:
 
@@ -106,7 +106,6 @@ beside the game (`datas/saves`), written when a game writes it; a restart keeps 
 
 ## 4. What is missing
 
-- Discs without the trademark file of section 1 (Jim Power in Mutant Planet, Metro Siege), refused today.
 - The time-of-day clock of CIA-A follows the picture; on the console Akiko drives it.
 - A panel of games played, multiplayer over a network, the offer in the window.
 

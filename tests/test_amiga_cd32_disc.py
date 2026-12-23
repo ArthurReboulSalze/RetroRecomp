@@ -148,9 +148,16 @@ class RecognitionTests(DiscCase):
         self.assertEqual(amiga_cd32.read_input(path).metadata()['trademark'], 'cdtv')
         self.assertEqual(amiga_cd32.read_input(self.iso()).metadata()['trademark'], 'cd32')
 
+    def test_a_trademark_file_whose_size_was_not_written_is_read_at_its_place(self):
+        # Jim Power and Metro Siege: the file is there, the option gives its sector and a size of 0. The console starts them.
+        path = self.iso('unsized', use=options(size=0))
+        self.assertIs(amiga_cd32.recognise(path), True)
+        self.assertEqual(amiga_cd32.read_input(path).metadata()['trademark'], 'cd32')
+
     def test_a_commodore_label_without_a_trademark_file_is_refused_with_its_reason(self):
         cases = {'somebody else': dict(notice=b'A notice of nobody, 1993'), 'no option': dict(use=b''),
-                 'empty file': dict(use=options(size=0)), 'huge file': dict(use=options(size=1 << 30)),
+                 'no size, no file': dict(notice=b'', use=options(size=0)), 'no place': dict(use=options(sector=0)),
+                 'huge file': dict(use=options(size=1 << 30)),
                  'outside the disc': dict(use=options(sector=5000)), 'cut options': dict(use=b'\0TM\0\x14')}
         for name, fields in cases.items():
             with self.subTest(name):

@@ -44,8 +44,8 @@ class Cd32Label:
     publisher: str
     preparer: str
     application: str
-    trademark_size: int            # 0: the disc names no trademark file
-    trademark_sector: int
+    trademark_size: int            # 0: not written (some tools of today leave it out) and the first sector is read
+    trademark_sector: int          # 0: the disc names no trademark file
 
     @classmethod
     def parse(cls, sector: bytes) -> 'Cd32Label':
@@ -137,11 +137,12 @@ def label(disc: psx_disc.Disc) -> Cd32Label | None:
 
 def trademark(disc: psx_disc.Disc, found: Cd32Label) -> str | None:
     """MARK_CD32 or MARK_CDTV, by the trademark file the label names; None without one of Commodore's."""
-    if not 0 < found.trademark_size <= TRADEMARK_MOST:
+    if not found.trademark_sector or found.trademark_size > TRADEMARK_MOST:
         return None
+    size = found.trademark_size or USER
     start = disc.tracks[0].start + found.trademark_sector
     try:
-        text = b''.join(disc.user(start + n) for n in range(-(-found.trademark_size // USER)))[:found.trademark_size]
+        text = b''.join(disc.user(start + n) for n in range(-(-size // USER)))[:size]
     except DiscError:
         return None
     if OWNER not in text:
