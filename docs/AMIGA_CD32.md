@@ -1,7 +1,7 @@
 # Amiga CD32
 
-In development, developer only (`cd32`, from 22 December 2026): the converter's code recognises the discs and a
-developer's run plays them, with the CD's sound; **nothing is converted yet**, no installation offers the machine and no date is promised. WHDLoad installs of CD32 games are another road and already convert, for the
+In development, developer only (`cd32`, from 22 December 2026): the converter's code recognises the discs, and **only a developer's tool
+converts them**: no installation offers the machine and no date is promised. WHDLoad installs of CD32 games are another road and already convert, for the
 Amiga 1200 ([AMIGA.md](AMIGA.md#1-what-is-converted-and-what-is-not)).
 
 ## 1. The discs
@@ -82,14 +82,37 @@ disc at full scale is as loud as two of Paula's channels at their loudest, and t
 `native/amiga_cd32` starts the machine by itself because the Amiga's session starts WHDLoad installs only. The two are meant to become
 one when that session starts from a Kickstart.
 
-## 3. What is missing
+## 3. The conversion
+
+`tools/amiga_cd32_convert.py --roms FOLDER --out FOLDER IMAGE...` (`retrorecomp/amiga_cd32_conversion.py`). The game's own program runs on the
+player's own ROMs, from the start of the console; nothing of it is replaced or changed.
+
+1. The disc goes into the common pack, whatever file it came in, and vAmiga's Core is built, once for every game.
+2. Two routes of the pad (one plays, one touches nothing) run with every instruction interpreted. Each distinct instruction is noted, the game's and the ROMs'.
+3. The native code is written from them by the Amiga's generator (`amiga_codegen.py`), with what a sweep of the memory reaches from them. The words of the player's
+   ROMs and disc stay in the private work folder and in the player's own game.
+4. The same routes run on the native build: processor, memory, picture and sound must be the same on every frame. What has no native code runs on the interpreter,
+   counted, the game's and the ROMs' apart.
+5. The disc is attached after the program, and the delivered file is compared again. In fresh processes, a quick state must go on the same, the console's memory
+   for saves must be found again, and damaged files of both must be refused.
+
+"Native" is what it is for the Amiga 500 and 1200: the Core's own processor code specialised for each instruction, not a translation ([AMIGA.md](AMIGA.md)).
+
+**The game** (`cd32_game.cpp`, `hostkit/adapters/rrhk_cd32.c`) is the host kit's window with two pads of seven buttons. On the keyboard: S red, D blue, A yellow,
+W green, E forward, Q reverse, Enter play. F8 and F9 take and give back the whole machine, with the drive and the sound in play. The console's 1 KiB of saves is a file
+beside the game (`datas/saves`), written when a game writes it; a restart keeps it.
+
+`tools/amiga_cd32_selftest.py` does the whole conversion of an authored program and an authored disc: no ROM is needed.
+
+## 4. What is missing
 
 - Discs without the trademark file of section 1 (Jim Power in Mutant Planet, Metro Siege), refused today.
 - The time-of-day clock of CIA-A follows the picture; on the console Akiko drives it.
-- The conversion, the player, quick states, the saves of a game, a panel of games.
+- A panel of games played, multiplayer over a network, the offer in the window.
 
 Not planned: the Digital Video (FMV) module and CDTV discs.
 
-## 4. The five measures
+## 5. The five measures
 
-Native code, CPU fidelity, hardware fidelity, gameplay validation and physical latency: none is measured, since no game is converted yet.
+Native code, CPU fidelity, hardware fidelity, gameplay validation and physical latency: only the first is counted, in each conversion's report. The reference is
+our own machine, interpreted: it proves that the native code changes nothing, not that the machine is the console's.
