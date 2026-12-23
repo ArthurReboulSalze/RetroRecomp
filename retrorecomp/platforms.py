@@ -76,7 +76,9 @@ def sdl_install_key() -> str:
         # SDL2 a previous kit put in place is never taken for it. The Windows and gcc keys are unchanged.
         from .anvil import KIT
         kind = f'{kind}-{KIT}'
-    return f"sdl={SDL_REV};flags={SDL_BUILD_FLAGS};toolchain={kind}"
+    # ARM64's own flags travel outside the CMake arguments (toolchain._prepare_architecture): an SDL2 built without them is another one.
+    flags = ' '.join((SDL_BUILD_FLAGS, *toolchain.architecture_flags()))
+    return f"sdl={SDL_REV};flags={flags};toolchain={kind}"
 
 
 # Where the SDL2 installs live (1.15.2): beside the SDL source checkout (.deps/SDL), never inside it. A prebuilt SDL2 put in place
