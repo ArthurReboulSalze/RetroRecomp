@@ -36,6 +36,8 @@ STRINGS = {
                           '{title} : l’original n’a pas pu être repris ({reason}).'),
     'rom_export_none': ('{title}: this export does not give its original back; choose the original’s folder.',
                         '{title} : cet export ne rend pas son original ; choisissez le dossier de l’original.'),
+    'rom_export_packed': ('{title}: this compressed game can only be unpacked on a PC (x86-64); choose the original’s folder.',
+                          '{title} : ce jeu compressé ne se décompresse que sur un PC (x86-64) ; choisissez le dossier de l’original.'),
     'rom_export_planned': ('Originals to read from the exported games: {count}.',
                            'Originaux à reprendre des jeux exportés : {count}.'),
     'source_mismatch': ('{title}: the selected ROM does not match this export.', '{title} : la ROM choisie ne correspond pas à cet export.'),

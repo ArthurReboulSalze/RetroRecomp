@@ -5,7 +5,9 @@ import contextlib
 import hashlib
 from importlib import import_module
 import json
+import os
 from pathlib import Path
+import platform
 import random
 import struct
 import tempfile
@@ -354,6 +356,7 @@ class Kept(unittest.TestCase):
             self.assertFalse(kept_original.publish(target, {'x': b'y'}, report, True))
             self.assertEqual(kept_original.read(target), {'x': b'y'})
 
+    @unittest.skipUnless(os.name == 'nt' or platform.machine() == 'x86_64', 'needs the bundled UPX to run: an x86-64 program')
     def test_a_packed_linux_program_is_unpacked_without_what_follows_it(self):
         from retrorecomp.packing import UPX_LINUX
         from retrorecomp.paths import ASSETS

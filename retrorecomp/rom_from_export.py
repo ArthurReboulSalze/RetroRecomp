@@ -63,6 +63,8 @@ ROMSETS = tuple(romset_from_export.UNDO)
 FILE_SETS = ('psx', 'atarist', 'amiga', 'a1200', 'pcecd', 'cdi', 'megacd', 'x68', 'c64', 'scummvm', 'ng', 'zxs', *ROMSETS)
 MAX_EXECUTABLE = 1 << 30
 MAX_DISC_EXECUTABLE = 4 << 30        # up to a multi-disc PlayStation game
+PACKED_MARK = b'UPX!'                # what UPX writes in every program it packs, first in its header (its first 512 bytes in our Windows exports)
+PACKED_HEAD = 4096
 SPARE = 512 << 20                    # left free on the scratch disk beside a PlayStation disc
 PBP_REACH = 64 << 20                 # how far before its first disc an EBOOT's header may be
 MAX_HASHED_CANDIDATES = 4000
@@ -83,7 +85,7 @@ class CannotGiveBack(ValueError):
 
     @property
     def lasting(self) -> bool:
-        return self.key in ('rom_export_old', 'rom_export_part')
+        return self.key in ('rom_export_old', 'rom_export_part', 'rom_export_packed')
 
 
 def _no_room(size: int) -> CannotGiveBack:
@@ -113,10 +115,13 @@ def _digest(data: bytes) -> str:
 
 def _unpack(executable: Path, scratch: Path) -> bytes:
     """The program as built: the export itself when it is not packed, else `upx -d` of it on a scratch copy. What follows the program (the
-    identity trailer, what the game keeps of its original) is left out first: UPX does not know a packed ELF followed by data."""
+    identity trailer, what the game keeps of its original) is left out first: UPX does not know a packed ELF followed by data. A program
+    without UPX's mark is not packed, and needs no UPX: the bundled one is an x86-64 program, which a 64-bit ARM computer cannot start."""
     target = scratch / 'unpacked'
     whole = executable.read_bytes()
     program = kept_original.split(export_identity.split(whole)[0])[0]
+    if PACKED_MARK not in program:
+        return program
     if len(program) != len(whole):
         _room(scratch, len(program), spare=32 << 20)
         executable = scratch / 'packed'
@@ -133,6 +138,12 @@ def _unpack(executable: Path, scratch: Path) -> bytes:
     try:
         done = subprocess.run([str(tool), '-d', '-q', '-o', str(target), str(executable)], capture_output=True,
                               timeout=packing.upx_timeout(executable), creationflags=flags)
+    except OSError as error:
+        if error.errno != errno.ENOEXEC:
+            raise
+        if PACKED_MARK in program[:PACKED_HEAD]:                   # really packed, and UPX is not a program of this computer
+            raise CannotGiveBack('rom_export_packed') from None
+        return program                                             # four bytes of the game's own data look like the mark
     finally:
         if private is not None:                                    # packing._linux_tool gives a private folder
             shutil.rmtree(private, ignore_errors=True)
