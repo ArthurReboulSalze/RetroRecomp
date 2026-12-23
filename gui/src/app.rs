@@ -3037,6 +3037,8 @@ impl ApplicationHandler<UserEvent> for App {
                 self.redraw();
             }
             WindowEvent::ModifiersChanged(modifiers) => self.mods = modifiers.state(),
+            // X11 moves the mouse with the finger, before it gives the finger's own move: the finger alone says what it holds
+            WindowEvent::CursorMoved { .. } | WindowEvent::CursorLeft { .. } if self.finger.is_some() => {}
             WindowEvent::CursorMoved { position: PhysicalPosition { x, y }, .. } => self.pointer_moved(x as i32, y as i32),
             WindowEvent::CursorLeft { .. } => {
                 self.mouse = (-1, -1);
