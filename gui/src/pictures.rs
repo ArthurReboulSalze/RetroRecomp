@@ -237,8 +237,10 @@ fn pictures() {
             layout = view::layout(&ui, &mut text, s, size);
         }
         if (name, language) == ("Options", "ja") {
-            let foot = layout.options.as_ref().map_or(0, |placed| crate::options::most_scroll(&placed.columns[0]));
-            ui.options.scroll[0] = foot;
+            ui.options.show(crate::options::Part::Appearance);
+            layout = view::layout(&ui, &mut text, s, size);
+            let foot = layout.options.as_ref().map_or(0, |placed| crate::options::most_scroll(&placed.columns[crate::options::PANEL]));
+            ui.options.scroll = foot;
             layout = view::layout(&ui, &mut text, s, size);
             // the theme's list open, under its field
             let found = layout.options.iter().flat_map(|placed| &placed.columns).flat_map(|column| &column.widgets).find_map(|widget| match &widget.kind {

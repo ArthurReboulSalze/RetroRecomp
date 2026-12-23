@@ -128,6 +128,11 @@ STRINGS = {
     'options_account': ('Retro-Recomp account', 'Compte Retro-Recomp'),
     'options_disk_space': ('Disk space', 'Espace disque'),
     'options_general': ('General', 'Général'),
+    'options_machines': ('Machines', 'Machines'),        # the parts' list of Options; the account's line is short there
+    'options_account_short': ('Account', 'Compte'),
+    'options_folders': ('Folders', 'Dossiers'),          # General in four groups: a proposal (23 December 2026)
+    'options_startup': ('Startup', 'Démarrage'),
+    'options_window': ('Window', 'Fenêtre'),
     'options_conversion': ('Conversion', 'Conversion'),
     'options_appearance': ('Appearance', 'Apparence'),
     'disk_space_note': ('Each conversion builds its game in a work folder beside Retro-Recomp (generated C, object files, test runs), removed once the game is published. Folders left by earlier versions or by failed or stopped conversions can be removed here. Games, saves and learned paths stay; converting these games again only takes longer.', 'Chaque conversion construit son jeu dans un dossier de travail à côté de Retro-Recomp (C généré, fichiers objets, essais), supprimé une fois le jeu publié. Tu peux supprimer ici les dossiers laissés par d’anciennes versions ou par des conversions échouées ou arrêtées. Tes jeux, tes sauvegardes et les chemins appris restent ; reconvertir ces jeux prendra seulement plus de temps.'),

@@ -245,6 +245,7 @@ gui/src/names_app.rs
 gui/src/native_pick.rs
 gui/src/options.rs
 gui/src/options_app.rs
+gui/src/options_page.rs
 gui/src/overlay.rs
 gui/src/paint.rs
 gui/src/pictures.rs

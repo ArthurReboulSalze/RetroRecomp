@@ -95,7 +95,8 @@ impl Ui {
         self.table_first = 0;
         self.log.scroll = 0;
         self.games.first = 0;
-        self.options.scroll = [0; 3];
+        self.options.show(crate::options::Part::General);
+        self.options.scroll = 0;
         self.mp.scroll.clear();
         let mut moved = Vec::new();
         if self.log_hidden || self.log_share != LOG_USUAL {
@@ -293,13 +294,13 @@ mod tests {
         let mut ui = Ui::new();
         assert!(ui.home_parts().is_empty(), "nothing moved: nothing to keep");
         (ui.table_first, ui.log.scroll, ui.log_hidden, ui.log_share) = (12, 7, true, 0.3);
-        (ui.games.first, ui.games.card_closed, ui.games.card_width, ui.options.scroll) = (30, true, 250.0, [40, 0, 90]);
+        (ui.games.first, ui.games.card_closed, ui.games.card_width, ui.options.scroll) = (30, true, 250.0, 40);
         ui.multi = crate::mp_pane::Pane { open: true, height: 260.0 };
         ui.mp.scroll.insert(crate::mp::Area::Chat, 55);
         ui.games.search = "zelda".into();
         assert_eq!(ui.home_parts(), [Grip::Log, Grip::Card, Grip::Multi]);
         assert_eq!((ui.table_first, ui.log.scroll, ui.log_hidden, ui.log_share), (0, 0, false, LOG_USUAL));
-        assert_eq!((ui.games.first, ui.games.card_closed, ui.games.card_width, ui.options.scroll), (0, false, 0.0, [0; 3]));
+        assert_eq!((ui.games.first, ui.games.card_closed, ui.games.card_width, ui.options.scroll), (0, false, 0.0, 0));
         assert!(ui.multi == crate::mp_pane::Pane::default() && ui.mp.scroll.is_empty());
         assert_eq!(ui.games.search, "zelda", "a search keeps its words");
         ui.table_first = 4;

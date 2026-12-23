@@ -191,12 +191,11 @@ pub enum Target {
     TipArrow,
     /// The « i » of the time left (progress.rs).
     TimeInfo,
-    /// A widget of Options: its column (3: the ones that stay, the machines' list and Close) and its number there.
+    /// A widget of Options: its list (options.rs PANEL or STAYS) and its number there.
     Opt(usize, usize),
-    /// The scrollbar of a column of Options.
-    OptBar(usize),
-    /// The free room of a column of Options.
-    OptColumn(usize),
+    /// The scrollbar of Options' panel, and the panel's free room.
+    OptBar,
+    OptPanel,
     // Compiled Games: the filters, the list, the card
     GConsole,
     GState,
@@ -417,7 +416,7 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, size: (i32, i32)) -> Layout {
     let area_bottom = l.footer.y - s.px(4.0);
     let area_h = (area_bottom - area_top).max(s.px(100.0));
     if ui.options_open {
-        l.options = Some(crate::options::build(ui, text, s, Rect::new(edge, area_top, width - 2 * edge, area_h)));
+        l.options = Some(crate::options_page::build(ui, text, s, Rect::new(edge, area_top, width - 2 * edge, area_h)));
         return l;
     }
     if ui.games.open {
