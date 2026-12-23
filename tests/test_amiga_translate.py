@@ -200,6 +200,36 @@ class TranslateTest(unittest.TestCase):
         self.assertIn('0x33FC, 0x0024, 0x00DF, 0xF104,', session)
         self.assertLess(session.index('0x00DF, 0xF104'), session.index('0x60FE};'))
 
+    def test_an_operand_at_an_odd_address_is_the_slaves_privilege(self):
+        # Every check of an operand's address asks the same question in Moira's handlers and in the translated forms; a program counter
+        # or a stack pointer keeps the plain one.
+        for opcode, handler, mode, size in ((0x2300, 'Move4', DN, LONG), (0x23d0, 'Move8', AI, LONG), (0x4cd0, 'MovemEaRg', AI, LONG),
+                                            (0x48e0, 'MovemRgEa', PD, LONG), (0x48d0, 'MovemRgEa', AI, LONG)):
+            text = self.body(opcode, handler, mode, size)
+            self.assertIn('m.rrMisalignedData<', text)
+            self.assertNotIn('m.misaligned<', text)
+        for opcode, handler, mode in ((0x4e91, 'Jsr', AI), (0x4ed1, 'Jmp', AI), (0x4e75, 'Rts', IP)):
+            text = self.body(opcode, handler, mode, LONG)
+            self.assertIn('m.misaligned<', text)
+            self.assertNotIn('rrMisalignedData', text)
+        changed = [(rel, new) for rel, _, new in amiga_vamiga.REPLACEMENTS if 'rrMisalignedData<C, S>(' in new and rel.endswith('_cpp.h')]
+        self.assertEqual(sorted(rel.rsplit('/', 1)[1] for rel, _ in changed), ['MoiraDataflow_cpp.h'] * 2 + ['MoiraExec_cpp.h'] * 5)
+
+    def test_which_instructions_may_reach_an_odd_address(self):
+        header = next(new for rel, _, new in amiga_vamiga.REPLACEMENTS if rel.endswith('Moira.h') and 'rr_moira_odd_allowed' in new)
+        function = header[header.index('extern u32 rr_moira_slave_base'):header.index('class Moira')]
+        program = ('#include <cstdint>\n#include <cstdio>\ntypedef uint32_t u32;\n' + function +
+                   'u32 rr_moira_slave_base, rr_moira_slave_size;\n'
+                   'int main() {\n'
+                   '    int none = rr_moira_odd_allowed(0) + rr_moira_odd_allowed(0xC41126);\n'          # no slave: nobody
+                   '    rr_moira_slave_base = 0xC40000; rr_moira_slave_size = 0x1384;\n'
+                   '    printf("%d %d %d %d %d %d %d\\n", none, rr_moira_odd_allowed(0xC41126), rr_moira_odd_allowed(0xFFC41126),\n'
+                   '           rr_moira_odd_allowed(0xC3FFFE), rr_moira_odd_allowed(0xC41384),\n'          # just outside
+                   '           rr_moira_odd_allowed(0xFC0D14), rr_moira_odd_allowed(0x020000));\n'         # the Kickstart, the game
+                   '    return 0;\n}\n')
+        out = run_cpp(self, program).split()
+        self.assertEqual(out, ['0', '1', '1', '0', '0', '0', '0'])
+
     def test_a_negx_is_not_a_clear(self):
         self.assertIsNone(translate.translate(0x4240, 'NegRg', DN, WORD))
         self.assertIn('U64_SUB3', self.body(0x4040, 'NegRg', DN, WORD))

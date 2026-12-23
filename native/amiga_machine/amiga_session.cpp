@@ -574,6 +574,12 @@ static std::vector<uint8_t> boot_rom() {
     return rom;
 }
 
+// Where the slave's image is: its own instructions reach data at an odd address on the 68000 too, as on a 68020 (amiga_vamiga.py).
+static void slave_window(uint32_t base, uint32_t size) {
+    vamiga::moira::rr_moira_slave_base = base;
+    vamiga::moira::rr_moira_slave_size = size;
+}
+
 static void jump(CPU &cpu, uint32_t pc) { cpu.setPC(pc); cpu.setIRD(peek16(pc)); cpu.setIRC(peek16(pc + 2)); }
 
 // A jump into the resload table stops the machine's run loop (amiga_vamiga.py: one comparison after each instruction).
@@ -711,6 +717,7 @@ static bool enter_slave(const RrAmigaGame *game, char *error, size_t error_size)
     cpu.setUSP(stack_top - 0x4000);
     jump(cpu, loader);
     set_traps();
+    slave_window(slave_area, (uint32_t)n);
     char line[160];
     snprintf(line, sizeof line, "slave v%u flags %04x base %06x exp %06x@%06x slave %06x loader %06x resload %06x\n", version, flags,
              base_mem, exp_size, exp_base, slave_area, loader, S->resload_table);
