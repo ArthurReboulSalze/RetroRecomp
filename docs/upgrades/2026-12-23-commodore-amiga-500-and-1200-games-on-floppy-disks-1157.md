@@ -8,7 +8,8 @@ the Amiga 1200, chosen when the name says « (AGA) », when the disks sit in an 
 - **Several disks, one executable.** Loose files of one folder, a `.zip` or an `.m3u` of the disks of a game (up to 16) give one row and one game.
   The game is its disks' sectors: from ADF, ADZ or DMS it is the same game, with the same saves. « Game Disk 1 » without brackets works too, when only disk 1 starts and no number is missing.
 - **The disk changes by itself.** On an « insert disk » screen there is nothing to do but wait a few seconds; a notice at the start of the game says so.
-  Ctrl+Alt+Page Down puts the next disk in by hand if the request stays: a game that writes on the disk it asks for (Devious Designs) needs it.
+  Ctrl+Alt+Page Down puts the next disk in by hand if the request stays.
+  A game that writes a score or a mark on the disk it asks for (Devious Designs) gets it by itself too, when no other disk of the set would do.
 - **Loading is sped up by itself**: while the drive reads, once the picture has stood still and silent for a second, the game runs as fast as the PC can, then at its
   normal speed again. A still page without a sound is shortened too.
 - **Saves.** What a game writes on a disk is kept beside its other saves; the disk images are never changed.

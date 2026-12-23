@@ -179,13 +179,14 @@ validation routes are longer (9,000 frames at least; 12,000 for a game of severa
 - **When the game asks for another disk, do nothing: wait.** The « insert disk » screen is the game's own; after a few seconds the right disk goes in,
   the window says « Disk 2 of 3 in drive df0 » and the game goes on, without a key or a click. A notice says so when a game of several disks
   starts, with the keys for a request that stays on the screen: Ctrl+Alt+Page Down puts the next disk in by hand (below).
-- **Known limit: a game that writes on the disk it asks for needs those keys.** A disk the game writes on while it is tried is never put in by
-  itself, so that nothing is written on a wrong disk. Devious Designs writes on its disk 2 as soon as it has it: at « Please insert data disk »,
-  press Ctrl+Alt+Page Down, then fire.
+- **A game that writes on the disk it asks for.** Devious Designs changes one sector of its disk 2 as soon as it has it, and does so on a blank
+  disk too, before it stops. A disk written on while it is tried goes in by itself only when the game changed at most 11 sectors of it, each on a track
+  that stays AmigaDOS's, then loads from it (8 cylinders at least), and reads at most half as much with every other disk of the set. Anything else
+  (a disk being formatted, two disks the game takes alike) is left to the player: Ctrl+Alt+Page Down, then fire if the game asks for it.
 - **The disk changes by itself.** A game that asks for another disk keeps reading the same few tracks; the session sees it
   (`native/amiga_machine/amiga_disk_wait.h`). Before it touches the drive it proves the wait: it keeps the machine, runs the frames to come
   with another disk, alone and then with a press of fire, does the same with the disk already there, and takes everything back. What the trial's frames counted (instructions, blits, lines) is taken back too, so the report counts what the game ran. The disk goes
-  in only when the game reads much more with it, or stops polling, and wrote nothing on it. A trial takes a moment, during which the picture
+  in only when the game reads much more with it, or stops polling, and wrote nothing on it but what is said above. A trial takes a moment, during which the picture
   stands still. There is one drive, df0; it stays empty two seconds, so that every loader sees the change.
 - **Loading is sped up by itself.** While the drive reads, once the picture has stood still and silent for a second, the window runs the machine's frames as fast as the PC can,
   with the « Fast loading » notice (`rr_amiga_loading`; the same way as Ctrl+F5 held). As soon as the picture moves or a sound plays the game is back at its
