@@ -3,7 +3,8 @@
  *
  * `refused` counts the times the player is to be told: true when one was new, so that a lesser notice of the start gives way. A match's guest is told
  * nothing: it plays on the host's save, and its own is neither read into the match nor written. `whole`: this machine's states hold all that its save
- * files hold (rrhk_save_held); false where they hold the disk in the drive alone and the game has others. */
+ * files hold, and it gives their image outside a match (session_save); false where they hold the disk in the drive alone and the game has others, and on
+ * the Amiga, which gives that image in a match only (rrhk_save_held). */
 static bool rrc_save_held_notice(unsigned refused, bool whole) {
    static unsigned told;
    if (!refused || rrhk_session_guest()) return false;

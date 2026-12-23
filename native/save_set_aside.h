@@ -1,6 +1,5 @@
-/* A save file a game cannot use, set aside under another name: the one rule of every machine (the PlayStation's memory card first;
- * cart_save.c, the Atari ST's disk writes and the X68000's disks keep their own copy until they move to this file, with identical
- * results). Original RetroRecomp code: MIT. */
+/* A save file a game cannot use, set aside under another name: the one rule of every machine (the PlayStation's memory card first,
+ * then the computers' disks; cart_save.c keeps its own copy, with identical results). Original RetroRecomp code: MIT. */
 #ifndef RR_SAVE_SET_ASIDE_H
 #define RR_SAVE_SET_ASIDE_H
 #include <stdbool.h>

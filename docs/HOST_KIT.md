@@ -1137,7 +1137,10 @@ X68000 too, without asking again**.
     its own disks, so its session holds none of the player's saves and the next start would put it over the file. The adapter says so
     (`rrhk_save_held`, called by `rrc_save_held_notice` on the computers and the X68000), and the close writes nothing. Exception: the run resumed a last
     session, which brought the saves, and the adapter says that its states hold all of them (`whole`: the Atari ST, the Commodore 64, the Amstrad CPC,
-    the X68000, a game of one disk on the MSX2+ and the Amiga); dropping that session would lose two.
+    the X68000, a game of one disk on the MSX2+; not the Amiga, which gives no image of its saves outside a match). Such a session is written after its `<last>.save`, the
+    hash of the save it resumed, so that the next start sets it aside when the file holds another one; with no image to hash, none is written. A held run that
+    leaves the session waiting (the row not offered, or closed before the load) marks « none », which sets it aside at the next start that finds a save: the
+    program at the file may have been bringing a newer one. A close before the first frame writes nothing, since a machine says that its save is held in a frame.
   * **A restart starts fresh and writes nothing** (review B2). The kit's own reopen (`rrhk_stop`: the Master System's reset)
     and a machine that runs itself again (`rrhk_resume_fresh_child`: the Amiga's and the Atari ST's restart, a Neo Geo
     changing mode, through `RETRORECOMP_RESUME_FRESH` for the next process only) save nothing at that stop, and the next start
@@ -1167,7 +1170,7 @@ X68000 too, without asking again**.
     The log gives `last session saving` / `last session resumed` with the guest frame and the machine's digest, which must
     match. Self-test: `tools/hostkit_resume_selftest.py` (fake machines, no ROM): the save and the load, the runs that never
     resume, a build without states, the bound, a crash after a resume, the row off, restarts, a file a 1.12.1 game left aside, a failed
-    rename, a close before the load, a state file named late or never, a save written by a run that does not resume.
+    rename, a close before the load, a state file named late or never, a save written by a run that does not resume, a save held at the start.
   * **Only at the start and at the close** (Arthur, 29 November 2026): no save while the game runs, so nothing can slow it.
     A tick in the converter's per-game menus may come later.
 * <a id="d39"></a>**D39 — The mouse cursor hides while playing** (players' feedback relayed by Arthur, 1 December 2026). In a
