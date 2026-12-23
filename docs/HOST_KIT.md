@@ -770,8 +770,15 @@ X68000 too, without asking again**.
     a line nor above 300 lines a frame: interlaced TV modes, 31 kHz monitors and the ST's mono screen had too fine lines), a glow
     (an eighth-size copy stretched back and added), a vignette and rounded corners, then flat or through crt-lottes' curve (a
     48 x 36 grid of triangles, `SDL_RenderGeometry`, placed by solving the warp backwards), then the phosphor mask in screen
-    space (aperture grille for flat, slot mask for curved). On SDL's software renderer (no graphics card) the CRT keeps the
-    picture, the beams and the mask and is drawn flat: the software renderer samples triangles nearest and the curved lines step.
+    space (aperture grille for flat, slot mask for curved). The slot mask has no dark row of its own since 23 December 2026: its
+    gaps are a shade over every row, the same light on average. A dark row every three cells belonged to the screen and the lines
+    to the picture, so wherever the two periods differ, in Fit, in a window or at some whole multiples, the Arcade style (whose
+    cells grow with the screen, and which is flat with a slot mask) showed bands: its lines uneven by 15 % at 1080 rows and 9 % at
+    1440 and 2160 on a 224-line picture, under 2 % since. Seen by Arthur on the Neo Geo, which starts in Arcade, under Variable
+    refresh (Direct3D 12, no card pass); any machine at those settings had it. Soft, Sharp and Light change in their curved looks
+    only, which have the slot mask too. `crt_look_checks.c` holds every style's lines within 4 % at ten heights and four line
+    counts, and the mask's light. On SDL's software renderer (no graphics card) the CRT keeps the picture, the beams and the mask
+    and is drawn flat: the software renderer samples triangles nearest and the curved lines step.
   * **LCD grid**: the picture in whole cells with a dim gap on each cell's right and bottom and three faint colour columns;
     cells of at least three pixels, otherwise the picture is shown plain and the Filter row says « (not at this size) ».
   * Presentation only: the looks read the finished picture and write the back buffer; nothing enters the machine, its state,
