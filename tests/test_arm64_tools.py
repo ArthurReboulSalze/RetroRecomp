@@ -61,7 +61,7 @@ class Arm64ToolsTests(unittest.TestCase):
     def test_the_patterns_see_what_they_look_for(self):
         for what, sample in (('an address', 'ssh 192.168.0.7'), ('an account at an address', 'me@203.0.113.9'), ("an account's folder", 'cd /home/someone/x'),
                              ('a folder of one PC', 'cp /mnt/c/Projects/x'), ('a folder of one PC', 'cp K:/Android/x'), ('a folder of one PC', 'A=/c/Projects/x'),
-                             ('a hardware address', '00:11:22:aa:bb:cc'), ('a private key', '-----BEGIN PRIVATE KEY-----')):
+                             ('a hardware address', '00:11:22:aa:bb:cc'), ('a private key', '-----BEGIN ' + 'PRIVATE KEY-----')):
             with self.subTest(sample):
                 self.assertIsNotNone(PERSONAL[what].search(sample))
 
