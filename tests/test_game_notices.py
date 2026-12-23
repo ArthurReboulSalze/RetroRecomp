@@ -40,6 +40,7 @@ UPSTREAM_NOTICES = {
     'arm-recomp-core': ('licenses/gbarecomp.md',),               # the page holds the submodule's MIT terms too
     'px68k': ('licenses/x68000-machine.md',),
     'vamiga': ('licenses/vamiga.md',),
+    'copperscreen': ('licenses/copperscreen.md',), 'mame-cdtv': ('licenses/mame-cdtv.md',),   # the Amiga CD32's Akiko and drive, the CDTV's drive and port chip
     'virtualc64': ('licenses/virtualc64.md',),                 # the Commodore 64 (in development): the core, Peddle, reSID and LZ4
     'hatari': ('licenses/hatari.md',),
     'EmuTOS': ('licenses/emutos.md',),
