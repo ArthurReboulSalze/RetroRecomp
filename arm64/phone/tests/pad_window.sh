@@ -11,7 +11,7 @@ if [ "$1" = prepare ]; then set -e; . ~/.cargo/env; mkdir -p $S; rm -rf $S/src
   echo PREPARED; exit
 fi
 [ "$NS" ] || { NS=1 exec unshare --mount --pid --fork --kill-child --mount-proc --propagation private setsid -w bash "$0" "$@"; }
-mount -t tmpfs tmpfs /run/udev; L=/usr/lib/x86_64-linux-gnu; I=$B/phone/root/usr/include; case=$(basename "$1" .c)
+mount -t tmpfs tmpfs /run/udev; mount -t tmpfs tmpfs /tmp; L=/usr/lib/x86_64-linux-gnu; I=$B/phone/root/usr/include; case=$(basename "$1" .c)
 Xvfb :66 -screen 0 1600x720x24 -ac -nolisten tcp > $S/x.log 2>&1 & sleep 1
 unset WAYLAND_DISPLAY WAYLAND_SOCKET; rm -f $S/prises.log $S/pad-events.txt
 export DISPLAY=:66 HOME=$S/home XDG_RUNTIME_DIR=/tmp SDL_JOYSTICK_DISABLE_UDEV=1 SDL_AUDIODRIVER=dummy RETRO_RECOMP_DATA_DIR=$S/datas RETRO_RECOMP_LIBRARY_DIR=$S/library PYTHONDONTWRITEBYTECODE=1; mkdir -p $HOME

@@ -24,8 +24,8 @@ def said():
     open(EVENTS, 'w').close(); return text.split()
 def turn(title, names=None):
     global last; print('--', title); said()
-    for name, args in (('r2', ([(1, 313, 1), (3, 9, 255)], [(1, 313, 0), (3, 9, 0)], 0)), ('hat up', ([(3, 17, -1)], [(3, 17, 0)], 111)), ('hat down', ([(3, 17, 1)], [(3, 17, 0)], 116)), ('stick down', ([(3, 1, 255)], [(3, 1, 128)], 116)),
-                       ('l2', ([(1, 312, 1), (3, 10, 255)], [(1, 312, 0), (3, 10, 0)], 0)), ('rb', (*B(311), 8)), ('lb', (*B(310), 8)), ('a', (*B(304), 8)), ('start', (*B(315), 8)), ('hat right', ([(3, 16, 1)], [(3, 16, 0)], 114)), ('b', (*B(305), 8)), ('start again', (*B(315), 8))):
+    for name, args in (('r2', ([(1, 313, 1), (3, pad.R2, 255)], [(1, 313, 0), (3, pad.R2, 0)], pad.R2_KEY)), ('hat up', ([(3, 17, -1)], [(3, 17, 0)], 111)), ('hat down', ([(3, 17, 1)], [(3, 17, 0)], 116)), ('stick down', ([(3, 1, 255)], [(3, 1, 128)], 116)),
+                       ('l2', ([(1, 312, 1), (3, pad.L2, 255)], [(1, 312, 0), (3, pad.L2, 0)], pad.R2_KEY)), ('rb', (*B(311), 8)), ('lb', (*B(310), 8)), ('a', (*B(304), 8)), ('start', (*B(315), 8)), ('hat right', ([(3, 16, 1)], [(3, 16, 0)], 114)), ('b', (*B(305), 8)), ('start again', (*B(315), 8))):
         if names and name not in names: continue
         press(*args); now = shot(name.replace(' ', '-')); box = ImageChops.difference(last, now).getbbox(); print(f'{name:11} window got {said()}  changed {box}'); last = now
 turn('pad there from the start')

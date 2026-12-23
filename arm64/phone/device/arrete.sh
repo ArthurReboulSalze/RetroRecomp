@@ -1,7 +1,7 @@
 #!/system/bin/sh
 # arrete.sh: closes Retro-Recomp and everything it opened, even stuck; returns when it is done.  Usage: su -c "sh /data/local/retro-recomp/arrete.sh"
 B=/data/local/retro-recomp; echo $$ > $B/ferme.pid
-tous(){ ps -A -o PID,UID,ARGS | awk '$2==5900 && $3!="openbox" && $3!="prises"{print $1}'; }
+tous(){ ps -A -o PID,UID,ARGS | awk '$2==5900 && $3!="openbox" && $3!="prises" && $3!="manette"{print $1}'; }
 jeux(){ for p in $(tous); do case "$(readlink /proc/$p/exe)" in */Export/Games/*) echo $p;; esac; done; }
 fenetre(){ for p in $(tous); do case "$(readlink /proc/$p/exe)" in */RetroRecomp-gui) echo $p;; esac; done; }
 joue(){ p=$(cat $B/joue.pid 2>/dev/null); [ "$p" ] && tr '\0' ' ' < /proc/$p/cmdline 2>/dev/null | grep -F retro-recomp/joue.sh; }
