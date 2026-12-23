@@ -185,6 +185,15 @@ class TranslateTest(unittest.TestCase):
                                '0 000000 fe4470 f84470',                   # Kickstart 3.1: as it was
                                '0 000000 fe4470 f84470'])                  # no Kickstart: as it was
 
+    def test_whdload_reads_the_keyboard_before_the_programs_handler(self):
+        # Alpha-1 as an Amiga 1200 game: from a 68010 up WHDLoad's handler reads CIA-A first, a wait for the E clock that moves the program's
+        # handler from frame to frame. Only the interpreter's and the native code's common entry to an interrupt makes it.
+        entry = [new for rel, _, new in amiga_vamiga.REPLACEMENTS if rel.endswith('CPU/CPU.cpp') and 'rr_moira_whdload_keyboard' in new]
+        self.assertEqual(len(entry), 1)
+        self.assertIn('if (rr_moira_whdload_keyboard && level <= 3) agnus.executeUntilBusIsFreeForCIA();', entry[0])
+        session = (Path(__file__).resolve().parents[1] / 'native/amiga_machine/amiga_session.cpp').read_text(encoding='utf-8')
+        self.assertIn('rr_moira_whdload_keyboard = S->model == RR_AMIGA_MODEL_A1200 && !S->no_keyboard;', session)
+
     def test_a_negx_is_not_a_clear(self):
         self.assertIsNone(translate.translate(0x4240, 'NegRg', DN, WORD))
         self.assertIn('U64_SUB3', self.body(0x4040, 'NegRg', DN, WORD))

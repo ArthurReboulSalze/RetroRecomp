@@ -1,5 +1,5 @@
 {
- "revision": 4,
+ "revision": 5,
  "digest_changes_without_a_new_revision": {
   "28 November 2026": "amiga_vamiga.py: how the vAmiga checkout is fetched, nothing generated",
   "3 December 2026": "amiga_vamiga.py: the ROM overlay is over once the slave runs (Memory.cpp). A RAM path is an instruction seen running from RAM; behind the overlay the CPU reads the ROM, so no path was ever recorded there and none can notice the change. Agreed by the lead, docs/AMIGA.md"

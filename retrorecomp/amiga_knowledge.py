@@ -77,7 +77,9 @@ RECORD_RULES = {
 #    Also in 4, the same release: a word that is no 68000 instruction is one word long in the table of lengths an Amiga 500 record is read with
 #    (m68k_media_knowledge.py, 22 December 2026). The generated code takes Moira's own lengths and is unchanged.
 # 22 December 2026, revision unchanged: amiga_codegen.py and m68k_observed.py take write_changed from pinned_text.py; the text is the same.
-GENERATOR_REVISION = 4
+# 5: WHDLoad's read of the keyboard's CIA before each interrupt of levels 1 to 3 on the Amiga 1200 (20 December 2026): the moments at which a
+#    program's handlers run move there (Moira's willInterrupt; amiga_vamiga.py). The Amiga 500's machine and every generated form are unchanged.
+GENERATOR_REVISION = 5
 NATIVE_INPUTS = ('native/amiga_machine/amiga_bus.cpp', 'native/amiga_machine/amiga_bus.h', 'native/amiga_machine/moira_map.cpp')
 GENERATOR_SOURCES = ('retrorecomp/amiga_codegen.py', 'retrorecomp/amiga_translate.py', 'retrorecomp/amiga_vamiga.py', 'retrorecomp/m68k_observed.py',
                      'retrorecomp/m68020_lengths.py', 'retrorecomp/m68k_record_walk.py')
