@@ -194,6 +194,12 @@ class TranslateTest(unittest.TestCase):
         session = (Path(__file__).resolve().parents[1] / 'native/amiga_machine/amiga_session.cpp').read_text(encoding='utf-8')
         self.assertIn('rr_moira_whdload_keyboard = S->model == RR_AMIGA_MODEL_A1200 && !S->no_keyboard;', session)
 
+    def test_the_slave_starts_with_the_systems_sprite_priority(self):
+        # Alpha-1 never writes BPLCON2: graphics.library's $0024 (sprites in front) must be there, not the reset's 0.
+        session = (Path(__file__).resolve().parents[1] / 'native/amiga_machine/amiga_session.cpp').read_text(encoding='utf-8')
+        self.assertIn('0x33FC, 0x0024, 0x00DF, 0xF104,', session)
+        self.assertLess(session.index('0x00DF, 0xF104'), session.index('0x60FE};'))
+
     def test_a_negx_is_not_a_clear(self):
         self.assertIsNone(translate.translate(0x4240, 'NegRg', DN, WORD))
         self.assertIn('U64_SUB3', self.body(0x4040, 'NegRg', DN, WORD))
