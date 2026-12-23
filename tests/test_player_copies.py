@@ -17,9 +17,11 @@ from retrorecomp.compiled_games import Game, Inventory, refresh, scan
 from retrorecomp.core import ConversionError, StopRequested
 from retrorecomp.player_copies import Asked, beside, former_export, offered, place
 from retrorecomp.report_folders import Entry
+from retrorecomp.platforms import target_id
 
 EXT = '.exe' if os.name == 'nt' else ''
-MAGIC = b'MZ' if os.name == 'nt' else b'\x7fELF\x02\x01' + bytes(12) + b'\x3e\x00'
+MACHINE = 183 if target_id().endswith('arm64') else 62         # a game of this computer: AArch64 or x86-64
+MAGIC = b'MZ' if os.name == 'nt' else b'\x7fELF\x02\x01' + bytes(12) + MACHINE.to_bytes(2, 'little')
 SHA = 'ab' * 32
 WAIT = 20
 

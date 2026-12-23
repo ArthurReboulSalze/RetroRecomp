@@ -12,10 +12,12 @@ from retrorecomp.batch import identify, convert_batch, system_output
 from retrorecomp.systems import discover_roms
 from retrorecomp.core import ConversionError, executable_name
 from retrorecomp.library import atomic_json
+from retrorecomp.platforms import target_id
 
 
 EXT = '.exe' if os.name == 'nt' else ''
-NATIVE_MAGIC = b'MZ' if os.name == 'nt' else b'\x7fELF\x02\x01' + bytes(12) + b'\x3e\x00'
+MACHINE = 183 if target_id().endswith('arm64') else 62         # a game of this computer: AArch64 or x86-64
+NATIVE_MAGIC = b'MZ' if os.name == 'nt' else b'\x7fELF\x02\x01' + bytes(12) + MACHINE.to_bytes(2, 'little')
 
 def exports(folder):
     return (p for p in folder.glob('*' + EXT) if p.is_file() and
@@ -174,7 +176,7 @@ class BatchTests(unittest.TestCase):
         item = self.item('foreign', 1)
         self.output.mkdir(parents=True)
         candidate = self.output / ('Same title' + EXT)
-        foreign = b'\x7fELF\x02\x01' + bytes(12) + b'\xb7\x00'
+        foreign = b'\x7fELF\x02\x01' + bytes(12) + (245 - MACHINE).to_bytes(2, 'little')        # the other of the two
         candidate.write_bytes(foreign + b'[Retro-Recomp]\0' + item.sha256.encode() + b'\0')
         report = self.output / 'datas/reports/foreign/conversion-report.json'
         report.parent.mkdir(parents=True)
