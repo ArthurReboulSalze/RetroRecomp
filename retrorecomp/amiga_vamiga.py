@@ -1210,6 +1210,41 @@ REPLACEMENTS = [
      '    logmsg(LOG_INT, "Executing level %d IRQ\\n", level);\n\n'
      '    // Retro-Recomp modification (MPL-2.0, like this file): WHDLoad\'s read of CIA-A comes before the program\'s handler (Moira.h)\n'
      '    if (rr_moira_whdload_keyboard && level <= 3) agnus.executeUntilBusIsFreeForCIA();\n'),
+    # The slave's own data at an odd address. A 68020 reads and writes it; a 68000 stops in an address error, which under WHDLoad ends the
+    # program, so no slave can count on it. Slaves are written on fast Amigas, and one whose data happens to sit at an odd address runs
+    # there and stops here: Berlin 1948's keeps its WHDLTAG list behind a text of odd length and reads it with TST.L and MOVE.L. An
+    # instruction of the slave's image therefore makes the access byte by byte, with the bus cycles that takes. Every other
+    # instruction, and any odd program counter or stack pointer, keeps the 68000's address error.
+    ('Components/CPU/Moira/Moira.h', 'class Moira : public SubComponent {\n\n    // Retro-Recomp modification (MIT, like this file): the generated native steps call the instruction templates.\n',
+     '// Retro-Recomp modification (MIT, like this file): the slave\'s image (0 bytes: none), whose instructions may reach data at an odd\n'
+     '// address on a 68000, as on the 68020 slaves are written on. Set by the host.\n'
+     'extern u32 rr_moira_slave_base, rr_moira_slave_size;\n'
+     'inline bool rr_moira_odd_allowed(u32 pc) { return (pc & 0xFFFFFF) - rr_moira_slave_base < rr_moira_slave_size; }\n\n'
+     'class Moira : public SubComponent {\n\n    // Retro-Recomp modification (MIT, like this file): the generated native steps call the instruction templates.\n'),
+    ('Components/CPU/Moira/Moira.cpp', 'u32 rr_moira_kick_low = 0, rr_moira_kick_copy = 0, rr_moira_kick_size = 0;\n',
+     'u32 rr_moira_kick_low = 0, rr_moira_kick_copy = 0, rr_moira_kick_size = 0;\n'
+     '// Retro-Recomp modification (MIT, like this file): the slave\'s image (Moira.h, rr_moira_odd_allowed).\n'
+     'u32 rr_moira_slave_base = 0, rr_moira_slave_size = 0;\n'),
+    ('Components/CPU/Moira/MoiraDataflow.h', 'template <Core C, Size S = Word> bool misaligned(u32 addr);\n',
+     'template <Core C, Size S = Word> bool misaligned(u32 addr);\n\n'
+     '// Retro-Recomp modification (MIT, like this file): the same for an operand in memory, which the slave may have at an odd address\n'
+     'template <Core C, Size S> bool rrMisalignedData(u32 addr) { return misaligned<C, S>(addr) && !rr_moira_odd_allowed(reg.pc); }\n'),
+] + [
+    ('Components/CPU/Moira/MoiraDataflow_cpp.h',
+     f'    if (misaligned<C, S>(addr)) {{\n        throw AddressError(makeFrame<{frame}>(addr));\n    }}\n',
+     f'    if (rrMisalignedData<C, S>(addr)) {{   // Retro-Recomp modification (MIT, like this file)\n        throw AddressError(makeFrame<{frame}>(addr));\n    }}\n'
+     f'    if (misaligned<C, S>(addr)) {{         // the slave\'s: byte by byte\n        {access}\n    }}\n')
+    for frame, access in (
+        ('F', 'return S == Word ? read2x8<C, F>(addr & addrMask<C>()) : read4x8<C, F>(addr & addrMask<C>());'),
+        ('F|AE_WRITE', 'S == Word ? write2x8<C, F>(addr & addrMask<C>(), val) : write4x8<C, F>(addr & addrMask<C>(), val);\n        return;'))
+] + [
+    ('Components/CPU/Moira/MoiraExec_cpp.h', f'misaligned<C, S>({ea})) {{\n{after}', f'rrMisalignedData<C, S>({ea})) {{   // Retro-Recomp modification (MIT, like this file)\n{after}')
+    for ea, after in (
+        ('ea', '\n        if constexpr (S != Long) updateAn<Mode::PD, S>(dst);\n'),                                                    # MOVE to -(An)
+        ('ea2', '            throw AddressError(makeFrame<AE_WRITE|AE_DATA>(ea2));\n'),                                              # MOVE to (####).l
+        ('ea', '\n        setFC<M>();\n        if constexpr (M == Mode::IX || M == Mode::IXPC) {\n            throw AddressError(makeFrame<AE_DEC_PC|AE_SET_DF|AE_SET_RW>(ea));\n'),
+        ('ea', '\n                setFC<M>();\n                readBuffer = mask;\n                writeBuffer = u16(reg.r[i] & 0xFFFF);\n'),  # MOVEM to -(An)
+        ('ea', '\n                setFC<M>();\n                readBuffer = mask;\n                writeBuffer = S == Long ?'))
 ]
 
 # What a routine checks at each slot: the bits of BLTCON0 and BLTCON1 that make a shape, all but the two shift fields, which it reads live. amiga_codegen keys its shapes on these.

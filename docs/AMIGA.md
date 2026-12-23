@@ -394,8 +394,13 @@ validation routes are longer (9,000 frames at least; 12,000 for a game of severa
   with it, Larry 5 stays black. WHDLoad 20.1, measured by the maintainers on the real one, answers the
   same name and type. With both changes the interpreted machine runs
   Street Rod 2 to its driving-licence screen (4,000 frames of the main route, 3,372 pictures not black); not played to the end.
-- **Berlin 1948 is not the same cause.** Its slave (v17) gives ExpMem only the Kickstart's 256 KiB; on the interpreted machine it stays black
-  with the Kickstart idle from frame 169, with and without the two changes above. Not traced further.
+- **The slave's own data at an odd address (20 December 2026).** Berlin 1948 is not Street Rod 2's cause. Its slave (StingRay's v1.01, 2013)
+  has its `WHDLTAG` list right after the text « Out of memory! », whose length is odd, and reads two of its values with `TST.L` and one with
+  `MOVE.L`. A 68020 reads a long at an odd address; a 68000 stops in an address error, here in the `_bootdos` at frame 169, and the
+  Kickstart's exception handler then waits for ever on a black picture. A real 68000 does the same, and WHDLoad ends a program on an address
+  error, so no slave can count on one. The instructions of the slave's image now reach an odd address on the Amiga 500 too, byte by byte with the
+  bus cycles that takes (Moira's `read`, `write`, MOVE and MOVEM, and the translated forms: `rrMisalignedData`, `amiga_vamiga.py`;
+  `GENERATOR_REVISION` 5). The game, the Kickstart and any odd program counter or stack pointer keep the 68000's address error.
 - **The vertical display window at the end of a short frame (21 December 2026, GitHub pull request 24).** vAmiga closes the vertical
   window on its stop line or on line 312 (PAL) or 262 (NTSC), a long frame's last line; once an interlaced screen ends on a short frame,
   every frame is short, and a window whose stop line lies past it never closed. Alien Breed: Tower Assault's title (DIWSTOP `$3CD1`,
