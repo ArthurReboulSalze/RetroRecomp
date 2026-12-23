@@ -164,7 +164,8 @@ private:
 
     void transfer(int64_t now) {
         if (!s.running) return;
-        for (int count = WORDS_PER_LINE; count && s.words && s.drive.data_ready(); count--) {
+        // While the console speaks to the drive, the port carries commands and answers: the copy waits.
+        for (int count = WORDS_PER_LINE; count && s.words && s.drive.giving(); count--) {
             for (uint32_t half = 0; half < 2; half++) ram.write(ram.self, (s.address + half) & 0xFFFFFF, s.drive.read(now));
             s.address += 2;
             s.words--;

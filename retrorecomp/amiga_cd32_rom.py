@@ -33,8 +33,7 @@ NAMES = {'cd32': ('Amiga CD32', {KICKSTART: 'the Kickstart 3.1 (40.60)', EXTENDE
          'cdtv': ('Commodore CDTV', {KICKSTART: 'the Kickstart 1.3 (34.5)', EXTENDED: 'the extended ROM 1.0'})}
 
 
-def _known(system: str) -> tuple[int, dict[str, str]]:
-    return (CDTV_SIZE, CDTV_KNOWN) if system == 'cdtv' else (SIZE, KNOWN)
+IMAGES = {'cd32': (SIZE, KNOWN), 'cdtv': (CDTV_SIZE, CDTV_KNOWN)}      # the size of each of its two, and their digests
 
 
 class RomsMissing(ValueError):
@@ -54,7 +53,7 @@ class Roms:
 
 def images(data: bytes, key: bytes | None = None, system: str = 'cd32') -> dict[str, bytes]:
     """The console's images a file holds (`KICKSTART` or `EXTENDED` -> its plain bytes): both, one or none."""
-    data, (size, known) = bytes(data), _known(system)
+    data, (size, known) = bytes(data), IMAGES[system]
     if data.startswith(CLOANTO_TAG) and len(data) == 2 * size + len(CLOANTO_TAG):
         if not key:
             return {}
@@ -75,7 +74,7 @@ def images(data: bytes, key: bytes | None = None, system: str = 'cd32') -> dict[
 def find(paths, system: str = 'cd32') -> Roms:
     """The two ROMs among `paths` (files, or folders whose files are looked at, not their subfolders). Raises `RomsMissing`."""
     found: dict[str, bytes] = {}
-    size = _known(system)[0]
+    size = IMAGES[system][0]
     sizes = {count + tag for count in (size, 2 * size) for tag in (0, len(CLOANTO_TAG))}
     for path in map(Path, paths):
         try:

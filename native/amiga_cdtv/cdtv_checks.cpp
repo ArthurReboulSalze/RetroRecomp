@@ -127,6 +127,68 @@ static void drive() {
     check(b.answer(6).size() == 6 && !(b.status() & 0x10), "and cleared when asked for");
 }
 
+// Sectors 7 and 8 asked for, a transfer of the two armed to $1000, and the first of them under way.
+static void half_read(Bench &b) {
+    b.send({0x84, 0x02, 0x08, 0, 0, 0x0F, 0});
+    b.send({0x02, 0, 0, 7, 0, 2, 0});
+    b.transfer(0x1000, 2048);
+    b.lines_of_drive(false);
+    for (int64_t n = 0; n < 10 * SECTOR_LINES && b.ram[0x1000] != 7; n++) b.lines(1);
+}
+
+static void read_interrupted() {
+    Authored disc;
+    {   // The driver asks for the status in the middle of a copy: it is told, and the copy goes on where it was.
+        Bench b;
+        b.configure();
+        b.ports();
+        b.board->insert(&disc, 0);
+        half_read(b);
+        check(b.ram[0x1000] == 7 && b.ram[0x17FF] == 0, "the copy of a sector takes several lines");
+        check((b.status() & 0x71) == 0x61, "the status is told during a copy");
+        b.lines(3);
+        check(b.ram[0x17FF] == 0, "nothing is copied while the drive is spoken to");
+        b.lines_of_drive(false);
+        b.lines(5 * SECTOR_LINES);
+        bool whole = b.ram[0x2000] == 0;
+        for (int i = 0; i < 4096; i++) whole = whole && b.ram[(size_t)(0x1000 + i)] == 7 + i / 2048;
+        check(whole && (b.get(B + 0x41) & 0x10), "a command during a copy costs it no byte");
+    }
+    {   // Past the end of the disc: an error, no byte, no end of the transfer.
+        Bench b;
+        b.configure();
+        b.ports();
+        b.board->insert(&disc, 0);
+        for (const std::initializer_list<uint8_t> &read : {std::initializer_list<uint8_t>{0x02, 0, 1, 0xC2, 0, 2, 0}, {0x02, 0xFF, 0xFF, 0xFF, 0, 2, 0}}) {
+            b.send(read);
+            b.transfer(0x1000, 2048);
+            b.lines_of_drive(false);
+            b.lines(200 * SECTOR_LINES);
+            check((b.status() & 0x10) && !(b.get(B + 0x41) & 0x10) && !b.ram[0x1000], "a sector past the end of the disc is an error");
+            b.send({0x82, 0, 0, 0, 0, 0, 0});
+            check(b.answer(6).size() == 6, "which is told");
+        }
+    }
+    {   // The console restarts in the middle of a read: nothing more is copied, and the board is found and read again.
+        Bench b;
+        b.configure();
+        b.ports();
+        b.board->insert(&disc, 0);
+        half_read(b);
+        b.board->reset(b.now);
+        const std::vector<uint8_t> before = b.ram;
+        b.lines(5 * SECTOR_LINES);
+        check(b.ram == before && !b.board->irq(), "a restart ends the read");
+        check((b.get(0xE80000) & 0xF0) == 0xC0, "and the board is found again");
+        b.ram.assign(b.ram.size(), 0);
+        b.configure();
+        b.ports();
+        half_read(b);
+        b.lines(5 * SECTOR_LINES);
+        check(b.ram[0x1000] == 7 && b.ram[0x1FFF] == 8 && (b.get(B + 0x41) & 0x10), "and read as at the start");
+    }
+}
+
 static void loud(Bench &b, int level) {
     const int word = level << 4;
     for (int bit = 0; bit < 16; bit++) {
@@ -202,6 +264,7 @@ int main() {
     on_the_bus();
     battery();
     drive();
+    read_interrupted();
     sound();
     if (!failures) std::printf("passed\n");
     return failures != 0;

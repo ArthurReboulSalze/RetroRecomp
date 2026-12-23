@@ -1,12 +1,13 @@
 # MAME parts of the Commodore CDTV machine
 
 The Commodore CDTV machine of Retro-Recomp was written with the following files of
-[MAME](https://github.com/mamedev/mame), both under the BSD-3-Clause licence:
+[MAME](https://github.com/mamedev/mame) as they stood on its master branch on 22 December 2026 (commit `e26608f1`; the
+last change to either is of 30 September 2026), both under the BSD-3-Clause licence:
 
 | What | MAME file | Copyright holder |
 |---|---|---|
-| The CD drive: its commands, its answers and its status bits (`native/amiga_cdtv/cr511.cpp`, `cr511.h`) | `cr511b.cpp` | Dirk Best |
-| The 6525 port chip: its registers and the order of its interrupts (`native/amiga_cdtv/tpi6525.h`) | `6525tpi.cpp` | Peter Trauner |
+| The CD drive: its commands, its answers and its status bits (`native/amiga_cdtv/cr511.cpp`, `cr511.h`) | `src/devices/machine/cr511b.cpp` | Dirk Best |
+| The 6525 port chip: its registers and the order of its interrupts (`native/amiga_cdtv/tpi6525.h`) | `src/devices/machine/6525tpi.cpp` | Peter Trauner |
 
 MAME's CD controller of the CDTV (`dmac.cpp`) and its Amiga driver (`amiga.cpp`) are under the GPL: nothing here comes from them. The controller of
 `native/amiga_cdtv/cdtv_board.cpp` was written from what the machine's own ROM asks of it.

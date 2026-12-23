@@ -34,6 +34,7 @@ public:
     bool status_changed() const { return told; }
     bool answer_ready() const { return answering; }
     bool data_ready() const { return data_at < data_size; }
+    bool giving() const { return enabled && !commanding && data_ready(); }      /* the next byte read is the disc's, not an answer's */
     bool frame() { const bool one = ticked; ticked = false; return one; }    /* a sector went by since the last call (the subcode's sync) */
 
     void volume(int level) { loudness = level; }        /* the converter's attenuator, 0 to CdSound::FULL: the console's, not the drive's */

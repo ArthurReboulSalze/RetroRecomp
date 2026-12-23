@@ -333,7 +333,7 @@ def _checks() -> dict:
                         or size in (cdi_rom.CARTRIDGE_BYTES, 2 * cdi_rom.CARTRIDGE_BYTES), _cdi_cartridge),
         'megacd': Check(_sizes(megacd_bios.BIOS_BYTES), _megacd),
         'saturn': Check(_sizes(saturn_bios.BIOS_BYTES), _saturn),
-        'amiga_cd': Check(_sizes(*(size * count + tag for size in (amiga_cd32_rom.SIZE, amiga_cd32_rom.CDTV_SIZE) for count in (1, 2)
+        'amiga_cd': Check(_sizes(*(size * count + tag for size, _ in amiga_cd32_rom.IMAGES.values() for count in (1, 2)
                                    for tag in (0, len(amiga_kickstart.CLOANTO_TAG)))), _amiga_cd),
         'kickstart': Check(_sizes(*amiga_kickstart.CANDIDATE_SIZES), _kickstart),
         'tos': Check(_sizes(atarist_tos.TOS_SIZE), _tos),

@@ -15,8 +15,9 @@ from unittest import mock
 
 from retrorecomp import amiga_cd32, amiga_cd32_disc, amiga_cd32_rom, psx_disc
 from retrorecomp.core import ConversionError
-from retrorecomp.systems import UnsupportedConsoleError, profile_for_path
+from retrorecomp.systems import ConsoleMismatchError, UnsupportedConsoleError, profile_for_path
 from retrorecomp.systems.amiga_cd32 import AMIGA_CD32
+from retrorecomp.systems.amiga_cdtv import AMIGA_CDTV
 from retrorecomp.systems.registry import in_development
 
 SECTOR, FRAME = 2352, 2448
@@ -182,11 +183,22 @@ class RecognitionTests(DiscCase):
     def test_a_cdtv_title_is_told_by_the_file_at_its_root(self):
         path = self.iso('cdtv', root=(b'C', b'CDTV.TM;1', b'S'))
         self.assertIsNone(amiga_cd32.recognise(path))
-        self.assertIs(amiga_cd32.recognise(path, chosen=True), True)            # a CD32 plays it too, when the player asks
+        self.assertIs(amiga_cd32.recognise(path, selected='cd32'), True)            # a CD32 plays it too, when the player asks
         self.assertIs(amiga_cd32.recognise(path, 'cdtv'), True)
         game = amiga_cd32.read_input(path, 'cdtv').metadata()
         self.assertEqual((game['system'], game['made_for'], game['trademark']), ('cdtv', 'cdtv', 'cd32'))
-        self.assertIsNone(amiga_cd32.recognise(self.iso(), 'cdtv', chosen=True))        # a CDTV cannot run a CD32 game
+        self.assertIsNone(amiga_cd32.recognise(self.iso(), 'cdtv', 'cdtv'))        # a CDTV cannot run a CD32 game
+
+    def test_a_cdtv_title_without_the_file_goes_to_the_cdtv_a_player_chose(self):
+        # One of 26 CDTV titles seen has no CDTV.TM. Its older trademark file is a CD32 game's too (Cannon Fodder): only the player can tell.
+        path = self.iso('doubt', notice=NOTICE.replace(b'1993', b'1990'))
+        self.assertIs(profile_for_path(path), AMIGA_CD32)
+        self.assertIs(profile_for_path(path, 'cdtv'), AMIGA_CDTV)
+        self.assertIs(profile_for_path(path, 'cd32'), AMIGA_CD32)
+        with self.assertRaisesRegex(ConsoleMismatchError, 'Detected Amiga CD32'):
+            profile_for_path(self.iso('new'), 'cdtv')                   # the 1993 file is the CD32's own
+        cdtv = self.iso('cdtv', root=(b'CDTV.TM;1',))
+        self.assertEqual([profile_for_path(cdtv, system) for system in (None, 'cdtv', 'cd32')], [AMIGA_CDTV, AMIGA_CDTV, AMIGA_CD32])
 
     def test_the_other_name_of_the_system_needs_the_trademark_file(self):
         # The Case of the Cautious Condor and Mud Puddle, CDTV titles.
@@ -217,7 +229,7 @@ class ProfileTests(DiscCase):
         place = self.folder / 'roms'
         place.mkdir()
         (place / 'one.rom').write_bytes(b'k' * amiga_cd32_rom.SIZE + b'e' * amiga_cd32_rom.SIZE)
-        with mock.patch.object(amiga_cd32_rom, 'KNOWN', roms), mock.patch.object(amiga_cd32_rom.amiga_kickstart, 'normalise', lambda data, key: (data, None)):
+        with mock.patch.dict(amiga_cd32_rom.KNOWN, roms, clear=True), mock.patch.object(amiga_cd32_rom.amiga_kickstart, 'normalise', lambda data, key: (data, None)):
             found = amiga_cd32_rom.machine_identity(place, 'cd32')
             self.assertEqual({(system, role) for system, role, _ in amiga_cd32_rom.identify((place / 'one.rom').read_bytes())}, {('cd32', 'kickstart'), ('cd32', 'extended')})
         settings = {'cd32_roms': str(place)}

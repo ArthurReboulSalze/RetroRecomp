@@ -1029,8 +1029,8 @@ class StateConfigTests(TempFiles):
         released = {'console16_state.py': {1, 2}, 'neogeo_build.py': {3}, 'cps1_build.py': {4}, 'pce_build.py': {5}, 'psx_build.py': {6}}
         self.assertEqual({name: numbers.get(name) for name in released}, released)
         # The machines in development: 7 to 12 are the arcade boards' (11 the X Board, 12 the System 24), 13 the CD-i, 14 the Mega-CD, 15 the Y Board, 16 the GX400, 17 the 32X, 18 the
-        # Mitchell board's, 19 the Amiga CD32.
-        self.assertEqual(sorted(counted), list(range(1, 20)), 'one number per machine, none used twice')
+        # Mitchell board's, 19 the Amiga CD32, 20 the Commodore CDTV.
+        self.assertEqual(sorted(counted), list(range(1, 21)), 'one number per machine, none used twice')
 
 
 class GameCmakeTests(TempFiles):

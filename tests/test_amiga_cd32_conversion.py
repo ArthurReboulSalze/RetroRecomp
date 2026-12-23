@@ -38,9 +38,9 @@ class RouteTests(unittest.TestCase):
 
     def test_a_cdtvs_script_holds_the_joystick_the_mouse_and_the_remote_controls_keys(self):
         rows = [(5, conversion.RED | conversion.LEFT | conversion.DOWN), (9, conversion.PLAY), (12, conversion.BLUE), (20, 0)]
-        self.assertEqual(conversion.script_text(rows, 'cdtv'), '5 22 0 -3 3 1 -1\n9 0 0 0 0 0 67\n12 32 0 0 0 2 -1\n20 0 0 0 0 0 -1\n')
-        self.assertEqual(conversion.script_text(rows, 'cdtv', mouse=False), '5 22 0 0 0 0 -1\n9 0 0 0 0 0 67\n12 32 0 0 0 0 -1\n20 0 0 0 0 0 -1\n')
-        self.assertEqual([name for name, _, _ in conversion.routes(IDENTITY, frames=3000, level='standard', system='cdtv')], ['play', 'attract', 'joystick'])
+        self.assertEqual(conversion.script_text(rows, True), '5 22 0 -3 3 1 -1\n9 0 0 0 0 0 67\n12 32 0 0 0 2 -1\n20 0 0 0 0 0 -1\n')
+        self.assertEqual(conversion.script_text(rows, True, mouse=False), '5 22 0 0 0 0 -1\n9 0 0 0 0 0 67\n12 32 0 0 0 0 -1\n20 0 0 0 0 0 -1\n')
+        self.assertEqual([name for name, _, _ in conversion.routes(IDENTITY, frames=3000, level='standard', remote=True)], ['play', 'attract', 'joystick'])
 
 
 class RunTests(unittest.TestCase):

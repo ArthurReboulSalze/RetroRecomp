@@ -844,6 +844,7 @@
   },
   "runtime:cdtv": {
     "2 players: game menu | pad 2: mouse port": "2 giocatori: menu del gioco | pad 2: porta mouse",
+    "Acts as": "Funziona come",
     "Auto (last used)": "Auto (ultimo usato)",
     "Mouse port": "Porta del mouse",
     "Mouse port: mouse": "Porta del mouse: mouse",
@@ -2455,7 +2456,7 @@
     "scan_note_c64": "Consigliato: Standard. I livelli più lunghi controllano solo di più, con percorsi più lunghi.",
     "scan_note_cd32": "Consigliato: Standard: un percorso con il controller, poi il disco senza toccare nulla, ognuno confrontato con una nuova esecuzione interpretata. I livelli superiori aggiungono percorsi lunghi.",
     "scan_note_cdi": "Consigliato: Standard: il disco avviato senza toccare nulla, poi un percorso col puntatore, ognuno confrontato con una nuova esecuzione interpretata. I livelli superiori aggiungono percorsi lunghi.",
-    "scan_note_cdtv": "Consigliato: Standard: un percorso con il controller, poi il disco senza toccare nulla, ognuno confrontato con una nuova esecuzione interpretata. I livelli superiori aggiungono percorsi lunghi.",
+    "scan_note_cdtv": "Consigliato: Standard: un percorso con joystick e mouse, un altro con il solo joystick, poi il disco senza toccare nulla, ognuno confrontato con una nuova esecuzione interpretata. I livelli superiori aggiungono percorsi lunghi.",
     "scan_note_coleco": "Consigliato: Standard: la demo più un percorso di gioco, ciascuno confrontato con un’esecuzione interpretata nuova. Il codice che i percorsi non raggiungono resta interpretato e contato.",
     "scan_note_cpc": "Consigliato: Standard. I livelli di scansione non sono ancora regolati per l’Amstrad CPC; il codice che i percorsi non raggiungono resta interpretato e contato.",
     "scan_note_cps1": "Consigliato: Standard: la modalità demo più un percorso di gioco con credito (Final Fight: circa un minuto e mezzo). Rapido mantiene solo il percorso di gioco; Esteso aggiunge un percorso pseudo-casuale di 18.000 fotogrammi, Approfondito due.",

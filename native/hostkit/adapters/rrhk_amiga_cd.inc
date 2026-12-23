@@ -10,7 +10,7 @@
  *   CD_INI_SECTION, CD_CONSOLE_NAME, CD_FOLDER ("cd32": its games' folders in datas/games)
  *   CD_WORDS, CD_WORD_COUNT: its own game-menu words
  *   cd_actions[ACTIONS]; cd_joy[ACTIONS], the joystick bits of each action (RR_AMIGA_JOY_*, 0: none)
- *   CD_START_KEY, the raw key Start presses (0: none, a button of the pad) */
+ *   CD_START_KEY, the raw key Start presses (0: none, a button of the pad), and CD_START_NAME, how it is drawn */
 #include <math.h>
 #include <stdio.h>
 #include "console16_state.h"
@@ -126,7 +126,8 @@ static bool cd_run_frame(uint16_t p1, uint16_t p2) {
             const uint8_t raw = rrc_guest_key(k, mod) ? rrhk_amiga_raw_key((SDL_Scancode)k) : 0xFF;
             if (raw < 128) held[raw] = 1;
         }
-        if (CD_START_KEY && !guest_keyboard && player_start() > 0) held[CD_START_KEY] = 1;
+        /* The PC's own Return, which is Start's key too, is the Amiga's Return and no second key. */
+        if (CD_START_KEY && !guest_keyboard && !held[0x44] && player_start() > 0) held[CD_START_KEY] = 1;
     }
     rr_cd32_mouse(dx, dy, buttons);
     /* Every key on every frame: a key already as it is asked costs nothing, and a loaded quick state may hold another. */
@@ -139,7 +140,7 @@ static bool cd_run_frame(uint16_t p1, uint16_t p2) {
     return going;
 }
 
-static const char *cd_pad_default(int player, int action) { return CD_START_KEY && action == START ? "RETURN" : x_pad_mouse_label(player, action); }
+static const char *cd_pad_default(int player, int action) { return CD_START_KEY && action == START ? CD_START_NAME : x_pad_mouse_label(player, action); }
 static int cd_players(void) { return 2; }
 static void cd_reset(void) { rr_cd32_restart(); rrhk_autofire_reset(); }
 static void cd_pause(bool paused) { (void)paused; }

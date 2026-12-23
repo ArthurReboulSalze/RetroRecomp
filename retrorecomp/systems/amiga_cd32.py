@@ -79,7 +79,7 @@ class AmigaCd32Profile(SystemProfile):
         if suffix not in self.extensions + self.claimed_by_content or selected_system != self.id and not self.available():
             return None
         from ..amiga_cd32 import recognise
-        verdict = recognise(path, chosen=selected_system == self.id)
+        verdict = recognise(path, self.id, selected_system)
         if verdict is None:
             return None
         if isinstance(verdict, str):

@@ -61,10 +61,10 @@ def play_rows(frames: int, seed: int) -> list[tuple[int, int]]:
     return rows
 
 
-def script_text(rows, system: str = 'cd32', *, mouse: bool = True) -> str:
-    """'frame pad second' lines (native/amiga_cd32/cd32_game.cpp), followed for a CDTV by 'dx dy buttons key': some of its titles listen to the joystick, others to
+def script_text(rows, remote: bool = False, *, mouse: bool = True) -> str:
+    """'frame pad second' lines (native/amiga_cd32/cd32_game.cpp), followed for a console with a remote control (the CDTV) by 'dx dy buttons key': some of its titles listen to the joystick, others to
     the mouse, and its remote control is either, as its player sets it. The walk holds both, or the joystick alone without `mouse`; its other buttons are keys of the remote control."""
-    if system == 'cd32':
+    if not remote:
         return ''.join(f'{frame} {pad} 0\n' for frame, pad in rows)
     lines = []
     for frame, pad in rows:
@@ -75,17 +75,17 @@ def script_text(rows, system: str = 'cd32', *, mouse: bool = True) -> str:
     return ''.join(lines)
 
 
-def routes(identity: str, *, frames: int, level: str, system: str = 'cd32') -> list[tuple[str, int, str]]:
-    """(name, frames, script): `play`; but at the quick level, `attract` (nothing touched) and, for a CDTV, `joystick` (`play` without the mouse: Tie Break
+def routes(identity: str, *, frames: int, level: str, remote: bool = False) -> list[tuple[str, int, str]]:
+    """(name, frames, script): `play`; but at the quick level, `attract` (nothing touched) and, with a remote control (the CDTV), `joystick` (`play` without the mouse: Tie Break
     stays on a black screen when the mouse clicks while it starts); then the long routes of the extended and thorough levels."""
     seed, play = int(identity[:8], 16), max(frames, PLAY_FRAMES)
-    rows = [('play', play, script_text(play_rows(play, seed), system))]
+    rows = [('play', play, script_text(play_rows(play, seed), remote))]
     if level != 'quick':
         rows.append(('attract', frames, ''))
-        if system == 'cdtv':
-            rows.append(('joystick', play, script_text(play_rows(play, seed), system, mouse=False)))
+        if remote:
+            rows.append(('joystick', play, script_text(play_rows(play, seed), remote, mouse=False)))
     for index in range(LONG_ROUTES[level]):
-        rows.append((f'long-{index + 1}', LONG_FRAMES, script_text(play_rows(LONG_FRAMES, seed + 7919 * (index + 1)), system)))
+        rows.append((f'long-{index + 1}', LONG_FRAMES, script_text(play_rows(LONG_FRAMES, seed + 7919 * (index + 1)), remote)))
     return rows
 
 
@@ -294,7 +294,7 @@ def convert(path, *, system='cd32', title=None, output=None, cover=None, use_cov
     output = Path(output or games_directory(system_id=system) / 'datas/reports' / item.sha256).resolve()
     output.mkdir(parents=True, exist_ok=True)
     feedback = ingest(system, item.sha256, output, emit=emit)
-    plan = routes(item.sha256, frames=max(1500, min(int(frames or 3000), 20000)), level=level, system=system)
+    plan = routes(item.sha256, frames=max(1500, min(int(frames or 3000), 20000)), level=level, remote=console.remote)
     play_frames = plan[0][1]
     base = ROOT / '.build' / system
     work, timings, suffix = base / item.sha256[:12], {}, '.exe' if os.name == 'nt' else ''
@@ -420,7 +420,7 @@ def convert(path, *, system='cd32', title=None, output=None, cover=None, use_cov
               **prepared, 'executable': executable_name(title), 'build_executable': str(game), 'toolchain': toolchain_description(), 'build_directory': str(work),
               **delivered.report_fields(), 'scan_level': level, 'conversion_phases_seconds': timings,
               'conversion_wall_seconds': round(time.perf_counter() - started, 3),
-              'qualification_scope': {'controls': 'bounded scripts: ' + ('the first pad' if system == 'cd32' else 'the joystick with and without the mouse, three keys of the remote control'), 'universal_zero_fallback_claim': False}}
+              'qualification_scope': {'controls': 'bounded scripts: ' + ('the joystick with and without the mouse, three keys of the remote control' if console.remote else 'the first pad'), 'universal_zero_fallback_claim': False}}
     write_report(output / 'conversion-report.json', report)
     emit(f'{console.name}: {title} ready ({"no interpreter on the routes played" if native_coverage else "interpreter fallback reported"}).')
     return game

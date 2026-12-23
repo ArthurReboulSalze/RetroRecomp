@@ -1,7 +1,8 @@
 # Commodore CDTV
 
-Experimental (`cdtv`, from 23 December 2026): the window and the command line convert the discs, with **the player's own two ROMs** chosen in Options (a folder that
-holds them, or one file with both; `--cdtv-roms`). They are never supplied.
+Experimental (`cdtv`, new in 1.15.7, by sanviler): the window and the command line convert the discs, with **the player's own two ROMs** chosen in Options (a folder that
+holds them, one file with both, or either file with the other beside it; `--cdtv-roms`). They are never supplied. Nothing was compared with a real
+console: no time of its CD drive is known, and those are the first to check.
 
 ## 1. The discs
 
@@ -9,8 +10,9 @@ The containers are the Amiga CD32's, read by the same code ([AMIGA_CD32.md](AMIG
 
 **What makes a disc a CDTV's.** It passes the three tests of a CD32's disc, and a file named `CDTV.TM` is in its root directory. A volume
 whose system is `COMMODORE_AMIGA` (The Case of the Cautious Condor, Mud Puddle) is taken too when it has the trademark file. A CDTV title is no
-longer taken for a CD32's by itself; the player who chooses the CD32 for it gets it there, since the console plays many of them. A CD32
-disc is never a CDTV's: the machine cannot run it.
+longer taken for a CD32's by itself; the player who chooses the CD32 for it gets it there, since the console plays many of them. A title without that
+file (one of 26 seen) goes to the CD32, and to the CDTV when the player chooses it. A disc with the CD32's own trademark file, of 1993, is never a
+CDTV's: the machine cannot run it.
 
 ## 2. The machine
 
@@ -18,7 +20,7 @@ disc is never a CDTV's: the machine cannot run it.
 
 - **vAmiga's Amiga 500** with 1 MiB of chip RAM and an ECS Agnus, no floppy drive, no clock, the extended ROM at `$F00000`.
 - **The controller** (`cdtv_board.cpp`): the autoconfiguration board, the transfer of sectors into memory, its interrupts, the volume of the
-  CD, the 2 KiB of battery memory at `$DC8000`. Written from what the machine's own `cdtv.device` does with it.
+  CD, the 2 KiB of battery memory at `$DC8000`. A copy waits while the console speaks to the drive, and loses no byte. Written from what the machine's own `cdtv.device` does with it.
 - **The drive** (`cr511.h`, `cr511.cpp`) and **the port chip** (`tpi6525.h`): MAME's, rewritten ([notice](../licenses/mame-cdtv.md)).
 - **The player's two ROMs**, Kickstart 1.3 (34.5) and extended ROM 1.0, 256 KiB each: told by their SHA-1, never supplied. The extended ROMs
   2.x are not taken: none was tried.
@@ -54,13 +56,14 @@ control: Enter, 1 and Play. Every check of a CD32's conversion runs, on the CDTV
 conversion of an authored program, without a ROM, is `python -B tools/amiga_cd32_selftest.py --machine cdtv`.
 
 **The game** (`hostkit/adapters/rrhk_cdtv.c`, with `rrhk_amiga_cd.inc`, which the CD32 shares) is played as on the Amiga 500: the joystick
-(arrows, S button A, D button B), Enter as Return, the whole keyboard, and the PC's mouse, taken by a click and freed by the middle button or Ctrl+Alt+M. F1 to F10 are the
+(arrows, S button A, D button B), the pad's Start as the remote control's Enter, the whole keyboard (Enter is the Amiga's Return), and the PC's mouse, taken by a click and freed by the middle button or Ctrl+Alt+M. F1 to F10 are the
 game's and Retro-Recomp's keys are under Ctrl (Ctrl+F1 help, Ctrl+F2 menu, Ctrl+F8 and Ctrl+F9 the quick states); Ctrl+Alt+K gives every key to the game
-([CONTROLS.md](CONTROLS.md#computer-function-keys-the-computers)). The remote control is not offered: its keypad digits and its Enter are those of the PC's keypad, and its Escape is
+([CONTROLS.md](CONTROLS.md#computer-function-keys-the-computers)). **A game made for the mouse** is played with the pad
+too: **Acts as**, at the top of player 1's gamepad page, makes it the mouse. The rest of the remote control is not offered: its keypad digits and its Enter are those of the PC's keypad, and its Escape is
 the Escape key after Ctrl+Alt+K; Play, Stop, Forward and Reverse have no key. Player 2's pad is a joystick in the mouse's port.
 
-**Converted on 23 December 2026**, on Windows, 4 to 6 minutes each: Turrican, Tie Break, Defender of the Crown, Lemmings, SimCity, Battlestorm, The Town
-With No Name and Trivial Pursuit (two discs, two games). Every check passed and no instruction was interpreted on the three routes. Their pictures show play in Turrican, SimCity,
+**Converted by its author on 23 December 2026**, on Windows, 4 to 6 minutes each: Turrican, Tie Break, Defender of the Crown, Lemmings, SimCity, Battlestorm, The Town
+With No Name and Trivial Pursuit (two discs, two games). Start sent Return then; it sends the remote's Enter since, tried on no disc yet. Every check passed and no instruction was interpreted on the three routes. Their pictures show play in Turrican, SimCity,
 Battlestorm and, with clicks chosen by hand, the first level of Lemmings, which listens to the mouse only; longer runs of it still interpret some code.
 
 **Known:** Tie Break stays on a black screen when the mouse is clicked several times while it starts, native or interpreted; with the joystick alone it reaches its tournament

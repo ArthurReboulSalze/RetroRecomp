@@ -14,9 +14,9 @@ from . import amiga_cd32_disc
 from .core import ConversionError
 
 
-def recognise(path: Path, system: str = 'cd32', chosen: bool = False):
-    """None: not a disc of this machine (left to the others). True: one. A string: a Commodore disc that is not taken (why). `chosen`: the player
-    named the machine; a CD32 also plays CDTV titles, so it then takes them. The CDTV never takes a CD32 game."""
+def recognise(path: Path, system: str = 'cd32', selected: str | None = None):
+    """None: not a disc of this machine (left to the others). True: one. A string: a Commodore disc that is not taken (why). `selected`: the
+    machine the player chose, or None (amiga_cd32_disc.goes_to)."""
     path = Path(path)
     if path.suffix.lower() not in amiga_cd32_disc.EXTENSIONS:
         return None
@@ -26,7 +26,7 @@ def recognise(path: Path, system: str = 'cd32', chosen: bool = False):
         return None
     try:
         label = amiga_cd32_disc.label(disc)
-        if label is None or amiga_cd32_disc.console(disc, label) != system and not (chosen and system == 'cd32'):
+        if label is None or amiga_cd32_disc.goes_to(disc, label, selected) != system:
             return None
         reason = amiga_cd32_disc.refusal(disc)
         return True if reason is None else f'{path.name}: {reason}.'

@@ -844,6 +844,7 @@
   },
   "runtime:cdtv": {
     "2 players: game menu | pad 2: mouse port": "2 Spieler: Spielmenü | Pad 2: Mausport",
+    "Acts as": "Dient als",
     "Auto (last used)": "Auto (zuletzt benutzt)",
     "Mouse port": "Mausport",
     "Mouse port: mouse": "Mausport: Maus",
@@ -2455,7 +2456,7 @@
     "scan_note_c64": "Empfohlen: Standard. Längere Stufen prüfen nur mehr, mit längeren Abläufen.",
     "scan_note_cd32": "Empfohlen: Standard: eine Route mit dem Controller, dann die Disc ohne Eingabe, jede mit einem frischen interpretierten Lauf verglichen. Höhere Stufen fügen lange Routen hinzu.",
     "scan_note_cdi": "Empfohlen: Standard: die Disc ohne Eingabe gestartet, dann eine Zeigerroute, jede mit einem frischen interpretierten Lauf verglichen. Höhere Stufen fügen lange Routen hinzu.",
-    "scan_note_cdtv": "Empfohlen: Standard: eine Route mit dem Controller, dann die Disc ohne Eingabe, jede mit einem frischen interpretierten Lauf verglichen. Höhere Stufen fügen lange Routen hinzu.",
+    "scan_note_cdtv": "Empfohlen: Standard: eine Route mit Joystick und Maus, eine mit dem Joystick allein, dann die Disc ohne Eingabe, jede mit einem frischen interpretierten Lauf verglichen. Höhere Stufen fügen lange Routen hinzu.",
     "scan_note_coleco": "Empfohlen: Standard: die Demo plus eine Spielroute, jede mit einem frischen interpretierten Lauf verglichen. Code, den die Routen nicht erreichen, bleibt interpretiert und wird gezählt.",
     "scan_note_cpc": "Empfohlen: Standard. Die Scan-Stufen sind für den Amstrad CPC noch nicht abgestimmt; Code, den die Routen nicht erreichen, bleibt interpretiert und wird gezählt.",
     "scan_note_cps1": "Empfohlen: Standard: der Demomodus plus eine Spielroute mit Kredit (Final Fight: etwa anderthalb Minuten). Schnell behält nur die Spielroute; Erweitert fügt eine pseudozufällige Route mit 18.000 Bildern hinzu, Gründlich zwei.",

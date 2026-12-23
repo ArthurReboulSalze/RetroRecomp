@@ -166,6 +166,14 @@ def console(disc: psx_disc.Disc, found: Cd32Label) -> str:
     return 'cdtv' if CDTV_FILE in root_names(disc, found) else 'cd32'
 
 
+def goes_to(disc: psx_disc.Disc, found: Cd32Label, selected: str | None = None) -> str:
+    """The console that takes the disc: the one it was made for, or the one the player chose when that may be. A CD32 plays CDTV titles. A disc without
+    `CDTV.TM` may still be a CDTV title (one of 26 seen), but not when it holds the CD32's own trademark file, of 1993."""
+    if selected == 'cd32' or selected == 'cdtv' and trademark(disc, found) == MARK_CDTV:
+        return selected
+    return console(disc, found)
+
+
 def trademark(disc: psx_disc.Disc, found: Cd32Label) -> str | None:
     """MARK_CD32 or MARK_CDTV, by the trademark file the label names; None without one of Commodore's."""
     if not found.trademark_sector or found.trademark_size > TRADEMARK_MOST:

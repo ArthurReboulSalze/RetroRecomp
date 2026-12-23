@@ -1,7 +1,7 @@
 /* Commodore CDTV adapter: the machine contract of the host kit over the CDTV game (native/amiga_cd32/cd32_game.cpp, built with the board of
  * native/amiga_cdtv). What it shares with the CD32 is in rrhk_amiga_cd.inc. The CDTV is played as the Amiga 500 it is built on: the same
- * controls, the joystick of port 2, the mouse or a second joystick in port 1, the keyboard. The console's remote control is not offered (Lorenzo,
- * 23 December 2026: the games only); the machine still takes its keys (cd32_machine.h). Sound: 48 kHz stereo, already mixed with the
+ * controls, the joystick of port 2, the mouse or a second joystick in port 1, the keyboard. Of the console's remote control only Enter is on the pad
+ * (Start): the games need no more, and the keypad has its digits; the machine takes its other keys too (cd32_machine.h). Sound: 48 kHz stereo, already mixed with the
  * disc's. Original Retro-Recomp code, MIT. */
 #ifndef SDL_MAIN_HANDLED
 #define SDL_MAIN_HANDLED
@@ -36,7 +36,8 @@ static const RrhkAction cd_actions[ACTIONS] = {
 static const uint16_t cd_joy[ACTIONS] = {
     [UP] = RR_AMIGA_JOY_UP, [DOWN] = RR_AMIGA_JOY_DOWN, [LEFT] = RR_AMIGA_JOY_LEFT, [RIGHT] = RR_AMIGA_JOY_RIGHT,
     [FIRE] = RR_AMIGA_JOY_FIRE, [FIRE2] = RR_AMIGA_JOY_FIRE2};
-#define CD_START_KEY 0x44       /* Start is the keyboard's Return */
+#define CD_START_KEY 0x43       /* Start is the remote control's Enter, which is the keypad's: a CDTV title knows it, as sold it had no keyboard */
+#define CD_START_NAME "KEYPAD ENTER"
 
 #define CD_INI_SECTION L"AmigaCDTV"
 #define CD_CONSOLE_NAME "Commodore CDTV"

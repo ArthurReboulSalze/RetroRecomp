@@ -60,8 +60,8 @@ SUFFIXES = {'sms': '.sms', 'gg': '.gg', 'gb': '.gb', 'gbc': '.gbc', 'nes': '.nes
             'cpc': '.dsk', 's32x': '.32x'}
 # Machines whose original is one or several files, each with its own reader below.
 ROMSETS = tuple(romset_from_export.UNDO)
-FILE_SETS = ('psx', 'atarist', 'amiga', 'a1200', 'pcecd', 'cdi', 'megacd', 'cd32', 'x68', 'c64', 'scummvm', 'ng', 'zxs', *ROMSETS)
-PACKED_DISCS = ('cdi', 'megacd', 'cd32')     # one disc in the converter's common pack (disc_pack), after the program
+FILE_SETS = ('psx', 'atarist', 'amiga', 'a1200', 'pcecd', 'cdi', 'megacd', 'cd32', 'cdtv', 'x68', 'c64', 'scummvm', 'ng', 'zxs', *ROMSETS)
+PACKED_DISCS = ('cdi', 'megacd', 'cd32', 'cdtv')     # one disc in the converter's common pack (disc_pack), after the program
 MAX_EXECUTABLE = 1 << 30
 MAX_DISC_EXECUTABLE = 4 << 30        # up to a multi-disc PlayStation game
 PACKED_MARK = b'UPX!'                # what UPX writes in every program it packs, first in its header (its first 512 bytes in our Windows exports)
@@ -1075,7 +1075,7 @@ def _start_file(report: dict, target: Path) -> None:
 
 
 READERS = {'psx': _psx_files, 'atarist': _st_files, 'amiga': _amiga_files, 'a1200': _amiga_files, 'pcecd': _pcecd_files,
-           'cdi': _cdi_files, 'megacd': _megacd_files, 'cd32': _amiga_cd_files, 'x68': _x68_files, 'c64': _c64_files, 'scummvm': _scummvm_files, 'ng': _neogeo_files,
+           'cdi': _cdi_files, 'megacd': _megacd_files, 'cd32': _amiga_cd_files, 'cdtv': _amiga_cd_files, 'x68': _x68_files, 'c64': _c64_files, 'scummvm': _scummvm_files, 'ng': _neogeo_files,
            'zxs': _zxs_files, **dict.fromkeys(ROMSETS, _romset_files)}
 
 

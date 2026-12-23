@@ -18,7 +18,9 @@ BUILD_TIMEOUT = 2 * 3600
 SOURCE = ASSETS / 'native/amiga_cd32'
 # What the layout and the meaning of a quick state depend on, beside the Core.
 STATE_SOURCES = ('cd_board.h', 'cd32_disc.cpp', 'cd32_disc.h', 'cd32_game.cpp', 'cd32_machine.cpp', 'cd32_machine.h', 'cd32_sound.cpp', 'cd32_sound.h', 'cd32_view.h')
-# Whose Akiko and drive ours are rewritten from (licenses/copperscreen.md): read, never fetched nor built.
+# What the two consoles' chips are rewritten from, read and never fetched nor built: CopperScreen's Akiko and drive (licenses/copperscreen.md), MAME's CR-511-B
+# and 6525, its master when the CDTV was written (licenses/mame-cdtv.md).
+MAME_REVISION = 'e26608f19f9c8bf268453f40ec58982c82cb5cdc'
 COPPERSCREEN_REV = '6387b164f97dc8935fe48cf42c1f1b57ec64cc8b'
 KICKSTART, EXTENDED, NOTICES, IDENTITY = 103, 104, 203, 205
 
@@ -29,11 +31,12 @@ class Console:
     system: str
     name: str
     cpu: str                        # as amiga_machine/moira_map.cpp names it, whose own is the 68000
-    state_system: int               # the quick-state header's machine number (1 to 18: the other machines on console16_state.c)
+    state_system: int               # the quick-state header's machine number (1 to 18: the other machines on console16_state.c; tests/test_pc_engine.py)
     saves_bytes: int
     saves_magic: bytes
     machine: str                    # in the report
     reference: str
+    remote: bool = False            # no pad of its own: its routes hold the joystick, the mouse and the keys of its remote control
 
     @property
     def profile(self):
@@ -49,9 +52,9 @@ CONSOLES = {console.system: console for console in (
     Console('cd32', 'Amiga CD32', '68ec020', 19, 1024, b'RRCD32S1',
             'Amiga CD32 (68EC020, AGA, 2 MiB of chip RAM, Akiko, CD drive)',
             'vAmiga Core (MPL-2.0) at its pinned revision, adapted at build time, with our own Akiko and drive'),
-    Console('cdtv', 'Commodore CDTV', '68000', 19, 2048, b'RRCDTVS1',
+    Console('cdtv', 'Commodore CDTV', '68000', 20, 2048, b'RRCDTVS1',
             'Commodore CDTV (68000, ECS Agnus and OCS Denise, 1 MiB of chip RAM, DMA controller, 6525, CR-511 drive)',
-            'vAmiga Core (MPL-2.0) at its pinned revision, adapted at build time, with our own board and drive (licenses/mame-cdtv.md)'))}
+            'vAmiga Core (MPL-2.0) at its pinned revision, adapted at build time, with our own board and drive (licenses/mame-cdtv.md)', remote=True))}
 
 
 def converter_available(console: Console) -> bool:

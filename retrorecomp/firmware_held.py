@@ -96,7 +96,7 @@ def _amiga_cd(system: str):
 
 ZONED = {'megacd_bios': _megacd, 'psx_bios': _psx}       # said even when nothing is set
 SINGLE = {'gba_bios': _gba, 'atarist_tos': _tos, 'pcecd_system_card': _pcecd, 'cdi_player_rom': _cdi, 'cdi_cartridge_rom': _cdi_cartridge,
-          'saturn_bios': _saturn, 'cd32_roms': _amiga_cd('cd32')}
+          'saturn_bios': _saturn, 'cd32_roms': _amiga_cd('cd32'), 'cdtv_roms': _amiga_cd('cdtv')}
 
 
 def _by_content(option: str, path: Path, tr) -> str:

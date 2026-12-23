@@ -33,7 +33,7 @@ class AmigaCdtvProfile(SystemProfile):
     notice_files = ('licenses/vamiga.md', 'licenses/mame-cdtv.md', 'licenses/copperscreen.md', 'licenses/disc-decoders.md')      # the machine, its drive (and its head's times) and the disc's decoders
     # The Amiga's groups: the native code is written by its generator (retrorecomp/amiga_codegen.py).
     stamp_groups = ('disc_pack', 'm68k_observed', 'hostkit_computer', 'conversion_gates', 'm68k_media_knowledge', 'path_records',
-                    'megadrive_codegen', 'neogeo_codegen', 'm68000_state_rules')
+                    'neogeo_codegen', 'm68000_state_rules')
     # The board beside the Amiga, for a build and a quick state (retrorecomp/amiga_cd32_build.py).
     board_sources = ('native/amiga_cdtv/cdtv_board.cpp', 'native/amiga_cdtv/cr511.cpp', 'native/amiga_cdtv/cr511.h', 'native/amiga_cdtv/tpi6525.h')
     host_adapter = 'adapters/rrhk_cdtv.c'
@@ -47,7 +47,7 @@ class AmigaCdtvProfile(SystemProfile):
     firmware = ('roms',)
     # The player's two ROMs: the folder that holds them, or one file with both.
     option_keys = (OptionKey('cdtv_roms', kind='path', label='cdtv_roms'),)
-    # The quick state is the 16-bit family's file (console16_state.c), machine number 19, the payload the whole machine (cd32_machine.cpp).
+    # The quick state is the 16-bit family's file (console16_state.c), machine number 20, the payload the whole machine (cd32_machine.cpp).
     quick_state_family = 'rr16'
     # 2 KiB of battery memory, on the machine.
     capabilities = Capabilities(battery=True, mouse=True, keyboard=True)
@@ -58,7 +58,7 @@ class AmigaCdtvProfile(SystemProfile):
     observed_code = ObservedCode('amiga_codegen:moira_bodies', 'rr_amiga_', 'RrAmigaStep', APERTURES,
                                  source_extension='.cpp', steps_head='#include "step_semantics.h"\n', index_extension='.c')
     # A path is an instruction's address and length where it was seen, and its place in the disc or a ROM: numbers, no ROM byte.
-    path_spec = PathSpec(order=40, sections=(('m68k', 'cdtv'),),
+    path_spec = PathSpec(order=41, sections=(('m68k', 'cdtv'),),
                          source_bounds=(('disc', (1, 1 << 32)), ('kickstart', (0x40000, 0x40000)), ('extended', (0x40000, 0x40000))),
                          required_sources=('disc',), hashed_sources=('disc', 'kickstart', 'extended'),
                          shapes=(('m68k', 'cdtv', dict(roles=('disc', 'kickstart', 'extended'), caps={'insn': 65536, 'span': 16384},
@@ -79,7 +79,7 @@ class AmigaCdtvProfile(SystemProfile):
         if suffix not in self.extensions + self.claimed_by_content or selected_system != self.id and not self.available():
             return None
         from ..amiga_cd32 import recognise
-        verdict = recognise(path, self.id)
+        verdict = recognise(path, self.id, selected_system)
         if verdict is None:
             return None
         if isinstance(verdict, str):

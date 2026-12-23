@@ -19,7 +19,7 @@ EXT = HEAD + bytes(range(241)) * 2175 + b'e' * (0x80000 - 8 - 241 * 2175)
 KNOWN = {hashlib.sha1(KICK).hexdigest(): amiga_cd32_rom.KICKSTART, hashlib.sha1(EXT).hexdigest(): amiga_cd32_rom.EXTENDED}
 
 
-@mock.patch.object(amiga_cd32_rom, 'KNOWN', KNOWN)
+@mock.patch.dict(amiga_cd32_rom.KNOWN, KNOWN, clear=True)
 class RomTests(unittest.TestCase):
     def found(self, **files):
         with tempfile.TemporaryDirectory() as folder:
@@ -81,12 +81,17 @@ class RomTests(unittest.TestCase):
     def test_a_cdtv_has_its_own_two(self):
         kick, ext = KICK[:0x40000], EXT[:0x40000]
         known = {hashlib.sha1(kick).hexdigest(): amiga_cd32_rom.KICKSTART, hashlib.sha1(ext).hexdigest(): amiga_cd32_rom.EXTENDED}
-        with mock.patch.object(amiga_cd32_rom, 'CDTV_KNOWN', known), tempfile.TemporaryDirectory() as folder:
+        with mock.patch.dict(amiga_cd32_rom.CDTV_KNOWN, known, clear=True), tempfile.TemporaryDirectory() as folder:
             (Path(folder) / 'kick').write_bytes(kick)
             with self.assertRaisesRegex(amiga_cd32_rom.RomsMissing, 'CDTV needs the extended ROM 1.0'):
                 amiga_cd32_rom.find([folder], 'cdtv')
             (Path(folder) / 'ext').write_bytes(ext)
             self.assertEqual(amiga_cd32_rom.find([folder], 'cdtv'), amiga_cd32_rom.Roms(kick, ext))
+            self.assertEqual(amiga_cd32_rom.machine_identity(Path(folder) / 'kick', 'cdtv'), amiga_cd32_rom.machine_identity(folder, 'cdtv'))
+            from retrorecomp.firmware_held import held
+            from retrorecomp.options_service import firmware_row
+            self.assertTrue(firmware_row('cdtv_roms')['folder'])
+            self.assertEqual(held('cdtv_roms', folder, lambda key, **values: values.get('name', '')), 'Commodore CDTV: Kickstart 1.3 (34.5), extended ROM 1.0')
 
 
 class CoreLayerTests(unittest.TestCase):

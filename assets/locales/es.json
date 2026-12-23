@@ -844,6 +844,7 @@
   },
   "runtime:cdtv": {
     "2 players: game menu | pad 2: mouse port": "2 jugadores: menú del juego | mando 2: puerto ratón",
+    "Acts as": "Actúa como",
     "Auto (last used)": "Auto (último usado)",
     "Mouse port": "Puerto del ratón",
     "Mouse port: mouse": "Puerto del ratón: ratón",
@@ -2455,7 +2456,7 @@
     "scan_note_c64": "Recomendado: Estándar. Los niveles más largos solo comprueban más, con recorridos más largos.",
     "scan_note_cd32": "Recomendado: Estándar: una ruta con el mando y después el disco sin tocar nada, cada una comparada con una ejecución interpretada nueva. Los niveles superiores añaden rutas largas.",
     "scan_note_cdi": "Recomendado: Estándar: el disco arrancado sin tocar nada y después una ruta con el puntero, cada una comparada con una ejecución interpretada nueva. Los niveles superiores añaden rutas largas.",
-    "scan_note_cdtv": "Recomendado: Estándar: una ruta con el mando y después el disco sin tocar nada, cada una comparada con una ejecución interpretada nueva. Los niveles superiores añaden rutas largas.",
+    "scan_note_cdtv": "Recomendado: Estándar: una ruta con el joystick y el ratón, otra solo con el joystick y después el disco sin tocar nada, cada una comparada con una ejecución interpretada nueva. Los niveles superiores añaden rutas largas.",
     "scan_note_coleco": "Recomendado: Estándar: la demo más un recorrido de juego, cada uno comparado con una ejecución interpretada nueva. El código que los recorridos no alcanzan sigue interpretado y contado.",
     "scan_note_cpc": "Recomendado: Estándar. Los niveles de análisis aún no están ajustados para el Amstrad CPC; el código que las rutas no alcanzan sigue interpretado y contado.",
     "scan_note_cps1": "Recomendado: Estándar: el modo demo más una ruta de juego con crédito (Final Fight: alrededor de un minuto y medio). Rápido conserva solo la ruta de juego; Extendido añade una ruta pseudoaleatoria de 18.000 fotogramas, Exhaustivo dos.",

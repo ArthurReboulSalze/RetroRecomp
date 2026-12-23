@@ -142,7 +142,7 @@ and its trademark file, at the identification order 72. It exports to `Games/Ami
 (sources `disc`, `kickstart` and `extended`), path order 40. The profile is `retrorecomp/systems/amiga_cd32.py`; see [Amiga CD32](AMIGA_CD32.md).
 
 The **Commodore CDTV** profile (`cdtv`, experimental, from 23 December 2026) recognises the same containers when the disc's root holds
-`CDTV.TM`, at the identification order 73. It exports to `Games/Commodore CDTV`; its quick states have the number 19. Its CPU is the `m68000` (main); its path section is `m68k/cdtv`, path order 40.
+`CDTV.TM`, at the identification order 73. It exports to `Games/Commodore CDTV`; its quick states have the number 20. Its CPU is the `m68000` (main); its path section is `m68k/cdtv`, path order 41.
 The profile is `retrorecomp/systems/amiga_cdtv.py`; see [Commodore CDTV](AMIGA_CDTV.md).
 
 The **Commodore 64** profile (`c64`, supported from 16 December 2026) identifies a `.d64` or `.g64` disk image, a `.prg` or `.t64` program (checked: not an Atari ST program, a tape with a program), a ZIP that holds

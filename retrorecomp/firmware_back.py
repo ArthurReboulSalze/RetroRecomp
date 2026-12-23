@@ -1,7 +1,7 @@
 """The firmware a game needs, taken back from its own exported game when the player's file is not on the PC (1.15.7, « comme pour les ROM »).
 
 A converted game carries the firmware it was converted with, whole and as it was (the PlayStation, Mega-CD, PC Engine CD and CD-i BIOS, the Game Boy
-Advance, ColecoVision, MSX and X68000 ROMs, the Commodore 64's four ROMs, the Amiga Kickstart, the two ROMs of an Amiga CD32, a player's TOS, the Neo Geo BIOS members; the QSound DSP's
+Advance, ColecoVision, MSX and X68000 ROMs, the Commodore 64's four ROMs, the Amiga Kickstart, the two ROMs of an Amiga CD32 or of a CDTV, a player's TOS, the Neo Geo BIOS members; the QSound DSP's
 whole dump is kept beside a game from 1.15.7 on, kept_original). At a reconversion, a firmware option that is empty, or names a file that is gone, is
 given those bytes, written in the reconversion's scratch folder and used for that conversion only; nothing is written into the player's BIOS folder.
 
@@ -24,9 +24,9 @@ SKIPPED = frozenset(('zxs', 'cpc', 'saturn'))
 # Options whose recogniser cannot tell the firmware by its digest: taken back only when the report recorded the SHA-256 of those very bytes.
 WEAK = frozenset(('msx2plus_kanji', 'atarist_tos'))
 # Options that name a folder (the machine picks its image there).
-FOLDERS = frozenset(('psx_bios', 'megacd_bios', 'amiga_kickstart', 'a1200_kickstart', 'atarist_tos', 'cd32_roms'))
+FOLDERS = frozenset(('psx_bios', 'megacd_bios', 'amiga_kickstart', 'a1200_kickstart', 'atarist_tos', 'cd32_roms', 'cdtv_roms'))
 # Options that need several images at once, in one folder: how many. Taken back whole or not at all.
-SEVERAL = {'cd32_roms': 2}
+SEVERAL = {'cd32_roms': 2, 'cdtv_roms': 2}
 MSX = frozenset(('msx', 'msx2', 'msx2plus'))
 QSOUND_KEPT = 'dl-1425.bin'
 

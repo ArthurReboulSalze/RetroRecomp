@@ -276,6 +276,11 @@ VAMIGA = Upstream(
     'Core/ only, copied into a build folder and adapted by retrorecomp/amiga_vamiga.py (each replacement must find its pinned '
     'text exactly once); the application and its tests are not used',
     _py('retrorecomp/amiga_vamiga.py', 'VAMIGA_REV'), checkout='vamiga')
+MAME_CDTV = Upstream(
+    'mame-cdtv', 'mamedev/mame', 'master', 'Commodore CDTV: the CR-511-B drive and the 6525 port chip our model is rewritten from', 'BSD-3-Clause',
+    'nothing is compiled: native/amiga_cdtv/cr511.cpp and tpi6525.h are rewritten from two files; its DMA controller of the CDTV is GPL and was not read',
+    _py('retrorecomp/amiga_cd32_build.py', 'MAME_REVISION'),
+    watch=('src/devices/machine/cr511b.cpp', 'src/devices/machine/6525tpi.cpp'))
 COPPERSCREEN = Upstream(
     'copperscreen', 'ilehtoranta/CopperScreen', 'main', 'Amiga CD32: the Akiko chip and its CD drive our model is rewritten from',
     'MIT; its author names WinUAE (GPL-2.0) as his reference for the chip (licenses/copperscreen.md)',
@@ -472,7 +477,7 @@ MACHINE_UPSTREAMS: dict[str, tuple[Upstream, ...]] = {
     'amiga': (VAMIGA,),
     'a1200': (VAMIGA,),          # the same vAmiga and Moira, run with the A1200 model
     'cd32': (VAMIGA, COPPERSCREEN),           # the Amiga CD32: the A1200 model, with the drive and Akiko of native/amiga_cd32
-    'cdtv': (VAMIGA, COPPERSCREEN),           # the Commodore CDTV: the Amiga 500 model, with the board of native/amiga_cdtv (its head takes the CD32's times)
+    'cdtv': (VAMIGA, MAME_CDTV, COPPERSCREEN),           # the Commodore CDTV: the Amiga 500 model, with the board of native/amiga_cdtv (its head takes the CD32's times)
     # The Atari ST runs on Hatari; the decoder of m68k-recomp-core will structure its guarded native steps (the bodies are Hatari's
     # own handlers), under Matthew Stan's permission of 6 November 2026 to combine it with GPL code in Retro-Recomp's exports.
     'atarist': (HATARI, EMUTOS, SEGAGENESISRECOMP, M68K_RECOMP_CORE),
