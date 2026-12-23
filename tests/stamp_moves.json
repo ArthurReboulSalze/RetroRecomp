@@ -133,6 +133,18 @@
   {
    "release": "1.15.7",
    "machines": [
+    "a1200",
+    "amiga"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "WHDLoad's read of the keyboard's CIA before each interrupt on the Amiga 1200 (Alpha-1), BPLCON2 at $0024 when a slave starts, and the slave's own data at an odd address on the 68000 (Berlin 1948).",
+   "change": "docs/UPGRADES.md#commodore-amiga-500-and-1200-berlin-1948-and-alpha-1-start-sprites-in-front-by-default-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
     "amiga",
     "a1200"
    ],
