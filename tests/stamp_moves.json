@@ -484,6 +484,18 @@
   {
    "release": "1.15.7",
    "machines": [
+    "a1200",
+    "amiga"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "A game on IPF disks converts (experimental): amiga_ipf reads the file and the session gives its mastered tracks to the drive. Games on ADF, ADZ or DMS disks and WHDLoad installs run on the same machine as before.",
+   "change": "docs/UPGRADES.md#commodore-amiga-500-and-1200-games-on-ipf-disks-experimental-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
     "sms",
     "gg",
     "sms/functions",

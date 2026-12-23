@@ -1107,6 +1107,8 @@ REPLACEMENTS = [
      '        agnus.scheduleRel<SLOT_DSK>(Cycle(rounded), DSK_ROTATE);\n'
      '    }\n'
      '}\n\n'
+     '// The host\'s say on how long the cells under the head last, times the usual (a protected track; amiga_session.cpp).\n'
+     'double (*rr_disk_cell_delay)(isize track, isize cell) = nullptr;\n\n'
      'double\nDiskController::rrDiskDelay()\n{\n'
      '    static constexpr double bytesPerTrack = 12668.0;\n\n'
      '    // How many revolutions per minute are we supposed to achieve?\n'),
@@ -1114,12 +1116,32 @@ REPLACEMENTS = [
      '    dskEventDelay += delay;\n    double rounded = round(dskEventDelay);\n    dskEventDelay -= rounded;\n\n'
      '    if (turboMode()) {\n        agnus.cancel<SLOT_DSK>();\n    } else {\n'
      '        agnus.scheduleRel<SLOT_DSK>(Cycle(rounded), DSK_ROTATE);\n    }\n}\n\n}\n',
+     '    if (drive && rr_disk_cell_delay) delay *= rr_disk_cell_delay(drive->head.track(), drive->head.offset);\n'
      '    return delay;\n}\n\n}\n'),
     ('Components/Paula/DiskController/DiskControllerEvents.cpp',
      '    dskEventDelay = 0.0;\n',
      '    dskEventDelay = 0.0;\n'
      '    rrLazy = false;   // Retro-Recomp modification (MPL-2.0, like this file)\n'
      '    rrLeft = 0;\n'),
+    # With WORDSYNC on, Paula starts a new word after every sync mark, not only after the one that starts the transfer: past the
+    # place where a track closes, whose length is seldom a whole number of words, Moonstone's own loader looks at odd addresses.
+    # Only for a disk given as its mastered tracks (the host's hook is there): every other game keeps vAmiga's reading.
+    ('Components/Paula/DiskController/DiskController.cpp',
+     'namespace vamiga {\n\nDiskController::DiskController(Amiga& ref)',
+     'namespace vamiga {\n\n'
+     'extern double (*rr_disk_cell_delay)(isize track, isize cell);   // Retro-Recomp modification: DiskControllerEvents.cpp\n\n'
+     'DiskController::DiskController(Amiga& ref)'),
+    ('Components/Paula/DiskController/DiskController.cpp',
+     '            setState(DriveDmaState::READ);\n'
+     '        }\n\n'
+     '        // Reset the watchdog counter\n',
+     '            setState(DriveDmaState::READ);\n\n'
+     '        } else if (state == DriveDmaState::READ && rr_disk_cell_delay && dataReg == dsksync && GET_BIT(paula.adkcon, 10)) {\n\n'
+     '            // Retro-Recomp modification (MPL-2.0, like this file): the next word starts here, what is left of the last one is lost\n'
+     '            dataRegCount = 0;\n'
+     '            if (fifoCount & 1) fifoCount--;\n'
+     '        }\n\n'
+     '        // Reset the watchdog counter\n'),
 ] + [
     ('Components/Paula/DiskController/DiskControllerRegs.cpp', head,
      head + '    rrBarrier();   // Retro-Recomp modification (MPL-2.0, like this file): the held-back disk events first\n\n')

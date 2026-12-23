@@ -16,7 +16,7 @@ the Amiga 1200, chosen when the name says « (AGA) », when the disks sit in an 
 - **No multiplayer yet** for these games: the converter greys the entry and says so.
 - **ADZ and DMS are supported, not guaranteed to work in every case**: they were tried on files made from ADF disks, none from a
   player's collection. If you keep games in these formats, try them, and send « Report this problem » with the file's name and format when one fails.
-- `.ipf` images are still refused. Every refusal says its reason in the eight languages.
+- `.ipf` images are experimental, in a note of their own. Every refusal says its reason in the eight languages.
 - **The last pixels of a wide AGA picture are drawn**, WHDLoad installs included: Pinball Illusions' table lost its last 10 pixels
   ([AMIGA.md](AMIGA.md)). Amiga 500 pictures do not change.
 

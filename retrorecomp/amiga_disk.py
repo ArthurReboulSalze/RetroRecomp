@@ -4,20 +4,20 @@ What the rest of Retro-Recomp sees of a floppy is a `Disk`: the sectors of the w
 sectors of 512 bytes a track, 22 on a high-density disk), the layout vAmiga and every Amiga emulator read from an `.adf`. The formats
 players keep their disks in are only ways to write that image, and `read_disk` is the one place that reads them: it chooses the format from
 the file's bytes, never from its name, and either gives the whole image or raises `DiskError` with the reason. No sector is guessed: a
-file that does not give every one of them is refused.
+file that does not give every one of them is refused, but for an IPF, which says more than sectors.
 
     ADF   the image itself.
     ADZ   the image compressed by gzip (`.adz`, `.adf.gz`).
     DMS   a Disk Masher System archive (`amiga_dms`).
-
-An IPF (a preservation image, with its tracks' copy protection) is refused by name of its format: it is not converted.
+    IPF   a preservation image, the tracks as they were mastered (`amiga_ipf`): the machine is given the file itself (`Disk.media`); `Disk.image`
+          holds the sectors of its AmigaDOS tracks, zeros for the others.
 
 A game on several disks is a `DiskSet`: its `Disk`s in the order the game numbers them, disk 1 being the one the machine boots from. A
 container (an archive, a playlist) only supplies names and bytes to `disk_set`.
 
 Identities. A game is its sectors, whatever files they came in: `Disk.sha256` is the image's, and `DiskSet.sha256`, the game's identity, is
 that of its one disk or is made of its disks' in their order. An `.adf`, its `.adz` and a `.dms` of the same disk are one game, with one set
-of saves. `Disk.file_sha256` only says that the player's file is still the one that was read.
+of saves. An IPF is more than its sectors: it is a game of its own, by its bytes. `Disk.file_sha256` only says that the player's file is still the one that was read.
 
 Nothing on a disk is run here, and this module imports no reader of another machine.
 """
@@ -34,7 +34,7 @@ import struct
 import threading
 import zlib
 
-from . import amiga_dms
+from . import amiga_dms, amiga_ipf
 
 FORMAT = 1
 SECTOR = 512
@@ -54,13 +54,19 @@ class DiskError(ValueError):
 @dataclass(frozen=True)
 class Disk:
     name: str                                         # the image's own file name, without a folder
-    format: str                                       # 'adf', 'adz' or 'dms': the file it was read from
+    format: str                                       # 'adf', 'adz', 'dms' or 'ipf': the file it was read from
     image: bytes                                      # every sector, in AmigaDOS order
     file_sha256: str                                  # the file's (the member's, in a container)
+    tracks: bytes = b''                               # an IPF's own bytes: the disk is its tracks, not `image`
+
+    @property
+    def media(self) -> bytes:
+        """What the machine reads: the sectors, or the IPF as it is."""
+        return self.tracks or self.image
 
     @property
     def sha256(self) -> str:
-        return hashlib.sha256(self.image).hexdigest()
+        return hashlib.sha256(self.media).hexdigest()
 
     @property
     def cylinders(self) -> int:
@@ -133,7 +139,7 @@ def read_disk(blob: bytes, name: str) -> Disk:
         _check_size(image)
     except DiskError as error:
         raise DiskError(f'{name}: {error}') from None
-    return Disk(re.split(r'[\\/]', name)[-1], kind, image, hashlib.sha256(blob).hexdigest())
+    return Disk(re.split(r'[\\/]', name)[-1], kind, image, hashlib.sha256(blob).hexdigest(), blob if kind == 'ipf' else b'')
 
 
 def _check_size(image: bytes) -> None:
@@ -188,6 +194,13 @@ def _dms(blob: bytes):
     return image
 
 
+def _ipf(blob: bytes):
+    try:
+        return amiga_ipf.unpack(blob)[0]
+    except amiga_ipf.IpfError as error:
+        raise DiskError(str(error)) from None
+
+
 def _unread(reason: str):
     def refuse(blob: bytes):
         raise DiskError(reason)
@@ -198,7 +211,7 @@ _READERS = {
     'adf': _adf,
     'adz': _adz,
     'dms': _dms,
-    'ipf': _unread('an IPF image keeps the tracks of a protected disk, and is not converted'),
+    'ipf': _ipf,
     'extended': _unread('an extended ADF holds raw tracks, not only sectors, and is not read'),
 }
 
@@ -272,7 +285,7 @@ def disk_set(files: Iterable[tuple[str, bytes]], ordered: bool = False) -> DiskS
     disks = tuple(read_disk(blob, name) for name, blob in files)
     seen: dict[str, str] = {}
     for disk in disks:
-        if disk.sha256 in seen and not blank(disk.image):
+        if disk.sha256 in seen and (disk.tracks or not blank(disk.image)):      # an IPF's image is empty where its tracks are a game's own
             raise DiskError(f'the same disk is there twice ({seen[disk.sha256]}, {disk.name})')
         seen[disk.sha256] = disk.name
     return DiskSet(disks)

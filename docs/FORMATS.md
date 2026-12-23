@@ -16,6 +16,7 @@ What each machine reads, and the formats Retro-Recomp knows by name and does not
   when it is 360 or 720 KiB, whatever its first sectors hold; anything else is said to be neither. `.di1` and `.di2` are the same raw MSX disk.
 - **`.sna`** (a CPC snapshot or a ZX Spectrum one), **`.tap`** (C64 or ZX Spectrum), **`.dim`** (Atari ST or X68000), **`.st`** (Sufami
   Turbo or Atari ST), **`.ipf`** (Amiga or Atari ST, by the platform in its header): the bytes decide; the unread kind is named.
+- **Amiga floppy disks**: `.adf`, `.adz`, `.dms` and, experimental and not supported at 100% yet, `.ipf`, several in a `.zip` or an `.m3u` ([AMIGA.md](AMIGA.md#2d-games-on-floppy-disks)).
 
 ## Added aliases and readers
 
@@ -29,7 +30,7 @@ A Super Nintendo ROM patched for the **MSU-1** takes your pack with it: `<name o
 ## Formats not read
 
 One sentence per format, in the eight interface languages, in a single drop, a folder drop (one line per format with a count), a scan and
-the command line: `.fds`; Amiga `.ipf` (WHDLoad installs, `.lha`, `.lzh` or `.hdf`, and `.adf`, `.adz`, `.dms` disks are read, several in a `.zip` or an `.m3u`); C64 `.crt` and
+the command line: `.fds`; C64 `.crt` and
 `.tap` (the `.d64`, `.g64`, `.prg` and `.t64` files are the Commodore 64's); the Spectrum's `.trd`, `.scl` and +3 disks; `.7z`, `.rar`; `.mds`, `.mdf`, `.nrg`; `.cdt`; `.cas`; `.ndd`; `.sgx`; a CPC `.sna`; an Atari ST `.dim`; a Sufami Turbo `.st`.
 A machine that later lists one of these extensions in its profile is asked first, and the sentence is no longer said.
 

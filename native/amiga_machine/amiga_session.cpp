@@ -19,6 +19,7 @@ extern "C" {
 }
 #include "amiga_disksave.h"
 #include "amiga_disk_wait.h"
+#include "amiga_ipf.h"
 #include "amiga_savefile.h"
 #include "amiga_session.h"
 #include "../wide_digest.h"
@@ -41,7 +42,7 @@ using namespace vamiga;
 namespace vamiga::moira { extern bool (*rr_moira_native)(Moira &, u32 pc, u16 opcode); extern u32 rr_moira_trap_base, rr_moira_trap_size; }
 
 // The ROM overlay is over for good (amiga_vamiga.py, Memory.cpp): set once our boot ROM has cleared it, before the slave starts.
-namespace vamiga { extern bool rr_overlay_over; }
+namespace vamiga { extern bool rr_overlay_over; extern double (*rr_disk_cell_delay)(isize track, isize cell); }
 
 static constexpr uint32_t SLOW_BASE = 0xC00000;
 static constexpr uint32_t SLOW_SIZE = 0x180000;     // 1.5 MiB of slow RAM: ExpMem, then the slave area
@@ -71,13 +72,12 @@ struct GameDisk {
     uint64_t digest = 0;                                    // of the image: what its save file belongs to
     rr_amiga_disksave::Tracks changed;
     rr_amiga_disksave::Slot slot;                           // its save file
+    std::map<uint32_t, rr_amiga_ipf::Track> tracks;   // an IPF's: the disk as it was mastered; empty for an image of sectors
 };
 
 static std::string lower(std::string s);
 // The volume name of an AmigaDOS disk in lower case, from its root block (block 880 of a double-density disk), or empty.
-static std::string volume_name(const uint8_t *image, uint32_t size) {
-    if (size < 881 * 512) return "";
-    const uint8_t *root = image + 880 * 512;
+static std::string volume_name(const uint8_t *root) {
     static const uint8_t type[4] = {0, 0, 0, 2}, kind[4] = {0, 0, 0, 1};
     if (memcmp(root, type, 4) || memcmp(root + 508, kind, 4) || !root[432] || root[432] > 30) return "";
     return lower(std::string((const char *)root + 433, root[432]));
@@ -748,6 +748,10 @@ static rr_amiga_disksave::Tracks changed_tracks(const RrAmigaSession *s, size_t 
 static rr_amiga_disksave::File to_save(const GameDisk &game, const rr_amiga_disksave::Tracks &tracks) {
     using namespace rr_amiga_disksave;
     File out;
+    if (!game.tracks.empty()) {              // an IPF has no sectors to compare with: its written tracks are kept as the drive holds them
+        for (const auto &t : tracks) out[t.first] = {true, t.second};
+        return out;
+    }
     for (const auto &t : tracks) {
         std::vector<uint8_t> sectors;
         if (!sectors_of(t.second, t.first, sectors)) { out[t.first] = {true, t.second}; continue; }
@@ -762,6 +766,11 @@ static rr_amiga_disksave::File to_save(const GameDisk &game, const rr_amiga_disk
 static rr_amiga_disksave::Tracks from_save(const GameDisk &game, const rr_amiga_disksave::File &file) {
     using namespace rr_amiga_disksave;
     Tracks out;
+    if (!game.tracks.empty()) {
+        for (const auto &t : file)
+            if (t.second.mfm && t.first < game.original.size() && t.second.bytes.size() == game.original[t.first].size()) out[t.first] = t.second.bytes;
+        return out;
+    }
     std::vector<uint8_t> image(84 * CYLINDER_BYTES);
     std::copy(game.image, game.image + game.size, image.begin());
     for (const auto &t : file) if (!t.second.mfm) std::copy(t.second.bytes.begin(), t.second.bytes.end(), image.begin() + (ptrdiff_t)(t.first * SECTORS_BYTES));
@@ -799,11 +808,39 @@ static void keep_disk(RrAmigaSession *s, bool now) {
 
 // The disk `index` as it is now, ready for the drive: its image with what the game wrote on it.
 static std::unique_ptr<FloppyDisk> disk_now(const GameDisk &game) {
-    ADFFile image(game.image, (isize)game.size);
-    auto disk = std::make_unique<FloppyDisk>(image);
+    std::unique_ptr<FloppyDisk> disk;
+    if (game.tracks.empty()) {
+        ADFFile image(game.image, (isize)game.size);
+        disk = std::make_unique<FloppyDisk>(image);
+    } else {
+        disk = std::make_unique<FloppyDisk>(Diameter::INCH_35, Density::DD);
+        for (isize t = 0; t < disk->numTracks(); t++) {
+            const auto found = game.tracks.find((uint32_t)t);
+            if (found != game.tracks.end()) {
+                disk->replaceTrack(t, BitView(found->second.cells.data(), (isize)found->second.cells.size() * 8));
+                continue;
+            }
+            // An unformatted track: noise, the same in every run.
+            std::vector<uint8_t> noise(12500);
+            uint32_t seed = 0x9E3779B9u ^ (uint32_t)(t + 1);
+            for (auto &value : noise) { seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5; value = (uint8_t)seed; }
+            disk->replaceTrack(t, BitView(noise.data(), (isize)noise.size() * 8));
+        }
+    }
     for (const auto &t : game.changed) std::copy(t.second.begin(), t.second.end(), disk->byteView((isize)t.first).data());
     disk->setModified(false);
     return disk;
+}
+
+// How much longer than usual the cells under the head last (a Copylock's sectors): the disk controller's hook (amiga_vamiga.py).
+static double cell_delay(isize track, isize cell) {
+    if (!S || S->disk_at >= S->disks.size()) return 1.0;
+    const auto &tracks = S->disks[S->disk_at].tracks;
+    const auto found = tracks.empty() ? tracks.end() : tracks.find((uint32_t)track);
+    if (found == tracks.end()) return 1.0;
+    for (const auto &zone : found->second.zones)
+        if ((uint32_t)cell >= zone.from && (uint32_t)cell < zone.to) return zone.delay;
+    return 1.0;
 }
 
 // The end of a change: the new disk goes in.
@@ -830,6 +867,7 @@ static bool open_floppy(const RrAmigaGame *game, char *error, size_t error_size)
     if (game->disk_count > RR_AMIGA_MAX_DISKS || game->start_disk >= game->disk_count) return fail(error, error_size, "The game has too many disks.");
     for (unsigned n = 0; n < game->disk_count; n++) {
         const uint32_t size = game->disks[n].size;
+        if (game->disks[n].data && rr_amiga_ipf::is_ipf(game->disks[n].data, size)) continue;
         if (!game->disks[n].data || size % CYLINDER_BYTES || size < 80 * CYLINDER_BYTES || size > 84 * CYLINDER_BYTES)
             return fail(error, error_size, "The disk image does not have the size of an Amiga double-density disk.");
     }
@@ -842,6 +880,8 @@ static bool open_floppy(const RrAmigaGame *game, char *error, size_t error_size)
         GameDisk &disk = S->disks.back();
         disk.image = game->disks[n].data;
         disk.size = game->disks[n].size;
+        if (rr_amiga_ipf::is_ipf(disk.image, disk.size) && !rr_amiga_ipf::Reader().read(disk.image, disk.size, disk.tracks))
+            return fail(error, error_size, "The IPF disk image is damaged or holds a protection that is not played.");
         auto original = disk_now(disk);
         disk.digest = rr_amiga_disksave::digest(disk.image, disk.size);
         for (isize t = 0; t < original->numTracks(); t++) disk.original.push_back(track_bytes(*original, t));
@@ -858,9 +898,17 @@ static bool open_floppy(const RrAmigaGame *game, char *error, size_t error_size)
     }
     // A name two disks share says nothing of which one is asked for.
     std::vector<std::string> names;
-    for (const auto &disk : S->disks) names.push_back(volume_name(disk.image, disk.size));
+    for (const auto &disk : S->disks) {
+        std::vector<uint8_t> track;                  // the root block is the first sector of track 80
+        if (disk.tracks.empty()) names.push_back(volume_name(disk.image + 880 * 512));
+        else if (rr_amiga_disksave::sectors_of(disk.original[80], 80, track)) names.push_back(volume_name(track.data()));
+        else names.push_back("");
+    }
     for (const auto &name : names) S->volumes.push_back(std::count(names.begin(), names.end(), name) == 1 ? name : "");
     S->disk_at = game->start_disk;
+    // Only for mastered disks: with no hook, the controller serves an image of sectors and an install as it always did.
+    const bool mastered = std::any_of(S->disks.begin(), S->disks.end(), [](const GameDisk &disk) { return !disk.tracks.empty(); });
+    rr_disk_cell_delay = mastered ? cell_delay : nullptr;
     S->amiga->df0.insertDisk(disk_now(S->disks[S->disk_at]), 0);
     if (!S->amiga->df0.disk) return fail(error, error_size, "The disk could not be inserted.");
     S->amiga->run();
@@ -1722,6 +1770,19 @@ static void resload_image(const RrAmigaSession *s, RrResload &out) {
     memset(&out.host, 0, sizeof out.host);
 }
 
+// A state holds every track's bytes and not how many there are: a load gives each track the usual length, which is an ADF's and seldom an IPF's.
+// The disk in the drive gets its own lengths back before a frame runs (North & South strayed from its timeline after a quick state).
+static void mastered_lengths(RrAmigaSession *s) {
+    if (s->disk_at >= s->disks.size() || s->disks[s->disk_at].tracks.empty() || !s->amiga->df0.disk) return;
+    FloppyDisk &disk = *s->amiga->df0.disk;
+    const auto &original = s->disks[s->disk_at].original;
+    for (isize t = 0; t < disk.numTracks() && (size_t)t < original.size(); t++) {
+        const uint8_t *bytes = disk.byteView(t).data();
+        const std::vector<uint8_t> track(bytes, bytes + original[(size_t)t].size());      // inside the 32 KiB vAmiga keeps for each track
+        disk.replaceTrack(t, BitView(track.data(), (isize)track.size() * 8));
+    }
+}
+
 // vAmiga's state and the sound path's, from a quick state (`in_process` false: a Snapshot, checked by vAmiga) or a session's
 // snapshot (CoreComponent::rrLoad, every component's size checked before a byte is read). false: refused.
 static bool machine_load(RrAmigaSession *s, const uint8_t *data, size_t size, bool in_process, const uint8_t *audio, size_t audio_size) {
@@ -1928,6 +1989,7 @@ extern "C" int rr_amiga_state_load(RrAmigaSession *s, const char *path, const ch
     if (!machine_load(s, data.data(), data.size(), false, audio.data(), audio.size())) return 3;
     after_load(s, rl, head.frame, head.joy, head.port1 >> 8 & 0x7FFu, (int)head.mouse_left, (int)head.mouse_right, (int)(head.port1 & 1u), keys);
     s->disk_at = disk;
+    mastered_lengths(s);
     // The field the saved frame ended with, for the next frame's weave (none held: the next interlaced frame starts alone).
     s->held = std::move(held);
     s->held_lof = held_info ? (int)(held_info >> 1 & 1u) : -1;
@@ -2015,6 +2077,7 @@ extern "C" int rr_amiga_snap_load(RrAmigaSession *s, const void *buffer, size_t 
     leave_disk(s);
     if (!machine_load(s, machine, head.vamiga, true, audio, head.audio)) return 0;
     s->disk_at = head.disk;
+    mastered_lengths(s);
     memcpy(s->overlay.data(), saves, head.overlay);
     s->overlay_used = head.overlay;
     rows_load(s, rows, head.rows);
