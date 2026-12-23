@@ -7,6 +7,9 @@ sides: MAME's machine time is a whole number of frames there. The game plays the
 three ports in MAME by the values of the frame the read falls in (the blanking and the EEPROM's line stay MAME's). MAME gives its picture at its native size
 every `step` frames, compared pixel for pixel, and its sound at the rate of the YM2413: levels and spectra of every second, then the difference of the samples.
 
+The dials (Block Block's sets that have them): the script's places are given to MAME's own inputs at the start of each frame, and MAME's code counts them. The report says how many
+counts the game read that were not 0, and how many times MAME's input did not hold the script's place (0 expected).
+
 The YM2413's voices. The chip holds a table of 144 bytes. MAME reads it from the device romset `ym2413.zip`; our games have ymfm's free table, which differs from it in
 24 bytes. `--voices ymfm` (the default, and what docs/MITCHELL.md gives) writes a `ym2413.zip` from the table in the pinned ymfm's source (BSD-3-Clause, in .deps after a first
 conversion) in the work folder and puts that folder first in MAME's path, so that both sides play the same voices: MAME says that its checksum is wrong and goes on.
@@ -41,30 +44,49 @@ WORDS = {'button1': 0x001, 'button2': 0x002, 'button3': 0x004, 'button4': 0x008,
 PORTS = {0: 'IN0', 1: 'IN1', 2: 'IN2'}                      # by the Z80's port
 LUA = r'''
 local out, last, step = "%(out)s", %(last)d, %(step)d
-local events = %(events)s
+local events, dials, counted = %(events)s, %(dials)s, %(counted)s   -- of the ports, of the two dials, and whether the players' ports go through their counters
 local space = manager.machine.devices[":maincpu"].spaces["io"]
 local screen = manager.machine.screens[":screen"]
 local period = screen.frame_period
-local function value(port)
+local function value(rows)
   -- the frame whose vertical blank started last; a hair is added because the start itself belongs to the new frame
   local frame, best = math.floor(manager.machine.time:as_double() / period + 1e-6), nil
-  for _, e in ipairs(events[port]) do if e[1] <= frame then best = e[2] else break end end
+  for _, e in ipairs(rows) do if e[1] <= frame then best = e[2] else break end end
   return best
 end
 odd, taps = {}, {}                                          -- global on purpose: a tap lives only as long as its handle
+-- MAME's own code counts the dials: it is given their place at the start of each frame, through the emulated input, and the counts it answers are left alone.
+local places, selected = {}, false
+if counted then
+  for number = 1, #dials do
+    local input = manager.machine.ioport.ports[":DIAL" .. number]
+    for _, field in pairs(input.fields) do places[number] = {input = input, field = field} end
+  end
+  taps.control = space:install_write_tap(1, 1, "rr_control", function(offset, data, mask) if data ~= 0x08 then selected = data ~= 0x80 end end)
+end
+local function turn() for number, place in ipairs(places) do place.field:set_value(value(dials[number])) end end
+turn()
 for port = 0, 2 do
   taps[port] = space:install_read_tap(port, port, "rr_" .. port, function(offset, data, mask)
-    if (data & 0xff) ~= events[port][1][2] and not odd[port] then      -- nothing is pressed in MAME: what it reads there is its own resting value
+    local direction = 0                                      -- the bit that is not a button: the way the dial last went
+    if counted and port > 0 then
+      turns = turns or {0, 0, 0}
+      if places[port] and places[port].input:read() ~= value(dials[port]) then turns[3] = turns[3] + 1 end
+      if selected then turns[port] = turns[port] + (data ~= 0 and 1 or 0) return data end
+      direction = 8
+    end
+    if (data | direction) & 0xff ~= events[port][1][2] | direction and not odd[port] then      -- nothing is pressed in MAME: what it reads there is its own resting value
       odd[port] = true
       local file = io.open(out .. "/ports.txt", "a")
       file:write(string.format("%%d MAME %%02x ours %%02x\n", port, data & 0xff, events[port][1][2]))
       file:close()
     end
-    return value(port)
+    return value(events[port]) & ~direction | data & direction
   end)
 end
 subscription = emu.add_machine_frame_notifier(function()
   local f = screen:frame_number()
+  turn()
   if f %% step == 0 then
     -- not screen:pixels(): after the flip it holds the picture before, under the palette of now
     local px = manager.machine.video:snapshot_pixels()
@@ -72,7 +94,14 @@ subscription = emu.add_machine_frame_notifier(function()
     file:write(px)
     file:close()
   end
-  if f >= last then manager.machine:exit() end
+  if f >= last then
+    if turns then
+      local file = io.open(out .. "/dials.txt", "w")
+      file:write(string.format("%%d %%d %%d", turns[1], turns[2], turns[3]))
+      file:close()
+    end
+    manager.machine:exit()
+  end
 end)
 '''
 
@@ -100,11 +129,26 @@ def port_events(game: dict, script: str) -> dict[int, list[tuple[int, int]]]:
     return events
 
 
+def dial_events(script: str) -> list[list[tuple[int, int]]]:
+    """The places the script gives the two dials: per dial, [(frame, 0 to 255)], 0 first."""
+    events = [[(-1, 0)], [(-1, 0)]]
+    for line in script.splitlines():
+        frame, *words = line.split()
+        for word in words:
+            if word.startswith(('a0=', 'a1=')) and (place := int(word[3:]) & 0xff) != events[int(word[1])][-1][1]:
+                events[int(word[1])].append((int(frame), place))
+    return events
+
+
+def lua_rows(rows: list[tuple[int, int]]) -> str:
+    return '{%s}' % ','.join('{%d,%d}' % row for row in rows)
+
+
 MENU_FRAME = 300                                             # the plain start-up: the menu has long been up
 
 
 def past_menu(script: str, down: int, up: int) -> str:
-    """The same route with the second player's Start held from frame `down` to frame `up`, before the route's first row but the one at 0 (mitchell_board.COIN_FRAME)."""
+    """The same route with the second player's Start held from frame `down` to frame `up`, before the route's first row but the one at 0 (mitchell_board.coin_frame)."""
     first, rest = script.split('\n', 1)
     if rest and int(rest.split()[0]) < up:
         raise SystemExit('The route starts before the menu is left.')
@@ -186,8 +230,6 @@ def bitmap(path: Path) -> bytes:
 
 def compare(name: str, exe: Path, mame: Path, roms: str, frames: int, step: int, route: str, work: Path, offset: int, voices: str = 'ymfm', operator_menu: bool = False) -> dict:
     game = mitchell_catalogue.by_set()[name]
-    if game['dials'] and route != 'attract':
-        raise SystemExit('The play route of a board with dials is not compared: the board counts them, and a tap on its ports does not reach the counters.')
     work = work / name / route
     shutil.rmtree(work, ignore_errors=True)
     for folder in ('mame', 'ours'):
@@ -197,7 +239,9 @@ def compare(name: str, exe: Path, mame: Path, roms: str, frames: int, step: int,
         if not ymfm.is_file():
             raise SystemExit(f'{ymfm} is not here: a conversion fetches the pinned ymfm. Or give --voices own.')
         roms = f'{voices_romset(work / "voices", ymfm.read_text(encoding="utf-8"))};{roms}'
-    script = konami_routes.route(game, f'mame:{name}', frames, mitchell_board.COIN_FRAME) if route == 'play' else '0 000 000\n'
+    script = konami_routes.route(game, f'mame:{name}', frames, mitchell_board.coin_frame(game)) if route == 'play' else '0 000 000\n'
+    if game['analogue']:
+        script = mitchell_board.turned(script)
     if name in mitchell_board.MENU_FIRST and operator_menu:
         script = past_menu(script, MENU_FRAME, MENU_FRAME + 8)
     (work / 'route.txt').write_text(script, encoding='ascii', newline='\n')
@@ -211,7 +255,8 @@ def compare(name: str, exe: Path, mame: Path, roms: str, frames: int, step: int,
     events = port_events(game, script)
     lua = work / 'capture.lua'
     lua.write_text(LUA % {'out': (work / 'mame').as_posix(), 'last': frames, 'step': step,
-                          'events': '{' + ','.join('[%d]={%s}' % (port, ','.join('{%d,%d}' % row for row in rows)) for port, rows in events.items()) + '}'}, encoding='utf-8')
+                          'events': '{' + ','.join(f'[{port}]={lua_rows(rows)}' for port, rows in events.items()) + '}',
+                          'dials': '{' + ','.join(map(lua_rows, dial_events(script) if game['analogue'] else [])) + '}', 'counted': str(game['dials']).lower()}, encoding='utf-8')
     run = subprocess.run([str(mame), name, '-rompath', roms, '-video', 'none', '-sound', 'none', '-nothrottle', '-skip_gameinfo', '-nomouse',
                           '-snapview', 'native', '-snapsize', f'{WIDTH}x{HEIGHT}', '-nosnapbilinear', '-norotate',
                           '-autoboot_script', str(lua), '-autoboot_delay', '0', '-cfg_directory', str(work / 'cfg'), '-nvram_directory', str(work / 'nvram'),
@@ -239,6 +284,9 @@ def compare(name: str, exe: Path, mame: Path, roms: str, frames: int, step: int,
     if menu:
         after = [row for row in results if row['frame'] >= menu['button_up']]
         summary |= {'operator_menu': menu, 'from_the_game_on': {'compared': len(after), 'identical': sum(not row['different_pixels'] for row in after)}}
+    if (turned := work / 'mame' / 'dials.txt').is_file():
+        first, second, wrong = map(int, turned.read_text(encoding='ascii').split())
+        summary['dials'] = {'counts_read_that_moved': [first, second], 'reads_where_mame_held_another_place': wrong}
     if (odd := work / 'mame' / 'ports.txt').is_file():
         summary['resting_ports_that_differ'] = odd.read_text(encoding='ascii').splitlines()
     (work / 'report.json').write_text(json.dumps({**summary, 'frames': results}, indent=1), encoding='utf-8')

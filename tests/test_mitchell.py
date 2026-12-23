@@ -183,10 +183,19 @@ class BoardTests(unittest.TestCase):
 
 
 class CompareToolTests(unittest.TestCase):
-    def test_no_play_route_of_a_board_with_dials(self):
-        for name in ('block', 'blockr1', 'blockr2', 'blockbl'):
-            with self.subTest(name), self.assertRaisesRegex(SystemExit, 'dials'):
-                mitchell_mame_compare.compare(name, Path('game'), Path('mame'), '', 10, 1, 'play', Path('work'), 1)
+    def test_the_places_given_to_the_dials(self):
+        script = mitchell_board.turned('0 000 000\n900 800 000\n912 801 400\n924 001 400\n936 400 000\n')
+        self.assertEqual(mitchell_mame_compare.dial_events(script), [[(-1, 0), (900, 24), (912, 48), (936, 24)], [(-1, 0), (912, 232), (924, 208)]])
+        events = mitchell_mame_compare.port_events(mitchell_catalogue.by_set()['blockr2'], script)
+        self.assertEqual(events[1], [(-1, 0xcf), (912, 0x4f), (936, 0xcf)])                  # the button alone: the board has no directions
+        self.assertEqual(mitchell_mame_compare.lua_rows(events[2]), '{{-1,207}}')
+
+    def test_the_first_coin_falls_when_the_game_takes_it(self):
+        for name, frame in (('pang', 600), ('block', 600), ('blockr1', 600), ('blockr2', 900), ('blockj', 900), ('blockbl', 900)):
+            game = mitchell_catalogue.by_set()[name]
+            for route, _, script in mitchell_board.routes(game, 'x', 'extended', 1200):
+                coins = [int(line.split()[0]) for line in script.splitlines() if int(line.split()[1], 16) & 0x80]
+                self.assertEqual(coins[:1], [] if route == 'attract' else [frame], (name, route))
 
     def test_the_voices_given_to_mame(self):
         table = lambda size: 'uint8_t const ym2413::s_default_instruments[] =\n{\n' + ''.join(f'\t0x{n:02X}, // 0xEE\n' for n in range(size)) + '};\n'
