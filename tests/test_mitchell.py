@@ -78,7 +78,7 @@ class SetTests(unittest.TestCase):
         path = archive(self.folder, ('a1', 'a2', 'snd'), 'other-name.zip')
         self.assertTrue(mitchell.looks_like_zip(path, GAMES))
         found = mitchell.read_set(path, GAMES)
-        self.assertEqual((found.set_name, found.system_id, found.tier, found.title), ('alpha', 'mitchell', 'experimental', 'Alpha - One (World)'))
+        self.assertEqual((found.set_name, found.system_id, found.tier, found.title), ('alpha', 'mitchell', 'supported', 'Alpha - One (World)'))
         self.assertFalse(mitchell.looks_like_zip(archive(self.folder, ('snd',), 'sound.zip'), GAMES))
         with self.assertRaises(ValueError):
             mitchell.read_set(archive(self.folder, ('a1', 'a2')), GAMES)

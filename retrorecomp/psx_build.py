@@ -20,7 +20,7 @@ GAME_FILES = ('platform_io.c', 'platform_io.h', 'embedded_resources.h', 'console
               'console16_video.h', 'retro_menu.c', 'retro_menu.h', 'font6x10.h', 'font10x20.h', 'runtime_i18n.h',
               'runtime_catalog.inc', 'retro_keyboard.h', 'display_settings.h', 'autofire.h', 'game_options.h',
               'audio_filter.h', 'audio_cushion.h', 'scanline_sdl.h', 'scanlines.h', 'xbr_sdl.h', 'xbr_filter.h', 'scale2x.h',
-              'save_set_aside.c', 'save_set_aside.h', 'libretro_vulkan_host.c', 'libretro_vulkan_host.h')
+              'save_set_aside.c', 'save_set_aside.h', 'psx_controls.h', 'libretro_vulkan_host.c', 'libretro_vulkan_host.h')
 MACHINE_FILES = ('psx_main.c', 'psx_session.c', 'psx_session.h', 'psx_observe.c')
 STATE_SYSTEM = 6      # the quick-state header's machine number (1 MD, 2 SNES, 3 Neo Geo, 4 CPS-1, 5 PC Engine)
 FPS = {'ntsc': 59.826, 'pal': 49.761}     # Beetle's frame rates (core_timing_fps), NTSC and PAL

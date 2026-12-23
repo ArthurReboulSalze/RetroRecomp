@@ -19,17 +19,20 @@
  *
  * What it does not do yet, and does not show: quick states, multiplayer, several discs, light guns, graphics options, port 2's card. */
 #include <SDL.h>
+#include <SDL_syswm.h>
 #include <direct.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include <wchar.h>
 #include "platform_io.h"
 #include "save_set_aside.h"
 #include "runtime_i18n.h"
 #include "hostkit/hostkit.h"
+#include "retro_keyboard.h"
 #include "psxr_game.h"          /* RR_PSXR_TITLE, _STATE_NAME, _DISC_SHA, _CONFIG, _BIOS: written by the conversion */
 /* The engine's own headers, never a copy of what they declare. */
 #include "execution_counts.h"
@@ -54,7 +57,7 @@ void freeze_heartbeat_start(const char *name);
 DWORD WINAPI rr_psxr_module(HMODULE module, wchar_t *out, DWORD size);
 uint8_t *memory_get_ram_ptr(void);                  /* its C files declare it themselves: 2 MB */
 
-enum { MAX_WIDTH = 640, MAX_HEIGHT = 576, CLOCK = 33868800, RATE = 44100, SOUND = 16384, CARD_FRAMES = 300, STICK_THRESHOLD = 16000,
+enum { MAX_WIDTH = 640, MAX_HEIGHT = 576, CLOCK = 33868800, RATE = 44100, SOUND = 16384, CARD_FRAMES = 300,
        RAM = 1 << 21, TRACE_FRAMES = 60, CARD_PATH = 512 };        /* CARD_PATH: the engine cuts a longer one (memcard.c, MemCard.filepath) */
 
 static bool windowed, opened, restarting;
@@ -136,48 +139,43 @@ static size_t audio(int16_t *pcm, size_t capacity) {
 }
 static bool audio_enable(unsigned rate) { return rate == RATE; }
 
-/* ---- the pads: a pad word is the console's own, 1 = pressed (the engine's is active low) ---- */
-#define PADS(button) {button, button, button, button}
-enum { CROSS, CIRCLE, SQUARE, TRIANGLE, L1, R1, L2, R2, L3, R3, START, SELECT, UP, DOWN, LEFT, RIGHT, ANALOG, ACTIONS };
-enum { P_SELECT = 1, P_L3 = 2, P_R3 = 4, P_START = 8, P_UP = 16, P_RIGHT = 32, P_DOWN = 64, P_LEFT = 128, P_L2 = 256, P_R2 = 512, P_L1 = 1024,
-       P_R1 = 2048, P_TRIANGLE = 4096, P_CIRCLE = 8192, P_CROSS = 16384, P_SQUARE = 32768 };
-/* Names, keys and buttons are the PlayStation adapter's (hostkit/adapters/rrhk_psx.c), so a player's saved controls serve on both cores. */
-static const RrhkAction actions[ACTIONS] = {
-    {"Cross", L"Cross", P_CROSS, RRHK_FACE, SDLK_x, {SDL_SCANCODE_X, SDL_SCANCODE_KP_2}, PADS(SDL_CONTROLLER_BUTTON_A)},
-    {"Circle", L"Circle", P_CIRCLE, RRHK_FACE, SDLK_c, {SDL_SCANCODE_C, SDL_SCANCODE_KP_6}, PADS(SDL_CONTROLLER_BUTTON_B)},
-    {"Square", L"Square", P_SQUARE, RRHK_FACE, SDLK_w, {SDL_SCANCODE_W, SDL_SCANCODE_KP_4}, PADS(SDL_CONTROLLER_BUTTON_X)},
-    {"Triangle", L"Triangle", P_TRIANGLE, RRHK_FACE, SDLK_a, {SDL_SCANCODE_A, SDL_SCANCODE_KP_8}, PADS(SDL_CONTROLLER_BUTTON_Y)},
-    {"L1", L"L1", P_L1, RRHK_SYSTEM, SDLK_s, {SDL_SCANCODE_S, SDL_SCANCODE_KP_7}, PADS(SDL_CONTROLLER_BUTTON_LEFTSHOULDER)},
-    {"R1", L"R1", P_R1, RRHK_SYSTEM, SDLK_d, {SDL_SCANCODE_D, SDL_SCANCODE_KP_9}, PADS(SDL_CONTROLLER_BUTTON_RIGHTSHOULDER)},
-    {"L2", L"L2", P_L2, RRHK_SYSTEM, SDLK_q, {SDL_SCANCODE_Q, SDL_SCANCODE_KP_MULTIPLY}, PADS(RRHK_PAD_LEFT_TRIGGER)},
-    {"R2", L"R2", P_R2, RRHK_SYSTEM, SDLK_e, {SDL_SCANCODE_E, SDL_SCANCODE_KP_MINUS}, PADS(RRHK_PAD_RIGHT_TRIGGER)},
-    {"L3", L"L3", P_L3, RRHK_SYSTEM, SDLK_z, {SDL_SCANCODE_Z, SDL_SCANCODE_UNKNOWN}, PADS(SDL_CONTROLLER_BUTTON_LEFTSTICK)},
-    {"R3", L"R3", P_R3, RRHK_SYSTEM, SDLK_v, {SDL_SCANCODE_V, SDL_SCANCODE_UNKNOWN}, PADS(SDL_CONTROLLER_BUTTON_RIGHTSTICK)},
-    {"Start", L"Start", P_START, RRHK_SYSTEM, 0, {SDL_SCANCODE_RETURN, SDL_SCANCODE_KP_ENTER}, PADS(SDL_CONTROLLER_BUTTON_START)},
-    {"Select", L"Select", P_SELECT, RRHK_SYSTEM, 0, {SDL_SCANCODE_LSHIFT, SDL_SCANCODE_KP_0}, PADS(SDL_CONTROLLER_BUTTON_BACK)},
-    {"Up", L"Up", P_UP, RRHK_DIR, 0, {SDL_SCANCODE_UP, SDL_SCANCODE_KP_5}, PADS(SDL_CONTROLLER_BUTTON_DPAD_UP)},
-    {"Down", L"Down", P_DOWN, RRHK_DIR, 0, {SDL_SCANCODE_DOWN, SDL_SCANCODE_KP_1}, PADS(SDL_CONTROLLER_BUTTON_DPAD_DOWN)},
-    {"Left", L"Left", P_LEFT, RRHK_DIR, 0, {SDL_SCANCODE_LEFT, SDL_SCANCODE_KP_3}, PADS(SDL_CONTROLLER_BUTTON_DPAD_LEFT)},
-    {"Right", L"Right", P_RIGHT, RRHK_DIR, 0, {SDL_SCANCODE_RIGHT, SDL_SCANCODE_KP_PERIOD}, PADS(SDL_CONTROLLER_BUTTON_DPAD_RIGHT)},
-    {"Analog", L"Analog", 0, RRHK_SYSTEM, SDLK_f, {SDL_SCANCODE_F, SDL_SCANCODE_UNKNOWN}, PADS(SDL_CONTROLLER_BUTTON_MISC1)}};
+/* ---- the pads: a pad word is the console's own, 1 = pressed (the engine's is active low). The table is the other core's too
+ * (psx_controls.h); Change disc, its last control, is not offered here: a game of several discs is not made on this core yet. ---- */
+enum { RR_PSX_PAD_SELECT = 1 << 0, RR_PSX_PAD_L3 = 1 << 1, RR_PSX_PAD_R3 = 1 << 2, RR_PSX_PAD_START = 1 << 3, RR_PSX_PAD_UP = 1 << 4, RR_PSX_PAD_RIGHT = 1 << 5,
+       RR_PSX_PAD_DOWN = 1 << 6, RR_PSX_PAD_LEFT = 1 << 7, RR_PSX_PAD_L2 = 1 << 8, RR_PSX_PAD_R2 = 1 << 9, RR_PSX_PAD_L = 1 << 10, RR_PSX_PAD_R = 1 << 11,
+       RR_PSX_PAD_X = 1 << 12, RR_PSX_PAD_A = 1 << 13, RR_PSX_PAD_B = 1 << 14, RR_PSX_PAD_Y = 1 << 15 };     /* X, A, B, Y: Triangle, Circle, Cross, Square */
+#include "psx_controls.h"
+enum { CONTROLS = DISC };
 
 static bool digital_pad(int player) { return !sio_get_pad_analog(player); }
+/* The frames each control was down (controls_log), by what the player held, and in the word the engine then had. */
+enum { BY_KEY, BY_BUTTON, BY_STICK, IN_ENGINE, SOURCES };
+static uint32_t down_frames[2][CONTROLS][SOURCES];
+static void count_controls(int p, const int16_t axes[4]) {
+    RrhkUi *ui = rrhk_ui();
+    const Uint8 *keyboard = rrhk_keyboard_state();
+    const uint16_t engine = (uint16_t)~sio_get_pad_buttons_slot(p), stick = stick_directions(0, axes);
+    for (int a = 0; a < CONTROLS; ++a) {
+        const uint16_t bit = actions[a].bit;
+        const bool key = rr_keyboard_held(keyboard, ui->keys[p][a], &ui->keys[0][0], (int)(sizeof ui->keys / sizeof ui->keys[0][0]));
+        down_frames[p][a][BY_KEY] += key;
+        down_frames[p][a][BY_BUTTON] += !key && (held[p] & bit);       /* the kit's word is the keyboard's or the gamepad's */
+        down_frames[p][a][BY_STICK] += (stick & bit) != 0;
+        down_frames[p][a][IN_ENGINE] += (engine & bit) != 0;
+    }
+}
 /* The words of the frame to come, after the engine set its own (all released: it has no pad in its hidden mode). */
 static void feed_pads(void) {
     for (int p = 0; p < 2; ++p) {
         int16_t axes[RRHK_AXES] = {0};
         uint16_t pad = held[p];
         rrhk_pad_axes(p, frame, axes);
-        if (digital_pad(p)) {          /* a pad in digital mode does not read its sticks: the left one is the d-pad */
-            if (axes[0] < -STICK_THRESHOLD) pad |= P_LEFT; else if (axes[0] > STICK_THRESHOLD) pad |= P_RIGHT;
-            if (axes[1] < -STICK_THRESHOLD) pad |= P_UP; else if (axes[1] > STICK_THRESHOLD) pad |= P_DOWN;
-            if ((pad & (P_LEFT | P_RIGHT)) == (P_LEFT | P_RIGHT)) pad &= (uint16_t)~(P_LEFT | P_RIGHT);
-            if ((pad & (P_UP | P_DOWN)) == (P_UP | P_DOWN)) pad &= (uint16_t)~(P_UP | P_DOWN);
-        }
+        if (digital_pad(p)) pad = stick_directions(pad, axes);
         uint8_t stick[4];
         for (int a = 0; a < 4; ++a) stick[a] = (uint8_t)((axes[a] + 32768) >> 8);
         sio_set_pad_state_slot(p, (uint16_t)~pad);
         sio_set_pad_sticks(p, stick[0], stick[1], stick[2], stick[3]);
+        count_controls(p, axes);
     }
 }
 static uint16_t rumbling[2][2];
@@ -192,11 +190,135 @@ static void rumble(bool stop) {
         rumbling[p][1] = weak;
     }
 }
+static unsigned keys_seen, focus_lost, analog_presses[2], analog_taken[2], mode_changes[2];
 static bool event(const SDL_Event *e, bool *running) {
     (void)running;
     const unsigned players = rrhk_action_pressed(e, ANALOG);
-    for (int p = 0; p < 2; ++p) if (players & (1u << p)) sio_toggle_pad_mode(p);
+    for (int p = 0; p < 2; ++p) if (players & (1u << p)) { ++analog_presses[p]; analog_taken[p] += sio_toggle_pad_mode(p) != 0; }
+    keys_seen += e->type == SDL_KEYDOWN && !e->key.repeat;
+    focus_lost += e->type == SDL_WINDOWEVENT && e->window.event == SDL_WINDOWEVENT_FOCUS_LOST;
     return false;
+}
+
+/* ---- controls.txt, in the engine's folder: what this run's controls did. Written when the game starts, when its window comes to the front or
+ * leaves it, every LOG_FRAMES and at the end, so a run that stopped short says so itself; the run before it is in controls-before.txt. It
+ * holds no key's name. ---- */
+enum { LOG_FRAMES = 1800 };
+static ULONGLONG started, opened_at, front_at;      /* milliseconds of the PC; 0: not yet */
+static uint64_t front_frames;
+static bool in_front;
+static double since(ULONGLONG at) { return (double)(at - started) / 1000; }
+static void controls_log(bool ended) {
+    static char day[32];
+    if (!windowed || !started) return;
+    if (!day[0]) {
+        const time_t now = time(NULL);
+        strftime(day, sizeof day, "%Y-%m-%d %H:%M:%S", localtime(&now));
+        remove("controls-before.txt");
+        rename("controls.txt", "controls-before.txt");
+    }
+    FILE *f = fopen("controls.txt", "w");
+    if (!f) return;
+    fprintf(f, "run of %s: %s after %.1f s, %llu frames\n", day, ended ? "ended by itself or by the player" : "NOT ENDED when this was written,",
+            since(GetTickCount64()), (unsigned long long)frame);
+    if (!opened) fprintf(f, "window: not open yet\n");
+    else if (!front_at) fprintf(f, "window: opened at %.1f s, NEVER in front, and Windows gives the keyboard to the window in front only\n", since(opened_at));
+    else fprintf(f, "window: opened at %.1f s, in front for the first time at %.1f s, for %llu frames of %llu, left the front %u times, %s now\n", since(opened_at),
+                 since(front_at), (unsigned long long)front_frames, (unsigned long long)frame, focus_lost, in_front ? "in front" : "behind");
+    fprintf(f, "keys pressed in the window, the menus' and F1 to F12 included: %u\n", keys_seen);
+    for (int p = 0; opened && p < 2; ++p) {
+        fprintf(f, "player %d: gamepad %s; Analog pressed %u times, taken by the engine %u, its mode changed %u times, %s now\n", p + 1,
+                rrhk_ui()->pads[p] ? "connected" : "none", analog_presses[p], analog_taken[p], mode_changes[p], digital_pad(p) ? "digital" : "analog");
+        for (int a = 0; a < CONTROLS; ++a) {
+            const uint32_t *n = down_frames[p][a];
+            if (n[BY_KEY] | n[BY_BUTTON] | n[BY_STICK] | n[IN_ENGINE])
+                fprintf(f, "  %s: frames held by the keyboard %u, by the gamepad's button %u, by its stick %u; in the engine's pad %u\n", actions[a].name, n[BY_KEY],
+                        n[BY_BUTTON], n[BY_STICK], n[IN_ENGINE]);
+        }
+    }
+    fclose(f);
+}
+static void follow_controls(void) {
+    static bool analog[2];
+    for (int p = 0; p < 2; ++p) if (analog[p] != !digital_pad(p)) { analog[p] = !analog[p]; ++mode_changes[p]; }
+    const bool front = (SDL_GetWindowFlags(rrhk_window()) & SDL_WINDOW_INPUT_FOCUS) != 0, moved = front != in_front;
+    in_front = front;
+    front_frames += front;
+    if (front && !front_at) front_at = GetTickCount64();
+    if (moved || !(frame % LOG_FRAMES)) controls_log(false);
+}
+
+/* --input-check FILE, a hidden run: each control's key, posted alone to the window as Windows posts a key, must reach its own button of the
+ * pad the engine reads, and no other; Analog's must change the mode of that pad. The focus is not checked: a posted key needs none. One JSON
+ * line per control, as the other core's check (rr_psx_input_check). */
+static FILE *check;
+static int check_at, check_bad;
+/* The main keys by their places, from the place 2 of a PC keyboard (the 1) to 0x35 (the slash of a US one): the kit names a key by its place,
+ * whatever is printed on it. */
+static const SDL_Scancode places[] = {
+    SDL_SCANCODE_1, SDL_SCANCODE_2, SDL_SCANCODE_3, SDL_SCANCODE_4, SDL_SCANCODE_5, SDL_SCANCODE_6, SDL_SCANCODE_7, SDL_SCANCODE_8, SDL_SCANCODE_9, SDL_SCANCODE_0,
+    SDL_SCANCODE_MINUS, SDL_SCANCODE_EQUALS, SDL_SCANCODE_BACKSPACE, SDL_SCANCODE_TAB,
+    SDL_SCANCODE_Q, SDL_SCANCODE_W, SDL_SCANCODE_E, SDL_SCANCODE_R, SDL_SCANCODE_T, SDL_SCANCODE_Y, SDL_SCANCODE_U, SDL_SCANCODE_I, SDL_SCANCODE_O, SDL_SCANCODE_P,
+    SDL_SCANCODE_LEFTBRACKET, SDL_SCANCODE_RIGHTBRACKET, SDL_SCANCODE_RETURN, SDL_SCANCODE_LCTRL,
+    SDL_SCANCODE_A, SDL_SCANCODE_S, SDL_SCANCODE_D, SDL_SCANCODE_F, SDL_SCANCODE_G, SDL_SCANCODE_H, SDL_SCANCODE_J, SDL_SCANCODE_K, SDL_SCANCODE_L,
+    SDL_SCANCODE_SEMICOLON, SDL_SCANCODE_APOSTROPHE, SDL_SCANCODE_GRAVE, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_BACKSLASH,
+    SDL_SCANCODE_Z, SDL_SCANCODE_X, SDL_SCANCODE_C, SDL_SCANCODE_V, SDL_SCANCODE_B, SDL_SCANCODE_N, SDL_SCANCODE_M, SDL_SCANCODE_COMMA, SDL_SCANCODE_PERIOD, SDL_SCANCODE_SLASH};
+_Static_assert(sizeof places / sizeof *places == 0x35 - 2 + 1, "one key for each place");
+/* false: this check does not know the key's place (a keyboard of another shape), so it says nothing of it. */
+static bool post_key(SDL_Scancode key, bool down) {
+    static const struct { SDL_Scancode key; int code; } named[] = {      /* 0x100: an extended key */
+        {SDL_SCANCODE_KP_ENTER, 0x100 | VK_RETURN}, {SDL_SCANCODE_UP, 0x100 | VK_UP}, {SDL_SCANCODE_DOWN, 0x100 | VK_DOWN}, {SDL_SCANCODE_LEFT, 0x100 | VK_LEFT},
+        {SDL_SCANCODE_RIGHT, 0x100 | VK_RIGHT}, {SDL_SCANCODE_KP_0, VK_NUMPAD0}, {SDL_SCANCODE_KP_MULTIPLY, VK_MULTIPLY}, {SDL_SCANCODE_KP_MINUS, VK_SUBTRACT},
+        {SDL_SCANCODE_KP_PERIOD, VK_DECIMAL}};
+    int code = key >= SDL_SCANCODE_KP_1 && key <= SDL_SCANCODE_KP_9 ? VK_NUMPAD1 + key - SDL_SCANCODE_KP_1 : 0;
+    for (size_t i = 0; i < sizeof named / sizeof *named; ++i) if (named[i].key == key) code = named[i].code;
+    UINT place = code ? MapVirtualKeyW(code & 0xFF, MAPVK_VK_TO_VSC) : 0;
+    for (size_t i = 0; !code && i < sizeof places / sizeof *places; ++i)
+        if (places[i] == key) { place = (UINT)i + 2; code = (int)MapVirtualKeyW(place, MAPVK_VSC_TO_VK); }
+    if (!code || !place) return false;
+    BYTE keys[256];                                                     /* SDL asks Windows whether Shift is still down: this thread's own answer */
+    if (GetKeyboardState(keys)) {
+        keys[code & 0xFF] = down ? 0x80 : 0;
+        if (key == SDL_SCANCODE_LSHIFT) keys[VK_LSHIFT] = keys[code & 0xFF];
+        SetKeyboardState(keys);
+    }
+    SDL_SysWMinfo info;
+    SDL_VERSION(&info.version);
+    if (!SDL_GetWindowWMInfo(rrhk_window(), &info)) return false;
+    const LPARAM where = 1 | (LPARAM)place << 16 | (code & 0x100 ? (LPARAM)KF_EXTENDED << 16 : 0);
+    PostMessageW(info.info.win.window, down ? WM_KEYDOWN : WM_KEYUP, code & 0xFF, down ? where : where | (LPARAM)0xC0000000u);
+    return true;
+}
+static void input_check(bool pressed) {
+    enum { MODE_FRAMES = 3600 };         /* the engine changes a pad's mode when the game next reads its pads, which a start may take a while to do */
+    static unsigned taken_before;
+    static int mode_before, waited;
+    static bool posted;
+    if (!check || check_at >= 2 * CONTROLS) return;
+    const int player = check_at / CONTROLS, a = check_at % CONTROLS;
+    const SDL_Scancode key = rrhk_ui()->keys[player][a];
+    if (!pressed) {
+        if (waited) return;
+        taken_before = analog_taken[player];
+        mode_before = sio_get_pad_analog(player);
+        posted = key != SDL_SCANCODE_UNKNOWN && post_key(key, true);
+        return;
+    }
+    const unsigned got = (uint16_t)~sio_get_pad_buttons_slot(player), other = (uint16_t)~sio_get_pad_buttons_slot(!player), wanted = posted ? actions[a].bit : 0;
+    const unsigned taken = analog_taken[player] - taken_before;
+    const bool changed = sio_get_pad_analog(player) != mode_before, locked = sio_get_pad_mode_locked(player) != 0;      /* a game may lock the mode, as on the console */
+    const bool analog = a == ANALOG && posted;
+    if (analog && !changed && !locked && ++waited < MODE_FRAMES) return;
+    const bool ok = got == wanted && !other && (analog ? changed || locked : !taken), skipped = key != SDL_SCANCODE_UNKNOWN && !posted;
+    check_bad += !ok;
+    if (skipped) fprintf(stderr, "The key of player %d's %s was not checked: its place on this keyboard is not known.\n", player + 1, actions[a].name);
+    fprintf(check, "{\"player\":%d,\"action\":\"%s\",\"key\":\"%s\",\"skipped\":%s,\"console_bits\":%u,\"expected\":%u,\"other_pad\":%u,", player + 1, actions[a].name,
+            SDL_GetScancodeName(key), skipped ? "true" : "false", got, wanted, other);
+    fprintf(check, "\"analog_taken\":%u,\"mode_changed\":%s,\"mode_locked_by_the_game\":%s,\"ok\":%s}\n", taken, a == ANALOG && changed ? "true" : "false",
+            locked ? "true" : "false", ok ? "true" : "false");
+    if (posted) post_key(key, false);
+    waited = 0;
+    ++check_at;
 }
 
 /* ---- the memory card of port 1: the raw 128 KiB, by the rules of the other core (psx_machine/psx_main.c), in a folder of this core's
@@ -247,7 +369,7 @@ const RrhkMachine *rrhk_adapter(void) {
     if (!machine.actions) {
         machine = (RrhkMachine){
             .ini_section = L"PlayStation", .console_name = "PlayStation",
-            .table_players = 2, .players = players, .actions = actions, .action_count = ACTIONS,
+            .table_players = 2, .players = players, .actions = actions, .action_count = CONTROLS,
             .up = UP, .down = DOWN, .left = LEFT, .right = RIGHT, .start = START,
             .max_width = MAX_WIDTH, .max_height = MAX_HEIGHT, .driven = true,
             .audio_model = RRHK_AUDIO_RING, .audio_rate = RATE, .audio_enable = audio_enable, .audio_channels = 2,
@@ -264,13 +386,20 @@ const RrhkMachine *rrhk_adapter(void) {
     return &machine;
 }
 
-static void restart_self(void) {
+/* Restart, as seen by the player: the game's window again, in front, as on the other core, which keeps its window. Windows lets a program come to
+ * the front only when the one in front started it or gives it leave, so the new one is made while our window is still there, and begins
+ * once that is closed and our files are written. */
+static HANDLE restart_self(void) {
     STARTUPINFOW si = {.cb = sizeof si};
-    PROCESS_INFORMATION pi;
+    PROCESS_INFORMATION pi = {0};
     wchar_t *line = _wcsdup(GetCommandLineW()), self[4096];
     const DWORD length = GetModuleFileNameW(NULL, self, 4096);
-    if (line && length && length < 4096 && CreateProcessW(self, line, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi)) { CloseHandle(pi.hThread); CloseHandle(pi.hProcess); }
+    if (line && length && length < 4096 && CreateProcessW(self, line, NULL, NULL, FALSE, CREATE_SUSPENDED, NULL, NULL, &si, &pi)) {
+        AllowSetForegroundWindow(pi.dwProcessId);
+        CloseHandle(pi.hProcess);
+    }
     free(line);
+    return pi.hThread;
 }
 
 /* --report FILE: what a hidden-window check reads of the run. */
@@ -287,8 +416,11 @@ static void report(void) {
 static void finish(int status) {
     if (engine_stop) engine_stop();     /* the card to its file, the engine's threads joined */
     report();
+    controls_log(true);
+    if (check) fclose(check);
+    const HANDLE again = restarting ? restart_self() : NULL;
     rrhk_close();
-    if (restarting) restart_self();
+    if (again) ResumeThread(again);
     exit(status);
 }
 
@@ -307,6 +439,7 @@ static void end_frame(void) {
     if (!opened) {
         if (!rrhk_open(rrhk_adapter(), RR_PSXR_TITLE, 3)) { fprintf(stderr, "The window could not be opened.\n"); finish(3); }
         opened = true;
+        opened_at = GetTickCount64();
         if (card_notice) rrhk_notice(rr_tr(card_notice == 1 ? "Save unreadable: set aside" : "Save unreadable: saving is off"), 6000);
     }
     ++frame;                    /* the kit asks for the pads of this blank, as the engine's own input of a check is given at this blank */
@@ -314,8 +447,12 @@ static void end_frame(void) {
     picture();
     trace_frame();
     follow_frame_rate();
-    if (!rrhk_frame_done()) finish(0);
+    input_check(false);
+    if (!rrhk_frame_done()) finish(check && (check_bad || check_at < 2 * CONTROLS) ? 5 : 0);
     feed_pads();
+    follow_controls();
+    input_check(true);
+    if (check && check_at == 2 * CONTROLS) finish(check_bad ? 5 : 0);
     rumble(false);
     if (!(frame % CARD_FRAMES)) memcard_flush_all();     /* writes a card that changed, nothing else */
 }
@@ -354,6 +491,9 @@ DWORD WINAPI rr_psxr_module(HMODULE module, wchar_t *out, DWORD size) {
     const int length = swprintf(out, size, L"%ls\\game.exe", home);
     return length < 0 ? size : (DWORD)length;      /* as Windows says « too long » */
 }
+/* Windows declares that name as a DLL's, so main.cpp calls ours through a pointer the linker makes, and lld's --gc-sections (toolchain.py) does
+ * not count that call: without another use it drops the function, and the game stopped before its first frame. main() is that use. */
+static DWORD (WINAPI *const volatile module_kept)(HMODULE, wchar_t *, DWORD) = rr_psxr_module;
 static bool there(const char *file) { wchar_t wide[4096]; return rr_from_utf8(file, wide, 4096) && rr_exists(wide); }
 
 void rr_psxr_watch(const char *name) { if (!windowed) freeze_heartbeat_start(name); }
@@ -367,6 +507,7 @@ static DWORD WINAPI watch_converter(void *converter) {
 }
 
 int main(int argc, char *argv[]) {
+    if (!module_kept) return 4;
     const char *converter = getenv("RR_PSXR_CONVERTER");
     if (converter && *converter) {
         const HANDLE process = OpenProcess(SYNCHRONIZE, FALSE, strtoul(converter, NULL, 10));
@@ -380,12 +521,15 @@ int main(int argc, char *argv[]) {
         return 2;
     }
     windowed = true;
+    started = GetTickCount64();
     if (argc == 3 && !strcmp(argv[1], "--report")) { if (!_fullpath(report_path, argv[2], sizeof report_path)) return 2; }
-    else if (argc != 1) { fprintf(stderr, "Usage: %s [--report FILE]\n", argv[0]); return 2; }
+    else if (argc == 3 && !strcmp(argv[1], "--input-check")) { if (!getenv("RETRORECOMP_HOST_TEST_FRAMES") || !(check = fopen(argv[2], "wb"))) return 2; }
+    else if (argc != 1) { fprintf(stderr, "Usage: %s [--report FILE | --input-check FILE]\n", argv[0]); return 2; }
     if (!own_folder() || !there(RR_PSXR_CONFIG) || !there(RR_PSXR_BIOS)) {
         fprintf(stderr, "The game's data folder, its description or the BIOS cannot be used.\n");
         return 3;
     }
+    controls_log(false);
     _putenv("PSX_INTERNAL_RESOLUTION=1x");
     char *arguments[] = {argv[0], "--no-launcher", "--headless", "--game", RR_PSXR_CONFIG, "--bios", RR_PSXR_BIOS, "--renderer", "software", NULL};
     const int status = SDL_main((int)(sizeof arguments / sizeof *arguments) - 1, arguments);

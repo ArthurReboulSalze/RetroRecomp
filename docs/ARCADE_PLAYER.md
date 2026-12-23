@@ -7,7 +7,7 @@ The Neo Geo, the CPS-1 and the CPS-2 keep their own files. The contract is in tw
 - `retrorecomp/arcade_machine.py`: what a machine declares to the loop (`ArcadeMachine`).
 
 Eight machines run on it, all supported from 1.15.0: the Sega System 16 (the first one) and System 18, System 24, System 32, X Board and Y Board, and Konami's 68000 and GX400 boards.
-A ninth, [Mitchell's Kabuki board](MITCHELL.md), is experimental from 1.15.7.
+A ninth, [Mitchell's Kabuki board](MITCHELL.md), is supported from 1.15.7.
 
 ## What is where
 

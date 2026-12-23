@@ -9,7 +9,7 @@ from pathlib import Path
 from . import capcom_sets, mitchell_catalogue
 
 FAMILY = capcom_sets.Family(mitchell_catalogue.LABEL, mitchell_catalogue)
-TIER = 'experimental'
+TIER = 'supported'
 
 
 @dataclass(frozen=True)

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import importlib.util
 import io
 import json
 import os
@@ -427,15 +428,72 @@ class OurWindow(unittest.TestCase):
         self.assertIn('machine.frame_seconds = (double)g_psx_vblank_cycles / CLOCK', self.MAIN)        # the kit's clock follows the engine's frame
 
     def test_a_player_s_controls_are_the_other_core_s(self):
-        def table(text):
-            return re.findall(r'\{"(\w+)", L"(\w+)", \w+, RRHK_\w+, (\w+), \{(\w+), (\w+)\}, PADS\((\w+)\)\}', text)
-        ours = table(self.MAIN)
-        self.assertEqual(len(ours), 17)
-        other = (psxr_window.ASSETS / 'native/hostkit/adapters/rrhk_psx.c').read_text(encoding='utf-8')
-        self.assertEqual(ours, table(other)[:len(ours)])
+        """One table for both cores: neither has a key, a button or a name of its own, so their defaults cannot differ."""
+        native = psxr_window.ASSETS / 'native'
+        shared, other = ((native / name).read_text(encoding='utf-8') for name in ('psx_controls.h', 'hostkit/adapters/rrhk_psx.c'))
+        rows = re.findall(r'\{"([\w ]+)", L"\w+", (\w+), RRHK_\w+, \w+, \{SDL_SCANCODE_\w+, SDL_SCANCODE_\w+\}, PADS\(\w+\)\}', shared)
+        self.assertEqual((len(rows), rows[-1]), (18, ('Change disc', '0')))
+        for source in (self.MAIN, other):
+            code = re.sub(r'/\*.*?\*/', '', source, flags=re.S)
+            self.assertIn('#include "psx_controls.h"', code)
+            self.assertIn('.actions = actions, .action_count =', code)
+            self.assertNotRegex(code, r'\bRrhkAction\b|\bPADS\(|\bSDLK_')
+        self.assertNotIn('SDL_SCANCODE_', other)
+        self.assertEqual(re.search(r'enum \{ CONTROLS = (\w+) \}', self.MAIN).group(1), 'DISC')         # all but Change disc, the last
+        self.assertEqual(psxr_conversion.CONTROLS, len(rows) - 1)
         section = [re.findall(r'\.ini_section = (L"\w+")', text) for text in (self.MAIN, other)]     # where a player's controls are kept
         self.assertEqual(section[0], ['L"PlayStation"'])
         self.assertEqual(*section)
+        # this core's bits are the console's own, those the other core's check expects of each control
+        console = [int(bit) for bit in re.search(r'ps_bits\[ACTIONS\] = \{([^}]*)\}', other).group(1).split(',')]
+        ours = {name: int(bit) for name, bit in re.findall(r'(RR_PSX_PAD_\w+) = 1 << (\d+)', self.MAIN)}
+        self.assertEqual([ours.get(bit) for _, bit in rows[:16]], console[:16])
+
+    def test_its_keys_reach_its_pad(self):
+        """Real key messages, through SDL and the kit, to the word the engine is handed: tools/psxr_controls_selftest.py."""
+        spec = importlib.util.spec_from_file_location('psxr_controls_selftest', psxr_window.ASSETS / 'tools' / 'psxr_controls_selftest.py')
+        selftest = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(selftest)
+        reason = selftest.ready()
+        if reason:
+            self.skipTest(reason)
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:        # its own: another suite may run in this checkout
+            answer = selftest.check(Path(folder).resolve())
+        for name in ('whole', 'russian'):           # a keyboard with no Latin letter stops nothing
+            self.assertIsInstance(answer[name], dict, answer[name])
+            self.assertEqual([answer[name][part] for part in ('checked', 'with_a_key', 'skipped', 'focus_checked')], [34, 31, 0, False])
+        # a pad that loses a button, and a pad whose mode never changes, are seen
+        self.assertIn('player 1 Cross, player 1 Analog, player 2 Cross,', answer['broken'])
+        # what a player's own run says of itself; a hidden window is never in front
+        for line in ('ended by itself or by the player after', 'NEVER in front', 'F1 to F12 included: 31', 'taken by the engine 1, its mode changed 1 times, analog now',
+                     '  Right: frames held by the keyboard 1, by the gamepad\'s button 0, by its stick 0; in the engine\'s pad 1'):
+            self.assertIn(line, answer['log'])
+
+    def test_its_window_starts_as_the_other_core_s(self):
+        """Restart is a new program here, and Windows gives the front only to one the front program made: it is made before our window closes."""
+        finish = self.MAIN[self.MAIN.index('static void finish('):self.MAIN.index('/* The end of a frame of the console')]
+        self.assertLess(finish.index('restart_self()'), finish.index('rrhk_close()'))
+        self.assertLess(finish.index('rrhk_close()'), finish.index('ResumeThread('))
+        self.assertIn('CREATE_SUSPENDED', self.MAIN)
+        self.assertIn('AllowSetForegroundWindow(pi.dwProcessId)', self.MAIN)
+
+    def test_a_key_that_reaches_nothing_stops_the_conversion(self):
+        def check(rows, status=0):
+            def game(args, **rest):
+                Path(args[2]).write_text('\n'.join(json.dumps(row) for row in rows), encoding='utf-8')
+                self.assertEqual(args[1], '--input-check')
+                self.assertNotIn('RETRORECOMP_HOST_TEST_INPUT', rest['env'])    # a script would answer in the keyboard's place
+                return SimpleNamespace(returncode=status)
+            with tempfile.TemporaryDirectory() as folder, patch('retrorecomp.core.run_process', side_effect=game):
+                exe = Path(folder) / 'RetroPsxr.exe'
+                exe.write_bytes(b'')
+                return psxr_conversion.input_check(exe, Path(folder) / 'keys')
+        good = [{'player': 1, 'action': 'Cross', 'key': 'X', 'skipped': False, 'mode_locked_by_the_game': False, 'ok': True}] * 34
+        self.assertEqual(check(good)['failed'], 0)
+        some = check([*good[1:], {**good[0], 'skipped': True}])
+        self.assertEqual((some['with_a_key'], some['skipped']), (33, 1))
+        for rows, status in ((good[1:], 0), (good, 5), ([*good[1:], {**good[0], 'ok': False}], 0), ([], 0)):
+            self.assertRaises(ConversionError, check, rows, status)
 
     def play(self, *, held=False, **row):
         status = row.pop('status', 0)
@@ -612,11 +670,13 @@ class WholeTrial(unittest.TestCase):
                 patch.multiple(psxr_engine, tools=lambda emit: (Path(folder), Path(folder)), bios_code=lambda *a: Path('bios'), notices=lambda engine: '',
                                cache=lambda: Path('cache'), cmake_values=lambda cache: [], check_link_inputs=lambda *a: None, revision=lambda: 'pin'), \
                 patch.multiple(psxr_conversion, write_disc=lambda *a: Path('disc.cue'), boot_program=lambda path: ('SLUS_000.01', program([0])), \
-                               translated=lambda *a: {}, overlay_code=lambda *a: (None, {}), introduction=lambda *a: {}, run_route=route, run_window=in_the_window):
+                               translated=lambda *a: {}, overlay_code=lambda *a: (None, {}), introduction=lambda *a: {}, run_route=route, run_window=in_the_window,
+                               input_check=lambda game, folder: {'with_a_key': 31, 'skipped': 0, 'pressed_in': game.read_bytes().decode()}):
             return psxr_conversion.trial(Path('disc.cue'), scan_level=level, emit=lambda text: None)
 
     def test_the_plain_build_is_what_plays_in_the_window_and_is_compared(self):
         report = self.tried()
+        self.assertEqual(report['input_check']['pressed_in'], 'played')
         self.assertEqual(self.played, [b'played'])
         self.assertEqual(report['our_window']['same_console']['the_presses_act_by_frame'], 720)
         self.assertRaisesRegex(ConversionError, r'not the checked one by frame 60 \(RAM\)', self.tried, window='other')

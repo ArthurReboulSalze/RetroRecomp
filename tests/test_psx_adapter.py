@@ -1,4 +1,4 @@
-"""The PlayStation adapter's controls (native/hostkit/adapters/rrhk_psx.c), read from its source: no ROM, no build.
+"""The PlayStation adapter's controls (native/hostkit/adapters/rrhk_psx.c, its table in native/psx_controls.h), read from their source: no ROM, no build.
 
 The game's own input check (psx_main.c --input-check, run by every conversion) proves each control reaches its button of the
 console through the core; this test keeps the table that check compares with complete and coherent."""
@@ -8,6 +8,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 ADAPTER = (ROOT / 'native/hostkit/adapters/rrhk_psx.c').read_text(encoding='utf-8')
+CONTROLS = (ROOT / 'native/psx_controls.h').read_text(encoding='utf-8')      # both cores' (tests/test_psxr.py)
 SESSION = (ROOT / 'native/psx_machine/psx_session.c').read_text(encoding='utf-8')
 # Sony's bit of each button in the pad's answer (Select 0 ... Square 15), the Analog button after them.
 CONSOLE = {'Select': 0, 'L3': 1, 'R3': 2, 'Start': 3, 'Up': 4, 'Right': 5, 'Down': 6, 'Left': 7, 'L2': 8, 'R2': 9,
@@ -16,8 +17,9 @@ CONSOLE = {'Select': 0, 'L3': 1, 'R3': 2, 'Start': 3, 'Up': 4, 'Right': 5, 'Down
 
 class PsxAdapterTest(unittest.TestCase):
     def setUp(self):
-        self.order = re.search(r'enum \{ (CROSS[^}]*), ACTIONS \};', ADAPTER).group(1).replace(' ', '').split(',')
-        table = ADAPTER[ADAPTER.index('static const RrhkAction actions[ACTIONS] = {'):]
+        self.order = re.search(r'enum \{ (CROSS[^}]*), ACTIONS \};', CONTROLS).group(1).replace(' ', '').split(',')
+        self.assertIn('#include "psx_controls.h"', ADAPTER)
+        table = CONTROLS[CONTROLS.index('static const RrhkAction actions[ACTIONS] = {'):]
         table = table[:table.index('};')]
         self.names = re.findall(r'^\s*\{"([^"]+)", L"', table, flags=re.M)
         bits = re.search(r'static const int ps_bits\[ACTIONS\] = \{([^}]*)\};', ADAPTER).group(1)
@@ -33,18 +35,18 @@ class PsxAdapterTest(unittest.TestCase):
         self.assertEqual(self.names[-1], 'Change disc')
 
     def test_host_side_actions(self):
-        self.assertIn('{"Analog", L"Analog", 0, RRHK_SYSTEM', ADAPTER)
-        self.assertIn('{"Change disc", L"ChangeDisc", 0, RRHK_SYSTEM', ADAPTER)
+        self.assertIn('{"Analog", L"Analog", 0, RRHK_SYSTEM', CONTROLS)
+        self.assertIn('{"Change disc", L"ChangeDisc", 0, RRHK_SYSTEM', CONTROLS)
         self.assertIn('.host_media = 1 + DISC', ADAPTER)
-        self.assertNotIn('SDL_CONTROLLER_BUTTON_GUIDE', ADAPTER)    # the Guide button opens F2
+        self.assertNotIn('SDL_CONTROLLER_BUTTON_GUIDE', ADAPTER + CONTROLS)    # the Guide button opens F2
         self.assertLessEqual(len(self.order), 20)                   # RRHK_MAX_ACTIONS
 
     def test_capabilities_declared(self):
         for field in ('.analog_sticks = 2', '.rumble = true', '.gfx_apply = gfx_apply',
                       '.pixel_pitch = pixel_pitch', '.event = event'):
             self.assertIn(field, ADAPTER)
-        self.assertIn('PADS(RRHK_PAD_LEFT_TRIGGER)', ADAPTER)
-        self.assertIn('PADS(RRHK_PAD_RIGHT_TRIGGER)', ADAPTER)
+        self.assertIn('PADS(RRHK_PAD_LEFT_TRIGGER)', CONTROLS)
+        self.assertIn('PADS(RRHK_PAD_RIGHT_TRIGGER)', CONTROLS)
 
     def test_the_pad_powers_on_digital(self):
         # Beetle's default keeps the DualShock in analog mode, where Tomba! read no direction (6 November 2026).
@@ -59,9 +61,9 @@ class PsxAdapterTest(unittest.TestCase):
         self.assertIn('mode after presses', ADAPTER)
 
     def test_the_stick_drives_the_dpad_of_a_digital_pad(self):
-        self.assertIn('pads[p] = stick_directions(p, pads[p], axes[p]);', ADAPTER)
+        self.assertIn('if (digital_pad(p)) pads[p] = stick_directions(pads[p], axes[p]);', ADAPTER)
         # only a pad in analog mode reads its sticks: a DualShock in digital mode (0) and a standard pad (-1) take them as directions
-        self.assertIn('if (rr_psx_pad_analog_mode(rr_psx_host_session(), player) == 1) return pad;', ADAPTER)
+        self.assertIn('{ return rr_psx_pad_analog_mode(rr_psx_host_session(), player) != 1; }', ADAPTER)
         self.assertIn('failures += mode == 1;', ADAPTER)
 
     def test_a_raised_resolution_the_pc_cannot_draw_is_said(self):
