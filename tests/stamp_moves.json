@@ -557,7 +557,7 @@
    "roles": [
     "host"
    ],
-   "why": "The CRT looks drawn without the card's pass: the slot mask's gaps are a shade over every row instead of a dark row fixed to the screen, which beat with the picture's lines in Fit (scanlines.h, host only; the Adventure runtime copies the file).",
+   "why": "The CRT looks drawn without the card's pass: the slot mask's gaps are a shade over every row instead of a dark row fixed to the screen, which beat with the picture's lines wherever their periods differ (scanlines.h, host only; the Adventure runtime copies the file).",
    "change": "docs/UPGRADES.md#the-arcade-look-without-the-graphics-cards-pass-even-lines-at-every-size-1157"
   }
  ]

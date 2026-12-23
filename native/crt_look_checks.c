@@ -122,6 +122,19 @@ static void style_checks(void) {
     /* the soft overlays are the merged ones */
     for (int y = 0; y < 1080; y += 7) CHECK(rr_crt_beam_alpha(y, 1080, 224) == rr_crt_beam_alpha_style(y, 1080, 224, soft->sigma, soft->depth));
     for (int x = 0; x < 12; ++x) CHECK(rr_crt_mask_texel(x, x / 2, 1) == rr_crt_mask_texel_style(x, x / 2, 1, 179, 1));
+    /* the slot mask's shade: over three by three cells, 11/12 of the grille's light in each colour, within one level */
+    for (int style = 0; style < RR_CRT_STYLES; ++style)
+        for (int scale = 1; scale <= 3; ++scale)
+            for (int shift = 0; shift <= 16; shift += 8) {
+                const int side = 3 * scale, lo = rr_crt_style(style)->mask_lo;
+                double slot = 0, grille = 0;
+                for (int y = 0; y < side; ++y)
+                    for (int x = 0; x < side; ++x) {
+                        slot += rr_crt_mask_texel_style(x, y, 1, lo, scale) >> shift & 255;
+                        grille += rr_crt_mask_texel_style(x, y, 0, lo, scale) >> shift & 255;
+                    }
+                CHECK(fabs(slot - grille * 11 / 12) <= side * side);
+            }
     /* 23 December 2026: the lines stay even under the beams and the mask at any size, a whole multiple or not (the slot mask had a
      * dark row every three cells, which beat with the lines: up to 19 % between two lines in the arcade style). A line's light:
      * its rows' beam times the mask's mean across, the rows it shares with its neighbours counted by their part. */

@@ -96,9 +96,9 @@ static uint8_t rr_crt_beam_alpha(int y, int height, int lines) { return rr_crt_b
  * vertical R G B stripes one cell wide; kind 1: slot mask, the stripes staggered every three rows, a little darker for the gaps
  * between the slots. lo: the unlit stripes' level (179: 70 %, the soft style); scale: the cell's size in output pixels.
  * The slot's gaps are a shade over every row, never a dark row of their own (23 December 2026, Arthur on the Neo Geo): a dark row
- * every three cells is laid on the screen, the console's lines on the picture, and in Fit the two periods come close without
- * meeting (the arcade style at 2160 rows: 9 pixels against 224 lines of 9.64), so whole groups of lines came out darker. CRTS'
- * own slot mask, on the graphics card, has no such row. The light is the same: a quarter off one row in three. */
+ * every three cells is laid on the screen, the console's lines on the picture, and wherever the two periods differ (the arcade
+ * style at 2160 rows: 9 pixels against 224 lines of 9.64) whole groups of lines came out darker. CRTS' shadow mask, which the
+ * graphics card draws, has no such row. The light is the same on average: a quarter off one row in three. */
 static uint32_t rr_crt_mask_texel_style(int x, int y, int kind, int lo, int scale) {
     if (scale > 1) { x /= scale; y /= scale; }
     int phase = x % 3;
