@@ -475,10 +475,48 @@
     "amiga"
    ],
    "roles": [
+    "game",
     "host"
    ],
    "why": "A game on several floppy disks changes the disk of df0 by itself, from the keyboard or the game menu, and its loading is sped up; nothing else of the window changes.",
    "change": "docs/UPGRADES.md#commodore-amiga-500-and-1200-games-on-floppy-disks-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "sms",
+    "gg",
+    "sms/functions",
+    "gg/functions"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "The refusals of a conversion name the machine converted, not both (F-Z5: Game Gear games read as taken for Master System ones); the generated games are the same.",
+   "change": "docs/UPGRADES.md#master-system-and-game-gear-a-refusal-names-the-one-machine-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "atarist"
+   ],
+   "roles": [
+    "game",
+    "host"
+   ],
+   "why": "Captain Blood's disks, in a reviewed table, start player 1's gamepad as the mouse; every other game's payload is the same, and the report names the default.",
+   "change": "docs/UPGRADES.md#atari-st-captain-blood-starts-with-the-gamepad-as-the-mouse-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "ng"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "Display only (neogeo_fixmask.h): the rows a black edge mask leaves transparent at its top or bottom are closed in its own black (Metal Slug under the arcade credit line). The frames the validation compares, the sound and the quick states are the same.",
+   "change": "docs/UPGRADES.md#neo-geo-the-black-edges-close-at-the-bottom-corners-1157"
   }
  ]
 }

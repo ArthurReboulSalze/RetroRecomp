@@ -39,6 +39,37 @@ class GameGearTests(unittest.TestCase):
         self.assertEqual(source.read_bytes(), before)
         self.assertEqual(list(self.root.iterdir()), [source])
 
+    def test_a_gg_file_is_a_game_gear_game_on_every_road_unless_its_header_says_master_system(self):
+        from retrorecomp import batch, queue_state
+        with tempfile.TemporaryDirectory() as temporary:
+            # A folder that names the other machine has no say.
+            # Resolved: the queue keeps full paths, and a temporary folder can have a short name (RUNNER~1 on GitHub).
+            folder = Path(temporary).resolve() / 'mastersystem'
+            folder.mkdir()
+            expected = {}
+            for nibble in (None, *range(16)):
+                data = bytearray(0x8000)
+                data[0] = 0 if nibble is None else nibble + 1          # one identity each
+                if nibble is not None:
+                    data[0x7FF0:0x7FF8] = b'TMR SEGA'
+                    data[0x7FFF] = nibble << 4 | 0xC
+                path = folder / f'Game {nibble}.gg'
+                path.write_bytes(data)
+                expected[path] = 'sms' if nibble in (3, 4) else 'gg'
+            scanned = {}
+            for path in expected:
+                stat = path.stat()
+                [scanned[path]] = batch.identify_all(path)
+                scanned[path].file_stat = (stat.st_size, stat.st_mtime_ns)
+            saved = Path(temporary) / 'queue.json'
+            self.assertTrue(queue_state.save_queue(saved, [queue_state.queue_row(item) for item in scanned.values()]))
+            kept = {Path(row['path']): row for row in queue_state.read_queue(saved).rows}
+            for path, system in expected.items():
+                with self.subTest(path.name):
+                    self.assertEqual(batch.identify(path).system, system)                 # one file dropped
+                    self.assertEqual((scanned[path].system, scanned[path].error), (system, ''))      # a folder scanned
+                    self.assertEqual(kept[path]['ident']['system'], system)               # the saved queue
+
     def test_ambiguous_zip_does_not_guess_a_console(self):
         source = self.root / 'Mixed.zip'
         with ZipFile(source, 'w') as archive:
