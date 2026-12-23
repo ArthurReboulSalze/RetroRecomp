@@ -98,17 +98,17 @@ class PageTests(unittest.TestCase):
         names = {profile.name.casefold() for profile in ALL_PROFILES}
         self.assertNotIn('Sega Saturn', qg.COMING_MACHINES)          # its experimental profile joined the registry
         # Arthur, 14 December 2026: the Saturn (a profile no installation offers) is in development, with a rough figure; the Commodore 64 joined 1.15.2 as an experimental machine (15 December 2026);
-        # Mitchell's board is one since 22 December 2026.
+        # Mitchell's board was one on 22 December 2026 and opened the next day.
         unlisted = [profile.name for profile in ALL_PROFILES if profile.developer_only and profile.status == 'experimental']
         waiting = {**dict.fromkeys(unlisted, 'in development'), **qg.COMING_MACHINES}
-        self.assertEqual(waiting, {'Sega Saturn': 'in development', 'Mitchell': 'in development'})
+        self.assertEqual(waiting, {'Sega Saturn': 'in development'})
         for name, status in waiting.items():
             line = next(row for row in text.splitlines() if row.startswith(f'| [{name}]('))
             self.assertIn(f' | {status} | ', line)
             self.assertIn('no figure yet' if name in qg.WITHOUT_FIGURE else f'~{qg.COMING_PROGRESS[name]} % †', line)
             self.assertIn(qg.COMING_ANCHOR, line)
-        # The only machine without a figure is named, and leaves the list when it has one or when it opens.
-        self.assertEqual(qg.WITHOUT_FIGURE, {'Mitchell'})
+        # A machine without a figure is named, and leaves the list when it has one or when it opens.
+        self.assertEqual(qg.WITHOUT_FIGURE, set())
         self.assertLessEqual(qg.WITHOUT_FIGURE, set(waiting) - set(qg.COMING_PROGRESS))
         for name in qg.COMING_MACHINES:
             self.assertNotIn(name.casefold(), names, 'a machine with a profile leaves COMING_MACHINES')

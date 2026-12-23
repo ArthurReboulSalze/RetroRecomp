@@ -129,7 +129,7 @@ class Projects(unittest.TestCase):
         from retrorecomp.upstreams import MACHINE_UPSTREAMS
         source = (Path(__file__).resolve().parents[1] / 'gui/src/credits.rs').read_text(encoding='utf-8')
         named = {name for name, _, _ in re.findall(r'\("([^"]+/[^"]+)", "(https://[^"]+)", "(credits_[a-z0-9_]+)"\)', source)}
-        for system in ('cdi', 'megacd', 's32x', 'sys16', 'sys18', 'sys24', 'sys32', 'xboard', 'yboard', 'konami', 'gx400', 'c64'):
+        for system in ('cdi', 'megacd', 's32x', 'sys16', 'sys18', 'sys24', 'sys32', 'xboard', 'yboard', 'konami', 'gx400', 'mitchell', 'c64'):
             self.assertEqual({upstream.repo for upstream in MACHINE_UPSTREAMS[system]} - named, set(), system)
         for role in set(re.findall(r'"(credits_[a-z0-9_]+)"\),', source)):
             for language in LANGUAGES:

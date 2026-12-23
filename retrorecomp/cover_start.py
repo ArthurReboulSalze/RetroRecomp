@@ -54,7 +54,7 @@ def command(system: str, exe: Path, folder: Path, frames: int) -> tuple[list[str
         return [str(exe), '--frames', str(frames), '--report', str(report)], {}, reported
     if system in ('ng', 'cps1', 'cps2', 'pce', 'pcecd', 'psx', 'amiga', 'a1200', 'atarist', 'n64',
                   'konami', 'gx400',      # the Konami boards: the same line as the CPS-1, kept for their player
-                  'mitchell',             # Mitchell's Kabuki board (in development): the shared arcade player's line
+                  'mitchell',             # Mitchell's Kabuki board: the shared arcade player's line
                   'sys16', 'sys18',      # the Sega System 16 and 18 (in development): the same
                   'cdi',         # the Philips CD-i (in development): the same line, kept for its player
                   'saturn',      # the Sega Saturn (in development): the same line, kept for its player

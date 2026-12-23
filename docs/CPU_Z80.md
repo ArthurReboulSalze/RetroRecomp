@@ -42,7 +42,7 @@ beyond those routes, or about latency.
 | Sega X Board, Y Board | sound (two on Super Monaco GP) | 4 MHz | supported | [SEGA_XBOARD.md](SEGA_XBOARD.md), [SEGA_YBOARD.md](SEGA_YBOARD.md) |
 | Konami 68000 | sound | 3.58 MHz or 8 MHz, by board | supported | [KONAMI.md](KONAMI.md) |
 | Konami GX400 | sound | 1.79 MHz or 3.58 MHz, by board | supported | [KONAMI_GX400.md](KONAMI_GX400.md) |
-| Mitchell (in development) | main | 8 MHz | experimental | [MITCHELL.md](MITCHELL.md) |
+| Mitchell | main | 8 MHz | experimental | [MITCHELL.md](MITCHELL.md) |
 
 The computers and the older consoles of this table use the Master System's banked chain, each with its own machine description; the arcade boards added in 1.15.0 use
 the Neo Geo and CPS-1 chain through one shared module (`retrorecomp/z80_boards.py`).

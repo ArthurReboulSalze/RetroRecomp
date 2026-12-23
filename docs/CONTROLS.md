@@ -107,7 +107,7 @@ F1 in a game lists the keys of that game, as you set them (its last section, **T
 | Neo Geo | [defaults](#neo-geo-defaults) | [NEOGEO.md](NEOGEO.md#controls-and-options) |
 | Capcom CPS-1 | [here](#capcom-cps-1) |  |
 | Capcom CPS-2 | [here](#capcom-cps-2) | [CPS2.md](CPS2.md#players-switches-and-the-test-menu) |
-| Sega's and Konami's arcade boards | [here](#the-arcade-boards-of-1150), then each board | each board's page |
+| Sega's, Konami's and Mitchell's arcade boards | [here](#the-arcade-boards-of-1150), then each board | each board's page |
 | PC Engine | [here](#pc-engine) |  |
 | PC Engine CD | [here](#pc-engine-cd) |  |
 | MSX, MSX2, MSX2+ | [here](#msx-and-msx2) | [MSX.md](MSX.md#4-controls) |
@@ -183,7 +183,7 @@ menu (Configuration, System, *Chute type* in Shadow over Mystara) is set to more
 
 ### The arcade boards of 1.15.0
 
-Sega's System 16, 18, 24, 32, X Board and Y Board, Konami's 68000 and GX400 boards share one player:
+Sega's System 16, 18, 24, 32, X Board and Y Board, Konami's 68000 and GX400 boards, and Mitchell's board from 1.15.7, share one player:
 
 - **Keys and pad**: the [CPS-1's](#capcom-cps-1) (arrows, S/D/F then E/R/T for the buttons, Enter for Start, Shift or Back for a coin), a page in F2 for each of up to four players.
 - **Test** (key 0) and **Service** (key 9) are the buttons inside the cabinet: Test opens the game's own menu, Service often moves in it. They have no pad button until you give them one. A board that reads its test switch
@@ -247,6 +247,15 @@ for about 20 seconds, as the board did: it is the game's own, and the coin count
 - **Hyper Crash**: the left stick or the arrows steer, the right stick pushed up or button 1 accelerates, buttons 2 and 3 are the cabinet's own. Leave its « Cabinet » switch on WEC Le Mans 24: the two Konami GT cabinets
   of that switch have a wheel that this machine does not drive.
 - **City Bomber** is played with the joystick and three buttons. Leave its « Device Type » switch on Joystick: nothing turns the wheel here.
+
+### Mitchell
+
+The shared arcade player's keys, as above; these games have no DIP switches: their settings are in the game's own test menu (key 0), and the board keeps them.
+
+- **Pang and Super Pang**: the directions and button 1 to fire.
+- **Quiz games**: the four answers are buttons 1 to 4. Quiz Tonosama no Yabou and Quiz Sangokushi pass their operator's menu by themselves at the start; key 0 brings it back.
+- **Block Block**: some sets are played with a joystick, others with the cabinet's dial (`blockr2`, `blockj`, `blockbl`): left and right turn it, and so does the left stick; the mouse does not. On those three the first coin counts after the
+  warning screen, about 15 seconds after the start.
 
 ### Sega Y Board
 

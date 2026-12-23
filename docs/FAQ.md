@@ -107,7 +107,7 @@ contains the game, so keep it for yourself.
 [table](../README.md#machines) has them all. New in 1.15.0: the Philips CD-i, the Mega-CD, the 32X, Sega's System 16, 18, 24, 32, X Board and Y Board, and Konami's 68000 and GX400 boards.
 
 The Saturn has started (a first game runs in my tests; it isn't in 1.15.0), and the Commodore 64 (disks and programs, with your own ROMs)
-comes with 1.15.2 ([roadmap](ROADMAP.md#next-machines-order-of-1-december-2026)).
+comes with 1.15.2. Mitchell's arcade board (Pang and its family) is experimental from 1.15.7 ([roadmap](ROADMAP.md#next-machines-order-of-1-december-2026)).
 
 ### A game is taken for another machine. What can I do?
 
@@ -118,7 +118,7 @@ machine's games in a folder named after it, or choose the machine yourself in th
 
 No, each arcade board has to be done one by one. Today it's the [Neo Geo](NEOGEO.md#at-a-glance), the [CPS-1](CPS1.md#at-a-glance),
 the [CPS-2](CPS2.md#at-a-glance), and Sega's [System 16 and 18](SEGA_SYSTEM16.md), [System 24](SEGA_SYSTEM24.md), [System 32](SYSTEM32.md),
-[X Board](SEGA_XBOARD.md) and [Y Board](SEGA_YBOARD.md), and Konami's [68000](KONAMI.md) and [GX400](KONAMI_GX400.md) boards. Progear (Cave), Dimahoo and 1944 (Raizing) run on the CPS-2, so they are in it. Cave's and
+[X Board](SEGA_XBOARD.md) and [Y Board](SEGA_YBOARD.md), Konami's [68000](KONAMI.md) and [GX400](KONAMI_GX400.md) boards, and [Mitchell's board](MITCHELL.md) of Pang (experimental, from 1.15.7). Progear (Cave), Dimahoo and 1944 (Raizing) run on the CPS-2, so they are in it. Cave's and
 Raizing's own boards are on my list, without a date.
 
 ### Which arcade romsets do I need?

@@ -7,7 +7,7 @@ The Neo Geo, the CPS-1 and the CPS-2 keep their own files. The contract is in tw
 - `retrorecomp/arcade_machine.py`: what a machine declares to the loop (`ArcadeMachine`).
 
 Eight machines run on it, all supported from 1.15.0: the Sega System 16 (the first one) and System 18, System 24, System 32, X Board and Y Board, and Konami's 68000 and GX400 boards.
-A ninth is in development: [Mitchell's Kabuki board](MITCHELL.md).
+A ninth, [Mitchell's Kabuki board](MITCHELL.md), is experimental from 1.15.7.
 
 ## What is where
 
@@ -51,7 +51,7 @@ file, and a match teaches nothing. The next conversion takes the file in and giv
 - **The format is one for every board** (`arcade_hints.h`), in the numbers 14 to 16, which the CPS-1 uses in its own files with another meaning.
 - **A board gives its rows in `each_observed`**, with `rr_observed_each` for a 68000 and `each_seen` for a Z80. It leaves out the ROM regions the conversion translates whole: they
   would teach nothing and put program bytes in a file, decrypted ones on an encrypted board. An offset in a banked sound ROM carries no byte of it. Code in RAM is kept as its instruction's bytes.
-- **A machine names its reader in `ArcadeMachine.hints`** (`arcade_hints.document` for the common rows). Without `each_observed` a play teaches nothing and F12 stays off: today the System 16 and 18, the Konami 68000 boards, the GX400, the X Board, the Y Board, the System 24 and the System 32 (its sound Z80 only) have both. The System 24 keeps the places of its encrypted program as numbers only
+- **A machine names its reader in `ArcadeMachine.hints`** (`arcade_hints.document` for the common rows). Without `each_observed` a play teaches nothing and F12 stays off: today the System 16 and 18, the Konami 68000 boards, the GX400, the X Board, the Y Board, the System 24, the System 32 (its sound Z80 only) and Mitchell's board have both. The System 24 keeps the places of its encrypted program as numbers only
   ([SEGA_SYSTEM24.md](SEGA_SYSTEM24.md), section 3).
 - **The rows have no provenance.** They serve the conversion that reads them. The library's observations do not receive them, and they are never shared.
 - **Shown on one set (3 December 2026).** No set of the library leaves anything to the interpreter, so the sound program of Aurail was translated on its first 1 KiB only, and the conversions

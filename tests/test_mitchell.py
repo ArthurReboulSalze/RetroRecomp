@@ -10,10 +10,10 @@ from unittest.mock import patch
 import zipfile
 import zlib
 
-from retrorecomp import arcade_game, capcom_sets, mitchell, mitchell_board, mitchell_catalogue, romset_from_export
+from retrorecomp import arcade_game, mitchell, mitchell_board, mitchell_catalogue, romset_from_export
 from retrorecomp.core import ConversionError
 from retrorecomp.paths import ASSETS
-from retrorecomp.systems import UnsupportedConsoleError, registry
+from retrorecomp.systems import registry
 from retrorecomp.systems.mitchell import MITCHELL
 from tools import build_mitchell_catalogue as builder, mitchell_board_selftest, mitchell_mame_compare
 
@@ -83,19 +83,15 @@ class SetTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             mitchell.read_set(archive(self.folder, ('a1', 'a2')), GAMES)
 
-    def test_the_profile_is_offered_in_no_installation(self):
-        path = archive(self.folder, ('a1', 'a2', 'snd'))
-        with patch.object(capcom_sets, 'looks_like_zip', return_value=True):
-            self.assertIsNone(MITCHELL.identify_path(path, '.zip', None))           # nobody's while the machine is in development
-            with self.assertRaisesRegex(UnsupportedConsoleError, 'in development'):
-                MITCHELL.identify_path(path, '.zip', 'mitchell')
-            with patch.object(type(MITCHELL), 'available', return_value=True):
-                self.assertIs(MITCHELL.identify_path(path, '.zip', None), MITCHELL)
-                self.assertIsNone(MITCHELL.identify_path(path, '.zip', 'cps1'))
-        self.assertEqual((MITCHELL.status, MITCHELL.developer_only, MITCHELL.available()), ('experimental', True, False))
-        self.assertTrue(registry.in_development(MITCHELL))
-        self.assertNotIn(MITCHELL, registry.convertible_profiles())
-        self.assertFalse(MITCHELL.netplay_session)                                  # no match between two PCs has proved it
+    def test_the_profile_takes_its_own_romsets_and_leaves_other_archives(self):
+        with patch.object(mitchell_catalogue, 'games', lambda: GAMES):
+            path = archive(self.folder, ('a1', 'a2', 'snd'))
+            self.assertIs(MITCHELL.identify_path(path, '.zip', None), MITCHELL)
+            self.assertIs(MITCHELL.identify_path(path, '.zip', 'mitchell'), MITCHELL)
+            self.assertIsNone(MITCHELL.identify_path(path, '.zip', 'cps1'))
+            self.assertIsNone(MITCHELL.identify_path(archive(self.folder, ('snd',), 'sound.zip'), '.zip', None))
+        self.assertEqual((MITCHELL.developer_only, MITCHELL.available()), (False, True))
+        self.assertIn(MITCHELL, registry.convertible_profiles())
 
 
 class BoardTests(unittest.TestCase):

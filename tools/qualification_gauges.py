@@ -68,7 +68,7 @@ COMING_MACHINES: dict[str, str] = {}
 # How far a machine in development is, as the maintainer judges it (Arthur, 14 December 2026): a rough figure, never a count of the gates.
 COMING_PROGRESS = {'Sega Saturn': 60}
 # In development and not judged yet: its row says « no figure yet ». It leaves this list with its first figure, or when it opens.
-WITHOUT_FIGURE = frozenset({'Mitchell'})
+WITHOUT_FIGURE: frozenset[str] = frozenset()
 COMING_PROGRESS_NOTE = '† A rough estimate of the way to a first public version, by the maintainer: not a count of the qualification gates.'
 COMING_ANCHOR = 'docs/ROADMAP.md#next-machines-order-of-1-december-2026'
 # What each status of COMING_MACHINES means, under the table; only the statuses a row uses are explained.
