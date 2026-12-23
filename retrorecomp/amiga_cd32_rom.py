@@ -14,6 +14,7 @@ from pathlib import Path
 
 from . import amiga_kickstart
 from .amiga_kickstart import CLOANTO_TAG, KickstartError
+from .paths import selected_bios_path
 
 SIZE = 512 * 1024
 KICKSTART, EXTENDED = 'kickstart', 'extended'
@@ -85,10 +86,17 @@ def identify(data: bytes, key: bytes | None = None) -> list[tuple[str, str, str]
     return [(system, role, hashlib.sha1(image).hexdigest()) for system in NAMES for role, image in images(data, key, system).items()]
 
 
+def chosen(option, system: str = 'cd32') -> Roms:
+    """The two ROMs of the player's choice in Options or on the command line: a folder, or a file and what lies beside it. The conversion and the identity of an
+    export both ask here, so that a choice that converts is the one that is recorded. Raises `RomsMissing`."""
+    places = [path for path in map(selected_bios_path, option if isinstance(option, (list, tuple)) else [option]) if path is not None]
+    return find([*places, *(path.parent for path in places if path.is_file())], system)
+
+
 def machine_identity(option, system: str) -> str:
     """What the export depends on besides the disc: the player's two ROMs (their hash), or none."""
     try:
-        roms = find([option] if option else [], system)
+        roms = chosen(option, system)
         tag = hashlib.sha256(roms.kickstart + roms.extended).hexdigest()
     except RomsMissing:
         tag = 'none'

@@ -1086,6 +1086,10 @@ SHARED_INPUTS = {
     ('psx', 'pcecd', 'cdi', 'megacd'): (
         'retrorecomp.disc_zip',
     ),
+    # The damaged copies of a quick state (« RR16ST1 ») a conversion shows its game. Game role.
+    ('psx', 'cd32'): (
+        'retrorecomp.console16_states',
+    ),
     ('psx', 'pcecd'): (
         # the pure-Python CHD reader and its numbering of sectors (moved from pcecd_chd for the PlayStation's CHD discs)
     ),

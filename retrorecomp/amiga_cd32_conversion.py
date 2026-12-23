@@ -177,8 +177,8 @@ def generate(console, project: Path, samples: list, opcodes: Path, images: list,
 
 def check_states(console, executable: Path, folder: Path, frames: int, script: Path, expected: Path) -> dict:
     """F8 on a frame of the play route, F9 in a fresh process: the timeline goes on the same; every damaged state is refused (exit 4)."""
+    from .console16_states import damaged_states
     from .conversion_gates import check_quick_states
-    from .quick_state_damage import damaged_states
     folder.mkdir(parents=True, exist_ok=True)
     at, state = frames - STATE_SETTLE - 60, folder / 'quick.rrstate'
 
@@ -259,9 +259,8 @@ def convert(path, *, system='cd32', title=None, output=None, cover=None, use_cov
         raise ConversionError(f'The {console.name} is PAL or NTSC.')
     ntsc = standard_override == 'ntsc'
     item = amiga_cd32.read_input(path, system)
-    chosen = [Path(place) for place in (amiga_kickstart if isinstance(amiga_kickstart, (list, tuple)) else [amiga_kickstart]) if place]
     try:
-        roms = amiga_cd32_rom.find([*chosen, *(place.parent for place in chosen if place.is_file())], system)
+        roms = amiga_cd32_rom.chosen(amiga_kickstart, system)
     except amiga_cd32_rom.RomsMissing as error:
         raise ConversionError(f'{error} Choose the file or the folder that holds them as the Kickstart; they are checked and never shared.') from None
     title = title or item.title

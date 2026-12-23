@@ -80,6 +80,25 @@ class Firmware(unittest.TestCase):
         self.assertEqual(found.taken, ['atarist_tos'])
         self.assertTrue(Path(found.options['atarist_tos']).is_dir())          # the option names the folder the machine reads
 
+    def test_two_roms_of_one_option_come_back_together_in_a_folder(self):
+        first, second = b'KIC an authored ROM'.ljust(4096, b'\x01'), b'EXT another'.ljust(4096, b'\x02')
+        roles = {b'KIC': 'kickstart', b'EXT': 'extended'}
+
+        def known(path):
+            role = roles.get(path.read_bytes()[:3])
+            return [('cd32_roms', role, (0,), '')] if role else []
+        both = {103: first, 104: second, 203: b'notices', 300: first}
+        with patch.dict(firmware_search.RECOGNISERS, {'cd32_roms': firmware_search.Recogniser(
+                firmware_search.Check(lambda size, suffix: size == 4096, known), 'authored', target='folder')}):
+            self.exe.write_bytes(pe_with_resources(both))
+            found = firmware_back.complete(self.game('cd32'), {'cd32_roms': ''}, self.scratch / 'a')
+            self.assertEqual(found.taken, ['cd32_roms'])
+            self.assertEqual(sorted(path.read_bytes() for path in Path(found.options['cd32_roms']).iterdir()), [second, first])
+            del both[104]
+            self.exe.write_bytes(pe_with_resources(both))
+            found = firmware_back.complete(self.game('cd32'), {'cd32_roms': ''}, self.scratch / 'b')
+            self.assertEqual((found.taken, found.unproved, found.options['cd32_roms']), ([], ['cd32_roms'], ''))      # one alone starts nothing
+
     def test_the_games_own_digest_proves_no_firmware(self):
         # The report always records the game's identity: a blob with that digest (the cartridge) is never a firmware.
         self.exe.write_bytes(pe_with_resources({103: TOS}))

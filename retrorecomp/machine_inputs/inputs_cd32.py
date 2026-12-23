@@ -25,7 +25,6 @@ INPUTS = {
         'retrorecomp.amiga_cd32_disc',
         'retrorecomp.amiga_cd32_rom',
         'retrorecomp.amiga_cd32_vamiga',
-        'retrorecomp.quick_state_damage',
         'native/amiga_cd32/akiko.cpp',
         'native/amiga_cd32/akiko.h',
         'native/amiga_cd32/cd32_board.cpp',

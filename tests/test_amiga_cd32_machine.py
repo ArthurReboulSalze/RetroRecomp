@@ -41,6 +41,35 @@ class RomTests(unittest.TestCase):
         self.assertEqual(self.found(a=locked(KICK), b=locked(EXT), rom_key=key), amiga_cd32_rom.Roms(KICK, EXT))
         self.assertEqual(self.found(a=locked(KICK + EXT), rom_key=key), amiga_cd32_rom.Roms(KICK, EXT))
 
+    def test_a_choice_that_converts_is_the_one_an_export_records(self):
+        with tempfile.TemporaryDirectory() as folder:
+            place = Path(folder).resolve()
+            (place / 'k.rom').write_bytes(KICK)
+            (place / 'e.rom').write_bytes(EXT)
+            # The folder, either file with the other beside it, and a path kept relative to the export folder: one search, one identity.
+            with mock.patch('retrorecomp.paths.export_directory', return_value=place.parent):
+                choices = (str(place), str(place / 'k.rom'), str(place / 'e.rom'), place.name)
+                for choice in choices:
+                    self.assertEqual(amiga_cd32_rom.chosen(choice), amiga_cd32_rom.Roms(KICK, EXT))
+                found = {amiga_cd32_rom.machine_identity(choice, 'cd32') for choice in choices}
+                self.assertEqual(len(found), 1)
+                self.assertNotIn(amiga_cd32_rom.machine_identity('', 'cd32'), found)
+                (place / 'e.rom').unlink()
+                self.assertEqual(amiga_cd32_rom.machine_identity(str(place), 'cd32'), amiga_cd32_rom.machine_identity(None, 'cd32'))
+
+    def test_the_options_page_says_what_the_choice_holds(self):
+        from retrorecomp.firmware_held import held
+        from retrorecomp.options_service import firmware_row
+        said = lambda key, **values: key + ' ' + values.get('name', '')
+        self.assertTrue(firmware_row('cd32_roms')['folder'])
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / 'k.rom').write_bytes(KICK)
+            self.assertEqual(held('cd32_roms', folder, said), 'firmware_held Kickstart 3.1 (40.60)')
+            (Path(folder) / 'e.rom').write_bytes(EXT)
+            for choice in (folder, Path(folder) / 'k.rom'):
+                self.assertEqual(held('cd32_roms', str(choice), said), 'firmware_held Amiga CD32: Kickstart 3.1 (40.60), extended ROM (40.60)')
+            self.assertEqual(held('cd32_roms', str(Path(folder) / 'none'), said).strip(), 'firmware_held_gone')
+
     def test_what_is_missing_is_named(self):
         with self.assertRaises(amiga_cd32_rom.RomsMissing) as one:
             self.found(a=KICK, b=KICK[:-1] + b'x', c=b'too short')

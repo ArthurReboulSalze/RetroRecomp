@@ -1,7 +1,7 @@
 """The firmware a game needs, taken back from its own exported game when the player's file is not on the PC (1.15.7, « comme pour les ROM »).
 
 A converted game carries the firmware it was converted with, whole and as it was (the PlayStation, Mega-CD, PC Engine CD and CD-i BIOS, the Game Boy
-Advance, ColecoVision, MSX and X68000 ROMs, the Commodore 64's four ROMs, the Amiga Kickstart, a player's TOS, the Neo Geo BIOS members; the QSound DSP's
+Advance, ColecoVision, MSX and X68000 ROMs, the Commodore 64's four ROMs, the Amiga Kickstart, the two ROMs of an Amiga CD32, a player's TOS, the Neo Geo BIOS members; the QSound DSP's
 whole dump is kept beside a game from 1.15.7 on, kept_original). At a reconversion, a firmware option that is empty, or names a file that is gone, is
 given those bytes, written in the reconversion's scratch folder and used for that conversion only; nothing is written into the player's BIOS folder.
 
@@ -24,7 +24,9 @@ SKIPPED = frozenset(('zxs', 'cpc', 'saturn'))
 # Options whose recogniser cannot tell the firmware by its digest: taken back only when the report recorded the SHA-256 of those very bytes.
 WEAK = frozenset(('msx2plus_kanji', 'atarist_tos'))
 # Options that name a folder (the machine picks its image there).
-FOLDERS = frozenset(('psx_bios', 'megacd_bios', 'amiga_kickstart', 'a1200_kickstart', 'atarist_tos'))
+FOLDERS = frozenset(('psx_bios', 'megacd_bios', 'amiga_kickstart', 'a1200_kickstart', 'atarist_tos', 'cd32_roms'))
+# Options that need several images at once, in one folder: how many. Taken back whole or not at all.
+SEVERAL = {'cd32_roms': 2}
 MSX = frozenset(('msx', 'msx2', 'msx2plus'))
 QSOUND_KEPT = 'dl-1425.bin'
 
@@ -94,13 +96,38 @@ def _fits(option: str, data: bytes) -> bool:
     return RECOGNISERS[option].check.accepts(len(data), '.zip' if data[:2] == b'PK' else '.bin')
 
 
-def _recognised(option: str, path: Path) -> bool:
+def _roles(option: str, path: Path) -> list[str]:
     from .firmware_search import RECOGNISERS
     check = RECOGNISERS[option].check
     try:
-        return any(hit[0] == option for hit in check.identify(path))
+        return [hit[1] for hit in check.identify(path) if hit[0] == option]
     except Exception:                                           # a recogniser refuses a file by raising: not this firmware
-        return False
+        return []
+
+
+def _recognised(option: str, path: Path) -> bool:
+    return bool(_roles(option, path))
+
+
+def _take_several(name: str, blobs, folder: Path, outcome: Outcome) -> None:
+    """The images of one option that needs `SEVERAL[name]` of them, each of another role, written side by side in `folder`."""
+    found = {}
+    for data in blobs:
+        if not _fits(name, data):
+            continue
+        path = folder / f'{name}-{len(found) + 1}.bin'
+        path.write_bytes(data)
+        roles = [role for role in _roles(name, path) if role not in found]
+        if roles:
+            found.update(dict.fromkeys(roles, path))
+        else:
+            path.unlink()
+        if len(found) == SEVERAL[name]:
+            outcome.options[name] = str(folder)
+            outcome.taken.append(name)
+            return
+    if found:
+        outcome.unproved.append(name)
 
 
 def complete(game, options: dict, scratch, free=(), report: dict | None = None) -> Outcome:
@@ -131,6 +158,9 @@ def _take(game, wanted, blobs, scratch: Path, recorded: set, outcome: Outcome) -
     for name in wanted:
         folder = scratch / name
         folder.mkdir(exist_ok=True)
+        if name in SEVERAL:
+            _take_several(name, blobs, folder, outcome)
+            continue
         seen = False
         for data in _candidates(game.system, blobs):
             digest = hashlib.sha256(data).hexdigest()

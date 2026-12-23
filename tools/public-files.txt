@@ -1874,7 +1874,6 @@ retrorecomp/psxr_window.py
 retrorecomp/publishing.py
 retrorecomp/queue_import.py
 retrorecomp/queue_state.py
-retrorecomp/quick_state_damage.py
 retrorecomp/random_routes.py
 retrorecomp/reconvert_run.py
 retrorecomp/recovered.py

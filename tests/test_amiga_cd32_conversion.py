@@ -4,7 +4,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from retrorecomp import amiga_cd32_build, amiga_cd32_conversion as conversion, amiga_cd32_rom, quick_state_damage
+from retrorecomp import amiga_cd32_build, amiga_cd32_conversion as conversion, amiga_cd32_rom, console16_states
 
 IDENTITY = '9f' * 32
 CD32 = amiga_cd32_build.CONSOLES['cd32']
@@ -78,8 +78,8 @@ class StateTests(unittest.TestCase):
 
     def test_every_damaged_copy_differs(self):
         state = bytes(range(256)) * 8
-        copies = quick_state_damage.damaged_states(state)
-        self.assertEqual(len(copies), 13)
+        copies = console16_states.damaged_states(state)
+        self.assertEqual(len(copies), 15)
         self.assertNotIn(state, copies.values())
         self.assertEqual(len(set(copies.values())), len(copies))
 
