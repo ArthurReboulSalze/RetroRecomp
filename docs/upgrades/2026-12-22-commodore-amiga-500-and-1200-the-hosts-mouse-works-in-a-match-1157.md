@@ -11,7 +11,10 @@ match. A mouse game such as Arkanoid could not be played with the mouse. It can 
 - **Checked** on Arkanoid with two copies on one PC (the game's memory and picture, the mouse moved and clicked against left still; both
   the delay and the rollback tiers), and on an authored program for both Amigas. Not yet tried on two PCs.
 - **On a CD32 install**, each of the pad's seven buttons takes the port from the mouse; before, yellow, green, forward, reverse and Play did not.
+  Letting one of those five go does not take the port, so a click made in that very frame is seen.
 - **When « Mouse port » changes**, playing alone, a button held at that moment no longer stays pressed in the game.
+  The same when a quick state or a rewind goes back to a moment saved under another choice: the row chosen now holds, and a button of the
+  other device that was held in the state is not pressed.
 - **What does not change:** a match played on two gamepads while the host's mouse is not captured, the mouse alone, and the game's own
   saves. Once the host has clicked in the window, the port is the mouse's until player 2's gamepad is next used, and a joystick game can
   read that mouse's movement as a direction. Quick states keep their format, but as with every update a game converted again refuses its

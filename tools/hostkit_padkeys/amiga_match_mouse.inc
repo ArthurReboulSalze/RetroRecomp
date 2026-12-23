@@ -48,6 +48,8 @@ static void match_mouse_checks(void) {
     for (int i = 0; i < 5; ++i) {
         mm_run(0, 0, 0, true, false); mm_run(0, 0, 0, false, false); MM_CHECK(!port1.joystick);
         mm_run(1u << own[i], 0, 0, false, false); MM_CHECK(port1.joystick && port1.bits);
+        /* let go in the very frame of a click: the port is the mouse's, and the click is not lost */
+        mm_run(0, 0, 0, true, false); MM_CHECK(!port1.joystick && port1.left);
         mm_run(0, 0, 0, false, false);
     }
 #endif

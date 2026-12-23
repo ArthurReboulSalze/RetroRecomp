@@ -420,7 +420,7 @@
     "host",
     "game"
    ],
-   "why": "In a match port 1 is the host's mouse until player 2's pad is used (it held the joystick for the whole match), and a loaded image starts the mouse's buttons and the pad's second button afresh. Each of a CD32 pad's seven buttons takes port 1 from the mouse, and a button held while « Mouse port » changes is let go.",
+   "why": "In a match port 1 is the host's mouse until player 2's pad is used (it held the joystick for the whole match), and a loaded image starts the mouse's buttons and the pad's second button afresh. Each of a CD32 pad's seven buttons takes port 1 from the mouse, and a button held while « Mouse port » changes, or in a state loaded under another choice, is let go.",
    "change": "docs/UPGRADES.md#commodore-amiga-500-and-1200-the-hosts-mouse-works-in-a-match-1157"
   },
   {
