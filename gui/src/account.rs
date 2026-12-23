@@ -227,12 +227,17 @@ impl Corner {
             .chain(self.badge).chain(self.pin).chain(self.medal.iter().map(|(_, rect)| *rect)).chain(self.numbers.iter().flat_map(|(_, _, value, word)| [*value, *word]))
     }
 
-    /// The middles of the first two lines: the name's, then the title's, or what stands under the name without one.
-    pub fn first_lines(&self) -> (i32, i32) {
-        let name = self.name.centre().1;
+    /// The middle of the first two lines' height: the name's with its place, then the title's, or what stands under the name without one.
+    pub fn first_lines(&self) -> i32 {
         let second = self.title.as_ref().map(|(_, rect)| *rect).or(self.pin).or(self.numbers.first().map(|(_, _, value, _)| *value))
             .or(self.notes.first().map(|(_, rect)| *rect));
-        (name, second.map_or(self.name.bottom(), |rect| rect.centre().1))
+        let top = self.medal.as_ref().map_or(self.name.y, |(_, rect)| rect.y.min(self.name.y));
+        (top + second.map_or(self.name.bottom(), |rect| rect.bottom())) / 2
+    }
+
+    /// Where the lines between two heights begin: the portrait without any.
+    pub fn left_beside(&self, top: i32, bottom: i32) -> i32 {
+        self.words().filter(|rect| rect.y < bottom && rect.bottom() > top).map(|rect| rect.x).min().unwrap_or(self.portrait.x).min(self.portrait.x)
     }
 
     /// Where the corner begins: the tagline stops before it.

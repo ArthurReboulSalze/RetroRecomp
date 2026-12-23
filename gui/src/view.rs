@@ -335,7 +335,7 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, size: (i32, i32)) -> Layout {
     // the account's corner runs to the right edge: the console and language fields moved to the left panel
     let right = width - edge;
     l.divider = right + s.px(16.0);
-    // between them the four tiles, then the radio sign against the corner (Arthur's mock-up, 14 Dec 2026; the sign there, 23 Dec). Where it gets narrow the
+    // between them the four tiles, then the radio sign beside the player's name (Arthur's mock-up, 14 Dec 2026; the sign there, 23 Dec). Where it gets narrow the
     // corner is shortened first (a title cut, a value less: its hint says them all), then the motto goes.
     let motto_right = edge + text.width(&ui.strings.t("brand_tagline"), tag);
     // The group stays beside the lettering whatever the window's width, as on the mock-up (Arthur, 14 Dec 2026: « du côté du logo »).
@@ -347,7 +347,7 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, size: (i32, i32)) -> Layout {
         l.corner = crate::account::layout(ui, text, s, l.header, l.divider, brand + group + least / 2); // (it keeps a margin of its own)
         let (from, to) = (brand + least, l.corner.left() - least - group);
         let at = (brand + apart).min(to).max(from);
-        l.band = crate::band::layout(s, l.header, at, l.corner.left(), l.corner.first_lines());
+        l.band = crate::band::layout(s, l.header, at, &l.corner);
         if (l.corner.whole || motto && l.corner.fair) && from <= to {
             break;
         }
@@ -1230,7 +1230,7 @@ mod tests {
                 assert_eq!(l.band.tiles.iter().map(|(btn, _)| *btn).collect::<Vec<_>>(), [Btn::Queue, Btn::Library, Btn::FrontEnd, Btn::Multiplayer]);
                 let first = l.band.tiles[0].1;
                 assert!(first.x >= l.wordmark_right, "the tiles leave the wordmark alone at {size:?}: {first:?}");
-                assert!(l.band.visible.right() <= l.corner.left(), "and the corner: {:?} {}", l.band.visible, l.corner.left());
+                assert!(l.band.visible.right() <= l.corner.left_beside(l.band.visible.y, l.band.visible.bottom()), "and the corner: {:?} {}", l.band.visible, l.corner.left());
                 for (btn, rect) in &l.band.tiles {
                     assert!(rect.y >= l.header.y && rect.bottom() <= l.header.bottom(), "inside the band");
                     let (x, y) = rect.centre();
@@ -1267,21 +1267,28 @@ mod tests {
     }
 
     #[test]
-    fn the_radio_follows_the_players_corner_at_the_height_of_its_first_two_lines() {
-        // Arthur, 23 Dec 2026: beside the name, not the tiles, whatever the width; the sign on the name's line, the switch on the title's
+    fn the_radio_stands_left_of_the_players_place_and_name_and_follows_a_longer_name() {
+        // Arthur, 23 Dec 2026: beside the name's line and the title's, not the wider line of the points under them; upright, the sign on its switch
         let mut text = text();
         for scale in [1.0, 1.25, 1.5, 2.0] {
             for width in [1060.0, 1120.0, 1600.0, 2560.0] {
+                let mut places = Vec::new();
                 for mut u in [ui(), signed_corner(false), signed_corner(true)] {
                     words(&mut u);
                     let s = Scale(scale);
                     let l = layout(&u, &mut text, s, ((width * scale) as i32, (940.0 * scale) as i32));
-                    assert_eq!(l.corner.left() - l.band.visible.right(), s.px(16.0), "{width} at {scale}");
-                    let lines = l.corner.first_lines();
-                    assert!((l.band.sign.centre().1 - lines.0).abs() <= 1, "the sign on the name's line: {:?} {lines:?}", l.band.sign);
-                    assert!((l.band.switch.centre().1 - lines.1).abs() <= s.px(3.0), "the switch on the next: {:?} {lines:?}", l.band.switch);
-                    assert!(l.band.sign.bottom() < l.band.switch.y && l.band.sign.y >= l.header.y && l.band.switch.bottom() <= l.header.bottom());
+                    let (radio, sign, switch) = (l.band.visible, l.band.sign, l.band.switch);
+                    let beside = l.corner.left_beside(radio.y, radio.bottom());
+                    assert_eq!(beside - radio.right(), s.px(16.0), "{width} at {scale}");
+                    assert!((sign.centre().0 - switch.centre().0).abs() <= 1 && (0..=s.px(2.0)).contains(&(switch.y - sign.bottom())), "{sign:?} over {switch:?}");
+                    assert!((radio.centre().1 - l.corner.first_lines()).abs() <= 1 && radio.y >= l.header.y && radio.bottom() <= l.header.bottom(), "{radio:?}");
+                    if let (true, Some((_, medal))) = (u.player.signed, &l.corner.medal) {
+                        let second = l.corner.pin.expect("a pin").x;
+                        assert_eq!(beside, medal.x.min(second), "the points' line, wider, does not push it: {:?}", l.corner.numbers.first());
+                        places.push(radio.x);
+                    }
                 }
+                assert!(places[1] < places[0] || width < 1600.0, "a longer name moves it to the left: {places:?}");
             }
         }
     }
@@ -1300,12 +1307,11 @@ mod tests {
             for pair in l.band.tiles.windows(2) {
                 assert_eq!(pair[0].1.right() - l.band.slant, pair[1].1.x);
             }
-            // the radio sign and its switch lean as the lines do, and keep clear of the last one
+            // the radio sign and its switch keep clear of the last one
             let line = |y: i32| l.band.tiles[3].1.right() - l.band.slant + l.band.slant * (l.header.bottom() - y) / l.header.h;
-            let (sign, switch) = (l.band.sign, l.band.switch);
-            let apart = [switch.x - line(switch.bottom()), sign.x - line(sign.bottom())];
-            assert!(apart.iter().all(|&gap| gap >= Scale(scale).px(8.0)) && (apart[0] - apart[1]).abs() <= Scale(scale).px(3.0),
-                    "the radio leaves the last line alone: {apart:?}");
+            for part in [l.band.sign, l.band.switch] {
+                assert!(part.x - line(part.y) >= Scale(scale).px(8.0), "the radio leaves the last line alone: {part:?}");
+            }
             // no hole between two of them, at any height
             for y in [l.header.y, l.header.centre().1, l.header.bottom() - 1] {
                 let lean = l.band.slant * (l.header.bottom() - y) / l.header.h;
@@ -1370,7 +1376,7 @@ mod tests {
                 assert!(l.motto, "{board} at {scale}");
                 assert!(!l.corner.numbers.is_empty(), "{board} at {scale}: the corner keeps the points");
                 assert!(board == "Leaderboard" || !l.corner.whole, "{board} at {scale}: the corner gave way: {:?}", l.corner.title);
-                assert!(l.band.visible.right() <= l.corner.left());
+                assert!(l.band.visible.right() <= l.corner.left_beside(l.band.visible.y, l.band.visible.bottom()));
             }
         }
     }

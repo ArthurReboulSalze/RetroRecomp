@@ -31,13 +31,12 @@ const SLANT: f32 = 41.0;
 /// The slanted lines, and the share of their height they take to fade in from each end.
 const LINE: f32 = 1.25;
 const FADE: f32 = 0.38;
-/// The radio sign (its drawing's own size) and its switch, beside the player's corner and smaller than the tiles (Arthur, 23
-/// December 2026). Both lean as the tiles do, the sign's mast on the leaning line through the middle of the switch: MAST is
-/// where the mast's foot is in the drawing.
-const SIGN: (f32, f32) = (32.0, 20.0);
-const MAST: f32 = 11.0;
-const SWITCH: (f32, f32) = (29.0, 11.0);
-/// Between the sign and the corner; and the least room the two keep after the last slanted line's foot.
+/// The radio sign (its drawing's own size) and its switch, smaller than the tiles and upright: the mast stands on the middle of
+/// the switch, NEAR over it (Arthur, 23 December 2026).
+const SIGN: (f32, f32) = (20.0, 20.0);
+const SWITCH: (f32, f32) = (28.0, 11.0);
+const NEAR: f32 = 1.0;
+/// Between the switch and the player's place and name; and the least room kept after the last slanted line's foot.
 const APART: f32 = 16.0;
 const GROUP: f32 = 80.0;
 /// A lit tile's light, row by row from its foot up: each row's share of the gold over the band, as a console draws a gradient;
@@ -77,9 +76,9 @@ pub fn width(s: Scale) -> i32 {
     4 * s.px(STEP) + s.px(GROUP)
 }
 
-/// The tiles from `left`, beside the lettering; the radio sign and its switch against the player's corner, whose left edge is
-/// `corner`, at the height of its first two lines (`lines`: their middles), whatever the window's width.
-pub fn layout(s: Scale, header: Rect, left: i32, corner: i32, lines: (i32, i32)) -> Band {
+/// The tiles from `left`, beside the lettering; the radio sign and its switch left of the player's first two lines (the place and
+/// the name, the title), at the middle of their height, so they follow a longer name (Arthur, 23 December 2026).
+pub fn layout(s: Scale, header: Rect, left: i32, corner: &crate::account::Corner) -> Band {
     let (step, slant) = (s.px(STEP), s.px(SLANT));
     let mut band = Band { slant, ..Band::default() };
     let mut x = left;
@@ -89,14 +88,11 @@ pub fn layout(s: Scale, header: Rect, left: i32, corner: i32, lines: (i32, i32))
     }
     let (w, h) = (s.px(SWITCH.0), s.px(SWITCH.1));
     let sign = (s.px(SIGN.0), s.px(SIGN.1));
-    let top = (lines.0 - sign.1 / 2).max(header.y);
-    let below = (lines.1 - h / 2).max(top + sign.1 + s.px(2.0)).min(header.bottom() - h);
-    let lean = |y: i32| slant * (header.bottom() - y) / header.h.max(1);
-    band.sign = Rect::new(corner - s.px(APART) - sign.0, top, sign.0, sign.1);
-    let foot = band.sign.x + s.px(MAST);
-    band.switch = Rect::new(foot - lean(top + sign.1) + lean(below + h / 2) - w / 2, below, w, h);
-    let x = band.switch.x.min(band.sign.x);
-    band.visible = Rect::new(x, top, band.sign.right() - x, below + h - top);
+    let tall = sign.1 + s.px(NEAR) + h;
+    let top = (corner.first_lines() - tall / 2).min(header.bottom() - tall).max(header.y);
+    band.visible = Rect::new(corner.left_beside(top, top + tall) - s.px(APART) - w, top, w, tall);
+    band.sign = Rect::new(band.visible.x + (w - sign.0) / 2, top, sign.0, sign.1);
+    band.switch = Rect::new(band.visible.x, band.visible.bottom() - h, w, h);
     band
 }
 
@@ -279,40 +275,27 @@ pub fn paint(ui: &Ui, band: &Band, p: &mut Paint) {
     let ink = if !enabled { pal.disabled } else if on { if hover { pal.gold_hover } else { pal.gold } } else if hover { pal.text } else { pal.muted };
     let pose = Pose { time: 1.0, before: pal.gold, after: ink, light: pal.text, behind: pal.header, touch: ink };
     picture(ui, motion::RADIO, Icon::Antenna, pose, band.sign.w, band.sign.centre(), p);
-    let lean = band.slant * band.switch.h / first.h.max(1);
-    switch(p, band.switch, lean, &ui.strings.t(if on { "switch_on" } else { "switch_off" }), on, hover && enabled, focused);
+    switch(p, band.switch, &ui.strings.t(if on { "switch_on" } else { "switch_off" }), on, hover && enabled, focused);
 }
 
-/// The switch, leaning as the tiles do and in the band's own colours: its knob a small slab, its word on the side the knob
-/// leaves free (Arthur, 14 December 2026).
-fn switch(p: &mut Paint, rect: Rect, lean: i32, word: &str, on: bool, hover: bool, focused: bool) {
+/// The switch, in the band's own colours: its knob a small slab, its word on the side the knob leaves free (Arthur, 14 December 2026).
+fn switch(p: &mut Paint, rect: Rect, word: &str, on: bool, hover: bool, focused: bool) {
     let pal = p.pal;
     let edge = if focused { pal.text } else if hover { if on { pal.gold_hover } else { pal.gold } } else if on { pal.gold } else { pal.border };
     let face = if on { mix(pal.header, pal.gold, 0.22) } else { pal.header };
-    let knob = if on { if hover { pal.gold_hover } else { pal.gold } } else { pal.muted };
-    let thick = p.px(if focused { 2.0 } else { 1.0 }).max(1) as f64;
-    let (w, h, lean) = (rect.w as f64, rect.h.max(1) as f64, lean as f64);
-    // a slab `inset` px inside the switch on its four sides, `base` px along its foot from `from` px after its left corner
-    let across = (h * h + lean * lean).sqrt() / h;
-    let slab = |pic: &mut Pic, inset: f64, from: f64, base: f64, fill: Fill| {
-        let (x, tall) = (lean * inset / h + inset * across + from, h - 2.0 * inset);
-        let top = lean * tall / h;
-        pic.polygon(&[(x + top, inset), (x + top + base, inset), (x + base, h - inset), (x, h - inset)], &[], fill);
-    };
-    let room = |inset: f64| w - lean - 2.0 * inset * across;
-    let mut pic = Pic::new(rect.w.max(1) as usize, rect.h.max(1) as usize, edge, 1.0);
-    slab(&mut pic, 0.0, 0.0, room(0.0), Fill::Ink);
-    slab(&mut pic, thick, 0.0, room(thick), Fill::Colour(face));
-    let (inset, base) = (thick + p.px(1.0) as f64, p.px(7.0) as f64);
-    let from = if on { room(inset) - base } else { 0.0 };
-    slab(&mut pic, inset, from, base, Fill::Colour(knob));
-    p.c.image(&pic.image(), rect.x, rect.y);
-    // the word, in the middle of what the knob leaves at half the switch's height
-    let left = lean * inset / h + inset * across + lean * (h - 2.0 * inset) / h / 2.0;
-    let (start, end) = if on { (left, left + from) } else { (left + base, left + room(inset)) };
-    let free = Rect::new(rect.x + start.round() as i32, rect.y, (end - start).round() as i32, rect.h);
+    let thick = p.px(if focused { 2.0 } else { 1.0 }).max(1);
+    let radius = |rect: Rect| rect.h / 3;       // the buttons' corners, as the player chose them (gfx::corner_radius)
+    p.c.round_rect(rect, radius(rect), edge);
+    let inside = rect.inset(thick, thick);
+    p.c.round_rect(inside, radius(inside), face);
+    let room = rect.inset(thick + p.px(1.0), thick + p.px(1.0));
+    let base = p.px(7.0);
+    let (knob, free) = if on { (room.right() - base, room.x) } else { (room.x, room.x + base) };
+    let knob = Rect::new(knob, room.y, base, room.h);
+    p.c.round_rect(knob, radius(knob), if on { if hover { pal.gold_hover } else { pal.gold } } else { pal.muted });
+    // the word, in the middle of what the knob leaves
     let style = p.bold(5.0);
-    p.text_centred(free, word, style, if on { pal.text } else { pal.muted });
+    p.text_centred(Rect::new(free, rect.y, room.w - base, rect.h), word, style, if on { pal.text } else { pal.muted });
 }
 
 impl Band {
@@ -922,17 +905,14 @@ fn stick(all: &mut Cells, lean: i32, tone: Tone) {
     all.rect(foot, 24, foot + 2, 25, Some(tone));
 }
 
-/// A mast and its waves on both sides, leaning as the tiles do (Arthur, 14 December 2026: the sign and its switch on one
-/// leaning line): each cell is asked where it would be in the upright sign, so the waves stay whole. Turned on, they go out
-/// one after the other.
+/// An upright mast and its waves on both sides. Turned on, they go out one after the other.
 fn antenna(p: &mut Pic, pose: Option<&Pose>) {
     let wave = |index: usize| pose.map_or(Tone::Ink, |pose| Tone::Colour(pose.wave(0.1 + 0.3 * index as f64)));
     let mut all = Cells::new(SIGN.0 as i32, SIGN.1 as i32);
-    let (lean, centre) = ((SLANT / crate::view::HEADER) as f64, (MAST as f64, 9.0));
+    let centre = (SIGN.0 as f64 / 2.0, 9.0);
     for y in 0..all.h {
         for x in 0..all.w {
-            let upright = (x as f64 + 0.5 - lean * (all.h as f64 - 1.0 - y as f64), y as f64 + 0.5);
-            let (dx, dy) = (upright.0 - centre.0, upright.1 - centre.1);
+            let (dx, dy) = (x as f64 + 0.5 - centre.0, y as f64 + 0.5 - centre.1);
             let (reach, angle) = (dx.hypot(dy), dy.atan2(dx).to_degrees().abs());
             if reach < 2.4 || dx.abs() < 1.0 && dy >= 0.0 {
                 all.set(x, y, Some(Tone::Ink));
