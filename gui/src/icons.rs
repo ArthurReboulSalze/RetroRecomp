@@ -140,19 +140,20 @@ fn draw(icon: Icon, colour: Rgb, size: u32, badge: bool) -> Image {
             p.line(6.0, 6.0, 18.0, 18.0, 2.5, 1);
             p.line(18.0, 6.0, 6.0, 18.0, 2.5, 1);
         }
-        // the parts of Options, after the sheet of designs of 23 December 2026, kept to what still reads at the size of a line
+        // the parts of Options, after the sheet of designs of 23 December 2026, kept to what still reads at 20 pixels: strokes of
+        // 2 units on whole units, so that they fall on whole pixels at 100, 150 and 200 %
         Icon::Sliders => {
-            for (y, x) in [(5.0, 8.0), (12.0, 17.0), (19.0, 10.0)] {
-                p.rect(1.0, y - 1.0, 23.0, y + 1.0, 0.0, Fill::Ink);
+            for (y, x) in [(5.0, 8.0), (12.0, 16.0), (19.0, 10.0)] {
+                p.rect(2.0, y - 1.0, 22.0, y + 1.0, 0.0, Fill::Ink);
                 p.rect(x - 3.0, y - 3.0, x + 3.0, y + 3.0, 0.0, Fill::Erase);
                 p.frame(x - 3.0, y - 3.0, x + 3.0, y + 3.0, 2.0, 0.5, Fill::Ink);
             }
         }
         Icon::Chip => {
-            p.frame(4.0, 4.0, 20.0, 20.0, 2.0, 1.5, Fill::Ink);
-            p.frame(8.0, 8.0, 16.0, 16.0, 1.5, 0.0, Fill::Ink);
-            for at in [7.0, 11.0, 15.0] {
-                for (a, b) in [(1.0, 4.0), (20.0, 23.0)] {
+            p.frame(5.0, 5.0, 19.0, 19.0, 2.0, 1.5, Fill::Ink);
+            p.rect(10.0, 10.0, 14.0, 14.0, 0.0, Fill::Ink);
+            for at in [8.0, 14.0] {
+                for (a, b) in [(2.0, 5.0), (19.0, 22.0)] {
                     p.rect(at, a, at + 2.0, b, 0.0, Fill::Ink);
                     p.rect(a, at, b, at + 2.0, 0.0, Fill::Ink);
                 }
@@ -160,54 +161,45 @@ fn draw(icon: Icon, colour: Rgb, size: u32, badge: bool) -> Image {
         }
         Icon::Swap => {
             // a cartridge between two turning arrows
-            p.frame(7.0, 6.0, 17.0, 16.0, 1.8, 1.0, Fill::Ink);
-            p.rect(9.0, 15.0, 15.0, 18.0, 0.0, Fill::Ink);
-            p.rect(10.0, 9.0, 14.0, 12.5, 0.0, Fill::Ink);
-            p.arc_in(12.0, 12.0, 11.0, 1.8, (-70.0, 8.0), Fill::Ink);
-            p.polygon(&[(18.6, 13.0), (24.0, 13.0), (21.6, 17.4)], &[0.0; 3], Fill::Ink);
-            p.arc_in(12.0, 12.0, 11.0, 1.8, (110.0, 188.0), Fill::Ink);
-            p.polygon(&[(5.4, 11.0), (0.0, 11.0), (2.4, 6.6)], &[0.0; 3], Fill::Ink);
+            p.frame(7.0, 6.0, 17.0, 16.0, 2.0, 1.0, Fill::Ink);
+            p.rect(9.0, 16.0, 15.0, 18.0, 0.0, Fill::Ink);
+            p.arc_in(12.0, 12.0, 11.0, 2.0, (-65.0, 8.0), Fill::Ink);
+            p.polygon(&[(18.4, 13.0), (24.0, 13.0), (21.6, 17.4)], &[0.0; 3], Fill::Ink);
+            p.arc_in(12.0, 12.0, 11.0, 2.0, (115.0, 188.0), Fill::Ink);
+            p.polygon(&[(5.6, 11.0), (0.0, 11.0), (2.4, 6.6)], &[0.0; 3], Fill::Ink);
         }
         Icon::Palette => {
-            p.ring(12.0, 12.0, 10.5, 2.0, None, Fill::Ink);
+            p.ring(12.0, 12.0, 10.0, 2.0, None, Fill::Ink);
             // the thumb's notch, then three dabs of paint
             p.disc(17.5, 17.5, 5.5, Fill::Erase);
             p.arc_in(17.0, 17.0, 5.0, 2.0, (165.0, 285.0), Fill::Ink);
-            for (x, y) in [(6.8, 11.0), (11.4, 6.6), (16.6, 9.0)] {
-                p.disc(x, y, 1.8, Fill::Ink);
+            for (x, y) in [(7.5, 12.0), (10.0, 7.5), (15.0, 7.5)] {
+                p.disc(x, y, 1.6, Fill::Ink);
             }
         }
         Icon::Picture => {
-            // a game's box: its spine, and the picture of its front
-            p.frame(3.0, 1.0, 21.0, 23.0, 2.0, 1.0, Fill::Ink);
-            p.rect(6.0, 2.0, 7.5, 22.0, 0.0, Fill::Ink);
-            p.frame(9.0, 6.0, 19.0, 17.0, 1.4, 0.0, Fill::Ink);
-            p.polygon(&[(10.0, 16.0), (13.0, 10.0), (15.0, 13.5), (16.0, 12.0), (18.0, 16.0)], &[0.0; 5], Fill::Ink);
+            // the front of a game's box: its title's strip, then its picture
+            p.frame(4.0, 2.0, 20.0, 22.0, 2.0, 1.0, Fill::Ink);
+            p.rect(6.0, 6.0, 18.0, 8.0, 0.0, Fill::Ink);
+            p.path(&[(6.0, 18.0), (10.0, 13.0), (13.0, 16.5), (15.0, 14.5), (18.0, 17.5)], 2.0, 0, true);
         }
         Icon::Machine => {
-            // a console with its cartridge, a pad in front
-            p.frame(6.0, 1.5, 15.0, 9.0, 1.8, 1.0, Fill::Ink);
-            p.rect(1.0, 7.5, 21.0, 19.0, 2.5, Fill::Erase);
-            p.frame(1.0, 7.5, 21.0, 19.0, 1.8, 2.5, Fill::Ink);
-            p.rect(5.5, 10.5, 16.0, 12.0, 0.0, Fill::Ink);
-            p.rect(8.0, 13.5, 24.0, 24.0, 4.0, Fill::Erase);
-            p.rect(9.5, 15.0, 24.0, 23.0, 3.8, Fill::Ink);
-            p.rect(12.0, 18.3, 16.0, 19.7, 0.0, Fill::Erase);
-            p.rect(13.3, 17.0, 14.7, 21.0, 0.0, Fill::Erase);
-            p.disc(20.0, 19.0, 1.5, Fill::Erase);
+            // its pad alone: a console with one in front is a smudge at this size
+            p.frame(1.0, 5.0, 23.0, 19.0, 2.0, 5.0, Fill::Ink);
+            p.rect(5.0, 11.0, 11.0, 13.0, 0.0, Fill::Ink);
+            p.rect(7.0, 9.0, 9.0, 15.0, 0.0, Fill::Ink);
+            p.disc(15.0, 13.5, 1.5, Fill::Ink);
+            p.disc(18.5, 10.5, 1.5, Fill::Ink);
         }
         Icon::Drive => {
-            p.frame(3.0, 1.0, 21.0, 23.0, 2.0, 2.0, Fill::Ink);
-            p.rect(4.0, 15.5, 20.0, 17.0, 0.0, Fill::Ink);
-            for x in [7.2, 16.8] {
-                p.disc(x, 5.2, 1.1, Fill::Ink);
-            }
-            p.disc(16.8, 19.1, 1.2, Fill::Ink);
-            p.rect(6.5, 18.4, 12.0, 19.8, 0.0, Fill::Ink);
+            p.frame(4.0, 2.0, 20.0, 22.0, 2.0, 2.0, Fill::Ink);
+            p.rect(6.0, 14.0, 18.0, 16.0, 0.0, Fill::Ink);
+            p.rect(14.0, 17.0, 16.0, 19.0, 0.0, Fill::Ink);
         }
         Icon::Person => {
-            p.disc(12.0, 7.0, 5.4, Fill::Ink);
-            p.polygon(&[(2.5, 23.0), (2.5, 14.0), (21.5, 14.0), (21.5, 23.0)], &[1.0, 7.0, 7.0, 1.0], Fill::Ink);
+            p.ring(12.0, 6.5, 5.0, 2.0, None, Fill::Ink);
+            p.arc_in(12.0, 22.0, 9.0, 2.0, (180.0, 360.0), Fill::Ink);
+            p.rect(3.0, 20.0, 21.0, 22.0, 0.0, Fill::Ink);
         }
         Icon::Options => {
             p.ring(12.0, 12.0, 8.0, 2.0, None, Fill::Ink);
