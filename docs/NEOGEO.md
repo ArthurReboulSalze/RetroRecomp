@@ -34,6 +34,11 @@ Contents: [At a glance](#at-a-glance) · [Structure of the machine](#structure-o
   validation hashes, reference comparisons and image dumps read the same
   pixels as before and nothing enters a saved state. It is a display
   heuristic judged on a sample of 118 games, not a hardware fact.
+- **A black edge mask left open at its top or bottom is closed on screen** (23 December 2026, 1.15.7). Metal Slug fills the two columns
+  with black, then the arcade credit line writes the whole last visible row with transparent blanks, and the scenery shows in the two
+  bottom corners, in MAME 0.289 too. Where a side is black on at least 26 of its 28 rows, the rows at its very top or bottom
+  that hold a fully transparent tile take the mask's own black, at display time only, frame by frame. A tile that draws anything is
+  left alone.
 - **AES needs `neo-epo.bin` in the BIOS archive.** Without it F11 says "AES
   requires neo-epo.bin in your BIOS archive. Regenerate this game." The
   MVS-only archive stays supported.
@@ -336,6 +341,9 @@ observations enter the shared bank ([COMPILATION_LIBRARY.md](COMPILATION_LIBRARY
   outer 8 columns of a latched side change; the 304 between stay identical), on
   attract and scripted screens, not on a played game. A band that has just appeared
   stays visible for the 30 frames the latch needs.
+  The closed corners of a black mask were checked on converted exports, hidden, arcade mode, one frame in ten over 6,000: on Metal
+  Slug the picture shown differs from the frame the engine sent in the two bottom corner cells only; 2020 Super Baseball keeps its
+  coloured rule; Puzzle De Pon! and Metal Slug 3 show the frame unchanged. Not checked: AES, and the other black-edged games.
 - **Cartridges with a 64 KiB fixed ROM** (Last Hope) convert since 1.6.5: the container carries the ROM twice, as its chip repeats it; a `.neo` file handed in directly with such a ROM is still refused.
 - **Not covered**: Neo Geo CD, physical cabinet linking, the trackball of Irritating
   Maze, mahjong panels and quiz/board sets needing other hardware, other BIOS

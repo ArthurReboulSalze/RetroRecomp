@@ -467,6 +467,17 @@
    ],
    "why": "The table of controls and the stick as the d-pad are in native/psx_controls.h, shared with the core in development; the generated game does the same.",
    "change": "docs/UPGRADES.md#playstation-one-table-of-controls-for-its-two-cores-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "ng"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "Display only (neogeo_fixmask.h): the rows a black edge mask leaves transparent at its top or bottom are closed in its own black (Metal Slug under the arcade credit line). The frames the validation compares, the sound and the quick states are the same.",
+   "change": "docs/UPGRADES.md#neo-geo-the-black-edges-close-at-the-bottom-corners-1157"
   }
  ]
 }
