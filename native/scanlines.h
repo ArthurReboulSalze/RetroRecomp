@@ -93,14 +93,18 @@ static uint8_t rr_crt_beam_alpha_style(int y, int height, int lines, double sigm
 static uint8_t rr_crt_beam_alpha(int y, int height, int lines) { return rr_crt_beam_alpha_style(y, height, lines, 0.24, 0.80); }
 
 /* The phosphor mask, screen space, multiplied over the picture (0xffRRGGBB, 0xff = keep). Kind 0: aperture grille,
- * vertical R G B stripes one cell wide; kind 1: slot mask, the stripes staggered every three rows with a thin gap. lo: the
- * unlit stripes' level (179: 70 %, the soft style); scale: the cell's size in output pixels. */
+ * vertical R G B stripes one cell wide; kind 1: slot mask, the stripes staggered every three rows, a little darker for the gaps
+ * between the slots. lo: the unlit stripes' level (179: 70 %, the soft style); scale: the cell's size in output pixels.
+ * The slot's gaps are a shade over every row, never a dark row of their own (23 December 2026, Arthur on the Neo Geo): a dark row
+ * every three cells is laid on the screen, the console's lines on the picture, and in Fit the two periods come close without
+ * meeting (the arcade style at 2160 rows: 9 pixels against 224 lines of 9.64), so whole groups of lines came out darker. CRTS'
+ * own slot mask, on the graphics card, has no such row. The light is the same: a quarter off one row in three. */
 static uint32_t rr_crt_mask_texel_style(int x, int y, int kind, int lo, int scale) {
     if (scale > 1) { x /= scale; y /= scale; }
     int phase = x % 3;
     if (kind == 1 && (y / 3) % 2) phase = (x + 1) % 3;
     int r = phase == 0 ? 255 : lo, g = phase == 1 ? 255 : lo, b = phase == 2 ? 255 : lo;
-    if (kind == 1 && y % 3 == 2) { r = r * 3 / 4; g = g * 3 / 4; b = b * 3 / 4; }
+    if (kind == 1) { r = (r * 11 + 6) / 12; g = (g * 11 + 6) / 12; b = (b * 11 + 6) / 12; }
     return 0xff000000u | (uint32_t)r << 16 | (uint32_t)g << 8 | (uint32_t)b;
 }
 static uint32_t rr_crt_mask_texel(int x, int y, int kind) { return rr_crt_mask_texel_style(x, y, kind, 179, 1); }
