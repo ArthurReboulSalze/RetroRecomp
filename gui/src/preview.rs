@@ -328,6 +328,16 @@ fn preview() {
             (shot.1, shot.2, shot.3) = ((shot.1 as f32 * scale).round() as i32, (shot.2 as f32 * scale).round() as i32, scale);
         }
     }
+    // RETRO_RECOMP_PREVIEW_SIZE=554x1230: every picture at this window size (design pixels, before RETRO_RECOMP_PREVIEW_SCALE): a phone held upright
+    if let Some((width, height)) = std::env::var("RETRO_RECOMP_PREVIEW_SIZE").ok().and_then(|size| {
+        let (width, height) = size.split_once('x')?;
+        Some((width.parse::<f32>().ok()?, height.parse::<f32>().ok()?))
+    }) {
+        shots.retain(|shot| shot.3 == 1.0 || std::env::var_os("RETRO_RECOMP_PREVIEW_SCALE").is_some());
+        for shot in &mut shots {
+            (shot.1, shot.2) = ((width * shot.3).round() as i32, (height * shot.3).round() as i32);
+        }
+    }
     // RETRO_RECOMP_PREVIEW_ONLY=help,credits: only the pictures whose names start so
     if let Ok(only) = std::env::var("RETRO_RECOMP_PREVIEW_ONLY") {
         shots.retain(|shot| only.split(',').any(|start| shot.0.starts_with(start)));

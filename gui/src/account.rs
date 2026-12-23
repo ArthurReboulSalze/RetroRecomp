@@ -170,6 +170,8 @@ impl Player {
 /// Where the corner's parts are.
 #[derive(Clone, Default, Debug)]
 pub struct Corner {
+    /// The two buttons and nothing else (`buttons_alone`).
+    pub bare: bool,
     pub portrait: Rect,
     /// The name's line (its click target), the title's and each note's: text, box.
     pub name: Rect,
@@ -229,6 +231,9 @@ impl Corner {
 
     /// The middle of the first two lines' height: the name's with its place, then the title's, or what stands under the name without one.
     pub fn first_lines(&self) -> i32 {
+        if self.bare {
+            return (self.board.y + self.sign.bottom()) / 2;
+        }
         let second = self.title.as_ref().map(|(_, rect)| *rect).or(self.pin).or(self.numbers.first().map(|(_, _, value, _)| *value))
             .or(self.notes.first().map(|(_, rect)| *rect));
         let top = self.medal.as_ref().map_or(self.name.y, |(_, rect)| rect.y.min(self.name.y));
@@ -237,11 +242,17 @@ impl Corner {
 
     /// Where the lines between two heights begin: the portrait without any.
     pub fn left_beside(&self, top: i32, bottom: i32) -> i32 {
+        if self.bare {
+            return self.board.x;
+        }
         self.words().filter(|rect| rect.y < bottom && rect.bottom() > top).map(|rect| rect.x).min().unwrap_or(self.portrait.x).min(self.portrait.x)
     }
 
     /// Where the corner begins: the tagline stops before it.
     pub fn left(&self) -> i32 {
+        if self.bare {
+            return self.board.x;
+        }
         self.words().map(|rect| rect.x).min().unwrap_or(self.portrait.x).min(self.portrait.x)
     }
 }
@@ -255,11 +266,9 @@ fn portrait_size(s: Scale, hole: Option<f64>) -> (i32, i32) {
     framed.unwrap_or((s.px(BARE), 0))
 }
 
-/// The corner's parts, right to left from the divider: the two buttons, the portrait, then, against it and right-aligned, the
-/// place in its medal and the name with its badge; the pin and the title; the small values on one line; then a note (Arthur's
-/// mock-up, 14 Dec 2026). `left` is where the band's tiles end: nothing reaches it.
-pub fn layout(ui: &Ui, text: &mut Text, s: Scale, header: Rect, divider: i32, left: i32) -> Corner {
-    let mut corner = Corner::default();
+/// The Leaderboard and Sign in buttons alone, one over the other at the right: the corner of the upright window (view.rs, `narrow`).
+pub fn buttons_alone(ui: &Ui, text: &mut Text, s: Scale, header: Rect, divider: i32) -> Corner {
+    let mut corner = Corner { bare: true, ..Corner::default() };
     let style = button_style(s);
     let player = &ui.player;
     let trophy = s.px(17.0);
@@ -272,6 +281,16 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, header: Rect, divider: i32, le
     let right = divider - s.px(16.0);
     corner.board = Rect::new(right - button_w, top, button_w, button_h);
     corner.sign = Rect::new(right - button_w, top + button_h + s.px(4.0), button_w, button_h);
+    corner
+}
+
+/// The corner's parts, right to left from the divider: the two buttons, the portrait, then, against it and right-aligned, the
+/// place in its medal and the name with its badge; the pin and the title; the small values on one line; then a note (Arthur's
+/// mock-up, 14 Dec 2026). `left` is where the band's tiles end: nothing reaches it.
+pub fn layout(ui: &Ui, text: &mut Text, s: Scale, header: Rect, divider: i32, left: i32) -> Corner {
+    let mut corner = buttons_alone(ui, text, s, header, divider);
+    corner.bare = false;
+    let player = &ui.player;
     let (size, ring) = portrait_size(s, player.frame.as_ref().filter(|_| player.signed).map(|(_, hold)| hold.hole));
     let account = corner.board.x - s.px(12.0) - ring;
     corner.portrait = Rect::new(account - size, header.y + (header.h - size) / 2, size, size);
@@ -386,6 +405,9 @@ pub fn hit(ui: &Ui, corner: &Corner, x: i32, y: i32) -> Option<Target> {
     if corner.sign.contains(x, y) {
         return Some(Target::Button(crate::view::Btn::Sign));
     }
+    if corner.bare {
+        return None;
+    }
     let size = ui.player.drawn.as_ref().map_or(corner.portrait.w, |(_, image)| image.width as i32);
     let (cx, cy) = corner.portrait.centre();
     if (x - cx).abs() <= size / 2 && (y - cy).abs() <= size / 2 {
@@ -454,6 +476,10 @@ pub fn paint(ui: &mut Ui, corner: &Corner, ink: (u32, u32, u32), clock: Clock, p
         } else {
             p.text_centred(rect, &label, style, colour);
         }
+    }
+    if corner.bare {
+        ui.names.corner = Vec::new();
+        return;
     }
     // the portrait, made once at its size
     let size = corner.portrait.w;

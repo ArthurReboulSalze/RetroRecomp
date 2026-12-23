@@ -152,6 +152,11 @@ impl Ui {
 
 impl App {
     pub(crate) fn grip_press(&mut self, grip: Grip) {
+        if grip == Grip::Card && self.layout.games.as_ref().is_some_and(|games| games.under) {
+            // under the list the card has one height: its chevron opens and closes it
+            self.ui.games.card_closed = !self.ui.games.card_closed;
+            return self.grip_kept(grip);
+        }
         let Some(placed) = self.layout.grip(grip) else { return };
         let pointer = if grip.upright() { self.mouse.0 } else { self.mouse.1 };
         let had = *self.ui.gripped_size(grip);
