@@ -58,6 +58,7 @@ mod sheet;
 mod strip;
 mod text;
 mod theme;
+mod touch;
 mod view;
 mod wheel_pick;
 mod wall;

@@ -692,7 +692,7 @@ cargo test -- --ignored        # the real services, and pictures of the window (
 ```
 
 `RETRO_RECOMP_PREVIEW=<folder> cargo test preview -- --ignored` draws the window offscreen at several sizes and scales
-into pictures (`RETRO_RECOMP_PREVIEW_ONLY=help,credits` keeps the pictures whose names start so). The release profile keeps
+into pictures (`RETRO_RECOMP_PREVIEW_ONLY=help,credits` keeps the pictures whose names start so; `RETRO_RECOMP_PREVIEW_SIZE=554x1230` draws them all at that size, here a phone held upright). The release profile keeps
 the program small (size-optimised, fat LTO, one codegen unit, stripped, no unwinding) and the crate forbids `unsafe`. A
 text field pastes and copies through the system's own clipboard tool (PowerShell and clip, pbpaste and pbcopy,
 wl-clipboard, xclip or xsel). The crates' notices are `licenses/Rust-window.md`, written by

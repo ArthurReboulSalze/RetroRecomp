@@ -755,7 +755,7 @@ pub struct App {
     pub(crate) icons: Icons,
     pub(crate) layout: Layout,
     /// What the layout was built for (size, scale, the views that decide its shape): a click or a hover on another one rebuilds it first.
-    layout_key: (i32, i32, u32, [bool; 6]),
+    layout_key: (i32, i32, u32, [bool; 7]),
     pub(crate) bridge: Option<Bridge>,
     pub(crate) pending: HashMap<u64, Pending>,
     pub(crate) assets: PathBuf,
@@ -765,6 +765,8 @@ pub struct App {
     pub(crate) surface: Option<softbuffer::Surface<Rc<Window>, Rc<Window>>>,
     pub(crate) scale: f32,
     pub(crate) mouse: (i32, i32),
+    /// The finger on a touch screen (touch.rs).
+    pub(crate) finger: Option<crate::touch::Finger>,
     pub(crate) mods: ModifiersState,
     pub(crate) drag: Option<Drag>,
     /// The last press on a list's column edge, for its double click (columns.rs).
@@ -894,8 +896,8 @@ impl App {
             .or_else(|| crate::runtime::get().map(|runtime| runtime.assets()).filter(|folder| folder.is_dir()))
             .or_else(|| root.as_ref().map(|root| root.join("assets"))).unwrap_or_else(|| PathBuf::from("assets"));
         let mut app = App {
-            ui: Ui::new(), text: None, icons: Icons::default(), layout: Layout::default(), layout_key: (0, 0, 0, [false; 6]), bridge: None, pending: HashMap::new(),
-            assets, proxy, context: None, window: None, surface: None, scale: 1.0, mouse: (-1, -1), mods: ModifiersState::empty(),
+            ui: Ui::new(), text: None, icons: Icons::default(), layout: Layout::default(), layout_key: (0, 0, 0, [false; 7]), bridge: None, pending: HashMap::new(),
+            assets, proxy, context: None, window: None, surface: None, scale: 1.0, mouse: (-1, -1), finger: None, mods: ModifiersState::empty(),
             drag: None, columns_click: None, hover_since: None, anim_next: None, backdrop: Vec::new(), stale: std::cell::Cell::new(true), band_frame: Default::default(), band_next: None, names_frame: Default::default(), names_next: None, names_whole: false, dropped: Vec::new(), waiting_scans: Vec::new(), scan_quiet: false, scan_added: Vec::new(),
             reload: None, close_when_idle: false, started: Instant::now(), chinese: false, rom_patterns: Vec::new(),
             roms_dir: String::new(), home_dir: String::new(), native: Default::default(), exit_now: false, boxart_dir: String::new(), cover_patterns: Vec::new(), lookup_words: None, lookup_question: None,
@@ -2046,7 +2048,7 @@ impl App {
         crate::options::clamp_scrolls(&mut self.ui.options, &self.layout);
     }
 
-    fn pointer_pressed(&mut self, button: MouseButton, event_loop: &ActiveEventLoop) {
+    pub(crate) fn pointer_pressed(&mut self, button: MouseButton, event_loop: &ActiveEventLoop) {
         self.fresh_layout();
         let (x, y) = self.mouse;
         self.ui.tooltip = None;
@@ -2285,7 +2287,7 @@ impl App {
         }
     }
 
-    fn pointer_released(&mut self, event_loop: &ActiveEventLoop) {
+    pub(crate) fn pointer_released(&mut self, event_loop: &ActiveEventLoop) {
         if let Some(Drag::Grip(held)) = self.drag {
             self.grip_released(held);
         }
@@ -2318,7 +2320,7 @@ impl App {
         self.ui.log.scroll = (self.ui.log.scroll as i32 + lines).clamp(0, most) as usize;
     }
 
-    fn wheel(&mut self, lines: i32, event_loop: &ActiveEventLoop) {
+    pub(crate) fn wheel(&mut self, lines: i32, event_loop: &ActiveEventLoop) {
         if self.wheel_dropdown(lines, event_loop) {
             self.redraw();
             return;
@@ -2886,7 +2888,7 @@ impl App {
         let mut attributes = Window::default_attributes()
             .with_title("Retro-Recomp")
             .with_inner_size(LogicalSize::new(1120f64.min(room_w), 940f64.min(room_h)))
-            .with_min_inner_size(LogicalSize::new(1060f64.min(room_w), 530f64.min(room_h)));
+            .with_min_inner_size(least_size(room_w, room_h, std::env::var_os("RETRO_RECOMP_TURNING_SCREEN").is_some()));
         // where it was last time, as it was (Arthur, 16 December 2026): set before it is created, so the first frame is already
         // there; a place no screen holds any more is centred on the first one (local::placed)
         let screens: Vec<crate::local::Screen> = event_loop.primary_monitor().into_iter().chain(event_loop.available_monitors())
@@ -2971,6 +2973,13 @@ impl App {
 }
 
 /// The fields of a record as format values: numbers and texts.
+/// The window's least size in the room of the first screen. A screen higher than wide, or one that turns (a phone: RETRO_RECOMP_TURNING_SCREEN,
+/// set by whoever starts the window there), lets it be narrow enough for the upright layout (view.rs, `narrow`).
+fn least_size(room_w: f64, room_h: f64, turns: bool) -> LogicalSize<f64> {
+    let width: f64 = if turns || room_h > room_w { 480.0 } else { 1060.0 };
+    LogicalSize::new(width.min(room_w), 530f64.min(room_h))
+}
+
 pub(crate) fn json_args(value: &Json) -> Vec<(String, Arg)> {
     value.obj().iter().filter_map(|(name, value)| match value {
         Json::Num(number) => Some((name.clone(), Arg::N(*number))),
@@ -3053,6 +3062,7 @@ impl ApplicationHandler<UserEvent> for App {
             WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed => {
                 self.key(&event.logical_key, event.text.as_deref(), event_loop);
             }
+            WindowEvent::Touch(touch) => self.touched(touch, event_loop),
             WindowEvent::DroppedFile(path) => self.dropped.push(path.to_string_lossy().into_owned()),
             _ => {}
         }
@@ -3479,9 +3489,11 @@ fn icon_size(side: f64) -> u32 {
     DRAWN.into_iter().find(|size| f64::from(*size) >= side.round()).unwrap_or(256)
 }
 
-fn layout_key(ui: &Ui, size: (i32, i32), scale: f32) -> (i32, i32, u32, [bool; 6]) {
+fn layout_key(ui: &Ui, size: (i32, i32), scale: f32) -> (i32, i32, u32, [bool; 7]) {
     (size.0, size.1, scale.to_bits(), [ui.wall.open, ui.wall.fullscreen, ui.options_open, ui.games.open, ui.games.card_closed,
-                                      ui.multi.open])
+                                      ui.multi.open,
+                                      // the upright window gives the downloads' strip a line of its own while one shows
+                                      view::narrow(size, Scale(scale)) && ui.strip.shown().is_some()])
 }
 
 #[cfg(test)]

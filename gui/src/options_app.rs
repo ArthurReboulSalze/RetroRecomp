@@ -227,6 +227,13 @@ impl App {
         }
     }
 
+    /// Whether `target` is a slider a finger can pull.
+    pub(crate) fn on_slider(&self, target: Option<Target>) -> bool {
+        let Some(Target::Opt(column, index)) = target else { return false };
+        self.layout.options.as_ref().and_then(|placed| placed.widget(column, index))
+            .is_some_and(|widget| widget.enabled && matches!(widget.kind, Kind::Slider { .. }))
+    }
+
     pub(crate) fn option_press(&mut self, target: Target) {
         let Some(placed) = self.layout.options.clone() else { return };
         let (x, y) = self.mouse;

@@ -149,6 +149,9 @@ pub fn late_count(words: &Words, room: &Room) -> String {
     parts.join(" · ")
 }
 
+/// Under this width the room's two columns stand one over the other.
+const UPRIGHT: f32 = 620.0;
+
 pub fn lobby(k: &mut Kit, mp: &mut Mp, words: &Words, area: Rect) {
     let Some(room) = mp.room.clone() else { return };
     let pal = k.p.pal;
@@ -197,6 +200,12 @@ pub fn lobby(k: &mut Kit, mp: &mut Mp, words: &Words, area: Rect) {
         top = top.max(rect.bottom());
     }
     let columns = Rect::new(area.x, top + k.px(12.0), area.w, area.bottom() - top - k.px(12.0));
+    if columns.w < k.px(UPRIGHT) {
+        // an upright window: the invitation under the game, the players and the chat
+        let low = (columns.h * 2 / 5).min(k.px(380.0));
+        left_column(k, mp, words, &room, Rect::new(columns.x, columns.y, columns.w, columns.h - low - k.px(14.0)));
+        return right_column(k, mp, words, &room, Rect::new(columns.x, columns.bottom() - low, columns.w, low));
+    }
     let right_w = k.px(300.0).min(columns.w / 3);
     let right = Rect::new(columns.right() - right_w, columns.y, right_w, columns.h);
     let left = Rect::new(columns.x, columns.y, columns.w - right_w - k.px(14.0), columns.h);

@@ -49,6 +49,7 @@ impl Column {
 impl crate::columns::ListColumn for Column {
     const ALL: &'static [Column] = &COLUMNS;
     const FORMER: [&'static str; 7] = ["title", "system", "video", "size", "cover", "report", "status"];
+    const SPARE: &'static [&'static str] = &["file", "cover", "video", "size", "report", "system"];
 
     fn name(self) -> &'static str {
         match self {

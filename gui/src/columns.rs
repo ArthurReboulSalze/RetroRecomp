@@ -19,6 +19,8 @@ pub trait ListColumn: Copy + PartialEq + 'static {
     const ALL: &'static [Self];
     /// The columns of a list of widths, as the preferences kept them up to 1.15.6.
     const FORMER: [&'static str; 7];
+    /// The columns an upright window goes without, the first to go first (`Own::fitting`).
+    const SPARE: &'static [&'static str];
     /// What the preferences call it: never renamed.
     fn name(self) -> &'static str;
     /// Its design width, whether it takes the room left, and its least width.
@@ -26,6 +28,9 @@ pub trait ListColumn: Copy + PartialEq + 'static {
     /// The key of its words in the columns' menu.
     fn words(self) -> &'static str;
 }
+
+/// A fair width for a column of titles, in design pixels.
+const FAIR: f32 = 130.0;
 
 /// What the player set of a list's columns: widths in design pixels (a column without any: as designed) and the hidden ones. A name
 /// this version does not know (a later one's column) is kept as it is.
@@ -71,6 +76,23 @@ impl Own {
         let shown = self.shown::<C>();
         let design: Vec<(f32, bool, f32)> = shown.iter().map(|column| self.design(*column)).collect();
         shown.into_iter().zip(crate::view::column_widths(&design, room, s)).map(|(column, (at, w))| (column, at, w)).collect()
+    }
+
+    /// The same in an upright window (view.rs, `narrow`): the columns the list can do without go, one by one, until the others have a fair
+    /// width. What the player chose is not touched: a wider window shows it again.
+    pub fn fitting<C: ListColumn>(&self, room: i32, s: Scale) -> Vec<(C, i32, i32)> {
+        let mut own = self.clone();
+        for spare in C::SPARE {
+            let wanted: f32 = own.shown::<C>().iter().map(|column| {
+                let (width, stretch, least) = own.design(*column);
+                if stretch { width.min(FAIR).max(least) } else { width }
+            }).sum();
+            if s.px(wanted) <= room {
+                break;
+            }
+            own.hidden.insert(spare.to_string());
+        }
+        own.place(room, s)
     }
 }
 

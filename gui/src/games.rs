@@ -137,6 +137,7 @@ pub enum GCol {
 impl ListColumn for GCol {
     const ALL: &'static [GCol] = &[GCol::Favorite, GCol::Title, GCol::System, GCol::Level, GCol::Version, GCol::Hints, GCol::Status];
     const FORMER: [&'static str; 7] = ["favorite", "title", "system", "level", "version", "hints", "status"];
+    const SPARE: &'static [&'static str] = &["version", "hints", "level", "system"];
 
     fn name(self) -> &'static str {
         match self {
@@ -480,6 +481,9 @@ pub struct GamesLayout {
     pub card_most: i32,
     /// Empty when the cover is closed.
     pub card: Rect,
+    /// The card stands under the list, its words from here, beside the cover (an upright window: view.rs, `narrow`).
+    pub under: bool,
+    pub card_text: i32,
     pub card_title: Vec<String>,
     pub cover: Rect,
     pub info: Rect,
@@ -496,6 +500,8 @@ pub struct GamesLayout {
 /// What the list keeps beside the cover, and the width the multiplayer pane is at ease in: while it is open the cover gives way.
 const LIST_LEAST: f32 = 460.0;
 const PANE_EASE: f32 = 800.0;
+/// In an upright window the card is a band under the list, this high: a cover, and beside it the title, the details and the buttons.
+const CARD_UNDER: f32 = 196.0;
 /// Between the list and the cover's words: the handle stands in the first part, the rest keeps it off the words.
 const CARD_GAP: f32 = 20.0;
 const CARD_GRIP: f32 = 14.0;
@@ -592,13 +598,14 @@ fn status_turns(ui: &Ui) -> bool {
     ui.games.spinning() || ui.converting && !ui.held && !ui.queue_converting()
 }
 
-pub fn layout(ui: &Ui, text: &mut Text, s: Scale, area: Rect) -> GamesLayout {
+pub fn layout(ui: &Ui, text: &mut Text, s: Scale, area: Rect, narrow: bool) -> GamesLayout {
     let games = &ui.games;
     let mut l = GamesLayout::default();
     let field = field_style(s);
     let small = small_style(s);
     let field_h = text.line_height(field) + s.px(8.0);
     // --- the filters
+    l.under = narrow;
     let widest = |text: &mut Text, entries: Vec<String>| entries.iter().map(|entry| text.width(entry, field)).max().unwrap_or(0);
     let console_w = (widest(text, console_entries(ui)) + s.px(32.0)).clamp(s.px(110.0), s.px(190.0));
     let state_w = (widest(text, state_entries(ui)) + s.px(32.0)).clamp(s.px(130.0), s.px(240.0));
@@ -620,6 +627,22 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, area: Rect) -> GamesLayout {
     let summary_room = (right - x - least - s.px(12.0)).clamp(0, summary_w);
     l.search = Rect::new(x, area.y, (right - x - if summary_room > 0 { summary_room + s.px(12.0) } else { 0 }).max(s.px(60.0)), field_h);
     l.summary = Rect::new(right - summary_room, area.y, summary_room, field_h);
+    // an upright window has the two lists on a line, the favourites and the search on the next
+    let filters_h = if l.under {
+        let half = (area.w - s.px(8.0)) / 2;
+        l.console = Rect::new(area.x, area.y, half, field_h);
+        l.state = Rect::new(area.x + half + s.px(8.0), area.y, area.w - half - s.px(8.0), field_h);
+        let down = field_h + s.px(8.0);
+        let shift = l.favorites.x - area.x;
+        l.favorites = Rect::new(area.x, l.favorites.y + down, l.favorites.w, l.favorites.h);
+        l.search_label = (l.search_label.0 - shift, l.search_label.1 + down);
+        let x = l.search_label.0 + label_w + s.px(6.0);
+        l.search = Rect::new(x, area.y + down, (right - x).max(s.px(60.0)), field_h);
+        l.summary = Rect::default();
+        down + field_h
+    } else {
+        field_h
+    };
     // --- the foot: two small lines at most, each on one line (Arthur, 15 December 2026)
     let status_room = area.w - s.px(22.0);
     let foot = foot_lines(ui);
@@ -632,7 +655,7 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, area: Rect) -> GamesLayout {
     l.detail_y = l.status.y;
     let body_bottom = l.status.y - s.px(if status_h > 0 { 8.0 } else { 4.0 });
     // --- the list and the card side by side
-    let top = area.y + field_h + s.px(8.0);
+    let top = area.y + filters_h + s.px(8.0);
     let height = (body_bottom - top).max(s.px(80.0));
     let gap = s.px(CARD_GAP);
     l.card_edge = area.right();
@@ -645,9 +668,20 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, area: Rect) -> GamesLayout {
     l.table = Rect::new(area.x, top, area.w - card_w - if games.card_closed { s.px(CARD_TAB) } else { gap }, height);
     l.card_handle = Rect::new(l.table.right(), top, area.right() - card_w - l.table.right(), height);
     l.card = Rect::new(l.card_handle.right(), top, card_w, height);
+    if l.under {
+        let card_h = if games.card_closed { 0 } else { s.px(CARD_UNDER).min(height / 3) };
+        l.table = Rect::new(area.x, top, area.w, height - card_h);
+        l.card = Rect::new(area.x, l.table.bottom(), area.w, card_h);
+    }
     let (list_h, handle, pane, most) = crate::mp_pane::place(ui.multi, s, l.table);
     l.table.h = list_h;
     (l.multi_handle, l.multi, l.multi_most) = (handle, pane, most);
+    if l.under {
+        // at the end of the multiplayer pane's handle, a chevron that opens and closes the card (grip.rs, `grip_press`)
+        let w = s.px(48.0);
+        l.multi_handle.w -= w;
+        l.card_handle = Rect::new(l.multi_handle.right(), handle.y, w, handle.h);
+    }
     let bar = s.px(12.0);
     let inner = l.table.inset(1, 1);
     l.heading = Rect::new(inner.x, inner.y, inner.w - bar, s.px(26.0));
@@ -655,12 +689,17 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, area: Rect) -> GamesLayout {
     l.bar = Rect::new(inner.right() - bar, l.body.y, bar, l.body.h);
     l.row = s.px(24.0);
     l.rows_shown = (l.body.h / l.row.max(1)).max(1) as usize;
-    l.columns = games.columns.place(l.heading.w, s);
+    l.columns = if l.under { games.columns.fitting(l.heading.w, s) } else { games.columns.place(l.heading.w, s) };
     // --- the card: its title, its cover at the pane's width, its details, the notice and the buttons
     if games.card_closed {
         return l;
     }
+    if l.under {
+        card_under(ui, text, s, &mut l);
+        return l;
+    }
     let c = l.card;
+    l.card_text = c.x;
     let title = Style::bold(s.pt(12.0));
     let title_text = games.card.key.as_deref().and_then(|key| games.game(key)).map_or_else(|| ui.strings.t("card_select"), |game| game.title.clone());
     let mut title_lines = text.wrap(&title_text, c.w, title);
@@ -701,6 +740,49 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, area: Rect) -> GamesLayout {
     let lines = ((l.notice_y - s.px(6.0) - info_y) / small_line).max(0);
     l.info = Rect::new(c.x, info_y, c.w, lines * small_line);
     l
+}
+
+/// The card of an upright window: the cover at the left, as high as the band; the title, the details, the notice and the three buttons on a
+/// line beside it.
+fn card_under(ui: &Ui, text: &mut Text, s: Scale, l: &mut GamesLayout) {
+    let (games, c, small) = (&ui.games, l.card, small_style(s));
+    let cover_w = c.w * 3 / 10;
+    let (w, h) = games.card.cover.as_ref().map_or((cover_w, c.h.min(cover_w * 4 / 3)), |cover| cover_size(cover, cover_w, c.h));
+    l.cover = Rect::new(c.x + (cover_w - w) / 2, c.y, w, h);
+    l.card_text = c.x + cover_w + s.px(12.0);
+    let room = c.right() - l.card_text;
+    let title = Style::bold(s.pt(12.0));
+    let words = games.card.key.as_deref().and_then(|key| games.game(key)).map_or_else(|| ui.strings.t("card_select"), |game| game.title.clone());
+    l.card_title = vec![text.elide(&words, room, title)];
+    // the buttons as wide as their words need; two lines where one does not hold them
+    let (button_h, between) = (s.px(26.0), s.px(4.0));
+    let wide = [(CardBtn::Choose, "card_choose_cover"), (CardBtn::Find, "card_find_cover"), (CardBtn::Fetch, "card_fetch_info")]
+        .map(|(btn, key)| (btn, text.width(&ui.strings.t(key), Style::bold(s.pt(8.0))) + s.px(16.0)));
+    let total = wide.iter().map(|(_, w)| w).sum::<i32>() + 2 * between;
+    let bottom = c.bottom() - button_h;
+    let top = if total <= room {
+        let (mut x, more) = (l.card_text, (room - total) / 3);
+        for (index, (btn, w)) in wide.into_iter().enumerate() {
+            let w = if index == 2 { c.right() - x } else { w + more };
+            l.card_buttons.push((btn, Rect::new(x, bottom, w, button_h)));
+            x += w + between;
+        }
+        bottom
+    } else {
+        let half = (room - between) / 2;
+        let first = bottom - button_h - between;
+        l.card_buttons = vec![(CardBtn::Choose, Rect::new(l.card_text, first, half, button_h)),
+                              (CardBtn::Find, Rect::new(l.card_text + half + between, first, room - half - between, button_h)),
+                              (CardBtn::Fetch, Rect::new(l.card_text, bottom, room, button_h))];
+        first
+    };
+    let line = text.line_height(small).max(1);
+    let mut notice = if games.card.message.is_empty() { Vec::new() } else { text.wrap(&games.card.message, room, small) };
+    notice.truncate(2);
+    l.notice_y = top - s.px(4.0) - notice.len() as i32 * line;
+    l.notice = notice;
+    let info_y = c.y + text.line_height(title) + s.px(4.0);
+    l.info = Rect::new(l.card_text, info_y, room, ((l.notice_y - s.px(4.0) - info_y) / line).max(0) * line);
 }
 
 /// The size a cover is drawn at in `room`: whole, its own shape, never larger than it is.
@@ -903,6 +985,15 @@ fn paint_list(ui: &Ui, l: &GamesLayout, p: &mut Paint) {
 
 /// The cover's handle; the cover closed, a tab at the window's edge that opens it again.
 fn paint_card_handle(ui: &Ui, l: &GamesLayout, p: &mut Paint) {
+    if l.under {
+        let (x, y) = l.card_handle.centre();
+        let (x, y, dx) = (x as f32, y as f32, p.px(6.0) as f32);
+        let dy = p.px(2.0) as f32 * if ui.games.card_closed { -1.0 } else { 1.0 };
+        for end in [-dx, dx] {
+            p.c.line((x + end, y - dy), (x, y + dy), p.px(2.0).max(1) as f32, p.pal.gold);
+        }
+        return;
+    }
     if !ui.games.card_closed {
         let side = Rect::new(l.card_handle.x, l.card_handle.y, p.px(CARD_GRIP), l.card_handle.h);
         return crate::grip::paint(ui, Grip::Card, side, p);
@@ -930,7 +1021,7 @@ fn paint_card(ui: &mut Ui, l: &GamesLayout, p: &mut Paint) {
     let title_line = p.text.line_height(title);
     let mut y = l.card.y;
     for text in &l.card_title {
-        p.text.draw(p.c, text, l.card.x, y, title, pal.text);
+        p.text.draw(p.c, text, l.card_text, y, title, pal.text);
         y += title_line;
     }
     // the cover on the window's own colour; « No cover » otherwise
@@ -964,7 +1055,7 @@ fn paint_card(ui: &mut Ui, l: &GamesLayout, p: &mut Paint) {
     });
     let mut y = l.notice_y;
     for text in &l.notice {
-        p.text.draw(p.c, text, l.card.x, y, small, pal.muted);
+        p.text.draw(p.c, text, l.card_text, y, small, pal.muted);
         y += line;
     }
     let card = &ui.games.card;

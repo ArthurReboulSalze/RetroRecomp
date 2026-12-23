@@ -261,6 +261,7 @@ gui/src/sheet.rs
 gui/src/strip.rs
 gui/src/text.rs
 gui/src/theme.rs
+gui/src/touch.rs
 gui/src/view.rs
 gui/src/wall.rs
 gui/src/wall_app.rs
