@@ -451,7 +451,7 @@ HOST_NATIVE = frozenset((
     # (the adapters of the machines on the kit are added from their profiles below)
     'hostkit/adapters/rrhk_x68k.inc', 'hostkit/adapters/rrhk_computer.inc', 'hostkit/adapters/rrhk_amiga.inc',
     'hostkit/adapters/rrhk_atarist.inc', 'hostkit/adapters/rrhk_n64.inc', 'hostkit/adapters/rrhk_keypad.inc', 'hostkit/adapters/rrhk_pad_mouse.inc',
-    'hostkit/adapters/rrhk_sprite_option.inc', 'hostkit/adapters/rrhk_save_held.inc',
+    'hostkit/adapters/rrhk_sprite_option.inc', 'hostkit/adapters/rrhk_save_held.inc', 'hostkit/adapters/rrhk_start_hint.inc',
     # The Amstrad CPC's (in development, its adapter to come): the boot key sequence player and its key table.
     'hostkit/adapters/rrhk_boot_keys.h', 'hostkit/adapters/rrhk_cpc_keys.h')) | frozenset('hostkit/' + profile.host_adapter for profile in ALL_PROFILES
                                                     if profile.host_adapter)
@@ -881,6 +881,10 @@ SHARED_INPUTS = {
         'retrorecomp.msx_rom',
         'retrorecomp.msx_routes',
     ),
+    # The M3U that lists the disks of one game, read once for the computers that take one.
+    ('atarist', 'c64', 'msx', 'msx2', 'msx2plus', 'x68'): (
+        'retrorecomp.disk_playlist',
+    ),
     # The walk of a player's own record, shared by the two 68000 computers that keep one.
     # The driver of the qualified 68000 decoder tool (m68k_observed.build_decoder): the X68000 and the Atari ST build theirs from
     # it, and the words it counts become the game's opcode_lengths.h. Game role.
@@ -1267,6 +1271,10 @@ SHARED_INPUTS = {
     'shares:held_saves': (
         'native/hostkit/adapters/rrhk_save_held.inc',
         'native/save_read.h',
+    ),
+    # The one hint of a game's start (the disk keys, the first page's keys), of the adapters that say one. Host role.
+    ('amiga', 'a1200', 'atarist', 'c64'): (
+        'native/hostkit/adapters/rrhk_start_hint.inc',
     ),
     # The on-screen keypad of a gamepad player (docs/HOST_KIT.md 2.6): an adapter includes it and calls it from hooks the shell already
     # calls; hashed by the machines whose adapter includes it only (the ColecoVision). Host role (in HOST_NATIVE above).

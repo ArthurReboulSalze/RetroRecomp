@@ -800,6 +800,7 @@
   },
   "runtime:atarist": {
     "Acts as": "Actúa como",
+    "Ctrl+Alt+Page Down  Next disk": "Ctrl+Alt+Av Pág  Disco siguiente",
     "Save file in use elsewhere: nothing is saved": "Partida en uso en otro programa: no se guarda"
   },
   "runtime:c64": {

@@ -34,4 +34,4 @@ without a window with its save held: every file kept. The Amiga's 5th Gear saves
 converted before replaces it, the one converted now does not. The MSX2+ keeps its file the same way, with a disk of our own that writes; with « Resume last session » on and the save held once,
 the game converted before this last fix loses it at the next start, the one converted now keeps it. When a run whose save was held had resumed a session and another save was put in
 the file before the next start, the games of the Atari ST, the Commodore 64 and the X68000 converted before replaced it; converted now, those and the ones of the CPC and the MSX2+ keep it.
-The notice was looked at on pictures drawn without a window, not on a screen.
+The notice was looked at in pictures of the Atari ST and the Commodore 64 made without a window, not yet on a screen.

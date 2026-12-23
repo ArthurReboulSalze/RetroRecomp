@@ -463,6 +463,10 @@ def _st_files(game, report: dict, directory: Path) -> Path | None:
         target = directory / (_stem(game, report) + '.' + disks[0]['format'])
         target.write_bytes(found[0])
         return target
+    if rom.get('format') == 'atarist-set':          # an M3U: the identity is the disks' own, so nothing is claimed
+        from . import atarist
+        target = _numbered_set(directory, _stem(game, report), [(data, '.' + disk['format']) for data, disk in zip(found, disks)])
+        return target if atarist.read_input(target).sha256 == game.identity else None
     if rom.get('format') != 'atarist-zip':
         return None
     buffer = io.BytesIO()
@@ -742,6 +746,16 @@ def _x68_files(game, report: dict, directory: Path) -> Path | None:
     return primary if x68000.read_input(primary).sha256 == game.identity else None
 
 
+def _numbered_set(directory: Path, stem: str, disks) -> Path:
+    """The disks of one game, (bytes, suffix) in order: files numbered as the queue groups them, and the M3U that lists them."""
+    names = [f'{stem} (Disk {number} of {len(disks)}){suffix}' for number, (_, suffix) in enumerate(disks, 1)]
+    for name, (data, _) in zip(names, disks):
+        (directory / name).write_bytes(data)
+    playlist = directory / (stem + '.m3u')
+    playlist.write_text(''.join(name + '\n' for name in names), encoding='utf-8')
+    return playlist
+
+
 # ---- Commodore 64: the disk images as the player gave them --------------------------------------------------------------
 
 def _c64_files(game, report: dict, directory: Path) -> Path | None:
@@ -760,20 +774,15 @@ def _c64_files(game, report: dict, directory: Path) -> Path | None:
     if resources.get(FIRST_DISK_RESOURCE + 1 + len(disks)) is not None:
         return None                      # the game holds a disk the report does not name
     stem = _stem(game, report)
-    single = len(disks) == 1
-    names = []
-    for number, (data, disk) in enumerate(zip(found, disks), 1):
-        suffix = '.' + disk['format']
-        if suffix not in c64_disk.DISK_SUFFIXES:
-            return None
-        name = (stem if single else f'{stem} (Disk {number} of {len(disks)})') + suffix
-        (directory / name).write_bytes(data)
-        names.append(name)
-    primary = directory / names[0]
-    if not single:
-        primary = directory / (stem + '.m3u')
-        primary.write_text(''.join(name + '\n' for name in names), encoding='utf-8')
-    elif rom.get('format') == 'c64-program':
+    suffixes = ['.' + disk['format'] for disk in disks]
+    if any(suffix not in c64_disk.DISK_SUFFIXES for suffix in suffixes):
+        return None
+    if len(disks) > 1:
+        primary = _numbered_set(directory, stem, list(zip(found, suffixes)))
+    else:
+        primary = directory / (stem + suffixes[0])
+        primary.write_bytes(found[0])
+    if rom.get('format') == 'c64-program':
         recovered.claim(primary, recovered.Claim(_digest(found[0]), game.identity))
     start = rom.get('start') or {}
     if start.get('player') and start.get('command'):     # the command the player had written beside the disk, beside it again
@@ -814,12 +823,7 @@ def _msx_disks(game, report: dict, directory: Path) -> Path | None:
             target = directory / (stem + (suffix if suffix.casefold() in msx_disk.DISK_SUFFIXES else '.dsk'))
             target.write_bytes(data)
             return target
-        names = [f'{stem} (Disk {n} of {count}).dsk' for n in range(1, count + 1)]
-        for name, (start, size) in zip(names, spans):
-            (directory / name).write_bytes(data[start:start + size])
-        playlist = directory / (stem + '.m3u')
-        playlist.write_text(''.join(name + '\n' for name in names), encoding='utf-8')
-        return playlist
+        return _numbered_set(directory, stem, [(data[start:start + size], '.dsk') for start, size in spans])
     return None
 
 

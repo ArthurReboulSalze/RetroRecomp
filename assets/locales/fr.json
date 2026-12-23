@@ -800,6 +800,7 @@
   },
   "runtime:atarist": {
     "Acts as": "Sert de",
+    "Ctrl+Alt+Page Down  Next disk": "Ctrl+Alt+Page bas  Disquette suivante",
     "Save file in use elsewhere: nothing is saved": "Sauvegarde occupée : rien ne sera enregistré"
   },
   "runtime:c64": {

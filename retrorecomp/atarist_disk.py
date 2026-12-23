@@ -344,6 +344,21 @@ def read_sectors(blob: bytes, extension: str) -> dict:
     raise DiskError(f'{extension.upper()} images are not read for the desktop')
 
 
+BOOT_CHECKSUM = 0x1234      # the big-endian words of a boot sector the TOS runs add up to it
+
+
+def starts_something(blob: bytes, extension: str) -> bool:
+    """Whether a disk put in drive A at power-on starts, or offers, something of its own: a boot sector the TOS runs, an AUTO folder or a program in its
+    root. DiskError for a disk that cannot be read that far."""
+    sectors = read_sectors(blob, extension)
+    boot = sectors.get((0, 0, 1))
+    if not boot or len(boot) != 512:
+        raise DiskError('no boot sector')
+    if sum(struct.unpack('>256H', boot)) & 0xFFFF == BOOT_CHECKSUM:
+        return True
+    return any(entry['ext'] in PROGRAM_EXTENSIONS and not entry['attr'] & 0x18 or entry['attr'] & 0x10 and entry['name'] == 'AUTO' for entry in root_entries(sectors))
+
+
 def _squash(name: str) -> str:
     return re.sub(r'[^A-Z0-9]', '', name.upper())
 

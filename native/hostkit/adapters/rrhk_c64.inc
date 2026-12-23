@@ -12,7 +12,6 @@
  *    the real drive takes a minute or more. Nothing the player does stops it, and nothing of the player reaches the machine meanwhile. Ctrl+F5
  *    held does the same for the loads of the game itself. */
 #include "hostkit/hostkit.h"
-#include "hostkit/hostkit_internal.h"      /* rrhk_start_help: read only */
 #include "retro_menu.h"
 #include "runtime_i18n.h"
 #include "hostkit/words/c64.inc"   /* its own game-menu words (rr_words_add) */
@@ -59,6 +58,7 @@ static const RrhkAction c_actions[C_ACTIONS] = {
 #define RRC_HELP_DISKS 0                              /* listed by c_help_rows itself, at the top of the C64's page */
 #include "hostkit/adapters/rrhk_computer.inc"
 #include "hostkit/adapters/rrhk_save_held.inc"
+#include "hostkit/adapters/rrhk_start_hint.inc"
 
 /* ---- the keyboard, by position ---- */
 enum { C_SHIFT = RR_C64_KEY(6, 4), C_NONE = 255 };       /* the right SHIFT: what the machine's own cursor-up needs */
@@ -198,20 +198,18 @@ static void c_loading_notice(void) {
    static const char *const sign[4] = {"o...", ".o..", "..o.", "...o"};      /* as wide at every step */
    static char shown[sizeof rrhk_ui()->status];
    static unsigned turning;
-   static bool told, keys_told;
+   static bool told;
    const RrhkUi *ui = rrhk_ui();
    char text[sizeof shown];
    if (!ca.windowed) return;
-   if (rrc_save_held_notice(writes_hold.refused, true)) keys_told = true;      /* worth more than the hint of the start */
+   if (rrc_save_held_notice(writes_hold.refused, true)) rrc_start_told = true;      /* worth more than the hint of the start */
    if (!rr_c64_starting(session)) {
-      if (!keys_told) {      /* what the first page of many games asks for */
-         keys_told = true;
-         /* A swap is kept for the game's next starts, where nothing else would say why the fire is dead (Arthur on Bombjack, 13 December 2026). */
-         if (sa.port1) rrhk_notice(rr_tr("Ctrl+Alt+J  Player 1's joystick is in port 1"), 8000);
-         /* A game on several disks asks for the other one without saying which keys change it (Arthur on Turrican II, 16 December 2026). */
-         else if (rrhk_start_help() && rr_c64_disk_count(session) > 1 && !rrc_session()) rrhk_notice(rr_tr("Ctrl+Alt+Page Down  Next disk or side"), 8000);
-         else if (rrhk_start_help()) rrhk_notice(rr_tr("Esc / pad X  RUN/STOP | pad B  SPACE"), 8000);
-      }
+      /* What the first page of many games asks for. A swap is kept for the game's next starts, where nothing else would say why the fire is dead (Arthur on
+       * Bombjack, 13 December 2026). */
+      if (sa.port1) rrc_start_hint(rr_tr("Ctrl+Alt+J  Player 1's joystick is in port 1"), false);
+      /* A game on several disks asks for the other one without saying which keys change it (Arthur on Turrican II, 16 December 2026). */
+      else if (rr_c64_disk_count(session) > 1 && !rrc_session()) rrc_start_hint(rr_tr("Ctrl+Alt+Page Down  Next disk or side"), true);
+      else rrc_start_hint(rr_tr("Esc / pad X  RUN/STOP | pad B  SPACE"), true);
       turning = rr_c64_drive_turning(session) ? turning + 1 : 0;
       if (told || turning < 250 || fast_forward || rrc_session()) return;
       told = true;

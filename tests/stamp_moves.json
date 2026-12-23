@@ -649,6 +649,36 @@
    ],
    "why": "The comment of save_set_aside.h, which the PlayStation shares with the computers, says who follows it now: no code changes. Its game stamp already moves in this release.",
    "change": "docs/UPGRADES.md#the-computers-a-save-that-another-program-holds-is-never-written-over-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "atarist",
+    "c64",
+    "msx",
+    "msx2",
+    "msx2plus",
+    "x68"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "The Atari ST reads an M3U of its disks, by the reader the Commodore 64, the MSX2+ and the X68000 now share with it (disk_playlist.py): the same disks as before for these. The MSX and the MSX2 share the MSX2+'s disk module.",
+   "change": "docs/UPGRADES.md#atari-st-the-disks-of-one-game-are-put-together-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "a1200",
+    "amiga",
+    "atarist",
+    "c64"
+   ],
+   "roles": [
+    "host"
+   ],
+   "why": "The Atari ST says at the start of a game of several disks which keys change the disk; the hint of the start is one piece for the machines that say one (rrhk_start_hint.inc).",
+   "change": "docs/UPGRADES.md#atari-st-the-disks-of-one-game-are-put-together-1157"
   }
  ]
 }

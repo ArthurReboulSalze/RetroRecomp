@@ -800,6 +800,7 @@
   },
   "runtime:atarist": {
     "Acts as": "Режим",
+    "Ctrl+Alt+Page Down  Next disk": "Ctrl+Alt+Page Down  Next disk",
     "Save file in use elsewhere: nothing is saved": "Save file in use elsewhere: nothing is saved"
   },
   "runtime:c64": {

@@ -47,6 +47,7 @@ static const RrhkAction s_actions[S_ACTIONS] = {
 #define RRC_HELP_DISKS 1   /* the game's disks and the blank save disk; no drive B, no eject (s_disks) */
 #include "hostkit/adapters/rrhk_computer.inc"
 #include "hostkit/adapters/rrhk_save_held.inc"
+#include "hostkit/adapters/rrhk_start_hint.inc"
 #include "hostkit/adapters/rrhk_pad_mouse.inc"   /* player 1's pad as the mouse */
 
 /* The libretro key code of an SDL scancode (the code Hatari's frontend maps to an ST scan code), 0: none. Home is ClrHome,
@@ -163,7 +164,9 @@ static void s_inputs(void) {
 static void s_disks(void) {
    unsigned count = rr_st_disk_count(session), index, at;
    char text[96];
+   if (rrc_save_held_notice(writes_hold.refused, true)) rrc_start_told = true;      /* this one is worth more than the hint of the start */
    if (rrhk_session_active()) { want_eject = want_swap = false; return; }      /* a snapshot does not swap disks: no change in a match */
+   if (count > 1) rrc_start_hint(rr_tr("Ctrl+Alt+Page Down  Next disk"), true);      /* the game asks for a disk without saying which keys change it */
    if (want_eject) { want_eject = false; player_notice("Eject is not available on the Atari ST"); }
    if (!want_swap) return;
    want_swap = false;
@@ -219,7 +222,6 @@ static bool s_run_frame(uint16_t p1, uint16_t p2) {
    live_test_tick(frame_number);
    s_inputs();
    s_disks();
-   rrc_save_held_notice(writes_hold.refused, true);
    if (rr_st_frame(session) != 0) { fail(rr_st_error(session)); return false; }
    frame_number++;
    if (!rrhk_session_silent()) s_follow_rate();      /* a frame run again after a correction is no new frame */

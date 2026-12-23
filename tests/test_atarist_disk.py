@@ -41,6 +41,21 @@ def msa_image(st: bytes, spt: int = 9, heads: int = 2) -> bytes:
     return bytes(out)
 
 
+class StartsSomethingTests(unittest.TestCase):
+    def test_a_boot_sector_an_auto_folder_or_a_program(self):
+        data = st_image([entry('LEVELS', 'DAT')])
+        self.assertFalse(atarist_disk.starts_something(data, '.st'))
+        self.assertFalse(atarist_disk.starts_something(msa_image(data), '.msa'))
+        self.assertTrue(atarist_disk.starts_something(st_image([entry('GAME', 'PRG')]), '.st'))
+        self.assertTrue(atarist_disk.starts_something(st_image([entry('AUTO', '', attr=0x10)]), '.st'))
+        boot = bytearray(data)
+        boot[510:512] = struct.pack('>H', (0x1234 - sum(struct.unpack('>255H', data[:510]))) & 0xFFFF)
+        self.assertTrue(atarist_disk.starts_something(bytes(boot), '.st'))
+        for unread, suffix in ((b'x' * 512, '.st'), (b'RSY\0' * 128, '.stx')):
+            with self.assertRaises(atarist_disk.DiskError):
+                atarist_disk.starts_something(unread, suffix)
+
+
 class AutostartTests(unittest.TestCase):
     def test_the_only_program_is_started(self):
         disk = st_image([entry('GAME', 'DAT'), entry('PLAY', 'PRG'), entry('DESKTOP', 'INF')])

@@ -597,6 +597,7 @@ native/hostkit/adapters/rrhk_sg1000.inc
 native/hostkit/adapters/rrhk_sms.c
 native/hostkit/adapters/rrhk_snes.c
 native/hostkit/adapters/rrhk_sprite_option.inc
+native/hostkit/adapters/rrhk_start_hint.inc
 native/hostkit/adapters/rrhk_x68k.inc
 native/hostkit/adapters/rrhk_zxs.inc
 native/hostkit/hostkit.h
@@ -1437,6 +1438,7 @@ retrorecomp/disc_encoder.py
 retrorecomp/disc_pack.py
 retrorecomp/disc_unpack.py
 retrorecomp/disc_zip.py
+retrorecomp/disk_playlist.py
 retrorecomp/earlier_exports.py
 retrorecomp/editions.py
 retrorecomp/engine_checkouts.py
