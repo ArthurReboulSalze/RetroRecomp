@@ -18,7 +18,7 @@ Nothing of one computer or one phone is written in the scripts. Put it in `arm64
 | `RR_ARM64_SOURCES` | a `.deps` folder checked out on Linux, with the pinned engines; it is only read | asked for |
 | `RR_ARM64_FIRMWARE` | a folder of your own BIOS files, shown read-only to the emulated root | none |
 | `RR_PHONE`, `RR_PHONE_PORT` | `user@address` of the phone's Termux SSH server, by key only | asked for, 8022 |
-| `RR_PHONE_SCREEN`, `RR_PHONE_PACKAGE`, `RR_PHONE_DNS` | the screen's size, the icon's package name, the DNS servers | 1280x720, `com.retrorecomp.phone`, two public ones |
+| `RR_PHONE_SCREEN`, `RR_PHONE_SCALE`, `RR_PHONE_PACKAGE`, `RR_PHONE_DNS` | the screen's size, how large the window's words and icons are, the icon's package name, the DNS servers | 1280x720, 1.3, `com.retrorecomp.phone`, two public ones |
 | `RR_PHONE_OTHER`, `_DISPLAY`, `_FOLDER` | another program of the phone that uses the same display app: its name, its display's process name, its folder with a `joue.sh ferme` that closes it | none |
 | `RR_PHONE_OUT` | what is prepared for the phone | `.build/arm64-phone` |
 | `RR_ANDROID_TOOLS`, `RR_ANDROID_JAR`, `RR_APK_KEY`, `RR_APK_KEY_PASSWORD`, `RR_PILLOW_PYTHON` | for the icon: `phone/build_app.sh` says what each one is | asked for |
@@ -61,15 +61,16 @@ Termux's PulseAudio. It needs root (Magisk). Installing or starting anything on 
 
 | File | What it does |
 |---|---|
-| `make_root.sh`, `helpers.sh`, `source.sh`, `pack.sh` | the phone's root, our two helpers, the converter and its window, the archives |
+| `make_root.sh`, `helpers.sh`, `source.sh`, `pack.sh` | the phone's root, our three helpers, the converter and its window, the archives |
 | `partage.c` | shared memory for the pictures on a kernel without System V memory |
 | `prises.c` | keeps a pad's second copy, sent by Android as keys, from acting twice |
+| `manette.c`, `labels.py` (in `pad/`) | the pad on the touch screen, beside or under the game: the buttons of its console, given to the game as a real pad's; it goes when a real pad is there. A console missing from its table has none and needs a real pad. `manette picture <console> <width> <height>` draws one. The script makes its words from the program's font |
 | `openbox.xml` | the window manager's settings |
 | `prepare.sh`, `device/` | the scripts that live on the phone, with the settings above put in; their French names are the installed ones |
 | `build_app.sh`, `app/` | the icon of the home screen: its source, our signatures of the few Android classes it uses, the signer |
 | `phone.sh`, `install.sh`, `install_games.sh`, `update.sh` | put files on the phone; refused while its screen is on, or while Retro-Recomp is open |
 | `trial.sh`, `trial_pack.py`, `trial.py`, `convert_there.sh`, `open_there.sh` | the bench's runs, a conversion, and the real window on the phone |
-| `pc_screen.sh`, `tests/` | the phone's root on a hidden screen of the PC; the scripts on a simulated phone (`scripts.sh`); the pad (`pad_window.sh`, `read_pad.sh`, `arm_filter.sh`, `virtual_pad.py`, `pad_window.py`, `pad_trace.py`, `read_pad.py`); `xwd.py` |
+| `pc_screen.sh`, `tests/` | the phone's root on a hidden screen of the PC; the scripts on a simulated phone (`scripts.sh`); the pad (`pad_window.sh`, `read_pad.sh`, `arm_filter.sh`, `virtual_pad.py`, `pad_window.py`, `pad_trace.py`, `read_pad.py`); the pad on the screen and the window under fingers, the screen turned (`touch_pad.sh`, `touch_pad.py`, `touch_window.py`, `touch_screen.py`); `xwd.py` |
 
 ## Licences and origins
 

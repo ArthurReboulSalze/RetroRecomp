@@ -8,7 +8,7 @@ RR_PHONE_OTHER=Voisin RR_PHONE_OTHER_DISPLAY=voisin-x11 RR_PHONE_OTHER_FOLDER=/d
 mount -t tmpfs tmpfs /data; B=/data/local/retro-recomp; O=/data/local/voisin; F=/data/faux
 mkdir -p $B/racine/Export/Games/X $B/racine/usr/bin $O $F/bin /data/data/com.termux/files/usr/bin; chmod -R 777 /data
 for f in joue garde etat arrete remplace; do fill "$PHONE/device/$f.sh" > $B/$f.sh; done
-cp /bin/bash $B/racine/Export/Games/X/jeu; cp /bin/bash $B/racine/RetroRecomp-gui; cp /bin/sleep $B/racine/usr/bin/openbox; cp /bin/sleep $B/racine/usr/bin/prises; cp /bin/sleep $B/racine/clang
+cp /bin/bash $B/racine/Export/Games/X/jeu; cp /bin/bash $B/racine/RetroRecomp-gui; cp /bin/sleep $B/racine/usr/bin/openbox; cp /bin/sleep $B/racine/usr/bin/prises; cp /bin/sleep $B/racine/usr/bin/manette; cp /bin/sleep $B/racine/clang
 cat > $F/bin/ps <<'X'
 #!/bin/bash
 shift 2; exec /usr/bin/ps -A -ww -o "$(echo $1 | tr A-Z a-z)"
@@ -30,10 +30,10 @@ cat > /data/data/com.termux/files/usr/bin/pulseaudio <<'X'
 #!/bin/bash
 exec -a "pulseaudio port=4798" sleep 9999
 X
-# the stand-in for the root: openbox, prises, the check of openbox, then the window with its services and, on request, a game
+# the stand-in for the root: openbox, prises, manette, the check of openbox, then the window with its services and, on request, a game
 cat > $B/dans-racine.sh <<'X'
 R=/data/local/retro-recomp/racine; j="setpriv --reuid=5900 --regid=5900 --clear-groups"
-case "$1" in */openbox) exec $j bash -c "exec -a openbox $R/usr/bin/openbox 9999";; */prises) exec $j bash -c "exec -a prises $R/usr/bin/prises 9999";; /bin/bash) sleep 0.5;; *) exec $j $R/RetroRecomp-gui /data/faux/gui.sh;; esac
+case "$1" in */openbox) exec $j bash -c "exec -a openbox $R/usr/bin/openbox 9999";; */prises) exec $j bash -c "exec -a prises $R/usr/bin/prises 9999";; */manette) exec $j bash -c "exec -a manette $R/usr/bin/manette 9999";; /bin/bash) sleep 0.5;; *) exec $j $R/RetroRecomp-gui /data/faux/gui.sh;; esac
 X
 cat > $F/gui.sh <<'X'
 exec 7> >(exec python3 -B /data/faux/RetroRecomp.py _bridge)

@@ -23,7 +23,7 @@ quiet() {
 OUT=${RR_PHONE_OUT:-$TOP/.build/arm64-phone}
 fill() {
   local one=${RR_PHONE_OTHER:-Un autre programme} display=${RR_PHONE_OTHER_DISPLAY:-no-other-display} folder=${RR_PHONE_OTHER_FOLDER:-/data/local/no-other}
-  sed -e "s#@PACKAGE@#${RR_PHONE_PACKAGE:-com.retrorecomp.phone}#g; s#@SCREEN@#${RR_PHONE_SCREEN:-1280x720}#g" \
+  sed -e "s#@PACKAGE@#${RR_PHONE_PACKAGE:-com.retrorecomp.phone}#g; s#@SCREEN@#${RR_PHONE_SCREEN:-1280x720}#g; s#@SCALE@#${RR_PHONE_SCALE:-1.3}#g" \
     -e "s#@OTHER_DISPLAY@#$display#g; s#@OTHER_FOLDER@#$folder#g; s#@OTHER@#$one#g" "$1"
 }
 # The line of a program in programs.txt (authored) or programs.local.txt (yours): sets M (machine), L (scan level), F (frames, or -),

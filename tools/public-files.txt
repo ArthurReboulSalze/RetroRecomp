@@ -111,6 +111,8 @@ arm64/phone/make_root.sh
 arm64/phone/open_there.sh
 arm64/phone/openbox.xml
 arm64/phone/pack.sh
+arm64/phone/pad/labels.py
+arm64/phone/pad/manette.c
 arm64/phone/partage.c
 arm64/phone/pc_screen.sh
 arm64/phone/phone.sh
@@ -124,6 +126,10 @@ arm64/phone/tests/pad_window.sh
 arm64/phone/tests/read_pad.py
 arm64/phone/tests/read_pad.sh
 arm64/phone/tests/scripts.sh
+arm64/phone/tests/touch_pad.py
+arm64/phone/tests/touch_pad.sh
+arm64/phone/tests/touch_screen.py
+arm64/phone/tests/touch_window.py
 arm64/phone/tests/virtual_pad.py
 arm64/phone/tests/xwd.py
 arm64/phone/trial.py

@@ -6,7 +6,7 @@ ps -A -o ARGS | grep -qx 'rr-x11.*' || exit 0
 pont=
 for p in $(ps -A -o PID,UID | awk '$2==5900{print $1}'); do
   case "$(readlink /proc/$p/exe)" in
-  ''|*/openbox|*/prises|*/RetroRecomp-gui|*/Export/Games/*) ;;
+  ''|*/openbox|*/prises|*/manette|*/RetroRecomp-gui|*/Export/Games/*) ;;
   */python3*) if tr '\0' ' ' < /proc/$p/cmdline | grep -q ' _bridge'; then pont=$p; else exit 4; fi ;;
   *) exit 4 ;;
   esac
