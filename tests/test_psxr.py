@@ -457,10 +457,25 @@ class OurWindow(unittest.TestCase):
         reason = selftest.ready()
         if reason:
             self.skipTest(reason)
-        answer = selftest.check(psxr_window.ASSETS / '.build' / 'psxr-controls-selftest')
-        self.assertEqual((answer['whole']['checked'], answer['whole']['with_a_key']), (34, 31))
-        self.assertIn('keys pressed in the window 31', answer['log'])           # what the player's own run says of itself
-        self.assertIn('player 1 Cross, player 2 Cross', answer['broken'])       # and a pad that loses a button is seen
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:        # its own: another suite may run in this checkout
+            answer = selftest.check(Path(folder).resolve())
+        for name in ('whole', 'russian'):           # a keyboard with no Latin letter stops nothing
+            self.assertIsInstance(answer[name], dict, answer[name])
+            self.assertEqual([answer[name][part] for part in ('checked', 'with_a_key', 'skipped', 'focus_checked')], [34, 31, 0, False])
+        # a pad that loses a button, and a pad whose mode never changes, are seen
+        self.assertIn('player 1 Cross, player 1 Analog, player 2 Cross,', answer['broken'])
+        # what a player's own run says of itself; a hidden window is never in front
+        for line in ('ended by itself or by the player after', 'NEVER in front', 'F1 to F12 included: 31', 'taken by the engine 1, its mode changed 1 times, analog now',
+                     '  Right: frames held by the keyboard 1, by the gamepad\'s button 0, by its stick 0; in the engine\'s pad 1'):
+            self.assertIn(line, answer['log'])
+
+    def test_its_window_starts_as_the_other_core_s(self):
+        """Restart is a new program here, and Windows gives the front only to one the front program made: it is made before our window closes."""
+        finish = self.MAIN[self.MAIN.index('static void finish('):self.MAIN.index('/* The end of a frame of the console')]
+        self.assertLess(finish.index('restart_self()'), finish.index('rrhk_close()'))
+        self.assertLess(finish.index('rrhk_close()'), finish.index('ResumeThread('))
+        self.assertIn('CREATE_SUSPENDED', self.MAIN)
+        self.assertIn('AllowSetForegroundWindow(pi.dwProcessId)', self.MAIN)
 
     def test_a_key_that_reaches_nothing_stops_the_conversion(self):
         def check(rows, status=0):
@@ -473,8 +488,10 @@ class OurWindow(unittest.TestCase):
                 exe = Path(folder) / 'RetroPsxr.exe'
                 exe.write_bytes(b'')
                 return psxr_conversion.input_check(exe, Path(folder) / 'keys')
-        good = [{'player': 1, 'action': 'Cross', 'key': 'X', 'ok': True}] * 34
+        good = [{'player': 1, 'action': 'Cross', 'key': 'X', 'skipped': False, 'mode_locked_by_the_game': False, 'ok': True}] * 34
         self.assertEqual(check(good)['failed'], 0)
+        some = check([*good[1:], {**good[0], 'skipped': True}])
+        self.assertEqual((some['with_a_key'], some['skipped']), (33, 1))
         for rows, status in ((good[1:], 0), (good, 5), ([*good[1:], {**good[0], 'ok': False}], 0), ([], 0)):
             self.assertRaises(ConversionError, check, rows, status)
 
@@ -654,7 +671,7 @@ class WholeTrial(unittest.TestCase):
                                cache=lambda: Path('cache'), cmake_values=lambda cache: [], check_link_inputs=lambda *a: None, revision=lambda: 'pin'), \
                 patch.multiple(psxr_conversion, write_disc=lambda *a: Path('disc.cue'), boot_program=lambda path: ('SLUS_000.01', program([0])), \
                                translated=lambda *a: {}, overlay_code=lambda *a: (None, {}), introduction=lambda *a: {}, run_route=route, run_window=in_the_window,
-                               input_check=lambda game, folder: {'with_a_key': 31, 'pressed_in': game.read_bytes().decode()}):
+                               input_check=lambda game, folder: {'with_a_key': 31, 'skipped': 0, 'pressed_in': game.read_bytes().decode()}):
             return psxr_conversion.trial(Path('disc.cue'), scan_level=level, emit=lambda text: None)
 
     def test_the_plain_build_is_what_plays_in_the_window_and_is_compared(self):

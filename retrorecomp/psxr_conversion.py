@@ -516,9 +516,10 @@ CONTROLS = 17                   # of each of the two pads: its sixteen buttons a
 
 def input_check(executable: Path, folder: Path) -> dict:
     """The played game given each default key of both pads as Windows gives it to a window: each must reach its own button of the pad the engine
-    reads (psxr_main.c, --input-check). The routes cannot see that: a script gives them the pad's word. The report's `input_check`."""
+    reads, and Analog's change that pad's mode (psxr_main.c, --input-check). The routes cannot see that: a script gives them the pad's word. A key
+    whose place on this keyboard is not known is skipped and counted. The report's `input_check`."""
     folder.mkdir(parents=True, exist_ok=True)
-    done, said = hidden_game(executable, folder, '--input-check', 'keys.txt', 2 * CONTROLS + 60, 120)
+    done, said = hidden_game(executable, folder, '--input-check', 'keys.txt', 2 * CONTROLS + 1900, 240)          # it ends itself; two waits of 900 frames for Analog
     try:
         rows = [json.loads(line) for line in said.splitlines()]
         wrong = [f'player {row["player"]} {row["action"]}' for row in rows if not row['ok']]
@@ -527,7 +528,8 @@ def input_check(executable: Path, folder: Path) -> dict:
     if done.returncode or wrong or len(rows) != 2 * CONTROLS:
         raise ConversionError(f'PSXRecomp: a key does not reach its button of the pad ({", ".join(wrong) or f"{len(rows)} controls answered"}, '
                               f'exit {done.returncode}).')
-    return {'checked': len(rows), 'with_a_key': sum(bool(row['key']) for row in rows), 'failed': 0, 'how': 'a key message to the hidden window, read in the engine'}
+    return {'checked': len(rows), 'with_a_key': sum(bool(row['key']) and not row['skipped'] for row in rows), 'skipped': sum(row['skipped'] for row in rows), 'failed': 0,
+            'mode_locked_by_the_game': any(row['mode_locked_by_the_game'] for row in rows), 'focus_checked': False, 'how': 'a key message to the hidden window, read in the engine'}
 
 
 def introduction(folder: Path, row: dict) -> dict:
@@ -664,7 +666,8 @@ def trial(path: Path, *, title=None, psx_bios=None, frames: int = 3600, scan_lev
         folder = project / 'keys'
         shutil.rmtree(folder, ignore_errors=True)
         keys = input_check(game, folder)
-        emit(f'PlayStation (PSXRecomp): {keys["with_a_key"]} keys pressed in our window, each reached its button of the pad.')
+        emit(f'PlayStation (PSXRecomp): {keys["with_a_key"]} keys pressed in our window, each reached its button of the pad'
+             + (f'; {keys["skipped"]} not checked, their place on this keyboard is not known.' if keys['skipped'] else '.'))
         lap('window')
     report = {
         'tool': 'Retro-Recomp', 'system': 'psx', 'core': 'psxrecomp', 'engine_revision': psxr_engine.PSXRECOMP_REV, 'engine_with_our_corrections': psxr_engine.revision(), 'title': title,

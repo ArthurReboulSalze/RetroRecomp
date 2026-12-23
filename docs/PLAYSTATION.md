@@ -470,9 +470,13 @@ quick states, multiplayer, several discs, light guns, graphics options and the c
 Its controls are the other core's: one table, `native/psx_controls.h` (names, default keys and buttons, the left stick as the d-pad of a pad
 in digital mode), which `rrhk_psx.c` and `psxr_main.c` both include, saved under the same section of `Retro-Recomp.ini`; only Change disc is
 left out. A conversion gives the game a player opens each of its 31 default keys, for both pads, as Windows gives a key to a window, and stops unless each
-reaches its own button of the pad the engine reads, and no other (`--input-check`, the report's `input_check`); the routes cannot see that, because
-their script gives the pad's word in the keyboard's place. `tools/psxr_controls_selftest.py` runs the same check without a ROM or the engine. After a run, `controls.txt` in the
-engine's folder says how many keys the window was given and how long each control was held. On both cores Tomba! reads no direction once the
+reaches its own button of the pad the engine reads, and no other, and unless Analog's changes the mode of that pad (`--input-check`, the report's
+`input_check`); the routes cannot see that, because their script gives the pad's word in the keyboard's place. The keys are posted to a hidden window by
+their place, so the letters printed on the keyboard do not matter: **the focus is not checked**. `tools/psxr_controls_selftest.py` runs the same check
+without a ROM or the engine. `controls.txt`, in the engine's folder, says of a run whether and when its window was in front, how many keys it
+was given, and how long the keyboard, the gamepad's buttons, its stick and the engine's own pad each held a control. It is started with the game and says so
+while the run has not ended; the run before is in `controls-before.txt`. Restart starts the program again (the engine starts a console once), made
+while the first window is still there, so that Windows lets the new one come to the front. On both cores Tomba! reads no direction once the
 pad is in analog mode (the Analog button, F on the keyboard), as the game was made for the digital pad; F again gives the arrows back.
 
 Known differences of its console, declared in every report (`known_hardware_differences`); neither core was measured against a console:

@@ -21,5 +21,6 @@ void sio_set_pad_state_slot(int slot, uint16_t released);
 void sio_set_pad_sticks(int slot, uint8_t lx, uint8_t ly, uint8_t rx, uint8_t ry);
 uint16_t sio_get_pad_buttons_slot(int slot);
 int sio_get_pad_analog(int slot);
+int sio_get_pad_mode_locked(int slot);
 int sio_toggle_pad_mode(int slot);
 void sio_get_pad_rumble(int slot, uint8_t *small, uint8_t *large);
