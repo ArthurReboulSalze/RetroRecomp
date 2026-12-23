@@ -406,10 +406,16 @@ validation routes are longer (9,000 frames at least; 12,000 for a game of severa
   a black strip of 2 pixels stays on its left and about 2 of its pixels fall past the window on its right, as its registers ask. The score panel above it is 320 pixels wide from the window's
   left edge, by the game's own registers: it does not reach the right edge, and that is not a fault. Of nine games (15,000 frames each)
   only Pinball Illusions' pictures change; memory, registers and sound are equal in all nine.
-- **An Amiga 500 game in the Amiga 1200's folder.** Alpha-1 (v1.0): the same archive plays on the Amiga 500 and stays black as an Amiga 1200
-  game (a player's report on 1.15.0, the same resload calls on both). On the A1200 its start loop waits at `$074712` for the vertical-blank bit
-  of INTREQR, which its own level 3 handler clears first; why the 68000 sees it and the 68EC020 does not is not traced. The message of a
-  conversion without a picture now names the Amiga 500 when the slave asks for neither a 68020 nor AGA.
+- **An Amiga 500 game in the Amiga 1200's folder (20 December 2026).** Alpha-1 (v1.0) played on the Amiga 500 and stayed black as an Amiga 1200
+  game (a player's report on 1.15.0, the same resload calls on both). Its start loop waits at `$074712` for the vertical-blank bit of
+  INTREQR, which its own level 3 handler clears first, so a read must land in the few clocks between the two. The loop and the handler
+  together took the same time every frame, and no read ever landed there. WHDLoad moves the vector table from a 68010 up, and reads
+  the keyboard's CIA at each interrupt before the program's handler (its `NoVBRMove` option's text): that read waits for the E clock, which a
+  frame does not divide, so the handler's start moves from frame to frame. The Amiga 1200 session now makes that wait (levels 1 to 3, not
+  with `WHDLF_NoKbd`; `rr_moira_whdload_keyboard`, `amiga_vamiga.py`, `GENERATOR_REVISION` 5), and the game starts. The rest of WHDLoad's handler
+  has no cost here: its length is not documented and was not measured (20, 60 and 100 clocks more change nothing for Alpha-1). The instruction
+  cache stays off as WHDLoad leaves it without an MMU; turning it on also starts the game, but is not what WHDLoad does by default. The message of a
+  conversion without a picture still names the Amiga 500 when the slave asks for neither a 68020 nor AGA.
 - The profile is hidden unless the installation carries the Amiga converter's files (`retrorecomp/amiga.py`, `converter_available`).
 
 **In play**: **Ctrl+F5 held is fast loading** (a floppy game does it by itself, 2d): no pacing, no sound, a few pictures a second; not in a multiplayer match. A pad button can press a key of the machine, for a game played at the keyboard ([how](CONTROLS.md#a-key-of-the-computer-on-the-pad)).

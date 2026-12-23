@@ -624,6 +624,8 @@ static bool enter_slave(const RrAmigaGame *game, char *error, size_t error_size)
     uint16_t version = (uint16_t)(slave[p + 12] << 8 | slave[p + 13]);
     uint16_t flags = (uint16_t)(slave[p + 14] << 8 | slave[p + 15]);
     S->no_keyboard = (flags & 0x40) != 0;
+    // From a 68010 up WHDLoad's own handler reads the keyboard's CIA before the program's (amiga_vamiga.py); a 68000 has no VBR to move.
+    vamiga::moira::rr_moira_whdload_keyboard = S->model == RR_AMIGA_MODEL_A1200 && !S->no_keyboard;
     uint32_t base_mem = be32(p + 16);
     int32_t exp_mem = version >= 8 ? (int32_t)be32(p + 32) : 0;
     uint32_t exp_size = exp_mem < 0 ? (uint32_t)-exp_mem : (uint32_t)exp_mem;

@@ -1192,6 +1192,24 @@ REPLACEMENTS = [
      '    if (agnus.pos.v == vstop || agnus.pos.v == (agnus.isPAL() ? 312 : 262)) {\n',
      '    // Retro-Recomp modification (MPL-2.0, like this file): the last line of every frame, a short one\'s too (amiga_vamiga.py)\n'
      '    if (agnus.pos.v == vstop || agnus.inLastRasterline()) {\n'),
+    # WHDLoad's own look at the keyboard. From a 68010 up it moves the vector table (VBR), so each autovector interrupt goes through WHDLoad
+    # first, which reads CIA-A for the quit key (opt.html, NoVBRMove; levels 1 to 3, ChkInts) unless the slave has WHDLF_NoKbd. A CIA
+    # access waits for the E clock, ten CPU clocks of the Amiga 500, which a frame does not divide: the program's handler therefore starts at
+    # a moment that moves from frame to frame. Without it a program whose whole frame hangs on that interrupt can repeat the same clock for ever:
+    # Alpha-1 waits for VERTB in INTREQR while its own handler clears it, and read it just before and just after each time. Only the wait
+    # is made: what else WHDLoad's handler costs is not known. A 68000 has no VBR: nothing there.
+    ('Components/CPU/Moira/Moira.h', 'extern u32 rr_moira_kick_low, rr_moira_kick_copy, rr_moira_kick_size;\n',
+     'extern u32 rr_moira_kick_low, rr_moira_kick_copy, rr_moira_kick_size;\n'
+     '// Retro-Recomp modification (MIT, like this file): WHDLoad reads the keyboard\'s CIA before the program\'s handler (CPU.cpp, willInterrupt). Set by the host.\n'
+     'extern bool rr_moira_whdload_keyboard;\n'),
+    ('Components/CPU/Moira/Moira.cpp', 'u32 rr_moira_kick_low = 0, rr_moira_kick_copy = 0, rr_moira_kick_size = 0;\n',
+     'u32 rr_moira_kick_low = 0, rr_moira_kick_copy = 0, rr_moira_kick_size = 0;\n'
+     '// Retro-Recomp modification (MIT, like this file): WHDLoad\'s look at the keyboard on each interrupt (Moira.h).\n'
+     'bool rr_moira_whdload_keyboard = false;\n'),
+    ('Components/CPU/CPU.cpp', '    logmsg(LOG_INT, "Executing level %d IRQ\\n", level);\n',
+     '    logmsg(LOG_INT, "Executing level %d IRQ\\n", level);\n\n'
+     '    // Retro-Recomp modification (MPL-2.0, like this file): WHDLoad\'s read of CIA-A comes before the program\'s handler (Moira.h)\n'
+     '    if (rr_moira_whdload_keyboard && level <= 3) agnus.executeUntilBusIsFreeForCIA();\n'),
 ]
 
 # What a routine checks at each slot: the bits of BLTCON0 and BLTCON1 that make a shape, all but the two shift fields, which it reads live. amiga_codegen keys its shapes on these.
