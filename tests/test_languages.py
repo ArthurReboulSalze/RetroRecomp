@@ -22,6 +22,15 @@ class LanguageTests(unittest.TestCase):
                 self.assertEqual(sorted(fields(english)),sorted(fields(values[key])),(code,key))
                 self.assertEqual(tr(key,code),values[key]) if not fields(english) else None
 
+    def test_a_message_that_says_where_an_option_is_uses_the_words_of_the_options_list(self):
+        # Options is one page with the list of its parts (23 December 2026): « Options → Machines → Neo Geo », « Options → Account »
+        for code in LANGUAGES:
+            machines,account=tr('options_machines',code),tr('options_account_short',code)
+            for key in ('amiga_kickstart_required','amiga_kickstart_required_unnamed','ng_bios_required','gba_bios_required','qsound_rom_required',
+                        'route_verdict_needs_tos'):
+                self.assertRegex(tr(key,code,game='',wanted=''),rf'(→|>) {re.escape(machines)} (→|>) ',(code,key))
+            self.assertIn(f'→ {account}',tr('counts_told',code),code)
+
     def test_no_string_of_the_converter_is_written_twice(self):
         # A dict literal keeps the last of two equal keys, without a word; interface_strings.joined refuses a key in two areas.
         import ast

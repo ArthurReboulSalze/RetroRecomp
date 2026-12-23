@@ -492,7 +492,7 @@ selects another Games root, and `--system ID` (`convert --help` lists the ids) r
 `.bin`/`.rom` dumps when their machine is known to the user. The GUI offers
 the same Automatic/manual machine selector and an opt-in custom export folder.
 The supported Neo Geo `ng` profile also detects multi-region cartridge ZIPs and `.neo`
-containers. In **Options → Neo Geo**, select a BIOS ZIP and use **Check BIOS**.
+containers. In **Options → Machines → Neo Geo**, select a BIOS ZIP and use **Check BIOS**.
 The current MVS Europe scope verifies `sp-s2.sp1`, `sfix.sfix`, `sm1.sm1` and
 `000-lo.lo` by size, CRC and selected-component SHA identity. Paths inside the
 converter folder are saved relatively; external paths are remembered explicitly.
@@ -542,7 +542,7 @@ Game Boy keeps its all-bank discovery and four coverage scenarios enabled
 **Deep Game Boy validation (slow)** is now on by default: it adds three longer
 instruction-by-instruction play comparisons, including varied input, to the
 mandatory boot CPU check.
-For a faster standard validation, uncheck it under Options → Game Boy or pass
+For a faster standard validation, uncheck it under Options → Machines → Game Boy or pass
 `--no-gb-deep-validation` to `convert` or `batch`. Native discovery is the same
 in both modes; other machines ignore this setting. The conversion log and
 report show timings and validation scope.

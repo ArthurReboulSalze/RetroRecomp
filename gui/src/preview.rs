@@ -279,7 +279,7 @@ fn preview() {
         vec![("design", 1120, 940, 1.0, false), ("least", 1060, 530, 1.0, false), ("hidpi", 2240, 1880, 2.0, false),
              ("empty", 1120, 940, 1.0, true), ("menu", 1120, 940, 1.0, false), ("picker", 1120, 940, 1.0, false), ("options", 1120, 940, 1.0, false),
              ("options-least", 1060, 530, 1.0, false), ("options-disk", 1120, 940, 1.0, false), 
-             ("options-groups", 1120, 940, 1.0, false), ("options-firmware", 1120, 940, 1.0, false), ("options-conversion", 1120, 940, 1.0, false), ("options-appearance", 1120, 940, 1.0, false), ("options-boxart", 1120, 940, 1.0, false), ("options-account", 1120, 940, 1.0, false), ("options-signed", 1120, 940, 1.0, false), ("options-least-machines", 1060, 530, 1.0, false), ("options-least-groups", 1060, 530, 1.0, false), ("options-focus", 1120, 940, 1.0, false), ("options-large", 1920, 1080, 1.0, false), ("options-large-machines", 1920, 1080, 1.0, false), ("options-hidpi", 2240, 1880, 2.0, false), ("options-neogeo", 1120, 940, 1.0, false), ("options-sms", 1120, 940, 1.0, false), ("options-gg", 1120, 940, 1.0, false), ("options-megacd", 1120, 940, 1.0, false),
+             ("options-firmware", 1120, 940, 1.0, false), ("options-msx2plus", 1120, 940, 1.0, false), ("options-conversion", 1120, 940, 1.0, false), ("options-appearance", 1120, 940, 1.0, false), ("options-boxart", 1120, 940, 1.0, false), ("options-account", 1120, 940, 1.0, false), ("options-signed", 1120, 940, 1.0, false), ("options-least-machines", 1060, 530, 1.0, false), ("options-focus", 1120, 940, 1.0, false), ("options-large", 1920, 1080, 1.0, false), ("options-large-machines", 1920, 1080, 1.0, false), ("options-hidpi", 2240, 1880, 2.0, false), ("options-neogeo", 1120, 940, 1.0, false), ("options-sms", 1120, 940, 1.0, false), ("options-gg", 1120, 940, 1.0, false), ("options-megacd", 1120, 940, 1.0, false),
              ("options-themes", 1120, 940, 1.0, false), ("machines-menu", 1120, 940, 1.0, false), ("options-machines", 1120, 940, 1.0, false), ("options-machines-ng", 1120, 940, 1.0, false), ("options-themes-list", 1120, 940, 1.0, false), ("options-themes-card", 1120, 940, 1.0, false),
              ("games", 1120, 940, 1.0, false),
              ("games-least", 1060, 530, 1.0, false), ("games-hidpi", 2240, 1880, 2.0, false), ("games-covers", 1120, 940, 1.0, false),
@@ -558,7 +558,7 @@ fn preview() {
             ui.covers = Some(window);
         }
         if ui.options_open {
-            let machine = match name { "options-neogeo" | "options-machines-ng" => "ng", "options-megacd" => "megacd", "options-least-machines" => "snes", "options-sms" => "sms", "options-gg" => "gg", _ => "scummvm" };
+            let machine = match name { "options-neogeo" | "options-machines-ng" => "ng", "options-megacd" => "megacd", "options-msx2plus" => "msx2plus", "options-least-machines" => "snes", "options-sms" => "sms", "options-gg" => "gg", _ => "scummvm" };
             ui.options.load(&answer, &ui.strings, machine);
             if let Some((background, accent)) = &custom {
                 ui.options.set_text("theme", crate::theme::CUSTOM.into());
@@ -583,11 +583,10 @@ fn preview() {
                 "options-boxart" => Part::BoxArt,
                 "options-disk" | "options-focus" => Part::DiskSpace,
                 "options-account" | "options-signed" => Part::Account,
-                "options-machines" | "options-machines-ng" | "options-neogeo" | "options-sms" | "options-gg" | "options-megacd"
+                "options-machines" | "options-machines-ng" | "options-neogeo" | "options-sms" | "options-gg" | "options-megacd" | "options-msx2plus"
                     | "options-least-machines" | "options-large-machines" => Part::Machines,
                 _ => Part::General,
             });
-            ui.options.general_groups = name.ends_with("-groups");
             ui.options.list_focus = name == "options-focus";
             ui.hover = (name == "options-focus").then_some(Target::Opt(crate::options::STAYS, 1));
             if name == "options-signed" {

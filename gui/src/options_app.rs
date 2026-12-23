@@ -66,9 +66,12 @@ impl App {
                 if let Some(error) = error {
                     // a number out of its range, an empty games folder, a locked keyring: the page stays open
                     (self.ui.then_front_end, self.ui.then_home) = (false, false);
-                    if let Some((part, machine)) = self.ui.options.refused() {
+                    // the part that holds what was refused is shown; the keyring's words are about the box art's passwords
+                    let keyring = (error == self.ui.tr("cover_unlock_failed")).then_some((Part::BoxArt, None));
+                    if let Some((part, machine)) = self.ui.options.refused().or(keyring) {
                         self.ui.options.machine = machine.unwrap_or_else(|| self.ui.options.machine.clone());
                         self.ui.options.show(part);
+                        self.ui.options.scroll = 0;
                     }
                     self.message(error);
                     return;
@@ -866,6 +869,58 @@ mod tests {
     use crate::paint::Paint;
 
     const SIZE: (i32, i32) = (1060, 530);
+
+    /// What leaves the page from one of its parts (a folder chosen, a card, a question, signing in) comes back to that part, also
+    /// when the values are read again meanwhile; the machine of the queue and a refused save open the part that holds them.
+    #[test]
+    fn every_way_to_a_place_of_the_options_lands_on_its_part() {
+        let Some(mut app) = App::for_tests() else {
+            assert!(!cfg!(windows), "an event loop builds on Windows");
+            return;
+        };
+        let assets = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../assets");
+        app.text = Some(crate::text::Text::load(&assets, false).unwrap());
+        let answer = Json::parse(r##"{"values":{"frames":"3600","passes":"3","jobs":"0","theme":"custom","theme_background":"#232323",
+            "theme_accent":"#D4A737","object_store_gb":"5"},"account":{"available":true,"email":null},"max_jobs":4,
+            "machines":[{"id":"nes","tab":"nes","scan":true,"options":[]},{"id":"ng","tab":"ng","scan":true,"options":[]}]}"##).unwrap();
+        app.options_answer(Pending::Options, &answer, None);
+        app.ui.options.space.insert("disk".into(), Json::parse(r#"{"phase":"measured","removable":1,"removable_size":5242880}"#).unwrap());
+        for (part, act) in [(Part::Firmware, Act::FirmwareSearch), (Part::Appearance, Act::SaveTheme), (Part::DiskSpace, Act::FreeDisk),
+                            (Part::Account, Act::AccountSign)] {
+            app.ui.options.show(part);
+            let text = app.text.as_mut().unwrap();
+            app.layout = crate::view::layout(&app.ui, text, Scale(1.0), SIZE);
+            let button = at(&app, |kind| matches!(kind, Kind::Button { act: found, .. } | Kind::Icon { act: found, .. } if *found == act));
+            click(&mut app, button.unwrap_or_else(|| panic!("{act:?} is in {part:?}")));
+            assert!(app.ui.options_open, "{act:?} leaves the page open");
+            (app.ui.overlay, app.ui.picker_for) = (None, None);
+            app.ui.extras.panels.clear();
+            assert_eq!(app.ui.options.part, part, "{act:?}");
+            app.options_answer(Pending::Options, &answer, None);
+            assert_eq!(app.ui.options.part, part, "{act:?}, the values read again");
+        }
+        // a machine chosen in the queue since the last opening
+        app.ui.system_mode = "ng".into();
+        app.options_answer(Pending::Options, &answer, None);
+        assert_eq!((app.ui.options.part, app.ui.options.machine.as_str()), (Part::Machines, "ng"));
+        // a save refused: the bad value's part, its machine, from the top
+        let refused = |app: &mut App, words: &str| {
+            app.ui.options.scroll = 30;
+            app.options_answer(Pending::SaveOptions, &Json::Null, Some(words.into()));
+            app.ui.overlay = None;
+            (app.ui.options.part, app.ui.options.machine.clone(), app.ui.options.scroll)
+        };
+        app.ui.options.show(Part::Account);
+        app.ui.options.set_text("scan_passes/nes", "99".into());
+        assert_eq!(refused(&mut app, "limits"), (Part::Machines, "nes".to_string(), 0));
+        app.ui.options.set_text("scan_passes/nes", String::new());
+        app.ui.options.set_text("frames", "0".into());
+        assert_eq!(refused(&mut app, "limits"), (Part::Conversion, "nes".to_string(), 0));
+        app.ui.options.set_text("frames", "3600".into());
+        let keyring = app.ui.tr("cover_unlock_failed");
+        assert_eq!(refused(&mut app, &keyring).0, Part::BoxArt);
+        assert_eq!(refused(&mut app, "another error"), (Part::BoxArt, "nes".to_string(), 30), "words that name no place move nothing");
+    }
 
     #[test]
     fn the_keys_go_round_the_list_the_fields_and_the_tiles() {

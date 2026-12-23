@@ -234,7 +234,7 @@ directory (the imported ImGui panel is no longer used since 1.6.3). Converter ob
 
 ### Options in the converter
 
-**Options → Game Boy** has **Deep Game Boy validation (slow)** (on by default, since v0.15.0: previous preferences saved the old
+**Options → Machines → Game Boy** has **Deep Game Boy validation (slow)** (on by default, since v0.15.0: previous preferences saved the old
 unchecked default automatically, so that value migrated once, and a user who unchecks it afterward keeps that choice) and the
 **Discovery scan** level. From the command line, `--no-gb-deep-validation` opts out for `convert` or `batch` (ignored for other
 machines). **Frames per test** controls the coverage probes, not the deep CPU comparison budget. Passes and frames can be set per

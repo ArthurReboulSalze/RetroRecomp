@@ -59,7 +59,7 @@ and shares none. The player supplies the install; Retro-Recomp publishes no game
    code, written from the public autodoc; every call is counted and a service it does not provide is refused with its number,
    never answered with a pretended success). The machine boots through an authored boot ROM that enters the slave in supervisor
    mode; an install that needs no Kickstart runs no code from Commodore's firmware.
-2a. **The player's Kickstart** (decisions of 6 November 2026). Options > Commodore Amiga takes one file or a folder of images
+2a. **The player's Kickstart** (decisions of 6 November 2026). Options > Machines > Commodore Amiga takes one file or a folder of images
    and a Check button; images are recognised by content (`retrorecomp/amiga_kickstart.py`: plain, doubled, byte-swapped, and
    Cloanto Amiga Forever files with their `rom.key`, decoded in memory), by size and CRC-32 for the version, size and CRC-16
    for a slave's request, SHA-256 as identity. A v16+ slave that names a Kickstart in its header gets it at the start of ExpMem

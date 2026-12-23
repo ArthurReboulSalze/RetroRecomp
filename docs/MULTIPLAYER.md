@@ -211,7 +211,7 @@ test: the input delay is still counted in frames, and physical latency is not me
   host can also give the three parts by hand: the address, the port (24611 by default) and the code.
 - **Local stays the default**, every time you host or join. Choosing **Internet** shows three warnings, and you confirm
   them before it is on: your public address is in the key you share; your box opens a port while the room is open and
-  closes it after; share the key only with people you trust. **Options › Internet warning**, on by default, turns them
+  closes it after; share the key only with people you trust. **Options › General › Internet warning**, on by default, turns them
   off: Internet then goes straight on.
 - **How the host's address is found**, in this order: your box (UPnP, then NAT-PMP), then, only when it does not answer and
   the window says so, retro-recomp.com, which answers with the address it saw. That says nothing about the port, which is

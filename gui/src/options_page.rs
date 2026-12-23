@@ -257,7 +257,7 @@ pub fn build(ui: &Ui, text: &mut Text, s: Scale, area: Rect) -> Placed {
     // the list: every part, as wide as its longest name in the language; the lines closer in a small window
     let names = Part::ALL.map(|part| ui.strings.t(part.name()));
     let widest = names.iter().map(|name| text.width(name, Style::bold(s.pt(9.0)))).max().unwrap_or(0);
-    let list_w = (widest + s.px(PART_TEXT + 16.0)).clamp(s.px(176.0), s.px(250.0));
+    let list_w = (widest + s.px(PART_TEXT + 22.0)).clamp(s.px(176.0), s.px(250.0));
     let row = s.px(40.0).min((height - 2 * s.px(LIST_PAD)) / Part::ALL.len() as i32);
     for (index, (part, name)) in Part::ALL.into_iter().zip(names).enumerate() {
         let rect = Rect::new(area.x + s.px(LIST_PAD), top + s.px(LIST_PAD) + index as i32 * row, list_w - 2 * s.px(LIST_PAD), row - s.px(2.0));
@@ -310,7 +310,8 @@ pub fn build(ui: &Ui, text: &mut Text, s: Scale, area: Rect) -> Placed {
     ] }
 }
 
-/// Where games go, what starts with the window, the front-end, the language.
+/// General, in four framed groups (Arthur, 23 December 2026): where games go and what is written there, what a start does, the
+/// front-end, the window itself.
 fn general(ui: &Ui, f: &mut Flow) {
     let o = &ui.options;
     let t = |key: &str| ui.strings.t(key);
@@ -321,74 +322,41 @@ fn general(ui: &Ui, f: &mut Flow) {
             f.check(key, t(key), free, tip(&ui.strings, &format!("tip_{key}")), None, 0.0);
         }
     };
-    let games_folder = |f: &mut Flow| {
+    f.halves(|f| {
+        f.section(t("options_folders"));
         f.paragraph(&t("output"), false);
         checks(f, &["custom_output"]);
         f.line(vec![Piece::Field("output".into(), false, custom && free, tip(&ui.strings, "tip_output")),
                     Piece::Button(Act::BrowseOutput, t("browse"), custom && free, tip(&ui.strings, "tip_output"))]);
         // the ROM folders beside the games folder: the entry under the machine list alone was not found (Arthur, 14 Dec 2026)
         f.line(vec![Piece::Button(Act::RomFolders, t("roms_title"), free, tip(&ui.strings, "tip_rom_folders"))]);
-    };
-    let games_files = |f: &mut Flow| {
         checks(f, &["write_gamelist"]);
         f.line(vec![Piece::Button(Act::WriteGamelist, t("write_gamelist_now"), free, tip(&ui.strings, "tip_write_gamelist"))]);
         checks(f, &["folder_icons"]);
-    };
-    let front_end = |f: &mut Flow| {
+        f.end();
+        f.section(t("options_window"));
+        // the same list as at the foot of the main window (Arthur, 14 Dec 2026)
+        let chosen = ui.languages.iter().position(|(code, _)| *code == ui.language).unwrap_or(0);
+        let names = ui.languages.iter().map(|(_, name)| name.clone()).collect();
+        f.rows(vec![(t("language"), vec![Piece::Choice(Pick::Language, names, chosen, free, tip(&ui.strings, "tip_language"))])]);
+        checks(f, &["internet_warning", "show_tips"]);
+        f.end();
+    }, |f| {
+        f.section(t("options_startup"));
+        checks(f, &["load_roms_at_start", "restore_queue_at_start", "use_shared_base", "startup_update_check", "beta_channel"]);
+        f.end();
+        f.section(t("front_end"));
         checks(f, &["start_front_end"]);
         f.check("start_front_end_fullscreen", t("start_front_end_fullscreen"), free && o.flag("start_front_end"),
                 tip(&ui.strings, "tip_start_front_end_fullscreen"), None, 24.0);
-    };
-    let menu = || {
-        let (menus, chosen) = entries(&o.menus, |menu| t(&format!("front_end_menu_{menu}")), o.text("front_end_menu"));
-        (t("front_end_menu_style"), vec![Piece::Choice(Pick::Value("front_end_menu".into(), o.menus.clone()), menus, chosen, free,
-                                                       tip(&ui.strings, "tip_front_end_menu_style"))])
-    };
-    let pad_light = || {
-        let (lights, chosen) = entries(&o.pad_lights, |light| t(&format!("pad_light_{light}")), o.text("pad_light"));
-        (t("pad_light"), vec![Piece::Choice(Pick::Value("pad_light".into(), o.pad_lights.clone()), lights, chosen, free, tip(&ui.strings, "tip_pad_light"))])
-    };
-    // the same list as at the foot of the main window (Arthur, 14 Dec 2026)
-    let language = || {
-        let chosen = ui.languages.iter().position(|(code, _)| *code == ui.language).unwrap_or(0);
-        (t("language"), vec![Piece::Choice(Pick::Language, ui.languages.iter().map(|(_, name)| name.clone()).collect(), chosen, free,
-                                           tip(&ui.strings, "tip_language"))])
-    };
-    if o.general_groups {
-        f.halves(|f| {
-            f.section(t("options_folders"));
-            games_folder(f);
-            games_files(f);
-            f.end();
-            f.section(t("options_window"));
-            f.rows(vec![language()]);
-            checks(f, &["internet_warning", "show_tips"]);
-            f.end();
-        }, |f| {
-            f.section(t("options_startup"));
-            checks(f, &["load_roms_at_start", "restore_queue_at_start", "use_shared_base", "startup_update_check", "beta_channel"]);
-            f.end();
-            f.section(t("front_end"));
-            front_end(f);
-            f.rows(vec![menu(), pad_light()]);
-            f.end();
-        });
-        return;
-    }
-    f.halves(|f| {
-        games_folder(f);
-        f.space(8.0);
-        checks(f, &["load_roms_at_start", "restore_queue_at_start"]);
-        f.space(8.0);
-        checks(f, &["use_shared_base", "startup_update_check", "beta_channel"]);
-    }, |f| {
-        front_end(f);
-        f.space(8.0);
-        games_files(f);
-        f.space(8.0);
-        f.rows(vec![menu(), pad_light(), language()]);
-        f.space(8.0);
-        checks(f, &["internet_warning", "show_tips"]);
+        let (menus, menu) = entries(&o.menus, |menu| t(&format!("front_end_menu_{menu}")), o.text("front_end_menu"));
+        let (lights, light) = entries(&o.pad_lights, |light| t(&format!("pad_light_{light}")), o.text("pad_light"));
+        f.rows(vec![
+            (t("front_end_menu_style"), vec![Piece::Choice(Pick::Value("front_end_menu".into(), o.menus.clone()), menus, menu, free,
+                                                           tip(&ui.strings, "tip_front_end_menu_style"))]),
+            (t("pad_light"), vec![Piece::Choice(Pick::Value("pad_light".into(), o.pad_lights.clone()), lights, light, free, tip(&ui.strings, "tip_pad_light"))]),
+        ]);
+        f.end();
     });
 }
 
@@ -695,10 +663,15 @@ fn machine_page(ui: &Ui, f: &mut Flow) {
             f.space(4.0);
             f.paragraph(&label(option), false);
             f.y -= f.px(4.0);
-            let field = f.right - f.left;
-            f.push(Rect::new(f.left, f.y, field, f.control), Kind::Field { key: option.name.clone(), secret: false }, free, None);
-            f.y += f.control + f.px(6.0);
-            let mut pieces = vec![Piece::Button(Act::Browse { key: option.name.clone(), folder: false }, t("browse"), free, None)];
+            // one button stands beside its field, as in General (the MSX2+ has five files); several go under it, the path keeps its room
+            let mut pieces = Vec::new();
+            if option.folder || option.check {
+                f.push(Rect::new(f.left, f.y, f.right - f.left, f.control), Kind::Field { key: option.name.clone(), secret: false }, free, None);
+                f.y += f.control + f.px(6.0);
+            } else {
+                pieces.push(Piece::Field(option.name.clone(), false, free, None));
+            }
+            pieces.push(Piece::Button(Act::Browse { key: option.name.clone(), folder: false }, t("browse"), free, None));
             if option.folder {
                 pieces.push(Piece::Button(Act::Browse { key: option.name.clone(), folder: true }, t("browse_folder"), free, None));
             }

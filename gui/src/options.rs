@@ -282,8 +282,6 @@ pub struct Options {
     pub list_focus: bool,
     /// The queue's machine when the page was last opened (`land`).
     queue_machine: String,
-    /// General drawn in four framed groups, a proposal of the previews (Arthur chooses, 23 December 2026).
-    pub general_groups: bool,
     pub editing: Option<Editing>,
     pub picking: Option<Pick>,
     /// The slider that has the keyboard (its key): arrows, Home, End, Page Up and Down move it.
@@ -905,7 +903,10 @@ mod tests {
              "hint":"","folder":true,"check":true,"title":"label","patterns":["*.zip"],"status":"No BIOS selected."},
             {"kind":"choice","name":"ram","label":"RAM","label_key":false,"hint":"","choices":[{"value":"2","key":null}]},
             {"kind":"choice","name":"ng_core","label":"option_core","label_key":true,"hint":"","top":true,"choices":[{"value":"beta","key":null,"text":"Beta"}]},
-            {"kind":"action","name":"pack","label":"pack","label_key":false,"hint":"","choices":[]}]}]}"#;
+            {"kind":"action","name":"pack","label":"pack","label_key":false,"hint":"","choices":[]}]},
+            {"id":"snes","tab":"options_snes","note":"","scan":true,"options":[]},
+            {"id":"scummvm","tab":"options_scummvm","note":"","scan":false,"options":[
+            {"kind":"flag","name":"own","label":"own","label_key":false,"hint":"","choices":[]}]}]}"#;
 
     #[test]
     fn saved_themes_are_listed_picked_replaced_and_deleted() {
@@ -1006,9 +1007,10 @@ mod tests {
             let s = Scale(scale);
             let area = Rect::new(s.px(12.0), s.px(140.0), width - 2 * s.px(12.0), height - s.px(170.0));
             for part in Part::ALL {
-                for groups in [false, true] {
-                    ui.options.show(part);
-                    ui.options.general_groups = groups;
+                ui.options.show(part);
+                let machines = if part == Part::Machines { ui.options.machines.iter().map(|machine| machine.id.clone()).collect() } else { vec!["ng".to_string()] };
+                for machine in machines {
+                    ui.options.machine = machine;
                     let placed = build(&ui, &mut text, s, area);
                     let panel = &placed.columns[PANEL];
                     assert!(!panel.widgets.is_empty(), "{part:?}");
@@ -1021,7 +1023,7 @@ mod tests {
                     assert!(panel.view.y >= placed.panel.y + placed.heading_h && panel.view.bottom() <= placed.panel.bottom());
                 }
             }
-            ui.options.general_groups = false;
+            ui.options.machine = "ng".into();
             ui.options.show(Part::Machines);
             let placed = build(&ui, &mut text, s, area);
             // the core is the first thing of the machine's page, above the scan settings, and shown once
@@ -1036,6 +1038,57 @@ mod tests {
         let saved = ui.options.to_json();
         assert_eq!(saved.get("ng_bios").str(), "");
         assert!(saved.get("rounded_corners").bool());
+    }
+
+    /// Every control of the page of 1.15.6 (three columns), by the part it is in now: each is in exactly one, and there is no other.
+    /// The whole list, for each of the 39 machines, was compared control by control with the former page's (23 December 2026).
+    #[test]
+    fn every_option_is_in_exactly_one_part() {
+        const PLACES: [(Part, &str); 8] = [
+            (Part::General, "custom_output output BrowseOutput RomFolders write_gamelist WriteGamelist folder_icons Language internet_warning show_tips
+                load_roms_at_start restore_queue_at_start use_shared_base startup_update_check beta_channel start_front_end start_front_end_fullscreen
+                front_end_menu pad_light"),
+            (Part::Firmware, "FirmwareSearch"),
+            (Part::Conversion, "overwrite force low_priority_conversions compress_games passes frames jobs"),
+            (Part::Appearance, "theme SaveTheme theme_background PickColour(theme_background) theme_accent PickColour(theme_accent) theme_random
+                corner_strength log_timestamps"),
+            (Part::BoxArt, "use_cover icon_tags machine_icon_always online_cover cover_box_3d ask_missing_cover Provider cover/igdb/client_id
+                cover/igdb/client_secret CoverLink(igdb)"),
+            (Part::Machines, "Machine ng_core scan_level/ng scan_passes/ng scan_frames/ng console_jobs/ng ng_bios Browse(ng_bios,file) Browse(ng_bios,folder)
+                CheckFirmware(ng_bios) ram Action(ng,pack) rom_paths/ng Browse(rom_paths/ng,folder) Default(rom_paths/ng) feedback_paths/ng
+                Browse(feedback_paths/ng,folder) Default(feedback_paths/ng) FeedbackImport(ng)"),
+            (Part::DiskSpace, "FreeDisk RemoveTools ClearDiscoveries object_store object_store_gb ClearStore box_art_cache_mb ClearBoxArt"),
+            (Part::Account, "AccountSign AccountSite AccountShop AccountItems send_after_batch"),
+        ];
+        let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
+        let Ok(mut text) = Text::load(&root.join("assets"), false) else { return };
+        let mut ui = Ui::default_for_tests();
+        ui.options.load(&Json::parse(ANSWER).unwrap(), &ui.strings, "auto");
+        ui.options.account = (true, Some("player@example.org".into()));
+        ui.options.coins = Some(1);
+        ui.options.set_text("theme", crate::theme::CUSTOM.into());
+        for (part, wanted) in PLACES {
+            ui.options.show(part);
+            let placed = build(&ui, &mut text, Scale(1.0), Rect::new(12, 140, 1096, 770));
+            let mut found: Vec<String> = placed.columns.iter().flat_map(|column| &column.widgets).filter_map(|widget| Some(match &widget.kind {
+                Kind::Check { key, .. } | Kind::Field { key, .. } | Kind::Number { key, .. } | Kind::Slider { key, .. } => key.clone(),
+                Kind::Choice { pick: Pick::Value(key, _), .. } => key.clone(),
+                Kind::Choice { pick, .. } => format!("{pick:?}"),
+                Kind::Button { act: Act::Close, .. } => return None,        // it stays, whatever the part
+                Kind::Button { act: Act::Browse { key, folder }, .. } => format!("Browse({key},{})", if *folder { "folder" } else { "file" }),
+                Kind::Button { act, .. } | Kind::Icon { act, .. } => format!("{act:?}").replace(['"', ' '], ""),
+                _ => return None,
+            })).collect();
+            let mut wanted: Vec<&str> = wanted.split_whitespace().collect();
+            found.sort();
+            wanted.sort();
+            assert_eq!(found, wanted, "{part:?}");
+        }
+        let mut all: Vec<&str> = PLACES.iter().flat_map(|(_, keys)| keys.split_whitespace()).collect();
+        let count = all.len();
+        all.sort();
+        all.dedup();
+        assert_eq!(all.len(), count, "an option in two parts");
     }
 
     #[test]

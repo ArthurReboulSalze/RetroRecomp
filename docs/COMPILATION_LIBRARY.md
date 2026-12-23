@@ -2128,7 +2128,7 @@ With a service that does not know claims, the converter sends the scan levels
 as 1.5.0 did.
 
 **Shared paths before a batch, new discoveries after it** (1.5.1). Two
-options of Options › Retro-Recomp account, shown once signed in and
+options of Options › Account, shown once signed in and
 both on by default, connect each batch to the shared base. A batch from the
 queue and a reconversion from the collection behave the same way.
 
@@ -2232,7 +2232,7 @@ earns no points but confirms it. Once confirmed by another player or by a
 release, the path can rise to Platinum or Diamond and brings RR coins;
 confirming paths also brings a few coins. The window's band shows, beside
 the portrait, the pseudonym, then the place and the title chosen on the site,
-then the points and the RR coins. Options › Retro-Recomp account shows the balance and a
+then the points and the RR coins. Options › Account shows the balance and a
 **Shop on the site** button (the account page's `#shop` section): titles and
 the other cosmetic items of the RR coin shop are bought and equipped on
 retro-recomp.com (the shop has a fitting room that tries an item on the player's own portrait first); the converter only draws them. The header shows the
@@ -2258,7 +2258,7 @@ After 1.5.2 (26 October 2026, interface modules only: `online`, `gui`,
   after a send logs the games waiting for their reward). The badge shown
   (one) now sits left of the pseudonym, a first place's badge (`top_badges`)
   with a gold rim and a small "1", the same mark on the leaderboard's lines
-  and podium. **Manage my items** (Options › Retro-Recomp account, and a right-click on
+  and podium. **Manage my items** (Options › Account, and a right-click on
   the account corner) opens the account page's `#items`.
 - **A pseudonym at sign-in.** The code dialog proposes an editable pseudonym
   (`RetroPlayer_` and six random digits like the server's, nothing about the
@@ -2302,7 +2302,7 @@ coverage, CPU or hardware fidelity, gameplay or latency.
 
 ### The conversion counts
 
-The option that sends your discoveries (Options › Retro-Recomp account) also declares how many games you have recompiled (`retrorecomp/conversion_counts.py`;
+The option that sends your discoveries (Options › Account) also declares how many games you have recompiled (`retrorecomp/conversion_counts.py`;
 1.15.0 had a box of its own, off at first). The converter says so once in its log before the first number leaves. **What is sent is a number per machine** (`{"counts": {"cpc": 12, "n64": 3}}`) with the account's token:
 never a game's name, identity, path or date. Every machine you can use is counted. The numbers are the different games converted on this PC, by
 identity: every successful conversion joins the list, from the window or the command line, signed in or not, whatever « extended », a board's tier

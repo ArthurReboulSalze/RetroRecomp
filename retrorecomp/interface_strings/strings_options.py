@@ -128,9 +128,9 @@ STRINGS = {
     'options_account': ('Retro-Recomp account', 'Compte Retro-Recomp'),
     'options_disk_space': ('Disk space', 'Espace disque'),
     'options_general': ('General', 'Général'),
-    'options_machines': ('Machines', 'Machines'),        # the parts' list of Options; the account's line is short there
+    'options_machines': ('Machines', 'Machines'),        # the parts' list of Options (the account's line is short there)
     'options_account_short': ('Account', 'Compte'),
-    'options_folders': ('Folders', 'Dossiers'),          # General in four groups: a proposal (23 December 2026)
+    'options_folders': ('Folders', 'Dossiers'),          # the groups of General, with `front_end`
     'options_startup': ('Startup', 'Démarrage'),
     'options_window': ('Window', 'Fenêtre'),
     'options_conversion': ('Conversion', 'Conversion'),
@@ -148,7 +148,7 @@ STRINGS = {
     'disk_space_not_removed': ('Not removed: {count} (see the log).', 'Non supprimés : {count} (voir le journal).'),
     'disk_space_error': ('Could not measure or free the space: {error}', 'Impossible de mesurer ou de libérer l’espace : {error}'),
     'tip_disk_space': ('Removes the work folders that earlier conversions left beside Retro-Recomp. Your games, saves and the converter library are not touched.', 'Supprime les dossiers de travail laissés par les anciennes conversions à côté de Retro-Recomp. Tes jeux, tes sauvegardes et la bibliothèque du convertisseur ne sont pas touchés.'),
-    # The compiled-code cache (Options › Common › Disk space, gui_object_store.py).
+    # The compiled-code cache (Options › Disk space, gui_object_store.py).
     'object_store_note': ('Compiled-code cache: when a game is converted again (an update, Reconvert), the C code compiled before is taken back wherever its sources did not change, so the build goes faster. Its size is your choice; when it is full, the oldest code goes first.', "Cache du code compilé : quand un jeu est converti à nouveau (une mise à jour, Reconvertir), le code C compilé la fois d'avant est repris partout où ses sources n'ont pas changé, et la compilation va plus vite. Sa taille est ton choix ; quand il est plein, le code le plus ancien part en premier."),
     'object_store_enabled': ('Keep compiled code', 'Garder le code compilé'),
     'tip_object_store': ("The compiler's results are kept in .build/object-store and taken back only when every input is the same: a game built with the cache is byte for byte the one built without it.", 'Les résultats du compilateur sont gardés dans .build/object-store et repris seulement quand toutes leurs entrées sont identiques : un jeu compilé avec le cache est octet pour octet celui compilé sans.'),
@@ -268,7 +268,7 @@ STRINGS = {
     'tip_load_roms_at_start': ('At start, queue the games of the ROMS folder.', 'Au démarrage, met en file les jeux du dossier ROMS.'),
     'tip_restore_queue_at_start': ('At start, bring back the queue as you left it. Off: only the ROMS folder (its own option) and an unfinished run come back.', 'Au démarrage, rétablit la file comme tu l’as laissée. Désactivé : seuls le dossier ROMS (son option) et un lot interrompu reviennent.'),
     'tip_start_front_end_fullscreen': ('The front-end opened at start fills the screen. X on the gamepad or F11 bring the window back.', 'Le front-end ouvert au démarrage occupe tout l’écran. X à la manette ou F11 ramènent la fenêtre.'),
-    # « Pad light » (HOST_KIT D61), Options › Common.
+    # « Pad light » (HOST_KIT D61), Options › General.
     'pad_light': ('Pad light (DualShock 4, DualSense)', 'Lumière de la manette (DualShock 4, DualSense)'),
     'pad_light_orange': ('Dim orange', 'Orange très faible'),
     'pad_light_off': ('Off', 'Éteinte'),
