@@ -53,6 +53,48 @@ fn row(key: &str, title: &str, system: &str, status: &str, result: &str) -> Row 
     row
 }
 
+/// « queue-path »: a queue as a player's folders give it, for the File column: drives, a network folder, Linux, archives, a set of discs.
+fn path_queue(ui: &mut Ui, machines: &Json) {
+    for entry in machines.arr() {
+        let text = |key: &str| entry.get(key).str().to_string();
+        ui.systems.insert(text("id"), System { id: text("id"), label: text("label"), name: text("name"), ..Default::default() });
+    }
+    let discs: &[&str] = &[r"E:\ISO\PlayStation\Final Fantasy VII (Europe)\Final Fantasy VII (Europe) (Disc 1).cue",
+                           r"E:\ISO\PlayStation\Final Fantasy VII (Europe)\Final Fantasy VII (Europe) (Disc 2).cue",
+                           r"E:\ISO\PlayStation\Final Fantasy VII (Europe)\Final Fantasy VII (Europe) (Disc 3).cue"];
+    let rows: [(&str, &str, u64, &str, &str, &[&str]); 18] = [
+        ("Chrono Trigger", "snes", 4096, "created", r"D:\ROMs\Nintendo\SNES\USA\Chrono Trigger (U).sfc", &[]),
+        ("F-Zero", "snes", 512, "created", r"D:\ROMs\Nintendo\SNES\Europe\F-Zero (E).sfc", &[]),
+        ("The Legend of Zelda: A Link to the Past", "snes", 1024, "created", r"D:\ROMs\Nintendo\SNES\Europe\Legend of Zelda, The - A Link to the Past (Europe).sfc", &[]),
+        ("Super Metroid", "snes", 3072, "converting", r"D:\ROMs\Nintendo\SNES\Europe\Super Metroid (Europe) (En,Fr,De).zip", &[]),
+        ("Sonic the Hedgehog 2", "md", 1024, "waiting", r"\\nas\roms\Mega Drive\Sonic 2.md", &[]),
+        ("Streets of Rage 2", "md", 2048, "waiting", r"\\nas\roms\Mega Drive\Streets of Rage 2 (Europe).zip", &[]),
+        ("Alex Kidd in Miracle World", "sms", 128, "waiting", r"\\nas\roms\Master System\Alex Kidd in Miracle World (USA, Europe).sms", &[]),
+        ("Final Fantasy VII", "psx", 1_466_000, "waiting", r"C:\Retro-Recomp\datas\psx-disks\0123456789abcdef\Final Fantasy VII (Europe).m3u", discs),
+        ("Another World", "amiga", 880, "waiting", "/home/player/roms/amiga/whdload/Another World.hdf", &[]),
+        ("Turrican II", "amiga", 1760, "waiting", "/home/player/roms/amiga/whdload/TurricanII_v1.4_0042.lha", &[]),
+        ("Mega Man 2", "nes", 256, "waiting", r"D:\ROMs\Nintendo\NES\Mega Man 2 (U).nes", &[]),
+        ("Super Mario Bros. 3", "nes", 384, "waiting", r"D:\ROMs\Nintendo\NES\Super Mario Bros. 3 (Europe) (Rev A).nes", &[]),
+        ("Tetris", "gb", 32, "waiting", r"D:\ROMs\Nintendo\Game Boy\Tetris (W).gb", &[]),
+        ("Metroid Fusion", "gba", 8192, "waiting", r"D:\ROMs\Nintendo\Game Boy Advance\Metroid Fusion (Europe).gba", &[]),
+        ("Street Fighter II: The World Warrior", "cps1", 6144, "waiting", r"F:\MAME\roms\sf2.zip", &[]),
+        ("Metal Slug", "ng", 24576, "waiting", r"F:\MAME\roms\mslug.zip", &[]),
+        ("Castlevania: Rondo of Blood", "pce", 512_000, "waiting", r"E:\ISO\PC Engine CD\Akumajou Dracula X - Chi no Rondo (Japan).cue", &[]),
+        ("R-Type", "sms", 512, "error", r"D:\ROMs\Sega\Master System\R-Type (World).sms", &[]),
+    ];
+    ui.queue.rows = rows.iter().enumerate().map(|(at, &(title, system, size, status, path, files))| {
+        let mut row = row(&format!("p{at}"), title, system, status, match status {
+            "created" => r#"{"status":"success","executable":"/x"}"#,
+            "error" => r#"{"status":"error","message":"the picture never changed"}"#,
+            _ => "",
+        });
+        (row.path, row.files, row.size) = (path.into(), files.iter().map(|file| file.to_string()).collect(), size * 1024);
+        row
+    }).collect();
+    ui.queue.selected = std::iter::once("p1".to_string()).collect();
+    (ui.converting, ui.counts) = (true, (3, 1, 18));
+}
+
 /// The band as it moves: RETRO_RECOMP_MOTION=<folder> writes its frames, 10 ms apart, the tiles lit one after the other and
 /// then the marks at their foot, as « 0000.ppm »... RETRO_RECOMP_PREVIEW_THEME and _SCALE as for the previews.
 #[test]
@@ -264,7 +306,7 @@ fn preview() {
              ("signed-long", 1060, 530, 1.0, false), ("signed-wide", 1920, 1080, 1.0, false), ("signed-play", 1120, 940, 1.0, false),
              ("signed-gold", 2240, 1060, 2.0, false), ("signed-gradient", 2240, 1060, 2.0, false), ("signed-sparkle", 2240, 1060, 2.0, false),
              ("signed-scanline", 1120, 940, 1.0, false), ("signed-scanline-hidpi", 2240, 1060, 2.0, false), ("board-looks", 1120, 940, 1.0, false),
-             ("board-looks-hidpi", 2240, 1880, 2.0, false), ("queue-big", 1120, 940, 1.0, false), ("queue-big-least", 1060, 530, 1.0, false),
+             ("board-looks-hidpi", 2240, 1880, 2.0, false), ("queue-big", 1120, 940, 1.0, false), ("queue-big-least", 1060, 530, 1.0, false), ("queue-path", 1120, 940, 1.0, false), ("queue-path-least", 1060, 530, 1.0, false),
              ("queue-stopped", 1120, 940, 1.0, false), ("drop-empty", 1113, 932, 1.0, false), ("drop", 1113, 932, 1.0, false), ("drop-done", 1113, 932, 1.0, false), ("games-renamed", 1120, 940, 1.0, false), ("games-versions", 1120, 940, 1.0, false),
              ("tile-tip", 1120, 940, 1.0, false), ("games-tip", 1120, 940, 1.0, false), ("welcome-arthur", 1113, 932, 1.0, true),
              ("firmware", 1120, 940, 1.0, false), ("firmware-least", 1060, 530, 1.0, false), ("firmware-end", 1120, 940, 1.0, false), ("tips-off", 1120, 940, 1.0, false), ("corners-square", 1120, 940, 1.0, false), ("options-pill", 1120, 940, 1.0, false), ("corners-pill", 1120, 940, 1.0, false), ("update-choice", 1060, 530, 1.0, false), ("update-base", 1060, 530, 1.0, false), ("update-notes", 1060, 530, 1.0, false),
@@ -315,7 +357,9 @@ fn preview() {
         ui.covers = None;
         ui.board = None;
         ui.memory = None;
-        if name.starts_with("queue-") {
+        if name.starts_with("queue-path") {
+            path_queue(&mut ui, &machines(&root, &language));
+        } else if name.starts_with("queue-") {
             // a whole collection, part of it done (Arthur's batch of 15 December 2026)
             ui.queue.selected.clear();
             ui.queue.rows = [("created", 407), ("duplicate", 7), ("error", 17), ("converting", 2), ("waiting", 4388)].iter().flat_map(|(status, count)| {

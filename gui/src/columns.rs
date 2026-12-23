@@ -20,6 +20,15 @@ pub fn design(own: &[f32], list: &[(f32, bool, f32)]) -> Vec<(f32, bool, f32)> {
     list.iter().zip(own).map(|(&(w, stretch, least), &mine)| (if mine.is_finite() && mine > least - 1.0 { mine.max(least) } else { w }, stretch, least)).collect()
 }
 
+/// The queue's widths as saved: those of a list without the File column (before 23 December 2026) keep theirs, File taking its designed one.
+pub fn queue_widths(mut own: Vec<f32>) -> Vec<f32> {
+    use crate::model::{Column, COLUMNS};
+    if let Some(at) = COLUMNS.iter().position(|column| *column == Column::File).filter(|_| own.len() + 1 == COLUMNS.len()) {
+        own.insert(at, Column::File.caption().1 as f32);
+    }
+    own
+}
+
 /// The edge under `x` (the one after column `index`), from the columns as placed: (x, width) from the list's left; `near` in pixels.
 pub fn edge_at(columns: &[(i32, i32)], left: i32, x: i32, near: i32) -> Option<usize> {
     columns.iter().enumerate().take(columns.len().saturating_sub(1))
@@ -133,6 +142,20 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn the_widths_saved_before_the_path_column_are_kept() {
+        let list: Vec<(f32, bool, f32)> = crate::model::COLUMNS.iter()
+            .map(|column| (column.caption().1 as f32, column.caption().2, crate::view::least_width(*column))).collect();
+        let old = vec![400.0, 90.0, 110.0, 61.0, 77.0, 28.0, 168.0];
+        let own = queue_widths(old.clone());
+        let at = crate::model::COLUMNS.iter().position(|column| *column == crate::model::Column::File).unwrap();
+        let (mut kept, path) = (design(&own, &list).iter().map(|(w, _, _)| *w).collect::<Vec<_>>(), list[at].0);
+        assert_eq!(kept.remove(at), path);
+        assert_eq!(kept, old);
+        assert_eq!(queue_widths(own.clone()), own, "eight widths: as saved");
+        assert!(queue_widths(Vec::new()).is_empty(), "none: the designed ones");
     }
 
     #[test]

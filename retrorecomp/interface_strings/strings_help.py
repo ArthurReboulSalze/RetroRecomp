@@ -170,6 +170,8 @@ STRINGS = {
     'credits_contributors_title': ("CONTRIBUTORS", "CONTRIBUTEURS"),
     'credits_contributor_popcar2': ("The converter’s window rewritten in Rust · in-game save menu · smaller Super Nintendo, Mega Drive and NES games · the project’s first pull request",
                                     "La fenêtre du convertisseur réécrite en Rust · menu de sauvegardes en jeu · jeux Super Nintendo, Mega Drive et NES plus légers · la première pull request du projet"),
+    'credits_contributor_sanviler': ("Commodore Amiga: games given as .hdf images, display and Kickstart fixes · names that tell two editions of a game apart",
+                                     "Commodore Amiga : jeux fournis en images .hdf, corrections de l’affichage et du Kickstart · noms qui distinguent deux éditions d’un jeu"),
     'credits_contributors_feedback': ("And thank you to everyone who sent us feedback: your reports and ideas made Retro-Recomp better, very fast.",
                                       "Et merci à toutes celles et ceux qui nous ont donné leur avis : vos retours et vos idées ont fait progresser Retro-Recomp très vite."),
     'credits_own_ai': ("Designed and directed by Arthur Reboul Salze, with the help of many AIs and different agents.", "Conçu et dirigé par Arthur Reboul Salze, avec l’aide de nombreuses IA et de différents agents."),

@@ -947,6 +947,11 @@ fn paint_table(ui: &Ui, l: &Layout, p: &mut Paint) {
                     }
                     continue;
                 }
+                if column == Column::File {
+                    let ground = if selected { pal.selected } else if index % 2 == 1 { pal.odd_row } else { pal.field };
+                    paint_file(&mut paint, row.place(), Rect::new(rect.x + at + pad, rect.y, w - 2 * pad, rect.h), ink, crate::theme::mix(ground, ink, 0.6));
+                    continue;
+                }
                 let mut value = texts.column(row, column, rows);
                 // a console's name too long for its column: its short one, the menus' own, rather than a cut one
                 if column == Column::System && paint.text.width(&value, style) > w - 2 * pad {
@@ -980,6 +985,32 @@ fn paint_table(ui: &Ui, l: &Layout, p: &mut Paint) {
         p.text_centred(Rect::new(area.x + p.px(8.0), y, area.w - p.px(16.0), hint_h), &ui.strings.t(if crate::display::drops_off() { "empty_hint_no_drop" } else { "empty_hint" }), hint, pal.muted);
     }
 }
+
+/// The File column: the ROM's own file name, whole when it fits, and its folder, dimmer, in the room it leaves (Arthur, 23 December 2026).
+fn paint_file(p: &mut Paint, path: &str, cell: Rect, ink: crate::theme::Rgb, dim: crate::theme::Rgb) {
+    let style = p.ui(9.0);
+    let (folder, name) = crate::text::split_path(path);
+    let name = p.text.elide_name(name, cell.w, style);
+    let room = cell.w - p.text.width(&name, style);
+    if FILE_FIRST {
+        let gap = p.px(10.0);
+        let folder = p.text.elide_folder(folder.trim_end_matches(['/', '\\']), room - gap, style);
+        p.text_left(cell, &name, style, ink);
+        if !folder.is_empty() {
+            p.text_left(Rect::new(cell.right() - room + gap, cell.y, room - gap, cell.h), &folder, style, dim);
+        }
+    } else {
+        let folder = p.text.elide_folder(folder, room, style);
+        let used = p.text.width(&folder, style);
+        if !folder.is_empty() {
+            p.text_left(Rect::new(cell.x, cell.y, used, cell.h), &folder, style, dim);
+        }
+        p.text_left(Rect::new(cell.x + used, cell.y, cell.w - used, cell.h), &name, style, ink);
+    }
+}
+
+/// The File column's two drawings, until Arthur chooses: « Game (E).sfc   …\SNES\Europe », or « …\SNES\Europe\Game (E).sfc ».
+const FILE_FIRST: bool = true;
 
 /// A list's caption row: each caption in its column, the hovered one lit, the sorted one with its arrow.
 pub fn paint_heading(p: &mut Paint, heading: Rect, bar: Rect, captions: &[(String, i32, i32)], hovered: Option<usize>,

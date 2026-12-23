@@ -1039,6 +1039,7 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
     # --- the queue --------------------------------------------------------------------------------------------------------
     def row(self, prepared) -> dict:
         """One prepared game as the window's row: a new key, the item's fields, its status and its existing export."""
+        from .rom_sources import grouped_files
         item = prepared['item']
         key = f'r{self.next_key}'
         self.next_key += 1
@@ -1047,7 +1048,8 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
             self.results[key] = prepared['result']
         row = {name: getattr(item, name, None) for name in ITEM_FIELDS}
         row.update(key=key, path=str(item.path), status=prepared['status'], result=prepared.get('result'),
-                   cover=bool(item.cover), set_aside=prepared.get('set_aside'), reported=self.reported(item))
+                   cover=bool(item.cover), set_aside=prepared.get('set_aside'), reported=self.reported(item),
+                   files=grouped_files(item.path))         # the discs of a set grouped here: where the game is, for the player
         return row
 
     def op_scan(self, paths, mode='auto'):

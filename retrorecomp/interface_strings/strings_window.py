@@ -136,6 +136,7 @@ STRINGS = {
     'upx_source_link': ('UPX source code ↗', 'Sources UPX ↗'),
     'close': ('Close', 'Fermer'),
     'game': ('Game', 'Jeu'),
+    'queue_file': ('File', 'Fichier'),                   # the queue's column: the ROM's file name, its folder after it
     'console': ('System', 'Système'),
     'console_format': ('System format', 'Format de système'),
     'automatic': ('Automatic', 'Automatique'),

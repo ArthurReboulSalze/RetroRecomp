@@ -8,6 +8,8 @@ use std::collections::{HashMap, HashSet, VecDeque};
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Column {
     Title,
+    /// The ROM's file name and its folder (asked for by a contributor; Arthur, 22 December 2026).
+    File,
     System,
     Video,
     Size,
@@ -17,7 +19,7 @@ pub enum Column {
     Status,
 }
 
-pub const COLUMNS: [Column; 7] = [Column::Title, Column::System, Column::Video, Column::Size, Column::Cover, Column::Report, Column::Status];
+pub const COLUMNS: [Column; 8] = [Column::Title, Column::File, Column::System, Column::Video, Column::Size, Column::Cover, Column::Report, Column::Status];
 
 /// The « R » column's width, and its least.
 pub const REPORT_WIDTH: f32 = 28.0;
@@ -28,16 +30,18 @@ impl Column {
         if self == Column::Report { "R" } else { "ROM" }
     }
 
-    /// The caption's key (None: `letters`) and the design width (gui.py's table).
+    /// The caption's key (None: `letters`), the design width and whether it takes the room left. Together they fill the list of the
+    /// window at its first size (1120), where none is cut down.
     pub fn caption(self) -> (Option<&'static str>, i32, bool) {
         match self {
-            Column::Title => (Some("game"), 350, true),
-            Column::System => (Some("console"), 115, false),
-            Column::Video => (Some("video_timing"), 132, false),
+            Column::Title => (Some("game"), 202, true),
+            Column::File => (Some("queue_file"), 202, true),
+            Column::System => (Some("console"), 104, false),
+            Column::Video => (Some("video_timing"), 108, false),
             Column::Size => (None, 70, false),
-            Column::Cover => (Some("cover"), 100, false),
+            Column::Cover => (Some("cover"), 66, false),
             Column::Report => (None, REPORT_WIDTH as i32, false),
-            Column::Status => (Some("conversion"), 210, true),
+            Column::Status => (Some("conversion"), 154, true),
         }
     }
 }
@@ -104,6 +108,8 @@ pub fn machine_tips(systems: &std::collections::HashMap<String, System>, ids: &[
 pub struct Row {
     pub key: String,
     pub path: String,
+    /// The discs of a set the converter grouped: `path` is then the playlist it wrote among its own files.
+    pub files: Vec<String>,
     pub title: String,
     pub system: String,
     pub size: u64,
@@ -138,6 +144,7 @@ impl Row {
         Row {
             key: value.get("key").str().to_string(),
             path: value.get("path").str().to_string(),
+            files: value.get("files").arr().iter().map(|file| file.str().to_string()).collect(),
             title: value.get("title").str().to_string(),
             system: value.get("system").str().to_string(),
             size: value.get("size").num().max(0.0) as u64,
@@ -153,6 +160,11 @@ impl Row {
             clock: String::new(),
             reported: value.get("reported").str().to_string(),
         }
+    }
+
+    /// Where the player finds the game: its file, the archive it is in, the first disc of a set grouped here.
+    pub fn place(&self) -> &str {
+        self.files.first().unwrap_or(&self.path).trim()
     }
 
     pub fn file_name(&self) -> &str {
@@ -502,6 +514,7 @@ impl RowTexts<'_> {
     pub fn column(&self, row: &Row, column: Column, rows: &[Row]) -> String {
         match column {
             Column::Title => row.title.clone(),
+            Column::File => crate::text::split_path(row.place()).1.to_string(),
             Column::System => self.system_name(row),
             Column::Video => self.video(row),
             Column::Size => self.size(row),
@@ -516,7 +529,7 @@ impl RowTexts<'_> {
         let result = &row.result;
         let strings = self.strings;
         let mut text = row.error.clone().or_else(|| result.get("message").opt_str().filter(|t| !t.is_empty()).map(str::to_string))
-            .unwrap_or_else(|| row.path.clone());
+            .unwrap_or_else(|| row.place().to_string());
         match result.get("status").str() {
             "duplicate" if !result.get("duplicate_of").is_null() => text = self.same_rom(row, rows),
             "existing" => text = strings.t("existing"),
@@ -677,7 +690,7 @@ mod tests {
     }
 
     fn row(key: &str, title: &str, size: u64) -> Row {
-        Row { key: key.into(), path: format!("/roms/{title}.sms"), title: title.into(), system: "sms".into(), size, error: None,
+        Row { key: key.into(), path: format!("/roms/{title}.sms"), files: Vec::new(), title: title.into(), system: "sms".into(), size, error: None,
               refusal: None, video_hint: Some("ntsc".into()), standard_override: None, sha256: String::new(), variant: String::new(), cover: false,
               status: "waiting".into(), result: Json::Null, clock: String::new(), reported: String::new() }
     }
