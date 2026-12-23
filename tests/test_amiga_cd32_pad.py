@@ -17,6 +17,21 @@ sys.path.insert(0, str(ROOT / 'tools'))
 import amiga_cd32_pad_selftest as selftest  # noqa: E402
 
 
+class AmigaKeyTableTests(unittest.TestCase):
+    def test_the_cd32s_keyboard_is_the_amigas(self):
+        """rrhk_amiga_keys.h (the CD32's) and rrhk_amiga.inc hold the same two tables, row for row."""
+        adapters = ROOT / 'native/hostkit/adapters'
+        texts = [(adapters / name).read_text('utf-8') for name in ('rrhk_amiga_keys.h', 'rrhk_amiga.inc')]
+        for opening in (r'\braw; \} map\[\] = \{', r'static const RrhkGuestKey \w+\[\] = \{'):
+            tables = [re.search(opening + r'(.*?)\};', text, re.S) for text in texts]
+            self.assertTrue(all(tables), opening)
+            ours, amigas = (re.sub(r'\s+', ' ', table.group(1)).strip() for table in tables)
+            self.assertGreater(ours.count('SDL_SCANCODE_'), 80)
+            self.assertEqual(ours, amigas)
+        columns = [re.search(r'KEY_COLUMNS (\d+)', text).group(1) for text in texts]
+        self.assertEqual(columns[0], columns[1])
+
+
 class PortLayerTests(unittest.TestCase):
     def test_the_layer_is_outside_the_generator_pins_and_touches_the_ports_only(self):
         self.assertNotIn('retrorecomp/amiga_vamiga_ports.py', amiga_knowledge.GENERATOR_SOURCES)

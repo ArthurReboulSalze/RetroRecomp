@@ -824,6 +824,17 @@
     "S, pad A": "S, pad A",
     "Save disk in the drive": "Save disk in the drive"
   },
+  "runtime:cd32": {
+    "2 players: game menu | pad 2: mouse port": "2人: ゲームのメニュー | パッド2: マウスポート",
+    "Auto (last used)": "自動（最後に使用）",
+    "Forward": "早送り",
+    "Mouse port": "マウスポート",
+    "Mouse port: mouse": "マウスポート: マウス",
+    "Mouse port: pad 2": "マウスポート: パッド2",
+    "Pad 2": "パッド2",
+    "Reverse": "巻き戻し",
+    "Yellow": "黄"
+  },
   "runtime:cdi": {
     "Hotel Mario: 1 jumps, 2 shuts a door": "Hotel Mario：1 でジャンプ、2 でドアを閉める",
     "Mouse captured (middle click releases it)": "マウスをキャプチャしました（中クリックで解除）",
@@ -1000,6 +1011,7 @@
     "card_show": "表紙を表示",
     "card_source": "出典",
     "card_use_match": "この情報を使用",
+    "cd32_roms": "Amiga CD32 の Kickstart と拡張 ROM（フォルダー）",
     "cdi_bridge": "ビデオCDまたはフォトCD · 変換しません",
     "cdi_cartridge_rom": "Digital Video カートリッジ ROM（任意）",
     "cdi_dvc_why": "このゲームには MPEG ビデオがあります。Digital Video カートリッジが必要ですが、エミュレートされません。映像、またはゲーム全体が動きません。",
@@ -2133,6 +2145,8 @@
     "options_boxart": "パッケージ画像",
     "options_c64": "Commodore 64",
     "options_c64_note": "Commodore 64：1541 のディスク（D64、G64）とプログラム（.prg、.t64）。あなた自身の 4 つの ROM（KERNAL、BASIC、キャラクター、1541 ドライブ）が必要です。ROM は内容で判別し、提供はしません。6510 は生成コードで動き、ルートで学習した部分だけをネイティブと数えます。ドライブの CPU はインタプリタで動きます。テープとカートリッジは未対応です。",
+    "options_cd32": "Amiga CD32",
+    "options_cd32_note": "Amiga CD32（実験的）：ディスク（CHD、CUE/BIN、ISO）。自分の Kickstart 3.1 (40.60) と拡張 ROM（40.60）が必要です（ハッシュで確認、同梱はしません）。ディスクはゲームに含まれます。",
     "options_cdi": "Philips CD-i",
     "options_cdi_note": "Philips CD-i：ディスク（CHD、CUE/BIN）。自分のプレイヤー ROM（CD-i 220 F2 または 200）が必要です（ハッシュで確認、同梱はしません）。ディスクはゲームに含まれます。映像のあるゲームには Digital Video カートリッジの ROM も必要です（開発中）。",
     "options_coleco": "ColecoVision",
@@ -2427,6 +2441,7 @@
     "scan_note_amiga": "推奨：標準（主ルート＋探索ルート、各 3,000 フレーム）。高速は主ルートのみ。他のレベルは Amiga 向けにまだ調整していません。",
     "scan_note_atarist": "推奨：標準（主ルート＋ジョイスティックとキーボードの探索ルート）。高速は主ルートのみ。拡張は 18,000 フレームの疑似ランダムルートを 1 本、詳細は 2 本追加します（時間がかかります）。",
     "scan_note_c64": "推奨：標準。長いレベルは、より長いルートで確認が増えるだけです。",
+    "scan_note_cd32": "推奨：標準。操作する場合と、何も操作せずにディスクを起動した場合を、新しいインタープリター実行と比較します。上のレベルは長いルートを追加します。",
     "scan_note_cdi": "推奨：標準。何も操作せずにディスクを起動した場合と、ポインターを動かす場合を、新しいインタープリター実行と比較します。上のレベルは長いルートを追加します。",
     "scan_note_coleco": "推奨：標準：デモ画面とプレイ用ルートを実行し、各ルートを新しいインタプリタ実行と比較します。ルートが通らないコードはインタプリタのままで、数えられます。",
     "scan_note_cpc": "推奨：標準。スキャンレベルは Amstrad CPC 向けにまだ調整していません。ルートが到達しないコードはインタープリター実行のままで、数えられます。",

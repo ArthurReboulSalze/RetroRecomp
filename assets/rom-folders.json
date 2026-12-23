@@ -42,6 +42,7 @@
     "md": {"batocera": ["megadrive", "megadrive-msu"], "retropie": ["megadrive", "genesis", "megadrivejp", "genesiswide"], "retrobat": ["megadrive", "megadrive-msu"]},
     "megacd": {"batocera": ["megacd", "segacd"], "retropie": ["segacd", "megacd", "megacdjp"], "retrobat": ["megacd"]},
     "s32x": {"batocera": ["sega32x"], "retropie": ["sega32x", "sega32xjp", "sega32xna"], "retrobat": ["sega32x"]},
+    "cd32": {"batocera": ["amigacd32"], "retropie": ["cd32"], "retrobat": ["amigacd32"]},
     "saturn": {"batocera": ["saturn"], "retropie": ["saturn", "saturnjp"], "retrobat": ["saturn"]},
     "nes": {"batocera": ["nes"], "retropie": ["nes", "famicom"], "retrobat": ["nes"]},
     "gb": {"batocera": ["gb"], "retropie": ["gb"], "retrobat": ["gb"]},

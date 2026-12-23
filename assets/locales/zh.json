@@ -824,6 +824,17 @@
     "S, pad A": "S, pad A",
     "Save disk in the drive": "Save disk in the drive"
   },
+  "runtime:cd32": {
+    "2 players: game menu | pad 2: mouse port": "双人: 游戏菜单 | 手柄2: 鼠标端口",
+    "Auto (last used)": "自动（最后使用）",
+    "Forward": "快进",
+    "Mouse port": "鼠标端口",
+    "Mouse port: mouse": "鼠标端口: 鼠标",
+    "Mouse port: pad 2": "鼠标端口: 手柄2",
+    "Pad 2": "手柄 2",
+    "Reverse": "快退",
+    "Yellow": "黄"
+  },
   "runtime:cdi": {
     "Hotel Mario: 1 jumps, 2 shuts a door": "Hotel Mario：1 跳跃，2 关门",
     "Mouse captured (middle click releases it)": "已捕获鼠标（单击中键释放）",
@@ -1000,6 +1011,7 @@
     "card_show": "显示封面",
     "card_source": "来源",
     "card_use_match": "使用此信息",
+    "cd32_roms": "Amiga CD32 的 Kickstart 和扩展 ROM（文件夹）",
     "cdi_bridge": "Video CD 或 Photo CD · 不转换",
     "cdi_cartridge_rom": "Digital Video 卡带 ROM（可选）",
     "cdi_dvc_why": "此游戏包含 MPEG 视频：需要 Digital Video 扩展卡，本程序不支持。其影片或整个游戏无法运行。",
@@ -2133,6 +2145,8 @@
     "options_boxart": "封面",
     "options_c64": "Commodore 64",
     "options_c64_note": "Commodore 64：1541 磁盘（D64、G64）和程序（.prg、.t64），需要你自己的四个 ROM（KERNAL、BASIC、字符、1541 驱动器），按内容识别，绝不提供。6510 运行生成的代码，只有路线学到的部分才算作原生代码；驱动器的处理器由解释器运行。不支持磁带和卡带。",
+    "options_cd32": "Amiga CD32",
+    "options_cd32_note": "Amiga CD32（实验性）：光盘（CHD、CUE/BIN、ISO）。请提供自己的 Kickstart 3.1 (40.60) 和扩展 ROM（40.60，会校验，绝不提供）。光盘保存在游戏内。",
     "options_cdi": "Philips CD-i",
     "options_cdi_note": "Philips CD-i：光盘（CHD、CUE/BIN）。请提供自己的播放器 ROM（CD-i 220 F2 或 200，会校验，绝不提供）。光盘保存在游戏内。带影片的游戏还需要你的 Digital Video 卡带 ROM（开发中）。",
     "options_coleco": "ColecoVision",
@@ -2427,6 +2441,7 @@
     "scan_note_amiga": "建议：标准：主路线加探索路线，各 3,000 帧。快速只用主路线。其他级别尚未针对 Amiga 调整。",
     "scan_note_atarist": "建议：标准（主路线加摇杆和键盘探索路线）。快速仅保留主路线；扩展增加一条 18,000 帧的伪随机路线，深入增加两条（时间更长）。",
     "scan_note_c64": "建议：标准。更长的级别只是用更长的路线进行更多检查。",
+    "scan_note_cd32": "建议：标准：先走一条操作路线，再启动光盘不操作，各自与全新的解释器运行比较。更高级别会增加长路线。",
     "scan_note_cdi": "建议：标准：先启动光盘不操作，再加一条指针路线，各自与全新的解释器运行比较。更高级别会增加长路线。",
     "scan_note_coleco": "建议：标准：演示画面加一条游玩路线，各自与全新的解释器运行比较。路线没有走到的代码仍由解释器执行并计数。",
     "scan_note_cpc": "建议：标准。扫描级别尚未针对 Amstrad CPC 调整；路线没有走到的代码仍由解释器执行并计数。",

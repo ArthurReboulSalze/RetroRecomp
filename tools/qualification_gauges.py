@@ -46,8 +46,9 @@ CELLS = 10
 README_CELLS = 5     # the README's shorter bar, next to its Multiplayer column (Arthur, 20 Nov 2026: « cette case un peu moins large »)
 # The machines of the matrix whose game runs on a complete emulator core, marked with an asterisk in the README (docs/ARCHITECTURE.md).
 EMULATOR_CORE = ('amiga', 'a1200', 'atarist', 'n64', 'psx')
+EXPERIMENTAL_ON_CORE = ('cd32',)      # the same, for machines not supported yet: marked, and in no count
 EMULATOR_CORE_NOTE = (
-    "\\* The PlayStation, the Nintendo 64, the Atari ST and the two Amigas are not fully recompiled systems: each game runs on a complete emulator core "
+    "\\* The PlayStation, the Nintendo 64, the Atari ST, the two Amigas and the Amiga CD32 are not fully recompiled systems: each game runs on a complete emulator core "
     "inside its executable, with native code for the main CPU only, so their native share is not comparable with the other machines' "
     "([how to read it](docs/ARCHITECTURE.md#machines-that-run-on-an-emulator-core); detail on each machine's page).")
 # The page of each emulated category (profile.emulated): these have no column in the matrix, so no entry in its table of pages.
@@ -351,7 +352,7 @@ def short(text: str) -> str:
             lines.append(f"| **[{name}](docs/{EMULATED_PAGES[console]})** | {status} | outside this list: emulated, 0 % native code "
                          f"| {multiplayer.get(console, 'not offered')} | {cpu.get(console, 'not measured')} |")
             continue
-        mark = '\\*' if row['id'] in EMULATOR_CORE else ''
+        mark = '\\*' if row['id'] in EMULATOR_CORE + EXPERIMENTAL_ON_CORE else ''
         status = row['status']
         filled = int(row['percent'] / 100 * README_CELLS + 0.5)
         bar = '█' * filled + '░' * (README_CELLS - filled)

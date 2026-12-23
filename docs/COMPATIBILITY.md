@@ -353,6 +353,10 @@ The **Sega Saturn** (`saturn`) is not in 1.15.0: the work has started, no instal
 The **Mitchell** profile (`mitchell`) is supported from 1.15.7 ([limits](MITCHELL.md#6-what-supported-means-here)): it converts the MAME and FBNeo romsets of Pang, Super Pang, Block Block, Dokaben and four quiz games of Capcom
 (20 sets, 18 of them converted here). The mahjong and poker games and the bootlegs on another board are outside it. Code a route never reached is interpreted and counted. Hardware fidelity and physical latency are unmeasured.
 
+The **Amiga CD32** (`cd32`) is experimental ([page](AMIGA_CD32.md)): a CHD, a CUE sheet with its BIN files, or an ISO, with the player's own Kickstart 3.1 (40.60)
+and extended ROM. Twelve discs were converted and equal the same machine fully interpreted on their routes; hardware fidelity, whole games and physical latency
+are not established. WHDLoad installs of CD32 games convert for the Amiga 1200.
+
 The **Commodore 64** profile (`c64`) is supported (16 December 2026): it reads the disks of the 1541 drive (`.d64`, `.g64`, alone, in a ZIP
 or an M3U, or as the numbered files of a folder) and the single programs `.prg` and `.t64` (put on a one-disk D64), and runs them on VirtualC64's core with the player's own four ROMs (KERNAL, BASIC, characters, 1541 drive), never shipped ([page](COMMODORE_64.md)).
 The 6510 and the drive's own 6502 run on generated code, counted native only where a route taught it, each apart in every report. Not converted: tapes, cartridges, a second drive, the SID 8580

@@ -39,7 +39,7 @@ RECOMPILED = [profile for profile in ALL_PROFILES if not getattr(profile, 'emula
 FEEDBACK_FAMILIES = (
     ('sms', ('gg',), 'one Z80 record'),
     ('msx2', ('msx2plus',), 'one MSX2 record'),
-    ('amiga', ('a1200', 'cdi'), 'one window of code'),       # the CD-i: one whole instruction, in its own files
+    ('amiga', ('a1200', 'cdi', 'cd32'), 'one window of code'),       # the CD-i: one whole instruction, in its own files
     ('pce', ('pcecd',), 'one HuC6280 record'),
     ('gb', ('gbc',), 'one SM83 record'),
     ('md', ('megacd',), 'a 68000 in ROM and RAM, a Z80; the processor in the auxiliary word'),
@@ -382,7 +382,7 @@ class ProfileContractTests(unittest.TestCase):
         from retrorecomp.systems import registry
         # The format table first (no machine: format_routing). A game folder (Adventure (ScummVM)) is claimed next; a file is never that machine's. A CPC disk (its signature)
         # before the MSX2+, which takes every other .dsk.
-        self.assertEqual([p.id for p in registry.path_stage()], ['formats', 'scummvm', 'cpc', 'msx2plus', 'c64', 'x68', 'mitchell', 'cps1', 'gx400', 'sys24', 'yboard', 'xboard', 'cps2', 'sys16', 'sys18', 'konami', 'sys32', 'ng', 'atarist', 'a1200', 'amiga', 'n64', 'gba', 'msx2', 'psx', 'pcecd', 'megacd', 'zxs', 'sg1000', 'coleco', 'cdi', 's32x', 'saturn'])
+        self.assertEqual([p.id for p in registry.path_stage()], ['formats', 'scummvm', 'cpc', 'msx2plus', 'c64', 'x68', 'mitchell', 'cps1', 'gx400', 'sys24', 'yboard', 'xboard', 'cps2', 'sys16', 'sys18', 'konami', 'sys32', 'ng', 'atarist', 'a1200', 'amiga', 'n64', 'gba', 'msx2', 'psx', 'pcecd', 'megacd', 'zxs', 'sg1000', 'coleco', 'cdi', 's32x', 'saturn', 'cd32'])
         # The iNES signature wins over the Mega Drive one; the Sega region header comes before the SNES map.
         self.assertEqual([p.id for p in registry.content_stage()], ['nes', 'md', 'sms', 'snes', 'gb', 'msx', 'gbc'])
         self.assertEqual([p.id for p in PROFILES if p.id in IDS], ['sms', 'gg', 'gb', 'nes', 'md', 'snes', 'ng', 'cps1'])

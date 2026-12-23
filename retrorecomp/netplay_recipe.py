@@ -85,6 +85,7 @@ LEFT_OUT = {
     'pcecd': 'it shares no path (declined on its measure, docs/PC_ENGINE_CD.md) and its disc has no ROM hash a recipe could carry; recipe mode is not established for it',
     'cdi': 'in development: the Philips CD-i shares no path, so a recipe has nothing to carry; recipe mode is not established for it',
     'c64': 'its netplay is not proved yet between two PCs, and it records no path, so a recipe has nothing to carry; recipe mode is not established for it',
+    'cd32': 'its netplay is not tried yet between two PCs, and its paths are not shared, so recipe mode is not established for it',
     'saturn': 'in development: its netplay waits on native SH-2 resume (a save restarts native code), and it shares no path',
     'n64': 'its conversion keeps its own files in the library folder of the game; recipe mode is not established for it',
     'sg1000': 'it has a multiplayer session (rollback) but its paths are not shared, so recipe mode is not established for it',
