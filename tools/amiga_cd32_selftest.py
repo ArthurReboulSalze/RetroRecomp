@@ -4,13 +4,19 @@
 
 The program changes the background colour, reads the pad's port and the mouse's, and plays a sample, in chip RAM. What is checked is the conversion's own: the native build and the
 interpreted one agree on every frame, a CD32 program reads each of the seven buttons of both pads in the delivered game (one by one, as lowlevel.library does, and
-red and blue as a joystick's two buttons), the window follows a display window open from line 0, the delivered file holds its disc, quick states and saves survive a fresh process, damaged ones are refused. It needs a
+red and blue as a joystick's two buttons), the window follows a display window open from line 0, the delivered file holds its disc, quick states and saves survive a fresh process, damaged ones are refused, a last session never goes over a newer save. It needs a
 compiler and builds vAmiga's Core the first time (about ten minutes). Nothing is written outside `--work` and .build/cd32 (and .build/cdtv).
 """
 import argparse
+from contextlib import contextmanager
 import json
+import os
+import re
+import shutil
 import struct
+import subprocess
 import sys
+import time
 from pathlib import Path
 from unittest import mock
 
@@ -90,6 +96,87 @@ def check_window(game: Path, folder: Path) -> list[str]:
     return [] if shown == [80, 0, 640, 284] else [f'the window shows {shown} of the picture (left, top, width, lines), not all its lines']
 
 
+@contextmanager
+def held(path: Path):
+    """The file as another program holds it: nobody else can read it."""
+    if sys.platform != 'win32':
+        path.chmod(0)
+        try:
+            yield
+        finally:
+            path.chmod(0o600)
+        return
+    import ctypes
+    kernel = ctypes.WinDLL('kernel32', use_last_error=True)
+    kernel.CreateFileW.restype = ctypes.c_void_p
+    handle = kernel.CreateFileW(str(path), 0x80000000, 0, None, 3, 0, None)          # GENERIC_READ, shared with nobody, OPEN_EXISTING
+    if handle in (None, ctypes.c_void_p(-1).value):
+        raise OSError(ctypes.get_last_error(), 'cannot hold the save')
+    try:
+        yield
+    finally:
+        kernel.CloseHandle(ctypes.c_void_p(handle))
+
+
+def check_last_session(game: Path, folder: Path, system: str, sha256: str) -> list[str]:
+    """« Resume last session » never goes over a newer save: one written by a run that does not resume, and one that another program holds at a start.
+    The game runs as a player's, its window never shown and its sound never heard."""
+    from retrorecomp.amiga_cd32_build import CONSOLES
+    from retrorecomp.conversion_gates import cart_save_file
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True)
+    program = Path(shutil.copy2(game, folder / game.name))
+
+    def start(frames: int, **more) -> subprocess.Popen:
+        env = {key: value for key, value in os.environ.items() if not key.startswith(('RETRO_RECOMP', 'RETRORECOMP'))}
+        env.update(SDL_VIDEODRIVER='offscreen', SDL_AUDIODRIVER='dummy', RETRORECOMP_HOST_RESUME_QUIT=str(frames), **more)
+        return subprocess.Popen([str(program)], cwd=folder, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+                                creationflags=subprocess.CREATE_NO_WINDOW if sys.platform == 'win32' else 0)
+
+    def played(frames: int) -> str:
+        process = start(frames)
+        try:
+            return process.communicate(timeout=90)[1].decode('utf-8', 'replace')
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.communicate()
+            raise
+
+    row = re.search(r'last session: \[Resume\] (\S+) \w+ in ([^\r\n]+)', played(60))
+    if not row:
+        return ['last session: the row is not offered']
+    settings = folder / row[2].strip()
+    settings.write_text((settings.read_text('utf-8-sig') if settings.exists() else '') + f'\n[Resume]\n{row[1]}=1\n', 'utf-8')
+    played(200)
+    last = next(iter(folder.rglob('*.last')), None)
+    if last is None:
+        return ['last session: none was kept at the close']
+    # A run that does not resume (`play --headless`) leaves the mark of the save it found: it is ended once the mark is there.
+    other, until = start(0, RETRORECOMP_NO_RESUME='1'), time.monotonic() + 20
+    while time.monotonic() < until and other.poll() is None and not last.with_name(last.name + '.save').exists():
+        time.sleep(0.1)
+    other.kill()
+    other.communicate()
+    save = folder / 'datas/saves' / (last.name.removesuffix('.rrstate.last') + '.rrsram')
+    save.parent.mkdir(parents=True, exist_ok=True)
+    newer = cart_save_file(CONSOLES[system].saves_magic, bytes(range(256)) * (CONSOLES[system].saves_bytes // 256), sha256)
+    save.write_bytes(newer)
+    faults = []
+    played(300)
+    if save.read_bytes() != newer:
+        faults.append('last session: it went over a save written since by a run that does not resume')
+        save.write_bytes(newer)
+    last.unlink(missing_ok=True)
+    with held(save):
+        played(200)
+    if last.exists():
+        faults.append('last session: one was kept by a run that could not read the save')
+    played(300)
+    if save.read_bytes() != newer:
+        faults.append('last session: it went over a save that another program held')
+    return faults
+
+
 def console(size: int, program: bytes = PROGRAM) -> bytes:
     """The `size` bytes that end at $FFFFFF: the overlay off, the program copied to chip RAM, a sound started, the program."""
     def long(value: int, address: int) -> bytes:
@@ -133,6 +220,11 @@ def main() -> int:
     if faults := check_window(Path(game), work / 'window'):
         print('\n'.join(faults), file=sys.stderr)
         return 1
+    from retrorecomp import amiga_cd32
+    if faults := check_last_session(Path(game), work / 'last', args.machine, amiga_cd32.read_input(disc, args.machine).sha256):
+        print('\n'.join(faults), file=sys.stderr)
+        return 1
+    print('A last session never goes over a newer save.')
     if args.machine == 'cd32':
         faults = check_pads(Path(game), work / 'pads')
         print('\n'.join(faults) or 'The seven buttons of both pads are read, one by one and as a joystick.')

@@ -14,6 +14,7 @@ extern "C" {
 #include "retro_menu.h"
 #include "runtime_i18n.h"
 void rrhk_notice(const char *text, Uint64 milliseconds);
+void rrhk_resume_skip(void);
 }
 #ifdef _WIN32
 #include <shellapi.h>
@@ -104,6 +105,8 @@ bool rr_cd32_frame(unsigned pad, unsigned second) {
         /* A save the game could not use never stops it: it is set aside, the game starts with a blank memory, the player is told once. */
         static bool told;
         if (!told && save.notice) rrhk_notice(rr_tr(save.notice == 1 ? "Save unreadable: set aside" : "Save unreadable: saving is off"), 6000);
+        /* This run plays without the player's save (another program holds it): a last session of it would go over that save at the next start. */
+        if (!told && save.notice == 2) rrhk_resume_skip();
         told = true;
         saves_flush(false);
     }
