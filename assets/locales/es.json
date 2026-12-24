@@ -2343,6 +2343,7 @@
     "report_privacy": "Antes del envío se eliminan tu nombre de usuario, tu carpeta personal, las rutas de archivos y las direcciones de correo, también de tu mensaje. Nunca se envía ninguna ROM ni ningún juego.",
     "report_problem": "Informar de este problema…",
     "report_send": "Enviar el informe",
+    "report_sending": "Enviar el informe",
     "report_sent": "Informe enviado (número {id}). Gracias.",
     "report_show": "Ver todo lo que se enviará",
     "report_title": "Informar de un problema",

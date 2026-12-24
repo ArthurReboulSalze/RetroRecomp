@@ -2343,6 +2343,7 @@
     "report_privacy": "发送前会删除你的用户名、主文件夹、文件路径和电子邮件地址（包括留言中的）。绝不会发送任何 ROM 或游戏。",
     "report_problem": "报告此问题…",
     "report_send": "发送报告",
+    "report_sending": "发送报告",
     "report_sent": "报告已发送（编号 {id}）。谢谢。",
     "report_show": "查看将要发送的全部内容",
     "report_title": "报告问题",

@@ -1,6 +1,7 @@
 ## Front-end: the magnifier stands beside the favourites (1.15.7; no stamp moves)
 
-The strip at the top of the front-end always shows a small magnifier, just left of Favorites.
+The strip at the top of the front-end has a small magnifier just left of Favorites. The two go together: wherever Favorites shows, the
+magnifier is at its left.
 
 - Passing over it (LB / RB, the arrows, the wheel, a drag) opens nothing. A click on it, or A / Enter while it is chosen, opens the search
   box and its keyboard.

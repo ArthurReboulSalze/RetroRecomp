@@ -2343,6 +2343,7 @@
     "report_privacy": "Vor dem Senden werden Dein Benutzername, Dein Benutzerordner, Dateipfade und E-Mail-Adressen entfernt, auch aus Deiner Nachricht. Es wird nie eine ROM und nie ein Spiel gesendet.",
     "report_problem": "Dieses Problem melden…",
     "report_send": "Meldung senden",
+    "report_sending": "Meldung senden",
     "report_sent": "Meldung gesendet (Nummer {id}). Danke!",
     "report_show": "Alles anzeigen, was gesendet wird",
     "report_title": "Problem melden",

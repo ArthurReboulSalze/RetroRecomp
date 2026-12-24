@@ -935,6 +935,51 @@ mod tests {
     }
 
     #[test]
+    fn the_magnifier_and_the_favourites_are_never_apart_and_nothing_touches_the_badges() {
+        // Arthur, 18 December 2026: « toujours à gauche de l'onglet favori », wherever the strip turned; it opened between the two
+        for size in [(1120, 940), (1060, 530), (1920, 1080), (700, 900), (554, 1230)] {
+            for consoles in [2, 12] {
+                let Some(mut app) = front_end(size) else { return };
+                for number in 2..consoles {
+                    let id = format!("m{number}");
+                    app.ui.systems.insert(id.clone(), crate::model::System { name: id.clone(), label: format!("Machine {number}"), ..Default::default() });
+                    app.ui.system_order.push(id.clone());
+                    app.ui.games.list.push(crate::games::Game { key: id.clone(), title: id.clone(), system: id, status: "covered".into(), ..Default::default() });
+                }
+                for words in ["", "alex", "the legend of zelda a link to the past"] {
+                    app.ui.wall.query = words.into();
+                    app.wall_rebuild(false);
+                    for shelf in 0..app.ui.wall.shelves.len() {
+                        for slide in [0.0, 70.0, -70.0] {
+                            app.ui.wall.strip = Default::default();
+                            app.select_shelf(shelf, false, false);
+                            app.ui.wall.strip.hold(slide);
+                            lay(&mut app, size);
+                            let wall = app.layout.wall.as_ref().unwrap();
+                            let mut tabs: Vec<_> = wall.tabs.iter().map(|(index, rect, _)| (rect.x, *index, *rect)).collect();
+                            tabs.sort_by_key(|(x, _, _)| *x);
+                            let case = format!("{size:?}, {consoles} consoles, « {words} », shelf {shelf} held at {slide}: {tabs:?}");
+                            if let Some(at) = tabs.iter().position(|(_, index, _)| *index == 1) {
+                                assert!(at > 0 && tabs[at - 1].1 == 0, "the magnifier just left of the favourites, {case}");
+                            }
+                            if shelf > 1 {
+                                assert_eq!(tabs.iter().any(|(_, index, _)| *index == 0), tabs.iter().any(|(_, index, _)| *index == 1), "both or none, {case}");
+                            }
+                            if slide == 0.0 {
+                                let framed = if shelf == 0 && !words.is_empty() { if size.0 <= 700 { 6 } else { 8 } } else { 0 };
+                                let (first, last) = (tabs.first().unwrap().2, tabs.last().unwrap().2);
+                                let frame = |rect: crate::gfx::Rect| if rect == wall.tabs[0].1 { framed } else { 0 };
+                                assert!(first.x - frame(first) >= wall.shoulders.0 + 26 + 4, "the LB badge, {case}");
+                                assert!(last.right() + frame(last) + 4 <= wall.shoulders.1, "the RB badge at {}, {case}", wall.shoulders.1);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn a_search_shows_its_box_then_leaves_what_it_found_on_the_magnifier() {
         use super::{Tool, WHit};
         use crate::wall::{KEYBOARD, SEARCH};

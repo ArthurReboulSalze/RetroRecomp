@@ -94,14 +94,19 @@ pub fn search<'a>(games: impl Iterator<Item = (usize, &'a Game)>, query: &str) -
     }).map(|(index, _)| index).collect()
 }
 
-/// The strip as a band around the chosen entry: the indices drawn left and right of it, nearest first; each once.
+/// The strip as a band around the chosen entry: the indices drawn left and right of it, nearest first; each once. The first two
+/// shelves, the magnifier and the favourites, stay side by side: the band never opens between them (Arthur, 18 December 2026: the
+/// magnifier « toujours à gauche de l'onglet favori »).
 pub fn carousel(count: usize, chosen: usize) -> (Vec<usize>, Vec<usize>) {
     if count == 0 {
         return (Vec::new(), Vec::new());
     }
     let others = count - 1;
-    let right = (1..=others - others / 2).map(|step| (chosen + step) % count).collect();
-    let left = (1..=others / 2).map(|step| (chosen + count - step % count) % count).collect();
+    let mut right: Vec<usize> = (1..=others - others / 2).map(|step| (chosen + step) % count).collect();
+    let mut left: Vec<usize> = (1..=others / 2).map(|step| (chosen + count - step % count) % count).collect();
+    if count > 1 && right.last() == Some(&0) {
+        left.extend(right.pop());
+    }
     (left, right)
 }
 
@@ -915,6 +920,17 @@ mod tests {
         assert_eq!(carousel(5, 0), (vec![4, 3], vec![1, 2]));
         assert_eq!(carousel(4, 1), (vec![0], vec![2, 3]));
         assert_eq!(carousel(1, 0), (vec![], vec![]));
+        // the magnifier (0) goes with the favourites (1), whatever is chosen
+        assert_eq!(carousel(5, 3), (vec![2, 1, 0], vec![4]));
+        for count in 2..40 {
+            for chosen in 0..count {
+                let (left, right) = carousel(count, chosen);
+                let band: Vec<usize> = left.iter().rev().copied().chain([chosen]).chain(right).collect();
+                let at = band.iter().position(|index| *index == 0).unwrap();
+                assert_eq!(band.get(at + 1), Some(&1), "{count} shelves, {chosen} chosen: {band:?}");
+                assert_eq!(band.iter().collect::<std::collections::HashSet<_>>().len(), count);
+            }
+        }
     }
 
     #[test]

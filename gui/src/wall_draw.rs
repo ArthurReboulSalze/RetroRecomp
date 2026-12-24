@@ -19,6 +19,8 @@ const PAD_FACES: [(&str, Rgb); 4] = [("A", 0x3c7d4a), ("B", 0x8a3b3b), ("X", 0x3
 const SHADOW: Rgb = 0x0f0f0f;
 /// The magnifier's size in the strip while it stands there without words.
 const BARE: f32 = 18.0;
+/// An upright window's strip: narrower than this, its entries stand closer.
+const THIN: f32 = 700.0;
 /// In a hint's buttons: the buttons around it are pressed together (drawn as « + »).
 const CHORD: &str = "&";
 
@@ -226,6 +228,11 @@ fn cross_size(z: &Sizes) -> (i32, i32) {
     (height + z.cx(6.0) - z.cx(6.0) % 2, height)
 }
 
+/// The room each side of the magnifier's words inside their frame, while its tab is chosen.
+fn frame_room(z: &Sizes, strip: Rect) -> i32 {
+    z.cx(if strip.w < z.cx(THIN) { 6.0 } else { 8.0 })
+}
+
 fn strip_layout(ui: &Ui, text: &mut Text, z: &Sizes, l: &mut WallLayout) {
     let wall = &ui.wall;
     let strip = l.strip;
@@ -268,20 +275,41 @@ fn strip_layout(ui: &Ui, text: &mut Text, z: &Sizes, l: &mut WallLayout) {
         return;
     }
     // upright, the entries stand closer, so that the magnifier keeps its place beside the favourites
-    let thin = strip.w < z.cx(700.0);
+    let thin = strip.w < z.cx(THIN);
     let (glyph, before, after) = if thin { (z.cx(26.0), z.cx(5.0), z.cx(8.0)) } else { (z.cx(30.0), z.cx(10.0), z.cx(18.0)) };
     let (zone_left, zone_right) = (l.cross.right() + before + glyph + before, tools_left - glyph - after);
     l.shoulders = (l.cross.right() + before, zone_right + z.cx(if thin { 4.0 } else { 8.0 }));
     let size = entry_width(ui, text, z, wall.shelf, true);
-    let centre = (strip.x + strip.w / 2).min(zone_right - size / 2) + wall.strip.offset(Instant::now()).round() as i32;
     let spacing = z.cx(if thin { 12.0 } else { 30.0 });
+    let slide = wall.strip.offset(Instant::now()).round() as i32;
+    // the room the frame of the magnifier's words takes, kept while the games found are chosen: nothing moves with it
+    let frame = if wall.shelf == 0 && !wall.editing && !bare(ui, 0) { frame_room(z, strip) } else { 0 };
+    let clear = if frame > 0 { frame + z.cx(4.0) } else { 0 };     // and a gap before the RB badge
+    let size = size.min(zone_right - zone_left - frame - clear);    // many words, held upright: cut, whole in the search box
+    let half = size - size / 2;
+    let mut centre = (strip.x + strip.w / 2).min(zone_right - clear - half);
+    // the magnifier and the favourites (the first two shelves) show together or not at all: one of them chosen, both are placed
+    let beside = match wall.shelf {
+        0 if wall.shelves.len() > 1 => entry_width(ui, text, z, 1, false) + spacing,
+        1 => entry_width(ui, text, z, 0, false) + spacing,
+        _ => 0,
+    };
+    let both = beside > 0 && zone_right - zone_left >= frame + size + beside;
+    if both {
+        let (before, after) = if wall.shelf == 0 { (frame, beside) } else { (beside, 0) };
+        let (least, most) = (zone_left + before + size / 2, zone_right - after - half);
+        centre = (centre.min(most) + slide).min(most).max(least);
+    } else {
+        centre += slide;
+    }
     let x = centre - size / 2;
     l.tabs.push((wall.shelf, Rect::new(x, strip.y, size, strip.h), 0));
     let (left, right) = carousel(wall.shelves.len(), wall.shelf);
     let mut edge = x + size + spacing;
     for (distance, index) in right.into_iter().enumerate() {
         let size = entry_width(ui, text, z, index, false);
-        if edge + size > zone_right {
+        let pair = if index == 0 { spacing + entry_width(ui, text, z, 1, false) } else { 0 };
+        if edge + size + pair > zone_right {
             break;
         }
         l.tabs.push((index, Rect::new(edge, strip.y, size, strip.h), distance + 1));
@@ -290,7 +318,8 @@ fn strip_layout(ui: &Ui, text: &mut Text, z: &Sizes, l: &mut WallLayout) {
     let mut edge = x - spacing;
     for (distance, index) in left.into_iter().enumerate() {
         let size = entry_width(ui, text, z, index, false);
-        if edge - size < zone_left {
+        let pair = if index == 1 { spacing + entry_width(ui, text, z, 0, false) } else { 0 };
+        if edge - size - pair < zone_left {
             break;
         }
         l.tabs.push((index, Rect::new(edge - size, strip.y, size, strip.h), distance + 1));
@@ -571,7 +600,7 @@ fn paint_strip(ui: &Ui, l: &WallLayout, z: &Sizes, p: &mut Paint) {
         }
         if chosen && wall.on_magnifier() {
             // the tab is chosen, not one of the games found: A opens the search
-            let around = Rect::new(rect.x - z.cx(8.0), middle - z.cx(13.0), rect.w + z.cx(16.0), z.cx(26.0));
+            let around = Rect::new(rect.x - frame_room(z, strip), middle - z.cx(13.0), rect.w + 2 * frame_room(z, strip), z.cx(26.0));
             p.c.round_rect(around, radius, pal.gold);
             p.c.round_rect(around.inset(1, 1), radius - 1, pal.selected);
         }
@@ -580,7 +609,12 @@ fn paint_strip(ui: &Ui, l: &WallLayout, z: &Sizes, p: &mut Paint) {
             p.icon(icon, colour, z.cx(14.0), false, (x + z.cx(7.0), middle));
             x += z.cx(20.0);
         }
-        let label = entry_label(ui, index);
+        let mut label = entry_label(ui, index);
+        if chosen && shelf.id == SEARCH {
+            let caret = if wall.editing { z.cx(6.0) } else { 0 };
+            let room = rect.right() - x - caret - p.text.width(&format!("  {}", shelf.games.len()), z.bar_ui(8.0));
+            label = p.text.elide(&label, room.max(1), font);
+        }
         let line = p.text.line_height(font);
         x += p.text.draw(p.c, &label, x, middle - line / 2, font, colour);
         if shelf.id == SEARCH && wall.editing && chosen {

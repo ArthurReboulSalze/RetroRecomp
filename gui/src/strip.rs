@@ -379,7 +379,7 @@ impl Ui {
             "sources" => ("sources", self.tr("deps_step_engine")),
             "file" => ("file", self.strings.f("tools_step_download", &[("name", crate::i18n::Arg::S(event.get("name").str().to_string()))])),
             "sending" => ("sending", self.tr("sending_discoveries")),
-            "report" => ("report", self.tr("report_send")),
+            "report" => ("report", self.tr("report_sending")),
             _ => return,
         };
         let on = event.get("on").bool();
@@ -445,7 +445,7 @@ mod tests {
         tell(&mut ui, "report", 0.0, 0.0, true);
         tell(&mut ui, "report", 0.0, 0.0, false);
         assert!(!ui.strip.has("report"), "it is over");
-        assert_eq!(ui.strip.shown().map(|item| (item.text.as_str(), item.share)), Some(("report_send", None)));
+        assert_eq!(ui.strip.shown().map(|item| (item.text.as_str(), item.share)), Some(("report_sending", None)));
         assert!(ui.strip.moving() && !ui.strip.tick(Instant::now()));
         // the next one soon after is the same line, not a second one
         tell(&mut ui, "report", 0.0, 0.0, true);
@@ -476,6 +476,20 @@ mod tests {
         tell(&mut ui, "sources", 0.0, 0.0, true);
         tell(&mut ui, "sources", 0.0, 0.0, false);
         assert_eq!(ui.strip.whole().count, 1);
+    }
+
+    #[test]
+    fn every_kind_the_converter_tells_reaches_the_toolbars_bar_in_words() {
+        // Arthur, 18 December 2026: the bar for whatever is sent or downloaded. Through the window's own door, the converter's line
+        use crate::json::Json;
+        let Some(mut app) = crate::app::App::for_tests() else { return };
+        app.ui.strings = crate::i18n::Strings::of_repository("en");
+        for (kind, words) in [("covers", "Box art"), ("sending", "Sending your discoveries to the shared base…"), ("report", "Sending the report…"),
+                              ("file", "Downloading cbios.zip…")] {
+            app.ui.strip = Default::default();
+            app.extra_event("transfer", &Json::parse(&format!(r#"{{"kind":"{kind}","name":"cbios.zip","done":0,"total":0,"on":true}}"#)).unwrap());
+            assert_eq!(app.ui.strip.shown().map(|item| item.text.as_str()), Some(words), "{kind}");
+        }
     }
 
     #[test]
