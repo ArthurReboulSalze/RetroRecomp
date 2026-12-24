@@ -176,7 +176,7 @@ bool rrhk_bundle_key(SDL_Scancode key) {
     else if (key == SDL_SCANCODE_END) bundle.row = count - 1;
     else if (key == SDL_SCANCODE_RETURN || key == SDL_SCANCODE_KP_ENTER) {
         if (bundle.row == bundle.current) {
-            if (bundle.start_mode) { bundle.start_mode = false; rrhk.menu = 0; rrhk.parent_menu = 0; }   /* play it */
+            if (bundle.start_mode) { bundle.start_mode = false; rrhk.menu = 0; rrhk.parent_menu = 0; rrhk_start_plates_again(); }   /* play it */
             else rrhk_close_menu();
             return false;
         }

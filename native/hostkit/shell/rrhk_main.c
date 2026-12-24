@@ -645,6 +645,8 @@ void rrhk_toggle_turn_badge(void) {
         snprintf(rrhk.status, sizeof(rrhk.status), "%s", rrhk_tr("Config unavailable", "Config inaccessible"));
 }
 bool rrhk_start_help(void) { return start_help; }
+/* D70: a bundle's screen of covers at the start is a menu, which ends the opening plates: the game the player then plays shows them. */
+void rrhk_start_plates_again(void) { if (!run.test_frames && start_help) start_until = SDL_GetTicks64() + 4500; }
 void rrhk_toggle_start_help(void) {
     start_help = !start_help;
     if (!rrhk_write_ready() || !rr_ini_set(L"Interface", L"start_help", start_help ? L"1" : L"0", rrhk.ini_file))

@@ -9,7 +9,7 @@ id or a damaged menu file; the window raised once after a switch, and only for a
 The kit's shell is compiled as an export compiles it, around a fake machine, and run under SDL's dummy video and audio drivers (a
 hidden window, no sound device), the real pads hidden. Needs the C toolchain and the pinned static SDL2 of `.deps`; nothing is
 written outside DIR (default .build/hostkit-bundle-selftest), where the run leaves its captures (bundle-tiles.bmp,
-bundle-list.bmp, bundle-label.bmp, bundle-start.bmp). A few seconds.
+bundle-list.bmp, bundle-label.bmp, bundle-start.bmp, bundle-play.bmp). A few seconds.
 """
 from __future__ import annotations
 

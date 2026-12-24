@@ -23,7 +23,8 @@
  * `checks plain` plays a single executable (no menu file): no tile and no screen at the start, even with the launcher's one-time
  * variables. `checks bundle <file> <id not listed> refused` and a damaged file: no tile either. Every case takes the one-time
  * variables (RETRO_RECOMP_BUNDLE_START, RETRO_RECOMP_BUNDLE_RAISE) out of its environment once read. Captures are written in the
- * working folder (bundle-tiles.bmp, bundle-list.bmp, bundle-label.bmp, bundle-start.bmp). Original Retro-Recomp code: MIT. */
+ * working folder (bundle-tiles.bmp, bundle-list.bmp, bundle-label.bmp, bundle-start.bmp, bundle-play.bmp). Original Retro-Recomp
+ * code: MIT. */
 #define SDL_MAIN_HANDLED
 #include <SDL.h>
 #include <stdbool.h>
@@ -149,7 +150,8 @@ static void script(void) {
         case 0: CHECK(ui->menu == RRHK_MENU_BUNDLE); key(SDL_SCANCODE_RETURN); break;
         case 1: break;
         case 2: CHECK(ui->menu == 0 && !choice_written()); break;
-        case 3: case 4: break;
+        case 3: break;
+        case 4: capture_name = "bundle-play.bmp"; break;     /* the game, with the opening plates shown again */
         case 5: CHECK(frames > 0); key(SDL_SCANCODE_F2); break;
         case 6: break;
         case 7: CHECK(ui->menu == RRHK_MENU_HUB);      /* Quit, Help, Restart, Switch game */
