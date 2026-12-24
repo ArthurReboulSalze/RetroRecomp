@@ -137,11 +137,14 @@ class DiskCopyTests(unittest.TestCase):
     """check_disk_copies on a fake game: what the --disk-copies runs would do, as the player does it (a copy of the disk's size is
     read at the start; drive A's bytes are written to the copy at the end when the game wrote)."""
     EMBEDDED, WRITTEN = 111, 222
+    sets_aside = True
 
     def fake_game(self, writes: bool, keeps: bool = True):
         def run_game(game, options, report):
             copies = Path(options[options.index('--disk-copies') + 1]) if '--disk-copies' in options else None
             copy = copies / 'disk-1.dsk' if copies else None
+            if copy and copy.is_file() and copy.read_bytes() not in (b'disk', b'disc') and self.sets_aside:
+                copy.replace(copies / 'disk-1.dsk.unusable-1')      # not of the disk's size
             start = self.WRITTEN if copy and copy.is_file() and copy.read_bytes() == b'disk' else self.EMBEDDED
             disk = start
             if writes and '--script' in options:
@@ -166,6 +169,11 @@ class DiskCopyTests(unittest.TestCase):
             result = self.check()
         self.assertEqual((result['game_wrote'], result['copies_written'], result['written_data_survives_a_fresh_process']),
                          (False, [], None))
+
+    def test_a_copy_of_another_size_left_in_the_way_is_refused(self):
+        self.sets_aside = False         # as before 1.15.7: the game's next write went over it
+        with self.fake_game(writes=True), self.assertRaisesRegex(ConversionError, 'not set aside'):
+            self.check()
 
     def test_a_copy_that_does_not_come_back_is_refused(self):
         with self.fake_game(writes=True, keeps=False), self.assertRaises(ConversionError):

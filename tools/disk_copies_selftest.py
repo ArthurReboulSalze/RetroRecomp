@@ -2,10 +2,11 @@
 
     python -B tools/disk_copies_selftest.py
 
-Builds native/disk_copies_checks.c with platform_io and runs it in .build/disk-copies-selftest: a copy read back only when its
-size is the disk's; the timed write after the disks are quiet, the marked disk only, held by a frame that may not write; a failed
+Builds native/disk_copies_checks.c with platform_io and save_set_aside, and runs it in .build/disk-copies-selftest: a copy read back
+only when its size is the disk's, set aside whole when it is not; the timed write after the disks are quiet, the marked disk only, held by a frame that may not write; a failed
 write leaving the old copy whole and the disk marked, then written when tried again; the clean end of a match keeping the
-previous copy as .bak (none when there was no copy) and refusing to rewrite a copy whose .bak cannot be made; a run without a
+previous copy as .bak (none when there was no copy) and refusing to rewrite a copy whose .bak cannot be made; one leftover, under one
+name, when the .bak cannot be replaced; a run without a
 copies folder reading and writing nothing; a copy that another program holds at the start left alone for the whole run.
 """
 from __future__ import annotations
@@ -29,7 +30,7 @@ def run_checks(project: Path | None = None) -> dict:
 project(RetroDiskCopies C)
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
-add_executable(checks "{native}/disk_copies_checks.c"{posix})
+add_executable(checks "{native}/disk_copies_checks.c" "{native}/save_set_aside.c"{posix})
 target_include_directories(checks PRIVATE "{native}")
 ''', encoding='utf-8')
     cmake, generator = toolchain()

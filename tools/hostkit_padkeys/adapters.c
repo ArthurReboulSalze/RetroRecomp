@@ -106,7 +106,7 @@ static const int old_controls = Z_PAUSE, up = Z_UP;
 #include "msx_machine.h"
 STUB_STATES(msx)
 STUB_SAVES(msx)
-static unsigned msx_sram_notice(void) { return 0; }
+static unsigned msx_save_notice(void) { return 0; }
 static uint8_t joy[2];
 void msx_joystick(MsxMachine *m, int port, uint8_t bits) { (void)m; joy[port] = bits; }
 unsigned msx_audio_take(MsxMachine *m, int16_t *o, unsigned c) { (void)m; (void)o; (void)c; return 0; }
@@ -122,6 +122,7 @@ static const RrhkBootKey boot_list[2] = {{4, 0}, {40, 1}};
 static const RrhkBootKeys rr_boot_keys = {10, 2, 1, 2, boot_list};
 STUB_STATES(cpc)
 STUB_SAVES(cpc)
+static unsigned cpc_save_notice(void) { return 0; }
 #include "hostkit/adapters/rrhk_cpc.inc"
 static CpcMachine machine_state;
 static void inputs(void) { c_inputs(&machine_state); memcpy(given, machine_state.ppi.keys, CPC_KEY_ROWS); given[16] = machine_state.ppi.joystick[0]; given[17] = machine_state.ppi.joystick[1]; }

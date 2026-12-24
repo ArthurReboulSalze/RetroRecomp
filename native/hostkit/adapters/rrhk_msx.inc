@@ -311,7 +311,7 @@ const RrhkMachine *rrhk_adapter(void) {
       machine.session_save = msx_session_save; machine.session_save_put = msx_session_save_put;
       /* The host, at a clean end of the match: its files take the match's save once, each previous one kept as .bak. */
       machine.session_save_commit = msx_session_save_commit;
-      machine.save_notice = msx_sram_notice;
+      machine.save_notice = msx_save_notice;
       /* SETUP: every seat back at power-on (its guest ran a first frame on its own saves), then the match's image. */
       machine.session_begin = msx_session_begin;
       machine.session_keys = x_session_keys;

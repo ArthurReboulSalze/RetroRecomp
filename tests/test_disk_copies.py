@@ -20,7 +20,7 @@ class DiskCopiesTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             result = selftest.run_checks(Path(folder))
         self.assertEqual(result['failed'], 0, [line for line in result['lines'] if line.startswith('FAIL')])
-        self.assertGreaterEqual(result['passed'], 16)      # 19 where a file can be held (not for root on Linux)
+        self.assertGreaterEqual(result['passed'], 23)      # 27 where a file can be held (not for root on Linux)
 
     def test_nothing_machine_specific_in_the_shared_file(self):
         text = (ROOT / 'native' / 'disk_copies.inc').read_text(encoding='utf-8')
