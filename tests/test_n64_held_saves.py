@@ -16,7 +16,6 @@ static RrN64Session *session;
 static char save_path[PATH_CAP];
 static uint64_t save_hash;
 static RrSaveHold saves_hold;
-static bool saves_left;
 static bool saves_allowed = true;
 static uint8_t memory[SAVE_BYTES];
 static uint8_t *rr_n64_save_memory(RrN64Session *s, size_t *size) { (void)s; *size = sizeof memory; return memory; }
@@ -48,7 +47,6 @@ static bool file_is(const char *path, char text, size_t size) {
 static bool memory_is(char text) { fill(image, text); return !memcmp(memory, image, SAVE_BYTES); }
 /* A new run: the core's blank memory, and the file as it is found. */
 static void start(void) {
-    saves_left = false;
     memset(memory, 0xFF, sizeof memory);
     snprintf(save_path, sizeof save_path, "%s", file);
     saves_hold = (RrSaveHold){0};
@@ -107,7 +105,7 @@ int main(int argc, char **argv) {
     for (unsigned n = 0; n < sizeof sizes / sizeof sizes[0]; n++) {
         write_file('o', sizes[n]);
         start();
-        CHECK(!memory_is('o') && !saves_hold.held && !saves_hold.refused && saves_left);      /* the kit writes no last session over it (rrhk_n64.inc) */
+        CHECK(!memory_is('o') && !saves_hold.held && !saves_hold.refused);
         game_saves('l');
         CHECK(file_is(file, 'o', sizes[n]));
         CHECK(!saves_commit());

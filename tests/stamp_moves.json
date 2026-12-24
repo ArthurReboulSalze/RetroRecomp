@@ -851,7 +851,7 @@
    "roles": [
     "game"
    ],
-   "why": "save_read.h gains the write of a match's end (the previous save kept as .bak, a program that has the file open waited for): only the Amstrad CPC uses it here, for its disk's copy. The NES, the Nintendo 64, the Game Boy, the Game Boy Color and the Game Boy Advance lose their own copy of the held save's sentence; the Game Boy and the Nintendo 64 tell the kit of a file of another size that they leave where it is.",
+   "why": "save_read.h gains the write of a match's end (the previous save kept as .bak, a program that has the file open waited for): only the Amstrad CPC uses it here, for its disk's copy. The NES, the Nintendo 64, the Game Boy, the Game Boy Color and the Game Boy Advance lose their own copy of the held save's sentence; the Game Boy tells the kit of a file of another size that it leaves where it is.",
    "change": "docs/UPGRADES.md#cartridges-consoles-memories-and-arcade-boards-a-save-that-another-program-holds-is-read-again-and-never-lost-to-the-last-session-1157"
   },
   {

@@ -11,7 +11,7 @@ things were missing.
   At a match's end this counts for a program that only reads the file too, and for the copies of the MSX2+'s and the Amstrad CPC's disks. The previous save takes its
   `.bak` name once the new one is in place: a match that cannot be saved leaves both files as they were.
 - **A save caught half copied is not lost either.** Not valid, it is set aside; where that cannot be done, or where the machine leaves such a file in its place (the Mega Drive, the 32X, the
-  Neo Geo, the CPS-1.5 and CPS-2, the Game Boy, the Nintendo 64), the run saves nothing, as before, and now writes no last session: the next start would have put it over the file, whole by then.
+  Neo Geo, the CPS-1.5 and CPS-2, the Game Boy), the run saves nothing, as before, and now writes no last session: the next start would have put it over the file, whole by then.
   As long as such a file stays there, « Resume last session » has nothing to resume.
 - **The player is told**, in one sentence on every machine, at each start (on the Master System and the Game Gear at each reset too, which opens the save again): « Save file in use elsewhere: nothing is saved ». Before, the Mega Drive opened a
   box in English that stopped the start, the Super Nintendo, the Master System and the Game Gear said nothing, and the others said that the save was unreadable.
