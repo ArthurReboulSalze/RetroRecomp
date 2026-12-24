@@ -190,8 +190,8 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
                     'boxart_dir': boxart_dir, 'emit': emit}
     listed = track_list(item.identity)
     if item.identity.rebuilt:
-        emit(f'Sega Saturn: no .cue with this disc image: {len(item.identity.geometry["tracks"]) - 1} music tracks worked out from it; '
-             f'only the start of the first is sure, {len(listed["guessed"])} more starts are guessed from the silences.')
+        emit(f'Sega Saturn: no .cue with this disc image: {len(listed["guessed"]) + 1} music track(s) worked out from the silences in it; '
+             'only the start of the first is sure.')
     roots: list[int] = []
     overlays: list[dict] = []
     held: dict = {}

@@ -92,10 +92,53 @@ class LostSheetTests(unittest.TestCase):
     def test_an_image_of_data_alone_stays_as_it_was(self):
         self.assertFalse(saturn.read_input(image(self.folder, [])).identity.rebuilt)
 
+    def test_a_size_that_leaves_the_music_out_is_made_up_for_by_the_silence_of_the_pause(self):
+        path = image(self.folder, [(QUIET, 150), (SOUND, 400)], volume=DATA_SECTORS)
+        self.assertEqual([row[2] for row in self.tracks(path)], [0, 190])
+
+    def test_blank_sectors_after_the_data_are_no_music(self):
+        for blank in (1, 150, 151, 1000):
+            with self.subTest(blank):
+                path = image(self.folder, [(QUIET, blank)], name=f'blank{blank}.bin')
+                self.assertEqual([(row[0], row[3]) for row in self.tracks(path)], [(1, DATA_SECTORS + blank)])
+                self.assertFalse(saturn.read_input(path).identity.rebuilt)
+
+    def test_one_bad_sector_in_the_data_is_no_music(self):
+        with unittest.mock.patch.object(saturn_tracks, 'SHORTEST', 2):              # every sector is looked at
+            path = image(self.folder, [])
+            data = bytearray(path.read_bytes())
+            data[30 * SECTOR:31 * SECTOR] = SOUND
+            path.write_bytes(bytes(data))
+            self.assertFalse(saturn.read_input(path).identity.rebuilt)
+
+    def test_a_sheet_that_cannot_be_read_is_never_replaced_by_a_guess(self):
+        path = image(self.folder, [(QUIET, 150), (SOUND, 400)])
+        track, sheet = '\n  TRACK 01 MODE1/2352\n    INDEX 01 00:00:00\n', self.folder / 'Game.cue'
+        cases = {'the image was renamed': ('FILE "Game.bin" BINARY' + track + 'FILE "Track 2.bin" BINARY' + track, 'Game.bin is missing'),
+                 'one of its files is missing': ('FILE "lone.bin" BINARY' + track + 'FILE "Track 3.bin" BINARY' + track, 'Track 3.bin is missing'),
+                 'a type that is not read': ('FILE "lone.bin" BINARY' + track + 'FILE "2.wav" WAVE' + track, 'FILE type WAVE'),
+                 'a damaged time': ('FILE "lone.bin" BINARY\n  TRACK 01 MODE1/2352\n    INDEX 01 00:xx:00\n', 'Game.cue: ')}
+        for name, (text, reason) in cases.items():
+            with self.subTest(name):
+                sheet.write_text(text, encoding='ascii')
+                self.assertIn(reason, saturn.recognise(path))
+                with self.assertRaisesRegex(ConversionError, reason):
+                    saturn.read_input(path)
+        with self.subTest('the sheet of another game of the folder'):
+            image(self.folder, [], name='other.bin')
+            sheet.write_text('FILE "Elsewhere.bin" BINARY' + track + 'FILE "Track 2.bin" BINARY' + track, encoding='ascii')
+            self.assertTrue(saturn.read_input(path).identity.rebuilt)
+
+    def test_a_disc_of_another_region_is_told_so_and_not_searched(self):
+        path = image(self.folder, [(QUIET, 150), (SOUND, 400)], ip=header(area='E'))
+        with unittest.mock.patch.object(saturn_tracks, 'rebuild', side_effect=AssertionError('searched')):
+            self.assertIn('another region', saturn.recognise(path))
+
     def refused(self, path):
         self.assertEqual(saturn.recognise(path), f'{path.name}: {saturn_tracks.LOST}')
-        with self.assertRaisesRegex(ConversionError, 'came without its track list'):
+        with self.assertRaises(ConversionError) as raised:
             saturn.read_input(path)
+        self.assertEqual(str(raised.exception), f'{path.name}: {saturn_tracks.LOST}')
 
     def test_what_cannot_be_worked_out_is_refused_with_its_reason(self):
         data = raw_sector(0, bytes(2048))
@@ -107,6 +150,20 @@ class LostSheetTests(unittest.TestCase):
         with self.subTest('music without a silence for more than ten minutes'):
             with unittest.mock.patch.object(saturn_tracks, 'LONGEST', 1000):
                 self.refused(image(self.folder, [(QUIET, 150), (SOUND, 1001)], name='long.bin'))
+        for cut in (100, 200, 100_000):
+            with self.subTest(f'an image cut by {cut} sectors'):
+                audio = [(QUIET, 150), (SOUND, 400), (QUIET, 150), (SOUND, 500)]
+                self.refused(image(self.folder, audio, name=f'cut{cut}.bin', volume=DATA_SECTORS + 1200 + cut))
+        with self.subTest('an image cut by the length of the pause, which it holds'):
+            self.refused(image(self.folder, [(QUIET, 150), (SOUND, 400)], name='cut150.bin', volume=DATA_SECTORS + 550 + 150))
+        for volume in (0, DATA_SECTORS):
+            with self.subTest('no pause, and a size that leaves the music out', volume=volume):
+                self.refused(image(self.folder, [(SOUND, 400), (QUIET, 150), (SOUND, 500)], name=f'short{volume}.bin', volume=volume))
+        with self.subTest('music, then data to the end'):
+            self.refused(image(self.folder, [(QUIET, 150), (SOUND, 400), (QUIET, 150), (data, 10)], name='data last.bin'))
+        with self.subTest('longer than a CD'):
+            with unittest.mock.patch.object(saturn_tracks, 'MOST', 500):
+                self.refused(image(self.folder, [(QUIET, 150), (SOUND, 400)], name='large.bin'))
         with self.subTest('the first track of a disc in several files'):
             self.refused(image(self.folder, [], name='first.bin', volume=100_000))
 
@@ -144,7 +201,7 @@ class SaidTests(unittest.TestCase):
         moving = [{'liveness': {'frames': 3600, 'nonblack_frames': 3450, 'last_picture_change_frame': 3500}}]
         for rows in ([], moving):
             self.assertEqual(route_verdict.verdict({'final_checks': rows, 'disc': {'track_list': self.listed(4)}})['kind'], 'tracks_guessed')
-        self.assertIsNone(route_verdict.verdict({'disc': {'track_list': self.listed(2)}}))          # one music track: nothing guessed
+        self.assertEqual(route_verdict.verdict({'disc': {'track_list': self.listed(2)}})['kind'], 'tracks_guessed')     # « no other track » is a guess
         self.assertIsNone(route_verdict.verdict({'disc': {'track_list': self.listed(4, False)}}))
         black = [{'liveness': {'frames': 3600, 'nonblack_frames': 1}}]
         self.assertEqual(route_verdict.verdict({'final_checks': black, 'disc': {'track_list': self.listed(4)}})['kind'], 'black')

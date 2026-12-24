@@ -22,7 +22,7 @@ def recognise(path: Path):
         return None
     try:
         disc = saturn_disc.open_disc(path)
-    except saturn_tracks.LostTracks as error:
+    except (saturn_tracks.LostTracks, saturn_disc.BadSheet) as error:
         return str(error)
     except (saturn_disc.DiscError, OSError, ValueError):
         return None
@@ -73,5 +73,6 @@ def read_input(path) -> SaturnInput:
         identity = saturn_disc.describe(path)
         size = sum(file.stat().st_size for file in saturn_disc.files_of(path))
     except (saturn_disc.DiscError, OSError) as error:
-        raise ConversionError(f'{path.name}: {error}') from None
+        reason = str(error)
+        raise ConversionError(reason if reason.startswith(f'{path.name}: ') else f'{path.name}: {reason}') from None
     return SaturnInput(path, size, identity.title or path.stem, identity)

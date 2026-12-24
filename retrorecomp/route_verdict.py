@@ -64,7 +64,7 @@ def verdict(report: dict, interpreter_percent: float | None = None) -> dict | No
     if not kinds or 'moving' in kinds:
         disc = report.get('disc')                              # a disc image without its sheet (saturn_tracks): some music tracks are a guess
         listed = disc.get('track_list') if isinstance(disc, dict) else None
-        if isinstance(listed, dict) and listed.get('guessed'):
+        if isinstance(listed, dict) and 'guessed' in listed:   # an empty list is a guess too: no other track was found
             return {'kind': 'tracks_guessed', 'routes': len(routes(report)), 'interpreted_percent': None}
         return None
     share = interpreter_percent if isinstance(interpreter_percent, (int, float)) and interpreter_percent >= INTERPRETED_PERCENT else None

@@ -170,18 +170,39 @@ def is_saturn(disc: psx_disc.Disc) -> bool:
         return False
 
 
+class BadSheet(DiscError):
+    """A CUE sheet that is the image's own, or may well be, and cannot be read: its reason is given rather than a guess of the tracks."""
+
+
+def _speaks_of(sheet: Path, image: Path) -> bool:
+    """Whether a sheet that cannot be read is this image's: it names it, or it names a file that is missing while the image is the only
+    one of the folder (renamed since)."""
+    names = [Path(tokens[1].replace('\\', '/')).name for tokens in
+             map(psx_disc._cue_tokens, sheet.read_bytes()[:1 << 20].decode('utf-8', errors='replace').splitlines())
+             if len(tokens) > 1 and tokens[0].upper() == 'FILE']
+    if image.name.casefold() in (name.casefold() for name in names):
+        return True
+    alone = sum(file.suffix.lower() in ('.bin', '.img', '.iso') for file in image.parent.iterdir()) == 1
+    return alone and any(not (image.parent / name).is_file() for name in names)
+
+
 def sheet_naming(image: Path) -> Path | None:
     """The CUE sheet beside an image that names it as one of its files (one of the image's own name was found by the common reader)."""
+    damaged = None
     for sheet in sorted(image.parent.iterdir()):
         if sheet.suffix.lower() != '.cue' or not sheet.is_file():
             continue
         try:
             disc = psx_disc.read_cue(sheet)
-        except (OSError, ValueError, IndexError):          # a damaged sheet names nothing
+        except (OSError, ValueError, IndexError) as error:
+            if damaged is None and _speaks_of(sheet, image):
+                damaged = str(error) if str(error).startswith(sheet.name) else f'{sheet.name}: {error}'
             continue
         disc.close()
         if any(Path(source.path).resolve() == image.resolve() for source in disc.sources):
             return sheet
+    if damaged is not None:
+        raise BadSheet(damaged)
     return None
 
 
@@ -190,7 +211,7 @@ def open_disc(path: Path) -> psx_disc.Disc:
     if path.suffix.lower() not in EXTENSIONS:
         raise DiscError(f'{path.name}: not a disc image the Saturn reader knows')
     disc = psx_disc.open_disc(path)
-    if disc.container != 'bin' or not is_saturn(disc):
+    if disc.container != 'bin' or not is_saturn(disc) or refusal(disc) is not None:      # refused for another reason: no use searching
         return disc
     # A bare image: a sheet of the folder that names it is the disc, whatever the sheet's own name; without one its tracks are worked out.
     try:
