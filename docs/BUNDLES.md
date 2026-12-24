@@ -123,7 +123,7 @@ python RetroRecomp.py bundle "My games" "Game one" "Game two" "Game three"
 ```
 
 Games by title or by executable (docs/COMMAND_LINE.md). A game that cannot go in is left out, and the result says why
-(`bundle.REFUSALS`): no readable report, not the file its conversion checked, converted before bundles (reconvert it), a machine
+(`bundle.REFUSALS`): no readable report, not the file its conversion checked, converted before bundles (convert it again), a machine
 whose games are not ready yet, another machine, another folder, the same dump twice, or a bundle itself. With fewer than two games
 left, no bundle is made. Before the new file replaces anything, its own launcher checks it (`--bundle-check`): a bundle it would
 call damaged is never put in place. A file of the bundle's name is replaced only when it is a bundle. The icon is three of the

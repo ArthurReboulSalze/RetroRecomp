@@ -203,6 +203,8 @@ def rename(bundle: BundleFile, name: str, others=(), check: bool | None = None) 
             raise BundleRefused('bundle_write_failed', str(error)) from error
         if bundle.target == target_id() if check is None else check:
             launcher_check(staged)
+        if is_open(bundle.data):                    # started while the copy was written and checked, the long part
+            raise BundleRefused('bundle_busy', str(source))
         try:
             os.replace(staged, source if same else target)
             if same:

@@ -282,7 +282,7 @@ def write(destination: Path, launcher: Path, games: list, header: dict) -> Bundl
 
 def renamed(source, destination: Path, name: str, folder: str) -> Bundle:
     """Write at `destination` (a staged path) the bundle `source` under another name and folder: the launcher, the games and the
-    covers byte for byte, each stored file checked as it is copied, then the manifest with the two fields changed and its footer.
+    covers byte for byte, then the manifest with the two fields changed and its footer; the whole file is verified once written.
     Raises BundleError."""
     bundle = read(source)
     if bundle is None:

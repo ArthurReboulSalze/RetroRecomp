@@ -196,6 +196,15 @@ class Renaming(Bench):
         self.assertEqual(str(caught.exception), tr('bundle_busy', 'en'))
         self.assertEqual((Path(key).read_bytes(), self.names()), (before, ['Box', 'Other']))
 
+    def test_one_started_while_its_copy_was_checked_is_left_as_it_was(self):
+        key = self.make('Box')
+        before = Path(key).read_bytes()
+        with patch.object(bundle_files, 'is_open', side_effect=[False, True]), self.assertRaises(ValueError) as caught:
+            self.owner.op_bundle_rename(key, 'New')
+        self.assertEqual(str(caught.exception), tr('bundle_busy', 'en'))
+        self.assertEqual((Path(key).read_bytes(), self.names()), (before, ['Box']))
+        self.assertFalse((self.home / ('New' + SUFFIX)).exists())
+
     def test_only_its_capitals(self):
         key = self.make('Box')
         self.owner.op_bundle_rename(key, 'BOX')
