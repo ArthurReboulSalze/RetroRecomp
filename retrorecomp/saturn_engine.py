@@ -16,7 +16,8 @@ this repository. A conversion uses a staged copy:
   chip's timers counting past FFh, 26 chooses the console's area code per build (North America by default, Japan),
   27 stops the run when a device refuses a copy by the processor's own DMA controller, 28 draws the high-resolution and
   interlaced pictures (640 and 704 dots, 448 and 480 lines) and the VDP1's 8-bit dots, 29 plays a sound slot on the zero source
-  (Sega Rally); 15, 16 and 21 are out (21 waits for the bus waits);
+  (Sega Rally), 30 gives the processor's DMA controller its 16-byte units (Radiant Silvergun), 31 and 32 initialize the
+  processor's timer, DMA control and serial registers in standby, as its manual says; 15, 16 and 21 are out (21 waits for the bus waits);
   the preparation's pad pulses are the title's own `prepare.pad`, which the engine plays since 25be3b4);
 * with the adaptations below, each one checked to match exactly once: the build runs headless with our portable tools, in a build folder
   wherever the converter keeps them, and takes its revisions from us instead of from git (a staged copy is not a repository).
@@ -49,7 +50,9 @@ SERIES = (('01-word-lanes.patch', ''), ('02-sh2-dma.patch', ''), ('03-machine-st
           ('19-native-check.patch', ''), ('20-copies-in-a-row.patch', ''), ('22-linux-fibers.patch', ''),
           ('23-disc-start.patch', ''), ('24-firmware-boot.patch', ''), ('25-scsp-timers.patch', ''), ('26-console-area.patch', ''),
           ('27-dmac-device-refusal.patch', ''),
-          ('28-high-resolution.patch', ''), ('29-scsp-zero-source.patch', ''))
+          ('28-high-resolution.patch', ''), ('29-scsp-zero-source.patch', ''),
+          ('30-dmac-16-byte-units.patch', 'external/sh2-recomp-core'), ('31-standby-registers.patch', 'external/sh2-recomp-core'),
+          ('32-standby-end.patch', ''))
 # The patches that change only how a finished picture is made or shown, or the released game's native code (the preparation runs the engine's
 # other processor model): what a preparation run captures does not depend on them.
 PRESENTATION = ('12-picture-bands.patch', '14-cheaper-episodes.patch', '17-slice-at-event.patch', '18-colour-coefficients.patch',
