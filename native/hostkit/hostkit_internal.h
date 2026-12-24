@@ -695,6 +695,8 @@ void rrhk_session_axes(int port, int16_t axes[RRHK_AXES]);                      
 bool rrhk_chat_open(void);
 bool rrhk_chat_holds_word(void);               /* open, or closed with a key or button still held from then: neutral word */
 void rrhk_give_key(SDL_Scancode key);         /* a key on « Give the controller » (the host, in turns) */
+bool rrhk_bundle_offered(void);               /* a bundle's game, not in a match or a test run: « Switch game » (rrhk_bundle.inc) */
+bool rrhk_bundle_key(SDL_Scancode key);       /* a key on its list; true: another game was chosen, this one ends as Quit's Yes */
 bool rrhk_turn_badge(void);                    /* the turn badge shown ([Interface] turn_badge, the options row) */
 void rrhk_toggle_turn_badge(void);
 bool rrhk_resume_offered(void);                /* D38: this game offers « Resume last session » (rrhk_resume.inc) */

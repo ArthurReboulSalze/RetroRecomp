@@ -14,7 +14,8 @@ from pathlib import Path
 from .paths import ASSETS
 from .systems.registry import all_profiles
 
-HEADERS = ('hostkit.h', 'hostkit_internal.h', 'hostkit_session.h')
+HEADERS = ('hostkit.h', 'hostkit_internal.h', 'hostkit_session.h',
+           'hostkit_home.h')    # where a game keeps its files: beside it, or in a bundle's folder (docs/BUNDLES.md)
 SHELL = tuple(f'shell/rrhk_{name}.c' for name in
               ('audio', 'events', 'input', 'main', 'menu', 'options', 'pointer', 'ring', 'timing', 'video'))
 # Shell files rrhk_main.c includes (staged beside it, never compiled by themselves): multiplayer stays out of every machine's
@@ -32,6 +33,7 @@ SHELL_INCLUDED = ('shell/rrhk_session.inc', 'shell/rrhk_chat.inc',   # rrhk_sess
                   'shell/rrhk_rewind.inc',   # rrhk_main.c: rewind, held in play, off by default (D53, 6 December 2026)
                   'shell/rrhk_profile_switch.inc',   # rrhk_input.c: this game's own settings, switched on F2 (D36, 3 December 2026)
                   'shell/rrhk_padkeys.inc',   # rrhk_menu.c: a machine's key on a control of the pad (D48, 3 December 2026)
+                  'shell/rrhk_bundle.inc',   # rrhk_menu.c: « Switch game » of a bundle's game (docs/BUNDLES.md)
                   'shell/rrhk_refresh.inc',   # rrhk_main.c: the screen's rate in full screen (D54, 6 December 2026)
                   'shell/rrhk_shot.inc',   # rrhk_main.c: screenshots (D43, 3 December 2026)
                   'shell/rrhk_saves.inc',   # rrhk_main.c: the save menu, slots with their pictures (the first F2 tile)

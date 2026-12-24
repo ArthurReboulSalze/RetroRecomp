@@ -88,7 +88,8 @@ static bool repeat_direction(int code, bool key) {
                               : code == SDL_CONTROLLER_BUTTON_DPAD_LEFT || code == SDL_CONTROLLER_BUTTON_DPAD_RIGHT;
     if (vertical) return true;
     return sideways && !rrhk.on_title && (rrhk.menu == RRHK_MENU_GRAPHICS || rrhk.menu == RRHK_MENU_WHEEL ||
-                                          rrhk.menu == RRHK_MENU_HUB || rrhk.menu == RRHK_MENU_SAVES || rrhk.menu == RRHK_MENU_GIVE || rrhk.menu == RRHK_MENU_FIT);
+                                          rrhk.menu == RRHK_MENU_HUB || rrhk.menu == RRHK_MENU_SAVES || rrhk.menu == RRHK_MENU_GIVE || rrhk.menu == RRHK_MENU_FIT ||
+                                          rrhk.menu == RRHK_MENU_BUNDLE);
 }
 static void repeat_hold(int kind, int code, SDL_JoystickID which) {
     held.kind = kind; held.code = code; held.which = which; held.menu = rrhk.menu; held.at = repeat_clock() + REPEAT_DELAY_MS;
@@ -198,7 +199,7 @@ static int button_pressed(const SDL_Event *event, int action) {
 /* The F2 tiles, « Quit? », Give and the wheel's page: their buttons are theirs, no host-side action comes from there, at the press or later. */
 static bool tiles_open(void) {
     return rrhk.menu == RRHK_MENU_HUB || rrhk.menu == RRHK_MENU_QUIT || rrhk.menu == RRHK_MENU_GIVE || rrhk.menu == RRHK_MENU_WHEEL ||
-           rrhk.menu == RRHK_MENU_SAVES || rrhk.menu == RRHK_MENU_FIT;
+           rrhk.menu == RRHK_MENU_SAVES || rrhk.menu == RRHK_MENU_FIT || rrhk.menu == RRHK_MENU_BUNDLE;
 }
 static void host_press_step(void) {
     const RrhkMachine *m = rrhk.machine;
@@ -249,7 +250,7 @@ static bool host_action_pressed(const SDL_Event *event, SDL_Scancode key, int ho
     if (key == SDL_SCANCODE_UNKNOWN) return false;
     /* Enter binds rows on an F2 page and changes a row of the graphics page: it does not act there. */
     if ((rrhk_pages_open(rrhk.menu) || rrhk.menu == RRHK_MENU_GRAPHICS || rrhk.menu == RRHK_MENU_HUB || rrhk.menu == RRHK_MENU_QUIT ||
-         rrhk.menu == RRHK_MENU_GIVE || rrhk.menu == RRHK_MENU_SAVES || rrhk.menu == RRHK_MENU_FIT) &&
+         rrhk.menu == RRHK_MENU_GIVE || rrhk.menu == RRHK_MENU_SAVES || rrhk.menu == RRHK_MENU_FIT || rrhk.menu == RRHK_MENU_BUNDLE) &&
         (key == SDL_SCANCODE_RETURN || key == SDL_SCANCODE_KP_ENTER))
         return false;
     for (int p = 0; p < m->players(); ++p) if (rrhk.keys[p][action] == key) return true;
@@ -674,7 +675,7 @@ void rrhk_poll_events(RrhkRun *run) {
         }
         /* The F2 tiles and "Quit?" with a gamepad: the D-pad chooses, A opens or answers, B goes back. The save menu: X saves, Y deletes. */
         if ((rrhk.menu == RRHK_MENU_HUB || rrhk.menu == RRHK_MENU_QUIT || rrhk.menu == RRHK_MENU_GIVE || rrhk.menu == RRHK_MENU_SAVES ||
-             rrhk.menu == RRHK_MENU_FIT) && event.type == SDL_CONTROLLERBUTTONDOWN && key == SDL_SCANCODE_UNKNOWN) {
+             rrhk.menu == RRHK_MENU_FIT || rrhk.menu == RRHK_MENU_BUNDLE) && event.type == SDL_CONTROLLERBUTTONDOWN && key == SDL_SCANCODE_UNKNOWN) {
             int b = event.cbutton.button;
             if (b == SDL_CONTROLLER_BUTTON_B) { rrhk_close_menu(); continue; }
             key = b == SDL_CONTROLLER_BUTTON_DPAD_UP ? SDL_SCANCODE_UP : b == SDL_CONTROLLER_BUTTON_DPAD_DOWN ? SDL_SCANCODE_DOWN :
@@ -688,6 +689,7 @@ void rrhk_poll_events(RrhkRun *run) {
             if (rrhk.menu == RRHK_MENU_HUB) rrhk_hub_key(key);
             else if (rrhk.menu == RRHK_MENU_SAVES) rrhk_saves_key(key);
             else if (rrhk.menu == RRHK_MENU_GIVE) rrhk_give_key(key);
+            else if (rrhk.menu == RRHK_MENU_BUNDLE) { if (rrhk_bundle_key(key)) run->running = false; }   /* as Quit's Yes */
             else if (rrhk.menu == RRHK_MENU_FIT) { if (rrhk_fit_key(key) && !ours) settings_switch(run); }     /* held: once */
             else if (rrhk_quit_key(key)) run->running = false;
             continue;
@@ -893,6 +895,8 @@ void rrhk_poll_events(RrhkRun *run) {
             rrhk_hub_key(key);
         } else if (rrhk.menu == RRHK_MENU_GIVE) {
             rrhk_give_key(key);
+        } else if (rrhk.menu == RRHK_MENU_BUNDLE) {
+            if (rrhk_bundle_key(key)) run->running = false;   /* another game: this one ends as Quit's Yes */
         } else if (rrhk.menu == RRHK_MENU_SAVES) {
             rrhk_saves_key(key);
         } else if (rrhk.menu == RRHK_MENU_FIT) {

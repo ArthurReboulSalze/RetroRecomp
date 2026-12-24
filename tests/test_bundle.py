@@ -344,7 +344,7 @@ class AssemblyTests(unittest.TestCase):
 class ProfileTests(unittest.TestCase):
     def test_only_the_checked_machines_go_into_bundles(self):
         from retrorecomp.systems import ALL_PROFILES
-        self.assertEqual(sorted(profile.id for profile in ALL_PROFILES if profile.bundle_home), [])     # the kit commit opens two
+        self.assertEqual(sorted(profile.id for profile in ALL_PROFILES if profile.bundle_home), ['coleco', 'sg1000'])
 
     def test_the_launcher_stamp_follows_its_source(self):
         self.assertRegex(bundle.launcher_stamp(), '^[0-9a-f]{64}$')

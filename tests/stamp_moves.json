@@ -867,6 +867,73 @@
    ],
    "why": "A save held by another program at the start, or when a match ends, is tried again for two seconds (neogeo_persistence.c, cps1_persistence.c, through save_read.h); still held, the kit is told (RrhkMachine.save_notice), as for the cartridges, and of a damaged file that stays where it is.",
    "change": "docs/UPGRADES.md#cartridges-consoles-memories-and-arcade-boards-a-save-that-another-program-holds-is-read-again-and-never-lost-to-the-last-session-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "a1200",
+    "amiga",
+    "atarist",
+    "c64",
+    "cdi",
+    "coleco",
+    "cpc",
+    "cps1",
+    "cps2",
+    "gb",
+    "gba",
+    "gbc",
+    "gg",
+    "gg/functions",
+    "gx400",
+    "konami/base",
+    "konami/rungun",
+    "konami/tmnt2",
+    "konami/xmen",
+    "md",
+    "megacd",
+    "msx",
+    "msx2",
+    "msx2plus",
+    "n64",
+    "nes",
+    "ng",
+    "pce",
+    "pcecd",
+    "psx",
+    "s32x",
+    "saturn",
+    "scummvm",
+    "sg1000",
+    "sms",
+    "sms/functions",
+    "snes",
+    "sys16",
+    "sys18",
+    "sys24",
+    "sys32",
+    "x68",
+    "xboard",
+    "yboard",
+    "zxs"
+   ],
+   "roles": [
+    "host"
+   ],
+   "why": "Bundles (docs/BUNDLES.md): the kit's « Switch game » tile and its list (rrhk_bundle.inc, rrhk_menu.c, rrhk_events.c, hostkit.h, hostkit_internal.h, a tile icon in retro_menu.c and two words in runtime_catalog.inc), and where a game keeps its files (native/hostkit/hostkit_home.h, a kit header read by rrhk_input.c and game_options.h). Dormant without a bundle.",
+   "change": "docs/UPGRADES.md#bundles-several-games-of-a-small-machine-in-one-executable-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "coleco",
+    "sg1000"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "Bundles: the SG-1000's and the ColecoVision's players take the folder a bundle names for their data (prepare_data_folder through native/hostkit/hostkit_home.h), and their profiles say bundle_home.",
+   "change": "docs/UPGRADES.md#bundles-several-games-of-a-small-machine-in-one-executable-1157"
   }
  ]
 }

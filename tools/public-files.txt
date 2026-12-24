@@ -701,9 +701,11 @@ native/hostkit/adapters/rrhk_start_hint.inc
 native/hostkit/adapters/rrhk_x68k.inc
 native/hostkit/adapters/rrhk_zxs.inc
 native/hostkit/hostkit.h
+native/hostkit/hostkit_home.h
 native/hostkit/hostkit_internal.h
 native/hostkit/hostkit_session.h
 native/hostkit/shell/rrhk_audio.c
+native/hostkit/shell/rrhk_bundle.inc
 native/hostkit/shell/rrhk_chat.inc
 native/hostkit/shell/rrhk_crt_hyllian.inc
 native/hostkit/shell/rrhk_crt_shader.inc
@@ -2316,6 +2318,7 @@ tests/test_held_saves.py
 tests/test_hostkit.py
 tests/test_hostkit_ab.py
 tests/test_hostkit_adapters.py
+tests/test_hostkit_bundle.py
 tests/test_hostkit_capabilities.py
 tests/test_hostkit_f1.py
 tests/test_hostkit_fast.py
@@ -2854,6 +2857,8 @@ tools/gx400_chips_selftest.py
 tools/host_selftest.py
 tools/hostkit_ab.py
 tools/hostkit_ab/hooks.c
+tools/hostkit_bundle/checks.c
+tools/hostkit_bundle_selftest.py
 tools/hostkit_capabilities/checks.c
 tools/hostkit_capabilities_selftest.py
 tools/hostkit_f1/page.c

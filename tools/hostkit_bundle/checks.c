@@ -1,0 +1,254 @@
+/* « Switch game » of a bundle's game (native/hostkit/shell/rrhk_bundle.inc, docs/BUNDLES.md) through the host kit's real loop,
+ * with no game (tools/hostkit_bundle_selftest.py).
+ *
+ * The kit's shell is compiled as an export compiles it, around a small fake machine, under SDL's dummy video and audio drivers
+ * (a hidden window, no sound device). `checks bundle <menu file> <running id>` plays a game of a bundle: the launcher's two
+ * variables name the menu file and the running game (the second of three). It checks that
+ *   - the F2 tiles have « Switch game » just before Restart and Quit, and it opens the bundle's list on the running game;
+ *   - Esc on the list and Enter on the running game come back to the tiles and write no choice;
+ *   - Down then Enter writes the third game's id to "<menu file>.choice" and ends the game as Quit's Yes does (the loop stops,
+ *     the machine is not reset);
+ *   - the words follow the game language (five languages, the runtime catalogue);
+ *   - with RETRO_RECOMP_HOME the kit's settings file is in that folder's datas (the single game's own).
+ * `checks home <folder>` checks where a game keeps its files (native/hostkit/hostkit_home.h): the folder named when it is an
+ * absolute path to an existing folder, its own folder otherwise and always in a hidden-window test run.
+ * `checks plain` plays a single executable (no variable): no tile. `checks bundle <file> <id not listed>` and a damaged file: no
+ * tile either. Two captures are written in the working folder (bundle-tiles.bmp, bundle-list.bmp). Original Retro-Recomp code: MIT. */
+#define SDL_MAIN_HANDLED
+#include <SDL.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <wchar.h>
+#include "platform_io.h"
+#include "retro_menu.h"
+#include "hostkit/hostkit_internal.h"
+#include "hostkit/hostkit_home.h"
+
+static int failures, checks, step;
+#define CHECK(condition) do { ++checks; if (!(condition)) { fprintf(stderr, "FAIL %s:%d (step %d): %s\n", __FILE__, __LINE__, step, #condition); ++failures; } } while (0)
+
+int rr_feedback_toggle(void) { return 0; }
+const char *rr_feedback_label(void) { return "F12 Record fallback hints: OFF"; }
+int rr_feedback_pending(void) { return 0; }
+void rr_feedback_finish(void) {}
+#ifndef _WIN32
+const void *rr_resource(unsigned id, size_t *size) { (void)id; *size = 0; return NULL; }
+#endif
+
+enum { A_UP, A_DOWN, A_LEFT, A_RIGHT, A_FIRE, ACTIONS };
+#define NO_PAD ((SDL_GameControllerButton)SDL_CONTROLLER_BUTTON_INVALID)
+#define NO_KEY SDL_SCANCODE_UNKNOWN
+#define ROW(name, ini, bit, group, k1, b1) {name, ini, bit, group, 0, {k1, NO_KEY}, {b1, b1}}
+static const RrhkAction actions[ACTIONS] = {
+    ROW("Up", L"Up", 1, RRHK_DIR, SDL_SCANCODE_UP, SDL_CONTROLLER_BUTTON_DPAD_UP),
+    ROW("Down", L"Down", 2, RRHK_DIR, SDL_SCANCODE_DOWN, SDL_CONTROLLER_BUTTON_DPAD_DOWN),
+    ROW("Left", L"Left", 4, RRHK_DIR, SDL_SCANCODE_LEFT, SDL_CONTROLLER_BUTTON_DPAD_LEFT),
+    ROW("Right", L"Right", 8, RRHK_DIR, SDL_SCANCODE_RIGHT, SDL_CONTROLLER_BUTTON_DPAD_RIGHT),
+    ROW("Button A", L"Fire1", 16, RRHK_FACE, SDL_SCANCODE_D, SDL_CONTROLLER_BUTTON_A)};
+
+#define PIC_W 256
+#define PIC_H 192
+static uint32_t picture[PIC_W * PIC_H];
+static bool stop, bundled;
+static int resets;
+static char choice_path[4096], third_id[65];
+static const char *capture_name;
+
+static int players(void) { return 1; }
+static void reset(void) { ++resets; }
+static void pause_machine(bool paused) { (void)paused; }
+static size_t audio(int16_t *pcm, size_t capacity) { (void)pcm; (void)capacity; return 0; }
+static uint64_t zero(void) { return 0; }
+static int width(void) { return PIC_W; }
+static int height(void) { return PIC_H; }
+static const uint32_t *pixels(void) { return picture; }
+static bool run_frame(uint16_t p1, uint16_t p2) { (void)p1; (void)p2; return !stop; }
+
+static void capture(SDL_Renderer *renderer, const char *name) {
+    int w = 0, h = 0;
+    SDL_GetRendererOutputSize(renderer, &w, &h);
+    SDL_Surface *surface = SDL_CreateRGBSurfaceWithFormat(0, w, h, 32, SDL_PIXELFORMAT_ARGB8888);
+    CHECK(surface != NULL);
+    if (!surface) return;
+    CHECK(SDL_RenderReadPixels(renderer, NULL, SDL_PIXELFORMAT_ARGB8888, surface->pixels, surface->pitch) == 0);
+    CHECK(SDL_SaveBMP(surface, name) == 0);
+    SDL_FreeSurface(surface);
+}
+static void before_present(SDL_Renderer *renderer) { if (capture_name) { capture(renderer, capture_name); capture_name = NULL; } }
+
+static void key(SDL_Scancode code) {
+    SDL_Event event;
+    memset(&event, 0, sizeof event);
+    event.type = SDL_KEYDOWN; event.key.state = SDL_PRESSED;
+    event.key.keysym.scancode = code; event.key.keysym.sym = SDL_GetKeyFromScancode(code);
+    SDL_PushEvent(&event);
+    event.type = SDL_KEYUP; event.key.state = SDL_RELEASED;
+    SDL_PushEvent(&event);
+}
+/* A menu pauses the machine: the script closes them before it stops the run (run_frame is not called while one is open). */
+static void close_menus(void) { for (int i = 0; i < 6 && rrhk_ui()->menu; ++i) rrhk_close_menu(); }
+static bool choice_written(void) { FILE *f = fopen(choice_path, "rb"); if (f) fclose(f); return f != NULL; }
+
+/* One step per loop iteration (frame_start runs before the events of that iteration). */
+static void script(void) {
+    RrhkUi *ui = rrhk_ui();
+    if (!bundled) {          /* a single executable, or a file the kit refuses: the tiles have no « Switch game » */
+        switch (step++) {
+        case 0: CHECK(!rrhk_bundle_offered()); key(SDL_SCANCODE_F2); break;
+        case 1: break;
+        case 2: CHECK(ui->menu == RRHK_MENU_HUB); key(SDL_SCANCODE_LEFT); break;     /* the last tile: Quit */
+        case 3: key(SDL_SCANCODE_LEFT); key(SDL_SCANCODE_LEFT); break;               /* Help, Restart */
+        case 4: key(SDL_SCANCODE_LEFT); break;                                       /* before Restart: not the switch */
+        case 5: key(SDL_SCANCODE_RETURN); break;
+        case 6: break;
+        case 7: CHECK(ui->menu != RRHK_MENU_BUNDLE); close_menus(); stop = true; break;   /* the machine runs again: it stops */
+        default: break;
+        }
+        return;
+    }
+    switch (step++) {
+    case 0: {
+        CHECK(rrhk_bundle_offered());
+        /* the kit's settings live in the folder the launcher named (RETRO_RECOMP_HOME): the single game's own (review S2) */
+        const char *home = getenv("RETRO_RECOMP_HOME");
+        static wchar_t want[32768];
+        CHECK(home && rr_from_utf8(home, want, 32768));
+        CHECK(rrhk_base_file() && !wcsncmp(rrhk_base_file(), want, wcslen(want)));
+        key(SDL_SCANCODE_F2);
+        break;
+    }
+    case 1: break;
+    case 2: CHECK(ui->menu == RRHK_MENU_HUB); key(SDL_SCANCODE_LEFT); break;         /* Quit, the last tile */
+    case 3: key(SDL_SCANCODE_LEFT); key(SDL_SCANCODE_LEFT); break;                   /* Help, Restart */
+    case 4: key(SDL_SCANCODE_LEFT); break;                                           /* Switch game, just before Restart */
+    case 5: capture_name = "bundle-tiles.bmp"; break;
+    case 6: key(SDL_SCANCODE_RETURN); break;
+    case 7: break;
+    case 8: CHECK(ui->menu == RRHK_MENU_BUNDLE); capture_name = "bundle-list.bmp"; break;
+    case 9: key(SDL_SCANCODE_ESCAPE); break;                                         /* Esc: back to the tiles */
+    case 10: break;
+    case 11: CHECK(ui->menu == RRHK_MENU_HUB && !choice_written()); key(SDL_SCANCODE_RETURN); break;   /* the same tile again */
+    case 12: break;
+    case 13: CHECK(ui->menu == RRHK_MENU_BUNDLE); key(SDL_SCANCODE_RETURN); break;   /* Enter on the running game */
+    case 14: break;
+    case 15: CHECK(ui->menu == RRHK_MENU_HUB && !choice_written()); key(SDL_SCANCODE_RETURN); break;
+    case 16: break;
+    case 17: CHECK(ui->menu == RRHK_MENU_BUNDLE);                                   /* Up wraps to the last, Down back to the first */
+             key(SDL_SCANCODE_UP); key(SDL_SCANCODE_UP); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_DOWN); break;
+    case 18: break;
+    case 19: CHECK(ui->menu == RRHK_MENU_BUNDLE); key(SDL_SCANCODE_DOWN); break;     /* the running game is the second: the third */
+    case 20: break;
+    case 21: {
+        const int english = rr_language_get();
+        rr_language_set(rr_language_from_code("fr")); CHECK(!strcmp(rr_tr("Switch game"), "Changer de jeu"));
+        rr_language_set(rr_language_from_code("de")); CHECK(!strcmp(rr_tr("Switch game"), "Spiel wechseln"));
+        rr_language_set(rr_language_from_code("it")); CHECK(!strcmp(rr_tr("Switch game"), "Cambia gioco"));
+        rr_language_set(rr_language_from_code("es")); CHECK(!strcmp(rr_tr("Switch game"), "Cambiar de juego"));
+        rr_language_set(english);
+        key(SDL_SCANCODE_RETURN);                                                    /* the loop stops in this iteration */
+        break;
+    }
+    case 22: case 23: case 24: case 25: CHECK(!"the game should have ended"); close_menus(); stop = true; break;
+    default: break;
+    }
+}
+static void frame_start(void *window, void *renderer) { (void)window; (void)renderer; script(); }
+
+static RrhkMachine machine = {
+    .ini_section = L"TestBundle", .console_name = "Test bundle", .table_players = 1, .players = players,
+    .actions = actions, .action_count = ACTIONS, .up = A_UP, .down = A_DOWN, .left = A_LEFT, .right = A_RIGHT, .start = A_FIRE,
+    .max_width = PIC_W, .max_height = PIC_H, .frame_seconds = 1.0 / 60.0,
+    .reset = reset, .run_frame = run_frame, .pause = pause_machine, .pixels = pixels,
+    .visible_width = width, .visible_height = height, .raster_height = height, .display_width = width,
+    .audio = audio, .interpreted = zero, .audio_interpreted = zero,
+    .frame_start = frame_start, .before_present = before_present, .native_caption = RRHK_CORE_CAPTION};
+const RrhkMachine *rrhk_adapter(void) { return &machine; }
+
+/* ---- `checks home <folder>`: where a game keeps its files (native/hostkit/hostkit_home.h; bundle review S2) ---- */
+static void put(const char *name, const char *value) {
+#ifdef _WIN32
+    _putenv_s(name, value ? value : "");
+#else
+    if (value) setenv(name, value, 1); else unsetenv(name);
+#endif
+}
+static bool home_is(const wchar_t *want) {
+    static wchar_t got[32768];
+    return rr_home_directory(got, 32768) && !wcscmp(got, want);
+}
+static int home_checks(const char *folder) {
+    static wchar_t exe[32768], wide[32768];
+    char text[4200], base[4200];
+    CHECK(rr_executable_directory(exe, 32768));
+    CHECK(rr_from_utf8(folder, wide, 32768));
+    put("RETRORECOMP_HOST_TEST_FRAMES", NULL);
+    put("RETRO_RECOMP_HOME", NULL);
+    CHECK(home_is(exe));                                            /* no variable: the executable's folder, as always */
+    put("RETRO_RECOMP_HOME", folder);
+    CHECK(home_is(wide));                                           /* the bundle's folder */
+    snprintf(text, sizeof text, "%s%s%s", folder, RR_SLASH, RR_SLASH);
+    put("RETRO_RECOMP_HOME", text);
+    CHECK(home_is(wide));                                           /* its separators at the end are dropped */
+    put("RETRO_RECOMP_HOME", "datas");
+    CHECK(home_is(exe));                                            /* a relative path is ignored */
+    snprintf(text, sizeof text, "%s%smissing", folder, RR_SLASH);
+    put("RETRO_RECOMP_HOME", text);
+    CHECK(home_is(exe));                                            /* a folder that does not exist is ignored */
+    put("RETRO_RECOMP_HOME", folder);
+    put("RETRORECOMP_HOST_TEST_FRAMES", "5");
+    CHECK(home_is(exe));                                            /* a test run never reads a player's datas */
+    put("RETRORECOMP_HOST_TEST_FRAMES", NULL);
+    snprintf(text, sizeof text, "%s%s", folder, RR_SLASH);
+    CHECK(rr_home_base_utf8(base, sizeof base) && !strcmp(base, text));   /* the players' UTF-8 form ends with a separator */
+#ifdef _WIN32
+    put("RETRO_RECOMP_HOME", "C:\\");
+    CHECK(home_is(L"C:\\"));                                        /* a drive's root keeps its separator */
+#else
+    put("RETRO_RECOMP_HOME", "/");
+    CHECK(home_is(L"/"));
+#endif
+    put("RETRO_RECOMP_HOME", NULL);
+    if (failures) { fprintf(stderr, "%d of %d checks failed\n", failures, checks); return 1; }
+    printf("PASS: %d checks\n", checks);
+    return 0;
+}
+
+int main(int argc, char **argv) {
+    SDL_SetMainReady();
+    if (argc >= 3 && !strcmp(argv[1], "home")) return home_checks(argv[2]);
+    bundled = argc >= 2 && !strcmp(argv[1], "bundle");
+    const bool expect_tile = bundled && argc >= 5 && !strcmp(argv[4], "offered");
+    if (bundled) {
+        if (argc < 5) return 2;
+        snprintf(choice_path, sizeof choice_path, "%s.choice", argv[2]);
+        remove(choice_path);
+        snprintf(third_id, sizeof third_id, "%s", argc >= 6 ? argv[5] : "");
+#ifdef _WIN32
+        _putenv_s("RETRO_RECOMP_BUNDLE", argv[2]); _putenv_s("RETRO_RECOMP_BUNDLE_GAME", argv[3]);
+#else
+        setenv("RETRO_RECOMP_BUNDLE", argv[2], 1); setenv("RETRO_RECOMP_BUNDLE_GAME", argv[3], 1);
+#endif
+        bundled = expect_tile;          /* a refused file or id plays the plain script: no tile */
+    }
+    for (int i = 0; i < PIC_W * PIC_H; ++i) picture[i] = 0xff203040u;
+    CHECK(rrhk_main(&machine, "Bundle", 2) == 0);
+    if (expect_tile) {
+        CHECK(step == 22);              /* the loop ended at the choice, not by the script's stop */
+        char text[128] = "";
+        FILE *f = fopen(choice_path, "rb");
+        CHECK(f != NULL);
+        if (f) { size_t n = fread(text, 1, sizeof text - 1, f); text[n] = 0; fclose(f); }
+        CHECK(!strncmp(text, third_id, 64) && text[64] == '\n');
+        CHECK(resets == 0);
+    } else {
+        CHECK(step >= 8);
+        CHECK(!choice_written());
+    }
+    SDL_Quit();
+    if (failures) { fprintf(stderr, "%d of %d checks failed\n", failures, checks); return 1; }
+    printf("PASS: %d checks\n", checks);
+    return 0;
+}

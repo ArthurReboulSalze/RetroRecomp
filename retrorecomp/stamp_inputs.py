@@ -442,7 +442,7 @@ HOST_NATIVE = frozenset((
     'neogeo_ui_test.c',
     # The host kit (docs/HOST_KIT.md): the shell shared by every console, and the adapter of each. Every file
     # below native/hostkit is host-side.
-    'hostkit/hostkit.h', 'hostkit/hostkit_internal.h', 'hostkit/hostkit_session.h',
+    'hostkit/hostkit.h', 'hostkit/hostkit_internal.h', 'hostkit/hostkit_session.h', 'hostkit/hostkit_home.h',
     # How the C compiler is called on Linux, whatever is built (toolchain.cmake_arguments).
     'cmake/build_common.cmake',
     'hostkit/shell/rrhk_audio.c', 'hostkit/shell/rrhk_events.c', 'hostkit/shell/rrhk_input.c',
@@ -450,7 +450,7 @@ HOST_NATIVE = frozenset((
     'hostkit/shell/rrhk_pointer.c', 'hostkit/shell/rrhk_ring.c', 'hostkit/shell/rrhk_session.inc', 'hostkit/shell/rrhk_chat.inc',
     'hostkit/shell/rrhk_crt_shader.inc', 'hostkit/shell/rrhk_crts.inc', 'hostkit/shell/rrhk_lcd_sameboy.inc', 'hostkit/shell/rrhk_lcd_gbc.inc', 'hostkit/shell/rrhk_crt_hyllian.inc',
     'hostkit/shell/rrhk_mice.inc', 'hostkit/shell/rrhk_motion.inc',
-    'hostkit/shell/rrhk_resume.inc', 'hostkit/shell/rrhk_icon.inc', 'hostkit/shell/rrhk_script.inc', 'hostkit/shell/rrhk_wheel.inc', 'hostkit/shell/rrhk_light.inc', 'hostkit/shell/rrhk_flash.inc', 'hostkit/shell/rrhk_fit.inc', 'hostkit/shell/rrhk_help.inc', 'hostkit/shell/rrhk_padkeys.inc', 'hostkit/shell/rrhk_profile_switch.inc', 'hostkit/shell/rrhk_refresh.inc', 'hostkit/shell/rrhk_rewind.inc', 'hostkit/shell/rrhk_shot.inc', 'hostkit/shell/rrhk_saves.inc', 'hostkit/shell/rrhk_pack.inc',
+    'hostkit/shell/rrhk_resume.inc', 'hostkit/shell/rrhk_icon.inc', 'hostkit/shell/rrhk_script.inc', 'hostkit/shell/rrhk_wheel.inc', 'hostkit/shell/rrhk_light.inc', 'hostkit/shell/rrhk_flash.inc', 'hostkit/shell/rrhk_fit.inc', 'hostkit/shell/rrhk_help.inc', 'hostkit/shell/rrhk_padkeys.inc', 'hostkit/shell/rrhk_profile_switch.inc', 'hostkit/shell/rrhk_refresh.inc', 'hostkit/shell/rrhk_rewind.inc', 'hostkit/shell/rrhk_shot.inc', 'hostkit/shell/rrhk_saves.inc', 'hostkit/shell/rrhk_pack.inc', 'hostkit/shell/rrhk_bundle.inc',
     'hostkit/shell/rrhk_timing.c',
     'hostkit/shell/rrhk_video.c',
     # (the adapters of the machines on the kit are added from their profiles below)
@@ -588,6 +588,7 @@ SHARED_INPUTS = {
         'native/hostkit/hostkit.h',
         'native/hostkit/hostkit_internal.h',
         'native/hostkit/hostkit_session.h',
+        'native/hostkit/hostkit_home.h',
         'native/hostkit/shell/rrhk_audio.c',
         'native/hostkit/shell/rrhk_input.c',
         'native/hostkit/shell/rrhk_ring.c',
@@ -602,6 +603,7 @@ SHARED_INPUTS = {
         'native/hostkit/shell/rrhk_refresh.inc',
         'native/hostkit/shell/rrhk_rewind.inc',
         'native/hostkit/shell/rrhk_shot.inc',
+        'native/hostkit/shell/rrhk_bundle.inc',
         'native/hostkit/shell/rrhk_fit.inc',
         'native/hostkit/shell/rrhk_help.inc',
         'native/hostkit/shell/rrhk_saves.inc',
