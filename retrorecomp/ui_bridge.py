@@ -626,7 +626,7 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
         systems = [{'id': profile.id, 'label': shown(profile), 'name': profile.name, 'tip': machine_tip(profile, self.language),
                     'video_modes': list(profile.video_modes),
                     'fallback_display': getattr(profile, 'fallback_display', 'cycles'),
-                    'session': session_capable(profile.id), 'memory': memory_layout(profile),
+                    'session': session_capable(profile.id), 'bundles': bool(profile.bundle_home), 'memory': memory_layout(profile),
                     'handheld': list(handheld(profile.id)), 'family': family(profile),
                     'maker': maker(profile)}
                    for profile in alphabetical(PROFILES, shown)]

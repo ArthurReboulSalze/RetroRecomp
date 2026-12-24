@@ -230,7 +230,7 @@ fn preview() {
     for (id, label, name) in [("sms", "Master System", "Sega Master System"), ("nes", "NES", "Nintendo Entertainment System")] {
         ui.system_order.push(id.into());
         ui.systems.insert(id.into(), System { id: id.into(), label: label.into(), name: name.into(),
-                                              video_modes: vec!["pal".into(), "ntsc".into()], fallback_display: "cycles".into(), session: true, memory: Some(crate::memory::Layout { folder: "/library".into(), glob: "*/compilation.json".into(), grandfolder: false, companion: None }),
+                                              video_modes: vec!["pal".into(), "ntsc".into()], fallback_display: "cycles".into(), bundles: false, session: true, memory: Some(crate::memory::Layout { folder: "/library".into(), glob: "*/compilation.json".into(), grandfolder: false, companion: None }),
                                               handheld: (false, false), family: "home".into(), maker: if id == "sms" { "Sega" } else { "Nintendo" }.into(), tip: String::new() });
     }
     ui.queue.rows = vec![
@@ -945,7 +945,7 @@ fn games(ui: &mut Ui, root: &std::path::Path) {
         key: format!("/export/{index}"), executable: format!("/home/player/Export/{system}/{title}/{title}"), system: system.into(),
         identity: format!("{index:064}"), title: title.into(), real_title: title.into(), renamed: false, tag: String::new(), level: level.into(), version: "1.14.2".into(),
         compatible: if index == 2 { "1.15.0".into() } else { String::new() }, hints, status: status.into(), favorite,
-        gun: false, reportless: index == 3, rebuilt: false, missing_hardware: Vec::new(), no_session: false, target: "Linux".into(), modified: index as i64, base_key: Some(format!("{system}:{index}")),
+        gun: false, reportless: index == 3, rebuilt: false, missing_hardware: Vec::new(), no_session: false, target: "Linux".into(), modified: index as i64, base_key: Some(format!("{system}:{index}")), bundle: Vec::new(),
     }).collect();
     ui.games.loaded = true;
     ui.games.selected.insert("/export/0".into());
@@ -1383,7 +1383,7 @@ fn window_ui(language: &str) -> Ui {
     for (id, label) in [("sms", "Master System"), ("nes", "NES")] {
         ui.system_order.push(id.into());
         ui.systems.insert(id.into(), System { id: id.into(), label: label.into(), name: label.into(), video_modes: vec!["pal".into(), "ntsc".into()],
-                                              fallback_display: String::new(), session: true, memory: None, handheld: (false, false),
+                                              fallback_display: String::new(), bundles: false, session: true, memory: None, handheld: (false, false),
                                               family: "home".into(), maker: String::new(), tip: String::new() });
     }
     games(&mut ui, &PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(".."));

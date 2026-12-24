@@ -141,6 +141,8 @@ INTERFACE_MODULES = frozenset(('__init__', 'i18n', 'interface_strings',
                                # Bundles (« Coffret », docs/BUNDLES.md): the file format and its assembly from games already published and
                                # proved; a bundle stores each game's executable byte for byte and moves no stamp of any game.
                                'bundle', 'bundle_format',
+                               # The bundles already made, in the window: found, renamed, deleted, and the bridge requests of their menus.
+                               'bundle_files', 'ui_bridge_bundles',
                                # A PlayStation game whose discs were once converted one per exe: its new card made from theirs
                                # at its first delivery (never over a card; the old ones only read). A save, never a game.
                                'psx_cards',

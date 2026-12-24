@@ -7,8 +7,8 @@ The plan and the decisions are Arthur's (6 December 2026, way C of the plan U16;
 machines).
 
 Status: in development, in no release yet. SG-1000, ColecoVision and Commodore 64 first; the ZX Spectrum next. A machine
-joins once every file its games keep per game was checked (`bundle_home`, below). Making a bundle is a command of the command line
-for now; the window's entry and the bundle's row in Compiled Games come later.
+joins once every file its games keep per game was checked (`bundle_home`, below). A bundle is made from the window or the command
+line; the front-end does not show bundles yet.
 
 ## What a bundle is
 
@@ -113,6 +113,11 @@ caller that must tell them apart reads the launcher's error line).
 
 ## Making one
 
+In the window, Play's list: choose the games, right click, « Make a bundle… ». The entry is greyed with its reason where a bundle is
+not possible (a machine that has none yet, games of two machines, fewer than two games); which machines have them is the profile's
+`bundle_home`, never a list in the window. The card gives a free name, the icon as it will be, the games in their order (the first
+is in front and opens first) and those left out with their reason, before anything is made. From the command line:
+
 ```
 python RetroRecomp.py bundle "My games" "Game one" "Game two" "Game three"
 ```
@@ -124,6 +129,24 @@ left, no bundle is made. Before the new file replaces anything, its own launcher
 call damaged is never put in place. A file of the bundle's name is replaced only when it is a bundle. The icon is three of the
 games' icons stacked (any trouble with it keeps the launcher's own icon and is said); it cannot be changed afterwards yet. A game
 without a cover goes in all the same, and the result names it.
+
+## In the window
+
+`retrorecomp/bundle_files.py` finds the bundles (beside the listed games and in the folders the games go to, only where a
+`datas/bundles` exists; a file is read again only when its size or date changed), `ui_bridge_bundles.py` answers the window, and
+`gui/src/bundle.rs` and `bundle_app.rs` are its cards. A bundle is a row of the list with its own mark and « Bundle · 3 games »: it is not
+counted as a game, has no star, level or hints, and is found by its games' names too. Its menu:
+
+- **Play.** Settings and saves are those of the single games; one bundle or game at a time, like any game.
+- **Rename.** The file takes the name too: the bundle is written again beside the old one with the new name in its manifest, checked
+  by its launcher, put in place, and its folder follows. Refused while it is open, or where the name is used.
+- **Delete.** The file and its folder in `datas/bundles` go to the Recycle Bin; the single games and their saves stay. Deleting a
+  single game with its saves says which bundles use them.
+
+Nothing else replaces or removes a bundle: reconverting, scanning again and deleting games leave it alone. Made again under the same
+name, it is replaced, and the card says so first.
+
+## Its folder
 
 `datas/bundles/<folder>/` holds `bundle.json` (the manifest and the games left out), the games' reports and, once played, the
 stored games, `covers/`, `menu.txt`, `last.txt` and `launcher.lock`.
@@ -145,6 +168,9 @@ of the machines that joined records them.
 - `tests/test_bundle.py`: the format and its covers, its refusals, the assembly from published games (proofs, refusals by
   reason, writer errors, the launcher's check before the replace, the covers and the games without one), the icon, the profiles,
   a bundle never taken for a game.
+- `tests/test_bridge_bundles.py`: the window's requests (found, planned, made, replaced, renamed, deleted, played), with a stand-in
+  launcher; `gui/src/bundle_tests.rs` (`cargo test bundle`): the menu, the cards and the list, in every language and at the
+  smallest and upright sizes, and the same scenes as pictures.
 - `tools/bundle_selftest.py`: the launcher with three authored programs as its games (start, last game, switch, exit code,
   arguments, the covers written and written again, the screen asked for a start the player made only, the window raised after a
   switch only, a file name beyond ASCII, copy written again, one launcher at a time, a game that starts itself again, damaged

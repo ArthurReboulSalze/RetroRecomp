@@ -231,7 +231,7 @@ class Bundle(Fixture):
         result = answer['result']
         self.assertEqual(result['games'], ['Alex Kidd'])
         self.assertEqual(result['refused'][0]['reason'], 'bundle_refused_old')
-        self.assertEqual(result['refused'][0]['words'], 'converted before bundles: convert it again')
+        self.assertEqual(result['refused'][0]['words'], 'converted before bundles, convert it again')
         self.assertEqual(result['warnings'], ['icon: kept'])
 
     def test_a_refused_bundle_has_the_refused_code_and_its_reason(self):

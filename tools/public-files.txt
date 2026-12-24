@@ -305,6 +305,9 @@ gui/src/band_motion.rs
 gui/src/bars.rs
 gui/src/board.rs
 gui/src/bridge.rs
+gui/src/bundle.rs
+gui/src/bundle_app.rs
+gui/src/bundle_tests.rs
 gui/src/columns.rs
 gui/src/copies.rs
 gui/src/cover_cache.rs
@@ -1448,6 +1451,7 @@ retrorecomp/box_art_cache.py
 retrorecomp/branding.py
 retrorecomp/build_cleanup.py
 retrorecomp/bundle.py
+retrorecomp/bundle_files.py
 retrorecomp/bundle_format.py
 retrorecomp/c64_build.py
 retrorecomp/c64_conversion.py
@@ -2001,6 +2005,7 @@ retrorecomp/tls_roots.py
 retrorecomp/toolchain.py
 retrorecomp/transfers.py
 retrorecomp/ui_bridge.py
+retrorecomp/ui_bridge_bundles.py
 retrorecomp/ui_bridge_copies.py
 retrorecomp/ui_bridge_earlier.py
 retrorecomp/ui_bridge_extras.py
@@ -2139,6 +2144,7 @@ tests/test_batch_start_fast.py
 tests/test_big_library.py
 tests/test_bios_tree.py
 tests/test_board_places.py
+tests/test_bridge_bundles.py
 tests/test_bridge_games.py
 tests/test_bridge_line.py
 tests/test_bridge_multiplayer.py

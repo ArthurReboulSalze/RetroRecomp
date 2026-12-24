@@ -280,6 +280,31 @@ def write(destination: Path, launcher: Path, games: list, header: dict) -> Bundl
     return Bundle(manifest, stored, offset, offset + len(text) + FOOTER.size)
 
 
+def renamed(source, destination: Path, name: str, folder: str) -> Bundle:
+    """Write at `destination` (a staged path) the bundle `source` under another name and folder: the launcher, the games and the
+    covers byte for byte, each stored file checked as it is copied, then the manifest with the two fields changed and its footer.
+    Raises BundleError."""
+    bundle = read(source)
+    if bundle is None:
+        raise BundleError('not a bundle, or a damaged one')
+    manifest = {**bundle.manifest, 'name': name, 'folder': folder}
+    games = check_manifest(manifest, prefix=manifest['launcher']['bytes'], end=bundle.manifest_offset)
+    text = manifest_bytes(manifest)
+    with open(source, 'rb') as stream, open(destination, 'wb') as out:
+        left = bundle.manifest_offset
+        while left:
+            chunk = stream.read(min(left, 1 << 20))
+            if not chunk:
+                raise BundleError('a bundle that ends too early')
+            out.write(chunk)
+            left -= len(chunk)
+        out.write(text)
+        out.write(footer(text, bundle.manifest_offset, len(games)))
+        out.flush()
+        os.fsync(out.fileno())
+    return verify(destination)
+
+
 def read(path) -> Bundle | None:
     """The bundle `path` holds (its manifest checked against the footer's digest and its places against the file), or None:
     not a bundle, a damaged one, another version. Reads the footer and the manifest only; never raises."""

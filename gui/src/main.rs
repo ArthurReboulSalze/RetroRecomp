@@ -10,6 +10,10 @@ mod band_motion;
 mod bars;
 mod board;
 mod bridge;
+mod bundle;
+mod bundle_app;
+#[cfg(test)]
+mod bundle_tests;
 mod columns;
 mod copies;
 mod covers;

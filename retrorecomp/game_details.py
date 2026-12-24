@@ -356,27 +356,44 @@ def pe_icon(path):
                 n = u16(p+12)+u16(p+14)
                 if n>2048:raise ValueError('Too many PE resources')
                 return [(u32(p+16+i*8),u32(p+20+i*8)) for i in range(n)]
-            icons = []
-            for kind, directory in entries(0):
-                if kind != 3 or not directory&0x80000000:continue
-                for _, languages in entries(directory&0x7fffffff):
-                    if not languages&0x80000000:continue
-                    for _, leaf in entries(languages&0x7fffffff):
-                        if leaf&0x80000000:continue
-                        position = root+leaf
-                        length = u32(position+4)
-                        if length>8*1024*1024:continue
-                        start = offset(u32(position))
-                        payload = bytes(data[start:start+length])
-                        if len(payload)!=length:continue
-                        if payload.startswith(b'\x89PNG\r\n\x1a\n'):
-                            with Image.open(BytesIO(payload)) as image:
-                                icons.append((image.width*image.height,payload))
-                        elif length >= 40:
-                            width,height = struct.unpack_from('<ii',payload,4)
-                            if 0<width<=256 and 0<height<=512:
-                                header=struct.pack('<HHH',0,1,1)+struct.pack('<BBBBHHII',width%256,(height//2)%256,0,0,1,u16(start+14),length,22)
-                                icons.append((width*height//2,header+payload))
+            def shown():
+                """The icons the first icon group names, the ones Windows shows: an icon replaced after the build
+                (scummvm_export.apply_icon: a bundle, an adventure game) leaves the build's own in the file, named by nothing."""
+                for kind, directory in entries(0):
+                    if kind != 14 or not directory&0x80000000:continue
+                    for _, languages in entries(directory&0x7fffffff):
+                        if not languages&0x80000000:continue
+                        for _, leaf in entries(languages&0x7fffffff):
+                            if leaf&0x80000000:continue
+                            start,length = offset(u32(root+leaf)),u32(root+leaf+4)
+                            if 6<=length<=65536 and start+length<=len(data):
+                                return {u16(start+18+i*14) for i in range(min(u16(start+4),(length-6)//14))}
+                return set()
+            def pictures(only):
+                icons = []
+                for kind, directory in entries(0):
+                    if kind != 3 or not directory&0x80000000:continue
+                    for name, languages in entries(directory&0x7fffffff):
+                        if not languages&0x80000000 or only and name not in only:continue
+                        for _, leaf in entries(languages&0x7fffffff):
+                            if leaf&0x80000000:continue
+                            position = root+leaf
+                            length = u32(position+4)
+                            if length>8*1024*1024:continue
+                            start = offset(u32(position))
+                            payload = bytes(data[start:start+length])
+                            if len(payload)!=length:continue
+                            if payload.startswith(b'\x89PNG\r\n\x1a\n'):
+                                with Image.open(BytesIO(payload)) as image:
+                                    icons.append((image.width*image.height,payload))
+                            elif length >= 40:
+                                width,height = struct.unpack_from('<ii',payload,4)
+                                if 0<width<=256 and 0<height<=512:
+                                    header=struct.pack('<HHH',0,1,1)+struct.pack('<BBBBHHII',width%256,(height//2)%256,0,0,1,u16(start+14),length,22)
+                                    icons.append((width*height//2,header+payload))
+                return icons
+            named = shown()
+            icons = named and pictures(named) or pictures(None)
             return max(icons,key=lambda pair:pair[0])[1] if icons else None
 
 

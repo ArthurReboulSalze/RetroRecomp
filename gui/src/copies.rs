@@ -107,7 +107,7 @@ impl App {
         self.ui.extras.copies.number = answer.get("id").num();
         let copies: Vec<Copy> = answer.get("copies").arr().iter()
             .map(|copy| Copy { path: copy.get("path").str().into(), machine: copy.get("machine").str().into() }).collect();
-        let busy = matches!(self.ui.overlay, Some(Overlay::Dialog(_) | Overlay::Sheet(_) | Overlay::Picker(_) | Overlay::Prompt(_)));
+        let busy = matches!(self.ui.overlay, Some(Overlay::Dialog(_) | Overlay::Sheet(_) | Overlay::Picker(_) | Overlay::Prompt(_) | Overlay::Bundle(_)));
         if error.is_some() || copies.is_empty() || busy {
             self.copies_answered(false);
             return;
