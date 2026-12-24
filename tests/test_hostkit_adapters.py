@@ -75,12 +75,13 @@ class Adapters(unittest.TestCase):
         self.assertEqual((REQUIRED | set(CONDITIONAL)) - set(named), set())
 
     def test_every_machine_with_a_cartridge_save_says_what_became_of_it(self):
-        # native/cart_save.c says that another program holds the file; the kit then writes no last session that would replace it (RrhkMachine.save_notice).
+        # Their save files say that another program holds the file (native/save_read.h); the kit then writes no last session that would replace it (RrhkMachine.save_notice).
         from retrorecomp.compilation_inputs import manifest_names, stamp_units
         from retrorecomp.systems import ALL_PROFILES
+        kept = {'native/cart_save.c', 'native/neogeo_persistence.c', 'native/cps1_persistence.c'}
         saving = {profile.id: Path(profile.host_adapter).name for profile in ALL_PROFILES
-                  if profile.host_adapter and any('native/cart_save.c' in manifest_names(profile.id, unit) for unit in stamp_units(profile.id) or ('',))}
-        self.assertLessEqual({'md', 's32x', 'snes', 'pce', 'pcecd', 'megacd', 'cdi', 'sms', 'gg', 'msx', 'msx2', 'msx2plus', 'sys16', 'gx400', 'konami'}, set(saving))
+                  if profile.host_adapter and any(kept & set(manifest_names(profile.id, unit)) for unit in stamp_units(profile.id) or ('',))}
+        self.assertLessEqual({'md', 's32x', 'snes', 'pce', 'pcecd', 'megacd', 'cdi', 'sms', 'gg', 'msx', 'msx2', 'msx2plus', 'sys16', 'gx400', 'konami', 'ng', 'cps1', 'cps2'}, set(saving))
         lacking = {system: name for system, name in saving.items() if not sets(self.machines[name], 'save_notice')}
         self.assertEqual(lacking, {})
         # The rule and its words are the kit's: no machine reads the numbers for itself (the PlayStation's memory card has its own file).

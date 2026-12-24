@@ -1146,7 +1146,8 @@ X68000 too, without asking again**.
     a newer save. A close before the first frame writes nothing, since a machine says that its save is held in a frame.
     A machine that keeps one save file through `native/cart_save.c` (the cartridges, the PC Engine, the Mega-CD, the CD-i, the arcade boards) calls nothing:
     its adapter gives `save_notice` (what became of the file: set aside, saving off, in use elsewhere), and the kit applies this rule with `whole`, since the
-    states of those machines hold the whole save, and tells the player once, after the words of a resumed session. The Neo Geo and the CPS-1.5 and CPS-2 boards do not say it yet.
+    states of those machines hold the whole save, and tells the player once, after the words of a resumed session. The Neo Geo and the CPS-1.5 and CPS-2 boards, whose saves have files of their own, say
+    « in use elsewhere » by the same hook.
   * **A restart starts fresh and writes nothing** (review B2). The kit's own reopen (`rrhk_stop`: the Master System's reset)
     and a machine that runs itself again (`rrhk_resume_fresh_child`: the Amiga's and the Atari ST's restart, a Neo Geo
     changing mode, through `RETRORECOMP_RESUME_FRESH` for the next process only) save nothing at that stop, and the next start

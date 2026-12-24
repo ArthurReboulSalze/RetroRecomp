@@ -1265,14 +1265,14 @@ SHARED_INPUTS = {
     # The one helper that sets an unusable save file aside: the PlayStation's memory card, the one-file saves of the
     # Atari ST and the Commodore 64, the Game Boy Advance's cartridge save (save_read.h names it for the others).
     # cart_save.c moves to it in a later release, with identical results, and its machines join the owners then.
-    ('shares:held_saves', 'psx', *CART_SAVES): (
+    ('shares:held_saves', 'psx', 'ng', 'cps1', 'cps2', *CART_SAVES): (
         'native/save_set_aside.h',
     ),
     ('atarist', 'c64', 'gba', 'psx'): (
         'native/save_set_aside.c',
     ),
-    # One reading of a save file for them and for cart_save.c.
-    ('shares:held_saves', *CART_SAVES): (
+    # One reading of a save file for them, for cart_save.c and for the saves of the Neo Geo and the CPS boards (their own files).
+    ('shares:held_saves', 'ng', 'cps1', 'cps2', *CART_SAVES): (
         'native/save_read.h',
     ),
     'shares:held_saves': (

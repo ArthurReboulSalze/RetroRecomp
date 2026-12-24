@@ -100,8 +100,10 @@ bool rr_cart_save_open(RrCartSave *save, const wchar_t *path, size_t size, const
  * write that follows. True: kept, or there was nothing to keep. */
 static bool keep_previous(const wchar_t *path)
 {
-    FILE *in = rr_fopen(path, L"rb");
-    if (!in) return errno == ENOENT;
+    FILE *in;
+    unsigned tries = RR_SAVE_TRIES;
+    const RrSaveFound found = rr_save_open_by(rr_save_open_wide, path, &tries, &in);
+    if (found != RR_SAVE_READ) return found == RR_SAVE_NONE;      /* held at the match's end: nothing is written over it */
     wchar_t backup[32768 + 16], staged[32768 + 32];
     swprintf(backup, 32768 + 16, L"%ls.bak", path);
     swprintf(staged, 32768 + 32, L"%ls.bak.%lu.tmp", path, rr_process_id());

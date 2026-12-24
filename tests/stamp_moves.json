@@ -848,6 +848,20 @@
    ],
    "why": "A comment of save_read.h names cart_save.c among its users; these machines' code is the same.",
    "change": "docs/UPGRADES.md#cartridges-consoles-memories-and-arcade-boards-a-save-that-another-program-holds-is-read-again-and-never-lost-to-the-last-session-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "cps1",
+    "cps2",
+    "ng"
+   ],
+   "roles": [
+    "game",
+    "host"
+   ],
+   "why": "A save held by another program at the start, or when a match ends, is tried again for two seconds (neogeo_persistence.c, cps1_persistence.c, through save_read.h); still held, the kit is told (RrhkMachine.save_notice), as for the cartridges.",
+   "change": "docs/UPGRADES.md#cartridges-consoles-memories-and-arcade-boards-a-save-that-another-program-holds-is-read-again-and-never-lost-to-the-last-session-1157"
   }
  ]
 }

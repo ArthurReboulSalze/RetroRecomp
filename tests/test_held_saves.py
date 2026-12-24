@@ -280,6 +280,21 @@ int main(int argc, char **argv) {
       memcpy(memory, "nothing!", 8);
       CHECK(!rr_cart_save_commit(&save, memory, 8, NULL));
       CHECK(bytes_of(path, after) == size && !memcmp(before, after, size));
+      /* free at the start, held when the match ends: tried for two seconds, and the file stays as it was; let go meanwhile, it is written */
+      CHECK(rr_cart_save_open(&save, wide, 8, NULL, install, NULL));
+      memcpy(memory, "match...", 8);
+      hold(path);
+      CHECK(!rr_cart_save_commit(&save, memory, 8, NULL));
+      let_go(path);
+      CHECK(bytes_of(path, after) == size && !memcmp(before, after, size));
+      hold(path);
+      let_go_soon(path);
+      CHECK(rr_cart_save_commit(&save, memory, 8, NULL) && bytes_of(path, after) == size && memcmp(before, after, size));
+      snprintf(folder, sizeof folder, "%s.bak", path);
+      CHECK(bytes_of(folder, after) == size && !memcmp(before, after, size));
+      memcpy(memory, "progress", 8);
+      CHECK(rr_cart_save_flush(&save, memory, 8, NULL, 9000, true));
+      given = 0;
       /* let go half a second later: read as ever */
       hold(path);
       let_go_soon(path);
@@ -294,6 +309,93 @@ int main(int argc, char **argv) {
    printf("%s\n", failures ? "FAILED" : "PASSED");
    return failures != 0;
 }
+'''
+
+# The Neo Geo (NVRAM and memory card) and the CPS-1.5 and CPS-2 boards (EEPROM) keep a file of their own beside the game: the same start, the same end of a match.
+BOARD = CART[CART.index('#ifdef _WIN32'):CART.index('static uint8_t memory[8]')] + r'''
+static uint8_t before[70000], after[70000];
+static size_t bytes_of(const char *path, uint8_t *out) { FILE *f = fopen(path, "rb"); size_t n = f ? fread(out, 1, 70000, f) : 0; if (f) fclose(f); return n; }
+#define SAME(path) (bytes_of(path, after) == size && !memcmp(before, after, size))
+int main(void) {
+   wchar_t wide[32768];
+   char path[4096], probe[4200];
+   BLANK();
+   CHECK(PATH(wide, 32768) && rr_to_utf8(wide, path, sizeof path));
+   CHECK(BEGIN && !HELD);                                         /* no file: a new save */
+   CHANGE(1);
+   CHECK(CLOSE && !HELD);
+   const size_t size = bytes_of(path, before);
+   CHECK(size == FILE_BYTES);
+   snprintf(probe, sizeof probe, "%s.probe", path);
+   if (!can_hold(probe)) { printf("SKIP\n"); return 0; }
+   /* held for the whole start: the board starts blank, nothing is written over the file */
+   BLANK();
+   hold(path);
+   CHECK(!BEGIN && HELD && VALUE == 0xff);
+   let_go(path);
+   CHANGE(2);
+   CHECK(!COMMIT && !CLOSE && SAME(path));
+   /* let go half a second later: read as ever, and written as ever */
+   BLANK();
+   hold(path);
+   let_go_soon(path);
+   CHECK(BEGIN && !HELD && VALUE == 1 && CLOSE && SAME(path));
+   /* free at the start, held when the match ends, then let go meanwhile */
+   BLANK();
+   CHECK(BEGIN && VALUE == 1);
+   CHANGE(3);
+   hold(path);
+   CHECK(!COMMIT);
+   let_go(path);
+   CHECK(SAME(path));
+   hold(path);
+   let_go_soon(path);
+   CHECK(COMMIT && bytes_of(path, after) == size && memcmp(before, after, size));
+   CLOSE;
+   /* a damaged file is not a held one: left alone, and the player is told nothing new */
+   FILE *f = fopen(path, "r+b");
+   fseek(f, (long)size - 1, SEEK_SET); fputc(0x55, f); fclose(f);
+   bytes_of(path, before);
+   BLANK();
+   CHECK(!BEGIN && !HELD && VALUE == 0xff);
+   CHANGE(4);
+   CHECK(!COMMIT && !CLOSE && SAME(path));
+   printf("%s\n", failures ? "FAILED" : "PASSED");
+   return failures != 0;
+}
+'''
+NEOGEO = r'''
+#include "geo.h"
+#include "neogeo_persistence.h"
+bool rr_ng_session_save_commit(void);
+struct Boards ngsys;
+#define PATH rr_ng_persist_path
+#define BEGIN rr_ng_persist_begin(true)
+#define HELD rr_ng_persist_held()
+#define CLOSE rr_ng_persist_close()
+#define COMMIT rr_ng_session_save_commit()
+#define VALUE ngsys.nvram[512]
+#define BLANK() (memset(ngsys.nvram, 0xff, sizeof ngsys.nvram), memset(ngsys.memcard, 0xff, sizeof ngsys.memcard))
+#define CHANGE(v) (rr_ng_persist_activity(true), ngsys.nvram[512] = (v))
+#define FILE_BYTES (128 + 65536 + 2048)
+'''
+CPS = r'''
+#include "cps1_eeprom.h"
+#include "cps1_persistence.h"
+static cps1_eeprom chip;
+size_t cps1_eeprom_size(void) { return CPS1_EEPROM_BYTES; }
+const uint8_t *cps1_eeprom_data(void) { return chip.data; }
+int cps1_eeprom_load(const uint8_t *data, size_t size) { if (size != CPS1_EEPROM_BYTES) return 0; memcpy(chip.data, data, size); chip.changed = 0; return 1; }
+int cps1_eeprom_changed(void) { return cps1_eeprom_take_changed(&chip); }
+#define PATH rr_cps1_save_path
+#define BEGIN rr_cps1_save_begin()
+#define HELD rr_cps1_save_held()
+#define CLOSE rr_cps1_save_close()
+#define COMMIT rr_cps1_save_commit()
+#define VALUE chip.data[3]
+#define BLANK() cps1_eeprom_reset(&chip, 12)
+#define CHANGE(v) (chip.data[3] = (v), chip.changed = 1)
+#define FILE_BYTES (96 + CPS1_EEPROM_BYTES)
 '''
 
 
@@ -345,6 +447,15 @@ class HeldSaveTests(unittest.TestCase):
     def test_the_cartridges_the_consoles_memories_and_the_arcade_boards(self):
         self.check(COMMON + CART, files=('cart_save.c',), headers={
             'retro16_state_config.h': f'#pragma once\n#define RR16_STATE_NAME "Authored"\n#define RR16_STATE_ROM "{"ab" * 32}"\n'})
+
+    def test_the_neo_geo(self):
+        self.check(COMMON + NEOGEO + BOARD, files=('neogeo_persistence.c',), headers={
+            'geo.h': '#pragma once\n#include <stdint.h>\nstruct Boards { uint8_t nvram[65536], memcard[2048]; };\nextern struct Boards ngsys;\n',
+            'retro16_state_config.h': f'#pragma once\n#define RR16_STATE_ROM "{"ab" * 32}"\n'})
+
+    def test_the_cps_boards(self):
+        self.check(COMMON + CPS + BOARD, files=('cps1_persistence.c', 'cps1_eeprom.c'), headers={
+            'retro16_state_config.h': f'#pragma once\n#define RR16_STATE_ROM "{"ab" * 32}"\n'})
 
     def test_the_sram_of_the_x68000(self):
         self.check(COMMON + TOLD.format('rr_x68k_sram_held()') + X68, files=('x68000_machine/base74/fileio.c', 'x68000_machine/state/rr_state.c'),

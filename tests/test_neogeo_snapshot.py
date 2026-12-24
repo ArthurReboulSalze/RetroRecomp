@@ -131,7 +131,7 @@ class SessionSaveTests(unittest.TestCase):
         self.assertIn('return flush_save(false);', persistence)
         flush = persistence[persistence.index('static bool flush_save'):]
         flush = flush[:flush.index('\n}\n')]
-        for word in ('lock_save()', 'read_saved(previous,&checksum)', 'checksum==disk_hash', 'write_atomic(current,backup)'):
+        for word in ('lock_save()', 'read_saved(previous,&checksum,backup?RR_SAVE_TRIES:1)', 'checksum==disk_hash', 'write_atomic(current,backup)'):
             self.assertIn(word, flush)
         # The previous file is copied to <file>.bak (temporary, then rename) before the new one replaces it.
         atomic = persistence[persistence.index('static bool write_atomic'):]

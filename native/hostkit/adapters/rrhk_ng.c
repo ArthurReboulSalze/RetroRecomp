@@ -47,6 +47,8 @@ void rr_ng_session_clock(uint64_t clock);
 size_t rr_ng_session_save(void *out, size_t capacity);
 bool rr_ng_session_save_put(const void *in, size_t size);
 bool rr_ng_session_save_commit(void);
+bool rr_ng_persist_held(void);
+static unsigned save_notice(void) { return rr_ng_persist_held() ? RRHK_SAVE_IN_USE : 0; }
 
 static void settings_loaded(RrhkUi *ui) {
     rr_ng_set_enhanced(rr_ini_int(L"NeoGeo.Runtime", L"enhanced", rr_ng_enhanced() ? 1 : 0, ui->ini_file) == 1);
@@ -182,7 +184,7 @@ const RrhkMachine *rrhk_adapter(void) {
             .digest = rr_ng_digest, .side_effects = rr_ng_side_effects, .session_begin = rr_ng_session_clock,
             .session_option = session_option, .session_options = session_options,
             .session_save = rr_ng_session_save, .session_save_put = rr_ng_session_save_put,
-            .session_save_commit = rr_ng_session_save_commit,
+            .session_save_commit = rr_ng_session_save_commit, .save_notice = save_notice,
             .frame_limit = rr16_host_frame_limit, .frame_start = rr16_host_test_tick,
             .before_frame = before_frame, .cost_enabled = rr_ng_performance_enabled, .cost = rr_ng_host_cost,
             .before_present = before_present, .finished = rr_ng_host_timing,

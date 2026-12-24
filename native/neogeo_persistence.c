@@ -16,9 +16,10 @@
 #include "geo.h"
 #include "retro16_state_config.h"
 #include "neogeo_persistence.h"
+#include "save_read.h"
 enum { HEADER=128, NVRAM_BYTES=65536, CARD_BYTES=2048, PAYLOAD=NVRAM_BYTES+CARD_BYTES };
 static uint8_t baseline[PAYLOAD];
-static bool enabled,armed,loaded,saved,blocked,has_file,writes_off;
+static bool enabled,armed,loaded,saved,blocked,held,has_file,writes_off;
 static uint64_t disk_hash;
 static uint64_t initial_nvram_hash,initial_card_hash;
 static wchar_t save_path[32768];
@@ -35,21 +36,22 @@ bool rr_ng_persist_path(wchar_t *path,size_t capacity) {
     snprintf(tail,sizeof(tail),RR_SLASH "datas" RR_SLASH "saves" RR_SLASH "NeoGeo-%.64s.rrsave",RR16_STATE_ROM);
     return rr_executable_directory(path,capacity) && rr_from_utf8(tail,wide_tail,128) && rr_wide_append(path,capacity,wide_tail)==0;
 }
-/* 1 valid, 0 missing, -1 malformed/unreadable. Never mutate machine on failure. */
-static int read_saved(uint8_t *data,uint64_t *checksum) {
-    FILE *file=rr_fopen(save_path,L"rb");
-    if(!file)return errno==ENOENT?0:-1;
-    uint8_t header[HEADER];bool valid=fread(header,1,HEADER,file)==HEADER;
+/* 1 valid, 0 missing, -1 malformed, -2 held by another program after `tries` tries (save_read.h). Never mutate machine on failure. */
+static int read_saved(uint8_t *data,uint64_t *checksum,unsigned tries) {
+    uint8_t *header;size_t size;
+    const RrSaveFound found=rr_save_read(save_path,HEADER+PAYLOAD,&tries,&header,&size);
+    if(found!=RR_SAVE_READ)return found==RR_SAVE_NONE?0:-2;
+    bool valid=size==HEADER+PAYLOAD;
     if(valid)valid=!memcmp(header,magic,8) && get32(header+8)==1 && get32(header+12)==3 &&
         get32(header+16)==PAYLOAD && !get32(header+20) && !memcmp(header+32,RR16_STATE_ROM,64) &&
         get32(header+96)==NVRAM_BYTES && get32(header+100)==CARD_BYTES;
     if(valid)for(unsigned n=104;n<HEADER;++n)if(header[n])valid=false;
-    if(valid)valid=fread(data,1,PAYLOAD,file)==PAYLOAD && fgetc(file)==EOF && !ferror(file);
-    fclose(file);
     if(valid) {
+        memcpy(data,header+HEADER,PAYLOAD);
         *checksum=hash(data,PAYLOAD);
         valid=*checksum==((uint64_t)get32(header+28)<<32|get32(header+24));
     }
+    free(header);
     return valid?1:-1;
 }
 #ifdef _WIN32
@@ -81,20 +83,21 @@ static void unlock_save(RRSaveLock lock){int fd=lock-1;flock(fd,LOCK_UN);close(f
 #endif
 
 bool rr_ng_persist_begin(bool use) {
-    enabled=use;armed=loaded=saved=blocked=has_file=false;disk_hash=0;capture(baseline);
+    enabled=use;armed=loaded=saved=blocked=held=has_file=false;disk_hash=0;capture(baseline);
     initial_nvram_hash=hash(ngsys.nvram,NVRAM_BYTES);initial_card_hash=hash(ngsys.memcard,CARD_BYTES);
     if(!enabled)return true;
     if(!rr_ng_persist_path(save_path,32768)) {blocked=true;return false;}
-    RRSaveLock mutex=lock_save();if(!mutex) {blocked=true;return false;}
+    RRSaveLock mutex=lock_save();if(!mutex) {blocked=held=true;return false;}   /* another copy of the game keeps it */
     uint8_t *data=malloc(PAYLOAD);uint64_t checksum=0;
-    int result=data?read_saved(data,&checksum):-1;
+    int result=data?read_saved(data,&checksum,RR_SAVE_TRIES):-2;
     if(result==1) {
         memcpy(ngsys.nvram,data,NVRAM_BYTES);memcpy(ngsys.memcard,data+NVRAM_BYTES,CARD_BYTES);
         memcpy(baseline,data,PAYLOAD);disk_hash=checksum;loaded=has_file=true;
         initial_nvram_hash=hash(ngsys.nvram,NVRAM_BYTES);initial_card_hash=hash(ngsys.memcard,CARD_BYTES);
     }
-    free(data);unlock_save(mutex);blocked=result<0;return !blocked;
+    free(data);unlock_save(mutex);blocked=result<0;held=result==-2;return !blocked;
 }
+bool rr_ng_persist_held(void) {return held;}
 void rr_ng_persist_activity(bool active) {
     if(!enabled || blocked || armed)return;
     if(active) {if(!loaded)capture(baseline);armed=true;}
@@ -143,7 +146,7 @@ static bool write_atomic(const uint8_t *data,bool backup) {
 static bool flush_save(bool backup) {
     RRSaveLock mutex=lock_save();if(!mutex)return false;
     uint8_t *current=malloc(PAYLOAD),*previous=malloc(PAYLOAD);uint64_t checksum=0;
-    int result=previous?read_saved(previous,&checksum):-1;
+    int result=previous?read_saved(previous,&checksum,backup?RR_SAVE_TRIES:1):-1;   /* a match's end waits two seconds for a held file */
     bool okay=current && ((has_file && result==1 && checksum==disk_hash) || (!has_file && result==0));
     if(okay) {capture(current);okay=write_atomic(current,backup);}
     if(okay) {saved=has_file=true;disk_hash=hash(current,PAYLOAD);memcpy(baseline,current,PAYLOAD);}

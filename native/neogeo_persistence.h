@@ -6,6 +6,8 @@
 #include <stdio.h>
 #include <wchar.h>
 bool rr_ng_persist_begin(bool enabled);
+/* The file was there at the start and could not be read (native/save_read.h, two seconds of tries): this run writes nothing over it. */
+bool rr_ng_persist_held(void);
 void rr_ng_persist_activity(bool active);
 void rr_ng_persist_after_state(void);
 bool rr_ng_persist_close(void);

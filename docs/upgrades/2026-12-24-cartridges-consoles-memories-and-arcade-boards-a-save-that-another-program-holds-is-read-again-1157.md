@@ -1,16 +1,17 @@
 ## Cartridges, consoles' memories and arcade boards: a save that another program holds is read again, and never lost to the last session (1.15.7)
 
-The Mega Drive, the 32X, the Super Nintendo, the PC Engine and its CD, the Mega-CD, the CD-i, the Master System, the Game Gear, the MSX's cartridges
-and the arcade boards already left alone, for the whole run, a save file that a backup, a synchronisation or an antivirus held when the game started. Two
+The Mega Drive, the 32X, the Super Nintendo, the PC Engine and its CD, the Mega-CD, the CD-i, the Master System, the Game Gear, the MSX's cartridges,
+the Neo Geo, the CPS-1.5, the CPS-2 and the other arcade boards already left alone, for the whole run, a save file that a backup, a synchronisation or an antivirus held when the game started. Two
 things were missing.
 
 - **« Resume last session » no longer replaces that save.** With the row on, such a run wrote its last session when it was closed: a game without its save.
   The next start loaded it, and the game's next write went over the file. No last session is written now. A run that did resume a session writes its own,
   since the save came with it, and the next start uses it only if the file still holds the save of that session: a newer one wins, as on the computers.
-- **The file is tried again for two seconds.** A program that holds it for a moment no longer costs the run its saves.
+- **The file is tried again for two seconds**, at the start and when a match ends. A program that holds it for a moment no longer costs the run, or the match, its saves.
 - **The player is told**, in one sentence on every machine: « Save file in use elsewhere: nothing is saved ». Before, the Mega Drive opened a
   box in English that stopped the start, the Super Nintendo, the Master System and the Game Gear said nothing, and the others said that the save was unreadable.
-  The arcade boards said nothing of their saves at all: they now tell this, and a damaged file set aside, as the consoles do. On the Master System and the Game Gear the words about a
+  The Neo Geo opened such a box too, and another one when the game was closed; the CPS boards said nothing. The other
+  arcade boards said nothing of their saves at all: they now tell this, and a damaged file set aside, as the consoles do. On the Master System and the Game Gear the words about a
   damaged save were covered at once by those of the keys: they are seen now.
 - **Nothing else changes:** where the saves are, their format and names, what is done with a damaged file. A game whose save is free plays the same frames and writes the same bytes.
 
@@ -25,5 +26,6 @@ move in this release: no game is converted again for this alone.
 start, closed, then started free with the row on: each lost it to the last session. Phantasy Star and Phantasy Star II converted again, the same runs, without a window on Windows: each keeps its save; the
 save held again in a run that resumed its session, then replaced by a newer one, the newer one stays and the waiting session is set aside; held for one second, it is read and the session is
 written. With the save free, the two games' state is the same before and after the change at three moments (200, 700 and 1,500 frames), and so is the save that a played route of Phantasy Star II writes.
-`tests/test_held_saves.py` holds the file of `native/cart_save.c` for a whole start, then for half a second; `tools/hostkit_resume_selftest.py`
+BOARDS
+`tests/test_held_saves.py` holds the file of `native/cart_save.c`, of the Neo Geo and of the CPS boards for a whole start, for half a second, and at the end of a match; `tools/hostkit_resume_selftest.py`
 plays the held runs through the machine's table; `tests/test_hostkit_adapters.py` checks that every machine built on that file gives its answer to the kit.

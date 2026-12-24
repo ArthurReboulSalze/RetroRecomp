@@ -249,7 +249,7 @@ def build_native(board: Path, game: dict, observations: dict | None = None,
 
 # ------------------------------------------------------------------ game build
 
-HOST_FILES = ('cps1_host.c', 'cps1_host.h', 'cps1_main.c', 'cps1_persistence.c', 'cps1_persistence.h', 'console16_state.c',
+HOST_FILES = ('cps1_host.c', 'cps1_host.h', 'cps1_main.c', 'cps1_persistence.c', 'cps1_persistence.h', 'save_read.h', 'save_set_aside.h', 'console16_state.c',
               'console16_state.h', 'console16_video.h', 'platform_io.c', 'platform_io.h',
               'embedded_resources.h', 'retro_console16.h', 'retro_menu.c', 'retro_menu.h', 'font6x10.h',
               'font10x20.h', 'runtime_i18n.h', 'runtime_catalog.inc', 'retro_keyboard.h',
