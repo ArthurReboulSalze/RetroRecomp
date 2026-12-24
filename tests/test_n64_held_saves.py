@@ -120,6 +120,15 @@ int main(int argc, char **argv) {
     CHECK(file_is(file, 'h', SAVE_BYTES));
     CHECK(saves_commit());
     CHECK(file_is(file, 'w', SAVE_BYTES) && file_is(backup, 'h', SAVE_BYTES));
+    /* only read by another program when the match ends: the save stays, and so does the .bak, until the new one has its place */
+    fill(memory, 'y');
+    keep_in_place(file);
+    CHECK(!saves_commit());
+    free_place(file);
+    CHECK(file_is(file, 'w', SAVE_BYTES) && file_is(backup, 'h', SAVE_BYTES));
+    CHECK(saves_commit() && file_is(file, 'y', SAVE_BYTES) && file_is(backup, 'w', SAVE_BYTES));
+    fill(memory, 'w');
+    CHECK(saves_commit());
     remove(backup);
     /* held at that moment: not replaced, nor after, in what is left of the run */
     fill(memory, 'x');

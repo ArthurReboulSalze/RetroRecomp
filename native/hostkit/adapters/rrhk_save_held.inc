@@ -5,6 +5,9 @@
  * nothing: it plays on the host's save, and its own is neither read into the match nor written. `whole`: this machine's states hold all that its save
  * files hold, and it gives their image outside a match (session_save); false where they hold the disk in the drive alone and the game has others, and on
  * the Amiga, which gives that image in a match only (rrhk_save_held). */
+/* RrhkMachine.save_notice of these machines: the file was not one the game can use and was set aside; the game saves again. */
+static inline unsigned rrc_save_aside_notice(bool aside) { return aside ? RRHK_SAVE_ASIDE : 0; }
+
 static bool rrc_save_held_notice(unsigned refused, bool whole) {
    static unsigned told;
    if (!refused || rrhk_session_waiting() || rrhk_session_guest()) return false;

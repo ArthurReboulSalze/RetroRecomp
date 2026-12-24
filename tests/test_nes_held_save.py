@@ -129,6 +129,15 @@ int main(int argc, char **argv) {
    CHECK(holds(cartridge, "progress") && !there(backup));
    CHECK(rr_nes_session_save_commit() && holds(cartridge, "matchend") && holds(backup, "progress"));
    CHECK(rr_nes_session_save_commit() && holds(backup, "progress"));                         /* already equal: left alone */
+   /* the save can be read and not replaced: it stays, and the .bak keeps the one before until the new save has its place */
+   memcpy(memory[0], "matchtwo", 8);
+   keep_in_place(cartridge);
+   CHECK(!rr_nes_session_save_commit());
+   free_place(cartridge);
+   CHECK(holds(cartridge, "matchend") && holds(backup, "progress"));
+   CHECK(rr_nes_session_save_commit() && holds(cartridge, "matchtwo") && holds(backup, "matchend"));
+   memcpy(memory[0], "matchend", 8);
+   CHECK(rr_nes_session_save_commit());
 
    /* a guest writes nothing of its own */
    power_on();

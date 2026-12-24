@@ -64,7 +64,7 @@ static GBContext *g_registered_ctx;
 static std::vector<uint8_t> g_rr_session_image;
 static bool g_rr_effects = true;
 /* the kit */
-enum { RRHK_SAVE_OFF = 2 };
+enum { RRHK_SAVE_ASIDE = 1, RRHK_SAVE_OFF = 2 };
 static bool in_match, guest;
 static int notices, held_whole = -1;
 static bool rrhk_session_active(void) { return in_match; }
@@ -78,10 +78,13 @@ static void rrhk_notice(const char *, unsigned) { ++notices; }
 static bool ensure_parent_directory(const fs::path &) { return true; }
 static void sdl_get_path(char *out, size_t size, const char *name, const char *suffix) { snprintf(out, size, "%s/%s%s", g_persistence_dir.c_str(), name, suffix); }
 static bool write_persistence_transaction(const char *path, const void *data, size_t size, GBPersistenceTestTarget) {
-   FILE *f = fopen(path, "wb");
+   const std::string staged = std::string(path) + ".tmp-v1";      /* as the runtime's: a staged file, then a replace */
+   FILE *f = fopen(staged.c_str(), "wb");
    const bool done = f && fwrite(data, 1, size, f) == size;
    if (f) fclose(f);
-   return done;
+   std::error_code error;
+   if (done) fs::rename(staged, path, error);
+   return done && !error;
 }
 '''
 
@@ -199,6 +202,15 @@ int main(int argc, char **argv) {
    in_match = true; memset(ram, 'm', sizeof ram);
    CHECK(rr_gb_session_save_commit() && there(bak.c_str()));
    CHECK(saved('m'));
+   /* the save can be read and not replaced (another program reads it): it stays, and the .bak keeps the one before until the new save has its place */
+   start(true); CHECK(load() && load_clock());
+   in_match = true; memset(ram, 'w', sizeof ram); put(bak.c_str(), "older");
+   keep_in_place(sav.c_str());
+   CHECK(!rr_gb_session_save_commit());
+   free_place(sav.c_str());
+   CHECK(saved('m') && holds(bak.c_str(), "older"));
+   CHECK(rr_gb_session_save_commit() && saved('w') && fs::file_size(bak) == 512);
+   memset(ram, 'm', sizeof ram); CHECK(rr_gb_session_save_commit());
    fs::remove(bak);
    /* held when the kit asked for it, free since: every seat started blank, so the end writes nothing; the host is told, a guest is not */
    start(true); hold(sav.c_str());

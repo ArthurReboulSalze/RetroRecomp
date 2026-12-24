@@ -24,6 +24,7 @@
 #include "psx_game.h"
 #include "psx_session.h"
 #include "runtime_feedback.h"
+#include "save_read.h"
 #include "save_set_aside.h"
 
 /* Runtime hints: the instructions of main RAM or the BIOS that the game's native steps did not hold and the interpreter ran,
@@ -187,7 +188,6 @@ static uint8_t *host_card;   /* the match's card (session ABI 8), in memory: the
 static size_t host_card_size;
 static int matched;          /* a multiplayer game: its card is the match's, never this PC's file again */
 static int auto_disc = 1;    /* the automatic disc change (psx_session.c): the player's F2 row, --auto-disc; never in a match */
-#define RR_PSX_CARD_LIMIT (128u * 1024u)   /* a card file's size; a backup keeps up to four times it, whatever the file holds */
 static int card_option;     /* --card: a headless run reads and writes this card file as the window does its own (evidence) */
 static unsigned card_notice; /* 0 nothing to say; 1 an unusable card file was set aside; 2 it could not be, saving is off */
 unsigned rr_psx_card_notice(void) { return card_notice; }
@@ -452,24 +452,14 @@ void rr_psx_host_auto_disc(int on) { auto_disc = on != 0; if (session) rr_psx_au
 unsigned rr_psx_host_auto_changes(void) { return session ? rr_psx_auto_disc_changes(session) : 0; }
 /* The host's card written back once when the match ends cleanly (RrhkMachine.session_save_commit; the owner, 19 November 2026:
  * « Oui, réécris la carte de l'hôte à la fin »): the card in memory, with the progress made together, into the host's own card
- * file, atomically; the file it replaces is kept as `<card>.bak` (one step). 1 written. */
+ * file, atomically; the file it replaces is then kept as `<card>.bak` (one step: save_read.h). 1 written. */
 int rr_psx_host_card_commit(void) {
     size_t size = 0;
     const uint8_t *card = rr_psx_card(session, &size);
     if (!card || !size || !card_path[0]) return 0;
-    wchar_t backup[4100];
-    swprintf(backup, 4100, L"%ls.bak", card_path);
-    FILE *old = rr_fopen(card_path, L"rb");
-    if (old) {
-        uint8_t *bytes = (uint8_t *)malloc(4u * RR_PSX_CARD_LIMIT);
-        const size_t got = bytes ? fread(bytes, 1, 4u * RR_PSX_CARD_LIMIT, old) : 0;
-        const int whole = bytes && !ferror(old) && feof(old);
-        fclose(old);
-        const int kept = whole && file_replace(backup, bytes, got);
-        free(bytes);
-        if (!kept) return 0;   /* no backup, no write: the old file stays as it is */
-    }
-    if (!card_write(card, size)) return 0;
+    unsigned tries = RR_SAVE_TRIES;
+    make_game_folders(card_path);
+    if (!rr_save_write_kept(card_path, card, size, &tries)) return 0;   /* the old file and its .bak stay as they are */
     card_hash = fnv(card, size, FNV_BASIS);
     return 1;
 }

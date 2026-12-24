@@ -37,6 +37,7 @@ typedef enum {
 typedef struct {
     bool held;                                   /* this run may not write the file */
     unsigned refused;                            /* the times the player is to be told: the file held at the start, then each save not kept */
+    bool aside;                                  /* the file was there and not valid: it was set aside, and the game saves again */
 } RrSaveHold;
 
 typedef FILE *(*RrSaveOpen)(const void *path);   /* opens the path for reading; NULL with errno set as fopen sets it */
@@ -117,20 +118,31 @@ static inline bool rr_save_replace(const wchar_t *staged, const wchar_t *path, u
     return false;
 }
 
-/* The same when a match ends: the file that was there becomes "<path>.bak", one step back. Its copy is made first and takes that name only
- * once the new save is in place. False: `path` and its .bak are as they were, `staged` is still the caller's. */
-static inline bool rr_save_replace_kept(const wchar_t *staged, const wchar_t *path, unsigned *tries)
+/* The end of a match, on the host: the save that was there becomes "<path>.bak", one step back. Its copy is made first, beside it, and takes
+ * that name only once the new save is in place: whatever fails on the way, `path` and its .bak are as they were. A machine whose save is
+ * written by its engine calls the two halves around that write; the others give their bytes to rr_save_write_kept. */
+typedef struct {
+    wchar_t *names;                              /* the three names in one block; NULL: there was no save, nothing to keep */
+    const wchar_t *backup, *copy, *left;         /* "<path>.bak", its copy until then, and the one name of a copy that could not take it */
+} RrSaveKeep;
+
+/* The first half. False: the save is held by another program, or its copy cannot be written; the new one must not replace it. */
+static inline bool rr_save_keep(RrSaveKeep *keep, const wchar_t *path, unsigned *tries)
 {
     FILE *in, *out = NULL;
+    keep->names = NULL;
     const RrSaveFound found = rr_save_open_by(rr_save_open_wide, path, tries, &in);
-    if (found == RR_SAVE_NONE) return rr_save_replace(staged, path, tries);
-    if (found == RR_SAVE_HELD) return false;
+    if (found != RR_SAVE_READ) return found == RR_SAVE_NONE;
     const size_t room = wcslen(path) + 32;
-    wchar_t *backup = (wchar_t *)malloc(2 * room * sizeof *backup), *copy = backup ? backup + room : NULL;
-    if (backup) {
-        swprintf(backup, room, L"%ls.bak", path);
-        swprintf(copy, room, L"%ls.bak.%lu.tmp", path, (unsigned long)rr_process_id());
-        out = rr_fopen(copy, L"wb");
+    keep->names = (wchar_t *)malloc(3 * room * sizeof *keep->names);
+    if (keep->names) {
+        swprintf(keep->names, room, L"%ls.bak", path);
+        swprintf(keep->names + room, room, L"%ls.bak.%lu.tmp", path, (unsigned long)rr_process_id());
+        swprintf(keep->names + 2 * room, room, L"%ls.bak.tmp", path);
+        keep->backup = keep->names;
+        keep->copy = keep->names + room;
+        keep->left = keep->names + 2 * room;
+        out = rr_fopen(keep->copy, L"wb");
     }
     bool ok = out != NULL;
     uint8_t chunk[4096];
@@ -142,11 +154,51 @@ static inline bool rr_save_replace_kept(const wchar_t *staged, const wchar_t *pa
     ok = ok && rr_flush_file(out);
     if (out && fclose(out)) ok = false;
     fclose(in);
-    ok = ok && rr_save_replace(staged, path, tries);
-    if (!ok && out) rr_remove(copy);
-    if (ok && !rr_save_replace(copy, backup, tries))
-        fprintf(stderr, "The save before this match could not take its .bak name: it is kept beside it, under a temporary one.\n");
-    free(backup);
+    if (ok) return true;
+    if (out) rr_remove(keep->copy);
+    free(keep->names);
+    keep->names = NULL;
+    return false;
+}
+
+/* The second half, once the new save was `written`, or not. A .bak that cannot be replaced (a folder, a file another program holds) stays:
+ * the copy is then left under one name, the same for every match, so that they do not add up. */
+static inline void rr_save_kept(RrSaveKeep *keep, bool written, unsigned *tries)
+{
+    if (!keep->names) return;
+    if (!written) rr_remove(keep->copy);
+    else if (rr_save_replace(keep->copy, keep->backup, tries)) rr_remove(keep->left);
+    else {
+        fprintf(stderr, "The save before this match could not take its .bak name: it is kept beside it as .bak.tmp.\n");
+        if (!rr_replace(keep->copy, keep->left)) rr_remove(keep->copy);
+    }
+    free(keep->names);
+    keep->names = NULL;
+}
+
+/* The two halves around `staged`, a file written whole beside it. False: `staged` is still the caller's. */
+static inline bool rr_save_replace_kept(const wchar_t *staged, const wchar_t *path, unsigned *tries)
+{
+    RrSaveKeep keep;
+    if (!rr_save_keep(&keep, path, tries)) return false;
+    const bool ok = rr_save_replace(staged, path, tries);
+    rr_save_kept(&keep, ok, tries);
+    return ok;
+}
+
+/* The same from the bytes of the new save: written whole beside the old one, on the disk before it takes its place. The folder exists. */
+static inline bool rr_save_write_kept(const wchar_t *path, const void *data, size_t size, unsigned *tries)
+{
+    const size_t room = wcslen(path) + 32;
+    wchar_t *staged = (wchar_t *)malloc(room * sizeof *staged);
+    if (!staged) return false;
+    swprintf(staged, room, L"%ls.%lu.tmp", path, (unsigned long)rr_process_id());
+    FILE *f = rr_fopen(staged, L"wb");
+    bool ok = f && fwrite(data, 1, size, f) == size && rr_flush_file(f);
+    if (f && fclose(f)) ok = false;
+    ok = ok && rr_save_replace_kept(staged, path, tries);
+    if (!ok && f) rr_remove(staged);
+    free(staged);
     return ok;
 }
 
@@ -158,10 +210,11 @@ static inline RrSaveFound rr_save_take(RrSaveHold *hold, const wchar_t *path, si
     size_t size;
     unsigned tries = RR_SAVE_TRIES;
     RrSaveFound found = rr_save_read(path, limit, &tries, &data, &size);
-    hold->held = false;
+    hold->held = hold->aside = false;
     if (found == RR_SAVE_READ && (size > limit || restore(data, size))) {
         found = rr_save_set_aside(path) ? RR_SAVE_NONE : RR_SAVE_HELD;
-        if (found == RR_SAVE_NONE) fprintf(stderr, "The save file is not valid: kept aside, the game starts from its disks.\n");
+        hold->aside = found == RR_SAVE_NONE;
+        if (hold->aside) fprintf(stderr, "The save file is not valid: kept aside, the game starts from its disks.\n");
     }
     free(data);
     if (found == RR_SAVE_HELD) {

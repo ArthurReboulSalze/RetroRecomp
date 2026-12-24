@@ -242,10 +242,9 @@ static bool rr_gb_file_free(const std::string &path, size_t size, unsigned *trie
     return answer == RR_SAVE_NONE || (answer == RR_SAVE_READ && (!size || found == size));
 }
 static bool rr_gb_has_clock(const GBContext *ctx) { return ctx->rom && ctx->rom_size > 0x147u && (ctx->rom[0x147] == 0x0F || ctx->rom[0x147] == 0x10); }   /* MBC3 with its timer */
-static bool rr_gb_match_may_write(const GBContext *ctx, const std::string &save) {
-    unsigned tries = RR_SAVE_TRIES;
-    const bool may = !g_rr_match_save_held && !ctx->persistence_load_failed && rr_gb_file_free(save, ctx->eram_size, &tries) &&
-                     (!rr_gb_has_clock(ctx) || rr_gb_file_free(save.substr(0, save.size() - 4) + ".rtc", 0, &tries));
+static bool rr_gb_match_may_write(const GBContext *ctx, const std::string &save, unsigned *tries) {
+    const bool may = !g_rr_match_save_held && !ctx->persistence_load_failed && rr_gb_file_free(save, ctx->eram_size, tries) &&
+                     (!rr_gb_has_clock(ctx) || rr_gb_file_free(save.substr(0, save.size() - 4) + ".rtc", 0, tries));
     if (!may) fprintf(stderr, "[session] the host's save is held by another program, or is not one of this game's: left as it is\n");
     return may;
 }
@@ -592,7 +591,7 @@ static bool rr_gb_session_save_put(const void *in, size_t size) {
 }
 
 /* At a clean end of a match the host writes the match's cartridge RAM (the in-memory one) to its own save file, once: the previous file stays as
- * `.bak` (a copy made first; no copy, no write), the new one goes through the runtime's atomic transaction (a staged file, then a replace). The
+ * `.bak` (a copy made first; no copy, no write; it takes that name once the new save is in place: save_read.h), the new one goes through the runtime's atomic transaction (a staged file, then a replace). The
  * kit holds the side effects off from SETUP to the end, so the gate of that transaction is opened for this one write. Nothing is written when another
  * program holds one of the game's files, now or at the start, or when the file is not of this game's size (rr_gb_match_may_write). The clock is the session's
  * and is not written. */
@@ -602,17 +601,18 @@ static bool rr_gb_session_save_commit(void) {
     if (!ctx || !ctx->eram || !rr_gb_save_size_valid(ctx->eram_size) || g_persistence_dir.empty()) return false;
     const fs::path directory(g_persistence_dir);
     const fs::path file = directory / (directory.filename().string() + ".sav");
-    if (!rr_gb_match_may_write(ctx, file.string())) return false;
-    std::error_code error;
-    if (fs::exists(file, error) && !error) {
-        fs::copy_file(file, fs::path(file.string() + ".bak"), fs::copy_options::overwrite_existing, error);
-        if (error) { fprintf(stderr, "[session] the previous save could not be kept as .bak: the save is not rewritten\n"); return false; }
-    }
+    unsigned tries = RR_SAVE_TRIES;
+    if (!rr_gb_match_may_write(ctx, file.string(), &tries)) return false;
     if (!ensure_parent_directory(file)) return false;
+    RrSaveKeep keep;
+    if (!rr_save_keep(&keep, file.wstring().c_str(), &tries)) { fprintf(stderr, "[session] the previous save could not be kept as .bak: the save is not rewritten\n"); return false; }
     const bool before = g_rr_effects;
     g_rr_effects = true;
-    const bool written = write_persistence_transaction(file.string().c_str(), ctx->eram, ctx->eram_size, GB_PERSISTENCE_TEST_TARGET_BATTERY);
+    bool written;
+    do written = write_persistence_transaction(file.string().c_str(), ctx->eram, ctx->eram_size, GB_PERSISTENCE_TEST_TARGET_BATTERY);
+    while (!written && rr_save_again(&tries));
     g_rr_effects = before;
+    rr_save_kept(&keep, written, &tries);
     if (written) ctx->eram_dirty = false;
     uint64_t hash = 0xcbf29ce484222325ull;                          /* FNV-1a of the image written: the file can be checked against it */
     for (size_t i = 0; i < ctx->eram_size; ++i) hash = (hash ^ ctx->eram[i]) * 0x100000001b3ull;

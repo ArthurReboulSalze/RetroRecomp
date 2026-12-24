@@ -364,30 +364,22 @@ static bool c_session_save_put(const void *in, size_t size) {
    sa.save_put = true;
    return true;
 }
-/* A match ended cleanly: the host writes its file back, the disks as they are in memory now (a temporary file, then a rename; the file it replaces is kept as `.bak`).
+/* A match ended cleanly: the host writes its file back, the disks as they are in memory now (a temporary file, then a rename; the file it replaces is then kept as `.bak`: save_read.h).
  * Nothing is written when the match played on the untouched disks because the saved ones were too big, or when nothing was written. */
 static bool c_session_save_commit(void) {
-   uint8_t *data = NULL, *previous;
-   size_t previous_size, size;
-   char backup[PATH_CAP + 16];
+   uint8_t *data = NULL;
+   size_t size;
    wchar_t path[PATH_CAP];
+   unsigned tries = RR_SAVE_TRIES;
+   bool ok;
    if (!sa.commit_path[0] || sa.save_kept) return false;
    if (!rr_c64_writes_count(session)) return true;
    if (!(size = rr_c64_writes_serialize(session, &data)) || !data) return false;
-   unsigned tries = RR_SAVE_TRIES;
-   snprintf(backup, sizeof backup, "%s.bak", sa.commit_path);
-   if (!rr_from_utf8(sa.commit_path, path, PATH_CAP) || rr_save_read(path, 64u << 20, &tries, &previous, &previous_size) == RR_SAVE_HELD) { free(data); return false; }
-   if (previous) {                                                     /* the file it replaces, kept */
-      bool kept = write_file(backup, "", 0, previous, previous_size);
-      free(previous);
-      if (!kept) { free(data); return false; }
-   }
-   {
-      bool ok = write_file(sa.commit_path, "", 0, data, size);
-      free(data);
-      return ok;
-   }
+   ok = rr_from_utf8(sa.commit_path, path, PATH_CAP) && rr_save_write_kept(path, data, size, &tries);
+   free(data);
+   return ok;
 }
+static unsigned c_save_notice(void) { return rrc_save_aside_notice(writes_hold.aside); }
 /* The match's disks are the host's: a guest without the host's writes starts from the export's own disks (what it wrote before is not read), and so does the host when its
  * writes are more than a match can carry. Neither writes its file during the match. */
 extern bool rrhk_session_guest(void);       /* the kit's: this seat is a guest in the match */
@@ -433,7 +425,7 @@ const RrhkMachine *rrhk_adapter(void) {
       t->action_held = x_action_held; t->combo_actions = 1u << RRC_PAUSE;
       t->media_count = c_media_count; t->media_current = c_media_current; t->media_select = c_media_select;
       t->snap_bound = c_snap_bound; t->snap_save = c_snap_save; t->snap_load = c_snap_load; t->digest = c_digest; t->side_effects = c_side_effects;
-      t->session_save = c_session_save; t->session_save_put = c_session_save_put; t->session_save_commit = c_session_save_commit; t->session_begin = c_session_begin;
+      t->session_save = c_session_save; t->session_save_put = c_session_save_put; t->session_save_commit = c_session_save_commit; t->save_notice = c_save_notice; t->session_begin = c_session_begin;
       t->session_keys = x_session_keys;
       c_usual_keys[0][C_KEY1] = c_usual_keys[1][C_KEY1] = SDL_SCANCODE_ESCAPE;      /* RUN/STOP */
       t->pad_key_defaults = &c_usual_keys[0][0];
