@@ -235,7 +235,7 @@ class GameBoyHeldSaveTests(unittest.TestCase):
 
     def test_the_pieces_are_staged_with_the_adapter(self):
         for machine in ('gb', 'gbc'):
-            self.assertEqual(hostkit.adapter_includes(machine), ['adapters/rrhk_save_held.inc', 'words/gb.inc'])
+            self.assertEqual(hostkit.adapter_includes(machine), ['adapters/rrhk_save_held.inc'])
         self.assertIn('rr_gb_tell_held();', part('static bool rr_gb_run_frame(', '\n}\n'))
         self.assertIn('g_rr_state_loaded = true;', part('static bool rr_gb_state_file(', '\n}\n'))
 

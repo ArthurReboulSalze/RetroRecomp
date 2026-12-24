@@ -841,21 +841,9 @@
     "mono (built-in speaker)": "Mono (Lautsprecher)",
     "stereo (headphone jack)": "Stereo (Kopfhörer)"
   },
-  "runtime:gb": {
-    "Save file in use elsewhere: nothing is saved": "Spielstand anderswo offen: nichts gespeichert"
-  },
-  "runtime:gba": {
-    "Save file in use elsewhere: nothing is saved": "Spielstand anderswo offen: nichts gespeichert"
-  },
   "runtime:msx": {
     "F1-F5 alone: the MSX's; F6-F10: Shift+F1-F5": "F1-F5 allein: MSX; F6-F10: Umschalt+F1-F5",
     "Sprite flicker reduction: %s": "Weniger Sprite-Flackern: %s"
-  },
-  "runtime:n64": {
-    "Save file in use elsewhere: nothing is saved": "Spielstand anderswo offen: nichts gespeichert"
-  },
-  "runtime:nes": {
-    "Save file in use elsewhere: nothing is saved": "Spielstand anderswo offen: nichts gespeichert"
   },
   "runtime:psx": {
     "Automatic disc change: %s": "Disc automatisch wechseln: %s",

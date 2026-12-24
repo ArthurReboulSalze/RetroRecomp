@@ -13,7 +13,6 @@
 #include "retro_keyboard.h"
 #include "retro_menu.h"
 #include "runtime_i18n.h"
-#include "hostkit/words/n64.inc"   /* its own game-menu words (rr_words_add) */
 
 /* The pad word's bits are the session's (RR_N64_PAD_*). The Stick actions are host-side (bit 0): the adapter reads their keys and
  * buttons itself and turns them into the stick (the pad word has sixteen bits and the console's fourteen buttons use them). */
@@ -385,7 +384,6 @@ const RrhkMachine *rrhk_adapter(void) {
     if (!machine.actions) {
         machine = (RrhkMachine){
             .ini_section = L"Nintendo64", .console_name = "Nintendo 64",
-            .words = RR_WORDS_N64_ROWS, .word_count = RR_WORDS_N64_COUNT,
             .table_players = 4, .players = n64_players,
             .actions = n64_actions, .action_count = N_ACTIONS,
             .up = N_UP, .down = N_DOWN, .left = N_LEFT, .right = N_RIGHT, .start = N_START,

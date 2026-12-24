@@ -841,21 +841,9 @@
     "mono (built-in speaker)": "モノラル (内蔵スピーカー)",
     "stereo (headphone jack)": "ステレオ (ヘッドホン)"
   },
-  "runtime:gb": {
-    "Save file in use elsewhere: nothing is saved": "Save file in use elsewhere: nothing is saved"
-  },
-  "runtime:gba": {
-    "Save file in use elsewhere: nothing is saved": "Save file in use elsewhere: nothing is saved"
-  },
   "runtime:msx": {
     "F1-F5 alone: the MSX's; F6-F10: Shift+F1-F5": "F1-F5 だけ: MSX、F6-F10: Shift+F1-F5",
     "Sprite flicker reduction: %s": "スプライトのちらつき軽減: %s"
-  },
-  "runtime:n64": {
-    "Save file in use elsewhere: nothing is saved": "Save file in use elsewhere: nothing is saved"
-  },
-  "runtime:nes": {
-    "Save file in use elsewhere: nothing is saved": "Save file in use elsewhere: nothing is saved"
   },
   "runtime:psx": {
     "Automatic disc change: %s": "ディスク自動交換：%s",

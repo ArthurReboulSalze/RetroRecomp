@@ -841,21 +841,9 @@
     "mono (built-in speaker)": "моно (встроенный динамик)",
     "stereo (headphone jack)": "стерео (наушники)"
   },
-  "runtime:gb": {
-    "Save file in use elsewhere: nothing is saved": "Save file in use elsewhere: nothing is saved"
-  },
-  "runtime:gba": {
-    "Save file in use elsewhere: nothing is saved": "Save file in use elsewhere: nothing is saved"
-  },
   "runtime:msx": {
     "F1-F5 alone: the MSX's; F6-F10: Shift+F1-F5": "F1-F5 без Ctrl: MSX; F6-F10: Shift+F1-F5",
     "Sprite flicker reduction: %s": "Меньше мерцания спрайтов: %s"
-  },
-  "runtime:n64": {
-    "Save file in use elsewhere: nothing is saved": "Save file in use elsewhere: nothing is saved"
-  },
-  "runtime:nes": {
-    "Save file in use elsewhere: nothing is saved": "Save file in use elsewhere: nothing is saved"
   },
   "runtime:psx": {
     "Automatic disc change: %s": "Автосмена диска: %s",

@@ -841,21 +841,9 @@
     "mono (built-in speaker)": "mono (haut-parleur)",
     "stereo (headphone jack)": "stéréo (prise casque)"
   },
-  "runtime:gb": {
-    "Save file in use elsewhere: nothing is saved": "Sauvegarde occupée : rien ne sera enregistré"
-  },
-  "runtime:gba": {
-    "Save file in use elsewhere: nothing is saved": "Sauvegarde occupée : rien ne sera enregistré"
-  },
   "runtime:msx": {
     "F1-F5 alone: the MSX's; F6-F10: Shift+F1-F5": "F1-F5 seules : au MSX ; F6-F10 : Maj+F1-F5",
     "Sprite flicker reduction: %s": "Réduction scintillement : %s"
-  },
-  "runtime:n64": {
-    "Save file in use elsewhere: nothing is saved": "Sauvegarde occupée : rien ne sera enregistré"
-  },
-  "runtime:nes": {
-    "Save file in use elsewhere: nothing is saved": "Sauvegarde occupée : rien ne sera enregistré"
   },
   "runtime:psx": {
     "Automatic disc change: %s": "Changement de disque auto : %s",

@@ -14,7 +14,6 @@
 #include "platform_io.h"
 #include "embedded_resources.h"
 #include "save_read.h"
-#include "hostkit/words/gb.inc"   /* its own game-menu words (rr_words_add) */
 static const struct { bool windowed; } ca = {true};   /* what the next piece asks of a machine: its notices are given from rr_gb_run_frame, which only a window calls */
 #include "hostkit/adapters/rrhk_save_held.inc"
 
@@ -676,7 +675,6 @@ static const RrhkMachine *rr_gb_adapter(void) {
         rr_gb_machine.ini_section = L"GameBoy";
         rr_gb_machine.console_name = "Game Boy";
 #endif
-        rr_gb_machine.words = RR_WORDS_GB_ROWS; rr_gb_machine.word_count = RR_WORDS_GB_COUNT;
         rr_gb_machine.table_players = 1;
         rr_gb_machine.players = rr_gb_players;
         rr_gb_machine.actions = rr_gb_actions;
