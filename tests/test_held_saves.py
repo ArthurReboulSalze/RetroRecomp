@@ -20,7 +20,7 @@ def functions(source: str, *names: str) -> str:
     text = (NATIVE / source).read_text(encoding='utf-8')
     found = []
     for name in names:
-        match = re.search(rf'^static [^\n;]*\b{name}\([^;{{]*\)\s*\{{(?:[^\n]*\}}$|.*?^\}}$)', text, re.M | re.S)
+        match = re.search(rf'^(?:static|int) [^\n;]*\b{name}\([^;{{]*\)\s*\{{(?:[^\n]*\}}$|.*?^\}}$)', text, re.M | re.S)
         assert match, (source, name)
         found.append(match[0])
     return '\n'.join(found) + '\n'
@@ -42,12 +42,18 @@ static void let_go(const char *path) { (void)path; CloseHandle(holder); }
 /* Open as most programs open a file they read: it can be read, not replaced. */
 static void look_at(const char *path) { wchar_t w[1024]; rr_from_utf8(path, w, 1024); holder = CreateFileW(w, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, 0, NULL); }
 static void drop_folder(const char *path) { wchar_t w[1024]; rr_from_utf8(path, w, 1024); RemoveDirectoryW(w); }
+/* The file can be read, and no other can take its place. */
+static void keep_in_place(const char *path) { look_at(path); }
+static void free_place(const char *path) { let_go(path); }
 #else
 #include <sys/stat.h>
 #include <unistd.h>
 static void drop_folder(const char *path) { rmdir(path); }
 static void hold(const char *path) { chmod(path, 0); }                    /* no such lock there: the file cannot be read */
 static void let_go(const char *path) { chmod(path, 0600); }
+static void folder_of(const char *path, int mode) { char folder[1200]; snprintf(folder, sizeof folder, "%s", path); *strrchr(folder, '/') = 0; chmod(folder, mode); }
+static void keep_in_place(const char *path) { folder_of(path, 0500); }      /* no file of its folder can be made or renamed */
+static void free_place(const char *path) { folder_of(path, 0700); }
 #endif
 static int failures;
 #define CHECK(x) do { if (!(x)) { printf("FAIL line %d: %s\n", __LINE__, #x); failures++; } } while (0)
@@ -210,32 +216,73 @@ int main(int argc, char **argv) {
 # The X68000's SRAM as its core reads it at the start and writes it at the end (px68k sram.c: open, else create).
 X68 = r'''
 unsigned rr_x68k_sram_held(void);
+int rr_x68k_sram_aside(void);
 void file_setcd(const char *directory);
 void *file_open_c(const char *name);
 void *file_create_c(const char *name);
 uint32_t file_lread(void *handle, void *data, uint32_t length);
 uint32_t file_lwrite(void *handle, const void *data, uint32_t length);
 short file_close(void *handle);
+enum { SRAM = 0x4000 };
+static uint8_t bytes[SRAM + 8], got[SRAM + 8];
+static bool of(const char *path, char text, size_t size) {      /* the file is `size` of this byte */
+   FILE *f = fopen(path, "rb");
+   const size_t n = f ? fread(got, 1, sizeof got, f) : 0;
+   if (f) fclose(f);
+   memset(bytes, text, sizeof bytes);
+   return f && n == size && !memcmp(got, bytes, n);
+}
+static void make(const char *path, char text, size_t size) { FILE *f = fopen(path, "wb"); memset(bytes, text, sizeof bytes); fwrite(bytes, 1, size, f); fclose(f); }
+/* The core at its start and at its end. */
+static bool reads(char text) {
+   void *f = file_open_c("sram.dat");
+   const bool read = f && file_lread(f, got, SRAM) == SRAM && got[0] == text && got[SRAM - 1] == text;
+   if (f) file_close(f);
+   return read;
+}
+static void writes(char text) {
+   void *f = file_open_c("sram.dat");
+   if (!f) f = file_create_c("sram.dat");
+   memset(bytes, text, sizeof bytes);
+   if (f) { file_lwrite(f, bytes, SRAM); file_close(f); }
+}
 int main(int argc, char **argv) {
-   char sram[1100], got[8] = {0};
-   void *f;
+   char sram[1100], aside[1200];
    if (argc < 2) return 2;
    snprintf(sram, sizeof sram, "%s/sram.dat", argv[1]);
    if (!can_hold(sram)) { printf("SKIP\n"); return 0; }
    file_setcd(argv[1]);
-   CHECK(!file_open_c("sram.dat"));
-   f = file_create_c("sram.dat");
-   CHECK(f && file_lwrite(f, "mine", 4) == 4 && !file_close(f) && holds(sram, "mine"));
-   f = file_open_c("sram.dat");
-   CHECK(f && file_lread(f, got, 4) == 4 && !memcmp(got, "mine", 4) && !file_close(f));
+   CHECK(!file_open_c("sram.dat") && !rr_x68k_sram_aside());
+   writes('m');
+   CHECK(of(sram, 'm', SRAM) && reads('m'));
+   /* cut short, or longer: no SRAM of this machine. Set aside whole, the machine starts on an empty one and saves again */
+   const size_t sizes[] = {100, SRAM - 1, SRAM + 1, 0};
+   for (unsigned n = 0; n < 4; n++) {
+      make(sram, 'c', sizes[n]);
+      CHECK(!file_open_c("sram.dat"));
+      snprintf(aside, sizeof aside, "%s.unusable-%u", sram, n + 1);
+      CHECK(of(aside, 'c', sizes[n]) && !there(sram) && rr_x68k_sram_aside());
+      CHECK_TOLD(0);
+      writes('n');
+      CHECK(of(sram, 'n', SRAM) && of(aside, 'c', sizes[n]) && reads('n'));
+   }
+#ifdef _WIN32
+   /* half of it, that a program is still copying there: it cannot be moved, and it is held */
+   make(sram, 'h', 100);
+   look_at(sram);
+#else
    hold(sram);
-   f = file_open_c("sram.dat");
-   CHECK(!f);
+#endif
+   CHECK(!file_open_c("sram.dat"));
    let_go(sram);
    CHECK_TOLD(1);
-   if (!(f = file_open_c("sram.dat"))) f = file_create_c("sram.dat");
-   if (f) { file_lwrite(f, "lost", 4); file_close(f); }
-   CHECK(holds(sram, "mine"));
+   writes('l');
+#ifdef _WIN32
+   CHECK(of(sram, 'h', 100));
+#else
+   CHECK(of(sram, 'n', SRAM));
+#endif
+   CHECK_TOLD(1);
    printf("%s\n", failures ? "FAILED" : "PASSED");
    return failures != 0;
 }
@@ -516,6 +563,108 @@ int main(int argc, char **argv) {
 }
 '''
 
+# The host's own file at the end of a match, for the machines that write it themselves: the .bak keeps its place until the new save has its own.
+END_MAIN = r'''
+int main(int argc, char **argv) {
+   static char file[1100], backup[1200], left[3][1300];
+   if (argc < 2) return 2;
+   snprintf(file, sizeof file, "%s/save.bin", argv[1]);
+   snprintf(backup, sizeof backup, "%s.bak", file);
+   snprintf(left[0], 1300, "%s.tmp", file);
+   snprintf(left[1], 1300, "%s.%lu.tmp", file, (unsigned long)rr_process_id());
+   snprintf(left[2], 1300, "%s.%lu.tmp", backup, (unsigned long)rr_process_id());
+   if (!can_hold(file)) { printf("SKIP\n"); return 0; }
+   SET_FILE(file);
+   /* no file yet: written, nothing to keep */
+   MEMORY("one");
+   CHECK(COMMIT && holds(file, "one") && !there(backup));
+   /* the save of an earlier match is the .bak; this one's cannot take its place: both stay as they were */
+   put(backup, "old");
+   MEMORY("two");
+   keep_in_place(file);
+   CHECK(!COMMIT);
+   free_place(file);
+   CHECK(holds(file, "one") && holds(backup, "old"));
+   for (int n = 0; n < 3; n++) CHECK(!there(left[n]));
+   /* the place free again: written, the one before kept */
+   CHECK(COMMIT && holds(file, "two") && holds(backup, "one"));
+   /* held for good: the same */
+   MEMORY("six");
+   hold(file);
+   CHECK(!COMMIT);
+   let_go(file);
+   CHECK(holds(file, "two") && holds(backup, "one"));
+   for (int n = 0; n < 3; n++) CHECK(!there(left[n]));
+   printf("%s\n", failures ? "FAILED" : "PASSED");
+   return failures != 0;
+}
+'''
+ONE_FILE_END = r'''
+static struct { char commit_path[PATH_CAP + 32]; bool save_kept; } sa;
+#define SET_FILE(path) snprintf(sa.commit_path, sizeof sa.commit_path, "%s", path)
+#define MEMORY(text) strcpy(machine_writes, text)
+'''
+X68_END = r'''
+enum { X_SAVE_SRAM = 3, RRHK_SESSION_MAX_SAVE = 64 };
+static uint8_t image[1], *x_save = image;
+static char memory[4], own[1100];
+#define SET_FILE(path) snprintf(own, sizeof own, "%s", path)
+#define MEMORY(text) strcpy(memory, text)
+#define COMMIT x_session_save_commit()
+static unsigned rr_x68k_sram_held(void) { return 0; }
+static const char *rr_x68k_disk_name(unsigned n) { (void)n; return NULL; }
+static const char *rr_x68k_disk_path(unsigned n) { (void)n; return NULL; }
+static size_t rr_x68k_disk_final(unsigned n, unsigned char *out, size_t room) { (void)n; (void)out; (void)room; return 0; }
+static void rr_x68k_sram_file_bytes(uint8_t *out) { memcpy(out, memory, 3); }
+static void rr_x68k_sram_path(char *out, size_t size) { snprintf(out, size, "%s", own); }
+'''
+PSX_END = r'''
+#define FNV_BASIS 0
+#define RR_PSX_CARD_LIMIT 64u
+static uint8_t memory[4];
+static uint64_t card_hash;
+static wchar_t card_path[4096];
+static void *session;
+#define SET_FILE(path) rr_from_utf8(path, card_path, 4096)
+#define MEMORY(text) memcpy(memory, text, 3)
+#define COMMIT rr_psx_host_card_commit()
+static uint8_t *rr_psx_card(void *s, size_t *size) { (void)s; *size = 3; return memory; }
+static uint64_t fnv(const uint8_t *data, size_t size, uint64_t hash) { (void)data; (void)size; return hash; }
+'''
+# What a Neo Geo's player is told when the game closes: main and its messages, over a save file that answers as told.
+NEOGEO_CLOSE = r'''
+static int headless, persistent_load_failed, save_failed, closes, held, boxes;
+static char said[256];
+static bool rr_ng_persist_close(void) { return closes; }
+static bool rr_ng_persist_held(void) { return held; }
+enum { SDL_MESSAGEBOX_WARNING, SDL_MESSAGEBOX_ERROR };
+static void SDL_ShowSimpleMessageBox(int kind, const char *title, const char *text, void *window) { (void)kind; (void)title; (void)window; boxes++; snprintf(said, sizeof said, "%s", text); }
+static int save_told;
+'''
+NEOGEO_CLOSE_MAIN = r'''
+/* One run to its end: `started`, the game was played. What main answers. */
+static int run(bool started, bool saved, bool damaged, bool in_use) {
+   closes = saved; persistent_load_failed = damaged || in_use; held = in_use;
+   save_failed = save_told = boxes = 0; said[0] = 0;
+   if (started) close_save();
+   const int result = started && !save_failed ? 0 : 3;
+   tell_failure(result, headless ? 5 : 1);
+   return result;
+}
+int main(void) {
+   CHECK(run(true, true, false, false) == 0 && !boxes);                 /* an ordinary session */
+   CHECK(run(true, false, true, false) == 0 && !boxes);                 /* a damaged save, told at the start: the game was played, nothing to add */
+   CHECK(run(true, false, false, true) == 0 && !boxes);                 /* one held by another program */
+   CHECK(run(true, false, false, false) == 3 && boxes == 1 && strstr(said, "could not be saved"));      /* a real failure: said once, and it is not one to start */
+   CHECK(run(false, true, false, false) == 3 && boxes == 1 && strstr(said, "Unable to start"));
+   headless = 1;
+   CHECK(run(true, false, true, false) == 3 && !boxes);                 /* a check of the conversion hears of a damaged save by the exit code, as before */
+   CHECK(run(true, false, false, true) == 0 && !boxes);
+   printf("%s\n", failures ? "FAILED" : "PASSED");
+   return failures != 0;
+}
+'''
+
 
 # How often the player is to be told: once at the start, once more for each save refused since.
 TOLD = '#define CHECK_TOLD(n) CHECK({} == (n))\n'
@@ -559,6 +708,24 @@ class HeldSaveTests(unittest.TestCase):
         self.check(COMMON + WRITES + '#define AFTER\n' + C64 + TOLD.format('writes_hold.refused') + functions('c64_machine/c64_player.c', 'open_utf8', 'read_file', 'write_file', 'writes_restore',
                                                          'writes_load', 'writes_tick') + WRITES_MAIN)
 
+    def test_the_end_of_a_match_keeps_the_bak_until_the_new_save_is_in_place(self):
+        commits = {
+            'the Atari ST': WRITES + ATARIST + 'static unsigned rr_st_writes_count(void *s) { (void)s; return 1; }\n' + ONE_FILE_END + '#define COMMIT s_session_save_commit()\n'
+            + functions('atarist_machine/atarist_player.c', 'open_utf8') + functions('hostkit/adapters/rrhk_atarist.inc', 's_session_save_commit'),
+            'the Commodore 64': WRITES + C64 + 'static unsigned rr_c64_writes_count(void *s) { (void)s; return 1; }\n' + ONE_FILE_END + '#define COMMIT c_session_save_commit()\n'
+            + functions('c64_machine/c64_player.c', 'open_utf8', 'write_file') + functions('hostkit/adapters/rrhk_c64.inc', 'c_session_save_commit'),
+            'the X68000': X68_END + functions('hostkit/adapters/rrhk_x68k.inc', 'x_file_equals', 'x_write_back', 'x_session_save_commit'),
+            'the PlayStation': PSX_END + functions('psx_machine/psx_main.c', 'make_game_folders', 'file_replace', 'card_write', 'rr_psx_host_card_commit')}
+        for machine, source in commits.items():
+            with self.subTest(machine=machine):
+                self.check(COMMON + source + END_MAIN)
+
+    def test_what_a_neo_geo_says_when_it_closes(self):
+        self.check(COMMON + NEOGEO_CLOSE + functions('neogeo_main.c', 'close_save', 'tell_failure') + NEOGEO_CLOSE_MAIN)
+        main = (NATIVE / 'neogeo_main.c').read_text(encoding='utf-8')
+        self.assertEqual((main.count('    close_save();\n'), main.count('    tell_failure(result,argc);\n')), (1, 2))        # Windows and Linux
+        self.assertEqual((main.count('rr_ng_persist_close()'), main.count('Unable to start this Neo Geo game')), (1, 1))
+
     def test_the_msx(self):
         self.check(COMMON + MSX + TOLD.format('copies.refused') + functions('msx_machine/msx_player.c', 'disks_load_copies', 'disks_write', 'disks_save') + MSX_MAIN)
 
@@ -585,7 +752,8 @@ class HeldSaveTests(unittest.TestCase):
             'retro16_state_config.h': f'#pragma once\n#define RR16_STATE_ROM "{"ab" * 32}"\n'})
 
     def test_the_sram_of_the_x68000(self):
-        self.check(COMMON + TOLD.format('rr_x68k_sram_held()') + X68, files=('x68000_machine/base74/fileio.c', 'x68000_machine/state/rr_state.c'),
+        for source in (X68, X68.replace('make(sram, \'h\', 100);\n   look_at(sram);', 'hold(sram);').replace("CHECK(of(sram, 'h', 100));", "CHECK(of(sram, 'n', SRAM));")):
+            self.check(COMMON + TOLD.format('rr_x68k_sram_held()') + source, files=('x68000_machine/base74/fileio.c', 'x68000_machine/state/rr_state.c'),
                    folders=('x68000_machine/state',))
 
 
