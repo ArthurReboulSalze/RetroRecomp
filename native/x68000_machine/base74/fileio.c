@@ -10,9 +10,9 @@
 #include <stdio.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <wchar.h>
 
 #ifdef _WIN32
-#include <wchar.h>
 /* Declared here: the compat "windows.h" shadows the system header. */
 __declspec(dllimport) int __stdcall MultiByteToWideChar(unsigned, unsigned long, const char *, int,
                                                         wchar_t *, int);
