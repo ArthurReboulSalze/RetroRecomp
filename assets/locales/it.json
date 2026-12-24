@@ -844,6 +844,9 @@
     "mono (built-in speaker)": "mono (altoparlante)",
     "stereo (headphone jack)": "stereo (cuffie)"
   },
+  "runtime:gb": {
+    "Save file in use elsewhere: nothing is saved": "Salvataggio occupato: nulla viene salvato"
+  },
   "runtime:msx": {
     "F1-F5 alone: the MSX's; F6-F10: Shift+F1-F5": "F1-F5 da sole: MSX; F6-F10: Maiusc+F1-F5",
     "Save file in use elsewhere: nothing is saved": "Salvataggio occupato: nulla viene salvato",

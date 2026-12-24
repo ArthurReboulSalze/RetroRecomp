@@ -135,7 +135,7 @@ class LanguageTests(unittest.TestCase):
         import build_languages
         data={code:catalog(code) for code in LANGUAGES[1:]}
         groups=build_languages.word_groups(data)
-        self.assertEqual(set(groups),{'amiga','atarist','c64','cdi','coleco','cpc','msx','n64','nes','psx','x68k'})
+        self.assertEqual(set(groups),{'amiga','atarist','c64','cdi','coleco','cpc','gb','msx','n64','nes','psx','x68k'})
         sources=[path for path in (*(ASSETS/'native').rglob('*'),*(ASSETS/'retrorecomp').rglob('*.py'),*(ASSETS/'tools').rglob('*.py'))
                  if path.is_file() and path.suffix in ('.c','.h','.inc','.cpp','.py') and 'words' not in path.parts
                  and path.name!='runtime_catalog.inc']

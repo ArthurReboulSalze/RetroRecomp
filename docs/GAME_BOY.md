@@ -307,6 +307,9 @@ peripherals, complete gameplay or physical latency. Timings and their conditions
   or not a save is refused: the game starts with blank RAM (or a blank clock; the RAM still loads when only the clock file is damaged), the
   log says "Rejected battery RAM …" and "Automatic persistence save suppressed", the file is left as it was, and the exit is normal. This
   tests the files and the reload, not a commercial game's own save code.
+- **A save that another program holds** (a backup, an antivirus) is tried for two seconds. If the `.sav` or the `.rtc` is still held, neither is written
+  in that run and the game says that nothing is saved (`native/save_read.h`, `rr_gb_read_save` in `rrhk_gb.inc`); a match's end follows the same rule
+  on the host's PC (1.15.7, `tests/test_gameboy_held_save.py`).
 
 ## Qualification
 
