@@ -21,9 +21,9 @@ move in this release: no game is converted again for this alone.
 **Quick states:** those of the Super Nintendo, the PC Engine and its CD made in 1.15.6 are refused by a game converted again in 1.15.7, and so is a last session waiting from
 1.15.6: their key hashes the writer of the save file. The game's own saves are not concerned. The other machines' quick states are not refused by this change, or already were by another one of this release.
 
-**Proof:** a game converted before, Pang, given a save of its own, held at one start, then started free with the row on: its save was replaced by the board's blank one;
-without the row it was kept. After the change, Phantasy Star II (Mega Drive) and Phantasy Star (Master System), converted again and run
-without a window on Windows: held at the start, closed, then started free with the row on, each keeps its save; the save held again in a run that resumed its session, then replaced by a newer one, the newer
-one stays and the waiting session is set aside; held for one second, the save is read and the session is written.
+**Proof:** three games converted before the change (Pang, Phantasy Star on the Master System, Phantasy Star II on the Mega Drive), each given a save of its own, held at one
+start, closed, then started free with the row on: each lost it to the last session. Phantasy Star and Phantasy Star II converted again, the same runs, without a window on Windows: each keeps its save; the
+save held again in a run that resumed its session, then replaced by a newer one, the newer one stays and the waiting session is set aside; held for one second, it is read and the session is
+written. With the save free, the two games' state is the same before and after the change at three moments (200, 700 and 1,500 frames), and so is the save that a played route of Phantasy Star II writes.
 `tests/test_held_saves.py` holds the file of `native/cart_save.c` for a whole start, then for half a second; `tools/hostkit_resume_selftest.py`
 plays the held runs through the machine's table; `tests/test_hostkit_adapters.py` checks that every machine built on that file gives its answer to the kit.
