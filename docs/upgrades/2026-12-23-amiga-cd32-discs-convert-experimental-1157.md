@@ -5,8 +5,8 @@ not yet a supported machine ([AMIGA_CD32.md](AMIGA_CD32.md)).
 
 - **Your own two ROMs are needed**, never supplied: Kickstart 3.1 (40.60) and the extended ROM (40.60), recognised by their content. Options, Amiga CD32: choose
   the folder that holds them, or one file with both. « Find firmware in a folder » finds them too.
-- The console is whole: 68EC020, AGA, Akiko, the CD drive with its music, the seven-button pad for two players, the keyboard and the mouse. Its saves are kept
-  beside the game, quick states work.
+- What is there: 68EC020, AGA, Akiko, the CD drive with its music, the seven-button pad for two players, the keyboard and the mouse. Its saves are kept
+  beside the game, quick states and « Resume last session » work. What is missing or differs is on [the machine's page](AMIGA_CD32.md#4-what-is-missing).
 - **A game made for the mouse is played with the gamepad**: player 1's gamepad page starts with **Acts as** (Joystick or Mouse), as on the Amiga 500 and 1200.
 - An ISO has lost the CD's music: a CHD or a CUE/BIN keeps it. A disc in a ZIP is not read. No multiplayer over a network, no Digital Video (FMV) module.
 - The disc is inside the game: count its size for each one.

@@ -276,7 +276,7 @@ def convert(path, *, system='cd32', title=None, output=None, cover=None, use_cov
     try:
         roms = amiga_cd32_rom.chosen(amiga_kickstart, system)
     except amiga_cd32_rom.RomsMissing as error:
-        raise ConversionError(f'{error} Choose the file or the folder that holds them as the Kickstart; they are checked and never shared.') from None
+        raise ConversionError(f'{error} In Options, set « {console.name} ROMs » to the folder that holds them, or to one file with both; they are checked and never shared.') from None
     title = title or item.title
     if any(ord(c) < 32 for c in title) or len(title) > 160:
         raise ConversionError(f'Invalid {console.name} game title.')

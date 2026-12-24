@@ -128,6 +128,8 @@ def _open_chd(path: Path) -> psx_disc.Disc:
 def open_disc(path: Path) -> psx_disc.Disc:
     path = Path(path)
     suffix = path.suffix.lower()
+    if suffix == '.zip':
+        raise DiscError('a disc kept in a ZIP is not read: unpack it first, then add the CHD, the CUE or the ISO')
     if suffix not in EXTENSIONS:
         raise DiscError(f'{path.name}: not a disc image the reader of the Amiga CD32 and CDTV knows')
     return _open_chd(path) if suffix == '.chd' else psx_disc.open_disc(path)

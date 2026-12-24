@@ -10,7 +10,11 @@ last change to either is of 30 September 2026), both under the BSD-3-Clause lice
 | The 6525 port chip: its registers and the order of its interrupts (`native/amiga_cdtv/tpi6525.h`) | `src/devices/machine/6525tpi.cpp` | Peter Trauner |
 
 MAME's CD controller of the CDTV (`dmac.cpp`) and its Amiga driver (`amiga.cpp`) are under the GPL: nothing here comes from them. The controller of
-`native/amiga_cdtv/cdtv_board.cpp` was written from what the machine's own ROM asks of it.
+`native/amiga_cdtv/cdtv_board.cpp` was written from three things: what the machine's own `cdtv.device` (35.9) does with it; the names and the places of the
+registers of the A2091's DMAC in NetBSD's `atzscreg.h`; the memory map of the CDTV's service manual. No line of the last two is in Retro-Recomp.
+
+**Not known yet:** the page of the service manual, and the source of what the volume chip (the attenuator of the CD's sound, on port B of the 6525) does
+with its bits. Neither is named in the code; the question is put to its author.
 
 The full licence text:
 

@@ -308,7 +308,7 @@ class FormatRouter:
                 continue
             if not reads_playlists(found):
                 raise UnsupportedConsoleError(
-                    f'{path.name} lists a {found.name} disc: {found.name} playlists are not read yet. Add the disc itself ({first.name}).')
+                    f'{path.name} lists a disc of this machine: {found.name}. Its playlists are not read yet. Add the disc itself ({first.name}).')
             check = getattr(found, 'identify_playlist', None)
             return found if check is None else check(path, selected_system)
         if refused is not None:

@@ -135,6 +135,13 @@ class ContainerTests(DiscCase):
                 self.assertEqual(amiga_cd32_disc.describe(path).title, 'AuthoredDisc')
                 self.assertEqual(amiga_cd32.read_input(path).title, path.stem)      # the player's file names the game, not the mastering tool
 
+    def test_a_zip_is_refused_with_what_to_do(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'Game.zip'
+            path.write_bytes(b'PK\x05\x06' + bytes(18))
+            with self.assertRaisesRegex(ConversionError, 'unpack it first'):
+                amiga_cd32.read_input(path, 'cd32')
+
     def test_a_raw_chd_is_the_same_game_as_its_cue_and_bin(self):
         digests = {amiga_cd32.read_input(path).sha256 for path in (self.cue('one', False), self.cue('two', True), self.chd('raw', True, True))}
         self.assertEqual(len(digests), 1)

@@ -20,7 +20,7 @@ CDTV's: the machine cannot run it.
 
 - **vAmiga's Amiga 500** with 1 MiB of chip RAM and an ECS Agnus, no floppy drive, no clock, the extended ROM at `$F00000`.
 - **The controller** (`cdtv_board.cpp`): the autoconfiguration board, the transfer of sectors into memory, its interrupts, the volume of the
-  CD, the 2 KiB of battery memory at `$DC8000`. A copy waits while the console speaks to the drive, and loses no byte. Written from what the machine's own `cdtv.device` does with it.
+  CD, the 2 KiB of battery memory at `$DC8000`. A copy waits while the console speaks to the drive, and loses no byte: that wait is newer than the games converted below, its own check holds it, and no real disc has run it. Written from what the machine's own `cdtv.device` does with it.
 - **The drive** (`cr511.h`, `cr511.cpp`) and **the port chip** (`tpi6525.h`): MAME's, rewritten ([notice](../licenses/mame-cdtv.md)).
 - **The player's two ROMs**, Kickstart 1.3 (34.5) and extended ROM 1.0, 256 KiB each: told by their SHA-1, never supplied. The extended ROMs
   2.x are not taken: none was tried.
@@ -65,7 +65,7 @@ too: **Acts as**, at the top of player 1's gamepad page, makes it the mouse. The
 the Escape key after Ctrl+Alt+K; Play, Stop, Forward and Reverse have no key. Player 2's pad is a joystick in the mouse's port.
 
 **Converted by its author on 23 December 2026**, on Windows, 4 to 6 minutes each: Turrican, Tie Break, Defender of the Crown, Lemmings, SimCity, Battlestorm, The Town
-With No Name and Trivial Pursuit (two discs, two games). Start sent Return then; it sends the remote's Enter since, tried on no disc yet. Every check passed and no instruction was interpreted on the three routes. Their pictures show play in Turrican, SimCity,
+With No Name and Trivial Pursuit (two discs, two games). Start sent Return then; it sends the remote's Enter since, tried on no disc yet, like the wait of a copy while the drive is spoken to. Every check passed and no instruction was interpreted on the three routes. Their pictures show play in Turrican, SimCity,
 Battlestorm and, with clicks chosen by hand, the first level of Lemmings, which listens to the mouse only; longer runs of it still interpret some code.
 
 **Known:** Tie Break stays on a black screen when the mouse is clicked several times while it starts, native or interpreted; with the joystick alone it reaches its tournament
