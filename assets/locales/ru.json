@@ -847,10 +847,16 @@
   "runtime:gb": {
     "Save file in use elsewhere: nothing is saved": "Save file in use elsewhere: nothing is saved"
   },
+  "runtime:gba": {
+    "Save file in use elsewhere: nothing is saved": "Save file in use elsewhere: nothing is saved"
+  },
   "runtime:msx": {
     "F1-F5 alone: the MSX's; F6-F10: Shift+F1-F5": "F1-F5 без Ctrl: MSX; F6-F10: Shift+F1-F5",
     "Save file in use elsewhere: nothing is saved": "Save file in use elsewhere: nothing is saved",
     "Sprite flicker reduction: %s": "Меньше мерцания спрайтов: %s"
+  },
+  "runtime:n64": {
+    "Save file in use elsewhere: nothing is saved": "Save file in use elsewhere: nothing is saved"
   },
   "runtime:nes": {
     "Save file in use elsewhere: nothing is saved": "Save file in use elsewhere: nothing is saved"
@@ -2778,11 +2784,5 @@
     "zxs_refused_recording": "Кассета содержит звукозапись · не конвертируется",
     "zxs_rom128_label": "ZX Spectrum: твоё собственное ПЗУ 128K (32 КиБ или две его половины по 16 КиБ рядом, необязательно)",
     "zxs_rom48_label": "ZX Spectrum: твоё собственное ПЗУ 48K (16 КиБ, необязательно)"
-  },
-  "runtime:n64": {
-    "Save file in use elsewhere: nothing is saved": "Save file in use elsewhere: nothing is saved"
-  },
-  "runtime:gba": {
-    "Save file in use elsewhere: nothing is saved": "Save file in use elsewhere: nothing is saved"
   }
 }

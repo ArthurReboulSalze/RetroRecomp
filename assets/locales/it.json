@@ -847,10 +847,16 @@
   "runtime:gb": {
     "Save file in use elsewhere: nothing is saved": "Salvataggio occupato: nulla viene salvato"
   },
+  "runtime:gba": {
+    "Save file in use elsewhere: nothing is saved": "Salvataggio occupato: nulla viene salvato"
+  },
   "runtime:msx": {
     "F1-F5 alone: the MSX's; F6-F10: Shift+F1-F5": "F1-F5 da sole: MSX; F6-F10: Maiusc+F1-F5",
     "Save file in use elsewhere: nothing is saved": "Salvataggio occupato: nulla viene salvato",
     "Sprite flicker reduction: %s": "Riduci sfarfallio: %s"
+  },
+  "runtime:n64": {
+    "Save file in use elsewhere: nothing is saved": "Salvataggio occupato: nulla viene salvato"
   },
   "runtime:nes": {
     "Save file in use elsewhere: nothing is saved": "Salvataggio occupato: nulla viene salvato"
@@ -2778,11 +2784,5 @@
     "zxs_refused_recording": "La cassetta contiene una registrazione audio · non convertita",
     "zxs_rom128_label": "ZX Spectrum: la tua ROM 128K (32 KiB, o le sue due metà da 16 KiB affiancate, facoltativa)",
     "zxs_rom48_label": "ZX Spectrum: la tua ROM 48K (16 KiB, facoltativa)"
-  },
-  "runtime:n64": {
-    "Save file in use elsewhere: nothing is saved": "Salvataggio occupato: nulla viene salvato"
-  },
-  "runtime:gba": {
-    "Save file in use elsewhere: nothing is saved": "Salvataggio occupato: nulla viene salvato"
   }
 }

@@ -847,10 +847,16 @@
   "runtime:gb": {
     "Save file in use elsewhere: nothing is saved": "Save file in use elsewhere: nothing is saved"
   },
+  "runtime:gba": {
+    "Save file in use elsewhere: nothing is saved": "Save file in use elsewhere: nothing is saved"
+  },
   "runtime:msx": {
     "F1-F5 alone: the MSX's; F6-F10: Shift+F1-F5": "F1-F5 だけ: MSX、F6-F10: Shift+F1-F5",
     "Save file in use elsewhere: nothing is saved": "Save file in use elsewhere: nothing is saved",
     "Sprite flicker reduction: %s": "スプライトのちらつき軽減: %s"
+  },
+  "runtime:n64": {
+    "Save file in use elsewhere: nothing is saved": "Save file in use elsewhere: nothing is saved"
   },
   "runtime:nes": {
     "Save file in use elsewhere: nothing is saved": "Save file in use elsewhere: nothing is saved"
@@ -2778,11 +2784,5 @@
     "zxs_refused_recording": "カセットに音声録音があります · 変換しません",
     "zxs_rom128_label": "ZX Spectrum：あなた自身の 128K ROM（32 KiB、または同じフォルダーにある 16 KiB の二つのファイル、任意）",
     "zxs_rom48_label": "ZX Spectrum：あなた自身の 48K ROM（16 KiB、任意）"
-  },
-  "runtime:n64": {
-    "Save file in use elsewhere: nothing is saved": "Save file in use elsewhere: nothing is saved"
-  },
-  "runtime:gba": {
-    "Save file in use elsewhere: nothing is saved": "Save file in use elsewhere: nothing is saved"
   }
 }

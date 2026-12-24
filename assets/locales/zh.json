@@ -847,10 +847,16 @@
   "runtime:gb": {
     "Save file in use elsewhere: nothing is saved": "Save file in use elsewhere: nothing is saved"
   },
+  "runtime:gba": {
+    "Save file in use elsewhere: nothing is saved": "Save file in use elsewhere: nothing is saved"
+  },
   "runtime:msx": {
     "F1-F5 alone: the MSX's; F6-F10: Shift+F1-F5": "单独 F1-F5：MSX；F6-F10：Shift+F1-F5",
     "Save file in use elsewhere: nothing is saved": "Save file in use elsewhere: nothing is saved",
     "Sprite flicker reduction: %s": "减少精灵闪烁: %s"
+  },
+  "runtime:n64": {
+    "Save file in use elsewhere: nothing is saved": "Save file in use elsewhere: nothing is saved"
   },
   "runtime:nes": {
     "Save file in use elsewhere: nothing is saved": "Save file in use elsewhere: nothing is saved"
@@ -2778,11 +2784,5 @@
     "zxs_refused_recording": "磁带包含录音 · 未转换",
     "zxs_rom128_label": "ZX Spectrum：你自己的 128K ROM（32 KiB，或同一文件夹中两个 16 KiB 的文件，可选）",
     "zxs_rom48_label": "ZX Spectrum：你自己的 48K ROM（16 KiB，可选）"
-  },
-  "runtime:n64": {
-    "Save file in use elsewhere: nothing is saved": "Save file in use elsewhere: nothing is saved"
-  },
-  "runtime:gba": {
-    "Save file in use elsewhere: nothing is saved": "Save file in use elsewhere: nothing is saved"
   }
 }
