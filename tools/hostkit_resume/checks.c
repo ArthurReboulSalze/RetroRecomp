@@ -652,6 +652,16 @@ int main(int argc, char **argv) {
             notice_now = 0;
             run_with_save(false, "20");
             CHECK(save_file == 5 && loads == 0); }
+        rr_remove(LAST); rr_remove(ASIDE); rr_remove(MARK);              /* the same with a session that waits: played on, start after start, while the file stays as */
+        notice_now = 0; save_file = 1;                                   /* it is (the machine gives the image of the file it left: the Game Boy) */
+        run_with_save(false, "20");
+        notice_now = RRHK_SAVE_OFF;
+        for (int start = 0; start < 2; ++start) {
+            run_with_save(false, "20");
+            CHECK(loads == 1 && rr_exists(LAST) && rr_exists(MARK)); }
+        notice_now = 0; save_file = 6;                                   /* ... and set aside once it has changed */
+        run_with_save(false, "20");
+        CHECK(save_file == 6 && loads == 0 && rr_exists(ASIDE));
         notice_now = 0; machine.session_save = NULL; machine.save_notice = NULL; rr_remove(MARK); }
     set_env("RETRORECOMP_HOST_RESUME_QUIT", "");
     rr_remove(STATE); rr_remove(LAST); rr_remove(ASIDE); rr_remove(TMP);

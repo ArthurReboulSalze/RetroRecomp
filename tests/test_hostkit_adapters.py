@@ -84,9 +84,10 @@ class Adapters(unittest.TestCase):
         self.assertLessEqual({'md', 's32x', 'snes', 'pce', 'pcecd', 'megacd', 'cdi', 'sms', 'gg', 'msx', 'msx2', 'msx2plus', 'sys16', 'gx400', 'konami', 'ng', 'cps1', 'cps2'}, set(saving))
         lacking = {system: name for system, name in saving.items() if not sets(self.machines[name], 'save_notice')}
         self.assertEqual(lacking, {})
-        # The two boards with a box of their own, or no word, for a file that they leave where it is: the kit knows it all the same.
-        for name in ('rrhk_ng.c', 'rrhk_cps1.c'):
-            self.assertIn('_unusable() ? RRHK_SAVE_LEFT', self.machines[name])
+        # A file that stays where it is: the Neo Geo has a box of its own for it, the CPS boards and the Game Boy read the kit's sentence.
+        self.assertIn('rr_ng_persist_unusable() ? RRHK_SAVE_LEFT', self.machines['rrhk_ng.c'])
+        self.assertIn('rr_cps1_save_unusable() ? RRHK_SAVE_OFF', self.machines['rrhk_cps1.c'])
+        self.assertIn('rr_gb_machine.save_notice = rr_gb_save_notice;', self.machines['rrhk_gb.inc'])
         # The rule and its words are the kit's: no machine reads the numbers for itself (the PlayStation's memory card has its own file).
         native = KIT.parent
         saying = {path.relative_to(native).as_posix() for path in native.rglob('*') if path.suffix in ('.c', '.cpp', '.h', '.inc')
