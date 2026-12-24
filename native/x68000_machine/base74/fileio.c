@@ -18,6 +18,7 @@ __declspec(dllimport) int __stdcall MultiByteToWideChar(unsigned, unsigned long,
                                                         wchar_t *, int);
 #define RR_SLASH '\\'
 #else
+int rr_from_utf8(const char *, wchar_t *, size_t);      /* platform_io.c */
 #define RR_SLASH '/'
 #endif
 
@@ -33,6 +34,7 @@ static char current_directory[4096];
 #include <stdlib.h>
 #include "rr_state.h"
 #include "save_read.h"
+#include "save_set_aside.h"
 #define SESSION_IMAGES 10
 #define SESSION_BLOCK 1024u
 #define SESSION_IMAGE_MAX (2u * 1024u * 1024u)
@@ -311,10 +313,23 @@ static void joined(char *out, size_t size, const char *name)
 }
 
 /* The SRAM file, when another program holds it at the start (save_read.h): the machine then starts on an empty SRAM, and the one it writes
- * at its end would replace the player's. It is neither opened nor made again in this run. */
+ * at its end would replace the player's. It is neither opened nor made again in this run. A file of another size is no SRAM of this machine
+ * (cut short, or another file under its name): the machine would read what there is of it and write its own over it. It is set aside whole,
+ * and held when that fails. */
+#define SRAM_BYTES 0x4000
 static RrSaveHold sram;
 unsigned rr_x68k_sram_held(void) { return sram.refused; }
+int rr_x68k_sram_aside(void) { return sram.aside; }
 static FILE *open_sram(const void *path) { return open_utf8((const char *)path, "rb"); }
+static bool sram_set_aside(const char *path)
+{
+   wchar_t wide[4096];
+#ifdef _WIN32
+   return MultiByteToWideChar(65001u, 0, path, -1, wide, 4096) && rr_save_set_aside(wide);
+#else
+   return rr_from_utf8(path, wide, 4096) && rr_save_set_aside(wide);
+#endif
+}
 static int sram_refused(const char *path)
 {
    char own[4096];
@@ -323,12 +338,19 @@ static int sram_refused(const char *path)
    rr_x68k_sram_path(own, sizeof own);
    if (session_media || strcmp(path, own))
       return 0;
-   if (!sram.held && rr_save_open_by(open_sram, path, &tries, &file) == RR_SAVE_HELD) {
-      sram.held = true;
-      sram.refused++;
-   }
-   if (file)
+   if (sram.held)
+      return 1;
+   sram.held = rr_save_open_by(open_sram, path, &tries, &file) == RR_SAVE_HELD;
+   if (file) {
+      const bool usable = !fseek(file, 0, SEEK_END) && ftell(file) == SRAM_BYTES;
       fclose(file);
+      if (!usable) {
+         sram.held = !sram_set_aside(path);
+         sram.aside = !sram.held;
+         fprintf(stderr, "[host] %s is not an SRAM file of this machine: %s\n", path, sram.aside ? "set aside" : "left alone, nothing is saved in it in this run");
+      }
+   }
+   sram.refused += sram.held;
    return sram.held;
 }
 

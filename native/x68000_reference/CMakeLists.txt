@@ -177,8 +177,8 @@ if(WIN32)
 endif()
 
 find_package(SDL2 CONFIG REQUIRED)
-add_executable(x68000_reference_host reference_host.c state_store.c media_session.c)
 get_filename_component(RR_COMMON_NATIVE "${CMAKE_CURRENT_SOURCE_DIR}/.." ABSOLUTE)
+add_executable(x68000_reference_host reference_host.c state_store.c media_session.c)
 target_sources(x68000_reference_host PRIVATE "${RR_COMMON_NATIVE}/retro_menu.c" "${RR_COMMON_NATIVE}/platform_io.c")
 # Windowed play runs on the host kit (docs/HOST_KIT.md, phase 3); the adapter is included by reference_host.c.
 foreach(RR_KIT_FILE audio events input main menu options pointer ring timing video)
@@ -186,6 +186,11 @@ foreach(RR_KIT_FILE audio events input main menu options pointer ring timing vid
 endforeach()
 target_include_directories(x68000_reference_host PRIVATE "${RR_COMMON_NATIVE}")
 target_include_directories(rr_px68k_reference PRIVATE "${RR_COMMON_NATIVE}")
+# base74/fileio.c sets an unusable sram.dat aside. Compiled apart: the core's own windows.h would shadow the system's.
+add_library(rr_x68k_save_aside STATIC "${RR_COMMON_NATIVE}/save_set_aside.c" "${RR_COMMON_NATIVE}/platform_io.c")
+set_target_properties(rr_x68k_save_aside PROPERTIES POSITION_INDEPENDENT_CODE ON)
+target_include_directories(rr_x68k_save_aside PRIVATE "${RR_COMMON_NATIVE}")
+target_link_libraries(rr_px68k_reference PRIVATE rr_x68k_save_aside)
 if(NOT RR_RECOMP_VERSION)
     set(RR_RECOMP_VERSION "dev")
 endif()
