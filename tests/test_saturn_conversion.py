@@ -14,6 +14,9 @@ from tests.test_saturn_disc import header, write_disc
 
 RUN = """reset pc=06002e40 sp=06002000 sr=00000000
 result=ok pc=06004400 native=900 interpreted=100 clocks=5 interrupts=1
+native_check processor=master-sh2 stretches=40 instructions=9000 different=0 left_out=1 places=700
+native_check processor=slave-sh2 stretches=0 instructions=0 different=0 left_out=0 places=700
+native_time processor=master-sh2 stretches=30 native_clocks=8000 interpreter_clocks=8000
 native_share processor=master-sh2 native=900 interpreted=100 percent=90.000000 active=1
 native_share processor=slave-sh2 native=10 interpreted=990 percent=1.000000 active=1
 native_share processor=sound-m68000 native=0 interpreted=500 percent=0.000000 active=1
@@ -25,6 +28,22 @@ native_miss processor=master-sh2 target=06060000 source=06004546 reason=module-m
 native_miss processor=master-sh2 target=06002f1c source=06002f1c reason=no-entry first_field=1 hits=4
 native_miss processor=slave-sh2 target=0600f250 source=0600f250 reason=code-write first_field=627 hits=1
 """
+
+
+class PassesTests(unittest.TestCase):
+    @staticmethod
+    def _row(native, interpreted, sub_native=0, sub_interpreted=0):
+        return {'native_entries': native, 'interpreted_opcodes': interpreted, 'sub_native_entries': sub_native, 'sub_interpreted_opcodes': sub_interpreted}
+
+    def test_a_game_still_found_layer_by_layer_gets_more_passes_and_no_other(self):
+        more, good, poor = saturn_conversion.another_pass, self._row(995, 5), self._row(80, 20)
+        self.assertTrue(more([poor], 3))
+        self.assertTrue(more([good], 3))                                    # the usual passes are always made
+        self.assertFalse(more([poor, poor, good], 3))
+        self.assertTrue(more([poor, poor, poor], 3))
+        self.assertTrue(more([good, good, self._row(995, 5, 30, 70)], 3))   # the slave SH-2 counts as well
+        self.assertFalse(more([poor] * saturn_conversion.MORE_PASSES, 3))
+        self.assertFalse(more([poor], 1))                                   # a caller that asks for one pass gets one
 
 
 class LearningTests(unittest.TestCase):
@@ -183,6 +202,15 @@ class ReportTests(unittest.TestCase):
             saturn_build.read_run(stalled, 0, Path('check.log'))
         with self.assertRaisesRegex(saturn_build.ConversionError, 'stopped in its check run'):
             saturn_build.read_run(RUN, 3, Path('check.log'))
+
+    def test_native_code_that_differs_from_the_interpreter_refuses_the_conversion(self):
+        self.assertEqual(saturn_build.read_run(RUN, 0, Path('check.log'))['checked']['master-sh2'],
+                         {'stretches': 40, 'instructions': 9000, 'different': 0, 'left_out': 1, 'places': 700, 'timed_stretches': 30, 'clocks': 8000})
+        wrong = RUN.replace('instructions=9000 different=0', 'instructions=9000 different=2') + 'native_check_difference processor=master-sh2 field=19 what="MACL"\n'
+        with self.assertRaisesRegex(saturn_build.ConversionError, 'what="MACL"'):
+            saturn_build.read_run(wrong, 0, Path('check.log'))
+        with self.assertRaisesRegex(saturn_build.ConversionError, 'not compared'):
+            saturn_build.read_run(RUN.replace('stretches=40', 'stretches=0'), 0, Path('check.log'))
 
     def test_a_capture_the_preparation_never_reached_is_named(self):
         project = Path(tempfile.mkdtemp(prefix='saturn-capture-'))

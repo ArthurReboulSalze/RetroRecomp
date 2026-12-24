@@ -1,8 +1,7 @@
 """Split a generated SH-2 function file into pieces the compiler can take side by side.
 
 The engine's generator writes one C file per module. A whole game mode (500 KB of SH-2 code) gives more than 80 MB of C, which one compiler
-process needs a quarter of an hour and 7 GB for. `split_functions` is put as it is into the staged engine's title build
-(`saturn_engine.ADAPTATIONS`, read with `inspect.getsource`), so it uses nothing outside itself.
+process needs a quarter of an hour and 7 GB for. The staged title build imports `split_functions` from here (`saturn_engine.ADAPTATIONS`).
 """
 
 

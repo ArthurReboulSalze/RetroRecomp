@@ -9,7 +9,16 @@ this repository. A conversion uses a staged copy:
   requests and go away once merged, 04 is what only this converter needs, 06 to 10 are corrections found on Power Slave and Sega Rally,
   11 records the sound and DSP programs a run goes through, 12 lets the host make the picture's rows on several threads,
   13 gives a run that plays the room to record all its calls, 14 makes the way from native code to the interpreter and back cheap, 17
-  ends a slice of native code at an event the program has just made; 15 and 16 are free);
+  ends a slice of native code at an event the program has just made, 18 reads a turned
+  background's table in the colour memory, 19 holds the native code against the interpreter while a game runs, 20 makes a processor wait
+  for the SCU copy still running, 22 changes stacks on Linux in a few instructions, 23 starts more discs (low stacks, the whole first file, two more ROM services), 24 lets a disc start through the
+  firmware (a console past its first setup: the backup device formatted, the clock set), 25 keeps the sound
+  chip's timers counting past FFh, 26 chooses the console's area code per build (North America by default, Japan),
+  27 stops the run when a device refuses a copy by the processor's own DMA controller, 28 draws the high-resolution and
+  interlaced pictures (640 and 704 dots, 448 and 480 lines) and the VDP1's 8-bit dots, 29 plays a sound slot on the zero source
+  (Sega Rally), 30 gives the processor's DMA controller its 16-byte units (Radiant Silvergun), 31 and 32 initialize the
+  processor's timer, DMA control and serial registers in standby, as its manual says; 15, 16 and 21 are out (21 waits for the bus waits);
+  the preparation's pad pulses are the title's own `prepare.pad`, which the engine plays since 25be3b4);
 * with the adaptations below, each one checked to match exactly once: the build runs headless with our portable tools, in a build folder
   wherever the converter keeps them, and takes its revisions from us instead of from git (a staged copy is not a repository).
 
@@ -18,7 +27,6 @@ A staged copy is named after everything that makes it (`identity()`), so it is m
 from __future__ import annotations
 
 import hashlib
-import inspect
 import io
 import os
 import shutil
@@ -27,11 +35,9 @@ import tarfile
 from pathlib import Path
 
 from .paths import ROOT
-from .saturn_learned import learned_programs
-from .saturn_split import split_functions
 
 # The engine's commit our patches apply to.
-ENGINE_COMMIT = '41a0fde992de04996928890b653ded23bf1f0d58'
+ENGINE_COMMIT = '25be3b46c9a4c1996131b0d773fa4daa3df7c2ec'
 ENGINE_URL = 'https://github.com/mstan/saturnllr.git'
 PATCHES = ROOT / 'native' / 'saturn_machine' / 'patches'
 # (patch file, the folder of the staged tree it applies to). Upstream: 01 saturnllr#10, 02 saturnllr#11, 03 saturnllr#15, 05 sh2-recomp-core#7.
@@ -40,10 +46,17 @@ SERIES = (('01-word-lanes.patch', ''), ('02-sh2-dma.patch', ''), ('03-machine-st
           ('08-scu-bus-wait.patch', ''), ('09-vdp1-late-change.patch', ''),
           ('10-vdp1-time-and-manual-dma.patch', ''), ('11-learn-programs.patch', ''),
           ('12-picture-bands.patch', ''), ('13-longer-evidence.patch', ''),
-          ('14-cheaper-episodes.patch', ''), ('17-slice-at-event.patch', ''))
+          ('14-cheaper-episodes.patch', ''), ('17-slice-at-event.patch', ''), ('18-colour-coefficients.patch', ''),
+          ('19-native-check.patch', ''), ('20-copies-in-a-row.patch', ''), ('22-linux-fibers.patch', ''),
+          ('23-disc-start.patch', ''), ('24-firmware-boot.patch', ''), ('25-scsp-timers.patch', ''), ('26-console-area.patch', ''),
+          ('27-dmac-device-refusal.patch', ''),
+          ('28-high-resolution.patch', ''), ('29-scsp-zero-source.patch', ''),
+          ('30-dmac-16-byte-units.patch', 'external/sh2-recomp-core'), ('31-standby-registers.patch', 'external/sh2-recomp-core'),
+          ('32-standby-end.patch', ''))
 # The patches that change only how a finished picture is made or shown, or the released game's native code (the preparation runs the engine's
 # other processor model): what a preparation run captures does not depend on them.
-PRESENTATION = ('12-picture-bands.patch', '14-cheaper-episodes.patch', '17-slice-at-event.patch')
+PRESENTATION = ('12-picture-bands.patch', '14-cheaper-episodes.patch', '17-slice-at-event.patch', '18-colour-coefficients.patch',
+                '19-native-check.patch', '22-linux-fibers.patch')
 MARKER = '.retrorecomp-staged'
 
 # (file of the engine, ((text found exactly once, its replacement), ...))
@@ -57,34 +70,39 @@ ADAPTATIONS = (
          "    p.add_argument('--rr-engine-id',default='')\n"
          "    p.add_argument('--rr-core-id',default='')\n"
          "    p.add_argument('--rr-capture-id',default='')\n"
-         "    p.add_argument('--rr-configure',action='append',default=[])\n"
-         "    p.add_argument('--rr-pad',action='append',default=[])\n"),
+         "    p.add_argument('--rr-configure',action='append',default=[])\n"),
         ("              'engine':subprocess.check_output(['git','-C',str(ENGINE),'rev-parse','HEAD'],text=True).strip()}\n",
          "              'engine':args.rr_capture_id}\n"),
         ("             'core':subprocess.check_output(['git','-C',str(ENGINE/'external/sh2-recomp-core'),\n"
          "                                            'rev-parse','HEAD'],text=True).strip()}\n",
          "             'core':args.rr_core_id}\n"),
         # Our toolchain's own configure values (the static runtime, no link timestamp), and the revisions the title records.
-        ("               '-DSATURNLLR_DISC=direct', '-DSATURNLLR_BOOT='+('firmware' if firmware else 'direct')]\n",
-         "               '-DSATURNLLR_DISC=direct', '-DSATURNLLR_BOOT=direct', *args.rr_configure,\n"
+        ("               '-DSATURNLLR_DISC=direct', '-DSATURNLLR_BOOT='+('firmware' if firmware or data.get('boot')=='firmware' else 'direct')]\n",
+         "               '-DSATURNLLR_DISC=direct', '-DSATURNLLR_BOOT='+('firmware' if data.get('boot')=='firmware' else 'direct'), *args.rr_configure,\n"
          "               '-DRR_SATURN_engine_COMMIT='+args.rr_engine_id, '-DRR_SATURN_source_COMMIT='+digest(args.title_root/'title.json'),\n"
          "               '-DRR_SATURN_ui_COMMIT=none']\n"),
-        # A large generated module is compiled in pieces, side by side (saturn_split); the title's CMake file adds them to the game.
-        ("def main():\n", inspect.getsource(split_functions) + '\n' + inspect.getsource(learned_programs) + "\ndef main():\n"),
+        # The script runs inside the converter (saturn_script), so it takes the converter's own functions: a large generated module is compiled in
+        # pieces, side by side (saturn_split; the title's CMake file adds them to the game), and the sound programs a run went through (saturn_learned).
+        ("from title_manifest import load\n",
+         "from title_manifest import load, write_header\n"
+         "from retrorecomp.saturn_learned import learned_programs\n"
+         "from retrorecomp.saturn_script import run_tool\n"
+         "from retrorecomp.saturn_split import split_functions\n"),
+        # The title's header, which the engine's CMake file had a Python program write: no Python is looked for (a player has none).
+        ("    configure=[args.cmake,", "    write_header(data,args.build/'title-data'/'saturn_title_data.h')\n    configure=[args.cmake,"),
         ("    modules=[]\n    evidence=", "    modules=[]\n    parts=[]\n    evidence="),
         ("        modules.append(symbol+'='+output.as_posix())\n",
          "        pieces=split_functions(output,symbol)\n        modules.append(symbol+'='+pieces[0].as_posix())\n"
          "        parts+=[piece.as_posix() for piece in pieces[1:]]\n"),
         ("    function_values={'SATURNLLR_FUNCTION_MODULES':';'.join(modules)}\n",
          "    function_values={'SATURNLLR_FUNCTION_MODULES':';'.join(modules),'RR_SATURN_FUNCTION_PARTS':';'.join(parts)}\n"),
-        # No byte-code cache in the staged engine.
-        ("        command=[sys.executable,'-I',ENGINE/'tools/function-inputs.py',",
-         "        command=[sys.executable,'-I','-B',ENGINE/'tools/function-inputs.py',"),
+        # The generator's script runs in this process: a packaged converter is not a Python command line.
+        ("        command=[sys.executable,'-I',ENGINE/'tools/function-inputs.py',", "        command=[ENGINE/'tools/function-inputs.py',"),
         # A disc's IP whose code only passes through has no entry to compile: left out, as the build leaves an unused span. So is a piece
         # a learned span cut a module into (`cut`, saturn_title.modules), or a bank of work RAM, that the run entered only by a jump: no observed
         # entry (exit 2). The check run then names its entries and the next pass compiles it (Power Slave's low work RAM).
         ("            run(command)\n            cache.write_text(json.dumps({'key':key,'source':digest(output)},indent=2)+'\\n')\n",
-         "            try:\n                run(command)\n            except subprocess.CalledProcessError as error:\n"
+         "            try:\n                run_tool(command)\n            except subprocess.CalledProcessError as error:\n"
          "                if module['source']!='file' and (not (module['source']=='ip' or (error.returncode==2 and (module.get('cut') or module['source'] in ('low_ram','high_ram')))) or module.get('roots')):\n"
          "                    raise\n"
          "                print('Unentered native image:',symbol,flush=True)\n                continue\n"
@@ -96,10 +114,6 @@ ADAPTATIONS = (
          "'-C',generated/'functions.cmake','-DSATURNLLR_PREPARE=ON','-DRR_SATURN_HOST=ON',"),
         ("'-DSATURNLLR_PREPARE=ON','-DSATURNLLR_VIDEO=software','-DSATURNLLR_BUILD_PROFILE=quick',",
          "'-DSATURNLLR_PREPARE=ON','-DSATURNLLR_VIDEO=software','-DSATURNLLR_BUILD_PROFILE=quick','-DRR_SATURN_HOST=OFF',"),
-        # The preparation plays (saturn_title.play_route): its pad pulses are part of what makes a capture, beside the field count.
-        ("'frames':data['prepare']['frames'],'bios':digest(args.bios),", "'frames':[data['prepare']['frames'],*args.rr_pad],'bios':digest(args.bios),"),
-        ("    media=['--disc',args.disc] if args.disc else []\n",
-         "    media=['--disc',args.disc] if args.disc else []\n    media+=[value for pulse in args.rr_pad for value in ('--pad',pulse)]\n"),
         # Every sound driver and DSP program the run goes through (saturn_learned), in place of the hand-given spans of a title and of the
         # program one game keeps at one place of its sound RAM.
         ("        for path in (trace,sound,scu,low,high,*(p for p,_ in capture_images)):\n",
@@ -122,7 +136,9 @@ ADAPTATIONS = (
          " if module['source']=='file' else sources[module['source']]\n"),
         # A capture module may be taken from a given field on (`after_field`, 04-converter.patch's --capture-code-image-after): the code a
         # game loads later over an earlier image, or rewrites in place (saturn_title.overlay_modules). Each capture carries its option.
+        # An image taken for a span that has grown since (a later pass widens it) is taken again: its name holds no size.
         ("            capture_images.append((path,spec))\n",
+         "            if path.exists() and path.stat().st_size!=item['size']:\n                path.unlink()\n"
          "            capture_images.append((path,('--capture-code-image-after',hex(item['after_field'])+':'+spec)"
          " if item.get('after_field') else ('--capture-code-image',spec)))\n"),
         ("    capture_args=[value for _,spec in capture_images for value in ('--capture-code-image',spec)]\n",
@@ -136,6 +152,13 @@ ADAPTATIONS = (
          "        preparation={**preparation,'frames':min(preparation['frames'],max(fields)+600)}\n"),
     )),
     ('cmake/SaturnTitle.cmake', (
+        ('find_package(Python3 REQUIRED COMPONENTS Interpreter)\n', ''),
+        ('    execute_process(COMMAND "${Python3_EXECUTABLE}" "${SATURNLLR_ENGINE_ROOT}/tools/title_manifest.py"\n'
+         '                    "${T_MANIFEST}" "${header_dir}/saturn_title_data.h"\n'
+         '                    COMMAND_ERROR_IS_FATAL ANY)\n',
+         '    if(NOT EXISTS "${header_dir}/saturn_title_data.h")\n'
+         '        message(FATAL_ERROR "tools/build_title.py writes saturn_title_data.h before it configures")\n'
+         '    endif()\n'),
         ('        execute_process(COMMAND git -C "${component_root}" rev-parse HEAD\n'
          '                        OUTPUT_VARIABLE ${component}_commit OUTPUT_STRIP_TRAILING_WHITESPACE\n'
          '                        COMMAND_ERROR_IS_FATAL ANY)\n',
@@ -157,13 +180,16 @@ LICENCE_FILES = ('LICENSE', 'LICENSING.md', 'THIRD_PARTY_NOTICES.md', 'external/
                  'external/m68k-recomp-core/LICENSE', 'external/m68k-recomp-core/LICENSE-SCOPE.md', 'external/m68k-recomp-core/LICENSES/*',
                  'external/shared-cores/*/LICENSE', 'external/shared-cores/*/LICENSE-SCOPE.md', 'external/shared-cores/*/[Ll][Ii][Cc][Ee][Nn][Ss][Ee][Ss]/*',
                  'external/musashi/readme.txt')
+# Submodules the game does not build (the engine's own window links the audio core; our host kit replaces that window): no notice of theirs.
+NOT_BUILT = ('external/shared-cores/recomp-audio-core/',)
 
 
 def licence_texts(staged: Path) -> list[tuple[str, str]]:
     """(title, text) of each licence file of the staged engine, for `notices.notice_text(extra=...)`."""
     out = []
     for pattern in LICENCE_FILES:
-        found = sorted(path for path in staged.glob(pattern) if path.is_file())
+        found = sorted(path for path in staged.glob(pattern)
+                       if path.is_file() and not path.relative_to(staged).as_posix().startswith(NOT_BUILT))
         if not found:
             raise EngineError(f'The staged Saturn engine has no {pattern}: its notices cannot be written.')
         out += [(f'Sega Saturn engine: {path.relative_to(staged).as_posix()}', path.read_text(encoding='utf-8', errors='replace'))

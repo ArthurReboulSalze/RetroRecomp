@@ -1,0 +1,67 @@
+diff --git a/engine/scsp.c b/engine/scsp.c
+index 2b16190..c96bcbb 100644
+--- a/engine/scsp.c
++++ b/engine/scsp.c
+@@ -443,10 +443,11 @@ static void tick_sample(SaturnScsp *sound)
+         SaturnScspTimer *timer = &sound->timers[i];
+         if (timer->running && ++timer->prescaler_ticks == (1u << (timer->value >> 8))) {
+             timer->prescaler_ticks = 0;
+-            if ((++timer->value & 0xff) == 0xff) {
+-                timer->running = false;
++            /* An 8-bit counter that goes on past FFh to 00h: its flag comes each time it reaches FFh. Panzer Dragoon II's
++               sound driver starts timer A, clears every pending flag, then reloads the timer only once it has seen the flag. */
++            timer->value = (uint16_t)((timer->value & 0x0700) | ((timer->value + 1) & 0xff));
++            if ((timer->value & 0xff) == 0xff)
+                 events |= (uint16_t)(IRQ_TIMER_A << i);
+-            }
+         }
+     }
+     sound->sound_irq.pending |= events;
+@@ -495,7 +496,7 @@ static uint64_t sample_event(const SaturnScsp *sound)
+         const SaturnScspTimer *timer = &sound->timers[i];
+         if (timer->running && (irq & (IRQ_TIMER_A << i))) {
+             const unsigned prescale = 1u << (timer->value >> 8);
+-            const unsigned left = (255 - (timer->value & 255)) * prescale - timer->prescaler_ticks;
++            const unsigned left = ((timer->value & 255) == 255 ? 256 : 255 - (timer->value & 255)) * prescale - timer->prescaler_ticks;
+             if (left < samples)
+                 samples = left;
+         }
+diff --git a/tests/board.c b/tests/board.c
+index 9d86800..dae44ab 100644
+--- a/tests/board.c
++++ b/tests/board.c
+@@ -462,6 +462,26 @@ static int test_break_unit_is_kept_and_never_armed(void)
+     return 0;
+ }
+ 
++static int test_scsp_timer_goes_on_past_ff(void)
++{
++    /* Cleared but not written again, a timer still flags each time it comes back to FFh (Panzer Dragoon II's sound driver
++       clears every flag after it starts timer A, and reloads the timer only once it has seen the flag). */
++    static SaturnScsp sound;
++    static const M68kStepModule none = {.name = "none"};
++    uint32_t value;
++    saturn_scsp_power_on(&sound, &none);
++    CHECK(saturn_scsp_write(&sound, 0x05b00418, 2, 0x00fe));          /* one count to FFh */
++    CHECK(saturn_scsp_advance(&sound, 4096) == M68K_STEP_OK);            /* a sample is about 608 clocks */
++    CHECK(saturn_scsp_read(&sound, 0x05b00420, 2, &value) && (value & 0x40));
++    CHECK(saturn_scsp_write(&sound, 0x05b00422, 2, 0x0040));          /* the flag cleared, the timer not written */
++    CHECK(saturn_scsp_read(&sound, 0x05b00420, 2, &value) && !(value & 0x40));
++    CHECK(saturn_scsp_advance(&sound, 120000) == M68K_STEP_OK);          /* about 197 counts */
++    CHECK(saturn_scsp_read(&sound, 0x05b00420, 2, &value) && !(value & 0x40));
++    CHECK(saturn_scsp_advance(&sound, 200000) == M68K_STEP_OK);          /* about 329: FFh again 256 counts after the first */
++    CHECK(saturn_scsp_read(&sound, 0x05b00420, 2, &value) && (value & 0x40));
++    return 0;
++}
++
+ static int test_dmac_bus_error(void)
+ {
+     static uint8_t bios[SATURN_BIOS_SIZE];
+@@ -1007,6 +1027,7 @@ int main(void)
+     CHECK(test_indirect_count() == 0);
+     CHECK(test_scu_copies_in_a_row() == 0);
+     CHECK(test_break_unit_is_kept_and_never_armed() == 0);
++    CHECK(test_scsp_timer_goes_on_past_ff() == 0);
+     CHECK(test_manual_dma_starts_one_level() == 0);
+     CHECK(test_vdp1_list_goes_on() == 0);
+     CHECK(test_vdp1_late_change() == 0);

@@ -69,3 +69,17 @@ native/saturn_machine/patches/12-picture-bands.patch -text
 native/saturn_machine/patches/13-longer-evidence.patch -text
 native/saturn_machine/patches/14-cheaper-episodes.patch -text
 native/saturn_machine/patches/17-slice-at-event.patch -text
+native/saturn_machine/patches/18-colour-coefficients.patch -text
+native/saturn_machine/patches/19-native-check.patch -text
+native/saturn_machine/patches/20-copies-in-a-row.patch -text
+native/saturn_machine/patches/22-linux-fibers.patch -text
+native/saturn_machine/patches/23-disc-start.patch -text
+native/saturn_machine/patches/24-firmware-boot.patch -text
+native/saturn_machine/patches/25-scsp-timers.patch -text
+native/saturn_machine/patches/26-console-area.patch -text
+native/saturn_machine/patches/27-dmac-device-refusal.patch -text
+native/saturn_machine/patches/28-high-resolution.patch -text
+native/saturn_machine/patches/29-scsp-zero-source.patch -text
+native/saturn_machine/patches/30-dmac-16-byte-units.patch -text
+native/saturn_machine/patches/31-standby-registers.patch -text
+native/saturn_machine/patches/32-standby-end.patch -text

@@ -1,0 +1,66 @@
+diff --git a/engine/machine.c b/engine/machine.c
+index 4b251dd..a2d3afb 100644
+--- a/engine/machine.c
++++ b/engine/machine.c
+@@ -589,7 +589,9 @@ static Sh2BusResult write_data(void *user, uint32_t address, unsigned size, uint
+             }
+             return SH2_BUS_OK;
+         }
+-        if (physical >= 0x02000000 && physical < 0x05fe0000)
++        /* The registers of a transfer too: Power Slave sets up its next copy while the last one still runs, and no copy is lost on the
++           console. The registers took no write then and the copy was dropped. The status can be read, and a transfer stopped, at any time. */
++        if (physical >= 0x02000000 && physical < 0x05fe0060)
+             wait_scu_dma(cpu);
+         if (physical >= 0x02000000 && physical < 0x05000000)
+             return SH2_BUS_OK; /* The empty slot has no storage or registers. */
+diff --git a/tests/board.c b/tests/board.c
+index 3143ee8..1ee8a26 100644
+--- a/tests/board.c
++++ b/tests/board.c
+@@ -394,6 +394,38 @@ static int test_dmac_completion(void)
+     return 0;
+ }
+ 
++static const uint16_t scu_copies_program[] = {
++    0xd123, 0xd424, 0xd524, 0x2452, /* r1: the SCU; r4: the source, whose first word is r5 */
++    0xd224, 0xd325, 0xd625, 0xd726, 0xd826, 0xd927,
++    0x2142, 0x1121, 0x1132, 0x1163, 0x1175, 0x1184, /* level 0: source, destination, count, steps, started by a write; start */
++    0x1191, 0x1184, /* at once another destination, and start again */
++    0xaffe, 0x0009
++};
++static const uint32_t scu_copies_pool[] = {
++    UINT32_C(0x25fe0000), UINT32_C(0x06000100), UINT32_C(0x12345678), UINT32_C(0x06000400), UINT32_C(0x100),
++    UINT32_C(0x102), UINT32_C(7), UINT32_C(0x101), UINT32_C(0x06000800)
++};
++
++static int test_scu_copies_in_a_row(void)
++{
++    /* A copy asked for while the last one runs waits for it: none is lost. */
++    static uint8_t bios[SATURN_BIOS_SIZE];
++    static const Sh2Catalog catalog = {NULL, 0};
++    boot_dmac_guest(bios, scu_copies_program, sizeof(scu_copies_program) / sizeof(*scu_copies_program),
++                    scu_copies_pool, sizeof(scu_copies_pool) / sizeof(*scu_copies_pool), 0);
++    SaturnMachine *machine = saturn_machine_create(bios, sizeof(bios), &catalog, NULL, 0);
++    CHECK(machine);
++    CHECK(saturn_machine_power_on(machine) == SH2_STEP_OK);
++    for (unsigned steps = 0; steps < 2000; ++steps)
++        CHECK(saturn_machine_step(machine) == SH2_STEP_OK);
++    size_t ram_size;
++    const uint8_t *ram = saturn_machine_high_ram(machine, &ram_size);
++    CHECK(ram[0x400] == 0x12 && ram[0x403] == 0x78);
++    CHECK(ram[0x800] == 0x12 && ram[0x803] == 0x78);
++    saturn_machine_destroy(machine);
++    return 0;
++}
++
+ static int test_dmac_bus_error(void)
+ {
+     static uint8_t bios[SATURN_BIOS_SIZE];
+@@ -937,6 +969,7 @@ int main(void)
+     CHECK(offscreen[below] == 0xfc && offscreen[below + 1] == 0);
+     CHECK(test_wide_projected_quad() == 0);
+     CHECK(test_indirect_count() == 0);
++    CHECK(test_scu_copies_in_a_row() == 0);
+     CHECK(test_manual_dma_starts_one_level() == 0);
+     CHECK(test_vdp1_list_goes_on() == 0);
+     CHECK(test_vdp1_late_change() == 0);

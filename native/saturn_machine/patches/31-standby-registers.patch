@@ -1,0 +1,134 @@
+diff --git a/include/sh2_recomp/sh7604_dmac.h b/include/sh2_recomp/sh7604_dmac.h
+index cc408e5..d735f49 100644
+--- a/include/sh2_recomp/sh7604_dmac.h
++++ b/include/sh2_recomp/sh7604_dmac.h
+@@ -30,6 +30,9 @@ unsigned sh7604_dmac_next(const Sh7604Dmac *dma, unsigned requests);
+  * long reads then four long writes, counted in longs. A waiting access retains
+  * the unit for retry. The board owns bus ordering and timing. */
+ Sh2BusResult sh7604_dmac_step(Sh7604Dmac *dma, unsigned channel, const Sh2Bus *bus, void *user);
++/* Standby initializes both channel control registers and the operation
++ * register and keeps the others (SH7604 manual, table 14.3). */
++void sh7604_dmac_standby(Sh7604Dmac *dma);
+ #ifdef __cplusplus
+ }
+ #endif
+diff --git a/include/sh2_recomp/sh7604_frt.h b/include/sh2_recomp/sh7604_frt.h
+index 048964a..873cfc3 100644
+--- a/include/sh2_recomp/sh7604_frt.h
++++ b/include/sh2_recomp/sh7604_frt.h
+@@ -18,6 +18,9 @@ extern "C" {
+ 
+ /* Cycle arguments are absolute system cycles since this CPU reset. */
+ void sh7604_frt_power_on(Sh7604Frt *timer);
++/* Standby stops the timer and initializes all its registers (SH7604 manual,
++ * table 14.3). It counts again from the given cycle. */
++void sh7604_frt_standby(Sh7604Frt *timer, uint64_t cycles);
+ void sh7604_frt_capture_pulse(Sh7604Frt *timer, uint64_t cycles);
+ unsigned sh7604_frt_interrupt_flags(Sh7604Frt *timer, uint64_t cycles);
+ bool sh7604_frt_read(Sh7604Frt *timer, uint32_t address, unsigned size,
+diff --git a/include/sh2_recomp/sh7604_system.h b/include/sh2_recomp/sh7604_system.h
+index 3836bd3..b0b7462 100644
+--- a/include/sh2_recomp/sh7604_system.h
++++ b/include/sh2_recomp/sh7604_system.h
+@@ -53,6 +53,9 @@ extern "C" {
+ #endif
+ 
+ void sh7604_system_power_on(Sh7604System *system);
++/* Standby initializes the serial unit and stops the watchdog, whose clock
++ * selection stays (SH7604 manual, table 14.3). The rest is kept. */
++void sh7604_system_standby(Sh7604System *system);
+ void sh7604_system_advance_serial(Sh7604System *system, uint64_t clocks);
+ Sh7604WatchdogEvent sh7604_system_advance_watchdog(Sh7604System *system, uint64_t clocks);
+ bool sh7604_system_read_watchdog(Sh7604System *system, uint32_t address, unsigned size, uint32_t *value);
+diff --git a/src/sh7604_dmac.c b/src/sh7604_dmac.c
+index da4325a..86f08cc 100644
+--- a/src/sh7604_dmac.c
++++ b/src/sh7604_dmac.c
+@@ -17,6 +17,16 @@ static void drop_unit(Sh7604DmaChannel *channel)
+     channel->reads = channel->writes = 0;
+ }
+ 
++void sh7604_dmac_standby(Sh7604Dmac *dma)
++{
++    for (unsigned i = 0; i < SH7604_DMAC_CHANNELS; ++i) {
++        dma->channels[i].control = 0;
++        dma->channels[i].end_read = false;
++        drop_unit(&dma->channels[i]);
++    }
++    dma->operation = dma->operation_read = 0;
++}
++
+ bool sh7604_dmac_read(Sh7604Dmac *dma, uint32_t address, unsigned size, uint32_t *value)
+ {
+     const uint32_t request = address - DRCR_BASE;
+diff --git a/src/sh7604_frt.c b/src/sh7604_frt.c
+index f3ae8e2..9bb8655 100644
+--- a/src/sh7604_frt.c
++++ b/src/sh7604_frt.c
+@@ -7,6 +7,12 @@ void sh7604_frt_power_on(Sh7604Frt *timer)
+     *timer = (Sh7604Frt){.compare = {0xffff, 0xffff}, .enable = 1, .output = 0xe0};
+ }
+ 
++void sh7604_frt_standby(Sh7604Frt *timer, uint64_t cycles)
++{
++    sh7604_frt_power_on(timer);
++    timer->cycles = cycles;
++}
++
+ /* Match flags are published as the counter leaves the matching value. */
+ static unsigned next_match(uint16_t counter, uint16_t compare)
+ {
+diff --git a/src/sh7604_system.c b/src/sh7604_system.c
+index 257bf75..36ecfb2 100644
+--- a/src/sh7604_system.c
++++ b/src/sh7604_system.c
+@@ -92,6 +92,17 @@ static void watchdog_reschedule(Sh7604System *system)
+         ((system->watchdog_clocks >> shift) + 256 - system->watchdog_count) << shift : 0;
+ }
+ 
++void sh7604_system_standby(Sh7604System *system)
++{
++    system->serial_mode = system->serial_control = system->serial_multiprocessor_bit = 0;
++    system->serial_baud = system->serial_tx = 0xff;
++    system->serial_buffered = false;
++    system->serial_deadline = 0;
++    system->watchdog_control &= 7;
++    system->watchdog_count = system->watchdog_reset = system->watchdog_read_flags = 0;
++    watchdog_reschedule(system);
++}
++
+ Sh7604WatchdogEvent sh7604_system_advance_watchdog(Sh7604System *system, uint64_t clocks)
+ {
+     Sh7604WatchdogEvent event = SH7604_WATCHDOG_NONE;
+diff --git a/tests/sh7604_frt_test.c b/tests/sh7604_frt_test.c
+index 2e70bc6..d2689d0 100644
+--- a/tests/sh7604_frt_test.c
++++ b/tests/sh7604_frt_test.c
+@@ -17,8 +17,27 @@ static void write_register(Sh7604Frt *timer, unsigned offset, uint64_t cycles, u
+     assert(sh7604_frt_write(timer, SH7604_FRT_BASE + offset, 1, cycles, value));
+ }
+ 
++static void test_standby(void)
++{
++    Sh7604Frt timer;
++    uint32_t value;
++    sh7604_frt_power_on(&timer);
++    assert(sh7604_frt_write(&timer, SH7604_FRT_BASE, 1, 0, 0x8f));
++    assert(sh7604_frt_write(&timer, SH7604_FRT_BASE + 6, 1, 0, 0x81));
++    sh7604_frt_capture_pulse(&timer, 4096);
++    assert(sh7604_frt_interrupt_flags(&timer, 4096) == 0x80);
++    sh7604_frt_standby(&timer, 8192);
++    assert(sh7604_frt_read(&timer, SH7604_FRT_BASE, 1, 8192, &value) && value == 1);
++    assert(sh7604_frt_read(&timer, SH7604_FRT_BASE + 1, 1, 8192, &value) && value == 0);
++    assert(sh7604_frt_read(&timer, SH7604_FRT_BASE + 6, 1, 8192, &value) && value == 0);
++    assert(sh7604_frt_write(&timer, SH7604_FRT_BASE, 1, 8192, 0x81));
++    assert(!sh7604_frt_interrupt_flags(&timer, 8192));
++    assert(sh7604_frt_read(&timer, SH7604_FRT_BASE + 2, 1, 8192 + 8 * 0x100, &value) && value == 1);
++}
++
+ int main(void)
+ {
++    test_standby();
+     Sh7604Frt timer;
+     sh7604_frt_power_on(&timer);
+     assert(read_register(&timer, 0, 0) == 1 && read_register(&timer, 7, 0) == 0xe0);

@@ -6,20 +6,21 @@ takes, made from any container through the common reader), and the engine's buil
 (`tools/build_title.py`, adapted in `saturn_engine.ADAPTATIONS`): a preparation run of the original code, the native modules generated from
 what it saw, then the game itself, with our portable tools and the core budget's jobs.
 
-The engine's build runs Python scripts and CMake looks for a Python install: the frozen converter cannot run them yet, so the machine stays
-developer only.
+The engine's build is a Python script: the converter runs it itself (`saturn_script`), so a player needs no Python.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import struct
 import sys
+import tempfile
 import zlib
 from pathlib import Path
 from typing import Callable
 
-from . import psx_disc, saturn_disc, saturn_engine, saturn_title
+from . import psx_disc, saturn_bios, saturn_disc, saturn_engine, saturn_limits, saturn_script, saturn_title
 from .conversion_common import write_if_changed
 from .core import ConversionError
 from .paths import ASSETS, data_directory
@@ -27,6 +28,7 @@ from .paths import ASSETS, data_directory
 SECTOR = 2352
 BUILD_TIMEOUT = 4 * 3600
 DISC_MARKER = 'disc.json'
+PRESENTED = 'presented.json'         # what stage_host put in the game of its cover and its properties, for the report
 # The player shell's files of native/ beside the host kit (stage_host), and those of them the game compiles itself.
 HOST_SOURCES = ('saturn_game.c', 'saturn_host.c', 'saturn_bands.c', 'retro_menu.c', 'runtime_feedback.c')
 HOST_FILES = ('saturn_machine/saturn_game.c', 'saturn_machine/saturn_host.c', 'saturn_machine/saturn_bands.c',
@@ -46,13 +48,14 @@ def _png_1x1() -> bytes:
             chunk(b'IDAT', zlib.compress(b'\x00\x00\x00\x00')) + chunk(b'IEND', b''))
 
 
-def stage_host(project: Path, digest: str, engine: Path, name: str = 'saturn') -> Path:
+def stage_host(project: Path, digest: str, engine: Path, name: str = 'saturn', presentation: dict | None = None) -> Path:
     """The player shell of the game, below `host/`: our game entry and host (native/saturn_machine), the host kit with the Saturn
-    adapter, the shared menu and the exit-only recorder, the notices and the export marker as resources. Unchanged files keep
-    their timestamps."""
+    adapter, the shared menu and the exit-only recorder, the notices, the export marker, the icon and the game's properties as resources.
+    `presentation`: the title and what the player chose for the cover (None: no cover looked for). Unchanged files keep their timestamps."""
     from . import feedback, hostkit
     from .conversion_common import export_identity_marker
     from .notices import notice_text
+    from .resources import embed_resources
     host = project / 'host'
     for file in HOST_FILES:
         write_if_changed(host / Path(file).name, (ASSETS / 'native' / file).read_bytes())
@@ -64,7 +67,21 @@ def stage_host(project: Path, digest: str, engine: Path, name: str = 'saturn') -
     # The game's name and disc (its data folder, its saves and states: native/saturn_machine/saturn_game.c).
     write_if_changed(host / 'saturn_game_config.h', (f'#pragma once\n#define RR_SATURN_GAME_NAME {json.dumps(name)}\n'
                                                      f'#define RR_SATURN_DISC_SHA {json.dumps(digest)}\n').encode('utf-8'))
-    write_if_changed(host / 'content.rc', b'#pragma code_page(65001)\n203 RCDATA "notices.txt"\n205 RCDATA "export-identity.bin"\n')
+    from .metadata import write_game_metadata
+    from .core import executable_name
+    title = (presentation or {}).get('title') or name
+    artwork = {'embedded': False, 'source': 'disabled'}
+    if presentation:
+        from .artwork import prepare_icon
+        from .paths import ROOT, boxart_cache_directory
+        artwork = prepare_icon(host, Path(presentation['path']), title, presentation.get('boxart_dir') or ROOT / 'BoxArt', explicit=presentation.get('cover'),
+                               online=presentation.get('online_cover', True), enabled=presentation.get('use_cover', True),
+                               cache_directory=boxart_cache_directory('saturn'), system_id='saturn', emit=presentation.get('emit', print))
+    metadata = write_game_metadata(host, title, executable_name(title), light_phaser=False, icon=artwork['embedded'], standard='ntsc', system_id='saturn')
+    write_if_changed(host / PRESENTED, json.dumps({'artwork': artwork, 'windows_metadata': metadata}, indent=2).encode('utf-8'))
+    write_if_changed(host / 'content.rc', b'#pragma code_page(65001)\n203 RCDATA "notices.txt"\n205 RCDATA "export-identity.bin"\n'
+                                          b'#include "game_resources.rc"\n')
+    embed_resources(host, {203: host / 'notices.txt', 205: host / 'export-identity.bin'})      # Linux: content.rc's files as linked bytes
     return host
 
 
@@ -84,7 +101,7 @@ def host_cmake(host: Path) -> str:
         '  if(WIN32)', '    target_sources(saturn-bios PRIVATE "${RR_HOST}/content.rc")',
         '    target_link_libraries(saturn-bios PRIVATE shell32 user32 gdi32)',
         '    target_link_options(saturn-bios PRIVATE -Wl,--subsystem,windows -Wl,--entry,mainCRTStartup)',
-        '  else()', '    target_sources(saturn-bios PRIVATE "${RR_HOST}/platform_io.c")', '  endif()',
+        '  else()', '    target_sources(saturn-bios PRIVATE "${RR_HOST}/platform_io.c" "${RR_HOST}/embedded_resources.c" "${RR_HOST}/embedded_resources.S")', '  endif()',
         '  target_include_directories(saturn-bios PRIVATE "${RR_HOST}")',
         '  target_link_libraries(saturn-bios PRIVATE SDL2::SDL2-static)',
         '  target_compile_definitions(saturn-bios PRIVATE SATURNLLR_RUNNER_ENTRY=saturn_runner_main SATURNLLR_EXTERNAL_HOST=1',
@@ -93,17 +110,19 @@ def host_cmake(host: Path) -> str:
 
 
 def write_title(project: Path, identity: saturn_disc.DiscIdentity, engine: Path, host: Path | None = None, *,
-                roots=(), overlays=(), files=(), entries=(), replaced=None, sound_ranges: list = ()) -> Path:
+                roots=(), overlays=(), files=(), entries=(), replaced=None, sound_ranges: list = (),
+                bios_sha256: str = saturn_bios.MPR_17933) -> Path:
     """The title folder of the game (rewritten only where it changes, so the engine's build keeps its receipts)."""
     title = project / 'title'
     manifest = saturn_title.manifest(identity, roots=roots, overlays=overlays, files=files, entries=entries, replaced=replaced,
-                                     sound_ranges=sound_ranges)
+                                     sound_ranges=sound_ranges, bios_sha256=bios_sha256)
     for placement in files:
         write_if_changed(title / 'files' / f'{saturn_title.file_symbol(placement)}.bin', placement.data)
     write_if_changed(title / 'title.json', (json.dumps(manifest, indent=2) + '\n').encode('utf-8'))
     write_if_changed(title / 'CMakeLists.txt', (
         'cmake_minimum_required(VERSION 3.20)\n'
         'project(RetroRecompSaturn LANGUAGES C CXX)\n'
+        'if(NOT WIN32)\n  enable_language(ASM)\nendif()\n'          # embedded_resources.S; before the engine's folder, which holds the game's target
         f'include("{(engine / "cmake" / "SaturnTitle.cmake").as_posix()}")\n'
         'saturnllr_add_title(MANIFEST "${CMAKE_CURRENT_SOURCE_DIR}/title.json")\n'
         + (host_cmake(host) if host else '')).encode('utf-8'))
@@ -159,10 +178,8 @@ def _configure_values() -> list[str]:
 
 def build(project: Path, identity: saturn_disc.DiscIdentity, disc: Path, digest: str, bios: Path, *,
           profile: str = 'release', roots=(), overlays=(), files=(), entries=(), replaced=None, sound_ranges: list = (), name: str = 'saturn',
-          emit: Callable[[str], None] = print) -> Path:
+          presentation: dict | None = None, emit: Callable[[str], None] = print) -> Path:
     """The game's executable, built by the engine's title build. Returns its path in the build folder."""
-    if getattr(sys, 'frozen', False):
-        raise ConversionError('The Sega Saturn build runs Python scripts: it needs a developer install of Retro-Recomp for now.')
     from . import core
     from .platforms import build_jobs
     from .toolchain import tools_directory
@@ -170,22 +187,24 @@ def build(project: Path, identity: saturn_disc.DiscIdentity, disc: Path, digest:
         engine = saturn_engine.stage(engine_cache())
     except saturn_engine.EngineError as error:
         raise ConversionError(str(error)) from None
-    host = stage_host(project, digest, engine, name)
+    host = stage_host(project, digest, engine, name, presentation)
+    found = saturn_bios.identify(bios)
+    bios_sha256 = found[1] if found else saturn_bios.MPR_17933
     title = write_title(project, identity, engine, host, roots=roots, overlays=overlays, files=files, entries=entries,
-                        replaced=replaced, sound_ranges=sound_ranges)
+                        replaced=replaced, sound_ranges=sound_ranges, bios_sha256=bios_sha256)
     cue = write_disc(disc, project, digest)
     cmake, _ = core.toolchain()
-    llvm = tools_directory() / 'llvm-mingw' / 'bin'
-    command = [sys.executable, '-I', '-B', engine / 'tools' / 'build_title.py', '--title-root', title, '--disc', cue, '--bios', bios,
+    compilers = [(tools_directory() / 'llvm-mingw' / 'bin' / name).as_posix() for name in ('clang.exe', 'clang++.exe')] if sys.platform == 'win32' else ['cc', 'c++']
+    command = [*saturn_script.command(engine), '--title-root', title, '--disc', cue, '--bios', bios,
                '--build', project / 'build', '--profile', profile, '--jobs', build_jobs(), '--cmake', cmake,
-               '--cc', (llvm / 'clang.exe').as_posix(), '--cxx', (llvm / 'clang++.exe').as_posix(),
+               '--cc', compilers[0], '--cxx', compilers[1],
                '--rr-engine-id', saturn_engine.identity(), '--rr-capture-id', saturn_engine.capture_identity(), '--rr-core-id', saturn_engine.identity()]
     from .platforms import sdl_install, sdl_library
     sdl = sdl_install()
     if not (sdl / sdl_library()).exists():
         _, sdl, _, _ = core.dependencies(emit)
-    command += ['--rr-pad=' + pulse for pulse in saturn_title.play_route()]
-    for value in (*_configure_values(), f'-DCMAKE_PREFIX_PATH={Path(sdl).as_posix()}'):
+    area = saturn_title.area_code(bios_sha256)            # patch 26: the console's area code; the engine's default is North America
+    for value in (*_configure_values(), f'-DCMAKE_PREFIX_PATH={Path(sdl).as_posix()}', *([f'-DSATURNLLR_SMPC_AREA={area}'] if area != 4 else [])):
         command.append('--rr-configure=' + value)       # the equals form: the value itself starts with a dash
     for name in ('prepare.log', 'prepare-images.log'):     # an earlier build's verdict must not be read as this one's
         (project / 'build' / 'native-inputs' / name).unlink(missing_ok=True)
@@ -195,6 +214,9 @@ def build(project: Path, identity: saturn_disc.DiscIdentity, disc: Path, digest:
         missed = captures_not_reached(project)
         if missed:
             raise CaptureNotReached(missed) from None
+        reason = preparation_stop(project)
+        if reason:
+            raise ConversionError(f'This Sega Saturn game cannot be converted yet: {reason}. Your disc and your BIOS are not at fault.') from None
         raise
     exe = project / 'build' / 'saturnllr' / ('game.exe' if sys.platform == 'win32' else 'game')
     if not exe.is_file():
@@ -211,6 +233,16 @@ class CaptureNotReached(ConversionError):
 
 
 NOT_REACHED = re.compile(r'^Declared code entry ([0-9a-f]+) was not reached', re.M)
+
+
+def preparation_stop(project: Path) -> str | None:
+    """Why the engine's preparation run stopped, in words; None when it went well or never started (the build's own message then counts)."""
+    for name in ('prepare.log', 'prepare-images.log'):
+        path = project / 'build' / 'native-inputs' / name
+        reason = saturn_limits.stop_reason(path.read_text(encoding='utf-8', errors='replace')) if path.is_file() else None
+        if reason:
+            return reason
+    return None
 
 
 def captures_not_reached(project: Path) -> set[int]:
@@ -234,31 +266,64 @@ SHARE = re.compile(r'^native_share processor=(\S+) native=(\d+) interpreted=(\d+
 
 def probe(exe: Path, bios: Path, cue: Path, frames: int, *, log: Path) -> dict:
     """A headless release run of the built game on the preparation's own route (`saturn_title.play_route`; the runner's own options): each
-    CPU's native and interpreted counts, and the restarts that found no native entry (`saturn_title.discovered_roots`)."""
+    CPU's native and interpreted counts, the restarts that found no native entry (`saturn_title.discovered_roots`), and the native code held
+    against the interpreter on many stretches of the run: one that differs refuses the conversion. One picture in `PICTURE_PERIOD` is drawn,
+    to know the ones the engine cannot draw."""
     import subprocess
-    with open(log, 'w', encoding='utf-8', errors='replace') as out:
-        code = subprocess.run([str(exe), '--headless', str(bios), '--frames', str(frames), '--disc', str(cue),
-                               *(part for pulse in saturn_title.play_route() for part in ('--pad', pulse))],
-                              stdout=out, stderr=subprocess.STDOUT, timeout=PROBE_TIMEOUT).returncode    # the converter's priority
-    return read_run(log.read_text(encoding='utf-8', errors='replace'), code, log)
+    with tempfile.TemporaryDirectory(prefix='pictures-', dir=log.parent) as drawn:
+        with open(log, 'w', encoding='utf-8', errors='replace') as out:
+            code = subprocess.run([str(exe), '--headless', str(bios), '--frames', str(frames), '--disc', str(cue), '--check-native', str(CHECK_PERIOD),
+                                   '--capture-every', str(PICTURE_PERIOD), drawn,
+                                   *(part for pulse in saturn_title.play_route() for part in ('--pad', pulse))],
+                                  stdout=out, stderr=subprocess.STDOUT, timeout=PROBE_TIMEOUT).returncode    # the converter's priority
+        different = len({hashlib.sha256(path.read_bytes()).digest() for path in Path(drawn).glob('*.png')})
+    found = read_run(log.read_text(encoding='utf-8', errors='replace'), code, log, frames // PICTURE_PERIOD)
+    found['pictures']['different'] = different
+    return found
 
 
 RESULT = re.compile(r'^result=ok .* interrupts=(\d+)', re.M)
+# The native code held against the interpreter (19-native-check.patch), one line a processor, and the first differences in words.
+CHECK_PERIOD = 256
+CHECKED = re.compile(r'^native_check processor=(\S+) stretches=(\d+) instructions=(\d+) different=(\d+) left_out=(\d+) places=(\d+)', re.M)
+# Their clocks, on the stretches that read no device and wait for nothing: one that differs is a difference.
+TIMED = re.compile(r'^native_time processor=(\S+) stretches=(\d+) native_clocks=(\d+)', re.M)
+DIFFERENCE = re.compile(r'^native_check_difference (.*)$', re.M)
 
 
-def read_run(text: str, code: int, log: Path) -> dict:
-    """The check run's log read: refused when the run failed, or when the master SH-2 took no interrupt in the whole run (a game stopped
-    at boot on a black screen, as PowerSlave on this engine: no vertical blank ever served, no pad read, no sound)."""
+# One picture in so many fields is drawn in the check run; a game that loses this share of them cannot be followed on the screen.
+PICTURE_PERIOD = 16
+TOO_MANY_LOST = 0.5
+
+
+def read_run(text: str, code: int, log: Path, drawn: int = 0) -> dict:
+    """The check run's log read: refused when the run failed, when the master SH-2 took no interrupt in the whole run (a game stopped
+    at boot on a black screen, as PowerSlave on this engine: no vertical blank ever served, no pad read, no sound), or when the engine
+    could not draw half of the `drawn` pictures (the runner ends with an error as soon as it misses one: fewer are reported, not refused)."""
     result = RESULT.search(text)
-    if code != 0 or result is None:
-        raise ConversionError(f'The Sega Saturn game stopped in its check run (exit {code}): {log}')
+    pictures = saturn_limits.pictures(text, drawn)
+    if result is None or code != 0 and not pictures['not_drawn']:
+        reason = saturn_limits.stop_reason(text)
+        raise ConversionError(f'The Sega Saturn game stopped in its check run ({f"{reason}; " if reason else ""}exit {code}): {log}')
     if not int(result.group(1)):
         raise ConversionError(f'The Sega Saturn game never left its boot in its check run (no interrupt served): {log}')
+    checked = {name: {'stretches': int(stretches), 'instructions': int(instructions), 'different': int(different), 'left_out': int(left), 'places': int(places)}
+               for name, stretches, instructions, different, left, places in CHECKED.findall(text)}
+    for name, stretches, clocks in TIMED.findall(text):
+        checked.setdefault(name, {}).update(timed_stretches=int(stretches), clocks=int(clocks))
+    if any(row['different'] for row in checked.values()):
+        found = DIFFERENCE.search(text)
+        raise ConversionError(f'The native code of this Sega Saturn game does not do what the interpreter does ({found.group(1) if found else "see the log"}): {log}')
+    if not sum(row['stretches'] for row in checked.values()):
+        raise ConversionError(f'The native code of this Sega Saturn game was not compared with the interpreter in its check run: {log}')
+    if pictures['not_drawn'] > TOO_MANY_LOST * max(1, drawn):
+        raise ConversionError('This Sega Saturn game cannot be converted yet: the engine cannot draw its picture '
+                              f'({saturn_limits.pictures_in_words(pictures)}). Your disc and your BIOS are not at fault.')
     rows = [{'processor': processor, 'target': int(target, 16), 'reason': reason, 'first_field': int(field), 'hits': int(hits)}
             for processor, target, reason, field, hits in MISS.findall(text)]
     return {'shares': {name: {'native': int(native), 'interpreted': int(interpreted), 'active': active == '1'}
                        for name, native, interpreted, active in SHARE.findall(text)},
-            'misses': sorted({row['target'] for row in rows if row['reason'] in RESTARTS}), 'rows': rows}
+            'checked': checked, 'pictures': pictures, 'misses': sorted({row['target'] for row in rows if row['reason'] in RESTARTS}), 'rows': rows}
 
 
 def executed_ranges(project: Path) -> list[tuple[int, int]]:

@@ -353,7 +353,7 @@ RECOGNISERS = {
     'cdi_player_rom': Recogniser(CHECKS['cdi'], 'cdi_rom.scan: the SHA-1 table of the known player ROMs, a file or a ZIP'),
     'cdi_cartridge_rom': Recogniser(CHECKS['cdi_dv'], 'cdi_rom.cartridge_in: CRC-32 and size of the known images, a file or a ZIP'),
     'megacd_bios': Recogniser(CHECKS['megacd'], 'megacd_bios.identify: the SHA-1 table of the known BIOS files', target='folder'),
-    'saturn_bios': Recogniser(CHECKS['saturn'], 'saturn_bios.identify: the SHA-256 of the supported BIOS (MPR-17933)'),
+    'saturn_bios': Recogniser(CHECKS['saturn'], 'saturn_bios.identify: the SHA-256 of a supported BIOS (MPR-17933, Japan 1.00 and 1.01)'),
     'amiga_kickstart': Recogniser(CHECKS['kickstart'], 'amiga_kickstart.scan: the Kickstart header, version by CRC-32',
                                   target='folder'),
     'a1200_kickstart': Recogniser(CHECKS['kickstart'], 'amiga_kickstart.scan: the Kickstart header, version by CRC-32',

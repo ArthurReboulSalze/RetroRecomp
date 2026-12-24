@@ -12,9 +12,13 @@ that gives the same picture again.
 The game finds its data beside it: the player's BIOS and the working copy of the disc in `datas/saturn/<disc>/` (written here), its battery
 memory in `datas/saves`. Nothing of them is shipped by Retro-Recomp, and nothing leaves the player's PC.
 
-What is not proven, and reported so: the native code is not compared with a reference frame by frame (the engine's precise route gives the
-same pictures and sound on Guardian Heroes but on a different clock); CPU and hardware fidelity, the gameplay and the latency are not
-validated.
+On each check run many stretches of the native code are run again by the interpreter from the same registers and work RAM, with the same answers
+from the devices: one difference refuses the conversion (19-native-check.patch).
+
+What is not proven, and reported so: the waits of the memory bus, which neither side charges; the SCU's copies, which take no time in the
+game and some in the interpreted machine, and the second SH-2's blanking interrupts, which each takes another number of times (the two drift
+apart by some fields); CPU and hardware fidelity against a console, the gameplay and
+the latency.
 """
 from __future__ import annotations
 
@@ -26,13 +30,15 @@ import shutil
 import subprocess
 import time
 
-from . import __version__, saturn, saturn_build, saturn_disc, saturn_engine, saturn_files, saturn_title
+from . import __version__, saturn, saturn_build, saturn_disc, saturn_engine, saturn_files, saturn_limits, saturn_title
 from . import saturn_bios as bios_check
 from .core import ConversionError, executable_name
 from .platforms import target_id
 from .report_schema import write_report
 
 PASSES = 3
+MORE_PASSES = 7                  # a game whose code is still found layer by layer (Sonic R: 59, 72, then 80 % native) goes on up to this
+ENOUGH = 0.99                    # ... as long as one of the two SH-2 runs less than this share of its instructions as native code
 CHECK_FRAMES = saturn_title.PREPARE_FRAMES     # the preparation's own route: the demo, then play
 WINDOW_FRAMES = 900
 WINDOW_TIMEOUT = 1800
@@ -133,7 +139,19 @@ def window_check(exe: Path, folder: Path, bios: Path, cue: Path, frames: int = W
             'measured_fps': host.get('measured_fps'), 'target_fps': host.get('target_fps')}
 
 
-def convert(path, *, title=None, output=None, passes=PASSES, frames=CHECK_FRAMES, saturn_bios=None, work=None, emit=print, **unused) -> Path:
+def another_pass(history: list[dict], passes: int) -> bool:
+    """Whether the passes already made, `passes` at first, are to be followed by one more; a caller that asks for fewer than the usual gets those."""
+    if len(history) < passes:
+        return True
+    if passes < PASSES or len(history) >= MORE_PASSES:
+        return False
+    last = history[-1]
+    return any(native < ENOUGH * (native + interpreted) for native, interpreted in
+               ((last['native_entries'], last['interpreted_opcodes']), (last['sub_native_entries'], last['sub_interpreted_opcodes'])))
+
+
+def convert(path, *, title=None, output=None, cover=None, use_cover=True, online_cover=True, boxart_dir=None, passes=PASSES, frames=CHECK_FRAMES,
+            saturn_bios=None, work=None, emit=print, **unused) -> Path:
     """Convert one disc; `work` is the build project's folder (default `.build/saturn/<disc>`, a developer check may give another)."""
     from .paths import ROOT, games_directory
     from .systems.sega_saturn import SEGA_SATURN
@@ -143,7 +161,7 @@ def convert(path, *, title=None, output=None, passes=PASSES, frames=CHECK_FRAMES
     if not saturn_bios:
         raise ConversionError(f'The Sega Saturn needs your own BIOS: choose it in Options. {bios_check.NEEDED}')
     try:
-        bios, bios_name, bios_sha = bios_check.find(saturn_bios)
+        bios, bios_name, bios_sha = bios_check.find(saturn_bios, item.identity.header.area)
     except bios_check.SaturnBiosError as error:
         raise ConversionError(str(error)) from None
     header = item.identity.header
@@ -156,6 +174,11 @@ def convert(path, *, title=None, output=None, passes=PASSES, frames=CHECK_FRAMES
     project = Path(work) if work else ROOT / '.build' / 'saturn' / item.sha256[:12]
     project.mkdir(parents=True, exist_ok=True)
     check_frames = max(600, min(int(frames or CHECK_FRAMES), 20000))
+    from .feedback import ingest
+    # The shell stages the common recorder; no record of SH-2 code is written yet, so there is nothing to read back.
+    played = {**ingest('saturn', item.sha256, output, emit=emit), 'recording_default': False, 'recording': 'not available on this machine yet'}
+    presentation = {'title': title, 'path': item.path, 'cover': Path(cover) if cover else None, 'use_cover': use_cover, 'online_cover': online_cover,
+                    'boxart_dir': boxart_dir, 'emit': emit}
     roots: list[int] = []
     overlays: list[dict] = []
     held: dict = {}
@@ -163,14 +186,15 @@ def convert(path, *, title=None, output=None, passes=PASSES, frames=CHECK_FRAMES
     replaced: list[int] | None = None
     history, timings = [], {}
     exe = result = None
-    for attempt in range(max(1, min(int(passes or 1), 5))):
+    passes = max(1, min(int(passes or 1), MORE_PASSES))
+    for attempt in range(MORE_PASSES):
         phase = time.perf_counter()
         emit(f'Sega Saturn: {len(files)} other program files of the disc placed in memory.')
         emit(f'Sega Saturn: building {title} (pass {attempt + 1}; the engine\'s preparation run, then the game).')
         for _ in range(saturn_title.CAPTURES_TOTAL + 1):
             try:
                 exe = saturn_build.build(project, item.identity, item.path, item.sha256, bios, roots=roots, overlays=overlays,
-                                         files=files, entries=entries, replaced=replaced, name=name, emit=emit)
+                                         files=files, entries=entries, replaced=replaced, name=name, presentation=presentation, emit=emit)
                 break
             except saturn_build.CaptureNotReached as missed:
                 # The preparation run never met that place from that field on (its clock and route differ a little from the release
@@ -189,6 +213,9 @@ def convert(path, *, title=None, output=None, passes=PASSES, frames=CHECK_FRAMES
         emit(f'Sega Saturn: pass {attempt + 1}: master {_percent(*_share(result["shares"], MASTER))}, slave '
              f'{_percent(*_share(result["shares"], SLAVE))}, sound CPU {_percent(*_share(result["shares"], SOUND))} native; '
              f'{len(result["misses"])} places re-entered without an entry.')
+        if result['pictures']['not_drawn']:
+            emit(f'Sega Saturn: the engine cannot draw everything in this game: {saturn_limits.pictures_in_words(result["pictures"])}. '
+                 'The last picture stays on the screen meanwhile.')
         more = sorted(set(roots) | set(saturn_title.discovered_roots(item.identity, result['misses'])))
         start = header.first_read_address
         after = saturn_build.replaced_first_file(project, start, held['first'], more)
@@ -197,7 +224,7 @@ def convert(path, *, title=None, output=None, passes=PASSES, frames=CHECK_FRAMES
             rows = [row for row in rows if not start <= row['target'] & ~saturn_title.CACHE_THROUGH < start + len(held['first'])]
         spans = saturn_title.learn_overlays(item.identity, rows, overlays, saturn_build.executed_ranges(project))
         pieces, named = program_files(item, project, held, more)
-        if more == roots and spans == overlays and pieces == files and named == entries and after == replaced:
+        if (more == roots and spans == overlays and pieces == files and named == entries and after == replaced) or not another_pass(history, passes):
             break
         roots, overlays, files, entries, replaced = more, spans, pieces, named, after
     phase = time.perf_counter()
@@ -227,20 +254,24 @@ def convert(path, *, title=None, output=None, passes=PASSES, frames=CHECK_FRAMES
                                                           for c in span['captures']]} for span in overlays],
                           'program_files': [{'name': found.name, 'base': f'{found.base:08x}', 'size': len(found.data), 'found': found.kind}
                                             for found in files],
-                          'sound_programs': saturn_build.learned_counts(project), 'window': window},
+                          'sound_programs': saturn_build.learned_counts(project), 'window': window, 'pictures': result['pictures']},
         'final_checks': [final],
-        # No reference run is compared with the native one yet: neither passed nor failed (report_schema reads "not reported").
-        'native_validation': {'passed': None, 'not_compared': 'the native run is not compared with a reference run frame by frame yet',
-                              'reference_before_learning': False, 'reference_kind': None, 'cpu_agreement': None,
+        # Stretches of the native code run again by the interpreter from the same state (saturn_build.probe); a difference stopped the conversion.
+        'native_validation': {'passed': True, 'scope': 'stretches of both SH-2\'s native code on the last check run: registers, work RAM, device accesses, and the clocks where '
+                              'nothing is waited for',
+                              'compared': result['checked'], 'not_compared': 'the pictures and the sound of a whole run, the sound processor; neither side charges the waits of the '
+                              'memory bus, and the game\'s SCU copies take no time', 'reference_before_learning': False,
+                              'reference_kind': 'the interpreter, from the same registers and memory, with the same answers from the devices', 'cpu_agreement': True,
                               'cpu_fidelity_validated': False, 'independent_cpu_oracle': False, 'hardware_fidelity_validated': False,
                               'full_game_validated': False},
         'native_coverage': native_coverage,
         'audio_cpu': 'm68000', 'audio_model': {'kind': 'SCSP (32 voices and its DSP), interpreted DSP', 'rate': 44100, 'channels': 2},
-        'counter_unit': 'retired instructions', 'runtime_learning': False,
+        'counter_unit': 'retired instructions', 'runtime_learning': False, 'runtime_feedback': played,
         'physical_latency_measured': False, 'latency_ms': None, 'hardware_accuracy_validated': False, 'full_game_validated': False,
         'game_states': {'supported': True, 'save_key': 'F8', 'load_key': 'F9', 'compatibility': 'exact build of this game (engine, title, disc)',
                         'validation': {'round_trip_same_picture': window['state_round_trip']}},
         'battery_memory': {'supported': True, 'file': 'datas/saves/<game>-<disc>.sav', 'validation': None},
+        **json.loads((project / 'host' / saturn_build.PRESENTED).read_text(encoding='utf-8')),
         'executable': executable_name(title), 'build_executable': str(exe), 'toolchain': toolchain_description(),
         'build_directory': str(project), 'conversion_phases_seconds': timings,
         'conversion_wall_seconds': round(time.perf_counter() - started, 3),

@@ -37,6 +37,13 @@ def _be32(data: bytes, offset: int) -> int:
     return int.from_bytes(data[offset:offset + 4], 'big')
 
 
+# Word for word the English of `saturn_disc_region` in retrorecomp/interface_strings/strings_machines.py (it is translated from this text). The engine has the 60 Hz clocks
+# only: a European disc needs the 50 Hz console.
+OTHER_REGION = 'Only North American and Japanese Saturn discs convert for now: this one is for another region.'
+# The zones the engine starts: their 60 Hz clocks (North America with its own BIOS, Japan with a Japanese one).
+STARTED = ('U', 'J')
+
+
 def _le32(data: bytes, offset: int) -> int:
     return int.from_bytes(data[offset:offset + 4], 'little')
 
@@ -108,7 +115,8 @@ def header_sector(disc: psx_disc.Disc) -> bytes:
 
 
 def first_file(disc: psx_disc.Disc) -> SaturnFile:
-    """The first file of the root directory by its place on the disc: the one the BIOS loads at the first-read address."""
+    """The first file the root directory names: the one the BIOS loads at the first-read address, wherever it lies on the disc (Sonic Jam has
+    its copyright text before it)."""
     base = disc.tracks[0].start
     pvd = disc.user(base + PVD_SECTOR)
     if pvd[0] != 1 or pvd[1:6] != b'CD001':
@@ -118,7 +126,7 @@ def first_file(disc: psx_disc.Disc) -> SaturnFile:
     if not 0 < size <= MAX_ROOT_SECTORS * USER:
         raise DiscError(f'{disc.path.name}: a root directory of {size} bytes')
     data = b''.join(disc.user(base + start + n) for n in range(-(-size // USER)))
-    files, offset = [], 0
+    offset = 0
     while offset < size:
         length = data[offset]
         if length == 0:                       # a record never crosses a sector: the rest of this one is empty
@@ -131,25 +139,25 @@ def first_file(disc: psx_disc.Disc) -> SaturnFile:
         name = record[33:33 + record[32]]
         if name in (b'\0', b'\1') or record[25] & 2:
             continue
-        files.append(SaturnFile(name.decode('latin-1'), _le32(record, 2), _le32(record, 10)))
-    if not files:
-        raise DiscError(f'{disc.path.name}: no file in the root directory')
-    return min(files, key=lambda file: file.start)
+        return SaturnFile(name.decode('latin-1'), _le32(record, 2), _le32(record, 10))
+    raise DiscError(f'{disc.path.name}: no file in the root directory')
 
 
 def refusal(disc: psx_disc.Disc) -> str | None:
     """Why a disc that is the Saturn's cannot be converted; None when it can, or when it is not the Saturn's."""
     try:
-        SaturnHeader.parse(header_sector(disc))
+        header = SaturnHeader.parse(header_sector(disc))
     except DiscError:
         return None
-    return RAW_DUMP if disc.tracks[0].mode == 'MODE1/2048' else None
+    return RAW_DUMP if disc.tracks[0].mode == 'MODE1/2048' else None if any(zone in header.area for zone in STARTED) else OTHER_REGION
 
 
 def identity(disc: psx_disc.Disc) -> DiscIdentity:
     header = SaturnHeader.parse(header_sector(disc))
     if disc.tracks[0].mode == 'MODE1/2048':
         raise DiscError(f'{disc.path.name}: {RAW_DUMP}')
+    if not any(zone in header.area for zone in STARTED):
+        raise DiscError(f'{disc.path.name}: {OTHER_REGION}')
     return DiscIdentity(header, first_file(disc), disc.geometry(), disc.container)
 
 

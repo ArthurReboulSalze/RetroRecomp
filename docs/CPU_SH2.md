@@ -79,6 +79,14 @@ How much a machine interprets, per game, is on its own page.
 - **Not modelled:** NMI, user breaks, external interrupt vectors, receiving or interrupting through the serial interface, and
   single-address DMA.
 
+**Two points settled on the Saturn's engine** (it uses the core's own DMA controller; patches 30 to 32 of `native/saturn_machine/patches`, `ca562173a`, each with a test
+that fails without it):
+
+- **16-byte DMA units** (`CHCR` TS 3): four long reads then four long writes, the count in longs, the source going up whatever its mode says, and a last unit with fewer
+  than four longs left writes only those (Hardware Manual, 9.2.3, 9.2.4 and figure 9.52). Radiant Silvergun copies this way as soon as its addresses and length allow it.
+- **Standby** (`SBYCR` bit 7, then `SLEEP`) initializes the free-running timer, the two DMA channel controls, the DMA operation register and the serial unit; the interrupt
+  controller keeps its registers (Hardware Manual, table 14.3). The Saturn's firmware changes the clock this way: a timer capture kept from before came back as an endless interrupt.
+
 **Timing:** the wait states and the cache refill times are placeholders. No SH-2 timing has been measured.
 
 ### Two SH-2 that share memory

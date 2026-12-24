@@ -1,0 +1,68 @@
+"""What the Saturn engine cannot do, put into words from its runner's output (authored lines, no byte of a game)."""
+from __future__ import annotations
+
+import tempfile
+import unittest
+from pathlib import Path
+
+from retrorecomp import saturn_build, saturn_limits
+from tests.test_saturn_conversion import RUN
+
+STOPPED = 'frames=48 failed_captures=0\nresult=unhandled bus access pc=06029eb8 native=0 native_work_ram=0 interpreted=9 clocks=5 interrupts=31\n'
+
+
+def lost(field: int, settings: str) -> str:
+    return f'Cannot render the current VDP2 configuration {settings}\nFrame {field} render failed\n'
+
+
+class StopTests(unittest.TestCase):
+    def test_the_access_nothing_answered_becomes_what_the_game_asks_for(self):
+        for line, words in (('write address=25d00002 size=2 value=0000000c', 'double-interlaced picture'),
+                            ('write address=25f80000 size=2 value=000080d1', 'double-interlaced picture'),
+                            ('write address=25f80000 size=4 value=80500000', 'an interlaced picture'),
+                            ('write address=25f80000 size=2 value=00008004', 'high-resolution monitor'),
+                            ('write address=25d00000 size=2 value=00000002', 'a rotated or HDTV VDP1 frame buffer'),
+                            ('read address=22400000 size=2', 'a read of the cartridge slot (22400000)'),
+                            ('write address=25d00006 size=2 value=00000003', 'a write of the VDP1 registers (25d00006, value 3)')):
+            with self.subTest(line):
+                self.assertIn(words, saturn_limits.stop_reason(STOPPED + line + '\n'))
+
+    def test_a_run_that_went_well_has_no_reason_and_another_stop_keeps_its_own_words(self):
+        self.assertIsNone(saturn_limits.stop_reason(RUN))
+        self.assertIsNone(saturn_limits.stop_reason('CMake Error: no compiler\n'))
+        self.assertEqual(saturn_limits.stop_reason('result=unsupported instruction pc=06004000 native=0\n'), 'unsupported instruction at 06004000')
+        self.assertIn('cannot start this disc (no IP)', saturn_limits.stop_reason('Saturn direct boot: no IP\n'))
+
+    def test_the_preparation_and_the_check_run_say_it(self):
+        line = 'write address=25d00002 size=2 value=0000000c\n'
+        with tempfile.TemporaryDirectory() as folder:
+            project = Path(folder)
+            self.assertIsNone(saturn_build.preparation_stop(project))           # never started: the build's own message counts
+            inputs = project / 'build' / 'native-inputs'
+            inputs.mkdir(parents=True)
+            (inputs / 'prepare.log').write_text(STOPPED + line, encoding='utf-8')
+            self.assertIn('double-interlaced', saturn_build.preparation_stop(project))
+        with self.assertRaisesRegex(saturn_build.ConversionError, 'stopped in its check run .the game asks for a double-interlaced'):
+            saturn_build.read_run(STOPPED + line, 1, Path('check.log'), 400)
+
+
+class PictureTests(unittest.TestCase):
+    def test_the_settings_of_a_lost_picture_are_named_for_the_layers_shown_only(self):
+        found = saturn_limits.pictures(lost(1680, '000=8010 020=0011 0ea=0202 0d0=0020') + lost(1696, '000=8012 020=0021 0ea=0008'), 400)
+        self.assertEqual((found['checked'], found['not_drawn'], found['first_not_drawn']), (400, 2, 1680))
+        self.assertEqual(found['asked_for'], ['a priority that changes with the dot', 'a window made of sprites', 'a 640-dot picture', 'a second rotating layer'])
+        unknown = saturn_limits.pictures(lost(16, '000=8010 00e=930b'), 4)
+        self.assertEqual(unknown['asked_for'], [])
+        self.assertIn('VDP2 settings 000=8010 00e=930b', saturn_limits.pictures_in_words(unknown))
+
+    def test_a_few_lost_pictures_are_reported_and_half_of_them_refuse_the_game(self):
+        few = RUN + ''.join(lost(16 * i, '000=8010 020=0001 0ea=0002') for i in range(1, 5))
+        found = saturn_build.read_run(few, 1, Path('check.log'), 8)             # the runner ends with an error when it misses one
+        self.assertEqual(found['pictures']['not_drawn'], 4)
+        self.assertEqual(saturn_build.read_run(RUN, 0, Path('check.log'), 8)['pictures']['not_drawn'], 0)
+        with self.assertRaisesRegex(saturn_build.ConversionError, '5 of 8 pictures, from field 16: a priority that changes with the dot'):
+            saturn_build.read_run(few + lost(80, '000=8010 020=0001 0ea=0002'), 1, Path('check.log'), 8)
+
+
+if __name__ == '__main__':
+    unittest.main()

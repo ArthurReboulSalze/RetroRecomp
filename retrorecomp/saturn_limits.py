@@ -1,0 +1,101 @@
+"""What the Sega Saturn engine cannot do yet, in words: why a game stopped, and which pictures it could not draw.
+
+The engine's runner says it in registers: the access no device answered (`write address=25d00002 size=2 value=0000000c`), or the VDP2
+settings of a picture it left out. A conversion that fails or loses pictures says what the game asked for, so that a player knows the disc
+and the BIOS are right, and a report is enough to know which feature is missing."""
+from __future__ import annotations
+
+import re
+
+RESULT = re.compile(r'^result=(.+?) pc=([0-9a-f]+)', re.M)
+ACCESS = re.compile(r'^(read|write) address=([0-9a-f]+) size=(\d)(?: value=([0-9a-f]+))?', re.M)
+BOOT = re.compile(r'^Saturn direct boot: (.+)$', re.M)
+PICTURE = re.compile(r'^Cannot render the current VDP2 configuration((?: [0-9a-f]{3}=[0-9a-f]{4})*)\s*\nFrame (\d+) render failed', re.M)
+
+# Physical addresses (the SH-2's cache bits put aside), end exclusive.
+PLACES = ((0x00000000, 0x00100000, 'the BIOS'), (0x00100000, 0x00180000, 'the SMPC (pads, clock, resets)'),
+          (0x00180000, 0x00200000, 'the battery memory'), (0x00200000, 0x00300000, 'the low work RAM'),
+          (0x01000000, 0x02000000, 'the link between the two SH-2'), (0x02000000, 0x04000000, 'the cartridge slot'),
+          (0x04000000, 0x05000000, 'the cartridge slot'), (0x05000000, 0x05800000, 'the cartridge slot'),
+          (0x05800000, 0x05900000, 'the CD block'), (0x05A00000, 0x05C00000, 'the sound (SCSP)'),
+          (0x05C00000, 0x05D00000, 'the VDP1 memory'), (0x05D00000, 0x05E00000, 'the VDP1 registers'),
+          (0x05E00000, 0x05F80000, 'the VDP2 memory'), (0x05F80000, 0x05FC0000, 'the VDP2 registers'),
+          (0x05FE0000, 0x05FF0000, 'the SCU'), (0x06000000, 0x08000000, 'the high work RAM'))
+VDP1_TV_MODE, VDP1_FRAME_CHANGE, VDP2_TV_MODE = 0x05D00000, 0x05D00002, 0x05F80000
+DOUBLE_INTERLACE = 'a double-interlaced picture (448 lines)'
+
+
+def _asked(kind: str, address: int, value: int | None) -> str:
+    """One access no device answered, as the feature it asks for when it is a known one, else as the device and the address."""
+    place = address & 0x1FFFFFFF
+    if kind == 'write' and value is not None:
+        if place == VDP1_TV_MODE and value & 6:
+            return 'a rotated or HDTV VDP1 frame buffer'
+        if place == VDP1_FRAME_CHANGE and value & 8:
+            return DOUBLE_INTERLACE
+        if place == VDP2_TV_MODE:
+            mode = value >> 16 if value > 0xFFFF else value
+            if mode & 0xC0:
+                return DOUBLE_INTERLACE if mode & 0xC0 == 0xC0 else 'an interlaced picture'
+            if mode & 7 > 3:
+                return 'a picture for a high-resolution monitor'
+    name = next((name for first, end, name in PLACES if first <= place < end), 'no known device')
+    return f'a {kind} of {name} ({address:08x}' + (f', value {value:x})' if value is not None and kind == 'write' else ')')
+
+
+def stop_reason(text: str) -> str | None:
+    """Why the runner's run stopped before its end; None when it did not say, or when the run went well."""
+    boot = BOOT.search(text)
+    if boot:
+        return f'the engine cannot start this disc ({boot.group(1).strip()})'
+    result = RESULT.search(text)
+    if result is None or result.group(1) == 'ok':
+        return None
+    access = None
+    for access in ACCESS.finditer(text):
+        pass
+    if access is not None:
+        kind, address, _, value = access.groups()
+        return 'the game asks for ' + _asked(kind, int(address, 16), int(value, 16) if value else None) + ', which the engine does not do yet'
+    return f'{result.group(1)} at {result.group(2)}'
+
+
+def _settings(registers: dict[int, int]) -> list[str]:
+    """The features a refused picture's VDP2 registers ask for, the layers shown only; what the engine draws is not named."""
+    get = registers.get
+    shown = get(0x020, 0)
+    layers = [index for index in range(4) if shown & 1 << index] + ([4] if shown & 0x10 else [])
+    found = []
+    if get(0x000, 0) & 2:
+        found.append('a 640-dot picture')
+    if shown & 0x20:
+        found.append('a second rotating layer')
+    if any(get(0x0EA, 0) >> 2 * index & 3 > 1 for index in layers):
+        found.append('a priority that changes with the dot')
+    if any(get(0x0EC, 0) >> index & 1 and get(0x0EE, 0) >> 2 * index & 3 in (1, 2) for index in layers):
+        found.append('a transparency that changes with the dot')
+    if 4 in layers and get(0x0B0, 0) & 3 > 1:
+        found.append('two rotations in one layer')
+    windows = [get(0x0D0 + (index & 2), 0) >> 8 * (index & 1) & 0xFF for index in layers if index < 4] + ([get(0x0D4, 0) & 0xFF] if 4 in layers else [])
+    if any(window & 0x20 for window in windows):
+        found.append('a window made of sprites')
+    return found
+
+
+def pictures(text: str, checked: int) -> dict:
+    """The pictures of a run that the engine left out: how many of the `checked`, the first field, and what they asked for."""
+    missing = PICTURE.findall(text)
+    asked: list[str] = []
+    registers: list[str] = []
+    for line, _ in missing:
+        values = {int(name, 16): int(value, 16) for name, value in (part.split('=') for part in line.split())}
+        asked += [feature for feature in _settings(values) if feature not in asked]
+        if line.strip() not in registers:
+            registers.append(line.strip())
+    return {'checked': checked, 'not_drawn': len(missing), 'first_not_drawn': int(missing[0][1]) if missing else None,
+            'asked_for': asked, 'vdp2_settings': registers[:8]}
+
+
+def pictures_in_words(found: dict) -> str:
+    what = ', '.join(found['asked_for']) or 'VDP2 settings ' + '; '.join(found['vdp2_settings'][:1])
+    return f'{found["not_drawn"]} of {found["checked"]} pictures, from field {found["first_not_drawn"]}: {what}'
