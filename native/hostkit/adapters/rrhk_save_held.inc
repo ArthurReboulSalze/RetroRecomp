@@ -7,7 +7,7 @@
  * the Amiga, which gives that image in a match only (rrhk_save_held). */
 static bool rrc_save_held_notice(unsigned refused, bool whole) {
    static unsigned told;
-   if (!refused || rrhk_session_guest()) return false;
+   if (!refused || rrhk_session_waiting() || rrhk_session_guest()) return false;
    rrhk_save_held(whole);      /* « Resume last session » would bring the disks without the save back over it at the next start */
    if (refused == told) return false;
    told = refused;

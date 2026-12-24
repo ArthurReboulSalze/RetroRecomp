@@ -44,12 +44,13 @@ UNUSED(tms9918_set_all_sprites) UNUSED(msx_v9938_set_all_sprites)
 #define rrhk_session_keys harness_session_keys
 #define rrhk_session_pointer harness_session_pointer
 #define rrhk_session_guest harness_session_guest
+#define rrhk_session_waiting harness_session_waiting
 #define rrhk_session_ports harness_session_ports
 #define rrhk_save_held harness_save_held
 #define SDL_GetRelativeMouseState harness_mouse
 #include "hostkit/hostkit.h"
 #include "platform_io.h"
-static bool in_session, host_types, is_guest;
+static bool in_session, host_types, is_guest, no_setup;
 static int ports = 2;
 static RrhkPointer run_pointer = {.x = -1, .y = -1, .offscreen = true};      /* port 0's of the RUN */
 static Uint8 host_keys[SDL_NUM_SCANCODES];
@@ -61,6 +62,7 @@ bool harness_session_active(void) { return in_session; }
 bool harness_session_keys(uint8_t *state) { memcpy(state, host_keys, SDL_NUM_SCANCODES); return host_types; }
 bool harness_session_pointer(int port, RrhkPointer *pointer) { *pointer = run_pointer; return in_session && !port && !run_pointer.offscreen; }
 bool harness_session_guest(void) { return in_session && is_guest; }
+bool harness_session_waiting(void) { return in_session && no_setup; }
 static int save_held_told;
 void harness_save_held(bool whole) { (void)whole; ++save_held_told; }
 int harness_session_ports(void) { return in_session ? ports : 0; }
@@ -680,7 +682,9 @@ static int check(Uint8 *held) {
     rrhk_ui()->status[0] = 0;
     in_session = is_guest = true;
     if (rrc_save_held_notice(1, true) || save_held_told || rrhk_ui()->status[0]) { fprintf(stderr, "FAIL a guest is told of its own save\n"); ++failures; }
-    in_session = is_guest = false;
+    is_guest = false; no_setup = true;      /* nor is a seat that may turn out to be one */
+    if (rrc_save_held_notice(1, true) || save_held_told || rrhk_ui()->status[0]) { fprintf(stderr, "FAIL a seat is told before the match says who it is\n"); ++failures; }
+    in_session = no_setup = false;
     if (rrc_save_held_notice(0, true) || save_held_told) { fprintf(stderr, "FAIL a held save without one\n"); ++failures; }
     if (!rrc_save_held_notice(1, true) || !save_held_told || !rrhk_ui()->status[0]) { fprintf(stderr, "FAIL a held save is not told\n"); ++failures; }
     if (rrc_save_held_notice(1, true)) { fprintf(stderr, "FAIL a held save is told twice\n"); ++failures; }

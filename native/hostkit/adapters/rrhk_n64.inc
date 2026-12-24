@@ -283,6 +283,7 @@ static const struct { bool windowed; } ca = {true};
 static bool n64_run_frame(uint16_t p1, uint16_t p2) {
     const uint64_t frame = frame_number;
     rrc_save_held_notice(saves_hold.refused, false);                 /* false: a state holds none of the save file */
+    if (saves_left && !rrhk_session_active()) rrhk_save_held(false);
     gfx_changes_due(rr_n64_frame_index(session));
     if (event_count) scripted_inputs(rr_n64_frame_index(session));   /* a test run replays its script */
     else for (int p = 0; p < 4; ++p) {

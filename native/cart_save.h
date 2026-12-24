@@ -20,7 +20,8 @@ enum {
 enum {
     RR_CART_SAVE_NOTICE_ASIDE = 1,   /* an unusable file was set aside, the game starts blank */
     RR_CART_SAVE_NOTICE_OFF = 2,     /* it could not be: the file stays untouched, saving is off */
-    RR_CART_SAVE_NOTICE_HELD = 3     /* another program holds the file (save_read.h): left alone for the whole run, saving is off */
+    RR_CART_SAVE_NOTICE_HELD = 3,    /* another program holds the file (save_read.h): left alone for the whole run, saving is off */
+    RR_CART_SAVE_NOTICE_LEFT = 4     /* an unusable file, without RR_CART_SAVE_SET_ASIDE: left alone, saving is off; the machine has its own words */
 };
 
 typedef struct {
@@ -58,8 +59,8 @@ bool rr_cart_save_active(const RrCartSave *save);
  * Call only when active. `memory` NULL: only the pacing is applied. */
 bool rr_cart_save_flush(RrCartSave *save, const uint8_t *memory, size_t size, const uint32_t *words, uint64_t now_ms, bool force);
 /* A multiplayer match ended cleanly: the host writes the memory as it is now to its own file once, atomically, and keeps the file it
- * replaces as "<file>.bak" (the previous save, one step back). False when no file is open, or the previous file could not be kept
- * or the new one written: then the file that was there is untouched. Call only from the host's session hook (hostkit.h
+ * replaces as "<file>.bak" (the previous save, one step back; save_read.h). A program that has the file open is waited for, two seconds at
+ * most. False when no file is open, the previous one could not be kept or the new one written: the file and its .bak are then untouched. Call only from the host's session hook (hostkit.h
  * session_save_commit); during a match nobody flushes. */
 bool rr_cart_save_commit(RrCartSave *save, const uint8_t *memory, size_t size, const uint32_t *words);
 #endif

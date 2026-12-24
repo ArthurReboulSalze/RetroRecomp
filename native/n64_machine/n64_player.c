@@ -181,6 +181,8 @@ static int state_load(const char *slot) {
 /* ---- the cartridge's saves and the paks, one file: read before the first frame, written when they changed (windowed play) ---- */
 static RrSaveHold saves_hold;                    /* the file, when another program holds it (save_read.h): never written over in this run */
 
+static bool saves_left;                          /* a file of another size, perhaps still being copied, was left where it is */
+
 /* The save file, `size` bytes in `*data` (RR_SAVE_READ, the caller frees it). A file of another size, smaller or larger, is not this
  * machine's: it is left alone, never loaded and never overwritten (no path any more: this run saves nothing). */
 static RrSaveFound saves_read(size_t size, uint8_t **data) {
@@ -197,6 +199,7 @@ static RrSaveFound saves_read(size_t size, uint8_t **data) {
         free(*data);
         *data = NULL;
         save_path[0] = 0;
+        saves_left = true;
         fprintf(stderr, "[n64] the save file has another size (%llu bytes, %u expected): it is left alone, nothing is saved in this run\n",
                 (unsigned long long)got, (unsigned)size);
     }

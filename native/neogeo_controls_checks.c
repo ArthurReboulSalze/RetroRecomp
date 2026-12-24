@@ -63,6 +63,7 @@ void rr_ng_side_effects(bool allowed) {(void)allowed;}
 void rr_ng_session_clock(uint64_t clock) {(void)clock;}
 size_t rr_ng_session_save(void *out,size_t capacity) {(void)out;(void)capacity;return 0;}
 bool rr_ng_persist_held(void) {return false;}
+bool rr_ng_persist_unusable(void) {return false;}
 bool rr_ng_session_save_put(const void *in,size_t size) {(void)in;(void)size;return false;}
 bool rr_ng_session_save_commit(void) {return false;}
 

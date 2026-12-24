@@ -48,7 +48,7 @@ size_t rr_ng_session_save(void *out, size_t capacity);
 bool rr_ng_session_save_put(const void *in, size_t size);
 bool rr_ng_session_save_commit(void);
 bool rr_ng_persist_held(void);
-static unsigned save_notice(void) { return rr_ng_persist_held() ? RRHK_SAVE_IN_USE : 0; }
+static unsigned save_notice(void) { return rr_ng_persist_held() ? RRHK_SAVE_IN_USE : rr_ng_persist_unusable() ? RRHK_SAVE_LEFT : 0; }
 
 static void settings_loaded(RrhkUi *ui) {
     rr_ng_set_enhanced(rr_ini_int(L"NeoGeo.Runtime", L"enhanced", rr_ng_enhanced() ? 1 : 0, ui->ini_file) == 1);

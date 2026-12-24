@@ -841,12 +841,17 @@
     "atarist",
     "c64",
     "cpc",
+    "gb",
+    "gba",
+    "gbc",
+    "n64",
+    "nes",
     "x68"
    ],
    "roles": [
     "game"
    ],
-   "why": "A comment of save_read.h names cart_save.c among its users; these machines' code is the same.",
+   "why": "save_read.h gains the write of a match's end (the previous save kept as .bak, a program that has the file open waited for): only the Amstrad CPC uses it here, for its disk's copy. The NES, the Nintendo 64, the Game Boy, the Game Boy Color and the Game Boy Advance lose their own copy of the held save's sentence; the Game Boy and the Nintendo 64 tell the kit of a file of another size that they leave where it is.",
    "change": "docs/UPGRADES.md#cartridges-consoles-memories-and-arcade-boards-a-save-that-another-program-holds-is-read-again-and-never-lost-to-the-last-session-1157"
   },
   {
@@ -860,7 +865,7 @@
     "game",
     "host"
    ],
-   "why": "A save held by another program at the start, or when a match ends, is tried again for two seconds (neogeo_persistence.c, cps1_persistence.c, through save_read.h); still held, the kit is told (RrhkMachine.save_notice), as for the cartridges.",
+   "why": "A save held by another program at the start, or when a match ends, is tried again for two seconds (neogeo_persistence.c, cps1_persistence.c, through save_read.h); still held, the kit is told (RrhkMachine.save_notice), as for the cartridges, and of a damaged file that stays where it is.",
    "change": "docs/UPGRADES.md#cartridges-consoles-memories-and-arcade-boards-a-save-that-another-program-holds-is-read-again-and-never-lost-to-the-last-session-1157"
   }
  ]

@@ -42,6 +42,8 @@ bool msx_sram_flush(uint64_t now_ms, bool force)
     return rr_cart_save_flush(&save, memory, size, NULL, now_ms, force);
 }
 
+bool msx_sram_commit(void) { return memory && rr_cart_save_commit(&save, memory, size, NULL); }
+
 uint64_t msx_sram_hash(const uint8_t *bytes, size_t count)
 {
     uint64_t value = 14695981039346656037ull;

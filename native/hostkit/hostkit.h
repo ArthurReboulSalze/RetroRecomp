@@ -555,13 +555,14 @@ typedef struct RrhkMachine {
     const char *const *words;
     size_t word_count;
     /* What became of the game's save file at this start (RRHK_SAVE_*, 0: nothing to say), for a machine that keeps one file (native/cart_save.c) and whose
-     * states hold all of it. The kit asks at each frame, tells the player once and, for a file that another program holds, does what rrhk_save_held says:
+     * states hold all of it. The kit asks at each frame, tells the player once and, for a file left where it is (2 to 4), does what rrhk_save_held says:
      * the adapter gives this hook and nothing else. A match's guest is told nothing: it plays on the host's save. NULL: the machine keeps no such file. */
     unsigned (*save_notice)(void);
 } RrhkMachine;
 enum { RRHK_SAVE_ASIDE = 1,      /* it could not be used and was set aside: the game started blank */
        RRHK_SAVE_OFF = 2,        /* it could not be used nor set aside: left there, nothing is saved in this run */
-       RRHK_SAVE_IN_USE = 3 };   /* another program holds it: left alone, nothing is saved in this run */
+       RRHK_SAVE_IN_USE = 3,     /* another program holds it: left alone, nothing is saved in this run */
+       RRHK_SAVE_LEFT = 4 };     /* it could not be used and stays there, nothing is saved in this run: the machine tells the player itself */
 
 #define RRHK_PRECISION_MATCH 2       /* RrhkMachine.precision(RRHK_PRECISION_MATCH + value): this run only, never saved */
 
@@ -721,6 +722,8 @@ bool rrhk_session_active(void);
 bool rrhk_session_silent(void);
 /* In a session: this seat is a guest (the host sets the options of the match and types on a computer, a guest does not). */
 bool rrhk_session_guest(void);
+/* In a session whose SETUP has not come yet, frames run already: whether this seat is a guest is not known. */
+bool rrhk_session_waiting(void);
 /* Session ABI 9, a computer's keyboard: the host's keys of the frame being run, unpacked into `state` (SDL_NUM_SCANCODES bytes,
  * 1 for a key held); false (and `state` all zero) when the host does not type this frame. */
 bool rrhk_session_keys(uint8_t *state);

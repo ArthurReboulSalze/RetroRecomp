@@ -68,6 +68,7 @@ static bool in_match, guest;
 static int notices, held_whole = -1;
 static bool rrhk_session_active(void) { return in_match; }
 static bool rrhk_session_guest(void) { return in_match && guest; }
+static bool rrhk_session_waiting(void) { return false; }
 static void rrhk_save_held(bool whole) { held_whole = whole; }
 static const char *rr_tr(const char *text) { return text; }
 static void rrhk_notice(const char *, unsigned) { ++notices; }
@@ -135,6 +136,7 @@ int main(int argc, char **argv) {
       put(sav.c_str(), (text('a') + "0123").substr(0, longer ? 516 : 200).c_str());
       start(false);
       CHECK(!sdl_load_battery_ram(&game, "game", ram, sizeof ram) && game.persistence_load_failed && !g_rr_save_held && !ram[0]);
+      rr_gb_tell_held(); CHECK(!notices && held_whole == 0);          /* perhaps half of a newer one, still being copied: no last session over it */
       start(false);                         /* a match whose game never read it: still not replaced */
       memset(ram, 'm', sizeof ram); in_match = true;
       CHECK(!rr_gb_session_save_commit() && fs::file_size(sav) == (longer ? 516u : 200u) && !there(bak.c_str()));

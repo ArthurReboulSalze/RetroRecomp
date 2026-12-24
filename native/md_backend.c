@@ -20,6 +20,7 @@
 #include "md_z80_native.h"
 #include "md_native_steps.h"
 #include "md_battery.h"
+#include "cart_save.h"
 #include "md_bus_scheduler.h"
 #include "md_cart.h"
 #include "md_prefetch.h"
@@ -230,7 +231,7 @@ bool rr16_init(bool headless) {
     wchar_t battery_path[32768];
     if (!headless && (!rr_md_battery_path(battery_path,32768) ||
                      !rr_md_battery_open(&g_machine.bus,battery_path)) &&
-        !rr_md_battery_notice())                         /* a file held by another program: the kit's notice says it, the game starts */
+        rr_md_battery_notice() != RR_CART_SAVE_NOTICE_HELD)                         /* a file held by another program: the kit's notice says it, the game starts */
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING,"RetroRecomp",
             "The cartridge save could not be loaded. The existing file is preserved. "
             "Check the file and folder permissions before playing.",NULL);

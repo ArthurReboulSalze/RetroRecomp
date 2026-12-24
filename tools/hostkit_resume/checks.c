@@ -639,11 +639,19 @@ int main(int argc, char **argv) {
         notice_now = 0; save_file = 2;                                   /* ... and a save brought meanwhile wins */
         run_with_save(false, "20");
         CHECK(save_file == 2 && loads == 0 && rr_exists(ASIDE));
-        for (unsigned what = RRHK_SAVE_ASIDE; what <= RRHK_SAVE_OFF; ++what) {       /* a file that could not be used: told, and the session is kept as ever */
-            rr_remove(LAST); rr_remove(ASIDE); rr_remove(MARK);
-            notice_now = what;
+        rr_remove(LAST); rr_remove(ASIDE); rr_remove(MARK);
+        notice_now = RRHK_SAVE_ASIDE;                                    /* set aside: told, the game started blank and saves, the session is kept as ever */
+        run_with_save(false, "20");
+        CHECK(rr_exists(LAST) && !strcmp(start_notice, "Save unreadable: set aside"));
+        for (unsigned what = RRHK_SAVE_OFF; what <= RRHK_SAVE_LEFT; ++what) {
+            if (what == RRHK_SAVE_IN_USE) continue;
+            rr_remove(LAST); rr_remove(ASIDE); rr_remove(MARK);          /* left where it is: perhaps half of a newer save, still being copied, */
+            notice_now = what; save_now = 0; save_file = 5;              /* which this run did not read and which is whole at the next start */
+            CHECK(run(&machine, "20") == 0 && saves == 0 && !rr_exists(LAST));
+            CHECK(what == RRHK_SAVE_OFF ? !strcmp(start_notice, "Save unreadable: saving is off") : !strstr(start_notice, "Save "));
+            notice_now = 0;
             run_with_save(false, "20");
-            CHECK(rr_exists(LAST) && !strcmp(start_notice, what == RRHK_SAVE_ASIDE ? "Save unreadable: set aside" : "Save unreadable: saving is off")); }
+            CHECK(save_file == 5 && loads == 0); }
         notice_now = 0; machine.session_save = NULL; machine.save_notice = NULL; rr_remove(MARK); }
     set_env("RETRORECOMP_HOST_RESUME_QUIT", "");
     rr_remove(STATE); rr_remove(LAST); rr_remove(ASIDE); rr_remove(TMP);

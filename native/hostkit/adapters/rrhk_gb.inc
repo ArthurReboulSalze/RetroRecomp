@@ -250,6 +250,7 @@ static void rr_gb_tell_held(void) {
     const GBContext *ctx = g_registered_ctx;
     if (g_rr_save_held || (g_rr_match_save_held && rrhk_session_active()))
         rrc_save_held_notice(1, ctx && ctx->eram && ctx->eram_size && !rr_gb_has_clock(ctx));
+    else if (ctx && ctx->persistence_load_failed && !rrhk_session_active()) rrhk_save_held(false);      /* a file of another size, perhaps still being copied: the runtime leaves it there */
 }
 
 /* One frame of the machine is the guest running after the call returns: the kit only hands the pad over. */

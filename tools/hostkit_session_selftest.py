@@ -165,7 +165,7 @@ class Game:
                  save: int | None = None, option_at: int = 0, keys: bool = False, pass_at: int = 0, pass_tile: bool = False,
                  link: bool = False, look: int = 0, guns: int = 0, gun_menu: bool = False, gun_pad: bool = False, pad_held: bool = False, pad_keys: Path | None = None, own_option: bool = False,
                  image: bool = False, precision: int | None = None, precision_at: int = 0, hub_at: int = 0, hub_shot: Path | None = None,
-                 late_path: bool = False):
+                 late_path: bool = False, save_notice: int = 0):
         # A session is never a hidden-window test run (the kit ignores the pipes there): session runs set no frame count and
         # end by STOP or a closed pipe; SDL's dummy drivers keep every window and sound device away.
         # The PC's own pads stay out of every scenario (the sticks one reads « centred: no pad here »): a pad switched on
@@ -202,6 +202,9 @@ class Game:
         if gun_pad:
             env['SESSION_FAKE_GUN_PAD'] = '1'
         env.pop('SESSION_FAKE_SAVE', None)
+        env.pop('SESSION_FAKE_SAVE_NOTICE', None)
+        if save_notice:
+            env['SESSION_FAKE_SAVE_NOTICE'] = str(save_notice)
         env.pop('SESSION_FAKE_OPTION_AT', None)
         env.pop('SESSION_FAKE_KEYS', None)
         env.pop('SESSION_FAKE_PASS_AT', None)
@@ -871,6 +874,25 @@ def save_scenarios(executable: Path, out: Path) -> list[str]:
     assert '[fake] commit' not in text, text[-600:]
     passed.append('save, end: the host writes its save back once at a clean end (no frame wrote during the match), nothing after '
                   'a desync or before frame 0, a guest never')
+
+    # 25. This PC's own save is held by another program. Frames run before SETUP says who sits here: a guest, who plays on the host's save,
+    # reads nothing about its own at any time; the host reads it once the match began.
+    for guest in (True, False):
+        game = Game(executable, out, save=1, save_notice=3)
+        hello, _own = opened(game)
+        time.sleep(0.5)                      # as many frames before SETUP as a slow lobby gives
+        if guest:
+            host = battery(1)
+            game.send('RRHK_MSG_SAVE_IN', struct.pack('<II', len(host), 0) + host)
+        game.pending.insert(0, ('RRHK_MSG_HELLO', hello))
+        setup(game, seat=int(guest), guest=guest)
+        history = []
+        for frame in range(20):
+            live_frame(game, frame, (*remote(frame)[:1], 0, 0, 0), history)
+        stop(game)
+        code, result, text = game.finish()
+        assert code == 0 and result['save_said'] == ('0' if guest else '1'), (guest, code, result, text)
+    passed.append('save held elsewhere: a guest reads nothing about its own, not even before SETUP; the host reads it')
     return passed
 
 

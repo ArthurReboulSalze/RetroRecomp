@@ -84,6 +84,7 @@ bool rr_cart_save_open(RrCartSave *save, const wchar_t *path, size_t size, const
         free(file);
         /* A damaged or wrong-cartridge file never blocks the game and is never deleted or overwritten. */
         if (!payload) {
+            save->notice = RR_CART_SAVE_NOTICE_LEFT;
             if (!(format->flags & RR_CART_SAVE_SET_ASIDE)) return false;
             save->notice = set_aside(path) ? RR_CART_SAVE_NOTICE_ASIDE : RR_CART_SAVE_NOTICE_OFF;
             if (save->notice == RR_CART_SAVE_NOTICE_OFF) return false;
@@ -94,33 +95,6 @@ bool rr_cart_save_open(RrCartSave *save, const wchar_t *path, size_t size, const
     memcpy(save->saved, memory, size); memcpy(save->observed, save->saved, size);
     save->active = true;
     return true;
-}
-
-/* The file at `path`, if there is one, copied to "<path>.bak" (a staged copy, then a replace), so the previous save survives the
- * write that follows. True: kept, or there was nothing to keep. */
-static bool keep_previous(const wchar_t *path)
-{
-    FILE *in;
-    unsigned tries = RR_SAVE_TRIES;
-    const RrSaveFound found = rr_save_open_by(rr_save_open_wide, path, &tries, &in);
-    if (found != RR_SAVE_READ) return found == RR_SAVE_NONE;      /* held at the match's end: nothing is written over it */
-    wchar_t backup[32768 + 16], staged[32768 + 32];
-    swprintf(backup, 32768 + 16, L"%ls.bak", path);
-    swprintf(staged, 32768 + 32, L"%ls.bak.%lu.tmp", path, rr_process_id());
-    FILE *out = rr_fopen(staged, L"wb");
-    bool ok = out != NULL;
-    uint8_t chunk[4096];
-    while (ok) {
-        const size_t got = fread(chunk, 1, sizeof chunk, in);
-        if (got && fwrite(chunk, 1, got, out) != got) ok = false;
-        if (got < sizeof chunk) { if (ferror(in)) ok = false; break; }
-    }
-    if (out && ok) ok = rr_flush_file(out);
-    if (out && fclose(out) != 0) ok = false;
-    if (fclose(in) != 0) ok = false;
-    if (ok) ok = rr_replace(staged, backup);
-    if (!ok) rr_remove(staged);
-    return ok;
 }
 
 static bool write_atomic(const RrCartSave *save, const uint8_t *memory, size_t size, const uint32_t *words, bool backup)
@@ -150,8 +124,8 @@ static bool write_atomic(const RrCartSave *save, const uint8_t *memory, size_t s
     bool ok = fwrite(header, 1, sizeof header, file) == sizeof header && fwrite(memory, 1, size, file) == size;
     if (ok) ok = rr_flush_file(file);
     if (fclose(file) != 0) ok = false;
-    if (ok && backup) ok = keep_previous(save->path);
-    if (ok) ok = rr_replace(staged, save->path);
+    unsigned tries = RR_SAVE_TRIES;
+    if (ok) ok = backup ? rr_save_replace_kept(staged, save->path, &tries) : rr_replace(staged, save->path) != 0;
     if (!ok) rr_remove(staged);
     return ok;
 }
