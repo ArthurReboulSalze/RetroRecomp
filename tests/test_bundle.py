@@ -15,6 +15,7 @@ import unittest
 
 from retrorecomp import bundle, bundle_format, export_identity
 from retrorecomp.bundle_format import BundleError
+from retrorecomp.platforms import target_id
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -24,8 +25,9 @@ def sha(data: bytes) -> str:
 
 
 def fake_exe(name: str) -> bytes:
-    """A file the batch's marker scan reads as the export of the dump named `name`."""
-    return b'MZ' + bytes(300) + b'[Retro-Recomp]\x00' + sha(name.encode()).encode() + b'\x00' + name.encode() * 50
+    """A file the batch's marker scan reads as the export of the dump named `name` (a program of this system)."""
+    head = b'MZ' if os.name == 'nt' else b'\x7fELF\x02\x01' + bytes(12) + (183 if target_id().endswith('arm64') else 62).to_bytes(2, 'little')
+    return head + bytes(300) + b'[Retro-Recomp]\x00' + sha(name.encode()).encode() + b'\x00' + name.encode() * 50
 
 
 def fake_report(name: str, data: bytes, system='sg1000', **changes) -> dict:
@@ -277,7 +279,7 @@ class AssemblyTests(unittest.TestCase):
         self.assertEqual(caught.exception.reason, 'bundle_too_few')
         beta, _ = publish(self.games, 'Beta')
         with self.assertRaises(bundle.BundleRefused) as caught:
-            self.assemble('Alpha', [alpha, beta])                  # never over a game
+            self.assemble('Alpha' if os.name == 'nt' else 'Alpha.exe', [alpha, beta])     # never over a game's file
         self.assertEqual(caught.exception.reason, 'bundle_name_taken')
         with self.assertRaises(bundle.BundleRefused) as caught:
             self.assemble('  ', [alpha, beta])
@@ -340,7 +342,7 @@ class AssemblyTests(unittest.TestCase):
         made = self.assemble('Sega', exes)
         stale = self.games / 'datas' / 'reports' / 'Sega' / 'conversion-report.json'
         stale.parent.mkdir(parents=True)
-        stale.write_text(json.dumps(fake_report('Sega', b'')), encoding='utf-8')     # names Sega.exe: now the bundle's file
+        stale.write_text(json.dumps(fake_report('Sega', b'', executable=made.bundle.name)), encoding='utf-8')     # now the bundle's file
         owners = {name for name, _ in _export_records(self.games)}
         self.assertNotIn(made.bundle.name, owners)
         self.assertIn('Alpha.exe', owners)
