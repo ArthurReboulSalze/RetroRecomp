@@ -945,6 +945,26 @@
    ],
    "why": "Bundles: the Commodore 64's player takes the folder a bundle names for its data (c64_player.c's base through native/hostkit/hostkit_home.h; folders are made only below that base, so a network path works), and its profile says bundle_home.",
    "change": "docs/UPGRADES.md#bundles-several-games-of-a-small-machine-in-one-executable-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "a1200",
+    "amiga",
+    "atarist",
+    "c64",
+    "cpc",
+    "msx",
+    "msx2",
+    "msx2plus",
+    "x68",
+    "zxs"
+   ],
+   "roles": [
+    "host"
+   ],
+   "why": "The computers' player.cfg (window size, keyboard's owner) is opened by its wide path (rrhk_computer.inc): the narrow fopen of its UTF-8 name found no file in a folder with an accent on Windows.",
+   "change": "docs/UPGRADES.md#the-computers-the-windows-size-and-the-keyboards-owner-kept-in-a-folder-with-an-accent-1157"
   }
  ]
 }

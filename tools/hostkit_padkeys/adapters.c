@@ -719,6 +719,32 @@ static int shot(const char *file) {
     const int ok = picture && SDL_RenderReadPixels(renderer, NULL, picture->format->format, picture->pixels, picture->pitch) == 0 && SDL_SaveBMP(picture, file) == 0;
     return ok ? 0 : 3;
 }
+/* `player-cfg`: the window state each computer keeps in its game's player.cfg, written and read back in a folder whose name is not
+ * ASCII (rrhk_computer.inc: its narrow fopen of the UTF-8 name found no file there on Windows, 24 December 2026). */
+static int player_cfg(void) {
+    static const char folder[] = "player-\xc3\xa9", file[] = "player-\xc3\xa9/player.cfg";
+    wchar_t wide[64];
+    if (!rr_from_utf8(folder, wide, 64)) return 1;
+    rr_mkdir(wide);
+    snprintf(player_config, sizeof player_config, "%s", file);
+    SDL_Window *window = SDL_CreateWindow("player.cfg", 0, 0, 800, 600, SDL_WINDOW_HIDDEN);
+    if (!window) { fprintf(stderr, "FAIL no window: %s\n", SDL_GetError()); return 1; }
+    guest_keyboard = true;                 /* written as the keyboard's owner, then read back into a cleared one */
+    player_write(window);
+    guest_keyboard = false;
+    player_load(NULL);
+    SDL_DestroyWindow(window);
+    FILE *f = rr_from_utf8(file, wide, 64) ? rr_fopen(wide, L"rb") : NULL;
+    const bool written = f != NULL;
+    if (f) fclose(f);
+    if (!written || !guest_keyboard) {
+        fprintf(stderr, "FAIL player.cfg in a folder with an accent: %s\n", written ? "not read back" : "not written");
+        return 1;
+    }
+    printf("PASS player.cfg in a folder with an accent\n");
+    return 0;
+}
+
 int main(int argc, char **argv) {
     SDL_SetMainReady();
     if (SDL_Init(SDL_INIT_VIDEO) != 0) { fprintf(stderr, "SDL: %s\n", SDL_GetError()); return 2; }
@@ -727,6 +753,7 @@ int main(int argc, char **argv) {
     Uint8 *held = (Uint8 *)SDL_GetKeyboardState(NULL);
     int result = 3;
     if (argc > 2 && !strcmp(argv[1], "shot")) result = shot(argv[2]);
+    else if (argc > 1 && !strcmp(argv[1], "player-cfg")) result = player_cfg();
 #if defined PADKEYS_ATARIST || defined PADKEYS_AMIGA
     else if (argc > 4 && !strcmp(argv[1], "pad-page")) result = pad_page(argv[2], atoi(argv[3]), atoi(argv[4]));
 #endif
