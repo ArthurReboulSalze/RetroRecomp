@@ -965,6 +965,67 @@
    ],
    "why": "The computers' player.cfg (window size, keyboard's owner) is opened by its wide path (rrhk_computer.inc): the narrow fopen of its UTF-8 name found no file in a folder with an accent on Windows.",
    "change": "docs/UPGRADES.md#the-computers-the-windows-size-and-the-keyboards-owner-kept-in-a-folder-with-an-accent-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "a1200",
+    "amiga",
+    "atarist",
+    "c64",
+    "cpc",
+    "gb",
+    "gba",
+    "gbc",
+    "msx",
+    "msx2",
+    "msx2plus",
+    "n64",
+    "nes",
+    "x68"
+   ],
+   "roles": [
+    "game",
+    "host"
+   ],
+   "why": "At a match's end the .bak keeps the save before it until the new one is written (save_read.h); a Game Boy Advance save, an X68000 SRAM or a disk's copy (Amstrad CPC, MSX2+) of another size is set aside instead of being written over, and the kit is told. The MSX, the MSX2 and the Amiga share the files only.",
+   "change": "docs/UPGRADES.md#saves-a-file-cut-short-is-set-aside-and-the-save-before-a-match-stays-until-the-new-one-is-written-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "cdi",
+    "cps1",
+    "cps2",
+    "gg",
+    "gg/functions",
+    "gx400",
+    "konami/base",
+    "konami/rungun",
+    "konami/tmnt2",
+    "konami/xmen",
+    "md",
+    "megacd",
+    "ng",
+    "pce",
+    "pcecd",
+    "psx",
+    "s32x",
+    "sms",
+    "sms/functions",
+    "snes",
+    "sys16",
+    "sys18",
+    "sys24",
+    "sys32",
+    "xboard",
+    "yboard"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "save_read.h: the end of a match in two halves, one name for a .bak that cannot be replaced. The PlayStation's memory card uses it; the Neo Geo no longer says that it could not start when a game with a damaged save is closed.",
+   "change": "docs/UPGRADES.md#saves-a-file-cut-short-is-set-aside-and-the-save-before-a-match-stays-until-the-new-one-is-written-1157"
   }
  ]
 }
