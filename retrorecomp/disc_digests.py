@@ -472,6 +472,8 @@ def digest(disc) -> str:
             files = None
         if files:
             key = f'{disc.path}|{disc.index}'
+            if getattr(disc, 'rebuilt', False):       # tracks worked out by a machine's own reader (saturn_tracks): what it found counts too
+                key += '|' + json.dumps(disc.geometry(), sort_keys=True)
             if (known := _known(key, files)) is not None:
                 return known
     value = fast_digest(disc) or _SLOW(disc)

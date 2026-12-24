@@ -78,6 +78,15 @@ def worth_a_capture(result: dict) -> list[dict]:
             if row['processor'] not in shares or shares[row['processor']][1] >= CAPTURE_WORTH * max(1, sum(shares[row['processor']]))]
 
 
+def track_list(identity: saturn_disc.DiscIdentity) -> dict:
+    """Where the report's track count comes from; for an image without its sheet, whose start is sure and whose is guessed."""
+    tracks = identity.geometry['tracks']
+    if not identity.rebuilt:
+        return {'source': 'the disc image'}
+    return {'source': 'worked out from the image, which came without its .cue (saturn_tracks)', 'sure': [track[0] for track in tracks[:2]],
+            'guessed': [track[0] for track in tracks[2:]], 'starts': [track[2] for track in tracks]}
+
+
 def place_game_data(data: Path, digest: str, bios: Path, project: Path) -> Path:
     """The player's BIOS and the working copy of the disc in the game's data folder (`datas/saturn/<disc>/`), copied only when they
     differ, so that a rebuild of the same game copies nothing."""
@@ -179,6 +188,10 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
     played = {**ingest('saturn', item.sha256, output, emit=emit), 'recording_default': False, 'recording': 'not available on this machine yet'}
     presentation = {'title': title, 'path': item.path, 'cover': Path(cover) if cover else None, 'use_cover': use_cover, 'online_cover': online_cover,
                     'boxart_dir': boxart_dir, 'emit': emit}
+    listed = track_list(item.identity)
+    if item.identity.rebuilt:
+        emit(f'Sega Saturn: no .cue with this disc image: {len(item.identity.geometry["tracks"]) - 1} music tracks worked out from it; '
+             f'only the start of the first is sure, {len(listed["guessed"])} more starts are guessed from the silences.')
     roots: list[int] = []
     overlays: list[dict] = []
     held: dict = {}
@@ -239,7 +252,7 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
         'tool': 'Retro-Recomp', 'version': __version__, 'created_utc': datetime.now(timezone.utc).isoformat(),
         'system': {'id': SEGA_SATURN.id, 'name': SEGA_SATURN.name, 'status': SEGA_SATURN.status}, 'target': target_id(),
         'rom': item.metadata(), 'converted': True, 'title': title,
-        'disc': {'product': header.product, 'title': header.title, 'tracks': len(item.identity.geometry['tracks']),
+        'disc': {'product': header.product, 'title': header.title, 'tracks': len(item.identity.geometry['tracks']), 'track_list': listed,
                  'carried': 'a copy beside the game, in its data folder (datas/saturn/<disc>/disc)'},
         'firmware': {'bios': {'name': bios_name, 'sha256': bios_sha, 'carried': 'the player\'s own file, copied beside the game in its data '
                                                                                'folder; never shipped by Retro-Recomp'}},

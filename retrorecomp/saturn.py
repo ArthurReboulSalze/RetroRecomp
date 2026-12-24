@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from functools import cached_property
 from pathlib import Path
 
-from . import saturn_disc
+from . import saturn_disc, saturn_tracks
 from .core import ConversionError
 
 
@@ -22,6 +22,8 @@ def recognise(path: Path):
         return None
     try:
         disc = saturn_disc.open_disc(path)
+    except saturn_tracks.LostTracks as error:
+        return str(error)
     except (saturn_disc.DiscError, OSError, ValueError):
         return None
     try:

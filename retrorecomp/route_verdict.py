@@ -56,12 +56,16 @@ def _kind(row: dict) -> str | None:
 
 
 def verdict(report: dict, interpreter_percent: float | None = None) -> dict | None:
-    """{'kind': 'black', 'still' or 'needs_tos', 'routes': N, 'interpreted_percent': share or None}, or None for a game there is
+    """{'kind': 'black', 'still', 'needs_tos' or 'tracks_guessed', 'routes': N, 'interpreted_percent': share or None}, or None for a game there is
     nothing to say about."""
     if report.get('tos_note') and report.get('source_identity') in NEEDS_ATARI_TOS:        # `tos_note`: it was built on EmuTOS
         return {'kind': 'needs_tos', 'routes': len(routes(report)), 'interpreted_percent': None}
     kinds = [kind for kind in (_kind(row) for row in routes(report)) if kind]
     if not kinds or 'moving' in kinds:
+        disc = report.get('disc')                              # a disc image without its sheet (saturn_tracks): some music tracks are a guess
+        listed = disc.get('track_list') if isinstance(disc, dict) else None
+        if isinstance(listed, dict) and listed.get('guessed'):
+            return {'kind': 'tracks_guessed', 'routes': len(routes(report)), 'interpreted_percent': None}
         return None
     share = interpreter_percent if isinstance(interpreter_percent, (int, float)) and interpreter_percent >= INTERPRETED_PERCENT else None
     return {'kind': 'black' if all(kind == 'black' for kind in kinds) else 'still', 'routes': len(kinds), 'interpreted_percent': share}

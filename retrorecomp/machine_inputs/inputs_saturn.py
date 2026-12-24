@@ -16,6 +16,7 @@ INPUTS = {
         'retrorecomp.saturn_script',
         'retrorecomp.saturn_split',
         'retrorecomp.saturn_title',
+        'retrorecomp.saturn_tracks',
         'native/saturn_machine/patches/01-word-lanes.patch',
         'native/saturn_machine/patches/02-sh2-dma.patch',
         'native/saturn_machine/patches/03-machine-state.patch',

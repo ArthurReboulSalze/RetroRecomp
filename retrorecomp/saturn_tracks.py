@@ -1,0 +1,150 @@
+"""The tracks of a Sega Saturn image that came without its sheet (`.cue` or `.ccd`), worked out from the image itself.
+
+A disc's music lies after its data in a single-file image, but only the sheet says where each track starts. Without it the common reader
+(`psx_disc.read_raw_image`) sees one data track: the game gets no music, and one that looks for its music in the disc's table of contents
+leaves for the console's CD player (Panzer Dragoon II). Nothing here changes or writes a file, and a sheet that is there always wins
+(`saturn_disc.open_disc`).
+
+What is sure: where the data stops (the first sector without the CD's sync pattern), so where track 2 starts. The two seconds before its
+music are in the image or not, which the size written in the disc's volume descriptor tells (it counts the whole disc).
+
+What is guessed: every later track. A CD leaves two seconds between two tracks, and they are digital silence on the discs looked at: a track
+starts where a silence of about two seconds ends. Measured on 25 December 2026 on eight discs whose tracks are known: their 106 music tracks
+were all found, none was invented, and each start is 0 to 2 sectors (27 ms) after the real one, inside the silence. A silence inside a piece of
+music, or two pieces that follow each other without one, would still deceive it: the conversion says that these tracks are a guess.
+
+When nothing can be guessed the disc is refused with the reason, never given a wrong layout: music that goes on too long without a silence,
+data after the music, more tracks than a CD holds, or a file that is only the first track of its disc.
+"""
+from __future__ import annotations
+
+from functools import lru_cache
+import os
+from pathlib import Path
+
+from . import psx_disc
+from .psx_disc import PREGAP, SECTOR, SYNC, Disc, DiscError, Track
+
+# Word for word the English of `saturn_disc_tracks` in retrorecomp/interface_strings/strings_machines.py (it is translated from this text).
+LOST = ('This disc image came without its track list (.cue), and its music tracks cannot be worked out. '
+        'Add the .cue with all the files it names.')
+SILENCE = 145                      # sectors: two seconds (150), less what a dump's offset cuts at both ends (149 at the least on the known discs)
+SHORTEST = 4 * 75                  # sectors: a CD's track lasts four seconds at least, so two closer starts are one
+LONGEST = 10 * 60 * 75             # sectors: longer than this without a silence (8.3 minutes at the most on the known discs), a track was missed
+_STEP = 256                        # sectors read at once
+_ZERO = bytes(SECTOR)
+
+
+class LostTracks(DiscError):
+    """A Saturn image without its sheet whose tracks cannot be worked out."""
+
+    def __init__(self, path: Path):
+        super().__init__(f'{Path(path).name}: {LOST}')
+
+
+def _is_data(sector: bytes) -> bool:
+    return sector[:12] == SYNC
+
+
+def data_end(read, sectors: int) -> int:
+    """The first sector after the data of an image whose first sector is data and whose last one is not."""
+    data, other = 0, sectors - 1
+    while other - data > 1:
+        middle = (data + other) // 2
+        if _is_data(read(middle, 1)):
+            data = middle
+        else:
+            other = middle
+    return other
+
+
+def silences(read, first: int, end: int) -> list[tuple[int, int]] | None:
+    """(first sector, sector after the last) of each long silence from `first` to `end`, but one that lasts to the end; None when data is met."""
+    found, start = [], None
+    for base in range(first, end, _STEP):
+        block = read(base, min(_STEP, end - base))
+        if not any(block):
+            start = base if start is None else start
+            continue
+        for at in range(0, len(block), SECTOR):
+            sector = block[at:at + SECTOR]
+            if _is_data(sector):
+                return None
+            here = base + at // SECTOR
+            if sector == _ZERO:
+                start = here if start is None else start
+            else:
+                if start is not None and here - start >= SILENCE:
+                    found.append((start, here))
+                start = None
+    return found
+
+
+def starts(first: int, end: int, quiet: list[tuple[int, int]]) -> list[int]:
+    """Where each music track starts: `first`, which is sure, then the end of each silence. Of two starts closer than a track can be, the
+    later one counts (some discs have a click between the silence that ends a track and the one before the next)."""
+    found = [first]
+    for _start, after in quiet:
+        if after - first < SHORTEST or end - after < SHORTEST:
+            continue
+        if after - found[-1] < SHORTEST:
+            found[-1] = after
+        else:
+            found.append(after)
+    return found
+
+
+@lru_cache(maxsize=64)
+def _layout(path: str, size: int, modified: int, volume: int) -> tuple | None:
+    """(where the data stops, whether the pause before track 2 is in the image, the music tracks' first sectors in the image); None when they
+    cannot be worked out. Kept for the process: the whole of the music is read for it, and a conversion opens its disc several times."""
+    sectors = size // SECTOR
+    with open(path, 'rb') as file:
+        def read(sector: int, count: int) -> bytes:
+            file.seek(sector * SECTOR)
+            data = file.read(count * SECTOR)
+            if len(data) != count * SECTOR:
+                raise DiscError(f'{Path(path).name}: short read at sector {sector}')
+            return data
+        stop = data_end(read, sectors)
+        paused = volume - sectors < SILENCE          # else the disc is two seconds longer than the image: the pause was left out
+        first = stop + PREGAP if paused else stop
+        if first >= sectors:
+            return None
+        quiet = silences(read, stop, sectors)
+    if quiet is None:
+        return None
+    found = starts(first, sectors, quiet)
+    if len(found) >= psx_disc.MAX_TRACKS or any(b - a > LONGEST for a, b in zip(found, [*found[1:], sectors])):
+        return None
+    return stop, paused, tuple(found)
+
+
+def volume_sectors(disc: Disc) -> int:
+    """The size of the whole disc, music included, as its volume descriptor (sector 16) gives it."""
+    return int.from_bytes(disc.user(disc.tracks[0].start + 16)[80:84], 'little')
+
+
+def rebuild(disc: Disc) -> Disc:
+    """The disc of a bare raw image with the tracks it lost; `disc` itself when it is data to its end, as its volume says. Raises LostTracks
+    when it has music whose tracks cannot be worked out, or when its music is not in the file."""
+    track, source = disc.tracks[0], disc.sources[0]
+    sectors, volume = source.frames(), volume_sectors(disc)
+    if _is_data(source.read((sectors - 1) * SECTOR, SECTOR)):
+        if volume - sectors >= PREGAP + SHORTEST:         # the disc goes on after this file, long enough for a track: only its first one is here
+            raise LostTracks(disc.path)
+        return disc
+    status = os.stat(source.path)
+    layout = _layout(str(source.path), status.st_size, status.st_mtime_ns, volume)
+    if layout is None:
+        raise LostTracks(disc.path)
+    stop, paused, found = layout
+    shift = 0 if paused else PREGAP                       # what the disc has and the image has not
+    tracks = [Track(1, track.mode, 0, stop, 0, source)]
+    for number, first in enumerate(found, start=2):
+        end = found[number - 1] - PREGAP if number - 1 < len(found) else sectors
+        tracks.append(Track(number, 'AUDIO', first + shift, end - first, PREGAP, source, offset=first * SECTOR,
+                            stored_pregap=PREGAP if number > 2 or paused else 0))
+    made = Disc(disc.path, disc.container, tracks, disc.sources, disc.index, disc.count)
+    made.rebuilt = True                                   # its music tracks come from here: the report and the window say so
+    return made

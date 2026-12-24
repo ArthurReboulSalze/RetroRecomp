@@ -5,14 +5,15 @@ adds only what is the Saturn's, the boot header (« IP ») in the first sectors 
 
 A Saturn disc is recognised by what it holds, never by its extension: the user data of its first sector begins with `SEGA SEGASATURN `. A
 file without it belongs to somebody else and is left to them. A dump of 2,048-byte sectors (a plain ISO) is the Saturn's but refused, with
-the reason: the CD block gives the game raw sectors, and such a dump has also lost the disc's audio tracks.
+the reason: the CD block gives the game raw sectors, and such a dump has also lost the disc's audio tracks. A raw image that came without its
+sheet gets its music tracks back from `saturn_tracks`, or is refused with the reason.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import psx_disc
+from . import psx_disc, saturn_tracks
 
 DiscError = psx_disc.DiscError
 # A disc as the player keeps it: a CHD, a CUE sheet or CloneCD control file, an ISO, a bare raw image (.bin or .img, claimed by the
@@ -95,6 +96,7 @@ class DiscIdentity:
     first_file: SaturnFile
     geometry: dict
     container: str
+    rebuilt: bool = False          # the music tracks were worked out from an image without its sheet (saturn_tracks)
 
     @property
     def title(self) -> str:
@@ -158,14 +160,50 @@ def identity(disc: psx_disc.Disc) -> DiscIdentity:
         raise DiscError(f'{disc.path.name}: {RAW_DUMP}')
     if not any(zone in header.area for zone in STARTED):
         raise DiscError(f'{disc.path.name}: {OTHER_REGION}')
-    return DiscIdentity(header, first_file(disc), disc.geometry(), disc.container)
+    return DiscIdentity(header, first_file(disc), disc.geometry(), disc.container, getattr(disc, 'rebuilt', False))
+
+
+def is_saturn(disc: psx_disc.Disc) -> bool:
+    try:
+        return header_sector(disc)[:16] == HARDWARE_ID
+    except DiscError:
+        return False
+
+
+def sheet_naming(image: Path) -> Path | None:
+    """The CUE sheet beside an image that names it as one of its files (one of the image's own name was found by the common reader)."""
+    for sheet in sorted(image.parent.iterdir()):
+        if sheet.suffix.lower() != '.cue' or not sheet.is_file():
+            continue
+        try:
+            disc = psx_disc.read_cue(sheet)
+        except (OSError, ValueError, IndexError):          # a damaged sheet names nothing
+            continue
+        disc.close()
+        if any(Path(source.path).resolve() == image.resolve() for source in disc.sources):
+            return sheet
+    return None
 
 
 def open_disc(path: Path) -> psx_disc.Disc:
     path = Path(path)
     if path.suffix.lower() not in EXTENSIONS:
         raise DiscError(f'{path.name}: not a disc image the Saturn reader knows')
-    return psx_disc.open_disc(path)
+    disc = psx_disc.open_disc(path)
+    if disc.container != 'bin' or not is_saturn(disc):
+        return disc
+    # A bare image: a sheet of the folder that names it is the disc, whatever the sheet's own name; without one its tracks are worked out.
+    try:
+        sheet = sheet_naming(disc.path)
+        if sheet is None:
+            return saturn_tracks.rebuild(disc)
+    except (DiscError, OSError):
+        disc.close()
+        raise
+    disc.close()
+    named = psx_disc.open_disc(sheet)
+    named.index, named.count = disc.index, disc.count            # its place in a playlist
+    return named
 
 
 def describe(path: Path) -> DiscIdentity:
