@@ -849,6 +849,9 @@
     "Save file in use elsewhere: nothing is saved": "Save file in use elsewhere: nothing is saved",
     "Sprite flicker reduction: %s": "Меньше мерцания спрайтов: %s"
   },
+  "runtime:nes": {
+    "Save file in use elsewhere: nothing is saved": "Save file in use elsewhere: nothing is saved"
+  },
   "runtime:psx": {
     "Automatic disc change: %s": "Автосмена диска: %s",
     "Disc %d/%d (automatic)": "Диск %d/%d (авто)",

@@ -2,6 +2,7 @@
 
 INPUTS = {
     ('nes',): (
+        'native/hostkit/words/nes.inc',         # its adapter's own game-menu words (tools/build_languages.word_file)
         'native/nes_audio_checks.c',
         'native/nes_dense_checks.c',
         'native/nes_dense_codegen.inc',

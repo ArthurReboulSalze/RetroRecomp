@@ -1137,9 +1137,9 @@ X68000 too, without asking again**.
     the next start begins from the saves as they are.
   * **A run without the game's save writes none** (1.15.7). Another program held the save file at the start (`native/save_read.h`): the game plays from
     its own disks, so its session holds none of the player's saves and the next start would put it over the file. The adapter says so
-    (`rrhk_save_held`, called by `rrc_save_held_notice` on the computers and the X68000), and the close writes nothing. Exception: the run resumed a last
+    (`rrhk_save_held`, called by `rrc_save_held_notice` on the computers, the X68000 and the NES), and the close writes nothing. Exception: the run resumed a last
     session, which brought the saves, and the adapter says that its states hold all of them (`whole`: the Atari ST, the Commodore 64, the Amstrad CPC,
-    the X68000, a game of one disk on the MSX2+; not the Amiga, which gives no image of its saves outside a match). Such a session is written after its `<last>.save`, the
+    the X68000, the NES, a game of one disk on the MSX2+; not the Amiga, which gives no image of its saves outside a match). Such a session is written after its `<last>.save`, the
     hash of the save it resumed, so that the next start sets it aside when the file holds another one; with no image to hash, none is written. A held run that
     leaves the session waiting (the row not offered, or closed before the load) leaves an empty mark as soon as the machine says that its save is held: it matches
     no save, whether or not the machine gives an image of it, and the next start sets the session aside, since the program at the file may have been bringing

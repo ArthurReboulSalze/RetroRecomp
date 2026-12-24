@@ -98,7 +98,7 @@ by default. With it on:
   compared and the waiting session loads: an Amiga game on floppy disks goes back to the disk in the drive as the session held it, without what that run wrote
   on it, and so does a game that rewrote a great part of its disks (more than 64 KiB on the Atari ST, 2 MiB elsewhere). An Amiga game from a WHDLoad install
   keeps its save files, which are in no session.
-- **When another program holds the save** at the start of a computer's game (« Save file in use elsewhere: nothing is saved »), closing writes no last
+- **When another program holds the save** at the start of a computer's or a NES game (« Save file in use elsewhere: nothing is saved »), closing writes no last
   session: it would bring back disks without the player's saves, and the next start would put them over the file. A run that did resume a session writes its
   own, since the saves came with it, and the next start uses it only when the save file still holds what the session before left: another save, brought by
   that program meanwhile, wins, and the session is set aside as `.last.old`. Never written on the Amiga, nor on the MSX2+ for a game of several disks, whose

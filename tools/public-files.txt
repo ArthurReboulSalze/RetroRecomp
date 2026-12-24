@@ -742,6 +742,7 @@ native/hostkit/words/cdi.inc
 native/hostkit/words/coleco.inc
 native/hostkit/words/cpc.inc
 native/hostkit/words/msx.inc
+native/hostkit/words/nes.inc
 native/hostkit/words/psx.inc
 native/hostkit/words/x68k.inc
 native/icon.c
@@ -2400,6 +2401,7 @@ tests/test_neogeo_z80_vectors.py
 tests/test_nes.py
 tests/test_nes_build.py
 tests/test_nes_checks.py
+tests/test_nes_held_save.py
 tests/test_nes_optimization.py
 tests/test_nes_precision.py
 tests/test_nes_ram.py

@@ -438,7 +438,9 @@ Invalid magic, ABI, ROM identity, region, payload and truncated states are
 rejected without rewriting the valid or rejected file. Opening/closing a game or
 attempting F9 with no state creates no directory. Only edited settings, F8, or
 changed cartridge battery RAM write to `datas`. Battery saves remain separate
-in `datas/games`. The general rules and the compatibility between releases are in
+in `datas/games`, written beside their file and then put in its place. One that another program holds at the start is tried for
+two seconds (`native/save_read.h`); still held, the game plays without it, says so, and never writes over it in that run (1.15.7,
+`tests/test_nes_held_save.py`). A file of another size stops the start and is left as it is. The general rules and the compatibility between releases are in
 [GAME_STATES.md](GAME_STATES.md) (the NES line is described in its first sections).
 
 Existing executables gain these features only when regenerated.
