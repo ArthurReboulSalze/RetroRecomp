@@ -214,25 +214,30 @@ bool rrhk_bundle_key(SDL_Scancode key) {
  *   - At the start nothing else acts (review B1): only the screen's keys and buttons, F4 (the display) and what is not input (the
  *     window's close, devices) go on; F1, F2, F8, F9, the pad's Guide, its combinations and the machine's keys are dropped.
  *   - From F2 the kit's function keys go on, as on its other pages.
- * Enter and A act when let go (review S1: the key-up is behind the choice, so it cannot take the foreground right away). */
-bool rrhk_bundle_event(const SDL_Event *event, bool *running) {
+ * Enter and A act when let go (review S1: the key-up is behind the choice, so it cannot take the foreground right away).
+ * Every real press and release the screen takes is shown to the combinations (rrhk_options_observe), never the kit's own repeats
+ * (`ours`): a key, trigger or button let go here is not left held in the game (review N1). The system's key repeats are dropped:
+ * a held direction repeats at the kit's pace, as on its other pages (N2). */
+bool rrhk_bundle_event(const SDL_Event *event, bool ours, bool *running) {
     if (rrhk.menu != RRHK_MENU_BUNDLE) return false;
     if (bundle.state <= 0) { rrhk_close_menu(); return true; }
     const bool start = bundle.start_mode;
-    int key = -1;                          /* the screen's own key, from the keyboard or the pad */
-    bool down = false, up = false;
     if (event->type == SDL_KEYDOWN) {
         const SDL_Scancode code = event->key.keysym.scancode;
         if (code == SDL_SCANCODE_F4) return false;                                      /* the display, as everywhere */
         if (!start && code >= SDL_SCANCODE_F1 && code <= SDL_SCANCODE_F12) return false;   /* from F2: the kit's keys */
-        if (event->key.repeat && code != SDL_SCANCODE_LEFT && code != SDL_SCANCODE_RIGHT && code != SDL_SCANCODE_UP &&
-                code != SDL_SCANCODE_DOWN)
-            return true;
-        key = code; down = true;
+    }
+    if (!ours && (event->type == SDL_KEYDOWN || event->type == SDL_KEYUP || event->type == SDL_CONTROLLERBUTTONDOWN ||
+                  event->type == SDL_CONTROLLERBUTTONUP || event->type == SDL_CONTROLLERAXISMOTION))
+        rrhk_options_observe(event);
+    int key = -1;                          /* the screen's own key, from the keyboard or the pad */
+    bool down = false, up = false;
+    if (event->type == SDL_KEYDOWN) {
+        if (event->key.repeat) return true;
+        key = event->key.keysym.scancode; down = true;
     } else if (event->type == SDL_KEYUP) {
         key = event->key.keysym.scancode; up = true;
     } else if (event->type == SDL_CONTROLLERBUTTONDOWN || event->type == SDL_CONTROLLERBUTTONUP) {
-        rrhk_options_observe(event);       /* the combinations still see what is held, and what is let go */
         const int b = event->cbutton.button;
         key = b == SDL_CONTROLLER_BUTTON_DPAD_UP ? SDL_SCANCODE_UP : b == SDL_CONTROLLER_BUTTON_DPAD_DOWN ? SDL_SCANCODE_DOWN :
               b == SDL_CONTROLLER_BUTTON_DPAD_LEFT ? SDL_SCANCODE_LEFT : b == SDL_CONTROLLER_BUTTON_DPAD_RIGHT ? SDL_SCANCODE_RIGHT :

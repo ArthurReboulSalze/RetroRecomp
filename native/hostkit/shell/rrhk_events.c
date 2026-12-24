@@ -591,7 +591,7 @@ void rrhk_poll_events(RrhkRun *run) {
             event.adevice.which == rrhk_audio_device_id(run)) run->device_lost = true;
         if (rrhk_alt_enter(&event)) continue;       /* D45: before everything that reads Enter */
         /* D70: a bundle's screen of covers takes its keys and buttons first; at the start nothing else of the kit acts (review B1) */
-        if (rrhk_bundle_event(&event, &run->running)) continue;
+        if (rrhk_bundle_event(&event, ours, &run->running)) continue;
         /* Multiplayer: the chat's entry, while open, takes every key and button; closed, the keys that open it. */
         if (rrhk_chat_event(&event)) continue;
         /* D40: the « Wheel and pedals » page, while it learns, takes the buttons and keys. */
