@@ -272,6 +272,35 @@ class AssemblyTests(unittest.TestCase):
         self.assertTrue(bundle.proved(report, sha(b'program+trailer')))
         self.assertFalse(bundle.proved(report, sha(b'other')))
 
+    def test_a_game_that_keeps_its_original_goes_in_whole(self):
+        # A ZX Spectrum game converted from 1.15.7 keeps its snapshot or tape after its program, before its identity trailer
+        # (retrorecomp/kept_original.py), and its report's trailer record names those bytes: the replay chain proves it, and the stored
+        # copy is the whole file, so the original comes back from the game the bundle writes out.
+        from retrorecomp import kept_original
+        program = fake_exe('Snap')
+        report = fake_report('Snap', program, system='zxs', export_receipt=None)
+        whole = kept_original.insert(program + export_identity.trailer(export_identity.record_of(report)), {'Snap.z80': b'snapshot' * 99})
+        report['identity_trailer'] = {'schema': 1, 'program_sha256': sha(program), 'sha256': sha(whole)}
+        report['kept_original'] = {'files': 1, 'bytes': len(whole) - len(program)}
+        self.games.rename(self.root / 'ZX Spectrum')
+        self.games = self.root / 'ZX Spectrum'
+        snap = self.games / 'Snap.exe'
+        snap.write_bytes(whole)
+        reports = self.games / 'datas' / 'reports' / 'Snap'
+        reports.mkdir(parents=True)
+        (reports / 'conversion-report.json').write_text(json.dumps(report), encoding='utf-8')
+        other, _ = publish(self.games, 'Plain', system='zxs')
+        made = self.assemble('Spectrum', [snap, other])
+        self.assertEqual((made.included, made.refused), (['Snap', 'Plain'], []))
+        read = bundle_format.verify(made.bundle)
+        self.assertEqual(read.system, 'zxs')
+        out = self.root / 'out.exe'
+        bundle_format.extract(made.bundle, read.games[0], out)
+        self.assertEqual(out.read_bytes(), whole)
+        self.assertEqual(kept_original.read(out), {'Snap.z80': b'snapshot' * 99})
+        snap.write_bytes(program + export_identity.trailer(export_identity.record_of(report)))    # the original taken off: not the file checked
+        self.assertEqual([m.refused for m in bundle.plan([snap, other])[1]], ['bundle_refused_unproved', ''])
+
     def test_refusals_of_the_whole_bundle(self):
         alpha, _ = publish(self.games, 'Alpha')
         with self.assertRaises(bundle.BundleRefused) as caught:
@@ -427,7 +456,7 @@ class AssemblyTests(unittest.TestCase):
 class ProfileTests(unittest.TestCase):
     def test_only_the_checked_machines_go_into_bundles(self):
         from retrorecomp.systems import ALL_PROFILES
-        self.assertEqual(sorted(profile.id for profile in ALL_PROFILES if profile.bundle_home), ['c64', 'coleco', 'sg1000'])
+        self.assertEqual(sorted(profile.id for profile in ALL_PROFILES if profile.bundle_home), ['c64', 'coleco', 'sg1000', 'zxs'])
 
     def test_the_launcher_stamp_follows_its_source(self):
         self.assertRegex(bundle.launcher_stamp(), '^[0-9a-f]{64}$')
