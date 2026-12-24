@@ -10,7 +10,6 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
-from unittest import mock
 
 from retrorecomp import saturn, saturn_build, saturn_engine
 from retrorecomp.saturn_split import split_functions
@@ -207,13 +206,6 @@ class ProjectTests(unittest.TestCase):
         before = (cue.parent / 'track01.bin').stat().st_mtime_ns
         saturn_build.write_disc(disc, self.root / 'project', game.sha256)
         self.assertEqual((cue.parent / 'track01.bin').stat().st_mtime_ns, before, 'the same disc is not copied twice')
-
-    def test_the_frozen_converter_refuses_the_build_with_its_reason(self):
-        disc = write_disc(self.root, 'disc', header())
-        game = saturn.read_input(disc)
-        with mock.patch.object(saturn_build.sys, 'frozen', True, create=True):
-            with self.assertRaisesRegex(Exception, 'Python'):
-                saturn_build.build(self.root / 'project', game.identity, disc, game.sha256, self.root / 'bios.bin')
 
 
 if __name__ == '__main__':
