@@ -15,17 +15,24 @@ in --output:
      kind is altered: their RDRAM must differ (the game read the kept file), and the first must leave the file as it was or extend it;
   3. a quick state saved at --state-at, before the route wrote, loaded by a fresh process with the kept file: the file after that
      run must still hold what the route wrote (a state does not roll a save back);
-  4. damaged files (cut to half, empty, a folder in its place): the game must still run --read-frames frames, and the file is left
-     as it was (the player loads only a file of the right size and never overwrites another).
+  4. damaged files (cut to half, empty, one byte too long, a folder in its place): the game must still run the whole route, and the file is
+     left as it was (the player loads only a file of the right size and never overwrites another);
+  5. the kept file held by another program at the start and let go once the game has given it up (or after eight seconds): the route writes a
+     save again, and the file is left as it was; a fresh process then plays on it as it did in step 2. The route writes the same save each
+     time, so one byte of a kind that the game does not use is changed first: a file written over would lose it.
 
 Only sizes, names, offsets and digests are printed, never the game's bytes. Exit status 0 only when every check holds.
 """
 import argparse
+import contextlib
+import ctypes
 import hashlib
 import json
+import os
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -37,21 +44,33 @@ from retrorecomp import n64, n64_conversion  # noqa: E402
 KINDS = (('eeprom', 0, 0x800), ('pak1', 0x800, 0x8000), ('pak2', 0x8800, 0x8000), ('pak3', 0x10800, 0x8000),
          ('pak4', 0x18800, 0x8000), ('sram', 0x20800, 0x8000), ('flash', 0x28800, 0x20000))
 SIZE = 0x48800
+HELD_LINE = b'held by another program'
 
 
-def run(exe: Path, folder: Path, frames: int, events: Path, saves: Path, rom: Path | None, extra=()) -> dict:
+def run(exe: Path, folder: Path, frames: int, events: Path, saves: Path, rom: Path | None, extra=(), held=False) -> dict:
+    """One headless run. `held`: the save file is another program's at the start, and free again once the game says that it left it."""
     folder.mkdir(parents=True, exist_ok=True)
     args = [str(exe), '--headless', '--frames', str(frames), '--input-events', str(events), '--saves', str(saves),
             '--report', str(folder / 'result.json'), '--trace', str(folder / 'trace.tsv')]
     if rom:
         args += ['--rom', str(rom)]
     args += [str(a) for a in extra]
-    result = subprocess.run(args, capture_output=True, timeout=max(900, frames // 2))
-    (folder / 'stderr.log').write_bytes(result.stderr[-20000:])
+    log = folder / 'stderr.log'
+    with open(log, 'wb') as said:
+        with held_file(saves) if held else contextlib.nullcontext():
+            process = subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=said)
+            until = time.monotonic() + (8 if held else 0)
+            while time.monotonic() < until and process.poll() is None and HELD_LINE not in log.read_bytes():
+                time.sleep(0.05)
+        try:
+            process.wait(timeout=max(900, frames // 2))
+        except subprocess.TimeoutExpired:
+            process.kill()
+            raise
     report = {}
     if (folder / 'result.json').is_file():
         report = json.loads((folder / 'result.json').read_text(encoding='utf-8'))
-    report['exit'] = result.returncode
+    report['exit'] = process.returncode
     return report
 
 
@@ -67,6 +86,29 @@ def changed_kinds(data: bytes) -> dict:
         if diffs:
             out[name] = (diffs[0], len(diffs))
     return out
+
+
+@contextlib.contextmanager
+def held_file(path: Path):
+    """The file as another program holds it: opened without sharing it (Windows), or not readable (elsewhere)."""
+    if os.name == 'nt':
+        kernel = ctypes.WinDLL('kernel32', use_last_error=True)
+        kernel.CreateFileW.restype = ctypes.c_void_p
+        kernel.CreateFileW.argtypes = [ctypes.c_wchar_p, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_void_p, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_void_p]
+        handle = kernel.CreateFileW(str(path), 0x80000000, 0, None, 3, 0, None)
+        if handle in (None, ctypes.c_void_p(-1).value):
+            raise ctypes.WinError(ctypes.get_last_error())
+        try:
+            yield
+        finally:
+            kernel.CloseHandle(ctypes.c_void_p(handle))
+    else:
+        mode = path.stat().st_mode
+        path.chmod(0)
+        try:
+            yield
+        finally:
+            path.chmod(mode)
 
 
 def digest(path: Path) -> str | None:
@@ -160,20 +202,37 @@ def main() -> int:
 
     # 4. damaged files: the game runs, the file is left as it was
     damaged = {}
-    for label in ('half', 'empty', 'folder'):
+    for label in ('half', 'empty', 'longer', 'folder'):
         target = out / f'damaged-{label}.bin'
         if label == 'half':
             target.write_bytes(written[:SIZE // 2])
         elif label == 'empty':
             target.write_bytes(b'')
+        elif label == 'longer':
+            target.write_bytes(written + b'\0')
         else:
             target.mkdir()
         before = digest(target)
-        d = run(args.exe, out / f'damaged-{label}', args.read_frames, script, target, args.rom)
+        d = run(args.exe, out / f'damaged-{label}', args.frames, script, target, args.rom)
         same = digest(target) == before if label != 'folder' else target.is_dir()
         damaged[label] = {'exit': d['exit'], 'frames': d.get('frames'), 'stopped': d.get('stopped'), 'left_as_it_was': same}
-        ok &= d['exit'] in (0, 2) and d.get('frames') == args.read_frames and not d.get('stopped') and same
+        ok &= d['exit'] in (0, 2) and d.get('frames') == args.frames and not d.get('stopped') and same
     result['damaged'] = damaged
+
+    # 5. held by another program at the start, free again while the route writes a save
+    target = out / 'held.bin'
+    unused, last = next((k, o + n - 1) for k, o, n in reversed(KINDS) if k not in kinds)
+    marked = bytearray(written)
+    marked[last] ^= 0x01
+    target.write_bytes(marked)
+    h = run(args.exe, out / 'held', args.frames, script, target, args.rom, held=True)
+    said = HELD_LINE in (out / 'held' / 'stderr.log').read_bytes()
+    same = target.read_bytes() == marked
+    free = run(args.exe, out / 'freed', args.read_frames, script, target, args.rom)
+    as_before = ram_column(out / 'freed') == ram_a and (after != written or target.read_bytes() == marked)
+    result['held'] = {'exits': [h['exit'], free['exit']], 'frames': h.get('frames'), 'marked': unused, 'said': said, 'left_as_it_was': same,
+                      'freed_plays_as_step_2': as_before}
+    ok &= h['exit'] in (0, 2) and h.get('frames') == args.frames and not h.get('stopped') and said and same and free['exit'] in (0, 2) and as_before
     result['passed'] = bool(ok)
     (out / 'result.json').write_text(json.dumps(result, indent=1), encoding='utf-8')
     print(json.dumps(result, indent=1))

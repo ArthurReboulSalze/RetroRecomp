@@ -1,5 +1,5 @@
-# The public files of the repository, one path per line, sorted, none twice: the only list of what ships (tools/prepare_publication.py).
 # Add a line where it sorts, or anywhere and run: python -B tools/prepare_publication.py --sort
+# The public files of the repository, one path per line, sorted, none twice: the only list of what ships (tools/prepare_publication.py).
 .gitattributes
 .github/ISSUE_TEMPLATE/config.yml
 .github/workflows/checks.yml
@@ -742,6 +742,7 @@ native/hostkit/words/cdi.inc
 native/hostkit/words/coleco.inc
 native/hostkit/words/cpc.inc
 native/hostkit/words/msx.inc
+native/hostkit/words/n64.inc
 native/hostkit/words/nes.inc
 native/hostkit/words/psx.inc
 native/hostkit/words/x68k.inc
@@ -2380,6 +2381,7 @@ tests/test_msx_native.py
 tests/test_msx_reference.py
 tests/test_msx_rom.py
 tests/test_musashi_fixes.py
+tests/test_n64_held_saves.py
 tests/test_n64_native.py
 tests/test_n64_profile.py
 tests/test_n64_sticks.py

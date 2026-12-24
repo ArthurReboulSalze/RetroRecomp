@@ -2775,5 +2775,8 @@
     "zxs_refused_recording": "Kassette enthält eine Tonaufnahme · nicht konvertiert",
     "zxs_rom128_label": "ZX Spectrum: dein eigenes 128K-ROM (32 KiB oder seine beiden 16-KiB-Hälften nebeneinander, optional)",
     "zxs_rom48_label": "ZX Spectrum: dein eigenes 48K-ROM (16 KiB, optional)"
+  },
+  "runtime:n64": {
+    "Save file in use elsewhere: nothing is saved": "Spielstand anderswo offen: nichts gespeichert"
   }
 }

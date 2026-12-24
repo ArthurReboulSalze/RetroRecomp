@@ -859,5 +859,8 @@
   },
   "runtime:x68k": {
     "Save file in use elsewhere: nothing is saved": "Sauvegarde occupée : rien ne sera enregistré"
+  },
+  "runtime:n64": {
+    "Save file in use elsewhere: nothing is saved": "Sauvegarde occupée : rien ne sera enregistré"
   }
 }

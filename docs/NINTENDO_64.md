@@ -284,6 +284,10 @@ process given the kept file plays on, and again with a copy in which one byte of
 before the save was written, loaded by a fresh process, leaves the file holding what the route wrote; a file cut to half, an empty file or a
 folder in its place never stops the game (600 frames) and is left as it was.
 
+**A save that is held, or too large (1.15.7).** `saves.bin` held by another program at the start is tried for two seconds, then left alone until the game is closed, and the player
+is told; a file of any other size than expected is left alone too, a larger one included, which earlier games replaced. The end of a match follows the same rule on the host's PC
+(`tests/test_n64_held_saves.py`; `tools/n64_saves_check.py` holds the file of a real game: Super Mario 64, 24 December 2026).
+
 **F-Zero X: what the owner saw, closed on 15 November 2026.** The owner played F-Zero X (PAL) and accepted it for the experimental version, seeing a vibration on
 the objects and an odd level of detail on the vehicles. He played at the 4x internal resolution with super-sampled read-back on and Weave deinterlacing. Measured from one
 race state over 300 frames (Windows, Standard conversion, main route 95.5 % native): at 4x the CPU, RDRAM and sound are identical to 1x on every frame, only the picture

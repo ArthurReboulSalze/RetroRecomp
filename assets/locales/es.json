@@ -2775,5 +2775,8 @@
     "zxs_refused_recording": "La cinta contiene una grabación de sonido · no convertida",
     "zxs_rom128_label": "ZX Spectrum: tu propia ROM 128K (32 KiB, o sus dos mitades de 16 KiB juntas, opcional)",
     "zxs_rom48_label": "ZX Spectrum: tu propia ROM 48K (16 KiB, opcional)"
+  },
+  "runtime:n64": {
+    "Save file in use elsewhere: nothing is saved": "Partida en uso en otro programa: no se guarda"
   }
 }

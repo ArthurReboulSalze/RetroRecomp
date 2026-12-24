@@ -6,6 +6,7 @@ INPUTS = {
     # the player, and its host-kit adapter (host role: in HOST_NATIVE above).
     ('n64',): (
         'native/hostkit/adapters/rrhk_n64.inc',
+        'native/hostkit/words/n64.inc',         # its adapter's own game-menu words (tools/build_languages.word_file)
         'native/n64_machine/CMakeLists.txt',
         'native/n64_machine/glue/GLideN64_libretro.h',
         'native/n64_machine/glue/libretro_memory.h',

@@ -2775,5 +2775,8 @@
     "zxs_refused_recording": "カセットに音声録音があります · 変換しません",
     "zxs_rom128_label": "ZX Spectrum：あなた自身の 128K ROM（32 KiB、または同じフォルダーにある 16 KiB の二つのファイル、任意）",
     "zxs_rom48_label": "ZX Spectrum：あなた自身の 48K ROM（16 KiB、任意）"
+  },
+  "runtime:n64": {
+    "Save file in use elsewhere: nothing is saved": "Save file in use elsewhere: nothing is saved"
   }
 }
