@@ -19,7 +19,7 @@ UNUSED(rr_amiga_disk_count) UNUSED(rr_amiga_disk_changing) UNUSED(rr_amiga_disk_
 #endif
 #if defined(PADKEYS_CDTV) || defined(PADKEYS_CD32PLAYER)
 UNUSED(rr16_state_file) UNUSED(rr16_state_path) UNUSED(rr16_state_ready) UNUSED(rr_cd32_picture) UNUSED(rr_cd32_width) UNUSED(rr_cd32_rows)
-UNUSED(rr_cd32_lines) UNUSED(rr_cd32_take_audio) UNUSED(rr_cd32_interpreted) UNUSED(rr_cd32_restart) UNUSED(rr_cd32_frame_index)
+UNUSED(rr_cd32_lines) UNUSED(rr_cd32_take_audio) UNUSED(rr_cd32_interpreted) UNUSED(rr_cd32_restart) UNUSED(rr_cd32_frame_index) UNUSED(rr_cd32_session_save)
 #endif
 #ifdef PADKEYS_ATARIST
 UNUSED(rr_snap_size) UNUSED(rr_st_disk_count) UNUSED(rr_st_disk_index) UNUSED(rr_st_insert_disk) UNUSED(rr_st_frame) UNUSED(rr_st_error)

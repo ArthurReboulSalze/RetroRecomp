@@ -176,6 +176,7 @@ static RrhkMachine *cd_machine(void) {
             .audio = cd_audio, .interpreted = rr_cd32_interpreted, .audio_interpreted = cd_audio_interpreted,
             .native_caption = RRHK_CORE_CAPTION,
             .state_path = rr16_state_path, .state_ready = rr16_state_ready, .state_file = rr16_state_file, .resume = true,
+            .session_save = rr_cd32_session_save,       /* read only, for « Resume last session »: there is no match yet */
             .input_frame = cd_input_frame,
             .settings_loaded = x_settings_loaded, .help_rows = cd_help_rows, .option_rows = x_option_rows, .key_event = x_key_event,
             .frame_start = x_frame_start, .finished = x_finished, .event = x_event,

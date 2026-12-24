@@ -138,6 +138,13 @@ static uint64_t interpreted() {
     const rr_cd32::Counts counts = machine->code().counts();
     return counts.game_interpreted + counts.rom_interpreted;
 }
+/* « Resume last session » compares it with the save a later start finds, so that an older session never goes over a newer save. */
+size_t rr_cd32_session_save(void *out, size_t capacity) {
+    if (!out) return SAVES;
+    if (capacity < SAVES) return 0;
+    std::memcpy(out, saves_now(), SAVES);
+    return SAVES;
+}
 uint64_t rr_cd32_interpreted(void) { return interpreted(); }
 
 /* ------------------------------------------------------------ states (console16_state.c) */

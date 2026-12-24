@@ -26,6 +26,7 @@ int rr_cd32_full_width(void);                                        /* the most
 int rr_cd32_full_rows(void);
 size_t rr_cd32_take_audio(int16_t *out, size_t capacity);            /* the last frame's samples, left and right, once */
 uint64_t rr_cd32_interpreted(void);
+size_t rr_cd32_session_save(void *out, size_t capacity);             /* the memory of the saves as it is now, read only; `out` NULL: its size */
 
 int rr_cd32_window(const char *title);                               /* the adapter's: the game in its window, until it is closed */
 
