@@ -965,6 +965,17 @@
    ],
    "why": "The computers' player.cfg (window size, keyboard's owner) is opened by its wide path (rrhk_computer.inc): the narrow fopen of its UTF-8 name found no file in a folder with an accent on Windows.",
    "change": "docs/UPGRADES.md#the-computers-the-windows-size-and-the-keyboards-owner-kept-in-a-folder-with-an-accent-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "zxs"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "The floating bus is read 8 T-states earlier on the 48K and 3 on the 128K (native/zxs_machine/zxs_machine.c and .h: first fetch at 14339 and 14365), where the test programs checked on real machines pass. Of seven games compared, only Arkanoid changes: other bricks release a capsule.",
+   "change": "docs/UPGRADES.md#zx-spectrum-the-floating-bus-read-at-the-moment-real-machines-read-it-1157"
   }
  ]
 }

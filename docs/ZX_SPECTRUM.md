@@ -95,8 +95,8 @@ refresh cycles are not contended; the +2A/+3 (another pattern) are out of scope.
 
 **The floating bus is modelled from the documented fetch timing.** An unattached port reads what the ULA is fetching: in each 8
 T-states of the first 128 of a paper line the bitmap byte, its attribute, the next bitmap byte, the next attribute, then FFh four
-times; FFh outside the paper; the first fetch at T-state 14347 (48K) or 14368 (128K), from Ramsoft's floating bus guide (Clock
-Signal, MIT, agrees on the 48K and is about 5 T-states later on the 128K: unverified). The I/O cycle samples the bus at its end,
+times (the order is Ramsoft's floating bus guide's); FFh outside the paper; the first fetch at T-state 14339 (48K) or 14365
+(128K), 4 T-states after the first contended one (25 December 2026, below). The I/O cycle samples the bus at its end,
 4 T-states after its start and its contention (`ZXS_FLOATING_SAMPLE`); the chain's evaluator gives the machine that moment before
 the read, natively and on the reference alike (`zxs_floating_bus`, 23 checks in tools/zxs_machine_selftest.py). Arkanoid, which the guide names as depending
 on it, now plays its first round on the play route (297 distinct pictures, bricks broken) where without it the picture froze
@@ -108,12 +108,24 @@ later. MAME 0.289 (a private oracle, never in a game) settled it on Arkanoid, fr
 raster loop (8490h-84D4h: it writes the screen at 401Fh, then reads port 28FFh until four FFh in a row) lasts the whole paper in
 MAME, and with 3 T-states it read bitmap bytes where MAME reads attributes, met four FFh after about 30 lines and ran the game
 loop twice a frame (two keyboard reads a frame against MAME's one). Sampled at the cycle's end, the loop and the paddle match MAME
-frame for frame (section 6b). The 128K's first fetch (14368) remains the guide's and unverified: no panel game reads the floating
-bus on the 128K. What the panel's games read on unattached ports, over their play routes: Arkanoid reads port FFh 140,074 times (its
+frame for frame (section 6b). What the panel's games read on unattached ports, over their play routes: Arkanoid reads port FFh 140,074 times (its
 deliberate use of the floating bus); Manic Miner sweeps the 256 ports ending in 1Fh once, just after its start key, with no Kempston
 present (75 of them read screen bytes; the game plays on); Head over Heels reads 1Fh once without a Kempston (FFh, in the border);
 Match Day II polled the Fuller port every frame (now given an idle Fuller box); the others read none.
-Nothing claims exact timing. With contention, Manic Miner's play route runs 19 % fewer instructions in its 2,100 frames than
+Nothing claims exact timing.
+
+The first fetch, corrected (25 December 2026, release 1.15.7). Until 1.15.6 it was the guide's: 14347 on the 48K (Clock Signal
+agrees) and 14368 on the 128K. Test programs whose expected results were taken on real machines say 8 and 3 T-states
+earlier: Butler's Timing Tests 48K (tests 36 and 37 failed, all pass now) and fusetest's « Floating bus » (failed on both models,
+passes on both now); one T-state more or less fails fusetest on both. Seven panel games were replayed at the former and the
+corrected values (a play route of 3,600 frames, a long one of 18,000): the CPU, RAM, picture and sound of Manic Miner, Jetpac,
+Robocop, Match Day II, The Hobbit and Head over Heels are the same on every frame. **Arkanoid** alone differs, in which bricks
+release a capsule: the game draws that from the Z80's R register (9223h: `LD A,R`, bit 0), and R depends on how many turns its
+wait for the picture's end took. On the play route 43 pictures of 3,600 differ (4 to 231 pixels: a capsule that no longer falls
+from one brick, and a few pixels on three other frames); on the long route the games part more, 1,478 pictures of 18,000. The game
+keeps one loop a frame. It was not compared with MAME again: the frame-for-frame match of section 6b was measured at the former value.
+
+With contention, Manic Miner's play route runs 19 % fewer instructions in its 2,100 frames than
 without it, and Head over Heels' 8 %.
 
 **Known limits of the machine (27 November 2026, found against MAME 0.289, section 6).**
@@ -149,7 +161,7 @@ of 21 December 2026 (the evidence is in its entries there):
 | G1 to G6, G10, G12, G13, G14, G15 | `Y` |
 | G8 (liveness) | `Y` (21 December 2026): eight panel games animate to the end of their routes; a ninth, Elite, is a faulty snapshot that stays frozen (section 5) |
 | G9 (route depth) | `Y` (21 December 2026): an 18,000-frame route on the whole panel, captures looked at; no game was played to its end |
-| G11 (hardware evidence) | `P`: agreement with MAME 0.289 and, since 21 December 2026, test programs whose results were taken on real Spectrums: all pass but the floating bus, read a few T-states late ([known failure](KNOWN_FAILURES.md)) |
+| G11 (hardware evidence) | `P`: agreement with MAME 0.289 and, since 21 December 2026, test programs whose results were taken on real Spectrums: they pass, the floating bus included since 25 December 2026, but for two reads of the 128K's paging port ([known failure](KNOWN_FAILURES.md)) |
 | G7 (saves) | `-`: a snapshot has no cartridge or battery save |
 | G16 (shared paths) | `-`: declined on its measure (below) |
 
