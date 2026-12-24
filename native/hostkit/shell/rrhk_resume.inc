@@ -194,7 +194,7 @@ static void resume_save_notice(const RrhkMachine *m) {
     /* A file that could not be used may be half of a newer one, still being copied: a run that left it there keeps no session that would go over it. */
     const unsigned what = m->save_notice && !rrhk_session_waiting() && !rrhk_session_guest() ? m->save_notice() : 0;
     if (what >= RRHK_SAVE_OFF) rrhk_save_held(true);
-    if (!what || what == RRHK_SAVE_LEFT || resume.save_told || resume.load_due) return;
+    if (!what || what == RRHK_SAVE_LEFT || resume.save_told || resume.load_due || resume.retry) return;
     resume.save_told = true;
     if (what == RRHK_SAVE_IN_USE) rrhk_notice(rr_tr("Save file in use elsewhere: nothing is saved"), 12000);
     else rrhk_notice(rr_tr(what == RRHK_SAVE_ASIDE ? "Save unreadable: set aside" : "Save unreadable: saving is off"), 6000);
