@@ -352,9 +352,14 @@ static bool x_action_held(int player, int action) {
    return action == RRC_BUTTON_A ? (buttons & SDL_BUTTON_LMASK) != 0 : action == RRC_BUTTON_B && (buttons & SDL_BUTTON_RMASK) != 0;
 }
 
-/* ---- window state kept in datas/player.cfg since the first player (width and height are all that is read back) ---- */
+/* ---- window state kept in datas/player.cfg since the first player (width and height are all that is read back) ----
+ * Opened by its wide path: the narrow fopen of the UTF-8 name found no file in a folder with an accent on Windows (24 December 2026). */
+static FILE *player_file(const wchar_t *mode) {
+   static wchar_t wide[4096];
+   return player_config[0] && rr_from_utf8(player_config, wide, 4096) ? rr_fopen(wide, mode) : NULL;
+}
 static void player_load(SDL_Window *window) {
-   FILE *f = fopen(player_config, "rb"); unsigned full = 0, keyboard = 0, fire = 0, w = 0, h = 0; char extra;
+   FILE *f = player_file(L"rb"); unsigned full = 0, keyboard = 0, fire = 0, w = 0, h = 0; char extra;
    if (f) {
       int n = fscanf(f, "fullscreen=%u keyboard=%u autofire=%u width=%u height=%u %c", &full, &keyboard, &fire, &w, &h, &extra);
       fclose(f);
@@ -367,14 +372,15 @@ static void player_load(SDL_Window *window) {
       }
    }
 }
-static void player_save(void) {
-   FILE *f; int w = 900, h = 675; SDL_Window *window = rrhk_window();
+static void player_write(SDL_Window *window) {
+   FILE *f; int w = 900, h = 675;
    if (!window) return;
    SDL_GetWindowSize(window, &w, &h);
-   f = fopen(player_config, "wb");
+   f = player_file(L"wb");
    if (f) { fprintf(f, "fullscreen=%u keyboard=%u autofire=%u width=%d height=%d\n",
       (SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN_DESKTOP) != 0, guest_keyboard, rrhk_ui()->autofire != 0, w, h); fclose(f); }
 }
+static void player_save(void) { player_write(rrhk_window()); }
 static void x_finished(double elapsed) { (void)elapsed; player_save(); }
 /* The keyboard's owner is kept per game, in the game's own player.cfg (player_load at the first frame): a game never
  * inherits it from the last game played. Each game starts with the game controls until the player chooses. */

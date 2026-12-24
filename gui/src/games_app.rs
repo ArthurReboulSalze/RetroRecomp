@@ -68,6 +68,8 @@ pub enum GPending {
     CoverRemove(Vec<String>),
     CoverGive,
     MetaSave,
+    /// A bundle's (bundle_app.rs).
+    Bundle(crate::bundle_app::BPending),
     Paste,
     Plain,
 }
@@ -153,7 +155,15 @@ impl App {
         let games = &mut self.ui.games;
         games.list = list.iter().map(Game::from_json).collect();
         games.loaded = true;
+        let made = games.choose.take_if(|key| games.list.iter().any(|game| game.key == *key));
+        if let Some(key) = &made {
+            games.selected = HashSet::from([key.clone()]);
+        }
         self.refilter_games();
+        if let Some(row) = made.and_then(|key| self.ui.games.shown.iter().position(|&at| self.ui.games.list[at].key == key)) {
+            self.ui.games.anchor = Some(row);
+            self.show_game_row(row);
+        }
         self.wall_list_changed(false);
         if let (true, Some((key, place))) = (self.ui.wall.open, chosen) {
             // it left: the one that took its place
@@ -255,6 +265,7 @@ impl App {
                 let info = if error.is_none() { answer.clone() } else { Json::Null };
                 self.open_games_menu(at, Some((key, info)));
             }
+            GPending::Bundle(pending) => self.bundle_answer(pending, answer, error),
             GPending::MetaSave => {
                 if let Some(error) = error {
                     self.ui.games.card.message = error;
@@ -745,8 +756,12 @@ impl App {
     fn play(&mut self) {
         let keys = self.ui.games.chosen_keys();
         if let [key] = &keys[..] {
-            self.games_request("play", obj([("key", key.clone().into())]), GPending::Play(key.clone()));
+            self.play_game(key.clone());
         }
+    }
+
+    pub(crate) fn play_game(&mut self, key: String) {
+        self.games_request("play", obj([("key", key.clone().into())]), GPending::Play(key));
     }
 
     fn scan_games(&mut self, folder: Option<String>) {
@@ -769,14 +784,16 @@ impl App {
 
     // --- the menu -----------------------------------------------------------------------------------------------------
 
-    fn open_games_menu(&mut self, at: (i32, i32), single: Option<(String, Json)>) {
+    pub(crate) fn open_games_menu(&mut self, at: (i32, i32), single: Option<(String, Json)>) {
         let ui = &self.ui;
         let games = &ui.games;
-        let chosen: Vec<&Game> = games.chosen();
+        let all = games.chosen();
+        let one = all.len() == 1;
+        // bundles chosen with games: the menu is the games', and acts on them
+        let chosen: Vec<&Game> = all.into_iter().filter(|game| !game.is_bundle()).collect();
         if chosen.is_empty() {
-            return;
+            return self.open_bundle_menu(at);
         }
-        let one = chosen.len() == 1;
         let info = single.as_ref().map(|(_, info)| info.clone()).unwrap_or(Json::Null);
         let free = !games.working && !ui.converting;
         let command = |label: String, enabled: bool, action: GAct| Item::Command { label, enabled, action: Action::Games(action) };
@@ -813,6 +830,7 @@ impl App {
             let key = format!("go_further_{level}{}", if shared { "_coins" } else { "" });
             items.push(command(ui.strings.f(&key, &[("coins", Arg::N(coins))]), reconvert, GAct::Further(level.into())));
         }
+        items.push(self.bundle_item(&chosen));
         items.push(command(ui.tr("open_folder"), true, GAct::OpenFolder));
         let mut custom = ui.tr("custom_settings");
         let hint = info.get("custom_hint").opt_str().map(str::to_string);
@@ -835,8 +853,14 @@ impl App {
     // --- actions ------------------------------------------------------------------------------------------------------
 
     pub(crate) fn games_act(&mut self, action: GAct) {
-        let keys = self.ui.games.chosen_keys();
-        let single = if keys.len() == 1 { Some(keys[0].clone()) } else { None };
+        let all = self.ui.games.chosen_keys();
+        let single = if all.len() == 1 { Some(all[0].clone()) } else { None };
+        let bundle = |key: &String| self.ui.games.game(key).is_some_and(Game::is_bundle);
+        if matches!(action, GAct::Delete) && !all.is_empty() && all.iter().all(bundle) {
+            return self.bundle_act(crate::bundle_app::BAct::Delete);
+        }
+        // what a game's action does is for games; a folder is opened for either
+        let keys: Vec<String> = all.into_iter().filter(|key| matches!(action, GAct::OpenFolder) || !bundle(key)).collect();
         match action {
             GAct::Host => {
                 if single.is_some() {
@@ -858,7 +882,7 @@ impl App {
             }
             GAct::Play => self.play(),
             GAct::Favorite => {
-                let value = !self.ui.games.chosen().iter().all(|game| game.favorite);
+                let value = !self.ui.games.chosen().iter().all(|game| game.favorite || game.is_bundle());
                 self.set_favorite(keys, value);
             }
             GAct::Rename(key) => self.ask_rename(key),
@@ -894,7 +918,7 @@ impl App {
             GAct::Reconvert => self.reconvert(keys, None, false),
             GAct::Further(level) => {
                 let stars = crate::games::level_stars(&level);
-                let deeper = self.ui.games.chosen().iter().filter(|game| game.stars().max(1) < stars).map(|game| game.key.clone()).collect();
+                let deeper = self.ui.games.chosen().iter().filter(|game| !game.is_bundle() && game.stars().max(1) < stars).map(|game| game.key.clone()).collect();
                 self.reconvert(deeper, Some(level), false);
             }
             GAct::Rescan => {
@@ -966,6 +990,7 @@ impl App {
             },
             Action::Games(GAct::MetaSkip) => self.games_act(GAct::MetaSkip),
             Action::Copies(remove) => self.copies_answered(remove),
+            Action::Bundle(crate::bundle_app::BAct::DeleteGo) => self.bundle_delete_go(),
             _ => {}
         }
     }
@@ -1027,7 +1052,10 @@ impl App {
         let mut sheet = Sheet::new(ui.tr("delete_game_title"), question, rows, buttons, Action::None);
         sheet.notes = vec![(ui.tr(if trash { "delete_game_trash" } else { "delete_game_final" }), if trash { Tone::Muted } else { Tone::Error })];
         sheet.check = Some((ui.strings.f("delete_game_saves", &[("count", saves.into())]), false, saves > 0));
-        sheet.after = vec![(ui.tr("delete_game_kept"), Tone::Muted)];
+        // the bundles that hold a game use its saves
+        sheet.after = plan.get("bundles").arr().iter().take(3)
+            .map(|name| (ui.strings.f("bundle_uses_saves", &[("names", name.str().into())]), Tone::Error)).collect();
+        sheet.after.push((ui.tr("delete_game_kept"), Tone::Muted));
         if plan.get("kept").bool() {
             sheet.after.push((ui.tr("delete_game_shared_kept"), Tone::Muted));
         }
@@ -1206,7 +1234,7 @@ impl App {
                     self.card_follow();
                 }
                 let keys = self.ui.games.chosen_keys();
-                if keys.len() == 1 {
+                if keys.len() == 1 && !self.ui.games.game(&keys[0]).is_some_and(Game::is_bundle) {
                     self.games_request("game_menu", obj([("key", keys[0].clone().into())]), GPending::Menu((x, y), keys[0].clone()));
                 } else {
                     self.open_games_menu((x, y), None);
@@ -1216,7 +1244,7 @@ impl App {
                 // the star's column marks the game a favourite (compiled_games_view.star_clicked)
                 let column = l.columns.iter().find(|&&(_, at, w)| x >= l.heading.x + at && x < l.heading.x + at + w).map(|c| c.0);
                 if column == Some(GCol::Favorite) && !self.ui.games.working {
-                    if let Some(game) = self.ui.games.shown_game(index) {
+                    if let Some(game) = self.ui.games.shown_game(index).filter(|game| !game.is_bundle()) {
                         let (key, value) = (game.key.clone(), !game.favorite);
                         self.set_favorite(vec![key], value);
                     }

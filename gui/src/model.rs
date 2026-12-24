@@ -87,6 +87,8 @@ pub struct System {
     pub fallback_display: String,
     /// The console can host a multiplayer session (session_capable).
     pub session: bool,
+    /// Its games can go into a bundle (SystemProfile.bundle_home).
+    pub bundles: bool,
     /// Where the console keeps a game memory Knowledge › Game memory can list (None: it keeps none the window reads).
     pub memory: Option<crate::memory::Layout>,
     /// (a handheld with one set of controls, its link cable proven): multiplayer_services.handheld.

@@ -31,6 +31,7 @@ from .player_copies import Asked
 from .reconvert_run import ReconvertSide, reconvert_options
 from .systems import get_profile
 from .transfers import transfer
+from .ui_bridge_bundles import BundleServices, background
 
 THUMBNAILS = box_art_cache.THUMBNAILS     # bounded by their bytes, the least recently used out (box_art_cache.py)
 THUMBNAIL_BOUND = 512           # the card's picture and the box-art window's are drawn from this size at most
@@ -50,12 +51,6 @@ def start_line(executable, devices: float, settings: float, process: float) -> s
     file name only, never its folder."""
     return (f'{time.strftime("%Y-%m-%d %H:%M:%S")} [game start] {Path(executable).name}: shared devices {devices * 1000:.0f} ms, '
             f'custom settings and logs {settings * 1000:.0f} ms, process creation {process * 1000:.0f} ms')
-
-
-def background(method):
-    """An operation that answers from a worker (ui_bridge.serve): the network never holds the requests behind it."""
-    method.background = True
-    return method
 
 
 def thumbnail(payload: bytes | None) -> str | None:
@@ -124,7 +119,7 @@ def game_record(game, shared=frozenset(), guns=frozenset(), shown=None) -> dict:
     return record
 
 
-class GamesServices(CoverApplier):
+class GamesServices(BundleServices, CoverApplier):
     """The Compiled Games requests of the bridge (op_*); `self` is the Bridge (inventory, preferences, language, channel)."""
 
     def games_setup(self):
@@ -132,6 +127,7 @@ class GamesServices(CoverApplier):
         self.games_refreshed_at = {}           # by the machines refreshed (None: every one), when
         self.games_pending = None              # (kind, work) asked while a scan ran: run after it, the last one wins
         self.games_lock = threading.Lock()
+        self.bundles_setup()
         self.presence = game_presence.Presence(self.games_told)
         self.status_before = {}                # {key: its status before its drive went away}
         self.unidentified, self.rebuilt_games = [], []
@@ -169,12 +165,13 @@ class GamesServices(CoverApplier):
         for record in records:
             if game_names.key(record['system'], record['identity']) in given:
                 record['renamed'] = True
-        return records
+        return records + self.bundle_records()          # the bundles, listed among the games (ui_bridge_bundles.py)
 
     def op_games(self):
         """The collection as it is now, and what the status line says of the last scan."""
         if self.compiled_inventory.relocation_pending:
             self.compiled_inventory.relocate()
+        self.bundles_first_look()
         return {'games': self.games_records(), 'unidentified': [Path(path).name for path in self.unidentified],
                 'rebuilt': len(self.rebuilt_games)}
 
@@ -247,6 +244,7 @@ class GamesServices(CoverApplier):
             others = [path for path in self.unidentified if folder_system(Path(path).parent) not in chosen]
             self.unidentified = others + found
         self.rebuilt_games = rebuilt
+        self.look_for_bundles()
 
     def op_games_rescan(self, keys):
         """Rescan the selected games (their binary checked again); a deleted one leaves the list."""
@@ -267,7 +265,9 @@ class GamesServices(CoverApplier):
         """Are the games of the list still there? Asked when the window comes back to the front, when a list opens, and, for the
         disks of this PC alone (`local`), every few seconds while one shows. Answers at once: the folders are read by a thread
         for each drive (game_presence.py), and `games_changed` follows when something did."""
-        self.presence.ask(self.compiled_inventory.snapshot(), only_local=bool(local))
+        self.presence.ask([*self.compiled_inventory.snapshot(), *self.bundles.values()], only_local=bool(local))
+        if not local:
+            self.bundles_look()             # one made or copied there meanwhile
         return {}
 
     def games_told(self, games, answers):
@@ -279,7 +279,7 @@ class GamesServices(CoverApplier):
         if absent and self.line is not None:
             time.sleep(1)                       # a conversion may be replacing it: asked once more
             answers = {**answers, **here.look(absent)}
-        left, changed = set(), False
+        left, changed = set(), self.bundles_told(games, answers)
         for asked in games:
             game, answer = inventory.games.get(asked.key), answers.get(asked.executable)
             if game is None:
@@ -438,8 +438,9 @@ class GamesServices(CoverApplier):
         return {}
 
     def op_play(self, key):
-        """Start one compiled game (one at a time); `played` when it ends, its discoveries then read again."""
-        game = self.game(key)
+        """Start one compiled game or one bundle (one at a time); `played` when it ends, a game's discoveries then read again."""
+        bundle = self.bundles.get(key)
+        game = bundle or self.game(key)
         if self.game_process is not None and self.game_process.poll() is None:
             return {'started': False}
         if game.target != target_id():
@@ -454,7 +455,8 @@ class GamesServices(CoverApplier):
         try:
             device_settings.share_devices(game.executable)
             shared = time.perf_counter()
-            environment = game_profiles.launch_environment(game)
+            # a bundle has no settings of its own: none is passed, as in a match
+            environment = game_profiles.launch_environment(game, session=True) if bundle else game_profiles.launch_environment(game)
             log = new_game_log(path)
             output = open(log, 'wb') if log is not None else subprocess.DEVNULL
             ready = time.perf_counter()
@@ -469,10 +471,11 @@ class GamesServices(CoverApplier):
             self.op_games_present()             # deleted a moment ago: it leaves the list
             raise ValueError(self.tr('game_launch_failed')) from None
         self.game_process, self.played = process, game
-        try:
-            self.played_memory().mark_played(game)
-        except Exception as error:      # the game is started: only its date is lost
-            swallowed('last played', error)
+        if bundle is None:
+            try:
+                self.played_memory().mark_played(game)
+            except Exception as error:      # the game is started: only its date is lost
+                swallowed('last played', error)
 
         def watch():
             try:                            # from this worker: the start never waits for its own line
@@ -481,7 +484,8 @@ class GamesServices(CoverApplier):
                 swallowed('game start line', error)
             process.wait()
             self.channel.event('played', key=game.key)
-            self.op_games_refresh([game.key])
+            if bundle is None:
+                self.op_games_refresh([game.key])
         threading.Thread(target=watch, daemon=True, name='retro-recomp-played').start()
         return {'started': True}
 
@@ -516,7 +520,8 @@ class GamesServices(CoverApplier):
         self.delete_plans = plans
         return {'plans': [{'title': item.game.title, 'files': [str(path) for path in item.files]} for item in plans],
                 'trash': all(item.trash for item in plans), 'saves': sum(len(item.saves) for item in plans),
-                'kept': any(getattr(item, 'kept', None) for item in plans), 'refused': refused}
+                'kept': any(getattr(item, 'kept', None) for item in plans), 'refused': refused,
+                'bundles': self.bundles_with([item.game for item in plans if item.saves])}
 
     def op_delete(self, with_saves=False):
         from .game_removal import delete
@@ -544,6 +549,9 @@ class GamesServices(CoverApplier):
     def op_card(self, key, language):
         """The card of one game, from what is saved (an export's icon at worst): `card`."""
         from .game_details import Cards
+        if key in self.bundles:
+            self.card_worker('card', key, lambda: {'cover': self.bundle_picture(self.bundles[key]), 'metadata': {}})
+            return {}
         game = self.game(key)
 
         def work():

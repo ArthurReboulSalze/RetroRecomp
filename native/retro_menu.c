@@ -446,6 +446,11 @@ static const uint64_t icon_help[18] = {
     0x0ull, 0x555000000ull, 0x5aaa500000ull, 0x1aaaaa40000ull, 0x1abfea40000ull, 0x6afafa90000ull, 0x6afafa90000ull,
     0x6afaaa90000ull, 0x6abeaa90000ull, 0x6aafaa90000ull, 0x6aafaa90000ull, 0x6aaaaa90000ull, 0x6aafaa90000ull,
     0x1aafaa40000ull, 0x1aaaaa40000ull, 0x5aaa500000ull, 0x555000000ull, 0x0ull};
+/* A bundle's game (docs/BUNDLES.md, 6 December 2026): the F2 tile « Switch game », two cartridges with their labels, an arrow each way. */
+static const uint64_t icon_switch_game[18] = {
+    0x0ull, 0x0ull, 0x0ull, 0x155550000055554ull, 0x1aaa9000006aaa4ull, 0x1bff9000006ffe4ull, 0x1bff90c0006ffe4ull, 0x1bff93d5546ffe4ull,
+    0x1aaa90c0006aaa4ull, 0x1aaa9000006aaa4ull, 0x1aaa9000306aaa4ull, 0x1aaa91557c6aaa4ull, 0x1aaa9000306aaa4ull, 0x16aa5000005aa94ull,
+    0x55540000015550ull, 0x0ull, 0x0ull, 0x0ull};
 /* <row icons> */
 /* Row icons (1.7.5): 9 x 9, at the left of the rows of the control, options and graphics pages. Drawn by hand (the drawing
  * and its packing script are kept with the interface notes); a face button is the ring with its letters drawn inside. */
@@ -509,7 +514,7 @@ static const struct { const uint64_t *rows; unsigned char w, h; } icons[RR_ICON_
     {icon_pass, 30, 18}, {icon_give, 30, 18}, {icon_sharing, 30, 18},
     {icon_controls, 30, 18}, {icon_display_window, 30, 18}, {icon_display_pixel, 30, 18}, {icon_display_fit, 30, 18},
     {icon_display_stretch, 30, 18}, {icon_wheel, 30, 18}, {icon_mouse, 30, 18}, {icon_pistol, 30, 18}, {icon_saves, 30, 18},
-    {icon_help, 30, 18},
+    {icon_help, 30, 18}, {icon_switch_game, 30, 18},
     /* <row table> */
     {icon_row_up, 9, 9}, {icon_row_down, 9, 9}, {icon_row_left, 9, 9}, {icon_row_right, 9, 9}, {icon_row_button, 9, 9},
     {icon_row_start, 9, 9}, {icon_row_select, 9, 9}, {icon_row_coin, 9, 9}, {icon_row_pause, 9, 9}, {icon_row_quit, 9, 9},

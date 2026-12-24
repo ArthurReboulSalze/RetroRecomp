@@ -63,6 +63,7 @@ OUTSIDE = {
         'native/cps1_host.[ch]': HOST, 'native/cps1_main.c': HOST, 'native/cps1_persistence.[ch]': HOST, 'native/audio_*.h': HOST,
         'native/autofire.h': HOST, 'native/console16_*.[ch]': HOST, 'native/display_settings.h': HOST, 'native/embedded_resources.h': HOST,
         'native/font*.h': HOST, 'native/game_options.h': HOST, 'native/gun16.h': HOST, 'native/neogeo_host.h': HOST,
+        'native/hostkit/hostkit_home.h': HOST,      # by game_options.h: where a bundle's game keeps its files
         'native/neogeo_persistence.h': HOST, 'native/platform_io.[ch]': HOST, 'native/retro_*.[ch]': HOST, 'native/runtime_*': HOST,
         'native/save_read.h': HOST, 'native/save_set_aside.h': HOST, 'native/scale2x.h': HOST, 'native/scanline*.h': HOST, 'native/snes_timing.h': HOST, 'native/xbr_*.h': HOST,
         'retrorecomp/artwork.py': HOST, 'retrorecomp/hostkit.py': HOST, 'retrorecomp/metadata.py': HOST, 'retrorecomp/resources.py': HOST,

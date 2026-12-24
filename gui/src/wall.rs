@@ -720,13 +720,13 @@ impl FrontEnd {
     /// The strip's entries: the search (the magnifier, always there: Arthur, 18 December 2026), the favourites, every machine's games and the light-gun games over every
     /// machine, each family's games when the games span several (Arthur, 15 December 2026), then the machines with games, in
     /// `order` (by family, then by name; missing games left out, as front_end.shelves). `words`: the names of the favourites,
-    /// the search, « All machines » and « Shoot ». `families`: each family in its order, with its name and its machines.
+    /// the search, « All machines » and « Shoot ». Bundles are not shown here. `families`: each family in its order, with its name and its machines.
     pub fn build_shelves(&mut self, list: &[Game], order: &[String], names: &HashMap<String, String>, words: [&str; 4],
                          families: &[(String, String, Vec<String>)]) {
         let [favourites, searching, all, shoot] = words;
         let mut consoles: Vec<Shelf> = Vec::new();
         for system in order {
-            let games: Vec<usize> = list.iter().enumerate().filter(|(_, game)| &game.system == system)
+            let games: Vec<usize> = list.iter().enumerate().filter(|(_, game)| &game.system == system && !game.is_bundle())
                 .map(|(index, _)| index).collect();
             if !games.is_empty() {
                 consoles.push(Shelf { id: system.clone(), name: names.get(system).cloned().unwrap_or_else(|| system.clone()), games });

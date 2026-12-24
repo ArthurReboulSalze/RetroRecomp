@@ -163,7 +163,7 @@ fn pictures() {
             let text = |key: &str| entry.get(key).str().to_string();
             let held = entry.get("handheld").arr();
             let system = System { id: text("id"), label: text("label"), name: text("name"), video_modes: entry.get("video_modes").arr().iter().map(|mode| mode.str().to_string()).collect(),
-                                  fallback_display: text("fallback_display"), session: entry.get("session").bool(), memory: None,
+                                  fallback_display: text("fallback_display"), bundles: false, session: entry.get("session").bool(), memory: None,
                                   handheld: (held.first().is_some_and(Json::bool), held.get(1).is_some_and(Json::bool)), family: text("family"), maker: text("maker"), tip: text("tip") };
             ui.system_order.push(system.id.clone());
             ui.systems.insert(system.id.clone(), system);

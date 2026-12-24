@@ -71,6 +71,8 @@ pub enum Action {
     OptionTheme(Act),
     /// Something of Compiled Games or the box-art window (games_app.rs).
     Games(crate::games_app::GAct),
+    /// A bundle: its card, its menu (bundle_app.rs).
+    Bundle(crate::bundle_app::BAct),
     /// A sheet's button, with what was ticked and chosen in its list.
     Sheet(Box<Action>, crate::sheet::Answer),
     /// The account, the Knowledge menu and the leaderboard (account_app.rs, board.rs).
@@ -1147,7 +1149,7 @@ impl App {
             let system = System {
                 id: entry.get("id").str().to_string(), label: entry.get("label").str().to_string(), name: entry.get("name").str().to_string(),
                 video_modes: entry.get("video_modes").arr().iter().map(|mode| mode.str().to_string()).collect(),
-                fallback_display: entry.get("fallback_display").str().to_string(), session: entry.get("session").bool(), memory: crate::memory::Layout::from_json(entry.get("memory")),
+                fallback_display: entry.get("fallback_display").str().to_string(), session: entry.get("session").bool(), bundles: entry.get("bundles").bool(), memory: crate::memory::Layout::from_json(entry.get("memory")),
                 handheld: (entry.get("handheld").arr().first().is_some_and(Json::bool), entry.get("handheld").arr().get(1).is_some_and(Json::bool)),
                 family: entry.get("family").str().to_string(), maker: entry.get("maker").str().to_string(),
                 tip: entry.get("tip").str().to_string(),
@@ -1619,6 +1621,7 @@ impl App {
             Action::OptionConfirmed(act) => self.option_confirmed(act),
             Action::OptionTheme(act) => self.theme_act(act),
             Action::Games(act) => self.games_act(act),
+            Action::Bundle(act) => self.bundle_act(act),
             Action::Sheet(action, answer) if matches!(*action, Action::Extra(crate::extras::XAct::FirmwareFetch)) => self.firmware_fetch(&answer.ticks),
             Action::Sheet(action, answer) => self.sheet_answer(*action, answer),
             Action::Account(act) => self.account_act(act),
@@ -1942,6 +1945,13 @@ impl App {
                     }
                     changed
                 }
+                Overlay::Bundle(card) => {
+                    let changed = card.hover(x, y);
+                    if let Some(window) = &self.window {
+                        window.set_cursor(if card.over_field() { CursorIcon::Text } else { CursorIcon::Default });
+                    }
+                    changed
+                }
             };
             // a list's item with a word of its own (the Neo Geo's): its tooltip while the pointer is on it
             let tip_changed = list_tip.is_some_and(|tip| {
@@ -2069,6 +2079,7 @@ impl App {
                 (Overlay::Picker(picker), MouseButton::Left) => picker.click(x, y, self.mods.control_key(), self.mods.shift_key()),
                 (Overlay::Sheet(sheet), MouseButton::Left) => sheet.click(x, y),
                 (Overlay::Prompt(card), MouseButton::Left) => card.click(x, y),
+                (Overlay::Bundle(card), MouseButton::Left) => card.click(x, y),
                 _ => Outcome::Nothing,
             };
             self.outcome(outcome, event_loop);
@@ -2336,6 +2347,7 @@ impl App {
                 Overlay::Dropdown(list) => list.wheel(lines),
                 Overlay::Picker(picker) => picker.wheel(lines),
                 Overlay::Sheet(sheet) => sheet.wheel(lines),
+                Overlay::Bundle(card) => card.wheel(lines),
                 _ => {}
             }
             self.redraw();
@@ -2458,6 +2470,7 @@ impl App {
                 Overlay::Picker(picker) => picker.key(key, typed, self.mods.control_key() || self.mods.super_key(), self.mods.shift_key()),
                 Overlay::Sheet(sheet) => sheet.key(key),
                 Overlay::Prompt(card) => card.key(key, typed, self.mods.control_key() || self.mods.super_key(), self.mods.shift_key()),
+                Overlay::Bundle(card) => card.key(key, typed, self.mods.control_key() || self.mods.super_key(), self.mods.shift_key()),
             };
             self.outcome(outcome, event_loop);
             self.redraw();

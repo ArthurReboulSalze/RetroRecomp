@@ -206,6 +206,7 @@ docs/ATARI_ST_TRANSLATION.md
 docs/AUDIO.md
 docs/BOXART.md
 docs/BUILDING.md
+docs/BUNDLES.md
 docs/CDI.md
 docs/COLECOVISION.md
 docs/COMMAND_LINE.md
@@ -304,6 +305,9 @@ gui/src/band_motion.rs
 gui/src/bars.rs
 gui/src/board.rs
 gui/src/bridge.rs
+gui/src/bundle.rs
+gui/src/bundle_app.rs
+gui/src/bundle_tests.rs
 gui/src/columns.rs
 gui/src/copies.rs
 gui/src/cover_cache.rs
@@ -499,6 +503,7 @@ native/banked_emitter.inc
 native/banked_reference_state.inc
 native/banked_runtime.inc
 native/banked_vectors.c
+native/bundle/bundle_launcher.c
 native/c64_machine/CMakeLists.txt
 native/c64_machine/c64_player.c
 native/c64_machine/c64_session.cpp
@@ -699,9 +704,11 @@ native/hostkit/adapters/rrhk_start_hint.inc
 native/hostkit/adapters/rrhk_x68k.inc
 native/hostkit/adapters/rrhk_zxs.inc
 native/hostkit/hostkit.h
+native/hostkit/hostkit_home.h
 native/hostkit/hostkit_internal.h
 native/hostkit/hostkit_session.h
 native/hostkit/shell/rrhk_audio.c
+native/hostkit/shell/rrhk_bundle.inc
 native/hostkit/shell/rrhk_chat.inc
 native/hostkit/shell/rrhk_crt_hyllian.inc
 native/hostkit/shell/rrhk_crt_shader.inc
@@ -1443,6 +1450,9 @@ retrorecomp/board_places.py
 retrorecomp/box_art_cache.py
 retrorecomp/branding.py
 retrorecomp/build_cleanup.py
+retrorecomp/bundle.py
+retrorecomp/bundle_files.py
+retrorecomp/bundle_format.py
 retrorecomp/c64_build.py
 retrorecomp/c64_conversion.py
 retrorecomp/c64_core.py
@@ -1995,6 +2005,7 @@ retrorecomp/tls_roots.py
 retrorecomp/toolchain.py
 retrorecomp/transfers.py
 retrorecomp/ui_bridge.py
+retrorecomp/ui_bridge_bundles.py
 retrorecomp/ui_bridge_copies.py
 retrorecomp/ui_bridge_earlier.py
 retrorecomp/ui_bridge_extras.py
@@ -2133,6 +2144,7 @@ tests/test_batch_start_fast.py
 tests/test_big_library.py
 tests/test_bios_tree.py
 tests/test_board_places.py
+tests/test_bridge_bundles.py
 tests/test_bridge_games.py
 tests/test_bridge_line.py
 tests/test_bridge_multiplayer.py
@@ -2147,6 +2159,7 @@ tests/test_build_cleanup.py
 tests/test_build_config.py
 tests/test_build_tools_offer.py
 tests/test_bulk_detection.py
+tests/test_bundle.py
 tests/test_c64_core_stage.py
 tests/test_c64_cpu_forms.py
 tests/test_c64_disk.py
@@ -2311,6 +2324,7 @@ tests/test_held_saves.py
 tests/test_hostkit.py
 tests/test_hostkit_ab.py
 tests/test_hostkit_adapters.py
+tests/test_hostkit_bundle.py
 tests/test_hostkit_capabilities.py
 tests/test_hostkit_f1.py
 tests/test_hostkit_fast.py
@@ -2728,6 +2742,7 @@ tools/build_sys32_catalogue.py
 tools/build_window_notices.py
 tools/build_xboard_catalogue.py
 tools/build_yboard_catalogue.py
+tools/bundle_selftest.py
 tools/c64_core/CMakeLists.txt
 tools/c64_core/build.py
 tools/c64_core/bus_test.py
@@ -2848,6 +2863,8 @@ tools/gx400_chips_selftest.py
 tools/host_selftest.py
 tools/hostkit_ab.py
 tools/hostkit_ab/hooks.c
+tools/hostkit_bundle/checks.c
+tools/hostkit_bundle_selftest.py
 tools/hostkit_capabilities/checks.c
 tools/hostkit_capabilities_selftest.py
 tools/hostkit_f1/page.c

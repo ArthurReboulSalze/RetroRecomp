@@ -541,6 +541,7 @@ static bool open_run(const RrhkMachine *m, const char *title, int scale) {
     const bool pads = pads_ready();
     rrhk_open_pads();
     if (!r->test_frames) SDL_ShowWindow(r->win);      /* does nothing to a window already shown */
+    if (!r->test_frames) rrhk_bundle_raise(r->win);   /* a bundle's game switched to: its window to the front, once (D70) */
     r->frequency = SDL_GetPerformanceFrequency();
     r->next = SDL_GetPerformanceCounter();
     r->test_started = r->next;
@@ -580,6 +581,7 @@ static bool open_run(const RrhkMachine *m, const char *title, int scale) {
     /* Multiplayer: only when the converter started this game in a session (hostkit_session.h); alone, nothing happens. */
     if (!pads || !rrhk_session_open(r)) { close_run(r); return false; }
     resume_open(r);           /* after the session: never in a match */
+    rrhk_bundle_open_start(); /* a bundle's start: the screen of covers, on the last game played (D70) */
     return true;
 }
 
@@ -643,6 +645,8 @@ void rrhk_toggle_turn_badge(void) {
         snprintf(rrhk.status, sizeof(rrhk.status), "%s", rrhk_tr("Config unavailable", "Config inaccessible"));
 }
 bool rrhk_start_help(void) { return start_help; }
+/* D70: a bundle's screen of covers at the start is a menu, which ends the opening plates: the game the player then plays shows them. */
+void rrhk_start_plates_again(void) { if (!run.test_frames && start_help) start_until = SDL_GetTicks64() + 4500; }
 void rrhk_toggle_start_help(void) {
     start_help = !start_help;
     if (!rrhk_write_ready() || !rr_ini_set(L"Interface", L"start_help", start_help ? L"1" : L"0", rrhk.ini_file))
@@ -732,7 +736,7 @@ static bool begin_frame(RrhkRun *r) {
         if (r->test_frames) r->running = false; else rrhk_quit_ask();
     } else if (!quit_held) {
         quit_asked = false;
-        if (restart || rrhk_hub_take_restart()) {
+        if ((restart || rrhk_hub_take_restart()) && !rrhk_bundle_start_open()) {     /* D70: not under a bundle's start screen */
             /* In multiplayer the host's restart goes to everyone at the same frame (a guest is told only the host can). The
              * F2 Restart tile (1.9.0) comes this way too. */
             if (!rrhk_session_on) { m->reset(); rrhk_audio_pause_output(r); rrhk.menu = 0; rewind_forget(); }
@@ -1079,6 +1083,7 @@ static void close_run(RrhkRun *r) {
     shot_close();
     pack_wait();                     /* F8's packing behind the game, whole before the game ends */
     saves_close();
+    rrhk_bundle_close();             /* D70: the covers' textures; a game left for another hands the foreground on */
     rrhk_audio_close(r);
     rrhk_rumble_stop();
     rrhk_close_pads();

@@ -1097,6 +1097,7 @@ pub enum Overlay {
     Picker(Picker),
     Sheet(crate::sheet::Sheet),
     Prompt(crate::prompt::Prompt),
+    Bundle(Box<crate::bundle::Card>),
 }
 
 #[cfg(test)]

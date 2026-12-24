@@ -14,6 +14,7 @@ import re
 import time
 from threading import Event, Lock
 
+from .bundle_format import is_bundle
 from .paths import data_directory, games_root, preferred_games_root, feedback_search_paths
 from .systems import available_profiles, get_profile
 PROFILES = available_profiles()
@@ -1235,6 +1236,8 @@ class Scan:
                     self.orphans.setdefault((os.path.normcase(str(folder)), game.identity), []).append(report)
                     self.strays.setdefault(game.identity, game)
                 continue
+            if is_bundle(Path(game.executable)):       # a stale report naming a bundle's file never makes it that game (S4)
+                continue
             reports[name] = [info.st_size, info.st_mtime_ns, game.key]
             claims.setdefault(game.key, []).append(game)
         for games in claims.values():
@@ -1331,6 +1334,8 @@ class Scan:
                 break
             path = folder / name
             if os.path.normcase(str(path)) in self.found or linked(path) or path.suffix.lower() in NOT_GAMES:
+                continue
+            if is_bundle(path):                         # a bundle (docs/BUNDLES.md): known, never « unidentified »
                 continue
             try:
                 if not self.recover(path, memo, console):

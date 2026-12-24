@@ -19,7 +19,7 @@ class PadKeysTests(unittest.TestCase):
             self.skipTest(reason)
         code, output, seconds = selftest.run_checks(ROOT / '.build/hostkit-padkeys-selftest')
         self.assertEqual(code, 0, output)
-        self.assertEqual(output.count('PASS'), 4 + len(selftest.adapters()), output)
+        self.assertEqual(output.count('PASS'), 4 + 2 * len(selftest.adapters()), output)     # the keys, then player.cfg
         self.assertLess(seconds, selftest.HANG_SECONDS, output)     # a hang, not a speed (a busy PC)
 
 

@@ -1,4 +1,4 @@
-"""The command line for people and agents (docs/COMMAND_LINE.md): `games`, `play`, `covers`, `sync`, `profile` and `doctor`, the
+"""The command line for people and agents (docs/COMMAND_LINE.md): `games`, `play`, `bundle`, `covers`, `sync`, `profile` and `doctor`, the
 versioned `--json` envelope, the exit codes and the redaction of the diagnostic bundle. No ROM, no conversion, no network, no
 window: a fake collection in a scratch folder, `Popen`, the box-art search, the cover apply and the base sync replaced."""
 import contextlib
@@ -204,6 +204,44 @@ class MeasuredGames(unittest.TestCase):
     def test_a_failure_stays_one(self):
         for command in ('convert', 'batch'):
             self.assertEqual(self.ran(command, 'error')[0], cli.CONVERSION_FAILED, command)
+
+
+class Bundle(Fixture):
+    """`bundle`: the games of the collection by title, the assembly (bundle.assemble, replaced here) and what is said."""
+    def made(self, *titles, assemble):
+        args = Mock(json=True, command='bundle', games=list(titles), system_one=None)
+        args.name = 'Box'
+        with patch('retrorecomp.cli_commands.load_inventory', return_value=(self.inventory, {})), \
+                contextlib.redirect_stdout(io.StringIO()) as out:
+            code = cli_commands.cmd_bundle(args, assemble=assemble)
+        return code, json.loads(out.getvalue())
+
+    def test_the_games_go_by_title_and_the_left_out_are_said_in_words(self):
+        from retrorecomp import bundle
+        seen = {}
+
+        def assemble(name, executables, *, reports, titles, emit):
+            seen.update(name=name, executables=executables, titles=titles)
+            return bundle.Assembly(Path(executables[0]).parent / 'Box.exe', Path('folder'), {'system': 'sms'}, titles[:1],
+                                   [(titles[1], 'c.exe', 'bundle_refused_old')], ['icon: kept'])
+        code, answer = self.made('Alex Kidd', 'Alex Kidd in Shinobi World', assemble=assemble)
+        self.assertEqual(code, cli.OK)
+        self.assertEqual(seen['name'], 'Box')
+        self.assertEqual(seen['executables'], [Path(self.games[t].executable) for t in ('Alex Kidd', 'Alex Kidd in Shinobi World')])
+        result = answer['result']
+        self.assertEqual(result['games'], ['Alex Kidd'])
+        self.assertEqual(result['refused'][0]['reason'], 'bundle_refused_old')
+        self.assertEqual(result['refused'][0]['words'], 'converted before bundles, convert it again')
+        self.assertEqual(result['warnings'], ['icon: kept'])
+
+    def test_a_refused_bundle_has_the_refused_code_and_its_reason(self):
+        from retrorecomp import bundle
+
+        def assemble(*args, **kwargs):
+            raise bundle.BundleRefused('bundle_too_few', 'x')
+        code, answer = self.made('Alex Kidd', 'Tetris', assemble=assemble)
+        self.assertEqual(code, cli.REFUSED)
+        self.assertEqual(answer['result']['reason'], 'bundle_too_few')
 
 
 class Play(Fixture):

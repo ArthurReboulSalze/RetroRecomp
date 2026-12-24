@@ -42,7 +42,7 @@ pub fn place(pane: Pane, s: Scale, area: Rect) -> (i32, Rect, Rect, i32) {
 pub fn selected(ui: &Ui) -> Option<&Game> {
     let games = &ui.games;
     let key = games.card.key.as_ref().filter(|key| games.selected.contains(*key))?;
-    games.game(key)
+    games.game(key).filter(|game| !game.is_bundle())
 }
 
 /// The same, when the multiplayer plays it on this PC.
