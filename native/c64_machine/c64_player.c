@@ -13,6 +13,7 @@
 #include "c64_session.h"
 #include "platform_io.h"
 #include "save_read.h"
+#include "hostkit/hostkit_home.h"
 #ifdef _WIN32
 #include <windows.h>
 #endif
@@ -165,13 +166,14 @@ static RrSaveHold writes_hold;                   /* the file of the game's write
 static void writes_tick(bool now);
 #include "hostkit/adapters/rrhk_c64.inc"
 
-/* Makes every folder of `path` (UTF-8). */
-static bool make_dirs(const char *path) {
+/* Makes the folders of `path` (UTF-8) below its first `start` bytes, the base folder, which exists: never a drive, a share's \\server or a
+ * folder above the base (on a network path those are refused, not « already there »). */
+static bool make_dirs(const char *path, size_t start) {
    char part[PATH_CAP];
    wchar_t wide[PATH_CAP];
    size_t n, len = strlen(path);
-   if (len >= PATH_CAP) return false;
-   for (n = 1; n <= len; n++) {
+   if (len >= PATH_CAP || start > len) return false;
+   for (n = start ? start + 1 : 1; n <= len; n++) {
       if (n < len && path[n] != '/' && path[n] != '\\') continue;
       memcpy(part, path, n); part[n] = 0;
       if (n == 2 && part[1] == ':') continue;
@@ -423,7 +425,8 @@ int main(int argc, char **argv) {
    RrC64Game game;
    bool headless = false, started = false, power_on_asked = false, native_cpu = true, native_drive = true;
    const char *shapes_path = NULL;
-   char error[256], *base;
+   char error[256];
+   static char base[PATH_CAP];
    int i, result;
    memset(&game, 0, sizeof game);
    memset(&run, 0, sizeof run);
@@ -488,8 +491,9 @@ int main(int argc, char **argv) {
    if (headless && !frame_limit) { fail("Headless mode requires a bounded --frames"); return 1; }
    if (run.shot_every && !run.shots) { fail("--shot-every needs --shots"); return 1; }
    if (SDL_Init(SDL_INIT_TIMER) != 0) { fprintf(stderr, "%s\n", SDL_GetError()); return 1; }
-   base = SDL_GetBasePath();
-   if (!base || strlen(base) >= PATH_CAP - 200) { fail("Executable directory unavailable"); return 1; }
+   /* The game's folder is beside the executable, or in the bundle's folder that started it (RETRO_RECOMP_HOME, hostkit/hostkit_home.h):
+    * the same game keeps one set of files alone and in a bundle. Spelled as SDL_GetBasePath spells it (a separator at the end). */
+   if (!rr_home_base_utf8(base, sizeof base) || strlen(base) >= PATH_CAP - 200) { fail("Executable directory unavailable"); return 1; }
 #ifdef RR_C64_LINKED
    if (!embedded(&game, disks)) { fail("The embedded game is unreadable"); return 1; }
    snprintf(game_dir, sizeof game_dir, "%sdatas/games/c64-%s", base, RR_C64_SOURCE_IDENTITY);
@@ -509,8 +513,7 @@ int main(int argc, char **argv) {
    game.disk_count = disk_count;
    snprintf(game_dir, sizeof game_dir, "%sdatas/games/c64-development", base);
 #endif
-   SDL_free(base);
-   if (!headless && !make_dirs(game_dir)) { fail("Cannot prepare the game's data folder"); return 1; }
+   if (!headless && !make_dirs(game_dir, strlen(base))) { fail("Cannot prepare the game's data folder"); return 1; }
    if (slot) snprintf(state_slot, sizeof state_slot, "%s", slot);
    else snprintf(state_slot, sizeof state_slot, "%s/quick.rrstate", game_dir);
    if (headless && (run.save_at || run.load_start) && !slot) { fail("States need --state-slot"); return 1; }

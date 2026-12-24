@@ -3,7 +3,7 @@
 A bundle (« Coffret ») is one executable that holds several games of one small machine, already converted and checked, with a
 small launcher in front of them ([BUNDLES.md](BUNDLES.md)). It opens on a screen of the games' covers, the last game played
 selected: Enter plays it, or another one. The same screen, from the F2 menu's « Switch game » tile, ends the running game and starts
-another one of the bundle; the new game's window comes to the front (on Linux, a desktop may still keep it behind). The SG-1000 and the ColecoVision come first. Making one is a command for
+another one of the bundle; the new game's window comes to the front (on Linux, a desktop may still keep it behind). The SG-1000, the ColecoVision and the Commodore 64 come first. Making one is a command for
 now: `retro-recomp bundle NAME GAME GAME ...` ([COMMAND_LINE.md](COMMAND_LINE.md#bundle)).
 
 - **No game is converted again to make a bundle.** Each game goes in as the very file its conversion published and checked, byte
@@ -18,8 +18,9 @@ now: `retro-recomp bundle NAME GAME GAME ...` ([COMMAND_LINE.md](COMMAND_LINE.md
 
 **What moves:** the **host stamps** of every machine: the kit's screen of covers and its « Switch game » tile, the window brought to
 the front after a switch, their words in the five game languages, and where a game keeps its files (`native/hostkit/hostkit_home.h`,
-read by the kit's settings and options). The **game stamps** of the SG-1000 and the
-ColecoVision: their players take that folder too, and their profile says their games may go into a bundle. All of them already
+read by the kit's settings and options). The **game stamps** of the SG-1000, the ColecoVision and the Commodore 64: their players
+take that folder too (the Commodore 64's now makes its folders only below it, so a game on a network share starts), and their
+profile says their games may go into a bundle. All of them already
 move in this release: no game is converted again for this alone. Without a bundle nothing of it shows: the screen and the tile
 appear only on a game a bundle started, never in a multiplayer match.
 

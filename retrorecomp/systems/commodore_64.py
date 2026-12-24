@@ -55,6 +55,10 @@ class Commodore64Profile(SystemProfile):
     simulation_sources = (SimulationSource('payload/c64_payload.h', drop=('RR_C64_GAME_TITLE',)),)
     stamp_groups = ('hostkit_computer', 'held_saves', 'conversion_gates')
     host_adapter = 'adapters/rrhk_c64.inc'
+    # Its game keeps its quick state, save slots, disk writes, player.cfg, pad keys, joystick port, settings and profiles where
+    # RETRO_RECOMP_HOME says (its player's base folder and the kit, native/hostkit/hostkit_home.h): it can be stored in a bundle
+    # (docs/BUNDLES.md) and keeps the same files there as alone.
+    bundle_home = True
     # Multiplayer (docs/NEW_MACHINE.md step 3): two seats, the two control ports (player 1 in port 2, as in a game played alone), the host typing for everyone; the
     # rollback tier: the state carries the inserted disk as a delta against the image it started from (about 290 KB, a save or a load well under a millisecond
     # on a development PC), the disks the host's game wrote travel to the guests. Two PCs on a network are not proved yet (docs/MULTIPLAYER.md).

@@ -934,6 +934,17 @@
    ],
    "why": "Bundles: the SG-1000's and the ColecoVision's players take the folder a bundle names for their data (prepare_data_folder through native/hostkit/hostkit_home.h), and their profiles say bundle_home.",
    "change": "docs/UPGRADES.md#bundles-several-games-of-a-small-machine-in-one-executable-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "c64"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "Bundles: the Commodore 64's player takes the folder a bundle names for its data (c64_player.c's base through native/hostkit/hostkit_home.h; folders are made only below that base, so a network path works), and its profile says bundle_home.",
+   "change": "docs/UPGRADES.md#bundles-several-games-of-a-small-machine-in-one-executable-1157"
   }
  ]
 }

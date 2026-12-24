@@ -6,7 +6,7 @@ game » tile of the F2 menu, ends the running game and starts another one of the
 The plan and the decisions are Arthur's (6 December 2026, way C of the plan U16; resumed 24 December 2026 for the very small
 machines).
 
-Status: in development, in no release yet. SG-1000 and ColecoVision first; the Commodore 64 and the ZX Spectrum next. A machine
+Status: in development, in no release yet. SG-1000, ColecoVision and Commodore 64 first; the ZX Spectrum next. A machine
 joins once every file its games keep per game was checked (`bundle_home`, below). Making a bundle is a command of the command line
 for now; the window's entry and the bundle's row in Compiled Games come later.
 
@@ -135,7 +135,7 @@ is `native/hostkit/hostkit_home.h` (`rr_home_directory`, `rr_home_base_utf8`): t
 it, and so do the players of the machines that joined. The variable is ignored unless it names an existing folder by an absolute
 path, and always in a hidden-window test run (a conversion's runs never read a player's datas). The batch then records
 `bundle_home` in each report; a game converted before that is refused until it is converted again. Not yet through the helper:
-`native/runtime_feedback.c` (the SG-1000 and the ColecoVision never record) and the files of `platform_io.h`
+`native/runtime_feedback.c` (the SG-1000, the ColecoVision and the Commodore 64 never record) and the files of `platform_io.h`
 (`rr_game_data_file`): a machine that uses them changes them when it joins. A machine that records fallback hints (F12) would
 write them under the stored copy's own folder, `datas/bundles/<folder>/datas/fallbacks`, where the converter does not look yet: none
 of the machines that joined records them.
