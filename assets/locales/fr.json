@@ -865,5 +865,8 @@
   },
   "runtime:n64": {
     "Save file in use elsewhere: nothing is saved": "Sauvegarde occupée : rien ne sera enregistré"
+  },
+  "runtime:gba": {
+    "Save file in use elsewhere: nothing is saved": "Sauvegarde occupée : rien ne sera enregistré"
   }
 }

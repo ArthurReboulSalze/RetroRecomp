@@ -48,12 +48,13 @@ class PlayerProjectTests(unittest.TestCase):
 
     def test_the_player_sets_aside_a_save_larger_than_its_chip(self):
         source = (ROOT / 'native' / 'gba_machine.cpp').read_text(encoding='utf-8')
-        self.assertIn('set_aside_unusable_save();', source)
-        self.assertIn('std::wstring(g_save_path) + L".damaged"', source)
+        # tests/test_gba_held_save.py runs it: larger than the chip, kept aside; held by another program, left alone.
+        self.assertIn('rr_save_take(&g_save_hold, g_save_path, RR_GBA_SAVE_LIMIT, keep_link_image)', source)
 
     def test_the_project_holds_the_kit_the_machine_and_the_resources(self):
         player = self.prepare()
-        for name in ('hostkit/shell/rrhk_main.c', 'hostkit/adapters/rrhk_gba.c', 'gba_machine.cpp', 'gba_machine.h',
+        for name in ('hostkit/shell/rrhk_main.c', 'hostkit/adapters/rrhk_gba.c', 'hostkit/adapters/rrhk_save_held.inc', 'hostkit/words/gba.inc',
+                     'save_read.h', 'save_set_aside.h', 'save_set_aside.c', 'gba_machine.cpp', 'gba_machine.h',
                      'retro_menu.c', 'platform_io.c', 'runtime_feedback.c', 'gba_game.h', 'content.rc', 'CMakeLists.txt',
                      'notices.txt', 'export-identity.bin', 'game_resources.rc'):
             self.assertTrue((player / name).is_file(), name)

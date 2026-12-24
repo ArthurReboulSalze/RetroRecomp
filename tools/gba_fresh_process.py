@@ -18,7 +18,7 @@ place). Two checks, each of them with two or three separate processes:
           a route reaches (gate G9). It says nothing about what the picture shows: read it.
   damaged-saves  the save file process A wrote is damaged in five ways (emptied, cut in half, grown by 64 bytes, noise of the same size, one byte inverted)
           and a fresh process starts the game with each: every one must end at the frame limit with code 0 (never a crash, never a game that does not open);
-          a file larger than the chip, which the engine refuses, must be set aside whole (`<file>.damaged`) and the game must start as if there was no save.
+          a file larger than the chip, which the engine refuses, must be set aside whole (`<file>.unusable-1`) and the game must start as if there was no save.
   save    process A plays a key script that makes the game write its cartridge save and ends; the save file is on disk, of the
           size the game keeps, and not one single byte value. Process B, fresh, starts with that file and plays a second script
           (to the file-select screen, say); a control process with no file plays the same second script. B's last picture must
@@ -530,14 +530,14 @@ def run_damaged_save_check(exe: Path, work: Path, keys_a: Path, frames_a: int, k
     path.write_bytes(good)
     variants: dict[str, tuple[RunResult, bool]] = {}
     for name, data in damaged_saves(good).items():
-        for leftover in path.parent.glob('*.damaged'):
+        for leftover in path.parent.glob('*.unusable-*'):
             leftover.unlink()
         path.write_bytes(data)
         label = 'D-' + re.sub(r'[^a-z0-9]+', '-', name)
         run = run_player(game, folder, label, frames_b, keys_b, '', timeout)
-        variants[name] = (run, any(path.parent.glob('*.damaged')))
+        variants[name] = (run, any(path.parent.glob('*.unusable-*')))
         path.write_bytes(good)
-    for leftover in path.parent.glob('*.damaged'):
+    for leftover in path.parent.glob('*.unusable-*'):
         leftover.unlink()
     path.unlink()
     control = run_player(game, folder, 'control', frames_b, keys_b, '', timeout)

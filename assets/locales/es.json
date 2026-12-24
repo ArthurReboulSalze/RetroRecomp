@@ -2781,5 +2781,8 @@
   },
   "runtime:n64": {
     "Save file in use elsewhere: nothing is saved": "Partida en uso en otro programa: no se guarda"
+  },
+  "runtime:gba": {
+    "Save file in use elsewhere: nothing is saved": "Partida en uso en otro programa: no se guarda"
   }
 }

@@ -29,6 +29,10 @@
 #include "hostkit/hostkit.h"
 #include "hostkit/hostkit_session.h"
 #include "platform_io.h"
+extern "C" {
+#include "save_set_aside.h"
+}
+#include "save_read.h"
 #include "rr_driver.h"
 #include "runtime.h"
 #include "state_envelope.h"
@@ -60,6 +64,7 @@ uint32_t g_sum_count = 0;
 uint64_t g_since_flush = 0;
 wchar_t g_save_path[2048];
 bool g_save_writes = true;           // off for a guest in a session: its cartridge save is never written
+RrSaveHold g_save_hold = {false, 0};  // the save file is another program's: left alone for the whole run, whatever side_effects says (save_read.h)
 // A multiplayer session (hostkit_session.h), below: the session flag, the digest test switch, the clock the engine started on and the running hash of the mixed samples.
 bool g_session = false;
 uint64_t g_clock_at_start = 0;      // the session's clock the engine was started with (it reads its guest epoch once, at its start)
@@ -317,22 +322,34 @@ bool write_atomically(const wchar_t* path, const std::vector<uint8_t>& bytes) {
     return false;
 }
 
-// A save file larger than the chip of this cartridge would stop the engine at its start (it refuses the file and the game never opens): it is set aside whole,
-// as the other machines do with a file they cannot use, and the game starts without a save. A shorter file is read as far as it goes.
-void set_aside_unusable_save() {
-    if (RR_GBA_SAVE_LIMIT <= 0 || !g_save_path[0]) return;
-    FILE* file = rr_fopen(g_save_path, L"rb");
-    if (!file) return;
-    fseek(file, 0, SEEK_END);
-    const long size = ftell(file);
-    fclose(file);
-    if (size <= RR_GBA_SAVE_LIMIT) return;
-    const std::wstring aside = std::wstring(g_save_path) + L".damaged";
-    if (rr_replace(g_save_path, aside.c_str())) fprintf(stderr, "[host] a cartridge save larger than the chip (%ld bytes) was set aside\n", size);
+// The save file before the engine opens it. One that another program holds is tried for two seconds, then left alone for the whole run; the engine, which would not start on it,
+// is given a path where there is none (main). One larger than the chip, which would stop the engine too, is set aside whole. A shorter one is read as far as it goes.
+int keep_link_image(const uint8_t* data, size_t size) {
+    g_link_image.assign(data, data + size);
+    return 0;
+}
+
+void take_save() {
+    g_link_image.clear();
+    if (RR_GBA_SAVE_LIMIT > 0 && g_save_path[0]) rr_save_take(&g_save_hold, g_save_path, RR_GBA_SAVE_LIMIT, keep_link_image);
+}
+
+std::vector<uint8_t> chip_image();   // defined with the state helpers below
+
+// In a run that may not write its save: the player is told of each save that is not kept, once the chip has stopped changing (a game writes one over many frames).
+void tell_unkept_save() {
+    static std::vector<uint8_t> seen, told;
+    std::vector<uint8_t> now = chip_image();
+    if (now == seen && now != told) {
+        told = now;
+        ++g_save_hold.refused;
+    }
+    seen = std::move(now);
 }
 
 void flush_battery() {
     if (g_link || !g_save_writes || !g_api->save_dirty()) return;     // the link writes its save only at a clean end (rrgba_session_save_commit); a guest's cartridge save is never written (side_effects)
+    if (g_save_hold.held) return tell_unkept_save();
     make_parent_folders(g_save_path);
     if (!g_api->flush_save()) fprintf(stderr, "[host] the cartridge save could not be written\n");
 }
@@ -344,7 +361,7 @@ int driver(const gbarecomp::RrDriverApi& api) {
     int scale = 3;
     if (const char* env = getenv("RETRORECOMP_SCALE")) scale = std::max(1, atoi(env));
     const int status = rrhk_main(rrhk_adapter(), RR_GBA_TITLE, scale);
-    if (g_save_writes) flush_battery();
+    if (g_save_writes && !g_save_hold.held) flush_battery();
     else discard_unwritten_save();
     dump_picture();
     if (g_rows) {
@@ -418,6 +435,34 @@ bool find_section(const std::vector<uint8_t>& blob, uint32_t tag, size_t* offset
         at += size;
     }
     return false;
+}
+
+// What the cartridge's chip holds, out of the engine's state (gba_save.cpp, serialize): the same bytes for the same save, whatever the game last asked of the chip. Empty: a blank
+// chip (every byte 0xFF), or a section that is not read here.
+std::vector<uint8_t> chip_image() {
+    std::vector<uint8_t> blob;
+    std::string error;
+    size_t at = 0, length = 0;
+    if (!g_api || !g_api->save_state(blob, error) || !find_section(blob, kSaveTag, &at, &length)) return {};
+    constexpr size_t kEeprom = 18, kEepromBytes = 8192;                        // after the two flags, the size, the address bits and the block mask
+    const size_t end = at + length, commands = at + kEeprom + kEepromBytes;
+    if (length < kEeprom + kEepromBytes + 4) return {};
+    size_t from = at + kEeprom, bytes = blob[at] ? kEepromBytes : 0;
+    if (!bytes) {                                                              // Flash, then SRAM: each its size on four bytes, then its bytes
+        const size_t flash = commands + 4 + le32(&blob[commands]) + 9 + 18;    // after the commands, the read cursor and the Flash chip's own fields
+        if (flash + 4 > end) return {};
+        from = flash + 4;
+        bytes = le32(&blob[flash]);
+        if (!bytes) {
+            const size_t sram = from + 9;
+            if (sram + 4 > end) return {};
+            from = sram + 4;
+            bytes = le32(&blob[sram]);
+        }
+    }
+    if (from > end || bytes > end - from) return {};
+    const std::vector<uint8_t> chip(blob.begin() + from, blob.begin() + from + bytes);
+    return std::all_of(chip.begin(), chip.end(), [](uint8_t byte) { return byte == 0xFF; }) ? std::vector<uint8_t>() : chip;
 }
 
 // The engine writes its cartridge save itself when run_game() returns, whatever the player decided. A seat that must not write one (a guest, or a host whose match did not end
@@ -507,16 +552,6 @@ bool link_load_chip(gba::GbaSave& save, const std::vector<uint8_t>& bytes) {
     return ok;
 }
 
-std::vector<uint8_t> read_save_file(const wchar_t* path) {
-    std::vector<uint8_t> bytes;
-    if (FILE* file = path && path[0] ? rr_fopen(path, L"rb") : nullptr) {
-        uint8_t chunk[65536];
-        for (size_t got; (got = fread(chunk, 1, sizeof chunk, file)) > 0;) bytes.insert(bytes.end(), chunk, chunk + got);
-        fclose(file);
-    }
-    return bytes;
-}
-
 // The session's clock: a session's (the same on every seat), else a scripted run's fixed time, else the host's own.
 int64_t link_clock() {
     if (g_clock_at_start) return static_cast<int64_t>(g_clock_at_start);
@@ -524,7 +559,7 @@ int64_t link_clock() {
     return static_cast<int64_t>(time(nullptr));
 }
 
-// The consoles, from power-on, on the image `g_link_image` (the host's chip; empty: a blank chip). The first time, the player's own file is the image.
+// The consoles, from power-on, on the image `g_link_image` (the host's chip; empty: a blank chip). The first time, the player's own file is the image (take_save).
 bool link_build() {
     using namespace gbarecomp;
     const GbaNetplayBoot& boot = *g_link_boot;
@@ -621,7 +656,6 @@ int link_run(const gbarecomp::GbaNetplayLaunch&, const gbarecomp::GbaNetplayBoot
     g_link_boot = &boot;
     if (const char* slices = getenv("RETRORECOMP_GBA_LINK_SLICES")) g_link_slices = atoi(slices) != 0;
     if (const char* raster = getenv("RETRORECOMP_GBA_LINK_RASTER")) g_link_raster = atoi(raster) != 0;
-    g_link_image = read_save_file(g_save_path);
     if (const char* seat = getenv("RETRORECOMP_GBA_LINK_SEAT")) g_link_local = std::min<unsigned>(g_link_seats - 1, static_cast<unsigned>(std::max(0, atoi(seat))));
     int status = 1;
     if (link_build()) {
@@ -649,6 +683,7 @@ extern "C" {
 
 static void run_selftest(void);
 static void run_state_switch(void);
+static size_t match_save_image(void* out, size_t capacity);
 
 bool rrgba_frame(uint16_t pressed) { return rrgba_frame_pads(pressed, 0); }
 
@@ -660,10 +695,10 @@ bool rrgba_frame_pads(uint16_t pressed, uint16_t other) {
     }
     if (g_frame_index == 0) {                                 // test switch: write the session's save image (what the host hands to the guests) to a file
         const char* image = getenv("RETRORECOMP_GBA_SAVE_IMAGE");
-        const size_t size = image ? rrgba_session_save(nullptr, 0) : 0;
+        const size_t size = image ? match_save_image(nullptr, 0) : 0;
         if (size) {
             std::vector<uint8_t> bytes(size);
-            rrgba_session_save(bytes.data(), size);
+            match_save_image(bytes.data(), size);
             if (FILE* out = fopen(image, "wb")) {
                 fwrite(bytes.data(), 1, size, out);
                 fclose(out);
@@ -774,7 +809,7 @@ void rrgba_side_effects(bool allowed) { g_save_writes = allowed; }
 // The cartridge save in a session (session ABI 8): the host's image travels to every seat. The image is the "SAV0" section of the engine's state container: the chip's memory
 // (SRAM, Flash or EEPROM, whichever the game has) as the machine reads it from power-on, the same fields on every PC. It is read before the first frame (the engine has loaded the
 // save file by then) and a guest puts it back in the same section, in memory only: the file is never touched (side_effects(false)).
-size_t rrgba_session_save(void* out, size_t capacity) {
+static size_t match_save_image(void* out, size_t capacity) {
     if (g_link) {                                              // the link: the chip's bytes of the first console (the host's seat)
         const std::vector<uint8_t> chip = link_chip_bytes(g_link->machine(0).bus.save());
         if (chip.empty() || chip.size() > RRHK_SESSION_MAX_SAVE) return 0;
@@ -799,17 +834,30 @@ size_t rrgba_session_save(void* out, size_t capacity) {
     return length;
 }
 
+// Outside a match it is the chip's bytes alone, which « Resume last session » compares between two starts: the section also holds where the game was in its last access to the chip.
+size_t rrgba_session_save(void* out, size_t capacity) {
+    if (g_link || g_session) return match_save_image(out, capacity);
+    const std::vector<uint8_t> chip = chip_image();
+    if (out && capacity >= chip.size()) std::copy(chip.begin(), chip.end(), static_cast<uint8_t*>(out));
+    return !out || capacity >= chip.size() ? chip.size() : 0;
+}
+
 // The host, when a match ends cleanly: the save as it is now in memory goes to this PC's own save file, atomically (the engine writes a temporary file and renames it), the previous
-// file kept beside it as ".bak" (itself written atomically). Nothing was written during the match (side_effects(false) on every seat). Nothing changed in memory: nothing to write.
+// file kept beside it as ".bak" (itself written atomically). One that another program holds, now or when this run started, is not replaced. Nothing was written during the match (side_effects(false) on every seat). Nothing changed in memory: nothing to write.
 bool rrgba_session_save_commit(void) {
-    if (!(g_api || g_link) || !g_save_path[0]) return false;
+    if (!(g_api || g_link) || !g_save_path[0] || g_save_hold.held) return false;
     if (g_link ? !(g_link->machine(0).bus.save().dirty() || g_link_unwritten) : !g_api->save_dirty()) return true;
-    FILE* file = rr_fopen(g_save_path, L"rb");
-    if (file) {
-        std::vector<uint8_t> previous;
-        uint8_t buffer[65536];
-        for (size_t got; (got = fread(buffer, 1, sizeof buffer, file)) > 0;) previous.insert(previous.end(), buffer, buffer + got);
-        fclose(file);
+    uint8_t* data = nullptr;
+    size_t size = 0;
+    unsigned tries = RR_SAVE_TRIES;
+    const RrSaveFound found = rr_save_read(g_save_path, SIZE_MAX, &tries, &data, &size);
+    if (found == RR_SAVE_HELD) {
+        fprintf(stderr, "[host] the cartridge save is held by another program: it is not rewritten\n");
+        return false;
+    }
+    if (found == RR_SAVE_READ) {
+        const std::vector<uint8_t> previous(data, data + size);
+        free(data);
         const std::wstring backup = std::wstring(g_save_path) + L".bak";
         if (!write_atomically(backup.c_str(), previous)) {
             fprintf(stderr, "[host] the previous cartridge save could not be kept as a backup: the save is not rewritten\n");
@@ -873,6 +921,7 @@ void rrgba_session_begin(uint64_t clock) {
 }
 uint64_t rrgba_interpreted(void) { return interpreted_any(); }
 unsigned rrgba_link_seats(void) { return g_link_seats; }
+unsigned rrgba_save_refused(void) { return g_save_hold.refused; }
 uint64_t rrgba_frames(void) { return g_link ? link_ppu()->frame_count() : g_api ? g_api->frames() : 0; }
 
 bool rrgba_state_path(wchar_t* path, size_t capacity) { return state_location(path, capacity, "states", ".rrstate"); }
@@ -1022,14 +1071,15 @@ int main(int argc, char** argv) {
     char save_utf8[4096] = "";
     if (state_location(save, 2048, "saves", ".sav") && rr_to_utf8(save, save_utf8, sizeof save_utf8))
         wcsncpy(g_save_path, save, 2047);
-    set_aside_unusable_save();
     int status = 0;
     do {
         g_restart = false;
+        if (!g_save_hold.held) take_save();
         g_audio_running = 1469598103934665603ull;
         if (g_selftest) fprintf(stderr, "[selftest] machine built, frame %llu\n", static_cast<unsigned long long>(g_frame_index));
         std::string rom_sha1 = RR_GBA_ROM_SHA1, no_window = "--no-window", quiet = "--quiet", rom_flag = "--rom-sha1",
                     save_flag = "--save", save_value = save_utf8;
+        if (g_save_hold.held) save_value += "/held";       // below a file nothing can be: a new save for the engine, which cannot write one either
         std::vector<char*> arguments = {const_cast<char*>(program.c_str()), &rom_flag[0], &rom_sha1[0], &no_window[0], &quiet[0]};
         if (save_utf8[0]) {
             arguments.push_back(&save_flag[0]);

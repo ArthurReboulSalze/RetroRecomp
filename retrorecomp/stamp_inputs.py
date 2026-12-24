@@ -1260,12 +1260,12 @@ SHARED_INPUTS = {
     # A save that another program holds, for the machines that keep what a game wrote on its disks: told apart from « no save » and never
     # written over (native/save_read.h), and the notice that says so (host role, in HOST_NATIVE above).
     # The one helper that sets an unusable save file aside: the PlayStation's memory card, the one-file saves of the
-    # Atari ST and the Commodore 64 (save_read.h names it for the others).
+    # Atari ST and the Commodore 64, the Game Boy Advance's cartridge save (save_read.h names it for the others).
     # cart_save.c moves to it in a later release, with identical results, and its machines join the owners then.
     ('shares:held_saves', 'psx'): (
         'native/save_set_aside.h',
     ),
-    ('atarist', 'c64', 'psx'): (
+    ('atarist', 'c64', 'gba', 'psx'): (
         'native/save_set_aside.c',
     ),
     'shares:held_saves': (

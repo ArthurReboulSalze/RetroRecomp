@@ -2781,5 +2781,8 @@
   },
   "runtime:n64": {
     "Save file in use elsewhere: nothing is saved": "Spielstand anderswo offen: nichts gespeichert"
+  },
+  "runtime:gba": {
+    "Save file in use elsewhere: nothing is saved": "Spielstand anderswo offen: nichts gespeichert"
   }
 }
