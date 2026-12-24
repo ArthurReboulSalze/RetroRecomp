@@ -665,7 +665,8 @@ a control that never loads differs) passes on Golden Sun, on Windows and on Debi
 
 `gba_fresh_process.py damaged-saves` damages the save file five ways (emptied, cut in half, grown by 64 bytes, noise of the same size, one byte inverted) and starts the game with each. It found a
 **bug of the player**: a save file larger than the chip made the engine stop at its start (exit code 1, "save file too large") and the game never opened. The player now sets such a file aside whole
-(`<file>.unusable-1`, `.damaged` before 1.15.7) and starts without a save, as the other machines do. On the delivered F-Zero and The Minish Cap, every form starts the game; the large one is set aside and the game starts as
+(`<file>.unusable-1`, `.damaged` before 1.15.7) and starts without a save, as the other machines do. Since 1.15.7 so is a shorter one (an EEPROM's file has 512 bytes or 8 KB, both are its own):
+the engine read what there was of it, and its next write went over the file; the player is told « Save unreadable: set aside ». What follows was seen before that rule. On the delivered F-Zero and The Minish Cap, every form starts the game; the large one is set aside and the game starts as
 with no save; an emptied file or noise gives a fresh start; a file cut in half or with one byte inverted keeps the profile (the game's own checks and the first half of the file); nothing crashes or
 blocks. Saves written by real hardware are not read.
 

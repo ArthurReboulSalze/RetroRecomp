@@ -18,7 +18,7 @@ place). Two checks, each of them with two or three separate processes:
           a route reaches (gate G9). It says nothing about what the picture shows: read it.
   damaged-saves  the save file process A wrote is damaged in five ways (emptied, cut in half, grown by 64 bytes, noise of the same size, one byte inverted)
           and a fresh process starts the game with each: every one must end at the frame limit with code 0 (never a crash, never a game that does not open);
-          a file larger than the chip, which the engine refuses, must be set aside whole (`<file>.unusable-1`) and the game must start as if there was no save.
+          a file that has not the chip's size (the first three) must be set aside whole (`<file>.unusable-1`) and the game must start as if there was no save.
   save    process A plays a key script that makes the game write its cartridge save and ends; the save file is on disk, of the
           size the game keeps, and not one single byte value. Process B, fresh, starts with that file and plays a second script
           (to the file-select screen, say); a control process with no file plays the same second script. B's last picture must
@@ -496,8 +496,8 @@ def damaged_saves(data: bytes) -> dict[str, bytes]:
 
 
 def damaged_save_verdict(control: RunResult, valid: RunResult, variants: dict[str, tuple[RunResult, bool]], frames: int) -> dict:
-    """A save file the player cannot use must not stop the game: every variant ends with code 0 at the frame limit. One that is larger than the chip (which the
-    engine refuses) must be set aside whole and the game must start as if there was no save (the picture of the control). The others are reported with the picture
+    """A save file the player cannot use must not stop the game: every variant ends with code 0 at the frame limit. One that has not the
+    chip's size must be set aside whole and the game must start as if there was no save (the picture of the control). The others are reported with the picture
     they gave (the game's own checks decide what a damaged profile is)."""
     problems: list[str] = []
     table: dict[str, dict] = {}
@@ -510,7 +510,7 @@ def damaged_save_verdict(control: RunResult, valid: RunResult, variants: dict[st
         table[name] = row
         if not started:
             problems.append(f'{name}: the game did not start (code {run.returncode}, frame {run.frames} of {frames})')
-        if name.startswith('grown') and not (set_aside and row['picture'] == 'no save'):
+        if name.startswith(('emptied', 'cut', 'grown')) and not (set_aside and row['picture'] == 'no save'):
             problems.append(f'{name}: the file must be set aside and the game must start without a save ({row})')
     return {'verdict': 'fail' if problems else 'pass', 'variants': table, 'problems': problems}
 
@@ -603,7 +603,7 @@ def build_parser() -> argparse.ArgumentParser:
     common(route)
     route.add_argument('--keys', type=Path, required=True)
     route.add_argument('--frames', type=int, required=True)
-    damaged = sub.add_parser('damaged-saves', help='a cartridge save damaged in five ways never stops the game; one the chip cannot hold is set aside')
+    damaged = sub.add_parser('damaged-saves', help='a cartridge save damaged in five ways never stops the game; one of another size than the chip is set aside')
     common(damaged)
     damaged.add_argument('--keys-a', type=Path, required=True)
     damaged.add_argument('--frames-a', type=int, required=True)

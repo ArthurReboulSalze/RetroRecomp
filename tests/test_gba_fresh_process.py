@@ -26,8 +26,8 @@ class FakeProcess:
     restores the frame count it was saved at, and whose save is written when the key script is named 'write'."""
 
     def __init__(self, restore_state=True, same_picture_without_state=False, write_save=True, old_player=False, refuse_damaged=True, create_on_missing=False,
-                 set_aside_large=True):
-        self.set_aside_large = set_aside_large
+                 set_aside=32768):
+        self.set_aside = set_aside              # the size of the chip; 0: a player of before
         self.refuse_damaged = refuse_damaged
         self.create_on_missing = create_on_missing
         self.restore_state = restore_state
@@ -48,8 +48,8 @@ class FakeProcess:
         save = re.fullmatch(r'save@(\d+)', switch)
         load = re.fullmatch(r'load@(\d+)=(\d+)', switch)
         sav_file = cwd / 'datas' / 'saves' / 'game-0123.sav'
-        if sav_file.is_file() and sav_file.stat().st_size > 32768:             # a save larger than the chip: the engine refuses it
-            if not self.set_aside_large:
+        if sav_file.is_file() and sav_file.stat().st_size != 32768 and (self.set_aside or sav_file.stat().st_size > 32768):      # not of the chip's size
+            if not self.set_aside:                                             # the engine alone refuses a larger one
                 class Refused:
                     returncode = 1
                     stdout = ''
@@ -379,18 +379,18 @@ class ChecksAgainstAFakePlayerTest(unittest.TestCase):
         with unittest.mock.patch.object(tool.subprocess, 'run', fake):
             return tool.run_damaged_save_check(self.exe, self.work, self.keys, 3000, self.show, 900, 60)
 
-    def test_damaged_saves_never_stop_the_game_and_a_save_larger_than_the_chip_is_set_aside(self):
+    def test_damaged_saves_never_stop_the_game_and_a_save_of_another_size_is_set_aside(self):
         report = self.run_damaged(FakeProcess())
         result = report['result']
         self.assertEqual(result['verdict'], 'pass', result)
         self.assertEqual(len(result['variants']), 5)
         self.assertTrue(all(row['started'] for row in result['variants'].values()))
-        self.assertEqual(result['variants']['grown by 64 bytes']['set_aside'], True)
-        self.assertEqual(result['variants']['grown by 64 bytes']['picture'], 'no save')
+        for name in ('emptied', 'cut in half', 'grown by 64 bytes'):
+            self.assertEqual((result['variants'][name]['set_aside'], result['variants'][name]['picture']), (True, 'no save'))
         self.assertEqual(result['variants']['one byte inverted']['picture'], 'the valid save')
 
     def test_a_player_that_stops_on_a_save_larger_than_its_chip_fails_the_check(self):
-        result = self.run_damaged(FakeProcess(set_aside_large=False))['result']
+        result = self.run_damaged(FakeProcess(set_aside=0))['result']
         self.assertEqual(result['verdict'], 'fail')
         self.assertFalse(result['variants']['grown by 64 bytes']['started'])
         self.assertIn('did not start', ' '.join(result['problems']))
