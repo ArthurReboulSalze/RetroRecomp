@@ -94,6 +94,21 @@ class Making(Bench):
         self.assertTrue(all((self.home / f'{name}.exe').is_file() for name in ('Alpha', 'Beta', 'Old')))
         self.assertIn('My games', '\n'.join(self.owner.lines))
 
+    def test_a_games_folder_behind_a_link_keeps_the_path_of_the_list(self):
+        link = self.root / 'Linked'
+        if os.name == 'nt':
+            import _winapi
+            _winapi.CreateJunction(str(self.home), str(link))
+            self.addCleanup(os.rmdir, link)
+        else:
+            link.symlink_to(self.home, target_is_directory=True)
+        made = self.owner.op_bundle_make('Box', [self.game('Alpha', link), self.game('Beta', link)])
+        self.assertEqual(made['key'], os.path.normcase(link / ('Box' + SUFFIX)))
+        self.assertEqual(self.owner.bundles[made['key']].titles(), ['Alpha', 'Beta'])
+        # the same folder by its two paths is one folder
+        plan = self.owner.op_bundle_plan([self.game('Gamma', link), self.game('Delta')])
+        self.assertEqual([game['refused'] for game in plan['games']], ['', ''])
+
     def test_only_a_player_who_was_told_replaces_one(self):
         key = self.make('Box')
         before = Path(key).read_bytes()

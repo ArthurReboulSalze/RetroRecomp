@@ -330,14 +330,16 @@ def plan(executables: list, reports: list | None = None, titles: list | None = N
     first readable game's; a game of another machine, of another folder or twice the same dump is refused."""
     members, system, folder, seen = [], None, None, set()
     for index, executable in enumerate(executables):
-        executable = Path(executable).resolve()
+        # Its path as the list has it, never the one behind a link, a network drive's letter or a short name: the bundle is
+        # written beside it, and the window finds its row by that path.
+        executable = Path(os.path.abspath(executable))
         report = Path(reports[index]) if reports and reports[index] else find_report(executable)
         member = check_member(Member(executable, report, (titles[index] if titles else '') or ''), system)
         if not member.refused:
             identity = member.report['rom']['sha256']
             if identity in seen:
                 member.refused = 'bundle_refused_twice'
-            elif folder is not None and os.path.normcase(str(executable.parent)) != os.path.normcase(str(folder)):
+            elif folder is not None and os.path.normcase(executable.parent.resolve()) != os.path.normcase(folder.resolve()):
                 member.refused = 'bundle_refused_folder'
             else:
                 seen.add(identity)
