@@ -323,7 +323,7 @@ static void variant(const char *name, int kind)
     if (valid) { CHECK(m_notice() == 0 && equals(memory(), stored, MEMBYTES)); CHECK(opened != 0); }
     else {
         CHECK(equals(memory(), blank, MEMBYTES));
-        CHECK(m_notice() == (SETS_ASIDE ? 1 : 0));
+        CHECK(m_notice() == (SETS_ASIDE ? 1 : RR_CART_SAVE_NOTICE_LEFT));
     }
     dump(dir, L"", name);
     memory()[2] ^= 0xff;
@@ -435,7 +435,7 @@ static void scenario_asides(void)
     for (unsigned k = 1; k <= 99; k++) { swprintf(one, 1024, L"%ls.unusable-%u", file, k); write_file(one, (const uint8_t *)"old", 3); }
     fresh(1);
     Open("open", file);
-    CHECK(m_notice() == (SETS_ASIDE ? 2 : 0));
+    CHECK(m_notice() == (SETS_ASIDE ? 2 : RR_CART_SAVE_NOTICE_LEFT));
     memory()[0] ^= 1;
     Flush("flush(100,force)", 100, 1);
     Flush("flush(20000,force)", 20000, 1);
