@@ -8,23 +8,26 @@
  *   - the F2 tiles have « Switch game » just before Restart and Quit, and it opens the screen on the running game, its cover
  *     drawn at full light;
  *   - Esc and Enter on the running game come back to the tiles and write no choice;
- *   - Left, Right, Up and Down go round; Home, End and Page Down move as written; on the third game (no cover) the label is drawn
- *     and the running game's cover, now a neighbour, is dimmed;
+ *   - Left, Right, Up and Down stop at the first and the last game; Home, End and Page Down move as written; on the third game (no
+ *     cover) the label is drawn and the running game's cover, now a neighbour, is dimmed;
+ *   - Enter acts when it is let go (the key-up of the tile's own Enter does nothing on the screen);
  *   - Enter writes the third game's id to "<menu file>.choice" and ends the game as Quit's Yes does (the loop stops, the machine
  *     is not reset);
  *   - the words follow the game language (five languages, the runtime catalogue), and every row of keys fits as key caps;
  *   - with RETRO_RECOMP_HOME the kit's settings file is in that folder's datas (the single game's own).
- * The cases `start-switch`, `start-play` and `start-quit` are a bundle's start (RETRO_RECOMP_BUNDLE_START): the screen is open
- * when the window opens, on the running game, and the game behind has not run a frame; Right then Enter switches to the third
- * game without a frame run; Enter on the running game plays it (and F2's tile then opens the screen as from F2: Esc back to the
- * tiles); Esc asks « Quit? », whose No plays the game.
+ * The cases `start-switch`, `start-play`, `start-quit`, `start-keys` and `start-fail` are a bundle's start
+ * (RETRO_RECOMP_BUNDLE_START): the screen is open when the window opens, on the running game, and the game behind has not run a
+ * frame; Right then Enter switches to the third game without a frame run; Enter on the running game plays it (and F2's tile then
+ * opens the screen as from F2: Esc back to the tiles); Esc asks « Quit? », whose No comes back to the covers; F1, F2, F8, F9, F12,
+ * a game key and the pad's Guide and Start do nothing there (no frame, no quick state written: review B1), the pad's B asks
+ * « Quit? », A answers No, the D-pad and A switch; a choice that cannot be written stays on the screen and says so (review S3).
  * `checks home <folder>` checks where a game keeps its files (native/hostkit/hostkit_home.h): the folder named when it is an
  * absolute path to an existing folder, its own folder otherwise and always in a hidden-window test run.
  * `checks plain` plays a single executable (no menu file): no tile and no screen at the start, even with the launcher's one-time
  * variables. `checks bundle <file> <id not listed> refused` and a damaged file: no tile either. Every case takes the one-time
  * variables (RETRO_RECOMP_BUNDLE_START, RETRO_RECOMP_BUNDLE_RAISE) out of its environment once read. Captures are written in the
- * working folder (bundle-tiles.bmp, bundle-list.bmp, bundle-label.bmp, bundle-start.bmp, bundle-play.bmp). Original Retro-Recomp
- * code: MIT. */
+ * working folder (bundle-tiles.bmp, bundle-list.bmp, bundle-label.bmp, bundle-start.bmp, bundle-play.bmp, bundle-failed.bmp).
+ * Original Retro-Recomp code: MIT. */
 #define SDL_MAIN_HANDLED
 #include <SDL.h>
 #include <stdbool.h>
@@ -63,10 +66,10 @@ static const RrhkAction actions[ACTIONS] = {
 #define PIC_W 256
 #define PIC_H 192
 static uint32_t picture[PIC_W * PIC_H];
-enum { CASE_PLAIN, CASE_OFFERED, CASE_START_SWITCH, CASE_START_PLAY, CASE_START_QUIT };
+enum { CASE_PLAIN, CASE_OFFERED, CASE_START_SWITCH, CASE_START_PLAY, CASE_START_QUIT, CASE_START_KEYS, CASE_START_FAIL };
 static int mode;
 static bool stop;
-static int resets, frames;
+static int resets, frames, states_written;
 static long list_cover = -1, label_cover = -1, start_cover = -1;     /* pixels of the running game's cover, per capture */
 static char choice_path[4096], third_id[65];
 static const char *capture_name;
@@ -81,6 +84,17 @@ static int width(void) { return PIC_W; }
 static int height(void) { return PIC_H; }
 static const uint32_t *pixels(void) { return picture; }
 static bool run_frame(uint16_t p1, uint16_t p2) { (void)p1; (void)p2; ++frames; return !stop; }
+/* A quick state of the fake machine (F8 / F9): what the start screen must never let through (review B1). */
+static bool state_path(wchar_t *path, size_t capacity) { wcsncpy(path, L"fake-quick.state", capacity); return true; }
+static bool state_ready(void) { return true; }
+static bool state_file(const wchar_t *path, bool load) {
+    if (load) return false;
+    ++states_written;
+    FILE *f = rr_fopen(path, L"wb");
+    if (!f) return false;
+    fputs("state", f);
+    return fclose(f) == 0;
+}
 
 static void capture(SDL_Renderer *renderer, const char *name) {
     int w = 0, h = 0;
@@ -102,6 +116,13 @@ static void capture(SDL_Renderer *renderer, const char *name) {
 }
 static void before_present(SDL_Renderer *renderer) { if (capture_name) { capture(renderer, capture_name); capture_name = NULL; } }
 
+static void key_half(SDL_Scancode code, bool down) {         /* only the press, or only the release */
+    SDL_Event event;
+    memset(&event, 0, sizeof event);
+    event.type = down ? SDL_KEYDOWN : SDL_KEYUP; event.key.state = down ? SDL_PRESSED : SDL_RELEASED;
+    event.key.keysym.scancode = code; event.key.keysym.sym = SDL_GetKeyFromScancode(code);
+    SDL_PushEvent(&event);
+}
 static void key(SDL_Scancode code) {
     SDL_Event event;
     memset(&event, 0, sizeof event);
@@ -109,6 +130,14 @@ static void key(SDL_Scancode code) {
     event.key.keysym.scancode = code; event.key.keysym.sym = SDL_GetKeyFromScancode(code);
     SDL_PushEvent(&event);
     event.type = SDL_KEYUP; event.key.state = SDL_RELEASED;
+    SDL_PushEvent(&event);
+}
+static void button(SDL_GameControllerButton which) {        /* a pad's button, pressed and let go (no real pad: the screen reads the event) */
+    SDL_Event event;
+    memset(&event, 0, sizeof event);
+    event.type = SDL_CONTROLLERBUTTONDOWN; event.cbutton.button = (Uint8)which; event.cbutton.state = SDL_PRESSED;
+    SDL_PushEvent(&event);
+    event.type = SDL_CONTROLLERBUTTONUP; event.cbutton.state = SDL_RELEASED;
     SDL_PushEvent(&event);
 }
 /* A menu pauses the machine: the script closes them before it stops the run (run_frame is not called while one is open). */
@@ -140,7 +169,9 @@ static void script(void) {
     if (mode == CASE_START_SWITCH) {     /* the bundle's start: Right then Enter, the game behind never ran */
         switch (step++) {
         case 0: CHECK(ui->menu == RRHK_MENU_BUNDLE && frames == 0); capture_name = "bundle-start.bmp"; break;
-        case 1: CHECK(ui->menu == RRHK_MENU_BUNDLE && frames == 0); key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_RETURN); break;
+        case 1: CHECK(ui->menu == RRHK_MENU_BUNDLE && frames == 0); key(SDL_SCANCODE_RIGHT); key_half(SDL_SCANCODE_RETURN, true); break;
+        case 2: CHECK(ui->menu == RRHK_MENU_BUNDLE && !choice_written());   /* Enter pressed and held: nothing yet (review S1) */
+                key_half(SDL_SCANCODE_RETURN, false); break;                /* let go: the choice, the loop stops */
         default: CHECK(!"the game should have ended"); close_menus(); stop = true; break;
         }
         return;
@@ -166,15 +197,48 @@ static void script(void) {
         }
         return;
     }
-    if (mode == CASE_START_QUIT) {       /* Esc asks « Quit? »; its No (selected) plays the game */
+    if (mode == CASE_START_QUIT) {       /* Esc asks « Quit? »; its No (selected) comes back to the covers; Enter there plays */
         switch (step++) {
         case 0: CHECK(ui->menu == RRHK_MENU_BUNDLE); key(SDL_SCANCODE_ESCAPE); break;
         case 1: break;
         case 2: CHECK(ui->menu == RRHK_MENU_QUIT && frames == 0); key(SDL_SCANCODE_RETURN); break;
         case 3: break;
-        case 4: CHECK(ui->menu == 0 && !choice_written()); break;
-        case 5: case 6: break;
-        case 7: CHECK(frames > 0); stop = true; break;
+        case 4: CHECK(ui->menu == RRHK_MENU_BUNDLE && frames == 0 && !choice_written()); key(SDL_SCANCODE_RETURN); break;
+        case 5: break;
+        case 6: CHECK(ui->menu == 0 && !choice_written()); break;
+        case 7: case 8: break;
+        case 9: CHECK(frames > 0); stop = true; break;
+        default: break;
+        }
+        return;
+    }
+    if (mode == CASE_START_KEYS) {       /* nothing else of the kit acts under the start screen; the pad's B, A and D-pad do */
+        switch (step++) {
+        case 0: CHECK(ui->menu == RRHK_MENU_BUNDLE);
+                key(SDL_SCANCODE_F1); key(SDL_SCANCODE_F2); key(SDL_SCANCODE_F8); key(SDL_SCANCODE_F9); key(SDL_SCANCODE_F12);
+                key(SDL_SCANCODE_D); button(SDL_CONTROLLER_BUTTON_GUIDE); button(SDL_CONTROLLER_BUTTON_START); break;
+        case 1: case 2: break;
+        case 3: CHECK(ui->menu == RRHK_MENU_BUNDLE && frames == 0 && states_written == 0);   /* still the covers, no frame, no state */
+                button(SDL_CONTROLLER_BUTTON_B); break;
+        case 4: break;
+        case 5: CHECK(ui->menu == RRHK_MENU_QUIT); button(SDL_CONTROLLER_BUTTON_A); break;   /* « Quit? »: No */
+        case 6: break;
+        case 7: CHECK(ui->menu == RRHK_MENU_BUNDLE && frames == 0);                          /* back on the covers */
+                button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT); button(SDL_CONTROLLER_BUTTON_A); break;   /* the third: the loop stops */
+        default: CHECK(!"the game should have ended"); close_menus(); stop = true; break;
+        }
+        return;
+    }
+    if (mode == CASE_START_FAIL) {       /* a choice that cannot be written: said on the screen, which stays; nothing runs */
+        switch (step++) {
+        case 0: CHECK(ui->menu == RRHK_MENU_BUNDLE); key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_RETURN); break;
+        case 1: break;
+        case 2: CHECK(ui->menu == RRHK_MENU_BUNDLE && frames == 0 && !choice_written()); capture_name = "bundle-failed.bmp"; break;
+        case 3: key(SDL_SCANCODE_LEFT); key(SDL_SCANCODE_RETURN); break;                    /* the game shown: it plays */
+        case 4: break;
+        case 5: CHECK(ui->menu == 0); break;
+        case 6: case 7: break;
+        case 8: CHECK(frames > 0); stop = true; break;
         default: break;
         }
         return;
@@ -206,9 +270,9 @@ static void script(void) {
     case 14: break;
     case 15: CHECK(ui->menu == RRHK_MENU_HUB && !choice_written()); key(SDL_SCANCODE_RETURN); break;
     case 16: break;
-    case 17: CHECK(ui->menu == RRHK_MENU_BUNDLE);         /* the second of three: Left 1, 3 (round), Right 1, 2, Up 1, Down 2 */
+    case 17: CHECK(ui->menu == RRHK_MENU_BUNDLE);         /* the second of three: Left 1, 1 (the first stops), Right 2, 3, 3, Up 2 */
              key(SDL_SCANCODE_LEFT); key(SDL_SCANCODE_LEFT); key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_RIGHT);
-             key(SDL_SCANCODE_UP); key(SDL_SCANCODE_DOWN); break;
+             key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_UP); break;
     case 18: break;
     case 19: CHECK(ui->menu == RRHK_MENU_BUNDLE);         /* Home 1, Page Down 3 (the last), Left 2, End 3: the third, no cover */
              key(SDL_SCANCODE_HOME); key(SDL_SCANCODE_PAGEDOWN); key(SDL_SCANCODE_LEFT); key(SDL_SCANCODE_END);
@@ -249,6 +313,7 @@ static RrhkMachine machine = {
     .reset = reset, .run_frame = run_frame, .pause = pause_machine, .pixels = pixels,
     .visible_width = width, .visible_height = height, .raster_height = height, .display_width = width,
     .audio = audio, .interpreted = zero, .audio_interpreted = zero,
+    .state_path = state_path, .state_ready = state_ready, .state_file = state_file,
     .frame_start = frame_start, .before_present = before_present, .native_caption = RRHK_CORE_CAPTION};
 const RrhkMachine *rrhk_adapter(void) { return &machine; }
 
@@ -304,15 +369,16 @@ static int home_checks(const char *folder) {
 int main(int argc, char **argv) {
     SDL_SetMainReady();
     if (argc >= 3 && !strcmp(argv[1], "home")) return home_checks(argv[2]);
-    static const char *const cases[] = {"refused", "offered", "start-switch", "start-play", "start-quit"};
+    static const char *const cases[] = {"refused", "offered", "start-switch", "start-play", "start-quit", "start-keys", "start-fail"};
     const bool bundled = argc >= 2 && !strcmp(argv[1], "bundle");
     if (bundled) {
         if (argc < 5) return 2;
         mode = -1;
-        for (int i = 0; i < 5; ++i) if (!strcmp(argv[4], cases[i])) mode = i;     /* refused: the plain script, no tile */
+        for (int i = 0; i < 7; ++i) if (!strcmp(argv[4], cases[i])) mode = i;     /* refused: the plain script, no tile */
         if (mode < 0) return 2;
         snprintf(choice_path, sizeof choice_path, "%s.choice", argv[2]);
         remove(choice_path);
+        remove("fake-quick.state");
         snprintf(third_id, sizeof third_id, "%s", argc >= 6 ? argv[5] : "");
         put("RETRO_RECOMP_BUNDLE", argv[2]); put("RETRO_RECOMP_BUNDLE_GAME", argv[3]);
     }
@@ -322,8 +388,9 @@ int main(int argc, char **argv) {
     /* the launcher's one-time variables are taken out once read: a game that starts itself again does not see them */
     if (started) { const char *v = getenv("RETRO_RECOMP_BUNDLE_START"); CHECK(!v || !v[0]); }
     if (raised) { const char *v = getenv("RETRO_RECOMP_BUNDLE_RAISE"); CHECK(!v || !v[0]); }
-    if (mode == CASE_OFFERED || mode == CASE_START_SWITCH) {
-        CHECK(step == (mode == CASE_OFFERED ? 22 : 2));     /* the loop ended at the choice, not by the script's stop */
+    remove("fake-quick.state");
+    if (mode == CASE_OFFERED || mode == CASE_START_SWITCH || mode == CASE_START_KEYS) {
+        CHECK(step == (mode == CASE_OFFERED ? 22 : mode == CASE_START_KEYS ? 8 : 3));   /* ended at the choice, not by the script's stop */
         char text[128] = "";
         FILE *f = fopen(choice_path, "rb");
         CHECK(f != NULL);
@@ -331,9 +398,10 @@ int main(int argc, char **argv) {
         CHECK(!strncmp(text, third_id, 64) && text[64] == '\n');
         CHECK(resets == 0);
         if (mode == CASE_OFFERED) CHECK(list_cover > 100 && label_cover == 0);     /* its cover at full light, then dimmed */
-        else CHECK(start_cover > 100 && frames == 0);
+        else if (mode == CASE_START_SWITCH) CHECK(start_cover > 100 && frames == 0);
+        else CHECK(frames == 0 && states_written == 0);
     } else {
-        CHECK(step >= (mode == CASE_START_PLAY ? 14 : 8));
+        CHECK(step >= (mode == CASE_START_PLAY ? 14 : mode == CASE_START_QUIT ? 10 : 8));
         CHECK(!choice_written());
     }
     SDL_Quit();

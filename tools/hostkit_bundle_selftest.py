@@ -9,7 +9,7 @@ id or a damaged menu file; the window raised once after a switch, and only for a
 The kit's shell is compiled as an export compiles it, around a fake machine, and run under SDL's dummy video and audio drivers (a
 hidden window, no sound device), the real pads hidden. Needs the C toolchain and the pinned static SDL2 of `.deps`; nothing is
 written outside DIR (default .build/hostkit-bundle-selftest), where the run leaves its captures (bundle-tiles.bmp,
-bundle-list.bmp, bundle-label.bmp, bundle-start.bmp, bundle-play.bmp). A few seconds.
+bundle-list.bmp, bundle-label.bmp, bundle-start.bmp, bundle-play.bmp, bundle-failed.bmp). A few seconds.
 """
 from __future__ import annotations
 
@@ -64,7 +64,7 @@ def cover_bmp(colour: tuple[int, int, int], width: int = 120, height: int = 168)
 
 
 def run_checks(out: Path, timeout: int = HANG_SECONDS) -> tuple[int, str, float]:
-    """Build in `out`, run the eight cases, return (first failing exit code or 0, output, seconds)."""
+    """Build in `out`, run the ten cases, return (first failing exit code or 0, output, seconds)."""
     from retrorecomp.bundle_format import MENU_HEADER
     from retrorecomp.core import run, toolchain
     from retrorecomp.platforms import build_executable, cmake_target_args, sdl_install
@@ -95,21 +95,29 @@ def run_checks(out: Path, timeout: int = HANG_SECONDS) -> tuple[int, str, float]
     home.mkdir(parents=True, exist_ok=True)
     cases = [['home', str(home)], ['bundle', str(menu), games[1], 'offered', games[2]],
              ['bundle', str(menu), games[1], 'start-switch', games[2]], ['bundle', str(menu), games[1], 'start-play'],
-             ['bundle', str(menu), games[1], 'start-quit'], ['plain'],
+             ['bundle', str(menu), games[1], 'start-quit'], ['bundle', str(menu), games[1], 'start-keys', games[2]],
+             ['bundle', str(menu), games[1], 'start-fail'], ['plain'],
              ['bundle', str(menu), identity('not listed'), 'refused'], ['bundle', str(damaged), games[1], 'refused']]
     started, code, output = time.perf_counter(), 0, []
     for case in cases:
         shutil.rmtree(executable.parent / 'datas', ignore_errors=True)
         name = case[3] if len(case) > 3 else case[0]
         run_env = dict(env)
-        if name in ('offered', 'start-switch', 'start-play', 'start-quit'):
+        if name in ('offered', 'start-switch', 'start-play', 'start-quit', 'start-keys', 'start-fail'):
             run_env['RETRO_RECOMP_HOME'] = str(home)                        # where the launcher keeps the game's files
         if name.startswith('start') or name in ('plain', 'refused'):
             run_env['RETRO_RECOMP_BUNDLE_START'] = '1'                      # a single executable or a refused file ignores it
         if name in ('offered', 'plain', 'refused'):
             run_env['RETRO_RECOMP_BUNDLE_RAISE'] = '1'                      # raised for a bundle's game only
-        result = subprocess.run([str(executable), *case], cwd=out, env=run_env, capture_output=True, text=True, timeout=timeout,
-                                creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
+        blocked = menu.with_name(menu.name + '.choice.part')          # a folder where the choice is staged: it cannot be written
+        if name == 'start-fail':
+            blocked.mkdir(exist_ok=True)
+        try:
+            result = subprocess.run([str(executable), *case], cwd=out, env=run_env, capture_output=True, text=True, timeout=timeout,
+                                    creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
+        finally:
+            if blocked.is_dir():
+                blocked.rmdir()
         said = f'{result.stdout}{result.stderr}'
         output.append(f'{case[0]} {case[3] if len(case) > 3 else ""}: exit {result.returncode}\n{said}')
         raised = said.count(RAISED)

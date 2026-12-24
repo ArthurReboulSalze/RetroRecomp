@@ -8,19 +8,23 @@
  * page does. It is drawn on the kit's panel, over the darkened game, as F2's other pages are.
  *   - At the start of a bundle (the launcher's RETRO_RECOMP_BUNDLE_START: the first game of a start the player made) it opens by
  *     itself once the window is open, on the last game played, which is the game running: Enter plays it (the screen closes),
- *     Enter on another switches; Esc and B ask « Quit? ».
+ *     Enter on another switches; Esc and B ask « Quit? », whose No comes back to the covers. While it is open nothing else of the
+ *     kit acts (rrhk_bundle_event: no F-key, no pad combination, no quick save over the player's; F4 and the window's close pass).
  *   - From F2, the « Switch game » tile (just before Restart): the running game marked « (playing) »; Enter on another switches,
  *     Enter on the running one, Esc and B come back to the tiles.
- * A switch writes the chosen id to "<menu file>.choice" (staged, renamed into place) and ends the game by Quit's Yes path, so its
- * cartridge save and its last session are written as on Quit; the launcher starts the chosen game.
+ * Left and Right (Up and Down too) stop at the first and the last game, as the arrows show. Enter and A act when they are let go,
+ * not when pressed. A switch writes the chosen id to "<menu file>.choice" (staged, renamed into place) and ends the game by Quit's
+ * Yes path, so its cartridge save and its last session are written as on Quit; the launcher starts the chosen game.
  *
  * The launcher (native/bundle/bundle_launcher.c) gives RETRO_RECOMP_BUNDLE (its menu file: "RRBUNDLE-MENU 1", the bundle's name,
  * then "<id>\t<title>" per game; the covers beside it, covers/<id>.bmp, which SDL reads), RETRO_RECOMP_BUNDLE_GAME (the running
  * game's id), RETRO_RECOMP_BUNDLE_LAUNCHER (its process id) and, after a switch, RETRO_RECOMP_BUNDLE_RAISE.
  *
- * The window after a switch: on Windows a process the player did not just use may not take the foreground. The game the player
- * leaves hands that right to the launcher (AllowSetForegroundWindow, while it still has the foreground), the launcher hands it to
- * the new game before it runs, and the new game raises its window once it is shown (rrhk_bundle_raise). On Linux the new game
+ * The window after a switch: on Windows a process the player did not just use may not take the foreground, and a right given to
+ * another process is lost at the player's next input that is not its own. So the choice is made when Enter or A is let go (its
+ * key-up is then behind it); the game the player leaves hands the right to the launcher (AllowSetForegroundWindow) at the choice
+ * and again just before its window closes (rrhk_bundle_close: the session's save may take a moment), the launcher hands it to the
+ * new game before it runs, and the new game raises its window once it is shown (rrhk_bundle_raise). Each refusal is logged. On Linux the new game
  * raises its window once too; a compositor or window manager that prevents focus stealing may still keep it behind (no activation
  * token is passed yet: docs/BUNDLES.md).
  *
@@ -36,6 +40,9 @@ static struct {
     int state;                             /* 0 not read yet, 1 offered, -1 none */
     int count, current, row;
     bool start_mode, start_done, raised;
+    bool pressed;                          /* Enter or A is down on this row: the screen acts when it is let go (review S1) */
+    bool switching;                        /* a game was chosen: this run ends, and hands the foreground on as its window closes */
+    bool failed;                           /* the choice could not be written: said on the screen, which stays (review S3) */
     char ids[RRHK_BUNDLE_GAMES][65];
     char titles[RRHK_BUNDLE_GAMES][64];    /* what the menu draws: ASCII, accents dropped (rr_menu_ascii_text) */
     char name[64];
@@ -117,6 +124,7 @@ bool rrhk_bundle_offered(void) {
 static void bundle_open(bool start) {
     bundle.row = bundle.current;
     bundle.start_mode = start;
+    bundle.pressed = bundle.failed = false;
     rrhk.menu = RRHK_MENU_BUNDLE; rrhk.parent_menu = 0;
 }
 
@@ -131,16 +139,31 @@ void rrhk_bundle_open_start(void) {
 void rrhk_bundle_raise(SDL_Window *window) {
     if (bundle.raised || !window) return;
     bundle.raised = true;
-    if (!bundle_take_flag("RETRO_RECOMP_BUNDLE_RAISE") || rr_home_test_run() || !bundle_load()) return;
+    const RrhkMachine *m = rrhk.machine;
+    if (!bundle_take_flag("RETRO_RECOMP_BUNDLE_RAISE") || rr_home_test_run() || (m && m->unattended && m->unattended()) ||
+            !bundle_load())
+        return;
     SDL_RaiseWindow(window);
     fprintf(stderr, "[host] bundle: the window of the game switched to is raised\n");
 }
 
-/* Esc and B: at the start, « Quit? »; from F2, back to the tiles (rrhk_close_menu). */
-bool rrhk_bundle_closing_asks_quit(void) {
-    if (!bundle.start_mode) return false;
-    bundle.start_mode = false;
-    return true;
+/* Esc and B: at the start, « Quit? » (its No comes back to the covers: rrhk_quit_ask keeps this menu as its parent); from F2,
+ * back to the tiles (rrhk_close_menu). */
+bool rrhk_bundle_closing_asks_quit(void) { return bundle.start_mode; }
+/* The screen opened at the start is up: nothing else of the kit may act (review B1). */
+bool rrhk_bundle_start_open(void) { return rrhk.menu == RRHK_MENU_BUNDLE && bundle.start_mode && bundle.state > 0; }
+
+/* Windows: this game still has the foreground: the launcher may take it on and hand it to the next game. A refusal is logged. */
+static void bundle_hand_foreground(const char *when) {
+#ifdef _WIN32
+    const char *launcher = getenv("RETRO_RECOMP_BUNDLE_LAUNCHER");
+    const unsigned long pid = launcher ? strtoul(launcher, NULL, 10) : 0;
+    if (pid && !AllowSetForegroundWindow((DWORD)pid))
+        fprintf(stderr, "[host] bundle: the foreground was not handed to the launcher %s (error %lu)\n", when,
+                (unsigned long)GetLastError());
+#else
+    (void)when;
+#endif
 }
 
 /* The launcher's request: "<menu file>.choice" holds the chosen id, written whole before it is renamed into place. */
@@ -153,49 +176,103 @@ static bool bundle_choose(int index) {
     if (!f) return false;
     const bool written = fprintf(f, "%s\n", bundle.ids[index]) > 0;
     if (fclose(f) != 0 || !written || !rr_replace(staged, choice)) { rr_remove(staged); return false; }
-#ifdef _WIN32
-    {   /* this game still has the foreground: the launcher may take it on and hand it to the next game */
-        const char *launcher = getenv("RETRO_RECOMP_BUNDLE_LAUNCHER");
-        const unsigned long pid = launcher ? strtoul(launcher, NULL, 10) : 0;
-        if (pid) AllowSetForegroundWindow((DWORD)pid);
-    }
-#endif
+    bundle.switching = true;
+    bundle_hand_foreground("at the choice");
     fprintf(stderr, "[host] bundle: switching to game %d of %d\n", index + 1, bundle.count);
     return true;
 }
 
-/* A key on the screen; true when the game is to end (another game was chosen), as rrhk_quit_key's Yes. */
+/* Enter or A let go on the selected game: play it (at the start), come back to the tiles (from F2), or switch. true when the game
+ * is to end, as rrhk_quit_key's Yes. A choice that cannot be written stays on the screen and says so (review S3). */
+static bool bundle_act(void) {
+    if (bundle.row == bundle.current) {
+        if (bundle.start_mode) { bundle.start_mode = false; rrhk.menu = 0; rrhk.parent_menu = 0; rrhk_start_plates_again(); }   /* play it */
+        else rrhk_close_menu();
+        return false;
+    }
+    if (!bundle_choose(bundle.row)) { bundle.failed = true; return false; }
+    bundle.start_mode = false;
+    rrhk.menu = 0; rrhk.parent_menu = 0;
+    return true;
+}
+
+/* A key on the screen (from the F2 tiles' own handling, which maps the pad there too): the moves only; Enter acts when let go. */
 bool rrhk_bundle_key(SDL_Scancode key) {
     if (bundle.state <= 0) { rrhk_close_menu(); return false; }
-    const int count = bundle.count;
-    if (key == SDL_SCANCODE_LEFT || key == SDL_SCANCODE_UP) bundle.row = (bundle.row + count - 1) % count;
-    else if (key == SDL_SCANCODE_RIGHT || key == SDL_SCANCODE_DOWN) bundle.row = (bundle.row + 1) % count;
+    const int count = bundle.count, before = bundle.row;
+    if (key == SDL_SCANCODE_LEFT || key == SDL_SCANCODE_UP) bundle.row = bundle.row > 0 ? bundle.row - 1 : 0;
+    else if (key == SDL_SCANCODE_RIGHT || key == SDL_SCANCODE_DOWN) bundle.row = bundle.row + 1 < count ? bundle.row + 1 : count - 1;
     else if (key == SDL_SCANCODE_PAGEUP) bundle.row = bundle.row >= 5 ? bundle.row - 5 : 0;
     else if (key == SDL_SCANCODE_PAGEDOWN) bundle.row = bundle.row + 5 < count ? bundle.row + 5 : count - 1;
     else if (key == SDL_SCANCODE_HOME) bundle.row = 0;
     else if (key == SDL_SCANCODE_END) bundle.row = count - 1;
-    else if (key == SDL_SCANCODE_RETURN || key == SDL_SCANCODE_KP_ENTER) {
-        if (bundle.row == bundle.current) {
-            if (bundle.start_mode) { bundle.start_mode = false; rrhk.menu = 0; rrhk.parent_menu = 0; rrhk_start_plates_again(); }   /* play it */
-            else rrhk_close_menu();
-            return false;
-        }
-        if (!bundle_choose(bundle.row)) {
-            snprintf(rrhk.status, sizeof rrhk.status, "%s", rr_tr("The game could not be switched"));
-            if (bundle.start_mode) { bundle.start_mode = false; rrhk.menu = 0; } else rrhk_close_menu();
-            return false;
-        }
-        bundle.start_mode = false;
-        rrhk.menu = 0; rrhk.parent_menu = 0;
+    if (bundle.row != before) { bundle.pressed = false; bundle.failed = false; }
+    return false;
+}
+
+/* Every event while the screen is up, before the rest of the kit reads it (rrhk_poll_events). true: it was the screen's.
+ *   - At the start nothing else acts (review B1): only the screen's keys and buttons, F4 (the display) and what is not input (the
+ *     window's close, devices) go on; F1, F2, F8, F9, the pad's Guide, its combinations and the machine's keys are dropped.
+ *   - From F2 the kit's function keys go on, as on its other pages.
+ * Enter and A act when let go (review S1: the key-up is behind the choice, so it cannot take the foreground right away). */
+bool rrhk_bundle_event(const SDL_Event *event, bool *running) {
+    if (rrhk.menu != RRHK_MENU_BUNDLE) return false;
+    if (bundle.state <= 0) { rrhk_close_menu(); return true; }
+    const bool start = bundle.start_mode;
+    int key = -1;                          /* the screen's own key, from the keyboard or the pad */
+    bool down = false, up = false;
+    if (event->type == SDL_KEYDOWN) {
+        const SDL_Scancode code = event->key.keysym.scancode;
+        if (code == SDL_SCANCODE_F4) return false;                                      /* the display, as everywhere */
+        if (!start && code >= SDL_SCANCODE_F1 && code <= SDL_SCANCODE_F12) return false;   /* from F2: the kit's keys */
+        if (event->key.repeat && code != SDL_SCANCODE_LEFT && code != SDL_SCANCODE_RIGHT && code != SDL_SCANCODE_UP &&
+                code != SDL_SCANCODE_DOWN)
+            return true;
+        key = code; down = true;
+    } else if (event->type == SDL_KEYUP) {
+        key = event->key.keysym.scancode; up = true;
+    } else if (event->type == SDL_CONTROLLERBUTTONDOWN || event->type == SDL_CONTROLLERBUTTONUP) {
+        rrhk_options_observe(event);       /* the combinations still see what is held, and what is let go */
+        const int b = event->cbutton.button;
+        key = b == SDL_CONTROLLER_BUTTON_DPAD_UP ? SDL_SCANCODE_UP : b == SDL_CONTROLLER_BUTTON_DPAD_DOWN ? SDL_SCANCODE_DOWN :
+              b == SDL_CONTROLLER_BUTTON_DPAD_LEFT ? SDL_SCANCODE_LEFT : b == SDL_CONTROLLER_BUTTON_DPAD_RIGHT ? SDL_SCANCODE_RIGHT :
+              b == SDL_CONTROLLER_BUTTON_A ? SDL_SCANCODE_RETURN : b == SDL_CONTROLLER_BUTTON_B ? SDL_SCANCODE_ESCAPE : -1;
+        down = event->type == SDL_CONTROLLERBUTTONDOWN; up = !down;
+    } else if (event->type == SDL_TEXTINPUT || event->type == SDL_TEXTEDITING || event->type == SDL_MOUSEBUTTONDOWN ||
+               event->type == SDL_MOUSEBUTTONUP || event->type == SDL_MOUSEWHEEL || event->type == SDL_JOYBUTTONDOWN ||
+               event->type == SDL_JOYBUTTONUP || event->type == SDL_CONTROLLERAXISMOTION || event->type == SDL_JOYAXISMOTION ||
+               event->type == SDL_JOYHATMOTION || event->type >= SDL_USEREVENT) {
+        return true;                       /* input of nothing on this screen, and the kit's own host actions */
+    } else {
+        return false;                      /* the window, devices, sound: as always */
+    }
+    const bool enter = key == SDL_SCANCODE_RETURN || key == SDL_SCANCODE_KP_ENTER;
+    if (down && enter) { bundle.pressed = true; return true; }
+    if (up && enter) {
+        if (!bundle.pressed) return true;  /* a press that began before the screen (or was cancelled by a move) does nothing */
+        bundle.pressed = false;
+        if (bundle_act()) *running = false;
         return true;
     }
-    return false;
+    if (down && key == SDL_SCANCODE_ESCAPE) { bundle.pressed = false; rrhk_close_menu(); return true; }
+    if (down && key >= 0) rrhk_bundle_key((SDL_Scancode)key);
+    return true;
+}
+
+/* The run ends: the covers' textures go with the renderer (review M1), and a game that was left for another hands the foreground
+ * on once more, its window still up (whatever the player pressed while its session was saved). */
+void rrhk_bundle_close(void) {
+    for (int i = 0; i < RRHK_BUNDLE_GAMES; ++i) if (bundle.covers[i]) SDL_DestroyTexture(bundle.covers[i]);
+    memset(bundle.covers, 0, sizeof bundle.covers);
+    memset(bundle.cover_tried, 0, sizeof bundle.cover_tried);
+    bundle.renderer = NULL;
+    if (bundle.switching) bundle_hand_foreground("as its window closes");
 }
 
 /* ---- drawing ---- */
 /* The covers, read once per renderer (covers/<id>.bmp beside the menu file); a cover that does not read is drawn as a label. */
 static SDL_Texture *bundle_cover(SDL_Renderer *ren, int index) {
-    if (ren != bundle.renderer) {          /* another renderer (the window made again): its textures went with the old one */
+    if (ren != bundle.renderer) {          /* another renderer: rrhk_bundle_close dropped the old one's textures with it */
         memset(bundle.covers, 0, sizeof bundle.covers);
         memset(bundle.cover_tried, 0, sizeof bundle.cover_tried);
         bundle.renderer = ren;
@@ -219,6 +296,7 @@ static SDL_Texture *bundle_cover(SDL_Renderer *ren, int index) {
     if (!surface) return NULL;
     bundle.cover_w[index] = surface->w; bundle.cover_h[index] = surface->h;
     bundle.covers[index] = SDL_CreateTextureFromSurface(ren, surface);
+    if (bundle.covers[index]) SDL_SetTextureScaleMode(bundle.covers[index], SDL_ScaleModeLinear);   /* a picture: smooth (review S5) */
     SDL_FreeSurface(surface);
     return bundle.covers[index];
 }
@@ -329,7 +407,11 @@ static void bundle_draw(SDL_Renderer *ren, int ox, int oy, int unit) {
     char name[96];
     bundle_fit(name, sizeof name, bundle.titles[bundle.row], 228);
     rr_menu_text_plain(ren, ox, oy, unit, 128 - rr_menu_text_width(name) / 2, TOP + BH + 5, 228, name, RR_MENU_ACCENT);
-    if (bundle.row == bundle.current) {
+    if (bundle.failed) {                   /* the choice could not be written: said here, the screen stays (notices are not drawn over a menu) */
+        char said[96];
+        bundle_fit(said, sizeof said, rr_tr("The game could not be switched"), 228);
+        rr_menu_text_plain(ren, ox, oy, unit, 128 - rr_menu_text_width(said) / 2, TOP + BH + 16, 228, said, RR_MENU_ACCENT);
+    } else if (bundle.row == bundle.current) {
         const char *tag = rr_tr(bundle.start_mode ? "Last played" : "(playing)");
         rr_menu_text_plain(ren, ox, oy, unit, 128 - rr_menu_text_width(tag) / 2, TOP + BH + 16, 228, tag, RR_MENU_HINT);
     }

@@ -736,7 +736,7 @@ static bool begin_frame(RrhkRun *r) {
         if (r->test_frames) r->running = false; else rrhk_quit_ask();
     } else if (!quit_held) {
         quit_asked = false;
-        if (restart || rrhk_hub_take_restart()) {
+        if ((restart || rrhk_hub_take_restart()) && !rrhk_bundle_start_open()) {     /* D70: not under a bundle's start screen */
             /* In multiplayer the host's restart goes to everyone at the same frame (a guest is told only the host can). The
              * F2 Restart tile (1.9.0) comes this way too. */
             if (!rrhk_session_on) { m->reset(); rrhk_audio_pause_output(r); rrhk.menu = 0; rewind_forget(); }
@@ -1083,6 +1083,7 @@ static void close_run(RrhkRun *r) {
     shot_close();
     pack_wait();                     /* F8's packing behind the game, whole before the game ends */
     saves_close();
+    rrhk_bundle_close();             /* D70: the covers' textures; a game left for another hands the foreground on */
     rrhk_audio_close(r);
     rrhk_rumble_stop();
     rrhk_close_pads();

@@ -9,8 +9,8 @@ retrorecomp/bundle_format.py in a folder whose name has a space and an accent; t
 first game by default, --bundle-game, the last game played, a switch and the exit code, the menu file (the same text as
 bundle_format.menu_text), the covers written beside it (and written again when changed), the screen of covers asked for a start
 the player made only, the window raised after a switch only, the saves' home, the arguments passed on unchanged, a copy changed on
-disk written again, a damaged bundle refused (--bundle-check and a start, a game or a cover), a damaged footer, and the custom
-settings kept for the first game only.
+disk written again, a damaged bundle refused (--bundle-check and a start; a damaged cover is only left out at a start), a damaged
+footer, and the custom settings kept for the first game only.
 
     python tools/bundle_selftest.py
 
@@ -347,11 +347,12 @@ def run_checks(work: Path) -> dict:
             f'--bundle-check finds a damaged cover: {check.returncode}')
     shutil.rmtree(data, ignore_errors=True)
     alpha_before = len(runs('Alpha'))
-    refused = subprocess.run([str(damaged), '--headless', '--bundle-game', identity('Alpha')], cwd=work, env=environment,
+    started = subprocess.run([str(damaged), '--headless', '--bundle-game', identity('Alpha')], cwd=work, env=environment,
                              capture_output=True, timeout=60, creationflags=flags)
-    c.check(refused.returncode == 91 and len(runs('Alpha')) == alpha_before,
-            f'a bundle with a damaged cover starts no game: {refused.returncode}')
-    c.check(not (data / 'covers' / f'{identity("Gamma")}.bmp').exists(), 'and leaves no damaged cover beside')
+    c.check(started.returncode == 0 and len(runs('Alpha')) == alpha_before + 1,
+            f'a damaged cover does not stop the bundle: its game starts ({started.returncode})')
+    c.check(not (data / 'covers' / f'{identity("Gamma")}.bmp').exists(), 'the damaged cover is left out (the kit draws a label)')
+    c.check((data / 'covers' / f'{identity("Alpha")}.bmp').read_bytes() == COVERS['Alpha'], 'the other covers are written')
 
     raw = bytearray(target.read_bytes())
     raw[-64 + 3] ^= 0x01                                          # the manifest's digest

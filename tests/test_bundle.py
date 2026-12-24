@@ -359,7 +359,7 @@ class AssemblyTests(unittest.TestCase):
         self.assertNotEqual(bundle.folder_name('Box.exe'), bundle.folder_name('Box2.exe'))
         self.assertTrue(bundle_format.executable_name_ok('あ' * 65 + '.exe'))           # 199 bytes of UTF-8
         self.assertFalse(bundle_format.executable_name_ok('あ' * 66 + '.exe'))          # 202: the launcher's limit is bytes
-        for reserved in ('menu.txt', 'Bundle.JSON', 'reports', 'last.txt', 'game.part', 'launcher.lock'):
+        for reserved in ('menu.txt', 'Bundle.JSON', 'reports', 'last.txt', 'game.part', 'launcher.lock', 'Covers'):
             self.assertFalse(bundle_format.executable_name_ok(reserved), reserved)
 
     def test_the_cover_is_the_box_art_else_the_icon_else_a_label(self):
@@ -377,12 +377,12 @@ class AssemblyTests(unittest.TestCase):
         icon = png((30, 30, 200, 255), (256, 256))
         with mock.patch.object(bundle, 'game_icon', return_value=icon):
             with Image.open(BytesIO(bundle.cover_picture(member))) as cover:              # the box art, made small
-                self.assertEqual((cover.format, cover.mode, cover.size), ('BMP', 'RGB', (120, 168)))
-                self.assertEqual(cover.getpixel((60, 84)), (200, 30, 30))
+                self.assertEqual((cover.format, cover.mode, cover.size), ('BMP', 'RGB', (240, 336)))
+                self.assertEqual(cover.getpixel((120, 168)), (200, 30, 30))
             member.report['cover_applied'] = {'sha256': 'x'}                             # a cover applied since: the icon has it
             with Image.open(BytesIO(bundle.cover_picture(member))) as cover:
-                self.assertEqual(cover.size, (120, 120))
-                self.assertEqual(cover.getpixel((60, 60)), (30, 30, 200))
+                self.assertEqual(cover.size, (240, 240))
+                self.assertEqual(cover.getpixel((120, 120)), (30, 30, 200))
             del member.report['cover_applied']
             art.write_bytes(b'not a picture')                                            # a damaged file: the label
             self.assertIsNone(bundle.cover_picture(member))
@@ -394,7 +394,7 @@ class AssemblyTests(unittest.TestCase):
         from unittest import mock
         from PIL import Image
         art = self.root / 'alpha.png'
-        Image.new('RGB', (240, 336), (10, 200, 10)).save(art, format='PNG')
+        Image.new('RGB', (480, 672), (10, 200, 10)).save(art, format='PNG')
         alpha, _ = publish(self.games, 'Alpha', artwork={'embedded': True, 'source': 'local', 'image': str(art)})
         beta, _ = publish(self.games, 'Beta')
         with mock.patch.object(bundle, 'game_icon', return_value=None):

@@ -700,6 +700,9 @@ bool rrhk_bundle_key(SDL_Scancode key);       /* a key on its screen; true: anot
 void rrhk_bundle_open_start(void);            /* the screen of covers at a bundle's start (RETRO_RECOMP_BUNDLE_START), once */
 void rrhk_bundle_raise(SDL_Window *window);   /* after a switch, the new game's window to the front once (RETRO_RECOMP_BUNDLE_RAISE) */
 bool rrhk_bundle_closing_asks_quit(void);     /* Esc / B on the screen opened at the start: ask « Quit? » */
+bool rrhk_bundle_start_open(void);            /* the screen opened at the start is up: nothing else of the kit acts */
+bool rrhk_bundle_event(const SDL_Event *event, bool *running);   /* its keys and buttons first; true: the screen's */
+void rrhk_bundle_close(void);                 /* the run ends: covers' textures, the foreground handed on after a switch */
 void rrhk_start_plates_again(void);           /* the opening plates once more (after a bundle's screen at the start) */
 bool rrhk_turn_badge(void);                    /* the turn badge shown ([Interface] turn_badge, the options row) */
 void rrhk_toggle_turn_badge(void);

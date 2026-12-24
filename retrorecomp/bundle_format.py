@@ -61,7 +61,7 @@ KIND = 'retro-recomp-bundle'
 MAX_MANIFEST = 4 << 20            # far above a real manifest (about 3 KiB a game)
 MAX_GAMES = 256
 MIN_GAMES = 2
-COVER_WIDTH, COVER_HEIGHT = 120, 168        # a box's front at the screen's largest card, twice the menu's units
+COVER_WIDTH, COVER_HEIGHT = 240, 336        # a box's front near its drawn size on a 1080p screen (the card: 58 units of 4 px); 241,974 bytes
 MAX_COVER = 256 << 10
 # The version of the contract between the launcher and a stored game (RETRO_RECOMP_HOME and the menu file, below). A
 # conversion whose machine honours it records it in its report as `bundle_home`; a game without it is refused.
@@ -92,7 +92,7 @@ GAME_REPORT_KEYS = {
 FOLDER = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]{0,63}')
 NAME_BYTES = 200                  # a stored game's file name, in UTF-8 bytes (the launcher's limit)
 # Names the bundle's folder keeps for itself (datas/bundles/<folder>): no stored game is called so (a game without .exe on Linux).
-RESERVED = frozenset(('menu.txt', 'menu.txt.choice', 'last.txt', 'bundle.json', 'reports', 'launcher.lock'))
+RESERVED = frozenset(('menu.txt', 'menu.txt.choice', 'last.txt', 'bundle.json', 'reports', 'launcher.lock', 'covers'))
 SHA = re.compile(r'[0-9a-f]{64}')
 # A Windows file name, as the stored game keeps its own (its D36 profile is found by it): no folder, no reserved character.
 _BAD_NAME = re.compile(r'[\\/:*?"<>|\x00-\x1f]')

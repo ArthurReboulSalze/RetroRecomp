@@ -1795,17 +1795,22 @@ X68000 too, without asking again**.
     games' covers in a row (`covers/<id>.bmp` beside the menu file, read with `SDL_LoadBMP`, one texture per game and renderer), the
     selected one large with its name under it, its neighbours smaller and dimmed, ending short of the arrows; a game without a cover
     is a label (the machine's name and the title); dots up to ten games, a counter beyond; one row of keys for the device in use.
-    Left and Right (Up and Down too) go round, Page Up and Down move by five, Home and End go to the ends. It opens by itself once
-    the window is open when the launcher says `RETRO_RECOMP_BUNDLE_START` (no frame runs behind it; Enter plays the game shown,
-    Esc and B ask « Quit? ») and from the F2 tile « Switch game », just before Restart (Enter on the running game, Esc and B come
-    back to the tiles). Never in a multiplayer match, a hidden-window test run or an unattended run of the converter, and never for
+    Left and Right (Up and Down too) stop at the ends, Page Up and Down move by five, Home and End go to the ends; Enter and A act
+    when let go. `rrhk_bundle_event` takes the screen's events first in `rrhk_poll_events`. It opens by itself once the window is
+    open when the launcher says `RETRO_RECOMP_BUNDLE_START`: the game does not go on behind it (a machine that runs its own loop has
+    drawn its first frame), nothing else of the kit acts (no F-key, pad combination, quick save or restart; F4 and the window's
+    close pass), Enter plays the game shown, Esc and B ask « Quit? », whose No comes back to it. From the F2 tile « Switch game »,
+    just before Restart, the kit's F-keys pass as on its other pages; Enter on the running game, Esc and B come back to the tiles,
+    F2 closes the menu. A choice that cannot be written is said on the screen, which stays. Never in a multiplayer match, a hidden-window test run or an unattended run of the converter, and never for
     a single executable. Enter on another game writes its id to `<menu file>.choice` (staged, then renamed into place) and ends the
     game by Quit's Yes path (`run->running = false` after the rename), so its cartridge save and its last session are written as on
     Quit (a last session still waiting to load is left as it is). A menu file that does not read, or that does not list this game
     among two or more, gives one log line and nothing else.
-  * **The window after a switch.** On Windows the game the player leaves calls `AllowSetForegroundWindow` for the launcher
-    (`RETRO_RECOMP_BUNDLE_LAUNCHER`) while it still has the foreground, the launcher does the same for the new game before its first
-    instruction, and the new game, told by `RETRO_RECOMP_BUNDLE_RAISE`, calls `SDL_RaiseWindow` once its window is shown. On Linux
+  * **The window after a switch.** On Windows a right given to another process is lost at the player's next input that is not its
+    own, so the choice is made at Enter's or A's release. The game the player leaves calls `AllowSetForegroundWindow` for the
+    launcher (`RETRO_RECOMP_BUNDLE_LAUNCHER`) at the choice and again in `rrhk_bundle_close`, before its window is destroyed; the
+    launcher does the same for the new game before its first instruction, and the new game, told by `RETRO_RECOMP_BUNDLE_RAISE`,
+    calls `SDL_RaiseWindow` once its window is shown. Refusals are logged on both sides. On Linux
     only that last call: X11 window managers that prevent focus stealing and Wayland compositors may keep the window behind (an
     activation token from the game left would need protocol code of the kit's own). The kit takes `START` and `RAISE` out of its
     environment once read, and never acts on them in a hidden-window test run.

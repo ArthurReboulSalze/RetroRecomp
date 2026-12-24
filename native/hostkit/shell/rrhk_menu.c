@@ -445,7 +445,8 @@ void rrhk_toggle_settings(void) {
     rrhk.capturing = 0;
     /* D65: the bar is its options page's, or the tiles' it was opened from: closed with them */
     if (rrhk.menu == RRHK_MENU_FIT) { rrhk.menu = fit_from_hub ? RRHK_MENU_HUB : RRHK_MENU_OPTIONS; fit_from_hub = false; }
-    if (rrhk.menu == RRHK_MENU_HUB || rrhk.menu == RRHK_MENU_WHEEL || rrhk.menu == RRHK_MENU_SAVES || (from_hub && rrhk_pages_ring(rrhk.menu))) {
+    if (rrhk.menu == RRHK_MENU_HUB || rrhk.menu == RRHK_MENU_WHEEL || rrhk.menu == RRHK_MENU_SAVES || rrhk.menu == RRHK_MENU_BUNDLE ||
+        (from_hub && rrhk_pages_ring(rrhk.menu))) {
         rrhk.menu = hub_parent; rrhk.parent_menu = 0; hub_parent = 0; from_hub = false;
     } else if (rrhk_pages_open(rrhk.menu)) rrhk_close_menu();      /* a page opened by itself (the Guide button) */
     else {
@@ -460,8 +461,8 @@ void rrhk_toggle_settings(void) {
 /* Esc, B: back to the menu this one was opened from (the tiles for one of their pages), or to the game. */
 void rrhk_close_menu(void) {
     if (rrhk.menu == RRHK_MENU_HELP) rrhk_help_top();      /* the F1 page opens again at its top */
-    /* a bundle's screen of covers opened at the start: Esc and B ask « Quit? » (the tiles were never open) */
-    if (rrhk.menu == RRHK_MENU_BUNDLE && rrhk_bundle_closing_asks_quit()) { rrhk.menu = 0; rrhk_quit_ask(); return; }
+    /* a bundle's screen of covers opened at the start: Esc and B ask « Quit? », whose No comes back to it (the tiles were never open) */
+    if (rrhk.menu == RRHK_MENU_BUNDLE && rrhk_bundle_closing_asks_quit()) { rrhk_quit_ask(); return; }
     if (rrhk.menu == RRHK_MENU_GIVE || rrhk.menu == RRHK_MENU_WHEEL || rrhk.menu == RRHK_MENU_SAVES || rrhk.menu == RRHK_MENU_BUNDLE) {
         rrhk.menu = RRHK_MENU_HUB; rrhk.parent_menu = 0; return;
     }
@@ -546,7 +547,7 @@ void rrhk_quit_ask(void) {
     if (rrhk.menu == RRHK_MENU_QUIT) return;
     asking_relaunch = false;
     /* No and Esc come back to the Pause menu or (1.9.0) to the F2 tiles it was asked from, else to the game */
-    rrhk.parent_menu = rrhk.menu == RRHK_MENU_PAUSE || rrhk.menu == RRHK_MENU_HUB ? rrhk.menu : 0;
+    rrhk.parent_menu = rrhk.menu == RRHK_MENU_PAUSE || rrhk.menu == RRHK_MENU_HUB || rrhk_bundle_start_open() ? rrhk.menu : 0;
     rrhk.menu = RRHK_MENU_QUIT; rrhk.capturing = 0;
     quit_yes = false;
 }

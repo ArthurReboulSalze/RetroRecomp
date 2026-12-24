@@ -590,6 +590,8 @@ void rrhk_poll_events(RrhkRun *run) {
         if (event.type == SDL_AUDIODEVICEREMOVED && !event.adevice.iscapture && event.adevice.which &&
             event.adevice.which == rrhk_audio_device_id(run)) run->device_lost = true;
         if (rrhk_alt_enter(&event)) continue;       /* D45: before everything that reads Enter */
+        /* D70: a bundle's screen of covers takes its keys and buttons first; at the start nothing else of the kit acts (review B1) */
+        if (rrhk_bundle_event(&event, &run->running)) continue;
         /* Multiplayer: the chat's entry, while open, takes every key and button; closed, the keys that open it. */
         if (rrhk_chat_event(&event)) continue;
         /* D40: the « Wheel and pedals » page, while it learns, takes the buttons and keys. */
@@ -675,7 +677,7 @@ void rrhk_poll_events(RrhkRun *run) {
         }
         /* The F2 tiles and "Quit?" with a gamepad: the D-pad chooses, A opens or answers, B goes back. The save menu: X saves, Y deletes. */
         if ((rrhk.menu == RRHK_MENU_HUB || rrhk.menu == RRHK_MENU_QUIT || rrhk.menu == RRHK_MENU_GIVE || rrhk.menu == RRHK_MENU_SAVES ||
-             rrhk.menu == RRHK_MENU_FIT || rrhk.menu == RRHK_MENU_BUNDLE) && event.type == SDL_CONTROLLERBUTTONDOWN && key == SDL_SCANCODE_UNKNOWN) {
+             rrhk.menu == RRHK_MENU_FIT) && event.type == SDL_CONTROLLERBUTTONDOWN && key == SDL_SCANCODE_UNKNOWN) {
             int b = event.cbutton.button;
             if (b == SDL_CONTROLLER_BUTTON_B) { rrhk_close_menu(); continue; }
             key = b == SDL_CONTROLLER_BUTTON_DPAD_UP ? SDL_SCANCODE_UP : b == SDL_CONTROLLER_BUTTON_DPAD_DOWN ? SDL_SCANCODE_DOWN :
@@ -689,7 +691,6 @@ void rrhk_poll_events(RrhkRun *run) {
             if (rrhk.menu == RRHK_MENU_HUB) rrhk_hub_key(key);
             else if (rrhk.menu == RRHK_MENU_SAVES) rrhk_saves_key(key);
             else if (rrhk.menu == RRHK_MENU_GIVE) rrhk_give_key(key);
-            else if (rrhk.menu == RRHK_MENU_BUNDLE) { if (rrhk_bundle_key(key)) run->running = false; }   /* as Quit's Yes */
             else if (rrhk.menu == RRHK_MENU_FIT) { if (rrhk_fit_key(key) && !ours) settings_switch(run); }     /* held: once */
             else if (rrhk_quit_key(key)) run->running = false;
             continue;
@@ -895,8 +896,6 @@ void rrhk_poll_events(RrhkRun *run) {
             rrhk_hub_key(key);
         } else if (rrhk.menu == RRHK_MENU_GIVE) {
             rrhk_give_key(key);
-        } else if (rrhk.menu == RRHK_MENU_BUNDLE) {
-            if (rrhk_bundle_key(key)) run->running = false;   /* another game: this one ends as Quit's Yes */
         } else if (rrhk.menu == RRHK_MENU_SAVES) {
             rrhk_saves_key(key);
         } else if (rrhk.menu == RRHK_MENU_FIT) {

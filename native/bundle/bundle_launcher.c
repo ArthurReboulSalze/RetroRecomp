@@ -265,7 +265,7 @@ static int folder_ok(const char *s) {
 /* A stored game's file name (bundle_format.executable_name_ok): at most 200 bytes of UTF-8, no folder, no character Windows
  * refuses, and none of the names the bundle's folder keeps for itself (bundle_format.RESERVED, nor a staging ".part"). */
 static int name_ok(const char *s) {
-    static const char *const reserved[] = {"menu.txt", "menu.txt.choice", "last.txt", "bundle.json", "reports", "launcher.lock"};
+    static const char *const reserved[] = {"menu.txt", "menu.txt.choice", "last.txt", "bundle.json", "reports", "launcher.lock", "covers"};
     char lower[256];
     size_t n = s ? strlen(s) : 0;
     if (!n || n > 200 || !strcmp(s, ".") || !strcmp(s, "..") || s[n - 1] == ' ' || s[n - 1] == '.') return 0;
@@ -541,7 +541,8 @@ static int run_game(const PathChar *exe, wchar_t **args, int count, int *exit_co
     const bool in_job = job && AssignProcessToJobObject(job, pi.hProcess);
     /* The window coming to the front after a switch: the game that ended handed this program the right to set the foreground
      * (AllowSetForegroundWindow, rrhk_bundle.inc); it is handed on to the new game before it runs, which raises its window once. */
-    AllowSetForegroundWindow(pi.dwProcessId);
+    if (!AllowSetForegroundWindow(pi.dwProcessId))      /* refused when no right came this far: the window may come up behind */
+        fprintf(stderr, "[bundle] the foreground was not handed to the game (error %lu)\n", (unsigned long)GetLastError());
     ResumeThread(pi.hThread);
     CloseHandle(pi.hThread);
     WaitForSingleObject(pi.hProcess, INFINITE);
@@ -659,7 +660,8 @@ static int place_game(FILE *bundle, const Game *game, const PathChar *target) {
 /* Writes a game's cover beside the menu file (covers/<id>.bmp) for the host kit's screen of covers, unless the same picture is
  * there; a cover that cannot be written only costs its picture (the kit draws a label). 1 ready, 0 not written, -1 damaged. */
 static int place_cover(FILE *bundle, const Game *game, const PathChar *covers) {
-    PathChar name[80], target[PATH_CAP], staged[PATH_CAP], suffix[40];
+    static PathChar target[PATH_CAP], staged[PATH_CAP];       /* static: one call at a time (review M9) */
+    PathChar name[80], suffix[40];
     char file[80], hex[65];
     snprintf(file, sizeof file, "%s.bmp", game->id);
     if (!to_path(file, name, 80) || !path_join(target, PATH_CAP, covers, name)) return 0;
@@ -732,7 +734,9 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command, int sh
 int main(int argc, char **argv) {
 #define ARG_IS(i, text) (!strcmp(argv[i], text))
 #endif
-    PathChar self[PATH_CAP], home[PATH_CAP], folder[PATH_CAP], menu[PATH_CAP], choice[PATH_CAP], last[PATH_CAP], target[PATH_CAP], part[PATH_CAP];
+    /* static: eight paths of 32,768 characters would take half of a usual stack (review M9) */
+    static PathChar self[PATH_CAP], home[PATH_CAP], folder[PATH_CAP], menu[PATH_CAP], choice[PATH_CAP], last[PATH_CAP], target[PATH_CAP],
+                    part[PATH_CAP];
     char wanted[128] = "";
     int check = 0, passed = 0;
     PathChar **pass = (PathChar **)calloc((size_t)argc + 1, sizeof *pass);
@@ -812,7 +816,7 @@ int main(int argc, char **argv) {
     }
 
     /* datas/bundles/<folder>: the stored games, the menu file, the last game played. */
-    PathChar name[PATH_CAP];
+    static PathChar name[PATH_CAP];
     if (!path_join(folder, PATH_CAP, home, P("datas")) || !make_folder(folder) || !path_join(part, PATH_CAP, folder, P("bundles")) ||
             !make_folder(part) || !to_path(m.folder, name, PATH_CAP) || !path_join(folder, PATH_CAP, part, name) || !make_folder(folder))
         return fail(EXIT_START, SAY_WRITE, "(folder)");
@@ -833,13 +837,14 @@ int main(int argc, char **argv) {
         if (!write_text(menu, lines)) return fail(EXIT_START, SAY_WRITE, "(menu)");
         free(lines);
     }
-    /* The covers of the screen of covers, beside the menu file (covers/<id>.bmp); none is a reason to stop. */
+    /* The covers of the screen of covers, beside the menu file (covers/<id>.bmp). None is a reason to stop: a cover that cannot be
+     * written, or that is damaged in the bundle (--bundle-check says so), is left out and the kit draws the game's label. */
     {
-        PathChar covers[PATH_CAP];
+        static PathChar covers[PATH_CAP];
         if (path_join(covers, PATH_CAP, folder, P("covers")) && make_folder(covers))
             for (int i = 0; i < m.count; ++i)
                 if (m.games[i].cover_sha && place_cover(bundle, &m.games[i], covers) < 0)
-                    return fail(EXIT_DAMAGED, SAY_DAMAGED, m.games[i].title);
+                    fprintf(stderr, "[bundle] the cover of %s is damaged: left out\n", m.games[i].title);
     }
     char remembered[128] = "";
     int index = find_game(&m, wanted[0] ? wanted : NULL);

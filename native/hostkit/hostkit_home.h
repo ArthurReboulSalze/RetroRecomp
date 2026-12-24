@@ -15,6 +15,9 @@
 #include <string.h>
 #include <wchar.h>
 #include "platform_io.h"
+#ifndef _WIN32
+#include <sys/stat.h>
+#endif
 
 static inline int rr_home_test_run(void) {
     const char *frames = getenv("RETRORECOMP_HOST_TEST_FRAMES");
@@ -35,7 +38,8 @@ static inline int rr_home_directory(wchar_t *out, size_t cap) {
         }
 #else
         const char *home = getenv("RETRO_RECOMP_HOME");
-        if (home && home[0] == '/' && rr_from_utf8(home, out, cap) && rr_exists(out)) {
+        struct stat st;          /* a folder, not a file of that name (review M7) */
+        if (home && home[0] == '/' && stat(home, &st) == 0 && S_ISDIR(st.st_mode) && rr_from_utf8(home, out, cap)) {
             size_t n = wcslen(out);
             while (n > 1 && out[n - 1] == L'/') out[--n] = 0;
             return 1;
