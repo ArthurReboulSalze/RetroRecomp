@@ -18,6 +18,7 @@ from .gui_common import FAQ_FALLBACK_URL, SENDING_AVAILABLE, UPDATE_CHECK_EVERY,
 from .i18n import STRINGS, log_text
 from .paths import program
 from .throttle import Throttle
+from .transfers import transfer
 from .ui_bridge_online import background
 
 MUSIC_EVERY = 0.05          # seconds between two `music` events while the credits play
@@ -487,7 +488,8 @@ class ExtrasServices:
             body = online.build_report(kind, game=context.get('game'), error=context.get('error'), log=context.get('log'),
                                        report=context.get('report'), message=message, language=self.language,
                                        roots=context.get('roots', ()))
-            identifier = online.post_report(body)
+            with transfer('report'):
+                identifier = online.post_report(body)
         except Exception as error:
             if body is not None and report_queue.worth_keeping(error) and report_queue.keep(body):
                 text = self.tr('report_kept', error=self.service_problem(error))
@@ -584,7 +586,8 @@ class ExtrasServices:
             try:
                 if waiting:
                     raise problem       # the service said to wait: the rest is kept without asking it again
-                online.post_report(body)
+                with transfer('report'):
+                    online.post_report(body)
                 sent += 1
             except Exception as error:
                 problem = error
@@ -614,7 +617,8 @@ class ExtrasServices:
         try:
             if not SENDING_AVAILABLE or not online.account() or not report_queue.waiting():
                 return
-            result = report_queue.send_waiting()
+            with transfer('report'):
+                result = report_queue.send_waiting()
         except Exception as error:
             swallowed('kept reports', error, online.ServiceConnectionError, online.ServiceError)
             return

@@ -194,6 +194,7 @@ class InTheLibrary(unittest.TestCase):
 
     def test_a_refresh_of_the_collection_stamps_the_rows(self):
         with patch('retrorecomp.compatibility.update', return_value=1) as update, \
+                patch('retrorecomp.compiled_games.gone', return_value=False), \
                 patch('retrorecomp.compiled_games.watch_signature', side_effect=lambda g: g.watch):
             for row in self.inventory.snapshot():
                 row.level = 'standard'

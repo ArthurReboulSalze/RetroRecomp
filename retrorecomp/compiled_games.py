@@ -26,6 +26,7 @@ from . import __version__
 SHA = re.compile('[0-9a-f]{64}')
 MAX_JSON = MAX_REPORT
 MAX_GAMES = 50000
+MAX_LEFT = 2000
 SKIP = {'.git', '.build', '.deps', '__pycache__', 'uninstall', 'datas', 'artwork', 'boxart', 'boxarts', 'cache', 'states', 'media'}
 STATUSES = {'no_hints','new_hints','fallback','chip','covered','missing','changed','unreadable','unverified','unknown_core'}
 
@@ -120,6 +121,8 @@ class Inventory:
             self.path.parent.parent if self.path.parent.name.casefold() == 'datas' else self.path.parent)
         self.games = {}
         self.roots = []
+        # What the player had set on a game that left the list because its files did (`leave`), by its key: given back if it returns.
+        self.left = {}
         self.lock = Lock()
         self.relocation_pending = False
         try:
@@ -152,6 +155,11 @@ class Inventory:
                         self.games[game.key] = game
                 except (TypeError, ValueError, KeyError):
                     continue
+            left = data.get('left')
+            self.left = {key: {'system': kept['system'], 'identity': kept['identity'], 'favorite': kept.get('favorite') is True,
+                               'custom_settings': kept.get('custom_settings') is True}
+                         for key, kept in list(left.items() if isinstance(left, dict) else ())[-MAX_LEFT:]
+                         if isinstance(kept, dict) and isinstance(kept.get('system'), str) and isinstance(kept.get('identity'), str)}
             self.roots = [p for p in data.get('roots', []) if isinstance(p, str) and Path(p).is_absolute()][:64]
             if previous is not None:
                 self.roots = list(dict.fromkeys(_rebase(p, previous, self.base) for p in self.roots))
@@ -164,7 +172,7 @@ class Inventory:
             atomic_json(self.path, {'schema': 1, 'base': str(self.base), 'roots': self.roots,
                 'games': [{key: value for key, value in asdict(game).items()
                            if key not in ('custom_settings', 'rebuilt', 'missing_hardware', 'no_session') or value}
-                          for game in self.games.values()]})
+                          for game in self.games.values()], **({'left': self.left} if self.left else {})})
 
     def snapshot(self):
         with self.lock:
@@ -177,6 +185,10 @@ class Inventory:
                 old = None
             if old and not game.source:
                 game.source = old.source
+            kept = self.returned(game) if old is None else None
+            if kept:
+                game.favorite |= kept['favorite']
+                game.custom_settings |= kept['custom_settings']
             game.favorite = game.favorite or (old.favorite if old else any(g.favorite for g in self.games.values()
                 if (g.system,g.identity)==(game.system,game.identity)))
             # Per executable: the ticked line follows the file it is for, never another copy of the same ROM.
@@ -193,9 +205,31 @@ class Inventory:
         return 0
 
     def forget(self, game):
-        """Take a game out of the list (its executable is gone, or the player deleted it). Saved by the caller."""
+        """Take a game out of the list (the player deleted it there). Saved by the caller."""
         with self.lock:
             self.games.pop(game.key, None)
+
+    def leave(self, game):
+        """Take out of the list a game whose executable is gone. Its favourite and its « Custom settings » line are kept for the
+        day it comes back (`remember`); its saves, card, cover and last date played were never the list's. Saved by the caller."""
+        with self.lock:
+            old = self.games.pop(game.key, None) or game
+            self.left.pop(game.key, None)
+            if old.favorite or old.custom_settings:
+                self.left[game.key] = {'system': old.system, 'identity': old.identity, 'favorite': old.favorite,
+                                       'custom_settings': old.custom_settings}
+                while len(self.left) > MAX_LEFT:
+                    del self.left[next(iter(self.left))]
+
+    def returned(self, game):
+        """What `leave` kept for a game that is back (called under the lock): its own line at its own place; elsewhere, for the
+        same ROM, the favourite alone (the custom settings follow the file they are for)."""
+        own = self.left.get(game.key)
+        if own and (own['system'], own['identity']) == (game.system, game.identity):
+            return self.left.pop(game.key)
+        favourite = any(kept['favorite'] and (kept['system'], kept['identity']) == (game.system, game.identity)
+                        for kept in self.left.values())
+        return {'favorite': True, 'custom_settings': False} if favourite else None
 
     def gun_games(self, games) -> set:
         """The keys of the games that read a light gun (special_controls), from their reports. What was read is kept beside
@@ -212,6 +246,12 @@ class Inventory:
             found, guns = {}, set()
             for game in games:
                 entry = known.get(game.key)
+                if game.status == 'missing':                    # its drive is away: nothing is read there
+                    if isinstance(entry, list) and len(entry) == 2:
+                        found[game.key] = entry
+                        if entry[1] is True:
+                            guns.add(game.key)
+                    continue
                 if not (isinstance(entry, list) and len(entry) == 2 and game.watch and entry[0] == game.watch
                         and type(entry[1]) is bool):
                     try:
@@ -243,6 +283,10 @@ class Inventory:
             for entry in self.games.values():
                 if (entry.system, entry.identity) in wanted:
                     entry.favorite = bool(value)
+            if not value:
+                for kept in self.left.values():
+                    if (kept['system'], kept['identity']) in wanted:
+                        kept['favorite'] = False
         self.save()
 
 
@@ -261,7 +305,7 @@ def gone(path) -> bool:
     scan, Rescan and the quiet refresh): True when the file is absent and the place it was in can be read (the file was
     deleted, or its folder was): the game leaves the list. False when the file is there, or when its drive or network
     share cannot be reached now (an unplugged disk, a sleeping NAS): the game stays, greyed (« missing »), and comes back
-    with its drive."""
+    with its drive. The window asks it of the whole list at once, drive by drive: game_presence.py."""
     path = Path(path)
     try:
         path.stat()
@@ -272,6 +316,10 @@ def gone(path) -> bool:
         return False
     if not path.anchor:
         return False
+    if os.name != 'nt':
+        from .game_presence import unmounted
+        if unmounted(path):
+            return False
     try:
         with os.scandir(path.anchor):
             pass
@@ -482,11 +530,15 @@ def refresh_changed(inventory, preferences=None, games=None, *, cancel=None, bud
         # A row saved before scan levels were shown is read once more for its level.
         unsorted_chip = game.system == 'snes' and game.status == 'fallback' and game.tested_chip is None and game.report
         if watch_signature(game) == game.watch and (game.level or not game.report or game.rebuilt) and not unsorted_chip:
+            # greyed while its drive was away, and deleted meanwhile: its files say nothing new
+            if game.status == 'missing' and gone(game.executable):
+                inventory.leave(game)
+                changed += 1
             continue
         try:
             fresh = refresh(Game(**asdict(game)), preferences)
             if fresh.status == 'missing' and gone(fresh.executable):
-                inventory.forget(fresh)            # deleted: it leaves the list, as a full scan does
+                inventory.leave(fresh)             # deleted: it leaves the list, as a full scan does
             else:
                 inventory.remember(fresh)
         except (OSError, ValueError, TypeError, KeyError):
@@ -1377,4 +1429,4 @@ class Scan:
             if not self.visited or any(path.is_relative_to(root) for root in self.errors):
                 continue
             if any(parent in self.visited for parent in path.parents) or gone(path):
-                self.inventory.forget(game)
+                self.inventory.leave(game)

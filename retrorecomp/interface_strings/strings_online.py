@@ -155,6 +155,7 @@ STRINGS = {
     'report_message_optional': ('Anything to add? (optional)', 'Quelque chose à ajouter ? (facultatif)'),
     'report_privacy': ('Before sending, your user name, home folder, file paths and e-mail addresses are removed, from your message too. No ROM or game is ever sent.', 'Avant l’envoi, ton nom d’utilisateur, ton dossier personnel, les chemins de fichiers et les adresses e-mail sont retirés, y compris de ton message. Aucune ROM ni aucun jeu n’est jamais envoyé.'),
     'report_send': ('Send the report', 'Envoyer le signalement'),
+    'report_sending': ('Sending the report…', 'Envoi du signalement…'),
     'report_sent': ('Report sent (number {id}). Thank you!', 'Signalement envoyé (numéro {id}). Merci !'),
     'report_failed': ('The report could not be sent: {error}', 'Le signalement n’a pas pu être envoyé : {error}'),
     'report_kept': ('The report could not be sent now: {error}\nIt is kept on this PC with your message and leaves by itself at a next start.', 'Le signalement n’a pas pu partir maintenant : {error}\nIl est gardé sur ce PC avec ton message et partira tout seul à un prochain démarrage.'),

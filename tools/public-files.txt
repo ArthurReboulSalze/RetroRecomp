@@ -1559,6 +1559,7 @@ retrorecomp/game_details.py
 retrorecomp/game_logs.py
 retrorecomp/game_metadata.py
 retrorecomp/game_names.py
+retrorecomp/game_presence.py
 retrorecomp/game_profiles.py
 retrorecomp/game_removal.py
 retrorecomp/game_titles.py
@@ -1997,6 +1998,7 @@ retrorecomp/time_estimates.py
 retrorecomp/timings.py
 retrorecomp/tls_roots.py
 retrorecomp/toolchain.py
+retrorecomp/transfers.py
 retrorecomp/ui_bridge.py
 retrorecomp/ui_bridge_copies.py
 retrorecomp/ui_bridge_earlier.py
@@ -2258,6 +2260,7 @@ tests/test_game_gear.py
 tests/test_game_logs.py
 tests/test_game_names.py
 tests/test_game_notices.py
+tests/test_game_presence.py
 tests/test_game_profiles.py
 tests/test_game_removal.py
 tests/test_game_rows.py
@@ -2599,6 +2602,7 @@ tests/test_timings.py
 tests/test_tls_roots.py
 tests/test_tms9918_sprites.py
 tests/test_toolchain.py
+tests/test_transfers.py
 tests/test_ui_bridge.py
 tests/test_updater.py
 tests/test_updater_base.py

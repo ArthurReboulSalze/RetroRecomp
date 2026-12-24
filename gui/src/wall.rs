@@ -94,14 +94,19 @@ pub fn search<'a>(games: impl Iterator<Item = (usize, &'a Game)>, query: &str) -
     }).map(|(index, _)| index).collect()
 }
 
-/// The strip as a band around the chosen entry: the indices drawn left and right of it, nearest first; each once.
+/// The strip as a band around the chosen entry: the indices drawn left and right of it, nearest first; each once. The first two
+/// shelves, the magnifier and the favourites, stay side by side: the band never opens between them (Arthur, 18 December 2026: the
+/// magnifier « toujours à gauche de l'onglet favori »).
 pub fn carousel(count: usize, chosen: usize) -> (Vec<usize>, Vec<usize>) {
     if count == 0 {
         return (Vec::new(), Vec::new());
     }
     let others = count - 1;
-    let right = (1..=others - others / 2).map(|step| (chosen + step) % count).collect();
-    let left = (1..=others / 2).map(|step| (chosen + count - step % count) % count).collect();
+    let mut right: Vec<usize> = (1..=others - others / 2).map(|step| (chosen + step) % count).collect();
+    let mut left: Vec<usize> = (1..=others / 2).map(|step| (chosen + count - step % count) % count).collect();
+    if count > 1 && right.last() == Some(&0) {
+        left.extend(right.pop());
+    }
     (left, right)
 }
 
@@ -620,8 +625,14 @@ pub struct FrontEnd {
     pub selected: HashSet<String>,
     pub anchor: usize,
     pub query: String,
-    pub search_open: bool,
+    /// The search box and its keyboard show, over the magnifier's shelf.
     pub editing: bool,
+    /// On the magnifier's shelf, its tab is chosen, not one of the games found: A (Enter) opens the search box there.
+    pub on_tab: bool,
+    /// The shelf and the words the search box opened on: cancelling it brings both back.
+    pub search_was: (String, String),
+    /// The other shelf the search was opened from: B goes back there from what was found. None once the strip moved.
+    pub search_from: Option<String>,
     pub kb: (usize, usize),
     pub return_shelf: String,
     pub scroll: i32,
@@ -706,7 +717,7 @@ impl FrontEnd {
         Some(machines)
     }
 
-    /// The strip's entries: the search (while open), the favourites, every machine's games and the light-gun games over every
+    /// The strip's entries: the search (the magnifier, always there: Arthur, 18 December 2026), the favourites, every machine's games and the light-gun games over every
     /// machine, each family's games when the games span several (Arthur, 15 December 2026), then the machines with games, in
     /// `order` (by family, then by name; missing games left out, as front_end.shelves). `words`: the names of the favourites,
     /// the search, « All machines » and « Shoot ». `families`: each family in its order, with its name and its machines.
@@ -715,18 +726,15 @@ impl FrontEnd {
         let [favourites, searching, all, shoot] = words;
         let mut consoles: Vec<Shelf> = Vec::new();
         for system in order {
-            let games: Vec<usize> = list.iter().enumerate().filter(|(_, game)| &game.system == system && game.status != "missing")
+            let games: Vec<usize> = list.iter().enumerate().filter(|(_, game)| &game.system == system)
                 .map(|(index, _)| index).collect();
             if !games.is_empty() {
                 consoles.push(Shelf { id: system.clone(), name: names.get(system).cloned().unwrap_or_else(|| system.clone()), games });
             }
         }
         let shown: Vec<usize> = consoles.iter().flat_map(|shelf| shelf.games.iter().copied()).collect();
-        let mut shelves = Vec::new();
-        if self.search_open {
-            let found = search(shown.iter().map(|&index| (index, &list[index])), &self.query);
-            shelves.push(Shelf { id: SEARCH.into(), name: searching.into(), games: found });
-        }
+        let found = search(shown.iter().map(|&index| (index, &list[index])), &self.query);
+        let mut shelves = vec![Shelf { id: SEARCH.into(), name: searching.into(), games: found }];
         let favourite_games = shown.iter().copied().filter(|&index| list[index].favorite).collect();
         shelves.push(Shelf { id: FAVORITES.into(), name: favourites.into(), games: favourite_games });
         if !shown.is_empty() {
@@ -765,8 +773,13 @@ impl FrontEnd {
         games
     }
 
+    /// The magnifier's tab itself is chosen, its box closed: no game is, and A (Enter) opens the search. Always so with nothing found.
+    pub fn on_magnifier(&self) -> bool {
+        self.shelf_id() == SEARCH && !self.editing && (self.on_tab || self.games.is_empty())
+    }
+
     pub fn focused<'a>(&self, list: &'a [Game]) -> Option<&'a Game> {
-        self.games.get(self.focus).and_then(|&index| list.get(index))
+        self.games.get(self.focus).filter(|_| !self.on_magnifier()).and_then(|&index| list.get(index))
     }
 
     /// The games the menu acts on: the selection, else the focused game.
@@ -907,6 +920,17 @@ mod tests {
         assert_eq!(carousel(5, 0), (vec![4, 3], vec![1, 2]));
         assert_eq!(carousel(4, 1), (vec![0], vec![2, 3]));
         assert_eq!(carousel(1, 0), (vec![], vec![]));
+        // the magnifier (0) goes with the favourites (1), whatever is chosen
+        assert_eq!(carousel(5, 3), (vec![2, 1, 0], vec![4]));
+        for count in 2..40 {
+            for chosen in 0..count {
+                let (left, right) = carousel(count, chosen);
+                let band: Vec<usize> = left.iter().rev().copied().chain([chosen]).chain(right).collect();
+                let at = band.iter().position(|index| *index == 0).unwrap();
+                assert_eq!(band.get(at + 1), Some(&1), "{count} shelves, {chosen} chosen: {band:?}");
+                assert_eq!(band.iter().collect::<std::collections::HashSet<_>>().len(), count);
+            }
+        }
     }
 
     #[test]
@@ -973,28 +997,28 @@ mod tests {
         let mut wall = FrontEnd::default();
         let names = HashMap::from([("nes".to_string(), "NES".to_string()), ("sms".to_string(), "Master System".to_string())]);
         wall.build_shelves(&list, &["nes".into(), "sms".into()], &names, WORDS, &[]);
-        assert_eq!(wall.shelves.iter().map(|shelf| shelf.id.as_str()).collect::<Vec<_>>(), [FAVORITES, ALL, "nes", "sms"]);
+        assert_eq!(wall.shelves.iter().map(|shelf| shelf.id.as_str()).collect::<Vec<_>>(), [SEARCH, FAVORITES, ALL, "nes", "sms"]);
         // a family's shelf comes when the games span two families, never for one alone
         let home = ("home".to_string(), "Home consoles".to_string(), vec!["nes".to_string()]);
         let arcade = ("arcade".to_string(), "Arcade".to_string(), vec!["cps1".to_string()]);
         let handheld = ("handheld".to_string(), "Handhelds".to_string(), vec!["sms".to_string()]);
         wall.build_shelves(&list, &["nes".into(), "sms".into()], &names, WORDS, &[home.clone(), arcade.clone()]);
-        assert_eq!(wall.shelves.len(), 4);
+        assert_eq!(wall.shelves.len(), 5);
         wall.build_shelves(&list, &["nes".into(), "sms".into()], &names, WORDS, &[home, handheld, arcade]);
         assert_eq!(wall.shelves.iter().map(|shelf| shelf.id.as_str()).collect::<Vec<_>>(),
-                   [FAVORITES, ALL, "family/home", "family/handheld", "nes", "sms"]);
-        assert_eq!((wall.shelves[2].games.clone(), wall.shelves[3].name.as_str()), (vec![0, 2], "Handhelds"));
-        assert_eq!(wall.shelves[0].games, vec![0]);
-        assert_eq!(wall.shelves[1].games.len(), 3);
+                   [SEARCH, FAVORITES, ALL, "family/home", "family/handheld", "nes", "sms"]);
+        assert_eq!((wall.shelves[3].games.clone(), wall.shelves[4].name.as_str()), (vec![0, 2], "Handhelds"));
+        assert!(wall.shelves[0].games.is_empty(), "nothing typed: nothing found");
+        assert_eq!(wall.shelves[1].games, vec![0]);
+        assert_eq!(wall.shelves[2].games.len(), 3);
         let mut gunned = list.clone();
         gunned[1].gun = true;
         wall.build_shelves(&gunned, &["nes".into(), "sms".into()], &names, WORDS, &[]);
-        assert_eq!(wall.shelves[2].id, SHOOT);
-        assert_eq!(wall.shelves[2].games, vec![1]);
+        assert_eq!(wall.shelves[3].id, SHOOT);
+        assert_eq!(wall.shelves[3].games, vec![1]);
         wall.build_shelves(&list, &["nes".into(), "sms".into()], &names, WORDS, &[]);
         wall.memory.order = "title".into();
-        assert_eq!(wall.sorted(&wall.shelves[2].games, &list), vec![2, 0]);
-        wall.search_open = true;
+        assert_eq!(wall.sorted(&wall.shelves[3].games, &list), vec![2, 0]);
         wall.query = "kid".into();
         wall.build_shelves(&list, &["nes".into(), "sms".into()], &names, WORDS, &[]);
         assert_eq!(wall.shelves[0].id, SEARCH);
@@ -1004,7 +1028,7 @@ mod tests {
         assert_eq!(FrontEnd::opening(ALL), "", "never « All machines »");
         assert_eq!(FrontEnd::opening("nes"), "nes");
         // the first time, after « All machines », or a shelf left empty: the first machine with games; never « All machines »
-        wall.search_open = false;
+        wall.query.clear();
         wall.build_shelves(&list, &["nes".into(), "sms".into()], &names, WORDS, &[]);
         let first_machine = wall.shelves.iter().position(|shelf| shelf.id == "nes").unwrap();
         assert_eq!(wall.opening_index(""), first_machine);

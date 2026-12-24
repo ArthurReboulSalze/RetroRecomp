@@ -289,6 +289,39 @@ class GoneGamesLeave(TestCase):
         shutil.rmtree(self.console)                                              # the whole console folder
         self.assertEqual(self.scanned(), {})
 
+    def test_a_row_already_greyed_leaves_once_its_folder_answers_without_it(self):
+        """Greyed while its drive was away, deleted meanwhile: its files say nothing new (absent, as before), so it stayed for good."""
+        from retrorecomp.compiled_games import refresh_changed, watch_signature
+        self.scanned()
+        self.exe.unlink()
+        game = self.inventory.snapshot()[0]
+        game.status, game.watch = 'missing', watch_signature(game)
+        refresh_changed(self.inventory)
+        self.assertEqual(self.inventory.snapshot(), [])
+
+    def test_a_game_that_comes_back_has_its_favourite_and_its_own_settings_again(self):
+        from retrorecomp.compiled_games import refresh_changed
+        self.scanned()
+        game = self.inventory.snapshot()[0]
+        self.inventory.set_favorite(game, True)
+        self.inventory.set_custom_settings(game, True)
+        content = self.exe.read_bytes()
+        self.exe.unlink()
+        refresh_changed(self.inventory)
+        self.assertEqual(self.inventory.snapshot(), [])
+        self.exe.write_bytes(content)
+        self.inventory = Inventory(self.inventory.path)                         # another day
+        self.scanned()
+        back = self.inventory.snapshot()[0]
+        self.assertEqual((back.favorite, back.custom_settings), (True, True))
+        # no longer a favourite, then gone and back again: it stays so
+        self.inventory.set_favorite(back, False)
+        self.exe.unlink()
+        refresh_changed(self.inventory)
+        self.exe.write_bytes(content)
+        self.scanned()
+        self.assertFalse(self.inventory.snapshot()[0].favorite)
+
     def test_a_game_on_a_drive_that_cannot_be_reached_stays_greyed(self):
         import string
         from retrorecomp.compiled_games import gone, refresh_changed

@@ -175,7 +175,8 @@ impl App {
             Key::Character(text) if control && text.eq_ignore_ascii_case("f") => self.open_search(),
             Key::Character(text) if control && text.eq_ignore_ascii_case("a") => {
                 let wall = &mut self.ui.wall;
-                if wall.menu.is_none() {
+                if wall.menu.is_none() && !wall.games.is_empty() {
+                    wall.on_tab = false;
                     wall.selected = wall.games.iter().map(|&at| self.ui.games.list[at].key.clone()).collect();
                 }
             }
@@ -284,17 +285,30 @@ impl App {
 
     pub(crate) fn wall_press(&mut self, hit: WHit, right: bool, control: bool, shift: bool) {
         let now = self.now();
-        if self.ui.wall.editing && !right {
-            if let WHit::Key(row, column) = hit {
-                self.ui.wall.kb = (row, column);
-                self.type_search(KEYBOARD[row][column]);
-                return;
-            }
-            if !matches!(hit, WHit::Tool(_)) {
-                self.finish_editing();
-                if self.ui.wall.shelf_id() != SEARCH {
+        if self.ui.wall.editing {
+            match hit {
+                WHit::Key(..) | WHit::Box if right => return,
+                WHit::Key(row, column) => {
+                    self.ui.wall.kb = (row, column);
+                    self.type_search(KEYBOARD[row][column]);
                     return;
                 }
+                WHit::Box => return,
+                // its own button closes it
+                WHit::Tool(Tool::Search) => {
+                    self.finish_editing();
+                    return;
+                }
+                _ => {}
+            }
+            // a click elsewhere closes the box and does what it does there; on the box's own tab, or where the wall changed, it only closes it
+            self.finish_editing();
+            let wall = &self.ui.wall;
+            match hit {
+                WHit::Tab(index) if wall.shelves.get(index).is_some_and(|shelf| shelf.id == SEARCH) => return,
+                WHit::Tool(_) | WHit::Tab(_) => {}
+                _ if wall.shelf_id() != SEARCH => return,
+                _ => {}
             }
         }
         if self.ui.wall.menu.is_some() && !matches!(hit, WHit::Tool(_) | WHit::Tab(_)) {
@@ -326,13 +340,7 @@ impl App {
                 Tool::Screen => self.toggle_tv(),
                 Tool::Close => self.leave_front_end(),
                 Tool::Favorites => self.toggle_favorites(),
-                Tool::Search => {
-                    if self.ui.wall.editing {
-                        self.finish_editing();
-                    } else {
-                        self.open_search();
-                    }
-                }
+                Tool::Search => self.open_search(),
                 Tool::Fewer => self.change_columns(-1),
                 Tool::More => self.change_columns(1),
                 Tool::Scan => {
@@ -348,7 +356,7 @@ impl App {
             },
             WHit::Tab(index) => {
                 // the console shown, or a right click on any of them, opens the list of them all (Arthur, 14 Dec 2026)
-                // the search's tab opens its text field, as the search tool does (Arthur, 17 Dec 2026)
+                // the search's tab opens its box, as the search tool does (Arthur, 17 and 18 Dec 2026), from any shelf
                 if !right && self.ui.wall.shelves.get(index).is_some_and(|shelf| shelf.id == SEARCH) {
                     self.open_search();
                 } else if right || index == self.ui.wall.shelf {
@@ -397,6 +405,7 @@ impl App {
                     self.wall_act(WAct::Play);
                 }
             }
+            WHit::Magnifier if !right => self.open_search(),
             WHit::Wall if right => {}
             _ => {}
         }
@@ -479,7 +488,8 @@ impl App {
             }
             "lb" => self.switch(-1),
             "rb" => self.switch(1),
-            "back" if !menu => self.open_search(),
+            // on the magnifier's tab A alone opens it (Arthur, 18 December 2026)
+            "back" if !menu && !self.ui.wall.on_magnifier() => self.open_search(),
             _ => {}
         }
     }
@@ -764,6 +774,313 @@ mod tests {
         assert!(app.ui.wall.menu.is_none());
         app.pad_event("b", 0, 0);
         assert_eq!(app.ui.wall.pad_keys.pop(), Some(NamedKey::Escape), "B cancels in the front-end too");
+    }
+
+    /// The front-end open on the Master System: Alex Kidd and Zelda favourites, three games, its layout made at `size`.
+    fn front_end(size: (i32, i32)) -> Option<crate::app::App> {
+        let mut app = crate::app::App::for_tests()?;
+        let assets = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../assets");
+        app.text = Some(crate::text::Text::load(&assets, false).unwrap());
+        app.ui.strings = crate::i18n::Strings::of_repository("en");
+        for (id, name) in [("nes", "NES"), ("sms", "Master System")] {
+            app.ui.systems.insert(id.into(), crate::model::System { name: name.into(), label: name.into(), ..Default::default() });
+        }
+        app.ui.system_order = vec!["nes".into(), "sms".into()];
+        app.ui.games.list = [("Alex Kidd", "sms", true), ("Sonic", "sms", false), ("Zelda", "nes", true)].map(|(title, system, favorite)| crate::games::Game {
+            key: format!("/{system}/{title}"), title: title.into(), system: system.into(), favorite, status: "covered".into(), ..Default::default()
+        }).to_vec();
+        (app.ui.ready, app.ui.games.loaded, app.ui.wall.loaded, app.ui.wall.open) = (true, true, true, true);
+        app.ui.wall.memory.order = "title".into();
+        app.ui.wall.memory.console = "sms".into();
+        app.wall_rebuild(false);
+        assert_eq!(app.ui.wall.shelf_id(), "sms");
+        lay(&mut app, size);
+        Some(app)
+    }
+
+    fn lay(app: &mut crate::app::App, size: (i32, i32)) {
+        app.layout = crate::view::layout(&app.ui, app.text.as_mut().unwrap(), crate::paint::Scale(1.0), size);
+    }
+
+    #[test]
+    fn a_game_that_left_gives_its_place_and_one_on_an_absent_drive_stays_greyed_with_why() {
+        // F-C1, Arthur, 18 December 2026
+        use crate::json::Json;
+        let Some(mut app) = front_end((1120, 940)) else { return };
+        let answer = |titles: &[(&str, &str)]| Json::parse(&format!("{{\"games\":[{}]}}", titles.iter().map(|(title, status)| format!(
+            r#"{{"key":"/sms/{title}","title":"{title}","system":"sms","status":"{status}"}}"#)).collect::<Vec<_>>().join(","))).unwrap();
+        let told = |app: &mut crate::app::App, titles: &[(&str, &str)]| app.games_answer(crate::games_app::GPending::Games, &answer(titles), None);
+        let chosen = |app: &crate::app::App| app.ui.wall.focused(&app.ui.games.list).unwrap().title.clone();
+        told(&mut app, &[("A", "covered"), ("B", "covered"), ("C", "covered"), ("D", "covered")]);
+        app.ui.wall.focus = 2;
+        assert_eq!(chosen(&app), "C");
+        told(&mut app, &[("B", "covered"), ("C", "covered"), ("D", "covered")]);
+        assert_eq!(chosen(&app), "C", "another one left: the chosen game stays chosen");
+        told(&mut app, &[("B", "covered"), ("D", "covered")]);
+        assert_eq!(chosen(&app), "D", "it left: the one that took its place");
+        told(&mut app, &[("B", "covered"), ("D", "missing")]);
+        assert_eq!((app.ui.wall.games.len(), chosen(&app).as_str()), (2, "D"), "its drive is away: it stays");
+        let before = app.ui.wall.memory.played.len();
+        app.wall_act(crate::wall::WAct::Play);
+        assert_eq!(app.ui.wall.memory.played.len(), before, "not counted as played");
+
+        // the disks of this PC are asked while a list shows, never while a game plays
+        app.sent.clear();
+        app.games_present();
+        assert_eq!(app.sent, [("games_present".to_string(), Json::Obj(Vec::new()))], "back in front: every drive");
+        assert!(app.presence_tick().is_some());
+        app.presence_due = Some(std::time::Instant::now());
+        app.presence_tick();
+        assert_eq!(app.sent[1], ("games_present".to_string(), crate::json::obj([("local", true.into())])));
+        app.ui.games.playing = Some("/sms/B".into());
+        assert!(app.presence_tick().is_none());
+        app.ui.games.playing = None;
+        (app.ui.wall.open, app.ui.games.open) = (false, false);
+        assert!(app.presence_tick().is_none(), "no list shown: nothing is asked");
+    }
+
+    #[test]
+    fn passing_over_the_magnifier_opens_nothing() {
+        // Arthur, 18 December 2026: a small magnifier always left of the favourites; passing over it, even fast, opens nothing
+        use crate::wall::{FAVORITES, SEARCH};
+        use winit::keyboard::{Key, NamedKey};
+        let Some(mut app) = front_end((1120, 940)) else { return };
+        assert_eq!(app.ui.wall.shelves[0].id, SEARCH, "always there");
+        assert_eq!(app.ui.wall.shelves[1].id, FAVORITES, "just left of the favourites");
+        let count = app.ui.wall.shelves.len();
+        let control = |app: &mut crate::app::App, name| app.wall_key(&Key::Named(name), None, true, false);
+        let passes: [(&str, Box<dyn Fn(&mut crate::app::App)>); 7] = [
+            ("LB", Box::new(|app| app.wall_pad("lb", 0, 0))), ("RB", Box::new(|app| app.wall_pad("rb", 0, 0))),
+            ("Ctrl+Left", Box::new(move |app| { control(app, NamedKey::ArrowLeft); })), ("Ctrl+Right", Box::new(move |app| { control(app, NamedKey::ArrowRight); })),
+            ("Tab", Box::new(|app| { app.wall_key(&Key::Named(NamedKey::Tab), None, false, false); })),
+            ("the wheel up", Box::new(|app| app.wall_wheel(1, true, false))), ("the wheel down", Box::new(|app| app.wall_wheel(-1, true, false)))];
+        for (name, pass) in passes {
+            let mut stops = 0;
+            for _ in 0..3 * count {
+                pass(&mut app);
+                assert!(!app.ui.wall.editing && app.ui.wall.menu.is_none(), "{name} opens nothing");
+                stops += (app.ui.wall.shelf_id() == SEARCH) as usize;
+            }
+            assert_eq!(stops, 3, "{name} stops on the magnifier once a turn");
+        }
+        // on it, no button but A (Enter) starts a search
+        let at = app.ui.wall.index_of(SEARCH);
+        for button in ["x", "x", "y", "l2", "r2", "back", "start", "move"] {
+            app.select_shelf(at, false, false);
+            app.wall_pad(button, 0, 1);
+            assert!(!app.ui.wall.editing, "{button} starts no search");
+            app.ui.wall.menu = None;
+        }
+        app.select_shelf(at, false, false);
+        app.wall_pad("a", 0, 0);
+        assert!(app.ui.wall.editing, "A opens it");
+        app.wall_pad("b", 0, 0);
+        app.select_shelf(at, false, false);
+        app.wall_key(&Key::Named(NamedKey::Enter), None, false, false);
+        assert!(app.ui.wall.editing, "Enter opens it");
+    }
+
+    /// A left click (a tap) at (x, y): held on the covers or the strip, it answers once let go.
+    fn click(app: &mut crate::app::App, (x, y): (i32, i32), size: (i32, i32)) {
+        lay(app, size);
+        app.mouse = (x, y);
+        let target = crate::view::hit(&app.ui, &app.layout, x, y);
+        if app.wall_grabbed(target, (x, y)) {
+            let Some(crate::app::Drag::WallGrab(held)) = app.drag.take() else { panic!("held") };
+            // let go, as wall_grab_released does; the layout is the one just made
+            if let Some(hit) = held.hit {
+                app.wall_press(hit, false, false, false);
+            }
+        } else if let Some(crate::view::Target::Wall(hit)) = target {
+            app.wall_press(hit, false, false, false);
+        }
+        lay(app, size);
+    }
+
+    /// The places a click goes to: a tab, a tool, a key of the search, a game.
+    fn place(app: &mut crate::app::App, wanted: super::WHit, size: (i32, i32)) -> (i32, i32) {
+        lay(app, size);
+        let wall = app.layout.wall.as_ref().unwrap();
+        for y in (wall.area.y..wall.area.bottom()).step_by(2) {
+            for x in (wall.area.x..wall.area.right()).step_by(2) {
+                if crate::wall_draw::hit(&app.ui, wall, x, y) == Some(wanted) {
+                    return (x + 2, y + 2);
+                }
+            }
+        }
+        panic!("{wanted:?} is nowhere at {size:?}");
+    }
+
+    #[test]
+    fn the_magnifier_shows_beside_the_favourites_in_every_language_held_upright_too() {
+        for size in [(1120, 940), (1060, 530), (554, 1230)] {
+            let Some(mut app) = front_end(size) else { return };
+            for number in 0..140 {      // a count of three figures beside its name
+                let game = crate::games::Game { key: format!("/sms/{number}"), title: format!("Game {number}"), system: "sms".into(), favorite: true,
+                                                status: "covered".into(), ..Default::default() };
+                app.ui.games.list.push(game);
+            }
+            for language in ["en", "fr", "de", "es", "it", "ja", "ru", "zh"] {
+                app.ui.strings = crate::i18n::Strings::of_repository(language);
+                app.wall_rebuild(false);
+                let favourites = app.ui.wall.index_of(crate::wall::FAVORITES);
+                app.select_shelf(favourites, false, false);
+                lay(&mut app, size);
+                let tabs = &app.layout.wall.as_ref().unwrap().tabs;
+                let of = |id: &str| tabs.iter().find(|(index, _, _)| app.ui.wall.shelves[*index].id == id).map(|(_, rect, _)| *rect);
+                let (loupe, star) = (of(crate::wall::SEARCH), of(crate::wall::FAVORITES).unwrap());
+                assert!(loupe.is_some_and(|loupe| loupe.right() < star.x), "{language} at {size:?}: {loupe:?} {star:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_magnifier_and_the_favourites_are_never_apart_and_nothing_touches_the_badges() {
+        // Arthur, 18 December 2026: « toujours à gauche de l'onglet favori », wherever the strip turned; it opened between the two
+        for size in [(1120, 940), (1060, 530), (1920, 1080), (700, 900), (554, 1230)] {
+            for consoles in [2, 12] {
+                let Some(mut app) = front_end(size) else { return };
+                for number in 2..consoles {
+                    let id = format!("m{number}");
+                    app.ui.systems.insert(id.clone(), crate::model::System { name: id.clone(), label: format!("Machine {number}"), ..Default::default() });
+                    app.ui.system_order.push(id.clone());
+                    app.ui.games.list.push(crate::games::Game { key: id.clone(), title: id.clone(), system: id, status: "covered".into(), ..Default::default() });
+                }
+                for words in ["", "alex", "the legend of zelda a link to the past"] {
+                    app.ui.wall.query = words.into();
+                    app.wall_rebuild(false);
+                    for shelf in 0..app.ui.wall.shelves.len() {
+                        for slide in [0.0, 70.0, -70.0] {
+                            app.ui.wall.strip = Default::default();
+                            app.select_shelf(shelf, false, false);
+                            app.ui.wall.strip.hold(slide);
+                            lay(&mut app, size);
+                            let wall = app.layout.wall.as_ref().unwrap();
+                            let mut tabs: Vec<_> = wall.tabs.iter().map(|(index, rect, _)| (rect.x, *index, *rect)).collect();
+                            tabs.sort_by_key(|(x, _, _)| *x);
+                            let case = format!("{size:?}, {consoles} consoles, « {words} », shelf {shelf} held at {slide}: {tabs:?}");
+                            if let Some(at) = tabs.iter().position(|(_, index, _)| *index == 1) {
+                                assert!(at > 0 && tabs[at - 1].1 == 0, "the magnifier just left of the favourites, {case}");
+                            }
+                            if shelf > 1 {
+                                assert_eq!(tabs.iter().any(|(_, index, _)| *index == 0), tabs.iter().any(|(_, index, _)| *index == 1), "both or none, {case}");
+                            }
+                            if slide == 0.0 {
+                                let framed = if shelf == 0 && !words.is_empty() { if size.0 <= 700 { 6 } else { 8 } } else { 0 };
+                                let (first, last) = (tabs.first().unwrap().2, tabs.last().unwrap().2);
+                                let frame = |rect: crate::gfx::Rect| if rect == wall.tabs[0].1 { framed } else { 0 };
+                                assert!(first.x - frame(first) >= wall.shoulders.0 + 26 + 4, "the LB badge, {case}");
+                                assert!(last.right() + frame(last) + 4 <= wall.shoulders.1, "the RB badge at {}, {case}", wall.shoulders.1);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_search_shows_its_box_then_leaves_what_it_found_on_the_magnifier() {
+        use super::{Tool, WHit};
+        use crate::wall::{KEYBOARD, SEARCH};
+        use winit::keyboard::{Key, NamedKey};
+        let titles = |app: &crate::app::App| app.ui.wall.games.iter().map(|&at| app.ui.games.list[at].title.clone()).collect::<Vec<_>>();
+        let found = |app: &crate::app::App, from: &str| {
+            let wall = &app.ui.wall;
+            assert_eq!((wall.shelf_id(), wall.editing, wall.query.as_str(), wall.on_tab), (SEARCH, false, "zel", false), "{from}");
+            assert_eq!(titles(app), ["Zelda"], "{from}");
+        };
+        // the mouse and the finger, in the usual window and held upright: the magnifier, the keys, OK
+        for size in [(1120, 940), (1060, 530), (554, 1230)] {
+            let Some(mut app) = front_end(size) else { return };
+            while app.ui.wall.shelf_id() != crate::wall::FAVORITES {
+                app.switch(-1);
+            }
+            app.ui.wall.strip = Default::default();
+            let tab = place(&mut app, WHit::Tab(0), size);
+            click(&mut app, tab, size);
+            assert!(app.ui.wall.editing && app.ui.wall.menu.is_none(), "{size:?}: a click on it opens the box, not the machines' list");
+            let area = app.layout.wall.as_ref().unwrap();
+            let box_at = area.keyboard.unwrap().0;
+            assert!(box_at.x >= area.wall.x && box_at.right() <= area.wall.right() && box_at.y >= area.wall.y, "{size:?}: the box fits {box_at:?}");
+            for wanted in ["Z", "E", "L", "done"] {
+                let key = app.layout.wall.as_ref().unwrap().keys.iter().find(|(_, row, column)| KEYBOARD[*row][*column] == wanted).unwrap().0.centre();
+                click(&mut app, key, size);
+            }
+            found(&app, "the mouse");
+            // its button opens the box again with its words, a press between two keys does nothing, a click elsewhere closes it
+            let tool = place(&mut app, WHit::Tool(Tool::Search), size);
+            click(&mut app, tool, size);
+            assert!(app.ui.wall.editing && app.ui.wall.query == "zel");
+            let gap = app.layout.wall.as_ref().unwrap().keyboard.unwrap().0;
+            click(&mut app, (gap.x + 3, gap.y + 3), size);
+            assert!(app.ui.wall.editing, "{size:?}: the box's own edge");
+            let tile = place(&mut app, WHit::Tile(0), size);
+            click(&mut app, tile, size);
+            found(&app, "a click elsewhere");
+            // another tab: the box closes and the tab answers
+            click(&mut app, tool, size);
+            let (beside, _, _) = app.layout.wall.as_ref().unwrap().tabs[1];
+            let tab = place(&mut app, WHit::Tab(beside), size);
+            click(&mut app, tab, size);
+            assert_eq!((app.ui.wall.editing, app.ui.wall.shelf, app.ui.wall.query.as_str()), (false, beside, "zel"));
+        }
+        // the pad: View from a machine, the words, Menu; A then plays what is chosen, up goes to the tab where A opens the box
+        let Some(mut app) = front_end((1120, 940)) else { return };
+        app.wall_pad("back", 0, 0);
+        for key in ["Z", "E", "L"] {
+            app.type_search(key);
+        }
+        app.wall_pad("start", 0, 0);
+        found(&app, "the pad");
+        assert_eq!(app.ui.wall.focused(&app.ui.games.list).map(|game| game.title.as_str()), Some("Zelda"));
+        app.wall_pad("move", 0, -1);
+        assert!(app.ui.wall.on_magnifier() && app.ui.wall.focused(&app.ui.games.list).is_none(), "up: the tab, no game to play");
+        app.wall_pad("a", 0, 0);
+        assert!(app.ui.wall.editing);
+        app.wall_pad("x", 0, 0);
+        app.wall_pad("b", 0, 0);
+        assert_eq!((app.ui.wall.editing, app.ui.wall.query.as_str(), app.ui.wall.shelf_id()), (false, "zel", SEARCH), "B: the words it opened on");
+        app.wall_pad("move", 0, 1);
+        found(&app, "down");
+        // B goes back to the machine the search was opened from, the words kept; the strip then finds what was found
+        app.wall_pad("b", 0, 0);
+        assert_eq!((app.ui.wall.shelf_id(), app.ui.wall.query.as_str()), ("sms", "zel"));
+        while app.ui.wall.shelf_id() != SEARCH {
+            app.wall_pad("lb", 0, 0);
+        }
+        assert!(app.ui.wall.on_magnifier() && titles(&app) == ["Zelda"], "still there, the tab chosen");
+        app.wall_pad("b", 0, 0);
+        assert!(app.ui.wall.menu.is_some(), "nothing to go back to: the front-end's own question");
+        // the keyboard: Ctrl+F, words, Enter; nothing typed, or Escape: back where it was
+        let Some(mut app) = front_end((1120, 940)) else { return };
+        let press = |app: &mut crate::app::App, key: Key, typed: Option<&str>, control: bool| { app.wall_key(&key, typed, control, false); };
+        press(&mut app, Key::Character("f".into()), None, true);
+        press(&mut app, Key::Named(NamedKey::Enter), None, false);
+        assert_eq!((app.ui.wall.shelf_id(), app.ui.wall.editing), ("sms", false), "nothing typed");
+        press(&mut app, Key::Named(NamedKey::F3), None, false);
+        press(&mut app, Key::Character("z".into()), Some("zel"), false);
+        press(&mut app, Key::Named(NamedKey::Escape), None, false);
+        assert_eq!((app.ui.wall.shelf_id(), app.ui.wall.query.as_str()), ("sms", ""), "cancelled");
+        press(&mut app, Key::Character("f".into()), None, true);
+        press(&mut app, Key::Character("z".into()), Some("zel"), false);
+        press(&mut app, Key::Named(NamedKey::Enter), None, false);
+        found(&app, "the keyboard");
+        // the collection read again keeps the game chosen; nothing found: the tab, where Enter opens the box again
+        app.wall_rebuild(true);
+        found(&app, "read again");
+        press(&mut app, Key::Character("f".into()), None, true);
+        press(&mut app, Key::Character("q".into()), Some("q"), false);
+        press(&mut app, Key::Named(NamedKey::Enter), None, false);
+        assert!(app.ui.wall.on_magnifier() && titles(&app).is_empty());
+        press(&mut app, Key::Named(NamedKey::Enter), None, false);
+        assert!(app.ui.wall.editing && app.ui.wall.query == "zelq");
+        // the star and back
+        app.wall_pad("start", 0, 0);
+        app.toggle_favorites();
+        assert_eq!(app.ui.wall.shelf_id(), crate::wall::FAVORITES);
+        app.toggle_favorites();
+        assert_eq!(app.ui.wall.shelf_id(), SEARCH);
     }
 
     #[test]

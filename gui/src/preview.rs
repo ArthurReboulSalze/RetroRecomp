@@ -293,7 +293,8 @@ fn preview() {
              ("board", 1120, 940, 1.0, false), ("board-least", 1060, 530, 1.0, false), ("board-hidpi", 2240, 1880, 2.0, false),
              ("memory", 1120, 940, 1.0, false), ("welcome", 1120, 940, 1.0, true), ("welcome-least", 1060, 530, 1.0, true),
              ("welcome-typing", 1120, 940, 1.0, true), ("wall", 1120, 940, 1.0, false), ("wall-scanning", 1120, 940, 1.0, false), ("wall-least", 1060, 530, 1.0, false),
-             ("wall-tv", 1920, 1080, 1.0, false), ("wall-resizing", 1060, 530, 1.0, false), ("wall-menu", 1120, 940, 1.0, false), ("wall-menu-list", 1120, 940, 1.0, false), ("wall-search", 1120, 940, 1.0, false),
+             ("wall-tv", 1920, 1080, 1.0, false), ("wall-resizing", 1060, 530, 1.0, false), ("wall-menu", 1120, 940, 1.0, false), ("wall-menu-list", 1120, 940, 1.0, false), ("wall-search", 1120, 940, 1.0, false), ("wall-found", 1120, 940, 1.0, false), ("wall-magnifier", 1120, 940, 1.0, false),
+             ("wall-magnifier-found", 1120, 940, 1.0, false), ("wall-away", 1120, 940, 1.0, false),
              ("wall-hidpi", 2240, 1880, 2.0, false), ("wall-question", 1060, 530, 1.0, false), ("wall-quit", 1280, 800, 1.0, false), ("wall-deck", 1280, 800, 1.0, false), ("wall-delete", 1120, 940, 1.0, false), ("mp-entry", 1120, 940, 1.0, false),
              ("mp-warn", 1120, 940, 1.0, false), ("mp-host", 1120, 940, 1.0, false), ("mp-host-least", 1060, 530, 1.0, false),
              ("mp-join", 1120, 940, 1.0, false), ("mp-nearby", 1120, 940, 1.0, false), ("mp-online", 1120, 940, 1.0, false),
@@ -301,7 +302,8 @@ fn preview() {
              ("mp-lobby-hidpi", 2240, 1880, 2.0, false), ("mp-lobby-pad", 1120, 940, 1.0, false), ("mp-lobby-kick", 1120, 940, 1.0, false), ("mp-lobby-ipv6", 1120, 940, 1.0, false), ("pane-lobby-four-ipv6", 1120, 940, 1.0, false), ("pane-lobby-kick", 1120, 940, 1.0, false), ("mp-details", 1120, 940, 1.0, false), ("help", 1120, 940, 1.0, false),
              ("help-least", 1060, 530, 1.0, false), ("help-hidpi", 2240, 1880, 2.0, false), ("help-end", 1120, 940, 1.0, false), ("credits", 1120, 940, 1.0, false),
              ("credits-least", 1060, 530, 1.0, false), ("credits-end", 1120, 940, 1.0, false), ("notices", 1120, 940, 1.0, false), ("notes", 1120, 940, 1.0, false),
-             ("report", 1120, 940, 1.0, false), ("report-least", 1060, 530, 1.0, false), ("progress", 1120, 940, 1.0, false), ("strip-base", 1120, 940, 1.0, false), ("strip-anvil", 1120, 940, 1.0, false), ("strip-update", 1120, 940, 1.0, false), ("strip-two", 1120, 940, 1.0, false), ("strip-base-least", 1060, 530, 1.0, false), ("strip-anvil-least", 1060, 530, 1.0, false), ("strip-update-least", 1060, 530, 1.0, false), ("strip-two-least", 1060, 530, 1.0, false), ("log-selected", 1120, 940, 1.0, false),
+             ("report", 1120, 940, 1.0, false), ("report-least", 1060, 530, 1.0, false), ("progress", 1120, 940, 1.0, false), ("strip-base", 1120, 940, 1.0, false), ("strip-anvil", 1120, 940, 1.0, false), ("strip-update", 1120, 940, 1.0, false), ("strip-two", 1120, 940, 1.0, false), ("strip-covers", 1120, 940, 1.0, false), ("strip-find", 1120, 940, 1.0, false), ("strip-sources", 1120, 940, 1.0, false), ("strip-file", 1120, 940, 1.0, false), ("strip-sending", 1120, 940, 1.0, false), ("strip-report", 1120, 940, 1.0, false), ("strip-total", 1120, 940, 1.0, false),
+             ("strip-base-least", 1060, 530, 1.0, false), ("strip-anvil-least", 1060, 530, 1.0, false), ("strip-update-least", 1060, 530, 1.0, false), ("strip-two-least", 1060, 530, 1.0, false), ("log-selected", 1120, 940, 1.0, false),
              ("log-folded", 1120, 940, 1.0, false), ("roms", 1120, 940, 1.0, false), ("roms-least", 1060, 530, 1.0, false),
              ("roms-model", 1120, 940, 1.0, false), ("roms-menu", 1120, 940, 1.0, false), ("wall-icons", 1120, 940, 1.0, false), ("signed-bare", 1120, 940, 1.0, false),
              ("signed-long", 1060, 530, 1.0, false), ("signed-wide", 1920, 1080, 1.0, false), ("signed-play", 1120, 940, 1.0, false),
@@ -357,13 +359,34 @@ fn preview() {
         if let Some(kind) = name.strip_prefix("strip-") {
             use crate::strip::Item;
             let base = Item { tag: "base", text: ui.tr("base_progress_download"), share: Some(0.3075),
-                              detail: crate::strip::figures(&ui.strings, &language, 12.3 * 1_048_576.0, 40.0 * 1_048_576.0), cancel: true };
+                              detail: crate::strip::figures(&ui.strings, &language, 12.3 * 1_048_576.0, 40.0 * 1_048_576.0), cancel: true,
+                              bytes: (12.3 * 1_048_576.0, 40.0 * 1_048_576.0) };
             let tools = Item { tag: "tools", text: if ui.strings.has("tools_step_unpack") { ui.strings.f("tools_step_unpack", &[("name", "Retro-Anvil".into())]) } else { "Décompression de Retro-Anvil…".into() },
-                               detail: String::new(), share: None, cancel: false };
+                               share: None, ..Item::default() };
             let update = Item { tag: "update", text: ui.strings.f("downloading_update", &[("version", "1.15.2".into())]), share: Some(0.64),
-                                detail: crate::strip::figures(&ui.strings, &language, 98.0 * 1_048_576.0, 153.4 * 1_048_576.0), cancel: true };
+                                detail: crate::strip::figures(&ui.strings, &language, 98.0 * 1_048_576.0, 153.4 * 1_048_576.0), cancel: true,
+                                bytes: (98.0 * 1_048_576.0, 153.4 * 1_048_576.0) };
+            // the others, as the converter's `transfer` events write them
+            let told = |ui: &mut Ui, kind: &str, file: &str, done: f64, total: f64| {
+                let event = format!(r#"{{"kind":"{kind}","name":"{file}","done":{done},"total":{total},"on":true}}"#);
+                ui.transfer_told(&Json::parse(&event).unwrap());
+            };
             let kind = kind.trim_end_matches("-least");
-            ui.strip.items = match kind { "anvil" => vec![tools], "update" => vec![update], "two" => vec![base, tools], _ => vec![base] };
+            match kind {
+                "covers" => told(&mut ui, "covers", "", 0.0, 0.0),
+                "find" => told(&mut ui, "covers", "", 14.0, 40.0),
+                "sources" => told(&mut ui, "sources", "", 0.0, 0.0),
+                "file" => told(&mut ui, "file", "emutos-512k-1.4.zip", 1.1e6, 2.3e6),
+                "sending" => told(&mut ui, "sending", "", 0.0, 0.0),
+                "report" => told(&mut ui, "report", "", 0.0, 0.0),
+                "total" => {
+                    told(&mut ui, "file", "emutos-512k-1.4.zip", 1.1e6, 2.3e6);
+                    told(&mut ui, "covers", "", 0.0, 0.0);
+                    ui.strip.items.push(base);
+                }
+                _ => ui.strip.items = match kind { "anvil" => vec![tools], "update" => vec![update], "two" => vec![base, tools], _ => vec![base] },
+            }
+            ui.strip.settled();
         }
         ui.overlay = None;
         ui.covers = None;
@@ -951,6 +974,11 @@ fn front_end(ui: &mut Ui, root: &std::path::Path, name: &str) {
         game.favorite = index % 5 == 0;
         ui.games.list.push(game);
     }
+    if name == "wall-away" {
+        for game in ui.games.list.iter_mut().filter(|game| game.system == "sms").take(3) {
+            game.status = "missing".into();
+        }
+    }
     let machines = [("gb", "Game Boy"), ("snes", "Super Nintendo"), ("md", "Mega Drive"), ("ng", "Neo Geo"), ("psx", "PlayStation"), ("sys18", "System 18"),
                     ("cdi", "Philips CD-i"), ("amiga", "Commodore Amiga"), ("gba", "Game Boy Advance"), ("unknown", "No icon yet")];
     if name == "wall-icons" {
@@ -975,15 +1003,19 @@ fn front_end(ui: &mut Ui, root: &std::path::Path, name: &str) {
     let wall = &mut ui.wall;
     wall.fullscreen = name == "wall-tv";
     wall.memory.order = "title".into();
-    wall.search_open = name == "wall-search";
+    // the search: its box, what it found once closed, its tab chosen over that, and its shelf before anything was typed
+    let search = matches!(name, "wall-search" | "wall-found" | "wall-magnifier" | "wall-magnifier-found");
     wall.editing = name == "wall-search";
-    wall.query = if wall.editing { "alex".into() } else { String::new() };
+    wall.on_tab = name.starts_with("wall-magnifier");
+    wall.query = if search && name != "wall-magnifier" { "alex".into() } else { String::new() };
     wall.build_shelves(&ui.games.list, &order, &names, words.each_ref().map(String::as_str), &[]);
-    wall.shelf = wall.index_of(if wall.search_open { crate::wall::SEARCH } else if name == "wall-icons" { crate::wall::ALL } else { "sms" });
+    wall.shelf = wall.index_of(if search { crate::wall::SEARCH } else if name == "wall-icons" { crate::wall::ALL } else { "sms" });
     wall.games = wall.sorted(&wall.shelves[wall.shelf].games.clone(), &ui.games.list);
-    wall.focus = 1.min(wall.games.len().saturating_sub(1));
+    wall.focus = if name == "wall-away" { 0 } else { 1.min(wall.games.len().saturating_sub(1)) };
     wall.pad = name != "wall";
-    wall.facts.insert(ui.games.list[wall.games[wall.focus]].key.clone(), vec!["1986".into(), "Sega".into()]);
+    if let Some(&at) = wall.games.get(wall.focus) {
+        wall.facts.insert(ui.games.list[at].key.clone(), vec!["1986".into(), "Sega".into()]);
+    }
     // sample art for the covers: a plain sunset, 0.7 wide for 1 high, as a box is
     let picture = Some(crate::gfx::Image { width: 280, height: 400, pixels: (0..280 * 400).map(|at: u32| {
         let (x, y) = ((at % 280) as i32, (at / 280) as i32);

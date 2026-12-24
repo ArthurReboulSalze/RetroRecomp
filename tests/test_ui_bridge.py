@@ -848,6 +848,16 @@ class BridgeTest(unittest.TestCase):
         self.assertIsInstance(answer['ready'], bool)
         self.assertIsInstance(answer['missing'], dict)          # the tools to install, by name
 
+    def test_the_window_hears_a_report_leave_before_its_answer(self):
+        # Arthur, 18 December 2026: the toolbar's bar for every sending and every download, however quick
+        from unittest.mock import patch
+        from retrorecomp import online
+        self.window.events.clear()
+        with patch.object(online, 'post_report', return_value=7), patch.object(ui_bridge.Bridge, 'send_kept_reports'):
+            self.assertEqual(self.window.ask('report_send', message='It fails at once').get('id'), 7)
+        told = [event for event in self.window.events if event.get('ev') == 'transfer']
+        self.assertEqual([(event['kind'], event['on']) for event in told], [('report', True), ('report', False)])
+
     def test_a_manual_report_preview_names_no_game(self):
         if not ui_bridge.SENDING_AVAILABLE:
             self.skipTest('no report service in this build')
