@@ -146,7 +146,7 @@ find_package(SDL2 REQUIRED)
         rollback = runtime / 'runner/rb_state.c'
         rollback.write_text(megadrive_read.snapshot(megadrive_dma.snapshot(megadrive_fifo.snapshot(megadrive_sram.snapshot_source(rollback.read_text(encoding='utf-8'))))), encoding='utf-8')
         runner = (runtime / 'runner').as_posix()
-        for name in ('cart_save.h', 'cart_save.c', 'md_battery.h', 'md_battery.c', 'md_eeprom.h', 'md_cart.h', 'md_cart.inc'):
+        for name in ('cart_save.h', 'cart_save.c', 'save_read.h', 'save_set_aside.h', 'md_battery.h', 'md_battery.c', 'md_eeprom.h', 'md_cart.h', 'md_cart.inc'):
             shutil.copy2(ASSETS / 'native' / name, project / name)
         shutil.copy2(ASSETS / 'native/md_ym_timers.h', project / 'md_ym_timers.h')
         shutil.copy2(ASSETS / 'native/md_timing.h', project / 'md_timing.h')
@@ -308,7 +308,7 @@ endif()
         for name in ('snes_spc_native.h', 'snes_spc_runtime.c'):
             shutil.copy2(ASSETS / 'native' / name, project / name)
         from .snes_cart import adapt_cart, adapt_loader, adapt_cpu
-        for name in ('snes_cart.h', 'cart_save.h', 'cart_save.c', 'snes_battery.h', 'snes_battery.c'):
+        for name in ('snes_cart.h', 'cart_save.h', 'cart_save.c', 'save_read.h', 'save_set_aside.h', 'snes_battery.h', 'snes_battery.c'):
             shutil.copy2(ASSETS / 'native' / name, project / name)
         (project / 'variables.h').write_text('/* No foreign game RAM aliases. */\n', encoding='ascii')
         # Upstream uses one GCC alignment annotation in its PPU header.

@@ -24,7 +24,7 @@ HELP = {
     # Hotel Mario (France): button 1 jumps, button 2 shuts a door, up takes a lift; a floor is cleared when every door is shut (MobyGames, The Cutting Room Floor).
     '2a136cb148adf1409752398a2b1ab877c076f4fe499c28d853d52ca592a6a8e1': 'HOTEL_MARIO'}
 # Files of native/ a CD-i game is built from beside the host kit (hostkit.stage), the machine (cdi_engine.stage) and the recorder (feedback.stage).
-GAME_FILES = ('cdi_machine/cdi_game.c', 'cdi_machine/cdi_host.h', *disc_pack.FILES, 'cart_save.c', 'cart_save.h', 'console16_state.c',
+GAME_FILES = ('cdi_machine/cdi_game.c', 'cdi_machine/cdi_host.h', *disc_pack.FILES, 'cart_save.c', 'cart_save.h', 'save_read.h', 'save_set_aside.h', 'console16_state.c',
               'console16_state.h', 'console16_video.h', 'platform_io.c', 'platform_io.h', 'embedded_resources.h', 'retro_menu.c', 'retro_menu.h',
               'font6x10.h', 'font10x20.h', 'runtime_i18n.h', 'runtime_catalog.inc', 'retro_keyboard.h', 'display_settings.h', 'autofire.h',
               'game_options.h', 'audio_filter.h', 'audio_cushion.h', 'scanline_sdl.h', 'scanlines.h', 'xbr_sdl.h', 'xbr_filter.h', 'scale2x.h')

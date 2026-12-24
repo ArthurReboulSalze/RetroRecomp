@@ -21,7 +21,6 @@ static const char *const rr_words_c64[][5] = {
     {"RUN/STOP","RUN/STOP","RUN/STOP","RUN/STOP","RUN/STOP"},
     {"S, pad A","S, pad A","S, pad A","S, pad A","S, Pad A"},
     {"Save disk in the drive","Disquette de sauvegarde dans le lecteur","Disco di salvataggio nel drive","Disco de guardado en la unidad","Speicherdiskette im Laufwerk"},
-    {"Save file in use elsewhere: nothing is saved","Sauvegarde occupee : rien ne sera enregistre","Salvataggio occupato: nulla viene salvato","Partida en uso en otro programa: no se guarda","Spielstand anderswo offen: nichts gespeichert"},
 };
 #define RR_WORDS_C64_ROWS (&rr_words_c64[0][0])
 #define RR_WORDS_C64_COUNT (sizeof(rr_words_c64)/sizeof(rr_words_c64[0]))

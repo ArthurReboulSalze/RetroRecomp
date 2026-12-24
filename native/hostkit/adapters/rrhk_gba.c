@@ -15,7 +15,6 @@
 #include "retro_menu.h"
 #include "hostkit/hostkit.h"
 #include "runtime_i18n.h"
-#include "hostkit/words/gba.inc"   /* its own game-menu words (rr_words_add) */
 
 static const struct { bool windowed; } ca = {true};   /* what the shared notice asks of a computer's adapter: here the kit always runs the loop */
 #include "hostkit/adapters/rrhk_save_held.inc"
@@ -79,7 +78,6 @@ const RrhkMachine *rrhk_adapter(void) {
             .session_save = rrgba_session_save, .session_save_put = rrgba_session_save_put,
             .session_save_commit = rrgba_session_save_commit, .session_begin = rrgba_session_begin,
             .link_consoles = (int)rrgba_link_seats(),
-            .words = RR_WORDS_GBA_ROWS, .word_count = RR_WORDS_GBA_COUNT,
         };
     }
     return &machine;

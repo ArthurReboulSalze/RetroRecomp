@@ -8,10 +8,13 @@
 #include "retro_console16.h"
 #include "cps1_host.h"
 #include "cps1_machine.h"
+#include "cps1_persistence.h"
 #include "console16_state.h"
 #include "retro_menu.h"
 #include "platform_io.h"
 #include "hostkit/hostkit.h"
+
+static unsigned save_notice(void) { return rr_cps1_save_held() ? RRHK_SAVE_IN_USE : rr_cps1_save_unusable() ? RRHK_SAVE_OFF : 0; }
 
 /* Bits follow cps1_host.h; each game maps them to its own ports. Players 3 and
  * 4 list no keys: the kit gives them its own (rrhk_input.c: directions, buttons
@@ -256,7 +259,7 @@ const RrhkMachine *rrhk_adapter(void) {
             .digest = rr_cps1_digest, .side_effects = rr_cps1_side_effects,
             .session_save = rr_cps1_session_save, .session_save_put = rr_cps1_session_save_put,
             /* a board without an EEPROM has no save to write back: the kit then does what it does for a machine without the hook */
-            .session_save_commit = cps1_eeprom_size() ? rr_cps1_session_save_commit : NULL,
+            .session_save_commit = cps1_eeprom_size() ? rr_cps1_session_save_commit : NULL, .save_notice = save_notice,
             .session_option = session_option, .session_options = session_options,
             .frame_start = frame_start, .event = dial_event, .action_held = dial_action,
             /* only a spinner or paddle game carries a pointer in a session */

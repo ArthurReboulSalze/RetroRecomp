@@ -325,6 +325,7 @@ const RrhkMachine *rrhk_adapter(void)
             /* a cabinet that keeps nothing has no save to send or to write back: the kit then does what it does for a machine without the hooks */
             .session_save = board->save_count ? arcade_saves_session : NULL, .session_save_put = board->save_count ? arcade_saves_session_put : NULL,
             .session_save_commit = board->save_count ? arcade_saves_commit : NULL,
+            .save_notice = arcade_saves_notice,
         };
     }
     return &machine;

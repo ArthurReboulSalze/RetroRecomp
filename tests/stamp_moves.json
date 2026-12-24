@@ -766,6 +766,107 @@
    ],
    "why": "A save that another program holds when a game or a match starts, or when a match ends, is never written over (save_read.h); the game starts without it and the player is told. A save larger than the chip is set aside as on the other machines (save_set_aside.c).",
    "change": "docs/UPGRADES.md#game-boy-advance-a-save-that-another-program-holds-is-never-written-over-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "cdi",
+    "gg",
+    "gg/functions",
+    "gx400",
+    "konami/base",
+    "konami/rungun",
+    "konami/tmnt2",
+    "konami/xmen",
+    "md",
+    "megacd",
+    "msx",
+    "msx2",
+    "msx2plus",
+    "pce",
+    "pcecd",
+    "s32x",
+    "sms",
+    "sms/functions",
+    "snes",
+    "sys16",
+    "sys18",
+    "sys24",
+    "sys32",
+    "xboard",
+    "yboard"
+   ],
+   "roles": [
+    "game",
+    "host"
+   ],
+   "why": "A cartridge's, a console's or an arcade board's save held by another program at the start is tried again for two seconds (cart_save.c through save_read.h); still held, the kit is told (RrhkMachine.save_notice): no last session is written that would replace it, and the player reads one sentence.",
+   "change": "docs/UPGRADES.md#cartridges-consoles-memories-and-arcade-boards-a-save-that-another-program-holds-is-read-again-and-never-lost-to-the-last-session-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "a1200",
+    "amiga",
+    "atarist",
+    "c64",
+    "coleco",
+    "cpc",
+    "cps1",
+    "cps2",
+    "gb",
+    "gba",
+    "gbc",
+    "n64",
+    "nes",
+    "ng",
+    "psx",
+    "saturn",
+    "scummvm",
+    "sg1000",
+    "x68",
+    "zxs"
+   ],
+   "roles": [
+    "host"
+   ],
+   "why": "The kit says what became of a machine's save file (RrhkMachine.save_notice), and the sentence of a held save is a row of its catalogue, no longer one of each computer's table.",
+   "change": "docs/UPGRADES.md#cartridges-consoles-memories-and-arcade-boards-a-save-that-another-program-holds-is-read-again-and-never-lost-to-the-last-session-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "a1200",
+    "amiga",
+    "atarist",
+    "c64",
+    "cpc",
+    "gb",
+    "gba",
+    "gbc",
+    "n64",
+    "nes",
+    "x68"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "save_read.h gains the write of a match's end (the previous save kept as .bak, a program that has the file open waited for): only the Amstrad CPC uses it here, for its disk's copy. The NES, the Nintendo 64, the Game Boy, the Game Boy Color and the Game Boy Advance lose their own copy of the held save's sentence; the Game Boy and the Game Boy Color tell the kit, and the player, of a file that they refused and leave where it is.",
+   "change": "docs/UPGRADES.md#cartridges-consoles-memories-and-arcade-boards-a-save-that-another-program-holds-is-read-again-and-never-lost-to-the-last-session-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "cps1",
+    "cps2",
+    "ng"
+   ],
+   "roles": [
+    "game",
+    "host"
+   ],
+   "why": "A save held by another program at the start, or when a match ends, is tried again for two seconds (neogeo_persistence.c, cps1_persistence.c, through save_read.h); still held, the kit is told (RrhkMachine.save_notice), as for the cartridges, and of a damaged file that stays where it is.",
+   "change": "docs/UPGRADES.md#cartridges-consoles-memories-and-arcade-boards-a-save-that-another-program-holds-is-read-again-and-never-lost-to-the-last-session-1157"
   }
  ]
 }

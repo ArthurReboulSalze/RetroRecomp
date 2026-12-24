@@ -64,10 +64,13 @@ static GBContext *g_registered_ctx;
 static std::vector<uint8_t> g_rr_session_image;
 static bool g_rr_effects = true;
 /* the kit */
+enum { RRHK_SAVE_OFF = 2 };
 static bool in_match, guest;
 static int notices, held_whole = -1;
 static bool rrhk_session_active(void) { return in_match; }
 static bool rrhk_session_guest(void) { return in_match && guest; }
+static bool rrhk_session_waiting(void) { return false; }
+static unsigned rr_gb_save_notice(void);
 static void rrhk_save_held(bool whole) { held_whole = whole; }
 static const char *rr_tr(const char *text) { return text; }
 static void rrhk_notice(const char *, unsigned) { ++notices; }
@@ -97,7 +100,7 @@ static bool saved(char c) {              /* the save file is 512 of this byte */
 /* a new process: everything that a run remembers, then the runtime's order (the game reads its save, then its clock) */
 static bool start(bool clock) {
    g_rr_save_tries = RR_SAVE_TRIES; g_rr_save_held = g_rr_match_save_held = g_rr_state_loaded = false;
-   g_rr_session_image.clear(); in_match = guest = false; held_whole = -1;
+   g_rr_files_read.clear(); g_rr_session_image.clear(); in_match = guest = false; held_whole = -1;
    rom[0x147] = clock ? 0x10 : 0x03; memset(ram, 0, sizeof ram);
    game = GBContext{rom, sizeof rom, ram, sizeof ram, false, false};
    g_registered_ctx = &game;
@@ -135,10 +138,34 @@ int main(int argc, char **argv) {
       put(sav.c_str(), (text('a') + "0123").substr(0, longer ? 516 : 200).c_str());
       start(false);
       CHECK(!sdl_load_battery_ram(&game, "game", ram, sizeof ram) && game.persistence_load_failed && !g_rr_save_held && !ram[0]);
+      rr_gb_tell_held(); CHECK(!notices && held_whole == -1 && rr_gb_save_notice() == RRHK_SAVE_OFF);          /* the kit's: its words, and no last session but a resumed one */
       start(false);                         /* a match whose game never read it: still not replaced */
       memset(ram, 'm', sizeof ram); in_match = true;
       CHECK(!rr_gb_session_save_commit() && fs::file_size(sav) == (longer ? 516u : 200u) && !there(bak.c_str()));
    }
+   /* The save that a resumed session goes with, in a run whose file was refused: the files as the start read them. The same at the next start, so the session
+    * goes on; not the same once one of them has changed, even while the run lasts, so a newer save, whole by then, is never under an older session. */
+   for (int kind = 0; kind < 4; ++kind) {              /* shorter, longer, the same with a clock, the clock's own file */
+      const bool clock = kind > 1;
+      static uint8_t first[2048], next[2048];
+      put(sav.c_str(), kind == 3 ? text('a').c_str() : (text('a') + "0123").substr(0, kind == 1 || kind == 2 ? 516 : 200).c_str());
+      put(rtc.c_str(), kind == 3 ? "ti" : "time");
+      start(clock); load(); if (clock) load_clock();
+      CHECK(game.persistence_load_failed && rr_gb_save_notice() == RRHK_SAVE_OFF);
+      memset(ram, 's', sizeof ram); g_rr_state_loaded = true;                        /* the waiting session */
+      const size_t size = rr_gb_session_save(NULL, 0);
+      CHECK(size && size <= sizeof first && rr_gb_session_save(first, sizeof first) == size && rr_gb_session_save(next, size - 1) == 0);
+      start(clock); load(); if (clock) load_clock();                                 /* the next start, the same files */
+      CHECK(rr_gb_session_save(next, sizeof next) == size && !memcmp(first, next, size));
+      put(kind == 3 ? rtc.c_str() : sav.c_str(), kind == 3 ? "time" : text('b').c_str());    /* the copy ends, this run still playing */
+      CHECK(rr_gb_session_save(next, sizeof next) == size && !memcmp(first, next, size));
+      start(clock); CHECK(load() && (!clock || load_clock()) && !game.persistence_load_failed && !rr_gb_save_notice());
+      const size_t now = rr_gb_session_save(next, sizeof next);
+      CHECK(now && (now != size || memcmp(first, next, size)));
+      in_match = true; g_rr_state_loaded = true;
+      CHECK(rr_gb_session_save(NULL, 0) == 512);                                      /* a match carries the save file itself */
+   }
+   put(rtc.c_str(), "time");
    /* the save held at the start: two seconds in all, no older save in its place, the clock left alone too, the player told once */
    put(sav.c_str(), text('a').c_str()); put(old.c_str(), text('o').c_str());
    start(true); hold(sav.c_str());
@@ -235,7 +262,7 @@ class GameBoyHeldSaveTests(unittest.TestCase):
 
     def test_the_pieces_are_staged_with_the_adapter(self):
         for machine in ('gb', 'gbc'):
-            self.assertEqual(hostkit.adapter_includes(machine), ['adapters/rrhk_save_held.inc', 'words/gb.inc'])
+            self.assertEqual(hostkit.adapter_includes(machine), ['adapters/rrhk_save_held.inc'])
         self.assertIn('rr_gb_tell_held();', part('static bool rr_gb_run_frame(', '\n}\n'))
         self.assertIn('g_rr_state_loaded = true;', part('static bool rr_gb_state_file(', '\n}\n'))
 

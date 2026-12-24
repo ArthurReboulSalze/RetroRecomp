@@ -388,7 +388,7 @@ static int rr_ng_z80_try(z80 *z,unsigned *cycles) {
                  'neogeo_reference.c', 'neogeo_lithogen.c', 'neogeo_main.c',
                  'neogeo_input.h', 'console16_video.h', 'neogeo_host.c', 'neogeo_host.h',
                  'neogeo_state.c', 'neogeo_state_validate.c', 'neogeo_ui_test.c', 'neogeo_ym_state.inc', 'neogeo_lspc_state.inc',
-                 'neogeo_persistence.c', 'neogeo_persistence.h',
+                 'neogeo_persistence.c', 'neogeo_persistence.h', 'save_read.h', 'save_set_aside.h',
                  'neogeo_path_io.h', 'neogeo_sprite_decode.h', 'neogeo_sprite_scan.h', 'neogeo_fixmask.h',
                  'console16_state.c', 'console16_state.h',
                  'platform_io.c', 'platform_io.h', 'embedded_resources.h', 'retro_console16.h', 'retro_menu.c', 'retro_menu.h', 'font6x10.h', 'font10x20.h', 'runtime_i18n.h', 'runtime_catalog.inc', 'retro_keyboard.h',

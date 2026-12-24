@@ -89,14 +89,11 @@ static const uint8_t *rr_resource(int id, size_t *size)
 }
 static uint64_t msx_sram_hash(const uint8_t *p, size_t n) { (void)p; return n; }
 static uint32_t msx_frame_hash(const MsxMachine *m) { (void)m; return 0; }
-static int msx_sram_path(wchar_t *out, size_t n) { (void)out; (void)n; return 0; }
-static int msx_sram_notice(void) { return 0; }
-static int msx_sram_flush(uint64_t ticks, int now) { (void)ticks; (void)now; return 1; }
+static int msx_sram_commit(void) { return 1; }
 static uint64_t SDL_GetTicks64(void) { return 0; }
-static struct { struct { uint8_t held; } disk[RR_MSX_DISKS]; } copies;
-static int disk_copy_path(unsigned n, wchar_t *out) { (void)n; (void)out; return 0; }
 static unsigned disk_saves, notices;
 static void disks_save(void) { ++disk_saves; }
+static int disks_commit(void) { ++disk_saves; return 1; }
 static int disk_dirty_any(void) { return disk_dirty[0] || disk_dirty[1] || disk_dirty[2]; }
 #define rrhk_tr(en, fr) (en)
 #define rrhk_notice(text, ms) ((void)(text), ++notices)

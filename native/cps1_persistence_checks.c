@@ -72,6 +72,8 @@ static void remove_file(void)
 {
     wchar_t path[32768];
     if (rr_cps1_save_path(path, 32768)) rr_remove(path);
+    backup_path(path);
+    rr_remove(path);          /* the one a run before left in this folder */
 }
 
 int main(void)

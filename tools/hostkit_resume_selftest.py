@@ -24,7 +24,7 @@ sys.path.insert(0, str(ROOT))
 from tools.hostkit_capabilities_selftest import REAL_PADS_OFF, ready  # noqa: E402
 
 # A hang, not a speed: about 15 s of paced frames and the 2 s bound; a full suite under load gets room.
-HANG_SECONDS = 180
+HANG_SECONDS = 400
 
 
 def cmake_text() -> str:

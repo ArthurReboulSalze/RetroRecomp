@@ -616,6 +616,7 @@ static const char *const rr_translations[][5] = {
     {"Rumble pak","Kit vibration","Rumble Pak","Rumble Pak","Rumble Pak"},
     {"S / pad Start: cartridge Start","S / Start manette : Start jeu","S / Start pad: Start del gioco","S / Start del mando: Start del juego","S / Pad-Start: Modul-Start"},
     {"SameBoy","SameBoy","SameBoy","SameBoy","SameBoy"},
+    {"Save file in use elsewhere: nothing is saved","Sauvegarde occupee : rien ne sera enregistre","Salvataggio occupato: nulla viene salvato","Partida en uso en otro programa: no se guarda","Spielstand anderswo offen: nichts gespeichert"},
     {"Save not updated","Sauvegarde non mise a jour","Salvataggio non aggiornato","Partida guardada no actualizada","Spielstand nicht aktualisiert"},
     {"Save redone","Sauvegarde retablie","Salvataggio ripetuto","Guardado rehecho","Speichern wiederholt"},
     {"Save state","Sauver l'etat","Salva stato","Guardar estado","Speichern"},

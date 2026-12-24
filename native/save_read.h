@@ -2,7 +2,7 @@
  *
  * A backup, a synchronisation, an antivirus or a second copy of the game can hold a file without sharing it. Taken for « no save », such
  * a file is replaced by the game's next one: the player loses what they had. The three answers are told apart here, for the machines that
- * keep what a game wrote on its disks (cart_save.c, on the cartridge machines, tells them apart itself):
+ * keep what a game wrote on its disks and for the cartridges, the consoles' memories and the arcade boards (cart_save.c, neogeo_persistence.c, cps1_persistence.c):
  *   - a file that cannot be read is tried again for two seconds, shared by all the files of a start: most programs let it go by then;
  *   - still held, it is left alone for the whole run: the game plays, nothing is written over it, whatever becomes of it since;
  *   - the player is told, at the start and again at each save that is not kept (`refused` counts them).
@@ -16,6 +16,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <wchar.h>
 #ifdef _WIN32
 #ifdef __cplusplus
 extern "C"
@@ -105,6 +106,48 @@ static inline FILE *rr_save_open_wide(const void *path) { return rr_fopen((const
 static inline RrSaveFound rr_save_read(const wchar_t *path, size_t limit, unsigned *tries, uint8_t **data, size_t *size)
 {
     return rr_save_read_by(rr_save_open_wide, path, limit, tries, data, size);
+}
+
+/* `staged`, a file written whole beside it, put in the place of `path`. A program that reads the old one can refuse that for a moment. */
+static inline bool rr_save_replace(const wchar_t *staged, const wchar_t *path, unsigned *tries)
+{
+    do {
+        if (rr_replace(staged, path)) return true;
+    } while (rr_save_again(tries));
+    return false;
+}
+
+/* The same when a match ends: the file that was there becomes "<path>.bak", one step back. Its copy is made first and takes that name only
+ * once the new save is in place. False: `path` and its .bak are as they were, `staged` is still the caller's. */
+static inline bool rr_save_replace_kept(const wchar_t *staged, const wchar_t *path, unsigned *tries)
+{
+    FILE *in, *out = NULL;
+    const RrSaveFound found = rr_save_open_by(rr_save_open_wide, path, tries, &in);
+    if (found == RR_SAVE_NONE) return rr_save_replace(staged, path, tries);
+    if (found == RR_SAVE_HELD) return false;
+    const size_t room = wcslen(path) + 32;
+    wchar_t *backup = (wchar_t *)malloc(2 * room * sizeof *backup), *copy = backup ? backup + room : NULL;
+    if (backup) {
+        swprintf(backup, room, L"%ls.bak", path);
+        swprintf(copy, room, L"%ls.bak.%lu.tmp", path, (unsigned long)rr_process_id());
+        out = rr_fopen(copy, L"wb");
+    }
+    bool ok = out != NULL;
+    uint8_t chunk[4096];
+    while (ok) {
+        const size_t got = fread(chunk, 1, sizeof chunk, in);
+        ok = fwrite(chunk, 1, got, out) == got && !ferror(in);
+        if (got < sizeof chunk) break;
+    }
+    ok = ok && rr_flush_file(out);
+    if (out && fclose(out)) ok = false;
+    fclose(in);
+    ok = ok && rr_save_replace(staged, path, tries);
+    if (!ok && out) rr_remove(copy);
+    if (ok && !rr_save_replace(copy, backup, tries))
+        fprintf(stderr, "The save before this match could not take its .bak name: it is kept beside it, under a temporary one.\n");
+    free(backup);
+    return ok;
 }
 
 /* The one save file of a game, given to its machine: `restore` answers 0 for bytes it took. A file that it refuses is set aside

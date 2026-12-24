@@ -143,14 +143,6 @@ int rr_pce_host_frame(const uint16_t pads[4])
     if (!pce_machine_run_frame(fault, sizeof fault)) return 0;
     frame++;
     if (!headless) {
-        /* A save the game could not use never stops it: it is set aside, the game starts formatted, the player is told once. */
-        static int told;
-        if (!told) {
-            told = 1;
-            unsigned state = rr_pce_backup_notice();
-            if (state == 1) rrhk_notice(rr_tr("Save unreadable: set aside"), 6000);
-            else if (state == 2) rrhk_notice(rr_tr("Save unreadable: saving is off"), 6000);
-        }
         if (effects_allowed) rr_pce_backup_flush(SDL_GetTicks64(), false);
     }
     frame_audio_count = pce_machine_audio(frame_audio, sizeof frame_audio / sizeof *frame_audio);

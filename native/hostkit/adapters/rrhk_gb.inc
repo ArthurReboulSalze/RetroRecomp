@@ -14,7 +14,6 @@
 #include "platform_io.h"
 #include "embedded_resources.h"
 #include "save_read.h"
-#include "hostkit/words/gb.inc"   /* its own game-menu words (rr_words_add) */
 static const struct { bool windowed; } ca = {true};   /* what the next piece asks of a machine: its notices are given from rr_gb_run_frame, which only a window calls */
 #include "hostkit/adapters/rrhk_save_held.inc"
 
@@ -59,6 +58,7 @@ static unsigned g_rr_save_tries = RR_SAVE_TRIES;         /* one budget for all t
 static bool g_rr_save_held;              /* held when the game read it */
 static bool g_rr_match_save_held;        /* held when the kit asked for the match's save, before the game */
 static bool g_rr_state_loaded;           /* a state was loaded in this run: the cartridge RAM is the one it brought */
+static std::vector<uint8_t> g_rr_files_read;             /* the files as the game read them: each one's size, then its bytes */
 /* Interleaved stereo produced since the kit last took the sound: a ring made once, so that a sample or a frame never allocates or moves the rest. */
 enum { RR_GB_PCM_LIMIT_FRAMES = 16384, RR_GB_PCM_CAPACITY = RR_GB_PCM_LIMIT_FRAMES * 2 };
 static int16_t g_rr_pcm_ring[RR_GB_PCM_CAPACITY];
@@ -219,6 +219,11 @@ static bool rr_gb_read_save(GBContext *ctx, const char *path, size_t size, std::
     uint8_t *bytes;
     const RrSaveFound answer = rr_save_read_by(rr_gb_open_save, path, size, &g_rr_save_tries, &bytes, found);
     if (answer == RR_SAVE_READ && *found == size) data->assign(bytes, bytes + size);
+    if (answer == RR_SAVE_READ) {
+        const uint64_t own = *found;
+        g_rr_files_read.insert(g_rr_files_read.end(), (const uint8_t *)&own, (const uint8_t *)(&own + 1));
+        g_rr_files_read.insert(g_rr_files_read.end(), bytes, bytes + (*found < size ? *found : size));
+    }
     free(bytes);
     if (answer == RR_SAVE_HELD) {
         g_rr_save_held = true;
@@ -252,6 +257,11 @@ static void rr_gb_tell_held(void) {
     if (g_rr_save_held || (g_rr_match_save_held && rrhk_session_active()))
         rrc_save_held_notice(1, ctx && ctx->eram && ctx->eram_size && !rr_gb_has_clock(ctx));
 }
+
+/* A file that the runtime refused (another size, a clock it does not know) stays where it is, and the runtime writes neither of the two in that run: the
+ * player reads that saving is off, and the kit keeps no session but one that was resumed (RrhkMachine.save_notice). */
+static bool rr_gb_files_refused(void) { return g_registered_ctx && g_registered_ctx->persistence_load_failed && !g_rr_save_held; }
+static unsigned rr_gb_save_notice(void) { return rr_gb_files_refused() ? RRHK_SAVE_OFF : 0; }
 
 /* One frame of the machine is the guest running after the call returns: the kit only hands the pad over. */
 static void rr_gb_link_apply_pad(int index, uint16_t word);
@@ -540,7 +550,8 @@ static void rr_gb_session_begin(uint64_t clock) {
  * before the game has loaded anything (the cartridge RAM has no size yet): the sizes a cartridge has, and a file of another size is what the
  * game itself rejects, so then the match has no save and every seat starts blank. So has one whose file another program holds: its end writes nothing.
  * A guest never reads or writes its own file in a session. Outside a match the kit asks for the save that a last session goes with: in a run whose file
- * is held, the one that the state loaded has brought. */
+ * is held, the one that the state loaded has brought; in one whose file was refused, the files as this start read them. A session resumed there goes on
+ * from start to start while they stay as they are, nothing being written over them, and gives way as soon as one has changed: a newer save, whole by then. */
 static bool rr_gb_save_size_valid(size_t size) {
     return size == 512 || size == 2048 || size == 8192 || size == 32768 || size == 65536 || size == 131072;
 }
@@ -554,6 +565,10 @@ static size_t rr_gb_state_save(void *out, size_t capacity) {
 
 static size_t rr_gb_session_save(void *out, size_t capacity) {
     if (g_rr_save_held && g_rr_state_loaded && !rrhk_session_active()) return rr_gb_state_save(out, capacity);
+    if (rr_gb_files_refused() && !g_rr_files_read.empty() && !rrhk_session_active()) {
+        if (out && capacity >= g_rr_files_read.size()) memcpy(out, g_rr_files_read.data(), g_rr_files_read.size());
+        return !out || capacity >= g_rr_files_read.size() ? g_rr_files_read.size() : 0;
+    }
     if (g_persistence_dir.empty()) return 0;
     const fs::path directory(g_persistence_dir);
     const std::string file = (directory / (directory.filename().string() + ".sav")).string();
@@ -676,7 +691,6 @@ static const RrhkMachine *rr_gb_adapter(void) {
         rr_gb_machine.ini_section = L"GameBoy";
         rr_gb_machine.console_name = "Game Boy";
 #endif
-        rr_gb_machine.words = RR_WORDS_GB_ROWS; rr_gb_machine.word_count = RR_WORDS_GB_COUNT;
         rr_gb_machine.table_players = 1;
         rr_gb_machine.players = rr_gb_players;
         rr_gb_machine.actions = rr_gb_actions;
@@ -712,7 +726,7 @@ static const RrhkMachine *rr_gb_adapter(void) {
         rr_gb_machine.snap_load = rr_gb_snap_load_adapter; rr_gb_machine.digest = rr_gb_digest_adapter;
         rr_gb_machine.side_effects = rr_gb_side_effects; rr_gb_machine.session_begin = rr_gb_session_begin;
         rr_gb_machine.session_save = rr_gb_session_save; rr_gb_machine.session_save_put = rr_gb_session_save_put;
-        rr_gb_machine.session_save_commit = rr_gb_session_save_commit;
+        rr_gb_machine.session_save_commit = rr_gb_session_save_commit; rr_gb_machine.save_notice = rr_gb_save_notice;
         rr_gb_machine.settings_loaded = rr_gb_settings_loaded;
         rr_gb_machine.option_rows = rr_gb_option_rows; rr_gb_machine.help_rows = rr_gb_help_rows;
         rr_gb_machine.key_event = rr_gb_key_event;

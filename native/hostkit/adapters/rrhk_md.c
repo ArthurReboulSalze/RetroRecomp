@@ -118,6 +118,7 @@ static bool run_frame(uint16_t p1, uint16_t p2) {
  * the control ports stays plugged only when the session has three or four ports (two players play on two plain pads,
  * as on a console without the adapter). The J-Cart is the cartridge itself and stays. The host's cartridge save (battery
  * SRAM or EEPROM) is what every seat plays on. */
+unsigned rr16_md_save_notice(void);
 size_t rr16_md_session_save(void *out, size_t capacity);
 bool rr16_md_session_save_put(const void *in, size_t size);
 bool rr16_md_session_save_commit(void);
@@ -186,7 +187,7 @@ const RrhkMachine *rrhk_adapter(void) {
             .audio = rr16_audio, .interpreted = rr16_interpreted, .audio_interpreted = rr16_audio_interpreted,
             .state_path = rr16_state_path, .state_ready = rr16_state_ready, .state_file = rr16_state_file, .resume = true,
             .pointer_input = pointer_input,
-            .digest = rr16_md_digest, .side_effects = rr16_md_side_effects,
+            .digest = rr16_md_digest, .side_effects = rr16_md_side_effects, .save_notice = rr16_md_save_notice,
             .rewind = true,  /* D53: its rollback (multiplayer smooth mode) proves a copy loaded and run again gives the same digests */
             .snap_bound = rr16_md_snap_bound, .snap_save = rr16_md_snap_save,
             .snap_load = rr16_md_snap_load,

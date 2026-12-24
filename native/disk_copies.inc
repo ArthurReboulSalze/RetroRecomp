@@ -12,7 +12,7 @@
  *   - a copy that is there and cannot be read at the start (another program holds it: save_read.h) is never written in that run: the
  *     embedded disk plays, and `refused` counts the times the player is to be told;
  *   - at the clean end of a multiplayer match the host writes the match's disks once (rr_disk_copies_commit), each previous copy
- *     kept as `.bak` first; a copy whose `.bak` cannot be made is not rewritten.
+ *     kept as `.bak`; a copy whose `.bak` cannot be made is not rewritten.
  * Whether a frame may write at all (a silent frame, a guest in a session: never) is the machine's `allowed`. A copies folder that
  * is empty (a headless run) reads and writes nothing. */
 #ifndef RETRO_RECOMP_DISK_COPIES_INC
@@ -99,6 +99,21 @@ static int rr_disk_copies_dirty_any(const RrDiskCopies *c)
     return 0;
 }
 
+/* The disk to its copy. `tries`: a match's end, which keeps the previous copy as ".bak" (save_read.h); NULL: any other save. */
+static int rr_disk_copy_write(const RrDiskCopies *c, unsigned n, unsigned *tries)
+{
+    wchar_t path[1100], staged[1110];
+    if (!rr_disk_copy_path(c, n, path, sizeof path / sizeof *path)) return 0;
+    swprintf(staged, sizeof staged / sizeof *staged, L"%ls.tmp", path);
+    FILE *f = rr_fopen(staged, L"wb");
+    if (!f) return 0;
+    int ok = fwrite(c->disk[n].data, 1, c->disk[n].size, f) == c->disk[n].size && rr_flush_file(f);
+    ok = fclose(f) == 0 && ok;
+    if (ok) ok = tries ? rr_save_replace_kept(staged, path, tries) : rr_replace(staged, path) != 0;
+    if (!ok) rr_remove(staged);
+    return ok;
+}
+
 /* Every marked disk to its copy; 1 when none is left marked (a run without copies forgets the marks: it writes nothing; so does a disk
  * whose copy is held, and the player is told again). */
 static int rr_disk_copies_save(RrDiskCopies *c)
@@ -110,15 +125,7 @@ static int rr_disk_copies_save(RrDiskCopies *c)
     for (unsigned n = 0; n < c->count; ++n) {
         if (!c->disk[n].dirty) continue;
         if (c->disk[n].held) { c->disk[n].dirty = 0; ++c->refused; continue; }
-        wchar_t path[1100], staged[1110];
-        if (!rr_disk_copy_path(c, n, path, sizeof path / sizeof *path)) continue;
-        swprintf(staged, sizeof staged / sizeof *staged, L"%ls.tmp", path);
-        FILE *f = rr_fopen(staged, L"wb");
-        if (!f) continue;
-        int ok = fwrite(c->disk[n].data, 1, c->disk[n].size, f) == c->disk[n].size && rr_flush_file(f);
-        ok = fclose(f) == 0 && ok;
-        if (ok && rr_replace(staged, path)) c->disk[n].dirty = 0;
-        else rr_remove(staged);
+        if (rr_disk_copy_write(c, n, NULL)) c->disk[n].dirty = 0;
     }
     return !rr_disk_copies_dirty_any(c);
 }
@@ -135,34 +142,19 @@ static void rr_disk_copies_frame(RrDiskCopies *c, int written_now, int allowed)
     c->quiet = RR_DISK_COPY_QUIET - 1;           /* due again at the next frame while a disk is still marked */
 }
 
-/* The previous file kept as "<file>.bak": a copy staged beside it, then a rename. No file yet: nothing to keep. */
-static int rr_keep_backup(const wchar_t *path)
-{
-    if (!rr_exists(path)) return 1;
-    static wchar_t staged[1120], backup[1120];
-    swprintf(backup, sizeof backup / sizeof *backup, L"%ls.bak", path);
-    swprintf(staged, sizeof staged / sizeof *staged, L"%ls.bak.tmp", path);
-    rr_remove(staged);
-    if (!rr_copy_new(path, staged)) return 0;
-    if (rr_replace(staged, backup)) return 1;
-    rr_remove(staged);
-    return 0;
-}
-
-/* The host, at the clean end of a match: each marked disk's previous copy kept as ".bak", then the match's disk written. A disk
- * whose ".bak" cannot be made, or whose copy is held, is not rewritten (its mark is dropped). 1 when every marked disk was written. */
+/* The host, at the clean end of a match: every marked disk to its copy, the previous one kept as ".bak". One that could not be written, or
+ * that is held, is not tried again (its mark is dropped). 1 when every marked disk was written. */
 static int rr_disk_copies_commit(RrDiskCopies *c)
 {
     if (!rr_disk_copies_enabled(c)) return 1;
     int ok = 1;
+    unsigned tries = RR_SAVE_TRIES;                 /* shared by the disks, as at the start */
     for (unsigned n = 0; n < c->count; ++n) {
-        wchar_t path[1100];
-        if (c->disk[n].dirty && c->disk[n].held) ok = 0;      /* rr_disk_copies_save drops the mark */
-        else if (c->disk[n].dirty && rr_disk_copy_path(c, n, path, sizeof path / sizeof *path) && !rr_keep_backup(path)) {
-            c->disk[n].dirty = 0;
-            ok = 0;
-        }
+        if (!c->disk[n].dirty) continue;
+        if (c->disk[n].held) ++c->refused;
+        if (c->disk[n].held || !rr_disk_copy_write(c, n, &tries)) ok = 0;
+        c->disk[n].dirty = 0;
     }
-    return rr_disk_copies_save(c) && ok;
+    return ok;
 }
 #endif

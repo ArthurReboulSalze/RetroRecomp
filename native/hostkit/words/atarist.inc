@@ -2,7 +2,6 @@
 static const char *const rr_words_atarist[][5] = {
     {"Acts as","Sert de","Funziona come","Actua como","Dient als"},
     {"Ctrl+Alt+Page Down  Next disk","Ctrl+Alt+Page bas  Disquette suivante","Ctrl+Alt+Pag giu  Disco successivo","Ctrl+Alt+Av Pag  Disco siguiente","Strg+Alt+Bild ab  Naechste Diskette"},
-    {"Save file in use elsewhere: nothing is saved","Sauvegarde occupee : rien ne sera enregistre","Salvataggio occupato: nulla viene salvato","Partida en uso en otro programa: no se guarda","Spielstand anderswo offen: nichts gespeichert"},
 };
 #define RR_WORDS_ATARIST_ROWS (&rr_words_atarist[0][0])
 #define RR_WORDS_ATARIST_COUNT (sizeof(rr_words_atarist)/sizeof(rr_words_atarist[0]))

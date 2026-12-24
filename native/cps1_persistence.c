@@ -17,6 +17,7 @@
 #include "cps1_machine.h"
 #include "cps1_persistence.h"
 #include "retro16_state_config.h"
+#include "save_read.h"
 
 /* Two flags and a spin lock shared with the worker thread. Visual Studio (the fallback toolchain) compiles C11 atomics
  * only with /experimental:c11atomics, so there they go through the Interlocked functions; every other compiler (the
@@ -43,7 +44,7 @@ typedef atomic_flag rr_lock;
 enum { HEADER = 96, PAYLOAD_MAX = 128 };
 static const uint8_t magic[8] = {'R', 'R', 'C', 'P', 'S', 'E', '0', '1'};
 enum { TICK_MS = 50, STABLE_TICKS = 20 };       /* the contents are written after 1 s without a change */
-static bool active;
+static bool active, held, unusable;
 static rr_flag blocked, stopping;
 static wchar_t save_path[32768];
 static rr_lock lock = RR_LOCK_INIT;
@@ -88,25 +89,28 @@ bool rr_cps1_save_path(wchar_t *path, size_t capacity)
     return rr_executable_directory(path, capacity) && rr_from_utf8(tail, wide_tail, 128) && rr_wide_append(path, capacity, wide_tail) == 0;
 }
 
-/* 1 valid, 0 missing, -1 not usable. */
+/* 1 valid, 0 missing, -1 not usable, -2 held by another program (save_read.h: two seconds of tries). */
 static int read_saved(uint8_t *data, size_t size)
 {
-    FILE *file = rr_fopen(save_path, L"rb");
-    if (!file) return errno == ENOENT ? 0 : -1;
-    uint8_t header[HEADER];
-    bool valid = fread(header, 1, HEADER, file) == HEADER && !memcmp(header, magic, 8) && get32(header + 8) == 1 &&
+    uint8_t *header;
+    size_t length;
+    unsigned tries = RR_SAVE_TRIES;
+    const RrSaveFound found = rr_save_read(save_path, HEADER + size, &tries, &header, &length);
+    if (found != RR_SAVE_READ) return found == RR_SAVE_NONE ? 0 : -2;
+    bool valid = length == HEADER + size && !memcmp(header, magic, 8) && get32(header + 8) == 1 &&
                  get32(header + 12) == size && !memcmp(header + 24, RR16_STATE_ROM, 64);
     for (unsigned n = 88; valid && n < HEADER; ++n) valid = header[n] == 0;
-    valid = valid && fread(data, 1, size, file) == size && fgetc(file) == EOF && !ferror(file);
-    fclose(file);
     if (valid) {
+        memcpy(data, header + HEADER, size);
         const uint64_t checksum = (uint64_t)get32(header + 20) << 32 | get32(header + 16);
         valid = hash(data, size) == checksum;
     }
+    free(header);
     return valid ? 1 : -1;
 }
 
-static bool write_atomic(const uint8_t *data, size_t size)
+/* `kept`: the write of a match's end, which keeps the file it replaces as `<file>.bak` (save_read.h). */
+static bool write_atomic(const uint8_t *data, size_t size, bool kept)
 {
     uint8_t header[HEADER] = {0};
     memcpy(header, magic, 8);
@@ -131,7 +135,8 @@ static bool write_atomic(const uint8_t *data, size_t size)
     bool okay = fwrite(header, 1, HEADER, file) == HEADER && fwrite(data, 1, size, file) == size;
     if (okay) okay = rr_flush_file(file);
     if (fclose(file)) okay = false;
-    if (okay) okay = rr_replace(temporary, save_path);
+    unsigned tries = RR_SAVE_TRIES;
+    if (okay) okay = kept ? rr_save_replace_kept(temporary, save_path, &tries) : rr_replace(temporary, save_path) != 0;
     if (!okay) rr_remove(temporary);
     return okay;
 }
@@ -147,7 +152,7 @@ static bool flush_snapshot(void)
     const bool needed = wanted != written;
     release();
     if (!needed) return true;
-    if (!write_atomic(data, size)) { flag_store(&blocked, true); return false; }   /* a failed write stops further tries, play goes on */
+    if (!write_atomic(data, size, false)) { flag_store(&blocked, true); return false; }   /* a failed write stops further tries, play goes on */
     acquire();
     written = wanted;
     release();
@@ -180,7 +185,7 @@ static void join_worker(void) { pthread_join(worker, NULL); }
 
 bool rr_cps1_save_begin(void)
 {
-    active = false;
+    active = held = unusable = false;
     flag_store(&blocked, false);
     flag_store(&stopping, false);
     worker_started = false;
@@ -192,11 +197,15 @@ bool rr_cps1_save_begin(void)
     const int result = read_saved(data, size);
     if (result == 1 && !cps1_eeprom_load(data, size)) flag_store(&blocked, true);
     else if (result < 0) flag_store(&blocked, true);
+    held = result == -2;
+    unusable = flag_load(&blocked) && !held;
     active = true;
     snapshot_size = size;
     return !flag_load(&blocked);
 }
 
+bool rr_cps1_save_held(void) { return held; }
+bool rr_cps1_save_unusable(void) { return unusable; }
 void rr_cps1_save_side_effects(bool allowed) { effects_allowed = allowed; }
 
 void rr_cps1_save_frame(void)
@@ -211,30 +220,6 @@ void rr_cps1_save_frame(void)
     if (!worker_started) worker_started = start_worker();
 }
 
-/* The previous file is kept whole as `<file>.bak` (temporary file, flush, rename: a failure leaves the old backup and the file as they were). */
-static bool backup_previous(void)
-{
-    FILE *file = rr_fopen(save_path, L"rb");
-    if (!file) return true;                                     /* no previous file: nothing to keep */
-    uint8_t old[HEADER + PAYLOAD_MAX + 16];
-    const size_t count = fread(old, 1, sizeof old, file);
-    const bool whole = fgetc(file) == EOF && !ferror(file) && count > 0;
-    fclose(file);
-    if (!whole) return false;
-    wchar_t backup[32768], temporary[32768];
-    rr_wide_copy(backup, 32768, save_path);
-    if (rr_wide_append(backup, 32768, L".bak")) return false;
-    swprintf(temporary, 32768, L"%ls.%lu.tmp", backup, rr_process_id());
-    FILE *out = rr_fopen(temporary, L"wb");
-    if (!out) return false;
-    bool okay = fwrite(old, 1, count, out) == count;
-    if (okay) okay = rr_flush_file(out);
-    if (fclose(out)) okay = false;
-    if (okay) okay = rr_replace(temporary, backup);
-    if (!okay) rr_remove(temporary);
-    return okay;
-}
-
 /* The host's save, written back once when a match ends cleanly (hostkit.h session_save_commit): the EEPROM as it is in memory, over the
  * file the game reads alone, atomically, the previous file kept as `.bak`. A file that could not be used at the start (damaged, another
  * set) is never written over. */
@@ -242,8 +227,8 @@ bool rr_cps1_save_commit(void)
 {
     if (!active || flag_load(&blocked)) return false;
     const size_t size = cps1_eeprom_size();
-    if (!size || size > PAYLOAD_MAX || !backup_previous()) return false;
-    if (!write_atomic(cps1_eeprom_data(), size)) return false;
+    if (!size || size > PAYLOAD_MAX) return false;
+    if (!write_atomic(cps1_eeprom_data(), size, true)) return false;
     fprintf(stderr, "[cps1] the host's save written back: %u bytes, digest %016llx\n", (unsigned)size,
             (unsigned long long)hash(cps1_eeprom_data(), size));
     return true;

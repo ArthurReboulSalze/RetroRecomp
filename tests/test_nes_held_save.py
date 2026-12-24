@@ -164,7 +164,7 @@ class NesHeldSaveTests(unittest.TestCase):
         # Every frame (rrhk_save_held is forgotten when the kit opens its last session), and « whole »: a state holds the battery RAM.
         self.assertIn('rrc_save_held_notice(rr_nes_saves_refused(), true);', frame[:frame.index('\n}\n')])
         self.assertIn('.before_frame = before_frame', adapter)
-        self.assertEqual(hostkit.adapter_includes('nes'), ['adapters/rrhk_save_held.inc', 'words/nes.inc'])
+        self.assertEqual(hostkit.adapter_includes('nes'), ['adapters/rrhk_save_held.inc'])
 
 
 if __name__ == '__main__':

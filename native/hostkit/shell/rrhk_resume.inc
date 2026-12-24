@@ -14,7 +14,7 @@
  * files, and a load writes them. So .last exists only while the session before ended with its own save: it is consumed when it
  * loads, and any start that does not load it removes it (the row off, a network match, a restart). A session that ends without
  * its save (a crash, a kill, the bound) therefore leaves nothing to resume, and the game starts from its saves as they are.
- * So does a run whose save another program held at its start (rrhk_save_held): its session has none of the player's saves in it. One that resumed a
+ * So does a run whose save file was left alone at its start, held by another program or not usable (rrhk_save_held): its session has none of the player's saves in it. One that resumed a
  * session has those of that session: it writes its own, with the mark below for the save it resumed, so that a save brought meanwhile is not replaced.
  * A run that does not offer the row (a hidden test run, a converter's or an agent's headless one) keeps the player's .last, but
  * may write the game's save: it leaves <last>.save, the hash of the save image as it found it (session_save, a match's image). The
@@ -38,6 +38,7 @@ static struct {
     Uint64 closing_until;
     bool saved;                /* this run wrote .last when it closed */
     bool skip;                 /* this stop must not save (a Neo Geo restarting itself in its other mode) */
+    bool save_told;            /* the player was told what became of the save file (RrhkMachine.save_notice) */
     bool save_held, whole;     /* rrhk_save_held: this run plays without the game's save; the states hold all of it */
     char held_mark[64];        /* the save as the session resumed by a run without the game's brought it (resume_save_text); empty: not known */
     bool retry;                /* the machine names its state file only once its game runs: asked again each frame */
@@ -187,6 +188,17 @@ void rrhk_save_held(bool whole) {
     resume.save_held = true;
     resume.whole = whole;
 }
+/* The save file of a machine that keeps one (RrhkMachine.save_notice), before anything can stop this run. The words wait for a last session's load, whose
+ * own notice would take their place. */
+static void resume_save_notice(const RrhkMachine *m) {
+    /* A file that could not be used may be half of a newer one, still being copied: a run that left it there keeps no session that would go over it. */
+    const unsigned what = m->save_notice && !rrhk_session_waiting() && !rrhk_session_guest() ? m->save_notice() : 0;
+    if (what >= RRHK_SAVE_OFF) rrhk_save_held(true);
+    if (!what || what == RRHK_SAVE_LEFT || resume.save_told || resume.load_due || resume.retry) return;
+    resume.save_told = true;
+    if (what == RRHK_SAVE_IN_USE) rrhk_notice(rr_tr("Save file in use elsewhere: nothing is saved"), 12000);
+    else rrhk_notice(rr_tr(what == RRHK_SAVE_ASIDE ? "Save unreadable: set aside" : "Save unreadable: saving is off"), 6000);
+}
 void rrhk_resume_fresh_child(void) { resume.skip = true; resume_env("1"); }
 /* The kit's own reopen (rrhk_stop: the Master System's reset): no save at this stop, a fresh start at the next open. */
 static void resume_restart_in_process(void) { resume.skip = true; resume_restart_pending = true; }
@@ -244,10 +256,10 @@ static void resume_start(RrhkRun *r) {
     }
 }
 
-/* The session of this run would bring the game back without a save that is there: another program held it, and no session resumed brought it. */
+/* The session of this run would bring the game back without a save that is there: held or not usable at the start, and no session resumed brought it. */
 static bool resume_lacks_save(void) {
     if (!resume.save_held || (resume.whole && resume.held_mark[0])) return false;
-    fprintf(stderr, "[host] last session not saved: another program held the game's save at the start\n");
+    fprintf(stderr, "[host] last session not saved: this run plays without the game's save file, which was held or could not be used at the start\n");
     return true;
 }
 

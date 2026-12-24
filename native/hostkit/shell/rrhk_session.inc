@@ -121,6 +121,7 @@ int rrhk_session_ports(void) { return rrhk_session_on && s.setup_ports ? s.setup
 bool rrhk_session_paused(void) { return rrhk_session_on && s.paused; }
 uint16_t rrhk_session_port(int port) { return port >= 0 && port < RRHK_MAX_PLAYERS ? s.ports[port] : 0; }
 bool rrhk_session_guest(void) { return rrhk_session_on && s.guest; }
+bool rrhk_session_waiting(void) { return rrhk_session_on && !s.setup; }
 
 /* A computer's keyboard in a session (session ABI 9): scancodes 4..100 are bits 0..96, the modifiers 224..231 bits 97..104. */
 static int key_bit(int scancode) {

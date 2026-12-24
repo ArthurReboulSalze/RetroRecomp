@@ -82,8 +82,6 @@ static int play_media_ready;
 /* The copies themselves are native/disk_copies.inc's, as on the Amstrad CPC. */
 static RrDiskCopies copies;
 
-static int disk_copy_path(unsigned n, wchar_t *out) { return rr_disk_copy_path(&copies, n, out, 1100); }
-
 static void disks_load_copies(void)
 {
     rr_disk_copies_init(&copies, disk_folder);
@@ -92,14 +90,17 @@ static void disks_load_copies(void)
     rr_disk_copies_load(&copies);
 }
 
-static void disks_save(void)
+static int disks_write(int (*write)(RrDiskCopies *))
 {
-    if (!disk_copies) return;
+    if (!disk_copies) return 1;
     disk_take_written();
     for (unsigned n = 0; n < RR_MSX_DISKS; ++n) copies.disk[n].dirty = disk_dirty[n];
-    rr_disk_copies_save(&copies);
+    const int ok = write(&copies);
     for (unsigned n = 0; n < RR_MSX_DISKS; ++n) disk_dirty[n] = copies.disk[n].dirty;
+    return ok;
 }
+static void disks_save(void) { disks_write(rr_disk_copies_save); }
+static int disks_commit(void) { return disks_write(rr_disk_copies_commit); }     /* the host, when a match ends cleanly */
 
 static void disks_at_exit(void) { if (msx_effects_allowed) disks_save(); }
 
@@ -329,14 +330,6 @@ static void msx_main_service(void)
         return;
     }
     if (sram_size) {
-        /* A save the game could not use never stops it: it is set aside, the game starts blank, the player is told once. */
-        static int told;
-        if (!told) {
-            told = 1;
-            unsigned state = msx_sram_notice();
-            if (state == 1) rrhk_notice(rr_tr("Save unreadable: set aside"), 6000);
-            else if (state == 2) rrhk_notice(rr_tr("Save unreadable: saving is off"), 6000);
-        }
         if (msx_effects_allowed)
             msx_sram_flush(SDL_GetTicks64(), false);
     }

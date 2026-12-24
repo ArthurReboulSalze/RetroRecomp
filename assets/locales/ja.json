@@ -614,6 +614,7 @@
     "Rumble pak": "振動パック",
     "S / pad Start: cartridge Start": "S / パッド Start：ゲーム開始",
     "SameBoy": "SameBoy",
+    "Save file in use elsewhere: nothing is saved": "Save file in use elsewhere: nothing is saved",
     "Save not updated": "セーブを更新できませんでした",
     "Save redone": "セーブをやり直しました",
     "Save state": "ステート保存",
@@ -795,13 +796,11 @@
     "Normal (this game)": "標準 (このゲーム)",
     "Pad 2": "パッド2",
     "Reverse": "巻き戻し",
-    "Save file in use elsewhere: nothing is saved": "Save file in use elsewhere: nothing is saved",
     "Yellow": "黄"
   },
   "runtime:atarist": {
     "Acts as": "動作",
-    "Ctrl+Alt+Page Down  Next disk": "Ctrl+Alt+Page Down  Next disk",
-    "Save file in use elsewhere: nothing is saved": "Save file in use elsewhere: nothing is saved"
+    "Ctrl+Alt+Page Down  Next disk": "Ctrl+Alt+Page Down  Next disk"
   },
   "runtime:c64": {
     "Ctrl or Alt": "Ctrl or Alt",
@@ -824,8 +823,7 @@
     "Player 1's port (Ctrl+Alt+J): %s": "Player 1's port (Ctrl+Alt+J): %s",
     "RUN/STOP": "RUN/STOP",
     "S, pad A": "S, pad A",
-    "Save disk in the drive": "Save disk in the drive",
-    "Save file in use elsewhere: nothing is saved": "Save file in use elsewhere: nothing is saved"
+    "Save disk in the drive": "Save disk in the drive"
   },
   "runtime:cdi": {
     "Hotel Mario: 1 jumps, 2 shuts a door": "Hotel Mario：1 でジャンプ、2 でドアを閉める",
@@ -839,35 +837,18 @@
   "runtime:cpc": {
     "F1-F9, F10 alone: the CPC's f1-f9, f0": "F1-F9、F10 だけ: CPC の f1-f9、f0",
     "Pad 2: keys 6 5 R T G F": "パッド2: キー 6 5 R T G F",
-    "Save file in use elsewhere: nothing is saved": "Save file in use elsewhere: nothing is saved",
     "Sound: %s": "サウンド: %s",
     "mono (built-in speaker)": "モノラル (内蔵スピーカー)",
     "stereo (headphone jack)": "ステレオ (ヘッドホン)"
   },
-  "runtime:gb": {
-    "Save file in use elsewhere: nothing is saved": "Save file in use elsewhere: nothing is saved"
-  },
-  "runtime:gba": {
-    "Save file in use elsewhere: nothing is saved": "Save file in use elsewhere: nothing is saved"
-  },
   "runtime:msx": {
     "F1-F5 alone: the MSX's; F6-F10: Shift+F1-F5": "F1-F5 だけ: MSX、F6-F10: Shift+F1-F5",
-    "Save file in use elsewhere: nothing is saved": "Save file in use elsewhere: nothing is saved",
     "Sprite flicker reduction: %s": "スプライトのちらつき軽減: %s"
-  },
-  "runtime:n64": {
-    "Save file in use elsewhere: nothing is saved": "Save file in use elsewhere: nothing is saved"
-  },
-  "runtime:nes": {
-    "Save file in use elsewhere: nothing is saved": "Save file in use elsewhere: nothing is saved"
   },
   "runtime:psx": {
     "Automatic disc change: %s": "ディスク自動交換：%s",
     "Disc %d/%d (automatic)": "ディスク %d/%d（自動）",
     "Select + R1 held": "Select + R1 長押し"
-  },
-  "runtime:x68k": {
-    "Save file in use elsewhere: nothing is saved": "Save file in use elsewhere: nothing is saved"
   },
   "ui": {
     "a1200_kickstart_check": "Kickstartを確認",

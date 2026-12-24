@@ -140,10 +140,12 @@ int main(int argc, char **argv)
     expect("the commit writes every marked disk", rr_disk_copies_commit(&c) && !rr_disk_copies_dirty_any(&c));
     expect("the previous copy kept as .bak", read_file("commit", "disk-1.dsk.bak", read_back, sizeof read_back) == (long)sizeof other
            && !memcmp(read_back, other, sizeof other));
+    char temporary[64];
+    snprintf(temporary, sizeof temporary, "disk-1.dsk.bak.%lu.tmp", (unsigned long)rr_process_id());
     expect("the match's disks written", read_file("commit", "disk-1.dsk", read_back, sizeof read_back) == (long)sizeof disk_a
            && read_back[5] == 0x99 && read_file("commit", "disk-2.dsk", read_back, sizeof read_back) == (long)sizeof disk_b
-           && read_back[6] == 0x88 && !exists("commit", "disk-2.dsk.bak") && !exists("commit", "disk-1.dsk.bak.tmp"));
-    snprintf(blocked, sizeof blocked, "%s/commit/disk-1.dsk.bak.tmp", root);
+           && read_back[6] == 0x88 && !exists("commit", "disk-2.dsk.bak") && !exists("commit", temporary));
+    snprintf(blocked, sizeof blocked, "%s/commit/disk-1.dsk.bak.%lu.tmp", root, (unsigned long)rr_process_id());
     make_folder(blocked);                                                     /* the .bak cannot be staged */
     disk_a[7] = 0x77;
     rr_disk_copies_written(&c, 0);

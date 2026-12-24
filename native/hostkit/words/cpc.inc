@@ -2,7 +2,6 @@
 static const char *const rr_words_cpc[][5] = {
     {"F1-F9, F10 alone: the CPC's f1-f9, f0","F1-F9, F10 seules : f1-f9, f0 du CPC","F1-F9, F10 da sole: f1-f9, f0 del CPC","F1-F9, F10 solas: f1-f9, f0 del CPC","F1-F9, F10 allein: f1-f9, f0 des CPC"},
     {"Pad 2: keys 6 5 R T G F","Manette 2 : touches 6 5 R T G F","Pad 2: tasti 6 5 R T G F","Mando 2: teclas 6 5 R T G F","Controller 2: Tasten 6 5 R T G F"},
-    {"Save file in use elsewhere: nothing is saved","Sauvegarde occupee : rien ne sera enregistre","Salvataggio occupato: nulla viene salvato","Partida en uso en otro programa: no se guarda","Spielstand anderswo offen: nichts gespeichert"},
     {"Sound: %s","Son : %s","Audio: %s","Sonido: %s","Ton: %s"},
     {"mono (built-in speaker)","mono (haut-parleur)","mono (altoparlante)","mono (altavoz)","Mono (Lautsprecher)"},
     {"stereo (headphone jack)","stereo (prise casque)","stereo (cuffie)","estereo (auriculares)","Stereo (Kopfhoerer)"},

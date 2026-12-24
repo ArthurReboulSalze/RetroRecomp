@@ -32,6 +32,7 @@ void rr_cdi_session_begin(uint64_t clock);
 size_t rr_cdi_session_save(void *out, size_t capacity);
 bool rr_cdi_session_save_put(const void *in, size_t size);
 bool rr_cdi_session_save_commit(void);
+unsigned rr_cdi_save_notice(void);        /* hostkit.h save_notice */
 
 int rr_cdi_sdl_main(const char *title, int scale);
 #endif

@@ -440,10 +440,7 @@ static void cart_open(void) {
     if (rr_cart_save_path(path, 32768))
         rr_cart_save_open(&cart_file, path, RR_SMS_CART_BYTES, cart_words, cart_install, NULL);
 }
-static void cart_notice(void) {
-    if (cart_file.notice == 1) rrhk_notice(rr_tr("Save unreadable: set aside"), 6000);
-    else if (cart_file.notice == 2) rrhk_notice(rr_tr("Save unreadable: saving is off"), 6000);
-}
+static unsigned cart_notice(void) { return cart_file.notice; }
 static void cart_flush(bool force) {
     if (cart_effects && rr_cart_save_active(&cart_file))
         rr_cart_save_flush(&cart_file, smsrecomp_cart_ram(), RR_SMS_CART_BYTES, cart_words, SDL_GetTicks64(), force);
@@ -505,7 +502,7 @@ const RrhkMachine *rrhk_adapter(void) {
             .pointer_input = pointer_input,
             .snap_bound = snap_bound, .snap_save = snap_save, .snap_load = snap_load,
             .digest = machine_digest, .session_option = session_option, .session_options = session_options,
-            .side_effects = side_effects, .session_save = session_save, .session_save_put = session_save_put,
+            .side_effects = side_effects, .save_notice = cart_notice, .session_save = session_save, .session_save_put = session_save_put,
             .session_save_commit = LINKED() ? NULL : session_save_commit,   /* linked: two consoles, nobody's file is written */
             .page = sms_light_phaser ? &page : NULL,
 #ifdef RETRO_GAME_GEAR
@@ -535,7 +532,6 @@ bool host_init(int width, int height, int x, int y, int crop_w, int crop_h, int 
     cart_open();                 /* before the kit opens: a session asks the host's save as it opens */
     if (!rrhk_open(rrhk_adapter(), sms_game_title, scale)) return false;
     rrhk_autofire_reset();
-    cart_notice();
 #ifdef RETRO_GAME_GEAR
     link_on = smsrecomp_link_enabled();       /* the environment's switch, or the link session that opened with the kit */
 #endif

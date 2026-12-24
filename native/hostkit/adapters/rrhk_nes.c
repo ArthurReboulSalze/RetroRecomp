@@ -20,7 +20,6 @@
 #include "display_settings.h"
 #include "retro_nes.h"
 #include "hostkit/hostkit.h"
-#include "hostkit/words/nes.inc"   /* its own game-menu words (rr_words_add) */
 /* What the notice of a held save reads of its adapter: the kit's loop runs only for a game with a window (cyc_host.c). */
 static const struct { bool windowed; } ca = {true};
 #include "hostkit/adapters/rrhk_save_held.inc"
@@ -184,7 +183,6 @@ const RrhkMachine *rrhk_adapter(void) {
     if (!machine.actions) {
         machine = (RrhkMachine){
             .ini_section = L"NES", .console_name = "NES",
-            .words = RR_WORDS_NES_ROWS, .word_count = RR_WORDS_NES_COUNT,
             .table_players = RR_NES_FOUR_SCORE ? 4 : 2, .players = players,
             .actions = actions, .action_count = ACTIONS,
             .up = UP, .down = DOWN, .left = LEFT, .right = RIGHT, .start = START,

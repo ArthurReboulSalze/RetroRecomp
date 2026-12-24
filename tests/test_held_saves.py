@@ -1,4 +1,5 @@
-"""A save another program holds when the game starts (native/save_read.h): never replaced, on every machine that keeps what a game wrote on its disks.
+"""A save another program holds when the game starts (native/save_read.h): never replaced, on every machine that keeps what a game wrote on its disks, nor
+the one file of a cartridge, a console's memory or an arcade board (native/cart_save.c).
 
 Each machine's own functions are taken from its player's source as they stand (no ROM, no engine, no window: the engine's few calls are authored
 stand-ins over a buffer) and run on a file that another handle holds without sharing it. The Amstrad CPC's are native/disk_copies.inc, checked by
@@ -38,6 +39,8 @@ COMMON = r'''
 static HANDLE holder;
 static void hold(const char *path) { wchar_t w[1024]; rr_from_utf8(path, w, 1024); holder = CreateFileW(w, GENERIC_READ, 0, NULL, OPEN_EXISTING, 0, NULL); }
 static void let_go(const char *path) { (void)path; CloseHandle(holder); }
+/* Open as most programs open a file they read: it can be read, not replaced. */
+static void look_at(const char *path) { wchar_t w[1024]; rr_from_utf8(path, w, 1024); holder = CreateFileW(w, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, 0, NULL); }
 static void drop_folder(const char *path) { wchar_t w[1024]; rr_from_utf8(path, w, 1024); RemoveDirectoryW(w); }
 #else
 #include <sys/stat.h>
@@ -238,6 +241,281 @@ int main(int argc, char **argv) {
 }
 '''
 
+# The one file of the cartridges, the consoles' memories and the arcade boards, with a format that sets a damaged file aside and one that does not.
+CART = r'''
+#include "cart_save.h"
+#ifdef _WIN32
+static DWORD WINAPI soon(void *path) { Sleep(500); let_go(path); return 0; }
+static void let_go_soon(char *path) { CloseHandle(CreateThread(NULL, 0, soon, path, 0, NULL)); }
+#else
+#include <pthread.h>
+static void *soon(void *path) { usleep(500000); let_go(path); return NULL; }
+static void let_go_soon(char *path) { pthread_t thread; pthread_create(&thread, NULL, soon, path); pthread_detach(thread); }
+#endif
+static uint8_t memory[8], saved[8], observed[8];
+static int given;
+static const uint8_t *install(void *context, const uint8_t *payload) { (void)context; if (payload) { memcpy(memory, payload, 8); given++; } return memory; }
+static uint8_t before[256], after[256];
+static size_t bytes_of(const char *path, uint8_t *out) { FILE *f = fopen(path, "rb"); size_t n = f ? fread(out, 1, 256, f) : 0; if (f) fclose(f); return n; }
+int main(int argc, char **argv) {
+   char path[1100], folder[1100];
+   wchar_t wide[1100];
+   if (argc < 2) return 2;
+   for (unsigned flags = 0; flags <= RR_CART_SAVE_SET_ASIDE; flags++) {
+      const RrCartSaveFormat format = {{'R','R','T','E','S','T','1',0}, flags, 8, 0, 16};
+      static RrCartSave save;
+      save.format = &format; save.saved = saved; save.observed = observed;
+      snprintf(path, sizeof path, "%s/%u.rrsram", argv[1], flags);
+      rr_from_utf8(path, wide, 1100);
+      if (!can_hold(path)) { printf("SKIP\n"); return 0; }
+      memset(memory, 0, 8); given = 0;
+      CHECK(rr_cart_save_open(&save, wide, 8, NULL, install, NULL) && !save.notice && !given);       /* no file: a new save */
+      memcpy(memory, "progress", 8);
+      CHECK(rr_cart_save_flush(&save, memory, 8, NULL, 9000, true));
+      const size_t size = bytes_of(path, before);
+      CHECK(size == 120);
+      /* held for the whole start: the game plays, nothing is written over the file, whatever becomes of it since */
+      memset(memory, 0, 8);
+      hold(path);
+      CHECK(!rr_cart_save_open(&save, wide, 8, NULL, install, NULL) && save.notice == RR_CART_SAVE_NOTICE_HELD && !rr_cart_save_active(&save) && !given);
+      let_go(path);
+      memcpy(memory, "nothing!", 8);
+      CHECK(!rr_cart_save_commit(&save, memory, 8, NULL));
+      CHECK(bytes_of(path, after) == size && !memcmp(before, after, size));
+      /* free at the start, held when the match ends: tried for two seconds, and the file stays as it was; let go meanwhile, it is written */
+      CHECK(rr_cart_save_open(&save, wide, 8, NULL, install, NULL));
+      memcpy(memory, "match...", 8);
+      hold(path);
+      CHECK(!rr_cart_save_commit(&save, memory, 8, NULL));
+      let_go(path);
+      CHECK(bytes_of(path, after) == size && !memcmp(before, after, size));
+      hold(path);
+      let_go_soon(path);
+      CHECK(rr_cart_save_commit(&save, memory, 8, NULL) && bytes_of(path, after) == size && memcmp(before, after, size));
+      snprintf(folder, sizeof folder, "%s.bak", path);
+      CHECK(bytes_of(folder, after) == size && !memcmp(before, after, size));
+#ifdef _WIN32
+      /* only read by another program when the match ends: the same tries, and the .bak keeps its place until the new save has its own */
+      static uint8_t kept[256], older[256];
+      CHECK(bytes_of(path, kept) == size && bytes_of(folder, older) == size && memcmp(kept, older, size));
+      memcpy(memory, "match #2", 8);
+      look_at(path);
+      CHECK(!rr_cart_save_commit(&save, memory, 8, NULL));
+      let_go(path);
+      CHECK(bytes_of(path, after) == size && !memcmp(kept, after, size) && bytes_of(folder, after) == size && !memcmp(older, after, size));
+      look_at(path);
+      let_go_soon(path);
+      CHECK(rr_cart_save_commit(&save, memory, 8, NULL) && bytes_of(path, after) == size && memcmp(kept, after, size));
+      CHECK(bytes_of(folder, after) == size && !memcmp(kept, after, size));
+#endif
+      memcpy(memory, "progress", 8);
+      CHECK(rr_cart_save_flush(&save, memory, 8, NULL, 9000, true));
+      given = 0;
+      /* let go half a second later: read as ever */
+      hold(path);
+      let_go_soon(path);
+      CHECK(rr_cart_save_open(&save, wide, 8, NULL, install, NULL) && !save.notice && given == 1 && !memcmp(memory, "progress", 8));
+      CHECK(rr_cart_save_flush(&save, memory, 8, NULL, 9000, true) && bytes_of(path, after) == size && !memcmp(before, after, size));
+      /* half of a save, that a program is still copying there: not valid, and it cannot be set aside while it is open. The kit must know it */
+      FILE *half = fopen(path, "wb");
+      fwrite(before, 1, size / 2, half); fclose(half);
+#ifdef _WIN32
+      look_at(path);
+      CHECK(!rr_cart_save_open(&save, wide, 8, NULL, install, NULL) && save.notice == (flags ? RR_CART_SAVE_NOTICE_OFF : RR_CART_SAVE_NOTICE_LEFT));
+      let_go(path);
+      CHECK(bytes_of(path, after) == size / 2);
+#else
+      if (!flags) CHECK(!rr_cart_save_open(&save, wide, 8, NULL, install, NULL) && save.notice == RR_CART_SAVE_NOTICE_LEFT && bytes_of(path, after) == size / 2);
+#endif
+      /* a folder in its place cannot be read either: left there */
+      snprintf(folder, sizeof folder, "%s/folder-%u", argv[1], flags);
+      rr_from_utf8(folder, wide, 1100);
+      rr_mkdir(wide);
+      CHECK(!rr_cart_save_open(&save, wide, 8, NULL, install, NULL) && save.notice == RR_CART_SAVE_NOTICE_HELD && rr_exists(wide));
+   }
+   printf("%s\n", failures ? "FAILED" : "PASSED");
+   return failures != 0;
+}
+'''
+
+# The Neo Geo (NVRAM and memory card) and the CPS-1.5 and CPS-2 boards (EEPROM) keep a file of their own beside the game: the same start, the same end of a match.
+BOARD = CART[CART.index('#ifdef _WIN32'):CART.index('static uint8_t memory[8]')] + r'''
+static uint8_t before[70000], after[70000];
+static size_t bytes_of(const char *path, uint8_t *out) { FILE *f = fopen(path, "rb"); size_t n = f ? fread(out, 1, 70000, f) : 0; if (f) fclose(f); return n; }
+#define SAME(path) (bytes_of(path, after) == size && !memcmp(before, after, size))
+int main(void) {
+   wchar_t wide[32768];
+   char path[4096], probe[4200];
+   BLANK();
+   CHECK(PATH(wide, 32768) && rr_to_utf8(wide, path, sizeof path));
+   CHECK(BEGIN && !HELD);                                         /* no file: a new save */
+   CHANGE(1);
+   CHECK(CLOSE && !HELD);
+   const size_t size = bytes_of(path, before);
+   CHECK(size == FILE_BYTES);
+   snprintf(probe, sizeof probe, "%s.probe", path);
+   if (!can_hold(probe)) { printf("SKIP\n"); return 0; }
+   /* held for the whole start: the board starts blank, nothing is written over the file */
+   BLANK();
+   hold(path);
+   CHECK(!BEGIN && HELD && !UNUSABLE && VALUE == 0xff);
+   let_go(path);
+   CHANGE(2);
+   CHECK(!COMMIT && !CLOSE && SAME(path));
+   /* let go half a second later: read as ever, and written as ever */
+   BLANK();
+   hold(path);
+   let_go_soon(path);
+   CHECK(BEGIN && !HELD && VALUE == 1 && CLOSE && SAME(path));
+   /* free at the start, held when the match ends, then let go meanwhile */
+   BLANK();
+   CHECK(BEGIN && VALUE == 1);
+   CHANGE(3);
+   hold(path);
+   CHECK(!COMMIT);
+   let_go(path);
+   CHECK(SAME(path));
+   hold(path);
+   let_go_soon(path);
+   CHECK(COMMIT && bytes_of(path, after) == size && memcmp(before, after, size));
+#ifdef _WIN32
+   /* only read by another program when the match ends: the same tries, and the .bak keeps its place until the new save has its own */
+   static uint8_t kept[70000], older[70000];
+   snprintf(probe, sizeof probe, "%s.bak", path);
+   CHECK(bytes_of(path, kept) == size && bytes_of(probe, older) == size && memcmp(kept, older, size));
+   CHANGE(5);
+   look_at(path);
+   CHECK(!COMMIT);
+   let_go(path);
+   CHECK(bytes_of(path, after) == size && !memcmp(kept, after, size) && bytes_of(probe, after) == size && !memcmp(older, after, size));
+   look_at(path);
+   let_go_soon(path);
+   CHECK(COMMIT && bytes_of(path, after) == size && memcmp(kept, after, size));
+   CHECK(bytes_of(probe, after) == size && !memcmp(kept, after, size));
+#endif
+   CLOSE;
+   /* a damaged file is not a held one: left alone, and the player is told nothing new */
+   FILE *f = fopen(path, "r+b");
+   fseek(f, (long)size - 1, SEEK_SET); fputc(0x55, f); fclose(f);
+   bytes_of(path, before);
+   BLANK();
+   CHECK(!BEGIN && !HELD && UNUSABLE && VALUE == 0xff);         /* the kit is told all the same: it may be half of a newer one */
+   CHANGE(4);
+   CHECK(!COMMIT && !CLOSE && SAME(path));
+   printf("%s\n", failures ? "FAILED" : "PASSED");
+   return failures != 0;
+}
+'''
+NEOGEO = r'''
+#include "geo.h"
+#include "neogeo_persistence.h"
+bool rr_ng_session_save_commit(void);
+struct Boards ngsys;
+#define PATH rr_ng_persist_path
+#define BEGIN rr_ng_persist_begin(true)
+#define HELD rr_ng_persist_held()
+#define UNUSABLE rr_ng_persist_unusable()
+#define CLOSE rr_ng_persist_close()
+#define COMMIT rr_ng_session_save_commit()
+#define VALUE ngsys.nvram[512]
+#define BLANK() (memset(ngsys.nvram, 0xff, sizeof ngsys.nvram), memset(ngsys.memcard, 0xff, sizeof ngsys.memcard))
+#define CHANGE(v) (rr_ng_persist_activity(true), ngsys.nvram[512] = (v))
+#define FILE_BYTES (128 + 65536 + 2048)
+'''
+CPS = r'''
+#include "cps1_eeprom.h"
+#include "cps1_persistence.h"
+static cps1_eeprom chip;
+size_t cps1_eeprom_size(void) { return CPS1_EEPROM_BYTES; }
+const uint8_t *cps1_eeprom_data(void) { return chip.data; }
+int cps1_eeprom_load(const uint8_t *data, size_t size) { if (size != CPS1_EEPROM_BYTES) return 0; memcpy(chip.data, data, size); chip.changed = 0; return 1; }
+int cps1_eeprom_changed(void) { return cps1_eeprom_take_changed(&chip); }
+#define PATH rr_cps1_save_path
+#define BEGIN rr_cps1_save_begin()
+#define HELD rr_cps1_save_held()
+#define UNUSABLE rr_cps1_save_unusable()
+#define CLOSE rr_cps1_save_close()
+#define COMMIT rr_cps1_save_commit()
+#define VALUE chip.data[3]
+#define BLANK() cps1_eeprom_reset(&chip, 12)
+#define CHANGE(v) (chip.data[3] = (v), chip.changed = 1)
+#define FILE_BYTES (96 + CPS1_EEPROM_BYTES)
+'''
+
+# The MSX's end of a match, its own functions as they stand: the cartridge's SRAM (msx_sram.c over cart_save.c) and the copies of its disks (disk_copies.inc).
+MSX_HEAD = CART[CART.index('#include "cart_save.h"'):CART.index('static uint8_t memory[8]')] + r'''
+#include "msx_sram.h"
+#include "disk_copies.inc"
+#define RR_MSX_DISKS 2
+enum { DISK = 512 };
+static const uint32_t disk_sizes[RR_MSX_DISKS] = {DISK, DISK};
+static uint8_t disk_data[RR_MSX_DISKS][DISK], disk_dirty[RR_MSX_DISKS], sram_bytes[2048], msx_session_held[4096];
+static size_t sram_size = sizeof sram_bytes, msx_session_held_size;
+static int disk_copies;
+static char disk_folder[1024];
+static uint64_t SDL_GetTicks64(void) { return 60000; }
+static void disk_take_written(void) {}
+static int disk_dirty_any(void) { return disk_dirty[0] || disk_dirty[1]; }
+'''
+MSX_END = r'''
+static uint8_t after[4096];
+static bool holds_byte(const char *path, size_t header, size_t size, uint8_t value) {
+   FILE *f = fopen(path, "rb"); const size_t n = f ? fread(after, 1, sizeof after, f) : 0; if (f) fclose(f);
+   return n == header + size && after[header] == value && after[n - 1] == value;
+}
+int main(int argc, char **argv) {
+   char path[2][1100], backup[2][1200];
+   wchar_t wide[1100];
+   if (argc < 2) return 2;
+   rr_from_utf8(argv[1], wide, 1100); rr_mkdir(wide);
+   snprintf(disk_folder, sizeof disk_folder, "%s", argv[1]);
+   snprintf(path[1], 1100, "%s/disk-1.dsk", argv[1]);
+   wchar_t own[32768]; char *slash;
+   CHECK(msx_sram_path(own, 32768) && rr_to_utf8(own, path[0], 1100));       /* the end of a match writes the game's own file */
+   if ((slash = strrchr(path[0], '.')) == NULL) return 2;
+   for (int n = 0; n < 2; n++) snprintf(backup[n], 1200, "%s.bak", path[n]);
+   if (!can_hold(path[1])) { printf("SKIP\n"); return 0; }
+   const size_t header[2] = {112, 0}, size[2] = {sizeof sram_bytes, DISK};
+   for (int n = 0; n < 2; n++) {
+      memset(sram_bytes, 1, sizeof sram_bytes); memset(disk_data, 1, sizeof disk_data);
+      msx_sram_open(own, sram_bytes, sizeof sram_bytes);
+      disks_load_copies(); disk_copies = 1;
+      disk_dirty[0] = 1; disks_save();
+      sram_bytes[0] ^= 1; msx_sram_flush(0, true); sram_bytes[0] ^= 1; msx_sram_flush(1, true);
+      CHECK(holds_byte(path[n], header[n], size[n], 1));
+      /* the match changed them. Held throughout: both files as they were, and the host is told */
+      memset(sram_bytes, 2, sizeof sram_bytes); memset(disk_data, 2, sizeof disk_data); disk_dirty[0] = 1;
+      hold(path[n]);
+      CHECK(!msx_session_save_commit());
+      let_go(path[n]);
+      CHECK(holds_byte(path[n], header[n], size[n], 1) && !there(backup[n]));
+      /* let go half a second later: written, the one before kept */
+      disk_dirty[0] = 1;
+      hold(path[n]);
+      let_go_soon(path[n]);
+      CHECK(msx_session_save_commit());
+      CHECK(holds_byte(path[n], header[n], size[n], 2) && holds_byte(backup[n], header[n], size[n], 1));
+#ifdef _WIN32
+      /* the same with a program that only reads it; one that keeps it open costs the .bak nothing */
+      memset(sram_bytes, 3, sizeof sram_bytes); memset(disk_data, 3, sizeof disk_data); disk_dirty[0] = 1;
+      look_at(path[n]);
+      CHECK(!msx_session_save_commit());
+      let_go(path[n]);
+      CHECK(holds_byte(path[n], header[n], size[n], 2) && holds_byte(backup[n], header[n], size[n], 1));
+      disk_dirty[0] = 1;
+      look_at(path[n]);
+      let_go_soon(path[n]);
+      CHECK(msx_session_save_commit());
+      CHECK(holds_byte(path[n], header[n], size[n], 3) && holds_byte(backup[n], header[n], size[n], 2));
+#endif
+      disk_dirty[0] = 0;
+      for (int k = 0; k < 2; k++) { remove(path[k]); remove(backup[k]); }
+   }
+   printf("%s\n", failures ? "FAILED" : "PASSED");
+   return failures != 0;
+}
+'''
+
 
 # How often the player is to be told: once at the start, once more for each save refused since.
 TOLD = '#define CHECK_TOLD(n) CHECK({} == (n))\n'
@@ -252,13 +530,14 @@ class HeldSaveTests(unittest.TestCase):
         except Exception as error:      # no compiler in this installation
             raise unittest.SkipTest(f'no C toolchain: {error}')
 
-    def check(self, source: str, *, files=(), folders=()):
+    def check(self, source: str, *, files=(), folders=(), headers=None):
         from retrorecomp.platforms import build_executable, cmake_target_args
         with tempfile.TemporaryDirectory(prefix='rr-held-') as folder:
             root = Path(folder)
-            (root / 'harness.c').write_text(source, encoding='utf-8')
+            for name, text in {'harness.c': source, **(headers or {})}.items():
+                (root / name).write_text(text, encoding='utf-8')
             listed = ' '.join(f'"{(NATIVE / name).as_posix()}"' for name in ('platform_io.c', 'save_set_aside.c', *files))
-            include = ' '.join(f'"{(NATIVE / name).as_posix()}"' for name in ('.', *folders))
+            include = ' '.join(f'"{(NATIVE / name).as_posix()}"' for name in ('.', *folders)) + ' "${CMAKE_CURRENT_SOURCE_DIR}"'
             (root / 'CMakeLists.txt').write_text(
                 'cmake_minimum_required(VERSION 3.20)\nproject(HeldSave LANGUAGES C)\nset(CMAKE_C_STANDARD 11)\n'
                 f'add_executable(held harness.c {listed})\ntarget_include_directories(held PRIVATE {include})\n', encoding='utf-8')
@@ -281,7 +560,29 @@ class HeldSaveTests(unittest.TestCase):
                                                          'writes_load', 'writes_tick') + WRITES_MAIN)
 
     def test_the_msx(self):
-        self.check(COMMON + MSX + TOLD.format('copies.refused') + functions('msx_machine/msx_player.c', 'disks_load_copies', 'disks_save') + MSX_MAIN)
+        self.check(COMMON + MSX + TOLD.format('copies.refused') + functions('msx_machine/msx_player.c', 'disks_load_copies', 'disks_write', 'disks_save') + MSX_MAIN)
+
+    def test_the_cartridges_the_consoles_memories_and_the_arcade_boards(self):
+        self.check(COMMON + CART, files=('cart_save.c',), headers={
+            'retro16_state_config.h': f'#pragma once\n#define RR16_STATE_NAME "Authored"\n#define RR16_STATE_ROM "{"ab" * 32}"\n'})
+
+    def test_the_neo_geo(self):
+        self.check(COMMON + NEOGEO + BOARD, files=('neogeo_persistence.c',), headers={
+            'geo.h': '#pragma once\n#include <stdint.h>\nstruct Boards { uint8_t nvram[65536], memcard[2048]; };\nextern struct Boards ngsys;\n',
+            'retro16_state_config.h': f'#pragma once\n#define RR16_STATE_ROM "{"ab" * 32}"\n'})
+
+    def test_the_msx_at_a_matchs_end(self):
+        player = (NATIVE / 'msx_machine/msx_player.c').read_text(encoding='utf-8')
+        snapshot = (NATIVE / 'msx_machine/msx_snapshot.inc').read_text(encoding='utf-8')
+        disks = player[player.index('static RrDiskCopies copies;'):player.index('static void disks_at_exit(')]
+        after_put = snapshot.split('static bool msx_session_save_put(')[1].split('\n}\n', 1)[1]
+        commit = after_put[:after_put.index('/* `--snap-probe')]
+        self.check(COMMON + MSX_HEAD + disks + commit + MSX_END, files=('cart_save.c', 'msx_machine/msx_sram.c'), folders=('msx_machine',), headers={
+            'retro16_state_config.h': f'#pragma once\n#define RR16_STATE_NAME "game"\n#define RR16_STATE_ROM "{"ab" * 32}"\n'})
+
+    def test_the_cps_boards(self):
+        self.check(COMMON + CPS + BOARD, files=('cps1_persistence.c', 'cps1_eeprom.c'), headers={
+            'retro16_state_config.h': f'#pragma once\n#define RR16_STATE_ROM "{"ab" * 32}"\n'})
 
     def test_the_sram_of_the_x68000(self):
         self.check(COMMON + TOLD.format('rr_x68k_sram_held()') + X68, files=('x68000_machine/base74/fileio.c', 'x68000_machine/state/rr_state.c'),

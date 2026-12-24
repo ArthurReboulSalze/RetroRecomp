@@ -115,6 +115,7 @@ const RrhkMachine *rrhk_adapter(void) {
             .snap_bound = rr_megacd_snap_bound, .snap_save = rr_megacd_snap_save, .snap_load = rr_megacd_snap_load, .digest = rr_megacd_digest,
             .side_effects = rr_megacd_side_effects,
             .session_save = session_save, .session_save_put = session_save_put, .session_save_commit = session_save_commit,
+            .save_notice = rr_megacd_backup_notice,
         };
     }
     return &machine;

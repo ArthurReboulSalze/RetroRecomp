@@ -53,7 +53,7 @@ class PlayerProjectTests(unittest.TestCase):
 
     def test_the_project_holds_the_kit_the_machine_and_the_resources(self):
         player = self.prepare()
-        for name in ('hostkit/shell/rrhk_main.c', 'hostkit/adapters/rrhk_gba.c', 'hostkit/adapters/rrhk_save_held.inc', 'hostkit/words/gba.inc',
+        for name in ('hostkit/shell/rrhk_main.c', 'hostkit/adapters/rrhk_gba.c', 'hostkit/adapters/rrhk_save_held.inc',
                      'save_read.h', 'save_set_aside.h', 'save_set_aside.c', 'gba_machine.cpp', 'gba_machine.h',
                      'retro_menu.c', 'platform_io.c', 'runtime_feedback.c', 'gba_game.h', 'content.rc', 'CMakeLists.txt',
                      'notices.txt', 'export-identity.bin', 'game_resources.rc'):

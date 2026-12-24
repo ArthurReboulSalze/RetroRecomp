@@ -64,7 +64,7 @@ OUTSIDE = {
         'native/autofire.h': HOST, 'native/console16_*.[ch]': HOST, 'native/display_settings.h': HOST, 'native/embedded_resources.h': HOST,
         'native/font*.h': HOST, 'native/game_options.h': HOST, 'native/gun16.h': HOST, 'native/neogeo_host.h': HOST,
         'native/neogeo_persistence.h': HOST, 'native/platform_io.[ch]': HOST, 'native/retro_*.[ch]': HOST, 'native/runtime_*': HOST,
-        'native/scale2x.h': HOST, 'native/scanline*.h': HOST, 'native/snes_timing.h': HOST, 'native/xbr_*.h': HOST,
+        'native/save_read.h': HOST, 'native/save_set_aside.h': HOST, 'native/scale2x.h': HOST, 'native/scanline*.h': HOST, 'native/snes_timing.h': HOST, 'native/xbr_*.h': HOST,
         'retrorecomp/artwork.py': HOST, 'retrorecomp/hostkit.py': HOST, 'retrorecomp/metadata.py': HOST, 'retrorecomp/resources.py': HOST,
         'retrorecomp/cps1_board.py': "the board of one set, written in the game's own files and part of its identity",
         'retrorecomp/cps1_catalogue.py': 'the catalogue of the sets, part of the identity of a game',
