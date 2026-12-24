@@ -17,7 +17,7 @@ Street Rod 2 (A500, StingRay's v1.2 slave) stopped on a « Stack Overflow » req
   with the type of a volume's root, `ST_ROOT` (1), as WHDLoad 20.1 answers (`rr_resload.c`), for every slave.
 - **Which change each game needs:** Leisure Suit Larry 5 the name alone; Street Rod 2 both; Trivial Pursuit: A New Beginning (black before) the
   return addresses alone.
-- **Not this cause:** Berlin 1948 stays black ([AMIGA.md](AMIGA.md#4-known-limits)).
+- **Not this cause:** Berlin 1948, black for a reason of its own ([AMIGA.md](AMIGA.md#4-known-limits)).
 
 **What moves:** the game stamps of the Amiga and the Amiga 1200 (`amiga_vamiga.py`, `amiga_translate.py`, `amiga_knowledge.py`,
 `native/amiga_machine/amiga_session.cpp`, `native/amiga_whdload/`). A game converted before is unchanged until it is converted again;

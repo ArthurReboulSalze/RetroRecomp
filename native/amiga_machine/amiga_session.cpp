@@ -565,6 +565,10 @@ static std::vector<uint8_t> boot_rom() {
         // the system changes them). Hammer Boy copies its screens with the Blitter and never sets them: with 0 it copies nothing.
         0x33FC, 0xFFFF, 0x00DF, 0xF044,          // move.w #$ffff,$dff044 (BLTAFWM)
         0x33FC, 0xFFFF, 0x00DF, 0xF046,          // move.w #$ffff,$dff046 (BLTALWM)
+        // The priority of the sprites over the playfields as graphics.library leaves it ($0024, BPLCON2: every sprite in front, its
+        // view's own value, which the Kickstart writes at boot). A register cannot be read back, so the value stays for the slave, and a
+        // game that never writes it draws its sprites in front: Alpha-1's ship flew behind the stars and the clouds with the reset's 0.
+        0x33FC, 0x0024, 0x00DF, 0xF104,          // move.w #$0024,$dff104 (BPLCON2)
         0x60FE};                                 // bra.s *
     auto put = [&](size_t at, const uint16_t *w, size_t n) {
         for (size_t i = 0; i < n; i++) { rom[at + 2 * i] = (uint8_t)(w[i] >> 8); rom[at + 2 * i + 1] = (uint8_t)w[i]; }
@@ -573,6 +577,12 @@ static std::vector<uint8_t> boot_rom() {
     put(0xD2, code, sizeof code / 2);
     boot_end = 0x00F80000u + 0xD2 + (uint32_t)sizeof code - 2;
     return rom;
+}
+
+// Where the slave's image is: its own instructions reach data at an odd address on the 68000 too, as on a 68020 (amiga_vamiga.py).
+static void slave_window(uint32_t base, uint32_t size) {
+    vamiga::moira::rr_moira_slave_base = base;
+    vamiga::moira::rr_moira_slave_size = size;
 }
 
 static void jump(CPU &cpu, uint32_t pc) { cpu.setPC(pc); cpu.setIRD(peek16(pc)); cpu.setIRC(peek16(pc + 2)); }
@@ -624,6 +634,8 @@ static bool enter_slave(const RrAmigaGame *game, char *error, size_t error_size)
     uint16_t version = (uint16_t)(slave[p + 12] << 8 | slave[p + 13]);
     uint16_t flags = (uint16_t)(slave[p + 14] << 8 | slave[p + 15]);
     S->no_keyboard = (flags & 0x40) != 0;
+    // From a 68010 up WHDLoad's own handler reads the keyboard's CIA before the program's (amiga_vamiga.py); a 68000 has no VBR to move.
+    vamiga::moira::rr_moira_whdload_keyboard = S->model == RR_AMIGA_MODEL_A1200 && !S->no_keyboard;
     uint32_t base_mem = be32(p + 16);
     int32_t exp_mem = version >= 8 ? (int32_t)be32(p + 32) : 0;
     uint32_t exp_size = exp_mem < 0 ? (uint32_t)-exp_mem : (uint32_t)exp_mem;
@@ -710,6 +722,7 @@ static bool enter_slave(const RrAmigaGame *game, char *error, size_t error_size)
     cpu.setUSP(stack_top - 0x4000);
     jump(cpu, loader);
     set_traps();
+    slave_window(slave_area, (uint32_t)n);
     char line[160];
     snprintf(line, sizeof line, "slave v%u flags %04x base %06x exp %06x@%06x slave %06x loader %06x resload %06x\n", version, flags,
              base_mem, exp_size, exp_base, slave_area, loader, S->resload_table);
@@ -978,6 +991,8 @@ extern "C" RrAmigaSession *rr_amiga_open(const RrAmigaGame *game, char *error, s
         // texels without swapping red and blue in each pixel. Setting it repacks the palette (Host::setOption, updateRGBA).
         S->emu->set(Opt::HOST_TEX_FORMAT, (i64)TexFormat::ARGB);
         S->amiga = &S->emu->rrMain();
+        slave_window(0, 0);                                 // enter_slave says otherwise: a floppy game has neither a slave nor WHDLoad
+        vamiga::moira::rr_moira_whdload_keyboard = false;
 #ifdef RR_AMIGA_NATIVE
         rr_amiga_run_flags = S->amiga->rrRunFlags();
         rr_amiga_native_total = rr_amiga_translated_total = rr_amiga_swept_total = rr_amiga_learned_total = rr_amiga_walked_total = rr_amiga_kick_total = 0;
@@ -2032,15 +2047,19 @@ extern "C" int rr_amiga_snap_load(RrAmigaSession *s, const void *buffer, size_t 
 // ---- the disk a game waits for, put in without the player --------------------------------------------------------------------
 // A wait is proved before the drive is touched: the machine is kept, the frames to come are run with another disk (and a fire press, for a
 // game that waits for one), and taken back. The disk is the right one when the game goes on to read many more cylinders with it than with
-// the disk already there, and writes nothing on it. Only then does it go in, for good, through the same calls: what follows is what the
+// the disk already there. A game may write on its disk as soon as it has it (a score table): a few sectors, written in place, are taken only
+// if it then loads from that disk and from no other one of the set. Only then does it go in, for good, through the same calls: what follows is what the
 // trial saw. Everything counts in frames of the machine, so the reference and the converted game change the same disk at the same frame.
 // Frames of a trial: without any reading (an AmigaDOS that idles looks at once), for a disk hardly read, for one the game began to read.
 static constexpr int TRIAL_NONE = 500, TRIAL_CALM = 300, TRIAL_FRAMES = 700, TRIAL_LONG = 1500;
 static constexpr int TRIAL_QUIET = 300, TRIAL_LEFT = 150;       // frames since the last reading that end it: of a disk being read, of one hardly read
 static constexpr size_t TRIAL_LOADS = 8, TRIAL_BEGUN = 3;     // cylinders read: a trial ends early; the least for a right disk
 
-// What the game does with a disk: the cylinders it reads (-1 when it wrote on it or stopped), the frames run, and those since its last reading.
-struct Trial { int cylinders = -1, frames = 0, quiet = 0; };
+static constexpr int TRIAL_WRITES = 11;                       // sectors a game may change on a disk it is tried with: a track's worth
+
+// What the game does with a disk: the cylinders it reads (-1 when it stopped, or wrote more than TRIAL_WRITES), the frames run, those since its
+// last reading, and whether it wrote.
+struct Trial { int cylinders = -1, frames = 0, quiet = 0; bool wrote = false; };
 
 // Every count the report makes of what ran. A trial's frames are taken back, so what they counted is too.
 struct Counts {
@@ -2094,7 +2113,7 @@ static Trial disk_trial(RrAmigaSession *s, size_t index, bool fire, int frames, 
         s->amiga->df0.ejectDisk(0);
         s->disk_dirty = 0; s->disk_at = index; s->disk_wait = SWAP_FRAMES;
     }
-    const size_t before = s->disks[index].changed.size();
+    const rr_amiga_disksave::Tracks before = s->disks[index].changed;
     s->press_at = fire ? start + FIRE_AFTER : 0;
     if (fire) {                                             // what the player holds now is let go before the press
         static const uint8_t none[128] = {};
@@ -2106,6 +2125,7 @@ static Trial disk_trial(RrAmigaSession *s, size_t index, bool fire, int frames, 
     uint64_t last = start;
     const auto on = [&] {
         const uint64_t ran = s->frame - start;
+        if (s->amiga->df0.isWriting() && ran < (uint64_t)TRIAL_LONG) return true;      // a track is judged once it is whole
         if (frames) return ran < (uint64_t)frames;
         if (cylinders.empty()) return ran < (uint64_t)(calm ? TRIAL_CALM : TRIAL_NONE);
         if (cylinders.size() < TRIAL_BEGUN) return ran < (uint64_t)TRIAL_FRAMES && s->frame - last < (uint64_t)TRIAL_LEFT;
@@ -2119,7 +2139,12 @@ static Trial disk_trial(RrAmigaSession *s, size_t index, bool fire, int frames, 
     Trial result;
     result.frames = (int)(s->frame - start);
     result.quiet = (int)(s->frame - last);
-    if (sound && !s->disk_wait && changed_tracks(s, index).size() != before && index != home) sound = false;
+    if (sound && !s->disk_wait && index != home) {
+        const auto after = changed_tracks(s, index);
+        result.wrote = after != before;
+        const int sectors = result.wrote ? rr_amiga_disksave::sectors_written(s->disks[index].original, before, after) : 0;
+        if (sectors < 0 || sectors > TRIAL_WRITES) sound = false;
+    }
 
     s->error.clear(); s->quit = false;
     const bool back = rr_amiga_snap_load(s, image.data(), size) != 0;
@@ -2183,6 +2208,12 @@ static void disk_auto(RrAmigaSession *s) {
         const Trial without = disk_trial(s, s->disk_at, fire, rest);
         right = with.cylinders >= (int)TRIAL_LOADS ? without.cylinders * 2 <= with.cylinders
                                                    : with.quiet >= TRIAL_QUIET && without.cylinders < with.cylinders && without.quiet < without.frames - SWAP_FRAMES;
+    }
+    // It wrote on it: the right disk is the only one the game loads from, whatever told of the request.
+    if (right && with.wrote) {
+        right = with.cylinders >= (int)TRIAL_LOADS;
+        for (size_t n = 0; right && n < s->disks.size(); n++)
+            if (n != index) right = disk_trial(s, n, fire, n == s->disk_at ? rest : with.frames).cylinders * 2 <= with.cylinders;
     }
     if (!s->error.empty()) return;
     if (!right && wait == rr_amiga_diskwait::ASKED) { s->auto_refused[0]++; s->watch.unasked(s->frame, index); return; }

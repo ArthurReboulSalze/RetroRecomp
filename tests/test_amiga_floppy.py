@@ -565,6 +565,21 @@ int main(int, char **argv) {
         more.assign(12668, 0x44);
         CHECK(!sectors_of(more, 77, out));
     }
+    {   // what a game wrote on a disk it is tried with: the sectors that differ, not the place they were written at
+        std::vector<std::vector<uint8_t>> disk;
+        std::vector<uint8_t> sectors(SECTORS_BYTES, 9);
+        for (uint8_t t = 0; t < 3; t++) disk.push_back(encoded(sectors, t, 0, 0));
+        CHECK(sectors_written(disk, {}, {}) == 0);
+        CHECK(sectors_written(disk, {}, {{1, encoded(sectors, 1, 700, 4)}}) == 0);
+        auto score = sectors;
+        score[6 * SECTOR_BYTES + 5] ^= 1; score[6 * SECTOR_BYTES + 80] ^= 1;
+        const Tracks saved{{1, encoded(score, 1, 0, 0)}};
+        CHECK(sectors_written(disk, {}, saved) == 1);
+        CHECK(sectors_written(disk, saved, saved) == 0);                   // written in an earlier game
+        CHECK(sectors_written(disk, saved, {}) == 1);                      // put back as it was
+        CHECK(sectors_written(disk, saved, {{1, saved.at(1)}, {2, encoded(std::vector<uint8_t>(SECTORS_BYTES), 2, 0, 0)}}) == 11);
+        CHECK(sectors_written(disk, {}, {{2, std::vector<uint8_t>(12668, 0xAA)}}) == -1);      // a track being formatted
+    }
     using namespace rr_amiga_diskwait;
     std::vector<Cue> cues{{false, 0x2BEA2, 1, true, 0}, {true, 99, 1, false, 0}}, none;
     unsigned cue = 9;

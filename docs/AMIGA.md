@@ -179,13 +179,14 @@ validation routes are longer (9,000 frames at least; 12,000 for a game of severa
 - **When the game asks for another disk, do nothing: wait.** The « insert disk » screen is the game's own; after a few seconds the right disk goes in,
   the window says « Disk 2 of 3 in drive df0 » and the game goes on, without a key or a click. A notice says so when a game of several disks
   starts, with the keys for a request that stays on the screen: Ctrl+Alt+Page Down puts the next disk in by hand (below).
-- **Known limit: a game that writes on the disk it asks for needs those keys.** A disk the game writes on while it is tried is never put in by
-  itself, so that nothing is written on a wrong disk. Devious Designs writes on its disk 2 as soon as it has it: at « Please insert data disk »,
-  press Ctrl+Alt+Page Down, then fire.
+- **A game that writes on the disk it asks for.** Devious Designs changes one sector of its disk 2 as soon as it has it, and does so on a blank
+  disk too, before it stops. A disk written on while it is tried goes in by itself only when the game changed at most 11 sectors of it, each on a track
+  that stays AmigaDOS's, then loads from it (8 cylinders at least), and reads at most half as much with every other disk of the set. Anything else
+  (a disk being formatted, two disks the game takes alike) is left to the player: Ctrl+Alt+Page Down, then fire if the game asks for it.
 - **The disk changes by itself.** A game that asks for another disk keeps reading the same few tracks; the session sees it
   (`native/amiga_machine/amiga_disk_wait.h`). Before it touches the drive it proves the wait: it keeps the machine, runs the frames to come
   with another disk, alone and then with a press of fire, does the same with the disk already there, and takes everything back. What the trial's frames counted (instructions, blits, lines) is taken back too, so the report counts what the game ran. The disk goes
-  in only when the game reads much more with it, or stops polling, and wrote nothing on it. A trial takes a moment, during which the picture
+  in only when the game reads much more with it, or stops polling, and wrote nothing on it but what is said above. A trial takes a moment, during which the picture
   stands still. There is one drive, df0; it stays empty two seconds, so that every loader sees the change.
 - **Loading is sped up by itself.** While the drive reads, once the picture has stood still and silent for a second, the window runs the machine's frames as fast as the PC can,
   with the « Fast loading » notice (`rr_amiga_loading`; the same way as Ctrl+F5 held). As soon as the picture moves or a sound plays the game is back at its
@@ -247,6 +248,14 @@ validation routes are longer (9,000 frames at least; 12,000 for a game of severa
   lines are outputs, so a read of `$BFD100` gives back what the game wrote there. A slave that reads the side-select bit to know which
   side of a disk the game asked for (Blood Money's does: 26 slaves of the library name `$BFD100`) otherwise reads the idle pin (1) and
   loads the wrong tracks.
+  The priority of the sprites over the playfields is also the system's (20 December 2026): `BPLCON2` `$0024`, every sprite in front, as
+  graphics.library's view leaves it (the Kickstart 1.3 writes it at boot). A register cannot be read back, so the value stays for the slave,
+  and a game that never writes it counts on it: Alpha-1 never does, and with the reset's 0 its ship flew behind the stars and the clouds
+  and its explosions behind the floor. On 3,000 frames Alpha-1's sound, memory and CPU are the same before and after (Amiga 500 and
+  Amiga 1200), its pictures change; Cannon Fodder, Street Rod 2, Larry 5 and Berlin 1948 give the same trace, and Alien Breed TA and
+  Arcade Pool (Amiga 1200) the same pictures, their timing moved by the boot program's one more instruction. Read on the real WHDLoad 20.1
+  as a slave starts (23 December 2026, an authored slave in a private run of the interpreted machine): `$0024` on an Amiga 500 and on an Amiga 1200, both with
+  the Kickstart 3.1.
 - (1.7.2) The player's own record keeps at most 4,096 records per game, the default bound of the shared format (the Mega Drive alone has a larger one since 1.7.3). Each is one window of 16 bytes at an interpreted instruction, read when the instruction runs, so the instructions a walk finds are as they stood at that moment; each native instruction keeps its guard on the opcode. Past the limit the newest are kept and the file counts the others. Pinball Dreams used 1,337 and Lotus 2 used 5, none dropped. A game with much more unseen code could reach it (about 3 instructions per window on Pinball Dreams, so about 12,000 unseen instructions would fill it); not measured on such a game. Memory images are not taken at each load, and the Kickstart is not recorded.
 - (1.7.2) A key changing sets the keyboard's bit in CIA-A's interrupt mask (`CIAICRF_SP`), unless the slave has `WHDLF_NoKbd`. WHDLoad's autodoc says it sets that bit on each
   interrupt when it uses the VBR, and that before 19.0 AmigaOS's mask stayed active; a game that takes the machine over may install a level 2 handler and never enable the
@@ -387,8 +396,13 @@ validation routes are longer (9,000 frames at least; 12,000 for a game of severa
   with it, Larry 5 stays black. WHDLoad 20.1, measured by the maintainers on the real one, answers the
   same name and type. With both changes the interpreted machine runs
   Street Rod 2 to its driving-licence screen (4,000 frames of the main route, 3,372 pictures not black); not played to the end.
-- **Berlin 1948 is not the same cause.** Its slave (v17) gives ExpMem only the Kickstart's 256 KiB; on the interpreted machine it stays black
-  with the Kickstart idle from frame 169, with and without the two changes above. Not traced further.
+- **The slave's own data at an odd address (20 December 2026).** Berlin 1948 is not Street Rod 2's cause. Its slave (StingRay's v1.01, 2013)
+  has its `WHDLTAG` list right after the text « Out of memory! », whose length is odd, and reads two of its values with `TST.L` and one with
+  `MOVE.L`. A 68020 reads a long at an odd address; a 68000 stops in an address error, here in the `_bootdos` at frame 169, and the
+  Kickstart's exception handler then waits for ever on a black picture. **This is a tolerance, not the machine:** a real 68000 stops there too, and WHDLoad ends a program on an address
+  error, so no slave can count on one. The instructions of the slave's image now reach an odd address on the Amiga 500 too, byte by byte with the
+  bus cycles that takes (Moira's `read`, `write`, MOVE and MOVEM, and the translated forms: `rrMisalignedData`, `amiga_vamiga.py`;
+  `GENERATOR_REVISION` 5). The game, the Kickstart and any odd program counter or stack pointer keep the 68000's address error.
 - **The vertical display window at the end of a short frame (21 December 2026, GitHub pull request 24).** vAmiga closes the vertical
   window on its stop line or on line 312 (PAL) or 262 (NTSC), a long frame's last line; once an interlaced screen ends on a short frame,
   every frame is short, and a window whose stop line lies past it never closed. Alien Breed: Tower Assault's title (DIWSTOP `$3CD1`,
@@ -406,10 +420,18 @@ validation routes are longer (9,000 frames at least; 12,000 for a game of severa
   a black strip of 2 pixels stays on its left and about 2 of its pixels fall past the window on its right, as its registers ask. The score panel above it is 320 pixels wide from the window's
   left edge, by the game's own registers: it does not reach the right edge, and that is not a fault. Of nine games (15,000 frames each)
   only Pinball Illusions' pictures change; memory, registers and sound are equal in all nine.
-- **An Amiga 500 game in the Amiga 1200's folder.** Alpha-1 (v1.0): the same archive plays on the Amiga 500 and stays black as an Amiga 1200
-  game (a player's report on 1.15.0, the same resload calls on both). On the A1200 its start loop waits at `$074712` for the vertical-blank bit
-  of INTREQR, which its own level 3 handler clears first; why the 68000 sees it and the 68EC020 does not is not traced. The message of a
-  conversion without a picture now names the Amiga 500 when the slave asks for neither a 68020 nor AGA.
+- **An Amiga 500 game in the Amiga 1200's folder (20 December 2026).** Alpha-1 (v1.0) played on the Amiga 500 and stayed black as an Amiga 1200
+  game (a player's report on 1.15.0, the same resload calls on both). Its start loop waits at `$074712` for the vertical-blank bit of
+  INTREQR, which its own level 3 handler clears first, so a read must land in the few clocks between the two. The loop and the handler
+  together took the same time every frame, and no read ever landed there. WHDLoad moves the vector table from a 68010 up, and reads
+  the keyboard's CIA at each interrupt before the program's handler (its `NoVBRMove` option's text): that read waits for the E clock, which a
+  frame does not divide, so the handler's start moves from frame to frame. The Amiga 1200 session now makes that wait (levels 1 to 3, not
+  with `WHDLF_NoKbd`; `rr_moira_whdload_keyboard`, `amiga_vamiga.py`, `GENERATOR_REVISION` 5), and the game starts. The rest of WHDLoad's handler
+  has no cost here. Measured on the real WHDLoad 20.1 (23 December 2026, an authored slave, 61 vertical blanks, Moira's count of clocks): the program's handler starts after 152 to 162
+  clocks, 16 without the moved vector table; with `WHDLF_NoKbd`, 144 or 148, so without the wait; level 4 goes to the program at once. A program's handler therefore
+  still starts about 130 clocks earlier here than under WHDLoad on an Amiga 1200 (20, 60 and 100 clocks more change nothing for Alpha-1). The instruction
+  cache stays off as WHDLoad leaves it without an MMU; turning it on also starts the game, but is not what WHDLoad does by default. The message of a
+  conversion without a picture still names the Amiga 500 when the slave asks for neither a 68020 nor AGA.
 - The profile is hidden unless the installation carries the Amiga converter's files (`retrorecomp/amiga.py`, `converter_available`).
 
 **In play**: **Ctrl+F5 held is fast loading** (a floppy game does it by itself, 2d): no pacing, no sound, a few pictures a second; not in a multiplayer match. A pad button can press a key of the machine, for a game played at the keyboard ([how](CONTROLS.md#a-key-of-the-computer-on-the-pad)).
