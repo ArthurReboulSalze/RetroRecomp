@@ -26,6 +26,7 @@ move in this release: no game is converted again for this alone.
 start, closed, then started free with the row on: each lost it to the last session. Phantasy Star and Phantasy Star II converted again, the same runs, without a window on Windows: each keeps its save; the
 save held again in a run that resumed its session, then replaced by a newer one, the newer one stays and the waiting session is set aside; held for one second, it is read and the session is
 written. With the save free, the two games' state is the same before and after the change at three moments (200, 700 and 1,500 frames), and so is the save that a played route of Phantasy Star II writes.
-BOARDS
+The same runs on NAM-1975 (Neo Geo) and 19XX (CPS-2), before and after: both lost the save, both keep it now. With the save free, NAM-1975 plays 1,500 frames with the same trace, picture and
+sound, 19XX has the same state after 200 and 700 frames, and the save its played route writes is the same.
 `tests/test_held_saves.py` holds the file of `native/cart_save.c`, of the Neo Geo and of the CPS boards for a whole start, for half a second, and at the end of a match; `tools/hostkit_resume_selftest.py`
 plays the held runs through the machine's table; `tests/test_hostkit_adapters.py` checks that every machine built on that file gives its answer to the kit.
