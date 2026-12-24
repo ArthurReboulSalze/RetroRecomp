@@ -64,7 +64,7 @@ def cover_bmp(colour: tuple[int, int, int], width: int = 120, height: int = 168)
 
 
 def run_checks(out: Path, timeout: int = HANG_SECONDS) -> tuple[int, str, float]:
-    """Build in `out`, run the ten cases, return (first failing exit code or 0, output, seconds)."""
+    """Build in `out`, run the eleven cases, return (first failing exit code or 0, output, seconds)."""
     from retrorecomp.bundle_format import MENU_HEADER
     from retrorecomp.core import run, toolchain
     from retrorecomp.platforms import build_executable, cmake_target_args, sdl_install
@@ -96,16 +96,16 @@ def run_checks(out: Path, timeout: int = HANG_SECONDS) -> tuple[int, str, float]
     cases = [['home', str(home)], ['bundle', str(menu), games[1], 'offered', games[2]],
              ['bundle', str(menu), games[1], 'start-switch', games[2]], ['bundle', str(menu), games[1], 'start-play'],
              ['bundle', str(menu), games[1], 'start-quit'], ['bundle', str(menu), games[1], 'start-keys', games[2]],
-             ['bundle', str(menu), games[1], 'start-fail'], ['plain'],
+             ['bundle', str(menu), games[1], 'start-fail'], ['bundle', str(menu), games[1], 'quit-keys'], ['plain'],
              ['bundle', str(menu), identity('not listed'), 'refused'], ['bundle', str(damaged), games[1], 'refused']]
     started, code, output = time.perf_counter(), 0, []
     for case in cases:
         shutil.rmtree(executable.parent / 'datas', ignore_errors=True)
         name = case[3] if len(case) > 3 else case[0]
         run_env = dict(env)
-        if name in ('offered', 'start-switch', 'start-play', 'start-quit', 'start-keys', 'start-fail'):
+        if name in ('offered', 'start-switch', 'start-play', 'start-quit', 'start-keys', 'start-fail', 'quit-keys'):
             run_env['RETRO_RECOMP_HOME'] = str(home)                        # where the launcher keeps the game's files
-        if name.startswith('start') or name in ('plain', 'refused'):
+        if name.startswith('start') or name in ('quit-keys', 'plain', 'refused'):
             run_env['RETRO_RECOMP_BUNDLE_START'] = '1'                      # a single executable or a refused file ignores it
         if name in ('offered', 'plain', 'refused'):
             run_env['RETRO_RECOMP_BUNDLE_RAISE'] = '1'                      # raised for a bundle's game only

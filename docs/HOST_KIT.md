@@ -1798,8 +1798,8 @@ X68000 too, without asking again**.
     Left and Right (Up and Down too) stop at the ends, Page Up and Down move by five, Home and End go to the ends; Enter and A act
     when let go. `rrhk_bundle_event` takes the screen's events first in `rrhk_poll_events`. It opens by itself once the window is
     open when the launcher says `RETRO_RECOMP_BUNDLE_START`: the game does not go on behind it (a machine that runs its own loop has
-    drawn its first frame), nothing else of the kit acts (no F-key, pad combination, quick save or restart; F4 and the window's
-    close pass), Enter plays the game shown, Esc and B ask « Quit? », whose No comes back to it. From the F2 tile « Switch game »,
+    drawn its first frame), nothing else of the kit acts, there or under the « Quit? » asked from it (no F-key, pad combination,
+    quick save or restart; F4 and the window's close pass; `rrhk_bundle_start_open`), Enter plays the game shown, Esc and B ask « Quit? », whose No comes back to it. From the F2 tile « Switch game »,
     just before Restart, the kit's F-keys pass as on its other pages; Enter on the running game, Esc and B come back to the tiles,
     F2 closes the menu. A choice that cannot be written is said on the screen, which stays. Never in a multiplayer match, a hidden-window test run or an unattended run of the converter, and never for
     a single executable. Enter on another game writes its id to `<menu file>.choice` (staged, then renamed into place) and ends the

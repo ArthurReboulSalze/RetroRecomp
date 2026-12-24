@@ -150,8 +150,11 @@ void rrhk_bundle_raise(SDL_Window *window) {
 /* Esc and B: at the start, « Quit? » (its No comes back to the covers: rrhk_quit_ask keeps this menu as its parent); from F2,
  * back to the tiles (rrhk_close_menu). */
 bool rrhk_bundle_closing_asks_quit(void) { return bundle.start_mode; }
-/* The screen opened at the start is up: nothing else of the kit may act (review B1). */
-bool rrhk_bundle_start_open(void) { return rrhk.menu == RRHK_MENU_BUNDLE && bundle.start_mode && bundle.state > 0; }
+/* The screen opened at the start is up, or « Quit? » asked from it: nothing else of the kit may act (review B1, B1b). */
+bool rrhk_bundle_start_open(void) {
+    return bundle.state > 0 && bundle.start_mode &&
+           (rrhk.menu == RRHK_MENU_BUNDLE || (rrhk.menu == RRHK_MENU_QUIT && rrhk.parent_menu == RRHK_MENU_BUNDLE));
+}
 
 /* Windows: this game still has the foreground: the launcher may take it on and hand it to the next game. A refusal is logged. */
 static void bundle_hand_foreground(const char *when) {
@@ -212,13 +215,43 @@ bool rrhk_bundle_key(SDL_Scancode key) {
 
 /* Every event while the screen is up, before the rest of the kit reads it (rrhk_poll_events). true: it was the screen's.
  *   - At the start nothing else acts (review B1): only the screen's keys and buttons, F4 (the display) and what is not input (the
- *     window's close, devices) go on; F1, F2, F8, F9, the pad's Guide, its combinations and the machine's keys are dropped.
+ *     window's close, devices) go on; F1, F2, F8, F9, the pad's Guide, its combinations and the machine's keys are dropped. The
+ *     same holds under « Quit? » asked from there, whose own keys and buttons only go on to it (B1b).
  *   - From F2 the kit's function keys go on, as on its other pages.
  * Enter and A act when let go (review S1: the key-up is behind the choice, so it cannot take the foreground right away).
  * Every real press and release the screen takes is shown to the combinations (rrhk_options_observe), never the kit's own repeats
  * (`ours`): a key, trigger or button let go here is not left held in the game (review N1). The system's key repeats are dropped:
  * a held direction repeats at the kit's pace, as on its other pages (N2). */
+/* « Quit? » asked from the start screen (review B1b): only the question's own keys and buttons (the arrows, Enter, Esc; the D-pad, A,
+ * B), F4 and what is not input go on to it; the rest is shown to the combinations (never the kit's own repeats) and dropped. */
+static bool bundle_quit_event(const SDL_Event *event, bool ours) {
+    if (event->type == SDL_KEYDOWN) {
+        const SDL_Scancode code = event->key.keysym.scancode;
+        if (code == SDL_SCANCODE_F4 || (!event->key.repeat && (code == SDL_SCANCODE_LEFT || code == SDL_SCANCODE_RIGHT ||
+                code == SDL_SCANCODE_UP || code == SDL_SCANCODE_DOWN || code == SDL_SCANCODE_RETURN ||
+                code == SDL_SCANCODE_KP_ENTER || code == SDL_SCANCODE_ESCAPE)))
+            return false;
+    } else if (event->type == SDL_KEYUP) {
+        return false;                      /* a release acts on nothing here; the kit sees it as ever */
+    } else if (event->type == SDL_CONTROLLERBUTTONDOWN || event->type == SDL_CONTROLLERBUTTONUP) {
+        const int b = event->cbutton.button;
+        if (b == SDL_CONTROLLER_BUTTON_A || b == SDL_CONTROLLER_BUTTON_B || b == SDL_CONTROLLER_BUTTON_DPAD_UP ||
+                b == SDL_CONTROLLER_BUTTON_DPAD_DOWN || b == SDL_CONTROLLER_BUTTON_DPAD_LEFT || b == SDL_CONTROLLER_BUTTON_DPAD_RIGHT)
+            return false;
+    } else if (!(event->type == SDL_CONTROLLERAXISMOTION || event->type == SDL_TEXTINPUT || event->type == SDL_TEXTEDITING ||
+                 event->type == SDL_MOUSEBUTTONDOWN || event->type == SDL_MOUSEBUTTONUP || event->type == SDL_MOUSEWHEEL ||
+                 event->type == SDL_JOYBUTTONDOWN || event->type == SDL_JOYBUTTONUP || event->type == SDL_JOYAXISMOTION ||
+                 event->type == SDL_JOYHATMOTION || event->type >= SDL_USEREVENT)) {
+        return false;                      /* the window, devices, sound: as always */
+    }
+    if (!ours && (event->type == SDL_KEYDOWN || event->type == SDL_CONTROLLERBUTTONDOWN || event->type == SDL_CONTROLLERBUTTONUP ||
+                  event->type == SDL_CONTROLLERAXISMOTION))
+        rrhk_options_observe(event);
+    return true;
+}
+
 bool rrhk_bundle_event(const SDL_Event *event, bool ours, bool *running) {
+    if (rrhk.menu == RRHK_MENU_QUIT && rrhk_bundle_start_open()) return bundle_quit_event(event, ours);
     if (rrhk.menu != RRHK_MENU_BUNDLE) return false;
     if (bundle.state <= 0) { rrhk_close_menu(); return true; }
     const bool start = bundle.start_mode;

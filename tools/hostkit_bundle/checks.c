@@ -21,7 +21,9 @@
  * opens the screen as from F2: Esc back to the tiles); Esc asks « Quit? », whose No comes back to the covers; F1, F2, F8, F9, F12,
  * a game key and the pad's Guide and Start do nothing there (no frame, no quick state written: review B1), nor the system's key
  * repeats (N2); the pad's B asks « Quit? », A answers No, A plays; the D-pad and A choose; a choice that cannot be written stays on
- * the screen and says so (review S3). Keys, buttons and a trigger let go on the screen are not left held for the kit (N1).
+ * the screen and says so (review S3). Keys, buttons and a trigger let go on the screen are not left held for the kit (N1). Case
+ * `quit-keys`: under « Quit? » asked from the start screen, F8, F9, F2, F1, F12, a game key, Guide, Start and Back do nothing either
+ * (no frame, no state, no reset: B1b); its No comes back to the covers.
  * `checks home <folder>` checks where a game keeps its files (native/hostkit/hostkit_home.h): the folder named when it is an
  * absolute path to an existing folder, its own folder otherwise and always in a hidden-window test run.
  * `checks plain` plays a single executable (no menu file): no tile and no screen at the start, even with the launcher's one-time
@@ -67,7 +69,7 @@ static const RrhkAction actions[ACTIONS] = {
 #define PIC_W 256
 #define PIC_H 192
 static uint32_t picture[PIC_W * PIC_H];
-enum { CASE_PLAIN, CASE_OFFERED, CASE_START_SWITCH, CASE_START_PLAY, CASE_START_QUIT, CASE_START_KEYS, CASE_START_FAIL };
+enum { CASE_PLAIN, CASE_OFFERED, CASE_START_SWITCH, CASE_START_PLAY, CASE_START_QUIT, CASE_START_KEYS, CASE_START_FAIL, CASE_QUIT_KEYS };
 static int mode;
 static bool stop;
 static int resets, frames, states_written;
@@ -250,6 +252,27 @@ static void script(void) {
         }
         return;
     }
+    if (mode == CASE_QUIT_KEYS) {        /* « Quit? » asked from the start screen holds the kit too (review B1b) */
+        switch (step++) {
+        case 0: CHECK(ui->menu == RRHK_MENU_BUNDLE); key(SDL_SCANCODE_ESCAPE); break;
+        case 1: break;
+        case 2: CHECK(ui->menu == RRHK_MENU_QUIT);
+                key(SDL_SCANCODE_F8); key(SDL_SCANCODE_F9); key(SDL_SCANCODE_F2); key(SDL_SCANCODE_F1); key(SDL_SCANCODE_F12);
+                key(SDL_SCANCODE_D); button(SDL_CONTROLLER_BUTTON_GUIDE); button(SDL_CONTROLLER_BUTTON_START);
+                button(SDL_CONTROLLER_BUTTON_BACK); break;
+        case 3: case 4: break;
+        case 5: CHECK(ui->menu == RRHK_MENU_QUIT && frames == 0 && states_written == 0 && resets == 0 && !rrhk_options_held());
+                key(SDL_SCANCODE_RETURN); break;                                   /* No (selected): back to the covers */
+        case 6: break;
+        case 7: CHECK(ui->menu == RRHK_MENU_BUNDLE && frames == 0 && !choice_written()); key(SDL_SCANCODE_RETURN); break;   /* play */
+        case 8: break;
+        case 9: CHECK(ui->menu == 0 && !choice_written()); break;
+        case 10: case 11: break;
+        case 12: CHECK(frames > 0 && states_written == 0 && resets == 0); stop = true; break;
+        default: break;
+        }
+        return;
+    }
     if (mode == CASE_START_FAIL) {       /* a choice that cannot be written: said on the screen, which stays; nothing runs */
         switch (step++) {
         case 0: CHECK(ui->menu == RRHK_MENU_BUNDLE); button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT); button(SDL_CONTROLLER_BUTTON_A); break;
@@ -393,12 +416,13 @@ static int home_checks(const char *folder) {
 int main(int argc, char **argv) {
     SDL_SetMainReady();
     if (argc >= 3 && !strcmp(argv[1], "home")) return home_checks(argv[2]);
-    static const char *const cases[] = {"refused", "offered", "start-switch", "start-play", "start-quit", "start-keys", "start-fail"};
+    static const char *const cases[] = {"refused", "offered", "start-switch", "start-play", "start-quit", "start-keys", "start-fail",
+                                        "quit-keys"};
     const bool bundled = argc >= 2 && !strcmp(argv[1], "bundle");
     if (bundled) {
         if (argc < 5) return 2;
         mode = -1;
-        for (int i = 0; i < 7; ++i) if (!strcmp(argv[4], cases[i])) mode = i;     /* refused: the plain script, no tile */
+        for (int i = 0; i < 8; ++i) if (!strcmp(argv[4], cases[i])) mode = i;     /* refused: the plain script, no tile */
         if (mode < 0) return 2;
         snprintf(choice_path, sizeof choice_path, "%s.choice", argv[2]);
         remove(choice_path);
@@ -424,7 +448,7 @@ int main(int argc, char **argv) {
         if (mode == CASE_OFFERED) CHECK(list_cover > 100 && label_cover == 0);     /* its cover at full light, then dimmed */
         else CHECK(start_cover > 100 && frames == 0);
     } else {
-        CHECK(step >= (mode == CASE_START_PLAY ? 14 : mode == CASE_START_QUIT ? 10 : mode == CASE_START_KEYS ? 13 : 8));
+        CHECK(step >= (mode == CASE_START_PLAY ? 14 : mode == CASE_START_QUIT ? 10 : mode == CASE_START_KEYS || mode == CASE_QUIT_KEYS ? 13 : 8));
         CHECK(states_written == 0);
         CHECK(!choice_written());
     }

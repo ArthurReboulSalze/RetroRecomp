@@ -17,7 +17,7 @@ class SwitchGameTests(unittest.TestCase):
             self.skipTest(reason)
         code, output, seconds = selftest.run_checks(ROOT / '.build/hostkit-bundle-selftest')
         self.assertEqual(code, 0, output)
-        self.assertEqual(output.count('PASS'), 10, output)
+        self.assertEqual(output.count('PASS'), 11, output)
         self.assertNotIn('FAIL', output)
         self.assertLess(seconds, selftest.HANG_SECONDS, output)
 

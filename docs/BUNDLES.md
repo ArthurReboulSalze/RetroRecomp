@@ -83,8 +83,8 @@ bundle only: never in a multiplayer match, a hidden-window test run or an unatte
 
 - **At the start** it opens by itself once the window is open, on the last game played, which is the game the launcher started;
   the game behind does not go on until the player chooses (a machine that runs its own loop, as the SG-1000 and the ColecoVision,
-  has drawn its first frame). Nothing else of the game's menus acts meanwhile: no function key, no pad combination, no quick save;
-  F4 and the window's close do. Enter on the game shown plays it; Enter on another switches; Esc and B ask « Quit? », whose No
+  has drawn its first frame). Nothing else of the game's menus acts meanwhile, nor under the « Quit? » asked from there: no function
+  key, no pad combination, no quick save; F4 and the window's close do. Enter on the game shown plays it; Enter on another switches; Esc and B ask « Quit? », whose No
   comes back to the covers.
 - **From F2**, the « Switch game » tile, just before Restart, opens it on the running game, marked « (playing) »; Enter on another
   game switches; Enter on the running one, Esc and B come back to the tiles.
