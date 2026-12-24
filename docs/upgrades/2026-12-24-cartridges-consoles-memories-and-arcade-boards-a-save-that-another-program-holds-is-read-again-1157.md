@@ -33,5 +33,7 @@ save held again in a run that resumed its session, then replaced by a newer one,
 written. With the save free, the two games' state is the same before and after the change at three moments (200, 700 and 1,500 frames), and so is the save that a played route of Phantasy Star II writes.
 The same runs on NAM-1975 (Neo Geo) and 19XX (CPS-2), before and after: both lost the save, both keep it now. With the save free, NAM-1975 plays 1,500 frames with the same trace, picture and
 sound, 19XX has the same state after 200 and 700 frames, and the save its played route writes is the same.
+Half of a save at a start, the game closed, the whole save back, a free start with the row on: Phantasy Star II, 19XX and NAM-1975 lost it before this rule and keep it now; Kirby's Dream Land 2
+(Game Boy) keeps it.
 `tests/test_held_saves.py` holds the file of `native/cart_save.c`, of the Neo Geo and of the CPS boards for a whole start, for half a second, and at the end of a match, then half of a save; the same for the MSX's end of a match; `tools/hostkit_resume_selftest.py`
 plays the held runs through the machine's table; `tools/hostkit_session_selftest.py` plays a guest and a host whose own save is held; `tests/test_hostkit_adapters.py` checks that every machine built on that file gives its answer to the kit.
