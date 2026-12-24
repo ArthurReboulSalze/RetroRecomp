@@ -158,7 +158,7 @@ A line marked « experimental » can be tried and is not accepted as supported y
 | [Philips CD-i](docs/CDI.md) | supported | `█████` 97 % | Advanced rollback | [Win 2.93 ms](docs/PERFORMANCE.md#the-figures) |
 | [Sega 32X](docs/SEGA_32X.md) | supported | `█████` 93 % | Standard synchronised | [Win 2.45 ms](docs/PERFORMANCE.md#the-figures) |
 | [SG-1000](docs/SG1000.md) | supported | `█████` 96 % | Advanced rollback | [Win 0.37 ms (+7 %) · Linux 0.35 ms](docs/PERFORMANCE.md#the-figures) |
-| [Sony PlayStation](docs/PLAYSTATION.md)\* | supported | `█████` 94 % | Standard synchronised | [Win 4.18 ms (+22 %)](docs/PERFORMANCE.md#the-figures) |
+| [Sony PlayStation](docs/PLAYSTATION.md)\* | supported | `█████` 94 % | Standard synchronised | [Win 4.18 ms](docs/PERFORMANCE.md#the-figures) |
 | [Super Nintendo](docs/SNES.md) | supported | `█████` 94 % | Advanced rollback | [Win 4.08 ms (+2 %) · Linux 4.70 ms (±0 %)](docs/PERFORMANCE.md#the-figures) |
 | **Handhelds** | | | | |
 | [Game Boy](docs/GAME_BOY.md) | supported | `█████` 97 % | Advanced rollback · link cable | [Win 0.26 ms (+2 %)](docs/PERFORMANCE.md#the-figures) |
@@ -206,7 +206,7 @@ A line marked « experimental » can be tried and is not accepted as supported y
 partial one), drawn from the matrix of [QUALIFICATION.md](docs/QUALIFICATION.md#progress-through-the-qualification-list). It is not a quality score, it mixes none of the five
 measures, and it never decides a status: leaving the experimental status is the owner's own decision.
 
-**CPU per frame**: the host's computing time for one frame of a game in solo on the reference PC ([PERFORMANCE.md](docs/PERFORMANCE.md#the-figures)), not latency. « Win » is Windows 11, « Linux » is WSL2 on the same PC. In parentheses, the change from the previous version timed the same day; a minus sign means faster. A 60 Hz frame lasts 16.7 ms, and other PCs differ. The PlayStation's change is the first four seconds of the game only; over 1,500 frames it was 9 % faster.
+**CPU per frame**: the host's computing time for one frame of a game in solo on the reference PC ([PERFORMANCE.md](docs/PERFORMANCE.md#the-figures)), not latency. « Win » is Windows 11, « Linux » is WSL2 on the same PC. In parentheses, the change from the previous version timed the same day; a minus sign means faster. A 60 Hz frame lasts 16.7 ms, and other PCs differ. The PlayStation's figure is a game on the free BIOS, 1.12.1's was on the console's own: no change is given.
 
 <!-- qualification-gauges:end -->
 

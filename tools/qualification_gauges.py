@@ -189,7 +189,7 @@ def performance_rows(text: str | None = None) -> list[dict]:
         if not line.startswith('| '):
             break
         cells = [cell.strip() for cell in line.strip().strip('|').split('|')]
-        rows.append({'id': cells[0], 'system': cells[2], 'median': float(cells[4]), 'version': cells[7], 'date': cells[8]})
+        rows.append({'id': cells[0], 'system': cells[2], 'game': cells[3], 'median': float(cells[4]), 'version': cells[7], 'date': cells[8]})
     return rows
 
 
@@ -201,8 +201,9 @@ def _change(new: float, old: float) -> str:
 def performance_facts(text: str | None = None) -> tuple[dict[str, str], set[tuple[str, str]]]:
     """({console id: the README's « CPU per frame » cell}, {(newest version, previous version) compared}) from the table of
     docs/PERFORMANCE.md (Arthur, 20 Nov 2026): per system the newest median, and in parentheses its change against the
-    previous version timed the same day for that machine on that system: two days differ by more than most versions do, so a
-    figure timed without its previous version has no change. A machine without a row is not in the dict (« not measured »)."""
+    previous version timed the same day with the same game for that machine on that system: two days differ by more than most
+    versions do, and another game (or another BIOS, said in the game's cell) is other work, so a figure without such a
+    previous version has no change. A machine without a row is not in the dict (« not measured »)."""
     rows = performance_rows(text)
     cells, pairs = {}, set()
     for console in dict.fromkeys(row['id'] for row in rows):
@@ -213,7 +214,7 @@ def performance_facts(text: str | None = None) -> tuple[dict[str, str], set[tupl
             if not mine:
                 continue
             part = f"{label} {mine[-1]['median']:.2f} ms"
-            same_day = [row for row in mine[:-1] if row['date'] == mine[-1]['date']]
+            same_day = [row for row in mine[:-1] if (row['date'], row['game']) == (mine[-1]['date'], mine[-1]['game'])]
             if same_day:
                 part += f" ({_change(mine[-1]['median'], same_day[-1]['median'])})"
                 pairs.add((mine[-1]['version'].split()[0], same_day[-1]['version'].split()[0]))
@@ -222,9 +223,9 @@ def performance_facts(text: str | None = None) -> tuple[dict[str, str], set[tupl
     return cells, pairs
 
 
-# A percentage that misleads without its reason: {(console id, version): the sentence}, said while that version is the newest figure.
+# A figure that misleads without its reason: {(console id, version): the sentence}, said while that version is the newest figure.
 PERFORMANCE_REMARKS = {
-    ('psx', '1.15.0'): "The PlayStation's change is the first four seconds of the game only; over 1,500 frames it was 9 % faster.",
+    ('psx', '1.15.0'): "The PlayStation's figure is a game on the free BIOS, 1.12.1's was on the console's own: no change is given.",
 }
 
 

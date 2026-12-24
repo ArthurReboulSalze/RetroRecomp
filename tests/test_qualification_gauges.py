@@ -245,6 +245,14 @@ class ReadmeTests(unittest.TestCase):
         self.assertEqual(pairs, {('1.10.0', '1.9.0')})
         self.assertIn('1.10.0 against 1.9.0', qg.performance_note(pairs))
 
+    def test_another_game_or_another_bios_is_not_compared(self):
+        row = '| psx | PlayStation | Windows | {} | {} | 1 % | 5 x 240 | {} | 2026-12-14 |'
+        page = [qg.PERFORMANCE_HEADER, '|' + '---|' * 9, row.format('Ape Escape', '3.4159', '1.12.1')]
+        same = qg.performance_facts('\n'.join([*page, row.format('Ape Escape', '4.1797', '1.15.0'), '']))[0]['psx']
+        other = qg.performance_facts('\n'.join([*page, row.format('Ape Escape (free BIOS)', '4.1797', '1.15.0'), '']))[0]['psx']
+        self.assertIn('(+22 %)', same)
+        self.assertEqual(other, '[Win 4.18 ms](docs/PERFORMANCE.md#the-figures)')
+
     def test_a_remark_leaves_with_the_version_it_speaks_of(self):
         head = [qg.PERFORMANCE_HEADER, '|' + '---|' * 9]
         row = '| psx | PlayStation | Windows | Ape Escape | 4.0000 | 1 % | 3 x 240 | {} | 2026-12-14 |'
