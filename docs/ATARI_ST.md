@@ -15,7 +15,7 @@ with the figures of a machine whose game code is translated, and it says nothing
 
 | Converted | Not yet |
 | --- | --- |
-| Atari ST, STF and Mega ST (68000 at 8 MHz) floppy games: one disk image of IPF, STX, MSA or ST format, or a ZIP holding only such images (up to 8, in the order their names mean: a boot or unlabelled disk first, then `x (Disk 1).ipf`, `x (Disk 2).ipf`, `Disk A`, `Side B`, `Reel 2`, `Volume II`; section 2) | STE, TT and Falcon games; hard-disk images and GEMDOS folders |
+| Atari ST, STF and Mega ST (68000 at 8 MHz) floppy games: one disk image of IPF, STX, MSA or ST format, or several of them, up to 8: a ZIP holding only such images, an M3U that lists them, or the numbered disks of one folder, which the queue puts together (`x (Disk 1).st`, `x (Disk 2).st`). A ZIP's are taken in the order their names mean: a boot or unlabelled disk first, then `x (Disk 1).ipf`, `x (Disk 2).ipf`, `Disk A`, `Side B`, `Reel 2`, `Volume II`; section 2 | STE, TT and Falcon games; hard-disk images and GEMDOS folders |
 | EmuTOS 1.4 (free, GPL), the default: fetched once from the EmuTOS project with its source (`retrorecomp/atarist_emutos.py`); or the player's own TOS 1.00, 1.02 or 1.04 (192 KiB), chosen in Options > Machines > Atari ST as a file or a folder of images and recognised by content (`retrorecomp/atarist_tos.py`) | TOS 1.6 and later (STE and beyond); EmuTOS in another language than English (UK) |
 | The joystick (the keyboard's arrows and keys, or a gamepad), the mouse and the keyboard; quick states (Ctrl+F8 and Ctrl+F9) | A played-through game |
 | A disk whose boot stops at the GEM desktop: the desktop starts its only program, or the one program a clear rule picks among several (section 2) | A disk with several programs and no clear rule, or none at its root: the player opens one at the desktop; TOS 1.00 and 1.02 (no autostart line) |
@@ -27,7 +27,11 @@ changed. The player supplies the disks (and his TOS if he wants it); Retro-Recom
 ## 2. How the conversion works
 
 1. **Reading the input.** `retrorecomp/atarist.py` reads the image or the ZIP (members put in disk order by `atarist_disk.disk_order_key`: the unlabelled and boot disks (Boot, StartUp, Program, Main, Loader) first, then the numbered ones by number or letter, so that Disk 10 follows Disk 9, then the disks that only have a name; a name without brackets is read from its end, `game2.st`, `game_b.st`) and takes the
-   SHA-256 of the file as the identity of the game. `retrorecomp/atarist_tos.py` recognises the player's TOS by its header (never
+   SHA-256 of the file as the identity of the game. An M3U is read in its own order and its identity is its disks' (the SHA-256 of the images one after the other, `atarist_notes.disk_set_sha256`): neither its
+   name nor its folder counts, and the same disks in a ZIP are another game, with other saves. The queue writes one, under `datas/atarist-sets`, for the disks of a folder named `(Disk 1 of 2)`, `(Disk 2 of 2)`...
+   (`rom_sources.disk_sets`, the rule of the other computers); disks numbered without brackets (`Game Disk 1.st`) only when every number is there and the names say how many there are, or it is sure that the first disk starts and that no other does: a boot sector the TOS runs, an AUTO folder or a program in the root starts something; a folder may hold a program, and an archive, a BASIC program, a `.TTP` or an accessory may be one, so they leave the disks apart.
+   **A player who had converted disk 1 alone** gets a new entry for the whole game, with saves of its own: nothing is carried over. The game made before stays in the library with its saves, and still works.
+   Disks each in a ZIP of their own are not put together. `retrorecomp/atarist_tos.py` recognises the player's TOS by its header (never
    by its name) and takes its SHA-256 as the identity of the firmware. Without one, `retrorecomp/atarist_emutos.py` takes EmuTOS
    1.4: the first conversion fetches its two release files (`emutos-192k-1.4.zip` and the source `emutos-src-1.4.tar.gz`) from
    the EmuTOS project on SourceForge into the converter's dependency folder; their size and SHA-256 are pinned and checked on
@@ -242,13 +246,19 @@ plugged is player 1). Player 2 plays the other port, the one the mouse uses (a t
 of the options, or a second gamepad. F1 to F10 are the Atari's own keys; Ctrl+F1 is the help, Ctrl+F2 (or F12) the options, Ctrl+F8 and Ctrl+F9 save and load a quick state, F11 pauses
 (Arthur, 6 December 2026: every Retro-Recomp shortcut of a computer is under Ctrl).
 **Ctrl+F5 held is fast loading**: no pacing, no sound, a few pictures a second; not in a multiplayer match.
+**A loading is sped up the same way by itself** (1.15.7) while the drive works, once the picture has stood still and silent for a second (`native/disk_loading.h`, shared with the Amiga and the Commodore 64; `rr_st_loading`).
+The start of the machine counts as one, up to its first reading; loading a quick state does not. As soon as the picture moves or a sound plays the game is back at its own speed, and so it is after
+three minutes of the same picture (a game that asks its drive again and again until the player changes the disk). A page that stays still and silent for longer than a second while the drive reads cannot be told from
+a loading: it is on screen for a shorter time. Nothing changes in the machine: the same frames run, only without a wait between them. That the drive works is read from the line Hatari writes for a status bar about its
+disk controller (the command, the track, the sector), so an IPF counts like the others.
 **A game that reads the mouse only** (Captain Blood): the row **Acts as** at the top of player 1's gamepad page makes the gamepad the mouse (1.15.7, kept per game). Captain Blood starts
 on Mouse (its disks are in a reviewed table, `PAD_MOUSE` in `retrorecomp/atarist_notes.py`; the report says so in `pad_acts_as`), every other game on Joystick. The left stick
 and the directions move the pointer, A is the left click, B the right click, Start stays Return; the disk is still changed from the keyboard.
 A pad button can press a key of the machine, for a game played at the keyboard ([how](CONTROLS.md#a-key-of-the-computer-on-the-pad)).
 Two players can play together over a network ([MULTIPLAYER.md](MULTIPLAYER.md#machines)).
 Ctrl+Alt+K gives the whole keyboard to the Atari (to type a protection's word); Ctrl+Alt+M or a middle click lets the mouse go;
-Ctrl+Alt+Page Up and Page Down change the disk in drive A: the game's disks, then the blank save disk (section 5, Saves).
+Ctrl+Alt+Page Up and Page Down change the disk in drive A: the game's disks, then the blank save disk (section 5, Saves). A game of several disks says so when it starts,
+for eight seconds (1.15.7; « Start-up reminders » on the options page turns it off).
 
 Until 7 November 2026 the joystick did not reach the games: Hatari's libretro frontend reads the ST's joystick port from its
 port 0 and the mouse port from its port 1 (its `joy_ui.c` swaps them), and the session handed the first player's joystick to
@@ -330,7 +340,7 @@ gameplay validation of any game, and it changes no gate.
   snapshot holds down once a restore is over, and the adapter presses again the keys still held (`tools/atarist_keys_check.py`: 500 of 500 frames equal the timeline on The Lurking Horror, the pad cases 300 of 300 on Bomb Jack).
 - Saves: what a game writes to its disks (any image format; on IPF Hatari itself refused every write with "record not found") is kept beside the quick state, in
   `datas/games/atarist-<game>/disk-writes.bin`, and survives without F8/F9; the image is never changed. A file that is not valid is kept aside as
-  `disk-writes.bin.unusable-N` and the game starts from its disks. A state brings the disks back as they were when it was saved. Not kept: a track the game formats
+  `disk-writes.bin.unusable-N` and the game starts from its disks. A file that another program holds is tried for two seconds; still held, it is left alone for the whole run and the game says that nothing is saved (`native/save_read.h`). A state brings the disks back as they were when it was saved. Not kept: a track the game formats
   (WD1772 Write Track on an IPF answers an error, as before), and a Read Track shows the original track, not the written sectors.
 - **A blank save disk** (28 November 2026): every game also has a formatted, empty 720 KiB floppy, built in memory, for the games that save to a separate disk. The player
   puts it in drive A with Ctrl+Alt+Page Up or Page Down (it is the place after the game's last disk) and puts a game disk back the same way. What is written to it is

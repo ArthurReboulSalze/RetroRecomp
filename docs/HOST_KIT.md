@@ -1121,7 +1121,8 @@ X68000 too, without asking again**.
     session is not replaced by a fresh start.
   * **A last session never rolls a save back** (Fable's review, B1). A state carries the cartridge RAM (Master System, Game
     Gear, Mega Drive, Super Nintendo and others) or what the game wrote on its disks (X68000, Atari ST, Commodore 64, MSX,
-    Amstrad CPC), and a load brings it back (not the Amiga's: its saves are files of their own, which no state holds). So `.last`
+    Amstrad CPC), and a load brings it back (not a WHDLoad game's on the Amiga: its
+    saves are files of their own, which no state holds; a floppy game's state holds the disk in the drive). So `.last`
     exists only while the session before ended with its own save: it is **consumed when it loads**, and **any start that does
     not load it removes it** (the row off, for example in another profile; a network match, which commits the host's saves; a
     restart). One exception: a start that does not offer the row (the runs of « Never in » below but a match, a build without
@@ -1130,9 +1131,19 @@ X68000 too, without asking again**.
     resume compares it with the save it finds: the same, the session loads; written since, `.last` is set aside as `.last.old` and
     the game starts from the newer save (the log says so); a mark that cannot be read counts as a save that moved. Nothing is
     compared when no such run came between, nor when the machine gives no image on both sides: a game without a save, the Amiga,
-    or a save too large for a match (disks rewritten beyond 64 KiB on the Atari ST, 2 MiB elsewhere): the session then loads. A game whose image
+    or a save too large for a match (disks rewritten beyond 64 KiB on the Atari ST, 2 MiB elsewhere): the session then loads, and brings an older disk back
+    when that run wrote on it (GAME_STATES.md says it to the player). A game whose image
     holds the time (a clock in its save memory) loses the waiting session to such a run, never its save. A session that ends without its save (a crash, a kill, the bound, a failed write) leaves nothing to resume, and
     the next start begins from the saves as they are.
+  * **A run without the game's save writes none** (1.15.7). Another program held the save file at the start (`native/save_read.h`): the game plays from
+    its own disks, so its session holds none of the player's saves and the next start would put it over the file. The adapter says so
+    (`rrhk_save_held`, called by `rrc_save_held_notice` on the computers and the X68000), and the close writes nothing. Exception: the run resumed a last
+    session, which brought the saves, and the adapter says that its states hold all of them (`whole`: the Atari ST, the Commodore 64, the Amstrad CPC,
+    the X68000, a game of one disk on the MSX2+; not the Amiga, which gives no image of its saves outside a match). Such a session is written after its `<last>.save`, the
+    hash of the save it resumed, so that the next start sets it aside when the file holds another one; with no image to hash, none is written. A held run that
+    leaves the session waiting (the row not offered, or closed before the load) leaves an empty mark as soon as the machine says that its save is held: it matches
+    no save, whether or not the machine gives an image of it, and the next start sets the session aside, since the program at the file may have been bringing
+    a newer save. A close before the first frame writes nothing, since a machine says that its save is held in a frame.
   * **A restart starts fresh and writes nothing** (review B2). The kit's own reopen (`rrhk_stop`: the Master System's reset)
     and a machine that runs itself again (`rrhk_resume_fresh_child`: the Amiga's and the Atari ST's restart, a Neo Geo
     changing mode, through `RETRORECOMP_RESUME_FRESH` for the next process only) save nothing at that stop, and the next start
@@ -1162,7 +1173,7 @@ X68000 too, without asking again**.
     The log gives `last session saving` / `last session resumed` with the guest frame and the machine's digest, which must
     match. Self-test: `tools/hostkit_resume_selftest.py` (fake machines, no ROM): the save and the load, the runs that never
     resume, a build without states, the bound, a crash after a resume, the row off, restarts, a file a 1.12.1 game left aside, a failed
-    rename, a close before the load, a state file named late or never, a save written by a run that does not resume.
+    rename, a close before the load, a state file named late or never, a save written by a run that does not resume, a save held at the start.
   * **Only at the start and at the close** (Arthur, 29 November 2026): no save while the game runs, so nothing can slow it.
     A tick in the converter's per-game menus may come later.
 * <a id="d39"></a>**D39 — The mouse cursor hides while playing** (players' feedback relayed by Arthur, 1 December 2026). In a

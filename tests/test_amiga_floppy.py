@@ -456,14 +456,15 @@ static void saves(const std::filesystem::path &folder) {
     namespace fs = std::filesystem;
     const fs::path file = folder / "disk1.rrdisk";
     File first, second, back;
+    unsigned tries = RR_SAVE_TRIES;
     first[3] = {false, std::vector<uint8_t>(SECTORS_BYTES, 1)};
     second[4] = {false, std::vector<uint8_t>(SECTORS_BYTES, 2)};
     const auto bytes = [](const fs::path &p) { return rr_amiga_savefile::read_file(p); };
     {   // the first run saves, the second one finds it
         Slot slot;
-        CHECK(slot.start(file, 5, back) == Start::NONE && slot.write(file, 5, first) && !slot.unsaved && !slot.refused);
+        CHECK(slot.start(file, 5, back, tries) == Start::NONE && slot.write(file, 5, first) && !slot.unsaved && !slot.refused);
         Slot next;
-        CHECK(next.start(file, 5, back) == Start::READ && back == first && !next.held);
+        CHECK(next.start(file, 5, back, tries) == Start::READ && back == first && !next.held);
     }
     const auto kept = bytes(file);
     bool locked = false;
@@ -473,7 +474,8 @@ static void saves(const std::filesystem::path &folder) {
         {
             Holder holder(file);
             locked = !std::ifstream(file, std::ios::binary).is_open();     // (root reads everything on Linux)
-            if (locked) CHECK(slot.start(file, 5, back, 2) == Start::HELD && back.empty() && slot.held && slot.refused == 1 && slot.write(file, 5, second) && slot.refused == 2);
+            unsigned few = 2;
+            if (locked) CHECK(few == 2 && slot.start(file, 5, back, few) == Start::HELD && back.empty() && slot.held && slot.refused == 1 && slot.write(file, 5, second) && slot.refused == 2 && few == 1);
         }
         if (locked) CHECK(slot.write(file, 5, second) && slot.refused == 3 && !slot.unsaved);
 #ifdef _WIN32
@@ -481,16 +483,16 @@ static void saves(const std::filesystem::path &folder) {
 #endif
         CHECK(bytes(file) == kept && !fs::exists(folder / "disk1.rrdisk.damaged") && !fs::exists(folder / "disk1.rrdisk.tmp"));
         Slot next;
-        CHECK(next.start(file, 5, back) == Start::READ && back == first && !next.refused);
+        CHECK(next.start(file, 5, back, tries) == Start::READ && back == first && !next.refused);
     }
 #ifdef _WIN32
     {   // held while the game plays: the write is tried again, and reaches the file once it is free
         Slot slot;
-        CHECK(slot.start(file, 5, back) == Start::READ);
+        CHECK(slot.start(file, 5, back, tries) == Start::READ);
         { Holder holder(file); CHECK(!slot.write(file, 5, second) && slot.unsaved); }
         CHECK(bytes(file) == kept && slot.write(file, 5, second) && !slot.unsaved);
         Slot next;
-        CHECK(next.start(file, 5, back) == Start::READ && back == second);
+        CHECK(next.start(file, 5, back, tries) == Start::READ && back == second);
     }
     {   // a damaged file that is held cannot be set aside: it is held
         auto bad = *bytes(file);
@@ -498,7 +500,8 @@ static void saves(const std::filesystem::path &folder) {
         CHECK(rr_amiga_savefile::replace_file(folder / "disk2.rrdisk", bad));
         const HANDLE shared = CreateFileW((folder / "disk2.rrdisk").c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
         Slot slot;
-        CHECK(slot.start(folder / "disk2.rrdisk", 5, back, 2) == Start::HELD && slot.write(folder / "disk2.rrdisk", 5, first) && bytes(folder / "disk2.rrdisk") == bad);
+        unsigned few = 2;
+        CHECK(slot.start(folder / "disk2.rrdisk", 5, back, few) == Start::HELD && slot.write(folder / "disk2.rrdisk", 5, first) && bytes(folder / "disk2.rrdisk") == bad);
         CloseHandle(shared);
     }
 #endif
@@ -507,7 +510,7 @@ static void saves(const std::filesystem::path &folder) {
         for (const auto &bad : {one, two}) {
             CHECK(rr_amiga_savefile::replace_file(folder / "disk3.rrdisk", bad));
             Slot slot;
-            CHECK(slot.start(folder / "disk3.rrdisk", 5, back) == Start::ASIDE && !slot.held && slot.write(folder / "disk3.rrdisk", 5, first));
+            CHECK(slot.start(folder / "disk3.rrdisk", 5, back, tries) == Start::ASIDE && !slot.held && slot.write(folder / "disk3.rrdisk", 5, first));
         }
         CHECK(bytes(folder / "disk3.rrdisk.damaged") == one && bytes(folder / "disk3.rrdisk.damaged2") == two);
     }
@@ -569,27 +572,6 @@ int main(int, char **argv) {
         Watch watch;
         for (uint64_t f = 0; f < 4000; f++) CHECK(watch.note(f, f % 20 < 12, (int)(f / 20 % 160), true, 0, 0, none, cue) == NONE);
         for (uint64_t f = 4000; f < 9000; f++) CHECK(watch.note(f, false, 5, false, 0, 0, none, cue) == NONE);
-    }
-    {   // a loading behind a still picture may run fast; a picture that moves, a sound just heard or a drive long quiet may not
-        Loading loading;
-        const auto frame = [&](uint64_t f, bool reads, uint64_t picture, bool sounds) {
-            if (loading.busy(f, reads)) loading.note(picture, sounds);
-            return loading.now;
-        };
-        uint64_t f = 1000;
-        CHECK(!frame(f, false, 1, false));                                 // no reading yet, long after the start
-        for (unsigned n = 0; n < Loading::STILL + 1; n++) { CHECK(!loading.now); frame(++f, true, 7, false); }
-        CHECK(loading.now);
-        CHECK(!frame(++f, true, 8, false));                                // it moved
-        for (unsigned n = 0; n < 200; n++) { f++; CHECK(!frame(f, true, f, false)); }
-        for (unsigned n = 0; n < Loading::SOUNDING; n++) CHECK(!frame(++f, true, 7, true));      // with a sound: later
-        CHECK(frame(++f, true, 7, true));
-        for (unsigned n = 0; n < Loading::LATELY; n++) CHECK(frame(++f, false, 7, false));       // between two readings
-        CHECK(!frame(++f, false, 7, false));
-        for (unsigned n = 0; n < 20; n++) frame(++f, true, 7, false);
-        CHECK(loading.now);
-        loading.moved();                                                   // a quick state
-        CHECK(!loading.now && !frame(200000, false, 7, false));
     }
     {   // a poll of two tracks is seen, and a refused trial makes the next one wait
         Watch watch;

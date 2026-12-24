@@ -46,6 +46,8 @@ static const RrhkAction s_actions[S_ACTIONS] = {
 #define RRC_HELP_MOUSE 1
 #define RRC_HELP_DISKS 1   /* the game's disks and the blank save disk; no drive B, no eject (s_disks) */
 #include "hostkit/adapters/rrhk_computer.inc"
+#include "hostkit/adapters/rrhk_save_held.inc"
+#include "hostkit/adapters/rrhk_start_hint.inc"
 #include "hostkit/adapters/rrhk_pad_mouse.inc"   /* player 1's pad as the mouse */
 
 /* The libretro key code of an SDL scancode (the code Hatari's frontend maps to an ST scan code), 0: none. Home is ClrHome,
@@ -162,7 +164,9 @@ static void s_inputs(void) {
 static void s_disks(void) {
    unsigned count = rr_st_disk_count(session), index, at;
    char text[96];
+   if (rrc_save_held_notice(writes_hold.refused, true)) rrc_start_told = true;      /* this one is worth more than the hint of the start */
    if (rrhk_session_active()) { want_eject = want_swap = false; return; }      /* a snapshot does not swap disks: no change in a match */
+   if (count > 1) rrc_start_hint(rr_tr("Ctrl+Alt+Page Down  Next disk"), true);      /* the game asks for a disk without saying which keys change it */
    if (want_eject) { want_eject = false; player_notice("Eject is not available on the Atari ST"); }
    if (!want_swap) return;
    want_swap = false;
@@ -210,11 +214,14 @@ static void s_follow_rate(void) {
    if (sa.rate_held == S_RATE_HELD && rate > 0) ((RrhkMachine *)rrhk_adapter())->frame_seconds = 1.0 / (double)rate;
 }
 
+/* Fast loading by the key, and by itself while the game reads its disk behind a picture that stands still. Never in a match. */
+static bool s_fast_forward(void) { return x_fast_forward() || (!rrc_session() && !player_blocked() && rr_st_loading(session)); }
+
 static bool s_run_frame(uint16_t p1, uint16_t p2) {
    size_t got;
    int w, h, stride;
    rrc_pads(p1, p2);
-   fast_forward = x_fast_forward();
+   fast_forward = s_fast_forward();
    live_test_tick(frame_number);
    s_inputs();
    s_disks();
@@ -291,7 +298,7 @@ static bool s_session_save_put(const void *in, size_t size) {
  * Nothing is written when the match played on the untouched disks because the saved one was too big, or when the host has no file and wrote nothing. */
 static bool s_session_save_commit(void) {
    uint8_t *data = NULL, *previous;
-   uint32_t previous_size;
+   size_t previous_size;
    size_t size;
    char temporary[PATH_CAP + 8], backup[PATH_CAP + 8];
    wchar_t from[PATH_CAP], to[PATH_CAP];
@@ -300,9 +307,11 @@ static bool s_session_save_commit(void) {
    if (!sa.commit_path[0] || sa.save_kept) return false;
    if (!rr_st_writes_count(session)) return true;
    if (!(size = rr_st_writes_serialize(session, &data)) || !data) return false;
+   unsigned tries = RR_SAVE_TRIES;
    snprintf(temporary, sizeof temporary, "%s.tmp", sa.commit_path);
    snprintf(backup, sizeof backup, "%s.bak", sa.commit_path);
-   if ((previous = read_file(sa.commit_path, &previous_size))) {         /* the file it replaces, kept */
+   if (!rr_from_utf8(sa.commit_path, to, PATH_CAP) || rr_save_read(to, 64u << 20, &tries, &previous, &previous_size) == RR_SAVE_HELD) { free(data); return false; }
+   if (previous) {                                                       /* the file it replaces, kept */
       f = open_utf8(backup, L"wb");
       ok = f && fwrite(previous, 1, previous_size, f) == previous_size;
       if (f && fclose(f)) ok = false;
@@ -319,7 +328,7 @@ static bool s_session_save_commit(void) {
  * more than the match can carry. Neither writes its file during the match: the writes stay in memory. */
 extern bool rrhk_session_guest(void);       /* the kit's: this seat is a guest in the match */
 static void s_session_begin(uint64_t clock) {
-   if (writes_path[0]) snprintf(sa.commit_path, sizeof sa.commit_path, "%s", writes_path);      /* the host's own file, written back once at a clean end */
+   if (writes_path[0] && !writes_hold.held) snprintf(sa.commit_path, sizeof sa.commit_path, "%s", writes_path);      /* the host's own file, written back once at a clean end; one that another program holds never */
    writes_path[0] = 0;
    if (rrhk_session_guest()) {
       if (!sa.save_put) rr_st_writes_forget(session);               /* a guest: the host had none */
@@ -390,7 +399,7 @@ const RrhkMachine *rrhk_adapter(void) {
       machine.settings_loaded = x_settings_loaded; machine.help_rows = x_help_rows;
       machine.option_rows = x_option_rows; machine.key_event = x_key_event;
       machine.frame_start = x_frame_start; machine.finished = x_finished;
-      machine.event = x_event; machine.keyboard_pad = x_keyboard_pad; machine.fast_forward = x_fast_forward; machine.game_rect = x_game_rect;
+      machine.event = x_event; machine.keyboard_pad = x_keyboard_pad; machine.fast_forward = s_fast_forward; machine.game_rect = x_game_rect;
       machine.action_held = x_action_held; machine.combo_actions = 1u << RRC_PAUSE;
       machine.snap_bound = s_snap_bound; machine.snap_save = s_snap_save; machine.snap_load = s_snap_load;
       machine.digest = s_digest; machine.side_effects = s_side_effects; machine.session_begin = s_session_begin;

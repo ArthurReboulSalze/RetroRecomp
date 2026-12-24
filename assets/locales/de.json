@@ -799,7 +799,9 @@
     "Yellow": "Gelb"
   },
   "runtime:atarist": {
-    "Acts as": "Dient als"
+    "Acts as": "Dient als",
+    "Ctrl+Alt+Page Down  Next disk": "Strg+Alt+Bild ab  Nächste Diskette",
+    "Save file in use elsewhere: nothing is saved": "Spielstand anderswo offen: nichts gespeichert"
   },
   "runtime:c64": {
     "Ctrl or Alt": "Strg oder Alt",
@@ -822,7 +824,8 @@
     "Player 1's port (Ctrl+Alt+J): %s": "Port Spieler 1 (Ctrl+Alt+J): %s",
     "RUN/STOP": "RUN/STOP",
     "S, pad A": "S, Pad A",
-    "Save disk in the drive": "Speicherdiskette im Laufwerk"
+    "Save disk in the drive": "Speicherdiskette im Laufwerk",
+    "Save file in use elsewhere: nothing is saved": "Spielstand anderswo offen: nichts gespeichert"
   },
   "runtime:cdi": {
     "Hotel Mario: 1 jumps, 2 shuts a door": "Hotel Mario: 1 springt, 2 schließt eine Tür",
@@ -836,18 +839,23 @@
   "runtime:cpc": {
     "F1-F9, F10 alone: the CPC's f1-f9, f0": "F1-F9, F10 allein: f1-f9, f0 des CPC",
     "Pad 2: keys 6 5 R T G F": "Controller 2: Tasten 6 5 R T G F",
+    "Save file in use elsewhere: nothing is saved": "Spielstand anderswo offen: nichts gespeichert",
     "Sound: %s": "Ton: %s",
     "mono (built-in speaker)": "Mono (Lautsprecher)",
     "stereo (headphone jack)": "Stereo (Kopfhörer)"
   },
   "runtime:msx": {
     "F1-F5 alone: the MSX's; F6-F10: Shift+F1-F5": "F1-F5 allein: MSX; F6-F10: Umschalt+F1-F5",
+    "Save file in use elsewhere: nothing is saved": "Spielstand anderswo offen: nichts gespeichert",
     "Sprite flicker reduction: %s": "Weniger Sprite-Flackern: %s"
   },
   "runtime:psx": {
     "Automatic disc change: %s": "Disc automatisch wechseln: %s",
     "Disc %d/%d (automatic)": "Disc %d/%d (automatisch)",
     "Select + R1 held": "Select + R1 gehalten"
+  },
+  "runtime:x68k": {
+    "Save file in use elsewhere: nothing is saved": "Spielstand anderswo offen: nichts gespeichert"
   },
   "ui": {
     "a1200_kickstart_check": "Kickstart prüfen",

@@ -22,6 +22,7 @@ extern "C" {
 #include "amiga_savefile.h"
 #include "amiga_session.h"
 #include "../wide_digest.h"
+#include "../disk_loading.h"
 
 #include <algorithm>
 #include <cstddef>
@@ -88,6 +89,8 @@ struct RrAmigaSession {
     Amiga *amiga = nullptr;
     std::map<std::string, std::vector<uint8_t>> files;   // lower-case name -> bytes
     fs::path save_dir;
+    std::set<std::string> held_files;                     // an install's saved files that another program holds since the start (save_read.h)
+    unsigned held_refused = 0;                            // the times the player is to be told of them
     bool saves = false, ntsc = false;
     int model = RR_AMIGA_MODEL_A500;
     RrResloadHost host{};
@@ -161,7 +164,7 @@ struct RrAmigaSession {
     rr_amiga_diskwait::Watch watch;
     std::vector<rr_amiga_diskwait::Cue> disk_cues;
     bool cue_pictures = false;
-    rr_amiga_diskwait::Loading loading;      // of the host alone: in no quick state, read by nothing of the machine
+    RrDiskLoading loading = {};              // of the host alone: in no quick state, read by nothing of the machine
     std::vector<std::string> volumes;        // the disks' AmigaDOS names, '' for one that has none of its own
     bool auto_disk = false, trial = false;
     void (*alive)(void) = nullptr;   // called now and then while a trial runs: the window answers the system
@@ -452,7 +455,8 @@ static int save_cb(void *, const char *name, uint32_t offset, const uint8_t *dat
         std::copy(data, data + size, next.begin() + offset);
     }
     if (S->session) return overlay_put(key, next.data(), (uint32_t)next.size(), false) ? 0 : RR_DOS_DISK_FULL;
-    if (S->saves && !rr_amiga_savefile::replace_file(S->save_dir / upath(key), next)) return RR_DOS_DISK_FULL;
+    if (S->saves && S->held_files.count(key)) S->held_refused++;
+    else if (S->saves && !rr_amiga_savefile::replace_file(S->save_dir / upath(key), next)) return RR_DOS_DISK_FULL;
     S->files[key] = std::move(next);
     return 0;
 }
@@ -462,7 +466,8 @@ static int remove_cb(void *, const char *name) {
     // A name the folder could not hold names no file: there is nothing to note, and every entry of the overlay stays one `overlay_valid` takes.
     if (S->session) { if (rr_amiga_savefile::inside_folder(key)) overlay_put(key, nullptr, 0, true); return 0; }
     S->files.erase(key);
-    if (S->saves && rr_amiga_savefile::inside_folder(key)) { std::error_code ec; fs::remove(S->save_dir / upath(key), ec); }
+    if (S->saves && S->held_files.count(key)) S->held_refused++;
+    else if (S->saves && rr_amiga_savefile::inside_folder(key)) { std::error_code ec; fs::remove(S->save_dir / upath(key), ec); }
     return 0;
 }
 
@@ -837,6 +842,7 @@ static bool open_floppy(const RrAmigaGame *game, char *error, size_t error_size)
     S->amiga->mem.loadRom(S->kick.data(), (isize)S->kick.size());
     rr_overlay_over = false;                     // the Kickstart shows and hides its ROM at 0 by itself
     S->amiga->powerOn();
+    unsigned tries = RR_SAVE_TRIES;              // for all the disks together
     for (unsigned n = 0; n < game->disk_count; n++) {
         S->disks.emplace_back();
         GameDisk &disk = S->disks.back();
@@ -847,7 +853,7 @@ static bool open_floppy(const RrAmigaGame *game, char *error, size_t error_size)
         for (isize t = 0; t < original->numTracks(); t++) disk.original.push_back(track_bytes(*original, t));
         if (!S->saves) continue;
         rr_amiga_disksave::File tracks;
-        switch (disk.slot.start(disk_save(S, n), disk.digest, tracks)) {
+        switch (disk.slot.start(disk_save(S, n), disk.digest, tracks, tries)) {
         case rr_amiga_disksave::Start::NONE: break;
         case rr_amiga_disksave::Start::READ: disk.changed = from_save(disk, tracks); break;
         case rr_amiga_disksave::Start::ASIDE: S->log += "a saved disk is damaged or another disk's: set aside\n"; break;
@@ -907,25 +913,23 @@ extern "C" RrAmigaSession *rr_amiga_open(const RrAmigaGame *game, char *error, s
         std::error_code ec;
         const fs::path folder = game->save_dir && *game->save_dir ? upath(game->save_dir) : fs::path();
         S->save_dir = folder;
-        if (!folder.empty() && fs::is_directory(folder, ec))
-            for (auto &e : fs::recursive_directory_iterator(folder, ec)) {
-                if (!e.is_regular_file() || e.path().extension() == ".tmp") continue;
-                std::ifstream in(e.path(), std::ios::binary);
-                own[lower(utf8(fs::relative(e.path(), folder)))] = std::vector<uint8_t>((std::istreambuf_iterator<char>(in)), {});
-            }
+        if (!folder.empty())
+            rr_amiga_savefile::read_folder(folder, [&](const fs::path &file, std::vector<uint8_t> &&bytes, bool held) {
+                const std::string key = lower(utf8(fs::relative(file, folder)));
+                if (held) { S->held_files.insert(key); S->held_refused = 1; }
+                else own[key] = std::move(bytes);
+            });
         for (auto &f : own)
             if (rr_amiga_savefile::inside_folder(f.first)) overlay_put(f.first, f.second.data(), (uint32_t)f.second.size(), false);
     } else if (game->save_dir && *game->save_dir) {
         S->saves = true;
         S->save_dir = upath(game->save_dir);
-        std::error_code ec;
-        if (fs::is_directory(S->save_dir, ec))
-            for (auto &e : fs::recursive_directory_iterator(S->save_dir, ec)) {
-                if (!e.is_regular_file() || e.path().extension() == ".tmp") continue;
-                std::ifstream in(e.path(), std::ios::binary);
-                std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(in)), {});
-                S->files[lower(utf8(fs::relative(e.path(), S->save_dir)))] = std::move(bytes);
-            }
+        // A held file is not an empty one: the game reads the install's own file (or none), and what it saves there stays in memory.
+        rr_amiga_savefile::read_folder(S->save_dir, [&](const fs::path &file, std::vector<uint8_t> &&bytes, bool held) {
+            const std::string key = lower(utf8(fs::relative(file, S->save_dir)));
+            if (held) { S->held_files.insert(key); S->held_refused = 1; }
+            else S->files[key] = std::move(bytes);
+        });
     }
     try {
         // The chip RAM the install's BaseMem needs (512 KiB, or 1 MiB, or 2 MiB above it), read before the machine is configured.
@@ -1175,10 +1179,8 @@ static bool disk_read_now(RrAmigaSession *s) {
 
 // Whether this frame was one of a loading that shows nothing (rr_amiga_loading).
 static void note_loading(RrAmigaSession *s) {
-    if (!s->floppy || !s->loading.busy(s->frame, s->disk_wait || disk_read_now(s))) return;
-    bool sounds = false;
-    for (int16_t v : s->pcm) if (v > 200 || v < -200) { sounds = true; break; }
-    s->loading.note(picture_digest(s), sounds);
+    if (!s->floppy || !rr_loading_busy(&s->loading, s->frame, s->disk_wait || disk_read_now(s))) return;
+    rr_loading_note(&s->loading, picture_digest(s), rr_loading_sounds(s->pcm.data(), s->pcm.size()));
 }
 extern "C" int rr_amiga_loading(const RrAmigaSession *s) { return s->loading.now; }
 extern "C" unsigned long long rr_amiga_loading_frames(const RrAmigaSession *s) { return s->loading.count; }
@@ -1296,7 +1298,7 @@ extern "C" int rr_amiga_quit(const RrAmigaSession *s) { return s->quit; }
 extern "C" void rr_amiga_finish(RrAmigaSession *s) { if (s->floppy) keep_disk(s, true); }
 
 extern "C" unsigned rr_amiga_saves_refused(const RrAmigaSession *s) {
-    unsigned refused = 0;
+    unsigned refused = s->held_refused;
     for (const GameDisk &disk : s->disks) refused += disk.slot.refused;
     return refused;
 }
@@ -1746,7 +1748,7 @@ static bool machine_load(RrAmigaSession *s, const uint8_t *data, size_t size, bo
 // frame, the inputs held, port 1's device, the keys, the CPU's speed (the player's own, or the session's), the traps and the hook.
 static void after_load(RrAmigaSession *s, RrResload rl, uint64_t frame, unsigned joy, unsigned joy2, int mouse_left, int mouse_right,
                        int port1_joystick, const uint8_t keys[128]) {
-    s->loading.moved();
+    rr_loading_moved(&s->loading);
     rl.host = s->rl.host;
     s->rl = rl;
     // The Kickstart the saved timeline had loaded, wherever it came from (a header loads it before the slave, but
@@ -2254,7 +2256,9 @@ extern "C" int rr_amiga_session_save_commit(RrAmigaSession *s) {
     });
     fs::path backup = s->save_dir;
     backup += ".bak";
-    return rr_amiga_savefile::commit_folder(s->save_dir, backup, last) ? 1 : 0;
+    size_t held = 0;                                       // a file held at the start: the match began without it, so its save is not this one
+    for (const std::string &name : s->held_files) held += last.erase(name);
+    return rr_amiga_savefile::commit_folder(s->save_dir, backup, last) && !held ? 1 : 0;
 }
 
 extern "C" int rr_amiga_session_save_put(RrAmigaSession *s, const void *in, size_t size) {

@@ -56,7 +56,7 @@ The **Commodore Amiga** profile (`amiga`, supported since 1.7.5, open since 1.7.
 since 1.7.8) is its second one: the same converter with the A1200 model, for an install kept in a folder named `amiga1200`, chosen as Amiga 1200, or whose slave
 asks for a 68020 or AGA. It exports to `Games/Amiga 1200` (path section `m68k/a1200`, order 19); see [Amiga 1200](AMIGA.md#7-the-amiga-1200-a1200).
 
-The **Atari ST** profile (`atarist`, supported since 1.7.5) converts floppy images (`.ipf`, `.stx`, `.msa`, `.st`, or a ZIP holding only them) on Hatari, with EmuTOS or
+The **Atari ST** profile (`atarist`, supported since 1.7.5) converts floppy images (`.ipf`, `.stx`, `.msa`, `.st`, a ZIP holding only them, an M3U that lists them, or the numbered disks of a folder) on Hatari, with EmuTOS or
 your own TOS (`atarist_tos`), and exports to `Games/Atari ST`. Its path section is `m68k/atarist` (order 13) and its gameplay feedback kind 24. See [Atari ST](ATARI_ST.md).
 
 The **Nintendo 64** profile (`n64`, supported since 1.7.6) converts cartridge images (`.z64`, `.v64`, `.n64`, or a ZIP holding one) on Mupen64Plus-Next, with no

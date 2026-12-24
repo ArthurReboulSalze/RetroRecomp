@@ -3,10 +3,7 @@
  *
  * Four lanes of 64-bit words, each a multiply and an xor-shift, then the lanes and the length folded in; byte by byte it was most of a
  * validation run. The bytes are read as words in the host's byte order, so the value is the same on every little-endian host (all the
- * hosts we build for). It is never stored for another version to compare, and it is not a checksum of a file: those keep their own.
- *
- * The Atari ST's session keeps the same text as a function of its own (atarist_session.c, `wide`): that file is part of its engine identity,
- * so an edit that changes no value would put its qualified paths back to waiting. It moves here with the next change of that file. */
+ * hosts we build for). It is never stored for another version to compare, and it is not a checksum of a file: those keep their own. */
 #ifndef RR_WIDE_DIGEST_H
 #define RR_WIDE_DIGEST_H
 

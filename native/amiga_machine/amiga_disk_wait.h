@@ -157,33 +157,6 @@ struct Watch {
     }
 };
 
-/* Whether a game is loading and shows nothing meanwhile: the drive reads, or did a moment ago, and the picture stands still. The host may then
- * run the frames as fast as it can (« fast loading », never a change to the machine). A game that plays on while it reads moves its picture.
- * A sound is not cut for a short reading: the picture must have been still for longer. */
-struct Loading {
-    static constexpr uint64_t LATELY = 50, START = 500;     // frames since the last reading; those a machine takes at most to its first one
-    static constexpr unsigned STILL = 5, SOUNDING = 50;     // frames of the same picture: in silence, and with a sound
-    uint64_t picture = 0, read_at = 0, count = 0;
-    unsigned still = 0, silent = SOUNDING;
-    bool now = false;
-
-    /* Whether the picture of this frame matters: it is only looked at while the drive is at work. */
-    bool busy(uint64_t frame, bool reads) {
-        if (reads) read_at = frame;
-        const bool works = read_at ? frame >= read_at && frame - read_at <= LATELY : frame < START;
-        if (!works) { still = 0; now = false; }
-        return works;
-    }
-    void note(uint64_t shown, bool sounds) {
-        still = shown == picture ? still + (still < SOUNDING) : 0;
-        picture = shown;
-        silent = sounds ? 0 : silent + (silent < SOUNDING);
-        now = still >= (silent < SOUNDING ? SOUNDING : STILL);
-        count += now;
-    }
-    void moved() { still = 0; now = false; read_at = 0; }   // a quick state or a rewind: another moment of the game
-};
-
 }
 
 #endif

@@ -799,7 +799,9 @@
     "Yellow": "Jaune"
   },
   "runtime:atarist": {
-    "Acts as": "Sert de"
+    "Acts as": "Sert de",
+    "Ctrl+Alt+Page Down  Next disk": "Ctrl+Alt+Page bas  Disquette suivante",
+    "Save file in use elsewhere: nothing is saved": "Sauvegarde occupée : rien ne sera enregistré"
   },
   "runtime:c64": {
     "Ctrl or Alt": "Ctrl ou Alt",
@@ -822,7 +824,8 @@
     "Player 1's port (Ctrl+Alt+J): %s": "Port du joueur 1 (Ctrl+Alt+J) : %s",
     "RUN/STOP": "RUN/STOP",
     "S, pad A": "S, pad A",
-    "Save disk in the drive": "Disquette de sauvegarde dans le lecteur"
+    "Save disk in the drive": "Disquette de sauvegarde dans le lecteur",
+    "Save file in use elsewhere: nothing is saved": "Sauvegarde occupée : rien ne sera enregistré"
   },
   "runtime:cdi": {
     "Hotel Mario: 1 jumps, 2 shuts a door": "Hotel Mario : 1 saute, 2 ferme une porte",
@@ -836,17 +839,22 @@
   "runtime:cpc": {
     "F1-F9, F10 alone: the CPC's f1-f9, f0": "F1-F9, F10 seules : f1-f9, f0 du CPC",
     "Pad 2: keys 6 5 R T G F": "Manette 2 : touches 6 5 R T G F",
+    "Save file in use elsewhere: nothing is saved": "Sauvegarde occupée : rien ne sera enregistré",
     "Sound: %s": "Son : %s",
     "mono (built-in speaker)": "mono (haut-parleur)",
     "stereo (headphone jack)": "stéréo (prise casque)"
   },
   "runtime:msx": {
     "F1-F5 alone: the MSX's; F6-F10: Shift+F1-F5": "F1-F5 seules : au MSX ; F6-F10 : Maj+F1-F5",
+    "Save file in use elsewhere: nothing is saved": "Sauvegarde occupée : rien ne sera enregistré",
     "Sprite flicker reduction: %s": "Réduction scintillement : %s"
   },
   "runtime:psx": {
     "Automatic disc change: %s": "Changement de disque auto : %s",
     "Disc %d/%d (automatic)": "Disque %d/%d (auto)",
     "Select + R1 held": "Select + R1 maintenus"
+  },
+  "runtime:x68k": {
+    "Save file in use elsewhere: nothing is saved": "Sauvegarde occupée : rien ne sera enregistré"
   }
 }

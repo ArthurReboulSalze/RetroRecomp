@@ -602,6 +602,7 @@ native/disc_pack_unpack.c
 native/disc_stream/disc_stream.c
 native/disk_copies.inc
 native/disk_copies_checks.c
+native/disk_loading.h
 native/display_settings.h
 native/display_settings_checks.c
 native/embedded_resources.h
@@ -689,10 +690,12 @@ native/hostkit/adapters/rrhk_pce.c
 native/hostkit/adapters/rrhk_pcecd.c
 native/hostkit/adapters/rrhk_psx.c
 native/hostkit/adapters/rrhk_saturn.c
+native/hostkit/adapters/rrhk_save_held.inc
 native/hostkit/adapters/rrhk_sg1000.inc
 native/hostkit/adapters/rrhk_sms.c
 native/hostkit/adapters/rrhk_snes.c
 native/hostkit/adapters/rrhk_sprite_option.inc
+native/hostkit/adapters/rrhk_start_hint.inc
 native/hostkit/adapters/rrhk_x68k.inc
 native/hostkit/adapters/rrhk_zxs.inc
 native/hostkit/hostkit.h
@@ -740,6 +743,7 @@ native/hostkit/words/coleco.inc
 native/hostkit/words/cpc.inc
 native/hostkit/words/msx.inc
 native/hostkit/words/psx.inc
+native/hostkit/words/x68k.inc
 native/icon.c
 native/icon.h
 native/icon_checks.c
@@ -1094,6 +1098,7 @@ native/saturn_machine/saturn_bands.c
 native/saturn_machine/saturn_game.c
 native/saturn_machine/saturn_host.c
 native/saturn_machine/saturn_host.h
+native/save_read.h
 native/save_set_aside.c
 native/save_set_aside.h
 native/scale2x.h
@@ -1531,6 +1536,7 @@ retrorecomp/disc_encoder.py
 retrorecomp/disc_pack.py
 retrorecomp/disc_unpack.py
 retrorecomp/disc_zip.py
+retrorecomp/disk_playlist.py
 retrorecomp/earlier_exports.py
 retrorecomp/editions.py
 retrorecomp/engine_checkouts.py
@@ -2224,6 +2230,7 @@ tests/test_disc_encoder.py
 tests/test_disc_pack.py
 tests/test_disc_zip.py
 tests/test_disk_copies.py
+tests/test_disk_loading.py
 tests/test_disk_sets.py
 tests/test_doc_links.py
 tests/test_earlier_exports.py
@@ -2296,6 +2303,7 @@ tests/test_gun_declarations.py
 tests/test_gun_rows.py
 tests/test_guns16.py
 tests/test_gx400.py
+tests/test_held_saves.py
 tests/test_hostkit.py
 tests/test_hostkit_ab.py
 tests/test_hostkit_adapters.py

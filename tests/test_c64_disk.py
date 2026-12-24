@@ -9,7 +9,7 @@ import tempfile
 import unittest
 import zipfile
 
-from retrorecomp import c64_disk, recovered
+from retrorecomp import c64_disk, disk_playlist, recovered
 
 GCR = (0x0A, 0x0B, 0x12, 0x13, 0x0E, 0x0F, 0x16, 0x17, 0x09, 0x19, 0x1A, 0x1B, 0x0D, 0x1D, 0x1E, 0x15)
 CHAIN = (1, 4, 7, 10, 13, 16, 2, 5, 8, 11, 14, 17, 3, 6, 9, 12, 15, 18)
@@ -438,7 +438,7 @@ class Identity(Workspace):
             self.assertTrue(name in str(caught.exception) or 'missing.d64' in str(caught.exception))
         self.assertEqual(len(c64_disk.read_input(self.text('eight.m3u', ''.join(f'd{n}.d64\n' for n in range(8)))).disks), 8)
         big = self.folder / 'big.m3u'
-        big.write_text('# ' + 'x' * c64_disk.MAX_M3U + '\na.d64\n')
+        big.write_text('# ' + 'x' * disk_playlist.MAX_PLAYLIST_BYTES + '\na.d64\n')
         with self.assertRaises(ValueError):
             c64_disk.read_input(big)
 

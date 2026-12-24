@@ -1,7 +1,8 @@
-"""Atari ST input: a game's floppy images (one image, or a ZIP holding only floppy images), read without changing them (MIT).
+"""Atari ST input: a game's floppy images (one image, a ZIP holding only floppy images, or an M3U that lists them), read without changing them (MIT).
 
-The game's identity is the SHA-256 of the file the player gave: the report's rom.sha256, the export's marker, the library key.
-The disks are the ZIP's members in disk order (atarist_disk.disk_order_key: the boot disk first, then Disk 1, Disk 2... or Disk A, Disk B..., Side, Reel, Volume), every one an image
+The game's identity is the SHA-256 of the file the player gave: the report's rom.sha256, the export's marker, the library key. A playlist's is
+its disks' own (atarist_notes.disk_set_sha256), wherever they are: the queue writes one for the numbered disks of a folder (rom_sources.disk_sets).
+The disks are the ZIP's members in disk order (atarist_disk.disk_order_key: the boot disk first, then Disk 1, Disk 2... or Disk A, Disk B..., Side, Reel, Volume), or the playlist's own order, every one an image
 Hatari reads: IPF (the preservation format: a disk's protection data stays in the image; whether it runs is per game), STX (Pasti), MSA or a plain sector image (.st). Nothing in them is
 run here.
 """
@@ -16,8 +17,10 @@ import zipfile
 from pathlib import Path
 
 from . import recovered
-from .atarist_disk import order_disks
+from .atarist_disk import order_disks, starts_something
+from .atarist_notes import disk_set_sha256
 from .core import ConversionError
+from .disk_playlist import listed_disks
 from .paths import ASSETS
 
 DISK_EXTENSIONS = ('.ipf', '.stx', '.msa', '.st')
@@ -45,7 +48,17 @@ def ipf_platforms(head: bytes) -> tuple[int, ...]:
     return tuple(code for code in struct.unpack('>4I', head[72:88]) if code)
 
 
+def playlist(path: Path) -> list[Path]:
+    """The disks an M3U lists, in its order; ConversionError with the reason otherwise."""
+    try:
+        return listed_disks(path, DISK_EXTENSIONS, MAX_DISKS, 'an Atari ST')
+    except ValueError as error:
+        raise ConversionError(str(error)) from None
+
+
 def _disk_heads(path: Path) -> list[tuple[str, bytes]]:
+    if path.suffix.casefold() == '.m3u':
+        return [head for disk in playlist(path) for head in _disk_heads(disk)]
     if path.suffix.casefold() == '.zip':
         out = []
         with zipfile.ZipFile(path) as archive:
@@ -102,6 +115,16 @@ def is_disk_image(path: Path) -> bool:
     return Path(path).suffix.casefold() in DISK_EXTENSIONS
 
 
+def one_game(files) -> bool:
+    """Whether these disks, the first one first, can be nothing but one game: the first one starts, and it is sure that no other does
+    (atarist_disk.starts_something). A disk that cannot be read for it (an STX image, a custom format from the first track on) leaves the question open: False."""
+    try:
+        starts = [Path(file).stat().st_size <= MAX_DISK_BYTES and starts_something(Path(file).read_bytes(), Path(file).suffix) for file in files]
+    except (OSError, ValueError, struct.error, IndexError):
+        return False
+    return starts[0] is True and all(start is False for start in starts[1:])
+
+
 @dataclass(frozen=True)
 class AtariStDisk:
     name: str
@@ -118,6 +141,7 @@ class AtariStInput:
     title: str
     disks: tuple[AtariStDisk, ...]
     content_sha256: str = ''      # the file's own digest when it was rebuilt from the game's export ('' = the identity)
+    sources: tuple[Path, ...] = ()      # the disks a playlist lists
 
     @property
     def game_key(self) -> str:
@@ -125,6 +149,12 @@ class AtariStInput:
 
     def disk_data(self) -> list[bytes]:
         """The disks' bytes, in order, checked again against the identity read at the start."""
+        if self.sources:
+            images = [source.read_bytes() for source in self.sources]
+            for source, data, disk in zip(self.sources, images, self.disks):
+                if hashlib.sha256(data).hexdigest() != disk.sha256:
+                    raise ConversionError(f'{source.name} changed during the conversion.')
+            return images
         blob = self.path.read_bytes()
         if hashlib.sha256(blob).hexdigest() != (self.content_sha256 or self.sha256):
             raise ConversionError(f'{self.path.name} changed during the conversion.')
@@ -132,7 +162,7 @@ class AtariStInput:
 
     def metadata(self) -> dict:
         return {'name': self.path.name, 'path': str(self.path), 'sha256': self.sha256, 'size': self.size,
-                'format': 'atarist-zip' if self.path.suffix.casefold() == '.zip' else 'atarist-disk',
+                'format': {'.zip': 'atarist-zip', '.m3u': 'atarist-set'}.get(self.path.suffix.casefold(), 'atarist-disk'),
                 'disks': [{'name': d.name, 'sha256': d.sha256, 'size': d.size, 'format': d.format} for d in self.disks]}
 
 
@@ -161,16 +191,35 @@ def _disks(path: Path, blob: bytes) -> list[tuple[str, bytes]]:
     return out
 
 
+def _record(path: Path, images) -> tuple[AtariStDisk, ...]:
+    disks = tuple(AtariStDisk(name, hashlib.sha256(data).hexdigest(), len(data), Path(name).suffix.casefold().lstrip('.')) for name, data in images)
+    if any(not d.size for d in disks):
+        raise ConversionError(f'{path.name}: an empty floppy image.')
+    return disks
+
+
+def _read_playlist(path: Path) -> AtariStInput:
+    sources, images = tuple(playlist(path)), []
+    for disk in sources:
+        try:
+            if disk.stat().st_size > MAX_DISK_BYTES:
+                raise ConversionError(f'{disk.name} is larger than an Atari ST floppy image ({disk.stat().st_size} bytes).')
+            images.append((disk.name, disk.read_bytes()))
+        except OSError as error:
+            raise ConversionError(f'{path.name}: {disk.name} cannot be read ({error.strerror or error}).') from None
+    disks = _record(path, images)
+    return AtariStInput(path, disk_set_sha256(data for _, data in images), sum(disk.size for disk in disks), clean_title(path.name), disks, sources=sources)
+
+
 def read_input(path) -> AtariStInput:
     path = Path(path)
+    if path.suffix.casefold() == '.m3u':
+        return _read_playlist(path)
     size = path.stat().st_size
     if size > MAX_INPUT_BYTES:
         raise ConversionError(f'{path.name} is larger than an Atari ST floppy game ({size} bytes).')
     blob = path.read_bytes()
-    disks = tuple(AtariStDisk(name, hashlib.sha256(data).hexdigest(), len(data), Path(name).suffix.casefold().lstrip('.'))
-                  for name, data in _disks(path, blob))
-    if any(not d.size for d in disks):
-        raise ConversionError(f'{path.name}: an empty floppy image.')
+    disks = _record(path, _disks(path, blob))
     digest = hashlib.sha256(blob).hexdigest()
     claim = recovered.claimed(path, digest)      # a ZIP rebuilt from the game's export keeps the game's identity
     if claim is None:

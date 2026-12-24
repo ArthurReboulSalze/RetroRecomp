@@ -451,7 +451,7 @@ HOST_NATIVE = frozenset((
     # (the adapters of the machines on the kit are added from their profiles below)
     'hostkit/adapters/rrhk_x68k.inc', 'hostkit/adapters/rrhk_computer.inc', 'hostkit/adapters/rrhk_amiga.inc',
     'hostkit/adapters/rrhk_atarist.inc', 'hostkit/adapters/rrhk_n64.inc', 'hostkit/adapters/rrhk_keypad.inc', 'hostkit/adapters/rrhk_pad_mouse.inc',
-    'hostkit/adapters/rrhk_sprite_option.inc',
+    'hostkit/adapters/rrhk_sprite_option.inc', 'hostkit/adapters/rrhk_save_held.inc', 'hostkit/adapters/rrhk_start_hint.inc',
     # The Amstrad CPC's (in development, its adapter to come): the boot key sequence player and its key table.
     'hostkit/adapters/rrhk_boot_keys.h', 'hostkit/adapters/rrhk_cpc_keys.h')) | frozenset('hostkit/' + profile.host_adapter for profile in ALL_PROFILES
                                                     if profile.host_adapter)
@@ -812,7 +812,6 @@ SHARED_INPUTS = {
         'native/amiga_whdload/rr_resload.h',
         'native/hostkit/adapters/rrhk_amiga.inc',
         'native/hostkit/words/amiga.inc',
-        'native/wide_digest.h',      # the digest of a picture, a RAM or a state that the runs of one build compare (header only)
         'retrorecomp.amiga',
         'retrorecomp.amiga_codegen',
         'retrorecomp.amiga_translate',
@@ -880,6 +879,10 @@ SHARED_INPUTS = {
         'retrorecomp.msx_knowledge', 'retrorecomp.msx2plus_knowledge',
         'retrorecomp.msx_rom',
         'retrorecomp.msx_routes',
+    ),
+    # The M3U that lists the disks of one game, read once for the computers that take one.
+    ('atarist', 'c64', 'msx', 'msx2', 'msx2plus', 'x68'): (
+        'retrorecomp.disk_playlist',
     ),
     # The walk of a player's own record, shared by the two 68000 computers that keep one.
     # The driver of the qualified 68000 decoder tool (m68k_observed.build_decoder): the X68000 and the Atari ST build theirs from
@@ -1253,6 +1256,28 @@ SHARED_INPUTS = {
     'shares:hostkit_computer': (
         'native/hostkit/adapters/rrhk_computer.inc',
     ),
+    # A save that another program holds, for the machines that keep what a game wrote on its disks: told apart from « no save » and never
+    # written over (native/save_read.h), and the notice that says so (host role, in HOST_NATIVE above).
+    # The one helper that sets an unusable save file aside: the PlayStation's memory card, the one-file saves of the
+    # Atari ST and the Commodore 64 (save_read.h names it for the others).
+    # cart_save.c moves to it in a later release, with identical results, and its machines join the owners then.
+    ('shares:held_saves', 'psx'): (
+        'native/save_set_aside.h',
+    ),
+    ('atarist', 'c64', 'psx'): (
+        'native/save_set_aside.c',
+    ),
+    'shares:held_saves': (
+        'native/hostkit/adapters/rrhk_save_held.inc',
+        'native/save_read.h',
+    ),
+    # Whether a disk computer's program loads behind a picture that stands still, so that the host may run its frames unpaced (header only).
+    ('amiga', 'a1200', 'atarist', 'c64'): (
+        'native/disk_loading.h',
+        'native/wide_digest.h',      # the digest of a picture, a RAM or a state that the runs of one build compare (header only)
+        # The one hint of a game's start (the disk keys, the first page's keys), of the adapters that say one. Host role.
+        'native/hostkit/adapters/rrhk_start_hint.inc',
+    ),
     # The on-screen keypad of a gamepad player (docs/HOST_KIT.md 2.6): an adapter includes it and calls it from hooks the shell already
     # calls; hashed by the machines whose adapter includes it only (the ColecoVision). Host role (in HOST_NATIVE above).
     'shares:hostkit_keypad': (
@@ -1305,8 +1330,7 @@ SHARED_INPUTS = {
     'shares:state_file': (
         'native/state_file.h',
     ),
-    # The copies of the disks a game writes, kept beside the game (native/disk_copies.inc): the Amstrad CPC first, the MSX2+ later
-    # with a proof that its files stay the same. Game role.
+    # The copies of the disks a game writes, kept beside the game (native/disk_copies.inc): the Amstrad CPC and the MSX2+. Game role.
     'shares:disk_copies': (
         'native/disk_copies.inc',
     ),

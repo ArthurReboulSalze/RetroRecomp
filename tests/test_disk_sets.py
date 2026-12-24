@@ -217,9 +217,6 @@ class EachMachinesGroupingTests(unittest.TestCase):
     def test_msx2plus(self):
         self.keeps_todays_groupings('.dsk', '.di1', '.di2')
 
-    def test_atari_st(self):
-        self.never_grouped('.st', '.msa', '.stx', '.ipf')
-
     def test_amiga(self):
         self.never_grouped('.lha')
         self.keeps_todays_groupings('.adf', '.adz', '.dms')
@@ -233,6 +230,14 @@ class EachMachinesGroupingTests(unittest.TestCase):
                 self.assertEqual(self.grouped(self.NAMED, suffix), ([('Game', list(self.NAMED[:2]))], ['Alone']))
                 self.assertEqual(self.grouped(('Disk 1', 'Disk 2', 'Disk 10', 'Disk Utility'), suffix),
                                  ([('Quest', ['Disk 1', 'Disk 2', 'Disk 10'])], ['Disk Utility']))     # the folder's name, in the numbers' order
+
+    def test_atari_st(self):
+        for suffix in ('.ipf', '.stx', '.msa', '.st'):
+            with self.subTest(suffix=suffix):
+                self.keeps_todays_groupings(suffix)
+        # TOSEC's words after the number describe the disk; a dump code tells another copy of the set.
+        named = ('Game (1990)(Pub)(Disk 1 of 2)[intro]', 'Game (1990)(Pub)(Disk 2 of 2)[a]', 'Game (1990)(Pub)(Disk 2 of 2)', 'Game (1990)(Pub)(Disk 1 of 2)[a]')
+        self.assertEqual(self.grouped(named, '.st'), ([('Game (1990)(Pub)', [named[0], named[2]]), ('Game (1990)(Pub)[a]', [named[3], named[1]])], []))
 
     def test_only_the_commodore_64_asks_for_it(self):
         from retrorecomp.rom_sources import disk_set_kinds

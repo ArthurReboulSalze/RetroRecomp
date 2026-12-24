@@ -55,8 +55,12 @@ for 1,500 frames exactly as the reference that loaded the disk (`floppy.start.em
 `--power-on` starts with the load instead: it then runs as fast as the PC can, without sound, and says so. Nothing the player does
 changes that, and no key or pad reaches the C64 until the program runs.
 
-The loads that a game does later are at the drive's own speed. Ctrl+F5 held speeds them up, and a notice says it at the first one. In a
-match they are always at the drive's speed.
+The loads that a game does later are sped up by themselves (1.15.7) while the drive sends to the machine and the picture has stood still and silent for a second
+(`native/disk_loading.h`, shared with the Amiga and the Atari ST; `rr_c64_loading`): the same frames, only without a wait between them and
+without sound. A page that stays still and silent for longer than a second meanwhile cannot be told from a loading: it is on screen for a shorter
+time. A load behind a moving picture or a tune keeps the drive's own speed; Ctrl+F5 held speeds it up, and a notice says it at the
+first one. The motor alone does not count, since a game may leave it on: the bus between the drive and the machine must have moved within
+the second. In a match a load is always at the drive's speed.
 
 - **The program** is the first closed program of the disk's directory whose name can be typed (many cracks begin with separator
   entries, so `LOAD"*"` is not the first choice). A name that a wildcard pattern would also match on an earlier entry is skipped for the
@@ -100,7 +104,8 @@ pen, gun, paddle or mouse is read yet: a game that needs one is not offered one.
 
 **Saves.** The player's disk images are never changed. What a game writes, on its own disks or on the blank save disk, is kept in
 `disk-writes.bin` beside the game (the tracks that differ, as the drive's head wrote them), written when the drive stops after a write and at exit; a file that is not valid is kept aside as `disk-writes.bin.unusable-N`
-and the game starts from its disks.
+and the game starts from its disks. A file that another program holds is tried for two seconds; still held, it is left alone for the whole run and
+the game says that nothing is saved (`native/save_read.h`).
 
 **The disks come back from the game.** When the player's disk images are gone, the converter reads them out of the exported game, checks each
 one against the report's SHA-256, and converts from them ([UPGRADES.md](UPGRADES.md)). The ROMs are still asked for.

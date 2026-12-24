@@ -53,7 +53,7 @@ class Commodore64Profile(SystemProfile):
     notice_files = ('licenses/virtualc64.md',)
     # What of a game enters its simulation identity (retrorecomp/simulation_identity.py): its start command and its video standard.
     simulation_sources = (SimulationSource('payload/c64_payload.h', drop=('RR_C64_GAME_TITLE',)),)
-    stamp_groups = ('hostkit_computer', 'conversion_gates')
+    stamp_groups = ('hostkit_computer', 'held_saves', 'conversion_gates')
     host_adapter = 'adapters/rrhk_c64.inc'
     # Multiplayer (docs/NEW_MACHINE.md step 3): two seats, the two control ports (player 1 in port 2, as in a game played alone), the host typing for everyone; the
     # rollback tier: the state carries the inserted disk as a delta against the image it started from (about 290 KB, a save or a load well under a millisecond

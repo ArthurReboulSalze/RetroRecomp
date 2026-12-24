@@ -287,6 +287,13 @@ class DiscAndDiskTests(unittest.TestCase):
         rom['disks'][1]['sha256'] = digest(first)                             # a disk that is not the one the report names
         self.assertIsNone(reader.write(self.game('atarist', exe, identity, {'rom': rom}), self.scratch))
 
+        (self.folder / 'one.st').write_bytes(first)                           # loose disks, one playlist: given back as a playlist of disks
+        (self.folder / 'two.st').write_bytes(second)
+        (self.folder / 'Game.m3u').write_text('one.st\ntwo.st\n', 'utf-8')
+        item = atarist.read_input(self.folder / 'Game.m3u')
+        target = reader.write(self.game('atarist', exe, item.sha256, {'rom': item.metadata()}), self.scratch)
+        self.assertEqual((target.name, atarist.read_input(target).sha256, atarist.read_input(target).disk_data()), ('Game.m3u', item.sha256, [first, second]))
+
     def test_commodore_64_disks_of_one_image_or_of_a_set(self):
         from retrorecomp import c64_disk
         first, second = bytes(174848), b'\1' * 174848

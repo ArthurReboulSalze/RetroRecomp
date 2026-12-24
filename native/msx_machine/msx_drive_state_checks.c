@@ -93,6 +93,7 @@ static int msx_sram_path(wchar_t *out, size_t n) { (void)out; (void)n; return 0;
 static int msx_sram_notice(void) { return 0; }
 static int msx_sram_flush(uint64_t ticks, int now) { (void)ticks; (void)now; return 1; }
 static uint64_t SDL_GetTicks64(void) { return 0; }
+static struct { struct { uint8_t held; } disk[RR_MSX_DISKS]; } copies;
 static int disk_copy_path(unsigned n, wchar_t *out) { (void)n; (void)out; return 0; }
 static unsigned disk_saves, notices;
 static void disks_save(void) { ++disk_saves; }

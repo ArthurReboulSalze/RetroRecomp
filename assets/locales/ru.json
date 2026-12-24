@@ -799,7 +799,9 @@
     "Yellow": "Жёлтая"
   },
   "runtime:atarist": {
-    "Acts as": "Режим"
+    "Acts as": "Режим",
+    "Ctrl+Alt+Page Down  Next disk": "Ctrl+Alt+Page Down  Next disk",
+    "Save file in use elsewhere: nothing is saved": "Save file in use elsewhere: nothing is saved"
   },
   "runtime:c64": {
     "Ctrl or Alt": "Ctrl or Alt",
@@ -822,7 +824,8 @@
     "Player 1's port (Ctrl+Alt+J): %s": "Player 1's port (Ctrl+Alt+J): %s",
     "RUN/STOP": "RUN/STOP",
     "S, pad A": "S, pad A",
-    "Save disk in the drive": "Save disk in the drive"
+    "Save disk in the drive": "Save disk in the drive",
+    "Save file in use elsewhere: nothing is saved": "Save file in use elsewhere: nothing is saved"
   },
   "runtime:cdi": {
     "Hotel Mario: 1 jumps, 2 shuts a door": "Hotel Mario: 1 прыжок, 2 закрыть дверь",
@@ -836,18 +839,23 @@
   "runtime:cpc": {
     "F1-F9, F10 alone: the CPC's f1-f9, f0": "F1-F9, F10 без Ctrl: f1-f9, f0 CPC",
     "Pad 2: keys 6 5 R T G F": "Геймпад 2: клавиши 6 5 R T G F",
+    "Save file in use elsewhere: nothing is saved": "Save file in use elsewhere: nothing is saved",
     "Sound: %s": "Звук: %s",
     "mono (built-in speaker)": "моно (встроенный динамик)",
     "stereo (headphone jack)": "стерео (наушники)"
   },
   "runtime:msx": {
     "F1-F5 alone: the MSX's; F6-F10: Shift+F1-F5": "F1-F5 без Ctrl: MSX; F6-F10: Shift+F1-F5",
+    "Save file in use elsewhere: nothing is saved": "Save file in use elsewhere: nothing is saved",
     "Sprite flicker reduction: %s": "Меньше мерцания спрайтов: %s"
   },
   "runtime:psx": {
     "Automatic disc change: %s": "Автосмена диска: %s",
     "Disc %d/%d (automatic)": "Диск %d/%d (авто)",
     "Select + R1 held": "Select + R1 удерживать"
+  },
+  "runtime:x68k": {
+    "Save file in use elsewhere: nothing is saved": "Save file in use elsewhere: nothing is saved"
   },
   "ui": {
     "a1200_kickstart_check": "Проверить Kickstart",

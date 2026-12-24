@@ -3,8 +3,8 @@
 The machine is listed when the installation carries the converter's own files (`available()`); a ST floppy image is refused with a
 sentence otherwise.
 
-What it converts: a game on the floppy images of a plain ST, STF or Mega ST (IPF, STX, MSA or ST images, alone or in a ZIP that
-holds only them), run on Hatari (GPL-2.0, its cycle-exact 68000) with the player's own TOS 1.00-1.04 or EmuTOS. The 68000
+What it converts: a game on the floppy images of a plain ST, STF or Mega ST (IPF, STX, MSA or ST images, alone, in a ZIP that
+holds only them, in an M3U, or as the numbered files of one folder), run on Hatari (GPL-2.0, its cycle-exact 68000) with the player's own TOS 1.00-1.04 or EmuTOS. The 68000
 instructions it is seen running (RAM, TOS ROM, cartridge area) become guarded native steps that call Hatari's own handler of their
 opcode; the rest runs on Hatari's interpreter, counted. Not yet:
 the STE, the Mega STE, the TT and the Falcon, hard disks, the monochrome monitor.
@@ -47,6 +47,20 @@ class AtariStProfile(SystemProfile):
     optional_notice_files = ('licenses/emutos.md',)
     name = 'Atari ST'
     extensions = ('.ipf', '.stx', '.msa', '.st', '.zip')
+    # A playlist is the ST's by the disks it lists (format_routing).
+    claimed_by_content = ('.m3u',)
+    # The numbered disks of one game become one entry, an M3U (rom_sources.disk_sets). TOSEC describes each disk after its number, as the Amiga's: only a
+    # dump code tells another copy of the set.
+    disk_set = (('.ipf', '.stx', '.msa', '.st'), 'atarist-sets')      # atarist.DISK_EXTENSIONS
+    disk_set_described = True
+    disk_set_most = 8                        # atarist.MAX_DISKS
+
+    def disk_set_unbracketed(self, files) -> bool:
+        """Whether disks numbered without brackets (« Game Disk 1.st ») can only be one game: a series of public domain disks has such names too, and each of
+        those has its own programs."""
+        from ..atarist import one_game
+        return one_game(files)
+
     export_folder = 'Atari ST'
     video_modes = ('native',)
     status = 'supported'
@@ -71,7 +85,7 @@ class AtariStProfile(SystemProfile):
     quick_frames = 3000
     fallback_display = 'opcodes'
     # neogeo_codegen, m68000_state_rules: m68k_observed builds with their decoder tool and state rules.
-    stamp_groups = ('m68k_observed', 'hostkit_computer', 'conversion_gates', 'm68k_media_knowledge', 'path_records',
+    stamp_groups = ('m68k_observed', 'hostkit_computer', 'held_saves', 'conversion_gates', 'm68k_media_knowledge', 'path_records',
                     'neogeo_codegen', 'm68000_state_rules')
     path_spec = PathSpec(order=13, sections=(('m68k', 'atarist'),),
                          source_bounds=(('disk', (1, 1 << 30)), ('tos', (1, 1 << 20))),
@@ -99,9 +113,14 @@ class AtariStProfile(SystemProfile):
         return converter_available()
 
     def identify_path(self, path: Path, suffix: str, selected_system: str | None):
-        from ..atarist import DISK_EXTENSIONS, disk_members
+        from ..atarist import DISK_EXTENSIONS, disk_members, playlist
         if suffix == '.zip':
             if disk_members(path) is None:
+                return None
+        elif suffix == '.m3u':
+            try:
+                playlist(path)
+            except RuntimeError:
                 return None
         elif suffix not in DISK_EXTENSIONS:
             return None
@@ -111,6 +130,15 @@ class AtariStProfile(SystemProfile):
         if selected_system and selected_system != self.id:
             raise ConsoleMismatchError('Detected Atari ST; choose Automatic or Atari ST.', self.id)
         return self
+
+    def identify_playlist(self, path: Path, selected_system: str | None):
+        """A playlist of ST disks (format_routing): the game, or the reason it is not one."""
+        from ..atarist import playlist
+        try:
+            playlist(path)
+        except RuntimeError as error:
+            raise UnsupportedConsoleError(str(error)) from None
+        return self.identify_path(path, '.m3u', selected_system)
 
     def request_identity(self, item, options: dict, settings: dict) -> None:
         """The TOS the machine boots is part of the request: the player's own image (its SHA-256), or EmuTOS (its pin)."""

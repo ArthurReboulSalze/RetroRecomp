@@ -12,7 +12,6 @@
  *    the real drive takes a minute or more. Nothing the player does stops it, and nothing of the player reaches the machine meanwhile. Ctrl+F5
  *    held does the same for the loads of the game itself. */
 #include "hostkit/hostkit.h"
-#include "hostkit/hostkit_internal.h"      /* rrhk_start_help: read only */
 #include "retro_menu.h"
 #include "runtime_i18n.h"
 #include "hostkit/words/c64.inc"   /* its own game-menu words (rr_words_add) */
@@ -58,6 +57,8 @@ static const RrhkAction c_actions[C_ACTIONS] = {
 #define RRC_HELP_MOUSE 0
 #define RRC_HELP_DISKS 0                              /* listed by c_help_rows itself, at the top of the C64's page */
 #include "hostkit/adapters/rrhk_computer.inc"
+#include "hostkit/adapters/rrhk_save_held.inc"
+#include "hostkit/adapters/rrhk_start_hint.inc"
 
 /* ---- the keyboard, by position ---- */
 enum { C_SHIFT = RR_C64_KEY(6, 4), C_NONE = 255 };       /* the right SHIFT: what the machine's own cursor-up needs */
@@ -186,10 +187,10 @@ static void c_disks(void) {
 }
 
 /* ---- the machine table ---- */
-/* Fast forward by itself until the first program runs, never in a match. No input holds it off (loading_holdoff is the X68000's): a mouse that moves
+/* Fast forward by itself until the first program runs, then while the game reads its disk behind a picture that stands still; never in a match. No input holds it off (loading_holdoff is the X68000's): a mouse that moves
  * over the window or a stick that is never at rest would keep the speed of a real drive for the whole load. */
 static bool c_fast_forward(void) {
-   return x_fast_forward() || (!rrc_session() && !player_blocked() && rr_c64_starting(session));
+   return x_fast_forward() || (!rrc_session() && !player_blocked() && (rr_c64_starting(session) || rr_c64_loading(session)));
 }
 /* What the player reads meanwhile, with a moving sign; a notice of the kit's own stays up until its time is over. Once the game runs, its own loads are
  * at the drive's speed: the first time the drive turns for five seconds, the key that speeds them up is said, once. */
@@ -197,19 +198,18 @@ static void c_loading_notice(void) {
    static const char *const sign[4] = {"o...", ".o..", "..o.", "...o"};      /* as wide at every step */
    static char shown[sizeof rrhk_ui()->status];
    static unsigned turning;
-   static bool told, keys_told;
+   static bool told;
    const RrhkUi *ui = rrhk_ui();
    char text[sizeof shown];
    if (!ca.windowed) return;
+   if (rrc_save_held_notice(writes_hold.refused, true)) rrc_start_told = true;      /* worth more than the hint of the start */
    if (!rr_c64_starting(session)) {
-      if (!keys_told) {      /* what the first page of many games asks for */
-         keys_told = true;
-         /* A swap is kept for the game's next starts, where nothing else would say why the fire is dead (Arthur on Bombjack, 13 December 2026). */
-         if (sa.port1) rrhk_notice(rr_tr("Ctrl+Alt+J  Player 1's joystick is in port 1"), 8000);
-         /* A game on several disks asks for the other one without saying which keys change it (Arthur on Turrican II, 16 December 2026). */
-         else if (rrhk_start_help() && rr_c64_disk_count(session) > 1 && !rrc_session()) rrhk_notice(rr_tr("Ctrl+Alt+Page Down  Next disk or side"), 8000);
-         else if (rrhk_start_help()) rrhk_notice(rr_tr("Esc / pad X  RUN/STOP | pad B  SPACE"), 8000);
-      }
+      /* What the first page of many games asks for. A swap is kept for the game's next starts, where nothing else would say why the fire is dead (Arthur on
+       * Bombjack, 13 December 2026). */
+      if (sa.port1) rrc_start_hint(rr_tr("Ctrl+Alt+J  Player 1's joystick is in port 1"), false);
+      /* A game on several disks asks for the other one without saying which keys change it (Arthur on Turrican II, 16 December 2026). */
+      else if (rr_c64_disk_count(session) > 1 && !rrc_session()) rrc_start_hint(rr_tr("Ctrl+Alt+Page Down  Next disk or side"), true);
+      else rrc_start_hint(rr_tr("Esc / pad X  RUN/STOP | pad B  SPACE"), true);
       turning = rr_c64_drive_turning(session) ? turning + 1 : 0;
       if (told || turning < 250 || fast_forward || rrc_session()) return;
       told = true;
@@ -368,14 +368,16 @@ static bool c_session_save_put(const void *in, size_t size) {
  * Nothing is written when the match played on the untouched disks because the saved ones were too big, or when nothing was written. */
 static bool c_session_save_commit(void) {
    uint8_t *data = NULL, *previous;
-   uint32_t previous_size;
-   size_t size;
+   size_t previous_size, size;
    char backup[PATH_CAP + 16];
+   wchar_t path[PATH_CAP];
    if (!sa.commit_path[0] || sa.save_kept) return false;
    if (!rr_c64_writes_count(session)) return true;
    if (!(size = rr_c64_writes_serialize(session, &data)) || !data) return false;
+   unsigned tries = RR_SAVE_TRIES;
    snprintf(backup, sizeof backup, "%s.bak", sa.commit_path);
-   if ((previous = read_file(sa.commit_path, &previous_size))) {      /* the file it replaces, kept */
+   if (!rr_from_utf8(sa.commit_path, path, PATH_CAP) || rr_save_read(path, 64u << 20, &tries, &previous, &previous_size) == RR_SAVE_HELD) { free(data); return false; }
+   if (previous) {                                                     /* the file it replaces, kept */
       bool kept = write_file(backup, "", 0, previous, previous_size);
       free(previous);
       if (!kept) { free(data); return false; }
@@ -391,7 +393,7 @@ static bool c_session_save_commit(void) {
 extern bool rrhk_session_guest(void);       /* the kit's: this seat is a guest in the match */
 static void c_session_begin(uint64_t clock) {
    (void)clock;                              /* the machine has no clock of this PC's: its time-of-day clocks count the machine's own cycles */
-   if (writes_path[0]) snprintf(sa.commit_path, sizeof sa.commit_path, "%s", writes_path);
+   if (writes_path[0] && !writes_hold.held) snprintf(sa.commit_path, sizeof sa.commit_path, "%s", writes_path);
    writes_path[0] = 0;
    sa.save_kept = false;
    if (rrhk_session_guest()) {
