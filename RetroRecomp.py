@@ -507,6 +507,10 @@ def main() -> int:
                       help="Force the game's custom settings on (--profile) or off (--no-profile); by default as the list's tick.")
     play.add_argument("--headless", action="store_true", help="No window and no sound: SDL's offscreen video and dummy audio.")
     play.add_argument("--timeout", type=float, metavar="SECONDS", help="Stop the game after this long (exit code 124).")
+    bundle = sub.add_parser("bundle", parents=[common], help="Make a bundle: several compiled games of one machine in one executable (docs/BUNDLES.md).")
+    bundle.add_argument("name", help="The bundle's name (its file name, beside the games).")
+    bundle.add_argument("games", nargs="+", help="Two games or more: executables, or titles of the collection.")
+    bundle.add_argument("--system", dest="system_one", metavar="ID", help="Narrow a title to one machine.")
     covers = sub.add_parser("covers", parents=[common], help="Search the missing box art online, or `covers apply` the saved covers to the executables.")
     covers.add_argument("games", nargs="*", help="Games to treat (titles or executables); none: the whole list. Start with `apply` to apply covers.")
     covers.add_argument("--system", action="append", metavar="ID", help="Only this machine; repeatable.")
@@ -552,8 +556,9 @@ def main() -> int:
             from retrorecomp.window import launch
             use_installed_tools()
             return launch()
-        elif args.command in ("games", "play", "covers", "sync", "profile", "doctor", "folder-icons"):
-            return {"games": cli_commands.cmd_games, "play": cli_commands.cmd_play, "covers": cli_commands.cmd_covers,
+        elif args.command in ("games", "play", "bundle", "covers", "sync", "profile", "doctor", "folder-icons"):
+            return {"games": cli_commands.cmd_games, "play": cli_commands.cmd_play, "bundle": cli_commands.cmd_bundle,
+                    "covers": cli_commands.cmd_covers,
                     "sync": cli_commands.cmd_sync, "profile": cli_commands.cmd_profile,
                     "folder-icons": cli_commands.cmd_folder_icons,
                     "doctor": cli_doctor.cmd_doctor}[args.command](args)

@@ -73,6 +73,7 @@ docs/*
 !docs/COMPILATION_LIBRARY.md
 !docs/RUNTIME_FEEDBACK.md
 !docs/COMPILED_GAMES.md
+!docs/BUNDLES.md
 !docs/UPGRADES.md
 !docs/UPGRADES_HISTORY.md
 !docs/upgrades/

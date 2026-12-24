@@ -1,6 +1,28 @@
 """Interface strings, English and French (interface_strings/__init__.py). Compiled Games, the front-end, the covers, a game's card, its size and its patches."""
 
 STRINGS = {
+    # Bundles (« Coffret », docs/BUNDLES.md): the word, making one, and why a game is left out (bundle.REFUSALS).
+    'bundle_word': ('Bundle', 'Coffret'),
+    'bundle_make': ('Make a bundle…', 'Créer un coffret…'),
+    'bundle_name_prompt': ('Name of the bundle', 'Nom du coffret'),
+    'bundle_made': ('Bundle made: {name} ({count} games).', 'Coffret créé : {name} ({count} jeux).'),
+    'bundle_left_out': ('Left out: {title} ({reason})', 'Laissé de côté : {title} ({reason})'),
+    'bundle_refused_report': ('no conversion report names it', 'aucun rapport de conversion ne le nomme'),
+    'bundle_refused_unproved': ('it is not the file its conversion checked', "ce n'est pas le fichier que sa conversion a vérifié"),
+    'bundle_refused_old': ('converted before bundles: convert it again', 'converti avant les coffrets : reconvertis-le'),
+    'bundle_refused_machine': ("this machine's games cannot go into a bundle yet", 'les jeux de cette machine ne vont pas encore dans un coffret'),
+    'bundle_refused_other_machine': ('another machine (one machine per bundle)', 'une autre machine (une seule machine par coffret)'),
+    'bundle_refused_folder': ('not in the same games folder', 'pas dans le même dossier de jeux'),
+    'bundle_refused_twice': ('the same game twice', 'deux fois le même jeu'),
+    'bundle_refused_bundle': ('a bundle does not go into a bundle', 'un coffret ne va pas dans un coffret'),
+    'bundle_too_few': ('A bundle needs two games at least.', 'Un coffret demande au moins deux jeux.'),
+    'bundle_name_taken': ('A file of that name is already there and is not a bundle.', "Un fichier de ce nom existe déjà et ce n'est pas un coffret."),
+    'bundle_name_bad': ('That name cannot be a file name.', 'Ce nom ne peut pas être un nom de fichier.'),
+    'bundle_busy': ('The bundle is open: close it first.', "Le coffret est ouvert : ferme-le d'abord."),
+    'bundle_icon_none': ('None of its games has an icon.', "Aucun de ses jeux n'a d'icône."),
+    'bundle_check_failed': ("The bundle's own launcher did not accept it: nothing was replaced.", "Le lanceur du coffret ne l'a pas accepté : rien n'a été remplacé."),
+    'bundle_write_failed': ('The bundle could not be written beside the games.', "Le coffret n'a pas pu être écrit à côté des jeux."),
+    'bundle_format_refused': ('These games cannot make one bundle (too many, or two files of one name).', 'Ces jeux ne peuvent pas faire un coffret (trop nombreux, ou deux fichiers du même nom).'),
     # The special controls of a game (special_controls.py): the lists' column and the front-end's gun category.
     'special_gun': ('Light gun', 'Pistolet'),
     'special_wheel': ('Wheel', 'Volant'),

@@ -206,6 +206,7 @@ docs/ATARI_ST_TRANSLATION.md
 docs/AUDIO.md
 docs/BOXART.md
 docs/BUILDING.md
+docs/BUNDLES.md
 docs/CDI.md
 docs/COLECOVISION.md
 docs/COMMAND_LINE.md
@@ -499,6 +500,7 @@ native/banked_emitter.inc
 native/banked_reference_state.inc
 native/banked_runtime.inc
 native/banked_vectors.c
+native/bundle/bundle_launcher.c
 native/c64_machine/CMakeLists.txt
 native/c64_machine/c64_player.c
 native/c64_machine/c64_session.cpp
@@ -1443,6 +1445,8 @@ retrorecomp/board_places.py
 retrorecomp/box_art_cache.py
 retrorecomp/branding.py
 retrorecomp/build_cleanup.py
+retrorecomp/bundle.py
+retrorecomp/bundle_format.py
 retrorecomp/c64_build.py
 retrorecomp/c64_conversion.py
 retrorecomp/c64_core.py
@@ -2147,6 +2151,7 @@ tests/test_build_cleanup.py
 tests/test_build_config.py
 tests/test_build_tools_offer.py
 tests/test_bulk_detection.py
+tests/test_bundle.py
 tests/test_c64_core_stage.py
 tests/test_c64_cpu_forms.py
 tests/test_c64_disk.py
@@ -2728,6 +2733,7 @@ tools/build_sys32_catalogue.py
 tools/build_window_notices.py
 tools/build_xboard_catalogue.py
 tools/build_yboard_catalogue.py
+tools/bundle_selftest.py
 tools/c64_core/CMakeLists.txt
 tools/c64_core/build.py
 tools/c64_core/bus_test.py

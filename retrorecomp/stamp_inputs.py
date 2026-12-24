@@ -138,6 +138,9 @@ INTERFACE_MODULES = frozenset(('__init__', 'i18n', 'interface_strings',
                                'credits_music', 'compiled_games',
                                # « Delete game… » of Compiled Games (the exe, its report, the saves when asked).
                                'game_removal',
+                               # Bundles (« Coffret », docs/BUNDLES.md): the file format and its assembly from games already published and
+                               # proved; a bundle stores each game's executable byte for byte and moves no stamp of any game.
+                               'bundle', 'bundle_format',
                                # A PlayStation game whose discs were once converted one per exe: its new card made from theirs
                                # at its first delivery (never over a card; the old ones only read). A save, never a game.
                                'psx_cards',

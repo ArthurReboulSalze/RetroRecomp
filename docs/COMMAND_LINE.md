@@ -119,6 +119,23 @@ sound. `--timeout` stops the game after that many seconds (exit code 124).
 
 **The exit code of `play` is the game's own**, not one of the table below.
 
+### bundle
+
+Make a bundle (« Coffret », [BUNDLES.md](BUNDLES.md)): several compiled games of one machine in one executable, beside them.
+
+```
+retro-recomp bundle NAME GAME GAME [GAME...] [--system ID]
+```
+
+`NAME` is the bundle's file name (`.exe` added on Windows); each `GAME` is an executable path or a title, as for `play`. No game is
+converted again: each one goes in as the file its conversion checked, and a game that cannot go in is left out and said, with
+the reason's key and words (a report missing, not the file its conversion checked, converted before bundles, a machine whose games
+are not ready yet, another machine or folder, the same dump twice, a bundle itself). With fewer than two games left, or when the
+bundle's own launcher does not accept the new file, nothing is made or replaced (`REFUSED`, the reason's key in `result.reason`).
+A file of that name is replaced only when it is a bundle. The JSON result: `bundle` (its path), `folder` (its `datas/bundles`
+folder), `system`, `games` (the titles that went in), `refused` (`title`, `executable`, `reason`, `words`) and `warnings` (what went
+less well without stopping it, such as the icon).
+
 ### covers
 
 ```

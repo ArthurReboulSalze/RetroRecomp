@@ -252,6 +252,48 @@ def cmd_play(args, popen=subprocess.Popen) -> int:
                     status='game_exit' if code else 'ok')
 
 
+# ---- bundle ------------------------------------------------------------------------------------------------------------
+
+def cmd_bundle(args, assemble=None) -> int:
+    """Make a bundle (« Coffret », docs/BUNDLES.md) of games of the collection: no game is converted again; a game that cannot go
+    in is left out and said (`refused`: its reason's key and words)."""
+    from . import bundle
+    from .i18n import tr
+    inventory, _ = load_inventory(False)
+    executables, reports, titles = [], [], []
+    for name in args.games:
+        path = Path(name).expanduser()
+        game = None
+        if path.is_file():
+            key = os.path.normcase(os.path.abspath(path))
+            game = next((g for g in inventory.snapshot() if g.key == key), None)
+        else:
+            found = resolve(args, inventory, name)
+            if isinstance(found, int):
+                return found
+            game, path = found, Path(found.executable)
+        executables.append(path)
+        reports.append(game.report if game is not None and game.report else None)
+        titles.append(game.title if game is not None else '')
+    try:
+        made = (assemble or bundle.assemble)(args.name, executables, reports=reports, titles=titles,
+                                             emit=lambda text: None if getattr(args, 'json', False) else print(text))
+    except bundle.BundleRefused as refusal:
+        return cli.fail(args, 'bundle', cli.REFUSED, f'no bundle made: {tr(refusal.reason)}'
+                        + (f' ({refusal.detail})' if refusal.detail and refusal.detail != refusal.reason else ''),
+                        {'reason': refusal.reason})
+    result = {'bundle': str(made.bundle), 'folder': str(made.folder), 'system': made.manifest['system'],
+              'games': made.included, 'warnings': list(made.warnings),
+              'refused': [{'title': t, 'executable': e, 'reason': r, 'words': tr(r)} for t, e, r in made.refused]}
+
+    def text(result):
+        lines = [tr('bundle_made', name=Path(result['bundle']).stem, count=len(result['games']))]
+        lines += ['  ' + tr('bundle_left_out', title=row['title'], reason=row['words']) for row in result['refused']]
+        lines += [f'  {warning}' for warning in result['warnings']]
+        return '\n'.join(lines)
+    return cli.emit(args, 'bundle', result, text)
+
+
 # ---- covers ------------------------------------------------------------------------------------------------------------
 
 def _has_card_cover(cards, game) -> bool:

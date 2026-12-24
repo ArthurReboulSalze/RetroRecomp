@@ -109,7 +109,9 @@ NAMED_BUT_NOT_BUILT = {('retrorecomp.amiga_knowledge', 'native/amiga_machine/ami
                        ('retrorecomp.amiga_knowledge', 'native/amiga_machine/amiga_bus.h'),
                        # The converter's own CHD reader, built with the converter's toolchain for the converter (NOT_INPUTS says why).
                        ('retrorecomp.chd_native', 'native/chd_sectors/chd_sectors.c'),
-                       ('retrorecomp.disc_digests', 'native/disc_stream/disc_stream.c')}
+                       ('retrorecomp.disc_digests', 'native/disc_stream/disc_stream.c'),
+                       # The bundle's launcher, built by the converter in front of the games of a bundle (NOT_INPUTS says why).
+                       ('retrorecomp.bundle', 'native/bundle/bundle_launcher.c')}
 # Files declared out of the stamps that a listed file names behind a switch no export's build sets: (the listed file, the file out) -> the switch.
 NAMED_BEHIND_A_SWITCH = {
     **{('native/amiga_machine/CMakeLists.txt', f'native/amiga_machine/amiga_bus.{suffix}'): 'RR_AMIGA_SHADOW' for suffix in ('cpp', 'h')},

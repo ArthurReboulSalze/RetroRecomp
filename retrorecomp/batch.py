@@ -362,6 +362,11 @@ def _export_records(output: Path, *, identities: set[str] | None = None, cancel=
             continue
         if _foreign_binary(output / name):
             continue
+        # A bundle (docs/BUNDLES.md) is never one game's export, even where a stale report of a deleted game names its file:
+        # it is never listed as that game, set aside or overwritten by that game's next conversion (bundle review S4).
+        from .bundle_format import is_bundle
+        if is_bundle(output / name):
+            continue
         # A deleted/replaced export can leave older revision reports using the
         # same filename. The current binary's branded identity wins over those
         # conflicting records; ambiguous/unbranded files remain protected.
@@ -380,6 +385,9 @@ def _export_records(output: Path, *, identities: set[str] | None = None, cancel=
         if path.name.casefold() in reported:
             continue
         if _foreign_binary(path):
+            continue
+        from .bundle_format import is_bundle
+        if is_bundle(path):
             continue
         identity = _embedded_export_identity(path)
         if identity and (identities is None or identity in identities):
@@ -911,6 +919,11 @@ class _Conversion:
             report['packing'] = packing_record(unpacked_identity, staged, packed_replayed=replayed)
         except (OSError, ValueError, KeyError):
             report['packing'] = {'recorded': False}
+        # Its machine keeps a game's files where a bundle's launcher says (SystemProfile.bundle_home): this export may go into a
+        # bundle, whose assembly checks it (bundle.check_member). Recorded per report: an export made before is never bundled.
+        if self.system.bundle_home:
+            from .bundle_format import HOME_CONTRACT
+            report['bundle_home'] = HOME_CONTRACT
         self.report = report = _write_report(self.report_path, report)
         if pending:
             emit(f"Nouvelle version prête ; remplacement à la fermeture du jeu : {target}")
