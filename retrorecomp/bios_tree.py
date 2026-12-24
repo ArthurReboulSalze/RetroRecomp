@@ -122,6 +122,8 @@ def lookup(wanted, root=None) -> dict:
             continue                      # ambiguous
         if firmware_search.RECOGNISERS[name].near is not None and not hits[0].known and len({hit.digest for hit in hits}) > 1:
             continue                      # weak
+        if firmware_search.lacks(name, hits[0].roles):
+            continue                      # one ROM of two: the game's own may still be given back (firmware_back)
         found[name] = str(hits[0].path)
     return found
 
@@ -343,7 +345,7 @@ def rows(result, lines, current: dict, language: str, tree=None) -> list:
             what = short_label(text, machine.label)
             if line is not None and not line.same:
                 state, name, ticked = 'found', Path(line.candidates[0].path).name, bool(line.ticked)
-            elif line is not None:
+            elif line is not None and not firmware_search.lacks(option, line.candidates[0].roles):
                 state, name, ticked = 'set', Path(value).name, False
             elif firmware_search.present(option, value):
                 from .paths import selected_bios_path

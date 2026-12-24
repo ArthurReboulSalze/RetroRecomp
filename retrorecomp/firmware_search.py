@@ -103,6 +103,7 @@ class Hit:
     known: bool = False      # a file of a known machine set, not only one that passes a check
     slot: str = ''           # the games it serves (a zone, a Kickstart version), where the machine picks an image per game
     files: tuple = ()        # the images of a folder to make from several (`_gathered`): `path` is then that folder
+    roles: tuple = ()        # each image of a folder (`_by_folder`), for an option that needs several of them together (`lacks`)
 
 
 @dataclass(frozen=True)
@@ -563,7 +564,7 @@ def _by_folder(option: str, hits: list) -> list:
         roles = list(dict.fromkeys(hit.role for hit in inside))
         grouped.append(Hit(option, folder, '; '.join(roles), (best, -len({h.digest for h in inside if h.rank == best}),
                                                               -len(distinct)),
-                           hashlib.sha256('\n'.join(sorted(distinct)).encode()).hexdigest()))
+                           hashlib.sha256('\n'.join(sorted(distinct)).encode()).hexdigest(), roles=tuple(roles)))
     grouped = _order(grouped)
     gathered = _gathered(option, hits)
     return [gathered, *grouped] if gathered else grouped
@@ -586,7 +587,7 @@ def _gathered(option: str, hits: list) -> Hit | None:
         kept.setdefault(hit.digest, hit)
     roles = '; '.join(dict.fromkeys(hit.role for hit in kept.values()))
     return Hit(option, store_directory() / option, roles, (-1,), hashlib.sha256('\n'.join(sorted(kept)).encode()).hexdigest(),
-               files=tuple(hit.path for hit in kept.values()))
+               files=tuple(hit.path for hit in kept.values()), roles=tuple(dict.fromkeys(hit.role for hit in kept.values())))
 
 
 def search(root, cancel=None, progress=None, first=()) -> Search:
@@ -770,7 +771,12 @@ def _holds_cbios(option: str, current: dict) -> bool:
 
 def present(option: str, value) -> bool:
     """Whether the firmware option holds a path that exists (a file, or a folder with something in it): « already set », whatever the
-    search found. The conversion makes its own checks; a file the converter's check does not know is still the player's choice."""
+    search found. The conversion makes its own checks; a file the converter's check does not know is still the player's choice. One ROM
+    of two that go together is not (`incomplete`): no game can be made with it."""
+    return _exists(value) and not incomplete(option, value)
+
+
+def _exists(value) -> bool:
     from .paths import selected_bios_path
     try:
         path = selected_bios_path(value)
@@ -783,13 +789,39 @@ def present(option: str, value) -> bool:
         return False
 
 
+def lacks(option: str, roles) -> bool:
+    """Whether an option that needs several images at once (firmware_back.SEVERAL: the Amiga CD32's two ROMs, the CDTV's) has fewer among `roles`."""
+    from .firmware_back import SEVERAL
+    return len(set(roles)) < SEVERAL.get(option, 0)
+
+
+def _roles_at(option: str, path: Path) -> set:
+    """The images of `option` in a folder, or in a file and beside it: what its conversion reads (amiga_cd32_rom.chosen)."""
+    from .firmware_store import _recognised
+    check = RECOGNISERS[option].check
+    return {hit[1] for item in _recognised(option, path if path.is_dir() else path.parent) if item.name.casefold() != 'rom.key'
+            for hit in check.identify(item) if hit[0] == option}
+
+
+def incomplete(option: str, value) -> bool:
+    """Whether the option names a place that exists and holds only a part of the images it needs together, or none: no conversion can use it."""
+    from .firmware_back import SEVERAL
+    from .paths import selected_bios_path
+    if option not in SEVERAL or not _exists(value):
+        return False
+    try:
+        return lacks(option, _roles_at(option, selected_bios_path(value)))
+    except OSError:
+        return False
+
+
 def holds(option: str, value) -> bool:
-    """Whether the path is firmware the option's own check recognises (a file, or a folder holding such files)."""
+    """Whether the path is firmware the option's own check recognises (a file, or a folder holding such files; all of them where several go together)."""
     from .paths import selected_bios_path
     recogniser = RECOGNISERS.get(option)
     try:
         path = selected_bios_path(value)
-        if path is None or recogniser is None:
+        if path is None or recogniser is None or incomplete(option, value):
             return False
         if path.is_dir():
             if recogniser.target != 'folder':
@@ -810,7 +842,8 @@ def holds(option: str, value) -> bool:
 def review(result: Search, current: dict) -> tuple[list, list]:
     """The lines to show, machine by machine and option by option, and the (label, machines) of the options nothing was
     found for. An option the player already set is never ticked by default (C-BIOS in an MSX field is not a choice to keep);
-    an ambiguous one neither."""
+    an ambiguous one neither, nor a part of images that go together (`lacks`: the CDTV's Kickstart 1.3 is every Amiga 500's). A field that
+    names such a part counts as not set: no game can be made with it."""
     lines, missing = [], []
     for name, key, machines in path_options():
         candidates = tuple(result.hits.get(name, ()))
@@ -824,7 +857,8 @@ def review(result: Search, current: dict) -> tuple[list, list]:
         weak = (RECOGNISERS[name].near is not None and not candidates[0].known
                 and len({hit.digest for hit in candidates}) > 1)
         same = bool(value) and _same_path(value, candidates[0].path)
-        free = not value or _holds_cbios(name, current)
+        free = not value or _holds_cbios(name, current) or incomplete(name, value)
+        part = lacks(name, candidates[0].roles)
         main = MSX_COMPANIONS.get(name)
         if free and main and name != 'msx2plus_fmbios':
             # A sub-ROM or disk ROM goes with its main ROM: none is ticked when the player keeps a main ROM of their own that is
@@ -834,7 +868,7 @@ def review(result: Search, current: dict) -> tuple[list, list]:
                 proposed = result.hits.get(main)
                 free = bool(proposed) and hashlib.sha256(_file(kept)).hexdigest() == proposed[0].digest
         lines.append(Line(name, key.label or name, machines, candidates, value, same, ambiguous, weak,
-                          ticked=free and not ambiguous and not weak))
+                          ticked=free and not ambiguous and not weak and not part))
     return lines, missing
 
 

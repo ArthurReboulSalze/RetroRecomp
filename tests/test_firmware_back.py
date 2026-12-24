@@ -98,6 +98,11 @@ class Firmware(unittest.TestCase):
             self.exe.write_bytes(pe_with_resources(both))
             found = firmware_back.complete(self.game('cd32'), {'cd32_roms': ''}, self.scratch / 'b')
             self.assertEqual((found.taken, found.unproved, found.options['cd32_roms']), ([], ['cd32_roms'], ''))      # one alone starts nothing
+            (self.root / 'part').mkdir()
+            (self.root / 'part' / 'one.rom').write_bytes(first)                    # nor does a field that names one of the two
+            self.exe.write_bytes(pe_with_resources({**both, 104: second}))
+            found = firmware_back.complete(self.game('cd32'), {'cd32_roms': str(self.root / 'part')}, self.scratch / 'c')
+            self.assertEqual(found.taken, ['cd32_roms'])
 
     def test_the_games_own_digest_proves_no_firmware(self):
         # The report always records the game's identity: a blob with that digest (the cartridge) is never a firmware.

@@ -139,7 +139,10 @@ def complete(game, options: dict, scratch, free=(), report: dict | None = None) 
     profile = get_profile(game.system)
     wanted = [key.name for key in profile.option_keys if key.kind == 'path' and key.name not in set(free or ())]
     # A path is the player's when it resolves as the converters resolve it (relative to the export folder: paths.selected_bios_path).
-    wanted = [name for name in wanted if not ((path := selected_bios_path(options.get(name))) is not None and path.exists())]
+    # One that holds one ROM of two makes no game: it is as an empty one.
+    from .firmware_search import incomplete
+    wanted = [name for name in wanted
+              if not ((path := selected_bios_path(options.get(name))) is not None and path.exists()) or incomplete(name, options.get(name))]
     if not wanted:
         return outcome
     scratch = Path(scratch)
