@@ -33,7 +33,9 @@
  *  18. that session never replaces a save written meanwhile: it goes with the mark of the save it resumed, compared at the next start. Without a mark
  *      to give (the session resumed held no save), none is written; a held run that leaves a last session waiting marks it too,
  *      and that session is set aside whether or not the machine gives an image of its save;
- *  19. a close that comes before the first frame, where a machine says that its save is held, writes no last session.
+ *  19. a close that comes before the first frame, where a machine says that its save is held, writes no last session,
+ *  20. a machine that keeps one save file (RrhkMachine.save_notice) says what became of it, and the kit alone does the rest: the same rules, one notice,
+ *      said after a last session's own, and none for a run whose save is free.
  * No ROM, no visible window, no sound device. Original RetroRecomp code: MIT. */
 #define SDL_MAIN_HANDLED
 #include <SDL.h>
@@ -92,6 +94,8 @@ static uint8_t battery[16];           /* the cartridge's save, kept from a run t
 static unsigned save_now, save_file, save_in_state;   /* 18: a save in memory, in its file, in the state written last (0: none) */
 static bool close_at_once;            /* 19: the window's close box before the first frame */
 static char notice_seen[128];         /* the kit's notice three frames after that key */
+static unsigned notice_now;           /* 20: what became of the save file at the start (hostkit.h, RRHK_SAVE_*) */
+static char start_notice[128];        /* the kit's notice at the tenth frame */
 static int stop_after;               /* a run the kit does not stop (nothing offered): the machine ends it */
 static int crash_at, restart_at, fresh_child_at;   /* the machine stops by itself (a crash), resets (rrhk_stop), restarts its process */
 
@@ -174,6 +178,7 @@ static void frame_start(void *win, void *ren) {
 static size_t no_image(void *data, size_t size) { (void)data; (void)size; return 0; }       /* the Amiga's outside a match */
 static bool resume_allowed(const wchar_t *last) { (void)last; return allow_resume; }
 static bool unattended(void) { return unattended_now; }
+static unsigned save_notice(void) { return notice_now; }
 
 static bool run_frame(uint16_t p1, uint16_t p2) {
     (void)p1; (void)p2;
@@ -192,6 +197,7 @@ static bool run_frame(uint16_t p1, uint16_t p2) {
         key.type = SDL_KEYUP; key.key.state = SDL_RELEASED; SDL_PushEvent(&key);
     }
     if (press_at && frames == press_at + 3) snprintf(notice_seen, sizeof notice_seen, "%s", rrhk_ui()->status);
+    if (frames == 10) snprintf(start_notice, sizeof start_notice, "%s", rrhk_ui()->status);
     if (rrhk_resume_offered()) row_seen_offered = true;
     if (rrhk_resume_on()) row_seen_on = true;
     if (busy_frames && !--busy_frames) {
@@ -616,6 +622,29 @@ int main(int argc, char **argv) {
         machine.frame_start = frame_start; close_at_once = true; held_save = 1;
         CHECK(run(&machine, "20") == 0 && frames <= 1 && saves == 0 && !rr_exists(LAST) && !rr_exists(TMP));
         machine.frame_start = NULL; held_save = 0; }
+
+    fprintf(stderr, "== scenario 20\n"); fflush(stderr);
+    /* 20. The same through the machine's table alone. */
+    {   static const wchar_t *const MARK = L"resume-test.rrstate.last.save";
+        rr_remove(LAST); rr_remove(ASIDE); rr_remove(MARK);
+        machine.session_save = one_save; machine.save_notice = save_notice;
+        save_file = save_now = 1;
+        notice_now = RRHK_SAVE_IN_USE; save_now = 0;
+        CHECK(run(&machine, "20") == 0 && row_seen_on && saves == 0 && !rr_exists(LAST) && !strcmp(start_notice, "Save file in use elsewhere: nothing is saved"));
+        notice_now = 0;
+        run_with_save(false, "20");
+        CHECK(save_file == 1 && loads == 0 && rr_exists(LAST) && !rr_exists(MARK) && !strstr(start_notice, "Save "));
+        notice_now = RRHK_SAVE_IN_USE; save_now = 0;                     /* resumed: the saves came with it, and the words follow « Last session resumed » */
+        CHECK(run(&machine, "20") == 0 && loads == 1 && rr_exists(LAST) && rr_exists(MARK) && !strcmp(start_notice, "Save file in use elsewhere: nothing is saved"));
+        notice_now = 0; save_file = 2;                                   /* ... and a save brought meanwhile wins */
+        run_with_save(false, "20");
+        CHECK(save_file == 2 && loads == 0 && rr_exists(ASIDE));
+        for (unsigned what = RRHK_SAVE_ASIDE; what <= RRHK_SAVE_OFF; ++what) {       /* a file that could not be used: told, and the session is kept as ever */
+            rr_remove(LAST); rr_remove(ASIDE); rr_remove(MARK);
+            notice_now = what;
+            run_with_save(false, "20");
+            CHECK(rr_exists(LAST) && !strcmp(start_notice, what == RRHK_SAVE_ASIDE ? "Save unreadable: set aside" : "Save unreadable: saving is off")); }
+        notice_now = 0; machine.session_save = NULL; machine.save_notice = NULL; rr_remove(MARK); }
     set_env("RETRORECOMP_HOST_RESUME_QUIT", "");
     rr_remove(STATE); rr_remove(LAST); rr_remove(ASIDE); rr_remove(TMP);
     printf("%d checks, %d failures\n", checks, failures);

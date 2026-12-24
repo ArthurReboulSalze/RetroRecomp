@@ -13,9 +13,14 @@ enum {
     /* A file the game cannot use is moved to "<file>.unusable-N" and the game starts blank, with notice 1 (notice 2 when it
      * cannot be moved: the file stays untouched and nothing is saved this session). Without the flag such a file is left
      * alone, the open fails and nothing is saved. Never deleted, never overwritten. */
-    RR_CART_SAVE_SET_ASIDE = 1,
-    /* A file that exists and cannot be read: notice 2, left alone, nothing written over it. */
-    RR_CART_SAVE_NOTICE_UNREADABLE = 2
+    RR_CART_SAVE_SET_ASIDE = 1
+};
+
+/* RrCartSave.notice, what the player is to be told of the file found at the start; the numbers of hostkit.h's RrhkMachine.save_notice. */
+enum {
+    RR_CART_SAVE_NOTICE_ASIDE = 1,   /* an unusable file was set aside, the game starts blank */
+    RR_CART_SAVE_NOTICE_OFF = 2,     /* it could not be: the file stays untouched, saving is off */
+    RR_CART_SAVE_NOTICE_HELD = 3     /* another program holds the file (save_read.h): left alone for the whole run, saving is off */
 };
 
 typedef struct {
@@ -31,7 +36,7 @@ typedef struct {
     uint8_t *saved, *observed;   /* `format->capacity` bytes each, owned by the machine file */
     wchar_t path[32768];
     bool active;
-    unsigned notice;             /* 0 nothing to say; 1 an unusable file was set aside; 2 it could not be, saving is off */
+    unsigned notice;             /* RR_CART_SAVE_NOTICE_*; 0: nothing to say */
     uint64_t last_check, last_changed, retry_at;
 } RrCartSave;
 
@@ -43,7 +48,8 @@ void rr_cart_save_reset(RrCartSave *save);
  * takes them; it returns the machine's memory, which is what is saved from then on. */
 typedef const uint8_t *(*RrCartSaveInstall)(void *context, const uint8_t *payload);
 /* Opens the file for a memory of `size` bytes. `words` are the identity words of the format. True: saving is on, or `path` is
- * NULL (off by design). False: refused (size, path or an unusable or unreadable file), the game starts anyway. */
+ * NULL (off by design). False: refused (size, path or an unusable or unreadable file), the game starts anyway. A file that cannot be
+ * read is tried again for two seconds: most programs let it go by then. */
 bool rr_cart_save_open(RrCartSave *save, const wchar_t *path, size_t size, const uint32_t *words,
                        RrCartSaveInstall install, void *context);
 /* True once a file is open. */

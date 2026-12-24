@@ -11,7 +11,6 @@
 #include "hostkit/hostkit_session.h"
 #include "retro_menu.h"
 #include "runtime_i18n.h"
-#include "hostkit/words/x68k.inc"   /* its own game-menu words (rr_words_add) */
 #include "display_settings.h"
 #ifdef RR_X68000_LINKED
 #include "runtime_feedback_sdl.h"
@@ -563,7 +562,7 @@ const RrhkMachine *rrhk_adapter(void) {
          .max_width = X_MAX_WIDTH, .max_height = X_MAX_HEIGHT, .frame_seconds = 1.0 / 61.46,
          .own_audio = false, .audio_model = RRHK_AUDIO_QUEUE, .audio_rate = 44100u, .audio_chunked = true,
          .video_section = L"X68000", .autofire_section = L"X68000", .indexed_bindings = true,
-         .machine_fkeys = 10, .words = RR_WORDS_X68K_ROWS, .word_count = RR_WORDS_X68K_COUNT,
+         .machine_fkeys = 10,
          .save_failed_en = "Cannot save game state", .save_failed_fr = "Impossible de sauvegarder",
          .reset = x_reset, .run_frame = x_run_frame, .pause = x_pause,
          .pixels = x_pixels, .visible_width = x_width, .visible_height = x_height, .raster_height = x_height, .display_width = x_width,

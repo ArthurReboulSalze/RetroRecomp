@@ -614,6 +614,7 @@
     "Rumble pak": "Rumble Pak",
     "S / pad Start: cartridge Start": "S / Start del mando: Start del juego",
     "SameBoy": "SameBoy",
+    "Save file in use elsewhere: nothing is saved": "Partida en uso en otro programa: no se guarda",
     "Save not updated": "Partida guardada no actualizada",
     "Save redone": "Guardado rehecho",
     "Save state": "Guardar estado",
@@ -795,13 +796,11 @@
     "Normal (this game)": "Normal (este juego)",
     "Pad 2": "Mando 2",
     "Reverse": "Retroceso",
-    "Save file in use elsewhere: nothing is saved": "Partida en uso en otro programa: no se guarda",
     "Yellow": "Amarillo"
   },
   "runtime:atarist": {
     "Acts as": "Actúa como",
-    "Ctrl+Alt+Page Down  Next disk": "Ctrl+Alt+Av Pág  Disco siguiente",
-    "Save file in use elsewhere: nothing is saved": "Partida en uso en otro programa: no se guarda"
+    "Ctrl+Alt+Page Down  Next disk": "Ctrl+Alt+Av Pág  Disco siguiente"
   },
   "runtime:c64": {
     "Ctrl or Alt": "Ctrl o Alt",
@@ -824,8 +823,7 @@
     "Player 1's port (Ctrl+Alt+J): %s": "Puerto jugador 1 (Ctrl+Alt+J): %s",
     "RUN/STOP": "RUN/STOP",
     "S, pad A": "S, pad A",
-    "Save disk in the drive": "Disco de guardado en la unidad",
-    "Save file in use elsewhere: nothing is saved": "Partida en uso en otro programa: no se guarda"
+    "Save disk in the drive": "Disco de guardado en la unidad"
   },
   "runtime:cdi": {
     "Hotel Mario: 1 jumps, 2 shuts a door": "Hotel Mario: 1 salta, 2 cierra una puerta",
@@ -839,7 +837,6 @@
   "runtime:cpc": {
     "F1-F9, F10 alone: the CPC's f1-f9, f0": "F1-F9, F10 solas: f1-f9, f0 del CPC",
     "Pad 2: keys 6 5 R T G F": "Mando 2: teclas 6 5 R T G F",
-    "Save file in use elsewhere: nothing is saved": "Partida en uso en otro programa: no se guarda",
     "Sound: %s": "Sonido: %s",
     "mono (built-in speaker)": "mono (altavoz)",
     "stereo (headphone jack)": "estéreo (auriculares)"
@@ -852,7 +849,6 @@
   },
   "runtime:msx": {
     "F1-F5 alone: the MSX's; F6-F10: Shift+F1-F5": "F1-F5 solas: MSX; F6-F10: Mayús+F1-F5",
-    "Save file in use elsewhere: nothing is saved": "Partida en uso en otro programa: no se guarda",
     "Sprite flicker reduction: %s": "Reducir parpadeo: %s"
   },
   "runtime:n64": {
@@ -865,9 +861,6 @@
     "Automatic disc change: %s": "Cambio de disco auto: %s",
     "Disc %d/%d (automatic)": "Disco %d/%d (auto)",
     "Select + R1 held": "Select + R1 mantenidos"
-  },
-  "runtime:x68k": {
-    "Save file in use elsewhere: nothing is saved": "Partida en uso en otro programa: no se guarda"
   },
   "ui": {
     "a1200_kickstart_check": "Comprobar Kickstart",

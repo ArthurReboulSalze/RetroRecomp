@@ -3,7 +3,6 @@
 INPUTS = {
     ('x68',): (
         'native/hostkit/adapters/rrhk_x68k.inc',
-        'native/hostkit/words/x68k.inc',        # its adapter's own game-menu words (tools/build_languages.word_file)
         'native/x68000_machine/PROVENANCE.md',
         'native/x68000_machine/base74/alias/libretro/dswin.h',
         'native/x68000_machine/base74/alias/libretro/joystick.h',

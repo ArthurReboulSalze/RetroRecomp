@@ -22,6 +22,7 @@ static const uint8_t *install(void *context, const uint8_t *payload) {
     if (payload) memcpy(bus->sram,payload,bus->sram_size);
     return bus->sram;
 }
+unsigned rr_md_battery_notice(void) { return save.notice; }
 bool rr_md_battery_path(wchar_t *path, size_t capacity) {
     return rr_cart_save_path(path,capacity);
 }

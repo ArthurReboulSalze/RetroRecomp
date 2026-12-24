@@ -250,7 +250,7 @@ static void point(const RrCdiInput *in) {
 /* ------------------------------------------------------------ the battery memory (cart_save.c: the rules; its first 8,184 bytes, the clock is not saved) */
 
 static uint8_t saved[RR_CDI_NVRAM_BYTES], observed[RR_CDI_NVRAM_BYTES];
-static const RrCartSaveFormat save_format = {{'R', 'R', 'C', 'D', 'I', 'N', 'V', '1'}, RR_CART_SAVE_SET_ASIDE | RR_CART_SAVE_NOTICE_UNREADABLE,
+static const RrCartSaveFormat save_format = {{'R', 'R', 'C', 'D', 'I', 'N', 'V', '1'}, RR_CART_SAVE_SET_ASIDE,
                                              RR_CDI_NVRAM_BYTES, 0, 16};
 static RrCartSave save = {&save_format, saved, observed};
 
@@ -275,6 +275,7 @@ static uint64_t nvram_hash(void) {
     for (int n = 0; n < RR_CDI_NVRAM_BYTES; n++) hash = (hash ^ memory[n]) * FNV_PRIME;
     return hash;
 }
+unsigned rr_cdi_save_notice(void) { return save.notice; }
 size_t rr_cdi_session_save(void *out, size_t capacity) {
     if (!out) return RR_CDI_NVRAM_BYTES;
     if (capacity < RR_CDI_NVRAM_BYTES) return 0;
@@ -347,13 +348,6 @@ int rr_cdi_host_frame(const RrCdiInput *in) {
         said = 1;
     }
     if (!headless) {
-        /* A save the game could not use never stops it: it is set aside, the game starts with a blank memory, the player is told once. */
-        static int told;
-        if (!told) {
-            told = 1;
-            if (save.notice == 1) rrhk_notice(rr_tr("Save unreadable: set aside"), 6000);
-            else if (save.notice == 2) rrhk_notice(rr_tr("Save unreadable: saving is off"), 6000);
-        }
         nvram_flush(false);
     }
     take_sound(from);

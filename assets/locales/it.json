@@ -614,6 +614,7 @@
     "Rumble pak": "Rumble Pak",
     "S / pad Start: cartridge Start": "S / Start pad: Start del gioco",
     "SameBoy": "SameBoy",
+    "Save file in use elsewhere: nothing is saved": "Salvataggio occupato: nulla viene salvato",
     "Save not updated": "Salvataggio non aggiornato",
     "Save redone": "Salvataggio ripetuto",
     "Save state": "Salva stato",
@@ -795,13 +796,11 @@
     "Normal (this game)": "Normale (questo gioco)",
     "Pad 2": "Pad 2",
     "Reverse": "Indietro",
-    "Save file in use elsewhere: nothing is saved": "Salvataggio occupato: nulla viene salvato",
     "Yellow": "Giallo"
   },
   "runtime:atarist": {
     "Acts as": "Funziona come",
-    "Ctrl+Alt+Page Down  Next disk": "Ctrl+Alt+Pag giù  Disco successivo",
-    "Save file in use elsewhere: nothing is saved": "Salvataggio occupato: nulla viene salvato"
+    "Ctrl+Alt+Page Down  Next disk": "Ctrl+Alt+Pag giù  Disco successivo"
   },
   "runtime:c64": {
     "Ctrl or Alt": "Ctrl o Alt",
@@ -824,8 +823,7 @@
     "Player 1's port (Ctrl+Alt+J): %s": "Porta giocatore 1 (Ctrl+Alt+J): %s",
     "RUN/STOP": "RUN/STOP",
     "S, pad A": "S, pad A",
-    "Save disk in the drive": "Disco di salvataggio nel drive",
-    "Save file in use elsewhere: nothing is saved": "Salvataggio occupato: nulla viene salvato"
+    "Save disk in the drive": "Disco di salvataggio nel drive"
   },
   "runtime:cdi": {
     "Hotel Mario: 1 jumps, 2 shuts a door": "Hotel Mario: 1 salta, 2 chiude una porta",
@@ -839,7 +837,6 @@
   "runtime:cpc": {
     "F1-F9, F10 alone: the CPC's f1-f9, f0": "F1-F9, F10 da sole: f1-f9, f0 del CPC",
     "Pad 2: keys 6 5 R T G F": "Pad 2: tasti 6 5 R T G F",
-    "Save file in use elsewhere: nothing is saved": "Salvataggio occupato: nulla viene salvato",
     "Sound: %s": "Audio: %s",
     "mono (built-in speaker)": "mono (altoparlante)",
     "stereo (headphone jack)": "stereo (cuffie)"
@@ -852,7 +849,6 @@
   },
   "runtime:msx": {
     "F1-F5 alone: the MSX's; F6-F10: Shift+F1-F5": "F1-F5 da sole: MSX; F6-F10: Maiusc+F1-F5",
-    "Save file in use elsewhere: nothing is saved": "Salvataggio occupato: nulla viene salvato",
     "Sprite flicker reduction: %s": "Riduci sfarfallio: %s"
   },
   "runtime:n64": {
@@ -865,9 +861,6 @@
     "Automatic disc change: %s": "Cambio disco automatico: %s",
     "Disc %d/%d (automatic)": "Disco %d/%d (auto)",
     "Select + R1 held": "Select + R1 tenuti"
-  },
-  "runtime:x68k": {
-    "Save file in use elsewhere: nothing is saved": "Salvataggio occupato: nulla viene salvato"
   },
   "ui": {
     "a1200_kickstart_check": "Verifica Kickstart",

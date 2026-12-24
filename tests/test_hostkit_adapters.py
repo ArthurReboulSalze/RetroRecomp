@@ -74,6 +74,27 @@ class Adapters(unittest.TestCase):
         self.assertEqual(surprise, {}, 'check the pointer at the call, or declare the hook here')
         self.assertEqual((REQUIRED | set(CONDITIONAL)) - set(named), set())
 
+    def test_every_machine_with_a_cartridge_save_says_what_became_of_it(self):
+        # native/cart_save.c says that another program holds the file; the kit then writes no last session that would replace it (RrhkMachine.save_notice).
+        from retrorecomp.compilation_inputs import manifest_names, stamp_units
+        from retrorecomp.systems import ALL_PROFILES
+        saving = {profile.id: Path(profile.host_adapter).name for profile in ALL_PROFILES
+                  if profile.host_adapter and any('native/cart_save.c' in manifest_names(profile.id, unit) for unit in stamp_units(profile.id) or ('',))}
+        self.assertLessEqual({'md', 's32x', 'snes', 'pce', 'pcecd', 'megacd', 'cdi', 'sms', 'gg', 'msx', 'msx2', 'msx2plus', 'sys16', 'gx400', 'konami'}, set(saving))
+        lacking = {system: name for system, name in saving.items() if not sets(self.machines[name], 'save_notice')}
+        self.assertEqual(lacking, {})
+        # The rule and its words are the kit's: no machine reads the numbers for itself (the PlayStation's memory card has its own file).
+        native = KIT.parent
+        saying = {path.relative_to(native).as_posix() for path in native.rglob('*') if path.suffix in ('.c', '.cpp', '.h', '.inc')
+                  and path.name != 'runtime_catalog.inc' and '"Save unreadable: s' in path.read_text(encoding='utf-8', errors='replace')}
+        self.assertEqual(saying, {'hostkit/shell/rrhk_resume.inc', 'hostkit/adapters/rrhk_psx.c', 'psxr_machine/psxr_main.c'})
+
+    def test_the_cartridge_save_and_the_kit_number_the_same_things(self):
+        def numbers(text, *names):
+            return [int(re.search(rf'\b{name}\s*=\s*(\d+)', text)[1]) for name in names]
+        self.assertEqual(numbers((KIT.parent / 'cart_save.h').read_text(encoding='utf-8'), *('RR_CART_SAVE_NOTICE_' + name for name in ('ASIDE', 'OFF', 'HELD'))),
+                         numbers((KIT / 'hostkit.h').read_text(encoding='utf-8'), 'RRHK_SAVE_ASIDE', 'RRHK_SAVE_OFF', 'RRHK_SAVE_IN_USE'))
+
     def test_every_machine_gives_what_the_shell_always_calls(self):
         missing = {name: lost for name, text in self.machines.items() if (lost := sorted(hook for hook in REQUIRED if not sets(text, hook)))}
         self.assertEqual(missing, {})

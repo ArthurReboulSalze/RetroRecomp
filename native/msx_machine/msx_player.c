@@ -329,14 +329,6 @@ static void msx_main_service(void)
         return;
     }
     if (sram_size) {
-        /* A save the game could not use never stops it: it is set aside, the game starts blank, the player is told once. */
-        static int told;
-        if (!told) {
-            told = 1;
-            unsigned state = msx_sram_notice();
-            if (state == 1) rrhk_notice(rr_tr("Save unreadable: set aside"), 6000);
-            else if (state == 2) rrhk_notice(rr_tr("Save unreadable: saving is off"), 6000);
-        }
         if (msx_effects_allowed)
             msx_sram_flush(SDL_GetTicks64(), false);
     }

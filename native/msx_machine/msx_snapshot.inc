@@ -381,8 +381,8 @@ static bool msx_session_save_commit(void)
         const bool changed = !msx_session_held || msx_session_held_size < 10u + sram_size
                              || memcmp(msx_session_held + 10, sram_bytes, sram_size) != 0;
         static wchar_t path[32768];
-        if (changed && msx_sram_notice() == 2)
-            ok = false;                                  /* the file was unreadable at the start: saving is off, nothing is written */
+        if (changed && msx_sram_notice() >= 2)
+            ok = false;                                  /* saving is off since the start (a file held, or one that could not be set aside): nothing is written */
         else if (changed && msx_sram_path(path, sizeof path / sizeof *path))
             ok = msx_keep_backup(path) && msx_sram_flush(SDL_GetTicks64(), true) && ok;
     }

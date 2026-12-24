@@ -755,6 +755,7 @@ static bool begin_frame(RrhkRun *r) {
     if (display && !rrhk.menu && !rrhk_refresh_asking()) rrhk_cycle_display();
     if (rrhk_options_frame(rrhk.menu) && !rrhk.menu && !rrhk_refresh_asking()) rrhk_fit_frame_press();     /* D68 */
     /* « Resume last session »: a stop first writes this game's .last (the loop runs on until it is done, two seconds at most). */
+    resume_save_notice(m);
     resume_test_quit(r);
     if (!r->running && !resume_hold_stop(r)) return false;
     /* Multiplayer: F8, F9 and their pad combinations are the host's, for every seat at the same frame, on the match's own

@@ -14,11 +14,12 @@
 #include <sys/stat.h>
 
 #include "retro16_state_config.h"
+#include "cart_save.h"
 
 #if defined(CS_MD)
 #include "md_battery.h"
 #define NAME "md"
-enum { MEMBYTES = 8192, NWORDS = 3, HASHOFF = 32, SETS_ASIDE = 0, REPORTS_UNREADABLE = 0, MAXSIZE = 0x10000 };
+enum { MEMBYTES = 8192, NWORDS = 3, HASHOFF = 32, SETS_ASIDE = 0, MAXSIZE = 0x10000 };
 static const uint8_t MAGIC[8] = {'R', 'R', 'M', 'D', 'R', 'A', '1', 0};
 static const uint32_t WORDS[3] = {0x200000, 0x203fff, 2};
 static GenesisBus bus;
@@ -31,12 +32,12 @@ static void machine_reset(void)
 }
 static int m_open(const wchar_t *path) { return rr_md_battery_open(&bus, path); }
 static int m_flush(uint64_t now, int force) { return rr_md_battery_flush(&bus, now, force != 0); }
-static unsigned m_notice(void) { return 0; }
+static unsigned m_notice(void) { return rr_md_battery_notice(); }
 static int m_path(wchar_t *path, size_t n) { return rr_md_battery_path(path, n); }
 #elif defined(CS_SNES)
 #include "snes_battery.h"
 #define NAME "snes"
-enum { MEMBYTES = 8192, NWORDS = 3, HASHOFF = 32, SETS_ASIDE = 1, REPORTS_UNREADABLE = 0, MAXSIZE = 0x20000 };
+enum { MEMBYTES = 8192, NWORDS = 3, HASHOFF = 32, SETS_ASIDE = 1, MAXSIZE = 0x20000 };
 static const uint8_t MAGIC[8] = {'R', 'R', 'S', 'N', 'R', 'A', '1', 0};
 static const uint32_t WORDS[3] = {2, 0, 0};
 static Cart cart;
@@ -55,7 +56,7 @@ static int m_path(wchar_t *path, size_t n) { return rr_snes_battery_path(path, n
 #include "pce_backup.h"
 #include "pce_machine.h"
 #define NAME "pce"
-enum { MEMBYTES = PCE_BACKUP_BYTES, NWORDS = 0, HASHOFF = 16, SETS_ASIDE = 1, REPORTS_UNREADABLE = 1, MAXSIZE = PCE_BACKUP_BYTES };
+enum { MEMBYTES = PCE_BACKUP_BYTES, NWORDS = 0, HASHOFF = 16, SETS_ASIDE = 1, MAXSIZE = PCE_BACKUP_BYTES };
 static const uint8_t MAGIC[8] = {'R', 'R', 'P', 'C', 'E', 'B', 'R', '1'};
 static const uint32_t WORDS[3] = {0, 0, 0};
 static uint8_t pce_ram[PCE_BACKUP_BYTES];
@@ -350,7 +351,7 @@ static void scenario_unreadable(void)
     CreateDirectoryW(file, NULL);
     fresh(1);
     Open("open", file);
-    CHECK(m_notice() == (REPORTS_UNREADABLE ? 2 : 0));
+    CHECK(m_notice() == RR_CART_SAVE_NOTICE_HELD);
     memory()[0] ^= 1;
     Flush("flush(9000,force)", 9000, 1);
     dump(dir, L"", "s4");

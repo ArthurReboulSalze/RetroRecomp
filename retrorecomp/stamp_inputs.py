@@ -506,6 +506,8 @@ from .stamp_exclusions import NOT_INPUTS  # noqa: E402,F401
 SHELL_FAMILY = tuple(profile.id for profile in ALL_PROFILES if not profile.standalone_player)
 _FAMILIES = {'family:rr16': RR16_FAMILY, 'family:host_kit': HOST_KIT_FAMILY, 'family:m68000': M68000_FAMILY,
              'family:shell': SHELL_FAMILY}
+# The machines whose game saves through native/cart_save.c.
+CART_SAVES = ('md', 'snes', 'pce', 'pcecd', 'msx', 'msx2', 'msx2plus', 'sms', 'gg', 'megacd', 's32x', 'cdi', 'shares:arcade_player')
 # The names of the shared groups the manifest defines (a profile's `stamp_groups` must name some of them).
 SHARED_GROUPS = set()
 
@@ -730,7 +732,7 @@ SHARED_INPUTS = {
     ),
     # The cartridge save file the machines with a battery or a backup unit share (the format of each is in its own *_battery.c /
     # pce_backup.c / msx_sram.c). Game role.
-    ('md', 'snes', 'pce', 'pcecd', 'msx', 'msx2', 'msx2plus', 'sms', 'gg', 'megacd', 's32x', 'cdi', 'shares:arcade_player'): (
+    CART_SAVES: (
         'native/cart_save.c',
         'native/cart_save.h',
     ),
@@ -1264,15 +1266,18 @@ SHARED_INPUTS = {
     # The one helper that sets an unusable save file aside: the PlayStation's memory card, the one-file saves of the
     # Atari ST and the Commodore 64, the Game Boy Advance's cartridge save (save_read.h names it for the others).
     # cart_save.c moves to it in a later release, with identical results, and its machines join the owners then.
-    ('shares:held_saves', 'psx'): (
+    ('shares:held_saves', 'psx', *CART_SAVES): (
         'native/save_set_aside.h',
     ),
     ('atarist', 'c64', 'gba', 'psx'): (
         'native/save_set_aside.c',
     ),
+    # One reading of a save file for them and for cart_save.c.
+    ('shares:held_saves', *CART_SAVES): (
+        'native/save_read.h',
+    ),
     'shares:held_saves': (
         'native/hostkit/adapters/rrhk_save_held.inc',
-        'native/save_read.h',
     ),
     # Whether a disk computer's program loads behind a picture that stands still, so that the host may run its frames unpaced (header only).
     ('amiga', 'a1200', 'atarist', 'c64'): (

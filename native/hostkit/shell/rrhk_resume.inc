@@ -38,6 +38,7 @@ static struct {
     Uint64 closing_until;
     bool saved;                /* this run wrote .last when it closed */
     bool skip;                 /* this stop must not save (a Neo Geo restarting itself in its other mode) */
+    bool save_told;            /* the player was told what became of the save file (RrhkMachine.save_notice) */
     bool save_held, whole;     /* rrhk_save_held: this run plays without the game's save; the states hold all of it */
     char held_mark[64];        /* the save as the session resumed by a run without the game's brought it (resume_save_text); empty: not known */
     bool retry;                /* the machine names its state file only once its game runs: asked again each frame */
@@ -186,6 +187,16 @@ void rrhk_save_held(bool whole) {
     if (!resume.save_held && resume.mark[0] && rr_exists(resume.last)) resume_write_mark("");
     resume.save_held = true;
     resume.whole = whole;
+}
+/* The save file of a machine that keeps one (RrhkMachine.save_notice), before anything can stop this run. The words wait for a last session's load, whose
+ * own notice would take their place. */
+static void resume_save_notice(const RrhkMachine *m) {
+    const unsigned what = m->save_notice && !rrhk_session_guest() ? m->save_notice() : 0;
+    if (what == RRHK_SAVE_IN_USE) rrhk_save_held(true);
+    if (!what || resume.save_told || resume.load_due) return;
+    resume.save_told = true;
+    if (what == RRHK_SAVE_IN_USE) rrhk_notice(rr_tr("Save file in use elsewhere: nothing is saved"), 12000);
+    else rrhk_notice(rr_tr(what == RRHK_SAVE_ASIDE ? "Save unreadable: set aside" : "Save unreadable: saving is off"), 6000);
 }
 void rrhk_resume_fresh_child(void) { resume.skip = true; resume_env("1"); }
 /* The kit's own reopen (rrhk_stop: the Master System's reset): no save at this stop, a fresh start at the next open. */

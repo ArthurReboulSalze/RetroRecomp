@@ -1,0 +1,29 @@
+## Cartridges, consoles' memories and arcade boards: a save that another program holds is read again, and never lost to the last session (1.15.7)
+
+The Mega Drive, the 32X, the Super Nintendo, the PC Engine and its CD, the Mega-CD, the CD-i, the Master System, the Game Gear, the MSX's cartridges
+and the arcade boards already left alone, for the whole run, a save file that a backup, a synchronisation or an antivirus held when the game started. Two
+things were missing.
+
+- **« Resume last session » no longer replaces that save.** With the row on, such a run wrote its last session when it was closed: a game without its save.
+  The next start loaded it, and the game's next write went over the file. No last session is written now. A run that did resume a session writes its own,
+  since the save came with it, and the next start uses it only if the file still holds the save of that session: a newer one wins, as on the computers.
+- **The file is tried again for two seconds.** A program that holds it for a moment no longer costs the run its saves.
+- **The player is told**, in one sentence on every machine: « Save file in use elsewhere: nothing is saved ». Before, the Mega Drive opened a
+  box in English that stopped the start, the Super Nintendo, the Master System and the Game Gear said nothing, and the others said that the save was unreadable.
+  The arcade boards said nothing of their saves at all: they now tell this, and a damaged file set aside, as the consoles do. On the Master System and the Game Gear the words about a
+  damaged save were covered at once by those of the keys: they are seen now.
+- **Nothing else changes:** where the saves are, their format and names, what is done with a damaged file. A game whose save is free plays the same frames and writes the same bytes.
+
+**What moves:** the **game and host stamps** of these machines and of the computers (a comment, for the Amiga, the Atari ST, the Commodore 64, the Amstrad CPC and
+the X68000), and the **host stamps** of every other machine (the sentence and the rule are the kit's; the computers' own copies of the sentence are gone). All of them already
+move in this release: no game is converted again for this alone.
+
+**Quick states:** those of the Super Nintendo, the PC Engine and its CD made in 1.15.6 are refused by a game converted again in 1.15.7, and so is a last session waiting from
+1.15.6: their key hashes the writer of the save file. The game's own saves are not concerned. The other machines' quick states are not refused by this change, or already were by another one of this release.
+
+**Proof:** a game converted before, Pang, given a save of its own, held at one start, then started free with the row on: its save was replaced by the board's blank one;
+without the row it was kept. After the change, Phantasy Star II (Mega Drive) and Phantasy Star (Master System), converted again and run
+without a window on Windows: held at the start, closed, then started free with the row on, each keeps its save; the save held again in a run that resumed its session, then replaced by a newer one, the newer
+one stays and the waiting session is set aside; held for one second, the save is read and the session is written.
+`tests/test_held_saves.py` holds the file of `native/cart_save.c` for a whole start, then for half a second; `tools/hostkit_resume_selftest.py`
+plays the held runs through the machine's table; `tests/test_hostkit_adapters.py` checks that every machine built on that file gives its answer to the kit.

@@ -747,7 +747,6 @@ native/hostkit/words/msx.inc
 native/hostkit/words/n64.inc
 native/hostkit/words/nes.inc
 native/hostkit/words/psx.inc
-native/hostkit/words/x68k.inc
 native/icon.c
 native/icon.h
 native/icon_checks.c

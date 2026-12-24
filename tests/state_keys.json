@@ -92,6 +92,16 @@
    ],
    "why": "The 22 self-test programs the key also hashed are in it no more; in the same release as the 68000 change above, which refuses the same states.",
    "change": "docs/UPGRADES.md#mega-drive-neo-geo-game-boy-and-game-gear-the-self-test-programs-leave-the-stamps-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "snes",
+    "pce",
+    "pcecd"
+   ],
+   "why": "The writer of the save file, which the key hashes, tries a held file again and says that it is held (cart_save.c, pce_backup.c); the state's layout is the same.",
+   "change": "docs/UPGRADES.md#cartridges-consoles-memories-and-arcade-boards-a-save-that-another-program-holds-is-read-again-and-never-lost-to-the-last-session-1157"
   }
  ]
 }

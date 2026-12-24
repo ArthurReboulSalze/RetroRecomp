@@ -104,6 +104,7 @@ static const int old_controls = Z_PAUSE, up = Z_UP;
 #include "msx_machine.h"
 STUB_STATES(msx)
 STUB_SAVES(msx)
+static unsigned msx_sram_notice(void) { return 0; }
 static uint8_t joy[2];
 void msx_joystick(MsxMachine *m, int port, uint8_t bits) { (void)m; joy[port] = bits; }
 unsigned msx_audio_take(MsxMachine *m, int16_t *o, unsigned c) { (void)m; (void)o; (void)c; return 0; }

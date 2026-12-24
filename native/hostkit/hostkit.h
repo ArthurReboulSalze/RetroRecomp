@@ -554,7 +554,14 @@ typedef struct RrhkMachine {
      * catalogue, so a new machine's words move no other machine's stamp. NULL: all its words are in the shell's catalogue. */
     const char *const *words;
     size_t word_count;
+    /* What became of the game's save file at this start (RRHK_SAVE_*, 0: nothing to say), for a machine that keeps one file (native/cart_save.c) and whose
+     * states hold all of it. The kit asks at each frame, tells the player once and, for a file that another program holds, does what rrhk_save_held says:
+     * the adapter gives this hook and nothing else. A match's guest is told nothing: it plays on the host's save. NULL: the machine keeps no such file. */
+    unsigned (*save_notice)(void);
 } RrhkMachine;
+enum { RRHK_SAVE_ASIDE = 1,      /* it could not be used and was set aside: the game started blank */
+       RRHK_SAVE_OFF = 2,        /* it could not be used nor set aside: left there, nothing is saved in this run */
+       RRHK_SAVE_IN_USE = 3 };   /* another program holds it: left alone, nothing is saved in this run */
 
 #define RRHK_PRECISION_MATCH 2       /* RrhkMachine.precision(RRHK_PRECISION_MATCH + value): this run only, never saved */
 

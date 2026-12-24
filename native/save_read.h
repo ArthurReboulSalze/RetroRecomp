@@ -2,7 +2,7 @@
  *
  * A backup, a synchronisation, an antivirus or a second copy of the game can hold a file without sharing it. Taken for « no save », such
  * a file is replaced by the game's next one: the player loses what they had. The three answers are told apart here, for the machines that
- * keep what a game wrote on its disks (cart_save.c, on the cartridge machines, tells them apart itself):
+ * keep what a game wrote on its disks and for the cartridges, the consoles' memories and the arcade boards (cart_save.c):
  *   - a file that cannot be read is tried again for two seconds, shared by all the files of a start: most programs let it go by then;
  *   - still held, it is left alone for the whole run: the game plays, nothing is written over it, whatever becomes of it since;
  *   - the player is told, at the start and again at each save that is not kept (`refused` counts them).

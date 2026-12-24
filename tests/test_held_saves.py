@@ -1,4 +1,5 @@
-"""A save another program holds when the game starts (native/save_read.h): never replaced, on every machine that keeps what a game wrote on its disks.
+"""A save another program holds when the game starts (native/save_read.h): never replaced, on every machine that keeps what a game wrote on its disks, nor
+the one file of a cartridge, a console's memory or an arcade board (native/cart_save.c).
 
 Each machine's own functions are taken from its player's source as they stand (no ROM, no engine, no window: the engine's few calls are authored
 stand-ins over a buffer) and run on a file that another handle holds without sharing it. The Amstrad CPC's are native/disk_copies.inc, checked by
@@ -238,6 +239,63 @@ int main(int argc, char **argv) {
 }
 '''
 
+# The one file of the cartridges, the consoles' memories and the arcade boards, with a format that sets a damaged file aside and one that does not.
+CART = r'''
+#include "cart_save.h"
+#ifdef _WIN32
+static DWORD WINAPI soon(void *path) { Sleep(500); let_go(path); return 0; }
+static void let_go_soon(char *path) { CloseHandle(CreateThread(NULL, 0, soon, path, 0, NULL)); }
+#else
+#include <pthread.h>
+static void *soon(void *path) { usleep(500000); let_go(path); return NULL; }
+static void let_go_soon(char *path) { pthread_t thread; pthread_create(&thread, NULL, soon, path); pthread_detach(thread); }
+#endif
+static uint8_t memory[8], saved[8], observed[8];
+static int given;
+static const uint8_t *install(void *context, const uint8_t *payload) { (void)context; if (payload) { memcpy(memory, payload, 8); given++; } return memory; }
+static uint8_t before[256], after[256];
+static size_t bytes_of(const char *path, uint8_t *out) { FILE *f = fopen(path, "rb"); size_t n = f ? fread(out, 1, 256, f) : 0; if (f) fclose(f); return n; }
+int main(int argc, char **argv) {
+   char path[1100], folder[1100];
+   wchar_t wide[1100];
+   if (argc < 2) return 2;
+   for (unsigned flags = 0; flags <= RR_CART_SAVE_SET_ASIDE; flags++) {
+      const RrCartSaveFormat format = {{'R','R','T','E','S','T','1',0}, flags, 8, 0, 16};
+      static RrCartSave save;
+      save.format = &format; save.saved = saved; save.observed = observed;
+      snprintf(path, sizeof path, "%s/%u.rrsram", argv[1], flags);
+      rr_from_utf8(path, wide, 1100);
+      if (!can_hold(path)) { printf("SKIP\n"); return 0; }
+      memset(memory, 0, 8); given = 0;
+      CHECK(rr_cart_save_open(&save, wide, 8, NULL, install, NULL) && !save.notice && !given);       /* no file: a new save */
+      memcpy(memory, "progress", 8);
+      CHECK(rr_cart_save_flush(&save, memory, 8, NULL, 9000, true));
+      const size_t size = bytes_of(path, before);
+      CHECK(size == 120);
+      /* held for the whole start: the game plays, nothing is written over the file, whatever becomes of it since */
+      memset(memory, 0, 8);
+      hold(path);
+      CHECK(!rr_cart_save_open(&save, wide, 8, NULL, install, NULL) && save.notice == RR_CART_SAVE_NOTICE_HELD && !rr_cart_save_active(&save) && !given);
+      let_go(path);
+      memcpy(memory, "nothing!", 8);
+      CHECK(!rr_cart_save_commit(&save, memory, 8, NULL));
+      CHECK(bytes_of(path, after) == size && !memcmp(before, after, size));
+      /* let go half a second later: read as ever */
+      hold(path);
+      let_go_soon(path);
+      CHECK(rr_cart_save_open(&save, wide, 8, NULL, install, NULL) && !save.notice && given == 1 && !memcmp(memory, "progress", 8));
+      CHECK(rr_cart_save_flush(&save, memory, 8, NULL, 9000, true) && bytes_of(path, after) == size && !memcmp(before, after, size));
+      /* a folder in its place cannot be read either: left there */
+      snprintf(folder, sizeof folder, "%s/folder-%u", argv[1], flags);
+      rr_from_utf8(folder, wide, 1100);
+      rr_mkdir(wide);
+      CHECK(!rr_cart_save_open(&save, wide, 8, NULL, install, NULL) && save.notice == RR_CART_SAVE_NOTICE_HELD && rr_exists(wide));
+   }
+   printf("%s\n", failures ? "FAILED" : "PASSED");
+   return failures != 0;
+}
+'''
+
 
 # How often the player is to be told: once at the start, once more for each save refused since.
 TOLD = '#define CHECK_TOLD(n) CHECK({} == (n))\n'
@@ -252,13 +310,14 @@ class HeldSaveTests(unittest.TestCase):
         except Exception as error:      # no compiler in this installation
             raise unittest.SkipTest(f'no C toolchain: {error}')
 
-    def check(self, source: str, *, files=(), folders=()):
+    def check(self, source: str, *, files=(), folders=(), headers=None):
         from retrorecomp.platforms import build_executable, cmake_target_args
         with tempfile.TemporaryDirectory(prefix='rr-held-') as folder:
             root = Path(folder)
-            (root / 'harness.c').write_text(source, encoding='utf-8')
+            for name, text in {'harness.c': source, **(headers or {})}.items():
+                (root / name).write_text(text, encoding='utf-8')
             listed = ' '.join(f'"{(NATIVE / name).as_posix()}"' for name in ('platform_io.c', 'save_set_aside.c', *files))
-            include = ' '.join(f'"{(NATIVE / name).as_posix()}"' for name in ('.', *folders))
+            include = ' '.join(f'"{(NATIVE / name).as_posix()}"' for name in ('.', *folders)) + ' "${CMAKE_CURRENT_SOURCE_DIR}"'
             (root / 'CMakeLists.txt').write_text(
                 'cmake_minimum_required(VERSION 3.20)\nproject(HeldSave LANGUAGES C)\nset(CMAKE_C_STANDARD 11)\n'
                 f'add_executable(held harness.c {listed})\ntarget_include_directories(held PRIVATE {include})\n', encoding='utf-8')
@@ -282,6 +341,10 @@ class HeldSaveTests(unittest.TestCase):
 
     def test_the_msx(self):
         self.check(COMMON + MSX + TOLD.format('copies.refused') + functions('msx_machine/msx_player.c', 'disks_load_copies', 'disks_save') + MSX_MAIN)
+
+    def test_the_cartridges_the_consoles_memories_and_the_arcade_boards(self):
+        self.check(COMMON + CART, files=('cart_save.c',), headers={
+            'retro16_state_config.h': f'#pragma once\n#define RR16_STATE_NAME "Authored"\n#define RR16_STATE_ROM "{"ab" * 32}"\n'})
 
     def test_the_sram_of_the_x68000(self):
         self.check(COMMON + TOLD.format('rr_x68k_sram_held()') + X68, files=('x68000_machine/base74/fileio.c', 'x68000_machine/state/rr_state.c'),

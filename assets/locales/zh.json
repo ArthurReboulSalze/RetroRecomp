@@ -614,6 +614,7 @@
     "Rumble pak": "震动扩展包",
     "S / pad Start: cartridge Start": "S / 手柄 Start：游戏开始",
     "SameBoy": "SameBoy",
+    "Save file in use elsewhere: nothing is saved": "Save file in use elsewhere: nothing is saved",
     "Save not updated": "存档未能更新",
     "Save redone": "已恢复保存",
     "Save state": "保存状态",
@@ -795,13 +796,11 @@
     "Normal (this game)": "正常 (此游戏)",
     "Pad 2": "手柄 2",
     "Reverse": "快退",
-    "Save file in use elsewhere: nothing is saved": "Save file in use elsewhere: nothing is saved",
     "Yellow": "黄"
   },
   "runtime:atarist": {
     "Acts as": "用作",
-    "Ctrl+Alt+Page Down  Next disk": "Ctrl+Alt+Page Down  Next disk",
-    "Save file in use elsewhere: nothing is saved": "Save file in use elsewhere: nothing is saved"
+    "Ctrl+Alt+Page Down  Next disk": "Ctrl+Alt+Page Down  Next disk"
   },
   "runtime:c64": {
     "Ctrl or Alt": "Ctrl or Alt",
@@ -824,8 +823,7 @@
     "Player 1's port (Ctrl+Alt+J): %s": "Player 1's port (Ctrl+Alt+J): %s",
     "RUN/STOP": "RUN/STOP",
     "S, pad A": "S, pad A",
-    "Save disk in the drive": "Save disk in the drive",
-    "Save file in use elsewhere: nothing is saved": "Save file in use elsewhere: nothing is saved"
+    "Save disk in the drive": "Save disk in the drive"
   },
   "runtime:cdi": {
     "Hotel Mario: 1 jumps, 2 shuts a door": "Hotel Mario：1 跳跃，2 关门",
@@ -839,7 +837,6 @@
   "runtime:cpc": {
     "F1-F9, F10 alone: the CPC's f1-f9, f0": "单独 F1-F9、F10：CPC 的 f1-f9、f0",
     "Pad 2: keys 6 5 R T G F": "手柄2：按键 6 5 R T G F",
-    "Save file in use elsewhere: nothing is saved": "Save file in use elsewhere: nothing is saved",
     "Sound: %s": "声音: %s",
     "mono (built-in speaker)": "单声道 (内置扬声器)",
     "stereo (headphone jack)": "立体声 (耳机插孔)"
@@ -852,7 +849,6 @@
   },
   "runtime:msx": {
     "F1-F5 alone: the MSX's; F6-F10: Shift+F1-F5": "单独 F1-F5：MSX；F6-F10：Shift+F1-F5",
-    "Save file in use elsewhere: nothing is saved": "Save file in use elsewhere: nothing is saved",
     "Sprite flicker reduction: %s": "减少精灵闪烁: %s"
   },
   "runtime:n64": {
@@ -865,9 +861,6 @@
     "Automatic disc change: %s": "自动换盘：%s",
     "Disc %d/%d (automatic)": "光盘 %d/%d（自动）",
     "Select + R1 held": "按住 Select + R1"
-  },
-  "runtime:x68k": {
-    "Save file in use elsewhere: nothing is saved": "Save file in use elsewhere: nothing is saved"
   },
   "ui": {
     "a1200_kickstart_check": "检查 Kickstart",

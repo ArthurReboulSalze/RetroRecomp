@@ -120,6 +120,7 @@ const RrhkMachine *rrhk_adapter(void) {
             .snap_bound = rr_pce_snap_bound, .snap_save = rr_pce_snap_save, .snap_load = rr_pce_snap_load, .digest = rr_pce_digest,
             .side_effects = rr_pce_side_effects, .session_begin = session_begin,
             .session_save = session_save, .session_save_put = session_save_put, .session_save_commit = session_save_commit,
+            .save_notice = rr_pce_backup_notice,
         };
     }
     return &machine;
