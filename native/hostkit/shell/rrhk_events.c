@@ -88,7 +88,8 @@ static bool repeat_direction(int code, bool key) {
                               : code == SDL_CONTROLLER_BUTTON_DPAD_LEFT || code == SDL_CONTROLLER_BUTTON_DPAD_RIGHT;
     if (vertical) return true;
     return sideways && !rrhk.on_title && (rrhk.menu == RRHK_MENU_GRAPHICS || rrhk.menu == RRHK_MENU_WHEEL ||
-                                          rrhk.menu == RRHK_MENU_HUB || rrhk.menu == RRHK_MENU_SAVES || rrhk.menu == RRHK_MENU_GIVE || rrhk.menu == RRHK_MENU_FIT);
+                                          rrhk.menu == RRHK_MENU_HUB || rrhk.menu == RRHK_MENU_SAVES || rrhk.menu == RRHK_MENU_GIVE || rrhk.menu == RRHK_MENU_FIT ||
+                                          rrhk.menu == RRHK_MENU_BUNDLE);
 }
 static void repeat_hold(int kind, int code, SDL_JoystickID which) {
     held.kind = kind; held.code = code; held.which = which; held.menu = rrhk.menu; held.at = repeat_clock() + REPEAT_DELAY_MS;
@@ -198,7 +199,7 @@ static int button_pressed(const SDL_Event *event, int action) {
 /* The F2 tiles, « Quit? », Give and the wheel's page: their buttons are theirs, no host-side action comes from there, at the press or later. */
 static bool tiles_open(void) {
     return rrhk.menu == RRHK_MENU_HUB || rrhk.menu == RRHK_MENU_QUIT || rrhk.menu == RRHK_MENU_GIVE || rrhk.menu == RRHK_MENU_WHEEL ||
-           rrhk.menu == RRHK_MENU_SAVES || rrhk.menu == RRHK_MENU_FIT;
+           rrhk.menu == RRHK_MENU_SAVES || rrhk.menu == RRHK_MENU_FIT || rrhk.menu == RRHK_MENU_BUNDLE;
 }
 static void host_press_step(void) {
     const RrhkMachine *m = rrhk.machine;
@@ -249,7 +250,7 @@ static bool host_action_pressed(const SDL_Event *event, SDL_Scancode key, int ho
     if (key == SDL_SCANCODE_UNKNOWN) return false;
     /* Enter binds rows on an F2 page and changes a row of the graphics page: it does not act there. */
     if ((rrhk_pages_open(rrhk.menu) || rrhk.menu == RRHK_MENU_GRAPHICS || rrhk.menu == RRHK_MENU_HUB || rrhk.menu == RRHK_MENU_QUIT ||
-         rrhk.menu == RRHK_MENU_GIVE || rrhk.menu == RRHK_MENU_SAVES || rrhk.menu == RRHK_MENU_FIT) &&
+         rrhk.menu == RRHK_MENU_GIVE || rrhk.menu == RRHK_MENU_SAVES || rrhk.menu == RRHK_MENU_FIT || rrhk.menu == RRHK_MENU_BUNDLE) &&
         (key == SDL_SCANCODE_RETURN || key == SDL_SCANCODE_KP_ENTER))
         return false;
     for (int p = 0; p < m->players(); ++p) if (rrhk.keys[p][action] == key) return true;
@@ -589,6 +590,8 @@ void rrhk_poll_events(RrhkRun *run) {
         if (event.type == SDL_AUDIODEVICEREMOVED && !event.adevice.iscapture && event.adevice.which &&
             event.adevice.which == rrhk_audio_device_id(run)) run->device_lost = true;
         if (rrhk_alt_enter(&event)) continue;       /* D45: before everything that reads Enter */
+        /* D70: a bundle's screen of covers takes its keys and buttons first; at the start nothing else of the kit acts (review B1) */
+        if (rrhk_bundle_event(&event, ours, &run->running)) continue;
         /* Multiplayer: the chat's entry, while open, takes every key and button; closed, the keys that open it. */
         if (rrhk_chat_event(&event)) continue;
         /* D40: the « Wheel and pedals » page, while it learns, takes the buttons and keys. */

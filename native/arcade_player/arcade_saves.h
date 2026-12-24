@@ -21,5 +21,5 @@ size_t arcade_saves_session(void *out, size_t capacity);
 bool arcade_saves_session_put(const void *in, size_t size);
 bool arcade_saves_commit(void);
 bool arcade_saves_close(void);                              /* false: the last write failed, the file is the one of before */
-unsigned arcade_saves_notice(void);                         /* 0 nothing to say; 1 an unusable file was set aside; 2 saving is off, the file there is untouched */
+unsigned arcade_saves_notice(void);                         /* hostkit.h save_notice: cart_save.h's; also 2 for a set whose memory cannot be kept */
 #endif

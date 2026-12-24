@@ -68,6 +68,8 @@ pub enum GPending {
     CoverRemove(Vec<String>),
     CoverGive,
     MetaSave,
+    /// A bundle's (bundle_app.rs).
+    Bundle(crate::bundle_app::BPending),
     Paste,
     Plain,
 }
@@ -76,6 +78,8 @@ pub enum GPending {
 const LOG_SHOWN: usize = 2;
 const LOG_WIDTH: usize = 150;
 /// How long the search waits after a key before filtering (compiled_games_view.search_changed).
+/// How often the disks of this PC are asked whether the games shown are still there.
+const PRESENCE_EVERY: Duration = Duration::from_secs(3);
 const SEARCH_DELAY: Duration = Duration::from_millis(160);
 /// The details scroll by themselves one line every 2.5 s once left untouched 5 s (game_card_view.scroll_info).
 const INFO_STEP: Duration = Duration::from_millis(2500);
@@ -97,6 +101,9 @@ impl App {
     }
 
     pub(crate) fn games_request(&mut self, op: &str, fields: Json, pending: GPending) {
+        if op.starts_with("lookup_") {
+            self.lookup_question = None;
+        }
         self.request(op, fields, Pending::Games(pending));
     }
 
@@ -110,12 +117,61 @@ impl App {
         self.games_request("games", Json::Obj(Vec::new()), GPending::Games);
     }
 
+    /// Whether a list of converted games shows: Compiled Games or the front-end.
+    fn games_shown(&self) -> bool {
+        self.ui.ready && self.ui.games.loaded && (self.ui.games.open || self.ui.wall.open)
+    }
+
+    /// Are the games shown still on the disk? Asked of every drive: the window comes back to the front, or a list opens. The
+    /// converter answers at once and reads the folders apart, so a NAS asleep holds nothing here; `games_changed` follows.
+    pub(crate) fn games_present(&mut self) {
+        if self.games_shown() {
+            self.presence_due = Some(Instant::now() + PRESENCE_EVERY);
+            self.games_request("games_present", Json::Obj(Vec::new()), GPending::Plain);
+        }
+    }
+
+    /// The disks of this PC alone, every few seconds while a list shows: a game deleted beside the window leaves without a
+    /// click. Nothing is asked while a game plays or while the window is reduced.
+    pub(crate) fn presence_tick(&mut self) -> Option<Instant> {
+        let reduced = self.window.as_ref().is_some_and(|window| window.is_minimized() == Some(true));
+        if !self.games_shown() || self.ui.games.playing.is_some() || reduced {
+            self.presence_due = None;
+            return None;
+        }
+        let now = Instant::now();
+        let due = *self.presence_due.get_or_insert(now + PRESENCE_EVERY);
+        if due > now {
+            return Some(due);
+        }
+        self.games_request("games_present", obj([("local", true.into())]), GPending::Plain);
+        self.presence_due = Some(now + PRESENCE_EVERY);
+        self.presence_due
+    }
+
     fn take_games(&mut self, list: &[Json]) {
+        // the front-end's chosen game, read before the list changes under its indices
+        let chosen = self.ui.wall.focused(&self.ui.games.list).map(|game| (game.key.clone(), self.ui.wall.focus));
         let games = &mut self.ui.games;
         games.list = list.iter().map(Game::from_json).collect();
         games.loaded = true;
+        let made = games.choose.take_if(|key| games.list.iter().any(|game| game.key == *key));
+        if let Some(key) = &made {
+            games.selected = HashSet::from([key.clone()]);
+        }
         self.refilter_games();
+        if let Some(row) = made.and_then(|key| self.ui.games.shown.iter().position(|&at| self.ui.games.list[at].key == key)) {
+            self.ui.games.anchor = Some(row);
+            self.show_game_row(row);
+        }
         self.wall_list_changed(false);
+        if let (true, Some((key, place))) = (self.ui.wall.open, chosen) {
+            // it left: the one that took its place
+            let wall = &mut self.ui.wall;
+            wall.focus = wall.games.iter().position(|&at| self.ui.games.list[at].key == key)
+                .unwrap_or(place.min(wall.games.len().saturating_sub(1)));
+            self.wall_see(self.ui.wall.focus);
+        }
         self.memory_retitle();
         if self.ui.mp.open && self.ui.mp.loaded {
             // the pane stays open while games are converted or scanned: those it can host are read again
@@ -152,6 +208,7 @@ impl App {
             if !self.ui.games.loaded {
                 self.reload_games();
             }
+            self.games_present();
             self.card_follow();
         }
     }
@@ -185,7 +242,11 @@ impl App {
                 if error.is_none() {
                     self.ui.games.unidentified = answer.get("unidentified").arr().iter().map(|name| name.str().to_string()).collect();
                     self.ui.games.rebuilt = answer.get("rebuilt").num() as usize;
+                    let first = !self.ui.games.loaded;
                     self.take_games(answer.get("games").arr());
+                    if first {
+                        self.games_present();
+                    }
                 }
                 if std::mem::take(&mut self.ui.games.reload_again) {
                     self.reload_games();
@@ -204,6 +265,7 @@ impl App {
                 let info = if error.is_none() { answer.clone() } else { Json::Null };
                 self.open_games_menu(at, Some((key, info)));
             }
+            GPending::Bundle(pending) => self.bundle_answer(pending, answer, error),
             GPending::MetaSave => {
                 if let Some(error) = error {
                     self.ui.games.card.message = error;
@@ -374,6 +436,7 @@ impl App {
             }
             "lookup_ask" => self.lookup_ask(event),
             "lookup_end" => {
+                self.lookup_question = None;
                 self.ui.games.looking_up = false;
                 if event.get("started").bool() {
                     self.ui.games.reconverting = true;
@@ -657,13 +720,23 @@ impl App {
         !self.ui.games.looking_up && !self.ui.options.cleaning && !self.ui.stopping && self.ui.scanning.is_none()
     }
 
-    fn reconvert(&mut self, keys: Vec<String>, level: Option<String>, skip_missing: bool) {
+    pub(crate) fn reconvert(&mut self, keys: Vec<String>, level: Option<String>, skip_missing: bool) {
         if keys.is_empty() || !self.can_reconvert() {
             return;
         }
+        if self.ui.converting {
+            self.reconvert_now(keys, level, skip_missing, None);        // joins the line: not asked about
+        } else {
+            self.ask_copies(crate::copies::Waiting::Games { keys, level, skip_missing });
+        }
+    }
+
+    /// These games go to the converter. `reply`: the answer to the question about the player's copies (copies.rs).
+    pub(crate) fn reconvert_now(&mut self, keys: Vec<String>, level: Option<String>, skip_missing: bool, reply: Option<crate::copies::Reply>) {
         self.ui.games.looking_up = true;
         self.ui.games.note = Some(self.ui.tr("rom_searching"));
-        let fields = obj([("keys", keys.into()), ("level", level.into()), ("skip_missing", skip_missing.into())]);
+        let [copies, remove] = crate::copies::reply_fields(reply);
+        let fields = obj([("keys", keys.into()), ("level", level.into()), ("skip_missing", skip_missing.into()), copies, remove]);
         self.games_request("reconvert", fields, GPending::Reconvert);
     }
 
@@ -683,8 +756,12 @@ impl App {
     fn play(&mut self) {
         let keys = self.ui.games.chosen_keys();
         if let [key] = &keys[..] {
-            self.games_request("play", obj([("key", key.clone().into())]), GPending::Play(key.clone()));
+            self.play_game(key.clone());
         }
+    }
+
+    pub(crate) fn play_game(&mut self, key: String) {
+        self.games_request("play", obj([("key", key.clone().into())]), GPending::Play(key));
     }
 
     fn scan_games(&mut self, folder: Option<String>) {
@@ -707,23 +784,26 @@ impl App {
 
     // --- the menu -----------------------------------------------------------------------------------------------------
 
-    fn open_games_menu(&mut self, at: (i32, i32), single: Option<(String, Json)>) {
+    pub(crate) fn open_games_menu(&mut self, at: (i32, i32), single: Option<(String, Json)>) {
         let ui = &self.ui;
         let games = &ui.games;
-        let chosen: Vec<&Game> = games.chosen();
+        let all = games.chosen();
+        let one = all.len() == 1;
+        // bundles chosen with games: the menu is the games', and acts on them
+        let chosen: Vec<&Game> = all.into_iter().filter(|game| !game.is_bundle()).collect();
         if chosen.is_empty() {
-            return;
+            return self.open_bundle_menu(at);
         }
-        let one = chosen.len() == 1;
         let info = single.as_ref().map(|(_, info)| info.clone()).unwrap_or(Json::Null);
         let free = !games.working && !ui.converting;
         let command = |label: String, enabled: bool, action: GAct| Item::Command { label, enabled, action: Action::Games(action) };
         let mut items = vec![command(ui.tr("play"), one && games.playing.is_none(), GAct::Play)];
         // Host: the Multiplayer window opens on the host's page with this game; greyed, with why, on a console that has none
         let mut host = ui.tr("mp_host_game");
-        let offered = one && ui.systems.get(&chosen[0].system).is_some_and(|system| system.session);
-        if one && !offered {
-            host = format!("{host} ({})", ui.tr("mp_not_offered"));
+        let refused = chosen[0].not_hosted(&ui.systems);
+        let offered = one && refused.is_none();
+        if let (true, Some(why)) = (one, refused) {
+            host = format!("{host} ({})", ui.tr(why));
         }
         items.push(command(host, offered, GAct::Host));
         let all_favourite = chosen.iter().all(|game| game.favorite);
@@ -750,6 +830,7 @@ impl App {
             let key = format!("go_further_{level}{}", if shared { "_coins" } else { "" });
             items.push(command(ui.strings.f(&key, &[("coins", Arg::N(coins))]), reconvert, GAct::Further(level.into())));
         }
+        items.push(self.bundle_item(&chosen));
         items.push(command(ui.tr("open_folder"), true, GAct::OpenFolder));
         let mut custom = ui.tr("custom_settings");
         let hint = info.get("custom_hint").opt_str().map(str::to_string);
@@ -772,8 +853,14 @@ impl App {
     // --- actions ------------------------------------------------------------------------------------------------------
 
     pub(crate) fn games_act(&mut self, action: GAct) {
-        let keys = self.ui.games.chosen_keys();
-        let single = if keys.len() == 1 { Some(keys[0].clone()) } else { None };
+        let all = self.ui.games.chosen_keys();
+        let single = if all.len() == 1 { Some(all[0].clone()) } else { None };
+        let bundle = |key: &String| self.ui.games.game(key).is_some_and(Game::is_bundle);
+        if matches!(action, GAct::Delete) && !all.is_empty() && all.iter().all(bundle) {
+            return self.bundle_act(crate::bundle_app::BAct::Delete);
+        }
+        // what a game's action does is for games; a folder is opened for either
+        let keys: Vec<String> = all.into_iter().filter(|key| matches!(action, GAct::OpenFolder) || !bundle(key)).collect();
         match action {
             GAct::Host => {
                 if single.is_some() {
@@ -795,7 +882,7 @@ impl App {
             }
             GAct::Play => self.play(),
             GAct::Favorite => {
-                let value = !self.ui.games.chosen().iter().all(|game| game.favorite);
+                let value = !self.ui.games.chosen().iter().all(|game| game.favorite || game.is_bundle());
                 self.set_favorite(keys, value);
             }
             GAct::Rename(key) => self.ask_rename(key),
@@ -831,7 +918,7 @@ impl App {
             GAct::Reconvert => self.reconvert(keys, None, false),
             GAct::Further(level) => {
                 let stars = crate::games::level_stars(&level);
-                let deeper = self.ui.games.chosen().iter().filter(|game| game.stars().max(1) < stars).map(|game| game.key.clone()).collect();
+                let deeper = self.ui.games.chosen().iter().filter(|game| !game.is_bundle() && game.stars().max(1) < stars).map(|game| game.key.clone()).collect();
                 self.reconvert(deeper, Some(level), false);
             }
             GAct::Rescan => {
@@ -902,6 +989,8 @@ impl App {
                 None => self.next_info(),
             },
             Action::Games(GAct::MetaSkip) => self.games_act(GAct::MetaSkip),
+            Action::Copies(remove) => self.copies_answered(remove),
+            Action::Bundle(crate::bundle_app::BAct::DeleteGo) => self.bundle_delete_go(),
             _ => {}
         }
     }
@@ -963,7 +1052,10 @@ impl App {
         let mut sheet = Sheet::new(ui.tr("delete_game_title"), question, rows, buttons, Action::None);
         sheet.notes = vec![(ui.tr(if trash { "delete_game_trash" } else { "delete_game_final" }), if trash { Tone::Muted } else { Tone::Error })];
         sheet.check = Some((ui.strings.f("delete_game_saves", &[("count", saves.into())]), false, saves > 0));
-        sheet.after = vec![(ui.tr("delete_game_kept"), Tone::Muted)];
+        // the bundles that hold a game use its saves
+        sheet.after = plan.get("bundles").arr().iter().take(3)
+            .map(|name| (ui.strings.f("bundle_uses_saves", &[("names", name.str().into())]), Tone::Error)).collect();
+        sheet.after.push((ui.tr("delete_game_kept"), Tone::Muted));
         if plan.get("kept").bool() {
             sheet.after.push((ui.tr("delete_game_shared_kept"), Tone::Muted));
         }
@@ -972,11 +1064,32 @@ impl App {
 
     // --- the ROM lookup of a reconversion -----------------------------------------------------------------------------
 
+    /// Another card replaced the lookup's question and is closed now: the question comes back (the lookup waits for its answer).
+    pub(crate) fn lookup_again(&mut self) -> bool {
+        if self.ui.overlay.is_some() || self.native.waiting.is_some() {
+            return false;
+        }
+        let Some(event) = self.lookup_question.take() else { return false };
+        self.lookup_ask(&event);
+        true
+    }
+
     fn lookup_ask(&mut self, event: &Json) {
+        self.lookup_question = Some(event.clone());
         let ui = &self.ui;
         let console = event.get("console").str().to_string();
         let count = event.get("count").num() as usize;
         self.lookup_words = Some((console.clone(), count, event.get("start").str().to_string()));
+        // A reconversion from the game's own export failed: why, then the folder of its original.
+        let reason = event.get("reason").str().to_string();
+        if !reason.is_empty() {
+            let choices = vec![
+                Choice { label: ui.tr("knowledge_cancel"), note: String::new(), primary: false, action: Action::Games(GAct::LookupCancel) },
+                Choice { label: ui.tr("picker_choose"), note: String::new(), primary: true, action: Action::Games(GAct::LookupFolder) },
+            ];
+            self.ui.overlay = Some(Overlay::Dialog(Dialog::new("Retro-Recomp".into(), reason, choices, Action::Games(GAct::LookupCancel))));
+            return;
+        }
         if !event.get("again").bool() {
             self.lookup_picker();
             return;
@@ -1093,6 +1206,7 @@ impl App {
                 }
             }
             Target::GHeadingEdge(edge) if !right => self.columns_pressed(true, edge, x),
+            Target::GHeading(_) | Target::GHeadingEdge(_) if right => self.columns_menu(true),
             Target::GHeading(index) if !right => {
                 let column = l.columns[index].0;
                 let games = &mut self.ui.games;
@@ -1120,7 +1234,7 @@ impl App {
                     self.card_follow();
                 }
                 let keys = self.ui.games.chosen_keys();
-                if keys.len() == 1 {
+                if keys.len() == 1 && !self.ui.games.game(&keys[0]).is_some_and(Game::is_bundle) {
                     self.games_request("game_menu", obj([("key", keys[0].clone().into())]), GPending::Menu((x, y), keys[0].clone()));
                 } else {
                     self.open_games_menu((x, y), None);
@@ -1130,7 +1244,7 @@ impl App {
                 // the star's column marks the game a favourite (compiled_games_view.star_clicked)
                 let column = l.columns.iter().find(|&&(_, at, w)| x >= l.heading.x + at && x < l.heading.x + at + w).map(|c| c.0);
                 if column == Some(GCol::Favorite) && !self.ui.games.working {
-                    if let Some(game) = self.ui.games.shown_game(index) {
+                    if let Some(game) = self.ui.games.shown_game(index).filter(|game| !game.is_bundle()) {
                         let (key, value) = (game.key.clone(), !game.favorite);
                         self.set_favorite(vec![key], value);
                     }

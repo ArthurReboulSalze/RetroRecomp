@@ -69,11 +69,20 @@ class StampTests(unittest.TestCase):
         registry.unregister(DUMMY)
         importlib.reload(stamp_inputs)
 
-    def test_only_the_master_system_and_the_game_gear_have_cores(self):
-        self.assertEqual(set(machine_cores.CORES), {'sms', 'gg'})
-        for system in sorted(inputs.SYSTEMS - {DUMMY, 'sms', 'gg'}):
+    def test_only_three_machines_have_cores(self):
+        self.assertEqual(set(machine_cores.CORES), {'sms', 'gg', 'psx'})
+        for system in sorted(inputs.SYSTEMS - {DUMMY, 'sms', 'gg', 'psx'}):
             self.assertNotIn('', stamp_units.units(system), system)
         self.assertEqual(stamp_units.units('sms'), ('', 'functions'))
+        self.assertEqual(stamp_units.units('psx'), ('', 'psxrecomp'))
+
+    def test_the_playstation_s_core_in_development_moves_none_of_its_games(self):
+        # PSXRecomp (22 December 2026): declaring it, its modules and its upstream leave Beetle PSX's stamps and identity as they were.
+        now = {unit: inputs.role_stamps('psx', unit) for unit in ('', 'psxrecomp')}
+        with patch.dict(machine_cores.CORES, clear=True):
+            self.assertEqual(now[''], inputs.role_stamps('psx'))
+        self.assertNotEqual(now['psxrecomp']['game'], now['']['game'])
+        self.assertEqual(set(machine_cores.foreign_upstreams('psx')), {'psxrecomp'})
 
     def test_the_banked_core_is_the_machine_as_it_was(self):
         for system in ('sms', 'gg'):

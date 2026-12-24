@@ -2,6 +2,7 @@
 from io import BytesIO
 import hashlib
 import json
+import os
 from pathlib import Path
 import struct
 import tempfile
@@ -48,6 +49,63 @@ class WindowBitmapTests(unittest.TestCase):
         with self.assertRaises(ap.ApplyRefused) as refused:
             ap.replace_window_bitmap(bytearray(old), None, new)
         self.assertEqual(refused.exception.reason, 'cover_apply_previous_unknown')
+
+
+class PackedIconTests(unittest.TestCase):
+    """The icon as a conversion links it now (resources.window_icon): what the converter writes, the cover must know."""
+
+    @staticmethod
+    def linked(icon):
+        from retrorecomp.resources import window_icon
+        with Image.open(BytesIO(icon)) as image:
+            return window_icon(image)
+
+    def test_the_file_a_conversion_links_takes_another_cover(self):
+        from retrorecomp.resources import write_embedding
+        old, new = square((200, 0, 0, 255)), square((0, 0, 200, 128))
+        with tempfile.TemporaryDirectory() as folder:
+            project = Path(folder)
+            (project / 'game-icon.png').write_bytes(old)
+            write_embedding(project, {})
+            linked = (project / 'embedded-window-icon.bin').read_bytes()
+        program = bytearray(b'\x7fELF' + b'\0' * 1000 + linked + b'tail')
+        self.assertEqual(ap.replace_window_icon(program, old, new), 'replaced')
+        self.assertEqual(bytes(program), b'\x7fELF' + b'\0' * 1000 + self.linked(new) + b'tail')
+        self.assertEqual(ap.replace_window_icon(program, new, old), 'replaced')       # and another after it
+        self.assertEqual(bytes(program[1004:-4]), linked)
+
+    def test_any_picture_fits_the_room(self):
+        import random
+        from retrorecomp.resources import ICON_ROOM, packed_icon
+        noise = Image.frombytes('RGBA', (256, 256), random.Random(1).randbytes(256 * 256 * 4))
+        self.assertLess(len(packed_icon(noise)), ICON_ROOM)
+
+    def test_the_same_picture_packed_otherwise_is_recognised(self):
+        import lzma
+        from retrorecomp.resources import ICON_FILTER, ICON_ROOM, icon_header, icon_planes
+        old, new = square((9, 80, 200, 255)), square((0, 0, 200, 255))
+        with Image.open(BytesIO(old)) as image:
+            other = icon_header(256, 256) + lzma.compress(icon_planes(image), lzma.FORMAT_RAW, filters=[{**ICON_FILTER, 'preset': 0}])
+        self.assertNotEqual(other, self.linked(old).rstrip(b'\0'))
+        program = bytearray(other.ljust(ICON_ROOM, b'\0'))
+        self.assertEqual(ap.replace_window_icon(program, old, new), 'replaced')
+        self.assertEqual(bytes(program), self.linked(new))
+
+    def test_a_guess_is_refused_and_writes_nothing(self):
+        old, new = square((200, 0, 0, 255)), square((0, 0, 200, 255))
+        linked = self.linked(old)
+        for data, previous, reason in (
+                (linked + linked, old, 'cover_apply_icon_ambiguous'), (linked, new, 'cover_apply_icon_ambiguous'),
+                (linked + ap.window_bitmap(old), old, 'cover_apply_icon_ambiguous'),
+                (linked[:-1], old, 'cover_apply_icon_ambiguous'),                    # no whole room: the bytes after are the game's
+                (linked[:-9] + b'something', old, 'cover_apply_icon_ambiguous'),
+                (linked[:20] + bytes(20) + linked[40:], old, 'cover_apply_icon_ambiguous'),
+                (linked, None, 'cover_apply_previous_unknown')):
+            program = bytearray(data)
+            with self.assertRaises(ap.ApplyRefused) as refused:
+                ap.replace_window_icon(program, previous, new)
+            self.assertEqual(refused.exception.reason, reason)
+            self.assertEqual(bytes(program), data)
 
 
 class AdventurePackTests(unittest.TestCase):
@@ -150,6 +208,20 @@ class ApplyTests(unittest.TestCase):
         self.assertNotIn('cover_applied', report)
         self.assertEqual(report['export_receipt']['sha256'], hashlib.sha256(before).hexdigest())
         self.assertEqual(ap.undo_cover(self.game).reason, 'cover_undo_nothing')
+
+    def test_an_export_with_a_packed_icon_shows_the_new_cover(self):
+        self.exe.write_bytes(b'\x7fELF\x02\x01' + b'\0' * 2000 + PackedIconTests.linked(self.old_icon) + b'end of program')
+        report = json.loads(self.report.read_text(encoding='utf-8'))
+        report['export_receipt']['sha256'] = report['packed_candidate_sha256'] = hashlib.sha256(self.exe.read_bytes()).hexdigest()
+        self.report.write_text(json.dumps(report), encoding='utf-8')
+        outcome = self.apply()
+        self.assertTrue(outcome.applied, outcome)
+        self.assertEqual(outcome.record['window_icon'], 'replaced')
+        square_now = ap.icon_files(png((0, 0, 200, 255)), report, 'gb', self.work / 'icon')[1]
+        self.assertIn(PackedIconTests.linked(square_now), self.exe.read_bytes())
+        if os.name != 'nt':                                                # only Linux has launchers: theirs follows
+            launcher = self.games / 'datas' / 'launchers' / ('a' * 64 + '.png')
+            self.assertEqual(launcher.read_bytes(), square_now)
 
     def replayed(self):
         """What the next conversion concludes about the published file (freshness.published_was_replayed)."""

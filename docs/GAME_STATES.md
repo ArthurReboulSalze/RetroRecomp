@@ -92,8 +92,21 @@ by default. With it on:
 - **A last session never rolls a save back.** It is used once: loading it removes it, and a start that does not load it (the
   row off, a network match, a restart) removes it too. A session that ends without its own save (a crash, a forced close)
   leaves nothing to resume: the next start begins from the game's saves as they are, battery saves and disks included.
+- **A run that never resumes** (`play --headless`, a hidden test run) keeps a waiting last session and leaves a small
+  `.last.save` beside it, which says what the game's save was. If the game's save has changed by the next start, the last
+  session is set aside as `.last.old` and the game starts from the newer save; only the log says so (1.15.7). Two cases where nothing can be
+  compared and the waiting session loads: an Amiga game on floppy disks goes back to the disk in the drive as the session held it, without what that run wrote
+  on it, and so does a game that rewrote a great part of its disks (more than 64 KiB on the Atari ST, 2 MiB elsewhere). An Amiga game from a WHDLoad install
+  keeps its save files, which are in no session.
+- **When another program holds the save** at the start of a game (« Save file in use elsewhere: nothing is saved »; the computers, the NES, the Game Boy, Game Boy Color and Game Boy Advance,
+  the other cartridges and consoles that keep one save file, the arcade boards), closing writes no last session: it would bring back a game without the player's saves, and the next start
+  would put them over the file. A run that did resume a session writes its
+  own, since the saves came with it, and the next start uses it only when the save file still holds what the session before left: another save, brought by
+  that program meanwhile, wins, and the session is set aside as `.last.old`. Never written on the Amiga, nor on the MSX2+ for a game of several disks, whose
+  states hold the disk in the drive only, nor for a Game Boy cartridge with a clock. A held run that never resumes, or two held runs one after the other, set the waiting session aside too: a last session is
+  worth less than a save. A quick state (F8, or a slot) made in such a run is without the player's saves as well: loaded later, it replaces them, as any older quick state does (1.15.7).
 - **A restart** (the Restart combination or tile, a computer's restart, a Neo Geo changing mode) starts fresh.
-- Multiplayer matches and the converter's own runs never resume and never save.
+- Multiplayer matches and the converter's own runs never resume and never write a last session.
 
 Details: [HOST_KIT.md, D38](HOST_KIT.md#d38).
 
@@ -504,7 +517,9 @@ revisions and, for the Super Nintendo, the fingerprints of the `snes_*` modules.
   `xbr_checks.c`, `xbr_filter.h`, `xbr_sdl.h`; and for the Mega Drive `md_audio_loop.inc` and `md_audio_resample.inc` (29 files of 137
   for the Mega Drive, 27 of 108 for the Super Nintendo). They draw the menus and pictures, read the pad and options, and resample and
   queue the sound: none of them writes or reads part of a state, and none names a state symbol (`tests/test_legacy_compat.py` checks it).
-- **In the key (game role):** the other 108 Mega Drive and 81 Super Nintendo files, among them `console16_state.c`/`.h` (the format),
+- **Left out since 1.15.7:** the 22 self-test programs of the Mega Drive (`md_*_checks.c`), which no game is built from: declared in no stamp
+  (`stamp_exclusions.py`), so that a new case in one moves no key. The Super Nintendo's and `gun16_checks.c` are still in it.
+- **In the key (game role):** the other 108 Mega Drive and 81 Super Nintendo files of 1.7.5, among them `console16_state.c`/`.h` (the format),
   `md_backend.c`, `snes_backend.c` and every file of the machine they serialise (CPU, bus, VDP/PPU, sound chips, cartridge,
   `gun16.c`). A host file that ever writes or reads part of a state must stay in the key: change its role, or the test fails.
 - **The previous release:** the layout files, the layout versions, `console16_state.py` and the `snes_*` modules are byte for byte those

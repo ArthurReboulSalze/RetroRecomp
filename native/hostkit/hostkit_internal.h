@@ -438,7 +438,7 @@ extern RrhkMotionDevice rrhk_motion_device;
 
 /* main.c (rrhk_saves.inc): the save menu, the first F2 tile. A row of slots at the bottom (the quick save first, which this menu
  * only loads, then numbered slots), each with the picture the machine showed when it was saved, pixel for pixel; Undo and Redo
- * above it on the left. Offered out of a session, on a machine whose quick states are written at once (not state_deferred). */
+ * above it on the left. Offered out of a session, on a machine that keeps quick states (not no_states). */
 bool rrhk_saves_offered(void);
 extern int rrhk_pack_refused;
 bool rrhk_saves_slot_shown(int slot);  /* saves.inc: the page shows that slot's picture (the self-tests) */
@@ -695,6 +695,16 @@ void rrhk_session_axes(int port, int16_t axes[RRHK_AXES]);                      
 bool rrhk_chat_open(void);
 bool rrhk_chat_holds_word(void);               /* open, or closed with a key or button still held from then: neutral word */
 void rrhk_give_key(SDL_Scancode key);         /* a key on « Give the controller » (the host, in turns) */
+bool rrhk_bundle_offered(void);               /* a bundle's game, not in a match or a test run: « Switch game » (rrhk_bundle.inc) */
+bool rrhk_bundle_key(SDL_Scancode key);       /* a key on its screen; true: another game was chosen, this one ends as Quit's Yes */
+void rrhk_bundle_open_start(void);            /* the screen of covers at a bundle's start (RETRO_RECOMP_BUNDLE_START), once */
+void rrhk_bundle_raise(SDL_Window *window);   /* after a switch, the new game's window to the front once (RETRO_RECOMP_BUNDLE_RAISE) */
+bool rrhk_bundle_closing_asks_quit(void);     /* Esc / B on the screen opened at the start: ask « Quit? » */
+bool rrhk_bundle_start_open(void);            /* the screen opened at the start is up (or « Quit? » asked from it): nothing else acts */
+bool rrhk_bundle_event(const SDL_Event *event, bool ours, bool *running);   /* its keys and buttons first; true: the screen's */
+bool rrhk_options_held(void);                 /* a key, button or trigger the combinations see held (rr_options_any_down) */
+void rrhk_bundle_close(void);                 /* the run ends: covers' textures, the foreground handed on after a switch */
+void rrhk_start_plates_again(void);           /* the opening plates once more (after a bundle's screen at the start) */
 bool rrhk_turn_badge(void);                    /* the turn badge shown ([Interface] turn_badge, the options row) */
 void rrhk_toggle_turn_badge(void);
 bool rrhk_resume_offered(void);                /* D38: this game offers « Resume last session » (rrhk_resume.inc) */

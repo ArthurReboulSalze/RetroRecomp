@@ -58,9 +58,46 @@ class Pauses(unittest.TestCase):
         self.start()
         self.bridge.op_pause()
         self.assertTrue(self.counts()['paused'])
-        self.bridge.close()
+        from retrorecomp import core
+        seen, real = [], core_budget.resume
+        with patch.object(core_budget, 'resume', side_effect=lambda: (seen.append(core.stop_processes.called), real())):
+            self.bridge.close()
+        self.assertEqual(seen, [True], 'stopped first: a game held between two steps starts no other')
         self.assertFalse(core_budget.paused())
         self.assertTrue(self.bridge.cancel.is_set() and self.bridge.stop_now.is_set())
+        self.done()
+
+    def test_closing_the_window_after_a_gentle_stop_kills_the_running_games(self):
+        """No compiler outlives the window: closed while the running games were let to finish, it used to leave them alone."""
+        from retrorecomp import core
+        self.start()
+        self.assertEqual(self.bridge.op_stop(), {'stopped': True})
+        self.assertFalse(core.stop_processes.called or self.bridge.stop_now.is_set(), 'the running games finish')
+        self.bridge.close()
+        self.assertTrue(self.bridge.stop_now.is_set())
+        core.stop_processes.assert_called_once_with()
+        self.done()
+
+    def test_a_pause_asked_as_the_line_ends_never_outlives_it(self):
+        from retrorecomp.conversion_pause import Pause
+        self.start()
+        enders = []
+
+        def end():
+            with ui_bridge.LINE_LOCK:
+                self.bridge.close_line()
+
+        def pause_as_the_line_ends():
+            enders.append(threading.Thread(target=end, daemon=True))
+            enders[0].start()
+            enders[0].join(0.5)          # time enough to end the line, were it let to
+            return Pause()
+        with patch('retrorecomp.conversion_pause.Pause', side_effect=pause_as_the_line_ends):
+            self.bridge.op_pause()
+        enders[0].join(running.WAIT)
+        self.assertIsNone(self.bridge.line)
+        self.assertFalse(core_budget.paused())
+        self.assertIsNone(self.bridge.conversion_pause)
         self.done()
 
     def test_it_says_pausing_until_every_conversion_is_held(self):
@@ -127,8 +164,19 @@ class Recovery(unittest.TestCase):
         rows = host.op_restore()['rows']
         self.assertEqual([row['title'] for row in rows], ['One', 'Second'])
         self.assertEqual(list(host.items.values()), [self.items[0], self.items[2]])
-        self.assertEqual(host.saved['output'], str(self.root / 'Games'), 'they go where that run was writing')
+        self.assertNotIn('output', host.saved, 'the games folder is the preferences\' own')
         self.assertEqual(self.host().op_restore()['rows'], [], 'a second converter never takes the same rows')
+
+    def test_a_games_folder_changed_since_the_run_stays_the_players_at_every_start(self):
+        self.interrupted()                       # into Games
+        chosen = {'output': str(self.root / 'Elsewhere'), 'custom_output': True}
+        host = self.host()
+        for _start in range(2):
+            host.saved = dict(chosen)
+            self.assertEqual(len(host.op_restore()['rows']), 3)
+            self.assertEqual(host.saved, chosen)
+            host.recovered_batch.close()
+            host = self.host()
 
     def test_a_row_removed_from_a_recovered_run_is_gone_for_good_and_its_neighbours_stay(self):
         self.interrupted()
@@ -234,7 +282,7 @@ class Reconversion(unittest.TestCase):
         item = BatchItem(source, 'Example', system='sms', sha256=identity)
         lock, at_once, most, seen = threading.Lock(), [], [], []
 
-        def convert(*args):
+        def convert(*args, **_):
             with lock:
                 at_once.append(1)
                 most.append(len(at_once))
@@ -286,6 +334,23 @@ class ReadAhead(unittest.TestCase):
         for path, future in read_ahead(files, lambda path: path.name.upper(), lambda path: path.stem == 'skip', threading.Event()):
             seen.append((path.name, future.result() if future else None))
         self.assertEqual(seen, [('a.chd', 'A.CHD'), ('b.sms', None), ('c.cue', 'C.CUE'), ('d.chd', 'D.CHD'), ('skip.chd', None)])
+
+    def test_a_scan_that_stops_early_reads_no_disc_still_queued(self):
+        from retrorecomp.ui_bridge import DISCS_AT_ONCE, read_ahead
+        files = [Path(f'{number}.chd') for number in range(2 * DISCS_AT_ONCE)]
+        read, busy, release = [], threading.Semaphore(0), threading.Event()
+
+        def prepare(path):
+            read.append(path)
+            busy.release()
+            release.wait(running.WAIT)
+        ahead = read_ahead(files, prepare, lambda path: False, threading.Event())
+        next(ahead)
+        for _ in range(DISCS_AT_ONCE):
+            self.assertTrue(busy.acquire(timeout=running.WAIT))
+        threading.Timer(0.3, release.set).start()       # the discs being read end once the generator is closing
+        ahead.close()
+        self.assertEqual(len(read), DISCS_AT_ONCE)
 
 
 if __name__ == '__main__':

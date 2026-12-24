@@ -2,9 +2,10 @@
 //! at a time; each draws itself, answers the mouse and the keys, and tells the window what was chosen (`Outcome`).
 
 use crate::app::Action;
+use crate::bars::Bar;
 use crate::form::{Edit, Editing};
 use crate::gfx::Rect;
-use crate::paint::{thumb, Look, Paint, Scale, State};
+use crate::paint::{Look, Paint, Scale, State};
 use crate::text::{Style, Text};
 use winit::keyboard::{Key, NamedKey};
 
@@ -28,6 +29,8 @@ pub enum Outcome {
 pub enum Item {
     Command { label: String, enabled: bool, action: Action },
     Radio { label: String, checked: bool, enabled: bool, action: Action },
+    /// A tick, on or off; the menu stays open after a click on it.
+    Check { label: String, checked: bool, enabled: bool, action: Action },
     Cascade { label: String, enabled: bool, items: Vec<Item> },
     Separator,
 }
@@ -45,7 +48,7 @@ pub struct Menu {
 
 fn item_label(item: &Item) -> Option<(&str, bool)> {
     match item {
-        Item::Command { label, enabled, .. } | Item::Radio { label, enabled, .. } | Item::Cascade { label, enabled, .. } => Some((label, *enabled)),
+        Item::Command { label, enabled, .. } | Item::Radio { label, enabled, .. } | Item::Check { label, enabled, .. } | Item::Cascade { label, enabled, .. } => Some((label, *enabled)),
         Item::Separator => None,
     }
 }
@@ -105,6 +108,12 @@ impl Menu {
             if let Item::Radio { checked: true, .. } = item {
                 p.c.disc((rect.x + pad + mark / 2) as f32, (rect.y + rect.h / 2) as f32, p.s.0 * 3.5, ink);
             }
+            if let Item::Check { checked: true, .. } = item {
+                let (cx, cy, r) = ((rect.x + pad + mark / 2 - p.px(2.0)) as f32, (rect.y + rect.h / 2) as f32, p.s.0 * 5.0);
+                let ink = if enabled { pal.gold } else { ink };
+                p.c.line((cx - r * 0.8, cy), (cx - r * 0.2, cy + r * 0.6), p.s.0 * 1.6, ink);
+                p.c.line((cx - r * 0.2, cy + r * 0.6), (cx + r * 0.9, cy - r * 0.6), p.s.0 * 1.6, ink);
+            }
             if let Item::Cascade { .. } = item {
                 p.chevron((rect.right() - pad - mark / 2, rect.y + rect.h / 2), p.s.0 * 8.0, ink);
             }
@@ -112,6 +121,12 @@ impl Menu {
         if let Some((_, sub)) = &mut self.sub {
             sub.paint(p, window);
         }
+    }
+
+    /// A cascade shown open, for the offscreen pictures (preview.rs).
+    #[cfg(test)]
+    pub fn open(&mut self, index: usize) {
+        self.open_sub(index);
     }
 
     fn open_sub(&mut self, index: usize) {
@@ -171,6 +186,7 @@ impl Menu {
         }
         match self.rects.iter().position(|rect| rect.contains(x, y)).map(|index| (index, &self.items[index])) {
             Some((_, Item::Command { enabled: true, action, .. })) | Some((_, Item::Radio { enabled: true, action, .. })) => Outcome::Act(action.clone()),
+            Some((_, Item::Check { enabled: true, action, .. })) => Outcome::Stay(action.clone()),
             Some((index, Item::Cascade { .. })) => {
                 self.open_sub(index);
                 Outcome::Redraw
@@ -198,10 +214,13 @@ pub struct Dropdown {
     /// A word on some items (a machine's: the Neo Geo's MVS or AES), shown as a tooltip while the pointer is on the item.
     pub tips: Vec<(usize, String)>,
     hover: Option<usize>,
-    first: usize,
+    pub(crate) first: usize,
     frame: Rect,
     row: i32,
     shown: usize,
+    /// Its scrollbar as drawn (none: every row shows), and whether the pointer is on it.
+    track: Rect,
+    over_bar: bool,
 }
 
 const DROPDOWN_ROWS: usize = 14;
@@ -212,7 +231,7 @@ impl Dropdown {
     pub fn new(anchor: Rect, items: Vec<String>, selected: usize, pick: fn(usize) -> Action) -> Dropdown {
         // the first row shown is set at the first layout, once the headings are known (`usize::MAX` until then)
         Dropdown { anchor, items, selected, pick, footer: None, groups: Vec::new(), makers: Vec::new(), tips: Vec::new(), hover: Some(selected), first: usize::MAX, frame: Rect::default(), row: 0,
-                   shown: 0 }
+                   shown: 0, track: Rect::default(), over_bar: false }
     }
 
     /// The list's rows: a heading (its words, and whether it is a maker's sub-heading) or an item (its index). `first` and `shown`
@@ -278,9 +297,10 @@ impl Dropdown {
         p.c.fill(self.frame, pal.gold);
         p.c.fill(self.frame.inset(1, 1), pal.field);
         let style = p.ui(9.0);
-        let rows = self.rows();
-        let scrolls = rows.len() > self.shown;
+        let scrolls = self.rows().len() > self.shown;
         let bar = if scrolls { p.px(10.0) } else { 0 };
+        self.track = if scrolls { Rect::new(self.frame.right() - 1 - bar, self.frame.y + 1, bar, self.shown as i32 * self.row) } else { Rect::default() };
+        let rows = self.rows();
         for slot in 0..self.shown {
             let Some(row) = rows.get(self.first + slot) else { break };
             let rect = Rect::new(self.frame.x + 1, self.frame.y + 1 + slot as i32 * self.row, self.frame.w - 2 - bar, self.row);
@@ -304,8 +324,7 @@ impl Dropdown {
             p.text_left(Rect::new(rect.x + indent, rect.y, rect.w - indent - p.px(4.0), rect.h), item, style, ink);
         }
         if scrolls {
-            let track = Rect::new(self.frame.right() - 1 - bar, self.frame.y + 1, bar, self.shown as i32 * self.row);
-            p.scrollbar(track, self.first as f32, self.shown as f32, rows.len() as f32, false);
+            p.scrollbar(self.track, self.first as f32, self.shown as f32, rows.len() as f32, self.over_bar);
         }
         if let Some((icon, words)) = &self.footer {
             let rect = Rect::new(self.frame.x + 1, self.frame.bottom() - 1 - self.row, self.frame.w - 2, self.row);
@@ -322,8 +341,13 @@ impl Dropdown {
         }
     }
 
+    /// Its scrollbar (bars.rs), None when every row shows.
+    pub fn bar(&self) -> Option<Bar> {
+        Bar::new(self.track, self.first, self.shown, self.rows().len())
+    }
+
     fn at(&self, x: i32, y: i32) -> Option<usize> {
-        if !self.frame.contains(x, y) {
+        if !self.frame.contains(x, y) || self.track.contains(x, y) {
             return None;
         }
         if self.footer.is_some() && y >= self.frame.y + 1 + self.shown as i32 * self.row {
@@ -338,7 +362,9 @@ impl Dropdown {
 
     pub fn hover(&mut self, x: i32, y: i32) -> bool {
         let found = self.at(x, y);
-        let changed = found.is_some() && found != self.hover;
+        let over_bar = self.track.contains(x, y);
+        let changed = found.is_some() && found != self.hover || over_bar != self.over_bar;
+        self.over_bar = over_bar;
         if found.is_some() {
             self.hover = found;
         }
@@ -604,7 +630,7 @@ pub struct Picker {
     pub only_roms: bool,
     selected: Vec<usize>,
     anchor: Option<usize>,
-    first: usize,
+    pub(crate) first: usize,
     hover: Option<PickerHit>,
     last_click: Option<(usize, std::time::Instant)>,
     shown: Vec<usize>,
@@ -616,8 +642,11 @@ pub struct Picker {
     places_rects: Vec<Rect>,
     /// The column of places, and the first one shown in it: a long column (every drive, then the network's) scrolls in its frame.
     places_area: Rect,
-    places_first: usize,
+    pub(crate) places_first: usize,
     places_fit: usize,
+    /// The scrollbars of the entries and of the places, as drawn.
+    track: Rect,
+    places_track: Rect,
     pointer: (i32, i32),
     up: Rect,
     filter: Rect,
@@ -635,6 +664,9 @@ enum PickerHit {
     Bar,
     Entry(usize),
     Place(usize),
+    /// The scrollbar of the entries; of the places.
+    Scroll,
+    PlacesScroll,
     Up,
     Filter,
     Choose,
@@ -646,7 +678,7 @@ impl Picker {
         Picker { folders_only, words, path: start, parent: String::new(), entries: Vec::new(), places: Vec::new(), patterns,
                  only_roms: true, selected: Vec::new(), anchor: None, first: 0, hover: None, last_click: None, shown: Vec::new(),
                  frame: Rect::default(), list: Rect::default(), row: 0, rows: 0, places_rects: Vec::new(), places_area: Rect::default(),
-                 places_first: 0, places_fit: usize::MAX, pointer: (-1, -1), up: Rect::default(),
+                 places_first: 0, places_fit: usize::MAX, track: Rect::default(), places_track: Rect::default(), pointer: (-1, -1), up: Rect::default(),
                  filter: Rect::default(), choose: Rect::default(), cancel: Rect::default(), bar: Rect::default(), editing: None,
                  typed: String::new(), error: None }
     }
@@ -770,9 +802,10 @@ impl Picker {
             p.icon(crate::icons::Icon::Folder, pal.muted, p.px(16.0), false, (rect.x + p.px(14.0), rect.y + rect.h / 2));
             p.text_left(Rect::new(rect.x + p.px(28.0), rect.y, rect.w - p.px(30.0), rect.h), name, style, pal.text);
         }
+        self.places_track = Rect::new(self.places_area.right() - p.px(6.0), self.places_area.y, p.px(6.0), self.places_area.h);
         if self.places.len() > self.places_fit {
-            let track = Rect::new(self.places_area.right() - p.px(6.0), self.places_area.y, p.px(6.0), self.places_area.h);
-            p.scrollbar(track, self.places_first as f32, self.places_fit as f32, self.places.len() as f32, false);
+            let lit = self.hover == Some(PickerHit::PlacesScroll);
+            p.scrollbar(self.places_track, self.places_first as f32, self.places_fit as f32, self.places.len() as f32, lit);
         }
         // the entries
         p.c.fill(self.list, pal.field);
@@ -810,8 +843,8 @@ impl Picker {
                 }
             }
         });
-        let track = Rect::new(self.list.right() - 1 - bar, self.list.y + 1, bar, self.list.h - 2);
-        p.scrollbar(track, self.first as f32, self.rows as f32, self.shown.len() as f32, false);
+        self.track = Rect::new(self.list.right() - 1 - bar, self.list.y + 1, bar, self.list.h - 2);
+        p.scrollbar(self.track, self.first as f32, self.rows as f32, self.shown.len() as f32, self.hover == Some(PickerHit::Scroll));
         // the buttons
         if !self.folders_only {
             let label = if self.only_roms { self.words.rom_files.clone() } else { self.words.all_files.clone() };
@@ -826,7 +859,21 @@ impl Picker {
         p.text_centred(self.cancel, &self.words.cancel, style, pal.text);
     }
 
+    /// The scrollbars of its entries and of its places (bars.rs), None when they all show.
+    pub fn bar(&self) -> Option<Bar> {
+        Bar::new(self.track, self.first, self.rows, self.shown.len())
+    }
+
+    pub fn places_bar(&self) -> Option<Bar> {
+        Bar::new(self.places_track, self.places_first, self.places_fit, self.places.len())
+    }
+
     fn hit(&self, x: i32, y: i32) -> Option<PickerHit> {
+        for (bar, hit) in [(self.bar(), PickerHit::Scroll), (self.places_bar(), PickerHit::PlacesScroll)] {
+            if bar.is_some_and(|bar| bar.track.contains(x, y)) {
+                return Some(hit);
+            }
+        }
         if self.up.contains(x, y) {
             return Some(PickerHit::Up);
         }
@@ -911,7 +958,7 @@ impl Picker {
         }
         self.editing = None;
         match hit {
-            Some(PickerHit::Bar) => Outcome::Nothing,
+            Some(PickerHit::Bar | PickerHit::Scroll | PickerHit::PlacesScroll) => Outcome::Nothing,
             Some(PickerHit::Up) => Outcome::Navigate(self.parent.clone()),
             Some(PickerHit::Place(index)) => Outcome::Navigate(self.places[index].clone()),
             Some(PickerHit::Cancel) => Outcome::Close,
@@ -1023,12 +1070,6 @@ impl Picker {
             _ => Outcome::Nothing,
         }
     }
-
-    /// The scrollbar's thumb position, for a drag (not used yet: the wheel scrolls).
-    #[allow(dead_code)]
-    fn thumb(&self, track: Rect) -> (i32, i32) {
-        thumb(track, self.first as f32, self.rows as f32, self.shown.len() as f32)
-    }
 }
 
 fn human_size(bytes: u64) -> String {
@@ -1056,6 +1097,7 @@ pub enum Overlay {
     Picker(Picker),
     Sheet(crate::sheet::Sheet),
     Prompt(crate::prompt::Prompt),
+    Bundle(Box<crate::bundle::Card>),
 }
 
 #[cfg(test)]

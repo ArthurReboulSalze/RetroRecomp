@@ -5,6 +5,7 @@
 //! games_app.rs does what the clicks and the services' answers ask.
 
 use crate::app::Ui;
+use crate::columns::ListColumn;
 use crate::form::Editing;
 use crate::gfx::{Image, Rect};
 use crate::grip::Grip;
@@ -14,7 +15,7 @@ use crate::json::Json;
 use crate::model::System;
 use crate::paint::{Look, Paint, Scale, State};
 use crate::text::{Style, Text};
-use crate::view::{column_widths, paint_heading, Target};
+use crate::view::{paint_heading, Target};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::time::Instant;
 
@@ -46,11 +47,15 @@ pub struct Game {
     pub rebuilt: bool,
     /// Hardware its report says the game needs and is not emulated (`missing_<id>` in the strings).
     pub missing_hardware: Vec<String>,
+    /// Its machine plays matches over the network, and this game does not.
+    pub no_session: bool,
     pub target: String,
     /// When its executable last changed (ns): the front-end's « newest export first ».
     pub modified: i64,
     /// How the shared base names it, for a console the online service takes (None: another console).
     pub base_key: Option<String>,
+    /// A bundle (docs/BUNDLES.md): the titles of its games, in its order; empty for a game.
+    pub bundle: Vec<String>,
 }
 
 /// The statuses a row is to review for (compiled_games_view.ATTENTION), and the calm ones « Report missing » replaces.
@@ -69,8 +74,14 @@ impl Game {
             level: text("level"), version: text("version"), compatible: text("compatible"), hints: value.get("hints").num().max(0.0) as u64,
             status: text("status"), favorite: value.get("favorite").bool(), gun: value.get("gun").bool(), reportless: value.get("reportless").bool(),
             missing_hardware: value.get("missing_hardware").arr().iter().map(|id| id.str().to_string()).collect(),
+            no_session: value.get("no_session").bool(),
             rebuilt: value.get("rebuilt").bool(), target: text("target"), modified: value.get("modified").num() as i64, base_key: value.get("base_key").opt_str().map(str::to_string),
+            bundle: value.get("bundle").arr().iter().map(|title| title.str().to_string()).collect(),
         }
+    }
+
+    pub fn is_bundle(&self) -> bool {
+        !self.bundle.is_empty()
     }
 
     /// The catalogue key of the Conversion column (compiled_games_view.game_status).
@@ -83,6 +94,14 @@ impl Game {
 
     pub fn attention(&self) -> bool {
         ATTENTION.contains(&self.status.as_str()) || self.reportless && CALM.contains(&self.status.as_str())
+    }
+
+    /// Why no room is hosted with this game, as a string's key; None when one can be.
+    pub fn not_hosted(&self, systems: &HashMap<String, System>) -> Option<&'static str> {
+        if !systems.get(&self.system).is_some_and(|system| system.session) {
+            return Some("mp_not_offered");
+        }
+        self.no_session.then_some("mp_not_offered_game")
     }
 
     /// Its scan level as lit stars (compiled_games.LEVEL_STARS): 0 while unknown.
@@ -122,16 +141,48 @@ pub enum GCol {
     Status,
 }
 
-/// The list's columns: caption key, design width, whether it takes more room, least width.
-pub const GCOLUMNS: [(GCol, &str, f32, bool, f32); 7] = [
-    (GCol::Favorite, "favorite_star", 36.0, false, 32.0),
-    (GCol::Title, "game", 200.0, true, 80.0),
-    (GCol::System, "console", 108.0, false, 102.0),
-    (GCol::Level, "scan_stars", 72.0, false, 68.0),
-    (GCol::Version, "build_version", 85.0, false, 65.0),
-    (GCol::Hints, "saved_hints_short", 95.0, false, 92.0),
-    (GCol::Status, "conversion", 200.0, true, 80.0),
-];
+impl ListColumn for GCol {
+    const ALL: &'static [GCol] = &[GCol::Favorite, GCol::Title, GCol::System, GCol::Level, GCol::Version, GCol::Hints, GCol::Status];
+    const FORMER: [&'static str; 7] = ["favorite", "title", "system", "level", "version", "hints", "status"];
+    const SPARE: &'static [&'static str] = &["version", "hints", "level", "system"];
+
+    fn name(self) -> &'static str {
+        match self {
+            GCol::Favorite => "favorite",
+            GCol::Title => "title",
+            GCol::System => "system",
+            GCol::Level => "level",
+            GCol::Version => "version",
+            GCol::Hints => "hints",
+            GCol::Status => "status",
+        }
+    }
+
+    fn design(self) -> (f32, bool, f32) {
+        match self {
+            GCol::Favorite => (36.0, false, 32.0),
+            GCol::Title => (200.0, true, 80.0),
+            GCol::System => (108.0, false, 102.0),
+            GCol::Level => (72.0, false, 68.0),
+            GCol::Version => (85.0, false, 65.0),
+            GCol::Hints => (95.0, false, 92.0),
+            GCol::Status => (200.0, true, 80.0),
+        }
+    }
+
+    /// Its caption's key too, but for the favourites, whose caption is a drawn star.
+    fn words(self) -> &'static str {
+        match self {
+            GCol::Favorite => "front_end_favorites",
+            GCol::Title => "game",
+            GCol::System => "console",
+            GCol::Level => "scan_stars",
+            GCol::Version => "build_version",
+            GCol::Hints => "saved_hints_short",
+            GCol::Status => "conversion",
+        }
+    }
+}
 
 /// What « Games to explore » read from the service (online.explored).
 #[derive(Default)]
@@ -206,14 +257,16 @@ pub struct Games {
     pub card: Card,
     /// The cover's pane: its width in units of 1x (0: the usual one) and whether it is closed, its tab alone at the right edge.
     pub card_width: f32,
-    /// The list's column widths the player set (columns.rs), in design pixels; empty: as designed.
-    pub widths: Vec<f32>,
+    /// The list's columns as the player set them: their widths, the hidden ones.
+    pub columns: crate::columns::Own,
     pub card_closed: bool,
     pub info: Option<InfoRun>,
     /// A `games` request is on its way (and another one is wanted after it).
     pub reloading: bool,
     pub reload_again: bool,
     pub playing: Option<String>,
+    /// A bundle just made or renamed: chosen once the list holds it.
+    pub choose: Option<String>,
 }
 
 /// A version's sort key (updater.version_sort_key): its numbers, then the rest.
@@ -279,7 +332,8 @@ impl Games {
                 && (self.state != 2 || game.hints > 0)
                 && (self.state != 3 || game.status == "missing")
                 && (self.state != EXPLORE || self.to_explore(game))
-                && (text.is_empty() || format!("{} {} {} {}", game.title, game.real_title, name(game), game.identity).to_lowercase().contains(&text))
+                && (text.is_empty() || format!("{} {} {} {} {}", game.title, game.real_title, name(game), game.identity, game.bundle.join(" "))
+                    .to_lowercase().contains(&text))
         }).collect();
         let (column, reverse) = self.sort.unwrap_or((GCol::Title, false));
         let list = &self.list;
@@ -294,7 +348,7 @@ impl Games {
                 version_key(if game.compatible.is_empty() { &game.version } else { &game.compatible })
             }),
             GCol::Hints => shown.sort_by_key(|&index| list[index].hints),
-            GCol::Status => shown.sort_by_key(|&index| strings.t(&list[index].status_key())),
+            GCol::Status => shown.sort_by_cached_key(|&index| cell_text(&list[index], GCol::Status, strings, systems)),
         }
         if reverse {
             shown.reverse();
@@ -307,7 +361,7 @@ impl Games {
     /// How many games the list shows, in the middle of the window's last line as the queue's ROMs (Arthur, 14 Dec 2026); « Games to
     /// explore » counts them in its own sentence.
     pub fn count_text(&self, strings: &Strings) -> String {
-        let count = self.shown.len();
+        let count = self.shown.iter().filter(|&&index| !self.list[index].is_bundle()).count();
         if self.state == EXPLORE || count == 0 {
             return String::new();
         }
@@ -358,7 +412,7 @@ impl Games {
     }
 
     pub fn summary(&self, strings: &Strings) -> String {
-        strings.f("compiled_summary", &[("count", self.list.len().into()),
+        strings.f("compiled_summary", &[("count", self.list.iter().filter(|game| !game.is_bundle()).count().into()),
             ("attention", self.list.iter().filter(|game| game.attention()).count().into()),
             ("hints", (self.list.iter().map(|game| game.hints).sum::<u64>() as f64).into())])
     }
@@ -396,7 +450,11 @@ pub fn cell_text(game: &Game, column: GCol, strings: &Strings, systems: &HashMap
             let version = if game.compatible.is_empty() { &game.version } else { &game.compatible };
             if version.is_empty() { "—".into() } else { version.clone() }
         }
+        GCol::Hints if game.is_bundle() => String::new(),
         GCol::Hints => game.hints.to_string(),
+        GCol::Status if game.is_bundle() && game.status != "missing" => {
+            format!("{}  ·  {}", strings.t("bundle_word"), strings.f("games_count", &[("count", game.bundle.len().into())]))
+        }
         GCol::Status => game.missing_hardware.iter()
             .fold(strings.t(&game.status_key()), |text, id| format!("{text} · {}", strings.t(&format!("missing_{id}")))),
     }
@@ -437,6 +495,9 @@ pub struct GamesLayout {
     pub card_most: i32,
     /// Empty when the cover is closed.
     pub card: Rect,
+    /// The card stands under the list, its words from here, beside the cover (an upright window: view.rs, `narrow`).
+    pub under: bool,
+    pub card_text: i32,
     pub card_title: Vec<String>,
     pub cover: Rect,
     pub info: Rect,
@@ -453,6 +514,8 @@ pub struct GamesLayout {
 /// What the list keeps beside the cover, and the width the multiplayer pane is at ease in: while it is open the cover gives way.
 const LIST_LEAST: f32 = 460.0;
 const PANE_EASE: f32 = 800.0;
+/// In an upright window the card is a band under the list, this high: a cover, and beside it the title, the details and the buttons.
+const CARD_UNDER: f32 = 196.0;
 /// Between the list and the cover's words: the handle stands in the first part, the rest keeps it off the words.
 const CARD_GAP: f32 = 20.0;
 const CARD_GRIP: f32 = 14.0;
@@ -481,6 +544,13 @@ pub fn state_entries(ui: &Ui) -> Vec<String> {
 pub fn card_info(ui: &Ui) -> String {
     let games = &ui.games;
     let Some(game) = games.card.key.as_deref().and_then(|key| games.game(key)) else { return String::new() };
+    if game.is_bundle() {
+        let mut lines = vec![ui.systems.get(&game.system).map_or(game.system.clone(), |system| system.name.clone()),
+                             ui.strings.f("bundle_of", &[("count", game.bundle.len().into())]), String::new()];
+        lines.extend(game.bundle.iter().enumerate().map(|(index, title)| format!("{}. {title}", index + 1)));
+        lines.extend([String::new(), ui.strings.t("bundle_card_saves")]);
+        return lines.join("\n");
+    }
     let data = &games.card.metadata;
     let mut lines = vec![ui.systems.get(&game.system).map_or(game.system.clone(), |system| system.name.clone()), String::new()];
     let known = !data.obj().is_empty();
@@ -549,13 +619,14 @@ fn status_turns(ui: &Ui) -> bool {
     ui.games.spinning() || ui.converting && !ui.held && !ui.queue_converting()
 }
 
-pub fn layout(ui: &Ui, text: &mut Text, s: Scale, area: Rect) -> GamesLayout {
+pub fn layout(ui: &Ui, text: &mut Text, s: Scale, area: Rect, narrow: bool) -> GamesLayout {
     let games = &ui.games;
     let mut l = GamesLayout::default();
     let field = field_style(s);
     let small = small_style(s);
     let field_h = text.line_height(field) + s.px(8.0);
     // --- the filters
+    l.under = narrow;
     let widest = |text: &mut Text, entries: Vec<String>| entries.iter().map(|entry| text.width(entry, field)).max().unwrap_or(0);
     let console_w = (widest(text, console_entries(ui)) + s.px(32.0)).clamp(s.px(110.0), s.px(190.0));
     let state_w = (widest(text, state_entries(ui)) + s.px(32.0)).clamp(s.px(130.0), s.px(240.0));
@@ -577,6 +648,22 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, area: Rect) -> GamesLayout {
     let summary_room = (right - x - least - s.px(12.0)).clamp(0, summary_w);
     l.search = Rect::new(x, area.y, (right - x - if summary_room > 0 { summary_room + s.px(12.0) } else { 0 }).max(s.px(60.0)), field_h);
     l.summary = Rect::new(right - summary_room, area.y, summary_room, field_h);
+    // an upright window has the two lists on a line, the favourites and the search on the next
+    let filters_h = if l.under {
+        let half = (area.w - s.px(8.0)) / 2;
+        l.console = Rect::new(area.x, area.y, half, field_h);
+        l.state = Rect::new(area.x + half + s.px(8.0), area.y, area.w - half - s.px(8.0), field_h);
+        let down = field_h + s.px(8.0);
+        let shift = l.favorites.x - area.x;
+        l.favorites = Rect::new(area.x, l.favorites.y + down, l.favorites.w, l.favorites.h);
+        l.search_label = (l.search_label.0 - shift, l.search_label.1 + down);
+        let x = l.search_label.0 + label_w + s.px(6.0);
+        l.search = Rect::new(x, area.y + down, (right - x).max(s.px(60.0)), field_h);
+        l.summary = Rect::default();
+        down + field_h
+    } else {
+        field_h
+    };
     // --- the foot: two small lines at most, each on one line (Arthur, 15 December 2026)
     let status_room = area.w - s.px(22.0);
     let foot = foot_lines(ui);
@@ -589,7 +676,7 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, area: Rect) -> GamesLayout {
     l.detail_y = l.status.y;
     let body_bottom = l.status.y - s.px(if status_h > 0 { 8.0 } else { 4.0 });
     // --- the list and the card side by side
-    let top = area.y + field_h + s.px(8.0);
+    let top = area.y + filters_h + s.px(8.0);
     let height = (body_bottom - top).max(s.px(80.0));
     let gap = s.px(CARD_GAP);
     l.card_edge = area.right();
@@ -602,9 +689,20 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, area: Rect) -> GamesLayout {
     l.table = Rect::new(area.x, top, area.w - card_w - if games.card_closed { s.px(CARD_TAB) } else { gap }, height);
     l.card_handle = Rect::new(l.table.right(), top, area.right() - card_w - l.table.right(), height);
     l.card = Rect::new(l.card_handle.right(), top, card_w, height);
+    if l.under {
+        let card_h = if games.card_closed { 0 } else { s.px(CARD_UNDER).min(height / 3) };
+        l.table = Rect::new(area.x, top, area.w, height - card_h);
+        l.card = Rect::new(area.x, l.table.bottom(), area.w, card_h);
+    }
     let (list_h, handle, pane, most) = crate::mp_pane::place(ui.multi, s, l.table);
     l.table.h = list_h;
     (l.multi_handle, l.multi, l.multi_most) = (handle, pane, most);
+    if l.under {
+        // at the end of the multiplayer pane's handle, a chevron that opens and closes the card (grip.rs, `grip_press`)
+        let w = s.px(48.0);
+        l.multi_handle.w -= w;
+        l.card_handle = Rect::new(l.multi_handle.right(), handle.y, w, handle.h);
+    }
     let bar = s.px(12.0);
     let inner = l.table.inset(1, 1);
     l.heading = Rect::new(inner.x, inner.y, inner.w - bar, s.px(26.0));
@@ -612,14 +710,22 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, area: Rect) -> GamesLayout {
     l.bar = Rect::new(inner.right() - bar, l.body.y, bar, l.body.h);
     l.row = s.px(24.0);
     l.rows_shown = (l.body.h / l.row.max(1)).max(1) as usize;
-    let list: Vec<(f32, bool, f32)> = GCOLUMNS.iter().map(|&(_, _, w, stretch, least)| (w, stretch, least)).collect();
-    let design = crate::columns::design(&games.widths, &list);
-    l.columns = GCOLUMNS.iter().zip(column_widths(&design, l.heading.w, s)).map(|(&(column, ..), (at, w))| (column, at, w)).collect();
+    l.columns = if l.under { games.columns.fitting(l.heading.w, s) } else { games.columns.place(l.heading.w, s) };
     // --- the card: its title, its cover at the pane's width, its details, the notice and the buttons
     if games.card_closed {
         return l;
     }
+    // a bundle has no box art nor details to look for: its card has no buttons
+    let bundle = games.card.key.as_deref().and_then(|key| games.game(key)).is_some_and(Game::is_bundle);
+    if l.under {
+        card_under(ui, text, s, &mut l);
+        if bundle {
+            l.card_buttons.clear();
+        }
+        return l;
+    }
     let c = l.card;
+    l.card_text = c.x;
     let title = Style::bold(s.pt(12.0));
     let title_text = games.card.key.as_deref().and_then(|key| games.game(key)).map_or_else(|| ui.strings.t("card_select"), |game| game.title.clone());
     let mut title_lines = text.wrap(&title_text, c.w, title);
@@ -659,7 +765,53 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, area: Rect) -> GamesLayout {
     let info_y = cover_top + h + s.px(10.0);
     let lines = ((l.notice_y - s.px(6.0) - info_y) / small_line).max(0);
     l.info = Rect::new(c.x, info_y, c.w, lines * small_line);
+    if bundle {
+        l.card_buttons.clear();
+    }
     l
+}
+
+/// The card of an upright window: the cover at the left, as high as the band; the title, the details, the notice and the three buttons on a
+/// line beside it.
+fn card_under(ui: &Ui, text: &mut Text, s: Scale, l: &mut GamesLayout) {
+    let (games, c, small) = (&ui.games, l.card, small_style(s));
+    let cover_w = c.w * 3 / 10;
+    let (w, h) = games.card.cover.as_ref().map_or((cover_w, c.h.min(cover_w * 4 / 3)), |cover| cover_size(cover, cover_w, c.h));
+    l.cover = Rect::new(c.x + (cover_w - w) / 2, c.y, w, h);
+    l.card_text = c.x + cover_w + s.px(12.0);
+    let room = c.right() - l.card_text;
+    let title = Style::bold(s.pt(12.0));
+    let words = games.card.key.as_deref().and_then(|key| games.game(key)).map_or_else(|| ui.strings.t("card_select"), |game| game.title.clone());
+    l.card_title = vec![text.elide(&words, room, title)];
+    // the buttons as wide as their words need; two lines where one does not hold them
+    let (button_h, between) = (s.px(26.0), s.px(4.0));
+    let wide = [(CardBtn::Choose, "card_choose_cover"), (CardBtn::Find, "card_find_cover"), (CardBtn::Fetch, "card_fetch_info")]
+        .map(|(btn, key)| (btn, text.width(&ui.strings.t(key), Style::bold(s.pt(8.0))) + s.px(16.0)));
+    let total = wide.iter().map(|(_, w)| w).sum::<i32>() + 2 * between;
+    let bottom = c.bottom() - button_h;
+    let top = if total <= room {
+        let (mut x, more) = (l.card_text, (room - total) / 3);
+        for (index, (btn, w)) in wide.into_iter().enumerate() {
+            let w = if index == 2 { c.right() - x } else { w + more };
+            l.card_buttons.push((btn, Rect::new(x, bottom, w, button_h)));
+            x += w + between;
+        }
+        bottom
+    } else {
+        let half = (room - between) / 2;
+        let first = bottom - button_h - between;
+        l.card_buttons = vec![(CardBtn::Choose, Rect::new(l.card_text, first, half, button_h)),
+                              (CardBtn::Find, Rect::new(l.card_text + half + between, first, room - half - between, button_h)),
+                              (CardBtn::Fetch, Rect::new(l.card_text, bottom, room, button_h))];
+        first
+    };
+    let line = text.line_height(small).max(1);
+    let mut notice = if games.card.message.is_empty() { Vec::new() } else { text.wrap(&games.card.message, room, small) };
+    notice.truncate(2);
+    l.notice_y = top - s.px(4.0) - notice.len() as i32 * line;
+    l.notice = notice;
+    let info_y = c.y + text.line_height(title) + s.px(4.0);
+    l.info = Rect::new(l.card_text, info_y, room, ((l.notice_y - s.px(4.0) - info_y) / line).max(0) * line);
 }
 
 /// The size a cover is drawn at in `room`: whole, its own shape, never larger than it is.
@@ -767,8 +919,7 @@ fn paint_list(ui: &Ui, l: &GamesLayout, p: &mut Paint) {
     p.c.fill(l.table, pal.border);
     p.c.fill(l.table.inset(1, 1), pal.field);
     let captions: Vec<(String, i32, i32)> = l.columns.iter().map(|&(column, at, w)| {
-        let key = GCOLUMNS.iter().find(|entry| entry.0 == column).map_or("", |entry| entry.1);
-        (if column == GCol::Favorite { String::new() } else { ui.strings.t(key) }, at, w)
+        (if column == GCol::Favorite { String::new() } else { ui.strings.t(column.words()) }, at, w)
     }).collect();
     let hovered = match ui.hover { Some(Target::GHeading(index)) => Some(index), _ => None };
     let sorted = ui.games.sort.or(Some((GCol::Title, false)))
@@ -812,6 +963,7 @@ fn paint_list(ui: &Ui, l: &GamesLayout, p: &mut Paint) {
             for &(column, at, w) in &l.columns {
                 let cell = Rect::new(rect.x + at, rect.y, w, rect.h);
                 match column {
+                    GCol::Favorite if game.is_bundle() => {}
                     GCol::Favorite => {
                         let (icon, colour) = if game.favorite { (Icon::Star, pal.gold) } else { (Icon::StarOutline, pal.muted) };
                         paint.icon(icon, colour, star, false, cell.centre());
@@ -841,7 +993,17 @@ fn paint_list(ui: &Ui, l: &GamesLayout, p: &mut Paint) {
                             let room = w - 2 * pad - paint.text.width(&game.tag, style);
                             value = format!("{}{}", paint.text.elide(head, room, style), game.tag);
                         }
-                        paint.text_left(Rect::new(cell.x + pad, cell.y, w - 2 * pad, cell.h), &value, style, ink);
+                        let (mut x, mut ink) = (cell.x + pad, ink);
+                        if game.is_bundle() {
+                            if game.status != "missing" && column != GCol::Title {
+                                ink = pal.muted;
+                            }
+                            if column == GCol::Title {
+                                let under = if games.selected.contains(&game.key) { pal.selected } else { pal.field };
+                                x += crate::bundle::paint_mark(&mut paint, x, cell, under);
+                            }
+                        }
+                        paint.text_left(Rect::new(x, cell.y, cell.x + w - pad - x, cell.h), &value, style, ink);
                     }
                 }
             }
@@ -863,6 +1025,15 @@ fn paint_list(ui: &Ui, l: &GamesLayout, p: &mut Paint) {
 
 /// The cover's handle; the cover closed, a tab at the window's edge that opens it again.
 fn paint_card_handle(ui: &Ui, l: &GamesLayout, p: &mut Paint) {
+    if l.under {
+        let (x, y) = l.card_handle.centre();
+        let (x, y, dx) = (x as f32, y as f32, p.px(6.0) as f32);
+        let dy = p.px(2.0) as f32 * if ui.games.card_closed { -1.0 } else { 1.0 };
+        for end in [-dx, dx] {
+            p.c.line((x + end, y - dy), (x, y + dy), p.px(2.0).max(1) as f32, p.pal.gold);
+        }
+        return;
+    }
     if !ui.games.card_closed {
         let side = Rect::new(l.card_handle.x, l.card_handle.y, p.px(CARD_GRIP), l.card_handle.h);
         return crate::grip::paint(ui, Grip::Card, side, p);
@@ -890,7 +1061,7 @@ fn paint_card(ui: &mut Ui, l: &GamesLayout, p: &mut Paint) {
     let title_line = p.text.line_height(title);
     let mut y = l.card.y;
     for text in &l.card_title {
-        p.text.draw(p.c, text, l.card.x, y, title, pal.text);
+        p.text.draw(p.c, text, l.card_text, y, title, pal.text);
         y += title_line;
     }
     // the cover on the window's own colour; « No cover » otherwise
@@ -924,7 +1095,7 @@ fn paint_card(ui: &mut Ui, l: &GamesLayout, p: &mut Paint) {
     });
     let mut y = l.notice_y;
     for text in &l.notice {
-        p.text.draw(p.c, text, l.card.x, y, small, pal.muted);
+        p.text.draw(p.c, text, l.card_text, y, small, pal.muted);
         y += line;
     }
     let card = &ui.games.card;

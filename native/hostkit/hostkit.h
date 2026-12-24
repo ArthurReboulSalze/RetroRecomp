@@ -68,6 +68,7 @@ extern "C" {
 #define RRHK_MENU_WHEEL 10         /* D40: wheels and pedals (from the F2 Controls tiles) */
 #define RRHK_MENU_SAVES 11         /* the save menu: numbered slots with their pictures, undo and redo (the first F2 tile) */
 #define RRHK_MENU_FIT 12           /* D65: « Fit the picture », the bar at the bottom (from F2's options) */
+#define RRHK_MENU_BUNDLE 13        /* a bundle's game (docs/BUNDLES.md): its screen of covers (at the start, or F2's « Switch game ») */
 #define RRHK_FIT_MIN 50            /* D65: the picture's size, per cent of the place its display mode gives it */
 #define RRHK_FIT_MAX 150
 
@@ -320,12 +321,12 @@ typedef struct RrhkMachine {
     int host_pause;                   /* 1 + the index of a host-side Pause/Menu action (its `bit` is 0), 0: none */
     bool minimum_window;              /* the window cannot be made smaller than the picture it opened with */
     int open_width, open_height;      /* the machine's usual picture when it only reports it after its first frame (Mega Drive: 320 x 240); 0: what it reports at open */
-    bool state_deferred;              /* state_file only requests; the machine reports the outcome with rrhk_state_done */
+    bool no_states;                   /* this build keeps no quick state: F8 and F9 say `save_failed_*`, no save menu; state_file is never called */
     /* « Resume last session » (D38): the machine offers the F2 row (its quick states load in a fresh process). Off: the row is
      * absent (Nintendo 64, PlayStation). */
     bool resume;
     const wchar_t *legacy_ini;        /* the machine's former preferences file name, beside the executable (read until the first write) */
-    void (*window_icon)(SDL_Window *window);   /* NULL: the shared embedded icon */
+    void (*window_icon)(SDL_Window *window);   /* Windows, a machine with its own; elsewhere resource 101 (rrhk_icon.inc) */
 
     /* the machine (still the rr16_* functions) */
     void (*reset)(void);
@@ -342,6 +343,8 @@ typedef struct RrhkMachine {
     uint64_t (*device_interpreted)(void);   /* NULL without a cartridge device */
     bool (*state_path)(wchar_t *path, size_t capacity);
     bool (*state_ready)(void);
+    /* The state written to or read from `path` before it returns (true: done). Called at the machine's safe boundary only (state_ready);
+     * the kit packs what it writes and hands it back unpacked (rrhk_pack.inc). */
     bool (*state_file)(const wchar_t *path, bool load);
     /* D38, optional: false when this game's last session must not be loaded now (the X68000: its disks were written since). */
     bool (*resume_allowed)(const wchar_t *last_path);
@@ -490,7 +493,9 @@ typedef struct RrhkMachine {
     size_t (*session_options)(char *out, size_t capacity);
     /* The game's own saves in a session (cartridge battery, memory card, EEPROM, a disk's save files): the host's travel to every
      * seat for the match (Arthur, 17 Nov 2026). session_save writes this PC's save image into `out` and returns its size
-     * (`out` NULL: only the size; 0: none; at most RRHK_SESSION_MAX_SAVE). session_save_put makes the machine play on the
+     * (`out` NULL: only the size; 0: none, or one too large to carry; at most RRHK_SESSION_MAX_SAVE). The kit also calls it out of
+     * a match, with a buffer: rewind at each copy it keeps, Resume last session at a start. So it only reads: the machine, its
+     * disks and its files stay as they were, and nothing is shown. session_save_put makes the machine play on the
      * host's bytes, in memory only (a guest never writes its own save), before the boot digest and after a restart. NULL:
      * none (each seat keeps its own, and two different saves are refused by the boot digest). */
     size_t (*session_save)(void *out, size_t capacity);
@@ -550,7 +555,15 @@ typedef struct RrhkMachine {
      * catalogue, so a new machine's words move no other machine's stamp. NULL: all its words are in the shell's catalogue. */
     const char *const *words;
     size_t word_count;
+    /* What became of the game's save file at this start (RRHK_SAVE_*, 0: nothing to say), for a machine that keeps one file (native/cart_save.c) and whose
+     * states hold all of it. The kit asks at each frame, tells the player once and, for a file left where it is (2 to 4), does what rrhk_save_held says:
+     * the adapter gives this hook and nothing else. A match's guest is told nothing: it plays on the host's save. NULL: the machine keeps no such file. */
+    unsigned (*save_notice)(void);
 } RrhkMachine;
+enum { RRHK_SAVE_ASIDE = 1,      /* it could not be used and was set aside: the game started blank */
+       RRHK_SAVE_OFF = 2,        /* it could not be used nor set aside: left there, nothing is saved in this run */
+       RRHK_SAVE_IN_USE = 3,     /* another program holds it: left alone, nothing is saved in this run */
+       RRHK_SAVE_LEFT = 4 };     /* it could not be used and stays there, nothing is saved in this run: the machine tells the player itself */
 
 #define RRHK_PRECISION_MATCH 2       /* RrhkMachine.precision(RRHK_PRECISION_MATCH + value): this run only, never saved */
 
@@ -581,13 +594,16 @@ bool rrhk_motion_mouse(int player, int *dx, int *dy, unsigned *buttons);
 void rrhk_stick_travel(int x, int y, int *out_x, int *out_y);
 /* After the guns of this PC were read (rrhk_pointer_local): two mice on the platform, the system cursor shown or hidden. */
 void rrhk_pointer_cursor(SDL_Window *window);
-/* The outcome of a deferred quick-state request: 0 done, 1 nothing saved, 2 incompatible, 3 invalid, 4 input/output error. */
-void rrhk_state_done(bool load, int result);
 /* D38, « Resume last session »: this game's last-session file while the row is offered (NULL otherwise); whether this run wrote
  * it when it closed; a stop that must not write it (a Neo Geo restarting itself in its other mode). */
 const wchar_t *rrhk_resume_last(void);
 bool rrhk_resume_saved(void);
 void rrhk_resume_skip(void);
+/* This run started without the game's save: another program holds the file (native/save_read.h). A last session written when it closes holds no save
+ * either, and would replace the file at the next start: none is written. One exception: this run resumed a last session, which brought the saves, the
+ * machine says that its states hold them all (`whole`), and it gives their image (session_save): the closing one is written with the mark of the save
+ * resumed, and the next start sets it aside when the file holds another. */
+void rrhk_save_held(bool whole);
 /* A machine that starts itself again (a restart: the Amiga, the Atari ST, a Neo Geo changing mode): no save at this stop, and
  * the process it starts next begins fresh (RETRORECOMP_RESUME_FRESH, for that process only). */
 void rrhk_resume_fresh_child(void);
@@ -707,6 +723,8 @@ bool rrhk_session_active(void);
 bool rrhk_session_silent(void);
 /* In a session: this seat is a guest (the host sets the options of the match and types on a computer, a guest does not). */
 bool rrhk_session_guest(void);
+/* In a session whose SETUP has not come yet, frames run already: whether this seat is a guest is not known. */
+bool rrhk_session_waiting(void);
 /* Session ABI 9, a computer's keyboard: the host's keys of the frame being run, unpacked into `state` (SDL_NUM_SCANCODES bytes,
  * 1 for a key held); false (and `state` all zero) when the host does not type this frame. */
 bool rrhk_session_keys(uint8_t *state);

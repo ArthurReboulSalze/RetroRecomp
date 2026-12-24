@@ -1,0 +1,37 @@
+"""The stamp inputs that Mega-CD alone owns (machine_inputs/__init__.py)."""
+
+INPUTS = {
+    # The Mega-CD (experimental, in development, docs/MEGACD.md): its own files. The disc containers are read by the common readers below.
+    ('megacd',): (
+        'retrorecomp.megacd',
+        'retrorecomp.megacd_bios',
+        'retrorecomp.megacd_conversion',
+        'retrorecomp.megacd_disc',
+        'retrorecomp.megacd_build',
+        'retrorecomp.megacd_engine',
+        'retrorecomp.megacd_knowledge',
+        'retrorecomp.megacd_patches',
+        'retrorecomp.megacd_player',
+        'retrorecomp.megacd_routes',
+        'native/hostkit/adapters/rrhk_megacd.c',
+        'native/megacd_machine/megacd_backup.c',
+        'native/megacd_machine/megacd_backup.h',
+        'native/megacd_machine/megacd_format.c',
+        'native/megacd_machine/megacd_main.c',
+        'native/megacd_machine/megacd_sound.cpp',
+        'native/megacd_machine/megacd_sound.h',
+        'native/megacd_machine/megacd_disc.c',
+        'native/megacd_machine/megacd_disc.h',
+        'native/megacd_machine/megacd_gun.c',
+        'native/megacd_machine/megacd_gun.h',
+        'native/megacd_machine/megacd_machine.c',
+        'native/megacd_machine/megacd_machine.h',
+        'native/megacd_machine/megacd_no_steps.c',
+        'native/megacd_machine/megacd_probe.c',
+        'native/megacd_machine/megacd_state.c',
+        'native/megacd_machine/megacd_steps.c',
+        'native/megacd_machine/megacd_z80.c',
+        'native/megacd_machine/megacd_z80.h',
+        'native/megacd_machine/retro_console16.h',
+    ),
+}

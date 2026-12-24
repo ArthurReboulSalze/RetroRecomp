@@ -8,6 +8,8 @@ use std::collections::{HashMap, HashSet, VecDeque};
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Column {
     Title,
+    /// The ROM's file name and its folder (asked for by a contributor; Arthur, 22 December 2026).
+    File,
     System,
     Video,
     Size,
@@ -17,7 +19,7 @@ pub enum Column {
     Status,
 }
 
-pub const COLUMNS: [Column; 7] = [Column::Title, Column::System, Column::Video, Column::Size, Column::Cover, Column::Report, Column::Status];
+pub const COLUMNS: [Column; 8] = [Column::Title, Column::File, Column::System, Column::Video, Column::Size, Column::Cover, Column::Report, Column::Status];
 
 /// The « R » column's width, and its least.
 pub const REPORT_WIDTH: f32 = 28.0;
@@ -28,16 +30,50 @@ impl Column {
         if self == Column::Report { "R" } else { "ROM" }
     }
 
-    /// The caption's key (None: `letters`) and the design width (gui.py's table).
+    /// The caption's key (None: `letters`), the design width and whether it takes the room left. Together they fill the list of the
+    /// window at its first size (1120), where none is cut down.
     pub fn caption(self) -> (Option<&'static str>, i32, bool) {
         match self {
-            Column::Title => (Some("game"), 350, true),
-            Column::System => (Some("console"), 115, false),
-            Column::Video => (Some("video_timing"), 132, false),
+            Column::Title => (Some("game"), 197, true),
+            Column::File => (Some("queue_file"), 197, true),
+            Column::System => (Some("console"), 109, false),
+            Column::Video => (Some("video_timing"), 121, false),
             Column::Size => (None, 70, false),
-            Column::Cover => (Some("cover"), 100, false),
+            Column::Cover => (Some("cover"), 78, false),
             Column::Report => (None, REPORT_WIDTH as i32, false),
-            Column::Status => (Some("conversion"), 210, true),
+            Column::Status => (Some("conversion"), 134, true),
+        }
+    }
+}
+
+impl crate::columns::ListColumn for Column {
+    const ALL: &'static [Column] = &COLUMNS;
+    const FORMER: [&'static str; 7] = ["title", "system", "video", "size", "cover", "report", "status"];
+    const SPARE: &'static [&'static str] = &["file", "cover", "video", "size", "report", "system"];
+
+    fn name(self) -> &'static str {
+        match self {
+            Column::Title => "title",
+            Column::File => "file",
+            Column::System => "system",
+            Column::Video => "video",
+            Column::Size => "size",
+            Column::Cover => "cover",
+            Column::Report => "report",
+            Column::Status => "status",
+        }
+    }
+
+    fn design(self) -> (f32, bool, f32) {
+        let (_, width, stretch) = self.caption();
+        (width as f32, stretch, if self == Column::Report { REPORT_WIDTH } else { 60.0 })
+    }
+
+    fn words(self) -> &'static str {
+        match self {
+            Column::Size => "column_size",
+            Column::Report => "report_mark",
+            _ => self.caption().0.unwrap_or("conversion"),
         }
     }
 }
@@ -51,6 +87,8 @@ pub struct System {
     pub fallback_display: String,
     /// The console can host a multiplayer session (session_capable).
     pub session: bool,
+    /// Its games can go into a bundle (SystemProfile.bundle_home).
+    pub bundles: bool,
     /// Where the console keeps a game memory Knowledge › Game memory can list (None: it keeps none the window reads).
     pub memory: Option<crate::memory::Layout>,
     /// (a handheld with one set of controls, its link cable proven): multiplayer_services.handheld.
@@ -104,6 +142,8 @@ pub fn machine_tips(systems: &std::collections::HashMap<String, System>, ids: &[
 pub struct Row {
     pub key: String,
     pub path: String,
+    /// The discs of a set the converter grouped: `path` is then the playlist it wrote among its own files.
+    pub files: Vec<String>,
     pub title: String,
     pub system: String,
     pub size: u64,
@@ -138,6 +178,7 @@ impl Row {
         Row {
             key: value.get("key").str().to_string(),
             path: value.get("path").str().to_string(),
+            files: value.get("files").arr().iter().map(|file| file.str().to_string()).collect(),
             title: value.get("title").str().to_string(),
             system: value.get("system").str().to_string(),
             size: value.get("size").num().max(0.0) as u64,
@@ -153,6 +194,11 @@ impl Row {
             clock: String::new(),
             reported: value.get("reported").str().to_string(),
         }
+    }
+
+    /// Where the player finds the game: its file, the archive it is in, the first disc of a set grouped here.
+    pub fn place(&self) -> &str {
+        self.files.first().unwrap_or(&self.path).trim()
     }
 
     pub fn file_name(&self) -> &str {
@@ -176,7 +222,7 @@ impl Row {
         let status = result.get("status").str();
         let mut key = match status {
             "success" => "created",
-            "error" | "stopped" | "duplicate" | "unrecognized" | "skipped" | "existing" | "current" => status,
+            "error" | "stopped" | "duplicate" | "unrecognized" | "skipped" | "existing" | "current" | "measured" => status,
             _ => "error",
         };
         if status == "success" && result.get("conversion_stage").str() == "experimental" {
@@ -502,6 +548,7 @@ impl RowTexts<'_> {
     pub fn column(&self, row: &Row, column: Column, rows: &[Row]) -> String {
         match column {
             Column::Title => row.title.clone(),
+            Column::File => crate::text::split_path(row.place()).1.to_string(),
             Column::System => self.system_name(row),
             Column::Video => self.video(row),
             Column::Size => self.size(row),
@@ -516,7 +563,7 @@ impl RowTexts<'_> {
         let result = &row.result;
         let strings = self.strings;
         let mut text = row.error.clone().or_else(|| result.get("message").opt_str().filter(|t| !t.is_empty()).map(str::to_string))
-            .unwrap_or_else(|| row.path.clone());
+            .unwrap_or_else(|| row.place().to_string());
         match result.get("status").str() {
             "duplicate" if !result.get("duplicate_of").is_null() => text = self.same_rom(row, rows),
             "existing" => text = strings.t("existing"),
@@ -677,7 +724,7 @@ mod tests {
     }
 
     fn row(key: &str, title: &str, size: u64) -> Row {
-        Row { key: key.into(), path: format!("/roms/{title}.sms"), title: title.into(), system: "sms".into(), size, error: None,
+        Row { key: key.into(), path: format!("/roms/{title}.sms"), files: Vec::new(), title: title.into(), system: "sms".into(), size, error: None,
               refusal: None, video_hint: Some("ntsc".into()), standard_override: None, sha256: String::new(), variant: String::new(), cover: false,
               status: "waiting".into(), result: Json::Null, clock: String::new(), reported: String::new() }
     }
@@ -729,6 +776,11 @@ mod tests {
         assert_eq!(Row::status_of(&result), "created_look");
         let result = Json::parse(r#"{"status":"success","pending_install":true}"#).unwrap();
         assert_eq!(Row::status_of(&result), "pending_install");
+        // a core in development measured the game and made none: neither red nor green
+        let mut game = row("a", "alpha", 1);
+        game.result = Json::parse(r#"{"status":"measured","message":"Nothing was published."}"#).unwrap();
+        assert_eq!(Row::status_of(&game.result), "measured");
+        assert!(game.tint() == Tint::Normal);
         assert_eq!(short_error("\n  boom: a long line\nsecond", 8), "boom: a…");
     }
 }

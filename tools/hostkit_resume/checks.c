@@ -10,8 +10,8 @@
  *   5. a machine that refuses the resume (resume_allowed: the X68000's disk guard) is not loaded, its file set aside;
  *   6. never offered: a hidden-window test run, a test process (RETRO_RECOMP_TESTING), RETRORECOMP_NO_RESUME, a machine that
  *      does not opt in, an unattended run, a machine without a state path; none of them reads or writes .last;
- *   7. a deferred machine (the Master System's way): the save and the load are requests reported by rrhk_state_done, a second
- *      close request while saving does not cut the save, and a missing file (result 1) is not set aside;
+ *   7. a build without states (RrhkMachine.no_states): F8 and F9 say its own notice, its state_file is never called; and a second
+ *      close request while a session is being saved does not cut the save;
  *   8. a machine that never reaches a boundary when closing: the stop comes after the 2 s bound, nothing written, no hang;
  *   9. a Neo Geo mode restart (rrhk_resume_skip): no save;
  *  10. a last session is consumed by its load: a session that ends without its own save (a crash) leaves nothing to resume, so
@@ -21,7 +21,21 @@
  *  12. an F8 file a 1.12.1 game left aside when it was killed (rrhk_hold_recover): given back, or no file when there was none (never a
  *      phantom quick state), and a hold that cannot be given back stays;
  *  13. a rename that fails at the close (.last is a folder): nothing saved, nothing left, the game closes;
- *  14. a close while a deferred load is on its way: no save, the waiting session kept.
+ *  14. a close before the machine reached a boundary to load the waiting session: no save, the session kept;
+ *  15. a machine that names its state file only once its game runs (the Game Boy): F8 writes that file in a run that never resumes
+ *      too; one that never names it is refused with the usual notice, and nothing is written in the current folder;
+ *  16. a run that never resumes keeps a waiting last session, which loads at the next start; when the game wrote its save in such a
+ *      run, that session is set aside and the newer save kept (the first such run's mark stands, whatever the number of runs);
+ *      a mark that cannot be opened sets it aside too.
+ *  17. a run whose save another program held at its start (rrhk_save_held) writes no last session: it has none of the player's saves, and the next
+ *      start would put it over the file; after a run that resumed one, which brought them, the close writes it, unless the machine's states hold
+ *      a part of the saves only or it gives no image of them;
+ *  18. that session never replaces a save written meanwhile: it goes with the mark of the save it resumed, compared at the next start. Without a mark
+ *      to give (the session resumed held no save), none is written; a held run that leaves a last session waiting marks it too,
+ *      and that session is set aside whether or not the machine gives an image of its save;
+ *  19. a close that comes before the first frame, where a machine says that its save is held, writes no last session,
+ *  20. a machine that keeps one save file (RrhkMachine.save_notice) says what became of it, and the kit alone does the rest: the same rules, one notice,
+ *      said after a last session's own, and none for a run whose save is free.
  * No ROM, no visible window, no sound device. Original RetroRecomp code: MIT. */
 #define SDL_MAIN_HANDLED
 #include <SDL.h>
@@ -33,7 +47,11 @@
 #include <wchar.h>
 #include "platform_io.h"
 #include "hostkit/hostkit_internal.h"
-#ifndef _WIN32
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#else
+#include <sys/stat.h>
 #include <unistd.h>
 #endif
 
@@ -66,12 +84,18 @@ static uint64_t counter;            /* the machine's whole state */
 static uint64_t loaded_from;        /* the counter a load restored (0: none this run) */
 static int loads, saves, frames;
 static bool ready_when_closing = true, unattended_now, allow_resume = true;
-static int deferred_op;             /* a deferred machine: 1 save, 2 load asked, served after `deferred_wait` frames */
-static int deferred_wait;
-static wchar_t deferred_path[1024];
-static bool push_quit_while_saving;
+static int busy_frames;              /* closing asked, the machine reaches no boundary for that many frames, a second close pushed meanwhile */
 static bool row_seen_offered, row_seen_on;
 static bool toggle_at_frame_1, skip_at_frame_1;
+static int held_save;                /* another program holds the save at the start: 1, the states hold all of it, 2, a part */
+static int named_at, press_at;       /* the frame the state file has its name from (0: at once, -1: never); the key pressed at that one */
+static SDL_Scancode press_key = SDL_SCANCODE_F8;
+static uint8_t battery[16];           /* the cartridge's save, kept from a run to the next as its file is */
+static unsigned save_now, save_file, save_in_state;   /* 18: a save in memory, in its file, in the state written last (0: none) */
+static bool close_at_once;            /* 19: the window's close box before the first frame */
+static char notice_seen[128];         /* the kit's notice three frames after that key */
+static unsigned notice_now;           /* 20: what became of the save file at the start (hostkit.h, RRHK_SAVE_*) */
+static char start_notice[128];        /* the kit's notice at the tenth frame */
 static int stop_after;               /* a run the kit does not stop (nothing offered): the machine ends it */
 static int crash_at, restart_at, fresh_child_at;   /* the machine stops by itself (a crash), resets (rrhk_stop), restarts its process */
 
@@ -97,7 +121,7 @@ static bool write_state(const wchar_t *path, uint64_t value) {
     const bool ok = fprintf(f, "RRSTATE1 %llu", (unsigned long long)value) > 0;
     return fclose(f) == 0 && ok;
 }
-/* 0 done, 1 no file, 2 not a state of this machine (as rrhk_state_done's results). */
+/* 0 done, 1 no file, 2 not a state of this machine. */
 static int read_state(const wchar_t *path, uint64_t *value) {
     FILE *f = rr_fopen(path, L"rb");
     if (!f) return 1;
@@ -109,24 +133,52 @@ static int read_state(const wchar_t *path, uint64_t *value) {
     return 0;
 }
 
-static bool state_path(wchar_t *path, size_t capacity) { return rr_wide_copy(path, capacity, STATE) == 0; }
-static bool state_ready(void) { return ready_when_closing; }
+static bool state_path(wchar_t *path, size_t capacity) {
+    if (named_at < 0 || frames < named_at) return false;
+    return rr_wide_copy(path, capacity, STATE) == 0;
+}
+static bool state_ready(void) { return ready_when_closing && !busy_frames; }
 static bool state_file(const wchar_t *path, bool load) {
-    if (!load) { ++saves; return write_state(path, counter); }
+    if (!load) { ++saves; save_in_state = save_now; return write_state(path, counter); }
     uint64_t value = 0;
     if (read_state(path, &value) != 0) return false;
     counter = loaded_from = value; ++loads;
+    save_now = save_in_state;
     return true;
 }
-static bool deferred_file(const wchar_t *path, bool load) {
-    if (deferred_op) return false;
-    deferred_op = load ? 2 : 1;
-    deferred_wait = 3;                 /* a few frames, as an instruction boundary may take */
-    rr_wide_copy(deferred_path, 1024, path);
-    return true;
+/* A file that is there and that nobody can open, then as it was. false: this account reads every file (root). */
+static bool mark_shut(const wchar_t *path, bool shut) {
+#ifdef _WIN32
+    static HANDLE held = INVALID_HANDLE_VALUE;
+    if (!shut) return CloseHandle(held) != 0;
+    held = CreateFileW(path, GENERIC_READ, 0, NULL, OPEN_EXISTING, 0, NULL);
+    return held != INVALID_HANDLE_VALUE;
+#else
+    char name[512];
+    if (geteuid() == 0 || !rr_to_utf8(path, name, sizeof name)) return false;
+    if (shut) return chmod(name, 0) == 0;
+    return chmod(name, 0600) == 0 || !rr_exists(path);     /* the kit may have removed it: its folder allows that */
+#endif
 }
+static size_t battery_save(void *out, size_t capacity) {
+    if (out && capacity >= sizeof battery) memcpy(out, battery, sizeof battery);
+    return sizeof battery;
+}
+static size_t one_save(void *out, size_t capacity) {
+    if (!save_now) return 0;
+    if (out && capacity >= sizeof save_now) memcpy(out, &save_now, sizeof save_now);
+    return sizeof save_now;
+}
+static void frame_start(void *win, void *ren) {
+    (void)win; (void)ren;
+    if (!close_at_once) return;
+    close_at_once = false;
+    SDL_Event quit; SDL_zero(quit); quit.type = SDL_QUIT; SDL_PushEvent(&quit);
+}
+static size_t no_image(void *data, size_t size) { (void)data; (void)size; return 0; }       /* the Amiga's outside a match */
 static bool resume_allowed(const wchar_t *last) { (void)last; return allow_resume; }
 static bool unattended(void) { return unattended_now; }
+static unsigned save_notice(void) { return notice_now; }
 
 static bool run_frame(uint16_t p1, uint16_t p2) {
     (void)p1; (void)p2;
@@ -137,21 +189,19 @@ static bool run_frame(uint16_t p1, uint16_t p2) {
     if (fresh_child_at && frames == fresh_child_at) { rrhk_resume_fresh_child(); return false; }   /* the Amiga's restart */
     if (frames == 1 && toggle_at_frame_1) rrhk_toggle_resume();
     if (frames == 1 && skip_at_frame_1) rrhk_resume_skip();
+    if (held_save) rrhk_save_held(held_save == 1);      /* at every frame, as the adapters do */
+    if (press_at && frames == press_at) {
+        SDL_Event key; SDL_zero(key);
+        key.type = SDL_KEYDOWN; key.key.state = SDL_PRESSED; key.key.keysym.scancode = press_key; key.key.keysym.sym = SDL_GetKeyFromScancode(press_key);
+        SDL_PushEvent(&key);
+        key.type = SDL_KEYUP; key.key.state = SDL_RELEASED; SDL_PushEvent(&key);
+    }
+    if (press_at && frames == press_at + 3) snprintf(notice_seen, sizeof notice_seen, "%s", rrhk_ui()->status);
+    if (frames == 10) snprintf(start_notice, sizeof start_notice, "%s", rrhk_ui()->status);
     if (rrhk_resume_offered()) row_seen_offered = true;
     if (rrhk_resume_on()) row_seen_on = true;
-    if (deferred_op && --deferred_wait <= 0) {
-        const int op = deferred_op;
-        deferred_op = 0;
-        if (op == 1) { ++saves; rrhk_state_done(false, write_state(deferred_path, counter) ? 0 : 4); }
-        else {
-            uint64_t value = 0;
-            const int result = read_state(deferred_path, &value);
-            if (result == 0) { counter = loaded_from = value; ++loads; }
-            rrhk_state_done(true, result);
-        }
-    } else if (deferred_op == 1 && push_quit_while_saving) {
+    if (busy_frames && !--busy_frames) {
         SDL_Event quit; SDL_zero(quit); quit.type = SDL_QUIT; SDL_PushEvent(&quit);   /* the close box again, while saving */
-        push_quit_while_saving = false;
     }
     return true;
 }
@@ -193,6 +243,14 @@ static int run(const RrhkMachine *m, const char *quit_at) {
     current = m;
     set_env("RETRORECOMP_HOST_RESUME_QUIT", quit_at);
     return rrhk_main(m, "Resume", 1);
+}
+/* 18: a run of a machine that reads its save at the start (nothing when it is held) and writes it at the end (never when it was held). */
+static void run_with_save(bool held, const char *quit_at) {
+    save_now = held ? 0 : save_file;
+    held_save = held;
+    CHECK(run(&machine, quit_at) == 0);
+    if (!held) save_file = save_now;
+    held_save = 0;
 }
 /* A state's value as the file holds it: the machine's own text, or that text packed by the kit (« RRZS », rrhk_pack.inc). */
 static uint64_t file_value(const wchar_t *path) {
@@ -289,24 +347,20 @@ int main(int argc, char **argv) {
     stop_after = 0;
 
     fprintf(stderr, "== scenario 7\n"); fflush(stderr);
-    /* 7. A deferred machine: requests reported by rrhk_state_done; a second close while saving does not cut the save. */
-    {   RrhkMachine deferred = machine;
-        deferred.state_file = deferred_file; deferred.state_deferred = true;
-        /* the .last scenario 6's machine packed is refused (D60, the save menu's review S3: such a machine's runtime reads only
-         * its own file): nothing loaded, the game starts afresh */
-        CHECK(run(&deferred, "30") == 0);
-        CHECK(loads == 0);
-        CHECK(write_state(LAST, kept));                   /* the .last as such a machine writes it: unpacked */
-        CHECK(run(&deferred, "30") == 0);
-        CHECK(loads == 1 && loaded_from == kept);
-        const uint64_t deferred_saved = file_value(LAST);
-        CHECK(deferred_saved == counter);
-        push_quit_while_saving = true;
-        CHECK(run(&deferred, "30") == 0);
-        CHECK(loads == 1 && loaded_from == deferred_saved && file_value(LAST) == counter && saves == 1);
-        rr_remove(LAST); rr_remove(ASIDE);
-        CHECK(run(&deferred, "20") == 0);                 /* nothing to load: no set-aside, a .last at the stop */
-        CHECK(loads == 0 && !rr_exists(ASIDE) && file_value(LAST) == counter); }
+    /* 7. A build without states: never asked, whatever the key, its own notice; then a second close while a session is saved. */
+    {   RrhkMachine stateless = machine;
+        stateless.no_states = true; stateless.resume = false;
+        stateless.save_failed_en = "No states in this build"; stateless.save_failed_fr = "Pas d'etats";
+        CHECK(file_value(STATE) == 777);
+        stop_after = 15; press_at = 5;
+        CHECK(run(&stateless, "") == 0 && saves == 0 && !strcmp(notice_seen, "No states in this build"));
+        press_key = SDL_SCANCODE_F9; notice_seen[0] = 0;
+        CHECK(run(&stateless, "") == 0 && loads == 0 && !strcmp(notice_seen, "No states in this build"));
+        CHECK(file_value(STATE) == 777);
+        press_key = SDL_SCANCODE_F8; stop_after = 0; press_at = 0;
+        rr_remove(LAST);
+        busy_frames = 35;                                 /* asked to stop at frame 30: five frames saving, the close box again */
+        CHECK(run(&machine, "30") == 0 && saves == 1 && file_value(LAST) == counter && counter >= 35); }
 
     fprintf(stderr, "== scenario 8\n"); fflush(stderr);
     /* 8. No boundary while closing: the stop after the bound, nothing written, no hang. */
@@ -404,13 +458,211 @@ int main(int argc, char **argv) {
         CHECK(!rr_exists(LAST)); }
 
     fprintf(stderr, "== scenario 14\n"); fflush(stderr);
-    /* 14. A close while a deferred load is on its way: no save, the waiting session kept. */
-    {   RrhkMachine deferred = machine;
-        deferred.state_file = deferred_file; deferred.state_deferred = true;
-        CHECK(write_state(LAST, 7373));
-        CHECK(run(&deferred, "3") == 0);                                /* the load asked at frame 2, served at frame 5 */
+    /* 14. A close before the machine reached a boundary to load the waiting session: no save, the session kept. */
+    {   CHECK(write_state(LAST, 7373));
+        busy_frames = 60;
+        CHECK(run(&machine, "3") == 0);
         CHECK(loads == 0 && saves == 0 && file_value(LAST) == 7373);
-        deferred_op = 0; }
+        busy_frames = 0; }
+
+    fprintf(stderr, "== scenario 15\n"); fflush(stderr);
+    /* 15. The state file named late or never, in a run that never resumes (a test process). */
+    {   static const wchar_t *const STRAY[] = {L".raw", L".tmp", L".last", L".shot"};
+        for (int i = 0; i < 4; ++i) rr_remove(STRAY[i]);
+        rr_remove(STATE);
+        set_env("RETRO_RECOMP_TESTING", "1");
+        stop_after = 15; press_at = 8; named_at = 3;
+        CHECK(run(&machine, "") == 0);
+        CHECK(!row_seen_offered && saves == 1 && file_value(STATE) == 8);     /* served before frame 9 */
+        rr_remove(STATE);
+        named_at = -1;
+        CHECK(run(&machine, "") == 0);
+        CHECK(saves == 0 && !rr_exists(STATE) && !strcmp(notice_seen, "Cannot save game state"));
+        set_env("RETRO_RECOMP_TESTING", "");
+        CHECK(run(&machine, "") == 0 && saves == 0 && !row_seen_offered);     /* the same in a player's run */
+        for (int i = 0; i < 4; ++i) { CHECK(!rr_exists(STRAY[i])); rr_remove(STRAY[i]); }
+        /* a player's run resumes from a file named late, and the restart that asked a fresh start is not forgotten meanwhile */
+        stop_after = 0; press_at = 0; named_at = 3;
+        rr_remove(LAST);
+        CHECK(run(&machine, "20") == 0 && rr_exists(LAST));
+        CHECK(run(&machine, "20") == 0 && loads == 1);
+        set_env("RETRORECOMP_RESUME_FRESH", "1");
+        CHECK(run(&machine, "20") == 0 && loads == 0);
+        named_at = 0; }
+
+    fprintf(stderr, "== scenario 16\n"); fflush(stderr);
+    /* 16. A last session waiting through runs that never resume, the game's save written in one of them or not. */
+    {   static const wchar_t *const MARK = L"resume-test.rrstate.last.save";
+        machine.session_save = battery_save;
+        for (int late = 0; late < 2; ++late) {                            /* the state file named at open, then late (the Game Boy) */
+            named_at = late ? 3 : 0;
+            rr_remove(LAST); rr_remove(ASIDE);
+            CHECK(run(&machine, "20") == 0 && rr_exists(LAST) && !rr_exists(MARK));
+            const uint64_t waiting = file_value(LAST);
+            stop_after = 15;
+            set_env("RETRO_RECOMP_TESTING", "1");
+            CHECK(run(&machine, "") == 0 && file_value(LAST) == waiting && rr_exists(MARK));
+            set_env("RETRO_RECOMP_TESTING", "");
+            stop_after = 0;
+            CHECK(run(&machine, "20") == 0 && loads == 1 && loaded_from == waiting && !rr_exists(MARK));    /* the save as it was */
+            const uint64_t older = file_value(LAST);
+            stop_after = 15;
+            set_env("RETRORECOMP_NO_RESUME", "1");
+            CHECK(run(&machine, "") == 0);
+            battery[3] ^= 0x55;                                          /* that run wrote the save */
+            CHECK(run(&machine, "") == 0 && file_value(LAST) == older);     /* another one: the first mark stands */
+            set_env("RETRORECOMP_NO_RESUME", "");
+            stop_after = 0;
+            CHECK(run(&machine, "20") == 0 && loads == 0 && file_value(ASIDE) == older && !rr_exists(MARK));
+            CHECK(file_value(LAST) == counter);                          /* this session's own, at its close */
+            battery[3] ^= 0x55;                                          /* a player's own runs compare nothing: their saves move */
+            CHECK(run(&machine, "20") == 0 && loads == 1);
+            stop_after = 15;                                             /* a mark that is there and cannot be read: the safe way */
+            set_env("RETRORECOMP_NO_RESUME", "1");
+            CHECK(run(&machine, "") == 0 && rr_exists(MARK));
+            set_env("RETRORECOMP_NO_RESUME", "");
+            stop_after = 0;
+            const uint64_t unread = file_value(LAST);
+            if (mark_shut(MARK, true)) {
+                CHECK(run(&machine, "20") == 0 && loads == 0 && file_value(ASIDE) == unread);
+                mark_shut(MARK, false); }
+            else printf("  (root reads every file: the unreadable mark is not checked)\n");
+            rr_remove(MARK); }
+        machine.session_save = NULL; named_at = 0; rr_remove(MARK); }
+
+    fprintf(stderr, "== scenario 17\n"); fflush(stderr);
+    /* 17. The save held by another program when the run starts. */
+    {   rr_remove(LAST); rr_remove(ASIDE);
+        machine.session_save = battery_save;
+        held_save = 1;
+        CHECK(run(&machine, "20") == 0 && row_seen_on && loads == 0 && saves == 0 && !rr_exists(LAST) && !rr_exists(TMP));   /* nothing to put over it */
+        held_save = 0;
+        CHECK(run(&machine, "20") == 0 && loads == 0 && rr_exists(LAST));     /* the next start is a fresh one, on the file */
+        held_save = 1;
+        CHECK(run(&machine, "20") == 0 && loads == 1 && file_value(LAST) == counter);      /* resumed: the saves came with it */
+        CHECK(run(&machine, "1") == 0 && loads == 0 && rr_exists(LAST));      /* closed before the load: the waiting one stays */
+        CHECK(write_state(LAST, 1) && rr_exists(LAST));
+        {   FILE *f = rr_fopen(LAST, L"wb"); if (f) { fputs("another build's state", f); fclose(f); } }
+        CHECK(run(&machine, "20") == 0 && loads == 0 && rr_exists(ASIDE) && !rr_exists(LAST));     /* refused: nothing was resumed */
+        held_save = 0;
+        CHECK(run(&machine, "20") == 0 && rr_exists(LAST));
+        held_save = 2;
+        CHECK(run(&machine, "20") == 0 && loads == 1 && saves == 0 && !rr_exists(LAST));   /* the other disks may be without theirs */
+        held_save = 0;
+        CHECK(run(&machine, "20") == 0 && rr_exists(LAST));
+        machine.session_save = NULL; held_save = 1;
+        CHECK(run(&machine, "20") == 0 && loads == 1 && saves == 0 && !rr_exists(LAST));   /* no image: nothing could tell a newer save */
+        held_save = 0; }
+
+    fprintf(stderr, "== scenario 18\n"); fflush(stderr);
+    /* 18. The session of a run that resumed one while the save was held, and a save written before the next start. */
+    {   static const wchar_t *const MARK = L"resume-test.rrstate.last.save";
+        machine.session_save = one_save;
+        for (int moved = 0; moved < 2; ++moved) {
+            rr_remove(LAST); rr_remove(ASIDE); rr_remove(MARK);
+            save_file = 1;
+            run_with_save(false, "20");
+            CHECK(rr_exists(LAST) && !rr_exists(MARK));
+            run_with_save(true, "20");
+            CHECK(loads == 1 && rr_exists(LAST) && rr_exists(MARK));
+            const uint64_t waiting = file_value(LAST);
+            if (moved) save_file = 2;                                    /* what the other program was bringing */
+            run_with_save(false, "20");
+            CHECK(save_file == (moved ? 2u : 1u) && !rr_exists(MARK));
+            CHECK(moved ? loads == 0 && file_value(ASIDE) == waiting : loads == 1 && loaded_from == waiting && !rr_exists(ASIDE)); }
+        run_with_save(true, "20");                                       /* two held runs in a row: the second cannot tell, its session goes aside */
+        CHECK(loads == 1 && rr_exists(MARK));
+        run_with_save(true, "20");
+        CHECK(loads == 0 && rr_exists(ASIDE) && !rr_exists(LAST) && save_file == 2);
+        rr_remove(LAST); rr_remove(ASIDE);                               /* closed before the game ever saved... */
+        save_file = 0;
+        run_with_save(false, "20");
+        set_env("RETRORECOMP_NO_RESUME", "1");
+        stop_after = 15;
+        save_now = 0;
+        CHECK(run(&machine, "") == 0 && rr_exists(MARK));
+        save_file = 1;                                                   /* ... its first save, by a run that does not resume... */
+        set_env("RETRORECOMP_NO_RESUME", "");
+        stop_after = 0;
+        run_with_save(true, "20");                                       /* ... then a held one, which reads « none » as the mark says */
+        CHECK(loads == 1 && !rr_exists(LAST));
+        run_with_save(false, "20");
+        CHECK(save_file == 1 && loads == 0 && rr_exists(LAST));
+        for (int closed = 0; closed < 2; ++closed) {                     /* a held run that leaves the session: no row, or closed before the load */
+            if (!closed) { set_env("RETRORECOMP_NO_RESUME", "1"); stop_after = 15; }
+            run_with_save(true, closed ? "1" : "");
+            CHECK(loads == 0 && rr_exists(LAST) && rr_exists(MARK));
+            set_env("RETRORECOMP_NO_RESUME", "");
+            stop_after = 0;
+            save_file = 5 + closed;
+            run_with_save(false, "20");
+            CHECK(save_file == 5u + closed && loads == 0 && rr_exists(ASIDE)); }
+        for (int kind = 0; kind < 5; ++kind) {                           /* the same where no image of the save tells anything: none is given, the */
+            const bool closed = kind & 1;                                /* machine has none, or it names its state file late (and loads at once) */
+            machine.session_save = kind < 2 ? no_image : kind < 4 ? NULL : one_save;
+            rr_remove(LAST); rr_remove(ASIDE); rr_remove(MARK);
+            save_file = 1;
+            run_with_save(false, "20");
+            CHECK(rr_exists(LAST) && !rr_exists(MARK));
+            if (kind == 4) { machine.session_save = no_image; named_at = 3; }
+            if (!closed) { set_env("RETRORECOMP_NO_RESUME", "1"); stop_after = 15; }
+            run_with_save(true, closed ? "1" : "");
+            CHECK(loads == 0 && rr_exists(LAST) && rr_exists(MARK));
+            set_env("RETRORECOMP_NO_RESUME", "");
+            stop_after = 0;
+            save_file = 7;
+            run_with_save(false, "20");
+            CHECK(save_file == 7 && loads == 0 && rr_exists(ASIDE));
+            named_at = 0; }
+        machine.session_save = NULL; rr_remove(MARK); }
+
+    fprintf(stderr, "== scenario 19\n"); fflush(stderr);
+    /* 19. The close box before the first frame. */
+    {   rr_remove(LAST);
+        machine.frame_start = frame_start; close_at_once = true; held_save = 1;
+        CHECK(run(&machine, "20") == 0 && frames <= 1 && saves == 0 && !rr_exists(LAST) && !rr_exists(TMP));
+        machine.frame_start = NULL; held_save = 0; }
+
+    fprintf(stderr, "== scenario 20\n"); fflush(stderr);
+    /* 20. The same through the machine's table alone. */
+    {   static const wchar_t *const MARK = L"resume-test.rrstate.last.save";
+        rr_remove(LAST); rr_remove(ASIDE); rr_remove(MARK);
+        machine.session_save = one_save; machine.save_notice = save_notice;
+        save_file = save_now = 1;
+        notice_now = RRHK_SAVE_IN_USE; save_now = 0;
+        CHECK(run(&machine, "20") == 0 && row_seen_on && saves == 0 && !rr_exists(LAST) && !strcmp(start_notice, "Save file in use elsewhere: nothing is saved"));
+        notice_now = 0;
+        run_with_save(false, "20");
+        CHECK(save_file == 1 && loads == 0 && rr_exists(LAST) && !rr_exists(MARK) && !strstr(start_notice, "Save "));
+        notice_now = RRHK_SAVE_IN_USE; save_now = 0;                     /* resumed: the saves came with it, and the words follow « Last session resumed » */
+        CHECK(run(&machine, "20") == 0 && loads == 1 && rr_exists(LAST) && rr_exists(MARK) && !strcmp(start_notice, "Save file in use elsewhere: nothing is saved"));
+        notice_now = 0; save_file = 2;                                   /* ... and a save brought meanwhile wins */
+        run_with_save(false, "20");
+        CHECK(save_file == 2 && loads == 0 && rr_exists(ASIDE));
+        rr_remove(LAST); rr_remove(ASIDE); rr_remove(MARK);
+        notice_now = RRHK_SAVE_ASIDE;                                    /* set aside: told, the game started blank and saves, the session is kept as ever */
+        run_with_save(false, "20");
+        CHECK(rr_exists(LAST) && !strcmp(start_notice, "Save unreadable: set aside"));
+        for (unsigned what = RRHK_SAVE_OFF; what <= RRHK_SAVE_LEFT; ++what) {
+            if (what == RRHK_SAVE_IN_USE) continue;
+            rr_remove(LAST); rr_remove(ASIDE); rr_remove(MARK);          /* left where it is: perhaps half of a newer save, still being copied, */
+            notice_now = what; save_now = 0; save_file = 5;              /* which this run did not read and which is whole at the next start */
+            CHECK(run(&machine, "20") == 0 && saves == 0 && !rr_exists(LAST));
+            CHECK(what == RRHK_SAVE_OFF ? !strcmp(start_notice, "Save unreadable: saving is off") : !strstr(start_notice, "Save "));
+            notice_now = 0;
+            run_with_save(false, "20");
+            CHECK(save_file == 5 && loads == 0); }
+        rr_remove(LAST); rr_remove(ASIDE); rr_remove(MARK);              /* the same with a session that waits: played on, start after start, while the file stays as */
+        notice_now = 0; save_file = 1;                                   /* it is (the machine gives the image of the file it left: the Game Boy) */
+        run_with_save(false, "20");
+        notice_now = RRHK_SAVE_OFF;
+        for (int start = 0; start < 2; ++start) {
+            run_with_save(false, "20");
+            CHECK(loads == 1 && rr_exists(LAST) && rr_exists(MARK)); }
+        notice_now = 0; save_file = 6;                                   /* ... and set aside once it has changed */
+        run_with_save(false, "20");
+        CHECK(save_file == 6 && loads == 0 && rr_exists(ASIDE));
+        notice_now = 0; machine.session_save = NULL; machine.save_notice = NULL; rr_remove(MARK); }
     set_env("RETRORECOMP_HOST_RESUME_QUIT", "");
     rr_remove(STATE); rr_remove(LAST); rr_remove(ASIDE); rr_remove(TMP);
     printf("%d checks, %d failures\n", checks, failures);

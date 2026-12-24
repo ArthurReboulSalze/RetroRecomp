@@ -16,7 +16,7 @@ pub const HELP_URL: &str = "https://github.com/ArthurReboulSalze/RetroRecomp/blo
 pub const MULTIPLAYER_URL: &str = "https://github.com/ArthurReboulSalze/RetroRecomp/blob/main/docs/MULTIPLAYER.md";
 /// The UPX source the notices point to (its licence asks for it to be offered).
 pub const UPX_SOURCE_URL: &str =
-    "https://github.com/ArthurReboulSalze/RetroRecomp/blob/3846c13bf21575ecb9dbaecead2943f72403e5c9/licenses/upx-5.3.0-src.tar.xz";
+    "https://github.com/upx/upx/releases/download/v5.3.1/upx-5.3.1-src.tar.xz";
 /// The Retro-Recomp community's Discord server (Arthur, 21 Nov 2026), opened by the toolbar's Discord button.
 pub const DISCORD_URL: &str = "https://discord.gg/VZeJYfNZgz";
 /// The releases and their full notes (the update's « On GitHub »).
@@ -27,6 +27,10 @@ pub const RELEASES_URL: &str = "https://github.com/ArthurReboulSalze/RetroRecomp
 pub enum XAct {
     /// Close the panel on top.
     Close,
+    /// The row menu's « Keep both » (false) or « Replace » (true) for the exes made one per disc of its game (earlier.rs).
+    EarlierReplace(bool),
+    /// « Remove » after the line: these rows' disc exes go to the Recycle Bin.
+    EarlierRemove(Vec<String>),
     /// Open a page in the web browser: one of the addresses below or of the credits (credits.rs), never another.
     Open(&'static str),
     Faq,

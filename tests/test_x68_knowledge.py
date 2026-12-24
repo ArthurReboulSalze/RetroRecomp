@@ -16,6 +16,7 @@ from unittest.mock import patch
 from retrorecomp import knowledge, knowledge_exchange as kx, online, path_profiles as pp, x68_knowledge
 from retrorecomp import imported_store
 from tests import test_shared_base as shared_base
+from tests.pinned_sources import generator_changed
 
 IDENTITY = '6' * 64
 KEY = f'x68:{IDENTITY}'
@@ -317,9 +318,9 @@ class EngineTests(unittest.TestCase):
             x68_knowledge.engine_core.cache_clear()
             self.assertNotEqual(x68_knowledge.engine(), base)
         x68_knowledge.engine_core.cache_clear()
-        from retrorecomp import console16
-        pinned = dict(console16.REPOSITORIES, md=(console16.REPOSITORIES['md'][0], '5' * 40))
-        with patch('retrorecomp.console16.REPOSITORIES', pinned):
+        from retrorecomp import engine_checkouts
+        pinned = dict(engine_checkouts.REPOSITORIES, md=(engine_checkouts.REPOSITORIES['md'][0], '5' * 40))
+        with patch('retrorecomp.engine_checkouts.REPOSITORIES', pinned):
             x68_knowledge.engine_core.cache_clear()
             self.assertNotEqual(x68_knowledge.engine(), base)
         x68_knowledge.engine_core.cache_clear()
@@ -340,16 +341,14 @@ class EngineTests(unittest.TestCase):
 
     # The Python that generates the code a RAM path becomes. Editing one of these files without raising
     # x68_knowledge.GENERATOR_REVISION would let a path validated by the old code count as qualified for the new one, so this test
-    # fails until both are done: raise the revision, then update the digests of tests/x68_generator_pins.json.
+    # fails until the pins follow: its message says when the revision is raised and when it is not.
     def test_the_generator_sources_are_pinned_to_their_revision(self):
         root = Path(__file__).resolve().parents[1]
         found = {name: x68_knowledge.text_digest(name, root) for name in x68_knowledge.GENERATOR_SOURCES}
         pins = json.loads(Path(__file__).with_name('x68_generator_pins.json').read_text(encoding='utf-8'))
         self.assertEqual(pins['revision'], x68_knowledge.GENERATOR_REVISION,
                          'GENERATOR_REVISION changed: update tests/x68_generator_pins.json')
-        self.assertEqual(pins['sources'], found,
-                         'An X68000 generator source changed: raise x68_knowledge.GENERATOR_REVISION (the X68000 paths qualified by '
-                         'the old code must be validated again), then update tests/x68_generator_pins.json')
+        self.assertEqual(pins['sources'], found, generator_changed('X68000', 'x68_knowledge', 'tests/x68_generator_pins.json'))
 
 
 class Library:

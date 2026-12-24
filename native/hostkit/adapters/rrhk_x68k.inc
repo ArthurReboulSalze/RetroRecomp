@@ -63,6 +63,7 @@ static const RrhkAction x_actions[X_ACTIONS] = {
 #define X_MAX_WIDTH 800
 #define X_MAX_HEIGHT 600
 #include "hostkit/adapters/rrhk_computer.inc"
+#include "hostkit/adapters/rrhk_save_held.inc"
 
 static struct {
    uint32_t *argb;                /* the last picture, 0xAARRGGBB, X_MAX_WIDTH per row */
@@ -161,10 +162,16 @@ static size_t x_audio(int16_t *pcm, size_t capacity) {
    return n;
 }
 
+#ifdef RR_X68000_LINKED
+unsigned rr_x68k_sram_held(void);      /* base74/fileio.c */
+#endif
 static bool x_run_frame(uint16_t p1, uint16_t p2) {
    rrc_pads(p1, p2);
    fast_forward = x_fast_forward();
    input_poll();
+#ifdef RR_X68000_LINKED
+   rrc_save_held_notice(rr_x68k_sram_held(), true);
+#endif
    if (!host_frame() || quit_requested || core_error) return false;
    return !frame_limit || frame_number < frame_limit;
 }
@@ -278,12 +285,14 @@ static size_t x_session_save(void *out, size_t capacity) {
       size_t size = 0, n, b, count_at = at + 4;
       uint32_t blocks = 0;
       const unsigned char *original = x_original(i, &size);
-      FILE *f;
+      wchar_t path[4096];
+      FILE *f = NULL;
       if (!original || (o && capacity < at + 8)) goto done;
+      /* A copy that cannot be read is not « nothing written »: no image is made of it, and the match writes nothing back over it. */
+      if (!rr_x68k_disk_path(i) || !rr_from_utf8(rr_x68k_disk_path(i), path, 4096) || !(f = rr_fopen(path, L"rb"))) goto done;
       if (o) x_put32(o + at, (uint32_t)size);
       at += 8;
-      f = rr_x68k_disk_path(i) ? fopen(rr_x68k_disk_path(i), "rb") : NULL;
-      for (b = 0; f && b * X_SAVE_BLOCK < size; b++) {
+      for (b = 0; b * X_SAVE_BLOCK < size; b++) {
          size_t from = b * X_SAVE_BLOCK;
          n = size - from < X_SAVE_BLOCK ? size - from : X_SAVE_BLOCK;
          if (fread(block, 1, n, f) != n) break;           /* a short copy: the rest stays the original */
@@ -293,7 +302,7 @@ static size_t x_session_save(void *out, size_t capacity) {
          at += 4 + n;
          blocks++;
       }
-      if (f) fclose(f);
+      fclose(f);
       if (o) x_put32(o + count_at, blocks);
    }
    if (at + X_SAVE_SRAM > RRHK_SESSION_MAX_SAVE || (o && capacity < at + X_SAVE_SRAM)) goto done;
@@ -390,7 +399,7 @@ static bool x_session_save_commit(void) {
    uint8_t *buffer = (uint8_t *)malloc(RRHK_SESSION_MAX_SAVE);
    char sram_path[4096];
    unsigned i;
-   int ok = buffer != NULL;
+   int ok = buffer != NULL && x_save && !rr_x68k_sram_held();      /* no image, or an SRAM file that could not be read: the match played on the export's own disks, this PC's saves stay as they are */
    for (i = 0; ok && rr_x68k_disk_name(i); i++) {
       size_t n = rr_x68k_disk_final(i, buffer, RRHK_SESSION_MAX_SAVE);
       ok = n && rr_x68k_disk_path(i) && x_write_back(rr_x68k_disk_path(i), buffer, n);

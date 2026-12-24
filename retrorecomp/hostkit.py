@@ -14,7 +14,8 @@ from pathlib import Path
 from .paths import ASSETS
 from .systems.registry import all_profiles
 
-HEADERS = ('hostkit.h', 'hostkit_internal.h', 'hostkit_session.h')
+HEADERS = ('hostkit.h', 'hostkit_internal.h', 'hostkit_session.h',
+           'hostkit_home.h')    # where a game keeps its files: beside it, or in a bundle's folder (docs/BUNDLES.md)
 SHELL = tuple(f'shell/rrhk_{name}.c' for name in
               ('audio', 'events', 'input', 'main', 'menu', 'options', 'pointer', 'ring', 'timing', 'video'))
 # Shell files rrhk_main.c includes (staged beside it, never compiled by themselves): multiplayer stays out of every machine's
@@ -32,10 +33,12 @@ SHELL_INCLUDED = ('shell/rrhk_session.inc', 'shell/rrhk_chat.inc',   # rrhk_sess
                   'shell/rrhk_rewind.inc',   # rrhk_main.c: rewind, held in play, off by default (D53, 6 December 2026)
                   'shell/rrhk_profile_switch.inc',   # rrhk_input.c: this game's own settings, switched on F2 (D36, 3 December 2026)
                   'shell/rrhk_padkeys.inc',   # rrhk_menu.c: a machine's key on a control of the pad (D48, 3 December 2026)
+                  'shell/rrhk_bundle.inc',   # rrhk_menu.c: « Switch game » of a bundle's game (docs/BUNDLES.md)
                   'shell/rrhk_refresh.inc',   # rrhk_main.c: the screen's rate in full screen (D54, 6 December 2026)
                   'shell/rrhk_shot.inc',   # rrhk_main.c: screenshots (D43, 3 December 2026)
                   'shell/rrhk_saves.inc',   # rrhk_main.c: the save menu, slots with their pictures (the first F2 tile)
                   'shell/rrhk_pack.inc',    # rrhk_main.c: deflate and inflate; the packed quick states and pictures
+                  'shell/rrhk_icon.inc',    # rrhk_main.c: the window's icon, unpacked beside the opening (elsewhere than on Windows)
                   'shell/rrhk_resume.inc',   # rrhk_main.c: « Resume last session » (D38, 29 November 2026)
                   'shell/rrhk_script.inc')   # rrhk_main.c: a test run's controls from a script (3 December 2026)
 # The adapter file of each machine on the kit, below native/hostkit: the profile's `host_adapter` (the Master
@@ -43,7 +46,7 @@ SHELL_INCLUDED = ('shell/rrhk_session.inc', 'shell/rrhk_chat.inc',   # rrhk_sess
 # not compiled by itself). A new machine adds no line here.
 ADAPTERS = {profile.id: profile.host_adapter for profile in all_profiles() if profile.host_adapter}
 # A piece several adapters include and that no build lists by itself: staged beside the adapter that includes it.
-ADAPTER_PIECES = ('adapters/rrhk_sprite_option.inc',)
+ADAPTER_PIECES = ('adapters/rrhk_sprite_option.inc', 'adapters/rrhk_save_held.inc')
 
 
 def sources(family: str) -> list[str]:

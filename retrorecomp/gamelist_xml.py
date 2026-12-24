@@ -332,6 +332,9 @@ def _atomic(path: Path, data: bytes) -> None:
         raise
 
 
+atomic_write = _atomic        # the one atomic writer of the interface files (folder_icons.py writes through it too)
+
+
 def _our_covers(folder: Path) -> dict:
     """{image file name: sha256 of the picture we wrote} (datas/gamelist-images.json), so that a picture of the player's with
     the same name is never replaced."""
@@ -410,13 +413,16 @@ def _write_folder(folder, games, cards, names) -> bool:
     changed = False
     ours = _our_covers(folder)
     covers_before = dict(ours)
+    from .game_names import disc_tags
+    discs = disc_tags(games)            # an exe of one disc alone beside the game of all its discs: « (Disc 2 of 3) »
     for game in sorted(games, key=lambda g: Path(g.executable).name.lower()):
         exe = Path(game.executable)
         try:        # a scraped gamelist beside the source ROM is taken into the card now (and its cover, once)
             cards.from_rom_gamelist(game)
         except Exception as error:
             _log.warning('card not completed from a gamelist.xml (%s): %s', error, exe)
-        want = _wanted(game, cards, names.get(f'{game.system}/{game.identity}', ''))
+        shown = names.get(f'{game.system}/{game.identity}', '')
+        want = _wanted(game, cards, (shown or game.title) + discs[game.key] if game.key in discs else shown)
         element = found.get(exe.name.casefold())
         if element is None:
             element = ET.Element('game')

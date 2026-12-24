@@ -110,12 +110,6 @@ int rr_megacd_host_frame(uint16_t pad1, uint16_t pad2)
     audio_count = 2 * rr_megacd_sound_take(rr_megacd_clock(), frame_audio, AUDIO_FRAMES);
     audio_read = 0;
     if (!headless) {
-        static int told;
-        if (!told) {
-            told = 1;
-            if (rr_megacd_backup_notice() == 1) rrhk_notice(rr_tr("Save unreadable: set aside"), 6000);
-            else if (rr_megacd_backup_notice() == 2) rrhk_notice(rr_tr("Save unreadable: saving is off"), 6000);
-        }
         if (effects_allowed) rr_megacd_backup_flush(SDL_GetTicks64(), false);
         return 1;
     }

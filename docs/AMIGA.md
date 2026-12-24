@@ -16,10 +16,11 @@ core's interpreter; it cannot be compared with the figures of a machine whose ga
 
 | Converted | Not yet |
 | --- | --- |
-| Amiga 500 (68000, OCS/ECS) games installed for WHDLoad: one `.lha` (or `.lzh`) archive holding exactly one `.Slave` and the game's files or `Disk.N` images | Installs that accept only the Kickstart 3.1 of the Amiga 1200 or 4000 (6 of the library's installs without a 68020/AGA flag: they convert for the Amiga 1200); the installs that also need resload calls the layer lacks stop with the call's number |
+| Amiga 500 (68000, OCS/ECS) games installed for WHDLoad: one `.lha` (or `.lzh`) archive holding exactly one `.Slave` and the game's files or `Disk.N` images, or the same install on a hard-disk image (`.hdf`, one OFS volume, 1.15.7) | Installs that accept only the Kickstart 3.1 of the Amiga 1200 or 4000 (6 of the library's installs without a 68020/AGA flag: they convert for the Amiga 1200); the installs that also need resload calls the layer lacks stop with the call's number |
 | Installs that need a Kickstart 1.3 (in the slave header or through `resload_LoadKick`), with the player's own image chosen in Options (section 2a). First milestone: about 230 of the library's installs ask for Kickstart 1.x and no resload service the layer lacked (1,280 ask for 1.3 in all); `resload_Examine`, `ExNext` and `ListFiles` are answered too: none of the Kickstart installs converted through the converter calls them (the five of section 3 and the 1.7.1 checks); tested on authored data only | The installs whose slave asks for a registered WHDLoad for an option of their icon (section 2c) |
 | WHDLoad installs of CD32 games kept in a CD32 folder, on the Amiga 1200, with the seven-button CD32 pad (1.15.0: red, blue, yellow, green, forward, reverse and play, read as lowlevel.library reads them; also for an install whose slave names lowlevel.library or says CD32; autofire, Ctrl+F6, applies to every button of the pad, the shoulders too) | CD32 disc images |
-| The joystick (port 2, two buttons); port 1, the mouse (captured on a click) or, since 1.7.5, the second player's joystick (the device used last holds the port, as when a mouse is unplugged for a two-player game; « Mouse port » on player 2's pad page keeps it on one; the game itself chooses one or two players in its own menu, as the F1 help says); the keyboard; quick states (Ctrl+F8 and Ctrl+F9) and the files an install saves | ADF and IPF disk images, hard-disk images, CDTV. The Amiga 1200 (68020, AGA) has its own profile ([section 7](#7-the-amiga-1200-a1200)) |
+| The joystick (port 2, two buttons); port 1, the mouse (captured on a click) or, since 1.7.5, the second player's joystick (the device used last holds the port, as when a mouse is unplugged for a two-player game; « Mouse port » on player 2's pad page keeps it on one; the game itself chooses one or two players in its own menu, as the F1 help says); player 1's gamepad as the mouse, for a game that reads the mouse only (1.15.7: « Acts as » on player 1's pad page, Joystick by default, kept per game; not on a CD32 install, whose pad would lose its other buttons); the keyboard; quick states (Ctrl+F8 and Ctrl+F9) and the files an install saves | Floppy games kept as IPF; hard-disk images on the Fast File System, partitioned (RDB) or started from their own startup-sequence without WHDLoad; CDTV. The Amiga 1200 (68020, AGA) has its own profile ([section 7](#7-the-amiga-1200-a1200)) |
+| Games on floppy disks, for the Amiga 500 and, when a name says AGA, the Amiga 1200 (`.adf`, `.adz`, `.dms`; several disks as loose files, a `.zip` or an `.m3u`, which may also list one `.zip` for each disk), with the player's own Kickstart (section 2d) | `.ipf` images; a disk whose copy protection is not in its image |
 | Windows; Linux (`linux = 'witnessed'`): two conversions checked on a Debian 13 PC with the system GCC (9 November 2026, routes of 3,000 frames; Rick Dangerous: 0 interpreted; Civilization, with the player's Kickstart: 19, all the Kickstart's; both validated on both routes, compressed copy and quick state included, every frame compared equal to the Windows run of the same inputs), not played there | A panel on Linux: two installs were run there, none played |
 | | Qualified shared paths: the Amiga shares its paths since 1.7.5, none is qualified in the base yet |
 
@@ -47,12 +48,19 @@ and shares none. The player supplies the install; Retro-Recomp publishes no game
    `ws_` header (memory sizes, flags, the Kickstart it asks for) and lays out the install: the slave, its data folder, the disk
    images. The data folder is the one the icon's `DATA` ToolType names when the archive has it (1.7.2), else the one `ws_CurrentDir` names (Drakkhen's slave names none,
    its icon says `DATA=data`). The identity of a game is the SHA-256 of the archive.
+   A hard-disk image (`.hdf`, 1.15.7) is read by `retrorecomp/amiga_hdf.py` instead: one AmigaDOS volume on the Original File System
+   (`DOS\0`), no partition table, the install's folder as the volume's name. `retrorecomp/amiga_media.py` chooses the reader from the
+   file's bytes, never its name, and lists the volume as an archive of the same install (`<volume>/<path>`), so everything after it is
+   the same code. These images name the main slave `game.slave`, the name the launcher they were made for starts; the listing gives it
+   back the name an icon of its folder gives (`SLAVE=`) and the volume lacks, when exactly one exists, so its icon and the choice
+   among several slaves follow the archive's rules. Every block read is checked (type, checksum, order and owner of the data blocks):
+   an image with one wrong block is refused with the file's name, never read around. The identity is the SHA-256 of the `.hdf`.
 2. **No WHDLoad, no Kickstart.** WHDLoad is closed source with all rights reserved; it is neither run nor copied. The slave is a
    68000 program that calls a table of `resload_*` services, so `native/amiga_whdload/` answers those calls itself (our own MIT
    code, written from the public autodoc; every call is counted and a service it does not provide is refused with its number,
    never answered with a pretended success). The machine boots through an authored boot ROM that enters the slave in supervisor
    mode; an install that needs no Kickstart runs no code from Commodore's firmware.
-2a. **The player's Kickstart** (decisions of 6 November 2026). Options > Commodore Amiga takes one file or a folder of images
+2a. **The player's Kickstart** (decisions of 6 November 2026). Options > Machines > Commodore Amiga takes one file or a folder of images
    and a Check button; images are recognised by content (`retrorecomp/amiga_kickstart.py`: plain, doubled, byte-swapped, and
    Cloanto Amiga Forever files with their `rom.key`, decoded in memory), by size and CRC-32 for the version, size and CRC-16
    for a slave's request, SHA-256 as identity. A v16+ slave that names a Kickstart in its header gets it at the start of ExpMem
@@ -69,7 +77,8 @@ and shares none. The player supplies the install; Retro-Recomp publishes no game
    conversion's private work folder and into the player's own export (resource 298), never into the repository, the library
    or a shared record; the report names it by numbers only. 256 KiB images (1.x), or a 512 KiB one a 68000 runs (the Kickstart 3.1 for the A500, A600 and A2000, section 2c).
    **Memory beyond the slow RAM** (1.7.1): an ExpMem too large for the 1.5 MiB of slow RAM at `$C00000` goes to a fast RAM board
-   at `$200000` (up to 8 MiB; the slave area stays at `$C00000`), and the Kickstart copy and its ROM window follow it there; a
+   at `$200000` (up to 8 MiB; the slave area stays at `$C00000`), and the Kickstart copy and its ROM window follow it there. On the
+   Amiga 1200 every ExpMem goes there since 1.15.7 (section 7); a
    BaseMem above 1 MiB gets 2 MiB of chip RAM. CUSTOM1 to 5 come from the install's icon.
 2b. **The slave's keys** (1.15.7). WHDLoad always writes its own debug key into `ws_keydebug` before the slave starts (its autodoc, since
    version 17.0; the real WHDLoad 20.1 writes `$78`, a code no key sends); the session does the same. Left at the slave's value, most
@@ -153,6 +162,62 @@ Counted on 3 December 2026 in the amiga500 folder of the maintainer's library (h
   and 2.23 M, World Trophy Soccer 1.00 M and 1.00 M, Valhalla 389 k and 372 k, Enemy 2 275 k and 224 k. The 3.1's are native in the export and stay private, as above.
   These are runs by script, not a person's play, and no time is claimed (the PC was not quiet).
 
+### 2d. Games on floppy disks
+
+A game given as the images of its disks starts as on the machine: the player's Kickstart (1.3 is tried first, then 1.2, then the 3.1 of
+the A500/A600; Options, Commodore Amiga) is the ROM, its disk is in df0, and the Amiga 500 has 512 KiB of chip RAM and 512 KiB of slow
+RAM. A game whose file name says « (AGA) », whose disks sit in an Amiga 1200 or CD32 folder, or that the player gives to the Amiga 1200 by hand, runs on the Amiga 1200 (68EC020, AGA, 2 MiB of chip RAM) with
+the player's Kickstart 3.1: the A1200's own (40.068) first, else the A500/A600's (40.063), which knows AGA too. No WHDLoad slave and no resload call are involved. The machine reads the disk at the drive's own speed, so the
+validation routes are longer (9,000 frames at least; 12,000 for a game of several disks); the player waits less, see « Loading is sped up ».
+
+- **Several disks make one game, and one executable.** They come as loose files of one folder named with their numbers (« (Disk 1 of 2) »; « Game Disk 1 » without brackets too, when only disk 1 starts and no number is missing,
+  so that a series of magazine or public domain disks is never taken for one game),
+  as a `.zip` that holds only disk images (texts and pictures beside them are ignored; a `.md` is a Mega Drive cartridge), or as an `.m3u`. The game is its
+  disks' sectors: the same disks give the same game, with the same saves, whichever way they came, ADF, ADZ or DMS. Up to 16 disks. A disk
+  given twice is refused, blank disks apart (a game may come with two to save on). A dump code on one disk only (« (Disk 1 of 2)[cr X] » beside a plain disk 2) does not split a set.
+- **The disk the machine starts with** is disk 1, or the one its name marks « [bootable] » when disk 1 is the story or the intro.
+- **When the game asks for another disk, do nothing: wait.** The « insert disk » screen is the game's own; after a few seconds the right disk goes in,
+  the window says « Disk 2 of 3 in drive df0 » and the game goes on, without a key or a click. A notice says so when a game of several disks
+  starts, with the keys for a request that stays on the screen: Ctrl+Alt+Page Down puts the next disk in by hand (below).
+- **A game that writes on the disk it asks for.** Devious Designs changes one sector of its disk 2 as soon as it has it, and does so on a blank
+  disk too, before it stops. A disk written on while it is tried goes in by itself only when the game changed at most 11 sectors of it, each on a track
+  that stays AmigaDOS's, then loads from it (8 cylinders at least), and reads at most half as much with every other disk of the set. Anything else
+  (a disk being formatted, two disks the game takes alike) is left to the player: Ctrl+Alt+Page Down, then fire if the game asks for it.
+- **The disk changes by itself.** A game that asks for another disk keeps reading the same few tracks; the session sees it
+  (`native/amiga_machine/amiga_disk_wait.h`). Before it touches the drive it proves the wait: it keeps the machine, runs the frames to come
+  with another disk, alone and then with a press of fire, does the same with the disk already there, and takes everything back. What the trial's frames counted (instructions, blits, lines) is taken back too, so the report counts what the game ran. The disk goes
+  in only when the game reads much more with it, or stops polling, and wrote nothing on it but what is said above. A trial takes a moment, during which the picture
+  stands still. There is one drive, df0; it stays empty two seconds, so that every loader sees the change.
+- **Loading is sped up by itself.** While the drive reads, once the picture has stood still and silent for a second, the window runs the machine's frames as fast as the PC can,
+  with the « Fast loading » notice (`rr_amiga_loading`; the same way as Ctrl+F5 held). As soon as the picture moves or a sound plays the game is back at its
+  own speed, and so it is after three minutes of the same picture. A page that stays still and silent for longer than a second while the drive reads cannot be told from a loading: it is on screen for a shorter time. Nothing
+  changes in the machine: the same frames run, only without a wait between them. A loading behind a moving picture keeps its real time. Never in
+  a multiplayer match.
+- **Games that run on AmigaDOS** read nothing while they wait. AmigaDOS looks for a disk by its name: while the machine idles, the session finds
+  that name in RAM, in the « Please insert volume » requester or where the system cuts the path a game asked for, and tries that disk. For
+  a game that asks in words of its own, each other disk is tried once when a loading is over and the picture stands still.
+- **What the conversion adds:** it runs each route on the reference machine and learns how the game's request looks, the picture or the loop
+  in which it waits for fire (`amiga_floppy.cues_at`; `floppy.requests` in the report). With such a cue the disk changes as soon as the
+  request shows, and fire is pressed for the player when the game wants it. The changes happen inside the machine, at the same frame in the
+  reference and in the converted game. A change that no cue brings back stays in the route's script (`floppy.scripted_changes`).
+- **By hand:** Ctrl+Alt+Page Down and Page Up, or the disk row of the game menu: for a request the session does not see (one that waits for fire
+  in a way the conversion never met), and for a save disk, which it never puts in by itself unless the game loads from it. Resetting the game keeps
+  the disk in the drive (Windows). `RETRO_RECOMP_AMIGA_MANUAL_DISKS=1` leaves the drive to the player alone.
+- **Refused, with the reason in the row:** a game with a disk missing (by the file names: « 1 of 3 », or a number left out), a damaged archive, a high-density disk, an image
+  that is cut or has no valid boot block.
+- **Saves.** What the game writes on a disk is kept in the game's save folder, one file for each disk (`disk1.rrdisk`, `disk2.rrdisk`...): the
+  changed tracks only, with the digest of the original disk's sectors and a checksum. An AmigaDOS track is kept as its sectors, so a save does not
+  depend on how vAmiga lays a track out; only a track the game formats its own way is kept as the drive held it (`amiga_disksave.h`). The player's images are never changed. A damaged file is set aside (`.damaged`, `.damaged2`...) and the game starts from its
+  original disk. A file that another program holds (a backup, an antivirus) is tried for two seconds; still held, the game starts from its original disk, writes nothing over
+  the file during that run and says so on the screen, at the start and at each save.
+- **Quick states** hold the disk in the drive: loading one puts that disk back, as it was then; the other disks keep what they hold now. None is
+  saved during the two seconds of a change.
+- **ADZ and DMS are supported, not guaranteed to work in every case**, alone or in a `.zip` or an `.m3u`: the files tried so far
+  were made from ADF disks, none came from a player's collection. If you own one, please use it with Retro-Recomp, and report a file that does not work with « Report this
+  problem », giving its name and its format: that is how their support gets better.
+- **Not yet:** multiplayer and shared paths for these games. The report says so (`multiplayer`), so the converter greys « Host a multiplayer game » for them. A dump of a protected original may stop where the game checks its protection:
+  an ADF holds sectors only.
+
 ## 3. The five measures
 
 | Measure | What is known today |
@@ -173,7 +238,7 @@ Counted on 3 December 2026 in the amiga500 folder of the maintainer's library (h
   for each file's information) and 1,040 of those also ask for a Kickstart. Until 1.7.1 they stopped at boot with a
   memory error (see UPGRADES); the fix is checked headless on eight of them, and through the converter on the ones listed
   in section 3. The other Examine installs are not checked.
-- ADF images, CD32 discs and CDTV are out of scope, and so are, on the Amiga 500, the installs that want the Amiga 1200's Kickstart 3.1; Linux is witnessed, not played (section 1). With a Kickstart, the operating system loads through the
+- CD32 discs and CDTV are out of scope, and so are, on the Amiga 500, the installs that want the Amiga 1200's Kickstart 3.1; Linux is witnessed, not played (section 1). With a Kickstart, the operating system loads through the
   resload layer at no emulated cost: loading is faster than on the real machine (a hardware-fidelity limit, not claimed
   otherwise).
 - The first conversion needs the pinned vAmiga sources (fetched into the workspace) and the C++ toolchain of the converter.
@@ -183,6 +248,14 @@ Counted on 3 December 2026 in the amiga500 folder of the maintainer's library (h
   lines are outputs, so a read of `$BFD100` gives back what the game wrote there. A slave that reads the side-select bit to know which
   side of a disk the game asked for (Blood Money's does: 26 slaves of the library name `$BFD100`) otherwise reads the idle pin (1) and
   loads the wrong tracks.
+  The priority of the sprites over the playfields is also the system's (20 December 2026): `BPLCON2` `$0024`, every sprite in front, as
+  graphics.library's view leaves it (the Kickstart 1.3 writes it at boot). A register cannot be read back, so the value stays for the slave,
+  and a game that never writes it counts on it: Alpha-1 never does, and with the reset's 0 its ship flew behind the stars and the clouds
+  and its explosions behind the floor. On 3,000 frames Alpha-1's sound, memory and CPU are the same before and after (Amiga 500 and
+  Amiga 1200), its pictures change; Cannon Fodder, Street Rod 2, Larry 5 and Berlin 1948 give the same trace, and Alien Breed TA and
+  Arcade Pool (Amiga 1200) the same pictures, their timing moved by the boot program's one more instruction. Read on the real WHDLoad 20.1
+  as a slave starts (23 December 2026, an authored slave in a private run of the interpreted machine): `$0024` on an Amiga 500 and on an Amiga 1200, both with
+  the Kickstart 3.1.
 - (1.7.2) The player's own record keeps at most 4,096 records per game, the default bound of the shared format (the Mega Drive alone has a larger one since 1.7.3). Each is one window of 16 bytes at an interpreted instruction, read when the instruction runs, so the instructions a walk finds are as they stood at that moment; each native instruction keeps its guard on the opcode. Past the limit the newest are kept and the file counts the others. Pinball Dreams used 1,337 and Lotus 2 used 5, none dropped. A game with much more unseen code could reach it (about 3 instructions per window on Pinball Dreams, so about 12,000 unseen instructions would fill it); not measured on such a game. Memory images are not taken at each load, and the Kickstart is not recorded.
 - (1.7.2) A key changing sets the keyboard's bit in CIA-A's interrupt mask (`CIAICRF_SP`), unless the slave has `WHDLF_NoKbd`. WHDLoad's autodoc says it sets that bit on each
   interrupt when it uses the VBR, and that before 19.0 AmigaOS's mask stayed active; a game that takes the machine over may install a level 2 handler and never enable the
@@ -249,7 +322,8 @@ Counted on 3 December 2026 in the amiga500 folder of the maintainer's library (h
   one once every byte is flushed and closed; a refusal is reported to the slave as a full disk and leaves the file and the game's view of it as they were).
   Shown on one game, 5th Gear (`tools/amiga_saves_check.py`, 8 November 2026): it writes `5thgear.highs` by itself on the exploration route, a relaunch keeps it, a fresh
   process reads it (through a one-byte-changed copy: the game saved what its install already holds), a quick state does not roll it back, a damaged file never stops the
-  game, and a refused save is reported as DOS error 221 (a slave that sets NoError then stops there, as WHDLoad does). On 13 November 2026, Panza Kick Boxing (FR) the
+  game, and a refused save is reported as DOS error 221 (a slave that sets NoError then stops there, as WHDLoad does). A saved file that another program holds when the game starts is left alone for that run, the
+  others are kept as usual: the game reads the install's own file, saves in memory only, and the screen says so. On 13 November 2026, Panza Kick Boxing (FR) the
   same way, on the route a player uses to save (OPTIONS, the save row, MAINTENANT): it writes its two boxer files through `resload_SaveFileOffset`, and the refused
   one stops the run after the other was written. Panza's default setting (SI PROGRES) saves only after progress, so a player who changes nothing finds no new file:
   MAINTENANT saves at once. A really full disk, a new high score and a changed boxer are not checked.
@@ -301,13 +375,66 @@ Counted on 3 December 2026 in the amiga500 folder of the maintainer's library (h
   ten installs that already played (both routes, 3,600 frames) keep their whole trace on eight of them; on Ambermoon (DE) and Purple Saturn
   Day only the memory's digest differs, on 38 and 15 frames (ExpMem not yet written), with the same registers, pictures and sound. Alien
   Breed Tower Assault (A1200) gives the same trace as before the change.
-- **An Amiga 500 game in the Amiga 1200's folder.** Alpha-1 (v1.0): the same archive plays on the Amiga 500 and stays black as an Amiga 1200
-  game (a player's report on 1.15.0, the same resload calls on both). On the A1200 its start loop waits at `$074712` for the vertical-blank bit
-  of INTREQR, which its own level 3 handler clears first; why the 68000 sees it and the 68EC020 does not is not traced. The message of a
-  conversion without a picture now names the Amiga 500 when the slave asks for neither a 68020 nor AGA.
+- **The Kickstart's return addresses (19 December 2026).** WHDLoad runs the Kickstart inside ExpMem, relocated; ours keeps its ROM
+  addresses, with its copy at the start of ExpMem showing the same bytes (section 2a). A return address the Kickstart left on a stack was
+  therefore `$FCxxxx`, where WHDLoad's is an ExpMem address below the process stacks. Street Rod 2 (StingRay's v1.2 slave, 2022) reads one as
+  data: its `_bootdos` runs as a CLI command and calls the game with a plain JSR, without the stack size a CLI pushes, so the game's Lattice C
+  startup (`move.l a7,d0; sub.l $38(a7),d0; addi.l #$80,d0`) takes the Kickstart's return address for its stack size. Above the stack, it put
+  the stack's lower bound above every address and the first stack check of every function failed: the « Stack Overflow » requester. Now a JSR
+  of the Kickstart to code outside it and its copy leaves the copy's address, as WHDLoad's relocated Kickstart would, and an instruction
+  reached in the copy runs at its ROM address: the same bytes, so the same instructions and native steps (Moira's `execJsr`, the translated
+  JSR and the CPU loop, `amiga_vamiga.py`; `GENERATOR_REVISION` 4). A JSR inside the Kickstart, and every JSR of RAM code, leaves what it left.
+  Only a 256 KiB Kickstart (1.x) is redirected (`native_kick_window`, `amiga_session.cpp`): the slaves that load the 512 KiB Kickstart 3.1
+  themselves with `resload_LoadKick` showed a green screen with it (Spot, Jouster 3 and Super Loopz on the Amiga 1200, found by the
+  maintainers), so a 512 KiB image keeps its ROM return addresses (`tests/test_amiga_translate.py`).
+- **The name of the base directory (19 December 2026).** `resload_Examine` of `""` named the data folder with an empty name. AmigaDOS names
+  every directory, and a slave's file system gives the name to the game as the volume's. Street Rod 2 lists the mounted devices with the
+  volume each holds, and an empty floppy drive's volume, read through its null name pointer, is an empty string too: the game took the install
+  for a disk in DF0: and asked for « SR_DISK2 » for ever; Leisure Suit Larry 5, the same way, failed to load its driver (« Couldn't load
+  amiga3v.drv ») and asked for its Startup Disk. The base directory now answers with the volume name the kickemu's file system mounts
+  it as, « WHDLoad » (the name it gives a null lock), with the type of a volume's root, `ST_ROOT` (1), whatever the slave. The folder's own name (« data ») was tried: Street Rod 2 plays
+  with it, Larry 5 stays black. WHDLoad 20.1, measured by the maintainers on the real one, answers the
+  same name and type. With both changes the interpreted machine runs
+  Street Rod 2 to its driving-licence screen (4,000 frames of the main route, 3,372 pictures not black); not played to the end.
+- **The slave's own data at an odd address (20 December 2026).** Berlin 1948 is not Street Rod 2's cause. Its slave (StingRay's v1.01, 2013)
+  has its `WHDLTAG` list right after the text « Out of memory! », whose length is odd, and reads two of its values with `TST.L` and one with
+  `MOVE.L`. A 68020 reads a long at an odd address; a 68000 stops in an address error, here in the `_bootdos` at frame 169, and the
+  Kickstart's exception handler then waits for ever on a black picture. **This is a tolerance, not the machine:** a real 68000 stops there too, and WHDLoad ends a program on an address
+  error, so no slave can count on one. The instructions of the slave's image now reach an odd address on the Amiga 500 too, byte by byte with the
+  bus cycles that takes (Moira's `read`, `write`, MOVE and MOVEM, and the translated forms: `rrMisalignedData`, `amiga_vamiga.py`;
+  `GENERATOR_REVISION` 5). The game, the Kickstart and any odd program counter or stack pointer keep the 68000's address error.
+- **The vertical display window at the end of a short frame (21 December 2026, GitHub pull request 24).** vAmiga closes the vertical
+  window on its stop line or on line 312 (PAL) or 262 (NTSC), a long frame's last line; once an interlaced screen ends on a short frame,
+  every frame is short, and a window whose stop line lies past it never closed. Alien Breed: Tower Assault's title (DIWSTOP `$3CD1`,
+  line 316) then ran bitplane DMA through the vertical blank, its Copper list set the 256 colours before the bitplane pointers, and the
+  picture came out broken. The adapted `Sequencer::eolHandler` closes it on the last line of every frame, as vAmiga did before its NTSC
+  overscan fix of 29 December 2024 (commit `dae01fb7`, its issue 852, which does not explain this line); the shadow bus model follows
+  (`amiga_bus.cpp`). Not checked on a real Amiga either way: a screen that keeps its window open across the end of a short frame into
+  the next one's first lines would lose them. Of 18 installs (both routes, 3,600 frames, whole traces) only Alien Breed: Tower
+  Assault changes.
+- **The last pixels of a wide AGA picture (22 December 2026).** With a wide fetch (FMODE), Denise shifts out words after the horizontal
+  counter wrapped, in the first drawing cycle of the next line; a line is not a whole number of drawing cycles, so vAmiga drew that word over
+  the end of the one before it. Pinball Illusions' table (336 pixels, DIWSTOP `$1D1`, four words a fetch) lost its last 10 pixels. The word now
+  follows the one before it (`rrWordAt`, `amiga_vamiga_display.py`; a picture change, so no path is qualified again). Not compared with a
+  real Amiga: the bitmap in memory holds these pixels. The game delays the table by 2 pixels (BPLCON1 `$0022`) in a window of 336, so
+  a black strip of 2 pixels stays on its left and about 2 of its pixels fall past the window on its right, as its registers ask. The score panel above it is 320 pixels wide from the window's
+  left edge, by the game's own registers: it does not reach the right edge, and that is not a fault. Of nine games (15,000 frames each)
+  only Pinball Illusions' pictures change; memory, registers and sound are equal in all nine.
+- **An Amiga 500 game in the Amiga 1200's folder (20 December 2026).** Alpha-1 (v1.0) played on the Amiga 500 and stayed black as an Amiga 1200
+  game (a player's report on 1.15.0, the same resload calls on both). Its start loop waits at `$074712` for the vertical-blank bit of
+  INTREQR, which its own level 3 handler clears first, so a read must land in the few clocks between the two. The loop and the handler
+  together took the same time every frame, and no read ever landed there. WHDLoad moves the vector table from a 68010 up, and reads
+  the keyboard's CIA at each interrupt before the program's handler (its `NoVBRMove` option's text): that read waits for the E clock, which a
+  frame does not divide, so the handler's start moves from frame to frame. The Amiga 1200 session now makes that wait (levels 1 to 3, not
+  with `WHDLF_NoKbd`; `rr_moira_whdload_keyboard`, `amiga_vamiga.py`, `GENERATOR_REVISION` 5), and the game starts. The rest of WHDLoad's handler
+  has no cost here. Measured on the real WHDLoad 20.1 (23 December 2026, an authored slave, 61 vertical blanks, Moira's count of clocks): the program's handler starts after 152 to 162
+  clocks, 16 without the moved vector table; with `WHDLF_NoKbd`, 144 or 148, so without the wait; level 4 goes to the program at once. A program's handler therefore
+  still starts about 130 clocks earlier here than under WHDLoad on an Amiga 1200 (20, 60 and 100 clocks more change nothing for Alpha-1). The instruction
+  cache stays off as WHDLoad leaves it without an MMU; turning it on also starts the game, but is not what WHDLoad does by default. The message of a
+  conversion without a picture still names the Amiga 500 when the slave asks for neither a 68020 nor AGA.
 - The profile is hidden unless the installation carries the Amiga converter's files (`retrorecomp/amiga.py`, `converter_available`).
 
-**In play**: **Ctrl+F5 held is fast loading**: no pacing, no sound, a few pictures a second; not in a multiplayer match. A pad button can press a key of the machine, for a game played at the keyboard ([how](CONTROLS.md#a-key-of-the-computer-on-the-pad)).
+**In play**: **Ctrl+F5 held is fast loading** (a floppy game does it by itself, 2d): no pacing, no sound, a few pictures a second; not in a multiplayer match. A pad button can press a key of the machine, for a game played at the keyboard ([how](CONTROLS.md#a-key-of-the-computer-on-the-pad)).
 
 ## 5. Licences
 
@@ -399,11 +526,18 @@ not changed by it.
 - **No battery clock (1.7.7, both Amigas).** A stock Amiga 500 or Amiga 1200 has no clock; vAmiga gave both an OKI clock reading the
   host's time, so a game or a Kickstart that read it would have seen another date in the reference run and in the native one. The
   clock is off; Pinball Illusions, Slam Tilt, Banshee, Fears, Gloom and Civilization give the same traces as before (none reads it).
-- **The Amiga 1200's memory keeps the slow RAM at `$C00000` (Arthur's decision, 16 November 2026: « Ok, on garde comme ça, note-le »).** A stock A1200 has 2 MiB of chip RAM and
-  nothing else, and the real WHDLoad puts ExpMem in fast RAM when a card gives some, in chip RAM otherwise. Our 1.5 MiB at `$C00000`
-  sits on the chip bus, as chip RAM does, so code there runs at a stock A1200's speed; a WHDLoad game takes ExpMem where the slave is
-  told it is. Moving it would move every address a player's record keeps, for no gain a game shows. An install whose ExpMem does
-  not fit still gets fast RAM at `$200000`, as with a card (faster: Fears, Pinball Illusions). The owner decided it on that explanation.
+- **The Amiga 1200's ExpMem is in fast RAM, for every game (Arthur's decision, 20 December 2026: « Pour tous »; 1.15.7).** It replaces
+  his decision of 16 November 2026 (« Ok, on garde comme ça, note-le »), which kept ExpMem in our 1.5 MiB of slow RAM at `$C00000`, on the
+  chip bus, at a stock A1200's speed, with fast RAM at `$200000` only for an ExpMem too large for it. That reasoning said a game shows no
+  gain; a ten-game measure showed one (20 December 2026, both routes of 3,600 frames and a quick state each, ExpMem at `$200000` against
+  `$C00000`): Alien Breed Tower Assault reached its first level about 1,200 frames sooner (on `$C00000` it held its logo, then about 20 s of
+  black; a player had taken it for a stop), Banshee was in the game at frame 1,200 instead of still on its objective screen at 3,600. Zool 2,
+  Body Blows, The Chaos Engine, Pinball Illusions and Gloom gave identical pictures; Slam Tilt and Super Stardust the same screens a few
+  frames apart; Valhalla showed its intro credits (the route's key skipped them before); nothing broke. A1200 owners mostly run WHDLoad with
+  a fast RAM card, and the real WHDLoad then puts ExpMem there. The slave area takes the start of the slow RAM. Installs without ExpMem, and
+  those whose ExpMem was already too large, keep their addresses; for the others, the addresses of ExpMem's code and of the slave area moved,
+  so the converter leaves out what it remembers or receives at addresses of the slow RAM for them (the library's observations, the paths
+  offered, the player's own record and F12 windows), and keeps the chip RAM's (`amiga_conversion.moved_window`). The Amiga 500 is unchanged.
 - **The display's speed shortcuts on the Amiga 1200 (1.7.7).** The four shortcuts of the Amiga 500's display (one pass for both
   parities of a line, a line's bitplane slots in a batch, the quiet line, the idle sprites) were switched off under AGA until they were
   checked there; an AGA game paid vAmiga's slower path for every line. They are open to AGA, each replayed against vAmiga's own path
@@ -477,21 +611,28 @@ they stay `P`; no gate was relaxed for the exit.
 
 **Scope of the status.** Amiga 1200 WHDLoad installs (an `.lha` with a slave) on the A1200 model, with the player's own Kickstart 3.1
 (or 1.3) for those that ask for one, on the evidence above and [in QUALIFICATION.md](QUALIFICATION.md#commodore-amiga-1200-evidence-behind-its-column-15-november-2026).
-Not converted: ADF disk images and CD32 discs (the WHDLoad installs of CD32 games are). Known: AGA super-hires at half its detail. Code past the routes runs interpreted, counted and
+AGA games on floppy disks are converted too ([section 2d](#2d-games-on-floppy-disks)). Not converted: CD32 discs (the WHDLoad installs of CD32 games are). Known: AGA super-hires at half its detail. Code past the routes runs interpreted, counted and
 shown; the hardware is vAmiga's (Alice, Lisa, Paula and the CIAs emulated, not translated), and neither its fidelity nor any latency is
-claimed. The slow RAM at `$C00000` is kept as it is, on the owner's decision of 16 November 2026 (« Ok, on garde comme ça, note-le »).
+claimed. ExpMem is in fast RAM at `$200000` for every game since 1.15.7 (the owner's decision of 20 December 2026, replacing the slow RAM
+he had kept on 16 November; see above).
 
 ## 8. Multiplayer (1.9.0)
 
 Both Amigas play in a multiplayer session at the NES's level: the rollback tier and the host's F8 / F9 for everyone (Arthur, 17 November
 2026: « pour les consoles à sprite, j'aimerais quand même atteindre ce qu'on arrive à faire avec la NES… Y compris pour de l'Amiga »).
 
-- **What the session carries.** The two joysticks (port 2, and port 1, which holds the joystick for the whole match) and Start, the
-  guest's Return key; and the host's keyboard (Ctrl+Alt+K) and mouse, the same on every PC. A guest's own keyboard and mouse are not carried.
+- **What the session carries.** The two joysticks (port 2, and port 1) and Start, the guest's Return key; and the host's keyboard
+  (Ctrl+Alt+K) and mouse, the same on every PC. A guest's own keyboard and mouse are not carried.
+- **Port 1 in a match (1.15.7)** holds the host's mouse until player 2's pad is used, then the pad; only a click of the mouse with that
+  pad at rest gives it back, so a nudged mouse never takes the port from player 2 (a CD32 install starts with the pad). Before, port 1
+  held the joystick for the whole match and the mouse never reached the game. The host's gamepad set to « Acts as: Mouse » is that mouse
+  ([UPGRADES.md](UPGRADES.md#commodore-amiga-500-and-1200-the-hosts-mouse-works-in-a-match-1157)).
 - **The snapshot** (`rr_amiga_snap_*`, in memory only, one per frame on the rollback tier) is the whole machine: vAmiga's state through
   its own serialiser without its per-component checksums, the sound path, the resload state, the inputs and the keyboard's held keys,
   and the session's saves. No allocation per call. About 2.2 MB on the Amiga 500 and 3.7 MB on the Amiga 1200 (the boot ROM, the same on every
   seat and never written, is left out); its time is not measured yet.
+- **An image is checked before it is loaded (1.15.7)**: a match's image and a quick state's file go through the same checks, whole, before any part
+  is loaded ([UPGRADES.md](UPGRADES.md#commodore-amiga-500-and-1200-an-image-is-checked-whole-before-it-is-loaded-1157)).
 - **Saves.** The host's saves travel to every seat for the match (Arthur's rule of 17 November 2026): a guest plays on the host's
   save files instead of its own, in memory only. What the game saves during the match stays in memory (inside the snapshot, so a
   rollback takes it back) and no seat writes it during the match. When the match ends cleanly (it ended, or the host closed the room or

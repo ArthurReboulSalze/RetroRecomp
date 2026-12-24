@@ -528,7 +528,12 @@ static void examine_and_list(void) {
     puts_at(0x2000, "LEVELS/deep");
     CHECK(rr_resload_call(&r, 0x78, regs) == RR_RESLOAD_RETURN && fib_is(fib, 2, "Deep", 0));   /* "Deep" sorts before "deep" */
     puts_at(0x2000, "");
-    CHECK(rr_resload_call(&r, 0x78, regs) == RR_RESLOAD_RETURN && fib_is(fib, 2, "", 0));       /* the data folder */
+    /* the data folder answers with the volume name, « WHDLoad », and the root's type, ST_ROOT (1), as WHDLoad 20.1 does and as
+       AmigaDOS names a volume's root (an empty name read as the volume of an empty floppy drive: Street Rod 2, Leisure Suit Larry 5);
+       a folder below it keeps its own name and ST_USERDIR (2) */
+    CHECK(rr_resload_call(&r, 0x78, regs) == RR_RESLOAD_RETURN && fib_is(fib, 1, "WHDLoad", 0));
+    puts_at(0x2000, "levels");
+    CHECK(rr_resload_call(&r, 0x78, regs) == RR_RESLOAD_RETURN && fib_is(fib, 2, "levels", 0));
     /* absent: the error, with or without WHDLF_NoError */
     puts_at(0x2000, "levels/absent");
     CHECK(rr_resload_call(&r, 0x78, regs) == RR_RESLOAD_RETURN && regs[0] == 0 && regs[1] == RR_DOS_OBJECT_NOT_FOUND);

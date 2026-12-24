@@ -10,25 +10,22 @@ import threading
 import time
 
 from .paths import ROOT, ASSETS
-from .platforms import build_executable, cmake_target_args, build_jobs, sdl_install, sdl_library
+from .platforms import build_executable, build_jobs
 from .toolchain import active as active_toolchain, describe as toolchain_description
-from .conversion_common import (check_exit, check_run_budget, convert_single, pinned_checkout, probe_environment,
-                                resolve_scan_level, spawn)
-from .core import SDL_REV, ConversionError, run, serialized_setup, toolchain
+from .conversion_common import (check_exit, check_run_budget, convert_single, probe_environment, resolve_scan_level,
+                                spawn)
+from .core import SDL_REV, ConversionError, run
 from .megadrive_rom import read_megadrive_rom
 from .snes_rom import read_snes_rom
 from . import __version__, core_budget, timings
 from .library import atomic_json, file_sha256
 from .report_schema import write_report
 from .console16_state import MD_PORTABLE_STATE_ABI
+from .engine_checkouts import REPOSITORIES, dependencies16
 from .snes_multitap import multitap_pads
 from .snes_chips import device_entry
 from . import hostkit, megadrive, supernintendo, guns16, megadrive_sram, megadrive_memory, megadrive_cart, snes_cart
 
-REPOSITORIES = {
-    'md': ('mstan/segagenesisrecomp', '00c60bc855a7998f92e5614585d52bca8fffcaf2', 'segagenesisrecomp'),
-    'snes': ('RetroPortingToolKit/snesrecomp', 'fb8cf15d9296c59e7653e495ef38c9136546e9c1', 'snesrecomp'),
-}
 SUPPORTED_SYSTEMS = ('md', 'snes')
 # Later pseudo-random routes may continue from the saved end state of the
 # previous one. Off: measured on 23 October 2026 (Sonic, Donkey Kong Country)
@@ -104,47 +101,6 @@ def conversion_rom(path: Path, system_id: str, standard_override: str | None = N
     return rom
 
 
-@serialized_setup
-def dependencies16(system_id: str, emit):
-    from .platforms import require_backend
-    require_backend(system_id)
-    cmake, generator = toolchain()
-    sdl = sdl_install()
-    if not (sdl / sdl_library()).is_file():
-        from .core import dependencies
-        _, sdl, cmake, generator = dependencies(emit)
-    repo, revision, directory = REPOSITORIES[system_id]
-    checkout = ROOT / '.deps' / directory
-
-    def git(*arguments, **options):
-        return run(['git', *arguments], cwd=checkout, **options)
-
-    def clone():
-        emit(f'Downloading pinned {repo} sources…')
-        run(['git', 'clone', '--no-checkout', f'https://github.com/{repo}.git', checkout], timeout=600)
-
-    def pin():
-        git('fetch', '--depth', '1', 'origin', revision, timeout=600)
-        git('checkout', '--detach', revision)
-    # A --no-checkout clone has an empty index/worktree, which Git reports as staged deletions. Populate our new
-    # cache before the tracked-edit guard; never reset an existing source checkout.
-    pinned_checkout(checkout, revision, git, present=(checkout / '.git').exists(), clone=clone, fill=pin,
-                    upstream=repo, emit=emit, options=dict(timeout=600), submodules=False,
-                    dirty=lambda: ConversionError(f'Dependency checkout has tracked edits: {checkout}'), dirty_first=True)
-    engine = checkout
-    if system_id == 'md':
-        run(['git', 'submodule', 'update', '--init', '--depth', '1',
-             'external/m68k-recomp-core', 'external/rbengine', 'external/z80-recomp-core'], cwd=engine, timeout=600)
-        build = ROOT / '.build/megadrive-compiler'
-        compiler = build_executable(build,'GenesisRecomp')
-        if not compiler.is_file():
-            run([cmake, '-S', engine / 'recompiler', '-B', build, '-G', generator, *cmake_target_args()], log=build / 'configure.log')
-            run([cmake, '--build', build, '--config', 'Release', '--parallel', build_jobs()], log=build / 'build.log')
-    else:
-        compiler = None   # the Super Nintendo analysis runs inside the converter
-    return engine, compiler, sdl, cmake, generator
-
-
 def snes_ppu_header(text: str) -> str:
     """snesrecomp's ppu.h aligns PpuPixelPrioBufs with a GNU attribute, which MSVC spells `__declspec(align(8))`.
     The converter and the SNES self-tests stage the header through this one function, so gcc and clang keep it as it is."""
@@ -190,7 +146,7 @@ find_package(SDL2 REQUIRED)
         rollback = runtime / 'runner/rb_state.c'
         rollback.write_text(megadrive_read.snapshot(megadrive_dma.snapshot(megadrive_fifo.snapshot(megadrive_sram.snapshot_source(rollback.read_text(encoding='utf-8'))))), encoding='utf-8')
         runner = (runtime / 'runner').as_posix()
-        for name in ('cart_save.h', 'cart_save.c', 'md_battery.h', 'md_battery.c', 'md_eeprom.h', 'md_cart.h', 'md_cart.inc'):
+        for name in ('cart_save.h', 'cart_save.c', 'save_read.h', 'save_set_aside.h', 'md_battery.h', 'md_battery.c', 'md_eeprom.h', 'md_cart.h', 'md_cart.inc'):
             shutil.copy2(ASSETS / 'native' / name, project / name)
         shutil.copy2(ASSETS / 'native/md_ym_timers.h', project / 'md_ym_timers.h')
         shutil.copy2(ASSETS / 'native/md_timing.h', project / 'md_timing.h')
@@ -297,7 +253,7 @@ find_package(SDL2 REQUIRED)
                 text = megadrive_fifo.machine(text)
                 text = megadrive_dma.machine(text)
                 text = megadrive_read.machine(text)
-                from .gun16_runtime import replace
+                from .pinned_text import replace
                 text = '#include "md_z80_native.h"\n' + replace(text,
                     '        z80_step(&m->z80);', '        rr_md_z80_step(&m->z80);')
                 text = replace(text, '        m->bus.z80_reset_pending = 0;',
@@ -352,7 +308,7 @@ endif()
         for name in ('snes_spc_native.h', 'snes_spc_runtime.c'):
             shutil.copy2(ASSETS / 'native' / name, project / name)
         from .snes_cart import adapt_cart, adapt_loader, adapt_cpu
-        for name in ('snes_cart.h', 'cart_save.h', 'cart_save.c', 'snes_battery.h', 'snes_battery.c'):
+        for name in ('snes_cart.h', 'cart_save.h', 'cart_save.c', 'save_read.h', 'save_set_aside.h', 'snes_battery.h', 'snes_battery.c'):
             shutil.copy2(ASSETS / 'native' / name, project / name)
         (project / 'variables.h').write_text('/* No foreign game RAM aliases. */\n', encoding='ascii')
         # Upstream uses one GCC alignment annotation in its PPU header.

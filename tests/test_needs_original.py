@@ -1,5 +1,5 @@
 """The documented machines that need the player's original to reconvert or update a game are those the code has
-(rom_from_export.supports, and the sets with a key file, romset_from_export.keyed): docs/FAQ.md and docs/UPGRADES.md each mark their table. A
+(rom_from_export.supports; the sets with a key file come back without it, taken_keys): docs/FAQ.md and docs/UPGRADES.md each mark their table. A
 new machine, or one the take-back newly covers, changes both. No ROM is needed."""
 from pathlib import Path
 import re
@@ -7,6 +7,7 @@ import unittest
 
 from retrorecomp import rom_from_export, romset_from_export
 from retrorecomp.systems import ALL_PROFILES
+from tools import upgrade_notes
 
 ROOT = Path(__file__).resolve().parents[1]
 PAGES = ('docs/FAQ.md', 'docs/UPGRADES.md')
@@ -23,7 +24,7 @@ def documented(page: str) -> list:
 
 class NeedsOriginalTests(unittest.TestCase):
     def test_how_many_sets_carry_a_key_is_the_number_documented(self):
-        text = ' '.join((ROOT / 'docs/UPGRADES.md').read_text(encoding='utf-8').split())
+        text = ' '.join(upgrade_notes.joined().split())     # with the change notes that wait
         for system, name in (('cps2', 'CPS-2'), ('sys16', 'System 16'), ('sys18', 'System 18'), ('sys24', 'System 24'), ('xboard', 'X Board')):
             module = romset_from_export.catalogue(system)
             sets = [game for game in module.games() if module.supported(game)]
@@ -33,8 +34,7 @@ class NeedsOriginalTests(unittest.TestCase):
     def test_the_documented_machines_are_those_the_take_back_does_not_cover(self):
         # A machine still experimental is offered in no installation: the public pages do not name it.
         needed = sorted(profile.name for profile in ALL_PROFILES
-                        if profile.status == 'supported' and (not rom_from_export.supports(profile.id) or profile.id in romset_from_export.UNDO
-                                                              and romset_from_export.keyed(profile.id)))
+                        if profile.status == 'supported' and not rom_from_export.supports(profile.id))
         for page in PAGES:
             with self.subTest(page=page):
                 self.assertEqual(sorted(documented(page)), needed)

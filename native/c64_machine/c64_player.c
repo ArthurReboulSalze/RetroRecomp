@@ -12,6 +12,8 @@
 #include <string.h>
 #include "c64_session.h"
 #include "platform_io.h"
+#include "save_read.h"
+#include "hostkit/hostkit_home.h"
 #ifdef _WIN32
 #include <windows.h>
 #endif
@@ -160,16 +162,18 @@ static bool machine_forget_writes(void) {
    return power_on_size && rr_c64_state_load(session, power_on, power_on_size);
 }
 
+static RrSaveHold writes_hold;                   /* the file of the game's writes, when another program holds it (save_read.h) */
 static void writes_tick(bool now);
 #include "hostkit/adapters/rrhk_c64.inc"
 
-/* Makes every folder of `path` (UTF-8). */
-static bool make_dirs(const char *path) {
+/* Makes the folders of `path` (UTF-8) below its first `start` bytes, the base folder, which exists: never a drive, a share's \\server or a
+ * folder above the base (on a network path those are refused, not « already there »). */
+static bool make_dirs(const char *path, size_t start) {
    char part[PATH_CAP];
    wchar_t wide[PATH_CAP];
    size_t n, len = strlen(path);
-   if (len >= PATH_CAP) return false;
-   for (n = 1; n <= len; n++) {
+   if (len >= PATH_CAP || start > len) return false;
+   for (n = start ? start + 1 : 1; n <= len; n++) {
       if (n < len && path[n] != '/' && path[n] != '\\') continue;
       memcpy(part, path, n); part[n] = 0;
       if (n == 2 && part[1] == ':') continue;
@@ -180,31 +184,18 @@ static bool make_dirs(const char *path) {
 
 /* ---- what the game wrote to its disks: one file per game, beside its quick state; the images never change ----
  * Written when the drive stops after a write, and at exit. A file that is not valid is kept aside as `<name>.unusable-N` and the game starts
- * from its disks: a damaged save never blocks a game. */
+ * from its disks: a damaged save never blocks a game. A file that another program holds is never written over (save_read.h). */
+static int writes_restore(const uint8_t *data, size_t size) { return rr_c64_writes_restore(session, data, size); }
 static void writes_load(void) {
-   uint32_t size;
-   uint8_t *data;
-   wchar_t from[PATH_CAP], to[PATH_CAP];
-   char aside[PATH_CAP + 64];
-   int n;
-   if (!writes_path[0] || !(data = read_file(writes_path, &size))) return;
-   n = rr_c64_writes_restore(session, data, size);
-   free(data);
-   if (!n) return;
-   fprintf(stderr, "The saved disk writes are not valid: kept aside, the game starts from its disks.\n");
-   for (n = 1; n < 1000; n++) {
-      FILE *probe;
-      snprintf(aside, sizeof aside, "%s.unusable-%d", writes_path, n);
-      if ((probe = open_utf8(aside, L"rb"))) { fclose(probe); continue; }
-      if (rr_from_utf8(writes_path, from, PATH_CAP) && rr_from_utf8(aside, to, PATH_CAP)) rr_replace(from, to);
-      break;
-   }
+   wchar_t path[PATH_CAP];
+   if (writes_path[0] && rr_from_utf8(writes_path, path, PATH_CAP)) rr_save_take(&writes_hold, path, 64u << 20, writes_restore);
 }
 
 static void writes_tick(bool now) {
    uint8_t *data;
    size_t size;
    const bool due = rr_c64_writes_pending(session) != 0;
+   if (writes_hold.held) { writes_hold.refused += due; return; }
    if (!writes_path[0] || !(due || now) || !(size = rr_c64_writes_serialize(session, &data))) return;
    if (!write_file(writes_path, "", 0, data, size)) fprintf(stderr, "The disk writes could not be saved.\n");
    free(data);
@@ -363,12 +354,13 @@ static int run_headless(const Headless *run) {
       if (!ok) { fail("Cannot write the table of shapes"); return 1; }
    }
    if (run->report) {
-      uint64_t shapes[6], stayed[2], ops[256];
+      uint64_t shapes[6], stayed[3], ops[256], drive[7];
       char top[128] = "";
       int shown, best, k;
       FILE *r = open_utf8(run->report, L"wb");
       rr_c64_shapes_counts(session, shapes);
       rr_c64_peddle_counts(session, stayed, ops);
+      rr_c64_drive_counts(session, drive);
       for (shown = 0; shown < 6; shown++) {                 /* the opcodes the generated code does not write that ran, the most frequent first */
          for (best = -1, k = 0; k < 256; k++) if (ops[k] && (best < 0 || ops[k] > ops[best])) best = k;
          if (best < 0) break;
@@ -376,12 +368,14 @@ static int run_headless(const Headless *run) {
          ops[best] = 0;
       }
       if (!r) { fail("Cannot write the report"); return 1; }
-      fprintf(r, "{\"frames\":%u,\"stopped\":%s,\"error\":\"%s\",\"native\":%llu,\"native_observed\":%llu,\"native_swept\":%llu,\"native_reused\":%llu,\"rom_native\":%llu,\"rom_interpreted\":%llu,\"peddle_entries\":%llu,\"peddle_flagged\":%llu,\"peddle_opcodes\":\"%s\",\"fast_interpreted\":%llu,\"interpreted\":%llu,\"drive_interpreted\":%llu,\"nonblack_frames\":%u,\"audible_frames\":%u,"
-                 "\"fps\":%.3f,\"audio_rate\":%d,\"picture\":[%d,%d],\"disk\":%u,\"state_loaded\":%s,\"started_frame\":%llu,\"starting\":%s,\"jams\":%llu,\"disk_writes\":%u}\n",
-              n, error ? "true" : "false", error ? error : "", (unsigned long long)(shapes[0] + shapes[1]), (unsigned long long)shapes[0], (unsigned long long)shapes[1], (unsigned long long)shapes[2], (unsigned long long)shapes[3], (unsigned long long)shapes[4], (unsigned long long)stayed[0], (unsigned long long)stayed[1], top, (unsigned long long)shapes[5], (unsigned long long)rr_c64_interpreted(session), (unsigned long long)rr_c64_drive_interpreted(session),
+      fprintf(r, "{\"frames\":%u,\"stopped\":%s,\"error\":\"%s\",\"native\":%llu,\"native_observed\":%llu,\"native_swept\":%llu,\"native_reused\":%llu,\"rom_native\":%llu,\"rom_interpreted\":%llu,\"native_entries\":%llu,\"peddle_entries\":%llu,\"peddle_flagged\":%llu,\"peddle_opcodes\":\"%s\",\"fast_interpreted\":%llu,\"interpreted\":%llu,\"drive_interpreted\":%llu,\"drive_rom_native\":%llu,\"drive_rom_unlisted\":%llu,\"drive_observed\":%llu,\"drive_swept\":%llu,\"drive_reused\":%llu,\"drive_ram_unlisted\":%llu,\"drive_entries\":%llu,\"nonblack_frames\":%u,\"audible_frames\":%u,"
+                 "\"fps\":%.3f,\"audio_rate\":%d,\"picture\":[%d,%d],\"disk\":%u,\"state_loaded\":%s,\"started_frame\":%llu,\"starting\":%s,\"jams\":%llu,\"drive_jams\":%llu,\"disk_writes\":%u,\"loading_frames\":%llu}\n",
+              n, error ? "true" : "false", error ? error : "", (unsigned long long)(shapes[0] + shapes[1]), (unsigned long long)shapes[0], (unsigned long long)shapes[1], (unsigned long long)shapes[2], (unsigned long long)shapes[3], (unsigned long long)shapes[4], (unsigned long long)stayed[2], (unsigned long long)stayed[0], (unsigned long long)stayed[1], top, (unsigned long long)shapes[5], (unsigned long long)rr_c64_interpreted(session), (unsigned long long)rr_c64_drive_interpreted(session),
+              (unsigned long long)drive[0], (unsigned long long)drive[1], (unsigned long long)drive[2], (unsigned long long)drive[3], (unsigned long long)drive[4],
+              (unsigned long long)drive[5], (unsigned long long)drive[6],
               nonblack, audible, rr_c64_refresh_rate(session), RR_C64_AUDIO_RATE, RR_C64_PICTURE_WIDTH, rr_c64_picture_height(session), rr_c64_disk_index(session),
               run->load_start ? "true" : "false", (unsigned long long)rr_c64_started_frame(session), rr_c64_starting(session) ? "true" : "false",
-              (unsigned long long)rr_c64_jams(session), rr_c64_writes_count(session));
+              (unsigned long long)rr_c64_jams(session), (unsigned long long)rr_c64_drive_jams(session), rr_c64_writes_count(session), (unsigned long long)rr_c64_loading_frames(session));
       if (fclose(r)) { fail("Cannot write the report"); return 1; }
    }
    if (error) fprintf(stderr, "frame %u: %s\n", n, error);
@@ -429,9 +423,10 @@ int main(int argc, char **argv) {
 #endif
    RrC64Disk disks[RR_C64_MAX_DISKS];
    RrC64Game game;
-   bool headless = false, started = false, power_on_asked = false, native_cpu = true;
+   bool headless = false, started = false, power_on_asked = false, native_cpu = true, native_drive = true;
    const char *shapes_path = NULL;
-   char error[256], *base;
+   char error[256];
+   static char base[PATH_CAP];
    int i, result;
    memset(&game, 0, sizeof game);
    memset(&run, 0, sizeof run);
@@ -448,6 +443,8 @@ int main(int argc, char **argv) {
       else if (!strcmp(a, "--power-on")) power_on_asked = true;        /* play: with the load of the first program */
       else if (!strcmp(a, "--native-cpu")) native_cpu = true;          /* the 6510 on the generated code (stage 1d); --peddle-cpu: Peddle alone */
       else if (!strcmp(a, "--peddle-cpu")) native_cpu = false;
+      else if (!strcmp(a, "--native-drive")) native_drive = true;      /* the same for the disk drive's own 6502 */
+      else if (!strcmp(a, "--peddle-drive")) native_drive = false;
 #ifdef RR_C64_LINKED
       else if (!strcmp(a, "--from-started")) started = true;           /* a headless run: without it */
 #endif
@@ -455,7 +452,7 @@ int main(int argc, char **argv) {
       else if (!strcmp(a, "--ntsc")) game.ntsc = 1;
 #endif
       else if (!strcmp(a, "--help")) {
-         puts("Retro-Recomp Commodore 64 player\n--native-cpu --peddle-cpu (the 6510 on the generated code, the default, or on Peddle alone) --shapes FILE --record-shapes FILE\n--headless --frames N --input-events FILE --trace TSV --report JSON --capture PPM --shots DIR --shot-every N\n"
+         puts("Retro-Recomp Commodore 64 player\n--native-cpu --peddle-cpu (the 6510 on the generated code, the default, or on Peddle alone) --native-drive --peddle-drive (the same for the disk drive's 6502) --shapes FILE --record-shapes FILE\n--headless --frames N --input-events FILE --trace TSV --report JSON --capture PPM --shots DIR --shot-every N\n"
               "--power-on (play: start with the load) --from-started (headless: an exported game, without it) --started-state FILE\n"
               "--audio-out FILE --state-slot FILE --state-save-at FRAME --state-load-start --state-reload-every N --bare-frames --disk-writes FILE\n"
               "a build without an embedded game: --kernal FILE --basic FILE --characters FILE --drive FILE --disk FILE (up to 8, in order) --start COMMAND --ntsc");
@@ -494,8 +491,9 @@ int main(int argc, char **argv) {
    if (headless && !frame_limit) { fail("Headless mode requires a bounded --frames"); return 1; }
    if (run.shot_every && !run.shots) { fail("--shot-every needs --shots"); return 1; }
    if (SDL_Init(SDL_INIT_TIMER) != 0) { fprintf(stderr, "%s\n", SDL_GetError()); return 1; }
-   base = SDL_GetBasePath();
-   if (!base || strlen(base) >= PATH_CAP - 200) { fail("Executable directory unavailable"); return 1; }
+   /* The game's folder is beside the executable, or in the bundle's folder that started it (RETRO_RECOMP_HOME, hostkit/hostkit_home.h):
+    * the same game keeps one set of files alone and in a bundle. Spelled as SDL_GetBasePath spells it (a separator at the end). */
+   if (!rr_home_base_utf8(base, sizeof base) || strlen(base) >= PATH_CAP - 200) { fail("Executable directory unavailable"); return 1; }
 #ifdef RR_C64_LINKED
    if (!embedded(&game, disks)) { fail("The embedded game is unreadable"); return 1; }
    snprintf(game_dir, sizeof game_dir, "%sdatas/games/c64-%s", base, RR_C64_SOURCE_IDENTITY);
@@ -515,8 +513,7 @@ int main(int argc, char **argv) {
    game.disk_count = disk_count;
    snprintf(game_dir, sizeof game_dir, "%sdatas/games/c64-development", base);
 #endif
-   SDL_free(base);
-   if (!headless && !make_dirs(game_dir)) { fail("Cannot prepare the game's data folder"); return 1; }
+   if (!headless && !make_dirs(game_dir, strlen(base))) { fail("Cannot prepare the game's data folder"); return 1; }
    if (slot) snprintf(state_slot, sizeof state_slot, "%s", slot);
    else snprintf(state_slot, sizeof state_slot, "%s/quick.rrstate", game_dir);
    if (headless && (run.save_at || run.load_start) && !slot) { fail("States need --state-slot"); return 1; }
@@ -525,6 +522,7 @@ int main(int argc, char **argv) {
    if (events_path && !load_events(events_path)) { fail("Invalid input event file"); return 1; }
    if (!(session = rr_c64_open(&game, error, sizeof error))) { fail(error); return 1; }
    rr_c64_set_native(session, native_cpu);
+   rr_c64_set_native_drive(session, native_drive);
    if (run.record_shapes) rr_c64_shapes_teach(session, 1);
    else load_shapes(shapes_path);
    if (headless ? started : !power_on_asked) started = from_started();

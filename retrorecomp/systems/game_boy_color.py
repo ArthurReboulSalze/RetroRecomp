@@ -45,7 +45,7 @@ class GameBoyColorProfile(SystemProfile):
     host_adapter = "adapters/rrhk_gb.inc"
     scan_budget = 'gameboy'        # scan_levels.gameboy_budget
     capabilities = Capabilities(battery=True)
-    stamp_groups = ('conversion_gates', 'gameboy')
+    stamp_groups = ('conversion_gates', 'gameboy', 'held_saves')
     feedback_kinds = frozenset({2})          # RR_FB_GB: one record format, as the Game Gear shares the Master System's
     option_keys = (OptionKey("gbc_deep_validation", label="gb_deep_validation", hint="tip_gb_deep_validation",
                              default=True),

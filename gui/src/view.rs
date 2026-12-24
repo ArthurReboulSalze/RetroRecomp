@@ -7,7 +7,7 @@
 use crate::app::Ui;
 use crate::gfx::{tinted, Rect};
 use crate::icons::Icon;
-use crate::model::{Column, RowTexts, Tint, COLUMNS};
+use crate::model::{Column, RowTexts, Tint};
 use crate::paint::{Look, Paint, Scale, State};
 use crate::text::{Style, Text};
 
@@ -17,6 +17,9 @@ const WORDMARK_CELL: f32 = 3.0;        // round(5 * 0.6)
 const STRIPE: f32 = 2.0;
 const BUTTON: f32 = 34.0;
 const BAR_GAP: f32 = 8.0;              // between two buttons of the toolbar
+const NARROW_GAP: f32 = 3.0;
+/// Narrower than this and higher than wide (a phone held upright: about 554), the window has its upright layout: see `narrow`.
+const NARROW: f32 = 900.0;
 const PANEL: f32 = 136.0;              // gui_panel.PANEL_MIN
 const PANEL_GAP: f32 = 6.0;
 const SMALL: f32 = 46.0;
@@ -191,12 +194,11 @@ pub enum Target {
     TipArrow,
     /// The « i » of the time left (progress.rs).
     TimeInfo,
-    /// A widget of Options: its column (3: the ones that stay, the machines' list and Close) and its number there.
+    /// A widget of Options: its list (options.rs PANEL or STAYS) and its number there.
     Opt(usize, usize),
-    /// The scrollbar of a column of Options.
-    OptBar(usize),
-    /// The free room of a column of Options.
-    OptColumn(usize),
+    /// The scrollbar of Options' panel, and the panel's free room.
+    OptBar,
+    OptPanel,
     // Compiled Games: the filters, the list, the card
     GConsole,
     GState,
@@ -226,6 +228,8 @@ pub enum Target {
 #[derive(Default, Clone)]
 pub struct Layout {
     pub size: (i32, i32),
+    /// The upright layout (`narrow`).
+    pub narrow: bool,
     pub header: Rect,
     pub wordmark: (i32, i32, i32),
     pub wordmark_right: i32,
@@ -319,10 +323,17 @@ pub fn language_display(ui: &Ui) -> String {
     ui.languages.iter().find(|(code, _)| *code == ui.language).map(|(_, name)| name.clone()).unwrap_or_default()
 }
 
+/// A window higher than wide and too narrow for its parts side by side, as on a phone held upright (Arthur, 23 December 2026): the header keeps the tiles, the
+/// leaderboard and the sign-in button, without the wordmark, the motto and the player's name; the buttons stand over the list, which takes
+/// the whole width and the height that is left.
+pub fn narrow((width, height): (i32, i32), s: Scale) -> bool {
+    width < s.px(NARROW) && height > width
+}
+
 pub fn layout(ui: &Ui, text: &mut Text, s: Scale, size: (i32, i32)) -> Layout {
     let (width, height) = size;
     let edge = s.px(EDGE);
-    let mut l = Layout { size, ..Layout::default() };
+    let mut l = Layout { size, narrow: narrow(size, s), ..Layout::default() };
     // --- the header
     let header_h = s.px(HEADER);
     l.header = Rect::new(0, 0, width, header_h);
@@ -336,19 +347,24 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, size: (i32, i32)) -> Layout {
     // the account's corner runs to the right edge: the console and language fields moved to the left panel
     let right = width - edge;
     l.divider = right + s.px(16.0);
-    // between them the four tiles and the radio sign (Arthur's mock-up, 14 Dec 2026). Where it gets narrow the
+    // between them the four tiles, then the radio sign beside the player's name (Arthur's mock-up, 14 Dec 2026; the sign there, 23 Dec). Where it gets narrow the
     // corner is shortened first (a title cut, a value less: its hint says them all), then the motto goes.
     let motto_right = edge + text.width(&ui.strings.t("brand_tagline"), tag);
     // The group stays beside the lettering whatever the window's width, as on the mock-up (Arthur, 14 Dec 2026: « du côté du logo »).
     let (apart, least) = (s.px(40.0), s.px(10.0));
-    for motto in [true, false] {
+    if l.narrow {
+        l.wordmark_right = edge;
+        l.corner = crate::account::buttons_alone(ui, text, s, l.header, l.divider);
+        l.band = crate::band::layout(s, l.header, edge - s.px(8.0), &l.corner);
+    }
+    for motto in if l.narrow { &[][..] } else { &[true, false][..] }.iter().copied() {
         let brand = if motto { l.wordmark_right.max(motto_right) } else { l.wordmark_right };
         let group = crate::band::width(s);
         l.motto = motto;
         l.corner = crate::account::layout(ui, text, s, l.header, l.divider, brand + group + least / 2); // (it keeps a margin of its own)
         let (from, to) = (brand + least, l.corner.left() - least - group);
         let at = (brand + apart).min(to).max(from);
-        l.band = crate::band::layout(s, l.header, at);
+        l.band = crate::band::layout(s, l.header, at, &l.corner);
         if (l.corner.whole || motto && l.corner.fair) && from <= to {
             break;
         }
@@ -374,7 +390,8 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, size: (i32, i32)) -> Layout {
         return l;
     }
     // one gap between every button of a group (Arthur, 9 Dec 2026: the spacing was uneven, 12, 8 and 6)
-    let gap = s.px(BAR_GAP);
+    // (the upright window has just the room for the two groups on a line)
+    let gap = s.px(if l.narrow { NARROW_GAP } else { BAR_GAP });
     // the left group: the view's own buttons, the output folder and the new paths. Options open leaves them in place (greyed
     // where they do nothing there): the bar never changes shape under the pointer.
     if ui.games.open && !ui.options_open {
@@ -407,21 +424,25 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, size: (i32, i32)) -> Layout {
     for btn in [Btn::Help, Btn::Update, Btn::Options, Btn::Knowledge, Btn::Discord] {
         place_right(&mut l, btn, square, gap);
     }
-    (l.strip, l.strip_scale) = (crate::strip::place(s, x, right_x, bar_top, button_h), s.0);
+    // upright, the strip has its own line under the buttons while one shows, and all along a conversion: its short downloads
+    // must not make the page jump
+    let strip_line = l.narrow && (ui.strip.shown().is_some() || ui.converting);
+    let (from, to, strip_top) = if l.narrow { (0, width, bar_top + button_h + s.px(6.0)) } else { (x, right_x, bar_top) };
+    (l.strip, l.strip_scale) = (crate::strip::place(s, from, to, strip_top, button_h).filter(|_| !l.narrow || strip_line), s.0);
     // --- the status line
     let foot = small_style(s);
     let foot_h = text.line_height(foot).max(s.px(12.0));
     l.footer = Rect::new(edge, height - s.px(EDGE - 2.0) - foot_h, width - 2 * edge, foot_h);
     // --- the queue area
-    let area_top = bar_top + button_h + s.px(10.0);
+    let area_top = bar_top + button_h + s.px(10.0) + if strip_line { button_h + s.px(6.0) } else { 0 };
     let area_bottom = l.footer.y - s.px(4.0);
     let area_h = (area_bottom - area_top).max(s.px(100.0));
     if ui.options_open {
-        l.options = Some(crate::options::build(ui, text, s, Rect::new(edge, area_top, width - 2 * edge, area_h)));
+        l.options = Some(crate::options_page::build(ui, text, s, Rect::new(edge, area_top, width - 2 * edge, area_h)));
         return l;
     }
     if ui.games.open {
-        l.games = Some(crate::games::layout(ui, text, s, Rect::new(edge, area_top, width - 2 * edge, area_h)));
+        l.games = Some(crate::games::layout(ui, text, s, Rect::new(edge, area_top, width - 2 * edge, area_h), l.narrow));
         return l;
     }
     // Convert all and Convert as wide as their words need, the panel never narrower than PANEL (gui_panel.panel_faces_update)
@@ -429,13 +450,15 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, size: (i32, i32)) -> Layout {
     let words = ["start_all_word", "start_word"].map(|key| text.width(&ui.strings.t(key), ui_style(s)) + s.px(16.0));
     let big_w = words.into_iter().max().unwrap_or(0).max(s.px(PANEL) - s.px(PANEL_GAP) - small).min(width / 4);
     let panel_w = big_w + s.px(PANEL_GAP) + small;
-    l.panel = Rect::new(edge, area_top, panel_w, area_h);
+    // upright, the panel is a band over the list: its buttons, then the two lists and the language, then the queue at a glance
+    let band_h = s.px(PANEL_BUTTONS);
+    l.panel = if l.narrow { Rect::new(edge, area_top, width - 2 * edge, band_h) } else { Rect::new(edge, area_top, panel_w, area_h) };
     // the machine list with its « i », and the screen list under it: under the buttons, above the hint (Arthur, 9 and 14 Dec 2026)
     let field_style = small_style(s);
     let field_h = text.line_height(field_style) + s.px(8.0);
     let info_w = s.px(18.0);
     let top = area_top;
-    let block = s.px(PANEL_BUTTONS).min((area_h - 2 * field_h - s.px(12.0)) / 2);
+    let block = if l.narrow { band_h } else { s.px(PANEL_BUTTONS).min((area_h - 2 * field_h - s.px(12.0)) / 2) };
     let big_gap = s.px(6.0);
     let all_h = (block - big_gap) * 3 / 5;
     l.buttons.push((Btn::ConvertAll, Rect::new(edge, top, big_w, all_h)));
@@ -447,26 +470,31 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, size: (i32, i32)) -> Layout {
         let h = if index == 2 { block - 2 * (small_h + small_gap) } else { small_h };
         l.buttons.push((btn, Rect::new(edge + big_w + s.px(PANEL_GAP), y, small, h)));
     }
-    let mut y = top + block;
     let style = ui_style(s);
     let line = text.line_height(style);
-    l.system_field = Rect::new(edge, y + s.px(8.0), panel_w - info_w - s.px(4.0), field_h);
-    l.system_info = Rect::new(edge + panel_w - info_w, y + s.px(8.0), info_w, field_h);
-    l.video_field = Rect::new(edge, l.system_field.bottom() + s.px(4.0), l.system_field.w, field_h);
+    // where the lists start and how wide they are; where the queue's figures do
+    let (list_x, list_w, mut y) = if l.narrow { (edge + panel_w + s.px(12.0), (width - 2 * edge - panel_w - s.px(24.0)) / 2, top) } else { (edge, panel_w, top + block + s.px(8.0)) };
+    l.system_field = Rect::new(list_x, y, list_w - info_w - s.px(4.0), field_h);
+    l.system_info = Rect::new(list_x + list_w - info_w, y, info_w, field_h);
+    l.video_field = Rect::new(list_x, l.system_field.bottom() + s.px(if l.narrow { 8.0 } else { 4.0 }), l.system_field.w, field_h);
     l.video_info = Rect::new(l.system_info.x, l.video_field.y, info_w, field_h);
     y = l.video_field.bottom();
+    let (glance_x, glance_w) = if l.narrow { (list_x + list_w + s.px(12.0), width - edge - list_x - list_w - s.px(12.0)) } else { (edge, panel_w) };
+    if l.narrow {
+        y = top - s.px(12.0);
+    }
     if ui.pill_text().is_some() {
         let pill_h = line.max(s.px(14.0)) + s.px(8.0) + 2;
-        l.pill = Some(Rect::new(edge, y + s.px(12.0), panel_w, pill_h));
+        l.pill = Some(Rect::new(glance_x, y + s.px(12.0), glance_w, pill_h));
         y += s.px(12.0) + pill_h;
     }
     // the language at the very foot of the panel, then the tip above it when there is room, the text in what is left
-    l.language_field = Rect::new(edge, l.panel.bottom() - field_h, l.system_field.w, field_h);
-    let foot_y = l.language_field.y;
+    l.language_field = Rect::new(list_x, if l.narrow { l.video_field.bottom() + s.px(8.0) } else { l.panel.bottom() - field_h }, l.system_field.w, field_h);
+    let foot_y = if l.narrow { l.panel.bottom() + s.px(8.0) } else { l.language_field.y };
     // no sentence of its own under the card: the window says what happens in the log, as it happens (Arthur, 16 December 2026)
     ui.carded.set(!ui.queue.rows.is_empty());
     let gap = s.px(if l.pill.is_some() { 6.0 } else { 12.0 });
-    l.progress = crate::progress::layout(ui, text, s, (edge, y + gap), panel_w, foot_y - s.px(8.0) - y - gap);
+    l.progress = crate::progress::layout(ui, text, s, (glance_x, y + gap), glance_w, foot_y - s.px(8.0) - y - gap);
     match &l.progress {
         Some(card) => y = card.rect.bottom(),
         None => ui.carded.set(false),
@@ -477,15 +505,15 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, size: (i32, i32)) -> Layout {
     let tip_lines = text.wrap(&tip_text, panel_w - 2 - 2 * pad.0 - s.px(6.0) - arrow, style);
     let tip_h = tip_lines.len() as i32 * line + 2 * pad.1 + 2;
     let tip_top = foot_y - s.px(8.0) - tip_h;
-    if ui.tips && area_h >= s.px(TIP_AREA) && y + s.px(16.0) <= tip_top {
+    if ui.tips && !l.narrow && area_h >= s.px(TIP_AREA) && y + s.px(16.0) <= tip_top {
         l.tip = Some(Rect::new(edge, tip_top, panel_w, tip_h));
         let cell = l.tip.unwrap();
         l.tip_arrow = Rect::new(cell.right() - 1 - pad.0 - arrow, cell.bottom() - 1 - pad.1 - arrow, arrow, arrow);
         l.tip_lines = tip_lines;
     }
     // --- the list over the log
-    let split_x = edge + panel_w + s.px(12.0);
-    let split_w = (width - edge - split_x).max(s.px(200.0));
+    let (split_x, split_w) = if l.narrow { (edge, width - 2 * edge) } else { (edge + panel_w + s.px(12.0), (width - 2 * edge - panel_w - s.px(12.0)).max(s.px(200.0))) };
+    let (area_top, area_h) = if l.narrow { (area_top + band_h + s.px(10.0), (area_h - band_h - s.px(10.0)).max(s.px(100.0))) } else { (area_top, area_h) };
     let handle = s.px(crate::grip::ROW);
     let room = area_h - handle;
     let reference = room.max(s.px(TALL_AREA) - handle) as f32;
@@ -514,7 +542,7 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, size: (i32, i32)) -> Layout {
     l.table_bar = Rect::new(inner.right() - bar, l.body.y, bar, l.body.h);
     l.row = s.px(ROW);
     l.rows_shown = (l.body.h / l.row.max(1)).max(1) as usize;
-    l.columns = columns(&ui.queue_widths, l.heading.w, s);
+    l.columns = if l.narrow { ui.queue_columns.fitting(l.heading.w, s) } else { ui.queue_columns.place(l.heading.w, s) };
     if ui.queue.rows.is_empty() {
         l.empty = Some(l.body);
     }
@@ -528,17 +556,6 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, size: (i32, i32)) -> Layout {
     }
     l.log_rows = (l.log_text.h / text.line_height(mono_style(s)).max(1)).max(1) as usize;
     l
-}
-
-/// The least width of a queue column, in design pixels.
-pub fn least_width(column: Column) -> f32 {
-    if column == Column::Report { crate::model::REPORT_WIDTH } else { 60.0 }
-}
-
-fn columns(own: &[f32], room: i32, s: Scale) -> Vec<(Column, i32, i32)> {
-    let list: Vec<(f32, bool, f32)> = COLUMNS.iter().map(|column| (column.caption().1 as f32, column.caption().2, least_width(*column))).collect();
-    let design = crate::columns::design(own, &list);
-    COLUMNS.iter().zip(column_widths(&design, room, s)).map(|(&column, (at, w))| (column, at, w)).collect()
 }
 
 /// A list's columns, x and width in `room`, from their design widths, whether they stretch and their least width: more room
@@ -745,6 +762,7 @@ fn paint_overlays(ui: &mut Ui, l: &Layout, p: &mut Paint) {
             Overlay::Picker(picker) => picker.paint(p, size),
             Overlay::Sheet(sheet) => sheet.paint(p, size),
             Overlay::Prompt(card) => card.paint(p, size),
+            Overlay::Bundle(card) => card.paint(p, &ui.strings, &ui.language, size),
         }
     }
     if let Some((text, at)) = ui.tooltip.clone() {
@@ -757,7 +775,7 @@ fn paint_header(ui: &mut Ui, l: &Layout, p: &mut Paint) {
     let shades = crate::account::paint_band_and_ink(ui, l.header, &l.corner, p);
     let (ink, _, gold) = shades;
     let (x, y, cell) = l.wordmark;
-    for (column, row, hyphen) in crate::theme::wordmark().0 {
+    for (column, row, hyphen) in crate::theme::wordmark().0.into_iter().filter(|_| !l.narrow) {
         p.c.fill(Rect::new(x + column * cell, y + row * cell, cell, cell), if hyphen { gold } else { ink });
     }
     if !ui.ready {
@@ -838,8 +856,8 @@ fn paint_button(ui: &Ui, p: &mut Paint, btn: Btn, rect: Rect) {
         let top = rect.y + (rect.h - picture_h - p.px(4.0) - line) / 2;
         let time = ui.convert_play.filter(|(played, _)| *played == btn && enabled)
             .map_or(1.0, |(_, since)| (since.elapsed().as_secs_f64() / crate::band_motion::PLAY.as_secs_f64()).min(1.0));
-        let picture = crate::band::button_picture(icon, size, time, enabled, p);
-        p.c.image(&picture, cx - picture.width as i32 / 2, top);
+        let (picture, room) = crate::band::button_picture(icon, size, time, enabled, p);
+        p.c.image(&picture, cx - picture.width as i32 / 2, top - room);
         let ink = if enabled { pal.text } else { pal.disabled };
         p.text_centred(Rect::new(rect.x + p.px(4.0), top + picture_h + p.px(4.0), rect.w - p.px(8.0), line), &word, style, ink);
     } else {
@@ -947,6 +965,11 @@ fn paint_table(ui: &Ui, l: &Layout, p: &mut Paint) {
                     }
                     continue;
                 }
+                if column == Column::File {
+                    let ground = if selected { pal.selected } else if index % 2 == 1 { pal.odd_row } else { pal.field };
+                    paint_file(&mut paint, row.place(), Rect::new(rect.x + at + pad, rect.y, w - 2 * pad, rect.h), ink, crate::theme::mix(ground, ink, 0.6));
+                    continue;
+                }
                 let mut value = texts.column(row, column, rows);
                 // a console's name too long for its column: its short one, the menus' own, rather than a cut one
                 if column == Column::System && paint.text.width(&value, style) > w - 2 * pad {
@@ -978,6 +1001,21 @@ fn paint_table(ui: &Ui, l: &Layout, p: &mut Paint) {
         p.text_centred(Rect::new(area.x + p.px(8.0), y, area.w - p.px(16.0), title_h), &ui.strings.t("empty_title"), title, pal.text);
         y += title_h + p.px(2.0);
         p.text_centred(Rect::new(area.x + p.px(8.0), y, area.w - p.px(16.0), hint_h), &ui.strings.t(if crate::display::drops_off() { "empty_hint_no_drop" } else { "empty_hint" }), hint, pal.muted);
+    }
+}
+
+/// The File column: the ROM's own file name, whole when it fits, then its folder, dimmer, in the room left (Arthur, 23 December 2026):
+/// « Game (E).sfc   …\SNES\Europe ».
+fn paint_file(p: &mut Paint, path: &str, cell: Rect, ink: crate::theme::Rgb, dim: crate::theme::Rgb) {
+    let style = p.ui(9.0);
+    let (folder, name) = crate::text::split_path(path);
+    let name = p.text.elide_name(name, cell.w, style);
+    let room = cell.w - p.text.width(&name, style);
+    let gap = p.px(10.0);
+    let folder = p.text.elide_folder(folder.trim_end_matches(['/', '\\']), room - gap, style);
+    p.text_left(cell, &name, style, ink);
+    if !folder.is_empty() {
+        p.text_left(Rect::new(cell.right() - room + gap, cell.y, room - gap, cell.h), &folder, style, dim);
     }
 }
 
@@ -1085,8 +1123,9 @@ fn paint_footer(ui: &Ui, l: &Layout, p: &mut Paint) {
     let line = p.text.line_height(style);
     let y = f.y + (f.h - line) / 2;
     let dot = p.px(7.0);
-    // while discoveries (or a count) travel, the green dot becomes a small turning gold circle and the line says so
-    let sending = ui.player.sending.last().cloned();
+    // while the discoveries are counted, the green dot becomes a small turning gold circle and the line says so; what leaves
+    // shows in the toolbar's strip
+    let sending = ui.player.counting().then(|| "knowledge_counting".to_string());
     if sending.is_some() {
         let centre = (f.x + dot / 2, f.y + f.h / 2);
         p.spinner(centre, p.px(5.0) as f32, ui.clock.elapsed().as_secs_f32() * 1.2, pal.gold);
@@ -1103,7 +1142,9 @@ fn paint_footer(ui: &Ui, l: &Layout, p: &mut Paint) {
     let version = format!("v{} · {}", ui.version, ui.platform);
     let quarter = f.w / 4;
     right -= p.text_right(right, y, quarter, &version, style, pal.muted) + p.px(14.0);
-    right -= p.text_right(right, y, quarter, &ui.strings.t("tagline"), style, pal.muted) + p.px(12.0);
+    if !l.narrow {
+        right -= p.text_right(right, y, quarter, &ui.strings.t("tagline"), style, pal.muted) + p.px(12.0);
+    }
     let left = f.x + dot + p.px(6.0);
     // how many ROMs the queue holds or games Play shows; Options has neither
     let count = if ui.options_open { String::new() } else if ui.games.open { ui.games.count_text(&ui.strings) } else { ui.count_text() };
@@ -1196,6 +1237,48 @@ mod tests {
         group.windows(2).map(|pair| rect_of(l, pair[1]).x - rect_of(l, pair[0]).right()).collect()
     }
 
+    /// A phone held upright (Arthur, 23 December 2026): the header keeps the tiles and the two buttons, everything is inside the window and
+    /// nothing covers anything, in every language; a landscape window as narrow, and a turned one wide enough, keep the usual layout.
+    #[test]
+    fn an_upright_window_holds_its_parts_in_every_language() {
+        let mut text = text();
+        for language in ["en", "fr", "de", "es", "it", "ja", "ru", "zh"] {
+            for (w, h, scale) in [(554, 1230, 1.0), (720, 1600, 1.3), (480, 900, 1.0), (1080, 2400, 2.0)] {
+                for (games, closed) in [(false, false), (true, false), (true, true)] {
+                    let mut ui = ui();
+                    ui.strings = crate::i18n::Strings::of_repository(language);
+                    (ui.games.open, ui.games.card_closed) = (games, closed);
+                    let l = layout(&ui, &mut text, Scale(scale), (w, h));
+                    let at = format!("{language} {w}x{h} at {scale}, games {games} closed {closed}");
+                    let window = Rect::new(0, 0, w, h);
+                    let mut parts: Vec<(&str, Rect)> = l.buttons.iter().map(|(_, rect)| ("button", *rect)).collect();
+                    parts.extend([("board", l.corner.board), ("sign", l.corner.sign)]);
+                    if let Some(g) = &l.games {
+                        parts.extend([("console", g.console), ("state", g.state), ("favorites", g.favorites), ("search", g.search), ("table", g.table),
+                                      ("handle", g.multi_handle), ("card's", g.card_handle), ("cover", g.cover)]);
+                        parts.extend(g.card_buttons.iter().map(|(_, rect)| ("card button", *rect)));
+                        assert!(g.under && g.table.h > h / 3, "a long list: {at}");
+                    } else {
+                        parts.extend([("system", l.system_field), ("info", l.system_info), ("video", l.video_field), ("language", l.language_field), ("table", l.table), ("log", l.log)]);
+                        assert!(l.table.h > h / 3 && l.table.w == w - 2 * l.table.x, "a long list: {at}");
+                    }
+                    assert!(l.narrow && l.corner.bare, "{at}");
+                    parts.retain(|(_, rect)| rect.w > 0 && rect.h > 0);
+                    for (index, (name, rect)) in parts.iter().enumerate() {
+                        assert_eq!(rect.intersect(window), *rect, "{name} is inside the window: {at}");
+                        for (other, over) in &parts[index + 1..] {
+                            let both = rect.intersect(*over);
+                            assert!(both.w <= 0 || both.h <= 0, "{name} {rect:?} covers {other} {over:?}: {at}");
+                        }
+                    }
+                }
+            }
+        }
+        for size in [(853, 480), (1060, 1900)] {
+            assert!(!layout(&ui(), &mut text, Scale(1.0), size).narrow, "{size:?}");
+        }
+    }
+
     #[test]
     fn a_group_of_the_toolbar_has_one_gap_between_its_buttons_at_every_scale() {
         // Arthur, 9 Dec 2026: the spacing was uneven (12, 8, 6 on the left). One gap everywhere.
@@ -1222,7 +1305,7 @@ mod tests {
                 assert_eq!(l.band.tiles.iter().map(|(btn, _)| *btn).collect::<Vec<_>>(), [Btn::Queue, Btn::Library, Btn::FrontEnd, Btn::Multiplayer]);
                 let first = l.band.tiles[0].1;
                 assert!(first.x >= l.wordmark_right, "the tiles leave the wordmark alone at {size:?}: {first:?}");
-                assert!(l.band.visible.right() <= l.corner.left(), "and the corner: {:?} {}", l.band.visible, l.corner.left());
+                assert!(l.band.visible.right() <= l.corner.left_beside(l.band.visible.y, l.band.visible.bottom()), "and the corner: {:?} {}", l.band.visible, l.corner.left());
                 for (btn, rect) in &l.band.tiles {
                     assert!(rect.y >= l.header.y && rect.bottom() <= l.header.bottom(), "inside the band");
                     let (x, y) = rect.centre();
@@ -1259,6 +1342,33 @@ mod tests {
     }
 
     #[test]
+    fn the_radio_stands_left_of_the_players_place_and_name_and_follows_a_longer_name() {
+        // Arthur, 23 Dec 2026: beside the name's line and the title's, not the wider line of the points under them; upright, the sign on its switch
+        let mut text = text();
+        for scale in [1.0, 1.25, 1.5, 2.0] {
+            for width in [1060.0, 1120.0, 1600.0, 2560.0] {
+                let mut places = Vec::new();
+                for mut u in [ui(), signed_corner(false), signed_corner(true)] {
+                    words(&mut u);
+                    let s = Scale(scale);
+                    let l = layout(&u, &mut text, s, ((width * scale) as i32, (940.0 * scale) as i32));
+                    let (radio, sign, switch) = (l.band.visible, l.band.sign, l.band.switch);
+                    let beside = l.corner.left_beside(radio.y, radio.bottom());
+                    assert_eq!(beside - radio.right(), s.px(16.0), "{width} at {scale}");
+                    assert!((sign.centre().0 - switch.centre().0).abs() <= 1 && (0..=s.px(2.0)).contains(&(switch.y - sign.bottom())), "{sign:?} over {switch:?}");
+                    assert!((radio.centre().1 - l.corner.first_lines()).abs() <= 1 && radio.y >= l.header.y && radio.bottom() <= l.header.bottom(), "{radio:?}");
+                    if let (true, Some((_, medal))) = (u.player.signed, &l.corner.medal) {
+                        let second = l.corner.pin.expect("a pin").x;
+                        assert_eq!(beside, medal.x.min(second), "the points' line, wider, does not push it: {:?}", l.corner.numbers.first());
+                        places.push(radio.x);
+                    }
+                }
+                assert!(places[1] < places[0] || width < 1600.0, "a longer name moves it to the left: {places:?}");
+            }
+        }
+    }
+
+    #[test]
     fn the_tiles_run_the_bands_whole_height_and_share_their_slanted_lines() {
         // Arthur, 14 Dec 2026: no gap, no top, no bottom; one line between two neighbours
         let mut text = text();
@@ -1272,13 +1382,11 @@ mod tests {
             for pair in l.band.tiles.windows(2) {
                 assert_eq!(pair[0].1.right() - l.band.slant, pair[1].1.x);
             }
-            // the radio sign and its switch lean with the last line: as far from it at the sign's foot as at the switch's
+            // the radio sign and its switch keep clear of the last one
             let line = |y: i32| l.band.tiles[3].1.right() - l.band.slant + l.band.slant * (l.header.bottom() - y) / l.header.h;
-            let (sign, switch) = (l.band.sign, l.band.switch);
-            let apart = [switch.x - line(switch.bottom()), sign.x - line(sign.bottom())];
-            assert!(apart.iter().all(|&gap| gap >= Scale(scale).px(8.0)) && (apart[0] - apart[1]).abs() <= Scale(scale).px(2.0),
-                    "the radio leaves the last line alone: {apart:?}");
-            assert!(l.band.visible.right() <= l.band.tiles[0].1.x + crate::band::width(Scale(scale)), "and stays in the group's width");
+            for part in [l.band.sign, l.band.switch] {
+                assert!(part.x - line(part.y) >= Scale(scale).px(8.0), "the radio leaves the last line alone: {part:?}");
+            }
             // no hole between two of them, at any height
             for y in [l.header.y, l.header.centre().1, l.header.bottom() - 1] {
                 let lean = l.band.slant * (l.header.bottom() - y) / l.header.h;
@@ -1343,7 +1451,7 @@ mod tests {
                 assert!(l.motto, "{board} at {scale}");
                 assert!(!l.corner.numbers.is_empty(), "{board} at {scale}: the corner keeps the points");
                 assert!(board == "Leaderboard" || !l.corner.whole, "{board} at {scale}: the corner gave way: {:?}", l.corner.title);
-                assert!(l.band.visible.right() <= l.corner.left());
+                assert!(l.band.visible.right() <= l.corner.left_beside(l.band.visible.y, l.band.visible.bottom()));
             }
         }
     }
@@ -1368,9 +1476,9 @@ mod tests {
         let cross = crate::strip::cancel_box(Scale(1.0), strip);
         let (x, y) = cross.centre();
         assert_eq!(hit(&u, &l, x, y), None, "nothing under way");
-        u.strip.set(Item { tag: crate::strip::TOOLS, text: "tools".into(), detail: String::new(), share: None, cancel: false });
+        u.strip.set(Item { tag: crate::strip::TOOLS, text: "tools".into(), share: None, ..Item::default() });
         assert_eq!(hit(&u, &l, x, y), None, "the build tools have no ×");
-        u.strip.set(Item { tag: crate::strip::BASE, text: "base".into(), detail: String::new(), share: Some(0.5), cancel: true });
+        u.strip.set(Item { tag: crate::strip::BASE, text: "base".into(), share: Some(0.5), cancel: true, ..Item::default() });
         assert_eq!(hit(&u, &l, x, y), Some(Target::StripCancel), "the base's line, shown first, has its ×");
     }
 
@@ -1408,26 +1516,28 @@ mod tests {
 
     #[test]
     fn a_tile_reads_in_every_theme_and_every_state() {
-        use crate::band::{colours, mark, shown, touch, Mark};
+        use crate::band::{ink_of, mark, shown, touch, Mark};
         use crate::theme::{custom_samples, names, Palette};
         for (name, pal) in names().map(|name| (name.to_string(), Palette::named(name))).chain(custom_samples()) {
             let mut u = ui();
-            let mut looks = Vec::new();
-            // at rest, under the pointer, held: the present page's tile (Recomp.) and another (Play)
-            for (hover, pressed, btn) in [(None, None, Btn::Library), (Some(Btn::Library), None, Btn::Library), (Some(Btn::Library), Some(Btn::Library), Btn::Library),
-                                          (None, None, Btn::Queue), (Some(Btn::Queue), None, Btn::Queue)] {
-                u.hover = hover.map(Target::Button);
-                u.pressed = pressed.map(Target::Button);
-                let (face, ink) = colours(&u, btn, if hover.is_some() { 1.0 } else { 0.0 }, &pal);
-                assert_eq!(face.is_some(), hover.is_some(), "{name}: a tile has its gold under the pointer only, the present page's too");
-                let face = face.unwrap_or(pal.header);
-                assert!(Palette::contrast(face, ink) >= 3.0, "{name}: {:.1} for {btn:?} {hover:?} {pressed:?}", Palette::contrast(face, ink));
-                assert_eq!(face == pal.header, ink == pal.gold, "{name}: a gold drawing on the band, its negative on the gold");
-                looks.push((face, ink));
+            // a lit tile's drawing turns pale gold over the band, in a few whole steps; no block of gold and no negative (Arthur, 21
+            // December 2026)
+            for btn in [Btn::Queue, Btn::Library] {
+                let inks: Vec<_> = (0..=100).map(|tint| ink_of(&u, btn, tint as f32 / 100.0, &pal)).collect();
+                // the page shown (Recomp.) keeps its drawing a touch whiter, half way to the pale gold
+                if btn == Btn::Queue {
+                    assert!(inks[0] == inks[50] && inks[50] != inks[100] || pal.gold == pal.text, "{name}: the page shown, half way");
+                } else {
+                    assert_eq!(inks[0], pal.gold, "{name}: the gold drawing at rest");
+                }
+                for ink in &inks {
+                    assert!(Palette::contrast(pal.header, *ink) >= 3.0, "{name}: {:.1} for {btn:?}", Palette::contrast(pal.header, *ink));
+                }
+                let mut steps = inks.clone();
+                steps.dedup();
+                assert!(steps.len() <= 5, "{name}: whole steps, no fade: {}", steps.len());
+                assert!(inks[100] != inks[0] || pal.gold == pal.text, "{name}: the lit drawing is told from the one at rest");
             }
-            looks.sort();
-            looks.dedup();
-            assert_eq!(looks.len(), 3, "{name}: at rest, lit, held; the page shown changes none of them");
             assert!(Palette::contrast(pal.header, touch(&u, Btn::Queue, &pal)) >= 4.5, "{name}: the touch reads on the band");
             // the page shown is told by the bar under its tile, the open pane by its strokes (Arthur, 14 Dec 2026)
             (u.hover, u.pressed) = (None, None);

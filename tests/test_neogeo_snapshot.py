@@ -131,15 +131,12 @@ class SessionSaveTests(unittest.TestCase):
         self.assertIn('return flush_save(false);', persistence)
         flush = persistence[persistence.index('static bool flush_save'):]
         flush = flush[:flush.index('\n}\n')]
-        for word in ('lock_save()', 'read_saved(previous,&checksum)', 'checksum==disk_hash', 'write_atomic(current,backup)'):
+        for word in ('lock_save()', 'tries=backup?RR_SAVE_TRIES:1;', 'read_saved(previous,&checksum,&tries)', 'checksum==disk_hash', 'write_atomic(current,backup?&tries:NULL)'):
             self.assertIn(word, flush)
-        # The previous file is copied to <file>.bak (temporary, then rename) before the new one replaces it.
+        # The previous file becomes <file>.bak, once the new one is in place: the shared step of every machine (save_read.h).
         atomic = persistence[persistence.index('static bool write_atomic'):]
         atomic = atomic[:atomic.index('\n}\n')]
-        self.assertLess(atomic.index('keep_backup()'), atomic.index('rr_replace(temporary,save_path)'))
-        backup = persistence[persistence.index('static bool keep_backup'):persistence.index('static bool write_atomic')]
-        self.assertIn('L"%ls.bak"', backup)
-        self.assertIn('rr_replace(temporary,backup)', backup)
+        self.assertIn('tries?rr_save_replace_kept(temporary,save_path,tries):rr_replace(temporary,save_path)', atomic)
 
     def test_the_image_fits_the_kits_limit(self):
         session = (NATIVE / 'hostkit/hostkit_session.h').read_text(encoding='utf-8')

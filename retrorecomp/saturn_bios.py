@@ -17,7 +17,7 @@ JAPAN_101 = 'dcfef4b99605f872b6c3b6d05c045385cdea3d1b702906a0ed930df7bcb7deac'  
 SUPPORTED = {MPR_17933: 'MPR-17933 (North America, BIOS 1.01)', JAPAN_101: 'Japan, BIOS 1.01', JAPAN_100: 'Japan, BIOS 1.00'}
 # The zone each BIOS starts discs of: the area symbol of a disc's header (saturn_disc.AREAS).
 ZONES = {MPR_17933: 'U', JAPAN_101: 'J', JAPAN_100: 'J'}
-# The refusals, word for word the English of `saturn_bios_needed` and `saturn_bios_japan` in retrorecomp/i18n.py (translated from these texts).
+# The refusals, word for word the English of `saturn_bios_needed` and `saturn_bios_japan` in retrorecomp/interface_strings/strings_machines.py (translated from these texts).
 NEEDED = ('This BIOS cannot start Saturn games yet. Use MPR-17933, the North American BIOS 1.01, or the Japanese BIOS 1.00 or 1.01 '
           '(a 512 KiB file).')
 JAPAN = 'This Japanese disc needs a Japanese Saturn BIOS, 1.00 or 1.01 (a 512 KiB file).'

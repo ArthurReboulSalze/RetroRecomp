@@ -1,0 +1,21 @@
+# This game was made with PSXRecomp
+
+This program runs a PlayStation game with [PSXRecomp](https://github.com/RetroPortingToolKit/psxrecomp), Copyright (c) 2026 Matthew
+Stanley (mstan, RetroPortingToolKit), with parts by the contributors named below. Retro-Recomp made it from the player's own disc.
+
+**It is free, and it must stay free.** PSXRecomp is under the
+[PolyForm Noncommercial License 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0). Nobody may sell this program, or ask for
+a payment to download, open or play it. Its author's
+[additional permissions](https://github.com/RetroPortingToolKit/psxrecomp/blob/main/PERMISSIONS.md) allow voluntary donations, sponsorship
+and advertising around a project that uses it, as long as the program, its updates and its content remain free for everyone. Both texts
+follow in full; they are what counts, not this summary.
+
+**Changes.** Retro-Recomp builds PSXRecomp from the revision named in this game's report, with small corrections of its own, listed
+in Retro-Recomp's source (`FIXES` in `retrorecomp/psxr_engine.py`). The corrections are Retro-Recomp's own lines, under Retro-Recomp's licence
+(MIT), applied to PSXRecomp when the game is built; the program that results is under PSXRecomp's terms.
+
+**The game itself.** These licences give no right to the original game or to the console's BIOS. Both were supplied by the player, belong to
+their owners, and are not to be passed on.
+
+The texts below are, in order: PSXRecomp's licence, its additional permissions, its list of third-party parts, the licences of those parts,
+and Retro-Recomp's own licence (MIT) with the parts it adds.

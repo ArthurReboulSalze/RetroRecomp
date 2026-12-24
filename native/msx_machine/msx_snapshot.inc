@@ -171,7 +171,8 @@ static void msx_side_effects(bool allowed) { msx_effects_allowed = allowed; }
  * and its 512 bytes each), so a disk game's few saved sectors travel, not its whole disks. Every seat then plays the same
  * bytes: the SRAM and the disk in drive A are in the digest (the quick state's body), the other disks are put the same
  * everywhere. A host whose rewritten sectors would pass the session's bound plays the embedded disks for the match like every
- * seat, keeps its copies untouched and is told. The MSX2 clock keeps no file (it starts at the same date on every machine). A
+ * seat, keeps its copies untouched and is told, all at the match's start (msx_session_begin): msx_session_save only answers, for the
+ * kit asks it out of a match too (Resume). The MSX2 clock keeps no file (it starts at the same date on every machine). A
  * restart for everyone keeps these bytes, as the machine's own reset does (power_on leaves the SRAM and the disks). */
 #include "hostkit/hostkit_session.h"
 #define MSX_SAVE_MAGIC 0x3156415358534D52ull       /* "RMSXSAV1" read little-endian */
@@ -275,6 +276,9 @@ static uint8_t *msx_session_held;
 static size_t msx_session_held_size;
 static uint8_t *msx_session_start;
 static size_t msx_session_start_size;
+#if RR_MSX_DISKS
+static int msx_session_originals;     /* the held image is this seat's, without its disks: they pass the session's bound */
+#endif
 
 static void msx_session_hold(const void *image, size_t size)
 {
@@ -300,37 +304,28 @@ static void msx_session_begin(uint64_t clock)
     (void)clock;                                     /* the MSX2 clock starts on the same date on every machine (msx_rtc_reset) */
     if (msx_session_start) msx_snap_load(msx_session_start, msx_session_start_size);
     if (msx_session_held) msx_session_image_take(msx_session_held, msx_session_held_size, 1);
+#if RR_MSX_DISKS
+    if (msx_session_originals) {
+        /* The image just laid holds the embedded disks: this host's copies stay as they are, nothing is written beside the game
+         * until it closes. Once: a restart of the match finds it done. */
+        msx_session_originals = 0;
+        disk_copies = 0;
+        fprintf(stderr, "[msx] the disks' saved sectors pass the session's bound: the match plays the original disks\n");
+        rrhk_notice(rrhk_tr("Your disk saves are too large to share: this match plays the original disks",
+                            "Sauvegardes disquette trop grandes a partager : la partie joue les disquettes d'origine"), 8000);
+    }
+#endif
 }
 
+/* This seat's save image. It changes nothing of the run (hostkit.h session_save): only the copy a match would begin on is kept. */
 static size_t msx_session_save(void *out, size_t capacity)
 {
     if (!sram_size && !RR_MSX_DISKS)
         return 0;                                    /* a game with no save */
-    int disks = 1;
     size_t size = msx_session_image(NULL, 0, 1);
-#if RR_MSX_DISKS
-    if (size > RRHK_SESSION_MAX_SAVE) {
-        /* Too many rewritten sectors to send: this match plays the embedded disks on every seat, the host's included, and the
-         * host's copies stay as they are (nothing is written beside the game until it closes). */
-        disks = 0;
+    const int disks = size <= RRHK_SESSION_MAX_SAVE; /* 0: too many rewritten sectors to send, a match plays the embedded disks */
+    if (!disks)
         size = msx_session_image(NULL, 0, 0);
-        static int told;
-        if (out && !told) {
-            told = 1;
-            size_t total = 0, base = 0;
-            const uint8_t *embedded = rr_resource(106, &total);
-            for (unsigned n = 0; embedded && n < RR_MSX_DISKS; ++n) {
-                memcpy(disk_data[n], embedded + base, disk_sizes[n]);
-                disk_dirty[n] = 0;
-                base += disk_sizes[n];
-            }
-            disk_copies = 0;
-            fprintf(stderr, "[msx] the disks' saved sectors pass the session's bound: the match plays the original disks\n");
-            rrhk_notice(rrhk_tr("Your disk saves are too large to share: this match plays the original disks",
-                                "Sauvegardes disquette trop grandes a partager : la partie joue les disquettes d'origine"), 8000);
-        }
-    }
-#endif
     if (!out)
         return size;
     if (capacity < size)
@@ -338,6 +333,9 @@ static size_t msx_session_save(void *out, size_t capacity)
     if (msx_session_image((uint8_t *)out, capacity, disks) != size)
         return 0;
     msx_session_hold(out, size);                     /* the host plays the match on the bytes it sends */
+#if RR_MSX_DISKS
+    msx_session_originals = !disks;
+#endif
     return size;
 }
 
@@ -346,57 +344,28 @@ static bool msx_session_save_put(const void *in, size_t size)
     if (!msx_session_image_take((const uint8_t *)in, size, 0))
         return false;                                /* another game's image, or a broken one: nothing is changed */
     msx_session_hold(in, size);
+#if RR_MSX_DISKS
+    msx_session_originals = 0;                       /* the host's image, or the one this host's match began on */
+#endif
     msx_session_image_take((const uint8_t *)in, size, 1);
     return true;                                     /* session_begin, which follows, lays it again over the power-on state */
 }
 
-/* The previous file kept as "<file>.bak" before the host's save is written back: a copy staged beside it, then a rename. No
- * file yet: nothing to keep. */
-static bool msx_keep_backup(const wchar_t *path)
-{
-    if (!rr_exists(path))
-        return true;
-    static wchar_t staged[32800], backup[32800];
-    swprintf(backup, sizeof backup / sizeof *backup, L"%ls.bak", path);
-    swprintf(staged, sizeof staged / sizeof *staged, L"%ls.bak.tmp", path);
-    rr_remove(staged);
-    if (!rr_copy_new(path, staged))
-        return false;
-    if (rr_replace(staged, backup))
-        return true;
-    rr_remove(staged);
-    return false;
-}
-
 /* The host, when a match ends cleanly (hostkit.h session_save_commit): nobody wrote a save file during the match, so the host's
- * own files take the match's save now, once: the SRAM file (written atomically by msx_sram.c) when the SRAM changed from what
- * the host sent, and the copy of each disk the game wrote (disks_save, a staged file then a rename), each previous file kept as
- * ".bak". A host whose disks were too large to share played the embedded disks: its copies are not touched. */
+ * own files take the match's save now, once: the SRAM file (msx_sram.c) when the SRAM changed from what the host sent, and the
+ * copy of each disk the game wrote (disk_copies.inc), each previous file kept as ".bak" and a program that has one open waited for
+ * (save_read.h). A host whose disks were too large to share played the embedded disks: its copies are not touched, and the answer is false (the kit then says that the save was not updated). */
 static bool msx_session_save_commit(void)
 {
     bool ok = true;
     if (sram_size) {
         const bool changed = !msx_session_held || msx_session_held_size < 10u + sram_size
                              || memcmp(msx_session_held + 10, sram_bytes, sram_size) != 0;
-        static wchar_t path[32768];
-        if (changed && msx_sram_notice() == 2)
-            ok = false;                                  /* the file was unreadable at the start: saving is off, nothing is written */
-        else if (changed && msx_sram_path(path, sizeof path / sizeof *path))
-            ok = msx_keep_backup(path) && msx_sram_flush(SDL_GetTicks64(), true) && ok;
+        if (changed) ok = msx_sram_commit();             /* false where saving is off since the start (a file held, or one that could not be set aside) */
     }
 #if RR_MSX_DISKS
-    disk_take_written();
-    if (disk_copies) {
-        for (unsigned n = 0; n < RR_MSX_DISKS; ++n) {
-            wchar_t path[1100];
-            if (disk_dirty[n] && disk_copy_path(n, path) && !msx_keep_backup(path)) {
-                ok = false;                              /* no backup: this disk's copy is not rewritten */
-                disk_dirty[n] = 0;
-            }
-        }
-        disks_save();
-        ok = !disk_dirty_any() && ok;
-    }
+    if (disk_copies) ok = disks_commit() && ok;          /* a copy that is another program's since the start is left alone */
+    else if (!sram_size) ok = false;                     /* the match played the original disks: nothing was written, and the host is told so */
     for (unsigned n = 0; n < RR_MSX_DISKS; ++n)
         fprintf(stderr, "[msx] match end: disk %u %016llx\n", n + 1, (unsigned long long)msx_sram_hash(disk_data[n], disk_sizes[n]));
 #endif

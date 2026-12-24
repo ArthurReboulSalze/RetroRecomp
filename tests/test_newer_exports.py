@@ -17,9 +17,11 @@ from retrorecomp.batch import convert_batch, identify, newer_export
 from retrorecomp.compiled_games import Game, Inventory, scan
 from retrorecomp.i18n import tr
 from retrorecomp.library import atomic_json
+from retrorecomp.platforms import target_id
 
 EXT = '.exe' if os.name == 'nt' else ''
-MAGIC = b'MZ' if os.name == 'nt' else b'\x7fELF\x02\x01' + bytes(12) + b'\x3e\x00'
+MACHINE = 183 if target_id().endswith('arm64') else 62         # a game of this computer: AArch64 or x86-64
+MAGIC = b'MZ' if os.name == 'nt' else b'\x7fELF\x02\x01' + bytes(12) + MACHINE.to_bytes(2, 'little')
 UNKNOWN = 'zz9'
 
 
@@ -204,6 +206,7 @@ class Collection(Scratch):
         window = SimpleNamespace(chosen_games=lambda keys: [ours, self.game], games_running=False, line=None, saved={},
                                  game_running=lambda game: False, tr=lambda key, **values: tr(key, 'fr', **values),
                                  compiled_inventory=SimpleNamespace(roots=[str(self.games)]), delete_plans=['stale'])
+        window.output_folders = lambda: holder.output_folders(window)
         with patch('retrorecomp.ui_bridge.conversion_preferences', return_value={}), \
                 patch.object(ui_bridge_games, 'default_roots', return_value=[]):
             with self.assertRaises(ValueError) as said:

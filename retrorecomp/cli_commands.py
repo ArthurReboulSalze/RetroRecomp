@@ -24,7 +24,7 @@ from .cli_support import Ambiguous
 from .throttle import Throttle
 
 PLAY_TIMEOUT_CODE = 124       # the code of `play --timeout` when the game had to be stopped (the one of coreutils' timeout)
-# A headless play (an agent's) never reads or writes the game's last session (docs/HOST_KIT.md D38).
+# A headless play (an agent's) never loads or writes the game's last session: it marks the save beside a waiting one (docs/HOST_KIT.md D38).
 HEADLESS_ENVIRONMENT = {'SDL_VIDEODRIVER': 'offscreen', 'SDL_AUDIODRIVER': 'dummy', 'RETRORECOMP_NO_RESUME': '1'}
 
 
@@ -54,7 +54,7 @@ def machine_name(system: str) -> str:
 
 
 def game_core(game):
-    """The core an export was built with, from its report; None for a machine with one core, an unreadable report, or a core
+    """The core an export was built with, from its report; None for a machine that offers one core, an unreadable report, or a core
     this version no longer declares."""
     from . import machine_cores
     if not machine_cores.cores(game.system) or not game.report:
@@ -63,7 +63,11 @@ def game_core(game):
         report = json.loads(Path(game.report).read_text(encoding='utf-8'))
     except (OSError, ValueError):
         return None
-    return machine_cores.core_of_report(game.system, report) if isinstance(report, dict) else None
+    core = machine_cores.core_of_report(game.system, report) if isinstance(report, dict) else None
+    # nothing to tell while one core is offered here and it made the game (the PlayStation, whose second core is in development)
+    if core == machine_cores.primary(game.system) and len(machine_cores.offered(game.system)) < 2:
+        return None
+    return core
 
 
 def core_memories(system: str, rom) -> list:
@@ -246,6 +250,48 @@ def cmd_play(args, popen=subprocess.Popen) -> int:
     return cli.emit(args, 'play', result,
                     lambda r: f"Game log: {r['log']}" if r['log'] else 'No game log could be made.', code,
                     status='game_exit' if code else 'ok')
+
+
+# ---- bundle ------------------------------------------------------------------------------------------------------------
+
+def cmd_bundle(args, assemble=None) -> int:
+    """Make a bundle (« Coffret », docs/BUNDLES.md) of games of the collection: no game is converted again; a game that cannot go
+    in is left out and said (`refused`: its reason's key and words)."""
+    from . import bundle
+    from .i18n import tr
+    inventory, _ = load_inventory(False)
+    executables, reports, titles = [], [], []
+    for name in args.games:
+        path = Path(name).expanduser()
+        game = None
+        if path.is_file():
+            key = os.path.normcase(os.path.abspath(path))
+            game = next((g for g in inventory.snapshot() if g.key == key), None)
+        else:
+            found = resolve(args, inventory, name)
+            if isinstance(found, int):
+                return found
+            game, path = found, Path(found.executable)
+        executables.append(path)
+        reports.append(game.report if game is not None and game.report else None)
+        titles.append(game.title if game is not None else '')
+    try:
+        made = (assemble or bundle.assemble)(args.name, executables, reports=reports, titles=titles,
+                                             emit=lambda text: None if getattr(args, 'json', False) else print(text))
+    except bundle.BundleRefused as refusal:
+        return cli.fail(args, 'bundle', cli.REFUSED, f'no bundle made: {tr(refusal.reason)}'
+                        + (f' ({refusal.detail})' if refusal.detail and refusal.detail != refusal.reason else ''),
+                        {'reason': refusal.reason})
+    result = {'bundle': str(made.bundle), 'folder': str(made.folder), 'system': made.manifest['system'],
+              'games': made.included, 'warnings': list(made.warnings),
+              'refused': [{'title': t, 'executable': e, 'reason': r, 'words': tr(r)} for t, e, r in made.refused]}
+
+    def text(result):
+        lines = [tr('bundle_made', name=Path(result['bundle']).stem, count=len(result['games']))]
+        lines += ['  ' + tr('bundle_left_out', title=row['title'], reason=row['words']) for row in result['refused']]
+        lines += [f'  {warning}' for warning in result['warnings']]
+        return '\n'.join(lines)
+    return cli.emit(args, 'bundle', result, text)
 
 
 # ---- covers ------------------------------------------------------------------------------------------------------------
@@ -533,6 +579,54 @@ def cmd_sync(args, sync=None) -> int:
         return '\n'.join(lines)
     code = cli.NETWORK_UNAVAILABLE if record['error'] == 'offline' else cli.FAILED if record['error'] else cli.OK
     return cli.emit(args, 'sync', result, text, code)
+
+
+# ---- folder-icons ------------------------------------------------------------------------------------------------------
+
+def place_folder_icons(args, games) -> None:
+    """After `convert` and `batch`: the icons of the folders the games went to, when the option is on and `--no-folder-icons` was not
+    given. Never an error or a change of the exit code (the machine's picture may take a few seconds to fetch, once)."""
+    if getattr(args, 'no_folder_icons', False):
+        return
+    from . import folder_icons
+    try:
+        pairs = [(game['executable'], game['system']) for game in games
+                 if game.get('status') in ('success', 'current') and game.get('executable') and game.get('system')]
+        # once for every distinct folder, not once a game; the player's « online covers » choice and `--no-online-cover` rule the network
+        folder_icons.after_conversions(pairs, online=folder_icons.online() and not getattr(args, 'no_online_cover', False))
+    except Exception:  # noqa: BLE001 - an icon is never worth a conversion
+        pass
+
+
+def cmd_folder_icons(args) -> int:
+    """`folder-icons [on|off]`: without a word, says the option; `on` saves it and marks the games folder and the machine folders
+    now; `off` saves it and takes ours away (folder_icons.py)."""
+    from . import folder_icons
+    from .paths import load_preferences, preferences_set, preferred_games_root, update_preferences
+    preferences = load_preferences()
+    root = Path(os.path.abspath(args.output)) if args.output else preferred_games_root(preferences)[0]
+    report = None
+    try:
+        if args.state in ('on', 'off'):
+            update_preferences(preferences_set({folder_icons.PREFERENCE: args.state == 'on'}))
+            report = (folder_icons.apply(root, online=folder_icons.online(preferences) and not args.no_online_cover) if args.state == 'on'
+                      else folder_icons.remove(root))
+    except OSError as error:
+        return cli.fail(args, 'folder-icons', cli.FAILED, f'the option cannot be saved: {error}')
+    state = 'on' if (args.state == 'on' or (args.state is None and folder_icons.enabled(preferences))) else 'off'
+    result = {'folder_icons': state, 'games_folder': str(root), **(report.summary() if report else {})}
+
+    def text(r):
+        lines = [f"Folder icons: {r['folder_icons']} ({r['games_folder']})."]
+        if report is not None:
+            done = r['marked'] + r['current'] if state == 'on' else r['removed']
+            lines.append(f"{done} folder(s) {'with our icon' if state == 'on' else 'cleaned'}"
+                         + (f", {r['foreign']} left as they were (not ours)" if r['foreign'] else '')
+                         + (f", {r['waiting']} waiting for a picture (offline)" if r['waiting'] else '') + '.')
+            if r['stopped']:
+                lines.append(f"Stopped at {r['stopped'][0]}: {r['stopped'][1]}.")
+        return '\n'.join(lines)
+    return cli.emit(args, 'folder-icons', result, text, cli.FAILED if report and report.stopped else cli.OK)
 
 
 # ---- profile -----------------------------------------------------------------------------------------------------------

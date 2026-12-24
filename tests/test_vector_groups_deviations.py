@@ -46,6 +46,7 @@ class RecordedDeviationsTests(unittest.TestCase):
         self.assertIn('pushed', m68000_state_rules.RULES['LINK A7'][1])
         self.assertIn('popped', m68000_state_rules.RULES['UNLK A7'][1])
         self.assertIn('kept_z', m68000_state_rules.RULES['NEGX'][1])
+        self.assertIn('if (x) g_cpu.SR |= SR_C | SR_X;', m68000_state_rules.RULES['NEGX'][1])
         for name in ('ABCD', 'SBCD', 'NBCD'):
             self.assertIn('bcd_', m68000_state_rules.RULES[name][1])
 

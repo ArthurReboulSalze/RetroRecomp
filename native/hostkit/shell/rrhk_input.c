@@ -11,6 +11,7 @@
 #include <sys/stat.h>
 #endif
 #include "platform_io.h"
+#include "hostkit/hostkit_home.h"   /* a bundle's game keeps its files in the bundle's datas (docs/BUNDLES.md) */
 #include "retro_keyboard.h"
 #include "autofire.h"
 #include "display_settings.h"
@@ -236,13 +237,20 @@ static bool profile_variable(wchar_t *out, size_t cap) {
     return true;
 }
 
+/* Built small rather than fast by clang, as the menu is: none of it is in a frame's work. */
+#ifdef __clang__
+#pragma clang attribute push(__attribute__((minsize)), apply_to = function)
+#endif
 #include "rrhk_profile_switch.inc"      /* the F2 switch and the game's own profile (D36, 3 December 2026) */
+#ifdef __clang__
+#pragma clang attribute pop
+#endif
 
 void rrhk_settings_path(void) {
     legacy_file[0] = 0;
     profile_state = RRHK_PROFILE_NONE;
     base_file[0] = base_read[0] = 0;
-    if (!rr_executable_directory(rrhk.data_dir, 32600)) { rrhk.ini_file[0] = rrhk.read_file[0] = 0; return; }
+    if (!rr_home_directory(rrhk.data_dir, 32600)) { rrhk.ini_file[0] = rrhk.read_file[0] = 0; return; }
     rr_wide_copy(rrhk.ini_file, 32768, rrhk.data_dir);
     if (rrhk.machine->legacy_ini) {
         rr_wide_copy(legacy_file, 32768, rrhk.data_dir);

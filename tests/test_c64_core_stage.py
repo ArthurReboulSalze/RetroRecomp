@@ -67,6 +67,28 @@ class EditTest(unittest.TestCase):
         for edit in (*stage.EDITS, *stage.CUTS):
             self.assertIn(edit[0], names)
 
+    def test_every_edit_says_that_it_is_ours(self):
+        """The licences of the core ask for it. A text that is only taken out leaves the mark in its place (TAKEN_OUT, put there by `adapt`)."""
+        for name, *_, new in (*stage.EDITS, *stage.CUTS):
+            self.assertIn('// Retro-Recomp modification', new or stage.TAKEN_OUT, (name, new[:80]))
+        for name, old, new in stage.EDITS:
+            if not new:                                    # whole lines: the mark, a line of comment, can stand there
+                self.assertTrue(old.endswith('\n'), (name, old))
+                self.assertRegex(old, r'^(#| {4,}\S)', name)
+
+    def test_the_drive_catches_up_wherever_the_two_machines_meet(self):
+        """The drive's cycles are run in groups: each place where the C64 sees or moves the serial bus, or where the host may look at the drive, has its catch-up."""
+        added = {}
+        for name, old, new in stage.EDITS:
+            for text in ('rrDriveSync();', 'rrDriveSync(RRDue::event);', 'rrDriveSync(RRDue::later);'):
+                if text in new:
+                    added.setdefault(text, []).append(old)
+        for place in ('CIA2::updatePA()', 'CIA2::pokePRA(u8 value)', 'CIA2::pokeDDRA(u8 value)', 'isDue<SLOT_DC8>'):
+            self.assertTrue(any(place in old for old in added['rrDriveSync();']), place)
+        self.assertTrue(any('isDue<SLOT_SER>' in old for old in added['rrDriveSync(RRDue::event);']))
+        self.assertTrue(any('sidBridge.endFrame();' in old for old in added['rrDriveSync(RRDue::later);']))
+        self.assertTrue(any('rrDriveSync(RRDue::later);\n}' in new for _, _, new in stage.EDITS))          # the end of rrRunFrame
+
 
 @unittest.skipUnless(CLONE, 'RETRO_RECOMP_C64_CLONE does not name a clone of VirtualC64')
 class PinnedCoreTest(unittest.TestCase):
@@ -82,7 +104,10 @@ class PinnedCoreTest(unittest.TestCase):
     def test_the_original_loop_stays_as_pinned_and_the_inverted_one_is_added(self):
         name = stage.ORIGINAL_LOOP[0]
         files = stage.read_clone(Path(CLONE), stage.listed())
-        staged = stage.adapt(files)[name].decode('utf-8')
+        adapted = stage.adapt(files)
+        staged = adapted[name].decode('utf-8')
+        for changed in {row[0] for row in (*stage.EDITS, *stage.CUTS)}:
+            self.assertIn(b'// Retro-Recomp modification', adapted[changed], changed)
         self.assertEqual(stage.original_loop(files[name].decode('utf-8')), stage.original_loop(staged))
         for text in ('C64::rrRunFrame(u64 target)', 'if (rrHook) rrHook(rrHookData);'):
             self.assertEqual(1, staged.count(text), text)

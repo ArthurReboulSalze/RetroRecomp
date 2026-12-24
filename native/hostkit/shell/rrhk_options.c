@@ -134,6 +134,7 @@ void rrhk_options_reload(const wchar_t *console) {
 }
 void rrhk_options_keyboard(const char *machine, int count) { rr_options_keyboard(machine, count); }
 void rrhk_options_observe(const SDL_Event *event) { rr_options_observe(event); }
+bool rrhk_options_held(void) { return rr_options_any_down(); }
 bool rrhk_options_host_fkey(int key, SDL_Keymod mod, bool menu) { return rr_options_host_fkey(key, mod, menu); }
 bool rrhk_options_event(const SDL_Event *event, int *menu, bool binding_capture) {
     /* a computer with the whole keyboard (Screenshot's rule): no keyboard Quit or Restart but on Ctrl + F1 to F12, every other key is the guest's */
@@ -524,6 +525,11 @@ const RrhkPage *rrhk_machine_page(int index) {
         if (own[i] && (!own[i]->available || own[i]->available()) && index-- == 0) return own[i];
     return NULL;
 }
+/* The menu's pages: built small rather than fast by clang (nothing here is in a frame's work). */
+#ifdef __clang__
+#pragma clang attribute push(__attribute__((minsize)), apply_to = function)
+#endif
+
 /* The F2 tiles number their pages as game_options.h does: each player's keyboard and gamepad, the machine's own pages, the options. */
 int rrhk_hub_pages_count(void) { return rr_pages_count(settings_pages()); }
 int rrhk_hub_pages_goto(int page, int *control) { return rr_pages_goto(settings_pages(), page, control); }
@@ -1075,3 +1081,7 @@ const char *rrhk_display_name(int mode) { return rr_option_mode_name(mode); }
 void rrhk_menu_page_header(const RrhkMenuCtx *ctx, const char *title) {
     rr_menu_page_header(ctx->renderer, ctx->ox, ctx->oy, ctx->unit, title, rrhk_pages_index(), rrhk_pages_count());
 }
+
+#ifdef __clang__
+#pragma clang attribute pop
+#endif

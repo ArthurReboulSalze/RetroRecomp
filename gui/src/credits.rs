@@ -83,6 +83,11 @@ pub const REPOSITORIES: &[(&str, &[Project])] = &[
         ("libretro/geolith-libretro", "https://github.com/libretro/geolith-libretro", "credits_cps1_cpu"),
         ("mstan/m68k-recomp-core", "https://github.com/mstan/m68k-recomp-core", "credits_68000"),
     ]),
+    ("Mitchell", &[
+        ("mamedev/mame", "https://github.com/mamedev/mame", "credits_mitchell_board"),
+        ("aaronsgiles/ymfm", "https://github.com/aaronsgiles/ymfm", "credits_opll_sound"),
+        ("libretro/geolith-libretro", "https://github.com/libretro/geolith-libretro", "credits_z80"),
+    ]),
     ("Sega System 16 · System 18", &[
         ("mamedev/mame", "https://github.com/mamedev/mame", "credits_sega_board"),
         ("aaronsgiles/ymfm", "https://github.com/aaronsgiles/ymfm", "credits_fm_sound"),
@@ -156,8 +161,9 @@ pub const REPOSITORIES: &[(&str, &[Project])] = &[
 pub const NOTES: &[(&str, &str)] = &[("Sharp X68000", "credits_x68_status"), ("Adventure (ScummVM)", "credits_emulated")];
 /// People outside the project whose work is in it, oldest first: the name, the address of the contribution, the key of the
 /// line that says what it brought. Shown after « Made by Retro-Recomp » (Arthur, 4 December 2026); a new contributor is one
-/// row here and one line in the eight languages (retrorecomp/i18n.py).
-pub const CONTRIBUTORS: &[Project] = &[("popcar2", "https://github.com/popcar2", "credits_contributor_popcar2")];
+/// row here and one line in the eight languages (retrorecomp/interface_strings/strings_help.py).
+pub const CONTRIBUTORS: &[Project] = &[("popcar2", "https://github.com/popcar2", "credits_contributor_popcar2"),
+                                       ("sanviler", "https://github.com/sanviler", "credits_contributor_sanviler")];
 /// The credits' own links besides the projects and the contributors: the music's composer, the author and the site (shown
 /// without its scheme: the wordmark at the very end opens it too).
 pub const CHIPLOOM_URL: &str = "https://github.com/ArthurReboulSalze/ChipLoom";
@@ -898,15 +904,15 @@ mod tests {
 
     #[test]
     fn every_credit_has_an_address_and_a_line_in_the_converters_strings() {
-        let strings = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../retrorecomp/i18n.py")).unwrap();
+        let strings = crate::i18n::converter_strings();
         let projects = REPOSITORIES.iter().flat_map(|(_, projects)| projects.iter()).chain(CONTRIBUTORS);
         for &(name, address, key) in projects {
             assert!(address.starts_with("https://"), "{name}: {address}");
-            assert!(strings.contains(&format!("'{key}':")), "{key} is not in retrorecomp/i18n.py");
+            assert!(strings.contains(&format!("'{key}':")), "{key} is not in retrorecomp/interface_strings");
         }
         for (machine, key) in NOTES {
             assert!(REPOSITORIES.iter().any(|(name, _)| name == machine), "{machine}: a note under no machine");
-            assert!(strings.contains(&format!("'{key}':")), "{key} is not in retrorecomp/i18n.py");
+            assert!(strings.contains(&format!("'{key}':")), "{key} is not in retrorecomp/interface_strings");
         }
     }
 }

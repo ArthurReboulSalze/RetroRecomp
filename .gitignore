@@ -73,8 +73,13 @@ docs/*
 !docs/COMPILATION_LIBRARY.md
 !docs/RUNTIME_FEEDBACK.md
 !docs/COMPILED_GAMES.md
+!docs/BUNDLES.md
 !docs/UPGRADES.md
 !docs/UPGRADES_HISTORY.md
+!docs/upgrades/
+docs/upgrades/*
+!docs/upgrades/README.md
+!docs/upgrades/[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]-*.md
 !docs/UPGRADES_HISTORY_OLDER.md
 !docs/UPSTREAMS.md
 !docs/BUILDING.md
@@ -103,6 +108,7 @@ docs/*
 !docs/CPS2.md
 !docs/KONAMI.md
 !docs/KONAMI_GX400.md
+!docs/MITCHELL.md
 !docs/MEGACD.md
 !docs/SCUMMVM.md
 !docs/SNES.md

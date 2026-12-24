@@ -15,10 +15,14 @@
 #include <wchar.h>
 #include "platform_io.h"
 #include "console16_state.h"
+#include "display_settings.h"
 #include "retro_menu.h"
 #include "psx_game.h"
 #include "psx_session.h"
 #include "hostkit/hostkit.h"
+#include "hostkit/hostkit_internal.h"      /* rrhk_pad_mask, rrhk_pad_hide: the pad's held buttons, read only (disc_combo) */
+#include "psx_controls.h"
+#include "hostkit/words/psx.inc"   /* its own game-menu words (rr_words_add) */
 #include "runtime_i18n.h"
 
 int rr_psx_host_frame(const uint16_t pads[2], const int16_t axes[2][4]);
@@ -36,38 +40,18 @@ int rr_psx_host_card_commit(void);
 void rr_psx_host_effects(int allowed);
 uint64_t rr_psx_host_digest(void);
 RrPsxSession *rr_psx_host_session(void);
+void rr_psx_host_auto_disc(int on);
+unsigned rr_psx_host_auto_changes(void);
+static void auto_disc_notice(void);       /* a change the session made by itself, told (below) */
+static void disc_combo(void);             /* Change disc on the pad, held (below) */
 void rr_psx_host_gun(int port, int x, int y, unsigned buttons);   /* 0 to RR_PSX_GUN_SPAN - 1 across the shown picture */
 int rr_psx_host_gun_plugged(void);
 void rr_psx_host_plug_gun(int gun);
 void rr_psx_host_keep_gun(int gun);
 
-/* The bits are the session's (libretro's order of the pad). The Analog button and Change disc are host-side actions (bit 0):
- * the Analog button is a button of the DualShock that libretro has no bit for, given to the session apart; Change disc is
- * the kit's. `ps_bit` is the bit the console itself reads for the action (Sony's order: Select 0 ... Square 15; the Analog
- * button 16), what the input check of the game compares. */
-#define PADS(button) {button, button, button, button}
-#define NO_PAD ((SDL_GameControllerButton)SDL_CONTROLLER_BUTTON_INVALID)
-enum { CROSS, CIRCLE, SQUARE, TRIANGLE, L1, R1, L2, R2, L3, R3, START, SELECT, UP, DOWN, LEFT, RIGHT, ANALOG, DISC, ACTIONS };
-static const RrhkAction actions[ACTIONS] = {
-    {"Cross", L"Cross", RR_PSX_PAD_B, RRHK_FACE, SDLK_x, {SDL_SCANCODE_X, SDL_SCANCODE_KP_2}, PADS(SDL_CONTROLLER_BUTTON_A)},
-    {"Circle", L"Circle", RR_PSX_PAD_A, RRHK_FACE, SDLK_c, {SDL_SCANCODE_C, SDL_SCANCODE_KP_6}, PADS(SDL_CONTROLLER_BUTTON_B)},
-    {"Square", L"Square", RR_PSX_PAD_Y, RRHK_FACE, SDLK_w, {SDL_SCANCODE_W, SDL_SCANCODE_KP_4}, PADS(SDL_CONTROLLER_BUTTON_X)},
-    {"Triangle", L"Triangle", RR_PSX_PAD_X, RRHK_FACE, SDLK_a, {SDL_SCANCODE_A, SDL_SCANCODE_KP_8}, PADS(SDL_CONTROLLER_BUTTON_Y)},
-    {"L1", L"L1", RR_PSX_PAD_L, RRHK_SYSTEM, SDLK_s, {SDL_SCANCODE_S, SDL_SCANCODE_KP_7}, PADS(SDL_CONTROLLER_BUTTON_LEFTSHOULDER)},
-    {"R1", L"R1", RR_PSX_PAD_R, RRHK_SYSTEM, SDLK_d, {SDL_SCANCODE_D, SDL_SCANCODE_KP_9}, PADS(SDL_CONTROLLER_BUTTON_RIGHTSHOULDER)},
-    {"L2", L"L2", RR_PSX_PAD_L2, RRHK_SYSTEM, SDLK_q, {SDL_SCANCODE_Q, SDL_SCANCODE_KP_MULTIPLY}, PADS(RRHK_PAD_LEFT_TRIGGER)},
-    {"R2", L"R2", RR_PSX_PAD_R2, RRHK_SYSTEM, SDLK_e, {SDL_SCANCODE_E, SDL_SCANCODE_KP_MINUS}, PADS(RRHK_PAD_RIGHT_TRIGGER)},
-    {"L3", L"L3", RR_PSX_PAD_L3, RRHK_SYSTEM, SDLK_z, {SDL_SCANCODE_Z, SDL_SCANCODE_UNKNOWN}, PADS(SDL_CONTROLLER_BUTTON_LEFTSTICK)},
-    {"R3", L"R3", RR_PSX_PAD_R3, RRHK_SYSTEM, SDLK_v, {SDL_SCANCODE_V, SDL_SCANCODE_UNKNOWN}, PADS(SDL_CONTROLLER_BUTTON_RIGHTSTICK)},
-    {"Start", L"Start", RR_PSX_PAD_START, RRHK_SYSTEM, 0, {SDL_SCANCODE_RETURN, SDL_SCANCODE_KP_ENTER}, PADS(SDL_CONTROLLER_BUTTON_START)},
-    {"Select", L"Select", RR_PSX_PAD_SELECT, RRHK_SYSTEM, 0, {SDL_SCANCODE_LSHIFT, SDL_SCANCODE_KP_0}, PADS(SDL_CONTROLLER_BUTTON_BACK)},
-    {"Up", L"Up", RR_PSX_PAD_UP, RRHK_DIR, 0, {SDL_SCANCODE_UP, SDL_SCANCODE_KP_5}, PADS(SDL_CONTROLLER_BUTTON_DPAD_UP)},
-    {"Down", L"Down", RR_PSX_PAD_DOWN, RRHK_DIR, 0, {SDL_SCANCODE_DOWN, SDL_SCANCODE_KP_1}, PADS(SDL_CONTROLLER_BUTTON_DPAD_DOWN)},
-    {"Left", L"Left", RR_PSX_PAD_LEFT, RRHK_DIR, 0, {SDL_SCANCODE_LEFT, SDL_SCANCODE_KP_3}, PADS(SDL_CONTROLLER_BUTTON_DPAD_LEFT)},
-    {"Right", L"Right", RR_PSX_PAD_RIGHT, RRHK_DIR, 0, {SDL_SCANCODE_RIGHT, SDL_SCANCODE_KP_PERIOD}, PADS(SDL_CONTROLLER_BUTTON_DPAD_RIGHT)},
-    /* Not on the Guide button: it opens F2. */
-    {"Analog", L"Analog", 0, RRHK_SYSTEM, SDLK_f, {SDL_SCANCODE_F, SDL_SCANCODE_UNKNOWN}, PADS(SDL_CONTROLLER_BUTTON_MISC1)},
-    {"Change disc", L"ChangeDisc", 0, RRHK_SYSTEM, SDLK_n, {SDL_SCANCODE_N, SDL_SCANCODE_UNKNOWN}, PADS(NO_PAD)}};
+/* The controls are both cores' (psx_controls.h); the bits are the session's (libretro's order of the pad). `ps_bits` is the bit the
+ * console itself reads for the action (Sony's order: Select 0 ... Square 15; the Analog button 16), what the input check of the game
+ * compares. */
 /* The console's bit of each action (-1: none, Change disc). */
 static const int ps_bits[ACTIONS] = {14, 13, 15, 12, 10, 11, 8, 9, 1, 2, 3, 0, 4, 6, 7, 5, 16, -1};
 
@@ -308,19 +292,6 @@ static void rumble(void) {
         rumbling[p][1] = weak;
     }
 }
-/* A DualShock in digital mode does not read its sticks, as on the console, and a game the core knows as digital-only has a
- * standard pad (mode -1: Crash Bandicoot's first port); a gamepad's left stick then drives the d-pad
- * (the kit's threshold, D1), so that a game played with the stick moves either way. In analog mode the sticks go as they are. */
-enum { STICK_THRESHOLD = 16000 };
-static uint16_t stick_directions(int player, uint16_t pad, const int16_t axes[4]) {
-    if (rr_psx_pad_analog_mode(rr_psx_host_session(), player) == 1) return pad;
-    if (axes[0] < -STICK_THRESHOLD) pad |= RR_PSX_PAD_LEFT; else if (axes[0] > STICK_THRESHOLD) pad |= RR_PSX_PAD_RIGHT;
-    if (axes[1] < -STICK_THRESHOLD) pad |= RR_PSX_PAD_UP; else if (axes[1] > STICK_THRESHOLD) pad |= RR_PSX_PAD_DOWN;
-    if ((pad & (RR_PSX_PAD_LEFT | RR_PSX_PAD_RIGHT)) == (RR_PSX_PAD_LEFT | RR_PSX_PAD_RIGHT)) pad &= ~(RR_PSX_PAD_LEFT | RR_PSX_PAD_RIGHT);
-    if ((pad & (RR_PSX_PAD_UP | RR_PSX_PAD_DOWN)) == (RR_PSX_PAD_UP | RR_PSX_PAD_DOWN)) pad &= ~(RR_PSX_PAD_UP | RR_PSX_PAD_DOWN);
-    return pad;
-}
-
 /* A wheel (the kit's, HOST_KIT D40): in digital mode the stick is the d-pad, so the kit gives its X all or nothing. */
 static bool digital_pad(int player) { return rr_psx_pad_analog_mode(rr_psx_host_session(), player) != 1; }
 
@@ -403,9 +374,12 @@ static bool run_frame(uint16_t p1, uint16_t p2) {
     const uint64_t frame = rr_psx_frame_index();
     for (int p = 0; p < 2; ++p) {
         rrhk_pad_axes(p, frame, axes[p]);   /* in a multiplayer game, the session's sticks (the same on every seat) */
-        pads[p] = stick_directions(p, pads[p], axes[p]);
+        /* a game the core knows as digital-only has a standard pad (mode -1: Crash Bandicoot's first port): its stick is the d-pad too */
+        if (digital_pad(p)) pads[p] = stick_directions(pads[p], axes[p]);
     }
+    disc_combo();
     const bool ran = rr_psx_host_frame(pads, axes) != 0;
+    auto_disc_notice();
     /* A memory card file the game could not use never stops it: it is set aside, the player is told once. */
     static bool card_told;
     if (!card_told) {
@@ -460,12 +434,80 @@ static const char *gun_row_value(void) {
 }
 /* With the pad plugged the kit shows no gun at all: no reticle, no aim taken from the pad, no gun page (RrhkMachine.pointer_active). */
 static bool gun_plugged(void) { return rr_psx_host_gun_plugged() != 0; }
+/* The automatic disc change (psx_session.c), a row of the options in a game of several discs, On unless the player turned it off
+ * (kept per game, [PlayStation.Machine] auto_disc). Never in a match: the disc is everyone's, changed by the host's « Change disc ». */
+#define AUTO_DISC_ROW (SDL_NUM_SCANCODES + 3)
+static int auto_disc_on = 1;
+static unsigned auto_disc_told;
+static bool several_discs(void) { return rr_psx_disc_count(rr_psx_host_session()) > 1; }
+static const char *auto_disc_label(void) { return rr_tr("Automatic disc change: %s"); }
+static const char *on_off(int on) { return rr_tr(on ? "On" : "Off"); }
+static void auto_disc_notice(void) {
+    const unsigned changes = rr_psx_host_auto_changes();
+    if (changes == auto_disc_told) return;
+    auto_disc_told = changes;
+    RrPsxSession *s = rr_psx_host_session();
+    char plate[96];
+    snprintf(plate, sizeof plate, rr_tr("Disc %d/%d (automatic)"), rr_psx_disc_next(s) + 1, rr_psx_disc_count(s));
+    rrhk_notice(plate, 2500);
+}
+/* « Change disc » on the pad (1.15.7, the lead's choice of 21 December 2026): Select + R1 held half a second on a player's pad, in a game of
+ * several discs, out of the menus and never in a match (the host's Change disc is everyone's). The keyboard keeps N, a press (no hold on a
+ * key). Watched by the PlayStation's adapter itself: the kit's host actions fire at the press, and a hold there would move every machine's
+ * host stamp. Once it acted, the two buttons are kept from the game until let go. */
+#define DISC_COMBO ((1u << SDL_CONTROLLER_BUTTON_BACK) | (1u << SDL_CONTROLLER_BUTTON_RIGHTSHOULDER))
+enum { DISC_COMBO_MS = 500 };
+static void disc_combo(void) {
+    static Uint64 since[2];
+    static bool acted[2];
+    for (int p = 0; p < 2; ++p) {
+        unsigned held = 0;
+        if (in_match || rrhk_ui()->menu || !several_discs() || !rrhk_pad_mask(p, &held) || (held & DISC_COMBO) != DISC_COMBO) {
+            since[p] = 0;
+            acted[p] = false;
+            continue;
+        }
+        if (!since[p]) since[p] = SDL_GetTicks64();
+        if (acted[p] || SDL_GetTicks64() - since[p] < DISC_COMBO_MS) continue;
+        acted[p] = true;
+        rrhk_pad_hide(p, DISC_COMBO);
+        RrPsxSession *s = rr_psx_host_session();
+        const int count = rr_psx_disc_count(s), next = (rr_psx_disc_next(s) + 1) % count;
+        if (rr_psx_disc_select(s, next)) {
+            char plate[48];
+            snprintf(plate, sizeof plate, rr_tr("Disc %d/%d"), next + 1, count);
+            rrhk_notice(plate, 1800);
+        }
+    }
+}
+
+/* The F1 page: Change disc on the pad, which the bindings page does not show (a combination of the PlayStation's own). */
+static void help_rows(RrhkHelp *help) {
+    if (several_discs()) rrhk_help_input(help, RRHK_HELP_PAD, "Select + R1 held", "Change disc");
+}
+
+static void settings_loaded(RrhkUi *ui) {
+    auto_disc_on = rr_ini_int(L"PlayStation.Machine", L"auto_disc", 1, ui->ini_file) != 0;
+    rr_psx_host_auto_disc(auto_disc_on);
+}
+
 static void option_rows(int slot, RrhkOptionRows *rows) {
     if (slot == 1 && RR_PSX_GUN_CHOICE != 0) rrhk_option_row_run(rows, GUN_ROW, RR_ICON_ROW_GAMEPAD, gun_row_label(), gun_row_value());
+    if (slot == 1 && several_discs()) rrhk_option_row_run(rows, AUTO_DISC_ROW, RR_ICON_ROW_DISK, auto_disc_label(), on_off(auto_disc_on));
 }
 static bool key_event(RrhkUi *ui, SDL_Scancode key, bool *running) {
     char plate[96];
-    (void)ui; (void)running;
+    (void)running;
+    if ((int)key == AUTO_DISC_ROW && several_discs()) {
+        if (in_match) { rrhk_notice(rr_tr("Set by the host in multiplayer"), 4000); return true; }
+        auto_disc_on = !auto_disc_on;
+        rr_psx_host_auto_disc(auto_disc_on);
+        snprintf(plate, sizeof plate, auto_disc_label(), on_off(auto_disc_on));
+        rrhk_notice(plate, 2500);
+        if (!rrhk_write_ready() || !rr_display_save(ui->ini_file, ui->data_dir, L"PlayStation.Machine", L"auto_disc", auto_disc_on))
+            snprintf(ui->status, sizeof ui->status, "%s", rr_tr("Config unavailable"));
+        return true;
+    }
     if ((int)key != GUN_ROW || !RR_PSX_GUN_CHOICE) return false;
     if (in_match && !match_host()) { rrhk_notice(rr_tr("Set by the host in multiplayer"), 4000); return true; }
     const int gun = !gun_chosen();
@@ -604,6 +646,8 @@ const RrhkMachine *rrhk_adapter(void) {
             .page = GUN_KIND ? &rrhk_pointer_page : NULL, .wheel = RRHK_WHEEL_PLUGGED,
             .pointer_optional = !RR_PSX_GUN1 && RR_PSX_GUN2,
             .pointer_active = RR_PSX_GUN_CHOICE ? gun_plugged : NULL, .option_rows = option_rows, .key_event = key_event,
+            .settings_loaded = settings_loaded, .help_rows = help_rows,
+            .words = RR_WORDS_PSX_ROWS, .word_count = RR_WORDS_PSX_COUNT,
             .pointer_input = pointer_input, .pointer_players = RR_PSX_GUN1 && RR_PSX_GUN2 ? 2 : 1, .pointer_keeps_player2 = !RR_PSX_GUN2,
             .combo_actions = 1u << ANALOG, .host_media = 1 + DISC, .media_count = media_count, .media_current = media_current, .media_select = media_select,
             .digest = digest, .side_effects = side_effects, .session_begin = session_begin, .session_option = session_option,

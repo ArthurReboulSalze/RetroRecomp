@@ -1,14 +1,14 @@
-# UPX 5.3.0
+# UPX 5.3.1
 
-Official release: https://github.com/upx/upx/releases/tag/v5.3.0
+Official release: https://github.com/upx/upx/releases/tag/v5.3.1
 The UPX executable is GPL licensed. Its special exception permits packing other executables under their own license, subject to the conditions below.
 
-The corresponding unmodified source archive is in the public repository at
-https://github.com/ArthurReboulSalze/RetroRecomp/blob/3846c13bf21575ecb9dbaecead2943f72403e5c9/licenses/upx-5.3.0-src.tar.xz
+The corresponding unmodified source archive is `licenses/upx-5.3.1-src.tar.xz` in the public repository, the file published at
+https://github.com/upx/upx/releases/download/v5.3.1/upx-5.3.1-src.tar.xz
 and linked from Credits (SHA-256:
-`6229b5564dd91dd423a5280a7c15b70fc05449d2605bb853ce076743057fcf55`).
+`ece4a0cbbe9b6584de2e39d0d887b3ecdfd1648d5ad8e20266485a76de09c28a`).
 The bundled Windows executable SHA-256 is
-`ff30a651c9e41a2bbb363825fac9e7e23d92871c1ac82813a264e3b8d1cd302b`.
+`ec61b675940c2dae13d1fbff06dfce064f189ec046eb80a2319812f0a13956cb`.
 
 ## UPX LICENSE
 

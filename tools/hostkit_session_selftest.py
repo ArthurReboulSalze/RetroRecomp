@@ -6,7 +6,8 @@ The kit's shell is compiled as an export compiles it, around the fake machine of
 the four ports' words of every frame), and driven through two anonymous pipes by a scripted worker written here, which folds the
 same words in Python and compares digests. Scenarios: alone (no session: the game plays as before, F8 still saves); delay
 (four ports, players 3 and 4 included); rollback (snapshots, loads, silent frames, then the live frame); a guest (no side
-effects); pause for everyone; an option the machine cannot honour; the pipe lost; the restart (alone at once as before; in a
+effects); pause for everyone; an option the machine cannot honour; the pipe lost; the converter
+gone, so that nobody reads either (SIGPIPE on Linux); the restart (alone at once as before; in a
 session the host's Shift+F1 is a request in its LOCAL and the machine restarts only on the worker's RUN, live or silent; a
 guest's is refused); the match's state (the host's F8 / F9: requests in its LOCALs, saved and loaded only on the worker's
 RUN, again after a correction; a guest's refused; a load with nothing saved ends the session). Runs under SDL's
@@ -163,7 +164,8 @@ class Game:
                  restart_at: int = 0, chat_at: int = 0, load_at: int = 0, driven: bool = False, sticks: bool = False,
                  save: int | None = None, option_at: int = 0, keys: bool = False, pass_at: int = 0, pass_tile: bool = False,
                  link: bool = False, look: int = 0, guns: int = 0, gun_menu: bool = False, gun_pad: bool = False, pad_held: bool = False, pad_keys: Path | None = None, own_option: bool = False,
-                 image: bool = False, precision: int | None = None, precision_at: int = 0, hub_at: int = 0, hub_shot: Path | None = None):
+                 image: bool = False, precision: int | None = None, precision_at: int = 0, hub_at: int = 0, hub_shot: Path | None = None,
+                 late_path: bool = False, save_notice: int = 0):
         # A session is never a hidden-window test run (the kit ignores the pipes there): session runs set no frame count and
         # end by STOP or a closed pipe; SDL's dummy drivers keep every window and sound device away.
         # The PC's own pads stay out of every scenario (the sticks one reads « centred: no pad here »): a pad switched on
@@ -200,6 +202,9 @@ class Game:
         if gun_pad:
             env['SESSION_FAKE_GUN_PAD'] = '1'
         env.pop('SESSION_FAKE_SAVE', None)
+        env.pop('SESSION_FAKE_SAVE_NOTICE', None)
+        if save_notice:
+            env['SESSION_FAKE_SAVE_NOTICE'] = str(save_notice)
         env.pop('SESSION_FAKE_OPTION_AT', None)
         env.pop('SESSION_FAKE_KEYS', None)
         env.pop('SESSION_FAKE_PASS_AT', None)
@@ -231,6 +236,9 @@ class Game:
         if precision_at:
             env['SESSION_FAKE_PRECISION_AT'] = str(precision_at)
         env.pop('SESSION_FAKE_IMAGE', None)
+        env.pop('SESSION_FAKE_LATE_PATH', None)
+        if late_path:
+            env['SESSION_FAKE_LATE_PATH'] = '1'
         for name in ('SESSION_FAKE_HUB_AT', 'SESSION_FAKE_HUB_PAGES', 'SESSION_FAKE_HUB_SHOT'):
             env.pop(name, None)
         if hub_at:                                      # F2's tiles at their fullest (D67), a machine with two pages of its own
@@ -253,6 +261,7 @@ class Game:
         self.messages: queue.Queue = queue.Queue()
         self.pending: list = []
         self.write = None
+        self.leave_at: int | None = None        # the reader closes its end once the game reported this frame (`leave`)
         kwargs = dict(cwd=out, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         if session:
             game_in, self.write = os.pipe()
@@ -272,7 +281,8 @@ class Game:
             self.process = subprocess.Popen([str(executable)], **kwargs)
             os.close(game_in)
             os.close(game_out)
-            threading.Thread(target=self._reader, daemon=True).start()
+            self.reader = threading.Thread(target=self._reader, daemon=True)
+            self.reader.start()
         else:
             if os.name == 'nt':
                 kwargs.update(creationflags=subprocess.CREATE_NO_WINDOW)
@@ -293,11 +303,24 @@ class Game:
                 kind, size = struct.unpack_from('<HH', buffer)
                 if len(buffer) < 4 + size:
                     break
-                self.messages.put((kind, buffer[4:4 + size]))
+                message = buffer[4:4 + size]
+                self.messages.put((kind, message))
                 buffer = buffer[4 + size:]
+                if self.leave_at is not None and kind == CONSTANTS['RRHK_MSG_LOCAL'] and struct.unpack_from('<I', message)[0] == self.leave_at:
+                    os.close(self.read)                 # the game's next write meets a pipe nobody reads
+                    return
 
     def send(self, kind: str, payload: bytes = b''):
         os.write(self.write, struct.pack('<HH', CONSTANTS[kind], len(payload)) + payload)
+
+    def leave(self, last: bytes):
+        """The converter goes away between two frames, both its ends closed at once (killed, crashed): `last` is the RUN it had
+        sent, so the game's next word is a write to a pipe nobody reads (SIGPIPE on Linux)."""
+        self.reader.join(WAIT_SECONDS)
+        assert not self.reader.is_alive(), 'the reader still waits: the game never reported the frame'
+        self.send('RRHK_MSG_RUN', last)
+        os.close(self.write)
+        self.write = None
 
     def receive(self, timeout: float = WAIT_SECONDS):
         """The next message as (name, payload), or None when the game closed its pipe."""
@@ -534,6 +557,40 @@ def scenarios(executable: Path, out: Path) -> list[str]:
     # bound): about that long on a quiet PC, more under load (a starved frame, a slow exit), never less.
     assert ENDING_MS / 1000 <= seconds, seconds
     passed.append(f'pipe lost: message shown, closed by itself in {seconds:.1f} s')
+
+    # 7b. The converter gone altogether, nobody left to read either: the same end. On Linux the first write then raises SIGPIPE,
+    # which killed the game (exit -13: no message, no close, so no save and no report); Python starts a child with the signal's
+    # default action, as the converter's own start does.
+    game = Game(executable, out)
+    game.leave_at = 20
+    setup(game)
+    history = []
+    for frame in range(20):
+        live_frame(game, frame, (0, *remote(frame)), history)
+    started = time.perf_counter()
+    game.leave(run_payload(20, (0, *remote(20))))
+    code, result, text = game.finish()
+    assert code == 0 and int(result['frames']) == 21, (code, result, text)
+    assert 'pipe is closed' in text, text
+    seconds = time.perf_counter() - started
+    assert ENDING_MS / 1000 <= seconds, seconds
+    passed.append(f'converter gone: message shown, closed by itself in {seconds:.1f} s')
+
+    # 7c. A match removes a waiting last session (HOST_KIT D38: the host's save is written at the end), on a machine that names its
+    # state file at open and on one that names it once its game runs (the Game Boy).
+    for late_path in (False, True):
+        waiting = out / 'session-fake.state.last'
+        waiting.write_bytes(b'a last session')
+        game = Game(executable, out, late_path=late_path)
+        setup(game)
+        history = []
+        for frame in range(8):
+            live_frame(game, frame, (0, *remote(frame)), history)
+        stop(game)
+        code, result, text = game.finish()
+        assert code == 0 and int(result['frames']) == 8, (code, result, text)
+        assert 'last session removed: a network match' in text and not waiting.exists(), text
+    passed.append('a match removes a waiting last session, its file named at open or late')
 
     # 8b. A menu opened by the player asks everyone to pause; closing it while paused is reported, and the game resumes. The menu is the
     # F1 page (D66), drawn during the pause: it names what this player may press, the host or a guest.
@@ -817,6 +874,25 @@ def save_scenarios(executable: Path, out: Path) -> list[str]:
     assert '[fake] commit' not in text, text[-600:]
     passed.append('save, end: the host writes its save back once at a clean end (no frame wrote during the match), nothing after '
                   'a desync or before frame 0, a guest never')
+
+    # 25. This PC's own save is held by another program. Frames run before SETUP says who sits here: a guest, who plays on the host's save,
+    # reads nothing about its own at any time; the host reads it once the match began.
+    for guest in (True, False):
+        game = Game(executable, out, save=1, save_notice=3)
+        hello, _own = opened(game)
+        time.sleep(0.5)                      # as many frames before SETUP as a slow lobby gives
+        if guest:
+            host = battery(1)
+            game.send('RRHK_MSG_SAVE_IN', struct.pack('<II', len(host), 0) + host)
+        game.pending.insert(0, ('RRHK_MSG_HELLO', hello))
+        setup(game, seat=int(guest), guest=guest)
+        history = []
+        for frame in range(20):
+            live_frame(game, frame, (*remote(frame)[:1], 0, 0, 0), history)
+        stop(game)
+        code, result, text = game.finish()
+        assert code == 0 and result['save_said'] == ('0' if guest else '1'), (guest, code, result, text)
+    passed.append('save held elsewhere: a guest reads nothing about its own, not even before SETUP; the host reads it')
     return passed
 
 

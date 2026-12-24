@@ -17,7 +17,7 @@
  * Every step of the history undoes itself: a save's step swaps the slot's files with the former ones; a load's step saves the
  * game as it is now and loads the game kept before it. Undo applies the last step and moves it to the redo list, Redo the other
  * way. The history is this run's: its files go when the game ends, and any an earlier run left are removed at the first step.
- * Offered out of a session, on a machine whose state requests are served at once (not state_deferred). Original RetroRecomp
+ * Offered out of a session, on a machine that keeps quick states (not no_states). Original RetroRecomp
  * code: MIT. */
 #include <time.h>
 
@@ -61,7 +61,7 @@ static bool saves_step_name(wchar_t *out, int id, const wchar_t *ending) { retur
 
 bool rrhk_saves_offered(void) {
     const RrhkMachine *m = run.machine;
-    return m && m->state_file && m->state_ready && !m->state_deferred && !rrhk_session_on && run.state_path[0] &&
+    return m && m->state_file && m->state_ready && !m->no_states && !rrhk_session_on && run.state_path[0] &&
            wcslen(run.state_path) < SAVES_PATH - 40;
 }
 

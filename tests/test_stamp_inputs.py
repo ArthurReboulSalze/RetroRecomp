@@ -1,4 +1,5 @@
 """Stamps hash explicit lists and normalised text, never what happens to be on disk (docs/STANDARDS.md rule 5)."""
+import importlib
 import json
 import subprocess
 import sys
@@ -9,7 +10,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from retrorecomp import compilation_inputs as inputs
-from retrorecomp import stamp_inputs
+from retrorecomp import machine_inputs, stamp_inputs
 from retrorecomp.paths import ASSETS
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -59,6 +60,32 @@ class WorkTree:
 
 
 class ManifestTests(unittest.TestCase):
+    def test_each_machine_lists_what_it_owns_alone_in_its_own_file(self):
+        from retrorecomp.systems import system_ids
+        self.assertEqual(sorted(machine_inputs.MACHINES), sorted(system_ids()),
+                         'a registered machine has its retrorecomp/machine_inputs/inputs_<machine>.py')
+        folder = Path(machine_inputs.__file__).parent
+        self.assertEqual({path.stem for path in folder.glob('*.py')}, {'__init__', *machine_inputs.MODULES})
+        self.assertLessEqual({'machine_inputs', *machine_inputs.MODULES}, stamp_inputs.INTERFACE_MODULES)
+
+    def test_a_machine_file_that_names_another_owner_is_refused(self):
+        module = importlib.import_module('retrorecomp.machine_inputs.inputs_md')
+        for owners in (('md', 's32x'), ('nes',), ('konami/base',), ()):
+            with self.subTest(owners), patch.object(module, 'INPUTS', {owners: ('native/planar_rows.h',)}), self.assertRaises(ValueError):
+                machine_inputs.entries()
+
+    def test_the_manifest_itself_refuses_what_would_lose_a_file(self):
+        # At import, not in a test only: a group of one machine left in the shared table (an old branch merged with no conflict) would
+        # win over the machine's own, or lose to it, and a machine without its file would have fewer inputs, both without a word.
+        shared = stamp_inputs.SHARED_INPUTS
+        self.assertEqual(stamp_inputs._resolve(machine_inputs.manifest(shared)), stamp_inputs.INPUTS)
+        for owners in (('nes',), ('md',), ('konami/base',), ('konami/base', 'konami/xmen')):
+            with self.subTest(owners), self.assertRaisesRegex(ValueError, 'machine_inputs/inputs_' + owners[0].partition('/')[0]):
+                machine_inputs.manifest({**shared, owners: ('native/planar_rows.h',)})
+        with patch.object(machine_inputs, 'MACHINES', (*machine_inputs.MACHINES, 'newmachine')), \
+                patch.object(machine_inputs, 'MODULES', (*machine_inputs.MODULES, 'inputs_newmachine')), self.assertRaises(ImportError):
+            machine_inputs.manifest(shared)
+
     def test_every_tracked_input_is_listed_or_declared_out(self):
         tracked = tracked_files()
         if tracked is None:
@@ -68,7 +95,8 @@ class ManifestTests(unittest.TestCase):
                  if name.startswith(('native/', 'assets/', 'profiles/', 'licenses/'))
                  and name not in listed and name not in stamp_inputs.SLICED_FILES
                  and not name.startswith(stamp_inputs.NOT_INPUTS)]
-        self.assertEqual(stray, [], 'add each file to INPUTS (with its owners) or to NOT_INPUTS in retrorecomp/stamp_inputs.py')
+        self.assertEqual(stray, [], 'add each file to its machine\'s retrorecomp/machine_inputs/inputs_<machine>.py, to SHARED_INPUTS '
+                                    '(retrorecomp/stamp_inputs.py) when several machines own it, or to NOT_INPUTS (stamp_exclusions.py)')
         # A sliced file (an arcade catalogue) is in no machine's stamp: each game hashes its own set's record instead.
         self.assertFalse(listed & stamp_inputs.SLICED_FILES)
         self.assertFalse(stamp_inputs.SLICED_FILES & set(stamp_inputs.NOT_INPUTS))
@@ -77,7 +105,8 @@ class ManifestTests(unittest.TestCase):
                    and name != 'retrorecomp/__init__.py']
         unhashed = stamp_inputs.INTERFACE_MODULES | stamp_inputs.JUDGE_MODULES
         unlisted = [name for name in modules if name not in listed and name.rsplit('.', 1)[-1] not in unhashed]
-        self.assertEqual(unlisted, [], 'add each module to INPUTS, INTERFACE_MODULES or JUDGE_MODULES in retrorecomp/stamp_inputs.py')
+        self.assertEqual(unlisted, [], 'add each module to its machine\'s retrorecomp/machine_inputs/inputs_<machine>.py, or to SHARED_INPUTS, '
+                                       'INTERFACE_MODULES or JUDGE_MODULES in retrorecomp/stamp_inputs.py')
         # The complete public list is embedded in no game: each game embeds its own components' notices (test_game_notices.py).
         self.assertNotIn('THIRD_PARTY_NOTICES.md', listed)
         for name in listed:
@@ -145,10 +174,17 @@ class ManifestTests(unittest.TestCase):
         used = {group for profile in ALL_PROFILES for group in profile.stamp_groups}
         self.assertEqual(used, stamp_inputs.SHARED_GROUPS, 'a profile names a group nobody defines, or a group has no machine')
         # The reuse chains of the nine consoles of 1.6.2, now stated by the profiles.
-        # Stamp algorithm v3: the machines whose builds call its helpers joined (the Super Nintendo, the Neo Geo, the computers).
-        self.assertEqual(stamp_inputs.sharing('megadrive_codegen'), ('md', 'snes', 'ng', 'x68', 'cps1', 'cps2', 'amiga', 'a1200', 'atarist', 'konami', 'sys16', 'sys18', 'sys32', 'megacd', 's32x', 'xboard', 'yboard', 'sys24', 'gx400'))
+        # 1.15.7: the small helpers left the Mega Drive's modules, so each is owned by its machines only.
+        owners = lambda name: {system for system in inputs.SYSTEMS if name in inputs.machine_names(system)}
+        self.assertEqual(owners('retrorecomp.megadrive_codegen'), {'md', 's32x'})
+        # An edit of the Mega Drive's profile, build or quick states converts no PC Engine, PlayStation, CD-i, Neo Geo, CPS or arcade game again.
+        for name in ('console16', 'console16_optimization', 'console16_state', 'systems.console16'):
+            self.assertEqual(owners('retrorecomp.' + name), {'md', 'snes', 's32x'}, name)
+        self.assertFalse(owners('retrorecomp.pinned_text') & {'pce', 'pcecd', 'cdi', 'psx'}, 'none of them imports it')
+        self.assertEqual(owners('retrorecomp.gun16_runtime'), {'md', 'snes', 's32x', 'megacd'})
+        self.assertEqual(owners('native/gun16.c'), {'md', 'snes', 's32x', 'megacd'})
         self.assertEqual(sorted(stamp_inputs.sharing('conversion_gates')),
-                         sorted(('sms', 'gg', 'gb', 'gbc', 'nes', 'md', 'snes', 'ng', 'x68', 'cps1', 'cps2', 'pce', 'pcecd', 'gba', 'amiga', 'a1200', 'atarist', 'n64', 'psx', 'msx', 'msx2', 'msx2plus', 'sg1000', 'zxs', 'coleco', 'cpc', 'konami', 'sys16', 'sys18', 'sys32', 'megacd', 's32x', 'cdi', 'xboard', 'yboard', 'sys24', 'gx400', 'saturn', 'c64')))  # the NES joined in 1.6.6, the CPS-2 and the PC Engine in 1.6.9, the Amiga in 1.7, the Atari ST in 1.7.1, the Nintendo 64 after, the MSX and MSX2 with their stage 8
+                         sorted(('sms', 'gg', 'gb', 'gbc', 'nes', 'md', 'snes', 'ng', 'x68', 'cps1', 'cps2', 'pce', 'pcecd', 'gba', 'amiga', 'a1200', 'atarist', 'n64', 'psx', 'msx', 'msx2', 'msx2plus', 'sg1000', 'zxs', 'coleco', 'cpc', 'konami', 'sys16', 'sys18', 'sys32', 'megacd', 's32x', 'cdi', 'xboard', 'yboard', 'sys24', 'gx400', 'saturn', 'c64', 'mitchell')))  # the NES joined in 1.6.6, the CPS-2 and the PC Engine in 1.6.9, the Amiga in 1.7, the Atari ST in 1.7.1, the Nintendo 64 after, the MSX and MSX2 with their stage 8
         self.assertEqual(stamp_inputs.sharing('guns16')[:2], ('md', 'snes'))
         self.assertEqual(stamp_inputs.RR16_FAMILY[:4], ('md', 'snes', 'ng', 'cps1'))
         self.assertEqual(stamp_inputs.HOST_KIT_FAMILY[:8], ('sms', 'gg', 'gb', 'nes', 'md', 'snes', 'ng', 'cps1'))
@@ -189,7 +225,7 @@ class ManifestTests(unittest.TestCase):
         from retrorecomp.x68000_conversion import SDK_TOOLS
         self.assertEqual({name for name in inputs.manifest_names('x68') if name.startswith('tools/')},
                          {'tools/' + name for name in SDK_TOOLS})
-        for name in ('retrorecomp.neogeo_codegen', 'retrorecomp.megadrive_codegen', 'native/neogeo_native.h',
+        for name in ('retrorecomp.neogeo_codegen', 'retrorecomp.m68000_decoder_tool', 'retrorecomp.engine_checkouts', 'native/neogeo_native.h',
                      'native/neogeo_native.c', 'native/md_prefetch.inc'):
             self.assertIn(name, inputs.manifest_names('x68'))
 
@@ -200,9 +236,9 @@ class ManifestTests(unittest.TestCase):
                 out = Path(folder) / (command + '.json')
                 subprocess.run([sys.executable, '-B', str(ROOT / 'RetroRecomp.py'), command, str(out)], cwd=ROOT, check=True)
                 written = json.loads(out.read_text(encoding='utf-8'))
-                from retrorecomp.compatibility import stamp_keys
+                from retrorecomp.compatibility import released_keys
                 from retrorecomp.systems import system_ids
-                keys = [key for system in system_ids() for key in stamp_keys(system)]           # one a machine, or one a unit
+                keys = [key for system in system_ids() for key in released_keys(system)]        # one a machine, or one a unit
                 self.assertEqual(sorted(written), sorted(keys))
                 self.assertEqual(written, {key: expected(*key.split('/', 1)) for key in keys})
 

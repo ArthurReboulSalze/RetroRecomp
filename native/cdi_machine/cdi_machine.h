@@ -50,8 +50,9 @@ int rr_cdi_tray_move(struct cdi *m, int out);
 void rr_cdi_disc_attach(struct cdi *m, struct disc *d);
 
 size_t rr_cdi_state_size(void);
-void rr_cdi_state_save(const struct cdi *m, uint8_t *out);
-void rr_cdi_state_load(struct cdi *m, const uint8_t *in);
+/* 0: the Digital Video cartridge could not take its part (a stream over its room, a damaged state). */
+int rr_cdi_state_save(const struct cdi *m, uint8_t *out);
+int rr_cdi_state_load(struct cdi *m, const uint8_t *in);
 /* The same members hashed, the picture left out. */
 uint64_t rr_cdi_digest(const struct cdi *m);
 

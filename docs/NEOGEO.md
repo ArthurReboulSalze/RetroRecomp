@@ -19,7 +19,7 @@ Contents: [At a glance](#at-a-glance) · [Structure of the machine](#structure-o
 | What is converted | The cartridge program (68000) and the sound program (Z80) become native C; the BIOS code is translated too. Code that was not translated runs in a counted interpreter fallback. |
 | Accepted files | A `.neo` container, or a MAME/FBNeo-style ZIP set. A ZIP is identified by the CRC of its program ROMs against a ROM-free catalogue of 282 cartridge layouts; renamed members and merged archives work, a split clone needs its parent ZIP in the same folder (nothing is written there). The catalogue describes layouts, not game bytes, and is not a list of approved titles. |
 | Where games are written | `Games/Neo Geo` in the export folder. |
-| Firmware needed | **Your own BIOS ZIP**, chosen in **Options → Neo Geo**. It must hold `sp-s2.sp1`, `sfix.sfix`, `sm1.sm1` and `000-lo.lo` (MVS Europe, sizes and CRCs checked). For AES it must also hold `neo-epo.bin`. No BIOS is supplied, downloaded or embedded in the repository or the releases; free replacements ([NeopenBIOS](https://github.com/neogeodev/neopenbios), ISC; [neogeo-projects/neogeo-bios](https://github.com/neogeo-projects/neogeo-bios), GPLv3) are not integrated, and replacing the main BIOS alone would not settle the other three components. |
+| Firmware needed | **Your own BIOS ZIP**, chosen in **Options → Machines → Neo Geo**. It must hold `sp-s2.sp1`, `sfix.sfix`, `sm1.sm1` and `000-lo.lo` (MVS Europe, sizes and CRCs checked). For AES it must also hold `neo-epo.bin`. No BIOS is supplied, downloaded or embedded in the repository or the releases; free replacements ([NeopenBIOS](https://github.com/neogeodev/neopenbios), ISC; [neogeo-projects/neogeo-bios](https://github.com/neogeo-projects/neogeo-bios), GPLv3) are not integrated, and replacing the main BIOS alone would not settle the other three components. |
 | Window caption | `Native code` or `Interpreter fallback`, from what actually ran (the caption stays in English). |
 
 **Decisions of 29 October 2026 (release 1.6.4, lot NGE).**
@@ -34,11 +34,16 @@ Contents: [At a glance](#at-a-glance) · [Structure of the machine](#structure-o
   validation hashes, reference comparisons and image dumps read the same
   pixels as before and nothing enters a saved state. It is a display
   heuristic judged on a sample of 118 games, not a hardware fact.
+- **A black edge mask left open at its top or bottom is closed on screen** (23 December 2026, 1.15.7). Metal Slug fills the two columns
+  with black, then the arcade credit line writes the whole last visible row with transparent blanks, and the scenery shows in the two
+  bottom corners, in MAME 0.289 too. Where a side is black on at least 26 of its 28 rows, the rows at its very top or bottom
+  that hold a fully transparent tile take the mask's own black, at display time only, frame by frame. A tile that draws anything is
+  left alone.
 - **AES needs `neo-epo.bin` in the BIOS archive.** Without it F11 says "AES
   requires neo-epo.bin in your BIOS archive. Regenerate this game." The
   MVS-only archive stays supported.
 - **With no BIOS chosen, the conversion says so.** The window asks you to select
-  the archive in Options → Neo Geo; the command line and batch raise "Neo Geo
+  the archive in Options → Machines → Neo Geo; the command line and batch raise "Neo Geo
   needs the MVS BIOS archive (neogeo.zip): choose it in Options, Neo Geo page,
   then convert again." (before 1.6.4 this was an internal `NoneType` error).
 
@@ -57,7 +62,7 @@ is waived because the game is in the shared bank. The probes of a conversion run
 CPU share allows (one per route, at most eight; a batch keeps its per-game share), which changes the schedule and nothing else. The report keeps both
 interpreter counters, the internal agreement and the limits apart
 (`retrorecomp/report_schema.py`).
-**Options → Neo Geo → Discovery scan**: the qualification routes are the
+**Options → Machines → Neo Geo → Discovery scan**: the qualification routes are the
 minimum, so *Quick* equals *Standard*; *Extended* adds one reproducible
 pseudo-random route of 18,000 frames with a credit inserted before Start
 (`retrorecomp/random_routes.py`), *Thorough* two. The fallback they meet is
@@ -210,7 +215,7 @@ The Neo Geo shares the common menus, the F3 looks and the F2 pages
   an unfamiliar screen releases it after 240 guest frames, Reset rearms it and
   loading a state releases it. The BIOS, CPU scheduling, raw framebuffer, sound
   and headless output are unchanged.
-- **Options → Neo Geo**: the BIOS archive (checked before conversion, path stored
+- **Options → Machines → Neo Geo**: the BIOS archive (checked before conversion, path stored
   with the preferences, a relative path inside the app folder stays portable) and the
   discovery scan level.
 - **Front art.** Reviewed cover references (public links and metadata only) replace
@@ -336,6 +341,9 @@ observations enter the shared bank ([COMPILATION_LIBRARY.md](COMPILATION_LIBRARY
   outer 8 columns of a latched side change; the 304 between stay identical), on
   attract and scripted screens, not on a played game. A band that has just appeared
   stays visible for the 30 frames the latch needs.
+  The closed corners of a black mask were checked on converted exports, hidden, arcade mode, one frame in ten over 6,000: on Metal
+  Slug the picture shown differs from the frame the engine sent in the two bottom corner cells only; 2020 Super Baseball keeps its
+  coloured rule; Puzzle De Pon! and Metal Slug 3 show the frame unchanged. Not checked: AES, and the other black-edged games.
 - **Cartridges with a 64 KiB fixed ROM** (Last Hope) convert since 1.6.5: the container carries the ROM twice, as its chip repeats it; a `.neo` file handed in directly with such a ROM is still refused.
 - **Not covered**: Neo Geo CD, physical cabinet linking, the trackball of Irritating
   Maze, mahjong panels and quiz/board sets needing other hardware, other BIOS

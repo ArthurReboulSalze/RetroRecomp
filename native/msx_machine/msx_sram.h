@@ -15,6 +15,8 @@ bool msx_sram_path(wchar_t *path, size_t capacity);
 void msx_sram_open(const wchar_t *path, uint8_t *sram, size_t bytes);
 /* Writes the memory when it has been quiet for two seconds, or at once with force. False: this write failed (retried later). */
 bool msx_sram_flush(uint64_t now_ms, bool force);
+/* The host, when a match ends cleanly: the SRAM to its file at once, the file it replaces kept as "<file>.bak" (cart_save.h). */
+bool msx_sram_commit(void);
 /* 0 nothing to say; 1 an unusable file was set aside and the game started blank; 2 it could not be, saving is off. */
 unsigned msx_sram_notice(void);
 /* FNV-1a 64 of the memory, as the file's header stores it. */

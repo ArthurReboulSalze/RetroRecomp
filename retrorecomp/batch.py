@@ -1,13 +1,14 @@
 """Bounded mixed-console ROM queue and atomic per-console exports."""
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
 import re
 import subprocess
+import tempfile
 from threading import Event, Lock
 import time
 
@@ -61,9 +62,17 @@ class BatchItem:
     skipped: bool = False
     refusal: str = ""          # why the machine's own source is refused (an interface string), shown in the row's status
     variant: str = ""          # one game of a file that holds several (the profile's `variants`): docs/ARCHITECTURE.md
+    edition: str = ""          # the label the queue gave this edition of a game it holds several of (editions.py), '' none
     # The title a readable one replaced (gui_titles: the file's own name) and whether a readable one was looked for already.
     file_title: str = ""
     title_checked: bool = False
+    # The parts of this game exported as games of their own by an earlier conversion (earlier_exports: a PlayStation game converted
+    # one exe per disc before 1.15.7), their identities in order; and the row's choice for them: « Replace » takes disc 1's name.
+    earlier: tuple = ()
+    replace_earlier: bool = False
+
+    def __post_init__(self):
+        self.earlier = tuple(self.earlier or ())      # a recovered queue gives it back as a JSON list
 
     @property
     def key(self) -> str:
@@ -148,7 +157,8 @@ def _remembers(system) -> bool:
 def _identified(path: Path, selected_system: str | None, system=None, variant: str = '', variant_title: str = '', scan: bool = False):
     """(the item, the profile that recognised the file or None): `system` given, the file is not recognised again. `scan`: a disc file
     a scan already identified, whose files did not change since, is named from what that scan remembered (disc_digests)."""
-    title = re.sub(r"\s*[\(\[][^\)\]]*[\)\]]", "", path.stem).strip() or path.stem
+    stem = path.stem.encode('utf-8', 'replace').decode('utf-8')       # a Linux file name need not be UTF-8; the game's title is
+    title = re.sub(r"\s*[\(\[][^\)\]]*[\)\]]", "", stem).strip() or stem
     files = None
     if scan and system is None and not variant:
         known = disc_digests.known_identity(path, selected_system or '')
@@ -193,49 +203,15 @@ def _identified(path: Path, selected_system: str | None, system=None, variant: s
                              unknown=not exc.detected_system, selected_system=selected_system or ""), system
         return BatchItem(path, title, error=str(exc), unknown=True,
                          selected_system=selected_system or ""), None
-    except (ConversionError, OSError, ValueError) as exc:
-        return BatchItem(path, title, error=str(exc), selected_system=selected_system or ""), None
-
-
-def _edition_hint(item: BatchItem) -> str:
-    """Use source labels as labels, never as proof of PAL/NTSC timing."""
-    return ', '.join(re.findall(r'[\(\[]([^\)\]]+)[\)\]]', item.path.stem)).strip()
-
-
-def _version_letter(number: int) -> str:
-    label = ''
-    while number >= 0:
-        label = chr(65 + number % 26) + label
-        number = number // 26 - 1
-    return label
+    except Exception as exc:            # whatever a reader raises on a damaged file (zlib.error, struct.error): this item's error
+        return BatchItem(path, title, error=str(exc) or type(exc).__name__, selected_system=selected_system or ""), None
 
 
 def _variant_titles(items: list[BatchItem]) -> dict[int, str]:
-    """Name distinct ROM editions from source labels, then stable A/B labels."""
-    groups = defaultdict(list)
-    for index, item in enumerate(items):
-        if item.system and item.sha256 and not item.error:
-            groups[(item.system, item.title.casefold())].append((index, item))
-    result = {}
-    for group in groups.values():
-        if len({item.sha256 for _, item in group}) < 2:
-            continue
-        editions = {}
-        for index, item in group:
-            editions.setdefault(item.sha256, (index, item))
-        hints = defaultdict(list)
-        for sha, (index, item) in editions.items():
-            hints[_edition_hint(item).casefold()].append((sha, index, item))
-        for members in hints.values():
-            for number, (_, index, item) in enumerate(sorted(members, key=lambda entry: entry[0])):
-                hint = _edition_hint(item)
-                suffix = (hint + ', ' if hint else '') + 'version ' + _version_letter(number) \
-                    if len(members) > 1 or not hint else hint
-                result[index] = f'{item.title} ({suffix})'
-        # Every alias of one SHA uses the same destination title.
-        for index, item in group:
-            result[index] = result[editions[item.sha256][0]]
-    return result
+    """The export title of each edition of a game that has several in the batch, or that the queue labelled (editions.py:
+    the machine's label, then the file's name, then « version A/B »)."""
+    from . import editions
+    return {index: f'{items[index].title} ({label})' for index, label in editions.labels(items).items()}
 
 
 def _embedded_export_identity(path: Path) -> str | None:
@@ -386,6 +362,11 @@ def _export_records(output: Path, *, identities: set[str] | None = None, cancel=
             continue
         if _foreign_binary(output / name):
             continue
+        # A bundle (docs/BUNDLES.md) is never one game's export, even where a stale report of a deleted game names its file:
+        # it is never listed as that game, set aside or overwritten by that game's next conversion (bundle review S4).
+        from .bundle_format import is_bundle
+        if is_bundle(output / name):
+            continue
         # A deleted/replaced export can leave older revision reports using the
         # same filename. The current binary's branded identity wins over those
         # conflicting records; ambiguous/unbranded files remain protected.
@@ -405,6 +386,9 @@ def _export_records(output: Path, *, identities: set[str] | None = None, cancel=
             continue
         if _foreign_binary(path):
             continue
+        from .bundle_format import is_bundle
+        if is_bundle(path):
+            continue
         identity = _embedded_export_identity(path)
         if identity and (identities is None or identity in identities):
             yield path.name, identity
@@ -419,37 +403,34 @@ def reported_owner(path: Path, identity: str) -> bool:
     return claims == {identity}
 
 
-def export_target(item: BatchItem, output: Path) -> Path:
-    """Readable filenames; only identical titles need a numeric suffix.
-
-    Keep existing files of unknown ownership and other cartridge revisions.
-    Reports and generated EXEs retain the full ROM identity, so reconversion
-    reuses the same name even after deleting the reports.
-    """
-    owners = {}
-    own_names = []
-    for name, identity in _export_records(output):
-        owners.setdefault(name.casefold(), set()).add(identity)
-        if identity == item.sha256:
-            own_names.append(name)
-    base = executable_name(item.title)
-    for name in sorted(own_names, key=lambda name: (name.casefold() != base.casefold(), name.casefold())):
-        # Upgrade legacy hash/underscore filenames to the current readable form.
-        if name == base or re.fullmatch(re.escape((base[:-4] if os.name == 'nt' else base)) + r' \(\d+\)' + (r'\.exe' if os.name == 'nt' else ''), name):
-            if owners.get(name.casefold()) == {item.sha256}:
-                return output / name
-    existing = {path.name.casefold() for path in output.iterdir()}
-    candidate = base
-    index = 2
-    while candidate.casefold() in existing and owners.get(candidate.casefold()) != {item.sha256}:
-        candidate = executable_name(item.title, suffix=f' ({index})')
-        index += 1
-    return output / candidate
-
-
 def system_output(output: Path, system_id: str) -> Path:
     """Route every batch, including a custom destination, by console."""
     return output.resolve() / get_profile(system_id).export_folder
+
+
+def same_source(item: BatchItem, name: str, original) -> bool:
+    """Whether the export `name` was made from this row's file: by the names its reports give their source (`original`, casefolded
+    stems), else by its own name."""
+    stem = Path(name).stem.casefold()
+    return (item.path.stem.casefold() in original if original else
+            stem == item.title.casefold() or stem.startswith(item.title.casefold() + ' (') or stem == item.key.casefold())
+
+
+def kept_name(names, base: str, plain: str, free=lambda name: True) -> str | None:
+    """The exe, among a game's own `names`, that its conversion replaces and whose name it keeps: `base` (its title with its edition's
+    label) or `plain` (its title) first, then a labelled or numbered one; None: the conversion takes a new name. `free`: the name may be
+    taken. player_copies.offered chooses by it too, so the question before a line is about what the conversion then does."""
+    from .editions import LABEL_PATTERN
+    ending = r'\.exe' if os.name == 'nt' else ''
+    bare = lambda name: re.escape(name[:-4] if os.name == 'nt' else name)
+    for name in sorted(names, key=lambda value: (value.casefold() != base.casefold(), value.casefold() != plain.casefold(),
+                                                 os.path.splitext(value)[0].casefold() if os.name == 'nt' else value.casefold())):
+        # An edition converted already keeps its name, whatever label the batch gives it now (« A-Train (version B) »
+        # or « A-Train » stays when its label becomes « De »: Arthur, 21 December 2026, no rename on a reconversion).
+        preserved_edition = re.fullmatch(bare(plain) + f'(?:{LABEL_PATTERN})?' + ending, name)
+        if (name == base or preserved_edition or re.fullmatch(bare(base) + r' \(\d+\)' + ending, name)) and free(name):
+            return name
+    return None
 
 
 class _OutputNames:
@@ -495,28 +476,29 @@ class _OutputNames:
         game's for sure (`owners`), else the first that is there."""
         own = [path for path, identity in self.original if identity == item.sha256 and report_folders.is_there(path)]
         shown = report_folders.find_export(self.output, item.sha256, entries=self.reports.get(item.sha256, ()))
-        return shown.executable if shown is not None and shown.executable in own else own[0] if own else None
+        if shown is not None and shown.executable in own:
+            return shown.executable
+        # one made from this file before another: a copy the player named never makes the game « there under another name »
+        return next((path for path in own if self.same_source_name(item, path)), own[0] if own else None)
 
     def same_source_name(self, item: BatchItem, previous: Path) -> bool:
-        original = self.sources.get((previous.name.casefold(), item.sha256))
-        return (item.path.stem.casefold() in original if original else
-                previous.stem.casefold() == item.title.casefold() or
-                previous.stem.casefold().startswith(item.title.casefold() + ' (') or
-                previous.stem.casefold() == item.key.casefold())
+        return same_source(item, previous.name, self.sources.get((previous.name.casefold(), item.sha256)))
 
-    def reserve(self, item: BatchItem, export_title: str | None = None) -> tuple[Path, list[Path]]:
+    def reserve(self, item: BatchItem, export_title: str | None = None, replacing=None) -> tuple[Path, list[Path]]:
+        """The exe's name and the earlier exes of the same game it replaces: those a real report names (player_copies.former_export; the
+        others are `copies`). `replacing` (earlier_exports.Earlier): an export of a part of this game whose name the row's « Replace »
+        takes, when the game has no export of its own yet."""
+        from .player_copies import former_export
         base = executable_name(export_title or item.title)
         own_names = [path.name for path, identity in self.original if identity == item.sha256]
+        plain = executable_name(item.title)
         target = None
-        for name in sorted(own_names, key=lambda value: (value.casefold() != base.casefold(), value.casefold())):
-            preserved_edition = (export_title is None and
-                re.fullmatch(re.escape((base[:-4] if os.name == 'nt' else base)) + r' \([^)]*\)' + (r'\.exe' if os.name == 'nt' else ''), name))
-            if (name == base or preserved_edition or
-                    re.fullmatch(re.escape((base[:-4] if os.name == 'nt' else base)) + r' \(\d+\)' + (r'\.exe' if os.name == 'nt' else ''), name)) and \
-                    self.owners.get(name.casefold()) == {item.sha256} and \
-                    name.casefold() not in self.reserved:
-                target = self.output / name
-                break
+        if replacing is not None and not own_names and replacing.executable.name.casefold() not in self.reserved:
+            target = self.output / replacing.executable.name
+        if target is None:
+            kept = kept_name(own_names, base, plain, lambda name: self.owners.get(name.casefold()) == {item.sha256}
+                             and name.casefold() not in self.reserved)
+            target = self.output / kept if kept is not None else None
         if target is None:
             candidate = base
             suffix = 2
@@ -527,10 +509,18 @@ class _OutputNames:
                 suffix += 1
             target = self.output / candidate
         self.reserved[target.name.casefold()] = item.sha256
-        previous = [path for path, identity in self.original
-                    if identity == item.sha256 and self.owners[path.name.casefold()] == {item.sha256}
-                    and path != target]
+        there = target.name if report_folders.is_there(target) else None
+        previous = [path for path in self.others(item, target) if former_export(path.name, self.reports.get(item.sha256, ()), there)]
         return target, previous
+
+    def others(self, item: BatchItem, target: Path) -> list[Path]:
+        """The other exes of the same game."""
+        return [path for path, identity in self.original
+                if identity == item.sha256 and self.owners[path.name.casefold()] == {item.sha256} and path != target]
+
+    def copies(self, item: BatchItem, target: Path, previous) -> list[Path]:
+        """The player's own among them: kept, unless the window's question was answered « Remove them » (player_copies.settle)."""
+        return [path for path in self.others(item, target) if path not in previous and report_folders.is_there(path)]
 
     def finish(self, target: Path, identity: str, succeeded: bool) -> None:
         self.reserved.pop(target.name.casefold(), None)
@@ -539,20 +529,51 @@ class _OutputNames:
             self.owners[target.name.casefold()] = {identity}
 
 
+def _replacing(item: BatchItem, game_output: Path, emit, in_use=None):
+    """The export of disc 1 whose name the row's « Replace » takes (earlier_exports), or None: « Keep both », no such export, or one
+    that is not the converter's own or is being played (said in the log: the new game then keeps its own name)."""
+    if not item.replace_earlier or not item.earlier:
+        return None
+    from . import earlier_exports
+    first = next(iter(earlier_exports.found(game_output, item.earlier[:1])), None)
+    if first is None:
+        return None
+    reason = earlier_exports.why_kept(first, [game_output], in_use)
+    if reason is not None:
+        emit(f'{item.title}: {first.executable.name} is kept ({reason}): the new game keeps its own name.')
+        return None
+    return first
+
+
+def earlier_restore(taken) -> bool:
+    from .earlier_exports import restore
+    return restore(taken)
+
+
 def _missing_hardware(report_path) -> dict:
     """The result's `missing_hardware`, from a finished report that names hardware the game needs and is not emulated."""
     found = (report_folders.read_report(report_path) or {}).get('missing_hardware')
     return {'missing_hardware': found} if found else {}
 
 
+# The outcome of a game whose core publishes none (machine_cores.Core): it was built and measured, and no file of the player's changed.
+# Neither a success nor a failure: never converted again for it, no original asked for, exit code 0 (docs/COMMAND_LINE.md).
+MEASURED = 'measured'
+
+
+class NotPublished(ConversionError):
+    """A converter made a game of a core that is developer only (`_Conversion.convert`)."""
+    nothing_published = True
+
+
 def _convert_one(index: int, item: BatchItem, count: int, system, game_output: Path,
                  reports: Path, target: Path, previous_executables: list[Path],
-                 emit, options: dict) -> dict:
-    """Convert one game of a batch and publish it: the row's result."""
+                 emit, options: dict, replacing=None, in_use=None, copies=()) -> dict:
+    """Convert one game of a batch and publish it: the row's result. `copies`: the player's own (player_copies), only looked at here."""
     result = {"rom": str(item.path), "title": item.title, "system": item.system,
               "sha256": item.sha256}
     # Before anything is read or written for this game: what a later converter made stays as it is.
-    if newer_export(game_output, item.sha256, [target, *previous_executables]):
+    if newer_export(game_output, item.sha256, [target, *previous_executables, *copies]):
         message = tr('newer_export', options.get('language') or 'en')
         emit(f'[{index+1}/{count} - {item.title}] {message}')
         result.update(status='skipped', message=message)
@@ -560,12 +581,18 @@ def _convert_one(index: int, item: BatchItem, count: int, system, game_output: P
     _recorder, clock_token = timings.start()
     try:
         _Conversion(f'{index+1}/{count}', item, system, game_output, reports, target, previous_executables, emit, options,
-                    result).run()
+                    result, replacing, in_use).run()
     except StopRequested:
         # Killed by Stop: the earlier export, if any, is untouched.
         result.update(status="stopped", message="Conversion arrêtée ; l’export précédent est conservé.")
         emit(f"{item.title} : {result['message']}")
     except Exception as exc:
+        if getattr(exc, 'nothing_published', False):
+            # A core in development did all it does today, and publishes no game (machine_cores.Core.converter): not a failure, so
+            # it is not converted again, and the export there keeps its place, its report and its saves.
+            result.update(status=MEASURED, message=str(exc))
+            emit(f'{item.title}: {exc}')
+            return result
         result.update(status="error", message=str(exc))
         import traceback
         result['_trace'] = traceback.format_exc()[-6000:]       # for its conversion log only, never kept
@@ -577,11 +604,26 @@ def _convert_one(index: int, item: BatchItem, count: int, system, game_output: P
     return result
 
 
+def leaves_as_it_is(item: BatchItem, game_output: Path, target: Path, report_path: Path, options: dict) -> bool:
+    """Whether the batch, asked with these `options`, would find this export current and convert nothing: the same test, before the
+    run, with nothing said and no folder's choices written."""
+    options = {key: value for key, value in options.items() if key != 'overwrite'}       # convert_batch's own, in no request
+    conversion = _Conversion('', replace(item), get_profile(item.system), game_output, report_path.parent, target, [],
+                             lambda text: None, options, {})
+    conversion.settle_cover()
+    conversion.resolve_settings()
+    return conversion.is_current()
+
+
 class _Conversion:
     """One game converted and published, in its steps (`run`); `result` is filled for the row."""
 
-    def __init__(self, position, item, system, game_output, reports, target, previous_executables, emit, options, result):
+    def __init__(self, position, item, system, game_output, reports, target, previous_executables, emit, options, result,
+                 replacing=None, in_use=None):
         self.position, self.item, self.system, self.game_output = position, item, system, game_output
+        # « Replace » (earlier_exports): the export of disc 1 whose name convert_batch gave this game, and the window's check that a
+        # game is being played; `earlier_taken` is that export once it has made room (set_aside), then is gone (retire).
+        self.replacing, self.in_use, self.earlier_taken = replacing, in_use, None
         self.reports, self.target, self.previous_executables = reports, target, previous_executables
         self.emit, self.options, self.result = emit, options, result
         self.report_path = reports / report_folders.REPORT
@@ -591,6 +633,7 @@ class _Conversion:
     def run(self):
         self.settle_cover()
         self.resolve_settings()
+        self.keep_folder_choices()
         if self.up_to_date():
             return
         self.choose_paths()
@@ -656,21 +699,27 @@ class _Conversion:
         from .freshness import request_parts
         self.parts = request_parts(item, settings)
         self.run_settings = settings
-        from .paths import save_game_language, save_game_pad_light
-        save_game_language(self.game_output, settings.get('language', 'en'))
-        save_game_pad_light(self.game_output, keep=True)     # D61: a new console's folder gets the converter's choice
         # the report of the export of another core being replaced, read before it is rewritten
         self.replaced = (report_folders.read_report(self.report_path) or {}) if self.other_core else {}
 
+    def keep_folder_choices(self):
+        """The console's folder takes the language and the pad light its games start with."""
+        settings = self.settings
+        from .paths import save_game_language, save_game_pad_light
+        save_game_language(self.game_output, settings.get('language', 'en'))
+        save_game_pad_light(self.game_output, keep=True)     # D61: a new console's folder gets the converter's choice
+
+    def is_current(self) -> bool:
+        from .freshness import current
+        return not self.force and self.target.is_file() and bool(current(
+            self.item, self.target, self.report_path, self.parts['request'], self.emit, self.parts.get('former_requests', ())))
+
     def up_to_date(self) -> bool:
         """The export there is the one this request would make: nothing to do."""
-        from .freshness import current
         item, target, report_path, emit = self.item, self.target, self.report_path, self.emit
-        if self.force or not target.is_file() or not current(item, target, report_path, self.parts['request'], emit,
-                                                             self.parts.get('former_requests', ())):
+        if not self.is_current():
             return False
-        from .linux_desktop import publish_launcher
-        publish_launcher(target, report_path, json.loads(report_path.read_text(encoding='utf-8')))
+        self.place_launcher(json.loads(report_path.read_text(encoding='utf-8')))
         emit(f'{item.title}: up to date; same version/settings and no new fallback hints.')
         from .msu1_pack import place_for
         place_for(self.system.id, item.path, target, item.title, item.sha256, emit)
@@ -745,24 +794,26 @@ class _Conversion:
         if message not in self.shown:
             self.emit(f"{self.item.title}: {message}")
 
-    def convert_with(self, arguments):
+    def convert_with(self, arguments, output=None):
         # A core choice is part of the request and the identity, never a converter argument: the converter is told its
         # core's mode through `backend` (machine_cores.resolve).
-        from .machine_cores import option_names as core_options
+        from .machine_cores import converter as core_converter, option_names as core_options
         from .format_routing import prepared_input
         item = self.item
         arguments = {key: value for key, value in arguments.items() if key not in core_options()}
         with prepared_input(self.system, item.path, self.convert_emit) as source:
-            return self.system.convert(source, title=item.title, output=self.reports, cover=item.cover,
+            return core_converter(self.core, self.system)(source, title=item.title, output=output or self.reports, cover=item.cover,
                 emit=self.convert_emit, **({'variant': item.variant} if item.variant else {}), **arguments)
 
     def convert(self):
         """The machine's converter; a quick rebuild that does not pass its checks is followed by the conversion in full."""
         item = self.item
+        if self.core is not None and self.core.developer_only:
+            return self.convert_unpublished()
         try:
             self.executable = self.convert_with(self.run_settings)
         except Exception as exc:
-            if not (self.legacy or self.known_used) or isinstance(exc, StopRequested):
+            if not (self.legacy or self.known_used) or isinstance(exc, StopRequested) or getattr(exc, 'nothing_published', False):
                 raise
             # The earlier export is still in place: nothing was published. Never leave it
             # half-upgraded; convert the game in full, with every route, instead.
@@ -774,6 +825,15 @@ class _Conversion:
             self.inherited, self.known_used, self.run_settings = None, None, self.settings
             timings.collapse(timings.FAILED_QUICK)
             self.executable = self.convert_with(self.run_settings)
+
+    def convert_unpublished(self):
+        """A developer-only core publishes no game, whatever its converter does: a game it returns is refused here, before the
+        report and the publication, and its converter is given an empty folder in place of the export's own report folder, so
+        that nothing it writes there, and no moment it could die at, touches the export."""
+        with tempfile.TemporaryDirectory(prefix='retro-recomp-unpublished-', ignore_cleanup_errors=True) as folder:
+            made = self.convert_with(self.run_settings, Path(folder))
+        stays = f' The game it built stays at {made}.' if made and Path(made).is_file() else ''      # not one built in that folder
+        raise NotPublished(f'{self.core.label} is in development: nothing was published.{stays}')
 
     # --- its report and its publication -----------------------------------------------------------------------------------
     def complete_report(self):
@@ -801,12 +861,28 @@ class _Conversion:
         # Do two exports of this game compute the same frames (multiplayer)? Read from the generated sources
         # while the build project is still there; never from the cover, the title or the folder.
         from . import simulation_identity
-        if self.core is not None:
+        from .machine_cores import offered as offered_cores
+        if self.core is not None and (self.other_core or len(offered_cores(self.system.id)) > 1):
+            # only where there is a choice: a game of a machine with one core offered keeps the report it had
             report['core'] = self.core.id     # the core the game was converted with: its identity, its stamps, the lobby's check
         report[simulation_identity.REPORT_KEY] = simulation_identity.for_conversion(self.system, self.item.sha256, self.settings, report)
 
     def publish(self):
-        """The build takes the place of the game there, or waits for it to close (`pending`); the report is finished first."""
+        """The build takes the place of the game there, or waits for it to close (`pending`); the report is finished first. With
+        « Replace », disc 1's export makes room first and is removed only once the new game is in place: a publication that fails
+        gives it back its name (review of 21 December 2026)."""
+        taken = self.set_aside_earlier()
+        try:
+            self.publish_build()
+        except BaseException:
+            if taken is not None and not earlier_restore(taken):
+                self.emit(f'{self.item.title}: {taken.earlier.executable.name} could not take its name back; it waits as '
+                          f'{taken.aside.name}.')
+            raise
+        if taken is not None:
+            self.retire_earlier(taken)
+
+    def publish_build(self):
         report, target, emit = self.report, self.target, self.emit
         temporary = self.reports / "published-executable.tmp"
         stage_build(report, self.executable, temporary)
@@ -827,7 +903,7 @@ class _Conversion:
         unpacked_identity = file_identity(temporary)
         try:
             # What this game would not give back of its original: kept at the end of its file (kept_original).
-            kept = kept_original.missing(self.system.id, self.item.path, temporary)
+            kept = kept_original.missing(self.system.id, self.item.path, temporary, self.run_settings)
             with timings.phase('publication'):
                 pending = self.pending = publish_build(temporary, target, report, trailer=self.system.identity_trailer,
                                                        emit=self.publish_emit)
@@ -843,18 +919,85 @@ class _Conversion:
             report['packing'] = packing_record(unpacked_identity, staged, packed_replayed=replayed)
         except (OSError, ValueError, KeyError):
             report['packing'] = {'recorded': False}
+        # Its machine keeps a game's files where a bundle's launcher says (SystemProfile.bundle_home): this export may go into a
+        # bundle, whose assembly checks it (bundle.check_member). Recorded per report: an export made before is never bundled.
+        if self.system.bundle_home:
+            from .bundle_format import HOME_CONTRACT
+            report['bundle_home'] = HOME_CONTRACT
         self.report = report = _write_report(self.report_path, report)
         if pending:
             emit(f"Nouvelle version prête ; remplacement à la fermeture du jeu : {target}")
             return
-        from .linux_desktop import publish_launcher, retire_launcher
-        publish_launcher(target, self.report_path, report)
+        self.place_launcher(report)
+        from .linux_desktop import retire_launcher
         for previous_executable in self.previous_executables:
             try:
                 previous_executable.unlink(missing_ok=True)
                 retire_launcher(previous_executable, self.item.sha256)
             except OSError as exc:
                 emit(f"Ancien exécutable conservé : {previous_executable.name} : {exc}")
+
+    def place_launcher(self, report):
+        """The Linux launcher. The game is in place already: a launcher that cannot be written is said, never an error of the game."""
+        from .linux_desktop import publish_launcher
+        try:
+            publish_launcher(self.target, self.report_path, report)
+        except (OSError, ValueError) as exc:
+            self.emit(f'{self.item.title}: no launcher was made ({exc}).')
+
+    def set_aside_earlier(self):
+        """« Replace »: the export of disc 1 that convert_batch chose for this row (never one found again by name) makes room for the
+        new game: earlier_exports.set_aside. When it cannot (in use, not the converter's own), the game keeps a name of its own. The
+        choice was made when convert_batch reserved disc 1's name: it is not read again here, so a row's choice changed meanwhile
+        never lets the new exe be written over disc 1's (second review, N1; op_set_earlier also refuses while a line runs)."""
+        replacing = self.replacing
+        if replacing is None:
+            return None
+        if replacing.executable.name.casefold() != self.target.name.casefold():
+            return None
+        from . import earlier_exports
+        taken = earlier_exports.set_aside(replacing, [self.game_output], self.in_use)
+        if not isinstance(taken, str):
+            return taken
+        suffix = 2
+        while (candidate := self.game_output / executable_name(self.item.title, suffix=f' ({suffix})')).exists():
+            suffix += 1
+        self.emit(f'{self.item.title}: {replacing.executable.name} could not be removed ({taken}): it is kept, and the game '
+                  f'is named {candidate.name}.')
+        self.target = candidate
+        return None
+
+    def retire_earlier(self, taken):
+        """The new game is in place under disc 1's name: disc 1's export is removed (earlier_exports.retire), its saves kept."""
+        from . import earlier_exports
+        reason = earlier_exports.retire(taken)
+        replaced = taken.earlier
+        if reason is None:
+            self.earlier_taken = replaced
+            where = 'went to the Recycle Bin' if taken.plan.trash else 'was deleted for good (no Recycle Bin on its drive)'
+            self.emit(f'{self.item.title}: {replaced.executable.name} (disc {replaced.disc} alone) {where}; '
+                      'the game takes its name. Its saves stay.')
+        else:
+            self.earlier_taken = replaced           # its name is the game's now; its saves still go into the new card
+            self.emit(f'{self.item.title}: the game takes the name of {replaced.executable.name} (disc {replaced.disc} alone); '
+                      f'that exe could not be removed ({reason}) and stays as {taken.aside.name if taken.aside else "it was"}.')
+
+    def earlier_left(self):
+        """After the game is delivered: its disc exports still there (the window offers to remove them) and its saves made from theirs."""
+        from . import earlier_exports
+        item = self.item
+        if not item.earlier:
+            return
+        left = [part for part in earlier_exports.found(self.game_output, item.earlier) if part.executable != self.target]
+        parts = sorted([*left, *([self.earlier_taken] if getattr(self, 'earlier_taken', None) else [])], key=lambda part: part.disc)
+        for line in earlier_exports.carry_saves(self.system, self.game_output, item.title, item.sha256, parts):   # disc 1's card first
+            self.emit(f'{item.title}: {line}')
+        if left:
+            self.result['earlier'] = [part.record() for part in left]
+            self.emit(f'{item.title}: also converted one exe per disc before: '
+                      + ', '.join(f'{part.executable.name} (disc {part.disc})' for part in left) + '.')
+        if getattr(self, 'earlier_taken', None):
+            self.result['earlier_replaced'] = self.earlier_taken.executable.name
 
     def record_receipt(self):
         """The receipt freshness compares at the next batch: the request, the stamps and the bytes published."""
@@ -904,6 +1047,7 @@ class _Conversion:
             self.result['missing_hardware'] = report['missing_hardware']
         if self.shared_used:
             self.result['shared_paths'] = self.shared_used
+        self.earlier_left()
         line = timings.describe(report.get('timings'))
         if line:
             emit(f'{item.title}: {line}')
@@ -920,10 +1064,16 @@ def _past_time_limit(error: BaseException | None) -> bool:
     return False
 
 
-def _convert_in_budget(parallel_games, *args):
+def _convert_in_budget(parallel_games, *args, copies=(), asked=None, in_use=None):
     """One game of a batch (the window's queue, the command line, Reconvert in the collection), and what it said kept in
     `datas/logs/conversions` (game_logs.write_conversion_log; 4 December 2026, a player saw only « Error »): its lines, its
-    outcome, the trace of a failure. The result names the file (`conversion_log`)."""
+    outcome, the trace of a failure. The result names the file (`conversion_log`). `copies`: the player's own copies of the game
+    the caller found; those of the window's card (`asked`, player_copies.Asked) join them, and are removed after a success when the player
+    said so (player_copies.settle)."""
+    if asked is not None:
+        from .player_copies import place
+        shown = asked.of(args[1].system, args[1].sha256, args[4])
+        copies = list({place(path): path for path in [*copies, *shown]}.values())
     from .game_logs import write_conversion_log
     lines, emit = [], args[8]
 
@@ -932,7 +1082,10 @@ def _convert_in_budget(parallel_games, *args):
         emit(message)
     # no scan moves a report folder of this game while it converts (report_folders.retire_duplicates)
     with report_folders.converting(getattr(args[1], 'sha256', '')):
-        result = _convert_admitted(parallel_games, *args[:8], recorded, *args[9:])
+        result = _convert_admitted(parallel_games, *args[:8], recorded, *args[9:], **({'copies': copies} if copies else {}))
+    if copies:
+        from .player_copies import Asked, settle
+        settle(args[1].title, args[1].system, args[1].sha256, copies, asked or Asked(), result, recorded, in_use)
     trace = result.pop('_trace', None)
     if result.get('status') in ('success', 'error', 'stopped'):
         options = args[9] if len(args) > 9 and isinstance(args[9], dict) else {}
@@ -942,7 +1095,7 @@ def _convert_in_budget(parallel_games, *args):
     return result
 
 
-def _convert_admitted(parallel_games, *args):
+def _convert_admitted(parallel_games, *args, **named):
     # Context-local caps cannot leak between simultaneous workers.
     from .platforms import compilation_budget
     from .core import stop_requested
@@ -952,16 +1105,19 @@ def _convert_admitted(parallel_games, *args):
     # The conversion waits for room in memory (and on the graphics card) first.
     with core_budget.admission(item.system or '', stop_requested), compilation_budget(parallel_games):
         paused_before = core_budget.paused_seconds()
-        result = _convert_one(*args)
+        result = _convert_one(*args, **named)
         # U13, the lead's R4 (7 December 2026): a conversion that failed after the window's Pause held it may have failed for the
         # pause alone (a server that closed a transfer frozen mid-way): converted again once, unchanged (same inputs, imported
         # discoveries kept). Only a second failure goes on to the retry below.
         if result['status'] == 'error' and core_budget.paused_seconds() > paused_before and not stop_requested():
             emit(f'{item.title}: failed after a pause; converting it again once, unchanged.')
-            result = _convert_one(*args)
+            result = _convert_one(*args, **named)
         if recipe_directory() is not None:
             # Recipe mode (multiplayer): the paths are the host's record; without them it would be another game.
             return result
+        from .machine_cores import reads_imported
+        if not reads_imported(item.system or '', args[9]):
+            return result           # its core reads none of them: without them it would fail the same way
         # Shared hints may come from another converter and be wrong: a failed
         # conversion that had some (hints or observations) is retried once
         # without them. If it then succeeds, they caused the failure and leave
@@ -973,7 +1129,7 @@ def _convert_admitted(parallel_games, *args):
             return result
         emit(f'{item.title}: failed with imported discoveries; converting again without them.')
         with imported_set_aside(item.system, item.sha256):
-            retry = _convert_one(*args)
+            retry = _convert_one(*args, **named)
         if retry['status'] in ('success', 'current') and result.get('timed_out'):
             emit(f'{item.title}: converted without the imported discoveries after a step ran out of time; they are kept '
                  'for the next conversion.')
@@ -1051,7 +1207,9 @@ def _needs_shared(items: list[BatchItem], queued: list[int]) -> bool:
 def convert_batch(items: list[BatchItem], output: Path, *, cancel: Event | None = None,
                   on_event=lambda kind, index, value: None, emit=print, jobs: int = 1,
                   overwrite: bool = True, prepare_shared: bool = False, clear_stop: bool = True,
-                  **options) -> dict:
+                  in_use=None, asked=None, **options) -> dict:
+    """`asked`: the player's copies of these games the window's card showed, and the answer (player_copies.Asked); without it they all
+    stay."""
     if not isinstance(jobs, int) or jobs < 0:
         raise ValueError('Concurrent conversions must be 0 (automatic) or more.')
     jobs = core_budget.resolve_conversions(jobs)
@@ -1090,7 +1248,7 @@ def convert_batch(items: list[BatchItem], output: Path, *, cancel: Event | None 
     with ThreadPoolExecutor(max_workers=jobs, thread_name_prefix='retro-recomp') as executor:
         pending = {}
         while queued or pending:
-            core_budget.wait_resumed()      # the window's Pause (U13): no game is read or submitted until the resume
+            core_budget.hold_while_paused() # the window's Pause (U13): no game is read or submitted until the resume
             while queued and len(pending) < jobs and not (cancel and cancel.is_set()):
                 # A second copy of the same ROM waits for the first result: if
                 # the first failed, the later copy is still allowed to retry.
@@ -1115,8 +1273,10 @@ def convert_batch(items: list[BatchItem], output: Path, *, cancel: Event | None 
                         system = get_profile(item.system)
                         if profile_for_path(item.path, item.selected_system or None).id != system.id:
                             raise ConversionError("La console de cette ROM a changé depuis son ajout au lot.")
-                        if read_source(system, item.path, item.variant).sha256 != item.sha256:
+                        reading = read_source(system, item.path, item.variant)
+                        if reading.sha256 != item.sha256:
                             raise ConversionError("La ROM a changé depuis son ajout au lot ; ajoute-la à nouveau.")
+                        item.earlier = tuple(getattr(reading, 'earlier_games', ()) or ())
                         if identity in seen:
                             result.update(status="duplicate", duplicate_of=seen[identity],
                                 message=f"Contenu ROM identique à « {seen[identity]} » malgré le nom différent.")
@@ -1145,11 +1305,19 @@ def convert_batch(items: list[BatchItem], output: Path, *, cancel: Event | None 
                                 seen[identity] = item.title
                                 emit(f"{item.title} : {result['message']}")
                             else:
-                                target, previous = names[system.id].reserve(item, variant_titles.get(index))
+                                replacing = _replacing(item, game_output, emit, in_use)
+                                target, previous = names[system.id].reserve(item, variant_titles.get(index), replacing)
+                                if replacing is not None and target.name.casefold() != replacing.executable.name.casefold():
+                                    emit(f'{item.title}: « Replace » changes nothing, the game keeps its own exe ({target.name}); '
+                                         f'{replacing.executable.name} stays.')
+                                    replacing = None
+                                if asked is not None:       # what the card showed is the player's, whatever its name
+                                    previous = [path for path in previous if path not in asked]
                                 reports = names[system.id].report_folder(item, target)
                                 on_event("start", index, item.title)
                                 future = executor.submit(_convert_in_budget, jobs, index, item, len(items), system,
-                                    game_output, reports, target, previous, emit, options)
+                                    game_output, reports, target, previous, emit, options, replacing, in_use,
+                                    copies=names[system.id].copies(item, target, previous), asked=asked, in_use=in_use)
                                 pending[future] = (index, identity, target)
                                 active.add(identity)
                                 continue
@@ -1168,8 +1336,11 @@ def convert_batch(items: list[BatchItem], output: Path, *, cancel: Event | None 
                     result = future.result()
                     succeeded = result['status'] in ('success', 'current')
                     names[identity[0]].finish(target, identity[1], succeeded)
+                    if succeeded or result['status'] == MEASURED:
+                        seen[identity] = items[index].title     # a second copy of the ROM would give the same
                     if succeeded:
-                        seen[identity] = items[index].title
+                        from . import take_back_marks
+                        take_back_marks.clear(*identity)        # a game whose reconversion from its export failed: its export may be asked again
                     results[index] = result
                     conversion_counts.converted([result])       # at once: a batch cut short keeps what it made
                     on_event("result", index, result)
@@ -1187,6 +1358,7 @@ def convert_batch(items: list[BatchItem], output: Path, *, cancel: Event | None 
         "failed": sum(r["status"] == "error" for r in completed),
         "unrecognized": sum(r["status"] == "unrecognized" for r in completed),
         "skipped": sum(r["status"] == "skipped" for r in completed),
+        "measured": sum(r["status"] == MEASURED for r in completed),
         "duplicates": sum(r["status"] == "duplicate" for r in completed), "games": completed}
     record['existing'] = sum(r['status'] == 'existing' for r in completed)
     record['current'] = sum(r['status'] == 'current' for r in completed)

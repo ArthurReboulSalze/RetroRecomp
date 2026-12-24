@@ -59,7 +59,16 @@ def image(parts: dict[int, list[int]], size: int) -> bytes:
     return bytes(data)
 
 
+def tas_kept(address: int, register: int) -> list[int]:
+    """TAS on a byte that holds $01, then one access nothing answers when bit 7 was written."""
+    at = [address >> 16 & 0xffff, address & 0xffff]
+    return [*b(address, 0x01), 0x4af9, *at, 0x0839, 0x0007, *at, 0x6706, *read(register)]
+
+
+# The console's 68000 loses the write of TAS (nothing at $FF0020, and one access of the CD port, not two); the CD unit's keeps it (SUB_PROGRAM).
+MAIN_TAS = [*tas_kept(0xff0020, 0xa12040), 0x4af9, 0x00a1, 0x2040]
 SUB_PROGRAM = [
+    *tas_kept(0x007100, 0xff80f0),
     *w(0x0ff8002, 0x001c), *w(0x080000, 0x1111),             # 1M mode with the forbidden priority, then a write through the dot window
     *read(0xff80f0), *store(0x0f0000),                       # a register and an address nothing answers
     *b(0xff8037, 4), *w(0xff8042, 0x0e00), *w(0xff8044, 0), *w(0xff8046, 0), *w(0xff8048, 0), *w(0xff804a, 0x0001),     # drive command 14
@@ -179,11 +188,11 @@ def main() -> int:
         work.mkdir(parents=True, exist_ok=True)
         reference, generator = megacd_build.reference(engine, work / 'reference', 'ntsc', geolith=options.geolith)
         observed = work / 'observed.bin'
-        program = bios([*read(0xff0001), *LOOP])
+        program = bios([*MAIN_TAS, *read(0xff0001), *LOOP])
         pack = ('--disc', str(disc(work)))
         code, report, trace = probe(reference, work, program, *pack, '--observe', str(observed), '--observe-z80', str(work / 'z80.json'))
         check('the program runs to its end', (code, report['frames'], report['fault']), (0, 20, ''))
-        check('accesses nothing answers are counted, per processor', report['open_bus'], [2, 2])
+        check('accesses nothing answers are counted, per processor; TAS writes on the CD unit\'s 68000 only', report['open_bus'], [3, 3])
         check('a word at an odd address takes vector 3, once each', report['address_errors'], [1, 1])
         check('an unknown drive command is an answer, and is noted', report['unknown_command'], 14)
         check('everything was interpreted', (report['native'], report['interpreted'][2] > 10000), ([0, 0, 0], True))

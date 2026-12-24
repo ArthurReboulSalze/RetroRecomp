@@ -53,6 +53,12 @@ class ScenarioTests(unittest.TestCase):
             self.assertTrue(any(s[key] for s in summaries), key)
         self.assertEqual({s['planes'] for s in summaries}, set(range(1, 7)))
 
+    def test_the_wide_line_scenario_is_the_amiga_1200s_and_runs_past_the_line(self):
+        scenario = selftest.wide_fetch_scenario()
+        self.assertTrue(scenario.aga)
+        self.assertGreater(selftest.WIDE_WORDS * 16, selftest.WIDE_SHOWN)
+        self.assertLessEqual(max(address + len(data) for address, data in scenario.regions), selftest.UNTOUCHED)
+
     def test_the_scenario_file_has_its_header_rom_and_regions(self):
         scenario = selftest.generate(3, frames=2)
         with tempfile.TemporaryDirectory() as folder:

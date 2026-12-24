@@ -68,10 +68,23 @@ RECORD_RULES = {
 # 1: first revision (14 November 2026, the Amiga joins the base).
 # 2: the 68EC020 of the Amiga 1200 (lengths by extension words, Bcc.L targets, Moira's 68020 core; 15 November 2026). The A500's output is unchanged.
 # 3: vAmiga v5.1 (28 November 2026): two carried fixes are upstream's now, the generator is otherwise unchanged; the pin alone re-qualifies the paths.
-GENERATOR_REVISION = 3
+# 4: the Kickstart's return addresses (19 December 2026): a JSR of the Kickstart to code outside it leaves the address of its copy in ExpMem, as
+#    WHDLoad's relocated Kickstart would, and the copy runs at its ROM address (Moira's execJsr and the translator's JSR; amiga_vamiga.py).
+#    A RAM path's own JSR is unchanged, but the form of every JSR is new code.
+#    Also in 4, the same release (1.15.7): the vertical display window closes on the last line of a short frame too (vAmiga closed it only
+#    on a long frame's; 21 December 2026, Alien Breed: Tower Assault's title began 18 lines low). The generator is unchanged; the machine's
+#    DMA in such frames is not.
+#    Also in 4, the same release: a word that is no 68000 instruction is one word long in the table of lengths an Amiga 500 record is read with
+#    (m68k_media_knowledge.py, 22 December 2026). The generated code takes Moira's own lengths and is unchanged.
+# 22 December 2026, revision unchanged: amiga_codegen.py and m68k_observed.py take write_changed from pinned_text.py; the text is the same.
+# 5: WHDLoad's read of the keyboard's CIA before each interrupt of levels 1 to 3 on the Amiga 1200 (20 December 2026): the moments at which a
+#    program's handlers run move there (Moira's willInterrupt; amiga_vamiga.py). The Amiga 500's machine and every generated form are unchanged.
+#    Also in 5: the slave's own data at an odd address (20 December 2026): an instruction of the slave's image reads and writes it on the 68000 too, as on a
+#    68020, instead of stopping in an address error (Moira's read, write, MOVE and MOVEM, and the translator's; amiga_vamiga.py).
+GENERATOR_REVISION = 5
 NATIVE_INPUTS = ('native/amiga_machine/amiga_bus.cpp', 'native/amiga_machine/amiga_bus.h', 'native/amiga_machine/moira_map.cpp')
 GENERATOR_SOURCES = ('retrorecomp/amiga_codegen.py', 'retrorecomp/amiga_translate.py', 'retrorecomp/amiga_vamiga.py', 'retrorecomp/m68k_observed.py',
-                     'retrorecomp/m68020_lengths.py')
+                     'retrorecomp/m68020_lengths.py', 'retrorecomp/m68k_record_walk.py')
 
 
 def text_digest(name: str, root: Path | None = None) -> str:
@@ -100,11 +113,11 @@ UnknownFormat = pp.UnknownFormat
 def install_content(blob: bytes, slave_path: str | None = None) -> bytes:
     """The install as the paths count it: the slave, then every file the slave may load in the order of their names, each padded to an even
     length (a file may start at any byte of the archive; the 68000's code starts at even addresses). The same archive gives the same bytes."""
-    from . import amiga_lha, amiga_whdload
+    from . import amiga_media, amiga_whdload
     install = amiga_whdload.install(blob, choose=slave_path)
-    members = {member.name: member for member in amiga_lha.members(blob)}
-    parts = [amiga_lha.extract(blob, members[install.slave_path])]
-    parts += [amiga_lha.extract(blob, member) for _, member in sorted(install.files.items())]
+    members = {member.name: member for member in amiga_media.members(blob)}
+    parts = [amiga_media.extract(blob, members[install.slave_path])]
+    parts += [amiga_media.extract(blob, member) for _, member in sorted(install.files.items())]
     return b''.join(part + b'\0' * (len(part) & 1) for part in parts)
 
 

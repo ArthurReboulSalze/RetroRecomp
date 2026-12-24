@@ -57,6 +57,7 @@ static bool msx_effects_allowed = true;
  * after the game last wrote and when the game closes; the embedded disks are never changed. Page Up / Page Down (the computers'
  * keys, rrhk_computer.inc) put the previous or next disk in drive A. */
 #if RR_MSX_DISKS
+#include "disk_copies.inc"
 static const uint32_t disk_sizes[RR_MSX_DISKS] = RR_MSX_DISK_SIZES;
 static uint8_t disk_data[RR_MSX_DISKS][2u * MSX_FDC_TRACKS * MSX_FDC_SPT * MSX_FDC_SECTOR];
 static uint8_t disk_dirty[RR_MSX_DISKS];
@@ -78,44 +79,28 @@ static uint32_t play_media_commands, play_media_boot;
 static int play_media_ready;
 #endif
 
-static int disk_copy_path(unsigned n, wchar_t *out)
-{
-    char path[1100];
-    snprintf(path, sizeof path, "%s/disk-%u.dsk", disk_folder, n + 1);
-    return rr_from_utf8(path, out, 1100);
-}
+/* The copies themselves are native/disk_copies.inc's, as on the Amstrad CPC. */
+static RrDiskCopies copies;
 
 static void disks_load_copies(void)
 {
-    for (unsigned n = 0; n < RR_MSX_DISKS; ++n) {
-        wchar_t path[1100];
-        if (!disk_copy_path(n, path)) continue;
-        FILE *f = rr_fopen(path, L"rb");
-        if (!f) continue;
-        static uint8_t copy[sizeof disk_data[0]];
-        size_t got = fread(copy, 1, sizeof copy, f);
-        fclose(f);
-        if (got == disk_sizes[n])                /* a copy of another size is not this disk's: the embedded one is kept */
-            memcpy(disk_data[n], copy, got);
-    }
+    rr_disk_copies_init(&copies, disk_folder);
+    copies.count = RR_MSX_DISKS;
+    for (unsigned n = 0; n < RR_MSX_DISKS; ++n) copies.disk[n] = (RrDiskImage){ disk_data[n], disk_sizes[n], 0, 0 };
+    rr_disk_copies_load(&copies);
 }
 
-static void disks_save(void)
+static int disks_write(int (*write)(RrDiskCopies *))
 {
-    if (!disk_copies) return;
+    if (!disk_copies) return 1;
     disk_take_written();
-    for (unsigned n = 0; n < RR_MSX_DISKS; ++n) {
-        if (!disk_dirty[n]) continue;
-        wchar_t path[1100], staged[1100];
-        if (!disk_copy_path(n, path)) continue;
-        swprintf(staged, 1100, L"%ls.tmp", path);
-        FILE *f = rr_fopen(staged, L"wb");
-        if (!f) continue;
-        int ok = fwrite(disk_data[n], 1, disk_sizes[n], f) == disk_sizes[n] && rr_flush_file(f);
-        ok = fclose(f) == 0 && ok;
-        if (ok && rr_replace(staged, path)) disk_dirty[n] = 0; else rr_remove(staged);
-    }
+    for (unsigned n = 0; n < RR_MSX_DISKS; ++n) copies.disk[n].dirty = disk_dirty[n];
+    const int ok = write(&copies);
+    for (unsigned n = 0; n < RR_MSX_DISKS; ++n) disk_dirty[n] = copies.disk[n].dirty;
+    return ok;
 }
+static void disks_save(void) { disks_write(rr_disk_copies_save); }
+static int disks_commit(void) { return disks_write(rr_disk_copies_commit); }     /* the host, when a match ends cleanly */
 
 static void disks_at_exit(void) { if (msx_effects_allowed) disks_save(); }
 
@@ -345,19 +330,12 @@ static void msx_main_service(void)
         return;
     }
     if (sram_size) {
-        /* A save the game could not use never stops it: it is set aside, the game starts blank, the player is told once. */
-        static int told;
-        if (!told) {
-            told = 1;
-            unsigned state = msx_sram_notice();
-            if (state == 1) rrhk_notice(rr_tr("Save unreadable: set aside"), 6000);
-            else if (state == 2) rrhk_notice(rr_tr("Save unreadable: saving is off"), 6000);
-        }
         if (msx_effects_allowed)
             msx_sram_flush(SDL_GetTicks64(), false);
     }
 #if RR_MSX_DISKS
     disks_swap();
+    rrc_save_held_notice(copies.refused, RR_MSX_DISKS == 1);
     {   /* what the game wrote goes to its copy once the disk has been quiet for about three seconds */
         static unsigned quiet;
         if (fdc.disk[0].written) { disk_take_written(); quiet = 0; }

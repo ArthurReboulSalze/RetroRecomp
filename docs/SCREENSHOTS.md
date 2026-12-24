@@ -104,15 +104,15 @@ you watch. The rooms are samples.
 
 ## Options
 
-![Options in Japanese, with the list of the ten colour themes open](../MEDIAS/RetroRecomp_Options_ja.png)
+![Options in Japanese, on its Appearance part, with the list of the ten colour themes open](../MEDIAS/RetroRecomp_Options_ja.png)
 
-Options, in Japanese, with the list of colour themes open. Everything is on one page in three columns: General, BIOS and firmware, Conversion and Appearance; Box art,
-the account and Disk space; then the machines.
+Options, in Japanese, on **Appearance**, with the list of colour themes open. The list on the left holds the eight parts: General, BIOS and
+firmware, Conversion, Appearance, Box art, Machines, Disk space and Account. The arrow keys move in it too.
 
-![Options in Russian, the Mega Drive chosen in the third column: its scan level and its folders](../MEDIAS/RetroRecomp_Options_ru.png)
+![Options in Russian, on its Machines part, the Mega Drive chosen: its scan level and its folders](../MEDIAS/RetroRecomp_Options_ru.png)
 
-Options, in Russian: choose a machine at the top of the third column (here the Mega Drive), and its scan level and folders come under it, with its
-firmware on a machine that needs one.
+Options, in Russian, on **Machines**: choose a machine at the top (here the Mega Drive), and its scan level and folders come under it, with
+its firmware on a machine that needs one.
 
 ## ROM folders
 

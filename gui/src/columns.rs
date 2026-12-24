@@ -1,22 +1,124 @@
-//! The lists' columns resized by hand (a player's remark of 15 December 2026: the Tk window let him, the Rust one did not): the edge
-//! between two columns is dragged, the two share their width, and the widths are kept in the preferences (`queue_columns`,
-//! `games_columns`), in design pixels. Double-click on an edge: the widths as designed.
+//! The lists' columns as the player wants them, the ROM queue's and Compiled Games': the edge between two columns is dragged (a
+//! player's remark of 15 December 2026: the Tk window let him, the Rust one did not) and the two share their width; a double-click
+//! on an edge puts the designed widths back; a right click on the captions opens a menu that shows and hides columns (Arthur,
+//! 23 December 2026). Kept in the preferences (`queue_columns`, `games_columns`) by the columns' names, never by their places: a
+//! column added by a later version moves none of the player's choices.
 
-use crate::app::{App, Drag, Pending};
+use crate::app::{Action, App, Drag, Pending, Ui};
 use crate::json::{obj, Json};
+use crate::overlay::{Item, Menu, Overlay};
 use crate::paint::Scale;
+use std::collections::{BTreeMap, BTreeSet};
+
+/// The game's name: the column that always stays, in both lists.
+const TITLE: &str = "title";
+
+/// A column of one of the two lists.
+pub trait ListColumn: Copy + PartialEq + 'static {
+    /// Every column of the list, in the order it is drawn.
+    const ALL: &'static [Self];
+    /// The columns of a list of widths, as the preferences kept them up to 1.15.6.
+    const FORMER: [&'static str; 7];
+    /// The columns an upright window goes without, the first to go first (`Own::fitting`).
+    const SPARE: &'static [&'static str];
+    /// What the preferences call it: never renamed.
+    fn name(self) -> &'static str;
+    /// Its design width, whether it takes the room left, and its least width.
+    fn design(self) -> (f32, bool, f32);
+    /// The key of its words in the columns' menu.
+    fn words(self) -> &'static str;
+}
+
+/// A fair width for a column of titles, in design pixels.
+const FAIR: f32 = 130.0;
+
+/// What the player set of a list's columns: widths in design pixels (a column without any: as designed) and the hidden ones. A name
+/// this version does not know (a later one's column) is kept as it is.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Own {
+    pub widths: BTreeMap<String, f32>,
+    pub hidden: BTreeSet<String>,
+}
+
+impl Own {
+    /// As the preferences keep it: {"widths": {name: width}, "hidden": [name]}, or a list of widths up to 1.15.6.
+    pub fn read<C: ListColumn>(saved: &Json) -> Own {
+        let width = |value: &Json| value.opt_num().map(|width| width as f32);
+        if let Json::Arr(widths) = saved {
+            let widths: Vec<f32> = widths.iter().filter_map(width).collect();
+            let named = C::FORMER.iter().map(|name| name.to_string()).zip(widths.iter().copied());
+            return Own { widths: if widths.len() == C::FORMER.len() { named.collect() } else { BTreeMap::new() }, hidden: BTreeSet::new() };
+        }
+        Own { widths: saved.get("widths").obj().iter().filter_map(|(name, value)| Some((name.clone(), width(value)?))).collect(),
+              hidden: saved.get("hidden").arr().iter().filter_map(Json::opt_str).filter(|name| *name != TITLE).map(str::to_string).collect() }
+    }
+
+    fn json(&self) -> Json {
+        let widths = self.widths.iter().map(|(name, w)| (name.clone(), Json::Num((*w as f64 * 10.0).round() / 10.0))).collect();
+        obj([("widths", Json::Obj(widths)), ("hidden", Json::Arr(self.hidden.iter().map(|name| name.as_str().into()).collect()))])
+    }
+
+    /// The columns shown, in their order.
+    pub fn shown<C: ListColumn>(&self) -> Vec<C> {
+        C::ALL.iter().copied().filter(|column| !self.hidden.contains(column.name())).collect()
+    }
+
+    /// One column's design. One pulled to its least is kept in whole pixels, so a little under it once divided by the scale (81
+    /// pixels at 125 % for a least of 65: 64.8): it is its least.
+    fn design<C: ListColumn>(&self, column: C) -> (f32, bool, f32) {
+        let (width, stretch, least) = column.design();
+        let own = self.widths.get(column.name()).copied().filter(|own| own.is_finite() && *own > least - 1.0);
+        (own.map_or(width, |own| own.max(least)), stretch, least)
+    }
+
+    /// The columns shown, with their x and width in a list `room` wide.
+    pub fn place<C: ListColumn>(&self, room: i32, s: Scale) -> Vec<(C, i32, i32)> {
+        let shown = self.shown::<C>();
+        let design: Vec<(f32, bool, f32)> = shown.iter().map(|column| self.design(*column)).collect();
+        shown.into_iter().zip(crate::view::column_widths(&design, room, s)).map(|(column, (at, w))| (column, at, w)).collect()
+    }
+
+    /// The same in an upright window (view.rs, `narrow`): the columns the list can do without go, one by one, until the others have a fair
+    /// width. What the player chose is not touched: a wider window shows it again.
+    pub fn fitting<C: ListColumn>(&self, room: i32, s: Scale) -> Vec<(C, i32, i32)> {
+        let mut own = self.clone();
+        for spare in C::SPARE {
+            let wanted: f32 = own.shown::<C>().iter().map(|column| {
+                let (width, stretch, least) = own.design(*column);
+                if stretch { width.min(FAIR).max(least) } else { width }
+            }).sum();
+            if s.px(wanted) <= room {
+                break;
+            }
+            own.hidden.insert(spare.to_string());
+        }
+        own.place(room, s)
+    }
+}
+
+/// What a drag needs of the columns as placed: name, width, least width.
+type Placed = (&'static str, i32, f32);
+
+fn placed<C: ListColumn>(columns: &[(C, i32, i32)]) -> Vec<Placed> {
+    columns.iter().map(|&(column, _, w)| (column.name(), w, column.design().2)).collect()
+}
+
+/// The menu a right click on a list's captions opens: a tick per column, and the designed columns and widths back.
+pub fn menu_items(ui: &Ui, games: bool) -> Vec<Item> {
+    fn ticks<C: ListColumn>(ui: &Ui, own: &Own, games: bool) -> Vec<Item> {
+        C::ALL.iter().map(|column| Item::Check { label: ui.tr(column.words()), checked: !own.hidden.contains(column.name()), enabled: column.name() != TITLE,
+                                                 action: Action::Column(games, column.name()) }).collect()
+    }
+    let own = if games { &ui.games.columns } else { &ui.queue_columns };
+    let mut items = if games { ticks::<crate::games::GCol>(ui, own, games) } else { ticks::<crate::model::Column>(ui, own, games) };
+    items.push(Item::Separator);
+    items.push(Item::Command { label: ui.tr("columns_reset"), enabled: *own != Own::default(), action: Action::ColumnsReset(games) });
+    items
+}
 
 /// How near an edge the pointer must be: a sixth of the caption row, at least 3 pixels.
 pub fn near(heading_h: i32) -> i32 {
     (heading_h / 6).max(3)
-}
-
-/// The design widths of a list's columns: the player's own when they fit the list, else the list's.
-pub fn design(own: &[f32], list: &[(f32, bool, f32)]) -> Vec<(f32, bool, f32)> {
-    if own.len() != list.len() {
-        return list.to_vec();
-    }
-    list.iter().zip(own).map(|(&(w, stretch, least), &mine)| (if mine.is_finite() && mine >= least { mine } else { w }, stretch, least)).collect()
 }
 
 /// The edge under `x` (the one after column `index`), from the columns as placed: (x, width) from the list's left; `near` in pixels.
@@ -35,65 +137,98 @@ pub fn moved(widths: &[i32], least: &[i32], index: usize, dx: i32) -> Vec<i32> {
     out
 }
 
-/// What a drag holds: which list, the edge, where it started, the widths then.
+/// What a drag holds: which list, the edge, where it started, the columns then.
 #[derive(Clone, Debug)]
 pub struct Held {
-    pub games: bool,
-    pub edge: usize,
-    pub from: i32,
-    pub widths: Vec<i32>,
+    games: bool,
+    edge: usize,
+    from: i32,
+    columns: Vec<Placed>,
 }
 
 impl App {
-    fn list_columns(&self, games: bool) -> (Vec<(i32, i32)>, Vec<f32>) {
-        if games {
-            let columns = self.layout.games.as_ref().map(|l| l.columns.iter().map(|&(_, at, w)| (at, w)).collect()).unwrap_or_default();
-            (columns, crate::games::GCOLUMNS.iter().map(|&(.., least)| least).collect())
-        } else {
-            let least = crate::model::COLUMNS.iter().map(|column| crate::view::least_width(*column)).collect();
-            (self.layout.columns.iter().map(|&(_, at, w)| (at, w)).collect(), least)
-        }
-    }
-
     /// A press on an edge: the drag starts; a second press soon after on the same edge puts the designed widths back.
     pub(crate) fn columns_pressed(&mut self, games: bool, edge: usize, x: i32) {
         let now = std::time::Instant::now();
         if self.columns_click.is_some_and(|(was, at)| was == (games, edge) && now.duration_since(at).as_millis() < 450) {
             self.columns_click = None;
-            *self.widths_of(games) = Vec::new();
+            self.columns_of(games).widths.clear();
             self.save_columns(games);
             return;
         }
         self.columns_click = Some(((games, edge), now));
-        let widths = self.list_columns(games).0.iter().map(|&(_, w)| w).collect();
-        self.drag = Some(Drag::Columns(Held { games, edge, from: x, widths }));
+        let columns = if games { self.layout.games.as_ref().map(|l| placed(&l.columns)).unwrap_or_default() } else { placed(&self.layout.columns) };
+        self.drag = Some(Drag::Columns(Held { games, edge, from: x, columns }));
     }
 
     pub(crate) fn columns_moved(&mut self, held: &Held, x: i32) {
         let s = Scale(self.scale);
-        let least: Vec<i32> = self.list_columns(held.games).1.iter().map(|w| s.px(*w)).collect();
-        let widths = moved(&held.widths, &least, held.edge, x - held.from);
-        *self.widths_of(held.games) = widths.iter().map(|w| *w as f32 / self.scale).collect();
+        let (widths, least): (Vec<i32>, Vec<i32>) = held.columns.iter().map(|&(_, w, least)| (w, s.px(least))).unzip();
+        let widths = moved(&widths, &least, held.edge, x - held.from);
+        let kept = held.columns.iter().zip(widths).map(|(&(name, ..), w)| (name.to_string(), w as f32 / s.0));
+        self.columns_of(held.games).widths.extend(kept);
     }
 
     pub(crate) fn columns_released(&mut self, held: &Held) {
         self.save_columns(held.games);
     }
 
-    fn widths_of(&mut self, games: bool) -> &mut Vec<f32> {
-        if games { &mut self.ui.games.widths } else { &mut self.ui.queue_widths }
+    pub(crate) fn columns_menu(&mut self, games: bool) {
+        self.ui.overlay = Some(Overlay::Menu(Menu::new(self.mouse, menu_items(&self.ui, games))));
+    }
+
+    /// A tick of the menu: the column shown or hidden, the menu still open. A list sorted by a column that goes is no longer sorted
+    /// by it, since nothing would show it: the queue's rows stay where they are, Compiled Games goes back to the names.
+    pub(crate) fn column_ticked(&mut self, games: bool, name: &'static str) {
+        let own = self.columns_of(games);
+        if !own.hidden.remove(name) {
+            own.hidden.insert(name.to_string());
+            if games && self.ui.games.sort.is_some_and(|(column, _)| column.name() == name) {
+                self.ui.games.sort = None;
+                self.refilter_games();
+            } else if !games && self.ui.queue.sort.is_some_and(|(column, _)| column.name() == name) {
+                self.ui.queue.sort = None;
+            }
+        }
+        self.save_columns(games);
+        let items = menu_items(&self.ui, games);
+        if let Some(Overlay::Menu(menu)) = &mut self.ui.overlay {
+            menu.items = items;
+        }
+        self.redraw();
+    }
+
+    pub(crate) fn columns_reset(&mut self, games: bool) {
+        *self.columns_of(games) = Own::default();
+        self.save_columns(games);
+    }
+
+    /// What the pointer resting on a caption says: the column's whole name, and where to choose the columns.
+    pub(crate) fn column_tip(&self, games: bool, index: usize) -> Option<String> {
+        let words = if games { self.layout.games.as_ref()?.columns.get(index)?.0.words() } else { self.layout.columns.get(index)?.0.words() };
+        Some(format!("{}\n{}", self.ui.tr(words), self.ui.tr("tip_columns")))
+    }
+
+    fn columns_of(&mut self, games: bool) -> &mut Own {
+        if games { &mut self.ui.games.columns } else { &mut self.ui.queue_columns }
     }
 
     fn save_columns(&mut self, games: bool) {
-        let widths: Vec<Json> = self.widths_of(games).iter().map(|w| Json::Num((*w as f64 * 10.0).round() / 10.0)).collect();
+        let own = self.columns_of(games).json();
         let key = if games { "games_columns" } else { "queue_columns" };
-        self.request("preferences", obj([("values", obj([(key, Json::Arr(widths))]))]), Pending::Ignore);
+        self.request("preferences", obj([("values", obj([(key, own)]))]), Pending::Ignore);
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::games::GCol;
+    use crate::model::Column;
+
+    fn own(json: &str) -> Own {
+        Own::read::<Column>(&Json::parse(json).unwrap())
+    }
 
     #[test]
     fn two_neighbours_share_their_width_and_none_goes_under_its_least() {
@@ -105,11 +240,110 @@ mod tests {
     }
 
     #[test]
-    fn the_players_widths_count_only_when_they_fit_the_list() {
-        let list = [(100.0, true, 60.0), (50.0, false, 40.0)];
-        assert_eq!(design(&[], &list), list.to_vec());
-        assert_eq!(design(&[120.0, 35.0], &list), vec![(120.0, true, 60.0), (50.0, false, 40.0)], "35 is under its least");
-        assert_eq!(design(&[1.0, 2.0, 3.0], &list), list.to_vec(), "another number of columns: the list's");
+    fn a_width_counts_when_it_reaches_the_columns_least() {
+        let wide = |json: &str| own(json).design(Column::System).0;
+        assert_eq!(wide(r#"{"widths":{"system":140}}"#), 140.0);
+        assert_eq!(wide(r#"{"widths":{"system":35}}"#), Column::System.design().0, "under its least: as designed");
+        assert_eq!(wide(r#"{"widths":{"system":59.2}}"#), 60.0, "its least, a pixel's rounding under");
+        assert_eq!(wide("null"), Column::System.design().0);
+    }
+
+    #[test]
+    fn a_column_pulled_to_its_least_stays_there_at_every_scale() {
+        fn check<C: ListColumn>() {
+            for scale in [1.0f32, 1.1, 1.25, 1.35, 1.5, 1.75, 2.0, 2.25, 3.0] {
+                let s = Scale(scale);
+                for column in C::ALL {
+                    let least = s.px(column.design().2);
+                    let mut own = Own::default();
+                    // as a drag leaves it, then as the preferences keep it: one decimal
+                    own.widths.insert(column.name().into(), least as f32 / scale);
+                    assert_eq!(s.px(own.design(*column).0), least, "{} at {scale}", column.name());
+                    assert_eq!(s.px(Own::read::<C>(&own.json()).design(*column).0), least, "{} at {scale}, kept", column.name());
+                }
+            }
+        }
+        check::<Column>();
+        check::<GCol>();
+    }
+
+    #[test]
+    fn a_list_of_widths_saved_up_to_1_15_6_is_carried_over_by_name() {
+        let queue = own("[400,90,110,61,77,28,168]");
+        assert_eq!(queue.widths.get("title"), Some(&400.0));
+        assert_eq!(queue.design(Column::Status).0, 168.0);
+        assert_eq!(queue.design(Column::File), Column::File.design(), "the new column: as designed");
+        assert_eq!(queue.shown::<Column>(), Column::ALL, "nothing hidden");
+        let games = Own::read::<GCol>(&Json::parse("[36,300,108,72,85,95,190.5]").unwrap());
+        assert_eq!((games.design(GCol::Title).0, games.design(GCol::Status).0), (300.0, 190.5));
+        assert_eq!(own("[1,2,3]"), Own::default(), "another number of widths: as designed");
+        assert_eq!(own("null"), Own::default());
+    }
+
+    #[test]
+    fn hidden_columns_are_kept_by_name_and_the_games_name_always_stays() {
+        let kept = own(r#"{"widths":{"title":300,"later":80},"hidden":["size","title","later"]}"#);
+        assert!(!kept.shown::<Column>().contains(&Column::Size));
+        assert!(kept.shown::<Column>().contains(&Column::Title));
+        assert_eq!(Own::read::<Column>(&kept.json()), kept, "a later version's column too");
+        assert!(kept.widths.contains_key("later") && kept.hidden.contains("later"));
+    }
+
+    #[test]
+    fn the_room_of_a_hidden_column_goes_to_the_stretching_ones() {
+        fn check<C: ListColumn + std::fmt::Debug>(room: f32) {
+            for scale in [1.0f32, 1.25, 1.5, 2.0] {
+                let s = Scale(scale);
+                let room = s.px(room);
+                // each column alone hidden, then everything but the game's name
+                let mut sets: Vec<Vec<C>> = C::ALL.iter().filter(|column| column.name() != TITLE).map(|column| vec![*column]).collect();
+                sets.push(sets.concat());
+                for hidden in sets {
+                    let own = Own { hidden: hidden.iter().map(|column| column.name().to_string()).collect(), ..Own::default() };
+                    let placed = own.place::<C>(room, s);
+                    assert_eq!(placed.len() + hidden.len(), C::ALL.len());
+                    assert_eq!(placed.iter().map(|(_, _, w)| w).sum::<i32>(), room, "the list is filled, never more: without {hidden:?} at {scale}");
+                    for (column, _, w) in placed {
+                        assert!(w >= s.px(column.design().2), "{column:?} under its least, without {hidden:?} at {scale}");
+                    }
+                }
+            }
+        }
+        // the lists of the smallest window and of the first one
+        for room in [860.0, 934.0] {
+            check::<Column>(room);
+        }
+        for room in [560.0, 800.0] {
+            check::<GCol>(room);
+        }
+    }
+
+    #[test]
+    fn a_right_click_on_the_captions_shows_and_hides_columns() {
+        let Some(mut app) = App::for_tests() else { return };
+        let assets = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../assets");
+        app.text = Some(crate::text::Text::load(&assets, false).unwrap());
+        let ticked = |app: &App| match &app.ui.overlay {
+            Some(Overlay::Menu(menu)) => menu.items.iter().filter(|item| matches!(item, Item::Check { checked: true, .. })).count(),
+            _ => 0,
+        };
+        app.ui.queue.sort = Some((Column::Size, true));
+        app.columns_menu(false);
+        assert_eq!(ticked(&app), Column::ALL.len());
+        app.column_ticked(false, "file");
+        assert_eq!((ticked(&app), app.ui.queue.sort), (Column::ALL.len() - 1, Some((Column::Size, true))), "the menu stays, the order too");
+        app.column_ticked(false, "size");
+        assert!(app.ui.queue.sort.is_none(), "no order by a column nobody sees");
+        app.column_ticked(false, "file");
+        assert_eq!(app.ui.queue_columns.hidden.iter().map(String::as_str).collect::<Vec<_>>(), ["size"]);
+        assert_eq!(app.ui.games.columns, Own::default(), "the other list keeps its own");
+        app.columns_reset(false);
+        assert_eq!(app.ui.queue_columns, Own::default());
+        app.ui.games.sort = Some((GCol::Hints, false));
+        app.columns_menu(true);
+        app.column_ticked(true, "hints");
+        assert!(app.ui.games.sort.is_none());
+        assert_eq!(ticked(&app), GCol::ALL.len() - 1);
     }
 
     #[test]

@@ -583,6 +583,8 @@ pub fn paint(ui: &mut Ui, p: &mut Paint, size: (i32, i32)) {
         // a room of three or four players shows them all where the window is tall enough
         let crowded = mp.page == Page::Lobby && mp.room.as_ref().is_some_and(|room| room.seats_max > 2);
         let height = k.px(if crowded { 918.0 } else { 740.0 }).min(size.1 - k.px(16.0));
+        // an upright window gives the room all its height: its parts stand one under the other
+        let height = if mp.page == Page::Lobby && width < k.px(652.0) { (size.1 - k.px(16.0)).min(k.px(1240.0)) } else { height };
         let frame = Rect::new((size.0 - width) / 2, (size.1 - height) / 2, width, height);
         mp.frame = frame;
         k.p.card(frame, pal.gold, pal.background);

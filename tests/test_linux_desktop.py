@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from retrorecomp.linux_desktop import publish_launcher, retire_launcher, _argument, _value
+from retrorecomp.linux_desktop import launcher_files, publish_launcher, retire_launcher, _argument, _value
 
 
 class LinuxDesktopTests(unittest.TestCase):
@@ -52,6 +52,14 @@ class LinuxDesktopTests(unittest.TestCase):
         self.assertIn('User launcher', path.read_text())
         with self.assertRaises(ValueError):
             publish_launcher(self.exe, self.report_path, {})
+
+    @patch('retrorecomp.linux_desktop.platform.system', return_value='Linux')
+    def test_the_stale_launcher_of_a_replaced_game_is_taken_over(self, _):
+        path = publish_launcher(self.exe, self.report_path, self.report)
+        self.assertEqual([p.name for p in launcher_files(self.exe, 'a' * 64)], [path.name, 'a' * 64 + '.png'])
+        self.assertEqual(launcher_files(self.exe, 'b' * 64), [])
+        publish_launcher(self.exe, self.report_path, {**self.report, 'rom': {'sha256': 'b' * 64}})
+        self.assertIn('X-RetroRecomp-Identity=' + 'b' * 64, path.read_text())
 
     @patch('retrorecomp.linux_desktop.platform.system', return_value='Windows')
     def test_windows_has_no_launcher_side_effect(self, _):

@@ -12,16 +12,16 @@
 #define UNUSED(name) void name(void) { fprintf(stderr, "FAIL the adapter called " #name "\n"); abort(); }
 #ifdef PADKEYS_AMIGA
 UNUSED(rr_amiga_snap_load) UNUSED(rr_amiga_frame) UNUSED(rr_amiga_error) UNUSED(rr_amiga_viewport) UNUSED(rr_amiga_picture) UNUSED(rr_amiga_audio)
-UNUSED(rr_amiga_interpreted_count) UNUSED(rr_amiga_state_load) UNUSED(rr_amiga_state_save) UNUSED(rr_amiga_cpu_factor) UNUSED(rr_amiga_snap_bound)
+UNUSED(rr_amiga_interpreted_count) UNUSED(rr_amiga_state_load) UNUSED(rr_amiga_state_save) UNUSED(rr_amiga_snap_bound)
 UNUSED(rr_amiga_snap_save) UNUSED(rr_amiga_digest) UNUSED(rr_amiga_side_effects) UNUSED(rr_amiga_session_save) UNUSED(rr_amiga_session_save_put)
-UNUSED(rr_amiga_session_save_commit) UNUSED(rr_amiga_port1_mode)
-int rr_amiga_port1_device(void *session) { (void)session; return 0; }
+UNUSED(rr_amiga_session_save_commit) UNUSED(rr_amiga_insert_disk) UNUSED(rr_amiga_disk_index)
+UNUSED(rr_amiga_disk_count) UNUSED(rr_amiga_disk_changing) UNUSED(rr_amiga_disk_auto_change) UNUSED(rr_amiga_loading) UNUSED(rr_amiga_saves_refused)
 #endif
 #ifdef PADKEYS_ATARIST
 UNUSED(rr_snap_size) UNUSED(rr_st_disk_count) UNUSED(rr_st_disk_index) UNUSED(rr_st_insert_disk) UNUSED(rr_st_frame) UNUSED(rr_st_error)
-UNUSED(rr_st_picture) UNUSED(rr_st_audio) UNUSED(rr_st_interpreted_count) UNUSED(rr_snap_digest) UNUSED(rr_st_writes_count)
+UNUSED(rr_st_refresh_rate) UNUSED(rr_st_picture) UNUSED(rr_st_audio) UNUSED(rr_st_interpreted_count) UNUSED(rr_snap_digest) UNUSED(rr_st_writes_count)
 UNUSED(rr_st_mouse_pending) UNUSED(rr_st_writes_serialize) UNUSED(rr_st_writes_restore) UNUSED(rr_rtc_session_clock) UNUSED(rr_st_mouse_set_pending)
-UNUSED(rr_mouse_rest_reset) UNUSED(rr_snap_save) UNUSED(rr_snap_load)
+UNUSED(rr_mouse_rest_reset) UNUSED(rr_snap_save) UNUSED(rr_snap_load) UNUSED(rr_st_moved)
 #endif
 #ifdef PADKEYS_C64
 UNUSED(rr_c64_insert_disk) UNUSED(rr_c64_picture) UNUSED(rr_c64_picture_height)
@@ -43,10 +43,16 @@ UNUSED(tms9918_set_all_sprites) UNUSED(msx_v9938_set_all_sprites)
 #define rrhk_session_active harness_session_active
 #define rrhk_session_keys harness_session_keys
 #define rrhk_session_pointer harness_session_pointer
+#define rrhk_session_guest harness_session_guest
+#define rrhk_session_waiting harness_session_waiting
+#define rrhk_session_ports harness_session_ports
+#define rrhk_save_held harness_save_held
 #define SDL_GetRelativeMouseState harness_mouse
 #include "hostkit/hostkit.h"
 #include "platform_io.h"
-static bool in_session, host_types;
+static bool in_session, host_types, is_guest, no_setup;
+static int ports = 2;
+static RrhkPointer run_pointer = {.x = -1, .y = -1, .offscreen = true};      /* port 0's of the RUN */
 static Uint8 host_keys[SDL_NUM_SCANCODES];
 static Uint32 harness_buttons;
 static Uint32 harness_mouse(int *x, int *y) { if (x) *x = 0; if (y) *y = 0; return harness_buttons; }
@@ -54,7 +60,12 @@ static Uint32 harness_mouse(int *x, int *y) { if (x) *x = 0; if (y) *y = 0; retu
 void rrhk_mouse_hide(Uint32 buttons);       /* the kit's (rrhk_pointer.c): the buttons down when the screen-mode question ended */
 bool harness_session_active(void) { return in_session; }
 bool harness_session_keys(uint8_t *state) { memcpy(state, host_keys, SDL_NUM_SCANCODES); return host_types; }
-bool harness_session_pointer(int port, RrhkPointer *pointer) { (void)port; memset(pointer, 0, sizeof *pointer); pointer->offscreen = true; return false; }
+bool harness_session_pointer(int port, RrhkPointer *pointer) { *pointer = run_pointer; return in_session && !port && !run_pointer.offscreen; }
+bool harness_session_guest(void) { return in_session && is_guest; }
+bool harness_session_waiting(void) { return in_session && no_setup; }
+static int save_held_told;
+void harness_save_held(bool whole) { (void)whole; ++save_held_told; }
+int harness_session_ports(void) { return in_session ? ports : 0; }
 
 /* ---- what the frontend of a game gives its adapter ---- */
 static bool guest_keyboard, mouse_grab, mouse_game, input_focus = true, fast_forward, want_swap, want_eject;
@@ -95,6 +106,7 @@ static const int old_controls = Z_PAUSE, up = Z_UP;
 #include "msx_machine.h"
 STUB_STATES(msx)
 STUB_SAVES(msx)
+static unsigned msx_sram_notice(void) { return 0; }
 static uint8_t joy[2];
 void msx_joystick(MsxMachine *m, int port, uint8_t bits) { (void)m; joy[port] = bits; }
 unsigned msx_audio_take(MsxMachine *m, int16_t *o, unsigned c) { (void)m; (void)o; (void)c; return 0; }
@@ -133,8 +145,30 @@ static bool cd32_pad = true;
 static bool cd32_pad;
 #endif
 void rr_amiga_joystick(RrAmigaSession *s, unsigned bits) { (void)s; given[200] = (uint8_t)bits; given[205] = (uint8_t)(bits >> 8); }
-void rr_amiga_joystick2(RrAmigaSession *s, unsigned bits) { (void)s; given[201] = (uint8_t)bits; given[206] = (uint8_t)(bits >> 8); }
-void rr_amiga_mouse(RrAmigaSession *s, int dx, int dy, int left, int right) { (void)s; given[202] = (uint8_t)dx; given[203] = (uint8_t)dy; given[204] = (uint8_t)(left | right << 1); }
+void rr_amiga_cpu_factor(RrAmigaSession *s, int factor) { (void)s; (void)factor; }
+/* Port 1 as amiga_session.cpp keeps it (rr_amiga_mouse, rr_amiga_joystick2, rr_amiga_port1_mode): the device used last holds it, a mode keeps
+ * the other device out, and what is kept out never reaches the guest. */
+static struct { int mode, joystick; unsigned bits; int dx, dy, left, right, sent_left, sent_right; } port1;
+void rr_amiga_joystick2(RrAmigaSession *s, unsigned bits) {
+    (void)s; given[201] = (uint8_t)bits; given[206] = (uint8_t)(bits >> 8);
+    if (port1.mode != RR_AMIGA_PORT1_MOUSE && (((bits ^ port1.bits) & 0x3Fu) || (bits & ~port1.bits))) port1.joystick = 1;
+    port1.bits = bits;
+}
+void rr_amiga_mouse(RrAmigaSession *s, int dx, int dy, int left, int right) {
+    (void)s; given[202] = (uint8_t)dx; given[203] = (uint8_t)dy; given[204] = (uint8_t)(left | right << 1);
+    if (port1.mode != RR_AMIGA_PORT1_JOYSTICK) {
+        if (dx || dy || left != port1.sent_left || right != port1.sent_right) port1.joystick = 0;
+        port1.dx = dx; port1.dy = dy; port1.left = left; port1.right = right;
+    }
+    port1.sent_left = left; port1.sent_right = right;
+}
+void rr_amiga_port1_mode(RrAmigaSession *s, int mode) {
+    const int joystick = port1.joystick;
+    rr_amiga_mouse(s, 0, 0, 0, 0); rr_amiga_joystick2(s, 0);      /* what is held is let go before the mode changes */
+    port1.mode = mode; port1.joystick = joystick;
+    if (mode != RR_AMIGA_PORT1_FOLLOW) port1.joystick = mode == RR_AMIGA_PORT1_JOYSTICK;
+}
+int rr_amiga_port1_device(RrAmigaSession *s) { (void)s; return port1.joystick; }
 void rr_amiga_keys(RrAmigaSession *s, const uint8_t held[128]) { (void)s; memcpy(given, held, 128); }
 #include "hostkit/adapters/rrhk_amiga.inc"
 static void inputs(void) { a_inputs(); }
@@ -147,6 +181,9 @@ static const int old_controls = A_PAUSE, up = A_UP;
 #elif defined(PADKEYS_ATARIST)
 #include <libretro.h>
 #include "atarist_session.h"
+#include "platform_io.h"
+#include "save_read.h"
+static RrSaveHold writes_hold;
 enum { PATH_CAP = 1024 };
 static RrStSession *session;
 static char state_slot[PATH_CAP], writes_path[PATH_CAP];
@@ -155,6 +192,8 @@ static uint64_t frame_number, frame_limit;
 static void fail(const char *text) { (void)text; }
 void rr_st_joystick(RrStSession *s, unsigned port, unsigned bits) { (void)s; given[900 + port] = (uint8_t)bits; }
 void rr_st_mouse(RrStSession *s, int dx, int dy, int left, int right) { (void)s; given[902] = (uint8_t)dx; given[903] = (uint8_t)dy; given[904] = (uint8_t)(left | right << 1); }
+static int game_loads;
+int rr_st_loading(const RrStSession *s) { (void)s; return game_loads; }
 void rr_st_key(RrStSession *s, unsigned key, int down) { (void)s; given[key] = (uint8_t)down; }
 static void live_test_tick(unsigned frame) { (void)frame; }
 static void writes_tick(bool now) { (void)now; }
@@ -168,6 +207,9 @@ static void variant(int n) { (void)n; }
 static const int old_controls = S_PAUSE, up = S_UP;
 #elif defined(PADKEYS_C64)
 #include "c64_session.h"
+#include "platform_io.h"
+#include "save_read.h"
+static RrSaveHold writes_hold;
 enum { PATH_CAP = 1024 };
 static RrC64Session *session;
 static char state_slot[PATH_CAP], game_dir[PATH_CAP], writes_path[PATH_CAP];
@@ -177,7 +219,8 @@ static void fail(const char *text) { (void)text; }
 void rr_c64_joystick(RrC64Session *s, unsigned port, unsigned bits) { (void)s; given[100 + port] = (uint8_t)bits; }
 void rr_c64_keys(RrC64Session *s, const uint8_t held[RR_C64_KEYS]) { (void)s; memcpy(given, held, RR_C64_KEYS); }
 /* A machine that loads its first program, or not, and makes the sound of each frame it runs. */
-static int c64_starting, c64_turning;
+static int c64_starting, c64_turning, game_loads;
+int rr_c64_loading(const RrC64Session *s) { (void)s; return game_loads; }
 static size_t c64_sound;
 int rr_c64_starting(const RrC64Session *s) { (void)s; return c64_starting; }
 int rr_c64_drive_turning(const RrC64Session *s) { (void)s; return c64_turning; }
@@ -449,6 +492,16 @@ static void fkeys(Uint8 *held, const uint8_t *unused) {
     if (!memcmp(given, base, sizeof given)) { fprintf(stderr, "FAIL F3 pressed again does not reach the guest\n"); ++failures; }
     held[SDL_SCANCODE_F3] = 0; key_event(SDL_KEYUP, SDL_SCANCODE_F3, KMOD_NONE); frame(0, 0);
 }
+#ifdef PADKEYS_ATARIST
+#define s_pad_mouse x_pad_mouse            /* the names its checks were written with, before the Amiga shared the code (rrhk_pad_mouse.inc) */
+#define s_pad_mode_load x_pad_mode_load
+#include "atarist_pad_mouse.inc"
+#endif
+#ifdef PADKEYS_AMIGA
+#include "amiga_match_mouse.inc"
+#include "amiga_pad_mouse.inc"
+#endif
+#include "mouse_held.inc"
 static int check(Uint8 *held) {
     const RrhkMachine *m = rrhk_adapter();
     static uint8_t typed[sizeof given], rest[sizeof given];
@@ -516,7 +569,7 @@ static int check(Uint8 *held) {
     }
 #if defined(PADKEYS_AMIGA)
     /* a mouse game, its mouse captured: the left click stays the mouse's while Button A holds a key, and the click types nothing */
-    mouse_game = mouse_grab = true;
+    x_pad_mouse = mouse_game = mouse_grab = true;
     map_one(0, RRC_BUTTON_A, SDL_SCANCODE_A);
     harness_buttons = SDL_BUTTON_LMASK;
     if (x_action_held(0, RRC_BUTTON_A)) { fprintf(stderr, "FAIL the click is Button A, which holds a key\n"); ++failures; }
@@ -525,7 +578,7 @@ static int check(Uint8 *held) {
     for (int k = 0; k < 128; ++k) if (given[k]) { fprintf(stderr, "FAIL the click types\n"); ++failures; }
     map_one(0, RRC_BUTTON_A, 0);
     if (!x_action_held(0, RRC_BUTTON_A)) { fprintf(stderr, "FAIL without a key the click is Button A\n"); ++failures; }
-    harness_buttons = 0; mouse_game = mouse_grab = false;
+    harness_buttons = 0; x_pad_mouse = mouse_game = mouse_grab = false;
     frame(0, 0);
 #endif
 #if defined(PADKEYS_CD32)
@@ -542,6 +595,22 @@ static int check(Uint8 *held) {
             if (given[0x44]) { fprintf(stderr, "FAIL CD32 action %d types Return\n", cd32[i].action); ++failures; }
         }
         frame(0, 0);
+    }
+#endif
+#if defined(PADKEYS_C64) || defined(PADKEYS_ATARIST)
+    {   /* a load of the game behind a still picture is sped up by itself, whatever the player holds; not in a match, nor behind a menu */
+        const RrhkMachine *m = rrhk_adapter();
+        const bool normal = !m->fast_forward();
+        game_loads = 1;
+        const bool sped = m->fast_forward();
+        in_session = true;
+        const bool match = !m->fast_forward();
+        in_session = false;
+        rrhk_ui()->menu = 1;
+        const bool menu = !m->fast_forward();
+        rrhk_ui()->menu = 0;
+        game_loads = 0;
+        if (!normal || !sped || !match || !menu) { fprintf(stderr, "FAIL the fast loading by itself: %d %d %d %d\n", normal, sped, match, menu); ++failures; }
     }
 #endif
 #if defined(PADKEYS_C64)
@@ -601,7 +670,28 @@ static int check(Uint8 *held) {
         if (c_actions[C_KEY1].pad[0] != SDL_CONTROLLER_BUTTON_X) { fprintf(stderr, "FAIL C64 RUN/STOP is not on X\n"); ++failures; }
     }
 #endif
+#ifdef PADKEYS_ATARIST
+    pad_mouse_checks();
+#endif
+#ifdef PADKEYS_AMIGA
+    match_mouse_checks();
+    pad_mouse_checks();
+#endif
+#ifndef PADKEYS_ZXS
+    /* a save another program holds (rrhk_save_held.inc): told once for each refusal, the kit knows; a match's guest is told nothing */
+    rrhk_ui()->status[0] = 0;
+    in_session = is_guest = true;
+    if (rrc_save_held_notice(1, true) || save_held_told || rrhk_ui()->status[0]) { fprintf(stderr, "FAIL a guest is told of its own save\n"); ++failures; }
+    is_guest = false; no_setup = true;      /* nor is a seat that may turn out to be one */
+    if (rrc_save_held_notice(1, true) || save_held_told || rrhk_ui()->status[0]) { fprintf(stderr, "FAIL a seat is told before the match says who it is\n"); ++failures; }
+    in_session = no_setup = false;
+    if (rrc_save_held_notice(0, true) || save_held_told) { fprintf(stderr, "FAIL a held save without one\n"); ++failures; }
+    if (!rrc_save_held_notice(1, true) || !save_held_told || !rrhk_ui()->status[0]) { fprintf(stderr, "FAIL a held save is not told\n"); ++failures; }
+    if (rrc_save_held_notice(1, true)) { fprintf(stderr, "FAIL a held save is told twice\n"); ++failures; }
+    rrhk_ui()->status[0] = 0;
+#endif
     fkeys(held, rest);
+    mouse_held_checks(held);
     /* not with the focus elsewhere nor in a menu */
     map_one(0, up, SDL_SCANCODE_A);
     input_focus = false; frame(1u << up, 0);
@@ -629,6 +719,32 @@ static int shot(const char *file) {
     const int ok = picture && SDL_RenderReadPixels(renderer, NULL, picture->format->format, picture->pixels, picture->pitch) == 0 && SDL_SaveBMP(picture, file) == 0;
     return ok ? 0 : 3;
 }
+/* `player-cfg`: the window state each computer keeps in its game's player.cfg, written and read back in a folder whose name is not
+ * ASCII (rrhk_computer.inc: its narrow fopen of the UTF-8 name found no file there on Windows, 24 December 2026). */
+static int player_cfg(void) {
+    static const char folder[] = "player-\xc3\xa9", file[] = "player-\xc3\xa9/player.cfg";
+    wchar_t wide[64];
+    if (!rr_from_utf8(folder, wide, 64)) return 1;
+    rr_mkdir(wide);
+    snprintf(player_config, sizeof player_config, "%s", file);
+    SDL_Window *window = SDL_CreateWindow("player.cfg", 0, 0, 800, 600, SDL_WINDOW_HIDDEN);
+    if (!window) { fprintf(stderr, "FAIL no window: %s\n", SDL_GetError()); return 1; }
+    guest_keyboard = true;                 /* written as the keyboard's owner, then read back into a cleared one */
+    player_write(window);
+    guest_keyboard = false;
+    player_load(NULL);
+    SDL_DestroyWindow(window);
+    FILE *f = rr_from_utf8(file, wide, 64) ? rr_fopen(wide, L"rb") : NULL;
+    const bool written = f != NULL;
+    if (f) fclose(f);
+    if (!written || !guest_keyboard) {
+        fprintf(stderr, "FAIL player.cfg in a folder with an accent: %s\n", written ? "not read back" : "not written");
+        return 1;
+    }
+    printf("PASS player.cfg in a folder with an accent\n");
+    return 0;
+}
+
 int main(int argc, char **argv) {
     SDL_SetMainReady();
     if (SDL_Init(SDL_INIT_VIDEO) != 0) { fprintf(stderr, "SDL: %s\n", SDL_GetError()); return 2; }
@@ -637,6 +753,10 @@ int main(int argc, char **argv) {
     Uint8 *held = (Uint8 *)SDL_GetKeyboardState(NULL);
     int result = 3;
     if (argc > 2 && !strcmp(argv[1], "shot")) result = shot(argv[2]);
+    else if (argc > 1 && !strcmp(argv[1], "player-cfg")) result = player_cfg();
+#if defined PADKEYS_ATARIST || defined PADKEYS_AMIGA
+    else if (argc > 4 && !strcmp(argv[1], "pad-page")) result = pad_page(argv[2], atoi(argv[3]), atoi(argv[4]));
+#endif
     else if (argc > 1 && !strcmp(argv[1], "trace")) result = trace(held);
 #ifdef RRHK_KEY_ROWS
     else result = check(held);

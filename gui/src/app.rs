@@ -35,7 +35,12 @@ pub enum UserEvent {
 #[derive(Clone, Debug)]
 pub enum Action {
     None,
+    /// The player's copies of the games about to be converted: remove them (true) or keep them (copies.rs).
+    Copies(bool),
     Btn(Btn),
+    /// A tick of the columns' menu (Compiled Games' list, or the queue's), and its last line (columns.rs).
+    Column(bool, &'static str),
+    ColumnsReset(bool),
     SystemPicked(usize),
     LanguagePicked(usize),
     VideoPicked(usize),
@@ -66,6 +71,8 @@ pub enum Action {
     OptionTheme(Act),
     /// Something of Compiled Games or the box-art window (games_app.rs).
     Games(crate::games_app::GAct),
+    /// A bundle: its card, its menu (bundle_app.rs).
+    Bundle(crate::bundle_app::BAct),
     /// A sheet's button, with what was ticked and chosen in its list.
     Sheet(Box<Action>, crate::sheet::Answer),
     /// The account, the Knowledge menu and the leaderboard (account_app.rs, board.rs).
@@ -127,11 +134,13 @@ pub(crate) enum Drag {
     TableThumb(i32),
     LogThumb(i32),
     LogSelect,
-    OptionThumb(usize, i32),
+    OptionThumb(i32),
     /// A slider of the Options page (its column and widget), followed by the pointer.
     OptionSlider(usize, usize),
     GamesThumb(i32),
     BoardThumb(i32),
+    /// The bar of a card or of the multiplayer window, and how far under its thumb's top it is held (bars.rs).
+    Bar(crate::bars::Whose, i32),
     WallThumb(i32),
     /// The front-end's covers or its strip of consoles, held and dragged (wall_app.rs).
     WallGrab(crate::wall_app::Grab),
@@ -186,8 +195,8 @@ pub struct Ui {
     pub scanning: Option<(usize, usize, usize)>,
     pub scan: ScanWatch,
     pub log_share: f32,
-    /// The queue's column widths the player set (columns.rs), in design pixels; empty: as designed.
-    pub queue_widths: Vec<f32>,
+    /// The queue's columns as the player set them: their widths, the hidden ones.
+    pub queue_columns: crate::columns::Own,
     /// The log folded away: its handle alone, at the bottom edge.
     pub log_hidden: bool,
     pub tip: usize,
@@ -284,7 +293,7 @@ impl Ui {
             languages: Vec::new(), language: "en".into(), system_mode: "auto".into(), version: String::new(), platform: String::new(),
             sending_available: false, ready: false, failure: None, queue: Queue::default(), log: Log::default(),
             status: ("ready".into(), Vec::new()), before_prep: None, converting: false, stopping: false, paused: false, held: false, counts: (0, 0, 0),
-            scanning: None, scan: ScanWatch::default(), log_share: crate::grip::LOG_USUAL, queue_widths: Vec::new(), log_hidden: false, tip: seed % DAILY_TIPS, table_first: 0, hover: None, pressed: None, overlay: None,
+            scanning: None, scan: ScanWatch::default(), log_share: crate::grip::LOG_USUAL, queue_columns: Default::default(), log_hidden: false, tip: seed % DAILY_TIPS, table_first: 0, hover: None, pressed: None, overlay: None,
             tooltip: None, spin: 0.0, discord: None, logo: None, options: Options::default(), options_open: false, then_front_end: false, then_home: false, corners: crate::gfx::CORNERS_SQUARE, tips: true, picker_for: None,
             games: Default::default(), covers: None, target: String::new(), player: Default::default(), trophy: None, board: None, memory: None,
             clock: Instant::now(), knowledge: Default::default(), wall: Default::default(), mp: Default::default(),
@@ -748,7 +757,7 @@ pub struct App {
     pub(crate) icons: Icons,
     pub(crate) layout: Layout,
     /// What the layout was built for (size, scale, the views that decide its shape): a click or a hover on another one rebuilds it first.
-    layout_key: (i32, i32, u32, [bool; 6]),
+    layout_key: (i32, i32, u32, [bool; 7]),
     pub(crate) bridge: Option<Bridge>,
     pub(crate) pending: HashMap<u64, Pending>,
     pub(crate) assets: PathBuf,
@@ -758,6 +767,8 @@ pub struct App {
     pub(crate) surface: Option<softbuffer::Surface<Rc<Window>, Rc<Window>>>,
     pub(crate) scale: f32,
     pub(crate) mouse: (i32, i32),
+    /// The finger on a touch screen (touch.rs).
+    pub(crate) finger: Option<crate::touch::Finger>,
     pub(crate) mods: ModifiersState,
     pub(crate) drag: Option<Drag>,
     /// The last press on a list's column edge, for its double click (columns.rs).
@@ -796,6 +807,8 @@ pub struct App {
     pub(crate) cover_patterns: Vec<String>,
     /// A reconversion's ROM lookup asks for a folder: the console, how many games, where the picker opens.
     pub(crate) lookup_words: Option<(String, usize, String)>,
+    /// The question of that lookup, until it is answered: asked again when another card took its place.
+    pub(crate) lookup_question: Option<Json>,
     /// The last click on a row of Compiled Games, for a double click.
     pub(crate) last_click: Option<(Target, Instant)>,
     /// The window closes at this time, or as soon as a send it waits for ends (gui.send_before_closing).
@@ -816,6 +829,11 @@ pub struct App {
     /// move: not a write at every step of a drag).
     pub(crate) geometry_kept: Option<crate::local::Geometry>,
     pub(crate) geometry_due: Option<Instant>,
+    /// When the converted games shown are next asked for, on the disks of this PC (`presence_tick`).
+    pub(crate) presence_due: Option<Instant>,
+    /// The requests made, for the tests (they have no converter).
+    #[cfg(test)]
+    pub(crate) sent: Vec<(String, Json)>,
 }
 
 /// The first number of the requests local.rs answers.
@@ -882,13 +900,15 @@ impl App {
             .or_else(|| crate::runtime::get().map(|runtime| runtime.assets()).filter(|folder| folder.is_dir()))
             .or_else(|| root.as_ref().map(|root| root.join("assets"))).unwrap_or_else(|| PathBuf::from("assets"));
         let mut app = App {
-            ui: Ui::new(), text: None, icons: Icons::default(), layout: Layout::default(), layout_key: (0, 0, 0, [false; 6]), bridge: None, pending: HashMap::new(),
-            assets, proxy, context: None, window: None, surface: None, scale: 1.0, mouse: (-1, -1), mods: ModifiersState::empty(),
+            ui: Ui::new(), text: None, icons: Icons::default(), layout: Layout::default(), layout_key: (0, 0, 0, [false; 7]), bridge: None, pending: HashMap::new(),
+            assets, proxy, context: None, window: None, surface: None, scale: 1.0, mouse: (-1, -1), finger: None, mods: ModifiersState::empty(),
             drag: None, columns_click: None, hover_since: None, anim_next: None, backdrop: Vec::new(), stale: std::cell::Cell::new(true), band_frame: Default::default(), band_next: None, names_frame: Default::default(), names_next: None, names_whole: false, dropped: Vec::new(), waiting_scans: Vec::new(), scan_quiet: false, scan_added: Vec::new(),
             reload: None, close_when_idle: false, started: Instant::now(), chinese: false, rom_patterns: Vec::new(),
-            roms_dir: String::new(), home_dir: String::new(), native: Default::default(), exit_now: false, boxart_dir: String::new(), cover_patterns: Vec::new(), lookup_words: None,
+            roms_dir: String::new(), home_dir: String::new(), native: Default::default(), exit_now: false, boxart_dir: String::new(), cover_patterns: Vec::new(), lookup_words: None, lookup_question: None,
             last_click: None, close_deadline: None, wall_decoder: None, root: root.clone(), local_next: LOCAL_REQUESTS, early: false,
-            front_end_at_start: None, window_normal: None, geometry_kept: None, geometry_due: None,
+            front_end_at_start: None, window_normal: None, geometry_kept: None, geometry_due: None, presence_due: None,
+            #[cfg(test)]
+            sent: Vec::new(),
         };
         match Text::load(&app.assets, false) {
             Ok(text) => app.text = Some(text),
@@ -909,6 +929,8 @@ impl App {
     }
 
     pub(crate) fn request(&mut self, op: &str, fields: Json, pending: Pending) {
+        #[cfg(test)]
+        self.sent.push((op.to_string(), fields.clone()));
         if crate::local::serves(op) {
             // answered here, on a thread (a clipboard tool may take a moment), through the same path as the bridge's answers
             let number = self.local_next;
@@ -1127,7 +1149,7 @@ impl App {
             let system = System {
                 id: entry.get("id").str().to_string(), label: entry.get("label").str().to_string(), name: entry.get("name").str().to_string(),
                 video_modes: entry.get("video_modes").arr().iter().map(|mode| mode.str().to_string()).collect(),
-                fallback_display: entry.get("fallback_display").str().to_string(), session: entry.get("session").bool(), memory: crate::memory::Layout::from_json(entry.get("memory")),
+                fallback_display: entry.get("fallback_display").str().to_string(), session: entry.get("session").bool(), bundles: entry.get("bundles").bool(), memory: crate::memory::Layout::from_json(entry.get("memory")),
                 handheld: (entry.get("handheld").arr().first().is_some_and(Json::bool), entry.get("handheld").arr().get(1).is_some_and(Json::bool)),
                 family: entry.get("family").str().to_string(), maker: entry.get("maker").str().to_string(),
                 tip: entry.get("tip").str().to_string(),
@@ -1150,8 +1172,8 @@ impl App {
             ui.games.card_width = answer.get("card_width").opt_num().filter(|width| (100.0..=4000.0).contains(width)).unwrap_or(0.0) as f32;
             ui.games.card_closed = answer.get("card_closed").bool();
             ui.multi.open = answer.get("multi_open").bool();
-            ui.queue_widths = answer.get("queue_columns").arr().iter().filter_map(Json::opt_num).map(|w| w as f32).collect();
-            ui.games.widths = answer.get("games_columns").arr().iter().filter_map(Json::opt_num).map(|w| w as f32).collect();
+            ui.queue_columns = crate::columns::Own::read::<crate::model::Column>(answer.get("queue_columns"));
+            ui.games.columns = crate::columns::Own::read::<crate::games::GCol>(answer.get("games_columns"));
             ui.multi.height = answer.get("multi_height").opt_num().filter(|height| (100.0..=4000.0).contains(height)).unwrap_or(0.0) as f32;
         }
         ui.sending_available = answer.get("sending_available").bool();
@@ -1298,6 +1320,8 @@ impl App {
                         bridge.quit();
                     }
                     self.bridge = None;
+                } else {
+                    self.earlier_notice();
                 }
             }
             _ => {
@@ -1464,6 +1488,8 @@ impl App {
                 }
             }
             // the entry under the machines: their ROM folders
+            Action::Column(games, name) => self.column_ticked(games, name),
+            Action::ColumnsReset(games) => self.columns_reset(games),
             Action::SystemPicked(index) if index > self.ui.system_order.len() => self.roms_open(),
             Action::SystemPicked(index) => {
                 let mode = if index == 0 { "auto".to_string() } else { self.ui.system_order.get(index - 1).cloned().unwrap_or_default() };
@@ -1510,11 +1536,13 @@ impl App {
             Action::OpenRomFolder | Action::OpenGameFolder => {
                 // the dump's folder, or the one its export's executable sits in: the row knows both
                 let row = self.ui.queue.selection().first().map(|row| match action {
-                    Action::OpenRomFolder => row.path.clone(),
+                    Action::OpenRomFolder => row.place().to_string(),
                     _ => row.result.get("executable").str().to_string(),
                 });
-                if let Some(folder) = row.as_deref().and_then(|file| std::path::Path::new(file).parent()) {
-                    crate::local::open_folder(folder);
+                match row.as_deref().map(std::path::Path::new) {
+                    Some(file) if matches!(action, Action::OpenRomFolder) => crate::local::show_file(file),
+                    Some(file) => file.parent().into_iter().for_each(crate::local::open_folder),
+                    None => {}
                 }
             }
             Action::OpenConversionLog => {
@@ -1593,11 +1621,13 @@ impl App {
             Action::OptionConfirmed(act) => self.option_confirmed(act),
             Action::OptionTheme(act) => self.theme_act(act),
             Action::Games(act) => self.games_act(act),
+            Action::Bundle(act) => self.bundle_act(act),
             Action::Sheet(action, answer) if matches!(*action, Action::Extra(crate::extras::XAct::FirmwareFetch)) => self.firmware_fetch(&answer.ticks),
             Action::Sheet(action, answer) => self.sheet_answer(*action, answer),
             Action::Account(act) => self.account_act(act),
             Action::Wall(act) => self.wall_act(act),
             Action::Mp(act) => self.mp_act(act),
+            Action::Copies(_) => self.sheet_answer(action, crate::sheet::Answer::default()),      // Escape, a click beside the card
             Action::Extra(act) => self.extra_act(act),
             Action::ToolsInstall(keys, missing) => self.tools_install(keys, missing),
         }
@@ -1619,6 +1649,16 @@ impl App {
         if new_line && !self.tools_before(&keys) {
             return;
         }
+        if new_line {
+            self.ask_copies(crate::copies::Waiting::Queue { keys, all });      // then convert_now
+        } else if new_request || !self.ui.stopping {
+            self.convert_now(keys, all, None);
+        }
+    }
+
+    /// These rows go to the converter. `reply`: the answer to the question about the player's copies (copies.rs).
+    pub(crate) fn convert_now(&mut self, keys: Vec<String>, all: bool, reply: Option<crate::copies::Reply>) {
+        let new_line = !self.ui.converting;
         let mut before = Vec::new();
         if new_line {
             // the rows wait at once: the line's first events can come before the answer
@@ -1632,11 +1672,10 @@ impl App {
             self.ui.counts = (0, 0, keys.len());
             self.ui.log.clear();
             self.ui.set_status("starting", vec![("count", keys.len().into())]);
-        } else if !new_request && self.ui.stopping {
-            return;
         }
         let pending = Pending::Convert { before, new_line, keys: keys.clone() };
-        self.request("convert", obj([("keys", keys.into()), ("new_only", Json::Bool(all && !new_line))]), pending);
+        let [copies, remove] = crate::copies::reply_fields(reply);
+        self.request("convert", obj([("keys", keys.into()), ("new_only", Json::Bool(all && !new_line)), copies, remove]), pending);
     }
 
     pub(crate) fn reload_queue(&mut self) {
@@ -1727,6 +1766,7 @@ impl App {
             }
         }
         items.extend(self.patch_items(info, one && free));
+        items.extend(crate::earlier::earlier_items(&self.ui, info, one && free));
         items.push(Item::Separator);
         items.push(command(ui.tr("open_rom_folder"), one, Action::OpenRomFolder));
         let executable = row.is_some_and(|row| !row.result.get("executable").str().is_empty());
@@ -1802,7 +1842,7 @@ impl App {
 
     // --- the pointer ------------------------------------------------------------------------------------------------------
 
-    fn pointer_moved(&mut self, x: i32, y: i32) {
+    pub(crate) fn pointer_moved(&mut self, x: i32, y: i32) {
         self.mouse = (x, y);
         if let Some(Drag::Grip(held)) = self.drag {
             self.drag = Some(Drag::Grip(self.grip_moved(held, x, y)));
@@ -1835,9 +1875,9 @@ impl App {
                     let first = (share * (total - shown).max(0.0)).round();
                     self.ui.log.scroll = (total - shown - first).max(0.0) as usize;
                 }
-                Drag::OptionThumb(column, grab) => {
-                    let (column, grab) = (*column, *grab);
-                    self.option_thumb(column, grab, y);
+                Drag::OptionThumb(grab) => {
+                    let grab = *grab;
+                    self.option_thumb(grab, y);
                 }
                 Drag::OptionSlider(column, index) => {
                     let (column, index) = (*column, *index);
@@ -1846,6 +1886,10 @@ impl App {
                 Drag::GamesThumb(grab) => {
                     let grab = *grab;
                     self.games_thumb(grab, y);
+                }
+                Drag::Bar(whose, grab) => {
+                    let (whose, grab) = (*whose, *grab);
+                    self.bar_moved(whose, grab);
                 }
                 Drag::BoardThumb(grab) => {
                     let grab = *grab;
@@ -1889,8 +1933,19 @@ impl App {
                 }
                 Overlay::Dialog(dialog) => dialog.hover(x, y),
                 Overlay::Picker(picker) => picker.hover(x, y),
-                Overlay::Sheet(sheet) => sheet.hover(x, y),
+                Overlay::Sheet(sheet) => {
+                    let changed = sheet.hover(x, y);
+                    list_tip = Some(sheet.tip().map(str::to_string));
+                    changed
+                }
                 Overlay::Prompt(card) => {
+                    let changed = card.hover(x, y);
+                    if let Some(window) = &self.window {
+                        window.set_cursor(if card.over_field() { CursorIcon::Text } else { CursorIcon::Default });
+                    }
+                    changed
+                }
+                Overlay::Bundle(card) => {
                     let changed = card.hover(x, y);
                     if let Some(window) = &self.window {
                         window.set_cursor(if card.over_field() { CursorIcon::Text } else { CursorIcon::Default });
@@ -2005,11 +2060,15 @@ impl App {
         crate::options::clamp_scrolls(&mut self.ui.options, &self.layout);
     }
 
-    fn pointer_pressed(&mut self, button: MouseButton, event_loop: &ActiveEventLoop) {
+    pub(crate) fn pointer_pressed(&mut self, button: MouseButton, event_loop: &ActiveEventLoop) {
         self.fresh_layout();
         let (x, y) = self.mouse;
         self.ui.tooltip = None;
         self.hover_since = None;
+        if button == MouseButton::Left && self.card_bar_pressed() {
+            self.redraw();
+            return;
+        }
         if let Some(overlay) = &mut self.ui.overlay {
             let outcome = match (overlay, button) {
                 (Overlay::Menu(menu), MouseButton::Left) => menu.click(x, y),
@@ -2020,6 +2079,7 @@ impl App {
                 (Overlay::Picker(picker), MouseButton::Left) => picker.click(x, y, self.mods.control_key(), self.mods.shift_key()),
                 (Overlay::Sheet(sheet), MouseButton::Left) => sheet.click(x, y),
                 (Overlay::Prompt(card), MouseButton::Left) => card.click(x, y),
+                (Overlay::Bundle(card), MouseButton::Left) => card.click(x, y),
                 _ => Outcome::Nothing,
             };
             self.outcome(outcome, event_loop);
@@ -2111,6 +2171,10 @@ impl App {
             return;
         }
         if self.ui.wall.open {
+            // a click off the front-end, or on nothing, closes the search box too
+            if self.ui.wall.editing && !matches!(target, Some(Target::Wall(_))) {
+                self.finish_editing();
+            }
             match (button, target) {
                 (MouseButton::Left, Some(target @ (Target::Button(_) | Target::SystemField | Target::LanguageField))) => self.press(target),
                 (MouseButton::Left, Some(Target::Wall(crate::wall_draw::WHit::Bar))) => {
@@ -2148,9 +2212,10 @@ impl App {
             return;
         }
         match (button, target) {
-            (MouseButton::Left, Some(target @ (Target::Opt(..) | Target::OptBar(_) | Target::OptColumn(_)))) => self.option_press(target),
+            (MouseButton::Left, Some(target @ (Target::Opt(..) | Target::OptBar | Target::OptPanel))) => self.option_press(target),
             (MouseButton::Left, Some(target)) => self.press(target),
             (MouseButton::Right, Some(Target::Log)) => self.log_menu((x, y)),
+            (MouseButton::Right, Some(Target::Heading(_) | Target::HeadingEdge(_))) => self.columns_menu(false),
             (MouseButton::Right, Some(Target::Row(index))) => {
                 let key = self.ui.queue.rows[index].key.clone();
                 if !self.ui.queue.selected.contains(&key) {
@@ -2239,7 +2304,7 @@ impl App {
         }
     }
 
-    fn pointer_released(&mut self, event_loop: &ActiveEventLoop) {
+    pub(crate) fn pointer_released(&mut self, event_loop: &ActiveEventLoop) {
         if let Some(Drag::Grip(held)) = self.drag {
             self.grip_released(held);
         }
@@ -2272,7 +2337,7 @@ impl App {
         self.ui.log.scroll = (self.ui.log.scroll as i32 + lines).clamp(0, most) as usize;
     }
 
-    fn wheel(&mut self, lines: i32, event_loop: &ActiveEventLoop) {
+    pub(crate) fn wheel(&mut self, lines: i32, event_loop: &ActiveEventLoop) {
         if self.wheel_dropdown(lines, event_loop) {
             self.redraw();
             return;
@@ -2282,6 +2347,7 @@ impl App {
                 Overlay::Dropdown(list) => list.wheel(lines),
                 Overlay::Picker(picker) => picker.wheel(lines),
                 Overlay::Sheet(sheet) => sheet.wheel(lines),
+                Overlay::Bundle(card) => card.wheel(lines),
                 _ => {}
             }
             self.redraw();
@@ -2404,6 +2470,7 @@ impl App {
                 Overlay::Picker(picker) => picker.key(key, typed, self.mods.control_key() || self.mods.super_key(), self.mods.shift_key()),
                 Overlay::Sheet(sheet) => sheet.key(key),
                 Overlay::Prompt(card) => card.key(key, typed, self.mods.control_key() || self.mods.super_key(), self.mods.shift_key()),
+                Overlay::Bundle(card) => card.key(key, typed, self.mods.control_key() || self.mods.super_key(), self.mods.shift_key()),
             };
             self.outcome(outcome, event_loop);
             self.redraw();
@@ -2452,6 +2519,10 @@ impl App {
         let typing = self.ui.options_open && (self.ui.options.editing.is_some() || self.ui.options.sliding.is_some())
             || self.ui.games.open && self.ui.games.editing.is_some();
         if !typing && !self.ui.games.open && self.log_key(typed, control, matches!(key, Key::Named(NamedKey::Escape))) {
+            self.redraw();
+            return;
+        }
+        if self.ui.options_open && self.option_tab(key) {
             self.redraw();
             return;
         }
@@ -2655,13 +2726,13 @@ impl App {
 
     /// The next moment something must move on its own: the spinner's next frame, a hint to show.
     fn next_wake(&mut self) -> Option<Instant> {
-        if self.restart_due() {
+        if self.lookup_again() || self.restart_due() {
             self.redraw();
         }
         if self.geometry_due.is_some_and(|due| Instant::now() >= due) {
             self.keep_geometry();
         }
-        let mut wake: Option<Instant> = self.games_tick().into_iter().chain(self.geometry_due).min();
+        let mut wake: Option<Instant> = self.games_tick().into_iter().chain(self.geometry_due).chain(self.presence_tick()).min();
         // what moves by itself asks for its frame when it is due, at the fastest period asked: a redraw asked on every turn
         // of the loop drew as fast as the processor could (Arthur, 13 Dec 2026)
         let mut every: Option<u64> = None;
@@ -2705,16 +2776,17 @@ impl App {
         // the account's animations: a card's rolling count, the podium rising, the footer's spinner
         let prompt = matches!(&self.ui.overlay, Some(Overlay::Prompt(card)) if card.animated());
         let board = self.ui.board.as_ref().and_then(|board| board.tick_ms());
-        let account = if prompt || !self.ui.player.sending.is_empty() { Some(40) } else { board };
+        let account = if prompt || self.ui.player.counting() { Some(40) } else { board };
         if let Some(period) = account {
             moving(period);
         }
         if let Some(period) = self.panels_animated() {
             moving(period);
         }
-        // a download without a known size: its bar goes to and fro
-        if self.ui.strip.moving() && self.layout.strip.is_some() {
-            moving(40);
+        // the toolbar's strip: its stripes, its bar that fills, its line that stays the time to be read
+        let gone = self.ui.strip.tick(Instant::now());
+        if self.ui.strip.moving() && self.layout.strip.is_some() || gone {
+            moving(33);
         }
         if let Some(period) = every {
             let now = Instant::now();
@@ -2747,8 +2819,10 @@ impl App {
             if at <= Instant::now() {
                 if let Some(target) = self.ui.hover {
                     let text = match target {
-                        Target::Row(index) => self.cut_cell(index),
+                        Target::Row(index) => self.row_hint(index),
                         Target::GRow(_) => None,
+                        Target::Heading(index) => self.column_tip(false, index),
+                        Target::GHeading(index) => self.column_tip(true, index),
                         Target::Opt(column, index) => self.layout.options.as_ref().and_then(|placed| placed.widget(column, index))
                             .and_then(|widget| widget.tip.clone()).filter(|tip| !tip.trim().is_empty()),
                         _ => self.ui.tooltip_for(target),
@@ -2779,13 +2853,34 @@ impl App {
         self.ui.convert_play.map(|(_, since)| since.elapsed()).filter(|since| *since < crate::band_motion::PLAY + Duration::from_millis(60))
     }
 
-    /// The whole text of the cell under the pointer when the list shows it cut (« … »): a row's hint.
+    /// A row's hint: where its file is, whole (its column cuts it; Arthur, 22 December 2026), every disc of a set grouped here, under
+    /// the whole text of the cell under the pointer when the list shows it cut.
+    fn row_hint(&mut self, index: usize) -> Option<String> {
+        let cut = self.cut_cell(index);
+        let path = self.ui.queue.rows.get(index).map(|row| if row.files.is_empty() { row.place().to_string() } else { row.files.join("\n") })
+            .filter(|path| !path.is_empty());
+        // one game of an archive of several: which one
+        let inner = self.ui.queue.rows.get(index).map(|row| row.variant.trim().to_string()).filter(|inner| !inner.is_empty());
+        let path = match (path, inner) {
+            (Some(path), Some(inner)) => Some(format!("{path}\n› {inner}")),
+            (path, _) => path,
+        };
+        match (cut, path) {
+            (Some(cut), Some(path)) => Some(format!("{cut}\n{path}")),
+            (cut, path) => cut.or(path),
+        }
+    }
+
+    /// The whole text of the cell under the pointer when the list shows it cut (« … »).
     fn cut_cell(&mut self, index: usize) -> Option<String> {
         let text = self.text.as_mut()?;
         let l = &self.layout;
         let x = self.mouse.0 - l.heading.x;
         let &(column, _, width) = l.columns.iter().find(|&&(_, at, w)| x >= at && x < at + w)?;
         let rows = &self.ui.queue.rows;
+        if column == crate::model::Column::File {
+            return None;            // the hint says it whole
+        }
         if column == crate::model::Column::Report {
             return (!rows.get(index)?.reported.is_empty()).then(|| self.ui.tr("report_mark"));
         }
@@ -2813,7 +2908,7 @@ impl App {
         let mut attributes = Window::default_attributes()
             .with_title("Retro-Recomp")
             .with_inner_size(LogicalSize::new(1120f64.min(room_w), 940f64.min(room_h)))
-            .with_min_inner_size(LogicalSize::new(1060f64.min(room_w), 530f64.min(room_h)));
+            .with_min_inner_size(least_size(room_w, room_h, std::env::var_os("RETRO_RECOMP_TURNING_SCREEN").is_some()));
         // where it was last time, as it was (Arthur, 16 December 2026): set before it is created, so the first frame is already
         // there; a place no screen holds any more is centred on the first one (local::placed)
         let screens: Vec<crate::local::Screen> = event_loop.primary_monitor().into_iter().chain(event_loop.available_monitors())
@@ -2898,6 +2993,13 @@ impl App {
 }
 
 /// The fields of a record as format values: numbers and texts.
+/// The window's least size in the room of the first screen. A screen higher than wide, or one that turns (a phone: RETRO_RECOMP_TURNING_SCREEN,
+/// set by whoever starts the window there), lets it be narrow enough for the upright layout (view.rs, `narrow`).
+fn least_size(room_w: f64, room_h: f64, turns: bool) -> LogicalSize<f64> {
+    let width: f64 = if turns || room_h > room_w { 480.0 } else { 1060.0 };
+    LogicalSize::new(width.min(room_w), 530f64.min(room_h))
+}
+
 pub(crate) fn json_args(value: &Json) -> Vec<(String, Arg)> {
     value.obj().iter().filter_map(|(name, value)| match value {
         Json::Num(number) => Some((name.clone(), Arg::N(*number))),
@@ -2939,6 +3041,7 @@ impl ApplicationHandler<UserEvent> for App {
             }
             WindowEvent::Focused(true) if self.ui.ready => {
                 self.ui.wall.focused_window = true;
+                self.games_present();
                 // games played or converted elsewhere meanwhile: what changed is read again, at most every 20 s
                 if self.ui.games.open {
                     self.request("games_refresh", obj([("every", Json::Num(20.0))]), Pending::Ignore);
@@ -2955,6 +3058,8 @@ impl ApplicationHandler<UserEvent> for App {
                 self.redraw();
             }
             WindowEvent::ModifiersChanged(modifiers) => self.mods = modifiers.state(),
+            // X11 moves the mouse with the finger, before it gives the finger's own move: the finger alone says what it holds
+            WindowEvent::CursorMoved { .. } | WindowEvent::CursorLeft { .. } if self.finger.is_some() => {}
             WindowEvent::CursorMoved { position: PhysicalPosition { x, y }, .. } => self.pointer_moved(x as i32, y as i32),
             WindowEvent::CursorLeft { .. } => {
                 self.mouse = (-1, -1);
@@ -2980,6 +3085,7 @@ impl ApplicationHandler<UserEvent> for App {
             WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed => {
                 self.key(&event.logical_key, event.text.as_deref(), event_loop);
             }
+            WindowEvent::Touch(touch) => self.touched(touch, event_loop),
             WindowEvent::DroppedFile(path) => self.dropped.push(path.to_string_lossy().into_owned()),
             _ => {}
         }
@@ -3054,6 +3160,7 @@ impl App {
             }
             self.redraw();
         }
+        self.copies_go_on();
         match self.next_wake() {
             Some(at) => event_loop.set_control_flow(ControlFlow::WaitUntil(at)),
             None => event_loop.set_control_flow(ControlFlow::Wait),
@@ -3084,6 +3191,78 @@ mod match_rig;
 #[cfg(test)]
 mod protocol_tests {
     use super::*;
+
+    #[test]
+    fn the_queue_says_where_a_rom_is_cut_in_its_column_and_whole_under_the_pointer() {
+        let Some(mut app) = App::for_tests() else { return };
+        let assets = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../assets");
+        let mut text = Text::load(&assets, false).unwrap();
+        let row = |json: &str| crate::model::Row::from_json(&Json::parse(json).unwrap());
+        app.ui.queue.rows = vec![
+            row(r#"{"key":"a","path":"/roms/snes/Zelda.sfc","title":"A title much too long for the column it is written in, whatever is done"}"#),
+            row(r#"{"key":"b","path":"/datas/psx/0123/FF7.m3u","files":["/iso/FF7/FF7 (Disc 1).cue","/iso/FF7/FF7 (Disc 2).cue"],"title":"FF7"}"#),
+            row(r#"{"key":"c","path":"/arcade/Bloodwych.lha","files":[],"variant":"Bloodwych/Extended.slave","title":"Bloodwych"}"#)];
+        app.layout = view::layout(&app.ui, &mut text, Scale(1.0), (1120, 940));
+        app.text = Some(text);
+        let over = |app: &mut App, column: crate::model::Column| {
+            let &(_, at, w) = app.layout.columns.iter().find(|(placed, _, _)| *placed == column).unwrap();
+            app.mouse = (app.layout.heading.x + at + w / 2, app.layout.body.y + 5);
+        };
+        over(&mut app, crate::model::Column::File);
+        assert_eq!(app.row_hint(0).as_deref(), Some("/roms/snes/Zelda.sfc"), "once, whole");
+        assert_eq!(app.row_hint(1).as_deref(), Some("/iso/FF7/FF7 (Disc 1).cue\n/iso/FF7/FF7 (Disc 2).cue"), "the discs, not the playlist made here");
+        over(&mut app, crate::model::Column::Title);
+        assert!(app.row_hint(0).unwrap().ends_with("whatever is done\n/roms/snes/Zelda.sfc"));
+        assert_eq!(app.row_hint(2).as_deref(), Some("/arcade/Bloodwych.lha\n› Bloodwych/Extended.slave"), "which game of the archive");
+        // by file name, whatever the folder, both ways
+        let at = app.layout.columns.iter().position(|(column, _, _)| *column == crate::model::Column::File).unwrap();
+        let keys = |app: &App| app.ui.queue.rows.iter().map(|row| row.key.clone()).collect::<String>();
+        app.sort_by(at);
+        assert_eq!(keys(&app), "cba");
+        app.sort_by(at);
+        assert_eq!(keys(&app), "abc");
+        // the list of the English window at its first size is 934 wide: every column has its designed width there
+        assert_eq!(crate::model::COLUMNS.iter().map(|column| column.caption().1).sum::<i32>(), 934);
+    }
+
+    #[test]
+    fn a_line_that_converted_a_game_with_disc_exes_asks_once_to_remove_them() {
+        // the row's display status is « created », never « success »: the question must come from the result (review, 21 Dec 2026)
+        let Some(mut app) = App::for_tests() else { return };
+        app.ui.strings.set([("earlier_notice", "Old exes:\n{names}\n\nRemove them?"), ("delete_game_final", "Deleted for good.")].iter()
+            .map(|(key, text)| (key.to_string(), text.to_string())).collect());
+        app.ui.queue.rows = vec![crate::model::Row::from_json(&Json::parse(
+            r#"{"key":"p0","path":"/roms/G.m3u","title":"G","system":"psx","size":1,"video_hint":"ntsc","status":"waiting"}"#).unwrap())];
+        let result = Json::parse(r#"{"key":"p0","result":{"status":"success","executable":"/g/G (3).exe",
+            "earlier":[{"disc":1,"executable":"/g/G.exe","trash":true},{"disc":2,"executable":"/g/G (2).exe","trash":false}]}}"#).unwrap();
+        app.on_event("job_result", &result);
+        assert_eq!(app.ui.queue.rows[0].status, "created");
+        app.on_event("line_done", &Json::parse("{}").unwrap());
+        let Some(Overlay::Dialog(dialog)) = &app.ui.overlay else { panic!("the Remove / Keep question is shown") };
+        assert!(dialog.message.contains("G.exe") && dialog.message.contains("G (2).exe"), "{}", dialog.message);
+        assert_eq!(dialog.message, "Old exes:\n• G.exe\n• G (2).exe\n\nRemove them?\n\nDeleted for good.", "one exe without a Recycle Bin");
+        assert!(matches!(&dialog.choices[0].action, Action::Extra(crate::extras::XAct::EarlierRemove(keys)) if keys == &["p0".to_string()]));
+        assert!(dialog.choices[1].primary, "Keep is the default");
+        app.ui.overlay = None;
+        app.on_event("line_done", &Json::parse("{}").unwrap());
+        assert!(app.ui.overlay.is_none(), "asked once per row");
+    }
+
+    #[test]
+    fn a_lookup_question_another_card_replaced_is_asked_again_until_it_is_answered() {
+        let Some(mut app) = App::for_tests() else { return };
+        let asked = |app: &App| matches!(&app.ui.overlay, Some(Overlay::Dialog(dialog))
+            if dialog.choices.iter().any(|choice| matches!(choice.action, Action::Games(crate::games_app::GAct::LookupCancel))));
+        app.on_event("lookup_ask", &Json::parse(r#"{"console":"NES","count":1,"titles":["G"],"again":true}"#).unwrap());
+        assert!(asked(&app));
+        app.offer_compiled(vec!["a".to_string()]);
+        assert!(!asked(&app) && !app.lookup_again(), "the other card is read first");
+        app.ui.overlay = None;
+        assert!(app.lookup_again() && asked(&app));
+        app.ui.overlay = None;
+        app.games_act(crate::games_app::GAct::LookupCancel);
+        assert!(!app.lookup_again() && app.ui.overlay.is_none(), "answered: never asked again");
+    }
 
     #[test]
     fn the_converted_games_prompt_removes_or_keeps_and_escape_keeps() {
@@ -3333,9 +3512,11 @@ fn icon_size(side: f64) -> u32 {
     DRAWN.into_iter().find(|size| f64::from(*size) >= side.round()).unwrap_or(256)
 }
 
-fn layout_key(ui: &Ui, size: (i32, i32), scale: f32) -> (i32, i32, u32, [bool; 6]) {
+fn layout_key(ui: &Ui, size: (i32, i32), scale: f32) -> (i32, i32, u32, [bool; 7]) {
     (size.0, size.1, scale.to_bits(), [ui.wall.open, ui.wall.fullscreen, ui.options_open, ui.games.open, ui.games.card_closed,
-                                      ui.multi.open])
+                                      ui.multi.open,
+                                      // the upright window gives the downloads' strip a line of its own while one shows
+                                      view::narrow(size, Scale(scale)) && ui.strip.shown().is_some()])
 }
 
 #[cfg(test)]

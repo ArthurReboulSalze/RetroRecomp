@@ -6,7 +6,7 @@ drive's. They are recognised by their content (retrorecomp/c64_firmware.py); non
 enough games. The whole drive is emulated, so a game's own fast loader and protection run.
 
 The 6510 runs on generated code (retrorecomp/c64_cpu_forms.py), equal to Peddle's frame by frame; only what the main route taught counts as native
-(retrorecomp/c64_shapes.py); the drive's 6502 runs on Peddle. Every report counts each apart.
+(retrorecomp/c64_shapes.py). So does the drive's own 6502 (retrorecomp/c64_drive_forms.py), by its own table. Every report counts each apart.
 Not yet: tapes (.tap), cartridges (.crt), a second drive, the SID 8580, the C128.
 """
 from __future__ import annotations
@@ -36,8 +36,9 @@ class Commodore64Profile(SystemProfile):
     linux = 'witnessed'
     developer_only = False
     scope_note = ("Commodore 64 disk games (D64 and G64 images of the 1541 drive) and single programs (.prg, .t64) with the player's own ROMs; "
-                  'the 6510 runs on generated code, counted native only where a route taught it')
-    cpus = (Cpu('6502', 'main', 'instructions'),)
+                  "the 6510 and the drive's own 6502 run on generated code, counted native only where a route taught it")
+    # The 6510, then the 6502 of the 1541 drive.
+    cpus = (Cpu('6502', 'main', 'instructions'), Cpu('6502', 'sub', 'instructions'))
     media_kinds = ('disk',)
     # The player's own ROMs, all four needed. Not part of the request signature; the identity of the files used is (request_identity).
     firmware = ('kernal', 'basic', 'chars', 'drive')
@@ -52,8 +53,12 @@ class Commodore64Profile(SystemProfile):
     notice_files = ('licenses/virtualc64.md',)
     # What of a game enters its simulation identity (retrorecomp/simulation_identity.py): its start command and its video standard.
     simulation_sources = (SimulationSource('payload/c64_payload.h', drop=('RR_C64_GAME_TITLE',)),)
-    stamp_groups = ('hostkit_computer', 'conversion_gates')
+    stamp_groups = ('hostkit_computer', 'held_saves', 'conversion_gates')
     host_adapter = 'adapters/rrhk_c64.inc'
+    # Its game keeps its quick state, save slots, disk writes, player.cfg, pad keys, joystick port, settings and profiles where
+    # RETRO_RECOMP_HOME says (its player's base folder and the kit, native/hostkit/hostkit_home.h): it can be stored in a bundle
+    # (docs/BUNDLES.md) and keeps the same files there as alone.
+    bundle_home = True
     # Multiplayer (docs/NEW_MACHINE.md step 3): two seats, the two control ports (player 1 in port 2, as in a game played alone), the host typing for everyone; the
     # rollback tier: the state carries the inserted disk as a delta against the image it started from (about 290 KB, a save or a load well under a millisecond
     # on a development PC), the disks the host's game wrote travel to the guests. Two PCs on a network are not proved yet (docs/MULTIPLAYER.md).

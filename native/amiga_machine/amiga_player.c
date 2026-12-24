@@ -108,7 +108,7 @@ static uint8_t *read_file(const char *path, uint32_t *size) {
    return data;
 }
 
-/* install.txt of an extracted install: "slave <file>", "ntsc 0|1", "model 500|1200" (500 when absent), then "file <name>\t<file>" lines
+/* install.txt of an extracted install: "slave <file>" (or a "disk <file>" line for each disk of a floppy game, in order, and "start <n>", the one in df0 at the start, from 0), "ntsc 0|1", "model 500|1200" (500 when absent), then "file <name>\t<file>" lines
    (files relative to DIR). */
 static bool load_install(const char *dir, RrAmigaGame *game, RrAmigaFile **files) {
    char path[PATH_CAP], line[PATH_CAP * 2];
@@ -138,6 +138,22 @@ static bool load_install(const char *dir, RrAmigaGame *game, RrAmigaFile **files
          snprintf(path, sizeof path, "%s/%s", dir, line + 10);
          game->kickstart = read_file(path, &game->kickstart_size);
          if (!game->kickstart) { fclose(f); return false; }
+      } else if (!strncmp(line, "disk ", 5)) {         /* a floppy game: its disks, as sectors (no slave then) */
+         RrAmigaDisk *disk = &game->disks[game->disk_count];
+         if (game->disk_count == RR_AMIGA_MAX_DISKS) { fclose(f); return false; }
+         snprintf(path, sizeof path, "%s/%s", dir, line + 5);
+         if (!(disk->data = read_file(path, &disk->size))) { fclose(f); return false; }
+         game->disk_count++;
+      } else if (!strncmp(line, "cue ", 4)) {          /* how the game asks for a disk: "loop" or "picture", the value (hexadecimal), the disk, fire */
+         char kind[16];
+         unsigned long long value;
+         RrAmigaDiskCue *cue = &game->disk_cues[game->disk_cue_count];
+         if (game->disk_cue_count == RR_AMIGA_MAX_DISK_CUES || sscanf(line + 4, "%15s %llx %u %d", kind, &value, &cue->disk, &cue->press) != 4) { fclose(f); return false; }
+         cue->picture = !strcmp(kind, "picture");
+         cue->value = value;
+         game->disk_cue_count++;
+      } else if (!strncmp(line, "start ", 6)) {
+         game->start_disk = (unsigned)atoi(line + 6);
       } else if (!strncmp(line, "file ", 5)) {
          char *tab = strchr(line + 5, '\t');
          RrAmigaFile *grown;
@@ -159,15 +175,31 @@ static bool load_install(const char *dir, RrAmigaGame *game, RrAmigaFile **files
    fclose(f);
    game->files = *files;
    game->file_count = count;
-   return game->slave != NULL;
+   return (game->slave != NULL) != (game->disk_count != 0);
 }
 
 #ifdef RR_AMIGA_LINKED
 static bool embedded_install(RrAmigaGame *game, RrAmigaFile **files) {
    size_t size, n;
+#ifdef RR_AMIGA_DISK_RESOURCE
+   for (n = 0; n < RR_AMIGA_DISK_COUNT; n++) {
+      game->disks[n].data = (const uint8_t *)rr_resource(RR_AMIGA_DISK_RESOURCE + n, &size);
+      game->disks[n].size = (uint32_t)size;
+      if (!game->disks[n].data || !size) return false;
+   }
+   game->disk_count = RR_AMIGA_DISK_COUNT;
+   game->start_disk = RR_AMIGA_DISK_START;
+#ifdef RR_AMIGA_DISK_CUES
+   {
+      static const RrAmigaDiskCue cues[] = RR_AMIGA_DISK_CUES;
+      for (n = 0; n < sizeof cues / sizeof *cues && n < RR_AMIGA_MAX_DISK_CUES; n++) game->disk_cues[game->disk_cue_count++] = cues[n];
+   }
+#endif
+#else
    game->slave = (const uint8_t *)rr_resource(RR_AMIGA_SLAVE_RESOURCE, &size);
    game->slave_size = (uint32_t)size;
    if (!game->slave || !size) return false;
+#endif
    *files = (RrAmigaFile *)calloc(RR_AMIGA_FILE_COUNT ? RR_AMIGA_FILE_COUNT : 1, sizeof **files);
    if (!*files) return false;
    for (n = 0; n < RR_AMIGA_FILE_COUNT; n++) {
@@ -220,7 +252,7 @@ static unsigned event_count;
 
 /* "begin end kind code value" per line: kind joy (code = bit 0..5: the joystick of port 2), joy2 (the same bits for the joystick of
  * port 1, the second player's, which takes the port from the mouse when it is used), mouse (code 0 dx, 1 dy: value per frame; 2 left,
- * 3 right), key (code = Amiga raw key 0..127); frames are the machine's own (absolute, so that a resumed state sees the same inputs). */
+ * 3 right), key (code = Amiga raw key 0..127), disk (code = the disk that goes in df0 at `begin`, from 0); frames are the machine's own (absolute, so that a resumed state sees the same inputs). */
 static bool load_events(const char *path) {
    wchar_t wide[PATH_CAP];
    FILE *f;
@@ -237,6 +269,7 @@ static bool load_events(const char *path) {
       else if (!strcmp(kind, "joy2") && code >= 0 && code < 11) e->kind = '2';
       else if (!strcmp(kind, "mouse") && code >= 0 && code < 4) e->kind = 'm';
       else if (!strcmp(kind, "key") && code >= 0 && code < 128) e->kind = 'k';
+      else if (!strcmp(kind, "disk") && code >= 0 && code < RR_AMIGA_MAX_DISKS) e->kind = 'd';
       else { fclose(f); return false; }
       event_count++;
    }
@@ -255,6 +288,7 @@ static void scripted_inputs(uint64_t frame) {
       if (e->kind == 'j') bits |= 1u << e->code;
       else if (e->kind == '2') bits2 |= 1u << e->code;
       else if (e->kind == 'k') held[e->code] = 1;
+      else if (e->kind == 'd') { if (frame == e->begin) rr_amiga_insert_disk(session, (unsigned)e->code); }
       else if (e->code == 0) dx += e->value;
       else if (e->code == 1) dy += e->value;
       else if (e->code == 2) left = 1;
@@ -342,12 +376,16 @@ static long rollback_step(unsigned n, const RrAmigaFrameInfo *info) {
    return 0;
 }
 
+#define DRIVE_BLOCK 250u
+
 static int run_headless(const char *trace_path, const char *report_path, const char *observe_path, const char *capture_path,
                         const char *resload_path, unsigned save_at, bool load_start) {
    FILE *trace = trace_path ? open_utf8(trace_path, L"wb") : NULL;
    unsigned nonblack = 0, audible = 0, n;
    bool stopped = false;
    int state_result = -1;
+   /* The cylinders df0 reached in each stretch of DRIVE_BLOCK frames: a game that waits for a disk reaches none, or the first alone. */
+   uint8_t *reached = rr_amiga_disk_count(session) > 1 ? (uint8_t *)calloc(frame_limit / DRIVE_BLOCK + 1, 84) : NULL;
    const char *error = "";
    if (trace_path && !trace) { fail("Cannot write the trace"); return 1; }
    if (trace) {
@@ -367,6 +405,10 @@ static int run_headless(const char *trace_path, const char *report_path, const c
       int16_t pcm[2 * 4096];
       scripted_inputs(rr_amiga_frame_count(session));
       if (rr_amiga_frame(session)) { stopped = true; error = rr_amiga_error(session); break; }
+      if (reached) {
+         const int cylinder = rr_amiga_drive_cylinder(session);
+         if (cylinder >= 0 && cylinder < 84) reached[n / DRIVE_BLOCK * 84 + (unsigned)cylinder] = 1;
+      }
       /* The hashes (a byte-by-byte pass over the picture and every RAM) only for the trace and the rollback check, once. */
       if (trace || rollback_every) rr_amiga_frame_info(session, &info);
       else rr_amiga_frame_seen(session, &info);
@@ -397,6 +439,7 @@ static int run_headless(const char *trace_path, const char *report_path, const c
    if (memory_path && !rr_amiga_write_memory(session, memory_path)) { fail("Cannot write the memory image"); return 1; }
    if (resload_path && !rr_amiga_write_resload_log(session, resload_path)) { fail("Cannot write the resload log"); return 1; }
    if (capture_path && !capture_every && !write_capture(capture_path)) { fail("Cannot write the capture"); return 1; }
+   rr_amiga_finish(session);
    if (report_path) {
       FILE *r = open_utf8(report_path, L"wb");
       char escaped[400];
@@ -419,6 +462,32 @@ static int run_headless(const char *trace_path, const char *report_path, const c
                     (unsigned long long)rr_amiga_kickstart_native_count(session));
          else fputs("\"kickstart\":null,", r);
       }
+      {
+         unsigned changed;
+         uint64_t digest;
+         if (rr_amiga_disk(session, &changed, &digest)) fprintf(r, "\"disk\":{\"changed_tracks\":%u,\"digest\":\"%016llx\"},", changed, (unsigned long long)digest);
+      }
+      if (reached) {
+         unsigned block, c, count;
+         fprintf(r, "\"drive\":{\"block\":%u,\"cylinders\":[", DRIVE_BLOCK);
+         for (block = 0; block * DRIVE_BLOCK < n; block++) {
+            for (count = 0, c = 0; c < 84; c++) count += reached[block * 84 + c];
+            fprintf(r, "%s%u", block ? "," : "", count);
+         }
+         fputs("],\"changed\":[", r);          /* the changes the session made by itself: frame, disk, fire */
+         {
+            uint64_t frame = 0;
+            unsigned disk = 0;
+            int press = 0;
+            const unsigned total = rr_amiga_disk_auto_change(session, 0, &frame, &disk, &press);
+            for (c = 0; c < total; c++) {
+               rr_amiga_disk_auto_change(session, c, &frame, &disk, &press);
+               fprintf(r, "%s[%llu,%u,%d]", c ? "," : "", (unsigned long long)frame, disk, press);
+            }
+         }
+         fprintf(r, "],\"refused\":[%u,%u],\"loading\":%llu},", rr_amiga_disk_auto_refused(session, 0), rr_amiga_disk_auto_refused(session, 1),
+                 rr_amiga_loading_frames(session));
+      }
       fputs("\"blitter\":", r);
       rr_amiga_write_blitter(session, r);
       fputs(",\"agnus_denise\":", r);
@@ -434,12 +503,21 @@ static int run_headless(const char *trace_path, const char *report_path, const c
    return stopped ? 2 : 0;
 }
 
+/* A game of several disks: the machine switched off and on keeps the disk of its drive, as the real one does (« insert the game disk and
+ * reset »); told to the process that takes over, which forgets it at once. */
+#define RESTART_DISK "RETRO_RECOMP_AMIGA_DISK"
+
 static void restart_self(void) {
 #ifdef _WIN32
    STARTUPINFOW si;
    PROCESS_INFORMATION pi;
    wchar_t *line = _wcsdup(GetCommandLineW());
    memset(&si, 0, sizeof si); si.cb = sizeof si;
+   if (rr_amiga_disk_count(session) > 1) {
+      char number[16];
+      snprintf(number, sizeof number, "%u", rr_amiga_disk_index(session));
+      SetEnvironmentVariableA(RESTART_DISK, number);
+   }
    if (line && CreateProcessW(NULL, line, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi)) { CloseHandle(pi.hThread); CloseHandle(pi.hProcess); }
    free(line);
 #endif
@@ -470,7 +548,7 @@ int main(int argc, char **argv) {
       else if (!strcmp(a, "--help")) {
          puts("Retro-Recomp Amiga player\n--headless --frames N --input-events FILE --trace TSV --report JSON --observations FILE --memory-image FILE\n"
               "--capture PPM --capture-every N --rollback-check N --resload-log FILE --reference-cpu --state-slot FILE --state-save-at FRAME --state-load-start\n"
-              "--install DIR (a build without an embedded game) --saves DIR --port1 follow|mouse|joystick --cpu-factor 1|2|4 --cd32-pad");
+              "--install DIR (a build without an embedded game: an extracted install, or a floppy game's disks and Kickstart) --saves DIR --port1 follow|mouse|joystick --cpu-factor 1|2|4 --cd32-pad");
          return 0;
       } else if (i + 1 < argc) {
          const char *v = argv[++i];
@@ -541,8 +619,17 @@ int main(int argc, char **argv) {
    }
    ntsc_run = game.ntsc;
    a_view_init(game.ntsc, RR_AMIGA_VIEW_X, RR_AMIGA_VIEW_Y, RR_AMIGA_VIEW_W, RR_AMIGA_VIEW_H);
+   if (!headless && getenv(RESTART_DISK)) {
+      const unsigned disk = (unsigned)atoi(getenv(RESTART_DISK));
+      if (disk < game.disk_count) game.start_disk = disk;
+#ifdef _WIN32
+      SetEnvironmentVariableA(RESTART_DISK, NULL);
+#endif
+   }
+   game.manual_disks = getenv("RETRO_RECOMP_AMIGA_MANUAL_DISKS") != NULL;      /* the drive is the player's alone */
    session = rr_amiga_open(&game, error, sizeof error);
    if (!session) { fail(error); return 1; }
+   if (!headless) rr_amiga_set_alive(session, SDL_PumpEvents);
    if (!reference_cpu && !rr_amiga_set_native(session, 1)) { fail("This build has no native steps"); return 1; }
    if (observe_path) rr_amiga_set_observe(session, 1);
    if (port1 >= 0) rr_amiga_port1_mode(session, port1);
@@ -569,6 +656,7 @@ int main(int argc, char **argv) {
       result = player_run_windowed("Retro-Recomp Amiga (development)", game.ntsc);
 #endif
       player_store_exit();
+      rr_amiga_finish(session);     /* what a floppy game wrote on its disks just before the window closed */
       rr_feedback_finish();
       if (restart_requested) restart_self();
    }

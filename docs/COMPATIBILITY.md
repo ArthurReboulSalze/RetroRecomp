@@ -215,7 +215,7 @@ The **Commodore Amiga** profile is supported since 1.7.5, on the owner's decisio
 WHDLoad (an `.lha` with a `.Slave`), with a Kickstart of your own for those that ask for one (1.2, 1.3, or the 3.1 made for the A500, A600 and A2000), within [its documented scope](AMIGA.md). It has
 no list of compatible games: native code, CPU fidelity, hardware fidelity, gameplay validation and physical latency are separate measures there too.
 Native code and CPU fidelity are measured on a panel of eight installs, hardware fidelity is not claimed, gameplay rests on owner play trials, latency is
-not measured ([AMIGA.md](AMIGA.md#3-the-five-measures)). ADF disks are not converted; the Amiga 1200 has a profile of its own.
+not measured ([AMIGA.md](AMIGA.md#3-the-five-measures)). Games on floppy disks (ADF, ADZ, DMS), of one disk or several, are converted with the player's Kickstart, for the Amiga 500 and the Amiga 1200 (AGA); ADZ and DMS are supported but not guaranteed to work in every case, and reports on such files are welcome ([AMIGA.md](AMIGA.md#2d-games-on-floppy-disks)). The Amiga 1200 has a profile of its own.
 
 The **Commodore Amiga 1200** profile (`a1200`) is supported since 1.7.8 and no longer experimental, on the owner's decision of 16 November 2026 (it
 opened in 1.7.6; [G14](QUALIFICATION.md#owner-acceptance), [status](AMIGA.md#7-the-amiga-1200-a1200)): it converts Amiga 1200 WHDLoad installs (an
@@ -350,9 +350,12 @@ latency are not established.
 The **Sega Saturn** (`saturn`) is not in 1.15.0: the work has started, no installation offers it, and no date is promised
 ([ROADMAP.md](ROADMAP.md#next-machines-order-of-1-december-2026)).
 
+The **Mitchell** profile (`mitchell`) is supported from 1.15.7 ([limits](MITCHELL.md#6-what-supported-means-here)): it converts the MAME and FBNeo romsets of Pang, Super Pang, Block Block, Dokaben and four quiz games of Capcom
+(20 sets, 18 of them converted here). The mahjong and poker games and the bootlegs on another board are outside it. Code a route never reached is interpreted and counted. Hardware fidelity and physical latency are unmeasured.
+
 The **Commodore 64** profile (`c64`) is supported (16 December 2026): it reads the disks of the 1541 drive (`.d64`, `.g64`, alone, in a ZIP
 or an M3U, or as the numbered files of a folder) and the single programs `.prg` and `.t64` (put on a one-disk D64), and runs them on VirtualC64's core with the player's own four ROMs (KERNAL, BASIC, characters, 1541 drive), never shipped ([page](COMMODORE_64.md)).
-The 6510 runs on generated code, counted native only where a route taught it, and the drive's 6502 on the interpreter, both counted in every report. Not converted: tapes, cartridges, a second drive, the SID 8580
+The 6510 and the drive's own 6502 run on generated code, counted native only where a route taught it, each apart in every report. Not converted: tapes, cartridges, a second drive, the SID 8580
 and the Commodore 128. CPU fidelity is Peddle's and hardware fidelity VirtualC64's, neither measured here; gameplay is tried on a few games only and physical latency is not measured.
 
 The **Sega System 16** (`sys16`) and **Sega System 18** (`sys18`) profiles are supported from 13 December 2026

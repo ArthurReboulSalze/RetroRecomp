@@ -1,6 +1,6 @@
 """« Resume last session » (docs/HOST_KIT.md D38) through the host kit's real loop, ROM-free (tools/hostkit_resume/checks.c says
 what is checked: the row off and on, the save at the stop and the load at the next start, a file that does not load, the
-machine's refusal, the runs that never resume, a deferred machine, the 2 s bound, a Neo Geo mode restart).
+machine's refusal, the runs that never resume, a build without states, the 2 s bound, a Neo Geo mode restart).
 
     python -B tools/hostkit_resume_selftest.py [--output DIR]
 
@@ -24,7 +24,7 @@ sys.path.insert(0, str(ROOT))
 from tools.hostkit_capabilities_selftest import REAL_PADS_OFF, ready  # noqa: E402
 
 # A hang, not a speed: about 15 s of paced frames and the 2 s bound; a full suite under load gets room.
-HANG_SECONDS = 180
+HANG_SECONDS = 400
 
 
 def cmake_text() -> str:

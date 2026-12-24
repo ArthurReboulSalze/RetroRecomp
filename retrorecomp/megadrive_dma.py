@@ -1,5 +1,5 @@
 """Timed transfers and level-sensitive IRQs in checked private engine copies."""
-from .gun16_runtime import replace
+from .pinned_text import replace
 
 
 def header(source):

@@ -42,6 +42,11 @@ static unsigned effects_on_in_session = 0;     /* frames run with side effects o
  * it calls rrhk_open, runs its own frame each time rrhk_frame_done returns true (run_frame only hands the words over), and
  * restarts by unwinding (rrhk_stop, then the shell closes and opens again). */
 static bool driven, reopen;
+/* SESSION_FAKE_SAVE_NOTICE=n: what became of this PC's own save (hostkit.h RRHK_SAVE_*); `save_said`: the player read of it. */
+static unsigned save_answer;
+static bool save_said;
+static unsigned save_notice(void) { return save_answer; }
+static void save_words(void) { if (strstr(rrhk_ui()->status, "nothing is saved")) save_said = true; }
 /* SESSION_FAKE_STICKS=1: a machine with sticks (RrhkMachine.analog_sticks): every port's sticks fold into the state too. */
 static bool sticks;
 /* SESSION_FAKE_GUNS=1 or 2: a light-gun game (RrhkMachine.pointer), two guns at 2 (pointer_players): every gun's pointer of
@@ -112,6 +117,7 @@ static void key_with(SDL_Scancode code, SDL_Keycode sym, Uint16 mod) {
 }
 static void key(SDL_Scancode code, SDL_Keycode sym) { key_with(code, sym, KMOD_NONE); }
 static void frame_start(void *window, void *renderer) {
+    save_words();
     (void)window; (void)renderer;
     if (menu_countdown == 5) f1_keep();
     if (menu_countdown && !--menu_countdown) key(SDL_SCANCODE_ESCAPE, SDLK_ESCAPE);
@@ -206,6 +212,7 @@ static uint64_t pad_keys_frame(uint16_t p1, uint16_t p2);
 static wchar_t pad_keys_file[1024];
 static int last_holder = -9, last_link = -1, last_seat = -9;
 static bool step(uint16_t p1, uint16_t p2) {
+    save_words();
     last_holder = rrhk_session_holder();
     last_link = rrhk_session_link() ? rrhk_session_ports() : 0;      /* SESSION_FAKE_LINK: the consoles of a link session */
     last_seat = rrhk_session_seat();
@@ -275,7 +282,12 @@ static bool run_frame(uint16_t p1, uint16_t p2) {
     return true;
 }
 
-static bool quick_path(wchar_t *path, size_t capacity) { swprintf(path, capacity, L"session-fake.state"); return true; }
+static bool late_path;               /* the state file has its name from the third frame (the Game Boy) */
+static bool quick_path(wchar_t *path, size_t capacity) {
+    if (late_path && state.frames < 3) return false;
+    swprintf(path, capacity, L"session-fake.state");
+    return true;
+}
 static bool quick_ready(void) { return true; }
 static bool quick_file(const wchar_t *path, bool load) { (void)path; (void)load; ++quick_calls; return true; }
 
@@ -434,6 +446,8 @@ int main(int argc, char **argv) {
         machine.session_save_put = session_save_put;
         machine.session_save_commit = session_save_commit;
     }
+    const char *became = getenv("SESSION_FAKE_SAVE_NOTICE");
+    if (became) { save_answer = (unsigned)atoi(became); machine.save_notice = save_notice; }
     const char *precise = getenv("SESSION_FAKE_PRECISION");
     if (precise && (*precise == '0' || *precise == '1')) {
         precision_saved = precision_now = *precise - '0';
@@ -491,6 +505,8 @@ int main(int argc, char **argv) {
     if (hub_pages && *hub_pages == '1') { machine.page = &dip_page; machine.page2 = &test_page; }
     const char *shots = getenv("SESSION_FAKE_HUB_SHOT");
     if (shots) snprintf(hub_shot, sizeof hub_shot, "%s", shots);
+    const char *late = getenv("SESSION_FAKE_LATE_PATH");
+    late_path = late && *late == '1';
     const char *own_loop = getenv("SESSION_FAKE_DRIVEN");
     driven = own_loop && *own_loop == '1';
     int status = 0;
@@ -509,10 +525,10 @@ int main(int argc, char **argv) {
         for (char *c = frame_said; *c; ++c) if (*c == ' ') *c = '_';
     }
     printf("RESULT frames=%u live=%u silent=%u quick=%u effects_off=%u options=%u resets=%u digest=%016llx holder=%d link=%d seat=%d keys=%s"
-           " precision=%d saved=%d saves=%d refused=%d f1=%s hub=%s frame_note=%s frame_said=%s\n",
+           " precision=%d saved=%d saves=%d refused=%d f1=%s hub=%s frame_note=%s frame_said=%s save_said=%d\n",
            state.frames, live_runs, silent_runs, quick_calls, effects_off_runs, option_calls, resets,
            (unsigned long long)digest(), last_holder, last_link, last_seat, pad_keys_map, precision_now, precision_saved, precision_saves,
-           precision_refused, f1_keys, hub_lines, frame_note, frame_said);
+           precision_refused, f1_keys, hub_lines, frame_note, frame_said, save_said);
     fflush(stdout);
     SDL_Quit();
     return status;

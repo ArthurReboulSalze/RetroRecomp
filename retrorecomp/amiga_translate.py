@@ -258,7 +258,7 @@ def _move4(op, mode, size):
     return ['u16 ird = m.getIRD();', 'u32 ea, data;', *_read_op(mode, op & 7, size, _std_frame(mode, size)),
             f'int format = {"0" if size == LONG else "(r.sr.s || r.sr.c) ? 2 : 1"};', *_nz00(size), PREFETCH_POLL,
             *_ea(PD, n, size, implied_decrement=True), 'm.writeBuffer = u16(data);',
-            f'if (m.misaligned<{C}, {SIZE[size]}>(ea)) {{',
+            f'if (m.rrMisalignedData<{C}, {SIZE[size]}>(ea)) {{',
             *([] if size == LONG else [f'U32_DEC(r.a[{n}], {_step(n, size)});']),
             'if (format == 0) throw AddressError(m.makeFrame<AE_WRITE|AE_DATA>(ea + 2, r.pc + 2, m.getSR(), ird));',
             'if (format == 1) { m.sync(2); throw AddressError(m.makeFrame<AE_WRITE|AE_DATA|AE_SET_CB3>(ea, r.pc + 2)); }',
@@ -283,7 +283,7 @@ def _move7(op, mode, size):
 def _move8(op, mode, size):
     if _is_mem(mode):
         return ['u32 ea, data;', *_read_op(mode, op & 7, size, _std_frame(mode, size)), 'r.sr.n = NBIT<Word>(data);', 'r.sr.z = ZERO<Word>(data);', 'r.sr.v = 0;', 'r.sr.c = 0;',
-                'u32 ea2 = q.irc << 16;', EXT, 'ea2 |= q.irc;', f'if (m.misaligned<{C}, {SIZE[size]}>(ea2)) throw AddressError(m.makeFrame<AE_WRITE|AE_DATA>(ea2));',
+                'u32 ea2 = q.irc << 16;', EXT, 'ea2 |= q.irc;', f'if (m.rrMisalignedData<{C}, {SIZE[size]}>(ea2)) throw AddressError(m.makeFrame<AE_WRITE|AE_DATA>(ea2));',
                 *_nz00(size), _write(AL, size, '0', 'data', 'ea2'), EXT, PREFETCH_POLL]
     return ['u32 ea, data;', *_read_op(mode, op & 7, size, '0'), *_nz00(size), *_write_op(AL, op >> 9 & 7, size, '0', 'data'), PREFETCH_POLL]
 
@@ -500,10 +500,12 @@ def _jmp(op, mode, size):
 
 
 def _jsr(op, mode, size):
+    # The return address as Moira's execJsr leaves it: the Kickstart copy's for a JSR of the Kickstart to code outside it (amiga_vamiga.py).
     delay = _JUMP_DELAY[mode]
     frame = 'm.makeFrame<AE_DEC_PC>(ea)' if mode in (DI, IX, DIPC, IXPC) else 'm.makeFrame(ea)'
     return ['u32 ea;', *_ea(mode, op & 7, LONG, skip_last=True), *([f'm.sync({delay});'] if delay else []), f'if (m.misaligned<{C}>(ea)) throw AddressError({frame});',
-            'r.sp -= 4;', f'm.write<{C}, AddrSpace::DATA, Long>(r.sp, r.pc);', 'r.pc = ea;', f'q.irc = (u16)m.read<{C}, AddrSpace::PROG, Word>(ea);', PREFETCH_POLL]
+            'r.sp -= 4;', f'm.write<{C}, AddrSpace::DATA, Long>(r.sp, rr_moira_kick_return(r.pc, ea));', 'r.pc = ea;',
+            f'q.irc = (u16)m.read<{C}, AddrSpace::PROG, Word>(ea);', PREFETCH_POLL]
 
 
 def _clr(op, mode, size):
@@ -521,7 +523,7 @@ def _movem_ea_rg(op, mode, size):
     s = SIZE[size]
     frame = 'AE_DEC_PC|AE_SET_DF|AE_SET_RW' if mode in (IX, IXPC) else 'AE_INC_PC|AE_SET_DF|AE_SET_RW'
     return ['u32 src, ea;', *_immediate(WORD, 'src'), 'u16 mask = (u16)src;', *_ea(mode, n, size),
-            f'if (m.misaligned<{C}, {s}>(ea)) {{ m.setFC<(Mode){mode}>(); throw AddressError(m.makeFrame<{frame}>(ea)); }}',
+            f'if (m.rrMisalignedData<{C}, {s}>(ea)) {{ m.setFC<(Mode){mode}>(); throw AddressError(m.makeFrame<{frame}>(ea)); }}',
             *([f'(void)m.read<{C}, AddrSpace::DATA, Word>(ea);'] if size == LONG else []),
             f'for (int i = 0; i <= 15; i++) {{ if ((mask & (1 << i)) == 0) continue; r.r[i] = SEXT<{s}>({_read(mode, size, "0")}); ea += {size}; }}',
             *([f'r.a[{n}] = ea;'] if mode == PI else []), *([f'(void)m.read<{C}, AddrSpace::DATA, Word>(ea);'] if size == WORD else []), PREFETCH_POLL]
@@ -533,12 +535,12 @@ def _movem_rg_ea(op, mode, size):
     if mode == PD:
         return ['u32 src;', *_immediate(WORD, 'src'), 'u16 mask = (u16)src;', f'u32 ea = r.a[{n}];',
                 'for (int i = 15; i >= 0; i--) {', 'if ((mask & (0x8000 >> i)) == 0) continue;',
-                f'if (m.misaligned<{C}, {s}>(ea)) {{ m.setFC<(Mode){mode}>(); m.readBuffer = mask; m.writeBuffer = u16(r.r[i] & 0xFFFF); '
+                f'if (m.rrMisalignedData<{C}, {s}>(ea)) {{ m.setFC<(Mode){mode}>(); m.readBuffer = mask; m.writeBuffer = u16(r.r[i] & 0xFFFF); '
                 'throw AddressError(m.makeFrame<AE_INC_PC|AE_WRITE>(U32_SUB(ea, 2))); }', f'ea -= {size};', _write(mode, size, '0', 'r.r[i]'), '}',
                 f'r.a[{n}] = ea;', PREFETCH_POLL]
     buffer = 'u16(r.r[i] >> 16)' if size == LONG else 'u16(r.r[i] & 0xFFFF)'
     return ['u32 src, ea;', *_immediate(WORD, 'src'), 'u16 mask = (u16)src;', *_ea(mode, n, size), 'for (int i = 0; i < 16; i++) {', 'if ((mask & (1 << i)) == 0) continue;',
-            f'if (m.misaligned<{C}, {s}>(ea)) {{ m.setFC<(Mode){mode}>(); m.readBuffer = mask; m.writeBuffer = {buffer}; throw AddressError(m.makeFrame<AE_INC_PC|AE_WRITE>(ea)); }}',
+            f'if (m.rrMisalignedData<{C}, {s}>(ea)) {{ m.setFC<(Mode){mode}>(); m.readBuffer = mask; m.writeBuffer = {buffer}; throw AddressError(m.makeFrame<AE_INC_PC|AE_WRITE>(ea)); }}',
             _write(mode, size, '0', 'r.r[i]'), f'ea += {size};', '}', PREFETCH_POLL]
 
 

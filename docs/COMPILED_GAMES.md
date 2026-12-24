@@ -73,18 +73,19 @@ game's name under its cover, made to be used from the sofa with a gamepad (keybo
 | X and Y together | A right click on any machine of the strip | The list of machines: A goes to the chosen one, B or X + Y again closes it. Neither X nor Y acts alone that time (Arthur, 6 December 2026) |
 | R2 / L2 | − / + (or Ctrl + wheel) | Fewer / more covers per row (4 to 12, kept per machine) |
 | B | Esc or Backspace | Back; leaving the front-end asks first |
-| Back (View) | Ctrl+F or F3 | Search a title |
+| Back (View) | Ctrl+F or F3 | Search a title, from any shelf; on the magnifier of the strip, A or Enter |
 | | A letter | The next game whose title starts with it |
 | | Ctrl+A | Every game of the shelf, for an action on all of them |
 | Start | Shift+F10 | Actions, as Y |
 | L3 + R3 held half a second | | « Quit Retro-Recomp? », the window's own card, as in the games: No is chosen, A quits, B cancels (Arthur, 16 December 2026) |
 
-The strip at the top holds your favourites, **All machines**, **Shoot** (the games played with a light gun, when you have any), then each
+The strip at the top holds a magnifier (the search), your favourites, **All machines**, **Shoot** (the games played with a light gun, when you have any), then each
 machine. The front-end opens on your favourites the first time, then where you left it. The strip is its first
 line, in the window as in full screen, and the gold cross at its left closes it.
 
 The star shows your favourites and the magnifier searches a title, over every machine; an on-screen keyboard lets you type with
-the gamepad. A game whose box art is not saved yet shows its machine's icon; **Find missing covers** (Actions menu) fetches
+the gamepad. Passing over the strip's magnifier opens nothing: a click on it, A or Enter does. The box closes once the search is done or on
+a click elsewhere, and what was found stays on the magnifier with the words typed; up, from the first row, goes back to the magnifier. A game whose box art is not saved yet shows its machine's icon; **Find missing covers** (Actions menu) fetches
 covers for the front-end only (the games and their icons do not change). **Remove the box art** puts the machine's icon in its place, on the
 game's file too, and no search brings the old image back by itself ([BOXART.md](BOXART.md#removing-a-cover)). **Delete game…** asks first, names
 the game and says what goes: its executable and its report, to the Recycle Bin where there is one; the saves and the ROM stay. (In Compiled Games, the same choice of
@@ -128,11 +129,11 @@ and after each reconversion from the collection; see
 ## Toolbar
 
 The band at the top holds four tiles, each a picture without words that leads to its page: the conversion queue, Compiled Games,
-the front-end and Multiplayer, then the radio sign with the ON / OFF switch of Multiplayer's **Visible**. A gold bar under a tile says
+the front-end and Multiplayer. On the right, beside the player's name, the radio sign has the ON / OFF switch of Multiplayer's **Visible**. A gold bar under a tile says
 which page is shown; it slides to the next one when the page changes.
 Multiplayer opens beside Compiled Games: while its pane is open, three short strokes stand under its tile. The hover hint names a tile:
 **Recompile**, **Play**, **Front-end**, **Multiplayer**. Tab goes over them and Enter presses the one lit. Under the pointer
-or with Tab, a tile's picture plays once and the tile takes the theme's gold, its picture in negative. The portrait's animation and the name's style move while the pointer is over them. A click on the Retro-Recomp lettering goes home: Recompile, every list and the Options page at its top, the log, the cover's pane and the multiplayer pane back at their usual place (a pane in use stays open, and nothing typed is lost); open Options are saved first. A narrow window shortens the account's lines first, then drops the motto.
+or with Tab, a tile's picture plays once and the tile takes the theme's gold, its picture in negative. The portrait's animation and the name's style move while the pointer is over them. A click on the Retro-Recomp lettering goes home: Recompile, every list at its top, Options on its General part, the log, the cover's pane and the multiplayer pane back at their usual place (a pane in use stays open, and nothing typed is lost); open Options are saved first. A narrow window shortens the account's lines first, then drops the motto.
 
 The toolbar under it has two groups of pictures. A picture's hover hint names it first.
 

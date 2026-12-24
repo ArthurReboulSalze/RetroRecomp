@@ -490,7 +490,7 @@ static int execute(int argc,char **argv) {
     geo_reset(1);
     rr_ng_set_enhanced(enhanced_requested>0 || (!headless && enhanced_requested==0));
     persistent_load_failed=!rr_ng_persist_begin(!headless || persistent_memory);
-    if(persistent_load_failed && !headless)SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING,"Neo Geo saves",
+    if(persistent_load_failed && !headless && !rr_ng_persist_held())SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING,"Neo Geo saves",
         "Saved scores and memory-card data could not be loaded. The existing file has been kept. Automatic saving is disabled for this session.",NULL);
     if(pcm_path) { pcm=file_open(pcm_path,L"wb");if(!pcm)return 3; }
     if(trace_path) {
@@ -512,7 +512,7 @@ static int execute(int argc,char **argv) {
     }
     if(headless)loop_wall_seconds=(double)(SDL_GetPerformanceCounter()-loop_begin)/frequency;
     if(save_path && !save_at && !state_file(save_path,0))save_failed=1;
-    if(!rr_ng_persist_close()) {
+    if(!rr_ng_persist_close() && !rr_ng_persist_held()) {      /* a held file: the kit said at the start that nothing is saved */
         if(!headless && !persistent_load_failed)SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING,"Neo Geo saves",
             "Your scores and memory-card data could not be saved. Check access to the game folder or whether another copy of the game is running.",NULL);
         save_failed=1;

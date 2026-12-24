@@ -5,6 +5,7 @@ the player's Export/datas; the runner and what it starts run below normal priori
 this PC while suites run); the modules are grouped and retried as its docstring says. No module is run here: the helpers
 are called on made-up names and outputs.
 """
+import io
 import os
 import subprocess
 import sys
@@ -87,6 +88,23 @@ class PlanningTests(unittest.TestCase):
     def test_the_summary_counts_are_read(self):
         self.assertEqual(run_tests.counts('Ran 12 tests in 1.0s\n\nOK (skipped=3)'), (12, 3))
         self.assertEqual(run_tests.counts('Ran 1 test in 0.1s\n\nOK'), (1, 0))
+
+    def test_what_was_not_compared_is_named_in_the_summary(self):
+        output = "..s\nNOT COMPARED, no pinned engine in .deps: megacd, nes\ns.\nRan 12 tests in 1.0s\n\nOK (skipped=3)"
+        self.assertEqual(run_tests.not_compared(output), ['NOT COMPARED, no pinned engine in .deps: megacd, nes'])
+        self.assertEqual(run_tests.not_compared("test_a ... skipped 'NOT COMPARED, x'"), [])
+
+    def test_the_summary_is_printed_on_any_console(self):
+        """A line with a character the console cannot write, in a run that passes: said with « ? », and the exit code stays 0."""
+        output = '.\nNOT COMPARED, 1.15.6 \u2192 1.15.7\nRan 1 test in 0.1s\n\nOK (skipped=1)'
+        for options in ([], ['--verbose']):
+            console = io.TextIOWrapper(io.BytesIO(), encoding='cp1252')
+            with patch.object(run_tests, 'modules', return_value=['test_one']), patch.object(run_tests, 'load_timings', return_value={}), \
+                    patch.object(run_tests, 'save_timings'), patch.object(run_tests, 'run_unit', return_value=(('test_one',), 0, 0.1, output)), \
+                    patch.object(sys, 'stdout', console):
+                self.assertEqual(run_tests.run(run_tests.parser().parse_args(options)), 0)
+            console.flush()
+            self.assertIn('NOT COMPARED, 1.15.6 ? 1.15.7', console.buffer.getvalue().decode('cp1252'))
 
 
 if __name__ == '__main__':

@@ -24,7 +24,7 @@ SUPPORT = ('platform_io.c', 'platform_io.h', 'embedded_resources.h', 'retro_menu
            'runtime_i18n.h', 'runtime_catalog.inc', 'retro_keyboard.h', 'display_settings.h', 'autofire.h', 'game_options.h',
            'audio_filter.h', 'audio_cushion.h', 'scanline_sdl.h', 'scanlines.h', 'xbr_sdl.h', 'xbr_filter.h', 'scale2x.h',
            'console16_video.h', 'runtime_feedback.h', 'runtime_feedback.c', 'runtime_feedback_sdl.h',
-           'gba_machine.h', 'gba_machine.cpp', 'state_envelope.h', 'state_io.h', 'gamestate.h')
+           'gba_machine.h', 'gba_machine.cpp', 'state_envelope.h', 'state_io.h', 'gamestate.h', 'save_read.h', 'save_set_aside.h', 'save_set_aside.c')
 ROM_RESOURCE, BIOS_RESOURCE, NOTICES_RESOURCE, IDENTITY_RESOURCE = 201, 202, 203, 205
 
 CMAKE = '''cmake_minimum_required(VERSION 3.20)
@@ -45,7 +45,7 @@ if(NOT WIN32 AND NOT APPLE)
   target_link_libraries(game PRIVATE -Wl,--start-group gbarecomp_armv4t gbarecomp_gba gbarecomp_runtime gbarecomp_debug -Wl,--end-group)
 endif()
 find_package(SDL2 CONFIG REQUIRED)
-target_sources(game PRIVATE gba_machine.cpp retro_menu.c platform_io.c runtime_feedback.c @KIT@ "@ENGINE@/src/runtime/multiplayer_view.cpp")
+target_sources(game PRIVATE gba_machine.cpp retro_menu.c platform_io.c save_set_aside.c runtime_feedback.c @KIT@ "@ENGINE@/src/runtime/multiplayer_view.cpp")
 # The link cable (gba_machine.cpp) reads the engine's session headers, which are C++20; the generated code and the engine keep their own settings.
 set_source_files_properties(gba_machine.cpp "@ENGINE@/src/runtime/multiplayer_view.cpp" PROPERTIES COMPILE_OPTIONS "-std=c++20")
 target_include_directories(game PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "@ENGINE@/src/runtime")

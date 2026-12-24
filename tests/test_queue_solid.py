@@ -451,7 +451,7 @@ class KilledRuns(Solid):
 
 
 class GamesFolder(Solid):
-    """F10: a run restored writes where it was writing, without making the default folder a choice of the player's."""
+    """A run restored never changes the games folder of the preferences: another folder there was chosen since the run."""
 
     def restored(self, folder, **saved):
         queue_state.BatchJournal.create(self.datas / 'pending-batches', self.items(), folder).close()
@@ -463,11 +463,15 @@ class GamesFolder(Solid):
         from retrorecomp.paths import preferred_games_root
         default = preferred_games_root({})[0]
         self.assertEqual(self.restored(default, output='', custom_output=False), {'output': '', 'custom_output': False})
-        self.assertEqual(self.restored(default), {'output': str(default), 'custom_output': False}, 'changed since: the default again')
 
-    def test_a_folder_the_player_chose_comes_back(self):
-        chosen = self.root / 'Mine'
-        self.assertEqual(self.restored(chosen, output='', custom_output=False), {'output': str(chosen), 'custom_output': True})
+    def test_a_folder_chosen_since_the_run_stays(self):
+        from retrorecomp.paths import preferred_games_root
+        default, mine = preferred_games_root({})[0], {'output': str(self.root / 'Mine'), 'custom_output': True}
+        self.assertEqual(self.restored(default, **mine), mine)
+        self.assertEqual(self.restored(self.root / 'Before', **mine), mine)
+
+    def test_the_default_folder_chosen_since_the_run_stays(self):
+        self.assertEqual(self.restored(self.root / 'Mine', output='', custom_output=False), {'output': '', 'custom_output': False})
 
 
 class SavedFile(Solid):

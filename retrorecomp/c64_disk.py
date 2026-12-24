@@ -31,12 +31,12 @@ from __future__ import annotations
 from dataclasses import dataclass
 import hashlib
 import io
-import os
 from pathlib import Path
 import re
 import zipfile
 
 from . import recovered
+from .disk_playlist import listed_disks
 
 DISK_SUFFIXES = ('.d64', '.g64')
 PROGRAM_SUFFIXES = ('.prg', '.t64')
@@ -44,7 +44,6 @@ MAX_DISKS = 8
 MAX_D64 = 206_114
 MAX_G64 = 1024 * 1024
 MAX_ZIP = 64 * 1024 * 1024
-MAX_M3U = 32 * 1024
 MAX_START = 200
 MAX_PRG = 65538                            # the two bytes of address and the 64 KiB of the machine
 MAX_T64 = 1024 * 1024
@@ -614,26 +613,7 @@ def clean_title(name: str) -> str:
 
 
 def _playlist(path: Path) -> list[Path]:
-    try:
-        if path.stat().st_size > MAX_M3U:
-            raise ValueError(f'{path.name}: a disk playlist is at most 32 KiB.')
-        lines = path.read_text(encoding='utf-8-sig').splitlines()
-    except (OSError, UnicodeDecodeError) as error:
-        raise ValueError(f'{path.name}: cannot be read ({error}).') from None
-    disks = []
-    for line in lines:
-        line = line.strip()
-        if not line or line.startswith('#'):
-            continue
-        if '\x00' in line or '://' in line:
-            raise ValueError(f'{path.name}: only local disk paths are accepted in a Commodore 64 playlist.')
-        value = Path(line)
-        disks.append(value if value.is_absolute() else path.parent / value)
-    if not 1 <= len(disks) <= MAX_DISKS or len({os.path.normcase(os.path.abspath(d)) for d in disks}) != len(disks):
-        raise ValueError(f'{path.name}: a Commodore 64 disk set is one to {MAX_DISKS} distinct disks.')
-    if any(disk.suffix.casefold() not in DISK_SUFFIXES for disk in disks):
-        raise ValueError(f'{path.name}: a Commodore 64 disk set lists .d64 or .g64 images only.')
-    return disks
+    return listed_disks(path, DISK_SUFFIXES, MAX_DISKS, 'a Commodore 64')
 
 
 def lists_disks(path) -> bool:

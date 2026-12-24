@@ -93,6 +93,7 @@ LEFT_OUT = {
     'megacd': 'it has a multiplayer session (delay tier); its path sharing is recent and recipe mode is not established for it',
     'konami': 'it has a multiplayer session (rollback) but no path record (its whole program is translated at once), so recipe mode is not established for it',
     'gx400': 'it has a multiplayer session (rollback) but its paths are not shared (what its games load in RAM is learned by each conversion), so recipe mode is not established for it',
+    'mitchell': 'it has a multiplayer session (rollback) but its paths are not shared (what Super Pang copies in its work RAM is learned by each conversion), so recipe mode is not established for it',
     'zxs': 'it has a multiplayer session (rollback) but no path record, so recipe mode is not established for it',
     'cpc': ('it has a multiplayer session (rollback, the host disk A as the save) but no path record (what a game teaches lives '
             'in its build folder, and its paths are not shared), so recipe mode is not established for it'),

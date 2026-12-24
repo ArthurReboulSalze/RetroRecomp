@@ -22,6 +22,47 @@ class LanguageTests(unittest.TestCase):
                 self.assertEqual(sorted(fields(english)),sorted(fields(values[key])),(code,key))
                 self.assertEqual(tr(key,code),values[key]) if not fields(english) else None
 
+    def test_a_message_that_says_where_an_option_is_uses_the_words_of_the_options_list(self):
+        # Options is one page with the list of its parts (23 December 2026): « Options → Machines → Neo Geo », « Options → Account »
+        for code in LANGUAGES:
+            machines,account=tr('options_machines',code),tr('options_account_short',code)
+            for key in ('amiga_kickstart_required','amiga_kickstart_required_unnamed','ng_bios_required','gba_bios_required','qsound_rom_required',
+                        'route_verdict_needs_tos'):
+                self.assertRegex(tr(key,code,game='',wanted=''),rf'(→|>) {re.escape(machines)} (→|>) ',(code,key))
+            self.assertIn(f'→ {account}',tr('counts_told',code),code)
+
+    def test_no_string_of_the_converter_is_written_twice(self):
+        # A dict literal keeps the last of two equal keys, without a word; interface_strings.joined refuses a key in two areas.
+        import ast
+        from retrorecomp import interface_strings
+        folder=Path(interface_strings.__file__).parent
+        self.assertEqual({path.stem for path in folder.glob('*.py')},{'__init__',*interface_strings.MODULES})
+        count=0
+        for module in interface_strings.MODULES:
+            tree=ast.parse((folder/f'{module}.py').read_text(encoding='utf-8'))
+            keys=[key.value for node in tree.body if isinstance(node,ast.Assign) for key in node.value.keys]
+            self.assertEqual(sorted(key for key in set(keys) if keys.count(key)>1),[],module)
+            count+=len(keys)
+        self.assertEqual(count,len(STRINGS))
+
+    def test_the_locales_are_sorted_by_key(self):
+        # Sorted, two branches that add strings write them in different places (a list that grows at its end always conflicts).
+        import sys
+        sys.path.insert(0, str(ASSETS / 'tools'))
+        import build_languages
+        for code in LANGUAGES[1:]:
+            path=ASSETS/'assets/locales'/f'{code}.json'
+            self.assertEqual(path.read_bytes().decode('utf-8'),build_languages.locale_text(build_languages.read_locale(path)),
+                             f'{path.name}: run python -B tools/build_languages.py --sort')
+        with tempfile.TemporaryDirectory() as temp:
+            path=Path(temp)/'xx.json'
+            path.write_text('{"ui": {"b": "é", "a": "1"}}',encoding='utf-8')
+            self.assertEqual(build_languages.sort_locales(Path(temp)),['xx.json'])
+            self.assertEqual(path.read_bytes(),'{\n  "ui": {\n    "a": "1",\n    "b": "é"\n  }\n}\n'.encode('utf-8'))
+            self.assertEqual(build_languages.sort_locales(Path(temp)),[])
+            path.write_text('{"ui": {"a": "1", "a": "2"}}',encoding='utf-8')
+            with self.assertRaises(ValueError):build_languages.sort_locales(Path(temp))
+
     def test_stable_codes_and_persistent_shared_setting(self):
         self.assertEqual(len(LANGUAGES),8)
         self.assertEqual(GAME_LANGUAGES,('en','fr','it','es','de'))
@@ -85,13 +126,15 @@ class LanguageTests(unittest.TestCase):
     def test_a_group_word_is_used_by_its_adapter_only(self):
         # A word of a group table is found only once its adapter has registered the table (rrhk_bind): named anywhere else, it
         # would stay in English there. Each group is named after an adapter (native/hostkit/adapters/rrhk_<group>.*), which
-        # includes its table and registers it, and no other file names one of its words.
+        # includes its table and registers it, and no other file names one of its words. A word that two machines need is a row of
+        # both tables (« Acts as », the Atari ST's and the Amiga's): the shell's catalogue would move every machine's host stamp.
+        # It is then named by those adapters, all of them, and nowhere else.
         import sys
         sys.path.insert(0, str(ASSETS / 'tools'))
         import build_languages
         data={code:catalog(code) for code in LANGUAGES[1:]}
         groups=build_languages.word_groups(data)
-        self.assertEqual(set(groups),{'amiga','c64','cdi','coleco','cpc','msx'})
+        self.assertEqual(set(groups),{'amiga','atarist','c64','cdi','coleco','cpc','msx','psx'})
         sources=[path for path in (*(ASSETS/'native').rglob('*'),*(ASSETS/'retrorecomp').rglob('*.py'),*(ASSETS/'tools').rglob('*.py'))
                  if path.is_file() and path.suffix in ('.c','.h','.inc','.cpp','.py') and 'words' not in path.parts
                  and path.name!='runtime_catalog.inc']
@@ -100,6 +143,13 @@ class LanguageTests(unittest.TestCase):
             text=path.read_text(encoding='utf-8',errors='replace')
             return text if path.suffix=='.py' else re.sub(r'//[^\n]*','',re.sub(r'/\*.*?\*/','',text,flags=re.S))
         texts={path:code(path) for path in sources}
+        owners={}
+        for group in groups:
+            for word in data['fr']['runtime:'+group]:
+                owners.setdefault(word,set()).update(str(path.relative_to(ASSETS)) for path in (ASSETS/'native/hostkit/adapters').glob(f'rrhk_{group}.*'))
+        for code in data:       # one word, one translation
+            rows=[(word,text) for group in groups for word,text in data[code]['runtime:'+group].items()]
+            self.assertEqual(len(dict(rows)),len(set(rows)),code)
         for group in groups:
             adapters=sorted((ASSETS/'native/hostkit/adapters').glob(f'rrhk_{group}.*'))
             self.assertEqual(len(adapters),1,group)
@@ -111,7 +161,7 @@ class LanguageTests(unittest.TestCase):
                 literal=json.dumps(word) if adapters[0].suffix!='.py' else None
                 users=sorted(str(path.relative_to(ASSETS)) for path,text in texts.items()
                              if literal in text or repr(word) in text)
-                self.assertEqual(users,[str(adapters[0].relative_to(ASSETS))],(group,word))
+                self.assertEqual(users,sorted(owners[word]),(group,word))
         # Every adapter that registers a table registers its own.
         for path in (ASSETS/'native/hostkit/adapters').glob('rrhk_*'):
             for group in re.findall(r'RR_WORDS_([A-Z0-9_]+)_ROWS',texts.get(path,'')):

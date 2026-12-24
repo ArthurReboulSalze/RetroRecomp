@@ -56,6 +56,7 @@ static const RrhkAction m_actions[M_ACTIONS] = {
 #define RRC_HELP_MOUSE 0
 #define RRC_HELP_DISKS 0
 #include "hostkit/adapters/rrhk_computer.inc"
+#include "hostkit/adapters/rrhk_save_held.inc"
 
 /* ---- the keyboard matrix (international layout, as C-BIOS's): row and bit of an SDL scancode, -1 for none ---- */
 static int m_matrix(SDL_Scancode k, int *row, int *bit) {
@@ -293,7 +294,7 @@ const RrhkMachine *rrhk_adapter(void) {
       machine.up = M_UP; machine.down = M_DOWN; machine.left = M_LEFT; machine.right = M_RIGHT; machine.start = M_START;
       machine.max_width = m_view_w; machine.max_height = m_view_h;
       machine.frame_seconds = (double)MSX_CYCLES_PER_LINE * MSX_LINES_NTSC / MSX_CPU_CLOCK;
-      machine.own_audio = true; machine.driven = true; machine.state_deferred = false;
+      machine.own_audio = true; machine.driven = true;
       machine.video_section = L"MSX"; machine.autofire_section = L"MSX"; machine.indexed_bindings = true;
       machine.machine_fkeys = 10;
       machine.reset = m_reset; machine.run_frame = m_run_frame; machine.pause = m_pause;
@@ -310,6 +311,7 @@ const RrhkMachine *rrhk_adapter(void) {
       machine.session_save = msx_session_save; machine.session_save_put = msx_session_save_put;
       /* The host, at a clean end of the match: its files take the match's save once, each previous one kept as .bak. */
       machine.session_save_commit = msx_session_save_commit;
+      machine.save_notice = msx_sram_notice;
       /* SETUP: every seat back at power-on (its guest ran a first frame on its own saves), then the match's image. */
       machine.session_begin = msx_session_begin;
       machine.session_keys = x_session_keys;

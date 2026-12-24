@@ -190,7 +190,8 @@ its menu. Random routes, not played games.
 
 **Written disks**: what a game writes on drive A goes to a copy beside it (`datas/games/cpc-<identity>/disk-1.dsk`), read back at the
 next start. Every conversion checks it in fresh processes of the delivered file (`--disk-copies`, the report's `disk_writes`): a
-copy exactly when the game wrote, a new process starting from it, a copy of the wrong size not read and left as it was. No panel
+copy exactly when the game wrote, a new process starting from it, a copy of the wrong size not read and left as it was. A copy that
+another program holds at the start is left alone for the whole run, and the game says that nothing is saved (`native/save_read.h`). No panel
 game writes its disk on its routes; an authored program that writes a sector as AMSDOS does (`tools/cpc_reference.py`) shows the
 whole path: native equal to the reference with the disk's digest compared, the copy equal to the disk with that sector written, a
 fresh process starting from it. A real game too (27 November 2026): **Sport of Kings** saves a meeting through its own SAVE option

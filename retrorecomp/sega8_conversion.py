@@ -240,14 +240,12 @@ def prepare_runtime(game: Path, rom: core.Rom, title: str, engine: Path, standar
     if standard not in ("ntsc", "pal"):
         raise core.ConversionError("Video standard must be 'ntsc' or 'pal'.")
     # Linux window icons use SDL, independently of PE resources or loose files.
-    from io import BytesIO
+    from .resources import window_icon
     icon_data = b''
     if (game / 'game-icon.png').is_file():
         from PIL import Image
         with Image.open(game / 'game-icon.png') as image:
-            buffer = BytesIO()
-            image.convert('RGBA').save(buffer, format='BMP')
-            icon_data = buffer.getvalue()
+            icon_data = window_icon(image)
     from .notices import notice_text
     # As bytes (UTF-8, signed, NUL-terminated): the text is longer than the string literal some compilers accept.
     legal = ','.join(str(n - 256 if n > 127 else n) for n in notice_text(rom.system_id).encode('utf-8') + b'\0')
@@ -255,6 +253,8 @@ def prepare_runtime(game: Path, rom: core.Rom, title: str, engine: Path, standar
     (game / 'embedded_icon.c').write_text('#include "embedded_icon.h"\nconst unsigned char rr_icon_data[]={' +
         ','.join(str(n) for n in icon_data or b'\0') + '};\nconst size_t rr_icon_size=' + str(len(icon_data)) +
         ';\nconst char rr_game_legal[]={' + legal + '};\n'
+        # Read in the file, never by the program: `retain` keeps it from the linker, which drops what nothing refers to.
+        '#if defined(__ELF__) && defined(__has_attribute)\n#if __has_attribute(retain)\n__attribute__((retain))\n#endif\n#endif\n'
         '__attribute__((used)) const unsigned char rr_export_identity[]={' +
         ','.join(str(n) for n in core.export_identity_marker(rom.sha256)) + '};\n', encoding='ascii')
     clocks = (engine / "runner/include/sms_clocks.h").read_text(encoding="utf-8")
@@ -1005,7 +1005,7 @@ def convert_sega8(system, rom_path: Path, *, title: str | None = None, output: P
     for (scenario, _, _), check in zip(scenarios, final_checks):
         trace = game / "checks" / f"pass{len(history) // len(scenarios)}_{scenario}"
         check["liveness"] = route_liveness(trace / "vdp.csv")
-        require_main_route_moving(scenario, check["liveness"], trace)
+        require_main_route_moving(system.name, scenario, check["liveness"], trace)
     if banked:
         profile_stop = ("zero_fallback_on_tested_scenarios" if all(c.get("interpreter_cycles") == 0 for c in final_checks)
             else "pass_budget" if patterns_added and len(profile_history) == passes else "no_new_patterns")
@@ -1085,8 +1085,8 @@ def convert_sega8(system, rom_path: Path, *, title: str | None = None, output: P
         return [key for key, ok in checks.items() if not ok]
 
     with core.timings.phase('packed_replays'):
-        delivered, delivered_runs = replay_delivered(executable, packed, game / 'checks' / 'packed', replay_checks, references,
-                                                     replay_route, route_differences, emit)
+        delivered, delivered_runs = replay_delivered(system.name, executable, packed, game / 'checks' / 'packed', replay_checks,
+                                                     references, replay_route, route_differences, emit)
     for (scenario, _, _), check in zip(scenarios, final_checks):
         check['liveness'] = delivered_runs[scenario]['liveness']
     if banked:

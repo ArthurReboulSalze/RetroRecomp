@@ -15,6 +15,7 @@ from unittest.mock import patch
 
 from retrorecomp import atarist_disk, atarist_knowledge as ak, knowledge, m68k_media_knowledge as media, path_profiles as pp
 from retrorecomp.systems import get_profile
+from tests.pinned_sources import generator_changed
 
 IDENTITY = '7' * 64
 KEY = f'atarist:{IDENTITY}'
@@ -244,11 +245,16 @@ class EngineTests(unittest.TestCase):
         root = Path(__file__).resolve().parents[1]
         found = {name: hashlib.sha256((root / name).read_bytes().replace(b'\r\n', b'\n')).hexdigest() for name in ak.GENERATOR_SOURCES}
         self.assertEqual(pins['revision'], ak.GENERATOR_REVISION, 'GENERATOR_REVISION changed: update tests/atarist_generator_pins.json')
-        self.assertEqual(pins['sources'], found, 'a generator source changed: raise atarist_knowledge.GENERATOR_REVISION if a path could notice (the old paths must be '
-                                                  'validated again), then update tests/atarist_generator_pins.json')
+        self.assertEqual(pins['sources'], found, generator_changed('Atari ST', 'atarist_knowledge', 'tests/atarist_generator_pins.json'))
 
     def test_the_word_counts_are_the_common_modules_table(self):
         self.assertIs(ak.word_count, media.word_count)
+
+    def test_the_table_of_lengths_its_records_are_read_with_is_the_pinned_one(self):
+        pins = json.loads(Path(__file__).with_name('atarist_generator_pins.json').read_text(encoding='utf-8'))
+        self.assertEqual(hashlib.sha256(ak.word_counts()).hexdigest(), pins['word_counts_sha256'],
+                         'The word-count table changed: a span of an older record may hold a word read otherwise; raise '
+                         'atarist_knowledge.GENERATOR_REVISION, then update tests/atarist_generator_pins.json')
 
 
 class ProfileTests(unittest.TestCase):

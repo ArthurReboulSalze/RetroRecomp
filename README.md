@@ -4,12 +4,12 @@
     <img src="MEDIAS/RetroRecomp_header_light.png?v=68deebe9ce81" alt="RetroRecomp: rediscover your games" width="720">
   </picture>
 </h1>
-<p align="center"><strong>Static recompiler for 33 retro machines. Native Windows &amp; Linux games, a gamepad front-end, and rollback multiplayer for up to 4 players.</strong></p>
+<p align="center"><strong>Static recompiler for 34 retro machines. Native Windows &amp; Linux games, a gamepad front-end, and rollback multiplayer for up to 4 players.</strong></p>
 <p align="center"><em>Less emulation. No FPGA. As native as possible.</em></p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/release-1.15.6-d4a737" alt="Release version 1.15.6">
-  <img src="https://img.shields.io/badge/recompiled_machines-33-626262" alt="33 statically recompiled machines">
+  <img src="https://img.shields.io/badge/recompiled_machines-34-626262" alt="34 statically recompiled machines">
   <a href="#multiplayer"><img src="https://img.shields.io/badge/multiplayer-rollback_%C2%B7_up_to_4_players_%C2%B7_LAN_%26_Internet-2ea44f" alt="Multiplayer: rollback, up to 4 players, on the local network or over the Internet"></a>
   <img src="https://img.shields.io/badge/platforms-Windows_x64_%7C_Linux_x86--64-343434" alt="Windows x64 and Linux x86-64">
   <img src="https://img.shields.io/badge/original_code-MIT-d4a737" alt="Original contributions: MIT">
@@ -135,12 +135,12 @@ Only the controllers travel between the PCs. [How to host and join](docs/MULTIPL
 
 ## Machines
 
-33 machines are statically recompiled, five more are supported on an emulator core (the asterisk: native code for their main CPU),
+34 machines are statically recompiled, five more are supported on an emulator core (the asterisk: native code for their main CPU),
 and Adventure (ScummVM) comes beside them: point-and-click games, emulated, [a category of its own](docs/SCUMMVM.md).
 New in 1.15.6: a library that agrees with itself and scans twice as fast; 1.15.5 brought big queues back at once; 1.15.4 brought one identity per game across the queue, the front-end and the scans, a queue that stays between starts, and batches that start
-at once. The Commodore 64 came with 1.15.2; the Philips CD-i, the Mega-CD, the 32X, Sega's System 16, 18, 24, 32, X Board and Y Board, and Konami's
+at once. Mitchell's arcade board, Pang and its family, comes with 1.15.7. The Commodore 64 came with 1.15.2; the Philips CD-i, the Mega-CD, the 32X, Sega's System 16, 18, 24, 32, X Board and Y Board, and Konami's
 68000 and GX400 boards with 1.15.0 ([what each version brought](docs/RELEASE_NOTES.md)).
-The lines not marked « supported » are still to come, and no installation offers them ([what is planned](docs/ROADMAP.md#next-machines-order-of-1-december-2026)).
+A line marked « experimental » can be tried and is not accepted as supported yet; one « in development » is still to come, and no installation offers it ([what is planned](docs/ROADMAP.md#next-machines-order-of-1-december-2026)).
 
 <!-- qualification-gauges:begin (written by tools/qualification_gauges.py from docs/QUALIFICATION.md: edit the matrix there, not this block) -->
 
@@ -158,28 +158,29 @@ The lines not marked « supported » are still to come, and no installation offe
 | [Philips CD-i](docs/CDI.md) | supported | `█████` 97 % | Advanced rollback | [Win 2.93 ms](docs/PERFORMANCE.md#the-figures) |
 | [Sega 32X](docs/SEGA_32X.md) | supported | `█████` 93 % | Standard synchronised | [Win 2.45 ms](docs/PERFORMANCE.md#the-figures) |
 | [SG-1000](docs/SG1000.md) | supported | `█████` 96 % | Advanced rollback | [Win 0.37 ms (+7 %) · Linux 0.35 ms](docs/PERFORMANCE.md#the-figures) |
-| [Sony PlayStation](docs/PLAYSTATION.md)\* | supported | `████░` 81 % | Standard synchronised | [Win 4.18 ms (+22 %)](docs/PERFORMANCE.md#the-figures) |
+| [Sony PlayStation](docs/PLAYSTATION.md)\* | supported | `█████` 94 % | Standard synchronised | [Win 4.18 ms](docs/PERFORMANCE.md#the-figures) |
 | [Super Nintendo](docs/SNES.md) | supported | `█████` 94 % | Advanced rollback | [Win 4.08 ms (+2 %) · Linux 4.70 ms (±0 %)](docs/PERFORMANCE.md#the-figures) |
 | **Handhelds** | | | | |
 | [Game Boy](docs/GAME_BOY.md) | supported | `█████` 97 % | Advanced rollback · link cable | [Win 0.26 ms (+2 %)](docs/PERFORMANCE.md#the-figures) |
 | [Game Boy Advance](docs/GAME_BOY_ADVANCE.md) | supported | `█████` 91 % | Standard synchronised · link cable | [Win 1.50 ms (+2 %)](docs/PERFORMANCE.md#the-figures) |
-| [Game Boy Color](docs/GAME_BOY_COLOR.md) | supported | `████░` 84 % | Advanced rollback · link cable | [Win 1.07 ms (+1 %) · Linux 0.92 ms](docs/PERFORMANCE.md#the-figures) |
+| [Game Boy Color](docs/GAME_BOY_COLOR.md) | supported | `█████` 94 % | Advanced rollback · link cable | [Win 1.07 ms (+1 %) · Linux 0.92 ms](docs/PERFORMANCE.md#the-figures) |
 | [Game Gear](docs/GAME_GEAR.md) | supported | `█████` 93 % | Advanced rollback · link cable | [Win 0.34 ms (−11 %)](docs/PERFORMANCE.md#the-figures) |
 | **Arcade** | | | | |
-| [Capcom CPS-1](docs/CPS1.md) | supported | `█████` 90 % | Advanced rollback | [Win 1.03 ms (+4 %)](docs/PERFORMANCE.md#the-figures) |
+| [Capcom CPS-1](docs/CPS1.md) | supported | `█████` 97 % | Advanced rollback | [Win 1.03 ms (+4 %)](docs/PERFORMANCE.md#the-figures) |
 | [Capcom CPS-2](docs/CPS2.md) | supported | `█████` 94 % | Advanced rollback | [Win 1.16 ms (−4 %)](docs/PERFORMANCE.md#the-figures) |
 | [Konami 68000](docs/KONAMI.md) | supported | `█████` 97 % | Advanced rollback | [Win 1.57 ms](docs/PERFORMANCE.md#the-figures) |
 | [Konami GX400](docs/KONAMI_GX400.md) | supported | `█████` 96 % | Advanced rollback | [Win 1.43 ms](docs/PERFORMANCE.md#the-figures) |
+| [Mitchell](docs/MITCHELL.md) | supported | `█████` 93 % | Advanced rollback | not measured |
 | [Neo Geo](docs/NEOGEO.md) | supported | `█████` 94 % | Advanced rollback | [Win 3.00 ms (+3 %)](docs/PERFORMANCE.md#the-figures) |
 | [Sega System 16](docs/SEGA_SYSTEM16.md) | supported | `█████` 93 % | Advanced rollback | [Win 1.70 ms](docs/PERFORMANCE.md#the-figures) |
 | [Sega System 18](docs/SEGA_SYSTEM16.md) | supported | `█████` 97 % | Advanced rollback | [Win 1.75 ms](docs/PERFORMANCE.md#the-figures) |
-| [Sega System 24](docs/SEGA_SYSTEM24.md) | supported | `████░` 87 % | Advanced rollback | [Win 2.41 ms](docs/PERFORMANCE.md#the-figures) |
-| [Sega System 32](docs/SYSTEM32.md) | supported | `█████` 90 % | Advanced rollback | [Win 2.15 ms](docs/PERFORMANCE.md#the-figures) |
-| [Sega X Board](docs/SEGA_XBOARD.md) | supported | `█████` 90 % | Advanced rollback | [Win 2.88 ms](docs/PERFORMANCE.md#the-figures) |
-| [Sega Y Board](docs/SEGA_YBOARD.md) | supported | `█████` 90 % | Advanced rollback | [Win 3.87 ms](docs/PERFORMANCE.md#the-figures) |
+| [Sega System 24](docs/SEGA_SYSTEM24.md) | supported | `█████` 97 % | Advanced rollback | [Win 2.41 ms](docs/PERFORMANCE.md#the-figures) |
+| [Sega System 32](docs/SYSTEM32.md) | supported | `█████` 93 % | Advanced rollback | [Win 2.15 ms](docs/PERFORMANCE.md#the-figures) |
+| [Sega X Board](docs/SEGA_XBOARD.md) | supported | `█████` 97 % | Advanced rollback | [Win 2.88 ms](docs/PERFORMANCE.md#the-figures) |
+| [Sega Y Board](docs/SEGA_YBOARD.md) | supported | `█████` 97 % | Advanced rollback | [Win 3.87 ms](docs/PERFORMANCE.md#the-figures) |
 | **Computers** | | | | |
 | [Amstrad CPC](docs/AMSTRAD_CPC.md) | supported | `█████` 97 % | Advanced rollback | [Win 0.86 ms (+9 %) · Linux 0.83 ms](docs/PERFORMANCE.md#the-figures) |
-| [Atari ST](docs/ATARI_ST.md)\* | supported | `█████` 91 % | Advanced rollback | [Win 1.05 ms (+2 %)](docs/PERFORMANCE.md#the-figures) |
+| [Atari ST](docs/ATARI_ST.md)\* | supported | `█████` 97 % | Advanced rollback | [Win 1.05 ms (+2 %)](docs/PERFORMANCE.md#the-figures) |
 | [Commodore 64](docs/COMMODORE_64.md) | supported | `█████` 90 % | Advanced rollback | not measured |
 | [Commodore Amiga](docs/AMIGA.md)\* | supported | `█████` 91 % | Advanced rollback | [Win 0.99 ms (+1 %) · Linux 1.07 ms (+1 %)](docs/PERFORMANCE.md#the-figures) |
 | [Commodore Amiga 1200](docs/AMIGA.md)\* | supported | `████░` 84 % | Advanced rollback | [Win 1.99 ms (±0 %)](docs/PERFORMANCE.md#the-figures) |
@@ -187,7 +188,7 @@ The lines not marked « supported » are still to come, and no installation offe
 | [MSX2](docs/MSX.md) | supported | `█████` 90 % | Advanced rollback | [Win 0.40 ms](docs/PERFORMANCE.md#the-figures) |
 | [MSX2+](docs/MSX.md) | supported | `█████` 91 % | Advanced rollback | [Win 0.52 ms (+1 %)](docs/PERFORMANCE.md#the-figures) |
 | [Sharp X68000](docs/X68000.md) | supported | `█████` 91 % | Advanced rollback | [Win 0.96 ms (+2 %)](docs/PERFORMANCE.md#the-figures) |
-| [ZX Spectrum](docs/ZX_SPECTRUM.md) | supported | `████░` 89 % | Advanced rollback | [Win 0.44 ms (±0 %) · Linux 0.40 ms](docs/PERFORMANCE.md#the-figures) |
+| [ZX Spectrum](docs/ZX_SPECTRUM.md) | supported | `█████` 96 % | Advanced rollback | [Win 0.44 ms (±0 %) · Linux 0.40 ms](docs/PERFORMANCE.md#the-figures) |
 | **Adventure** | | | | |
 | **[Adventure (ScummVM)](docs/SCUMMVM.md)** | supported | outside this list: emulated, 0 % native code | not offered | not measured |
 | **In development** | | | | |
@@ -205,7 +206,7 @@ The lines not marked « supported » are still to come, and no installation offe
 partial one), drawn from the matrix of [QUALIFICATION.md](docs/QUALIFICATION.md#progress-through-the-qualification-list). It is not a quality score, it mixes none of the five
 measures, and it never decides a status: leaving the experimental status is the owner's own decision.
 
-**CPU per frame**: the host's computing time for one frame of a game in solo on the reference PC ([PERFORMANCE.md](docs/PERFORMANCE.md#the-figures)), not latency. « Win » is Windows 11, « Linux » is WSL2 on the same PC. In parentheses, the change from the previous version timed the same day; a minus sign means faster. A 60 Hz frame lasts 16.7 ms, and other PCs differ. The PlayStation's change is the first four seconds of the game only; over 1,500 frames it was 9 % faster.
+**CPU per frame**: the host's computing time for one frame of a game in solo on the reference PC ([PERFORMANCE.md](docs/PERFORMANCE.md#the-figures)), not latency. « Win » is Windows 11, « Linux » is WSL2 on the same PC. In parentheses, the change from the previous version timed the same day; a minus sign means faster. A 60 Hz frame lasts 16.7 ms, and other PCs differ. The PlayStation's figure is a game on the free BIOS, 1.12.1's was on the console's own: no change is given.
 
 <!-- qualification-gauges:end -->
 
@@ -237,4 +238,4 @@ Original RetroRecomp contributions use the [MIT license](LICENSE). Imported
 components retain their own terms, including noncommercial restrictions;
 MIT does not override them. See the [components and their terms](THIRD_PARTY_NOTICES.md#components-terms-and-notices).
 Notices are embedded in the converter; the matching
-[UPX source archive](licenses/upx-5.3.0-src.tar.xz) is available in this repository.
+[UPX source archive](licenses/upx-5.3.1-src.tar.xz) is available in this repository.

@@ -477,6 +477,38 @@ def frame_end_scenario(kind: str) -> Scenario:
     return Scenario(0, False, FRAME_END_FRAMES, regions, UNTOUCHED, {'frame_end': kind})
 
 
+# The end of a wide AGA line (amiga_vamiga_display, rrWordAt): one plane of 336 pixels up to DIWSTOP $1D1, as Pinball Illusions' table, fetched 64 bits at
+# a time. The last fetch goes on past the line's end, and vAmiga drew its last word over the one before it.
+WIDE_WORDS, WIDE_FRAMES, WIDE_ROW = 24, 3, 100              # 6 fetches of 4 words a line; the texture row looked at
+WIDE_SHOWN = 336
+
+
+def wide_fetch_scenario() -> Scenario:
+    """One lores plane, FMODE 3, the first pixel of every 16 lit: on each line the lit pixels are 16 apart up to the window's right edge."""
+    a = Assembler(PROGRAM)
+    for register, value in ((FMODE, 3), (BPLCON0, 0x1201), (BPLCON1, 0), (BPLCON2, 0), (BPL1MOD, 0), (BPL2MOD, 0), (DIWSTRT, 0x2C81), (DIWSTOP, 0x2CD1),
+                            (DDFSTRT, 0x38), (DDFSTOP, 0xD8), (COLOR, 0), (COLOR + 2, 0xFFF), (DMACON, 0x8300)):
+        a.move_w_imm_abs(value, 0xDFF000 + register)
+    top = a.here
+    a.wait_v8(True)
+    a.wait_v8(False)
+    a.move_l_imm_abs(SCRATCH, 0xDFF000 + BPLPT)
+    a.bra_w(top)
+    return Scenario(0, False, WIDE_FRAMES, [(PROGRAM, a.data()), (SCRATCH, b'\x80\0' * WIDE_WORDS * 256)], UNTOUCHED, {'wide_fetch': WIDE_SHOWN}, True)
+
+
+def wide_fetch_gaps(program: Path, runs: Path) -> list[int]:
+    """The distances between the lit pixels of a line, in lores pixels, from the first to the last one."""
+    path, picture = runs / 'wide-fetch.bin', runs / 'wide-fetch.raw'
+    wide_fetch_scenario().write(path)
+    play(program, path, runs / 'wide-fetch.rec', '--dump', str(WIDE_FRAMES - 1), str(picture))
+    data = picture.read_bytes()
+    width = len(data) // 4 // len(read_record(runs / 'wide-fetch.rec')['frames'][0]['rows'])
+    row = struct.unpack_from(f'<{width}I', data, 4 * width * WIDE_ROW)
+    lit = [x for x in range(1, width) if row[x] & 0xFFFFFF == 0xFFFFFF and row[x - 1] & 0xFFFFFF != 0xFFFFFF]
+    return [(b - a) / 4 for a, b in zip(lit, lit[1:])]
+
+
 # Records: "RRDR", version, frames, rows; per frame 12 u64 (instructions so far, Agnus, Denise, Paula, CIA-A, CIA-B, CPU, chip RAM,
 # slow RAM, sound, CLXDAT, Agnus's clock) and one u64 per texture row; then the instruction count and one u64 per instruction.
 FRAME_FIELDS = ('instructions', 'agnus', 'denise', 'paula', 'cia_a', 'cia_b', 'cpu', 'chip', 'slow', 'sound', 'clxdat', 'clock')
@@ -703,6 +735,9 @@ def main() -> int:
             frame_end[kind] = row
             if not (row['equal'] and row['fault_1_seen'] and row['fault_2_seen'] and (row['disk'] or [0, 0, 0])[2]):
                 failures.append({'frame_end': kind, **row})
+    gaps = wide_fetch_gaps(program, runs)
+    if len(gaps) < WIDE_SHOWN // 16 - 1 or set(gaps) != {16}:
+        failures.append({'wide_fetch': gaps})
     # A quick state inside a batched line: the slots seen run, the rest go back to vAmiga's events before the snapshot
     # (Agnus::rrBeforeSave). Equal to the run with every line on events; leaving the slots out (state fault 3) must be seen.
     mid_line = {'scenarios': 0, 'equal': 0, 'fault_seen': 0, 'saved_inside_a_batch': 0}

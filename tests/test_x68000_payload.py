@@ -173,6 +173,29 @@ class LongPathPayloadTests(unittest.TestCase):
                          ['disk-01.d88', 'disk-01.d88.unusable-1', 'disk-01.d88.unusable-2', 'disk-01.d88.unusable-3',
                           'game.m3u'])
 
+    def test_a_writable_disk_that_another_program_holds_is_left_alone(self):
+        # Set aside or written again, the saves on it would be gone from the game: it starts once the disk is free, as it was.
+        base = self.folder(0)
+        disk = self.game_folder(base) / 'media/disk-01.d88'
+        self.assertEqual(self.prepare(base)[0], 0)
+        disk.write_bytes(PLAYED)
+        if os.name == 'nt':
+            import _winapi
+            # shared for a rename or a deletion only: a program like that would let the disk be set aside
+            handle = _winapi.CreateFile(str(disk), 0x80000000, 4, 0, 3, 0, 0)
+        else:
+            disk.chmod(0)
+            if os.access(disk, os.R_OK):
+                self.skipTest('this account reads every file')
+        try:
+            self.assertEqual(self.prepare(base), (1, 'PREPARE-FAILED held'))
+        finally:
+            _winapi.CloseHandle(handle) if os.name == 'nt' else disk.chmod(0o600)
+        self.assertEqual(sorted(os.listdir(disk.parent)), ['disk-01.d88', 'game.m3u'])
+        self.assertEqual(disk.read_bytes(), PLAYED)
+        self.assertEqual(self.prepare(base)[0], 0)
+        self.assertEqual(disk.read_bytes(), PLAYED)
+
     def test_a_writable_disk_that_is_a_folder_or_missing_never_blocks_the_game(self):
         base = self.folder(0)
         game = self.game_folder(base)

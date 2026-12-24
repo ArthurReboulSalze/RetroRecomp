@@ -24,7 +24,7 @@ converter's own code stays MIT ([licenses/virtualc64.md](../licenses/virtualc64.
 
 The machine starts with four ROMs of the player's own. None is shipped, fetched or replaced by a free one: no free replacement runs
 enough games. They are recognised by their content (size and SHA-1, never the file name) by `retrorecomp/c64_firmware.py`;
-Options > Commodore 64 takes a file for each, and « Find firmware in a folder... » looks for all four.
+Options > Machines > Commodore 64 takes a file for each, and « Find firmware in a folder... » looks for all four.
 
 | Option | ROM | Size | SHA-1 |
 |---|---|---|---|
@@ -55,8 +55,12 @@ for 1,500 frames exactly as the reference that loaded the disk (`floppy.start.em
 `--power-on` starts with the load instead: it then runs as fast as the PC can, without sound, and says so. Nothing the player does
 changes that, and no key or pad reaches the C64 until the program runs.
 
-The loads that a game does later are at the drive's own speed. Ctrl+F5 held speeds them up, and a notice says it at the first one. In a
-match they are always at the drive's speed.
+The loads that a game does later are sped up by themselves (1.15.7) while the drive sends to the machine and the picture has stood still and silent for a second
+(`native/disk_loading.h`, shared with the Amiga and the Atari ST; `rr_c64_loading`): the same frames, only without a wait between them and
+without sound. A page that stays still and silent for longer than a second meanwhile cannot be told from a loading: it is on screen for a shorter
+time. A load behind a moving picture or a tune keeps the drive's own speed; Ctrl+F5 held speeds it up, and a notice says it at the
+first one. The motor alone does not count, since a game may leave it on: the bus between the drive and the machine must have moved within
+the second. In a match a load is always at the drive's speed.
 
 - **The program** is the first closed program of the disk's directory whose name can be typed (many cracks begin with separator
   entries, so `LOAD"*"` is not the first choice). A name that a wildcard pattern would also match on an earlier entry is skipped for the
@@ -100,7 +104,8 @@ pen, gun, paddle or mouse is read yet: a game that needs one is not offered one.
 
 **Saves.** The player's disk images are never changed. What a game writes, on its own disks or on the blank save disk, is kept in
 `disk-writes.bin` beside the game (the tracks that differ, as the drive's head wrote them), written when the drive stops after a write and at exit; a file that is not valid is kept aside as `disk-writes.bin.unusable-N`
-and the game starts from its disks.
+and the game starts from its disks. A file that another program holds is tried for two seconds; still held, it is left alone for the whole run and
+the game says that nothing is saved (`native/save_read.h`).
 
 **The disks come back from the game.** When the player's disk images are gone, the converter reads them out of the exported game, checks each
 one against the report's SHA-256, and converts from them ([UPGRADES.md](UPGRADES.md)). The ROMs are still asked for.
@@ -114,8 +119,8 @@ build is refused before anything changes, and a truncated or damaged one too.
 
 | Measure | Today |
 |---|---|
-| Native code | **Counted from a table of shapes, game code only.** The 6510 runs on generated code (`retrorecomp/c64_cpu_forms.py`); an instruction counts as native only when the main route taught that address and opcode (`native_observed`) or a walk through the code it left in memory reached it (`native_swept`), and the memory still holds the program that taught it (`native_reused` does not count). The KERNAL and BASIC are counted apart (`rom_native`). The main route's figure is near 100 % by construction: the one to quote is a route that taught nothing (`explore`). The drive's 6502 stays on Peddle, counted per CPU. Details and what the figure does not say: `retrorecomp/c64_shapes.py`, the report's `native_shapes.means`. |
-| CPU fidelity | Peddle's. A generated 6510 executor (`retrorecomp/c64_cpu_forms.py`, the default; `--peddle-cpu` runs Peddle alone, and every reference run is Peddle's) is checked against Peddle with random RDY, IRQ and NMI (`tools/c64_cpu_selftest.py`) and every conversion compares its frames with Peddle's; where the table of shapes does not hold an address it is reported as `fast_interpreted`, never as native. One declared difference from the hardware: Peddle's PLA makes no dummy stack read. |
+| Native code | **Counted from a table of shapes, game code only.** The 6510 runs on generated code (`retrorecomp/c64_cpu_forms.py`); an instruction counts as native only when the main route taught that address and opcode (`native_observed`) or a walk through the code it left in memory reached it (`native_swept`), and the memory still holds the program that taught it (`native_reused` does not count). The KERNAL and BASIC are counted apart (`rom_native`). The interrupt entries of both processors are generated too and counted apart; what is left to the interpreter is 19 opcodes (twelve JAMs and seven unstable ones). The main route's figure is near 100 % by construction: the one to quote is a route that taught nothing (`explore`). The drive's own 6502 runs on generated code too (`retrorecomp/c64_drive_forms.py`) and is counted apart, by the same rule on a table of its own: its share (`drive_native_percent`) is that of the code a game sends to its 2 KiB of RAM, and the DOS ROM has a line of its own (`drive_rom_native`), in no share. Most games send the drive no code: the report then says so and gives no share. What a table does not hold is fallback in the common report, for both processors, beside what Peddle ran, though the interpreter ran none of it (`fast_interpreted_opcodes` and `native_reused` of the 6510, `drive_unlisted` and `drive_native_reused` of the drive). A conversion is refused when the counters of a route do not add up to what the reference ran, on either processor. The code is generated once per opcode, not per address of a game. Details and what the figure does not say: `retrorecomp/c64_shapes.py`, the report's `native_shapes.means`. |
+| CPU fidelity | Peddle's. A generated 6510 executor (`retrorecomp/c64_cpu_forms.py`, the default; `--peddle-cpu` runs Peddle alone, and every reference run is Peddle's) is checked against Peddle with random RDY, IRQ and NMI (`tools/c64_cpu_selftest.py`) and every conversion compares its frames with Peddle's; where the table of shapes does not hold an address it is reported as `fast_interpreted`, never as native. The drive's 6502 (`--peddle-drive` puts it back on Peddle, as in every reference run) can stop before any cycle, and the same test compares its whole state with Peddle's at random stops. It runs its cycles in groups, up to the moment one side looks at the serial bus or changes it, the only thing the two processors share; the same test runs the two machines together on authored programs, without a ROM, and compares every frame and every saved state. One declared difference from the hardware: Peddle's PLA makes no dummy stack read. |
 | Hardware fidelity | VirtualC64's (VIC-II, SID 6581 with reSID, the two CIAs, the 1541). Not measured here. The player hears the SID at its full level (the core halves it on each side for a mono chip; the session doubles it back). |
 | Gameplay validation | The owner's play test of 16 December 2026 on Windows, a few games (IK+, Archon, Elite, Impossible Mission, Bomb Jack, Maniac Mansion, Turrican II). A conversion itself plays short scripted routes (the first program, then a stick and a few keys, drawn from the game's SHA-256); it does not finish a game. |
 | Physical latency | Not measured. |
@@ -134,7 +139,8 @@ game with its reference run on the same core: it proves neither the core nor the
 ## 6. Known limits
 
 - After a JAM opcode (an undocumented opcode that locks a real 6510) the core goes on with the next instruction where a real processor
-  stops until a reset. The session counts the JAMs it ran and the report gives the number.
+  stops until a reset. The report gives the number of JAMs run on each route, for the 6510 (`jams`) and for the
+  drive's processor (`drive_jams`).
 - Tapes, cartridges, a second drive, the SID 8580 and the Commodore 128 are not read.
 - A real game writing its own save was not tried; the save path is proved with an authored program.
 - Light pens and guns are not read yet, so a game that needs one has no way to use it.
@@ -149,5 +155,6 @@ game with its reference run on the same core: it proves neither the core nor the
 | ROMs | `retrorecomp/c64_firmware.py` (`tests/test_c64_firmware.py`) |
 | Disks, start command, sets | `retrorecomp/c64_disk.py` (`tests/test_c64_disk.py`) |
 | Core staging | `retrorecomp/c64_core.py` (`tests/test_c64_core_stage.py`), `native/c64_machine/core/` |
+| Generated processors, table of shapes | `retrorecomp/c64_cpu_forms.py` (6510), `c64_drive_forms.py` (the drive's 6502), `c64_shapes.py`; `tools/c64_cpu_selftest.py`, `tools/c64_core/bus_test.py` (the two processors together, no ROM), and `tools/c64_core/fast_loader.py`, an authored program with a fast loader of its own |
 | Conversion, build, routes | `retrorecomp/c64_conversion.py`, `c64_build.py`, `c64_routes.py` |
 | Player and session | `native/c64_machine/`, host-kit adapter `native/hostkit/adapters/rrhk_c64.inc` |

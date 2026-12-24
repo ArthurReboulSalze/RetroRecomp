@@ -321,6 +321,7 @@ class ResloadHarnessTest(unittest.TestCase):
 
 
 SAVEFILE_HARNESS = r'''// Authored harness for native/amiga_machine/amiga_savefile.h: which names stay inside the save folder, and what a refused write leaves.
+#include <chrono>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
@@ -333,6 +334,20 @@ namespace fs = std::filesystem;
 using namespace rr_amiga_savefile;
 static int failures = 0;
 #define CHECK(x) do { if (!(x)) { std::printf("FAIL line %d: %s\n", __LINE__, #x); failures++; } } while (0)
+#ifdef _WIN32
+#include <windows.h>
+struct Holder {
+    HANDLE handle;
+    explicit Holder(const fs::path &file) : handle(CreateFileW(file.c_str(), GENERIC_READ, 0, nullptr, OPEN_EXISTING, 0, nullptr)) {}
+    ~Holder() { CloseHandle(handle); }
+};
+#else
+struct Holder {
+    fs::path file;
+    explicit Holder(const fs::path &f) : file(f) { fs::permissions(file, fs::perms::none); }
+    ~Holder() { fs::permissions(file, fs::perms::owner_all); }
+};
+#endif
 static std::vector<uint8_t> bytes(const char *text) { std::vector<uint8_t> v; while (*text) v.push_back((uint8_t)*text++); return v; }
 static std::string read(const fs::path &p) { std::ifstream in(p, std::ios::binary); return std::string((std::istreambuf_iterator<char>(in)), {}); }
 int main(int, char **argv) {
@@ -386,6 +401,30 @@ int main(int, char **argv) {
     CHECK(read(saves / "g") == "keep");
     CHECK(!commit_folder(saves, backup, {{"../out", bytes("x")}}));
     CHECK(!fs::exists(root / "match/out"));
+    // A save that another program holds (native/save_read.h): told apart from an empty one, and left alone by a match's end.
+    const fs::path taken = root / "held/saves";
+    CHECK(replace_file(taken / "highs", bytes("mine")) && replace_file(taken / "none", {}));
+    {
+        Holder holder(taken / "highs");
+        if (read(taken / "highs").empty()) {               // (root reads everything on Linux)
+            int held_files = 0, others = 0;
+            read_folder(taken, [&](const fs::path &p, std::vector<uint8_t> &&b, bool held) {
+                (held ? held_files : others)++;
+                CHECK(b.empty() && held == (p.filename() == "highs"));
+            });
+            CHECK(held_files == 1 && others == 1);
+            CHECK(!commit_folder(taken, root / "held/saves.bak", {{"highs", bytes("lost")}, {"none", bytes("kept")}}));
+        } else CHECK(replace_file(taken / "none", bytes("kept")));
+    }
+    CHECK(read(taken / "highs") == "mine" && read(taken / "none") == "kept" && !fs::exists(root / "held/saves.bak/highs"));
+    {   // Six names held (a folder in the place of each): the end of a match waits two seconds for all of them, not two for each.
+        std::map<std::string, std::optional<std::vector<uint8_t>>> last;
+        for (const char *name : {"a", "b", "c", "d", "e", "f"}) { fs::create_directories(root / "many" / name); last[name] = bytes("x"); }
+        const auto from = std::chrono::steady_clock::now();
+        CHECK(!commit_folder(root / "many", root / "many.bak", last));
+        CHECK(std::chrono::steady_clock::now() - from < std::chrono::seconds(8));
+    }
+    read_folder(root / "no such folder", [&](const fs::path &, std::vector<uint8_t> &&, bool) { CHECK(false); });
     std::printf(failures ? "FAILED (%d failures)\n" : "OK (%d failures)\n", failures);
     return failures ? 1 : 0;
 }

@@ -48,6 +48,7 @@ typedef struct cps1_board {
                                * two 12-bit counters read through a uPD4701 (MAME's forgottn); 0 on every other board */
     int no_digital_volume;    /* CPS-2 single board: the volume register answers as a board without the slider */
     int serial_eeprom;        /* Pang! 3: a 93C46 (16-bit words) at 0x80017a, on a board without QSound */
+    uint32_t cps_b_base;      /* the CPS-B window (64 bytes): 0x800140, or 0x8001c0 on SF2 World/USA 910228 (MAME's init_sf2ee, PAL IOB2) */
     uint16_t port_default[CPS1_PORTS];
     uint8_t port_present[CPS1_PORTS];
 } cps1_board;

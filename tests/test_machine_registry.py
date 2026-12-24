@@ -24,7 +24,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / 'tools'))
 
-from retrorecomp import hostkit, path_profiles, random_routes, report_schema, scan_levels, stamp_inputs  # noqa: E402
+from retrorecomp import hostkit, machine_inputs, path_profiles, random_routes, report_schema, scan_levels, stamp_inputs  # noqa: E402
 from retrorecomp import compilation_inputs, feedback  # noqa: E402
 from retrorecomp.i18n import STRINGS, catalog  # noqa: E402
 from retrorecomp.languages import LANGUAGES  # noqa: E402
@@ -61,7 +61,8 @@ DECLINED = {
     # The Sega X Board (in development, 2 Dec 2026): nothing converts yet; its routes will drive a stick, a wheel or pedals, in a script of its own.
     # The Sega Saturn (in development): its conversion checks the attract mode only; no pad script writer yet.
     # The Commodore 64: its routes type the start command and play keyboard and joystick events in a script of its own (c64_routes), no pad layout.
-    'random_routes': {'x68', 'pce', 'pcecd', 'amiga', 'a1200', 'atarist', 'n64', 'psx', 'msx', 'msx2', 'msx2plus', 'zxs', 'sg1000', 'coleco', 'cpc', 'konami', 'gx400', 'cdi', 'megacd', 's32x', 'xboard', 'yboard', 'sys24', 'saturn', 'c64'},
+    # Mitchell's board: the scripted routes of the Konami boards (konami_routes), its dials turned by left and right.
+    'random_routes': {'x68', 'pce', 'pcecd', 'amiga', 'a1200', 'atarist', 'n64', 'psx', 'msx', 'msx2', 'msx2plus', 'zxs', 'sg1000', 'coleco', 'cpc', 'konami', 'gx400', 'cdi', 'megacd', 's32x', 'xboard', 'yboard', 'sys24', 'saturn', 'c64', 'mitchell'},
     # Libretro-thumbnails folders and the shared box-art provider tables (retrorecomp/artwork.py): every machine has one
     # since 1.7.0 (the Capcom boards use the MAME thumbnails). The Sega Saturn (in development): its catalogue pages are
     # not read yet, and nothing of it is published.
@@ -76,7 +77,8 @@ DECLINED = {
     # The Sega System 32 (in development): the shared arcade loop keeps what a set's runs observed, and no summary reads it yet.
     # The Sega Saturn (in development): no conversion writes a library record yet.
     # The Commodore 64: its conversion writes no path record (nothing is learned), so there is nothing to summarise.
-    'memory_view': {'cps1', 'cps2', 'konami', 'gx400', 'sys16', 'sys18', 'pce', 'pcecd', 'gba', 'psx', 'cdi', 'sys32', 'megacd', 's32x', 'xboard', 'yboard', 'sys24', 'saturn', 'c64'},
+    # Mitchell's board: no summary reads what the shared arcade loop keeps of its runs yet, as on the other arcade boards.
+    'memory_view': {'cps1', 'cps2', 'konami', 'gx400', 'sys16', 'sys18', 'pce', 'pcecd', 'gba', 'psx', 'cdi', 'sys32', 'megacd', 's32x', 'xboard', 'yboard', 'sys24', 'saturn', 'c64', 'mitchell'},
     # Path sharing (gate G16) for a supported machine. Arthur, 14 Nov 2026: a machine on which sharing paths serves no purpose
     # does not share them and can still leave the experimental status. A console is listed here only on the measured evidence
     # of its panel (received paths would add no native instruction and save no conversion pass, or a gain Arthur judges too small to be
@@ -122,7 +124,10 @@ DECLINED = {
     # interpreted on play a conversion never saw, and a record of SH-2 code would need a format (QUALIFICATION.md, "Sega 32X, the exit"), with G16 `-`.
     # Commodore 64 (the owner's decision of 16 December 2026): the whole 6510 runs on one generated code whatever the table of shapes holds, which only counts, so a received path would
     # change nothing that runs; a conversion learns no path and a play records none (docs/QUALIFICATION.md, "Commodore 64: evidence behind its column"), with G16 `-`.
-    'path_sharing': {'c64', 's32x', 'konami', 'gx400', 'sys16', 'sys18', 'sys24', 'sys32', 'xboard', 'yboard', 'msx', 'msx2', 'n64', 'sg1000', 'coleco', 'cpc', 'zxs', 'pcecd', 'cdi'},
+    # Mitchell (the owner's decision of 23 December 2026, « Oui, sans partage »): the program is translated whole, and only Super Pang copies code to its work RAM; a library
+    # that knows those paths takes one pass and 16.6 s in place of two and 23.5 s, for the same game and 0 interpreted either way (docs/QUALIFICATION.md, "Mitchell's
+    # board: evidence behind its column"), with G16 `-`.
+    'path_sharing': {'mitchell', 'c64', 's32x', 'konami', 'gx400', 'sys16', 'sys18', 'sys24', 'sys32', 'xboard', 'yboard', 'msx', 'msx2', 'n64', 'sg1000', 'coleco', 'cpc', 'zxs', 'pcecd', 'cdi'},
     # A runtime-feedback kind: a machine in development that records nothing yet may wait for it. Since 1.15.0 a new machine
     # declares its own number, 32 to 255, in its profile (RR_FB_MAX_KIND, native/runtime_feedback.h, takes no more names), so no
     # other machine's stamp moves (stamps after 1.15.0, P3). The ZX Spectrum, SG-1000, ColecoVision and Amstrad CPC hold 28 to
@@ -138,6 +143,13 @@ DECLINED = {
 # also no random pad routes (the games are played with the pointer) and no library record to summarise (nothing is learned).
 DECLINED['random_routes'] |= {'scummvm'}
 DECLINED['memory_view'] |= {'scummvm'}
+# What a machine may leave out only while no installation offers it (registry.in_development). The day it opens, these lines no longer count and the registry asks
+# again: join the registry then, or decline it above with the reason. {machine: (names of DECLINED)}; nothing waits now.
+WHILE_IN_DEVELOPMENT: dict[str, tuple[str, ...]] = {}
+for _profile in ALL_PROFILES:
+    if in_development(_profile):
+        for _name in WHILE_IN_DEVELOPMENT.get(_profile.id, ()):
+            DECLINED[_name] |= {_profile.id}
 
 QUALIFICATION_CELLS = set('YPN?-')
 
@@ -212,6 +224,19 @@ def core_problems(profile: SystemProfile) -> list[str]:
         if core is not first and not core.backend and stamp_inputs.unit_owner(profile.id, core.id) not in owned:
             add(f'cores: {core.id} owns no input in stamp_inputs.INPUTS and names no backend of the machine\'s build '
                 '(its unit would be the primary core again)')
+        if core.converter:
+            if core is first or core.backend:
+                add(f'cores: {core.id}: the primary core and a mode of the machine\'s build take the machine\'s converter')
+            module = core.converter.partition(':')[0]
+            if stamp_inputs.unit_owner(profile.id, core.id) not in {
+                    owner for owners, names in stamp_inputs.INPUTS.items() if module in names
+                    for owner in (owners if isinstance(owners, tuple) else (owners,))}:
+                add(f'cores: {core.id}: its converter {module} is not an input of its own unit')
+            try:
+                if not callable(machine_cores.converter(core, profile)):
+                    add(f'cores: {core.id}: {core.converter} is not a function')
+            except (ImportError, AttributeError, ValueError):
+                add(f'cores: {core.id}: {core.converter} is not \'module:function\'')
     backends = [core.backend for core in declared]
     if any(backends) and (not all(backends) or len(set(backends)) != len(backends)):
         add('cores: the cores of one build each name their own backend, all of them or none')
@@ -291,6 +316,8 @@ def registry_problems(profile: SystemProfile) -> list[str]:
             add('report_schema._SHAPES disagrees with the profile on the sound CPU')
 
     # --- fingerprints --------------------------------------------------------------------------
+    if system not in machine_inputs.MACHINES:
+        add('machine_inputs.MACHINES: the machine has no file of the stamp inputs the machine owns alone (retrorecomp/machine_inputs)')
     try:
         names = compilation_inputs.machine_names(system)
         if f'retrorecomp.systems.{_module_leaf(profile)}' not in names:
@@ -441,6 +468,8 @@ class RegistryTests(unittest.TestCase):
         ids = set(system_ids())
         for registry, declined in DECLINED.items():
             self.assertLessEqual(declined, ids, registry)
+        self.assertEqual({profile.id for profile in ALL_PROFILES if profile.id in WHILE_IN_DEVELOPMENT and in_development(profile)}, set(WHILE_IN_DEVELOPMENT),
+                         'the machine has opened: settle what it left out, then take it off WHILE_IN_DEVELOPMENT')
         self.assertTrue(DECLINED['random_routes'].isdisjoint(random_routes.CONSOLES))
         self.assertTrue(DECLINED['artwork'].isdisjoint(artwork.REPOSITORIES))
         # A machine waiting for its feedback kind records nothing and is still experimental.
@@ -536,7 +565,7 @@ class DetectionOfGapsTests(unittest.TestCase):
             problems = ' | '.join(registry_problems(fake))
         for expected in ('scan_levels.CONSOLES', 'feedback.KINDS', 'compilation_inputs.SYSTEMS',
                          'path_profiles.SYSTEMS', 'path_profiles.SYSTEM_SECTIONS', 'path_profiles.SOURCE_BOUNDS',
-                         'report_schema._SHAPES', 'stamp_inputs.INPUTS', 'hostkit.ADAPTERS', "i18n.STRINGS has no 'options_zx'",
+                         'report_schema._SHAPES', 'stamp_inputs.INPUTS', 'machine_inputs.MACHINES', 'hostkit.ADAPTERS', "i18n.STRINGS has no 'options_zx'",
                          "i18n.STRINGS has no 'scan_note_zx'", 'the window has no options page', 'status_lint',
                          'README.md', 'docs/COMPATIBILITY.md', 'docs/QUALIFICATION.md has no column',
                          'prepare_publication', 'release_check', 'campaign.py', 'std_baseline',

@@ -98,7 +98,7 @@ in stages that each end in a commit:
 The registration steps below have the detail; this is the list a reviewer ticks before the merge.
 
 - [ ] Page `docs/<MACHINE>.md` (scope, what is not converted, the five measures apart), whitelisted in `.gitignore` and in
-  `PUBLIC_FILES` of `tools/prepare_publication.py`, with every new module, native file, test and tool (registration 1).
+  `tools/public-files.txt`, with every new module, native file, test and tool (registration 1).
 - [ ] Profile `retrorecomp/systems/<module>.py` with `status = 'experimental'`, `linux = 'pending'`, registered in
   `systems/registry.py` (registration 2).
 - [ ] Each firmware option with its line in `RECOGNISERS` of `retrorecomp/firmware_search.py` in the same change, so that
@@ -110,9 +110,10 @@ The registration steps below have the detail; this is the list a reviewer ticks 
 - [ ] Host adapter on the kit, or its own loop calling the kit, with its quick-state family (registration 6).
 - [ ] Report through `report_schema.write_report`, its shape in `_SHAPES`; the fallback counted per CPU and per device, in
   one unit, never added across CPUs (registration 7).
-- [ ] Its own group in `stamp_inputs.INPUTS`, the shared groups it reuses in `stamp_groups` (registration 8). Measure the
+- [ ] Its own files in `retrorecomp/machine_inputs/inputs_<id>.py` (the converter does not start without that module), the shared
+  groups it reuses in `stamp_groups` (registration 8). Measure the
   stamps of every other machine before and after (`compilation_inputs.role_stamps`): they must not move, or the move is
-  declared in [UPGRADES.md](UPGRADES.md).
+  declared in a change note ([upgrades/](upgrades/README.md)).
 - [ ] Licence pages in `licenses/`, declared in the profile's `notice_files`, a row in `THIRD_PARTY_NOTICES.md`, the
   upstream's notice in `tests/test_game_notices.py` (registration 14).
 - [ ] The converter's strings in eight languages, every Chinese, Japanese and Russian character in
@@ -247,7 +248,7 @@ encryption come from the converter and the kit: the machine brings its state and
   paths, compute the same frames.
 - [ ] The machine's row in MULTIPLAYER.md (mode, players, notes) and the README's table, which reads the profile.
 
-Evidence, in this order, each recorded in [UPGRADES.md](UPGRADES.md):
+Evidence, in this order, each recorded in a change note ([upgrades/](upgrades/README.md)):
 
 1. The kit's session on the machine's adapter, ROM-free where the machine allows (`tools/hostkit_session_selftest.py`).
 2. A real export as two copies on one PC, then three or four when it seats them, with simulated latency, jitter and loss,
@@ -310,6 +311,8 @@ Gate: G16 `Y`, or `-` with its evidence.
 
 For the release that ships the machine (and every release after it):
 
+- [ ] **The change notes joined**: `python -B tools/upgrade_notes.py --write` puts the files of [upgrades/](upgrades/README.md) into
+  UPGRADES.md and removes them (`release_stamps.py --write` and `--check` refuse while one waits).
 - [ ] **UPGRADES.md**, « Exports of the previous release in this one »: the game, host and build stamps measured between the
   two trees (`compilation_inputs.role_stamps` on `git archive` copies), the quick-state key of each machine checked with the
   code that holds it, and what is kept (cartridge saves, memory cards, written disks).
@@ -447,7 +450,7 @@ to `path_profiles.SHARED_SYSTEMS`, and change every prose sentence (`status_lint
    moves only its stamp, so the old exports are reconverted or rediscovered, and nothing is claimed upgradable. Do not
    add `LEGACY_GAME_STAMPS` entries for an experimental machine; list its own files under its own owner group; its licence
    pages are declared on its profile (`notice_files`), which makes them its own host inputs. A shared module (`m68000.py`, the kit) moves every machine that owns it.
-2. *Stamps.* The manifest (`stamp_inputs.INPUTS`) is explicit: an unlisted file is ignored, a listed missing one is an error, so
+2. *Stamps.* The manifest (`stamp_inputs.INPUTS`: the shared groups, and each machine's own file of `machine_inputs/`) is explicit: an unlisted file is ignored, a listed missing one is an error, so
    a work-in-progress file never moves a stamp by accident, and `tests/test_stamp_inputs.py` fails for a tracked file nobody
    listed.
 3. *Shared paths.* A qualified path is qualified for one engine revision (the `core` field of its schema 3 section, the
@@ -465,7 +468,7 @@ The detail of [step 1](#step-1-experimental-profile-and-registries). Do them in 
 
 **1. Scope and files.** A document `docs/<MACHINE>.md` stating what is converted, what is not, and the five measures kept
 apart. It must be whitelisted twice: `!docs/<MACHINE>.md` in `.gitignore` (`docs/*` is ignored by default: the file is
-silently untracked otherwise) and `tools/prepare_publication.py` `PUBLIC_FILES`, which also lists every new module, native
+silently untracked otherwise) and `tools/public-files.txt` (one path per line, sorted), which also lists every new module, native
 file, test and tool.
 
 **2. Profile.** `retrorecomp/systems/<module>.py` (a `SystemProfile` v2: `id`, `name`, `extensions`, `export_folder`,
@@ -512,12 +515,12 @@ writer's marker key and `final_checks` rows. Add the shape to `report_schema._SH
 must equal the profile, the registry test checks). Nothing is derived from another measure: native code, CPU fidelity, hardware
 fidelity, gameplay and latency stay five objects. Gate: G2.
 
-**8. Fingerprints.** `stamp_inputs.INPUTS`: one group for the machine's own modules, native files and data (its licence pages come from its profile's `notice_files`; the
+**8. Fingerprints.** `retrorecomp/machine_inputs/inputs_<id>.py`: one group for the machine's own modules, native files and data (its licence pages come from its profile's `notice_files`; the
 only edit; an unlisted file is ignored, a listed missing one is an error, and `tests/test_stamp_inputs.py` fails for a tracked
 file nobody listed). Its profile module, its host adapter, the 68000 / 16-bit-host / host-kit families and the shell every
-machine links come from the profile. The shared groups it reuses (`megadrive_codegen`, `neogeo_codegen`, `conversion_gates`,
+machine links come from the profile. The shared groups it reuses (`neogeo_codegen`, `conversion_gates`,
 `megadrive_z80`, `neogeo_build`, `neogeo_native`, `md_prefetch`, `guns16`, `z80_main`) are named in `stamp_groups`; a new file several
-machines will share is a new `shares:<group>` key. `HOST_NATIVE` and `NOT_INPUTS` only for a file that is host-side or in no
+machines will share is a new `shares:<group>` key of `stamp_inputs.SHARED_INPUTS`. `HOST_NATIVE` and `NOT_INPUTS` only for a file that is host-side or in no
 stamp. Roles: host (player shell), build (toolchain), game (everything else, the safe default). Text types are listed in
 `TEXT_SUFFIXES`.
 
@@ -536,7 +539,7 @@ catalogue tables from `catalogues`; the memory window from `library_layout` (a m
 artwork or the memory window with a reason in `DECLINED` of `tests/test_machine_registry.py`).
 
 **12. Translations.** Keys `options_<id>` (the first three consoles kept `options_master_system`, `options_game_gear`, `options_game_boy`),
-`options_<id>_note`, `scan_note_<id>`, one label per firmware: in `retrorecomp/i18n.py` (EN, FR) and the six files of `assets/locales/`
+`options_<id>_note`, `scan_note_<id>`, one label per firmware: in `retrorecomp/interface_strings/` (EN, FR; `strings_machines.py`, `strings_options.py`) and the six files of `assets/locales/`
 (it, es, de, ja, ru, zh); `tests/test_languages.py` requires every key in every language and every character of the Chinese, Japanese and
 Russian text to be in `assets/font-coverage.json` (a new character means rebuilding the font subsets with fontTools; the dry run
 reworded instead). The games themselves speak five languages ([LANGUAGES.md](LANGUAGES.md)).
@@ -588,17 +591,19 @@ status and CPU declarations; `ROM_CANDIDATE_EXTENSIONS`; the derived lists (`sca
 module listed, stamps computable, kit adapter for `rr16`); the firmware options in the command line, preferences and window, and their
 recognisers in `firmware_search.RECOGNISERS`; the title of its Options page and its scan
 note in `i18n` and in the six locale files; the machine in the window's options (`gui_common.PROFILES`); `status_lint`, README, COMPATIBILITY, the QUALIFICATION column,
-`PUBLIC_FILES`; `release_check`, `campaign`, risk cases, `std_baseline`; `tests/test_upstreams.py` checks that the machine declares its upstreams and that each pin is on the [UPSTREAMS.md](UPSTREAMS.md) page. Registries a machine may decline (random routes, artwork,
+`tools/public-files.txt`; `release_check`, `campaign`, risk cases, `std_baseline`; `tests/test_upstreams.py` checks that the machine declares its upstreams and that each pin is on the [UPSTREAMS.md](UPSTREAMS.md) page. Registries a machine may decline (random routes, artwork,
 memory view) are listed in `DECLINED` with the reason, in the same change. Only for `supported`: Linux witness, shared knowledge, four risk
 cases, no failed gate. Synthetic profiles prove each gap is found.
 
 ## Adding a core
 
 A machine may be converted by **more than one core** (engine), so that a new one grows beside the core players use and takes
-its place when it is ready (1.15.2): for example a PlayStation core on another recompiler beside Beetle PSX. Each game is
-converted by one core only, so a GPL core and a noncommercial one never meet in one executable. No machine declares two
-cores but the Master System and the Game Gear (« RR-Banked » and « Functions (smsggrecomp, mstan) », two modes of one build:
-`Core.backend`);
+its place when it is ready (1.15.2). Each game is converted by one core only, so a GPL core and a noncommercial one never meet in
+one executable. The Master System and the Game Gear declare two (« RR-Banked » and « Functions (smsggrecomp, mstan) », two modes of
+one build: `Core.backend`), and the PlayStation a second one in development, offered nowhere (« PSXRecomp (RetroPortingToolKit,
+mstan) » beside Beetle PSX, with a converter of its own: `Core.converter`, which receives the batch's file as it is, before the machine's converter unpacks it, and
+ends with an exception whose `nothing_published` is true while it publishes no game: the row's outcome is then `measured`,
+neither a success nor a failure);
 `tests/test_machine_cores.py` proves the mechanism on a machine of its own as well.
 
 1. **Declare the cores** in `retrorecomp/machine_cores.py` (`CORES`), never in the machine's profile: the profile module is a
@@ -610,15 +615,19 @@ cores but the Master System and the Game Gear (« RR-Banked » and « Functions 
    « experimental » after an experimental one; a machine whose cores differ in a way one line can say gets its own tooltip
    (`machine_cores.HINTS`, in the eight languages). Each other core gives its `id` (lowercase), its `label` (its name, never translated), its `status`,
    `developer_only` with an `available` check (`'module:function'`, as a developer-only machine: offered only where the
-   installation carries its files), the path `sections` it learns (some of the machine's `path_spec.sections`) and its
+   installation carries its files; the batch never publishes a game of it, whatever its converter returns, and its stamps are
+   in no release's table), `imported=False` when its converter reads no discovery other players shared (a failed game is then
+   never converted a second time without them), the path `sections` it learns (some of the machine's `path_spec.sections`) and its
    `upstreams` (keys of the machine's entries in `upstreams.py`).
 2. **Give it its files**: a core that is a mode of the machine's own build names the converter's `backend` value it runs
    with (`Core.backend`, every core of that machine then names one) and may own no file; otherwise every file only the new core uses is owned by `stamp_inputs.unit_owner(machine, core)`
-   (`'psx/<core>'`) in `stamp_inputs.INPUTS`. The primary core is the whole machine (unit `''`, the stamps it had before):
+   (`'psx/<core>'`) in the machine's `machine_inputs/inputs_<machine>.py`. The primary core is the whole machine (unit `''`, the stamps it had before):
    declaring cores moves none of its games, and an edit of the new core's files moves the new core only. A file the machine
    owns is in every core's stamps. A machine is cut by its sets (`stamp_units.UNITS`) or by its cores, never both.
 3. **Let the converter choose**: the request carries `<machine>_core` only for a core that is not the primary
-   (`machine_cores.resolve`, called by the batch), and the machine's converter reads `machine_cores.chosen(machine, options)`.
+   (`machine_cores.resolve`, called by the batch), and the machine's converter reads `machine_cores.chosen(machine, options)`. A core
+   that shares nothing with the machine's build names a converter of its own (`Core.converter`, `'module:function'`, called as the
+   profile's `convert`): the machine's modules then stay as they are, and so do its games' stamps.
    The new core keeps its learned paths in `machine_cores.library_root(machine, core)`, apart from the primary's, and its
    gameplay records apart too: its converter stages the recorder with `core_records.tag` after `feedback.stage`, reads
    through `core_records.ingest` and `core_records.memory` (today the Sega ones), and the machine lists
@@ -649,11 +658,11 @@ names machines. The first rows stay on purpose; the others have a remedy if they
 | Place | Why it stays, or the remedy |
 |---|---|
 | `systems/registry.py`: one import, one name (2 places) | On purpose: the explicit registration list, an interface module that no stamp hashes |
-| `stamp_inputs.INPUTS`: the group of the machine's own files (1 place) | On purpose: the manifest is explicit (STANDARDS rule 5); everything the profile can state is derived |
+| `machine_inputs/inputs_<id>.py`: the machine's own files (1 place) | On purpose: the manifest is explicit (STANDARDS rule 5); everything the profile can state is derived |
 | `upstreams.py`: the machine's upstreams or the reason it has none (1 place) | A recorded decision; it could move onto the profile |
 | Translations: `options_<id>`, `options_<id>_note`, `scan_note_<id>`, one label per firmware, in eight languages (14 places) | Content; a generic scan note would save one key |
 | Documents: README (the sentence that names the newest machines), COMPATIBILITY, QUALIFICATION column, SYSTEM_PROFILES, UPGRADES kit row, CONTROLS, ROADMAP | Prose. The number of machines of the README, the FAQ, the index, the standards and the agents' guide, and the README's table, are written from the registry by `tools/qualification_gauges.py --write` |
-| `PUBLIC_FILES` of `tools/prepare_publication.py` and the `.gitignore` whitelist of the machine's page | On purpose: the public file list is explicit; a `docs/*.md` pattern would make it implicit |
+| `tools/public-files.txt` and the `.gitignore` whitelist of the machine's page | On purpose: the public file list is explicit; a `docs/*.md` pattern would make it implicit. Only the change notes (`docs/upgrades/<date>-<title>.md`) are public by their name, since they are joined into UPGRADES.md |
 | `path_profiles._validate_sources`, `_validate_layout` (`ng`, `cps1`, `x68` branches) | Only for a machine whose key needs a cross-check or layout fields; a validator on `PathSpec` would remove them |
 | `path_profiles.LEGACY_FIELDS`, `knowledge_build.engines()` | Schema 1 is closed; the engine revision matters only for a shared (supported) machine of the site's base |
 | `random_routes.SCRIPT_WRITERS`, `campaign.SHARE_FOLDERS` | Only for a new script format, or a share that names its folder differently |

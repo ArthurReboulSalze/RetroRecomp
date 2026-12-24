@@ -421,6 +421,16 @@ class Rooms(unittest.TestCase):
         self.assertEqual(self.owner.op_mp_host('game', '192.168.1.20', 24611, 'Arthur'), {'error': 'mp_opening'})
         self.assertEqual(len(self.started), 1)
 
+    def test_the_form_tells_the_room_which_typed_address_is_this_pcs_own(self):
+        from retrorecomp.netplay import adapters
+        self.owner.mp_games = [(SimpleNamespace(key='game', title='Contra', system='nes', executable='x'), None)]
+        here = [adapters.LocalAddress('192.168.1.20'), adapters.LocalAddress('100.101.102.103', kind=adapters.VPN)]
+        with patch.object(adapters, 'system_addresses', return_value=here), patch.object(services, 'internet_ready', return_value=True):
+            for typed, told in (('100.101.102.103', '100.101.102.103'), ('192.168.1.20', None), ('82.65.10.20', None), ('', None)):
+                self.owner.mp_role = None
+                self.assertEqual(self.owner.op_mp_host('game', '192.168.1.20', 24611, 'Arthur', internet=True, public=typed), {'ok': True})
+                self.assertEqual(self.started[-1].get('typed_here'), told, typed)
+
     def test_a_chat_line_is_cleaned_and_cut_and_a_phrase_is_in_the_windows_language(self):
         self.owner.mp_controller = self.controller
         self.owner.op_mp_say('  On   y va  ')

@@ -19,7 +19,7 @@ game part.
 ### Packing is a build input (1.5.0, Linux compression)
 
 `retrorecomp/packing.py` packs the validated executable with the bundled, unmodified
-UPX 5.3.0 just before it is published. UPX restores the same program in memory before
+UPX 5.3.1 just before it is published. UPX restores the same program in memory before
 it starts; it never chooses which guest code is discovered, translated or validated.
 Neo Geo and CPS-1 also replay their routes on the packed executable and compare it with
 the reference, so a packing that changed the game would fail there. Until 1.5.0 the module
@@ -1796,10 +1796,11 @@ unreadable game, each writer, the switch off and on again, the room, the foreign
 **Engine identity (`cores`).** A record carries the cores of its two sections, 40-digit digests (`cps1_knowledge.engine_parts`)
 of: the pins of the Mega Drive recompiler (the 68000 semantics and decoder) and of Geolith (Musashi and the Z80 core); the
 text of `native/cps1_native.c`, `cps1_native.h`, `cps1_z80_native.h`, `cps1_machine.c`, `cps1_machine.h` (the guards and the
-code view) and `md_prefetch.inc` (the source of the generated `cps1_arithmetic.c`), line ends normalised; and `GENERATOR_REVISION`, for the Python that generates the code (a packaged executable
+code view), the decoder (`neogeo_decode.c`, `md_exception_decode.h`), `m68000_state_helpers.h`, `cps1_m68kconf.h` and the part of `md_prefetch.inc` the generated
+`cps1_arithmetic.c` is cut from, line ends normalised; and `GENERATOR_REVISION`, for the Python that generates the code (a packaged executable
 has no Python text to hash, and a bytecode hash would differ between Python versions and split the players).
 `tests/test_cps1_knowledge.py` pins the text of `GENERATOR_SOURCES` (`tests/cps1_generator_pins.json`): editing one without
-raising the revision fails the test. The base's `cores` for a record is `<68000 core>:<Z80 core>`. A path is qualified only
+raising the revision fails the test. `tests/test_engine_inputs.py` fails when a file the engine is built from is in neither list (CPS-1, X68000, Mega-CD). The base's `cores` for a record is `<68000 core>:<Z80 core>`. A path is qualified only
 for the `cores` that validated it: a changed engine makes the qualified paths leave the qualified side bank and come back as
 paths to check, with their level, until a conversion of the new engine reaches them (tested with a base whose engine moves).
 
@@ -1887,7 +1888,7 @@ The module states the rules it enforces as data (`gba_knowledge.RECORD_RULES`: t
 
 The Atari ST shares its paths as schema 3 records with an empty layout, like the Amiga and the Game Boy Advance (`retrorecomp/atarist_knowledge.py`, on the common `m68k_media_knowledge` that the X68000, the Amiga and the Atari ST share): `path_profiles`, which every console's game stamp hashes, is not edited. Arthur decided it on 14 November 2026 («Oui, il partage»), after the figures below. The game is `atarist:` plus the SHA-256 of the file the player gave.
 
-A record holds numbers about the player's own images: `atarist_tos` rows `[address, offset, length]` into the 192 KiB TOS (valid only for a TOS with the SHA-256 the record states), and `atarist_span` rows into the **logical content** of the disks (the standard-format sectors of every image in (cylinder, side, sector) order, one disk after the other; a game with no standard sector has its images themselves as content, so that the TOS rows can still travel). No disk byte, no TOS byte, no RAM word, no code. Code a loader relocates or unpacks, custom-format tracks, STX images and Hatari's own code of the desktop hook stay private and are counted (`knowledge.promotion`). A path is qualified for the engine revision (`atarist_knowledge.engine`: Hatari's pin, the text of the four native files and `GENERATOR_REVISION`), not for our game stamp. A conversion rebuilds received instructions from its own images, makes them native next to its own, never adds them to the observations its library keeps, and reports what they gave (`knowledge.received`: `offered`, `reached`, `added`). A failure with imported paths is converted again without them (the batch). Limits (`PATH_CAPS`): 16,384 spans (at most 4 MiB covered) and 65,536 TOS rows in a record. `atarist_knowledge.RECORD_RULES` states the rest as data for the site's builder.
+A record holds numbers about the player's own images: `atarist_tos` rows `[address, offset, length]` into the 192 KiB TOS (valid only for a TOS with the SHA-256 the record states), and `atarist_span` rows into the **logical content** of the disks (the standard-format sectors of every image in (cylinder, side, sector) order, one disk after the other; a game with no standard sector has its images themselves as content, so that the TOS rows can still travel). No disk byte, no TOS byte, no RAM word, no code. Code a loader relocates or unpacks, custom-format tracks, STX images and Hatari's own code of the desktop hook stay private and are counted (`knowledge.promotion`). A path is qualified for the engine revision (`atarist_knowledge.engine`: Hatari's pin, the text of its four native files and of the decoder's two, and `GENERATOR_REVISION`), not for our game stamp. A conversion rebuilds received instructions from its own images, makes them native next to its own, never adds them to the observations its library keeps, and reports what they gave (`knowledge.received`: `offered`, `reached`, `added`). A failure with imported paths is converted again without them (the batch). Limits (`PATH_CAPS`): 16,384 spans (at most 4 MiB covered) and 65,536 TOS rows in a record. `atarist_knowledge.RECORD_RULES` states the rest as data for the site's builder.
 
 What it gives, on three panel games, is in [ATARI_ST.md](ATARI_ST.md#2-how-the-conversion-works) (item 9): no conversion pass saved (1 / 1), nothing changed on the routes the receiver runs, native code added beyond them (Turrican II: 30,455,168 interpreted instructions on a route the receiver did not run, 2,920,653 with the paths received; The Lurking Horror and Operation Stealth within 1 % and 8 %). The speed value is not measured. The Linux half of G16 was not run.
 
@@ -1991,7 +1992,8 @@ there. The fresh reference runs of a conversion (every instruction interpreted) 
   IPL with that hash; a record read with another IPL keeps its disk paths and ignores these, and says so (`knowledge.use.ignored`).
 - What cannot be tied to an image (code unpacked, relocated or built at run time, text VRAM, the SCSI stub) **stays private** and is counted in the report.
 
-**The engine identity** (`cores`, `x68_knowledge.engine`): the pins of the decoder, Geolith and px68k, the text of `native/x68000_native/`, and
+**The engine identity** (`cores`, `x68_knowledge.engine`): the pins of the decoder, Geolith and px68k, the text of `native/x68000_native/`,
+of the decode rules, the step helpers and the reference's configuration, of the parts of `neogeo_native.c` and `md_prefetch.inc` the runner is cut from, and
 `GENERATOR_REVISION` for the Python that generates (`tests/x68_generator_pins.json` pins those sources, as for the CPS-1). Qualified means a path reached
 and validated against the fresh reference by a conversion that received it from another player; none is yet.
 
@@ -2126,7 +2128,7 @@ With a service that does not know claims, the converter sends the scan levels
 as 1.5.0 did.
 
 **Shared paths before a batch, new discoveries after it** (1.5.1). Two
-options of Options › Retro-Recomp account, shown once signed in and
+options of Options › Account, shown once signed in and
 both on by default, connect each batch to the shared base. A batch from the
 queue and a reconversion from the collection behave the same way.
 
@@ -2230,7 +2232,7 @@ earns no points but confirms it. Once confirmed by another player or by a
 release, the path can rise to Platinum or Diamond and brings RR coins;
 confirming paths also brings a few coins. The window's band shows, beside
 the portrait, the pseudonym, then the place and the title chosen on the site,
-then the points and the RR coins. Options › Retro-Recomp account shows the balance and a
+then the points and the RR coins. Options › Account shows the balance and a
 **Shop on the site** button (the account page's `#shop` section): titles and
 the other cosmetic items of the RR coin shop are bought and equipped on
 retro-recomp.com (the shop has a fitting room that tries an item on the player's own portrait first); the converter only draws them. The header shows the
@@ -2256,7 +2258,7 @@ After 1.5.2 (26 October 2026, interface modules only: `online`, `gui`,
   after a send logs the games waiting for their reward). The badge shown
   (one) now sits left of the pseudonym, a first place's badge (`top_badges`)
   with a gold rim and a small "1", the same mark on the leaderboard's lines
-  and podium. **Manage my items** (Options › Retro-Recomp account, and a right-click on
+  and podium. **Manage my items** (Options › Account, and a right-click on
   the account corner) opens the account page's `#items`.
 - **A pseudonym at sign-in.** The code dialog proposes an editable pseudonym
   (`RetroPlayer_` and six random digits like the server's, nothing about the
@@ -2300,7 +2302,7 @@ coverage, CPU or hardware fidelity, gameplay or latency.
 
 ### The conversion counts
 
-The option that sends your discoveries (Options › Retro-Recomp account) also declares how many games you have recompiled (`retrorecomp/conversion_counts.py`;
+The option that sends your discoveries (Options › Account) also declares how many games you have recompiled (`retrorecomp/conversion_counts.py`;
 1.15.0 had a box of its own, off at first). The converter says so once in its log before the first number leaves. **What is sent is a number per machine** (`{"counts": {"cpc": 12, "n64": 3}}`) with the account's token:
 never a game's name, identity, path or date. Every machine you can use is counted. The numbers are the different games converted on this PC, by
 identity: every successful conversion joins the list, from the window or the command line, signed in or not, whatever « extended », a board's tier
@@ -2375,7 +2377,9 @@ and only with the option *Use the shared base*. The converter reads the
 service's small manifest; when the local version has a difference file, only
 that file is downloaded (a few entries); otherwise it downloads the latest
 complete base attached to a release, then the difference that leads on from
-it. A
+it. When a difference cannot be applied because entries of the local base are
+gone (the program's copy is no longer beside the program, a file was deleted),
+the same update takes the complete base instead, once, and the log says so. A
 complete base, which comes from GitHub's release files, goes on where a lost
 connection stopped it (HTTP Range and the file's ETag, a few tries with a
 pause; `retrorecomp/base_download.py`), and what came waits a week for the next

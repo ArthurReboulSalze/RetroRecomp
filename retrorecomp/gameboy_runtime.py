@@ -117,6 +117,30 @@ def adapt_halt_mode3(source: str) -> str:
         '        }\n')
 
 
+def adapt_halt_line_start(source: str) -> str:
+    """The halted fast-forward of gb_run_cycles (gbrt.c, original Game Boy only) jumped from dot 0 of a visible line straight to dot 80, the end of the
+    object search. Dot 4 is an event of the picture unit (mode 2 and the LY=LYC equality show in STAT, gameboy_hardware.adapt_lyc_interrupt raises the
+    STAT interrupt there): a CPU waiting in HALT for that interrupt woke 76 dots late, after the row's objects and registers were taken (dmg-acid2,
+    rows 88 and 128). The step now stops at dot 4 while the line still shows mode 0, the same test the picture unit's own next-event function makes
+    (ppu_cycles_until_next_event), then goes on to dot 80 as before."""
+    return replace_once(source,
+        '        case PPU_MODE_OAM: target = CYCLES_OAM_SCAN; break;\n',
+        '        /* Dot 4 of a visible line shows mode 2 and LY=LYC in STAT and may raise its interrupt: stop there first. */\n'
+        '        case PPU_MODE_OAM:\n'
+        '            target = ppu->visible_mode == PPU_MODE_HBLANK && ppu->mode_cycles < 4u ? 4u : CYCLES_OAM_SCAN;\n'
+        '            break;\n')
+
+
+def adapt_halt_four_cycles(source: str) -> str:
+    """The exact reference of the halted fast-forward (the comparison build of tools/gameboy_halt_selftest.py, never a conversion): a halted CPU steps
+    one M-cycle at a time in every mode, as the runtime does for the Color. Applied after the fast-forward's own changes, so that they are what is
+    compared."""
+    return replace_once(source,
+        'static uint32_t gb_halt_fast_forward_cycles(GBContext* ctx, uint32_t run_start, uint32_t max_cycles) {\n    uint32_t cycles = 4;\n',
+        'static uint32_t gb_halt_fast_forward_cycles(GBContext* ctx, uint32_t run_start, uint32_t max_cycles) {\n    uint32_t cycles = 4;\n'
+        '    if (cycles == 4u) return cycles;   /* the reference build: no jump in any mode */\n')
+
+
 def adapt_unused_io_bits(source: str) -> str:
     """The pinned runtime returns the stored value for the registers it does not model, so a bit that is not wired reads back as it was
     written. On the original Game Boy such a bit reads 1: the serial control (bits 6 to 1), the timer control (bits 7 to 3), the
@@ -260,10 +284,10 @@ static bool gb_diff_compare_ppu''')
     path.write_text(source, encoding='utf-8')
 
 
-def adapt_generated_project(project: Path, storage_id: str, rom_sha256: str, title: str, halt_mode3_bound: bool = True,
+def adapt_generated_project(project: Path, storage_id: str, rom_sha256: str, title: str, halt_fast_forward: bool = True,
                             variant=None) -> None:
-    """`halt_mode3_bound=False` leaves the halted fast-forward as the pinned runtime has it: only tools/gameboy_halt_selftest.py asks for it,
-    to compare the two. `variant` (retrorecomp.gameboy.GameBoyVariant; none means the original Game Boy) says which machine the program is:
+    """`halt_fast_forward=False` builds the exact reference of the halted fast-forward (four cycles at a time): only tools/gameboy_halt_selftest.py asks
+    for it, to compare the two. `variant` (retrorecomp.gameboy.GameBoyVariant; none means the original Game Boy) says which machine the program is:
     its id, which keys the host kit and the feedback, and the model the runtime starts in."""
     model = variant.model if variant else 'dmg'
     system_id = variant.system_id if variant else 'gb'
@@ -410,8 +434,10 @@ def adapt_generated_project(project: Path, storage_id: str, rom_sha256: str, tit
     source = adapt_boot_ppu_phase(source)
     source = adapt_serial_phase(source)
     source = adapt_link_cable(source)
-    if halt_mode3_bound:
-        source = adapt_halt_mode3(source)
+    source = adapt_halt_line_start(source)
+    source = adapt_halt_mode3(source)
+    if not halt_fast_forward:
+        source = adapt_halt_four_cycles(source)
     # The machine snapshot and digest (native/gb_machine_state.h) come last: they use the static core-state capture and restore above.
     # The link cable (native/gb_link.h) follows: it runs the original gb_run_cycles body (rr_gb_run_cycles_one) and the serial tick.
     source += '\n#include "gb_machine_state.h"\n#include "gb_link.h"\n'
@@ -547,7 +573,8 @@ static void rr_gb_feedback(GBContext *ctx) {
     cmake = project / "CMakeLists.txt"
     source = cmake.read_text(encoding="utf-8")
     source = replace_once(source, 'project(game C CXX)',
-                          'project(game C CXX)\nif(MSVC)\n    set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")\nendif()')
+                          '# The one catch of its C++ (platform_sdl.cpp, a path taken apart) calls C++ only: no exception crosses a C file.\n'
+                          'set(RR_C_WITHOUT_UNWIND ON)\nproject(game C CXX)\nif(MSVC)\n    set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")\nendif()')
     source = replace_once(source, '''    ${GBRT_DIR}/src/platform_sdl.cpp
 )''',
         '''    ${GBRT_DIR}/src/platform_sdl.cpp

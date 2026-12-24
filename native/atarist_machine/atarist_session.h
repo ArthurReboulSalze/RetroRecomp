@@ -38,6 +38,9 @@ typedef struct RrStGame {
     /* The program the desktop starts once GEM is up ("A:\\NAME.PRG"), through the TOS's own autostart line (#Z) of a
      * desktop file Hatari serves in memory (its inffile.c; TOS 1.04 and EmuTOS); NULL: none. */
     const char *autostart;
+    /* The resolution the desktop starts in ("low", "med" or "high"), through the same desktop file (TOS 1.04 and EmuTOS); NULL:
+     * the TOS's own. A game that asks for more than the low resolution has it from its reviewed table (retrorecomp/atarist_notes.py). */
+    const char *resolution;
     /* The MFP's timer D: 0 runs Hatari's patch of it (the TOS's own start of the timer is slowed down), 1 the machine as it is
      * (docs/ATARI_ST.md, known limits). A game's mode is chosen by the conversion and fixed in the exported game. */
     int timer_d_exact;
@@ -110,6 +113,12 @@ size_t rr_st_observation_count(const RrStSession *s);
 /* Runs one frame (one VBL of the machine). 0: the frame ran; -1: the machine stopped (rr_st_error). */
 int rr_st_frame(RrStSession *s);
 const char *rr_st_error(const RrStSession *s);
+
+/* The game is loading and its picture stands still: a host may run the frames unpaced (nothing changes in the machine). And how many did.
+ * moved: the machine went to another moment of the game by another way than rr_st_state_restore. */
+int rr_st_loading(const RrStSession *s);
+uint64_t rr_st_loading_frames(const RrStSession *s);
+void rr_st_moved(RrStSession *s);
 
 /* The picture of the last frame, 0x00RRGGBB, `stride` pixels per row. */
 const uint32_t *rr_st_picture(const RrStSession *s, int *width, int *height, int *stride);

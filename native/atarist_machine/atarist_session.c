@@ -16,11 +16,14 @@
 #include "m68000.h"
 #include "stMemory.h"
 #include "video.h"
+#include "fdc.h"
 #include "inffile.h"
 
 extern int rr_inf_opened;   /* the adapted inffile.c (retrorecomp/atarist_hatari.py) */
 
 #include "atarist_session.h"
+#include "../disk_loading.h"
+#include "../wide_digest.h"
 
 /* ------------------------------------------------------------------ Hatari's libretro entry points (src/retro/main_retro.c) */
 RETRO_API void retro_set_environment(retro_environment_t cb);
@@ -77,6 +80,10 @@ struct RrStSession {
     struct DiskWrite *writes;
     unsigned write_count, write_capacity, writes_quiet;
     int writes_dirty;
+    /* Of the host alone: in no quick state, read by nothing of the machine. */
+    RrDiskLoading loading;
+    char drive_text[32];                   /* what the disk controller was doing at the last frame... */
+    int drive_seen;                        /* ...0: not known (the start, a state just loaded) */
 };
 
 #define SITE_CAPACITY 65536u     /* a power of two */
@@ -649,6 +656,10 @@ RrStSession *rr_st_open(const RrStGame *game, char *error, size_t error_size) {
         snprintf(error, error_size, "invalid autostart program");
         return NULL;
     }
+    if (game->resolution && !INF_SetResolution(game->resolution, 0)) {
+        snprintf(error, error_size, "invalid screen resolution");
+        return NULL;
+    }
     retro_init();
     memset(&info, 0, sizeof info);
     info.path = game->disk_count > 1 ? VFS_PREFIX "\\game.m3u" : current->disk_paths[0];
@@ -930,6 +941,32 @@ int rr_st_insert_disk(RrStSession *s, unsigned index) {
 
 unsigned rr_st_disk_index(const RrStSession *s) { return s->disk_index; }
 
+/* Whether the disk controller worked since the last frame: Hatari's line about it for a status bar (the command, the head, the track and the
+ * sector, of either of its two controllers) is another one. The side at its end is left out: the TOS selects it without reading. A program
+ * that asks the same sector again and again loads nothing. */
+static int drive_worked(RrStSession *s) {
+    char text[sizeof s->drive_text] = "";
+    char *side;
+    int worked;
+    FDC_Get_Statusbar_Text(text, sizeof text);
+    if ((side = strrchr(text, ':'))) *side = 0;
+    worked = s->drive_seen && strcmp(text, s->drive_text) != 0;      /* the first line, at the start or after a move, is none to compare */
+    memcpy(s->drive_text, text, sizeof text);
+    s->drive_seen = 1;
+    return worked;
+}
+
+static uint64_t picture_digest(const RrStSession *s, uint64_t h) {
+    int y;
+    for (y = 0; y < s->height; y++) h = rr_wide_digest(h, s->picture + (size_t)y * RR_ST_PICTURE_MAX_WIDTH, (size_t)s->width * 4);
+    return h;
+}
+
+int rr_st_loading(const RrStSession *s) { return s->loading.now; }
+uint64_t rr_st_loading_frames(const RrStSession *s) { return s->loading.count; }
+/* Hatari puts a state back inside the next frame: the drive's line is taken again after it, and is no reading. */
+void rr_st_moved(RrStSession *s) { s->drive_seen = 0; rr_loading_moved(&s->loading); }
+
 int rr_st_frame(RrStSession *s) {
     if (s->error[0]) return -1;
     s->audio_frames = s->audio_read = 0;
@@ -938,6 +975,8 @@ int rr_st_frame(RrStSession *s) {
     s->frames++;
     s->writes_quiet++;
     if (bQuitProgram) { snprintf(s->error, sizeof s->error, "the machine stopped"); return -1; }
+    if (rr_loading_busy(&s->loading, s->frames, drive_worked(s)))
+        rr_loading_note(&s->loading, picture_digest(s, 0), rr_loading_sounds(s->audio, s->audio_frames * 2));
     return 0;
 }
 
@@ -966,31 +1005,6 @@ static uint64_t fnv(uint64_t h, const void *data, size_t size) {
     return h;
 }
 
-/* The digest of a picture's rows and of the RAM, which every frame of a validation run computes (a megabyte and a half: byte by byte it
- * was most of such a run). Four lanes of 64-bit words, each a multiply and an xor-shift, then the lanes and the length folded in; the bytes
- * are read as words in the host's byte order, so the value is the same on every little-endian host (all the hosts we build for). It is a digest for the comparisons of one run against another
- * (the reference, the native game, the packed copy), never stored for another version to compare. */
-static uint64_t wide(uint64_t h, const void *data, size_t size) {
-    const uint8_t *p = (const uint8_t *)data;
-    const uint64_t k = 0x9e3779b97f4a7c15ull;
-    uint64_t a = h, b = h ^ 0x243f6a8885a308d3ull, c = h ^ 0x13198a2e03707344ull, d = h ^ 0xa4093822299f31d0ull, w[4];
-    size_t n = size;
-    while (n >= 32) {
-        memcpy(w, p, 32);
-        a = (a ^ w[0]) * k; a ^= a >> 29;
-        b = (b ^ w[1]) * k; b ^= b >> 29;
-        c = (c ^ w[2]) * k; c ^= c >> 29;
-        d = (d ^ w[3]) * k; d ^= d >> 29;
-        p += 32; n -= 32;
-    }
-    h = a + (b << 1) + (c << 2) + (d << 3);
-    while (n >= 8) { uint64_t v; memcpy(&v, p, 8); h = (h ^ v) * k; h ^= h >> 29; p += 8; n -= 8; }
-    while (n) { h = (h ^ *p++) * 0x100000001b3ull; n--; }
-    h ^= (uint64_t)size * k;
-    h ^= h >> 32; h *= k; h ^= h >> 29;
-    return h;
-}
-
 void rr_st_frame_info(const RrStSession *s, RrStFrameInfo *info) {
     const uint64_t basis = 0xcbf29ce484222325ull;
     int y, r;
@@ -1001,14 +1015,14 @@ void rr_st_frame_info(const RrStSession *s, RrStFrameInfo *info) {
     for (y = 0; y < s->height; y++) {
         const uint32_t *row = s->picture + (size_t)y * RR_ST_PICTURE_MAX_WIDTH;
         int x;
-        info->video = wide(info->video, row, (size_t)s->width * 4);
+        info->video = rr_wide_digest(info->video, row, (size_t)s->width * 4);
         for (x = 0; x < s->width; x++) any |= row[x] & 0xffffffu;
     }
     info->nonblack = any != 0;
     info->pcm = fnv(basis, s->audio, s->audio_frames * 4);
     info->samples = (uint32_t)s->audio_frames;
     for (y = 0; (size_t)y < s->audio_frames * 2; y++) if (s->audio[y]) { info->audible = 1; break; }
-    info->ram = wide(basis, STRam, STRamEnd);
+    info->ram = rr_wide_digest(basis, STRam, STRamEnd);
     info->pc = M68000_GetPC();
     info->sr = M68000_GetSR();
     for (r = 0; r < 8; r++) { info->d[r] = Regs[REG_D0 + r]; info->a[r] = Regs[REG_A0 + r]; }
@@ -1075,5 +1089,6 @@ int rr_st_state_restore(RrStSession *s, const char *abi, const uint8_t *data, si
     rr_st_writes_restore(s, data + at + length, (size_t)writes_size);
     s->writes_dirty = 1;
     s->writes_quiet = 1000;
+    rr_st_moved(s);
     return 0;
 }

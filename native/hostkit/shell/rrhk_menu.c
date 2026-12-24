@@ -18,6 +18,11 @@
 #include "hostkit/hostkit_internal.h"
 #include "hostkit/hostkit_session.h"
 
+/* The menu's pages: built small rather than fast by clang (nothing here is in a frame's work). */
+#ifdef __clang__
+#pragma clang attribute push(__attribute__((minsize)), apply_to = function)
+#endif
+
 void rrhk_menu_line(const RrhkMenuCtx *ctx, int y, const char *text) {
     rr_menu_text(ctx->renderer, ctx->ox, ctx->oy, ctx->unit, 14, y, text, RR_MENU_GOLD);
 }
@@ -76,6 +81,7 @@ bool rrhk_restore_row(void) { return rrhk.row == rrhk_page_rows() - 1; }
 enum { PAGE_ROWS = 14 };
 enum { PAD_KEY_X = 184, PAD_KEY_WIDTH = 58 };      /* D48: a computer's gamepad page has a column for what the control presses */
 #include "rrhk_padkeys.inc"
+#include "rrhk_bundle.inc"         /* « Switch game » of a bundle's game (docs/BUNDLES.md) */
 static int page_first;
 int rrhk_page_scroll(void) {
     const int rows = rrhk_page_rows();
@@ -156,7 +162,7 @@ bool rrhk_hub_take_restart(void) { const bool asked = restart_asked; restart_ask
  * rrhk_cycle_display (the next mode at once, saved as F4 and the options save it); its picture is the current mode. Each
  * player's own in a match, as F4: only the picture changes. */
 enum { HUB_CHAT = -4, HUB_QUIT = -5, HUB_RESTART = -6, HUB_PASS = -7, HUB_GIVE = -8, HUB_SHARING = -9,
-       HUB_DISPLAY = -10, HUB_CONTROLS = -11, HUB_WHEEL = -12, HUB_PAGE2 = -13, HUB_GUN = -14, HUB_SAVES = -15, HUB_HELP = -16, HUB_EXTRAS = 10 };
+       HUB_DISPLAY = -10, HUB_CONTROLS = -11, HUB_WHEEL = -12, HUB_PAGE2 = -13, HUB_GUN = -14, HUB_SAVES = -15, HUB_HELP = -16, HUB_SWITCH = -17, HUB_EXTRAS = 10 };
 static int hub_extras(int kinds[HUB_EXTRAS]) {
     int n = 0;
     const int sharing = rrhk_session_sharing(), holder = rrhk_session_holder();
@@ -165,6 +171,7 @@ static int hub_extras(int kinds[HUB_EXTRAS]) {
     if (holder >= 0 && holder == rrhk_session_seat()) kinds[n++] = HUB_PASS;
     if (host && holder >= 0 && rrhk_session_seats() > 1) kinds[n++] = HUB_GIVE;
     if (host && (sharing == RRHK_SHARING_EVERYONE || sharing == RRHK_SHARING_TURNS)) kinds[n++] = HUB_SHARING;
+    if (rrhk_bundle_offered()) kinds[n++] = HUB_SWITCH;            /* a bundle's game: before Restart, Help and Quit */
     if (rrhk_restart_offered()) kinds[n++] = HUB_RESTART;
     kinds[n++] = HUB_HELP;          /* the F1 page (Arthur, 14 December 2026), just before Quit */
     kinds[n++] = HUB_QUIT;
@@ -258,6 +265,7 @@ static void hub_open(int tile) {
     if (kind == HUB_GUN) { hub_goto(hub_control_pages() + hub_aim_page()); return; }   /* the gun or pointer page; Esc comes back here */
     if (kind == HUB_DISPLAY) { rrhk_cycle_display(); return; }     /* the menu stays: the tile shows the new mode */
     if (kind == HUB_QUIT) { rrhk_quit_ask(); return; }
+    if (kind == HUB_SWITCH) { bundle_open(false); return; }      /* the screen of covers; Esc / B come back here */
     if (kind == HUB_HELP) { rrhk_help_top(); rrhk.menu = RRHK_MENU_HELP; rrhk.parent_menu = 0; from_hub = true; return; }      /* Esc / B come back here */
     if (kind == HUB_RESTART) { hub_leave(); restart_asked = true; return; }   /* the loop restarts at its next frame */
     /* Multiplayer: the Chat tile closes the menu (the pause it asked for ends) and opens the chat's entry, with the on-screen
@@ -381,6 +389,7 @@ static void hub_draw(const RrhkMenuCtx *ctx) {
             kind == HUB_GUN ? (aim == &rrhk_motion_page ? RR_ICON_MOUSE : RR_ICON_PISTOL) :
             kind == HUB_DISPLAY ? RR_ICON_DISPLAY_WINDOW + display :
             kind == HUB_PASS ? RR_ICON_PASS : kind == HUB_GIVE ? RR_ICON_GIVE : kind == HUB_SHARING ? RR_ICON_SHARING :
+            kind == HUB_SWITCH ? RR_ICON_SWITCH_GAME :
             kind == -6 ? RR_ICON_RESTART : kind == -5 ? RR_ICON_EXIT : kind == -4 ? RR_ICON_CHAT : kind == -2 ? RR_ICON_OPTIONS : kind == -1 || kind == HUB_PAGE2 ? RR_ICON_SWITCHES :
             kind % 2 ? RR_ICON_GAMEPAD : RR_ICON_KEYBOARD;
         rr_menu_icon(ren, ox, oy, unit, x + (TILE_W - rr_menu_icon_width(icon)) / 2, y + (kind >= 0 ? 4 : 11), icon, !selected);
@@ -404,6 +413,7 @@ static void hub_draw(const RrhkMenuCtx *ctx) {
     else {
         /* A page's title names the converter ("Retro-Recomp - Gun"): under the tiles the page alone is named. */
         const char *name = rr_tr(kind == HUB_PASS ? "Pass the controller" : kind == HUB_GIVE ? "Give the controller" :
+                                 kind == HUB_SWITCH ? "Switch game" :
                                  kind == HUB_SHARING ? (rrhk_session_sharing() == RRHK_SHARING_TURNS ? "Everyone at once" : "Take turns") :
                                  kind == -6 ? "Restart the game" : kind == -5 ? "Quit the game" : kind == -4 ? "Chat" : kind == -2 ? "Options" :
                                  rrhk_machine_page(kind == HUB_GUN ? hub_aim_page() : kind == HUB_PAGE2)->title);
@@ -435,7 +445,8 @@ void rrhk_toggle_settings(void) {
     rrhk.capturing = 0;
     /* D65: the bar is its options page's, or the tiles' it was opened from: closed with them */
     if (rrhk.menu == RRHK_MENU_FIT) { rrhk.menu = fit_from_hub ? RRHK_MENU_HUB : RRHK_MENU_OPTIONS; fit_from_hub = false; }
-    if (rrhk.menu == RRHK_MENU_HUB || rrhk.menu == RRHK_MENU_WHEEL || rrhk.menu == RRHK_MENU_SAVES || (from_hub && rrhk_pages_ring(rrhk.menu))) {
+    if (rrhk.menu == RRHK_MENU_HUB || rrhk.menu == RRHK_MENU_WHEEL || rrhk.menu == RRHK_MENU_SAVES || rrhk.menu == RRHK_MENU_BUNDLE ||
+        (from_hub && rrhk_pages_ring(rrhk.menu))) {
         rrhk.menu = hub_parent; rrhk.parent_menu = 0; hub_parent = 0; from_hub = false;
     } else if (rrhk_pages_open(rrhk.menu)) rrhk_close_menu();      /* a page opened by itself (the Guide button) */
     else {
@@ -450,7 +461,11 @@ void rrhk_toggle_settings(void) {
 /* Esc, B: back to the menu this one was opened from (the tiles for one of their pages), or to the game. */
 void rrhk_close_menu(void) {
     if (rrhk.menu == RRHK_MENU_HELP) rrhk_help_top();      /* the F1 page opens again at its top */
-    if (rrhk.menu == RRHK_MENU_GIVE || rrhk.menu == RRHK_MENU_WHEEL || rrhk.menu == RRHK_MENU_SAVES) { rrhk.menu = RRHK_MENU_HUB; rrhk.parent_menu = 0; return; }
+    /* a bundle's screen of covers opened at the start: Esc and B ask « Quit? », whose No comes back to it (the tiles were never open) */
+    if (rrhk.menu == RRHK_MENU_BUNDLE && rrhk_bundle_closing_asks_quit()) { rrhk_quit_ask(); return; }
+    if (rrhk.menu == RRHK_MENU_GIVE || rrhk.menu == RRHK_MENU_WHEEL || rrhk.menu == RRHK_MENU_SAVES || rrhk.menu == RRHK_MENU_BUNDLE) {
+        rrhk.menu = RRHK_MENU_HUB; rrhk.parent_menu = 0; return;
+    }
     if (rrhk.menu == RRHK_MENU_FIT) { rrhk_fit_close(); return; }        /* D65: back to its row of the options */
     if (rrhk.menu == RRHK_MENU_QUIT && asking_relaunch) { relaunch_back(false); return; }
     if (rrhk.menu == RRHK_MENU_HUB && hub_controls) { hub_controls = false; hub_first_line = 0; hub_tile = hub_home(); return; }  /* Controls */
@@ -532,7 +547,7 @@ void rrhk_quit_ask(void) {
     if (rrhk.menu == RRHK_MENU_QUIT) return;
     asking_relaunch = false;
     /* No and Esc come back to the Pause menu or (1.9.0) to the F2 tiles it was asked from, else to the game */
-    rrhk.parent_menu = rrhk.menu == RRHK_MENU_PAUSE || rrhk.menu == RRHK_MENU_HUB ? rrhk.menu : 0;
+    rrhk.parent_menu = rrhk.menu == RRHK_MENU_PAUSE || rrhk.menu == RRHK_MENU_HUB || rrhk_bundle_start_open() ? rrhk.menu : 0;
     rrhk.menu = RRHK_MENU_QUIT; rrhk.capturing = 0;
     quit_yes = false;
 }
@@ -667,7 +682,7 @@ void rrhk_menu_draw(SDL_Renderer *ren) {
     drawn = rrhk.menu;
     /* A menu left another way (a quick state loaded, a restart, the help opened over a page) forgets the tiles. */
     if (rrhk.menu != RRHK_MENU_HUB && rrhk.menu != RRHK_MENU_GIVE && rrhk.menu != RRHK_MENU_WHEEL &&
-        rrhk.menu != RRHK_MENU_SAVES && rrhk.menu != RRHK_MENU_FIT && !rrhk_pages_ring(rrhk.menu) &&
+        rrhk.menu != RRHK_MENU_SAVES && rrhk.menu != RRHK_MENU_FIT && rrhk.menu != RRHK_MENU_BUNDLE && !rrhk_pages_ring(rrhk.menu) &&
         !(rrhk.menu == RRHK_MENU_QUIT && (rrhk.parent_menu == RRHK_MENU_HUB || asking_relaunch))) { from_hub = false; hub_parent = 0; }
     if (rrhk.menu != RRHK_MENU_PAGE && !(rrhk.menu == RRHK_MENU_QUIT && asking_relaunch)) relaunch_page_ok = false;
     if (!rrhk.menu) {
@@ -696,6 +711,10 @@ void rrhk_menu_draw(SDL_Renderer *ren) {
     const int ox = ctx.ox, oy = ctx.oy, unit = ctx.unit;
     if (rrhk.menu == RRHK_MENU_GIVE) {
         give_draw(ren, ox, oy, unit);
+        return;
+    }
+    if (rrhk.menu == RRHK_MENU_BUNDLE) {
+        bundle_draw(ren, ox, oy, unit);
         return;
     }
     if (rrhk.menu == RRHK_MENU_QUIT) {      /* over the game picture, or over the Pause menu it was asked from */
@@ -911,3 +930,7 @@ int rrhk_gfx_icon(const char *name) {
     for (size_t i = 0; name && i < sizeof screen / sizeof screen[0]; ++i) if (!strcmp(name, screen[i])) return RR_ICON_ROW_DISPLAY;
     return RR_ICON_ROW_GENERIC;
 }
+
+#ifdef __clang__
+#pragma clang attribute pop
+#endif

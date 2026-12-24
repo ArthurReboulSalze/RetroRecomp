@@ -37,7 +37,7 @@ def _be32(data: bytes, offset: int) -> int:
     return int.from_bytes(data[offset:offset + 4], 'big')
 
 
-# Word for word the English of `saturn_disc_region` in retrorecomp/i18n.py (it is translated from this text). The engine has the 60 Hz clocks
+# Word for word the English of `saturn_disc_region` in retrorecomp/interface_strings/strings_machines.py (it is translated from this text). The engine has the 60 Hz clocks
 # only: a European disc needs the 50 Hz console.
 OTHER_REGION = 'Only North American and Japanese Saturn discs convert for now: this one is for another region.'
 # The zones the engine starts: their 60 Hz clocks (North America with its own BIOS, Japan with a Japanese one).

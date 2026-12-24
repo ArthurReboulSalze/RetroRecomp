@@ -8,7 +8,7 @@
 
 /* The image: for every piece its name (NAME bytes, zeros after it) and its size, in the board's order; then the pieces' bytes. */
 enum { NAME = 24, ENTRY = NAME + 4, LIMIT = 1 << 20, CHECK_MS = 500, LONGEST_MS = 60000 };
-static const RrCartSaveFormat format = {{'R', 'R', 'A', 'R', 'C', 'S', 'V', '1'}, RR_CART_SAVE_SET_ASIDE | RR_CART_SAVE_NOTICE_UNREADABLE, LIMIT, 0, 16};
+static const RrCartSaveFormat format = {{'R', 'R', 'A', 'R', 'C', 'S', 'V', '1'}, RR_CART_SAVE_SET_ASIDE, LIMIT, 0, 16};
 static RrCartSave file = {&format, NULL, NULL};
 static uint8_t *image;
 static uint64_t looked, same;                   /* the last look; the last one that found the memory as the file has it */

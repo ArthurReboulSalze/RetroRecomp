@@ -209,7 +209,7 @@ def compose(captures: list[Path], out: Path) -> Path:
 
 # Files of native/ a PC Engine game is built from beside the host kit (hostkit.stage) and the feedback recorder
 # (feedback.stage): the bridge to the engine, the game's entry, the quick-state file of the 16-bit family, the menu.
-GAME_FILES = ('pce_main.c', 'pce_machine.cpp', 'pce_machine.h', 'pce_machine_internal.hpp', 'pce_snapshot.cpp', 'pce_snapshot.h', 'pce_backup.c', 'pce_backup.h', 'cart_save.c', 'cart_save.h', 'console16_state.c', 'console16_state.h',
+GAME_FILES = ('pce_main.c', 'pce_machine.cpp', 'pce_machine.h', 'pce_machine_internal.hpp', 'pce_snapshot.cpp', 'pce_snapshot.h', 'pce_backup.c', 'pce_backup.h', 'cart_save.c', 'cart_save.h', 'save_read.h', 'save_set_aside.h', 'console16_state.c', 'console16_state.h',
               'console16_video.h', 'platform_io.c', 'platform_io.h', 'embedded_resources.h', 'retro_menu.c',
               'retro_menu.h', 'font6x10.h', 'font10x20.h', 'runtime_i18n.h', 'runtime_catalog.inc', 'retro_keyboard.h',
               'display_settings.h', 'autofire.h', 'game_options.h', 'audio_filter.h', 'audio_cushion.h',

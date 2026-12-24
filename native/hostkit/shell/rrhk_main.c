@@ -303,11 +303,19 @@ static void renderer_ready(RrhkRun *r) {
     rrhk_sync.vrr_renderer = info.name && !strcmp(info.name, "direct3d12");
 }
 
+/* On Linux the window opens hidden and is shown once it is ready (open_run): for OpenGL SDL destroys the window it was given and makes
+ * another, and the player saw the first one flash. Direct3D keeps the window. */
+#ifdef __linux__
+#define RRHK_OPENING_WINDOW SDL_WINDOW_HIDDEN
+#else
+#define RRHK_OPENING_WINDOW 0
+#endif
+
 /* The window, a renderer and the picture's texture on the current video driver; false (all destroyed) when one is missing. */
 static bool open_picture(RrhkRun *r, const RrhkMachine *m, int open_w, int open_h, const RrhkOpenTry *t) {
     r->win = SDL_CreateWindow(r->caption, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
         open_w, open_h, SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI |
-        (r->test_frames ? SDL_WINDOW_HIDDEN : 0));
+        (r->test_frames ? SDL_WINDOW_HIDDEN : RRHK_OPENING_WINDOW));
     if (!r->win) {
         fprintf(stderr, "[host] video driver %s: no window (SDL: %s)\n", video_driver(), SDL_GetError());
         return false;
@@ -318,7 +326,7 @@ static bool open_picture(RrhkRun *r, const RrhkMachine *m, int open_w, int open_
         if (size && sscanf(size, "%dx%d", &w, &h) == 2 && w > 0 && h > 0) SDL_SetWindowSize(r->win, w, h);
         rrhk_window_kit_resize(true);       /* D63: the opening; the window takes the picture's shape at its first frames */
     }
-    if (m->window_icon) m->window_icon(r->win); else rr_set_window_icon(r->win);
+    if (m->window_icon) m->window_icon(r->win);
     if (m->minimum_window) SDL_SetWindowMinimumSize(r->win, m->display_width(), m->raster_height());
     restore_window();
     if (rrhk.fullscreen && SDL_SetWindowFullscreen(r->win, SDL_WINDOW_FULLSCREEN_DESKTOP) != 0) rrhk.fullscreen = 0;
@@ -350,6 +358,59 @@ static const char *retry_driver(const char *first, const RrhkOpenTry *t) {
     return !strcmp(first, "wayland") && display && display[0] ? "x11" : NULL;
 }
 
+/* SDL's search for the pads. On Linux it reads every input device through udev several times (about 0.1 s) and needs nothing of the
+ * window, the graphics card or the sound device, nor they of it: it runs beside their opening, and is waited for before anything
+ * asks for a pad. Elsewhere SDL_Init did it: on Windows SDL ties it to the thread that reads the events.
+ *
+ * What the two sides share in SDL 2.32 (read in its sources, and run under ThreadSanitizer with X11 and Wayland, OpenGL and software):
+ * - the event queue, its watchers and the pads themselves have SDL's own locks; errors are each thread's own;
+ * - the subsystem counts: video is started before the search and sound before or after it, so only the search changes the events' and pads'.
+ *   When another video driver is tried (open_picture_any), the search is waited for first;
+ * - the list of hints has no lock. Only the search adds entries while it runs (pads_begin makes the one a window would add). The window's
+ *   and the sound's threads read the list meanwhile: SDL fills an entry before it puts it at the head, so a reader finds the old head or a
+ *   whole entry. That holds where writes are seen in their order, as on x86-64; another processor searches in SDL_Init, as before.
+ * A hint set, or a subsystem started, between pads_begin and pads_ready must keep to this. */
+#if defined(__linux__) && defined(__x86_64__)
+static SDL_Thread *pad_search;
+static int pad_search_failed;
+static int SDLCALL search_pads(void *unused) {
+    (void)unused;
+    if (SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER) == 0) return 0;
+    fprintf(stderr, "[host] SDL: %s\n", SDL_GetError());       /* the error is this thread's own */
+    return -1;
+}
+static void SDLCALL hint_entry(void *data, const char *name, const char *before, const char *now) {
+    (void)data; (void)name; (void)before; (void)now;
+}
+static bool pads_begin(void) {
+    /* The one entry a (Wayland) window adds to the hints, made now: see above. */
+    SDL_AddHintCallback(SDL_HINT_VIDEO_EGL_ALLOW_TRANSPARENCY, hint_entry, NULL);
+    SDL_DelHintCallback(SDL_HINT_VIDEO_EGL_ALLOW_TRANSPARENCY, hint_entry, NULL);
+    pad_search_failed = 0;
+    pad_search = SDL_CreateThread(search_pads, "pads", NULL);
+    return pad_search || search_pads(NULL) == 0;
+}
+static bool pads_ready(void) {
+    if (pad_search) SDL_WaitThread(pad_search, &pad_search_failed);
+    pad_search = NULL;
+    return !pad_search_failed;
+}
+#define RRHK_INIT_PADS 0
+#else
+static bool pads_begin(void) { return true; }
+static bool pads_ready(void) { return true; }
+#define RRHK_INIT_PADS SDL_INIT_GAMECONTROLLER
+#endif
+
+/* Built small rather than fast by clang, as the menu is: none of it is in a frame's work. */
+#ifdef __clang__
+#pragma clang attribute push(__attribute__((minsize)), apply_to = function)
+#endif
+#include "rrhk_icon.inc"          /* the window's icon where the program carries it itself */
+#ifdef __clang__
+#pragma clang attribute pop
+#endif
+
 static bool open_picture_any(RrhkRun *r, const RrhkMachine *m, int open_w, int open_h) {
     RrhkOpenTry t = {r->test_frames ? getenv("RETRORECOMP_HOST_TEST_RENDERER_FAIL") : NULL,
                      r->test_frames ? getenv("RETRORECOMP_HOST_TEST_RETRY_DRIVER") : NULL, true};
@@ -363,6 +424,7 @@ static bool open_picture_any(RrhkRun *r, const RrhkMachine *m, int open_w, int o
     if (retry) {
         fprintf(stderr, "[host] no picture with the video driver %s: trying %s once\n", first, retry);
         t.first = false;
+        pads_ready();       /* the driver changes with nothing else running; a failed search is said by its own line */
         SDL_QuitSubSystem(SDL_INIT_VIDEO);
         SDL_SetHintWithPriority(SDL_HINT_VIDEODRIVER, retry, SDL_HINT_OVERRIDE);
         if (SDL_InitSubSystem(SDL_INIT_VIDEO) != 0)
@@ -374,9 +436,23 @@ static bool open_picture_any(RrhkRun *r, const RrhkMachine *m, int open_w, int o
     return false;
 }
 
+#ifdef __clang__
+#pragma clang attribute push(__attribute__((minsize)), apply_to = function)
+#endif
 #include "rrhk_script.inc"
+#ifdef __clang__
+#pragma clang attribute pop
+#endif
 
 static void resume_open(RrhkRun *r);      /* rrhk_resume.inc: « Resume last session » */
+
+/* The game's quick state file, asked until the machine names it: most do at open, the Game Boy once its game runs. false: no name
+ * yet, so nothing may be written or read (an empty name would give « .raw » and « .tmp » in the current folder). */
+static bool state_path_known(RrhkRun *r) {
+    const RrhkMachine *m = r->machine;
+    if (!r->state_path[0] && m->state_path && !m->state_path(r->state_path, 32768)) r->state_path[0] = 0;
+    return r->state_path[0] != 0;
+}
 
 static bool open_run(const RrhkMachine *m, const char *title, int scale) {
     RrhkRun *r = &run;
@@ -397,7 +473,7 @@ static bool open_run(const RrhkMachine *m, const char *title, int scale) {
 #endif
     /* A driven machine that opens its own sound device (Master System, Game Gear) starts no audio subsystem; one that plays
      * through the kit's ring (Game Boy) does, with the timer. */
-    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER |
+    if (SDL_Init(SDL_INIT_VIDEO | RRHK_INIT_PADS |
                  (m->driven && m->own_audio ? SDL_INIT_TIMER : SDL_INIT_AUDIO | (m->driven ? SDL_INIT_TIMER : 0))) != 0) {
         fprintf(stderr, "[host] SDL: %s\n", SDL_GetError());
         return false;
@@ -436,17 +512,21 @@ static bool open_run(const RrhkMachine *m, const char *title, int scale) {
      * is the 60 Hz wait, which made the host kit's self-tests most of the suite's time. Never read outside a test run. */
     const char *test_unpaced = r->test_frames ? getenv("RETRORECOMP_HOST_TEST_UNPACED") : NULL;
     r->unpaced_test = test_unpaced && test_unpaced[0] == '1';
-    if (m->state_path) m->state_path(r->state_path, 32768);
+    state_path_known(r);
     if (scale < 1) scale = 3;
     rrhk_sync_load(r->test_frames != 0);     /* 1.7.7 (D30): before the renderer, whose driver Variable refresh chooses */
     snprintf(r->caption, sizeof(r->caption), "%s | %s", title, m->native_caption ? m->native_caption : "Native code");
     int open_w, open_h;
     opening_size(m, scale, &open_w, &open_h);
-    if (!open_picture_any(r, m, open_w, open_h)) return false;
+    if (!pads_begin()) return false;
+    icon_begin();
+    if (!open_picture_any(r, m, open_w, open_h)) { icon_give(NULL); pads_ready(); return false; }
+    icon_give(r->win);
     r->upscaled = (uint32_t *)malloc(m->max_width * 2 * m->max_height * 2 * sizeof(uint32_t));
     r->upscaled_pixels = (size_t)m->max_width * 2 * m->max_height * 2;
     if (!r->upscaled) {
         fprintf(stderr, "[host] cannot open the game's picture: no memory for the scaled picture\n");
+        pads_ready();
         SDL_DestroyTexture(r->tex); SDL_DestroyRenderer(r->ren); SDL_DestroyWindow(r->win);
         r->tex = NULL; r->ren = NULL; r->win = NULL;
         return false;
@@ -458,7 +538,10 @@ static bool open_run(const RrhkMachine *m, const char *title, int scale) {
      * the player chose; one that opens it later (Master System, Game Gear) asks rrhk_audio_device() itself. */
     if (m->sound_ready) m->sound_ready();
     if (m->own_audio && !m->driven && m->audio_reopen && rrhk_audio_device()) m->audio_reopen();
+    const bool pads = pads_ready();
     rrhk_open_pads();
+    if (!r->test_frames) SDL_ShowWindow(r->win);      /* does nothing to a window already shown */
+    if (!r->test_frames) rrhk_bundle_raise(r->win);   /* a bundle's game switched to: its window to the front, once (D70) */
     r->frequency = SDL_GetPerformanceFrequency();
     r->next = SDL_GetPerformanceCounter();
     r->test_started = r->next;
@@ -496,8 +579,9 @@ static bool open_run(const RrhkMachine *m, const char *title, int scale) {
     screen_rate = read_screen_rate();
     if (!r->test_frames && !start_shown) { start_shown = true; start_until = start_help ? SDL_GetTicks64() + 4500 : 0; }
     /* Multiplayer: only when the converter started this game in a session (hostkit_session.h); alone, nothing happens. */
-    if (!rrhk_session_open(r)) { close_run(r); return false; }
+    if (!pads || !rrhk_session_open(r)) { close_run(r); return false; }
     resume_open(r);           /* after the session: never in a match */
+    rrhk_bundle_open_start(); /* a bundle's start: the screen of covers, on the last game played (D70) */
     return true;
 }
 
@@ -506,7 +590,7 @@ static uint64_t now_ticks(void) { return SDL_GetPerformanceCounter(); }
 /* D53 (rrhk_rewind.inc, below): a resumed session and the settings reload forget or read the rewind copies again. */
 static void rewind_forget(void);
 static void rewind_reload(void);
-/* A state was loaded (F9, a deferred machine's report, a resumed session, the save menu): the sound and the pacing start again
+/* A state was loaded (F9, a resumed session, the save menu): the sound and the pacing start again
  * from now, and no rewind copy from before it is kept. */
 static void state_loaded(RrhkRun *r) { rrhk_audio_pause_output(r); r->next = now_ticks(); rewind_forget(); }
 #include "rrhk_pack.inc"          /* deflate for the screenshots, the quick states and the save menu's pictures */
@@ -521,10 +605,22 @@ void rrhk_main_settings_reload(void) {
     if (resume.offered && resume.key[0]) resume.on = rr_ini_int(L"Resume", resume.key, 0, rrhk.read_file) == 1;
     rewind_reload();                   /* D53: this game's own settings or the shared ones (D36) */
 }
+#ifdef __clang__
+#pragma clang attribute push(__attribute__((minsize)), apply_to = function)
+#endif
 #include "rrhk_shot.inc"          /* D43: screenshots */
+#ifdef __clang__
+#pragma clang attribute pop
+#endif
 #include "rrhk_rewind.inc"        /* D53: rewind */
 #include "rrhk_refresh.inc"       /* D54: the screen's rate in full screen */
+#ifdef __clang__
+#pragma clang attribute push(__attribute__((minsize)), apply_to = function)
+#endif
 #include "rrhk_saves.inc"         /* the save menu: slots with their pictures, undo and redo (the first F2 tile) */
+#ifdef __clang__
+#pragma clang attribute pop
+#endif
 
 /* A computer's fast loading shows few pictures: a sign that moves tells it from a game that hangs. */
 static void fast_sign(RrhkRun *r, int ox, int oy, int unit, int y, Uint64 now) {
@@ -549,6 +645,8 @@ void rrhk_toggle_turn_badge(void) {
         snprintf(rrhk.status, sizeof(rrhk.status), "%s", rrhk_tr("Config unavailable", "Config inaccessible"));
 }
 bool rrhk_start_help(void) { return start_help; }
+/* D70: a bundle's screen of covers at the start is a menu, which ends the opening plates: the game the player then plays shows them. */
+void rrhk_start_plates_again(void) { if (!run.test_frames && start_help) start_until = SDL_GetTicks64() + 4500; }
 void rrhk_toggle_start_help(void) {
     start_help = !start_help;
     if (!rrhk_write_ready() || !rr_ini_set(L"Interface", L"start_help", start_help ? L"1" : L"0", rrhk.ini_file))
@@ -638,7 +736,7 @@ static bool begin_frame(RrhkRun *r) {
         if (r->test_frames) r->running = false; else rrhk_quit_ask();
     } else if (!quit_held) {
         quit_asked = false;
-        if (restart || rrhk_hub_take_restart()) {
+        if ((restart || rrhk_hub_take_restart()) && !rrhk_bundle_start_open()) {     /* D70: not under a bundle's start screen */
             /* In multiplayer the host's restart goes to everyone at the same frame (a guest is told only the host can). The
              * F2 Restart tile (1.9.0) comes this way too. */
             if (!rrhk_session_on) { m->reset(); rrhk_audio_pause_output(r); rrhk.menu = 0; rewind_forget(); }
@@ -661,6 +759,7 @@ static bool begin_frame(RrhkRun *r) {
     if (display && !rrhk.menu && !rrhk_refresh_asking()) rrhk_cycle_display();
     if (rrhk_options_frame(rrhk.menu) && !rrhk.menu && !rrhk_refresh_asking()) rrhk_fit_frame_press();     /* D68 */
     /* « Resume last session »: a stop first writes this game's .last (the loop runs on until it is done, two seconds at most). */
+    resume_save_notice(m);
     resume_test_quit(r);
     if (!r->running && !resume_hold_stop(r)) return false;
     /* Multiplayer: F8, F9 and their pad combinations are the host's, for every seat at the same frame, on the match's own
@@ -676,22 +775,17 @@ static bool begin_frame(RrhkRun *r) {
     if (fast != r->fast) { r->fast = fast; r->fast_shown = 0; r->next = now_ticks(); rrhk_audio_pause_output(r); }
     if (r->pending_state && m->state_ready()) {
         bool load = r->pending_state == 2;
-        bool ok = rrhk_state_file_ex(m, r->state_path, load, !load);      /* a large F8 state packs behind the game (review S4) */
+        bool ok = state_path_known(r) && rrhk_state_file_ex(m, r->state_path, load, !load);      /* a large F8 state packs behind the game (review S4) */
         r->pending_state = 0;
-        if (m->state_deferred) {
-            /* The machine services the request at its own safe boundary and reports with rrhk_state_done. */
-            if (ok) { rrhk.menu = rrhk.parent_menu = 0; rrhk.capturing = 0; }
-            else rrhk_notice(m->save_failed_en ? rrhk_tr(m->save_failed_en, m->save_failed_fr) : rrhk_tr("Cannot save game state", "Impossible de sauvegarder"), 1800);
-        } else {
-            const char *message = ok ? (load ? rrhk_tr("Quick state loaded", "Partie chargee") : rrhk_tr("Quick state saved", "Partie sauvegardee")) :
-                (load ? rrhk_tr("No compatible quick state to load", "Aucune sauvegarde compatible") :
-                 m->save_failed_en ? rrhk_tr(m->save_failed_en, m->save_failed_fr) : rrhk_tr("Cannot save game state", "Impossible de sauvegarder"));
-            rrhk_notice(message, 1800);
-            if (ok) { rrhk.menu = rrhk.parent_menu = 0; rrhk.capturing = 0; }
-            if (ok && load) state_loaded(r);
-            if (ok && !load) saves_quick_saved();      /* the save menu shows the quick save with its picture */
-            pack_behind_start();
-        }
+        /* A build without states has one answer for both keys: its own notice. */
+        const char *message = ok ? (load ? rrhk_tr("Quick state loaded", "Partie chargee") : rrhk_tr("Quick state saved", "Partie sauvegardee")) :
+            (load && !m->no_states ? rrhk_tr("No compatible quick state to load", "Aucune sauvegarde compatible") :
+             m->save_failed_en ? rrhk_tr(m->save_failed_en, m->save_failed_fr) : rrhk_tr("Cannot save game state", "Impossible de sauvegarder"));
+        rrhk_notice(message, 1800);
+        if (ok) { rrhk.menu = rrhk.parent_menu = 0; rrhk.capturing = 0; }
+        if (ok && load) state_loaded(r);
+        if (ok && !load) saves_quick_saved();      /* the save menu shows the quick save with its picture */
+        pack_behind_start();
     }
     saves_serve(r);                    /* the save menu's request, at the same safe boundary */
     pack_behind_poll();                /* F8's packing behind the game: a failure said as soon as it ends */
@@ -989,6 +1083,7 @@ static void close_run(RrhkRun *r) {
     shot_close();
     pack_wait();                     /* F8's packing behind the game, whole before the game ends */
     saves_close();
+    rrhk_bundle_close();             /* D70: the covers' textures; a game left for another hands the foreground on */
     rrhk_audio_close(r);
     rrhk_rumble_stop();
     rrhk_close_pads();
@@ -1085,17 +1180,6 @@ void rrhk_toggle_fullscreen(void) { display_mode(rrhk.fullscreen ? 0 : rrhk.full
 void rrhk_notice(const char *text, Uint64 milliseconds) {
     snprintf(rrhk.status, sizeof rrhk.status, "%s", text);
     rrhk.status_until = SDL_GetTicks64() + milliseconds;
-}
-
-/* The outcome of a deferred state request (RrhkMachine.state_deferred), from the machine's own safe boundary. */
-void rrhk_state_done(bool load, int result) {
-    const RrhkMachine *m = run.machine;
-    if (resume_report(load, result)) return;     /* this game's .last: rrhk_resume.inc */
-    if (result == 0) {
-        rrhk_notice(load ? rrhk_tr("Quick state loaded", "Partie chargee") : rrhk_tr("Quick state saved", "Partie sauvegardee"), 1800);
-        if (load) state_loaded(&run);
-    } else if (load) rrhk_notice(rrhk_tr("No compatible quick state to load", "Aucune sauvegarde compatible"), 1800);
-    else rrhk_notice(m && m->save_failed_en ? rrhk_tr(m->save_failed_en, m->save_failed_fr) : rrhk_tr("Cannot save game state", "Impossible de sauvegarder"), 1800);
 }
 
 /* Multiplayer (hostkit_session.h): included here so that no machine's build list changes. */

@@ -20,8 +20,14 @@
 #include "display_settings.h"
 #include "retro_nes.h"
 #include "hostkit/hostkit.h"
+/* What the notice of a held save reads of its adapter: the kit's loop runs only for a game with a window (cyc_host.c). */
+static const struct { bool windowed; } ca = {true};
+#include "hostkit/adapters/rrhk_save_held.inc"
 
 void rr_nes_extra_sprites(bool enabled);
+/* How many of the game's save files another program held at the start (save_read.h): this run writes none of them. In cyc_host.c
+ * (nes_runtime.adapt_saves); named here and not in retro_nes.h, which the quick states' key covers. */
+unsigned rr_nes_saves_refused(void);
 /* Multiplayer (hostkit_session.h): the raw in-process snapshot and the portable digest of nes_machine_state.inc. */
 size_t rr_nes_snap_bound(void);
 size_t rr_nes_snap_save(void *buffer, size_t capacity);
@@ -85,7 +91,10 @@ static int height(void) { return 240; }
 static void reset(void) { cyc_power_on(0); cyc_run_power_on(); }
 /* The frame number the kit gave before the frame (autofire counts it); a session's words do not depend on it. */
 static uint64_t input_frame_now;
-static void before_frame(const RrhkAudioProbe *audio, uint64_t input_frame) { (void)audio; input_frame_now = input_frame; }
+static void before_frame(const RrhkAudioProbe *audio, uint64_t input_frame) {
+    (void)audio; input_frame_now = input_frame;
+    rrc_save_held_notice(rr_nes_saves_refused(), true);      /* a state holds the whole cartridge, its battery RAM and EEPROM included */
+}
 /* Players 3 and 4 are read here, not in before_frame: a frame run again after a rollback is silent and has no before_frame,
  * and its pads must be the corrected words of that frame. */
 static bool run_frame(uint16_t p1, uint16_t p2) {

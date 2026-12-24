@@ -42,6 +42,7 @@ import re
 
 from . import path_profiles as pp
 from .paths import ASSETS
+from .pinned_text import ARITHMETIC_CLOCKS, input_digest
 
 SYSTEM = 'cps1'
 # What differs between the two boards: the label of messages, the two section maps, the image the 68000 rows point into, the catalogue.
@@ -143,26 +144,36 @@ PATH_CAPS = {'m68k_ram': ROW_LIMIT, 'z80_ram': ROW_LIMIT}
 # the revision is raised because the pins cover the whole generator, and dense_tables.py joins the pinned sources.
 # 18: megadrive_z80.py's variants name their body by a number into one table, and its offsets go through dense_tables (4 December 2026,
 # table slimming). The body run for each fetch is unchanged. A revision of its own, so that lead/wave3 never holds two generator states at 17.
-GENERATOR_REVISION = 18
+# 19: the review of the shared 68000 chain (22 December 2026): NEGX borrows whenever X is set (it cleared C and X on a zero operand, where
+# Musashi sets them); every word that is no 68000 instruction decodes as the illegal instruction.
+# The adapters' anchors are strict (same text generated), and the small shared helpers come from pinned_text.py (same text generated).
+# 20: the words that are no instruction (illegal, line A, line F) share one step body, which reads the word from the descriptor of its step
+# (22 December 2026). The vector, the frame and the clocks are the same; the revision is raised because the pins cover the whole generator.
+# 24 December 2026, revision kept: cps1_build.py copies two more headers beside the save file's (save_read.h, save_set_aside.h); no generated text
+# is made from that list (19XX: every translated file is the same before and after).
+GENERATOR_REVISION = 20
 # native/md_prefetch.inc is the source of the generated cps1_arithmetic.c (cps1_codegen._semantics cuts the
-# multiply/divide timing out of it), so it decides what a RAM path becomes like the CPS-1 files do.
+# multiply/divide timing out of it), so it decides what a RAM path becomes like the CPS-1 files do; that part alone is hashed.
+# The decoder (neogeo_decode.c and the decode rules it includes), the helpers every step includes and the reference's configuration
+# joined in 19. tests/test_engine_inputs.py fails when a file the engine is built from is neither here nor named there with its reason.
 NATIVE_INPUTS = ('native/cps1_native.c', 'native/cps1_native.h', 'native/cps1_z80_native.h',
-                 'native/cps1_machine.c', 'native/cps1_machine.h', 'native/cps1_cps2_board.inc', 'native/md_prefetch.inc')
+                 'native/cps1_machine.c', 'native/cps1_machine.h', 'native/cps1_cps2_board.inc', 'native/md_prefetch.inc',
+                 'native/md_exception_decode.h', 'native/neogeo_decode.c', 'native/m68000_state_helpers.h', 'native/cps1_m68kconf.h')
 GENERATOR_SOURCES = ('retrorecomp/cps1_codegen.py', 'retrorecomp/cps1_build.py', 'retrorecomp/cps1_kabuki.py', 'retrorecomp/m68000.py',
                      'retrorecomp/neogeo_codegen.py', 'retrorecomp/neogeo_z80.py', 'retrorecomp/megadrive_z80.py',
-                     'retrorecomp/m68000_state_rules.py', 'retrorecomp/megadrive_rules.py', 'retrorecomp/dense_tables.py')
+                     'retrorecomp/m68000_state_rules.py', 'retrorecomp/megadrive_rules.py', 'retrorecomp/dense_tables.py',
+                     'retrorecomp/m68000_decoder_tool.py', 'retrorecomp/musashi_fixes.py', 'retrorecomp/megadrive_z80_timing.py')
 
 
 def text_digest(name: str, root: Path | None = None) -> str:
-    """SHA-256 of a text file with CR LF read as LF (the checkout and the package differ only there)."""
-    data = ((root or ASSETS) / name).read_bytes().replace(b'\r\n', b'\n')
-    return hashlib.sha256(data).hexdigest()
+    """SHA-256 of an input of the engine, line ends normalised; of a text the generator cuts, the part it takes."""
+    return input_digest((root or ASSETS) / name, {'native/md_prefetch.inc': ARITHMETIC_CLOCKS}.get(name))
 
 
 @lru_cache(maxsize=2)
 def engine_parts(system: str = SYSTEM) -> tuple[str, str]:
     """(68000 section core, Z80 section core) of a board (the two boards have engines of their own: the same files, another name)."""
-    from .console16 import REPOSITORIES
+    from .engine_checkouts import REPOSITORIES
     from .neogeo_build import GEOLITH_REV
     native = hashlib.sha256(''.join(name + text_digest(name) for name in NATIVE_INPUTS).encode()).hexdigest()
     return (hashlib.sha1(f'{system}-m68k:{GENERATOR_REVISION}:{REPOSITORIES["md"][1]}:{GEOLITH_REV}:{native}'.encode()).hexdigest(),

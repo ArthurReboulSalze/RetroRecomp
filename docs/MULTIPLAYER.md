@@ -33,6 +33,11 @@ There is a [short video](https://retro-recomp.com/#video-multiplayer) on the web
   has to convert again. For an executable copied alone, the converter recreates a short report from what the executable
   says. That report does not say which version the game is, so the room asks you to copy the original folder or
   to reconvert. It never says « same game ».
+- **Windows and Linux play together.** Each player converts the game on their own PC, and the room compares what computes it, not the
+  system. On 7 December 2026 the owner, on Windows, hosted a player on Linux over the Internet, from France to Egypt, with a preview of
+  1.15: Contra (NES), Streets of Rage 2 (Mega Drive) and Tetris (Game Boy). The other way round, a Linux host and a Windows guest, was
+  checked by automatic runs only: Mario Kart 64 on two PCs of one network in November 2026, and Streets of Rage 2 on 1.15.6 with both
+  systems on one PC (Linux in WSL). The other machines were not all tried between the two systems.
 - When your game matches, press the big **I'm ready** button. The host clicks **Launch**, and the game opens on every PC.
 - The lobby has a chat, and the room shows each player's link while a match runs.
 - **Remove** on a player's row (the host only) asks first, then takes that player out of the room. They cannot come back from the
@@ -79,7 +84,7 @@ There is a [short video](https://retro-recomp.com/#video-multiplayer) on the web
 | **Chat** | Y on the keyboard, or R3 + Select on the gamepad, opens the in-game chat, with ready-made phrases or free text. |
 | **Clock** | Machines with a real-time clock start on the same date on every PC. |
 | **Light guns** | The Light Phaser, the Zapper, the Super Scope, the Menacer, the Justifier and the PlayStation's guns are aimed with each player's own mouse or pad stick, the same on every PC. A one-gun game is played turn by turn: whoever has the turn aims. A gun-and-pad game (Duck Hunt) gives player 1 the gun and player 2 a pad, on the machines that read a pad beside the gun (Master System, NES, PlayStation; not the Mega Drive or the Super Nintendo, where the gun takes the second port, nor a PlayStation game that wants a pad in the first port and the gun in the second: one player holds both). A two-gun game (Lethal Enforcers, Point Blank, and the arcade's Laser Ghost, Alien3, Jurassic Park, Line of Fire and Rail Chase) gives each of the first two players a gun, and is played no other way. The lobby offers only the modes the game can play and says why the others are missing; for a one-gun game the host can still choose between turns and a gun and a pad. |
-| **The computer's mouse** | On the Amiga, the Atari ST and the X68000, the host's mouse moves the computer's mouse for everyone (click in the game window to capture it, as alone). |
+| **The computer's mouse** | On the Amiga, the Atari ST and the X68000, the host's mouse moves the computer's mouse for everyone (click in the game window to capture it, as alone). On the Amiga, the mouse and player 2's gamepad share a port: the gamepad takes it when it is used, a click of the mouse takes it back. On the Amiga and the Atari ST, so does the gamepad of a host who set it to **Acts as: Mouse**; with shared controls, the gamepad of whoever plays. |
 | **Spinner and paddle** | On the CPS-2 dial boards (Eco Fighters, Puzz Loop 2), each of the first two players turns the dial with their own mouse, the same on every PC (checked with scripted inputs; not yet tried on two PCs). |
 
 Not carried yet: a guest's keyboard and a guest's mouse on a computer. On the Nintendo 64, restarting is not available during a
@@ -105,6 +110,7 @@ match. On the PlayStation, a disc cannot be changed during a match.
 | Sega System 16, Sega System 18 | advanced | the set's own number, up to 4 | automatic runs on one PC only |
 | Konami 68000 | advanced | the set's own number, up to 4 | automatic runs on one PC only |
 | Konami GX400 | advanced | 2, one on the driving games | automatic runs on one PC only |
+| Mitchell | advanced | 2 | one coin slot on most sets: player 1 inserts the coins for both ([CONTROLS.md](CONTROLS.md#mitchell)); automatic runs on one PC only |
 | Sega System 32 | advanced | up to 4 | automatic runs on one PC only; no match between two PCs tried |
 | MSX, MSX2, MSX2+ | advanced | 2 | the host types on the keyboard |
 | SG-1000 | advanced | 2 | Pause is a bit of each seat's word; automatic runs on one PC and on two |
@@ -137,7 +143,7 @@ When you host, the room is **Local** (the default, every time) or **Internet** (
 
 ## Finding the PCs nearby
 
-- **Visible**, the ON / OFF switch under the radio sign, right of the Multiplayer tile, lets the PCs on your local network or VPN see this PC. It is off
+- **Visible**, the ON / OFF switch under the radio sign, beside the player's name at the top right, lets the PCs on your local network or VPN see this PC. It is off
   every time the converter starts. While it is on, a number on the Multiplayer tile counts the PCs nearby; click it
   to see them.
 - **Multiplayer › Nearby** lists the PCs that answered: the name their player chose (or « PC » and four letters), and
@@ -206,11 +212,16 @@ test: the input delay is still counted in frames, and physical latency is not me
   host can also give the three parts by hand: the address, the port (24611 by default) and the code.
 - **Local stays the default**, every time you host or join. Choosing **Internet** shows three warnings, and you confirm
   them before it is on: your public address is in the key you share; your box opens a port while the room is open and
-  closes it after; share the key only with people you trust. **Options › Internet warning**, on by default, turns them
+  closes it after; share the key only with people you trust. **Options › General › Internet warning**, on by default, turns them
   off: Internet then goes straight on.
 - **How the host's address is found**, in this order: your box (UPnP, then NAT-PMP), then, only when it does not answer and
   the window says so, retro-recomp.com, which answers with the address it saw. That says nothing about the port, which is
-  then yours to open. You can always type the IPv4 address yourself.
+  then yours to open. You can always type the IPv4 address yourself. When it is another address of your own PC, in one
+  of the ranges a room accepts, the room listens there too until it closes, and the key carries it. Those ranges are the home networks'
+  (10.x, 172.16.x to 172.31.x, 192.168.x, 169.254.x) and 100.64.x to 100.127.x, which Tailscale uses. A VPN that gives other
+  addresses, such as Radmin VPN (26.x) or Hamachi (25.x), cannot carry a room: the room says that it could not listen there, and the
+  address stays out of the key. The converter does not check an address that is not your PC's: if it does not lead to your PC,
+  guests get no answer.
 - **IPv6.** When your PC has a public IPv6 address, the room listens on it as well, on the same port, and the key carries both
   addresses. A guest tries IPv6 first and IPv4 right after. So you can host behind an operator's shared IPv4 (CGNAT, DS-Lite,
   many 4G lines) if your line has IPv6, for guests who have IPv6 too: nothing joins a guest with IPv4 only to a host with IPv6

@@ -43,6 +43,8 @@ const COLUMNS: [(&str, &str, f32, bool); 7] = [("rank", "leaderboard_rank", 50.0
                                                ("games", "leaderboard_games", 64.0, true), ("gold", "class_gold", 70.0, false),
                                                ("platinum", "class_platinum", 86.0, false), ("diamond", "class_diamond", 86.0, false),
                                                ("points", "leaderboard_points", 84.0, true)];
+/// Their widths in an upright window: the gems' captions are the gems alone.
+const UPRIGHT: [f32; 7] = [42.0, 0.0, 58.0, 48.0, 48.0, 48.0, 74.0];
 const GEMS: [&str; 3] = ["gold", "platinum", "diamond"];
 
 pub struct Entry {
@@ -518,10 +520,14 @@ impl Board {
         let bar_w = p.px(10.0);
         let list_w = inner.w - bar_w - p.px(4.0);
         // the columns: fixed ones, the player's takes the rest
-        let fixed: i32 = COLUMNS.iter().map(|(_, _, w, _)| p.px(*w)).sum();
+        let usual = COLUMNS.map(|(_, _, w, _)| w);
+        let taken = |widths: &[f32; 7]| widths.iter().map(|w| p.px(*w)).sum::<i32>();
+        let upright = list_w - taken(&usual) < p.px(160.0);
+        let widths = if upright { UPRIGHT } else { usual };
+        let rest = (list_w - taken(&widths)).max(p.px(if upright { 110.0 } else { 160.0 }));
         let mut x = 0;
-        for (index, (_, _, w, _)) in COLUMNS.iter().enumerate() {
-            let w = if *w == 0.0 { (list_w - fixed).max(p.px(160.0)) } else { p.px(*w) };
+        for (index, w) in widths.into_iter().enumerate() {
+            let w = if w == 0.0 { rest } else { p.px(w) };
             self.columns[index] = (inner.x + x, w);
             x += w;
         }
@@ -539,7 +545,9 @@ impl Board {
                     p.c.image(&crate::png::resize(picture, size as usize, size as usize), gx, inner.y + (heading_h - size) / 2);
                     gx += p.px(17.0);
                 }
-                p.text.draw(p.c, &text, gx, y, small_bold, pal.muted);
+                if !upright {
+                    p.text.draw(p.c, &text, gx, y, small_bold, pal.muted);
+                }
             } else if *right {
                 p.text_right(left + w - p.px(10.0), y, w, &text, small_bold, pal.muted);
             } else {

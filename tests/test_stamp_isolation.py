@@ -19,7 +19,7 @@ from pathlib import Path, PurePosixPath
 from unittest.mock import patch
 
 from retrorecomp import compilation_inputs as inputs
-from retrorecomp import stamp_inputs
+from retrorecomp import machine_inputs, stamp_inputs
 from retrorecomp.paths import ASSETS
 from retrorecomp.systems import ALL_PROFILES, SystemProfile, get_profile
 
@@ -29,7 +29,8 @@ SOURCE_SUFFIXES = ('.c', '.h', '.inc', '.cpp', '.hpp')
 CMAKE_SOURCE = re.compile(r'[A-Za-z0-9_./${}-]+\.(?:c|h|inc|cpp|hpp)\b')
 # A native file whose use no build names in a literal: the Master System and Game Gear build runs CMake on the folder
 # sega8_conversion.prepare_native_source copies native/ into (`cmake -S <that folder>`), which is native/CMakeLists.txt.
-UNNAMED_ROOTS = {'native/CMakeLists.txt': ('sms', 'gg')}
+# The NES's nes_runtime.py writes the include of save_read.h into the engine's host program.
+UNNAMED_ROOTS = {'native/CMakeLists.txt': ('sms', 'gg'), 'native/save_read.h': ('nes',)}
 # Shared ownerships this scan cannot confirm, kept as they were (fail closed: an owner too many moves a stamp too often, never
 # too rarely) until the machine's specialist reviews them. Each is a (file, machine) pair; a new pair fails the test.
 TO_REVIEW = {
@@ -46,11 +47,8 @@ TO_REVIEW = {
 # Modules shared by several machines that take a machine's own branch: what they name or import for one machine is that machine's
 # (reviewed, 1 December 2026). Their files are still owned by one of their runners (checked).
 BRANCHING_MODULES = {
-    'retrorecomp.console16': 'the Mega Drive / Super Nintendo converter; the other 16-bit machines and the computers take its '
-                             'setup and pins (dependencies16, REPOSITORIES), never its Mega Drive or Super Nintendo branch',
+    'retrorecomp.console16': 'the converter of the Mega Drive and of the Super Nintendo: each takes its own branch',
     'retrorecomp.neogeo_build': 'the Neo Geo build; CPS-1, CPS-2 and the X68000 take its build helpers and Geolith pin',
-    'retrorecomp.megadrive_codegen': 'the Mega Drive code generator; the others take its helpers (write_changed, the decoder '
-                                     'tool, _masked), never its Mega Drive branch',
 }
 # (module, native file) -> the machines that run the module without its branch for that file.
 BRANCH_FILES = {
@@ -65,9 +63,9 @@ BRANCH_FILES.update({
     ('retrorecomp.sega8_conversion', 'native/gg_link.inc'): {'sms'},            # the Game Gear's link cable only
     ('retrorecomp.z80_chain', 'native/banked_reference_state.inc'): {'sms', 'gg'},   # machines with reference_state only
     # The Mega Drive profile's simulation sources name its build project's copy (a glob), not a read of native/.
-    ('retrorecomp.systems.console16', 'native/m68000_state_helpers.h'): {'pce', 'pcecd', 'psx', 'snes', 'cdi', 'sys32'},
-    # The System 32 has no YM2151: its YM3438 module takes ymfm_text only.
-    **{('retrorecomp.ym_opm', name): {'sys32'} for name in ('native/cps1_opm.cpp', 'native/cps1_opm.h')},
+    ('retrorecomp.systems.console16', 'native/m68000_state_helpers.h'): {'snes'},
+    # The System 32 and Mitchell's board have no YM2151: the modules of their YM3438 and YM2413 take ymfm_text only (tests/test_mitchell.py checks it for Mitchell).
+    **{('retrorecomp.ym_opm', name): {'sys32', 'mitchell'} for name in ('native/cps1_opm.cpp', 'native/cps1_opm.h')},
     # Cut into ng_arithmetic.c for the Neo Geo build; the computers take only neogeo_codegen's decoder tool and keys.
     ('retrorecomp.neogeo_codegen', 'native/md_prefetch.inc'): {'amiga', 'a1200', 'atarist'},
     # The PlayStation, ScummVM, the CD-i, the Mega-CD and the Saturn take only the libchdr pin and its CMake lines (chd_native), not the CD build.
@@ -87,10 +85,12 @@ ALLOWED_IMPORTS = {
     ('retrorecomp.core', 'retrorecomp.z80_chain'): 'core.dependencies builds the Z80 translator as every conversion\'s setup; '
                                                    'its output enters only the Z80 chain\'s games',
     ('retrorecomp.feedback', 'retrorecomp.nes'): 'the NES records only (nes_sites)',
+    ('retrorecomp.cps1_kabuki', 'retrorecomp.cps1_catalogue'): 'keys_for, the CPS-1.5 sets only: Mitchell\'s board gives its own numbers to decode() (tests/test_mitchell.py)',
     ('retrorecomp.knowledge', 'retrorecomp.snes_knowledge'): 'the Super Nintendo records only',
     ('retrorecomp.path_profiles', 'retrorecomp.neogeo_knowledge'): 'the Neo Geo records only',
     ('retrorecomp.path_profiles', 'retrorecomp.snes_knowledge'): 'the Super Nintendo records only',
     ('retrorecomp.megadrive_z80', 'retrorecomp.megadrive'): 'read_variants, the Mega Drive\'s own bundled record',
+    ('retrorecomp.megadrive_z80', 'retrorecomp.engine_checkouts'): 'read_variants, the pin of the Mega Drive\'s own records',
     ('retrorecomp.neogeo_codegen', 'retrorecomp.neogeo'): 'parse_neo, Neo Geo cartridges only',
     ('retrorecomp.neogeo_z80', 'retrorecomp.neogeo'): 'parse_neo, Neo Geo cartridges only',
     ('retrorecomp.pce_build', 'retrorecomp.pcecd_build'): 'the PC Engine CD branch of the shared build',
@@ -109,7 +109,14 @@ NAMED_BUT_NOT_BUILT = {('retrorecomp.amiga_knowledge', 'native/amiga_machine/ami
                        ('retrorecomp.amiga_knowledge', 'native/amiga_machine/amiga_bus.h'),
                        # The converter's own CHD reader, built with the converter's toolchain for the converter (NOT_INPUTS says why).
                        ('retrorecomp.chd_native', 'native/chd_sectors/chd_sectors.c'),
-                       ('retrorecomp.disc_digests', 'native/disc_stream/disc_stream.c')}
+                       ('retrorecomp.disc_digests', 'native/disc_stream/disc_stream.c'),
+                       # The bundle's launcher, built by the converter in front of the games of a bundle (NOT_INPUTS says why).
+                       ('retrorecomp.bundle', 'native/bundle/bundle_launcher.c')}
+# Files declared out of the stamps that a listed file names behind a switch no export's build sets: (the listed file, the file out) -> the switch.
+NAMED_BEHIND_A_SWITCH = {
+    **{('native/amiga_machine/CMakeLists.txt', f'native/amiga_machine/amiga_bus.{suffix}'): 'RR_AMIGA_SHADOW' for suffix in ('cpp', 'h')},
+    ('native/cdi_machine/cdi_regions.inc', 'native/cdi_machine/cdi_regions_check.inc'): 'RR_CDI_CHECK',
+}
 
 
 # A machine in its first stage (docs/NEW_MACHINE.md, step 1): registered and identified, with no build yet (developer-only, no
@@ -146,6 +153,12 @@ def owners_of(name) -> set:
 
 def listed_native() -> set:
     return {name for name in inputs.manifest_names() if name.startswith('native/')}
+
+
+def native_out_of_stamps() -> set:
+    """The files of native/ declared out of the stamps, one by one (a declaration may be a prefix)."""
+    return {name for path in (ASSETS / 'native').rglob('*') if path.is_file()
+            and (name := path.relative_to(ASSETS).as_posix()).startswith(stamp_inputs.NOT_INPUTS)}
 
 
 def _normalise(path: str) -> str:
@@ -358,6 +371,18 @@ class NativeOwnershipTests(unittest.TestCase):
             named += [(module, name) for name in sorted(found) if (module, name) not in NAMED_BUT_NOT_BUILT]
         self.assertEqual(named, [])
 
+    def test_no_listed_native_file_takes_one_declared_out_of_the_stamps(self):
+        # Such a file would be compiled into games and move no stamp: an edit of it would leave every old export looking current. A check harness still
+        # listed is no part of a game: it may take another.
+        out = native_out_of_stamps()
+        self.assertGreater(len(out), 100)
+        taken = {(name, other) for name in self.listed if '_checks.' not in name for other in native_references(name, self.listed | out) & out}
+        self.assertEqual(sorted(taken - set(NAMED_BEHIND_A_SWITCH)), [], 'a file games are built from includes or compiles a file declared out of the '
+                         'stamps: list that file as an input of its machines, with its owners, and take it out of NOT_INPUTS (stamp_exclusions.py)')
+        self.assertEqual(sorted(set(NAMED_BEHIND_A_SWITCH) - taken), [], 'not named any more: remove from NAMED_BEHIND_A_SWITCH')
+        for (name, _), switch in NAMED_BEHIND_A_SWITCH.items():
+            self.assertIn(switch, (ASSETS / name).read_text(encoding='utf-8'), name)
+
     def test_no_machine_owns_a_shared_native_file_its_build_never_uses(self):
         # Files owned by several machines (a machine's own files are its own business). A check harness (`*_checks.*`) is
         # built by its self-test, never by a game: its owners are the machines whose code it checks.
@@ -375,12 +400,16 @@ class NativeOwnershipTests(unittest.TestCase):
 
     def test_no_owner_key_is_written_twice_in_the_manifest(self):
         # A dict literal keeps the last of two equal keys: the first group would vanish from every stamp without a word.
-        tree = ast.parse(Path(stamp_inputs.__file__).read_text(encoding='utf-8'))
-        call = next(node for node in ast.walk(tree)
-                    if isinstance(node, ast.Call) and getattr(node.func, 'id', '') == '_resolve')
+        def written(module, name):
+            tree = ast.parse(Path(module.__file__).read_text(encoding='utf-8'))
+            return next(node.value.keys for node in tree.body if isinstance(node, ast.Assign) and node.targets[0].id == name)
+
+        found = written(stamp_inputs, 'SHARED_INPUTS')
+        for name in machine_inputs.MODULES:         # each machine's own groups, a file per machine
+            found = [*found, *written(importlib.import_module('retrorecomp.machine_inputs.' + name), 'INPUTS')]
         # Compared by value, not by spelling: a key written another way that names the same owners (a name and its value,
         # (*RR16_FAMILY,) and the literal tuple) replaces the first entry just the same.
-        keys = [eval(compile(ast.Expression(key), 'stamp_inputs', 'eval'), vars(stamp_inputs)) for key in call.args[0].keys]
+        keys = [eval(compile(ast.Expression(key), 'stamp_inputs', 'eval'), vars(stamp_inputs)) for key in found]
         self.assertEqual([key for index, key in enumerate(keys) if key in keys[:index]], [])
 
     def test_the_former_shared_runtime_has_its_real_owners(self):
@@ -676,7 +705,7 @@ class JudgeModuleTests(unittest.TestCase):
         # accepted) and the merge of duplicate folders; it locates and moves folders, never what a report holds
         # (tests/test_report_folders.py, an export of 1.15.3 stays current).
         self.assertEqual(stamp_inputs.JUDGE_MODULES, {'freshness', 'batch', 'scan_levels', 'random_routes', 'paths',
-                                                     'imported_store', 'route_verdict', 'format_routing', 'recovered',
+                                                     'imported_store', 'route_verdict', 'format_routing', 'recovered', 'editions', 'amiga_edition',
                                                      'machine_icon_pins', 'request_rows', 'disc_digests', 'neogeo_homebrew',
                                                      'report_folders'})
         # The identity trailer is bytes of the published file: a host input of every machine, beside publishing.

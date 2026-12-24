@@ -62,6 +62,7 @@ class SettingsAndEnvironment(Scratch):
         self.assertEqual(values['CMAKE_CXX_COMPILER_LAUNCHER'], program.as_posix())
         self.assertEqual(Path(values['CCACHE_DIR']), self.folder / 'store/objects')
         self.assertEqual(Path(values['CCACHE_CONFIGPATH']), self.folder / 'store/ccache.conf')
+        self.assertEqual(Path(values['CCACHE_BASEDIR']), self.folder)        # .build: two games share the objects of the same file
         self.assertEqual((values['CCACHE_NODIRECT'], values['CCACHE_COMPILERCHECK']), ('1', 'content'))
         # The objects keep under 90 % of the player's cap (ccache evicts the oldest first); profiles and margin take the rest.
         self.assertEqual(values['CCACHE_MAXSIZE'], f'{int(5 * 1024 ** 3 * 0.9) >> 20}Mi')

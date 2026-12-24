@@ -119,6 +119,23 @@ sound. `--timeout` stops the game after that many seconds (exit code 124).
 
 **The exit code of `play` is the game's own**, not one of the table below.
 
+### bundle
+
+Make a bundle (« Coffret », [BUNDLES.md](BUNDLES.md)): several compiled games of one machine in one executable, beside them.
+
+```
+retro-recomp bundle NAME GAME GAME [GAME...] [--system ID]
+```
+
+`NAME` is the bundle's file name (`.exe` added on Windows); each `GAME` is an executable path or a title, as for `play`. No game is
+converted again: each one goes in as the file its conversion checked, and a game that cannot go in is left out and said, with
+the reason's key and words (a report missing, not the file its conversion checked, converted before bundles, a machine whose games
+are not ready yet, another machine or folder, the same dump twice, a bundle itself). With fewer than two games left, or when the
+bundle's own launcher does not accept the new file, nothing is made or replaced (`REFUSED`, the reason's key in `result.reason`).
+A file of that name is replaced only when it is a bundle. The JSON result: `bundle` (its path), `folder` (its `datas/bundles`
+folder), `system`, `games` (the titles that went in), `refused` (`title`, `executable`, `reason`, `words`) and `warnings` (what went
+less well without stopping it, such as the icon).
+
 ### covers
 
 ```
@@ -159,6 +176,16 @@ Per-game custom settings. `enable` makes the profile from the machine's settings
 and keeps the profile; `reset` copies the machine's settings again over the profile; `show` changes nothing. Exports made by 1.10.0
 or before cannot use profiles: the command refuses (exit 5).
 
+### folder-icons
+
+```
+retro-recomp folder-icons [on|off] [--output DIR]
+```
+
+The icons of the games folders in your file manager ([Folder icons](BOXART.md#folder-icons)). Without a word: says the option. `on`
+saves it and marks the games folder and each machine folder now; `off` saves it and removes ours, and nothing else. `--output` names the
+games folder (default: the one of Options). `convert` and `batch` follow the saved option; `--no-folder-icons` skips it once.
+
 ### doctor
 
 ```
@@ -170,7 +197,8 @@ Writes one bundle to attach to a bug report (default `datas/doctor/retro-recomp-
 distribution, the dependency check of the window, the toolchain, each `.deps` pin against its checkout, free disk, total and free memory, the
 core budget's view (conversions running, share, compile jobs, and what "Automatic" and the maximum mean on this PC), the local path base
 (`shared_base`: `version`; `store`, which is `copy` for the program's own copy read in place, `archive` for a complete base kept as downloaded, or `files`
-for one a release before 1.15.0 unpacked; `files` and `bytes` in `datas/knowledge/base`; `copy_version`) and the newest `N` (default 5) logs: the converter's own, the games', the conversions', the shared-source setup log, and the last
+for one a release before 1.15.0 unpacked; `files` and `bytes` in `datas/knowledge/base`; `copy_version`; `missing`, how many entries the base in use names and
+no longer finds) and the newest `N` (default 5) logs: the converter's own, the games', the conversions', the shared-source setup log, and the last
 batch record. **It redacts** the user name and the computer's name, the home folder and every absolute path (`<app>`, `<games>`,
 `<datas>`, `<home>`, `<path>`), e-mail addresses, the account token and IP addresses; `doctor.json` lists what was redacted. It
 reads no ROM, save, cover or account file and makes no network call. The exit code is 3 when the dependencies are not ready.
@@ -180,7 +208,7 @@ reads no ROM, save, cover or account file and makes no network call. The exit co
 
 | Code | Name | Meaning |
 |---|---|---|
-| 0 | `ok` | Done. |
+| 0 | `ok` | Done. Also when a core in development measured the game and made none ([below](#a-game-measured-and-not-made)). |
 | 1 | `failed` | Anything unexpected (a file that cannot be written). |
 | 2 | `usage` | A wrong or missing option, or an empty path (a quoting mistake never scans the current folder). |
 | 3 | `missing_dependency` | A compiler, a build tool or a pinned source is missing: run `setup`, or install what is named. |
@@ -192,10 +220,20 @@ reads no ROM, save, cover or account file and makes no network call. The exit co
 `play` returns the game's own code (124 after `--timeout`). Before this page, `batch` and a failed `convert` returned 1 for every
 failure; scripts that test for 1 should test for non-zero.
 
+### A game measured and not made
+
+A core in development, offered in no installation, can build and measure a game without publishing one. That is neither a success nor a
+failure: `convert` and `batch` say its sentence and return 0, the game's `status` is `measured` with that sentence in `message` and no
+`executable`, and the batch record counts it in `measured`. No game, report, save or cover changed; the machine's folder is made if it was
+not there, with its `datas/Retro-Recomp.ini`, and `datas/Retro-Recomp-batch.json` is written, as for any batch. A script that needs the
+game reads `status`: `success` or `current`.
+
 ## JSON
 
 `--json` prints one object on stdout, with the keys below in every command; a new key means a new `schema` number (3 since 1.15.2: `games` says
-each game's core; 2 since 1.15.0: `sync` and `doctor` say how the shared base is kept).
+each game's core; 2 since 1.15.0: `sync` and `doctor` say how the shared base is kept). The record of `convert` and `batch`, and its rows,
+may gain keys and statuses without a new number: read them by name, ignore a key you do not know, and take a `status` you do not know as
+« no game made ».
 
 ```json
 {"schema": 3, "command": "games", "ok": true, "exit_code": 0, "status": "ok", "result": {}, "error": null}
@@ -228,7 +266,7 @@ results (one game: its result, as before).
 | Batch record | `<output>/datas/Retro-Recomp-batch.json` |
 | Game logs | `datas/logs/games/` |
 | Conversion logs | `datas/logs/conversions/` |
-| What the window's helper printed, and the failures nobody was told about (place, short trace) | `datas/logs/bridge.log` |
+| What the window's helper printed, the failures nobody was told about (place, short trace), and where the time of each game's start from the window went (`[game start]`) | `datas/logs/bridge.log` |
 | Doctor bundles | `datas/doctor/` |
 | A game's saves, settings and profile | `datas/` beside the game's own executable; profiles in `datas/profiles/<name>.ini` |
 | Covers kept per game | `datas/game-cards/<machine>/<identity>/` |

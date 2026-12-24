@@ -54,6 +54,15 @@ else()
             set_property(TARGET ${RR_VAMIGA_TARGET} PROPERTY INTERFACE_COMPILE_OPTIONS "")
         endif()
     endforeach()
+    # A compiler that warns on __DATE__ and __TIME__ by default (Retro-Anvil's clang on Linux) stopped on vAmiga's build stamp
+    # (utlib's chrono/Time.cpp) under its -Werror: there it stays a warning (GitHub issue 22). The stamp is vAmiga's own text.
+    if(NOT MSVC)
+        foreach(RR_VAMIGA_TARGET VACore rvlib utlib xdms)
+            if(TARGET ${RR_VAMIGA_TARGET})
+                target_compile_options(${RR_VAMIGA_TARGET} PRIVATE -Wno-error=date-time)
+            endif()
+        endforeach()
+    endif()
     export(TARGETS VACore rvlib utlib xdms FILE "${CMAKE_BINARY_DIR}/vacore-targets.cmake")
 endif()
 

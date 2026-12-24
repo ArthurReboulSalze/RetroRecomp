@@ -16,7 +16,7 @@ import subprocess
 import tarfile
 from pathlib import Path
 
-from . import c64_cpu_forms, c64_shapes
+from . import c64_cpu_forms, c64_drive_forms, c64_shapes
 from .paths import ASSETS, ROOT
 
 REPOSITORY = 'https://github.com/dirkwhoffmann/virtualc64.git'
@@ -27,11 +27,12 @@ STUBS = FOLDER / 'stubs'
 
 HIDDEN = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
 OURS = '// Retro-Recomp modification (under this file\'s own licence): '
+TAKEN_OUT = OURS + 'lines taken out here.\n'            # what stands where an edit only removes (an empty text below)
 
 # (file, pinned text, what replaces it)
 EDITS = [
     # A host drives the machine frame by frame, without the emulator thread; no second machine for run-ahead.
-    ('vcconfig.h', 'RUN_AHEAD_FRAMES   = 7;', 'RUN_AHEAD_FRAMES   = 0;'),
+    ('vcconfig.h', 'RUN_AHEAD_FRAMES   = 7;', 'RUN_AHEAD_FRAMES   = 0;   ' + OURS + 'was 7.'),
     ('Infrastructure/Emulator.h', '    friend class API;\n    friend class VirtualC64;\n',
      '    friend class API;\n    friend class VirtualC64;\n\npublic:\n\n'
      '    ' + OURS + 'a host without the emulator thread.\n'
@@ -65,7 +66,7 @@ EDITS = [
     # reSID: its constructor leaves members unset, so the sound (and a saved state) depended on what the memory held before; and its own
     # State leaves out what a game can read back (osc3, the pipelines), the filter and the sampler. Zeroed memory and the whole object.
     ('Components/SID/resid/sid.h', '#include "pot.h"\n\nnamespace reSID\n',
-     '#include "pot.h"\n#include <cstdlib>\n#include <cstring>\n#include <new>\n\nnamespace reSID\n'),
+     '#include "pot.h"\n' + OURS + 'for the whole object below.\n#include <cstdlib>\n#include <cstring>\n#include <new>\n\nnamespace reSID\n'),
     ('Components/SID/resid/sid.h', 'class SID\n{\npublic:\n  SID();\n  ~SID();\n',
      'class SID\n{\npublic:\n  SID();\n  ~SID();\n\n'
      '  // Retro-Recomp modification (GPL-2.0-or-later, like this file): the object starts from zeroed memory, and its whole content\n'
@@ -88,10 +89,10 @@ EDITS = [
      '    sample = kept_sample; fir = kept_fir;\n  }\n'),
     ('Components/SID/ReSID.h', '    reSID::SID::State st = { };\n',
      '    reSID::SID::State st = { };\n\n    ' + OURS + 'the whole reSID object.\n    alignas(16) u8 rrWhole[sizeof(reSID::SID)] = { };\n'),
-    ('Components/SID/ReSID.h', '        << st.envelope_pipeline\n', '        << st.envelope_pipeline\n        << rrWhole\n'),
-    ('Components/SID/ReSID.cpp', '    sid->write_state(st);\n', '    sid->write_state(st);\n    sid->rr_load(rrWhole);\n'),
+    ('Components/SID/ReSID.h', '        << st.envelope_pipeline\n', '        << st.envelope_pipeline\n        ' + OURS + 'the whole reSID object.\n        << rrWhole\n'),
+    ('Components/SID/ReSID.cpp', '    sid->write_state(st);\n', '    sid->write_state(st);\n    ' + OURS + 'the whole reSID object.\n    sid->rr_load(rrWhole);\n'),
     ('Components/SID/ReSID.cpp', '    st = sid->read_state();\n    serialize(worker);\n',
-     '    st = sid->read_state();\n    sid->rr_save(rrWhole);\n    serialize(worker);\n'),
+     '    st = sid->read_state();\n    ' + OURS + 'the whole reSID object.\n    sid->rr_save(rrWhole);\n    serialize(worker);\n'),
     # The samples the SID made since the end of the picture: in no snapshot of the core, so the session carries them itself.
     ('Components/SID/SID.h', '    // The audio stream\n    SampleStream stream;\n',
      'public:\n\n    ' + OURS + 'read by the session that saves the machine between two frames.\n'
@@ -141,28 +142,47 @@ EDITS = [
      '    u64 rrNativeInstructions = 0;\n'
      '    u64 rrFrameTarget = 0;     // the frame rrRunFrame runs to, for the fetch that waits for RDY (it ends the frame there, as the loop does)\n'
      '    bool rrNativeInstruction();\n'
+     '    // The disk drive\'s own 6502 on generated code (rr_native/RRDrive.inc) instead of Peddle. Off until the host turns it on; rrDispatch says whether it can run\n'
+     '    // (drive 8 alone, no parallel cable: the serial bus is all the two machines share).\n'
+     '    bool rrNativeDrive = false, rrDriveOn = false;\n'
+     '    // The drive\'s time is kept until somebody looks: rrDriveTime cycles of the C64 that it has not run yet. Everything the two sides share goes through the\n'
+     '    // serial bus, so the drive catches up before the C64 reads or changes its port of the bus (CIA 2, port A), before a bus event, a disk change, the end of\n'
+     '    // the frame and the end of rrRunFrame. A line the drive changed in the last of those cycles is due now, in the event being served, or at the next cycle.\n'
+     '    enum class RRDue { now, event, later };\n'
+     '    u64 rrDriveTime = 0;\n'
+     '    void rrDriveRun(RRDue due);\n'
+     '    void rrDriveSync(RRDue due = RRDue::now) { if (rrDriveTime) rrDriveRun(due); }\n'
      '    // The table of shapes (retrorecomp/c64_shapes.py): taught by a run (rrTeach) or loaded; the counters of what the generated code ran, by what the table says.\n'
      '    std::unique_ptr<rrshapes::Table> rrShapes;\n'
      '    bool rrTeach = false;\n'
-     '    // What stayed on Peddle while the generated code runs: interrupt entries, instructions taken with a flag or a break point pending, and the opcodes it does not write.\n'
+     '    // The interrupt entries of the generated code; then what stayed on Peddle while it runs: interrupt entries and instructions taken with a flag or a break\n'
+     '    // point pending, and the opcodes it does not write.\n'
+     '    u64 rrNativeEntries = 0;\n'
      '    u64 rrEntries = 0, rrFlagged = 0, rrPeddleOps[256] = { };\n'
      '    u64 rrNativeObserved = 0, rrNativeSwept = 0, rrNativeReused = 0, rrRomNative = 0, rrRomInterpreted = 0, rrFastGame = 0;\n'
      '    void rrShapesAttach();\n'
      '    bool rrShapesLoad(const u8 *data, size_t size);\n'
      '    std::vector<u8> rrShapesSave();\n\n'
      'private:\n'),
-    ('Components/C64.h', '#include "Memory.h"\n', '#include "Memory.h"\n#include "rr_native/RRShapes.h"\n'),
+    ('Components/C64.h', '#include "Memory.h"\n', '#include "Memory.h"\n' + OURS + 'the table of shapes.\n#include "rr_native/RRShapes.h"\n'),
     # The memory marks the pages of the table that are written (the generated code's writes and Peddle's alike come through these three).
     ('Components/Memory/Memory.h', '    // Indicates if watchpoints should be checked\n    bool checkWatchpoints = false;\n',
      '    // Indicates if watchpoints should be checked\n    bool checkWatchpoints = false;\n\n'
      '    ' + OURS + 'stage 1d, the table of shapes: where its marks are (set by the host), not part of any snapshot.\n'
      '    u8 *rrOpAt = nullptr;\n    u8 *rrDirty = nullptr;\n'),
     ('Components/Memory/Memory.cpp', 'Memory::poke(u16 addr, u8 value, MemType target)\n{\n    if (trace.enabled) trace.record(addr, true);\n',
-     'Memory::poke(u16 addr, u8 value, MemType target)\n{\n    if (rrOpAt && rrOpAt[addr]) rrDirty[addr >> 8] = 1;\n    if (trace.enabled) trace.record(addr, true);\n'),
+     'Memory::poke(u16 addr, u8 value, MemType target)\n{\n    ' + OURS + 'a write marks its page of the table of shapes.\n    if (rrOpAt && rrOpAt[addr]) rrDirty[addr >> 8] = 1;\n    if (trace.enabled) trace.record(addr, true);\n'),
     ('Components/Memory/Memory.cpp', 'Memory::pokeZP(u8 addr, u8 value)\n{\n    if (trace.enabled) trace.record(addr, true);\n',
-     'Memory::pokeZP(u8 addr, u8 value)\n{\n    if (rrOpAt && rrOpAt[addr]) rrDirty[0] = 1;\n    if (trace.enabled) trace.record(addr, true);\n'),
+     'Memory::pokeZP(u8 addr, u8 value)\n{\n    ' + OURS + 'a write marks its page of the table of shapes.\n    if (rrOpAt && rrOpAt[addr]) rrDirty[0] = 1;\n    if (trace.enabled) trace.record(addr, true);\n'),
     ('Components/Memory/Memory.cpp', 'Memory::pokeStack(u8 sp, u8 value)\n{\n    if (trace.enabled) trace.record(0x100 + sp, true);\n',
-     'Memory::pokeStack(u8 sp, u8 value)\n{\n    if (rrOpAt && rrOpAt[0x100 + sp]) rrDirty[1] = 1;\n    if (trace.enabled) trace.record(0x100 + sp, true);\n'),
+     'Memory::pokeStack(u8 sp, u8 value)\n{\n    ' + OURS + 'a write marks its page of the table of shapes.\n    if (rrOpAt && rrOpAt[0x100 + sp]) rrDirty[1] = 1;\n    if (trace.enabled) trace.record(0x100 + sp, true);\n'),
+    # Where the drive catches up when it runs on generated code (rrDriveSync does nothing otherwise).
+    ('Components/C64.cpp', '        if (isDue<SLOT_SER>(cycle)) {\n', '        if (isDue<SLOT_SER>(cycle)) {\n            ' + OURS + 'the drive runs up to this cycle.\n            rrDriveSync(RRDue::event);\n'),
+    ('Components/C64.cpp', '            if (isDue<SLOT_DC8>(cycle)) {\n', '            if (isDue<SLOT_DC8>(cycle)) {\n                ' + OURS + 'the drive runs up to this cycle.\n                rrDriveSync();\n'),
+    ('Components/C64.cpp', '    sidBridge.endFrame();\n    iec.execute();\n', '    sidBridge.endFrame();\n    ' + OURS + 'the drive runs up to this cycle.\n    rrDriveSync(RRDue::later);\n    iec.execute();\n'),
+    ('Components/CIA/CIA.cpp', 'CIA2::updatePA()\n{\n', 'CIA2::updatePA()\n{\n    ' + OURS + 'the drive runs up to this cycle before the port is read.\n    c64.rrDriveSync();\n'),
+    ('Components/CIA/CIA.cpp', 'CIA2::pokePRA(u8 value)\n{\n', 'CIA2::pokePRA(u8 value)\n{\n    ' + OURS + 'the drive runs up to this cycle on the lines as they were.\n    c64.rrDriveSync();\n'),
+    ('Components/CIA/CIA.cpp', 'CIA2::pokeDDRA(u8 value)\n{\n', 'CIA2::pokeDDRA(u8 value)\n{\n    ' + OURS + 'the drive runs up to this cycle on the lines as they were.\n    c64.rrDriveSync();\n'),
     ('Components/C64.cpp', '    drive8.vsyncHandler();\n    drive9.vsyncHandler();\n}\n',
      '    drive8.vsyncHandler();\n    drive9.vsyncHandler();\n\n'
      '    ' + OURS + 'the host\'s end-of-frame hook (stage 1b).\n'
@@ -173,13 +193,20 @@ EDITS = [
      'void\nC64::rrDispatch()\n{\n'
      '    rrDrive8 = drive8.isPoweredOn() && drive8.mem.hasRom();\n'
      '    rrDrive9 = drive9.isPoweredOn() && drive9.mem.hasRom();\n'
-     '    rrExpansion = expansionport.needsAccurateEmulation();\n}\n\n'
+     '    rrExpansion = expansionport.needsAccurateEmulation();\n'
+     '    rrDriveOn = rrNativeDrive && rrDrive8 && !drive9.connectedAndOn() && !drive8.hasParCable();\n}\n\n'
+     'void\nC64::rrDriveRun(RRDue due)\n{\n'
+     '    u64 cycles = rrDriveTime;\n'
+     '    rrDriveTime = 0;\n'
+     '    if (!drive8.rrRun(cycles, durationOfOneCycle)) return;\n'
+     '    if (due == RRDue::now) iec.update(); else if (due == RRDue::later) iec.setNeedsUpdate();\n}\n\n'
      'alwaysinline void\nC64::rrBefore()\n{\n'
      '    Cycle cycle = ++cpu.clock;\n'
      '    if (nextTrigger <= cycle) processEvents(cycle);\n'
      '    (vic.*vic.vicfunc[rasterCycle])();\n}\n\n'
      'alwaysinline void\nC64::rrDrives()\n{\n'
-     '    if (rrDrive8) { if (drive8.needsEmulation) drive8.execute(durationOfOneCycle); }\n'
+     '    if (rrDriveOn) { rrDriveTime += drive8.needsEmulation; }\n'
+     '    else if (rrDrive8) { if (drive8.needsEmulation) drive8.execute(durationOfOneCycle); }\n'
      '    if (rrDrive9) { if (drive9.needsEmulation) drive9.execute(durationOfOneCycle); }\n'
      '    if (rrExpansion) { expansionport.execute(); }\n}\n\n'
      'alwaysinline void\nC64::rrRest()\n{\n'
@@ -205,20 +232,60 @@ EDITS = [
      '        if (rrFetch && !cpu.inFetchPhase()) { rrInstructions++; if (rrEntry) rrEntries++; else if (rrNative) rrFlagged++; }\n'
      '        rrDrives();\n'
      '        rrRest();\n'
-     '    }\n}\n\n'
+     '    }\n'
+     '    rrDriveSync(RRDue::later);\n}\n\n'
      'void\nC64::processFlags()\n{\n'),
     # The instructions of the drive's 6502, counted the same way.
     ('Peripherals/Drive/Drive.h', '    std::unique_ptr<FloppyDisk> diskToInsert;\n',
      '    std::unique_ptr<FloppyDisk> diskToInsert;\n\n'
      '    ' + OURS + 'the instructions this drive\'s 6502 ran. The host\'s counter: in no snapshot.\n'
      '    u64 rrInstructions = 0;\n\n'
+     '    ' + OURS + 'this drive\'s 6502 on generated code (rr_native/RRDrive.inc). rrRun gives the drive so many cycles of the C64 (of `slice`\n'
+     '    // each) at once; it stops where a line of the serial bus that the drive changed is due (rrBusChanged), and says whether one is due at its very end.\n'
+     '    bool rrRun(u64 slices, u64 slice);\n'
+     '    void rrBusChanged();\n'
+     '    bool rrRunning = false;\n'
+     '    // The drive\'s own table of shapes (retrorecomp/c64_shapes.py), taught and loaded with the 6510\'s, and what the generated code ran by what it says.\n'
+     '    std::unique_ptr<rrshapes::Table> rrShapes;\n'
+     '    bool rrTeach = false;\n'
+     '    u64 rrRomNative = 0, rrRomUnlisted = 0, rrNativeObserved = 0, rrNativeSwept = 0, rrNativeReused = 0, rrRamUnlisted = 0, rrNativeEntries = 0;\n'
+     '    void rrShapesAttach();\n'
+     '    void rrShapesDrop();\n'
+     '    void rrRecord(u16 pc, u8 op);\n'
+     '    std::vector<u8> rrShapesSave();\n\n'
+     'private:\n\n'
+     '    i64 rrStart = 0, rrSlice = 0, rrLimit = 0, rrEdge = 0;         // of the run under way: nothing of it lives between two runs\n'
+     '    bool rrUpdate = false, rrAtEdge = false;\n\n'
+     'public:\n\n'
      '    ' + OURS + 'a state that carries the disk apart (as a delta against the image it started from): the snapshot, its size and its checksum leave the\n'
      '    // inserted disk out, and a load puts a blank one there for the host to fill. Set by the host around one save, one size or one load.\n'
      '    bool rrLean = false;\n'),
+    ('Peripherals/Drive/Drive.h', '#include "DriveMemory.h"\n', '#include "DriveMemory.h"\n' + OURS + 'the table of shapes.\n#include "rr_native/RRShapes.h"\n'),
+    # The drive's memory marks the pages of its table that are written, as the C64's does.
+    ('Peripherals/Drive/DriveMemory.h', '    void pokeZP(u8 addr, u8 value) { ram[addr] = value; }\n    void pokeStack(u8 sp, u8 value) { ram[0x100 + sp] = value; }\n',
+     '    ' + OURS + 'a write marks its page of the table of shapes.\n'
+     '    void pokeZP(u8 addr, u8 value) { rrMark(addr); ram[addr] = value; }\n    void pokeStack(u8 sp, u8 value) { rrMark(u16(0x100 + sp)); ram[0x100 + sp] = value; }\n\n'
+     '    ' + OURS + 'the table of shapes: where its marks are, not part of any snapshot.\n'
+     '    u8 *rrOpAt = nullptr;\n    u8 *rrDirty = nullptr;\n'
+     '    void rrMark(u16 addr) { if (rrOpAt && rrOpAt[addr]) rrDirty[addr >> 8] = 1; }\n'),
+    ('Peripherals/Drive/DriveMemory.cpp', '            ram[addr & 0x07FF] = value;\n', '            ' + OURS + 'a write marks its page of the table of shapes.\n            rrMark(addr & 0x07FF);\n            ram[addr & 0x07FF] = value;\n'),
     ('Peripherals/Drive/Drive.cpp', '            cpu.execute<CPURevision::MOS_6502>();\n',
+     '            ' + OURS + 'the instructions, counted, and what teaches the table of shapes.\n'
      '            bool rrFetch = cpu.inFetchPhase();\n'
+     '            if (rrTeach && rrFetch && !cpu.doIrq && !cpu.doNmi) rrRecord(cpu.reg.pc, mem.spypeek(cpu.reg.pc));\n'
      '            cpu.execute<CPURevision::MOS_6502>();\n'
      '            if (rrFetch && !cpu.inFetchPhase()) rrInstructions++;\n'),
+    ('Peripherals/Drive/Drive.cpp', '    // Terminate the disk change procedure\n    terminate();\n}\n\n}\n',
+     '    // Terminate the disk change procedure\n    terminate();\n}\n\n' + OURS + 'the drive\'s 6502 on generated code.\n#include "rr_native/RRDrive.inc"\n\n}\n'),
+    ('Components/CPU/CPU.h', '    friend class C64;\n\n    Descriptions',
+     '    friend class C64;\n\n    ' + OURS + 'the drive runs its 6502 on generated code.\n    friend class Drive;\n\n    Descriptions'),
+    # The JAMs run, by either way of running a processor: the exception that follows one says nothing of how many there were.
+    ('Components/CPU/CPU.h', '    virtual void cpuDidJam() override;\n',
+     '    virtual void cpuDidJam() override;\n\n    ' + OURS + 'the JAM opcodes this processor ran. The host\'s counter: in no snapshot.\n    u64 rrJams = 0;\n'),
+    ('Components/CPU/CPU.cpp', 'CPU::cpuDidJam()\n{\n', 'CPU::cpuDidJam()\n{\n    ' + OURS + 'counted.\n    rrJams++;\n'),
+    ('Ports/SerialPort.cpp', 'SerialPort::setNeedsUpdate()\n{\n',
+     'SerialPort::setNeedsUpdate()\n{\n    ' + OURS + 'while the generated 6502 of the drive runs, it does this update itself, at the cycle it is due.\n'
+     '    if (drive8.rrRunning) { drive8.rrBusChanged(); return; }\n'),
     # A snapshot taken while a disk change is under way: the checksum covers the disk waiting to go in, but the snapshot did not carry it, so
     # the load was refused (SNAP_CORRUPTED). It carries it now.
     ('Peripherals/Drive/DriveBase.cpp', '    if (hasDisk()) disk->serialize(worker);\n\n    // Add the ROM size\n',
@@ -226,9 +293,9 @@ EDITS = [
      '    ' + OURS + 'the disk waiting to go in.\n'
      '    worker.count += sizeof(bool);\n    if (diskToInsert) diskToInsert->serialize(worker);\n\n    // Add the ROM size\n'),
     ('Peripherals/Drive/DriveBase.cpp', '    if (hasDisk()) disk->serialize(worker);\n    if (diskToInsert) diskToInsert->serialize(worker);\n',
-     '    if (hasDisk() && !rrLean) disk->serialize(worker);\n    if (diskToInsert) diskToInsert->serialize(worker);\n'),
+     '    ' + OURS + 'not the disk of a state that carries it apart.\n    if (hasDisk() && !rrLean) disk->serialize(worker);\n    if (diskToInsert) diskToInsert->serialize(worker);\n'),
     ('Peripherals/Drive/DriveBase.cpp', '        disk = std::make_unique<FloppyDisk>(worker);\n',
-     '        disk = rrLean ? std::make_unique<FloppyDisk>() : std::make_unique<FloppyDisk>(worker);\n'),
+     '        ' + OURS + 'a blank disk when the state carries it apart.\n        disk = rrLean ? std::make_unique<FloppyDisk>() : std::make_unique<FloppyDisk>(worker);\n'),
     ('Peripherals/Drive/DriveBase.cpp', '        disk = nullptr;\n    }\n\n    // Load the ROM if it is contained in the snapshot\n',
      '        disk = nullptr;\n    }\n\n'
      '    ' + OURS + 'the disk waiting to go in.\n'
@@ -293,9 +360,9 @@ def adapt(files: dict[str, bytes]) -> dict[str, bytes]:
         text = texts[name]
         if text.count(first) != 1 or text.count(stop) != 1 or text.index(first) > text.index(stop):
             raise StageError(f'{name}: the stretch to cut is not found once: {first[:60]!r}')
-        texts[name] = text[:text.index(first)] + new + text[text.index(stop):]
+        texts[name] = text[:text.index(first)] + (new or TAKEN_OUT) + text[text.index(stop):]
     for name, old, new in EDITS:
-        texts[name] = replace_once(texts[name], old, new, name)
+        texts[name] = replace_once(texts[name], old, new or TAKEN_OUT, name)
     pinned = ORIGINAL_LOOP[0]
     if original_loop(texts[pinned]) != original_loop(files[pinned].decode('utf-8')):
         raise StageError('the original loop was changed by an edit')
@@ -337,6 +404,7 @@ def stage(clone: Path, out: Path) -> str:
     files = adapt(read_clone(clone))
     files.update({f'rr_stubs/{path.name}': path.read_bytes() for path in sorted(STUBS.iterdir())})
     files['rr_native/RRNative.inc'] = c64_cpu_forms.source().encode('utf-8')
+    files['rr_native/RRDrive.inc'] = c64_drive_forms.source().encode('utf-8')
     files['rr_native/RRShapes.h'] = c64_shapes.header_text().encode('utf-8')
     out.mkdir(parents=True, exist_ok=True)
     for path in [p for p in out.rglob('*') if p.is_file() and p.relative_to(out).as_posix() not in files]:
@@ -361,8 +429,8 @@ def adaptation_digest() -> str:
         value.update(b'\0' + name.encode())
     for rows in (EDITS, CUTS):
         for row in rows:
-            value.update(b'\0\0' + b'\0'.join(part.encode() for part in row))
-    value.update(b'\0\0rr_native\0' + c64_cpu_forms.source().encode('utf-8') + b'\0' + c64_shapes.header_text().encode('utf-8'))
+            value.update(b'\0\0' + b'\0'.join((part or TAKEN_OUT).encode() for part in row))
+    value.update(b'\0\0rr_native\0' + c64_cpu_forms.source().encode('utf-8') + b'\0' + c64_drive_forms.source().encode('utf-8') + b'\0' + c64_shapes.header_text().encode('utf-8'))
     for path in sorted(STUBS.iterdir()):
         value.update(b'\0\0' + path.name.encode() + b'\0' + path.read_bytes().replace(b'\r\n', b'\n'))
     for name in ('CMakeLists.txt', 'folders.cmake'):

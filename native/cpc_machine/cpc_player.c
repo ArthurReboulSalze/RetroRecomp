@@ -97,7 +97,7 @@ static void disk_at_exit(void) { if (cpc_effects_allowed && !rrhk_session_active
  * DSK image (else the embedded disk), in every state from then on. */
 static void disk_copy_start(void)
 {
-    copies.disk[0] = (RrDiskImage){ disk_data[0], disk_sizes[0], 0 };
+    copies.disk[0] = (RrDiskImage){ disk_data[0], disk_sizes[0], 0, 0 };
     copies.count = 1;
     if (rr_disk_copies_load(&copies)) {          /* a copy the game wrote before: in drive A, and in every state from now on */
         disk_ever = 1;
@@ -361,6 +361,7 @@ static void cpc_main_service(void)
         return;
     machine.frame_ready = 0;
     /* What the game wrote goes to its copy once the disk has been quiet for about three seconds; never in a match. */
+    rrc_save_held_notice(copies.refused, true);
     rr_disk_copies_frame(&copies, disk_take_written(), cpc_effects_allowed && !rrhk_session_active());
     switch (cpc_host_frame(&machine)) {
     case 0: break;

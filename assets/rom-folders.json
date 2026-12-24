@@ -22,7 +22,8 @@
     "xboard": "assets/xboard-catalogue.json",
     "yboard": "assets/yboard-catalogue.json",
     "konami": "assets/konami-catalogue.json",
-    "gx400": "assets/gx400-catalogue.json"
+    "gx400": "assets/gx400-catalogue.json",
+    "mitchell": "assets/mitchell-catalogue.json"
   },
   "shared_extensions": {
     "ng": [".zip"],
@@ -73,6 +74,7 @@
     "xboard": {"batocera": ["mame", "fbneo", "fba"], "retropie": ["arcade", "mame-libretro", "fba", "mame", "mame-mame4all", "mame-advmame", "fbneo"], "retrobat": ["mame", "fbneo", "arcade"]},
     "yboard": {"batocera": ["mame", "fbneo", "fba"], "retropie": ["arcade", "mame-libretro", "fba", "mame", "mame-mame4all", "mame-advmame", "fbneo"], "retrobat": ["mame", "fbneo", "arcade"]},
     "konami": {"batocera": ["mame", "fbneo", "fba"], "retropie": ["arcade", "mame-libretro", "fba", "mame", "mame-mame4all", "mame-advmame", "fbneo"], "retrobat": ["mame", "fbneo", "arcade"]},
-    "gx400": {"batocera": ["mame", "fbneo", "fba"], "retropie": ["arcade", "mame-libretro", "fba", "mame", "mame-mame4all", "mame-advmame", "fbneo"], "retrobat": ["mame", "fbneo", "arcade"]}
+    "gx400": {"batocera": ["mame", "fbneo", "fba"], "retropie": ["arcade", "mame-libretro", "fba", "mame", "mame-mame4all", "mame-advmame", "fbneo"], "retrobat": ["mame", "fbneo", "arcade"]},
+    "mitchell": {"batocera": ["mame", "fbneo", "fba"], "retropie": ["arcade", "mame-libretro", "fba", "mame", "mame-mame4all", "mame-advmame", "fbneo"], "retrobat": ["mame", "fbneo", "arcade"]}
   }
 }

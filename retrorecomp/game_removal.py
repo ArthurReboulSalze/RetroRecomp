@@ -1,7 +1,7 @@
 """Delete a converted game from the player's disk: Compiled Games' « Delete game… » (the owner's request of 27 November 2026)
 and the front-end's (his, 14 December 2026: the same plan and the same removal after a question, the saves always kept).
 
-What goes: the game's executable, its conversion report folder (`datas/reports/<game>/`) and its custom settings
+What goes: the game's executable, its conversion report folder (`datas/reports/<game>/`), its Linux launcher and its custom settings
 (`datas/profiles/<game>.ini`, game_profiles; the owner, 29 November 2026: « quand on supprime le jeu, on supprime aussi ses
 réglages »), and, only when the player ticks it, its saves and quick states (`datas/games/<…>-<ROM identity>`). What never goes: the source ROM, the library's
 observations and the shared paths (knowledge, not the game), another game's files.
@@ -41,7 +41,8 @@ class Plan:
     trash: bool = True                             # False: no Recycle Bin or trash for these files, the deletion is final
 
 
-def _inside(path: Path, roots) -> bool:
+def inside(path: Path, roots) -> bool:
+    """Whether `path` really is under one of `roots` (resolved): a link that leads elsewhere is not. player_copies asks it too."""
     try:
         path = path.resolve()
     except OSError:
@@ -49,7 +50,8 @@ def _inside(path: Path, roots) -> bool:
     return any(path == root or path.is_relative_to(root) for root in roots)
 
 
-def _identity_of(executable: Path) -> str | None:
+def identity_of(executable: Path) -> str | None:
+    """The ROM an executable says it was made from, by its own bytes. player_copies asks it too."""
     from .batch import _embedded_export_identity
     from .compiled_games import trailer_identity, trailer_record
     try:
@@ -162,7 +164,7 @@ def plan(game, roots, leaving=()) -> Plan:
     identities of the other games deleted in the same selection (`_shared_saves`)."""
     roots = [Path(root).resolve() for root in roots if root]
     executable = Path(game.executable)
-    if not _inside(executable.parent, roots):
+    if not inside(executable.parent, roots):
         raise Refused('outside the output folders')
     from .batch import newer_export
     if newer_export(executable.parent, game.identity, [executable]):
@@ -171,7 +173,7 @@ def plan(game, roots, leaving=()) -> Plan:
     if executable.exists():
         if executable.is_dir():
             raise Refused('the executable does not carry this game')
-        found = _identity_of(executable)
+        found = identity_of(executable)
         if found != game.identity and (found is not None or not _receipt_proves(game, executable)):
             raise Refused('the executable does not carry this game')
         result.files.append(executable)
@@ -184,18 +186,20 @@ def plan(game, roots, leaving=()) -> Plan:
                 raise Refused('the report cannot be read')
             folder = report.parent
             if (data.get('rom', {}).get('sha256') != game.identity or data.get('executable') != executable.name
-                    or folder.parent != executable.parent / 'datas' / 'reports' or not _inside(folder, roots)):
+                    or folder.parent != executable.parent / 'datas' / 'reports' or not inside(folder, roots)):
                 raise Refused('the report is not this game\'s')
             result.files.append(folder)
     if not result.files:
         raise Refused('nothing of this game is left')
     from .game_profiles import profile_path
     profile = profile_path(executable)             # its custom settings go with it (never alone: the game must be shown first)
-    if profile.is_file() and _inside(profile, roots):
+    if profile.is_file() and inside(profile, roots):
         result.files.append(profile)
-    result.saves = [entry for entry in save_entries(game, leaving) if _inside(entry, roots)]
-    result.kept = [entry for entry in kept_saves(game, leaving) if _inside(entry, roots)]
-    result.trash = all(trash_available(path) for path in result.files + result.saves)
+    from .linux_desktop import launcher_files
+    result.files += launcher_files(executable, game.identity)
+    result.saves = [entry for entry in save_entries(game, leaving) if inside(entry, roots)]
+    result.kept = [entry for entry in kept_saves(game, leaving) if inside(entry, roots)]
+    result.trash = trash_available(*result.files, *result.saves)
     return result
 
 
@@ -214,19 +218,23 @@ def _xdg_trash() -> Path | None:
     return Path(data) / 'Trash'
 
 
-def trash_available(path) -> bool:
-    """Can `path` go to a Recycle Bin or trash (else its deletion is final)?"""
-    path = Path(path)
+def trash_available(*paths) -> bool:
+    """Can all of `paths` go to a Recycle Bin or trash (else their deletion is final)?"""
     if sys.platform == 'win32':
         try:
-            return _windows_fixed_drive(path)
+            return all(_windows_fixed_drive(path) for path in paths)
         except OSError:
             return False
     if shutil.which('gio'):
-        return True
+        try:                # asked of the system: some drives (a tmpfs, a mount of the system) have no trash
+            answer = subprocess.run(['gio', 'info', '-a', 'access::can-trash', '--', *map(str, paths)],
+                                    capture_output=True, text=True, errors='replace', timeout=60)
+        except (OSError, subprocess.SubprocessError):
+            return False
+        return answer.returncode == 0 and answer.stdout.count('access::can-trash: TRUE') == len(paths)
     trash = _xdg_trash()
     try:
-        return trash is not None and os.stat(path).st_dev == os.stat(Path.home()).st_dev
+        return trash is not None and all(os.stat(path).st_dev == os.stat(Path.home()).st_dev for path in paths)
     except OSError:
         return False
 

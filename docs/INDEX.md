@@ -3,7 +3,7 @@
 Retro-Recomp turns the game files you own (cartridge dumps, arcade romsets, disk images) into standalone Windows or
 Linux programs. It translates as much of each game as possible into native code, checks that code against a reference
 processor, and keeps a counted interpreter as a fallback for the rest: what still runs interpreted is always reported,
-never hidden. 33 machines are statically recompiled, five more are supported on an emulator core:
+never hidden. 34 machines are statically recompiled, five more are supported on an emulator core:
 the [table of the machines](../README.md#machines) names them all. Adventure (ScummVM) is a category of its own, supported, emulated and 0 % native.
 
 ## Find it fast
@@ -68,6 +68,7 @@ fidelity, hardware fidelity, gameplay validation and physical latency are five s
 | [Capcom CPS-2](CPS2.md) | main | sound | none | none | none |
 | [Konami 68000](KONAMI.md) | main | sound | none | none | none |
 | [Konami GX400](KONAMI_GX400.md) | main | sound | none | none | none |
+| [Mitchell](MITCHELL.md) | none | main | none | none | none |
 | [Sega System 16 and System 18](SEGA_SYSTEM16.md) | main | sound | none | none | none |
 | [Sega System 24](SEGA_SYSTEM24.md) | main, sub | none | none | none | none |
 | [Sega System 32](SYSTEM32.md) | none (its main processor is a NEC V60) | sound | none | none | none |
@@ -98,6 +99,7 @@ sound processor in the project: its YM2151 and ADPCM are part of the reference m
 - [LANGUAGES.md](LANGUAGES.md) — interface and generated-game languages.
 - [BOXART.md](BOXART.md) — box art and game icons.
 - [COMPILED_GAMES.md](COMPILED_GAMES.md) — the compiled-games list and controller browsing.
+- [BUNDLES.md](BUNDLES.md) — bundles (« Coffret »): several converted games of one small machine in one executable.
 - [LINUX.md](LINUX.md) — Linux package, launchers, build tools and cover accounts.
 - [AUDIO.md](AUDIO.md) — audio output per machine.
 - [VIDEO.md](VIDEO.md) — video presentation and timing: filters, scanlines, display modes.
@@ -173,6 +175,7 @@ qualification, known limits), often a `_LOG` companion with the dated evidence, 
 - **Mega-CD / Sega CD** — [MEGACD.md](MEGACD.md) (supported: discs of every zone with your own BIOS; scope, route, licences, the engine gate, the five measures, what « supported » means here).
 - **Konami 68000 arcade boards** — [KONAMI.md](KONAMI.md) (supported: the Teenage Mutant Ninja Turtles family, X-Men and Run and Gun; scope, route, comparison with MAME, what « supported » means here).
 - **Konami GX400 arcade boards** — [KONAMI_GX400.md](KONAMI_GX400.md) (supported: nineteen sets; scope, comparison with MAME, the five measures, what « supported » means here).
+- **Mitchell's Kabuki board** — [MITCHELL.md](MITCHELL.md) (supported from 1.15.7: Pang and its family; scope, comparison with MAME, the five measures, what « supported » means here).
 - **Philips CD-i** — [CDI.md](CDI.md) (supported: CHD or CUE discs with your own player ROM; the pointer on mouse or pad, saves, code translated to C, what is refused and why, the known limits).
 - **Sega System 32** — [SYSTEM32.md](SYSTEM32.md) (supported from 1.15.0: scope, known limits, what is left out and why, the five measures).
 - **Sega 32X** — [SEGA_32X.md](SEGA_32X.md) (supported from 1.15.0: scope, known limits, the SH-2 chain, the adapter, multiplayer, the five measures).
@@ -185,7 +188,7 @@ qualification, known limits), often a `_LOG` companion with the dated evidence, 
 ## Running the project
 
 - [QUALIFICATION.md](QUALIFICATION.md) — per-machine qualification record: the G1-G16 gates, the status matrix and the owner-acceptance log.
-- [UPGRADES.md](UPGRADES.md) — upgrading exports without rediscovery; host versus game inputs; the current and the previous release.
+- [UPGRADES.md](UPGRADES.md) — upgrading exports without rediscovery; host versus game inputs; the current and the previous release. The changes of the release being prepared wait in [upgrades/](upgrades/README.md).
 - [UPGRADES_HISTORY.md](UPGRADES_HISTORY.md) and [UPGRADES_HISTORY_OLDER.md](UPGRADES_HISTORY_OLDER.md) — the same detail for releases 1.8.0, 1.6.9, 1.6.7 and 1.6.6, and for 1.6.5 and before.
 - [UPSTREAMS.md](UPSTREAMS.md) — every pinned upstream repository (revision, where it is pinned, licence, what we compile, last review), how to check them with `tools/check_upstreams.py`, the rules for moving a pin or carrying a fix, and the deferred list.
 - [NEW_MACHINE.md](NEW_MACHINE.md) — the playbook for adding a machine, from the study to the release (experimental profile, qualification, multiplayer, optimisation, sharing, release kit, who decides what, a progress board), then the registration steps, reuse by CPU and the Atari ST dry run behind them.

@@ -53,6 +53,48 @@ fn row(key: &str, title: &str, system: &str, status: &str, result: &str) -> Row 
     row
 }
 
+/// « queue-path »: a queue as a player's folders give it, for the File column: drives, a network folder, Linux, archives, a set of discs.
+fn path_queue(ui: &mut Ui, machines: &Json) {
+    for entry in machines.arr() {
+        let text = |key: &str| entry.get(key).str().to_string();
+        ui.systems.insert(text("id"), System { id: text("id"), label: text("label"), name: text("name"), ..Default::default() });
+    }
+    let discs: &[&str] = &[r"E:\ISO\PlayStation\Final Fantasy VII (Europe)\Final Fantasy VII (Europe) (Disc 1).cue",
+                           r"E:\ISO\PlayStation\Final Fantasy VII (Europe)\Final Fantasy VII (Europe) (Disc 2).cue",
+                           r"E:\ISO\PlayStation\Final Fantasy VII (Europe)\Final Fantasy VII (Europe) (Disc 3).cue"];
+    let rows: [(&str, &str, u64, &str, &str, &[&str]); 18] = [
+        ("Chrono Trigger", "snes", 4096, "created", r"D:\ROMs\Nintendo\SNES\USA\Chrono Trigger (U).sfc", &[]),
+        ("F-Zero", "snes", 512, "created", r"D:\ROMs\Nintendo\SNES\Europe\F-Zero (E).sfc", &[]),
+        ("The Legend of Zelda: A Link to the Past", "snes", 1024, "created", r"D:\ROMs\Nintendo\SNES\Europe\Legend of Zelda, The - A Link to the Past (Europe).sfc", &[]),
+        ("Super Metroid", "snes", 3072, "converting", r"D:\ROMs\Nintendo\SNES\Europe\Super Metroid (Europe) (En,Fr,De).zip", &[]),
+        ("Sonic the Hedgehog 2", "md", 1024, "waiting", r"\\nas\roms\Mega Drive\Sonic 2.md", &[]),
+        ("Streets of Rage 2", "md", 2048, "waiting", r"\\nas\roms\Mega Drive\Streets of Rage 2 (Europe).zip", &[]),
+        ("Alex Kidd in Miracle World", "sms", 128, "waiting", r"\\nas\roms\Master System\Alex Kidd in Miracle World (USA, Europe).sms", &[]),
+        ("Final Fantasy VII", "psx", 1_466_000, "waiting", r"C:\Retro-Recomp\datas\psx-disks\0123456789abcdef\Final Fantasy VII (Europe).m3u", discs),
+        ("Another World", "amiga", 880, "waiting", "/home/player/roms/amiga/whdload/Another World.hdf", &[]),
+        ("Turrican II", "amiga", 1760, "waiting", "/home/player/roms/amiga/whdload/TurricanII_v1.4_0042.lha", &[]),
+        ("Mega Man 2", "nes", 256, "waiting", r"D:\ROMs\Nintendo\NES\Mega Man 2 (U).nes", &[]),
+        ("Super Mario Bros. 3", "nes", 384, "waiting", r"D:\ROMs\Nintendo\NES\Super Mario Bros. 3 (Europe) (Rev A).nes", &[]),
+        ("Tetris", "gb", 32, "waiting", r"D:\ROMs\Nintendo\Game Boy\Tetris (W).gb", &[]),
+        ("Metroid Fusion", "gba", 8192, "waiting", r"D:\ROMs\Nintendo\Game Boy Advance\Metroid Fusion (Europe).gba", &[]),
+        ("Street Fighter II: The World Warrior", "cps1", 6144, "waiting", r"F:\MAME\roms\sf2.zip", &[]),
+        ("Metal Slug", "ng", 24576, "waiting", r"F:\MAME\roms\mslug.zip", &[]),
+        ("Castlevania: Rondo of Blood", "pce", 512_000, "waiting", r"E:\ISO\PC Engine CD\Akumajou Dracula X - Chi no Rondo (Japan).cue", &[]),
+        ("R-Type", "sms", 512, "error", r"D:\ROMs\Sega\Master System\R-Type (World).sms", &[]),
+    ];
+    ui.queue.rows = rows.iter().enumerate().map(|(at, &(title, system, size, status, path, files))| {
+        let mut row = row(&format!("p{at}"), title, system, status, match status {
+            "created" => r#"{"status":"success","executable":"/x"}"#,
+            "error" => r#"{"status":"error","message":"the picture never changed"}"#,
+            _ => "",
+        });
+        (row.path, row.files, row.size) = (path.into(), files.iter().map(|file| file.to_string()).collect(), size * 1024);
+        row
+    }).collect();
+    ui.queue.selected = std::iter::once("p1".to_string()).collect();
+    (ui.converting, ui.counts) = (true, (3, 1, 18));
+}
+
 /// The band as it moves: RETRO_RECOMP_MOTION=<folder> writes its frames, 10 ms apart, the tiles lit one after the other and
 /// then the marks at their foot, as « 0000.ppm »... RETRO_RECOMP_PREVIEW_THEME and _SCALE as for the previews.
 #[test]
@@ -101,6 +143,73 @@ fn motion() {
     }
 }
 
+/// The band's tiles in their states (Arthur, 21 December 2026): RETRO_RECOMP_BAND_STATES=<folder> writes the band's group at
+/// rest, with the pointer on Play, just after a click on it (the pointer still there) and once the pointer has left, as
+/// « <state>.ppm »; then its moves, 20 ms apart (« move-0000.ppm »...): the pointer comes onto Play, clicks, stays, leaves.
+/// RETRO_RECOMP_PREVIEW_THEME and _SCALE as for the previews.
+#[test]
+#[ignore]
+fn band_states() {
+    let Some(folder) = std::env::var_os("RETRO_RECOMP_BAND_STATES") else { return };
+    let folder = PathBuf::from(folder);
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
+    let scale = std::env::var("RETRO_RECOMP_PREVIEW_SCALE").ok().and_then(|scale| scale.parse::<f32>().ok()).unwrap_or(1.0);
+    let (mut text, mut icons, s) = (Text::load(&root.join("assets"), false).unwrap(), Icons::default(), Scale(scale));
+    let (width, height) = ((1120.0 * scale) as i32, (83.0 * scale) as i32);
+    let play = Some(Target::Button(Btn::Library));
+    let fresh = || {
+        let mut ui = Ui::new();
+        ui.strings = strings(&root, "en");
+        ui.ready = true;
+        ui.visible = false;
+        if let Ok(theme) = std::env::var("RETRO_RECOMP_PREVIEW_THEME") {
+            ui.pal = crate::theme::Palette::named(&theme);
+        }
+        ui
+    };
+    let mut shoot = |ui: &mut Ui, at: Instant, file: String| {
+        let lit = crate::band::lit(ui);
+        ui.band_motion.frozen = Some(at);
+        ui.band_motion.follow(lit, at);
+        ui.band_motion.aim(crate::band::shown(ui), crate::band::mark(ui, Btn::Multiplayer) == crate::band::Mark::Strokes, at);
+        let layout = view::layout(ui, &mut text, s, (width, (940.0 * scale) as i32));
+        let mut pixels = vec![0u32; (width * height) as usize];
+        let (mut canvas, pal) = (Canvas::new(&mut pixels, width, height), ui.pal);
+        canvas.corners = ui.corners;
+        view::paint(ui, &layout, &mut Paint { c: &mut canvas, text: &mut text, icons: &mut icons, pal, s });
+        // the band's group, a little room on each side
+        let band = &layout.band;
+        let left = (band.tiles[0].1.x - s.px(8.0)).max(0) as usize;
+        let right = ((band.visible.right() + s.px(8.0)).min(width)) as usize;
+        let mut out = std::io::BufWriter::new(std::fs::File::create(folder.join(file)).unwrap());
+        write!(out, "P6\n{} {height}\n255\n", right - left).unwrap();
+        for row in pixels.chunks_exact(width as usize) {
+            out.write_all(&row[left..right].iter().flat_map(|pixel| [(pixel >> 16) as u8, (pixel >> 8) as u8, *pixel as u8]).collect::<Vec<u8>>()).unwrap();
+        }
+    };
+    // the states, each from a window just opened, its moves over
+    let start = Instant::now();
+    let settled = start + Duration::from_secs(2);
+    for (state, hover, clicked) in [("rest", None, false), ("hover", play, false), ("selected", play, true), ("left", None, true)] {
+        let mut ui = fresh();
+        ui.band_motion.follow(crate::band::lit(&ui), start);
+        ui.band_motion.aim(crate::band::shown(&ui), false, start);
+        ui.hover = hover;
+        ui.games.open = clicked;
+        ui.band_motion.follow(crate::band::lit(&ui), start);
+        ui.band_motion.aim(crate::band::shown(&ui), false, start);
+        shoot(&mut ui, settled, format!("{state}.ppm"));
+    }
+    // the moves: the pointer comes at 100 ms, clicks at 900, leaves at 1500
+    let mut ui = fresh();
+    for frame in 0..100u64 {
+        let ms = frame * 20;
+        ui.hover = if (100..1500).contains(&ms) { play } else { None };
+        ui.games.open = ms >= 900;
+        shoot(&mut ui, start + Duration::from_millis(ms), format!("move-{frame:04}.ppm"));
+    }
+}
+
 #[test]
 #[ignore]
 fn preview() {
@@ -121,7 +230,7 @@ fn preview() {
     for (id, label, name) in [("sms", "Master System", "Sega Master System"), ("nes", "NES", "Nintendo Entertainment System")] {
         ui.system_order.push(id.into());
         ui.systems.insert(id.into(), System { id: id.into(), label: label.into(), name: name.into(),
-                                              video_modes: vec!["pal".into(), "ntsc".into()], fallback_display: "cycles".into(), session: true, memory: Some(crate::memory::Layout { folder: "/library".into(), glob: "*/compilation.json".into(), grandfolder: false, companion: None }),
+                                              video_modes: vec!["pal".into(), "ntsc".into()], fallback_display: "cycles".into(), bundles: false, session: true, memory: Some(crate::memory::Layout { folder: "/library".into(), glob: "*/compilation.json".into(), grandfolder: false, companion: None }),
                                               handheld: (false, false), family: "home".into(), maker: if id == "sms" { "Sega" } else { "Nintendo" }.into(), tip: String::new() });
     }
     ui.queue.rows = vec![
@@ -169,7 +278,8 @@ fn preview() {
     let mut shots: Vec<(&str, i32, i32, f32, bool)> =
         vec![("design", 1120, 940, 1.0, false), ("least", 1060, 530, 1.0, false), ("hidpi", 2240, 1880, 2.0, false),
              ("empty", 1120, 940, 1.0, true), ("menu", 1120, 940, 1.0, false), ("picker", 1120, 940, 1.0, false), ("options", 1120, 940, 1.0, false),
-             ("options-least", 1060, 530, 1.0, false), ("options-disk", 1120, 940, 1.0, false), ("options-neogeo", 1120, 940, 1.0, false), ("options-sms", 1120, 940, 1.0, false), ("options-gg", 1120, 940, 1.0, false), ("options-megacd", 1120, 940, 1.0, false),
+             ("options-least", 1060, 530, 1.0, false), ("options-disk", 1120, 940, 1.0, false), 
+             ("options-firmware", 1120, 940, 1.0, false), ("options-msx2plus", 1120, 940, 1.0, false), ("options-conversion", 1120, 940, 1.0, false), ("options-appearance", 1120, 940, 1.0, false), ("options-boxart", 1120, 940, 1.0, false), ("options-account", 1120, 940, 1.0, false), ("options-signed", 1120, 940, 1.0, false), ("options-least-machines", 1060, 530, 1.0, false), ("options-focus", 1120, 940, 1.0, false), ("options-large", 1920, 1080, 1.0, false), ("options-large-machines", 1920, 1080, 1.0, false), ("options-hidpi", 2240, 1880, 2.0, false), ("options-neogeo", 1120, 940, 1.0, false), ("options-sms", 1120, 940, 1.0, false), ("options-gg", 1120, 940, 1.0, false), ("options-megacd", 1120, 940, 1.0, false),
              ("options-themes", 1120, 940, 1.0, false), ("machines-menu", 1120, 940, 1.0, false), ("options-machines", 1120, 940, 1.0, false), ("options-machines-ng", 1120, 940, 1.0, false), ("options-themes-list", 1120, 940, 1.0, false), ("options-themes-card", 1120, 940, 1.0, false),
              ("games", 1120, 940, 1.0, false),
              ("games-least", 1060, 530, 1.0, false), ("games-hidpi", 2240, 1880, 2.0, false), ("games-covers", 1120, 940, 1.0, false),
@@ -183,7 +293,8 @@ fn preview() {
              ("board", 1120, 940, 1.0, false), ("board-least", 1060, 530, 1.0, false), ("board-hidpi", 2240, 1880, 2.0, false),
              ("memory", 1120, 940, 1.0, false), ("welcome", 1120, 940, 1.0, true), ("welcome-least", 1060, 530, 1.0, true),
              ("welcome-typing", 1120, 940, 1.0, true), ("wall", 1120, 940, 1.0, false), ("wall-scanning", 1120, 940, 1.0, false), ("wall-least", 1060, 530, 1.0, false),
-             ("wall-tv", 1920, 1080, 1.0, false), ("wall-resizing", 1060, 530, 1.0, false), ("wall-menu", 1120, 940, 1.0, false), ("wall-menu-list", 1120, 940, 1.0, false), ("wall-search", 1120, 940, 1.0, false),
+             ("wall-tv", 1920, 1080, 1.0, false), ("wall-resizing", 1060, 530, 1.0, false), ("wall-menu", 1120, 940, 1.0, false), ("wall-menu-list", 1120, 940, 1.0, false), ("wall-search", 1120, 940, 1.0, false), ("wall-found", 1120, 940, 1.0, false), ("wall-magnifier", 1120, 940, 1.0, false),
+             ("wall-magnifier-found", 1120, 940, 1.0, false), ("wall-away", 1120, 940, 1.0, false),
              ("wall-hidpi", 2240, 1880, 2.0, false), ("wall-question", 1060, 530, 1.0, false), ("wall-quit", 1280, 800, 1.0, false), ("wall-deck", 1280, 800, 1.0, false), ("wall-delete", 1120, 940, 1.0, false), ("mp-entry", 1120, 940, 1.0, false),
              ("mp-warn", 1120, 940, 1.0, false), ("mp-host", 1120, 940, 1.0, false), ("mp-host-least", 1060, 530, 1.0, false),
              ("mp-join", 1120, 940, 1.0, false), ("mp-nearby", 1120, 940, 1.0, false), ("mp-online", 1120, 940, 1.0, false),
@@ -191,16 +302,21 @@ fn preview() {
              ("mp-lobby-hidpi", 2240, 1880, 2.0, false), ("mp-lobby-pad", 1120, 940, 1.0, false), ("mp-lobby-kick", 1120, 940, 1.0, false), ("mp-lobby-ipv6", 1120, 940, 1.0, false), ("pane-lobby-four-ipv6", 1120, 940, 1.0, false), ("pane-lobby-kick", 1120, 940, 1.0, false), ("mp-details", 1120, 940, 1.0, false), ("help", 1120, 940, 1.0, false),
              ("help-least", 1060, 530, 1.0, false), ("help-hidpi", 2240, 1880, 2.0, false), ("help-end", 1120, 940, 1.0, false), ("credits", 1120, 940, 1.0, false),
              ("credits-least", 1060, 530, 1.0, false), ("credits-end", 1120, 940, 1.0, false), ("notices", 1120, 940, 1.0, false), ("notes", 1120, 940, 1.0, false),
-             ("report", 1120, 940, 1.0, false), ("report-least", 1060, 530, 1.0, false), ("progress", 1120, 940, 1.0, false), ("strip-base", 1120, 940, 1.0, false), ("strip-anvil", 1120, 940, 1.0, false), ("strip-update", 1120, 940, 1.0, false), ("strip-two", 1120, 940, 1.0, false), ("strip-base-least", 1060, 530, 1.0, false), ("strip-anvil-least", 1060, 530, 1.0, false), ("strip-update-least", 1060, 530, 1.0, false), ("strip-two-least", 1060, 530, 1.0, false), ("log-selected", 1120, 940, 1.0, false),
+             ("report", 1120, 940, 1.0, false), ("report-least", 1060, 530, 1.0, false), ("progress", 1120, 940, 1.0, false), ("strip-base", 1120, 940, 1.0, false), ("strip-anvil", 1120, 940, 1.0, false), ("strip-update", 1120, 940, 1.0, false), ("strip-two", 1120, 940, 1.0, false), ("strip-covers", 1120, 940, 1.0, false), ("strip-find", 1120, 940, 1.0, false), ("strip-sources", 1120, 940, 1.0, false), ("strip-file", 1120, 940, 1.0, false), ("strip-sending", 1120, 940, 1.0, false), ("strip-report", 1120, 940, 1.0, false), ("strip-total", 1120, 940, 1.0, false),
+             ("strip-base-least", 1060, 530, 1.0, false), ("strip-anvil-least", 1060, 530, 1.0, false), ("strip-update-least", 1060, 530, 1.0, false), ("strip-two-least", 1060, 530, 1.0, false), ("log-selected", 1120, 940, 1.0, false),
              ("log-folded", 1120, 940, 1.0, false), ("roms", 1120, 940, 1.0, false), ("roms-least", 1060, 530, 1.0, false),
              ("roms-model", 1120, 940, 1.0, false), ("roms-menu", 1120, 940, 1.0, false), ("wall-icons", 1120, 940, 1.0, false), ("signed-bare", 1120, 940, 1.0, false),
              ("signed-long", 1060, 530, 1.0, false), ("signed-wide", 1920, 1080, 1.0, false), ("signed-play", 1120, 940, 1.0, false),
              ("signed-gold", 2240, 1060, 2.0, false), ("signed-gradient", 2240, 1060, 2.0, false), ("signed-sparkle", 2240, 1060, 2.0, false),
              ("signed-scanline", 1120, 940, 1.0, false), ("signed-scanline-hidpi", 2240, 1060, 2.0, false), ("board-looks", 1120, 940, 1.0, false),
-             ("board-looks-hidpi", 2240, 1880, 2.0, false), ("queue-big", 1120, 940, 1.0, false), ("queue-big-least", 1060, 530, 1.0, false),
+             ("board-looks-hidpi", 2240, 1880, 2.0, false), ("queue-big", 1120, 940, 1.0, false), ("queue-big-least", 1060, 530, 1.0, false), ("queue-path", 1120, 940, 1.0, false), ("queue-path-least", 1060, 530, 1.0, false),
+             ("queue-path-menu", 1120, 940, 1.0, false), ("queue-path-fewer", 1120, 940, 1.0, false), ("games-columns", 1120, 940, 1.0, false), ("games-columns-fewer", 1120, 940, 1.0, false),
              ("queue-stopped", 1120, 940, 1.0, false), ("drop-empty", 1113, 932, 1.0, false), ("drop", 1113, 932, 1.0, false), ("drop-done", 1113, 932, 1.0, false), ("games-renamed", 1120, 940, 1.0, false), ("games-versions", 1120, 940, 1.0, false),
              ("tile-tip", 1120, 940, 1.0, false), ("games-tip", 1120, 940, 1.0, false), ("welcome-arthur", 1113, 932, 1.0, true),
-             ("firmware", 1120, 940, 1.0, false), ("firmware-least", 1060, 530, 1.0, false), ("firmware-end", 1120, 940, 1.0, false), ("tips-off", 1120, 940, 1.0, false), ("corners-square", 1120, 940, 1.0, false), ("options-pill", 1120, 940, 1.0, false), ("corners-pill", 1120, 940, 1.0, false), ("update-choice", 1060, 530, 1.0, false), ("update-base", 1060, 530, 1.0, false), ("update-notes", 1060, 530, 1.0, false)];
+             ("firmware", 1120, 940, 1.0, false), ("firmware-least", 1060, 530, 1.0, false), ("firmware-end", 1120, 940, 1.0, false), ("tips-off", 1120, 940, 1.0, false), ("corners-square", 1120, 940, 1.0, false), ("options-pill", 1120, 940, 1.0, false), ("corners-pill", 1120, 940, 1.0, false), ("update-choice", 1060, 530, 1.0, false), ("update-base", 1060, 530, 1.0, false), ("update-notes", 1060, 530, 1.0, false),
+             ("earlier-menu", 1120, 940, 1.0, false), ("earlier-notice", 1120, 940, 1.0, false), ("earlier-final", 1120, 940, 1.0, false),
+             ("earlier-least", 1060, 530, 1.0, false), ("copies-1", 1120, 940, 1.0, false), ("copies-3", 1120, 940, 1.0, false),
+             ("copies-40", 1120, 940, 1.0, false), ("copies-least", 1060, 530, 1.0, false)];
     if language != "en" && std::env::var("RETRO_RECOMP_PREVIEW_ONLY").is_err() {
         shots.retain(|shot| matches!(shot.0, "design" | "least" | "options" | "options-least" | "games" | "games-least" | "compiled-prompt" | "signed" | "signed-least" | "signed-bare" | "signed-long" | "signed-wide" | "signed-play" | "board"
                                           | "wall" | "wall-least" | "wall-icons" | "tile-tip" | "games-tip" | "welcome-arthur" | "wall-quit" | "wall-deck"
@@ -214,6 +330,16 @@ fn preview() {
             (shot.1, shot.2, shot.3) = ((shot.1 as f32 * scale).round() as i32, (shot.2 as f32 * scale).round() as i32, scale);
         }
     }
+    // RETRO_RECOMP_PREVIEW_SIZE=554x1230: every picture at this window size (design pixels, before RETRO_RECOMP_PREVIEW_SCALE): a phone held upright
+    if let Some((width, height)) = std::env::var("RETRO_RECOMP_PREVIEW_SIZE").ok().and_then(|size| {
+        let (width, height) = size.split_once('x')?;
+        Some((width.parse::<f32>().ok()?, height.parse::<f32>().ok()?))
+    }) {
+        shots.retain(|shot| shot.3 == 1.0 || std::env::var_os("RETRO_RECOMP_PREVIEW_SCALE").is_some());
+        for shot in &mut shots {
+            (shot.1, shot.2) = ((width * shot.3).round() as i32, (height * shot.3).round() as i32);
+        }
+    }
     // RETRO_RECOMP_PREVIEW_ONLY=help,credits: only the pictures whose names start so
     if let Ok(only) = std::env::var("RETRO_RECOMP_PREVIEW_ONLY") {
         shots.retain(|shot| only.split(',').any(|start| shot.0.starts_with(start)));
@@ -221,6 +347,7 @@ fn preview() {
     games(&mut ui, &root);
     let answer = options_answer(&root, &language);
     for (name, width, height, scale, empty) in shots {
+        let mut tip = None;
         if empty {
             ui.queue.rows.clear();
             ui.converting = false;
@@ -232,19 +359,49 @@ fn preview() {
         if let Some(kind) = name.strip_prefix("strip-") {
             use crate::strip::Item;
             let base = Item { tag: "base", text: ui.tr("base_progress_download"), share: Some(0.3075),
-                              detail: crate::strip::figures(&ui.strings, &language, 12.3 * 1_048_576.0, 40.0 * 1_048_576.0), cancel: true };
+                              detail: crate::strip::figures(&ui.strings, &language, 12.3 * 1_048_576.0, 40.0 * 1_048_576.0), cancel: true,
+                              bytes: (12.3 * 1_048_576.0, 40.0 * 1_048_576.0) };
             let tools = Item { tag: "tools", text: if ui.strings.has("tools_step_unpack") { ui.strings.f("tools_step_unpack", &[("name", "Retro-Anvil".into())]) } else { "Décompression de Retro-Anvil…".into() },
-                               detail: String::new(), share: None, cancel: false };
+                               share: None, ..Item::default() };
             let update = Item { tag: "update", text: ui.strings.f("downloading_update", &[("version", "1.15.2".into())]), share: Some(0.64),
-                                detail: crate::strip::figures(&ui.strings, &language, 98.0 * 1_048_576.0, 153.4 * 1_048_576.0), cancel: true };
+                                detail: crate::strip::figures(&ui.strings, &language, 98.0 * 1_048_576.0, 153.4 * 1_048_576.0), cancel: true,
+                                bytes: (98.0 * 1_048_576.0, 153.4 * 1_048_576.0) };
+            // the others, as the converter's `transfer` events write them
+            let told = |ui: &mut Ui, kind: &str, file: &str, done: f64, total: f64| {
+                let event = format!(r#"{{"kind":"{kind}","name":"{file}","done":{done},"total":{total},"on":true}}"#);
+                ui.transfer_told(&Json::parse(&event).unwrap());
+            };
             let kind = kind.trim_end_matches("-least");
-            ui.strip.items = match kind { "anvil" => vec![tools], "update" => vec![update], "two" => vec![base, tools], _ => vec![base] };
+            match kind {
+                "covers" => told(&mut ui, "covers", "", 0.0, 0.0),
+                "find" => told(&mut ui, "covers", "", 14.0, 40.0),
+                "sources" => told(&mut ui, "sources", "", 0.0, 0.0),
+                "file" => told(&mut ui, "file", "emutos-512k-1.4.zip", 1.1e6, 2.3e6),
+                "sending" => told(&mut ui, "sending", "", 0.0, 0.0),
+                "report" => told(&mut ui, "report", "", 0.0, 0.0),
+                "total" => {
+                    told(&mut ui, "file", "emutos-512k-1.4.zip", 1.1e6, 2.3e6);
+                    told(&mut ui, "covers", "", 0.0, 0.0);
+                    ui.strip.items.push(base);
+                }
+                _ => ui.strip.items = match kind { "anvil" => vec![tools], "update" => vec![update], "two" => vec![base, tools], _ => vec![base] },
+            }
+            ui.strip.settled();
         }
         ui.overlay = None;
         ui.covers = None;
         ui.board = None;
         ui.memory = None;
-        if name.starts_with("queue-") {
+        (ui.queue_columns, ui.games.columns) = Default::default();
+        if name == "queue-path-fewer" {
+            ui.queue_columns.hidden.extend(["size", "cover"].map(String::from));
+        }
+        if name == "games-columns-fewer" {
+            ui.games.columns.hidden.extend(["version", "hints"].map(String::from));
+        }
+        if name.starts_with("queue-path") {
+            path_queue(&mut ui, &machines(&root, &language));
+        } else if name.starts_with("queue-") {
             // a whole collection, part of it done (Arthur's batch of 15 December 2026)
             ui.queue.selected.clear();
             ui.queue.rows = [("created", 407), ("duplicate", 7), ("error", 17), ("converting", 2), ("waiting", 4388)].iter().flat_map(|(status, count)| {
@@ -434,7 +591,7 @@ fn preview() {
             ui.covers = Some(window);
         }
         if ui.options_open {
-            let machine = match name { "options-neogeo" | "options-machines-ng" => "ng", "options-megacd" => "megacd", "options-sms" => "sms", "options-gg" => "gg", _ => "scummvm" };
+            let machine = match name { "options-neogeo" | "options-machines-ng" => "ng", "options-megacd" => "megacd", "options-msx2plus" => "msx2plus", "options-least-machines" => "snes", "options-sms" => "sms", "options-gg" => "gg", _ => "scummvm" };
             ui.options.load(&answer, &ui.strings, machine);
             if let Some((background, accent)) = &custom {
                 ui.options.set_text("theme", crate::theme::CUSTOM.into());
@@ -449,11 +606,25 @@ fn preview() {
             ui.options.space.insert("disk".into(), Json::parse(r#"{"phase":"measured","removable":12,"removable_size":3221225472,"kept":1,"kept_size":1048576}"#).unwrap());
             ui.options.space.insert("store".into(), Json::parse(r#"{"phase":"measured","used":524288000,"free":1073741824,"available":true}"#).unwrap());
             ui.options.space.insert("boxart".into(), Json::parse(r#"{"phase":"measured","used":356515840,"thumbnail_each":262144,"cover_each":174080,"share":0.6}"#).unwrap());
-            ui.options.editing = Some(crate::form::Editing { key: "output".into(), cursor: 5, anchor: 12, scroll: 0 });
-            // « options-disk »: the second column at its end, where Disk space and the box-art cache are
-            ui.options.scroll = match name { "options-least" => [0, 200, 0], "options-disk" => [0, 100_000, 0], _ => [0; 3] };
-            if custom.is_some() {
-                // the Appearance section heads the second column: shown without scrolling
+            ui.options.set_text("output", r"C:\Retro-Recomp\Export\Games".into());
+            use crate::options::Part;
+            ui.options.show(Part::General);
+            ui.options.show(match name {
+                "options-firmware" => Part::Firmware,
+                "options-conversion" => Part::Conversion,
+                "options-appearance" | "options-hidpi" | "options-themes" | "options-themes-list" | "options-themes-card" => Part::Appearance,
+                "options-boxart" => Part::BoxArt,
+                "options-disk" | "options-focus" => Part::DiskSpace,
+                "options-account" | "options-signed" => Part::Account,
+                "options-machines" | "options-machines-ng" | "options-neogeo" | "options-sms" | "options-gg" | "options-megacd" | "options-msx2plus"
+                    | "options-least-machines" | "options-large-machines" => Part::Machines,
+                _ => Part::General,
+            });
+            ui.options.list_focus = name == "options-focus";
+            ui.hover = (name == "options-focus").then_some(Target::Opt(crate::options::STAYS, 1));
+            if name == "options-signed" {
+                ui.options.account = (true, Some("player@example.org".into()));
+                ui.options.coins = Some(1250);
             }
             // « options-themes »: two themes the player saved (the floppy disk), the second one shown; its list open, its card
             if name.starts_with("options-themes") {
@@ -527,6 +698,59 @@ fn preview() {
             }
             ui.overlay = Some(Overlay::Sheet(sheet));
         }
+        if name.starts_with("earlier") {
+            // a PlayStation game converted one exe per disc before 1.15.7, queued again with its discs as one game (earlier.rs)
+            let done = r#"{"status":"success","interpreter_cycles":0,"executable":"/g/Command & Conquer (3).exe","earlier":[{"disc":1,"executable":"/g/Command & Conquer.exe"},{"disc":2,"executable":"/g/Command & Conquer (2).exe"}]}"#;
+            let converted = name != "earlier-menu";
+            ui.queue.rows = vec![row("p0", "Command & Conquer", "psx", if converted { "created" } else { "waiting" }, if converted { done } else { "" }),
+                                 row("p1", "Command & Conquer - Alerte Rouge", "psx", "waiting", "")];
+            ui.queue.selected = HashSet::from(["p0".to_string()]);
+            ui.converting = false;
+            ui.systems.insert("psx".into(), System { id: "psx".into(), label: "PlayStation".into(), name: "Sony PlayStation".into(),
+                                                     video_modes: vec!["ntsc".into(), "pal".into()], ..Default::default() });
+            if name == "earlier-menu" {
+                let info = Json::parse(r#"{"earlier":[{"name":"Command & Conquer.exe","disc":1},{"name":"Command & Conquer (2).exe","disc":2}],"replace_earlier":false}"#).unwrap();
+                let mut items = vec![Item::Command { label: ui.tr("start_selected"), enabled: true, action: Action::None },
+                                     Item::Command { label: ui.tr("report_problem"), enabled: false, action: Action::None }, Item::Separator,
+                                     Item::Command { label: ui.tr("cover_into_exe"), enabled: true, action: Action::None },
+                                     Item::Command { label: ui.tr("auto_cover"), enabled: true, action: Action::None },
+                                     Item::Cascade { label: ui.tr("video_timing"), enabled: true, items: vec![
+                                         Item::Radio { label: ui.tr("auto"), checked: true, enabled: true, action: Action::None }] },
+                                     Item::Command { label: ui.tr("apply_patch"), enabled: false, action: Action::None }];
+                items.extend(crate::earlier::earlier_items(&ui, &info, true));
+                items.extend([Item::Separator, Item::Command { label: ui.tr("open_rom_folder"), enabled: true, action: Action::None }]);
+                ui.overlay = Some(Overlay::Menu(Menu::new((420, 230), items)));
+            } else {
+                // earlier-final: the exes on a network or removable drive, where « Remove » deletes them for good
+                let names = ["• Command & Conquer.exe".to_string(), "• Command & Conquer (2).exe".to_string()];
+                let trash = name != "earlier-final";
+                ui.overlay = Some(Overlay::Dialog(crate::earlier::earlier_dialog(&ui, vec!["p0".into()], &names, trash)));
+            }
+        }
+        if let Some(which) = name.strip_prefix("copies-") {
+            // the player's own copies of games about to be converted again (copies.rs)
+            let named = [("Sonic the Hedgehog for Tom.exe", "Mega Drive · PAL"), ("Sonic the Hedgehog - Copy.exe", "Mega Drive"), ("Wonder Boy test.exe", "Master System · Functions · PAL")];
+            let games = ["Alex Kidd in Miracle World", "Columns", "Fantasy Zone", "Golden Axe", "Out Run", "Phantasy Star", "Shinobi", "Streets of Rage"];
+            let file = |name: &str, machine: &str| crate::copies::Copy { path: format!("D:\\Retro-Recomp\\Games\\{machine}\\{name}"), machine: machine.into() };
+            let count = which.parse().unwrap_or(40);
+            let copies: Vec<_> = (0..count).map(|index: usize| match named.get(if count == 1 { 1 } else { index }) {
+                Some((name, machine)) => file(name, machine),
+                None => file(&format!("{} - Copy{}.exe", games[index % 8], if index < 11 { String::new() } else { format!(" ({})", index / 8 + 1) }),
+                             if index % 2 == 0 { "Master System" } else { "Mega Drive" }),
+            }).collect();
+            ui.converting = false;
+            let mut sheet = crate::copies::sheet(&ui, &copies);
+            // the pointer on the second row (three copies): its whole path. The card is drawn once to know where its rows are
+            if name == "copies-3" {
+                let mut pixels = vec![0u32; (width * height) as usize];
+                let (mut canvas, pal) = (Canvas::new(&mut pixels, width, height), ui.pal);
+                sheet.paint(&mut Paint { c: &mut canvas, text: &mut text, icons: &mut icons, pal, s: Scale(scale) }, (width, height));
+                let at = (width / 2 - 120, (0..height).find(|&y| { sheet.hover(width / 2 - 120, y); sheet.tip() == Some(&copies[1].path) }).unwrap() + 12);
+                sheet.hover(at.0, at.1);
+                tip = sheet.tip().map(|path| (path.to_string(), at));
+            }
+            ui.overlay = Some(Overlay::Sheet(sheet));
+        }
         if name == "menu" {
             let items = vec![Item::Command { label: ui.tr("start_selected"), enabled: true, action: Action::None }, Item::Separator,
                              Item::Cascade { label: ui.tr("video_timing"), enabled: true, items: vec![
@@ -534,7 +758,7 @@ fn preview() {
                              Item::Command { label: ui.tr("open_conversion_log"), enabled: false, action: Action::None }];
             ui.overlay = Some(Overlay::Menu(Menu::new((600, 300), items)));
         }
-        ui.tooltip = None;
+        ui.tooltip = tip;
         // the band's tiles say their pad button (wall_app.pad_event): Recomp. in the queue, the front-end's tile over the list
         if let Some(btn) = match name { "tile-tip" => Some(Btn::Queue), "games-tip" => Some(Btn::FrontEnd), _ => None } {
             let rect = layout.band.tiles.iter().find(|(tile, _)| *tile == btn).map(|(_, rect)| *rect).unwrap();
@@ -542,12 +766,12 @@ fn preview() {
             ui.tooltip = ui.tooltip_for(Target::Button(btn)).map(|text| (text, at));
         }
         if name == "options-themes-list" {
-            let column = &layout.options.as_ref().unwrap().columns[1];
+            let column = &layout.options.as_ref().unwrap().columns[crate::options::PANEL];
             let (rect, entries, chosen) = column.widgets.iter().find_map(|widget| match &widget.kind {
                 crate::options::Kind::Choice { pick: crate::options::Pick::Value(key, _), entries, chosen } if key == "theme" => Some((widget.rect, entries.clone(), *chosen)),
                 _ => None,
             }).unwrap();
-            let rect = crate::gfx::Rect::new(rect.x, rect.y - ui.options.scroll[1], rect.w, rect.h);
+            let rect = crate::gfx::Rect::new(rect.x, rect.y - ui.options.scroll, rect.w, rect.h);
             let mut list = crate::overlay::Dropdown::new(rect, entries, chosen, Action::OptionPicked);
             list.groups = ui.options.theme_groups(&ui.strings);
             ui.overlay = Some(Overlay::Dropdown(list));
@@ -555,6 +779,12 @@ fn preview() {
             let mut card = crate::options_app::theme_card(&ui);
             card.fields[0].text = "Midnight blue".into();
             ui.overlay = Some(Overlay::Prompt(card));
+        }
+        // the columns' menu open on a list's captions (columns.rs)
+        if name == "queue-path-menu" || name.starts_with("games-columns") {
+            let games = name.starts_with("games");
+            let heading = layout.games.as_ref().filter(|_| games).map_or(layout.heading, |l| l.heading);
+            ui.overlay = Some(Overlay::Menu(Menu::new((heading.x + 330, heading.y + 14), crate::columns::menu_items(&ui, games))));
         }
         // « machines-menu », « options-machines »: the lists of machines open, every registered machine by family and maker
         if name == "machines-menu" || name.starts_with("options-machines") {
@@ -573,7 +803,7 @@ fn preview() {
                 list.makers = crate::model::maker_groups(&ui.systems, &ui.system_order, 1);
                 ui.overlay = Some(Overlay::Dropdown(list));
             } else {
-                let column = &layout.options.as_ref().unwrap().columns[3];
+                let column = &layout.options.as_ref().unwrap().columns[crate::options::STAYS];
                 let (rect, entries) = column.widgets.iter().find_map(|widget| match &widget.kind {
                     crate::options::Kind::Choice { pick: crate::options::Pick::Machine, entries, .. } => Some((widget.rect, entries.clone())),
                     _ => None,
@@ -642,6 +872,12 @@ fn preview() {
         let pal = ui.pal;
         let mut paint = Paint { c: &mut canvas, text: &mut text, icons: &mut icons, pal, s };
         view::paint(&mut ui, &layout, &mut paint);
+        if let ("earlier-menu", Some(Overlay::Menu(menu))) = (name, ui.overlay.as_mut()) {
+            let cascade = menu.items.iter().position(|item| matches!(item, Item::Cascade { label, .. } if *label == ui.strings.t("earlier_exes")));
+            if let Some(index) = cascade {
+                menu.open(index);           // its two choices shown, as the pointer over it shows them
+            }
+        }
         // RETRO_RECOMP_PREVIEW_ROLL: where « credits-end » stands in the roll, 1 its end
         if let ("credits-end", Some(crate::extras_app::Panel::Credits(credits))) = (name, ui.extras.panels.last_mut()) {
             credits.go_to(std::env::var("RETRO_RECOMP_PREVIEW_ROLL").ok().and_then(|share| share.parse().ok()).unwrap_or(1.0));
@@ -709,7 +945,7 @@ fn games(ui: &mut Ui, root: &std::path::Path) {
         key: format!("/export/{index}"), executable: format!("/home/player/Export/{system}/{title}/{title}"), system: system.into(),
         identity: format!("{index:064}"), title: title.into(), real_title: title.into(), renamed: false, tag: String::new(), level: level.into(), version: "1.14.2".into(),
         compatible: if index == 2 { "1.15.0".into() } else { String::new() }, hints, status: status.into(), favorite,
-        gun: false, reportless: index == 3, rebuilt: false, missing_hardware: Vec::new(), target: "Linux".into(), modified: index as i64, base_key: Some(format!("{system}:{index}")),
+        gun: false, reportless: index == 3, rebuilt: false, missing_hardware: Vec::new(), no_session: false, target: "Linux".into(), modified: index as i64, base_key: Some(format!("{system}:{index}")), bundle: Vec::new(),
     }).collect();
     ui.games.loaded = true;
     ui.games.selected.insert("/export/0".into());
@@ -738,6 +974,11 @@ fn front_end(ui: &mut Ui, root: &std::path::Path, name: &str) {
         game.favorite = index % 5 == 0;
         ui.games.list.push(game);
     }
+    if name == "wall-away" {
+        for game in ui.games.list.iter_mut().filter(|game| game.system == "sms").take(3) {
+            game.status = "missing".into();
+        }
+    }
     let machines = [("gb", "Game Boy"), ("snes", "Super Nintendo"), ("md", "Mega Drive"), ("ng", "Neo Geo"), ("psx", "PlayStation"), ("sys18", "System 18"),
                     ("cdi", "Philips CD-i"), ("amiga", "Commodore Amiga"), ("gba", "Game Boy Advance"), ("unknown", "No icon yet")];
     if name == "wall-icons" {
@@ -762,15 +1003,19 @@ fn front_end(ui: &mut Ui, root: &std::path::Path, name: &str) {
     let wall = &mut ui.wall;
     wall.fullscreen = name == "wall-tv";
     wall.memory.order = "title".into();
-    wall.search_open = name == "wall-search";
+    // the search: its box, what it found once closed, its tab chosen over that, and its shelf before anything was typed
+    let search = matches!(name, "wall-search" | "wall-found" | "wall-magnifier" | "wall-magnifier-found");
     wall.editing = name == "wall-search";
-    wall.query = if wall.editing { "alex".into() } else { String::new() };
+    wall.on_tab = name.starts_with("wall-magnifier");
+    wall.query = if search && name != "wall-magnifier" { "alex".into() } else { String::new() };
     wall.build_shelves(&ui.games.list, &order, &names, words.each_ref().map(String::as_str), &[]);
-    wall.shelf = wall.index_of(if wall.search_open { crate::wall::SEARCH } else if name == "wall-icons" { crate::wall::ALL } else { "sms" });
+    wall.shelf = wall.index_of(if search { crate::wall::SEARCH } else if name == "wall-icons" { crate::wall::ALL } else { "sms" });
     wall.games = wall.sorted(&wall.shelves[wall.shelf].games.clone(), &ui.games.list);
-    wall.focus = 1.min(wall.games.len().saturating_sub(1));
+    wall.focus = if name == "wall-away" { 0 } else { 1.min(wall.games.len().saturating_sub(1)) };
     wall.pad = name != "wall";
-    wall.facts.insert(ui.games.list[wall.games[wall.focus]].key.clone(), vec!["1986".into(), "Sega".into()]);
+    if let Some(&at) = wall.games.get(wall.focus) {
+        wall.facts.insert(ui.games.list[at].key.clone(), vec!["1986".into(), "Sega".into()]);
+    }
     // sample art for the covers: a plain sunset, 0.7 wide for 1 high, as a box is
     let picture = Some(crate::gfx::Image { width: 280, height: 400, pixels: (0..280 * 400).map(|at: u32| {
         let (x, y) = ((at % 280) as i32, (at / 280) as i32);
@@ -1138,7 +1383,7 @@ fn window_ui(language: &str) -> Ui {
     for (id, label) in [("sms", "Master System"), ("nes", "NES")] {
         ui.system_order.push(id.into());
         ui.systems.insert(id.into(), System { id: id.into(), label: label.into(), name: label.into(), video_modes: vec!["pal".into(), "ntsc".into()],
-                                              fallback_display: String::new(), session: true, memory: None, handheld: (false, false),
+                                              fallback_display: String::new(), bundles: false, session: true, memory: None, handheld: (false, false),
                                               family: "home".into(), maker: String::new(), tip: String::new() });
     }
     games(&mut ui, &PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(".."));

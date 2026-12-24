@@ -25,13 +25,15 @@ class NoBoundTests(unittest.TestCase):
         self.assertNotIn('4096', body)
         self.assertIn('while (fgets(line, sizeof line, learned))', body)
 
-    def test_the_pool_grows_and_the_guard_tables_do_not_depend_on_its_size(self):
+    def test_the_pool_grows_and_the_tables_do_not_depend_on_its_size(self):
         text = native('banked_emitter.inc')
         self.assertIn('static void banked_hash_grow(', text)
         self.assertIn('banked_hash_grow(pool);', text)
-        tables = text[text.index('static size_t banked_write_tables('):]
-        self.assertIn('pool->mask + 1', tables.split('qsort(')[0])      # the slots now in use, not the size it was opened with
-        self.assertIn('qsort(guards', tables)                            # sorted by key: the size never shows in the output
+        start = text.index('static size_t banked_write_tables(')
+        tables = text[start:text.index('static void banked_write_coverage(', start)]
+        self.assertIn('pool->mask + 1', tables)                          # the slots now in use, not the size it was opened with
+        self.assertIn('bytes[pool->hash[i].id][k] =', tables)            # filed by body number: the size never shows in the output
+        self.assertIn('< 2 * (size_t)pool->count) ++bits', tables)       # the game's search table follows the bodies, at most half full
 
     def test_the_glue_keeps_every_window_a_run_learns(self):
         glue = native('z80_chain_glue.inc')

@@ -4,45 +4,967 @@
  "since": "1.15.6",
  "moves": [
   {
-     "release": "1.15.7",
-     "machines": [
-        "msx",
-        "msx2",
-        "msx2plus"
-     ],
-     "roles": [
-        "game"
-     ],
-     "why": "A quick state of a game of several disks names the disk in drive A and puts it back before reading its bytes: loaded with another disk in, they were written on that disk (issue 14).",
-     "change": "docs/UPGRADES.md#msx2-a-quick-state-puts-its-own-disk-back-1157"
-  },
-  {"release": "1.15.7", "machines": ["psx"], "roles": ["game"], "why": "Change disc gives the core every disc, Restart keeps the disc in the drive, and a 2,048-byte ISO starts", "change": "docs/UPGRADES.md#playstation-the-disc-change-works-and-an-iso-starts-1157"},
-  {
-     "release": "1.15.7",
-     "machines": [
-        "sms",
-        "gg",
-        "sms/functions",
-        "gg/functions"
-     ],
-     "roles": [
-        "game",
-        "host"
-     ],
-     "why": "The save menu on the Master System and the Game Gear: the kit is handed every frame at the end of an instruction, where the runtime writes and reads a state at once (smsrecomp_state_file_now).",
-     "change": "docs/UPGRADES.md#master-system-and-game-gear-the-save-menu-1157"
+   "release": "1.15.7",
+   "machines": [
+    "msx",
+    "msx2",
+    "msx2plus"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "A quick state of a game of several disks names the disk in drive A and puts it back before reading its bytes: loaded with another disk in, they were written on that disk (issue 14).",
+   "change": "docs/UPGRADES.md#msx2-a-quick-state-puts-its-own-disk-back-1157"
   },
   {
-     "release": "1.15.7",
-     "machines": [
-        "amiga",
-        "a1200"
-     ],
-     "roles": [
-        "game"
-     ],
-     "why": "The slave's debug key is replaced as WHDLoad does: a key code 0 no longer ends the game.",
-     "change": "docs/UPGRADES.md#commodore-amiga-500-and-1200-a-key-no-longer-quits-a-game-1157"
+   "release": "1.15.7",
+   "machines": [
+    "psx"
+   ],
+   "roles": [
+    "game",
+    "host"
+   ],
+   "why": "Change disc gives the core every disc, Restart keeps the disc in the drive, a 2,048-byte ISO starts, the disc changes by itself when the game asks, and three Beetle fixes",
+   "change": "docs/UPGRADES.md#playstation-the-disc-change-works-and-an-iso-starts-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "sms",
+    "gg",
+    "sms/functions",
+    "gg/functions"
+   ],
+   "roles": [
+    "game",
+    "host"
+   ],
+   "why": "The save menu on the Master System and the Game Gear: the kit is handed every frame at the end of an instruction, where the runtime writes and reads a state at once (smsrecomp_state_file_now).",
+   "change": "docs/UPGRADES.md#master-system-and-game-gear-the-save-menu-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "amiga",
+    "a1200"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "The slave's debug key is replaced as WHDLoad does: a key code 0 no longer ends the game.",
+   "change": "docs/UPGRADES.md#commodore-amiga-500-and-1200-a-key-no-longer-quits-a-game-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "amiga",
+    "a1200"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "Every Amiga 1200 ExpMem in fast RAM at $200000 (Arthur, 20 December 2026); rows remembered or received at addresses of the slow RAM are dropped for the installs whose memory moved. The Amiga 500 shares the files that changed; its layout and its games' behaviour do not.",
+   "change": "docs/UPGRADES.md#commodore-amiga-1200-expmem-in-fast-ram-for-every-game-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "cdi"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "The Digital Video cartridge: the CD-i conversion, the machine start, the quick states and the profile (a second, optional ROM field) gained its hooks, and its files are built only into a game whose disc holds MPEG. A game without it computes the same pictures and sound (checked on converted games). Arthur accepted one reconversion of CD-i games (20 December 2026).",
+   "change": "docs/UPGRADES.md, « Exports of 1.15.6 in 1.15.7: the CD-i »"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "cps1",
+    "cps2",
+    "sys16",
+    "sys18",
+    "sys24",
+    "xboard"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "A set without its key file, rebuilt from its own game, is read with stand-ins and decrypted from what its game holds (taken_keys.py in the romset readers and the decryptions). The CPS-1 owns the CPS-2's reader and decryption (one pipeline). A romset with its key gives what it gave.",
+   "change": "docs/UPGRADES.md#encrypted-arcade-sets-without-their-key-file-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "amiga",
+    "a1200"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "A quick state read from a file and the image of a match are checked whole before any part of them is loaded, and refused otherwise.",
+   "change": "docs/UPGRADES.md#commodore-amiga-500-and-1200-an-image-is-checked-whole-before-it-is-loaded-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "amiga",
+    "a1200"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "A JSR of the Kickstart to code outside it leaves the address of its copy in ExpMem, as WHDLoad's relocated Kickstart would (Street Rod 2's false Stack Overflow); resload_Examine names the base directory with the kickemu's volume name, WHDLoad (Street Rod 2's SR_DISK2 request, Leisure Suit Larry 5's Startup Disk). GENERATOR_REVISION 4.",
+   "change": "docs/UPGRADES.md#commodore-amiga-500-and-1200-the-kickstarts-return-addresses-and-the-base-directorys-name-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "amiga",
+    "a1200"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "The vertical display window closes on the last line of every frame, a short one's too (vAmiga closed it on a long frame's only): Alien Breed: Tower Assault's title and menu began 18 lines low. Contributed by Lorenzo Castelletta (pull request 24).",
+   "change": "docs/UPGRADES.md#commodore-amiga-500-and-1200-the-vertical-display-window-closes-at-the-end-of-a-short-frame-too-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "a1200",
+    "amiga"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "WHDLoad's read of the keyboard's CIA before each interrupt on the Amiga 1200 (Alpha-1), BPLCON2 at $0024 when a slave starts, and the slave's own data at an odd address on the 68000 (Berlin 1948).",
+   "change": "docs/UPGRADES.md#commodore-amiga-500-and-1200-berlin-1948-and-alpha-1-start-sprites-in-front-by-default-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "amiga",
+    "a1200"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "On Linux, vAmiga's build stamp (__DATE__, __TIME__) stays a warning under its -Werror (Retro-Anvil's clang stopped on it), and the build folder is one per toolchain (GitHub issue 22).",
+   "change": "docs/UPGRADES.md#commodore-amiga-500-and-1200-on-linux-a-conversion-with-retro-anvil-builds-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "konami/base"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "Teenage Mutant Ninja Turtles shows columns 8 to 319 of the 320 its board sends: the first 8 fall in the monitor's overscan, where a level's start left a bar (feedback of Dax Rider).",
+   "change": "docs/UPGRADES.md#konami-68000-teenage-mutant-ninja-turtles-without-the-overscan-columns-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "sys32"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "Two later MAME video changes: opaque tile pens, sprites that blend with a layer below, pen priority (checked by their author against real boards); older quick states refused",
+   "change": "docs/UPGRADES.md#sega-system-32-opaque-tile-pens-sprites-that-blend-with-a-layer-below-pen-priority-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "atarist"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "A disk the player changes is seen after a game's own loader (The Pawn saves to the blank disk), Trinity starts in medium resolution, and Hatari builds with Retro-Anvil on Linux.",
+   "change": "docs/UPGRADES.md#atari-st-the-pawn-saves-trinity-starts-and-linux-converts-again-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "gb",
+    "gbc"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "The LY=LYC interrupt is requested at dot 4 of a visible line, where STAT shows it, on both machines; on the Game Boy the halted fast-forward stops at that dot; the runtime profiles are recorded again, so a conversion builds with them (since 1.15.0 it built without).",
+   "change": "docs/UPGRADES.md#game-boy-and-game-boy-color-the-lylyc-interrupt-on-time-and-the-speed-profile-used-again-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "a1200",
+    "amiga",
+    "atarist",
+    "c64",
+    "cdi",
+    "coleco",
+    "cpc",
+    "cps1",
+    "cps2",
+    "gb",
+    "gba",
+    "gbc",
+    "gg",
+    "gg/functions",
+    "gx400",
+    "konami/base",
+    "konami/rungun",
+    "konami/tmnt2",
+    "konami/xmen",
+    "md",
+    "megacd",
+    "msx",
+    "msx2",
+    "msx2plus",
+    "n64",
+    "nes",
+    "ng",
+    "pce",
+    "pcecd",
+    "psx",
+    "s32x",
+    "saturn",
+    "scummvm",
+    "sg1000",
+    "sms",
+    "sms/functions",
+    "snes",
+    "sys16",
+    "sys18",
+    "sys24",
+    "sys32",
+    "x68",
+    "xboard",
+    "yboard",
+    "zxs"
+   ],
+   "roles": [
+    "host"
+   ],
+   "why": "The host kit's review of 22 December 2026 (approved by Arthur as one grouped move): on Linux a match survives the converter's end (SIGPIPE), F8 without a state path is refused, a waiting last session never loads over a newer save, the deferred state protocol is removed.",
+   "change": "docs/UPGRADES.md#every-machine-the-host-kits-review-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "amiga",
+    "a1200"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "WHDLoad installs given as a hard-disk image (.hdf, one OFS volume) are read: amiga_hdf (the volume reader) and amiga_media (the reader chosen from the bytes, used by every Amiga module in place of amiga_lha) join the game stamp. An LHA archive is read as before.",
+   "change": "docs/UPGRADES.md#commodore-amiga-500-and-1200-whdload-installs-on-a-hard-disk-image-hdf-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "gx400",
+    "konami/rungun",
+    "konami/tmnt2",
+    "konami/xmen",
+    "md",
+    "megacd",
+    "ng",
+    "s32x",
+    "saturn",
+    "x68",
+    "yboard"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "The review of the shared 68000 chain (22 December 2026): NEGX borrows whenever X is set (it cleared C and X on a zero operand); every word that is no 68000 instruction is the illegal instruction, on both paths; a branch to itself ends the slice as the reference does (Neo Geo, CPS-1, CPS-2); TAS on memory loses its write on the Mega Drive, the 32X and the Mega-CD's main 68000, as on the console (Gargoyles, Ex-Mutants).",
+   "change": "docs/UPGRADES.md#the-shared-68000-what-the-review-of-22-december-settled-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "snes",
+    "pce",
+    "pcecd",
+    "cdi",
+    "psx",
+    "sys32"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "The small helpers these machines took from the Mega Drive's and the Super Nintendo's modules (console16.py, gun16_runtime.py, megadrive_codegen.py) are in neutral modules, and the build, quick states and profiles of the 16-bit consoles (console16_optimization.py, console16_state.py, systems/console16.py) are inputs of their own machines only: none of these machines but the Super Nintendo owns one of the six any more. The PC Engine, PC Engine CD, CD-i and PlayStation do not own the neutral pinned_text.py either. The generated games are the same. In one move with the 68000 review (Arthur, 22 December 2026).",
+   "change": "docs/UPGRADES.md#the-16-bit-modules-each-owned-by-its-own-machines-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "c64"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "The 1541 drive's own 6502 runs on generated code instead of the core's interpreter and is counted as a second processor of the machine, with its own table of shapes; the 6510's interrupt entries are generated too; the frames, the sound, the drive's memory and the format of the states are the same.",
+   "change": "docs/UPGRADES.md#commodore-64-the-disk-drives-own-processor-on-generated-code-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "atarist"
+   ],
+   "roles": [
+    "host"
+   ],
+   "why": "The player follows the machine's own picture rate once it has held ten frames: read before the first frame it was the 60 Hz of the reset, so a 50 Hz game was locked to a 60 Hz screen, 20 % too fast, and its sound piled up in the queue.",
+   "change": "docs/UPGRADES.md#atari-st-a-50-hz-game-is-no-longer-locked-to-a-60-hz-screen-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "gb",
+    "gbc",
+    "gg",
+    "gg/functions",
+    "md",
+    "ng",
+    "s32x"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "46 self-test programs that no game is built from (md_*_checks.c, neogeo_*_checks.c, gb_*_checks.c, gg_ext_checks.c) are inputs no more: a stronger self-test moves no stamp. The generated games are the same.",
+   "change": "docs/UPGRADES.md#mega-drive-neo-geo-game-boy-and-game-gear-the-self-test-programs-leave-the-stamps-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "atarist"
+   ],
+   "roles": [
+    "host"
+   ],
+   "why": "Player 1's gamepad can be the machine's mouse, a row of its gamepad page kept per game (the joystick by default), with the pointer code the computers share.",
+   "change": "docs/UPGRADES.md#atari-st-the-gamepad-can-be-the-mouse-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "megacd",
+    "pcecd"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "The reader of zipped discs (disc_zip, which these machines share with the PlayStation and the CD-i) takes a ZIP that holds a PlayStation .sbi record, or has one beside it. Their own discs are read as before.",
+   "change": "docs/UPGRADES.md#damaged-files-linux-launchers-and-playstation-records-sixteen-fixes-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "a1200",
+    "amiga",
+    "atarist",
+    "c64",
+    "cdi",
+    "coleco",
+    "cpc",
+    "cps1",
+    "cps2",
+    "gb",
+    "gba",
+    "gbc",
+    "gg",
+    "gg/functions",
+    "gx400",
+    "konami/base",
+    "konami/rungun",
+    "konami/tmnt2",
+    "konami/xmen",
+    "md",
+    "megacd",
+    "msx",
+    "msx2",
+    "msx2plus",
+    "n64",
+    "nes",
+    "ng",
+    "pce",
+    "pcecd",
+    "psx",
+    "s32x",
+    "saturn",
+    "scummvm",
+    "sg1000",
+    "sms",
+    "sms/functions",
+    "snes",
+    "sys16",
+    "sys18",
+    "sys24",
+    "sys32",
+    "x68",
+    "xboard",
+    "yboard",
+    "zxs"
+   ],
+   "roles": [
+    "build",
+    "game",
+    "host"
+   ],
+   "why": "What nothing refers to is left out of a game (sections, unwind tables of C-only programs on Linux, stripped GCC builds), the menu pages are compiled for size, and on Linux the pads are searched for beside the opening of the window. The window icon of a Linux game is stored without loss in less room (resources.py). The Z80 machines find the body of a ROM position the first time it runs instead of carrying a table of them; the NES plays its test routes side by side and learns the same entries; the Master System and Game Gear keep their identity marker from the linker. Same pictures and states.",
+   "change": "docs/UPGRADES.md#every-machine-smaller-games-that-open-faster-quicker-conversions-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "amiga",
+    "a1200"
+   ],
+   "roles": [
+    "host",
+    "game"
+   ],
+   "why": "In a match port 1 is the host's mouse until player 2's pad is used (it held the joystick for the whole match), and a loaded image starts the mouse's buttons and the pad's second button afresh. Each of a CD32 pad's seven buttons takes port 1 from the mouse, and a button held while « Mouse port » changes, or in a state loaded under another choice, is let go.",
+   "change": "docs/UPGRADES.md#commodore-amiga-500-and-1200-the-hosts-mouse-works-in-a-match-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "amiga",
+    "a1200",
+    "atarist"
+   ],
+   "roles": [
+    "host"
+   ],
+   "why": "Player 1's gamepad can be the Amiga's mouse (« Acts as », the joystick by default); the Atari ST's code for it moves to rrhk_pad_mouse.inc, which both adapters include, with the same behaviour.",
+   "change": "docs/UPGRADES.md#commodore-amiga-500-and-1200-the-gamepad-can-be-the-mouse-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "a1200",
+    "amiga",
+    "atarist",
+    "c64",
+    "cpc",
+    "msx",
+    "msx2",
+    "msx2plus",
+    "x68",
+    "zxs"
+   ],
+   "roles": [
+    "host"
+   ],
+   "why": "In a match, while the host types (Ctrl+Alt+K) or holds a Ctrl+Alt chord, the keys bound to player 1's controls no longer move or click the mouse that the gamepad stands for (rrhk_computer.inc, rrc_held); playing alone is unchanged.",
+   "change": "docs/UPGRADES.md#computers-typing-in-a-match-no-longer-clicks-the-mouse-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "psx"
+   ],
+   "roles": [
+    "game",
+    "host"
+   ],
+   "why": "The table of controls and the stick as the d-pad are in native/psx_controls.h, shared with the core in development; the generated game does the same.",
+   "change": "docs/UPGRADES.md#playstation-one-table-of-controls-for-its-two-cores-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "a1200",
+    "amiga"
+   ],
+   "roles": [
+    "game",
+    "host"
+   ],
+   "why": "Games on floppy disks: the disk of df0 changes by itself, from the keyboard or the game menu, their loading is sped up, a save file held by another program is never written over; a wide AGA picture shows its last 10 pixels.",
+   "change": "docs/UPGRADES.md#commodore-amiga-500-and-1200-games-on-floppy-disks-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "sms",
+    "gg",
+    "sms/functions",
+    "gg/functions"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "The refusals of a conversion name the machine converted, not both (F-Z5: Game Gear games read as taken for Master System ones); the generated games are the same.",
+   "change": "docs/UPGRADES.md#master-system-and-game-gear-a-refusal-names-the-one-machine-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "atarist"
+   ],
+   "roles": [
+    "game",
+    "host"
+   ],
+   "why": "Captain Blood's disks, in a reviewed table, start player 1's gamepad as the mouse; every other game's payload is the same, and the report names the default.",
+   "change": "docs/UPGRADES.md#atari-st-captain-blood-starts-with-the-gamepad-as-the-mouse-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "ng"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "Display only (neogeo_fixmask.h): the rows a black edge mask leaves transparent at its top or bottom are closed in its own black (Metal Slug under the arcade credit line). The frames the validation compares, the sound and the quick states are the same.",
+   "change": "docs/UPGRADES.md#neo-geo-the-black-edges-close-at-the-bottom-corners-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "a1200",
+    "amiga",
+    "atarist",
+    "c64",
+    "cdi",
+    "coleco",
+    "cpc",
+    "cps1",
+    "cps2",
+    "gb",
+    "gba",
+    "gbc",
+    "gg",
+    "gg/functions",
+    "gx400",
+    "konami/base",
+    "konami/rungun",
+    "konami/tmnt2",
+    "konami/xmen",
+    "md",
+    "megacd",
+    "msx",
+    "msx2",
+    "msx2plus",
+    "n64",
+    "nes",
+    "ng",
+    "pce",
+    "pcecd",
+    "psx",
+    "s32x",
+    "saturn",
+    "scummvm",
+    "sg1000",
+    "sms",
+    "sms/functions",
+    "snes",
+    "sys16",
+    "sys18",
+    "sys24",
+    "sys32",
+    "x68",
+    "xboard",
+    "yboard",
+    "zxs"
+   ],
+   "roles": [
+    "host"
+   ],
+   "why": "The CRT looks drawn without the card's pass: the slot mask's gaps are a shade over every row instead of a dark row fixed to the screen, which beat with the picture's lines wherever their periods differ (scanlines.h, host only; the Adventure runtime copies the file).",
+   "change": "docs/UPGRADES.md#the-arcade-look-without-the-graphics-cards-pass-even-lines-at-every-size-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "a1200",
+    "amiga",
+    "atarist",
+    "c64",
+    "cpc",
+    "msx",
+    "msx2",
+    "msx2plus",
+    "x68"
+   ],
+   "roles": [
+    "game",
+    "host"
+   ],
+   "why": "A save that another program holds when the game starts is told apart from « no save » and never written over (save_read.h); the player is told. The MSX and the MSX2 share the MSX2+'s player.",
+   "change": "docs/UPGRADES.md#the-computers-a-save-that-another-program-holds-is-never-written-over-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "cdi",
+    "coleco",
+    "cps1",
+    "cps2",
+    "gb",
+    "gba",
+    "gbc",
+    "gg",
+    "gg/functions",
+    "gx400",
+    "konami/base",
+    "konami/rungun",
+    "konami/tmnt2",
+    "konami/xmen",
+    "md",
+    "megacd",
+    "n64",
+    "nes",
+    "ng",
+    "pce",
+    "pcecd",
+    "psx",
+    "s32x",
+    "saturn",
+    "scummvm",
+    "sg1000",
+    "sms",
+    "sms/functions",
+    "snes",
+    "sys16",
+    "sys18",
+    "sys24",
+    "sys32",
+    "xboard",
+    "yboard",
+    "zxs"
+   ],
+   "roles": [
+    "host"
+   ],
+   "why": "Resume last session: a run whose save another program held at its start writes no session, or, when it resumed one, writes it with the mark of the save it resumed, so that the next start never puts it over a newer save; a close before the first frame writes none (rrhk_resume.inc; the computers and the X68000 say that a save is held, the other machines not yet).",
+   "change": "docs/UPGRADES.md#the-computers-a-save-that-another-program-holds-is-never-written-over-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "psx"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "The comment of save_set_aside.h, which the PlayStation shares with the computers, says who follows it now: no code changes. Its game stamp already moves in this release.",
+   "change": "docs/UPGRADES.md#the-computers-a-save-that-another-program-holds-is-never-written-over-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "atarist",
+    "c64",
+    "msx",
+    "msx2",
+    "msx2plus",
+    "x68"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "The Atari ST reads an M3U of its disks, by the reader the Commodore 64, the MSX2+ and the X68000 now share with it (disk_playlist.py): the same disks as before for these. The MSX and the MSX2 share the MSX2+'s disk module.",
+   "change": "docs/UPGRADES.md#atari-st-the-disks-of-one-game-are-put-together-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "a1200",
+    "amiga",
+    "atarist",
+    "c64"
+   ],
+   "roles": [
+    "host"
+   ],
+   "why": "The Atari ST says at the start of a game of several disks which keys change the disk; the hint of the start is one piece for the machines that say one (rrhk_start_hint.inc).",
+   "change": "docs/UPGRADES.md#atari-st-the-disks-of-one-game-are-put-together-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "a1200",
+    "amiga",
+    "atarist",
+    "c64"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "A loading behind a picture that stands still is seen by one shared header (disk_loading.h): the Atari ST and the Commodore 64 report it, the Amiga's detection moved there, and asks for a second of a still picture and of silence; the Atari ST's digest is the shared one (wide_digest.h), of the same values.",
+   "change": "docs/UPGRADES.md#atari-st-and-commodore-64-loading-is-sped-up-by-itself-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "atarist",
+    "c64"
+   ],
+   "roles": [
+    "host"
+   ],
+   "why": "Fast loading starts by itself while the game reads its disk behind a still picture, never in a match.",
+   "change": "docs/UPGRADES.md#atari-st-and-commodore-64-loading-is-sped-up-by-itself-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "nes"
+   ],
+   "roles": [
+    "game",
+    "host"
+   ],
+   "why": "A battery save that another program holds when the game starts no longer stops the game: tried for two seconds, then left alone for the whole run, and the player is told (save_read.h, rrhk_save_held.inc).",
+   "change": "docs/UPGRADES.md#nintendo-nes-a-save-that-another-program-holds-no-longer-stops-the-game-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "n64"
+   ],
+   "roles": [
+    "game",
+    "host"
+   ],
+   "why": "A save file that another program holds, or that has another size than expected, is never written over, at the start and at a match's end (n64_player.c, save_read.h); the player is told of a held one.",
+   "change": "docs/UPGRADES.md#nintendo-64-a-save-that-another-program-holds-is-never-written-over-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "gb",
+    "gbc"
+   ],
+   "roles": [
+    "game",
+    "host"
+   ],
+   "why": "A save or a clock file that another program holds when the game starts, or when a match ends, is told apart from « no save » and never written over (save_read.h, rrhk_gb.inc, gameboy_host.py); the player is told. A game whose files are free plays the same.",
+   "change": "docs/UPGRADES.md#game-boy-and-game-boy-color-a-save-that-another-program-holds-is-never-written-over-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "gba"
+   ],
+   "roles": [
+    "game",
+    "host"
+   ],
+   "why": "A save that another program holds when a game or a match starts, or when a match ends, is never written over (save_read.h); the game starts without it and the player is told. A save larger than the chip is set aside as on the other machines (save_set_aside.c).",
+   "change": "docs/UPGRADES.md#game-boy-advance-a-save-that-another-program-holds-is-never-written-over-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "cdi",
+    "gg",
+    "gg/functions",
+    "gx400",
+    "konami/base",
+    "konami/rungun",
+    "konami/tmnt2",
+    "konami/xmen",
+    "md",
+    "megacd",
+    "msx",
+    "msx2",
+    "msx2plus",
+    "pce",
+    "pcecd",
+    "s32x",
+    "sms",
+    "sms/functions",
+    "snes",
+    "sys16",
+    "sys18",
+    "sys24",
+    "sys32",
+    "xboard",
+    "yboard"
+   ],
+   "roles": [
+    "game",
+    "host"
+   ],
+   "why": "A cartridge's, a console's or an arcade board's save held by another program at the start is tried again for two seconds (cart_save.c through save_read.h); still held, the kit is told (RrhkMachine.save_notice): no last session is written that would replace it, and the player reads one sentence.",
+   "change": "docs/UPGRADES.md#cartridges-consoles-memories-and-arcade-boards-a-save-that-another-program-holds-is-read-again-and-never-lost-to-the-last-session-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "a1200",
+    "amiga",
+    "atarist",
+    "c64",
+    "coleco",
+    "cpc",
+    "cps1",
+    "cps2",
+    "gb",
+    "gba",
+    "gbc",
+    "n64",
+    "nes",
+    "ng",
+    "psx",
+    "saturn",
+    "scummvm",
+    "sg1000",
+    "x68",
+    "zxs"
+   ],
+   "roles": [
+    "host"
+   ],
+   "why": "The kit says what became of a machine's save file (RrhkMachine.save_notice), and the sentence of a held save is a row of its catalogue, no longer one of each computer's table.",
+   "change": "docs/UPGRADES.md#cartridges-consoles-memories-and-arcade-boards-a-save-that-another-program-holds-is-read-again-and-never-lost-to-the-last-session-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "a1200",
+    "amiga",
+    "atarist",
+    "c64",
+    "cpc",
+    "gb",
+    "gba",
+    "gbc",
+    "n64",
+    "nes",
+    "x68"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "save_read.h gains the write of a match's end (the previous save kept as .bak, a program that has the file open waited for): only the Amstrad CPC uses it here, for its disk's copy. The NES, the Nintendo 64, the Game Boy, the Game Boy Color and the Game Boy Advance lose their own copy of the held save's sentence; the Game Boy and the Game Boy Color tell the kit, and the player, of a file that they refused and leave where it is.",
+   "change": "docs/UPGRADES.md#cartridges-consoles-memories-and-arcade-boards-a-save-that-another-program-holds-is-read-again-and-never-lost-to-the-last-session-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "cps1",
+    "cps2",
+    "ng"
+   ],
+   "roles": [
+    "game",
+    "host"
+   ],
+   "why": "A save held by another program at the start, or when a match ends, is tried again for two seconds (neogeo_persistence.c, cps1_persistence.c, through save_read.h); still held, the kit is told (RrhkMachine.save_notice), as for the cartridges, and of a damaged file that stays where it is.",
+   "change": "docs/UPGRADES.md#cartridges-consoles-memories-and-arcade-boards-a-save-that-another-program-holds-is-read-again-and-never-lost-to-the-last-session-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "a1200",
+    "amiga",
+    "atarist",
+    "c64",
+    "cdi",
+    "coleco",
+    "cpc",
+    "cps1",
+    "cps2",
+    "gb",
+    "gba",
+    "gbc",
+    "gg",
+    "gg/functions",
+    "gx400",
+    "konami/base",
+    "konami/rungun",
+    "konami/tmnt2",
+    "konami/xmen",
+    "md",
+    "megacd",
+    "msx",
+    "msx2",
+    "msx2plus",
+    "n64",
+    "nes",
+    "ng",
+    "pce",
+    "pcecd",
+    "psx",
+    "s32x",
+    "saturn",
+    "scummvm",
+    "sg1000",
+    "sms",
+    "sms/functions",
+    "snes",
+    "sys16",
+    "sys18",
+    "sys24",
+    "sys32",
+    "x68",
+    "xboard",
+    "yboard",
+    "zxs"
+   ],
+   "roles": [
+    "host"
+   ],
+   "why": "Bundles (docs/BUNDLES.md): the kit's « Switch game » tile and its list (rrhk_bundle.inc, rrhk_menu.c, rrhk_events.c, hostkit.h, hostkit_internal.h, a tile icon in retro_menu.c and two words in runtime_catalog.inc), and where a game keeps its files (native/hostkit/hostkit_home.h, a kit header read by rrhk_input.c and game_options.h). Dormant without a bundle.",
+   "change": "docs/UPGRADES.md#bundles-several-games-of-a-small-machine-in-one-executable-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "coleco",
+    "sg1000"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "Bundles: the SG-1000's and the ColecoVision's players take the folder a bundle names for their data (prepare_data_folder through native/hostkit/hostkit_home.h), and their profiles say bundle_home.",
+   "change": "docs/UPGRADES.md#bundles-several-games-of-a-small-machine-in-one-executable-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "c64"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "Bundles: the Commodore 64's player takes the folder a bundle names for its data (c64_player.c's base through native/hostkit/hostkit_home.h; folders are made only below that base, so a network path works), and its profile says bundle_home.",
+   "change": "docs/UPGRADES.md#bundles-several-games-of-a-small-machine-in-one-executable-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "a1200",
+    "amiga",
+    "atarist",
+    "c64",
+    "cpc",
+    "msx",
+    "msx2",
+    "msx2plus",
+    "x68",
+    "zxs"
+   ],
+   "roles": [
+    "host"
+   ],
+   "why": "The computers' player.cfg (window size, keyboard's owner) is opened by its wide path (rrhk_computer.inc): the narrow fopen of its UTF-8 name found no file in a folder with an accent on Windows.",
+   "change": "docs/UPGRADES.md#the-computers-the-windows-size-and-the-keyboards-owner-kept-in-a-folder-with-an-accent-1157"
   }
  ]
 }

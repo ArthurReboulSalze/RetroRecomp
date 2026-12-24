@@ -73,6 +73,14 @@ struct RrPsxSession {
     int disc_count, disc;
     int swap_frames, swap_target;   /* a disc change in progress */
     uint64_t disc_read[16];         /* bytes of each disc the core read since the session opened (the conversion's disc check) */
+    /* The automatic disc change (1.15.7, rr_psx_auto_disc): the CD controller's commands of the frame running, the last one that was
+     * not GetStat, the Stop that arms the rule and the GetStat-only polling since (its first and last frame), the changes made. Kept
+     * by the session, never in a quick state: a state loaded or a Restart starts it again. */
+    int auto_disc;
+    unsigned cd_commands, cd_other, cd_last;
+    int cd_armed;
+    uint64_t cd_poll_first, cd_poll_last;
+    unsigned auto_changes;
     struct { char key[64], value[64]; } options[MAX_OPTIONS];
     int option_count, options_changed;
     unsigned pad[2];
@@ -849,8 +857,46 @@ uint32_t rr_psx_pad_probe(RrPsxSession *s, int player, unsigned bits, int analog
     return buttons;
 }
 
+/* The automatic disc change (Arthur's wish of 20 December 2026: the change done when the game asks for it). A game that asks for
+ * another disc stops the drive (Stop, 08h) and then only asks its status (GetStat, 01h) at least every AUTO_POLL_GAP frames, waiting
+ * for the lid to open: AUTO_WAIT_FRAMES of that, the lid closed and no change going on, and the next disc goes in, as « Change disc »
+ * puts it (after the last, the first; a wrong one makes the game ask again). Measured on Final Fantasy VII and Metal Gear Solid; no
+ * Stop in 26 normal routes of 13 games of several discs (docs/PLAYSTATION.md). Abe's Exoddus waits with Pause, as in its own menu: it
+ * is left to « Change disc ». Beetle calls the hook for every command it starts (psx_beetle.py). */
+enum { AUTO_WAIT_FRAMES = 120, AUTO_POLL_GAP = 10, CD_GETSTAT = 0x01, CD_STOP = 0x08 };
+static RrPsxSession *cd_session;
+extern void (*rr_psx_cd_hook)(unsigned command);
+static void cd_command(unsigned command) {
+    RrPsxSession *s = cd_session;
+    if (!s) return;
+    ++s->cd_commands;
+    if (command != CD_GETSTAT) { s->cd_other = 1; s->cd_last = command; }
+}
+static void auto_disc_forget(RrPsxSession *s) { s->cd_commands = s->cd_other = 0; s->cd_armed = 0; s->cd_poll_first = 0; }
+static void auto_disc_frame(RrPsxSession *s) {
+    if (s->cd_commands) {
+        if (s->cd_other) {
+            s->cd_armed = s->cd_last == CD_STOP;
+            s->cd_poll_first = 0;
+        } else if (s->cd_armed) {
+            if (!s->cd_poll_first || s->frame - s->cd_poll_last > AUTO_POLL_GAP) s->cd_poll_first = s->frame;
+            s->cd_poll_last = s->frame;
+            if (s->auto_disc && s->disc_count > 1 && !s->swap_frames && s->frame - s->cd_poll_first >= AUTO_WAIT_FRAMES &&
+                rr_psx_disc_select(s, (s->disc + 1) % s->disc_count)) {
+                ++s->auto_changes;
+                auto_disc_forget(s);
+            }
+        }
+    }
+    s->cd_commands = s->cd_other = 0;
+}
+void rr_psx_auto_disc(RrPsxSession *s, int on) { if (s) { s->auto_disc = on != 0; auto_disc_forget(s); } }
+unsigned rr_psx_auto_disc_changes(const RrPsxSession *s) { return s ? s->auto_changes : 0; }
+
 int rr_psx_frame(RrPsxSession *s) {
     s->audio_frames = 0;
+    cd_session = s;
+    rr_psx_cd_hook = cd_command;
     if (s->swap_frames) {
         /* A disc change: the lid is open for a few frames, the disc is replaced, then the lid closes. */
         if (--s->swap_frames == 30 && s->has_disk) s->disk.set_image_index((unsigned)s->swap_target);
@@ -858,6 +904,7 @@ int rr_psx_frame(RrPsxSession *s) {
     }
     retro_run();
     ++s->frame;
+    auto_disc_frame(s);
     return 0;
 }
 
@@ -1095,6 +1142,7 @@ int rr_psx_state_restore(RrPsxSession *s, const uint8_t *data, size_t size) {
     s->swap_target = data[0] >> 4;
     s->swap_frames = data[3];
     s->audio_frames = 0;
+    auto_disc_forget(s);
     return 0;
 }
 

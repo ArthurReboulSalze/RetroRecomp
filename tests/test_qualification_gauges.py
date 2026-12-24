@@ -97,15 +97,19 @@ class PageTests(unittest.TestCase):
         text = qg.short(_page())
         names = {profile.name.casefold() for profile in ALL_PROFILES}
         self.assertNotIn('Sega Saturn', qg.COMING_MACHINES)          # its experimental profile joined the registry
-        # Arthur, 14 December 2026: the Saturn (a profile no installation offers) is in development, with a rough figure; the Commodore 64 joined 1.15.2 as an experimental machine (15 December 2026).
+        # Arthur, 14 December 2026: the Saturn (a profile no installation offers) is in development, with a rough figure; the Commodore 64 joined 1.15.2 as an experimental machine (15 December 2026);
+        # Mitchell's board was one on 22 December 2026 and opened the next day.
         unlisted = [profile.name for profile in ALL_PROFILES if profile.developer_only and profile.status == 'experimental']
         waiting = {**dict.fromkeys(unlisted, 'in development'), **qg.COMING_MACHINES}
         self.assertEqual(waiting, {'Sega Saturn': 'in development'})
         for name, status in waiting.items():
             line = next(row for row in text.splitlines() if row.startswith(f'| [{name}]('))
             self.assertIn(f' | {status} | ', line)
-            self.assertIn(f'~{qg.COMING_PROGRESS[name]} % †', line)
+            self.assertIn('no figure yet' if name in qg.WITHOUT_FIGURE else f'~{qg.COMING_PROGRESS[name]} % †', line)
             self.assertIn(qg.COMING_ANCHOR, line)
+        # A machine without a figure is named, and leaves the list when it has one or when it opens.
+        self.assertEqual(qg.WITHOUT_FIGURE, set())
+        self.assertLessEqual(qg.WITHOUT_FIGURE, set(waiting) - set(qg.COMING_PROGRESS))
         for name in qg.COMING_MACHINES:
             self.assertNotIn(name.casefold(), names, 'a machine with a profile leaves COMING_MACHINES')
         self.assertIn(qg.COMING_PROGRESS_NOTE, text)
@@ -240,6 +244,14 @@ class ReadmeTests(unittest.TestCase):
         self.assertEqual(facts['nes'], '[Win 1.50 ms](docs/PERFORMANCE.md#the-figures)', 'two days are not compared')
         self.assertEqual(pairs, {('1.10.0', '1.9.0')})
         self.assertIn('1.10.0 against 1.9.0', qg.performance_note(pairs))
+
+    def test_another_game_or_another_bios_is_not_compared(self):
+        row = '| psx | PlayStation | Windows | {} | {} | 1 % | 5 x 240 | {} | 2026-12-14 |'
+        page = [qg.PERFORMANCE_HEADER, '|' + '---|' * 9, row.format('Ape Escape', '3.4159', '1.12.1')]
+        same = qg.performance_facts('\n'.join([*page, row.format('Ape Escape', '4.1797', '1.15.0'), '']))[0]['psx']
+        other = qg.performance_facts('\n'.join([*page, row.format('Ape Escape (free BIOS)', '4.1797', '1.15.0'), '']))[0]['psx']
+        self.assertIn('(+22 %)', same)
+        self.assertEqual(other, '[Win 4.18 ms](docs/PERFORMANCE.md#the-figures)')
 
     def test_a_remark_leaves_with_the_version_it_speaks_of(self):
         head = [qg.PERFORMANCE_HEADER, '|' + '---|' * 9]

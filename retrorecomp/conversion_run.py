@@ -7,7 +7,7 @@ from pathlib import Path
 import threading
 import time
 
-from . import online
+from . import online, player_copies
 from .batch import convert_batch
 from .gui_common import SENDING_AVAILABLE
 from .i18n import english_of, log_back, log_text
@@ -117,12 +117,31 @@ class RunHost:
             game = game_from_report(Path(result['report']),Path(result['executable']).parent,
                                     source=result.get('rom',''))
             self.compiled_inventory.remember(refresh(game,preferences))
+            player_copies.forget(self.compiled_inventory, result)
             self.compiled_inventory.save()
             self.messages.put(('collection_changed',))
             self.note_conversion(result, game)
             if preferences.get('write_gamelist', True) is not False:
                 self.write_gamelists([game])
+            self.place_folder_icons(game, preferences)
         except (OSError,ValueError,TypeError,KeyError):pass
+
+    def place_folder_icons(self, game, preferences):
+        """The icons of the game's machine folder and of the games folder, in a worker (the machine's picture may have to be fetched):
+        never a wait or an error for a conversion (folder_icons.py; the option « Folder icons »)."""
+        from . import folder_icons
+        if not folder_icons.enabled(preferences):
+            return
+
+        online, generation = folder_icons.online(preferences), folder_icons.generation()
+
+        def worker():
+            report = folder_icons.after_conversion(game.executable, game.system, online=online, preferences=preferences,
+                                                   generation=generation)
+            said = folder_icons.to_say(report)
+            if said:
+                self.messages.put(('log', self.tr_en('folder_icons_stopped', folder=said[0], error=said[1])))
+        threading.Thread(target=worker, daemon=True, name='retro-recomp-folder-icons').start()
 
     def write_gamelists(self, games):
         """Write or merge the gamelist.xml of the folders these games sit in (gamelist_xml.py); never an error for a conversion."""
@@ -169,6 +188,7 @@ class BatchSide:
         self.lock = threading.Lock()
         self.journal, self.journal_failed, self.checkpoint_failed = None, False, False
         self.shared, self.asked = {}, set()
+        self.copies = player_copies.Asked()   # the player's copies its card showed, and the answer
         self.line, self.taken = None, 0       # the line, and how many of `items` it took (the journal holds those only)
         self.started = time.perf_counter()
 
@@ -283,7 +303,8 @@ class BatchSide:
         # The line lowered the Stop flag when it opened (open_line): no unit lowers it again (clear_stop).
         return convert_in_groups(items, settings['output'], jobs=settings['jobs'], per_console=settings['per_console'],
             cancel=window.cancel, stop_now=window.stop_now, convert=convert_batch, clear_stop=False,
-            **options, shared_paths=self.shared,
+            in_use=getattr(window, 'earlier_in_use', None),     # « Replace » never takes the game being played
+            asked=self.copies, **options, shared_paths=self.shared,
             emit=window.batch_line, on_event=forward)
 
     def finish(self, units, count):
@@ -344,6 +365,6 @@ def unit_record(results):
     return {'requested': len(results), 'games': games, 'cancelled': False,
             'pending': len(results) - len(games) + count('stopped'), 'stopped': count('stopped'),
             'succeeded': count('success'), 'failed': count('error'), 'unrecognized': count('unrecognized'),
-            'skipped': count('skipped'), 'duplicates': count('duplicate'), 'existing': count('existing'),
+            'skipped': count('skipped'), 'measured': count('measured'), 'duplicates': count('duplicate'), 'existing': count('existing'),
             'current': count('current'),
             'pending_installations': sum(bool(result.get('pending_install')) for result in games)}

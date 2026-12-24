@@ -17,6 +17,8 @@
 #include <vector>
 
 #include "c64_session.h"
+#include "../disk_loading.h"
+#include "../wide_digest.h"
 
 using namespace vc64;
 using retro::vault::D64File;
@@ -85,8 +87,8 @@ struct RrC64Session {
     std::vector<i16> sound;
     size_t soundTaken = 0;
     RrC64FrameInfo info = { };
-    u64 jams = 0;
     bool wasTurning = false, pending = false;
+    RrDiskLoading loading = { };            // of the host alone: in no state, read by nothing of the machine
 
     int lines() const { return c64.vic.pal() ? 284 : 234; }
 
@@ -245,13 +247,17 @@ struct RrC64Session {
         c64.rrDispatch();
         for (;;) {
             try { c64.rrRunFrame(target); break; }
-            catch (StateChangeException &) { jams++; c64.rrDispatch(); }
+            catch (StateChangeException &) { c64.rrDispatch(); }
         }
         host.frame++;
         capture();
         bool turning = c64.drive8.isRotating();
         if (wasTurning && !turning && c64.drive8.hasModifiedDisk()) pending = true;
         wasTurning = turning;
+        // The drive reads for the machine when it turns and the bus between them moved lately (the core counts its idle frames). The motor alone says nothing: a game may leave it on.
+        if (rr_loading_busy(&loading, u64(host.frame), turning && c64.iec.metrics.idle < 2))
+            rr_loading_note(&loading, rr_wide_digest(0, picture.data(), size_t(lines()) * RR_C64_PICTURE_WIDTH * 4),
+                            rr_loading_sounds(sound.data() + sound.size() - 2 * info.samples, 2 * info.samples));
         return true;
     }
 
@@ -419,6 +425,7 @@ struct RrC64Session {
             ~Lean() { drive.rrLean = false; }
         } held { c64.drive8 };
         c64.drive8.rrLean = lean;
+        c64.rrDriveTime = 0;            // a frame that failed may have left cycles of the machine that goes away
         c64.load(from.at);
         c64.drive8.rrLean = false;
         apply(out);
@@ -445,6 +452,7 @@ struct RrC64Session {
         c64.rrDispatch();
         sound.clear(); soundTaken = 0;
         wasTurning = c64.drive8.isRotating();
+        rr_loading_moved(&loading);
         registers();
         return true;
     }
@@ -481,7 +489,8 @@ int rr_c64_frame(RrC64Session *s)
 }
 const char *rr_c64_error(const RrC64Session *s) { return s->error.c_str(); }
 uint64_t rr_c64_frame_number(const RrC64Session *s) { return u64(s->host.frame); }
-uint64_t rr_c64_jams(const RrC64Session *s) { return s->jams; }
+uint64_t rr_c64_jams(const RrC64Session *s) { return s->c64.cpu.rrJams; }
+uint64_t rr_c64_drive_jams(const RrC64Session *s) { return s->c64.drive8.cpu.rrJams; }
 int rr_c64_starting(const RrC64Session *s) { return !s->start.empty() && !s->host.started; }
 uint64_t rr_c64_started_frame(const RrC64Session *s) { return u64(s->host.started); }
 
@@ -501,15 +510,24 @@ int rr_c64_insert_disk(RrC64Session *s, unsigned index) { return (index < s->dis
 unsigned rr_c64_disk_index(const RrC64Session *s) { return unsigned(s->host.disk); }
 unsigned rr_c64_disk_count(const RrC64Session *s) { return s->diskCount; }
 int rr_c64_drive_turning(const RrC64Session *s) { return s->c64.drive8.isRotating(); }
+int rr_c64_loading(const RrC64Session *s) { return s->loading.now; }
+uint64_t rr_c64_loading_frames(const RrC64Session *s) { return s->loading.count; }
 
 uint64_t rr_c64_interpreted(const RrC64Session *s) { return s->c64.rrInstructions; }
 uint64_t rr_c64_drive_interpreted(const RrC64Session *s) { return s->c64.drive8.rrInstructions; }
 void rr_c64_set_native(RrC64Session *s, int on) { s->c64.rrNative = on != 0; }
+void rr_c64_set_native_drive(RrC64Session *s, int on) { s->c64.rrNativeDrive = on != 0; }
+void rr_c64_drive_counts(const RrC64Session *s, uint64_t out[7])
+{
+    auto &d = s->c64.drive8;
+    out[0] = d.rrRomNative; out[1] = d.rrRomUnlisted; out[2] = d.rrNativeObserved; out[3] = d.rrNativeSwept; out[4] = d.rrNativeReused; out[5] = d.rrRamUnlisted;
+    out[6] = d.rrNativeEntries;
+}
 uint64_t rr_c64_native(const RrC64Session *s) { return s->c64.rrNativeInstructions; }
 void rr_c64_shapes_teach(RrC64Session *s, int on)
 {
     if (on) s->c64.rrShapesAttach();
-    s->c64.rrTeach = on != 0;
+    s->c64.rrTeach = s->c64.drive8.rrTeach = on != 0;
 }
 size_t rr_c64_shapes_save(RrC64Session *s, uint8_t **out)
 {
@@ -520,9 +538,9 @@ size_t rr_c64_shapes_save(RrC64Session *s, uint8_t **out)
     return table.size();
 }
 int rr_c64_shapes_load(RrC64Session *s, const void *data, size_t size) { return s->c64.rrShapesLoad((const u8 *)data, size); }
-void rr_c64_peddle_counts(const RrC64Session *s, uint64_t out[2], uint64_t ops[256])
+void rr_c64_peddle_counts(const RrC64Session *s, uint64_t out[3], uint64_t ops[256])
 {
-    out[0] = s->c64.rrEntries; out[1] = s->c64.rrFlagged;
+    out[0] = s->c64.rrEntries; out[1] = s->c64.rrFlagged; out[2] = s->c64.rrNativeEntries;
     for (int i = 0; i < 256; i++) ops[i] = s->c64.rrPeddleOps[i];
 }
 void rr_c64_shapes_counts(const RrC64Session *s, uint64_t out[6])
@@ -590,7 +608,7 @@ size_t rr_c64_state_save(const RrC64Session *s, void *buffer, size_t capacity)
 }
 int rr_c64_state_load(RrC64Session *s, const void *buffer, size_t size)
 {
-    try { int loaded = s->load((const u8 *)buffer, size); if (loaded && s->c64.rrShapes) s->c64.rrShapes->dirtyAll(); return loaded; }
+    try { int loaded = s->load((const u8 *)buffer, size); if (loaded && s->c64.rrShapes) s->c64.rrShapesAttach(); return loaded; }
     catch (const std::exception &problem) { s->error = problem.what(); }
     catch (...) { s->error = "the core refused the state"; }
     return 0;

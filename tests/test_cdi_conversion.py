@@ -7,13 +7,17 @@ import sys
 import tempfile
 import threading
 import unittest
+import zipfile
+import zlib
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from retrorecomp import cdi_build, cdi_conversion, cdi_engine, cdi_static, compilation_inputs, disc_pack, hostkit, psx_disc  # noqa: E402
+from retrorecomp import bios_tree, cdi, firmware_search, paths, cdi_build, cdi_conversion, cdi_dvc, cdi_engine, cdi_rom, cdi_static, compilation_inputs, disc_pack, hostkit, psx_disc  # noqa: E402
+from retrorecomp.systems import get_profile  # noqa: E402
 from tests.test_cdi_codegen import names  # noqa: E402
 
 LISTED = names(op_link=0x4E55, op_moveq=0x7001, op_rts=0x4E75, op_bcc=0x6100, op_trap=0x4E40, op_lea=0x41FA, op_unlk=0x4E5D)
@@ -174,6 +178,101 @@ class ProjectTests(unittest.TestCase):
         for name in cdi_build.GAME_FILES:
             self.assertTrue((ROOT / 'native' / name).is_file(), name)
             self.assertIn('native/' + name, inputs)
+
+    def test_the_cartridge_is_built_only_with_it_and_its_files_are_the_machines(self):
+        inputs = compilation_inputs.manifest_names('cdi')
+        plain, with_cartridge = cdi_build.game_cmake(), cdi_build.game_cmake(True)
+        for name in cdi_dvc.SOURCES:
+            self.assertNotIn(name, plain)
+            self.assertIn(f'machine/{name}', with_cartridge)
+        self.assertIn('machine/cdi_dvc_absent.c', plain)
+        self.assertNotIn('cdi_dvc_absent.c', with_cartridge)
+        self.assertNotIn('RR_CDI_CARTRIDGE', plain)
+        self.assertIn('RR_CDI_CARTRIDGE', with_cartridge)
+        for name in cdi_dvc.OWN_HEADERS:
+            self.assertIn('native/cdi_machine/' + name, inputs)
+        self.assertNotEqual(cdi_build.state_config('a' * 64, 'Game', 'b' * 64, True), cdi_build.state_config('a' * 64, 'Game', 'b' * 64, True, 'd' * 64))
+
+    def test_a_play_after_a_stop_drops_the_pictures_never_shown(self):
+        # Without it the queue stays full, the decoder takes nothing more and the film stops after a second (Playboy's Complete Massage).
+        self.assertIn(('dvc.c', '\t\td->vplay = 1;\n\t\td->vpause = 0;\n',
+                       '\t\td->vplay = 1;\n\t\tif (d->vpause)\n\t\t\td->queued = 0;\n\t\td->vpause = 0;\n', 1), cdi_dvc.EDITS)
+
+    def test_the_cartridge_rom_is_found_beside_the_player_rom(self):
+        image = bytes(range(256)) * 512                                                        # authored: 128 KiB
+        even, odd = image[0::2], image[1::2]
+        known = {'CARTRIDGE_CRC': zlib.crc32(image), 'CARTRIDGE_TWICE_CRC': zlib.crc32(image * 2),
+                 'CARTRIDGE_EVEN_CRC': zlib.crc32(even), 'CARTRIDGE_ODD_CRC': zlib.crc32(odd)}
+        with mock.patch.multiple(cdi_rom, **known), tempfile.TemporaryDirectory() as temporary:
+            folder = Path(temporary)
+            player = folder / 'cdi220b.rom'
+            player.write_bytes(bytes(cdi_rom.ROM_BYTES))
+            self.assertIsNone(cdi_rom.cartridge(player))
+            self.assertIsNone(cdi_rom.cartridge(None))
+            (folder / 'vmpega.rom').write_bytes(image * 2)                                     # beside the file given, or in the folder
+            for option in (player, folder):
+                self.assertEqual(cdi_rom.cartridge(option).data, image)
+            (folder / 'vmpega.rom').unlink()
+            with zipfile.ZipFile(folder / 'cdi490a.zip', 'w') as archive:                      # MAME's two halves
+                archive.writestr('fmv odd.bin', odd)
+                archive.writestr('fmv even.bin', even)
+            self.assertEqual(cdi_rom.cartridge(player).data, image)
+            (folder / 'cdi490a.zip').write_bytes(b'not a zip')
+            self.assertIsNone(cdi_rom.cartridge(player))
+
+    def test_adding_the_cartridge_rom_changes_only_the_games_that_hold_mpeg(self):
+        item = SimpleNamespace(path=Path('game.cue'), sha256='e' * 64)
+        fake = cdi_rom.CartridgeRom(Path('vmpega.rom'), bytes(cdi_rom.CARTRIDGE_BYTES))
+        with mock.patch.object(cdi, 'player_rom', return_value=None):
+            with mock.patch.object(cdi_rom, 'cartridge', return_value=None), mock.patch.object(cdi, 'holds_video') as read:
+                plain = cdi.machine_identity('player.rom', '', item)
+                read.assert_not_called()                                    # without a cartridge ROM no disc is read for it
+            with mock.patch.object(cdi_rom, 'cartridge', return_value=fake):
+                with mock.patch.object(cdi, 'holds_video', return_value=False):
+                    self.assertEqual(cdi.machine_identity('player.rom', 'vmpega.rom', item), plain)
+                with mock.patch.object(cdi, 'holds_video', return_value=True):
+                    self.assertNotEqual(cdi.machine_identity('player.rom', 'vmpega.rom', item), plain)
+
+    def test_a_disc_is_read_once_to_know_whether_it_holds_mpeg(self):
+        def sector(mode=0x08, coding=0):
+            return b'\0' * 15 + b'\x02' + bytes((1, 0, mode, coding)) * 2 + bytes(2352 - 24)
+        with tempfile.TemporaryDirectory() as temporary:
+            folder = Path(temporary)
+            answers = []
+            for name, third in (('plain', sector(0x24, 0x05)), ('video', sector(0x62, 0x0F)), ('sound', sector(0x64, 0x7F))):
+                (folder / f'{name}.bin').write_bytes(sector() + sector() + third)
+                (folder / f'{name}.cue').write_text(f'FILE "{name}.bin" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\n', encoding='ascii')
+                answers.append(cdi_static.disc_holds_video(folder / f'{name}.cue'))
+            self.assertEqual(answers, [False, True, True])
+            found = SimpleNamespace(members=(folder / 'video.cue',))
+            with mock.patch.object(paths, 'data_directory', return_value=folder / 'datas'), \
+                    mock.patch.object(cdi, 'read_input', return_value=found) as read:
+                self.assertTrue(cdi.holds_video(folder / 'video.cue', 'f' * 64))
+                self.assertTrue(cdi.holds_video(folder / 'video.cue', 'f' * 64))
+                read.assert_called_once()
+
+    def test_the_folder_search_finds_the_cartridge_rom_by_its_checksum(self):
+        image = bytes(range(256)) * 512                                                        # authored: 128 KiB
+        with mock.patch.multiple(cdi_rom, CARTRIDGE_CRC=zlib.crc32(image), CARTRIDGE_TWICE_CRC=zlib.crc32(image * 2)), \
+                tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / 'deep' / 'down').mkdir(parents=True)
+            (root / 'deep' / 'down' / 'any name.bin').write_bytes(image * 2)
+            (root / 'other.rom').write_bytes(bytes(len(image)))
+            hits = firmware_search.search(root).hits['cdi_cartridge_rom']
+            self.assertEqual([hit.path for hit in hits], [root / 'deep' / 'down' / 'any name.bin'])
+            self.assertEqual(cdi_rom.cartridge(str(hits[0].path), None).data, image)
+        self.assertIn('cdi_cartridge_rom', get_profile('cdi').option_key_names)
+        self.assertTrue(bios_tree.optional('cdi_cartridge_rom'))
+
+    def test_the_routes_of_a_cartridge_game_press_the_same_things_later(self):
+        plain = cdi_conversion.routes('12345678' * 8, frames=3600, level='standard')
+        late = cdi_conversion.routes('12345678' * 8, frames=3600, level='standard', late=cdi_conversion.CARTRIDGE_LATE)
+        self.assertEqual(plain, cdi_conversion.routes('12345678' * 8, frames=3600, level='standard', late=0))
+        for (name, frames, text), (other, longer, moved) in zip(plain, late):
+            self.assertEqual((other, longer), (name, frames + cdi_conversion.CARTRIDGE_LATE))
+            rows = [tuple(map(int, line.split())) for line in text.splitlines()]
+            self.assertEqual([tuple(map(int, line.split())) for line in moved.splitlines()], cdi_conversion.delayed(rows, cdi_conversion.CARTRIDGE_LATE))
 
     def test_a_state_belongs_to_the_disc_the_rom_and_the_machine(self):
         first = cdi_build.state_config('a' * 64, 'Game', 'b' * 64, True)

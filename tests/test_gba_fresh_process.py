@@ -55,7 +55,7 @@ class FakeProcess:
                     stdout = ''
                     stderr = '[runtime] save file too large' + chr(10)
                 return Refused()
-            sav_file.replace(sav_file.with_name(sav_file.name + '.damaged'))
+            sav_file.replace(sav_file.with_name(sav_file.name + '.unusable-1'))
         known_save = sav_file.is_file()
         if save and not self.old_player:
             (cwd / 'datas' / 'states').mkdir(parents=True, exist_ok=True)

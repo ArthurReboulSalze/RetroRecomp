@@ -290,7 +290,7 @@ def machine_sources(base, emit):
     Returns CMake settings. The tree is generated here, in the converter's own
     Python, so a packaged application needs no separate interpreter.
     """
-    from .console16 import dependencies16
+    from .engine_checkouts import dependencies16
     from .neogeo_build import pinned_dependency, GEOLITH_REV
     from tools.x68000_reference import HISSORII_REV
     from tools.x68000_base74 import generate as generate_machine

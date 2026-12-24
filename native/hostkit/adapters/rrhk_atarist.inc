@@ -4,7 +4,7 @@
  * Included by native/atarist_machine/atarist_player.c, which owns the Atari ST session (atarist_session.h) and defines the frontend
  * variables that rrhk_computer.inc reads. What the computers share (the guest keyboard and its Ctrl+Alt chords, the captured
  * mouse, the mouse-game profile, the floppy keys, the function keys, the rows of the F1 page, the window preferences) comes from
- * rrhk_computer.inc, unchanged; what is the ST's stays here: the joysticks of ports 1 and 0, the mouse of port 0, the keys as
+ * rrhk_computer.inc, unchanged; what is the ST's stays here: the joysticks of ports 1 and 0, the mouse of port 0, which of them player 1's pad is, the keys as
  * libretro key codes (Hatari's IKBD maps them to ST scan codes), the floppy changes, the picture and the sound of the session.
  * Guest state is never filtered. */
 #include "hostkit/hostkit.h"
@@ -12,6 +12,7 @@
 #include "runtime_i18n.h"
 #include "display_settings.h"
 #include "../../atarist_machine/atarist_snapshot.h"
+#include "hostkit/words/atarist.inc"   /* its own game-menu words (rr_words_add) */
 #include <math.h>
 
 /* The actions, in menu order; the bit of an action is 1 << its index. Fire is the joystick's button (and the mouse's left
@@ -45,6 +46,9 @@ static const RrhkAction s_actions[S_ACTIONS] = {
 #define RRC_HELP_MOUSE 1
 #define RRC_HELP_DISKS 1   /* the game's disks and the blank save disk; no drive B, no eject (s_disks) */
 #include "hostkit/adapters/rrhk_computer.inc"
+#include "hostkit/adapters/rrhk_save_held.inc"
+#include "hostkit/adapters/rrhk_start_hint.inc"
+#include "hostkit/adapters/rrhk_pad_mouse.inc"   /* player 1's pad as the mouse */
 
 /* The libretro key code of an SDL scancode (the code Hatari's frontend maps to an ST scan code), 0: none. Home is ClrHome,
  * End Undo, Page Up Help (as on Hatari's own host); the keypad keeps its keys. */
@@ -89,7 +93,11 @@ static struct {
    char commit_path[PATH_CAP];      /* the host's own disk-writes file */
    uint8_t *boot, *scratch;         /* in a match: the machine after its first frame (a restart goes back to it) and room to compose the restart */
    size_t boot_size, capacity;
+   int rate; unsigned rate_held;    /* the picture rate of the last live frame, and for how many frames it has held */
 } sa;
+
+/* Player 1's pad is the joystick of port 1 or the mouse (rrhk_pad_mouse.inc): the row at the top of player 1's gamepad page. */
+static const RrhkPadRow s_pad_rows[1] = {{1, "Acts as", 2, x_pad_modes, x_pad_mode, x_pad_mode_set, x_pad_mode_icon}};
 
 static unsigned s_joystick_bits(uint16_t pad) {
    unsigned bits = 0;
@@ -117,9 +125,11 @@ static void s_inputs(void) {
    int left = 0, right = 0, dx = 0, dy = 0;
    SDL_Keymod mod = SDL_GetModState();
    memset(held, 0, sizeof held);
+   mouse_game = x_pad_is_mouse();
    player_poll();
    if (!player_blocked() && input_focus) {
-      if (!mouse_game) { bits1 = s_joystick_bits(ca.pad[0]); bits0 = s_joystick_bits(ca.pad[1]); }
+      if (!mouse_game) bits1 = s_joystick_bits(ca.pad[0]);
+      bits0 = s_joystick_bits(ca.pad[1]);
       left = player_mouse(RETRO_DEVICE_ID_MOUSE_LEFT, mouse_grab && (mouse_buttons & SDL_BUTTON_LMASK) != 0);
       right = player_mouse(RETRO_DEVICE_ID_MOUSE_RIGHT, mouse_grab && (mouse_buttons & SDL_BUTTON_RMASK) != 0);
       dx = player_mouse(RETRO_DEVICE_ID_MOUSE_X, mouse_dx);
@@ -130,13 +140,13 @@ static void s_inputs(void) {
    }
    /* In a match the guest gets the frame's words and the host's keys only, the same on every seat, whatever this window's focus
     * or menus: the two joysticks, the keys the host types (session ABI 9), else Start as Return, the mouse of the frame (session
-    * ABI 10, player_mouse). */
+    * ABI 10, player_mouse). Never this PC's own « Acts as »: a pad that is the mouse says it in the frame's pointer (x_pad_run_mouse). */
    if (rrhk_session_active()) {
       memset(held, 0, sizeof held);
       left = player_mouse(RETRO_DEVICE_ID_MOUSE_LEFT, 0); right = player_mouse(RETRO_DEVICE_ID_MOUSE_RIGHT, 0);
       dx = player_mouse(RETRO_DEVICE_ID_MOUSE_X, 0); dy = player_mouse(RETRO_DEVICE_ID_MOUSE_Y, 0);
-      bits1 = bits0 = 0;
-      if (!mouse_game) { bits1 = s_joystick_bits(ca.pad[0]); bits0 = s_joystick_bits(ca.pad[1]); }
+      bits1 = x_pad_run_mouse() ? 0 : s_joystick_bits(ca.pad[0]);
+      bits0 = s_joystick_bits(ca.pad[1]);
       s_keyboard(held, mod);
       if (!guest_keyboard && player_start() > 0) held[RETROK_RETURN] = 1;
    }
@@ -154,7 +164,9 @@ static void s_inputs(void) {
 static void s_disks(void) {
    unsigned count = rr_st_disk_count(session), index, at;
    char text[96];
+   if (rrc_save_held_notice(writes_hold.refused, true)) rrc_start_told = true;      /* this one is worth more than the hint of the start */
    if (rrhk_session_active()) { want_eject = want_swap = false; return; }      /* a snapshot does not swap disks: no change in a match */
+   if (count > 1) rrc_start_hint(rr_tr("Ctrl+Alt+Page Down  Next disk"), true);      /* the game asks for a disk without saying which keys change it */
    if (want_eject) { want_eject = false; player_notice("Eject is not available on the Atari ST"); }
    if (!want_swap) return;
    want_swap = false;
@@ -188,16 +200,34 @@ static size_t s_audio(int16_t *pcm, size_t capacity) {
    return n;
 }
 
+/* The kit paces the game, and decides Sync to display, by frame_seconds, which it reads at every frame. The machine's rate is
+ * not known when the game opens: Hatari comes out of its reset at 60 Hz and the TOS of a PAL machine sets 50 Hz three frames
+ * later (and a game may switch at any time). The rate is taken once it has held S_RATE_HELD frames, so that neither the reset
+ * nor a frame or two at another rate moves the pace. Read once before the first frame, as before 1.15.7, it stayed at 60 Hz
+ * for the whole game: on a 60 Hz screen a 50 Hz game was locked to it, 20 % too fast, and its sound piled up in the queue
+ * (tools/atarist_display_rate_check.py). */
+#define S_RATE_HELD 10u
+static void s_follow_rate(void) {
+   const int rate = rr_st_refresh_rate(session);
+   sa.rate_held = rate == sa.rate ? sa.rate_held + 1 : 1;
+   sa.rate = rate;
+   if (sa.rate_held == S_RATE_HELD && rate > 0) ((RrhkMachine *)rrhk_adapter())->frame_seconds = 1.0 / (double)rate;
+}
+
+/* Fast loading by the key, and by itself while the game reads its disk behind a picture that stands still. Never in a match. */
+static bool s_fast_forward(void) { return x_fast_forward() || (!rrc_session() && !player_blocked() && rr_st_loading(session)); }
+
 static bool s_run_frame(uint16_t p1, uint16_t p2) {
    size_t got;
    int w, h, stride;
    rrc_pads(p1, p2);
-   fast_forward = x_fast_forward();
+   fast_forward = s_fast_forward();
    live_test_tick(frame_number);
    s_inputs();
    s_disks();
    if (rr_st_frame(session) != 0) { fail(rr_st_error(session)); return false; }
    frame_number++;
+   if (!rrhk_session_silent()) s_follow_rate();      /* a frame run again after a correction is no new frame */
    if (sa.boot && !sa.boot_size && rrhk_session_active()) sa.boot_size = rr_st_snapshot_save(session, sa.boot, sa.capacity);      /* the first frame of a match: what a restart goes back to */
    if (!sa.effects_off) writes_tick(false);
    rr_st_picture(session, &w, &h, &stride);
@@ -268,7 +298,7 @@ static bool s_session_save_put(const void *in, size_t size) {
  * Nothing is written when the match played on the untouched disks because the saved one was too big, or when the host has no file and wrote nothing. */
 static bool s_session_save_commit(void) {
    uint8_t *data = NULL, *previous;
-   uint32_t previous_size;
+   size_t previous_size;
    size_t size;
    char temporary[PATH_CAP + 8], backup[PATH_CAP + 8];
    wchar_t from[PATH_CAP], to[PATH_CAP];
@@ -277,9 +307,11 @@ static bool s_session_save_commit(void) {
    if (!sa.commit_path[0] || sa.save_kept) return false;
    if (!rr_st_writes_count(session)) return true;
    if (!(size = rr_st_writes_serialize(session, &data)) || !data) return false;
+   unsigned tries = RR_SAVE_TRIES;
    snprintf(temporary, sizeof temporary, "%s.tmp", sa.commit_path);
    snprintf(backup, sizeof backup, "%s.bak", sa.commit_path);
-   if ((previous = read_file(sa.commit_path, &previous_size))) {         /* the file it replaces, kept */
+   if (!rr_from_utf8(sa.commit_path, to, PATH_CAP) || rr_save_read(to, 64u << 20, &tries, &previous, &previous_size) == RR_SAVE_HELD) { free(data); return false; }
+   if (previous) {                                                       /* the file it replaces, kept */
       f = open_utf8(backup, L"wb");
       ok = f && fwrite(previous, 1, previous_size, f) == previous_size;
       if (f && fclose(f)) ok = false;
@@ -296,7 +328,7 @@ static bool s_session_save_commit(void) {
  * more than the match can carry. Neither writes its file during the match: the writes stay in memory. */
 extern bool rrhk_session_guest(void);       /* the kit's: this seat is a guest in the match */
 static void s_session_begin(uint64_t clock) {
-   if (writes_path[0]) snprintf(sa.commit_path, sizeof sa.commit_path, "%s", writes_path);      /* the host's own file, written back once at a clean end */
+   if (writes_path[0] && !writes_hold.held) snprintf(sa.commit_path, sizeof sa.commit_path, "%s", writes_path);      /* the host's own file, written back once at a clean end; one that another program holds never */
    writes_path[0] = 0;
    if (rrhk_session_guest()) {
       if (!sa.save_put) rr_st_writes_forget(session);               /* a guest: the host had none */
@@ -338,7 +370,11 @@ static const RrhkGuestKey s_guest_keys[] = {
    {"k/", "KEYPAD /", SDL_SCANCODE_KP_DIVIDE}, {"k*", "KEYPAD *", SDL_SCANCODE_KP_MULTIPLY}, {"k(", "KEYPAD (", SDL_SCANCODE_KP_LEFTPAREN}, {"k)", "KEYPAD )", SDL_SCANCODE_KP_RIGHTPAREN}, {0},
    {"k1", "KEYPAD 1", SDL_SCANCODE_KP_1}, {"k2", "KEYPAD 2", SDL_SCANCODE_KP_2}, {"k3", "KEYPAD 3", SDL_SCANCODE_KP_3}, {"k0", "KEYPAD 0", SDL_SCANCODE_KP_0},
    {"k.", "KEYPAD .", SDL_SCANCODE_KP_PERIOD}, {"kE", "KEYPAD ENTER", SDL_SCANCODE_KP_ENTER}, {0}, {0}, {0}, {0}, {0}, {0}, {0}};
-static const char *s_pad_default(int player, int action) { (void)player; return action == S_START ? "RETURN" : NULL; }
+/* What a control of the pad does without a key, on the gamepad page: Return, the joystick (NULL) or the mouse. */
+static const char *s_pad_default(int player, int action) {
+   if (action == S_START) return "RETURN";
+   return x_pad_mouse_label(player, action);
+}
 
 const RrhkMachine *rrhk_adapter(void) {
    static RrhkMachine machine;
@@ -349,7 +385,7 @@ const RrhkMachine *rrhk_adapter(void) {
       machine.actions = s_actions; machine.action_count = S_ACTIONS;
       machine.up = S_UP; machine.down = S_DOWN; machine.left = S_LEFT; machine.right = S_RIGHT; machine.start = S_START;
       machine.max_width = RR_ST_PICTURE_MAX_WIDTH; machine.max_height = RR_ST_PICTURE_MAX_HEIGHT;
-      machine.frame_seconds = 1.0 / 50.0;
+      machine.frame_seconds = 1.0 / 50.0;          /* until s_follow_rate knows the machine's */
       machine.audio_model = RRHK_AUDIO_QUEUE; machine.audio_rate = 44100; machine.audio_chunked = true;
       machine.video_section = L"AtariST"; machine.autofire_section = L"AtariST"; machine.indexed_bindings = true;
       machine.machine_fkeys = 10;
@@ -363,12 +399,14 @@ const RrhkMachine *rrhk_adapter(void) {
       machine.settings_loaded = x_settings_loaded; machine.help_rows = x_help_rows;
       machine.option_rows = x_option_rows; machine.key_event = x_key_event;
       machine.frame_start = x_frame_start; machine.finished = x_finished;
-      machine.event = x_event; machine.keyboard_pad = x_keyboard_pad; machine.fast_forward = x_fast_forward; machine.game_rect = x_game_rect;
+      machine.event = x_event; machine.keyboard_pad = x_keyboard_pad; machine.fast_forward = s_fast_forward; machine.game_rect = x_game_rect;
       machine.action_held = x_action_held; machine.combo_actions = 1u << RRC_PAUSE;
       machine.snap_bound = s_snap_bound; machine.snap_save = s_snap_save; machine.snap_load = s_snap_load;
       machine.digest = s_digest; machine.side_effects = s_side_effects; machine.session_begin = s_session_begin;
       machine.session_keys = x_session_keys;
-      machine.session_mouse = x_session_mouse;
+      machine.session_mouse = x_pad_session_mouse;
+      machine.words = RR_WORDS_ATARIST_ROWS; machine.word_count = RR_WORDS_ATARIST_COUNT;
+      machine.pad_rows = s_pad_rows; machine.pad_row_count = 1;      /* « Acts as » on player 1's gamepad page */
       machine.session_save = s_session_save; machine.session_save_put = s_session_save_put; machine.session_save_commit = s_session_save_commit;
       rrc_pad_key_table(&machine, s_guest_keys, sizeof s_guest_keys / sizeof s_guest_keys[0], S_KEY_COLUMNS, S_KEY1, s_pad_default);
    }
@@ -378,8 +416,9 @@ const RrhkMachine *rrhk_adapter(void) {
 /* The windowed game: the kit runs the loop and calls s_run_frame for each guest frame. */
 static int player_run_windowed(const char *title) {
    RrhkMachine *machine = (RrhkMachine *)rrhk_adapter();
-   machine->frame_seconds = 1.0 / (double)(rr_st_refresh_rate(session) > 0 ? rr_st_refresh_rate(session) : 50);
    machine->audio_rate = rr_st_audio_rate(session);
+   x_pad_mode_load();       /* the conversion's default (RR_ST_MOUSE_GAME), then the player's choice */
+   mouse_game = false;      /* each frame's inputs say it (s_inputs); until then no game captures the PC's mouse, whatever the pad is */
    ca.windowed = true;
    return rrhk_main(machine, title, 2);
 }

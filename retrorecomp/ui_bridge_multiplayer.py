@@ -155,7 +155,8 @@ class MultiplayerServices:
                 if typed is not None and not lobby_client.joinable_address(typed):
                     return {'error': 'mp_error_ipv4_only'}
                 here = ipv6_address.for_room(address)
-                config, text = host_config(*arguments, internet=True, public_address=typed, address6=here.address if here else None)
+                config, text = host_config(*arguments, internet=True, public_address=typed, address6=here.address if here else None,
+                                           typed_here=lobby_client.own_address(typed))
             else:
                 config, text = host_config(*arguments)
         except (OSError, ValueError, TypeError):    # host_config refuses an address off the local network

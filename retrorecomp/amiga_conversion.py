@@ -1,4 +1,4 @@
-"""Commodore Amiga conversion (experimental): a WHDLoad install becomes a standalone game (MIT).
+"""Commodore Amiga conversion (experimental): a WHDLoad install, or a game on floppy disks, becomes a standalone game (MIT).
 
 Every conversion starts from a fresh reference run: the install (the slave and its data files, read from the player's archive)
 runs on vAmiga's Core with every 68000 instruction on Moira's interpreter, and the instructions it runs from RAM are recorded.
@@ -8,6 +8,9 @@ interpreter; beyond the routes a sweep over images of memory adds more of the sa
 its trace (picture, sound, RAM, CPU registers of every frame) must equal the reference's; so must the compressed copy that is
 delivered, and a quick state saved by it must continue the same timeline in a fresh process. Nothing is claimed beyond those
 bounded routes: the hardware fidelity is vAmiga's, unmeasured here, and the routes are scripts, not play.
+
+A floppy game (`amiga_floppy`) takes the same road with other inputs: its disks and the player's Kickstart instead of a slave and its files,
+longer routes (it loads at the drive's speed), and no resload call. The disk the native game leaves must equal the reference's too.
 
 The private memory of this machine lives under `<library>/amiga/<game>/` (the archive's SHA-256): `compilation.json` and the
 observations of the last conversion, which help the next one and never replace its fresh reference.
@@ -110,6 +113,11 @@ def sdk_stamp(part: str | None = None) -> str:
     return value.hexdigest()
 
 
+def is_floppy(source) -> bool:
+    """Whether the input is a game on a floppy disk (`amiga_floppy.FloppyInput`) and not a WHDLoad install."""
+    return getattr(source, 'floppy', False) is True
+
+
 def ntsc_install(source) -> bool:
     """An install made for an NTSC machine says so in its archive's name (WHDLoad's own default is the PAL machine)."""
     return 'ntsc' in source.path.stem.casefold()
@@ -126,6 +134,8 @@ CD32_WORDS = (b'lowlevel.library', b'cd32')
 def cd32_pad(source, slave: bytes) -> bool:
     """Whether the install gets CD32 pads instead of joysticks (RR_AMIGA_CD32_PAD, --cd32-pad for the reference runs)."""
     from .systems.amiga import CD32_FOLDERS
+    if is_floppy(source):
+        return False
     lowered = slave.lower()
     return source.path.parent.name.lower() in CD32_FOLDERS or any(word in lowered for word in CD32_WORDS)
 
@@ -325,13 +335,15 @@ def reference_build(base: Path, core: Path, stamp: str, emit, model: Model = A50
 
 def extract_install(source, folder: Path, model: Model = A500) -> dict:
     """The slave and the data files, extracted from the archive into `folder` with an `install.txt` the reference player reads."""
-    from . import amiga_lha, amiga_whdload
+    from . import amiga_floppy, amiga_media, amiga_whdload
+    if is_floppy(source):
+        return amiga_floppy.extract(source, folder, ntsc_install(source), model.number)
     blob = source.data()
     install = amiga_whdload.install(blob, choose=source.slave_path)
     if folder.exists():
         shutil.rmtree(folder)
     (folder / 'files').mkdir(parents=True)
-    slave = amiga_lha.extract(blob, next(m for m in amiga_lha.members(blob) if m.name == install.slave_path))
+    slave = amiga_media.extract(blob, next(m for m in amiga_media.members(blob) if m.name == install.slave_path))
     (folder / 'game.slave').write_bytes(slave)
     custom = amiga_whdload.custom_options(blob, install)
     lines = ['slave game.slave', f'ntsc {int(ntsc_install(source))}', *([f'model {model.number}'] if model is not A500 else []),
@@ -340,7 +352,7 @@ def extract_install(source, folder: Path, model: Model = A500) -> dict:
     for n, (name, member) in enumerate(sorted(install.files.items())):
         if '\t' in name or '\n' in name:
             raise ConversionError(f'Amiga: an install file name the player cannot carry: {name!r}.')
-        data = amiga_lha.extract(blob, member)
+        data = amiga_media.extract(blob, member)
         stored = f'files/{n:05d}.bin'
         (folder / stored).write_bytes(data)
         names[name] = stored
@@ -352,11 +364,13 @@ def extract_install(source, folder: Path, model: Model = A500) -> dict:
 def recovery_record(source, extracted: dict, folder: Path) -> dict:
     """What a later reconversion needs to take the install back from the exported game without its archive (rom_from_export):
     each file the game holds by name and SHA-256, the data folder, and the icon's ToolTypes the conversion reads (no game byte)."""
-    from . import amiga_lha, amiga_whdload
+    from . import amiga_media, amiga_whdload
+    if is_floppy(source):
+        return {'disks': [disk.metadata() for disk in source.disks]}
     blob, install = source.data(), extracted['install']
-    icon = amiga_whdload.slave_icon(amiga_lha.members(blob), install.slave_path)
+    icon = amiga_whdload.slave_icon(amiga_media.members(blob), install.slave_path)
     tooltypes = [] if icon is None else [
-        text for text in amiga_whdload.icon_strings(amiga_lha.extract(blob, icon))
+        text for text in amiga_whdload.icon_strings(amiga_media.extract(blob, icon))
         if amiga_whdload._CUSTOM.match(text.strip()) or amiga_whdload._DATA_TOOLTYPE.match(text.strip())]
     return {'slave': [install.slave_path, hashlib.sha256(extracted['slave']).hexdigest()], 'data_dir': install.data_dir,
             'files': [[name, hashlib.sha256((folder / stored).read_bytes()).hexdigest()] for name, stored in sorted(extracted['files'].items())],
@@ -391,9 +405,10 @@ def payload(project: Path, source, extracted: dict, folder: Path, title: str, mo
     resources[NOTICE_RESOURCE] = notices
     if kickstart is not None:
         resources[KICKSTART_RESOURCE] = kickstart
-    slave = project / 'blob-300.bin'
-    slave.write_bytes(extracted['slave'])
-    resources[300] = slave
+    blobs = [disk.read_bytes() for disk in extracted['disks']] if is_floppy(source) else [extracted['slave']]
+    for n, blob in enumerate(blobs):    # 300: the slave, or a floppy game's disks from there on (it has no data file)
+        resources[300 + n] = project / f'blob-{300 + n:03d}.bin'
+        resources[300 + n].write_bytes(blob)
     rows = []
     for n, (name, stored) in enumerate(sorted(extracted['files'].items())):
         identifier = 301 + n
@@ -411,9 +426,12 @@ def payload(project: Path, source, extracted: dict, folder: Path, title: str, mo
               *(['#define RR_AMIGA_MODEL RR_AMIGA_MODEL_A1200'] if model.number == 1200 else []),
               *(['#define RR_AMIGA_CPU_STOCK_ONLY 1'] if source.sha256 in CPU_STOCK_ONLY else []),
               *(['#define RR_AMIGA_CD32_PAD 1'] if cd32_pad(source, extracted['slave']) else []),
-              '#define RR_AMIGA_CUSTOM {' + ','.join(f'{value}u' for value in extracted['custom']) + '}',
+              *(['#define RR_AMIGA_CUSTOM {' + ','.join(f'{value}u' for value in extracted['custom']) + '}'] if not is_floppy(source) else []),
               *(f'#define RR_AMIGA_VIEW_{axis} {value}' for axis, value in zip('XYWH', view or (0, 0, 0, 0))),
-              '#define RR_AMIGA_SLAVE_RESOURCE 300',
+              *(['#define RR_AMIGA_DISK_RESOURCE 300', f'#define RR_AMIGA_DISK_COUNT {len(source.disks)}', f'#define RR_AMIGA_DISK_START {source.start}']
+                if is_floppy(source) else ['#define RR_AMIGA_SLAVE_RESOURCE 300']),
+              *(['#define RR_AMIGA_DISK_CUES {' + ','.join(f'{{{int(kind == "picture")},0x{value:x}ull,{disk}u,{press}}}' for kind, value, disk, press in extracted['cues']) + '}']
+                if extracted.get('cues') else []),
               *([f'#define RR_AMIGA_KICKSTART_RESOURCE {KICKSTART_RESOURCE}'] if kickstart is not None else []),
               'typedef struct {const char *name;unsigned resource;} RrAmigaPayloadFile;',
               'static const RrAmigaPayloadFile rr_amiga_files[]={', *rows, '{0,0}};',
@@ -595,6 +613,8 @@ def no_picture_hint(source, model: Model) -> str:
     On the Amiga 1200, an install whose slave asks for neither a 68020 nor AGA (`amiga.slave_wants_a1200`) was sent there by its folder or by
     the player, and may play on the Amiga 500: Alpha-1 (player's report 295, 1.15.0), one archive in both folders, plays there and stays
     black here."""
+    if is_floppy(source):
+        return ' Its disk may need another Kickstart, or its copy protection may not be in the image.'
     if model is A500:
         return ' Some installs need a faster processor: try it as an Amiga 1200 game.'
     from .amiga import slave_wants_a1200
@@ -635,6 +655,71 @@ def replay(binary: Path, folder: Path, frames: int, events: Path, *, install: Pa
     if report.get('frames') != frames:
         raise ConversionError('Amiga validation returned an incomplete run.')
     return report
+
+
+def with_disk_changes(source, routes, player: Path, install: Path, checks: Path) -> tuple[list, list, dict]:
+    """The routes of a floppy game of several disks, its requests for a disk as cues of the player (written in `install`'s install.txt), and
+    the changes each route then makes (`amiga_floppy.plan_changes`, `cues_at`), all found on the reference. A long route is planned like
+    the others."""
+    from . import amiga_floppy
+    listing = install / 'install.txt'
+    plain = listing.read_text(encoding='utf-8')
+
+    def play(name, label, events, length):
+        """One reference run: the report of its drive, and the picture and the address of each of its frames."""
+        folder = checks / f'disks-{name}' / label
+        folder.mkdir(parents=True, exist_ok=True)
+        script = write_events(folder / 'inputs.txt', events)
+        try:
+            drive = replay(player, folder, length, script, install=install, reference=True)['drive']
+            with (folder / 'trace.tsv').open(encoding='ascii') as trace:
+                next(trace)
+                rows = [(int(video, 16), int(pc, 16)) for _, video, _, _, pc, _ in (line.split('\t', 5) for line in trace)]
+            return drive, rows
+        finally:
+            (folder / 'trace.tsv').unlink(missing_ok=True)
+
+    def planned(route):
+        name, frames, events = route
+        last = {}
+
+        def run(trials):
+            def one(numbered):
+                n, (changes, length) = numbered
+                drive, rows = play(name, f'{len(changes)}-{length}-{n}', sorted([*events, *changes]), length)
+                if length == frames:
+                    last[len(changes)] = drive, rows
+                return drive
+            return replay_routes(list(enumerate(trials)), one, workers=route_workers(len(trials)))
+        changes = amiga_floppy.plan_changes(run, len(source.disks), source.start, frames)
+        drive, rows = last.get(len(changes)) or play(name, 'last', sorted([*events, *changes]), frames)
+        made = sorted([(begin, disk, True) for begin, _, _, disk, _ in changes] + [(frame, disk, bool(press)) for frame, disk, press in drive['changed']])
+        cues = [cue for frame, disk, press in made for cue in amiga_floppy.cues_at(rows, frame, disk, press)]
+        return changes, made, cues
+    plans = replay_routes(routes, planned, workers=route_workers(len(routes)))
+    answers: dict = {}                  # a request met twice needs fire only if it did both times
+    for kind, value, disk, press in (cue for _, _, cues in plans for cue in cues):
+        answers[kind, value, disk] = min(press, answers.get((kind, value, disk), 1))
+    found = [(*key, press) for key, press in answers.items()]
+    choices = [found, [cue for cue in found if cue[0] == 'loop'], [cue for cue in found if cue[0] == 'picture'], []]
+    for n, cues in enumerate(choices):
+        cues = cues[:amiga_floppy.MOST_CUES]
+        if cues in [other[:amiga_floppy.MOST_CUES] for other in choices[:n]]:
+            continue
+        listing.write_text(plain + ''.join(f'cue {kind} {value:x} {disk} {press}\n' for kind, value, disk, press in cues), encoding='utf-8')
+
+        def checked(numbered):
+            (name, frames, events), (changes, made, _) = numbered
+            drive, _ = play(name, f'cues-{n}', events, frames)
+            wanted = [change[:2] for change in made]
+            if amiga_floppy.cues_hold(wanted, drive):
+                return True, (name, frames, events), drive['changed']
+            # The player does not make every change of this route by itself: they stay in the script.
+            return not changes and drive['refused'][1] <= len(drive['changed']), (name, frames, sorted([*events, *changes])), [[frame, disk, 0] for frame, disk in wanted]
+        results = replay_routes(list(zip(routes, plans)), checked, workers=route_workers(len(routes)))
+        if all(result[0] for result in results) or not cues:
+            return [route for _, route, _ in results], cues, {route[0]: made for _, route, made in results}
+    raise AssertionError('the empty choice always returns')
 
 
 def replay_failure(folder: Path, code: int, frames: int) -> str:
@@ -714,6 +799,48 @@ def game_entry(source, kick=None, system: str = 'amiga') -> Path:
     return entry / f'kick-{kick.sha256[:16]}' if kick is not None else entry
 
 
+# The Amiga 1200's memory since 1.15.7 (Arthur, 20 December 2026: « Pour tous », after a ten-game measure): every ExpMem in the fast RAM
+# at $200000 and the slave area at the start of the slow RAM (native/amiga_machine/amiga_session.cpp, exp_in_fast). Before, an ExpMem that
+# fitted sat at $C00000 with the slave area after it. For those installs the code of ExpMem and of the slave area changed address, the chip
+# RAM did not: an address of the slow RAM remembered or received from before means something else now, one of the chip RAM the same, and
+# one of the fast RAM can only come from now (the old layout had no fast RAM for them). So what the library remembers, the paths offered
+# (the shared base, imported files, the player's own record) and the player's F12 record lose their rows in the slow RAM for those installs;
+# the fresh runs of each conversion observe the slave area again.
+SLOW_RAM = (0xC00000, 0xD80000)
+
+
+def moved_window(model: 'Model', exp_mem: int) -> tuple[int, int] | None:
+    """The addresses (low, end) whose meaning the 1.15.7 layout changed for an install of `model` with this ws_ExpMem, or None when
+    nothing moved: the Amiga 500, an install without ExpMem, or one whose ExpMem was already in fast RAM (too large for the slow RAM)."""
+    size = abs(int(exp_mem or 0))
+    if model.system != 'a1200' or not size:
+        return None
+    slave_area = (SLOW_RAM[0] + size + 0xFFF) & ~0xFFF
+    return None if slave_area + 0x7FFF0 >= SLOW_RAM[1] else SLOW_RAM
+
+
+def outside(window, pairs) -> list:
+    """The (address, ...) pairs not in `window` (all of them when `window` is None)."""
+    return [pair for pair in pairs if window is None or not window[0] <= pair[0] < window[1]]
+
+
+def record_outside(model: 'Model', window, record):
+    """The player's own record without its span rows in `window` (the Kickstart rows stay), or the record itself when it has none there
+    or cannot be read; None when nothing would be left."""
+    if window is None or not isinstance(record, dict):
+        return record
+    knowledge = model.knowledge
+    try:
+        knowledge.validate_record(record)
+        hints = knowledge.hints(record)
+    except (ValueError, KeyError, TypeError):
+        return record
+    kept = {(name, row) for name, row in hints if name != knowledge.span_path or not window[0] <= row[0] < window[1]}
+    if kept == hints:
+        return record
+    return knowledge.rebuild(record, kept) if kept else None
+
+
 def exact_pairs(pairs, isa=None) -> set:
     """The (pc, words) of observed 12-byte windows cut to the instruction each starts with (`m68k_media_knowledge.exact`): the form of a shared
     path, and of the instructions rebuilt from one. A window that does not hold a whole instruction is left out."""
@@ -725,19 +852,22 @@ def install_media(source) -> bytes | None:
     """The install's media as the shared paths count it (`amiga_knowledge.install_content`), or None when it cannot be read: the sharing is
     then left out and the conversion goes on."""
     from . import amiga_knowledge
+    if is_floppy(source):
+        return None                     # a floppy game's paths are not shared yet: they stay in the player's own library
     try:
         return amiga_knowledge.install_content(source.data(), source.slave_path)
     except (OSError, ValueError, KeyError, StopIteration):
         return None
 
 
-def shared_hints(source, media, kick_image, *, use_library=True, model: Model = A500) -> tuple[set, set, dict]:
+def shared_hints(source, media, kick_image, *, use_library=True, model: Model = A500, moved=None) -> tuple[set, set, dict]:
     """(RAM rows, Kickstart addresses, info): the instructions the shared base, an imported file and this player's own record name for this
     install, rebuilt from the player's own install (and Kickstart), and what each gave or why it was ignored (`amiga_knowledge.shared_rows`).
 
     Build input only: the rows go to the generator and are never added to the observations the library keeps. They are read through the same
     checks as an observation file, so a record that names what the generator cannot take fails the conversion (and the batch then converts
-    again without the imported discoveries; one that came from the player's own record is left out like the remembered observations)."""
+    again without the imported discoveries; one that came from the player's own record is left out like the remembered observations).
+    `moved` (`moved_window`): addresses whose meaning changed since the records were made; their rows are left out (`info['moved']`)."""
     from . import amiga_knowledge, knowledge
     if media is None:
         return set(), set(), {'qualified': 0, 'library': 0, 'imported': 0, 'ignored': {'install': 'unreadable'}}
@@ -745,6 +875,10 @@ def shared_hints(source, media, kick_image, *, use_library=True, model: Model = 
                                              qualified=knowledge.qualified_game(model.system, source.game_key),
                                              imported=knowledge.imported_game(model.system, source.game_key),
                                              library=amiga_knowledge.library_record(source.game_key, model.system) if use_library else None)
+    if moved is not None:
+        kept = outside(moved, rows)
+        info['moved'] = len(rows) - len(kept)
+        rows = kept
     observed = get_profile(model.system).observed_code
     ram, kick = set(), set()
     low, end = model.knowledge.firmware_window       # the Kickstart's window of this model: $FC0000 (A500), $F80000 (A1200)
@@ -764,13 +898,13 @@ def played_pairs(windows) -> list[tuple[int, str]]:
     return [(address, bytes(data[:len(data) // 2 * 2]).hex()) for address, data in windows or () if len(data) >= 2]
 
 
-def promoted_record(source, media, kick_image, fresh_observed, fresh_kick, model: Model = A500, played=()) -> tuple[dict | None, dict | None]:
+def promoted_record(source, media, kick_image, fresh_observed, fresh_kick, model: Model = A500, played=(), moved=None) -> tuple[dict | None, dict | None]:
     """(record, counts) of this conversion's fresh reference runs and of the instructions the player's game ran during play that this
     conversion made native (`played`, from `played_pairs`; 1.7.9, the owner's decision of 16 November 2026: play reaches code the routes do
     not, and other players gain it), merged with the player's own record of the install (`amiga_knowledge.promote`). `counts['play']` says
     what play added: the instructions it named that the fresh runs did not see (`new`) and how many of those sit in the install (`tied`,
     `anchored`) or stay private (code a game unpacks or builds). (None, None) when the media cannot be read or the record cannot be made (the
-    conversion is not failed for it)."""
+    conversion is not failed for it). `moved` (`moved_window`): the held record's rows there are dropped before the merge."""
     from . import amiga_knowledge
     if media is None:
         return None, None
@@ -779,7 +913,7 @@ def promoted_record(source, media, kick_image, fresh_observed, fresh_kick, model
     new = sorted(play - fresh)
     try:
         record, counts = model.knowledge.promote(source.game_key, media, kick_image, [{'pc': pc, 'words': words} for pc, words in sorted(fresh | play)],
-                                                 sorted(fresh_kick), previous=amiga_knowledge.library_record(source.game_key, model.system))
+                                                 sorted(fresh_kick), previous=record_outside(model, moved, amiga_knowledge.library_record(source.game_key, model.system)))
         ram = model.knowledge.translate(media, None, [{'pc': pc, 'words': words} for pc, words in new], ())[2]['ram']
     except ValueError:
         return None, None
@@ -867,9 +1001,10 @@ def cover_source(source, work: Path, title: str) -> Path:
     return stand_in
 
 
-def load_remembered(memory: Path, kick, emit) -> tuple[set, set, list]:
+def load_remembered(memory: Path, kick, emit, moved=None) -> tuple[set, set, list]:
     """The (instructions, Kickstart addresses, what was ignored) the library remembers of this install; a file that cannot be read
-    (damaged, or past the bounds of an observation) is ignored, never a reason to stop."""
+    (damaged, or past the bounds of an observation) is ignored, never a reason to stop. `moved` (`moved_window`): addresses whose meaning
+    changed since they were remembered, left out."""
     samples: set = set()
     addresses: set = set()
     ignored: list = []
@@ -881,10 +1016,16 @@ def load_remembered(memory: Path, kick, emit) -> tuple[set, set, list]:
             emit('Amiga: the remembered Kickstart addresses are unreadable; this conversion uses its own only.')
     if (memory / OBSERVATIONS).is_file():
         try:
-            samples |= set(read_observations(memory / OBSERVATIONS))
+            remembered = read_observations(memory / OBSERVATIONS)
         except (OSError, ValueError, ConversionError):
             ignored.append('observations')
             emit('Amiga: the remembered observations are unreadable; this conversion uses its own only.')
+        else:
+            kept = outside(moved, remembered)
+            if len(kept) < len(remembered):
+                emit(f'Amiga: {len(remembered) - len(kept)} remembered instructions of the slow RAM are left out (the Amiga 1200\'s memory '
+                     'changed in 1.15.7).')
+            samples |= set(kept)
     return samples, addresses, ignored
 
 
@@ -910,9 +1051,11 @@ def _convert_once(path, *, title=None, output=None, cover=None, use_cover=True, 
     source = read_input(path, variant)      # `variant`: one game of an archive of several (amiga.variants)
     # The player's own Kickstart, for an install that asks for one (slave header or resload_LoadKick): chosen from the
     # Options path by content, checked against the request, copied only into this conversion's work folder and the export.
-    from . import amiga_kickstart
+    from . import amiga_floppy, amiga_kickstart
+    floppy = is_floppy(source)
+    disk_changes: dict = {}
     try:
-        kick = amiga_kickstart.require(unused.get('amiga_kickstart'), path, plain_68000=model is A500,
+        kick = amiga_floppy.kickstart(unused.get('amiga_kickstart'), source.title, model is not A500) if floppy else amiga_kickstart.require(unused.get('amiga_kickstart'), path, plain_68000=model is A500,
                                        slave=source.slave_path)
     except ValueError as exc:
         raise ConversionError(str(exc)) from None
@@ -922,20 +1065,22 @@ def _convert_once(path, *, title=None, output=None, cover=None, use_cover=True, 
     if any(ord(c) < 32 for c in title) or len(title) > 160:
         raise ConversionError('Invalid Amiga game title.')
     stamp = sdk_stamp()
-    base = ROOT / '.build/amiga' / (('win' + toolchain_suffix()) if os.name == 'nt' else 'linux') / stamp[:12]
+    # One folder per toolchain on Linux too: a build folder keeps its compiler in CMake's cache, so a conversion with the system's compilers
+    # after one with Retro-Anvil (or the reverse) reused the other's and failed the same way (GitHub issue 22).
+    base = ROOT / '.build/amiga' / (('win' if os.name == 'nt' else 'linux') + toolchain_suffix()) / stamp[:12]
     base.mkdir(parents=True, exist_ok=True)
     if not output:
         from .paths import games_directory
         output = games_directory(system_id=model.system) / 'datas/reports' / source.sha256
     output = Path(output).resolve()
     output.mkdir(parents=True, exist_ok=True)
-    emit('Amiga: reading the WHDLoad install (slave and data files).')
+    emit(f'Amiga: reading the game\'s floppy disks ({len(source.disks)}).' if floppy else 'Amiga: reading the WHDLoad install (slave and data files).')
     # The player's own record: only an interpreted instruction of a real session. It carries the same guard and counts apart; the routes below prove the game as usual.
     # The instruction each window starts with, once this conversion has made it native and passed, joins the shared record (`promoted_record`, 1.7.9).
     from .feedback import ingest, records
     feedback = ingest(model.feedback, source.sha256, output, emit=emit)
     windows = [(row.address, row.data) for row in records(model.feedback, source.sha256, FEEDBACK_KIND)] if use_remembered else []
-    from .console16 import dependencies16
+    from .engine_checkouts import dependencies16
     dependencies16('md', emit)   # SDL and the shared 68000 decoder of the generator
     core = machine_core(base, emit)
     reference_player, table = reference_build(base, core, stamp, emit, model)
@@ -947,10 +1092,18 @@ def _convert_once(path, *, title=None, output=None, cover=None, use_cover=True, 
         if kick is not None:
             place_kickstart(work / 'install', kick)
         slave: amiga_whdload.Slave = extracted['install'].slave
+        moved = moved_window(model, slave.exp_mem)
+        kept_windows = outside(moved, windows)
+        if len(kept_windows) < len(windows):
+            emit(f'Amiga: {len(windows) - len(kept_windows)} windows of the play record in the slow RAM are left out (the Amiga 1200\'s memory '
+                 'changed in 1.15.7).')
+        windows = kept_windows
         pad = cd32_pad(source, extracted['slave'])      # the reference runs hold the same pads as the exported game
         count = max(1000, min(int(frames or 3000), 36000))
         answer = ROUTE_ANSWERS.get(source.sha256) if qualification_events is None else None
         short = max(count, answer['frames']) if answer else count
+        if floppy:
+            count = short = max(short, amiga_floppy.MINIMUM_FRAMES if len(source.disks) == 1 else amiga_floppy.MINIMUM_FRAMES_SET)
         if qualification_events is None:
             routes = [('main', short, route_events(source.sha256, 'main', short, slave.key_exit))]
         else:
@@ -961,6 +1114,17 @@ def _convert_once(path, *, title=None, output=None, cover=None, use_cover=True, 
         for index in range(LONG_ROUTES.get(level, 0)):
             name = f'long-{index + 1}'
             routes.append((name, LONG_ROUTE_FRAMES, route_events(source.sha256, name, LONG_ROUTE_FRAMES, slave.key_exit, answer is not None)))
+        if floppy and qualification_events is None:
+            routes = [(name, frames_, events if name.startswith('long-') else amiga_floppy.repeated(
+                lambda n, name=name: route_events(source.sha256, name, n, slave.key_exit), frames_)) for name, frames_, events in routes]
+            if len(source.disks) > 1:
+                emit('Amiga: finding when the game asks for its other disks.')
+                with timings.phase('reference_runs'):
+                    routes, extracted['cues'], disk_changes = with_disk_changes(source, routes, reference_player, work / 'install', checks)
+                for name, _, events in routes:
+                    scripted = any(kind == 'disk' for _, _, kind, _, _ in events)
+                    changes = [f'disk {disk + 1} at frame {frame}{" (in the route)" if scripted else ""}' for frame, disk, _ in disk_changes[name]]
+                    emit(f'Amiga: {name} route: {", ".join(changes) if changes else "no disk change"}.')
         scripts = {name: write_events(work / f'inputs-{name}.txt', events) for name, _, events in routes}
         emit(f'Amiga: fresh reference runs ({len(routes)} route(s) of {", ".join(str(f) for _, f, _ in routes)} frames, interpreted {model.cpu}).')
         def reference_run(route):
@@ -996,7 +1160,7 @@ def _convert_once(path, *, title=None, output=None, cover=None, use_cover=True, 
         before = (len(samples), len(kick_addresses))
         ignored: list = []
         if use_remembered:
-            remembered_samples, remembered_addresses, ignored = load_remembered(memory, kick, emit)
+            remembered_samples, remembered_addresses, ignored = load_remembered(memory, kick, emit, moved)
             samples |= remembered_samples
             kick_addresses |= remembered_addresses
         added = (len(samples) - before[0], len(kick_addresses) - before[1])
@@ -1005,7 +1169,7 @@ def _convert_once(path, *, title=None, output=None, cover=None, use_cover=True, 
         if dropped_reason is not None:
             emit('Amiga: the remembered observations are left out of this conversion; its own replace them in the library.')
         media = install_media(source)
-        received_ram, received_kick, hints_used = shared_hints(source, media, kick_image or None, use_library=use_remembered, model=model)
+        received_ram, received_kick, hints_used = shared_hints(source, media, kick_image or None, use_library=use_remembered, model=model, moved=moved)
         received_all = set(received_ram)           # for `knowledge.received`
         received_ram -= exact_pairs(samples, model.isa)      # what this conversion observed itself is generated from its own window
         if hints_used.get('library') and trace is not None:
@@ -1050,6 +1214,8 @@ def _convert_once(path, *, title=None, output=None, cover=None, use_cover=True, 
                 result = replay(exported, folder, frames_, scripts[name], observe=True, game_may_quit=name in ended)
                 require_same_file(folder / 'trace.tsv', checks / f'reference-{name}' / 'trace.tsv',
                                   lambda: ConversionError(f'Amiga {name}: the native game and the fresh reference diverged; existing export preserved.'))
+                if result.get('disk') != expected[name].get('disk'):
+                    raise ConversionError(f'Amiga {name}: the native game left another disk than the fresh reference; existing export preserved.')
                 require_same_file(folder / 'resload.log', checks / f'reference-{name}' / 'resload.log',
                                   lambda: ConversionError(f'Amiga {name}: the resload calls differ from the reference; existing export preserved.'))
                 observed = set(read_observations(folder / 'observations.txt', model.system))
@@ -1147,7 +1313,7 @@ def _convert_once(path, *, title=None, output=None, cover=None, use_cover=True, 
         # The shared path record: numbers about this install's own media (and Kickstart), made from the fresh reference runs of this
         # conversion and from the player's own play record it made native (every check above passed). What cannot be tied to them stays
         # private and is counted; received paths never enter it.
-        record, promotion = promoted_record(source, media, kick_image or None, fresh_observed, fresh_kick, model, played_pairs(windows))
+        record, promotion = promoted_record(source, media, kick_image or None, fresh_observed, fresh_kick, model, played_pairs(windows), moved)
         from .m68k_media_knowledge import received_use as _received_use
         received_use = _received_use(received_all | {('kickstart', pc) for pc in received_kick},
                                      exact_pairs(fresh_observed, model.isa) | {('kickstart', pc) for pc, _ in fresh_kick})
@@ -1158,13 +1324,23 @@ def _convert_once(path, *, title=None, output=None, cover=None, use_cover=True, 
             'source_rom': str(source.path), 'executable': executable_name(title), 'build_executable': str(candidate),
             'recovery': recovery_record(source, extracted, work / 'install'),
             'toolchain': toolchain_description(),
-            'whdload': {'slave': source.slave_path, 'other_slaves': list(extracted['install'].other_slaves), 'slave_version': slave.version, 'flags': list(slave.flag_names), 'base_mem': slave.base_mem,
+            # `whdload` is the key the report's readers know this writer by (ReportShape): None, a floppy game has no install.
+            **({'whdload': None, 'floppy': {'disks': [disk.metadata() for disk in source.disks], 'start_disk': source.start + 1,
+                           'changes': {name: [[frame, disk + 1] for frame, disk, _ in made] for name, made in disk_changes.items()},
+                           'scripted_changes': sorted(name for name, _, events in routes if any(event[2] == 'disk' for event in events)),
+                           'requests': [{'kind': kind, 'value': f'{value:x}', 'disk': disk + 1, 'fire': bool(press)} for kind, value, disk, press in extracted.get('cues', ())],
+                           'drive': 'df0, 3.5 inch double density, vAmiga',
+                           'video': 'NTSC' if ntsc_install(source) else 'PAL', 'pad': 'joystick',
+                           'writes': {name: result.get('disk') for (name, _, _), result in zip(routes, packed_results)}}} if floppy else
+               {'whdload': {'slave': source.slave_path, 'other_slaves': list(extracted['install'].other_slaves), 'slave_version': slave.version, 'flags': list(slave.flag_names), 'base_mem': slave.base_mem,
                         'exp_mem': slave.exp_mem, 'kickstart_required': kick is not None, 'whdload_used': False,
                         'resload': 'Retro-Recomp MIT resload layer (native/amiga_whdload)', 'video': 'NTSC' if ntsc_install(source) else 'PAL',
                         'data_files': len(extracted['files']), 'key_exit': slave.key_exit, 'pad': 'CD32 pad' if pad else 'joystick',
-                        'custom_tooltypes': {f'CUSTOM{k + 1}': value for k, value in enumerate(extracted['custom']) if value}},
-            'machine': {'model': f'{model.description}, memory laid out as WHDLoad lays it out', 'reference': 'vAmiga Core (MPL-2.0) at its pinned revision, adapted at build time',
-                        'boot_rom': 'authored boot ROM (no Kickstart)' if kick is None else
+                        'custom_tooltypes': {f'CUSTOM{k + 1}': value for k, value in enumerate(extracted['custom']) if value}}}),
+            'machine': {'model': f'{model.description}, {"512 KiB of chip RAM and 512 KiB of slow RAM" if model is A500 else "2 MiB of chip RAM"}' if floppy else
+                                 f'{model.description}, memory laid out as WHDLoad lays it out', 'reference': 'vAmiga Core (MPL-2.0) at its pinned revision, adapted at build time',
+                        'boot_rom': f"the player's Kickstart {kick.label()}, the machine's own ROM" if floppy else
+                                    'authored boot ROM (no Kickstart)' if kick is None else
                                     f"authored boot ROM, then the player's Kickstart {kick.label()} in ExpMem and the ROM window (vAmiga WOM)"},
             **({'kickstart': kickstart_fields(kick)} if kick is not None else {}),
             'embedded_rom': True, 'static_sdl': True, 'no_external_firmware_required_after_export': True,
@@ -1223,12 +1399,16 @@ def _convert_once(path, *, title=None, output=None, cover=None, use_cover=True, 
                                            **{key: state_check[key] for key in ('fresh_process_match', 'truncated_state_rejected',
                                                                                  'damaged_states_refused', 'missing_state_creates_nothing', 'state_bytes')},
                                            'compared': 'CPU registers, RAM, picture and sound samples of every frame'}},
-            'ordinary_saves': {'supported': True, 'scope': 'files the install writes through resload_SaveFile, kept beside the game',
+            'ordinary_saves': {'supported': True, 'scope': ('the tracks the game writes on its disk, kept beside the game (disk1.rrdisk, one file for each disk), never in the disk images' if floppy
+                                                             else 'files the install writes through resload_SaveFile, kept beside the game'),
                                'path': 'datas/games/amiga-' + (source.archive_sha256 or source.sha256) + '/saves',
-                               'validation': {'checked_in_this_conversion': False, 'evidence': 'tests/test_amiga_resload.py (SaveFile, the save callback)'}},
+                               'validation': {'checked_in_this_conversion': False, 'evidence': 'tests/test_amiga_floppy.py (the save file)' if floppy
+                                              else 'tests/test_amiga_resload.py (SaveFile, the save callback)'}},
             'display': {'shown': 'the display window the game opens (union of DIWSTRT/DIWSTOP)', 'window': list(view) if view else None,
                         'unit': 'picture columns (hires) and lines; the standard window when none was opened',
                         'measured_on': [name for name, _, _ in routes]},
+            # A match starts every seat from the install's own files (amiga_session.cpp, open_floppy refuses it for a disk).
+            **({'multiplayer': {'session': False, 'reason': 'a game on floppy disks has no multiplayer match yet'}} if floppy else {}),
             'input_players': 2, 'peripheral': {'joystick_ports': 2, 'mouse': 'port 1, captured on a click',
                                                'port1': 'the mouse or the second joystick: the device used last holds the port (Mouse port on player 2\'s pad page)',
                                                'keyboard': 'guest keyboard (Ctrl+Alt+K for full typing)'},
@@ -1236,7 +1416,8 @@ def _convert_once(path, *, title=None, output=None, cover=None, use_cover=True, 
             'runtime_data': {'directory': 'datas', 'shared_config': 'datas/Retro-Recomp.ini', 'game_directory': 'datas/games/amiga-' + source.sha256},
             'artwork': artwork, 'windows_metadata': metadata,
             'hardware_accuracy_validated': False, 'full_game_validated': False, 'latency_ms': None,
-            'qualification_scope': {'controls': 'bounded joystick, mouse and keyboard scripts', 'media': 'WHDLoad installs (.lha), with the player-supplied Kickstart 1.x for the installs that ask for one',
+            'qualification_scope': {'controls': 'bounded joystick, mouse and keyboard scripts', 'media': f"{len(source.disks)} floppy disk(s), with the player's own Kickstart" if floppy
+                                    else 'WHDLoad installs (.lha), with the player-supplied Kickstart 1.x for the installs that ask for one',
                                     'universal_zero_fallback_claim': False},
             'conversion_wall_seconds': round(time.perf_counter() - started, 3)}
         write_report(output / 'conversion-report.json', report)

@@ -18,8 +18,9 @@ pub const CHECKS: [&str; 8] = ["none", "asking", "same", "other", "missing", "fa
 pub const BLOCKING: [&str; 5] = ["other", "missing", "failed", "no_report", "rebuilt"];
 pub const BACKS: [&str; 12] = ["ended", "game_closed", "pipe_lost", "left", "seat_left", "seat_silent", "host_closed", "desync",
                                "boot_mismatch", "error", "launch_failed", "relaunch"];
-pub const NOTICES: [&str; 13] = ["chat_too_fast", "bad_text", "busy", "bad_pick", "wrong_key_attempts", "firewall_blocked",
-                                "firewall_ok", "ping_refused", "udp_closed", "ipv4_only", "ipv6_changed", "ipv6_lost", "ipv6_refused"];
+pub const NOTICES: [&str; 14] = ["chat_too_fast", "bad_text", "busy", "bad_pick", "wrong_key_attempts", "firewall_blocked",
+                                "firewall_ok", "ping_refused", "udp_closed", "ipv4_only", "ipv6_changed", "ipv6_lost", "ipv6_refused",
+                                "typed_refused"];
 pub const ERRORS: [&str; 6] = ["launch_error", "launch_failed", "launch_refused", "lobby_error", "late_listed", "late_machine"];
 /// Watching from the online list is off (retrorecomp/multiplayer_services.py, LIST_WATCHING: change both together): the publish
 /// card does not show its box.

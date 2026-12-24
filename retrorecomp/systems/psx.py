@@ -86,6 +86,42 @@ class PlayStationProfile(SystemProfile):
         from ..psx import converter_available
         return converter_available()
 
+    # The numbered discs of one game kept as separate files (« (Disc 1) », « (CD 2) », « Disque 2 », « 2 of 3 », a ZIP each) are one
+    # entry, an M3U written under datas (rom_sources.disk_sets), when every one of them is a PlayStation disc (psx.claims_set): the game
+    # then has the identity of the same discs in a player's own M3U, and its conversion changes to each further disc (docs/PLAYSTATION.md).
+    disk_set = (('.cue', '.chd', '.ccd', '.iso', '.img', '.pbp', '.zip'), 'psx-sets')
+
+    def disk_set_claims(self, paths) -> bool:
+        from ..psx import claims_set
+        return self.available() and claims_set(paths)
+
+    # Such a game was converted one exe per disc before 1.15.7: each disc alone as a game (earlier_exports), whose memory cards the
+    # new game's card is made from the first time it is delivered (psx_cards).
+    def earlier_games(self, path: Path, variant: str = '') -> tuple:
+        from ..disc_digests import remembered
+        from ..disc_zip import disc_path
+        from ..psx import read_input
+        with remembered():              # the digests a scan already took: known without reading the discs again
+            return read_input(disc_path(path)).earlier_games
+
+    def merge_earlier_saves(self, folder: Path, title: str, identity: str, parts) -> list:
+        from ..psx_cards import carry
+        return carry(folder, title, identity, [part.identity for part in parts])
+
+    def identify_playlist(self, path: Path, selected_system: str | None):
+        """A playlist of PlayStation discs: itself, its refusal (a listed disc that is missing or not a PlayStation one), or None."""
+        from ..psx import recognise
+        verdict = recognise(path)
+        if verdict is None:
+            return None
+        if not self.available():
+            raise UnsupportedConsoleError('The Sony PlayStation profile is unavailable in this installation.')
+        if isinstance(verdict, str):
+            raise UnsupportedConsoleError(verdict)
+        if selected_system and selected_system != self.id:
+            raise ConsoleMismatchError('Detected Sony PlayStation; choose Automatic or Sony PlayStation.', self.id)
+        return self
+
     def identify_path(self, path: Path, suffix: str, selected_system: str | None):
         if suffix == '.zip':
             from ..disc_zip import disc_view
@@ -123,8 +159,9 @@ class PlayStationProfile(SystemProfile):
 
     def convert(self, path, **options):
         from ..disc_zip import disc_path
+        from ..psx import playable
         from ..psx_conversion import convert
-        return convert(disc_path(path), **options)
+        return convert(playable(disc_path(path)), **options)
 
     def request_identity(self, item, options: dict, settings: dict) -> None:
         from ..psx import machine_identity
