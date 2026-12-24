@@ -265,7 +265,7 @@ static void hub_open(int tile) {
     if (kind == HUB_GUN) { hub_goto(hub_control_pages() + hub_aim_page()); return; }   /* the gun or pointer page; Esc comes back here */
     if (kind == HUB_DISPLAY) { rrhk_cycle_display(); return; }     /* the menu stays: the tile shows the new mode */
     if (kind == HUB_QUIT) { rrhk_quit_ask(); return; }
-    if (kind == HUB_SWITCH) { bundle_open(); return; }           /* the bundle's list; Esc / B come back here */
+    if (kind == HUB_SWITCH) { bundle_open(false); return; }      /* the screen of covers; Esc / B come back here */
     if (kind == HUB_HELP) { rrhk_help_top(); rrhk.menu = RRHK_MENU_HELP; rrhk.parent_menu = 0; from_hub = true; return; }      /* Esc / B come back here */
     if (kind == HUB_RESTART) { hub_leave(); restart_asked = true; return; }   /* the loop restarts at its next frame */
     /* Multiplayer: the Chat tile closes the menu (the pause it asked for ends) and opens the chat's entry, with the on-screen
@@ -460,6 +460,8 @@ void rrhk_toggle_settings(void) {
 /* Esc, B: back to the menu this one was opened from (the tiles for one of their pages), or to the game. */
 void rrhk_close_menu(void) {
     if (rrhk.menu == RRHK_MENU_HELP) rrhk_help_top();      /* the F1 page opens again at its top */
+    /* a bundle's screen of covers opened at the start: Esc and B ask « Quit? » (the tiles were never open) */
+    if (rrhk.menu == RRHK_MENU_BUNDLE && rrhk_bundle_closing_asks_quit()) { rrhk.menu = 0; rrhk_quit_ask(); return; }
     if (rrhk.menu == RRHK_MENU_GIVE || rrhk.menu == RRHK_MENU_WHEEL || rrhk.menu == RRHK_MENU_SAVES || rrhk.menu == RRHK_MENU_BUNDLE) {
         rrhk.menu = RRHK_MENU_HUB; rrhk.parent_menu = 0; return;
     }

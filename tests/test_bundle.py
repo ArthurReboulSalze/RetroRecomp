@@ -163,6 +163,43 @@ class FormatTests(unittest.TestCase):
         bundle_format.extract(target, made.games[2], out)
         self.assertEqual(out.read_bytes(), self.games[2]['path'].read_bytes())
 
+    def test_covers_follow_the_games_in_their_order(self):
+        covers = {0: b'BM first cover' * 20, 2: b'BM third cover' * 30}           # the second game has none
+        games = [{**game, **({'cover': covers[i]} if i in covers else {})} for i, game in enumerate(self.games)]
+        target, made = self.write(games)
+        read = bundle_format.verify(target)
+        end_of_games = read.games[-1].offset + read.games[-1].bytes
+        self.assertEqual(read.games[0].cover['offset'], end_of_games)
+        self.assertIsNone(read.games[1].cover)
+        self.assertEqual(read.games[2].cover['offset'], end_of_games + len(covers[0]))
+        self.assertEqual(read.manifest_offset, read.games[2].cover['offset'] + len(covers[2]))
+        self.assertEqual(read.manifest['schema'], 2)
+        self.assertEqual(bundle_format.cover_bytes(target, read.games[0]), covers[0])
+        self.assertIsNone(bundle_format.cover_bytes(target, read.games[1]))
+        data = bytearray(target.read_bytes())                            # a changed cover: the bundle is damaged
+        data[read.games[2].cover['offset'] + 4] ^= 1
+        target.write_bytes(bytes(data))
+        self.assertIsNotNone(bundle_format.read(target))
+        self.assertIsNone(bundle_format.cover_bytes(target, read.games[2]))
+        with self.assertRaisesRegex(BundleError, 'cover'):
+            bundle_format.verify(target)
+
+    def test_the_manifest_refuses_a_cover_out_of_its_place(self):
+        target, made = self.write([{**self.games[0], 'cover': b'BM' * 50}, *self.games[1:]])
+        manifest, prefix = made.manifest, len(self.launcher.read_bytes())
+        end = made.manifest_offset
+        bundle_format.check_manifest(manifest, prefix=prefix, end=end)
+        cases = {'before the games end': {'offset': made.games[2].offset}, 'too large': {'bytes': bundle_format.MAX_COVER + 1},
+                 'empty': {'bytes': 0}, 'no digest': {'sha256': 'x'}}
+        for label, change in cases.items():
+            broken = json.loads(json.dumps(manifest))
+            broken['games'][0]['cover'].update(change)
+            with self.subTest(label), self.assertRaises(BundleError):
+                bundle_format.check_manifest(broken, prefix=prefix, end=end)
+        older = {**json.loads(json.dumps(manifest)), 'schema': 1}           # schema 1 (no covers) was never released
+        with self.assertRaises(BundleError):
+            bundle_format.check_manifest(older, prefix=prefix, end=end)
+
 
 class AssemblyTests(unittest.TestCase):
     def setUp(self):
@@ -325,6 +362,50 @@ class AssemblyTests(unittest.TestCase):
         for reserved in ('menu.txt', 'Bundle.JSON', 'reports', 'last.txt', 'game.part', 'launcher.lock'):
             self.assertFalse(bundle_format.executable_name_ok(reserved), reserved)
 
+    def test_the_cover_is_the_box_art_else_the_icon_else_a_label(self):
+        from unittest import mock
+        from PIL import Image
+
+        def png(colour, size):
+            out = BytesIO()
+            Image.new('RGBA', size, colour).save(out, format='PNG')
+            return out.getvalue()
+        art = self.root / 'box art.png'
+        art.write_bytes(png((200, 30, 30, 255), (300, 420)))
+        exe, report_path = publish(self.games, 'Alpha', artwork={'embedded': True, 'source': 'local', 'image': str(art)})
+        member = bundle.Member(exe, report_path, report=json.loads(report_path.read_text(encoding='utf-8')))
+        icon = png((30, 30, 200, 255), (256, 256))
+        with mock.patch.object(bundle, 'game_icon', return_value=icon):
+            with Image.open(BytesIO(bundle.cover_picture(member))) as cover:              # the box art, made small
+                self.assertEqual((cover.format, cover.mode, cover.size), ('BMP', 'RGB', (120, 168)))
+                self.assertEqual(cover.getpixel((60, 84)), (200, 30, 30))
+            member.report['cover_applied'] = {'sha256': 'x'}                             # a cover applied since: the icon has it
+            with Image.open(BytesIO(bundle.cover_picture(member))) as cover:
+                self.assertEqual(cover.size, (120, 120))
+                self.assertEqual(cover.getpixel((60, 60)), (30, 30, 200))
+            del member.report['cover_applied']
+            art.write_bytes(b'not a picture')                                            # a damaged file: the label
+            self.assertIsNone(bundle.cover_picture(member))
+        with mock.patch.object(bundle, 'game_icon', return_value=None):
+            member.report['artwork'] = {'embedded': False, 'source': 'missing', 'image': None}
+            self.assertIsNone(bundle.cover_picture(member))                              # nothing: the label
+
+    def test_a_bundle_stores_the_covers_it_has_and_says_which_it_lacks(self):
+        from unittest import mock
+        from PIL import Image
+        art = self.root / 'alpha.png'
+        Image.new('RGB', (240, 336), (10, 200, 10)).save(art, format='PNG')
+        alpha, _ = publish(self.games, 'Alpha', artwork={'embedded': True, 'source': 'local', 'image': str(art)})
+        beta, _ = publish(self.games, 'Beta')
+        with mock.patch.object(bundle, 'game_icon', return_value=None):
+            made = self.assemble('Box', [alpha, beta])
+        read = bundle_format.verify(made.bundle)
+        with Image.open(BytesIO(bundle_format.cover_bytes(made.bundle, read.games[0]))) as cover:
+            self.assertEqual(cover.getpixel((60, 84)), (10, 200, 10))
+        self.assertIsNone(read.games[1].cover)
+        self.assertTrue(any(w.startswith('no cover: ') and 'Beta' in w for w in made.warnings), made.warnings)
+        self.assertNotIn('artwork', read.manifest['games'][0]['report'])      # the picture's path on the player's PC stays out
+
     def test_the_icon_stacks_up_to_three_pictures(self):
         from PIL import Image
 
@@ -354,7 +435,8 @@ class EnvironmentTests(unittest.TestCase):
     def test_the_converter_never_carries_a_bundles_variables_on(self):
         import subprocess
         import sys
-        env = {**os.environ, 'RETRO_RECOMP_HOME': str(ROOT), 'RETRO_RECOMP_BUNDLE': 'menu.txt', 'RETRO_RECOMP_BUNDLE_GAME': 'x'}
+        env = {**os.environ, 'RETRO_RECOMP_HOME': str(ROOT), 'RETRO_RECOMP_BUNDLE': 'menu.txt', 'RETRO_RECOMP_BUNDLE_GAME': 'x',
+               'RETRO_RECOMP_BUNDLE_START': '1', 'RETRO_RECOMP_BUNDLE_RAISE': '1', 'RETRO_RECOMP_BUNDLE_LAUNCHER': '1234'}
         said = subprocess.run([sys.executable, '-B', '-c', 'import os, retrorecomp; print([n for n in os.environ if '
                                '"BUNDLE" in n or n == "RETRO_RECOMP_HOME"])'], cwd=ROOT, env=env, capture_output=True, text=True)
         self.assertEqual(said.stdout.strip(), '[]', said.stderr)

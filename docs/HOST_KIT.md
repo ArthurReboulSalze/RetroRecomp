@@ -1787,24 +1787,38 @@ X68000 too, without asking again**.
     included, so the machine ran the same. On the nine Master System and NES games above, sudden changes of the picture within 20 frames of a shot: 407 shown, 34 hidden before
     the rule of the scene, the fades and cuts of the games themselves for most.
     A test run's script takes a gun's shots since: `FRAME gunN X Y trigger` (`rrhk_script.inc`), and `RETRORECOMP_HOST_TEST_CAPTURE_FRAMES=<a>-<b>` keeps every frame of a range.
-* <a id="d70"></a>**D70 — A bundle's game: « Switch game », and where its files live** (Arthur, 6 December 2026, way C of the plan U16;
-  resumed 24 December 2026 for the very small machines; [BUNDLES.md](BUNDLES.md)).
-  * **The tile.** A game started by a bundle's launcher (`RETRO_RECOMP_BUNDLE`, `RETRO_RECOMP_BUNDLE_GAME`) has one F2 tile more,
-    « Switch game », just before Restart: never in a multiplayer match, a hidden-window test run or an unattended run of the
-    converter, and never for a single executable (`native/hostkit/shell/rrhk_bundle.inc`, `RRHK_MENU_BUNDLE`). It opens the
-    bundle's list, its own small panel with the rhythm of « Give the controller » (the interface specialist's choice, 6 December):
-    the titles, the running game marked and selected, Up and Down (and Page Up and Down) choose. Enter on another game writes its id
-    to `<menu file>.choice` (staged, then renamed into place) and ends the game by Quit's Yes path (`run->running = false` after
-    the rename), so its cartridge save and its last session are written as on Quit; Enter on the running game, Esc and B come back
-    to the tiles. A menu file that does not read, or that does not list this game among two or more, gives one log line and no tile.
-    The list is the first step: a screen of covers is planned for it (an English preview waits for Arthur's answer).
+* <a id="d70"></a>**D70 — A bundle's game: the screen of covers, its window, and where its files live** (Arthur, 6 December 2026,
+  way C of the plan U16; resumed 24 December 2026 for the very small machines; the screen from his preview of 24 December, « Oui, il
+  me va »; [BUNDLES.md](BUNDLES.md)).
+  * **The screen of covers.** A game started by a bundle's launcher (`RETRO_RECOMP_BUNDLE`, `RETRO_RECOMP_BUNDLE_GAME`) has one
+    screen more (`native/hostkit/shell/rrhk_bundle.inc`, `RRHK_MENU_BUNDLE`), drawn on the kit's panel over the darkened game: the
+    games' covers in a row (`covers/<id>.bmp` beside the menu file, read with `SDL_LoadBMP`, one texture per game and renderer), the
+    selected one large with its name under it, its neighbours smaller and dimmed, ending short of the arrows; a game without a cover
+    is a label (the machine's name and the title); dots up to ten games, a counter beyond; one row of keys for the device in use.
+    Left and Right (Up and Down too) go round, Page Up and Down move by five, Home and End go to the ends. It opens by itself once
+    the window is open when the launcher says `RETRO_RECOMP_BUNDLE_START` (no frame runs behind it; Enter plays the game shown,
+    Esc and B ask « Quit? ») and from the F2 tile « Switch game », just before Restart (Enter on the running game, Esc and B come
+    back to the tiles). Never in a multiplayer match, a hidden-window test run or an unattended run of the converter, and never for
+    a single executable. Enter on another game writes its id to `<menu file>.choice` (staged, then renamed into place) and ends the
+    game by Quit's Yes path (`run->running = false` after the rename), so its cartridge save and its last session are written as on
+    Quit (a last session still waiting to load is left as it is). A menu file that does not read, or that does not list this game
+    among two or more, gives one log line and nothing else.
+  * **The window after a switch.** On Windows the game the player leaves calls `AllowSetForegroundWindow` for the launcher
+    (`RETRO_RECOMP_BUNDLE_LAUNCHER`) while it still has the foreground, the launcher does the same for the new game before its first
+    instruction, and the new game, told by `RETRO_RECOMP_BUNDLE_RAISE`, calls `SDL_RaiseWindow` once its window is shown. On Linux
+    only that last call: X11 window managers that prevent focus stealing and Wayland compositors may keep the window behind (an
+    activation token from the game left would need protocol code of the kit's own). The kit takes `START` and `RAISE` out of its
+    environment once read, and never acts on them in a hidden-window test run.
   * **Where a game keeps its files.** `native/hostkit/hostkit_home.h` (a kit header, staged with the kit): `rr_home_directory`
     is the folder named by `RETRO_RECOMP_HOME` when it is an absolute path to an existing folder, else the executable's own; the
     variable is ignored in a hidden-window test run. The kit's settings path (`rrhk_settings_path`) and `game_options.h` take it,
     and so do the players of the machines whose profile says `bundle_home` (SG-1000 and ColecoVision first), so a stored game keeps
     the settings, profiles, quick states and save slots of the same game converted alone.
-  * **Proof:** `tools/hostkit_bundle_selftest.py` (the tile, the list, the choice and the ended run, the five languages, the
-    settings file in the named folder, the helper's rules) and `tools/bundle_selftest.py` (the launcher with authored games).
+  * **Proof:** `tools/hostkit_bundle_selftest.py` (the screen from F2 and at the start, covers and a label, the keys, the choice
+    and the ended run, no frame run before a choice at the start, the five languages and their rows of keys, the one-time variables
+    taken out, the window raised for a bundle's game only, the settings file in the named folder, the helper's rules; each part
+    checked to fail without its code) and `tools/bundle_selftest.py` (the launcher with authored games). Hidden runs cannot show a
+    window coming to the front: that is tried by hand on a desktop.
 * <a id="d69"></a>**D69 — The kit's table on the keys the player chooses, on the consoles and the handhelds; Previous look** (Arthur, 16 December 2026).
   * **Previous look.** F3's list the other way round, wrapping: **Shift+F3** on the keyboard (Ctrl+Shift+F3 where F1 to F10 are a
     computer's own, R26) and a **Previous look** row among player 1's pad combinations, under Picture, unassigned at first

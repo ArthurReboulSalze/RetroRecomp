@@ -1,19 +1,25 @@
 /* The bundle's launcher (« Coffret », EN « Bundle »; retrorecomp/bundle_format.py, docs/BUNDLES.md). MIT, Retro-Recomp.
  *
- * A bundle is this program followed by the games' own executables, stored byte for byte, a manifest (JSON, schema 1) and a
- * 64-byte footer: SHA-256 of the manifest, u64 offset, u64 bytes, u32 games, u32 version (1), "RRBUNDL1". The launcher has no
- * window of its own. It reads its own file, chooses a game (--bundle-game <id>, else the last game played, else the first),
- * writes that game once into datas/bundles/<folder>/<its file name> beside the bundle (checked against its SHA-256: a copy
- * that differs is written again), and starts it with three variables:
+ * A bundle is this program followed by the games' own executables, stored byte for byte, their covers (small BMP pictures, in
+ * the games' order, optional), a manifest (JSON, schema 2) and a 64-byte footer: SHA-256 of the manifest, u64 offset, u64
+ * bytes, u32 games, u32 version (1), "RRBUNDL1". The launcher has no window of its own. It reads its own file, chooses a game
+ * (--bundle-game <id>, else the last game played, else the first), writes that game once into
+ * datas/bundles/<folder>/<its file name> beside the bundle (checked against its SHA-256: a copy that differs is written
+ * again), each cover into covers/<id>.bmp there, and starts the game with these variables:
  *
  *   RETRO_RECOMP_HOME         the bundle's folder: the game uses its `datas` (settings, profiles, saves, quick states) instead
  *                             of the one beside its own copy, so its saves are those of the same game converted alone;
  *   RETRO_RECOMP_BUNDLE       the menu file this program writes in that folder: "RRBUNDLE-MENU 1", the bundle's name, then one
  *                             line per game, "<id>\t<title>" (UTF-8);
- *   RETRO_RECOMP_BUNDLE_GAME  the running game's id (its dump's SHA-256).
+ *   RETRO_RECOMP_BUNDLE_GAME  the running game's id (its dump's SHA-256);
+ *   RETRO_RECOMP_BUNDLE_START "1" on the first game of a start without --bundle-game: the kit opens its screen of covers;
+ *   RETRO_RECOMP_BUNDLE_RAISE "1" on a game started after a switch: the kit brings its window to the front once;
+ *   RETRO_RECOMP_BUNDLE_LAUNCHER  this program's process id: on Windows the game ending for a switch lets it bring the next
+ *                             game's window to the front (AllowSetForegroundWindow), and it lets the game it starts do so.
  *
- * The host kit's « Switch game » tile writes the chosen id to "<menu file>.choice" and ends the game the normal way (Quit);
- * this program waits for the game, reads the choice and starts that game. No choice: it exits with the game's exit code.
+ * The host kit's screen of covers (F2's « Switch game » tile, or at the start) writes the chosen id to "<menu file>.choice"
+ * and ends the game the normal way (Quit); this program waits for the game, reads the choice and starts that game. No choice:
+ * it exits with the game's exit code.
  * Every other argument goes to the game, unchanged (--headless and the replay options compare a stored game with its single
  * executable). --bundle-check checks the manifest, the launcher and every stored game, prints one line per game, and starts
  * nothing. Exit codes of its own: 90 not a bundle or a damaged one, 91 a stored game damaged, 92 a game cannot be written
@@ -237,7 +243,8 @@ static int jint(const JParser *j, const JNode *object, const char *key, long lon
 }
 
 /* ---- The manifest ---------------------------------------------------------------------------------------------------- */
-typedef struct { const char *id, *title, *executable, *sha256; uint64_t offset, bytes; } Game;
+typedef struct { const char *id, *title, *executable, *sha256, *cover_sha; uint64_t offset, bytes, cover_offset, cover_bytes; } Game;
+#define MAX_COVER (256u << 10)
 typedef struct { const char *name, *folder; Game games[MAX_GAMES]; int count; uint64_t launcher_bytes; const char *launcher_sha; } Manifest;
 
 static int is_hex64(const char *s) {
@@ -283,7 +290,7 @@ static int same_name(const char *a, const char *b) {           /* file names com
     }
     return *a == *b;
 }
-/* The manifest's games, checked as bundle_format.check_manifest checks them; 0 when it is not a bundle of schema 1. */
+/* The manifest's games and their covers, checked as bundle_format.check_manifest checks them; 0 when it is not a bundle of schema 2. */
 static int load_manifest(JParser *j, uint64_t manifest_offset, uint32_t count, Manifest *m) {
     memset(m, 0, sizeof *m);
     if (jvalue(j) != 0) return 0;
@@ -292,7 +299,7 @@ static int load_manifest(JParser *j, uint64_t manifest_offset, uint32_t count, M
     const JNode *root = &j->nodes[0];
     long long schema, launcher_bytes;
     const char *kind = jtext(j, root, "kind");
-    if (!jint(j, root, "schema", &schema) || schema != 1 || !kind || strcmp(kind, "retro-recomp-bundle")) return 0;
+    if (!jint(j, root, "schema", &schema) || schema != 2 || !kind || strcmp(kind, "retro-recomp-bundle")) return 0;
     m->name = jtext(j, root, "name"); m->folder = jtext(j, root, "folder");
     if (!title_ok(m->name) || !folder_ok(m->folder)) return 0;
     const JNode *launcher = jget(j, root, "launcher"), *games = jget(j, root, "games");
@@ -311,8 +318,21 @@ static int load_manifest(JParser *j, uint64_t manifest_offset, uint32_t count, M
         if (game->offset != position) return 0;
         for (int k = 0; k < m->count; ++k)
             if (!strcmp(m->games[k].id, game->id) || same_name(m->games[k].executable, game->executable)) return 0;
+        const JNode *cover = jget(j, g, "cover");
+        if (cover) {                          /* its place is checked below, after the games */
+            long long cover_offset, cover_bytes;
+            if (!jint(j, cover, "offset", &cover_offset) || !jint(j, cover, "bytes", &cover_bytes) || cover_bytes <= 0 ||
+                    (uint64_t)cover_bytes > MAX_COVER || !is_hex64(jtext(j, cover, "sha256"))) return 0;
+            game->cover_offset = (uint64_t)cover_offset; game->cover_bytes = (uint64_t)cover_bytes;
+            game->cover_sha = jtext(j, cover, "sha256");
+        }
         position = game->offset + game->bytes;
         ++m->count;
+    }
+    for (int i = 0; i < m->count; ++i) {      /* the covers follow the games, in their order */
+        if (!m->games[i].cover_sha) continue;
+        if (m->games[i].cover_offset != position) return 0;
+        position = m->games[i].cover_offset + m->games[i].cover_bytes;
     }
     return m->count >= 2 && (uint32_t)m->count == count && position == manifest_offset;
 }
@@ -519,6 +539,9 @@ static int run_game(const PathChar *exe, wchar_t **args, int count, int *exit_co
         return 0;
     }
     const bool in_job = job && AssignProcessToJobObject(job, pi.hProcess);
+    /* The window coming to the front after a switch: the game that ended handed this program the right to set the foreground
+     * (AllowSetForegroundWindow, rrhk_bundle.inc); it is handed on to the new game before it runs, which raises its window once. */
+    AllowSetForegroundWindow(pi.dwProcessId);
     ResumeThread(pi.hThread);
     CloseHandle(pi.hThread);
     WaitForSingleObject(pi.hProcess, INFINITE);
@@ -630,6 +653,34 @@ static int place_game(FILE *bundle, const Game *game, const PathChar *target) {
         remove_file(staged);
         return file_matches(target, game) ? 1 : 0;        /* someone else put the same bytes there meanwhile: ready all the same */
     }
+    return 1;
+}
+
+/* Writes a game's cover beside the menu file (covers/<id>.bmp) for the host kit's screen of covers, unless the same picture is
+ * there; a cover that cannot be written only costs its picture (the kit draws a label). 1 ready, 0 not written, -1 damaged. */
+static int place_cover(FILE *bundle, const Game *game, const PathChar *covers) {
+    PathChar name[80], target[PATH_CAP], staged[PATH_CAP], suffix[40];
+    char file[80], hex[65];
+    snprintf(file, sizeof file, "%s.bmp", game->id);
+    if (!to_path(file, name, 80) || !path_join(target, PATH_CAP, covers, name)) return 0;
+    FILE *in = open_file(target, "rb");
+    if (in) {
+        const int same = hash_range(in, 0, game->cover_bytes, NULL, hex) && !strcmp(hex, game->cover_sha) && fgetc(in) == EOF;
+        fclose(in);
+        if (same) return 1;
+    }
+#ifdef _WIN32
+    _snwprintf(suffix, 40, L".part.%lu", (unsigned long)GetCurrentProcessId());
+#else
+    snprintf(suffix, sizeof suffix, ".part.%lu", (unsigned long)getpid());
+#endif
+    if (!path_suffix(staged, PATH_CAP, target, suffix)) return 0;
+    FILE *out = open_file(staged, "wb");
+    if (!out) return 0;
+    int ok = hash_range(bundle, game->cover_offset, game->cover_bytes, out, hex);
+    ok = fclose(out) == 0 && ok;
+    if (ok && strcmp(hex, game->cover_sha)) { remove_file(staged); return -1; }
+    if (!ok || !replace_file(staged, target)) { remove_file(staged); return 0; }
     return 1;
 }
 
@@ -749,7 +800,10 @@ int main(int argc, char **argv) {
         if (!hash_range(bundle, 0, m.launcher_bytes, NULL, hex) || strcmp(hex, m.launcher_sha)) return fail(EXIT_DAMAGED, SAY_DAMAGED, "(launcher)");
         int bad = 0;
         for (int i = 0; i < m.count; ++i) {
-            const int ok = hash_range(bundle, m.games[i].offset, m.games[i].bytes, NULL, hex) && !strcmp(hex, m.games[i].sha256);
+            char cover[65];
+            const int ok = hash_range(bundle, m.games[i].offset, m.games[i].bytes, NULL, hex) && !strcmp(hex, m.games[i].sha256) &&
+                (!m.games[i].cover_sha || (hash_range(bundle, m.games[i].cover_offset, m.games[i].cover_bytes, NULL, cover) &&
+                                           !strcmp(cover, m.games[i].cover_sha)));
             printf("%s\t%s\t%s\n", ok ? "ok" : "damaged", m.games[i].id, m.games[i].title);
             bad |= !ok;
         }
@@ -779,6 +833,14 @@ int main(int argc, char **argv) {
         if (!write_text(menu, lines)) return fail(EXIT_START, SAY_WRITE, "(menu)");
         free(lines);
     }
+    /* The covers of the screen of covers, beside the menu file (covers/<id>.bmp); none is a reason to stop. */
+    {
+        PathChar covers[PATH_CAP];
+        if (path_join(covers, PATH_CAP, folder, P("covers")) && make_folder(covers))
+            for (int i = 0; i < m.count; ++i)
+                if (m.games[i].cover_sha && place_cover(bundle, &m.games[i], covers) < 0)
+                    return fail(EXIT_DAMAGED, SAY_DAMAGED, m.games[i].title);
+    }
     char remembered[128] = "";
     int index = find_game(&m, wanted[0] ? wanted : NULL);
     if (wanted[0] && index < 0) return fail(EXIT_OPTION, SAY_START, "(no such game)");
@@ -799,6 +861,19 @@ int main(int argc, char **argv) {
         set_variable("RETRO_RECOMP_HOME", home);
         set_variable("RETRO_RECOMP_BUNDLE", menu);
         set_variable_utf8("RETRO_RECOMP_BUNDLE_GAME", game->id);
+        /* The screen of covers opens by itself on the first game of a start the player made (a double-click: no game asked);
+         * after a switch the new game's window comes to the front (rrhk_bundle.inc). */
+        set_variable_utf8("RETRO_RECOMP_BUNDLE_START", round == 0 && !wanted[0] ? "1" : NULL);
+        set_variable_utf8("RETRO_RECOMP_BUNDLE_RAISE", round > 0 ? "1" : NULL);
+        {
+            char pid[24];
+#ifdef _WIN32
+            snprintf(pid, sizeof pid, "%lu", (unsigned long)GetCurrentProcessId());
+#else
+            snprintf(pid, sizeof pid, "%lu", (unsigned long)getpid());
+#endif
+            set_variable_utf8("RETRO_RECOMP_BUNDLE_LAUNCHER", pid);
+        }
         if (round == 1) {
             /* Custom settings were asked for the first game only (D36): the next one follows its own switch. */
             set_variable_utf8("RETRO_RECOMP_SETTINGS", NULL);

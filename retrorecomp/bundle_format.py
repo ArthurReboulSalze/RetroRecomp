@@ -4,7 +4,7 @@ code, MIT; read by native/bundle/bundle_launcher.c). Plan: U16, way C, decided b
 A bundle is a small launcher program followed by the games' own executables, stored byte for byte as their conversions
 published and checked them, then a manifest and a fixed footer. Every offset counts from the start of the file::
 
-    [launcher program][game 1's executable][game 2's executable]...[manifest][footer]
+    [launcher program][game 1's executable][game 2's executable]...[covers][manifest][footer]
 
     footer    64 bytes, little-endian: SHA-256 of the manifest (32 bytes), u64 offset of the manifest, u64 bytes of the manifest,
               u32 games, u32 version (FOOTER_VERSION), b'RRBUNDL1'; nothing may follow it
@@ -15,15 +15,21 @@ small reads find the manifest, even in a bundle of several gigabytes, and nothin
 ends with a game's identity trailer (export_identity): no release takes it for one game. Each stored executable keeps its
 own trailer and marker, so the batch's `_embedded_export_identity` sees several dumps in a bundle and calls it unknown.
 
-Manifest, schema 1::
+Manifest, schema 2::
 
-    {"schema": 1, "kind": "retro-recomp-bundle", "name": <shown name>, "folder": <its folder in datas/bundles>,
+    {"schema": 2, "kind": "retro-recomp-bundle", "name": <shown name>, "folder": <its folder in datas/bundles>,
      "system": <machine id>, "target": <platforms.target_id()>, "converter": <version that assembled it>,
      "created_utc": <ISO time>, "launcher": {"bytes": n, "sha256": hex, "stamp": hex},
      "games": [{"id": <the dump's SHA-256>, "title": str, "executable": <its file name when alone>,
-                "offset": n, "bytes": n, "sha256": hex, "report": {<GAME_REPORT_KEYS of its conversion report>}}, ...]}
+                "offset": n, "bytes": n, "sha256": hex, "report": {<GAME_REPORT_KEYS of its conversion report>},
+                "cover": {"offset": n, "bytes": n, "sha256": hex}  (when the game has one)}, ...]}
 
-`id` is the dump's SHA-256: the launcher and the game's « Switch game » list name a game by it, so the last game played is
+A game's cover is a small picture for the bundle's screen of covers: a BMP (24 bits, at most COVER_WIDTH x COVER_HEIGHT pixels,
+its own proportions), which SDL reads without an image library. The covers follow the games, in the games' order; the launcher
+writes them out beside its menu file (covers/<id>.bmp) and the host kit draws them. Schema 1 (step 1, no covers) was never in a
+release: nothing reads it.
+
+`id` is the dump's SHA-256: the launcher and the game's screen of covers name a game by it, so the last game played is
 still found after the bundle is assembled again. `report` keeps, for each game, what the freshness check, the lobby and the
 lists need without its report folder: the receipt (request, game and host parts, SHA-256 of the published file), the
 converter version, the simulation identity, the scan level, the interpreter's figures and the replay checks. A game is
@@ -50,11 +56,13 @@ import struct
 MAGIC = b'RRBUNDL1'
 FOOTER_VERSION = 1
 FOOTER = struct.Struct('<32sQQII8s')
-MANIFEST_SCHEMA = 1
+MANIFEST_SCHEMA = 2
 KIND = 'retro-recomp-bundle'
 MAX_MANIFEST = 4 << 20            # far above a real manifest (about 3 KiB a game)
 MAX_GAMES = 256
 MIN_GAMES = 2
+COVER_WIDTH, COVER_HEIGHT = 120, 168        # a box's front at the screen's largest card, twice the menu's units
+MAX_COVER = 256 << 10
 # The version of the contract between the launcher and a stored game (RETRO_RECOMP_HOME and the menu file, below). A
 # conversion whose machine honours it records it in its report as `bundle_home`; a game without it is refused.
 HOME_CONTRACT = 1
@@ -103,6 +111,7 @@ class StoredGame:
     bytes: int
     sha256: str
     report: dict
+    cover: dict | None = None      # {'offset', 'bytes', 'sha256'} of its BMP, or None
 
 
 @dataclass(frozen=True)
@@ -198,6 +207,16 @@ def check_manifest(manifest: dict, *, prefix: int | None = None, end: int | None
         names.add(game.executable.casefold())
         position = game.offset + game.bytes
         games.append(game)
+    for game in games:                       # the covers, after the games, in their order
+        if game.cover is None:
+            continue
+        cover = game.cover
+        if (not isinstance(cover, dict) or type(cover.get('offset')) is not int or type(cover.get('bytes')) is not int
+                or not 0 < cover['bytes'] <= MAX_COVER or not SHA.fullmatch(str(cover.get('sha256', '')))):
+            raise BundleError('manifest: a cover without its place')
+        if prefix is not None and cover['offset'] != position:
+            raise BundleError('manifest: the covers do not follow the games')
+        position = cover['offset'] + cover['bytes']
     if end is not None and position != end:
         raise BundleError('manifest: the games do not end where the manifest starts')
     return tuple(games)
@@ -226,7 +245,8 @@ def _copy(source: Path, out, digest) -> int:
 
 def write(destination: Path, launcher: Path, games: list, header: dict) -> Bundle:
     """Write a bundle at `destination` (a staged path: the caller moves it into place): the `launcher` program, then each
-    game of `games`, a list of dicts {'path', 'id', 'title', 'executable', 'report'}, in that order, then the manifest made
+    game of `games`, a list of dicts {'path', 'id', 'title', 'executable', 'report'} and optionally 'cover' (its BMP bytes), in
+    that order, then their covers in the same order, then the manifest made
     of `header` (name, folder, system, target, converter, created_utc, launcher stamp) and the footer. Each stored file is
     hashed as it is copied, so the manifest records the bytes the bundle really holds."""
     destination = Path(destination)
@@ -241,6 +261,12 @@ def write(destination: Path, launcher: Path, games: list, header: dict) -> Bundl
             entries.append({'id': game['id'], 'title': game['title'], 'executable': game['executable'], 'offset': offset,
                             'bytes': size, 'sha256': digest.hexdigest(), 'report': report_record(game['report'])})
             offset += size
+        for game, entry in zip(games, entries):
+            picture = game.get('cover')
+            if picture:
+                out.write(picture)
+                entry['cover'] = {'offset': offset, 'bytes': len(picture), 'sha256': hashlib.sha256(picture).hexdigest()}
+                offset += len(picture)
         manifest = {**{key: header[key] for key in ('name', 'folder', 'system', 'target', 'converter', 'created_utc')},
                     'schema': MANIFEST_SCHEMA, 'kind': KIND, 'games': entries,
                     'launcher': {'bytes': launcher_bytes, 'sha256': launcher_digest.hexdigest(),
@@ -320,6 +346,8 @@ def verify(path) -> Bundle:
         for game in bundle.games:
             if _range_sha256(stream, game.offset, game.bytes) != game.sha256:
                 raise BundleError(f'{game.title}: its stored executable was changed')
+            if game.cover and _range_sha256(stream, game.cover['offset'], game.cover['bytes']) != game.cover['sha256']:
+                raise BundleError(f'{game.title}: its cover was changed')
     return bundle
 
 
@@ -340,6 +368,16 @@ def extract(path, game: StoredGame, destination: Path) -> None:
     if left or digest.hexdigest() != game.sha256:
         Path(destination).unlink(missing_ok=True)
         raise BundleError(f'{game.title}: its stored executable was changed')
+
+
+def cover_bytes(path, game: StoredGame) -> bytes | None:
+    """The stored cover of `game` (its BMP), checked against its SHA-256; None when it has none or it was changed."""
+    if not game.cover:
+        return None
+    with open(path, 'rb') as stream:
+        stream.seek(game.cover['offset'])
+        data = stream.read(game.cover['bytes'])
+    return data if hashlib.sha256(data).hexdigest() == game.cover['sha256'] else None
 
 
 def menu_text(bundle: Bundle) -> str:

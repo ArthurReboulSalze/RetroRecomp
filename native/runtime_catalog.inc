@@ -2,6 +2,7 @@
 static const char *const rr_language_codes[5] = {"en","fr","it","es","de"};
 static const char *const rr_language_names[5] = {"English","Francais","Italiano","Espanol","Deutsch"};
 static const char *const rr_translations[][5] = {
+    {"%d games","%d jeux","%d giochi","%d juegos","%d Spiele"},
     {"%s (disconnected)","%s (deconnectee)","%s (scollegato)","%s (desconectado)","%s (getrennt)"},
     {"%s (in fullscreen)","%s (en plein ecran)","%s (a schermo intero)","%s (en pantalla completa)","%s (im Vollbild)"},
     {"%s (in place of %s)","%s (a la place de %s)","%s (al posto di %s)","%s (en lugar de %s)","%s (statt %s)"},
@@ -13,6 +14,7 @@ static const char *const rr_translations[][5] = {
     {"%s: fit the picture","%s : ajuster l'image","%s: adatta l'immagine","%s: ajustar la imagen","%s: Bild anpassen"},
     {"%s: frame the picture","%s : cadrer l'image","%s: inquadra l'immagine","%s: encuadrar la imagen","%s: Bild einpassen"},
     {"(hold)","(tenir)","(tenere)","(mantener)","(halten)"},
+    {"(playing)","(en cours)","(in corso)","(en curso)","(laeuft)"},
     {"100 %: the picture as it was","100 % : image d'origine","100 %: immagine originale","100 %: imagen original","100 %: Originalbild"},
     {"16 pixels","16 pixels","16 pixel","16 pixeles","16 Pixel"},
     {"1x (native)","1x (native)","1x (nativa)","1x (nativa)","1x (nativ)"},
@@ -127,6 +129,8 @@ static const char *const rr_translations[][5] = {
     {"D-pad left","Croix gauche","Croce sinistra","Cruceta izquierda","Steuerkreuz links"},
     {"D-pad right","Croix droite","Croce destra","Cruceta derecha","Steuerkreuz rechts"},
     {"D-pad up","Croix haut","Croce su","Cruceta arriba","Steuerkreuz oben"},
+    {"D-pad: choose | A: play | B: quit","Croix : choisir | A : jouer | B : quitter","Croce: scegli | A: gioca | B: esci","Cruceta: elegir | A: jugar | B: salir","Steuerkreuz: waehlen | A: spielen | B: beenden"},
+    {"D-pad: choose | A: switch | B: back","Croix : choisir | A : changer | B : retour","Croce: scegli | A: cambia | B: indietro","Cruceta: elegir | A: cambiar | B: volver","Steuerkreuz: waehlen | A: wechseln | B: zurueck"},
     {"Default bindings restored","Commandes par defaut restaurees","Comandi predefiniti ripristinati","Controles predeterminados restaurados","Standardbelegung wiederhergestellt"},
     {"Deinterlacing","Desentrelacement","Deinterlacciamento","Desentrelazado","Deinterlacing"},
     {"Delete","Suppr","Canc","Supr","Entf"},
@@ -374,6 +378,7 @@ static const char *const rr_translations[][5] = {
     {"LCD style: %s","Style LCD : %s","Stile LCD: %s","Estilo LCD: %s","LCD-Stil: %s"},
     {"Language","Langue","Lingua","Idioma","Sprache"},
     {"Language: English","Langue : francais","Lingua: italiano","Idioma: espanol","Sprache: Deutsch"},
+    {"Last played","Derniere partie","Ultima partita","Ultima partida","Zuletzt gespielt"},
     {"Last session is from another version: new start","Derniere session d'une autre version : nouveau depart","Ultima sessione di un'altra versione: nuovo inizio","Ultima sesion de otra version: nuevo comienzo","Letzte Sitzung aus einer anderen Version: Neustart"},
     {"Last session resumed","Derniere session reprise","Ultima sessione ripresa","Ultima sesion reanudada","Letzte Sitzung fortgesetzt"},
     {"Leave as it is","Ne pas toucher","Non toccare","No tocar","Nicht aendern"},
@@ -386,6 +391,8 @@ static const char *const rr_translations[][5] = {
     {"Left click","Clic gauche","Clic sinistro","Clic izquierdo","Linksklick"},
     {"Left stick","Stick gauche","Stick sinistro","Stick izquierdo","Linker Stick"},
     {"Left stick click","Clic stick gauche","Clic stick sinistro","Clic palanca izquierda","Linken Stick druecken"},
+    {"Left/Right: choose | Enter: play | Esc: quit","</> : choisir | Entree : jouer | Echap : quitter","</>: scegli | Invio: gioca | Esc: esci","Izq./Der.: elegir | Enter: jugar | Esc: salir","</>: waehlen | Enter: spielen | Esc: beenden"},
+    {"Left/Right: choose | Enter: switch | Esc: back","</> : choisir | Entree : changer | Echap : retour","</>: scegli | Invio: cambia | Esc: indietro","Izq./Der.: elegir | Enter: cambiar | Esc: volver","</>: waehlen | Enter: wechseln | Esc: zurueck"},
     {"Left/Right: page","Gauche/Droite : page","Sinistra/Destra: pagina","Izq./Der.: pagina","Links/Rechts: Seite"},
     {"Left/Right: page | Esc: close","Gauche/Droite : page | Echap : fermer","Sinistra/Destra: pagina | Esc: chiudi","Izq./Der.: pagina | Esc: cerrar","Links/Rechts: Seite | Esc: schliessen"},
     {"Less flicker","Anti-scintil.","Meno sfarfallio","Menos parpadeo","Kein Flackern"},

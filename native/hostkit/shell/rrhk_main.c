@@ -541,6 +541,7 @@ static bool open_run(const RrhkMachine *m, const char *title, int scale) {
     const bool pads = pads_ready();
     rrhk_open_pads();
     if (!r->test_frames) SDL_ShowWindow(r->win);      /* does nothing to a window already shown */
+    if (!r->test_frames) rrhk_bundle_raise(r->win);   /* a bundle's game switched to: its window to the front, once (D70) */
     r->frequency = SDL_GetPerformanceFrequency();
     r->next = SDL_GetPerformanceCounter();
     r->test_started = r->next;
@@ -580,6 +581,7 @@ static bool open_run(const RrhkMachine *m, const char *title, int scale) {
     /* Multiplayer: only when the converter started this game in a session (hostkit_session.h); alone, nothing happens. */
     if (!pads || !rrhk_session_open(r)) { close_run(r); return false; }
     resume_open(r);           /* after the session: never in a match */
+    rrhk_bundle_open_start(); /* a bundle's start: the screen of covers, on the last game played (D70) */
     return true;
 }
 

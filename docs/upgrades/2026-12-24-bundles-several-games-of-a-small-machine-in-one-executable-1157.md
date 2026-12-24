@@ -1,8 +1,9 @@
 ## Bundles: several games of a small machine in one executable (1.15.7)
 
 A bundle (« Coffret ») is one executable that holds several games of one small machine, already converted and checked, with a
-small launcher in front of them ([BUNDLES.md](BUNDLES.md)). It opens on the last game played, and the F2 menu's « Switch game » tile
-ends that game and starts another one of the bundle. The SG-1000 and the ColecoVision come first. Making one is a command for
+small launcher in front of them ([BUNDLES.md](BUNDLES.md)). It opens on a screen of the games' covers, the last game played
+selected: Enter plays it, or another one. The same screen, from the F2 menu's « Switch game » tile, ends the running game and starts
+another one of the bundle; the new game's window comes to the front (on Linux, a desktop may still keep it behind). The SG-1000 and the ColecoVision come first. Making one is a command for
 now: `retro-recomp bundle NAME GAME GAME ...` ([COMMAND_LINE.md](COMMAND_LINE.md#bundle)).
 
 - **No game is converted again to make a bundle.** Each game goes in as the very file its conversion published and checked, byte
@@ -15,10 +16,11 @@ now: `retro-recomp bundle NAME GAME GAME ...` ([COMMAND_LINE.md](COMMAND_LINE.md
 - **Games converted before this release are refused** by the command (« converted before bundles: convert it again »): their
   machine did not yet keep their files where a bundle says.
 
-**What moves:** the **host stamps** of every machine: the kit's « Switch game » tile and its list, and where a game keeps its
-files (`native/hostkit/hostkit_home.h`, read by the kit's settings and options). The **game stamps** of the SG-1000 and the
+**What moves:** the **host stamps** of every machine: the kit's screen of covers and its « Switch game » tile, the window brought to
+the front after a switch, their words in the five game languages, and where a game keeps its files (`native/hostkit/hostkit_home.h`,
+read by the kit's settings and options). The **game stamps** of the SG-1000 and the
 ColecoVision: their players take that folder too, and their profile says their games may go into a bundle. All of them already
-move in this release: no game is converted again for this alone. Without a bundle nothing of it shows: the tile appears only on a
-game a bundle started, never in a multiplayer match.
+move in this release: no game is converted again for this alone. Without a bundle nothing of it shows: the screen and the tile
+appear only on a game a bundle started, never in a multiplayer match.
 
 **Quick states:** not concerned (their format, names and place are the same).

@@ -68,7 +68,7 @@ extern "C" {
 #define RRHK_MENU_WHEEL 10         /* D40: wheels and pedals (from the F2 Controls tiles) */
 #define RRHK_MENU_SAVES 11         /* the save menu: numbered slots with their pictures, undo and redo (the first F2 tile) */
 #define RRHK_MENU_FIT 12           /* D65: « Fit the picture », the bar at the bottom (from F2's options) */
-#define RRHK_MENU_BUNDLE 13        /* a bundle's game (docs/BUNDLES.md): « Switch game », its list (from the F2 tiles) */
+#define RRHK_MENU_BUNDLE 13        /* a bundle's game (docs/BUNDLES.md): its screen of covers (at the start, or F2's « Switch game ») */
 #define RRHK_FIT_MIN 50            /* D65: the picture's size, per cent of the place its display mode gives it */
 #define RRHK_FIT_MAX 150
 

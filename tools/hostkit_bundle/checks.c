@@ -1,19 +1,29 @@
-/* « Switch game » of a bundle's game (native/hostkit/shell/rrhk_bundle.inc, docs/BUNDLES.md) through the host kit's real loop,
- * with no game (tools/hostkit_bundle_selftest.py).
+/* A bundle's screen of covers (native/hostkit/shell/rrhk_bundle.inc, docs/BUNDLES.md) through the host kit's real loop, with no
+ * game (tools/hostkit_bundle_selftest.py).
  *
  * The kit's shell is compiled as an export compiles it, around a small fake machine, under SDL's dummy video and audio drivers
- * (a hidden window, no sound device). `checks bundle <menu file> <running id>` plays a game of a bundle: the launcher's two
- * variables name the menu file and the running game (the second of three). It checks that
- *   - the F2 tiles have « Switch game » just before Restart and Quit, and it opens the bundle's list on the running game;
- *   - Esc on the list and Enter on the running game come back to the tiles and write no choice;
- *   - Down then Enter writes the third game's id to "<menu file>.choice" and ends the game as Quit's Yes does (the loop stops,
- *     the machine is not reset);
- *   - the words follow the game language (five languages, the runtime catalogue);
+ * (a hidden window, no sound device). `checks bundle <menu file> <running id> <case> [<third id>]` plays a game of a bundle:
+ * the launcher's variables name the menu file and the running game (the second of three; the first and the second have a cover
+ * beside the menu file, the third none). Case `offered` (from F2):
+ *   - the F2 tiles have « Switch game » just before Restart and Quit, and it opens the screen on the running game, its cover
+ *     drawn at full light;
+ *   - Esc and Enter on the running game come back to the tiles and write no choice;
+ *   - Left, Right, Up and Down go round; Home, End and Page Down move as written; on the third game (no cover) the label is drawn
+ *     and the running game's cover, now a neighbour, is dimmed;
+ *   - Enter writes the third game's id to "<menu file>.choice" and ends the game as Quit's Yes does (the loop stops, the machine
+ *     is not reset);
+ *   - the words follow the game language (five languages, the runtime catalogue), and every row of keys fits as key caps;
  *   - with RETRO_RECOMP_HOME the kit's settings file is in that folder's datas (the single game's own).
+ * The cases `start-switch`, `start-play` and `start-quit` are a bundle's start (RETRO_RECOMP_BUNDLE_START): the screen is open
+ * when the window opens, on the running game, and the game behind has not run a frame; Right then Enter switches to the third
+ * game without a frame run; Enter on the running game plays it (and F2's tile then opens the screen as from F2: Esc back to the
+ * tiles); Esc asks « Quit? », whose No plays the game.
  * `checks home <folder>` checks where a game keeps its files (native/hostkit/hostkit_home.h): the folder named when it is an
  * absolute path to an existing folder, its own folder otherwise and always in a hidden-window test run.
- * `checks plain` plays a single executable (no variable): no tile. `checks bundle <file> <id not listed>` and a damaged file: no
- * tile either. Two captures are written in the working folder (bundle-tiles.bmp, bundle-list.bmp). Original Retro-Recomp code: MIT. */
+ * `checks plain` plays a single executable (no menu file): no tile and no screen at the start, even with the launcher's one-time
+ * variables. `checks bundle <file> <id not listed> refused` and a damaged file: no tile either. Every case takes the one-time
+ * variables (RETRO_RECOMP_BUNDLE_START, RETRO_RECOMP_BUNDLE_RAISE) out of its environment once read. Captures are written in the
+ * working folder (bundle-tiles.bmp, bundle-list.bmp, bundle-label.bmp, bundle-start.bmp). Original Retro-Recomp code: MIT. */
 #define SDL_MAIN_HANDLED
 #include <SDL.h>
 #include <stdbool.h>
@@ -52,10 +62,14 @@ static const RrhkAction actions[ACTIONS] = {
 #define PIC_W 256
 #define PIC_H 192
 static uint32_t picture[PIC_W * PIC_H];
-static bool stop, bundled;
-static int resets;
+enum { CASE_PLAIN, CASE_OFFERED, CASE_START_SWITCH, CASE_START_PLAY, CASE_START_QUIT };
+static int mode;
+static bool stop;
+static int resets, frames;
+static long list_cover = -1, label_cover = -1, start_cover = -1;     /* pixels of the running game's cover, per capture */
 static char choice_path[4096], third_id[65];
 static const char *capture_name;
+#define COVER_PIXEL 0xffc929a1u                                       /* the running game's cover (tools/hostkit_bundle_selftest.py) */
 
 static int players(void) { return 1; }
 static void reset(void) { ++resets; }
@@ -65,7 +79,7 @@ static uint64_t zero(void) { return 0; }
 static int width(void) { return PIC_W; }
 static int height(void) { return PIC_H; }
 static const uint32_t *pixels(void) { return picture; }
-static bool run_frame(uint16_t p1, uint16_t p2) { (void)p1; (void)p2; return !stop; }
+static bool run_frame(uint16_t p1, uint16_t p2) { (void)p1; (void)p2; ++frames; return !stop; }
 
 static void capture(SDL_Renderer *renderer, const char *name) {
     int w = 0, h = 0;
@@ -74,6 +88,14 @@ static void capture(SDL_Renderer *renderer, const char *name) {
     CHECK(surface != NULL);
     if (!surface) return;
     CHECK(SDL_RenderReadPixels(renderer, NULL, SDL_PIXELFORMAT_ARGB8888, surface->pixels, surface->pitch) == 0);
+    long cover = 0;
+    for (int y = 0; y < h; ++y) {
+        const uint32_t *row = (const uint32_t *)((const uint8_t *)surface->pixels + (size_t)y * surface->pitch);
+        for (int x = 0; x < w; ++x) cover += row[x] == COVER_PIXEL;
+    }
+    if (!strcmp(name, "bundle-list.bmp")) list_cover = cover;
+    else if (!strcmp(name, "bundle-label.bmp")) label_cover = cover;
+    else if (!strcmp(name, "bundle-start.bmp")) start_cover = cover;
     CHECK(SDL_SaveBMP(surface, name) == 0);
     SDL_FreeSurface(surface);
 }
@@ -95,9 +117,14 @@ static bool choice_written(void) { FILE *f = fopen(choice_path, "rb"); if (f) fc
 /* One step per loop iteration (frame_start runs before the events of that iteration). */
 static void script(void) {
     RrhkUi *ui = rrhk_ui();
-    if (!bundled) {          /* a single executable, or a file the kit refuses: the tiles have no « Switch game » */
+    if (step > 60) {         /* a script whose checks failed may leave a menu open, where its stop is never seen: it ends here */
+        if (step++ == 61) CHECK(!"the script ran past its end");
+        close_menus(); stop = true;
+        return;
+    }
+    if (mode == CASE_PLAIN) {    /* a single executable, or a file the kit refuses: no screen at the start, no « Switch game » */
         switch (step++) {
-        case 0: CHECK(!rrhk_bundle_offered()); key(SDL_SCANCODE_F2); break;
+        case 0: CHECK(!rrhk_bundle_offered() && ui->menu == 0); key(SDL_SCANCODE_F2); break;
         case 1: break;
         case 2: CHECK(ui->menu == RRHK_MENU_HUB); key(SDL_SCANCODE_LEFT); break;     /* the last tile: Quit */
         case 3: key(SDL_SCANCODE_LEFT); key(SDL_SCANCODE_LEFT); break;               /* Help, Restart */
@@ -109,9 +136,50 @@ static void script(void) {
         }
         return;
     }
+    if (mode == CASE_START_SWITCH) {     /* the bundle's start: Right then Enter, the game behind never ran */
+        switch (step++) {
+        case 0: CHECK(ui->menu == RRHK_MENU_BUNDLE && frames == 0); capture_name = "bundle-start.bmp"; break;
+        case 1: CHECK(ui->menu == RRHK_MENU_BUNDLE && frames == 0); key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_RETURN); break;
+        default: CHECK(!"the game should have ended"); close_menus(); stop = true; break;
+        }
+        return;
+    }
+    if (mode == CASE_START_PLAY) {       /* Enter on the running game plays it; from F2 afterwards, Esc goes back to the tiles */
+        switch (step++) {
+        case 0: CHECK(ui->menu == RRHK_MENU_BUNDLE); key(SDL_SCANCODE_RETURN); break;
+        case 1: break;
+        case 2: CHECK(ui->menu == 0 && !choice_written()); break;
+        case 3: case 4: break;
+        case 5: CHECK(frames > 0); key(SDL_SCANCODE_F2); break;
+        case 6: break;
+        case 7: CHECK(ui->menu == RRHK_MENU_HUB);      /* Quit, Help, Restart, Switch game */
+                key(SDL_SCANCODE_LEFT); key(SDL_SCANCODE_LEFT); key(SDL_SCANCODE_LEFT); key(SDL_SCANCODE_LEFT); break;
+        case 8: break;
+        case 9: key(SDL_SCANCODE_RETURN); break;
+        case 10: break;
+        case 11: CHECK(ui->menu == RRHK_MENU_BUNDLE); key(SDL_SCANCODE_ESCAPE); break;
+        case 12: break;
+        case 13: CHECK(ui->menu == RRHK_MENU_HUB && !choice_written()); close_menus(); stop = true; break;
+        default: break;
+        }
+        return;
+    }
+    if (mode == CASE_START_QUIT) {       /* Esc asks « Quit? »; its No (selected) plays the game */
+        switch (step++) {
+        case 0: CHECK(ui->menu == RRHK_MENU_BUNDLE); key(SDL_SCANCODE_ESCAPE); break;
+        case 1: break;
+        case 2: CHECK(ui->menu == RRHK_MENU_QUIT && frames == 0); key(SDL_SCANCODE_RETURN); break;
+        case 3: break;
+        case 4: CHECK(ui->menu == 0 && !choice_written()); break;
+        case 5: case 6: break;
+        case 7: CHECK(frames > 0); stop = true; break;
+        default: break;
+        }
+        return;
+    }
     switch (step++) {
     case 0: {
-        CHECK(rrhk_bundle_offered());
+        CHECK(rrhk_bundle_offered() && ui->menu == 0);      /* no start screen without RETRO_RECOMP_BUNDLE_START */
         /* the kit's settings live in the folder the launcher named (RETRO_RECOMP_HOME): the single game's own (review S2) */
         const char *home = getenv("RETRO_RECOMP_HOME");
         static wchar_t want[32768];
@@ -136,17 +204,32 @@ static void script(void) {
     case 14: break;
     case 15: CHECK(ui->menu == RRHK_MENU_HUB && !choice_written()); key(SDL_SCANCODE_RETURN); break;
     case 16: break;
-    case 17: CHECK(ui->menu == RRHK_MENU_BUNDLE);                                   /* Up wraps to the last, Down back to the first */
-             key(SDL_SCANCODE_UP); key(SDL_SCANCODE_UP); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_DOWN); break;
+    case 17: CHECK(ui->menu == RRHK_MENU_BUNDLE);         /* the second of three: Left 1, 3 (round), Right 1, 2, Up 1, Down 2 */
+             key(SDL_SCANCODE_LEFT); key(SDL_SCANCODE_LEFT); key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_RIGHT);
+             key(SDL_SCANCODE_UP); key(SDL_SCANCODE_DOWN); break;
     case 18: break;
-    case 19: CHECK(ui->menu == RRHK_MENU_BUNDLE); key(SDL_SCANCODE_DOWN); break;     /* the running game is the second: the third */
+    case 19: CHECK(ui->menu == RRHK_MENU_BUNDLE);         /* Home 1, Page Down 3 (the last), Left 2, End 3: the third, no cover */
+             key(SDL_SCANCODE_HOME); key(SDL_SCANCODE_PAGEDOWN); key(SDL_SCANCODE_LEFT); key(SDL_SCANCODE_END);
+             capture_name = "bundle-label.bmp"; break;
     case 20: break;
     case 21: {
+        static const char *const keys[] = {"D-pad: choose | A: play | B: quit", "Left/Right: choose | Enter: play | Esc: quit",
+                                           "D-pad: choose | A: switch | B: back", "Left/Right: choose | Enter: switch | Esc: back"};
+        static const char *const languages[] = {"en", "fr", "it", "es", "de"};
         const int english = rr_language_get();
         rr_language_set(rr_language_from_code("fr")); CHECK(!strcmp(rr_tr("Switch game"), "Changer de jeu"));
+        CHECK(!strcmp(rr_tr("Last played"), "Derniere partie") && !strcmp(rr_tr("%d games"), "%d jeux"));
         rr_language_set(rr_language_from_code("de")); CHECK(!strcmp(rr_tr("Switch game"), "Spiel wechseln"));
+        CHECK(!strcmp(rr_tr("(playing)"), "(laeuft)"));
         rr_language_set(rr_language_from_code("it")); CHECK(!strcmp(rr_tr("Switch game"), "Cambia gioco"));
         rr_language_set(rr_language_from_code("es")); CHECK(!strcmp(rr_tr("Switch game"), "Cambiar de juego"));
+        for (int l = 0; l < 5; ++l) {          /* one row of keys, drawn as key caps (wider, the kit would narrow it into plain text) */
+            rr_language_set(rr_language_from_code(languages[l]));
+            for (int k = 0; k < 4; ++k) {
+                CHECK(rr_menu_hints_width(keys[k]) <= 228);
+                if (l) CHECK(strcmp(rr_tr(keys[k]), keys[k]) != 0);
+            }
+        }
         rr_language_set(english);
         key(SDL_SCANCODE_RETURN);                                                    /* the loop stops in this iteration */
         break;
@@ -219,32 +302,36 @@ static int home_checks(const char *folder) {
 int main(int argc, char **argv) {
     SDL_SetMainReady();
     if (argc >= 3 && !strcmp(argv[1], "home")) return home_checks(argv[2]);
-    bundled = argc >= 2 && !strcmp(argv[1], "bundle");
-    const bool expect_tile = bundled && argc >= 5 && !strcmp(argv[4], "offered");
+    static const char *const cases[] = {"refused", "offered", "start-switch", "start-play", "start-quit"};
+    const bool bundled = argc >= 2 && !strcmp(argv[1], "bundle");
     if (bundled) {
         if (argc < 5) return 2;
+        mode = -1;
+        for (int i = 0; i < 5; ++i) if (!strcmp(argv[4], cases[i])) mode = i;     /* refused: the plain script, no tile */
+        if (mode < 0) return 2;
         snprintf(choice_path, sizeof choice_path, "%s.choice", argv[2]);
         remove(choice_path);
         snprintf(third_id, sizeof third_id, "%s", argc >= 6 ? argv[5] : "");
-#ifdef _WIN32
-        _putenv_s("RETRO_RECOMP_BUNDLE", argv[2]); _putenv_s("RETRO_RECOMP_BUNDLE_GAME", argv[3]);
-#else
-        setenv("RETRO_RECOMP_BUNDLE", argv[2], 1); setenv("RETRO_RECOMP_BUNDLE_GAME", argv[3], 1);
-#endif
-        bundled = expect_tile;          /* a refused file or id plays the plain script: no tile */
+        put("RETRO_RECOMP_BUNDLE", argv[2]); put("RETRO_RECOMP_BUNDLE_GAME", argv[3]);
     }
+    const bool started = getenv("RETRO_RECOMP_BUNDLE_START") != NULL, raised = getenv("RETRO_RECOMP_BUNDLE_RAISE") != NULL;
     for (int i = 0; i < PIC_W * PIC_H; ++i) picture[i] = 0xff203040u;
     CHECK(rrhk_main(&machine, "Bundle", 2) == 0);
-    if (expect_tile) {
-        CHECK(step == 22);              /* the loop ended at the choice, not by the script's stop */
+    /* the launcher's one-time variables are taken out once read: a game that starts itself again does not see them */
+    if (started) { const char *v = getenv("RETRO_RECOMP_BUNDLE_START"); CHECK(!v || !v[0]); }
+    if (raised) { const char *v = getenv("RETRO_RECOMP_BUNDLE_RAISE"); CHECK(!v || !v[0]); }
+    if (mode == CASE_OFFERED || mode == CASE_START_SWITCH) {
+        CHECK(step == (mode == CASE_OFFERED ? 22 : 2));     /* the loop ended at the choice, not by the script's stop */
         char text[128] = "";
         FILE *f = fopen(choice_path, "rb");
         CHECK(f != NULL);
         if (f) { size_t n = fread(text, 1, sizeof text - 1, f); text[n] = 0; fclose(f); }
         CHECK(!strncmp(text, third_id, 64) && text[64] == '\n');
         CHECK(resets == 0);
+        if (mode == CASE_OFFERED) CHECK(list_cover > 100 && label_cover == 0);     /* its cover at full light, then dimmed */
+        else CHECK(start_cover > 100 && frames == 0);
     } else {
-        CHECK(step >= 8);
+        CHECK(step >= (mode == CASE_START_PLAY ? 14 : 8));
         CHECK(!choice_written());
     }
     SDL_Quit();

@@ -1,13 +1,15 @@
-"""« Switch game » of a bundle's game through the host kit's real loop, ROM-free (tools/hostkit_bundle/checks.c says what is
-checked: the tile before Restart and Quit, the list, Esc and Enter on the running game, the choice written for the launcher and the
-game ended as Quit's Yes, the five languages; no tile for a single executable, a foreign id or a damaged menu file).
+"""A bundle's screen of covers through the host kit's real loop, ROM-free (tools/hostkit_bundle/checks.c says what is checked:
+from F2, the tile before Restart and Quit, the covers and a game without one, the keys, Esc and Enter on the running game, the
+choice written for the launcher and the game ended as Quit's Yes, the five languages; at a bundle's start, the screen open on the
+running game with no frame run, a switch, Enter to play, Esc to « Quit? »; no tile and no screen for a single executable, a foreign
+id or a damaged menu file; the window raised once after a switch, and only for a bundle's game).
 
     python -B tools/hostkit_bundle_selftest.py [--output DIR]
 
 The kit's shell is compiled as an export compiles it, around a fake machine, and run under SDL's dummy video and audio drivers (a
 hidden window, no sound device), the real pads hidden. Needs the C toolchain and the pinned static SDL2 of `.deps`; nothing is
-written outside DIR (default .build/hostkit-bundle-selftest), where the run leaves two captures (bundle-tiles.bmp,
-bundle-list.bmp). A few seconds.
+written outside DIR (default .build/hostkit-bundle-selftest), where the run leaves its captures (bundle-tiles.bmp,
+bundle-list.bmp, bundle-label.bmp, bundle-start.bmp). A few seconds.
 """
 from __future__ import annotations
 
@@ -26,6 +28,8 @@ sys.path.insert(0, str(ROOT))
 from tools.hostkit_capabilities_selftest import REAL_PADS_OFF, ready  # noqa: E402,F401
 
 HANG_SECONDS = 240
+RAISED = '[host] bundle: the window of the game switched to is raised'
+COVER_COLOURS = ((41, 161, 201), (201, 41, 161))   # the first and the second (running) game's covers; checks.c looks for the second
 
 
 def cmake_text() -> str:
@@ -48,8 +52,19 @@ def identity(name: str) -> str:
     return hashlib.sha256(name.encode()).hexdigest()
 
 
+def cover_bmp(colour: tuple[int, int, int], width: int = 120, height: int = 168) -> bytes:
+    """A plain cover as the launcher writes them (24-bit BMP, bottom-up rows padded to four bytes)."""
+    import struct
+    row = bytes((colour[2], colour[1], colour[0])) * width
+    row += bytes(-len(row) % 4)
+    pixels = row * height
+    header = struct.pack('<2sIHHI', b'BM', 54 + len(pixels), 0, 0, 54)
+    info = struct.pack('<IiiHHIIiiII', 40, width, height, 1, 24, 0, len(pixels), 2835, 2835, 0, 0)
+    return header + info + pixels
+
+
 def run_checks(out: Path, timeout: int = HANG_SECONDS) -> tuple[int, str, float]:
-    """Build in `out`, run the three cases, return (first failing exit code or 0, output, seconds)."""
+    """Build in `out`, run the eight cases, return (first failing exit code or 0, output, seconds)."""
     from retrorecomp.bundle_format import MENU_HEADER
     from retrorecomp.core import run, toolchain
     from retrorecomp.platforms import build_executable, cmake_target_args, sdl_install
@@ -70,19 +85,37 @@ def run_checks(out: Path, timeout: int = HANG_SECONDS) -> tuple[int, str, float]
     menu.parent.mkdir(parents=True, exist_ok=True)
     menu.write_text(f'{MENU_HEADER}\nMon coffret é\n' + ''.join(f'{g}\tJeu {n} é\n' for n, g in zip((1, 2, 3), games)),
                     encoding='utf-8', newline='\n')
+    covers = menu.parent / 'covers'                             # the launcher writes them beside the menu file
+    covers.mkdir(exist_ok=True)
+    for game, colour in zip(games, COVER_COLOURS):              # the third game has none: its label is drawn
+        (covers / f'{game}.bmp').write_bytes(cover_bmp(colour))
     damaged = menu.with_name('damaged.txt')
     damaged.write_text('RRBUNDLE-MENU 9\nx\n' + ''.join(f'{g}\tJeu\n' for g in games), encoding='utf-8', newline='\n')
     home = out / 'home'                                         # the bundle's folder, as the launcher names it
     home.mkdir(parents=True, exist_ok=True)
-    cases = [['home', str(home)], ['bundle', str(menu), games[1], 'offered', games[2]], ['plain'],
+    cases = [['home', str(home)], ['bundle', str(menu), games[1], 'offered', games[2]],
+             ['bundle', str(menu), games[1], 'start-switch', games[2]], ['bundle', str(menu), games[1], 'start-play'],
+             ['bundle', str(menu), games[1], 'start-quit'], ['plain'],
              ['bundle', str(menu), identity('not listed'), 'refused'], ['bundle', str(damaged), games[1], 'refused']]
     started, code, output = time.perf_counter(), 0, []
     for case in cases:
         shutil.rmtree(executable.parent / 'datas', ignore_errors=True)
-        run_env = {**env, 'RETRO_RECOMP_HOME': str(home)} if 'offered' in case else env     # rrhk_main with it: that case only
+        name = case[3] if len(case) > 3 else case[0]
+        run_env = dict(env)
+        if name in ('offered', 'start-switch', 'start-play', 'start-quit'):
+            run_env['RETRO_RECOMP_HOME'] = str(home)                        # where the launcher keeps the game's files
+        if name.startswith('start') or name in ('plain', 'refused'):
+            run_env['RETRO_RECOMP_BUNDLE_START'] = '1'                      # a single executable or a refused file ignores it
+        if name in ('offered', 'plain', 'refused'):
+            run_env['RETRO_RECOMP_BUNDLE_RAISE'] = '1'                      # raised for a bundle's game only
         result = subprocess.run([str(executable), *case], cwd=out, env=run_env, capture_output=True, text=True, timeout=timeout,
                                 creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
-        output.append(f'{case[0]} {case[3] if len(case) > 3 else ""}: exit {result.returncode}\n{result.stdout}{result.stderr}')
+        said = f'{result.stdout}{result.stderr}'
+        output.append(f'{case[0]} {case[3] if len(case) > 3 else ""}: exit {result.returncode}\n{said}')
+        raised = said.count(RAISED)
+        if case[0] != 'home' and raised != (1 if name == 'offered' else 0):
+            output.append(f'FAIL: the window raised {raised} times in the case {name}')
+            code = code or 1
         code = code or result.returncode
     shutil.rmtree(executable.parent / 'datas', ignore_errors=True)
     return code, '\n'.join(output), time.perf_counter() - started

@@ -187,6 +187,36 @@ def game_icon(executable: Path) -> bytes | None:
     return icon if icon and icon.startswith(b'\x89PNG') else None
 
 
+def cover_picture(member) -> bytes | None:
+    """The small cover a bundle stores for a game (bundle_format: a BMP at most COVER_WIDTH x COVER_HEIGHT): the box art its
+    conversion embedded (its report's `artwork.image`, when the file is still there), else the game's own icon (a cover the
+    player applied since, cover_apply, is in the icon only), else None: the screen shows a plain label. Never raises."""
+    from PIL import Image
+    report = member.report if isinstance(member.report, dict) else {}
+    art = report.get('artwork') if isinstance(report.get('artwork'), dict) else {}
+    source = None
+    try:
+        image = art.get('image')
+        if image and not report.get('cover_applied') and Path(image).is_file():
+            source = Image.open(image)
+        else:
+            icon = game_icon(member.executable)
+            source = Image.open(BytesIO(icon)) if icon else None
+        if source is None:
+            return None
+        with source:
+            picture = source.convert('RGBA')
+        back = Image.new('RGBA', picture.size, (30, 27, 20, 255))       # a transparent margin on the label card's colour
+        picture = Image.alpha_composite(back, picture).convert('RGB')
+        picture.thumbnail((bundle_format.COVER_WIDTH, bundle_format.COVER_HEIGHT), Image.LANCZOS)
+        out = BytesIO()
+        picture.save(out, format='BMP')
+        data = out.getvalue()
+        return data if len(data) <= bundle_format.MAX_COVER else None
+    except Exception:          # a damaged or odd picture: the label instead
+        return None
+
+
 # --- the games ---------------------------------------------------------------------------------------------------------------
 
 def find_report(executable: Path) -> Path | None:
@@ -381,7 +411,11 @@ def assemble(name: str, executables: list, *, reports: list | None = None, title
                   'created_utc': (now or datetime.now(timezone.utc)).strftime('%Y-%m-%dT%H:%M:%SZ'),
                   'launcher_stamp': launcher_stamp() if launcher is None else _sha256(program)}
         games = [{'path': member.executable, 'id': member.report['rom']['sha256'], 'title': member.title,
-                  'executable': member.executable.name, 'report': member.report} for member in kept]
+                  'executable': member.executable.name, 'report': member.report, 'cover': cover_picture(member)}
+                 for member in kept]
+        without = [member.title for member, game in zip(kept, games) if not game['cover']]
+        if without:
+            warnings.append('no cover: ' + ', '.join(without) + ' (the screen of covers shows a plain label for them)')
         staged = work / ('bundle-staged' + ('.exe' if os.name == 'nt' else ''))
         try:
             made = bundle_format.write(staged, staged_launcher, games, header)

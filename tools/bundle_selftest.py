@@ -1,13 +1,16 @@
 """ROM-free check of the bundle's launcher (native/bundle/bundle_launcher.c) with three small authored programs as its games.
 
 The launcher is built with the project's toolchain (retrorecomp/bundle.build_launcher), and three « games » that only record how
-they were started: their arguments, the three variables the launcher gives (RETRO_RECOMP_HOME, RETRO_RECOMP_BUNDLE,
-RETRO_RECOMP_BUNDLE_GAME) and RETRO_RECOMP_SETTINGS, in datas/games/<name>/runs.txt below the home they were given. A game asks
-for another one the way the host kit's « Switch game » tile does (the chosen id in "<menu file>.choice", then a normal exit).
-The bundle is written by retrorecomp/bundle_format.py in a folder whose name has a space and an accent. Checked: the first game
-by default, --bundle-game, the last game played, a switch and the exit code, the menu file (the same text as
-bundle_format.menu_text), the saves' home, the arguments passed on unchanged, a copy changed on disk written again, a damaged
-bundle refused (--bundle-check and a start), a damaged footer, and the custom settings kept for the first game only.
+they were started: their arguments, the variables the launcher gives (RETRO_RECOMP_HOME, RETRO_RECOMP_BUNDLE,
+RETRO_RECOMP_BUNDLE_GAME, RETRO_RECOMP_BUNDLE_START, RETRO_RECOMP_BUNDLE_RAISE, RETRO_RECOMP_BUNDLE_LAUNCHER) and
+RETRO_RECOMP_SETTINGS, in datas/games/<name>/runs.txt below the home they were given. A game asks for another one the way the
+host kit's screen of covers does (the chosen id in "<menu file>.choice", then a normal exit). The bundle is written by
+retrorecomp/bundle_format.py in a folder whose name has a space and an accent; two of its three games have a cover. Checked: the
+first game by default, --bundle-game, the last game played, a switch and the exit code, the menu file (the same text as
+bundle_format.menu_text), the covers written beside it (and written again when changed), the screen of covers asked for a start
+the player made only, the window raised after a switch only, the saves' home, the arguments passed on unchanged, a copy changed on
+disk written again, a damaged bundle refused (--bundle-check and a start, a game or a cover), a damaged footer, and the custom
+settings kept for the first game only.
 
     python tools/bundle_selftest.py
 
@@ -68,7 +71,9 @@ static int body(int argc, CH **argv) {
     SNPRINT(path, 4096, FMT T("/datas/games/") T(GAME) T("/runs.txt"), home);
     FILE *log = FOPEN(path, T("a"));
     if (!log) return 51;
-    FPRINT(log, T(GAME) T(" id=") FMT T(" settings=") FMT T(" args="), value(T("RETRO_RECOMP_BUNDLE_GAME")), value(T("RETRO_RECOMP_SETTINGS")));
+    FPRINT(log, T(GAME) T(" id=") FMT T(" settings=") FMT T(" start=") FMT T(" raise=") FMT T(" launcher=") FMT T(" args="),
+           value(T("RETRO_RECOMP_BUNDLE_GAME")), value(T("RETRO_RECOMP_SETTINGS")), value(T("RETRO_RECOMP_BUNDLE_START")),
+           value(T("RETRO_RECOMP_BUNDLE_RAISE")), value(T("RETRO_RECOMP_BUNDLE_LAUNCHER")));
     for (int i = 1; i < argc; ++i) FPRINT(log, FMT T("|"), argv[i]);
     FPRINT(log, T("\n"));
     fclose(log);
@@ -163,12 +168,25 @@ def executable(path: Path) -> None:
         os.chmod(path, 0o755)
 
 
+# The covers the launcher stores and writes out (it never reads them: plain bytes, a BMP's mark first). Beta has none.
+COVERS = {'Alpha': b'BM' + bytes(range(256)) * 4, 'Gamma': b'BM' + bytes(reversed(range(256))) * 3}
+
+
+def field(line: str, name: str) -> str:
+    """One `name=value` of a game's line in runs.txt."""
+    for part in line.split(' '):
+        if part.startswith(name + '='):
+            return part[len(name) + 1:]
+    return ''
+
+
 def make_bundle(launcher: Path, games: list[Path], target: Path, name='Mon coffret é') -> object:
     from retrorecomp import bundle_format
     header = {'name': name, 'folder': 'Mon_coffret-1a2b3c4d', 'system': 'sg1000', 'target': 'windows-x86_64',
               'converter': 'test', 'created_utc': '2026-12-06T00:00:00Z', 'launcher_stamp': 'test'}
     entries = [{'path': path, 'id': identity(title), 'title': f'{title} : le jeu é', 'executable': FILES[title],
-                'report': {'system': {'id': 'sg1000'}, 'rom': {'sha256': identity(title)}, 'bundle_home': 1}}
+                'report': {'system': {'id': 'sg1000'}, 'rom': {'sha256': identity(title)}, 'bundle_home': 1},
+                **({'cover': COVERS[title]} if title in COVERS else {})}
                for path, title in zip(games, GAMES)]
     return bundle_format.write(target, launcher, entries, header)
 
@@ -232,11 +250,20 @@ def run_checks(work: Path) -> dict:
     c.check(menu == bundle_format.menu_text(made), f'the menu file is the Python one: {menu!r}')
     stored = data / FILES['Alpha']
     c.check(stored.is_file() and stored.read_bytes() == games[0].read_bytes(), 'the game is written beside, byte for byte')
+    covers = data / 'covers'
+    c.check(all((covers / f'{identity(t)}.bmp').read_bytes() == COVERS[t] for t in COVERS if (covers / f'{identity(t)}.bmp').is_file())
+            and sorted(p.name for p in covers.iterdir()) == sorted(f'{identity(t)}.bmp' for t in COVERS),
+            f'the covers are written beside the menu file, byte for byte, none for a game without: {sorted(covers.glob("*"))}')
+    c.check(bool(alpha) and field(alpha[0], 'start') == '1' and field(alpha[0], 'raise') == '-',
+            f'a start the player made asks for the screen of covers, not for the window raised: {alpha}')
+    c.check(bool(alpha) and field(alpha[0], 'launcher').isdigit(), f'the game knows the launcher\'s process: {alpha}')
 
     second = start('--headless', '--bundle-game', identity('Beta'))
     c.check(second.returncode == 0 and len(runs('Beta')) == 1, f'--bundle-game starts that game: {second.returncode}')
+    c.check(bool(runs('Beta')) and field(runs('Beta')[0], 'start') == '-', 'a game asked by name opens without the screen of covers')
     third = start('--headless')
     c.check(third.returncode == 0 and len(runs('Beta')) == 2 and len(runs('Alpha')) == 1, 'the bundle opens on the last game played')
+    c.check(len(runs('Beta')) == 2 and field(runs('Beta')[1], 'start') == '1', 'on it, the screen of covers is asked for')
 
     (home / 'switch-Beta.txt').write_text(identity('Gamma'), encoding='utf-8')
     (home / 'exit-Gamma.txt').write_text('7', encoding='utf-8')
@@ -246,14 +273,20 @@ def run_checks(work: Path) -> dict:
     c.check(len(beta) == 3 and len(gamma) == 1, f'the chosen game starts after the first: {beta} {gamma}')
     c.check(bool(beta) and 'settings=Beta.ini' in beta[-1], 'the custom settings reach the game they were asked for')
     c.check(bool(gamma) and 'settings=-' in gamma[-1], 'the next game follows its own switch (no custom settings carried over)')
+    c.check(bool(gamma) and field(gamma[-1], 'raise') == '1' and field(gamma[-1], 'start') == '-' and field(beta[-1], 'raise') == '-',
+            f'the game switched to is asked to raise its window, without the screen of covers: {beta[-1:]} {gamma}')
+    c.check(bool(gamma) and field(gamma[-1], 'launcher') == field(beta[-1], 'launcher'), 'one launcher for both games')
     c.check(last() == identity('Gamma'), 'the last game is the one switched to')
     c.check(not (data / 'menu.txt.choice').exists(), 'the choice is consumed')
     (home / 'exit-Gamma.txt').unlink()
 
     stored = data / FILES['Gamma']
     stored.write_bytes(stored.read_bytes()[:-1] + b'\x00')
+    cover = data / 'covers' / f'{identity("Gamma")}.bmp'
+    cover.write_bytes(b'BM changed')
     again = start('--headless')
     c.check(again.returncode == 0 and stored.read_bytes() == games[2].read_bytes(), 'a copy changed on disk is written again')
+    c.check(cover.read_bytes() == COVERS['Gamma'], 'a cover changed on disk is written again')
 
     if os.name == 'nt':       # the machines that start themselves again do it on Windows only
         (home / 'respawn-Alpha.txt').write_text('1', encoding='utf-8')
@@ -303,6 +336,22 @@ def run_checks(work: Path) -> dict:
                              capture_output=True, timeout=60, creationflags=flags)
     c.check(refused.returncode == 91, f'a damaged stored game is never started: {refused.returncode}')
     c.check(not (home / 'datas' / 'bundles' / 'Mon_coffret-1a2b3c4d' / 'Beta.exe').exists(), 'nor left beside')
+
+    raw = bytearray(target.read_bytes())                          # a damaged cover: the bundle is damaged, as for a game
+    picture = made.game(identity('Gamma')).cover
+    raw[picture['offset'] + picture['bytes'] // 2] ^= 0xFF
+    damaged.write_bytes(raw)
+    check = subprocess.run([str(damaged), '--bundle-check'], cwd=work, env=environment, capture_output=True, timeout=60,
+                           creationflags=flags)
+    c.check(check.returncode == 91 and 'damaged\t' + identity('Gamma') in check.stdout.decode(),
+            f'--bundle-check finds a damaged cover: {check.returncode}')
+    shutil.rmtree(data, ignore_errors=True)
+    alpha_before = len(runs('Alpha'))
+    refused = subprocess.run([str(damaged), '--headless', '--bundle-game', identity('Alpha')], cwd=work, env=environment,
+                             capture_output=True, timeout=60, creationflags=flags)
+    c.check(refused.returncode == 91 and len(runs('Alpha')) == alpha_before,
+            f'a bundle with a damaged cover starts no game: {refused.returncode}')
+    c.check(not (data / 'covers' / f'{identity("Gamma")}.bmp').exists(), 'and leaves no damaged cover beside')
 
     raw = bytearray(target.read_bytes())
     raw[-64 + 3] ^= 0x01                                          # the manifest's digest
