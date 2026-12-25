@@ -143,9 +143,9 @@ LOG_PATTERNS = [
 ]
 # Sentences a conversion raises in English, since a build module knows no language: the window shows them in the player's own,
 # with what comes before them on the line (the title of the game).
-LOG_SENTENCES = ('ipf_amiga_why', 'ipf_foreign_why', 'scummvm_download_failed', 'saturn_bios_needed', 'saturn_disc_region', 'saturn_bios_japan', 'scummvm_build_failed', 'amiga_several_slaves', 'amiga_floppy_several', 'amiga_floppy_unread', 'amiga_floppy_kick_500', 'amiga_floppy_kick_1200', 'pce_supergrafx_why', 'cdi_set_why', 'cdi_dvc_why', 'msx_own_bios_hint', 'msx_own_disk_hint',
+LOG_SENTENCES = ('ipf_amiga_why', 'ipf_foreign_why', 'scummvm_download_failed', 'saturn_bios_needed', 'saturn_disc_region', 'saturn_disc_tracks', 'saturn_bios_japan', 'scummvm_build_failed', 'amiga_several_slaves', 'amiga_floppy_several', 'amiga_floppy_unread', 'amiga_floppy_kick_500', 'amiga_floppy_kick_1200', 'pce_supergrafx_why', 'cdi_set_why', 'cdi_dvc_why', 'msx_own_bios_hint', 'msx_own_disk_hint',
                  'waiting_for_memory', 'md_realtec_mapper', 'md_mapper_chip', 'md_prototype_no_header', 'megacd_jp_needs_mega_cd_2', 'route_verdict_black',
-                 'route_verdict_still', 'route_verdict_needs_tos', 'cpc_no_program', 'cpc_start_unknown',
+                 'route_verdict_still', 'route_verdict_needs_tos', 'route_verdict_tracks_guessed', 'cpc_no_program', 'cpc_start_unknown',
                  'neogeo_other_dump', 'neogeo_rename_for_parent', 'neogeo_needs_parent',
                  'fmt_fds', 'fmt_amiga_disk', 'fmt_hdf', 'fmt_c64', 'fmt_archive', 'fmt_disc_image', 'fmt_cdt', 'fmt_cas', 'fmt_ndd', 'fmt_sgx', 'fmt_cpc_snapshot', 'fmt_atari_dim', 'fmt_sufami', 'fmt_msx_disk', 'zxs_refused_disk')
 # A sentence raised in other words than the ones shown: its module is in the stamps of a machine that its words no longer concern (atarist.AMIGA_IPF_SENTENCE).
