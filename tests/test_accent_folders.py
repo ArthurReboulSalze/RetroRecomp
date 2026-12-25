@@ -7,6 +7,7 @@ as the one a program without that code page writes; and a save left in a misspel
 """
 from pathlib import Path
 import os
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -25,7 +26,11 @@ PROGRAM = r'''
 #include <string>
 #include <dirent.h>
 #include "platform_io.h"
+/* A disk that refuses the copy (RR_NO_FLUSH): what is not on the disk may not take the save's name. */
+static int flush_asked(FILE *f) { return getenv("RR_NO_FLUSH") ? 0 : rr_flush_file(f); }
+#define rr_flush_file flush_asked
 #include "save_misspelled.h"
+#undef rr_flush_file
 #ifdef _WIN32
 #include <direct.h>
 #define make_folder(p) _mkdir(p)
@@ -66,10 +71,11 @@ int main(int argc, char **argv) {
    if (what == "page") { printf("%u\n", GetACP()); return 0; }
    if (what == "recover") { printf("%d\n", rr_save_recover_page(wide[2], (unsigned)atoi(argv[3]))); return 0; }
    if (what == "open") { FILE *f = rr_save_open_recovered(path); const int why = errno; printf("%s\n", f ? got(f).c_str() : why == ENOENT ? "none" : "held"); return 0; }
-   if (what == "set") { printf("%d\n", rr_ini_set(L"S", wide[3], wide[4], wide[2])); return 0; }
+   if (what == "set") { printf("%d\n", rr_ini_set(argc > 5 ? wide[5] : L"S", wide[3], argc > 4 ? wide[4] : NULL, wide[2])); return 0; }
    if (what == "get") {
       wchar_t text[300];
-      rr_ini_get(L"S", wide[3], L"d\u00e9faut", text, 300, wide[2]);
+      const unsigned room = argc > 4 ? (unsigned)atoi(argv[4]) : 300;
+      if (rr_ini_get(argc > 5 ? wide[5] : L"S", wide[3], L"d\u00e9faut", text, room, wide[2]) != (int)wcslen(text)) return 1;
       if (!rr_to_utf8(text, value, sizeof value)) return 1;
       for (const char *c = value; *c; c++) printf("%02x", (unsigned char)*c);
       printf("\n");
@@ -205,14 +211,133 @@ class AccentFolderTests(unittest.TestCase):
                 self.assertEqual(list((self.root / name).iterdir()), [])
                 # one: copied whole, the original as it was, nothing else left; a second start changes nothing
                 self.write(wrong, b'progress')
+                was = wrong.stat().st_mtime_ns
                 for _ in range(2):
                     self.assertEqual(self.ask('game', 'recover', right, 1252), '1')
-                    self.assertEqual((right.read_bytes(), wrong.read_bytes()), (b'progress', b'progress'))
-                    self.assertEqual(len(list(right.parent.iterdir())), 1)
-                # both: the right place wins
-                right.write_bytes(b'newer')
+                    self.assertEqual((right.read_bytes(), wrong.read_bytes(), wrong.stat().st_mtime_ns), (b'progress', b'progress', was))
+                    self.assertEqual([path.name for path in right.parent.iterdir()], ['g.sav'])
+                    self.assertEqual(sorted(path.name for path in wrong.parent.iterdir()), ['g.sav', 'g.sav.copied'])
+                self.assertEqual((wrong.parent / 'g.sav.copied').read_bytes(), b'')
+
+    @unittest.skipUnless(os.name == 'nt', 'a path has one spelling elsewhere')
+    def test_a_deleted_save_stays_deleted(self):
+        right, wrong = self.saves()
+        right.parents[3].mkdir()
+        self.write(wrong, b'progress')
+        self.assertEqual(self.ask('game', 'recover', right, 1252), '1')
+        right.unlink()
+        self.assertEqual(self.ask('game', 'recover', right, 1252), '1')
+        self.assertFalse(right.exists())
+        shutil.rmtree(right.parents[2])                                            # all of datas
+        self.assertEqual(self.ask('game', 'recover', right, 1252), '1')
+        self.assertFalse(right.exists())
+        self.assertEqual(wrong.read_bytes(), b'progress')
+        # the same when the right place had its own save at the first look
+        for path in wrong.parent.glob('*.copied'):
+            path.unlink()
+        self.write(right, b'newer')
+        self.assertEqual(self.ask('game', 'recover', right, 1252), '1')
+        right.unlink()
+        self.assertEqual(self.ask('game', 'recover', right, 1252), '1')
+        self.assertFalse(right.exists())
+
+    @unittest.skipUnless(os.name == 'nt', 'a path has one spelling elsewhere')
+    def test_the_newer_of_two_saves_wins_once(self):
+        for age, mine, theirs, wins in ((-60, b'here', b'there', b'here'), (0, b'here', b'there', b'here'), (60, b'here', b'there', b'there'),
+                                        (60, b'same', b'same', b'same'), (60, b'here', b'', b'here')):
+            with self.subTest(age=age, theirs=theirs), tempfile.TemporaryDirectory(prefix='rr-accent-') as folder:
+                self.root = Path(folder).resolve()
+                right, wrong = self.saves()
+                self.write(right, mine)
+                self.write(wrong, theirs)
+                kept = {'g.sav.bak': b'a match', 'g.sav.older-1': b'before'}       # names that are taken are left alone
+                for name, data in kept.items():
+                    (right.parent / name).write_bytes(data)
+                at = right.stat().st_mtime
+                os.utime(right, (at, at))
+                os.utime(wrong, (at + age, at + age))
                 self.assertEqual(self.ask('game', 'recover', right, 1252), '1')
-                self.assertEqual((right.read_bytes(), wrong.read_bytes()), (b'newer', b'progress'))
+                expected = {**kept, 'g.sav': wins, **({'g.sav.older-2': mine} if wins == b'there' else {})}
+                self.assertEqual({path.name: path.read_bytes() for path in right.parent.iterdir()}, expected)
+                self.assertEqual({path.name: path.read_bytes() for path in wrong.parent.iterdir()}, {'g.sav': theirs, 'g.sav.copied': b''})
+                # only once: the misspelled one written again by an old game is not looked at
+                self.write(wrong, b'later')
+                os.utime(wrong, (at + 600, at + 600))
+                self.assertEqual(self.ask('game', 'recover', right, 1252), '1')
+                self.assertEqual(right.read_bytes(), wins)
+
+    @unittest.skipUnless(os.name == 'nt', 'a path has one spelling elsewhere')
+    def test_a_save_set_aside_by_its_machine_is_not_copied_again(self):
+        """The Game Boy Advance sets a save it cannot use aside: the misspelled one came back, and was set aside, at each start."""
+        right, wrong = self.saves()
+        right.parents[3].mkdir()
+        self.write(wrong, b'too large')
+        for _ in range(3):
+            self.assertEqual(self.ask('game', 'recover', right, 1252), '1')
+            if right.exists():
+                right.rename(right.with_name(f'g.sav.unusable-{len(list(right.parent.iterdir()))}'))
+        self.assertEqual([path.name for path in right.parent.iterdir()], ['g.sav.unusable-1'])
+
+    @unittest.skipUnless(os.name == 'nt', 'a path has one spelling elsewhere')
+    def test_a_folder_that_refuses_the_empty_file(self):
+        """The game starts with its save, and looks again at its next start."""
+        right, wrong = self.saves()
+        right.parents[3].mkdir()
+        self.write(wrong, b'progress')
+        who = os.environ['USERDOMAIN'] + '\\' + os.environ['USERNAME']
+        denied = subprocess.run(['icacls', str(wrong.parent), '/deny', who + ':(WD,AD)'], capture_output=True)
+        try:
+            try:
+                (wrong.parent / 'x').write_bytes(b'')
+                self.skipTest('this folder cannot be made read-only here')
+            except PermissionError:
+                self.assertEqual(denied.returncode, 0)
+            self.assertEqual(self.ask('game', 'recover', right, 1252), '1')
+            self.assertEqual(right.read_bytes(), b'progress')
+            right.write_bytes(b'played on')                                        # newer: it stays
+            self.assertEqual(self.ask('game', 'recover', right, 1252), '1')
+            self.assertEqual(right.read_bytes(), b'played on')
+            self.assertEqual([path.name for path in right.parent.iterdir()], ['g.sav'])
+        finally:
+            subprocess.run(['icacls', str(wrong.parent), '/remove:d', who], capture_output=True)
+
+    @unittest.skipUnless(os.name == 'nt', 'a path has one spelling elsewhere')
+    def test_a_copy_that_is_not_on_the_disk_takes_no_name(self):
+        right, wrong = self.saves()
+        right.parents[3].mkdir()
+        self.write(wrong, b'progress')
+        self.assertEqual(self.ask('game', 'recover', right, 1252, RR_NO_FLUSH='1'), '0')
+        self.assertEqual(list(right.parent.iterdir()), [])
+        self.assertEqual([path.name for path in wrong.parent.iterdir()], ['g.sav'])
+        self.write(right, b'older')
+        os.utime(right, (1e9, 1e9))
+        self.assertEqual(self.ask('game', 'recover', right, 1252, RR_NO_FLUSH='1'), '0')
+        self.assertEqual({path.name: path.read_bytes() for path in right.parent.iterdir()}, {'g.sav': b'older'})
+
+    @unittest.skipUnless(os.name == 'nt', 'the settings file of Windows')
+    def test_a_settings_value_is_cut_as_before(self):
+        self.utf8_page()
+        path = self.root / 'cut.ini'
+        path.write_bytes('[S]\r\ndevice=Écouteurs\r\n'.encode('cp1252'))
+        for room in (1, 2, 5, 9, 10, 11):
+            answers = [bytes.fromhex(self.ask(program, 'get', path, 'device', room)).decode() for program in ('before', 'game')]
+            self.assertEqual(answers, ['Écouteurs'[:room - 1]] * 2, room)
+
+    @unittest.skipUnless(os.name == 'nt', 'the settings file of Windows')
+    def test_a_settings_name_with_an_accent_is_found_as_before(self):
+        self.utf8_page()
+        path = self.root / 'names.ini'
+        path.write_bytes('[Écran]\r\nü=é\r\nplain=1\r\n'.encode('cp1252'))
+        for key, value in (('ü', 'é'), ('plain', '1'), ('à', 'défaut')):
+            for program in ('before', 'game'):
+                self.assertEqual(bytes.fromhex(self.ask(program, 'get', path, key, 300, 'Écran')).decode(), value, (program, key))
+        twin = self.root / 'twin.ini'
+        twin.write_bytes(path.read_bytes())
+        for program, file in (('before', path), ('game', twin)):
+            self.assertEqual(self.ask(program, 'set', file, 'ü', 'plain now', 'Écran'), '1')
+            self.assertEqual(self.ask(program, 'set', file, 'clé', 'ö', 'Écran'), '1')
+        self.assertEqual(twin.read_bytes(), path.read_bytes())
+        self.assertEqual(twin.read_bytes().count('ü='.encode('cp1252')), 1)
 
     @unittest.skipUnless(os.name == 'nt', 'a path has one spelling elsewhere')
     def test_what_is_never_recovered(self):
@@ -246,6 +371,11 @@ class AccentFolderTests(unittest.TestCase):
             self.assertEqual(self.ask('game', 'recover', right, 1252), '0')
             self.assertFalse(right.exists())
             self.assertEqual(list(right.parent.iterdir()), [])
+            self.write(right, b'older')                                            # the newer one is wanted there too: not hidden by the next save
+            os.utime(right, (1e9, 1e9))
+            self.assertEqual(self.ask('game', 'recover', right, 1252), '0')
+            self.assertEqual(right.read_bytes(), b'older')
+            right.unlink()
         finally:
             kernel.CloseHandle(handle)
         wrong.chmod(0o444)                                                         # a read-only original: a save that can be written

@@ -8,10 +8,14 @@ folder « Été » or the personal folder of a user called « Éric ». The othe
   « Resume last session » work there too.
 - **X68000:** the game did not start from such a folder; it does.
 - **Adventure (ScummVM):** ScummVM opened without the game; the game starts.
-- **Your saves come back.** When a Game Boy, Game Boy Color or Game Boy Advance game finds no save in its folder and one in the misspelled
-  folder, it copies it, once. The old file is never changed, moved or deleted, and a save already in the right place always wins. The
-  misspelled folder can be deleted by hand once the game shows your save; as long as it is there, a save deleted from the right place comes
-  back from it. Quick states left in that folder are not copied.
+- **Your saves come back.** At its first start, a Game Boy, Game Boy Color or Game Boy Advance game looks once in the misspelled folder. A save
+  there is copied to the game's folder when there is none, or when it is newer than the one there; the older one is then kept beside it, as
+  `<save>.older-1`. An older save, or one of the same age, is left where it is.
+- **Nothing is lost:** the old file is never changed, moved or deleted. A small empty file beside it, `<save>.copied`, says that the question is
+  settled, so that a save you delete later stays deleted. If that folder refuses the empty file, the game starts as usual and looks again at
+  its next start: a deleted save would then come back. Once the game shows your save, the misspelled folder can be deleted by hand. Quick states
+  left in it are not copied.
+- **« Newer » is the date of the file:** a program that gives a copy today's date makes an old save look new. The other one is still there, as `.older-1`.
 - **How:** Windows is asked, through the manifest of every game, to read the names our engines give it as UTF-8 (`retrorecomp/metadata.py`;
   ScummVM's own manifest by patch 0011). The settings shared by your games (`Retro-Recomp.ini`) stay written as before, so that games of
   different versions read the same names of controllers and sound devices.
