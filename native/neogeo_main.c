@@ -26,6 +26,9 @@
 #include "neogeo_input.h"
 #include "console16_video.h"
 #include "ng_game.h"
+#ifndef RR_NG_HOME_AVAILABLE
+#define RR_NG_HOME_AVAILABLE 0      /* 1: this BIOS lets the program hold Home (retrorecomp/neogeo_home.py) */
+#endif
 #include "miniz.h"
 #include "neogeo_host.h"
 #include "neogeo_fixmask.h"
@@ -53,7 +56,12 @@ static const char *report_path, *capture_dir, *pcm_path;
 static int performance_only,frame_diagnostics;
 static bool enhanced_mode;
 static int enhanced_requested;
-static int aes_mode, mode_requested=-1, restart_requested;
+/* mode_requested: 0 arcade MVS, 1 console AES, 2 Home (the MVS with one bit held). */
+static int aes_mode, home_mode, mode_requested=-1, restart_requested;
+#if RR_NG_HOME_AVAILABLE
+int rr_ng_home_held;      /* the staged engine shows it as bit 7 of REG_STATUS_B */
+#endif
+static const char *mode_name(void) {return home_mode?"home":aes_mode?"aes":"mvs";}
 static int probe,probe_warm,probe_run,probe_result;
 static unsigned measure_from,measured_frames,over_budget_frames,frame_histogram[1001];
 static uint64_t performance_frequency;
@@ -266,6 +274,8 @@ unsigned rr_ng_frame_limit(void) {return (unsigned)frames;}
 bool rr_ng_enhanced(void) {return enhanced_mode;}
 bool rr_ng_aes(void) {return aes_mode!=0;}
 bool rr_ng_aes_available(void) {return RR_NG_AES_AVAILABLE!=0;}
+bool rr_ng_home(void) {return home_mode!=0;}
+bool rr_ng_home_available(void) {return RR_NG_HOME_AVAILABLE!=0;}
 bool rr_ng_arcade_only(void) {return RR_NG_ARCADE_ONLY!=0;}
 const char *rr_ng_identity(void) {return aes_mode?RR_NG_AES_IDENTITY:RR_NG_MVS_IDENTITY;}
 void rr_ng_request_mode_restart(void) {restart_requested=1;}
@@ -400,7 +410,11 @@ static int report(void) {
         host_measured_frames?host_present_ms/host_measured_frames:0,host_present_max_ms,host_over_budget_frames);
     fprintf(f,",\"enhanced_mode\":%s,\"main_cpu_hz\":%u,\"sprite_limit\":%u",
         enhanced_mode?"true":"false",enhanced_mode?24000000u:12000000u,enhanced_mode?381u:96u);
-    fprintf(f,",\"machine_mode\":\"%s\",\"aes_available\":%s",aes_mode?"aes":"mvs",RR_NG_AES_AVAILABLE?"true":"false");
+    fprintf(f,",\"machine_mode\":\"%s\",\"aes_available\":%s",mode_name(),RR_NG_AES_AVAILABLE?"true":"false");
+#if RR_NG_HOME_AVAILABLE
+    /* What the BIOS says it plays (work RAM $10FD82: 0 Home, 0x80 Arcade; 0 too before its first entry). Shown, never used. */
+    fprintf(f,",\"home_available\":true,\"bios_mode_byte\":%u",m68k_read_memory_8(0x10fd82));
+#endif
     rr_ng_fallback_report(f);rr_ng_persist_report(f);fprintf(f,"}\n");
     int okay=!ferror(f);return fclose(f)==0 && okay;
 }
@@ -428,6 +442,7 @@ static int execute(int argc,char **argv) {
         else if(i+2<argc && !strcmp(argv[i],"--snapshot-probe")) {probe_warm=atoi(argv[++i]);probe_run=atoi(argv[++i]);probe=1;}
         else if(!strcmp(argv[i],"--aes"))mode_requested=1;
         else if(!strcmp(argv[i],"--mvs"))mode_requested=0;
+        else if(!strcmp(argv[i],"--home"))mode_requested=2;
         else if(!strcmp(argv[i],"--persistent-memory"))persistent_memory=1;
         else if(i+1<argc && !strcmp(argv[i],"--frames"))frames=atoi(argv[++i]);
         else if(i+1<argc && !strcmp(argv[i],"--report"))report_path=argv[++i];
@@ -467,14 +482,18 @@ static int execute(int argc,char **argv) {
     /* Normal play keeps honest native/fallback counters but does no coverage
      * discovery or per-pixel/per-sample diagnostic hashing. Qualification
      * reports/traces retain every previous check. */
-    if(mode_requested>=0)aes_mode=mode_requested;
+    if(mode_requested>=0) {aes_mode=mode_requested==1;home_mode=mode_requested==2;}
     else if(!headless) {
         wchar_t path[32768];
         if(rr_executable_directory(path,32768) && !rr_wide_append(path,32768,RR_SLASH_W L"datas" RR_SLASH_W L"Retro-Recomp.ini"))
-            aes_mode=rr_ini_int(L"NeoGeo.Runtime",L"aes",0,path)==1 && RR_NG_AES_AVAILABLE;
+            /* One choice for the folder's games: 1 is the console side, Home where the BIOS lets the program hold it. */
+            if(rr_ini_int(L"NeoGeo.Runtime",L"aes",0,path)==1) {home_mode=RR_NG_HOME_AVAILABLE;aes_mode=!home_mode && RR_NG_AES_AVAILABLE;}
     }
     if(aes_mode && !RR_NG_AES_AVAILABLE) {
         fprintf(stderr,RR_NG_ARCADE_ONLY?"Arcade Only\n":"AES BIOS neo-epo.bin required\n");return 2;
+    }
+    if(home_mode && !RR_NG_HOME_AVAILABLE) {
+        fprintf(stderr,RR_NG_ARCADE_ONLY?"Arcade Only\n":"This BIOS has no Home mode\n");return 2;
     }
     rr_feedback_start(!headless);
     rr_ng_observations=(report_path && !performance_only) || trace_path || rr_ng_cpu_trace;
@@ -490,6 +509,9 @@ static int execute(int argc,char **argv) {
     mz_ulong expanded=(mz_ulong)size;
     if(mz_uncompress(content,&expanded,source+8,(mz_ulong)(packed_size-8))!=MZ_OK ||
         expanded!=size || !rr_ng_container_valid(content,size)) { free(content);SDL_Quit();return 3; }
+#if RR_NG_HOME_AVAILABLE
+    rr_ng_home_held=home_mode;      /* before the first instruction, for the whole session */
+#endif
     geo_log_set_callback(log_message);geo_set_system(aes_mode?SYSTEM_AES:SYSTEM_MVS);geo_set_region(REGION_EU);geo_set_div68k(1);
 #ifdef RR_NG_NATIVE
     rr_ng_native_bind();
@@ -546,7 +568,7 @@ int main(void) {
     int result=execute(argc,argv);
     if(!result && restart_requested) {
         wchar_t path[32768];DWORD n=GetModuleFileNameW(NULL,path,32768);
-        if(!n || n>=32768 || (INT_PTR)ShellExecuteW(NULL,L"open",path,aes_mode?L"--mvs":L"--aes",NULL,SW_SHOWNORMAL)<=32)result=3;
+        if(!n || n>=32768 || (INT_PTR)ShellExecuteW(NULL,L"open",path,aes_mode||home_mode?L"--mvs":RR_NG_HOME_AVAILABLE?L"--home":L"--aes",NULL,SW_SHOWNORMAL)<=32)result=3;
     }
     tell_failure(result,argc);
     for(int i=0;i<argc;++i)free(argv[i]);free(argv);LocalFree(wide_argv);return result;
@@ -560,7 +582,7 @@ int main(int argc,char **argv) {
          * replaced its pathname while the game was running. */
         pid_t child=fork();
         if(child<0)result=3;
-        else if(!child){execl("/proc/self/exe",argv[0],aes_mode?"--mvs":"--aes",(char*)NULL);_exit(127);}
+        else if(!child){execl("/proc/self/exe",argv[0],aes_mode||home_mode?"--mvs":RR_NG_HOME_AVAILABLE?"--home":"--aes",(char*)NULL);_exit(127);}
     }
     tell_failure(result,argc);
     return result;

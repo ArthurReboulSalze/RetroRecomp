@@ -9,7 +9,7 @@ import json
 from pathlib import Path
 import time
 
-from . import __version__, timings as stages
+from . import __version__, neogeo_home, timings as stages
 from .conversion_common import check_exit, resolve_scan_level, spawn
 from .delivery_evidence import (FrameRow, deliver_packed, liveness_summary, replay_packed, replay_routes, report_fields,
                                 require_moving_picture, silent_hash, silent_sound_hash)
@@ -123,7 +123,7 @@ def check_routes(executable: Path, project: Path, set_name: str, qualification=N
             'reference_match': True, 'cpu_hash': native['cpu_hash'], 'ram_hash': native['ram_hash'],
             'hardware_hash': native['extended_hardware_hash'], 'z80_hash': native['z80_hash'],
             'image_hash': native['image_hash'], 'pcm_hash': native['pcm_hash'], 'liveness': liveness}
-    routes = extended_routes(set_name,qualification,aes=aes_available(project))
+    routes = neogeo_home.routes(project,set_name,extended_routes(set_name,qualification,aes=aes_available(project)))
     if delivered is None:return replay_routes(routes.items(),verify,workers=workers)
     return replay_packed(delivered,routes.items(),verify,workers=workers)
 
@@ -243,7 +243,8 @@ def _convert(path: Path, *, ng_bios=None, bios=None, title=None, output=None, co
         'feedback_output':output}
     executable=convert_reference(path,bios=firmware,set_name=game.set_name if path.suffix.casefold()!='.neo' else None,
         native=True,title=title,presentation=presentation,pack=False,emit=emit,qualification=ng_qualification_routes,
-        validation_workers=workers,defer_to_packed=True)
+        validation_workers=workers,defer_to_packed=True,
+        extension=neogeo_home)                    # Home held by the program, for a BIOS that carries the mark
     timings['prepare_translate_build_and_compare']=round(time.perf_counter()-started,3)
     phase=time.perf_counter()
     import os
@@ -258,7 +259,10 @@ def _convert(path: Path, *, ng_bios=None, bios=None, title=None, output=None, co
         emit(f'Neo Geo: {used["imported"]} numeric hints from other players guided this conversion; '
              'every route is still checked against the fresh reference.')
     console_capable=aes_compatible(project/'cartridge.neo')
-    console_available='aes' in bios_info and console_capable
+    home=neogeo_home.project_home(project)
+    console_available='aes' in bios_info and console_capable and not home
+    # The game's second machine, with its own routes and checks: a console AES, or the arcade board held in Home.
+    second='home' if home else 'aes' if console_available else None
     if not console_capable:emit('Neo Geo: Arcade Only; AES is not a supported machine for this cartridge.')
     packed=project/'packed-game.exe'
     delivered=deliver_packed(executable,packed,'Neo Geo',emit)
@@ -285,24 +289,27 @@ def _convert(path: Path, *, ng_bios=None, bios=None, title=None, output=None, co
         state_script=project/'native-discovery'/(longest+'.inputs')
     emit('Neo Geo: checking F8/F9 in fresh processes and rejecting invalid states.')
     from concurrent.futures import ThreadPoolExecutor
-    mode_jobs=min(workers,2) if console_available else 1
+    mode_jobs=min(workers,2) if second else 1
     with stages.phase('state_checks'), ThreadPoolExecutor(max_workers=mode_jobs) as pool:
         mvs=pool.submit(check_states,packed,project/'state-checks',warmups=warmups,
             input_script=state_script,require_native=False,workers=max(1,check_workers//mode_jobs))
-        aes=pool.submit(check_states,packed,project/'aes-state-checks',warmups=(30,4500),
-            input_script=project/'native-discovery/aes-play.inputs',require_native=False,
-            workers=max(1,check_workers//mode_jobs),mode='aes') if console_available else None
+        other=pool.submit(check_states,packed,project/f'{second}-state-checks',warmups=(30,4500),
+            input_script=project/f'native-discovery/{second}-play.inputs',require_native=False,
+            workers=max(1,check_workers//mode_jobs),mode=second) if second else None
         states=mvs.result()
-        if aes:states['aes']=aes.result()
+        if other:states[second]=other.result()
     timings['state_checks']=round(time.perf_counter()-phase,3);phase=time.perf_counter()
     from .neogeo_persistence_checks import check as check_memory
     emit('Neo Geo: checking ordinary scores/card persistence without F8/F9.')
     with stages.phase('save_checks'), ThreadPoolExecutor(max_workers=mode_jobs) as pool:
         mvs=pool.submit(check_memory,packed,project,frames=13800 if game.set_name=='nam1975' else 7200,script=state_script)
-        aes=pool.submit(check_memory,packed,project,frames=7200,
-            script=project/'native-discovery/aes-play.inputs',mode='aes') if console_available else None
+        other=pool.submit(check_memory,packed,project,frames=7200,
+            script=project/f'native-discovery/{second}-play.inputs',mode=second) if second else None
         ordinary=mvs.result()
-        if aes:ordinary['aes']=aes.result()
+        if other:ordinary[second]=other.result()
+    if home:
+        emit('Neo Geo: checking Arcade and Home together: quick states refused, scores shared.')
+        ordinary['arcade_and_home']=neogeo_home.check_both_modes(packed,project)
     timings['ordinary_saves']=round(time.perf_counter()-phase,3)
     from .metadata import game_metadata
     from .neogeo_knowledge import remember
@@ -338,7 +345,8 @@ def _convert(path: Path, *, ng_bios=None, bios=None, title=None, output=None, co
     report['validation_workers']=workers
     report['runtime_modes']={'default':'mvs','aes_available':console_available,
         'arcade_only':not console_capable,'aes_bios_present':'aes' in bios_info,'switch_key':'F11',
-        'switch_restarts_game':console_available,'enhanced_default':True}
+        'switch_restarts_game':bool(second),'enhanced_default':True}
+    if home:report['runtime_modes'].update(home_by_program=True,home_default=False)
     report['scan_level']=level
     report['qualification_scope']={'system':'MVS','region':'Europe','bios':'four verified user-supplied components',
         'controls':'ordinary two-player joysticks' if manifest['prepared'].get('ngh')!=0x236 else 'MVS trackball mapping not yet qualified',
