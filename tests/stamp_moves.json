@@ -985,6 +985,8 @@
     "atarist",
     "c64",
     "cpc",
+    "cps1",
+    "cps2",
     "gb",
     "gba",
     "gbc",
@@ -993,21 +995,21 @@
     "msx2plus",
     "n64",
     "nes",
+    "ng",
+    "psx",
     "x68"
    ],
    "roles": [
     "game",
     "host"
    ],
-   "why": "At a match's end the .bak keeps the save before it until the new one is written (save_read.h); a Game Boy Advance save, an X68000 SRAM or a disk's copy (Amstrad CPC, MSX2+) of another size is set aside instead of being written over, and the kit is told. The MSX, the MSX2 and the Amiga share the files only.",
+   "why": "At a match's end the .bak keeps the save before it until the new one is written, and a file that is no save any more does not take its place (save_read.h); a save, a memory card or a disk's copy of another size, or damaged, is set aside and the kit is told; one that cannot be read, on a network that is gone too, is left alone. The MSX and the MSX2 share the files only.",
    "change": "docs/UPGRADES.md#saves-a-file-cut-short-is-set-aside-and-the-save-before-a-match-stays-until-the-new-one-is-written-1157"
   },
   {
    "release": "1.15.7",
    "machines": [
     "cdi",
-    "cps1",
-    "cps2",
     "gg",
     "gg/functions",
     "gx400",
@@ -1017,10 +1019,8 @@
     "konami/xmen",
     "md",
     "megacd",
-    "ng",
     "pce",
     "pcecd",
-    "psx",
     "s32x",
     "sms",
     "sms/functions",
@@ -1035,7 +1035,7 @@
    "roles": [
     "game"
    ],
-   "why": "save_read.h: the end of a match in two halves, one name for a .bak that cannot be replaced. The PlayStation's memory card uses it; the Neo Geo no longer says that it could not start when a game with a damaged save is closed.",
+   "why": "save_read.h: the end of a match in two halves, one name for a .bak that cannot be replaced; a network place or a drive that is gone is not a missing file; a set-aside file never takes a name that is in use.",
    "change": "docs/UPGRADES.md#saves-a-file-cut-short-is-set-aside-and-the-save-before-a-match-stays-until-the-new-one-is-written-1157"
   }
  ]

@@ -7,8 +7,8 @@ now covers its one save file, `saves.bin`: the cartridge's EEPROM, SRAM or Flash
 - **Held at the start:** the file is tried again for two seconds. Still held, it is left alone until the game is closed: the game plays without its save, writes nothing over the
   file, and says « Save file in use elsewhere: nothing is saved » at the start and at each save. Start the game again once the other program has let the file go, and
   the save is there.
-- **A file of another size** was left alone when it was smaller than expected, but replaced when it was larger. Now neither is loaded nor replaced. The game says so in its
-  messages only, not on screen.
+- **A file of another size** was left alone when it was smaller than expected, but replaced when it was larger. Now neither is loaded nor replaced: both are set aside whole
+  ([a file cut short is set aside](UPGRADES.md#saves-a-file-cut-short-is-set-aside-and-the-save-before-a-match-stays-until-the-new-one-is-written-1157)).
 - **The end of a match**, on the host's PC: a file that is held, or that has another size by then, is not replaced, and the game says « Save not updated ». A guest is told
   nothing of its own save.
 - **Nothing else changes:** the file, its place, its format and what a game does with a free one. « Resume last session » is not offered on the Nintendo 64.

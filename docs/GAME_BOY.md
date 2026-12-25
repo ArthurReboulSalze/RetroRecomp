@@ -303,10 +303,10 @@ peripherals, complete gameplay or physical latency. Timings and their conditions
   run twice, headless, in an empty folder. The first run writes a magic and a pattern into its RAM and leaves `<title>-<sha>.sav` (8 KiB;
   MBC3 also `<title>-<sha>.rtc`); the second finds the magic and reads the pattern back byte for byte (four bits per cell on MBC2; the
   clock registers 17 s, 11 min, 7 h, day 42 with the halt bit come back on MBC3), and rewrites nothing. A cartridge without a battery, and
-  a battery cartridge that never writes, create no `datas` folder at all. A battery file or a clock file that is too short, too long, empty
-  or not a save is refused: the game starts with blank RAM (or a blank clock; the RAM still loads when only the clock file is damaged), the
-  log says "Rejected battery RAM …" and "Automatic persistence save suppressed", the file is left as it was, and the exit is normal. This
-  tests the files and the reload, not a commercial game's own save code.
+  a battery cartridge that never writes, create no `datas` folder at all. A battery file or a clock file that is too short, too long or empty is not
+  used: the game starts with blank RAM (or a blank clock; the RAM still loads when only the clock file is damaged), and since 1.15.7 the file is set aside whole
+  as `<file>.unusable-1`, the player is told and the game saves again. A clock file of the right size whose mark or version the runtime does not know is left as it was: the log says
+  "Rejected RTC data …" and neither file is written in that run (« Save unreadable: saving is off »). The exit is normal. This tests the files and the reload, not a commercial game's own save code.
 - **A save that another program holds** (a backup, an antivirus) is tried for two seconds. If the `.sav` or the `.rtc` is still held, neither is written
   in that run and the game says that nothing is saved (`native/save_read.h`, `rr_gb_read_save` in `rrhk_gb.inc`); a match's end follows the same rule
   on the host's PC (1.15.7, `tests/test_gameboy_held_save.py`).
