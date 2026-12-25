@@ -23,3 +23,5 @@ were never concerned, nor was a game in a plain folder, nor Linux.
 the plain one passes and the four others fail.
 Zoda's Revenge - StarTropics II converted with the change, run without a window or sound in five folders: the same save, byte for byte, in each; the game of before
 wrote it in the plain one only. The command line gives the same files in a plain folder and in « 日本 é ».
+The Legend of Zelda, converted for real and started without a window in « Été 日本 »: the save that the game of an earlier version had left in the misspelled folder is found, once, and stays where it was;
+a save cut short or too long is set aside whole, and the game writes its own again.
