@@ -164,8 +164,8 @@ class NesHeldSaveTests(unittest.TestCase):
         saves = nes_runtime.adapt_saves(ENGINE.read_text(encoding='utf-8'))
         write = saves[saves.index('static bool save_write('):]
         self.assertNotIn('fopen(', write.replace('save_fdopen(', ''))
-        self.assertLess(write.index('save_open(temporary)'), write.index('MOVEFILE_REPLACE_EXISTING'))
-        self.assertLess(write.index('save_flush(fd)'), write.index('rename(temporary,path)'))
+        self.assertLess(write.index('save_open(temporary)'), write.index('rr_nes_replace(temporary,path)'))     # Windows
+        self.assertLess(write.index('save_flush(fd)'), write.index('rename(temporary,path)'))                       # Linux
 
     def test_the_player_is_told_and_the_kit_knows(self):
         adapter = (ROOT / 'native/hostkit/adapters/rrhk_nes.c').read_text(encoding='utf-8')

@@ -1026,6 +1026,18 @@
    ],
    "why": "save_read.h: the end of a match in two halves, one name for a .bak that cannot be replaced. The PlayStation's memory card uses it; the Neo Geo no longer says that it could not start when a game with a damaged save is closed.",
    "change": "docs/UPGRADES.md#saves-a-file-cut-short-is-set-aside-and-the-save-before-a-match-stays-until-the-new-one-is-written-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "nes"
+   ],
+   "roles": [
+    "game",
+    "host"
+   ],
+   "why": "On Windows the cartridge's save is read and written by its wide path (nes_open.h): in a folder whose name has an accent, or letters of another alphabet, none was kept.",
+   "change": "docs/UPGRADES.md#nintendo-nes-the-save-kept-in-a-folder-with-an-accent-1157"
   }
  ]
 }

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+import re
 import shutil
 
 from .core import replace_once, slug
@@ -54,16 +55,69 @@ bool rr_nes_session_save_commit(void) {
 """
 
 
+# The command line's paths in UTF-8 on Windows, as every path of this host (nes_open.h). A game started by its player has no argument.
+ARGUMENTS = """
+#ifdef _WIN32
+#include <shellapi.h>
+static char **retro_arguments(int *argc, char **argv) {
+    int count = 0;
+    wchar_t **given = *argc > 1 ? CommandLineToArgvW(GetCommandLineW(), &count) : NULL;
+    char **out = given ? (char **)calloc((size_t)count + 1, sizeof *out) : NULL;
+    for (int i = 0; out && i < count; ++i) {
+        const size_t room = 4 * wcslen(given[i]) + 1;
+        if (!(out[i] = (char *)malloc(room)) || !rr_to_utf8(given[i], out[i], room)) return argv;
+    }
+    if (given) LocalFree(given);
+    if (!out) return argv;
+    *argc = count;
+    return out;      /* kept until the process ends, as argv is */
+}
+#endif
+"""
+
+
+def open_by_utf8(source: str) -> str:
+    """Every file this text opens, by its UTF-8 path (native/nes_open.h, which the text includes itself)."""
+    return re.sub(r'\bfopen\(', 'rr_nes_fopen(', source)
+
+
 def adapt_saves(saves: str) -> str:
     """The engine's save file (cyc_save.inc) for a game: the notes at each patch say why. The engine writes a temporary file and
     puts it in place, and refuses a file of another size; both stay as they are."""
+    # Windows: the wide calls instead of the narrow ones, which do not find a folder whose name has an accent (nes_open.h).
+    saves = replace_once(saves, '#include <errno.h>\n', '#include <errno.h>\n#include "nes_open.h"\n')
+    saves = replace_once(saves, '#define save_open(path) _open(path,_O_WRONLY|_O_CREAT|_O_EXCL|_O_BINARY,_S_IREAD|_S_IWRITE)',
+                         '#define save_open(path) rr_nes_create(path)')
+    saves = replace_once(saves, """    char *x=_fullpath(NULL,a,0), *y=_fullpath(NULL,b,0);
+    bool distinct=x && y && _stricmp(x,y)!=0;
+#else
+""", """    return !rr_nes_same_path(a,b);
+#else
+""")
+    saves = replace_once(saves, """    bool distinct=x && y && strcmp(x,y)!=0;
+#endif
+    free(x);free(y);return distinct;
+""", """    bool distinct=x && y && strcmp(x,y)!=0;
+    free(x);free(y);return distinct;
+#endif
+""")
+    saves = replace_once(saves, """        ok=MoveFileExA(temporary,path,MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH)!=0;
+""", """        ok=rr_nes_replace(temporary,path)!=0;
+""")
+    saves = replace_once(saves, """    if (fd>=0 && !ok) remove(temporary);
+""", """#ifdef _WIN32
+    if (fd>=0 && !ok) rr_nes_remove(temporary);
+#else
+    if (fd>=0 && !ok) remove(temporary);
+#endif
+""")
     # A save that another program holds at the start (native/save_read.h). The engine refused to start the game; it now tries again
     # for two seconds, shared by the two files, then plays without the save and leaves the file alone for the whole run.
     saves = replace_once(saves, 'static bool save_load(const char *path, unsigned region)',
         '/* A save that another program holds at the start is left alone for the whole run (save_read.h). [cartridge, Datach] */\n'
         'static RrSaveHold save_hold[2];\n'
         'static unsigned save_start_tries=RR_SAVE_TRIES;\n'
-        'static FILE *save_open_read(const void *path) { return fopen((const char *)path,"rb"); }\n'
+        'static FILE *save_open_read(const void *path) { return rr_nes_fopen((const char *)path,"rb"); }\n'
         'unsigned rr_nes_saves_refused(void) { return save_hold[0].refused+save_hold[1].refused; }\n'
         'static bool save_load(const char *path, unsigned region)')
     saves = replace_once(saves, """    FILE *f=fopen(path,"rb");
@@ -126,7 +180,7 @@ def prepare_host(project: Path, engine: Path, rom_sha256: str, title: str,
                         '        cyc_run_ram_opcodes = (uint8_t *)calloc(0x800 * 32, 1);\n        rr_nes_ram_trace_enable();')
     host = replace_once(host, '#include "../../common/nes_cart.h"', '#include "nes_cart.h"')
     host = replace_once(host, '#include <string.h>',
-        '#include <string.h>\n#include "platform_io.h"\n#include "save_read.h"\n#include "embedded_resources.h"\n#include "retro_nes.h"\n'
+        '#include <string.h>\n#include "platform_io.h"\n#include "save_read.h"\n#include "nes_open.h"\n#include "embedded_resources.h"\n#include "retro_nes.h"\n'
         'static char retro_save_dir[4096], retro_games_dir[4096], retro_save_file[4096];\n'
         'static int retro_auto_save;\nstatic uint8_t *retro_initial_save;\nstatic size_t retro_initial_size;')
     host = replace_once(host, 'static uint8_t *read_file(const char *path, size_t *size) {',
@@ -168,13 +222,16 @@ def prepare_host(project: Path, engine: Path, rom_sha256: str, title: str,
     host = replace_once(host, '    if (!save_load(save_file,0) || !save_load(datach_save,1)) return 2;',
         '    retro_commit_file = save_file; retro_commit_datach = datach_save;\n'
         '    if (!save_load(save_file,0) || !save_load(datach_save,1)) return 2;')
-    host = replace_once(host, 'int main(int argc, char **argv) {', SESSION_COMMIT + '''
+    host = replace_once(host, 'int main(int argc, char **argv) {', SESSION_COMMIT + ARGUMENTS + '''
 static bool retro_quick_file(const char *name, bool load) {
     wchar_t path[32768];
     if (!rr_from_utf8(name, path, 32768)) return false;
     return rr_nes_state_file(path, load);
 }
 int main(int argc, char **argv) {
+#ifdef _WIN32
+    argv = retro_arguments(&argc, argv);
+#endif
     const char *quick_load = NULL, *quick_save = NULL;
     long quick_frame = -1;
 ''')
@@ -237,7 +294,7 @@ int main(int argc, char **argv) {
             fprintf(stderr, "Quick state save failed\\n"); return 2;
         }
         frame++;''')
-    (project / 'cyc_host.c').write_text(host, encoding='utf-8')
+    (project / 'cyc_host.c').write_text(open_by_utf8(host), encoding='utf-8')
     saves = adapt_saves((engine / 'runner/cyc/cyc_save.inc').read_text(encoding='utf-8'))
     # retro_games_dir holds <exe>/datas; game saves live in its games child.
     (project / 'cyc_save.inc').write_text(saves, encoding='utf-8')
@@ -261,7 +318,7 @@ add_executable(game $<TARGET_OBJECTS:nes_hardware> ${{CYC_PROJECT_SOURCES}}
     ${{RETRO_NATIVE_DIR}}/retro_menu.c ${{RETRO_NATIVE_DIR}}/platform_io.c)
 if(WIN32)
     target_sources(game PRIVATE game_resources.rc)
-    target_link_libraries(game PRIVATE gdi32)
+    target_link_libraries(game PRIVATE gdi32 shell32)
 else()
     enable_language(ASM)
     target_sources(game PRIVATE embedded_resources.c embedded_resources.S)

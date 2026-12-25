@@ -324,11 +324,11 @@ banks change. Cartridge observations from other players join the
 |---|---|
 | Profile | `retrorecomp/systems/nes.py` |
 | Converter | `retrorecomp/nes.py` (conversion, ROM reading, probes, report), `nes_codegen.py` (private compiler), `nes_machine.py` (staged machine adapter and state ABI), `nes_runtime.py` (private host adapter), `nes_build.py` (exact-input generation and stable build paths), `nes_ram.py` (RAM entry/opcode guards), `nes_checks.py` (route liveness and fresh-process state check), `nes_state_layout.py` (quick-state serialisers), `nes_optimization.py` (Linux profile-guided build), `nes_catalog.py` (Zapper and Four Score catalogue) |
-| Native | `native/nes_state.c`, `nes_machine_state.inc`, `nes_mapper_state.inc` (quick states), `nes_ppu_fast.inc`, `nes_ppu_lazy.inc`, `nes_sprite_shift.h`, `nes_sprite_extra.inc` (PPU), `nes_apu_batch.inc` (APU), `nes_dense_codegen.inc`, `nes_live_codegen.inc`, `nes_ram.inc` (dispatch and guards), `native/retro_nes.h` |
+| Native | `native/nes_state.c`, `nes_machine_state.inc`, `nes_mapper_state.inc` (quick states), `nes_ppu_fast.inc`, `nes_ppu_lazy.inc`, `nes_sprite_shift.h`, `nes_sprite_extra.inc` (PPU), `nes_apu_batch.inc` (APU), `nes_dense_codegen.inc`, `nes_live_codegen.inc`, `nes_ram.inc` (dispatch and guards), `nes_open.h` (files by their UTF-8 path), `native/retro_nes.h` |
 | Checks compiled into tests | `native/nes_*_checks.c` (audio, dense, guarded, machine, MMC1, PPU, RAM sweep, lower-ROM windows) |
 | Host-kit adapter | `native/hostkit/adapters/rrhk_nes.c` |
 | Tools | `tools/nes_native_selftest.py`, `nes_guarded_selftest.py`, `nes_windows_selftest.py`, `nes_machine_selftest.py`, `nes_ppu_selftest.py`, `nes_audio_selftest.py`, `nes_static_mapper_selftest.py`, `nes_ram_sweep_selftest.py`, `nes_mmc1_selftest.py`, `nes_saves_check.py`, `nes_state_selftest.py`, `nes_state_prg_check.py`, `nes_state_cross.py` |
-| Tests | `tests/test_nes.py`, `test_nes_build.py`, `test_nes_checks.py`, `test_nes_ram.py`, `test_nes_state_layout.py` |
+| Tests | `tests/test_nes.py`, `test_nes_build.py`, `test_nes_checks.py`, `test_nes_ram.py`, `test_nes_state_layout.py`, `test_nes_held_save.py`, `test_nes_accent_save.py` |
 
 Roles and owners of the native files are declared in
 `retrorecomp/stamp_inputs.py`; editing a NES game file moves the NES game stamp
@@ -440,7 +440,8 @@ attempting F9 with no state creates no directory. Only edited settings, F8, or
 changed cartridge battery RAM write to `datas`. Battery saves remain separate
 in `datas/games`, written beside their file and then put in its place. One that another program holds at the start is tried for
 two seconds (`native/save_read.h`); still held, the game plays without it, says so, and never writes over it in that run (1.15.7,
-`tests/test_nes_held_save.py`). A file of another size stops the start and is left as it is. The general rules and the compatibility between releases are in
+`tests/test_nes_held_save.py`). A file of another size stops the start and is left as it is. The folder of the game may have a name in any alphabet
+(`native/nes_open.h`, `tests/test_nes_accent_save.py`; on Windows a folder with an accent kept no save before 1.15.7). The general rules and the compatibility between releases are in
 [GAME_STATES.md](GAME_STATES.md) (the NES line is described in its first sections).
 
 Existing executables gain these features only when regenerated.

@@ -1007,6 +1007,7 @@ native/nes_machine_checks.c
 native/nes_machine_state.inc
 native/nes_mapper_state.inc
 native/nes_mmc1_checks.c
+native/nes_open.h
 native/nes_ppu_checks.c
 native/nes_ppu_fast.inc
 native/nes_ppu_lazy.inc
@@ -2433,6 +2434,7 @@ tests/test_neogeo_snapshot.py
 tests/test_neogeo_vectors.py
 tests/test_neogeo_z80_vectors.py
 tests/test_nes.py
+tests/test_nes_accent_save.py
 tests/test_nes_build.py
 tests/test_nes_checks.py
 tests/test_nes_held_save.py
