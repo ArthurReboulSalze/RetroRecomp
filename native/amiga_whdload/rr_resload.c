@@ -1051,7 +1051,11 @@ int rr_resload_call(RrResload *r, uint32_t offset, uint32_t regs[16]) {
     case RL_SETCACR:                     /* D0 new bits, D1 mask: D0 the bits before; a 68000 has no cache (0, unchanged) */
         regs[D0] = r->host.cacr ? r->host.cacr(r->host.user, regs[D0], regs[D1]) : 0;
         return RR_RESLOAD_RETURN;
-    case RL_SETCPU: regs[D0] = 0; return RR_RESLOAD_RETURN;     /* the MMU and cache modes it sets do not exist here */
+    case RL_SETCPU:                      /* D0 new modes, D1 mask: D0 the modes before. Of them a 68EC020 has the instruction cache alone
+                                            (WCPUF_IC, bit 8; the CACR's bit 0): without an MMU a game starts with it off, until its slave
+                                            asks. The modes of the MMU and of the larger CPUs do not exist here (0, unchanged). */
+        regs[D0] = r->host.cacr ? (r->host.cacr(r->host.user, regs[D0] >> 8 & 1, regs[D1] >> 8 & 1) & 1) << 8 : 0;
+        return RR_RESLOAD_RETURN;
     case RL_DELAY: return RR_RESLOAD_RETURN;     /* returns at once: the wait is not modelled yet */
     case RL_CONTROL: return control(r, regs);
     case RL_LOADKICK: return load_kick(r, regs);

@@ -1118,6 +1118,18 @@
    ],
    "why": "A display window wider than the standard one on one side only (the menu of Pinball Dreams) takes the same margin on the other when most full screens of the routes are nearer the middle that way: its tables were shown 16 lores pixels off the middle.",
    "change": "docs/UPGRADES.md#commodore-amiga-500-and-1200-a-window-wider-on-one-side-stays-centred-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "a1200",
+    "amiga"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "resload_SetCPU switches the 68EC020's instruction cache (WCPUF_IC): Amiga 1200 games whose slave asks for it ran without, and Super Stardust stopped at the end of a level. The Amiga 1200's Blitter is busy from the write that starts it. The Amiga 500 shares the file; its games compute the same.",
+   "change": "docs/UPGRADES.md#commodore-amiga-1200-the-instruction-cache-a-slave-asks-for-is-on-1157"
   }
  ]
 }

@@ -672,7 +672,7 @@ static bool enter_slave(const RrAmigaGame *game, char *error, size_t error_size)
     S->host.kickstart = kick_cb;
     if (S->model == RR_AMIGA_MODEL_A1200) {
         // The 68EC020's instruction cache: what resload_FlushCache (and every load or patch, as WHDLoad clears the caches after
-        // them) empties, and what resload_SetCACR switches. The A500's 68000 has none, so its host keeps neither.
+        // them) empties, and what resload_SetCPU and resload_SetCACR switch. The A500's 68000 has none, so its host keeps neither.
         S->host.flush = [](void *) { CPU &cpu = S->amiga->cpu; cpu.setCACR(cpu.getCACR() | 0x8u); };
         S->host.cacr = [](void *, uint32_t value, uint32_t mask) -> uint32_t {
             CPU &cpu = S->amiga->cpu;

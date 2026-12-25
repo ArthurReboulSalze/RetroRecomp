@@ -51,7 +51,7 @@ typedef struct RrResloadHost {
        start of ExpMem; any relocation of the image is the host's). Returns 0, touching no guest memory, when the
        player has no such image. NULL: the host has no Kickstart. */
     int (*kickstart)(void *user, uint32_t size, uint16_t crc16, const char *name, uint32_t destination);
-    /* The CPU's cache control as resload_SetCACR changes it: the bits of `mask` take those of `value` (exec's CACRF_* bits);
+    /* The CPU's cache control as resload_SetCPU and resload_SetCACR change it: the bits of `mask` take those of `value` (exec's CACRF_* bits);
        returns the bits before the call. NULL: the CPU has no cache (a 68000), the call answers 0 and changes nothing. */
     uint32_t (*cacr)(void *user, uint32_t value, uint32_t mask);
 } RrResloadHost;

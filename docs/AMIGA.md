@@ -491,7 +491,7 @@ not changed by it.
 
 - **The machine.** vAmiga's own A1200 scheme: a 68EC020 with its instruction cache (Moira), the AGA chips (Alice and Lisa), 2 MiB of chip RAM
   on a 32-bit bus, the A1200 bank map. The slave is told an AGA machine with a 68020 (`resload_Control`: AttnFlags, ChipRevBits), and
-  `resload_SetCACR` and `resload_FlushCache` drive the instruction cache. Gayle, IDE, PCMCIA and the CD32's Akiko are not modelled (vAmiga
+  `resload_SetCPU`, `resload_SetCACR` and `resload_FlushCache` drive the instruction cache. The Blitter is busy from the write that starts it. Gayle, IDE, PCMCIA and the CD32's Akiko are not modelled (vAmiga
   has none): WHDLoad installs do not need them.
 - **Which installs.** An `.lha` chosen as Amiga 1200, kept in a folder named `amiga1200` (or `a1200`, `aga`), or whose slave asks for a
   68020 or for AGA (`WHDLF_Req68020`, `WHDLF_ReqAGA`). Any other install stays the Amiga 500's.
