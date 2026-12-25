@@ -33,6 +33,7 @@ extern "C" {
 #include "save_set_aside.h"
 }
 #include "save_read.h"
+#include "save_misspelled.h"
 #include "rr_driver.h"
 #include "runtime.h"
 #include "state_envelope.h"
@@ -331,7 +332,11 @@ int keep_link_image(const uint8_t* data, size_t size) {
 
 void take_save() {
     g_link_image.clear();
-    if (RR_GBA_SAVE_LIMIT > 0 && g_save_path[0]) rr_save_take(&g_save_hold, g_save_path, RR_GBA_SAVE_LIMIT, keep_link_image);
+    if (RR_GBA_SAVE_LIMIT <= 0 || !g_save_path[0]) return;
+    unsigned tries = RR_SAVE_TRIES;
+    while (!g_save_hold.held && !rr_save_recover(g_save_path)) g_save_hold.held = !rr_save_again(&tries);     // one left in a misspelled folder (save_misspelled.h)
+    if (g_save_hold.held) ++g_save_hold.refused;
+    else rr_save_take(&g_save_hold, g_save_path, RR_GBA_SAVE_LIMIT, keep_link_image);
 }
 
 std::vector<uint8_t> chip_image();   // defined with the state helpers below

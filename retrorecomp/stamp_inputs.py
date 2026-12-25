@@ -1283,6 +1283,10 @@ SHARED_INPUTS = {
     ('shares:held_saves', 'ng', 'cps1', 'cps2', *CART_SAVES): (
         'native/save_read.h',
     ),
+    # A cartridge save that a game made before 1.15.7 left in a misspelled folder (Windows, a path with an accent), found again.
+    ('gb', 'gbc', 'gba'): (
+        'native/save_misspelled.h',
+    ),
     'shares:held_saves': (
         'native/hostkit/adapters/rrhk_save_held.inc',
     ),

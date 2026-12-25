@@ -14,6 +14,7 @@
 #include "platform_io.h"
 #include "embedded_resources.h"
 #include "save_read.h"
+#include "save_misspelled.h"
 static const struct { bool windowed; } ca = {true};   /* what the next piece asks of a machine: its notices are given from rr_gb_run_frame, which only a window calls */
 #include "hostkit/adapters/rrhk_save_held.inc"
 
@@ -207,7 +208,7 @@ static int rr_gb_height(void) { return GB_SCREEN_HEIGHT; }
 
 /* ---- the game's files ---- */
 static FILE *rr_gb_open_save(const void *path) {
-    FILE *file = fopen((const char *)path, "rb");
+    FILE *file = rr_save_open_recovered((const char *)path);
     if (!file && errno == EINVAL) errno = ENOENT;         /* a cartridge title Windows takes for no file name (the runtime's former names): no such file */
     return file;
 }

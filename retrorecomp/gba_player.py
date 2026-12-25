@@ -24,7 +24,7 @@ SUPPORT = ('platform_io.c', 'platform_io.h', 'embedded_resources.h', 'retro_menu
            'runtime_i18n.h', 'runtime_catalog.inc', 'retro_keyboard.h', 'display_settings.h', 'autofire.h', 'game_options.h',
            'audio_filter.h', 'audio_cushion.h', 'scanline_sdl.h', 'scanlines.h', 'xbr_sdl.h', 'xbr_filter.h', 'scale2x.h',
            'console16_video.h', 'runtime_feedback.h', 'runtime_feedback.c', 'runtime_feedback_sdl.h',
-           'gba_machine.h', 'gba_machine.cpp', 'state_envelope.h', 'state_io.h', 'gamestate.h', 'save_read.h', 'save_set_aside.h', 'save_set_aside.c')
+           'gba_machine.h', 'gba_machine.cpp', 'state_envelope.h', 'state_io.h', 'gamestate.h', 'save_read.h', 'save_misspelled.h', 'save_set_aside.h', 'save_set_aside.c')
 ROM_RESOURCE, BIOS_RESOURCE, NOTICES_RESOURCE, IDENTITY_RESOURCE = 201, 202, 203, 205
 
 CMAKE = '''cmake_minimum_required(VERSION 3.20)

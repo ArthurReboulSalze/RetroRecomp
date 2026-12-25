@@ -35,6 +35,7 @@ COMMON = r'''
 #include <string.h>
 #include "platform_io.h"
 #include "save_read.h"
+#include "save_misspelled.h"
 #ifdef _WIN32
 static HANDLE holder;
 static void hold(const char *path) { wchar_t w[1024]; rr_from_utf8(path, w, 1024); holder = CreateFileW(w, GENERIC_READ, 0, NULL, OPEN_EXISTING, 0, NULL); }

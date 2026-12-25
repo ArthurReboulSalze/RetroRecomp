@@ -206,6 +206,7 @@ def adapt_shell(project: Path, title: str, system_id: str = 'gb') -> None:
         ('platform_io.h', project / 'runtime/include/platform_io.h'),
         ('platform_io.c', project / 'runtime/src/platform_io.c'),
         ('save_read.h', project / 'runtime/include/save_read.h'),
+        ('save_misspelled.h', project / 'runtime/include/save_misspelled.h'),
         ('save_set_aside.h', project / 'runtime/include/save_set_aside.h'),
         ('runtime_catalog.inc', project / 'runtime/src/runtime_catalog.inc'),
         ('scanlines.h', project / 'runtime/include/scanlines.h'),
