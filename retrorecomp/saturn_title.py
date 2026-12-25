@@ -287,6 +287,14 @@ def boot(identity: DiscIdentity, bios_sha256: str = saturn_bios.MPR_17933) -> st
     return 'firmware' if firmware else 'direct'
 
 
+FIRMWARE_FIELDS = 900      # the firmware's logo and Sega's licence screen last about 700 fields (Radiant Silvergun on the Japanese BIOS 1.01), with a margin
+
+
+def first_game_field(identity: DiscIdentity, bios_sha256: str) -> int:
+    """The field from which the pictures of a run are the game's, not the firmware's."""
+    return FIRMWARE_FIELDS if boot(identity, bios_sha256) == 'firmware' else 0
+
+
 def bios_name(bios_sha256: str = saturn_bios.MPR_17933) -> str:
     """The BIOS as the title names it: 'NTSC-U MPR-17933', 'NTSC-J BIOS 1.01'."""
     zone = saturn_bios.ZONES.get(bios_sha256, 'U')
