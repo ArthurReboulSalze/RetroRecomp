@@ -262,10 +262,10 @@ index 0000000..2da6211
 +}
 diff --git a/tests/signal.c b/tests/signal.c
 new file mode 100644
-index 0000000..729750c
+index 0000000..c5c0b2e
 --- /dev/null
 +++ b/tests/signal.c
-@@ -0,0 +1,348 @@
+@@ -0,0 +1,352 @@
 +#include "saturnllr/machine.h"
 +#include "saturnllr/mods.h"
 +#include "signal_program.h"
@@ -357,6 +357,8 @@ index 0000000..729750c
 +                if (cpu->idle_poll(cpu, FTCSR, 1, 0x80, true)) {
 +                    cpu->pending_cost += cpu->fuel;
 +                    cpu->fuel = 0;
++                    if (!spend(cpu, 0))                       /* as SH2_SAFE at the loop's end */
++                        return SH2_FUNCTION_EXIT;
 +                }
 +            }
 +            if (!store(cpu, FTCSR, 1, 0))
@@ -389,6 +391,8 @@ index 0000000..729750c
 +        if (cpu->idle_poll(cpu, FTCSR, 1, 0x80, true)) {
 +            cpu->pending_cost += cpu->fuel;
 +            cpu->fuel = 0;
++            if (!spend(cpu, 0))                       /* as SH2_SAFE at the loop's end */
++                return SH2_FUNCTION_EXIT;
 +        }
 +    }
 +}
