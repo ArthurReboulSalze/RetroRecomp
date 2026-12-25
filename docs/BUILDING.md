@@ -334,7 +334,10 @@ SDL files keep their name for assertions), and the install and the build folder 
 (`.deps/SDL-installs/install-llvm-<key>`, `platforms.sdl_install`), so that an SDL built another way is built again beside the old one, once, and never
 kept silently, overwritten or deleted (the `convert` and `batch` commands do it once, before the workers start). (3) Every Windows game carries an application manifest (`metadata.MANIFEST_XML`, resource 1 of type 24, in the
 resource script; not for the Visual Studio fallback, whose MSBuild embeds its own): it runs as the user who starts it, names Windows 7 to 11, and states the per-monitor DPI awareness the
-host already asks SDL for at start (`SDL_HINT_WINDOWS_DPI_AWARENESS` "permonitorv2"), nothing else. Whether any of this
+host already asks SDL for at start (`SDL_HINT_WINDOWS_DPI_AWARENESS` "permonitorv2"). Since 1.15.7 it also asks for the UTF-8 code page
+(`activeCodePage`, Windows 10 version 1903 and later; an older Windows ignores it): the engines open files by UTF-8 names with narrow calls, which
+missed a folder with an accent. One thing must not follow it, the settings file shared with other games (`rr_ini_get` and `rr_ini_set`, `native/platform_io.h`,
+keep it in the PC's own code page). ScummVM has a manifest of its own, given the same line by its patch 0011. Nothing else is asked. Whether any of this
 changes what an antivirus says about a game is not demonstrated. When UPX fails on a Windows game with a sign of an
 antivirus that removed its output (`IOException`, `Invalid argument`, ...), the validated build is put back and the very same
 command runs once more after 5 seconds (`packing.DEFENDER_RETRY_WAIT`; once per packing); if it fails again the game is published unpacked as
