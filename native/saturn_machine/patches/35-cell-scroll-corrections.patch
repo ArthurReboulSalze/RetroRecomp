@@ -40,7 +40,7 @@ index 06ce09d..1e595ed 100644
      return (int64_t)signed_field(vram_at(video, layer->cell_table + (unsigned)column * layer->cell_words * 4, 4) >> 8, 19) * 256;
  }
 diff --git a/tests/board.c b/tests/board.c
-index e4ccbe1..553bb54 100644
+index e4ccbe1..8862978 100644
 --- a/tests/board.c
 +++ b/tests/board.c
 @@ -1,4 +1,5 @@
@@ -49,7 +49,7 @@ index e4ccbe1..553bb54 100644
  #include "scsp.h"
  #include "scsp_dsp_ops.h"
  #include "scu.h"
-@@ -1001,6 +1002,68 @@ static int test_vdp1_clock_change(void)
+@@ -1001,6 +1002,77 @@ static int test_vdp1_clock_change(void)
      return 0;
  }
  
@@ -110,6 +110,15 @@ index e4ccbe1..553bb54 100644
 +            const uint8_t *corner = frames + buffer * SATURN_VDP1_FRAME_SIZE + (239 * 512 + 351) * 2;
 +            CHECK(corner[0] == 0x84 && corner[1] == 0x21 && !corner[2] && !corner[3]);
 +        }
++        /* The clock change keeps the area, a power-on does not: nothing sets it this time and nothing is painted. */
++        put_word(bios, 0x200, 0xaffe); /* bra self */
++        put_word(bios, 0x202, 0x0009);
++        CHECK(saturn_machine_power_on(machine) == SH2_STEP_OK);
++        for (unsigned field = 0; field < 3; ++field)
++            CHECK(saturn_machine_run_frame(machine) == SH2_STEP_OK);
++        frames = saturn_machine_vdp1_framebuffers(machine, &bytes, &draw_buffer);
++        for (size_t i = 0; i < bytes; ++i)
++            CHECK(!frames[i]);
 +        saturn_machine_destroy(machine);
 +    }
 +    return 0;
@@ -118,7 +127,7 @@ index e4ccbe1..553bb54 100644
  static int test_vdp2_cell_scroll(void)
  {
      /* Street Fighter Alpha 2's movie: 320-dot lines laid end to end in a 512-dot bitmap. Each line has its own start, and each column of
-@@ -1038,6 +1101,77 @@ static int test_vdp2_cell_scroll(void)
+@@ -1038,6 +1110,77 @@ static int test_vdp2_cell_scroll(void)
      return 0;
  }
  
@@ -196,7 +205,7 @@ index e4ccbe1..553bb54 100644
  int main(void)
  {
      SaturnScu scu;
-@@ -1303,7 +1437,11 @@ int main(void)
+@@ -1303,7 +1446,11 @@ int main(void)
      CHECK(test_vdp1_list_goes_on() == 0);
      CHECK(test_vdp1_late_change() == 0);
      CHECK(test_vdp1_clock_change() == 0);

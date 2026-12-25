@@ -67,10 +67,12 @@ def check_row(name: str, frames: int, result: dict) -> dict:
             'restarts_without_entry': len(result['misses']), 'liveness': result['liveness']}
 
 
-def require_a_picture(seen: dict) -> None:
+def require_a_picture(seen: dict, not_drawn: int) -> None:
     """A route black from end to end is refused, as on the other machines; still, or black in part, is said (`route_verdict`). A run that ends
-    before the game's own first field says nothing."""
-    if seen['frames'] and not seen['nonblack_frames']:
+    before the game's own first field says nothing. Nor is a game refused when the engine could not draw some of the pictures: those may be the
+    lit ones, and the log and the report give the engine's own reason. A lit picture is always the game's own, even at the start of a direct
+    start: the five known ones stay black until the game draws, 36 to 97 fields in."""
+    if seen['frames'] and not seen['nonblack_frames'] and not not_drawn:
         raise ConversionError('Sega Saturn validation did not produce a usable picture.')
 
 
@@ -248,7 +250,7 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
         if (more == roots and spans == overlays and pieces == files and named == entries and after == replaced) or not another_pass(history, passes):
             break
         roots, overlays, files, entries, replaced = more, spans, pieces, named, after
-    require_a_picture(result['liveness'])
+    require_a_picture(result['liveness'], result['pictures']['not_drawn'])
     phase = time.perf_counter()
     data = output.parent.parent
     folder = place_game_data(data, item.sha256, bios, project)

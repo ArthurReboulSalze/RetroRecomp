@@ -247,22 +247,27 @@ class ReportTests(unittest.TestCase):
     def test_a_game_black_from_end_to_end_is_refused(self):
         """The rule of the Amiga, the Atari ST, the Nintendo 64 and the X68000; one lit picture is enough to be only warned about."""
         from PIL import Image
+        from retrorecomp import route_verdict
         logo = saturn_title.FIRMWARE_FIELDS
-        cases = {'black after the firmware logo': (lambda field: field < logo, logo, True), 'black from the start': (lambda field: False, 0, True),
-                 'one lit picture': (lambda field: field == logo + 12, logo, False), 'still, never black': (lambda field: True, logo, False)}
-        for name, (lit, first, refused) in cases.items():
+        cases = {'black after the firmware logo': (lambda field: field < logo, logo, 0, 'refused'), 'black from the start': (lambda field: False, 0, 0, 'refused'),
+                 'one lit picture': (lambda field: field == logo + 12, logo, 0, 'black'), 'still, never black': (lambda field: True, logo, 0, 'still'),
+                 'a direct start, its first picture alone is lit': (lambda field: field == 16, 0, 0, 'black'),
+                 'black, but some pictures the engine could not draw': (lambda field: field < logo, logo, 40, 'black')}
+        for name, (lit, first, not_drawn, said) in cases.items():
             with self.subTest(name):
                 folder = Path(tempfile.mkdtemp(prefix='saturn-pictures-'))
                 self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
-                for field in range(16, logo + 1000, 16):
+                for field in range(16, logo + 1000 - 16 * not_drawn, 16):       # a picture not drawn has no file
                     Image.new('RGB', (8, 4), (9 if lit(field) else 0, 0, 0)).save(folder / f'frame-{field:06}.png')
                 seen = saturn_build.liveness(folder, first, logo + 1000)
-                if refused:
+                if said == 'refused':
                     with self.assertRaisesRegex(saturn_build.ConversionError, 'Sega Saturn validation did not produce a usable picture'):
-                        saturn_conversion.require_a_picture(seen)
+                        saturn_conversion.require_a_picture(seen, not_drawn)
                 else:
-                    saturn_conversion.require_a_picture(seen)
-        saturn_conversion.require_a_picture(saturn_build.liveness(folder, logo, 300))       # a run that never left the firmware
+                    saturn_conversion.require_a_picture(seen, not_drawn)
+                    row = saturn_conversion.check_row('final', logo + 1000, {**self._probe(), 'liveness': seen})
+                    self.assertEqual(route_verdict.verdict({'final_checks': [row]})['kind'], said)
+        saturn_conversion.require_a_picture(saturn_build.liveness(folder, logo, 300), 0)       # a run that never left the firmware
 
     def _probe(self):
         return {**saturn_build.read_run(RUN, 0, Path('check.log')), 'liveness': {}}
