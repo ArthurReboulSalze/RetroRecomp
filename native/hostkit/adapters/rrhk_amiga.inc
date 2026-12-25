@@ -361,12 +361,15 @@ static void a_view_init(int ntsc, int x, int y, int w, int h) {
    a_view_place(x, y, w, h);
 }
 
-/* A window this run opens beyond the measured one widens what is shown (it never shrinks: the size stays put). */
+/* A window this run opens beyond the measured one widens what is shown (it never shrinks: the size stays put). What was in the
+ * middle of the picture stays there: a window wider on one side only widens both. */
 static void a_view_follow(void) {
+   const bool centred = 2 * av.x + av.w == RR_AMIGA_PICTURE_WIDTH;
    int x, y, w, h, x1, y1;
    if (!rr_amiga_viewport(session, &x, &y, &w, &h)) return;
    x1 = SDL_max(av.x + av.w, x + w); y1 = SDL_max(av.y + av.h, y + h);
    x = SDL_min(av.x, x); y = SDL_min(av.y, y);
+   if (centred) { x = SDL_min(x, RR_AMIGA_PICTURE_WIDTH - x1) & ~1; x1 = RR_AMIGA_PICTURE_WIDTH - x; }
    if (x != av.x || y != av.y || x1 - x != av.w || y1 - y != av.h) a_view_place(x, y, x1 - x, y1 - y);
 }
 

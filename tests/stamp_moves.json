@@ -1105,6 +1105,19 @@
    ],
    "why": "On Windows the cartridge's save is read and written by its wide path (nes_open.h): in a folder whose name has an accent, or letters of another alphabet, none was kept. A save of another size is set aside (save_set_aside.c) instead of stopping the game.",
    "change": "docs/UPGRADES.md#nintendo-nes-the-save-kept-in-a-folder-with-an-accent-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "a1200",
+    "amiga"
+   ],
+   "roles": [
+    "game",
+    "host"
+   ],
+   "why": "A display window wider than the standard one on one side only (the menu of Pinball Dreams) takes the same margin on the other when most full screens of the routes are nearer the middle that way: its tables were shown 16 lores pixels off the middle.",
+   "change": "docs/UPGRADES.md#commodore-amiga-500-and-1200-a-window-wider-on-one-side-stays-centred-1157"
   }
  ]
 }
