@@ -6,10 +6,10 @@
 #include <stdio.h>
 #include <wchar.h>
 bool rr_ng_persist_begin(bool enabled);
-/* The file was there at the start and could not be read (native/save_read.h, two seconds of tries): this run writes nothing over it. */
+/* The file was there at the start and could not be read (native/save_read.h, two seconds of tries), or not be set aside: this run writes nothing over it. */
 bool rr_ng_persist_held(void);
-/* The file was there and is damaged, or another game's: left alone, this run writes nothing over it either. */
-bool rr_ng_persist_unusable(void);
+/* The file was there and is damaged, or another game's: set aside whole (native/save_set_aside.h), and the game saves again. */
+bool rr_ng_persist_aside(void);
 void rr_ng_persist_activity(bool active);
 void rr_ng_persist_after_state(void);
 bool rr_ng_persist_close(void);

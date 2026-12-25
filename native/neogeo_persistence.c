@@ -19,7 +19,7 @@
 #include "save_read.h"
 enum { HEADER=128, NVRAM_BYTES=65536, CARD_BYTES=2048, PAYLOAD=NVRAM_BYTES+CARD_BYTES };
 static uint8_t baseline[PAYLOAD];
-static bool enabled,armed,loaded,saved,blocked,held,unusable,has_file,writes_off;
+static bool enabled,armed,loaded,saved,blocked,held,aside,has_file,writes_off;
 static uint64_t disk_hash;
 static uint64_t initial_nvram_hash,initial_card_hash;
 static wchar_t save_path[32768];
@@ -83,7 +83,7 @@ static void unlock_save(RRSaveLock lock){int fd=lock-1;flock(fd,LOCK_UN);close(f
 #endif
 
 bool rr_ng_persist_begin(bool use) {
-    enabled=use;armed=loaded=saved=blocked=held=unusable=has_file=false;disk_hash=0;capture(baseline);
+    enabled=use;armed=loaded=saved=blocked=held=aside=has_file=false;disk_hash=0;capture(baseline);
     initial_nvram_hash=hash(ngsys.nvram,NVRAM_BYTES);initial_card_hash=hash(ngsys.memcard,CARD_BYTES);
     if(!enabled)return true;
     if(!rr_ng_persist_path(save_path,32768)) {blocked=true;return false;}
@@ -95,10 +95,14 @@ bool rr_ng_persist_begin(bool use) {
         memcpy(baseline,data,PAYLOAD);disk_hash=checksum;loaded=has_file=true;
         initial_nvram_hash=hash(ngsys.nvram,NVRAM_BYTES);initial_card_hash=hash(ngsys.memcard,CARD_BYTES);
     }
-    free(data);unlock_save(mutex);blocked=result<0;held=result==-2;unusable=result==-1;return !blocked;
+    if(result==-1) {                                               /* read whole, and not a save of this game: the game goes on without it and saves again */
+        aside=rr_save_set_aside(save_path);
+        fprintf(stderr,aside?"The save file could not be used: kept aside, the game starts without it.\n":"The save file could not be used nor set aside: nothing is saved.\n");
+    }
+    free(data);unlock_save(mutex);blocked=held=result==-2 || (result==-1 && !aside);return !blocked;
 }
 bool rr_ng_persist_held(void) {return held;}
-bool rr_ng_persist_unusable(void) {return unusable;}
+bool rr_ng_persist_aside(void) {return aside;}
 void rr_ng_persist_activity(bool active) {
     if(!enabled || blocked || armed)return;
     if(active) {if(!loaded)capture(baseline);armed=true;}

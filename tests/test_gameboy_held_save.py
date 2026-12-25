@@ -102,7 +102,7 @@ static bool saved(char c) {              /* the save file is 512 of this byte */
 }
 /* a new process: everything that a run remembers, then the runtime's order (the game reads its save, then its clock) */
 static bool start(bool clock) {
-   g_rr_save_tries = RR_SAVE_TRIES; g_rr_save_held = g_rr_match_save_held = g_rr_state_loaded = false;
+   g_rr_save_tries = RR_SAVE_TRIES; g_rr_save_held = g_rr_match_save_held = g_rr_state_loaded = g_rr_save_aside = false;
    g_rr_files_read.clear(); g_rr_session_image.clear(); in_match = guest = false; held_whole = -1;
    rom[0x147] = clock ? 0x10 : 0x03; memset(ram, 0, sizeof ram);
    game = GBContext{rom, sizeof rom, ram, sizeof ram, false, false};
@@ -136,33 +136,45 @@ int main(int argc, char **argv) {
    CHECK(rr_gb_session_save(image, 100) == 0);
    rr_gb_tell_held(); CHECK(!notices && held_whole == -1);
    CHECK(seconds(since) < 1.0);
-   /* a file of another size, shorter or longer: refused, not written, not waited for */
-   for (int longer = 0; longer < 2; ++longer) {
-      put(sav.c_str(), (text('a') + "0123").substr(0, longer ? 516 : 200).c_str());
-      start(false);
-      CHECK(!sdl_load_battery_ram(&game, "game", ram, sizeof ram) && game.persistence_load_failed && !g_rr_save_held && !ram[0]);
-      rr_gb_tell_held(); CHECK(!notices && held_whole == -1 && rr_gb_save_notice() == RRHK_SAVE_OFF);          /* the kit's: its words, and no last session but a resumed one */
-      start(false);                         /* a match whose game never read it: still not replaced */
+   /* a file of another size, shorter or longer, the save's or the clock's: set aside whole, at once, and the game saves again, by a match's end too */
+   for (int kind = 0; kind < 3; ++kind) {
+      const std::string bad = kind == 2 ? "ti" : (text('a') + "0123").substr(0, kind ? 516 : 200), aside = (kind == 2 ? rtc : sav) + ".unusable-1";
+      put(sav.c_str(), kind == 2 ? text('a').c_str() : bad.c_str()); put(rtc.c_str(), kind == 2 ? bad.c_str() : "time");
+      start(true);
+      CHECK(load() == (kind == 2) && load_clock() == (kind != 2) && !game.persistence_load_failed && !g_rr_save_held);
+      CHECK(ram[0] == (kind == 2 ? 'a' : 0) && holds(aside.c_str(), bad.c_str()) && !there(kind == 2 ? rtc.c_str() : sav.c_str()));
+      rr_gb_tell_held(); CHECK(!notices && held_whole == -1 && rr_gb_save_notice() == RRHK_SAVE_ASIDE);        /* the kit's words */
       memset(ram, 'm', sizeof ram); in_match = true;
-      CHECK(!rr_gb_session_save_commit() && fs::file_size(sav) == (longer ? 516u : 200u) && !there(bak.c_str()));
+      CHECK(rr_gb_session_save_commit() && saved('m'));
+      start(true); CHECK(load() && ram[0] == 'm' && !rr_gb_save_notice());
+      fs::remove(aside); fs::remove(bak);
+      put(sav.c_str(), bad.c_str());                      /* one that became another size during a match: left as it is, and so is the .bak */
+      memset(ram, 'x', sizeof ram); in_match = true;
+      CHECK(!rr_gb_session_save_commit() && holds(sav.c_str(), bad.c_str()) && !there(bak.c_str()));
    }
-   /* The save that a resumed session goes with, in a run whose file was refused: the files as the start read them. The same at the next start, so the session
-    * goes on; not the same once one of them has changed, even while the run lasts, so a newer save, whole by then, is never under an older session. */
-   for (int kind = 0; kind < 4; ++kind) {              /* shorter, longer, the same with a clock, the clock's own file */
-      const bool clock = kind > 1;
+   CHECK(seconds(since) < 3.0);
+   /* one that cannot be set aside, a program reading it (half of a newer save, being copied): left alone, as a held one */
+   put(sav.c_str(), "half"); put(rtc.c_str(), "time");
+   start(true); keep_in_place(sav.c_str());
+   CHECK(!load() && !load_clock() && game.persistence_load_failed && g_rr_save_held && !rr_gb_save_notice());
+   free_place(sav.c_str());
+   CHECK(holds(sav.c_str(), "half") && !there((sav + ".unusable-1").c_str()));
+   /* A clock of the right size that the runtime itself does not know (gbrt.c: an unknown version): both files stay, saving is off. The save that a resumed
+    * session goes with is then the files as the start read them. The same at the next start, so the session goes on; not the same once one of them has
+    * changed, even while the run lasts, so a newer save, whole by then, is never under an older session. */
+   {
       static uint8_t first[2048], next[2048];
-      put(sav.c_str(), kind == 3 ? text('a').c_str() : (text('a') + "0123").substr(0, kind == 1 || kind == 2 ? 516 : 200).c_str());
-      put(rtc.c_str(), kind == 3 ? "ti" : "time");
-      start(clock); load(); if (clock) load_clock();
-      CHECK(game.persistence_load_failed && rr_gb_save_notice() == RRHK_SAVE_OFF);
+      put(sav.c_str(), text('a').c_str()); put(rtc.c_str(), "odd!");
+      start(true); CHECK(load() && load_clock()); game.persistence_load_failed = true;
+      CHECK(rr_gb_save_notice() == RRHK_SAVE_OFF);
       memset(ram, 's', sizeof ram); g_rr_state_loaded = true;                        /* the waiting session */
       const size_t size = rr_gb_session_save(NULL, 0);
       CHECK(size && size <= sizeof first && rr_gb_session_save(first, sizeof first) == size && rr_gb_session_save(next, size - 1) == 0);
-      start(clock); load(); if (clock) load_clock();                                 /* the next start, the same files */
+      start(true); load(); load_clock(); game.persistence_load_failed = true;        /* the next start, the same files */
       CHECK(rr_gb_session_save(next, sizeof next) == size && !memcmp(first, next, size));
-      put(kind == 3 ? rtc.c_str() : sav.c_str(), kind == 3 ? "time" : text('b').c_str());    /* the copy ends, this run still playing */
+      put(rtc.c_str(), "time");                                                      /* the copy ends, this run still playing */
       CHECK(rr_gb_session_save(next, sizeof next) == size && !memcmp(first, next, size));
-      start(clock); CHECK(load() && (!clock || load_clock()) && !game.persistence_load_failed && !rr_gb_save_notice());
+      start(true); CHECK(load() && load_clock() && !game.persistence_load_failed && !rr_gb_save_notice());
       const size_t now = rr_gb_session_save(next, sizeof next);
       CHECK(now && (now != size || memcmp(first, next, size)));
       in_match = true; g_rr_state_loaded = true;
@@ -234,6 +246,15 @@ int main(int argc, char **argv) {
    /* no file at the end: the match's save is a new one */
    start(false); fs::remove(sav); in_match = true; memset(ram, 'n', sizeof ram);
    CHECK(rr_gb_session_save_commit() && saved('n'));
+#ifndef _WIN32
+   /* a folder whose name is no UTF-8, on Linux: the match's end says no, and does not stop the game */
+   const std::string folder = g_persistence_dir;
+   g_persistence_dir = std::string(argv[1]) + "/caf\xe9";
+   fs::create_directories(g_persistence_dir);
+   start(false); CHECK(!load()); in_match = true; memset(ram, 'n', sizeof ram);
+   CHECK(!rr_gb_session_save_commit());
+   g_persistence_dir = folder;
+#endif
 #ifdef _WIN32
    /* the drive of the data folder is gone: not a new save */
    char letter = 'Z';

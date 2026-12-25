@@ -129,7 +129,7 @@ class SessionSaveTextTests(unittest.TestCase):
     def test_the_host_writes_its_save_back_once_at_a_clean_end_with_a_backup_and_an_atomic_transaction(self):
         self.assertIn('session_save_commit = rr_gb_session_save_commit', self.ADAPTER)
         body = self.ADAPTER[self.ADAPTER.index('static bool rr_gb_session_save_commit('):self.ADAPTER.index('/* What a frame may do outside the machine:')]
-        order = [body.index(step) for step in ('if (!rr_save_keep(&keep, ', 'return false; }', 'write_persistence_transaction(file', 'rr_save_kept(&keep, written, ')]
+        order = [body.index(step) for step in ('|| !rr_save_keep(&keep, ', 'return false; }', 'write_persistence_transaction(file', 'rr_save_kept(&keep, written, ')]
         self.assertEqual(order, sorted(order))       # a copy of the previous file first (no copy, no write); it becomes the .bak once the new save is in place (save_read.h)
         self.assertIn('g_rr_effects = true', body)                                                 # the one write the gate lets through
         self.assertIn('g_rr_effects = before', body)

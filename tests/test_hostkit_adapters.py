@@ -84,15 +84,15 @@ class Adapters(unittest.TestCase):
         self.assertLessEqual({'md', 's32x', 'snes', 'pce', 'pcecd', 'megacd', 'cdi', 'sms', 'gg', 'msx', 'msx2', 'msx2plus', 'sys16', 'gx400', 'konami', 'ng', 'cps1', 'cps2'}, set(saving))
         lacking = {system: name for system, name in saving.items() if not sets(self.machines[name], 'save_notice')}
         self.assertEqual(lacking, {})
-        # A file that stays where it is: the Neo Geo has a box of its own for it, the CPS boards and the Game Boy read the kit's sentence.
-        self.assertIn('rr_ng_persist_unusable() ? RRHK_SAVE_LEFT', self.machines['rrhk_ng.c'])
-        self.assertIn('rr_cps1_save_unusable() ? RRHK_SAVE_OFF', self.machines['rrhk_cps1.c'])
+        # An unusable file is set aside there too, and the kit says it.
+        self.assertIn('rr_ng_persist_aside() ? RRHK_SAVE_ASIDE', self.machines['rrhk_ng.c'])
+        self.assertIn('rr_cps1_save_aside() ? RRHK_SAVE_ASIDE', self.machines['rrhk_cps1.c'])
         self.assertIn('rr_gb_machine.save_notice = rr_gb_save_notice;', self.machines['rrhk_gb.inc'])
-        # The rule and its words are the kit's: no machine reads the numbers for itself (the PlayStation's memory card has its own file).
+        # The rule and its words are the kit's: no machine reads the numbers for itself (the PlayStation's second core has its own window).
         native = KIT.parent
         saying = {path.relative_to(native).as_posix() for path in native.rglob('*') if path.suffix in ('.c', '.cpp', '.h', '.inc')
                   and path.name != 'runtime_catalog.inc' and '"Save unreadable: s' in path.read_text(encoding='utf-8', errors='replace')}
-        self.assertEqual(saying, {'hostkit/shell/rrhk_resume.inc', 'hostkit/adapters/rrhk_psx.c', 'psxr_machine/psxr_main.c'})
+        self.assertEqual(saying, {'hostkit/shell/rrhk_resume.inc', 'psxr_machine/psxr_main.c'})
 
     def test_the_cartridge_save_and_the_kit_number_the_same_things(self):
         def numbers(text, *names):

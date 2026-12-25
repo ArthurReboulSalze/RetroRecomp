@@ -60,7 +60,7 @@ static int failures;
 #define CHECK(x) do { if (!(x)) { printf("FAIL line %d: %s\n", __LINE__, #x); failures++; } } while (0)
 static void put(const char *path, const char *text) { FILE *f = fopen(path, "wb"); fwrite(text, 1, strlen(text), f); fclose(f); }
 static bool holds(const char *path, const char *text) {
-   char got[256] = {0};
+   char got[1024] = {0};
    FILE *f = fopen(path, "rb");
    size_t n = f ? fread(got, 1, sizeof got - 1, f) : 0;
    if (f) fclose(f);
@@ -409,7 +409,7 @@ int main(void) {
    /* held for the whole start: the board starts blank, nothing is written over the file */
    BLANK();
    hold(path);
-   CHECK(!BEGIN && HELD && !UNUSABLE && VALUE == 0xff);
+   CHECK(!BEGIN && HELD && !ASIDE && VALUE == 0xff);
    let_go(path);
    CHANGE(2);
    CHECK(!COMMIT && !CLOSE && SAME(path));
@@ -445,13 +445,26 @@ int main(void) {
    CHECK(bytes_of(probe, after) == size && !memcmp(kept, after, size));
 #endif
    CLOSE;
-   /* a damaged file is not a held one: left alone, and the player is told nothing new */
+   /* a damaged file is not a held one: set aside whole, and the game saves again, at a match's end too */
    FILE *f = fopen(path, "r+b");
    fseek(f, (long)size - 1, SEEK_SET); fputc(0x55, f); fclose(f);
    bytes_of(path, before);
    BLANK();
-   CHECK(!BEGIN && !HELD && UNUSABLE && VALUE == 0xff);         /* the kit is told all the same: it may be half of a newer one */
+   snprintf(probe, sizeof probe, "%s.unusable-1", path);
+   CHECK(BEGIN && !HELD && ASIDE && VALUE == 0xff && !there(path) && SAME(probe));
    CHANGE(4);
+   CHECK(COMMIT && CLOSE && there(path) && SAME(probe));
+   BLANK();
+   CHECK(BEGIN && !ASIDE && VALUE == 4 && CLOSE);
+   /* one that cannot be set aside, a program reading it (half of a newer one, being copied there): left alone, as a held one */
+   f = fopen(path, "r+b");
+   fseek(f, (long)size - 1, SEEK_SET); fputc(0x55, f); fclose(f);
+   bytes_of(path, before);
+   keep_in_place(path);
+   BLANK();
+   CHECK(!BEGIN && HELD && !ASIDE && VALUE == 0xff);
+   free_place(path);
+   CHANGE(5);
    CHECK(!COMMIT && !CLOSE && SAME(path));
    printf("%s\n", failures ? "FAILED" : "PASSED");
    return failures != 0;
@@ -465,7 +478,7 @@ struct Boards ngsys;
 #define PATH rr_ng_persist_path
 #define BEGIN rr_ng_persist_begin(true)
 #define HELD rr_ng_persist_held()
-#define UNUSABLE rr_ng_persist_unusable()
+#define ASIDE rr_ng_persist_aside()
 #define CLOSE rr_ng_persist_close()
 #define COMMIT rr_ng_session_save_commit()
 #define VALUE ngsys.nvram[512]
@@ -484,7 +497,7 @@ int cps1_eeprom_changed(void) { return cps1_eeprom_take_changed(&chip); }
 #define PATH rr_cps1_save_path
 #define BEGIN rr_cps1_save_begin()
 #define HELD rr_cps1_save_held()
-#define UNUSABLE rr_cps1_save_unusable()
+#define ASIDE rr_cps1_save_aside()
 #define CLOSE rr_cps1_save_close()
 #define COMMIT rr_cps1_save_commit()
 #define VALUE chip.data[3]
@@ -782,12 +795,12 @@ static int run(bool started, bool saved, bool damaged, bool in_use) {
 }
 int main(void) {
    CHECK(run(true, true, false, false) == 0 && !boxes);                 /* an ordinary session */
-   CHECK(run(true, false, true, false) == 0 && !boxes);                 /* a damaged save, told at the start: the game was played, nothing to add */
+   CHECK(run(true, false, true, false) == 0 && !boxes);                 /* a save without a place, told at the start: the game was played, nothing to add */
    CHECK(run(true, false, false, true) == 0 && !boxes);                 /* one held by another program */
    CHECK(run(true, false, false, false) == 3 && boxes == 1 && strstr(said, "could not be saved"));      /* a real failure: said once, and it is not one to start */
    CHECK(run(false, true, false, false) == 3 && boxes == 1 && strstr(said, "Unable to start"));
    headless = 1;
-   CHECK(run(true, false, true, false) == 3 && !boxes);                 /* a check of the conversion hears of a damaged save by the exit code, as before */
+   CHECK(run(true, false, true, false) == 3 && !boxes);                 /* a check of the conversion hears of it by the exit code, as before */
    CHECK(run(true, false, false, true) == 0 && !boxes);
    printf("%s\n", failures ? "FAILED" : "PASSED");
    return failures != 0;

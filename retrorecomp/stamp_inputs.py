@@ -1276,10 +1276,10 @@ SHARED_INPUTS = {
         'native/save_read.h',
         'native/save_set_aside.h',
     ),
-    # That helper: the PlayStation's memory card, the one-file saves of the Atari ST, the Commodore 64 and the Nintendo 64, the Game Boy Advance's cartridge
-    # save, the copies of written disks, the X68000's SRAM. cart_save.c moves to it in a later release, with identical results, and its
+    # That helper: the PlayStation's memory card, the one-file saves of the Atari ST, the Commodore 64 and the Nintendo 64, the cartridge saves of the
+    # Game Boy, the Game Boy Color and the Game Boy Advance, the saves of the Neo Geo and the CPS boards, the copies of written disks, the X68000's SRAM. cart_save.c moves to it in a later release, with identical results, and its
     # machines join the owners then.
-    ('atarist', 'c64', 'gba', 'n64', 'psx', 'x68', 'shares:disk_copies'): (
+    ('atarist', 'c64', 'cps1', 'cps2', 'gb', 'gbc', 'gba', 'n64', 'ng', 'psx', 'x68', 'shares:disk_copies'): (
         'native/save_set_aside.c',
     ),
     'shares:held_saves': (

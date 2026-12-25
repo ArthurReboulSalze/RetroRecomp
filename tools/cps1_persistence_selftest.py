@@ -3,8 +3,8 @@
     python -B tools/cps1_persistence_selftest.py
 
 Builds `native/cps1_persistence_checks.c` with the saves module and runs it beside its own folder: no file, a save written when the
-contents change, a second run that loads it, and a damaged file or one written for another set, which is left alone and never written
-over. It says nothing about a game; the interactive play that writes the save is not run here.
+contents change, a second run that loads it, and a damaged file or one written for another set, which is set aside whole
+before the game saves again. It says nothing about a game; the interactive play that writes the save is not run here.
 """
 from __future__ import annotations
 import json
@@ -27,7 +27,7 @@ def run_checks(project: Path | None = None) -> dict:
 project(RetroCps1Persistence C)
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
-add_executable(checks "{native}/cps1_persistence_checks.c" "{native}/cps1_persistence.c" "{native}/cps1_eeprom.c" "{native}/platform_io.c")
+add_executable(checks "{native}/cps1_persistence_checks.c" "{native}/cps1_persistence.c" "{native}/cps1_eeprom.c" "{native}/platform_io.c" "{native}/save_set_aside.c")
 target_include_directories(checks PRIVATE "{native}" "${{CMAKE_CURRENT_SOURCE_DIR}}")
 ''', encoding='utf-8')
     cmake, generator = toolchain()

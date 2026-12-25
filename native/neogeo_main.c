@@ -404,7 +404,7 @@ static int report(void) {
     rr_ng_fallback_report(f);rr_ng_persist_report(f);fprintf(f,"}\n");
     int okay=!ferror(f);return fclose(f)==0 && okay;
 }
-/* The save file at the end of the run. A window's player was told at the start of a file that is damaged or held, and the run was a good one: only a save
+/* The save file at the end of the run. A window's player was told at the start of a file that is held, or of a save that has no place, and the run was a good one: only a save
  * that could not be written now is said, and makes the run fail (`save_told`: main then has nothing to add). A headless run reports each of them but the held file. */
 static int save_told;
 static void close_save(void) {
