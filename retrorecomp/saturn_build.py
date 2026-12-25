@@ -264,11 +264,31 @@ MISS = re.compile(r'^native_miss processor=(\S+) target=([0-9a-f]+) source=[0-9a
 SHARE = re.compile(r'^native_share processor=(\S+) native=(\d+) interpreted=(\d+) percent=\S+ active=(\d)', re.M)
 
 
-def probe(exe: Path, bios: Path, cue: Path, frames: int, *, log: Path) -> dict:
+def liveness(drawn: Path, first_field: int, frames: int) -> dict:
+    """What the check run's pictures say of the game from `first_field` on (what comes before is the firmware's), in the common record's words and
+    in fields counted from there. One picture in `PICTURE_PERIOD` is looked at and stands for its fields; one the engine could not draw is not there."""
+    from PIL import Image
+    from .delivery_evidence import FrameRow, liveness_summary, report_fields
+    rows, lit = [], 0
+    for path in sorted(drawn.glob('frame-*.png')):
+        field = int(path.stem.removeprefix('frame-')) - first_field
+        if field < 0:
+            continue
+        with Image.open(path) as picture:
+            dots = picture.convert('RGB')
+        lit += dots.getbbox() is not None
+        rows.append(FrameRow(field, (dots.size, hashlib.sha256(dots.tobytes()).digest())))
+    names = ('distinct_pictures', 'picture_changes', 'last_picture_change_frame')
+    total = max(0, frames - first_field)
+    return {'frames': total, **report_fields(liveness_summary(rows), {name: name for name in names}), 'nonblack_frames': min(total, lit * PICTURE_PERIOD),
+            'from_field': first_field, 'one_picture_in': PICTURE_PERIOD}
+
+
+def probe(exe: Path, bios: Path, cue: Path, frames: int, *, log: Path, first_field: int = 0) -> dict:
     """A headless release run of the built game on the preparation's own route (`saturn_title.play_route`; the runner's own options): each
     CPU's native and interpreted counts, the restarts that found no native entry (`saturn_title.discovered_roots`), and the native code held
     against the interpreter on many stretches of the run: one that differs refuses the conversion. One picture in `PICTURE_PERIOD` is drawn,
-    to know the ones the engine cannot draw."""
+    to know the ones the engine cannot draw and whether the game's own, from `first_field` on, stay black or still (`liveness`)."""
     import subprocess
     with tempfile.TemporaryDirectory(prefix='pictures-', dir=log.parent) as drawn:
         with open(log, 'w', encoding='utf-8', errors='replace') as out:
@@ -277,8 +297,10 @@ def probe(exe: Path, bios: Path, cue: Path, frames: int, *, log: Path) -> dict:
                                    *(part for pulse in saturn_title.play_route() for part in ('--pad', pulse))],
                                   stdout=out, stderr=subprocess.STDOUT, timeout=PROBE_TIMEOUT).returncode    # the converter's priority
         different = len({hashlib.sha256(path.read_bytes()).digest() for path in Path(drawn).glob('*.png')})
+        seen = liveness(Path(drawn), first_field, frames)
     found = read_run(log.read_text(encoding='utf-8', errors='replace'), code, log, frames // PICTURE_PERIOD)
     found['pictures']['different'] = different
+    found['liveness'] = seen
     return found
 
 
