@@ -1,16 +1,16 @@
 diff --git a/engine/machine.c b/engine/machine.c
-index bad75d3..dd5d532 100644
+index 8343a9b..512a1d5 100644
 --- a/engine/machine.c
 +++ b/engine/machine.c
-@@ -145,6 +145,7 @@ struct SaturnMachine {
-     SaturnScuDspResult scu_dsp_status;
+@@ -146,6 +146,7 @@ struct SaturnMachine {
      SaturnCpu cpu[2];
      SaturnBusFault fault;
+     SaturnHeldDraws held_draws;
 +    SaturnReservedReads reserved_reads;
      SaturnProfiler *profile;
      SaturnExecutionMap *execution;
  };
-@@ -383,6 +384,17 @@ static Sh2BusResult read(SaturnCpu *cpu, uint32_t address, unsigned size, bool i
+@@ -384,6 +385,17 @@ static Sh2BusResult read(SaturnCpu *cpu, uint32_t address, unsigned size, bool i
                  return SH2_BUS_OK;
              }
          }
@@ -28,16 +28,16 @@ index bad75d3..dd5d532 100644
      } else {
          SaturnProfiler *profile = machine->profile;
          const SaturnPerfBucket parent = profile->bucket;
-@@ -1275,6 +1287,7 @@ Sh2StepResult saturn_machine_power_on(SaturnMachine *machine)
-     saturn_vdp2_power_on(&machine->vdp2);
+@@ -1277,6 +1289,7 @@ Sh2StepResult saturn_machine_power_on(SaturnMachine *machine)
      machine->vdp2.profile = machine->profile;
      machine->fault = (SaturnBusFault){0};
+     machine->held_draws = (SaturnHeldDraws){0};
 +    machine->reserved_reads = (SaturnReservedReads){0};
      for (unsigned i = 0; i < 2; ++i) {
          SaturnCpu *cpu = &machine->cpu[i];
          cpu->machine = machine;
-@@ -2671,6 +2684,11 @@ const SaturnBusFault *saturn_machine_bus_fault(const SaturnMachine *machine)
-     return &machine->fault;
+@@ -2683,6 +2696,11 @@ SaturnHeldDraws saturn_machine_held_draws(const SaturnMachine *machine)
+     return machine->held_draws;
  }
  
 +SaturnReservedReads saturn_machine_reserved_reads(const SaturnMachine *machine)
@@ -48,29 +48,29 @@ index bad75d3..dd5d532 100644
  uint64_t saturn_machine_sound_dsp_word(const SaturnMachine *machine, unsigned step)
  {
      if (step >= SATURN_SCSP_DSP_PROGRAM_STEPS)
-@@ -3185,6 +3203,7 @@ bool saturn_machine_load_state(SaturnMachine *machine, const SaturnMachineState
-     void *const gpu_user = machine->vdp1.gpu_user;
+@@ -3198,6 +3216,7 @@ bool saturn_machine_load_state(SaturnMachine *machine, const SaturnMachineState
  #endif
      const SaturnWideHudLayout *const wide_hud = machine->vdp2.wide_hud;
+     const SaturnHeldDraws held_draws = machine->held_draws; /* of the whole run, whatever is loaded */
 +    const SaturnReservedReads reserved_reads = machine->reserved_reads; /* of the whole run, whatever is loaded */
  #ifdef SATURNLLR_FUNCTION_CPU
      /* The compiled-code tables belong to the live machine; only the saved contents come back. */
      const Sh2FunctionCode *const *const function_code = machine->functions.code;
-@@ -3235,6 +3254,7 @@ bool saturn_machine_load_state(SaturnMachine *machine, const SaturnMachineState
-     machine->vdp1.gpu_user = gpu_user;
+@@ -3249,6 +3268,7 @@ bool saturn_machine_load_state(SaturnMachine *machine, const SaturnMachineState
  #endif
      machine->vdp2.wide_hud = wide_hud;
+     machine->held_draws = held_draws;
 +    machine->reserved_reads = reserved_reads;
  #ifdef SATURNLLR_FUNCTION_CPU
      machine->functions.code = function_code;
      machine->functions.count = function_count;
 diff --git a/include/saturnllr/machine.h b/include/saturnllr/machine.h
-index ce2b5e6..702a4d3 100644
+index 0f4de3d..21b98df 100644
 --- a/include/saturnllr/machine.h
 +++ b/include/saturnllr/machine.h
-@@ -47,6 +47,12 @@ typedef struct {
-     bool write, instruction;
- } SaturnBusFault;
+@@ -52,6 +52,12 @@ typedef struct {
+     uint64_t count, first_field;
+ } SaturnHeldDraws;
  
 +/* Reads by the processors in the SH7604's reserved area (H'80000000 to H'BFFFFFFF), answered 0. */
 +typedef struct {
@@ -81,32 +81,32 @@ index ce2b5e6..702a4d3 100644
  typedef enum {
      SATURN_MISS_NO_ENTRY, SATURN_MISS_UNBOUND_BRANCH, SATURN_MISS_UNBOUND_INDIRECT,
      SATURN_MISS_MODULE_MISMATCH, SATURN_MISS_UNIMPLEMENTED, SATURN_MISS_CODE_WRITE,
-@@ -181,6 +187,7 @@ SaturnNativeCheckStats saturn_machine_native_check(const SaturnMachine *machine,
- SaturnScuDspStats saturn_machine_scu_dsp_stats(const SaturnMachine *machine);
+@@ -187,6 +193,7 @@ SaturnScuDspStats saturn_machine_scu_dsp_stats(const SaturnMachine *machine);
  void saturn_machine_scu_dsp_program(const SaturnMachine *machine, uint8_t program[4 * SATURN_SCU_DSP_PROGRAM_STEPS]);
  const SaturnBusFault *saturn_machine_bus_fault(const SaturnMachine *machine);
+ SaturnHeldDraws saturn_machine_held_draws(const SaturnMachine *machine);
 +SaturnReservedReads saturn_machine_reserved_reads(const SaturnMachine *machine);
  void saturn_machine_cd_registers(const SaturnMachine *machine, uint16_t command[4], uint16_t response[4],
                                   uint16_t *irq, uint16_t *mask);
  bool saturn_machine_fetch_word(const SaturnMachine *machine, uint32_t pc, uint16_t *word);
 diff --git a/runner/bios.c b/runner/bios.c
-index 60ac7a0..0dea0b6 100644
+index 0610181..3daef6e 100644
 --- a/runner/bios.c
 +++ b/runner/bios.c
-@@ -1449,6 +1449,8 @@ review_finished:
-                processors[i], native_counts[i], interpreted_counts[i],
-                total ? 100.0 * (double)native_counts[i] / total : 0.0, total != 0.0);
+@@ -1451,6 +1451,8 @@ review_finished:
      }
+     const SaturnHeldDraws held = saturn_machine_held_draws(machine);
+     printf("held_draws count=%" PRIu64 " field=%" PRIu64 "\n", held.count, held.first_field);
 +    const SaturnReservedReads reserved = saturn_machine_reserved_reads(machine);
 +    printf("reserved_reads count=%" PRIu64 " first=%08" PRIx32 " field=%" PRIu64 " answer=0\n", reserved.count, reserved.first_address, reserved.first_field);
      const SaturnCpuStats *const sh2_stats[] = {&stats, &slave_stats};
      const char *const miss_reasons[] = {"no-entry", "unbound-branch", "unbound-indirect",
          "module-mismatch", "unimplemented", "code-write", "sound-cpu"};
 diff --git a/tests/board.c b/tests/board.c
-index cb8567b..fa17b28 100644
+index e115ca9..68d9b83 100644
 --- a/tests/board.c
 +++ b/tests/board.c
-@@ -1144,6 +1144,65 @@ static int test_vdp1_clock_change(void)
+@@ -1218,6 +1218,65 @@ static int test_vdp1_clock_change(void)
      return 0;
  }
  
@@ -172,7 +172,7 @@ index cb8567b..fa17b28 100644
  /* The machine's side of it: the SMPC's clock change (0x0e to 352 dots, 0x0f to 320) leaves the erase registers alone. */
  static const uint16_t clock_change_program[] = {
      0xd11f, /* 0x200 mov.l @(pool+0,PC),r1: EWDR */
-@@ -1592,6 +1651,7 @@ int main(void)
+@@ -1667,6 +1726,7 @@ int main(void)
      CHECK(test_change_follows_raster() == 0);
      CHECK(test_vdp1_clock_change() == 0);
      CHECK(test_machine_clock_change() == 0);

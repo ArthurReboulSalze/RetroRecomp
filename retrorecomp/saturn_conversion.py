@@ -237,8 +237,7 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
              f'{_percent(*_share(result["shares"], SLAVE))}, sound CPU {_percent(*_share(result["shares"], SOUND))} native; '
              f'{len(result["misses"])} places re-entered without an entry.')
         for used in result['assumptions']:
-            emit(f'Sega Saturn: this game read {used["count"]} times at reserved addresses (first {used["first_address"]}); the engine answers 0, an assumption: '
-                 'what a console answers is not known.')
+            emit(f'Sega Saturn: {saturn_limits.assumption_in_words(used)}')
         if result['pictures']['not_drawn']:
             emit(f'Sega Saturn: the engine cannot draw everything in this game: {saturn_limits.pictures_in_words(result["pictures"])}. '
                  'The last picture stays on the screen meanwhile.')
