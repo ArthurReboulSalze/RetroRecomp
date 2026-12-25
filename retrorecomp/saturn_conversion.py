@@ -67,6 +67,13 @@ def check_row(name: str, frames: int, result: dict) -> dict:
             'restarts_without_entry': len(result['misses']), 'liveness': result['liveness']}
 
 
+def require_a_picture(seen: dict) -> None:
+    """A route black from end to end is refused, as on the other machines; still, or black in part, is said (`route_verdict`). A run that ends
+    before the game's own first field says nothing."""
+    if seen['frames'] and not seen['nonblack_frames']:
+        raise ConversionError('Sega Saturn validation did not produce a usable picture.')
+
+
 # A capture costs another run of the preparation: not for a processor that interprets less than this much of its work.
 CAPTURE_WORTH = 0.001
 
@@ -241,6 +248,7 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
         if (more == roots and spans == overlays and pieces == files and named == entries and after == replaced) or not another_pass(history, passes):
             break
         roots, overlays, files, entries, replaced = more, spans, pieces, named, after
+    require_a_picture(result['liveness'])
     phase = time.perf_counter()
     data = output.parent.parent
     folder = place_game_data(data, item.sha256, bios, project)
