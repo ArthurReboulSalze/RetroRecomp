@@ -17,6 +17,10 @@ UNUSED(rr_amiga_snap_save) UNUSED(rr_amiga_digest) UNUSED(rr_amiga_side_effects)
 UNUSED(rr_amiga_session_save_commit) UNUSED(rr_amiga_insert_disk) UNUSED(rr_amiga_disk_index)
 UNUSED(rr_amiga_disk_count) UNUSED(rr_amiga_disk_changing) UNUSED(rr_amiga_disk_auto_change) UNUSED(rr_amiga_loading) UNUSED(rr_amiga_saves_refused)
 #endif
+#if defined(PADKEYS_CDTV) || defined(PADKEYS_CD32PLAYER)
+UNUSED(rr16_state_file) UNUSED(rr16_state_path) UNUSED(rr16_state_ready) UNUSED(rr_cd32_picture) UNUSED(rr_cd32_width) UNUSED(rr_cd32_rows)
+UNUSED(rr_cd32_lines) UNUSED(rr_cd32_take_audio) UNUSED(rr_cd32_interpreted) UNUSED(rr_cd32_restart) UNUSED(rr_cd32_frame_index) UNUSED(rr_cd32_session_save) UNUSED(rr_cd32_save_notice)
+#endif
 #ifdef PADKEYS_ATARIST
 UNUSED(rr_snap_size) UNUSED(rr_st_disk_count) UNUSED(rr_st_disk_index) UNUSED(rr_st_insert_disk) UNUSED(rr_st_frame) UNUSED(rr_st_error)
 UNUSED(rr_st_refresh_rate) UNUSED(rr_st_picture) UNUSED(rr_st_audio) UNUSED(rr_st_interpreted_count) UNUSED(rr_snap_digest) UNUSED(rr_st_writes_count)
@@ -179,6 +183,32 @@ static const int old_controls = A_PAUSE, up = A_UP;
 #define KEY_FIRST A_CD32_KEY1
 #define KEY_COUNT 4
 #endif
+#elif defined(PADKEYS_CDTV) || defined(PADKEYS_CD32PLAYER)
+/* The disc consoles' windows (rrhk_amiga_cd.inc): the raw keys at 0 to 127, the two joysticks at 200 and 205, 201 and 206, the mouse after 202. */
+#include "amiga_cd32/cd32_host.h"
+#define RR_CD_HARNESS
+#define RR16_STATE_ROM ""
+bool rr_cd32_frame(unsigned pad, unsigned second) {
+    given[200] = (uint8_t)pad; given[205] = (uint8_t)(pad >> 8); given[201] = (uint8_t)second; given[206] = (uint8_t)(second >> 8);
+    return true;
+}
+void rr_cd32_mouse(int dx, int dy, unsigned buttons) { given[202] = (uint8_t)dx; given[203] = (uint8_t)dy; given[204] = (uint8_t)buttons; }
+void rr_cd32_key(unsigned code, bool down) { given[code] = down; }
+int rr_cd32_port1_device(void) { return 0; }
+void rr_cd32_port1(int mode) { (void)mode; }
+int rr_cd32_full_width(void) { return 720; }
+int rr_cd32_full_rows(void) { return 568; }
+bool rr_cd32_ntsc(void) { return false; }
+#ifdef PADKEYS_CDTV
+#include "hostkit/adapters/rrhk_cdtv.c"
+#else
+#include "hostkit/adapters/rrhk_cd32.c"
+#define KEY_FIRST KEY1
+#define KEY_COUNT 4
+#endif
+static void inputs(void) {}                 /* its run_frame gave them */
+static void variant(int n) { (void)n; }
+static const int old_controls = PAUSE, up = UP;
 #elif defined(PADKEYS_ATARIST)
 #include <libretro.h>
 #include "atarist_session.h"
@@ -503,6 +533,9 @@ static void fkeys(Uint8 *held, const uint8_t *unused) {
 #include "amiga_match_mouse.inc"
 #include "amiga_pad_mouse.inc"
 #endif
+#ifdef RR_CD_HARNESS
+#include "cd_pad_mouse.inc"
+#endif
 #include "mouse_held.inc"
 static int check(Uint8 *held) {
     const RrhkMachine *m = rrhk_adapter();
@@ -679,7 +712,10 @@ static int check(Uint8 *held) {
     match_mouse_checks();
     pad_mouse_checks();
 #endif
-#ifndef PADKEYS_ZXS
+#ifdef RR_CD_HARNESS
+    pad_mouse_checks();
+#endif
+#if !defined(PADKEYS_ZXS) && !defined(RR_CD_HARNESS)      /* those keep no disk: their save is cart_save.c's, with its own notice */
     /* a save another program holds (rrhk_save_held.inc): told once for each refusal, the kit knows; a match's guest is told nothing */
     rrhk_ui()->status[0] = 0;
     in_session = is_guest = true;

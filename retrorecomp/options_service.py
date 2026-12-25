@@ -49,6 +49,11 @@ FIRMWARE_ROWS = {
                  'resolve': True, 'folder': True},
     'megacd_bios': {'pady': (0, 8), 'title': 'label', 'filetypes': [('BIOS', '*.bin *.rom'), ('All files', '*.*')],
                     'resolve': True, 'folder': True},
+    # The two ROMs of the Amiga CD32, and of the CDTV: the folder that holds them, or one file with both. The line under the field says what it holds.
+    'cd32_roms': {'pady': (0, 8), 'title': 'label', 'filetypes': [('ROM', '*.rom *.bin'), ('All files', '*.*')],
+                  'resolve': True, 'folder': True},
+    'cdtv_roms': {'pady': (0, 8), 'title': 'label', 'filetypes': [('ROM', '*.rom *.bin'), ('All files', '*.*')],
+                  'resolve': True, 'folder': True},
     # The Atari ST TOS: a file or a folder like the Kickstart, but without a Check button (the conversion reads it by content).
     'atarist_tos': {'pady': (0, 8), 'title': 'label', 'filetypes': [('TOS', '*.img *.rom'), ('All files', '*.*')],
                     'resolve': True, 'folder': True},

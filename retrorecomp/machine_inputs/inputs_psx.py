@@ -23,7 +23,6 @@ INPUTS = {
         'retrorecomp.psx_conversion',
         # the damaged copies of a quick state on console16_state.c's envelope (RR16ST1); the PC Engine, the Mega-CD and the CD-i join
         # when their stamps may move (they carry copies of the same list)
-        'retrorecomp.console16_states',
         'retrorecomp.psx_native',
         'retrorecomp.psx_knowledge',
         'retrorecomp.psx_pack',

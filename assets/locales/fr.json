@@ -834,11 +834,32 @@
     "S, pad A": "S, pad A",
     "Save disk in the drive": "Disquette de sauvegarde dans le lecteur"
   },
+  "runtime:cd32": {
+    "2 players: game menu | pad 2: mouse port": "2 joueurs : menu du jeu | manette 2 : port souris",
+    "Acts as": "Sert de",
+    "Auto (last used)": "Auto (dernier utilisé)",
+    "Forward": "Avance",
+    "Mouse port": "Port souris",
+    "Mouse port: mouse": "Port souris : souris",
+    "Mouse port: pad 2": "Port souris : manette 2",
+    "Pad 2": "Manette 2",
+    "Reverse": "Retour",
+    "Yellow": "Jaune"
+  },
   "runtime:cdi": {
     "Hotel Mario: 1 jumps, 2 shuts a door": "Hotel Mario : 1 saute, 2 ferme une porte",
     "Mouse captured (middle click releases it)": "Souris capturée (clic du milieu pour la libérer)",
     "Mouse released (click to take it back)": "Souris libérée (clic pour la reprendre)",
     "Up: lift. Shut every door to clear a floor": "Haut : ascenseur. Ferme toutes les portes"
+  },
+  "runtime:cdtv": {
+    "2 players: game menu | pad 2: mouse port": "2 joueurs : menu du jeu | manette 2 : port souris",
+    "Acts as": "Sert de",
+    "Auto (last used)": "Auto (dernier utilisé)",
+    "Mouse port": "Port souris",
+    "Mouse port: mouse": "Port souris : souris",
+    "Mouse port: pad 2": "Port souris : manette 2",
+    "Pad 2": "Manette 2"
   },
   "runtime:coleco": {
     "On-screen keypad": "Pavé à l'écran"

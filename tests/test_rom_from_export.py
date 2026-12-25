@@ -17,11 +17,12 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from retrorecomp import (amiga, amiga_conversion, atarist, batch, cdi, disc_pack, disc_unpack, megacd, msx_disk, pcecd_build, pcecd_conversion,
+from retrorecomp import (amiga, amiga_cd32, amiga_cd32_disc, amiga_conversion, atarist, batch, cdi, disc_pack, disc_unpack, megacd, msx_disk, pcecd_build, pcecd_conversion,
                          pcecd_disc, psx, psx_disc, psx_pack, reconvert_run, recovered, rom_from_export as reader,
                          scummvm_export, x68000, x68000_media)
 from test_amiga_lha import level0
 from test_amiga_whdload import hunk_file, slave_code
+import test_amiga_cd32_disc
 import test_cdi_disc
 import test_megacd
 if os.name == 'nt':
@@ -474,6 +475,29 @@ class DiscAndDiskTests(unittest.TestCase):
         game = self.game('cdi', exe, identity, {'rom': {'name': 'Authored.chd'}})
         target = reader.write(game, self.scratch)
         self.assertEqual((target.name, cdi.read_input(target).sha256), ('Authored.cue', identity))
+
+    def test_an_amiga_cd32_disc_from_its_pack(self):
+        """A raw dump with its CD audio, and a dump of 2,048-byte sectors: the same digest comes back."""
+        case = test_amiga_cd32_disc.DiscCase()
+        case.folder = self.folder
+        for number, path in enumerate((case.cue('raw', False), case.iso('plain'))):
+            with self.subTest(path.name):
+                identity = amiga_cd32.read_input(path).sha256
+                disc = amiga_cd32_disc.open_disc(path)
+                try:
+                    disc_pack.write_for_game([disc], self.folder / 'disc.pack', lambda line: None)
+                finally:
+                    disc.close()
+                program = self.folder / 'program'
+                program.write_bytes(pe_with_resources({101: authored(4096)}))
+                exe = self.folder / f'cd32-{number}.exe'
+                disc_pack.attach(program, self.folder / 'disc.pack', exe)
+                game = self.game('cd32', exe, identity, {'rom': {'name': 'Authored.chd'}})
+                self.assertTrue(reader.available(game))
+                scratch = self.scratch / str(number)
+                scratch.mkdir()
+                target = reader.write(game, scratch)
+                self.assertEqual((target.name, amiga_cd32.read_input(target).sha256), ('Authored.cue', identity))
 
     def mega_cd_disc(self):
         """A data track, then CD audio with a pregap the dump leaves out and one it keeps."""

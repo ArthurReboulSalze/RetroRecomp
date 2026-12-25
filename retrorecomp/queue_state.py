@@ -562,13 +562,15 @@ IDENT_FLAGS = ('title_checked', 'unknown', 'skipped')
 # 8 (1.15.7): a game on Amiga floppy disks (`.adf`, `.adz`, `.dms`, or a `.zip` or an `.m3u` of them) is the Amiga's, refused until now: only
 #   those are read again.
 # 9 (1.15.7): a playlist of Atari ST disks is the Atari ST's, refused until now: only `.m3u` is read again.
-READING_REVISION = 9
+# 10 (1.15.7): the discs of the Amiga CD32 and of the Commodore CDTV are read: a `.bin` track without its sheet, refused until now, is read
+#   again (a `.cue`, a `.chd` or an `.iso` that gave no game is always read again: ANSWERED_AGAIN).
+READING_REVISION = 10
 # An older revision whose difference touches a few kinds of file only: {number: the suffixes read again}. The other readings stay
 # good, so a large library on a network drive is not read whole for it. A revision that is not here is dropped whole.
-READ_AGAIN_SINCE = {1: ('.bin', '.rom', '.m3u', '.zip', '.hdf', '.adf', '.adz', '.dms'), 2: ('.m3u', '.zip', '.hdf', '.adf', '.adz', '.dms'),
-                    3: ('.m3u', '.zip', '.hdf', '.adf', '.adz', '.dms'), 4: ('.m3u', '.zip', '.hdf', '.adf', '.adz', '.dms'),
-                    5: ('.m3u', '.zip', '.adf', '.adz', '.dms'), 6: ('.m3u', '.zip', '.adf', '.adz', '.dms'),
-                    7: ('.m3u', '.zip', '.adf', '.adz', '.dms'), 8: ('.m3u',)}
+READ_AGAIN_SINCE = {1: ('.bin', '.rom', '.m3u', '.zip', '.hdf', '.adf', '.adz', '.dms'), 2: ('.bin', '.m3u', '.zip', '.hdf', '.adf', '.adz', '.dms'),
+                    3: ('.bin', '.m3u', '.zip', '.hdf', '.adf', '.adz', '.dms'), 4: ('.bin', '.m3u', '.zip', '.hdf', '.adf', '.adz', '.dms'),
+                    5: ('.bin', '.m3u', '.zip', '.adf', '.adz', '.dms'), 6: ('.bin', '.m3u', '.zip', '.adf', '.adz', '.dms'),
+                    7: ('.bin', '.m3u', '.zip', '.adf', '.adz', '.dms'), 8: ('.bin', '.m3u'), 9: ('.bin',)}
 # Written by a converter that saved its version in place of this number: the readings it made are those of revision 1.
 READING_OF_VERSION = {'1.15.6': 1}
 # Why such a file gives no game may change without it: it names other files (a playlist's discs, a sheet's tracks), or a tool that

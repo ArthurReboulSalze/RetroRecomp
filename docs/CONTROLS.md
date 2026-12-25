@@ -116,6 +116,8 @@ F1 in a game lists the keys of that game, as you set them (its last section, **T
 | Sharp X68000 | [function keys](#computer-function-keys-the-computers), [mouse](#the-mouse-of-a-computer) | [X68000.md](X68000.md#5-controls-and-options) |
 | Atari ST | [keyboard games](#keyboard-games-on-a-computer) | [ATARI_ST.md](ATARI_ST.md#4-controls) |
 | Amiga and Amiga 1200 | [second joystick](#the-amigas-second-joystick-175), [mouse](#the-mouse-of-a-computer), [the CD32's pad](#the-cd32s-pad-amiga-1200) | [AMIGA.md](AMIGA.md) |
+| Amiga CD32 | [function keys](#computer-function-keys-the-computers), [mouse](#the-mouse-of-a-computer), [the CD32's pad](#the-cd32s-pad-amiga-1200) | [AMIGA_CD32.md](AMIGA_CD32.md#3-the-conversion) |
+| Commodore CDTV | [function keys](#computer-function-keys-the-computers), [mouse](#the-mouse-of-a-computer) | [AMIGA_CDTV.md](AMIGA_CDTV.md#3-the-conversion) |
 | Philips CD-i | [the pointer](#the-pointer-of-a-cd-i) | [CDI.md](CDI.md#4-the-game) |
 | ZX Spectrum, Amstrad CPC | [keyboard games](#keyboard-games-on-a-computer) |  |
 | Commodore 64 | [here](#commodore-64) | [COMMODORE_64.md](COMMODORE_64.md#4-controls-saves-and-states) |
@@ -622,7 +624,7 @@ Enter or A changes it, and its icon shows what is plugged in the port now.
 On the Atari ST and the Amiga, player 1's gamepad page starts with an **Acts as** row (1.15.7): Joystick, or Mouse for a game that reads the
 mouse only. As the mouse, the left stick and the directions move the pointer, Button A is the left click, Button B the right click and Start
 the Return key. It is kept per game; Captain Blood on the Atari ST starts on Mouse, every other game on Joystick. On the Amiga, choosing Mouse puts **Mouse port** back to Auto when it was on Pad 2, and a CD32 install
-has no such row.
+has no such row. A CD32 disc has it: as the mouse, the pad keeps Play and its four other buttons.
 
 On the computers (Sharp X68000 and Commodore Amiga), a click in the window captures the mouse and a mouse game
 captures it at launch. **Ctrl+Alt+M** or, since 1.7.0, a **press of the middle button** (the wheel) releases it: neither

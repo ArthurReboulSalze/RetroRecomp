@@ -82,9 +82,21 @@ def _saturn(path, tr) -> str:
         return _one(tr, '')
 
 
+def _amiga_cd(system: str):
+    def held_there(path, tr) -> str:
+        from .amiga_cd32_rom import NAMES, RomsMissing, chosen
+        machine, names = NAMES[system]
+        try:
+            chosen(path, system)
+        except RomsMissing as error:                # one of the two: the line names it; the conversion says the other
+            return _one(tr, ', '.join(name.removeprefix('the ') for role, name in names.items() if role not in error.missing))
+        return _one(tr, machine + ': ' + ', '.join(name.removeprefix('the ') for name in names.values()))
+    return held_there
+
+
 ZONED = {'megacd_bios': _megacd, 'psx_bios': _psx}       # said even when nothing is set
 SINGLE = {'gba_bios': _gba, 'atarist_tos': _tos, 'pcecd_system_card': _pcecd, 'cdi_player_rom': _cdi, 'cdi_cartridge_rom': _cdi_cartridge,
-          'saturn_bios': _saturn}
+          'saturn_bios': _saturn, 'cd32_roms': _amiga_cd('cd32'), 'cdtv_roms': _amiga_cd('cdtv')}
 
 
 def _by_content(option: str, path: Path, tr) -> str:

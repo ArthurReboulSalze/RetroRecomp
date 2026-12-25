@@ -60,7 +60,8 @@ SUFFIXES = {'sms': '.sms', 'gg': '.gg', 'gb': '.gb', 'gbc': '.gbc', 'nes': '.nes
             'cpc': '.dsk', 's32x': '.32x'}
 # Machines whose original is one or several files, each with its own reader below.
 ROMSETS = tuple(romset_from_export.UNDO)
-FILE_SETS = ('psx', 'atarist', 'amiga', 'a1200', 'pcecd', 'cdi', 'megacd', 'x68', 'c64', 'scummvm', 'ng', 'zxs', *ROMSETS)
+FILE_SETS = ('psx', 'atarist', 'amiga', 'a1200', 'pcecd', 'cdi', 'megacd', 'cd32', 'cdtv', 'x68', 'c64', 'scummvm', 'ng', 'zxs', *ROMSETS)
+PACKED_DISCS = ('cdi', 'megacd', 'cd32', 'cdtv')     # one disc in the converter's common pack (disc_pack), after the program
 MAX_EXECUTABLE = 1 << 30
 MAX_DISC_EXECUTABLE = 4 << 30        # up to a multi-disc PlayStation game
 PACKED_MARK = b'UPX!'                # what UPX writes in every program it packs, first in its header (its first 512 bytes in our Windows exports)
@@ -685,6 +686,12 @@ def _megacd_files(game, report: dict, directory: Path) -> Path | None:
     return primary if primary is not None and megacd.read_input(primary).sha256 == game.identity else None
 
 
+def _amiga_cd_files(game, report: dict, directory: Path) -> Path | None:
+    from . import amiga_cd32
+    primary = _pack_disc(game, report, directory)
+    return primary if primary is not None and amiga_cd32.read_input(primary, game.system).sha256 == game.identity else None
+
+
 # ---- Adventure (ScummVM): the files appended to the runtime ------------------------------------------------------------
 
 def _scummvm_files(game, report: dict, directory: Path) -> Path | None:
@@ -1072,7 +1079,7 @@ def _start_file(report: dict, target: Path) -> None:
 
 
 READERS = {'psx': _psx_files, 'atarist': _st_files, 'amiga': _amiga_files, 'a1200': _amiga_files, 'pcecd': _pcecd_files,
-           'cdi': _cdi_files, 'megacd': _megacd_files, 'x68': _x68_files, 'c64': _c64_files, 'scummvm': _scummvm_files, 'ng': _neogeo_files,
+           'cdi': _cdi_files, 'megacd': _megacd_files, 'cd32': _amiga_cd_files, 'cdtv': _amiga_cd_files, 'x68': _x68_files, 'c64': _c64_files, 'scummvm': _scummvm_files, 'ng': _neogeo_files,
            'zxs': _zxs_files, **dict.fromkeys(ROMSETS, _romset_files)}
 
 
@@ -1098,7 +1105,7 @@ def _quick(game, report: dict) -> bool:
         if not isinstance(report.get('recovery'), dict):
             raise CannotGiveBack('rom_export_old')
         need = size
-    elif game.system in ('cdi', 'megacd'):
+    elif game.system in PACKED_DISCS:
         pack = disc_pack.find(executable)
         if pack is None or len(pack.discs) != 1:
             return False
@@ -1115,7 +1122,7 @@ def _quick(game, report: dict) -> bool:
             return False
         need = size
     # A disc is copied whole; a cartridge or a few floppies ask for little, and are not refused on a nearly full disk.
-    _room(Path(tempfile.gettempdir()), need, SPARE if game.system in ('psx', 'pcecd', 'cdi', 'megacd') else 32 << 20)
+    _room(Path(tempfile.gettempdir()), need, SPARE if game.system in ('psx', 'pcecd', *PACKED_DISCS) else 32 << 20)
     return True
 
 

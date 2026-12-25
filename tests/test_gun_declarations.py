@@ -24,6 +24,9 @@ NO_GUN = {
     # The Sega Saturn: no gun yet, its engine reads no Virtua Gun; retrorecomp/saturn_guns.py keeps the list of the gun
     # games for the day it does (then back in GUNS, with the adapter's gun page).
     'saturn',
+    # The Amiga CD32 and the Commodore CDTV (experimental): no game with a gun was tried, so none is offered.
+    'cd32',
+    'cdtv',
     # The Commodore 64 (in development): no gun is offered yet. Some of its games take a light pen or a gun (the joystick port reads it),
     # and none of them is read yet; they play with the joystick or the keyboard, or not at all.
     'c64',

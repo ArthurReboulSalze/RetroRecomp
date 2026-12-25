@@ -834,11 +834,32 @@
     "S, pad A": "S, pad A",
     "Save disk in the drive": "Disco de guardado en la unidad"
   },
+  "runtime:cd32": {
+    "2 players: game menu | pad 2: mouse port": "2 jugadores: menú del juego | mando 2: puerto ratón",
+    "Acts as": "Actúa como",
+    "Auto (last used)": "Auto (último usado)",
+    "Forward": "Avance",
+    "Mouse port": "Puerto del ratón",
+    "Mouse port: mouse": "Puerto del ratón: ratón",
+    "Mouse port: pad 2": "Puerto del ratón: mando 2",
+    "Pad 2": "Mando 2",
+    "Reverse": "Retroceso",
+    "Yellow": "Amarillo"
+  },
   "runtime:cdi": {
     "Hotel Mario: 1 jumps, 2 shuts a door": "Hotel Mario: 1 salta, 2 cierra una puerta",
     "Mouse captured (middle click releases it)": "Ratón capturado (clic central para soltarlo)",
     "Mouse released (click to take it back)": "Ratón liberado (clic para recuperarlo)",
     "Up: lift. Shut every door to clear a floor": "Arriba: ascensor. Cierra todas las puertas"
+  },
+  "runtime:cdtv": {
+    "2 players: game menu | pad 2: mouse port": "2 jugadores: menú del juego | mando 2: puerto ratón",
+    "Acts as": "Actúa como",
+    "Auto (last used)": "Auto (último usado)",
+    "Mouse port": "Puerto del ratón",
+    "Mouse port: mouse": "Puerto del ratón: ratón",
+    "Mouse port: pad 2": "Puerto del ratón: mando 2",
+    "Pad 2": "Mando 2"
   },
   "runtime:coleco": {
     "On-screen keypad": "Teclado en pantalla"
@@ -1059,6 +1080,7 @@
     "card_show": "Mostrar la carátula",
     "card_source": "Fuente",
     "card_use_match": "Usar esta ficha",
+    "cd32_roms": "ROM de Amiga CD32: Kickstart y ROM extendida (carpeta, o un archivo con ambas)",
     "cdi_bridge": "Video CD o Photo CD · no convertido",
     "cdi_cartridge_rom": "ROM del cartucho Digital Video (opcional)",
     "cdi_dvc_why": "Este juego contiene vídeo MPEG: necesita el cartucho Digital Video, que no se emula. Sus películas, o todo el juego, no funcionarán.",
@@ -1070,6 +1092,7 @@
     "cdi_set_left_out": "Philips CD-i: {title}: el disco {number} de {count} no entra en el juego ({name}): {why}",
     "cdi_set_queued": "Philips CD-i: {title}: {count} discos, un solo juego, que los contiene todos. En el juego, «Cambiar disco» (N) pone el siguiente; un reinicio lo arranca.",
     "cdi_set_why": "Este juego contiene {log} discos: cambia de disco durante el juego con «Cambiar disco» (N); un reinicio arranca el disco puesto.",
+    "cdtv_roms": "ROM de Commodore CDTV: Kickstart y ROM extendida (carpeta, o un archivo con ambas)",
     "check_updates": "Buscar actualizaciones",
     "checking_updates": "Buscando versiones en GitHub…",
     "choose_cover": "Elegir carátula…",
@@ -2192,8 +2215,12 @@
     "options_boxart": "Carátulas",
     "options_c64": "Commodore 64",
     "options_c64_note": "Commodore 64: discos de la 1541 (D64, G64) y programas (.prg, .t64), con tus cuatro ROM (KERNAL, BASIC, caracteres, unidad 1541), reconocidas por su contenido y nunca incluidas. El 6510 funciona con código generado, que solo cuenta como nativo donde un recorrido lo aprendió; el procesador de la unidad se interpreta. Sin cintas ni cartuchos.",
+    "options_cd32": "Amiga CD32",
+    "options_cd32_note": "Amiga CD32 (experimental): discos en CHD, CUE/BIN o ISO; un ISO no tiene la música del CD. Se necesitan tu propio Kickstart 3.1 (40.60) y tu ROM extendida (40.60), comprobados por su hash, que nunca se incluyen. El disco va dentro del juego.",
     "options_cdi": "Philips CD-i",
     "options_cdi_note": "Philips CD-i: discos en CHD o CUE/BIN, en sectores sin procesar. Se necesita tu propia ROM del reproductor (CD-i 220 F2 o 200), comprobada por su hash, que nunca se incluye. El disco va dentro del juego. Los juegos con películas necesitan además tu ROM del cartucho Digital Video (en desarrollo).",
+    "options_cdtv": "Commodore CDTV",
+    "options_cdtv_note": "Commodore CDTV (experimental): discos en CHD, CUE/BIN o ISO; un ISO no tiene la música del CD. Se necesitan tu propio Kickstart 1.3 y tu ROM extendida (1.0), comprobados por su hash, que nunca se incluyen. El disco va dentro del juego.",
     "options_coleco": "ColecoVision",
     "options_coleco_note": "Perfil ColecoVision: cartuchos de 4 a 32 KiB leídos de un .col, o de un .bin, .rom o ZIP elegido como ColecoVision o guardado en una carpeta llamada colecovision, con tu propia BIOS (8 KiB, obligatoria, nunca se incluye) elegida en la fila de abajo; un juego convertido contiene esa BIOS, así que es solo para ti. Dos mandos estándar con sus teclados numéricos (en un gamepad, Y abre el teclado en pantalla). No incluidos: el Super Action Controller, los módulos de bola y de conducción, el Super Game Module, MegaCart y otras placas, el ADAM. El cartucho y la BIOS se traducen de antemano y el código ejecutado desde la RAM se aprende; lo que queda se interpreta y se cuenta. F5 reduce el parpadeo de los sprites (desactivado por defecto); F8 guarda y F9 carga un estado rápido.",
     "options_conversion": "Conversión",
@@ -2491,7 +2518,9 @@
     "scan_note_amiga": "Recomendado: Estándar: ruta principal más una exploración con joystick, 3000 fotogramas cada una. Rápido solo usa la ruta principal; los demás niveles aún no están ajustados para el Amiga.",
     "scan_note_atarist": "Recomendado: Estándar: ruta principal más una exploración con joystick y teclado. Rápido solo usa la ruta principal; Extendido añade una ruta pseudoaleatoria de 18 000 fotogramas, Exhaustivo dos (más lento).",
     "scan_note_c64": "Recomendado: Estándar. Los niveles más largos solo comprueban más, con recorridos más largos.",
+    "scan_note_cd32": "Recomendado: Estándar: una ruta con el mando y después el disco sin tocar nada, cada una comparada con una ejecución interpretada nueva. Los niveles superiores añaden rutas largas.",
     "scan_note_cdi": "Recomendado: Estándar: el disco arrancado sin tocar nada y después una ruta con el puntero, cada una comparada con una ejecución interpretada nueva. Los niveles superiores añaden rutas largas.",
+    "scan_note_cdtv": "Recomendado: Estándar: una ruta con el joystick y el ratón, otra solo con el joystick y después el disco sin tocar nada, cada una comparada con una ejecución interpretada nueva. Los niveles superiores añaden rutas largas.",
     "scan_note_coleco": "Recomendado: Estándar: la demo más un recorrido de juego, cada uno comparado con una ejecución interpretada nueva. El código que los recorridos no alcanzan sigue interpretado y contado.",
     "scan_note_cpc": "Recomendado: Estándar. Los niveles de análisis aún no están ajustados para el Amstrad CPC; el código que las rutas no alcanzan sigue interpretado y contado.",
     "scan_note_cps1": "Recomendado: Estándar: el modo demo más una ruta de juego con crédito (Final Fight: alrededor de un minuto y medio). Rápido conserva solo la ruta de juego; Extendido añade una ruta pseudoaleatoria de 18.000 fotogramas, Exhaustivo dos.",

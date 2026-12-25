@@ -23,7 +23,7 @@ MENU_LABELS = {
     'gb': 'Game Boy', 'gbc': 'Game Boy Color', 'gba': 'Game Boy Advance', 'gg': 'Game Gear',
     'cps1': 'CPS-1', 'cps2': 'CPS-2', 'konami': '68000 boards', 'gx400': 'GX400', 'mitchell': 'Kabuki board', 'ng': 'Neo Geo', 'sys16': 'System 16',
     'sys18': 'System 18', 'sys24': 'System 24', 'sys32': 'System 32', 'xboard': 'X Board', 'yboard': 'Y Board',
-    'amiga': 'Amiga 500', 'a1200': 'Amiga 1200', 'c64': 'C64', 'cpc': 'CPC', 'atarist': 'ST', 'msx': 'MSX', 'msx2': 'MSX2',
+    'amiga': 'Amiga 500', 'a1200': 'Amiga 1200', 'cd32': 'Amiga CD32', 'cdtv': 'CDTV', 'c64': 'C64', 'cpc': 'CPC', 'atarist': 'ST', 'msx': 'MSX', 'msx2': 'MSX2',
     'msx2plus': 'MSX2+', 'x68': 'X68000', 'zxs': 'ZX Spectrum',
     'scummvm': 'ScummVM',
 }
@@ -45,7 +45,7 @@ MAKER = {
     'gb': 'Nintendo', 'gbc': 'Nintendo', 'gba': 'Nintendo', 'gg': 'Sega',
     'cps1': 'Capcom', 'cps2': 'Capcom', 'konami': 'Konami', 'gx400': 'Konami', 'mitchell': 'Mitchell', 'ng': 'SNK', 'sys16': 'Sega', 'sys18': 'Sega',
     'sys24': 'Sega', 'sys32': 'Sega', 'xboard': 'Sega', 'yboard': 'Sega',
-    'amiga': 'Commodore', 'a1200': 'Commodore', 'c64': 'Commodore', 'cpc': 'Amstrad', 'atarist': 'Atari', 'msx': 'MSX',
+    'amiga': 'Commodore', 'a1200': 'Commodore', 'cd32': 'Commodore', 'cdtv': 'Commodore', 'c64': 'Commodore', 'cpc': 'Amstrad', 'atarist': 'Atari', 'msx': 'MSX',
     'msx2': 'MSX', 'msx2plus': 'MSX', 'x68': 'Sharp', 'zxs': 'Sinclair',
     'scummvm': '',
 }
@@ -54,7 +54,7 @@ MAKER = {
 FAMILIES = ('home', 'handheld', 'arcade', 'computer', 'adventure')
 FAMILY = {
     'nes': 'home', 'snes': 'home', 'n64': 'home', 'sms': 'home', 'md': 'home', 'megacd': 'home', 's32x': 'home', 'saturn': 'home',
-    'sg1000': 'home', 'pce': 'home', 'pcecd': 'home', 'psx': 'home', 'coleco': 'home', 'cdi': 'home',
+    'sg1000': 'home', 'pce': 'home', 'pcecd': 'home', 'psx': 'home', 'coleco': 'home', 'cdi': 'home', 'cd32': 'home', 'cdtv': 'home',
     'gb': 'handheld', 'gbc': 'handheld', 'gba': 'handheld', 'gg': 'handheld',
     'ng': 'arcade', 'cps1': 'arcade', 'cps2': 'arcade', 'konami': 'arcade', 'gx400': 'arcade', 'mitchell': 'arcade', 'sys16': 'arcade', 'sys18': 'arcade',
     'sys24': 'arcade', 'sys32': 'arcade', 'xboard': 'arcade', 'yboard': 'arcade',

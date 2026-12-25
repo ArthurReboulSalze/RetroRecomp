@@ -19,6 +19,10 @@ CONDITIONAL = {
     'session_save': 'the rewind of a game with a battery: after the check that the machine has it',
     'session_save_commit': 'a match that copies a save: after session_save_put was found',
 }
+# « Resume last session » on a machine without `session_save`: a newer save, written by a run that does not resume, is noticed by that hook alone, and the
+# session's own save would go over it. Only where no game has a save.
+NO_SAVE = {'rrhk_coleco.inc': 'no cartridge of the ColecoVision keeps a save', 'rrhk_sg1000.inc': 'no cartridge of the SG-1000 keeps a save',
+           'rrhk_zxs.inc': 'a tape or a snapshot, never written: a ZX Spectrum game keeps nothing'}
 # An adapter built on another file's table: what it does not set is that file's.
 BASE = {'rrhk_pcecd.c': 'rrhk_pce.c'}
 
@@ -103,6 +107,11 @@ class Adapters(unittest.TestCase):
     def test_every_machine_gives_what_the_shell_always_calls(self):
         missing = {name: lost for name, text in self.machines.items() if (lost := sorted(hook for hook in REQUIRED if not sets(text, hook)))}
         self.assertEqual(missing, {})
+
+    def test_a_machine_that_resumes_gives_the_save_it_must_not_roll_back(self):
+        resuming = {name: text for name, text in self.machines.items() if re.search(r'\bresume\s*=\s*(?!false)\w', text)}
+        self.assertGreater(len(resuming), 15)
+        self.assertEqual({name for name, text in resuming.items() if not sets(text, 'session_save')}, set(NO_SAVE))
 
     def test_the_check_sees_a_missing_hook(self):
         broken = {'x.c': 'void f(void) {\n    m->help_rows(h);\n}\n', 'y.c': 'if (m->help_rows) m->help_rows(h);\n'}

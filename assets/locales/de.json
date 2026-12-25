@@ -834,11 +834,32 @@
     "S, pad A": "S, Pad A",
     "Save disk in the drive": "Speicherdiskette im Laufwerk"
   },
+  "runtime:cd32": {
+    "2 players: game menu | pad 2: mouse port": "2 Spieler: Spielmenü | Pad 2: Mausport",
+    "Acts as": "Dient als",
+    "Auto (last used)": "Auto (zuletzt benutzt)",
+    "Forward": "Vorwärts",
+    "Mouse port": "Mausport",
+    "Mouse port: mouse": "Mausport: Maus",
+    "Mouse port: pad 2": "Mausport: Pad 2",
+    "Pad 2": "Pad 2",
+    "Reverse": "Rückwärts",
+    "Yellow": "Gelb"
+  },
   "runtime:cdi": {
     "Hotel Mario: 1 jumps, 2 shuts a door": "Hotel Mario: 1 springt, 2 schließt eine Tür",
     "Mouse captured (middle click releases it)": "Maus gefangen (mittlere Taste gibt sie frei)",
     "Mouse released (click to take it back)": "Maus frei (Klick fängt sie wieder)",
     "Up: lift. Shut every door to clear a floor": "Hoch: Aufzug. Alle Türen schließen"
+  },
+  "runtime:cdtv": {
+    "2 players: game menu | pad 2: mouse port": "2 Spieler: Spielmenü | Pad 2: Mausport",
+    "Acts as": "Dient als",
+    "Auto (last used)": "Auto (zuletzt benutzt)",
+    "Mouse port": "Mausport",
+    "Mouse port: mouse": "Mausport: Maus",
+    "Mouse port: pad 2": "Mausport: Pad 2",
+    "Pad 2": "Pad 2"
   },
   "runtime:coleco": {
     "On-screen keypad": "Tastenfeld im Bild"
@@ -1059,6 +1080,7 @@
     "card_show": "Cover anzeigen",
     "card_source": "Quelle",
     "card_use_match": "Diese Karte verwenden",
+    "cd32_roms": "Amiga CD32-ROMs: Kickstart und erweiterte ROM (Ordner oder eine Datei mit beiden)",
     "cdi_bridge": "Video-CD oder Photo CD · nicht konvertiert",
     "cdi_cartridge_rom": "Digital-Video-Cartridge-ROM (optional)",
     "cdi_dvc_why": "Dieses Spiel enthält MPEG-Video: Es braucht das Digital-Video-Modul, das nicht emuliert wird. Seine Filme oder das ganze Spiel laufen nicht.",
@@ -1070,6 +1092,7 @@
     "cdi_set_left_out": "Philips CD-i: {title}: CD {number} von {count} kommt nicht ins Spiel ({name}): {why}",
     "cdi_set_queued": "Philips CD-i: {title}: {count} CDs, ein Spiel, das alle enthält. Im Spiel legt „Disc wechseln“ (N) die nächste ein; ein Reset startet sie dann.",
     "cdi_set_why": "Dieses Spiel enthält {log} CDs: im Spiel mit „Disc wechseln“ (N) wechseln; ein Reset startet dann die eingelegte CD.",
+    "cdtv_roms": "Commodore CDTV-ROMs: Kickstart und erweiterte ROM (Ordner oder eine Datei mit beiden)",
     "check_updates": "Nach Updates suchen",
     "checking_updates": "GitHub-Versionen werden geprüft…",
     "choose_cover": "Cover auswählen…",
@@ -2192,8 +2215,12 @@
     "options_boxart": "Cover",
     "options_c64": "Commodore 64",
     "options_c64_note": "Commodore 64: 1541-Disketten (D64, G64) und Programme (.prg, .t64), mit deinen vier ROMs (KERNAL, BASIC, Zeichensatz, Laufwerk 1541), am Inhalt erkannt, nie mitgeliefert. Der 6510 läuft auf erzeugtem Code, der nur dort als nativ zählt, wo ein Ablauf ihn gelernt hat; der Prozessor des Laufwerks wird interpretiert. Keine Kassetten oder Module.",
+    "options_cd32": "Amiga CD32",
+    "options_cd32_note": "Amiga CD32 (experimentell): Discs als CHD, CUE/BIN oder ISO; ein ISO hat keine CD-Musik. Dein eigenes Kickstart 3.1 (40.60) und deine erweiterte ROM (40.60), per Hash geprüft, werden benötigt und nie mitgeliefert. Die Disc liegt im Spiel.",
     "options_cdi": "Philips CD-i",
     "options_cdi_note": "Philips CD-i: Discs als CHD oder CUE/BIN in Rohsektoren. Deine eigene Player-ROM (CD-i 220 F2 oder 200), per Hash geprüft, wird benötigt und nie mitgeliefert. Die Disc liegt im Spiel. Spiele mit Filmen brauchen auch deine ROM der Digital-Video-Cartridge (in Entwicklung).",
+    "options_cdtv": "Commodore CDTV",
+    "options_cdtv_note": "Commodore CDTV (experimentell): Discs als CHD, CUE/BIN oder ISO; ein ISO hat keine CD-Musik. Dein eigenes Kickstart 1.3 und deine erweiterte ROM (1.0), per Hash geprüft, werden benötigt und nie mitgeliefert. Die Disc liegt im Spiel.",
     "options_coleco": "ColecoVision",
     "options_coleco_note": "ColecoVision-Profil: Module von 4 bis 32 KiB aus einer .col-Datei oder aus einer .bin, .rom oder einem ZIP, die als ColecoVision gewählt wurden oder in einem Ordner namens colecovision liegen, mit deinem eigenen BIOS (8 KiB, erforderlich, wird nie mitgeliefert) aus der Zeile darunter; ein umgewandeltes Spiel enthält dieses BIOS und ist daher nur für dich. Zwei Standardcontroller mit ihren Ziffernblöcken (am Gamepad öffnet Y den Ziffernblock auf dem Bildschirm). Nicht abgedeckt: der Super Action Controller, die Roller- und Fahrmodule, das Super Game Module, MegaCart und andere Platinen, der ADAM. Modul und BIOS werden im Voraus übersetzt und der aus dem RAM ausgeführte Code gelernt; der Rest wird interpretiert und gezählt. F5 verringert das Sprite-Flimmern (standardmäßig aus); F8 speichert und F9 lädt einen Schnellspeicherstand.",
     "options_conversion": "Konvertierung",
@@ -2491,7 +2518,9 @@
     "scan_note_amiga": "Empfohlen: Standard: Hauptroute plus eine Joystick-Erkundung, je 3.000 Frames. Schnell spielt nur die Hauptroute; die anderen Stufen sind für den Amiga noch nicht abgestimmt.",
     "scan_note_atarist": "Empfohlen: Standard: Hauptroute plus eine Erkundung mit Joystick und Tastatur. Schnell spielt nur die Hauptroute; Erweitert fügt eine pseudozufällige Route von 18.000 Frames hinzu, Gründlich zwei (langsamer).",
     "scan_note_c64": "Empfohlen: Standard. Längere Stufen prüfen nur mehr, mit längeren Abläufen.",
+    "scan_note_cd32": "Empfohlen: Standard: eine Route mit dem Controller, dann die Disc ohne Eingabe, jede mit einem frischen interpretierten Lauf verglichen. Höhere Stufen fügen lange Routen hinzu.",
     "scan_note_cdi": "Empfohlen: Standard: die Disc ohne Eingabe gestartet, dann eine Zeigerroute, jede mit einem frischen interpretierten Lauf verglichen. Höhere Stufen fügen lange Routen hinzu.",
+    "scan_note_cdtv": "Empfohlen: Standard: eine Route mit Joystick und Maus, eine mit dem Joystick allein, dann die Disc ohne Eingabe, jede mit einem frischen interpretierten Lauf verglichen. Höhere Stufen fügen lange Routen hinzu.",
     "scan_note_coleco": "Empfohlen: Standard: die Demo plus eine Spielroute, jede mit einem frischen interpretierten Lauf verglichen. Code, den die Routen nicht erreichen, bleibt interpretiert und wird gezählt.",
     "scan_note_cpc": "Empfohlen: Standard. Die Scan-Stufen sind für den Amstrad CPC noch nicht abgestimmt; Code, den die Routen nicht erreichen, bleibt interpretiert und wird gezählt.",
     "scan_note_cps1": "Empfohlen: Standard: der Demomodus plus eine Spielroute mit Kredit (Final Fight: etwa anderthalb Minuten). Schnell behält nur die Spielroute; Erweitert fügt eine pseudozufällige Route mit 18.000 Bildern hinzu, Gründlich zwei.",

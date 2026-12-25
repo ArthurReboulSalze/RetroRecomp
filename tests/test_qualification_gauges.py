@@ -163,7 +163,7 @@ class ReadmeTests(unittest.TestCase):
         rows = [line for line in block.splitlines() if line.startswith('| [')]
         marked = {profile.id for profile in RECOMPILED
                   if next(row for row in rows if row.startswith('| [' + profile.name + '](docs/')).split(' | ')[0].endswith('\\*')}
-        self.assertEqual(marked, set(qg.EMULATOR_CORE))
+        self.assertEqual(marked, set(qg.EMULATOR_CORE + qg.EXPERIMENTAL_ON_CORE))
         notes = [line for line in block.splitlines() if line.startswith('\\* ')]
         self.assertEqual(notes, [qg.EMULATOR_CORE_NOTE])
         for word in ('PlayStation', 'Nintendo 64', 'Atari ST', 'Amiga', 'not fully recompiled'):

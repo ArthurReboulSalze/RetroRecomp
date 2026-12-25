@@ -200,6 +200,8 @@ STRINGS = {
     'tip_scummvm_choice': ("0: a folder that matches several editions is refused and the editions are listed. 1 to 9: that edition of the list is used.", "0 : un dossier qui correspond à plusieurs éditions est refusé et les éditions sont listées. 1 à 9 : cette édition de la liste est utilisée."),
     'options_psx': ('Sony PlayStation', 'Sony PlayStation'),
     'tip_psx_static_discovery': ('Off by default. Also turns code found on the disc (compressed overlays included) into native code before the game has run it, so parts the conversion never played need the interpreter much less. The game gets 55 to 80 MB bigger and the conversion a few minutes longer (measured on two games). The game can also run slower: Gran Turismo 2 took 11 to 20 % more time per frame (timed). Same pictures; the report counts these instructions apart.', 'Désactivé par défaut. Transforme aussi en code natif le code trouvé sur le disque (overlays compressés compris) avant que le jeu l’exécute : les passages que la conversion n’a pas joués sollicitent beaucoup moins l’interpréteur. Le jeu grossit de 55 à 80 Mo et la conversion dure quelques minutes de plus (mesuré sur deux jeux). Le jeu peut aussi devenir plus lent : Gran Turismo 2 prend 11 à 20 % de temps en plus par image (mesuré). Mêmes images ; le rapport compte ces instructions à part.'),
+    'options_cd32': ('Amiga CD32', 'Amiga CD32'),
+    'options_cdtv': ('Commodore CDTV', 'Commodore CDTV'),
     'options_cdi': ('Philips CD-i', 'Philips CD-i'),
     'options_saturn': ('Sega Saturn', 'Sega Saturn'),
     'options_megacd': ('Mega-CD', 'Mega-CD'),

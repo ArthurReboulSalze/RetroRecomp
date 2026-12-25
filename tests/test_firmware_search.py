@@ -338,6 +338,45 @@ class ReviewTests(unittest.TestCase):
         lines, _ = fs.review(self.result(qsound_rom=[('q.zip', 0, 'a')]), {})
         self.assertEqual(len(lines[0].machines), 2)
 
+    def test_the_two_roms_of_a_cd_console_are_ticked_together_only(self):
+        """The CDTV's Kickstart 1.3 is every Amiga 500's: alone, it is no CDTV (both consoles, authored images)."""
+        from retrorecomp import amiga_cd32_rom, bios_tree, firmware_back
+        for system, option in (('cdtv', 'cdtv_roms'), ('cd32', 'cd32_roms')):
+            size, _known = amiga_cd32_rom.IMAGES[system]
+            first, second = b'K' * size, b'E' * size
+            images = {system: (size, {sha1(first): 'kickstart', sha1(second): 'extended'})}
+            with self.subTest(system), tempfile.TemporaryDirectory() as temp, patch.dict(amiga_cd32_rom.IMAGES, images), \
+                    patch('retrorecomp.amiga_kickstart.normalise', lambda data, key=None: (data, '')):
+                def line(folder, value=''):
+                    result = fs.search(folder)
+                    lines, missing = fs.review(result, {option: value})
+                    rows = bios_tree.rows(result, lines, {option: value}, 'en', {})
+                    state = next(row['state'] for row in rows if row.get('option') == option)
+                    return next(found for found in lines if found.option == option), state
+                one, both = Path(temp) / 'one', Path(temp) / 'two' / 'both'
+                for folder, held in ((one, (first,)), (both, (first, second))):
+                    folder.mkdir(parents=True)
+                    for number, data in enumerate(held):
+                        (folder / f'{number}.rom').write_bytes(data)
+                alone, state = line(one)
+                self.assertFalse(alone.ticked)
+                self.assertEqual(state, 'found')
+                self.assertEqual(line(one, str(one))[1], 'missing')           # the field names one ROM of two: not « already set »
+                self.assertFalse(fs.present(option, str(one)) or fs.holds(option, str(one)) or fs.holds(option, str(one / '0.rom')))
+                pair, state = line(both)
+                self.assertEqual((pair.ticked, pair.candidates[0].path, state), (True, both, 'found'))
+                self.assertTrue(line(both, str(one))[0].ticked)               # the pair comes later: it takes the place of the part
+                self.assertFalse(line(both, str(both))[0].ticked)
+                self.assertEqual(line(both, str(both))[1], 'set')
+                self.assertTrue(fs.present(option, str(both)) and fs.holds(option, str(both / '0.rom')))      # a file and what lies beside it
+                self.assertEqual(bios_tree.lookup([option], one), {})         # nor does the BIOS folder fill the field with a part
+                self.assertEqual(bios_tree.lookup([option], both), {option: str(both)})
+                # a field that names one file of the pair: its copy brings the other
+                done = bios_tree.fetch([], {option: str(both / '0.rom')}, Path(temp) / 'tree')
+                self.assertEqual(done.failed, [])
+                self.assertTrue(fs.holds(option, done.values[option]))
+                self.assertIn(option, firmware_back.SEVERAL)
+
     def test_only_the_ticked_options_are_applied_with_the_chosen_candidate(self):
         result = self.result(gba_bios=[('g1', 0, 'a')], psx_bios=[('p1', 0, 'b'), ('p2', 0, 'c')], ng_bios=[('n', 0, 'd')])
         lines, _ = fs.review(result, {})

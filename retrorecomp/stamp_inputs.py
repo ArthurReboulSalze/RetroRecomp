@@ -457,6 +457,7 @@ HOST_NATIVE = frozenset((
     'hostkit/shell/rrhk_video.c',
     # (the adapters of the machines on the kit are added from their profiles below)
     'hostkit/adapters/rrhk_x68k.inc', 'hostkit/adapters/rrhk_computer.inc', 'hostkit/adapters/rrhk_amiga.inc',
+    'hostkit/adapters/rrhk_amiga_cd.inc', 'hostkit/adapters/rrhk_amiga_keys.h',
     'hostkit/adapters/rrhk_atarist.inc', 'hostkit/adapters/rrhk_n64.inc', 'hostkit/adapters/rrhk_keypad.inc', 'hostkit/adapters/rrhk_pad_mouse.inc',
     'hostkit/adapters/rrhk_sprite_option.inc', 'hostkit/adapters/rrhk_save_held.inc', 'hostkit/adapters/rrhk_start_hint.inc',
     # The Amstrad CPC's (in development, its adapter to come): the boot key sequence player and its key table.
@@ -516,7 +517,7 @@ SHELL_FAMILY = tuple(profile.id for profile in ALL_PROFILES if not profile.stand
 _FAMILIES = {'family:rr16': RR16_FAMILY, 'family:host_kit': HOST_KIT_FAMILY, 'family:m68000': M68000_FAMILY,
              'family:shell': SHELL_FAMILY}
 # The machines whose game saves through native/cart_save.c.
-CART_SAVES = ('md', 'snes', 'pce', 'pcecd', 'msx', 'msx2', 'msx2plus', 'sms', 'gg', 'megacd', 's32x', 'cdi', 'shares:arcade_player')
+CART_SAVES = ('md', 'snes', 'pce', 'pcecd', 'msx', 'msx2', 'msx2plus', 'sms', 'gg', 'megacd', 's32x', 'cdi', 'cd32', 'cdtv', 'shares:arcade_player')
 # The names of the shared groups the manifest defines (a profile's `stamp_groups` must name some of them).
 SHARED_GROUPS = set()
 
@@ -819,7 +820,6 @@ SHARED_INPUTS = {
         'native/amiga_machine/amiga_player.c',
         'native/amiga_machine/amiga_savefile.h',
         'native/amiga_machine/amiga_session.cpp',
-        'native/amiga_machine/amiga_session.h',
         'native/amiga_machine/moira_map.cpp',
         'native/amiga_whdload/rr_decrunch.c',
         'native/amiga_whdload/rr_decrunch.h',
@@ -828,24 +828,16 @@ SHARED_INPUTS = {
         'native/hostkit/adapters/rrhk_amiga.inc',
         'native/hostkit/words/amiga.inc',
         'retrorecomp.amiga',
-        'retrorecomp.amiga_codegen',
-        'retrorecomp.amiga_translate',
         'retrorecomp.amiga_conversion',
         'retrorecomp.a1200_knowledge',
         'retrorecomp.amiga_disk',
         'retrorecomp.amiga_dms',
         'retrorecomp.amiga_floppy',
-        'retrorecomp.amiga_kickstart',
         'retrorecomp.amiga_knowledge',
         'retrorecomp.amiga_hdf',
         'retrorecomp.amiga_lha',
         'retrorecomp.amiga_media',
-        'retrorecomp.amiga_vamiga',
-        'retrorecomp.amiga_vamiga_display',
-        'retrorecomp.amiga_vamiga_ports',
-        'retrorecomp.amiga_vamiga_session',
         'retrorecomp.amiga_whdload',
-        'retrorecomp.m68020_lengths',
     ),
     # The MSX (experimental from 1.7.3): its converter modules (the cartridge reader, the C-BIOS pin, the build and the conversion),
     # the machine (TMS9918A, AY-3-8910, PPI, slots, mappers, SCC: our own C), the glue of the banked Z80 chain, the player, the
@@ -1088,8 +1080,45 @@ SHARED_INPUTS = {
         'native/pce_snapshot.h',
         'retrorecomp.pce_build',
     ),
+    # What the Amiga CD32 shares with the other two: vAmiga as they adapt it, the pad's bits, the reading of a ROM file and the generator of native code.
+    ('amiga', 'a1200', 'cd32', 'cdtv'): (
+        'native/amiga_machine/amiga_session.h',
+        'retrorecomp.amiga_codegen',
+        'retrorecomp.amiga_kickstart',
+        'retrorecomp.amiga_translate',
+        'retrorecomp.amiga_vamiga',
+        'retrorecomp.amiga_vamiga_display',
+        'retrorecomp.amiga_vamiga_ports',
+        'retrorecomp.amiga_vamiga_session',
+        'retrorecomp.m68020_lengths',
+    ),
+    # What Commodore's two CD machines share: their discs, their ROMs, the machine around the board of each.
+    ('cd32', 'cdtv'): (
+        'native/amiga_cd32/CMakeLists.txt',
+        'native/amiga_cd32/cd32_code.cpp',
+        'native/amiga_cd32/cd32_code.h',
+        'native/amiga_cd32/cd32_disc.cpp',
+        'native/amiga_cd32/cd32_disc.h',
+        'native/amiga_cd32/cd32_game.cpp',
+        'native/amiga_cd32/cd32_host.h',
+        'native/amiga_cd32/cd32_machine.cpp',
+        'native/amiga_cd32/cd32_machine.h',
+        'native/amiga_cd32/cd32_reference.cpp',
+        'native/amiga_cd32/cd32_sound.cpp',
+        'native/amiga_cd32/cd32_sound.h',
+        'native/amiga_cd32/cd32_view.h',
+        'native/amiga_cd32/cd_board.h',
+        'native/hostkit/adapters/rrhk_amiga_cd.inc',
+        'native/hostkit/adapters/rrhk_amiga_keys.h',
+        'retrorecomp.amiga_cd32',
+        'retrorecomp.amiga_cd32_build',
+        'retrorecomp.amiga_cd32_conversion',
+        'retrorecomp.amiga_cd32_disc',
+        'retrorecomp.amiga_cd32_rom',
+        'retrorecomp.amiga_cd32_vamiga',
+    ),
     # The CUE and ISO reader of the PlayStation, which the PC Engine CD, the CD images of adventure games and the CD-i use too.
-    ('psx', 'pcecd', 'scummvm', 'cdi', 'megacd', 'saturn'): (
+    ('psx', 'pcecd', 'scummvm', 'cdi', 'megacd', 'saturn', 'cd32', 'cdtv'): (
         'retrorecomp.pcecd_build',
         'retrorecomp.cd_chd',
         'retrorecomp.chd_native',
@@ -1099,6 +1128,10 @@ SHARED_INPUTS = {
     # discs (retrorecomp/disc_zip.py). It decides which bytes a disc conversion reads. Game role.
     ('psx', 'pcecd', 'cdi', 'megacd'): (
         'retrorecomp.disc_zip',
+    ),
+    # The damaged copies of a quick state (« RR16ST1 ») a conversion shows its game. Game role.
+    ('psx', 'cd32', 'cdtv'): (
+        'retrorecomp.console16_states',
     ),
     ('psx', 'pcecd'): (
         # the pure-Python CHD reader and its numbering of sectors (moved from pcecd_chd for the PlayStation's CHD discs)
@@ -1412,7 +1445,7 @@ SHARED_INPUTS = {
     ),
     # The 68000's instruction semantics and the decoder's exception table: the 68000 family and the Amiga 1200, whose
     # 68EC020 path generates through m68k_observed. Game role.
-    ('family:m68000', 'a1200'): (
+    ('family:m68000', 'a1200', 'cd32'): (
         'retrorecomp.m68000',
         'native/md_exception_decode.h',
     ),
@@ -1422,7 +1455,7 @@ SHARED_INPUTS = {
     ),
     # The small helpers of every generator of adapted engine text (replace, mask_source, write_changed). They name no machine: the module of
     # one machine is an input of its machines only (1.15.7). Game role.
-    ('family:m68000', 'a1200', 'snes', 'sys32', 'mitchell'): (
+    ('family:m68000', 'a1200', 'snes', 'sys32', 'mitchell', 'cd32'): (
         'retrorecomp.pinned_text',
     ),
     # The pinned checkouts of the 16-bit consoles and their setup (REPOSITORIES, dependencies16): the two consoles, the 32X, and every machine
@@ -1457,10 +1490,10 @@ SHARED_INPUTS = {
     ('cpc', 'zxs', 'msx', 'msx2', 'msx2plus', 'sg1000', 'coleco'): (
         'retrorecomp.state_envelope',
     ),
-    # The walk of observed RAM code (the Amiga 500 and 1200, the Atari ST), game role; player 1's gamepad as the joystick or the mouse
-    # (« Acts as »), included by their two adapters, host role (in HOST_NATIVE above). The second is here and not a stamp group: a group
+    # The walk of observed RAM code (the Amiga 500 and 1200, the Amiga CD32, the CDTV, the Atari ST), game role; player 1's gamepad as the joystick or the mouse
+    # (« Acts as »), included by their adapters, host role (in HOST_NATIVE above). The second is here and not a stamp group: a group
     # is named by the machines' profiles, and a profile is a game input.
-    ('amiga', 'a1200', 'atarist'): (
+    ('amiga', 'a1200', 'atarist', 'cd32', 'cdtv'): (
         'native/hostkit/adapters/rrhk_pad_mouse.inc',
         'retrorecomp.m68k_record_walk',
     ),
