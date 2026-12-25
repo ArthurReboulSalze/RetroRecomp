@@ -28,27 +28,33 @@ static inline unsigned rr_system_code_page(void) {
     wchar_t text[16]; DWORD size=sizeof text;
     return RegGetValueW(HKEY_LOCAL_MACHINE,L"SYSTEM\\CurrentControlSet\\Control\\Nls\\CodePage",L"ACP",RRF_RT_REG_SZ,NULL,text,&size)?0:(unsigned)wcstoul(text,NULL,10);
 }
+static inline int rr_beyond_ascii(const wchar_t *s) { while(s && *s && *s<128)++s; return s && *s; }
 /* The settings file holds this PC's narrow texts (« Écouteurs », a sound output's name), shared with games made before 1.15.7 and with the converter.
  * Windows' wide calls convert them with the process's code page: under UTF-8 they misread what is there, and cut what they write. The narrow calls move
- * bytes as they are; these two take them for a text beyond ASCII only, so that the file stays what it was. A UTF-16 file needs neither. */
+ * bytes as they are; these two take them for a text beyond ASCII only, so that the file stays what it was. A UTF-16 file needs neither.
+ * The limit: a value in the PC's page whose bytes are UTF-8 too (« CafÃ© ») is read as UTF-8 (« Café »), as the files really written in UTF-8 are.
+ * rr_ini_int, for numbers, knows only names in ASCII. */
 static inline int rr_ini_bytes(unsigned page,const wchar_t *s,const wchar_t *k,const wchar_t *p,char *names,size_t cap) {
     return page && page!=CP_UTF8 && GetACP()==CP_UTF8 && WideCharToMultiByte(page,0,s,-1,names,(int)cap,NULL,NULL) &&
         WideCharToMultiByte(page,0,k,-1,names+cap,(int)cap,NULL,NULL) && WideCharToMultiByte(CP_UTF8,0,p,-1,names+2*cap,(int)(4*cap),NULL,NULL);
 }
 static inline int rr_ini_get(const wchar_t *s,const wchar_t *k,const wchar_t *d,wchar_t *out,unsigned cap,const wchar_t *p) {
     const int n=(int)GetPrivateProfileStringW(s,k,d,out,cap,p);
-    char names[6*1024],value[2048];unsigned page;
-    if(!s || !k || !wcschr(out,0xFFFD) || !rr_ini_bytes(page=rr_system_code_page(),s,k,p,names,1024))return n;     /* U+FFFD: bytes that are not UTF-8 */
-    if(!GetPrivateProfileStringA(names,names+1024,"",value,sizeof value,names+2048))return n;
-    const int wide=MultiByteToWideChar(page,0,value,-1,out,(int)cap);
-    return wide?wide-1:(int)GetPrivateProfileStringW(s,k,d,out,cap,p);
+    char names[6*1024],value[2048];wchar_t text[2048];unsigned page;
+    if(!s || !k || !cap || (!wcschr(out,0xFFFD) && !rr_beyond_ascii(s) && !rr_beyond_ascii(k)))return n;     /* U+FFFD: bytes that are not UTF-8 */
+    if(!rr_ini_bytes(page=rr_system_code_page(),s,k,p,names,1024) || !GetPrivateProfileStringA(names,names+1024,"",value,sizeof value,names+2048) ||
+       !MultiByteToWideChar(page,0,value,-1,text,2048))return n;
+    size_t length=wcslen(text);
+    if(length>=cap && (text[length=cap-1]&0xFC00)==0xDC00 && length)--length;                 /* cut as Windows does, and on a whole character */
+    wmemcpy(out,text,length);out[length]=0;
+    return (int)length;
 }
 static inline int rr_ini_set(const wchar_t *s,const wchar_t *k,const wchar_t *v,const wchar_t *p) {
-    char names[6*1024],value[2048];unsigned page;const wchar_t *c=v;
-    while(c && *c && *c<128)++c;
-    if(c && *c && s && k && rr_ini_bytes(page=rr_system_code_page(),s,k,p,names,1024) && WideCharToMultiByte(page,0,v,-1,value,sizeof value,NULL,NULL)) {
+    char names[6*1024],value[2048];unsigned page;
+    if(s && k && (rr_beyond_ascii(v) || rr_beyond_ascii(s) || rr_beyond_ascii(k)) && rr_ini_bytes(page=rr_system_code_page(),s,k,p,names,1024) &&
+       (!v || WideCharToMultiByte(page,0,v,-1,value,sizeof value,NULL,NULL))) {
         FILE *f=_wfopen(p,L"rb");const int first=f?fgetc(f):EOF,second=f?fgetc(f):EOF;if(f)fclose(f);
-        if(first!=0xFF || second!=0xFE)return WritePrivateProfileStringA(names,names+1024,value,names+2048)!=0;
+        if(first!=0xFF || second!=0xFE)return WritePrivateProfileStringA(names,names+1024,v?value:NULL,names+2048)!=0;
     }
     return WritePrivateProfileStringW(s,k,v,p)!=0;
 }
