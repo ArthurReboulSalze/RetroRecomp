@@ -14,3 +14,5 @@ without a window or a message, until the file was moved by hand. The file itself
 
 **Proof:** `tests/test_nes_held_save.py` runs the save code of an exported game on an empty, a short and a long file, on one that cannot be moved, and on
 a sound file of each of fourteen sizes from 128 bytes to 64 KB, none of which is set aside.
+Zoda's Revenge - StarTropics II (a 1 KB save) converted with the change: with a file of 0, 300 or 8,192 bytes it starts, sets the file aside, says so on its picture (drawn
+without a window) and saves; the game of before closed at once. Its save made by the game of before is read as it is.

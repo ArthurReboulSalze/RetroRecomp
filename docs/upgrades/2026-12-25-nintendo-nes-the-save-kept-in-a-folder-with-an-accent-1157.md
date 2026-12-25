@@ -19,3 +19,5 @@ were never concerned, nor was a game in a plain folder, nor Linux.
 
 **Proof:** `tests/test_nes_accent_save.py` runs the save code of an exported game in five folders (plain, accented, Japanese, Cyrillic, an emoji): with the code of before,
 the plain one passes and the four others fail.
+Zoda's Revenge - StarTropics II converted with the change, run without a window or sound in five folders: the same save, byte for byte, in each; the game of before
+wrote it in the plain one only. The command line gives the same files in a plain folder and in « 日本 é ».
