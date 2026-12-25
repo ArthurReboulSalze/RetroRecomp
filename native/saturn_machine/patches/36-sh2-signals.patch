@@ -1,0 +1,858 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 905f477..37c9c89 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -444,6 +444,18 @@ if(BUILD_TESTING)
+     add_subdirectory(external/sh2-recomp-core/tests sh2-tests)
+     add_subdirectory(external/m68k-recomp-core/tests/step m68k-step-tests)
+ endif()
++if(BUILD_TESTING AND SATURNLLR_CPU STREQUAL "function")
++    add_executable(saturn-generate-signal tests/generate_signal.c)
++    target_link_libraries(saturn-generate-signal PRIVATE sh2_catalog_emitter)
++    foreach(place rom ram)
++        add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/signal_${place}.c"
++            COMMAND saturn-generate-signal "${CMAKE_CURRENT_BINARY_DIR}/signal_${place}.c" ${place}
++            DEPENDS saturn-generate-signal VERBATIM)
++    endforeach()
++    add_executable(saturn-signal-test tests/signal.c "${CMAKE_CURRENT_BINARY_DIR}/signal_rom.c" "${CMAKE_CURRENT_BINARY_DIR}/signal_ram.c")
++    target_link_libraries(saturn-signal-test PRIVATE saturnllr::machine)
++    add_test(NAME saturn_signal COMMAND saturn-signal-test)
++endif()
+ if(BUILD_TESTING AND SATURNLLR_CPU STREQUAL "catalog" AND SATURNLLR_VIDEO STREQUAL "software")
+     add_executable(saturn-reset-test tests/reset.c)
+     target_link_libraries(saturn-reset-test PRIVATE saturnllr::machine)
+diff --git a/engine/machine.c b/engine/machine.c
+index 5014bac..19c7afe 100644
+--- a/engine/machine.c
++++ b/engine/machine.c
+@@ -66,6 +66,8 @@ typedef struct {
+     bool dispatch_resume, interpreter_fallback;
+     uint32_t miss_pc;
+     SaturnNativeMissReason miss_reason;
++    uint64_t hold_until;             /* This SH-2 signalled the other one and waits: until that one has come this far (hold_sender) ... */
++    bool held, answered, in_store;   /* ... or has looked at its flag; in the middle of the store, on the fiber's stack */
+ #endif
+ #ifdef SATURNLLR_SH2_INTERPRETER
+     uint32_t fetched_pc;
+@@ -600,6 +602,53 @@ static bool write_internal(SaturnCpu *cpu, uint32_t address, unsigned size, uint
+     return false;
+ }
+ 
++#ifdef SATURNLLR_FUNCTION_CPU
++enum { SLICE_CLOCKS = 256, /* the longest turn of one SH-2 while both run */
++       ANSWER_CLOCKS = 64, /* what the SH-2 that has just looked at its flag gets to read what the signal announced */
++       FRT_WAIT_LEAD = 16  /* how far one that waits for a signal goes ahead of the other: both may wait at once, and time must still pass */ };
++
++static bool signal_unread(const SaturnCpu *cpu)
++{
++    return cpu->frt.status & ~cpu->frt.observed_flags & 0x80;
++}
++
++/* The input capture flag holds one signal (SH7604 Hardware Manual, rev. 4.0, 11.2.5, FTCSR: ICF is set by the capture, and stays so until the
++   program has read it as 1 and written 0). On the console both SH-2s go on together and the second sees each signal within a few clocks; here they
++   take turns of up to SLICE_CLOCKS, and two signals sent in one turn would count as one, or what the first announced would have changed again.
++   So the sender waits at its store: the other one has the turns until it has looked, or has come SLICE_CLOCKS further than the signal. Of the
++   signals the other one leaves unread, one in SLICE_CLOCKS waits like this, and never while that one waits itself: time always passes. */
++static void hold_sender(SaturnCpu *cpu, const SaturnCpu *receiver, bool unread)
++{
++    const uint64_t now = cpu->stats.elapsed_clocks;
++    if (cpu == receiver || !cpu->machine->slave_running || receiver->held || (unread && now < cpu->hold_until))
++        return;
++    cpu->held = true;
++    cpu->answered = false;
++    cpu->hold_until = now + SLICE_CLOCKS;
++}
++
++/* Whose turn it is: the SH-2 that is behind, unless it waits for the other one. */
++static unsigned next_turn(SaturnMachine *machine)
++{
++    const unsigned behind = machine->slave_running && machine->cpu[SATURN_SLAVE].stats.elapsed_clocks <
++                            machine->cpu[SATURN_MASTER].stats.elapsed_clocks ? SATURN_SLAVE : SATURN_MASTER;
++    SaturnCpu *cpu = &machine->cpu[behind];
++    if (!cpu->held)
++        return behind;
++    const SaturnCpu *other = &machine->cpu[behind ^ 1];
++    const uint64_t now = other->stats.elapsed_clocks;
++    if (!cpu->answered && !signal_unread(other)) {
++        cpu->answered = true;
++        if (now + ANSWER_CLOCKS < cpu->hold_until)
++            cpu->hold_until = now + ANSWER_CLOCKS;
++    }
++    if (machine->slave_running && now < cpu->hold_until)
++        return behind ^ 1;
++    cpu->held = false;
++    return behind;
++}
++#endif
++
+ static Sh2BusResult write_data(void *user, uint32_t address, unsigned size, uint32_t value)
+ {
+     SaturnCpu *cpu = user;
+@@ -666,6 +715,9 @@ static Sh2BusResult write_data(void *user, uint32_t address, unsigned size, uint
+ #endif
+                 const uint64_t clocks = receiver->stats.elapsed_clocks > cpu->stats.elapsed_clocks ?
+                                         receiver->stats.elapsed_clocks : cpu->stats.elapsed_clocks;
++#ifdef SATURNLLR_FUNCTION_CPU
++                hold_sender(cpu, receiver, signal_unread(receiver));
++#endif
+                 sh7604_frt_capture_pulse(&receiver->frt, clocks);
+             }
+             return SH2_BUS_OK;
+@@ -1121,6 +1173,8 @@ static void reset_cpu(SaturnCpu *cpu, bool slave, uint64_t clocks)
+     cpu->dispatch_resume = false;
+     cpu->interpreter_fallback = false;
+     cpu->stats.in_fallback = false;
++    cpu->held = cpu->in_store = false;
++    cpu->hold_until = 0;
+ #endif
+     static const Sh2Bus bus = {read_data, write_data, fetch_word};
+     sh2_init(&cpu->context, &bus, cpu);
+@@ -1896,6 +1950,14 @@ static void end_slice_at_new_event(SaturnCpu *cpu, uint32_t physical)
+         cpu->function.fuel = left;
+ }
+ 
++static uint64_t wait_lead(const SaturnCpu *cpu)
++{
++    const SaturnMachine *machine = cpu->machine;
++    const uint64_t now = cpu->stats.elapsed_clocks;
++    const uint64_t other = machine->cpu[cpu == &machine->cpu[SATURN_MASTER] ? SATURN_SLAVE : SATURN_MASTER].stats.elapsed_clocks;
++    return (other > now ? other - now : 0) + FRT_WAIT_LEAD;
++}
++
+ static bool function_memory(void *user, uint32_t address, unsigned size, bool write, uint32_t *value)
+ {
+     SaturnCpu *cpu = user;
+@@ -1930,6 +1992,12 @@ static bool function_memory(void *user, uint32_t address, unsigned size, bool wr
+         const bool ok = read(cpu, address, size, false, false, value) == SH2_BUS_OK;
+         if (ok)
+             check_access(cpu, address, size, false, *value);
++        if (ok && address == SH7604_FRT_BASE + 1 && machine->slave_running && !(*value & 0x80)) {
++            /* No signal yet: whoever waits for one goes no further than the sender has come, or it would see it up to a turn late. */
++            const uint64_t left = wait_lead(cpu);
++            if (left < cpu->function.fuel)
++                cpu->function.fuel = left;
++        }
+         if (ok && machine->function_write_fault) {
+             cpu->miss_reason = SATURN_MISS_CODE_WRITE;
+             cpu->result = SH2_STEP_NATIVE_MISS;
+@@ -1969,7 +2037,14 @@ static bool function_memory(void *user, uint32_t address, unsigned size, bool wr
+                            &machine->cpu[SATURN_MASTER]);
+         saturn_profile_bucket(profile, parent);
+     }
+-    if (machine->function_write_fault) {
++    if (cpu->held) {
++        /* The signal is given, the instruction is not over: a generated body ends its turn at a loop or a call only, and would go on. */
++        check_cancel(machine);
++        cpu->in_store = true;
++        saturn_function_fiber_yield(cpu->fiber);
++        cpu->in_store = false;
++    }
++    if (machine->function_write_fault || cpu->function.exit_after_instruction) {
+         cpu->miss_reason = SATURN_MISS_CODE_WRITE;
+         cpu->result = SH2_STEP_NATIVE_MISS;
+         cpu->function.exit_after_instruction = true;
+@@ -2122,7 +2197,7 @@ static bool function_service(Sh2FunctionContext *function)
+            before the parked function resumes native execution. */
+         if (cpu->result == SH2_STEP_OK && machine->function_write_fault)
+             cpu->result = function_write_fault_miss(cpu, function->pc);
+-    } while (function->sleeping && cpu->result == SH2_STEP_OK && !cpu->dispatch_resume);
++    } while ((function->sleeping || cpu->held) && cpu->result == SH2_STEP_OK && !cpu->dispatch_resume);
+     if (cpu->result != SH2_STEP_OK || cpu->dispatch_resume)
+         return false;
+     check_begin(cpu);
+@@ -2279,6 +2354,13 @@ static bool start_function_cpu(SaturnCpu *cpu)
+     return cpu->fiber != NULL;
+ }
+ 
++/* A signal's interrupt that would be taken now: a sleeping SH-2 has it at once, not at the board's next event. */
++static bool signal_wakes(const SaturnCpu *cpu)
++{
++    return (cpu->frt.enable & cpu->frt.status & 0x80) && !(cpu->system.standby_control & 0x80) &&
++           ((cpu->system.interrupt_priority_b >> 8) & 15) > ((cpu->function.registers.sr >> 4) & 15);
++}
++
+ static Sh2StepResult step_function_machine(SaturnMachine *machine)
+ {
+     SaturnProfiler *profile = machine->profile;
+@@ -2302,21 +2384,26 @@ static Sh2StepResult step_function_machine(SaturnMachine *machine)
+         result = advance_board(machine, now, result);
+     }
+     if (result == SH2_STEP_OK && field == machine->frames) {
+-        index = machine->slave_running && slave->stats.elapsed_clocks < master->stats.elapsed_clocks ?
+-                SATURN_SLAVE : SATURN_MASTER;
++        index = next_turn(machine);
+         cpu = &machine->cpu[index];
+         machine->last_cpu = index;
+         const uint64_t next_event = board_deadline(machine, machine->event_clock);
+         uint64_t fuel = next_event > cpu->stats.elapsed_clocks ? next_event - cpu->stats.elapsed_clocks : 1;
+-        if (machine->slave_running && fuel > 256)
+-            fuel = 256;
++        if (machine->slave_running && fuel > SLICE_CLOCKS)
++            fuel = SLICE_CLOCKS;
++        const SaturnCpu *sender = &machine->cpu[index ^ 1];
++        if (sender->held && sender->stats.elapsed_clocks <= cpu->stats.elapsed_clocks)
++            fuel = sender->hold_until - cpu->stats.elapsed_clocks; /* next_turn: more than nothing. The board's next event waits for the sender. */
+         cpu->function.fuel = fuel;
+         saturn_profile_bucket(profile, index == SATURN_MASTER ? SATURN_PERF_MASTER : SATURN_PERF_SLAVE);
+         if (machine->function_write_fault) {
+-            if (master->fiber)
+-                use_function_fallback(master, master->function.pc, SATURN_MISS_CODE_WRITE, master->function.pc);
+-            if (slave->fiber)
+-                use_function_fallback(slave, slave->function.pc, SATURN_MISS_CODE_WRITE, slave->function.pc);
++            for (unsigned i = 0; i < 2; ++i) {
++                SaturnCpu *parked = &machine->cpu[i];
++                if (parked->in_store)
++                    parked->function.exit_after_instruction = true; /* Its registers are on its stack: it ends the instruction first. */
++                else if (parked->fiber)
++                    use_function_fallback(parked, parked->function.pc, SATURN_MISS_CODE_WRITE, parked->function.pc);
++            }
+             machine->function_write_fault = false;
+         }
+         if (cpu->interpreter_fallback) {
+@@ -2329,8 +2416,10 @@ static Sh2StepResult step_function_machine(SaturnMachine *machine)
+                 !cpu->context.interrupt_stage && bound_function_pc(cpu, state->pc))
+                 clear_function_execution(cpu);
+         }
+-        else if (cpu->function.sleeping && !serviced)
+-            cpu->stats.elapsed_clocks += fuel;
++        else if (cpu->function.sleeping && !serviced && !signal_wakes(cpu)) {
++            const uint64_t left = machine->slave_running && (cpu->frt.enable & 0x80) ? wait_lead(cpu) : fuel;
++            cpu->stats.elapsed_clocks += left < fuel ? left : fuel; /* As in function_memory: no further than the sender it waits for. */
++        }
+         else if ((!cpu->fiber && !start_function_cpu(cpu)) || !saturn_function_fiber_resume(cpu->fiber))
+             result = SH2_STEP_UNSUPPORTED;
+         else
+@@ -2942,6 +3031,10 @@ struct SaturnMachineState {
+ static bool park_function_cpus(SaturnMachine *machine)
+ {
+ #ifdef SATURNLLR_FUNCTION_CPU
++    /* A sender that waits in the middle of its store has registers on its stack only: it goes on to where its turn ends, a few turns away. */
++    for (unsigned turns = 0; machine->cpu[SATURN_MASTER].in_store || machine->cpu[SATURN_SLAVE].in_store; ++turns)
++        if (turns == 4 * SLICE_CLOCKS || saturn_machine_step(machine) != SH2_STEP_OK)
++            return false;
+     for (unsigned i = 0; i < 2; ++i) {
+         SaturnCpu *cpu = &machine->cpu[i];
+         if (cpu->fiber && cpu->function.fault_delay_pending)
+diff --git a/tests/generate_signal.c b/tests/generate_signal.c
+new file mode 100644
+index 0000000..2da6211
+--- /dev/null
++++ b/tests/generate_signal.c
+@@ -0,0 +1,21 @@
++#include "signal_program.h"
++#include "sh2_recomp/function.h"
++
++#include <string.h>
++
++/* The generator's own bodies for the program of signal_program.h: a turn ends where generated code lets it end, nowhere else. */
++int main(int argc, char **argv)
++{
++    static uint8_t bios[SIGNAL_BIOS_SIZE];
++    static const uint32_t entries[] = {SIGNAL_START, SIGNAL_MASTER_ENTRY, SIGNAL_SLAVE_ENTRY, SIGNAL_HANDLER};
++    const Sh2FunctionImage image = {.bytes = bios, .size = sizeof(bios), .entries = entries, .entry_count = sizeof(entries) / sizeof(*entries),
++                                    .alias_mask = 0x20000000};
++    FILE *out = argc == 3 ? fopen(argv[1], "w") : NULL;
++    const bool in_ram = argc == 3 && !strcmp(argv[2], "ram");
++    if (!out || !signal_program(bios, in_ram))
++        return 1;
++    static const uint32_t master[] = {SIGNAL_RAM + SIGNAL_MASTER_ENTRY};
++    const Sh2FunctionImage copy = {.base = SIGNAL_RAM, .bytes = bios, .size = SIGNAL_SIZE, .entries = master, .entry_count = 1, .alias_mask = 0x20000000};
++    const bool ok = in_ram ? sh2_emit_functions(out, stderr, "signal_copy", &copy) : sh2_emit_functions(out, stderr, "signal_code", &image);
++    return fclose(out) || !ok;
++}
+diff --git a/tests/signal.c b/tests/signal.c
+new file mode 100644
+index 0000000..729750c
+--- /dev/null
++++ b/tests/signal.c
+@@ -0,0 +1,348 @@
++#include "saturnllr/machine.h"
++#include "saturnllr/mods.h"
++#include "signal_program.h"
++
++#include <stdio.h>
++#include <string.h>
++
++/* Two native SH-2s and a list of work, as Radiant Silvergun has it: the master empties the list and signals, fills it again to the same
++   length a moment later and signals. The slave sleeps on the signal's flag; it must see the list empty, or the new work looks done.
++   Hand-written bodies first, which give their turn back after every store; then what must never hang: both signal each other without end and
++   neither ever looks, and both wait for a signal that never comes. Then the program of signal_program.h in the generator's own bodies, whose
++   turn ends at a loop or a call only, against the interpreter. */
++#define CHECK(test) do { if (!(test)) { fputs(#test "\n", stderr); return 1; } } while (0)
++
++enum { ROUNDS = 400, FTCSR = 0xfffffe11, SIGNAL_SLAVE = 0x21000000, SIGNAL_MASTER = 0x21800000, SMPC_COMMAND = 0x2010001f, SLAVE_ON = 2 };
++
++static uint8_t bios[SATURN_BIOS_SIZE] = {[2] = 2, [4] = 0x06, [6] = 0x20};
++static unsigned list, done, rounds, lost;
++static bool slave_ready;
++static Sh2Function second_part;
++static Sh2FunctionContext *master;
++
++static bool spend(Sh2FunctionContext *cpu, uint64_t clocks)
++{
++    cpu->pending_cost += clocks;
++    cpu->pending_instructions += clocks;
++    cpu->fuel = clocks >= cpu->fuel ? 0 : cpu->fuel - clocks;
++    return cpu->fuel || cpu->service(cpu);
++}
++
++static bool store(Sh2FunctionContext *cpu, uint32_t address, unsigned size, uint32_t value)
++{
++    return cpu->memory(cpu->user, address, size, true, &value) && spend(cpu, 1);
++}
++
++static Sh2FunctionResult run_master(Sh2FunctionContext *cpu)
++{
++    if (!store(cpu, SMPC_COMMAND, 1, SLAVE_ON))
++        return SH2_FUNCTION_EXIT;
++    while (!slave_ready)
++        if (!spend(cpu, 4))
++            return SH2_FUNCTION_EXIT;
++    if (second_part)
++        return second_part(cpu);
++    while (rounds < ROUNDS) {
++        for (unsigned i = 0; i < 100 + rounds % 97; ++i)      /* every phase of the two processors' turns */
++            if (!spend(cpu, 3))
++                return SH2_FUNCTION_EXIT;
++        list = 0;
++        if (!store(cpu, SIGNAL_SLAVE, 2, 0))
++            return SH2_FUNCTION_EXIT;
++        for (unsigned i = 0; i < 60; ++i)
++            if (!spend(cpu, 3))
++                return SH2_FUNCTION_EXIT;
++        const unsigned before = done;
++        list = 1;
++        if (!store(cpu, SIGNAL_SLAVE, 2, 0))
++            return SH2_FUNCTION_EXIT;
++        for (unsigned i = 0; i < 1000 && done == before; ++i)
++            if (!spend(cpu, 3))
++                return SH2_FUNCTION_EXIT;
++        lost += done == before;
++        ++rounds;
++    }
++    for (;;)
++        if (!spend(cpu, 64))
++            return SH2_FUNCTION_EXIT;
++}
++
++static Sh2FunctionResult run_slave(Sh2FunctionContext *cpu)
++{
++    unsigned read = 0;
++    slave_ready = true;
++    if (second_part)
++        return second_part(cpu);
++    for (;;) {
++        if (!spend(cpu, 6))
++            return SH2_FUNCTION_EXIT;
++        if (list < read) {
++            read = 0;
++        } else if (list > read) {
++            read = list;
++            ++done;
++        } else {
++            uint32_t flags = 0;
++            while (cpu->memory(cpu->user, FTCSR, 1, false, &flags) && !(flags & 0x80)) {
++                if (!spend(cpu, 6))
++                    return SH2_FUNCTION_EXIT;
++                if (cpu->idle_poll(cpu, FTCSR, 1, 0x80, true)) {
++                    cpu->pending_cost += cpu->fuel;
++                    cpu->fuel = 0;
++                }
++            }
++            if (!store(cpu, FTCSR, 1, 0))
++                return SH2_FUNCTION_EXIT;
++        }
++    }
++}
++
++static Sh2FunctionResult signal_for_ever(Sh2FunctionContext *cpu)
++{
++    for (;;)
++        if (!store(cpu, cpu == master ? SIGNAL_SLAVE : SIGNAL_MASTER, 2, 0))
++            return SH2_FUNCTION_EXIT;
++}
++
++static Sh2FunctionResult work_for_ever(Sh2FunctionContext *cpu)      /* a signal each, never looked at, then only work */
++{
++    if (!store(cpu, cpu == master ? SIGNAL_SLAVE : SIGNAL_MASTER, 2, 0))
++        return SH2_FUNCTION_EXIT;
++    for (;;)
++        if (!spend(cpu, 1))
++            return SH2_FUNCTION_EXIT;
++}
++
++static Sh2FunctionResult wait_for_ever(Sh2FunctionContext *cpu)
++{
++    for (uint32_t flags;;) {
++        if (!cpu->memory(cpu->user, FTCSR, 1, false, &flags) || !spend(cpu, 1))
++            return SH2_FUNCTION_EXIT;
++        if (cpu->idle_poll(cpu, FTCSR, 1, 0x80, true)) {
++            cpu->pending_cost += cpu->fuel;
++            cpu->fuel = 0;
++        }
++    }
++}
++
++static Sh2FunctionResult sleep_for_ever(Sh2FunctionContext *cpu)      /* the signal's interrupt is on, but the processor masks it */
++{
++    cpu->registers.sr |= 0xf0;
++    if (!store(cpu, FTCSR - 1, 1, 0x81) || !store(cpu, 0xfffffe60, 2, 0x0f00) || !store(cpu, cpu == master ? SIGNAL_SLAVE : SIGNAL_MASTER, 2, 0))
++        return SH2_FUNCTION_EXIT;
++    cpu->sleeping = true;
++    cpu->service(cpu);
++    return SH2_FUNCTION_EXIT;
++}
++
++static Sh2FunctionResult start(Sh2FunctionContext *cpu)
++{
++    if (!master)
++        master = cpu;
++    return cpu == master ? run_master(cpu) : run_slave(cpu);
++}
++
++static SaturnMachine *power_on(Sh2Function part)
++{
++    static const Sh2Function index[] = {start};
++    static const Sh2FunctionCodeRange words[] = {{0x200, 2}};
++    static Sh2FunctionCode code = {.size = SATURN_BIOS_SIZE, .alias_mask = 0x20000000, .first_entry = 0x200, .index_words = 1, .index = index,
++                                   .code = words, .code_count = 1};
++    static const Sh2FunctionCode *const units[] = {&code};
++    static const Sh2Catalog none = {0};
++    code.hash = sh2_function_hash_bytes(SH2_FUNCTION_HASH_SEED, bios, sizeof(bios));
++    second_part = part;
++    slave_ready = false;
++    master = NULL;
++    SaturnMachine *machine = saturn_machine_create(bios, sizeof(bios), &none, NULL, 0);
++    if (machine && saturn_machine_set_function_code(machine, units, 1) && saturn_machine_power_on(machine) == SH2_STEP_OK)
++        return machine;
++    saturn_machine_destroy(machine);
++    return NULL;
++}
++
++/* Every two turns move the console's time on, whatever the two processors do to each other, by enough that a field ends in reasonable time. */
++enum { CLOCKS = 200000 };
++
++static int time_passes(const char *name, Sh2Function part, uint64_t most_turns)
++{
++    SaturnMachine *machine = power_on(part);
++    CHECK(machine);
++    uint64_t sum = 0, turns = 0, begun = 0;
++    unsigned still = 0;
++    for (;;) {
++        CHECK(saturn_machine_step(machine) == SH2_STEP_OK);
++        const uint64_t both[] = {saturn_machine_cpu_stats(machine, SATURN_MASTER).elapsed_clocks, saturn_machine_cpu_stats(machine, SATURN_SLAVE).elapsed_clocks};
++        still = both[0] + both[1] > sum ? 0 : still + 1;       /* a turn may end at its first store, a signal: the next one is the other's */
++        CHECK(still < 2);
++        sum = both[0] + both[1];
++        if (!slave_ready)
++            begun = both[0];
++        ++turns;
++        if (slave_ready && both[0] > begun + CLOCKS && both[1] > begun + CLOCKS)
++            break;
++    }
++    printf("%s: %u clocks each in %llu turns\n", name, (unsigned)CLOCKS, (unsigned long long)turns);
++    CHECK(turns <= most_turns);
++    saturn_machine_destroy(machine);
++    return 0;
++}
++
++static SaturnMachine *program(const Sh2FunctionCode *code, unsigned gap, unsigned wait, bool in_ram)
++{
++    static uint8_t rom[SATURN_BIOS_SIZE];
++    static const Sh2FunctionCode *units[1];
++    static const Sh2Catalog none = {0};
++    const uint8_t choice[8] = {[3] = (uint8_t)gap, [7] = (uint8_t)wait};
++    units[0] = code;
++    SaturnMachine *machine = signal_program(rom, in_ram) ? saturn_machine_create(rom, sizeof(rom), &none, NULL, 0) : NULL;
++    if (machine && saturn_machine_set_function_code(machine, units, 1) && saturn_machine_power_on(machine) == SH2_STEP_OK &&
++        saturn_machine_mod_begin(machine) && saturn_machine_mod_write(machine, SIGNAL_DATA + 4 * SIGNAL_GAP, choice, sizeof(choice)) &&
++        (!in_ram || saturn_machine_mod_write(machine, SIGNAL_RAM, rom, SIGNAL_SIZE))) {
++        saturn_machine_mod_finish(machine, true);
++        return machine;
++    }
++    saturn_machine_destroy(machine);
++    return NULL;
++}
++
++static uint32_t counted(SaturnMachine *machine, unsigned word)
++{
++    uint8_t bytes[4] = {0};
++    saturn_machine_mod_read(machine, SIGNAL_DATA + 4 * word, bytes, sizeof(bytes));
++    return (uint32_t)bytes[0] << 24 | (uint32_t)bytes[1] << 16 | (uint32_t)bytes[2] << 8 | bytes[3];
++}
++
++extern const Sh2FunctionCode signal_code_image, signal_copy_image;
++enum { PROGRAM_ROUNDS = 128 };
++static const char *const how[SIGNAL_WAITS] = {"tst", "cmp/pz", "nop, tst", "sleep"};
++
++typedef struct { uint64_t clocks[2], done, rounds, lost; } Seen;
++
++static bool run(SaturnMachine *machine, unsigned turns, Seen *seen)
++{
++    while (turns--)
++        if (saturn_machine_step(machine) != SH2_STEP_OK)
++            return false;
++    *seen = (Seen){.done = counted(machine, SIGNAL_DONE), .rounds = counted(machine, SIGNAL_ROUNDS), .lost = counted(machine, SIGNAL_LOST)};
++    for (unsigned cpu = 0; cpu < 2; ++cpu)
++        seen->clocks[cpu] = saturn_machine_cpu_stats(machine, cpu).elapsed_clocks;
++    return true;
++}
++
++/* A quick state kept at every moment of a round, a sender in the middle of its store included, goes on as the game itself did. */
++static int kept(void)
++{
++    for (unsigned wait = 0; wait < SIGNAL_WAITS; ++wait) {
++        for (unsigned first = 1; first < 160; ++first) {
++            SaturnMachine *machine = program(&signal_code_image, 3, wait, false);
++            Seen here, went, again;
++            CHECK(machine);
++            CHECK(run(machine, 40 + first, &here));
++            SaturnMachineState *state = saturn_machine_save_state(machine);
++            CHECK(state);
++            CHECK(run(machine, 4000, &went));
++            CHECK(saturn_machine_load_state(machine, state));
++            CHECK(run(machine, 4000, &again));
++            if (memcmp(&went, &again, sizeof(went)) || went.rounds <= here.rounds || went.lost)
++                printf("%s, turn %u: rounds %u, then %u and %u, lost %u and %u, clocks %llu and %llu\n", how[wait], 40 + first, (unsigned)here.rounds,
++                       (unsigned)went.rounds, (unsigned)again.rounds, (unsigned)went.lost, (unsigned)again.lost,
++                       (unsigned long long)went.clocks[0], (unsigned long long)again.clocks[0]);
++            CHECK(!memcmp(&went, &again, sizeof(went)) && went.rounds > here.rounds && !went.lost);
++            saturn_machine_free_state(state);
++            saturn_machine_destroy(machine);
++        }
++    }
++    puts("quick states: go on as the game did");
++    return 0;
++}
++
++/* The master's code in work RAM, rewritten at every moment of a round: its native body no longer holds, and it goes on interpreted from the
++   right instruction, with the right registers, even when it was in the middle of its store. */
++static int rewritten(void)
++{
++    unsigned left = 0, after = 0;
++    for (unsigned first = 1; first < 160; ++first) {
++        SaturnMachine *machine = program(&signal_copy_image, 3, 0, true);
++        Seen seen;
++        CHECK(machine);
++        CHECK(run(machine, 2000 + first, &seen));
++        CHECK(saturn_machine_cpu_stats(machine, SATURN_MASTER).native_steps && !saturn_machine_cpu_stats(machine, SATURN_MASTER).in_fallback);
++        const uint8_t other = 0xe1;                           /* MOV #,R0 of the loop between two signals, which this run never takes */
++        uint8_t loop[2];
++        uint32_t at = SIGNAL_RAM + SIGNAL_MASTER_ENTRY;
++        for (; at < SIGNAL_RAM + SIGNAL_SIZE; at += 2)
++            if (saturn_machine_mod_read(machine, at, loop, 2) && loop[0] == 0xe0 && loop[1] == 0x2d)
++                break;
++        CHECK(at < SIGNAL_RAM + SIGNAL_SIZE);
++        CHECK(saturn_machine_mod_begin(machine) && saturn_machine_mod_write(machine, at, &other, 1));
++        saturn_machine_mod_finish(machine, true);
++        CHECK(run(machine, 20000, &seen));
++        const SaturnCpuStats stats = saturn_machine_cpu_stats(machine, SATURN_MASTER);
++        left += stats.in_fallback;
++        CHECK(stats.miss_count == 2);                         /* the start, never native here, then this */
++        CHECK(saturn_machine_mod_read(machine, stats.misses[1].target_pc - 2, loop, 2));
++        after += loop[0] == 0x28 && loop[1] == 0x51;          /* right after its MOV.W R5,@R8: it was in it */
++        CHECK(seen.rounds > 8 && !seen.lost && seen.done - seen.rounds - 1 < 2); /* the work in hand may be done before its round is counted */
++        saturn_machine_destroy(machine);
++    }
++    printf("code rewritten: %u of 159 went on interpreted, %u of them after the store of a signal\n", left, after);
++    CHECK(left == 159 && after);
++    return 0;
++}
++
++static int generated(void)
++{
++    static const char *const who[] = {"both native", "master native", "slave native", "both interpreted"};
++    static Sh2Function index[(SIGNAL_MASTER_ENTRY - SIGNAL_START) / 2 + 1];
++    Sh2FunctionCode code = signal_code_image;
++    CHECK(code.first_entry == SIGNAL_START && code.index_words == sizeof(index) / sizeof(*index));
++    unsigned failed = 0;
++    for (unsigned mode = 0; mode < 4; ++mode) {
++        for (unsigned i = 0; i < code.index_words; ++i)
++            index[i] = signal_code_image.index[i];
++        if (mode)                                             /* its body goes on into the two others */
++            index[0] = NULL;
++        if (mode & 1)
++            index[(SIGNAL_SLAVE_ENTRY - SIGNAL_START) / 2] = index[(SIGNAL_HANDLER - SIGNAL_START) / 2] = NULL;
++        if (mode & 2)
++            index[(SIGNAL_MASTER_ENTRY - SIGNAL_START) / 2] = NULL;
++        code.index = index;
++        for (unsigned wait = 0; wait < SIGNAL_WAITS; ++wait) {
++            printf("%s, %s:", who[mode], how[wait]);
++            for (unsigned gap = 0; gap < SIGNAL_GAPS; ++gap) {
++                SaturnMachine *machine = program(&code, gap, wait, false);
++                CHECK(machine);
++                uint64_t turns = 0;
++                for (; turns < 20000000 && counted(machine, SIGNAL_ROUNDS) < PROGRAM_ROUNDS; ++turns)
++                    CHECK(saturn_machine_step(machine) == SH2_STEP_OK);
++                CHECK(counted(machine, SIGNAL_ROUNDS) == PROGRAM_ROUNDS);
++                const unsigned missed = counted(machine, SIGNAL_LOST);
++                printf(" %u", missed);
++                failed += missed != 0;
++                if (!mode)
++                    for (unsigned cpu = 0; cpu < 2; ++cpu)
++                        CHECK(!saturn_machine_cpu_stats(machine, cpu).interpreted_steps);
++                saturn_machine_destroy(machine);
++            }
++            puts(" lost");
++        }
++    }
++    CHECK(!failed);
++    return 0;
++}
++
++int main(void)
++{
++    SaturnMachine *machine = power_on(NULL);
++    CHECK(machine);
++    for (unsigned i = 0; i < 2000000 && rounds < ROUNDS; ++i)
++        CHECK(saturn_machine_step(machine) == SH2_STEP_OK);
++    printf("rounds %u, work done %u, lost %u\n", rounds, done, lost);
++    CHECK(rounds == ROUNDS);
++    CHECK(done == ROUNDS && !lost);
++    saturn_machine_destroy(machine);
++    return time_passes("signals without end", signal_for_ever, 3 * CLOCKS) ||
++           time_passes("signals never looked at", work_for_ever, CLOCKS / 32) || time_passes("both waiting", wait_for_ever, CLOCKS / 8) ||
++           time_passes("both asleep", sleep_for_ever, CLOCKS / 4) || generated() || kept() || rewritten();
++}
+diff --git a/tests/signal_program.h b/tests/signal_program.h
+new file mode 100644
+index 0000000..ea921ed
+--- /dev/null
++++ b/tests/signal_program.h
+@@ -0,0 +1,236 @@
++#ifndef SIGNAL_PROGRAM_H
++#define SIGNAL_PROGRAM_H
++
++#include <stdbool.h>
++#include <stdint.h>
++
++/* An authored SH-2 program: the list of work of signal.c, as machine code. The master empties the list and signals, fills it again a moment
++   later and signals, and waits for the work to be done; the slave waits for the signal and looks at the list. SIGNAL_GAPS ways to pass the
++   moment between the two signals (straight lines of NOPs, then a loop), SIGNAL_WAITS ways to wait. */
++enum {
++    SIGNAL_BIOS_SIZE = 0x80000, SIGNAL_START = 0x200, SIGNAL_HANDLER = 0x2c0, SIGNAL_SLAVE_ENTRY = 0x300, SIGNAL_MASTER_ENTRY = 0x500,
++    SIGNAL_DATA = 0x06001000, SIGNAL_LIST = 0, SIGNAL_DONE = 1, SIGNAL_ROUNDS = 2, SIGNAL_LOST = 3, SIGNAL_GAP = 4, SIGNAL_WAIT = 5,
++    SIGNAL_GAPS = 6, SIGNAL_WAITS = 4, SIGNAL_RAM = 0x06004000, SIGNAL_SIZE = 0x1000
++};
++static const unsigned signal_nops[SIGNAL_GAPS - 1] = {4, 20, 60, 150, 250};
++
++typedef struct {
++    uint8_t *bios;
++    uint32_t pc, label[40];
++    struct { uint32_t pc; unsigned label; } jump[64];
++    unsigned jumps;
++    bool ok;
++} SignalAssembler;
++
++static void op(SignalAssembler *a, unsigned word)
++{
++    a->bios[a->pc++] = (uint8_t)(word >> 8);
++    a->bios[a->pc++] = (uint8_t)word;
++}
++
++static void jump(SignalAssembler *a, unsigned word, unsigned label)      /* BT, BF or BRA; a BRA's slot is a NOP */
++{
++    a->jump[a->jumps].pc = a->pc;
++    a->jump[a->jumps++].label = label;
++    op(a, word);
++    if (word == 0xa000)
++        op(a, 0x0009);
++}
++
++static void literal(SignalAssembler *a, unsigned reg, uint32_t value)      /* any constant, without a pool */
++{
++    op(a, 0xe000 | reg << 8 | value >> 24);
++    for (int shift = 16; shift >= 0; shift -= 8) {
++        op(a, 0x4018 | reg << 8);                          /* SHLL8 */
++        op(a, 0xe000 | (value >> shift & 0xff));            /* MOV #,R0 */
++        op(a, 0x600c);                                     /* EXTU.B R0,R0 */
++        op(a, 0x200b | reg << 8);                          /* OR R0,Rn */
++    }
++}
++
++static void link(SignalAssembler *a)
++{
++    for (unsigned i = 0; i < a->jumps; ++i) {
++        const uint32_t pc = a->jump[i].pc;
++        const int distance = ((int)a->label[a->jump[i].label] - (int)pc - 4) / 2;
++        if ((a->bios[pc] & 0xf0) == 0xa0) {
++            a->bios[pc] = (uint8_t)(0xa0 | (distance >> 8 & 15));
++            a->ok &= distance >= -2048 && distance < 2048;
++        } else {
++            a->ok &= distance >= -128 && distance < 128;
++        }
++        a->bios[pc + 1] = (uint8_t)distance;
++    }
++}
++
++enum { BT = 0x8900, BF = 0x8b00, BRA = 0xa000, NOP = 0x0009 };
++
++/* R9: the data. R3: what the slave last read, R4: the work it has done. Returns after one look at the list. */
++static void look(SignalAssembler *a, unsigned again, unsigned first)
++{
++    op(a, 0x5090);               /* MOV.L @(LIST,R9),R0 */
++    op(a, 0x3306);               /* CMP/HI R0,R3: the list was emptied */
++    jump(a, BF, first);
++    op(a, 0xe300);               /* MOV #0,R3 */
++    jump(a, BRA, again);
++    a->label[first] = a->pc;
++    op(a, 0x3036);               /* CMP/HI R3,R0: more work */
++    jump(a, BF, first + 1);
++    op(a, 0x6303);               /* MOV R0,R3 */
++    op(a, 0x7401);               /* ADD #1,R4 */
++    op(a, 0x1941);               /* MOV.L R4,@(DONE,R9) */
++    jump(a, BRA, again);
++    a->label[first + 1] = a->pc;
++}
++
++/* The master's part runs where it is assembled, or in its copy at SIGNAL_RAM. */
++static bool signal_program(uint8_t *bios, bool in_ram)
++{
++    enum { TO_MASTER, MASTER, SLAVE, LOOK, CLEAR, ASLEEP, HANDLED, READY, ROUND, PHASE, LOOP, AFTER, UNTIL, SEEN, POLL, WAIT = POLL + 3,
++           GAP = WAIT + 3, HANDLER_LOOK = GAP + 2 * SIGNAL_GAPS, SLAVE_LOOK = HANDLER_LOOK + 2 };
++    static SignalAssembler assembler;
++    SignalAssembler *a = &assembler;
++    *a = (SignalAssembler){.bios = bios, .ok = true};
++    for (unsigned i = 0; i < 4; ++i) {                        /* the reset's address and stack, and the capture interrupt's vector, 0x40 */
++        static const uint8_t start[4] = {0, 0, SIGNAL_START >> 8, SIGNAL_START & 255}, stack[4] = {6, 0, 0x20, 0};
++        bios[i] = start[i];
++        bios[4 + i] = stack[i];
++        bios[0x100 + i] = (uint8_t)((uint32_t)SIGNAL_HANDLER >> (24 - 8 * i));
++    }
++
++    a->pc = SIGNAL_START;
++    literal(a, 1, 0xffffffe0);                                /* BCR1: bit 15 is set on the slave */
++    op(a, 0x6212);                                            /* MOV.L @R1,R2 */
++    literal(a, 3, 0x8000);
++    op(a, 0x2238);                                            /* TST R3,R2 */
++    literal(a, 9, 0x20000000 | SIGNAL_DATA);
++    literal(a, 1, 0xfffffe11);                                /* FTCSR */
++    jump(a, BT, TO_MASTER);
++    jump(a, BRA, SLAVE);
++    a->label[TO_MASTER] = a->pc;
++    if (in_ram) {
++        literal(a, 2, SIGNAL_RAM + SIGNAL_MASTER_ENTRY);
++        op(a, 0x422b);                                        /* JMP @R2 */
++        op(a, NOP);
++    } else {
++        jump(a, BRA, MASTER);
++    }
++    a->ok &= a->pc <= SIGNAL_HANDLER;
++
++    a->pc = SIGNAL_HANDLER;                                   /* the slave's interrupt: clears the flag, looks at the list */
++    op(a, 0x6010);                                            /* MOV.B @R1,R0 */
++    op(a, 0xe000);
++    op(a, 0x2100);                                            /* MOV.B R0,@R1 */
++    look(a, HANDLED, HANDLER_LOOK);
++    a->label[HANDLED] = a->pc;
++    op(a, 0x002b);                                            /* RTE */
++    op(a, NOP);
++    a->ok &= a->pc <= SIGNAL_SLAVE_ENTRY;
++
++    a->pc = a->label[SLAVE] = SIGNAL_SLAVE_ENTRY;
++    op(a, 0xe300);
++    op(a, 0xe400);
++    a->label[LOOK] = a->pc;
++    look(a, LOOK, SLAVE_LOOK);
++    op(a, 0x5095);                                            /* MOV.L @(WAIT,R9),R0 */
++    for (unsigned wait = 0; wait < 3; ++wait) {
++        op(a, 0x8800 | wait);                                 /* CMP/EQ #,R0 */
++        jump(a, BF, WAIT + wait);
++        a->label[POLL + wait] = a->pc;
++        op(a, 0x6010);                                        /* MOV.B @R1,R0 */
++        if (wait == 1)
++            op(a, 0x4011);                                    /* CMP/PZ R0: bit 7 as the sign */
++        if (wait == 2)
++            op(a, NOP);
++        if (wait != 1)
++            op(a, 0xc880);                                    /* TST #0x80,R0 */
++        jump(a, BT, POLL + wait);
++        jump(a, BRA, CLEAR);
++        a->label[WAIT + wait] = a->pc;
++    }
++    literal(a, 2, 0xfffffe10);                                /* asleep: TIER, the capture interrupt */
++    op(a, 0xe081);
++    op(a, 0x2200);                                            /* MOV.B R0,@R2 */
++    literal(a, 2, 0xfffffe60);                                /* IPRB: the timer's priority, 15 */
++    literal(a, 5, 0x0f00);
++    op(a, 0x2251);                                            /* MOV.W R5,@R2 */
++    literal(a, 2, 0xfffffe66);                                /* VCRC: its vector, 0x40 */
++    literal(a, 5, 0x4000);
++    op(a, 0x2251);
++    op(a, 0xe0e0);
++    op(a, 0x400e);                                            /* LDC R0,SR: this interrupt alone, not the picture's */
++    a->label[ASLEEP] = a->pc;
++    op(a, 0x001b);                                            /* SLEEP */
++    jump(a, BRA, ASLEEP);
++    a->label[CLEAR] = a->pc;
++    op(a, 0xe000);
++    op(a, 0x2100);                                            /* MOV.B R0,@R1 */
++    jump(a, BRA, LOOK);
++    a->ok &= a->pc <= SIGNAL_MASTER_ENTRY;
++
++    a->pc = a->label[MASTER] = SIGNAL_MASTER_ENTRY;
++    literal(a, 8, 0x21000000);                                /* the slave's input capture */
++    op(a, 0xe500);                                            /* R5 = 0, R6 = 1, R10: rounds, R12: lost */
++    op(a, 0xe601);
++    op(a, 0xea00);
++    op(a, 0xec00);
++    op(a, 0x1960);                                            /* MOV.L R6,@(LIST,R9): first work */
++    literal(a, 2, 0x2010001f);                                /* SMPC: slave on */
++    op(a, 0xe002);
++    op(a, 0x2200);
++    a->label[READY] = a->pc;
++    op(a, 0x5091);                                            /* MOV.L @(DONE,R9),R0 */
++    op(a, 0x2008);                                            /* TST R0,R0 */
++    jump(a, BT, READY);
++    a->label[ROUND] = a->pc;
++    op(a, 0x60a3);                                            /* MOV R10,R0: every phase of the two processors' turns */
++    op(a, 0xc97f);                                            /* AND #127,R0 */
++    op(a, 0x7050);                                            /* ADD #80,R0 */
++    a->label[PHASE] = a->pc;
++    op(a, 0x4010);                                            /* DT R0 */
++    jump(a, BF, PHASE);
++    op(a, 0x5b91);                                            /* MOV.L @(DONE,R9),R11 */
++    op(a, 0x5094);                                            /* MOV.L @(GAP,R9),R0 */
++    for (unsigned gap = 0; gap < SIGNAL_GAPS; ++gap) {
++        const bool straight = gap < SIGNAL_GAPS - 1;
++        if (straight) {
++            op(a, 0x8800 | gap);
++            jump(a, BT, GAP + 2 * gap);
++            jump(a, BRA, GAP + 2 * gap + 1);
++            a->label[GAP + 2 * gap] = a->pc;
++        }
++        op(a, 0x1950);                                        /* MOV.L R5,@(LIST,R9): no work */
++        op(a, 0x2851);                                        /* MOV.W R5,@R8: a signal */
++        for (unsigned i = 0; straight && i < signal_nops[gap]; ++i)
++            op(a, NOP);
++        if (!straight) {
++            op(a, 0xe02d);
++            a->label[LOOP] = a->pc;
++            op(a, 0x4010);
++            jump(a, BF, LOOP);
++        }
++        op(a, 0x1960);                                        /* as much work as before */
++        op(a, 0x2851);
++        jump(a, BRA, AFTER);
++        if (straight)
++            a->label[GAP + 2 * gap + 1] = a->pc;
++    }
++    a->label[AFTER] = a->pc;
++    literal(a, 7, 1000);
++    a->label[UNTIL] = a->pc;
++    op(a, 0x5091);
++    op(a, 0x30b0);                                            /* CMP/EQ R11,R0 */
++    jump(a, BF, SEEN);
++    op(a, 0x4710);
++    jump(a, BF, UNTIL);
++    op(a, 0x7c01);                                            /* never done: ADD #1,R12 */
++    op(a, 0x19c3);                                            /* MOV.L R12,@(LOST,R9) */
++    a->label[SEEN] = a->pc;
++    op(a, 0x7a01);
++    op(a, 0x19a2);                                            /* MOV.L R10,@(ROUNDS,R9) */
++    jump(a, BRA, ROUND);
++    link(a);
++    return a->ok && a->pc <= SIGNAL_SIZE;
++}
++
++#endif
