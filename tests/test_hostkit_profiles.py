@@ -73,9 +73,9 @@ class WriteSiteTests(unittest.TestCase):
                       read(KIT / 'shell/rrhk_options.c'))
 
     def test_one_resolver_and_no_second_reader_of_the_variable(self):
-        hits = [path.relative_to(ROOT).as_posix() for path in (ROOT / 'native').rglob('*')
+        hits = sorted(path.relative_to(ROOT).as_posix() for path in (ROOT / 'native').rglob('*')
                 if path.suffix in ('.c', '.h', '.inc', '.cpp') and 'third_party' not in path.parts
-                and '"RETRO_RECOMP_SETTINGS"' in path.read_text(encoding='utf-8', errors='replace')]
+                and '"RETRO_RECOMP_SETTINGS"' in path.read_text(encoding='utf-8', errors='replace'))
         # A bundle's launcher (docs/BUNDLES.md) never reads it: it only takes it away from the games after the first, which follow
         # their own switch (D36).
         self.assertEqual(hits, ['native/bundle/bundle_launcher.c', 'native/hostkit/hostkit.h'])

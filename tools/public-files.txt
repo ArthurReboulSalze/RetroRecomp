@@ -1913,6 +1913,7 @@ retrorecomp/saturn_limits.py
 retrorecomp/saturn_script.py
 retrorecomp/saturn_split.py
 retrorecomp/saturn_title.py
+retrorecomp/saturn_tracks.py
 retrorecomp/scan_levels.py
 retrorecomp/scummvm_build.py
 retrorecomp/scummvm_disc.py
@@ -2561,6 +2562,7 @@ tests/test_saturn_files.py
 tests/test_saturn_learned.py
 tests/test_saturn_limits.py
 tests/test_saturn_script.py
+tests/test_saturn_tracks.py
 tests/test_scan_levels.py
 tests/test_scan_levels_read.py
 tests/test_schema3_modules.py
