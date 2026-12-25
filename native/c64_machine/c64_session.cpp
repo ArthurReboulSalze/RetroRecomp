@@ -568,15 +568,25 @@ size_t rr_c64_writes_serialize(const RrC64Session *s, uint8_t **out)
     return to.out.size();
 }
 
-int rr_c64_writes_restore(RrC64Session *s, const uint8_t *data, size_t size)
+/* The half-tracks of the file form into `all`. 0, or 3 for anything but a whole one. */
+static int writes_read(RrC64Session *s, const uint8_t *data, size_t size, std::vector<RrC64Session::Track> &all)
 {
-    std::vector<RrC64Session::Track> all;
-    if (size < 20 || s->c64.drive8.diskToInsert) return 3;
+    if (size < 20) return 3;
     Reader from { data, data + size - 8 }, sum { data + size - 8, data + size };
     auto *magic = from.bytes(8);
     if (memcmp(magic, WRITES_MAGIC, 8) || sum.number(8) != mix(HASH_START, data, size - 8)) return 3;
     u32 count = u32(from.number(4));
-    if (count > u32(DISKS * HALFTRACKS) || !s->tracks(from, count, all) || from.at != from.end) return 3;
+    return count > u32(DISKS * HALFTRACKS) || !s->tracks(from, count, all) || from.at != from.end ? 3 : 0;
+}
+int rr_c64_writes_refused(RrC64Session *s, const uint8_t *data, size_t size)
+{
+    std::vector<RrC64Session::Track> all;
+    return writes_read(s, data, size, all);
+}
+int rr_c64_writes_restore(RrC64Session *s, const uint8_t *data, size_t size)
+{
+    std::vector<RrC64Session::Track> all;
+    if (s->c64.drive8.diskToInsert || writes_read(s, data, size, all)) return 3;
     s->apply(all);
     /* A machine that already holds its disk (the state an exported game starts from, a restart) has the old tracks in the drive: the written ones go in. */
     auto &drive = s->c64.drive8;

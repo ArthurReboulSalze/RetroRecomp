@@ -79,8 +79,9 @@ static char machine_writes[64];
 static int due;
 static void *session;
 static RrSaveHold writes_hold;
+static int refuse(const uint8_t *data, size_t size) { return size >= sizeof machine_writes || (size == 3 && !memcmp(data, "bad", 3)); }
 static int take(const uint8_t *data, size_t size) {
-   if (size >= sizeof machine_writes || (size == 3 && !memcmp(data, "bad", 3))) return 1;
+   if (refuse(data, size)) return 1;
    memcpy(machine_writes, data, size); machine_writes[size] = 0;
    return 0;
 }
@@ -159,12 +160,14 @@ static void again_checks(void) {
 
 ATARIST = r'''
 static int rr_st_writes_restore(void *s, const uint8_t *data, size_t size) { (void)s; return take(data, size); }
+static int rr_st_writes_refused(const void *s, const uint8_t *data, size_t size) { (void)s; return refuse(data, size); }
 static size_t rr_st_writes_serialize(const void *s, uint8_t **out) { (void)s; return give(out); }
 static int rr_st_writes_pending(void *s, unsigned quiet) { (void)s; (void)quiet; return was_due(); }
 '''
 
 C64 = r'''
 static int rr_c64_writes_restore(void *s, const uint8_t *data, size_t size) { (void)s; return take(data, size); }
+static int rr_c64_writes_refused(void *s, const uint8_t *data, size_t size) { (void)s; return refuse(data, size); }
 static size_t rr_c64_writes_serialize(const void *s, uint8_t **out) { (void)s; return give(out); }
 static int rr_c64_writes_pending(void *s) { (void)s; return was_due(); }
 '''
@@ -596,6 +599,10 @@ int main(int argc, char **argv) {
    let_go(file);
    CHECK(holds(file, "two") && holds(backup, "one"));
    for (int n = 0; n < 3; n++) CHECK(!there(left[n]));
+   /* it became something else during the match, half of a newer one or another file: left as it is, and it does not take the place of the last good .bak */
+   put(file, NOT_A_SAVE);
+   CHECK(!COMMIT && holds(file, NOT_A_SAVE) && holds(backup, "one"));
+   for (int n = 0; n < 3; n++) CHECK(!there(left[n]));
    printf("%s\n", failures ? "FAILED" : "PASSED");
    return failures != 0;
 }
@@ -604,6 +611,7 @@ ONE_FILE_END = r'''
 static struct { char commit_path[PATH_CAP + 32]; bool save_kept; } sa;
 #define SET_FILE(path) snprintf(sa.commit_path, sizeof sa.commit_path, "%s", path)
 #define MEMORY(text) strcpy(machine_writes, text)
+#define NOT_A_SAVE "bad"
 '''
 X68_END = r'''
 enum { X_SAVE_SRAM = 3, RRHK_SESSION_MAX_SAVE = 64 };
@@ -612,6 +620,7 @@ static char memory[4], own[1100];
 #define SET_FILE(path) snprintf(own, sizeof own, "%s", path)
 #define MEMORY(text) strcpy(memory, text)
 #define COMMIT x_session_save_commit()
+#define NOT_A_SAVE "tw"
 static unsigned rr_x68k_sram_held(void) { return 0; }
 static const char *rr_x68k_disk_name(unsigned n) { (void)n; return NULL; }
 static const char *rr_x68k_disk_path(unsigned n) { (void)n; return NULL; }
@@ -629,6 +638,8 @@ static void *session;
 #define SET_FILE(path) rr_from_utf8(path, card_path, 4096)
 #define MEMORY(text) memcpy(memory, text, 3)
 #define COMMIT rr_psx_host_card_commit()
+#define NOT_A_SAVE "two and more"
+static RrSaveHold card_hold;
 static uint8_t *rr_psx_card(void *s, size_t *size) { (void)s; *size = 3; return memory; }
 static uint64_t fnv(const uint8_t *data, size_t size, uint64_t hash) { (void)data; (void)size; return hash; }
 '''
@@ -829,9 +840,9 @@ class HeldSaveTests(unittest.TestCase):
     def test_the_end_of_a_match_keeps_the_bak_until_the_new_save_is_in_place(self):
         commits = {
             'the Atari ST': WRITES + ATARIST + 'static unsigned rr_st_writes_count(void *s) { (void)s; return 1; }\n' + ONE_FILE_END + '#define COMMIT s_session_save_commit()\n'
-            + functions('atarist_machine/atarist_player.c', 'open_utf8') + functions('hostkit/adapters/rrhk_atarist.inc', 's_session_save_commit'),
+            + functions('atarist_machine/atarist_player.c', 'open_utf8') + functions('hostkit/adapters/rrhk_atarist.inc', 's_writes_refused', 's_session_save_commit'),
             'the Commodore 64': WRITES + C64 + 'static unsigned rr_c64_writes_count(void *s) { (void)s; return 1; }\n' + ONE_FILE_END + '#define COMMIT c_session_save_commit()\n'
-            + functions('c64_machine/c64_player.c', 'open_utf8', 'write_file') + functions('hostkit/adapters/rrhk_c64.inc', 'c_session_save_commit'),
+            + functions('c64_machine/c64_player.c', 'open_utf8', 'write_file') + functions('hostkit/adapters/rrhk_c64.inc', 'c_writes_refused', 'c_session_save_commit'),
             'the X68000': X68_END + functions('hostkit/adapters/rrhk_x68k.inc', 'x_file_equals', 'x_write_back', 'x_session_save_commit'),
             'the PlayStation': PSX_END + functions('psx_machine/psx_main.c', 'make_game_folders', 'file_replace', 'card_write', 'rr_psx_host_card_commit')}
         for machine, source in commits.items():

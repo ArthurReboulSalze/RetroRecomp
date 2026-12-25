@@ -218,6 +218,11 @@ static int writes_check(const RrStSession *s, const uint8_t *data, size_t size, 
     return at == size ? 0 : 3;
 }
 
+int rr_st_writes_refused(const RrStSession *s, const uint8_t *data, size_t size) {
+    uint32_t count;
+    return writes_check(s, data, size, &count);
+}
+
 int rr_st_writes_restore(RrStSession *s, const uint8_t *data, size_t size) {
     size_t at = sizeof WRITES_MAGIC - 1 + 12;
     uint32_t count;

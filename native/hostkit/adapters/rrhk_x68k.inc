@@ -371,7 +371,8 @@ static int x_file_equals(const wchar_t *path, const uint8_t *bytes, size_t size)
    return same && at == size;
 }
 
-/* The bytes go to `path` atomically, the previous file kept as path.bak. 1: written or already equal. */
+/* The bytes go to `path` atomically, the previous file kept as path.bak. 1: written or already equal. A disk and the SRAM keep their size for ever: a file of
+ * another one is not this save any more, and is left as it is (rr_save_replaceable). */
 static int x_write_back(const char *utf8, const uint8_t *bytes, size_t size, unsigned *tries) {
    wchar_t path[4096];
    int ok;
@@ -383,7 +384,7 @@ static int x_write_back(const char *utf8, const uint8_t *bytes, size_t size, uns
       fprintf(stderr, "[host] save at the end of the match: %s unchanged (fnv %016llx)\n", utf8, (unsigned long long)hash);
       return 1;
    }
-   ok = rr_save_write_kept(path, bytes, size, tries);
+   ok = rr_save_replaceable(path, size, tries, NULL) && rr_save_write_kept(path, bytes, size, tries);
    fprintf(stderr, "[host] save at the end of the match: %s %s (fnv %016llx)\n", utf8, ok ? "written" : "NOT written",
            (unsigned long long)hash);
    return ok;

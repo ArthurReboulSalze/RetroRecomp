@@ -121,9 +121,10 @@ const uint8_t *rr_c64_ram(const RrC64Session *s);       /* the 64 KiB, for the c
 
 /* What the game wrote to its disks: the half-tracks (the disk's own GCR bits) that differ from the images, whatever the format; the images never
  * change. serialize: malloc'd bytes (versioned, with a checksum), 0 when nothing was written. restore: before the first frame; 0 done, 3 not valid
- * (nothing is changed). pending: 1 once each time the drive stops after it wrote. */
+ * (nothing is changed). refused: whether these bytes are not valid, 0 or 3; the machine is not touched. pending: 1 once each time the drive stops after it wrote. */
 size_t rr_c64_writes_serialize(const RrC64Session *s, uint8_t **out);
 int rr_c64_writes_restore(RrC64Session *s, const uint8_t *data, size_t size);
+int rr_c64_writes_refused(RrC64Session *s, const uint8_t *data, size_t size);
 int rr_c64_writes_pending(RrC64Session *s);
 unsigned rr_c64_writes_count(const RrC64Session *s);    /* half-tracks that differ */
 

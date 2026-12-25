@@ -366,6 +366,7 @@ static bool c_session_save_put(const void *in, size_t size) {
 }
 /* A match ended cleanly: the host writes its file back, the disks as they are in memory now (a temporary file, then a rename; the file it replaces is then kept as `.bak`: save_read.h).
  * Nothing is written when the match played on the untouched disks because the saved ones were too big, or when nothing was written. */
+static int c_writes_refused(const uint8_t *data, size_t size) { return rr_c64_writes_refused(session, data, size); }
 static bool c_session_save_commit(void) {
    uint8_t *data = NULL;
    size_t size;
@@ -375,7 +376,7 @@ static bool c_session_save_commit(void) {
    if (!sa.commit_path[0] || sa.save_kept) return false;
    if (!rr_c64_writes_count(session)) return true;
    if (!(size = rr_c64_writes_serialize(session, &data)) || !data) return false;
-   ok = rr_from_utf8(sa.commit_path, path, PATH_CAP) && rr_save_write_kept(path, data, size, &tries);
+   ok = rr_from_utf8(sa.commit_path, path, PATH_CAP) && rr_save_replaceable(path, 64u << 20, &tries, c_writes_refused) && rr_save_write_kept(path, data, size, &tries);
    free(data);
    return ok;
 }
