@@ -20,7 +20,7 @@ UNUSED(rr_amiga_disk_count) UNUSED(rr_amiga_disk_changing) UNUSED(rr_amiga_disk_
 #ifdef PADKEYS_ATARIST
 UNUSED(rr_snap_size) UNUSED(rr_st_disk_count) UNUSED(rr_st_disk_index) UNUSED(rr_st_insert_disk) UNUSED(rr_st_frame) UNUSED(rr_st_error)
 UNUSED(rr_st_refresh_rate) UNUSED(rr_st_picture) UNUSED(rr_st_audio) UNUSED(rr_st_interpreted_count) UNUSED(rr_snap_digest) UNUSED(rr_st_writes_count)
-UNUSED(rr_st_mouse_pending) UNUSED(rr_st_writes_serialize) UNUSED(rr_st_writes_restore) UNUSED(rr_rtc_session_clock) UNUSED(rr_st_mouse_set_pending)
+UNUSED(rr_st_mouse_pending) UNUSED(rr_st_writes_serialize) UNUSED(rr_st_writes_restore) UNUSED(rr_st_writes_refused) UNUSED(rr_rtc_session_clock) UNUSED(rr_st_mouse_set_pending)
 UNUSED(rr_mouse_rest_reset) UNUSED(rr_snap_save) UNUSED(rr_snap_load) UNUSED(rr_st_moved)
 #endif
 #ifdef PADKEYS_C64
@@ -231,6 +231,7 @@ int rr_c64_frame(RrC64Session *s) { (void)s; c64_sound = 880; return 0; }
 unsigned rr_c64_writes_count(const RrC64Session *s) { (void)s; return 0; }
 size_t rr_c64_writes_serialize(const RrC64Session *s, uint8_t **data) { (void)s; *data = NULL; return 0; }
 int rr_c64_writes_restore(RrC64Session *s, const uint8_t *data, size_t size) { (void)s; (void)data; (void)size; return 1; }
+int rr_c64_writes_refused(RrC64Session *s, const uint8_t *data, size_t size) { (void)s; (void)data; (void)size; return 1; }
 size_t rr_c64_audio(RrC64Session *s, int16_t *pcm, size_t frames) {
     (void)s;
     if (frames > c64_sound) frames = c64_sound;
