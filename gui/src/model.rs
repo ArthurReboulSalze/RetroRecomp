@@ -604,6 +604,9 @@ impl RowTexts<'_> {
                 if found.get("interpreted_percent").bool() {
                     text += &format!(" · {}", strings.f("route_verdict_interpreted", &[("percent", found.get("interpreted_percent").num().round().into())]));
                 }
+                if found.get("tracks_guessed").bool() {
+                    text += &format!(" · {}", strings.t("route_verdict_tracks_guessed"));
+                }
             }
         }
         // What the game needs and is not emulated comes first: the line is cut at its end.
@@ -768,6 +771,17 @@ mod tests {
         assert!(texts.detail(&game, &[]).starts_with("missing_digital_video_detail · "));
         game.status = "waiting".into();
         assert_eq!(texts.status(&game, &[]), "waiting", "queued again, it says its turn only");
+    }
+
+    #[test]
+    fn guessed_tracks_are_said_beside_a_black_picture() {
+        let (strings, systems) = (Strings::default(), HashMap::new());
+        let texts = RowTexts { strings: &strings, systems: &systems };
+        let mut game = row("a", "alpha", 1);
+        game.result = Json::parse(r#"{"status":"success","route_verdict":{"kind":"black","routes":1,"tracks_guessed":true}}"#).unwrap();
+        game.status = Row::status_of(&game.result);
+        let detail = texts.detail(&game, &[]);
+        assert!(detail.contains("route_verdict_black") && detail.contains("route_verdict_tracks_guessed"), "{detail}");
     }
 
     #[test]

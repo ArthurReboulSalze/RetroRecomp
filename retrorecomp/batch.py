@@ -848,9 +848,9 @@ class _Conversion:
         report.pop('route_verdict', None)
         if self.verdict:
             report['route_verdict'] = self.verdict
-            sentence = route_verdict.words(self.verdict)
-            report['route_warnings'] = [*(line for line in report.get('route_warnings') or [] if line != sentence), sentence]
-            self.publish_emit(sentence)
+            for sentence in route_verdict.sentences(self.verdict):
+                report['route_warnings'] = [*(line for line in report.get('route_warnings') or [] if line != sentence), sentence]
+                self.publish_emit(sentence)
         if self.inherited:
             from .freshness import upgrade_record
             report['upgrade'] = upgrade_record(self.inherited)

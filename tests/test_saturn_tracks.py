@@ -172,6 +172,17 @@ class LostSheetTests(unittest.TestCase):
         with unittest.mock.patch.object(saturn_tracks, 'rebuild', side_effect=AssertionError('searched')):
             self.assertIsNone(saturn.recognise(path))
 
+    def test_one_track_of_a_sheet_is_remembered_with_all_its_files(self):
+        """The first track alone is read as its sheet's disc: another track written over must have it read again."""
+        from retrorecomp import disc_digests
+        path = image(self.folder, [], name='Game (Track 1).bin')
+        (self.folder / 'Game (Track 2).bin').write_bytes(SOUND * 400)
+        (self.folder / 'Game.cue').write_text('FILE "Game (Track 1).bin" BINARY\n  TRACK 01 MODE1/2352\n    INDEX 01 00:00:00\n'
+                                              'FILE "Game (Track 2).bin" BINARY\n  TRACK 02 AUDIO\n    INDEX 01 00:00:00\n', encoding='ascii')
+        self.assertIn(str(self.folder / 'Game (Track 2).bin'), [row[0] for row in disc_digests.input_files(path)])
+        other = image(self.folder, [], name='other.bin')
+        self.assertNotIn(str(self.folder / 'Game (Track 2).bin'), [row[0] for row in disc_digests.input_files(other)])
+
     def test_a_remembered_digest_follows_the_tracks(self):
         """A scan remembers a disc's digest by its files: the same image read another way must not get the other's."""
         from retrorecomp import disc_digests
@@ -204,7 +215,10 @@ class SaidTests(unittest.TestCase):
         self.assertEqual(route_verdict.verdict({'disc': {'track_list': self.listed(2)}})['kind'], 'tracks_guessed')     # « no other track » is a guess
         self.assertIsNone(route_verdict.verdict({'disc': {'track_list': self.listed(4, False)}}))
         black = [{'liveness': {'frames': 3600, 'nonblack_frames': 1}}]
-        self.assertEqual(route_verdict.verdict({'final_checks': black, 'disc': {'track_list': self.listed(4)}})['kind'], 'black')
+        both = route_verdict.verdict({'final_checks': black, 'disc': {'track_list': self.listed(4)}})
+        self.assertEqual((both['kind'], both['tracks_guessed']), ('black', True))
+        self.assertEqual(len(set(route_verdict.sentences(both))), 2)                                # neither hides the other
+        self.assertNotIn('tracks_guessed', route_verdict.verdict({'final_checks': black}))
 
     def test_the_words_are_the_ones_translated(self):
         from retrorecomp.i18n import STRINGS

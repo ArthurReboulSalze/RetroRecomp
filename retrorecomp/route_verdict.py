@@ -55,23 +55,34 @@ def _kind(row: dict) -> str | None:
     return 'moving' if isinstance(shown, int) else None
 
 
+def _tracks_guessed(report: dict) -> bool:
+    """A disc image without its sheet (saturn_tracks): some music tracks are a guess, or that there is no other one."""
+    disc = report.get('disc')
+    listed = disc.get('track_list') if isinstance(disc, dict) else None
+    return isinstance(listed, dict) and 'guessed' in listed
+
+
 def verdict(report: dict, interpreter_percent: float | None = None) -> dict | None:
     """{'kind': 'black', 'still', 'needs_tos' or 'tracks_guessed', 'routes': N, 'interpreted_percent': share or None}, or None for a game there is
-    nothing to say about."""
+    nothing to say about. A black or still game with guessed tracks has 'tracks_guessed': True besides: both are said."""
     if report.get('tos_note') and report.get('source_identity') in NEEDS_ATARI_TOS:        # `tos_note`: it was built on EmuTOS
         return {'kind': 'needs_tos', 'routes': len(routes(report)), 'interpreted_percent': None}
     kinds = [kind for kind in (_kind(row) for row in routes(report)) if kind]
     if not kinds or 'moving' in kinds:
-        disc = report.get('disc')                              # a disc image without its sheet (saturn_tracks): some music tracks are a guess
-        listed = disc.get('track_list') if isinstance(disc, dict) else None
-        if isinstance(listed, dict) and 'guessed' in listed:   # an empty list is a guess too: no other track was found
+        if _tracks_guessed(report):
             return {'kind': 'tracks_guessed', 'routes': len(routes(report)), 'interpreted_percent': None}
         return None
     share = interpreter_percent if isinstance(interpreter_percent, (int, float)) and interpreter_percent >= INTERPRETED_PERCENT else None
-    return {'kind': 'black' if all(kind == 'black' for kind in kinds) else 'still', 'routes': len(kinds), 'interpreted_percent': share}
+    found = {'kind': 'black' if all(kind == 'black' for kind in kinds) else 'still', 'routes': len(kinds), 'interpreted_percent': share}
+    return {**found, 'tracks_guessed': True} if _tracks_guessed(report) else found
 
 
 def words(found: dict) -> str:
     """The sentence of the report and of the log (English; the window shows it in the player's language, `i18n.LOG_SENTENCES`)."""
     from .i18n import tr
     return tr('route_verdict_' + found['kind'], 'en', log=found['routes'])
+
+
+def sentences(found: dict) -> list[str]:
+    """Every sentence of a verdict, one line of the log each."""
+    return [words(found)] + ([words({**found, 'kind': 'tracks_guessed'})] if found.get('tracks_guessed') else [])

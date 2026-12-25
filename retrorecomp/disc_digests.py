@@ -27,6 +27,7 @@ from collections import OrderedDict
 import atexit
 import contextlib
 import contextvars
+import functools
 import hashlib
 import json
 import os
@@ -327,6 +328,14 @@ def _state(path: Path) -> list:
     return [str(path), stat.st_size, stat.st_mtime_ns]
 
 
+@functools.lru_cache(maxsize=4096)
+def _sheet_names(sheet: str, _size: int, _date: int) -> tuple:
+    """The file names a CUE sheet gives, as they are written but without their folder; kept for as long as the sheet does not change."""
+    lines = Path(sheet).read_bytes()[:1 << 20].decode('utf-8', errors='replace').splitlines()
+    named = (tokens[1] for tokens in map(psx_disc._cue_tokens, lines) if len(tokens) > 1 and tokens[0].upper() == 'FILE')
+    return tuple(Path(name.replace('\\', '/')).name for name in named)
+
+
 def _named_by(path: Path, depth: int = 0) -> set:
     """The files a disc input is read from, as the shared reader finds them (psx_disc: a sheet's own files, a playlist's discs), and
     the sheets whose arrival beside a raw image would change its reading; OSError or DiscError when one cannot be named."""
@@ -348,7 +357,13 @@ def _named_by(path: Path, depth: int = 0) -> set:
         # A raw image is read as the disc of a sheet that names it, whatever that sheet's name (psx.described_by_sheet asks every
         # sheet of the folder): the folder itself (a sheet that arrives or leaves) and each of its sheets (one edited to name it).
         found |= {path.with_suffix('.cue'), path.with_suffix('.ccd'), path.parent}
-        found |= {sheet for sheet in path.parent.iterdir() if sheet.suffix.casefold() in ('.cue', '.ccd')}
+        sheets = {sheet for sheet in path.parent.iterdir() if sheet.suffix.casefold() in ('.cue', '.ccd')}
+        found |= sheets
+        for sheet in sheets:                    # one track of several is read as its sheet's disc (Saturn): the others are its files too
+            if sheet.suffix.casefold() == '.cue' and sheet.is_file():
+                names = _sheet_names(*_state(sheet))
+                if path.name.casefold() in map(str.casefold, names):
+                    found |= {path.parent / name for name in names}
     return found
 
 
