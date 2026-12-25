@@ -234,6 +234,14 @@ int main(int argc, char **argv) {
    /* no file at the end: the match's save is a new one */
    start(false); fs::remove(sav); in_match = true; memset(ram, 'n', sizeof ram);
    CHECK(rr_gb_session_save_commit() && saved('n'));
+#ifdef _WIN32
+   /* the drive of the data folder is gone: not a new save */
+   char letter = 'Z';
+   while (letter > 'D' && GetLogicalDrives() >> (letter - 'A') & 1) letter--;
+   g_persistence_dir = std::string(1, letter) + ":/datas/game";
+   start(true);
+   CHECK(!load() && !load_clock() && game.persistence_load_failed && g_rr_save_held);
+#endif
    printf("%s\n", failures ? "FAILED" : "PASSED");
    return failures != 0;
 }

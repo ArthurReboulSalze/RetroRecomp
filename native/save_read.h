@@ -6,6 +6,7 @@
  *   - a file that cannot be read is tried again for two seconds, shared by all the files of a start: most programs let it go by then;
  *   - still held, it is left alone for the whole run: the game plays, nothing is written over it, whatever becomes of it since;
  *   - the player is told, at the start and again at each save that is not kept (`refused` counts them).
+ * A network share or a drive that is gone is not « no save » either, though Windows says « no such file »: held, at once (rr_save_place_gone).
  *
  * Header-only, C and C++, no system header: a machine whose own names cannot meet windows.h gives the function that opens its path.
  * After platform_io.h it also offers the two calls by a wide path; rr_save_take then needs save_set_aside.c. */
@@ -16,12 +17,18 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <wchar.h>
 #ifdef _WIN32
 #ifdef __cplusplus
-extern "C"
+extern "C" {
 #endif
-__declspec(dllimport) void __stdcall Sleep(unsigned long);     /* as windows.h declares it */
+__declspec(dllimport) void __stdcall Sleep(unsigned long);     /* the three as windows.h declares them */
+__declspec(dllimport) unsigned long __stdcall GetLastError(void);
+__declspec(dllimport) unsigned long __stdcall GetFileAttributesW(const wchar_t *);
+#ifdef __cplusplus
+}
+#endif
 #else
 #include <sys/select.h>
 #endif
@@ -40,7 +47,47 @@ typedef struct {
     bool aside;                                  /* the file was there and not valid: it was set aside, and the game saves again */
 } RrSaveHold;
 
-typedef FILE *(*RrSaveOpen)(const void *path);   /* opens the path for reading; NULL with errno set as fopen sets it */
+typedef FILE *(*RrSaveOpen)(const void *path);   /* opens the path for reading, through rr_save_opened; NULL with errno set as fopen sets it */
+enum { RR_SAVE_GONE = ENXIO };                   /* the errno of a file whose place is gone; no fopen of a file answers it */
+
+#ifdef _WIN32
+/* Asked right after an open that failed with ENOENT, the C runtime's word for a server that does not answer (53), a share (67) or a drive (15, 3) that is
+ * gone, and a missing folder (3). That last one is a game that never saved, whose data folder its first save makes: its place is gone only when none of the
+ * folders above it is there, the root included. `path` NULL: not known, and 3 is taken for a missing folder. */
+static inline bool rr_save_place_gone(const wchar_t *path)
+{
+    const unsigned long why = GetLastError();
+    if (why != 3 || !path) return why == 53 || why == 67 || why == 15;
+    size_t end = wcslen(path);
+    wchar_t *part = (wchar_t *)malloc((end + 1) * sizeof *part);
+    if (!part) return true;
+    memcpy(part, path, (end + 1) * sizeof *part);
+    bool gone = false;
+    while (end) {
+        while (end && part[end - 1] != L'/' && part[end - 1] != L'\\') end--;
+        size_t folder = end;
+        while (folder && (part[folder - 1] == L'/' || part[folder - 1] == L'\\')) folder--;
+        if (!folder) { gone = end == 2; break; }                /* « \\ »: no share above it answered; « \ » or nothing: the drive or the folder in use */
+        const bool drive = part[folder - 1] == L':';
+        part[drive ? folder + 1 : folder] = 0;                  /* « C:\ » keeps its separator */
+        gone = GetFileAttributesW(part) == 0xFFFFFFFFul;
+        if (!gone || drive) break;
+        end = folder;
+    }
+    free(part);
+    return gone;
+}
+#endif
+/* What an opener answers: `file`, or why there is none. `path` is its wide path on Windows (NULL: not known). Elsewhere nothing is asked: a mounted share
+ * that is gone gives other errors (held), or an empty folder that looks like any other. */
+static inline FILE *rr_save_opened(FILE *file, const wchar_t *path)
+{
+#ifdef _WIN32
+    if (!file && errno == ENOENT && rr_save_place_gone(path)) errno = RR_SAVE_GONE;
+#endif
+    (void)path;
+    return file;
+}
 
 static inline void rr_save_wait(void)
 {
@@ -67,8 +114,9 @@ static inline RrSaveFound rr_save_open_by(RrSaveOpen open_path, const void *path
 {
     do {
         errno = 0;
-        if ((*file = open_path(path)) != NULL) return RR_SAVE_READ;
+        if ((*file = rr_save_opened(open_path(path), NULL)) != NULL) return RR_SAVE_READ;
         if (errno == ENOENT) return RR_SAVE_NONE;
+        if (errno == RR_SAVE_GONE) { *tries = 1; break; }      /* it does not come back in two seconds, and each try can wait long for the network */
     } while (rr_save_again(tries));
     return RR_SAVE_HELD;
 }
@@ -84,6 +132,7 @@ static inline RrSaveFound rr_save_read_by(RrSaveOpen open_path, const void *path
         unsigned once = 1;
         const RrSaveFound found = rr_save_open_by(open_path, path, &once, &f);
         if (found == RR_SAVE_NONE) return found;
+        if (found == RR_SAVE_HELD && errno == RR_SAVE_GONE) { *tries = 1; break; }
         if (found == RR_SAVE_HELD) continue;
         const long end = fseek(f, 0, SEEK_END) ? -1 : ftell(f);
         const size_t want = end < 0 ? 0 : (size_t)end < limit ? (size_t)end : limit;
@@ -103,7 +152,7 @@ static inline RrSaveFound rr_save_read_by(RrSaveOpen open_path, const void *path
 #ifdef RR_PLATFORM_IO_H
 #include "save_set_aside.h"
 
-static inline FILE *rr_save_open_wide(const void *path) { return rr_fopen((const wchar_t *)path, L"rb"); }
+static inline FILE *rr_save_open_wide(const void *path) { return rr_save_opened(rr_fopen((const wchar_t *)path, L"rb"), (const wchar_t *)path); }
 static inline RrSaveFound rr_save_read(const wchar_t *path, size_t limit, unsigned *tries, uint8_t **data, size_t *size)
 {
     return rr_save_read_by(rr_save_open_wide, path, limit, tries, data, size);

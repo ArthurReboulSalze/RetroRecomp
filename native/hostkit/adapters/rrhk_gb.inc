@@ -207,9 +207,15 @@ static int rr_gb_height(void) { return GB_SCREEN_HEIGHT; }
 
 /* ---- the game's files ---- */
 static FILE *rr_gb_open_save(const void *path) {
+#ifdef _WIN32
+    wchar_t wide[4096];
+    const bool known = rr_from_utf8((const char *)path, wide, 4096) != 0;
     FILE *file = fopen((const char *)path, "rb");
-    if (!file && errno == EINVAL) errno = ENOENT;         /* a cartridge title Windows takes for no file name (the runtime's former names): no such file */
-    return file;
+    if (!file && errno == EINVAL && GetLastError() == ERROR_INVALID_NAME) errno = ENOENT;     /* a cartridge title Windows takes for no file name (the runtime's former names): no such file */
+    return rr_save_opened(file, known ? wide : NULL);
+#else
+    return fopen((const char *)path, "rb");
+#endif
 }
 
 /* The runtime's reading of one of the two files (sdl_load_battery_ram, sdl_load_rtc_data: gameboy_host.py). true: the file was read, `found` is its own size

@@ -5,6 +5,7 @@ Each machine's own functions are taken from its player's source as they stand (n
 stand-ins over a buffer) and run on a file that another handle holds without sharing it. The Amstrad CPC's are native/disk_copies.inc, checked by
 tools/disk_copies_selftest.py; the Amiga's disks by tests/test_amiga_floppy.py.
 """
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -818,6 +819,42 @@ int main(int argc, char **argv) {
         cartridges = functions('cart_save.c', 'set_aside').replace('set_aside(', 'rr_save_set_aside(')
         shared = (NATIVE / 'save_set_aside.c').read_text(encoding='utf-8')
         self.assertEqual(cartridges.strip().removeprefix('static '), shared[shared.index('bool rr_save_set_aside('):].strip())      # one rule, two copies
+
+    @unittest.skipUnless(os.name == 'nt', "Windows' own answers for a share or a drive that is gone")
+    def test_a_place_that_is_gone_is_not_a_game_that_never_saved(self):
+        """The C runtime says « no such file » for a server, a share or a drive that does not answer, as for a data folder that no save has made yet."""
+        self.check(COMMON + functions('x68000_machine/base74/fileio.c', 'open_utf8', 'open_sram') + r'''
+static RrSaveFound found(const wchar_t *path, unsigned *tries) { uint8_t *data; size_t size; const RrSaveFound answer = rr_save_read(path, 64, tries, &data, &size); free(data); return answer; }
+static int take(const uint8_t *data, size_t size) { (void)data; (void)size; return 0; }
+int main(int argc, char **argv) {
+   wchar_t folder[1100], path[1200];
+   char utf8[1200];
+   if (argc < 2) return 2;
+   rr_from_utf8(argv[1], folder, 1100);
+   const ULONGLONG since = GetTickCount64();
+   unsigned tries = RR_SAVE_TRIES;
+   /* a first start: no file, then no data folder, by a whole path, with either separator, from the folder in use and from the drive's root */
+   const wchar_t *const never[] = {L"%ls\\save.bin", L"%ls\\datas\\saves\\save.bin", L"%ls/datas/saves/save.bin", L"%ls\\\\datas\\\\save.bin", L"datas\\saves\\save.bin", L"\\no such folder\\saves\\save.bin"};
+   for (int n = 0; n < 6; n++) { swprintf(path, 1200, never[n], folder); CHECK(found(path, &tries) == RR_SAVE_NONE); }
+   CHECK(rr_exists(folder) && tries == RR_SAVE_TRIES);
+   /* a share and a drive that are not there: held, at once, and nothing is written when a match ends */
+   wchar_t gone[4][64] = {L"\\\\127.0.0.1\\no such share\\save.bin", L"\\\\127.0.0.1\\no such share\\datas\\saves\\save.bin", L"Z:\\save.bin", L"Z:\\datas\\saves\\save.bin"};
+   while (gone[2][0] > L'D' && GetLogicalDrives() >> (gone[2][0] - L'A') & 1) gone[3][0] = --gone[2][0];
+   for (int n = 0; n < 4; n++) {
+      FILE *file = NULL;
+      RrSaveHold hold = {0};
+      tries = RR_SAVE_TRIES;
+      CHECK(found(gone[n], &tries) == RR_SAVE_HELD && tries == 1);
+      CHECK(rr_save_take(&hold, gone[n], 64, take) == RR_SAVE_HELD && hold.held && hold.refused == 1 && !hold.aside);
+      tries = RR_SAVE_TRIES;
+      CHECK(rr_to_utf8(gone[n], utf8, sizeof utf8) && rr_save_open_by(open_sram, utf8, &tries, &file) == RR_SAVE_HELD && !file);
+      CHECK(!rr_save_write_kept(gone[n], "new", 3, &tries));
+   }
+   CHECK(GetTickCount64() - since < 20000);
+   printf("%s\n", failures ? "FAILED" : "PASSED");
+   return failures != 0;
+}
+''')
 
     def test_what_a_neo_geo_says_when_it_closes(self):
         self.check(COMMON + NEOGEO_CLOSE + functions('neogeo_main.c', 'close_save', 'tell_failure') + NEOGEO_CLOSE_MAIN)

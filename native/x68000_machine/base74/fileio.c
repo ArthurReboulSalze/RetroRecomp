@@ -320,7 +320,16 @@ static void joined(char *out, size_t size, const char *name)
 static RrSaveHold sram;
 unsigned rr_x68k_sram_held(void) { return sram.refused; }
 int rr_x68k_sram_aside(void) { return sram.aside; }
-static FILE *open_sram(const void *path) { return open_utf8((const char *)path, "rb"); }
+static FILE *open_sram(const void *path)
+{
+#ifdef _WIN32
+   wchar_t wide[4096];
+   const bool known = MultiByteToWideChar(65001u, 0, (const char *)path, -1, wide, 4096) != 0;
+   return rr_save_opened(open_utf8((const char *)path, "rb"), known ? wide : NULL);
+#else
+   return open_utf8((const char *)path, "rb");
+#endif
+}
 static bool sram_set_aside(const char *path)
 {
    wchar_t wide[4096];
