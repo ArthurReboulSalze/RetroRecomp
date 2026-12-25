@@ -251,6 +251,20 @@ static inline bool rr_save_write_kept(const wchar_t *path, const void *data, siz
     return ok;
 }
 
+/* Whether the end of a match may write over the file: it is not there, or it is still a save of this machine: `check` answers 0 for its bytes, as `restore`
+ * below, or NULL, and it has `limit` bytes. One that has become something else since the start (half of a newer one, being copied) is left as it is, and so
+ * is the .bak, which may be the last good one. */
+static inline bool rr_save_replaceable(const wchar_t *path, size_t limit, unsigned *tries, int (*check)(const uint8_t *data, size_t size))
+{
+    uint8_t *data;
+    size_t size;
+    const RrSaveFound found = rr_save_read(path, limit, tries, &data, &size);
+    const bool ours = found == RR_SAVE_NONE || (found == RR_SAVE_READ && size <= limit && (check ? !check(data, size) : size == limit));
+    free(data);
+    if (!ours) fprintf(stderr, "The save file is held by another program, or is not one of this game's any more: it is left as it is.\n");
+    return ours;
+}
+
 /* The one save file of a game, given to its machine: `restore` answers 0 for bytes it took. A file that it refuses is set aside
  * (save_set_aside.h), and held like one that cannot be read when that fails: the next save would replace it. */
 static inline RrSaveFound rr_save_take(RrSaveHold *hold, const wchar_t *path, size_t limit, int (*restore)(const uint8_t *data, size_t size))
@@ -263,7 +277,7 @@ static inline RrSaveFound rr_save_take(RrSaveHold *hold, const wchar_t *path, si
     if (found == RR_SAVE_READ && (size > limit || restore(data, size))) {
         found = rr_save_set_aside(path) ? RR_SAVE_NONE : RR_SAVE_HELD;
         hold->aside = found == RR_SAVE_NONE;
-        if (hold->aside) fprintf(stderr, "The save file is not valid: kept aside, the game starts from its disks.\n");
+        if (hold->aside) fprintf(stderr, "The save file is not valid: kept aside, the game starts without it.\n");
     }
     free(data);
     if (found == RR_SAVE_HELD) {
