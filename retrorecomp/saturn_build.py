@@ -345,7 +345,7 @@ def read_run(text: str, code: int, log: Path, drawn: int = 0) -> dict:
             for processor, target, reason, field, hits in MISS.findall(text)]
     return {'shares': {name: {'native': int(native), 'interpreted': int(interpreted), 'active': active == '1'}
                        for name, native, interpreted, active in SHARE.findall(text)},
-            'checked': checked, 'pictures': pictures, 'misses': sorted({row['target'] for row in rows if row['reason'] in RESTARTS}), 'rows': rows}
+            'checked': checked, 'pictures': pictures, 'assumptions': saturn_limits.assumptions(text), 'misses': sorted({row['target'] for row in rows if row['reason'] in RESTARTS}), 'rows': rows}
 
 
 def executed_ranges(project: Path) -> list[tuple[int, int]]:

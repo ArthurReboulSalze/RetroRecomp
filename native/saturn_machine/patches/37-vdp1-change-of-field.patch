@@ -1,0 +1,240 @@
+diff --git a/engine/vdp1.c b/engine/vdp1.c
+index 086896b..52cc6f3 100644
+--- a/engine/vdp1.c
++++ b/engine/vdp1.c
+@@ -171,16 +171,7 @@ static bool write_register(SaturnVdp1 *video, uint32_t address, uint16_t value,
+ #endif
+         video->frame_control = value & 0x1f;
+         video->manual_request = (value & MANUAL_CHANGE) != 0;
+-        if (video->manual_request && video->change_deadline && clocks < video->change_deadline) {
+-            /* Still in time for this field: it takes the change in place of the erase it started with, or an erase as it is shown. */
+-            video->manual_request = false;
+-            video->erase_after_field = !(value & REQUEST_CHANGE);
+-            if (value & REQUEST_CHANGE) {
+-                keep_shown(video);
+-                swap_buffers(video, clocks);
+-            }
+-        }
+-        return true;
++        return true; /* Taken at the next change of field (change_field). */
+     case 0x04:
+         if ((value & 3) == 3)
+             return false;
+@@ -259,7 +250,6 @@ static void swap_buffers(SaturnVdp1 *video, uint64_t clocks)
+ {
+     if (video->profile)
+         ++video->profile->live.vdp1_changes;
+-    video->change_deadline = 0;
+     video->draw_buffer ^= 1;
+     video->previous_parity = video->shown_parity;
+     video->shown_parity = video->draw_parity;
+@@ -270,10 +260,21 @@ static void swap_buffers(SaturnVdp1 *video, uint64_t clocks)
+         start_draw(video, clocks);
+ }
+ 
+-/* The chip settles a field at the first horizontal blank after the vertical one ends. A program that asks for the change from its
+-   vertical-blank-out interrupt (Power Slave at 20 or 30 frames a second) is still in time for that field; so is an erase (Sega Rally). */
++/* The chip changes field, in every mode, at the first horizontal blank after the vertical one ends. VDP1 User's Manual (ST-013-R3), 4.2:
++   FCM and FCT are taken "at the time of a field change", are to be written right after the vertical-blank-out interrupt, and must be left
++   alone from the first horizontal-blank-in interrupt after it until the next one. So the interrupt still sees the field that ends: a
++   program may read there whether its drawing is over (Radiant Silvergun) and ask for the change of that same field (Power Slave) or for an
++   erase (Sega Rally). One line of 427 dots falls between those two horizontal blanks, where no program may write. */
+ enum { CHANGE_WINDOW = 427 * 4 };
+ 
++/* The erase of the vertical blank stops where the blank does (4.2, "Erase & Change"), before the change: a program takes VBE back from
++   the interrupt that follows. */
++static bool end_blank(SaturnVdp1 *video)
++{
++    const bool erases = (video->frame_control & MANUAL_CHANGE) && (video->display_mode & ERASE_IN_VBLANK);
++    return !erases || erase(video, video->draw_buffer ^ 1);
++}
++
+ static bool change_field(SaturnVdp1 *video, uint64_t clocks)
+ {
+     const bool manual = (video->frame_control & MANUAL_CHANGE) != 0;
+@@ -286,14 +287,11 @@ static bool change_field(SaturnVdp1 *video, uint64_t clocks)
+         return false;
+     video->erase_after_field = manual && video->manual_request && !change &&
+                                !(video->display_mode & ERASE_IN_VBLANK);
+-    const bool clear = !manual || (video->display_mode & ERASE_IN_VBLANK);
+     /* The buffer being displayed becomes the next drawing buffer on a change. */
+-    if (clear && !erase(video, video->draw_buffer ^ 1))
++    if (!manual && !erase(video, video->draw_buffer ^ 1))
+         return false;
+     if (change)
+         swap_buffers(video, clocks);
+-    else
+-        video->change_deadline = clocks + CHANGE_WINDOW;
+     video->manual_request = false;
+     return true;
+ }
+@@ -1003,9 +1001,9 @@ SaturnVdp1Result saturn_vdp1_gpu_decode(SaturnVdp1 *video, SaturnVdp1GpuCommand
+ }
+ #endif
+ 
+-static SaturnVdp1Result advance_draw(SaturnVdp1 *video, uint64_t clocks, bool new_field)
++static SaturnVdp1Result advance_draw(SaturnVdp1 *video, uint64_t clocks, bool blank_ends, bool change)
+ {
+-    if (new_field && !change_field(video, clocks))
++    if ((change && !change_field(video, clocks)) || (blank_ends && !end_blank(video)))
+         return SATURN_VDP1_UNSUPPORTED;
+ #ifdef SATURNLLR_GPU_VIDEO
+     if (video->drawing && video->draw_clock <= clocks) {
+@@ -1051,12 +1049,15 @@ static SaturnVdp1Result advance_draw(SaturnVdp1 *video, uint64_t clocks, bool ne
+ 
+ SaturnVdp1Result saturn_vdp1_advance(SaturnVdp1 *video, uint64_t clocks, bool new_field)
+ {
+-    if (video->change_deadline && video->change_deadline <= clocks)
++    const bool change = video->change_deadline && video->change_deadline <= clocks;
++    if (new_field)
++        video->change_deadline = clocks + CHANGE_WINDOW;
++    else if (change)
+         video->change_deadline = 0;
+-    if (!new_field && (!video->drawing || video->draw_clock > clocks))
++    if (!new_field && !change && (!video->drawing || video->draw_clock > clocks))
+         return SATURN_VDP1_IDLE;
+     const uint64_t start = saturn_profile_exact_begin(video->profile);
+-    const SaturnVdp1Result result = advance_draw(video, clocks, new_field);
++    const SaturnVdp1Result result = advance_draw(video, clocks, new_field, change);
+     saturn_profile_exact_end(video->profile, SATURN_PERF_VDP1_DRAW, start);
+     return result;
+ }
+diff --git a/engine/vdp1.h b/engine/vdp1.h
+index b5cdfb4..55829e3 100644
+--- a/engine/vdp1.h
++++ b/engine/vdp1.h
+@@ -35,7 +35,7 @@ typedef struct {
+     uint16_t erase_data, erase_upper_left, erase_lower_right;
+     uint16_t end_status, last_command, current_command;
+     uint64_t draw_clock;
+-    uint64_t change_deadline;      /* Until then a manual change still counts for the field that just began; 0 when closed. */
++    uint64_t change_deadline;      /* When the field that just began is settled (CHANGE_WINDOW); 0 once it is. */
+     uint32_t return_command;
+     unsigned draw_buffer;
+     uint8_t draw_parity, shown_parity, previous_parity; /* double interlace: FBCR DIL of each buffer's drawing */
+diff --git a/tests/board.c b/tests/board.c
+index 8862978..e59db5b 100644
+--- a/tests/board.c
++++ b/tests/board.c
+@@ -959,28 +959,66 @@ static int test_vdp1_list_goes_on(void)
+     return 0;
+ }
+ 
+-static int test_vdp1_late_change(void)
++/* The end of a vertical blank at `clocks`, then the first horizontal blank after it, where the chip changes field. */
++static bool vdp1_field(SaturnVdp1 *video, uint64_t clocks)
+ {
+-    /* A change asked for just after the field began still counts for it, in place of the erase it began with; a later one waits. */
++    return saturn_vdp1_advance(video, clocks, true) == SATURN_VDP1_IDLE && video->change_deadline > clocks &&
++           saturn_vdp1_advance(video, video->change_deadline, false) == SATURN_VDP1_IDLE && !video->change_deadline;
++}
++
++static int test_vdp1_change_of_field(void)
++{
++    /* What a program writes between the end of the vertical blank and the first horizontal blank counts for that field, in every mode;
++       what it writes later waits for the next. */
+     static SaturnVdp1 video;
++    uint32_t value;
+     saturn_vdp1_power_on(&video);
+     const unsigned first = video.draw_buffer;
+     CHECK(saturn_vdp1_write(&video, 0x05d00002, 2, 2, 0));
+-    CHECK(saturn_vdp1_advance(&video, 10000, true) == SATURN_VDP1_IDLE && video.change_deadline);
+-    CHECK(saturn_vdp1_write(&video, 0x05d00002, 2, 3, 10100));
+-    CHECK(video.draw_buffer != first && !video.change_deadline && !video.erase_after_field);
+-    CHECK(saturn_vdp1_write(&video, 0x05d00002, 2, 2, 11000));
+-    CHECK(saturn_vdp1_advance(&video, 20000, true) == SATURN_VDP1_IDLE);
+-    CHECK(saturn_vdp1_advance(&video, 25000, false) == SATURN_VDP1_IDLE && !video.change_deadline);
+-    CHECK(saturn_vdp1_write(&video, 0x05d00002, 2, 3, 25000) && video.draw_buffer != first);
+-    CHECK(saturn_vdp1_advance(&video, 30000, true) == SATURN_VDP1_IDLE && video.draw_buffer == first);
+-    /* A late erase counts too: the field shows its picture, and the buffer is clear when the next field changes. */
+-    CHECK(saturn_vdp1_advance(&video, 40000, true) == SATURN_VDP1_IDLE && video.change_deadline);
++    CHECK(saturn_vdp1_advance(&video, 10000, true) == SATURN_VDP1_IDLE);
++    CHECK(saturn_vdp1_write(&video, 0x05d00002, 2, 3, 10100) && video.draw_buffer == first);
++    CHECK(saturn_vdp1_advance(&video, 11707, false) == SATURN_VDP1_IDLE && video.draw_buffer == first);
++    CHECK(saturn_vdp1_advance(&video, 11708, false) == SATURN_VDP1_IDLE && video.draw_buffer != first);
++    CHECK(saturn_vdp1_advance(&video, 13000, false) == SATURN_VDP1_IDLE && video.draw_buffer != first && !video.erase_after_field);
++    CHECK(saturn_vdp1_write(&video, 0x05d00002, 2, 3, 13000) && video.draw_buffer != first);
++    CHECK(vdp1_field(&video, 20000) && video.draw_buffer == first);
++    CHECK(vdp1_field(&video, 30000) && video.draw_buffer == first); /* A request serves once. */
++    /* An erase: the field shows its picture, and the buffer is clear when the next one changes. */
+     uint8_t *shown = video.framebuffer[video.draw_buffer ^ 1];
+     shown[0] = 0x83;
+-    CHECK(saturn_vdp1_write(&video, 0x05d00002, 2, 2, 40100) && video.erase_after_field && shown[0] == 0x83);
+-    CHECK(saturn_vdp1_advance(&video, 50000, true) == SATURN_VDP1_IDLE && shown[0] == 0);
+-    CHECK(saturn_vdp1_write(&video, 0x05d00002, 2, 3, 50100) && video.framebuffer[video.draw_buffer] == shown);
++    CHECK(saturn_vdp1_advance(&video, 40000, true) == SATURN_VDP1_IDLE);
++    CHECK(saturn_vdp1_write(&video, 0x05d00002, 2, 2, 40100));
++    CHECK(saturn_vdp1_advance(&video, 41708, false) == SATURN_VDP1_IDLE && video.erase_after_field && shown[0] == 0x83);
++    CHECK(saturn_vdp1_advance(&video, 50000, true) == SATURN_VDP1_IDLE && shown[0] == 0x83);
++    CHECK(saturn_vdp1_write(&video, 0x05d00002, 2, 3, 50100));
++    CHECK(saturn_vdp1_advance(&video, 51708, false) == SATURN_VDP1_IDLE && video.framebuffer[video.draw_buffer] == shown && shown[0] == 0);
++    /* The erase of the vertical blank is over when the blank is: taking VBE back from the interrupt after it changes nothing. */
++    shown = video.framebuffer[video.draw_buffer ^ 1];
++    shown[0] = 0x83;
++    CHECK(saturn_vdp1_write(&video, 0x05d00000, 2, 8, 55000) && saturn_vdp1_write(&video, 0x05d00002, 2, 3, 55000));
++    CHECK(saturn_vdp1_advance(&video, 60000, true) == SATURN_VDP1_IDLE && shown[0] == 0 && video.framebuffer[video.draw_buffer] != shown);
++    CHECK(saturn_vdp1_write(&video, 0x05d00000, 2, 0, 60100));
++    shown[2] = 0x83;
++    CHECK(saturn_vdp1_advance(&video, 61708, false) == SATURN_VDP1_IDLE && video.framebuffer[video.draw_buffer] == shown && shown[2] == 0x83);
++    /* The automatic change too: until the horizontal blank the program reads that the drawing of the field that ends is over (EDSR 2, then 3),
++       and can still turn that change into one on request, or into none. */
++    saturn_vdp1_power_on(&video);
++    CHECK(saturn_vdp1_write(&video, 0x05c00000, 2, 0x8000, 0)); /* The end command alone. */
++    CHECK(saturn_vdp1_write(&video, 0x05d00004, 2, 2, 0));
++    const unsigned before = video.draw_buffer;
++    for (unsigned field = 1; field <= 4; ++field) {
++        const uint64_t at = field * 100000;
++        CHECK(saturn_vdp1_advance(&video, at, true) == SATURN_VDP1_IDLE);
++        CHECK(video.draw_buffer == (before ^ ((field - 1) & 1)));
++        CHECK(saturn_vdp1_read(&video, 0x05d00010, 2, &value) && value == (field == 1 ? 0u : field == 2 ? 2u : 3u));
++        if (field == 4)
++            CHECK(saturn_vdp1_write(&video, 0x05d00002, 2, 2, at + 100)); /* No change after all. */
++        CHECK(saturn_vdp1_advance(&video, at + 1708, false) == SATURN_VDP1_IDLE);
++        CHECK(video.draw_buffer == (before ^ ((field == 4 ? 3 : field) & 1)) && video.drawing == (field != 4));
++        CHECK(saturn_vdp1_read(&video, 0x05d00010, 2, &value) && value == (field == 1 ? 0u : field == 4 ? 3u : 1u));
++        if (field != 4)
++            CHECK(saturn_vdp1_advance(&video, at + 3000, false) == SATURN_VDP1_DRAW_END);
++    }
+     return 0;
+ }
+ 
+@@ -996,7 +1034,7 @@ static int test_vdp1_clock_change(void)
+     saturn_vdp1_clock_reset(&video);
+     CHECK(!video.frame_control && !video.drawing);
+     for (unsigned field = 1; field <= 2; ++field) /* An automatic erase and change each field: both buffers. */
+-        CHECK(saturn_vdp1_advance(&video, field * 10000, true) == SATURN_VDP1_IDLE);
++        CHECK(vdp1_field(&video, field * 10000));
+     CHECK(saturn_vdp1_read(&video, 0x05c80000 + (239 * 512 + 351) * 2, 2, &value) && value == 0x8421);
+     CHECK(saturn_vdp1_read(&video, 0x05c80000 + (239 * 512 + 352) * 2, 2, &value) && !value);
+     return 0;
+@@ -1271,7 +1309,7 @@ int main(void)
+     CHECK(saturn_vdp1_advance(&sprites, 48, false) == SATURN_VDP1_DRAW_END);
+     CHECK(saturn_vdp1_read(&sprites, 0x05d00010, 4, &value) && value == 0x00020000);
+     CHECK(saturn_vdp1_write(&sprites, 0x05c80024, 2, 0xf3b9, 60));
+-    CHECK(saturn_vdp1_advance(&sprites, 128, true) == SATURN_VDP1_IDLE);
++    CHECK(vdp1_field(&sprites, 128));
+     CHECK(saturn_vdp1_read(&sprites, 0x05d00010, 4, &value) && value == 0x00010008);
+     CHECK(saturn_vdp1_read(&sprites, 0x05c80024, 2, &value) && value == 0);
+     saturn_vdp1_power_on(&sprites);
+@@ -1279,10 +1317,10 @@ int main(void)
+     shown_dot[0] = 0x83;
+     shown_dot[1] = 0xe0; /* A dot on the displayed buffer. */
+     CHECK(saturn_vdp1_write(&sprites, 0x05d00002, 2, 2, 0)); /* Manual erase, no change. */
+-    CHECK(saturn_vdp1_advance(&sprites, 10, true) == SATURN_VDP1_IDLE);
++    CHECK(vdp1_field(&sprites, 10));
+     CHECK(sprites.framebuffer[sprites.draw_buffer ^ 1] == shown_dot);
+     CHECK(shown_dot[0] == 0x83 && shown_dot[1] == 0xe0); /* The erase runs while this field is shown... */
+-    CHECK(saturn_vdp1_advance(&sprites, 20, true) == SATURN_VDP1_IDLE);
++    CHECK(vdp1_field(&sprites, 5000));
+     CHECK(shown_dot[0] == 0 && shown_dot[1] == 0); /* ...so the dot is gone from the next field. */
+     saturn_vdp1_power_on(&sprites);
+     CHECK(saturn_vdp1_write(&sprites, 0x05c00000, 2, 0x0004, 0));
+@@ -1444,7 +1482,7 @@ int main(void)
+     CHECK(test_scsp_zero_source() == 0);
+     CHECK(test_manual_dma_starts_one_level() == 0);
+     CHECK(test_vdp1_list_goes_on() == 0);
+-    CHECK(test_vdp1_late_change() == 0);
++    CHECK(test_vdp1_change_of_field() == 0);
+     CHECK(test_vdp1_clock_change() == 0);
+     CHECK(test_machine_clock_change() == 0);
+     CHECK(test_vdp2_cell_scroll() == 0);

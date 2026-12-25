@@ -11,6 +11,7 @@ RESULT = re.compile(r'^result=(.+?) pc=([0-9a-f]+)', re.M)
 ACCESS = re.compile(r'^(read|write) address=([0-9a-f]+) size=(\d)(?: value=([0-9a-f]+))?', re.M)
 BOOT = re.compile(r'^Saturn direct boot: (.+)$', re.M)
 PICTURE = re.compile(r'^Cannot render the current VDP2 configuration((?: [0-9a-f]{3}=[0-9a-f]{4})*)\s*\nFrame (\d+) render failed', re.M)
+RESERVED = re.compile(r'^reserved_reads count=(\d+) first=([0-9a-f]+) field=(\d+)', re.M)
 
 # Physical addresses (the SH-2's cache bits put aside), end exclusive.
 PLACES = ((0x00000000, 0x00100000, 'the BIOS'), (0x00100000, 0x00180000, 'the SMPC (pads, clock, resets)'),
@@ -41,6 +42,17 @@ def _asked(kind: str, address: int, value: int | None) -> str:
                 return 'a picture for a high-resolution monitor'
     name = next((name for first, end, name in PLACES if first <= place < end), 'no known device')
     return f'a {kind} of {name} ({address:08x}' + (f', value {value:x})' if value is not None and kind == 'write' else ')')
+
+
+def assumptions(text: str) -> list[dict]:
+    """What this run rests on that no document or console has confirmed, for the report's hardware fidelity: empty when the game used none."""
+    reads = RESERVED.search(text)
+    if reads is None or not int(reads.group(1)):
+        return []
+    return [{'id': 'sh2_reserved_reads', 'count': int(reads.group(1)), 'first_address': reads.group(2), 'first_field': int(reads.group(3)), 'answer': 0,
+             'status': 'assumption, not a fact',
+             'note': "the game reads addresses the SH7604 manual reserves (H'80000000 to H'BFFFFFFF, table 7.3); the engine answers 0 and goes on; "
+                     'what a console answers is not known'}]
 
 
 def stop_reason(text: str) -> str | None:

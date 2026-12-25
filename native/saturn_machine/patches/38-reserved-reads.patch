@@ -1,0 +1,153 @@
+diff --git a/engine/machine.c b/engine/machine.c
+index 5cacd76..634c405 100644
+--- a/engine/machine.c
++++ b/engine/machine.c
+@@ -145,6 +145,7 @@ struct SaturnMachine {
+     SaturnScuDspResult scu_dsp_status;
+     SaturnCpu cpu[2];
+     SaturnBusFault fault;
++    SaturnReservedReads reserved_reads;
+     SaturnProfiler *profile;
+     SaturnExecutionMap *execution;
+ };
+@@ -383,6 +384,17 @@ static Sh2BusResult read(SaturnCpu *cpu, uint32_t address, unsigned size, bool i
+                 return SH2_BUS_OK;
+             }
+         }
++    } else if (address >> 30 == 2 && !instruction && !dma) {
++        /* SH7604 manual, table 7.3: H'80000000 to H'BFFFFFFF is reserved and must not be accessed. Radiant Silvergun reads there all the
++           same (its arctangent of 0 by 0 indexes a table with the divider's overflow result), so a console must go on. What the processor
++           answers is not documented: 0 is our assumption, so every such read is counted and the run says so. A write, a transfer or a
++           fetch there still stops: no program is known to need one, and code fetched from there would be ours, not the game's. */
++        if (!machine->reserved_reads.count++) {
++            machine->reserved_reads.first_address = address;
++            machine->reserved_reads.first_field = machine->frames;
++        }
++        *value = 0;
++        return SH2_BUS_OK;
+     } else {
+         SaturnProfiler *profile = machine->profile;
+         const SaturnPerfBucket parent = profile->bucket;
+@@ -1275,6 +1287,7 @@ Sh2StepResult saturn_machine_power_on(SaturnMachine *machine)
+     saturn_vdp2_power_on(&machine->vdp2);
+     machine->vdp2.profile = machine->profile;
+     machine->fault = (SaturnBusFault){0};
++    machine->reserved_reads = (SaturnReservedReads){0};
+     for (unsigned i = 0; i < 2; ++i) {
+         SaturnCpu *cpu = &machine->cpu[i];
+         cpu->machine = machine;
+@@ -2671,6 +2684,11 @@ const SaturnBusFault *saturn_machine_bus_fault(const SaturnMachine *machine)
+     return &machine->fault;
+ }
+ 
++SaturnReservedReads saturn_machine_reserved_reads(const SaturnMachine *machine)
++{
++    return machine->reserved_reads;
++}
++
+ uint64_t saturn_machine_sound_dsp_word(const SaturnMachine *machine, unsigned step)
+ {
+     if (step >= SATURN_SCSP_DSP_PROGRAM_STEPS)
+diff --git a/include/saturnllr/machine.h b/include/saturnllr/machine.h
+index ce2b5e6..702a4d3 100644
+--- a/include/saturnllr/machine.h
++++ b/include/saturnllr/machine.h
+@@ -47,6 +47,12 @@ typedef struct {
+     bool write, instruction;
+ } SaturnBusFault;
+ 
++/* Reads by the processors in the SH7604's reserved area (H'80000000 to H'BFFFFFFF), answered 0. */
++typedef struct {
++    uint64_t count, first_field;
++    uint32_t first_address;
++} SaturnReservedReads;
++
+ typedef enum {
+     SATURN_MISS_NO_ENTRY, SATURN_MISS_UNBOUND_BRANCH, SATURN_MISS_UNBOUND_INDIRECT,
+     SATURN_MISS_MODULE_MISMATCH, SATURN_MISS_UNIMPLEMENTED, SATURN_MISS_CODE_WRITE,
+@@ -181,6 +187,7 @@ SaturnNativeCheckStats saturn_machine_native_check(const SaturnMachine *machine,
+ SaturnScuDspStats saturn_machine_scu_dsp_stats(const SaturnMachine *machine);
+ void saturn_machine_scu_dsp_program(const SaturnMachine *machine, uint8_t program[4 * SATURN_SCU_DSP_PROGRAM_STEPS]);
+ const SaturnBusFault *saturn_machine_bus_fault(const SaturnMachine *machine);
++SaturnReservedReads saturn_machine_reserved_reads(const SaturnMachine *machine);
+ void saturn_machine_cd_registers(const SaturnMachine *machine, uint16_t command[4], uint16_t response[4],
+                                  uint16_t *irq, uint16_t *mask);
+ bool saturn_machine_fetch_word(const SaturnMachine *machine, uint32_t pc, uint16_t *word);
+diff --git a/runner/bios.c b/runner/bios.c
+index 60ac7a0..0dea0b6 100644
+--- a/runner/bios.c
++++ b/runner/bios.c
+@@ -1449,6 +1449,8 @@ review_finished:
+                processors[i], native_counts[i], interpreted_counts[i],
+                total ? 100.0 * (double)native_counts[i] / total : 0.0, total != 0.0);
+     }
++    const SaturnReservedReads reserved = saturn_machine_reserved_reads(machine);
++    printf("reserved_reads count=%" PRIu64 " first=%08" PRIx32 " field=%" PRIu64 " answer=0\n", reserved.count, reserved.first_address, reserved.first_field);
+     const SaturnCpuStats *const sh2_stats[] = {&stats, &slave_stats};
+     const char *const miss_reasons[] = {"no-entry", "unbound-branch", "unbound-indirect",
+         "module-mismatch", "unimplemented", "code-write", "sound-cpu"};
+diff --git a/tests/board.c b/tests/board.c
+index e59db5b..c257397 100644
+--- a/tests/board.c
++++ b/tests/board.c
+@@ -1040,6 +1040,52 @@ static int test_vdp1_clock_change(void)
+     return 0;
+ }
+ 
++/* The SH7604's reserved area: a processor's read there gives 0, is counted and the program goes on; a write or a fetch there stops it. */
++static const uint16_t reserved_program[] = {
++    0xe2ff, /* 0x200 mov #-1,r2 */
++    0xe4ff, /* 0x202 mov #-1,r4 */
++    0xd11e, /* 0x204 mov.l @(pool+0,PC),r1 */
++    0xd31f, /* 0x206 mov.l @(pool+4,PC),r3 */
++    0x6211, /* 0x208 mov.w @r1,r2 */
++    0x6432, /* 0x20a mov.l @r3,r4 */
++    0xe501, /* 0x20c mov #1,r5: both reads done */
++    0x2322, /* 0x20e mov.l r2,@r3, or jmp @r1 */
++    0x0009, /* 0x210 nop */
++    0xaffe, /* 0x212 bra self */
++    0x0009, /* 0x214 nop */
++};
++
++static int test_reserved_area(void)
++{
++    static uint8_t bios[SATURN_BIOS_SIZE];
++    static const Sh2Catalog catalog = {NULL, 0};
++    for (unsigned fetch = 0; fetch < 2; ++fetch) {
++        memset(bios, 0, sizeof(bios));
++        put_long(bios, 0, 0x20000200);
++        put_long(bios, 4, 0x06002000);
++        for (unsigned i = 0; i < sizeof(reserved_program) / 2; ++i)
++            put_word(bios, 0x200 + 2 * i, reserved_program[i]);
++        if (fetch)
++            put_word(bios, 0x20e, 0x412b);
++        put_long(bios, 0x280, UINT32_C(0x8606a3a2));
++        put_long(bios, 0x284, UINT32_C(0xbffffffc));
++        SaturnMachine *machine = saturn_machine_create(bios, sizeof(bios), &catalog, NULL, 0);
++        CHECK(machine && saturn_machine_power_on(machine) == SH2_STEP_OK && !saturn_machine_reserved_reads(machine).count);
++        const Sh2State *master = saturn_machine_cpu_state(machine, SATURN_MASTER);
++        Sh2StepResult result = SH2_STEP_OK;
++        for (unsigned steps = 0; result == SH2_STEP_OK && steps < 100; ++steps)
++            result = saturn_machine_step(machine);
++        const SaturnBusFault *stop = saturn_machine_bus_fault(machine);
++        CHECK(result == SH2_STEP_BUS_FAULT && master->r[5] == 1 && master->r[2] == 0 && master->r[4] == 0);
++        CHECK(stop->write == !fetch && stop->instruction == (fetch != 0));
++        CHECK(stop->address == (fetch ? UINT32_C(0x8606a3a2) : UINT32_C(0xbffffffc)));
++        const SaturnReservedReads reads = saturn_machine_reserved_reads(machine);
++        CHECK(reads.count == 2 && reads.first_address == UINT32_C(0x8606a3a2) && reads.first_field == 0);
++        saturn_machine_destroy(machine);
++    }
++    return 0;
++}
++
+ /* The machine's side of it: the SMPC's clock change (0x0e to 352 dots, 0x0f to 320) leaves the erase registers alone. */
+ static const uint16_t clock_change_program[] = {
+     0xd11f, /* 0x200 mov.l @(pool+0,PC),r1: EWDR */
+@@ -1485,6 +1531,7 @@ int main(void)
+     CHECK(test_vdp1_change_of_field() == 0);
+     CHECK(test_vdp1_clock_change() == 0);
+     CHECK(test_machine_clock_change() == 0);
++    CHECK(test_reserved_area() == 0);
+     CHECK(test_vdp2_cell_scroll() == 0);
+     CHECK(test_vdp2_cell_scroll_width() == 0);
+     CHECK(test_vdp2_cell_scroll_timings() == 0);

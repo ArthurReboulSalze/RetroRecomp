@@ -64,5 +64,13 @@ class PictureTests(unittest.TestCase):
             saturn_build.read_run(few + lost(80, '000=8010 020=0001 0ea=0002'), 1, Path('check.log'), 8)
 
 
+    def test_reads_of_the_reserved_area_are_an_assumption_of_the_report(self):
+        line = 'reserved_reads count={} first={} field={} answer=0\n'
+        self.assertEqual(saturn_build.read_run(RUN, 0, Path('check.log'))['assumptions'], [])
+        self.assertEqual(saturn_build.read_run(RUN + line.format(0, '00000000', 0), 0, Path('check.log'))['assumptions'], [])
+        found, = saturn_build.read_run(RUN + line.format(15, '8606a3a2', 2819), 0, Path('check.log'))['assumptions']
+        self.assertEqual((found['count'], found['first_address'], found['first_field'], found['answer']), (15, '8606a3a2', 2819, 0))
+        self.assertIn('not a fact', found['status'])
+
 if __name__ == '__main__':
     unittest.main()

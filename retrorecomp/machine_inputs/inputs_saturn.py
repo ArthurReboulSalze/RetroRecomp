@@ -50,6 +50,8 @@ INPUTS = {
         'native/saturn_machine/patches/34-cell-scroll.patch',
         'native/saturn_machine/patches/35-cell-scroll-corrections.patch',
         'native/saturn_machine/patches/36-sh2-signals.patch',
+        'native/saturn_machine/patches/37-vdp1-change-of-field.patch',
+        'native/saturn_machine/patches/38-reserved-reads.patch',
         'native/saturn_machine/saturn_game.c',
         'native/saturn_machine/saturn_host.c',
         'native/saturn_machine/saturn_bands.c',
