@@ -83,12 +83,14 @@ counts (the five measures stay separate: native code, CPU fidelity, hardware fid
 | MSX2 | Super Load Runner (Japan) | Refused by design | « Cannot execute a BASIC ROM »: its board (16 KiB at 8000h switched by writes to address 0000h in any slot; « SuperLodeRunner ») is not modelled, and it starts as a BASIC cartridge | It would need the board and your own MSX2 BIOS | 28 November 2026 |
 | Sharp X68000 | Hard-disk and SCSI/SASI images | Refused by design | The profile accepts floppy media only (`.dim`, `.xdf`, `.d88`, `.m3u`) | Documented limit of [X68000.md](X68000.md) | 1.1.9 |
 | Sharp X68000 | Sets of more than ten disks | Refused by design | The set is left as separate files, not queued as one game | Documented limit | 1.3.0 |
-| ZX Spectrum | Butler Timing Tests 48K, tests 36 and 37; fusetest « Floating bus » | Failing | The floating bus is read one group of 8 T-states late on the 48K (first fetch 14347 for 14339) and 3 T-states late on the 128K (14368 for 14365) | With the earlier values all three pass, and at no other value tried; to be corrected, after Arkanoid is compared with MAME again ([ZX_SPECTRUM.md](ZX_SPECTRUM.md), section 5) | 21 December 2026 |
 | ZX Spectrum | fusetest « 0x3ffd read » and « 0x7ffd read » (128K) | Failing | On a real 128K or +2, reading port 7FFDh writes the floating bus value to the paging register; this machine does not reproduce it | Not tried; no game of the panel depends on it | 21 December 2026 |
 | ZX Spectrum | Elite (a `.z80` version 1 with I = 0, R = 0, IM 0, interrupts off) | Set aside | The title screen stays still: the program halts in its own decryption about 50 frames in | MAME 0.289 halts at the same instruction with the same RAM: the snapshot is at fault; another dump of the game is needed | 27 November 2026 |
 
 ## Taken off this page
 
+- **ZX Spectrum, Butler Timing Tests 48K (tests 36 and 37) and fusetest « Floating bus »** (25 December 2026, release 1.15.7). The floating
+  bus was read 8 T-states late on the 48K and 3 on the 128K; at the corrected moment (14339 and 14365) they pass. Of seven games
+  compared, only Arkanoid changes: other bricks release a capsule ([ZX_SPECTRUM.md](ZX_SPECTRUM.md), section 5).
 - **Capcom CPS-1, Street Fighter II World 910228** (`sf2ee`, `sf2ue`; 21 December 2026, release 1.15.7). Listed as refused by design (a
   board-specific start-up): their CPS-B registers sit at `0x8001C0`; both convert and match MAME's pictures on the routes run ([CPS1.md](CPS1.md#street-fighter-ii-world-910228)).
 - **Capcom CPS-1, Forgotten Worlds / Lost Worlds, Pang! 3 and four CPS Changer cartridges** (13 December 2026, release 1.15.0). Listed as

@@ -229,7 +229,7 @@ uint8_t zxs_floating_bus(const ZxsMachine *m)
 {
     const uint64_t frame = m->t_frame, t = m->io_t + m->io_wait + ZXS_FLOATING_SAMPLE;
     const uint64_t in_frame = t >= m->frame_start ? (t - m->frame_start) % frame : (frame - (m->frame_start - t) % frame) % frame;
-    const uint64_t first = m->model == ZXS_128K ? 14368 : 14347;
+    const uint64_t first = m->model == ZXS_128K ? ZXS_FLOATING_FIRST_128K : ZXS_FLOATING_FIRST_48K;
     if (in_frame < first || in_frame >= first + 192u * (uint64_t)m->t_line)
         return 0xFF;
     const unsigned line = (unsigned)((in_frame - first) / m->t_line), in_line = (unsigned)((in_frame - first) % m->t_line);

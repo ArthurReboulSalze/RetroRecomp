@@ -3,7 +3,7 @@
 A bundle (« Coffret ») is one executable that holds several games of one small machine, already converted and checked, with a
 small launcher in front of them ([BUNDLES.md](BUNDLES.md)). It opens on a screen of the games' covers, the last game played
 selected: Enter plays it, or another one. The same screen, from the F2 menu's « Switch game » tile, ends the running game and starts
-another one of the bundle; the new game's window comes to the front (on Linux, a desktop may still keep it behind). The SG-1000, the ColecoVision and the Commodore 64 come first. To make one,
+another one of the bundle; the new game's window comes to the front (on Linux, a desktop may still keep it behind). The SG-1000, the ColecoVision, the Commodore 64 and the ZX Spectrum come first. To make one,
 choose the games in Play's list, right click, « Make a bundle… »; or `retro-recomp bundle NAME GAME GAME ...`
 ([COMMAND_LINE.md](COMMAND_LINE.md#bundle)).
 
@@ -24,9 +24,10 @@ choose the games in Play's list, right click, « Make a bundle… »; or `retro-
 
 **What moves:** the **host stamps** of every machine: the kit's screen of covers and its « Switch game » tile, the window brought to
 the front after a switch, their words in the five game languages, and where a game keeps its files (`native/hostkit/hostkit_home.h`,
-read by the kit's settings and options). The **game stamps** of the SG-1000, the ColecoVision and the Commodore 64: their players
+read by the kit's settings and options). The **game stamps** of the SG-1000, the ColecoVision, the Commodore 64 and the ZX Spectrum: their players
 take that folder too (the Commodore 64's now makes its folders only below it, so a game on a network share starts), and their
-profile says their games may go into a bundle. All of them already
+profile says their games may go into a bundle. A ZX Spectrum game goes in with the snapshot or tape it keeps at its end, so the
+copy a bundle writes out gives its original back as the game alone does. All of them already
 move in this release: no game is converted again for this alone. Without a bundle nothing of it shows: the screen and the tile
 appear only on a game a bundle started, never in a multiplayer match.
 
