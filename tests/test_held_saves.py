@@ -631,6 +631,57 @@ static void *session;
 static uint8_t *rr_psx_card(void *s, size_t *size) { (void)s; *size = 3; return memory; }
 static uint64_t fnv(const uint8_t *data, size_t size, uint64_t hash) { (void)data; (void)size; return hash; }
 '''
+# The first frames of a computer whose save was set aside: the kit's notice, then the machine's own frame, in the kit's order (rrhk_main.c: begin_frame, then
+# run_frame). One line of text: whatever is said later takes the place of what was there.
+FIRST_FRAMES = r'''
+typedef uint64_t Uint64;
+typedef struct { char status[128]; Uint64 status_until; } RrhkUi;
+typedef struct { unsigned (*save_notice)(void); } RrhkMachine;
+enum { RRHK_SAVE_ASIDE = 1, RRHK_SAVE_OFF, RRHK_SAVE_IN_USE, RRHK_SAVE_LEFT, SDL_SCANCODE_F5 = 1, KMOD_NONE = 0 };
+static RrhkUi ui;
+static Uint64 now;
+static struct { bool save_told, load_due, retry; } resume;
+static struct { bool windowed; } ca = {true};
+static struct { bool port1, save_kept; char commit_path[8]; } sa;
+static RrSaveHold writes_hold;
+static void *session;
+static bool rrc_start_told, starting, want_eject, want_swap, swap_drive, fast_forward;
+static int swap_direction, disks;
+static const RrhkUi *rrhk_ui(void) { return &ui; }
+static Uint64 SDL_GetTicks64(void) { return now; }
+static void rrhk_notice(const char *text, Uint64 milliseconds) { snprintf(ui.status, sizeof ui.status, "%s", text); ui.status_until = now + milliseconds; }
+static const char *rr_tr(const char *text) { return text; }
+static bool rrhk_start_help(void) { return true; }
+static bool rrhk_session_active(void) { return false; }
+static bool rrhk_session_waiting(void) { return false; }
+static bool rrhk_session_guest(void) { return false; }
+static bool rrc_session(void) { return false; }
+static void rrhk_save_held(bool whole) { (void)whole; }
+'''
+FIRST_FRAMES_MAIN = r'''
+static bool reads(const char *text) { return !strcmp(ui.status, text) && now < ui.status_until; }
+/* A start of the game, 300 frames: how many of them show `text`. */
+static int seen(bool aside, bool held, const char *text) {
+   const RrhkMachine machine = {NOTICE};
+   int frames = 0;
+   memset(&resume, 0, sizeof resume); ui.status[0] = 0; rrc_start_told = false; now = 1000;
+   writes_hold = (RrSaveHold){held, held, aside};
+   for (int n = 0; n < 300; n++, now += 20) { resume_save_notice(&machine); FRAME(); frames += reads(text); }
+   return frames;
+}
+int main(void) {
+   disks = 2;                                                                       /* a game that has its hint */
+   CHECK(seen(false, false, HINT) == 300);
+   CHECK(seen(true, false, "Save unreadable: set aside") == 300);
+   sa.port1 = true;                                                                /* the Commodore 64's hint that no option silences */
+   CHECK(seen(true, false, "Save unreadable: set aside") == 300);
+   sa.port1 = false; starting = true;                                              /* and its start sequence */
+   CHECK(seen(true, false, "Save unreadable: set aside") == 300);
+   printf("%s\n", failures ? "FAILED" : "PASSED");
+   return failures != 0;
+}
+'''
+
 # What a Neo Geo's player is told when the game closes: main and its messages, over a save file that answers as told.
 NEOGEO_CLOSE = r'''
 static int headless, persistent_load_failed, save_failed, closes, held, boxes;
@@ -719,6 +770,54 @@ class HeldSaveTests(unittest.TestCase):
         for machine, source in commits.items():
             with self.subTest(machine=machine):
                 self.check(COMMON + source + END_MAIN)
+
+    def test_a_save_set_aside_is_said_and_no_hint_takes_its_place(self):
+        kit = (functions('hostkit/adapters/rrhk_save_held.inc', 'rrc_save_held_notice', 'rrc_save_aside_notice') + functions('hostkit/adapters/rrhk_start_hint.inc', 'rrc_start_hint')
+               + functions('hostkit/shell/rrhk_resume.inc', 'resume_save_notice'))
+        machines = {
+            'the Atari ST': """
+enum { RR_ST_SAVE_DISK = 255 };
+static unsigned rr_st_disk_count(void *s) { (void)s; return (unsigned)disks; }
+static int rr_st_disk_index(void *s) { (void)s; return 0; }
+static int rr_st_insert_disk(void *s, unsigned n) { (void)s; (void)n; return 0; }
+static const char *rrhk_tr(const char *english, const char *french) { (void)french; return english; }
+static void player_notice(const char *text) { rrhk_notice(text, 3500); }
+""" + functions('hostkit/adapters/rrhk_atarist.inc', 's_disks', 's_save_notice') + '#define FRAME s_disks\n#define NOTICE s_save_notice\n#define HINT "Ctrl+Alt+Page Down  Next disk"\n',
+            'the Commodore 64': """
+static bool rr_c64_starting(void *s) { (void)s; return starting; }
+static unsigned rr_c64_disk_count(void *s) { (void)s; return (unsigned)disks; }
+static bool rr_c64_drive_turning(void *s) { (void)s; return false; }
+static bool player_host_fkey(int key, int mod) { (void)key; (void)mod; return true; }
+""" + functions('hostkit/adapters/rrhk_c64.inc', 'c_loading_notice', 'c_save_notice') + '#define FRAME c_loading_notice\n#define NOTICE c_save_notice\n#define HINT "Ctrl+Alt+Page Down  Next disk or side"\n'}
+        for machine, source in machines.items():
+            with self.subTest(machine=machine):
+                self.check(COMMON + FIRST_FRAMES + kit + source + FIRST_FRAMES_MAIN)
+        main = (NATIVE / 'hostkit/shell/rrhk_main.c').read_text(encoding='utf-8')
+        self.assertLess(main.index('resume_save_notice(m);'), main.index('->run_frame('))
+
+    def test_a_name_already_taken_is_never_replaced(self):
+        """The name for a file set aside is free when nothing has it, not when what has it cannot be opened."""
+        self.check(COMMON + r'''
+int main(int argc, char **argv) {
+   char file[1100], aside[2][1200];
+   wchar_t wide[1100];
+   if (argc < 2) return 2;
+   snprintf(file, sizeof file, "%s/save.bin", argv[1]);
+   for (int n = 0; n < 2; n++) snprintf(aside[n], 1200, "%s.unusable-%d", file, n + 1);
+   if (!can_hold(file)) { printf("SKIP\n"); return 0; }
+   rr_from_utf8(file, wide, 1100);
+   put(aside[0], "first"); put(file, "second");
+   hold(aside[0]);
+   CHECK(rr_save_set_aside(wide));
+   let_go(aside[0]);
+   CHECK(holds(aside[0], "first") && holds(aside[1], "second") && !there(file));
+   printf("%s\n", failures ? "FAILED" : "PASSED");
+   return failures != 0;
+}
+''')
+        cartridges = functions('cart_save.c', 'set_aside').replace('set_aside(', 'rr_save_set_aside(')
+        shared = (NATIVE / 'save_set_aside.c').read_text(encoding='utf-8')
+        self.assertEqual(cartridges.strip().removeprefix('static '), shared[shared.index('bool rr_save_set_aside('):].strip())      # one rule, two copies
 
     def test_what_a_neo_geo_says_when_it_closes(self):
         self.check(COMMON + NEOGEO_CLOSE + functions('neogeo_main.c', 'close_save', 'tell_failure') + NEOGEO_CLOSE_MAIN)

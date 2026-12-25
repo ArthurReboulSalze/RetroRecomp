@@ -202,7 +202,7 @@ static void c_loading_notice(void) {
    const RrhkUi *ui = rrhk_ui();
    char text[sizeof shown];
    if (!ca.windowed) return;
-   if (rrc_save_held_notice(writes_hold.refused, true)) rrc_start_told = true;      /* worth more than the hint of the start */
+   if (rrc_save_held_notice(writes_hold.refused, true) || writes_hold.aside) rrc_start_told = true;      /* worth more than the hint of the start (« set aside » is the kit's: c_save_notice) */
    if (!rr_c64_starting(session)) {
       /* What the first page of many games asks for. A swap is kept for the game's next starts, where nothing else would say why the fire is dead (Arthur on
        * Bombjack, 13 December 2026). */

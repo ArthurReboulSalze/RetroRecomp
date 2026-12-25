@@ -164,7 +164,7 @@ static void s_inputs(void) {
 static void s_disks(void) {
    unsigned count = rr_st_disk_count(session), index, at;
    char text[96];
-   if (rrc_save_held_notice(writes_hold.refused, true)) rrc_start_told = true;      /* this one is worth more than the hint of the start */
+   if (rrc_save_held_notice(writes_hold.refused, true) || writes_hold.aside) rrc_start_told = true;      /* these are worth more than the hint of the start (« set aside » is the kit's: s_save_notice) */
    if (rrhk_session_active()) { want_eject = want_swap = false; return; }      /* a snapshot does not swap disks: no change in a match */
    if (count > 1) rrc_start_hint(rr_tr("Ctrl+Alt+Page Down  Next disk"), true);      /* the game asks for a disk without saying which keys change it */
    if (want_eject) { want_eject = false; player_notice("Eject is not available on the Atari ST"); }
