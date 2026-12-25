@@ -1138,6 +1138,7 @@ native/scummvm/patches/0007-retrorecomp-crt-light.patch
 native/scummvm/patches/0008-retrorecomp-settings-switch-row.patch
 native/scummvm/patches/0009-retrorecomp-f3-looks.patch
 native/scummvm/patches/0010-retrorecomp-style-order.patch
+native/scummvm/patches/0011-retrorecomp-utf8-code-page.patch
 native/sega16_checks.c
 native/sega_arcade/decrypt_tool.c
 native/sega_arcade/fd1089.c
