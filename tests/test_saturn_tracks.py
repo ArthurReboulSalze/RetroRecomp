@@ -124,10 +124,24 @@ class LostSheetTests(unittest.TestCase):
                 self.assertIn(reason, saturn.recognise(path))
                 with self.assertRaisesRegex(ConversionError, reason):
                     saturn.read_input(path)
+        good = ('FILE "lone.bin" BINARY\n  TRACK 01 MODE1/2352\n    INDEX 01 00:00:00\n  TRACK 02 AUDIO\n    INDEX 01 00:02:40\n')
+        for name, data in {'a good sheet with a byte-order mark': good.encode('utf-8-sig'), 'a good sheet in UTF-16': good.encode('utf-16'),
+                           'a good sheet in UTF-16 without its mark': good.encode('utf-16-le'), 'an empty sheet': b''}.items():
+            with self.subTest(name):
+                sheet.write_bytes(data)
+                self.assertIn('Game.cue: ', saturn.recognise(path))
+                with self.assertRaisesRegex(ConversionError, 'Game.cue: '):
+                    saturn.read_input(path)
         with self.subTest('the sheet of another game of the folder'):
             image(self.folder, [], name='other.bin')
             sheet.write_text('FILE "Elsewhere.bin" BINARY' + track + 'FILE "Track 2.bin" BINARY' + track, encoding='ascii')
             self.assertTrue(saturn.read_input(path).identity.rebuilt)
+        with self.subTest('an empty sheet among several images'):
+            sheet.write_bytes(b'')
+            self.assertTrue(saturn.read_input(path).identity.rebuilt)
+        with self.subTest('a marked sheet that names the image among several'):
+            sheet.write_bytes(good.encode('utf-16'))
+            self.assertRaises(ConversionError, saturn.read_input, path)
 
     def test_a_disc_of_another_region_is_told_so_and_not_searched(self):
         path = image(self.folder, [(QUIET, 150), (SOUND, 400)], ip=header(area='E'))

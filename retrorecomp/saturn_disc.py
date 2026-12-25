@@ -10,6 +10,7 @@ sheet gets its music tracks back from `saturn_tracks`, or is refused with the re
 """
 from __future__ import annotations
 
+import codecs
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -174,16 +175,21 @@ class BadSheet(DiscError):
     """A CUE sheet that is the image's own, or may well be, and cannot be read: its reason is given rather than a guess of the tracks."""
 
 
+def _sheet_text(sheet: Path) -> str:
+    """The words of a sheet the common reader refused, also one saved with a byte-order mark (UTF-8 or UTF-16), which that reader does not know."""
+    data = sheet.read_bytes()[:1 << 20]
+    return data.decode('utf-16' if data[:2] in (codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE) else 'utf-8-sig', errors='replace')
+
+
 def _speaks_of(sheet: Path, image: Path) -> bool:
-    """Whether a sheet that cannot be read is this image's: it names it, or it names a file that is missing while the image is the only
-    one of the folder (renamed since)."""
-    names = [Path(tokens[1].replace('\\', '/')).name for tokens in
-             map(psx_disc._cue_tokens, sheet.read_bytes()[:1 << 20].decode('utf-8', errors='replace').splitlines())
+    """Whether a sheet that cannot be read is this image's: it names it or, the image being the only one of the folder, it names a file that is
+    missing (the image was renamed since) or no file that can be read (an empty sheet, an unknown encoding)."""
+    names = [Path(tokens[1].replace('\\', '/')).name for tokens in map(psx_disc._cue_tokens, _sheet_text(sheet).splitlines())
              if len(tokens) > 1 and tokens[0].upper() == 'FILE']
     if image.name.casefold() in (name.casefold() for name in names):
         return True
     alone = sum(file.suffix.lower() in ('.bin', '.img', '.iso') for file in image.parent.iterdir()) == 1
-    return alone and any(not (image.parent / name).is_file() for name in names)
+    return alone and (not names or any(not (image.parent / name).is_file() for name in names))
 
 
 def sheet_naming(image: Path) -> Path | None:

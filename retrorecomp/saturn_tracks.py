@@ -15,6 +15,11 @@ starts where a silence of about two seconds ends. Measured on 25 December 2026 o
 were all found, none was invented, and each start is 0 to 2 sectors (27 ms) after the real one, inside the silence. A silence inside a piece of
 music, or two pieces that follow each other without one, would still deceive it: the conversion says that these tracks are a guess.
 
+Known limits, accepted. An image cut by 148 to 152 sectors whose pause is stored but not silent passes for one that leaves its pause out: its
+music starts two seconds off. An image of data alone is refused, never mislaid, when its last sector is neither data nor blank, or when it ends
+in blank sectors and one bad sector lies exactly where the search for the data's end looks. In a folder of several images, a sheet that cannot
+be read and does not name this one does not stop the guess: one broken sheet must not refuse a whole library.
+
 When nothing can be guessed the disc is refused with the reason, never given a wrong layout: music that goes on too long without a silence,
 data after the music, more tracks than a CD holds, a cut image, a file longer than a CD, or one that is only the first track of its disc.
 """
