@@ -83,18 +83,19 @@ int main(int argc, char **argv) {
       memcpy(memory[0], "matchend", 8);
       CHECK(rr_nes_session_save_commit() && file_is(cartridge, "matchend") && file_is(backup, "progres2"));
       CHECK(files_of(other) == 3);
-      /* a file of another size is refused and stays */
+      /* a file of another size is set aside beside it */
       CHECK(rr_from_utf8(cartridge, wide, 1200));
       FILE *f = rr_fopen(wide, L"wb");
       if (f) { fputs("short", f); fclose(f); }
       power_on();
-      CHECK(!save_load(cartridge, 0) && file_is(cartridge, "short"));
+      snprintf(other, sizeof other, "%s.unusable-1", cartridge);
+      CHECK(save_load(cartridge, 0) && rr_nes_save_aside() && !file_there(cartridge) && file_is(other, "short"));
+      snprintf(other, sizeof other, "%s" RR_SLASH "games", folder);
       /* a save that cannot take its place leaves the one there, and no temporary file */
       power_on();
-      rr_remove(wide);
       CHECK(rr_mkdir(wide));
       memcpy(memory[0], "refused!", 8);
-      CHECK(!save_write(cartridge, 0) && file_there(cartridge) && files_of(other) == 3);
+      CHECK(!save_write(cartridge, 0) && file_there(cartridge) && files_of(other) == 4);
       /* the two saves have to be two files */
       CHECK(save_paths_distinct(cartridge, datach) && !save_paths_distinct(cartridge, cartridge) && save_paths_distinct(NULL, datach));
 #ifdef _WIN32

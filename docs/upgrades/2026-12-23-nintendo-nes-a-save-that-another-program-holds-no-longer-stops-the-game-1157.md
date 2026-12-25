@@ -10,7 +10,7 @@ save itself was safe: a game never started without it, and it has always been wr
   Linux, a file that could not be read at that moment was replaced without a copy of it. A guest is told nothing of its own save, which a match never uses.
 - **« Resume last session »** follows the computers' rule: a run without the game's save writes no session. One that resumed a session writes its own,
   since the battery memory came with it, and the next start uses it only if the save file has not changed.
-- **Nothing else changes:** a free save is read and written as before, a file of another size still stops the start and is never replaced, and the
+- **Nothing else changes:** a free save is read and written as before, a file of another size is never replaced (what becomes of it has its own section), and the
   quick states of 1.15.6 still load.
 
 **What moves:** the **game stamp** of the NES, and its **host stamp** for the notice; both already move in this release. The games play the same.

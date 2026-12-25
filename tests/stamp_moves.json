@@ -1036,7 +1036,7 @@
     "game",
     "host"
    ],
-   "why": "On Windows the cartridge's save is read and written by its wide path (nes_open.h): in a folder whose name has an accent, or letters of another alphabet, none was kept.",
+   "why": "On Windows the cartridge's save is read and written by its wide path (nes_open.h): in a folder whose name has an accent, or letters of another alphabet, none was kept. A save of another size is set aside (save_set_aside.c) instead of stopping the game.",
    "change": "docs/UPGRADES.md#nintendo-nes-the-save-kept-in-a-folder-with-an-accent-1157"
   }
  ]

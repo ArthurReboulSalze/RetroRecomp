@@ -440,7 +440,8 @@ attempting F9 with no state creates no directory. Only edited settings, F8, or
 changed cartridge battery RAM write to `datas`. Battery saves remain separate
 in `datas/games`, written beside their file and then put in its place. One that another program holds at the start is tried for
 two seconds (`native/save_read.h`); still held, the game plays without it, says so, and never writes over it in that run (1.15.7,
-`tests/test_nes_held_save.py`). A file of another size stops the start and is left as it is. The folder of the game may have a name in any alphabet
+`tests/test_nes_held_save.py`). A file of another size is set aside whole as `<file>.unusable-1`, `-2`...
+(`native/save_set_aside.h`): the game starts without it, says so, and saves again; before 1.15.7 it did not start. The folder of the game may have a name in any alphabet
 (`native/nes_open.h`, `tests/test_nes_accent_save.py`; on Windows a folder with an accent kept no save before 1.15.7). The general rules and the compatibility between releases are in
 [GAME_STATES.md](GAME_STATES.md) (the NES line is described in its first sections).
 

@@ -83,7 +83,7 @@ def open_by_utf8(source: str) -> str:
 
 def adapt_saves(saves: str) -> str:
     """The engine's save file (cyc_save.inc) for a game: the notes at each patch say why. The engine writes a temporary file and
-    puts it in place, and refuses a file of another size; both stay as they are."""
+    puts it in place; that stays as it is."""
     # Windows: the wide calls instead of the narrow ones, which do not find a folder whose name has an accent (nes_open.h).
     saves = replace_once(saves, '#include <errno.h>\n', '#include <errno.h>\n#include "nes_open.h"\n')
     saves = replace_once(saves, '#define save_open(path) _open(path,_O_WRONLY|_O_CREAT|_O_EXCL|_O_BINARY,_S_IREAD|_S_IWRITE)',
@@ -112,13 +112,16 @@ def adapt_saves(saves: str) -> str:
 #endif
 """)
     # A save that another program holds at the start (native/save_read.h). The engine refused to start the game; it now tries again
-    # for two seconds, shared by the two files, then plays without the save and leaves the file alone for the whole run.
+    # for two seconds, shared by the two files, then plays without the save and leaves the file alone for the whole run. A file read
+    # whole that is not this cartridge's (another size) stopped it too: it is set aside (save_set_aside.h), and the game saves again.
     saves = replace_once(saves, 'static bool save_load(const char *path, unsigned region)',
         '/* A save that another program holds at the start is left alone for the whole run (save_read.h). [cartridge, Datach] */\n'
         'static RrSaveHold save_hold[2];\n'
         'static unsigned save_start_tries=RR_SAVE_TRIES;\n'
         'static FILE *save_open_read(const void *path) { return rr_nes_fopen((const char *)path,"rb"); }\n'
         'unsigned rr_nes_saves_refused(void) { return save_hold[0].refused+save_hold[1].refused; }\n'
+        'bool rr_nes_save_aside(void) { return save_hold[0].aside || save_hold[1].aside; }\n'
+        'static bool save_put_aside(const char *path) { wchar_t wide[32768]; return rr_from_utf8(path,wide,32768) && rr_save_set_aside(wide); }\n'
         'static bool save_load(const char *path, unsigned region)')
     saves = replace_once(saves, """    FILE *f=fopen(path,"rb");
     if (!f) {
@@ -129,15 +132,29 @@ def adapt_saves(saves: str) -> str:
     bool ok=buffer && fread(buffer,1,n,f)==n && fgetc(f)==EOF && !ferror(f);
     fclose(f);
     if (ok) ok=cyc_nvram_import(region,buffer,n);
+    free(buffer);
+    if (!ok) fprintf(stderr,"invalid save %s: expected exactly %zu bytes\\n",path,n);
+    return ok;
 """, """    uint8_t *buffer; size_t size;
-    const RrSaveFound found=rr_save_read_by(save_open_read,path,n,&save_start_tries,&buffer,&size);
+    RrSaveFound found=rr_save_read_by(save_open_read,path,n,&save_start_tries,&buffer,&size);
     if (found==RR_SAVE_NONE) return true;
+    if (found==RR_SAVE_READ && (size!=n || !cyc_nvram_import(region,buffer,n))) {
+        free(buffer);
+        fprintf(stderr,"invalid save %s: expected exactly %zu bytes\\n",path,n);
+        save_hold[region].aside=save_put_aside(path);
+        if (save_hold[region].aside) {
+            fprintf(stderr,"it is set aside beside its place (.unusable-N), the game starts without it\\n");
+            return true;
+        }
+        found=RR_SAVE_HELD;                        /* it cannot be moved: the next save would replace it */
+    }
     if (found==RR_SAVE_HELD) {
         save_hold[region].held=true; save_hold[region].refused++;
         fprintf(stderr,"the save %s is held by another program: it is left alone, nothing is saved in this run\\n",path);
         return true;
     }
-    bool ok=size==n && cyc_nvram_import(region,buffer,n);
+    free(buffer);
+    return true;
 """)
     saves = replace_once(saves, '    bool ok=cyc_nvram_export(region,buffer,n);\n    int fd=-1;',
         # A guest of a multiplayer session plays on the host's save and writes none of its own.
@@ -315,7 +332,7 @@ target_compile_definitions(nes_hardware PRIVATE _CRT_SECURE_NO_WARNINGS CYC_WITH
 add_executable(game $<TARGET_OBJECTS:nes_hardware> ${{CYC_PROJECT_SOURCES}}
     cyc_host.c {kit}
     ${{RETRO_NATIVE_DIR}}/nes_state.c
-    ${{RETRO_NATIVE_DIR}}/retro_menu.c ${{RETRO_NATIVE_DIR}}/platform_io.c)
+    ${{RETRO_NATIVE_DIR}}/retro_menu.c ${{RETRO_NATIVE_DIR}}/platform_io.c ${{RETRO_NATIVE_DIR}}/save_set_aside.c)
 if(WIN32)
     target_sources(game PRIVATE game_resources.rc)
     target_link_libraries(game PRIVATE gdi32 shell32)
