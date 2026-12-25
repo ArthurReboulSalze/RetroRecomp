@@ -64,7 +64,16 @@ def check_row(name: str, frames: int, result: dict) -> dict:
             'audio_native_opcodes': sound[0], 'audio_interpreted_opcodes': sound[1],
             'processors': [{'role': 'device', 'name': label, 'emulated': _share(shares, key)[1]}
                            for key, label in DSPS if (shares.get(key) or {}).get('active')],
-            'restarts_without_entry': len(result['misses'])}
+            'restarts_without_entry': len(result['misses']), 'liveness': result['liveness']}
+
+
+def require_a_picture(seen: dict, not_drawn: int) -> None:
+    """A route black from end to end is refused, as on the other machines; still, or black in part, is said (`route_verdict`). A run that ends
+    before the game's own first field says nothing. Nor is a game refused when the engine could not draw some of the pictures: those may be the
+    lit ones, and the log and the report give the engine's own reason. A lit picture is always the game's own, even at the start of a direct
+    start: the five known ones stay black until the game draws, 36 to 97 fields in."""
+    if seen['frames'] and not seen['nonblack_frames'] and not not_drawn:
+        raise ConversionError('Sega Saturn validation did not produce a usable picture.')
 
 
 # A capture costs another run of the preparation: not for a processor that interprets less than this much of its work.
@@ -218,7 +227,8 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
             raise ConversionError('The Sega Saturn preparation run kept missing its captures.')
         timings[f'build_{attempt + 1}'] = round(time.perf_counter() - phase, 3)
         phase = time.perf_counter()
-        result = saturn_build.probe(exe, bios, project / 'disc' / 'disc.cue', check_frames, log=project / f'check-{attempt + 1}.log')
+        result = saturn_build.probe(exe, bios, project / 'disc' / 'disc.cue', check_frames, log=project / f'check-{attempt + 1}.log',
+                                    first_field=saturn_title.first_game_field(item.identity, bios_sha))
         timings[f'check_{attempt + 1}'] = round(time.perf_counter() - phase, 3)
         row = check_row(f'pass {attempt + 1}', check_frames, result)
         history.append({key: row[key] for key in ('native_entries', 'interpreted_opcodes', 'sub_native_entries', 'sub_interpreted_opcodes',
@@ -240,6 +250,7 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
         if (more == roots and spans == overlays and pieces == files and named == entries and after == replaced) or not another_pass(history, passes):
             break
         roots, overlays, files, entries, replaced = more, spans, pieces, named, after
+    require_a_picture(result['liveness'], result['pictures']['not_drawn'])
     phase = time.perf_counter()
     data = output.parent.parent
     folder = place_game_data(data, item.sha256, bios, project)

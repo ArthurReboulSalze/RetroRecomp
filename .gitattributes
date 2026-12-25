@@ -84,3 +84,6 @@ native/saturn_machine/patches/29-scsp-zero-source.patch -text
 native/saturn_machine/patches/30-dmac-16-byte-units.patch -text
 native/saturn_machine/patches/31-standby-registers.patch -text
 native/saturn_machine/patches/32-standby-end.patch -text
+native/saturn_machine/patches/33-erase-area.patch -text
+native/saturn_machine/patches/34-cell-scroll.patch -text
+native/saturn_machine/patches/35-cell-scroll-corrections.patch -text

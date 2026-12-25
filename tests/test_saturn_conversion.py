@@ -223,8 +223,54 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(saturn_build.captures_not_reached(project), {0x060604e0, 0x0600f250})
         self.assertEqual(saturn_build.CaptureNotReached({0x0600f250}).entries, [0x0600f250])
 
+    def test_a_game_that_stays_black_or_still_is_said(self):
+        """As Radiant Silvergun on 25 December 2026: the firmware's logo moves, then nothing is ever drawn, and the conversion called it ready."""
+        from PIL import Image
+        from retrorecomp import route_verdict
+        logo, frames = saturn_title.FIRMWARE_FIELDS, saturn_title.FIRMWARE_FIELDS + 4000
+        black, moving, title = (lambda field: 0), (lambda field: 1 + field // 16 % 200), (lambda field: 7)
+        cases = {'black': (black, logo, 'black'), 'the last pictures stay': (lambda field: moving(field) if field < logo + 200 else 7, logo, 'still'),
+                 'a title that never moves': (title, logo, 'still'), 'a game that moves': (moving, logo, None),
+                 'a game that starts directly': (moving, 0, None), 'nothing the engine can draw at first': (None, logo, None)}
+        for name, (game, first, kind) in cases.items():
+            with self.subTest(name):
+                folder = Path(tempfile.mkdtemp(prefix='saturn-pictures-'))
+                self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
+                for field in range(16, frames + 1, 16):
+                    if game is None and field < logo + 1000:
+                        continue                    # refused by the engine: the runner writes no picture
+                    level = moving(field) if field < logo else (game or moving)(field)
+                    Image.new('RGB', (8, 4), (level, 0, 0)).save(folder / f'frame-{field:06}.png')
+                row = saturn_conversion.check_row('final', frames, {**self._probe(), 'liveness': saturn_build.liveness(folder, first, frames)})
+                self.assertEqual((route_verdict.verdict({'final_checks': [row]}) or {}).get('kind'), kind)
+
+    def test_a_game_black_from_end_to_end_is_refused(self):
+        """The rule of the Amiga, the Atari ST, the Nintendo 64 and the X68000; one lit picture is enough to be only warned about."""
+        from PIL import Image
+        from retrorecomp import route_verdict
+        logo = saturn_title.FIRMWARE_FIELDS
+        cases = {'black after the firmware logo': (lambda field: field < logo, logo, 0, 'refused'), 'black from the start': (lambda field: False, 0, 0, 'refused'),
+                 'one lit picture': (lambda field: field == logo + 12, logo, 0, 'black'), 'still, never black': (lambda field: True, logo, 0, 'still'),
+                 'a direct start, its first picture alone is lit': (lambda field: field == 16, 0, 0, 'black'),
+                 'black, but some pictures the engine could not draw': (lambda field: field < logo, logo, 40, 'black')}
+        for name, (lit, first, not_drawn, said) in cases.items():
+            with self.subTest(name):
+                folder = Path(tempfile.mkdtemp(prefix='saturn-pictures-'))
+                self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
+                for field in range(16, logo + 1000 - 16 * not_drawn, 16):       # a picture not drawn has no file
+                    Image.new('RGB', (8, 4), (9 if lit(field) else 0, 0, 0)).save(folder / f'frame-{field:06}.png')
+                seen = saturn_build.liveness(folder, first, logo + 1000)
+                if said == 'refused':
+                    with self.assertRaisesRegex(saturn_build.ConversionError, 'Sega Saturn validation did not produce a usable picture'):
+                        saturn_conversion.require_a_picture(seen, not_drawn)
+                else:
+                    saturn_conversion.require_a_picture(seen, not_drawn)
+                    row = saturn_conversion.check_row('final', logo + 1000, {**self._probe(), 'liveness': seen})
+                    self.assertEqual(route_verdict.verdict({'final_checks': [row]})['kind'], said)
+        saturn_conversion.require_a_picture(saturn_build.liveness(folder, logo, 300), 0)       # a run that never left the firmware
+
     def _probe(self):
-        return saturn_build.read_run(RUN, 0, Path('check.log'))
+        return {**saturn_build.read_run(RUN, 0, Path('check.log')), 'liveness': {}}
 
 if __name__ == '__main__':
     unittest.main()
