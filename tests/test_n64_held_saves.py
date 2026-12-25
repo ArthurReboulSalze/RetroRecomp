@@ -1,4 +1,4 @@
-"""The Nintendo 64's save file when another program holds it, or when it has another size (native/n64_machine/n64_player.c): never replaced.
+"""The Nintendo 64's save file when another program holds it, or when it has another size (native/n64_machine/n64_player.c): never written over.
 
 The player's own functions are taken from its source as they stand and run on the core's save memory (its real size and layout: the EEPROM, the four
 controller paks, the SRAM and the Flash, one file), around a stand-in for the core. No ROM, no engine, no window. The kit's side (the notice, a
@@ -22,7 +22,7 @@ static uint8_t *rr_n64_save_memory(RrN64Session *s, size_t *size) { (void)s; *si
 '''
 
 MAIN = r'''
-static char file[1100], backup[1200];
+static char file[1100], backup[1200], aside[1200];
 static uint8_t image[SAVE_BYTES + 64], got[SAVE_BYTES + 128];
 /* The file is `size` bytes of `text` in every kind of save, over the erased value. */
 static void fill(uint8_t *data, char text) {
@@ -62,6 +62,7 @@ int main(int argc, char **argv) {
     if (argc < 2) return 2;
     snprintf(file, sizeof file, "%s/saves.bin", argv[1]);
     snprintf(backup, sizeof backup, "%s.bak", file);
+    snprintf(aside, sizeof aside, "%s.unusable-1", file);
     if (!can_hold(file)) { printf("SKIP\n"); return 0; }
 
     /* no file: a new save, and the next run reads it; a game that saves nothing writes nothing */
@@ -100,17 +101,31 @@ int main(int argc, char **argv) {
     game_saves('m');
 #endif
 
-    /* another size, larger, smaller or empty: left alone, by the game and by a match's end; not said to be held */
+    /* another size, larger, smaller or empty: set aside whole, and the game saves again, by itself and at a match's end */
     const size_t sizes[] = {SAVE_BYTES + 64, SAVE_BYTES + 1, SAVE_BYTES - 1, 0};
     for (unsigned n = 0; n < sizeof sizes / sizeof sizes[0]; n++) {
         write_file('o', sizes[n]);
         start();
-        CHECK(!memory_is('o') && !saves_hold.held && !saves_hold.refused);
+        CHECK(!memory_is('o') && !saves_hold.held && !saves_hold.refused && saves_hold.aside);
+        CHECK(file_is(aside, 'o', sizes[n]) && !there(file));
+        saves_store();
+        CHECK(!there(file));                     /* a game that saves nothing writes nothing */
         game_saves('l');
-        CHECK(file_is(file, 'o', sizes[n]));
-        CHECK(!saves_commit());
-        CHECK(file_is(file, 'o', sizes[n]) && !there(backup));
+        CHECK(file_is(file, 'l', SAVE_BYTES));
+        fill(memory, 'k');
+        CHECK(saves_commit() && file_is(file, 'k', SAVE_BYTES) && file_is(backup, 'l', SAVE_BYTES));
+        start();
+        CHECK(memory_is('k') && !saves_hold.aside && file_is(aside, 'o', sizes[n]));
+        remove(aside); remove(backup); remove(file);
     }
+    /* one that cannot be set aside, a program reading it (half of a newer save, being copied there): left alone, and the player is told */
+    write_file('o', SAVE_BYTES - 1);
+    keep_in_place(file);
+    start();
+    free_place(file);
+    CHECK(saves_hold.held && saves_hold.refused == 1 && !saves_hold.aside);
+    game_saves('l');
+    CHECK(file_is(file, 'o', SAVE_BYTES - 1) && !there(aside) && saves_hold.refused == 2);
 
     /* a match's end, on the host: the save written back, the one before kept; nothing before that */
     write_file('h', SAVE_BYTES);
@@ -120,6 +135,15 @@ int main(int argc, char **argv) {
     CHECK(file_is(file, 'h', SAVE_BYTES));
     CHECK(saves_commit());
     CHECK(file_is(file, 'w', SAVE_BYTES) && file_is(backup, 'h', SAVE_BYTES));
+    /* only read by another program when the match ends: the save stays, and so does the .bak, until the new one has its place */
+    fill(memory, 'y');
+    keep_in_place(file);
+    CHECK(!saves_commit());
+    free_place(file);
+    CHECK(file_is(file, 'w', SAVE_BYTES) && file_is(backup, 'h', SAVE_BYTES));
+    CHECK(saves_commit() && file_is(file, 'y', SAVE_BYTES) && file_is(backup, 'w', SAVE_BYTES));
+    fill(memory, 'w');
+    CHECK(saves_commit());
     remove(backup);
     /* held at that moment: not replaced, nor after, in what is left of the run */
     fill(memory, 'x');
@@ -151,14 +175,14 @@ int main(int argc, char **argv) {
 }
 '''
 
-FUNCTIONS = ('open_utf8', 'read_file', 'fnv', 'saves_read', 'saves_load', 'write_whole', 'saves_store', 'saves_commit')
+FUNCTIONS = ('open_utf8', 'read_file', 'fnv', 'saves_take', 'saves_load', 'write_whole', 'saves_store', 'saves_commit')
 
 
 class HeldSaveTests(unittest.TestCase):
     setUpClass = classmethod(held.HeldSaveTests.setUpClass.__func__)
     check = held.HeldSaveTests.check
 
-    def test_no_kind_of_save_is_replaced_while_another_program_holds_the_file_or_at_another_size(self):
+    def test_no_kind_of_save_is_written_over_when_the_file_is_held_or_has_another_size(self):
         self.assertEqual(sum(size for _, _, size in KINDS), SIZE)
         layout = (f'enum {{ SAVE_BYTES = {SIZE}, KINDS = {len(KINDS)} }};\nstatic const unsigned kinds[KINDS][2] = {{'
                   + ', '.join(f'{{{offset}, {size}}}' for _, offset, size in KINDS) + '};\n')

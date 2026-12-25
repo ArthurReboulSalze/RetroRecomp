@@ -33,6 +33,7 @@ extern "C" {
 #include "save_set_aside.h"
 }
 #include "save_read.h"
+#include "save_misspelled.h"
 #include "rr_driver.h"
 #include "runtime.h"
 #include "state_envelope.h"
@@ -64,7 +65,7 @@ uint32_t g_sum_count = 0;
 uint64_t g_since_flush = 0;
 wchar_t g_save_path[2048];
 bool g_save_writes = true;           // off for a guest in a session: its cartridge save is never written
-RrSaveHold g_save_hold = {false, 0};  // the save file is another program's: left alone for the whole run, whatever side_effects says (save_read.h)
+RrSaveHold g_save_hold = {};  // the save file is another program's: left alone for the whole run, whatever side_effects says (save_read.h)
 // A multiplayer session (hostkit_session.h), below: the session flag, the digest test switch, the clock the engine started on and the running hash of the mixed samples.
 bool g_session = false;
 uint64_t g_clock_at_start = 0;      // the session's clock the engine was started with (it reads its guest epoch once, at its start)
@@ -322,16 +323,25 @@ bool write_atomically(const wchar_t* path, const std::vector<uint8_t>& bytes) {
     return false;
 }
 
+// The sizes of a save that this game's chip writes. An EEPROM is of 512 bytes or of 8 KB: the engine learns which from the game's own requests, and writes a file of that size.
+bool save_size_fits(size_t size) { return size == RR_GBA_SAVE_LIMIT || (RR_GBA_SAVE_LIMIT == 8192 && size == 512); }
+
 // The save file before the engine opens it. One that another program holds is tried for two seconds, then left alone for the whole run; the engine, which would not start on it,
-// is given a path where there is none (main). One larger than the chip, which would stop the engine too, is set aside whole. A shorter one is read as far as it goes.
+// is given a path where there is none (main). One that has not the size of this game's chip is not its save (the engine stops on a larger one, reads a shorter one as far as it goes
+// and writes its own over it): it is set aside whole.
 int keep_link_image(const uint8_t* data, size_t size) {
+    if (!save_size_fits(size)) return 1;
     g_link_image.assign(data, data + size);
     return 0;
 }
 
 void take_save() {
     g_link_image.clear();
-    if (RR_GBA_SAVE_LIMIT > 0 && g_save_path[0]) rr_save_take(&g_save_hold, g_save_path, RR_GBA_SAVE_LIMIT, keep_link_image);
+    if (RR_GBA_SAVE_LIMIT <= 0 || !g_save_path[0]) return;
+    unsigned tries = RR_SAVE_TRIES;
+    while (!g_save_hold.held && !rr_save_recover(g_save_path)) g_save_hold.held = !rr_save_again(&tries);     // one left in a misspelled folder (save_misspelled.h)
+    if (g_save_hold.held) ++g_save_hold.refused;
+    else rr_save_take(&g_save_hold, g_save_path, RR_GBA_SAVE_LIMIT, keep_link_image);
 }
 
 std::vector<uint8_t> chip_image();   // defined with the state helpers below
@@ -843,30 +853,24 @@ size_t rrgba_session_save(void* out, size_t capacity) {
 }
 
 // The host, when a match ends cleanly: the save as it is now in memory goes to this PC's own save file, atomically (the engine writes a temporary file and renames it), the previous
-// file kept beside it as ".bak" (itself written atomically). One that another program holds, now or when this run started, is not replaced. Nothing was written during the match (side_effects(false) on every seat). Nothing changed in memory: nothing to write.
+// file then kept beside it as ".bak" (save_read.h: it takes that name once the new one is in place). One that another program holds, now or when this run started, is not replaced, nor
+// one that is no longer of this chip's size. Nothing was written during the match (side_effects(false) on every seat). Nothing changed in memory: nothing to write.
 bool rrgba_session_save_commit(void) {
     if (!(g_api || g_link) || !g_save_path[0] || g_save_hold.held) return false;
     if (g_link ? !(g_link->machine(0).bus.save().dirty() || g_link_unwritten) : !g_api->save_dirty()) return true;
     uint8_t* data = nullptr;
     size_t size = 0;
     unsigned tries = RR_SAVE_TRIES;
-    const RrSaveFound found = rr_save_read(g_save_path, SIZE_MAX, &tries, &data, &size);
-    if (found == RR_SAVE_HELD) {
-        fprintf(stderr, "[host] the cartridge save is held by another program: it is not rewritten\n");
+    const RrSaveFound found = rr_save_read(g_save_path, RR_GBA_SAVE_LIMIT, &tries, &data, &size);
+    free(data);
+    if (found == RR_SAVE_HELD || (found == RR_SAVE_READ && !save_size_fits(size))) {
+        fprintf(stderr, "[host] the cartridge save is held by another program, or is not one of this game's: it is not rewritten\n");
         return false;
-    }
-    if (found == RR_SAVE_READ) {
-        const std::vector<uint8_t> previous(data, data + size);
-        free(data);
-        const std::wstring backup = std::wstring(g_save_path) + L".bak";
-        if (!write_atomically(backup.c_str(), previous)) {
-            fprintf(stderr, "[host] the previous cartridge save could not be kept as a backup: the save is not rewritten\n");
-            return false;
-        }
     }
     make_parent_folders(g_save_path);
     if (g_link) {                                              // the link: the first console's chip, atomically (the engine's own write is not in this path)
-        if (!write_atomically(g_save_path, link_chip_bytes(g_link->machine(0).bus.save()))) {
+        const std::vector<uint8_t> chip = link_chip_bytes(g_link->machine(0).bus.save());
+        if (!rr_save_write_kept(g_save_path, chip.data(), chip.size(), &tries)) {
             fprintf(stderr, "[host] the cartridge save could not be written\n");
             return false;
         }
@@ -874,11 +878,16 @@ bool rrgba_session_save_commit(void) {
         g_link_unwritten = false;
         return true;
     }
-    if (!g_api->flush_save()) {
-        fprintf(stderr, "[host] the cartridge save could not be written\n");
+    RrSaveKeep keep;
+    if (!rr_save_keep(&keep, g_save_path, &tries)) {
+        fprintf(stderr, "[host] the previous cartridge save could not be kept as a backup: the save is not rewritten\n");
         return false;
     }
-    return true;
+    bool written;
+    do written = g_api->flush_save(); while (!written && rr_save_again(&tries));
+    rr_save_kept(&keep, written, &tries);
+    if (!written) fprintf(stderr, "[host] the cartridge save could not be written\n");
+    return written;
 }
 
 bool rrgba_session_save_put(const void* in, size_t size) {
@@ -922,6 +931,7 @@ void rrgba_session_begin(uint64_t clock) {
 uint64_t rrgba_interpreted(void) { return interpreted_any(); }
 unsigned rrgba_link_seats(void) { return g_link_seats; }
 unsigned rrgba_save_refused(void) { return g_save_hold.refused; }
+bool rrgba_save_aside(void) { return g_save_hold.aside; }
 uint64_t rrgba_frames(void) { return g_link ? link_ppu()->frame_count() : g_api ? g_api->frames() : 0; }
 
 bool rrgba_state_path(wchar_t* path, size_t capacity) { return state_location(path, capacity, "states", ".rrstate"); }

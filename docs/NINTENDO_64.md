@@ -282,10 +282,11 @@ Ocarina of Time and F-Zero X, the Flash of Majora's Mask, the controller pak of 
 process given the kept file plays on, and again with a copy in which one byte of the written kind is changed: their RDRAM differs (from frame
 0 to 510 depending on when the game reads it), so the game reads the kept file, and reading it leaves the file as it was; a quick state taken
 before the save was written, loaded by a fresh process, leaves the file holding what the route wrote; a file cut to half, an empty file or a
-folder in its place never stops the game (600 frames) and is left as it was.
+folder in its place never stops the game (600 frames; left as it was then, set aside since 1.15.7, below).
 
-**A save that is held, or too large (1.15.7).** `saves.bin` held by another program at the start is tried for two seconds, then left alone until the game is closed, and the player
-is told; a file of any other size than expected is left alone too, a larger one included, which earlier games replaced. The end of a match follows the same rule on the host's PC
+**A save that is held, or of another size (1.15.7).** `saves.bin` held by another program at the start is tried for two seconds, then left alone until the game is closed, and the player
+is told; a file of any other size than expected, a larger one included, is set aside whole as `saves.bin.unusable-1`, the player is told and the game saves again (earlier games
+replaced a larger one). The end of a match writes over neither, on the host's PC
 (`tests/test_n64_held_saves.py`; `tools/n64_saves_check.py` holds the file of a real game: Super Mario 64, 24 December 2026).
 
 **F-Zero X: what the owner saw, closed on 15 November 2026.** The owner played F-Zero X (PAL) and accepted it for the experimental version, seeing a vibration on

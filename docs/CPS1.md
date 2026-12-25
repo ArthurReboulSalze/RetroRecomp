@@ -495,8 +495,8 @@ processor. CPU fidelity: the reference run (every instruction interpreted) equal
 claimed; the pictures of five sets and the sound of the model agree with MAME. Gameplay: the routes of the conversion, not full games. Physical latency: not measured.
 
 **Saves.** The 93C46 EEPROM (settings, scores) is kept in `datas/saves/CPS1-<sha256 of the romset>.rrsave` in interactive play: written when the game changes it,
-loaded at start; a file that does not belong to the set or fails its checksum is left alone and not written over, and the game starts with
-a blank EEPROM. Validation runs never read or write it.
+loaded at start; a file that does not belong to the set or fails its checksum is set aside whole as `<file>.unusable-1` (since 1.15.7; it was left in its place), and the game starts with
+a blank EEPROM and saves again. Validation runs never read or write it.
 
 **The sound CPU's ROM.** The Z80 translation covers the fixed 32 KiB and the first two 16 KiB banks of the sound ROM, as on the CPS-1
 boards; banks 2 to 5 hold the note data (MAME's comment on the bank register: "banked (contains music data)"). Code that ran from

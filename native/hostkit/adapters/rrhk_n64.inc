@@ -279,6 +279,7 @@ static size_t n64_session_options(char *out, size_t capacity) {
  * headless run never comes through the kit. */
 static const struct { bool windowed; } ca = {true};
 #include "hostkit/adapters/rrhk_save_held.inc"
+static unsigned n64_save_notice(void) { return rrc_save_aside_notice(saves_hold.aside); }
 
 static bool n64_run_frame(uint16_t p1, uint16_t p2) {
     const uint64_t frame = frame_number;
@@ -402,7 +403,7 @@ const RrhkMachine *rrhk_adapter(void) {
             .gfx_options = n64_gfx_options, .gfx_option_count = G_COUNT, .gfx_apply = n64_gfx_apply,
             .digest = n64_digest, .side_effects = n64_side_effects, .session_begin = n64_session_begin,
             .stick_actions = n64_stick_actions,
-            .session_save = n64_session_save, .session_save_put = n64_session_save_put, .session_save_commit = saves_commit,
+            .session_save = n64_session_save, .session_save_put = n64_session_save_put, .session_save_commit = saves_commit, .save_notice = n64_save_notice,
             .session_option = n64_session_option, .session_options = n64_session_options,
             .option_rows = n64_option_rows, .key_event = n64_key_event,   /* "CPU speed" on F2's options page */
             .pad_rows = n64_pad_rows, .pad_row_count = 4,   /* "Controller pak" on each player's gamepad page */

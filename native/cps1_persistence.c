@@ -1,6 +1,7 @@
 /* EEPROM saves of the CPS-1.5 (QSound) and CPS-2 boards, see cps1_persistence.h. Original work: MIT.
  * One file per exact set, written atomically (temporary file, flush, replace). A file that does not belong to this set,
- * has another size or fails its checksum is never used and never overwritten: the game starts with a blank EEPROM.
+ * has another size or fails its checksum is never used and never overwritten: it is set aside whole (save_set_aside.h), and the
+ * game starts with a blank EEPROM and saves again.
  * The write is made off the frame path: a worker thread writes the last contents once the EEPROM has been stable for about
  * a second (a game changes its cells one after another on a coin or at start), and the last contents are written when
  * play ends. A flush to disk can wait for a busy disk for a long while; the picture and the sound never do. */
@@ -44,7 +45,7 @@ typedef atomic_flag rr_lock;
 enum { HEADER = 96, PAYLOAD_MAX = 128 };
 static const uint8_t magic[8] = {'R', 'R', 'C', 'P', 'S', 'E', '0', '1'};
 enum { TICK_MS = 50, STABLE_TICKS = 20 };       /* the contents are written after 1 s without a change */
-static bool active, held, unusable;
+static bool active, held, aside;
 static rr_flag blocked, stopping;
 static wchar_t save_path[32768];
 static rr_lock lock = RR_LOCK_INIT;
@@ -185,7 +186,7 @@ static void join_worker(void) { pthread_join(worker, NULL); }
 
 bool rr_cps1_save_begin(void)
 {
-    active = held = unusable = false;
+    active = held = aside = false;
     flag_store(&blocked, false);
     flag_store(&stopping, false);
     worker_started = false;
@@ -195,17 +196,20 @@ bool rr_cps1_save_begin(void)
     if (!rr_cps1_save_path(save_path, 32768)) { flag_store(&blocked, true); return false; }
     uint8_t data[PAYLOAD_MAX];
     const int result = read_saved(data, size);
-    if (result == 1 && !cps1_eeprom_load(data, size)) flag_store(&blocked, true);
-    else if (result < 0) flag_store(&blocked, true);
-    held = result == -2;
-    unusable = flag_load(&blocked) && !held;
+    if (result == -1 || (result == 1 && !cps1_eeprom_load(data, size))) {
+        aside = rr_save_set_aside(save_path);
+        held = !aside;                                      /* nothing is written over what could not be moved */
+        fprintf(stderr, aside ? "The save file could not be used: kept aside, the game starts without it.\n"
+                              : "The save file could not be used nor set aside: nothing is saved.\n");
+    } else held = result == -2;
+    flag_store(&blocked, held);
     active = true;
     snapshot_size = size;
     return !flag_load(&blocked);
 }
 
 bool rr_cps1_save_held(void) { return held; }
-bool rr_cps1_save_unusable(void) { return unusable; }
+bool rr_cps1_save_aside(void) { return aside; }
 void rr_cps1_save_side_effects(bool allowed) { effects_allowed = allowed; }
 
 void rr_cps1_save_frame(void)
@@ -221,8 +225,8 @@ void rr_cps1_save_frame(void)
 }
 
 /* The host's save, written back once when a match ends cleanly (hostkit.h session_save_commit): the EEPROM as it is in memory, over the
- * file the game reads alone, atomically, the previous file kept as `.bak`. A file that could not be used at the start (damaged, another
- * set) is never written over. */
+ * file the game reads alone, atomically, the previous file kept as `.bak`. A file that could not be read at the start is
+ * never written over. */
 bool rr_cps1_save_commit(void)
 {
     if (!active || flag_load(&blocked)) return false;

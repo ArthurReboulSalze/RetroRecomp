@@ -1007,6 +1007,7 @@ native/nes_machine_checks.c
 native/nes_machine_state.inc
 native/nes_mapper_state.inc
 native/nes_mmc1_checks.c
+native/nes_open.h
 native/nes_ppu_checks.c
 native/nes_ppu_fast.inc
 native/nes_ppu_lazy.inc
@@ -1118,6 +1119,7 @@ native/saturn_machine/saturn_bands.c
 native/saturn_machine/saturn_game.c
 native/saturn_machine/saturn_host.c
 native/saturn_machine/saturn_host.h
+native/save_misspelled.h
 native/save_read.h
 native/save_set_aside.c
 native/save_set_aside.h
@@ -1138,6 +1140,7 @@ native/scummvm/patches/0007-retrorecomp-crt-light.patch
 native/scummvm/patches/0008-retrorecomp-settings-switch-row.patch
 native/scummvm/patches/0009-retrorecomp-f3-looks.patch
 native/scummvm/patches/0010-retrorecomp-style-order.patch
+native/scummvm/patches/0011-retrorecomp-utf8-code-page.patch
 native/sega16_checks.c
 native/sega_arcade/decrypt_tool.c
 native/sega_arcade/fd1089.c
@@ -2106,6 +2109,7 @@ tests/reading_pins.json
 tests/stamp_moves.json
 tests/state_keys.json
 tests/test_ab_conversion_guard.py
+tests/test_accent_folders.py
 tests/test_amiga_blitter.py
 tests/test_amiga_cd32_pad.py
 tests/test_amiga_codegen.py
@@ -2434,6 +2438,7 @@ tests/test_neogeo_snapshot.py
 tests/test_neogeo_vectors.py
 tests/test_neogeo_z80_vectors.py
 tests/test_nes.py
+tests/test_nes_accent_save.py
 tests/test_nes_build.py
 tests/test_nes_checks.py
 tests/test_nes_held_save.py

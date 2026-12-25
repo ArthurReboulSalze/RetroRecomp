@@ -14,6 +14,7 @@
 #include "platform_io.h"
 #include "embedded_resources.h"
 #include "save_read.h"
+#include "save_misspelled.h"
 static const struct { bool windowed; } ca = {true};   /* what the next piece asks of a machine: its notices are given from rr_gb_run_frame, which only a window calls */
 #include "hostkit/adapters/rrhk_save_held.inc"
 
@@ -58,6 +59,7 @@ static unsigned g_rr_save_tries = RR_SAVE_TRIES;         /* one budget for all t
 static bool g_rr_save_held;              /* held when the game read it */
 static bool g_rr_match_save_held;        /* held when the kit asked for the match's save, before the game */
 static bool g_rr_state_loaded;           /* a state was loaded in this run: the cartridge RAM is the one it brought */
+static bool g_rr_save_aside;             /* a file of another size was set aside: the game goes on without it, and saves again */
 static std::vector<uint8_t> g_rr_files_read;             /* the files as the game read them: each one's size, then its bytes */
 /* Interleaved stereo produced since the kit last took the sound: a ring made once, so that a sample or a frame never allocates or moves the rest. */
 enum { RR_GB_PCM_LIMIT_FRAMES = 16384, RR_GB_PCM_CAPACITY = RR_GB_PCM_LIMIT_FRAMES * 2 };
@@ -207,30 +209,45 @@ static int rr_gb_height(void) { return GB_SCREEN_HEIGHT; }
 
 /* ---- the game's files ---- */
 static FILE *rr_gb_open_save(const void *path) {
-    FILE *file = fopen((const char *)path, "rb");
-    if (!file && errno == EINVAL) errno = ENOENT;         /* a cartridge title Windows takes for no file name (the runtime's former names): no such file */
-    return file;
+#ifdef _WIN32
+    wchar_t wide[4096];
+    const bool known = rr_from_utf8((const char *)path, wide, 4096) != 0;
+    FILE *file = rr_save_open_recovered((const char *)path);
+    if (!file && errno == EINVAL && GetLastError() == ERROR_INVALID_NAME) errno = ENOENT;     /* a cartridge title Windows takes for no file name (the runtime's former names): no such file */
+    return rr_save_opened(file, known ? wide : NULL);
+#else
+    return fopen((const char *)path, "rb");
+#endif
 }
 
-/* The runtime's reading of one of the two files (sdl_load_battery_ram, sdl_load_rtc_data: gameboy_host.py). true: the file was read, `found` is its own size
- * and `data` its bytes when that size is the one asked for. A held one refuses the other too, and a save under the game's former name: an older one. */
+/* The runtime's reading of one of the two files (sdl_load_battery_ram, sdl_load_rtc_data: gameboy_host.py). true: the file was read, `data` is its bytes and
+ * `found` its size, the one asked for. One of another size is not this game's: set aside whole (save_set_aside.c), then as no file. A held one refuses the
+ * other too, and a save under the game's former name: an older one. */
+static bool rr_gb_set_aside(const char *path) {
+    wchar_t wide[4096];
+    if (!rr_from_utf8(path, wide, 4096) || !rr_save_set_aside(wide)) return false;
+    g_rr_save_aside = true;
+    fprintf(stderr, "[host] the save file '%s' is not one of this game's: kept aside, the game starts without it\n", path);
+    return true;
+}
 static bool rr_gb_read_save(GBContext *ctx, const char *path, size_t size, std::vector<uint8_t> *data, size_t *found) {
     if (g_rr_save_held) return false;
     uint8_t *bytes;
     const RrSaveFound answer = rr_save_read_by(rr_gb_open_save, path, size, &g_rr_save_tries, &bytes, found);
-    if (answer == RR_SAVE_READ && *found == size) data->assign(bytes, bytes + size);
-    if (answer == RR_SAVE_READ) {
-        const uint64_t own = *found;
+    const bool usable = answer == RR_SAVE_READ && *found == size;
+    if (usable) {
+        const uint64_t own = size;
+        data->assign(bytes, bytes + size);
         g_rr_files_read.insert(g_rr_files_read.end(), (const uint8_t *)&own, (const uint8_t *)(&own + 1));
-        g_rr_files_read.insert(g_rr_files_read.end(), bytes, bytes + (*found < size ? *found : size));
+        g_rr_files_read.insert(g_rr_files_read.end(), bytes, bytes + size);
     }
     free(bytes);
-    if (answer == RR_SAVE_HELD) {
+    if (answer == RR_SAVE_HELD || (answer == RR_SAVE_READ && !usable && !rr_gb_set_aside(path))) {
         g_rr_save_held = true;
         if (ctx) ctx->persistence_load_failed = true;
         fprintf(stderr, "[host] the save file '%s' is held by another program: it is left alone, nothing is saved in this run\n", path);
     }
-    return answer == RR_SAVE_READ;
+    return usable;
 }
 
 /* Whether a match's end may write: the file is not there, or it can be read and has the size of what replaces it (0: any size). */
@@ -242,10 +259,9 @@ static bool rr_gb_file_free(const std::string &path, size_t size, unsigned *trie
     return answer == RR_SAVE_NONE || (answer == RR_SAVE_READ && (!size || found == size));
 }
 static bool rr_gb_has_clock(const GBContext *ctx) { return ctx->rom && ctx->rom_size > 0x147u && (ctx->rom[0x147] == 0x0F || ctx->rom[0x147] == 0x10); }   /* MBC3 with its timer */
-static bool rr_gb_match_may_write(const GBContext *ctx, const std::string &save) {
-    unsigned tries = RR_SAVE_TRIES;
-    const bool may = !g_rr_match_save_held && !ctx->persistence_load_failed && rr_gb_file_free(save, ctx->eram_size, &tries) &&
-                     (!rr_gb_has_clock(ctx) || rr_gb_file_free(save.substr(0, save.size() - 4) + ".rtc", 0, &tries));
+static bool rr_gb_match_may_write(const GBContext *ctx, const std::string &save, unsigned *tries) {
+    const bool may = !g_rr_match_save_held && !ctx->persistence_load_failed && rr_gb_file_free(save, ctx->eram_size, tries) &&
+                     (!rr_gb_has_clock(ctx) || rr_gb_file_free(save.substr(0, save.size() - 4) + ".rtc", 0, tries));
     if (!may) fprintf(stderr, "[session] the host's save is held by another program, or is not one of this game's: left as it is\n");
     return may;
 }
@@ -258,10 +274,11 @@ static void rr_gb_tell_held(void) {
         rrc_save_held_notice(1, ctx && ctx->eram && ctx->eram_size && !rr_gb_has_clock(ctx));
 }
 
-/* A file that the runtime refused (another size, a clock it does not know) stays where it is, and the runtime writes neither of the two in that run: the
- * player reads that saving is off, and the kit keeps no session but one that was resumed (RrhkMachine.save_notice). */
+/* A clock file of the right size that the runtime does not know (its own check, gbrt_decode_rtc_persistence: an unknown version, a newer game's) stays where
+ * it is, and the runtime writes neither of the two in that run: the player reads that saving is off, and the kit keeps no session but one that was resumed
+ * (RrhkMachine.save_notice). A file of another size was set aside, and the game saves again. */
 static bool rr_gb_files_refused(void) { return g_registered_ctx && g_registered_ctx->persistence_load_failed && !g_rr_save_held; }
-static unsigned rr_gb_save_notice(void) { return rr_gb_files_refused() ? RRHK_SAVE_OFF : 0; }
+static unsigned rr_gb_save_notice(void) { return rr_gb_files_refused() ? RRHK_SAVE_OFF : rrc_save_aside_notice(g_rr_save_aside); }
 
 /* One frame of the machine is the guest running after the call returns: the kit only hands the pad over. */
 static void rr_gb_link_apply_pad(int index, uint16_t word);
@@ -592,7 +609,7 @@ static bool rr_gb_session_save_put(const void *in, size_t size) {
 }
 
 /* At a clean end of a match the host writes the match's cartridge RAM (the in-memory one) to its own save file, once: the previous file stays as
- * `.bak` (a copy made first; no copy, no write), the new one goes through the runtime's atomic transaction (a staged file, then a replace). The
+ * `.bak` (a copy made first; no copy, no write; it takes that name once the new save is in place: save_read.h), the new one goes through the runtime's atomic transaction (a staged file, then a replace). The
  * kit holds the side effects off from SETUP to the end, so the gate of that transaction is opened for this one write. Nothing is written when another
  * program holds one of the game's files, now or at the start, or when the file is not of this game's size (rr_gb_match_may_write). The clock is the session's
  * and is not written. */
@@ -602,17 +619,19 @@ static bool rr_gb_session_save_commit(void) {
     if (!ctx || !ctx->eram || !rr_gb_save_size_valid(ctx->eram_size) || g_persistence_dir.empty()) return false;
     const fs::path directory(g_persistence_dir);
     const fs::path file = directory / (directory.filename().string() + ".sav");
-    if (!rr_gb_match_may_write(ctx, file.string())) return false;
-    std::error_code error;
-    if (fs::exists(file, error) && !error) {
-        fs::copy_file(file, fs::path(file.string() + ".bak"), fs::copy_options::overwrite_existing, error);
-        if (error) { fprintf(stderr, "[session] the previous save could not be kept as .bak: the save is not rewritten\n"); return false; }
-    }
+    unsigned tries = RR_SAVE_TRIES;
+    if (!rr_gb_match_may_write(ctx, file.string(), &tries)) return false;
     if (!ensure_parent_directory(file)) return false;
+    RrSaveKeep keep;
+    wchar_t wide[4096];                                             /* not file.wstring(): on Linux it throws for a folder whose name is no UTF-8 */
+    if (!rr_from_utf8(file.string().c_str(), wide, 4096) || !rr_save_keep(&keep, wide, &tries)) { fprintf(stderr, "[session] the previous save could not be kept as .bak: the save is not rewritten\n"); return false; }
     const bool before = g_rr_effects;
     g_rr_effects = true;
-    const bool written = write_persistence_transaction(file.string().c_str(), ctx->eram, ctx->eram_size, GB_PERSISTENCE_TEST_TARGET_BATTERY);
+    bool written;
+    do written = write_persistence_transaction(file.string().c_str(), ctx->eram, ctx->eram_size, GB_PERSISTENCE_TEST_TARGET_BATTERY);
+    while (!written && rr_save_again(&tries));
     g_rr_effects = before;
+    rr_save_kept(&keep, written, &tries);
     if (written) ctx->eram_dirty = false;
     uint64_t hash = 0xcbf29ce484222325ull;                          /* FNV-1a of the image written: the file can be checked against it */
     for (size_t i = 0; i < ctx->eram_size; ++i) hash = (hash ^ ctx->eram[i]) * 0x100000001b3ull;

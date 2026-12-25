@@ -91,9 +91,12 @@ class ManifestTests(unittest.TestCase):
         _, root = self.manifest_of()
         settings = root.find('.//{urn:schemas-microsoft-com:asm.v3}windowsSettings')
         names = {child.tag.split('}')[1]: child.text for child in settings}
-        self.assertEqual(names, {'dpiAware': 'true/pm', 'dpiAwareness': 'PerMonitorV2,PerMonitor'})
-        # Nothing else that changes how a game behaves: no code page, long paths or common controls.
-        for forbidden in ('activeCodePage', 'longPathAware', 'Microsoft.Windows.Common-Controls', 'gdiScaling'):
+        self.assertEqual(names, {'dpiAware': 'true/pm', 'dpiAwareness': 'PerMonitorV2,PerMonitor', 'activeCodePage': 'UTF-8'})
+        # The UTF-8 code page, forbidden until 1.15.7 as a precaution, corrects a defect: the engines that open files with narrow calls put a
+        # save beside a folder with an accent, or did not start (tests/test_accent_folders.py). It is Windows 10 1903's own namespace.
+        self.assertIsNotNone(settings.find('{http://schemas.microsoft.com/SMI/2019/WindowsSettings}activeCodePage'))
+        # Nothing else that changes how a game behaves: no long paths or common controls.
+        for forbidden in ('longPathAware', 'Microsoft.Windows.Common-Controls', 'gdiScaling'):
             self.assertNotIn(forbidden, MANIFEST_XML)
         host = (Path(__file__).resolve().parents[1] / 'native/hostkit/shell/rrhk_main.c').read_text(encoding='utf-8')
         self.assertIn('SDL_HINT_WINDOWS_DPI_AWARENESS, "permonitorv2"', host)

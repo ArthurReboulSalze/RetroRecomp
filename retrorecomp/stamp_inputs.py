@@ -486,7 +486,7 @@ RAW_FILES = frozenset(('native/saturn_machine/patches/01-word-lanes.patch', 'nat
                        'native/scummvm/patches/0001-retrorecomp-pack-launch-nodialog.patch',
                        'native/scummvm/patches/0002-retrorecomp-options-page.patch', 'native/scummvm/patches/0003-retrorecomp-theme-colours.patch',
                        'native/scummvm/patches/0004-retrorecomp-crt-looks.patch', 'native/scummvm/patches/0005-retrorecomp-game-profiles.patch',
-                       'native/scummvm/patches/0006-retrorecomp-screen-effect-row.patch', 'native/scummvm/patches/0007-retrorecomp-crt-light.patch', 'native/scummvm/patches/0008-retrorecomp-settings-switch-row.patch', 'native/scummvm/patches/0009-retrorecomp-f3-looks.patch', 'native/scummvm/patches/0010-retrorecomp-style-order.patch', 'native/scummvm/LICENSE',
+                       'native/scummvm/patches/0006-retrorecomp-screen-effect-row.patch', 'native/scummvm/patches/0007-retrorecomp-crt-light.patch', 'native/scummvm/patches/0008-retrorecomp-settings-switch-row.patch', 'native/scummvm/patches/0009-retrorecomp-f3-looks.patch', 'native/scummvm/patches/0010-retrorecomp-style-order.patch', 'native/scummvm/patches/0011-retrorecomp-utf8-code-page.patch', 'native/scummvm/LICENSE',
                        # Debian's libmad security patches, pinned by their SHA-256 in scummvm_build.LIBMAD_PATCHES.
                        'native/scummvm/libmad/md_size.diff', 'native/scummvm/libmad/length-check.patch'))
 
@@ -1270,18 +1270,21 @@ SHARED_INPUTS = {
     ),
     # A save that another program holds, for the machines that keep what a game wrote on its disks: told apart from « no save » and never
     # written over (native/save_read.h), and the notice that says so (host role, in HOST_NATIVE above).
-    # The one helper that sets an unusable save file aside: the PlayStation's memory card, the one-file saves of the
-    # Atari ST and the Commodore 64, the Game Boy Advance's cartridge save (save_read.h names it for the others).
-    # cart_save.c moves to it in a later release, with identical results, and its machines join the owners then.
+    # One reading of a save file, and one end of a match, for them, for cart_save.c, for the PlayStation's memory card and for the saves of the
+    # Neo Geo and the CPS boards (their own files); it names the helper that sets an unusable file aside.
     ('shares:held_saves', 'psx', 'ng', 'cps1', 'cps2', *CART_SAVES): (
+        'native/save_read.h',
         'native/save_set_aside.h',
     ),
-    ('atarist', 'c64', 'gba', 'psx'): (
+    # That helper: the PlayStation's memory card, the one-file saves of the Atari ST, the Commodore 64 and the Nintendo 64, the cartridge saves of the
+    # Game Boy, the Game Boy Color, the Game Boy Advance and the NES, the saves of the Neo Geo and the CPS boards, the copies of written disks, the
+    # X68000's SRAM. cart_save.c moves to it in a later release, with identical results, and its machines join the owners then.
+    ('atarist', 'c64', 'cps1', 'cps2', 'gb', 'gbc', 'gba', 'n64', 'nes', 'ng', 'psx', 'x68', 'shares:disk_copies'): (
         'native/save_set_aside.c',
     ),
-    # One reading of a save file for them, for cart_save.c and for the saves of the Neo Geo and the CPS boards (their own files).
-    ('shares:held_saves', 'ng', 'cps1', 'cps2', *CART_SAVES): (
-        'native/save_read.h',
+    # A cartridge save that a game made before 1.15.7 left in a misspelled folder (Windows, a path with an accent), found again.
+    ('gb', 'gbc', 'gba', 'nes'): (
+        'native/save_misspelled.h',
     ),
     'shares:held_saves': (
         'native/hostkit/adapters/rrhk_save_held.inc',

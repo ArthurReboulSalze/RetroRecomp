@@ -141,9 +141,10 @@ const uint8_t *rr_st_ram(const RrStSession *s, size_t *size);
 
 /* What the game wrote to its disks, sector by sector, whatever the disk's format (the image itself never changes). The table is
  * also part of a quick state. serialize: malloc'd bytes (the file form, versioned, with a checksum). restore: 0 done, 3 invalid
- * (the table stays empty). pending: 1 once when the table changed and no sector was written for `quiet` frames. */
+ * (the table stays as it was). refused: what restore would answer, and the table is not touched. pending: 1 once when the table changed and no sector was written for `quiet` frames. */
 size_t rr_st_writes_serialize(const RrStSession *s, uint8_t **out);
 int rr_st_writes_restore(RrStSession *s, const uint8_t *data, size_t size);
+int rr_st_writes_refused(const RrStSession *s, const uint8_t *data, size_t size);
 int rr_st_writes_pending(RrStSession *s, unsigned quiet);
 unsigned rr_st_writes_count(const RrStSession *s);
 

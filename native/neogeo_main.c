@@ -404,6 +404,22 @@ static int report(void) {
     rr_ng_fallback_report(f);rr_ng_persist_report(f);fprintf(f,"}\n");
     int okay=!ferror(f);return fclose(f)==0 && okay;
 }
+/* The save file at the end of the run. A window's player was told at the start of a file that is held, or of a save that has no place, and the run was a good one: only a save
+ * that could not be written now is said, and makes the run fail (`save_told`: main then has nothing to add). A headless run reports each of them but the held file. */
+static int save_told;
+static void close_save(void) {
+    if(rr_ng_persist_close() || rr_ng_persist_held())return;
+    if(!headless) {
+        if(persistent_load_failed)return;
+        save_told=1;
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING,"Neo Geo saves",
+            "Your scores and memory-card data could not be saved. Check access to the game folder or whether another copy of the game is running.",NULL);
+    }
+    save_failed=1;
+}
+static void tell_failure(int result,int argc) {
+    if(result && argc==1 && !save_told)SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR,"Neo Geo","Unable to start this Neo Geo game.",NULL);
+}
 static int execute(int argc,char **argv) {
     for(int i=1;i<argc;++i) {
         if(!strcmp(argv[i],"--headless"))headless=1;
@@ -512,11 +528,7 @@ static int execute(int argc,char **argv) {
     }
     if(headless)loop_wall_seconds=(double)(SDL_GetPerformanceCounter()-loop_begin)/frequency;
     if(save_path && !save_at && !state_file(save_path,0))save_failed=1;
-    if(!rr_ng_persist_close() && !rr_ng_persist_held()) {      /* a held file: the kit said at the start that nothing is saved */
-        if(!headless && !persistent_load_failed)SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING,"Neo Geo saves",
-            "Your scores and memory-card data could not be saved. Check access to the game folder or whether another copy of the game is running.",NULL);
-        save_failed=1;
-    }
+    close_save();
     int okay=report() && !save_failed && !host_result && !probe_result;
     if(pcm && fclose(pcm))okay=0;
     if(trace_file && fclose(trace_file))okay=0;
@@ -536,7 +548,7 @@ int main(void) {
         wchar_t path[32768];DWORD n=GetModuleFileNameW(NULL,path,32768);
         if(!n || n>=32768 || (INT_PTR)ShellExecuteW(NULL,L"open",path,aes_mode?L"--mvs":L"--aes",NULL,SW_SHOWNORMAL)<=32)result=3;
     }
-    if(result && argc==1)SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR,"Neo Geo","Unable to start this Neo Geo game.",NULL);
+    tell_failure(result,argc);
     for(int i=0;i<argc;++i)free(argv[i]);free(argv);LocalFree(wide_argv);return result;
 }
 
@@ -550,7 +562,7 @@ int main(int argc,char **argv) {
         if(child<0)result=3;
         else if(!child){execl("/proc/self/exe",argv[0],aes_mode?"--mvs":"--aes",(char*)NULL);_exit(127);}
     }
-    if(result && argc==1)SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR,"Neo Geo","Unable to start this Neo Geo game.",NULL);
+    tell_failure(result,argc);
     return result;
 }
 #endif

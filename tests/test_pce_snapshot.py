@@ -121,8 +121,8 @@ class MultitapTests(unittest.TestCase):
         self.assertEqual(shared.count('bool rr_cart_save_commit('), 1)     # one shared function (the Super Nintendo's, which the PC Engine calls)
         self.assertIn('rr_save_replace_kept(staged, save->path, &tries)', shared)
         keep = (ROOT / 'native/save_read.h').read_text(encoding='utf-8').split('static inline bool rr_save_replace_kept(')[1].split('\n}\n')[0]
-        self.assertIn('L"%ls.bak"', keep)
-        self.assertLess(keep.index('rr_save_replace(staged, path, tries)'), keep.index('rr_save_replace(copy, backup, tries)'))   # atomic, the save first
+        order = [keep.index(step) for step in ('rr_save_keep(&keep, path, tries)', 'rr_save_replace(staged, path, tries)', 'rr_save_kept(&keep, ok, tries)')]
+        self.assertEqual(order, sorted(order))      # the old save copied, the new one in place (atomic), then the copy is the .bak
         self.assertIn('scenario_commit', (ROOT / 'native/cart_save_checks.c').read_text(encoding='utf-8'))
 
     def test_the_bridge_plugs_the_multitap_now_and_after_a_reset(self):

@@ -28,6 +28,8 @@ void rr_nes_extra_sprites(bool enabled);
 /* How many of the game's save files another program held at the start (save_read.h): this run writes none of them. In cyc_host.c
  * (nes_runtime.adapt_saves); named here and not in retro_nes.h, which the quick states' key covers. */
 unsigned rr_nes_saves_refused(void);
+bool rr_nes_save_aside(void);        /* a file of another size was set aside at the start: the game saves again */
+static unsigned save_notice(void) { return rrc_save_aside_notice(rr_nes_save_aside() && !rr_nes_saves_refused()); }
 /* Multiplayer (hostkit_session.h): the raw in-process snapshot and the portable digest of nes_machine_state.inc. */
 size_t rr_nes_snap_bound(void);
 size_t rr_nes_snap_save(void *buffer, size_t capacity);
@@ -207,6 +209,7 @@ const RrhkMachine *rrhk_adapter(void) {
             .side_effects = side_effects, .session_save = session_save, .session_save_put = session_save_put,
             /* a game with no cartridge save has nothing to write back (the host is then told nothing) */
             .session_save_commit = cyc_nvram_size(0) || cyc_nvram_size(1) ? session_save_commit : NULL, .session_options = session_options,
+            .save_notice = save_notice,
         };
     }
     return &machine;

@@ -90,6 +90,7 @@ struct RrAmigaSession {
     std::map<std::string, std::vector<uint8_t>> files;   // lower-case name -> bytes
     fs::path save_dir;
     std::set<std::string> held_files;                     // an install's saved files that another program holds since the start (save_read.h)
+    bool folder_gone = false;                            // the drive or the share of the install's saves did not answer at the start: every name is held
     unsigned held_refused = 0;                            // the times the player is to be told of them
     bool saves = false, ntsc = false;
     int model = RR_AMIGA_MODEL_A500;
@@ -455,7 +456,7 @@ static int save_cb(void *, const char *name, uint32_t offset, const uint8_t *dat
         std::copy(data, data + size, next.begin() + offset);
     }
     if (S->session) return overlay_put(key, next.data(), (uint32_t)next.size(), false) ? 0 : RR_DOS_DISK_FULL;
-    if (S->saves && S->held_files.count(key)) S->held_refused++;
+    if (S->saves && (S->folder_gone || S->held_files.count(key))) S->held_refused++;
     else if (S->saves && !rr_amiga_savefile::replace_file(S->save_dir / upath(key), next)) return RR_DOS_DISK_FULL;
     S->files[key] = std::move(next);
     return 0;
@@ -466,7 +467,7 @@ static int remove_cb(void *, const char *name) {
     // A name the folder could not hold names no file: there is nothing to note, and every entry of the overlay stays one `overlay_valid` takes.
     if (S->session) { if (rr_amiga_savefile::inside_folder(key)) overlay_put(key, nullptr, 0, true); return 0; }
     S->files.erase(key);
-    if (S->saves && S->held_files.count(key)) S->held_refused++;
+    if (S->saves && (S->folder_gone || S->held_files.count(key))) S->held_refused++;
     else if (S->saves && rr_amiga_savefile::inside_folder(key)) { std::error_code ec; fs::remove(S->save_dir / upath(key), ec); }
     return 0;
 }
@@ -927,22 +928,24 @@ extern "C" RrAmigaSession *rr_amiga_open(const RrAmigaGame *game, char *error, s
         const fs::path folder = game->save_dir && *game->save_dir ? upath(game->save_dir) : fs::path();
         S->save_dir = folder;
         if (!folder.empty())
-            rr_amiga_savefile::read_folder(folder, [&](const fs::path &file, std::vector<uint8_t> &&bytes, bool held) {
+            S->folder_gone = !rr_amiga_savefile::read_folder(folder, [&](const fs::path &file, std::vector<uint8_t> &&bytes, bool held) {
                 const std::string key = lower(utf8(fs::relative(file, folder)));
                 if (held) { S->held_files.insert(key); S->held_refused = 1; }
                 else own[key] = std::move(bytes);
             });
+        if (S->folder_gone) S->held_refused = 1;
         for (auto &f : own)
             if (rr_amiga_savefile::inside_folder(f.first)) overlay_put(f.first, f.second.data(), (uint32_t)f.second.size(), false);
     } else if (game->save_dir && *game->save_dir) {
         S->saves = true;
         S->save_dir = upath(game->save_dir);
         // A held file is not an empty one: the game reads the install's own file (or none), and what it saves there stays in memory.
-        rr_amiga_savefile::read_folder(S->save_dir, [&](const fs::path &file, std::vector<uint8_t> &&bytes, bool held) {
+        S->folder_gone = !rr_amiga_savefile::read_folder(S->save_dir, [&](const fs::path &file, std::vector<uint8_t> &&bytes, bool held) {
             const std::string key = lower(utf8(fs::relative(file, S->save_dir)));
             if (held) { S->held_files.insert(key); S->held_refused = 1; }
             else S->files[key] = std::move(bytes);
         });
+        if (S->folder_gone) S->held_refused = 1;
     }
     try {
         // The chip RAM the install's BaseMem needs (512 KiB, or 1 MiB, or 2 MiB above it), read before the machine is configured.
@@ -2279,7 +2282,7 @@ extern "C" size_t rr_amiga_session_save(RrAmigaSession *s, void *out, size_t cap
 // The host's saves written back at the match's clean end: the overlay's last entry of every name, to the save folder, the previous
 // files kept in "<save folder>.bak" (amiga_savefile.h, commit_folder). The overlay stays as it is.
 extern "C" int rr_amiga_session_save_commit(RrAmigaSession *s) {
-    if (!s->session || s->save_dir.empty()) return 0;
+    if (!s->session || s->save_dir.empty() || s->folder_gone) return 0;
     std::map<std::string, std::optional<std::vector<uint8_t>>> last;
     overlay_walk(s->overlay.data(), s->overlay_used, [&](const std::string &name, bool removed, const uint8_t *bytes, uint32_t n) {
         if (removed) last[name] = std::nullopt;

@@ -14,3 +14,5 @@ static bool rrc_save_held_notice(unsigned refused, bool whole) {
    if (ca.windowed) rrhk_notice(rr_tr("Save file in use elsewhere: nothing is saved"), 12000);
    return true;
 }
+/* RrhkMachine.save_notice of these machines: the file was not one the game can use and was set aside; the game saves again. */
+static inline unsigned rrc_save_aside_notice(bool aside) { return aside ? RRHK_SAVE_ASIDE : 0; }

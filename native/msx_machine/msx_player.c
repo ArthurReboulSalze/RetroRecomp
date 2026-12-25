@@ -45,6 +45,7 @@ static size_t msx_session_save(void *out, size_t capacity);
 static bool msx_session_save_put(const void *in, size_t size);
 static void msx_session_begin(uint64_t clock);
 static bool msx_session_save_commit(void);
+static unsigned msx_save_notice(void);           /* what became of the SRAM's file and of the disks' copies (RrhkMachine.save_notice) */
 /* What a frame does outside the machine (the cartridge's SRAM file, the copies of written disks): off for silent frames and for a
  * guest during a whole session, the process's end included (a guest never writes its own save). */
 static bool msx_effects_allowed = true;
@@ -104,6 +105,8 @@ static int disks_commit(void) { return disks_write(rr_disk_copies_commit); }    
 
 static void disks_at_exit(void) { if (msx_effects_allowed) disks_save(); }
 
+static bool disks_aside(void) { return copies.aside != 0; }
+
 /* What the game wrote on the disk in drive A: that disk's copy is due (disks_save) and its bytes travel with every snapshot from
  * now on (msx_snapshot.inc). */
 static void disk_take_written(void)
@@ -160,7 +163,9 @@ static unsigned msx_route_disk_count(void) { return RR_MSX_DISKS; }
 static void msx_route_disk(unsigned index) { (void)index; }
 static MsxFdc *msx_route_fdc(void) { return NULL; }
 static unsigned msx_route_disk_count(void) { return 0; }
+static bool disks_aside(void) { return false; }
 #endif
+static unsigned msx_save_notice(void) { const unsigned sram = msx_sram_notice(); return sram ? sram : rrc_save_aside_notice(disks_aside()); }
 
 /* The cartridge's battery SRAM (msx_cart.c, msx_sram.c), when the conversion found one (RR_MSX_SRAM_BIT): beside the game in a
  * window; a headless run touches no file unless --sram names one. Its report gives the memory's hash at the start and at the
@@ -278,7 +283,7 @@ static wchar_t state_save_file[32768], state_load_file[32768];
 static unsigned long state_save_at;
 static int state_save_due, state_load_due;
 
-/* A path given on the command line: argv is in the ANSI code page on Windows (the game's manifest names no UTF-8 code page),
+/* A path given on the command line: argv is in the process's code page on Windows (UTF-8 by the game's manifest, the PC's own before Windows 10 1903),
  * as fopen reads the other options' paths; UTF-8 elsewhere. */
 static int headless_path(const char *v, wchar_t *out)
 {

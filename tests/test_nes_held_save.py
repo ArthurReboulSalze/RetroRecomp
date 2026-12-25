@@ -1,4 +1,5 @@
-"""A NES save that another program holds when the game starts (native/save_read.h): the game plays, and the file is never replaced.
+"""A NES save that another program holds when the game starts (native/save_read.h): the game plays, and the file is never replaced. One that is
+not the cartridge's (another size) is set aside whole (native/save_set_aside.h), and the game saves again.
 
 The engine's own save file, as a conversion patches it (nes_runtime.adapt_saves), and the end of a match (SESSION_COMMIT) are built with an
 authored stand-in for the cartridge's memory and run on real files (no ROM, no window). Skipped without the pinned engine.
@@ -14,8 +15,8 @@ ENGINE = ROOT / '.deps' / 'nesrecomp' / 'runner' / 'cyc' / 'cyc_save.inc'
 
 # The cartridge's memory (region 0) and the Datach's (region 1), and what cyc_host.c gives the save file.
 MACHINE = r'''
-static uint8_t memory[2][8];
-static const size_t sizes[2] = {8, 4};
+static uint8_t memory[2][65536];
+static size_t sizes[2] = {8, 4};
 static size_t cyc_nvram_size(unsigned region) { return sizes[region]; }
 static bool cyc_nvram_export(unsigned region, void *out, size_t n) { if (n != sizes[region]) return false; memcpy(out, memory[region], n); return true; }
 static bool cyc_nvram_import(unsigned region, const void *in, size_t n) { if (n != sizes[region]) return false; memcpy(memory[region], in, n); return true; }
@@ -72,13 +73,59 @@ int main(int argc, char **argv) {
    memcpy(memory[0], "progres2", 8);
    CHECK(save_write(cartridge, 0) && holds(cartridge, "progres2"));
 
-   /* a file of another size is refused, never replaced */
-   for (int longer = 0; longer < 2; longer++) {
-      const char *text = longer ? "progress and more" : "prog";
-      put(cartridge, text);
+   /* a file of another size (empty, short, long) is set aside whole, the player is told, and the game starts blank and saves again */
+   static const char *const sizes_met[] = {"", "prog", "progress and more"};
+   for (unsigned i = 0; i < 3; i++) {
+      char aside[1200];
+      snprintf(aside, sizeof aside, "%s.unusable-%u", cartridge, i + 1);
+      put(cartridge, sizes_met[i]);
       power_on();
-      CHECK(!save_load(cartridge, 0) && !save_hold[0].held);
-      CHECK(holds(cartridge, text));
+      CHECK(!rr_nes_save_aside());
+      CHECK(save_load(cartridge, 0) && !save_hold[0].held && rr_nes_save_aside() && !rr_nes_saves_refused());
+      CHECK(!there(cartridge) && holds(aside, sizes_met[i]) && !memcmp(memory[0], blank, 8));
+      CHECK(save_write(cartridge, 0) && !there(cartridge));      /* nothing saved in this run: no file */
+      memcpy(memory[0], "new game", 8);
+      CHECK(save_write(cartridge, 0) && holds(cartridge, "new game") && holds(aside, sizes_met[i]));
+      power_on();
+      CHECK(save_load(cartridge, 0) && !rr_nes_save_aside() && !memcmp(memory[0], "new game", 8));
+   }
+   /* the Datach's own file the same way, the cartridge's beside it untouched */
+   {
+      char aside[1200];
+      snprintf(aside, sizeof aside, "%s.unusable-1", datach);
+      put(datach, "too long");
+      power_on();
+      CHECK(save_load(cartridge, 0) && save_load(datach, 1) && !save_hold[0].aside && save_hold[1].aside && rr_nes_save_aside());
+      CHECK(!there(datach) && holds(aside, "too long") && holds(cartridge, "new game") && !memcmp(memory[0], "new game", 8));
+      memcpy(memory[1], "card", 4);
+      CHECK(save_write(datach, 1) && holds(datach, "card"));
+      remove(datach);
+   }
+   /* a file of another size that cannot be moved (another program reads it) is left alone for the run, like one that cannot be read */
+   put(cartridge, "prog");
+   power_on();
+   keep_in_place(cartridge);
+   CHECK(save_load(cartridge, 0) && save_hold[0].held && !rr_nes_save_aside() && rr_nes_saves_refused() == 1);
+   free_place(cartridge);
+   memcpy(memory[0], "new game", 8);
+   CHECK(save_write(cartridge, 0) && holds(cartridge, "prog"));
+   CHECK(!rr_nes_session_save_commit() && holds(cartridge, "prog") && !there(backup));
+
+   /* every size a cartridge of the console keeps, as the game of before wrote it (its memory, byte for byte): read, never set aside */
+   {
+      static const size_t kept[] = {128, 256, 512, 1024, 1152, 2048, 4096, 8192, 8320, 9216, 16384, 32768, 33792, 65536};
+      for (unsigned i = 0; i < sizeof kept / sizeof *kept; i++) {
+         sizes[0] = kept[i];
+         FILE *f = fopen(cartridge, "wb");
+         for (size_t k = 0; k < kept[i]; k++) fputc((int)(k * 7 + i) & 255, f);
+         fclose(f);
+         power_on();
+         CHECK(save_load(cartridge, 0) && !rr_nes_save_aside() && !rr_nes_saves_refused());
+         bool same = true;
+         for (size_t k = 0; k < kept[i]; k++) same = same && memory[0][k] == ((k * 7 + i) & 255);
+         CHECK(same && there(cartridge));
+      }
+      sizes[0] = 8;
    }
 
    /* held for the whole start: the game starts on a blank cartridge, the player is told once, nothing is written once the file is free */
@@ -129,6 +176,15 @@ int main(int argc, char **argv) {
    CHECK(holds(cartridge, "progress") && !there(backup));
    CHECK(rr_nes_session_save_commit() && holds(cartridge, "matchend") && holds(backup, "progress"));
    CHECK(rr_nes_session_save_commit() && holds(backup, "progress"));                         /* already equal: left alone */
+   /* the save can be read and not replaced: it stays, and the .bak keeps the one before until the new save has its place */
+   memcpy(memory[0], "matchtwo", 8);
+   keep_in_place(cartridge);
+   CHECK(!rr_nes_session_save_commit());
+   free_place(cartridge);
+   CHECK(holds(cartridge, "matchend") && holds(backup, "progress"));
+   CHECK(rr_nes_session_save_commit() && holds(cartridge, "matchtwo") && holds(backup, "matchend"));
+   memcpy(memory[0], "matchend", 8);
+   CHECK(rr_nes_session_save_commit());
 
    /* a guest writes nothing of its own */
    power_on();
@@ -155,8 +211,8 @@ class NesHeldSaveTests(unittest.TestCase):
         saves = nes_runtime.adapt_saves(ENGINE.read_text(encoding='utf-8'))
         write = saves[saves.index('static bool save_write('):]
         self.assertNotIn('fopen(', write.replace('save_fdopen(', ''))
-        self.assertLess(write.index('save_open(temporary)'), write.index('MOVEFILE_REPLACE_EXISTING'))
-        self.assertLess(write.index('save_flush(fd)'), write.index('rename(temporary,path)'))
+        self.assertLess(write.index('save_open(temporary)'), write.index('rr_nes_replace(temporary,path)'))     # Windows
+        self.assertLess(write.index('save_flush(fd)'), write.index('rename(temporary,path)'))                       # Linux
 
     def test_the_player_is_told_and_the_kit_knows(self):
         adapter = (ROOT / 'native/hostkit/adapters/rrhk_nes.c').read_text(encoding='utf-8')
@@ -165,6 +221,9 @@ class NesHeldSaveTests(unittest.TestCase):
         self.assertIn('rrc_save_held_notice(rr_nes_saves_refused(), true);', frame[:frame.index('\n}\n')])
         self.assertIn('.before_frame = before_frame', adapter)
         self.assertEqual(hostkit.adapter_includes('nes'), ['adapters/rrhk_save_held.inc'])
+        # A file set aside: the kit says it (« Save unreadable: set aside »).
+        self.assertIn('.save_notice = save_notice', adapter)
+        self.assertIn('rrc_save_aside_notice(rr_nes_save_aside()', adapter)
 
 
 if __name__ == '__main__':

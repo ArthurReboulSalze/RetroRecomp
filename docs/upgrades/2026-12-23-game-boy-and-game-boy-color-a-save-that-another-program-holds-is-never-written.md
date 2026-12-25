@@ -11,8 +11,8 @@ empty one, and the player's file was replaced when it closed.
 - **The end of a match** follows the same rule on the host's PC: when one of the two files was held at the start, or is at the end, the save is left as it
   is and the game says « Save not updated ». So is a save file whose size is not the game's: before, the match's save replaced it (the file was kept as
   `.bak`). A guest is told nothing of its own save, which a match never uses.
-- **Nothing else changes:** a missing file is a new save, the files and their names are the same, and a file of the wrong size is still refused and
-  left as it is.
+- **Nothing else changes:** a missing file is a new save, the files and their names are the same, and a file of the wrong size is still refused (it is set aside since: see the
+  saves cut short, in this release).
 
 **What moves:** the **game and host stamps** of the Game Boy and the Game Boy Color, which already move in this release. The runtime's recorded speed
 profile still applies: none of the files it covers changed.

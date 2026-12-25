@@ -29,7 +29,7 @@
 #include <time.h>
 #include <wchar.h>
 #include "platform_io.h"
-#include "save_set_aside.h"
+#include "save_read.h"
 #include "runtime_i18n.h"
 #include "hostkit/hostkit.h"
 #include "retro_keyboard.h"
@@ -65,7 +65,7 @@ static gpu_vblank_cb engine_frame;
 static Stop engine_stop;
 static uint64_t frame;          /* vertical blanks since the start, the one in hand included: the engine's own count */
 static uint16_t held[2];
-static unsigned card_notice;    /* 0 nothing to say; 1 an unusable card file was set aside; 2 it could not be, saving is off */
+static unsigned card_notice;    /* 0 nothing to say; 1 an unusable card file was set aside; 2 it could not be, saving is off; 3 another program holds it: left alone */
 static char report_path[4096];
 
 /* ---- the picture: the console's own rows, 1x ---- */
@@ -338,17 +338,18 @@ void rr_psxr_cards(const char *folder, const MemcardSlotConfig slots[2]) {
             for (int n = 0; n < level; ++n) { wchar_t *slash = wcsrchr(up, L'\\'); if (slash) *slash = 0; }
             rr_mkdir(up);
         }
-        FILE *f = rr_fopen(file, L"rb");
-        if (f) {
-            fseek(f, 0, SEEK_END);
-            const bool whole = ftell(f) == MEMCARD_SIZE;
-            fclose(f);
-            if (!whole) usable = (card_notice = rr_save_set_aside(file) ? 1 : 2) == 1;
-        } else if (rr_exists(file)) usable = (card_notice = rr_save_set_aside(file) ? 1 : 2) == 1;     /* a folder, or unreadable */
+        uint8_t *data;
+        size_t size;
+        unsigned tries = RR_SAVE_TRIES;
+        const RrSaveFound found = rr_save_read(file, MEMCARD_SIZE, &tries, &data, &size);
+        free(data);
+        if (found == RR_SAVE_HELD) card_notice = 3;                      /* not read: nothing is known of the card it holds */
+        else if (found == RR_SAVE_READ && size != MEMCARD_SIZE) card_notice = rr_save_set_aside(file) ? 1 : 3;
+        usable = card_notice != 3;
     } else card_notice = 2;
     if (!usable) ours[0].enabled = 0;       /* no card in the port: the file stays untouched */
     memcard_init_slots(folder, ours);
-    if (!memcard_is_present(0)) {           /* nor when the engine could not open or make the file */
+    if (usable && !memcard_is_present(0)) { /* nor when the engine could not open or make the file */
         card_notice = 2;
         fprintf(stderr, "The memory card file cannot be used: nothing is saved.\n");
     }
@@ -440,7 +441,8 @@ static void end_frame(void) {
         if (!rrhk_open(rrhk_adapter(), RR_PSXR_TITLE, 3)) { fprintf(stderr, "The window could not be opened.\n"); finish(3); }
         opened = true;
         opened_at = GetTickCount64();
-        if (card_notice) rrhk_notice(rr_tr(card_notice == 1 ? "Save unreadable: set aside" : "Save unreadable: saving is off"), 6000);
+        if (card_notice == 3) rrhk_notice(rr_tr("Save file in use elsewhere: nothing is saved"), 12000);
+        else if (card_notice) rrhk_notice(rr_tr(card_notice == 1 ? "Save unreadable: set aside" : "Save unreadable: saving is off"), 6000);
     }
     ++frame;                    /* the kit asks for the pads of this blank, as the engine's own input of a check is given at this blank */
     engine_frame();

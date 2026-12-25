@@ -47,6 +47,7 @@ static bool run_frame(uint16_t p1, uint16_t p2) {
     rrc_save_held_notice(rrgba_save_refused(), true);
     return rrgba_frame_pads(p1, p2);
 }
+static unsigned save_notice(void) { return rrc_save_aside_notice(rrgba_save_aside()); }
 static void pause_machine(bool paused) { (void)paused; }
 static size_t audio(int16_t *pcm, size_t capacity) { return rrgba_audio(pcm, capacity); }
 static bool audio_enable(unsigned rate) { (void)rate; return true; }
@@ -77,6 +78,7 @@ const RrhkMachine *rrhk_adapter(void) {
             .digest = rrgba_digest, .side_effects = rrgba_side_effects,
             .session_save = rrgba_session_save, .session_save_put = rrgba_session_save_put,
             .session_save_commit = rrgba_session_save_commit, .session_begin = rrgba_session_begin,
+            .save_notice = save_notice,
             .link_consoles = (int)rrgba_link_seats(),
         };
     }

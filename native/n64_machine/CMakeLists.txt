@@ -170,7 +170,7 @@ if(NOT RR_RECOMP_VERSION)
   set(RR_RECOMP_VERSION "dev")
 endif()
 add_executable(n64_player n64_player.c n64_session.cpp ${RR_N64_GAME_C} "${RR_COMMON_NATIVE}/platform_io.c"
-  "${RR_COMMON_NATIVE}/libretro_vulkan_host.c")
+  "${RR_COMMON_NATIVE}/save_set_aside.c" "${RR_COMMON_NATIVE}/libretro_vulkan_host.c")
 target_include_directories(n64_player PRIVATE "${RR_COMMON_NATIVE}" "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(n64_player PRIVATE rr_n64_core)
 set_target_properties(n64_player PROPERTIES OUTPUT_NAME "RetroRecomp-N64")

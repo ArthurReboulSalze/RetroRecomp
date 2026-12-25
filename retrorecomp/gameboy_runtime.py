@@ -580,6 +580,7 @@ static void rr_gb_feedback(GBContext *ctx) {
         '''    ${GBRT_DIR}/src/platform_sdl.cpp
     ${GBRT_DIR}/src/retro_menu.c
     ${GBRT_DIR}/src/platform_io.c
+    ${GBRT_DIR}/src/save_set_aside.c
 )''')
     source += '\nif(WIN32)\n    target_link_libraries(gbrt PUBLIC gdi32)\nendif()\n'
     # The kit's shell in gbrt reads the resources (rrhk_main.c): they go with it, so that every program that links

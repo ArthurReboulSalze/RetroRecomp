@@ -24,7 +24,7 @@ SUPPORT = ('platform_io.c', 'platform_io.h', 'embedded_resources.h', 'retro_menu
            'runtime_i18n.h', 'runtime_catalog.inc', 'retro_keyboard.h', 'display_settings.h', 'autofire.h', 'game_options.h',
            'audio_filter.h', 'audio_cushion.h', 'scanline_sdl.h', 'scanlines.h', 'xbr_sdl.h', 'xbr_filter.h', 'scale2x.h',
            'console16_video.h', 'runtime_feedback.h', 'runtime_feedback.c', 'runtime_feedback_sdl.h',
-           'gba_machine.h', 'gba_machine.cpp', 'state_envelope.h', 'state_io.h', 'gamestate.h', 'save_read.h', 'save_set_aside.h', 'save_set_aside.c')
+           'gba_machine.h', 'gba_machine.cpp', 'state_envelope.h', 'state_io.h', 'gamestate.h', 'save_read.h', 'save_misspelled.h', 'save_set_aside.h', 'save_set_aside.c')
 ROM_RESOURCE, BIOS_RESOURCE, NOTICES_RESOURCE, IDENTITY_RESOURCE = 201, 202, 203, 205
 
 CMAKE = '''cmake_minimum_required(VERSION 3.20)
@@ -64,8 +64,22 @@ endif()
 '''
 
 
-# The most bytes a save file of each chip family can hold (the engine refuses a larger file and the game does not start): the player sets such a file aside.
+# The size of the save file of each chip family (an EEPROM's is this one or 512 bytes): the player sets a file of another size aside.
 SAVE_LIMITS = {'sram': 32768, 'flash64': 65536, 'flash128': 131072, 'eeprom': 8192}
+
+
+def engine_save_type(data: bytes) -> str:
+    """The chip the engine gives this cartridge (gba_rom_header.cpp, detect_save_type): the first identification string on a word boundary. A game that holds
+    two of them (Super Monkey Ball Jr.: an EEPROM's, then a Flash's) can have another one named first by the reader's report (gba.save_type)."""
+    from .gba import SAVE_SIGNATURES
+    found = []
+    for signature, kind in SAVE_SIGNATURES:
+        at = data.find(signature.encode('ascii'))
+        while at >= 0 and at % 4:
+            at = data.find(signature.encode('ascii'), at + 1)
+        if 0 <= at < len(data) - 16:
+            found.append((at, kind))
+    return min(found)[1] if found else 'none'
 
 
 def prepare(player: Path, stage: Path, game: Path, bios_code: Path, rom_file: Path, bios_file: Path, *, title: str, name: str,
@@ -87,8 +101,7 @@ def prepare(player: Path, stage: Path, game: Path, bios_code: Path, rom_file: Pa
     for file in SUPPORT:
         data = (ASSETS / 'native' / file).read_bytes()
         write_if_changed(player / file, data)
-    from .gba import save_type
-    save_limit = SAVE_LIMITS.get(save_type(Path(rom_file).read_bytes())[0], 0)
+    save_limit = SAVE_LIMITS.get(engine_save_type(Path(rom_file).read_bytes()), 0)
     write_if_changed(player / 'gba_game.h', ('#pragma once\n#define RR_GBA_TITLE %s\n#define RR_GBA_NAME %s\n#define RR_GBA_ROM_SHA1 "%s"\n'
                                               '#define RR_GBA_ROM_RESOURCE %d\n#define RR_GBA_BIOS_RESOURCE %d\n#define RR_GBA_SAVE_LIMIT %d\n#define RR_GBA_ROM_SHA256 "%s"\n'
                                               '#define RR_GBA_LINK_SEATS %d\n'

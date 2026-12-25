@@ -1,10 +1,11 @@
 /* The copies of the disks a game writes, kept beside the game: machine-neutral, MIT, Retro-Recomp. Included by a disk machine's
- * player (the Amstrad CPC, the MSX2+), compiled with platform_io.c.
+ * player (the Amstrad CPC, the MSX2+), compiled with platform_io.c and save_set_aside.c.
  *
  * A disk game's disks are embedded in the game and never changed there. What the game writes goes to the disk in memory (the
  * machine's controller writes `data`), and to a copy beside the game's settings, `<folder>/disk-<n>.dsk`:
- *   - at the start, a copy whose size is the disk's replaces the embedded bytes in memory (a copy of another size is not this
- *     disk's: the embedded one is kept);
+ *   - at the start, a copy whose size is the disk's replaces the embedded bytes in memory; a copy of another size (cut short, or
+ *     another disk's) is set aside whole (save_set_aside.h) and the embedded disk plays: the next write would replace it. So is one
+ *     the machine cannot use for another reason (rr_disk_copy_refused); one that cannot be moved is held, like the next;
  *   - a write marks the disk (rr_disk_copies_written); once the disks have been quiet for RR_DISK_COPY_QUIET frames, the marked
  *     ones are written (rr_disk_copies_frame), and again when the game closes (rr_disk_copies_save);
  *   - each copy is written beside its file (`.tmp`), flushed, then put in its place: a write that fails leaves the old copy
@@ -41,6 +42,7 @@ typedef struct {
     char folder[1024];                           /* UTF-8; empty: no copies */
     unsigned quiet;                              /* frames since the last write */
     unsigned refused;                            /* the times the player is to be told of a held copy (RrSaveHold) */
+    int aside;                                   /* a copy was set aside at the start: the player is told, and the game saves again */
 } RrDiskCopies;
 
 /* `folder` NULL or empty: a run that keeps no copy. Returns 0 when the folder's name is too long (no copies then). */
@@ -63,6 +65,23 @@ static int rr_disk_copy_path(const RrDiskCopies *c, unsigned n, wchar_t *out, si
     return rr_from_utf8(path, out, capacity);
 }
 
+static void rr_disk_copy_hold(RrDiskCopies *c, unsigned n)
+{
+    c->disk[n].held = 1;
+    ++c->refused;
+    fprintf(stderr, "The copy of disk %u is held by another program: it is left alone, nothing is saved in it in this run.\n", n + 1);
+}
+
+/* The copy of disk `n` is there and is not a disk this game can play on: set aside, or held when that fails. */
+static void rr_disk_copy_refused(RrDiskCopies *c, unsigned n)
+{
+    wchar_t path[1100];
+    if (!rr_disk_copy_path(c, n, path, sizeof path / sizeof *path)) return;
+    if (!rr_save_set_aside(path)) { rr_disk_copy_hold(c, n); return; }
+    c->aside = 1;
+    fprintf(stderr, "The copy of disk %u is not this disk's: kept aside, the game starts from its own disk.\n", n + 1);
+}
+
 /* The copies the game wrote in earlier runs, into memory; the number of disks that took one. */
 static unsigned rr_disk_copies_load(RrDiskCopies *c)
 {
@@ -73,15 +92,12 @@ static unsigned rr_disk_copies_load(RrDiskCopies *c)
         uint8_t *copy;
         size_t got;
         const RrSaveFound found = rr_save_read(path, c->disk[n].size, &tries, &copy, &got);
-        c->disk[n].held = found == RR_SAVE_HELD;
-        if (c->disk[n].held) {
-            ++c->refused;
-            fprintf(stderr, "The copy of disk %u is held by another program: it is left alone, nothing is saved in it in this run.\n", n + 1);
-        }
-        if (found == RR_SAVE_READ && got == c->disk[n].size) {   /* a copy of another size is not this disk's: the embedded one is kept */
+        c->disk[n].held = 0;
+        if (found == RR_SAVE_HELD) rr_disk_copy_hold(c, n);
+        else if (found == RR_SAVE_READ && got == c->disk[n].size) {
             memcpy(c->disk[n].data, copy, got);
             ++taken;
-        }
+        } else if (found == RR_SAVE_READ) rr_disk_copy_refused(c, n);
         free(copy);
     }
     return taken;

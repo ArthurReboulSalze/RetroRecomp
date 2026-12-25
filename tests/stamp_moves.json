@@ -976,6 +976,135 @@
    ],
    "why": "The floating bus is read 8 T-states earlier on the 48K and 3 on the 128K (native/zxs_machine/zxs_machine.c and .h: first fetch at 14339 and 14365), where the test programs checked on real machines pass. Of seven games compared, only Arkanoid changes: other bricks release a capsule. Bundles ride the same move (docs/UPGRADES.md#bundles-several-games-of-a-small-machine-in-one-executable-1157): the ZX Spectrum's player takes the folder a bundle names for its data (zxs_player.c's prepare_data_folder through native/hostkit/hostkit_home.h, spelled as SDL_GetBasePath spells the executable's folder, so the « Resume last session » key stays the same), and its profile says bundle_home.",
    "change": "docs/UPGRADES.md#zx-spectrum-the-floating-bus-read-at-the-moment-real-machines-read-it-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "a1200",
+    "amiga",
+    "atarist",
+    "c64",
+    "cdi",
+    "coleco",
+    "cpc",
+    "cps1",
+    "cps2",
+    "gb",
+    "gba",
+    "gbc",
+    "gg",
+    "gg/functions",
+    "gx400",
+    "konami/base",
+    "konami/rungun",
+    "konami/tmnt2",
+    "konami/xmen",
+    "md",
+    "megacd",
+    "msx",
+    "msx2",
+    "msx2plus",
+    "n64",
+    "nes",
+    "ng",
+    "pce",
+    "pcecd",
+    "psx",
+    "s32x",
+    "saturn",
+    "scummvm",
+    "sg1000",
+    "sms",
+    "sms/functions",
+    "snes",
+    "sys16",
+    "sys18",
+    "sys24",
+    "sys32",
+    "x68",
+    "xboard",
+    "yboard",
+    "zxs"
+   ],
+   "roles": [
+    "game",
+    "host"
+   ],
+   "why": "The manifest of every Windows game asks for the UTF-8 code page (retrorecomp/metadata.py; ScummVM's own by patch 0011), the settings file stays in the PC's page (native/platform_io.h), and the Game Boy, Game Boy Color and Game Boy Advance copy back a save an earlier game left in a misspelled folder (native/save_misspelled.h).",
+   "change": "docs/UPGRADES.md#windows-games-in-a-folder-with-an-accent-or-another-alphabet-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "a1200",
+    "amiga",
+    "atarist",
+    "c64",
+    "cpc",
+    "cps1",
+    "cps2",
+    "gb",
+    "gba",
+    "gbc",
+    "msx",
+    "msx2",
+    "msx2plus",
+    "n64",
+    "nes",
+    "ng",
+    "psx",
+    "x68"
+   ],
+   "roles": [
+    "game",
+    "host"
+   ],
+   "why": "At a match's end the .bak keeps the save before it until the new one is written, and a file that is no save any more does not take its place (save_read.h); a save, a memory card or a disk's copy of another size, or damaged, is set aside and the kit is told; one that cannot be read, on a network that is gone too, is left alone. The MSX and the MSX2 share the files only.",
+   "change": "docs/UPGRADES.md#saves-a-file-cut-short-is-set-aside-and-the-save-before-a-match-stays-until-the-new-one-is-written-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "cdi",
+    "gg",
+    "gg/functions",
+    "gx400",
+    "konami/base",
+    "konami/rungun",
+    "konami/tmnt2",
+    "konami/xmen",
+    "md",
+    "megacd",
+    "pce",
+    "pcecd",
+    "s32x",
+    "sms",
+    "sms/functions",
+    "snes",
+    "sys16",
+    "sys18",
+    "sys24",
+    "sys32",
+    "xboard",
+    "yboard"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "save_read.h: the end of a match in two halves, one name for a .bak that cannot be replaced; a network place or a drive that is gone is not a missing file; a set-aside file never takes a name that is in use.",
+   "change": "docs/UPGRADES.md#saves-a-file-cut-short-is-set-aside-and-the-save-before-a-match-stays-until-the-new-one-is-written-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "nes"
+   ],
+   "roles": [
+    "game",
+    "host"
+   ],
+   "why": "On Windows the cartridge's save is read and written by its wide path (nes_open.h): in a folder whose name has an accent, or letters of another alphabet, none was kept. A save of another size is set aside (save_set_aside.c) instead of stopping the game.",
+   "change": "docs/UPGRADES.md#nintendo-nes-the-save-kept-in-a-folder-with-an-accent-1157"
   }
  ]
 }

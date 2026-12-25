@@ -12,8 +12,8 @@ its own `datas/saves` card:
 1. the save route runs with no card file: the game must write one (the file is only written when the card changed);
 2. a fresh process plays the load route with that card, and another with none: their traces must differ (the game read it),
    and each leaves its last picture for a person to read;
-3. five unusable card files (empty, half, one byte short, one byte long, a folder) are each set aside whole as
-   `<card>.unusable-1` and the game plays the load route as with no card (same trace).
+3. four unusable card files (empty, half, one byte short, one byte long) are each set aside whole as `<card>.unusable-1`, a
+   folder in the card's place, which cannot be read, is left there, and the game plays the load route as with no card (same trace).
 
 Writes only under --out (default `.build/psx-saves/<exe name>`): the cards, traces, pictures and `saves.json`. Reads the game.
 """
@@ -138,12 +138,12 @@ def main() -> int:
         before = None if data is None else hashlib.sha256(data).hexdigest()
         run_ = run(exe, folder, 'load', arguments.load_frames, load, target)
         aside = folder / 'card.mcr.unusable-1'
-        kept_whole = aside.is_dir() and (aside / 'inside.txt').is_file() if data is None else digest(aside) == before
+        kept_whole = (target / 'inside.txt').is_file() and not aside.exists() if data is None else digest(aside) == before
         same = run_['rows'] == empty['rows']
-        variants[label] = {'exit': run_['exit'], 'set_aside_whole': kept_whole, 'plays_as_with_no_card': same,
+        variants[label] = {'exit': run_['exit'], 'kept_whole': kept_whole, 'plays_as_with_no_card': same,
                            'stderr': run_['stderr']}
-    checks['every unusable card file is set aside whole and the game plays as with no card'] = all(
-        v['exit'] == 0 and v['set_aside_whole'] and v['plays_as_with_no_card'] for v in variants.values())
+    checks['every unusable card file is kept whole, set aside, and the game plays as with no card'] = all(
+        v['exit'] == 0 and v['kept_whole'] and v['plays_as_with_no_card'] for v in variants.values())
     result['damaged'] = variants
     result['checks'] = checks
     (out / 'saves.json').write_text(json.dumps(result, indent=2), encoding='utf-8')

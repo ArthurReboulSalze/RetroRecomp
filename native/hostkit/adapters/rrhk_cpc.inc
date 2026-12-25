@@ -307,6 +307,7 @@ const RrhkMachine *rrhk_adapter(void) {
       /* The disk's save in a match: the host's disk A travels to every seat, played in memory, written back at a clean end. */
       t->session_save = cpc_session_save; t->session_save_put = cpc_session_save_put;
       t->session_begin = cpc_session_begin; t->session_save_commit = cpc_session_save_commit;
+      t->save_notice = cpc_save_notice;
       t->session_keys = x_session_keys;
       t->input_frame = c_input_frame;
       t->settings_loaded = x_settings_loaded; t->help_rows = c_help_rows;
