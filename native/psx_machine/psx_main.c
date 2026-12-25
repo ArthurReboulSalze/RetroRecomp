@@ -13,7 +13,6 @@
 #endif
 #include <SDL.h>
 #include <math.h>
-#include <errno.h>
 #include <limits.h>
 #include <stdbool.h>
 #include <stdio.h>
@@ -189,8 +188,9 @@ static size_t host_card_size;
 static int matched;          /* a multiplayer game: its card is the match's, never this PC's file again */
 static int auto_disc = 1;    /* the automatic disc change (psx_session.c): the player's F2 row, --auto-disc; never in a match */
 static int card_option;     /* --card: a headless run reads and writes this card file as the window does its own (evidence) */
-static unsigned card_notice; /* 0 nothing to say; 1 an unusable card file was set aside; 2 it could not be, saving is off */
-unsigned rr_psx_card_notice(void) { return card_notice; }
+static RrSaveHold card_hold;     /* the card's file at the start (save_read.h) */
+static int card_aside;           /* it was set aside: a session opened again (the renderer, a restart) finds no file any more */
+unsigned rr_psx_card_notice(void) { return card_hold.held ? 3 : card_aside; }      /* RrhkMachine.save_notice: RRHK_SAVE_IN_USE, RRHK_SAVE_ASIDE or 0 */
 
 RrPsxSession *rr_psx_host_session(void) { return session; }
 
@@ -240,40 +240,32 @@ static uint64_t fnv(const void *data, size_t size, uint64_t h) {
 }
 
 /* The memory card of slot 1 is written to the game's data folder when it changed (the core keeps it in memory). It is the raw
- * 128 KiB of the card (the .mcr form other programs read too). A file the game cannot use (another size, a folder, unreadable)
- * is moved aside whole to "<card>.unusable-N" and the game starts with the core's empty card; when it cannot be moved, it stays
- * untouched and nothing is saved this session. A card of the right size with damaged contents is the console's own case: the
- * BIOS or the game says so and offers to format it. */
+ * 128 KiB of the card (the .mcr form other programs read too). A file that was read whole and is not a card (another size) is
+ * moved aside whole to "<card>.unusable-N" and the game starts with the core's empty card. One that cannot be read now, tried for
+ * two seconds, or that cannot be moved, says nothing of the card it holds: it stays untouched and nothing is saved in this run
+ * (save_read.h). A card of the right size with damaged contents is the console's own case: the BIOS or the game says so and offers
+ * to format it. */
 static int card_write(const uint8_t *card, size_t size);
+static int card_take(const uint8_t *data, size_t got) {
+    size_t size = 0;
+    uint8_t *card = rr_psx_card(session, &size);
+    if (!card || got != size) return 1;
+    memcpy(card, data, size);
+    return 0;
+}
 static void card_sync(int load) {
     size_t size = 0;
     uint8_t *card = rr_psx_card(session, &size);
     if (!card || !size || !card_path[0]) return;
     if (load) {
-        uint8_t *read = (uint8_t *)malloc(size);
-        if (!read) { card_path[0] = 0; card_notice = 2; return; }
-        errno = 0;
-        FILE *f = rr_fopen(card_path, L"rb");
-        int usable = 0, present = f != NULL || (errno != 0 && errno != ENOENT);
-        if (f) {
-            usable = fread(read, 1, size, f) == size && fgetc(f) == EOF && !ferror(f);
-            fclose(f);
-        }
-        if (usable) memcpy(card, read, size);
-        free(read);
-        if (present && !usable) {
-            card_notice = rr_save_set_aside(card_path) ? 1 : 2;
-            if (card_notice == 2) card_path[0] = 0;
-            fprintf(stderr, card_notice == 1 ? "The memory card file could not be used: set aside, the game starts with an "
-                                               "empty card.\n"
-                                             : "The memory card file could not be used nor set aside: nothing is saved.\n");
-        }
+        if (!card_hold.held) rr_save_take(&card_hold, card_path, size, card_take);     /* held once, left alone for the whole run */
+        if (card_hold.aside) card_aside = 1;
         card_hash = fnv(card, size, FNV_BASIS);
         return;
     }
     if (matched && !effects_allowed) return;   /* a match: no seat writes until the host's commit at its clean end */
     uint64_t h = fnv(card, size, FNV_BASIS);
-    if (h == card_hash) return;
+    if (h == card_hash || card_hold.held) return;
     if (card_write(card, size)) card_hash = h;
 }
 
@@ -456,8 +448,9 @@ unsigned rr_psx_host_auto_changes(void) { return session ? rr_psx_auto_disc_chan
 int rr_psx_host_card_commit(void) {
     size_t size = 0;
     const uint8_t *card = rr_psx_card(session, &size);
-    if (!card || !size || !card_path[0]) return 0;
+    if (!card || !size || !card_path[0] || card_hold.held) return 0;
     unsigned tries = RR_SAVE_TRIES;
+    if (!rr_save_replaceable(card_path, size, &tries, NULL)) return 0;
     make_game_folders(card_path);
     if (!rr_save_write_kept(card_path, card, size, &tries)) return 0;   /* the old file and its .bak stay as they are */
     card_hash = fnv(card, size, FNV_BASIS);

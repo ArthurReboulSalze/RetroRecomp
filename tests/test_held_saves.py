@@ -683,6 +683,72 @@ int main(void) {
 }
 '''
 
+# The PlayStation's card at the start and during play: its own functions over a 16-byte card.
+PSX_CARD = r'''
+#define FNV_BASIS 0
+static uint8_t memory[16];
+static uint64_t card_hash;
+static wchar_t card_path[4096];
+static int matched, effects_allowed = 1;
+static void *session;
+static uint8_t *rr_psx_card(void *s, size_t *size) { (void)s; *size = sizeof memory; return memory; }
+static uint64_t fnv(const uint8_t *data, size_t size, uint64_t hash) { while (size--) hash = hash * 31 + *data++; return hash; }
+static int card_write(const uint8_t *card, size_t size);
+'''
+PSX_CARD_MAIN = r'''
+#define GOOD "sixteen letters!"
+/* A new run of the game: the core's empty card, then the file as it is found. */
+static void start(void) {
+   memset(memory, 0, sizeof memory);
+#ifndef OLD
+   card_hold = (RrSaveHold){0}; card_aside = 0;
+#endif
+   card_sync(1);
+}
+static void game_saves(const char *text) { memcpy(memory, text, sizeof memory); card_sync(0); }
+static bool blank(void) { static const uint8_t none[16]; return !memcmp(memory, none, 16); }
+int main(int argc, char **argv) {
+   static char file[1100], aside[1200];
+   if (argc < 2) return 2;
+   snprintf(file, sizeof file, "%s/card.mcr", argv[1]);
+   snprintf(aside, sizeof aside, "%s.unusable-1", file);
+   rr_from_utf8(file, card_path, 4096);
+   if (!can_hold(file)) { printf("SKIP\n"); return 0; }
+   start();                                              /* no card yet */
+   CHECK(blank() && !rr_psx_card_notice());
+   game_saves(GOOD);
+   CHECK(holds(file, GOOD));
+   start();
+   CHECK(!memcmp(memory, GOOD, 16) && !rr_psx_card_notice());
+   /* a good card that cannot be read now: left where it is, for the whole run, the session opened again included */
+   hold(file);
+   start();
+   CHECK(blank() && rr_psx_card_notice() == 3);
+   let_go(file);
+   CHECK(holds(file, GOOD) && !there(aside));
+   game_saves("lost, and told ");
+   card_sync(1);
+   game_saves("lost once more ");
+   CHECK(holds(file, GOOD) && !there(aside) && rr_psx_card_notice() == 3);
+#ifdef _WIN32
+   /* the same when the program lets the file be renamed, but not read */
+   HANDLE other = CreateFileW(card_path, GENERIC_READ, FILE_SHARE_DELETE, NULL, OPEN_EXISTING, 0, NULL);
+   start();
+   CloseHandle(other);
+   CHECK(holds(file, GOOD) && !there(aside) && rr_psx_card_notice() == 3);
+#endif
+   /* read whole and not a card: set aside, the game saves again; the notice stays when the session opens again before a frame */
+   put(file, "half a c");
+   start();
+   card_sync(1);
+   CHECK(blank() && holds(aside, "half a c") && !there(file) && rr_psx_card_notice() == 1);
+   game_saves(GOOD);
+   CHECK(holds(file, GOOD));
+   printf("%s\n", failures ? "FAILED" : "PASSED");
+   return failures != 0;
+}
+'''
+
 # What a Neo Geo's player is told when the game closes: main and its messages, over a save file that answers as told.
 NEOGEO_CLOSE = r'''
 static int headless, persistent_load_failed, save_failed, closes, held, boxes;
@@ -771,6 +837,13 @@ class HeldSaveTests(unittest.TestCase):
         for machine, source in commits.items():
             with self.subTest(machine=machine):
                 self.check(COMMON + source + END_MAIN)
+
+    def test_the_card_of_the_playstation(self):
+        main = (NATIVE / 'psx_machine/psx_main.c').read_text(encoding='utf-8')
+        state = main[main.index('static RrSaveHold card_hold;'):main.index('RrPsxSession *rr_psx_host_session(')]
+        self.check(COMMON + PSX_CARD + state + functions('psx_machine/psx_main.c', 'card_take', 'card_sync', 'make_game_folders', 'file_replace', 'card_write') + PSX_CARD_MAIN)
+        adapter = (NATIVE / 'hostkit/adapters/rrhk_psx.c').read_text(encoding='utf-8')
+        self.assertIn('.save_notice = rr_psx_card_notice,', adapter)       # 1 and 3 are the kit's RRHK_SAVE_ASIDE and RRHK_SAVE_IN_USE
 
     def test_a_save_set_aside_is_said_and_no_hint_takes_its_place(self):
         kit = (functions('hostkit/adapters/rrhk_save_held.inc', 'rrc_save_held_notice', 'rrc_save_aside_notice') + functions('hostkit/adapters/rrhk_start_hint.inc', 'rrc_start_hint')

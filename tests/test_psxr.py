@@ -387,19 +387,21 @@ class OurWindow(unittest.TestCase):
         self.assertIn('return !_wchdir(home);', folder)
         self.assertIn(' if (!windowed) freeze_heartbeat_start(name); }', self.function('rr_psxr_watch'))
 
-    def test_a_card_of_the_wrong_size_or_unreadable_is_set_aside(self):
-        """Never opened by the engine, which would write over it; and no card at all when it cannot be set aside."""
+    def test_a_card_of_the_wrong_size_is_set_aside_and_one_that_cannot_be_read_is_left_alone(self):
+        """Never opened by the engine, which would write over it; no card at all when it cannot be read or set aside. The reading is save_read.h's
+        (tests/test_held_saves.py): a card held by another program is not a damaged one."""
         cards = self.function('rr_psxr_cards')
-        self.assertIn('const bool whole = ftell(f) == MEMCARD_SIZE;', cards)
-        aside = 'usable = (card_notice = rr_save_set_aside(file) ? 1 : 2) == 1;'
-        self.assertRegex(cards, r'if \(!whole\) ' + re.escape(aside) + r'\s+\} else if \(rr_exists\(file\)\) ' + re.escape(aside))
+        self.assertIn('found = rr_save_read(file, MEMCARD_SIZE, &tries, &data, &size);', cards)
+        self.assertIn('if (found == RR_SAVE_HELD) card_notice = 3; ', cards)
+        aside = 'else if (found == RR_SAVE_READ && size != MEMCARD_SIZE) card_notice = rr_save_set_aside(file) ? 1 : 3;'
+        self.assertRegex(cards, re.escape(aside) + r'\s+usable = card_notice != 3;')
         self.assertLess(cards.index(aside), cards.index('if (!usable) ours[0].enabled = 0;'))
         self.assertLess(cards.index('ours[0].enabled = 0;'), cards.rindex('memcard_init_slots('))
 
     def test_a_card_the_engine_could_not_open_is_said(self):
         cards = self.function('rr_psxr_cards')
         self.assertIn('strlen(path) < CARD_PATH', cards)
-        self.assertRegex(cards.rsplit('memcard_init_slots(', 1)[1], r'if \(!memcard_is_present\(0\)\) \{[^\n]*\n\s+card_notice = 2;')
+        self.assertRegex(cards.rsplit('memcard_init_slots(', 1)[1], r'if \(usable && !memcard_is_present\(0\)\) \{[^\n]*\n\s+card_notice = 2;')
 
     def test_the_card_s_name_is_the_one_an_export_has(self):
         """The title's file name and the disc, as the other core writes them, in this core's folder."""
