@@ -1,0 +1,155 @@
+diff --git a/engine/vdp2_render.c b/engine/vdp2_render.c
+index 96e283a..06ce09d 100644
+--- a/engine/vdp2_render.c
++++ b/engine/vdp2_render.c
+@@ -10,7 +10,7 @@
+ 
+ enum {
+     DISPLAY_ENABLE = 0x8000, BACK_COLOR_BORDER = 0x0100, RGB_SPRITES = 0x0020, SPRITE_WINDOW = 0x0010,
+-    LINE_SCROLL_X = 2, LINE_SCROLL_Y = 4, LINE_ZOOM_X = 8,
++    CELL_SCROLL_Y = 1, LINE_SCROLL_X = 2, LINE_SCROLL_Y = 4, LINE_ZOOM_X = 8,
+     SPRITE_FRAME_WIDTH = 512, ROTATION_LAYER = 4, SPRITE_LAYER = 5, FIXED_ONE = 65536
+ };
+ 
+@@ -28,6 +28,7 @@ typedef struct {
+     unsigned screen_over, screen_over_name, special_color;
+     unsigned special_priority, bitmap_special_bit, window;
+     unsigned mosaic_x, mosaic_y;
++    unsigned cell_table, cell_words;   /* Vertical cell scroll: the layer's first word and the words of a column; 0 words when off. */
+     int scroll_x, scroll_y, step_x, step_y, color_offset[3];
+     uint16_t pattern_control;
+     bool bitmap, opaque, rotates;
+@@ -132,6 +133,32 @@ static void prepare_rotation(const SaturnVdp2 *video, unsigned select, Vdp2Rotat
+     }
+ }
+ 
++/* Vertical cell scroll: a table moves each column of eight dots up or down by its own amount, in the format of the line scroll and on top
++   of it. The words are fetched in the cycle slots coded 12 (NBG0) and 13 (NBG1) of the table's bank, one word a slot, and a layer goes by
++   the last word its slots brought. Street Fighter Alpha 2's movie shows both: it gives NBG0 two slots and writes two words a column, the
++   first always zero. Its 320-dot lines lie end to end in a 512-dot bitmap, so a line that crosses the bitmap's edge goes on one line lower
++   from the next column, which only the second word says. */
++static bool prepare_cell_scroll(const SaturnVdp2 *video, unsigned index, Vdp2Layer *layer)
++{
++    enum { NBG0_CELL_SLOT = 12, NBG1_CELL_SLOT = 13, BANK_BYTES = 0x20000 };
++    const unsigned table = table_address(video, 0x09c) & (SATURN_VDP2_VRAM_BYTES - 4);
++    const unsigned bank = table / BANK_BYTES;
++    const bool split = (video->ram_control & (0x0100u << (bank / 2))) != 0;
++    const unsigned pattern = 0x010 + 4 * (split ? bank : bank & ~1u);
++    const uint32_t slots = (uint32_t)reg(video, pattern) << 16 | reg(video, pattern + 2);
++    bool found = false;
++    for (unsigned slot = 0; slot < 8; ++slot) {
++        const unsigned code = (slots >> (28 - 4 * slot)) & 15;
++        if (code == NBG0_CELL_SLOT + index) {
++            layer->cell_table = table + layer->cell_words * 4;
++            found = true;
++        }
++        if (code == NBG0_CELL_SLOT || code == NBG1_CELL_SLOT)
++            ++layer->cell_words;
++    }
++    return found; /* Without a slot of its own, what the layer shows is not known. */
++}
++
+ static bool prepare_layer(const SaturnVdp2 *video, unsigned index, Vdp2Layer *layer)
+ {
+     const bool rotates = index == ROTATION_LAYER;
+@@ -222,8 +249,8 @@ static bool prepare_layer(const SaturnVdp2 *video, unsigned index, Vdp2Layer *la
+         layer->step_x = (reg(video, scroll + 8) & 7) * 256 + (reg(video, scroll + 10) >> 8);
+         layer->step_y = (reg(video, scroll + 12) & 7) * 256 + (reg(video, scroll + 14) >> 8);
+         layer->scroll_flags = (reg(video, 0x09a) >> (8 * index)) & 0x3f;
+-        if (layer->scroll_flags & 1)
+-            return false; /* Vertical cell scroll is a separate fetch. */
++        if ((layer->scroll_flags & CELL_SCROLL_Y) && !prepare_cell_scroll(video, index, layer))
++            return false;
+         layer->scroll_table = table_address(video, 0x0a0 + 4 * index) & ~3u;
+     } else {
+         layer->scroll_x = (reg(video, 0x090 + 4 * (index - 2)) & 0x7ff) * 256;
+@@ -313,6 +340,15 @@ static Vdp2Line prepare_line(const SaturnVdp2 *video, const Vdp2Layer *layer, un
+     return (Vdp2Line){.x = line.x * 256, .y = line.y * 256, .step_x = line.step_x * 256};
+ }
+ 
++static int64_t cell_scroll(const SaturnVdp2 *video, const Vdp2Layer *layer, int x)
++{
++    /* A choice: columns count from the screen's left edge whatever the horizontal scroll. The movie's line starts are all on a column, so it
++       cannot tell. The host's side margins have no column in the table and follow the one at the screen's edge. */
++    const int last = ((video->tvmd & 1) ? 352 : 320) / 8 - 1;
++    const int column = x < 0 ? 0 : x / 8 > last ? last : x / 8;
++    return (int64_t)signed_field(vram_at(video, layer->cell_table + (unsigned)column * layer->cell_words * 4, 4) >> 8, 19) * 256;
++}
++
+ static bool source_coordinates(const SaturnVdp2 *video, const Vdp2Layer *layer, const Vdp2Line *scan,
+                                int x, int64_t *sx, int64_t *sy)
+ {
+@@ -332,6 +368,8 @@ static bool source_coordinates(const SaturnVdp2 *video, const Vdp2Layer *layer,
+         fx = fixed_floor(fx * kx) + translation;
+         fy = fixed_floor(fy * ky) + rot->translation[1];
+     }
++    if (layer->cell_words)
++        fy += cell_scroll(video, layer, x);
+     *sx = fixed_floor(fx);
+     *sy = fixed_floor(fy);
+     return true;
+@@ -710,6 +748,8 @@ bool saturn_vdp2_gpu_prepare(const SaturnVdp2 *video, unsigned margin, unsigned
+         const unsigned i = scene.active[n];
+         const Vdp2Layer *layer = &scene.layers[i];
+         const Vdp2Rotation *rot = &layer->rotation;
++        if (layer->cell_words)
++            return false; /* The GPU's layer pass has no column table yet. */
+         SaturnVdp2GpuLayer *gpu = &frame->layers[i];
+         out->enabled |= 1u << i;
+         *gpu = (SaturnVdp2GpuLayer){
+diff --git a/tests/board.c b/tests/board.c
+index 97cab87..e4ccbe1 100644
+--- a/tests/board.c
++++ b/tests/board.c
+@@ -1001,6 +1001,43 @@ static int test_vdp1_clock_change(void)
+     return 0;
+ }
+ 
++static int test_vdp2_cell_scroll(void)
++{
++    /* Street Fighter Alpha 2's movie: 320-dot lines laid end to end in a 512-dot bitmap. Each line has its own start, and each column of
++       eight dots its own row, in the second word of a pair: the table's bank gives NBG0 two cycle slots. */
++    static SaturnVdp2 video;
++    static uint8_t sprites[SATURN_VDP1_FRAME_SIZE], rgb[320 * 224 * 3];
++    unsigned width, height;
++    enum { LINES = 0x60000, COLUMNS = 0x70000 };
++    static const uint16_t registers[][2] = {
++        {0x000, 0x8000}, {0x00e, 0x1200}, {0x018, 0x4444}, {0x01a, 0x4444}, {0x01c, 0xccff}, {0x01e, 0xffff}, {0x020, 0x0001},
++        {0x028, 0x0042}, {0x078, 1}, {0x07c, 1}, {0x09a, 0x0007}, {0x09c, 3}, {0x09e, 0x8000}, {0x0a0, 3}, {0x0a2, 0}, {0x0f8, 1}
++    };
++    saturn_vdp2_power_on(&video);
++    for (unsigned i = 0; i < sizeof(registers) / sizeof(*registers); ++i)
++        CHECK(saturn_vdp2_write(&video, 0x05f80000 + registers[i][0], 2, registers[i][1]));
++    for (unsigned dot = 0; dot < 320 * 224; ++dot)
++        CHECK(saturn_vdp2_write(&video, 0x05e00000 + dot * 4, 4, 0x80000000u | dot));
++    for (unsigned y = 0; y < 224; ++y) {
++        CHECK(saturn_vdp2_write(&video, 0x05e00000 + LINES + y * 8, 4, (y * 320 % 512) << 16));
++        CHECK(saturn_vdp2_write(&video, 0x05e00004 + LINES + y * 8, 4, y * 0xa000)); /* 320 / 512 of a row. */
++    }
++    for (unsigned column = 0; column < 40; ++column)
++        CHECK(saturn_vdp2_write(&video, 0x05e00004 + COLUMNS + column * 8, 4, column * 0x400)); /* 8 / 512 of a row. */
++    CHECK(saturn_vdp2_render(&video, sprites, rgb, sizeof(rgb), &width, &height) && width == 320 && height == 224);
++    for (unsigned dot = 0; dot < 320 * 224; ++dot)
++        CHECK((rgb[dot * 3] | rgb[dot * 3 + 1] << 8 | rgb[dot * 3 + 2] << 16) == (int)dot);
++    CHECK(saturn_vdp2_write(&video, 0x05f8001c, 2, 0xcfff)); /* One slot: one word a column. */
++    for (unsigned column = 0; column < 40; ++column)
++        CHECK(saturn_vdp2_write(&video, 0x05e00000 + COLUMNS + column * 4, 4, column * 0x400));
++    CHECK(saturn_vdp2_render(&video, sprites, rgb, sizeof(rgb), &width, &height));
++    for (unsigned dot = 0; dot < 320 * 224; ++dot)
++        CHECK((rgb[dot * 3] | rgb[dot * 3 + 1] << 8 | rgb[dot * 3 + 2] << 16) == (int)dot);
++    CHECK(saturn_vdp2_write(&video, 0x05f8001c, 2, 0xffff)); /* No slot: refused, not guessed. */
++    CHECK(!saturn_vdp2_render(&video, sprites, rgb, sizeof(rgb), &width, &height));
++    return 0;
++}
++
+ int main(void)
+ {
+     SaturnScu scu;
+@@ -1266,6 +1303,7 @@ int main(void)
+     CHECK(test_vdp1_list_goes_on() == 0);
+     CHECK(test_vdp1_late_change() == 0);
+     CHECK(test_vdp1_clock_change() == 0);
++    CHECK(test_vdp2_cell_scroll() == 0);
+ 
+     saturn_vdp2_power_on(&video);
+     CHECK(saturn_vdp2_write(&video, 0x05f80000, 2, 0x8000));
