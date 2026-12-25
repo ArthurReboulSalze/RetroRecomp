@@ -278,7 +278,7 @@ static wchar_t state_save_file[32768], state_load_file[32768];
 static unsigned long state_save_at;
 static int state_save_due, state_load_due;
 
-/* A path given on the command line: argv is in the ANSI code page on Windows (the game's manifest names no UTF-8 code page),
+/* A path given on the command line: argv is in the process's code page on Windows (UTF-8 by the game's manifest, the PC's own before Windows 10 1903),
  * as fopen reads the other options' paths; UTF-8 elsewhere. */
 static int headless_path(const char *v, wchar_t *out)
 {
