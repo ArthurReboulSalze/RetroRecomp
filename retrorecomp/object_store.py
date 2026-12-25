@@ -198,7 +198,7 @@ def run_ccache(*arguments: str, chosen: dict | None = None, timeout: int = 600) 
         return None
     env = dict(os.environ, **environment(chosen, program))
     env.pop('CCACHE_DISABLE', None)
-    return subprocess.run([str(program), *arguments], env=env, capture_output=True, text=True, timeout=timeout,
+    return subprocess.run([str(program), *arguments], env=env, capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=timeout,
                           creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
 
 

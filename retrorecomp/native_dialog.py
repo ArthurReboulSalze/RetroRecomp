@@ -88,7 +88,8 @@ def pick_colour(colour: str = '', title: str = '', owner: int = 0) -> dict:
             tool = _linux_tool()
             if not tool:
                 return {'available': False, 'colour': ''}
-            done = subprocess.run(linux_colour_command(tool, start, title), capture_output=True, text=True, timeout=3600)
+            done = subprocess.run(linux_colour_command(tool, start, title), capture_output=True, text=True, encoding='utf-8',
+                                  errors='replace', timeout=3600)
             chosen = colour_of(done.stdout) if done.returncode == 0 else ''
     except Exception:  # a dialog that failed to start: the hex field only
         return {'available': False, 'colour': ''}
@@ -314,7 +315,7 @@ def _linux(kind: str, title: str, start: str, patterns, multiple: bool, all_file
     if not tool:
         return None
     command = linux_command(tool, kind, title, start, patterns, multiple, all_files)
-    done = subprocess.run(command, capture_output=True, text=True, timeout=3600)
+    done = subprocess.run(command, capture_output=True, text=True, encoding=sys.getfilesystemencoding(), errors='surrogateescape', timeout=3600)
     if done.returncode != 0:
         return []  # cancelled
     return [line for line in done.stdout.split('\n') if line.strip()]

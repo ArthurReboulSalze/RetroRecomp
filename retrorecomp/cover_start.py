@@ -104,7 +104,7 @@ def start_check(system: str, exe: Path, folder: Path, frames: int = START_FRAMES
     flags = subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0
     shown = [Path(argv[0]).name, *[Path(a).name if os.sep in a or '/' in a else a for a in argv[1:]]]
     try:
-        result = subprocess.run(argv, cwd=folder, env=environment, capture_output=True, text=True, errors='replace',
+        result = subprocess.run(argv, cwd=folder, env=environment, capture_output=True, text=True, encoding='utf-8', errors='replace',
                                 timeout=TIMEOUT, creationflags=flags)
     except subprocess.TimeoutExpired:
         return {'passed': False, 'frames': frames, 'command': shown, 'detail': f'no exit after {TIMEOUT} s'}

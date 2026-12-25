@@ -2512,6 +2512,7 @@ tests/test_player_copies.py
 tests/test_player_gamepad.py
 tests/test_popup_menu.py
 tests/test_problem_reports.py
+tests/test_program_output.py
 tests/test_psx_adapter.py
 tests/test_psx_beetle.py
 tests/test_psx_cards.py

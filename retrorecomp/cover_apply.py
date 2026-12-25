@@ -220,7 +220,7 @@ def _upx_tool() -> Path:
 
 def unpack(path: Path) -> None:
     """`upx -d` in place (the bundled, verified UPX); a refusal leaves the game as it is."""
-    from .packing import upx_timeout
+    from .packing import UPX_TEXT, upx_timeout
     tool = _upx_tool()
     flags = subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0
     copy = None
@@ -230,7 +230,7 @@ def unpack(path: Path) -> None:
         copy.chmod(0o700)
         tool = copy
     try:
-        result = subprocess.run((str(tool), '-d', '-q', str(path)), capture_output=True, text=True,
+        result = subprocess.run((str(tool), '-d', '-q', str(path)), capture_output=True, **UPX_TEXT,
                                 timeout=upx_timeout(path), creationflags=flags)
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise ApplyRefused('cover_apply_unpack_failed', str(exc)) from None
