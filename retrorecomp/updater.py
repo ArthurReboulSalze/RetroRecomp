@@ -783,7 +783,7 @@ def _linux_missing_packages() -> list[str]:
     else:
         return []
     try:
-        result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=30)
+        result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding='utf-8', errors='replace', timeout=30)
     except (OSError, subprocess.SubprocessError):
         return []
     if family == 'fedora':
@@ -966,7 +966,7 @@ def _verify_toolchain(root: Path) -> None:
                     [str(root / 'cmake' / 'bin' / 'cmake.exe'), '--version'], [str(root / 'ninja' / 'ninja.exe'), '--version']]
         for command in commands:
             try:
-                result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding='utf-8', errors='replace',
                                         timeout=120, env=environment, creationflags=flags)
             except (OSError, subprocess.SubprocessError) as error:
                 raise ToolInstallError(f'Build tools: {Path(command[0]).name} does not run ({error}).') from error
@@ -1057,7 +1057,7 @@ def install_object_store(progress) -> Path:
             (staged / program).chmod(0o755)
         try:
             ran = subprocess.run([str(staged / program), '--version'], stdout=subprocess.PIPE,
-                                 stderr=subprocess.STDOUT, text=True, timeout=60,
+                                 stderr=subprocess.STDOUT, text=True, encoding='utf-8', errors='replace', timeout=60,
                                  creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
         except (OSError, subprocess.SubprocessError) as error:
             raise ToolInstallError(f'{label}: does not run ({error}).') from error
@@ -1127,7 +1127,7 @@ def _verify_linux_kit(root: Path) -> None:
                     [str(build / 'check_c')], [str(build / 'check_cpp')]]
         for command in commands:
             try:
-                result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=900,
+                result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding='utf-8', errors='replace', timeout=900,
                                         env={**environment, 'SDL_AUDIODRIVER': 'dummy', 'SDL_VIDEODRIVER': 'dummy'})
             except (OSError, subprocess.SubprocessError) as error:
                 raise ToolInstallError(f'{anvil.NAME}: {Path(command[0]).name} does not run ({error}).') from error
@@ -1316,7 +1316,7 @@ def install_linux_packages(packages, progress) -> None:
     command = ['pkexec', *linux_install_command(packages)[:1], '-o', 'APT::Status-Fd=1',
                *linux_install_command(packages)[1:]]
     try:
-        process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+        process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding='utf-8', errors='replace',
                                    env={**os.environ, 'DEBIAN_FRONTEND': 'noninteractive'})
     except OSError as error:
         raise ToolInstallError(str(error)) from error

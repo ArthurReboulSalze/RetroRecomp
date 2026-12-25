@@ -268,7 +268,7 @@ def export(repo: Path, commit: str, target: Path) -> None:
 
 def _apply(target: Path, patch: Path, folder: str, commit: str = ENGINE_COMMIT) -> None:
     command = ['git', 'apply', '--whitespace=nowarn', *(['--directory=' + folder] if folder else []), str(patch)]
-    done = subprocess.run(command, cwd=target, capture_output=True, text=True,
+    done = subprocess.run(command, cwd=target, capture_output=True, text=True, encoding='utf-8', errors='replace',
                           creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
     if done.returncode:
         raise EngineError(f'{patch.name} does not apply to the engine at {commit[:8]}: {done.stderr.strip()[:400]}')

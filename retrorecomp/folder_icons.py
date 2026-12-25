@@ -368,7 +368,7 @@ def _gio(*arguments: str) -> subprocess.CompletedProcess | None:
     if not program:
         return None
     try:
-        return subprocess.run([program, *arguments], capture_output=True, text=True, timeout=5, check=False)
+        return subprocess.run([program, *arguments], capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=5, check=False)
     except (OSError, subprocess.SubprocessError):
         return None
 

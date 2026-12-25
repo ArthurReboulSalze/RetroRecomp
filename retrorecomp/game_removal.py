@@ -228,7 +228,7 @@ def trash_available(*paths) -> bool:
     if shutil.which('gio'):
         try:                # asked of the system: some drives (a tmpfs, a mount of the system) have no trash
             answer = subprocess.run(['gio', 'info', '-a', 'access::can-trash', '--', *map(str, paths)],
-                                    capture_output=True, text=True, errors='replace', timeout=60)
+                                    capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=60)
         except (OSError, subprocess.SubprocessError):
             return False
         return answer.returncode == 0 and answer.stdout.count('access::can-trash: TRUE') == len(paths)

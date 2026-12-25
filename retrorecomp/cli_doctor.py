@@ -66,8 +66,8 @@ class Redactor:
 
 def _git_head(folder: Path) -> str | None:
     try:
-        done = subprocess.run(['git', '-C', str(folder), 'rev-parse', 'HEAD'], capture_output=True, text=True, timeout=20,
-                              creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+        done = subprocess.run(['git', '-C', str(folder), 'rev-parse', 'HEAD'], capture_output=True, text=True,
+                              encoding='utf-8', errors='replace', timeout=20, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
         return done.stdout.strip() if done.returncode == 0 else None
     except (OSError, subprocess.SubprocessError):
         return None

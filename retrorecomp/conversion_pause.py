@@ -469,7 +469,7 @@ _WATCHER = 'pids=""; while read -r p; do [ "$p" = resume ] && exit 0; pids="$pid
 def _watcher():
     try:
         return subprocess.Popen(['sh', '-c', _WATCHER], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
-                                stderr=subprocess.DEVNULL, start_new_session=True, text=True)
+                                stderr=subprocess.DEVNULL, start_new_session=True, text=True, encoding='utf-8', errors='replace')
     except OSError:
         return None
 

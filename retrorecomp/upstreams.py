@@ -561,7 +561,7 @@ def pin_of(upstream: Upstream, root: Path = ROOT, *, allow_git: bool = True) -> 
         return None
     try:
         done = subprocess.run(['git', '-C', str(checkout), 'ls-tree', revision, upstream.pin.path],
-                              capture_output=True, text=True, timeout=30, check=True,
+                              capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=30, check=True,
                               creationflags=subprocess.CREATE_NO_WINDOW if sys.platform == 'win32' else 0)
     except (OSError, subprocess.SubprocessError):
         return None

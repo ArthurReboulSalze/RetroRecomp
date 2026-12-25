@@ -230,7 +230,7 @@ def unpack(path: Path) -> None:
         copy.chmod(0o700)
         tool = copy
     try:
-        result = subprocess.run((str(tool), '-d', '-q', str(path)), capture_output=True, text=True,
+        result = subprocess.run((str(tool), '-d', '-q', str(path)), capture_output=True, text=True, encoding='utf-8', errors='replace',
                                 timeout=upx_timeout(path), creationflags=flags)
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise ApplyRefused('cover_apply_unpack_failed', str(exc)) from None
