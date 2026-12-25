@@ -24,7 +24,7 @@ CONDITIONAL = {
 NO_SAVE = {'rrhk_coleco.inc': 'no cartridge of the ColecoVision keeps a save', 'rrhk_sg1000.inc': 'no cartridge of the SG-1000 keeps a save',
            'rrhk_zxs.inc': 'a tape or a snapshot, never written: a ZX Spectrum game keeps nothing'}
 # An adapter built on another file's table: what it does not set is that file's.
-BASE = {'rrhk_pcecd.c': 'rrhk_pce.c'}
+BASE = {'rrhk_pcecd.c': 'rrhk_pce.c', 'rrhk_cd32.c': 'rrhk_amiga_cd.inc', 'rrhk_cdtv.c': 'rrhk_amiga_cd.inc'}
 
 
 def without_comments(text):
