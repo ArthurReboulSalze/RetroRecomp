@@ -111,6 +111,12 @@ int rr_resload_call(RrResload *r, uint32_t offset, uint32_t regs[16]);
    such image (r->message names what was asked for; r->kick_wanted_* hold the first image asked for). */
 int rr_resload_load_slave_kickstart(RrResload *r);
 
+/* No key ends the game: ws_keyexit (F10 or Del in most installs) becomes RR_RESLOAD_NO_KEY, and so does the key of a slave that
+   compares with a number of its own (cmpi.b #key, then a branch to resload_Abort with TDREASON_OK). The slave's other keys and the
+   game's own Quit stay. `size` bytes from r->slave_base are the slave. Returns how many comparisons were changed in the code. */
+enum { RR_RESLOAD_NO_KEY = 0x78 };      /* the debug key of WHDLoad 20.1: a code no key of the keyboard sends */
+int rr_resload_remove_quit_key(RrResload *r, uint32_t size);
+
 /* The CRC-16 resload_CRC16 computes (ANSI CRC-16, polynomial 0x8005 reflected, the LHA/ARC variant). */
 uint16_t rr_resload_crc16(const RrResload *r, uint32_t address, uint32_t length);
 

@@ -1105,6 +1105,18 @@
    ],
    "why": "On Windows the cartridge's save is read and written by its wide path (nes_open.h): in a folder whose name has an accent, or letters of another alphabet, none was kept. A save of another size is set aside (save_set_aside.c) instead of stopping the game.",
    "change": "docs/UPGRADES.md#nintendo-nes-the-save-kept-in-a-folder-with-an-accent-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "amiga",
+    "a1200"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "No key quits a WHDLoad game: ws_keyexit, and a slave's own comparison that leads to resload_Abort (TDREASON_OK), hold a code no key sends.",
+   "change": "docs/UPGRADES.md#commodore-amiga-500-and-1200-no-key-quits-a-whdload-game-1157"
   }
  ]
 }
