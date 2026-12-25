@@ -1,0 +1,210 @@
+diff --git a/engine/vdp2_render.c b/engine/vdp2_render.c
+index 06ce09d..1e595ed 100644
+--- a/engine/vdp2_render.c
++++ b/engine/vdp2_render.c
+@@ -146,8 +146,10 @@ static bool prepare_cell_scroll(const SaturnVdp2 *video, unsigned index, Vdp2Lay
+     const bool split = (video->ram_control & (0x0100u << (bank / 2))) != 0;
+     const unsigned pattern = 0x010 + 4 * (split ? bank : bank & ~1u);
+     const uint32_t slots = (uint32_t)reg(video, pattern) << 16 | reg(video, pattern + 2);
++    /* In high resolution only T0 to T3 of a cycle pattern count; T4 to T7 are ignored (VDP2 manual, 3.3). */
++    const unsigned timings = (video->tvmd & 2) ? 4 : 8;
+     bool found = false;
+-    for (unsigned slot = 0; slot < 8; ++slot) {
++    for (unsigned slot = 0; slot < timings; ++slot) {
+         const unsigned code = (slots >> (28 - 4 * slot)) & 15;
+         if (code == NBG0_CELL_SLOT + index) {
+             layer->cell_table = table + layer->cell_words * 4;
+@@ -249,7 +251,8 @@ static bool prepare_layer(const SaturnVdp2 *video, unsigned index, Vdp2Layer *la
+         layer->step_x = (reg(video, scroll + 8) & 7) * 256 + (reg(video, scroll + 10) >> 8);
+         layer->step_y = (reg(video, scroll + 12) & 7) * 256 + (reg(video, scroll + 14) >> 8);
+         layer->scroll_flags = (reg(video, 0x09a) >> (8 * index)) & 0x3f;
+-        if ((layer->scroll_flags & CELL_SCROLL_Y) && !prepare_cell_scroll(video, index, layer))
++        /* Mosaic has priority: its layer has no vertical cell scroll (VDP2 manual, 4.11 and 5.3). */
++        if ((layer->scroll_flags & CELL_SCROLL_Y) && !(mosaic & (1u << index)) && !prepare_cell_scroll(video, index, layer))
+             return false;
+         layer->scroll_table = table_address(video, 0x0a0 + 4 * index) & ~3u;
+     } else {
+@@ -342,9 +345,11 @@ static Vdp2Line prepare_line(const SaturnVdp2 *video, const Vdp2Layer *layer, un
+ 
+ static int64_t cell_scroll(const SaturnVdp2 *video, const Vdp2Layer *layer, int x)
+ {
+-    /* A choice: columns count from the screen's left edge whatever the horizontal scroll. The movie's line starts are all on a column, so it
+-       cannot tell. The host's side margins have no column in the table and follow the one at the screen's edge. */
+-    const int last = ((video->tvmd & 1) ? 352 : 320) / 8 - 1;
++    /* The table goes in order from the cell at the left of the TV screen, in units of 8 dots for a bitmap (VDP2 manual, 5.3). Open: how a
++       first cell cut by a fine horizontal scroll counts; here a column is always eight dots of the screen. The movie's line starts are all
++       on a column, so it cannot tell. The last column is that of the picture's width, 320, 352, 640 or 704 dots (TVMD, HRESO). The host's
++       side margins have no column in the table and follow the one at the screen's edge. */
++    const int last = (((video->tvmd & 1) ? 352 : 320) << ((video->tvmd & 2) ? 1 : 0)) / 8 - 1;
+     const int column = x < 0 ? 0 : x / 8 > last ? last : x / 8;
+     return (int64_t)signed_field(vram_at(video, layer->cell_table + (unsigned)column * layer->cell_words * 4, 4) >> 8, 19) * 256;
+ }
+diff --git a/tests/board.c b/tests/board.c
+index e4ccbe1..553bb54 100644
+--- a/tests/board.c
++++ b/tests/board.c
+@@ -1,4 +1,5 @@
+ #include "cd_block.h"
++#include "clock.h"
+ #include "scsp.h"
+ #include "scsp_dsp_ops.h"
+ #include "scu.h"
+@@ -1001,6 +1002,68 @@ static int test_vdp1_clock_change(void)
+     return 0;
+ }
+ 
++/* The machine's side of it: the SMPC's clock change (0x0e to 352 dots, 0x0f to 320) leaves the erase registers alone. */
++static const uint16_t clock_change_program[] = {
++    0xd11f, /* 0x200 mov.l @(pool+0,PC),r1: EWDR */
++    0xd220, /* 0x202 mov.l @(pool+4,PC),r2 */
++    0x2121, /* 0x204 mov.w r2,@r1 */
++    0xd120, /* 0x206 mov.l @(pool+8,PC),r1: EWLR and EWRR */
++    0xd220, /* 0x208 mov.l @(pool+12,PC),r2: x 0 to 351, y 0 to 239 */
++    0x2122, /* 0x20a mov.l r2,@r1 */
++    0xd120, /* 0x20c mov.l @(pool+16,PC),r1: SBYCR */
++    0xe280, /* 0x20e mov #0x80,r2 */
++    0x2120, /* 0x210 mov.b r2,@r1 */
++    0xd120, /* 0x212 mov.l @(pool+20,PC),r1: COMREG */
++    0xd220, /* 0x214 mov.l @(pool+24,PC),r2: the command */
++    0x2120, /* 0x216 mov.b r2,@r1 */
++    0x001b, /* 0x218 sleep, until the NMI that ends the change */
++    0x0009, /* 0x21a nop */
++    0xaffe, /* 0x21c bra self */
++    0x0009, /* 0x21e nop */
++};
++
++static int test_machine_clock_change(void)
++{
++    static uint8_t bios[SATURN_BIOS_SIZE];
++    static const Sh2Catalog catalog = {NULL, 0};
++    for (uint32_t command = 0x0e; command <= 0x0f; ++command) {
++        const uint32_t pool[] = {UINT32_C(0x25d00006), UINT32_C(0x8421), UINT32_C(0x25d00008), UINT32_C(0x000058f0),
++                                 UINT32_C(0xfffffe91), UINT32_C(0x2010001f), command};
++        memset(bios, 0, sizeof(bios));
++        put_long(bios, 0, 0x20000200);
++        put_long(bios, 4, 0x06002000);
++        put_long(bios, 4 * 11, 0x20000300); /* NMI */
++        for (unsigned i = 0; i < sizeof(clock_change_program) / 2; ++i)
++            put_word(bios, 0x200 + 2 * i, clock_change_program[i]);
++        for (unsigned i = 0; i < sizeof(pool) / 4; ++i)
++            put_long(bios, 0x280 + 4 * i, pool[i]);
++        put_word(bios, 0x300, 0xaffe); /* bra self */
++        put_word(bios, 0x302, 0x0009);
++        SaturnMachine *machine = saturn_machine_create(bios, sizeof(bios), &catalog, NULL, 0);
++        CHECK(machine);
++        CHECK(saturn_machine_power_on(machine) == SH2_STEP_OK);
++        const Sh2State *master = saturn_machine_cpu_state(machine, SATURN_MASTER);
++        for (unsigned steps = 0; master->pc != 0x20000300 && steps < 2000000; ++steps)
++            CHECK(saturn_machine_step(machine) == SH2_STEP_OK);
++        CHECK(master->pc == 0x20000300);
++        uint32_t period, hz;
++        saturn_machine_field_period(machine, &period, &hz);
++        CHECK(hz == (command == 0x0e ? SATURN_NTSC_352_HZ : SATURN_NTSC_320_HZ));
++        for (unsigned field = 0; field < 3; ++field) /* An automatic erase and change each field: both buffers. */
++            CHECK(saturn_machine_run_frame(machine) == SH2_STEP_OK);
++        size_t bytes;
++        unsigned draw_buffer;
++        const uint8_t *frames = saturn_machine_vdp1_framebuffers(machine, &bytes, &draw_buffer);
++        CHECK(bytes == 2 * SATURN_VDP1_FRAME_SIZE);
++        for (unsigned buffer = 0; buffer < 2; ++buffer) {
++            const uint8_t *corner = frames + buffer * SATURN_VDP1_FRAME_SIZE + (239 * 512 + 351) * 2;
++            CHECK(corner[0] == 0x84 && corner[1] == 0x21 && !corner[2] && !corner[3]);
++        }
++        saturn_machine_destroy(machine);
++    }
++    return 0;
++}
++
+ static int test_vdp2_cell_scroll(void)
+ {
+     /* Street Fighter Alpha 2's movie: 320-dot lines laid end to end in a 512-dot bitmap. Each line has its own start, and each column of
+@@ -1038,6 +1101,77 @@ static int test_vdp2_cell_scroll(void)
+     return 0;
+ }
+ 
++/* A 256-colour bitmap on NBG0 whose row r is all colour r + 1, and one word a column that moves column c by c rows. */
++static bool cell_scroll_rows(SaturnVdp2 *video, uint16_t tvmd)
++{
++    static const uint16_t registers[][2] = {
++        {0x00e, 0x1200}, {0x01c, 0xcfff}, {0x01e, 0xffff}, {0x020, 0x0001}, {0x028, 0x0012}, {0x078, 1}, {0x07c, 1},
++        {0x09a, 0x0001}, {0x09c, 3}, {0x09e, 0x8000}, {0x0f8, 1}
++    };
++    saturn_vdp2_power_on(video);
++    bool ok = saturn_vdp2_write(video, 0x05f80000, 2, tvmd);
++    for (unsigned i = 0; i < sizeof(registers) / sizeof(*registers); ++i)
++        ok &= saturn_vdp2_write(video, 0x05f80000 + registers[i][0], 2, registers[i][1]);
++    for (unsigned color = 0; color < 256; ++color)
++        ok &= saturn_vdp2_write(video, 0x05f00000 + color * 2, 2, color);
++    for (unsigned dot = 0; dot < 512 * 128; dot += 4)
++        ok &= saturn_vdp2_write(video, 0x05e00000 + dot, 4, (dot / 512 + 1) * 0x01010101u);
++    for (unsigned column = 0; column < 88; ++column)
++        ok &= saturn_vdp2_write(video, 0x05e70000 + column * 4, 4, column << 16);
++    return ok;
++}
++
++/* Whether the picture is so wide and its first line shows, in each column c, row c * step. */
++static bool shows_rows(const SaturnVdp2 *video, unsigned dots, unsigned step)
++{
++    static uint8_t sprites[SATURN_VDP1_FRAME_SIZE], rgb[704 * 224 * 3];
++    unsigned width, height;
++    if (!saturn_vdp2_render(video, sprites, rgb, sizeof(rgb), &width, &height) || width != dots)
++        return false;
++    for (unsigned x = 0; x < dots; ++x)
++        if ((rgb[x * 3] >> 3 | rgb[x * 3 + 1] >> 3 << 5) != (int)(x / 8 * step + 1))
++            return false;
++    return true;
++}
++
++static int test_vdp2_cell_scroll_width(void)
++{
++    /* Each column of the picture has its own word, 80 or 88 of them in high resolution. */
++    static SaturnVdp2 video;
++    static const unsigned dots[] = {320, 352, 640, 704};
++    for (unsigned mode = 0; mode < 4; ++mode) {
++        CHECK(cell_scroll_rows(&video, (uint16_t)(0x8000 | mode)));
++        CHECK(shows_rows(&video, dots[mode], 1));
++    }
++    return 0;
++}
++
++static int test_vdp2_cell_scroll_timings(void)
++{
++    /* High resolution ignores T4 to T7 (VDP2 manual, 3.3): a code left there is no second word, nor a slot of its own. */
++    static SaturnVdp2 video;
++    CHECK(cell_scroll_rows(&video, 0x8002));
++    CHECK(saturn_vdp2_write(&video, 0x05f8001e, 2, 0xcccc));
++    CHECK(shows_rows(&video, 640, 1));
++    CHECK(saturn_vdp2_write(&video, 0x05f8001c, 2, 0xffff));
++    CHECK(!shows_rows(&video, 640, 1) && !shows_rows(&video, 640, 0));
++    return 0;
++}
++
++static int test_vdp2_cell_scroll_mosaic(void)
++{
++    /* Mosaic has priority over the vertical cell scroll of its layer (VDP2 manual, 4.11 and 5.3), which is drawn without it. */
++    static SaturnVdp2 video;
++    CHECK(cell_scroll_rows(&video, 0x8000));
++    CHECK(saturn_vdp2_write(&video, 0x05f80022, 2, 0x0002)); /* NBG1's mosaic is not NBG0's. */
++    CHECK(shows_rows(&video, 320, 1));
++    CHECK(saturn_vdp2_write(&video, 0x05f80022, 2, 0x0001)); /* Areas of one dot. */
++    CHECK(shows_rows(&video, 320, 0));
++    CHECK(saturn_vdp2_write(&video, 0x05f8001c, 2, 0xffff)); /* No slot for a table that is not used. */
++    CHECK(shows_rows(&video, 320, 0));
++    return 0;
++}
++
+ int main(void)
+ {
+     SaturnScu scu;
+@@ -1303,7 +1437,11 @@ int main(void)
+     CHECK(test_vdp1_list_goes_on() == 0);
+     CHECK(test_vdp1_late_change() == 0);
+     CHECK(test_vdp1_clock_change() == 0);
++    CHECK(test_machine_clock_change() == 0);
+     CHECK(test_vdp2_cell_scroll() == 0);
++    CHECK(test_vdp2_cell_scroll_width() == 0);
++    CHECK(test_vdp2_cell_scroll_timings() == 0);
++    CHECK(test_vdp2_cell_scroll_mosaic() == 0);
+ 
+     saturn_vdp2_power_on(&video);
+     CHECK(saturn_vdp2_write(&video, 0x05f80000, 2, 0x8000));
