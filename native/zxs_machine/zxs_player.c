@@ -28,6 +28,7 @@
 #include "zxs_game.h"
 #include "embedded_resources.h"
 #include "platform_io.h"
+#include "hostkit/hostkit_home.h"
 #include "state_envelope.h"
 #include "state_file.h"
 #include "z80_chain_state.inc"
@@ -459,15 +460,17 @@ static void zxs_main_service(void)
     }
 }
 
-/* The game's own folder beside the executable, datas/games/zxs-<identity>, as on the other machines: the player's settings of the
- * computer adapter (player.cfg) and the quick state live there, never in the export folder itself. */
+/* The game's own folder, datas/games/zxs-<identity>, as on the other machines: the player's settings of the computer adapter
+ * (player.cfg) and the quick state live there, never in the export folder itself. The folder is the executable's, or the bundle's
+ * that started it (RETRO_RECOMP_HOME, hostkit/hostkit_home.h, spelled as SDL_GetBasePath spells the executable's, so the kit's
+ * « Resume last session » key stays the same): the same game keeps one set of files alone and in a bundle. Folders are made only
+ * below that base, so a network path works. */
 static void prepare_data_folder(void)
 {
-    static char folder[1024];
-    char *base = SDL_GetBasePath();
-    size_t start = base ? strlen(base) : 0;
-    int n = snprintf(folder, sizeof folder, "%sdatas/games/zxs-%.12s", base ? base : "", RR_ZXS_IDENTITY);
-    SDL_free(base);
+    static char folder[1024], base[1024];
+    if (!rr_home_base_utf8(base, sizeof base)) base[0] = 0;
+    size_t start = strlen(base);
+    int n = snprintf(folder, sizeof folder, "%sdatas/games/zxs-%.12s", base, RR_ZXS_IDENTITY);
     if (n <= 0 || n >= (int)sizeof folder) return;              /* keep player.cfg in the working folder */
     for (size_t i = start; ; i++) {
         char c = folder[i];

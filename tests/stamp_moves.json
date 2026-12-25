@@ -969,6 +969,17 @@
   {
    "release": "1.15.7",
    "machines": [
+    "zxs"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "The floating bus is read 8 T-states earlier on the 48K and 3 on the 128K (native/zxs_machine/zxs_machine.c and .h: first fetch at 14339 and 14365), where the test programs checked on real machines pass. Of seven games compared, only Arkanoid changes: other bricks release a capsule. Bundles ride the same move (docs/UPGRADES.md#bundles-several-games-of-a-small-machine-in-one-executable-1157): the ZX Spectrum's player takes the folder a bundle names for its data (zxs_player.c's prepare_data_folder through native/hostkit/hostkit_home.h, spelled as SDL_GetBasePath spells the executable's folder, so the « Resume last session » key stays the same), and its profile says bundle_home.",
+   "change": "docs/UPGRADES.md#zx-spectrum-the-floating-bus-read-at-the-moment-real-machines-read-it-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
     "a1200",
     "amiga",
     "atarist",
