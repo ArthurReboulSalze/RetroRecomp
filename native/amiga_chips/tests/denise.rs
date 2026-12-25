@@ -127,3 +127,38 @@ fn before_the_first_word_of_a_line_everything_is_border() {
     ]);
     assert!(line(&mut chip, &[]).iter().all(|colour| *colour == 1));
 }
+
+/// Four pixels of super high resolution to one of low; the colours are those Amiberry shows for the same registers.
+#[test]
+fn super_high_resolution_pixels_share_their_colour_registers() {
+    let mut chip = Denise::new();
+    chip.ecs = true;
+    chip.write(0x08e, 0x2c81);
+    chip.write(0x090, 0x2cc1);
+    for n in 0..32 {
+        chip.write(0x180 + 2 * n, (n * 0x357 + 0x123) & 0xfff);
+    }
+    let mut row = Vec::new();
+    // Pixels 1, 2, 3, 1 and again; sprite 0 with pixels 3, 1, 2, 0 further on, and once more a quarter of a pixel later.
+    let writes = [
+        (0x20, 0x100, 0x2241),
+        (0x22, 0x142, 0),
+        (0x24, 0x140, 0x60),
+        (0x26, 0x146, 0xa000),
+        (0x28, 0x144, 0xc000),
+    ];
+    for h in 0..CLOCKS {
+        let write = writes.iter().find(|w| w.0 == h).map(|w| (w.1, w.2));
+        let (register, value) = write.unwrap_or(match h {
+            0x3e => (0x112, 0x6666),
+            0x3f => (0x110, 0xbbbb),
+            _ => (NO_REGISTER, 0),
+        });
+        row.extend(chip.clock_fine(h, register, value));
+    }
+    let at = |pixel: usize| &row[4 * pixel..][..4];
+    assert_eq!(at(0x81), [0xfaf, 0x50f, 0x00a, 0x5a5]);
+    assert_eq!(at(0x90), [0x000, 0x000, 0x5af, 0x5af]);
+    assert_eq!(at(0xc1), [0xff5, 0xff5, 0x5f0, 0x5f0]);
+    assert_eq!(at(0xc2), [0xf50, 0xf50, 0x5af, 0x5af]);
+}

@@ -181,3 +181,39 @@ fn a_blit_that_ends_with_the_frame_is_still_told() {
         assert_eq!(told, 0x0060, "started {start}");
     }
 }
+
+/// Lines, and the clocks of the last two lines, of a frame after the registers were written.
+fn frame_of(registers: &[(u16, u16)]) -> (u16, [u16; 2]) {
+    let mut agnus = Agnus::new();
+    let mut ram = vec![0; 1024];
+    for (register, value) in registers {
+        agnus.write(*register, *value);
+    }
+    let (mut frames, mut lines, mut last) = (0, 0, [0; 2]);
+    let mut before = (0, 0);
+    while frames < 4 {
+        agnus.clock(&mut ram);
+        if agnus.h == 0 {
+            last = [last[1], before.1 + 1];
+            if agnus.v == 0 {
+                lines = before.0 + 1;
+                frames += 1;
+            }
+        }
+        before = (agnus.v, agnus.h);
+    }
+    last.sort_unstable();
+    (lines, last)
+}
+
+/// The numbers are those a program counts on Amiberry's ECS, for frames of the same kind.
+#[test]
+fn the_beam_is_programmed_by_htotal_and_vtotal() {
+    let vga = |beamcon0| frame_of(&[(0x1c0, 0x71), (0x1c8, 0x20c), (0x1dc, beamcon0)]);
+    assert_eq!(vga(0x00a0), (525, [114, 114]));
+    assert_eq!(vga(0x0080), (525, [114, 115]));
+    assert_eq!(vga(0x0880), (525, [114, 114]));
+    // Without VARBEAMEN the two registers say nothing.
+    assert_eq!(vga(0x0020), (313, [227, 227]));
+    assert_eq!(vga(0x0000), (263, [227, 228]));
+}

@@ -1,4 +1,4 @@
-/* The Amiga's OCS/ECS Agnus (with its Copper and Blitter), its OCS Denise, its Paula, and the Blitter alone (MIT). See src/. */
+/* The Amiga's OCS/ECS Agnus (with its Copper and Blitter), its OCS/ECS Denise, its Paula, and the Blitter alone (MIT). See src/. */
 #ifndef RR_AMIGA_CHIPSET_H
 #define RR_AMIGA_CHIPSET_H
 #include <stddef.h>
@@ -45,6 +45,8 @@ size_t rr_denise_size(void);                                            /* bytes
 void rr_denise_init(RrDenise *at);
 void rr_denise_write(RrDenise *d, uint16_t reg, uint16_t value);        /* a CPU write */
 void rr_denise_clock(RrDenise *d, uint16_t h, uint16_t reg, uint16_t value, uint16_t out[4]);
+void rr_denise_clock_fine(RrDenise *d, uint16_t h, uint16_t reg, uint16_t value, uint16_t out[8]); /* the same clock in super high resolution pixels */
+void rr_denise_kind(RrDenise *d, uint32_t kind);                        /* bit 0: the ECS's Denise; bit 1: see capi.rs */
 uint16_t rr_denise_collisions(RrDenise *d);                             /* CLXDAT as a read gives it; the read clears it */
 
 /* Paula: sound, interrupts. Her clock follows Agnus's at once: rr_agnus_clock, q = rr_paula_clock(h, bus.reg, bus.data, rr_agnus_interrupts),
@@ -106,13 +108,15 @@ typedef struct RrMemory {
     uint8_t *chip, *slow, *fast;                                        /* at 0, $C00000, $200000; big-endian */
     const uint8_t *rom;                                                 /* at $F80000 to $FFFFFF, and at 0 until CIA A's port A turns that off */
     uint32_t chip_size, slow_size, fast_size, rom_size;
-    uint16_t *picture;                                                  /* 908 pixels by 313 lines, as rr_denise_clock gives them, or NULL */
+    uint16_t *picture;                                                  /* rr_machine_picture_width pixels by 313 lines, as Denise gives them, or NULL */
     int16_t (*samples)[2];                                              /* room for sound, left and right, or NULL */
     uint32_t sample_room;
     uint32_t pictures;                                                  /* 2: `picture` has room for two, and takes the frames in turn; else one */
 } RrMemory;
 size_t rr_machine_size(void);                                           /* bytes to reserve, aligned to 16 */
 void rr_machine_init(RrMachine *at, uint16_t v, uint16_t h, uint32_t tick, uint32_t rate); /* the beam; colour clocks to the CIAs' first tick; samples a second, 0: no sound */
+void rr_machine_model(RrMachine *m, uint32_t model);                    /* before the first clock: bit 0: the ECS Denise; bit 1: 60 Hz. Neither: a PAL Amiga 500. Agnus is always the ECS one */
+uint32_t rr_machine_picture_width(const RrMachine *m);                  /* pixels of a line: 4 of high resolution a colour clock, 227 clocks (228 with a model), or 8 of super high with the ECS Denise. With a model a row starts at clock $12 of its line */
 void rr_machine_clock(RrMachine *m, const RrMemory *memory);
 uint16_t rr_machine_read(RrMachine *m, const RrMemory *memory, uint32_t address, int32_t byte, uint32_t *waited);
 uint32_t rr_machine_write(RrMachine *m, const RrMemory *memory, uint32_t address, uint16_t value, int32_t byte);
@@ -121,11 +125,11 @@ uint32_t rr_machine_state(const RrMachine *m);                          /* the i
 void rr_machine_next_frame(RrMachine *m);
 void rr_machine_take_window(RrMachine *m, uint16_t window[4]);          /* the box around the display windows of the lines since the last call: left, top, right, bottom (the last two just outside), in low resolution pixels as DIWSTRT counts them and in lines; all 0: none was open */
 void rr_machine_end_overlay(RrMachine *m);                              /* the ROM never answers at 0 again, whatever CIA A's port says */
-void rr_machine_like_vamiga(RrMachine *m, int32_t on, int32_t mouse); /* for comparisons with vAmiga only, both off at the start. `on`: a Copper whose DMA comes on in an odd clock works in odd clocks, and a program cannot drive POTGOR's lines low; `mouse`, there is one in port 1: nor its left button's pin */
+void rr_machine_like_vamiga(RrMachine *m, int32_t on, int32_t mouse); /* for comparisons with vAmiga only, both off at the start. `on`: 2: super high resolution's colours only; 1: those, a Copper whose DMA comes on in an odd clock works in odd clocks, and a program cannot drive POTGOR's lines low; `mouse`, there is one in port 1: nor its left button's pin */
 uint32_t rr_machine_interrupt_level(const RrMachine *m);
 uint32_t rr_machine_owner(const RrMachine *m);                          /* who has the bus now: RrBus's `owner` */
 uint16_t rr_machine_dmaconr(const RrMachine *m);                        /* DMACONR as it is now, without a read's wait */
-const uint8_t *rr_machine_owners(const RrMachine *m);                    /* the same for the clocks of this line so far, 227 places; 1: the CPU */
+const uint8_t *rr_machine_owners(const RrMachine *m);                    /* the same for the clocks of this line so far, 257 places; 1: the CPU */
 uint32_t rr_machine_take_samples(RrMachine *m);                         /* how many are in `samples`; the next one goes to its start */
 RrAgnus *rr_machine_agnus(RrMachine *m);                                /* the chips inside */
 RrPaula *rr_machine_paula(RrMachine *m);

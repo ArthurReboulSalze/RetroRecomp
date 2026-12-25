@@ -3,17 +3,21 @@
 //! Original code (MIT). The CPU is the caller's: it gives the time of each of its bus accesses, and the machine answers with the data and the
 //! colour clocks the CPU had to wait. Memory is the caller's too (`Memory`), so that a copy of `Machine` and of the RAM is a snapshot.
 
-use crate::agnus::{Agnus, Bus, CLOCKS, NO_REGISTER};
+use crate::agnus::{Agnus, Bus, CLOCKS, MOST_CLOCKS, NO_REGISTER};
 use crate::cia::Cia;
-use crate::denise::{Denise, PIXELS};
+use crate::denise::{Denise, FINE_PIXELS, PIXELS};
 use crate::keyboard::Keyboard;
 use crate::paula::{Paula, Requests};
 use crate::ports::Port;
-use crate::sound::Sound;
+use crate::sound::{Sound, CLOCK_RATE_NTSC};
 
-/// Hires pixels of a line of the picture, and its lines.
+/// Hires pixels of a line of a PAL Amiga 500's picture, and its lines; `Machine::picture_width` has the others'.
 pub const PICTURE_WIDTH: usize = CLOCKS as usize * PIXELS;
 pub const PICTURE_LINES: usize = 313;
+/// The colour clock at which a row of the picture starts when it has another width than PICTURE_WIDTH.
+const ROW_START: usize = 0x12;
+/// Colour clocks of the longest line of an NTSC picture.
+const NTSC_CLOCKS: usize = CLOCKS as usize + 1;
 
 const FAST_BASE: u32 = 0x20_0000;
 const SLOW_BASE: u32 = 0xc0_0000;
@@ -35,7 +39,7 @@ pub struct Memory<'a> {
     pub slow: &'a mut [u8],
     pub fast: &'a mut [u8],
     pub rom: &'a [u8],
-    /// PICTURE_WIDTH times PICTURE_LINES pixels, or empty: no picture is kept. Twice that takes the frames in turn, so that the last one
+    /// `Machine::picture_width` times PICTURE_LINES pixels, or empty: no picture is kept. Twice that takes the frames in turn, so that the last one
     /// stays whole while a CPU that got no slot of the bus is still waiting in the next (`Machine::whole_picture`).
     pub picture: &'a mut [u16],
     /// Stereo samples, and how many `Machine::samples` has filled; a full buffer takes no more.
@@ -64,11 +68,16 @@ pub struct Machine {
     pub sound: Option<Sound>,
     /// Samples written to `Memory::samples` since the caller last set it to 0.
     pub samples: usize,
+    /// Colour clocks of a line of the picture.
+    clocks_drawn: usize,
+    /// The clock after the last one drawn on this row, and its line.
+    row_end: usize,
+    last_line: usize,
     /// The bus in the present colour clock, and whether Denise has drawn it.
     bus: Bus,
     drawn: bool,
     /// Who had the bus in each clock of the line, as far as it has come: 1 is the CPU.
-    pub owners: [u8; CLOCKS as usize],
+    pub owners: [u8; MOST_CLOCKS],
     /// Colour clocks until the CIAs' next tick.
     tick: u8,
     /// The CPU's missed slots in a row.
@@ -101,12 +110,15 @@ impl Machine {
             ports: Default::default(),
             sound: None,
             samples: 0,
+            clocks_drawn: CLOCKS as usize,
+            row_end: CLOCKS as usize,
+            last_line: 0,
             bus: Bus {
                 register: NO_REGISTER,
                 ..Default::default()
             },
             drawn: true,
-            owners: [0; CLOCKS as usize],
+            owners: [0; MOST_CLOCKS],
             tick,
             missed: 0,
             frames: 0,
@@ -115,6 +127,36 @@ impl Machine {
             overlay_over: false,
             data: 0,
         }
+    }
+
+    /// Which Amiga this is, to be said before its first clock: the ECS Denise in place of the first one; 60 Hz in place of 50. Agnus is
+    /// always the ECS one, as in the later Amiga 500.
+    pub fn model(&mut self, ecs: bool, ntsc: bool) {
+        self.denise.ecs = ecs;
+        if ntsc {
+            self.agnus.beamcon0 = 0;
+            if let Some(sound) = &mut self.sound {
+                *sound = sound.at_clock_rate(CLOCK_RATE_NTSC);
+            }
+        }
+        self.clocks_drawn = if ecs || ntsc {
+            NTSC_CLOCKS
+        } else {
+            CLOCKS as usize
+        };
+    }
+
+    /// Pixels a colour clock has in the picture: high resolution, or super high with the ECS Denise.
+    fn pixels(&self) -> usize {
+        if self.denise.ecs {
+            FINE_PIXELS
+        } else {
+            PIXELS
+        }
+    }
+
+    pub fn picture_width(&self) -> usize {
+        self.clocks_drawn * self.pixels()
     }
 
     /// The interrupt level the 68000 sees now.
@@ -138,15 +180,45 @@ impl Machine {
             return;
         }
         self.drawn = true;
-        let pixels = self
-            .denise
-            .clock(self.agnus.h, self.bus.register, self.bus.data);
-        let mut at = self.agnus.v as usize * PICTURE_WIDTH + self.agnus.h as usize * PIXELS;
-        if memory.picture.len() >= 2 * PICTURE_WIDTH * PICTURE_LINES {
-            at += (self.frames as usize & 1) * PICTURE_WIDTH * PICTURE_LINES;
+        let (v, h) = (self.agnus.v as usize, self.agnus.h as usize);
+        let (width, each) = (self.picture_width(), self.pixels());
+        // With lines of more than one length each starts its own row, where the screen's blanking ends: what comes before is still on the
+        // row above, whose last clock is `row_end`.
+        let (mut row, mut column, mut frame) = (v, h, self.frames as usize);
+        if self.clocks_drawn != CLOCKS as usize {
+            if h < ROW_START {
+                (row, frame) = if v > 0 {
+                    (v - 1, frame)
+                } else {
+                    (self.last_line, frame.wrapping_sub(1))
+                };
+                column = (self.row_end + h).wrapping_sub(ROW_START);
+            } else {
+                column = h - ROW_START;
+                (self.row_end, self.last_line) = (h + 1, v);
+            }
         }
-        if let Some(place) = memory.picture.get_mut(at..at + PIXELS) {
-            place.copy_from_slice(&pixels);
+        let mut at = row * width + column.min(width) * each;
+        if memory.picture.len() >= 2 * width * PICTURE_LINES {
+            at += (frame & 1) * width * PICTURE_LINES;
+        }
+        // A programmed beam may leave the picture.
+        let place = if column < self.clocks_drawn && row < PICTURE_LINES {
+            memory.picture.get_mut(at..at + each)
+        } else {
+            None
+        };
+        let bus = self.bus;
+        if self.denise.ecs {
+            let pixels = self.denise.clock_fine(h as u16, bus.register, bus.data);
+            if let Some(place) = place {
+                place.copy_from_slice(&pixels);
+            }
+        } else {
+            let pixels = self.denise.clock(h as u16, bus.register, bus.data);
+            if let Some(place) = place {
+                place.copy_from_slice(&pixels);
+            }
         }
     }
 
@@ -207,6 +279,10 @@ impl Machine {
 
     fn note_window(&mut self, v: u16) {
         let [start, stop] = self.denise.window();
+        // The beam's columns begin at 2: a lower start, as before the first write, opens nothing.
+        if start < 2 {
+            return;
+        }
         let [left, top, right, bottom] = self.window;
         self.window = if bottom == 0 {
             [start, v, stop, v + 1]
@@ -381,14 +457,15 @@ impl Machine {
     /// two clocks later than the clock's return to 0.
     fn beam_ahead(&self) -> (u16, u16) {
         let (v, h) = (self.agnus.v, self.agnus.h + 5);
-        if h < CLOCKS {
+        let clocks = self.agnus.clocks();
+        if h < clocks {
             (v, h)
-        } else if h < CLOCKS + 2 {
-            (v, h - CLOCKS)
+        } else if h < clocks + 2 {
+            (v, h - clocks)
         } else {
             (
                 if v + 1 < self.agnus.lines() { v + 1 } else { 0 },
-                h - CLOCKS,
+                h - clocks,
             )
         }
     }
@@ -397,7 +474,12 @@ impl Machine {
         let (v, h) = self.beam_ahead();
         match register {
             0x002 => self.dmaconr(),
-            0x004 => (self.agnus.long as u16) << 15 | 0x2000 | v >> 8,
+            0x004 => {
+                (self.agnus.long as u16) << 15
+                    | 0x2000
+                    | (self.agnus.long_line as u16) << 7
+                    | v >> 8
+            }
             0x006 => v << 8 | h,
             0x008 => 0,
             0x00a | 0x00c => self.ports[(register >> 1 & 1) as usize ^ 1].read(),
@@ -406,8 +488,14 @@ impl Machine {
             0x012 | 0x014 => 0,
             0x018 => 0x3000,
             0x01a => 0,
-            // DENISEID: the OCS Denise has none.
-            0x07c => 0xffff,
+            // DENISEID: the first Denise has none.
+            0x07c => {
+                if self.denise.ecs {
+                    0xfffc
+                } else {
+                    0xffff
+                }
+            }
             // A register that only takes writes gives what the last owner of the bus left on it, and takes that as a write: strobes
             // such as COPJMP1 are often read.
             _ => {

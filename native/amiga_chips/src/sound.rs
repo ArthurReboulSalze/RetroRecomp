@@ -7,6 +7,7 @@ use std::f64::consts::PI;
 
 /// Colour clocks per second, PAL.
 pub const CLOCK_RATE: u32 = 3_546_895;
+pub const CLOCK_RATE_NTSC: u32 = 3_579_545;
 
 /// The Amiga 500's fixed filter: 360 ohms and 0.1 microfarads.
 const FIXED: f64 = 1.0 / (2.0 * PI * 360.0 * 0.1e-6);
@@ -31,6 +32,8 @@ struct Side {
 #[derive(Clone, PartialEq, Debug)]
 pub struct Sound {
     rate: u32,
+    /// Colour clocks per second.
+    clock_rate: u32,
     phase: u32,
     clocks: u32,
     /// The Amiga 500 has the fixed filter; the Amiga 1200 does not.
@@ -43,13 +46,23 @@ pub struct Sound {
 
 impl Sound {
     pub fn new(rate: u32, fixed_filter: bool) -> Self {
-        let per_clock = 1.0 / CLOCK_RATE as f64;
+        Self::with(rate, fixed_filter, CLOCK_RATE)
+    }
+
+    /// The same in an Amiga of another clock, from silence.
+    pub fn at_clock_rate(&self, clock_rate: u32) -> Self {
+        Self::with(self.rate, self.fixed_filter, clock_rate)
+    }
+
+    fn with(rate: u32, fixed_filter: bool, clock_rate: u32) -> Self {
+        let per_clock = 1.0 / clock_rate as f64;
         // The angles are so small that a tangent is its angle. `product` is C1 C2, and 1/Q is 2 sqrt(C2 / C1).
         let product = LIGHT_C1 * LIGHT_C2;
         let g = per_clock / (2.0 * LIGHT_R * product.sqrt());
         let a1 = 1.0 / (1.0 + g * (g + 2.0 * (LIGHT_C2 / LIGHT_C1).sqrt()));
         Sound {
-            rate: rate.clamp(1, CLOCK_RATE),
+            rate: rate.clamp(1, clock_rate),
+            clock_rate,
             phase: 0,
             clocks: 0,
             fixed_filter,
@@ -89,10 +102,10 @@ impl Sound {
         }
         self.clocks += 1;
         self.phase += self.rate;
-        if self.phase < CLOCK_RATE {
+        if self.phase < self.clock_rate {
             return None;
         }
-        self.phase -= CLOCK_RATE;
+        self.phase -= self.clock_rate;
         let count = self.clocks as f64;
         self.clocks = 0;
         Some(

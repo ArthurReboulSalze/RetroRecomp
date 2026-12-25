@@ -43,6 +43,14 @@ static std::vector<uint8_t> boot_code() {
     return code;
 }
 
+static bool ecs_programs = false; // the ECS registers and modes too
+static uint32_t ecs_mode(Rnd &r) { return ecs_programs ? r(2) | (r(6) == 0 ? 0x40 : 0) : 0; }
+static void ecs_registers(Assembler &a, Rnd &r) {
+    if (!ecs_programs) return;
+    a.custom(0x106, r(2) << 5 | r(2) << 4);
+    if (r(2)) a.custom(0x1e4, r(3) ? 0x2100 : r() & 0x2121);
+}
+
 static void screen(Assembler &a, Rnd &r, bool copper) {
     const uint32_t planes = r(7);
     const bool hires = r(4) == 0;
@@ -51,7 +59,8 @@ static void screen(Assembler &a, Rnd &r, bool copper) {
     const uint32_t start = 0x30 + 8 * r(4);
     a.custom(0x092, start), a.custom(0x094, 0xb0 + 8 * r(5));
     static const uint32_t MODES[4] = {0, 0, 0x400, 0x800}; // dual playfield, hold and modify
-    a.custom(0x100, (hires ? 0x8000 | r(5) << 12 : planes << 12) | MODES[hires ? r(3) : r(4)] | 0x200);
+    ecs_registers(a, r);
+    a.custom(0x100, ecs_mode(r) | (hires ? 0x8000 | r(5) << 12 : planes << 12) | MODES[hires ? r(3) : r(4)] | 0x200);
     a.custom(0x102, r(2) ? r(16) * 0x11 : r(256)), a.custom(0x104, r(5) | r(5) << 3 | r(2) << 6);
     a.custom_long(0x108, r(3) ? 0 : (r(64) * 2) << 16 | r(64) * 2);
     for (uint32_t n = 0; n < 6; n++) a.custom_long(0x0e0 + 4 * n, SCREEN + 0x4000 * n + 2 * r(64));
@@ -167,7 +176,7 @@ static void anything(Assembler &a, Rnd &r) {
     case 2: a.custom(0x096, r(2) ? 0x8400 : 0x0400); break;                 // the greedy Blitter
     case 3: a.custom(0x09a, (r(3) ? 0x8000 : 0) | (r() & 0x3fff)); break;    // INTENA, its master left alone
     case 4: a.custom(0x088, 0); break;                                      // COPJMP1
-    case 5: a.custom(0x100, (r(7) << 12) | 0x200); break;
+    case 5: ecs_registers(a, r), a.custom(0x100, ecs_mode(r) | (r(7) << 12) | 0x200); break;
     case 6: a.custom(0x092 + 2 * r(2), 0x30 + 4 * r(40)); break;
     case 7: a.custom(0x08e + 2 * r(2), r(2) ? 0x2c81 : 0xf4c1); break;
     case 8: a.custom_long(0x0e0 + 4 * r(6), SCREEN + (r(0x1f000) & ~1u)); break;

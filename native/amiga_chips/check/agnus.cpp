@@ -16,14 +16,15 @@ struct Write {
     uint64_t at;
     uint16_t reg, value;
 };
-constexpr size_t RAM = 1024 * 1024;
+static size_t RAM = 1024 * 1024;
 static Oracle o;
 static RrAgnus *rust;
 static std::vector<u8> ram(RAM);
 static uint64_t clocks, used;
 static int verbose;
-static uint64_t odd, outside, early;
-static bool fault;
+static uint64_t odd, outside, early, long_line;
+static bool fault, blits;
+static bool ecs; // the ECS Agnus: DIWHIGH, super high resolution, 2 MiB
 static std::string run(const std::vector<Write> &w, uint64_t length) {
     Agnus &a = *o.agnus;
     size_t n = 0;
@@ -70,6 +71,12 @@ static std::string run(const std::vector<Write> &w, uint64_t length) {
         if (own) used++;
         if ((int)(beam >> 16) != v || (int)(beam & 0xffff) != h)
             bad = "beam";
+        else if (own == 26 && h == 0xe1 && a.pos.lol) {
+            // vAmiga blocks an odd clock near the end of a long NTSC line after a jump of the Copper: the hardware has no reason to. A Blitter
+            // that would have used it goes another way from there.
+            long_line++;
+            if (blits) return "";
+        }
         else if (own != (int)m.owner)
             bad = "owner";
         else if (own > 2 && own != 26 && m.address != 0xffffffff && !(own == 24 && r.a1 < 0x200) && ((r.a1 ^ r.a2) & (RAM - 2)))
@@ -116,6 +123,11 @@ int main(int argc, char **argv) {
     const uint64_t n = argc > 2 ? strtoull(argv[2], 0, 10) : 50, first = argc > 3 ? strtoull(argv[3], 0, 10) : 0;
     verbose = getenv("V") != nullptr;
     fault = argc > 4; // any fourth argument: the Rust side gets a wrong first DDFSTRT, to see that the check notices
+    // Kinds 10 to 15: the same six on the ECS; 20 to 25: on the ECS in NTSC.
+    o.ecs = ecs = kind >= 10;
+    o.ntsc = kind >= 20;
+    blits = kind % 10 >= 4;
+    if (ecs) ram.resize(RAM *= 2);
     o.start();
     rust = (RrAgnus *)calloc(1, rr_agnus_size());
     uint64_t differ = 0;
@@ -125,17 +137,18 @@ int main(int argc, char **argv) {
             r();
         o.restart();
         rr_agnus_init(rust, (uint16_t)o.agnus->pos.v, (uint16_t)o.agnus->pos.h);
+        if (o.ntsc) rr_agnus_write(rust, 0x1dc, 0);
         std::string note;
         uint64_t length = 0;
-        auto w = scene(kind, r, length, note);
+        auto w = scene(kind % 10, r, length, note);
         memcpy(o.ram(), ram.data(), RAM);
         std::string bad = run(w, length);
         if (!bad.empty() && differ++ < 8) printf("%llu: %s\n    %s\n", (unsigned long long)i, bad.c_str(), note.c_str());
     }
     printf("{\"kind\":%d,\"scenes\":%llu,\"differ\":%llu,\"clocks\":%llu,\"bus_used\":%llu,\"stopped_odd_copper\":%llu,\"stopped_outside_"
-           "window\":%llu,\"stopped_early_sprite\":%llu}\n",
+           "window\":%llu,\"stopped_early_sprite\":%llu,\"long_line\":%llu}\n",
            kind, (unsigned long long)n, (unsigned long long)differ, (unsigned long long)clocks, (unsigned long long)used,
-           (unsigned long long)odd, (unsigned long long)outside, (unsigned long long)early);
+           (unsigned long long)odd, (unsigned long long)outside, (unsigned long long)early, (unsigned long long)long_line);
     fflush(stdout);
     std::_Exit(differ ? 1 : 0);
 }

@@ -202,6 +202,38 @@ fn reading_a_register_that_only_takes_writes_writes_it() {
 }
 
 #[test]
+fn the_ecs_and_sixty_hertz_show_in_the_registers_and_the_picture() {
+    let mut board = Board::new();
+    assert_eq!(board.read(0xdf_f07c).0, 0xffff);
+    assert_eq!(board.machine.picture_width(), PICTURE_WIDTH);
+    let mut board = Board::at_power_on();
+    board.machine.model(true, true);
+    assert_eq!(board.machine.picture_width(), 228 * 8);
+    board.picture = vec![0; 228 * 8 * PICTURE_LINES];
+    // DENISEID tells the ECS Denise; VPOSR's bit 7 is up in every other line.
+    assert_eq!(board.read(0xdf_f07c).0, 0xfffc);
+    let mut long = [0; 2];
+    for _ in 0..20 {
+        long[(board.read(0xdf_f004).0 >> 7 & 1) as usize] += 1;
+        board.clocks(227);
+    }
+    assert!(long[0] > 5 && long[1] > 5, "{long:?}");
+    // A frame of 263 lines, half of them a clock longer.
+    let mut frames = Vec::new();
+    for clock in 0u32..4 * 60_000 {
+        if std::mem::take(&mut board.machine.frame_over) {
+            frames.push(clock);
+        }
+        board.clocks(1);
+    }
+    let length = frames[2] - frames[1];
+    assert!(
+        (263 * 227 + 131..=263 * 227 + 132).contains(&length),
+        "{length}"
+    );
+}
+
+#[test]
 fn the_window_of_a_frame_is_the_box_around_those_of_its_lines() {
     let mut board = Board::new();
     board.custom(0x08e, 0x2c81);
@@ -220,4 +252,20 @@ fn a_closed_window_is_not_noted() {
     let mut board = Board::new();
     board.beam_to(310, 0);
     assert_eq!(board.machine.window, [0; 4]);
+}
+
+#[test]
+fn diwhigh_widens_the_window_noted() {
+    let mut board = Board::new();
+    board.machine.model(true, false);
+    board.custom(0x08e, 0x2c81);
+    board.custom(0x090, 0x2c40);
+    // The window's start keeps its high bit clear; its stop loses the one DIWSTOP implies, then has it again.
+    board.custom(0x1e4, 0x0100);
+    board.beam_to(100, 10);
+    assert_eq!(board.machine.window[..3], [0x81, 0x2c, 0x1ff]);
+    board.machine.window = [0; 4];
+    board.custom(0x1e4, 0x2100);
+    board.beam_to(150, 0);
+    assert_eq!(board.machine.window, [0x81, 100, 0x140, 150]);
 }

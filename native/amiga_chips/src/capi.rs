@@ -1,9 +1,9 @@
 //! The C interface (include/rr_amiga_chipset.h): what a host written in C or C++ calls.
 use crate::agnus::{Agnus, Bus};
 use crate::cia::Cia;
-use crate::denise::{Denise, PIXELS};
+use crate::denise::{Denise, FINE_PIXELS, PIXELS};
 use crate::keyboard::Keyboard;
-use crate::machine::{Machine, Memory, PICTURE_LINES, PICTURE_WIDTH};
+use crate::machine::{Machine, Memory, PICTURE_LINES};
 use crate::paula::{Paula, Requests};
 use crate::ports::Port;
 use crate::sound::Sound;
@@ -184,6 +184,31 @@ pub unsafe extern "C" fn rr_denise_clock(
     out: *mut [u16; PIXELS],
 ) {
     *out = (*denise).clock(h, register, value);
+}
+
+/// The same clock as eight super high resolution pixels.
+///
+/// # Safety
+/// `denise` was given to `rr_denise_init`; `out` has room for eight pixels.
+#[no_mangle]
+pub unsafe extern "C" fn rr_denise_clock_fine(
+    denise: *mut Denise,
+    h: u16,
+    register: u16,
+    value: u16,
+    out: *mut [u16; FINE_PIXELS],
+) {
+    *out = (*denise).clock_fine(h, register, value);
+}
+
+/// Bit 0: the ECS's Denise. Bit 1: for comparisons with vAmiga only, sprites in super high resolution take colours 0 to 15.
+///
+/// # Safety
+/// `denise` was given to `rr_denise_init`.
+#[no_mangle]
+pub unsafe extern "C" fn rr_denise_kind(denise: *mut Denise, kind: u32) {
+    (*denise).ecs = kind & 1 != 0;
+    (*denise).like_vamiga = kind & 2 != 0;
 }
 
 /// CLXDAT as a read gives it; the read clears it.
@@ -509,8 +534,8 @@ unsafe fn slice<'a, T>(at: *mut T, size: usize) -> &'a mut [T] {
     }
 }
 
-unsafe fn memory<'a>(m: *const RrMemory) -> Memory<'a> {
-    let m = &*m;
+unsafe fn memory<'a>(m: *const RrMemory, machine: *const Machine) -> Memory<'a> {
+    let (m, width) = (&*m, (*machine).picture_width());
     Memory {
         chip: slice(m.chip, m.chip_size as usize),
         slow: slice(m.slow, m.slow_size as usize),
@@ -518,7 +543,7 @@ unsafe fn memory<'a>(m: *const RrMemory) -> Memory<'a> {
         rom: slice(m.rom as *mut u8, m.rom_size as usize),
         picture: slice(
             m.picture,
-            PICTURE_WIDTH * PICTURE_LINES * m.pictures.clamp(1, 2) as usize,
+            width * PICTURE_LINES * m.pictures.clamp(1, 2) as usize,
         ),
         samples: slice(m.samples, m.sample_room as usize),
     }
@@ -539,17 +564,31 @@ pub unsafe extern "C" fn rr_machine_init(at: *mut Machine, v: u16, h: u16, tick:
 }
 
 /// # Safety
+/// See `rr_machine_clock`. After `rr_machine_init`, before the first clock. Bit 0: the ECS Denise; bit 1: 60 Hz.
+#[no_mangle]
+pub unsafe extern "C" fn rr_machine_model(m: *mut Machine, model: u32) {
+    (*m).model(model & 1 != 0, model & 2 != 0);
+}
+
+/// # Safety
+/// See `rr_machine_clock`.
+#[no_mangle]
+pub unsafe extern "C" fn rr_machine_picture_width(m: *const Machine) -> u32 {
+    (*m).picture_width() as u32
+}
+
+/// # Safety
 /// As for every function here: the pointers are valid, and `m` was initialised.
 #[no_mangle]
 pub unsafe extern "C" fn rr_machine_clock(m: *mut Machine, mem: *const RrMemory) {
-    (*m).clock(&mut memory(mem));
+    (*m).clock(&mut memory(mem, m));
 }
 
 /// # Safety
 /// See `rr_machine_clock`. `clocks` colour clocks, then `rr_machine_state`.
 #[no_mangle]
 pub unsafe extern "C" fn rr_machine_run(m: *mut Machine, mem: *const RrMemory, clocks: u32) -> u32 {
-    let mut memory = memory(mem);
+    let mut memory = memory(mem, m);
     for _ in 0..clocks {
         (*m).clock(&mut memory);
     }
@@ -589,10 +628,11 @@ pub unsafe extern "C" fn rr_machine_end_overlay(m: *mut Machine) {
 /// See `rr_machine_clock`.
 #[no_mangle]
 pub unsafe extern "C" fn rr_machine_like_vamiga(m: *mut Machine, on: i32, mouse: i32) {
-    (*m).paula.like_vamiga = on != 0;
-    (*m).agnus.like_vamiga = on != 0;
-    (*m).keyboard.like_vamiga = on != 0;
+    (*m).paula.like_vamiga = on & 1 != 0;
+    (*m).agnus.like_vamiga = on & 1 != 0;
+    (*m).keyboard.like_vamiga = on & 1 != 0;
     (*m).cia[0].like_vamiga = mouse != 0;
+    (*m).denise.like_vamiga = on != 0;
 }
 
 /// # Safety
@@ -605,7 +645,7 @@ pub unsafe extern "C" fn rr_machine_read(
     byte: i32,
     waited: *mut u32,
 ) -> u16 {
-    let (value, clocks) = (*m).read(&mut memory(mem), address, byte != 0);
+    let (value, clocks) = (*m).read(&mut memory(mem, m), address, byte != 0);
     *waited = clocks;
     value
 }
@@ -620,7 +660,7 @@ pub unsafe extern "C" fn rr_machine_write(
     value: u16,
     byte: i32,
 ) -> u32 {
-    (*m).write(&mut memory(mem), address, value, byte != 0)
+    (*m).write(&mut memory(mem, m), address, value, byte != 0)
 }
 
 /// # Safety
@@ -645,7 +685,7 @@ pub unsafe extern "C" fn rr_machine_dmaconr(m: *const Machine) -> u16 {
 }
 
 /// # Safety
-/// See `rr_machine_clock`. 227 owners, one per clock of the line.
+/// See `rr_machine_clock`. 257 owners, one per clock of the line.
 #[no_mangle]
 pub unsafe extern "C" fn rr_machine_owners(m: *const Machine) -> *const u8 {
     (*m).owners.as_ptr()

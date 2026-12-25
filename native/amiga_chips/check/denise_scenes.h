@@ -6,6 +6,7 @@ static void put(uint32_t at, uint16_t v) {
 }
 static uint16_t rgb(Rnd &r) { return (uint16_t)((4 + r(12)) << 8 | (4 + r(12)) << 4 | (4 + r(12))); }
 static uint16_t con0(Rnd &r, int kind) {
+    if (ecs && r(3) == 0) return (uint16_t)(r(3) << 12 | 0x240 | r(2) | (kind && r(4) == 0 ? 0x400 : 0)); // super high resolution
     const bool hi = r(3) == 0;
     uint16_t v = (uint16_t)((hi ? 0x8000 | r(5) << 12 : r(7) << 12) | 0x200);
     if (kind >= 1) {
@@ -13,9 +14,11 @@ static uint16_t con0(Rnd &r, int kind) {
         if (k == 1) v |= 0x400;
         if (k == 2) v |= 0x800;
     }
-    return v;
+    return ecs ? v | r(2) : v;
 }
-static uint16_t con2(Rnd &r) { return (uint16_t)(r(5) | r(5) << 3 | r(2) << 6); }
+static uint16_t con2(Rnd &r) { return (uint16_t)(r(5) | r(5) << 3 | r(2) << 6 | (ecs && r(8) == 0 ? 0x200 : 0)); }
+static uint16_t con3(Rnd &r) { return (uint16_t)(r(2) << 5 | (r(4) ? 0 : 0x10)); }
+static uint16_t high_bits(Rnd &r) { return (uint16_t)((r(3) ? 0x2000 : 0) | (r(4) ? 0 : 0x20) | (r(3) ? 0x100 : 0)); }
 static uint16_t con1(Rnd &r) {
     const int k = r(4);
     return (uint16_t)(k == 0 ? 0 : k == 1 ? r(16) * 0x11 : r(256));
@@ -37,6 +40,8 @@ static std::vector<Write> scene(int kind, Rnd &r, uint64_t &length, std::string 
     const int vs = 28 + r(60), wide = r(3);
     add(0x08e, vs << 8 | (wide ? 0x81 : 2 + r(0xfe)));
     add(0x090, ((vs + 20 + r(150)) & 0xff) << 8 | (wide ? 0xc1 : r(0xc8)));
+    if (ecs) add(0x106, con3(r));
+    if (ecs && r(2)) add(0x1e4, high_bits(r));
     const uint16_t c0 = con0(r, kind);
     const int start = (r(3) ? 0x38 : 0x18 + 4 * r(0x18)) + (c0 & 0x8000 && r(2) ? 4 : 0);
     add(0x092, start);
@@ -71,7 +76,7 @@ static std::vector<Write> scene(int kind, Rnd &r, uint64_t &length, std::string 
             for (int k = 0; k < 4; k++) {
                 const int e = v + (r(6) ? 1 + r(40) : 0);
                 put(x, (v & 0xff) << 8 | ((base + r(20)) & 0xff));
-                put(x + 2, (e & 0xff) << 8 | (v >> 8) << 2 | (e >> 8) << 1 | r(2) | (att && r(4) && !clx ? 0x80 : 0));
+                put(x + 2, (e & 0xff) << 8 | (v >> 8) << 2 | (e >> 8) << 1 | r(2) | (att && r(4) && !clx ? 0x80 : 0) | (ecs ? r(2) << 4 : 0));
                 x += 4 + (e - v) * 4;
                 v = e + r(20) + (r(3) ? 1 : 0);
             }
@@ -80,7 +85,7 @@ static std::vector<Write> scene(int kind, Rnd &r, uint64_t &length, std::string 
         }
     }
     auto any = [&](int &reg, int &val, int line) {
-        const int g = kind == 3 ? 0 : r(8);
+        const int g = kind == 3 ? 0 : r(ecs ? 10 : 8);
         if (g <= 1)
             reg = 0x180 + 2 * r(32), val = rgb(r);
         else if (g == 2)
@@ -93,8 +98,12 @@ static std::vector<Write> scene(int kind, Rnd &r, uint64_t &length, std::string 
             reg = r(2) ? 0x8e : 0x90, val = ((reg == 0x8e ? vs : 0xf0) & 0xff) << 8 | r(256);
         else if (g == 6)
             reg = 0x144 + 8 * r(8) + 2 * r(2), val = r();
+        else if (g == 8)
+            reg = 0x106, val = con3(r);
+        else if (g == 9)
+            reg = 0x1e4, val = high_bits(r);
         else
-            reg = 0x140 + 8 * r(8) + 2 * r(2), val = (line & 0xff) << 8 | (reg & 2 ? r(256) & 0x81 : 0x40 + r(120));
+            reg = 0x140 + 8 * r(8) + 2 * r(2), val = (line & 0xff) << 8 | (reg & 2 ? r(256) & (ecs ? 0x91 : 0x81) : 0x40 + r(120));
     };
     if (kind >= 3 && kind != 5) {
         uint32_t x = 0x70000;

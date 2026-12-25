@@ -438,7 +438,7 @@ validation routes are longer (9,000 frames at least; 12,000 for a game of severa
 
 ### A second core in development: RR-Chips (25 December 2026, developer only)
 
-vAmiga is the Amiga's core and the only one offered. A second one is being tried beside it: the Amiga 500's chips written by us in Rust, MIT
+vAmiga is the Amiga's core and the only one offered. A second one is being tried beside it: the Amiga 500's chips, OCS and ECS, written by us in Rust, MIT
 ([native/amiga_chips](../native/amiga_chips/README.md)): Agnus with its Copper and its Blitter, Denise, Paula, the two CIAs, the keyboard and the control ports. They run
 clock by clock in our own code; they are not a translated program, and the CPU's code is the one a conversion already translates, with the
 same counted interpreter. The core is declared in `machine_cores.py`, appears only where a developer sets `RETRO_RECOMP_AMIGA_CHIPS=1`, from the
@@ -450,7 +450,8 @@ reference. The report (`.build/amiga-chips/<game>/chips-report.json`) also gives
 not equal to the hardware: where our chips follow the published description and vAmiga does not, the comparison runs them as vAmiga does.
 `tools/amiga_chips_selftest.py` does all this with an authored install, without a game or a ROM.
 
-What it takes: WHDLoad installs for the PAL Amiga 500 that need no Kickstart. Not there yet: the Amiga 1200, NTSC, a Kickstart, floppy
+What it takes: WHDLoad installs for the Amiga 500, PAL or NTSC, that need no Kickstart. `RR_ECS=1` gives the machine the ECS Denise (Amiga 500 Plus and 600), which the vAmiga
+reference does not have: a program that asks which Denise it runs on may then part from it. Not there yet: the Amiga 1200, a Kickstart, floppy
 disks, multiplayer, CD32 pads. Its quick states are its own.
 
 ## 5. Licences

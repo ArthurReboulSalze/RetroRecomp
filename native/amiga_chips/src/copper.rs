@@ -1,9 +1,16 @@
 //! The Copper: three instructions (MOVE, WAIT, SKIP), two words each, read on every other colour clock.
 use crate::agnus::{word, Agnus, Bus, Owner, COPEN, NO_ADDRESS, POINTER_MASK};
 
-/// In this clock the Copper gets nothing, and nobody else does.
-const BLOCKED: u16 = 0xe0;
-const LAST: u16 = 0xe1;
+/// The end of a line with an odd number of clocks (PAL, and every other line in NTSC): in the first of these the Copper gets nothing, and nobody
+/// else does; the second is its last. A line with an even number has no such clock: every even one is the same.
+fn line_end(agnus: &Agnus) -> (u16, u16) {
+    let clocks = agnus.clocks();
+    if clocks & 1 != 0 {
+        (clocks.wrapping_sub(3), clocks.wrapping_sub(2))
+    } else {
+        (u16::MAX, u16::MAX)
+    }
+}
 
 /// What the Copper does in the next clock it may use.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -57,6 +64,11 @@ impl Copper {
         }
     }
 
+    /// Two clocks after an odd one, in a line with an odd number of clocks, is an even one of the next.
+    pub(crate) fn line_ends(&mut self, clocks: u16) {
+        self.odd &= !clocks & 1;
+    }
+
     /// Copper DMA comes on.
     pub(crate) fn dma_on(&mut self, odd: u16) {
         self.active = true;
@@ -90,14 +102,21 @@ impl Copper {
     }
 
     /// Has the beam reached the position of a WAIT or SKIP? The comparator looks two clocks ahead
-    /// (observed on vAmiga, from the last clock: 0 of the next line for a SKIP, of the same line for a WAIT); it has no vertical bit 8.
+    /// (observed on vAmiga, at the end of a line: 0 of the next line for a SKIP, of the same line for a WAIT, and in a long line one use earlier); it has no vertical bit 8.
     pub(crate) fn beam_reached(&self, agnus: &Agnus) -> bool {
         let mask = self.words[1] & 0x7ffe | 0x8000;
         let skip = self.words[1] & 1 != 0;
+        // The last clock the Copper uses in this line, and the one before.
+        let clocks = agnus.clocks();
+        let last = clocks - 2;
+        let before = (clocks & !1) - 4;
         let (v, h) = match agnus.h {
-            LAST if skip => (agnus.v + 1, 2),
-            LAST => (agnus.v, 0),
-            0xde if skip => (agnus.v, 0),
+            h if h == last && skip => (agnus.v + 1, 2),
+            h if h == last => (
+                agnus.v,
+                2 * (clocks & 1 == 0 && self.state == State::Waiting) as u16,
+            ),
+            h if h == before && (skip || clocks & 1 == 0) => (agnus.v, 0),
             h if skip => (agnus.v, h + 4),
             h => (agnus.v, h + 2),
         };
@@ -129,17 +148,18 @@ impl Copper {
 
     /// A clock somebody else took. The word nobody uses does not wait for a free one, and neither does the comparator.
     pub(crate) fn passed_over(&mut self, agnus: &Agnus, h: u16) {
-        if h == LAST && self.state == State::NextLine {
+        let (blocked, last) = line_end(agnus);
+        if h == last && self.state == State::NextLine {
             self.state = self.after_the_line(agnus);
         }
-        if h & 1 != self.odd || h > BLOCKED {
+        if h & 1 != self.odd || h > blocked {
             return;
         }
         match self.state {
             State::Dummy { then_lose } => {
                 self.state = if then_lose { State::Lost } else { State::First }
             }
-            State::Waiting if h < BLOCKED && self.reached(agnus) => self.state = State::Compared,
+            State::Waiting if h < blocked && self.reached(agnus) => self.state = State::Compared,
             State::Compared if self.waits_for_blitter(agnus) => self.state = State::ForBlitter,
             _ => {}
         }
@@ -148,7 +168,8 @@ impl Copper {
     /// One clock nobody before the Copper took. It uses the even ones; the line ends with $E1 in place of $E0.
     pub(crate) fn slot(&mut self, agnus: &Agnus, ram: &[u8]) -> Bus {
         let h = agnus.h;
-        if h & 1 != self.odd && h != LAST || h > LAST || self.state == State::Stopped {
+        let (blocked, last) = line_end(agnus);
+        if h & 1 != self.odd && h != last || h > last || self.state == State::Stopped {
             return Bus::default();
         }
         // Without DMA only the word nobody uses and the end of a wait go on.
@@ -157,14 +178,14 @@ impl Copper {
             self.passed_over(agnus, h);
             return Bus::default();
         }
-        if h >= BLOCKED {
+        if h >= blocked {
             match self.state {
                 State::Waiting => return Bus::default(),
-                State::ForBlitter if h == BLOCKED => {}
+                State::ForBlitter if h == blocked => {}
                 State::ForBlitter => return Bus::default(),
-                State::Restart if h == LAST => return Bus::default(),
+                State::Restart if h == last => return Bus::default(),
                 State::Dummy { .. } => {}
-                _ if h == BLOCKED && dma => {
+                _ if h == blocked && dma => {
                     return Bus {
                         owner: Owner::Blocked as u8,
                         ..Default::default()
@@ -212,7 +233,7 @@ impl Copper {
                     self.state = State::Waiting;
                 } else if self.blitter_done(agnus) {
                     // A Blitter done at $E0 gives the next word at 0, not in the line's last clock.
-                    self.state = if h == BLOCKED {
+                    self.state = if h == blocked {
                         State::NextLine
                     } else {
                         State::First

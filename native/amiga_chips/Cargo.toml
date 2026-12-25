@@ -3,7 +3,7 @@ name = "rr-amiga-chipset"
 version = "0.1.0"
 edition = "2021"
 license = "MIT"
-description = "The Amiga 500's chips (OCS) and the machine they make: Agnus, Denise, Paula, CIAs, memory map and the CPU's bus, one colour clock at a time"
+description = "The chips of the Amiga 500, 500 Plus and 600 (OCS, ECS) and the machine they make: Agnus, Denise, Paula, CIAs, memory map and the CPU's bus, one colour clock at a time"
 publish = false
 
 [lib]

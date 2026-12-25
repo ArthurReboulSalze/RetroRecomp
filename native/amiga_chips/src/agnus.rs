@@ -1,4 +1,4 @@
-//! Agnus (OCS/ECS, PAL): the beam, and who has the chip bus at every colour clock.
+//! Agnus (OCS/ECS, PAL and NTSC): the beam, and who has the chip bus at every colour clock.
 //!
 //! Original code (MIT), written from the published hardware description (fixed DMA slots, data fetch units, sprite DMA, the Copper's
 //! instructions) and settled by observing vAmiga's Agnus from outside (register writes in, bus owner, address and data out).
@@ -66,6 +66,18 @@ pub(crate) const POINTER_MASK: u32 = 0x1f_fffe;
 /// Colour clocks of a PAL line, lines of a long frame.
 pub(crate) const CLOCKS: u16 = 227;
 const LINES: u16 = 313;
+/// NTSC: lines of 227 and 228 clocks in turn, 263 lines in a long frame.
+const NTSC_LINES: u16 = 263;
+/// The longest line and the tallest frame any Agnus makes, and the shortest line that still has its four refresh slots.
+pub const MOST_CLOCKS: usize = 257;
+const FEWEST_CLOCKS: u16 = 16;
+/// BEAMCON0 (ECS): PAL lines and frames; lines of the programmed length and frames of the programmed height; no long lines in NTSC.
+const PAL: u16 = 0x0020;
+const VARBEAM: u16 = 0x0080;
+const NO_LONG_LINES: u16 = 0x0800;
+/// BEAMCON0: the vertical blanking is the programmed one; bitplane fetches may begin and end anywhere in the line.
+const VARVB: u16 = 0x1000;
+const HARD_OFF: u16 = 0x4000;
 /// BPLCON0: long frames (313 lines) and short ones (312) in turn.
 const LACE: u16 = 0x0004;
 /// Where the hardware lets bitplane fetches begin, and where it ends them.
@@ -78,8 +90,9 @@ const START_BLIT: u16 = 0x1058;
 /// INTREQ: a new frame, a blit done.
 const VERTICAL_BLANK: u16 = 0x0020;
 const BLIT_DONE: u16 = 0x0040;
-/// First line of sprite DMA.
+/// First line of sprite DMA, PAL and NTSC.
 const SPRITE_LINE: u16 = 25;
+const SPRITE_LINE_NTSC: u16 = 19;
 /// From this clock on the sprites' comparators look at the next line.
 const SPRITE_NEXT: u16 = 0xe1;
 
@@ -112,10 +125,12 @@ pub struct Agnus {
     pub h: u16,
     pub v: u16,
     pub dmacon: u16,
-    /// What vAmiga does and the hardware does not, for comparisons with it only: a Copper whose DMA comes on in an odd clock works in odd clocks,
-    /// and a change of DMACON lets sprites fetch in the rest of its line even at the top of the frame.
+    /// What vAmiga does and the hardware does not, for comparisons with it only: a Copper whose DMA comes on in an odd clock works in odd clocks
+    /// until the end of the first line with an odd number of them,
+    /// and a change of DMACON lets sprites fetch in the rest of its line, but for the very next clock, even at the top of the frame.
     pub like_vamiga: bool,
     dmacon_changed: u16,
+    dmacon_changed_at: u64,
     /// DMACON two clocks and one clock ago.
     dmacon_before: [u16; 2],
     pub blitter: Blitter,
@@ -127,6 +142,13 @@ pub struct Agnus {
     pending: [Pending; 16],
     waiting: usize,
     bplcon0: u16,
+    /// The ECS's beam control, HTOTAL and VTOTAL: the last clock of a line, the last line of a frame.
+    pub beamcon0: u16,
+    htotal: u16,
+    vtotal: u16,
+    vbstop: u16,
+    /// LOL: this line is a long one (NTSC).
+    pub long_line: bool,
     /// LOF: this frame is a long one; and the frame before.
     pub long: bool,
     pub was_long: bool,
@@ -180,6 +202,7 @@ impl Default for Agnus {
             dmacon: 0,
             like_vamiga: false,
             dmacon_changed: u16::MAX,
+            dmacon_changed_at: 0,
             dmacon_before: [0; 2],
             blitter: Blitter::new(),
             copper: Copper::default(),
@@ -188,6 +211,11 @@ impl Default for Agnus {
             pending: Default::default(),
             waiting: 0,
             bplcon0: 0,
+            beamcon0: PAL,
+            htotal: 0xff,
+            vtotal: 0x7ff,
+            vbstop: 0,
+            long_line: false,
             long: true,
             was_long: true,
             plane: [0; 6],
@@ -245,7 +273,53 @@ impl Agnus {
 
     /// Lines of this frame.
     pub fn lines(&self) -> u16 {
-        LINES - !self.long as u16
+        if self.beamcon0 & VARBEAM != 0 {
+            return self.vtotal + 1 + (self.long && self.interlaced()) as u16;
+        }
+        let most = if self.pal() { LINES } else { NTSC_LINES };
+        most - !self.long as u16
+    }
+
+    pub fn pal(&self) -> bool {
+        self.beamcon0 & PAL != 0
+    }
+
+    /// Colour clocks of this line.
+    pub fn clocks(&self) -> u16 {
+        if self.beamcon0 & VARBEAM != 0 {
+            (self.htotal + 1).max(FEWEST_CLOCKS) + self.long_line as u16
+        } else {
+            CLOCKS + self.long_line as u16
+        }
+    }
+
+    /// Lines come long and short in turn.
+    fn lines_alternate(&self) -> bool {
+        self.beamcon0 & (PAL | NO_LONG_LINES) == 0
+    }
+
+    /// Bitplane fetches may begin and end anywhere in the line.
+    fn no_limits(&self) -> bool {
+        self.beamcon0 & HARD_OFF != 0
+    }
+
+    /// From this clock on the sprites' comparators look at the next line.
+    fn sprite_next(&self) -> u16 {
+        if self.beamcon0 & VARBEAM != 0 {
+            self.clocks() - 2
+        } else {
+            SPRITE_NEXT
+        }
+    }
+
+    fn sprite_line_first(&self) -> u16 {
+        if self.beamcon0 & VARVB != 0 {
+            self.vbstop
+        } else if self.pal() {
+            SPRITE_LINE
+        } else {
+            SPRITE_LINE_NTSC
+        }
     }
 
     pub fn interlaced(&self) -> bool {
@@ -258,13 +332,18 @@ impl Agnus {
         self.raised = std::mem::take(&mut self.raised_next[0]);
         self.raised_next.swap(0, 1);
         self.h += 1;
-        if self.h >= CLOCKS {
+        let clocks = self.clocks();
+        if self.h >= clocks {
             // Observed on vAmiga: a fetch unit counts one position more than a short line has (what it would fetch there is lost) and
             // goes on into the next line; the comparators of DDFSTRT and DDFSTOP see two positions more.
-            self.fetch_step();
-            self.fetch_limits(CLOCKS + 1);
+            // Long lines have that position, so theirs is one more.
+            let past = clocks | 1;
+            if past == clocks {
+                self.fetch_step();
+            }
+            self.fetch_limits(past + (past == clocks) as u16);
             if self.fetch_edge
-                && self.fetch_start == CLOCKS + 1
+                && self.fetch_start == past + (past == clocks) as u16
                 && !self.fetching
                 && self.fetch_enabled
             {
@@ -277,7 +356,7 @@ impl Agnus {
         if self.waiting > 0 {
             self.apply_pending();
         }
-        if self.h == SPRITE_NEXT {
+        if self.h == self.sprite_next() {
             self.sprite_edges();
         }
         let plane = self.fetch_step();
@@ -291,7 +370,7 @@ impl Agnus {
                     ..Default::default()
                 };
             }
-        } else if matches!(self.h, 0x01 | 0x03 | 0x05 | 0xe2) {
+        } else if matches!(self.h, 0x01 | 0x03 | 0x05) || self.h == self.clocks() - 1 {
             bus.owner = Owner::Refresh as u8;
         } else if matches!(self.h, 0x0d | 0x0f | 0x11 | 0x13) {
             bus = self.sound_slot(ram);
@@ -319,6 +398,8 @@ impl Agnus {
     }
 
     fn next_line(&mut self) {
+        self.copper.line_ends(self.clocks());
+        self.long_line = !self.long_line && self.lines_alternate();
         self.v += 1;
         if self.v >= self.lines() {
             self.v = 0;
@@ -397,12 +478,13 @@ impl Agnus {
         self.fetch_edge = false;
         let mut began = false;
         match self.h {
-            0 => self.fetch_allowed = false,
+            0 => self.fetch_allowed = self.no_limits(),
             FETCH_FIRST => self.fetch_allowed = true,
             _ => {}
         }
         self.fetch_limits(self.h);
-        if self.h == FETCH_FIRST {
+        let first = self.h == FETCH_FIRST && !self.no_limits();
+        if first {
             self.fetch_edge = self.fetch_wanted;
         }
         self.fetch_gate();
@@ -416,8 +498,7 @@ impl Agnus {
         }
         if !self.fetching && self.fetch_edge && self.fetch_allowed && self.fetch_enabled {
             self.begin_fetching();
-            self.silent =
-                self.h == FETCH_FIRST && self.fetch_start != FETCH_FIRST && self.dma_past & 8 == 0;
+            self.silent = first && self.fetch_start != FETCH_FIRST && self.dma_past & 8 == 0;
             began = true;
         }
         if self.silent
@@ -428,7 +509,7 @@ impl Agnus {
             self.silent = false;
             self.fetching &= self.fetch_enabled;
         }
-        if self.h == FETCH_FIRST
+        if first
             && self.fetch_start != FETCH_FIRST
             && self.fetch_wanted
             && !self.fetch_enabled
@@ -447,7 +528,7 @@ impl Agnus {
                 self.last_unit,
             ) = (true, false, 0, true);
         }
-        if self.h == FETCH_LAST && self.fetching && !began {
+        if self.h == FETCH_LAST && !self.no_limits() && self.fetching && !began {
             self.stop_asked = true;
             self.fetch_allowed = false;
         }
@@ -546,7 +627,7 @@ impl Agnus {
 
     /// The line the sprites' comparators look at: the next one from $E1 on.
     fn sprite_line(&self) -> u16 {
-        if self.h < SPRITE_NEXT {
+        if self.h < self.sprite_next() {
             self.v
         } else if self.v + 1 < self.lines() {
             self.v + 1
@@ -559,7 +640,8 @@ impl Agnus {
     /// sprites going off at the last line of the frame, and none beginning before the first line of sprite DMA).
     fn sprite_edges(&mut self) {
         let v = self.sprite_line();
-        let first = v == SPRITE_LINE && self.dma(SPREN);
+        let top = self.sprite_line_first();
+        let first = v == top && self.dma(SPREN);
         let end = self.lines() - 1;
         for sprite in &mut self.sprite {
             if first {
@@ -569,7 +651,7 @@ impl Agnus {
             if v == end {
                 sprite.on = false;
             }
-            if v == sprite.start && v >= SPRITE_LINE {
+            if v == sprite.start && v >= top {
                 sprite.on = true;
             }
             if v == sprite.stop {
@@ -581,7 +663,10 @@ impl Agnus {
     fn sprite_slot(&mut self, ram: &[u8]) -> Bus {
         // The slots are given out two clocks ahead: one whose DMA stopped meanwhile is lost to everybody.
         let given = self.dmacon_before[0] & (DMAEN | SPREN) == DMAEN | SPREN;
-        let early = self.v < SPRITE_LINE && !(self.like_vamiga && self.dmacon_changed == self.v);
+        let early = self.v < self.sprite_line_first()
+            && !(self.like_vamiga
+                && self.dmacon_changed == self.v
+                && self.now > self.dmacon_changed_at + 1);
         if !given || early || self.v >= self.lines() - 1 {
             return Bus::default();
         }
@@ -623,6 +708,7 @@ impl Agnus {
     /// SPRxPOS (`second` false) and SPRxCTL (its bits 6 and 5 are the ECS's tenth position bits): only their vertical parts are Agnus's.
     fn sprite_control(&mut self, n: usize, second: bool, value: u16) {
         let v = self.sprite_line();
+        let top = self.sprite_line_first();
         let sprite = &mut self.sprite[n];
         if second {
             sprite.start = sprite.start & 0xff | (value & 4) << 6 | (value & 0x40) << 3;
@@ -631,7 +717,7 @@ impl Agnus {
             sprite.start = sprite.start & 0x100 | value >> 8;
         }
         // Observed on vAmiga: a sprite does not begin on the very line DMA starts on.
-        if v == sprite.start && v != SPRITE_LINE {
+        if v == sprite.start && v != top {
             sprite.on = true;
         }
         if v == sprite.stop {
@@ -697,7 +783,7 @@ impl Agnus {
                 5
             }
             0x094 => 5,
-            0x08e | 0x090 => 3,
+            0x08e | 0x090 | 0x1e4 => 3,
             0x096 | 0x0e0..=0x0ff | 0x108 | 0x10a | 0x120..=0x17f => 2,
             _ => 0,
         };
@@ -772,13 +858,26 @@ impl Agnus {
             0x08a => self.copper.jump(1, self.by_copper),
             0x02e => self.copper.danger = value & 2 != 0,
             0x08e | 0x090 => {
+                // DIWHIGH counts until the next write to either.
                 self.window[(register as usize & 0x10) >> 4] =
                     value >> 8 | ((register == 0x090 && value & 0x8000 == 0) as u16) << 8;
                 // In the line's last clock the comparator is through with this line.
-                if self.h < CLOCKS - 1 {
+                if self.h < self.clocks() - 1 {
                     self.window_edges();
                 }
             }
+            // DIWHIGH (ECS): the window's upper vertical bits.
+            0x1e4 => {
+                self.window[0] = self.window[0] & 0xff | (value & 7) << 8;
+                self.window[1] = self.window[1] & 0xff | value & 0x700;
+                if self.h < self.clocks() - 1 {
+                    self.window_edges();
+                }
+            }
+            0x1dc => self.beamcon0 = value,
+            0x1c0 => self.htotal = value & 0xff,
+            0x1c8 => self.vtotal = value & 0x7ff,
+            0x1ce => self.vbstop = value & 0x7ff,
             NO_START => self.fetch_start = u16::MAX,
             0x092 => self.fetch_start = value & 0xfe,
             0x094 => self.fetch_stop = value & 0xfe,
@@ -795,6 +894,7 @@ impl Agnus {
                 }
                 if self.dmacon != before {
                     self.dmacon_changed = self.v;
+                    self.dmacon_changed_at = self.now;
                 }
             }
             0x0a0..=0x0d2 if register & 0xc == 0 => {

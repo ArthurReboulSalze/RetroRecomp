@@ -500,6 +500,7 @@ native/amiga_chips/check/scenes.h
 native/amiga_chips/check/speed.cpp
 native/amiga_chips/check/vamiga_last_word.cpp
 native/amiga_chips/examples/bus.rs
+native/amiga_chips/examples/fine.rs
 native/amiga_chips/examples/picture.rs
 native/amiga_chips/examples/screen.rs
 native/amiga_chips/examples/tune.rs

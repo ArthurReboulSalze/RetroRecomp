@@ -1,7 +1,7 @@
-# The Amiga 500's chips in Rust (RR-Chips)
+# The Amiga's OCS and ECS chips in Rust (RR-Chips)
 
 The Amiga's second core, in development and offered to no player (`retrorecomp/machine_cores.py`, [AMIGA.md](../../docs/AMIGA.md)). One small MIT library of our own, no
-dependency, with a C interface (`include/rr_amiga_chipset.h`): Agnus (OCS/ECS, PAL) with its Copper and its Blitter, Denise (OCS), Paula with the Amiga 500's two filters, the two
+dependency, with a C interface (`include/rr_amiga_chipset.h`): Agnus (OCS/ECS, PAL and NTSC) with its Copper and its Blitter, Denise (OCS/ECS), Paula with the Amiga 500's two filters, the two
 CIAs, the keyboard and the control ports, and `machine`, which joins them with the memory map and the CPU's bus. Written with an AI (Claude) for Lorenzo Castelletta.
 
 One call moves the machine by one colour clock; another is a word or byte the CPU reads or writes, which answers with the data and the clocks the CPU had to wait. The states are plain
@@ -14,13 +14,13 @@ These chips are emulated, clock by clock, in our own code: they are not a transl
 
 ## Try it
 
-- `cargo test`: forty-six short tests, no other tool needed.
+- `cargo test`: fifty short tests, no other tool needed.
 - `cargo run --release --example screen -- screen.bmp`: a whole screen by Agnus and Denise together: two playfields, a sky the Copper changes line by line, sprites, a high
-  resolution band. `--example tune -- tune.wav`: twenty seconds of a tune of our own, played by Agnus and Paula. `bus` and `picture` draw one chip's work each.
+  resolution band. `--example tune -- tune.wav`: twenty seconds of a tune of our own, played by Agnus and Paula. `bus` and `picture` draw one chip's work each, `fine` the ECS's super high resolution.
 - `python -B tools/amiga_chips_selftest.py` (from Retro-Recomp's root): an authored WHDLoad install, no game and no ROM, converted and played on both machines.
 - `python -B check/run.py --rr <Retro-Recomp source folder>`: each chip and the whole machine against vAmiga (Retro-Recomp's pinned one) on random scenes and programs. It writes
   only in `--work`. `--scenes` and `--first` choose how many scenes, and which. The numbers name the same scenes with clang only: GCC works out a call's arguments in another order.
-- A game: set `RETRO_RECOMP_AMIGA_CHIPS=1` and convert it with `--amiga-core chips`. It is measured and not published.
+- A game: set `RETRO_RECOMP_AMIGA_CHIPS=1` and convert it with `--amiga-core chips`. It is measured and not published. An install whose name says NTSC gets the 60 Hz machine; `RR_ECS=1` gives any of them the ECS Denise.
 
 ## What was compared
 
@@ -50,6 +50,38 @@ All with vAmiga, on Linux with clang, 24 December 2026, on scenes never run befo
 - Interpreted instructions were 0 to 16 % in the short scripts and up to 59 % in a long one, past what the conversion had seen: it is the translation's coverage, the same with either machine.
 - The picture's window: the box around the display windows of a frame (`rr_machine_take_window`) equals the reference's on one route of each game. One difference on purpose: where a game opens a
   window wider on one side, the other side gets the same margin.
+
+## The ECS
+
+`rr_machine_model` chooses the machine before the first clock: the ECS Denise, 60 Hz, or both. Without it the machine is the PAL Amiga 500, unchanged: five games, 3,000 frames each, gave the same trace, sound included, with the package before and after the ECS.
+All of it is written from the published hardware description:
+
+- Agnus: BEAMCON0; 60 Hz (lines of 227 and 228 clocks in turn, 262 and 263 lines); a programmed beam (VARBEAMEN with HTOTAL and VTOTAL, LOLDIS, VARVBEN); HARDDIS; DIWHIGH; the tenth bit of the sprites' lines; 2 MB of chip RAM.
+- Denise: super high resolution, 1280 dots a line; sprites placed by quarters of a low resolution dot; BRDRBLNK, the black border; KILLEHB; DIWHIGH; DENISEID.
+
+**References.** vAmiga 5.1 with its 2 MB ECS Agnus and ECS Denise, clock by clock; and Amiberry 8.6.0, looked at from outside (registers, memory, screenshots), where vAmiga and the published description disagree or vAmiga has nothing: which bits a colour register gives to which
+super high resolution dot, the colours of sprites there (16 to 31), KILLEHB (the sixth plane is ignored), the border, and the whole programmed beam (a line has HTOTAL + 1 clocks, a frame VTOTAL + 1 lines). No emulator's code was used.
+
+Random scenes and programs, « like vAmiga », never run before, Linux, 25 December 2026, 400 of each kind (`check`: kinds 10 and up are the ECS, 20 and up at 60 Hz, 30 and up the 60 Hz OCS machine):
+
+| What | Run | Differ |
+|---|---|---|
+| Agnus: scenes | 7,200 | 5 |
+| Denise: scenes | 7,200 | 28 |
+| The whole machine, after every instruction: programs | 11,200 | 6 |
+
+- Those that differ are registers written within a few clocks of the place where they count (the window's edges, sprites, the end of a line). Not compared: lines in which super high resolution begins or ends, the low bits of its colours, lines whose window's start moves to the far right or back.
+- **Games** (the player's own installs, plain Amiga 500 games, on the ECS machine): Apidya, FaceOff, Crime Wave, James Pond, First Samurai (50 Hz), After Burner, OutRun, Qix (60 Hz), converted by Retro-Recomp 1.15.6. Four input scripts each, 192,000 frames with the interpreted CPU and
+  192,000 with the translated game. The reference is Retro-Recomp's, in a private copy that chooses vAmiga's ECS Denise. Picture, RAM and registers were equal but for:
+  the first 21 frames of After Burner and OutRun, RAM or registers in 1 and 11 of them (the 60 Hz machine began four clocks too early; corrected since, and 1,500 frames of `main` of the three 60 Hz games are all equal); After Burner, two pixels in one frame and RAM in two, where the game reads COPJMP1 and gets whatever was left on the bus. Crime Wave stopped at its manual page in those scripts, so little of it was compared there.
+- The authored install of `tools/amiga_chips_selftest.py` (`--ntsc` for 60 Hz, `RR_ECS=1` for the ECS Denise): 3,000 frames on each of the four machines, picture, RAM, registers and resload calls equal, no instruction interpreted.
+- The sound of seven of them (all but Crime Wave), 168,000 frames, follows vAmiga's with a correlation of 0.979 to 0.999 a side, with one gain, one delay and the sides exchanged.
+- The Windows executables gave the same frames as the Linux ones under Wine (24,000 frames), and Lorenzo played all eight on Windows and found them good. For that play test the WHDLoad slaves of two of them were corrected in a private copy, below.
+- The picture's window equals the reference's on one route of each game but Apidya's, which opens wider on one side only.
+- No game found so far uses super high resolution or a programmed beam: those rest on the scenes and on Amiberry. After Burner writes KILLEHB's bit, FaceOff BEAMCON0.
+
+**Apidya and Crime Wave misbehave with vAmiga and with these chips alike**, so equality hides it. It comes from their WHDLoad slaves, written for faster Amigas; nothing here changes them. Apidya's walks the whole Copper list at each change of picture, about 50 lines at 7 MHz: the change misses the vertical blank, and
+sprites vanish or are cut. Crime Wave's reads a word at an odd address, which a 68000 answers with an address error: black screen after the manual page.
 
 ## Where we leave vAmiga on purpose
 
@@ -104,14 +136,14 @@ CIAs and keyboard:
 - Left out of Agnus's random scenes because they differ or were not worked out: DDFSTRT at $d8 or above, and DDFSTOP below $18; two writes to BPLCON0 less than about
   six clocks apart; a DMACON write two clocks after a BPLCON0 write; two writes to the same sprite register three clocks apart (a 68000 does not do that).
 - The Blitter's one difference of the first step (four channels and fill: vAmiga leaves the last word unfilled) is left out of the scenes.
-- Denise is the OCS one (8362): no ECS super high resolution, border or genlock bits, no NTSC. The half-brite pixel is given as a colour and a mark.
+- The ECS Denise has no genlock bits. The half-brite pixel is given as a colour and a mark.
 - Denise, open: with DIWSTRT's horizontal part below the counter's first position and DIWSTOP's beyond its last, neither comparator ever meets, and the window stays as it was. vAmiga shows
   the picture again on the first line of the next frame, we keep the border (5: 11000158). We do not know which the hardware does.
 - The first line with bitplanes of each scene is not compared: vAmiga's window starts open after a reset.
 - Two illegal modes follow vAmiga without a document to support them: hold and modify in high resolution is ignored, and which of the two high resolution pixels
   counts for a sprite's collision.
 - No disk (DMA, controller, its interrupts), no serial port, no paddles (POTxDAT). A write to VPOSW sets LOF and does not move the beam; VHPOSW does nothing.
-- No Kickstart has run on the machine. Not there either: Amiga 1200, NTSC, multiplayer, CD32 pads, a faster CPU.
+- No Kickstart has run on the machine. Not there either: Amiga 1200, multiplayer, CD32 pads, a faster CPU.
 - The two filters follow the circuit's component values and are tested against its formula, within 3 %. They were not compared with vAmiga's or with a real Amiga. The change of rate is
   an average of the clocks of each sample.
 - Speed was measured for the Blitter alone: about the same as vAmiga's (9 to 13 ns a slot, both).

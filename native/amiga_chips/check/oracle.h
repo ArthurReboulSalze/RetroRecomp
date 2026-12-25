@@ -19,6 +19,8 @@ struct RrBlitChecks {
     std::unique_ptr<Snapshot> zero;
     // `code`: what the 68000 runs from the ROM, for the check of the whole machine; the others never run it.
     std::vector<u8> rom;
+    // The ECS machine (Agnus 8375, Denise 8373, 2 MiB of chip RAM) in place of the A500's; its 60 Hz picture.
+    bool ecs = false, ntsc = false;
     void start(const std::vector<u8> &code = {0x60, 0xfe}, int slow = 0) {
         Agnus::rrBplBatching = false;
         Denise::rrQuiet = false;
@@ -26,8 +28,14 @@ struct RrBlitChecks {
         Agnus::rrSprSkip = false;
         emu.initialize();
         emu.set(ConfigScheme::A500_ECS_1MB);
-        emu.set(Opt::AMIGA_VIDEO_FORMAT, (i64)TV::PAL);
-        emu.set(Opt::MEM_CHIP_RAM, 1024);
+        emu.set(Opt::AMIGA_VIDEO_FORMAT, (i64)(ntsc ? TV::NTSC : TV::PAL));
+        emu.set(Opt::MEM_CHIP_RAM, ecs ? 2048 : 1024);
+        if (ecs) {
+            emu.set(Opt::AGNUS_REVISION, (i64)AgnusRevision::ECS_2MB);
+            emu.set(Opt::DENISE_REVISION, (i64)DeniseRev::ECS);
+            emu.set(Opt::DENISE_SHRES_BLEND, 0);
+            emu.set(Opt::MON_PALETTE, (i64)Palette::RGB);
+        }
         emu.set(Opt::MEM_SLOW_RAM, slow);
         emu.set(Opt::LA_CONNECT, 0);
         emu.set(Opt::MEM_RAM_INIT_PATTERN, (i64)RamInitPattern::ALL_ZEROES);

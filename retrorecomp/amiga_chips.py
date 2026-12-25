@@ -1,4 +1,4 @@
-"""The Amiga 500's second core, RR-Chips: a machine of our own in Rust (native/amiga_chips) in the place of vAmiga's. In development,
+"""The Amiga 500's second core, RR-Chips (OCS or ECS, 50 or 60 Hz): a machine of our own in Rust (native/amiga_chips) in the place of vAmiga's. In development,
 offered nowhere and publishing nothing (machine_cores.py, docs/AMIGA.md « A second core in development »).
 
 `convert` is the converter the batch calls for this core (machine_cores.Core.converter). It runs the machine's own conversion, unchanged, in a
@@ -23,6 +23,7 @@ from .core import ConversionError
 from .paths import ASSETS, ROOT
 
 SWITCH = 'RETRO_RECOMP_AMIGA_CHIPS'     # a developer who runs Retro-Recomp from its source sets it to 1
+ECS = 'RR_ECS'  # the same developer sets it to 1 for the ECS Denise, which the reference (OCS) does not have; session.cpp reads it
 CRATE = ASSETS / 'native/amiga_chips'
 WINDOWS_TARGET = 'x86_64-pc-windows-gnullvm'    # the Rust target of Retro-Recomp's own compiler there (llvm-mingw)
 PASSED_ON = ('title', 'variant', 'scan_level', 'frames', 'passes', 'amiga_kickstart', 'standard_override')       # the options the conversion takes from the batch
@@ -42,14 +43,17 @@ def offered() -> bool:
 
 def refused(source, kick) -> str:
     """Why this machine cannot take an install, '' when it can: said before the long part of the conversion."""
-    from .amiga_conversion import is_floppy, ntsc_install
+    from .amiga_conversion import is_floppy
     if is_floppy(source):
         return 'RR-Chips has no floppy drive yet.'
-    if ntsc_install(source):
-        return 'RR-Chips is a PAL Amiga 500 only for now.'
     if kick is not None:
         return 'RR-Chips has not run an install that needs a Kickstart yet.'
     return ''
+
+
+def ecs_denise() -> bool:
+    """Whether our machine of this measure has the ECS Denise."""
+    return os.environ.get(ECS) == '1'
 
 
 def chips_library(folder: Path) -> Path:
@@ -79,7 +83,7 @@ def replay(game: Path, folder: Path, frames: int, events: Path, may_quit: bool) 
     from .conversion_common import spawn
     result = spawn([game, '--headless', '--frames', frames, '--report', folder / 'result.json', '--trace', folder / 'trace.tsv', '--input-events', events,
                     '--resload-log', folder / 'resload.log', '--capture', folder / 'frame.ppm'], cwd=folder, timeout=max(600, frames // 4),
-                   env={**os.environ, 'RR_LIKE_VAMIGA': '1'}, capture_output=True, encoding='utf-8', errors='replace')
+                   env={**os.environ, 'RR_LIKE_VAMIGA': '1', ECS: str(int(ecs_denise()))}, capture_output=True, encoding='utf-8', errors='replace')
     if result.returncode not in (0, 2):
         raise ConversionError(f'RR-Chips: the game stopped (exit {result.returncode}). {result.stderr[-1000:]}')
     report = json.loads((folder / 'result.json').read_text(encoding='utf-8'))
@@ -111,7 +115,7 @@ def trial(path: Path, *, emit=print, **options) -> dict:
     """One game converted and measured on our machine. Returns the report, also written as `chips-report.json` in the work folder."""
     from . import amiga_kickstart
     from .amiga import read_input
-    from .amiga_conversion import A500, is_floppy
+    from .amiga_conversion import A500, is_floppy, ntsc_install
     from .core import run_process
     from .library import atomic_json, entry_lock
     began = time.perf_counter()
@@ -157,7 +161,8 @@ def trial(path: Path, *, emit=print, **options) -> dict:
                            'native_entries': native, 'interpreted_opcodes': interpreted,
                            'interpreter_percent': 100 * interpreted / max(1, native + interpreted), 'nonblack_frames': result['nonblack_frames']})
         report = {'tool': 'Retro-Recomp', 'core': 'chips', 'system': 'amiga', 'title': base['executable'], 'source_identity': source.sha256,
-                  'published': False, 'game': str(player), 'model': A500.description, 'routes': routes, 'followed_the_reference': all(map(followed, routes)),
+                  'published': False, 'game': str(player), 'model': A500.description, 'video': 'NTSC' if ntsc_install(source) else 'PAL',
+                  'denise': 'ECS' if ecs_denise() else 'OCS', 'routes': routes, 'followed_the_reference': all(map(followed, routes)),
                   'reference': 'this conversion\'s fresh vAmiga runs (interpreted CPU); our chips in « like vAmiga » mode',
                   'native_code': 'final_checks of the conversion it starts from, and `routes` here for the counted interpreter',
                   'chips': 'Agnus, Copper, Blitter, Denise, Paula, CIAs: written in Rust, run clock by clock, not translated from a program',

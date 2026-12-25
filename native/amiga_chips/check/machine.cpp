@@ -8,11 +8,13 @@
 
 #include <utility>
 using namespace vamiga;
-constexpr size_t RAM = 1024 * 1024, SLOW = 512 * 1024;
+static size_t RAM = 1024 * 1024;
+constexpr size_t SLOW = 512 * 1024;
 static Oracle o;
 static std::vector<u8> chip(RAM), slow(SLOW);
 static uint64_t outside, odd, lines, pixels, past_the_end;
-static std::vector<uint16_t> picture(LINE * 313);
+static std::vector<uint16_t> picture(2 * 912 * 313); // rr_machine_picture_width for each line
+static uint32_t width = LINE;
 // Planted on the Rust side, to see that the check notices: the CIAs' clock starts late, or a few dots of the screen are others.
 static bool fault, dots;
 static uint64_t instructions, colour_clocks, interrupts;
@@ -38,8 +40,14 @@ static RrCpuState theirs() {
 static std::string picture_line(int line) {
     const u64 *p = o.amiga->denise.pixelEngine.workingPtr(line);
     int first = 0, bad = 0;
+    const int each = o.ecs ? 2 : 1;
+    auto same = [&](int c) {
+        const u16 *q = &picture[line * width + each * (width == LINE ? c + SHIFT : c)]; // the wider pictures' rows start at clock $12
+        // The reference writes its super high resolution colours as 55, aa and ff: the high half of each gun says it all.
+        return o.ecs ? !(((u32)p[c] ^ (u32)texel_of(q[0])) & 0xf0f0f0) && !(((u32)(p[c] >> 32) ^ (u32)texel_of(q[1])) & 0xf0f0f0) : p[c] == texel_of(q[0]);
+    };
     for (int c = FIRST; c < END; c++, pixels++)
-        if (p[c] != texel_of(picture[line * LINE + c + SHIFT]) && !bad++) first = c;
+        if (!same(c) && !bad++) first = c;
     lines++;
     if (!bad) return "";
     if (first >= WRAPPED) {
@@ -57,12 +65,15 @@ static std::string run(const Program &program, uint64_t length, bool pictures) {
     memcpy(o.amiga->mem.slow, program.slow.data(), SLOW), slow = program.slow;
     if (dots)
         for (int n = 0; n < 12; n++) chip[SCREEN + 0x2000 * n + 0x800] ^= 0x18;
-    RrMemory memory{chip.data(), slow.data(), nullptr, o.rom.data(), RAM, SLOW, 0, (uint32_t)o.rom.size(), picture.data(), nullptr, 0};
+    RrMemory memory{chip.data(), slow.data(), nullptr, o.rom.data(), (uint32_t)RAM, SLOW, 0, (uint32_t)o.rom.size(), picture.data(), nullptr, 0};
     static RrMachine *machine = (RrMachine *)calloc(1, rr_machine_size());
     static RrMemory held;
     held = memory;
     static RrCpu *cpu = rr_cpu_new(machine, &held);
     rr_machine_init(machine, (uint16_t)o.agnus->pos.v, (uint16_t)o.agnus->pos.h, fault ? TICK + 1 : TICK, 0);
+    rr_machine_model(machine, o.ecs | o.ntsc << 1);
+    if (o.ecs) rr_machine_like_vamiga(machine, 2, 0);
+    width = rr_machine_picture_width(machine);
     RrCpuState was = theirs();
     rr_cpu_set(cpu, was);
     rr_cpu_trace(cpu, verbose ? traced : nullptr);
@@ -85,7 +96,7 @@ static std::string run(const Program &program, uint64_t length, bool pictures) {
         if (a.pc != b.pc || a.ird != b.ird || a.irc != b.irc) bad = "PC";
         if (a.clock != b.clock) bad = "clock";
         if ((!bad || a.clock != b.clock) && was.clock > 500)
-            for (int h = 0; h <= (int)o.agnus->pos.h && h < 227; h++) {
+            for (int h = 0; h <= (int)o.agnus->pos.h && h < 228; h++) {
                 const int one = (int)o.agnus->busOwner[h], two = rr_machine_owners(machine)[h];
                 if (one == two) continue;
                 // As in the check of Agnus alone: vAmiga fetches, or bars sprites, outside the vertical window or with bitplane DMA off.
@@ -140,6 +151,10 @@ int main(int argc, char **argv) {
     const int kind = argc > 1 ? atoi(argv[1]) : 0;
     const uint64_t n = argc > 2 ? strtoull(argv[2], 0, 10) : 50, first = argc > 3 ? strtoull(argv[3], 0, 10) : 0;
     verbose = getenv("V") != nullptr;
+    // Kinds 10 to 16: the same on the ECS; 20 to 26: on the ECS at 60 Hz; 30 to 36: at 60 Hz with the first Denise.
+    o.ecs = ecs_programs = kind / 10 == 1 || kind / 10 == 2;
+    o.ntsc = kind >= 20;
+    if (o.ecs) RAM *= 2, chip.resize(RAM);
     o.start(boot_code(), 512);
     o.emu.set(Opt::CIA_IDLE_SLEEP, false);
     if (getenv("ESYNC")) o.emu.set(Opt::CIA_ECLOCK_SYNCING, atoi(getenv("ESYNC")) != 0);
@@ -150,8 +165,8 @@ int main(int argc, char **argv) {
     for (uint64_t i = first; i < first + n; i++) {
         Rnd r{(i + 1) * 0x9e3779b97f4a7c15ull + (uint64_t)kind};
         for (int k = 0; k < 4; k++) r();
-        const Program program = make_program(kind, r, RAM, SLOW);
-        const std::string bad = run(program, 100000, kind != 6);
+        const Program program = make_program(kind % 10, r, RAM, SLOW);
+        const std::string bad = run(program, 100000, kind % 10 != 6);
         if (!bad.empty() && differ++ < 6) printf("%llu: %s\n", (unsigned long long)i, bad.c_str());
     }
     printf("{\"kind\":%d,\"programs\":%llu,\"differ\":%llu,\"instructions\":%llu,\"clocks\":%llu,\"interrupts\":%llu,\"picture_lines\":%llu,\"pixels\":%llu,\"lines_past_the_end\":%llu,\"stopped_outside_window\":%llu,\"stopped_odd_copper\":%llu}\n", kind, (unsigned long long)n, (unsigned long long)differ,

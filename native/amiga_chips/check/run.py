@@ -46,15 +46,19 @@ def main() -> int:
     run([cmake, '--build', folder, '--parallel', build_jobs(), '--target', 'machine', 'agnus', 'denise', 'paula', 'cia', 'cias', 'blitter', 'speed', 'vamiga_last_word'], log=work / 'build.log', timeout=7200, cwd=work)
     both = [str(arguments.scenes), str(arguments.first)]
     shown = ['one playfield', 'every mode', 'and sprites', 'and Copper colours', 'and Copper writes to every register', 'and CPU writes']
+    # Kinds from 10 on are the same on the ECS, from 20 on the ECS at 60 Hz, from 30 on (the machine) the first Denise at 60 Hz.
+    def models(names, *tens):
+        return [(f'{model}{name}', [str(ten + kind), *both]) for ten, model in ((0, ''), (10, 'ECS: '), (20, 'ECS, 60 Hz: '), (30, '60 Hz: ')) if ten in tens
+                for kind, name in enumerate(names)]
+
     groups = {
-        'machine': [(name, [str(kind), *both]) for kind, name in enumerate(
-            ['work in memory', 'and registers read on a screen', 'and the CIAs', 'and interrupts', 'and blits', 'everything', 'and any register at any moment, STOP, MOVEM'])]
+        'machine': models(['work in memory', 'and registers read on a screen', 'and the CIAs', 'and interrupts', 'and blits', 'everything',
+                            'and any register at any moment, STOP, MOVEM'], 0, 10, 20, 30)
         + [('with the CIAs\' clock late on the Rust side, to see that the check notices', ['5', '20', '0', 'fault']),
            ('with a few dots of the screen changed on the Rust side, to see that the check notices', ['1', '20', '0', 'dots'])],
-        'agnus': [(name, [str(kind), *both]) for kind, name in enumerate(
-            ['bitplanes', 'and sprites', 'and a Copper list', 'and Copper writes to the display registers', 'and blits', 'and CPU writes'])]
+        'agnus': models(['bitplanes', 'and sprites', 'and a Copper list', 'and Copper writes to the display registers', 'and blits', 'and CPU writes'], 0, 10, 20)
         + [('with a wrong DDFSTRT on the Rust side, to see that the check notices', ['0', '20', '0', 'fault'])],
-        'denise': [(name, [str(kind), *both]) for kind, name in enumerate(shown)]
+        'denise': models(shown, 0, 10, 20)
         + [(f'collisions: {shown[kind]}', [str(kind), *both, 'collisions']) for kind in (1, 2)]
         + [('with a wrong scroll on the Rust side, to see that the check notices', ['1', '20', '0', 'fault'])],
         'paula': [(name, [str(kind), *both]) for kind, name in enumerate(

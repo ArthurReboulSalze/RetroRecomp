@@ -50,14 +50,20 @@ class ConverterTests(unittest.TestCase):
 
     def test_what_the_machine_cannot_run_is_refused_with_its_reason(self):
         source = SimpleNamespace()
-        with patch('retrorecomp.amiga_conversion.is_floppy', return_value=False) as floppy, \
-                patch('retrorecomp.amiga_conversion.ntsc_install', return_value=False) as ntsc:
+        with patch('retrorecomp.amiga_conversion.is_floppy', return_value=False) as floppy:
             self.assertEqual(amiga_chips.refused(source, None), '')
             self.assertIn('Kickstart', amiga_chips.refused(source, object()))
-            ntsc.return_value = True
-            self.assertIn('PAL', amiga_chips.refused(source, None))
             floppy.return_value = True
             self.assertIn('floppy', amiga_chips.refused(source, None))
+
+
+class DeniseTests(unittest.TestCase):
+    def test_the_ecs_denise_is_asked_for(self):
+        with patch.dict(os.environ):
+            os.environ.pop(amiga_chips.ECS, None)
+            self.assertFalse(amiga_chips.ecs_denise())
+            os.environ[amiga_chips.ECS] = '1'
+            self.assertTrue(amiga_chips.ecs_denise())
 
 
 class DifferencesTests(unittest.TestCase):

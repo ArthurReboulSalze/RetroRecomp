@@ -5,8 +5,13 @@ static void put(uint32_t at, uint16_t v) {
     ram[(at & (RAM - 2)) + 1] = (u8)v;
 }
 static uint16_t con0(Rnd &r) {
+    if (ecs && r(4) == 0) return (uint16_t)(r(4) << 12 | 0x241); // super high resolution
     const int k = r(8);
     return (uint16_t)(k < 4 ? r(7) << 12 : k < 7 ? 0x8000 | r(5) << 12 : (r(16) << 12)) | 0x200;
+}
+// On the ECS some of the window's writes go to DIWHIGH.
+static void high_bits(Rnd &r, int &reg, int &val) {
+    if (ecs && r(2)) reg = 0x1e4, val = r(4) ? r(2) << 8 | r(2) : r() & 0x2727;
 }
 static bool sane; // DDFSTRT from $18 and before DDFSTOP
 static uint16_t ddf(Rnd &r, bool stop) {
@@ -30,6 +35,7 @@ static std::vector<Write> scene(int kind, Rnd &r, uint64_t &length, std::string 
     const int vs = 20 + r(60);
     add(0x08e, vs << 8 | 0x81);
     add(0x090, ((vs + 20 + r(150)) & 0xff) << 8 | 0xc1);
+    if (ecs && r(3)) add(0x1e4, r(4) ? (r(2) ? 0x100 : 0) | (r(6) ? 0 : r(8)) : r() & 0x2727);
     uint16_t a = ddf(r, false), b = ddf(r, true);
     add(0x092, a);
     add(0x094, b);
@@ -152,7 +158,7 @@ static std::vector<Write> scene(int kind, Rnd &r, uint64_t &length, std::string 
                         reg = 0x120 + p * 2;
                         if (!(p & 1)) val = r(16);
                     } else if (g == 8)
-                        reg = r(2) ? 0x8e : 0x90, val = (r(2) ? (v + r(4)) & 0xff : r(256)) << 8 | 0x81;
+                        reg = r(2) ? 0x8e : 0x90, val = (r(2) ? (v + r(4)) & 0xff : r(256)) << 8 | 0x81, high_bits(r, reg, val);
                     else if (g == 9)
                         reg = 0x140 + 8 * r(8) + 2 * r(2), val = ((v + r(20)) & 0xff) << 8 | (r(256) & 0x81);
                     put(x, reg);
@@ -219,7 +225,7 @@ static std::vector<Write> scene(int kind, Rnd &r, uint64_t &length, std::string 
                 reg = 0x120 + p * 2;
                 if (!(p & 1)) val = r(16);
             } else if (g == 8)
-                reg = r(2) ? 0x8e : 0x90, val = (r(2) ? (t / 227 + r(4)) & 0xff : r(256)) << 8 | 0x81;
+                reg = r(2) ? 0x8e : 0x90, val = (r(2) ? (t / 227 + r(4)) & 0xff : r(256)) << 8 | 0x81, high_bits(r, reg, val);
             else if (g == 9)
                 reg = 0x140 + 8 * r(8) + 2 * r(2), val = ((t / 227 + r(20)) & 0xff) << 8 | (r(256) & 0x81);
             else if (g == 10)

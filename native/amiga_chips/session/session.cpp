@@ -1,6 +1,6 @@
 // A WHDLoad install on our machine (MIT, ours): RR's session interface (native/amiga_machine/amiga_session.h) without vAmiga. RR's player and
 // its resload layer are used as they are; this file takes the place of amiga_session.cpp, whose memory layout and start it follows, so
-// that both can be compared frame by frame. An Amiga 500 (PAL) without a Kickstart; what it does not have yet is refused with its reason.
+// that both can be compared frame by frame. An Amiga 500, or an Amiga 500 Plus or 600 with the ECS Denise, at 50 or 60 Hz, without a Kickstart; what it does not have yet is refused with its reason.
 #include "game_cpu.h"
 extern "C" {
 #include "rr_resload.h"
@@ -30,13 +30,17 @@ static constexpr uint32_t SLOW_BASE = 0xC00000, SLOW_SIZE = 0x180000, FAST_BASE 
 static constexpr uint32_t ROM_SIZE = 0x80000;
 static uint32_t slow_slave_area(uint32_t exp_size) { return (SLOW_BASE + exp_size + 0xFFF) & ~0xFFFu; }
 static bool exp_in_fast(uint32_t exp_size) { return exp_size && slow_slave_area(exp_size) + 0x7FFF0 >= SLOW_BASE + SLOW_SIZE; }
-// The picture shown, in the machine's: 908 high resolution pixels a line.
-static constexpr int LINE = 908, LINES = 313, FIRST_LINE = 32, FIRST_PIXEL = 226;
-// Where the beam is when the slave takes over, and the machine's clocks until then.
-static constexpr uint32_t START_CLOCKS = LINE / 4 * LINES + 0x12;
-static constexpr uint32_t BOOT_LINE = 1, BOOT_TICK = 4, SAMPLES = 2048;
+// The picture shown, in the machine's, which has rr_machine_picture_width pixels a line: from which line, and which high resolution pixel.
+static constexpr int LINES = 313, FIRST_LINE = 32, FIRST_LINE_NTSC = 26, FIRST_PIXEL = 226, FIRST_PIXEL_WIDE = 154;
+static constexpr uint32_t BOOT_CLOCKS = 227, BOOT_TICK = 4, SAMPLES = 2048;
+static constexpr int NTSC_START = 4; // RR's boot program ends this many clocks further into the frame at 60 Hz: observed, 2 to 4 give the same frames
+// Bits of rr_machine_model, and the graphics library's name for the ECS chips.
+static constexpr uint32_t ECS = 1, NTSC = 2, CHIP_REV_ECS = 3;
+#ifndef RR_AMIGA_ECS
+#define RR_AMIGA_ECS 0
+#endif
 static constexpr size_t FIELD = (size_t)RR_AMIGA_PICTURE_WIDTH * RR_AMIGA_PICTURE_LINES_PAL;
-static constexpr char STATE_MAGIC[16] = "RRCHIPS-STATE-4";
+static constexpr char STATE_MAGIC[16] = "RRCHIPS-STATE-5";
 
 // The last two fields of an interlaced screen: which frames they were, and which of the two fields (1: the long one; -1: none held).
 struct RrFields { uint64_t held_frame = 0, prior_frame = 0; int32_t held = -1, prior = -1; };
@@ -47,6 +51,9 @@ struct RrAmigaSession {
     RrMemory memory{};
     std::vector<uint8_t> chip, slow, fast, rom;
     std::vector<uint16_t> raster;
+    uint32_t model = 0;
+    size_t line = 0; // pixels of a line of `raster`
+    int lines = RR_AMIGA_PICTURE_LINES_PAL;
     std::unique_ptr<RrGameCpu> cpu;
     std::map<std::string, std::vector<uint8_t>> files; // lower-case name -> bytes
     std::map<std::string, std::string> display;        // lower-case name -> the name as the install spells it
@@ -217,20 +224,24 @@ static bool fail(char *error, size_t size, const std::string &why) {
 }
 
 // The machine as WHDLoad's slave finds it, by RR's boot program: interrupts and DMA off, CIA-B's directions, both event counters running from 0, the
-// Blitter's word masks open. Written straight into the chips, so nothing of a program runs here; then a frame passes, as in RR.
-static void start_machine() {
+// Blitter's word masks open. Written straight into the chips, so nothing of a program runs here; then the frame ends, as in RR. Returns its colour clocks.
+static int64_t start_machine() {
     RrMachine *m = S->machine;
     rr_machine_init(m, 0, 0, BOOT_TICK, RR_AMIGA_AUDIO_RATE);
+    rr_machine_model(m, S->model);
     rr_keyboard_init(rr_machine_keyboard(m), 1);
     RrCia *a = rr_machine_cia(m, 0), *b = rr_machine_cia(m, 1);
-    rr_machine_run(m, &S->memory, LINE / 4 * BOOT_LINE);
+    rr_machine_run(m, &S->memory, BOOT_CLOCKS), rr_machine_next_frame(m);
     rr_cia_write(a, 2, 3), rr_cia_write(a, 0, 2);
     rr_cia_write(b, 0, 0xF8), rr_cia_write(b, 1, 0xFF), rr_cia_write(b, 2, 0xC0), rr_cia_write(b, 3, 0xFF);
     for (int reg = 10; reg >= 8; reg--) rr_cia_write(a, (uint8_t)reg, 0), rr_cia_write(b, (uint8_t)reg, 0);
     for (uint16_t reg : {0x044, 0x046}) rr_agnus_write(rr_machine_agnus(m), reg, 0xFFFF);
-    rr_machine_run(m, &S->memory, START_CLOCKS - LINE / 4 * BOOT_LINE);
+    int64_t clocks = BOOT_CLOCKS;
+    for (bool over = false; !over; clocks++) over = rr_machine_run(m, &S->memory, 1) & 8;
+    if (S->model & NTSC) rr_machine_run(m, &S->memory, NTSC_START), clocks += NTSC_START;
     rr_machine_take_samples(m), rr_machine_next_frame(m);
     rr_machine_end_overlay(m); // as in RR (docs/AMIGA.md): a slave that makes the overlay's line an input keeps its memory
+    return clocks;
 }
 
 struct SlaveHeader {
@@ -254,7 +265,7 @@ static bool read_header(const RrAmigaGame *game, SlaveHeader &h) {
     return true;
 }
 
-static bool enter_slave(const RrAmigaGame *game, const SlaveHeader &h, char *error, size_t error_size) {
+static bool enter_slave(const RrAmigaGame *game, const SlaveHeader &h, int64_t clocks, char *error, size_t error_size) {
     const uint32_t n = game->slave_size;
     const bool fast = exp_in_fast(h.exp_size);
     const uint32_t exp_base = !h.exp_size ? 0 : fast ? FAST_BASE : SLOW_BASE;
@@ -276,6 +287,8 @@ static bool enter_slave(const RrAmigaGame *game, const SlaveHeader &h, char *err
     for (int k = 0; k < 5; k++) S->rl.custom[k] = game->custom[k];
     S->rl.exp_mem_size = h.exp_size;
     S->rl.scratch = S->resload_table + 0x1000;
+    if (S->model & ECS) S->rl.chip_rev = CHIP_REV_ECS;
+    if (S->model & NTSC) S->rl.eclock = 715909, S->rl.monitor = 0x00011000;
     S->rl.time_days = 8035, S->rl.time_mins = 12 * 60, S->rl.time_ticks = 0;
     uint32_t regs[16] = {0};
     regs[8] = slave_area, regs[15] = stack_top; // resload_Relocate of the slave over itself
@@ -289,7 +302,7 @@ static bool enter_slave(const RrAmigaGame *game, const SlaveHeader &h, char *err
     if (rr_resload_load_slave_kickstart(&S->rl) != RR_RESLOAD_RETURN) return fail(error, error_size, std::string("Kickstart: ") + S->rl.message);
 
     RrGameCpu &cpu = *S->cpu;
-    cpu.start(2 * (int64_t)START_CLOCKS);
+    cpu.start(2 * clocks);
     cpu.setSR(0x2000);
     for (int i = 0; i < 8; i++) cpu.setD(i, 0xD0D0D0D0u + 0x01010101u * (uint32_t)i);
     cpu.setA(0, S->resload_table);
@@ -308,12 +321,15 @@ static bool enter_slave(const RrAmigaGame *game, const SlaveHeader &h, char *err
 
 extern "C" RrAmigaSession *rr_amiga_open(const RrAmigaGame *game, char *error, size_t error_size) {
     if (S) return fail(error, error_size, "One Amiga session per process."), nullptr;
-    if (game->model != RR_AMIGA_MODEL_A500 || game->ntsc) return fail(error, error_size, "This machine is a PAL Amiga 500."), nullptr;
+    if (game->model != RR_AMIGA_MODEL_A500) return fail(error, error_size, "This machine is an Amiga 500, with or without the ECS."), nullptr;
     if (game->disk_count) return fail(error, error_size, "This machine has no floppy drive yet."), nullptr;
     if (game->session) return fail(error, error_size, "This machine has no multiplayer yet."), nullptr;
     SlaveHeader h;
     if (!read_header(game, h)) return fail(error, error_size, "The slave's header is truncated."), nullptr;
     S = new RrAmigaSession;
+    const char *ecs = getenv("RR_ECS"); // 0 or 1: against what the game was built for
+    S->model = (ecs ? atoi(ecs) != 0 : RR_AMIGA_ECS) | (game->ntsc ? NTSC : 0);
+    if (game->ntsc) S->lines = RR_AMIGA_PICTURE_LINES_NTSC;
     for (unsigned i = 0; i < game->file_count; i++) {
         const RrAmigaFile &f = game->files[i];
         S->files[lower(f.name)].assign(f.data, f.data + f.size);
@@ -334,19 +350,21 @@ extern "C" RrAmigaSession *rr_amiga_open(const RrAmigaGame *game, char *error, s
     S->slow.assign(SLOW_SIZE, 0);
     if (exp_in_fast(h.exp_size)) S->fast.assign(std::min((h.exp_size + 0xFFFF) & ~0xFFFFu, FAST_MAX), 0);
     S->rom.assign(ROM_SIZE, 0);
-    S->raster.assign((size_t)LINE * LINES * 2, 0); // two frames in turn: a CPU kept off the bus may end this one far into the next
     S->samples.assign(2 * SAMPLES, 0);
     S->picture.assign((size_t)RR_AMIGA_PICTURE_WIDTH * RR_AMIGA_PICTURE_MAX_ROWS, 0xFF000000u);
     for (auto *field : {&S->field, &S->held, &S->prior}) field->assign(FIELD, 0);
-    S->memory = {S->chip.data(), S->slow.data(), S->fast.data(), S->rom.data(), (uint32_t)S->chip.size(), (uint32_t)S->slow.size(), (uint32_t)S->fast.size(), ROM_SIZE,
-                 S->raster.data(), (int16_t(*)[2])S->samples.data(), SAMPLES, 2};
     S->machine_bytes.assign(rr_machine_size() / 8 + 2, 0);
     S->machine = (RrMachine *)(((uintptr_t)S->machine_bytes.data() + 15) & ~(uintptr_t)15);
+    rr_machine_init(S->machine, 0, 0, BOOT_TICK, 0), rr_machine_model(S->machine, S->model);
+    S->line = rr_machine_picture_width(S->machine);
+    S->raster.assign(S->line * LINES * 2, 0); // two frames in turn: a CPU kept off the bus may end this one far into the next
+    S->memory = {S->chip.data(), S->slow.data(), S->fast.data(), S->rom.data(), (uint32_t)S->chip.size(), (uint32_t)S->slow.size(), (uint32_t)S->fast.size(), ROM_SIZE,
+                 S->raster.data(), (int16_t(*)[2])S->samples.data(), SAMPLES, 2};
     S->cpu = std::make_unique<RrGameCpu>();
     S->cpu->machine = S->machine, S->cpu->memory = &S->memory;
-    start_machine();
+    const int64_t clocks = start_machine();
     set_ports();
-    if (!enter_slave(game, h, error, error_size)) return nullptr;
+    if (!enter_slave(game, h, clocks, error, error_size)) return nullptr;
 #ifdef RR_AMIGA_NATIVE
     rr_amiga_run_flags = &S->cpu->pending;
 #endif
@@ -440,7 +458,7 @@ static uint32_t mean_pixel(uint32_t a, uint32_t b) { return (a & b) + (((a ^ b) 
 // of their neighbours where it moves. A field alone is shown with its lines doubled. Only the display: the machine draws fields.
 static void weave(RrAmigaSession *s, int lof) {
     const size_t w = RR_AMIGA_PICTURE_WIDTH;
-    const int lines = RR_AMIGA_PICTURE_LINES_PAL;
+    const int lines = s->lines;
     RrFields &seen = s->fields;
     const bool pair = seen.held >= 0 && seen.held != lof && seen.held_frame + 1 == s->frame;
     const bool known = pair && seen.prior == lof && seen.prior_frame + 2 == s->frame;
@@ -462,8 +480,9 @@ static void weave(RrAmigaSession *s, int lof) {
 static void note_window(RrAmigaSession *s) {
     uint16_t seen[4];
     rr_machine_take_window(s->machine, seen);
+    const int first = s->model & NTSC ? FIRST_LINE_NTSC : FIRST_LINE;
     const int left = std::clamp(2 * seen[0] - FIRST_PIXEL, 0, RR_AMIGA_PICTURE_WIDTH), right = std::clamp(2 * seen[2] - FIRST_PIXEL, 0, RR_AMIGA_PICTURE_WIDTH);
-    const int top = std::clamp(seen[1] - FIRST_LINE, 0, RR_AMIGA_PICTURE_LINES_PAL), bottom = std::clamp(seen[3] - FIRST_LINE, 0, RR_AMIGA_PICTURE_LINES_PAL);
+    const int top = std::clamp(seen[1] - first, 0, s->lines), bottom = std::clamp(seen[3] - first, 0, s->lines);
     int (&was)[4] = s->opened, (&view)[4] = s->view;
     const int box[4] = {std::max(left, was[0]), std::max(top, was[1]), std::min(right, was[2]), std::min(bottom, was[3])};
     was[0] = left, was[1] = top, was[2] = right, was[3] = bottom;
@@ -495,13 +514,16 @@ extern "C" int rr_amiga_frame(RrAmigaSession *s) {
     s->pcm.assign(s->samples.begin(), s->samples.begin() + 2 * count);
     const uint32_t flags = rr_agnus_flags(rr_machine_agnus(s->machine));
     const bool lace = flags & 4;
-    const uint16_t *raster = s->raster.data() + (rr_machine_state(s->machine) >> 4 & 1) * (size_t)LINE * LINES;
-    for (int y = 0; y < RR_AMIGA_PICTURE_LINES_PAL; y++) {
-        const uint16_t *row = raster + (size_t)(FIRST_LINE + y) * LINE + FIRST_PIXEL;
+    const uint16_t *raster = s->raster.data() + (rr_machine_state(s->machine) >> 4 & 1) * s->line * LINES;
+    // With the ECS Denise two pixels of super high resolution make one here: their mean, or the first, as RR shows them.
+    static const bool like_vamiga = getenv("RR_LIKE_VAMIGA") != nullptr;
+    const int each = s->model & ECS ? 2 : 1, other = like_vamiga ? 0 : each - 1, first = s->model & NTSC ? FIRST_LINE_NTSC : FIRST_LINE;
+    for (int y = 0; y < s->lines; y++) {
+        const uint16_t *row = raster + (size_t)(first + y) * s->line + (s->model ? FIRST_PIXEL_WIDE : FIRST_PIXEL) * each;
         uint32_t *out = (lace ? s->field : s->picture).data() + (size_t)y * RR_AMIGA_PICTURE_WIDTH;
-        for (int x = 0; x < RR_AMIGA_PICTURE_WIDTH; x++) out[x] = argb(row[x]);
+        for (int x = 0; x < RR_AMIGA_PICTURE_WIDTH; x++) out[x] = mean_pixel(argb(row[each * x]), argb(row[each * x + other]));
     }
-    s->rows = RR_AMIGA_PICTURE_LINES_PAL << lace;
+    s->rows = s->lines << lace;
     if (lace) weave(s, flags >> 3 & 1);
     else s->fields = {};
     return 0;
