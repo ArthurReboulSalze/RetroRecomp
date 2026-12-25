@@ -1105,6 +1105,32 @@
    ],
    "why": "On Windows the cartridge's save is read and written by its wide path (nes_open.h): in a folder whose name has an accent, or letters of another alphabet, none was kept. A save of another size is set aside (save_set_aside.c) instead of stopping the game.",
    "change": "docs/UPGRADES.md#nintendo-nes-the-save-kept-in-a-folder-with-an-accent-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "cps1",
+    "cps2",
+    "gx400",
+    "konami/base",
+    "konami/rungun",
+    "konami/tmnt2",
+    "konami/xmen",
+    "megacd",
+    "ng",
+    "sys16",
+    "sys18",
+    "sys24",
+    "sys32",
+    "x68",
+    "xboard",
+    "yboard"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "neogeo_build.py gives its caller one optional argument, `extension`, called on the staged project and on the planned routes. Only the Neo Geo passes one; the generated games of the others are the same.",
+   "change": "docs/UPGRADES.md, « Neo Geo: Arcade and Home on F11 with a system ROM that supports it (1.15.7) »"
   }
  ]
 }

@@ -94,7 +94,9 @@ def staging_project(identity: str,native: bool,inputs: list[Path]) -> Path:
 
 def prepare_project(project: Path, *, content: Path | None = None, bios: Path | None = None,
                     title: str = 'Neo Geo reference prototype', native: bool = False,
-                    native_sound: bool = False, presentation: dict | None = None) -> None:
+                    native_sound: bool = False, presentation: dict | None = None, extension=None) -> None:
+    """`extension`: what the caller adds to a game (`staged(project)`, here: its last word on the staged sources and headers; `routes(project,
+    set_name, routes)` in `compile_native`). None: nothing."""
     from .pinned_text import write_changed
     geo = pinned_dependency('geolith-libretro', 'https://github.com/libretro/geolith-libretro.git', GEOLITH_REV)
     litho = pinned_dependency('lithogen', 'https://github.com/carmiker/lithogen.git', LITHOGEN_REV)
@@ -566,6 +568,8 @@ endif()
     else:
         from .feedback import stage
         stage(project,'ng','0'*64,target='ng_hardware')
+    if extension is not None:
+        extension.staged(project)
 
 
 def mode_config(content: Path, bios: Path) -> str:
@@ -649,7 +653,7 @@ def convert_reference(path: Path, *, bios: Path, output: Path | None = None,
                       set_name: str | None = None, emit=print, native: bool = False,
                       title: str | None = None, presentation: dict | None = None, pack: bool = True,
                       qualification: dict | None = None, validation_workers: int = 1,
-                      defer_to_packed: bool = False) -> Path:
+                      defer_to_packed: bool = False, extension=None) -> Path:
     from .core import run
     from .neogeo import read_set, validate_bios, parse_neo, combined_identity, parent_archives
     from .library import atomic_json, entry_lock
@@ -716,7 +720,7 @@ def convert_reference(path: Path, *, bios: Path, output: Path | None = None,
                 emit('Neo Geo: the 64 KiB fixed-graphics ROM is repeated to 128 KiB, as its chip repeats it.')
         prepared = parse_neo(container)
         actual_title = title or prepared.title
-        prepare_project(project, content=container, bios=local_bios, title=actual_title,presentation=presentation)
+        prepare_project(project, content=container, bios=local_bios, title=actual_title,presentation=presentation,extension=extension)
         from .feedback import ingest
         from .neogeo_knowledge import context
         feedback=ingest('ng',context(project)[0],(presentation or {}).get('feedback_output'),emit=emit)
@@ -729,7 +733,7 @@ def convert_reference(path: Path, *, bios: Path, output: Path | None = None,
         if native:
             executable=compile_native(project,executable,title=actual_title,set_name=game.set_name,emit=emit,
                 presentation=presentation,qualification=qualification,validation_workers=validation_workers,
-                defer_to_packed=defer_to_packed)
+                defer_to_packed=defer_to_packed,extension=extension)
         atomic_json(project / 'input.json', {'identity': identity, 'source': game.metadata(),
                     'prepared': prepared.metadata(), 'bios': bios_info,
                     'parents': [list(records) for _, records in parent_sources], 'geolith': GEOLITH_REV,
@@ -750,7 +754,7 @@ def convert_reference(path: Path, *, bios: Path, output: Path | None = None,
 
 def compile_native(project: Path,reference_executable: Path,*,title='Neo Geo prototype',set_name='',emit=print,
                    presentation: dict | None = None,qualification: dict | None = None,validation_workers: int = 1,
-                   defer_to_packed: bool = False) -> Path:
+                   defer_to_packed: bool = False, extension=None) -> Path:
     """Discover against the exact private inputs, translate, then compare.
 
     No shared knowledge bypass, game patch, function override or guessed RAM
@@ -766,6 +770,7 @@ def compile_native(project: Path,reference_executable: Path,*,title='Neo Geo pro
     observations=project/'native-discovery';observations.mkdir(exist_ok=True)
     from .neogeo import validate_bios
     routes=extended_routes(set_name,qualification,aes=aes_available(project))
+    if extension is not None:routes=extension.routes(project,set_name,routes)
     from concurrent.futures import ThreadPoolExecutor
     references={};seeds=set();ram=[];main_ram=[];physical={'p':set(),'bios':set()}
     def probe(binary,name,frames,script):
@@ -795,7 +800,7 @@ def compile_native(project: Path,reference_executable: Path,*,title='Neo Geo pro
     atomic_json(project/'knowledge-use.json',usage)
     emit(f'Neo Geo knowledge: {usage["shared"]} shared and {usage["local"]} local numeric hints; fresh reference checks remain active.')
     prepare_project(project,content=project/'cartridge.neo',bios=project/'bios.zip',title=title,native=True,native_sound=True,
-                    presentation=presentation)
+                    presentation=presentation,extension=extension)
     main=generate(project,seeds,physical,main_ram);sound=generate_sound(project,ROOT/'.deps/geolith-libretro',ram)
     emit(f'Neo Geo: translating {main["translated_instructions"]} P/BIOS instructions and {sound["structural_bodies"]} sound bodies.')
     from .neogeo_optimization import TRAINING_ROUTE,build_game
