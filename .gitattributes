@@ -87,3 +87,6 @@ native/saturn_machine/patches/32-standby-end.patch -text
 native/saturn_machine/patches/33-erase-area.patch -text
 native/saturn_machine/patches/34-cell-scroll.patch -text
 native/saturn_machine/patches/35-cell-scroll-corrections.patch -text
+native/saturn_machine/patches/36-sh2-signals.patch -text
+native/saturn_machine/patches/37-vdp1-change-of-field.patch -text
+native/saturn_machine/patches/38-reserved-reads.patch -text

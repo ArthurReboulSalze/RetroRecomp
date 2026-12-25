@@ -11,6 +11,8 @@ RESULT = re.compile(r'^result=(.+?) pc=([0-9a-f]+)', re.M)
 ACCESS = re.compile(r'^(read|write) address=([0-9a-f]+) size=(\d)(?: value=([0-9a-f]+))?', re.M)
 BOOT = re.compile(r'^Saturn direct boot: (.+)$', re.M)
 PICTURE = re.compile(r'^Cannot render the current VDP2 configuration((?: [0-9a-f]{3}=[0-9a-f]{4})*)\s*\nFrame (\d+) render failed', re.M)
+RESERVED = re.compile(r'^reserved_reads count=(\d+) first=([0-9a-f]+) field=(\d+)', re.M)
+HELD_DRAWS = re.compile(r'^held_draws count=(\d+) field=(\d+)', re.M)
 
 # Physical addresses (the SH-2's cache bits put aside), end exclusive.
 PLACES = ((0x00000000, 0x00100000, 'the BIOS'), (0x00100000, 0x00180000, 'the SMPC (pads, clock, resets)'),
@@ -41,6 +43,32 @@ def _asked(kind: str, address: int, value: int | None) -> str:
                 return 'a picture for a high-resolution monitor'
     name = next((name for first, end, name in PLACES if first <= place < end), 'no known device')
     return f'a {kind} of {name} ({address:08x}' + (f', value {value:x})' if value is not None and kind == 'write' else ')')
+
+
+def assumptions(text: str) -> list[dict]:
+    """What this run rests on that no document or console has confirmed, for the report's hardware fidelity: empty when the game used none."""
+    reads, held = RESERVED.search(text), HELD_DRAWS.search(text)
+    found = []
+    if reads is not None and int(reads.group(1)):
+        found.append({'id': 'sh2_reserved_reads', 'count': int(reads.group(1)), 'first_address': reads.group(2), 'first_field': int(reads.group(3)), 'answer': 0,
+                      'status': 'assumption, not a fact',
+                      'note': "the game reads addresses the SH7604 manual reserves (H'80000000 to H'BFFFFFFF, table 7.3); the engine answers 0 and goes on; "
+                              'what a console answers is not known'})
+    if held is not None and int(held.group(1)):
+        found.append({'id': 'vdp1_held_draws', 'count': int(held.group(1)), 'first_field': int(held.group(2)), 'status': 'assumption, not a fact',
+                      'note': 'the game asks for a drawing (PTMR 1) just before the sprite chip changes its picture; the engine begins it at the change, in the new '
+                              "picture, where the VDP1 manual (4.3) says at once; it rests on the moment the engine gives to the change, the first horizontal blank "
+                              'after the vertical one; what a console does is not known'})
+    return found
+
+
+def assumption_in_words(used: dict) -> str:
+    """One of them, for the conversion's log."""
+    if used['id'] == 'vdp1_held_draws':
+        return (f'this game asked for {used["count"]} drawings just before a change of picture (the first in field {used["first_field"]}); the engine begins them '
+                'at the change, an assumption: what a console does is not known.')
+    return (f'this game read {used["count"]} times at reserved addresses (first {used["first_address"]}); the engine answers 0, an assumption: '
+            'what a console answers is not known.')
 
 
 def stop_reason(text: str) -> str | None:

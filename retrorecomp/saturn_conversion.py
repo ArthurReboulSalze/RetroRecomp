@@ -236,6 +236,8 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
         emit(f'Sega Saturn: pass {attempt + 1}: master {_percent(*_share(result["shares"], MASTER))}, slave '
              f'{_percent(*_share(result["shares"], SLAVE))}, sound CPU {_percent(*_share(result["shares"], SOUND))} native; '
              f'{len(result["misses"])} places re-entered without an entry.')
+        for used in result['assumptions']:
+            emit(f'Sega Saturn: {saturn_limits.assumption_in_words(used)}')
         if result['pictures']['not_drawn']:
             emit(f'Sega Saturn: the engine cannot draw everything in this game: {saturn_limits.pictures_in_words(result["pictures"])}. '
                  'The last picture stays on the screen meanwhile.')
@@ -287,6 +289,7 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
                               'memory bus, and the game\'s SCU copies take no time', 'reference_before_learning': False,
                               'reference_kind': 'the interpreter, from the same registers and memory, with the same answers from the devices', 'cpu_agreement': True,
                               'cpu_fidelity_validated': False, 'independent_cpu_oracle': False, 'hardware_fidelity_validated': False,
+                              'hardware_assumptions': result['assumptions'],
                               'full_game_validated': False},
         'native_coverage': native_coverage,
         'audio_cpu': 'm68000', 'audio_model': {'kind': 'SCSP (32 voices and its DSP), interpreted DSP', 'rate': 44100, 'channels': 2},
