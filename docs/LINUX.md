@@ -137,7 +137,8 @@ accents. The converter identifies machines automatically and ignores duplicate
 queue entries. Drops do not change a conversion already in progress.
 The main window can shrink to 1,060 x 530 pixels; the tip at the foot of the left panel, then the log, give way
 first, and the action buttons remain accessible. Files and folders are chosen in the desktop's own dialog when `zenity` or
-`kdialog` is installed; otherwise the window draws its own, where a path can be typed or pasted.
+`kdialog` is installed and opens; otherwise the window draws its own, where a path can be typed or pasted. If the dialog stays out
+of sight, a second click on the button closes it and opens the window's own.
 
 Cover downloads use the same front-cover preference, cache and curated links
 as Windows. Public downloads need no account. Optional API credentials in
