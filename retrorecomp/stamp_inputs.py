@@ -1277,9 +1277,9 @@ SHARED_INPUTS = {
         'native/save_set_aside.h',
     ),
     # That helper: the PlayStation's memory card, the one-file saves of the Atari ST, the Commodore 64 and the Nintendo 64, the cartridge saves of the
-    # Game Boy, the Game Boy Color and the Game Boy Advance, the saves of the Neo Geo and the CPS boards, the copies of written disks, the X68000's SRAM. cart_save.c moves to it in a later release, with identical results, and its
-    # machines join the owners then.
-    ('atarist', 'c64', 'cps1', 'cps2', 'gb', 'gbc', 'gba', 'n64', 'ng', 'psx', 'x68', 'shares:disk_copies'): (
+    # Game Boy, the Game Boy Color, the Game Boy Advance and the NES, the saves of the Neo Geo and the CPS boards, the copies of written disks, the
+    # X68000's SRAM. cart_save.c moves to it in a later release, with identical results, and its machines join the owners then.
+    ('atarist', 'c64', 'cps1', 'cps2', 'gb', 'gbc', 'gba', 'n64', 'nes', 'ng', 'psx', 'x68', 'shares:disk_copies'): (
         'native/save_set_aside.c',
     ),
     # A cartridge save that a game made before 1.15.7 left in a misspelled folder (Windows, a path with an accent), found again.

@@ -15,6 +15,7 @@ INPUTS = {
         'native/nes_ppu_fast.inc',
         'native/nes_ppu_lazy.inc',
         'native/nes_apu_batch.inc',
+        'native/nes_open.h',
         'native/nes_ram.inc',
         'native/nes_ram_sweep_checks.c',
         'native/nes_sprite_extra.inc',
