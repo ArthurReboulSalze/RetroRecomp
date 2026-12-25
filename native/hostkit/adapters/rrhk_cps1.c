@@ -14,7 +14,7 @@
 #include "platform_io.h"
 #include "hostkit/hostkit.h"
 
-static unsigned save_notice(void) { return rr_cps1_save_held() ? RRHK_SAVE_IN_USE : rr_cps1_save_unusable() ? RRHK_SAVE_OFF : 0; }
+static unsigned save_notice(void) { return rr_cps1_save_held() ? RRHK_SAVE_IN_USE : rr_cps1_save_aside() ? RRHK_SAVE_ASIDE : 0; }
 
 /* Bits follow cps1_host.h; each game maps them to its own ports. Players 3 and
  * 4 list no keys: the kit gives them its own (rrhk_input.c: directions, buttons

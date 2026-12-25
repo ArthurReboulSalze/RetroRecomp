@@ -31,11 +31,12 @@ ENGINE = r'''
 #include <string>
 #include <utility>
 #include <vector>
-#define RR_GBA_SAVE_LIMIT 64
+static size_t chip_size = 64;
+#define RR_GBA_SAVE_LIMIT chip_size
 #define RRHK_SESSION_MAX_SAVE 65536u
 static wchar_t g_save_path[2048];
 static bool g_save_writes = true, g_session = false, g_link_unwritten = false;
-static RrSaveHold g_save_hold = {false, 0};
+static RrSaveHold g_save_hold = {};
 static std::vector<uint8_t> g_link_image;
 static std::vector<uint8_t> chip(64, 0xFF);
 static bool dirty = false;
@@ -70,12 +71,12 @@ std::vector<uint8_t> chip_image();
 '''
 
 MAIN = r'''
-bool Api::flush_save() const { dirty = false; return write_atomically(g_save_path, chip); }
+bool Api::flush_save() const { return write_atomically(g_save_path, chip) ? !(dirty = false) : false; }
 static std::string save;
 static std::string full(char c) { return std::string(64, c); }
 static void game_writes(char c) { std::fill(chip.begin(), chip.end(), (uint8_t)c); dirty = true; }
 static void start(void) {                  /* a new run: what main() does, then the engine reads the bytes it is given (none when the file is held) */
-   g_save_hold = {false, 0}; g_save_writes = true; dirty = false;
+   g_save_hold = {}; g_save_writes = true; dirty = false;
    std::fill(chip.begin(), chip.end(), 0xFF);
    take_save();
    CHECK(!g_save_hold.held || g_link_image.empty());
@@ -116,6 +117,20 @@ static void check_run(bool link) {
    let_go(path);
    CHECK(holds(path, full('n').c_str()) && dirty);
    CHECK(rrgba_session_save_commit() && holds(path, full('z').c_str()));
+   /* the save can be read and not replaced: it stays, and the .bak keeps the one before until the new save has its place */
+   CHECK(holds((save + ".bak").c_str(), full('n').c_str()));
+   game_writes('w');
+   keep_in_place(path);
+   CHECK(!rrgba_session_save_commit() && dirty);
+   free_place(path);
+   CHECK(holds(path, full('z').c_str()) && holds((save + ".bak").c_str(), full('n').c_str()));
+   CHECK(rrgba_session_save_commit() && !dirty && holds(path, full('w').c_str()) && holds((save + ".bak").c_str(), full('z').c_str()));
+   /* it became another file during the match: not replaced */
+   put(path, "another");
+   game_writes('z');
+   CHECK(!rrgba_session_save_commit() && dirty && holds(path, "another"));
+   put(path, full('w').c_str());
+   CHECK(rrgba_session_save_commit() && holds(path, full('z').c_str()));
    g_link.reset();
 }
 int main(int argc, char **argv) {
@@ -136,18 +151,31 @@ int main(int argc, char **argv) {
    CHECK(rrgba_session_save(one, 64) == 64);
    cursor++; dirty = true;
    CHECK(rrgba_session_save(two, 64) == 64 && !memcmp(one, two, 64) && one[0] == 'z' && rrgba_session_save(two, 63) == 0);
-   /* larger than the chip: kept aside, twice, and never one over the other */
-   for (int i = 1; i <= 2; i++) {
-      const std::string big = full((char)('0' + i)) + "+";
-      put(save.c_str(), big.c_str());
+   CHECK(!rrgba_save_aside());
+   /* not of the chip's size, larger, cut short or empty: kept aside whole, never one over the other, the player told, and the game saves again */
+   for (int i = 1; i <= 4; i++) {
+      const std::string other = i == 1 ? full('1') + "+" : i == 2 ? full('2').substr(1) : i == 3 ? "short" : "";
+      put(save.c_str(), other.c_str());
       start();
-      CHECK(!g_save_hold.held && chip[0] == 0xFF && !there(save.c_str()));
-      CHECK(holds((save + ".unusable-" + std::to_string(i)).c_str(), big.c_str()));
+      CHECK(!g_save_hold.held && rrgba_save_aside() && !rrgba_save_refused() && chip[0] == 0xFF && !there(save.c_str()));
+      game_writes('s'); flush_battery();
+      CHECK(holds(save.c_str(), full('s').c_str()) && holds((save + ".unusable-" + std::to_string(i)).c_str(), other.c_str()));
+      start();
+      CHECK(!rrgba_save_aside() && chip[0] == 's');
    }
-   /* shorter: read as far as it goes */
+#ifdef _WIN32
+   /* cut short because another program is still copying it: it cannot be moved, so nothing is saved over it */
    put(save.c_str(), "short");
-   start();
-   CHECK(chip[0] == 's' && chip[5] == 0xFF);
+   look_at(save.c_str()); start(); let_go(save.c_str());
+   CHECK(g_save_hold.held && !rrgba_save_aside() && rrgba_save_refused() == 1 && chip[0] == 0xFF);
+   game_writes('x'); flush_battery();
+   CHECK(holds(save.c_str(), "short"));
+#endif
+   /* an EEPROM of 512 bytes, in a game whose EEPROM may be of 8 KB: its own save */
+   chip_size = 8192;
+   CHECK(save_size_fits(8192) && save_size_fits(512) && !save_size_fits(511) && !save_size_fits(4096) && !save_size_fits(0));
+   chip_size = 65536;
+   CHECK(save_size_fits(65536) && !save_size_fits(512) && !save_size_fits(32768));
    printf("%s\n", failures ? "FAILED" : "PASSED");
    return failures != 0;
 }
@@ -163,8 +191,8 @@ class GbaHeldSaveTests(unittest.TestCase):
             raise unittest.SkipTest(f'no C toolchain: {error}')
         from retrorecomp.platforms import build_executable, cmake_target_args
         common = COMMON.replace('#include "save_read.h"', 'extern "C" {\n#include "save_set_aside.h"\n}\n#include "save_read.h"')
-        source = common + ENGINE + functions('make_parent_folders', 'write_atomically', 'keep_link_image', 'take_save', 'tell_unkept_save', 'flush_battery', 'find_section',
-                                             'chip_image', 'discard_unwritten_save', 'match_save_image', 'rrgba_session_save', 'rrgba_session_save_commit', 'rrgba_save_refused') + MAIN
+        source = common + ENGINE + functions('make_parent_folders', 'write_atomically', 'save_size_fits', 'keep_link_image', 'take_save', 'tell_unkept_save', 'flush_battery', 'find_section',
+                                             'chip_image', 'discard_unwritten_save', 'match_save_image', 'rrgba_session_save', 'rrgba_session_save_commit', 'rrgba_save_refused', 'rrgba_save_aside') + MAIN
         with tempfile.TemporaryDirectory(prefix='rr-gba-held-') as folder:
             root = Path(folder)
             (root / 'harness.cpp').write_text(source, encoding='utf-8')

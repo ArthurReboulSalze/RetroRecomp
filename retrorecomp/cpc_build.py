@@ -53,7 +53,7 @@ KIT_FILES = ('retro_menu.c', 'retro_menu.h', 'font6x10.h', 'font10x20.h', 'runti
              'stereo_fir.h', 'audio_output.inc', 'scanline_sdl.h', 'scanlines.h', 'xbr_sdl.h', 'xbr_filter.h', 'scale2x.h',
              'platform_io.c', 'platform_io.h', 'embedded_resources.h', 'console16_video.h', 'runtime_feedback.h',
              'runtime_feedback.c', 'runtime_feedback_sdl.h', 'state_envelope.h', 'gamestate.h', 'disk_copies.inc',
-             'save_read.h', 'save_set_aside.h')
+             'save_read.h', 'save_set_aside.h', 'save_set_aside.c')
 ADAPTER_FILES = ('rrhk_computer.inc', 'rrhk_save_held.inc', 'rrhk_boot_keys.h', 'rrhk_cpc_keys.h')
 # The boot key sequence and the CPC's key table, staged flat too: the three headless programs type the start command
 # (cpc_boot_input.h), the native check and the reference runner as well as the game.
@@ -123,7 +123,7 @@ def project_cmake(version: str, game: bool) -> str:
         lines = [
             'if(WIN32)', '  enable_language(RC)', 'else()', '  enable_language(ASM)', 'endif()',
             'find_package(SDL2 CONFIG REQUIRED)',
-            f'add_executable(game cpc_player.c {machine} runtime_reference.c retro_menu.c platform_io.c runtime_feedback.c {kit}',
+            f'add_executable(game cpc_player.c {machine} runtime_reference.c retro_menu.c platform_io.c save_set_aside.c runtime_feedback.c {kit}',
             '  $<TARGET_OBJECTS:cpc_bodies>)',
             'target_include_directories(game PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/generated"',
             '  "${CMAKE_CURRENT_SOURCE_DIR}/hostkit/adapters")',

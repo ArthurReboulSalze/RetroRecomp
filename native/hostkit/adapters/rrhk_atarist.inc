@@ -164,7 +164,7 @@ static void s_inputs(void) {
 static void s_disks(void) {
    unsigned count = rr_st_disk_count(session), index, at;
    char text[96];
-   if (rrc_save_held_notice(writes_hold.refused, true)) rrc_start_told = true;      /* this one is worth more than the hint of the start */
+   if (rrc_save_held_notice(writes_hold.refused, true) || writes_hold.aside) rrc_start_told = true;      /* these are worth more than the hint of the start (« set aside » is the kit's: s_save_notice) */
    if (rrhk_session_active()) { want_eject = want_swap = false; return; }      /* a snapshot does not swap disks: no change in a match */
    if (count > 1) rrc_start_hint(rr_tr("Ctrl+Alt+Page Down  Next disk"), true);      /* the game asks for a disk without saying which keys change it */
    if (want_eject) { want_eject = false; player_notice("Eject is not available on the Atari ST"); }
@@ -294,35 +294,24 @@ static bool s_session_save_put(const void *in, size_t size) {
    sa.save_put = true;
    return true;
 }
-/* A match ended cleanly: the host writes its file back, the table of sectors as it is in memory now (temporary file, then a rename; the file it replaces is kept as `.bak`).
+/* A match ended cleanly: the host writes its file back, the table of sectors as it is in memory now (temporary file, then a rename; the file it replaces is then kept as `.bak`: save_read.h).
  * Nothing is written when the match played on the untouched disks because the saved one was too big, or when the host has no file and wrote nothing. */
+static int s_writes_refused(const uint8_t *data, size_t size) { return rr_st_writes_refused(session, data, size); }
 static bool s_session_save_commit(void) {
-   uint8_t *data = NULL, *previous;
-   size_t previous_size;
+   uint8_t *data = NULL;
    size_t size;
-   char temporary[PATH_CAP + 8], backup[PATH_CAP + 8];
-   wchar_t from[PATH_CAP], to[PATH_CAP];
-   FILE *f;
+   wchar_t path[PATH_CAP];
+   unsigned tries = RR_SAVE_TRIES;
    bool ok;
    if (!sa.commit_path[0] || sa.save_kept) return false;
    if (!rr_st_writes_count(session)) return true;
    if (!(size = rr_st_writes_serialize(session, &data)) || !data) return false;
-   unsigned tries = RR_SAVE_TRIES;
-   snprintf(temporary, sizeof temporary, "%s.tmp", sa.commit_path);
-   snprintf(backup, sizeof backup, "%s.bak", sa.commit_path);
-   if (!rr_from_utf8(sa.commit_path, to, PATH_CAP) || rr_save_read(to, 64u << 20, &tries, &previous, &previous_size) == RR_SAVE_HELD) { free(data); return false; }
-   if (previous) {                                                       /* the file it replaces, kept */
-      f = open_utf8(backup, L"wb");
-      ok = f && fwrite(previous, 1, previous_size, f) == previous_size;
-      if (f && fclose(f)) ok = false;
-      free(previous);
-      if (!ok) { free(data); return false; }
-   }
-   if (!(f = open_utf8(temporary, L"wb"))) { free(data); return false; }
-   ok = fwrite(data, 1, size, f) == size;
+   ok = rr_from_utf8(sa.commit_path, path, PATH_CAP) && rr_save_replaceable(path, 64u << 20, &tries, s_writes_refused) && rr_save_write_kept(path, data, size, &tries);
    free(data);
-   return !fclose(f) && ok && rr_from_utf8(temporary, from, PATH_CAP) && rr_from_utf8(sa.commit_path, to, PATH_CAP) && rr_replace(from, to);
+   return ok;
 }
+
+static unsigned s_save_notice(void) { return rrc_save_aside_notice(writes_hold.aside); }
 
 /* The match's disks are the host's: a guest without the host's writes starts from the export's own disks (what it wrote before is not read), and so does the host when its writes are
  * more than the match can carry. Neither writes its file during the match: the writes stay in memory. */
@@ -407,7 +396,7 @@ const RrhkMachine *rrhk_adapter(void) {
       machine.session_mouse = x_pad_session_mouse;
       machine.words = RR_WORDS_ATARIST_ROWS; machine.word_count = RR_WORDS_ATARIST_COUNT;
       machine.pad_rows = s_pad_rows; machine.pad_row_count = 1;      /* « Acts as » on player 1's gamepad page */
-      machine.session_save = s_session_save; machine.session_save_put = s_session_save_put; machine.session_save_commit = s_session_save_commit;
+      machine.session_save = s_session_save; machine.session_save_put = s_session_save_put; machine.session_save_commit = s_session_save_commit; machine.save_notice = s_save_notice;
       rrc_pad_key_table(&machine, s_guest_keys, sizeof s_guest_keys / sizeof s_guest_keys[0], S_KEY_COLUMNS, S_KEY1, s_pad_default);
    }
    return &machine;

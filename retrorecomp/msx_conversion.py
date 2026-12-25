@@ -770,7 +770,7 @@ def check_sram(game: Path, folder: Path, frames: int, route_rest: list[str], sra
 def check_disks(game: Path, folder: Path, name: str, frames: int, route_rest: list[str]) -> dict:
     """What an MSX2+ disk game writes, kept in the copies beside it (here --disk-copies), in fresh processes of the delivered
     file: the route `name` played with no copy leaves a copy exactly when the game wrote, and a new process starts from that
-    copy; a copy of the wrong size is not read (the embedded disk is used) and is left as it was. The embedded disks never
+    copy; a copy of the wrong size is not read (the embedded disk is used) and is set aside whole. The embedded disks never
     change. `route_rest`: the route's options without its frame count."""
     import shutil
     from . import msx_build
@@ -797,9 +797,9 @@ def check_disks(game: Path, folder: Path, name: str, frames: int, route_rest: li
     damaged.mkdir()
     (damaged / 'disk-1.dsk').write_bytes(b'not a disk')
     blank = run('damaged', 60, [], damaged)
-    require(blank['disk_start_hashes'][0] == played['disk_start_hashes'][0]
-            and (damaged / 'disk-1.dsk').read_bytes() == b'not a disk',
-            failure('a copy of the wrong size was read, or changed.'))
+    aside = damaged / 'disk-1.dsk.unusable-1'
+    require(blank['disk_start_hashes'][0] == played['disk_start_hashes'][0] and aside.is_file() and aside.read_bytes() == b'not a disk',
+            failure('a copy of the wrong size was read, or not set aside whole.'))
     return {'route': name, 'game_wrote': wrote, 'copies_written': written, 'written_data_survives_a_fresh_process': wrote or None,
             'wrong_size_copy_ignored_and_kept': True, 'embedded_disks_unchanged': True}
 

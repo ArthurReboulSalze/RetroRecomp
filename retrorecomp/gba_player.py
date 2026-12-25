@@ -64,8 +64,22 @@ endif()
 '''
 
 
-# The most bytes a save file of each chip family can hold (the engine refuses a larger file and the game does not start): the player sets such a file aside.
+# The size of the save file of each chip family (an EEPROM's is this one or 512 bytes): the player sets a file of another size aside.
 SAVE_LIMITS = {'sram': 32768, 'flash64': 65536, 'flash128': 131072, 'eeprom': 8192}
+
+
+def engine_save_type(data: bytes) -> str:
+    """The chip the engine gives this cartridge (gba_rom_header.cpp, detect_save_type): the first identification string on a word boundary. A game that holds
+    two of them (Super Monkey Ball Jr.: an EEPROM's, then a Flash's) can have another one named first by the reader's report (gba.save_type)."""
+    from .gba import SAVE_SIGNATURES
+    found = []
+    for signature, kind in SAVE_SIGNATURES:
+        at = data.find(signature.encode('ascii'))
+        while at >= 0 and at % 4:
+            at = data.find(signature.encode('ascii'), at + 1)
+        if 0 <= at < len(data) - 16:
+            found.append((at, kind))
+    return min(found)[1] if found else 'none'
 
 
 def prepare(player: Path, stage: Path, game: Path, bios_code: Path, rom_file: Path, bios_file: Path, *, title: str, name: str,
@@ -87,8 +101,7 @@ def prepare(player: Path, stage: Path, game: Path, bios_code: Path, rom_file: Pa
     for file in SUPPORT:
         data = (ASSETS / 'native' / file).read_bytes()
         write_if_changed(player / file, data)
-    from .gba import save_type
-    save_limit = SAVE_LIMITS.get(save_type(Path(rom_file).read_bytes())[0], 0)
+    save_limit = SAVE_LIMITS.get(engine_save_type(Path(rom_file).read_bytes()), 0)
     write_if_changed(player / 'gba_game.h', ('#pragma once\n#define RR_GBA_TITLE %s\n#define RR_GBA_NAME %s\n#define RR_GBA_ROM_SHA1 "%s"\n'
                                               '#define RR_GBA_ROM_RESOURCE %d\n#define RR_GBA_BIOS_RESOURCE %d\n#define RR_GBA_SAVE_LIMIT %d\n#define RR_GBA_ROM_SHA256 "%s"\n'
                                               '#define RR_GBA_LINK_SEATS %d\n'

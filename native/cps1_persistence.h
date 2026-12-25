@@ -7,12 +7,12 @@
 #include <wchar.h>
 
 /* After the board started: loads the saved EEPROM of this exact set when there is a valid one. False when a file exists
- * and cannot be used (it is left alone and nothing is written over it). A board without an EEPROM does nothing. */
+ * and can neither be read nor be set aside (it is left alone and nothing is written over it). A board without an EEPROM does nothing. */
 bool rr_cps1_save_begin(void);
-/* The file was there and could not be read (native/save_read.h, two seconds of tries): this run writes nothing over it. */
+/* The file was there and could not be read (native/save_read.h, two seconds of tries), or not be set aside: this run writes nothing over it. */
 bool rr_cps1_save_held(void);
-/* The file was there and is damaged, or another set's: left alone, this run writes nothing over it either. */
-bool rr_cps1_save_unusable(void);
+/* The file was there and is damaged, or another set's: set aside whole (native/save_set_aside.h), and the game saves again. */
+bool rr_cps1_save_aside(void);
 /* After every frame: asks for the EEPROM to be written when the game changed it (a worker writes it once it has been stable for a
  * second). In a multiplayer session the host plays on its own file as alone and writes it (hostkit.h side_effects: not in a silent frame);
  * a guest's frames ask for no file at all, and the host's EEPROM image is put in its memory before the match's boot digest

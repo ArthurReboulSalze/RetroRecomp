@@ -57,6 +57,20 @@ static void backup_path(wchar_t *path)
     rr_cps1_save_path(path, 32768);
     rr_wide_append(path, 32768, L".bak");
 }
+static void aside_path(wchar_t *path)
+{
+    rr_cps1_save_path(path, 32768);
+    rr_wide_append(path, 32768, L".unusable-1");
+}
+/* The unusable file is beside the save, whole, and the save's place is free. */
+static int set_aside(const uint8_t *bytes, size_t size)
+{
+    uint8_t kept[1024];
+    wchar_t path[32768], other[32768];
+    rr_cps1_save_path(path, 32768);
+    aside_path(other);
+    return rr_cps1_save_aside() && !rr_cps1_save_held() && !rr_exists(path) && read_all(other, kept, sizeof kept) == size && !memcmp(kept, bytes, size);
+}
 static void blank(void) { cps1_eeprom_reset(&chip, 12); }
 static void edit_file(long offset, int value)
 {
@@ -72,6 +86,8 @@ static void remove_file(void)
 {
     wchar_t path[32768];
     if (rr_cps1_save_path(path, 32768)) rr_remove(path);
+    aside_path(path);
+    rr_remove(path);
     backup_path(path);
     rr_remove(path);          /* the one a run before left in this folder */
 }
@@ -104,20 +120,27 @@ int main(void)
     rr_cps1_save_close();
 
     edit_file(200, 0x55);                         /* a byte of the payload: the checksum no longer agrees */
+    uint8_t damaged[1024];
+    wchar_t damaged_path[32768];
+    rr_cps1_save_path(damaged_path, 32768);
+    const size_t damaged_size = read_all(damaged_path, damaged, sizeof damaged);
     blank();
-    expect("a damaged file is refused", !rr_cps1_save_begin() && chip.data[3] == 0xff);
+    expect("a damaged file is not used", rr_cps1_save_begin() && chip.data[3] == 0xff);
+    expect("it is set aside whole", set_aside(damaged, damaged_size));
     chip.data[9] = 0x01; chip.changed = 1;
     rr_cps1_save_frame();
-    expect("and is not written over", !rr_cps1_save_close());
+    expect("the game saves again", rr_cps1_save_close());
     blank();
-    expect("it is still the damaged one", !rr_cps1_save_begin());
+    expect("and reads it at the next start", rr_cps1_save_begin() && chip.data[9] == 0x01 && !rr_cps1_save_aside());
+    rr_cps1_save_close();
 
     remove_file();
     blank();
     rr_cps1_save_begin(); chip.data[1] = 0x11; chip.changed = 1; rr_cps1_save_frame(); rr_cps1_save_close();
     edit_file(30, 'X');                           /* the set identity inside the header */
     blank();
-    expect("a file written for another set is refused", !rr_cps1_save_begin() && chip.data[1] == 0xff);
+    expect("a file written for another set is not used", rr_cps1_save_begin() && chip.data[1] == 0xff && rr_cps1_save_aside());
+    rr_cps1_save_close();
     /* side effects off (a silent frame, a guest): the change flag is taken, no file is asked for, and the change is not asked later either */
     remove_file();
     blank();
@@ -182,14 +205,12 @@ int main(void)
         blank();
         expect("the next run reads the memory that was written back", rr_cps1_save_begin() && chip.data[1] == 0x22);
         rr_cps1_save_close();
-        /* a file that cannot be used is refused at the start and a commit never writes over it or backs it up */
+        /* a file that cannot be used is set aside at the start, and a commit writes the match's save in its place */
         edit_file(200, 0x55);
         const size_t damaged_before = read_all(file_path, before, sizeof before);
         blank();
-        expect("a damaged file is refused", !rr_cps1_save_begin());
-        expect("and is not written over by a commit", !rr_cps1_save_commit());
-        expect("it is still the damaged one", read_all(file_path, after, sizeof after) == damaged_before &&
-                                                 memcmp(before, after, damaged_before) == 0);
+        expect("a damaged file is set aside", rr_cps1_save_begin() && set_aside(before, damaged_before));
+        expect("and a commit writes a new one", rr_cps1_save_commit() && rr_exists(file_path));
         rr_cps1_save_close();
     }
 

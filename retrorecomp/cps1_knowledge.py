@@ -151,6 +151,8 @@ PATH_CAPS = {'m68k_ram': ROW_LIMIT, 'z80_ram': ROW_LIMIT}
 # (22 December 2026). The vector, the frame and the clocks are the same; the revision is raised because the pins cover the whole generator.
 # 24 December 2026, revision kept: cps1_build.py copies two more headers beside the save file's (save_read.h, save_set_aside.h); no generated text
 # is made from that list (19XX: every translated file is the same before and after).
+# 25 December 2026, revision kept: save_set_aside.c joins that list and the link line of the game. The other lines of cps1_build.py, which write the
+# translated files, are untouched.
 GENERATOR_REVISION = 20
 # native/md_prefetch.inc is the source of the generated cps1_arithmetic.c (cps1_codegen._semantics cuts the
 # multiply/divide timing out of it), so it decides what a RAM path becomes like the CPS-1 files do; that part alone is hashed.

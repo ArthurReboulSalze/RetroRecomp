@@ -360,7 +360,8 @@ latency.
 The other gates are read as on the Amiga and the Atari ST:
 
 - **Saves (G7):** two games save to the first memory card on their route. A fresh process of the delivered file reads the card
-  back, and a damaged card file is set aside and never blocks the game.
+  back, and a card file of another size is set aside and never blocks the game. One that cannot be read when the game starts (another program holds it) is left
+  alone for the run, and the player is told (1.15.7).
 - **Liveness and depth (G8, G9):** each panel disc's long route gets past its loading screens and cut-scenes into play, and its
   pictures are read. A route that cannot do so (a protection, a peripheral the game requires) is named in the report with its
   reason, and is never forced past it by a patch.

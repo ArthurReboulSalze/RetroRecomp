@@ -222,8 +222,7 @@ class PsxAdapterTest(unittest.TestCase):
         self.assertIn('.session_save_commit = session_save_commit,', ADAPTER)
         commit = main[main.index('int rr_psx_host_card_commit(void) {'):]
         commit = commit[:commit.index('\n}\n')]
-        self.assertIn('L"%ls.bak"', commit)
-        self.assertLess(commit.index('file_replace(backup'), commit.index('card_write(card, size)'))
+        self.assertIn('rr_save_write_kept(card_path, card, size, &tries)', commit)      # the shared end of a match: tests/test_held_saves.py runs it
         self.assertIn('if (!card || !in || size != have) return 0;', main)
         self.assertIn('if (!rr_feedback_enabled() || !effects_allowed) return;', main)
         beetle = (ROOT / 'retrorecomp/psx_beetle.py').read_text(encoding='utf-8')

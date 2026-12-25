@@ -32,7 +32,7 @@ unsigned rr_psx_frame_index(void);
 int rr_psx_host_reset(void);
 int rr_psx_host_set_renderer(int vulkan);
 int rr_psx_host_reopen(void);
-unsigned rr_psx_card_notice(void);   /* psx_main.c: 1 a memory card file set aside, 2 saving off */
+unsigned rr_psx_card_notice(void);   /* psx_main.c: what became of the memory card's file (RrhkMachine.save_notice) */
 void rr_psx_host_match(void);
 size_t rr_psx_host_card_image(void *out, size_t capacity);
 int rr_psx_host_card_put(const void *in, size_t size);
@@ -380,14 +380,6 @@ static bool run_frame(uint16_t p1, uint16_t p2) {
     disc_combo();
     const bool ran = rr_psx_host_frame(pads, axes) != 0;
     auto_disc_notice();
-    /* A memory card file the game could not use never stops it: it is set aside, the player is told once. */
-    static bool card_told;
-    if (!card_told) {
-        card_told = true;
-        const unsigned notice = rr_psx_card_notice();
-        if (notice == 1) rrhk_notice(rr_tr("Save unreadable: set aside"), 6000);
-        else if (notice == 2) rrhk_notice(rr_tr("Save unreadable: saving is off"), 6000);
-    }
     follow_frame_rate();
     watch_load();
     rumble();
@@ -652,7 +644,7 @@ const RrhkMachine *rrhk_adapter(void) {
             .combo_actions = 1u << ANALOG, .host_media = 1 + DISC, .media_count = media_count, .media_current = media_current, .media_select = media_select,
             .digest = digest, .side_effects = side_effects, .session_begin = session_begin, .session_option = session_option,
             .session_options = rr_psx_session_values, .session_save = session_save, .session_save_put = session_save_put,
-            .session_save_commit = session_save_commit,
+            .session_save_commit = session_save_commit, .save_notice = rr_psx_card_notice,
         };
     }
     return &machine;

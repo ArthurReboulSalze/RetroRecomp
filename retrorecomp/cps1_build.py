@@ -249,7 +249,7 @@ def build_native(board: Path, game: dict, observations: dict | None = None,
 
 # ------------------------------------------------------------------ game build
 
-HOST_FILES = ('cps1_host.c', 'cps1_host.h', 'cps1_main.c', 'cps1_persistence.c', 'cps1_persistence.h', 'save_read.h', 'save_set_aside.h', 'console16_state.c',
+HOST_FILES = ('cps1_host.c', 'cps1_host.h', 'cps1_main.c', 'cps1_persistence.c', 'cps1_persistence.h', 'save_read.h', 'save_set_aside.h', 'save_set_aside.c', 'console16_state.c',
               'console16_state.h', 'console16_video.h', 'platform_io.c', 'platform_io.h',
               'embedded_resources.h', 'retro_console16.h', 'retro_menu.c', 'retro_menu.h', 'font6x10.h',
               'font10x20.h', 'runtime_i18n.h', 'runtime_catalog.inc', 'retro_keyboard.h',
@@ -439,7 +439,7 @@ endif()
 target_compile_definitions(cps1_native PUBLIC CPS1_FEEDBACK=1)
 set(GEO "{geolith.as_posix()}")
 find_package(SDL2 CONFIG REQUIRED)
-add_executable(game cps1_main.c cps1_host.c cps1_persistence.c {' '.join(hostkit.sources('cps1'))} console16_state.c retro_menu.c
+add_executable(game cps1_main.c cps1_host.c cps1_persistence.c save_set_aside.c {' '.join(hostkit.sources('cps1'))} console16_state.c retro_menu.c
   "${{GEO}}/deps/miniz/miniz.c")
 target_include_directories(game PRIVATE "${{GEO}}/deps/miniz")
 if(WIN32)

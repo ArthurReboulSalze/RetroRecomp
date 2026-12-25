@@ -288,7 +288,7 @@ result. The disk ROM is Z80 code like the game's and is translated with it; the 
 
 **What a game writes:** the embedded disks never change. A written disk is copied beside the game's settings
 (`datas/games/msx2plus-<id>/disk-N.dsk`) a few seconds after the last write and at exit, and is read back the next time the game starts; a copy
-of the wrong size is ignored and left as it is. **Disk change:** Page Up / Page Down, with the same notices as the Atari ST; the long routes of
+of the wrong size is not read, and is set aside whole since 1.15.7 (`disk-N.dsk.unusable-1`, `-2`...; before, the next write went over it), which the player is told. **Disk change:** Page Up / Page Down, with the same notices as the Atari ST; the long routes of
 a multi-disk game insert the next disk at frame 6,000 and then every 3,000 frames (the play route never changes disk). Quick states include
 the controller and the disk in the drive.
 

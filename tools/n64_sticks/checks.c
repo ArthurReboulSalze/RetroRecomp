@@ -10,7 +10,7 @@
  *   - Y and B, the former C-Up and C-Down, press nothing now; the four Stick rows show "Left stick" on the gamepad page;
  *   - the machine declares the 16:9 screen format (widescreen) and one stick;
  *   - the « CPU speed » row of F2 cycles Normal, x2, x4, is kept in cpu.cfg, reads a damaged file as Normal, and a session sets the host's.
- *   - a save that another program holds (n64_player.c saves_hold) is told to the player, once for each save not kept.
+ *   - a save that another program holds (n64_player.c saves_hold) is told to the player, once for each save not kept; one set aside is given to the kit.
  * No ROM, no visible window, no sound device; a few seconds of run time. Original RetroRecomp code: MIT. */
 #define SDL_MAIN_HANDLED
 #include <SDL.h>
@@ -119,7 +119,10 @@ static void held_save_checks(void) {
     if (frame_number == 4) { CHECK(!told); saves_hold.refused = 1; }
     if (frame_number == 5) { CHECK(told); rrhk_ui()->status[0] = 0; }
     if (frame_number == 6) { CHECK(!told); saves_hold.refused = 2; }
-    if (frame_number == 7) CHECK(told);
+    if (frame_number != 7) return;
+    CHECK(told && !rrhk_adapter()->save_notice());
+    saves_hold.aside = true;                         /* one of another size, set aside: the kit's to say (RrhkMachine.save_notice; it waits here, where no state file is named) */
+    CHECK(rrhk_adapter()->save_notice() == RRHK_SAVE_ASIDE);
 }
 
 static bool player_frame(void) {

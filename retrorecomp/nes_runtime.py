@@ -15,18 +15,17 @@ from . import __version__, hostkit
 # The end of a multiplayer match (session ABI 8, session_save_commit), in cyc_host.c after cyc_save.inc.
 SESSION_COMMIT = """
 /* Multiplayer (session ABI 8, session_save_commit): when a match ends cleanly the host's own save files are written back once
- * from the machine's memory, atomically (save_write: a temporary file, then a rename), the previous file kept as <file>.bak. A
- * file already equal to the memory, or a blank memory with no file yet, is left alone, as at the end of a game played alone. A
+ * from the machine's memory, atomically (save_write: a temporary file, then a rename), the previous file then kept as <file>.bak
+ * (save_read.h: it takes that name once the new one is in place). A file already equal to the memory, or a blank memory with no file yet, is left alone, as at the end of a game played alone. A
  * file that another program holds, since the start or now, is not replaced: the answer is false, and the kit tells the host. */
 static const char *retro_commit_file, *retro_commit_datach;
-static bool retro_backup(const char *path) {
-    FILE *in = fopen(path, "rb");
-    if (!in) return errno == ENOENT;
-    char backup[4200]; snprintf(backup, sizeof backup, "%s.bak", path);
-    FILE *out = fopen(backup, "wb"); bool ok = out != NULL; char chunk[4096]; size_t n;
-    while (ok && (n = fread(chunk, 1, sizeof chunk, in)) > 0) ok = fwrite(chunk, 1, n, out) == n;
-    ok = ok && !ferror(in); fclose(in);
-    if (out && fclose(out) != 0) ok = false;
+static bool retro_write_kept(const char *path, unsigned region, unsigned *tries) {
+    wchar_t wide[32768];
+    RrSaveKeep keep;
+    if (!rr_from_utf8(path, wide, 32768) || !rr_save_keep(&keep, wide, tries)) return false;
+    bool ok;
+    do ok = save_write(path, region); while (!ok && rr_save_again(tries));
+    rr_save_kept(&keep, ok, tries);
     return ok;
 }
 bool rr_nes_session_save_commit(void) {
@@ -46,7 +45,7 @@ bool rr_nes_session_save_commit(void) {
         const bool blank_new = !exists && region == 0 && retro_auto_save && retro_initial_save &&
                                n == retro_initial_size && !memcmp(now, retro_initial_save, n);
         if (found == RR_SAVE_HELD) ok = false;
-        else if (!blank_new && !same) ok = (!exists || retro_backup(path)) && save_write(path, region) && ok;
+        else if (!blank_new && !same) ok = retro_write_kept(path, region, &tries) && ok;
         free(disk); free(now);
     }
     rr_nes_saves_allowed(false);
@@ -127,7 +126,7 @@ def prepare_host(project: Path, engine: Path, rom_sha256: str, title: str,
                         '        cyc_run_ram_opcodes = (uint8_t *)calloc(0x800 * 32, 1);\n        rr_nes_ram_trace_enable();')
     host = replace_once(host, '#include "../../common/nes_cart.h"', '#include "nes_cart.h"')
     host = replace_once(host, '#include <string.h>',
-        '#include <string.h>\n#include "save_read.h"\n#include "platform_io.h"\n#include "embedded_resources.h"\n#include "retro_nes.h"\n'
+        '#include <string.h>\n#include "platform_io.h"\n#include "save_read.h"\n#include "embedded_resources.h"\n#include "retro_nes.h"\n'
         'static char retro_save_dir[4096], retro_games_dir[4096], retro_save_file[4096];\n'
         'static int retro_auto_save;\nstatic uint8_t *retro_initial_save;\nstatic size_t retro_initial_size;')
     host = replace_once(host, 'static uint8_t *read_file(const char *path, size_t *size) {',

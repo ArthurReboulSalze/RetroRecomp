@@ -1147,8 +1147,8 @@ X68000 too, without asking again**.
     A machine that keeps one save file through `native/cart_save.c` (the cartridges, the PC Engine, the Mega-CD, the CD-i, the arcade boards) calls nothing:
     its adapter gives `save_notice` (what became of the file: set aside, saving off, in use elsewhere, left there), and the kit applies this rule with `whole`, since the
     states of those machines hold the whole save, and tells the player once, after the words of a resumed session. The Neo Geo and the CPS-1.5 and CPS-2 boards, whose saves have files of their own,
-    answer by the same hook. The rule is the same for a file that could not be used and stays where it is (`RRHK_SAVE_OFF`, and `RRHK_SAVE_LEFT` where the machine has its own words):
-    it may be half of a newer save that a program is still copying there. The Game Boy and the Game Boy Color answer so for a file that their runtime refused, and there `session_save`
+    answer by the same hook, and so do the PlayStation (its memory card), the Nintendo 64 and the computers for a file that was set aside. The rule is the same for a file that could not be used and stays where it is (`RRHK_SAVE_OFF`, and `RRHK_SAVE_LEFT` where the machine has its own words):
+    it may be half of a newer save that a program is still copying there. The Game Boy and the Game Boy Color answer so for a clock file that their runtime refused, and there `session_save`
     gives the files as that start read them: a session resumed goes on while they stay as they are, and gives way once one has changed. In a match
     nothing is said before SETUP has told the seat whether it is a guest (`rrhk_session_waiting`), and nothing to a guest. On the Master System and the Game Gear a reset opens the save again: a file still
     held costs the two seconds and the sentence once more, and one that is free by then is read and saved from there.

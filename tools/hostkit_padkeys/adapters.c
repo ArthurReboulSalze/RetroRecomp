@@ -20,7 +20,7 @@ UNUSED(rr_amiga_disk_count) UNUSED(rr_amiga_disk_changing) UNUSED(rr_amiga_disk_
 #ifdef PADKEYS_ATARIST
 UNUSED(rr_snap_size) UNUSED(rr_st_disk_count) UNUSED(rr_st_disk_index) UNUSED(rr_st_insert_disk) UNUSED(rr_st_frame) UNUSED(rr_st_error)
 UNUSED(rr_st_refresh_rate) UNUSED(rr_st_picture) UNUSED(rr_st_audio) UNUSED(rr_st_interpreted_count) UNUSED(rr_snap_digest) UNUSED(rr_st_writes_count)
-UNUSED(rr_st_mouse_pending) UNUSED(rr_st_writes_serialize) UNUSED(rr_st_writes_restore) UNUSED(rr_rtc_session_clock) UNUSED(rr_st_mouse_set_pending)
+UNUSED(rr_st_mouse_pending) UNUSED(rr_st_writes_serialize) UNUSED(rr_st_writes_restore) UNUSED(rr_st_writes_refused) UNUSED(rr_rtc_session_clock) UNUSED(rr_st_mouse_set_pending)
 UNUSED(rr_mouse_rest_reset) UNUSED(rr_snap_save) UNUSED(rr_snap_load) UNUSED(rr_st_moved)
 #endif
 #ifdef PADKEYS_C64
@@ -106,7 +106,7 @@ static const int old_controls = Z_PAUSE, up = Z_UP;
 #include "msx_machine.h"
 STUB_STATES(msx)
 STUB_SAVES(msx)
-static unsigned msx_sram_notice(void) { return 0; }
+static unsigned msx_save_notice(void) { return 0; }
 static uint8_t joy[2];
 void msx_joystick(MsxMachine *m, int port, uint8_t bits) { (void)m; joy[port] = bits; }
 unsigned msx_audio_take(MsxMachine *m, int16_t *o, unsigned c) { (void)m; (void)o; (void)c; return 0; }
@@ -122,6 +122,7 @@ static const RrhkBootKey boot_list[2] = {{4, 0}, {40, 1}};
 static const RrhkBootKeys rr_boot_keys = {10, 2, 1, 2, boot_list};
 STUB_STATES(cpc)
 STUB_SAVES(cpc)
+static unsigned cpc_save_notice(void) { return 0; }
 #include "hostkit/adapters/rrhk_cpc.inc"
 static CpcMachine machine_state;
 static void inputs(void) { c_inputs(&machine_state); memcpy(given, machine_state.ppi.keys, CPC_KEY_ROWS); given[16] = machine_state.ppi.joystick[0]; given[17] = machine_state.ppi.joystick[1]; }
@@ -230,6 +231,7 @@ int rr_c64_frame(RrC64Session *s) { (void)s; c64_sound = 880; return 0; }
 unsigned rr_c64_writes_count(const RrC64Session *s) { (void)s; return 0; }
 size_t rr_c64_writes_serialize(const RrC64Session *s, uint8_t **data) { (void)s; *data = NULL; return 0; }
 int rr_c64_writes_restore(RrC64Session *s, const uint8_t *data, size_t size) { (void)s; (void)data; (void)size; return 1; }
+int rr_c64_writes_refused(RrC64Session *s, const uint8_t *data, size_t size) { (void)s; (void)data; (void)size; return 1; }
 size_t rr_c64_audio(RrC64Session *s, int16_t *pcm, size_t frames) {
     (void)s;
     if (frames > c64_sound) frames = c64_sound;

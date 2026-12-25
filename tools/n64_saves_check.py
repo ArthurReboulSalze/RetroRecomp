@@ -16,7 +16,7 @@ in --output:
   3. a quick state saved at --state-at, before the route wrote, loaded by a fresh process with the kept file: the file after that
      run must still hold what the route wrote (a state does not roll a save back);
   4. damaged files (cut to half, empty, one byte too long, a folder in its place): the game must still run the whole route, and the file is
-     left as it was (the player loads only a file of the right size and never overwrites another);
+     set aside whole as <file>.unusable-1 while the route writes a new save (a folder is left where it is: it cannot be read);
   5. the kept file held by another program at the start and let go once the game has given it up (or after eight seconds): the route writes a
      save again, and the file is left as it was; a fresh process then plays on it as it did in step 2. The route writes the same save each
      time, so one byte of a kind that the game does not use is changed first: a file written over would lose it.
@@ -200,7 +200,7 @@ def main() -> int:
         result['state_before_write'] = {'exit': s['exit'], 'bytes_of_the_written_kinds_changed': lost, 'state_loaded': s.get('state_loaded')}
         ok &= s['exit'] in (0, 2) and not any(lost.values())
 
-    # 4. damaged files: the game runs, the file is left as it was
+    # 4. damaged files: the game runs, the file is set aside whole and the route's save is written; a folder stays
     damaged = {}
     for label in ('half', 'empty', 'longer', 'folder'):
         target = out / f'damaged-{label}.bin'
@@ -214,8 +214,9 @@ def main() -> int:
             target.mkdir()
         before = digest(target)
         d = run(args.exe, out / f'damaged-{label}', args.frames, script, target, args.rom)
-        same = digest(target) == before if label != 'folder' else target.is_dir()
-        damaged[label] = {'exit': d['exit'], 'frames': d.get('frames'), 'stopped': d.get('stopped'), 'left_as_it_was': same}
+        aside = Path(str(target) + '.unusable-1')
+        same = digest(aside) == before and target.read_bytes() == written if label != 'folder' else target.is_dir() and not aside.exists()
+        damaged[label] = {'exit': d['exit'], 'frames': d.get('frames'), 'stopped': d.get('stopped'), 'kept_whole': same}
         ok &= d['exit'] in (0, 2) and d.get('frames') == args.frames and not d.get('stopped') and same
     result['damaged'] = damaged
 

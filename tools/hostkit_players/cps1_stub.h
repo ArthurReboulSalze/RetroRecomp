@@ -33,7 +33,7 @@ size_t rr_cps1_session_save(void *out, size_t capacity) { (void)out; (void)capac
 bool rr_cps1_session_save_put(const void *in, size_t size) { (void)in; (void)size; return false; }
 bool rr_cps1_session_save_commit(void) { return false; }
 bool rr_cps1_save_held(void) { return false; }
-bool rr_cps1_save_unusable(void) { return false; }
+bool rr_cps1_save_aside(void) { return false; }
 size_t cps1_eeprom_size(void) { return 0; }
 void rr16_reset(void) { ++resets; }
 void rr16_pause(bool paused) { (void)paused; }

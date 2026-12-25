@@ -28,8 +28,9 @@ class PlayerProjectTests(unittest.TestCase):
                            version='1.7.0')
         return player
 
-    def test_the_header_names_the_largest_save_the_chip_can_hold(self):
-        for text, limit in ((b'no chip', 0), (b'SRAM_V113', 32768), (b'FLASH512_V131', 65536), (b'FLASH1M_V103', 131072), (b'EEPROM_V124', 8192)):
+    def test_the_header_names_the_size_of_the_chip_the_engine_gives_the_game(self):
+        for text, limit in ((b'no chip', 0), (b'SRAM_V113', 32768), (b'FLASH512_V131', 65536), (b'FLASH1M_V103', 131072), (b'EEPROM_V124', 8192),
+                            (b'EEPROM_V124.FLASH_V126', 8192), (b'SRAM_F_V102.', 32768), (b'?SRAM_V113', 0)):      # two chips named: the first; off a word: none
             with self.subTest(chip=text):
                 header = (self.prepare(rom=b'\x01' * 64 + text + b'\x01' * 64) / 'gba_game.h').read_text(encoding='utf-8')
                 self.assertIn(f'#define RR_GBA_SAVE_LIMIT {limit}', header)
@@ -46,9 +47,9 @@ class PlayerProjectTests(unittest.TestCase):
                            title='An Authored Game', name='An Authored Game', sha1='ab' * 20, sha256=sha256, version='1.7.0')
         self.assertIn(f'#define RR_GBA_LINK_SEATS {gba_link.seats(sha256)}', (player / 'gba_game.h').read_text(encoding='utf-8'))
 
-    def test_the_player_sets_aside_a_save_larger_than_its_chip(self):
+    def test_the_player_sets_aside_a_save_of_another_size(self):
         source = (ROOT / 'native' / 'gba_machine.cpp').read_text(encoding='utf-8')
-        # tests/test_gba_held_save.py runs it: larger than the chip, kept aside; held by another program, left alone.
+        # tests/test_gba_held_save.py runs it: not of the chip's size, kept aside; held by another program, left alone.
         self.assertIn('rr_save_take(&g_save_hold, g_save_path, RR_GBA_SAVE_LIMIT, keep_link_image)', source)
 
     def test_the_project_holds_the_kit_the_machine_and_the_resources(self):

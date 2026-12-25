@@ -10,11 +10,10 @@ things were missing.
 - **The file is tried again for two seconds**, at the start and when a match ends. A program that holds it for a moment no longer costs the run, or the match, its saves.
   At a match's end this counts for a program that only reads the file too, and for the copies of the MSX2+'s and the Amstrad CPC's disks. The previous save takes its
   `.bak` name once the new one is in place: a match that cannot be saved leaves both files as they were.
-- **A save caught half copied is not lost either.** Not valid, it is set aside; where that cannot be done, or where the machine leaves such a file in its place (the Mega Drive, the 32X, the
-  Neo Geo, the CPS-1.5 and CPS-2, the Game Boy), the run saves nothing, as before, and now writes no last session: the next start would have put it over the file, whole by then.
+- **A save caught half copied is not lost either.** Not valid, it is set aside; where that cannot be done, or where the machine leaves such a file in its place (the Mega Drive, the 32X, a Game Boy clock file of an unknown
+  version), the run saves nothing, as before, and now writes no last session: the next start would have put it over the file, whole by then.
   As long as such a file stays there, no new last session is kept. One that was waiting is played: on the Game Boy and the Game Boy Color it goes on from start to start, and is set aside as soon as the
   file has changed; on the others the start after sets it aside (`.last.old`).
-- **The CPS-1.5, the CPS-2, the Game Boy and the Game Boy Color say it**, where they said nothing: « Save unreadable: saving is off », the sentence of the other machines.
 - **The player is told**, in one sentence on every machine, at each start (on the Master System and the Game Gear at each reset too, which opens the save again): « Save file in use elsewhere: nothing is saved ». Before, the Mega Drive opened a
   box in English that stopped the start, the Super Nintendo, the Master System and the Game Gear said nothing, and the others said that the save was unreadable.
   The Neo Geo opened such a box too, and another one when the game was closed; the CPS boards said nothing. The other
