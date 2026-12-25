@@ -28,4 +28,7 @@ jobs:
       # The window (gui/, Rust): its logic, without opening one. The runner's images carry cargo.
       - run: cargo test --locked
         working-directory: gui
+      # The Amiga's chips of the core in development (native/amiga_chips, Rust): their own tests, no other tool needed.
+      - run: cargo test --release --locked
+        working-directory: native/amiga_chips
       - run: python tools/prepare_publication.py --tracked

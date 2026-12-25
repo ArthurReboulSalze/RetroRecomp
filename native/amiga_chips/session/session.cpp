@@ -1,0 +1,724 @@
+// A WHDLoad install on our machine (MIT, ours): RR's session interface (native/amiga_machine/amiga_session.h) without vAmiga. RR's player and
+// its resload layer are used as they are; this file takes the place of amiga_session.cpp, whose memory layout and start it follows, so
+// that both can be compared frame by frame. An Amiga 500 (PAL) without a Kickstart; what it does not have yet is refused with its reason.
+#include "game_cpu.h"
+extern "C" {
+#include "rr_resload.h"
+}
+#include "amiga_savefile.h"
+#include "amiga_session.h"
+#include "wide_digest.h"
+#ifdef RR_AMIGA_LINKED
+#include "amiga_payload.h"
+#endif
+
+#include <algorithm>
+#include <cstdio>
+#include <cstring>
+#include <filesystem>
+#include <map>
+#include <memory>
+#include <set>
+#include <string>
+#include <vector>
+
+namespace fs = std::filesystem;
+using namespace vamiga;
+namespace vamiga::moira { extern bool (*rr_moira_native)(Moira &, u32 pc, u16 opcode); extern u32 rr_moira_trap_base, rr_moira_trap_size; }
+
+static constexpr uint32_t SLOW_BASE = 0xC00000, SLOW_SIZE = 0x180000, FAST_BASE = 0x200000, FAST_MAX = 0x800000;
+static constexpr uint32_t ROM_SIZE = 0x80000;
+static uint32_t slow_slave_area(uint32_t exp_size) { return (SLOW_BASE + exp_size + 0xFFF) & ~0xFFFu; }
+static bool exp_in_fast(uint32_t exp_size) { return exp_size && slow_slave_area(exp_size) + 0x7FFF0 >= SLOW_BASE + SLOW_SIZE; }
+// The picture shown, in the machine's: 908 high resolution pixels a line.
+static constexpr int LINE = 908, LINES = 313, FIRST_LINE = 32, FIRST_PIXEL = 226;
+// Where the beam is when the slave takes over, and the machine's clocks until then.
+static constexpr uint32_t START_CLOCKS = LINE / 4 * LINES + 0x12;
+static constexpr uint32_t BOOT_LINE = 1, BOOT_TICK = 4, SAMPLES = 2048;
+static constexpr size_t FIELD = (size_t)RR_AMIGA_PICTURE_WIDTH * RR_AMIGA_PICTURE_LINES_PAL;
+static constexpr char STATE_MAGIC[16] = "RRCHIPS-STATE-4";
+
+// The last two fields of an interlaced screen: which frames they were, and which of the two fields (1: the long one; -1: none held).
+struct RrFields { uint64_t held_frame = 0, prior_frame = 0; int32_t held = -1, prior = -1; };
+
+struct RrAmigaSession {
+    std::vector<uint64_t> machine_bytes; // aligned for the machine
+    RrMachine *machine = nullptr;
+    RrMemory memory{};
+    std::vector<uint8_t> chip, slow, fast, rom;
+    std::vector<uint16_t> raster;
+    std::unique_ptr<RrGameCpu> cpu;
+    std::map<std::string, std::vector<uint8_t>> files; // lower-case name -> bytes
+    std::map<std::string, std::string> display;        // lower-case name -> the name as the install spells it
+    std::vector<std::pair<std::string, uint32_t>> listing;
+    fs::path save_dir;
+    bool saves = false, folder_gone = false; // the saves' drive did not answer at the start: every name is held
+    std::set<std::string> held_files;       // saves another program held at the start, never written over in this run
+    unsigned held_refused = 0;              // the times the player is to be told of them
+    RrResloadHost host{};
+    RrResload rl{};
+    uint32_t resload_table = 0;
+    uint64_t frame = 0;
+    long calls = 0;
+    std::string error, log;
+    int opened[4] = {}; // the box around the last frame's display windows, in the picture
+    int view[4] = {}; // the box around the display windows opened so far: left, top, right, bottom, in the picture; all 0: none
+    bool quit = false, no_keyboard = false;
+    unsigned joy = 0, joy2 = 0;
+    int mouse_left = 0, mouse_right = 0, port1_mode = 0, port1_joystick = 0;
+    uint8_t keys[128] = {};
+    std::vector<int16_t> samples, pcm; // the machine's room, and the last frame's sound
+    std::vector<uint32_t> picture;
+    int rows = RR_AMIGA_PICTURE_LINES_PAL;
+    std::vector<uint32_t> field, held, prior;
+    RrFields fields;
+    bool native = false, observing = false, effects = true;
+    std::set<std::pair<uint32_t, std::string>> observed;
+    uint64_t interpreted = 0;
+    void (*recorder)(uint32_t, const uint8_t *, unsigned) = nullptr;
+};
+static RrAmigaSession *S; // the hooks of Moira and of the resload layer reach the one session of the process
+static void set_ports();
+
+#ifdef RR_AMIGA_NATIVE
+typedef void (*RrAmigaCode)(void *);
+extern "C" RrAmigaCode rr_amiga_lookup(uint32_t pc, uint16_t opcode);
+extern "C" uint64_t rr_amiga_native_total, rr_amiga_translated_total, rr_amiga_swept_total, rr_amiga_learned_total, rr_amiga_walked_total, rr_amiga_kick_total;
+extern "C" const uint32_t *rr_amiga_run_flags;
+#define RR_COUNT(name) name
+#else
+#define RR_COUNT(name) 0
+#endif
+
+// ---- memory, without the machine's clock ----------------------------------------------------------------------------------
+static uint8_t *at(uint32_t a) {
+    a &= 0xFFFFFF;
+    if (a < FAST_BASE) return &S->chip[a % S->chip.size()];
+    if (a - FAST_BASE < S->fast.size()) return &S->fast[a - FAST_BASE];
+    if (a - SLOW_BASE < S->slow.size()) return &S->slow[a - SLOW_BASE];
+    if (a >= 0xF80000) return &S->rom[a - 0xF80000];
+    return nullptr;
+}
+static uint8_t peek(void *, uint32_t a) { const uint8_t *p = at(a); return p ? *p : 0; }
+static void poke(void *, uint32_t a, uint8_t v) {
+    uint8_t *p = (a & 0xFFFFFF) < 0xF80000 ? at(a) : nullptr;
+    if (p) *p = v;
+}
+static uint16_t peek16(uint32_t a) { return (uint16_t)(peek(nullptr, a) << 8 | peek(nullptr, a + 1)); }
+static uint32_t peek32(uint32_t a) { return (uint32_t)peek16(a) << 16 | peek16(a + 2); }
+static void poke32(uint32_t a, uint32_t v) { for (int k = 0; k < 4; k++) poke(nullptr, a + k, (uint8_t)(v >> (24 - 8 * k))); }
+static bool in_ram(uint32_t pc) { return pc < 0xA00000 || (pc >= 0xC00000 && pc < 0xDC0000); }
+
+// ---- the install's files ----------------------------------------------------------------------------------------------------
+static fs::path upath(const std::string &s) { return fs::path(std::u8string(s.begin(), s.end())); }
+static std::string utf8(const fs::path &p) { auto u = p.generic_u8string(); return std::string(u.begin(), u.end()); }
+static std::string lower(std::string s) { std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return (char)std::tolower(c); }); return s; }
+// The guest names its files in ISO-8859-1, the install's names are UTF-8.
+static std::string key_of(const char *guest) {
+    std::string out;
+    for (const unsigned char *c = (const unsigned char *)guest; *c; c++) {
+        if (*c < 0x80) out += (char)*c;
+        else out += (char)(0xC0 | *c >> 6), out += (char)(0x80 | (*c & 0x3F));
+    }
+    return lower(out);
+}
+static std::string to_latin1(const std::string &text) {
+    std::string out;
+    for (size_t i = 0; i < text.size(); i++) {
+        const unsigned char c = (unsigned char)text[i];
+        if (c < 0x80) { out += (char)c; continue; }
+        const unsigned char next = i + 1 < text.size() ? (unsigned char)text[i + 1] : 0;
+        const unsigned code = (c & 0xE0) == 0xC0 ? (unsigned)(c & 0x1F) << 6 | (next & 0x3F) : 0x100;
+        out += code < 0x100 ? (char)code : '?'; // beyond ISO-8859-1: no Amiga name can ask for it
+        while (i + 1 < text.size() && ((unsigned char)text[i + 1] & 0xC0) == 0x80) i++;
+    }
+    return out;
+}
+static int file_cb(void *, const char *name, const uint8_t **data, uint32_t *size) {
+    const auto it = S->files.find(key_of(name));
+    if (it == S->files.end()) return 0;
+    *data = it->second.data(), *size = (uint32_t)it->second.size();
+    return 1;
+}
+static int list_cb(void *, uint32_t index, const char **name, uint32_t *size) {
+    if (index == 0) {
+        S->listing.clear();
+        for (auto &f : S->files) {
+            const auto shown = S->display.find(f.first);
+            S->listing.push_back({to_latin1(shown != S->display.end() ? shown->second : f.first), (uint32_t)f.second.size()});
+        }
+    }
+    if (index >= S->listing.size()) return 0;
+    *name = S->listing[index].first.c_str(), *size = S->listing[index].second;
+    return 1;
+}
+// The game's view of a file changes only when the disk took the save, as in RR's session.
+static int save_cb(void *, const char *name, uint32_t offset, const uint8_t *data, uint32_t size, int whole) {
+    const std::string key = key_of(name);
+    if (!rr_amiga_savefile::inside_folder(key)) return RR_DOS_WRITE_PROTECTED;
+    std::vector<uint8_t> next;
+    if (whole) next.assign(data, data + size);
+    else {
+        const auto was = S->files.find(key);
+        if (was != S->files.end()) next = was->second;
+        if (next.size() < (size_t)offset + size) next.resize((size_t)offset + size, 0);
+        std::copy(data, data + size, next.begin() + offset);
+    }
+    if (S->folder_gone || S->held_files.count(key)) S->held_refused++;
+    else if (!rr_amiga_savefile::replace_file(S->save_dir / upath(key), next)) return RR_DOS_DISK_FULL;
+    S->files[key] = std::move(next);
+    return 0;
+}
+static int remove_cb(void *, const char *name) {
+    const std::string key = key_of(name);
+    S->files.erase(key);
+    std::error_code ec;
+    if (S->folder_gone || S->held_files.count(key)) S->held_refused++;
+    else if (rr_amiga_savefile::inside_folder(key)) fs::remove(S->save_dir / upath(key), ec);
+    return 0;
+}
+static FILE *open_file(const char *path, const char *mode) {
+#ifdef _WIN32
+    return _wfopen(upath(path).c_str(), std::wstring(mode, mode + strlen(mode)).c_str());
+#else
+    return fopen(path, mode);
+#endif
+}
+
+// ---- the CPU's instructions ----------------------------------------------------------------------------------------------------
+static bool instruction_hook(moira::Moira &m, u32 pc, u16 op) {
+#ifdef RR_AMIGA_NATIVE
+    if (S->native)
+        if (const RrAmigaCode run = rr_amiga_lookup(pc, op)) return run(&m), true;
+#else
+    (void)m, (void)op;
+#endif
+    S->interpreted++;
+    if (!in_ram(pc)) return false;
+    if (S->recorder && S->effects) {
+        uint8_t window[16];
+        for (uint32_t i = 0; i < 16; i++) window[i] = peek(nullptr, pc + i);
+        S->recorder(pc, window, 16);
+    }
+    if (S->observing) {
+        char hex[25];
+        for (uint32_t i = 0; i < 12; i++) snprintf(hex + 2 * i, 3, "%02x", peek(nullptr, pc + i));
+        S->observed.insert({pc, hex});
+    }
+    return false;
+}
+static void update_hook() { moira::rr_moira_native = S->native || S->observing ? instruction_hook : nullptr; }
+static void jump(uint32_t pc) { S->cpu->jump(pc, peek16(pc), peek16(pc + 2)); }
+
+// ---- the start ------------------------------------------------------------------------------------------------------------------
+static bool fail(char *error, size_t size, const std::string &why) {
+    if (error && size) snprintf(error, size, "%s", why.c_str());
+    return false;
+}
+
+// The machine as WHDLoad's slave finds it, by RR's boot program: interrupts and DMA off, CIA-B's directions, both event counters running from 0, the
+// Blitter's word masks open. Written straight into the chips, so nothing of a program runs here; then a frame passes, as in RR.
+static void start_machine() {
+    RrMachine *m = S->machine;
+    rr_machine_init(m, 0, 0, BOOT_TICK, RR_AMIGA_AUDIO_RATE);
+    rr_keyboard_init(rr_machine_keyboard(m), 1);
+    RrCia *a = rr_machine_cia(m, 0), *b = rr_machine_cia(m, 1);
+    rr_machine_run(m, &S->memory, LINE / 4 * BOOT_LINE);
+    rr_cia_write(a, 2, 3), rr_cia_write(a, 0, 2);
+    rr_cia_write(b, 0, 0xF8), rr_cia_write(b, 1, 0xFF), rr_cia_write(b, 2, 0xC0), rr_cia_write(b, 3, 0xFF);
+    for (int reg = 10; reg >= 8; reg--) rr_cia_write(a, (uint8_t)reg, 0), rr_cia_write(b, (uint8_t)reg, 0);
+    for (uint16_t reg : {0x044, 0x046}) rr_agnus_write(rr_machine_agnus(m), reg, 0xFFFF);
+    rr_machine_run(m, &S->memory, START_CLOCKS - LINE / 4 * BOOT_LINE);
+    rr_machine_take_samples(m), rr_machine_next_frame(m);
+    rr_machine_end_overlay(m); // as in RR (docs/AMIGA.md): a slave that makes the overlay's line an input keeps its memory
+}
+
+struct SlaveHeader {
+    uint16_t version = 0, flags = 0;
+    uint32_t base_mem = 0, exp_size = 0;
+};
+// The ws_ header in the first hunk; the converter has checked the slave.
+static bool read_header(const RrAmigaGame *game, SlaveHeader &h) {
+    const uint8_t *slave = game->slave;
+    const size_t n = game->slave_size;
+    auto be32 = [&](size_t o) -> uint32_t { return o + 4 <= n ? (uint32_t)slave[o] << 24 | (uint32_t)slave[o + 1] << 16 | (uint32_t)slave[o + 2] << 8 | slave[o + 3] : 0; };
+    size_t p = 4;
+    while (p < n && be32(p)) p += 4 + 4 * (size_t)be32(p);
+    p += 4;
+    const uint32_t first = be32(p + 4), last = be32(p + 8);
+    p += 12 + 4 * (size_t)(last - first + 1) + 8;
+    if (p + 36 > n) return false;
+    h.version = (uint16_t)(be32(p + 12) >> 16), h.flags = (uint16_t)be32(p + 12), h.base_mem = be32(p + 16);
+    const int32_t exp_mem = h.version >= 8 ? (int32_t)be32(p + 32) : 0;
+    h.exp_size = exp_mem < 0 ? (uint32_t)-exp_mem : (uint32_t)exp_mem;
+    return true;
+}
+
+static bool enter_slave(const RrAmigaGame *game, const SlaveHeader &h, char *error, size_t error_size) {
+    const uint32_t n = game->slave_size;
+    const bool fast = exp_in_fast(h.exp_size);
+    const uint32_t exp_base = !h.exp_size ? 0 : fast ? FAST_BASE : SLOW_BASE;
+    const uint32_t slave_area = fast ? SLOW_BASE : slow_slave_area(h.exp_size), stack_top = slave_area + 0x7FFF0;
+    S->no_keyboard = (h.flags & 0x40) != 0;
+    S->resload_table = slave_area + 0x40000;
+    if (stack_top >= SLOW_BASE + SLOW_SIZE || h.base_mem > S->chip.size() || n > 0x3F000 || (fast && S->fast.size() < h.exp_size))
+        return fail(error, error_size, "The install's memory does not fit the Amiga 500 layout (BaseMem, ExpMem or slave too large).");
+    const bool clear = (h.flags & 0x1000) != 0;
+    for (uint32_t a = 0; a < h.base_mem; a += 4) poke32(a, clear ? 0 : 0xCCCCCCCCu);
+    for (uint32_t a = 0; a < h.exp_size; a += 4) poke32(exp_base + a, clear ? 0 : 0xDDDDDDDDu);
+    poke32(0, 0), poke32(4, 0xF0000001u);
+    for (uint32_t i = 0; i < n; i++) poke(nullptr, slave_area + i, game->slave[i]);
+    for (uint32_t k = 0; k < RR_RESLOAD_ENTRIES; k++) poke32(S->resload_table + 4 * k, 0x4E754E71);
+
+    S->host = RrResloadHost{nullptr, peek, poke, file_cb, S->saves ? save_cb : nullptr, S->saves ? remove_cb : nullptr, nullptr};
+    S->host.list = list_cb;
+    rr_resload_init(&S->rl, &S->host, slave_area, h.version, h.flags);
+    for (int k = 0; k < 5; k++) S->rl.custom[k] = game->custom[k];
+    S->rl.exp_mem_size = h.exp_size;
+    S->rl.scratch = S->resload_table + 0x1000;
+    S->rl.time_days = 8035, S->rl.time_mins = 12 * 60, S->rl.time_ticks = 0;
+    uint32_t regs[16] = {0};
+    regs[8] = slave_area, regs[15] = stack_top; // resload_Relocate of the slave over itself
+    RrResload boot = S->rl;
+    boot.slave_version = 20;
+    if (rr_resload_call(&boot, 0x50, regs) != RR_RESLOAD_RETURN) return fail(error, error_size, std::string("Slave relocation: ") + boot.message);
+    const uint32_t loader = slave_area + peek16(slave_area + 24); // ws_GameLoader
+    if (exp_base) poke32(slave_area + 32, exp_base);
+    poke(nullptr, slave_area + 30, 0x78); // ws_keydebug as WHDLoad leaves it, a code no key sends (as in RR's session)
+    S->rl.exp_mem = exp_base;
+    if (rr_resload_load_slave_kickstart(&S->rl) != RR_RESLOAD_RETURN) return fail(error, error_size, std::string("Kickstart: ") + S->rl.message);
+
+    RrGameCpu &cpu = *S->cpu;
+    cpu.start(2 * (int64_t)START_CLOCKS);
+    cpu.setSR(0x2000);
+    for (int i = 0; i < 8; i++) cpu.setD(i, 0xD0D0D0D0u + 0x01010101u * (uint32_t)i);
+    cpu.setA(0, S->resload_table);
+    for (int i = 1; i < 7; i++) cpu.setA(i, 0xA0A0A0A0u + 0x01010101u * (uint32_t)i);
+    cpu.setA(7, h.base_mem);
+    cpu.setUSP(stack_top - 0x4000);
+    jump(loader);
+    moira::rr_moira_trap_base = S->resload_table;
+    moira::rr_moira_trap_size = 4 * RR_RESLOAD_ENTRIES;
+    moira::rr_moira_slave_base = slave_area, moira::rr_moira_slave_size = n; // the slave may have data at an odd address (as in RR's session)
+    char line[160];
+    snprintf(line, sizeof line, "slave v%u flags %04x base %06x exp %06x@%06x slave %06x loader %06x resload %06x\n", h.version, h.flags, h.base_mem, h.exp_size, exp_base, slave_area, loader, S->resload_table);
+    S->log += line;
+    return true;
+}
+
+extern "C" RrAmigaSession *rr_amiga_open(const RrAmigaGame *game, char *error, size_t error_size) {
+    if (S) return fail(error, error_size, "One Amiga session per process."), nullptr;
+    if (game->model != RR_AMIGA_MODEL_A500 || game->ntsc) return fail(error, error_size, "This machine is a PAL Amiga 500."), nullptr;
+    if (game->disk_count) return fail(error, error_size, "This machine has no floppy drive yet."), nullptr;
+    if (game->session) return fail(error, error_size, "This machine has no multiplayer yet."), nullptr;
+    SlaveHeader h;
+    if (!read_header(game, h)) return fail(error, error_size, "The slave's header is truncated."), nullptr;
+    S = new RrAmigaSession;
+    for (unsigned i = 0; i < game->file_count; i++) {
+        const RrAmigaFile &f = game->files[i];
+        S->files[lower(f.name)].assign(f.data, f.data + f.size);
+        S->display[lower(f.name)] = f.name;
+    }
+    if (game->save_dir && *game->save_dir) {
+        S->saves = true;
+        S->save_dir = upath(game->save_dir);
+        // A save that another program holds is not an empty one: the game reads the install's own file, and what it saves there stays in memory.
+        S->folder_gone = !rr_amiga_savefile::read_folder(S->save_dir, [&](const fs::path &file, std::vector<uint8_t> &&bytes, bool held) {
+            const std::string key = lower(utf8(fs::relative(file, S->save_dir)));
+            if (held) S->held_files.insert(key), S->held_refused = 1;
+            else S->files[key] = std::move(bytes);
+        });
+        if (S->folder_gone) S->held_refused = 1;
+    }
+    S->chip.assign(h.base_mem > 0x100000 ? 0x200000 : h.base_mem > 0x80000 ? 0x100000 : 0x80000, 0);
+    S->slow.assign(SLOW_SIZE, 0);
+    if (exp_in_fast(h.exp_size)) S->fast.assign(std::min((h.exp_size + 0xFFFF) & ~0xFFFFu, FAST_MAX), 0);
+    S->rom.assign(ROM_SIZE, 0);
+    S->raster.assign((size_t)LINE * LINES * 2, 0); // two frames in turn: a CPU kept off the bus may end this one far into the next
+    S->samples.assign(2 * SAMPLES, 0);
+    S->picture.assign((size_t)RR_AMIGA_PICTURE_WIDTH * RR_AMIGA_PICTURE_MAX_ROWS, 0xFF000000u);
+    for (auto *field : {&S->field, &S->held, &S->prior}) field->assign(FIELD, 0);
+    S->memory = {S->chip.data(), S->slow.data(), S->fast.data(), S->rom.data(), (uint32_t)S->chip.size(), (uint32_t)S->slow.size(), (uint32_t)S->fast.size(), ROM_SIZE,
+                 S->raster.data(), (int16_t(*)[2])S->samples.data(), SAMPLES, 2};
+    S->machine_bytes.assign(rr_machine_size() / 8 + 2, 0);
+    S->machine = (RrMachine *)(((uintptr_t)S->machine_bytes.data() + 15) & ~(uintptr_t)15);
+    S->cpu = std::make_unique<RrGameCpu>();
+    S->cpu->machine = S->machine, S->cpu->memory = &S->memory;
+    start_machine();
+    set_ports();
+    if (!enter_slave(game, h, error, error_size)) return nullptr;
+#ifdef RR_AMIGA_NATIVE
+    rr_amiga_run_flags = &S->cpu->pending;
+#endif
+    return S;
+}
+
+// ---- inputs ----------------------------------------------------------------------------------------------------------------------
+static void set_ports() {
+    RrMachine *m = S->machine;
+    static const bool like_vamiga = getenv("RR_LIKE_VAMIGA") != nullptr; // for comparisons with today's games
+    rr_machine_like_vamiga(m, like_vamiga, like_vamiga && !S->port1_joystick);
+    rr_port_stick(rr_machine_port(m, 1), (uint8_t)(S->joy & 15));
+    if (S->port1_joystick) rr_port_stick(rr_machine_port(m, 0), (uint8_t)(S->joy2 & 15));
+    const bool fire1 = S->port1_joystick ? S->joy2 & RR_AMIGA_JOY_FIRE : S->mouse_left, second1 = S->port1_joystick ? S->joy2 & RR_AMIGA_JOY_FIRE2 : S->mouse_right;
+    const bool fire2 = S->joy & RR_AMIGA_JOY_FIRE, second2 = S->joy & RR_AMIGA_JOY_FIRE2;
+    rr_cia_outside(rr_machine_cia(m, 0), (uint8_t)(0xFF ^ fire1 << 6 ^ fire2 << 7), 0xFF);
+    rr_paula_buttons(rr_machine_paula(m), (uint16_t)(second1 << 10 | second2 << 14));
+}
+extern "C" void rr_amiga_joystick(RrAmigaSession *s, unsigned bits) {
+    // Opposite directions at once, which no stick gives, are none.
+    for (unsigned both : {3u, 12u}) if ((bits & both) == both) bits &= ~both;
+    if (bits != s->joy) s->joy = bits, set_ports();
+}
+extern "C" void rr_amiga_joystick2(RrAmigaSession *s, unsigned bits) {
+    for (unsigned both : {3u, 12u}) if ((bits & both) == both) bits &= ~both;
+    if (bits == s->joy2) return;
+    s->joy2 = bits;
+    if (s->port1_mode != RR_AMIGA_PORT1_MOUSE) s->port1_joystick = 1;
+    set_ports();
+}
+extern "C" void rr_amiga_mouse(RrAmigaSession *s, int dx, int dy, int left, int right) {
+    const bool buttons = !left != !s->mouse_left || !right != !s->mouse_right;
+    s->mouse_left = left != 0, s->mouse_right = right != 0;
+    if (s->port1_mode == RR_AMIGA_PORT1_JOYSTICK || !(dx || dy || buttons)) return;
+    s->port1_joystick = 0;
+    if (dx || dy) rr_port_mouse(rr_machine_port(s->machine, 0), (int8_t)std::clamp(dx, -127, 127), (int8_t)std::clamp(dy, -127, 127));
+    set_ports();
+}
+extern "C" void rr_amiga_port1_mode(RrAmigaSession *s, int mode) {
+    s->port1_mode = mode < RR_AMIGA_PORT1_FOLLOW || mode > RR_AMIGA_PORT1_JOYSTICK ? RR_AMIGA_PORT1_FOLLOW : mode;
+    if (s->port1_mode != RR_AMIGA_PORT1_FOLLOW) s->port1_joystick = s->port1_mode == RR_AMIGA_PORT1_JOYSTICK, set_ports();
+}
+extern "C" int rr_amiga_port1_device(RrAmigaSession *s) { return s->port1_joystick; }
+extern "C" void rr_amiga_cd32_pad(RrAmigaSession *, int) {}     // two-button joysticks only
+extern "C" void rr_amiga_cpu_factor(RrAmigaSession *, int) {}   // the 68000's own speed only
+extern "C" void rr_amiga_keys(RrAmigaSession *s, const uint8_t held[128]) {
+    for (unsigned k = 0; k < 128; k++) {
+        if (!held[k] == !s->keys[k]) continue;
+        // CIA-A's keyboard interrupt is on, as WHDLoad keeps it (RR's session has the reason).
+        if (!s->no_keyboard) rr_cia_write(rr_machine_cia(s->machine, 0), 0x0D, 0x88);
+        rr_keyboard_key(rr_machine_keyboard(s->machine), (uint8_t)k, held[k] != 0);
+        s->keys[k] = held[k] != 0;
+    }
+}
+
+// ---- a frame -----------------------------------------------------------------------------------------------------------------------
+static bool answer_resload() {
+    RrAmigaSession *s = S;
+    RrGameCpu &cpu = *s->cpu;
+    uint32_t regs[16];
+    const uint32_t offset = cpu.getPC0() - s->resload_table;
+    for (int i = 0; i < 8; i++) regs[i] = cpu.getD(i), regs[8 + i] = cpu.getA(i);
+    const int status = rr_resload_call(&s->rl, offset, regs);
+    s->calls++;
+    char line[160];
+    snprintf(line, sizeof line, "%llu %02X %s d0=%08X d1=%08X a0=%06X a1=%06X\n", (unsigned long long)s->frame, offset,
+             status == RR_RESLOAD_RETURN ? "ok" : status == RR_RESLOAD_ABORT ? "abort" : "refused", regs[0], regs[1], regs[8], regs[9]);
+    s->log += line;
+    if (status != RR_RESLOAD_RETURN) {
+        s->error = s->rl.message[0] ? s->rl.message : "resload call refused";
+        s->quit = status == RR_RESLOAD_ABORT && s->rl.abort_reason[0] == 0xFFFFFFFFu;
+        return false;
+    }
+    for (int i = 0; i < 8; i++) cpu.setD(i, regs[i]);
+    for (int i = 0; i < 7; i++) cpu.setA(i, regs[8 + i]);
+    cpu.setSR((uint16_t)((cpu.getSR() & ~0x000F) | (regs[0] & 0x80000000u ? 8 : 0) | (regs[0] ? 0 : 4)));
+    const uint32_t sp = cpu.getA(7), back = peek32(sp);
+    cpu.setA(7, sp + 4);
+    jump(back);
+    return true;
+}
+// The 4,096 colours as RR's games show them today: a step of a colour is 16 of 256. A half-brite pixel has half of that.
+static uint32_t argb(uint16_t colour) {
+    const uint32_t full = (uint32_t)(colour & 0xF00) << 12 | (uint32_t)(colour & 0x0F0) << 8 | (uint32_t)(colour & 0x00F) << 4;
+    return 0xFF000000u | (colour & 0x8000 ? full >> 1 : full);
+}
+static uint32_t mean_pixel(uint32_t a, uint32_t b) { return (a & b) + (((a ^ b) & 0xFEFEFEFEu) >> 1); }
+
+// Interlace, as RR shows it (amiga_session.cpp): the field of this frame and the one before make a picture of twice the lines, the long
+// field's line first. The other field's lines are kept where this field stands still (it equals the one two frames back) and are the mean
+// of their neighbours where it moves. A field alone is shown with its lines doubled. Only the display: the machine draws fields.
+static void weave(RrAmigaSession *s, int lof) {
+    const size_t w = RR_AMIGA_PICTURE_WIDTH;
+    const int lines = RR_AMIGA_PICTURE_LINES_PAL;
+    RrFields &seen = s->fields;
+    const bool pair = seen.held >= 0 && seen.held != lof && seen.held_frame + 1 == s->frame;
+    const bool known = pair && seen.prior == lof && seen.prior_frame + 2 == s->frame;
+    const uint32_t *now = s->field.data(), *other = pair ? s->held.data() : now, *before = s->prior.data();
+    for (int y = 0; y < lines; y++) {
+        uint32_t *own = s->picture.data() + (size_t)(2 * y + !lof) * w, *out = s->picture.data() + (size_t)(2 * y + lof) * w;
+        memcpy(own, now + y * w, w * 4), memcpy(out, other + y * w, w * 4);
+        if (!known) continue;
+        const size_t a = (lof ? y : std::max(y - 1, 0)) * w, b = (lof ? std::min(y + 1, lines - 1) : y) * w;
+        for (size_t x = 0; x < w; x++)
+            if (now[a + x] != before[a + x] || now[b + x] != before[b + x]) out[x] = mean_pixel(now[a + x], now[b + x]);
+    }
+    std::swap(s->prior, s->held), std::swap(s->held, s->field);
+    seen = {s->frame, seen.held_frame, lof, seen.held};
+}
+
+// The part of the picture the game uses, which the player shows: it grows with every window the game opens. A sliver is none, nor is one
+// that is open for a single frame.
+static void note_window(RrAmigaSession *s) {
+    uint16_t seen[4];
+    rr_machine_take_window(s->machine, seen);
+    const int left = std::clamp(2 * seen[0] - FIRST_PIXEL, 0, RR_AMIGA_PICTURE_WIDTH), right = std::clamp(2 * seen[2] - FIRST_PIXEL, 0, RR_AMIGA_PICTURE_WIDTH);
+    const int top = std::clamp(seen[1] - FIRST_LINE, 0, RR_AMIGA_PICTURE_LINES_PAL), bottom = std::clamp(seen[3] - FIRST_LINE, 0, RR_AMIGA_PICTURE_LINES_PAL);
+    int (&was)[4] = s->opened, (&view)[4] = s->view;
+    const int box[4] = {std::max(left, was[0]), std::max(top, was[1]), std::min(right, was[2]), std::min(bottom, was[3])};
+    was[0] = left, was[1] = top, was[2] = right, was[3] = bottom;
+    if (box[2] - box[0] < 64 || box[3] - box[1] < 32) return;
+    if (!view[2]) view[0] = box[0], view[1] = box[1];
+    view[0] = std::min(view[0], box[0]), view[1] = std::min(view[1], box[1]);
+    view[2] = std::max(view[2], box[2]), view[3] = std::max(view[3], box[3]);
+}
+
+extern "C" int rr_amiga_frame(RrAmigaSession *s) {
+    if (!s->error.empty()) return -1;
+    RrGameCpu &cpu = *s->cpu;
+    try {
+        while (!(cpu.pending & RrGameCpu::FRAME_OVER)) {
+            cpu.run();
+            if (!(cpu.pending & RrGameCpu::TRAPPED)) continue;
+            cpu.pending &= ~RrGameCpu::TRAPPED;
+            if (!answer_resload()) return -1;
+        }
+    } catch (std::exception &e) {
+        s->error = std::string("The Amiga machine stopped: ") + e.what();
+        return -1;
+    }
+    cpu.pending &= ~RrGameCpu::FRAME_OVER;
+    rr_machine_next_frame(s->machine);
+    note_window(s);
+    s->frame++;
+    const uint32_t count = rr_machine_take_samples(s->machine);
+    s->pcm.assign(s->samples.begin(), s->samples.begin() + 2 * count);
+    const uint32_t flags = rr_agnus_flags(rr_machine_agnus(s->machine));
+    const bool lace = flags & 4;
+    const uint16_t *raster = s->raster.data() + (rr_machine_state(s->machine) >> 4 & 1) * (size_t)LINE * LINES;
+    for (int y = 0; y < RR_AMIGA_PICTURE_LINES_PAL; y++) {
+        const uint16_t *row = raster + (size_t)(FIRST_LINE + y) * LINE + FIRST_PIXEL;
+        uint32_t *out = (lace ? s->field : s->picture).data() + (size_t)y * RR_AMIGA_PICTURE_WIDTH;
+        for (int x = 0; x < RR_AMIGA_PICTURE_WIDTH; x++) out[x] = argb(row[x]);
+    }
+    s->rows = RR_AMIGA_PICTURE_LINES_PAL << lace;
+    if (lace) weave(s, flags >> 3 & 1);
+    else s->fields = {};
+    return 0;
+}
+extern "C" int rr_amiga_quit(const RrAmigaSession *s) { return s->quit; }
+extern "C" unsigned rr_amiga_saves_refused(const RrAmigaSession *s) { return s->held_refused; }
+// No floppy drive: what the player asks of one has nothing to answer.
+extern "C" void rr_amiga_finish(RrAmigaSession *) {}
+extern "C" int rr_amiga_insert_disk(RrAmigaSession *, unsigned) { return -1; }
+extern "C" unsigned rr_amiga_disk_index(const RrAmigaSession *) { return 0; }
+extern "C" int rr_amiga_disk_changing(const RrAmigaSession *) { return 0; }
+extern "C" unsigned rr_amiga_disk_count(const RrAmigaSession *) { return 0; }
+extern "C" void rr_amiga_set_alive(RrAmigaSession *, void (*)(void)) {}
+extern "C" int rr_amiga_loading(const RrAmigaSession *) { return 0; }
+extern "C" unsigned long long rr_amiga_loading_frames(const RrAmigaSession *) { return 0; }
+extern "C" unsigned rr_amiga_disk_auto_refused(const RrAmigaSession *, int) { return 0; }
+extern "C" unsigned rr_amiga_disk_auto_change(const RrAmigaSession *, unsigned, uint64_t *, unsigned *, int *) { return 0; }
+extern "C" int rr_amiga_drive_cylinder(const RrAmigaSession *) { return -1; }
+extern "C" int rr_amiga_disk(const RrAmigaSession *, unsigned *, uint64_t *) { return 0; }
+extern "C" const char *rr_amiga_error(const RrAmigaSession *s) { return s->error.c_str(); }
+extern "C" const uint32_t *rr_amiga_picture(const RrAmigaSession *s, int *width, int *height) {
+    *width = RR_AMIGA_PICTURE_WIDTH, *height = s->rows;
+    return s->picture.data();
+}
+// The player adds this box to the one the export measured, and never makes it smaller. A game that opens the usual window (32 to 672) wider
+// on one side in some of its screens, as Pinball Dreams does for its menu, would leave the others beside the middle: the narrower margin
+// then counts on both sides.
+extern "C" int rr_amiga_viewport(const RrAmigaSession *s, int *x, int *y, int *w, int *h) {
+    if (!s->view[2]) return 0;
+    int left = s->view[0], right = s->view[2];
+#ifdef RR_AMIGA_LINKED
+    if (RR_AMIGA_VIEW_W) left = std::min(left, RR_AMIGA_VIEW_X), right = std::max(right, RR_AMIGA_VIEW_X + RR_AMIGA_VIEW_W);
+#endif
+    if (left <= 32 && right >= RR_AMIGA_PICTURE_WIDTH - 32) left = std::min(left, RR_AMIGA_PICTURE_WIDTH - right), right = RR_AMIGA_PICTURE_WIDTH - left;
+    *x = left, *y = s->view[1], *w = right - left, *h = s->view[3] - s->view[1];
+    return 1;
+}
+extern "C" size_t rr_amiga_audio(RrAmigaSession *s, int16_t *pcm, size_t capacity) {
+    const size_t n = std::min(capacity, s->pcm.size() / 2);
+    memcpy(pcm, s->pcm.data(), n * 4);
+    s->pcm.erase(s->pcm.begin(), s->pcm.begin() + (ptrdiff_t)(2 * n));
+    return n;
+}
+
+// ---- what a frame leaves -----------------------------------------------------------------------------------------------------------
+extern "C" uint64_t rr_amiga_frame_count(const RrAmigaSession *s) { return s->frame; }
+extern "C" void rr_amiga_frame_seen(const RrAmigaSession *s, RrAmigaFrameInfo *info) {
+    const RrGameCpu &cpu = *s->cpu;
+    *info = {};
+    info->frame = s->frame, info->pc = cpu.getPC(), info->sr = cpu.getSR();
+    for (int i = 0; i < 8; i++) info->d[i] = cpu.getD(i), info->a[i] = cpu.getA(i);
+    info->samples = (uint32_t)(s->pcm.size() / 2);
+    info->audible = std::any_of(s->pcm.begin(), s->pcm.end(), [](int16_t v) { return v != 0; });
+    const uint32_t *end = s->picture.data() + (size_t)RR_AMIGA_PICTURE_WIDTH * s->rows;
+    info->nonblack = std::any_of((const uint32_t *)s->picture.data(), end, [](uint32_t v) { return (v & 0xFFFFFF) != 0; });
+}
+extern "C" void rr_amiga_frame_info(const RrAmigaSession *s, RrAmigaFrameInfo *info) {
+    const uint64_t basis = 1469598103934665603ull;
+    rr_amiga_frame_seen(s, info);
+    info->video = rr_wide_digest(basis, s->picture.data(), (size_t)RR_AMIGA_PICTURE_WIDTH * s->rows * 4);
+    info->pcm = rr_wide_digest(basis, s->pcm.data(), s->pcm.size() * 2);
+    info->ram = rr_wide_digest(rr_wide_digest(basis, s->chip.data(), s->chip.size()), s->slow.data(), s->slow.size());
+    if (!s->fast.empty()) info->ram = rr_wide_digest(info->ram, s->fast.data(), s->fast.size());
+}
+extern "C" int rr_amiga_set_native(RrAmigaSession *s, int enabled) {
+#ifdef RR_AMIGA_NATIVE
+    s->native = enabled != 0;
+    return update_hook(), 1;
+#else
+    return (void)s, !enabled;
+#endif
+}
+extern "C" void rr_amiga_set_observe(RrAmigaSession *s, int enabled) { s->observing = enabled != 0, update_hook(); }
+extern "C" void rr_amiga_set_recorder(RrAmigaSession *s, void (*note)(uint32_t, const uint8_t *, unsigned)) { s->recorder = note; }
+extern "C" void rr_amiga_side_effects(RrAmigaSession *s, int allowed) { s->effects = allowed != 0; }
+extern "C" uint64_t rr_amiga_native_count(const RrAmigaSession *) { return RR_COUNT(rr_amiga_native_total); }
+extern "C" uint64_t rr_amiga_translated_count(const RrAmigaSession *) { return RR_COUNT(rr_amiga_translated_total); }
+extern "C" uint64_t rr_amiga_swept_count(const RrAmigaSession *) { return RR_COUNT(rr_amiga_swept_total); }
+extern "C" uint64_t rr_amiga_learned_count(const RrAmigaSession *) { return RR_COUNT(rr_amiga_learned_total); }
+extern "C" uint64_t rr_amiga_walked_count(const RrAmigaSession *) { return RR_COUNT(rr_amiga_walked_total); }
+extern "C" uint64_t rr_amiga_interpreted_count(const RrAmigaSession *s) { return s->interpreted; }
+extern "C" int rr_amiga_kickstart(const RrAmigaSession *, uint32_t *, uint16_t *) { return 0; }
+extern "C" uint64_t rr_amiga_kickstart_native_count(const RrAmigaSession *) { return 0; }
+extern "C" uint64_t rr_amiga_kickstart_interpreted_count(const RrAmigaSession *) { return 0; }
+// Nothing of the chips is emulated by events or microprograms here, so RR's counters of those stay empty.
+extern "C" void rr_amiga_write_blitter(const RrAmigaSession *, FILE *o) { fputs("{\"left_midway\":0,\"shapes\":[]}", o); }
+extern "C" void rr_amiga_write_display(const RrAmigaSession *, FILE *o) {
+    fputs("{\"bitplane_lines\":[0,0,0],\"bitplane_words\":[0,0],\"line_pass\":[0,0],\"disk_idle\":[0,0,0,0],\"sprite_slots_left_out\":0}", o);
+}
+extern "C" long rr_amiga_resload_calls(const RrAmigaSession *s) { return s->calls; }
+extern "C" int rr_amiga_write_resload_log(const RrAmigaSession *s, const char *path) {
+    FILE *o = open_file(path, "wb");
+    if (!o) return 0;
+    fwrite(s->log.data(), 1, s->log.size(), o);
+    return fclose(o) == 0;
+}
+extern "C" int rr_amiga_write_memory(const RrAmigaSession *s, const char *path) {
+    FILE *o = open_file(path, "wb");
+    if (!o) return 0;
+    bool ok = true;
+    const struct { uint32_t start; const std::vector<uint8_t> &bytes; } regions[] = {{0, s->chip}, {FAST_BASE, s->fast}, {SLOW_BASE, s->slow}};
+    for (auto &r : regions) {
+        if (r.bytes.empty()) continue;
+        for (uint32_t value : {r.start, (uint32_t)r.bytes.size()}) for (int k = 24; k >= 0; k -= 8) fputc((int)(value >> k & 0xff), o);
+        ok = fwrite(r.bytes.data(), 1, r.bytes.size(), o) == r.bytes.size() && ok;
+    }
+    return fclose(o) == 0 && ok;
+}
+extern "C" int rr_amiga_write_observations(const RrAmigaSession *s, const char *path) {
+    FILE *o = open_file(path, "wb");
+    if (!o) return 0;
+    for (auto &e : s->observed) fprintf(o, "%06x %s\n", e.first, e.second.c_str());
+    if (fclose(o) != 0) return 0;
+    FILE *k = open_file((std::string(path) + ".kick").c_str(), "wb"); // no Kickstart, so none of its instructions
+    return k && fclose(k) == 0;
+}
+
+// ---- snapshots ----------------------------------------------------------------------------------------------------------------------
+// The machine is one block of bytes, the memory another: a snapshot is their copy, with the CPU, the resload state and the inputs held.
+struct SnapHead {
+    uint64_t frame;
+    uint32_t joy, joy2, chip, slow, fast, machine;
+    int32_t mouse_left, mouse_right, port1_joystick;
+    uint8_t keys[128];
+    RrFields fields;
+    RrGameCpu::State cpu;
+};
+template <class S1, class F> static void snap_parts(S1 *s, F &&f) {
+    f(s->machine, rr_machine_size());
+    f(s->raster.data(), s->raster.size() * 2);
+    f(s->held.data(), s->held.size() * 4), f(s->prior.data(), s->prior.size() * 4);
+    f(s->chip.data(), s->chip.size()), f(s->slow.data(), s->slow.size()), f(s->fast.data(), s->fast.size());
+}
+extern "C" size_t rr_amiga_snap_bound(RrAmigaSession *s) {
+    size_t n = sizeof(SnapHead) + sizeof(RrResload);
+    snap_parts(s, [&](void *, size_t size) { n += size; });
+    return n;
+}
+extern "C" size_t rr_amiga_snap_save(RrAmigaSession *s, void *buffer, size_t capacity) {
+    const size_t n = rr_amiga_snap_bound(s);
+    if (capacity < n) return 0;
+    uint8_t *out = (uint8_t *)buffer;
+    SnapHead head;
+    memset((void *)&head, 0, sizeof head);
+    head.fields = s->fields;
+    head.frame = s->frame, head.joy = s->joy, head.joy2 = s->joy2, head.mouse_left = s->mouse_left, head.mouse_right = s->mouse_right, head.port1_joystick = s->port1_joystick;
+    head.chip = (uint32_t)s->chip.size(), head.slow = (uint32_t)s->slow.size(), head.fast = (uint32_t)s->fast.size(), head.machine = (uint32_t)rr_machine_size();
+    memcpy(head.keys, s->keys, sizeof head.keys);
+    s->cpu->save(head.cpu);
+    memcpy(out, &head, sizeof head), out += sizeof head;
+    memcpy(out, &s->rl, sizeof s->rl), out += sizeof s->rl;
+    snap_parts(s, [&](const void *p, size_t size) { if (size) memcpy(out, p, size); out += size; });
+    return n;
+}
+extern "C" int rr_amiga_snap_load(RrAmigaSession *s, const void *buffer, size_t size) {
+    if (!buffer || size != rr_amiga_snap_bound(s)) return 0;
+    const uint8_t *in = (const uint8_t *)buffer;
+    SnapHead head;
+    memcpy((void *)&head, in, sizeof head), in += sizeof head;
+    if (head.chip != s->chip.size() || head.slow != s->slow.size() || head.fast != s->fast.size() || head.machine != rr_machine_size()) return 0;
+    const RrResloadHost host = s->rl.host; // this process's
+    memcpy(&s->rl, in, sizeof s->rl), in += sizeof s->rl;
+    s->rl.host = host;
+    snap_parts(s, [&](void *p, size_t n) { if (n) memcpy(p, in, n); in += n; });
+    s->frame = head.frame, s->joy = head.joy, s->joy2 = head.joy2, s->mouse_left = head.mouse_left, s->mouse_right = head.mouse_right, s->port1_joystick = head.port1_joystick;
+    memcpy(s->keys, head.keys, sizeof s->keys);
+    s->fields = head.fields;
+    s->cpu->load(head.cpu);
+    s->pcm.clear();
+    s->error.clear(), s->quit = false;
+    return 1;
+}
+struct StateHead { char magic[16], abi[72], identity[72]; uint64_t size, checksum; };
+static StateHead state_head(const char *abi, const char *identity, const std::vector<uint8_t> &bytes) {
+    StateHead h{};
+    memcpy(h.magic, STATE_MAGIC, sizeof h.magic);
+    snprintf(h.abi, sizeof h.abi, "%s", abi ? abi : ""), snprintf(h.identity, sizeof h.identity, "%s", identity ? identity : "");
+    h.size = bytes.size();
+    h.checksum = rr_wide_digest(1469598103934665603ull, bytes.data(), bytes.size());
+    return h;
+}
+extern "C" int rr_amiga_state_save(RrAmigaSession *s, const char *path, const char *abi, const char *identity) {
+    std::vector<uint8_t> bytes(rr_amiga_snap_bound(s));
+    rr_amiga_snap_save(s, bytes.data(), bytes.size());
+    const RrResloadHost none{};
+    memcpy(bytes.data() + sizeof(SnapHead) + offsetof(RrResload, host), &none, sizeof none); // no address of this process in a file
+    const StateHead head = state_head(abi, identity, bytes);
+    const std::string temporary = std::string(path) + ".tmp";
+    FILE *f = open_file(temporary.c_str(), "wb");
+    if (!f) return 4;
+    bool ok = fwrite(&head, sizeof head, 1, f) == 1 && fwrite(bytes.data(), 1, bytes.size(), f) == bytes.size();
+    ok = fclose(f) == 0 && ok;
+    std::error_code ec;
+    if (ok) fs::rename(upath(temporary), upath(path), ec);
+    if (ok && !ec) return 0;
+    fs::remove(upath(temporary), ec);
+    return 4;
+}
+extern "C" int rr_amiga_state_load(RrAmigaSession *s, const char *path, const char *abi, const char *identity) {
+    FILE *f = open_file(path, "rb");
+    if (!f) return 1;
+    StateHead head{};
+    std::vector<uint8_t> bytes(rr_amiga_snap_bound(s));
+    const bool whole = fread(&head, sizeof head, 1, f) == 1;
+    const bool ours = whole && !memcmp(head.magic, STATE_MAGIC, sizeof head.magic) && !strncmp(head.abi, abi ? abi : "", sizeof head.abi) && !strncmp(head.identity, identity ? identity : "", sizeof head.identity);
+    const bool ok = ours && head.size == bytes.size() && fread(bytes.data(), 1, bytes.size(), f) == bytes.size() && fgetc(f) == EOF;
+    fclose(f);
+    if (whole && !ours) return 2;
+    if (!ok || state_head(abi, identity, bytes).checksum != head.checksum) return 3;
+    return rr_amiga_snap_load(s, bytes.data(), bytes.size()) ? 0 : 3;
+}
+extern "C" uint64_t rr_amiga_digest(RrAmigaSession *s) {
+    std::vector<uint8_t> bytes(rr_amiga_snap_bound(s));
+    rr_amiga_snap_save(s, bytes.data(), bytes.size());
+    memset(bytes.data() + sizeof(SnapHead) + offsetof(RrResload, host), 0, sizeof(RrResloadHost));
+    return rr_wide_digest(1469598103934665603ull, bytes.data(), bytes.size());
+}
+extern "C" size_t rr_amiga_session_save(RrAmigaSession *, void *, size_t) { return 0; }
+extern "C" int rr_amiga_session_save_put(RrAmigaSession *, const void *, size_t) { return 0; }
+extern "C" int rr_amiga_session_save_commit(RrAmigaSession *) { return 0; }

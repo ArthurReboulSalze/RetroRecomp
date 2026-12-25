@@ -1,0 +1,94 @@
+"""The Rust machine and each of its chips against vAmiga's, on random programs, scenes and blits (MIT). No ROM, no Kickstart, no game.
+
+    python -B check/run.py --rr <Retro-Recomp source folder> [--scenes N] [--first N] [--blits N] [--rust-target T]
+
+Uses Retro-Recomp's own pinned and adapted vAmiga and its compiler; everything is built in --work, nothing in the source folder. Needs
+Cargo. On Windows with Retro-Recomp's llvm-mingw, the Rust target is x86_64-pc-windows-gnullvm (`rustup target add` it first).
+"""
+import argparse
+import os
+import subprocess
+import sys
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument('--rr', type=Path, required=True)
+    parser.add_argument('--work', type=Path, default=HERE.parent / 'target' / 'check')
+    parser.add_argument('--blits', type=int, default=50000, help='random blits of each kind: copies, fills, lines')
+    parser.add_argument('--scenes', type=int, default=100, help='random scenes of each kind, a bit more than one frame each')
+    parser.add_argument('--first', type=int, default=0, help='number of the first scene: another number, other scenes')
+    parser.add_argument('--rust-target', default='x86_64-pc-windows-gnullvm' if os.name == 'nt' else '')
+    arguments = parser.parse_args()
+    work = arguments.work.resolve()
+    work.mkdir(parents=True, exist_ok=True)
+    sys.path.insert(0, str(arguments.rr.resolve()))
+    from retrorecomp import amiga_vamiga
+    from retrorecomp.core import run, toolchain
+    from retrorecomp.platforms import build_executable, build_jobs, cmake_target_args
+
+    cargo = ['cargo', 'build', '--release', '--target-dir', str(work / 'rust')]
+    if arguments.rust_target:
+        cargo += ['--target', arguments.rust_target]
+    subprocess.run(cargo, cwd=HERE.parent, check=True)
+    library = work / 'rust' / arguments.rust_target / 'release' / 'librr_amiga_chipset.a'
+    cmake, generator = toolchain()
+    amiga_vamiga.ROOT = work
+    core = amiga_vamiga.adapt(amiga_vamiga.source(), work / 'vamiga')
+    folder = work / 'build'
+    print('Building vAmiga and the checks (a few minutes the first time)...', flush=True)
+    run([cmake, '-S', HERE, '-B', folder, '-G', generator, *cmake_target_args(), '-DCMAKE_BUILD_TYPE=Release',
+         f'-DRR_VAMIGA_CORE={core.as_posix()}', f'-DRR_CHIPSET_LIBRARY={library.as_posix()}'], log=work / 'build.log', cwd=work)
+    run([cmake, '--build', folder, '--parallel', build_jobs(), '--target', 'machine', 'agnus', 'denise', 'paula', 'cia', 'cias', 'blitter', 'speed', 'vamiga_last_word'], log=work / 'build.log', timeout=7200, cwd=work)
+    both = [str(arguments.scenes), str(arguments.first)]
+    shown = ['one playfield', 'every mode', 'and sprites', 'and Copper colours', 'and Copper writes to every register', 'and CPU writes']
+    groups = {
+        'machine': [(name, [str(kind), *both]) for kind, name in enumerate(
+            ['work in memory', 'and registers read on a screen', 'and the CIAs', 'and interrupts', 'and blits', 'everything', 'and any register at any moment, STOP, MOVEM'])]
+        + [('with the CIAs\' clock late on the Rust side, to see that the check notices', ['5', '20', '0', 'fault']),
+           ('with a few dots of the screen changed on the Rust side, to see that the check notices', ['1', '20', '0', 'dots'])],
+        'agnus': [(name, [str(kind), *both]) for kind, name in enumerate(
+            ['bitplanes', 'and sprites', 'and a Copper list', 'and Copper writes to the display registers', 'and blits', 'and CPU writes'])]
+        + [('with a wrong DDFSTRT on the Rust side, to see that the check notices', ['0', '20', '0', 'fault'])],
+        'denise': [(name, [str(kind), *both]) for kind, name in enumerate(shown)]
+        + [(f'collisions: {shown[kind]}', [str(kind), *both, 'collisions']) for kind in (1, 2)]
+        + [('with a wrong scroll on the Rust side, to see that the check notices', ['1', '20', '0', 'fault'])],
+        'paula': [(name, [str(kind), *both]) for kind, name in enumerate(
+            ['samples by DMA', 'and new samples, periods and volumes', 'words written by the CPU', 'channels that shape the next one', 'any register at any clock',
+             'and a Copper list, blits and a screen'])]
+        + [('with wrong periods on the Rust side, to see that the check notices', ['0', '20', '0', 'fault'])],
+        'cia': [(name, [str(kind), *both]) for kind, name in enumerate(
+            ['steady timers', 'timers written while they run', 'and interrupts read and masked', 'the event counter and its alarm', 'bits on the serial line',
+             'everything', 'the serial line both ways'])]
+        + [('with a wrong timer value on the Rust side, to see that the check notices', ['0', '20', '0', 'fault'])],
+        'cias': [('both in the machine, with Agnus and Paula', ['0', *both]), ('the keyboard in use', ['1', *both]),
+                 ('the keyboard from power on, four times', ['2', '4', str(arguments.first)]), ('joysticks, fire buttons, JOYTEST', ['3', *both])]
+        + [('with early line pulses on the Rust side, to see that the check notices', ['0', '20', '0', 'fault'])],
+    }
+    titles = {'machine': 'The whole machine with a 68000', 'cia': 'A CIA alone', 'cias': 'The CIAs and what is plugged into them'}
+    failed = False
+    with ThreadPoolExecutor(max(1, (os.cpu_count() or 2) // 2)) as pool:
+        for name, checks in groups.items():
+            program = str(build_executable(folder, name))
+            print(f'{titles.get(name, name.capitalize())}, {arguments.scenes} random {"programs" if name == "machine" else "scenes"} of each kind:', flush=True)
+            runs = pool.map(lambda check: subprocess.run([program, *check[1]], capture_output=True, text=True), checks)
+            for (label, options), done in zip(checks, runs):
+                planted = options[-1] in ('fault', 'dots')
+                failed |= (done.returncode == 0) == planted
+                print(f'- {label}\n' + (done.stdout.splitlines()[-1] + '\n' if planted and done.stdout else done.stdout) + done.stderr, end='', flush=True)
+    print('The Blitter alone:', flush=True)
+    blitter = subprocess.run([str(build_executable(folder, 'blitter')), str(arguments.blits)])
+    print('vAmiga alone, the same fill at its three accuracy levels:', flush=True)
+    subprocess.run([str(build_executable(folder, 'vamiga_last_word'))])
+    subprocess.run([str(build_executable(folder, 'speed'))])
+    failed |= blitter.returncode != 0
+    print('Check FAILED: see the scenes above.' if failed else 'Check passed. This shows equality with vAmiga, not with the hardware.')
+    return int(failed)
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

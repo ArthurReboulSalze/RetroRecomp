@@ -4,6 +4,7 @@
 build/
 dist/
 gui/target/
+native/amiga_chips/target/
 output/
 Output/
 Games/
