@@ -33,6 +33,8 @@ def _run_registered(*args, **kwargs):
 
 UPX_VERSION = "5.3.1"
 UPX_LEVEL = "-9"
+# What UPX writes names the file in Windows' own code page, not in UTF-8: read so, its path is still found and taken out of a message.
+UPX_TEXT = {'encoding': 'mbcs' if os.name == 'nt' else 'utf-8', 'errors': 'replace'}
 # The compression method of each OS, one named constant each (1.6.7): 'lzma' (UPX --lzma) or 'nrv' (UPX's default, the
 # NRV2 family, no method flag). Windows: LZMA, about 14 % smaller than NRV on average (NES -26 %, SNES -19 %) and packed
 # about twice as fast, for a start that decompresses a little longer (tools/startup_cost.py measures it). A size choice,
@@ -506,7 +508,7 @@ def _windows_attempt(tool: Path, path: Path) -> str | None:
     for args in (("-9", *METHOD_FLAGS[WINDOWS_METHOD], "--compress-resources=0", "--compress-icons=0", str(path)),
                  ("-t", str(path))):
         try:
-            result = _run_registered((str(tool), *args), capture_output=True, text=True,
+            result = _run_registered((str(tool), *args), capture_output=True, **UPX_TEXT,
                                     timeout=upx_timeout(path), creationflags=flags)
         except subprocess.TimeoutExpired:
             return f"UPX {args[0]} timed out after {upx_timeout(path)} s"
@@ -564,7 +566,7 @@ def _packed_filter_info(tool: Path, path: Path) -> tuple[str | None, int | None]
     """(the filter id, the cto) UPX says the packed `path` carries, from `upx --fileinfo` ("filter 0x49/0x60"); (None, None) when it fails."""
     flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
     try:
-        result = _run_registered((str(tool), '--fileinfo', str(path)), capture_output=True, text=True,
+        result = _run_registered((str(tool), '--fileinfo', str(path)), capture_output=True, **UPX_TEXT,
                                 timeout=upx_timeout(path), creationflags=flags)
     except (subprocess.TimeoutExpired, OSError):
         return None, None
@@ -699,7 +701,7 @@ def _upx_attempt(tool: Path, path: Path) -> str | None:
     for args in (("-9", *METHOD_FLAGS[LINUX_METHOD], "-q", str(path)), ("-t", "-q", str(path))):
         limit = upx_timeout(path)
         try:
-            result = _run_registered((str(tool), *args), capture_output=True, text=True,
+            result = _run_registered((str(tool), *args), capture_output=True, **UPX_TEXT,
                                     timeout=limit)
         except subprocess.TimeoutExpired:
             return f"UPX {args[0]} timed out after {limit} s"

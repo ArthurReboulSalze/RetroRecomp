@@ -3,11 +3,13 @@
 With `text=True` alone Python reads the output in the code page of Windows. On a Chinese, Japanese or Korean one, a character that page
 does not hold stops the reader's thread and the output comes back as None: every Mega Drive conversion of 1.15.6 stopped there."""
 import ast
+import os
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
-from retrorecomp import core
+from retrorecomp import core, packing
 from retrorecomp.conversion_common import spawn
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -43,6 +45,15 @@ class ProgramOutput(unittest.TestCase):
         run = [sys.executable, '-c', r"import sys; sys.stdout.buffer.write(b'\xe9')"]
         self.assertEqual(core.run_process(run, timeout=60, capture_output=True).stdout, b'\xe9')
         self.assertEqual(core.run_process(run, timeout=60, capture_output=True, text=True, encoding='latin-1').stdout, '\u00e9')
+
+    @unittest.skipUnless(os.name == 'nt', 'UPX for Windows')
+    def test_upx_s_message_loses_a_path_with_an_accent(self):
+        with tempfile.TemporaryDirectory() as folder:
+            game = Path(folder) / '\u00c9t\u00e9.exe'
+            game.write_bytes(b'not a program')
+            said = packing._windows_attempt(ROOT / 'assets' / 'tools' / 'upx.exe', game)
+        self.assertNotIn(folder, said)
+        self.assertNotIn('\ufffd', said)
 
     def test_no_direct_call_leaves_the_encoding_to_the_pc(self):
         found = [f'{path.relative_to(ROOT).as_posix()}:{line}' for path in sorted((ROOT / 'retrorecomp').rglob('*.py'))
