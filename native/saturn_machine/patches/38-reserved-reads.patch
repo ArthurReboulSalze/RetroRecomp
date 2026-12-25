@@ -1,5 +1,5 @@
 diff --git a/engine/machine.c b/engine/machine.c
-index 5cacd76..634c405 100644
+index bad75d3..dd5d532 100644
 --- a/engine/machine.c
 +++ b/engine/machine.c
 @@ -145,6 +145,7 @@ struct SaturnMachine {
@@ -48,6 +48,22 @@ index 5cacd76..634c405 100644
  uint64_t saturn_machine_sound_dsp_word(const SaturnMachine *machine, unsigned step)
  {
      if (step >= SATURN_SCSP_DSP_PROGRAM_STEPS)
+@@ -3185,6 +3203,7 @@ bool saturn_machine_load_state(SaturnMachine *machine, const SaturnMachineState
+     void *const gpu_user = machine->vdp1.gpu_user;
+ #endif
+     const SaturnWideHudLayout *const wide_hud = machine->vdp2.wide_hud;
++    const SaturnReservedReads reserved_reads = machine->reserved_reads; /* of the whole run, whatever is loaded */
+ #ifdef SATURNLLR_FUNCTION_CPU
+     /* The compiled-code tables belong to the live machine; only the saved contents come back. */
+     const Sh2FunctionCode *const *const function_code = machine->functions.code;
+@@ -3235,6 +3254,7 @@ bool saturn_machine_load_state(SaturnMachine *machine, const SaturnMachineState
+     machine->vdp1.gpu_user = gpu_user;
+ #endif
+     machine->vdp2.wide_hud = wide_hud;
++    machine->reserved_reads = reserved_reads;
+ #ifdef SATURNLLR_FUNCTION_CPU
+     machine->functions.code = function_code;
+     machine->functions.count = function_count;
 diff --git a/include/saturnllr/machine.h b/include/saturnllr/machine.h
 index ce2b5e6..702a4d3 100644
 --- a/include/saturnllr/machine.h
@@ -87,10 +103,10 @@ index 60ac7a0..0dea0b6 100644
      const char *const miss_reasons[] = {"no-entry", "unbound-branch", "unbound-indirect",
          "module-mismatch", "unimplemented", "code-write", "sound-cpu"};
 diff --git a/tests/board.c b/tests/board.c
-index e59db5b..c257397 100644
+index cb8567b..fa17b28 100644
 --- a/tests/board.c
 +++ b/tests/board.c
-@@ -1040,6 +1040,52 @@ static int test_vdp1_clock_change(void)
+@@ -1144,6 +1144,65 @@ static int test_vdp1_clock_change(void)
      return 0;
  }
  
@@ -127,14 +143,27 @@ index e59db5b..c257397 100644
 +        CHECK(machine && saturn_machine_power_on(machine) == SH2_STEP_OK && !saturn_machine_reserved_reads(machine).count);
 +        const Sh2State *master = saturn_machine_cpu_state(machine, SATURN_MASTER);
 +        Sh2StepResult result = SH2_STEP_OK;
-+        for (unsigned steps = 0; result == SH2_STEP_OK && steps < 100; ++steps)
++        SaturnMachineState *before = saturn_machine_save_state(machine), *after = NULL;
++        for (unsigned steps = 0; result == SH2_STEP_OK && steps < 100; ++steps) {
++            if (master->r[5] == 1 && !after)
++                after = saturn_machine_save_state(machine);
 +            result = saturn_machine_step(machine);
++        }
 +        const SaturnBusFault *stop = saturn_machine_bus_fault(machine);
 +        CHECK(result == SH2_STEP_BUS_FAULT && master->r[5] == 1 && master->r[2] == 0 && master->r[4] == 0);
 +        CHECK(stop->write == !fetch && stop->instruction == (fetch != 0));
 +        CHECK(stop->address == (fetch ? UINT32_C(0x8606a3a2) : UINT32_C(0xbffffffc)));
 +        const SaturnReservedReads reads = saturn_machine_reserved_reads(machine);
 +        CHECK(reads.count == 2 && reads.first_address == UINT32_C(0x8606a3a2) && reads.first_field == 0);
++        /* The count is the run's, not the state's: one from before the reads does not take them back. */
++        CHECK(before && after && saturn_machine_load_state(machine, after) && saturn_machine_reserved_reads(machine).count == 2);
++        CHECK(saturn_machine_load_state(machine, before) && saturn_machine_reserved_reads(machine).count == 2);
++        for (unsigned steps = 0; master->r[5] != 1 && steps < 100; ++steps)
++            CHECK(saturn_machine_step(machine) == SH2_STEP_OK);
++        CHECK(saturn_machine_reserved_reads(machine).count == 4);
++        CHECK(saturn_machine_reserved_reads(machine).first_address == UINT32_C(0x8606a3a2));
++        saturn_machine_free_state(before);
++        saturn_machine_free_state(after);
 +        saturn_machine_destroy(machine);
 +    }
 +    return 0;
@@ -143,8 +172,8 @@ index e59db5b..c257397 100644
  /* The machine's side of it: the SMPC's clock change (0x0e to 352 dots, 0x0f to 320) leaves the erase registers alone. */
  static const uint16_t clock_change_program[] = {
      0xd11f, /* 0x200 mov.l @(pool+0,PC),r1: EWDR */
-@@ -1485,6 +1531,7 @@ int main(void)
-     CHECK(test_vdp1_change_of_field() == 0);
+@@ -1592,6 +1651,7 @@ int main(void)
+     CHECK(test_change_follows_raster() == 0);
      CHECK(test_vdp1_clock_change() == 0);
      CHECK(test_machine_clock_change() == 0);
 +    CHECK(test_reserved_area() == 0);
