@@ -341,11 +341,21 @@ struct Holder {
     explicit Holder(const fs::path &file) : handle(CreateFileW(file.c_str(), GENERIC_READ, 0, nullptr, OPEN_EXISTING, 0, nullptr)) {}
     ~Holder() { CloseHandle(handle); }
 };
+struct InPlace {                      // the file can be read, and no other can take its place
+    HANDLE handle;
+    explicit InPlace(const fs::path &file) : handle(CreateFileW(file.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr)) {}
+    ~InPlace() { CloseHandle(handle); }
+};
 #else
 struct Holder {
     fs::path file;
     explicit Holder(const fs::path &f) : file(f) { fs::permissions(file, fs::perms::none); }
     ~Holder() { fs::permissions(file, fs::perms::owner_all); }
+};
+struct InPlace {                      // the same: no file of its folder can be made, renamed or removed
+    fs::path folder;
+    explicit InPlace(const fs::path &file) : folder(file.parent_path()) { fs::permissions(folder, fs::perms::owner_read | fs::perms::owner_exec); }
+    ~InPlace() { fs::permissions(folder, fs::perms::owner_all); }
 };
 #endif
 static std::vector<uint8_t> bytes(const char *text) { std::vector<uint8_t> v; while (*text) v.push_back((uint8_t)*text++); return v; }
@@ -379,7 +389,7 @@ int main(int, char **argv) {
     { std::ofstream(root / "saves/old.tmp", std::ios::binary) << "junk"; }
     CHECK(replace_file(root / "saves/old", bytes("fresh")));
     CHECK(read(root / "saves/old") == "fresh" && !fs::exists(root / "saves/old.tmp"));
-    // A match's clean end (commit_folder): only what changed is written, each previous file kept in the backup folder first.
+    // A match's clean end (commit_folder): only what changed is written, each previous file kept in the backup folder.
     const fs::path saves = root / "match/saves", backup = root / "match/saves.bak";
     CHECK(replace_file(saves / "a", bytes("old a")) && replace_file(saves / "b", bytes("same")) &&
           replace_file(saves / "dir/c", bytes("to remove")) && replace_file(backup / "a", bytes("older a")));
@@ -394,11 +404,29 @@ int main(int, char **argv) {
     CHECK(!fs::exists(saves / "a.tmp") && !fs::exists(backup / "a.tmp"));
     CHECK(commit_folder(saves, backup, last));                                             // the same again: nothing moves
     CHECK(read(saves / "a") == "new a" && read(backup / "a") == "old a");
-    // A backup that cannot be written leaves its file as it was; a name outside the folder is refused.
+    // A save that can be read and not replaced, nor removed: it stays, and so does the backup of the match before, until the new one has its place.
+    for (const bool removed : {false, true}) {
+        std::map<std::string, std::optional<std::vector<uint8_t>>> next = {{"a", std::nullopt}};
+        if (!removed) next["a"] = bytes("newer a");
+        {
+            InPlace reader(saves / "a");
+#ifndef _WIN32
+            if (replace_file(saves / "probe", {})) break;                                  // (root writes everywhere on Linux)
+#endif
+            CHECK(!commit_folder(saves, backup, next));
+        }
+        CHECK(read(saves / "a") == "new a" && read(backup / "a") == "old a");
+        CHECK(!fs::exists(saves / "a.tmp") && !fs::exists(backup / "a.tmp"));
+    }
+    // A backup whose name cannot be taken stays, the copy beside it; one that cannot even be copied leaves the save as it was; a name outside is refused.
     fs::create_directories(backup / "g", ec);
-    CHECK(replace_file(saves / "g", bytes("keep")));
-    CHECK(!commit_folder(saves, backup, {{"g", bytes("lost")}}));
-    CHECK(read(saves / "g") == "keep");
+    CHECK(replace_file(saves / "g", bytes("before")));
+    CHECK(commit_folder(saves, backup, {{"g", bytes("after")}}));
+    CHECK(read(saves / "g") == "after" && fs::is_directory(backup / "g") && read(backup / "g.tmp") == "before");
+    fs::create_directories(backup / "h.tmp", ec);
+    CHECK(replace_file(saves / "h", bytes("keep")));
+    CHECK(!commit_folder(saves, backup, {{"h", bytes("lost")}}));
+    CHECK(read(saves / "h") == "keep");
     CHECK(!commit_folder(saves, backup, {{"../out", bytes("x")}}));
     CHECK(!fs::exists(root / "match/out"));
     // A save that another program holds (native/save_read.h): told apart from an empty one, and left alone by a match's end.
@@ -424,7 +452,14 @@ int main(int, char **argv) {
         CHECK(!commit_folder(root / "many", root / "many.bak", last));
         CHECK(std::chrono::steady_clock::now() - from < std::chrono::seconds(8));
     }
-    read_folder(root / "no such folder", [&](const fs::path &, std::vector<uint8_t> &&, bool) { CHECK(false); });
+    const auto nothing = [&](const fs::path &, std::vector<uint8_t> &&, bool) { CHECK(false); };
+    CHECK(read_folder(root / "no such folder/saves", nothing));                            // a first start: nothing saved yet, and everything may be written
+#ifdef _WIN32
+    char letter = 'Z';                                                                     // a drive that is not there is not an empty folder
+    while (letter > 'D' && GetLogicalDrives() >> (letter - 'A') & 1) letter--;
+    CHECK(!read_folder(std::string(1, letter) + ":\\game\\saves", nothing));
+    CHECK(!read_folder("\\\\127.0.0.1\\no such share\\saves", nothing));
+#endif
     std::printf(failures ? "FAILED (%d failures)\n" : "OK (%d failures)\n", failures);
     return failures ? 1 : 0;
 }
