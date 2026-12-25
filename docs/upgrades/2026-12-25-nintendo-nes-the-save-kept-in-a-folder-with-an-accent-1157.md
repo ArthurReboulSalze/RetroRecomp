@@ -8,8 +8,10 @@ were never concerned, nor was a game in a plain folder, nor Linux.
 - **The save** is now read, written beside its file, put in its place and, at a match's end, kept as `.bak` by its full path in any alphabet.
 - **The command line** of an exported game takes such paths too: `--save-file`, the Datach's `--datach-save-file`, the miss log with its RAM trace,
   the pictures, the sound and the traces.
-- **Nothing changes in a plain folder:** the same files, the same names, the same bytes. A save made before is found again. A game moved
-  out of such a folder has no save to bring along: none was written there.
+- **Nothing changes in a plain folder:** the same files, the same names, the same bytes. A save made before is found again.
+- **One case where an earlier game did keep its save:** beside a Game Boy or Game Boy Color game, whose own save had made a second folder with a misspelled
+  name (« Ã‰tÃ© »), the NES save went there. The game now looks there once and copies it, by the
+  [same rule as the Game Boy](UPGRADES.md#windows-games-in-a-folder-with-an-accent-or-another-alphabet-1157). Otherwise none was written.
 - **Still true:** a save that cannot be written when the game closes (a full disk, a folder that refuses files) leaves the previous one as it was, and is
   told in the log only.
 

@@ -809,6 +809,40 @@ int main(void) {
 '''
 
 
+# A save that a game made before 1.15.7 left in the misspelled folder of `path` (Windows, native/save_misspelled.h), and the same held. For the machines that look for one.
+MISSPELLED = r'''
+#ifdef _WIN32
+static wchar_t wrong[1200];
+static bool leave_misspelled(const char *path, const char *text) {        /* false: one spelling only on this PC */
+   wchar_t right[1200], part[1200];
+   if (!rr_from_utf8(path, right, 1200) || !rr_save_misspelled(right, rr_system_code_page(), wrong, 1200)) return false;
+   for (const wchar_t *p = wrong; (p = wcspbrk(p, L"\\/")) != NULL; p++) {
+      if (p == wrong) continue;
+      wcscpy(part, wrong); part[p - wrong] = 0;
+      if (!rr_exists(part)) rr_mkdir(part);
+   }
+   FILE *f = rr_fopen(wrong, L"wb");
+   CHECK(f != NULL);
+   if (f) { fputs(text, f); fclose(f); }
+   return true;
+}
+static void hold_misspelled(void) { holder = CreateFileW(wrong, GENERIC_READ, 0, NULL, OPEN_EXISTING, 0, NULL); CHECK(holder != INVALID_HANDLE_VALUE); }
+static bool there_by_utf8(const char *path) { wchar_t right[1200]; return rr_from_utf8(path, right, 1200) && rr_exists(right); }
+#endif
+'''
+
+
+def in_utf8(common: str) -> str:
+    """COMMON for a program whose manifest asks for the UTF-8 code page: its fopen, and the search of a misspelled save."""
+    include = '#include "save_misspelled.h"\n'
+    opened = '''#ifdef _WIN32
+static FILE *fopen_utf8(const char *path, const char *mode) { wchar_t p[1200], m[8]; return rr_from_utf8(path, p, 1200) && rr_from_utf8(mode, m, 8) ? _wfopen(p, m) : NULL; }
+#define fopen fopen_utf8
+#endif
+'''
+    return common.replace(include, opened + '#define GetACP() CP_UTF8\n' + include + '#undef GetACP\n') + MISSPELLED
+
+
 # How often the player is to be told: once at the start, once more for each save refused since.
 TOLD = '#define CHECK_TOLD(n) CHECK({} == (n))\n'
 

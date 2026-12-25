@@ -9,7 +9,7 @@ import tempfile
 import unittest
 
 from retrorecomp import gameboy_host, hostkit
-from tests.test_held_saves import COMMON
+from tests.test_held_saves import COMMON, in_utf8
 
 ROOT = Path(__file__).resolve().parents[1]
 NATIVE = ROOT / 'native'
@@ -262,6 +262,15 @@ int main(int argc, char **argv) {
    g_persistence_dir = std::string(1, letter) + ":/datas/game";
    start(true);
    CHECK(!load() && !load_clock() && game.persistence_load_failed && g_rr_save_held);
+   /* a save in the misspelled folder that another program holds: not a new save either */
+   g_persistence_dir = std::string(argv[1]) + "/\xc3\x89t\xc3\xa9";
+   const std::string accent = g_persistence_dir + "/game.sav";
+   if (leave_misspelled(accent.c_str(), text('a').c_str())) {
+      hold_misspelled(); start(false);
+      CHECK(!load() && game.persistence_load_failed && g_rr_save_held && !there_by_utf8(accent.c_str()));
+      let_go(NULL); start(false);
+      CHECK(load() && ram[0] == 'a' && !g_rr_save_held && there_by_utf8(accent.c_str()));
+   }
 #endif
    printf("%s\n", failures ? "FAILED" : "PASSED");
    return failures != 0;
@@ -279,7 +288,7 @@ class GameBoyHeldSaveTests(unittest.TestCase):
         from retrorecomp.platforms import build_executable, cmake_target_args
         notice = (NATIVE / 'hostkit/adapters/rrhk_save_held.inc').read_text(encoding='utf-8')
         source = '\n'.join((
-            COMMON, BEFORE, part('static const struct { bool windowed; } ca', '#include "hostkit/adapters/rrhk_save_held.inc"'), notice,
+            in_utf8(COMMON), BEFORE, part('static const struct { bool windowed; } ca', '#include "hostkit/adapters/rrhk_save_held.inc"'), notice,
             part('static unsigned g_rr_save_tries', '/* Interleaved stereo'),
             part("/* ---- the game's files ---- */", '/* One frame of the machine is the guest'), gameboy_host.held_saves(PINNED),
             part('static bool rr_gb_save_size_valid(', 'static bool rr_gb_session_save_put('),

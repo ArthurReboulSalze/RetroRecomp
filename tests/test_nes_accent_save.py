@@ -3,6 +3,7 @@
 The engine opened, wrote and renamed the file by calls that Windows reads in the PC's own code page: no save was ever written there. The engine's
 save file as a conversion patches it, and the end of a match, run on real files in such folders (no ROM, no window). Skipped without the pinned engine.
 """
+import os
 import re
 import tempfile
 import unittest
@@ -116,12 +117,55 @@ int main(int argc, char **argv) {
 '''
 
 
+# A save of 1.15.6 can be in the misspelled folder: its narrow calls wrote there when a Game Boy game beside it had made that folder. This program has no
+# manifest, as on a Windows that ignores the code page: the NES opens its save by its wide path there too, so it looks all the same.
+RECOVER = held.MISSPELLED + MAIN[:MAIN.index('int main(')] + r'''
+int main(int argc, char **argv) {
+   static uint8_t blank[8];
+   char cartridge[1100], gone[] = "?:\\datas\\games\\game.sav";
+   wchar_t right[1200], mark[1200];
+   if (argc < 2) return 2;
+   retro_auto_save = 1; retro_initial_save = blank; retro_initial_size = 8;
+   snprintf(cartridge, sizeof cartridge, "%s\\\xc3\x89t\xc3\xa9\\datas\\games\\game.sav", argv[1]);
+   CHECK(rr_from_utf8(cartridge, right, 1200));
+   if (!leave_misspelled(cartridge, "progress")) { printf("one spelling only on this PC\nPASSED\n"); return 0; }
+   swprintf(mark, 1200, L"%ls.copied", wrong);
+   /* held by another program: the game plays without it and writes nothing that would hide it */
+   hold_misspelled();
+   power_on(); save_start_tries = 2;
+   CHECK(save_load(cartridge, 0) && save_hold[0].held && rr_nes_saves_refused() == 1 && !rr_exists(right) && !rr_exists(mark));
+   save_write(cartridge, 0);
+   CHECK(!rr_exists(right));
+   let_go(NULL);
+   /* free: found, once */
+   power_on();
+   CHECK(save_load(cartridge, 0) && !rr_nes_saves_refused() && !memcmp(memory[0], "progress", 8) && file_is(cartridge, "progress") && rr_exists(mark));
+   rr_remove(right);
+   power_on();
+   CHECK(save_load(cartridge, 0) && !rr_nes_saves_refused() && !memory[0][0] && !rr_exists(right) && rr_exists(wrong));
+   /* a drive that is gone is not « no save » */
+   const DWORD drives = GetLogicalDrives();
+   for (int letter = 25; letter > 1; letter--) if (!(drives >> letter & 1)) { gone[0] = (char)('A' + letter); break; }
+   power_on();
+   CHECK(gone[0] == '?' || (save_load(gone, 0) && save_hold[0].held));
+   printf("%s\n", failures ? "FAILED" : "PASSED");
+   return failures != 0;
+}
+'''
+
+
 @unittest.skipUnless(ENGINE.is_file(), 'the pinned NES engine is not here')
 class NesAccentSaveTests(unittest.TestCase):
     def test_the_save_is_kept_in_every_folder(self):
         held.HeldSaveTests.setUpClass.__func__(type(self))      # the C toolchain, or a skip
         saves = nes_runtime.adapt_saves(ENGINE.read_text(encoding='utf-8'))
         held.HeldSaveTests.check(self, '#define _GNU_SOURCE\n' + held.COMMON + MACHINE + saves + nes_runtime.SESSION_COMMIT + MAIN)
+
+    @unittest.skipUnless(os.name == 'nt', 'a path has one spelling elsewhere')
+    def test_a_save_in_the_misspelled_folder_is_found(self):
+        held.HeldSaveTests.setUpClass.__func__(type(self))
+        saves = nes_runtime.adapt_saves(ENGINE.read_text(encoding='utf-8'))
+        held.HeldSaveTests.check(self, '#define _GNU_SOURCE\n' + held.COMMON + MACHINE + saves + nes_runtime.SESSION_COMMIT + RECOVER)
 
     def test_no_file_is_opened_by_a_narrow_path(self):
         """The host and the machine's sources as a conversion writes them: the miss log, the RAM trace, the pictures and the traces too."""

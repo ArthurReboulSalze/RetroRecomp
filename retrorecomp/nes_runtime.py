@@ -85,7 +85,7 @@ def adapt_saves(saves: str) -> str:
     """The engine's save file (cyc_save.inc) for a game: the notes at each patch say why. The engine writes a temporary file and
     puts it in place; that stays as it is."""
     # Windows: the wide calls instead of the narrow ones, which do not find a folder whose name has an accent (nes_open.h).
-    saves = replace_once(saves, '#include <errno.h>\n', '#include <errno.h>\n#include "nes_open.h"\n')
+    saves = replace_once(saves, '#include <errno.h>\n', '#include <errno.h>\n#include "nes_open.h"\n#include "save_misspelled.h"\n')
     saves = replace_once(saves, '#define save_open(path) _open(path,_O_WRONLY|_O_CREAT|_O_EXCL|_O_BINARY,_S_IREAD|_S_IWRITE)',
                          '#define save_open(path) rr_nes_create(path)')
     saves = replace_once(saves, """    char *x=_fullpath(NULL,a,0), *y=_fullpath(NULL,b,0);
@@ -118,7 +118,14 @@ def adapt_saves(saves: str) -> str:
         '/* A save that another program holds at the start is left alone for the whole run (save_read.h). [cartridge, Datach] */\n'
         'static RrSaveHold save_hold[2];\n'
         'static unsigned save_start_tries=RR_SAVE_TRIES;\n'
-        'static FILE *save_open_read(const void *path) { return rr_nes_fopen((const char *)path,"rb"); }\n'
+        # Windows: a save that a game made before 1.15.7 left in a misspelled folder is looked for once (save_misspelled.h; a Game Boy game beside it could
+        # have made that folder); one that cannot be copied now is a held one. A drive or a share that is gone is no « no save » (rr_save_opened).
+        'static FILE *save_open_read(const void *path) {\n'
+        '    wchar_t wide[32768];\n'
+        '    const bool known=rr_from_utf8((const char *)path,wide,32768)!=0;\n'
+        '    if (known && !rr_save_recover_wide(wide)) { errno=EACCES; return NULL; }\n'
+        '    return rr_save_opened(rr_nes_fopen((const char *)path,"rb"),known ? wide : NULL);\n'
+        '}\n'
         'unsigned rr_nes_saves_refused(void) { return save_hold[0].refused+save_hold[1].refused; }\n'
         'bool rr_nes_save_aside(void) { return save_hold[0].aside || save_hold[1].aside; }\n'
         'static bool save_put_aside(const char *path) { wchar_t wide[32768]; return rr_from_utf8(path,wide,32768) && rr_save_set_aside(wide); }\n'

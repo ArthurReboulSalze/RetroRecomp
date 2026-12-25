@@ -1283,7 +1283,7 @@ SHARED_INPUTS = {
         'native/save_set_aside.c',
     ),
     # A cartridge save that a game made before 1.15.7 left in a misspelled folder (Windows, a path with an accent), found again.
-    ('gb', 'gbc', 'gba'): (
+    ('gb', 'gbc', 'gba', 'nes'): (
         'native/save_misspelled.h',
     ),
     'shares:held_saves': (

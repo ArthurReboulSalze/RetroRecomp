@@ -8,7 +8,7 @@ folder « Été » or the personal folder of a user called « Éric ». The othe
   « Resume last session » work there too.
 - **X68000:** the game did not start from such a folder; it does.
 - **Adventure (ScummVM):** ScummVM opened without the game; the game starts.
-- **Your saves come back.** At its first start, a Game Boy, Game Boy Color or Game Boy Advance game looks once in the misspelled folder. A save
+- **Your saves come back.** At its first start, a Game Boy, Game Boy Color, Game Boy Advance or NES game looks once in the misspelled folder. A save
   there is copied to the game's folder when there is none, or when it is newer than the one there; the older one is then kept beside it, as
   `<save>.older-1`. An older save, or one of the same age, is left where it is.
 - **Nothing is lost:** the old file is never changed, moved or deleted. A small empty file beside it, `<save>.copied`, says that the question is

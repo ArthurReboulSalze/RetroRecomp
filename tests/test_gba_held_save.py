@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from tests.test_held_saves import COMMON
+from tests.test_held_saves import COMMON, in_utf8
 
 NATIVE = Path(__file__).resolve().parents[1] / 'native'
 SOURCE = (NATIVE / 'gba_machine.cpp').read_text(encoding='utf-8')
@@ -176,6 +176,20 @@ int main(int argc, char **argv) {
    CHECK(save_size_fits(8192) && save_size_fits(512) && !save_size_fits(511) && !save_size_fits(4096) && !save_size_fits(0));
    chip_size = 65536;
    CHECK(save_size_fits(65536) && !save_size_fits(512) && !save_size_fits(32768));
+#ifdef _WIN32
+   /* a save in the misspelled folder: held, it is no new save; free, it is found */
+   chip_size = 64;
+   const std::string accent = std::string(argv[1]) + "/\xc3\x89t\xc3\xa9/saves/game.sav";
+   if (leave_misspelled(accent.c_str(), full('m').c_str())) {
+      rr_from_utf8(accent.c_str(), g_save_path, 2048);
+      hold_misspelled(); start();
+      CHECK(g_save_hold.held && chip[0] == 0xFF && rrgba_save_refused() == 1 && !there_by_utf8(accent.c_str()));
+      game_writes('x'); flush_battery();
+      CHECK(!there_by_utf8(accent.c_str()));
+      let_go(NULL); start();
+      CHECK(!g_save_hold.held && chip[0] == 'm' && there_by_utf8(accent.c_str()));
+   }
+#endif
    printf("%s\n", failures ? "FAILED" : "PASSED");
    return failures != 0;
 }
@@ -190,7 +204,7 @@ class GbaHeldSaveTests(unittest.TestCase):
         except Exception as error:      # no compiler in this installation
             raise unittest.SkipTest(f'no C toolchain: {error}')
         from retrorecomp.platforms import build_executable, cmake_target_args
-        common = COMMON.replace('#include "save_read.h"', 'extern "C" {\n#include "save_set_aside.h"\n}\n#include "save_read.h"')
+        common = in_utf8(COMMON).replace('#include "save_read.h"', 'extern "C" {\n#include "save_set_aside.h"\n}\n#include "save_read.h"')
         source = common + ENGINE + functions('make_parent_folders', 'write_atomically', 'save_size_fits', 'keep_link_image', 'take_save', 'tell_unkept_save', 'flush_battery', 'find_section',
                                              'chip_image', 'discard_unwritten_save', 'match_save_image', 'rrgba_session_save', 'rrgba_session_save_commit', 'rrgba_save_refused', 'rrgba_save_aside') + MAIN
         with tempfile.TemporaryDirectory(prefix='rr-gba-held-') as folder:

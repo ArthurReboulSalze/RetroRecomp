@@ -13,7 +13,7 @@
  *
  * A path in ASCII, which never had two spellings, is left at once. On a Windows that ignores that line of the manifest (before version 1903 of Windows
  * 10) the game still reads and writes the misspelled file: nothing is copied, or the copy, older from that day on, would be the one a later Windows
- * finds. Elsewhere than on Windows, nothing at all.
+ * finds. A machine that opens its save by its wide path does so on every Windows: it asks rr_save_recover_wide. Elsewhere than on Windows, nothing at all.
  *
  * Header-only, C and C++, after platform_io.h; for the cartridge saves that can be there (its owners: retrorecomp/stamp_inputs.py). */
 #ifndef RR_SAVE_MISSPELLED_H
@@ -115,8 +115,10 @@ static inline bool rr_save_recover_page(const wchar_t *path, unsigned page)
     free(from);
     return ok;
 }
-static inline bool rr_save_recover(const wchar_t *path) { return GetACP() != CP_UTF8 || rr_save_recover_page(path, rr_system_code_page()); }
+static inline bool rr_save_recover_wide(const wchar_t *path) { return rr_save_recover_page(path, rr_system_code_page()); }
+static inline bool rr_save_recover(const wchar_t *path) { return GetACP() != CP_UTF8 || rr_save_recover_wide(path); }
 #else
+static inline bool rr_save_recover_wide(const wchar_t *path) { (void)path; return true; }
 static inline bool rr_save_recover(const wchar_t *path) { (void)path; return true; }
 #endif
 
