@@ -458,7 +458,7 @@ int main(int, char **argv) {
     char letter = 'Z';                                                                     // a drive that is not there is not an empty folder
     while (letter > 'D' && GetLogicalDrives() >> (letter - 'A') & 1) letter--;
     CHECK(!read_folder(std::string(1, letter) + ":\\game\\saves", nothing));
-    CHECK(!read_folder("\\\\127.0.0.1\\no such share\\saves", nothing));
+    CHECK(!read_folder("\\\\localhost\\no such share\\saves", nothing));
 #endif
     std::printf(failures ? "FAILED (%d failures)\n" : "OK (%d failures)\n", failures);
     return failures ? 1 : 0;

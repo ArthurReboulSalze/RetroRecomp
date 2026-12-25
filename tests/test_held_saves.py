@@ -935,7 +935,7 @@ int main(int argc, char **argv) {
    for (int n = 0; n < 6; n++) { swprintf(path, 1200, never[n], folder); CHECK(found(path, &tries) == RR_SAVE_NONE); }
    CHECK(rr_exists(folder) && tries == RR_SAVE_TRIES);
    /* a share and a drive that are not there: held, at once, and nothing is written when a match ends */
-   wchar_t gone[4][64] = {L"\\\\127.0.0.1\\no such share\\save.bin", L"\\\\127.0.0.1\\no such share\\datas\\saves\\save.bin", L"Z:\\save.bin", L"Z:\\datas\\saves\\save.bin"};
+   wchar_t gone[4][64] = {L"\\\\localhost\\no such share\\save.bin", L"\\\\localhost\\no such share\\datas\\saves\\save.bin", L"Z:\\save.bin", L"Z:\\datas\\saves\\save.bin"};
    while (gone[2][0] > L'D' && GetLogicalDrives() >> (gone[2][0] - L'A') & 1) gone[3][0] = --gone[2][0];
    for (int n = 0; n < 4; n++) {
       FILE *file = NULL;
