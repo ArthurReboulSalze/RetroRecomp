@@ -9,5 +9,10 @@
 - What it does not do: turns are still taken, so the two processors are not in step clock for clock. A signal the other leaves unread for more
   than 256 clocks is lost to the next one, as it is on the console, and two signals a few instructions apart, which the console may count as one,
   are both seen. The patch's own test covers signals written by the program; one sent by a DMA controller is not in it.
+- An answer ends the wait of the signal it answers, so two answers sent from inside that wait ("started", "done") both arrive. A second processor
+  that is stopped, or a change of clock, ends every wait; the patch's test does both, and an NMI, at 80 moments, quick states included.
+- Two small limits: while a processor waits like this, an event of the board (the end of a field, of a transfer) can reach the other one up to
+  256 clocks late, about 9 microseconds; and keeping a quick state first plays the game on to the end of the wait, a few hundred clocks, so a
+  field that ends just then is shown and heard while the state is being kept.
 - **What moves:** the Sega Saturn's stamp only, a machine offered to nobody yet. Its preparation runs stay valid. Quick states of earlier Saturn
   builds are refused, cleanly.
