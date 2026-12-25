@@ -103,10 +103,13 @@ unsigned zxs_contend_io(ZxsMachine *m, uint64_t t, uint16_t port);
 /* The floating bus: what an unattached port reads, the byte the ULA is fetching at the moment the I/O cycle the evaluator last
  * walked samples the bus (its start, its contention, then ZXS_FLOATING_SAMPLE T-states, the cycle's end): in each 8 T-states
  * of the first 128 of a paper line, the bitmap byte, the attribute, the next bitmap byte, the next attribute, then FFh four
- * times; FFh outside the paper. The first fetch is at T-state 14347 of the frame on the 48K and 14368 on the 128K (Ramsoft's
- * floating bus guide). The sample at the cycle's end follows Clock Signal and MAME 0.289: with it, Arkanoid's raster loop and
- * paddle match MAME frame for frame, where 3 T-states (the guide's reading) ran its game loop twice a frame. */
+ * times; FFh outside the paper (the order is Ramsoft's floating bus guide's). The first fetch, on this scale where the sample is
+ * the cycle's end, is at T-state 14339 of the frame on the 48K and 14365 on the 128K, 4 T-states after the first contended one:
+ * the values with which the programs checked on real machines pass (Butler's Timing Tests 48K, 36 and 37; fusetest's floating
+ * bus on both), and no other value tried does. The guide's 14347 and 14368 were read here until 1.15.6. */
 #define ZXS_FLOATING_SAMPLE 4
+#define ZXS_FLOATING_FIRST_48K 14339
+#define ZXS_FLOATING_FIRST_128K 14365
 uint8_t zxs_floating_bus(const ZxsMachine *m);
 int zxs_rom_bank(const ZxsMachine *m);
 /* Up to `max` mono 16-bit samples at ZXS_AUDIO_RATE. */

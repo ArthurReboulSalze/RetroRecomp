@@ -1817,7 +1817,7 @@ X68000 too, without asking again**.
   * **Where a game keeps its files.** `native/hostkit/hostkit_home.h` (a kit header, staged with the kit): `rr_home_directory`
     is the folder named by `RETRO_RECOMP_HOME` when it is an absolute path to an existing folder, else the executable's own; the
     variable is ignored in a hidden-window test run. The kit's settings path (`rrhk_settings_path`) and `game_options.h` take it,
-    and so do the players of the machines whose profile says `bundle_home` (SG-1000 and ColecoVision first), so a stored game keeps
+    and so do the players of the machines whose profile says `bundle_home` (SG-1000, ColecoVision, Commodore 64, ZX Spectrum), so a stored game keeps
     the settings, profiles, quick states and save slots of the same game converted alone.
   * **Proof:** `tools/hostkit_bundle_selftest.py` (the screen from F2 and at the start, covers and a label, the keys, the choice
     and the ended run, no frame run before a choice at the start, the five languages and their rows of keys, the one-time variables

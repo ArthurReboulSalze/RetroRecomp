@@ -525,12 +525,20 @@ The page of each machine, which the README links its line to (a machine of the m
     - Philip Kendall's fusetest: the contention tests pass, the floating bus test fails (48K and 128K).
     - The two 48K failures and fusetest's floating bus pass when the first floating bus fetch is 8 T-states earlier on the 48K
       (14339 for 14347) and 3 on the 128K (14365 for 14368), and at no other value tried ([known failure](KNOWN_FAILURES.md)).
-      Not changed here: it moves the machine's game stamp, and Arkanoid, which reads this bus, must be compared with MAME
-      again first.
+      Not changed here: it moves the machine's game stamp. Corrected on 25 December 2026 (release 1.15.7, below).
     - z80full, Butler's 48K test and fusetest were also converted as games: native equals the reference on every frame of
       their three routes, 0 interpreted instructions.
 
   Not claimed: hardware fidelity beyond the behaviours named, gameplay validation, physical latency.
+
+- ZX Spectrum, the floating bus (25 December 2026; branch `spec/zxs-floating-bus` on main e7ba808a2, Windows): **no letter moves; G11
+  stays `P`** (no Spectrum was used here; the 128K's reads of port 7FFDh and Rak's timing test remain). The first fetch is 14339 on the 48K
+  and 14365 on the 128K. On the reference machine: Butler's 48K tests, 69 results read and none fails (36 and 37 failed); Butler's 128K
+  tests, the same five failures as before, those of real early-timing 128K; fusetest's floating bus passes on both models, and fails at one
+  T-state more or less. Seven panel games replayed at both values (3,600 and 18,000 frames): six are identical on every frame, Arkanoid
+  differs in its capsules (ZX_SPECTRUM.md, section 5). Arkanoid (48K) and
+  Head over Heels (128K) were converted at the extended level: on their three routes the native run and the delivered file equal the
+  reference on every frame, 0 interpreted instructions. Not claimed: gameplay validation, physical latency, a measure on a real Spectrum.
 
 - Atari ST (6 to 9 November 2026; experimental profile of 1.7.1, raised on the branch of 1.7.2): G1 `P`: the profile is declared experimental and
   `tools/status_lint.py` agrees, and the machine is offered to players in 1.7.1. G2 `P`: the common report v2 of every conversion. G3 `P`:
