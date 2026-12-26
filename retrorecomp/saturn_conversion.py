@@ -43,6 +43,7 @@ ENOUGH = 0.99                    # ... as long as one of the two SH-2 runs less 
 GAIN = 0.001                     # ... and the last pass gave one of them at least this much more
 CHECK_FRAMES = saturn_title.PREPARE_FRAMES     # the preparation's own route: the demo, then play
 WINDOW_FRAMES = 900
+RESUME_FRAMES = 120           # of the second process, before it takes up the state the first one left
 WINDOW_TIMEOUT = 1800
 # The engine's processors as its runner names them, and the report's roles (report_schema: main, sub, audio; the DSPs are devices).
 MASTER, SLAVE, SOUND = 'master-sh2', 'slave-sh2', 'sound-m68000'
@@ -149,18 +150,20 @@ def program_files(item, project: Path, held: dict, roots=()) -> tuple[list, list
 
 def window_check(exe: Path, folder: Path, frames: int = WINDOW_FRAMES) -> dict:
     """The game in a hidden window (offscreen video, silent audio, a frame limit): the shell's own run, its picture, and a quick state saved
-    and loaded through the real state file (RR_SATURN_TEST_CHECK in native/saturn_machine/saturn_host.c)."""
+    and loaded through the real state file (RR_SATURN_TEST_CHECK in native/saturn_machine/saturn_host.c), then taken up by a second process."""
     shutil.rmtree(folder, ignore_errors=True)
     folder.mkdir(parents=True)
     copy = folder / exe.name             # the game writes its data beside itself: a copy in a scratch folder
     shutil.copy2(exe, copy)
     environment = {**os.environ, 'SDL_VIDEODRIVER': 'offscreen', 'SDL_AUDIODRIVER': 'dummy', 'RETRORECOMP_HOST_TEST_FRAMES': str(frames),
                    'RETRO_RECOMP_TESTING': '1', 'RR_SATURN_TEST_CHECK': str(folder / 'last.ppm')}
-    completed = subprocess.run([str(copy)], cwd=folder, env=environment, capture_output=True,
-                               timeout=WINDOW_TIMEOUT)
-    lines = completed.stderr.decode('utf-8', errors='replace').splitlines()
-    found = next((json.loads(line) for line in lines if line.startswith('{"saturn_check"')), None)
-    host = next((json.loads(line) for line in lines if line.startswith('{"host_frames"')), None)
+
+    def played(more: dict):
+        completed = subprocess.run([str(copy)], cwd=folder, env=environment | more, capture_output=True, timeout=WINDOW_TIMEOUT)
+        lines = completed.stderr.decode('utf-8', errors='replace').splitlines()
+        return completed, *(next((json.loads(line) for line in lines if line.startswith(start)), None) for start in ('{"saturn_check"', '{"host_frames"'))
+
+    completed, found, host = played({})
     if completed.returncode != 0 or found is None or host is None:
         raise ConversionError(f'The Sega Saturn game did not finish its run in a hidden window (exit {completed.returncode}).')
     width, height = (int(value) for value in found['picture'].split('x'))
@@ -168,7 +171,11 @@ def window_check(exe: Path, folder: Path, frames: int = WINDOW_FRAMES) -> dict:
         raise ConversionError('The Sega Saturn game showed no picture in its hidden-window run.')
     if not (found['saved'] and found['loaded'] and found['same_after_load']):
         raise ConversionError('The Sega Saturn game\'s quick state did not give the same picture back in its hidden-window run.')
-    return {'frames': host['host_frames'], 'picture': found['picture'], 'state_round_trip': True,
+    completed, resumed, _host = played({'RETRORECOMP_HOST_TEST_FRAMES': str(RESUME_FRAMES), 'RR_SATURN_TEST_RESUME': '1',
+                                          'RR_SATURN_TEST_CHECK': str(folder / 'resumed.ppm')})
+    if completed.returncode != 0 or resumed is None or not resumed['loaded'] or resumed['after'] != found['after']:
+        raise ConversionError('The Sega Saturn game\'s quick state did not give the same picture back in a second process.')
+    return {'frames': host['host_frames'], 'picture': found['picture'], 'state_round_trip': True, 'state_in_a_second_process': True,
             'measured_fps': host.get('measured_fps'), 'target_fps': host.get('target_fps')}
 
 
@@ -321,7 +328,7 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
         'counter_unit': 'retired instructions', 'runtime_learning': False, 'runtime_feedback': played,
         'physical_latency_measured': False, 'latency_ms': None, 'hardware_accuracy_validated': False, 'full_game_validated': False,
         'game_states': {'supported': True, 'save_key': 'F8', 'load_key': 'F9', 'compatibility': 'exact build of this game (engine, title, disc)',
-                        'validation': {'round_trip_same_picture': window['state_round_trip']}},
+                        'validation': {'round_trip_same_picture': window['state_round_trip'], 'second_process_same_picture': window['state_in_a_second_process']}},
         'battery_memory': {'supported': True, 'file': 'datas/saves/<game>-<disc>.sav', 'validation': None},
         **json.loads((project / 'host' / saturn_build.PRESENTED).read_text(encoding='utf-8')),
         'executable': executable_name(title), 'build_executable': str(exe), 'toolchain': toolchain_description(),

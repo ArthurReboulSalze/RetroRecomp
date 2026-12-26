@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -57,6 +58,32 @@ class HeldDiscTests(unittest.TestCase):
         for other in ({**run, 'misses': []}, {**run, 'shares': {'master-sh2': {'native': 4, 'interpreted': 1, 'active': True}}}):
             with self.assertRaises(ConversionError):
                 saturn_conversion.same_from_its_disc(run, other)
+
+
+class WindowCheckTests(unittest.TestCase):
+    """The delivered file's own run, then a second process that takes up the quick state the first one left."""
+
+    def check(self, second: dict, code: int = 0):
+        folder = Path(tempfile.mkdtemp(prefix='saturn-window-'))
+        self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
+        exe = folder / 'game.exe'
+        exe.write_bytes(b'authored')
+        first = {'saturn_check': 1, 'picture': '320x224', 'saved': 1, 'loaded': 1, 'same_after_load': 1, 'after': 'aa'}
+        said = lambda found: (json.dumps(found, separators=(',', ':')) + '\n{"host_frames":900}\n').encode()
+        runs = [subprocess.CompletedProcess([], 0, b'', said(first)), subprocess.CompletedProcess([], code, b'', said({**first, **second}))]
+        with mock.patch.object(saturn_conversion.subprocess, 'run', side_effect=runs) as run:
+            found = saturn_conversion.window_check(exe, folder / 'window')
+        self.assertNotIn('RR_SATURN_TEST_RESUME', run.call_args_list[0].kwargs['env'])
+        self.assertEqual(run.call_args_list[1].kwargs['env']['RR_SATURN_TEST_RESUME'], '1')
+        return found
+
+    def test_a_state_taken_up_by_a_second_process_gives_the_same_picture(self):
+        self.assertTrue(self.check({})['state_in_a_second_process'])
+
+    def test_another_picture_a_refused_state_or_a_stop_there_refuses_the_game(self):
+        for second, code in (({'after': 'bb'}, 0), ({'loaded': 0}, 0), ({}, 1)):
+            with self.subTest(second, code=code), self.assertRaisesRegex(ConversionError, 'second process'):
+                self.check(second, code)
 
 
 class PassesTests(unittest.TestCase):
