@@ -450,8 +450,9 @@ several,
 with the version 3.0 BIOS of each region, or OpenBIOS. The boot program is translated from its entry and its JAL targets, nothing written for
 one title; the code a game loads later from the disc is seen on our routes, translated too and linked, and what is left runs on the engine's
 interpreter, counted. The routes skip the BIOS's introduction; one more run plays it, checks that the game is reached and counts it apart (the
-BIOS's shell has no translated code, so it is interpreted). One correction of ours is carried ([UPSTREAMS.md](UPSTREAMS.md)). The first runs
-and what they measured are in the specialist's notes until a game can be published.
+BIOS's shell has no translated code, so it is interpreted). Two corrections of ours are carried ([UPSTREAMS.md](UPSTREAMS.md)). A player's game always starts through
+that introduction and keeps the BIOS's own code for its services, so it interprets more than the routes, which start at the game on the engine's
+services. The first runs and what they measured are in the specialist's notes until a game can be published.
 
 Its game opens in Retro-Recomp's own window (`native/psxr_machine/psxr_main.c` over the host kit; the engine's front end never opens): picture at
 1x, two pads with their sticks and rumble, sound, the kit's menus, and the memory card of port 1 as a raw `.mcr` file. That file is in

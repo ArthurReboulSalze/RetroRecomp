@@ -521,6 +521,8 @@ class OurWindow(unittest.TestCase):
                          {'SDL_AUDIODRIVER': 'dummy', 'SDL_VIDEODRIVER': None, 'RETRORECOMP_HOST_TEST_FRAMES': '99', 'RETRORECOMP_HOST_TEST_UNPACED': '1',
                           'RETRORECOMP_NO_RESUME': '1'})        # the kit stops at the blank after its last frame
         self.assertEqual(env.get(psxr_conversion.CONVERTER), str(os.getpid()))
+        self.assertEqual(env.get('RR_PSXR_AT_THE_GAME'), '1')   # as the checked run it is compared with: a player's game starts with the BIOS's introduction
+        self.assertIn('getenv("RR_PSXR_AT_THE_GAME") ? NULL : strstr(described, at_the_game)', (psxr_engine.ROOT / 'native/psxr_machine/psxr_main.c').read_text(encoding='utf-8'))
         executable, folder, flags = self.ran
         self.assertEqual(executable.parent, folder)             # a copy, with its data beside it: never the one that was built
         self.assertEqual(flags, psxr_conversion.HIDDEN)

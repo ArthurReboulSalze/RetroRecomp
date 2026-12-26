@@ -500,7 +500,8 @@ def hidden_game(executable: Path, folder: Path, option: str, answer: str, frames
 
 
 def run_window(executable: Path, folder: Path, frames: int, script: str, skipped: int, files: dict) -> dict:
-    """A route in the played game (`hidden_game`): what it counted. `trace.txt` in `folder` is what `same_console` compares with the checked run's."""
+    """A route in the played game (`hidden_game`), from the game as the checked runs do, without the BIOS's introduction: what it counted. `trace.txt` in
+    `folder` is what `same_console` compares with the checked run's."""
     folder.mkdir(parents=True, exist_ok=True)
     first, segments = route_segments(script, frames, skipped)
     lines, at = ['# frame, player, pad word'], first
@@ -509,7 +510,7 @@ def run_window(executable: Path, folder: Path, frames: int, script: str, skipped
         at += held
     (folder / 'input.txt').write_text('\n'.join(lines) + '\n', encoding='ascii')
     done, said = hidden_game(executable, folder, '--report', 'report.json', frames, 60 + frames, RETRORECOMP_HOST_TEST_INPUT=str(folder / 'input.txt'),
-                             RR_PSXR_TRACE=str((folder / 'trace.txt').resolve()), **files)
+                             RR_PSXR_TRACE=str((folder / 'trace.txt').resolve()), RR_PSXR_AT_THE_GAME='1', **files)
     try:
         row = json.loads(said)
     except ValueError as error:
@@ -548,7 +549,8 @@ def state_check(executable: Path, folder: Path, route_input: Path, at: int, file
     """Quick states of the played game (psxr_main.c, --state-check): F8 at frame `at` of the route, F9 twice in the same run, then F9 in another
     process whose game is STATE_LATER frames further. After every load STATE_FRAMES frames are the same, RAM and picture, whatever was there before:
     a state that brings back less than the console does not pass. The run that went on after F8 may part from them: the engine puts a console back at
-    a point of its own, not at the very cycle, so what arrives from the disc can fall on another instruction. Where it does is in the answer."""
+    a point of its own, not at the very cycle, so what arrives from the disc can fall on another instruction. Where it does is in the answer.
+    The game starts as a player's, through the BIOS's introduction, so the route's presses fall on earlier screens than in the routes."""
     folder.mkdir(parents=True, exist_ok=True)
     own = folder / 'input.txt'
     shutil.copyfile(route_input, own)

@@ -672,7 +672,12 @@ static bool describe_game(void) {
     if (swprintf(file, 4200, L"%ls\\game.toml", home) < 0 || !rr_to_utf8(file, description, sizeof description)) return false;
     FILE *f = _wfopen(file, L"wb");
     if (!f) return false;
-    fputs(RR_PSXR_DESCRIPTION, f);
+    /* A player's game starts as the console does: the BIOS's introduction, then its own code for its services. The routes of the conversion start
+     * at the game, on the engine's services (`bios_hle`), as its checked build does: a run compared with that one says so here. */
+    static const char described[] = RR_PSXR_DESCRIPTION, at_the_game[] = "bios_hle = true";
+    const char *const setting = getenv("RR_PSXR_AT_THE_GAME") ? NULL : strstr(described, at_the_game);
+    if (setting) fprintf(f, "%.*sbios_hle = false%s", (int)(setting - described), described, setting + sizeof at_the_game - 1);
+    else fputs(described, f);
     bool found = true;
     fputs("discs = [", f);
     for (size_t i = 0; i < sizeof sheets / sizeof *sheets; ++i) {
