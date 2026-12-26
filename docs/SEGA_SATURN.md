@@ -93,7 +93,7 @@ after the vertical blank waits for the change of picture, and a processor that r
 
 What the route never reached is interpreted during play, and counted.
 
-**Interpreted instructions on that route**, by processor:
+**Interpreted instructions on that route**, by processor. These four games were converted on 25 and 26 December 2026 by a version that checked the first 3,600 of the 6,400 fields only:
 
 | Game | Main SH-2 | Second SH-2 | Sound 68000 |
 |---|---|---|---|
