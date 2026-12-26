@@ -55,6 +55,9 @@ class PassesTests(unittest.TestCase):
         # The first SH-2 gained nothing in passes 2 and 3 but the second one did, and pass 4 gave the first one its share.
         self.assertEqual(passes((88.52, 1.86), (88.22, 2.90), (88.06, 100), (93.45, 100), (93.45, 100)), 5)
         self.assertEqual(passes((80, 100), (80, 100), (80, 100), (99, 100)), 3)
+        # Whoever asks for more passes (`--passes 7`, the Options) gets them all, whatever they bring.
+        self.assertTrue(all(saturn_conversion.another_pass([self._row(80, 20)] * made, 7) for made in range(1, 7)))
+        self.assertFalse(saturn_conversion.another_pass([self._row(80, 20)] * 7, 7))
 
 
 class LearningTests(unittest.TestCase):

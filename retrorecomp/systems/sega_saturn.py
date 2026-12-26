@@ -1,10 +1,10 @@
-"""Sega Saturn profile (experimental, developer only, from 6 December 2026).
+"""Sega Saturn profile (experimental; in development from 6 December 2026, open to players from 1.15.7).
 
-What it converts: a Saturn disc as the player gives it (a CUE sheet with its BIN files, a CHD or an ISO), with the player's own BIOS
-(checked by its hash, never shipped). The machine is two Hitachi SH-2 (SH7604), the SCU with its DSP and DMA, VDP1 and VDP2, the
+What it converts: a North American or Japanese Saturn disc as the player gives it (a CUE sheet with its BIN files, a CHD, a CloneCD set or an
+image alone), with the player's own BIOS (checked by its hash, never shipped). The machine is two Hitachi SH-2 (SH7604), the SCU with its DSP and DMA, VDP1 and VDP2, the
 sound 68000 with the SCSP and its DSP, the SMPC and the CD block.
 
-The machine is offered nowhere: developer only, `available` false. Its engine is saturnllr by mstan (retrorecomp/saturn_engine.py).
+Its engine is saturnllr by mstan (retrorecomp/saturn_engine.py).
 """
 from __future__ import annotations
 
@@ -28,9 +28,8 @@ class SegaSaturnProfile(SystemProfile):
     video_modes = ('ntsc', 'pal')
     status = 'experimental'
     linux = 'pending'     # the engine's software video is the Linux route; not built there yet
-    developer_only = True
-    scope_note = ("Sega Saturn discs with the player's own BIOS (MPR-17933, North America, first); "
-                  'in development: no installation offers it yet')
+    scope_note = ("North American and Japanese Sega Saturn discs, with the player's own BIOS of the disc's region; "
+                  'experimental: many discs were never tried, and European ones are refused')
     # Two SH-2 (master and slave) and the sound 68000; the SCU DSP and the SCSP DSP are reported by the engine beside them.
     cpus = (Cpu('sh2', 'main', 'instructions'), Cpu('sh2', 'sub', 'instructions'), Cpu('m68000', 'sound', 'instructions'))
     media_kinds = ('disc',)
@@ -67,12 +66,8 @@ class SegaSaturnProfile(SystemProfile):
     # A CHD, a CUE sheet or an ISO is also the container of other machines' discs: it is claimed by what the disc holds.
     identify = Identify(path_order=71)
 
-    def available(self) -> bool:
-        return False                    # in development: offered to nobody
-
     def identify_path(self, path: Path, suffix: str, selected_system: str | None):
-        # Nothing is claimed, opened or announced while the machine is offered to nobody; a chosen console says why.
-        if suffix not in self.extensions + self.claimed_by_content or selected_system != self.id and not self.available():
+        if suffix not in self.extensions + self.claimed_by_content:
             return None
         from ..saturn import recognise
         verdict = recognise(path)
@@ -80,8 +75,6 @@ class SegaSaturnProfile(SystemProfile):
             return None
         if isinstance(verdict, str):
             raise UnsupportedConsoleError(verdict)
-        if not self.available():
-            raise UnsupportedConsoleError(f'{path.name}: a Sega Saturn disc; the Sega Saturn is in development and not converted yet.')
         if selected_system and selected_system != self.id:
             raise ConsoleMismatchError('Detected Sega Saturn; choose Automatic or Sega Saturn.', self.id)
         return self
