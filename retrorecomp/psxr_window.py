@@ -1,7 +1,7 @@
 """The window of a game on PSXRecomp: our own main over the host kit (native/psxr_machine/psxr_main.c), linked beside the engine.
 
-The engine's sources stay as they are: six names its main.cpp calls are given to our file (HOOKS), and its main() is the SDL_main that
-SDL's header makes of it, called by ours. The checks run a build with the engine's diagnostics and no window; the played game is the plain
+The engine's sources stay as they are: seven names of its main.cpp and one of its savestate.c are given to our file (HOOKS, STATE_HOOKS), and its
+main() is the SDL_main that SDL's header makes of it, called by ours. The checks run a build with the engine's diagnostics and no window; the played game is the plain
 build of the same sources, and the conversion compares what both consoles do (`psxr_conversion.same_console`)."""
 import json
 from pathlib import Path
@@ -17,7 +17,8 @@ FILES = ('platform_io.c', 'platform_io.h', 'embedded_resources.h', 'console16_vi
 MAIN = 'psxr_machine/psxr_main.c'
 HOOKS = {'gpu_set_vblank_callback': 'rr_psxr_vblank', 'spu_output_pop': 'rr_psxr_sound', 'memcard_init_slots': 'rr_psxr_cards',
          'debug_server_set_shutdown_callback': 'rr_psxr_stop', 'freeze_heartbeat_start': 'rr_psxr_watch',
-         'GetModuleFileNameW': 'rr_psxr_module'}
+         'GetModuleFileNameW': 'rr_psxr_module', 'psx_frontend_on_savestate_loaded': 'rr_psxr_restored'}
+STATE_HOOKS = {'cdrom_accelerate_after_savestate': 'rr_psxr_drive_as_saved'}       # of its savestate.c
 
 
 def stage(project: Path, *, title: str, identity: str, description: str, sheets: list[str]) -> Path:
@@ -44,11 +45,13 @@ def cmake(folder: Path, sdl: Path, target: str, *, checked: bool) -> tuple[str, 
     the checks, which opens no window; else the game a player opens."""
     from . import __version__
     sources = ('psxr_main.c', *('hostkit/' + name for name in hostkit.SHELL), 'retro_menu.c', 'runtime_feedback.c', 'save_set_aside.c')
-    renamed = ' '.join(f'{theirs}={ours}' for theirs, ours in HOOKS.items())
+    def given(source, names):
+        renamed = ' '.join(f'{theirs}={ours}' for theirs, ours in names.items())
+        return f'set_property(SOURCE "${{PSXRECOMP_ROOT}}/runtime/src/{source}" APPEND PROPERTY COMPILE_DEFINITIONS {renamed})'
     return (
         'add_library(rr_window OBJECT ' + ' '.join(f'"{(folder / name).as_posix()}"' for name in sources) + ')',
         f'target_include_directories(rr_window PRIVATE "{folder.as_posix()}" "{(sdl / "include" / "SDL2").as_posix()}" "${{PSXRECOMP_ROOT}}/runtime/include")',
         f'target_compile_definitions(rr_window PRIVATE SDL_MAIN_HANDLED RR_PSXR_CHECKED={int(checked)} [[RR_RECOMP_VERSION="{__version__}"]])',
         'target_compile_options(rr_window PRIVATE -O2)',
         f'target_sources({target} PRIVATE $<TARGET_OBJECTS:rr_window>)',
-        f'set_property(SOURCE "${{PSXRECOMP_ROOT}}/runtime/src/main.cpp" APPEND PROPERTY COMPILE_DEFINITIONS {renamed})')
+        given('main.cpp', HOOKS), given('savestate.c', STATE_HOOKS))

@@ -612,6 +612,11 @@ engine's text; at a pin where that file changed, the build stops.
   after its title, on every path. The engine already finds the track of a place for its Play command; the answer uses that now. With the fix the
   game goes on to Lara's home. Not offered upstream yet.
 
+One call of the engine is also answered by an empty function of ours when it is compiled, with no change to its text (`psxr_window.STATE_HOOKS`):
+`cdrom_accelerate_after_savestate`, which cuts every wait of the disc drive to 4,096 cycles for 180 pictures after a quick state is loaded. It shows the
+next picture sooner when a state was taken during a read, but the game then takes another way than the console that was saved (Resident Evil: Director's
+Cut, 26 December 2026: every part equal at the load but the drive, another RAM from the first frame; without it, 300 frames equal). Not offered upstream.
+
 ## Commodore Amiga: a picture fix carried on vAmiga (1.7.7), merged upstream
 
 vAmiga's Core is prepared by anchored replacements (`amiga_vamiga.REPLACEMENTS`, and since 1.7.7 the picture-only ones of

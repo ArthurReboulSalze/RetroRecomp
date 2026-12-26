@@ -333,7 +333,8 @@ class OurWindow(unittest.TestCase):
 
     # Written out: a name that leaves psxr_window.HOOKS must be missed here.
     HOOKS = {'gpu_set_vblank_callback': 'rr_psxr_vblank', 'spu_output_pop': 'rr_psxr_sound', 'memcard_init_slots': 'rr_psxr_cards',
-             'debug_server_set_shutdown_callback': 'rr_psxr_stop', 'freeze_heartbeat_start': 'rr_psxr_watch', 'GetModuleFileNameW': 'rr_psxr_module'}
+             'debug_server_set_shutdown_callback': 'rr_psxr_stop', 'freeze_heartbeat_start': 'rr_psxr_watch', 'GetModuleFileNameW': 'rr_psxr_module',
+             'psx_frontend_on_savestate_loaded': 'rr_psxr_restored'}
 
     def function(self, name: str) -> str:
         """The body of one function of our main."""
@@ -347,9 +348,27 @@ class OurWindow(unittest.TestCase):
         lines = '\n'.join(psxr_window.cmake(Path('window'), Path('sdl'), 'psx-game', checked=False))
         for theirs, ours in self.HOOKS.items():
             self.assertRegex(lines, rf'COMPILE_DEFINITIONS .*\b{theirs}={ours}\b')
+            if theirs == 'psx_frontend_on_savestate_loaded':        # main.cpp has this one, and the engine calls it: ours has the engine's name
+                theirs, ours = ours, theirs
             self.assertIn(f'{theirs}(', self.function(ours))
-        self.assertEqual(lines.count('set_property(SOURCE'), 1)
+        self.assertRegex(lines, r'/runtime/src/savestate.c" APPEND PROPERTY COMPILE_DEFINITIONS cdrom_accelerate_after_savestate=rr_psxr_drive_as_saved\)')
+        self.assertIn('void rr_psxr_drive_as_saved(void) {}', self.MAIN)            # the drive goes on as it was saved
+        self.assertEqual(lines.count('set_property(SOURCE'), 2)
         self.assertIn('/runtime/src/main.cpp"', lines)
+
+    def test_the_disc_in_the_drive(self):
+        change, start = self.function('change_disc'), self.function('describe_game')
+        self.assertLess(change.index('if (loading) return;'), change.index('cdrom_disc_select('))
+        self.assertLess(change.index('if (!fntrace_is_game_started())'), change.index('cdrom_disc_select('))        # psx_disc_tray.h: the BIOS stops for good
+        self.assertIn('"Disc %d/%d cannot be read"', change)
+        finish = self.function('finish')
+        self.assertLess(finish.index('_putenv_s(START_DISC, disc)'), finish.index('restart_self()'))               # Restart keeps it, as the other core does
+        self.assertIn('getenv(START_DISC)', start)
+        self.assertIn('ferror(f)', start)
+        self.assertIn('if (!opened) refuse(', self.function('main'))
+
+    def test_a_quick_state_that_is_not_there_has_no_size(self):
+        self.assertTrue(self.function('read_whole').lstrip().startswith('*size = 0;'))
 
     def test_the_game_a_player_opens_has_no_diagnostics_and_the_checked_one_no_window(self):
         def build(checked):
@@ -951,18 +970,30 @@ class Programs(unittest.TestCase):
             self.assertEqual((made.name, made.read_bytes()), ('Game.exe', b'game.exe'))
             self.assertEqual(sorted(path.name for path in (given / 'disc').iterdir()), ['bios.bin', 'disc1-1.bin', 'disc1.cue'])
             self.assertEqual((given / 'datas' / 'card.mcr').read_bytes(), b'his')
+            (given / 'disc' / 'disc1-1.bin').write_bytes(b'y')          # of the same size, and another: made good
+            psxr_conversion.player_folder({'executable': str(work / 'game.exe'), 'report': str(work / 'psxr-report.json'), 'title': 'Game',
+                                           'bios_file': str(work / 'some-bios.bin')}, given)
+            self.assertEqual((given / 'disc' / 'disc1-1.bin').read_bytes(), b'x')
 
 
 class QuickStates(unittest.TestCase):
-    """What the converter asks of the played game's quick states: the same console after each load, in another process too."""
+    """What the converter asks of the played game's quick states: the console that was saved, at the instant of each load and in the frames after it,
+    in another process too."""
+    PARTS = sorted(psxr_conversion.STATE_PARTS)
+    ENTERED = 'psxrecomp: bios phase: end=game_entry frame=848 kernel=0'
 
-    def checked(self, change=None):
+    def checked(self, change=None, said=ENTERED):
         calls = []
 
         def game(executable, folder, option, answer, frames, timeout, *more, **environment):
             calls.append((option, more))
-            runs = (0, 1, 2) if answer == 'first.txt' else (2,)
-            lines = [f'{run} {n} {n:016x} {n:016x}' for run in runs for n in range(1, psxr_conversion.STATE_FRAMES + 1)]
+            (folder / 'run.log').write_text(said, encoding='utf-8')
+            lines = []
+            for run in (0, 1, 2) if answer == 'first.txt' else (2,):
+                # a snapshot is asked before a load too, of the console the load then takes away
+                lines += [f'saved {part} {"5" if run == 0 else "6" + answer}' for part in self.memories_first()]
+                lines += [f'restored {part} 5' for part in self.memories_first() if run]
+                lines += [f'{run} {n} {n:016x} {n:016x}' for n in range(1, psxr_conversion.STATE_FRAMES + 1)]
             if change and answer == change[0]:
                 lines = change[1](lines)
             return SimpleNamespace(returncode=0), '\n'.join(lines) + '\n'
@@ -972,19 +1003,39 @@ class QuickStates(unittest.TestCase):
         self.assertEqual(calls, [('--state-check', ('3060',)), ('--state-check', ('3260',))])       # the other process has gone further when it loads
         return row
 
+    def memories_first(self):
+        return ['RAM', 'VRAM', *(part for part in self.PARTS if part not in ('RAM', 'VRAM'))]
+
+    def refused(self, said, answer, change):
+        self.assertRaisesRegex(ConversionError, said, self.checked, (answer, change))
+
     def test_the_same_console_after_every_load(self):
-        self.assertEqual((self.checked()['loads'], self.checked()['same']), (3, True))
+        row = self.checked()
+        self.assertEqual((row['loads'], row['same'], row['saved_at_frame'], row['parts_compared_at_the_load']), (3, True, 3060, len(self.PARTS)))
+        self.assertEqual(row['not_compared'], ['the sound that comes out'])
 
-    def test_the_run_that_went_on_may_part_and_it_is_said(self):
-        self.assertIsNone(self.checked()['the_run_that_went_on_parts_at_frame'])
-        self.assertEqual(self.checked()['saved_at_frame'], 3060)
-        self.assertEqual(self.checked(('first.txt', lambda lines: [line.replace('0 7 ', '0 7 x') for line in lines]))['the_run_that_went_on_parts_at_frame'], 7)
+    def test_a_console_wrong_the_same_way_after_every_load_stops_the_conversion(self):
+        """What the check let through until 26 December 2026: it compared the loads with one another only."""
+        def every(lines):
+            return [line.replace(' ', ' 9', 1) if line[:2] in ('1 ', '2 ') else line for line in lines]
+        self.refused("'process 1, load 1': 1, 'process 1, load 2': 1, 'process 2, load 2': None", 'first.txt', every)
+        self.refused("'process 1, load 1': \\['VRAM'\\]", 'first.txt', lambda lines: [line.replace('restored VRAM 5', 'restored VRAM 0') for line in lines])
 
-    def test_another_frame_after_a_load_stops_the_conversion(self):
-        self.assertRaisesRegex(ConversionError, "'process 2, load 2': 300", self.checked, ('second.txt', lambda lines: [*lines[:-1], '2 300 0 0']))
+    def test_each_part_that_does_not_come_back_is_named(self):
+        for part in self.PARTS:
+            self.refused(f"'process 2, load 2': \\['{part}'\\]", 'second.txt', lambda lines: [f'restored {part} 4' if line == f'restored {part} 5' else line for line in lines])
+        self.refused("'process 2, load 2': \\['b'\\]", 'second.txt', lambda lines: [line for line in lines if line != 'restored b 5'])
+        self.refused('not all saved and loaded', 'first.txt', lambda lines: [line for line in lines if ' b ' not in line])
+
+    def test_a_game_that_does_not_go_on_as_the_one_saved_stops_the_conversion(self):
+        self.refused("'process 1, load 1': 7, 'process 1, load 2': 7, 'process 2, load 2': 7", 'first.txt', lambda lines: [line.replace('0 7 ', '0 7 x') if line[:4] == '0 7 ' else line for line in lines])
+        self.refused("'process 2, load 2': 300", 'second.txt', lambda lines: [*lines[:-1], '2 300 0 0'])
 
     def test_a_load_that_did_nothing_stops_the_conversion(self):
-        self.assertRaisesRegex(ConversionError, 'not all saved and loaded', self.checked, ('first.txt', lambda lines: [*lines[:300], 'run 1: nothing in 600 frames']))
+        self.refused('not all saved and loaded', 'first.txt', lambda lines: [*lines[:300 + len(self.PARTS)], 'run 1: nothing in 600 frames'])
+
+    def test_a_game_that_stays_in_the_introduction_stops_the_conversion(self):
+        self.assertRaisesRegex(ConversionError, 'not reached through the introduction of the BIOS, in the game a player opens', self.checked, None, 'bios phase: end=timeout frame=4000')
 
     def test_the_program_and_the_converter_count_the_same_frames(self):
         self.assertIn(f'STATE_FRAMES = {psxr_conversion.STATE_FRAMES},', OurWindow.MAIN)

@@ -62,3 +62,22 @@ void sio_get_pad_rumble(int slot, uint8_t *small, uint8_t *large) { (void)slot; 
 void freeze_heartbeat_start(const char *name) { (void)name; }
 void debug_server_set_shutdown_callback(void (*callback)(void)) { (void)callback; }
 uint8_t *memory_get_ram_ptr(void) { static uint8_t ram[1 << 21]; return ram; }
+const uint16_t *gpu_get_vram(void) { static uint16_t vram[1 << 19]; return vram; }
+int fntrace_is_game_started(void) { return 1; }
+CPUState *debug_cpu_ptr;
+void rr_psxr_restored(void) {}
+int cdrom_disc_roster_count(void) { return 0; }
+int cdrom_disc_selected(void) { return 0; }
+int cdrom_disc_select(int disc) { (void)disc; return 0; }
+int boot_state_save_buffer(const CPUState *cpu, uint32_t bios, uint32_t entry, uint8_t **data, size_t *size) { (void)cpu; (void)bios; (void)entry; (void)data; (void)size; return 0; }
+int boot_state_save_buffer_raw(const CPUState *cpu, uint32_t bios, uint32_t entry, uint8_t **data, size_t *size) { return boot_state_save_buffer(cpu, bios, entry, data, size); }
+int boot_state_check_buffer_any_build(const uint8_t *data, size_t size, uint32_t bios, uint32_t entry, char *why, size_t room) { (void)data; (void)size; (void)bios; (void)entry; (void)why; (void)room; return 0; }
+void savestate_configure(const char *folder, uint32_t bios, uint32_t entry, const char *token, uint32_t words) { (void)folder; (void)bios; (void)entry; (void)token; (void)words; }
+void savestate_get_integrity(uint32_t *bios, uint32_t *entry) { *bios = *entry = 0; }
+int savestate_disc_scope(void) { return 0; }
+void savestate_set_disc_scope(int disc) { (void)disc; }
+int savestate_slot_path(int slot, char *out, size_t room) { (void)slot; (void)out; (void)room; return 0; }
+int savestate_request_checkpoint(savestate_checkpoint_fn take) { (void)take; return 0; }
+int savestate_request_load(int slot) { (void)slot; return 0; }
+int savestate_pending(void) { return 0; }
+int savestate_take_load_completed(void) { return 0; }

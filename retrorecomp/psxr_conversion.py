@@ -14,6 +14,7 @@ timing, chips and pictures: nothing here says CPU fidelity, hardware fidelity or
 from __future__ import annotations
 
 import base64
+import filecmp
 import json
 import os
 import shutil
@@ -545,48 +546,70 @@ def input_check(executable: Path, folder: Path, files: dict) -> dict:
             'mode_locked_by_the_game': any(row['mode_locked_by_the_game'] for row in rows), 'focus_checked': False, 'how': 'a key message to the hidden window, read in the engine'}
 
 
+# The console's parts a check of the quick states must have seen (psxr_main.c, state_parts): the two memories, the processor, its small memory, the picture
+# chip, the sound chip and its memory, the disc drive. The engine's snapshot has a dozen more, compared too.
+STATE_PARTS = {'RAM', 'VRAM', '1', '3', '7', '9', 'a', 'b'}
+
+
 def state_check(executable: Path, folder: Path, route_input: Path, at: int, files: dict) -> dict:
     """Quick states of the played game (psxr_main.c, --state-check): F8 at frame `at` of the route, F9 twice in the same run, then F9 in another
-    process whose game is STATE_LATER frames further. After every load STATE_FRAMES frames are the same, RAM and picture, whatever was there before:
-    a state that brings back less than the console does not pass. The run that went on after F8 may part from them: the engine puts a console back at
-    a point of its own, not at the very cycle, so what arrives from the disc can fall on another instruction. Where it does is in the answer.
+    process whose game is STATE_LATER frames further. Two things are asked of every load: at the instant the console is back, before one instruction
+    runs, each part of it is the one that was saved; and the STATE_FRAMES frames that follow are those of the console that went on after F8, RAM and
+    picture. The sound that comes out is not compared, nor what the engine leaves out of its snapshot and no frame shows.
     The game starts as a player's, through the BIOS's introduction, so the route's presses fall on earlier screens than in the routes."""
     folder.mkdir(parents=True, exist_ok=True)
     own = folder / 'input.txt'
     shutil.copyfile(route_input, own)
-    runs = {}
+    runs, saved, restored = {}, {}, []
     for process, answer in enumerate(('first.txt', 'second.txt'), start=1):
         start = at + (process - 1) * STATE_LATER
         done, said = hidden_game(executable, folder, '--state-check', answer, start + 4 * STATE_FRAMES, 60 + start + 4 * STATE_FRAMES, str(start),
                                  RETRORECOMP_HOST_TEST_INPUT=str(own), **files)
         for line in said.splitlines():
             run, _, rest = line.partition(' ')
-            runs.setdefault((process, run), []).append(rest)
+            part, _, value = rest.partition(' ')
+            if run == 'saved':
+                if process == 1:
+                    saved.setdefault(part, value)       # the first one is the state's: another is taken before each load, and thrown away
+            elif run == 'restored':
+                restored += [{}] if part == 'RAM' else []
+                restored[-1][part] = value
+            else:
+                runs.setdefault((process, run), []).append(rest)
         if done.returncode:
             raise ConversionError(f'PSXRecomp: the game did not end its check of the quick states (exit {done.returncode}).')
+        entered_at(folder, ', in the game a player opens')
     wanted = [(1, '0'), (1, '1'), (1, '2'), (2, '2')]
-    if sorted(runs) != wanted or any(len(runs[key]) != STATE_FRAMES for key in wanted):
-        raise ConversionError(f'PSXRecomp: the quick states were not all saved and loaded ({ {key: len(rows) for key, rows in runs.items()} }).')
+    if sorted(runs) != wanted or any(len(runs[key]) != STATE_FRAMES for key in wanted) or len(restored) != 3 or not STATE_PARTS <= set(saved):
+        raise ConversionError(f'PSXRecomp: the quick states were not all saved and loaded ({ {key: len(rows) for key, rows in runs.items()} }, '
+                              f'{len(restored)} loads, {len(saved)} parts).')
+    names = [f'process {process}, load {run}' for process, run in wanted[1:]]
+    other = {name: sorted(part for part in saved | parts if saved.get(part) != parts.get(part)) for name, parts in zip(names, restored)}
+    if any(other.values()):
+        raise ConversionError(f'PSXRecomp: a quick state does not bring back the console that was saved ({other}: the parts that differ).')
+    apart = {name: next((n for n, (a, b) in enumerate(zip(runs[1, '0'], runs[key]), start=1) if a != b), None) for name, key in zip(names, wanted[1:])}
+    if any(apart.values()):
+        raise ConversionError(f'PSXRecomp: after a quick state the game does not go on as the console that was saved ({apart}: the first frame that differs).')
+    return {'saved_at_frame': at, 'parts_compared_at_the_load': len(saved), 'frames_compared': STATE_FRAMES, 'loads': len(restored), 'another_process': True,
+            'compared': ['RAM', 'picture'], 'with_the_run_that_went_on': True, 'same': True, 'not_compared': ['the sound that comes out']}
 
-    def parts(one, other):
-        return next((n for n, (a, b) in enumerate(zip(runs[one], runs[other]), start=1) if a != b), None)
-    wrong = {f'process {process}, load {run}': apart for process, run in wanted[2:] if (apart := parts((1, '1'), (process, run)))}
-    if wrong:
-        raise ConversionError(f'PSXRecomp: a quick state does not bring the same console back each time ({wrong}: the first frame that differs).')
-    return {'saved_at_frame': at, 'frames_compared': STATE_FRAMES, 'loads': len(wanted) - 1, 'another_process': True, 'compared': ['RAM', 'picture'], 'same': True,
-            'the_run_that_went_on_parts_at_frame': parts((1, '0'), (1, '1'))}
+
+def entered_at(folder: Path, where: str) -> int:
+    """The frame a run entered the game at, after the introduction of the BIOS, from what the engine said in `run.log`; an error when it never did."""
+    said = (folder / 'run.log').read_text(encoding='utf-8', errors='replace')
+    line = next((line for line in said.splitlines() if 'bios phase:' in line), '')
+    facts = dict(part.split('=', 1) for part in line.partition('bios phase:')[2].split() if '=' in part)
+    if facts.get('end') != 'game_entry':
+        raise ConversionError(f'PSXRecomp: the game was not reached through the introduction of the BIOS{where} (frame {facts.get("frame")}).')
+    return int(facts['frame'])
 
 
 def introduction(folder: Path, row: dict) -> dict:
     """What a start through the BIOS's own introduction did: the frame the game was entered at and what the interpreter ran. The BIOS's shell
     has no translated code in the engine: it is interpreted, and counted apart from the routes. A start that never reaches the game is an
     error (until 22 December 2026 the SCPH-5501 and SCPH-5502 stopped here: `psxr_engine.FIXES`)."""
-    said = (folder / 'run.log').read_text(encoding='utf-8', errors='replace')
-    line = next((line for line in said.splitlines() if 'bios phase:' in line), '')
-    facts = dict(part.split('=', 1) for part in line.partition('bios phase:')[2].split() if '=' in part)
-    if facts.get('end') != 'game_entry':
-        raise ConversionError(f'PSXRecomp: the game was not reached through the introduction of the BIOS {row["bios_run"]} (frame {facts.get("frame")}).')
-    return {'bios_run': row['bios_run'], 'game_entered_at_frame': int(facts['frame']), 'frames': row['frames'], 'pictures': row['pictures'],
+    entered = entered_at(folder, f' {row["bios_run"]}')
+    return {'bios_run': row['bios_run'], 'game_entered_at_frame': entered, 'frames': row['frames'], 'pictures': row['pictures'],
             'native_entries': row['native_entries'], 'interpreted_opcodes': row['interpreted_opcodes']}
 
 
@@ -734,7 +757,7 @@ def trial(path: Path, *, title=None, psx_bios=None, frames: int = 3600, scan_lev
             'gameplay': 'not validated', 'physical_latency_ms': None},
         'known_hardware_differences': list(HARDWARE_DIFFERENCES),
         'compared_with_a_reference': False, 'cpu_fidelity_validated': False, 'hardware_fidelity': 'not measured', 'full_game_validated': False,
-        'latency_ms': None, 'introduction': started, 'our_window': played, 'input_check': keys, 'quick_states': states, 'discs': len(sheets), 'bios_file': str(image), 'routes_start': f'introduction skipped ({skipped} frames)', 'published': False}
+        'latency_ms': None, 'introduction': started, 'our_window': played, 'input_check': keys, 'quick_states': states, 'discs': len(sheets), 'bios_file': str(image), 'routes_start': f'introduction skipped ({skipped} frames), on the services of the engine, not those of the BIOS', 'published': False}
     (project / 'psxr-report.json').write_text(json.dumps(report, indent=1), encoding='utf-8')
     for row in rows:
         emit(f'PlayStation (PSXRecomp): {row["name"]}: {row["native_entries"]:,} native instructions, {row["interpreted_opcodes"]:,} interpreted '
@@ -744,12 +767,13 @@ def trial(path: Path, *, title=None, psx_bios=None, frames: int = 3600, scan_lev
 
 def player_folder(report: dict, folder: Path) -> Path:
     """The game as a player has it, from a trial's report: its program in `folder`, and in `folder/disc` its discs and the BIOS, which the program
-    finds there wherever the folder is. Saves and settings in `folder/datas` are not touched. The program."""
+    finds there wherever the folder is; an image already there is kept when it is the same, byte for byte. Saves and settings in `folder/datas` are
+    not touched. The program."""
     game, held = Path(report['executable']), Path(report['report']).parent / 'disc'
     (folder / 'disc').mkdir(parents=True, exist_ok=True)
     for source in sorted(held.iterdir()):
         target = folder / 'disc' / source.name
-        if source.suffix != '.part' and not (target.is_file() and target.stat().st_size == source.stat().st_size and source.suffix == '.bin'):
+        if source.suffix != '.part' and not (target.is_file() and filecmp.cmp(source, target, shallow=False)):
             shutil.copyfile(source, target)
     shutil.copyfile(report['bios_file'], folder / 'disc' / 'bios.bin')
     from .core import executable_name
