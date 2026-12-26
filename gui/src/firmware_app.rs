@@ -170,11 +170,9 @@ impl App {
     /// The conversion that waited: a line may have begun meanwhile, which it joins.
     fn start_now(&mut self, start: Start) {
         match start {
-            Start::Line(Waiting::Queue { keys, all }) if self.ui.converting => {
-                if !self.ui.stopping {
-                    self.convert_now(keys, all, None);
-                }
-            }
+            // one that is being stopped takes nothing more: once it has ended
+            start if self.ui.converting && self.ui.stopping => self.ui.extras.bios.next.push_front(start),
+            Start::Line(Waiting::Queue { keys, all }) if self.ui.converting => self.convert_now(keys, all, None),
             Start::Line(Waiting::Games { keys, level, skip_missing }) if self.ui.converting && self.can_reconvert() => {
                 self.reconvert_now(keys, level, skip_missing, None);
             }
@@ -199,7 +197,8 @@ impl App {
             }
             return;
         }
-        let ready = asked.next.front().is_some_and(|start| matches!(start, Start::Line(Waiting::Queue { .. })) || self.can_reconvert());
+        let stopping = self.ui.converting && self.ui.stopping;
+        let ready = !stopping && asked.next.front().is_some_and(|start| matches!(start, Start::Line(Waiting::Queue { .. })) || self.can_reconvert());
         if let Some(start) = ready.then(|| self.ui.extras.bios.next.pop_front()).flatten() {
             if self.ui.converting {
                 self.start_now(start);
@@ -385,6 +384,99 @@ mod tests {
         assert_eq!((count(&app, "convert"), count(&app, "reconvert")), (1, 0));
         app.firmware_go_on();
         assert_eq!((count(&app, "ng_firmware_question"), count(&app, "reconvert")), (1, 1), "it joins the line");
+    }
+
+    #[test]
+    fn an_answer_given_while_a_line_stops_waits_for_its_end() {
+        for (way, op) in WAYS {
+            let Some(mut app) = window() else { return };
+            begin(&mut app, way);
+            found(&mut app, ASKED);
+            (app.ui.converting, app.ui.stopping) = (true, true);
+            press(&mut app, NamedKey::Enter);
+            app.bios_saved(&Json::parse(r#"{"value":"neofree"}"#).unwrap(), None);
+            for _ in 0..3 {
+                app.firmware_go_on();
+                app.copies_go_on();
+            }
+            assert_eq!((count(&app, op), count(&app, "copies"), count(&app, "ng_firmware_question")), (0, 0, 1), "{way}");
+            (app.ui.converting, app.ui.stopping) = (false, false);
+            app.firmware_go_on();
+            found(&mut app, r#"{"ask":false}"#);
+            no_copies(&mut app);
+            app.firmware_go_on();
+            app.copies_go_on();
+            assert_eq!(count(&app, op), 1, "{way}: not lost, and once");
+        }
+    }
+
+    /// The front-end's Reconvert pressed twice, a double click on Convert, Enter held: the card is still there, nothing is answered.
+    #[test]
+    fn a_press_that_came_too_early_does_not_answer_it() {
+        use std::time::{Duration, Instant};
+        use winit::event::MouseButton;
+        for early in ["the pad", "a click on it", "a click beside it", "a key", "a key held", "a finger"] {
+            let Some(mut app) = window() else { return };
+            app.ui.wall.open = early == "the pad";
+            begin(&mut app, "the front-end's");
+            found(&mut app, ASKED);
+            let enter = Key::Named(NamedKey::Enter);
+            assert!(matches!(app.overlay_key(&enter, None, false, Instant::now()), Some(Outcome::Nothing)), "{early}: not drawn yet");
+            let shown = Instant::now();
+            let Some(overlay) = &mut app.ui.overlay else { panic!("no card") };
+            overlay.drawn_at(shown);
+            overlay.drawn_at(shown + Duration::from_secs(9));               // drawn again: counted from the first time
+            if let Overlay::Dialog(dialog) = overlay {
+                (dialog.frame, dialog.rects) = (crate::gfx::Rect::new(100, 100, 400, 300), vec![crate::gfx::Rect::new(110, 350, 90, 30); 2]);
+            }
+            let give = |app: &mut App, after: u64, repeat: bool| {
+                let began = shown + Duration::from_millis(after);
+                match early {
+                    "the pad" => {
+                        app.pad_event("a", 0, 0);
+                        let key = app.ui.wall.pad_keys.pop().expect("the pad's A is Enter");
+                        app.overlay_key(&Key::Named(key), None, false, began)
+                    }
+                    "a key" | "a key held" => app.overlay_key(&enter, None, repeat, began),
+                    _ => {
+                        app.mouse = if early == "a click beside it" { (5, 5) } else { (120, 360) };
+                        app.overlay_pressed(MouseButton::Left, began)
+                    }
+                }.expect("a card is open")
+            };
+            for after in [0, 150, 499] {
+                assert!(matches!(give(&mut app, after, false), Outcome::Nothing), "{early}, {after} ms");
+            }
+            if early == "a key held" {
+                assert!(matches!(give(&mut app, 3000, true), Outcome::Nothing), "held from before, however long");
+            }
+            assert!(app.ui.overlay.is_some());
+            assert_eq!(count(&app, "ng_firmware_answer"), 0, "{early}");
+            assert!(matches!(give(&mut app, 500, false), Outcome::Act(Action::Firmware(_))), "{early}: a press made after it was seen");
+        }
+    }
+
+    /// The window's own drawing starts the card's half second, in the front-end too: without it, no press would ever answer.
+    #[test]
+    fn once_drawn_with_the_window_it_takes_an_answer() {
+        use std::time::Instant;
+        for front_end in [false, true] {
+            let Some(mut app) = window() else { return };
+            let Ok(mut text) = crate::text::Text::load(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../assets"), false) else { return };
+            (app.ui.ready, app.ui.wall.open) = (true, front_end);
+            begin(&mut app, "the front-end's");
+            found(&mut app, ASKED);
+            let (size, scale, pal) = ((1120, 940), crate::paint::Scale(1.0), app.ui.pal);
+            let layout = crate::view::layout(&app.ui, &mut text, scale, size);
+            assert_eq!(layout.wall.is_some(), front_end);
+            let mut pixels = vec![0u32; (size.0 * size.1) as usize];
+            let mut canvas = crate::gfx::Canvas::new(&mut pixels, size.0, size.1);
+            let mut icons = crate::icons::Icons::default();
+            crate::view::paint(&mut app.ui, &layout, &mut crate::paint::Paint { c: &mut canvas, text: &mut text, icons: &mut icons, pal, s: scale });
+            let enter = Key::Named(NamedKey::Enter);
+            let later = Instant::now() + crate::overlay::UNREAD;
+            assert!(matches!(app.overlay_key(&enter, None, false, later), Some(Outcome::Act(Action::Firmware(Some(FREE))))), "{front_end}");
+        }
     }
 
     #[test]

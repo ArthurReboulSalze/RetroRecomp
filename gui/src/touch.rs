@@ -106,6 +106,7 @@ impl App {
     fn finger_up(&mut self, id: u64, at: (i32, i32), lifted: bool, event_loop: &ActiveEventLoop) {
         let Some(finger) = self.finger.filter(|finger| finger.id == id) else { return };
         self.finger = None;
+        self.press_began = Some(finger.since);
         let far = (SLIDE * self.scale).round() as i32;
         let long = lifted && finger.since.elapsed() >= LONG && begins(at.0 - finger.from.0, at.1 - finger.from.1, far, false).is_none();
         match finger.doing {
@@ -127,6 +128,7 @@ impl App {
             }
             _ => {}
         }
+        self.press_began = None;
         // no finger, no pointer: nothing stays lit, no hint comes
         self.mouse = (-1, -1);
         if self.ui.overlay.is_none() {

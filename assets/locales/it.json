@@ -2179,7 +2179,7 @@
     "ng_firmware_keep": "Tieni il mio BIOS",
     "ng_firmware_label": "BIOS",
     "ng_firmware_message": "Retro-Recomp include ora NeoFree BIOS: gratuito, aperto e con la modalità console domestica (F11). I tuoi giochi possono usarlo da questa conversione.",
-    "ng_firmware_needed": "Fatto con il tuo BIOS, e ora non ne è impostato nessuno: non è stato toccato nulla. Scegli il BIOS in Opzioni → Macchine → Neo Geo (riga di comando: --ng-bios).",
+    "ng_firmware_needed": "Scegli il suo BIOS in Opzioni → Macchine → Neo Geo (--ng-bios): è stato fatto con il tuo.",
     "ng_firmware_saves": "I punteggi e le memory card seguono quando è possibile. Le impostazioni dei giochi, come la difficoltà, ripartono da zero.",
     "ng_firmware_switch": "Passa a NeoFree",
     "ng_firmware_title": "Un BIOS libero per i tuoi giochi Neo Geo",

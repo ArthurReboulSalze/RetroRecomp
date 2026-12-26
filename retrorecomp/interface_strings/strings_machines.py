@@ -282,8 +282,8 @@ STRINGS = {
     'ng_firmware_label': ('BIOS', 'BIOS'),
     'ng_firmware_hint': ('NeoFree BIOS: free, nothing to add, with the home console mode (F11).\nMy own BIOS: your BIOS set (ZIP).\nUsed from the next conversion on; games already converted keep theirs.',
                         'NeoFree BIOS : gratuit, rien à ajouter, avec le mode console de salon (F11).\nMon propre BIOS : ton archive de BIOS (ZIP).\nServira dès la prochaine conversion ; les jeux déjà convertis gardent le leur.'),
-    'ng_firmware_needed': ('Made with your own BIOS, and none is set now: nothing was touched. Choose the BIOS in Options → Machines → Neo Geo (command line: --ng-bios).',
-                           'Fait avec ton propre BIOS, et aucun n’est réglé maintenant : rien n’a été touché. Choisis le BIOS dans Options → Machines → Neo Geo (ligne de commande : --ng-bios).'),
+    'ng_firmware_needed': ('Choose its BIOS in Options → Machines → Neo Geo (--ng-bios): it was made with your own.',
+                           'Choisis son BIOS dans Options → Machines → Neo Geo (--ng-bios) : il a été fait avec le tien.'),
     'ng_firmware_choice_neofree': ('NeoFree BIOS · built in', 'NeoFree BIOS · intégré'),
     'ng_firmware_choice_own': ('My own BIOS', 'Mon propre BIOS'),
     # The question before the first conversion of a player who has a BIOS of their own (gui/src/firmware_app.rs).

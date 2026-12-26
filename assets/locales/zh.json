@@ -2179,7 +2179,7 @@
     "ng_firmware_keep": "保留我的 BIOS",
     "ng_firmware_label": "BIOS",
     "ng_firmware_message": "Retro-Recomp 现在自带 NeoFree BIOS：自由、开放，并带有家用机模式（F11）。从这次转换起，你的游戏就可以使用它。",
-    "ng_firmware_needed": "此游戏使用你自己的 BIOS 制作，而现在没有设置 BIOS：内容保持原样。请在选项 → 机种 → Neo Geo 中选择 BIOS（命令行：--ng-bios）。",
+    "ng_firmware_needed": "请在选项 → 机种 → Neo Geo 中选择 BIOS（--ng-bios）：此游戏使用你自己的 BIOS 制作。",
     "ng_firmware_saves": "分数和记忆卡会尽可能保留。游戏设置将恢复默认。",
     "ng_firmware_switch": "改用 NeoFree",
     "ng_firmware_title": "为你的 Neo Geo 游戏准备的自由 BIOS",

@@ -703,6 +703,7 @@ mod tests {
         use crate::overlay::{Outcome, Overlay};
         use winit::keyboard::{Key, NamedKey};
         let Some(mut app) = crate::app::App::for_tests() else { return };
+        app.ui.failure = None;                  // a test has no converter: as if it were there
         app.ui.wall.focused_window = true;
         app.pad_event("quit", 0, 0);
         let Some(Overlay::Dialog(dialog)) = &mut app.ui.overlay else { panic!("the quit card") };

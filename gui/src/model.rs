@@ -239,6 +239,9 @@ impl Row {
     }
 }
 
+/// The reason of a game left as it is, on its row: whole in every language (test below).
+const LEFT_LIMIT: usize = 100;
+
 pub fn short_error(message: &str, limit: usize) -> String {
     let line = message.lines().map(str::trim).find(|line| !line.is_empty()).unwrap_or("");
     if line.chars().count() <= limit {
@@ -533,7 +536,7 @@ impl RowTexts<'_> {
         }
         if row.status == "skipped" && row.error.is_none() && !row.result.get("message").str().is_empty() {
             // a game the converter leaves untouched on purpose: why, never « Different system »
-            return format!("{}: {}", self.strings.t("left_as_is"), short_error(row.result.get("message").str(), 90));
+            return format!("{}: {}", self.strings.t("left_as_is"), short_error(row.result.get("message").str(), LEFT_LIMIT));
         }
         let mut text = self.strings.t(&row.status);
         if matches!(row.status.as_str(), "created" | "created_look" | "created_experimental" | "pending_install" | "current" | "existing") {
@@ -798,6 +801,18 @@ mod tests {
         game.error = Some("a Mega Drive cartridge".into());
         assert_eq!(texts.status(&game, &[]), "skipped", "a file of another system");
         assert!(game.tint() == Tint::Error);
+    }
+
+    #[test]
+    fn why_a_game_is_left_as_it_is_is_never_cut() {
+        for language in ["en", "fr", "de", "es", "it", "ja", "zh", "ru"] {
+            let strings = Strings::of_repository(language);
+            for key in ["ng_firmware_needed", "newer_export"] {
+                let reason = strings.t(key);
+                assert!(strings.has(key) && short_error(&reason, LEFT_LIMIT) == reason, "{language}: {} characters, {reason}", reason.chars().count());
+            }
+            assert!(strings.t("ng_firmware_needed").find("Neo Geo").is_some_and(|at| at < 90), "{language}: where to choose it comes first");
+        }
     }
 
     #[test]

@@ -2179,7 +2179,7 @@
     "ng_firmware_keep": "自分のBIOSのまま",
     "ng_firmware_label": "BIOS",
     "ng_firmware_message": "Retro-RecompにNeoFree BIOSが同梱されました。無料でオープン、家庭用モード（F11）もあります。この変換から使えます。",
-    "ng_firmware_needed": "自分のBIOSで作成されていますが、今はBIOSが指定されていません。何も変更していません。オプション → 機種 → Neo GeoでBIOSを選択してください（コマンド: --ng-bios）。",
+    "ng_firmware_needed": "オプション → 機種 → Neo GeoでBIOSを選択してください（--ng-bios）。自分のBIOSで作成されたゲームです。",
     "ng_firmware_saves": "スコアとメモリーカードは可能な限り引き継がれます。ゲームの設定は初期状態に戻ります。",
     "ng_firmware_switch": "NeoFreeに切り替え",
     "ng_firmware_title": "Neo Geoのゲームに無料のBIOS",
