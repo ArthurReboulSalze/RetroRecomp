@@ -132,7 +132,7 @@ by the exact content of its four system files (`retrorecomp/neogeo_neofree.py`).
   The report says it in `own_bios_scores`, the `card` and the `scores` as two facts: `carried`, `not carried` (the game makes its own scores
   again at its start), `not shown` (it writes in them at its start: whether they show was not checked) or `waiting`.
 - **Nothing is carried over while the game is open**: it writes its scores when it closes. That, Stop, or a file held by another program leaves it
-  for the next time the game is converted, also when it is up to date (`final` false in the report). Do it before you play the new game: once
+  for the next time the game is converted, also when it is up to date (`final` false in the report). A hidden run that fails three times is given up. Do it before you play the new game: once
   that has a save of its own, the old scores stay in theirs.
 - **Its start screen is shown**; the black cover of the first seconds is for a player's own BIOS only.
 - **Checked on release 0.3**, on Windows: Magician Lord and Pulstar converted with no BIOS set, no interpreted instruction on the checked routes

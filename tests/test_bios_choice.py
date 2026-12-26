@@ -35,7 +35,7 @@ class ChoiceCase(unittest.TestCase):
     def report(self, name, bios, **more):
         path = self.root / (name + '.json')
         path.write_text(json.dumps({'bios': bios, **more}), encoding='utf-8')
-        return SimpleNamespace(system='ng', identity=name, report=str(path))
+        return SimpleNamespace(system='ng', identity=name, report=str(path), executable=str(self.root / 'none.exe'))
 
 
 class ConversionTests(ChoiceCase):
@@ -90,6 +90,25 @@ class UnaskedTests(ChoiceCase):
         self.assertFalse(self.left({'ng_firmware': FREE}, self.OWN_REPORT))             # answered
         self.assertFalse(self.left({'ng_bios': 'own.zip'}, self.OWN_REPORT))
         self.assertFalse(self.left({}, {'bios': {'sha256': neogeo_neofree.IDENTITY}}))  # a report rebuilt from the exe names no family
+
+    def test_a_missing_report_asks_the_exe(self):
+        exe = self.root / 'Game.exe'
+        exe.write_bytes(b'authored')
+        options = run_options({})
+        def left(record, held=None):
+            outcome = SimpleNamespace(options={'ng_bios': 'held.zip' if held else ''})
+            with mock.patch('retrorecomp.compiled_games.trailer_record', return_value=record), \
+                    mock.patch('retrorecomp.firmware_back.complete', return_value=outcome) as read, \
+                    mock.patch('retrorecomp.neogeo.validate_bios', return_value=held):
+                self.read = read
+                return bios_choice.waits('ng', options, ('ng',), None, [exe])
+        self.assertTrue(left(self.OWN_REPORT))                          # its identity record, and nothing more is read
+        self.read.assert_not_called()
+        self.assertFalse(left({'bios': {'sha256': neogeo_neofree.IDENTITY}}))
+        self.assertTrue(left(None, {'sha256': 'a' * 64}))               # an older export: the BIOS it holds
+        self.assertFalse(left(None, {'sha256': 'b' * 64, 'family': FREE}))
+        self.assertFalse(left(None))                                    # nothing says it
+        self.assertFalse(bios_choice.waits('ng', run_options({'ng_firmware': FREE}), (), None, [exe]))
 
     def test_the_command_line_can_name_the_free_one(self):
         given = bios_choice.apply({'ng_bios': self.root / 'neofree'}, {}, {'ng_bios'})
@@ -173,7 +192,7 @@ class QuestionTests(ChoiceCase):
             self.assertEqual(self.ask(games, preferences, line), NO_QUESTION)
 
     def test_a_report_that_cannot_be_read_counts_for_no_game(self):
-        broken = SimpleNamespace(system='ng', identity='one', report=str(self.root / 'missing.json'))
+        broken = SimpleNamespace(system='ng', identity='one', report=str(self.root / 'missing.json'), executable='')
         self.assertEqual(self.ask([broken], {'ng_bios': 'own.zip'}), {'ask': True, 'games': 0, 'saves': '', 'console': True})
 
     def test_the_console_mode_is_named_to_a_player_who_has_it(self):
@@ -183,6 +202,10 @@ class QuestionTests(ChoiceCase):
         plain, console = self.report('plain', {'sha256': 'a' * 64}), self.report('console', {'sha256': 'a' * 64}, runtime_modes={'aes_available': True})
         self.assertFalse(console_mode(CHOICE, {}, [plain]))
         self.assertTrue(console_mode(CHOICE, {}, [plain, console]))             # no archive set any more: the game made tells
+        lost = SimpleNamespace(system='ng', identity='lost', report=str(self.root / 'gone.json'), executable='')
+        self.assertTrue(console_mode(CHOICE, {}, [lost]))                       # known by its exe alone: it cannot be told
+        with mock.patch.object(bios_choice, 'of_export', return_value='own'):
+            self.assertEqual(self.ask([lost], {}), {'ask': True, 'games': 1, 'saves': 'carried', 'console': True})
 
     def with_archive(self, made, found):
         with mock.patch('retrorecomp.neogeo.validate_bios', return_value={'sha256': 'a' * 64, **found}):

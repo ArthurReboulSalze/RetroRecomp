@@ -23,6 +23,7 @@ class Choice:
     option: str         # the setting's name in the preferences
     path: str           # the firmware option it goes with: the player's own archive
     module: str         # OFFERED, FAMILY, LABEL and `archive()` of the free BIOS
+    check: str          # `module:function`, the machine's check of an archive
     saves: str = ''     # its `take_over`: the scores made with the player's BIOS, for the game made with the free one ('' = they start again)
 
     @property
@@ -32,6 +33,11 @@ class Choice:
     def source(self):
         return importlib.import_module('.' + self.module, __package__)
 
+    def validate(self, path: Path) -> dict:
+        """The report's `bios` record of an archive."""
+        module, _, name = self.check.partition(':')
+        return getattr(importlib.import_module('.' + module, __package__), name)(path)
+
     def offered(self) -> bool:
         return self.source().archive() is not None
 
@@ -39,7 +45,7 @@ class Choice:
         return self.free, OWN
 
 
-CHOICES = {'ng': Choice('ng_firmware', 'ng_bios', 'neogeo_neofree', 'neogeo_takeover')}
+CHOICES = {'ng': Choice('ng_firmware', 'ng_bios', 'neogeo_neofree', 'neogeo:validate_bios', 'neogeo_takeover')}
 
 
 def of(system: str) -> Choice | None:
@@ -90,11 +96,13 @@ def saved_change(choice: Choice, saved: dict, shown) -> dict:
     return {choice.option: shown} if shown in choice.values() and shown != used(choice, saved) else {}
 
 
-def waits(system: str, options: dict, unasked, report: dict | None) -> bool:
-    """Whether a run must leave the game of `report` as it is: made with the player's own BIOS, and given the free one with no answer."""
+def waits(system: str, options: dict, unasked, report: dict | None, executables=()) -> bool:
+    """Whether a run must leave the game of `report` as it is: made with the player's own BIOS, and given the free one with no answer.
+    `executables`: its exes, read when the report is missing or does not say (`of_export`)."""
     choice = of(system) if system in unasked else None
-    return (choice is not None and options.get(choice.path) == str(choice.source().archive())
-            and of_report(system, report or {}) == OWN)
+    if choice is None or options.get(choice.path) != str(choice.source().archive()):
+        return False
+    return (of_report(system, report or {}) or next(filter(None, (of_export(system, path) for path in executables)), None)) == OWN
 
 
 def needed(system: str) -> str:
@@ -106,12 +114,14 @@ def own_of_export(game, options: dict) -> dict:
     """`options` for one game made again from Compiled Games: where `waits` would leave it, the field is emptied, so that the game's own
     firmware is taken back from its export (firmware_back.complete)."""
     from .compiled_games import read_json
-    choice = CHOICES.get(game.system)
+    if game.system not in options.get(UNASKED, ()):
+        return options
     try:
-        report = read_json(game.report) if choice is not None and game.report else None
+        report = read_json(game.report) if game.report else None
     except (OSError, ValueError):
         report = None
-    return {**options, choice.path: ''} if report and waits(game.system, options, options.get(UNASKED, ()), report) else options
+    left = waits(game.system, options, options[UNASKED], report if isinstance(report, dict) else None, [game.executable])
+    return {**options, CHOICES[game.system].path: ''} if left else options
 
 
 def _saves(system: str):
@@ -124,16 +134,22 @@ def delivered(system: str, folder: Path, executable: Path, report: dict, open_no
     `record()`), or None when there was nothing to take. `open_now()`: whether the game is being played, which leaves them for later.
     `earlier`: what the report said before; scores it left for later are lost once the game has a save of its own."""
     module = _saves(system)
-    done = module.take_over(folder, executable, report, open_now) if module else None
+    done = module.take_over(folder, executable, report, open_now, _tries(earlier)) if module else None
     if done is None and module and earlier and not earlier.get('final') and of_report(system, report) != OWN:
         return module.refused('the game has a save of its own now, or theirs is gone')
     return done
 
 
-def not_yet(system: str, why: str):
+def _tries(earlier: dict | None) -> int:
+    """The failed tries of a record that is not final: a game made again after a refusal starts anew."""
+    count = earlier.get('tries') if earlier and not earlier.get('final') else 0
+    return count if isinstance(count, int) else 0
+
+
+def not_yet(system: str, why: str, earlier: dict | None = None):
     """`delivered` that could not be done now, and is tried again later; None for a machine that takes no scores over."""
     module = _saves(system)
-    return module.waiting(why) if module else None
+    return module.waiting(why, _tries(earlier)) if module else None
 
 
 def of_report(system: str, report: dict) -> str | None:
@@ -155,6 +171,26 @@ def of_game(game) -> str | None:
     except (OSError, ValueError, TypeError):
         return None
     return of_report(game.system, report) if isinstance(report, dict) else None
+
+
+def of_export(system: str, executable) -> str | None:
+    """`of_report` from the exe itself: its identity record (1.11.0), else the BIOS it holds. None when neither says."""
+    from .compiled_games import trailer_record
+    choice, executable = CHOICES.get(system), Path(executable)
+    if choice is None or not executable.is_file():
+        return None
+    said = of_report(system, trailer_record(executable) or {})
+    if said:
+        return said
+    import tempfile
+    from types import SimpleNamespace
+    from .firmware_back import complete
+    with tempfile.TemporaryDirectory(prefix='rr-bios-', ignore_cleanup_errors=True) as folder:
+        found = complete(SimpleNamespace(system=system, executable=str(executable)), {choice.path: ''}, folder).options[choice.path]
+        try:
+            return of_report(system, {'bios': choice.validate(Path(found))}) if found else None
+        except (OSError, ValueError):
+            return None
 
 
 def label(system: str, value: str, tr) -> str:

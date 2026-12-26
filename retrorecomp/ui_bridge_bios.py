@@ -17,19 +17,16 @@ NO_QUESTION = {'ask': False, 'games': 0, 'saves': '', 'console': False}
 
 def console_mode(choice, saved: dict, made) -> bool:
     """Whether the player's own BIOS has the console mode (AES, F11), which goes away with the free one: in the archive set, or in a game of
-    `made`. True when the archive set cannot be read: it cannot be told then."""
+    `made`. True when the archive set, or a game's report, cannot be read: it cannot be told then."""
     from .bios_tree import lookup
     from .compiled_games import read_json
-    from .neogeo import validate_bios
     from .paths import selected_bios_path
     own = selected_bios_path(saved.get(choice.path)) or lookup([choice.path]).get(choice.path)
-    if own:
-        try:
-            if 'aes' in validate_bios(Path(own)):
-                return True
-        except (OSError, ValueError):
-            return True
-    return any((read_json(game.report).get('runtime_modes') or {}).get('aes_available') is True for game in made)
+    try:
+        return bool(own and 'aes' in choice.validate(Path(own))
+                    or any((read_json(game.report).get('runtime_modes') or {}).get('aes_available') is True for game in made))
+    except (OSError, ValueError, TypeError, AttributeError):
+        return True
 
 
 class BiosServices:
@@ -51,7 +48,8 @@ class BiosServices:
                 keys, where = [entry.key] if entry is not None else [], 'games'
             if not self.has_neo_geo(keys, where):
                 return dict(NO_QUESTION)
-            made = [game for game in self.games_made(keys, where) if bios_choice.of_game(game) == bios_choice.OWN]
+            made = [game for game in self.games_made(keys, where)
+                    if (bios_choice.of_game(game) or bios_choice.of_export(game.system, game.executable)) == bios_choice.OWN]
             if not made and not bios_choice.own_set(choice, self.saved):
                 return dict(NO_QUESTION)
             console = console_mode(choice, self.saved, made)

@@ -12,12 +12,14 @@ or batch, until it is done, refused, or the game made with NeoFree BIOS was play
 game's). Original work: MIT."""
 from __future__ import annotations
 
-from dataclasses import dataclass
+import contextlib
+from dataclasses import dataclass, replace
 import hashlib
 import json
 import os
 from pathlib import Path
 import shutil
+import subprocess
 import tempfile
 import uuid
 
@@ -34,24 +36,35 @@ LIMIT = 240
 
 
 CARRIED, LOST, UNSURE, WAITING = 'carried', 'not carried', 'not shown', 'waiting'
+TRIES = 3
 LATER = 'Close the game and convert it again before you play it: once it has scores of its own, those stay in their own save.'
 
 
 @dataclass(frozen=True)
 class Outcome:
-    """What became of the card and of the scores, two facts, and the line for the log. `final`: it is not tried again."""
+    """What became of the card and of the scores, two facts, and the line for the log. `final`: it is not tried again. `tries`: how many
+    times the hidden runs failed (`TRIES` is the last); a game that is open, or Stop, is no try."""
     card: str
     scores: str
     line: str
     final: bool = True
+    tries: int = 0
 
     def record(self) -> dict:
         """The report's `own_bios_scores`."""
-        return {'final': self.final, 'card': self.card, 'scores': self.scores, 'settings': LOST, 'note': self.line}
+        return {'final': self.final, 'card': self.card, 'scores': self.scores, 'settings': LOST, 'note': self.line,
+                **({'tries': self.tries} if self.tries else {})}
 
 
-def waiting(why: str) -> Outcome:
-    return Outcome(WAITING, WAITING, f'the scores and the memory card made with your own BIOS were not carried over yet: {why}', final=False)
+def waiting(why: str, tries: int = 0) -> Outcome:
+    return Outcome(WAITING, WAITING, f'the scores and the memory card made with your own BIOS were not carried over yet: {why}', False, tries)
+
+
+def failed(tries: int) -> Outcome:
+    """A hidden run of the game did not end well, for the `tries`th time."""
+    if tries >= TRIES:
+        return replace(refused(f'the hidden runs of the game failed {tries} times'), tries=tries)
+    return waiting('a hidden run of the game did not end well. It is tried again the next time the game is converted.', tries)
 
 
 def refused(why: str) -> Outcome:
@@ -108,8 +121,11 @@ def _run(executable: Path, folder: Path, identity: str, memory: bytes) -> bytes 
     save.write_bytes(packed(identity, memory))
     script = folder / 'press.inputs'
     script.write_text(PRESS, encoding='ascii', newline='\n')
-    done = spawn([executable, '--headless', '--mvs', '--frames', FRAMES, '--persistent-memory', '--script', script,
-                  '--report', folder / 'run.json'], cwd=folder, timeout=LIMIT, capture_output=True)
+    try:
+        done = spawn([executable, '--headless', '--mvs', '--frames', FRAMES, '--persistent-memory', '--script', script,
+                      '--report', folder / 'run.json'], cwd=folder, timeout=LIMIT, capture_output=True)
+    except subprocess.TimeoutExpired:
+        return None
     return memory_in(content(save) or b'', identity) if done.returncode == 0 else None
 
 
@@ -136,9 +152,10 @@ SAID = {CARRIED: 'the scores and the memory card made with your own BIOS were ca
 CONSOLE_CARD = ' The memory card of the console mode (F11) stays in its own save.'
 
 
-def take_over(folder: Path, executable: Path, report: dict, open_now=lambda: False) -> Outcome | None:
+def take_over(folder: Path, executable: Path, report: dict, open_now=lambda: False, tries: int = 0) -> Outcome | None:
     """The game of `report`, in `folder`, was made with NeoFree BIOS: what became of its scores of the player's own BIOS. None when there is
-    nothing to do. `open_now()`: whether the game is being played, asked before the save is read and before the new one is written."""
+    nothing to do. `open_now()`: whether the game is being played, asked before the save is read and before the new one is written.
+    `tries`: the hidden runs that failed before."""
     from .neogeo_home import family_identity
     from .neogeo_neofree import FAMILY
     cart = (report.get('prepared_cartridge') or {}).get('sha256')
@@ -152,7 +169,7 @@ def take_over(folder: Path, executable: Path, report: dict, open_now=lambda: Fal
     if not source.is_file():
         return Outcome(LOST, LOST, 'only the console mode (F11) was played with your own BIOS: its memory card stays in its own save.') if console else None
     if open_now():
-        return waiting(f'the game is open. {LATER}')
+        return waiting(f'the game is open. {LATER}', tries)
     kept = content(source)
     if kept is None:
         return None
@@ -166,17 +183,17 @@ def take_over(folder: Path, executable: Path, report: dict, open_now=lambda: Fal
         shutil.copy2(executable, binary)
         fresh = _run(binary, room, identity, bytes(NVRAM + CARD))
         if fresh is None:
-            return waiting('a hidden run of the game did not end well. It is tried again the next time the game is converted.')
+            return failed(tries + 1)
         if not any(fresh[:NVRAM]):
             return refused('the game keeps no memory of its own')
         memory = merged(old, fresh)
         after = _run(binary, room, identity, memory)
         if after is None:
-            return waiting('a hidden run of the game did not end well. It is tried again the next time the game is converted.')
+            return failed(tries + 1)
         if after[NVRAM:] != old[NVRAM:]:
             return refused('the game did not keep the card')
     if open_now() or content(source) != kept:
-        return waiting(f'the game was opened meanwhile. {LATER}')
+        return waiting(f'the game was opened meanwhile. {LATER}', tries)
     if not deliver(target, packed(identity, memory)):
         return None
     scores = scores_after(old, fresh, after)
@@ -199,4 +216,5 @@ def deliver(target: Path, data: bytes) -> bool:
             os.replace(staged, target)
         return True
     finally:
-        staged.unlink(missing_ok=True)
+        with contextlib.suppress(OSError):          # held by another program: the save is there all the same
+            staged.unlink(missing_ok=True)

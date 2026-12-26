@@ -174,6 +174,10 @@ class ReleaseTests(unittest.TestCase):
         publication.check_public_file(name, (ROOT / name).read_bytes())
         with self.assertRaisesRegex(ValueError, 'not the accepted release'):
             publication.check_public_file(name, b'another ROM')
+        source = publication.UPX_SOURCE[0]
+        publication.check_public_file(source, (ROOT / source).read_bytes())
+        with self.assertRaisesRegex(ValueError, "Not UPX's source"):
+            publication.check_public_file(source, (ROOT / name).read_bytes())
         for other in ('assets/neofree-bios/other.zip', 'assets/game.neo', 'assets/neogeo.zip', 'assets/GAME.SMS',
                       'assets/sp-s2.sp1', 'assets/sfix.sfix', 'assets/000-lo.lo', 'assets/disk.D88', 'assets/tape.cas', 'assets/picture.zip.png',
                       'assets/plain-name'):

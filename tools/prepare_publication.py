@@ -137,8 +137,10 @@ GAME_DATA = (".sms", ".gg", ".gb", ".nes", ".fds", ".rom", ".bin", ".sfc", ".smc
 ARCHIVES = (".zip", ".7z", ".rar", ".iso", ".chd", ".cue", ".pbp", ".gbc", ".gba", ".pce", ".sgx", ".col", ".sg", ".32x", ".z64", ".n64", ".v64",
             ".adf", ".ipf", ".st", ".stx", ".msa", ".dsk", ".d64", ".g64", ".tap", ".tzx", ".sna", ".z80", ".lha",
             ".sp1", ".sfix", ".lo", ".img", ".dat", ".gz", ".tar", ".xz", ".cas", ".cdt", ".crt", ".cdi", ".gdi", ".mdf")
-# The two archives of the repository besides NeoFree BIOS: the maintainer campaigns' source, checked below, and UPX's own source.
-KNOWN_ARCHIVES = frozenset((*UNBUNDLED_FILES, "licenses/upx-5.3.1-src.tar.xz"))
+# The two archives of the repository besides NeoFree BIOS: the maintainer campaigns' source, whose content is checked below, and UPX's own
+# source, by its SHA-256.
+UPX_SOURCE = ("licenses/upx-5.3.1-src.tar.xz", "ece4a0cbbe9b6584de2e39d0d887b3ecdfd1648d5ad8e20266485a76de09c28a")
+KNOWN_ARCHIVES = frozenset((*UNBUNDLED_FILES, UPX_SOURCE[0]))
 # How an archive starts, whatever it is called: ZIP (also an empty one), 7z, RAR, gzip, XZ, bzip2, CHD.
 ARCHIVE_STARTS = (b"PK\x03\x04", b"PK\x05\x06", b"7z\xbc\xaf\x27\x1c", b"Rar!\x1a\x07", b"\x1f\x8b", b"\xfd7zXZ\0", b"BZh", b"MComprHD")
 
@@ -172,6 +174,8 @@ def check_public_file(name: str, data: bytes) -> None:
             raise ValueError(f'NeoFree BIOS is not the accepted release {neogeo_neofree.VERSION}: {name}')
     elif name not in KNOWN_ARCHIVES and (name.lower().endswith(game_extensions()) or data.startswith(ARCHIVE_STARTS)):
         raise ValueError(f'Game or system data in the repository: {name}')
+    if name == UPX_SOURCE[0] and digest(data) != UPX_SOURCE[1]:
+        raise ValueError(f"Not UPX's source archive: {name}")
     if name == 'assets/cover-references.json':
         from retrorecomp.cover_references import MAX_BYTES, validate_payload
         if len(data) > MAX_BYTES:
