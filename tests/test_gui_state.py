@@ -144,6 +144,7 @@ class OptionsFromProfiles(unittest.TestCase):
     def test_a_new_machines_options_reach_the_command_line_and_the_preferences(self):
         import argparse
         import RetroRecomp
+        from retrorecomp import neogeo_neofree
         from retrorecomp.paths import path_option_names
         from retrorecomp.systems import OptionKey, SystemProfile, registry
         from retrorecomp.systems.specs import Identify
@@ -173,8 +174,9 @@ class OptionsFromProfiles(unittest.TestCase):
             with patch('RetroRecomp.load_preferences', return_value={'x68_ipl': 'saved.dat'}):
                 machine = RetroRecomp.machine_keywords(args)
             self.assertEqual(machine['zz_rom'], Path('f.bin').resolve())
-            self.assertEqual((machine['zz_mode'], machine['x68_ram'], machine['x68_ipl'], machine['ng_bios']),
+            self.assertEqual((machine['zz_mode'], machine['x68_ram'], machine['x68_ipl'], machine['gba_bios']),
                              ('b', 4, 'saved.dat', None))
+            self.assertEqual(machine['ng_bios'], str(neogeo_neofree.archive()))      # none set: the free one that comes with us
             self.assertIs(RetroRecomp.switch_keywords(args)['zz_turbo'], False)
             self.assertIs(RetroRecomp.switch_keywords(parser.parse_args([]))['zz_turbo'], True)
             self.assertIn('zz_rom', path_option_names())

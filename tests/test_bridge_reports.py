@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from retrorecomp import core_budget, machine_cores, online, report_queue, ui_bridge
+from retrorecomp import core_budget, machine_cores, neogeo_neofree, online, report_queue, ui_bridge
 from retrorecomp.batch import BatchItem, system_output
 from retrorecomp.gui_common import INTERFACE_PREFERENCES, run_options
 from retrorecomp.i18n import LANGUAGES, tr
@@ -135,14 +135,16 @@ class Preferences(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         host = bridge(saved={'output': folder.name, 'custom_output': True, 'online_blocked': ['tag'], 'jobs': 2},
-                      items={'a': BatchItem(Path('C:/roms/a.sms'), 'A', 'sms', SHA), 'ng': BatchItem(Path('C:/roms/b.zip'), 'B', 'ng', SHA)})
+                      items={'a': BatchItem(Path('C:/roms/a.sms'), 'A', 'sms', SHA), 'ng': BatchItem(Path('C:/roms/b.zip'), 'B', 'ng', SHA),
+                             'gba': BatchItem(Path('C:/roms/c.gba'), 'C', 'gba', SHA)})
         settings = host.settings(['a'])
         self.assertEqual((settings['output'], settings['jobs']), (Path(folder.name).resolve(), 2))
         self.assertEqual((settings['options']['language'], settings['options']['passes']), ('en', 3))
         self.assertFalse({'online_blocked', 'output', 'jobs', 'use_shared_base'} & set(settings['options']))
         with self.assertRaises(ValueError) as refused:
-            host.settings(['a', 'ng'])
-        self.assertIn('Neo Geo', str(refused.exception))
+            host.settings(['a', 'gba'])
+        self.assertIn('Game Boy Advance', str(refused.exception))
+        self.assertEqual(host.settings(['a', 'ng'])['options']['ng_bios'], str(neogeo_neofree.archive()))      # it needs none: ours is taken
 
     def test_the_interfaces_own_preferences_stay_with_it(self):
         self.assertEqual(set(INTERFACE_PREFERENCES) & set(run_options(ui_bridge.conversion_preferences(self.saved()))), set())
