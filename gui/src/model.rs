@@ -210,7 +210,8 @@ impl Row {
             return Tint::Error;
         }
         match self.result.get("status").str() {
-            "error" | "unrecognized" | "skipped" => Tint::Error,
+            "error" | "unrecognized" => Tint::Error,
+            "skipped" => Tint::Normal,                  // left as it is, on purpose (a file of another system has its `error`)
             "success" | "existing" | "current" => Tint::Success,
             "stopped" => Tint::Muted,
             _ => Tint::Normal,
@@ -530,10 +531,17 @@ impl RowTexts<'_> {
         if row.status == "converting" && !row.clock.is_empty() {
             return row.clock.clone();
         }
+        if row.status == "skipped" && row.error.is_none() && !row.result.get("message").str().is_empty() {
+            // a game the converter leaves untouched on purpose: why, never « Different system »
+            return format!("{}: {}", self.strings.t("left_as_is"), short_error(row.result.get("message").str(), 90));
+        }
         let mut text = self.strings.t(&row.status);
         if matches!(row.status.as_str(), "created" | "created_look" | "created_experimental" | "pending_install" | "current" | "existing") {
             for id in row.result.get("missing_hardware").arr() {
                 text = format!("{text} · {}", self.strings.t(&format!("missing_{}", id.str())));
+            }
+            if !row.result.get("own_bios_scores").is_null() {
+                text = format!("{text} · {}", self.strings.t("ng_scores_waiting"));     // there only while they wait (batch.py)
             }
         }
         if row.status == "error" {
@@ -771,6 +779,25 @@ mod tests {
         assert!(texts.detail(&game, &[]).starts_with("missing_digital_video_detail · "));
         game.status = "waiting".into();
         assert_eq!(texts.status(&game, &[]), "waiting", "queued again, it says its turn only");
+    }
+
+    #[test]
+    fn scores_that_wait_and_a_game_left_as_it_is_are_said_on_the_row() {
+        let (strings, systems) = (Strings::default(), HashMap::new());
+        let texts = RowTexts { strings: &strings, systems: &systems };
+        let mut game = row("a", "alpha", 1);
+        for (status, key) in [("success", "created"), ("current", "current")] {
+            game.result = Json::parse(&format!(r#"{{"status":"{status}","own_bios_scores":{{"final":false,"scores":"waiting"}}}}"#)).unwrap();
+            game.status = Row::status_of(&game.result);
+            assert_eq!(texts.status(&game, &[]), format!("{key} · ng_scores_waiting"));
+        }
+        game.result = Json::parse(r#"{"status":"skipped","message":"Made with your own BIOS."}"#).unwrap();
+        game.status = Row::status_of(&game.result);
+        assert_eq!(texts.status(&game, &[]), "left_as_is: Made with your own BIOS.");
+        assert!(game.tint() == Tint::Normal);
+        game.error = Some("a Mega Drive cartridge".into());
+        assert_eq!(texts.status(&game, &[]), "skipped", "a file of another system");
+        assert!(game.tint() == Tint::Error);
     }
 
     #[test]

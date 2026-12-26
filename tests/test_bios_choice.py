@@ -221,6 +221,14 @@ class QuestionTests(ChoiceCase):
             bridge.chosen_games = lambda keys: [own] if keys in (['pick'], ['mine']) else []
             self.assertEqual(bridge.op_ng_firmware_question(keys, 'room')['ask'], asks, (keys, answer))
 
+    def test_the_card_says_the_scores_that_wait(self):
+        bridge = BiosServices()
+        bridge.tr = lambda key: key
+        free = {'sha256': 'b' * 64, 'family': FREE}
+        for record, waits in ((None, False), ({'final': False}, True), ({'final': True}, False)):
+            game = self.report('one', free, **({bios_choice.SCORES: record} if record else {}))
+            self.assertEqual(bridge.firmware_of(game)['firmware']['scores_wait'], waits, record)
+
     def test_the_answer_is_the_setting(self):
         bridge, kept = BiosServices(), {}
         bridge.set_preferences = kept.update
@@ -232,8 +240,8 @@ class QuestionTests(ChoiceCase):
     def test_the_card_names_the_bios_of_a_game(self):
         bridge = BiosServices()
         bridge.tr = lambda key: key
-        self.assertEqual(bridge.firmware_of(self.report('one', {'sha256': 'b' * 64, 'family': FREE})), {'firmware': {'id': FREE, 'label': 'NeoFree BIOS'}})
-        self.assertEqual(bridge.firmware_of(self.report('two', {'sha256': 'a' * 64})), {'firmware': {'id': 'own', 'label': 'ng_firmware_choice_own'}})
+        self.assertEqual(bridge.firmware_of(self.report('one', {'sha256': 'b' * 64, 'family': FREE})), {'firmware': {'id': FREE, 'label': 'NeoFree BIOS', 'scores_wait': False}})
+        self.assertEqual(bridge.firmware_of(self.report('two', {'sha256': 'a' * 64})), {'firmware': {'id': 'own', 'label': 'ng_firmware_choice_own', 'scores_wait': False}})
         self.assertEqual(bridge.firmware_of(self.report('three', {})), {})
         self.assertEqual(bridge.firmware_of(SimpleNamespace(system='md', report='x')), {})
 

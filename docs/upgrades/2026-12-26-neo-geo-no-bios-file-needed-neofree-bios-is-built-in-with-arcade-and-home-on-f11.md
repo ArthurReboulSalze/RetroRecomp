@@ -16,7 +16,8 @@ is inside Retro-Recomp. Drop a game, press Convert.
 - **Your scores and your memory card follow.** A game you played with your BIOS and convert with NeoFree BIOS takes them over, after a check that it reads
   them; the settings of the BIOS menu and the memory card of the console mode are not taken. Your old save stays where it is, untouched. If the
   check fails, the game starts fresh. The report says what came, the card and the scores apart. **Close the game before you convert it**: while it
-  is open nothing is taken, and it is tried again the next time you convert it, as long as you have not played the new one.
+  is open nothing is taken, and it is tried again the next time you convert it, as long as you have not played the new one. The game's row in
+  the queue and its card in Compiled Games say so while the scores wait.
 - **Quick states** belong to one BIOS and one mode: a state of another is refused and the game goes on.
 
 **What moves:** the **game** and **host stamps** of the Neo Geo, and the **game stamps** of the machines that share its build file (CPS-1, CPS-2, Konami,

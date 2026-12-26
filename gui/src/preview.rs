@@ -588,6 +588,7 @@ fn preview() {
             ui.systems.insert("ng".into(), System { id: "ng".into(), label: "Neo Geo".into(), name: "SNK Neo Geo".into(), ..Default::default() });
             (ui.games.list[0].title, ui.games.list[0].system) = ("Magician Lord".into(), "ng".into());
             ui.games.card.firmware = "NeoFree BIOS".into();
+            ui.games.card.scores_wait = true;
             ui.games.card.metadata = Json::parse(r#"{"release":"1990","developer":"ADK","publisher":"SNK","genre":"Platform","players":"1"}"#).unwrap();
             let (strings, systems, order) = (&ui.strings, &ui.systems, &ui.system_order);
             ui.games.refilter(strings, systems, order);

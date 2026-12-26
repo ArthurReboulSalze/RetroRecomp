@@ -1267,6 +1267,7 @@ impl App {
                     // an export found up to date keeps what its conversion said (gui_conversion.drain)
                     if matches!(result.get("status").str(), "existing" | "current") && row.result.get("status").str() == "success" {
                         if let (Json::Obj(mut merged), Json::Obj(newer)) = (row.result.clone(), result.clone()) {
+                            merged.retain(|(name, _)| name != "own_bios_scores");      // said again while they still wait
                             for (name, value) in newer {
                                 match merged.iter_mut().find(|(known, _)| *known == name) {
                                     Some(slot) => slot.1 = value,

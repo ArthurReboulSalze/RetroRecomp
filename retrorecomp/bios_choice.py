@@ -161,16 +161,25 @@ def of_report(system: str, report: dict) -> str | None:
     return choice.free if bios.get('family') == choice.free or bios['sha256'] in choice.source().identities() else OWN
 
 
-def of_game(game) -> str | None:
-    """`of_report` of a compiled game (compiled_games.Game), whose report is read; None when it cannot be."""
+def _report_of(game) -> dict:
+    """The report of a compiled game (compiled_games.Game) of a machine with the choice; {} when it cannot be read."""
     from .compiled_games import read_json
-    if game.system not in CHOICES or not game.report:
-        return None
     try:
-        report = read_json(game.report)
+        report = read_json(game.report) if game.system in CHOICES and game.report else None
     except (OSError, ValueError, TypeError):
-        return None
-    return of_report(game.system, report) if isinstance(report, dict) else None
+        report = None
+    return report if isinstance(report, dict) else {}
+
+
+def of_game(game) -> str | None:
+    """`of_report` of a compiled game, whose report is read; None when it cannot be."""
+    return of_report(game.system, _report_of(game))
+
+
+def scores_wait(game) -> bool:
+    """Whether its scores of the player's own BIOS were left for later: its next conversion tries again."""
+    record = _report_of(game).get(SCORES)
+    return isinstance(record, dict) and not record.get('final')
 
 
 def of_export(system: str, executable) -> str | None:

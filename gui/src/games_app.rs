@@ -399,6 +399,7 @@ impl App {
                     card.message.clear();
                     card.metadata = event.get("metadata").clone();
                     card.firmware = event.get("firmware").get("label").str().to_string();
+                    card.scores_wait = event.get("firmware").get("scores_wait").bool();
                     card.info_first = 0;
                     card.info_touched = Some(Instant::now());
                     self.show_cover(event.get("cover").opt_str().map(str::to_string));
@@ -513,6 +514,7 @@ impl App {
         card.key = key.clone();
         card.metadata = Json::Null;
         card.firmware.clear();
+        card.scores_wait = false;
         card.cover = None;
         card.cover_path = None;
         card.scaled = None;

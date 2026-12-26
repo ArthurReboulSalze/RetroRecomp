@@ -203,6 +203,8 @@ pub struct Card {
     pub metadata: Json,
     /// The BIOS the game was made with, on a machine that has the choice (the Neo Geo).
     pub firmware: String,
+    /// The scores of the player's own BIOS were left for later (bios_choice.scores_wait).
+    pub scores_wait: bool,
     /// A passing word under the cover (« Loading… », « Box art saved »…).
     pub message: String,
     /// A search of its own runs (Find cover, Fetch info): its buttons wait.
@@ -557,6 +559,9 @@ pub fn card_info(ui: &Ui) -> String {
     let mut lines = vec![ui.systems.get(&game.system).map_or(game.system.clone(), |system| system.name.clone()), String::new()];
     if !games.card.firmware.is_empty() {
         lines.insert(1, format!("{}: {}", ui.strings.t("ng_firmware_label"), games.card.firmware));
+        if games.card.scores_wait {
+            lines.insert(2, ui.strings.t("ng_scores_waiting_card"));
+        }
     }
     let known = !data.obj().is_empty();
     for key in ["release", "developer", "publisher", "genre", "players"] {

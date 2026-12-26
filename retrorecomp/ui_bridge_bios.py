@@ -77,9 +77,10 @@ class BiosServices:
         return list(made.values())
 
     def firmware_of(self, game) -> dict:
-        """The card's line: {'firmware': {'id', 'label'}}, or {} for a machine without the choice or a report that does not say."""
+        """The card's lines: {'firmware': {'id', 'label', 'scores_wait'}}, or {} for a machine without the choice or a report that does not say."""
         value = bios_choice.of_game(game)
-        return {'firmware': {'id': value, 'label': bios_choice.label(game.system, value, self.tr)}} if value else {}
+        return {'firmware': {'id': value, 'label': bios_choice.label(game.system, value, self.tr),
+                             'scores_wait': bios_choice.scores_wait(game)}} if value else {}
 
     def op_ng_firmware_answer(self, choice):
         """The card's answer: it is the setting from now on, and the question is not asked again."""
