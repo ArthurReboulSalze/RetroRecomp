@@ -316,7 +316,9 @@ fn preview() {
              ("firmware", 1120, 940, 1.0, false), ("firmware-least", 1060, 530, 1.0, false), ("firmware-end", 1120, 940, 1.0, false), ("tips-off", 1120, 940, 1.0, false), ("corners-square", 1120, 940, 1.0, false), ("options-pill", 1120, 940, 1.0, false), ("corners-pill", 1120, 940, 1.0, false), ("update-choice", 1060, 530, 1.0, false), ("update-base", 1060, 530, 1.0, false), ("update-notes", 1060, 530, 1.0, false),
              ("earlier-menu", 1120, 940, 1.0, false), ("earlier-notice", 1120, 940, 1.0, false), ("earlier-final", 1120, 940, 1.0, false),
              ("earlier-least", 1060, 530, 1.0, false), ("copies-1", 1120, 940, 1.0, false), ("copies-3", 1120, 940, 1.0, false),
-             ("copies-40", 1120, 940, 1.0, false), ("copies-least", 1060, 530, 1.0, false)];
+             ("copies-40", 1120, 940, 1.0, false), ("copies-least", 1060, 530, 1.0, false),
+             ("ngbios-options", 1120, 940, 1.0, false), ("ngbios-options-own", 1120, 940, 1.0, false), ("ngbios-options-list", 1120, 940, 1.0, false), ("ngbios-options-tip", 1120, 940, 1.0, false), ("ngbios-options-least", 1060, 530, 1.0, false), ("ngbios-options-own-least", 1060, 530, 1.0, false),
+             ("ngbios-card", 1120, 940, 1.0, false), ("ngbios-card-carried", 1120, 940, 1.0, false), ("ngbios-card-short", 1120, 940, 1.0, false), ("ngbios-card-least", 1060, 530, 1.0, false), ("ngbios-card-hidpi", 2240, 1880, 2.0, false)];
     if language != "en" && std::env::var("RETRO_RECOMP_PREVIEW_ONLY").is_err() {
         shots.retain(|shot| matches!(shot.0, "design" | "least" | "options" | "options-least" | "games" | "games-least" | "compiled-prompt" | "signed" | "signed-least" | "signed-bare" | "signed-long" | "signed-wide" | "signed-play" | "board"
                                           | "wall" | "wall-least" | "wall-icons" | "tile-tip" | "games-tip" | "welcome-arthur" | "wall-quit" | "wall-deck"
@@ -547,7 +549,7 @@ fn preview() {
         if ui.wall.open {
             front_end(&mut ui, &root, name);
         }
-        ui.options_open = name.starts_with("options");
+        ui.options_open = name.starts_with("options") || name.starts_with("ngbios-options");
         ui.games.open = name.starts_with("games") || name.starts_with("pane") || name == "signed-play";
         ui.games.card_width = if name == "games-narrow" { 190.0 } else { 0.0 };
         ui.games.card_closed = name.starts_with("games-closed") || name == "pane-closed";
@@ -591,8 +593,12 @@ fn preview() {
             ui.covers = Some(window);
         }
         if ui.options_open {
-            let machine = match name { "options-neogeo" | "options-machines-ng" => "ng", "options-megacd" => "megacd", "options-msx2plus" => "msx2plus", "options-least-machines" => "snes", "options-sms" => "sms", "options-gg" => "gg", _ => "scummvm" };
-            ui.options.load(&answer, &ui.strings, machine);
+            let machine = match name { "options-neogeo" | "options-machines-ng" => "ng", "options-megacd" => "megacd", "options-msx2plus" => "msx2plus", "options-least-machines" => "snes", "options-sms" => "sms", "options-gg" => "gg", _ if name.starts_with("ngbios") => "ng", _ => "scummvm" };
+            if name.starts_with("ngbios") {
+                ngbios_options(&mut ui, &answer, machine, name.contains("-own"));
+            } else {
+                ui.options.load(&answer, &ui.strings, machine);
+            }
             if let Some((background, accent)) = &custom {
                 ui.options.set_text("theme", crate::theme::CUSTOM.into());
                 ui.options.set_text("theme_background", background.clone());
@@ -618,6 +624,7 @@ fn preview() {
                 "options-account" | "options-signed" => Part::Account,
                 "options-machines" | "options-machines-ng" | "options-neogeo" | "options-sms" | "options-gg" | "options-megacd" | "options-msx2plus"
                     | "options-least-machines" | "options-large-machines" => Part::Machines,
+                _ if name.starts_with("ngbios") => Part::Machines,
                 _ => Part::General,
             });
             ui.options.list_focus = name == "options-focus";
@@ -751,6 +758,13 @@ fn preview() {
             }
             ui.overlay = Some(Overlay::Sheet(sheet));
         }
+        if name.starts_with("ngbios-card") {
+            // asked before a line starts: Neo Geo games waiting, nothing running
+            ui.converting = false;
+            ui.systems.insert("ng".into(), System { id: "ng".into(), label: "Neo Geo".into(), name: "SNK Neo Geo".into(), ..Default::default() });
+            ui.queue.rows = ["Metal Slug", "Garou - Mark of the Wolves", "Blazing Star", "Windjammers"].iter().enumerate()
+                .map(|(index, title)| row(&format!("n{index}"), title, "ng", "waiting", "")).collect();
+        }
         if name == "menu" {
             let items = vec![Item::Command { label: ui.tr("start_selected"), enabled: true, action: Action::None }, Item::Separator,
                              Item::Cascade { label: ui.tr("video_timing"), enabled: true, items: vec![
@@ -779,6 +793,19 @@ fn preview() {
             let mut card = crate::options_app::theme_card(&ui);
             card.fields[0].text = "Midnight blue".into();
             ui.overlay = Some(Overlay::Prompt(card));
+        }
+        // « ngbios-options-tip », « ngbios-options-list »: the words of the Neo Geo's BIOS row, and its list open
+        if name.starts_with("ngbios-options-") {
+            let column = &layout.options.as_ref().unwrap().columns[crate::options::PANEL];
+            let (rect, entries, chosen) = column.widgets.iter().find_map(|widget| match &widget.kind {
+                crate::options::Kind::Choice { pick: crate::options::Pick::Value(key, _), entries, chosen } if key == "ng_firmware" => Some((widget.rect, entries.clone(), *chosen)),
+                _ => None,
+            }).unwrap();
+            if name.ends_with("tip") {
+                ui.tooltip = Some(("NeoFree BIOS: free, nothing to add, with the home console mode (F11).\nMy own BIOS: your BIOS set (ZIP).\nUsed from the next conversion on; games already converted keep theirs.".into(), (rect.x + rect.w / 2, rect.bottom() - 6)));
+            } else if name.ends_with("list") {
+                ui.overlay = Some(Overlay::Dropdown(crate::overlay::Dropdown::new(rect, entries, chosen, Action::OptionPicked)));
+            }
         }
         // the columns' menu open on a list's captions (columns.rs)
         if name == "queue-path-menu" || name.starts_with("games-columns") {
@@ -904,11 +931,58 @@ fn preview() {
             }
             eprintln!("{name}: {:.1} ms a frame of the card alone", started.elapsed().as_secs_f64() * 100.0);
         }
+        if let Some(which) = name.strip_prefix("ngbios-card") {
+            let mut canvas = Canvas::new(&mut pixels, width, height);
+            canvas.corners = ui.corners;
+            ngbios_card(which).paint(&mut Paint { c: &mut canvas, text: &mut text, icons: &mut icons, pal, s }, (width, height));
+        }
         let mut file = std::fs::File::create(folder.join(format!("{name}-{language}.ppm"))).unwrap();
         write!(file, "P6\n{width} {height}\n255\n").unwrap();
         let bytes: Vec<u8> = pixels.iter().flat_map(|pixel| [(pixel >> 16) as u8, (pixel >> 8) as u8, *pixel as u8]).collect();
         file.write_all(&bytes).unwrap();
     }
+}
+
+/// « ngbios-options »: the Neo Geo's page with its choice of BIOS, before the converter gives it (the pictures for Arthur, 26 December
+/// 2026; English words of the scene's own).
+fn ngbios_options(ui: &mut Ui, answer: &Json, machine: &str, own: bool) {
+    ui.options.load(answer, &ui.strings, machine);
+    if let Some(page) = ui.options.machines.iter_mut().find(|page| page.id == "ng") {
+        let mut choice = page.options[0].clone();
+        choice.kind = crate::options::OptKind::Choice;
+        (choice.name, choice.label, choice.label_key, choice.top) = ("ng_firmware".into(), "BIOS".into(), false, true);
+        choice.choices = vec![("neofree".into(), None, Some("NeoFree BIOS · built in".into())), ("own".into(), None, Some("My own BIOS".into()))];
+        for option in page.options.iter_mut().filter(|option| option.name == "ng_bios") {
+            option.when = Some(("ng_firmware".into(), "own".into()));
+        }
+        page.options.insert(0, choice);
+    }
+    ui.options.set_text("ng_firmware", if own { "own" } else { "neofree" }.into());
+    if own {
+        ui.options.set_text("ng_bios", r"D:\Retro-Recomp\datas\bios\Arcade\SNK\Neo Geo\neogeo.zip".into());
+        ui.options.statuses.insert("ng_bios".into(), "BIOS not checked yet.".into());
+    }
+}
+
+/// « ngbios-card »: the question, with the logo of RETRO_RECOMP_PREVIEW_NEOFREE (a file of Arthur's, in no repository of ours yet).
+fn ngbios_card(which: &str) -> crate::firmware_card::FirmwareCard {
+    let file = std::env::var("RETRO_RECOMP_PREVIEW_NEOFREE").expect("RETRO_RECOMP_PREVIEW_NEOFREE=<the logo, PNG>");
+    let whole = crate::png::decode(&std::fs::read(file).unwrap()).unwrap();
+    let ground = whole.pixels[0];
+    let drawn = |x: usize, y: usize| whole.pixels[y * whole.width + x] != ground;
+    let (left, right) = ((0..whole.width).find(|&x| (0..whole.height).any(|y| drawn(x, y))).unwrap(), (0..whole.width).rfind(|&x| (0..whole.height).any(|y| drawn(x, y))).unwrap());
+    let (top, bottom) = ((0..whole.height).find(|&y| (0..whole.width).any(|x| drawn(x, y))).unwrap(), (0..whole.height).rfind(|&y| (0..whole.width).any(|x| drawn(x, y))).unwrap());
+    let pixels = (top..=bottom).flat_map(|y| whole.pixels[y * whole.width + left..=y * whole.width + right].to_vec()).collect();
+    let logo = crate::gfx::Image { width: right - left + 1, height: bottom - top + 1, pixels };
+    let saves = match which {
+        "-carried" => "Your scores and memory cards come along.",
+        "-short" => "",
+        _ => "Scores and memory cards start fresh with it. The ones you have now are kept, and come back if you return to your own BIOS.",
+    };
+    let button = |label: &str, primary| Choice { label: label.into(), note: String::new(), primary, action: Action::None };
+    crate::firmware_card::FirmwareCard::new("A free BIOS for your Neo Geo games".into(),
+        "Retro-Recomp now comes with NeoFree BIOS: free, open, and with the home console mode (F11). Your games can use it from this conversion on.".into(),
+        saves.into(), vec![button("Keep my BIOS", false), button("Switch to NeoFree", true)], Action::None, logo)
 }
 
 /// As the decoder does: each cover and icon fitted to its slot, and to the chosen game's size.
