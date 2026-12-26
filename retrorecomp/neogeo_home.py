@@ -27,6 +27,7 @@ FEATURES_OFFSET, HOLDS_HOME = 0x60a, 0x0001
 STATUS_BIT = '(geo_get_system() == SYSTEM_AES ? 0x00 : 0x80)'
 HELD_BIT = '(geo_get_system() == SYSTEM_AES || rr_ng_home_held ? 0x00 : 0x80)'
 PREFIX = 'home-'
+CONSOLE_BIOS = 'neo-epo.bin'
 
 
 def marked(program: bytes) -> bool:
@@ -54,6 +55,14 @@ def home_available(content: Path, bios: Path) -> bool:
     """An arcade-only cartridge keeps « Arcade Only »: to offer Home there, take this one condition out."""
     from .neogeo_build import aes_compatible
     return home_by_program(bios) and aes_compatible(content)
+
+
+def bios_status(path: Path) -> dict:
+    """`neogeo.validate_bios` for the Options page, which offers F11 to the console where the archive has its BIOS: with the mark,
+    no game converted with this archive has a console mode."""
+    from .neogeo import validate_bios
+    found = validate_bios(path)
+    return {key: value for key, value in found.items() if key != 'aes'} if home_by_program(path) else found
 
 
 def project_home(project: Path) -> bool:
@@ -103,10 +112,24 @@ def state_lines(config: str, home: str) -> str:
     return config.replace(line, f'#define RR16_STATE_ROM (rr_ng_home()?{json.dumps(home)}:{value})\n#define RR_NG_SAVE_ROM {value}')
 
 
+def drop_console_bios(archive: Path) -> None:
+    """The project's own copy of the archive, without the console BIOS that no mode of this game starts: not packed, not translated."""
+    with ZipFile(archive) as source:
+        kept = [(entry, source.read(entry)) for entry in source.infolist() if entry.filename != CONSOLE_BIOS]
+        if len(kept) == len(source.infolist()):
+            return
+    smaller = archive.with_suffix('.tmp')
+    with ZipFile(smaller, 'w') as target:
+        for entry, data in kept:
+            target.writestr(entry, data)
+    smaller.replace(archive)
+
+
 def staged(project: Path) -> None:
     """`extension.staged` of the build's staging: nothing without the mark."""
     if not project_home(project):
         return
+    drop_console_bios(project / 'bios.zip')
     from .neogeo import parse_neo, validate_bios
     from .pinned_text import write_changed
     patch_engine(project / 'engine')
@@ -116,10 +139,16 @@ def staged(project: Path) -> None:
 
 
 def routes(project: Path, set_name: str, planned: dict) -> dict:
-    """`extension.routes` of the native build, and of the packed game's check: Home in the place of the console."""
+    """`extension.routes` of the native build, and of the packed game's check: the game's own Home routes join the planned ones. A developer
+    plan may add others, under other names; without the mark it cannot ask for Home (as for the console, `extended_routes`)."""
     if not project_home(project):
+        if any(name.startswith(PREFIX) for name in planned):
+            raise ValueError('Home qualification requested for an unavailable machine mode.')
         return planned
-    return {name: route for name, route in planned.items() if not name.startswith('aes-')} | home_routes(set_name)
+    own = home_routes(set_name)
+    if own.keys() & planned.keys():
+        raise ValueError('Extra Neo Geo route cannot replace a mandatory route.')
+    return planned | own
 
 
 def check_both_modes(executable: Path, project: Path) -> dict:
@@ -164,3 +193,12 @@ def check_both_modes(executable: Path, project: Path) -> dict:
                 raise ConversionError('Neo Geo: the scores written in one mode were not read in the other.')
             shared[first] = True
     return result
+
+
+def both_modes_text(checked: dict) -> str:
+    """The log's line after `check_both_modes`: only what was seen."""
+    names = {'mvs': 'Arcade', 'home': 'Home'}
+    read = [f'{names[first]} read in {names[second]}' for first, second in (('mvs', 'home'), ('home', 'mvs'))
+            if checked['saves_read_by_the_other_mode'][first]]
+    return ('Neo Geo: a quick state of the other mode is refused; ' +
+            ('scores of ' + ', scores of '.join(read) + '.' if read else 'no score was written on these routes, so none was read in the other mode.'))

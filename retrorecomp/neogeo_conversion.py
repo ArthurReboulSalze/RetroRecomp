@@ -308,8 +308,9 @@ def _convert(path: Path, *, ng_bios=None, bios=None, title=None, output=None, co
         ordinary=mvs.result()
         if other:ordinary[second]=other.result()
     if home:
-        emit('Neo Geo: checking Arcade and Home together: quick states refused, scores shared.')
+        emit('Neo Geo: checking Arcade and Home together: quick states and scores.')
         ordinary['arcade_and_home']=neogeo_home.check_both_modes(packed,project)
+        emit(neogeo_home.both_modes_text(ordinary['arcade_and_home']))
     timings['ordinary_saves']=round(time.perf_counter()-phase,3)
     from .metadata import game_metadata
     from .neogeo_knowledge import remember

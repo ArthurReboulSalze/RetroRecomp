@@ -1130,7 +1130,7 @@
     "game"
    ],
    "why": "neogeo_build.py gives its caller one optional argument, `extension`, called on the staged project and on the planned routes. Only the Neo Geo passes one; the generated games of the others are the same.",
-   "change": "docs/UPGRADES.md, « Neo Geo: Arcade and Home on F11 with a system ROM that supports it (1.15.7) »"
+   "change": "docs/UPGRADES.md#neo-geo-arcade-and-home-on-f11-for-a-system-rom-not-accepted-yet-1157"
   },
   {
    "release": "1.15.7",
@@ -1142,7 +1142,7 @@
     "host"
    ],
    "why": "Home held by the program on the arcade board, and F11 between Arcade and Home, with a system ROM that carries the mark. With any other the generated engine and headers are those of before.",
-   "change": "docs/UPGRADES.md, « Neo Geo: Arcade and Home on F11 with a system ROM that supports it (1.15.7) »"
+   "change": "docs/UPGRADES.md#neo-geo-arcade-and-home-on-f11-for-a-system-rom-not-accepted-yet-1157"
   }
  ]
 }

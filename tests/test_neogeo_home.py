@@ -87,6 +87,37 @@ class TheBuildTests(HomeCase):
         neogeo_home.staged(self.root)
         self.assertEqual(neogeo_home.routes(self.root, 'authored', {'play': 1, 'aes-play': 2}), {'play': 1, 'aes-play': 2})
 
+    def test_the_console_bios_no_mode_starts_leaves_the_projects_copy_only(self):
+        self.project(program())
+        path = self.root / 'bios.zip'
+        def add_console():
+            with ZipFile(path, 'a') as archive:
+                archive.writestr('neo-epo.bin', b'console')
+        add_console()
+        with ZipFile(path) as archive:
+            before = {name: archive.read(name) for name in archive.namelist()}
+        neogeo_home.drop_console_bios(path)
+        with ZipFile(path) as archive:
+            self.assertEqual({name: archive.read(name) for name in archive.namelist()}, {name: data for name, data in before.items() if name != 'neo-epo.bin'})
+        kept = path.read_bytes()
+        neogeo_home.drop_console_bios(path)
+        self.assertEqual(path.read_bytes(), kept)
+        self.assertEqual([item.name for item in self.root.glob('bios*')], ['bios.zip'])
+        self.project(program(features=0))                       # no mark: F11 has the console, its BIOS stays
+        add_console()
+        neogeo_home.staged(self.root)
+        with ZipFile(path) as archive:
+            self.assertIn('neo-epo.bin', archive.namelist())
+
+    def test_the_options_page_offers_no_console_with_the_mark(self):
+        from retrorecomp.options_service import firmware_status
+        found = dict(FIRMWARE, aes={'sha256': 'b' * 64})
+        for data, key in ((program(), 'ng_bios_valid'), (program(features=0), 'ng_bios_dual')):
+            with mock.patch('retrorecomp.neogeo.validate_bios', return_value=found):
+                self.assertEqual(firmware_status(lambda name, **values: name, 'en', 'ng_bios', str(self.bios(data))), (True, key))
+        with mock.patch('retrorecomp.neogeo.validate_bios', side_effect=ValueError('refused')):
+            self.assertEqual(firmware_status(lambda name, **values: name, 'en', 'ng_bios', str(self.bios(program()))), (False, 'ng_bios_invalid'))
+
     def test_with_the_mark_home_takes_the_place_of_the_console(self):
         before, (mode, state) = self.project(program())
         self.assertIn('#define RR_NG_AES_AVAILABLE 1\n', before[0])
@@ -138,16 +169,31 @@ class TheRoutesTests(unittest.TestCase):
         self.assertEqual(route_arguments('play'), [])
 
     def test_they_take_the_place_of_the_consoles_in_the_routes_of_the_game(self):
-        planned = extended_routes('authored', {'authored': {'end-extra': (30, '0 00 00 0 0\n')}}, aes=True)
+        planned = extended_routes('authored', {'authored': {'end-extra': (30, '0 00 00 0 0\n'), 'home-end': (30, '0 00 00 0 0\n')}})
         kept = dict(planned)
         with mock.patch.object(neogeo_home, 'project_home', return_value=True):
             routes = neogeo_home.routes(Path('.'), 'authored', planned)
         self.assertEqual(planned, kept)
-        self.assertEqual(set(routes), {*qualification_routes('authored'), 'end-extra', 'home-attract', 'home-play', 'home-actions'})
-        self.assertEqual({name: routes[name] for name in kept if not name.startswith('aes-')}, {name: row for name, row in kept.items() if not name.startswith('aes-')})
+        self.assertEqual(set(routes), {*qualification_routes('authored'), 'end-extra', 'home-end', 'home-attract', 'home-play', 'home-actions'})
+        self.assertEqual({name: routes[name] for name in kept}, kept)
+
+    def test_a_developer_plan_asks_for_home_only_where_it_is_and_replaces_nothing(self):
+        plan = lambda name: extended_routes('authored', {'authored': {name: (30, '0 00 00 0 0\n')}})
+        with mock.patch.object(neogeo_home, 'project_home', return_value=False), self.assertRaisesRegex(ValueError, 'unavailable machine mode'):
+            neogeo_home.routes(Path('.'), 'authored', plan('home-end'))
+        with mock.patch.object(neogeo_home, 'project_home', return_value=True):
+            for name in ('home-attract', 'home-play', 'home-actions'):
+                with self.assertRaisesRegex(ValueError, 'cannot replace a mandatory route'):
+                    neogeo_home.routes(Path('.'), 'authored', plan(name))
 
 
 class TheGameTests(unittest.TestCase):
+    def test_the_log_says_only_what_was_seen(self):
+        text = lambda mvs, home: neogeo_home.both_modes_text({'saves_read_by_the_other_mode': {'mvs': mvs, 'home': home}})
+        self.assertIn('scores of Arcade read in Home, scores of Home read in Arcade.', text(True, True))
+        self.assertTrue(text(True, None).endswith('scores of Arcade read in Home.'))
+        self.assertIn('no score was written', text(None, None))
+
     def test_the_save_and_the_learned_paths_stay_the_boards(self):
         saves = (ROOT / 'native/neogeo_persistence.c').read_text(encoding='utf-8')
         self.assertEqual(saves.count('RR16_STATE_ROM'), 1)                              # the default of RR_NG_SAVE_ROM only
