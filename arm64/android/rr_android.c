@@ -1,0 +1,46 @@
+/* rr_android.c: linked into every game built for Android (game.cmake, ld's --wrap). MIT, Retro-Recomp.
+ * There the running program is the system's own (app_process) and SDL has no base folder, so « where am I? » is answered with the game's own file, given by the app
+ * (start.c, RR_ANDROID_GAME): settings, saves and disc data are then found beside it, as on a computer.
+ * And the app gives the game its room on the screen: a game cannot size or move its window, but SDL would believe it did and draw at the size asked for. */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/types.h>
+
+ssize_t __real_readlink(const char *path, char *out, size_t cap);
+ssize_t __real___readlink_chk(const char *path, char *out, size_t cap, size_t room);
+FILE *__real_fopen(const char *path, const char *mode);
+void *SDL_malloc(size_t size);
+
+static const char *own_file(const char *path) {
+    const char *own = path && !strcmp(path, "/proc/self/exe") ? getenv("RR_ANDROID_GAME") : NULL;
+    return own && own[0] == '/' ? own : NULL;
+}
+static ssize_t copied(const char *own, char *out, size_t cap) {
+    size_t n = strlen(own);
+    if (n > cap) n = cap;
+    memcpy(out, own, n);      /* no end mark, as readlink */
+    return (ssize_t)n;
+}
+ssize_t __wrap_readlink(const char *path, char *out, size_t cap) {
+    const char *own = own_file(path);
+    return own ? copied(own, out, cap) : __real_readlink(path, out, cap);
+}
+ssize_t __wrap___readlink_chk(const char *path, char *out, size_t cap, size_t room) {
+    const char *own = own_file(path);
+    return own && cap <= room ? copied(own, out, cap) : __real___readlink_chk(path, out, cap, room);
+}
+FILE *__wrap_fopen(const char *path, const char *mode) {
+    const char *own = own_file(path);
+    return __real_fopen(own ? own : path, mode);
+}
+char *__wrap_SDL_GetBasePath(void) {
+    const char *own = own_file("/proc/self/exe"), *end = own ? strrchr(own, '/') : NULL;
+    size_t n = end ? (size_t)(end - own) + 1 : 0;
+    char *out = n ? SDL_malloc(n + 1) : NULL;
+    if (out) { memcpy(out, own, n); out[n] = 0; }
+    return out;
+}
+void __wrap_SDL_SetWindowSize(void *window, int w, int h) { (void)window; (void)w; (void)h; }
+void __wrap_SDL_SetWindowMinimumSize(void *window, int w, int h) { (void)window; (void)w; (void)h; }
+void __wrap_SDL_SetWindowPosition(void *window, int x, int y) { (void)window; (void)x; (void)y; }
