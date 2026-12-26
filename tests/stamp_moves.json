@@ -1130,7 +1130,7 @@
     "game"
    ],
    "why": "neogeo_build.py gives its caller one optional argument, `extension`, called on the staged project and on the planned routes. Only the Neo Geo passes one; the generated games of the others are the same.",
-   "change": "docs/UPGRADES.md#neo-geo-arcade-and-home-on-f11-for-a-system-rom-not-accepted-yet-1157"
+   "change": "docs/UPGRADES.md#neo-geo-no-bios-file-needed-neofree-bios-is-built-in-with-arcade-and-home-on-f11-1157"
   },
   {
    "release": "1.15.7",
@@ -1141,8 +1141,8 @@
     "game",
     "host"
    ],
-   "why": "Home held by the program on the arcade board, and F11 between Arcade and Home, with a system ROM that carries the mark. With any other the generated engine and headers are those of before.",
-   "change": "docs/UPGRADES.md#neo-geo-arcade-and-home-on-f11-for-a-system-rom-not-accepted-yet-1157"
+   "why": "Home held by the program on the arcade board, and F11 between Arcade and Home, with a system ROM that carries the mark. With any other the generated engine and headers are those of before. NeoFree BIOS is such a ROM and comes with Retro-Recomp: a game made with it embeds its notice, has its own save and shows its start screen.",
+   "change": "docs/UPGRADES.md#neo-geo-no-bios-file-needed-neofree-bios-is-built-in-with-arcade-and-home-on-f11-1157"
   },
   {
    "release": "1.15.7",

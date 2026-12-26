@@ -2273,7 +2273,7 @@
     "options_nes": "Nintendo NES",
     "options_nes_note": "Erweiterte native ROM-Abdeckung ist automatisch. PAL/NTSC lässt sich je Spiel wählen. NES-Exporte enthalten F8/F9-Schnellstände und automatische Zapper-Profile.",
     "options_ng": "Neo Geo",
-    "options_ng_note": "Unterstütztes Neo-Geo-Modulprofil. Erweiterter Modus standardmäßig aktiv (F5). F11 startet MVS oder AES neu, wenn das geprüfte BIOS neo-epo.bin enthält. Gemeinsame Steuerung, Vollbild, Filter und F8/F9. Kein BIOS wird bereitgestellt oder heruntergeladen.",
+    "options_ng_note": "Unterstütztes Neo-Geo-Modulprofil. Erweiterter Modus standardmäßig aktiv (F5). Keine BIOS-Datei nötig: NeoFree BIOS ist in Retro-Recomp enthalten, und F11 wechselt zwischen Arcade und Home. Mit deinem eigenen BIOS-Archiv bietet F11 die AES-Konsole, wenn neo-epo.bin darin ist.",
     "options_pce": "PC Engine / TurboGrafx-16",
     "options_pce_note": "Profil PC Engine / TurboGrafx-16: HuCards (.pce, oder ein ZIP mit einer; US-Karten des TurboGrafx-16 in beiden Dump-Reihenfolgen) der Standardplatinen und der Platine von Street Fighter II, NTSC, zwei Spieler. Der native Code stammt aus dem, was das Spiel nachweislich ausgeführt hat; der Rest bleibt interpretiert und wird gezählt. CD-ROM2-Discs gehören zum Profil PC Engine CD; kein SuperGrafx.",
     "options_pcecd": "PC Engine CD",

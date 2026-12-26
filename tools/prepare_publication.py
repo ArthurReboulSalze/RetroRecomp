@@ -129,6 +129,13 @@ BUNDLED_FILES = frozenset(p for p in PUBLIC_FILES
                           # X68000 generators: hashed into the SDK stamp, read as files by CMake.
                           or p.removeprefix("tools/") in X68000_SDK_TOOLS)
                           and (p not in PACKERS or p == PACKER))
+# Game and system data, which neither the repository nor the executable may hold. One exception, by its name and its content: NeoFree BIOS,
+# our own MIT system ROM of the Neo Geo (retrorecomp/neogeo_neofree.py).
+GAME_DATA = (".sms", ".gg", ".gb", ".nes", ".fds", ".rom", ".bin", ".sfc", ".smc", ".gen", ".smd", ".neo", ".rrfb",
+             ".rrstate", ".rrsave", ".manifest", ".patterns", "bios.zip")
+# In the repository only: PyInstaller puts a base_library.zip of its own in the executable.
+ARCHIVES = (".zip", ".7z", ".rar", ".iso", ".chd", ".cue", ".pbp", ".gbc", ".gba", ".pce", ".sgx", ".col", ".sg", ".32x", ".z64", ".n64", ".v64",
+            ".adf", ".ipf", ".st", ".stx", ".msa", ".dsk", ".d64", ".g64", ".tap", ".tzx", ".sna", ".z80", ".lha")
 TEXT_EXTENSIONS = {".py", ".md", ".c", ".cpp", ".h", ".inc", ".ps1", ".toml", ".yml", ".json", ".html", ".css"}
 SENSITIVE = {
     "private drive path": re.compile(r"(?i)\b[A-Z]:[\\/](?:Users|Projects)[\\/]"),
@@ -146,6 +153,12 @@ def check_public_file(name: str, data: bytes) -> None:
     """Fail with the rule name only, without printing sensitive contents."""
     if not is_public(name):
         raise ValueError(f"Not on the public allowlist: {name}")
+    from retrorecomp import neogeo_neofree
+    if name == neogeo_neofree.ARCHIVE:
+        if digest(data) != neogeo_neofree.ARCHIVE_SHA256:
+            raise ValueError(f'NeoFree BIOS is not the accepted release {neogeo_neofree.VERSION}: {name}')
+    elif name.lower().endswith(GAME_DATA + ARCHIVES):
+        raise ValueError(f'Game or system data in the repository: {name}')
     if name == 'assets/cover-references.json':
         from retrorecomp.cover_references import MAX_BYTES, validate_payload
         if len(data) > MAX_BYTES:
@@ -299,12 +312,10 @@ def audit_executable(executable: Path, source: Path, contents: Path | None = Non
             data = archive.extract(original)
             if data != (source / name).read_bytes():
                 raise ValueError(f"Executable payload differs from public source: {name}")
-            if name == 'assets/cover-references.json':
+            if name.startswith('assets/neofree-bios/') or name == 'assets/cover-references.json':
                 check_public_file(name, data)
             bundled[name] = digest(data)
-        if name.lower().endswith((".sms", ".gg", ".gb", ".nes", ".fds", ".rom", ".bin",
-                                  ".sfc", ".smc", ".gen", ".smd", ".neo", ".rrfb",
-                                  ".rrstate", ".rrsave", ".manifest", ".patterns", "bios.zip")):
+        if name.lower().endswith(GAME_DATA):
             raise ValueError(f"Game data in executable: {name}")
     if set(bundled) != BUNDLED_FILES:
         raise ValueError("The executable is missing public resources.")

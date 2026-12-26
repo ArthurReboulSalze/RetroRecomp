@@ -183,6 +183,7 @@ assets/locales/ja.json
 assets/locales/ru.json
 assets/locales/zh.json
 assets/mitchell-catalogue.json
+assets/neofree-bios/neofree-bios-0.3.zip
 assets/neogeo-catalogue.json
 assets/release-stamps.json
 assets/rom-folders.json
@@ -419,6 +420,7 @@ licenses/misc-fixed.md
 licenses/mitchell.md
 licenses/mupen64plus-next.md
 licenses/musashi.md
+licenses/neofree-bios.md
 licenses/nesrecomp.md
 licenses/pcenginerecomp.md
 licenses/psxrecomp-game.md

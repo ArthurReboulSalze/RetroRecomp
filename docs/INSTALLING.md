@@ -60,13 +60,13 @@ button again: Retro-Recomp's own list opens.
 <!-- The README and the index link to this heading: keep its words, or change the links with it (check_doc_links.py). -->
 ### Files some machines need from you
 
-Nothing in this table comes with Retro-Recomp. You choose the file in **Options**, on the
+Except for the Neo Geo, nothing in this table comes with Retro-Recomp. You choose the file in **Options**, on the
 page of the machine (the list at the top right), or let **Find firmware in a folder…** fill the paths. Each
 machine's page gives the accepted images.
 
 | Machine | What it needs |
 | --- | --- |
-| [Neo Geo](NEOGEO.md) | your BIOS ZIP |
+| [Neo Geo](NEOGEO.md) | nothing: NeoFree BIOS comes with Retro-Recomp; your own BIOS ZIP if you prefer it |
 | [Game Boy Advance](GAME_BOY_ADVANCE.md) | your BIOS |
 | [ColecoVision](COLECOVISION.md) | your BIOS |
 | [PC Engine CD](PC_ENGINE_CD.md) | your Super System Card 3.0 (USA or Japan) |

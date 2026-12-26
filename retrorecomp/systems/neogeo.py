@@ -15,8 +15,8 @@ class NeoGeoProfile(SystemProfile):
                           SimulationSource('retro_gun_game.h'),)
     # The third-party components compiled into its games (retrorecomp/notices.py); the player shell's are added.
     notice_files = ('licenses/geolith.md', 'licenses/lithogen.md', 'licenses/musashi.md')
-    # Only a game that uses it embeds it.
-    optional_notice_files = ('licenses/segagenesisrecomp.md',)
+    # Only a game that uses it embeds it: the native 68000's, NeoFree BIOS's.
+    optional_notice_files = ('licenses/segagenesisrecomp.md', 'licenses/neofree-bios.md')
     name = 'Neo Geo'
     extensions = ('.neo',)
     export_folder = 'Neo Geo'

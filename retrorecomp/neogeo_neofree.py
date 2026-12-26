@@ -1,6 +1,6 @@
 """NeoFree BIOS, the free system ROM of the Neo Geo: which archive it is. Neo Geo only.
 
-One release is accepted at a time, and this file alone names it: to take another, replace `VERSION` and `IDENTITY`. It is a judge
+One release is accepted at a time, and this file alone names it: to take another, replace `VERSION`, `ARCHIVE_SHA256` and `IDENTITY`. It is a judge
 module, in no stamp: the identity of the archive a game is converted with is part of that game's request, so another release moves
 nothing of a game made with a player's own BIOS. What a game does with NeoFree BIOS (the name of its save) is in `neogeo_home`, hashed.
 
@@ -15,10 +15,12 @@ from pathlib import Path
 OFFERED = True
 FAMILY = 'neofree'
 LABEL = 'NeoFree BIOS'
-VERSION = '992261b'
-ARCHIVE = 'assets/neofree-bios/neofree-neogeo.zip'
+VERSION = '0.3'
+# The one ROM in the repository: ours, MIT. tools/prepare_publication.py refuses any other, and this one with another content.
+ARCHIVE = f'assets/neofree-bios/neofree-bios-{VERSION}.zip'
+ARCHIVE_SHA256 = '9080eb70c9a96a174f787796c8a4d8dfcd27bbc75982480c60fa7445471b26dd'
 # SHA-256 of the four members as `neogeo.archive_members` lists them (name, size, CRC-32, SHA-256): `identity`.
-IDENTITY = 'd28bd14ccbd4f5bcc59bdd457553b32acb4e1ccb05e65000198bc436a7c8915f'
+IDENTITY = '9842b8ac9f80801bf0a9e9a8de1700d50bfd19a685c647ae085987dffc0cae8c'
 
 
 def archive() -> Path | None:

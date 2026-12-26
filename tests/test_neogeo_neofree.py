@@ -86,8 +86,10 @@ class SaveTests(NeoFreeCase):
             before = neogeo_build.state_config(self.root / 'cartridge.neo', self.root / 'bios.zip', 'Authored')
             config.write_text(before, encoding='utf-8')
             (self.root / 'ng_game.h').write_text('', encoding='utf-8')
+            (self.root / 'notices.txt').write_text('## Retro-Recomp\n', encoding='utf-8')
             neogeo_home.staged(self.root)
         self.game = (self.root / 'ng_game.h').read_text(encoding='utf-8')
+        self.notices = (self.root / 'notices.txt').read_text(encoding='utf-8')
         return before, config.read_text(encoding='utf-8')
 
     @staticmethod
@@ -120,6 +122,15 @@ class SaveTests(NeoFreeCase):
         self.assertIn('#define RR_NG_START_SHOWN 0', main)
         self.assertIn('if(RR_NG_START_SHOWN && !aes_mode)return false;', main)      # the console's own BIOS keeps it too
 
+    def test_its_notice_is_in_its_games_only(self):
+        page = (ROOT / neogeo_home.FAMILY_NOTICE).read_text(encoding='utf-8').strip()
+        self.assertIn('Copyright (c) 2026 the NeoFree BIOS contributors', page)
+        for home in (False, True):
+            self.staged('a' * 64, neogeo_neofree.FAMILY, home)
+            self.assertEqual(self.notices.count(page), 1)
+        self.staged('a' * 64)
+        self.assertEqual(self.notices, '## Retro-Recomp\n')
+
     def test_a_header_of_another_form_is_refused(self):
         with self.assertRaisesRegex(ValueError, 'changed its form'):
             neogeo_home.family_save_lines('#define RR16_STATE_ROM "x"\n', 'f' * 64)
@@ -130,9 +141,34 @@ class StampTests(unittest.TestCase):
         from retrorecomp import stamp_inputs
         self.assertIn('neogeo_neofree', stamp_inputs.JUDGE_MODULES)
 
-    def test_no_rom_is_in_the_repository_list(self):
-        names = (ROOT / 'tools/public-files.txt').read_text(encoding='utf-8').split('\n')
-        self.assertEqual([name for name in names if 'neofree' in name.casefold() and not name.endswith(('.py', '.md', '.txt'))], [])
+
+class ReleaseTests(unittest.TestCase):
+    """The release that comes with Retro-Recomp, the one ROM the repository holds."""
+
+    def test_it_is_the_accepted_one_and_holds_its_licence(self):
+        path = neogeo_neofree.archive()
+        self.assertEqual(hashlib.sha256(path.read_bytes()).hexdigest(), neogeo_neofree.ARCHIVE_SHA256)
+        found = neogeo.validate_bios(path)
+        self.assertEqual((found['family'], found['sha256']), (neogeo_neofree.FAMILY, neogeo_neofree.IDENTITY))
+        self.assertTrue(neogeo_home.home_by_program(path))
+        self.assertNotIn('aes', found)
+        page = (ROOT / neogeo_home.FAMILY_NOTICE).read_text(encoding='utf-8')
+        with ZipFile(path) as archive:
+            self.assertIn(archive.read('LICENSE.txt').decode('utf-8').replace('\r\n', '\n').strip(), page)
+        for text in (neogeo_neofree.VERSION, neogeo_neofree.ARCHIVE_SHA256, neogeo_neofree.ARCHIVE):
+            self.assertIn(text, page)
+
+    def test_the_repository_holds_this_rom_only_and_by_its_content(self):
+        from tools import prepare_publication as publication
+        name = neogeo_neofree.ARCHIVE
+        self.assertIn(name, publication.BUNDLED_FILES)
+        self.assertEqual([row for row in publication.PUBLIC_FILES if row.lower().endswith(publication.GAME_DATA + publication.ARCHIVES)], [name])
+        publication.check_public_file(name, (ROOT / name).read_bytes())
+        with self.assertRaisesRegex(ValueError, 'not the accepted release'):
+            publication.check_public_file(name, b'another ROM')
+        for other in ('assets/neofree-bios/other.zip', 'assets/game.neo', 'assets/neogeo.zip', 'assets/GAME.SMS'):
+            with mock.patch.object(publication, 'is_public', return_value=True), self.assertRaisesRegex(ValueError, 'Game or system data'):
+                publication.check_public_file(other, (ROOT / name).read_bytes())
 
 
 if __name__ == '__main__':

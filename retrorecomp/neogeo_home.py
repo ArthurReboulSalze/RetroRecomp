@@ -29,6 +29,7 @@ STATUS_BIT = '(geo_get_system() == SYSTEM_AES ? 0x00 : 0x80)'
 HELD_BIT = '(geo_get_system() == SYSTEM_AES || rr_ng_home_held ? 0x00 : 0x80)'
 PREFIX = 'home-'
 CONSOLE_BIOS = 'neo-epo.bin'
+FAMILY_NOTICE = 'licenses/neofree-bios.md'
 
 
 def marked(program: bytes) -> bool:
@@ -159,6 +160,11 @@ def staged(project: Path) -> None:
         name = family_identity(parse_neo(project / 'cartridge.neo').sha256, family)
         write_changed(config, family_save_lines(config.read_text(encoding='utf-8'), name))
         write_changed(game, game.read_text(encoding='utf-8') + '#define RR_NG_START_SHOWN 1\n')
+        from .notices import notice_files
+        from .paths import ASSETS
+        notice_files('ng', (FAMILY_NOTICE,))      # an error if the profile does not declare it
+        terms = project / 'notices.txt'
+        write_changed(terms, terms.read_text(encoding='utf-8') + '\n## neofree-bios\n\n' + (ASSETS / FAMILY_NOTICE).read_text(encoding='utf-8').strip() + '\n')
 
 
 def staged_home(project: Path) -> None:
