@@ -1,7 +1,7 @@
 """The stamp inputs that Sega Saturn alone owns (machine_inputs/__init__.py)."""
 
 INPUTS = {
-    # The Sega Saturn (in development).
+    # The Sega Saturn (experimental).
     ('saturn',): (
         'retrorecomp.saturn',
         'retrorecomp.saturn_bios',

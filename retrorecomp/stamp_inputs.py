@@ -1126,7 +1126,7 @@ SHARED_INPUTS = {
     ),
     # A disc kept zipped (a CUE sheet and its BIN files in one ZIP): the one reader that unpacks it for every machine that takes
     # discs (retrorecomp/disc_zip.py). It decides which bytes a disc conversion reads. Game role.
-    ('psx', 'pcecd', 'cdi', 'megacd'): (
+    ('psx', 'pcecd', 'cdi', 'megacd', 'saturn'): (
         'retrorecomp.disc_zip',
     ),
     # The damaged copies of a quick state (« RR16ST1 ») a conversion shows its game. Game role.

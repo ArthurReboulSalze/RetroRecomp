@@ -24,6 +24,7 @@ from tests import test_cdi_disc as cdi_fixtures
 from tests import test_pcecd_disc as pcecd_fixtures
 from tests import test_psx_disc as psx_fixtures
 from tests import test_amiga_cd32_disc as cd32_fixtures
+from tests import test_saturn_disc as saturn_fixtures
 from tests.test_amiga_profile import install as amiga_install
 from tests.test_auto_detection import (coleco_cartridge, cpc_disk, gb_header, iso_volume, msx_cartridge, sega_header)
 from tests.test_console16 import md, snes
@@ -37,14 +38,13 @@ from tests.test_x68000_identification import d88_header
 from tests.test_zx_spectrum import BANKS, z80_v1
 
 # The ten machines in development at the time of writing (registry.in_development): each gets `available` true here only.
-NEW = ('s32x', 'megacd', 'cdi', 'sys16', 'sys18', 'sys24', 'xboard', 'yboard', 'sys32', 'konami', 'gx400', 'mitchell', 'c64', 'cd32', 'cdtv')
+NEW = ('s32x', 'megacd', 'cdi', 'sys16', 'sys18', 'sys24', 'xboard', 'yboard', 'sys32', 'konami', 'gx400', 'mitchell', 'c64', 'cd32', 'cdtv', 'saturn')
 # The catalogue each romset machine reads (the catalogue of the machine, never a file of a library).
 CATALOGUES = {'sys16': sys16_catalogue, 'sys18': sys18_catalogue, 'sys24': sys24_catalogue, 'xboard': xboard_catalogue,
               'yboard': yboard_catalogue, 'sys32': sys32_catalogue, 'konami': konami_catalogue, 'gx400': gx400_catalogue, 'mitchell': mitchell_catalogue,
               'cps1': cps1_catalogue, 'cps2': cps2_catalogue}
 # Machines whose sample is not in the mixed folder: a folder, or a set of files that only its own tests build.
-NOT_SAMPLED = {'scummvm': 'a game folder or an archive of an engine; tests/test_scummvm_export.py',
-               'saturn': 'its mixed folder is checked in tests/test_saturn_disc.py (ClaimTests)'}
+NOT_SAMPLED = {'scummvm': 'a game folder or an archive of an engine; tests/test_scummvm_export.py'}
 
 
 # Two pairs of published machines that both read the same file, the first asked settling it (their path orders): an Amiga 500 install
@@ -157,6 +157,7 @@ class MixedFolder(Discs):
         self.put('cd32chd.chd', cd32_fixtures.chd_bytes([('MODE1', cd32_track)]), 'cd32')
         self.put('cd32iso.iso', b''.join(cd32_track), 'cd32')
         self.put('cdtviso.iso', b''.join(cd32_fixtures.user_sectors(root=(b'CDTV.TM;1',))), 'cdtv')
+        self.expected[saturn_fixtures.write_disc(root, 'saturngame', saturn_fixtures.header())] = 'saturn'
         # the same discs in the other containers: a CHD (CD-i, PC Engine CD) and a cooked ISO (Mega-CD, PC Engine CD, PlayStation)
         self.expected[cdi_fixtures.write_chd(root, cdi_fixtures.label(), name='cdichd')] = 'cdi'
         pcecd_fixtures.write_chd_v5(root / 'pcecdchd.chd', pcecd_fixtures.Layout(), None)
@@ -264,7 +265,7 @@ class DiscScanTests(MixedFolder):
         self.stack.enter_context(patch.object(disc_digests, 'fast_digest', return_value=None))
         discs = {path: machine for path, machine in self.expected.items()
                  if 'disc' in get_profile(machine).media_kinds and path.suffix in ('.cue', '.iso')}
-        self.assertEqual(set(discs.values()), {'megacd', 'cdi', 'pcecd', 'psx', 'cd32', 'cdtv'})
+        self.assertEqual(set(discs.values()), {'megacd', 'cdi', 'pcecd', 'psx', 'cd32', 'cdtv', 'saturn'})
         first = {path: batch.identify_all(path)[0] for path in discs}
         with patch.object(batch, 'profile_for_path', side_effect=AssertionError('read again')), \
                 patch.object(batch, 'read_source', side_effect=AssertionError('read again')):

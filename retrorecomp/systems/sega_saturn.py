@@ -1,7 +1,7 @@
 """Sega Saturn profile (experimental; in development from 6 December 2026, open to players from 1.15.7).
 
 What it converts: a North American or Japanese Saturn disc as the player gives it (a CUE sheet with its BIN files, a CHD, a CloneCD set or an
-image alone), with the player's own BIOS (checked by its hash, never shipped). The machine is two Hitachi SH-2 (SH7604), the SCU with its DSP and DMA, VDP1 and VDP2, the
+image alone; a CUE sheet and its BIN files also in one ZIP), with the player's own BIOS (checked by its hash, never shipped). The machine is two Hitachi SH-2 (SH7604), the SCU with its DSP and DMA, VDP1 and VDP2, the
 sound 68000 with the SCSP and its DSP, the SMPC and the CD block.
 
 Its engine is saturnllr by mstan (retrorecomp/saturn_engine.py).
@@ -47,8 +47,8 @@ class SegaSaturnProfile(SystemProfile):
     # The per-game generated files of the simulation identity, below the build project: the title manifest the converter writes from the
     # disc and the native code the engine's build generates from it.
     simulation_sources = (SimulationSource('title/title.json'), SimulationSource('native-inputs/*.c'))
-    # The components compiled into its games (retrorecomp/notices.py); the player shell's are added.
-    notice_files = ('licenses/saturn-engine.md',)
+    # The components compiled into its games (retrorecomp/notices.py): the engine and the decoders of the disc the game holds. The player shell's are added.
+    notice_files = ('licenses/saturn-engine.md', 'licenses/disc-decoders.md')
     # The player shell: the engine's runner hands its machine to our host (native/saturn_machine/saturn_host.c).
     host_adapter = 'adapters/rrhk_saturn.c'
     option_keys = (OptionKey('saturn_bios', kind='path', label='saturn_bios'),)
@@ -67,8 +67,13 @@ class SegaSaturnProfile(SystemProfile):
     identify = Identify(path_order=71)
 
     def identify_path(self, path: Path, suffix: str, selected_system: str | None):
-        if suffix not in self.extensions + self.claimed_by_content:
+        if suffix not in self.extensions + self.claimed_by_content + ('.zip',):
             return None
+        if suffix == '.zip':
+            from ..disc_zip import disc_view
+            path, suffix = disc_view(path, suffix)      # a zipped CUE sheet and its BIN files: read as the sheet unpacked
+            if suffix not in self.extensions:
+                return None
         from ..saturn import recognise
         verdict = recognise(path)
         if verdict is None:
@@ -80,13 +85,15 @@ class SegaSaturnProfile(SystemProfile):
         return self
 
     def read_rom(self, path: Path):
+        from ..disc_zip import disc_path
         from ..saturn import read_input
-        return read_input(path)
+        return read_input(disc_path(path))
 
     def default_video_mode(self, path: Path) -> str:
+        from ..disc_zip import disc_path
         try:
             from ..saturn_disc import describe
-            return describe(path).header.video_mode
+            return describe(disc_path(path)).header.video_mode
         except (OSError, ValueError):
             return 'ntsc'
 
@@ -96,8 +103,9 @@ class SegaSaturnProfile(SystemProfile):
         settings.pop('saturn_bios', None)
 
     def convert(self, path, **options):
+        from ..disc_zip import disc_path
         from ..saturn_conversion import convert
-        return convert(path, **options)
+        return convert(disc_path(path), **options)
 
 
 SEGA_SATURN = SegaSaturnProfile()

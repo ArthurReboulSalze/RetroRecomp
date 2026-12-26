@@ -278,6 +278,7 @@ docs/RUNTIME_PERFORMANCE.md
 docs/SCREENSHOTS.md
 docs/SCUMMVM.md
 docs/SEGA_32X.md
+docs/SEGA_SATURN.md
 docs/SEGA_SYSTEM16.md
 docs/SEGA_SYSTEM24.md
 docs/SEGA_XBOARD.md

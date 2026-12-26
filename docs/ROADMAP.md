@@ -226,7 +226,7 @@ This list states intentions, not dates or compatibility promises. Earlier delive
 The owner chose this order on 1 December 2026, after a feasibility study of each machine. Each one follows the same
 playbook ([NEW_MACHINE.md](NEW_MACHINE.md)): its study approved first, then an experimental profile, the qualification
 list, multiplayer and an optimisation pass. Work on eight of the nine lines started in December 2026, side by side. **Seven
-of them are done and come with 1.15.0.** The Saturn is still to come: no installation offers it, and no date is promised. The Commodore 64 is supported from 16 December 2026 (it comes with 1.15.2).
+of them are done and come with 1.15.0.** The Saturn opens as experimental with 1.15.7 ([SEGA_SATURN.md](SEGA_SATURN.md)). The Commodore 64 is supported from 16 December 2026 (it comes with 1.15.2).
 The difficulty runs from 2 (known processors, only the hardware around them is new) to 5 (a new processor and very heavy
 hardware).
 
@@ -238,7 +238,7 @@ hardware).
 | 4 | Sega X Board, System 24 and Y Board | supported (13 December 2026) | two or three 68000 + Z80 | 3 to 4 | the System 16's chips; the analogue axes of the PlayStation and the Nintendo 64 | several 68000 kept in step, floppy-disk games, zoomed sprites, wheels and yokes ([SEGA_XBOARD.md](SEGA_XBOARD.md), [SEGA_YBOARD.md](SEGA_YBOARD.md), [SEGA_SYSTEM24.md](SEGA_SYSTEM24.md)) |
 | 5 | Sega 32X | supported (1.15.0) | Mega Drive + two SH-2 | 4 | the Mega Drive | the SH-2 chain, two CPUs sharing memory |
 | 6 | Sega System 32 | supported (13 December 2026) | NEC V60 + Z80 | 4 | the System 18's sound | the V60, a processor no recompiler we know of handled |
-| 7 | Sega Saturn | in progress | two SH-2 + 68000 + DSP + CD | 5 | a native route | the two SH-2 racing each other, the VDP1 and VDP2 video, the CD block |
+| 7 | Sega Saturn | experimental (1.15.7) | two SH-2 + 68000 + DSP + CD | 5 | a native route | the two SH-2 racing each other, the VDP1 and VDP2 video, the CD block |
 | 8 | Philips CD-i | supported (13 December 2026) | SCC68070 (68000 family) | 3 | the 68000 | the player and its discs |
 | 9 | Commodore 64 | supported (16 December 2026) | 6510, and the 1541 drive's own 6502 | 4 | the Amiga's route: a pinned emulator core for the hardware, native code for what the conversion saw run | games that unpack and rewrite themselves from the disk, a cycle-exact machine, the player's own system ROMs |
 
@@ -253,8 +253,8 @@ The Commodore 64 joined the list on 3 December 2026, after players asked for it.
 The Amiga CD32 ([AMIGA_CD32.md](AMIGA_CD32.md)) and the Commodore CDTV ([AMIGA_CDTV.md](AMIGA_CDTV.md)) joined the registry in December 2026 as experimental
 machines: their discs convert with the player's own ROMs.
 
-Work on the Sega Saturn started in December 2026, on a native route. A first game runs in our own tests. The
-Saturn is not in 1.15.0 nor in any installation, and no date is promised.
+The Sega Saturn, on a native route since December 2026, can be tried from 1.15.7 as an experimental machine: North American and Japanese discs, on Windows ([SEGA_SATURN.md](SEGA_SATURN.md)).
+Still to do, without a date: more discs, European ones, Linux, multiplayer, the cartridges and the other controllers.
 Every engine taken in keeps a licence that our rules allow in a game's executable: GPL engines may be combined with MIT code, never with a non-commercial licence
 ([THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)).
 
