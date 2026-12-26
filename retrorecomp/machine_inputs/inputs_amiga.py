@@ -1,3 +1,41 @@
 """The stamp inputs that Commodore Amiga alone owns (machine_inputs/__init__.py)."""
 
-INPUTS = {}
+INPUTS = {
+    # RR-Chips, the Amiga 500's second core (machine_cores.py): its stamps only, never the primary core's.
+    ('amiga/chips',): (
+        'retrorecomp.amiga_chips',
+        'native/amiga_chips/CMakeLists.txt',
+        'native/amiga_chips/check/cpu68000/SubComponent.h',
+        'native/amiga_chips/check/cpu68000/utl/hints.h',
+        'native/amiga_chips/check/cpu68000/utl/support/Bits.h',
+        'native/amiga_chips/check/cpu68000/vaconfig.h',
+        'native/amiga_chips/include/rr_amiga_chipset.h',
+        'native/amiga_chips/session/CMakeLists.txt',
+        'native/amiga_chips/session/RrBlitterShape.h',
+        'native/amiga_chips/session/game_cpu.cpp',
+        'native/amiga_chips/session/game_cpu.h',
+        'native/amiga_chips/session/session.cpp',
+        'native/amiga_chips/src/agnus.cpp',
+        'native/amiga_chips/src/agnus.h',
+        'native/amiga_chips/src/amiga.cpp',
+        'native/amiga_chips/src/amiga.h',
+        'native/amiga_chips/src/blitter.cpp',
+        'native/amiga_chips/src/blitter.h',
+        'native/amiga_chips/src/bus.h',
+        'native/amiga_chips/src/capi.cpp',
+        'native/amiga_chips/src/chip_ram.h',
+        'native/amiga_chips/src/cia.cpp',
+        'native/amiga_chips/src/cia.h',
+        'native/amiga_chips/src/copper.cpp',
+        'native/amiga_chips/src/copper.h',
+        'native/amiga_chips/src/denise.cpp',
+        'native/amiga_chips/src/denise.h',
+        'native/amiga_chips/src/keyboard.cpp',
+        'native/amiga_chips/src/keyboard.h',
+        'native/amiga_chips/src/paula.cpp',
+        'native/amiga_chips/src/paula.h',
+        'native/amiga_chips/src/ports.h',
+        'native/amiga_chips/src/sound.cpp',
+        'native/amiga_chips/src/sound.h',
+    ),
+}
