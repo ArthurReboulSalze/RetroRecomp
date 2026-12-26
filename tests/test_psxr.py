@@ -1078,6 +1078,22 @@ class Programs(unittest.TestCase):
         self.assertEqual(psxr_conversion.write_discs(case.dir / 'two.pbp', case.dir / 'two'), ['disc1.cue', 'disc2.cue'])
         self.assertEqual(sorted(path.name for path in (case.dir / 'two').iterdir()), ['disc1-1.bin', 'disc1.cue', 'disc2-1.bin', 'disc2.cue'])
 
+    def test_a_record_replaced_by_another_of_the_same_size_is_written_again(self):
+        from tests.test_psx_disc import DiscReaders
+        case = DiscReaders('test_cue_single_bin_with_audio')
+        case.setUp()
+        self.addCleanup(case.tearDown)
+        (case.dir / 'g.bin').write_bytes(case.raw)
+        (case.dir / 'g.cue').write_text('FILE "g.bin" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\n', encoding='ascii')
+        out, times = case.dir / 'out', []
+        for record in (b'SBI\0' + bytes(14), b'SBI\0' + bytes([1]) * 14):
+            (case.dir / 'g.sbi').write_bytes(record)
+            psxr_conversion.write_discs(case.dir / 'g.cue', out)
+            self.assertEqual((out / 'disc1.sbi').read_bytes(), record)
+            times.append((out / 'disc1-1.bin').stat().st_mtime_ns)
+        self.assertEqual(*times)            # hundreds of megabytes: an image that is there is kept
+        self.assertEqual(sorted(path.name for path in out.iterdir()), ['disc1-1.bin', 'disc1.cue', 'disc1.sbi'])
+
     def test_a_player_s_description_names_no_place_and_leaves_its_discs_to_the_game(self):
         text = psxr_conversion.game_config(None, SimpleNamespace(serial='SLUS-00001'), 'Game', 'SLUS_000.01', program([0]), ['disc1.cue'], None)
         self.assertNotRegex(text, r'[A-Za-z]:|/')                # no path of the PC that made it

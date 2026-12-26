@@ -158,7 +158,9 @@ def _write_disc(path: Path, index: int, entries, folder: Path) -> None:
                 target.write_bytes(entry.text)
                 continue
             source = next(sources) if entry.name.endswith('.bin') else None
-            if target.is_file() and target.stat().st_size == entry.size:
+            # An image is kept when its size is right: the folder has the digest of its sectors in its name. A record (.sbi) is not in that digest, and
+            # two of them can have the same size.
+            if source is not None and target.is_file() and target.stat().st_size == entry.size:
                 continue
             part = target.with_suffix('.part')
             with open(part, 'wb') as out:
@@ -266,7 +268,8 @@ def project_cmake(engine: Path, project: Path, boot: str, sdl: Path, bios: Path,
 def state_build() -> str:
     """The engine and the settings a game is built with, in sixteen characters: a quick state ends with them (psxr_main.c), and one of another build is
     refused. The engine itself takes such a state without a word, even one that lacks parts of the console (found by the review of 26 December 2026).
-    Nothing of one game or of one PC is in it, so a state goes on from one conversion of a game to the next."""
+    Nothing of one game is in it, nor of one PC as long as both have the portable toolchain, which this core asks for (Microsoft's names another SDL
+    library): a state goes on from one conversion of a game to the next. What it does not see is written beside STATE_MARK in psxr_main.c."""
     from . import psxr_window
     here = Path('x')
     settings = [project_cmake(here, here, 'BOOT', here, here, {}, checked=False),

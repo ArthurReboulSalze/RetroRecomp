@@ -474,6 +474,9 @@ void rr_psxr_cards(const char *folder, const MemcardSlotConfig slots[2]) {
  * name. The end also names the engine and the settings the game was built with (psxr_conversion.state_build): the engine takes a state of another
  * build without a word, even one that lacks parts of the console. The memory card is not in a state. ---- */
 enum { STATE_BUILD = sizeof RR_PSXR_STATE_BUILD - 1, STATE_END = 8 + STATE_BUILD + 9 };      /* the mark, the build, the disc (from 1), the digest of what is before */
+/* Raise the number of the mark by hand when a change alters what a snapshot holds or how it comes back and state_build cannot see it: the answer
+ * of rr_psxr_setting, our functions the engine calls at a load (psx_frontend_on_savestate_loaded, rr_psxr_drive_as_saved, slot_of), the lines
+ * [runtime] of the game's description (psxr_conversion.game_config). */
 static const char STATE_MARK[] = "RRPSXRS2" RR_PSXR_STATE_BUILD;
 static struct { uint8_t *data; size_t size; uint64_t frame; int disc; } snapshot;
 static void take_snapshot(const CPUState *cpu, uint32_t bios, uint32_t entry) {
