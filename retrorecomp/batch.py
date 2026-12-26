@@ -1008,11 +1008,16 @@ class _Conversion:
             if self.pending:
                 from .publishing import job_path
                 executable = Path(json.loads(job_path(self.target).read_text(encoding='utf-8'))['staged'])
-            line = bios_choice.delivered(self.system.id, self.game_output, executable, self.report)
+            done = bios_choice.delivered(self.system.id, self.game_output, executable, self.report)
+            if done is None:
+                return
         except (OSError, ValueError, KeyError, RuntimeError, subprocess.SubprocessError) as exc:
-            line = f'the scores made with your own BIOS could not be carried over ({exc}); their save stays as it was.'
-        if line:
-            self.emit(f'{self.item.title}: {line}')
+            done = False, (f'the scores made with your own BIOS could not be carried over ({exc}): the game starts fresh, and their '
+                           'save stays as it was.')
+        carried, line = done
+        self.emit(f'{self.item.title}: {line}')
+        self.report['own_bios_scores'] = {'carried_over': carried, 'settings_carried_over': False, 'note': line}
+        self.report = _write_report(self.report_path, self.report)
 
     def record_receipt(self):
         """The receipt freshness compares at the next batch: the request, the stamps and the bytes published."""

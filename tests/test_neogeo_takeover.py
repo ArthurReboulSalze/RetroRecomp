@@ -37,7 +37,11 @@ class TakeoverTests(unittest.TestCase):
             self.runs.append(started)
             return first if len(self.runs) == 1 else second(started)
         with mock.patch.object(takeover, '_run', run):
-            return bios_choice.delivered('ng', self.folder, self.game, report)
+            done = bios_choice.delivered('ng', self.folder, self.game, report)
+        if done is None:
+            return None
+        self.assertEqual(done[0], 'were carried over' in done[1])
+        return done[1]
 
     def test_the_block_and_the_card_go_in_the_memory_the_new_bios_set_up(self):
         before = self.old.read_bytes()

@@ -95,18 +95,21 @@ class QuestionTests(ChoiceCase):
         bridge.compiled_inventory = SimpleNamespace(snapshot=lambda: games)
         return bridge.op_ng_firmware_question(['one', 'never made'], where)
 
-    def test_it_is_asked_for_games_made_with_the_players_own_bios(self):
+    def test_it_is_asked_once_of_a_player_whose_own_bios_is_set(self):
         own, free = self.report('one', {'sha256': 'a' * 64}), self.report('two', {'sha256': 'b' * 64, 'family': FREE})
         saved = {'ng_bios': 'own.zip'}
         self.assertEqual(self.ask([own, free], saved), {'ask': True, 'games': 1, 'saves': 'carried'})
         self.assertEqual(self.ask([own, free], saved, where='queue'), {'ask': True, 'games': 1, 'saves': 'carried'})
-        for games, preferences, line in (([free], saved, None), ([own], {}, None), ([own], saved, object()), ([], saved, None),
+        fresh = {'ask': True, 'games': 0, 'saves': ''}          # a first conversion, or games made with the free one only
+        self.assertEqual(self.ask([free], saved), fresh)
+        self.assertEqual(self.ask([], saved, where='queue'), fresh)
+        for games, preferences, line in (([own], {}, None), ([own], saved, object()), ([], saved, None),
                                          ([own], {**saved, 'ng_firmware': 'own'}, None), ([own], {**saved, 'ng_firmware': FREE}, None)):
             self.assertEqual(self.ask(games, preferences, line), NO_QUESTION)
 
-    def test_a_report_that_cannot_be_read_is_no_question(self):
+    def test_a_report_that_cannot_be_read_counts_for_no_game(self):
         broken = SimpleNamespace(system='ng', identity='one', report=str(self.root / 'missing.json'))
-        self.assertEqual(self.ask([broken], {'ng_bios': 'own.zip'}), NO_QUESTION)
+        self.assertEqual(self.ask([broken], {'ng_bios': 'own.zip'}), {'ask': True, 'games': 0, 'saves': ''})
 
     def test_the_answer_is_the_setting(self):
         bridge, kept = BiosServices(), {}

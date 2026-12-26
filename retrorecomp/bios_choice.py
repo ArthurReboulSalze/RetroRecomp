@@ -79,8 +79,9 @@ def saved_change(choice: Choice, saved: dict, shown) -> dict:
     return {choice.option: shown} if shown in choice.values() and shown != used(choice, saved) else {}
 
 
-def delivered(system: str, folder: Path, executable: Path, report: dict) -> str | None:
-    """After a game made by the converter is in `folder`: its scores of the other BIOS are taken over. The line for the log, or None."""
+def delivered(system: str, folder: Path, executable: Path, report: dict) -> tuple[bool, str] | None:
+    """After a game made by the converter is in `folder`: its scores of the other BIOS are taken over. Whether they were and the line
+    for the log, or None when there was nothing to take."""
     choice = CHOICES.get(system)
     if choice is None or not choice.saves:
         return None

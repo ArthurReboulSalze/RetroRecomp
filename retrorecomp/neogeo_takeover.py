@@ -77,8 +77,9 @@ def merged(old: bytes, new: bytes) -> bytes:
     return bytes(memory)
 
 
-def take_over(folder: Path, executable: Path, report: dict) -> str | None:
-    """After the delivery of `executable`, the game of `report`, in `folder`. Its line for the log; None when there was nothing to do."""
+def take_over(folder: Path, executable: Path, report: dict) -> tuple[bool, str] | None:
+    """After the delivery of `executable`, the game of `report`, in `folder`: whether its scores were carried over, and the line for the
+    log. None when there was nothing to do. A save that cannot be shown safe is left out: the game starts fresh."""
     from .neogeo_home import family_identity
     from .neogeo_neofree import FAMILY
     cart = (report.get('prepared_cartridge') or {}).get('sha256')
@@ -89,7 +90,7 @@ def take_over(folder: Path, executable: Path, report: dict) -> str | None:
     old = memory_of(save_path(folder, own_identity(cart)), own_identity(cart))
     if old is None or target.exists():
         return None
-    refused = 'the scores made with your own BIOS could not be carried over; their save stays as it was.'
+    refused = False, 'the scores made with your own BIOS could not be carried over: the game starts fresh, and their save stays as it was.'
     with tempfile.TemporaryDirectory(prefix='neofree-save-') as scratch:
         room = Path(scratch)
         binary = room / ('game.exe' if os.name == 'nt' else 'game')
@@ -114,4 +115,4 @@ def take_over(folder: Path, executable: Path, report: dict) -> str | None:
         os.replace(staged, target)
     finally:
         staged.unlink(missing_ok=True)
-    return 'the scores and the memory card made with your own BIOS were carried over (the settings of its menu were not).'
+    return True, 'the scores and the memory card made with your own BIOS were carried over (the settings of its menu were not).'

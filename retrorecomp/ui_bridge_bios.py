@@ -1,4 +1,5 @@
-"""The window's question about the BIOS of the Neo Geo games about to be converted, and its answer (bios_choice.py).
+"""The window's question about the BIOS of the Neo Geo games about to be converted, and its answer (bios_choice.py). It is for every player
+whose own BIOS is set, at their first Neo Geo conversion; one who chose already, in Options too, is not asked (Arthur, 26 December 2026).
 
 The window asks `ng_firmware_question` before `copies` and the conversion. A card closed without an answer saves nothing: the
 conversion goes on with the player's own BIOS, and the question comes again next time."""
@@ -16,27 +17,35 @@ class BiosServices:
     @background
     def op_ng_firmware_question(self, keys, where='queue'):
         """{'ask', 'games', 'saves'}: whether to ask, for the rows `keys` of the queue (`queue`) or of Compiled Games (`games`); how
-        many of these games were made with the player's own BIOS; what becomes of their scores (`carried`, `fresh`, '' = not said)."""
+        many of these games were made with the player's own BIOS (0: none is made yet); what becomes of their scores with the free one
+        (`carried`, `fresh`, '' = no such game)."""
         choice = bios_choice.of('ng')
         if choice is None or self.line is not None or bios_choice.answer(choice, self.saved) is not None:
             return dict(NO_QUESTION)
         try:
-            made = sum(bios_choice.of_game(game) == bios_choice.OWN for game in self.games_made(list(keys), where))
-            if not made or not bios_choice.own_set(choice, self.saved):
+            keys = list(keys)
+            if not self.has_neo_geo(keys, where) or not bios_choice.own_set(choice, self.saved):
                 return dict(NO_QUESTION)
+            made = sum(bios_choice.of_game(game) == bios_choice.OWN for game in self.games_made(keys, where))
         except Exception as error:              # never in the way of a conversion
             from .game_logs import swallowed
             swallowed('the BIOS question', error)
             return dict(NO_QUESTION)
-        return {'ask': True, 'games': made, 'saves': 'carried' if choice.saves else 'fresh'}
+        return {'ask': True, 'games': made, 'saves': '' if not made else 'carried' if choice.saves else 'fresh'}
+
+    def queue_rows(self, keys) -> list:
+        from .ui_bridge import QUEUE_LOCK
+        with QUEUE_LOCK:
+            return [self.items[key] for key in keys if key in self.items]
+
+    def has_neo_geo(self, keys, where) -> bool:
+        return any(row.system == 'ng' for row in (self.chosen_games(keys) if where == 'games' else self.queue_rows(keys)))
 
     def games_made(self, keys, where) -> list:
         """The Neo Geo games of these rows that are already made."""
         if where == 'games':
             return [game for game in self.chosen_games(keys) if game.system == 'ng']
-        from .ui_bridge import QUEUE_LOCK
-        with QUEUE_LOCK:
-            items = [self.items[key] for key in keys if key in self.items]
+        items = self.queue_rows(keys)
         wanted = {item.sha256 for item in items if item.system == 'ng' and item.sha256}
         made = {game.identity: game for game in self.compiled_inventory.snapshot() if game.system == 'ng' and game.identity in wanted}
         return list(made.values())
