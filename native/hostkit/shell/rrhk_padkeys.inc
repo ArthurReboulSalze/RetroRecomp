@@ -30,6 +30,10 @@ int rrhk_pad_key(int p, int action) {
     if (!rrhk.machine || !rrhk.machine->guest_keys || p < 0 || p >= RRHK_MAX_PLAYERS || action < 0 || action >= RRHK_MAX_ACTIONS) return 0;
     return (rrhk_session_on ? match_keys : own_keys)[p][action];
 }
+/* A keyboard drawn on the screen (arm64/android) holds the machine's keys as a pad's controls do: the game's and nobody else's, whatever the PC's keys are bound to.
+ * Player 1's; not in a match, where the pad words alone decide. */
+static volatile uint8_t screen_keys[SDL_NUM_SCANCODES];
+void rrhk_screen_key(int scan, bool down) { if (scan > 0 && scan < SDL_NUM_SCANCODES) screen_keys[scan] = down; }
 uint16_t rrhk_pad_keys(int p, uint16_t word, uint8_t *held) {
     const RrhkMachine *m = rrhk.machine;
     if (!m || !m->guest_keys) return word;      /* a headless run (the X68000's reference replay) has no machine on the kit */
@@ -40,6 +44,7 @@ uint16_t rrhk_pad_keys(int p, uint16_t word, uint8_t *held) {
         if (word & m->actions[a].bit) held[scan] = 1;
         rest &= (uint16_t)~m->actions[a].bit;
     }
+    if (!p && !rrhk_session_on) for (int i = 0; i < m->guest_key_count; ++i) if (screen_keys[m->guest_keys[i].scan]) held[m->guest_keys[i].scan] = 1;
     return rest;
 }
 

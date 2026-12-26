@@ -176,14 +176,17 @@ static void script_old(void) {
     case 29: key(SDL_SCANCODE_M); break;
     case 30: CHECK(rrhk_pad_key(1, A_DOWN) == SDL_SCANCODE_M && !rrhk_pad_key(0, A_DOWN)); page(0, A_UP); capture_name = "padkeys-page.bmp"; break;
     /* in play */
-    case 31: ui->menu = 0; break;      /* what is held as a menu closes stays the menu's: the presses come after */
+    case 31: CHECK(rrhk_menu_state() == 1); ui->menu = 0; break;      /* what is held as a menu closes stays the menu's: the presses come after */
     case 32: PRESS(DPAD_LEFT); button(1, SDL_CONTROLLER_BUTTON_DPAD_DOWN, true); break;
     case 33: break;
-    case 34: CHECK(word[0] == 1u << A_LEFT && rest[0] == 0 && held[SDL_SCANCODE_O]);      /* the key, not the joystick */
+    case 34: rrhk_screen_key(SDL_SCANCODE_Q, true); rrhk_screen_key(SDL_SCANCODE_F1, true);      /* a keyboard drawn on the screen; the computer has no F1 */
+             CHECK(rrhk_menu_state() == 0 && !held[SDL_SCANCODE_Q]);
+             CHECK(word[0] == 1u << A_LEFT && rest[0] == 0 && held[SDL_SCANCODE_O]);      /* the key, not the joystick */
              CHECK(word[1] == 1u << A_DOWN && rest[1] == 0 && held[SDL_SCANCODE_M]);
              LET_GO(DPAD_LEFT); button(1, SDL_CONTROLLER_BUTTON_DPAD_DOWN, false); PRESS(DPAD_DOWN); break;
-    case 35: break;
-    case 36: CHECK(word[0] == 1u << A_DOWN && rest[0] == word[0] && !held[SDL_SCANCODE_O] && !held[SDL_SCANCODE_M]);     /* a control without a key */
+    case 35: CHECK(held[SDL_SCANCODE_Q] && !held[SDL_SCANCODE_F1]); rrhk_screen_key(SDL_SCANCODE_Q, false); rrhk_screen_key(SDL_SCANCODE_F1, false); break;
+    case 36: CHECK(!held[SDL_SCANCODE_Q]);
+             CHECK(word[0] == 1u << A_DOWN && rest[0] == word[0] && !held[SDL_SCANCODE_O] && !held[SDL_SCANCODE_M]);     /* a control without a key */
              LET_GO(DPAD_DOWN); key(SDL_SCANCODE_F6); break;
     case 37: CHECK(ui->autofire); PRESS(Y); space_frames = space_changes = 0; break;      /* Fire, with autofire, on SPACE */
     case 50: CHECK(space_frames > 2 && space_changes > 3 && rest[0] == 0); LET_GO(Y); key(SDL_SCANCODE_F6); break;

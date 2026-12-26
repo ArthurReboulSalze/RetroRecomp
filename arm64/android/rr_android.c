@@ -47,6 +47,11 @@ char *__wrap_SDL_GetBasePath(void) {
 void __wrap_SDL_SetWindowSize(void *window, int w, int h) { (void)window; (void)w; (void)h; }
 void __wrap_SDL_SetWindowMinimumSize(void *window, int w, int h) { (void)window; (void)w; (void)h; }
 void __wrap_SDL_SetWindowPosition(void *window, int x, int y) { (void)window; (void)x; (void)y; }
+/* start.c asks and tells, for the pad and the keyboard on the screen. */
+int rrhk_menu_state(void);
+void rrhk_screen_key(int scan, bool down);
+__attribute__((visibility("default"))) int rr_android_menu(void) { return rrhk_menu_state(); }
+__attribute__((visibility("default"))) void rr_android_key(int scan, int down) { rrhk_screen_key(scan, down != 0); }
 /* A restart quits SDL and starts it again, and SDL's Android side then forgets every pad (its Java half believes they are known). The pads stay; the process ends with the game. */
 unsigned SDL_WasInit(unsigned flags);
 void SDL_QuitSubSystem(unsigned flags);

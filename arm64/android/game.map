@@ -1,1 +1,1 @@
-{ global: main; local: *; };
+{ global: main; rr_android_menu; rr_android_key; local: *; };

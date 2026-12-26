@@ -477,6 +477,8 @@ bool rrhk_fit_frame_press(void);            /* fit.inc: « Frame on this screen 
 const char *rrhk_fit_said(void);            /* what the last one-press frame said, for 2.2 s (the tiles show it), NULL: nothing */
 bool rrhk_game_key(wchar_t *out, size_t cap);   /* profile_switch.inc: this game's name in [<Console>.Frame] */
 const char *rrhk_frame_key_name(void);    /* events.c: its name (« Ctrl+F4 », « Ctrl+Shift+F4 », « Ctrl+Alt+C ») */
+int rrhk_menu_state(void);                  /* touch.inc: for a pad drawn on the screen (arm64/android) */
+void rrhk_screen_key(int scan, bool down);  /* padkeys.inc: a key of a keyboard drawn on the screen, from any thread */
 bool rrhk_fit_held(void);                   /* events.c: a direction is held on the bar (the save and the looks' overlays wait) */
 extern Uint64 rrhk_test_clock;              /* events.c: the checks' own milliseconds for a held direction; 0 in a game: SDL's */
 int rrhk_fit_measure(int out_w, int out_h);  /* the size that drops the black borders, 100 to 150; 0: nothing to frame */

@@ -18,6 +18,8 @@
 #endif
 
 typedef int (*Main)(int, char **);
+static int (*volatile menu_state)(void);
+static void (*volatile screen_key)(int, int);
 
 __attribute__((visibility("default"))) int rr_start(int argc, char **argv) {
     char folder[4096];
@@ -28,18 +30,23 @@ __attribute__((visibility("default"))) int rr_start(int argc, char **argv) {
     if (chdir(folder)) SAY("%s: %s", folder, strerror(errno));
 #ifndef RR_SHELL
     const char *log = getenv("RR_ANDROID_LOG");
-    if (log && freopen(log, "w", stderr)) { setvbuf(stderr, NULL, _IOLBF, 1024); dup2(fileno(stderr), 1); }
+    if (log && freopen(log, "w", stderr)) { setvbuf(stderr, NULL, _IONBF, 0); /* the system may end the app at any time */ dup2(fileno(stderr), 1); }
 #endif
     void *game = dlopen(argv[1], RTLD_NOW | RTLD_LOCAL);
     if (!game) { const char *why = dlerror(); SAY("%s", why); fprintf(stderr, "[android] %s\n", why); return 3; }
     Main start = (Main)dlsym(game, "main");
     if (!start) { SAY("%s: not a game of this app", argv[1]); return 3; }
+    menu_state = (int (*)(void))dlsym(game, "rr_android_menu");
+    screen_key = (void (*)(int, int))dlsym(game, "rr_android_key");
     int code = start(argc - 1, argv + 1);
     fprintf(stderr, "[android] the game ended, code %d\n", code);
     fflush(NULL);
     return code;
 }
 #ifndef RR_SHELL
+/* Pad.java: 0 the game plays, 1 one of its menus reads the pad, 2 a menu waits for a button to give to an action. And a key of the keyboard on the screen, by SDL's scancode. */
+JNIEXPORT jint JNICALL Java_com_retrorecomp_app_Pad_menu(JNIEnv *env, jclass pad) { (void)env; (void)pad; return menu_state ? menu_state() : 0; }
+JNIEXPORT void JNICALL Java_com_retrorecomp_app_Pad_key(JNIEnv *env, jclass pad, jint scan, jboolean down) { (void)env; (void)pad; if (screen_key) screen_key(scan, down); }
 /* Pad.java: whether the game holds the pad on the screen. Before that SDL makes keys of its buttons, and a key pressed then would never be let go. */
 JNIEXPORT jboolean JNICALL Java_com_retrorecomp_app_Pad_opened(JNIEnv *env, jclass pad, jstring wanted) {
     static int (*count)(void);

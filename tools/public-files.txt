@@ -50,7 +50,9 @@ arm64/.gitignore
 arm64/README.md
 arm64/android/android.sh
 arm64/android/app/AndroidManifest.xml
+arm64/android/app/src/Console.java
 arm64/android/app/src/Games.java
+arm64/android/app/src/Keys.java
 arm64/android/app/src/Pad.java
 arm64/android/app/src/Play.java
 arm64/android/build_app.sh

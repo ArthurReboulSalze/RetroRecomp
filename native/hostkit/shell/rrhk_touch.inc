@@ -37,6 +37,8 @@ static void touch_observe(const SDL_Event *e) {
         if (!name || strcmp(name, "Retro-Recomp touch pad")) rrhk_touched = false;
     }
 }
+/* For a pad drawn on the screen: 0 the game plays; 1 a menu reads the pad, whose buttons are then named by what they do there; 2 a menu waits for the button of an action. */
+int rrhk_menu_state(void) { return !rrhk.menu ? 0 : rrhk.capturing || rrhk_combo_busy() ? 2 : 1; }
 static void touch_choose(void) {
     const RrMenuHot *hot = touch.found ? &touch.hot : NULL;
     if (rrhk.capturing || rrhk_combo_busy()) {      /* a control is waited for: a press can only give it up */
