@@ -98,8 +98,8 @@ class QuestionTests(ChoiceCase):
     def test_it_is_asked_for_games_made_with_the_players_own_bios(self):
         own, free = self.report('one', {'sha256': 'a' * 64}), self.report('two', {'sha256': 'b' * 64, 'family': FREE})
         saved = {'ng_bios': 'own.zip'}
-        self.assertEqual(self.ask([own, free], saved), {'ask': True, 'games': 1, 'saves': ''})
-        self.assertEqual(self.ask([own, free], saved, where='queue'), {'ask': True, 'games': 1, 'saves': ''})
+        self.assertEqual(self.ask([own, free], saved), {'ask': True, 'games': 1, 'saves': 'carried'})
+        self.assertEqual(self.ask([own, free], saved, where='queue'), {'ask': True, 'games': 1, 'saves': 'carried'})
         for games, preferences, line in (([free], saved, None), ([own], {}, None), ([own], saved, object()), ([], saved, None),
                                          ([own], {**saved, 'ng_firmware': 'own'}, None), ([own], {**saved, 'ng_firmware': FREE}, None)):
             self.assertEqual(self.ask(games, preferences, line), NO_QUESTION)

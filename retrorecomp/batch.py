@@ -999,6 +999,21 @@ class _Conversion:
         if getattr(self, 'earlier_taken', None):
             self.result['earlier_replaced'] = self.earlier_taken.executable.name
 
+    def other_bios_saves(self):
+        """The scores this game had with the player's own BIOS, when it was made again with a free one (bios_choice.py). The game is
+        delivered already: what goes wrong here is said, never an error of the game."""
+        from . import bios_choice
+        try:
+            executable = self.target
+            if self.pending:
+                from .publishing import job_path
+                executable = Path(json.loads(job_path(self.target).read_text(encoding='utf-8'))['staged'])
+            line = bios_choice.delivered(self.system.id, self.game_output, executable, self.report)
+        except (OSError, ValueError, KeyError, RuntimeError, subprocess.SubprocessError) as exc:
+            line = f'the scores made with your own BIOS could not be carried over ({exc}); their save stays as it was.'
+        if line:
+            self.emit(f'{self.item.title}: {line}')
+
     def record_receipt(self):
         """The receipt freshness compares at the next batch: the request, the stamps and the bytes published."""
         from .freshness import digest, feedback, request_parts
@@ -1048,6 +1063,7 @@ class _Conversion:
         if self.shared_used:
             self.result['shared_paths'] = self.shared_used
         self.earlier_left()
+        self.other_bios_saves()
         line = timings.describe(report.get('timings'))
         if line:
             emit(f'{item.title}: {line}')

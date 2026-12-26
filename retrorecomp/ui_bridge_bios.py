@@ -28,7 +28,7 @@ class BiosServices:
             from .game_logs import swallowed
             swallowed('the BIOS question', error)
             return dict(NO_QUESTION)
-        return {'ask': True, 'games': made, 'saves': ''}
+        return {'ask': True, 'games': made, 'saves': 'carried' if choice.saves else 'fresh'}
 
     def games_made(self, keys, where) -> list:
         """The Neo Geo games of these rows that are already made."""

@@ -148,6 +148,9 @@ INTERFACE_MODULES = frozenset(('__init__', 'i18n', 'interface_strings',
                                # A PlayStation game whose discs were once converted one per exe: its new card made from theirs
                                # at its first delivery (never over a card; the old ones only read). A save, never a game.
                                'psx_cards',
+                               # The scores of a Neo Geo game made with the player's own BIOS, for the same game made with the free one:
+                               # a save at its first delivery, never over one; the old one only read. Never into a game.
+                               'neogeo_takeover',
                                # The exes made of a game's parts before they were one game (one exe per disc before 1.15.7): found,
                                # « Replace » takes disc 1's name, « Remove » sends them to the Recycle Bin. Never into a game.
                                'earlier_exports',

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import importlib
+from pathlib import Path
 
 OWN = 'own'
 
@@ -18,6 +19,7 @@ class Choice:
     option: str         # the setting's name in the preferences
     path: str           # the firmware option it goes with: the player's own archive
     module: str         # OFFERED, FAMILY, LABEL and `archive()` of the free BIOS
+    saves: str = ''     # its `take_over`: the scores made with the player's BIOS, for the game made with the free one ('' = they start again)
 
     @property
     def free(self) -> str:
@@ -33,7 +35,7 @@ class Choice:
         return self.free, OWN
 
 
-CHOICES = {'ng': Choice('ng_firmware', 'ng_bios', 'neogeo_neofree')}
+CHOICES = {'ng': Choice('ng_firmware', 'ng_bios', 'neogeo_neofree', 'neogeo_takeover')}
 
 
 def of(system: str) -> Choice | None:
@@ -75,6 +77,14 @@ def saved_change(choice: Choice, saved: dict, shown) -> dict:
     """What an Options save writes: the value shown when the player changed it, nothing when it is the one that was in use, so that
     saving another option is no answer."""
     return {choice.option: shown} if shown in choice.values() and shown != used(choice, saved) else {}
+
+
+def delivered(system: str, folder: Path, executable: Path, report: dict) -> str | None:
+    """After a game made by the converter is in `folder`: its scores of the other BIOS are taken over. The line for the log, or None."""
+    choice = CHOICES.get(system)
+    if choice is None or not choice.saves:
+        return None
+    return importlib.import_module('.' + choice.saves, __package__).take_over(folder, executable, report)
 
 
 def of_report(system: str, report: dict) -> str | None:
