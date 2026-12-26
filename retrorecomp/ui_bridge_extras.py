@@ -830,6 +830,12 @@ class ExtrasServices:
                                   bool(multiple), int(owner) if isinstance(owner, (int, float)) else 0, str(all_files or 'All files'))
 
     @background
+    def op_native_pick_close(self):
+        """The player clicks again while the system's dialog is out of sight (Linux): it is ended, the window shows its own."""
+        from . import native_dialog
+        return {'closed': native_dialog.close_open()}
+
+    @background
     def op_native_colour(self, colour='', title='', owner=0):
         """The system's colour dialog for the custom theme (Options): ChooseColor on Windows, zenity or kdialog on Linux, starting
         from `colour` ('#RRGGBB'). The answer: {'available': False} when there is none (the hex field only), else

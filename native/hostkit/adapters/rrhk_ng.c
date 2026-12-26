@@ -1,6 +1,6 @@
 /* Neo Geo adapter: the machine contract of the host kit over the rr16_*
  * functions of the Neo Geo host, plus the machine's own options (enhanced
- * mode, MVS/AES) and the test snapshot of its UI harness. Original RetroRecomp
+ * mode, F11's MVS/AES or Arcade/Home) and the test snapshot of its UI harness. Original RetroRecomp
  * code: MIT; the linked engine keeps its own terms. */
 #ifndef SDL_MAIN_HANDLED
 #define SDL_MAIN_HANDLED
@@ -15,6 +15,7 @@
 #include "display_settings.h"
 #include "neogeo_fixmask.h"
 #include "hostkit/hostkit.h"
+#include "hostkit/words/ng.inc"   /* its own game-menu words (rr_words_add) */
 
 /* TEST is last, so that the keys a player saved for the first ten rows keep their place. */
 enum { A, B, C, D, START, COIN, UP, DOWN, LEFT, RIGHT, TEST, ACTIONS };
@@ -58,25 +59,32 @@ static void settings_loaded(RrhkUi *ui) {
  * in it (a game cannot change machine in the middle of a run, nor relaunch its own process inside a match). -1: none. */
 static int session_system = -1;
 
+/* The game's machine, and the one F11 changes to. Home is the arcade board held in Home by the program (retrorecomp/neogeo_home.py):
+ * where the BIOS supports it F11 has Arcade and Home, elsewhere Arcade and the console AES. Never three places. */
+enum { MVS, AES, HOME };
+static const char *const system_names[] = {"mvs", "aes", "home"};
+static int running_system(void) { return rr_ng_home() ? HOME : rr_ng_aes() ? AES : MVS; }
+static int chosen_system(void) { return session_system >= 0 ? session_system : running_system(); }
+static int other_system(int system) { return system != MVS ? MVS : rr_ng_home_available() ? HOME : AES; }
+
 /* The run-changing values of this PC (session ABI 6), which the host sends to every seat and locks for the match: the clock mode
- * ("clock=enhanced": the boost, 24 MHz and 381 sprites, or "clock=standard") and the machine ("system=mvs" or "system=aes"). */
+ * ("clock=enhanced": the boost, 24 MHz and 381 sprites, or "clock=standard") and the machine ("system=mvs", "system=aes" or "system=home"). */
 static size_t session_options(char *out, size_t capacity) {
     char text[48];
-    const bool aes = session_system >= 0 ? session_system == 1 : rr_ng_aes() != 0;
-    const int n = snprintf(text, sizeof text, "clock=%s\nsystem=%s", rr_ng_enhanced() ? "enhanced" : "standard", aes ? "aes" : "mvs");
+    const int n = snprintf(text, sizeof text, "clock=%s\nsystem=%s", rr_ng_enhanced() ? "enhanced" : "standard", system_names[chosen_system()]);
     if (n <= 0 || (size_t)n > capacity) return 0;
     memcpy(out, text, (size_t)n);
     return (size_t)n;
 }
 /* The host's values at SETUP, before frame 0. The clock mode is applied here. A machine is not: MVS and AES boot different
- * firmware, and a game that started in the other one cannot change in the middle of a session, so the seat refuses the match naming
+ * firmware, Home is held from the first instruction, and a game that started in the other one cannot change in the middle of a session, so the seat refuses the match naming
  * "system" (the player switches with F11 outside the match, which restarts the game). */
 static bool session_option(const char *key, const char *value) {
     if (!strcmp(key, "clock") && (!strcmp(value, "enhanced") || !strcmp(value, "standard"))) {
         rr_ng_set_enhanced(value[0] == 'e');
         return true;
     }
-    if (!strcmp(key, "system") && (!strcmp(value, "mvs") || !strcmp(value, "aes"))) return (value[0] == 'a') == (rr_ng_aes() != 0);
+    if (!strcmp(key, "system")) return !strcmp(value, system_names[running_system()]);
     return false;
 }
 
@@ -85,15 +93,16 @@ static void option_rows(int slot, RrhkOptionRows *rows) {
         rrhk_option_row_run(rows, SDL_SCANCODE_F5, RR_ICON_ROW_SPRITE, "%s",
                              rr_tr(rr_ng_enhanced() ? "F5 Enhanced Neo Geo: ON" : "F5 Enhanced Neo Geo: OFF"));
     else
-        rrhk_option_row_run(rows, SDL_SCANCODE_F11, RR_ICON_ROW_COIN, "%s", rr_ng_arcade_only() ? rr_tr("F11 Arcade Only") : !rr_ng_aes_available() ?
+        rrhk_option_row_run(rows, SDL_SCANCODE_F11, RR_ICON_ROW_COIN, "%s", rr_ng_home_available() ?
+            rr_tr(rr_ng_home() ? "F11 Home -> Arcade (restart)" : "F11 Arcade -> Home (restart)") : rr_ng_arcade_only() ? rr_tr("F11 Arcade Only") : !rr_ng_aes_available() ?
             rr_tr("F11 AES: BIOS neo-epo.bin required") : rr_ng_aes() ? rr_tr("F11 Console AES -> Arcade MVS (restart)") :
             rr_tr("F11 Arcade MVS -> Console AES (restart)"));
 }
 
 static void help_rows(RrhkHelp *help) {
     rrhk_help_fkey(help, 5, 0, "Enhanced", rr_ng_enhanced() ? "ON" : "OFF");
-    if (!rr_ng_arcade_only())      /* an arcade-only cartridge: the key only says so, it is dim */
-        rrhk_help_fkey(help, 11, 0, !rr_ng_aes_available() ? "AES: no BIOS" : rr_ng_aes() ? "AES -> Arcade" : "Arcade -> AES", NULL);
+    if (rr_ng_home_available() || !rr_ng_arcade_only())      /* an arcade-only cartridge: the key only says so, it is dim */
+        rrhk_help_fkey(help, 11, 0, rr_ng_home_available() ? rr_ng_home() ? "Home -> Arcade" : "Arcade -> Home" : !rr_ng_aes_available() ? "AES: no BIOS" : rr_ng_aes() ? "AES -> Arcade" : "Arcade -> AES", NULL);
 }
 
 
@@ -101,15 +110,16 @@ static bool coin_slot(void) { return !rr_ng_aes(); }     /* the F1 page's « Coi
 
 static bool key_event(RrhkUi *ui, SDL_Scancode key, bool *running) {
     if (key == SDL_SCANCODE_F11) {
-        if (rr_ng_arcade_only()) {
+        if (rr_ng_arcade_only() && !rr_ng_home_available()) {
             rrhk_notice("Arcade Only", 2500);
-        } else if (rr_ng_aes_available()) {
-            const bool aes = session_system >= 0 ? session_system == 1 : rr_ng_aes() != 0;
-            /* base-only (docs/HOST_KIT.md D36): neogeo_main.c reads it from the base file before the kit starts */
-            if (rrhk_base_write_ready() && rr_display_save(rrhk_base_file(), ui->data_dir, L"NeoGeo.Runtime", L"aes", aes ? 0 : 1)) {
+        } else if (rr_ng_home_available() || rr_ng_aes_available()) {
+            const int next = other_system(chosen_system());
+            /* base-only (docs/HOST_KIT.md D36): neogeo_main.c reads it from the base file before the kit starts. One key for the
+             * folder's games, 1 = the console side, whatever each game has there (Home or AES). */
+            if (rrhk_base_write_ready() && rr_display_save(rrhk_base_file(), ui->data_dir, L"NeoGeo.Runtime", L"aes", next != MVS)) {
                 /* The host in a match: the session starts the match again in the other machine (a guest never gets here: the
                  * kit refuses the key). Alone: this game restarts itself in it. */
-                if (rrhk_session_active()) session_system = aes ? 0 : 1;
+                if (rrhk_session_active()) session_system = next;
                 else { rr_ng_request_mode_restart(); rrhk_resume_fresh_child(); *running = false; }   /* D38: the other mode starts fresh */
             } else rrhk_notice("Config unavailable", 2500);
         } else rrhk_notice("AES requires neo-epo.bin in your BIOS archive. Regenerate this game.", 5000);
@@ -151,7 +161,8 @@ void rr_ng_ui_snapshot(FILE *file, const char *label, void *window) {
         rr_ng_frame_index(), ui->menu, ui->player, ui->row, ui->gamepad_page, ui->capturing,
         ui->filter, ui->fullscreen, (SDL_GetWindowFlags(win) & SDL_WINDOW_FULLSCREEN) ? "true" : "false", ui->language, ui->autofire, width, height);
     rr_ng_test_json(file, SDL_GetWindowTitle(win)); fprintf(file, ",\"version\":"); rr_ng_test_json(file, rr_menu_build_label());
-    fprintf(file, ",\"enhanced_mode\":%s,\"machine_mode\":\"%s\",\"aes_available\":%s", rr_ng_enhanced() ? "true" : "false", rr_ng_aes() ? "aes" : "mvs", rr_ng_aes_available() ? "true" : "false");
+    fprintf(file, ",\"enhanced_mode\":%s,\"machine_mode\":\"%s\",\"aes_available\":%s", rr_ng_enhanced() ? "true" : "false", system_names[running_system()], rr_ng_aes_available() ? "true" : "false");
+    if (rr_ng_home_available()) fprintf(file, ",\"home_available\":true");
     fprintf(file, ",\"status\":"); rr_ng_test_json(file, ui->status);
     fprintf(file, ",\"pads\":[%u,%u],\"controllers\":[%s,%s],\"keyboard\":[",
         rrhk_pad_word(0, rr16_input_frame()), rrhk_pad_word(1, rr16_input_frame()), ui->pads[0] ? "true" : "false", ui->pads[1] ? "true" : "false");
@@ -181,6 +192,7 @@ const RrhkMachine *rrhk_adapter(void) {
             .input_frame = rr16_input_frame,
             .settings_loaded = settings_loaded, .option_rows = option_rows, .help_rows = help_rows,
             .key_event = key_event, .coin_slot = coin_slot,
+            .words = RR_WORDS_NG_ROWS, .word_count = RR_WORDS_NG_COUNT,
             .snap_bound = rr_ng_snap_bound, .snap_save = rr_ng_snap_save, .snap_load = rr_ng_snap_load,
             .digest = rr_ng_digest, .side_effects = rr_ng_side_effects, .session_begin = rr_ng_session_clock,
             .session_option = session_option, .session_options = session_options,

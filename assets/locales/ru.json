@@ -875,6 +875,12 @@
     "F1-F5 alone: the MSX's; F6-F10: Shift+F1-F5": "F1-F5 без Ctrl: MSX; F6-F10: Shift+F1-F5",
     "Sprite flicker reduction: %s": "Меньше мерцания спрайтов: %s"
   },
+  "runtime:ng": {
+    "Arcade -> Home": "Arcade -> Home",
+    "F11 Arcade -> Home (restart)": "F11 Arcade -> Home (перезапуск)",
+    "F11 Home -> Arcade (restart)": "F11 Home -> Arcade (перезапуск)",
+    "Home -> Arcade": "Home -> Arcade"
+  },
   "runtime:psx": {
     "Automatic disc change: %s": "Автосмена диска: %s",
     "Disc %d/%d (automatic)": "Диск %d/%d (авто)",

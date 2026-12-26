@@ -1,4 +1,5 @@
 """The enhanced-mode sound rule is staged from the Neo Geo conversion only (retrorecomp/neogeo_enhanced_sound.py)."""
+import inspect
 import tempfile
 import unittest
 from pathlib import Path
@@ -12,8 +13,8 @@ from retrorecomp.paths import ROOT
 class EnhancedSoundStagingTests(unittest.TestCase):
     def stage(self, folder: Path, plain: bool = False) -> Path:
         stage = neogeo_build.prepare_project
-        if plain:        # a Neo Geo conversion earlier in the process may have installed the wrapper: the function under it
-            stage = getattr(stage, '__wrapped__', stage)
+        if plain:        # a Neo Geo conversion earlier in the process may have installed the wrappers: the function under them
+            stage = inspect.unwrap(stage)
         stage(folder)
         return folder / 'engine'
 

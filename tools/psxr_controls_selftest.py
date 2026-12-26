@@ -18,7 +18,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 BUILDS = {'whole': '', 'broken': 'RR_BREAK_CROSS', 'russian': 'RR_RUSSIAN_KEYBOARD'}      # tools/psxr_controls/engine.c
-HEADERS = ('execution_counts.h', 'gpu.h', 'memcard.h', 'psx_video_timing.h', 'sio.h', 'spu.h')
+HEADERS = ('boot_state.h', 'cdrom.h', 'execution_counts.h', 'fntrace.h', 'gpu.h', 'memcard.h', 'psx_video_timing.h', 'savestate.h', 'sio.h', 'spu.h')
 
 
 def ready() -> str | None:
@@ -45,9 +45,10 @@ def build(out: Path) -> dict[str, Path]:
         (include / name).write_text('#include "engine.h"\n', encoding='ascii')
     fake, sdl = ROOT / 'tools' / 'psxr_controls', sdl_install()
     shutil.copyfile(fake / 'engine.h', include / 'engine.h')
-    for name in ('game.toml', 'bios.bin'):
-        (out / name).write_bytes(b'not read')
-    window = psxr_window.stage(out, title='Controls', identity='c0' * 32, config=out / 'game.toml', bios=out / 'bios.bin')
+    (out / 'disc').mkdir(exist_ok=True)
+    for name in ('disc1.cue', 'bios.bin'):
+        (out / 'disc' / name).write_bytes(b'not read')
+    window = psxr_window.stage(out, title='Controls', identity='c0' * 32, description='bios_hle = true\n', sheets=['disc1.cue'])
     lines = ['cmake_minimum_required(VERSION 3.20)', 'project(PsxrControls C)', 'set(CMAKE_C_STANDARD 11)', 'find_package(SDL2 CONFIG REQUIRED)',
              f'set(PSXRECOMP_ROOT "{(out / "engine").as_posix()}")']
     for target in BUILDS:
@@ -70,11 +71,11 @@ def check(out: Path) -> dict:
     """What the conversion's check says of each game: its answer, or what it refuses; `log`: what the first one's own run says of itself."""
     from retrorecomp import psxr_conversion
     from retrorecomp.core import ConversionError
-    answer = {}
+    answer, files = {}, {'RR_PSXR_FILES': str(out / 'disc'), 'RR_PSXR_BIOS': str(out / 'disc' / 'bios.bin')}
     for name, game in build(out).items():
         shutil.rmtree(out / f'run-{name}', ignore_errors=True)
         try:
-            answer[name] = psxr_conversion.input_check(game, out / f'run-{name}')
+            answer[name] = psxr_conversion.input_check(game, out / f'run-{name}', files)
         except ConversionError as error:
             answer[name] = str(error)
     return {**answer, 'log': next((out / 'run-whole').rglob('controls.txt')).read_text(encoding='utf-8')}

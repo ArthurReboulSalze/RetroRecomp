@@ -17,6 +17,10 @@
 #include "retro16_state_config.h"
 #include "neogeo_persistence.h"
 #include "save_read.h"
+/* Scores and card are the board's: Arcade and Home share one file (retrorecomp/neogeo_home.py). */
+#ifndef RR_NG_SAVE_ROM
+#define RR_NG_SAVE_ROM RR16_STATE_ROM
+#endif
 enum { HEADER=128, NVRAM_BYTES=65536, CARD_BYTES=2048, PAYLOAD=NVRAM_BYTES+CARD_BYTES };
 static uint8_t baseline[PAYLOAD];
 static bool enabled,armed,loaded,saved,blocked,held,aside,has_file,writes_off;
@@ -33,7 +37,7 @@ static void capture(uint8_t *data) {memcpy(data,ngsys.nvram,NVRAM_BYTES);memcpy(
 bool rr_ng_persist_path(wchar_t *path,size_t capacity) {
     if(!path || capacity<32768)return false;
     char tail[128];wchar_t wide_tail[128];
-    snprintf(tail,sizeof(tail),RR_SLASH "datas" RR_SLASH "saves" RR_SLASH "NeoGeo-%.64s.rrsave",RR16_STATE_ROM);
+    snprintf(tail,sizeof(tail),RR_SLASH "datas" RR_SLASH "saves" RR_SLASH "NeoGeo-%.64s.rrsave",RR_NG_SAVE_ROM);
     return rr_executable_directory(path,capacity) && rr_from_utf8(tail,wide_tail,128) && rr_wide_append(path,capacity,wide_tail)==0;
 }
 /* 1 valid, 0 missing, -1 malformed, -2 held by another program for all of `tries` (save_read.h). Never mutate machine on failure. */
@@ -43,7 +47,7 @@ static int read_saved(uint8_t *data,uint64_t *checksum,unsigned *tries) {
     if(found!=RR_SAVE_READ)return found==RR_SAVE_NONE?0:-2;
     bool valid=size==HEADER+PAYLOAD;
     if(valid)valid=!memcmp(header,magic,8) && get32(header+8)==1 && get32(header+12)==3 &&
-        get32(header+16)==PAYLOAD && !get32(header+20) && !memcmp(header+32,RR16_STATE_ROM,64) &&
+        get32(header+16)==PAYLOAD && !get32(header+20) && !memcmp(header+32,RR_NG_SAVE_ROM,64) &&
         get32(header+96)==NVRAM_BYTES && get32(header+100)==CARD_BYTES;
     if(valid)for(unsigned n=104;n<HEADER;++n)if(header[n])valid=false;
     if(valid) {
@@ -57,7 +61,7 @@ static int read_saved(uint8_t *data,uint64_t *checksum,unsigned *tries) {
 #ifdef _WIN32
 typedef HANDLE RRSaveLock;
 static RRSaveLock lock_save(void) {
-    wchar_t name[128];swprintf(name,128,L"Local\\Retro-Recomp-NeoGeo-%.64hs",RR16_STATE_ROM);
+    wchar_t name[128];swprintf(name,128,L"Local\\Retro-Recomp-NeoGeo-%.64hs",RR_NG_SAVE_ROM);
     RRSaveLock mutex=CreateMutexW(NULL,FALSE,name);if(!mutex)return NULL;
     DWORD wait=WaitForSingleObject(mutex,5000);
     if(wait!=WAIT_OBJECT_0 && wait!=WAIT_ABANDONED) {CloseHandle(mutex);return NULL;}
@@ -68,7 +72,7 @@ static void unlock_save(RRSaveLock mutex) {ReleaseMutex(mutex);CloseHandle(mutex
 
 typedef int RRSaveLock;
 static RRSaveLock lock_save(void) {
-    char name[256];snprintf(name,sizeof(name),"/tmp/retro-recomp-ng-%lu-%.64s.lock",(unsigned long)getuid(),RR16_STATE_ROM);
+    char name[256];snprintf(name,sizeof(name),"/tmp/retro-recomp-ng-%lu-%.64s.lock",(unsigned long)getuid(),RR_NG_SAVE_ROM);
     int fd=open(name,O_CREAT|O_RDWR|O_CLOEXEC|O_NOFOLLOW,0600);if(fd<0)return 0;
     struct stat st;if(fstat(fd,&st) || !S_ISREG(st.st_mode) || st.st_uid!=getuid() || st.st_nlink!=1){close(fd);return 0;}
     struct timespec delay={0,10000000};
@@ -114,7 +118,7 @@ static bool write_atomic(const uint8_t *data,unsigned *tries) {
     uint8_t header[HEADER]={0};memcpy(header,magic,8);put32(header+8,1);put32(header+12,3);
     put32(header+16,PAYLOAD);uint64_t checksum=hash(data,PAYLOAD);
     put32(header+24,(uint32_t)checksum);put32(header+28,(uint32_t)(checksum>>32));
-    memcpy(header+32,RR16_STATE_ROM,64);put32(header+96,NVRAM_BYTES);put32(header+100,CARD_BYTES);
+    memcpy(header+32,RR_NG_SAVE_ROM,64);put32(header+96,NVRAM_BYTES);put32(header+100,CARD_BYTES);
     wchar_t parent[32768],temporary[32768];rr_wide_copy(parent,32768,save_path);
     for(wchar_t *p=parent+3;*p;++p)if(*p==L'\\' || *p==L'/') {
         wchar_t separator=*p;*p=0;

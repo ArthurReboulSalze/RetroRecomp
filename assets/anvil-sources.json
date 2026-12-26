@@ -7,10 +7,10 @@
    "describe": "v1.4.368-0-g88487f6",
    "submodules": []
   },
-  "RetroPortingToolKit/psxrecomp@76458d969881cbfa5ca11c48be95687dfda04289": {
-   "digest": "0f354ef71350b9f1d433df7b891ab44a12cc83d3431dbb255740b42d9139885b",
-   "files": 3193,
-   "describe": "nightly-0-g76458d96",
+  "RetroPortingToolKit/psxrecomp@30537de6b07401a9a3b5b39c84edda30a01068d4": {
+   "digest": "b2eeeab46d99c3687c57788205d8559ea191b6f3fe85ebf5e35af344e3857bb6",
+   "files": 3220,
+   "describe": "nightly-116-g30537de6",
    "submodules": [
     {
      "path": "external/shared-cores/mips-recomp-core",
@@ -35,7 +35,7 @@
     {
      "path": "external/shared-cores/recomp-image-core",
      "url": "https://github.com/mstan/recomp-image-core.git",
-     "revision": "43ffef557478a3acc402c2f8a9cc76dbda03dbcd"
+     "revision": "2839aad274f2a1ff68d267f5a64888f485193859"
     },
     {
      "path": "external/shared-cores/recomp-input-core",
@@ -338,6 +338,12 @@
    "digest": "27cd32947a00a512e9a9593325d06ae07ffa9135cb7a33a4ccc808a7c724e5a5",
    "files": 67,
    "describe": "0fbb130",
+   "submodules": []
+  },
+  "mstan/recomp-image-core@2839aad274f2a1ff68d267f5a64888f485193859": {
+   "digest": "df517d737a0c962b7da4c53c7c9da1481bba00f6db4b679d6d18f0d019c041cd",
+   "files": 68,
+   "describe": "2839aad",
    "submodules": []
   },
   "mstan/recomp-image-core@43ffef557478a3acc402c2f8a9cc76dbda03dbcd": {

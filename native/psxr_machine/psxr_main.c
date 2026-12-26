@@ -4,20 +4,26 @@
  * terms (licenses/psxrecomp.md).
  *
  * The engine starts exactly as it was checked, by its own main(), renamed SDL_main by SDL's header. psxr_window.cmake gives
- * six names of its main.cpp to this file, and the engine's source stays as it is:
+ * seven names of its main.cpp to this file, and the engine's source stays as it is:
  *   gpu_set_vblank_callback             rr_psxr_vblank: what the console's vertical blank calls;
  *   spu_output_pop                      rr_psxr_sound: the samples it takes, and throws away in its hidden mode;
  *   memcard_init_slots                  rr_psxr_cards: where the memory cards are;
  *   debug_server_set_shutdown_callback  rr_psxr_stop: the engine's own clean stop;
  *   freeze_heartbeat_start              rr_psxr_watch: its watch over a stuck console, which writes 40 MB when a PC is slow or a menu is open.
  *   GetModuleFileNameW                  rr_psxr_module: the program's own place, from which it finds its files and searches the folders above.
+ *   psx_frontend_on_savestate_loaded    rr_psxr_restored: what it does once a state is back; ours, under the real name, first looks at the console.
+ * and one name its savestate.c calls:
+ *   cdrom_accelerate_after_savestate    rr_psxr_drive_as_saved: nothing, where the engine makes the drive faster than a console's for 3 seconds.
  *
  * It is compiled twice. The checked build (RR_PSXR_CHECKED) has the engine's diagnostics, takes --headless only and never opens a window: the
  * engine keeps its frame, and the console alone is the same (two pads, a card in port 1, none in port 2). The played game is
  * built in the engine's release mode, without them (psxr_engine.check_player_build reads that in the build).
  * RR_PSXR_TRACE=FILE makes either write what its console did (trace_frame): the conversion compares the two.
  *
- * What it does not do yet, and does not show: quick states, multiplayer, several discs, light guns, graphics options, port 2's card. */
+ * The disc's images and the BIOS are in the folder « disc » beside the program, wherever that is (files_folder): the program holds no
+ * path of the PC that made it.
+ *
+ * What it does not do yet, and does not show: multiplayer, light guns, graphics options, port 2's card. */
 #include <SDL.h>
 #include <SDL_syswm.h>
 #include <direct.h>
@@ -33,12 +39,16 @@
 #include "runtime_i18n.h"
 #include "hostkit/hostkit.h"
 #include "retro_keyboard.h"
-#include "psxr_game.h"          /* RR_PSXR_TITLE, _STATE_NAME, _DISC_SHA, _CONFIG, _BIOS: written by the conversion */
+#include "psxr_game.h"          /* RR_PSXR_TITLE, _STATE_NAME, _DISC_SHA, _SHEETS, _DESCRIPTION: written by the conversion */
 /* The engine's own headers, never a copy of what they declare. */
+#include "boot_state.h"
+#include "cdrom.h"
 #include "execution_counts.h"
+#include "fntrace.h"
 #include "gpu.h"
 #include "memcard.h"
 #include "psx_video_timing.h"
+#include "savestate.h"
 #include "sio.h"
 #include "spu.h"
 #ifndef RR_PSXR_CHECKED
@@ -55,26 +65,36 @@ void rr_psxr_stop(Stop callback);
 void rr_psxr_watch(const char *name);
 void freeze_heartbeat_start(const char *name);
 DWORD WINAPI rr_psxr_module(HMODULE module, wchar_t *out, DWORD size);
-uint8_t *memory_get_ram_ptr(void);                  /* its C files declare it themselves: 2 MB */
+void rr_psxr_restored(void);
+void rr_psxr_drive_as_saved(void);
+uint8_t *memory_get_ram_ptr(void);                  /* its C files declare these two themselves: 2 MB */
+extern CPUState *debug_cpu_ptr;
 
 enum { MAX_WIDTH = 640, MAX_HEIGHT = 576, CLOCK = 33868800, RATE = 44100, SOUND = 16384, CARD_FRAMES = 300,
        RAM = 1 << 21, TRACE_FRAMES = 60, CARD_PATH = 512 };        /* CARD_PATH: the engine cuts a longer one (memcard.c, MemCard.filepath) */
 
-static bool windowed, opened, restarting;
+static bool windowed, opened, restarting, ended;
 static gpu_vblank_cb engine_frame;
 static Stop engine_stop;
 static uint64_t frame;          /* vertical blanks since the start, the one in hand included: the engine's own count */
 static uint16_t held[2];
 static unsigned card_notice;    /* 0 nothing to say; 1 an unusable card file was set aside; 2 it could not be, saving is off; 3 another program holds it: left alone */
+static unsigned snapshots, states_loaded, states_refused;
+static bool state_path(wchar_t *path, size_t capacity);
 static char report_path[4096];
+/* Our own words, in the game's five languages (rr_words_add), sorted by the English one. */
+static const char *const words[][RR_LANGUAGE_COUNT] = {
+    {"Change disc: once the game has started", "Changer de disque : une fois le jeu lance", "Cambia disco: a gioco avviato", "Cambiar disco: con el juego iniciado", "Disc wechseln: erst nach dem Spielstart"},
+    {"Disc %d/%d cannot be read", "Disque %d/%d illisible", "Disco %d/%d illeggibile", "Disco %d/%d ilegible", "Disc %d/%d nicht lesbar"}};
 
 /* ---- the picture: the console's own rows, 1x ---- */
 static uint32_t canvas[MAX_WIDTH * MAX_HEIGHT];
 static int width = 320, height = 240;
+static bool dark;                       /* the display is off: `canvas` is black in the last picture's shape, which is no state of the console */
 static void picture(void) {
     GpuDisplayInfo d;
     gpu_get_display_info(&d);
-    if (d.disabled || !d.width || !d.height) {      /* the display is off: black, in the last picture's shape */
+    if ((dark = d.disabled || !d.width || !d.height)) {
         for (int i = 0; i < width * height; ++i) canvas[i] = 0xFF000000u;
         return;
     }
@@ -98,17 +118,17 @@ static int display_width(void) { return (int)(4.0 / 3.0 * (height > 288 ? height
  * three running digests, of the RAM at every blank, of every sample of the sound and of every picture. The same input on the same console
  * gives the same lines, whatever the build. ---- */
 static FILE *trace;
-static uint64_t seen[3] = {0xCBF29CE484222325u, 0xCBF29CE484222325u, 0xCBF29CE484222325u};
-static void digest(int which, const void *data, size_t words) {
+#define DIGEST 0xCBF29CE484222325u
+static uint64_t seen[3] = {DIGEST, DIGEST, DIGEST};
+static uint64_t digest(uint64_t sum, const void *data, size_t words) {
     const uint32_t *word = data;
-    uint64_t sum = seen[which];
     for (size_t i = 0; i < words; ++i) sum = (sum ^ word[i]) * 0x100000001B3u;
-    seen[which] = sum;
+    return sum;
 }
 static void trace_frame(void) {
     if (!trace) return;
-    digest(0, memory_get_ram_ptr(), RAM / 4);
-    digest(2, canvas, (size_t)width * (size_t)height);
+    seen[0] = digest(seen[0], memory_get_ram_ptr(), RAM / 4);
+    seen[2] = digest(seen[2], canvas, (size_t)width * (size_t)height);
     if (frame % TRACE_FRAMES) return;
     uint64_t native = 0, fallback = 0;
     psx_execution_counts(&native, &fallback, NULL);
@@ -122,7 +142,7 @@ static int16_t taken[2 * SOUND];
 static uint32_t taken_count, played;
 uint32_t rr_psxr_sound(int16_t *out, uint32_t frames) {
     const uint32_t got = spu_output_pop(out, frames);
-    if (trace) digest(1, out, got);
+    if (trace) seen[1] = digest(seen[1], out, got);
     if (!windowed) return got;
     if (played == taken_count) played = taken_count = 0;
     const uint32_t room = SOUND - taken_count, kept = got < room ? got : room;
@@ -140,7 +160,7 @@ static size_t audio(int16_t *pcm, size_t capacity) {
 static bool audio_enable(unsigned rate) { return rate == RATE; }
 
 /* ---- the pads: a pad word is the console's own, 1 = pressed (the engine's is active low). The table is the other core's too
- * (psx_controls.h); Change disc, its last control, is not offered here: a game of several discs is not made on this core yet. ---- */
+ * (psx_controls.h); Change disc, its last control, is for a game of several discs. ---- */
 enum { RR_PSX_PAD_SELECT = 1 << 0, RR_PSX_PAD_L3 = 1 << 1, RR_PSX_PAD_R3 = 1 << 2, RR_PSX_PAD_START = 1 << 3, RR_PSX_PAD_UP = 1 << 4, RR_PSX_PAD_RIGHT = 1 << 5,
        RR_PSX_PAD_DOWN = 1 << 6, RR_PSX_PAD_LEFT = 1 << 7, RR_PSX_PAD_L2 = 1 << 8, RR_PSX_PAD_R2 = 1 << 9, RR_PSX_PAD_L = 1 << 10, RR_PSX_PAD_R = 1 << 11,
        RR_PSX_PAD_X = 1 << 12, RR_PSX_PAD_A = 1 << 13, RR_PSX_PAD_B = 1 << 14, RR_PSX_PAD_Y = 1 << 15 };     /* X, A, B, Y: Triangle, Circle, Cross, Square */
@@ -190,11 +210,24 @@ static void rumble(bool stop) {
         rumbling[p][1] = weak;
     }
 }
+/* Change disc: the next one of the game, through the engine's own tray (it opens, the disc changes, it closes). Not before the game has started:
+ * a lid that opens under the BIOS's introduction stops it for good (psx_disc_tray.h); nor while a state is being loaded, which names its own. */
+static bool several_discs(void) { return cdrom_disc_roster_count() > 1; }
+static bool loading;                    /* a quick state was given to the engine */
+static void change_disc(void) {
+    const int count = cdrom_disc_roster_count(), next = cdrom_disc_selected() % count + 1;
+    char plate[64];
+    if (loading) return;
+    if (!fntrace_is_game_started()) { rrhk_notice(rr_tr("Change disc: once the game has started"), 3000); return; }
+    snprintf(plate, sizeof plate, rr_tr(cdrom_disc_select(next) ? "Disc %d/%d" : "Disc %d/%d cannot be read"), next, count);
+    rrhk_notice(plate, 3000);
+}
 static unsigned keys_seen, focus_lost, analog_presses[2], analog_taken[2], mode_changes[2];
 static bool event(const SDL_Event *e, bool *running) {
     (void)running;
     const unsigned players = rrhk_action_pressed(e, ANALOG);
     for (int p = 0; p < 2; ++p) if (players & (1u << p)) { ++analog_presses[p]; analog_taken[p] += sio_toggle_pad_mode(p) != 0; }
+    if (several_discs() && rrhk_action_pressed(e, DISC)) change_disc();
     keys_seen += e->type == SDL_KEYDOWN && !e->key.repeat;
     focus_lost += e->type == SDL_WINDOWEVENT && e->window.event == SDL_WINDOWEVENT_FOCUS_LOST;
     return false;
@@ -269,7 +302,7 @@ static bool post_key(SDL_Scancode key, bool down) {
     static const struct { SDL_Scancode key; int code; } named[] = {      /* 0x100: an extended key */
         {SDL_SCANCODE_KP_ENTER, 0x100 | VK_RETURN}, {SDL_SCANCODE_UP, 0x100 | VK_UP}, {SDL_SCANCODE_DOWN, 0x100 | VK_DOWN}, {SDL_SCANCODE_LEFT, 0x100 | VK_LEFT},
         {SDL_SCANCODE_RIGHT, 0x100 | VK_RIGHT}, {SDL_SCANCODE_KP_0, VK_NUMPAD0}, {SDL_SCANCODE_KP_MULTIPLY, VK_MULTIPLY}, {SDL_SCANCODE_KP_MINUS, VK_SUBTRACT},
-        {SDL_SCANCODE_KP_PERIOD, VK_DECIMAL}};
+        {SDL_SCANCODE_KP_PERIOD, VK_DECIMAL}, {SDL_SCANCODE_F8, VK_F8}, {SDL_SCANCODE_F9, VK_F9}};
     int code = key >= SDL_SCANCODE_KP_1 && key <= SDL_SCANCODE_KP_9 ? VK_NUMPAD1 + key - SDL_SCANCODE_KP_1 : 0;
     for (size_t i = 0; i < sizeof named / sizeof *named; ++i) if (named[i].key == key) code = named[i].code;
     UINT place = code ? MapVirtualKeyW(code & 0xFF, MAPVK_VK_TO_VSC) : 0;
@@ -321,23 +354,87 @@ static void input_check(bool pressed) {
     ++check_at;
 }
 
+/* --state-check FILE, a hidden run: F8 and F9 posted as a player presses them, and what the console did in the STATE_FRAMES frames after the save
+ * and after each load, a line a frame (« run frame RAM picture », 0 for a picture when the display is off: run 0 follows the save, 1 and 2 a load).
+ * Before them, the console itself, part by part, at the instant it was saved and the instant each load put it back (state_parts). A run that finds a state at its start only loads it: another process. The converter compares the runs (psxr_conversion.state_check). */
+enum { STATE_FRAMES = 300, STATE_PATIENCE = 600 };
+static FILE *states_log;
+static uint64_t state_from;             /* the frame the first key is pressed at */
+static uint64_t bytes_digest(uint64_t sum, const uint8_t *data, size_t size) {
+    for (size_t i = 0; i < size; ++i) sum = (sum ^ data[i]) * 0x100000001B3u;
+    return sum;
+}
+/* « saved RAM digest » and so on: the two memories read where the engine keeps them, then what its own snapshot holds of every other part, by
+ * the number it gives each (boot_state.h, BS_SEC_*): the processor 1, its small memory 3, the sound's memory a, the disc drive b... */
+static void state_parts(const char *when, const CPUState *cpu) {
+    if (!states_log) return;
+    fprintf(states_log, "%s RAM %016llx\n%s VRAM %016llx\n", when, (unsigned long long)digest(DIGEST, memory_get_ram_ptr(), RAM / 4), when,
+            (unsigned long long)bytes_digest(DIGEST, (const uint8_t *)gpu_get_vram(), 1 << 20));
+    uint8_t *data = NULL;
+    size_t size = 0;
+    uint32_t bios, entry, tag;
+    uint64_t length;
+    savestate_get_integrity(&bios, &entry);
+    if (!boot_state_save_buffer_raw(cpu, bios, entry, &data, &size)) return;
+    for (size_t at = BOOT_STATE_HEADER_WIRE_BYTES; at + 16 <= size; at += 16 + (size_t)length) {      /* each: its number, its flags, its length, its bytes */
+        memcpy(&tag, data + at, 4);
+        memcpy(&length, data + at + 8, 8);
+        if (length > size - at - 16) break;
+        if (tag != BS_SEC_RAM && tag != BS_SEC_VRAM) fprintf(states_log, "%s %x %016llx\n", when, tag, (unsigned long long)bytes_digest(DIGEST, data + at + 16, (size_t)length));
+    }
+    free(data);
+}
+static void state_check(void) {
+    static int run = -1, step;          /* step: 0 to press, 1 waits for its effect, 2 records */
+    static uint64_t since_frame;
+    static unsigned before;
+    if (!states_log || run > 2 || frame < state_from) return;
+    if (run < 0) {
+        wchar_t path[4096];
+        run = state_path(path, 4096) && rr_exists(path) ? 2 : 0;
+    }
+    if (step == 0) {
+        before = run ? states_loaded : snapshots;
+        post_key(run ? SDL_SCANCODE_F9 : SDL_SCANCODE_F8, true);
+        since_frame = frame;
+        step = 1;
+    } else if (step == 1) {
+        if ((run ? states_loaded : snapshots) == before) {
+            if (frame - since_frame > STATE_PATIENCE) { fprintf(states_log, "run %d: nothing in %d frames\n", run, STATE_PATIENCE); run = 3; }
+            return;
+        }
+        post_key(run ? SDL_SCANCODE_F9 : SDL_SCANCODE_F8, false);
+        since_frame = frame - 1;
+        step = 2;
+    }
+    if (step == 2) {
+        fprintf(states_log, "%d %llu %016llx %016llx\n", run, (unsigned long long)(frame - since_frame), (unsigned long long)digest(DIGEST, memory_get_ram_ptr(), RAM / 4),
+                dark ? 0 : (unsigned long long)digest(DIGEST, canvas, (size_t)width * (size_t)height));
+        if (frame - since_frame == STATE_FRAMES) { ++run; step = 0; }
+    }
+}
+
 /* ---- the memory card of port 1: the raw 128 KiB, by the rules of the other core (psx_machine/psx_main.c), in a folder of this core's
  * own, datas/psxrecomp/saves beside the game. The other core's is datas/saves: a game of this core started beside an export of the same
  * disc never opens nor sets aside the card that export plays with. ---- */
+static void make_folders(const wchar_t *file) {      /* datas, datas/psxrecomp, then the file's own there */
+    wchar_t up[4096];
+    for (int level = 3; level > 0; --level) {
+        rr_wide_copy(up, 4096, file);
+        for (int n = 0; n < level; ++n) { wchar_t *slash = wcsrchr(up, L'\\'); if (slash) *slash = 0; }
+        rr_mkdir(up);
+    }
+}
 void rr_psxr_cards(const char *folder, const MemcardSlotConfig slots[2]) {
     static char path[8192];
-    wchar_t file[4096], up[4096];
+    wchar_t file[4096];
     MemcardSlotConfig ours[2] = {slots[0], {NULL, 0}};
     if (!windowed) { memcard_init_slots(folder, ours); return; }
     ours[0] = (MemcardSlotConfig){path, 1};
     bool usable = rr_game_data_file(file, 4096, "psxrecomp\\saves", RR_PSXR_STATE_NAME, RR_PSXR_DISC_SHA, ".mcr") &&
                   rr_to_utf8(file, path, sizeof path) && strlen(path) < CARD_PATH;
     if (usable) {
-        for (int level = 3; level > 0; --level) {           /* datas, datas/psxrecomp, then its saves */
-            rr_wide_copy(up, 4096, file);
-            for (int n = 0; n < level; ++n) { wchar_t *slash = wcsrchr(up, L'\\'); if (slash) *slash = 0; }
-            rr_mkdir(up);
-        }
+        make_folders(file);
         uint8_t *data;
         size_t size;
         unsigned tries = RR_SAVE_TRIES;
@@ -355,22 +452,130 @@ void rr_psxr_cards(const char *folder, const MemcardSlotConfig slots[2]) {
     }
 }
 
+/* ---- quick states: the engine's own snapshot of its whole console, taken and put back at the next point of the game's code where it can be
+ * (savestate.h), so never at the end of a frame itself. A request of the kit is therefore served one frame later: state_ready asks for the
+ * snapshot and says « not yet ». A state goes back through the engine's own file, `states/` in its folder: that way alone takes one from an
+ * earlier conversion of the same game, and the engine says what it refuses. It reads a damaged one only when it loads it, after our answer to the
+ * kit: the file therefore ends with a digest of ours, checked first, and with the disc that was in the drive, which the engine's snapshot does not
+ * name. The memory card is not in a state. ---- */
+enum { STATE_END = 17 };                /* the mark, the disc (from 1), the digest of what is before it */
+static const char STATE_MARK[] = "RRPSXRS1";
+static struct { uint8_t *data; size_t size; uint64_t frame; int disc; } snapshot;
+static void take_snapshot(const CPUState *cpu, uint32_t bios, uint32_t entry) {
+    free(snapshot.data);
+    if (!boot_state_save_buffer(cpu, bios, entry, &snapshot.data, &snapshot.size)) snapshot.data = NULL;
+    snapshot.frame = frame;
+    snapshot.disc = cdrom_disc_selected();
+    ++snapshots;
+    state_parts("saved", cpu);
+}
+/* The engine calls it the instant its console is back, before one instruction runs: main.cpp's own is under the name psxr_window.HOOKS gives it. */
+void psx_frontend_on_savestate_loaded(void) {
+    state_parts("restored", debug_cpu_ptr);
+    rr_psxr_restored();
+}
+/* The engine cuts every wait of the drive to 4,096 cycles for 180 pictures after a load, so that a load asked during a read shows its next picture
+ * sooner. The game then goes another way than the console that was saved (Resident Evil: another RAM from the first picture, its loads shorter):
+ * here the drive goes on as it was saved. */
+void rr_psxr_drive_as_saved(void) {}
+static bool state_ready(void) {
+    if (loading) return false;
+    if (snapshot.data && snapshot.frame + 1 >= frame) return true;
+    (void)savestate_request_checkpoint(take_snapshot);      /* refused while one is asked: it is on its way */
+    return false;
+}
+/* The engine's quick slot, under the name of the disc the state was taken with: the engine then puts that disc in the drive itself, the instant it
+ * puts the console back, and the former one again if it refuses the state. */
+static char slot[600];
+static bool slot_of(int disc) {
+    const int mounted = savestate_disc_scope();
+    if (several_discs()) savestate_set_disc_scope(disc);
+    const bool named = savestate_slot_path(SAVESTATE_QUICK_SLOT, slot, sizeof slot);
+    savestate_set_disc_scope(mounted);
+    return named;
+}
+static void state_end(uint8_t end[STATE_END], const uint8_t *data, size_t size, int disc) {
+    const uint64_t sum = bytes_digest(DIGEST ^ (uint64_t)disc, data, size);
+    memcpy(end, STATE_MARK, 8);
+    end[8] = (uint8_t)disc;
+    for (int i = 0; i < 8; ++i) end[9 + i] = (uint8_t)(sum >> 8 * i);
+}
+static bool write_whole(FILE *f, const void *data, size_t size, const void *end, size_t end_size) {
+    if (!f) return false;
+    const bool ok = fwrite(data, 1, size, f) == size && fwrite(end, 1, end_size, f) == end_size;
+    return !fclose(f) && ok;
+}
+static uint8_t *read_whole(const wchar_t *path, size_t *size) {
+    *size = 0;
+    FILE *f = _wfopen(path, L"rb");
+    if (!f) return NULL;
+    const long length = fseek(f, 0, SEEK_END) ? -1 : ftell(f);
+    uint8_t *data = length > 0 && !fseek(f, 0, SEEK_SET) ? malloc((size_t)length) : NULL;
+    if (data && fread(data, 1, (size_t)length, f) != (size_t)length) { free(data); data = NULL; }
+    fclose(f);
+    if (data) *size = (size_t)length;
+    return data;
+}
+static bool state_file(const wchar_t *path, bool load) {
+    char why[256] = "";
+    uint8_t end[STATE_END];
+    if (!load) {
+        if (!snapshot.data || (several_discs() && !snapshot.disc)) return false;      /* no disc in the drive, after a change that failed: no load could put it back */
+        state_end(end, snapshot.data, snapshot.size, snapshot.disc);
+        return write_whole(_wfopen(path, L"wb"), snapshot.data, snapshot.size, end, STATE_END);
+    }
+    uint32_t bios, entry;
+    size_t size;
+    uint8_t *data = read_whole(path, &size);
+    size = size > STATE_END ? size - STATE_END : 0;
+    const int disc = size ? data[size + 8] : 0;
+    if (size) state_end(end, data, size, disc);
+    const bool whole = size && !memcmp(end, data + size, STATE_END);
+    savestate_get_integrity(&bios, &entry);
+    savestate_configure("states", bios, entry, NULL, 0);
+    for (int other = 1; other <= cdrom_disc_roster_count(); ++other) if (slot_of(other)) remove(slot);      /* what a run that was cut left there */
+    loading = whole && boot_state_check_buffer_any_build(data, size, bios, entry, why, sizeof why) &&
+              (!several_discs() || (disc >= 1 && disc <= cdrom_disc_roster_count())) && slot_of(disc) && write_whole(fopen(slot, "wb"), data, size, NULL, 0) &&
+              savestate_request_load(SAVESTATE_QUICK_SLOT);
+    free(data);
+    if (!loading) { ++states_refused; fprintf(stderr, "The quick state was not loaded: %s\n", why[0] ? why : "it is not a whole one"); }
+    return loading;
+}
+/* What became of the state given to the engine: it is back before this frame's end, or the engine left the game as it was. */
+static void follow_state(void) {
+    if (!loading || savestate_pending()) return;
+    loading = false;
+    free(snapshot.data);
+    snapshot.data = NULL;
+    remove(slot);
+    if (savestate_take_load_completed()) { ++states_loaded; return; }
+    ++states_refused;
+    rrhk_notice(rr_tr("No compatible quick state to load"), 1800);
+}
+static bool state_path(wchar_t *path, size_t capacity) {
+    if (!rr_game_data_file(path, capacity, "psxrecomp\\states", RR_PSXR_STATE_NAME, RR_PSXR_DISC_SHA, ".state")) return false;
+    make_folders(path);
+    return true;
+}
+
 /* ---- the machine ---- */
 static RrhkMachine machine;
 static int players(void) { return 2; }
-/* The engine starts a console once per process: Restart starts the game again, as on the Amiga and the Nintendo 64. */
+/* The engine starts a console once per process: Restart starts the game again, as on the Amiga and the Nintendo 64, with the disc that is in the
+ * drive, as on the other core: a second disc that is a game of its own starts by « Change disc », then Restart. */
+#define START_DISC "RR_PSXR_DISC"
 static void reset(void) { restarting = true; rrhk_resume_fresh_child(); rrhk_stop(); }
 static bool run_frame(uint16_t p1, uint16_t p2) { held[0] = p1; held[1] = p2; return true; }
 static void pause_machine(bool paused) { if (paused) rumble(true); }
 static uint64_t interpreted(void) { uint64_t n = 0; psx_execution_counts(NULL, &n, NULL); return n; }
 static uint64_t no_sound_cpu(void) { return 0; }
 static uint64_t input_frame(void) { return frame; }
-static void follow_frame_rate(void) { machine.frame_seconds = (double)g_psx_vblank_cycles / CLOCK; }     /* 735 samples of sound a frame, or PAL's */
+static void follow_frame_rate(void) { machine.frame_seconds = (double)g_psx_vblank_cycles / CLOCK; }     /* the console's own: NTSC 59.82, 59.93 interlaced; PAL 49.75 */
 const RrhkMachine *rrhk_adapter(void) {
     if (!machine.actions) {
         machine = (RrhkMachine){
             .ini_section = L"PlayStation", .console_name = "PlayStation",
-            .table_players = 2, .players = players, .actions = actions, .action_count = CONTROLS,
+            .table_players = 2, .players = players, .actions = actions, .action_count = several_discs() ? ACTIONS : CONTROLS,
             .up = UP, .down = DOWN, .left = LEFT, .right = RIGHT, .start = START,
             .max_width = MAX_WIDTH, .max_height = MAX_HEIGHT, .driven = true,
             .audio_model = RRHK_AUDIO_RING, .audio_rate = RATE, .audio_enable = audio_enable, .audio_channels = 2,
@@ -378,7 +583,7 @@ const RrhkMachine *rrhk_adapter(void) {
             .pixels = pixels, .pixel_pitch = pixel_pitch, .visible_width = visible_width, .visible_height = visible_height,
             .raster_height = visible_height, .display_width = display_width,
             .audio = audio, .interpreted = interpreted, .audio_interpreted = no_sound_cpu,
-            .input_frame = input_frame, .event = event, .no_states = true,
+            .input_frame = input_frame, .event = event, .state_path = state_path, .state_ready = state_ready, .state_file = state_file,
             .analog_sticks = 2, .digital_pad = digital_pad, .rumble = true, .combo_actions = 1u << ANALOG,
             .native_caption = RRHK_CORE_CAPTION,
         };
@@ -409,16 +614,21 @@ static void report(void) {
     psx_execution_counts(&native, &fallback, &missed);
     FILE *f = report_path[0] ? fopen(report_path, "wb") : NULL;
     if (!f) return;
-    fprintf(f, "{\"stage\":\"psxr\",\"frames\":%llu,\"native_entries\":%llu,\"interpreted_opcodes\":%llu,\"width\":%d,\"height\":%d,\"shown_width\":%d,\"card_notice\":%u}\n",
-            (unsigned long long)frame, (unsigned long long)native, (unsigned long long)fallback, width, height, display_width(), card_notice);
+    fprintf(f, "{\"stage\":\"psxr\",\"states_loaded\":%u,\"states_refused\":%u,\"disc\":%d,\"discs\":%d,\"frames\":%llu,\"native_entries\":%llu,\"interpreted_opcodes\":%llu,\"width\":%d,\"height\":%d,\"shown_width\":%d,\"card_notice\":%u}\n",
+            states_loaded, states_refused, cdrom_disc_selected(), cdrom_disc_roster_count(), (unsigned long long)frame, (unsigned long long)native, (unsigned long long)fallback, width, height, display_width(), card_notice);
     fclose(f);
 }
 
 static void finish(int status) {
+    ended = true;
     if (engine_stop) engine_stop();     /* the card to its file, the engine's threads joined */
     report();
     controls_log(true);
     if (check) fclose(check);
+    if (states_log) fclose(states_log);
+    char disc[8];
+    snprintf(disc, sizeof disc, "%d", cdrom_disc_selected());
+    _putenv_s(START_DISC, disc);        /* the new program's, not this one's */
     const HANDLE again = restarting ? restart_self() : NULL;
     rrhk_close();
     if (again) ResumeThread(again);
@@ -449,6 +659,8 @@ static void end_frame(void) {
     picture();
     trace_frame();
     follow_frame_rate();
+    follow_state();
+    state_check();
     input_check(false);
     if (!rrhk_frame_done()) finish(check && (check_bad || check_at < 2 * CONTROLS) ? 5 : 0);
     feed_pads();
@@ -496,9 +708,63 @@ DWORD WINAPI rr_psxr_module(HMODULE module, wchar_t *out, DWORD size) {
 /* Windows declares that name as a DLL's, so main.cpp calls ours through a pointer the linker makes, and lld's --gc-sections (toolchain.py) does
  * not count that call: without another use it drops the function, and the game stopped before its first frame. main() is that use. */
 static DWORD (WINAPI *const volatile module_kept)(HMODULE, wchar_t *, DWORD) = rr_psxr_module;
-static bool there(const char *file) { wchar_t wide[4096]; return rr_from_utf8(file, wide, 4096) && rr_exists(wide); }
+/* The folder « disc » beside the program (or the one a check names in RR_PSXR_FILES): the images of the discs, their sheets and the BIOS. */
+static bool files_folder(wchar_t *out, size_t capacity) {
+    const wchar_t *given = _wgetenv(L"RR_PSXR_FILES");
+    if (given && *given) return !rr_wide_copy(out, capacity, given);
+    return rr_executable_directory(out, capacity) && !rr_wide_append(out, capacity, L"\\disc");
+}
+/* The BIOS and the engine's description of the game, written anew at each start with where the discs are now. False: a file is not there. */
+static char bios_file[8192], description[8192], first_disc[8192];      /* the last: the sheet of the disc to start with, when it is not the first */
+static bool describe_game(void) {
+    static const char *const sheets[] = {RR_PSXR_SHEETS};
+    static wchar_t folder[4096], file[4200];
+    static char text[8192];
+    const wchar_t *given = _wgetenv(L"RR_PSXR_BIOS");
+    if (!files_folder(folder, 4096)) return false;
+    if (swprintf(file, 4200, L"%ls\\bios.bin", folder) < 0) return false;
+    if (given && *given && rr_wide_copy(file, 4200, given)) return false;
+    if (!rr_exists(file) || !rr_to_utf8(file, bios_file, sizeof bios_file)) return false;
+    if (swprintf(file, 4200, L"%ls\\game.toml", home) < 0 || !rr_to_utf8(file, description, sizeof description)) return false;
+    FILE *f = _wfopen(file, L"wb");
+    if (!f) return false;
+    /* A player's game starts as the console does: the BIOS's introduction, then its own code for its services. The routes of the conversion start
+     * at the game, on the engine's services (`bios_hle`), as its checked build does: a run compared with that one says so here. */
+    static const char described[] = RR_PSXR_DESCRIPTION, at_the_game[] = "bios_hle = true";
+    const char *const setting = getenv("RR_PSXR_AT_THE_GAME") ? NULL : strstr(described, at_the_game);
+    if (setting) fprintf(f, "%.*sbios_hle = false%s", (int)(setting - described), described, setting + sizeof at_the_game - 1);
+    else fputs(described, f);
+    bool found = true;
+    const char *const asked = getenv(START_DISC);
+    const size_t first = asked ? strtoul(asked, NULL, 10) : 0;
+    fputs("discs = [", f);
+    for (size_t i = 0; i < sizeof sheets / sizeof *sheets; ++i) {
+        wchar_t name[256];
+        found = found && rr_from_utf8(sheets[i], name, 256) && swprintf(file, 4200, L"%ls\\%ls", folder, name) >= 0 && rr_exists(file) &&
+                rr_to_utf8(file, text, sizeof text);
+        for (char *c = text; *c; ++c) if (*c == '\\') *c = '/';
+        fprintf(f, "%s\"%s\"", i ? ", " : "", text);
+        if (i && i + 1 == first) memcpy(first_disc, text, sizeof text);
+    }
+    fputs("]\n", f);
+    const bool written = !ferror(f);
+    return !fclose(f) && written && found;
+}
 
 void rr_psxr_watch(const char *name) { if (!windowed) freeze_heartbeat_start(name); }
+
+/* A game that cannot start says why in a box: it has no window yet. */
+static void refuse(const char *said) {
+    fprintf(stderr, "%s\n", said);
+    if (!getenv("RETRORECOMP_HOST_TEST_FRAMES")) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, RR_PSXR_TITLE, said, NULL);
+}
+
+/* The engine ends the program itself when the game goes where no code is (its fatal traps call exit): the window must not just vanish. */
+static void stopped(void) {
+    if (ended) return;
+    if (opened) SDL_HideWindow(rrhk_window());
+    refuse("The game has stopped: it met an error it cannot go on from.");
+}
 
 /* A hidden game of the conversion ends with the converter that started it, however that one ended. What the engine says reaches its log as
  * it is said (its stdout is fully buffered on Windows): the converter reads there which port the game holds. */
@@ -526,15 +792,22 @@ int main(int argc, char *argv[]) {
     started = GetTickCount64();
     if (argc == 3 && !strcmp(argv[1], "--report")) { if (!_fullpath(report_path, argv[2], sizeof report_path)) return 2; }
     else if (argc == 3 && !strcmp(argv[1], "--input-check")) { if (!getenv("RETRORECOMP_HOST_TEST_FRAMES") || !(check = fopen(argv[2], "wb"))) return 2; }
-    else if (argc != 1) { fprintf(stderr, "Usage: %s [--report FILE | --input-check FILE]\n", argv[0]); return 2; }
-    if (!own_folder() || !there(RR_PSXR_CONFIG) || !there(RR_PSXR_BIOS)) {
-        fprintf(stderr, "The game's data folder, its description or the BIOS cannot be used.\n");
+    else if (argc == 4 && !strcmp(argv[1], "--state-check")) {
+        state_from = strtoull(argv[3], NULL, 10);
+        if (!getenv("RETRORECOMP_HOST_TEST_FRAMES") || !(states_log = fopen(argv[2], "wb"))) return 2;
+    }
+    else if (argc != 1) { fprintf(stderr, "Usage: %s [--report FILE | --input-check FILE | --state-check FILE FRAME]\n", argv[0]); return 2; }
+    if (!own_folder() || !describe_game()) {
+        refuse("The game needs the folder \"disc\" beside it, with its disc and bios.bin, and a folder it can write in.");
         return 3;
     }
+    rr_words_add(&words[0][0], sizeof words / sizeof *words);
     controls_log(false);
+    atexit(stopped);
     _putenv("PSX_INTERNAL_RESOLUTION=1x");
-    char *arguments[] = {argv[0], "--no-launcher", "--headless", "--game", RR_PSXR_CONFIG, "--bios", RR_PSXR_BIOS, "--renderer", "software", NULL};
-    const int status = SDL_main((int)(sizeof arguments / sizeof *arguments) - 1, arguments);
-    if (!opened) fprintf(stderr, "The game did not start (%d).\n", status);
+    char *arguments[] = {argv[0], "--no-launcher", "--headless", "--game", description, "--bios", bios_file, "--renderer", "software", first_disc[0] ? "--disc" : NULL, first_disc, NULL};
+    const int status = SDL_main((int)(sizeof arguments / sizeof *arguments) - (first_disc[0] ? 1 : 3), arguments);
+    ended = true;
+    if (!opened) refuse("The game did not start. A file of the folder \"disc\" beside it is missing or damaged: its disc (each .cue and .bin) or bios.bin.");
     return status;
 }

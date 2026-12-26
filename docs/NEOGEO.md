@@ -100,6 +100,12 @@ and fallback hints. A cartridge the pinned loader supports only in arcade shows
 "Arcade Only" and keeps running. The capability is read from the verified
 cartridge (including revision signatures), not from a title list.
 
+**Arcade and Home (F11): prepared in 1.15.7, not usable yet.** Retro-Recomp does not accept a system ROM of this kind: the BIOS check
+takes the usual `sp-s2.sp1` only. Such a ROM would carry a mark (`NeoFree\0` at `$C00600`, bit 0 of the word at `$C0060A`) that lets the
+program hold Home: bit 7 of `$380000` reads 0 from the first instruction and for the whole session, and everything else stays the arcade
+board. F11 would then restart the game in Arcade or in Home, in the place of the console AES (`retrorecomp/neogeo_home.py`). Quick states have
+one identity per mode; scores, memory card and fallback hints are shared: same board, same ROMs. Without the mark the bit is never touched.
+
 **CPU timing.** The native 68000 keeps Geolith's instruction-boundary schedule
 with operand-dependent costs and disabled prefetch; the Mega Drive bus and prefetch timing is not
 transplanted. Some native extension fetches and our corrected MOVEM discarded

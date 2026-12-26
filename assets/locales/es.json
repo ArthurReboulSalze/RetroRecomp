@@ -875,6 +875,12 @@
     "F1-F5 alone: the MSX's; F6-F10: Shift+F1-F5": "F1-F5 solas: MSX; F6-F10: Mayús+F1-F5",
     "Sprite flicker reduction: %s": "Reducir parpadeo: %s"
   },
+  "runtime:ng": {
+    "Arcade -> Home": "Arcade -> Home",
+    "F11 Arcade -> Home (restart)": "F11 Arcade -> Home (reinicia)",
+    "F11 Home -> Arcade (restart)": "F11 Home -> Arcade (reinicia)",
+    "Home -> Arcade": "Home -> Arcade"
+  },
   "runtime:psx": {
     "Automatic disc change: %s": "Cambio de disco auto: %s",
     "Disc %d/%d (automatic)": "Disco %d/%d (auto)",
