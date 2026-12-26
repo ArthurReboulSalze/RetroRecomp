@@ -693,13 +693,13 @@ static RrhkOptionRows option_rows(void) {
      * Named for what the player sees (Arthur, 7 December 2026, who looked for it in vain on Alex Kidd): borderless, or real. */
     /* An ON / OFF row (Arthur, 7 December 2026), with no note: it says what it does; OFF borderless, ON the game's rate are said
      * in CONTROLS and HOST_KIT D54. */
-    rrhk_option_row(&d, RRHK_KEY_SCREEN_RATE, "Real full screen: %s", rrhk_refresh_value());
+    if (!RRHK_NO_WINDOW) rrhk_option_row(&d, RRHK_KEY_SCREEN_RATE, "Real full screen: %s", rrhk_refresh_value());
     /* D65 (Arthur, 13 December 2026: « not a tile, in the options, the graphics part »): Enter opens the bar where the player sets the
      * size; no figure on the row (Arthur, the same day: « 125 % » read as a preset) */
     rrhk_option_row(&d, RRHK_KEY_FIT, "%s", rr_tr("Fit the picture..."));
     /* 1.7.6: on a machine whose games may draw a widescreen picture, this game's screen format */
     if (m->widescreen) rrhk_option_row_icon(&d, RRHK_KEY_WIDESCREEN, RR_ICON_ROW_WIDESCREEN, "Screen format: %s", rrhk.widescreen ? "16:9" : "4:3");
-    {   /* 1.7.7 (D30): Sync to display, kept for this machine */
+    if (!RRHK_NO_WINDOW) {   /* 1.7.7 (D30): Sync to display, kept for this machine */
         char value[48];
         rrhk_sync_value(value, sizeof value);
         rrhk_option_row(&d, RRHK_KEY_SYNC, "Sync to display: %s", value);
@@ -828,24 +828,6 @@ int rrhk_option_selected_key(void) {        /* the key the selected row stands f
     return rr_options.row >= 0 && rr_options.row < all.count ? all.keys[rr_options.row] : 0;
 }
 
-/* A click on a row selects it and changes it, as Enter does; -1: not on a row. */
-static int option_clicked(const SDL_Event *event, const RrhkOptionRows *all) {
-    SDL_Renderer *renderer = window_renderer();
-    if (event->type != SDL_MOUSEBUTTONDOWN || event->button.button != SDL_BUTTON_LEFT || !renderer) return -1;
-    SDL_Window *win = SDL_GetWindowFromID(event->button.windowID);
-    int x, y, unit, ww, wh, rw, rh;
-    if (!win) return -1;
-    rr_menu_panel_layout(renderer, RRHK_PANEL_PERCENT, &x, &y, &unit);
-    SDL_GetWindowSize(win, &ww, &wh); SDL_GetRendererOutputSize(renderer, &rw, &rh);
-    if (ww <= 0 || wh <= 0 || unit <= 0) return -1;
-    const int px = (event->button.x * rw / ww - x) / unit, py = (event->button.y * rh / wh - y) / unit;
-    OptionLine lines[OPTION_LINES];
-    const int n = option_lines(all, lines), first = option_scroll_in(all, lines, n);
-    if (px < 12 || px >= 244 || py < RRHK_TITLE_BODY) return -1;
-    const int line = first + (py - RRHK_TITLE_BODY) / RR_MENU_LINE;
-    if (line >= first + OPTION_SHOWN || line >= n || lines[line].kind != LINE_ROW) return -1;
-    return lines[line].row;
-}
 /* Up and Down move over the whole list; Enter, A, + and = change the row to its next value, - to the one before. The graphics
  * rows (D57) change here; the shared rows (game_options.h) too; the others return their key, which the loop runs as the shortcut.
  * -1: the event was used; 0: the loop keeps it (Left/Right turn the ring, Esc and B close, the function keys). */
@@ -855,12 +837,10 @@ int rrhk_option_page_event(RrhkRun *run, const SDL_Event *event) {
     if (rr_options.row < 0 || rr_options.row >= all.count) rr_options.row = 0;
     const int key = event->type == SDL_KEYDOWN && !event->key.repeat ? event->key.keysym.scancode : 0;
     const int button = event->type == SDL_CONTROLLERBUTTONDOWN ? event->cbutton.button : -1;
-    const int clicked = option_clicked(event, &all);
-    if (clicked >= 0) rr_options.row = clicked;
     if (key == SDL_SCANCODE_UP || button == SDL_CONTROLLER_BUTTON_DPAD_UP) { rr_options.row = (rr_options.row + all.count - 1) % all.count; return -1; }
     if (key == SDL_SCANCODE_DOWN || button == SDL_CONTROLLER_BUTTON_DPAD_DOWN) { rr_options.row = (rr_options.row + 1) % all.count; return -1; }
     const bool back = key == SDL_SCANCODE_MINUS || key == SDL_SCANCODE_KP_MINUS;
-    const bool next = clicked >= 0 || key == SDL_SCANCODE_RETURN || key == SDL_SCANCODE_KP_ENTER || key == SDL_SCANCODE_EQUALS ||
+    const bool next = key == SDL_SCANCODE_RETURN || key == SDL_SCANCODE_KP_ENTER || key == SDL_SCANCODE_EQUALS ||
                       key == SDL_SCANCODE_KP_PLUS || button == SDL_CONTROLLER_BUTTON_A;
     if (!back && !next) return 0;
     const int row = rr_options.row, own = all.keys[row];
@@ -952,6 +932,7 @@ void rrhk_option_page_draw(SDL_Renderer *renderer) {
         }
         const int row = line->row;
         const bool lit = row == rr_options.row;
+        rr_menu_hot(c.ox, c.oy, c.unit, 12, y, 232, RR_MENU_LINE, &rr_options.row, row, SDL_SCANCODE_RETURN);
         if (lit) {
             rr_menu_box(renderer, c.ox, c.oy, c.unit, 12, y, 232, RR_MENU_LINE, RR_MENU_SELECT, 255);
             rr_menu_text(renderer, c.ox, c.oy, c.unit, 14, y, ">", RR_MENU_ACCENT);
@@ -962,6 +943,7 @@ void rrhk_option_page_draw(SDL_Renderer *renderer) {
         char key[40];
         snprintf(key, sizeof key, "%s", cap);
         if (cap[0] && (all.keys[row] == SDL_SCANCODE_M || all.keys[row] == SDL_SCANCODE_GRAVE)) rrhk_kit_row_cap(all.keys[row], key, sizeof key);
+        if (rr_menu_touch()) key[0] = 0;
         const int cap_w = rr_menu_keycap_width(key), room = 210 - (cap_w ? cap_w + 3 : 0);
         int width = rr_menu_text_width(text); if (width > room) width = room;
         rr_menu_text_plain(renderer, c.ox, c.oy, c.unit, 32, y, room, text, RR_MENU_GOLD);
@@ -999,7 +981,7 @@ void rrhk_option_page_draw(SDL_Renderer *renderer) {
         if (!option_footer_one) rr_menu_hints(renderer, c.ox, c.oy, c.unit, 14, RR_MENU_HINT_LINE, 228, hint, RR_MENU_HINT);
         snprintf(hint_shown, sizeof hint_shown, "%s", hint);
     } else if (rr_options.status[0]) snprintf(hint_shown, sizeof hint_shown, "%s", rr_options.status);
-    rr_menu_hints(renderer, c.ox, c.oy, c.unit, 14, RR_MENU_LAST_LINE, 228, option_footer_one ? both : page, RR_MENU_HINT);
+    rr_menu_hints(renderer, c.ox, c.oy, c.unit, 14, rr_menu_last_line(), 228, option_footer_one ? both : page, RR_MENU_HINT);
     rr_menu_end(renderer);
 }
 

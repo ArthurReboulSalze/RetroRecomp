@@ -435,9 +435,11 @@ static void bundle_draw(SDL_Renderer *ren, int ox, int oy, int unit) {
             if (index < 0 || index >= bundle.count) continue;
             const int x = sign < 0 ? 128 - BW / 2 - GAP - SW - (side - 1) * (SW + GAP) : 128 + BW / 2 + GAP + (side - 1) * (SW + GAP);
             if (x + SW <= LEFT_EDGE || x >= RIGHT_EDGE) continue;
+            rr_menu_hot(ox, oy, unit, x, TOP + (BH - SH) / 2, SW + GAP, SH, &bundle.row, index, 0);
             bundle_card(ren, ox, oy, unit, x, TOP + (BH - SH) / 2, SW, SH, index, false);
         }
     bundle_card(ren, ox, oy, unit, 128 - BW / 2, TOP, BW, BH, bundle.row, true);
+    rr_menu_hot(ox, oy, unit, 128 - BW / 2, TOP, BW, BH, &bundle.row, bundle.row, SDL_SCANCODE_RETURN);
     SDL_RenderSetClipRect(ren, clipped ? &before : NULL);
     if (bundle.row > 0) rr_menu_text_plain(ren, ox, oy, unit, 9, TOP + BH / 2 - 5, 8, "<", RR_MENU_ACCENT);
     if (bundle.row < bundle.count - 1) rr_menu_text_plain(ren, ox, oy, unit, 242, TOP + BH / 2 - 5, 8, ">", RR_MENU_ACCENT);

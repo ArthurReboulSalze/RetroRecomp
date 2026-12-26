@@ -454,6 +454,17 @@ static bool state_path_known(RrhkRun *r) {
     return r->state_path[0] != 0;
 }
 
+#ifdef __ANDROID__
+/* A phone may end a game left in the background without a word: the game's own save is written when its player leaves it. SDL says it from
+ * the pump, between two frames, then waits there for the return. In a match nobody's file is written before its end. */
+static int SDLCALL left_screen(void *unused, SDL_Event *event) {
+    (void)unused;
+    if (event->type == SDL_APP_WILLENTERBACKGROUND && rrhk.machine && rrhk.machine->session_save_commit && !rrhk_session_active())
+        rrhk.machine->session_save_commit();
+    return 0;
+}
+#endif
+
 static bool open_run(const RrhkMachine *m, const char *title, int scale) {
     RrhkRun *r = &run;
     memset(r, 0, sizeof *r);
@@ -582,6 +593,9 @@ static bool open_run(const RrhkMachine *m, const char *title, int scale) {
     if (!pads || !rrhk_session_open(r)) { close_run(r); return false; }
     resume_open(r);           /* after the session: never in a match */
     rrhk_bundle_open_start(); /* a bundle's start: the screen of covers, on the last game played (D70) */
+#ifdef __ANDROID__
+    SDL_AddEventWatch(left_screen, NULL);
+#endif
     return true;
 }
 
@@ -1059,6 +1073,9 @@ static void close_run(RrhkRun *r) {
     const RrhkMachine *m = r->machine;
     rrhk_session_close(r, r->running ? RRHK_EXIT_FAILED : RRHK_EXIT_CLOSED);
     rewind_close(r);                   /* D53: side effects back before the exit save; the ring goes; the next run decides again */
+#ifdef __ANDROID__
+    SDL_DelEventWatch(left_screen, NULL);
+#endif
     double elapsed = (double)(SDL_GetPerformanceCounter() - r->test_started) / r->frequency;
     if (m->finished) m->finished(elapsed);
     if (r->test_frames) {
@@ -1152,6 +1169,7 @@ bool rrhk_picture_limit(int *width, int *height) {
 /* F4 and the computers' own display shortcut. Window, then integer-scale fullscreen, then fit fullscreen, then the window
  * again at the position and size it had (divergence 8). Going from one fullscreen mode to the other keeps the window as it is. */
 static void display_mode(int wanted) {
+    if (RRHK_NO_WINDOW && !wanted) wanted = RRHK_FIRST_DISPLAY;
     bool leaving_window = rrhk.fullscreen == 0, entering_window = wanted == 0;
     if (leaving_window) remember_window();
     if (leaving_window || entering_window) rrhk_window_kit_resize(false);     /* D63: the kit's own resize, never reshaped */
@@ -1174,7 +1192,7 @@ static void display_mode(int wanted) {
 }
 /* D36's F2 switch: the mode the settings now in use give, applied as F4 applies it (the window or the full screen). */
 void rrhk_display_set(int wanted) { if (wanted >= 0 && wanted < RR_DISPLAY_MODES && wanted != rrhk.fullscreen) display_mode(wanted); }
-void rrhk_cycle_display(void) { display_mode((rrhk.fullscreen + 1) % RR_DISPLAY_MODES); }      /* window, pixel-perfect, fit, stretched (1.7.4) */
+void rrhk_cycle_display(void) { display_mode(RRHK_NO_WINDOW ? 1 + rrhk.fullscreen % (RR_DISPLAY_MODES - 1) : (rrhk.fullscreen + 1) % RR_DISPLAY_MODES); }      /* window, pixel-perfect, fit, stretched (1.7.4) */
 void rrhk_toggle_fullscreen(void) { display_mode(rrhk.fullscreen ? 0 : rrhk.fullscreen_last); }      /* Alt+Enter (D45) */
 
 void rrhk_notice(const char *text, Uint64 milliseconds) {

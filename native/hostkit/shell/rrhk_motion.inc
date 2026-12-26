@@ -455,12 +455,13 @@ static void motion_page_draw(RrhkUi *ui, const RrhkMenuCtx *ctx) {
         char line[100];
         const int y = 38 + 12 * i;
         if (ui->row == i) rr_menu_box(ren, ox, oy, unit, 12, y, 232, 11, RR_MENU_SELECT, 255);
+        rr_menu_hot(ox, oy, unit, 12, y, 232, 12, &ui->row, i, SDL_SCANCODE_RETURN);
         motion_line(false, kinds[i], line, sizeof line);
         rr_menu_text(ren, ox, oy, unit, 14, y + 1, line, RR_MENU_GOLD);
     }
     if (rows > 0) rr_menu_hints(ren, ox, oy, unit, 14, RR_MENU_HINT_LINE - 12, 228, motion_hint_text(false, kinds[ui->row]), RR_MENU_HINT);
     rr_menu_hints(ren, ox, oy, unit, 14, RR_MENU_HINT_LINE, 228, rr_tr("Enter / A / +: next | -: previous"), RR_MENU_HINT);
-    if (!rrhk.status[0]) rr_menu_hints(ren, ox, oy, unit, 14, RR_MENU_LAST_LINE, 228, rr_tr("Left/Right: page | Esc: close"), RR_MENU_HINT);
+    if (!rrhk.status[0]) rr_menu_hints(ren, ox, oy, unit, 14, rr_menu_last_line(), 228, rr_tr("Left/Right: page | Esc: close"), RR_MENU_HINT);
 }
 static void motion_page_key(RrhkUi *ui, SDL_Scancode key) {
     int kinds[MOTION_ROWS];

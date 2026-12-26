@@ -164,7 +164,18 @@ void rrhk_sync_notice(void);              /* the outcome, named by a notice */
 /* D57: the graphics rows of a machine with graphics options, in the options list: RRHK_KEY_GFX_ROW + the row of rrhk_graphics_rows */
 #define RRHK_KEY_GFX_ROW (SDL_NUM_SCANCODES + 64)
 /* G1 (Arthur, 6 December 2026, choice B): the kit's menus at 66 % of the window (rr_menu_panel_layout), the game visible around */
-#define RRHK_PANEL_PERCENT 66
+#define RRHK_BAR_PERCENT 66            /* the bar of « Fit the picture »: the picture must stay in sight */
+/* larger under a finger: a line of 66 % is 2.5 mm tall on a phone */
+#define RRHK_PANEL_PERCENT (rrhk_touched ? 94 : RRHK_BAR_PERCENT)
+extern bool rrhk_touched;              /* a finger is what the player uses now (rrhk_touch.inc) */
+/* Android has no window: a game fills its screen, whose rate is the phone's. No « Windowed », « Real full screen » nor « Sync to display ». */
+#ifdef __ANDROID__
+#define RRHK_NO_WINDOW 1
+#define RRHK_FIRST_DISPLAY 2           /* Fit to screen */
+#else
+#define RRHK_NO_WINDOW 0
+#define RRHK_FIRST_DISPLAY 0
+#endif
 
 /* D54 (rrhk_refresh.inc): « Real full screen: ON / OFF » (OFF: borderless), for every game of this PC. */
 #define RRHK_REFRESH_GAP RRHK_SYNC_AUTO_GAP   /* a rate Sync to display's Auto locks to is the game's (SDL 2 lists whole hertz) */
@@ -513,6 +524,7 @@ void rrhk_toggle_settings(void);
 const char *rrhk_ctrl_keys(const char *text, char *out, size_t size);   /* a text naming function keys, with Ctrl+ before them while rrhk_fkeys_guest() */
 void rrhk_hub_key(SDL_Scancode key);  /* the F2 tiles: arrows choose, Enter opens the page */
 bool rrhk_hub_in_controls(void);       /* 1.9.0: the F2 Controls sub-page (the players' tiles) is open */
+SDL_Rect rrhk_quit_box(void);               /* « Quit? », in the menu's units */
 int rrhk_hub_selected(void);
 int rrhk_hub_tile_of(const char *name);      /* the main page's tile of a kind by name ("saves", "options"...), -1: none */
 int rrhk_hub_lines(int *counts, int most);   /* the tiles of each line, the first first; the number of lines */           /* the selected F2 tile, on the page shown */

@@ -134,6 +134,7 @@ static void dip_draw(RrhkUi *ui, const RrhkMenuCtx *ctx) {
         const int setting = rr_cps1_dip_setting(rows[top + n]), y = RR_MENU_FIRST_LINE + n * RR_MENU_LINE;
         if (top + n == ui->row) rr_menu_box(ren, ox, oy, unit, 12, y, 232, RR_MENU_LINE, RR_MENU_SELECT, 255);
         if (top + n == ui->row) rr_menu_text(ren, ox, oy, unit, 14, y, ">", RR_MENU_ACCENT);
+        rr_menu_hot(ox, oy, unit, 12, y, 232, RR_MENU_LINE, &ui->row, top + n, SDL_SCANCODE_RETURN);
         rrhk_menu_icon(ctx, 20, y, RR_ICON_ROW_DIP);       /* 1.7.6: each switch has its icon, the name after it */
         rr_menu_text_fit(ren, ox, oy, unit, 32, y, 108, dip->name, RR_MENU_GOLD);
         rr_menu_text_fit(ren, ox, oy, unit, 144, y, 98, setting < 0 ? "?" : dip->labels[setting], RR_MENU_GOLD);

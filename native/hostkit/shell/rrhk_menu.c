@@ -315,6 +315,7 @@ void rrhk_hub_display_title(char *out, size_t size) {
     const int display = rrhk.fullscreen >= 0 && rrhk.fullscreen < 4 ? rrhk.fullscreen : 0;
     char body[160], named[160];
     snprintf(body, sizeof body, rr_tr("F4 Display: %s"), rrhk_display_name(display));     /* the value first: a key name is no format (M6) */
+    if (rr_menu_touch() && !strncmp(body, "F4 ", 3)) { snprintf(out, size, "%s", body + 3); return; }
     snprintf(out, size, "%s", rrhk_key_text(body, "F4", RRHK_COMBO_MODE, named, sizeof named));
 }
 /* D68: the second line, « Ctrl+F4 / Y: frame the picture » (the key as F1 names it), or what the last Frame said. */
@@ -376,6 +377,7 @@ static void hub_draw(const RrhkMenuCtx *ctx) {
         const int x = (256 - across * TILE_W - (across - 1) * TILE_GAP) / 2 + (i % columns) * (TILE_W + TILE_GAP);
         const int y = top + (line - hub_first_line) * (TILE_H + TILE_GAP), kind = hub_kind(i);
         const bool selected = i == hub_tile;
+        rr_menu_hot(ox, oy, unit, x, y, TILE_W + TILE_GAP, TILE_H + TILE_GAP, &hub_tile, i, SDL_SCANCODE_RETURN);
         if (selected) {
             rr_menu_box(ren, ox, oy, unit, x - 1, y - 1, TILE_W + 2, TILE_H + 2, RR_MENU_GOLD, 255);
             rr_menu_box(ren, ox, oy, unit, x, y, TILE_W, TILE_H, RR_MENU_ACCENT, 255);
@@ -405,6 +407,7 @@ static void hub_draw(const RrhkMenuCtx *ctx) {
     rr_menu_box(ren, ox, oy, unit, 14, y, 228, 1, RR_MENU_SHADE, 255);
     const int kind = hub_kind(hub_tile);
     if (kind >= 0) snprintf(title, sizeof title, rr_tr(kind % 2 ? "Player %d - Gamepad" : "Player %d - Keyboard"), kind / 2 + 1);
+    else if (kind == HUB_DISPLAY && rr_menu_touch() && rrhk_fit_said()) snprintf(title, sizeof title, "%s", rrhk_fit_said());
     else if (kind == HUB_DISPLAY) rrhk_hub_display_title(title, sizeof title);
     else if (kind == HUB_CONTROLS) snprintf(title, sizeof title, "%s", rr_tr("Controls"));
     else if (kind == HUB_SAVES) snprintf(title, sizeof title, "%s", rr_tr("Saves"));
@@ -427,12 +430,19 @@ static void hub_draw(const RrhkMenuCtx *ctx) {
         char pad[60];
         rrhk_pad_value(pad, sizeof pad, kind / 2);
         snprintf(value, sizeof value, "%s: %s", rr_tr("Gamepad"), pad);
+    } else if (kind == HUB_DISPLAY && rr_menu_touch()) {      /* by finger: the two notes are two buttons */
+        const char *const words[] = {"%s: fit the picture", "%s: frame the picture"};
+        for (int i = 0; i < 2; ++i) {
+            snprintf(value, sizeof value, rr_tr(words[i]), "");
+            rr_menu_touch_button(ren, ox, oy, unit, 14 + 115 * i, y + 19, 113, value + strspn(value, " :"), i ? SDL_SCANCODE_F13 : SDL_SCANCODE_SPACE);
+        }
+        value[0] = 0;
     } else if (kind == HUB_DISPLAY) rrhk_hub_display_note(value, sizeof value);
     if (value[0]) {
         width = rr_menu_text_width(value); if (width > 228) width = 228;
         rr_menu_text_fit(ren, ox, oy, unit, 128 - width / 2, y + 18, 228, value, RR_MENU_HINT);
     }
-    if (kind == HUB_DISPLAY && (rrhk_hub_frame_note(value, sizeof value), value[0])) {
+    if (kind == HUB_DISPLAY && !rr_menu_touch() && (rrhk_hub_frame_note(value, sizeof value), value[0])) {
         width = rr_menu_text_width(value); if (width > 228) width = 228;
         if (rrhk_fit_said()) rr_menu_text_fit(ren, ox, oy, unit, 128 - width / 2, y + 28, 228, value, RR_MENU_ACCENT);   /* what it did */
         else rr_menu_text_fit(ren, ox, oy, unit, 128 - width / 2, y + 28, 228, value, RR_MENU_HINT);
@@ -503,6 +513,7 @@ static void give_draw(SDL_Renderer *ren, int ox, int oy, int unit) {
     for (int i = 0; i < seats; ++i) {
         const int y = Y + 28 + i * 14;
         snprintf(row, sizeof row, "P%d  %s", i + 1, rrhk_session_seat_name(i));
+        rr_menu_hot(ox, oy, unit, X + 8, y - 2, W - 16, 14, &give_row, i, SDL_SCANCODE_RETURN);
         if (i == give_row) {
             rr_menu_box(ren, ox, oy, unit, X + 8, y - 2, W - 16, 13, RR_MENU_ACCENT, 255);
             rr_menu_box(ren, ox, oy, unit, X + 9, y - 1, W - 18, 11, RR_MENU_SELECT, 255);
@@ -561,11 +572,16 @@ bool rrhk_quit_key(SDL_Scancode key) {
     }
     return false;
 }
+/* The question's box, in the menu's units: a finger beside it is a No (rrhk_touch.inc). */
+SDL_Rect rrhk_quit_box(void) {
+    return rrhk_session_active() || asking_relaunch ? (SDL_Rect){33, 58, 190, 70} : (SDL_Rect){58, 62, 140, 62};
+}
 static void quit_draw(SDL_Renderer *ren, int ox, int oy, int unit) {
     /* In a network match (1.9.0) the question says what Yes does: the host ends the match, a guest leaves it, and either way
      * it ends for everyone (a guest's leave is BYE_LEFT, which stops the match for all). The box is wider and taller there. */
     const bool session = rrhk_session_active() || asking_relaunch;
-    const int X = session ? 33 : 58, Y = session ? 58 : 62, W = session ? 190 : 140, H = session ? 70 : 62;
+    const SDL_Rect place = rrhk_quit_box();
+    const int X = place.x, Y = place.y, W = place.w, H = place.h;
     const char *word = rr_tr(asking_relaunch ? "Change this option" : !session ? "Quit" :
                              rrhk_session_guest() ? "Leave the match" : "End the match");
     char title[64];
@@ -589,6 +605,8 @@ static void quit_draw(SDL_Renderer *ren, int ox, int oy, int unit) {
         const bool selected = (i == 1) == quit_yes;
         const int x = X + (W - 108) / 2 + i * 58, y = Y + (session ? 46 : 38);
         const char *label = rr_tr(i ? "Yes" : "No");
+        rr_menu_hot(ox, oy, unit, x - 3, y - 6, 56, 27, NULL, 0, SDL_SCANCODE_RETURN);
+        rr_menu_hot_flag(&quit_yes, i == 1);
         const int width = rr_menu_block_width(label, 1);
         if (selected) {
             rr_menu_box(ren, ox, oy, unit, x, y, 50, 15, RR_MENU_GOLD, 255);
@@ -675,7 +693,7 @@ const char *rrhk_ctrl_keys(const char *text, char *out, size_t size) {
 }
 #include "rrhk_help.inc"            /* D66: the F1 page */
 
-void rrhk_menu_draw(SDL_Renderer *ren) {
+static void menu_draw(SDL_Renderer *ren) {
     const RrhkMachine *m = rrhk.machine;
     static int drawn;              /* the menu drawn last: the F1 page opens at its top */
     if (rrhk.menu == RRHK_MENU_HELP && drawn != RRHK_MENU_HELP) rrhk_help_top();
@@ -755,6 +773,7 @@ void rrhk_menu_draw(SDL_Renderer *ren) {
             const int a = r - extra;       /* the action or combination of the row; below 0, a machine row */
             int y = RR_MENU_FIRST_LINE + (r - first) * RR_MENU_LINE;
             if (r == rrhk.row) rr_menu_box(ren, ox, oy, unit, 12, y, 232, RR_MENU_LINE, RR_MENU_SELECT, 255);
+            rr_menu_hot(ox, oy, unit, 12, y, 232, RR_MENU_LINE, &rrhk.row, r, r == rows - 1 && r != rrhk.row ? 0 : SDL_SCANCODE_RETURN);     /* Restore: a second press */
             const RrhkPadRow *own = rrhk_pad_row_at(r);
             if (own) {      /* a machine row: its icon, its name, its value */
                 const int v = own->get ? own->get() : 0;
@@ -856,9 +875,16 @@ void rrhk_menu_draw(SDL_Renderer *ren) {
     } else if (rrhk.menu == RRHK_MENU_PAGE) {
         if (page && page->draw) page->draw(&rrhk, &ctx);
     }
-    if (missing[0]) rrhk_menu_line(&ctx, RR_MENU_LAST_LINE, missing);
-    else if (rrhk.status[0] && rrhk.menu != RRHK_MENU_HUB && rrhk.menu != RRHK_MENU_WHEEL && rrhk.menu != RRHK_MENU_HELP) rrhk_menu_line(&ctx, RR_MENU_LAST_LINE, rrhk.status);
+    if (missing[0]) rrhk_menu_line(&ctx, rr_menu_last_line(), missing);
+    else if (rrhk.status[0] && rrhk.menu != RRHK_MENU_HUB && rrhk.menu != RRHK_MENU_WHEEL && rrhk.menu != RRHK_MENU_HELP) rrhk_menu_line(&ctx, rr_menu_last_line(), rrhk.status);
     rr_menu_end(ren);
+}
+
+/* What can be pressed is listed while the menus draw, and by them alone (rr_menu_hot). */
+void rrhk_menu_draw(SDL_Renderer *ren) {
+    rr_menu_hot_begin(rrhk_touched);
+    menu_draw(ren);
+    rr_menu_hot_end();
 }
 
 /* ---- Row icons of the menus (1.7.5) ----

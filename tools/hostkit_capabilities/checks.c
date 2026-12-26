@@ -3060,6 +3060,88 @@ static void help_page_script(void) {
     }
 }
 
+/* The menus by finger and with the mouse (26 December 2026, rrhk_touch.inc): a tile, a row, a hint; the list pulled, the page turned; a
+ * press beside the panel; a control waited for takes no press as its key; the key caps gone while a finger is used, back with a key. */
+static void finger(Uint32 type, int x, int y) {
+    int w, h;
+    SDL_Event event;
+    SDL_GetRendererOutputSize(SDL_GetRenderer(rrhk_window()), &w, &h);
+    memset(&event, 0, sizeof event);
+    event.type = type; event.tfinger.fingerId = 7; event.tfinger.x = ((float)x + 0.5f) / (float)w; event.tfinger.y = ((float)y + 0.5f) / (float)h;
+    SDL_PushEvent(&event);
+}
+static void tap(int x, int y) { finger(SDL_FINGERDOWN, x, y); finger(SDL_FINGERUP, x, y); }
+static void click(int x, int y) {
+    int w, h, ww, wh;
+    SDL_Event event;
+    SDL_GetRendererOutputSize(SDL_GetRenderer(rrhk_window()), &w, &h); SDL_GetWindowSize(rrhk_window(), &ww, &wh);
+    memset(&event, 0, sizeof event);
+    event.type = SDL_MOUSEBUTTONDOWN; event.button.button = SDL_BUTTON_LEFT; event.button.x = x * ww / w; event.button.y = y * wh / h;
+    SDL_PushEvent(&event); event.type = SDL_MOUSEBUTTONUP; SDL_PushEvent(&event);
+}
+/* where a press is that chooses `value` in a list (row) or sends `key` (no row); false: the menu shows none */
+static bool hot_place(bool row, int value, int *x, int *y) {
+    int w, h;
+    SDL_GetRendererOutputSize(SDL_GetRenderer(rrhk_window()), &w, &h);
+    for (*y = 0; *y < h; *y += 3) for (*x = 0; *x < w; *x += 3) {
+        const RrMenuHot *hot = rr_menu_hot_at(*x, *y);
+        if (hot && (row ? hot->row && hot->value == value : !hot->row && hot->key == value)) return true;
+    }
+    return false;
+}
+static void pull(int dx, int dy) {      /* in the menu's units, from the middle of the picture */
+    int w, h, ox, oy, unit;
+    SDL_GetRendererOutputSize(SDL_GetRenderer(rrhk_window()), &w, &h);
+    rr_menu_panel_layout(SDL_GetRenderer(rrhk_window()), RRHK_PANEL_PERCENT, &ox, &oy, &unit);
+    finger(SDL_FINGERDOWN, w / 2, h / 2);
+    for (int i = 1; i <= 8; ++i) finger(SDL_FINGERMOTION, w / 2 + dx * unit * i / 8, h / 2 + dy * unit * i / 8);
+    finger(SDL_FINGERUP, w / 2 + dx * unit, h / 2 + dy * unit);
+}
+static void touch_script(void) {
+    RrhkUi *ui = rrhk_ui();
+    static int was, scroll;
+    static SDL_Scancode bound;
+    int x, y, height, first, room;
+    switch (step++) {
+    case 0: tap(5, 5); key(SDL_SCANCODE_F2); break;                      /* in play a finger is the game's */
+    case 2:
+        CHECK(ui->menu == RRHK_MENU_HUB && !rrhk_touched);
+        CHECK(hot_place(true, rrhk_hub_tile_of("help"), &x, &y)); tap(x, y);
+        break;
+    case 4: CHECK(ui->menu == RRHK_MENU_HELP && rrhk_touched); help_extra = 14; break;
+    case 6: pull(0, -45); break;
+    case 8: help_at(&height, &first, &room); CHECK(first > 0 && ui->menu == RRHK_MENU_HELP); pull(-60, 4); break;      /* pulled up, then sideways: one page */
+    case 10: CHECK(ui->menu == RRHK_MENU_CONTROLS && rrhk_pages_index() == 0); pull(60, 0); break;
+    case 12: CHECK(ui->menu == RRHK_MENU_HELP); help_extra = 0; pull(-60, 0); break;
+    case 14: bound = ui->keys[0][0]; CHECK(ui->menu == RRHK_MENU_CONTROLS && hot_place(true, 1, &x, &y)); tap(x, y); break;
+    case 16: CHECK(ui->capturing && ui->row == 1); CHECK(hot_place(true, 3, &x, &y)); bound = ui->keys[0][1]; tap(x, y); break;
+    case 18: CHECK(ui->capturing && ui->row == 1 && ui->keys[0][1] == bound); CHECK(hot_place(false, SDL_SCANCODE_ESCAPE, &x, &y)); tap(x, y); break;
+    case 20: CHECK(!ui->capturing && ui->keys[0][1] == bound && ui->menu == RRHK_MENU_CONTROLS); tap(2, 2); break;      /* beside the panel: back */
+    case 22: CHECK(ui->menu == RRHK_MENU_HUB); key(SDL_SCANCODE_ESCAPE); break;
+    case 24: CHECK(!ui->menu && rrhk_touched); key(SDL_SCANCODE_F3); key(SDL_SCANCODE_F2); break;      /* Escape is a phone's Back; another key is a keyboard */
+    case 26: CHECK(!rrhk_touched && ui->menu == RRHK_MENU_HUB && hot_place(true, rrhk_hub_tile_of("options"), &x, &y)); click(2, 2); click(x, y); break;
+    case 28: CHECK(ui->menu == RRHK_MENU_OPTIONS && !rrhk_touched); scroll = rrhk_option_scroll(); pull(0, -40); break;
+    case 30: pull(0, -40); break;
+    case 32:
+        CHECK(rrhk_option_scroll() > scroll && ui->menu == RRHK_MENU_OPTIONS);
+        CHECK(hot_place(true, rrhk_option_selected() - 1, &x, &y)); was = rrhk_option_selected(); tap(x, y);
+        break;
+    case 34: CHECK(rrhk_option_selected() == was - 1); key(SDL_SCANCODE_F1); key(SDL_SCANCODE_ESCAPE); key(SDL_SCANCODE_ESCAPE); break;
+    case 36: while (ui->menu) rrhk_close_menu(); rrhk_quit_ask(); break;
+    case 38: {      /* beside the question, over the veil */
+        int ox, oy, unit;
+        CHECK(ui->menu == RRHK_MENU_QUIT);
+        rr_menu_panel_layout(SDL_GetRenderer(rrhk_window()), RRHK_PANEL_PERCENT, &ox, &oy, &unit);
+        tap(ox + 20 * unit, oy + 20 * unit);
+        break; }
+    case 40: CHECK(!ui->menu); rrhk_toggle_menu(RRHK_MENU_PAUSE); break;
+    case 42: click(20, 20); break;
+    case 44: CHECK(ui->menu == RRHK_MENU_PAUSE); tap(20, 20); break;
+    case 46: CHECK(!ui->menu); rrhk_touched = false; stop = true; break;
+    default: break;
+    }
+}
+
 /* Short texts (Arthur, 7 December 2026). In each of the five game languages: every text of the F1 page fits the room it is drawn
  * in, never squeezed (rrhk_help_overflow; every real adapter's page: tools/hostkit_f1_selftest.py); the options
  * list's footer stands on one line, its fallback is taken by a text too wide, and a computer's footer, longer, takes two lines
@@ -5615,6 +5697,9 @@ int main(int argc, char **argv) {
         begin(help_page_script);
         CHECK(rrhk_main(ring, "Capabilities", 2) == 0);
         CHECK(step >= 29);
+        begin(touch_script);
+        CHECK(rrhk_main(ring, "Capabilities", 2) == 0);
+        CHECK(step >= 47);
         /* 10e. Short texts: the F1 page in every language with a gun, a wheel and a coin; the options footer */
         fit_machine = "console"; begin(short_texts_script);
         CHECK(rrhk_main(ring, "Capabilities", 2) == 0);

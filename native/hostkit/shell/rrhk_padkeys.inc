@@ -244,9 +244,13 @@ static void grid_draw(const RrhkMenuCtx *c) {
     const int name_w = SDL_min(rr_menu_text_width(name), 92);
     rr_menu_text_plain(c->renderer, c->ox, c->oy, c->unit, LEFT + WIDTH - name_w, RR_MENU_FIRST_LINE, name_w, name, RR_MENU_ACCENT);
     grid_box(c, left, 36, SDL_max(rr_menu_text_width(none) + 8, 2 * step), none, key_grid.row < 0);
+    rr_menu_hot(c->ox, c->oy, c->unit, left, 35, SDL_max(rr_menu_text_width(none) + 8, 2 * step), 13, &key_grid.row, -1, RR_MENU_HOT_PAD(SDL_CONTROLLER_BUTTON_A));
     for (int r = 0; r < grid_rows(); ++r) for (int k = 0; k < m->guest_key_columns; ++k) {
         const RrhkGuestKey *key = grid_cell(r, k);
-        if (key) grid_box(c, left + k * step, TOP + r * STEP, step - 1, key->label, r == key_grid.row && k == key_grid.column);
+        if (!key) continue;
+        grid_box(c, left + k * step, TOP + r * STEP, step - 1, key->label, r == key_grid.row && k == key_grid.column);
+        rr_menu_hot(c->ox, c->oy, c->unit, left + k * step, TOP + r * STEP, step, STEP, &key_grid.row, r, RR_MENU_HOT_PAD(SDL_CONTROLLER_BUTTON_A));
+        rr_menu_hot_also(&key_grid.column, k);
     }
     rr_menu_hints(c->renderer, c->ox, c->oy, c->unit, LEFT, RR_MENU_HINT_LINE, WIDTH, rr_tr("Press the key | A: choose | B: back"), RR_MENU_HINT);
 }

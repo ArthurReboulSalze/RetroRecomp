@@ -67,6 +67,7 @@ static void draw(RrhkUi *ui, const RrhkMenuCtx *ctx)
             rr_menu_box(renderer, ox, oy, unit, 12, y, 232, RR_MENU_LINE, RR_MENU_SELECT, 255);
             rr_menu_text(renderer, ox, oy, unit, 14, y, ">", RR_MENU_ACCENT);
         }
+        rr_menu_hot(ox, oy, unit, 12, y, 232, RR_MENU_LINE, &ui->row, top + n, SDL_SCANCODE_RETURN);
         rrhk_menu_icon(ctx, 20, y, RR_ICON_ROW_DIP);
         rr_menu_text_fit(renderer, ox, oy, unit, 32, y, 108, arcade_game.dips[dip].name, RR_MENU_GOLD);
         rr_menu_text_fit(renderer, ox, oy, unit, 144, y, 98, setting_text(dip), RR_MENU_GOLD);

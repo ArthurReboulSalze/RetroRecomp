@@ -375,7 +375,13 @@ static void fit_reset(void) { for (int i = 0; i < 4; ++i) *fit_value(i) = 100; f
  * size » clears it (« 0 0 0 0 » once neither pair is framed). In a multiplayer match too: display only, this PC's base file, never sent. */
 static bool fit_game_pair[2];       /* [0] the full screen's, [1] the window's */
 static int fit_pair(int i) { return i < 2 ? 0 : 1; }
-static int fit_pair_now(void) { return rrhk.fullscreen ? 0 : 1; }
+static int fit_pair_now(void) {
+    if (RRHK_NO_WINDOW) {      /* Android: the second pair is the screen held upright, where a size made for the wide one would cut the picture */
+        SDL_DisplayMode screen;      /* not the window: the game's room is wide on an upright screen too */
+        return !SDL_GetDesktopDisplayMode(0, &screen) && screen.h > screen.w;
+    }
+    return rrhk.fullscreen ? 0 : 1;
+}
 static void fit_game_section(wchar_t *out, size_t cap) { swprintf(out, cap, L"%ls.Frame", rrhk.machine->ini_section); }
 static void fit_scope_load(int pair) {
     for (int i = 0; i < 4; ++i) {                                                             /* D65 */
@@ -442,6 +448,7 @@ void rrhk_load_bindings(void) {
     /* D35: the looks' styles start from the machine's (an arcade board's monitor) and the real screen */
     const int crt_default = m->crt_style >= 0 && m->crt_style < RR_CRT_STYLES ? m->crt_style : RR_CRT_SOFT;
     rrhk.fullscreen_last = 1;
+    if (RRHK_NO_WINDOW) rrhk.fullscreen = rrhk.fullscreen_last = RRHK_FIRST_DISPLAY;
     rrhk.crt_style = crt_default; rrhk.lcd_style = RR_LCD_REAL; rrhk.crt_picture = RRHK_CRT_PICTURE_INTERNAL;
     fit_reset(); fit_game_pair[0] = fit_game_pair[1] = false;
     wheel_load_actions();
@@ -461,6 +468,7 @@ void rrhk_load_bindings(void) {
     /* The stretched mode (1.7.4) is only ever written in the kit's key: a machine that reads its former keys in settings_loaded
      * and knows three modes (Master System, Game Gear, Game Boy) keeps it all the same. */
     if (rr_ini_int(rrhk.video_section, L"display_mode", -1, rrhk.read_file) == 3) rrhk.fullscreen = 3;
+    if (RRHK_NO_WINDOW && !rrhk.fullscreen) rrhk.fullscreen = RRHK_FIRST_DISPLAY;
     rrhk.fullscreen_last = rr_ini_int(rrhk.video_section, L"fullscreen_mode", 1, rrhk.read_file);        /* D45 */
     if (rrhk.fullscreen) rrhk.fullscreen_last = rrhk.fullscreen;
     if (rrhk.fullscreen_last < 1 || rrhk.fullscreen_last >= RR_DISPLAY_MODES) rrhk.fullscreen_last = 1;
@@ -1282,11 +1290,11 @@ void rrhk_crt_picture_next(int step) {
 }
 /* D65: the size where the player is; set at each step, written once (rrhk_events.c: let go, the bar left, the game closed). */
 void rrhk_fit_now(int *width, int *height) {
-    const int full = rrhk.fullscreen != 0;
+    const int full = !fit_pair_now();
     *width = rrhk.fit_w[full] ? rrhk.fit_w[full] : 100; *height = rrhk.fit_h[full] ? rrhk.fit_h[full] : 100;
 }
 void rrhk_fit_set(int width, int height) {
-    const int first = rrhk.fullscreen ? 0 : 2, wanted[2] = {width, height};
+    const int first = 2 * fit_pair_now(), wanted[2] = {width, height};
     for (int i = 0; i < 2; ++i) {
         const int size = SDL_max(RRHK_FIT_MIN, SDL_min(RRHK_FIT_MAX, wanted[i]));
         if (*fit_value(first + i) != size) { *fit_value(first + i) = size; fit_changed |= 1u << (first + i); }

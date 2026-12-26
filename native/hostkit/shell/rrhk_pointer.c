@@ -653,6 +653,7 @@ static void pointer_draw(RrhkUi *ui, const RrhkMenuCtx *ctx) {
     for (int i = first; i < first + shown; ++i) {
         const int y = 38 + pitch * (i - first);
         if (ui->row == i) rr_menu_box(ren, ox, oy, unit, 12, y, 232, 11, RR_MENU_SELECT, 255);
+        rr_menu_hot(ox, oy, unit, 12, y, 232, pitch, &ui->row, i, SDL_SCANCODE_RETURN);
         if (kinds[i] >= ROW_MOTION) {
             motion_line(true, kinds[i] - ROW_MOTION, line, sizeof line);
             rr_menu_text(ren, ox, oy, unit, 14, y + 1, line, RR_MENU_GOLD);
@@ -698,7 +699,7 @@ static void pointer_draw(RrhkUi *ui, const RrhkMenuCtx *ctx) {
                                         : rr_tr("Pad aiming off: the pad plays the game"), RR_MENU_HINT);
     rr_menu_hints(ren, ox, oy, unit, 14, RR_MENU_HINT_LINE, 228, kinds[ui->row] == ROW_MICE ? rr_tr("Enter: swap the mice | Delete: forget them") :
                   rr_tr("Enter / A / +: next | -: previous"), RR_MENU_HINT);
-    if (!ui->status[0]) rr_menu_hints(ren, ox, oy, unit, 14, RR_MENU_LAST_LINE, 228, rr_tr("Left/Right: page | Esc: close"), RR_MENU_HINT);
+    if (!ui->status[0]) rr_menu_hints(ren, ox, oy, unit, 14, rr_menu_last_line(), 228, rr_tr("Left/Right: page | Esc: close"), RR_MENU_HINT);
 }
 
 const RrhkPage rrhk_pointer_page = {"Retro-Recomp - Gun", rrhk_gun_plugged, pointer_draw, pointer_key};

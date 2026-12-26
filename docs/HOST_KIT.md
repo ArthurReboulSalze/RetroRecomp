@@ -187,6 +187,15 @@ core is wrapped by a small `rrhk_libretro_machine()` helper so future
 libretro-shaped machines provide a core and a short action table only
 (`hosts.md:298-303`).
 
+### 2.3b The menus by finger and with the mouse (1.15.7)
+
+A page says where a press counts **while it draws**: `rr_menu_hot(ox, oy, unit, x, y, w, h, &row, value, key)` in the menu's units (`native/retro_menu.h`).
+A press let go there puts `value` in `row` (NULL: no row), then sends `key` as the keyboard would (`RR_MENU_HOT_PAD(button)`: as a pad would; 0: nothing), so
+a page keeps one way of doing things and needs no code for the pointer. `rr_menu_hints` makes each hint whose key it knows a button by itself, and
+`rr_menu_scroll_marks` tells which way a list still moves. `native/hostkit/shell/rrhk_touch.inc` reads the finger and the mouse for every menu. An adapter's
+own page (`pause_page`, `RrhkPage.draw`) adds one `rr_menu_hot` per row; without it the page only answers to its hints, keys and pads.
+`rrhk_touched` is true while the player uses a finger: the panel takes 94 % of the window instead of 66 %, and the hints lose their key names.
+
 ### 2.4 Sticks, the graphics page, larger pictures, rumble and discs (1.7.0)
 
 What the PlayStation needs (spec of 6 November 2026), written for every machine. Every field below is **off when an

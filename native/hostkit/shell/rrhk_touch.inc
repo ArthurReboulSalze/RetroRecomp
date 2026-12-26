@@ -1,0 +1,124 @@
+/* ---- Touch and the mouse in the menus (Arthur, 26 December 2026) ---- included by rrhk_events.c.
+ * Every menu by finger, on every system: a page says where its rows, tiles and buttons are while it draws (rr_menu_hot, retro_menu.c).
+ * - A press let go in place chooses what is under it and sends the key it stands for, so that each page keeps one way of doing things.
+ * - A finger moved up or down moves the list, moved sideways turns the page (the saves, the covers and a slider of « Fit the picture »
+ *   move by themselves). A press beside the panel closes the menu, and one anywhere on the Pause page resumes.
+ * - The mouse does the same with its left button, but beside the panel, where it does nothing.
+ * It acts when let go: a gun game whose menu closes on the press would fire. */
+enum { TOUCH_SLOP = 6, TOUCH_LINE = 10, TOUCH_TURN = 40, TOUCH_SLOT = 44 };      /* the menu's own units */
+static struct { bool down, finger, turned; int menu, way, x, y, last_x, last_y; SDL_FingerID id; } touch;      /* way: 0 in place, 1 sideways, 2 up and down */
+
+/* A key pressed and let go, or a pad's button (RR_MENU_HOT_PAD), as the page reads them. */
+static void touch_key(int key) {
+    SDL_Event e;
+    for (int up = 0; up < 2; ++up) {
+        SDL_zero(e);
+        if (key < 0) {
+            e.type = up ? SDL_CONTROLLERBUTTONUP : SDL_CONTROLLERBUTTONDOWN;
+            e.cbutton.which = TOUCH_PAD; e.cbutton.button = (Uint8)(-1 - key); e.cbutton.state = up ? SDL_RELEASED : SDL_PRESSED;
+        } else {
+            e.type = up ? SDL_KEYUP : SDL_KEYDOWN;
+            e.key.state = up ? SDL_RELEASED : SDL_PRESSED; e.key.padding2 = TOUCH_MARK;
+            e.key.keysym.scancode = (SDL_Scancode)key; e.key.keysym.sym = SDL_GetKeyFromScancode((SDL_Scancode)key);
+        }
+        SDL_PushEvent(&e);
+    }
+}
+/* What the player uses now, for the hints: a finger, or keys and buttons. Back (Escape) and the pad drawn on the screen are no change. */
+static void touch_observe(const SDL_Event *e) {
+    if (e->type == SDL_FINGERDOWN) rrhk_touched = true;
+    else if (e->type == SDL_MOUSEBUTTONDOWN && e->button.which != SDL_TOUCH_MOUSEID) rrhk_touched = false;
+    else if (e->type == SDL_KEYDOWN && !e->key.repeat && e->key.padding2 != TOUCH_MARK && e->key.keysym.scancode != SDL_SCANCODE_ESCAPE &&
+             e->key.keysym.scancode != SDL_SCANCODE_AC_BACK) rrhk_touched = false;
+    else if (e->type == SDL_CONTROLLERBUTTONDOWN && rrhk_touched && e->cbutton.which != TOUCH_PAD) {
+        const char *name = SDL_GameControllerName(SDL_GameControllerFromInstanceID(e->cbutton.which));
+        if (!name || strcmp(name, "Retro-Recomp touch pad")) rrhk_touched = false;
+    }
+}
+static void touch_choose(int x, int y, const SDL_Rect *panel) {
+    const RrMenuHot *hot = rr_menu_hot_at(x, y);
+    const SDL_Point at = {x, y};
+    if (rrhk.capturing || rrhk_combo_busy()) {      /* a control is waited for: a press can only give it up */
+        if (hot ? hot->key == SDL_SCANCODE_ESCAPE : touch.finger && !SDL_PointInRect(&at, panel)) touch_key(SDL_SCANCODE_ESCAPE);
+    } else if (hot) {
+        if (hot->row) *hot->row = hot->value;
+        if (hot->row2) *hot->row2 = hot->value2;
+        if (hot->flag) *hot->flag = hot->on;
+        if (hot->key) touch_key(hot->key);
+    } else if (touch.finger && (rrhk.menu == RRHK_MENU_PAUSE ||
+                                (rrhk.menu != RRHK_MENU_FIT && rrhk.menu != RRHK_MENU_BUNDLE && !SDL_PointInRect(&at, panel))))
+        touch_key(SDL_SCANCODE_ESCAPE);
+}
+/* One line of the list, once per picture: the last row shown is chosen first, then the page's own Down shows the next. */
+static bool touch_scroll(bool below) {
+    if (rrhk.menu == RRHK_MENU_HELP) { rrhk_help_scroll(below ? 1 : -1); return true; }
+    if (!rr_menu_more(below) || !rr_menu_hot_fresh()) return false;
+    const RrMenuHot *edge = rr_menu_hot_edge(below);
+    if (!edge) return false;
+    if (*edge->row != edge->value) { *edge->row = edge->value; return false; }
+    touch_key(below ? SDL_SCANCODE_DOWN : SDL_SCANCODE_UP);
+    return true;
+}
+static void touch_move(int unit) {
+    const int dx = touch.x - touch.last_x, dy = touch.y - touch.last_y;
+    if (!touch.way) {
+        if (SDL_abs(dx) < TOUCH_SLOP * unit && SDL_abs(dy) < TOUCH_SLOP * unit) return;
+        touch.way = SDL_abs(dx) > SDL_abs(dy) ? 1 : 2;
+        if (rrhk.menu == RRHK_MENU_FIT) {
+            const RrMenuHot *hot = rr_menu_hot_at(touch.last_x, touch.last_y);
+            if (hot && hot->row && !hot->key) *hot->row = hot->value; else touch.turned = true;      /* not on a slider */
+        }
+    }
+    if (rrhk.capturing || rrhk_combo_busy()) return;
+    if (touch.way == 2) {
+        if (SDL_abs(dy) >= TOUCH_LINE * unit && rrhk.menu != RRHK_MENU_FIT && touch_scroll(dy < 0)) touch.last_y += dy < 0 ? -TOUCH_LINE * unit : TOUCH_LINE * unit;
+        return;
+    }
+    if (rrhk.menu == RRHK_MENU_FIT) {
+        for (int left = SDL_abs(dx) / unit; left > 0 && !touch.turned; --left) {
+            touch_key(dx < 0 ? SDL_SCANCODE_LEFT : SDL_SCANCODE_RIGHT); touch.last_x += dx < 0 ? -unit : unit;
+        }
+    } else if (rrhk.menu == RRHK_MENU_SAVES || rrhk.menu == RRHK_MENU_BUNDLE) {
+        if (SDL_abs(dx) >= TOUCH_SLOT * unit) { touch_key(dx < 0 ? SDL_SCANCODE_RIGHT : SDL_SCANCODE_LEFT); touch.last_x += dx < 0 ? -TOUCH_SLOT * unit : TOUCH_SLOT * unit; }
+    } else if (rrhk_pages_ring(rrhk.menu) && !touch.turned && SDL_abs(dx) >= TOUCH_TURN * unit) {
+        touch.turned = true;                      /* one page for one movement */
+        rrhk_turn_page(dx < 0 ? 1 : -1);
+        touch.menu = rrhk.menu;
+    }
+}
+/* Before every reader of the event. True: it was the menus' alone. */
+static bool rrhk_touch_event(const SDL_Event *e) {
+    touch_observe(e);
+    const bool finger = e->type == SDL_FINGERDOWN || e->type == SDL_FINGERMOTION || e->type == SDL_FINGERUP;
+    const bool mouse = e->type == SDL_MOUSEBUTTONDOWN || e->type == SDL_MOUSEBUTTONUP ? e->button.button == SDL_BUTTON_LEFT : e->type == SDL_MOUSEMOTION;
+    if (!finger && !mouse) return false;
+    if (!rrhk.menu || rrhk_chat_open() || rrhk_refresh_asking()) { touch.down = false; return false; }
+    if (mouse && (e->type == SDL_MOUSEMOTION ? e->motion.which : e->button.which) == SDL_TOUCH_MOUSEID) return e->type == SDL_MOUSEBUTTONDOWN;      /* the finger's own events are read */
+    if (mouse && SDL_GetRelativeMouseMode()) return false;
+    SDL_Window *win = rrhk_window();
+    SDL_Renderer *ren = win ? SDL_GetRenderer(win) : NULL;
+    int w, h, ww, wh, ox, oy, unit;
+    if (!ren || SDL_GetRendererOutputSize(ren, &w, &h)) return finger;
+    SDL_GetWindowSize(win, &ww, &wh);
+    if (ww <= 0 || wh <= 0) return finger;
+    const bool down = e->type == SDL_FINGERDOWN || e->type == SDL_MOUSEBUTTONDOWN, up = e->type == SDL_FINGERUP || e->type == SDL_MOUSEBUTTONUP;
+    if (!down && (!touch.down || touch.finger != finger || (finger && touch.id != e->tfinger.fingerId))) return finger;
+    if (down && touch.down && touch.finger) return finger;      /* a second finger */
+    touch.x = finger ? (int)(e->tfinger.x * (float)w) : (e->type == SDL_MOUSEMOTION ? e->motion.x : e->button.x) * w / ww;
+    touch.y = finger ? (int)(e->tfinger.y * (float)h) : (e->type == SDL_MOUSEMOTION ? e->motion.y : e->button.y) * h / wh;
+    if (down) {
+        touch.down = true; touch.finger = finger; touch.turned = false; touch.menu = rrhk.menu; touch.way = 0;
+        touch.last_x = touch.x; touch.last_y = touch.y; touch.id = finger ? e->tfinger.fingerId : 0;
+        return finger;
+    }
+    if (up) touch.down = false;
+    if (touch.menu != rrhk.menu) return finger;                 /* the menu it began on is gone */
+    rr_menu_panel_layout(ren, rrhk.menu == RRHK_MENU_FIT ? RRHK_BAR_PERCENT : RRHK_PANEL_PERCENT, &ox, &oy, &unit);
+    if (unit <= 0) return finger;
+    SDL_Rect panel = {0, 0, 256, 192};
+    if (rrhk.menu == RRHK_MENU_QUIT) panel = rrhk_quit_box();
+    panel.x = ox + panel.x * unit; panel.y = oy + panel.y * unit; panel.w *= unit; panel.h *= unit;
+    touch_move(unit);
+    if (up && !touch.way) touch_choose(touch.x, touch.y, &panel);
+    return finger;
+}

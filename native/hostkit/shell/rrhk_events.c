@@ -575,12 +575,18 @@ void rrhk_toggle_menu(int kind) {
     else { if (rrhk.menu == RRHK_MENU_PAUSE) rrhk.parent_menu = RRHK_MENU_PAUSE; rrhk.menu = kind; }
 }
 
+#define TOUCH_PAD (-0x5252)          /* no pad's number: a pad's button a hint stands for */
+#define TOUCH_MARK 0x52              /* a key of ours: rrhk_touch.inc */
+bool rrhk_touched = RRHK_NO_WINDOW;
+#include "rrhk_touch.inc"
+
 void rrhk_poll_events(RrhkRun *run) {
     const RrhkMachine *m = run->machine;
     SDL_Event event;
     for (host_press_step(); SDL_PollEvent(&event) || host_press_next(&event) || repeat_next(&event); host_press_step()) {
         const bool ours = repeat_mine;
         repeat_mine = false;
+        if (!ours && rrhk_touch_event(&event)) continue;
         if (!ours) repeat_observe(&event);             /* a direction held in a menu repeats */
         if (rrhk_refresh_event(&event)) continue;      /* D54: the screen-mode question's own presses (dropped or its answer) */
         speed_event(&event);
