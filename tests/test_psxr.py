@@ -333,7 +333,8 @@ class OurWindow(unittest.TestCase):
 
     # Written out: a name that leaves psxr_window.HOOKS must be missed here.
     HOOKS = {'gpu_set_vblank_callback': 'rr_psxr_vblank', 'spu_output_pop': 'rr_psxr_sound', 'memcard_init_slots': 'rr_psxr_cards',
-             'debug_server_set_shutdown_callback': 'rr_psxr_stop', 'freeze_heartbeat_start': 'rr_psxr_watch', 'GetModuleFileNameW': 'rr_psxr_module'}
+             'debug_server_set_shutdown_callback': 'rr_psxr_stop', 'freeze_heartbeat_start': 'rr_psxr_watch', 'GetModuleFileNameW': 'rr_psxr_module',
+             'psx_frontend_on_savestate_loaded': 'rr_psxr_restored'}
 
     def function(self, name: str) -> str:
         """The body of one function of our main."""
@@ -347,9 +348,34 @@ class OurWindow(unittest.TestCase):
         lines = '\n'.join(psxr_window.cmake(Path('window'), Path('sdl'), 'psx-game', checked=False))
         for theirs, ours in self.HOOKS.items():
             self.assertRegex(lines, rf'COMPILE_DEFINITIONS .*\b{theirs}={ours}\b')
+            if theirs == 'psx_frontend_on_savestate_loaded':        # main.cpp has this one, and the engine calls it: ours has the engine's name
+                theirs, ours = ours, theirs
             self.assertIn(f'{theirs}(', self.function(ours))
-        self.assertEqual(lines.count('set_property(SOURCE'), 1)
+        self.assertRegex(lines, r'/runtime/src/savestate.c" APPEND PROPERTY COMPILE_DEFINITIONS cdrom_accelerate_after_savestate=rr_psxr_drive_as_saved\)')
+        self.assertIn('void rr_psxr_drive_as_saved(void) {}', self.MAIN)            # the drive goes on as it was saved
+        self.assertEqual(lines.count('set_property(SOURCE'), 2)
         self.assertIn('/runtime/src/main.cpp"', lines)
+
+    def test_the_disc_in_the_drive(self):
+        change, start = self.function('change_disc'), self.function('describe_game')
+        self.assertLess(change.index('if (loading) return;'), change.index('cdrom_disc_select('))
+        self.assertLess(change.index('if (!fntrace_is_game_started())'), change.index('cdrom_disc_select('))        # psx_disc_tray.h: the BIOS stops for good
+        self.assertIn('"Disc %d/%d cannot be read"', change)
+        finish = self.function('finish')
+        self.assertLess(finish.index('_putenv_s(START_DISC, disc)'), finish.index('restart_self()'))               # Restart keeps it, as the other core does
+        self.assertIn('getenv(START_DISC)', start)
+        self.assertIn('ferror(f)', start)
+        main = self.function('main')
+        self.assertIn('if (!opened) refuse(', main)
+        self.assertLess(main.index('atexit(stopped)'), main.index('SDL_main(', main.index('atexit(stopped)')))    # and a game its engine ends says so
+        self.assertTrue(finish.lstrip().startswith('ended = true;'))
+
+    def test_a_quick_state_of_an_empty_drive_is_not_saved(self):
+        body = self.function('state_file')              # it would take the place of a good one, and no load could put its disc back
+        self.assertLess(body.index('several_discs() && !snapshot.disc'), body.index('write_whole('))
+
+    def test_a_quick_state_that_is_not_there_has_no_size(self):
+        self.assertTrue(self.function('read_whole').lstrip().startswith('*size = 0;'))
 
     def test_the_game_a_player_opens_has_no_diagnostics_and_the_checked_one_no_window(self):
         def build(checked):
@@ -408,7 +434,7 @@ class OurWindow(unittest.TestCase):
         from retrorecomp import psx_cards
         self.assertRegex(self.MAIN, r'saves", RR_PSXR_STATE_NAME, RR_PSXR_DISC_SHA, "\.mcr"\)')
         with tempfile.TemporaryDirectory() as folder:
-            staged = psxr_window.stage(Path(folder), title='A: "game" (USA)', identity='ab' * 32, config=Path('C:/g.toml'), bios=Path('C:/b.bin'))
+            staged = psxr_window.stage(Path(folder), title='A: "game" (USA)', identity='ab' * 32, description='[game]\n', sheets=['disc1.cue'])
             names = dict(re.findall(r'#define RR_PSXR_(\w+) (".*")', (staged / 'psxr_game.h').read_text(encoding='utf-8')))
         name = json.loads(names['STATE_NAME']) + '-' + json.loads(names['DISC_SHA'])[:12] + '.mcr'
         self.assertEqual(name, psx_cards.card_file(Path(), 'A: "game" (USA)', 'ab' * 32).name)
@@ -424,7 +450,7 @@ class OurWindow(unittest.TestCase):
         page = (psxr_window.ASSETS / 'docs/PLAYSTATION.md').read_text(encoding='utf-8').split('Known differences of its console')[1].split('\n## ')[0]
         self.assertIn("'known_hardware_differences': list(HARDWARE_DIFFERENCES)", Path(psxr_conversion.__file__).read_text(encoding='utf-8'))
         self.assertEqual(page.count('\n- **'), len(psxr_conversion.HARDWARE_DIFFERENCES))
-        for figure in ('564,480', '60.00', '59.94', '59.83', '49.75', '3 seconds', '1.3 times'):
+        for figure in ('49.75', '0.5 %', '1.33 times', 'three quarters'):
             self.assertIn(figure, page)
             self.assertIn(figure, ' '.join(psxr_conversion.HARDWARE_DIFFERENCES))
         self.assertIn('machine.frame_seconds = (double)g_psx_vblank_cycles / CLOCK', self.MAIN)        # the kit's clock follows the engine's frame
@@ -489,7 +515,7 @@ class OurWindow(unittest.TestCase):
             with tempfile.TemporaryDirectory() as folder, patch('retrorecomp.core.run_process', side_effect=game):
                 exe = Path(folder) / 'RetroPsxr.exe'
                 exe.write_bytes(b'')
-                return psxr_conversion.input_check(exe, Path(folder) / 'keys')
+                return psxr_conversion.input_check(exe, Path(folder) / 'keys', {})
         good = [{'player': 1, 'action': 'Cross', 'key': 'X', 'skipped': False, 'mode_locked_by_the_game': False, 'ok': True}] * 34
         self.assertEqual(check(good)['failed'], 0)
         some = check([*good[1:], {**good[0], 'skipped': True}])
@@ -509,7 +535,7 @@ class OurWindow(unittest.TestCase):
                 patch.dict(os.environ, {'SDL_VIDEODRIVER': 'dummy', 'SDL_AUDIODRIVER': 'loud'}):
             exe = Path(folder) / 'RetroPsxr.exe'
             exe.write_bytes(b'')
-            result = psxr_conversion.run_window(exe, Path(folder) / 'run', 100, '20 0001 0\n30 0000 0\n', 10)
+            result = psxr_conversion.run_window(exe, Path(folder) / 'run', 100, '20 0001 0\n30 0000 0\n', 10, {})
             self.assertEqual((Path(folder) / 'run' / exe.name).exists(), held)
             return result
 
@@ -521,6 +547,8 @@ class OurWindow(unittest.TestCase):
                          {'SDL_AUDIODRIVER': 'dummy', 'SDL_VIDEODRIVER': None, 'RETRORECOMP_HOST_TEST_FRAMES': '99', 'RETRORECOMP_HOST_TEST_UNPACED': '1',
                           'RETRORECOMP_NO_RESUME': '1'})        # the kit stops at the blank after its last frame
         self.assertEqual(env.get(psxr_conversion.CONVERTER), str(os.getpid()))
+        self.assertEqual(env.get('RR_PSXR_AT_THE_GAME'), '1')   # as the checked run it is compared with: a player's game starts with the BIOS's introduction
+        self.assertIn('getenv("RR_PSXR_AT_THE_GAME") ? NULL : strstr(described, at_the_game)', (psxr_engine.ROOT / 'native/psxr_machine/psxr_main.c').read_text(encoding='utf-8'))
         executable, folder, flags = self.ran
         self.assertEqual(executable.parent, folder)             # a copy, with its data beside it: never the one that was built
         self.assertEqual(flags, psxr_conversion.HIDDEN)
@@ -543,7 +571,7 @@ class OurWindow(unittest.TestCase):
                     patch.object(core, 'run_process', side_effect=core.StopRequested('Stop')):
                 exe = Path(folder) / 'RetroPsxr.exe'
                 exe.write_bytes(b'')
-                self.assertRaises(core.StopRequested, psxr_conversion.run_window, exe, Path(folder) / 'run', 100, '', 0)
+                self.assertRaises(core.StopRequested, psxr_conversion.run_window, exe, Path(folder) / 'run', 100, '', 0, {})
 
     def test_the_checked_console_is_watched_without_the_engine_s_sampler(self):
         """The sampler moves the moments at which the devices are looked at, so the console with it is not the one a player gets."""
@@ -659,7 +687,7 @@ class WholeTrial(unittest.TestCase):
             trace(folder, frames, psxr_conversion.route_segments(script, frames, skipped)[1])
             return {'bios_run': 'OpenBIOS', 'interpreted_entries': [], 'native_entries': 1, 'interpreted_opcodes': 0, 'interpreter_percent': 0.0}
 
-        def in_the_window(executable, folder, frames, script, skipped):
+        def in_the_window(executable, folder, frames, script, skipped, files):
             self.played.append(executable.read_bytes())
             trace(folder, frames, True, window or 'same')
             return {}
@@ -671,9 +699,9 @@ class WholeTrial(unittest.TestCase):
                 patch.object(library, 'entry_lock', lambda *a, **k: MagicMock()), \
                 patch.multiple(psxr_engine, tools=lambda emit: (Path(folder), Path(folder)), bios_code=lambda *a: Path('bios'), notices=lambda engine: '',
                                cache=lambda: Path('cache'), cmake_values=lambda cache: [], check_link_inputs=lambda *a: None, revision=lambda: 'pin'), \
-                patch.multiple(psxr_conversion, write_disc=lambda *a: Path('disc.cue'), boot_program=lambda path: ('SLUS_000.01', program([0])), \
+                patch.multiple(psxr_conversion, write_discs=lambda *a: ['disc1.cue'], boot_program=lambda path: ('SLUS_000.01', program([0])), \
                                translated=lambda *a: {}, overlay_code=lambda *a: (None, {}), introduction=lambda *a: {}, run_route=route, run_window=in_the_window,
-                               input_check=lambda game, folder: {'with_a_key': 31, 'skipped': 0, 'pressed_in': game.read_bytes().decode()}):
+                               state_check=lambda *a: {'same': True}, input_check=lambda game, folder, files: {'with_a_key': 31, 'skipped': 0, 'pressed_in': game.read_bytes().decode()}):
             return psxr_conversion.trial(Path('disc.cue'), scan_level=level, emit=lambda text: None)
 
     def test_the_plain_build_is_what_plays_in_the_window_and_is_compared(self):
@@ -742,11 +770,13 @@ class Corrections(unittest.TestCase):
 
     @unittest.skipUnless(os.environ.get(psxr_engine.CHECKOUT), 'needs a checkout of PSXRecomp at the pin')
     def test_the_pin_is_corrected_as_it_was_tested(self):
-        """The introductions of 22 December 2026 were run with this file."""
-        name = 'runtime/src/dirty_ram_interp.c'
-        text = (psxr_engine.checkout() / name).read_bytes().decode('utf-8').replace('\r\n', '\n')
-        self.assertEqual(hashlib.sha256(psxr_engine.corrected(name, text).encode('utf-8')).hexdigest(),
-                         'cd22b26f0652f83980b7abe27c697272608c7d417b4a1c3b2cdad2d6cddb3811')
+        """The introductions of the BIOS were run on 26 December 2026 with the first of these files, Tomb Raider II with both."""
+        tried = {'runtime/src/dirty_ram_interp.c': '262513ac32f6b0df437db47fe5d92e80d36346dbdaacfcb89e8a969c437077e8',
+                 'runtime/src/cdrom.c': '4a80e6b8b52ee93f7553f70ec061a7a9a205536c92f4955ac83ea0ca81e72525'}
+        self.assertEqual({name for name, _, _ in psxr_engine.FIXES}, set(tried))
+        for name, digest in tried.items():
+            text = (psxr_engine.checkout() / name).read_bytes().decode('utf-8').replace('\r\n', '\n')
+            self.assertEqual(hashlib.sha256(psxr_engine.corrected(name, text).encode('utf-8')).hexdigest(), digest)
 
     def test_the_checkout_is_never_written(self):
         with tempfile.TemporaryDirectory() as folder, self.fixes():
@@ -901,11 +931,12 @@ class Programs(unittest.TestCase):
     def test_the_configuration_is_whole_paths_and_says_nothing_of_one_title(self):
         project = Path('C:/work/p')
         text = psxr_conversion.game_config(project, SimpleNamespace(serial='SLUS-00001'), 'Jeu « à » 2: "x"', 'SLUS_000.01', program([0]),
-                                           project / 'disc' / 'disc1.cue', Path('C:/engine/bios/OpenBIOS.toml'))
+                                           ['disc1.cue', 'disc2.cue'], Path('C:/engine/bios/OpenBIOS.toml'))
         read = tomllib.loads(text)
         self.assertEqual(read['game']['entry_pc'], '0x80010008')
         self.assertEqual(read['game']['id'], 'SLUS-00001')
-        for value in (read['game']['exe'], read['game']['disc'], read['recompiler']['out_dir'], read['recompiler']['seeds'], read['runtime']['memcard_dir']):
+        self.assertEqual(len(read['game']['discs']), 2)
+        for value in (read['game']['exe'], *read['game']['discs'], read['recompiler']['out_dir'], read['recompiler']['seeds'], read['runtime']['memcard_dir']):
             self.assertTrue(value.startswith('C:/work/p/'), value)       # the translator looks for a git root above a relative path
 
     def test_a_disc_is_written_as_the_engine_reads_it(self):
@@ -914,14 +945,113 @@ class Programs(unittest.TestCase):
         case.setUp()
         self.addCleanup(case.tearDown)
         (case.dir / 'game.pbp').write_bytes(case.pbp_image(1))
-        sheet = psxr_conversion.write_disc(case.dir / 'game.pbp', case.dir / 'out')
+        self.assertEqual(psxr_conversion.write_discs(case.dir / 'game.pbp', case.dir / 'out'), ['disc1.cue'])
         image = (case.dir / 'out' / 'disc1-1.bin').read_bytes()
         self.assertEqual(image[:len(case.raw + case.audio)], case.raw + case.audio)      # an EBOOT gives back the disc's own sectors
         self.assertEqual(len(image) % SECTOR, 0)
-        self.assertIn('TRACK 02 AUDIO', sheet.read_text(encoding='ascii'))
+        self.assertIn('TRACK 02 AUDIO', (case.dir / 'out' / 'disc1.cue').read_text(encoding='ascii'))
         self.assertEqual(psxr_conversion.boot_program(case.dir / 'game.pbp')[1], case.exe)
         (case.dir / 'two.pbp').write_bytes(case.pbp_image(2))
-        self.assertRaises(ConversionError, psxr_conversion.write_disc, case.dir / 'two.pbp', case.dir / 'out2')
+        self.assertEqual(psxr_conversion.write_discs(case.dir / 'two.pbp', case.dir / 'two'), ['disc1.cue', 'disc2.cue'])
+        self.assertEqual(sorted(path.name for path in (case.dir / 'two').iterdir()), ['disc1-1.bin', 'disc1.cue', 'disc2-1.bin', 'disc2.cue'])
+
+    def test_a_player_s_description_names_no_place_and_leaves_its_discs_to_the_game(self):
+        text = psxr_conversion.game_config(None, SimpleNamespace(serial='SLUS-00001'), 'Game', 'SLUS_000.01', program([0]), ['disc1.cue'], None)
+        self.assertNotRegex(text, r'[A-Za-z]:|/')                # no path of the PC that made it
+        read = tomllib.loads(text + 'discs = ["D:/games/disc/disc1.cue"]\n')              # as describe_game ends it
+        self.assertEqual(read['game']['discs'], ['D:/games/disc/disc1.cue'])
+        self.assertEqual((read['game']['exe'], read['runtime']['bios_hle']), ('SLUS_000.01', True))
+
+    def test_a_player_s_folder_has_all_the_game_reads_and_keeps_what_is_his(self):
+        with tempfile.TemporaryDirectory() as folder:
+            work, given = Path(folder) / 'work', Path(folder) / 'given'
+            (work / 'disc').mkdir(parents=True)
+            (given / 'datas').mkdir(parents=True)
+            (given / 'datas' / 'card.mcr').write_bytes(b'his')
+            for name in ('disc1.cue', 'disc1-1.bin', 'disc1-2.part'):
+                (work / 'disc' / name).write_bytes(b'x')
+            for name in ('game.exe', 'some-bios.bin'):
+                (work / name).write_bytes(name.encode())
+            made = psxr_conversion.player_folder({'executable': str(work / 'game.exe'), 'report': str(work / 'psxr-report.json'), 'title': 'Game',
+                                                  'bios_file': str(work / 'some-bios.bin')}, given)
+            self.assertEqual((made.name, made.read_bytes()), ('Game.exe', b'game.exe'))
+            self.assertEqual(sorted(path.name for path in (given / 'disc').iterdir()), ['bios.bin', 'disc1-1.bin', 'disc1.cue'])
+            self.assertEqual((given / 'datas' / 'card.mcr').read_bytes(), b'his')
+            (given / 'disc' / 'disc1-1.bin').write_bytes(b'y')          # of the same size, and another: made good
+            psxr_conversion.player_folder({'executable': str(work / 'game.exe'), 'report': str(work / 'psxr-report.json'), 'title': 'Game',
+                                           'bios_file': str(work / 'some-bios.bin')}, given)
+            self.assertEqual((given / 'disc' / 'disc1-1.bin').read_bytes(), b'x')
+
+
+class QuickStates(unittest.TestCase):
+    """What the converter asks of the played game's quick states: the console that was saved, at the instant of each load and in the frames after it,
+    in another process too."""
+    PARTS = sorted(psxr_conversion.STATE_PARTS)
+    ENTERED = 'psxrecomp: bios phase: end=game_entry frame=848 kernel=0'
+
+    def checked(self, change=None, said=ENTERED):
+        calls = []
+
+        def game(executable, folder, option, answer, frames, timeout, *more, **environment):
+            calls.append((option, more))
+            (folder / 'run.log').write_text(said, encoding='utf-8')
+            lines = []
+            for run in (0, 1, 2) if answer == 'first.txt' else (2,):
+                # a snapshot is asked before a load too, of the console the load then takes away
+                lines += [f'saved {part} {"5" if run == 0 else "6" + answer}' for part in self.memories_first()]
+                lines += [f'restored {part} 5' for part in self.memories_first() if run]
+                lines += [f'{run} {n} {n:016x} {n:016x}' for n in range(1, psxr_conversion.STATE_FRAMES + 1)]
+            if change and answer == change[0]:
+                lines = change[1](lines)
+            return SimpleNamespace(returncode=0), '\n'.join(lines) + '\n'
+        with tempfile.TemporaryDirectory() as folder, patch.object(psxr_conversion, 'hidden_game', game):
+            (Path(folder) / 'input.txt').write_text('# none\n', encoding='ascii')
+            row = psxr_conversion.state_check(Path('game.exe'), Path(folder) / 'states', Path(folder) / 'input.txt', 3060, {})
+        self.assertEqual(calls, [('--state-check', ('3060',)), ('--state-check', ('3260',))])       # the other process has gone further when it loads
+        return row
+
+    def memories_first(self):
+        return ['RAM', 'VRAM', *(part for part in self.PARTS if part not in ('RAM', 'VRAM'))]
+
+    def refused(self, said, answer, change):
+        self.assertRaisesRegex(ConversionError, said, self.checked, (answer, change))
+
+    def test_the_same_console_after_every_load(self):
+        row = self.checked()
+        self.assertEqual((row['loads'], row['same'], row['saved_at_frame'], row['parts_compared_at_the_load']), (3, True, 3060, len(self.PARTS)))
+        self.assertEqual((len(self.PARTS), row['different_pictures']), (20, psxr_conversion.STATE_FRAMES))
+        self.assertEqual(row['not_compared'], ['the sound that comes out', 'the memory control registers', 'the timing of the interrupts', 'the return task of the scheduler'])
+
+    def test_a_console_wrong_the_same_way_after_every_load_stops_the_conversion(self):
+        """What the check let through until 26 December 2026: it compared the loads with one another only."""
+        def every(lines):
+            return [line.replace(' ', ' 9', 1) if line[:2] in ('1 ', '2 ') else line for line in lines]
+        self.refused("'process 1, load 1': 1, 'process 1, load 2': 1, 'process 2, load 2': None", 'first.txt', every)
+        self.refused("'process 1, load 1': \\['VRAM'\\]", 'first.txt', lambda lines: [line.replace('restored VRAM 5', 'restored VRAM 0') for line in lines])
+
+    def test_each_part_that_does_not_come_back_is_named(self):
+        for part in self.PARTS:
+            self.refused(f"'process 2, load 2': \\['{part}'\\]", 'second.txt', lambda lines: [f'restored {part} 4' if line == f'restored {part} 5' else line for line in lines])
+        self.refused("'process 2, load 2': \\['b'\\]", 'second.txt', lambda lines: [line for line in lines if line != 'restored b 5'])
+        for part in self.PARTS:                     # one that a later pin of the engine would no longer give
+            self.refused(f"not all saved and loaded .*not given: \\['{part}'\\]", 'first.txt', lambda lines: [line for line in lines if f' {part} ' not in line])
+
+    def test_a_console_that_stands_still_is_not_checked(self):
+        still = lambda lines: [' '.join([*line.split()[:2], 'aa', '0']) if line[0] in '012' else line for line in lines]
+        self.refused('stood still for 300 frames', 'first.txt', still)
+
+    def test_a_game_that_does_not_go_on_as_the_one_saved_stops_the_conversion(self):
+        self.refused("'process 1, load 1': 7, 'process 1, load 2': 7, 'process 2, load 2': 7", 'first.txt', lambda lines: [line.replace('0 7 ', '0 7 x') if line[:4] == '0 7 ' else line for line in lines])
+        self.refused("'process 2, load 2': 300", 'second.txt', lambda lines: [*lines[:-1], '2 300 0 0'])
+
+    def test_a_load_that_did_nothing_stops_the_conversion(self):
+        self.refused('not all saved and loaded', 'first.txt', lambda lines: [*lines[:300 + len(self.PARTS)], 'run 1: nothing in 600 frames'])
+
+    def test_a_game_that_stays_in_the_introduction_stops_the_conversion(self):
+        self.assertRaisesRegex(ConversionError, 'not reached through the introduction of the BIOS, in the game a player opens', self.checked, None, 'bios phase: end=timeout frame=4000')
+
+    def test_the_program_and_the_converter_count_the_same_frames(self):
+        self.assertIn(f'STATE_FRAMES = {psxr_conversion.STATE_FRAMES},', OurWindow.MAIN)
 
 
 if __name__ == '__main__':

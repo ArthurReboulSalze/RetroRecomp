@@ -1,7 +1,7 @@
 """The window of a game on PSXRecomp: our own main over the host kit (native/psxr_machine/psxr_main.c), linked beside the engine.
 
-The engine's sources stay as they are: six names its main.cpp calls are given to our file (HOOKS), and its main() is the SDL_main that
-SDL's header makes of it, called by ours. The checks run a build with the engine's diagnostics and no window; the played game is the plain
+The engine's sources stay as they are: seven names of its main.cpp and one of its savestate.c are given to our file (HOOKS, STATE_HOOKS), and its
+main() is the SDL_main that SDL's header makes of it, called by ours. The checks run a build with the engine's diagnostics and no window; the played game is the plain
 build of the same sources, and the conversion compares what both consoles do (`psxr_conversion.same_console`)."""
 import json
 from pathlib import Path
@@ -17,11 +17,13 @@ FILES = ('platform_io.c', 'platform_io.h', 'embedded_resources.h', 'console16_vi
 MAIN = 'psxr_machine/psxr_main.c'
 HOOKS = {'gpu_set_vblank_callback': 'rr_psxr_vblank', 'spu_output_pop': 'rr_psxr_sound', 'memcard_init_slots': 'rr_psxr_cards',
          'debug_server_set_shutdown_callback': 'rr_psxr_stop', 'freeze_heartbeat_start': 'rr_psxr_watch',
-         'GetModuleFileNameW': 'rr_psxr_module'}
+         'GetModuleFileNameW': 'rr_psxr_module', 'psx_frontend_on_savestate_loaded': 'rr_psxr_restored'}
+STATE_HOOKS = {'cdrom_accelerate_after_savestate': 'rr_psxr_drive_as_saved'}       # of its savestate.c
 
 
-def stage(project: Path, *, title: str, identity: str, config: Path, bios: Path) -> Path:
-    """Our main, the kit and this game's names in `project/window`; the folder."""
+def stage(project: Path, *, title: str, identity: str, description: str, sheets: list[str]) -> Path:
+    """Our main, the kit and this game's names in `project/window`; the folder. `description`: the engine's of the game, without its discs: the
+    game writes where they are itself, from the names of their `sheets`."""
     from .conversion_common import write_if_changed
     from .core import executable_name
     from .feedback import stage as stage_feedback
@@ -33,8 +35,8 @@ def stage(project: Path, *, title: str, identity: str, config: Path, bios: Path)
     stage_feedback(folder, 'psx', identity, cmake=False)     # the kit links the recorder; this main never starts it
     write_if_changed(folder / 'psxr_game.h', (
         f'#pragma once\n#define RR_PSXR_TITLE {json.dumps(title)}\n#define RR_PSXR_STATE_NAME {json.dumps(Path(executable_name(title)).stem)}\n'
-        f'#define RR_PSXR_DISC_SHA {json.dumps(identity)}\n#define RR_PSXR_CONFIG {json.dumps(config.as_posix())}\n'
-        f'#define RR_PSXR_BIOS {json.dumps(bios.as_posix())}\n').encode('utf-8'))
+        f'#define RR_PSXR_DISC_SHA {json.dumps(identity)}\n#define RR_PSXR_SHEETS {", ".join(map(json.dumps, sheets))}\n'
+        f'#define RR_PSXR_DESCRIPTION {json.dumps(description)}\n').encode('utf-8'))
     return folder
 
 
@@ -43,11 +45,13 @@ def cmake(folder: Path, sdl: Path, target: str, *, checked: bool) -> tuple[str, 
     the checks, which opens no window; else the game a player opens."""
     from . import __version__
     sources = ('psxr_main.c', *('hostkit/' + name for name in hostkit.SHELL), 'retro_menu.c', 'runtime_feedback.c', 'save_set_aside.c')
-    renamed = ' '.join(f'{theirs}={ours}' for theirs, ours in HOOKS.items())
+    def given(source, names):
+        renamed = ' '.join(f'{theirs}={ours}' for theirs, ours in names.items())
+        return f'set_property(SOURCE "${{PSXRECOMP_ROOT}}/runtime/src/{source}" APPEND PROPERTY COMPILE_DEFINITIONS {renamed})'
     return (
         'add_library(rr_window OBJECT ' + ' '.join(f'"{(folder / name).as_posix()}"' for name in sources) + ')',
         f'target_include_directories(rr_window PRIVATE "{folder.as_posix()}" "{(sdl / "include" / "SDL2").as_posix()}" "${{PSXRECOMP_ROOT}}/runtime/include")',
         f'target_compile_definitions(rr_window PRIVATE SDL_MAIN_HANDLED RR_PSXR_CHECKED={int(checked)} [[RR_RECOMP_VERSION="{__version__}"]])',
         'target_compile_options(rr_window PRIVATE -O2)',
         f'target_sources({target} PRIVATE $<TARGET_OBJECTS:rr_window>)',
-        f'set_property(SOURCE "${{PSXRECOMP_ROOT}}/runtime/src/main.cpp" APPEND PROPERTY COMPILE_DEFINITIONS {renamed})')
+        given('main.cpp', HOOKS), given('savestate.c', STATE_HOOKS))
