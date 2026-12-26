@@ -460,8 +460,8 @@ for the instruction cache, while its interpreter counts them. The same code then
 (`PSX_NATIVE_CPU_SPANS`), so both count the same way: the way the engine's authors transcribed from Beetle PSX, not measured on a console. What is left
 between the two is where an interrupt is taken: at the end of a run of instructions in translated code, at any instruction in the interpreter. The first runs and what they measured are in the specialist's notes until a game can be published.
 
-Its game opens in Retro-Recomp's own window (`native/psxr_machine/psxr_main.c` over the host kit; the engine's front end never opens): picture at
-1x, two pads with their sticks and rumble, sound, the kit's menus, and the memory card of port 1 as a raw `.mcr` file. That file is in
+Its game opens in Retro-Recomp's own window (`native/psxr_machine/psxr_main.c` over the host kit; the engine's front end never opens): the picture and its
+graphics rows (below), two pads with their sticks and rumble, sound, the kit's menus, and the memory card of port 1 as a raw `.mcr` file. That file is in
 `datas/psxrecomp/saves` beside the game, never in the other core's `datas/saves`, so a game in development cannot touch the saves of an export.
 The engine's own files (its notes, settings and mods) are in a folder of the disc under `datas/psxrecomp`, and beside the game it looks for
 nothing outside `datas`. The game is one file, which can be anywhere: its program, the player's BIOS in it, and its discs after it in the pack of the other
@@ -478,7 +478,17 @@ diagnostic rings, and a conversion stops if the build says otherwise (`psxr_engi
 both did the same, by a digest of the RAM at every frame, of every picture and of every sample of sound, and by their instruction counts
 (`same_console`). The engine's sampler of guest time is off in the checked one: it moves the moments at which the devices are looked
 at. The report also says by which frame the route's presses changed the run, or that this was not shown (the quick scan level plays no
-route without a press to compare with). Not there yet: multiplayer, light guns and graphics options. The second port has no memory card, as on the other core.
+route without a press to compare with). Not there yet: multiplayer and light guns. The second port has no memory card, as on the other core.
+
+Its graphics rows (F2, Options, Graphics) are the other core's, with the same words and starting values (`native/psxr_machine/psxr_video.c`):
+Renderer (the graphics card, by the engine's OpenGL renderer, or the CPU), Internal resolution (1x to 8x; 4x at most on the CPU), Texture filtering
+(Off, Bilinear), Geometry precision (PGXP) with Perspective-correct textures, and Dithering. The console is the same whatever they say: the engine's
+CPU renderer always draws the console's own video memory, at 1x and without any enhancement, and that is what the game reads back and what a quick
+state keeps. The rows add a second picture that is only shown. So they change between two frames without a restart, and a state saved with the CPU
+loads with the card at 4x. That is unlike the other core, where a raised resolution on the CPU and PGXP change the run a little; the price is that the
+CPU draws the 1x picture beside the card's. The checks of a conversion use the CPU at 1x without PGXP. A film is shown at the console's own points
+whatever the resolution. Without a usable card (no OpenGL 3.3), or when it stops giving pictures, the CPU draws, the game says so and goes on;
+`tools/psxr_controls_selftest.py` checks both. Texture filtering, PGXP and dithering act on the card's picture only, and the game says so. Not there: 3-point filtering, anti-aliasing, aspect ratio and overscan crop.
 
 F8 and F9 work, and Change disc (N) on a game of several discs. Restart keeps the disc that is in the drive, as on the other core: a second disc that
 is a game of its own starts by Change disc, then Restart. Change disc waits for the game: a lid that opens under the BIOS's introduction stops it for
@@ -526,6 +536,8 @@ Known differences of its console, declared in every report (`known_hardware_diff
   takes was not measured; the engine's seek times come from public documents, whose page says a measurement would win over them.
 - **Loudness:** 1.2 to 1.5 times Beetle PSX's by scene. Most of it is explained: Beetle PSX takes its final mix down to three quarters. The CD music of
   Tomb Raider II, compared with the samples on the disc, comes out at 0.781 here and 0.586 there, 1.33 times. What remains by scene is not explained.
+- **Dithering:** the console mixes neighbouring points where it shades; the engine's CPU renderer, which draws the console's own video memory, never
+  does. The graphics card's picture has it (the Dithering row), but the game does not read that one back.
 
 ## 8. The exit from the experimental status (15 November 2026, supported from 1.7.6)
 

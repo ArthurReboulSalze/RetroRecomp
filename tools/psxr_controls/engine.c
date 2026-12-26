@@ -32,7 +32,7 @@ int SDL_main(int argc, char *argv[]) {
     return 9;
 }
 void gpu_set_vblank_callback(gpu_vblank_cb callback) { vblank = callback; }
-void gpu_get_display_info(GpuDisplayInfo *info) { *info = (GpuDisplayInfo){320, 240, 240, 0, 0}; }
+void gpu_get_display_info(GpuDisplayInfo *info) { *info = (GpuDisplayInfo){0, 0, 320, 240, 240, 0, 0}; }
 uint32_t gpu_display_pixel_argb(const GpuDisplayInfo *info, uint32_t x, uint32_t y) { (void)info; return x ^ y; }
 void gpu_depth24_stage_scanout(const GpuDisplayInfo *info, uint32_t *out, uint32_t pitch, int field) { (void)info; (void)out; (void)pitch; (void)field; }
 void psx_execution_counts(uint64_t *native, uint64_t *interpreted, uint64_t *missed) { if (native) *native = 0; if (interpreted) *interpreted = 0; if (missed) *missed = 0; }
@@ -64,6 +64,26 @@ void freeze_heartbeat_start(const char *name) { (void)name; }
 void debug_server_set_shutdown_callback(void (*callback)(void)) { (void)callback; }
 uint8_t *memory_get_ram_ptr(void) { static uint8_t ram[1 << 21]; return ram; }
 const uint16_t *gpu_get_vram(void) { static uint16_t vram[1 << 19]; return vram; }
+/* RR_CARD=stops: a graphics card that gives twenty pictures, then none. Without it, no card. */
+static int card_scale = 1, cpu_scale = 1, card_pictures;
+void gr_set_backend(int backend) { (void)backend; }
+void gr_init(uint16_t *vram) { (void)vram; }
+void gr_set_scale(int scale) { card_scale = scale; cpu_scale = 1; }
+int gr_scale(void) { return card_scale; }
+void gr_set_texture_filter(int filter) { (void)filter; }
+int gl_renderer_init_context(struct SDL_Window *window) { return SDL_getenv("RR_CARD") && SDL_GL_CreateContext(window); }
+void gl_renderer_shutdown(void) { SDL_GL_DeleteContext(SDL_GL_GetCurrentContext()); }
+void gl_renderer_set_swap_interval(int interval) { (void)interval; }
+void gl_renderer_set_cpu_auth_dual(int on) { (void)on; }
+void gl_renderer_set_dithering(int mode) { (void)mode; }
+int gl_renderer_capture_display_hires(uint32_t *out, int pitch, int x, int y, int w, int h) { (void)out; (void)pitch; (void)x; (void)y; return ++card_pictures > 20 ? 0 : w * h * card_scale * card_scale; }
+void sw_set_faithful_authority(int on) { (void)on; }
+void sw_renderer_set_scale(int scale) { cpu_scale = scale; }
+int sw_renderer_scale(void) { return cpu_scale; }
+void sw_vram_transfer_in(int x, int y, int w, int h, const uint16_t *data) { (void)x; (void)y; (void)w; (void)h; (void)data; }
+int sw_render_display_hires(uint32_t *out, int pitch, int x, int y, int w, int h) { (void)out; (void)pitch; (void)x; (void)y; return w * h * cpu_scale * cpu_scale; }
+void gte_geometry_correction_set(int on) { (void)on; }
+void gpu_texture_correction_set(int on) { (void)on; }
 int fntrace_is_game_started(void) { return 1; }
 CPUState *debug_cpu_ptr;
 void rr_psxr_restored(void) {}

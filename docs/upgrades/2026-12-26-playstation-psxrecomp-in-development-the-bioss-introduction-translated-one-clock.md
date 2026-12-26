@@ -11,5 +11,8 @@ Nothing changes for a player: Beetle PSX stays the PlayStation's core and the on
 - The game is one file, with its discs and the BIOS in it. The discs are read there, an EBOOT's without being inflated first; nothing of them is copied at a start.
 - A quick state holds the whole console, and one saved while an interrupt waits goes on as the console that was saved (Metal Gear Solid did not).
   The conversion's check of 26 December found it; the correction is the third we carry on the engine ([UPSTREAMS.md](UPSTREAMS.md)).
+- Its game has the graphics rows of the other core, with the same words and starting values: Renderer (graphics card by OpenGL, or CPU), Internal
+  resolution, Texture filtering, Geometry precision (PGXP), Perspective-correct textures and Dithering. The console does not change with them: the CPU
+  keeps drawing the console's own video memory at 1x, and only the picture shown is another. Without a usable card the CPU draws and the game says so.
 
 **What moves:** no stamp a player has; only `psx/psxrecomp`, which is in no release.

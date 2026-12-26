@@ -6,10 +6,11 @@ The game's own main (native/psxr_machine/psxr_main.c) and the host kit, built as
 does nothing (tools/psxr_controls/engine.c), and linked as the game is. Its --input-check posts the key of each control of both pads to the hidden window, as Windows
 gives a key to a window, and reads the word the engine was handed. Built again with an engine that loses Cross and never changes a pad's mode,
 which the check must see, and with a keyboard whose letters are not Latin, which it must not stop at. The focus is not checked: a posted key
-needs none. Windows only, as this core is."""
+needs none. The same game asked to draw with a graphics card that is not there, or that stops, must go on with the CPU (psxr_video.c). Windows only, as this core is."""
 from __future__ import annotations
 
 import argparse
+import json
 import os
 from pathlib import Path
 import shutil
@@ -18,7 +19,8 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 BUILDS = {'whole': '', 'broken': 'RR_BREAK_CROSS', 'russian': 'RR_RUSSIAN_KEYBOARD'}      # tools/psxr_controls/engine.c
-HEADERS = ('boot_state.h', 'cdrom.h', 'execution_counts.h', 'fntrace.h', 'gpu.h', 'memcard.h', 'psx_video_timing.h', 'savestate.h', 'sio.h', 'spu.h')
+HEADERS = ('boot_state.h', 'cdrom.h', 'execution_counts.h', 'fntrace.h', 'gpu.h', 'memcard.h', 'psx_video_timing.h', 'savestate.h', 'sio.h', 'spu.h',
+           'cpu_state.h', 'gpu_gl_renderer.h', 'gpu_render.h', 'gpu_sw_renderer.h')
 
 
 def ready() -> str | None:
@@ -78,6 +80,13 @@ def check(out: Path) -> dict:
             answer[name] = psxr_conversion.input_check(game, out / f'run-{name}', files)
         except ConversionError as error:
             answer[name] = str(error)
+    # A graphics card that is not there, and one that stops giving pictures: the CPU draws, at the largest it can, and the game goes on to its last frame.
+    for name, card in (('no card', {}), ('card that stops', {'RR_CARD': 'stops'})):
+        folder = out / f'run-{name.replace(" ", "-")}'
+        shutil.rmtree(folder, ignore_errors=True)
+        folder.mkdir()
+        done, said = psxr_conversion.hidden_game(out / 'build' / 'whole.exe', folder, '--report', 'report.json', 90, 120, RR_PSXR_GFX='renderer=0,resolution=3', **files, **card)
+        answer[name] = {'exit': done.returncode, **{key: value for key, value in json.loads(said).items() if key in ('renderer', 'card_refused', 'scale', 'drawn', 'frames')}}
     return {**answer, 'log': next((out / 'run-whole').rglob('controls.txt')).read_text(encoding='utf-8')}
 
 
@@ -91,7 +100,8 @@ def main() -> int:
         return 0
     answer = check(out)
     print('\n'.join(f'{name}: {said}' for name, said in answer.items()))
-    return 0 if isinstance(answer['whole'], dict) and isinstance(answer['russian'], dict) and 'Cross' in answer['broken'] else 1
+    cpu = {'exit': 0, 'renderer': 'cpu', 'card_refused': True, 'scale': 4, 'drawn': 4, 'frames': 90}
+    return 0 if answer['no card'] == answer['card that stops'] == cpu and isinstance(answer['whole'], dict) and isinstance(answer['russian'], dict) and 'Cross' in answer['broken'] else 1
 
 
 if __name__ == '__main__':

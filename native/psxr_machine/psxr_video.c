@@ -1,0 +1,225 @@
+/* The picture of a game on PSXRecomp and the rows of its graphics page (F2, Options), with the words and the starting values of the other core
+ * (hostkit/adapters/rrhk_psx.c), over the engine's own renderers. Original RetroRecomp code: MIT; the engine keeps its own terms
+ * (licenses/psxrecomp.md).
+ *
+ * The console is the same in every way of drawing. The engine's CPU renderer always draws its video memory, at 1x and without any
+ * enhancement: that is what the game reads back, what a quick state keeps, and the reference of the conversion's checks. The rows add a
+ * second picture, which is only shown: on the CPU the engine's larger copy (2x, 4x), on the graphics card its OpenGL surface. The engine has
+ * both halves for its own network play (gl_renderer_set_cpu_auth_dual, sw_set_faithful_authority). So a row changes between two frames
+ * without a restart, and a quick state goes from one way of drawing to another.
+ *
+ * The card draws in a window of its own that never shows, and its picture is read back for the kit, which shows it as any other. Without a
+ * card, without OpenGL 3.3, or when it stops answering, the CPU draws and the game says so: it goes on.
+ *
+ * Not here: supersampling (later), the engine's FXAA, its widescreen, its textures in high definition. */
+#include <SDL.h>
+#include <stdlib.h>
+#include <string.h>
+#include "psxr_video.h"
+#include "runtime_i18n.h"
+#include "cpu_state.h"
+#include "gpu.h"
+#include "gpu_gl_renderer.h"
+#include "gpu_render.h"
+#include "gpu_sw_renderer.h"
+
+static const char *const renderers[] = {"Graphics card (OpenGL)", "CPU"};
+static const char *const resolutions[] = {"1x (native)", "2x", "4x", "8x (graphics card)"};
+static const char *const texture_filters[] = {"Off", "Bilinear"};
+static const char *const switches[] = {"Off", "On"};
+static const char *const dithering[] = {"Native", "At the internal resolution", "Off"};
+enum { RENDERER, RESOLUTION, TEXTURE_FILTER, PGXP, PGXP_TEXTURE, DITHERING, ROWS };
+const RrhkGfxOption video_options[ROWS] = {
+    {"Renderer", L"renderer", renderers, 2, 0},
+    {"Internal resolution", L"resolution", resolutions, 4, 0},
+    {"Texture filtering (GPU)", L"texture_filter", texture_filters, 2, 0},
+    {"Geometry precision (PGXP)", L"pgxp", switches, 2, 1},
+    {"Perspective-correct textures", L"pgxp_texture", switches, 2, 1},
+    {"Dithering", L"dithering", dithering, 3, 0}};
+const int video_option_count = ROWS;
+static int chosen[ROWS];        /* the rows' values */
+static bool changed;            /* a row did since video_settle */
+static bool settled;            /* the rows were read once: a change is now the player's, and is answered */
+
+/* ---- the card ---- */
+static SDL_Window *hidden;
+static SDL_GLContext context;           /* not NULL: the card draws */
+static bool refused;                    /* it could not, or stopped: the CPU until the player asks for the card again */
+static int card_scale, scale = 1;       /* what the context was opened for; what is drawn */
+static int unread;                      /* pictures in a row the card did not give */
+
+/* SDL sends the end of a program when its last window closes, and the card's is one more. */
+static int SDLCALL closing(void *unused, SDL_Event *event) {
+    (void)unused;
+    if (event->type == SDL_WINDOWEVENT && event->window.event == SDL_WINDOWEVENT_CLOSE && hidden && rrhk_window() &&
+        event->window.windowID == SDL_GetWindowID(rrhk_window())) {
+        SDL_Event quit = {.type = SDL_QUIT};
+        SDL_PushEvent(&quit);
+    }
+    return 1;
+}
+
+static void card_close(void) {
+    if (context) {
+        SDL_GL_MakeCurrent(hidden, context);
+        gl_renderer_shutdown();         /* the context with it: the engine draws on the CPU alone again */
+    }
+    context = NULL;
+    SDL_DelEventWatch(closing, NULL);
+    if (hidden) SDL_DestroyWindow(hidden);
+    hidden = NULL;
+}
+
+static bool card_open(int wanted) {
+    card_close();
+    SDL_GL_ResetAttributes();
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
+    hidden = SDL_CreateWindow("", 0, 0, 64, 64, SDL_WINDOW_HIDDEN | SDL_WINDOW_OPENGL);
+    if (hidden) {
+        SDL_AddEventWatch(closing, NULL);
+        gl_renderer_set_swap_interval(0);
+        gl_renderer_set_cpu_auth_dual(1);
+        gr_set_scale(wanted);
+        if (gl_renderer_init_context(hidden)) context = SDL_GL_GetCurrentContext();
+    }
+    if (!context) fprintf(stderr, "[host] graphics card not used: %s\n", *SDL_GetError() ? SDL_GetError() : "its OpenGL is too old");
+    SDL_GL_ResetAttributes();           /* the kit's renderer may be OpenGL too (Linux) */
+    if (!context) card_close();
+    card_scale = wanted;
+    unread = 0;
+    return context != NULL;
+}
+
+/* ---- the rows ---- */
+void video_start(void) {
+    /* The engine's OpenGL table with no context yet is its CPU renderer, and learns every setting of the console meanwhile. */
+    gr_set_backend(GR_BACKEND_OPENGL);
+    gr_init((uint16_t *)gpu_get_vram());
+    gr_set_scale(1);
+    sw_set_faithful_authority(1);
+}
+
+void video_checks(const RrhkMachine *machine) {
+    static const char *const values[] = {"renderer=1", "pgxp=0", "pgxp_texture=0"};
+    for (size_t i = 0; i < sizeof values / sizeof *values; ++i) rrhk_gfx_override(machine, values[i]);
+    const char *asked = getenv("RR_PSXR_GFX");          /* « renderer=0,resolution=2 »: one run drawn in another way */
+    char one[64];
+    for (size_t n; asked && *asked; asked += n + (asked[n] == ',')) {
+        n = strcspn(asked, ",");
+        snprintf(one, sizeof one, "%.*s", (int)n, asked);
+        if (!rrhk_gfx_override(machine, one)) fprintf(stderr, "[host] no such graphics option: %s\n", one);
+    }
+}
+
+/* What a row cannot do is said at once; what it does waits for the end of the frame (the menu is inside one). */
+void video_apply(int option, int value) {
+    if (option < 0 || option >= ROWS || value < 0 || value >= video_options[option].count) return;
+    chosen[option] = value;
+    changed = true;
+    if (option == RENDERER) refused = false;
+    if (!settled) return;
+    const bool cpu = chosen[RENDERER] == 1 || refused;
+    if (cpu && option <= RESOLUTION && chosen[RESOLUTION] == 3)
+        rrhk_notice(rrhk_tr("8x needs the graphics card: 4x on the CPU", "8x demande la carte graphique : 4x sur le CPU"), 4000);
+    else if (option == PGXP_TEXTURE && value && !chosen[PGXP])
+        rrhk_notice(rrhk_tr("Needs geometry precision (PGXP) On", "Demande la precision geometrique (PGXP) activee"), 4000);
+    else if (cpu && (option == DITHERING || (option > RESOLUTION && value)))
+        rrhk_notice(rrhk_tr("Graphics card only: no effect while the CPU draws", "Carte graphique seulement : sans effet quand le CPU dessine"), 4000);
+}
+
+static void draw_as_asked(void) {
+    int wanted = 1 << chosen[RESOLUTION], widest = 0, highest = 0;
+    if (rrhk_picture_limit(&widest, &highest))
+        while (wanted > 1 && ((widest && VIDEO_WIDTH * wanted > widest) || (highest && VIDEO_HEIGHT * wanted > highest))) wanted /= 2;
+    if (chosen[RENDERER] == 0 && !refused) {
+        if ((!context || card_scale != wanted) && !card_open(wanted)) refused = true;
+        if (refused) rrhk_notice(rrhk_tr("No usable graphics card: the CPU draws the picture", "Pas de carte graphique utilisable : le CPU dessine l'image"), 6000);
+    } else if (context) card_close();
+    if (!context && wanted > SW_MAX_INTERNAL_SCALE) wanted = SW_MAX_INTERNAL_SCALE;
+    scale = context ? gr_scale() : wanted;
+    const int larger = context ? 1 : wanted;
+    if (sw_renderer_scale() != larger) {        /* the CPU's larger copy starts from what the console holds */
+        sw_renderer_set_scale(larger);
+        sw_vram_transfer_in(0, 0, 1024, 512, gpu_get_vram());
+    }
+    if (!context && sw_renderer_scale() != wanted) scale = sw_renderer_scale();         /* no memory for it */
+    gr_set_texture_filter(context ? chosen[TEXTURE_FILTER] : 0);
+    gl_renderer_set_dithering(chosen[DITHERING] == 2 ? 0 : 1 + chosen[DITHERING]);
+    static int precise = -1, textures = -1;
+    const int geometry = context && chosen[PGXP], perspective = geometry && chosen[PGXP_TEXTURE];
+    if (geometry != precise) gte_geometry_correction_set(precise = geometry);
+    if (perspective != textures) gpu_texture_correction_set(textures = perspective);
+}
+
+void video_settle(void) {
+    if (context && (SDL_GL_MakeCurrent(hidden, context) || unread > 2)) {
+        fprintf(stderr, "[host] the graphics card stopped answering: %s\n", SDL_GetError());
+        card_close();
+        refused = changed = true;
+        rrhk_notice(rrhk_tr("No usable graphics card: the CPU draws the picture", "Pas de carte graphique utilisable : le CPU dessine l'image"), 6000);
+    }
+    if (changed) draw_as_asked();
+    changed = false;
+    settled = true;
+}
+
+/* ---- the picture ---- */
+static uint32_t first_canvas[VIDEO_WIDTH * VIDEO_HEIGHT], *canvas = first_canvas;
+static size_t room = VIDEO_WIDTH * VIDEO_HEIGHT;
+static int width = 320, height = 240, drawn = 1;        /* the console's own picture, and how much larger `canvas` holds it */
+bool video_dark;
+const uint32_t *video_pixels(void) { return canvas; }
+int video_pitch(void) { return width * drawn; }
+int video_width(void) { return width * drawn; }
+int video_height(void) { return height * drawn; }
+int video_raster_height(void) { return height; }
+/* 4:3 for the rows shown, whatever their number and the dot clock, as the other core (hostkit/adapters/rrhk_psx.c); a picture of more than
+ * 288 rows is two fields of the same screen. */
+int video_display_width(void) { return (int)(4.0 / 3.0 * (height > 288 ? height / 2 : height) + 0.5) * (height > 288 ? 2 : 1); }
+
+static bool larger_picture(const GpuDisplayInfo *d) {
+    const size_t w = d->width * (size_t)scale, h = d->height * (size_t)scale, size = w * h;
+    if (size > room) {
+        uint32_t *more = malloc(size * sizeof *more);
+        if (!more) return false;
+        if (canvas != first_canvas) free(canvas);
+        canvas = more;
+        room = size;
+    }
+    if (!context) return sw_render_display_hires(canvas, (int)w * 4, (int)d->display_x, (int)d->display_y, (int)d->width, (int)d->height) == (int)size;
+    const bool inside = d->display_x + d->width <= 1024 && d->display_y + d->height <= 512;     /* the card's surface does not go round */
+    if (gl_renderer_capture_display_hires(canvas, (int)w * 4, (int)d->display_x, (int)d->display_y, (int)d->width, (int)d->height) != (int)size) {
+        unread += inside;
+        return false;
+    }
+    unread = 0;
+    /* The card holds a colour of 5 bits as 8 with three empty ones, 248 for white: filled as the CPU's picture fills them. */
+    for (size_t i = 0; i < size; ++i) canvas[i] |= canvas[i] >> 5 & 0x070707u;
+    return true;
+}
+
+void video_frame(void) {
+    GpuDisplayInfo d;
+    gpu_get_display_info(&d);
+    if ((video_dark = d.disabled || !d.width || !d.height)) {
+        for (size_t i = 0; i < (size_t)width * drawn * height * drawn; ++i) canvas[i] = 0xFF000000u;
+        return;
+    }
+    const uint32_t rows = d.depth24 && d.screen_height ? d.screen_height : d.height;
+    if (d.width > VIDEO_WIDTH || rows > VIDEO_HEIGHT) return;
+    width = (int)d.width;
+    height = (int)rows;
+    drawn = 1;
+    if (d.depth24) { gpu_depth24_stage_scanout(&d, canvas, d.width, 0); return; }       /* a film: the console's own points, whatever the row */
+    if ((context || scale > 1) && larger_picture(&d)) { drawn = scale; return; }
+    for (uint32_t y = 0; y < rows; ++y)
+        for (uint32_t x = 0; x < d.width; ++x) canvas[y * d.width + x] = gpu_display_pixel_argb(&d, x, y) | 0xFF000000u;
+}
+
+void video_close(void) { card_close(); }
+
+void video_report(FILE *f) {
+    fprintf(f, "\"renderer\":\"%s\",\"card_refused\":%s,\"scale\":%d,\"drawn\":%d,", context ? "card" : "cpu", refused ? "true" : "false", scale, drawn);
+}

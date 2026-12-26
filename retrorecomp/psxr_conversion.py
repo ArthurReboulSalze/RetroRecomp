@@ -250,7 +250,7 @@ def project_cmake(engine: Path, project: Path, boot: str, sdl: Path, bios: Path,
         f'    GAME_GENERATED_DISPATCH_C "{(project / "generated").as_posix()}/{boot}_dispatch.c"', '    DEBUG_PORT 4601',
         f'    WINDOW_TITLE "{EXE}"', f'    DEFAULT_GAME_CONFIG_PATH "{(project / "game.toml").as_posix()}"', f'    EXE_NAME "{EXE}"',
         *([f'    GAME_OVERLAY_STATIC_C "{overlays.as_posix()}"'] if overlays else []),
-        '    PRELOADED_MODS_DIR NONE' + ('\n    TCP_DEBUG_RELEASE DIAG_RINGS_RELEASE' if checked else '') + ')',
+        '    PRELOADED_MODS_DIR NONE\n    PGXP' + ('\n    TCP_DEBUG_RELEASE DIAG_RINGS_RELEASE' if checked else '') + ')',
         f'set_property(SOURCE "${{PSXRECOMP_ROOT}}/runtime/src/gpu_gl_renderer.c" APPEND PROPERTY COMPILE_DEFINITIONS {names})',
         # The notices travel in the executable, where every machine's game keeps them.
         'if(WIN32)', '    enable_language(RC)', f'    target_sources({TARGET} PRIVATE "{(project / NOTICES_RC).as_posix()}")',
@@ -870,7 +870,9 @@ HARDWARE_DIFFERENCES = (
     'A PAL frame gives 49.75 frames a second whatever the picture, where a console gives 50.00 when it is interlaced: what such a game counts in '
     'frames goes 0.5 % slow; the CPU and the pitch of the sound do not.',
     'Loads from the disc end sooner than in Beetle PSX (the title of WipEout 2097 after its film: 5 seconds here, 8 there); how long a console takes was not measured.',
-    'The sound is louder than in Beetle PSX, which plays everything at three quarters (measured on the CD music of Tomb Raider II: 1.33 times); by scene, 1.2 to 1.5 times.')
+    'The sound is louder than in Beetle PSX, which plays everything at three quarters (measured on the CD music of Tomb Raider II: 1.33 times); by scene, 1.2 to 1.5 times.',
+    'The console mixes neighbouring points where it shades (dithering); the CPU renderer of the engine, which draws the console\'s own video memory, never does. '
+    'The picture of the graphics card has it, but the game does not read that one back.')
 
 
 def bars() -> list[str]:

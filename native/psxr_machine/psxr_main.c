@@ -25,7 +25,7 @@
  * The disc's images and the BIOS are in the program itself (psxr_pack.hpp, write_bios), or, for the checks, in the folder RR_PSXR_FILES
  * names (files_folder): the program holds no path of the PC that made it.
  *
- * What it does not do yet, and does not show: multiplayer, light guns, graphics options. Port 2 has no card, as on the other core. */
+ * What it does not do yet, and does not show: multiplayer, light guns. Port 2 has no card, as on the other core. */
 #include <SDL.h>
 #include <SDL_syswm.h>
 #include <direct.h>
@@ -41,6 +41,7 @@
 #include "save_read.h"
 #include "runtime_i18n.h"
 #include "hostkit/hostkit.h"
+#include "psxr_video.h"         /* the picture and the graphics page */
 #include "retro_keyboard.h"
 #include "psxr_game.h"          /* RR_PSXR_TITLE, _STATE_NAME, _DISC_SHA, _SHEETS, _DESCRIPTION: written by the conversion */
 /* The engine's own headers, never a copy of what they declare. */
@@ -74,7 +75,7 @@ char *rr_psxr_setting(const char *name);
 uint8_t *memory_get_ram_ptr(void);                  /* its C files declare these two themselves: 2 MB */
 extern CPUState *debug_cpu_ptr;
 
-enum { MAX_WIDTH = 640, MAX_HEIGHT = 576, CLOCK = 33868800, RATE = 44100, SOUND = 16384, CARD_FRAMES = 300,
+enum { CLOCK = 33868800, RATE = 44100, SOUND = 16384, CARD_FRAMES = 300,
        RAM = 1 << 21, TRACE_FRAMES = 60, CARD_PATH = 512 };        /* CARD_PATH: the engine cuts a longer one (memcard.c, MemCard.filepath) */
 
 static bool windowed, opened, restarting, ended;
@@ -89,34 +90,8 @@ static char report_path[4096];
 /* Our own words, in the game's five languages (rr_words_add), sorted by the English one. */
 static const char *const words[][RR_LANGUAGE_COUNT] = {
     {"Change disc: once the game has started", "Changer de disque : une fois le jeu lance", "Cambia disco: a gioco avviato", "Cambiar disco: con el juego iniciado", "Disc wechseln: erst nach dem Spielstart"},
-    {"Disc %d/%d cannot be read", "Disque %d/%d illisible", "Disco %d/%d illeggibile", "Disco %d/%d ilegible", "Disc %d/%d nicht lesbar"}};
-
-/* ---- the picture: the console's own rows, 1x ---- */
-static uint32_t canvas[MAX_WIDTH * MAX_HEIGHT];
-static int width = 320, height = 240;
-static bool dark;                       /* the display is off: `canvas` is black in the last picture's shape, which is no state of the console */
-static void picture(void) {
-    GpuDisplayInfo d;
-    gpu_get_display_info(&d);
-    if ((dark = d.disabled || !d.width || !d.height)) {
-        for (int i = 0; i < width * height; ++i) canvas[i] = 0xFF000000u;
-        return;
-    }
-    const uint32_t rows = d.depth24 && d.screen_height ? d.screen_height : d.height;
-    if (d.width > MAX_WIDTH || rows > MAX_HEIGHT) return;
-    width = (int)d.width;
-    height = (int)rows;
-    if (d.depth24) { gpu_depth24_stage_scanout(&d, canvas, d.width, 0); return; }
-    for (uint32_t y = 0; y < rows; ++y)
-        for (uint32_t x = 0; x < d.width; ++x) canvas[y * d.width + x] = gpu_display_pixel_argb(&d, x, y) | 0xFF000000u;
-}
-static const uint32_t *pixels(void) { return canvas; }
-static int pixel_pitch(void) { return width; }
-static int visible_width(void) { return width; }
-static int visible_height(void) { return height; }
-/* 4:3 for the rows shown, whatever their number and the dot clock, as the other core (hostkit/adapters/rrhk_psx.c); a picture of more than
- * 288 rows is two fields of the same screen. */
-static int display_width(void) { return (int)(4.0 / 3.0 * (height > 288 ? height / 2 : height) + 0.5) * (height > 288 ? 2 : 1); }
+    {"Disc %d/%d cannot be read", "Disque %d/%d illisible", "Disco %d/%d illeggibile", "Disco %d/%d ilegible", "Disc %d/%d nicht lesbar"},
+    VIDEO_WORDS};
 
 /* ---- what the console did, for the checks: every TRACE_FRAMES blanks a line of the instructions run so far (translated, interpreted) and of
  * three running digests, of the RAM at every blank, of every sample of the sound and of every picture. The same input on the same console
@@ -132,7 +107,7 @@ static uint64_t digest(uint64_t sum, const void *data, size_t words) {
 static void trace_frame(void) {
     if (!trace) return;
     seen[0] = digest(seen[0], memory_get_ram_ptr(), RAM / 4);
-    seen[2] = digest(seen[2], canvas, (size_t)width * (size_t)height);
+    seen[2] = digest(seen[2], video_pixels(), (size_t)video_width() * (size_t)video_height());
     if (frame % TRACE_FRAMES) return;
     uint64_t native = 0, fallback = 0;
     psx_execution_counts(&native, &fallback, NULL);
@@ -440,7 +415,7 @@ static void state_check(void) {
     }
     if (step == 2) {
         fprintf(states_log, "%d %llu %016llx %016llx\n", run, (unsigned long long)(frame - since_frame), (unsigned long long)digest(DIGEST, memory_get_ram_ptr(), RAM / 4),
-                dark ? 0 : (unsigned long long)digest(DIGEST, canvas, (size_t)width * (size_t)height));
+                video_dark ? 0 : (unsigned long long)digest(DIGEST, video_pixels(), (size_t)video_width() * (size_t)video_height()));
         if (frame - since_frame == STATE_FRAMES) { ++run; step = 0; }
     }
 }
@@ -615,11 +590,12 @@ const RrhkMachine *rrhk_adapter(void) {
             .ini_section = L"PlayStation", .console_name = "PlayStation",
             .table_players = 2, .players = players, .actions = actions, .action_count = several_discs() ? ACTIONS : CONTROLS,
             .up = UP, .down = DOWN, .left = LEFT, .right = RIGHT, .start = START,
-            .max_width = MAX_WIDTH, .max_height = MAX_HEIGHT, .driven = true,
+            .max_width = VIDEO_WIDTH, .max_height = VIDEO_HEIGHT, .driven = true,
             .audio_model = RRHK_AUDIO_RING, .audio_rate = RATE, .audio_enable = audio_enable, .audio_channels = 2,
             .reset = reset, .run_frame = run_frame, .pause = pause_machine,
-            .pixels = pixels, .pixel_pitch = pixel_pitch, .visible_width = visible_width, .visible_height = visible_height,
-            .raster_height = visible_height, .display_width = display_width,
+            .pixels = video_pixels, .pixel_pitch = video_pitch, .visible_width = video_width, .visible_height = video_height,
+            .raster_height = video_raster_height, .display_width = video_display_width,
+            .gfx_options = video_options, .gfx_option_count = video_option_count, .gfx_apply = video_apply,
             .audio = audio, .interpreted = interpreted, .audio_interpreted = no_sound_cpu,
             .input_frame = input_frame, .event = event, .state_path = state_path, .state_ready = state_ready, .state_file = state_file,
             .analog_sticks = 2, .digital_pad = digital_pad, .rumble = true, .combo_actions = 1u << ANALOG,
@@ -652,8 +628,10 @@ static void report(void) {
     psx_execution_counts(&native, &fallback, &missed);
     FILE *f = report_path[0] ? fopen(report_path, "wb") : NULL;
     if (!f) return;
-    fprintf(f, "{\"stage\":\"psxr\",\"states_loaded\":%u,\"states_refused\":%u,\"disc\":%d,\"discs\":%d,\"frames\":%llu,\"native_entries\":%llu,\"interpreted_opcodes\":%llu,\"width\":%d,\"height\":%d,\"shown_width\":%d,\"card_notice\":%u}\n",
-            states_loaded, states_refused, cdrom_disc_selected(), cdrom_disc_roster_count(), (unsigned long long)frame, (unsigned long long)native, (unsigned long long)fallback, width, height, display_width(), card_notice);
+    fprintf(f, "{\"stage\":\"psxr\",");
+    video_report(f);
+    fprintf(f, "\"states_loaded\":%u,\"states_refused\":%u,\"disc\":%d,\"discs\":%d,\"frames\":%llu,\"native_entries\":%llu,\"interpreted_opcodes\":%llu,\"width\":%d,\"height\":%d,\"shown_width\":%d,\"card_notice\":%u}\n",
+            states_loaded, states_refused, cdrom_disc_selected(), cdrom_disc_roster_count(), (unsigned long long)frame, (unsigned long long)native, (unsigned long long)fallback, video_width(), video_height(), video_display_width(), card_notice);
     fclose(f);
 }
 
@@ -661,6 +639,7 @@ static void finish(int status) {
     ended = true;
     if (engine_stop) engine_stop();     /* the card to its file, the engine's threads joined */
     report();
+    video_close();
     controls_log(true);
     if (check) fclose(check);
     if (states_log) fclose(states_log);
@@ -682,11 +661,12 @@ static void end_frame(void) {
     if (!windowed) {
         ++frame;                            /* before the engine's work: a run with an end ends inside it */
         engine_frame();
-        if (trace) picture();
+        if (trace) video_frame();
         trace_frame();
         return;
     }
     if (!opened) {
+        if (getenv("RETRORECOMP_HOST_TEST_FRAMES")) video_checks(rrhk_adapter());
         if (!rrhk_open(rrhk_adapter(), RR_PSXR_TITLE, 3)) { fprintf(stderr, "The window could not be opened.\n"); finish(3); }
         opened = true;
         opened_at = GetTickCount64();
@@ -695,7 +675,7 @@ static void end_frame(void) {
     }
     ++frame;                    /* the kit asks for the pads of this blank, as the engine's own input of a check is given at this blank */
     engine_frame();
-    picture();
+    video_frame();
     trace_frame();
     follow_frame_rate();
     follow_state();
@@ -703,6 +683,7 @@ static void end_frame(void) {
     disc_check();
     input_check(false);
     if (!rrhk_frame_done()) finish(check && (check_bad || check_at < 2 * CONTROLS) ? 5 : 0);
+    video_settle();
     feed_pads();
     follow_controls();
     input_check(true);
@@ -715,6 +696,7 @@ void rr_psxr_vblank(gpu_vblank_cb callback) {
     const wchar_t *file = _wgetenv(L"RR_PSXR_TRACE");
     if (!trace && file && *file) trace = _wfopen(file, L"wb");
     engine_frame = callback;
+    if (windowed) video_start();
     gpu_set_vblank_callback(end_frame);
 }
 void rr_psxr_stop(Stop callback) {
@@ -867,7 +849,7 @@ int main(int argc, char *argv[]) {
     rr_words_add(&words[0][0], sizeof words / sizeof *words);
     controls_log(false);
     atexit(stopped);
-    _putenv("PSX_INTERNAL_RESOLUTION=1x");
+    _putenv("PSX_INTERNAL_RESOLUTION=1x");      /* the console's; the player's is the graphics page's (psxr_video.c) */
     char *arguments[] = {argv[0], "--no-launcher", "--headless", "--game", description, "--bios", bios_file, "--renderer", "software", first_disc[0] ? "--disc" : NULL, first_disc, NULL};
     const int status = SDL_main((int)(sizeof arguments / sizeof *arguments) - (first_disc[0] ? 1 : 3), arguments);
     ended = true;

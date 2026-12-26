@@ -1,10 +1,10 @@
-/* What native/psxr_machine/psxr_main.c calls of its engine, for a build without it (tools/psxr_controls_selftest.py): our own
+/* What native/psxr_machine/psxr_main.c and psxr_video.c call of their engine, for a build without it (tools/psxr_controls_selftest.py): our own
  * declarations, of these calls only. The headers of the engine's names include this one. Original Retro-Recomp code: MIT. */
 #pragma once
 #include <stddef.h>
 #include <stdint.h>
 typedef void (*gpu_vblank_cb)(void);
-typedef struct { uint32_t width, height, screen_height; int disabled, depth24; } GpuDisplayInfo;
+typedef struct { uint32_t display_x, display_y, width, height, screen_height; int disabled, depth24; } GpuDisplayInfo;
 typedef struct { const char *path; int enabled; } MemcardSlotConfig;
 enum { MEMCARD_SIZE = 131072 };
 extern uint32_t g_psx_vblank_cycles;
@@ -48,3 +48,24 @@ int savestate_pending(void);
 int savestate_take_load_completed(void);
 void psx_frontend_on_savestate_loaded(void);
 void cdrom_accelerate_after_savestate(void);
+/* Its renderers: a CPU that draws nothing, and a graphics card as RR_CARD says (engine.c). */
+struct SDL_Window;
+enum { GR_BACKEND_OPENGL = 1, SW_MAX_INTERNAL_SCALE = 4 };
+void gr_set_backend(int backend);
+void gr_init(uint16_t *vram);
+void gr_set_scale(int scale);
+int gr_scale(void);
+void gr_set_texture_filter(int filter);
+int gl_renderer_init_context(struct SDL_Window *window);
+void gl_renderer_shutdown(void);
+void gl_renderer_set_swap_interval(int interval);
+void gl_renderer_set_cpu_auth_dual(int on);
+void gl_renderer_set_dithering(int mode);
+int gl_renderer_capture_display_hires(uint32_t *out, int pitch, int x, int y, int w, int h);
+void sw_set_faithful_authority(int on);
+void sw_renderer_set_scale(int scale);
+int sw_renderer_scale(void);
+void sw_vram_transfer_in(int x, int y, int w, int h, const uint16_t *data);
+int sw_render_display_hires(uint32_t *out, int pitch, int x, int y, int w, int h);
+void gte_geometry_correction_set(int on);
+void gpu_texture_correction_set(int on);

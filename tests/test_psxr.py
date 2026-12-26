@@ -62,7 +62,7 @@ class CoreDeclaration(unittest.TestCase):
     def test_its_files_are_in_its_own_stamps_only(self):
         owner = stamp_inputs.unit_owner('psx', 'psxrecomp')
         self.assertEqual(set(stamp_inputs.INPUTS[(owner,)]), {'retrorecomp.psxr_engine', 'retrorecomp.psxr_conversion', 'retrorecomp.psxr_window',
-                                                              *('native/' + name for name in psxr_window.PACK),
+                                                              *('native/' + name for name in (*psxr_window.VIDEO, *psxr_window.PACK)),
                                                                   'native/' + psxr_window.MAIN, psxr_engine.GAME_PAGE})
         self.assertFalse(any('psxr' in name for name in stamp_inputs.INPUTS[('psx',)]))
 
@@ -456,8 +456,8 @@ class OurWindow(unittest.TestCase):
         page = (psxr_window.ASSETS / 'docs/PLAYSTATION.md').read_text(encoding='utf-8').split('Known differences of its console')[1].split('\n## ')[0]
         self.assertIn("'known_hardware_differences': list(HARDWARE_DIFFERENCES)", Path(psxr_conversion.__file__).read_text(encoding='utf-8'))
         self.assertEqual(page.count('\n- **'), len(psxr_conversion.HARDWARE_DIFFERENCES))
-        for figure in ('49.75', '0.5 %', '1.33 times', 'three quarters'):
-            self.assertIn(figure, page)
+        for figure in ('49.75', '0.5 %', '1.33 times', 'three quarters', 'dithering'):
+            self.assertIn(figure, page.lower() if figure == 'dithering' else page)
             self.assertIn(figure, ' '.join(psxr_conversion.HARDWARE_DIFFERENCES))
         self.assertIn('machine.frame_seconds = (double)g_psx_vblank_cycles / CLOCK', self.MAIN)        # the kit's clock follows the engine's frame
 
@@ -496,12 +496,44 @@ class OurWindow(unittest.TestCase):
         for name in ('whole', 'russian'):           # a keyboard with no Latin letter stops nothing
             self.assertIsInstance(answer[name], dict, answer[name])
             self.assertEqual([answer[name][part] for part in ('checked', 'with_a_key', 'skipped', 'focus_checked')], [34, 31, 0, False])
+        # no graphics card, or one that stops giving pictures: the CPU draws and the game goes on to its last frame
+        for name in ('no card', 'card that stops'):
+            self.assertEqual(answer[name], {'exit': 0, 'renderer': 'cpu', 'card_refused': True, 'scale': 4, 'drawn': 4, 'frames': 90}, name)
         # a pad that loses a button, and a pad whose mode never changes, are seen
         self.assertIn('player 1 Cross, player 1 Analog, player 2 Cross,', answer['broken'])
         # what a player's own run says of itself; a hidden window is never in front
         for line in ('ended by itself or by the player after', 'NEVER in front', 'F1 to F12 included: 31', 'taken by the engine 1, its mode changed 1 times, analog now',
                      '  Right: frames held by the keyboard 1, by the gamepad\'s button 0, by its stick 0; in the engine\'s pad 1'):
             self.assertIn(line, answer['log'])
+
+    def test_its_graphics_rows_are_the_other_core_s(self):
+        """The same names, keys, values and starting values, but the word in brackets: this card draws with OpenGL. Values it lacks are the last of a row."""
+        def rows(text):
+            values = {name: re.findall(r'"([^"]*)"', said) for name, said in re.findall(r'(?m)^static const char \*const (\w+)\[\] = \{(.*)\};', text)}
+            return {key: (name, values[given][:int(count)], int(start)) for name, key, given, count, start in
+                    re.findall(r'\{"([^"]+)", L"(\w+)", (\w+), (\d), (\d)\}', text)}
+        native = psxr_window.ASSETS / 'native'
+        ours = rows((native / psxr_window.VIDEO[1]).read_text(encoding='utf-8'))
+        theirs = rows((native / 'hostkit/adapters/rrhk_psx.c').read_text(encoding='utf-8'))
+        self.assertEqual([*ours], ['renderer', 'resolution', 'texture_filter', 'pgxp', 'pgxp_texture', 'dithering'])
+        self.assertEqual([*ours], [key for key in theirs if key in ours])                   # and in the same order
+        for key, (name, values, start) in ours.items():
+            self.assertEqual((name, start), (theirs[key][0], theirs[key][2]))
+            self.assertEqual([value.replace('OpenGL', 'Vulkan') for value in values], theirs[key][1][:len(values)])
+
+    def test_the_checks_draw_with_the_cpu_and_nothing_else(self):
+        """What a conversion compares is the reference: its CPU at 1x (each row's own start), without the card or PGXP; a player's game starts with both."""
+        text = (psxr_window.ASSETS / 'native' / psxr_window.VIDEO[1]).read_text(encoding='utf-8')
+        self.assertIn('values[] = {"renderer=1", "pgxp=0", "pgxp_texture=0"};', text)
+        self.assertIn('if (getenv("RETRORECOMP_HOST_TEST_FRAMES")) video_checks(rrhk_adapter());', self.MAIN)
+        self.assertLess(self.MAIN.index('video_checks(rrhk_adapter())'), self.MAIN.index('rrhk_open(rrhk_adapter()'))
+        # the console's own memory is drawn by the CPU, without an enhancement, whatever the rows ask
+        self.assertIn('    sw_set_faithful_authority(1);', text)
+        self.assertNotIn('gl_renderer_set_cpu_auth_dual(0)', text)
+        self.assertNotIn('sw_set_faithful_authority(0)', text)
+        for checked in (True, False):           # both builds have the hooks: they are compared
+            made = psxr_conversion.project_cmake(Path('e'), Path('p'), 'BOOT', Path('sdl'), Path('b'), {}, checked=checked)
+            self.assertIn('    PRELOADED_MODS_DIR NONE\n    PGXP', made)
 
     def test_its_window_starts_as_the_other_core_s(self):
         """Restart is a new program here, and Windows gives the front only to one the front program made: it is made before our window closes."""
