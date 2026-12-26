@@ -55,7 +55,7 @@ def build(out: Path) -> dict[str, Path]:
         lines += [f'add_executable({target} "{(fake / "engine.c").as_posix()}")',
                   f'target_include_directories({target} PRIVATE "${{PSXRECOMP_ROOT}}/runtime/include")',
                   f'target_link_libraries({target} PRIVATE SDL2::SDL2-static)']
-    objects = [line for line in psxr_window.cmake(window, sdl, 'whole', checked=False) if not line.startswith('set_property(')]     # the engine's main.cpp is not here
+    objects = [line for line in psxr_window.cmake(window, sdl, 'whole', checked=False, alone=True) if not line.startswith('set_property(')]     # the engine's main.cpp is not here
     lines += objects
     for target, define in list(BUILDS.items())[1:]:
         lines += [*(line.replace('(whole ', f'({target} ') for line in objects if '(whole ' in line), f'target_compile_definitions({target} PRIVATE {define})']

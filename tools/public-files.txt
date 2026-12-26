@@ -1101,6 +1101,8 @@ native/psx_machine/psx_spirv_reflect.c
 native/psx_vector_checks/psx_hardware.c
 native/psx_vector_checks/psx_vectors.c
 native/psxr_machine/psxr_main.c
+native/psxr_machine/psxr_pack.cpp
+native/psxr_machine/psxr_pack.hpp
 native/retro_console16.h
 native/retro_keyboard.h
 native/retro_menu.c
@@ -3135,6 +3137,8 @@ tools/psx_vector_selftest.py
 tools/psxr_controls/engine.c
 tools/psxr_controls/engine.h
 tools/psxr_controls_selftest.py
+tools/psxr_pack/check.cpp
+tools/psxr_pack_selftest.py
 tools/public-files.txt
 tools/publishing_selftest.py
 tools/qualification_gauges.py
