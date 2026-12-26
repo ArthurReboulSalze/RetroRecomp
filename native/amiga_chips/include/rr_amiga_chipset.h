@@ -46,7 +46,7 @@ void rr_denise_init(RrDenise *at);
 void rr_denise_write(RrDenise *d, uint16_t reg, uint16_t value);        /* a CPU write */
 void rr_denise_clock(RrDenise *d, uint16_t h, uint16_t reg, uint16_t value, uint16_t out[4]);
 void rr_denise_clock_fine(RrDenise *d, uint16_t h, uint16_t reg, uint16_t value, uint16_t out[8]); /* the same clock in super high resolution pixels */
-void rr_denise_kind(RrDenise *d, uint32_t kind);                        /* bit 0: the ECS's Denise; bit 1: see capi.rs */
+void rr_denise_kind(RrDenise *d, uint32_t kind);                        /* bit 0: the ECS's Denise; bit 1: for comparisons with vAmiga only, sprites in super high resolution take colours 0 to 15 */
 uint16_t rr_denise_collisions(RrDenise *d);                             /* CLXDAT as a read gives it; the read clears it */
 
 /* Paula: sound, interrupts. Her clock follows Agnus's at once: rr_agnus_clock, q = rr_paula_clock(h, bus.reg, bus.data, rr_agnus_interrupts),
@@ -108,7 +108,7 @@ typedef struct RrMemory {
     uint8_t *chip, *slow, *fast;                                        /* at 0, $C00000, $200000; big-endian */
     const uint8_t *rom;                                                 /* at $F80000 to $FFFFFF, and at 0 until CIA A's port A turns that off */
     uint32_t chip_size, slow_size, fast_size, rom_size;
-    uint16_t *picture;                                                  /* rr_machine_picture_width pixels by 313 lines, as Denise gives them, or NULL */
+    uint16_t *picture;                                                  /* rr_machine_picture_width pixels by 313 lines, as Denise gives them, or NULL. A line is all there at clock $12 of the next */
     int16_t (*samples)[2];                                              /* room for sound, left and right, or NULL */
     uint32_t sample_room;
     uint32_t pictures;                                                  /* 2: `picture` has room for two, and takes the frames in turn; else one */

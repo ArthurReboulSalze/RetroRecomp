@@ -1,4 +1,4 @@
-// The Rust Agnus and Denise against vAmiga's, pixel by pixel, on random screens (MIT). vAmiga is only driven and observed.
+// Our Agnus and Denise against vAmiga's, pixel by pixel, on random screens (MIT). vAmiga is only driven and observed.
 #include "oracle.h"
 #include "rr_amiga_chipset.h"
 
@@ -170,7 +170,7 @@ int main(int argc, char **argv) {
     const int kind = argc > 1 ? atoi(argv[1]) : 0;
     const uint64_t count = argc > 2 ? strtoull(argv[2], 0, 10) : 50, first = argc > 3 ? strtoull(argv[3], 0, 10) : 0;
     clx = argc > 4 && !strcmp(argv[4], "collisions");
-    fault = argc > 4 && !strcmp(argv[4], "fault"); // the Rust side gets a wrong scroll, to see that the check notices
+    fault = argc > 4 && !strcmp(argv[4], "fault"); // our side gets a wrong scroll, to see that the check notices
     // Kinds 10 to 15: the same six on the ECS; 20 to 25: on the ECS in NTSC.
     o.ecs = ecs = kind >= 10;
     o.ntsc = kind >= 20;

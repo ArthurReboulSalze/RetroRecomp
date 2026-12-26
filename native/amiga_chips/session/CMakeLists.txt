@@ -4,12 +4,11 @@ project(RrChipsetPlayer LANGUAGES C CXX)
 # generated for the game are compiled as they are, next to session.cpp.
 #   RR_NATIVE             RR's native/ folder (required)
 #   RR_MOIRA              Moira as RR adapts it: .../vamiga/Core/Components/CPU/Moira of a conversion's build folder (required)
-#   RR_CHIPSET_LIBRARY    the Rust library of this package, built (required)
 #   RR_AMIGA_GENERATED    the generated steps of one game, or empty: everything on the interpreter
 #   RR_AMIGA_PAYLOAD_DIR  its embedded install, or empty: a development player (--install)
 #   RR_ECS                ON: an Amiga 500 Plus or 600 (ECS Denise) in place of an Amiga 500; the RR_ECS variable of the environment, 0 or 1, wins over it
 option(RR_ECS "The ECS Denise" OFF)
-foreach(RR_PATH RR_NATIVE RR_MOIRA RR_CHIPSET_LIBRARY)
+foreach(RR_PATH RR_NATIVE RR_MOIRA)
     if(NOT EXISTS "${${RR_PATH}}")
         message(FATAL_ERROR "${RR_PATH} is missing")
     endif()
@@ -23,6 +22,7 @@ endif()
 set(RR_CPU_STUBS "${CMAKE_CURRENT_SOURCE_DIR}/../check/cpu68000")
 set(RR_WHDLOAD "${RR_NATIVE}/amiga_whdload")
 
+add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/.." chips)
 add_library(session STATIC session.cpp game_cpu.cpp "${RR_WHDLOAD}/rr_resload.c" "${RR_WHDLOAD}/rr_decrunch.c" "${RR_MOIRA}/Moira.cpp" "${RR_MOIRA}/MoiraCore68000.cpp"
     "${RR_MOIRA}/MoiraCore68010.cpp" "${RR_MOIRA}/MoiraCore68020.cpp" "${RR_MOIRA}/MoiraDebugger.cpp")
 target_include_directories(session BEFORE PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}" "${RR_CPU_STUBS}" "${CMAKE_CURRENT_SOURCE_DIR}/../include" "${RR_NATIVE}/amiga_machine"
@@ -31,18 +31,14 @@ target_compile_options(session PRIVATE -O2 -w)
 if(RR_ECS)
     target_compile_definitions(session PRIVATE RR_AMIGA_ECS=1)
 endif()
-target_link_libraries(session PUBLIC "${RR_CHIPSET_LIBRARY}")
-if(WIN32)
-    # What Rust's standard library asks for.
-    target_link_libraries(session PUBLIC ws2_32 userenv ntdll dbghelp synchronization)
-endif()
+target_link_libraries(session PUBLIC amiga_chips)
 
 add_executable(player "${RR_NATIVE}/amiga_machine/amiga_player.c" "${RR_NATIVE}/retro_menu.c" "${RR_NATIVE}/platform_io.c")
 foreach(RR_KIT_FILE audio events input main menu options pointer ring timing video)
     target_sources(player PRIVATE "${RR_NATIVE}/hostkit/shell/rrhk_${RR_KIT_FILE}.c")
 endforeach()
 target_compile_options(player PRIVATE -O2 -w)
-target_compile_definitions(player PRIVATE RR_RECOMP_VERSION="chipset-rust" RR_AMIGA_STATE_ABI="chipset-rust-1" SDL_MAIN_HANDLED)
+target_compile_definitions(player PRIVATE RR_RECOMP_VERSION="rr-chips" RR_AMIGA_STATE_ABI="rr-chips-1" SDL_MAIN_HANDLED)
 target_link_libraries(player PRIVATE session)
 set_target_properties(player PROPERTIES LINKER_LANGUAGE CXX)
 

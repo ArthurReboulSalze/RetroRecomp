@@ -1,0 +1,89 @@
+// The two CIAs (MOS 8520): two timers, the 24-bit event counter, the serial port, interrupts and the ports.
+//
+// Original code (MIT), written from the published descriptions of the chip and of its cousin the 6526 (the timers' pipelines: counting
+// begins and ends some ticks after the register says so), and settled by observing vAmiga's CIAs from outside.
+//
+// `tick` is one tick of the E clock: five colour clocks. A CPU access comes after the tick it belongs to.
+#pragma once
+#include <cstdint>
+
+namespace rr_chips {
+
+class Cia {
+public:
+    // The pins of ports A and B, driven from outside; a pin nobody drives is high.
+    uint8_t outside[2]{0xff, 0xff};
+    // Pin 6 of port A is what is outside, even when the program drives it, as vAmiga has it with a mouse there: for comparisons with it only.
+    bool like_vamiga = false;
+
+    // CIA A, or the second one, CIA B, which differs in how long its event counter takes.
+    explicit Cia(bool second = false) : settling(second ? 43 : 20) {}
+
+    // One tick of the E clock. True when the interrupt line goes down in it.
+    bool tick();
+    // A read or a write of register 0 to 15, in the tick that has just passed.
+    uint8_t read(uint8_t reg);
+    void write(uint8_t reg, uint8_t value);
+    // What a read would give, without its effects.
+    uint8_t look(uint8_t reg) const;
+    // The interrupt line is down.
+    bool interrupts() const { return line; }
+    // The pins of port A or B (0 or 1).
+    uint8_t pins(int number) const;
+    // The serial line is held low by the CIA: how a program tells the keyboard that it took a key.
+    bool holds_serial_line() const { return a.control & 0x40; }
+    // A pulse on the event counter's pin: CIA A counts frames, CIA B lines.
+    void count_event();
+    // A falling edge on the FLAG pin (CIA B: the disk's index).
+    void flag() { coming[1] |= 0x10; }
+    // The CNT line rises with a bit on the serial line (the keyboard's clock and data).
+    void serial_bit(bool bit);
+
+private:
+    struct Timer {
+        uint16_t counter = 0xffff, latch = 0xffff;
+        uint8_t control = 0;
+        uint8_t count = 0;      // the count signal of this tick (bit 3) and of the ones to come (2 to 0)
+        uint8_t load = 0;       // the counter was loaded in the last tick (bit 2), is loaded in this one (bit 1), or in the next (bit 0)
+        uint8_t single = 0;     // the control register asked for a single run, one tick ago (bit 1) or now (bit 0)
+        // High from the start, over at every underflow. The pin follows it at writes to the control register only, and turns by itself in between.
+        bool toggled = false;
+        bool pin = false;       // the port B pin: a pulse of one tick, or a level that turns
+        bool falls = false;
+
+        bool tick(bool counts_clock);       // true when the counter runs out
+        void write_low(uint8_t value);
+        bool write_high(uint8_t value, bool counts_clock);
+        void run(bool counts_clock);
+        void write_control(uint8_t value, bool counts_clock);
+        void count_two(bool counts_clock) { count = counts_clock ? count | 3 : count & ~3; }
+    };
+    // The event counter ("time of day"): 24 bits, one more at every pulse of its pin.
+    struct Events {
+        uint32_t counter = 0x010000, alarm = 0;
+        uint32_t held = 0;      // reading the high byte holds what is read until the low byte is
+        uint32_t before = 0;    // what programs read until the last pulse has worked its way through, and the ticks still to go
+        uint8_t settles = 0;
+        bool is_held = false, stopped = true, matching = true;
+    };
+
+    Timer a, b;
+    Events events;
+    uint8_t settling;           // ticks a pulse on the event counter's pin takes until programs read the new count
+    uint8_t mask = 0, pending = 0;
+    bool line = false;          // the interrupt line is pulled down
+    bool told = false;
+    bool marked = false;        // bit 7 of ICR, which stays a tick longer than the line
+    uint8_t icr_read = 0, seen = 0;     // ICR was read: the line goes up, and then the bits read go
+    uint8_t coming[2]{};        // sources from outside, whose line follows a tick after their bit: in this tick, and in the next
+    uint8_t serial_coming = 0;
+    uint8_t port[2]{}, direction[2]{};  // port registers A and B
+    uint8_t serial = 0, shift = 0, bits = 0;
+    // Sending: a byte waits (2: written in this tick), the turns of the clock line left, and the ticks until the interrupt.
+    uint8_t waits = 0, turns = 0, sent = 0;
+
+    void send(bool turn);
+    void check_alarm();
+};
+
+}  // namespace rr_chips

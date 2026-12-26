@@ -1,4 +1,4 @@
-// The Rust Paula (and Agnus's sound DMA) against vAmiga's, colour clock by colour clock, on random writes (MIT). vAmiga is only driven
+// Our Paula (and Agnus's sound DMA) against vAmiga's, colour clock by colour clock, on random writes (MIT). vAmiga is only driven
 // and observed.
 #include "oracle.h"
 #include "rr_amiga_chipset.h"
@@ -129,7 +129,7 @@ static std::string run(const std::vector<Write> &w, uint64_t length) {
             return "";
         } // vAmiga's Copper on an odd clock, as in agnus.cpp
         if (bad) {
-            snprintf(s, sizeof s, "%s %d at clock %llu, line %d h %x: vAmiga own %d addr %x irq %04x ipl %d sound %d, rust %d %x %04x %d %d", bad, which,
+            snprintf(s, sizeof s, "%s %d at clock %llu, line %d h %x: vAmiga own %d addr %x irq %04x ipl %d sound %d, rr %d %x %04x %d %d", bad, which,
                      (unsigned long long)t, (int)a.pos.v, h, own, own ? a.busAddr[h] : 0, p.intreq, o.amiga->cpu.getIPL(), heard[which].sound, m.owner, m.address, intreq, level, sound[which]);
             return s + (verbose ? "\n   " + moves : "");
         }
@@ -141,7 +141,7 @@ int main(int argc, char **argv) {
     const int kind = argc > 1 ? atoi(argv[1]) : 0;
     const uint64_t n = argc > 2 ? strtoull(argv[2], 0, 10) : 50, first = argc > 3 ? strtoull(argv[3], 0, 10) : 0;
     verbose = getenv("V") != nullptr;
-    fault = argc > 4; // any fourth argument: the Rust side gets wrong periods, to see that the check notices
+    fault = argc > 4; // any fourth argument: our side gets wrong periods, to see that the check notices
     o.start();
     agnus = (RrAgnus *)calloc(1, rr_agnus_size());
     paula = (RrPaula *)calloc(1, rr_paula_size());

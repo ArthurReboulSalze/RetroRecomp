@@ -15,18 +15,15 @@ COLUMNS = ('frame', 'video', 'pcm', 'ram', 'PC', 'SR', 'D0')
 
 class OfferedTests(unittest.TestCase):
     def test_a_player_is_never_offered_the_core(self):
-        with patch.dict(os.environ), patch('shutil.which', return_value='cargo'):
+        with patch.dict(os.environ):
             os.environ.pop(amiga_chips.SWITCH, None)
             self.assertFalse(amiga_chips.offered())
             self.assertEqual([core.id for core in machine_cores.offered('amiga')], ['vamiga'])
 
-    def test_a_developer_asks_for_it_from_the_source_with_cargo(self):
+    def test_a_developer_asks_for_it_from_the_source(self):
         with patch.dict(os.environ, {amiga_chips.SWITCH: '1'}):
-            with patch('shutil.which', return_value='cargo'):
-                self.assertTrue(amiga_chips.offered())
-                with patch('sys.frozen', True, create=True):
-                    self.assertFalse(amiga_chips.offered())
-            with patch('shutil.which', return_value=None):
+            self.assertTrue(amiga_chips.offered())
+            with patch('sys.frozen', True, create=True):
                 self.assertFalse(amiga_chips.offered())
 
 

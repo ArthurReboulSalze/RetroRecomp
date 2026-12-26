@@ -521,7 +521,10 @@ extern "C" int rr_amiga_frame(RrAmigaSession *s) {
     for (int y = 0; y < s->lines; y++) {
         const uint16_t *row = raster + (size_t)(first + y) * s->line + (s->model ? FIRST_PIXEL_WIDE : FIRST_PIXEL) * each;
         uint32_t *out = (lace ? s->field : s->picture).data() + (size_t)y * RR_AMIGA_PICTURE_WIDTH;
-        for (int x = 0; x < RR_AMIGA_PICTURE_WIDTH; x++) out[x] = mean_pixel(argb(row[each * x]), argb(row[each * x + other]));
+        if (each == 1)
+            for (int x = 0; x < RR_AMIGA_PICTURE_WIDTH; x++) out[x] = argb(row[x]);
+        else
+            for (int x = 0; x < RR_AMIGA_PICTURE_WIDTH; x++) out[x] = mean_pixel(argb(row[2 * x]), argb(row[2 * x + other]));
     }
     s->rows = s->lines << lace;
     if (lace) weave(s, flags >> 3 & 1);

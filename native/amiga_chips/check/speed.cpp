@@ -17,6 +17,6 @@ namespace vamiga{struct RrBlitChecks{Emulator emu;
     while(b.running){g.busOwner[20]=BusOwner::NONE;b.serviceEvent(g.id[SLOT_BLT]);n[0]++;}}
    else{rr_blitter_start(r,&q);RrBlitSlot o;while(rr_blitter_flags(r)&1){rr_blitter_slot(r,a.mem.chip,512*1024,1,&o);n[1]++;}}}
    t[who]=(now()-s)/n[who];}
-  if(round)printf("%-12s vAmiga %.2f ns  Rust %.2f ns per slot (%llu %llu)\n",x.n,t[0],t[1],(unsigned long long)n[0],(unsigned long long)n[1]);}
+  if(round)printf("%-12s vAmiga %.2f ns  ours %.2f ns per slot (%llu %llu)\n",x.n,t[0],t[1],(unsigned long long)n[0],(unsigned long long)n[1]);}
  }};}
 int main(){static vamiga::RrBlitChecks c;c.go();fflush(stdout);std::_Exit(0);}

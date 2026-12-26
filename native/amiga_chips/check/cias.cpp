@@ -70,7 +70,7 @@ static std::string run(const std::vector<Access> &list, uint64_t length) {
         interrupts += __builtin_popcount(p.intreq & ~before & 0x2008);
         before = p.intreq;
         auto where = [&](const char *what) {
-            snprintf(s, sizeof s, "%s at clock %llu, line %d h %x (%d %x): vAmiga icr %02x %02x irq %04x ipl %d, rust %02x %02x %04x %d", what, (unsigned long long)t,
+            snprintf(s, sizeof s, "%s at clock %llu, line %d h %x (%d %x): vAmiga icr %02x %02x irq %04x ipl %d, rr %02x %02x %04x %d", what, (unsigned long long)t,
                      (int)o.agnus->pos.v, (int)o.agnus->pos.h, line, h, theirs[0]->spypeek(13), theirs[1]->spypeek(13), p.intreq, o.amiga->cpu.getIPL(),
                      rr_cia_look(cia[0], 13), rr_cia_look(cia[1], 13), intreq, level);
             return s + (verbose ? "\n   " + moves : "");
@@ -208,7 +208,7 @@ static uint64_t ports(uint64_t n, Rnd &r) {
         const u8 pins = o.amiga->ciaA.peek(0);
         if (a != rr_port_read(&ours[0]) || b != rr_port_read(&ours[1]) || (stick && ((pins ^ rr_cia_read(cia[0], 0)) & 0xc0))) {
             if (differ++ < 8)
-                printf("%llu: JOYxDAT %04x %04x port A %02x, rust %04x %04x %02x\n", (unsigned long long)i, a, b, pins, rr_port_read(&ours[0]), rr_port_read(&ours[1]),
+                printf("%llu: JOYxDAT %04x %04x port A %02x, rr %04x %04x %02x\n", (unsigned long long)i, a, b, pins, rr_port_read(&ours[0]), rr_port_read(&ours[1]),
                        rr_cia_read(cia[0], 0));
         }
         reads += 3;

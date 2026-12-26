@@ -87,7 +87,7 @@ PLAYSTATION = (Core('beetle', 'Beetle PSX (libretro)', origin='libretro', upstre
                     available='retrorecomp.psxr_engine:offered', upstreams=('psxrecomp',), origin='RetroPortingToolKit, mstan',
                     converter='retrorecomp.psxr_conversion:convert', imported=False))
 # The Amiga 500 (25 December 2026, proposed by Lorenzo Castelletta): vAmiga stays the primary core and the only one offered. RR-Chips is a
-# machine of our own in Rust (native/amiga_chips), in development, developer only (amiga_chips.offered), and publishes no game yet. Its
+# machine of our own (native/amiga_chips), in development, developer only (amiga_chips.offered), and publishes no game yet. Its
 # converter starts from today's conversion, which is why the vAmiga of that conversion's reference runs is its upstream too.
 AMIGA = (Core('vamiga', 'vAmiga (Dirk W. Hoffmann)', origin='Dirk W. Hoffmann'),
          Core('chips', 'RR-Chips', status='experimental', developer_only=True, available='retrorecomp.amiga_chips:offered',

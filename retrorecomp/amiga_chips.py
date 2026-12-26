@@ -1,4 +1,4 @@
-"""The Amiga 500's second core, RR-Chips (OCS or ECS, 50 or 60 Hz): a machine of our own in Rust (native/amiga_chips) in the place of vAmiga's. In development,
+"""The Amiga 500's second core, RR-Chips (OCS or ECS, 50 or 60 Hz): a machine of our own (native/amiga_chips) in the place of vAmiga's. In development,
 offered nowhere and publishing nothing (machine_cores.py, docs/AMIGA.md « A second core in development »).
 
 `convert` is the converter the batch calls for this core (machine_cores.Core.converter). It runs the machine's own conversion, unchanged, in a
@@ -24,8 +24,7 @@ from .paths import ASSETS, ROOT
 
 SWITCH = 'RETRO_RECOMP_AMIGA_CHIPS'     # a developer who runs Retro-Recomp from its source sets it to 1
 ECS = 'RR_ECS'  # the same developer sets it to 1 for the ECS Denise, which the reference (OCS) does not have; session.cpp reads it
-CRATE = ASSETS / 'native/amiga_chips'
-WINDOWS_TARGET = 'x86_64-pc-windows-gnullvm'    # the Rust target of Retro-Recomp's own compiler there (llvm-mingw)
+CHIPS = ASSETS / 'native/amiga_chips'
 PASSED_ON = ('title', 'variant', 'scan_level', 'frames', 'passes', 'amiga_kickstart', 'standard_override')       # the options the conversion takes from the batch
 MEASURED = 'Nothing was published, the present export is untouched. {result} What this core measured: {report}'
 
@@ -36,9 +35,8 @@ class NothingPublished(ConversionError):
 
 
 def offered() -> bool:
-    """Whether this installation may show the core: a developer asked for it, from the source, with Cargo at hand."""
-    return (os.environ.get(SWITCH) == '1' and not getattr(sys, 'frozen', False) and (CRATE / 'Cargo.toml').is_file()
-            and shutil.which('cargo') is not None)
+    """Whether this installation may show the core: a developer asked for it, from the source."""
+    return os.environ.get(SWITCH) == '1' and not getattr(sys, 'frozen', False) and (CHIPS / 'CMakeLists.txt').is_file()
 
 
 def refused(source, kick) -> str:
@@ -56,23 +54,25 @@ def ecs_denise() -> bool:
     return os.environ.get(ECS) == '1'
 
 
-def chips_library(folder: Path) -> Path:
-    """The Rust machine, built (nothing is downloaded: the crate has no dependency)."""
-    from .core import run
-    target = WINDOWS_TARGET if os.name == 'nt' else ''
-    run([shutil.which('cargo') or 'cargo', 'build', '--release', '--locked', '--manifest-path', CRATE / 'Cargo.toml', '--target-dir', folder,
-         *(['--target', target] if target else [])], cwd=folder.parent, log=folder.parent / 'chips.log', timeout=1200)
-    return folder / target / 'release' / 'librr_amiga_chipset.a'
+def chips_tests(folder: Path) -> Path:
+    """The chips' own tests (native/amiga_chips/tests), built: a program that answers 0 when all of them pass."""
+    from .core import run, toolchain
+    from .platforms import build_executable, build_jobs, cmake_target_args
+    cmake, generator = toolchain()
+    folder.mkdir(parents=True, exist_ok=True)
+    run([cmake, '-S', CHIPS, '-B', folder, '-G', generator, *cmake_target_args(), '-DCMAKE_BUILD_TYPE=Release'], log=folder / 'build.log')
+    run([cmake, '--build', folder, '--config', 'Release', '--parallel', build_jobs()], log=folder / 'build.log', timeout=1200)
+    return build_executable(folder, 'amiga_chips_tests')
 
 
-def build_player(build: Path, library: Path, moira: Path, work: Path) -> Path:
+def build_player(build: Path, moira: Path, work: Path) -> Path:
     """The game of one conversion's work folder on our machine: its translated code and its payload, as they are."""
     from .core import run, toolchain
     from .core_budget import compile_jobs
     from .platforms import build_executable, cmake_target_args, sdl_install
     cmake, generator = toolchain()
-    run([cmake, '-S', CRATE / 'session', '-B', build, '-G', generator, *cmake_target_args(), f'-DCMAKE_PREFIX_PATH={sdl_install().as_posix()}',
-         f'-DRR_NATIVE={(ASSETS / "native").as_posix()}', f'-DRR_MOIRA={moira.as_posix()}', f'-DRR_CHIPSET_LIBRARY={library.as_posix()}',
+    run([cmake, '-S', CHIPS / 'session', '-B', build, '-G', generator, *cmake_target_args(), f'-DCMAKE_PREFIX_PATH={sdl_install().as_posix()}',
+         f'-DRR_NATIVE={(ASSETS / "native").as_posix()}', f'-DRR_MOIRA={moira.as_posix()}',
          f'-DRR_AMIGA_GENERATED={(work / "native").as_posix()}', f'-DRR_AMIGA_PAYLOAD_DIR={(work / "payload").as_posix()}'], log=build / 'build.log')
     run([cmake, '--build', build, '--config', 'Release', '--parallel', str(compile_jobs())], log=build / 'build.log', timeout=3600)
     return build_executable(build, 'player')
@@ -143,8 +143,7 @@ def trial(path: Path, *, emit=print, **options) -> dict:
         checks = Path(base['qualification_directory'])
         work = checks.parent
         emit('Amiga (RR-Chips): building the same game on our machine.')
-        library = chips_library(home / 'rust')
-        player = build_player(project / 'build', library, work.parent / 'vamiga' / 'Core/Components/CPU/Moira', work)
+        player = build_player(project / 'build', work.parent / 'vamiga' / 'Core/Components/CPU/Moira', work)
         routes = []
         for route in base['final_checks']:
             name = route['route']
@@ -165,7 +164,7 @@ def trial(path: Path, *, emit=print, **options) -> dict:
                   'denise': 'ECS' if ecs_denise() else 'OCS', 'routes': routes, 'followed_the_reference': all(map(followed, routes)),
                   'reference': 'this conversion\'s fresh vAmiga runs (interpreted CPU); our chips in « like vAmiga » mode',
                   'native_code': 'final_checks of the conversion it starts from, and `routes` here for the counted interpreter',
-                  'chips': 'Agnus, Copper, Blitter, Denise, Paula, CIAs: written in Rust, run clock by clock, not translated from a program',
+                  'chips': 'Agnus, Copper, Blitter, Denise, Paula, CIAs: our own code, run clock by clock, not translated from a program',
                   'hardware_accuracy_validated': False, 'full_game_validated': False, 'latency_ms': None,
                   'conversion_report': str(project / 'conversion' / 'conversion-report.json'), 'wall_seconds': round(time.perf_counter() - began, 3)}
         atomic_json(project / 'chips-report.json', report)

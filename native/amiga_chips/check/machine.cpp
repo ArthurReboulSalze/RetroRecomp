@@ -15,7 +15,7 @@ static std::vector<u8> chip(RAM), slow(SLOW);
 static uint64_t outside, odd, lines, pixels, past_the_end;
 static std::vector<uint16_t> picture(2 * 912 * 313); // rr_machine_picture_width for each line
 static uint32_t width = LINE;
-// Planted on the Rust side, to see that the check notices: the CIAs' clock starts late, or a few dots of the screen are others.
+// Planted on our side, to see that the check notices: the CIAs' clock starts late, or a few dots of the screen are others.
 static bool fault, dots;
 static uint64_t instructions, colour_clocks, interrupts;
 static std::vector<std::string> trail;
@@ -113,7 +113,7 @@ static std::string run(const Program &program, uint64_t length, bool pictures) {
             }
         interrupts += (a.pc ^ was.pc) > 0 && (a.sr & 0x0700) > (was.sr & 0x0700) && a.a[7] == was.a[7] - 6;
         if (bad) {
-            int n = snprintf(s, sizeof s, "%s after clock %lld (%lld), pc %06x opcode %04x, level %d: line %d h %x (rust %x) sr %04x %04x pc %06x %06x irc %04x %04x clock %lld %lld ipl %d %d", bad,
+            int n = snprintf(s, sizeof s, "%s after clock %lld (%lld), pc %06x opcode %04x, level %d: line %d h %x (rr %x) sr %04x %04x pc %06x %06x irc %04x %04x clock %lld %lld ipl %d %d", bad,
                              (long long)was.clock, (long long)was.clock / 2, was.pc, was.ird, level, (int)o.agnus->pos.v, (int)o.agnus->pos.h, rr_agnus_beam(rr_machine_agnus(machine)),
                              a.sr, b.sr, a.pc, b.pc, a.irc, b.irc, (long long)a.clock, (long long)b.clock, o.amiga->cpu.getIPL(), rr_machine_interrupt_level(machine));
             for (int i = 0; i < 8; i++) {
@@ -122,7 +122,7 @@ static std::string run(const Program &program, uint64_t length, bool pictures) {
             }
             std::string all = s;
             if (verbose) {
-                all += "\n   owners, vAmiga and rust, up to this clock:";
+                all += "\n   owners, vAmiga and rr, up to this clock:";
                 for (int line = 0; line < 2; line++) {
                     all += "\n   ";
                     const int to = (int)o.agnus->pos.h;

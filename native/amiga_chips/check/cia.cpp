@@ -1,4 +1,4 @@
-// The Rust CIA against vAmiga's, tick by tick of the E clock, on random accesses (MIT). vAmiga is only driven and observed.
+// Our CIA against vAmiga's, tick by tick of the E clock, on random accesses (MIT). vAmiga is only driven and observed.
 #include "oracle.h"
 #include "rr_amiga_chipset.h"
 using namespace vamiga;
@@ -18,7 +18,7 @@ struct Access {
     uint8_t reg, value;
 };
 static Oracle o;
-static RrCia *rust;
+static RrCia *rr;
 static CIA *vamigas;
 static uint64_t ticks, reads, interrupts, quirks;
 static bool verbose, fault;
@@ -33,16 +33,16 @@ static std::string run(const std::vector<Access> &list, uint32_t length) {
     for (uint32_t t = 0; t < length; t++) {
         for (const Cycle was = x.getClock(); x.getClock() == was;)
             o.clock();
-        const int fell = rr_cia_tick(rust);
+        const int fell = rr_cia_tick(rr);
         ticks++;
         u8 theirs[16], ours[16];
         for (int r = 0; r < 16; r++)
-            theirs[r] = x.spypeek((u16)r), ours[r] = rr_cia_look(rust, (u8)r);
+            theirs[r] = x.spypeek((u16)r), ours[r] = rr_cia_look(rr, (u8)r);
         b_was = b_is, b_is = theirs[7] << 8 | theirs[6];
         const bool low = !x.getIrq();
         interrupts += low && !line;
         const char *bad = nullptr;
-        if (low != (rr_cia_lines(rust) & 1) || fell != (low && !line)) bad = "interrupt line";
+        if (low != (rr_cia_lines(rr) & 1) || fell != (low && !line)) bad = "interrupt line";
         line = low;
         for (int r = 0; r < 16 && !bad; r++)
             if (theirs[r] != ours[r] && r != 1 && (r < 8 || r > 11)) bad = CIARegEnum::key((CIAReg)r);
@@ -58,7 +58,7 @@ static std::string run(const std::vector<Access> &list, uint32_t length) {
             moves += s;
         }
         if (bad) {
-            snprintf(s, sizeof s, "%s at tick %u: vAmiga %s line %d, rust %s line %d", bad, t, a, low, b, rr_cia_lines(rust) & 1);
+            snprintf(s, sizeof s, "%s at tick %u: vAmiga %s line %d, rr %s line %d", bad, t, a, low, b, rr_cia_lines(rr) & 1);
             return (moves.size() > 200000 ? moves.substr(moves.size() - 200000) : moves) + (verbose ? "\n" : "") + s;
         }
         for (; n < list.size() && list[n].at <= t; n++) {
@@ -69,30 +69,30 @@ static std::string run(const std::vector<Access> &list, uint32_t length) {
                 moves += s;
             }
             if (q.what == Access::READ) {
-                const u8 p = x.peek(q.reg), m = rr_cia_read(rust, q.reg);
+                const u8 p = x.peek(q.reg), m = rr_cia_read(rr, q.reg);
                 reads++;
                 // vAmiga: bit 6 stays high when CRA is written, for pulses, in the tick timer B runs out (it asks the other timer's pulse).
                 const u8 loose = q.reg == 1 && stuck ? 0x40 : 0;
                 quirks += ((p ^ m) & loose) != 0;
                 if ((p ^ m) & ~loose) {
-                    snprintf(s, sizeof s, "read of %x at tick %u: vAmiga %02x, rust %02x", q.reg, t, p, m);
+                    snprintf(s, sizeof s, "read of %x at tick %u: vAmiga %02x, rr %02x", q.reg, t, p, m);
                     return moves + "\n" + s;
                 }
             } else if (q.what == Access::WRITE) {
                 x.poke(q.reg, q.value);
                 if (q.reg == 14) stuck = (q.value & 6) == 2 && b_was <= 1;
-                rr_cia_write(rust, q.reg, fault && q.reg == 4 ? q.value ^ 1 : q.value);
+                rr_cia_write(rr, q.reg, fault && q.reg == 4 ? q.value ^ 1 : q.value);
             } else if (q.what == Access::EVENT) {
                 x.tod.increment();
-                rr_cia_count_event(rust);
+                rr_cia_count_event(rr);
             } else if (q.what == Access::FLAG) {
                 x.emulateFallingEdgeOnFlagPin();
-                rr_cia_flag(rust);
+                rr_cia_flag(rr);
             } else {
                 x.emulateFallingEdgeOnCntPin();
                 x.setSP(q.value);
                 x.emulateRisingEdgeOnCntPin();
-                rr_cia_serial_bit(rust, q.value);
+                rr_cia_serial_bit(rr, q.value);
             }
         }
     }
@@ -185,22 +185,22 @@ int main(int argc, char **argv) {
     const int kind = argc > 1 ? atoi(argv[1]) : 0;
     const uint64_t n = argc > 2 ? strtoull(argv[2], 0, 10) : 50, first = argc > 3 ? strtoull(argv[3], 0, 10) : 0;
     verbose = getenv("V") != nullptr;
-    fault = argc > 4; // any fourth argument: the Rust side gets a wrong latch, to see that the check notices
+    fault = argc > 4; // any fourth argument: our side gets a wrong latch, to see that the check notices
     o.start();
     o.emu.set(Opt::CIA_IDLE_SLEEP, false);
     o.emu.set(Opt::CIA_ECLOCK_SYNCING, false);
-    rust = (RrCia *)calloc(1, rr_cia_size());
+    rr = (RrCia *)calloc(1, rr_cia_size());
     uint64_t differ = 0;
     for (uint64_t i = first; i < first + n; i++) {
         Rnd r{(i + 1) * 0x9e3779b97f4a7c15ull + kind};
         for (int k = 0; k < 4; k++)
             r();
         o.restart();
-        rr_cia_init(rust, kind == 6);
+        rr_cia_init(rr, kind == 6);
         // Kind 6 has CIA B, whose serial line nobody else drives: the keyboard would answer on CIA A's.
         vamigas = kind == 6 ? (CIA *)&o.amiga->ciaB : (CIA *)&o.amiga->ciaA;
         vamigas->poke(2, 0); // its ports are worked out again
-        rr_cia_outside(rust, vamigas->getPA(), vamigas->getPB());
+        rr_cia_outside(rr, vamigas->getPA(), vamigas->getPB());
         uint32_t length = 0;
         const auto list = scene(kind, r, length);
         const std::string bad = run(list, length);

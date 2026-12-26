@@ -1,15 +1,17 @@
 """Convert an authored WHDLoad install on the Amiga's core in development (RR-Chips) and compare it with vAmiga: no game, no ROM, no Kickstart.
 
-    python -B tools/amiga_chips_selftest.py [--frames 1500] [--ntsc] [--work .build/amiga-chips-selftest]
+    python -B tools/amiga_chips_selftest.py [--frames 1500] [--ntsc] [--chips-only] [--work .build/amiga-chips-selftest]
 
 The install is the slave of tools/amiga_rollback_selftest.py, whose blits fall on the picture here: a copper list, blits of a size that follows
 the frame count, a sample on an audio channel, five kinds of interrupts, resload's LoadFile and SaveFile, and CIA-A's PA0, the ROM overlay's line,
 turned round at each loop. `amiga_chips.trial` converts it as a player's game and plays its two routes on both machines. Exit status 0 when the
 pictures, the RAM, the registers and the resload calls are the same in every frame and no instruction was interpreted. The first run builds vAmiga's
-reference, ten minutes or more; the next ones take a minute. Needs Cargo. A developer check, never part of a conversion.
+reference, ten minutes or more; the next ones take a minute. `--chips-only` builds and runs the chips' own tests
+(native/amiga_chips/tests) and nothing else, in seconds. A developer check, never part of a conversion.
 """
 import argparse
 import json
+import subprocess
 import sys
 from pathlib import Path
 
@@ -39,8 +41,11 @@ def main() -> int:
     parser.add_argument('--frames', type=int, default=1500, help='frames of each route (1,000 at least)')
     parser.add_argument('--work', type=Path, default=ROOT / '.build' / 'amiga-chips-selftest')
     parser.add_argument('--ntsc', action='store_true', help='the same install on the 60 Hz machine; RR_ECS=1 gives either the ECS Denise')
+    parser.add_argument('--chips-only', action='store_true', help="only the chips' own tests: no conversion, no vAmiga")
     arguments = parser.parse_args()
     from retrorecomp import amiga_chips
+    if arguments.chips_only:
+        return subprocess.run([amiga_chips.chips_tests(arguments.work.resolve() / 'chips')]).returncode
     arguments.work.mkdir(parents=True, exist_ok=True)
     path = arguments.work.resolve() / ('Authored_NTSC.lha' if arguments.ntsc else 'Authored.lha')
     path.write_bytes(install())

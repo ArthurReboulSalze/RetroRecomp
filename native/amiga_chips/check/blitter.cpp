@@ -1,4 +1,4 @@
-// The Rust Blitter against vAmiga's, slot by slot, on random blits (MIT). vAmiga is only driven and observed.
+// Our Blitter against vAmiga's, slot by slot, on random blits (MIT). vAmiga is only driven and observed.
 #include "vaconfig.h"
 #include "Emulator.h"
 #include "Amiga.h"
@@ -10,17 +10,17 @@
 namespace vamiga {
 struct RrBlitChecks {
   static constexpr size_t RAM = 512 * 1024;
-  Emulator emu; Amiga *amiga; Agnus *agnus; Blitter *b; RrBlitter *rust;
+  Emulator emu; Amiga *amiga; Agnus *agnus; Blitter *b; RrBlitter *rr;
   std::vector<u8> ram, base; uint64_t last_word = 0, slots = 0, blocked = 0;
   static uint32_t next(uint64_t &s) { s ^= s << 13; s ^= s >> 7; s ^= s << 17; return (uint32_t)(s >> 16); }
   void start() {
     emu.initialize(); emu.set(ConfigScheme::A500_ECS_1MB); emu.set(Opt::MEM_CHIP_RAM, 512); emu.set(Opt::MEM_SLOW_RAM, 0);
     amiga = &emu.rrMain(); agnus = &amiga->agnus; b = &agnus->blitter;
-    rust = (RrBlitter *)calloc(1, rr_blitter_size()); rr_blitter_init(rust);
+    rr = (RrBlitter *)calloc(1, rr_blitter_size()); rr_blitter_init(rr);
     base.resize(RAM); uint64_t s = 99; for (auto &x : base) x = (u8)next(s);
     ram = base; memcpy(amiga->mem.chip, base.data(), RAM);
   }
-  // 0: same. `fault`: a wrong word planted in the Rust side's RAM.
+  // 0: same. `fault`: a wrong word planted in our side's RAM.
   const char *run(uint64_t seed, int kind, bool fault, char *why) {
     uint64_t s = seed * 0x9e3779b97f4a7c15ull + 0x1234567; for (int i = 0; i < 4; i++) next(s);
     RrBlitRegisters r{};
@@ -46,21 +46,21 @@ struct RrBlitChecks {
     // The data registers as a program writes them; the words of an earlier blit left in the shifters are not modelled (0).
     b->aold = b->bold = 0; b->bnew = 0;
     b->pokeBLTADAT(r.data[0]); b->pokeBLTBDAT(r.data[1]); b->pokeBLTCDAT(r.data[2]);
-    agnus->dmacon = DMAEN | BLTEN; b->prepareBlit(); b->beginBlit(); rr_blitter_init(rust); rr_blitter_start(rust, &r);
+    agnus->dmacon = DMAEN | BLTEN; b->prepareBlit(); b->beginBlit(); rr_blitter_init(rr); rr_blitter_start(rr, &r);
     const char *bad = nullptr; u32 last = 0; u16 lastdata = 0;
     for (unsigned slot = 0; b->running && slot < 40000; slot++) {
       const uint32_t bus = next(s); const isize h = agnus->pos.h = bus % 226; const bool granted = (bus >> 16 & 3) != 0;
       agnus->busOwner[h] = granted ? BusOwner::NONE : BusOwner::REFRESH; agnus->busAddr[h] = 0; agnus->busData[h] = 0; agnus->setBLS(false);
       b->serviceEvent(agnus->id[SLOT_BLT]);
-      RrBlitSlot o; rr_blitter_slot(rust, ram.data(), RAM, granted, &o); last = o.address; lastdata = o.data; slots++; blocked += !granted;
-      const bool used = agnus->busOwner[h] == BusOwner::BLITTER, mine = o.kind >= RR_BLIT_TAKEN; const uint32_t f = rr_blitter_flags(rust);
+      RrBlitSlot o; rr_blitter_slot(rr, ram.data(), RAM, granted, &o); last = o.address; lastdata = o.data; slots++; blocked += !granted;
+      const bool used = agnus->busOwner[h] == BusOwner::BLITTER, mine = o.kind >= RR_BLIT_TAKEN; const uint32_t f = rr_blitter_flags(rr);
       if (used != mine) bad = "bus"; else if (o.kind >= RR_BLIT_READ && (agnus->busAddr[h] & (RAM-1)) != (o.address & (RAM-1))) bad = "address";
       else if (o.kind >= RR_BLIT_READ && agnus->busData[h] != o.data) bad = "data"; else if (b->running != !!(f & 1)) bad = "running";
       else if (b->bbusy != !!(f & 2)) bad = "busy";
-      if (bad) { snprintf(why, 300, "slot %u kind %u vA(%d %x %04x) rust(%x %04x) run %d%d busy %d%d", slot, o.kind, used, (unsigned)agnus->busAddr[h], agnus->busData[h], o.address, o.data, b->running, f & 1, b->bbusy, !!(f & 2)); break; }
+      if (bad) { snprintf(why, 300, "slot %u kind %u vA(%d %x %04x) rr(%x %04x) run %d%d busy %d%d", slot, o.kind, used, (unsigned)agnus->busAddr[h], agnus->busData[h], o.address, o.data, b->running, f & 1, b->bbusy, !!(f & 2)); break; }
     }
     if (fault) ram[seed % RAM] ^= 1;
-    RrBlitRegisters e; rr_blitter_registers(rust, &e); const uint32_t f = rr_blitter_flags(rust); const u32 M = RAM - 1;
+    RrBlitRegisters e; rr_blitter_registers(rr, &e); const uint32_t f = rr_blitter_flags(rr); const u32 M = RAM - 1;
     if (!bad && b->bzero != !!(f & 4)) { bad = "zero"; snprintf(why, 300, "va %d", b->bzero); }
     if (!bad && (((b->bltapt ^ e.pointer[0]) | (b->bltbpt ^ e.pointer[1]) | (b->bltcpt ^ e.pointer[2]) | (b->bltdpt ^ e.pointer[3])) & M & ~1u)) { bad = "pointers";
       snprintf(why, 300, "a %x %x b %x %x c %x %x d %x %x", b->bltapt, e.pointer[0], b->bltbpt, e.pointer[1], b->bltcpt, e.pointer[2], b->bltdpt, e.pointer[3]); }

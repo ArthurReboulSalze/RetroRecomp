@@ -1,9 +1,8 @@
-"""The Rust machine and each of its chips against vAmiga's, on random programs, scenes and blits (MIT). No ROM, no Kickstart, no game.
+"""Our machine and each of its chips against vAmiga's, on random programs, scenes and blits (MIT). No ROM, no Kickstart, no game.
 
-    python -B check/run.py --rr <Retro-Recomp source folder> [--scenes N] [--first N] [--blits N] [--rust-target T]
+    python -B check/run.py --rr <Retro-Recomp source folder> [--scenes N] [--first N] [--blits N]
 
-Uses Retro-Recomp's own pinned and adapted vAmiga and its compiler; everything is built in --work, nothing in the source folder. Needs
-Cargo. On Windows with Retro-Recomp's llvm-mingw, the Rust target is x86_64-pc-windows-gnullvm (`rustup target add` it first).
+Uses Retro-Recomp's own pinned and adapted vAmiga and its compiler; everything is built in --work, nothing in the source folder.
 """
 import argparse
 import os
@@ -18,11 +17,10 @@ HERE = Path(__file__).resolve().parent
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('--rr', type=Path, required=True)
-    parser.add_argument('--work', type=Path, default=HERE.parent / 'target' / 'check')
+    parser.add_argument('--work', type=Path, default=HERE.parent / 'build' / 'check')
     parser.add_argument('--blits', type=int, default=50000, help='random blits of each kind: copies, fills, lines')
     parser.add_argument('--scenes', type=int, default=100, help='random scenes of each kind, a bit more than one frame each')
     parser.add_argument('--first', type=int, default=0, help='number of the first scene: another number, other scenes')
-    parser.add_argument('--rust-target', default='x86_64-pc-windows-gnullvm' if os.name == 'nt' else '')
     arguments = parser.parse_args()
     work = arguments.work.resolve()
     work.mkdir(parents=True, exist_ok=True)
@@ -31,18 +29,13 @@ def main() -> int:
     from retrorecomp.core import run, toolchain
     from retrorecomp.platforms import build_executable, build_jobs, cmake_target_args
 
-    cargo = ['cargo', 'build', '--release', '--target-dir', str(work / 'rust')]
-    if arguments.rust_target:
-        cargo += ['--target', arguments.rust_target]
-    subprocess.run(cargo, cwd=HERE.parent, check=True)
-    library = work / 'rust' / arguments.rust_target / 'release' / 'librr_amiga_chipset.a'
     cmake, generator = toolchain()
     amiga_vamiga.ROOT = work
     core = amiga_vamiga.adapt(amiga_vamiga.source(), work / 'vamiga')
     folder = work / 'build'
     print('Building vAmiga and the checks (a few minutes the first time)...', flush=True)
     run([cmake, '-S', HERE, '-B', folder, '-G', generator, *cmake_target_args(), '-DCMAKE_BUILD_TYPE=Release',
-         f'-DRR_VAMIGA_CORE={core.as_posix()}', f'-DRR_CHIPSET_LIBRARY={library.as_posix()}'], log=work / 'build.log', cwd=work)
+         f'-DRR_VAMIGA_CORE={core.as_posix()}'], log=work / 'build.log', cwd=work)
     run([cmake, '--build', folder, '--parallel', build_jobs(), '--target', 'machine', 'agnus', 'denise', 'paula', 'cia', 'cias', 'blitter', 'speed', 'vamiga_last_word'], log=work / 'build.log', timeout=7200, cwd=work)
     both = [str(arguments.scenes), str(arguments.first)]
     shown = ['one playfield', 'every mode', 'and sprites', 'and Copper colours', 'and Copper writes to every register', 'and CPU writes']
@@ -54,24 +47,24 @@ def main() -> int:
     groups = {
         'machine': models(['work in memory', 'and registers read on a screen', 'and the CIAs', 'and interrupts', 'and blits', 'everything',
                             'and any register at any moment, STOP, MOVEM'], 0, 10, 20, 30)
-        + [('with the CIAs\' clock late on the Rust side, to see that the check notices', ['5', '20', '0', 'fault']),
-           ('with a few dots of the screen changed on the Rust side, to see that the check notices', ['1', '20', '0', 'dots'])],
+        + [('with the CIAs\' clock late on our side, to see that the check notices', ['5', '20', '0', 'fault']),
+           ('with a few dots of the screen changed on our side, to see that the check notices', ['1', '20', '0', 'dots'])],
         'agnus': models(['bitplanes', 'and sprites', 'and a Copper list', 'and Copper writes to the display registers', 'and blits', 'and CPU writes'], 0, 10, 20)
-        + [('with a wrong DDFSTRT on the Rust side, to see that the check notices', ['0', '20', '0', 'fault'])],
+        + [('with a wrong DDFSTRT on our side, to see that the check notices', ['0', '20', '0', 'fault'])],
         'denise': models(shown, 0, 10, 20)
         + [(f'collisions: {shown[kind]}', [str(kind), *both, 'collisions']) for kind in (1, 2)]
-        + [('with a wrong scroll on the Rust side, to see that the check notices', ['1', '20', '0', 'fault'])],
+        + [('with a wrong scroll on our side, to see that the check notices', ['1', '20', '0', 'fault'])],
         'paula': [(name, [str(kind), *both]) for kind, name in enumerate(
             ['samples by DMA', 'and new samples, periods and volumes', 'words written by the CPU', 'channels that shape the next one', 'any register at any clock',
              'and a Copper list, blits and a screen'])]
-        + [('with wrong periods on the Rust side, to see that the check notices', ['0', '20', '0', 'fault'])],
+        + [('with wrong periods on our side, to see that the check notices', ['0', '20', '0', 'fault'])],
         'cia': [(name, [str(kind), *both]) for kind, name in enumerate(
             ['steady timers', 'timers written while they run', 'and interrupts read and masked', 'the event counter and its alarm', 'bits on the serial line',
              'everything', 'the serial line both ways'])]
-        + [('with a wrong timer value on the Rust side, to see that the check notices', ['0', '20', '0', 'fault'])],
+        + [('with a wrong timer value on our side, to see that the check notices', ['0', '20', '0', 'fault'])],
         'cias': [('both in the machine, with Agnus and Paula', ['0', *both]), ('the keyboard in use', ['1', *both]),
                  ('the keyboard from power on, four times', ['2', '4', str(arguments.first)]), ('joysticks, fire buttons, JOYTEST', ['3', *both])]
-        + [('with early line pulses on the Rust side, to see that the check notices', ['0', '20', '0', 'fault'])],
+        + [('with early line pulses on our side, to see that the check notices', ['0', '20', '0', 'fault'])],
     }
     titles = {'machine': 'The whole machine with a 68000', 'cia': 'A CIA alone', 'cias': 'The CIAs and what is plugged into them'}
     failed = False

@@ -65,8 +65,8 @@ NOT_INPUTS = (
     'licenses/m68k-recomp-core-scc68070.md', 'licenses/xdms.md',
     # The PlayStation's core in development (psxr_engine.py): no game embeds it yet.
     'licenses/psxrecomp.md',
-    # The Rust chips of the Amiga's core in development: their own tests, examples and comparison with vAmiga, never in a game.
-    'native/amiga_chips/README.md', 'native/amiga_chips/examples/', 'native/amiga_chips/tests/',
+    # The chips of the Amiga's core in development: their own tests and comparison with vAmiga, never in a game.
+    'native/amiga_chips/README.md', 'native/amiga_chips/tests/',
     'native/amiga_chips/check/CMakeLists.txt',
     'native/amiga_chips/check/agnus.cpp',
     'native/amiga_chips/check/blitter.cpp',

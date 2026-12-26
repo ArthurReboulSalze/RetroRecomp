@@ -1,6 +1,6 @@
-# The Amiga's OCS and ECS chips in Rust (RR-Chips)
+# The Amiga's OCS and ECS chips in C++ (RR-Chips)
 
-The Amiga's second core, in development and offered to no player (`retrorecomp/machine_cores.py`, [AMIGA.md](../../docs/AMIGA.md)). One small MIT library of our own, no
+The Amiga's second core, in development and offered to no player (`retrorecomp/machine_cores.py`, [AMIGA.md](../../docs/AMIGA.md)). One small MIT library of our own in C++20, no
 dependency, with a C interface (`include/rr_amiga_chipset.h`): Agnus (OCS/ECS, PAL and NTSC) with its Copper and its Blitter, Denise (OCS/ECS), Paula with the Amiga 500's two filters, the two
 CIAs, the keyboard and the control ports, and `machine`, which joins them with the memory map and the CPU's bus. Written with an AI (Claude) for Lorenzo Castelletta.
 
@@ -14,13 +14,28 @@ These chips are emulated, clock by clock, in our own code: they are not a transl
 
 ## Try it
 
-- `cargo test`: fifty short tests, no other tool needed.
-- `cargo run --release --example screen -- screen.bmp`: a whole screen by Agnus and Denise together: two playfields, a sky the Copper changes line by line, sprites, a high
-  resolution band. `--example tune -- tune.wav`: twenty seconds of a tune of our own, played by Agnus and Paula. `bus` and `picture` draw one chip's work each, `fine` the ECS's super high resolution.
-- `python -B tools/amiga_chips_selftest.py` (from Retro-Recomp's root): an authored WHDLoad install, no game and no ROM, converted and played on both machines.
+- `python -B tools/amiga_chips_selftest.py --chips-only` (from Retro-Recomp's root): the chips' own tests, fifty-one short ones, with nothing but CMake and a compiler.
+- The same without `--chips-only`: an authored WHDLoad install, no game and no ROM, converted and played on both machines.
 - `python -B check/run.py --rr <Retro-Recomp source folder>`: each chip and the whole machine against vAmiga (Retro-Recomp's pinned one) on random scenes and programs. It writes
   only in `--work`. `--scenes` and `--first` choose how many scenes, and which. The numbers name the same scenes with clang only: GCC works out a call's arguments in another order.
 - A game: set `RETRO_RECOMP_AMIGA_CHIPS=1` and convert it with `--amiga-core chips`. It is measured and not published. An install whose name says NTSC gets the 60 Hz machine; `RR_ECS=1` gives any of them the ECS Denise.
+
+## Two versions, one behaviour
+
+The chips were first written in Rust (24 to 26 December 2026) and compared with vAmiga and with games in that form. Then they were rewritten in C++, so that a game needs no other compiler than the one Retro-Recomp ships,
+and the Rust version, which is no longer here, was the reference: the same random programs on both, 26 December 2026, Linux, clang. After every one of them, and while it ran, the bus, what the CPU read and waited, the registers, interrupts, collisions,
+picture, sound samples and the RAM had to be the same.
+
+| What | Programs | Values compared | Differ |
+|---|---|---|---|
+| The plain translation | 12,750 | 7.8 billion | 0 |
+| The faster one that is here (the last 1,700 with exactly this code) | 6,800 | 4.1 billion | 0 |
+
+In three more of the second row the comparison was cut short: with a programmed beam and bitplanes in every slot the CPU can wait for the bus for longer than the test allows, in Rust as in C++.
+Against vAmiga, 6,400 new random programs and scenes of the machine, Agnus and Denise, OCS and ECS, gave the same answer with both versions, line for line: 14 differ from vAmiga, of the rare kinds below.
+The authored install was equal to vAmiga's again, 3,000 frames on each of the four machines (OCS or ECS, 50 or 60 Hz), no instruction interpreted.
+
+So the figures below that name games were taken with the Rust version. The games were not converted again with this one.
 
 ## What was compared
 
@@ -35,8 +50,8 @@ All with vAmiga, on Linux with clang, 24 December 2026, on scenes never run befo
 | Keyboard with answers of every length; control ports | 1,000; 100,000 readings | 0 | bit |
 | The whole machine: random 68000 programs, seven kinds | 28,000 | 5 | instruction: registers, status, prefetch, clock; who has the bus; pixel; the RAM at the end |
 
-- The scenes that differ are rare cases of bitplane DMA turned on in mid-line, Copper writes in the clock something else looks, and the left edge of the visible picture. Faults planted on the
-  Rust side were noticed: 20 programs of 20, 12 to 20 scenes of 20 by kind.
+- The scenes that differ are rare cases of bitplane DMA turned on in mid-line, Copper writes in the clock something else looks, and the left edge of the visible picture. Faults planted on our
+  side were noticed: 20 programs of 20, 12 to 20 scenes of 20 by kind.
 - **Games** (the player's own installs, nothing of them is here): Rick Dangerous, Lotus Turbo Challenge 2, Shadow of the Beast, Turrican II, Pinball Dreams and Stunt Car Racer, converted by
   Retro-Recomp 1.15.6. Picture, RAM and registers of every frame, and the resload calls, equal to the conversion's vAmiga reference: 187,200 frames with the translated game, 180,000 with the
   interpreted CPU. Then on Windows 11, 43,200 frames, the same as on Linux. Lorenzo played all six there and found them good (25 December 2026).
@@ -146,7 +161,19 @@ CIAs and keyboard:
 - No Kickstart has run on the machine. Not there either: Amiga 1200, multiplayer, CD32 pads, a faster CPU.
 - The two filters follow the circuit's component values and are tested against its formula, within 3 %. They were not compared with vAmiga's or with a real Amiga. The change of rate is
   an average of the clocks of each sample.
-- Speed was measured for the Blitter alone: about the same as vAmiga's (9 to 13 ns a slot, both).
+
+## Speed
+
+Milliseconds per frame, 26 December 2026, one Linux cloud machine, clang; a PAL frame lasts 20 ms.
+
+| What | vAmiga | These chips, Rust | These chips, C++ |
+|---|---|---|---|
+| The authored install, whole player without a window, median of 5 runs, in turn | 2.18 | 8.29 | 3.90 |
+| The chips alone on a busy random screen, Amiga 500 | | 5.0 | 2.0 |
+| The same with the ECS Denise | | 5.7 | 3.1 |
+
+Where it came from: Denise draws the clocks of a line together when nothing was written to her, and a register write still counts at its own clock; the other chips pass quickly over the clocks in which nothing is due.
+The Blitter alone is slower than vAmiga's: 14 to 17 ns a slot against 9 to 11.
 
 ## Origin
 

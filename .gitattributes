@@ -5,8 +5,6 @@
 *.inc text eol=lf
 *.md text eol=lf
 *.toml text eol=lf
-*.rs text eol=lf
-*.lock text eol=lf
 *.yml text eol=lf
 *.ps1 text eol=crlf
 *.sh text eol=lf
