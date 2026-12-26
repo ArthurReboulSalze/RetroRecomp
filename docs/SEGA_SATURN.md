@@ -19,6 +19,7 @@ Status: **experimental**, from 1.15.7, on Windows. Some discs play well, others 
 | Guardian Heroes (USA) | plays: the story, the first fights and the street |
 | Radiant Silvergun (Japan) | plays: the first stage, as far as its boss |
 | Sega Rally Championship (USA) | plays: the demo, then races |
+| Sonic R (USA) | plays: the menus and a race |
 | Street Fighter Alpha 2 (USA) | plays: the opening movie, the menus and fights |
 | Panzer Dragoon II Zwei (USA) | **refused**: its pictures cannot be drawn after « New game » |
 
@@ -64,7 +65,7 @@ One executable: your disc is at its end, compressed without loss, and your BIOS 
 
 Every control can be changed in the game (F2); the other keys are [those of every machine](CONTROLS.md#keys-of-every-game).
 
-- **Saves.** The console's 32 KiB of battery memory is written to `datas/saves` soon after the game changes it, and again when you quit.
+- **Saves.** The console's 32 KiB of battery memory is written to `datas/saves` soon after the game changes it, and again when you quit. Read back by a new start of the game (Sonic R).
 - **Quick states.** F8 keeps and F9 loads the whole machine. A state belongs to the very game it was made with: after a new conversion the old ones are refused, with a message. Keep using the game's own saves.
 - **Picture.** Shown at 4:3, whatever the size the game draws. The looks and the screen filters are the shared ones.
 - **Speed.** The games tried held full speed on the development PC in short runs. No official figure exists yet, and a slow PC may not hold it.
@@ -93,13 +94,15 @@ after the vertical blank waits for the change of picture, and a processor that r
 
 What the route never reached is interpreted during play, and counted.
 
-**Interpreted instructions on that route**, by processor. These four games were converted on 25 and 26 December 2026 by a version that checked the first 3,600 of the 6,400 fields only:
+**Interpreted instructions on that route**, by processor. Conversions of 25 and 26 December 2026; but for Sonic R, by a version that checked the first 3,600 of the
+6,400 fields only:
 
 | Game | Main SH-2 | Second SH-2 | Sound 68000 |
 |---|---|---|---|
 | Guardian Heroes | 0.003 % | 15 instructions | 0.41 % |
 | Radiant Silvergun | 14.5 % | 152 instructions | 0.27 % |
 | Sega Rally Championship | 0.02 % | 0 | 0.004 % |
+| Sonic R (all 6,400 fields) | 0.07 % | 3,520 instructions | 0.02 % |
 | Street Fighter Alpha 2 | 0.05 % | 20 instructions | 0.54 % |
 
 These shares are of the route only: another level, or another character, can meet code the route never saw. The two DSPs are counted apart. Radiant Silvergun's first SH-2 stays at about 85 % native
