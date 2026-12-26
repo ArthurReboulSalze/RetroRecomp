@@ -7,6 +7,9 @@
 
 /* menu and options */
 #ifndef RRHK_STUBS_LINK_RETRO_MENU     /* a check that links native/retro_menu.c has the real one */
+void rr_menu_hot(int ox,int oy,int unit,int x,int y,int w,int h,int *row,int value,int key)
+    {(void)ox;(void)oy;(void)unit;(void)x;(void)y;(void)w;(void)h;(void)row;(void)value;(void)key;}
+void rr_menu_hot_flag(bool *flag,bool on) {(void)flag;(void)on;}
 const char *rr_menu_pad_name(int button) {(void)button;return "";}
 /* the wheel's page, compiled with the input module and never drawn here */
 void rr_menu_box(SDL_Renderer *r,int ox,int oy,int unit,int x,int y,int w,int h,int red,int green,int blue,int alpha)

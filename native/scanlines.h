@@ -96,7 +96,7 @@ static void rr_lit_gains(uint32_t gain[256], int boost) {
 }
 static uint32_t rr_lit_pixel(uint32_t p, const uint32_t gain[256]) {
     const uint32_t r = p >> 16 & 255, g = p >> 8 & 255, b = p & 255, top = r > g ? r > b ? r : b : g > b ? g : b, by = gain[top];
-    return (p & 0xff000000u) | (r * by + 128 >> 8) << 16 | (g * by + 128 >> 8) << 8 | (b * by + 128 >> 8);
+    return (p & 0xff000000u) | ((r * by + 128) >> 8) << 16 | ((g * by + 128) >> 8) << 8 | ((b * by + 128) >> 8);
 }
 
 /* One bright beam per console line, a Gaussian across the line (sigma: 0.24 of a line in the soft style), averaged over the
