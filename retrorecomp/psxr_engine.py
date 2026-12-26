@@ -29,7 +29,7 @@ from pathlib import Path
 from .core import ConversionError
 from .paths import ROOT
 
-PSXRECOMP_REV = '76458d969881cbfa5ca11c48be95687dfda04289'
+PSXRECOMP_REV = '30537de6b07401a9a3b5b39c84edda30a01068d4'
 PSXRECOMP_URL = 'https://github.com/RetroPortingToolKit/psxrecomp.git'
 CHECKOUT = 'RETRO_RECOMP_PSXRECOMP'
 # The revision at which the engine's runtime was found free of code that follows Beetle PSX or DuckStation, on Arthur's word: none yet. A game
@@ -55,13 +55,30 @@ SDL2_NAMES = {'SDL_LockSpinlock': 'SDL_AtomicLock', 'SDL_UnlockSpinlock': 'SDL_A
 # after that line), ...)), one row per file. Our lines only: nothing of the engine's text is here. A file that is not the pin's stops the build, so that a new
 # pin is looked at again. In order: the interpreter gave `ra` back to a load over the link of the `jal` that follows it. The shell of the
 # SCPH-5501 and 5502 does that at 0x80047268 (`beq; lw ra; jal`), so its introduction lost 40 bytes of stack and stopped (22 December 2026).
+# GetlocP said track 1, index 1 wherever the drive was when it was not playing: Tomb Raider II seeks into the gap before a track of music and
+# waits for that track and index 0 before it plays it, so it stayed on a black screen (26 December 2026).
 FIXES = (
-    ('runtime/src/dirty_ram_interp.c', '3fcfd102d8b5ddd3c16137053a6206cf28d263a053b4098346cb9f088b4c9a22', (
-        (421, 'static int ld_instruction_writes(uint32_t, uint32_t);\n'),
-        (471, '        /* A call that links into rt: its write comes after the load and wins. The load lands when the call\'s own delay slot\n'
+    ('runtime/src/dirty_ram_interp.c', '751324dc8c71a61008a04cb35009cd9d08ba296c8fafba118ec01beb1b44586e', (
+        (422, 'static int ld_instruction_writes(uint32_t, uint32_t);\n'),
+        (472, '        /* A call that links into rt: its write comes after the load and wins. The load lands when the call\'s own delay slot\n'
               '         * starts, so it lands the link. */\n'
               '        const int links = op == 3u || (op == 0u && fn == 9u) || (op == 1u && ((insn >> 16) & 0x1eu) == 0x10u);\n'
               '        if (links && ld_instruction_writes(insn, s_ld_pend_rt)) s_ld_pend_val = pc + 8u;\n'))),
+    ('runtime/src/cdrom.c', 'b49be7dca28819f4f1c5b8e0f899a2dde81479a0c0e03419d101619015cbd1fa', (
+        (2577, '        /* Past the data track, sub-channel Q names the track under the pickup, playing or not, and its gap: index 0, with a time\n'
+               '         * that runs down to the start of the track. */\n'
+               '        if (!subq_replacements_active && lba > 0 && cdda_track_for_lba((uint32_t)lba) > 1) {\n'
+               '            int part[6];\n'
+               '            track = cdda_track_for_lba((uint32_t)lba);\n'
+               '            track_lba = (int)iso_cdda_track_start_lba(iso_handle, track);\n'
+               '            lba_to_msf(lba < track_lba ? track_lba - lba : lba - track_lba, 0, &part[0], &part[1], &part[2]);\n'
+               '            lba_to_msf(lba, 150, &part[3], &part[4], &part[5]);\n'
+               '            response_push(bin_to_bcd(track));\n'
+               '            response_push(lba >= track_lba);\n'
+               '            for (int i = 0; i < 6; ++i) response_push(bin_to_bcd(part[i]));\n'
+               '            set_irq(CDIRQ_ACK);\n'
+               '            break;\n'
+               '        }\n'),)),
 )
 
 
@@ -350,6 +367,7 @@ LICENCES = (
     ('recomp-audio-core; also mips-, input-, persistence-, diagnostics- and mod-core', 'external/shared-cores/recomp-audio-core/LICENSE'),
     ('OpenBIOS', 'bios/OpenBIOS.LICENSE'),
     ('libchdr, with Zstandard, LZMA and miniz', 'runtime/licenses/libchdr-NOTICES.txt'),
+    ('bzip2', 'runtime/licenses/bzip2-NOTICES.txt'),
     ('libwebp', 'runtime/licenses/libwebp-NOTICES.txt'),
     ('stb_image', 'runtime/licenses/stb_image-NOTICES.txt'),
     ('json11', 'runtime/licenses/json11-LICENSE.txt'),

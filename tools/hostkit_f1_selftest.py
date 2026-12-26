@@ -101,6 +101,8 @@ def sega_32x() -> str:
     return adapter((ADAPTERS / 'rrhk_md.c').read_text(encoding='utf-8'))
 
 
+HOME = tuple(' -> '.join(names) for names in (('Arcade', 'Home'), ('Home', 'Arcade')))     # the Neo Geo's own group words, the same in every language
+
 MACHINES = {
     'md': console('md', defines=('RR16_MD=1',), headers=MD, deps=('segagenesisrecomp/runner', 'segagenesisrecomp/runner/include')),
     'md-menacer': console('md', defines=('RR16_MD=1',), headers={**MD, 'retro_gun_game.h': GUNS.format(gun=1)}, deps=('segagenesisrecomp/runner',), words=('Right click', 'Middle click')),
@@ -110,6 +112,7 @@ MACHINES = {
     'snes-scope': console('snes', headers={'retro_snes_game.h': '', 'retro_gun_game.h': GUNS.format(gun=3)}, words=('Right click', 'Middle click')),
     'ng': console('ng', defines=('RR16_NG=1',), headers={'ng_game.h': '', 'retro_gun_game.h': GUNS.format(gun=0)}, own={5: 'Enhanced', 11: 'AES: no BIOS'}),
     'ng-aes': console('ng', defines=('RR16_NG=1',), headers={'ng_game.h': '', 'retro_gun_game.h': GUNS.format(gun=0)}, answers={'rr_ng_aes_available': 1, 'rr_ng_aes': 1}, own={5: 'Enhanced', 11: 'AES -> Arcade'}),
+    'ng-home': console('ng', defines=('RR16_NG=1',), headers={'ng_game.h': '', 'retro_gun_game.h': GUNS.format(gun=0)}, answers={'rr_ng_home_available': 1}, own={5: 'Enhanced', 11: HOME[0]}),
     'cps1': console('cps1', defines=('RR16_CPS1=1',), headers={'cps1_game.h': '#define RR_CPS1_SET "x"\n#define RR_CPS1_DIP_COUNT 0\n#define RR_CPS1_PLAYERS 2\n#define RR_CPS1_TITLE "x"\n#define RR_CPS1_VERSION "x"\n#define RR_CPS1_ROTATION 0\n', 'retro_gun_game.h': GUNS.format(gun=0)}),
     'arcade': console('arcade', folders=('arcade_player',), extra=ARCADE),
     'nes': console('nes', headers={'retro_nes.h': '#define RR_NES_ZAPPER 0\n#define RR_NES_FOUR_SCORE 0\n#define RR_NES_ZAPPER_OPTIONAL 0\n#define RR_FRAME_SECONDS (1.0/60)\n'},
@@ -305,7 +308,7 @@ def catalogue() -> set[str]:
 
 
 SAME_OPTIONS = {'Auto', 'Amiga', 'Amiga CD32', 'Commodore CDTV', 'Atari ST', 'Amstrad CPC', 'Commodore 64'}
-SAME = {'Tab', 'Menu', 'Scanlines', 'A', 'B', 'C', 'X', 'Y', 'Z', 'L', 'R', 'D', 'I', 'II', 'III', 'IV', 'V', 'VI', 'L1', 'R1', 'L2', 'R2', 'L3', 'R3', 'Select', 'Start', 'Run', 'Mode', 'Chat', 'Analog', 'Service', 'Triangle', 'Test', 'Arcade -> AES', 'AES -> Arcade'}
+SAME = {'Tab', 'Menu', 'Scanlines', 'A', 'B', 'C', 'X', 'Y', 'Z', 'L', 'R', 'D', 'I', 'II', 'III', 'IV', 'V', 'VI', 'L1', 'R1', 'L2', 'R2', 'L3', 'R3', 'Select', 'Start', 'Run', 'Mode', 'Chat', 'Analog', 'Service', 'Triangle', 'Test', 'Arcade -> AES', 'AES -> Arcade', *HOME}
 
 
 def main(argv=None) -> int:

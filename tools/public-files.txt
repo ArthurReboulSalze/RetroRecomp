@@ -837,6 +837,7 @@ native/hostkit/words/cdtv.inc
 native/hostkit/words/coleco.inc
 native/hostkit/words/cpc.inc
 native/hostkit/words/msx.inc
+native/hostkit/words/ng.inc
 native/hostkit/words/psx.inc
 native/icon.c
 native/icon.h
@@ -1862,6 +1863,7 @@ retrorecomp/neogeo_catalogue.py
 retrorecomp/neogeo_codegen.py
 retrorecomp/neogeo_conversion.py
 retrorecomp/neogeo_enhanced_sound.py
+retrorecomp/neogeo_home.py
 retrorecomp/neogeo_homebrew.py
 retrorecomp/neogeo_knowledge.py
 retrorecomp/neogeo_optimization.py
@@ -2539,6 +2541,7 @@ tests/test_neogeo_converter.py
 tests/test_neogeo_discovery_limits.py
 tests/test_neogeo_enhanced_sound.py
 tests/test_neogeo_fixmask.py
+tests/test_neogeo_home.py
 tests/test_neogeo_homebrew.py
 tests/test_neogeo_liveness.py
 tests/test_neogeo_native.py

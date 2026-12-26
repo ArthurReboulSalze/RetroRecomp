@@ -32,10 +32,10 @@ class AdapterTests(unittest.TestCase):
         self.assertIn('rrhk_option_row_run(rows, SDL_SCANCODE_F11', adapter)
         # The host's values (session ABI 6): this PC's are written as key=value lines, the host's are applied at SETUP.
         self.assertIn(r'"clock=%s\nsystem=%s"', adapter)
-        for key in ('"clock"', '"system"', '"enhanced"', '"standard"', '"mvs"', '"aes"'):
+        for key in ('"clock"', '"system"', '"enhanced"', '"standard"', '"mvs"', '"aes"', '"home"'):
             self.assertIn(key, adapter)
         # A machine cannot change in the middle of a session: only the one running is honoured.
-        self.assertIn('(value[0] == \'a\') == (rr_ng_aes() != 0)', adapter)
+        self.assertIn('return !strcmp(value, system_names[running_system()]);', adapter)
         self.assertNotIn('RETRORECOMP_NETPLAY_PIPE', adapter + read('neogeo_main.c'))
 
     def test_the_session_pipe_name_is_the_kits(self):

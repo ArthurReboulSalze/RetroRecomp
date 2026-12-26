@@ -53,8 +53,9 @@ Playing a converted game needs no development tools. ROMs and downloaded box art
 are never included with Retro-Recomp: bring your own.
 
 When you choose a file or a folder, your system's own dialog opens: Explorer on Windows, with your network places;
-`zenity` or `kdialog` on Linux, when one is installed. Without them, Retro-Recomp draws its own list of folders, where you can
-also type or paste a path, a network one included.
+`zenity` or `kdialog` on Linux, when one is installed. Without them, or when they fail to open, Retro-Recomp draws its own list of
+folders, where you can also type or paste a path, a network one included. On Linux, if no dialog comes to the front, click the
+button again: Retro-Recomp's own list opens.
 
 <!-- The README and the index link to this heading: keep its words, or change the links with it (check_doc_links.py). -->
 ### Files some machines need from you
