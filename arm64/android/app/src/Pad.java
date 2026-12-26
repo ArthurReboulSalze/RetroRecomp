@@ -131,13 +131,13 @@ final class Pad extends View {
                 keys(console.keysRight, console.stepsRight, W - 14, 1068 - rows * h, p, h, 1);
             } else if (pad) {
                 thumbs(lx, rx, 600, k); sides(lx, rx, 600, k);
-                for (Button b : console.tops) { boolean two = console.tops.size() > 2; put(b, b.x < 0 ? lx : rx - 34, two ? 80 + 110 * b.y : 100, 0, k); }
+                for (Button b : console.tops) { boolean two = console.tops.size() > 2; put(b, b.x < 0 ? lx : Math.min(rx - 34, W - 177 - 105 * k), two ? 80 + 110 * b.y : 100, 0, k); }
             }
             if (pad) add(MENU, W - 78, 87, 57, 57, null, HOME, 0);
         } else {                                         // standing: the picture on top, the pad under it, then the keys: nothing covers the game
             unit = width / 1080f;
             float H = height / unit, h = 1080 / console.ratio, from = Math.min(H / 4 + h / 2, H / 2), base = 600 + h / 2, k = Math.min(1, (H - from) / (2400 - base));
-            if (pad) hole.set(0, Math.round((from - h) * unit), width, Math.round(from * unit)); else { hole.set(0, 0, width, height); from = H / 2 + h / 2; }
+            if (pad) hole.set(0, Math.max(0, Math.round((from - h) * unit)), width, Math.round(from * unit)); else { hole.set(0, 0, width, height); from = H / 2 + h / 2; }
             if (keyboard() && laid == 0) add(BOARD, 90, 70, 54, 54, null, 0, 0);
             if (typing) {
                 float n = wide(console.keysWhole), rows = high(console.keysWhole), p = Math.min(1060 / n, 200), space = H - 70 - from, tall = Math.min(Math.min(165, p * 1.42f), (space - (pad ? 300 : 0)) / rows), top = H - 70 - rows * tall;

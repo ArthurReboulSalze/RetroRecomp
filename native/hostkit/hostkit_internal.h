@@ -518,6 +518,7 @@ void rrhk_lcd_style_set(int style);   /* the LCD style an F3 look sets (the soft
 int rrhk_look_light(void);           /* video.c: about how much of the picture's light the filter keeps, of 100 (arm64/android raises the screen's) */
 int rrhk_look_style(void);           /* the style of the look the filter shows: the CRT style, the LCD panel, or -1 for the LCD grid */
 bool rrhk_filter_offered(int filter);   /* whether this machine offers the filter: the LCD on a handheld, xBR and Scale2x without a graphics page */
+void rrhk_crt_pass_mask(int mask);       /* the pass's « CRT mask » (RR_CRT_MASK_*) */
 void rrhk_crt_pass_detail(int detail);   /* the CRT pass and a 3D machine's picture (D35): 0 2D, 1 internal, -n console (mip n) */
 /* An LCD style on the graphics card (scanlines.h rr_lcd_on_card) for the machine's panel; false: not drawn (the real screen then) */
 bool rrhk_lcd_pass_draw(SDL_Renderer *ren, const uint32_t *pixels, int width, int height, int pitch, const SDL_Rect *dst,

@@ -423,14 +423,16 @@ static const uint32_t *lit_picture(RrhkRun *run, const uint32_t *pixels, int wid
     }
     return run->lit;
 }
+static volatile bool look_plain_lines;      /* the picture shown has lines too fine for dark ones (scanlines.h); read from the app's own thread */
 int rrhk_look_light(void) {      /* measured on the pictures of six games, in linear light, with « true colours »; the black and white panel keeps its own */
-    static const int crt[RR_CRT_STYLES] = {[RR_CRT_SOFT] = 43, [RR_CRT_SHARP] = 44, [RR_CRT_ARCADE] = 28, [RR_CRT_LIGHT] = 80, [RR_CRT_HYLLIAN] = 34};
+    static const int crt[2][RR_CRT_STYLES] = {{[RR_CRT_SOFT] = 43, [RR_CRT_SHARP] = 44, [RR_CRT_ARCADE] = 28, [RR_CRT_LIGHT] = 80, [RR_CRT_HYLLIAN] = 34},
+                                              {[RR_CRT_SOFT] = 76, [RR_CRT_SHARP] = 86, [RR_CRT_ARCADE] = 56, [RR_CRT_LIGHT] = 96, [RR_CRT_HYLLIAN] = 63}};      /* no dark lines */
     const int style = rrhk_look_style();
     switch (rrhk.filter) {
-    case RR_FILTER_CRT_FLAT: case RR_FILTER_CRT_CURVED: return crt[style >= 0 && style < RR_CRT_STYLES ? style : RR_CRT_SOFT];
+    case RR_FILTER_CRT_FLAT: case RR_FILTER_CRT_CURVED: return crt[look_plain_lines][style >= 0 && style < RR_CRT_STYLES ? style : RR_CRT_SOFT];
     case RR_FILTER_LCD: return style < 0 ? 70 : rr_lcd_kind(style) == RR_PANEL_DMG ? 100 : style >= RR_PANELS ? 93 : 78;
-    case RR_FILTER_SCANLINES: return 81;
-    case RR_FILTER_SCANLINES_LIGHT: return 93;
+    case RR_FILTER_SCANLINES: return look_plain_lines ? 100 : 81;
+    case RR_FILTER_SCANLINES_LIGHT: return look_plain_lines ? 100 : 93;
     default: return 100;
     }
 }
@@ -447,6 +449,10 @@ void rrhk_present_picture(RrhkRun *run) {
     if (!pixels || width <= 0 || height <= 0) {
         SDL_SetRenderDrawColor(ren, 0, 0, 0, 255); SDL_RenderClear(ren);
         return;
+    }
+    {
+        const int own = m->raster_height();
+        look_plain_lines = own > RR_CRT_FINE_LINES || rrhk_game_rect(ren).h < 2 * own;
     }
     pixels = flash_shown(run, pixels, width, height, m->pixel_pitch ? m->pixel_pitch() : m->max_width);
     /* D35: the style of the look (the CRT style; the LCD's panel, -1 for its grid), and the real screen's slow response */
@@ -467,6 +473,7 @@ void rrhk_present_picture(RrhkRun *run) {
     if ((rrhk.filter == RR_FILTER_CRT_FLAT || rrhk.filter == RR_FILTER_CRT_CURVED) && !run->software && !run->crt_pass_off) {
         const SDL_Rect dst = rrhk_game_rect(ren);
         const int rows = m->pixel_pitch ? m->pixel_pitch() : m->max_width;     /* the picture's row pitch, in pixels */
+        rrhk_crt_pass_mask(rrhk.crt_mask);
         rrhk_crt_pass_detail(!raised ? 0 : halvings ? -halvings : 1);
         if (rrhk_crt_pass_draw(ren, pixels, width, height, rows, &dst, m->raster_height(), rrhk.filter == RR_FILTER_CRT_CURVED, style)) {
             rrhk_shot_grab(run, ren, &dst);       /* G7: a screenshot is this, before the reticle */

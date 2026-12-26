@@ -27,11 +27,15 @@ static void touch_key(int key) {
     }
 }
 /* What the player uses now, for the hints: a finger, or keys and buttons. Back (Escape) and the pad drawn on the screen are no change. */
+/* Android: a key of the ColecoVision's keypad drawn on the screen comes as a key of its own (arm64/android Keys.java) */
+static bool touch_drawn_key(SDL_Scancode k) {
+    return RRHK_NO_WINDOW && ((k >= SDL_SCANCODE_1 && k <= SDL_SCANCODE_0) || k == SDL_SCANCODE_LEFTBRACKET || k == SDL_SCANCODE_RIGHTBRACKET);
+}
 static void touch_observe(const SDL_Event *e) {
     if (e->type == SDL_FINGERDOWN) rrhk_touched = true;
     else if (e->type == SDL_MOUSEBUTTONDOWN && e->button.which != SDL_TOUCH_MOUSEID) rrhk_touched = false;
     else if (e->type == SDL_KEYDOWN && !e->key.repeat && e->key.padding2 != TOUCH_MARK && e->key.keysym.scancode != SDL_SCANCODE_ESCAPE &&
-             e->key.keysym.scancode != SDL_SCANCODE_AC_BACK) rrhk_touched = false;
+             e->key.keysym.scancode != SDL_SCANCODE_AC_BACK && !touch_drawn_key(e->key.keysym.scancode)) rrhk_touched = false;
     else if (e->type == SDL_CONTROLLERBUTTONDOWN && rrhk_touched && e->cbutton.which != TOUCH_PAD) {
         const char *name = SDL_GameControllerName(SDL_GameControllerFromInstanceID(e->cbutton.which));
         if (!name || strcmp(name, "Retro-Recomp touch pad")) rrhk_touched = false;

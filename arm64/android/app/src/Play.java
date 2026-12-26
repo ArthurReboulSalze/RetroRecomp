@@ -2,6 +2,10 @@ package com.retrorecomp.app;
 
 import android.content.Context;
 import android.content.Intent;
+import android.hardware.Sensor;
+import android.hardware.SensorEvent;
+import android.hardware.SensorEventListener;
+import android.hardware.SensorManager;
 import android.hardware.input.InputManager;
 import android.graphics.Rect;
 import android.os.Bundle;
@@ -44,7 +48,7 @@ public class Play extends SDLActivity implements InputManager.InputDeviceListene
         nativeSetenv("RR_ANDROID_LOG", new File(logs, "last-game.log").getPath());
         nativeSetenv("HOME", getFilesDir().getPath());
         nativeSetenv("TMPDIR", getCacheDir().getPath());
-        if (getDisplay() != null) nativeSetenv("RR_ANDROID_REFRESH_HZ", String.valueOf(getDisplay().getMode().getRefreshRate()));      // the game follows the screen from its first picture
+        if (getDisplay() != null) nativeSetenv("RR_ANDROID_REFRESH_HZ", String.valueOf(getDisplay().getRefreshRate()));      // the game follows the screen from its first picture
         String console = new File(game).getParentFile().getName();
         for (String one : new String[] {"MSX", "MSX2", "MSX2+", "ZX Spectrum", "Amstrad CPC"})      // a computer takes the mouse at a click: a finger is none there
             if (one.equals(console)) nativeSetenv("SDL_TOUCH_MOUSE_EVENTS", "0");
@@ -63,15 +67,37 @@ public class Play extends SDLActivity implements InputManager.InputDeviceListene
     private final Runnable shine = this::shine;
     private float shown = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE;
     private void shine() {
-        int kept = light(), now = Settings.System.getInt(getContentResolver(), Settings.System.SCREEN_BRIGHTNESS, 0);
+        long time = SystemClock.uptimeMillis();
+        int kept = time < free ? 100 : light(), now = Settings.System.getInt(getContentResolver(), Settings.System.SCREEN_BRIGHTNESS, 0);
         float wanted = kept <= 0 || kept >= 100 || now <= 0 ? WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE : Math.min(1f, now / 255f * 100 / kept);
         if (wanted != shown) {
             WindowManager.LayoutParams at = getWindow().getAttributes();
             at.screenBrightness = shown = wanted;
             getWindow().setAttributes(at);
         }
+        boolean auto = shown >= 0 && Settings.System.getInt(getContentResolver(), Settings.System.SCREEN_BRIGHTNESS_MODE, 0) == Settings.System.SCREEN_BRIGHTNESS_MODE_AUTOMATIC;
+        if (auto != watching) watch(auto);
+        if (!auto || lux < 0) other = 0;
+        else if (first < 0) first = lux;
+        else if (Math.max(lux, first) + 5 < 2.5f * (Math.min(lux, first) + 5)) other = 0;
+        else if (other == 0) other = time;
+        else if (time - other > 2000) { free = time + 2500; other = 0; }
         mLayout.postDelayed(shine, 400);
     }
+    /** The phone's automatic brightness stops while a window asks for its own: when the room's light has changed for good, it is let free for a moment and its new level taken. */
+    private void watch(boolean on) {
+        SensorManager sensors = getSystemService(SensorManager.class);
+        Sensor sensor = sensors.getDefaultSensor(Sensor.TYPE_LIGHT);
+        watching = on; first = lux = -1; other = 0;
+        if (!on) sensors.unregisterListener(room); else if (sensor != null) sensors.registerListener(room, sensor, SensorManager.SENSOR_DELAY_NORMAL);
+    }
+    private boolean watching;
+    private float lux = -1, first = -1;                     // the room's light now, and when the screen's level was taken
+    private long other, free;                               // since when it is another; until when the phone chooses
+    private final SensorEventListener room = new SensorEventListener() {
+        @Override public void onSensorChanged(SensorEvent e) { lux = e.values[0]; }
+        @Override public void onAccuracyChanged(Sensor s, int a) { }
+    };
     private static native int light();                      // start.c
 
     /** Where the game's picture goes: the whole screen with a real pad, else the room the pad on the screen leaves. */
@@ -147,7 +173,7 @@ public class Play extends SDLActivity implements InputManager.InputDeviceListene
 
     /** SDL waits here for the game to end (it writes its saves); a game leaves state behind, so its process goes with it. */
     @Override protected void onDestroy() {
-        if (!mBrokenLibraries) mLayout.removeCallbacks(shine);
+        if (!mBrokenLibraries) { mLayout.removeCallbacks(shine); watch(false); }
         if (!mBrokenLibraries) getSystemService(InputManager.class).unregisterInputDeviceListener(this);
         super.onDestroy();
         System.exit(0);
