@@ -201,6 +201,8 @@ pub struct Card {
     pub cover: Option<Image>,
     pub scaled: Option<(i32, i32, Image)>,
     pub metadata: Json,
+    /// The BIOS the game was made with, on a machine that has the choice (the Neo Geo).
+    pub firmware: String,
     /// A passing word under the cover (« Loading… », « Box art saved »…).
     pub message: String,
     /// A search of its own runs (Find cover, Fetch info): its buttons wait.
@@ -553,6 +555,9 @@ pub fn card_info(ui: &Ui) -> String {
     }
     let data = &games.card.metadata;
     let mut lines = vec![ui.systems.get(&game.system).map_or(game.system.clone(), |system| system.name.clone()), String::new()];
+    if !games.card.firmware.is_empty() {
+        lines.insert(1, format!("{}: {}", ui.strings.t("ng_firmware_label"), games.card.firmware));
+    }
     let known = !data.obj().is_empty();
     for key in ["release", "developer", "publisher", "genre", "players"] {
         let value = data.get(key).str();

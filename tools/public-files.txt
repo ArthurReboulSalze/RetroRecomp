@@ -183,6 +183,7 @@ assets/locales/ja.json
 assets/locales/ru.json
 assets/locales/zh.json
 assets/mitchell-catalogue.json
+assets/neofree-bios-logo.png
 assets/neofree-bios/neofree-bios-0.3.zip
 assets/neogeo-catalogue.json
 assets/release-stamps.json
@@ -321,6 +322,8 @@ gui/src/display.rs
 gui/src/earlier.rs
 gui/src/extras.rs
 gui/src/extras_app.rs
+gui/src/firmware_app.rs
+gui/src/firmware_card.rs
 gui/src/form.rs
 gui/src/games.rs
 gui/src/games_app.rs

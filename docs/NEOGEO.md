@@ -114,7 +114,13 @@ by the exact content of its four system files (`retrorecomp/neogeo_neofree.py`).
 
 - **Which BIOS a conversion takes** (`retrorecomp/bios_choice.py`): `--ng-bios` when given; else the answer saved for the machine; else the
   player's own BIOS when one is set, and NeoFree BIOS when none is. `--ng-bios neofree` names NeoFree BIOS. Changing the setting marks no
-  game "to reconvert", but a game that is converted again takes the BIOS chosen. The report names the BIOS of the game.
+  game "to reconvert", but a game that is converted again takes the BIOS chosen. The report names the BIOS of the game, and so does its card in
+  Compiled Games.
+- **The question.** A player whose own BIOS is set, or who has a game made with one, is asked once, before the first conversion of a Neo Geo
+  game that would start a line: Convert, Convert all, Reconvert in Compiled Games and in the front-end, and a room's Reconvert
+  (`gui/src/firmware_app.rs`, `retrorecomp/ui_bridge_bios.py`). Closed without an answer, the card converts nothing and comes back the next time.
+  Games added to a running line take that line's BIOS and are not asked about. The card says that the console AES goes away only to a player
+  whose archive, or one of the games concerned, has it.
 - **A game made with the player's own BIOS is never made again with NeoFree BIOS unasked.** With no BIOS set any more and nothing chosen,
   the window asks, and the command line leaves that game as it is (`skipped`) with a line that says how to choose. "Reconvert" in Compiled
   Games first takes the BIOS back from the game itself. A game never made takes NeoFree BIOS.
@@ -252,7 +258,7 @@ The Neo Geo shares the common menus, the F3 looks and the F2 pages
   an unfamiliar screen releases it after 240 guest frames, Reset rearms it and
   loading a state releases it. The BIOS, CPU scheduling, raw framebuffer, sound
   and headless output are unchanged.
-- **Options → Machines → Neo Geo**: NeoFree BIOS or yours, for the next conversions; your BIOS archive (checked before conversion, path stored
+- **Options → Machines → Neo Geo**: NeoFree BIOS or yours, for the next conversions; with yours, your BIOS archive (checked before conversion, path stored
   with the preferences, a relative path inside the app folder stays portable) and the
   discovery scan level.
 - **Front art.** Reviewed cover references (public links and metadata only) replace

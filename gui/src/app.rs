@@ -37,6 +37,8 @@ pub enum Action {
     None,
     /// The player's copies of the games about to be converted: remove them (true) or keep them (copies.rs).
     Copies(bool),
+    /// The BIOS of the Neo Geo games about to be converted: `neofree`, `own`, or None, the card closed (firmware_app.rs).
+    Firmware(Option<&'static str>),
     Btn(Btn),
     /// A tick of the columns' menu (Compiled Games' list, or the queue's), and its last line (columns.rs).
     Column(bool, &'static str),
@@ -1628,6 +1630,7 @@ impl App {
             Action::Wall(act) => self.wall_act(act),
             Action::Mp(act) => self.mp_act(act),
             Action::Copies(_) => self.sheet_answer(action, crate::sheet::Answer::default()),      // Escape, a click beside the card
+            Action::Firmware(choice) => self.firmware_answered(choice),
             Action::Extra(act) => self.extra_act(act),
             Action::ToolsInstall(keys, missing) => self.tools_install(keys, missing),
         }
@@ -1650,7 +1653,7 @@ impl App {
             return;
         }
         if new_line {
-            self.ask_copies(crate::copies::Waiting::Queue { keys, all });      // then convert_now
+            self.ask_firmware(crate::firmware_app::Start::Line(crate::copies::Waiting::Queue { keys, all }));     // then the copies, then convert_now
         } else if new_request || !self.ui.stopping {
             self.convert_now(keys, all, None);
         }
@@ -3160,6 +3163,7 @@ impl App {
             }
             self.redraw();
         }
+        self.firmware_go_on();
         self.copies_go_on();
         match self.next_wake() {
             Some(at) => event_loop.set_control_flow(ControlFlow::WaitUntil(at)),

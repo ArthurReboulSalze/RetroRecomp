@@ -16,7 +16,7 @@ mod bundle_app;
 mod bundle_tests;
 mod columns;
 mod copies;
-#[allow(dead_code)] // drawn for Arthur first; wired once he has approved it
+mod firmware_app;
 mod firmware_card;
 mod covers;
 mod cover_cache;

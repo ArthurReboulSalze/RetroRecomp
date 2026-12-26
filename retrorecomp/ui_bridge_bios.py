@@ -2,15 +2,34 @@
 whose own BIOS is set, at their first Neo Geo conversion, and for one with none set who made some of these games with their own BIOS; one
 who chose already, in Options too, is not asked (Arthur, 26 December 2026).
 
-The window asks `ng_firmware_question` before `copies` and the conversion. A card closed without an answer saves nothing: the
-conversion goes on with the player's own BIOS (with none set, those games are left as they are: bios_choice.waits), and the question comes
-again next time."""
+The window (gui/src/firmware_app.rs) asks `ng_firmware_question` before `copies` and every conversion that would start a line. A card closed
+without an answer saves nothing and converts nothing, and the question comes again next time. What joins a running line is not asked about: it
+takes that line's BIOS."""
 from __future__ import annotations
+
+from pathlib import Path
 
 from . import bios_choice
 from .ui_bridge_games import background
 
-NO_QUESTION = {'ask': False, 'games': 0, 'saves': ''}
+NO_QUESTION = {'ask': False, 'games': 0, 'saves': '', 'console': False}
+
+
+def console_mode(choice, saved: dict, made) -> bool:
+    """Whether the player's own BIOS has the console mode (AES, F11), which goes away with the free one: in the archive set, or in a game of
+    `made`. True when the archive set cannot be read: it cannot be told then."""
+    from .bios_tree import lookup
+    from .compiled_games import read_json
+    from .neogeo import validate_bios
+    from .paths import selected_bios_path
+    own = selected_bios_path(saved.get(choice.path)) or lookup([choice.path]).get(choice.path)
+    if own:
+        try:
+            if 'aes' in validate_bios(Path(own)):
+                return True
+        except (OSError, ValueError):
+            return True
+    return any((read_json(game.report).get('runtime_modes') or {}).get('aes_available') is True for game in made)
 
 
 class BiosServices:
@@ -18,24 +37,29 @@ class BiosServices:
 
     @background
     def op_ng_firmware_question(self, keys, where='queue'):
-        """{'ask', 'games', 'saves'}: whether to ask, for the rows `keys` of the queue (`queue`) or of Compiled Games (`games`); how
-        many of these games were made with the player's own BIOS (0: none is made yet); what becomes of their scores with the free one
-        (`carried`, `fresh`, '' = no such game)."""
+        """{'ask', 'games', 'saves', 'console'}: whether to ask, for the rows `keys` of the queue (`queue`) or of Compiled Games
+        (`games`), or for a room's reconversion (`room`: the host's pick, or no key for a guest's own export); how many of these games
+        were made with the player's own BIOS (0: none is made yet); what becomes of their scores with the free one (`carried`, `fresh`,
+        '' = no such game); whether the player's BIOS has a console mode of its own, which the free one replaces."""
         choice = bios_choice.of('ng')
         if choice is None or self.line is not None or bios_choice.answer(choice, self.saved) is not None:
             return dict(NO_QUESTION)
         try:
             keys = list(keys)
+            if where == 'room':
+                entry = self.mp_entry(keys[0]) if keys else (self.mp_own_answer() or {}).get('entry')
+                keys, where = [entry.key] if entry is not None else [], 'games'
             if not self.has_neo_geo(keys, where):
                 return dict(NO_QUESTION)
-            made = sum(bios_choice.of_game(game) == bios_choice.OWN for game in self.games_made(keys, where))
+            made = [game for game in self.games_made(keys, where) if bios_choice.of_game(game) == bios_choice.OWN]
             if not made and not bios_choice.own_set(choice, self.saved):
                 return dict(NO_QUESTION)
+            console = console_mode(choice, self.saved, made)
         except Exception as error:              # never in the way of a conversion
             from .game_logs import swallowed
             swallowed('the BIOS question', error)
             return dict(NO_QUESTION)
-        return {'ask': True, 'games': made, 'saves': '' if not made else 'carried' if choice.saves else 'fresh'}
+        return {'ask': True, 'games': len(made), 'saves': '' if not made else 'carried' if choice.saves else 'fresh', 'console': console}
 
     def queue_rows(self, keys) -> list:
         from .ui_bridge import QUEUE_LOCK

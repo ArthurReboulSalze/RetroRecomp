@@ -3,14 +3,16 @@
 **A Neo Geo game needs no BIOS file any more.** [NeoFree BIOS](https://github.com/ArthurReboulSalze/NeoFree-BIOS) 0.3, our own free system ROM (MIT),
 is inside Retro-Recomp. Drop a game, press Convert.
 
-- **You already use your own BIOS?** It stays yours, and nothing you converted changes by itself. You are asked once, at your next Neo Geo
-  conversion, and you can change your mind in **Options → Machines → Neo Geo**: no game is marked "to reconvert" because of it, and a game
-  you convert again takes the BIOS chosen. The command line never asks; `--ng-bios` still takes your archive, or `neofree`.
+- **You already use your own BIOS?** It stays yours, and nothing you converted changes by itself. A card asks you once, at your next Neo Geo
+  conversion, whatever starts it (Convert, Reconvert, the front-end, a multiplayer room): **Keep my BIOS** or **Switch to NeoFree**. Close it and nothing is
+  converted; it asks again the next time. You can change your mind in **Options → Machines → Neo Geo**, where your archive's field shows with
+  "My own BIOS" only: no game is marked "to reconvert" because of it, and a game you convert again takes the BIOS chosen. The card of a game in
+  Compiled Games names its BIOS. The command line never asks; `--ng-bios` still takes your archive, or `neofree`.
 - **A game made with your BIOS is never made again with NeoFree BIOS unasked.** If no BIOS is set any more and you chose nothing, the window
   asks, and the command line leaves that game as it is and says how to choose.
 - **F11 changes between Arcade and Home** in a game made with NeoFree BIOS: the game restarts as on an arcade board or as on a console, and the choice
-  is kept for the Neo Geo games of the folder. With your own BIOS, F11 is what it was (arcade MVS, and console AES with `neo-epo.bin`). An
-  arcade-only cartridge still says "Arcade Only". In a match, the host's mode is every seat's.
+  is kept for the Neo Geo games of the folder. With your own BIOS, F11 is what it was (arcade MVS, and console AES with `neo-epo.bin`). If your BIOS has that console
+  mode, the card says that Home takes its place. An arcade-only cartridge still says "Arcade Only". In a match, the host's mode is every seat's.
 - **Your scores and your memory card follow.** A game you played with your BIOS and convert with NeoFree BIOS takes them over, after a check that it reads
   them; the settings of the BIOS menu and the memory card of the console mode are not taken. Your old save stays where it is, untouched. If the
   check fails, the game starts fresh. The report says what came, the card and the scores apart. **Close the game before you convert it**: while it
@@ -25,5 +27,5 @@ game's own request.
 **Quick states:** those a Neo Geo game made in 1.15.6 are refused once the game is converted again, with your own BIOS too: the build file is part of
 their key, which other changes of this release move as well. **Scores, saves and the memory card are kept.**
 
-**Proof:** `tests/test_neogeo_home.py`, `tests/test_neogeo_neofree.py`, `tests/test_neogeo_takeover.py`, `tests/test_bios_choice.py`; what was played with this release of
+**Proof:** `tests/test_neogeo_home.py`, `tests/test_neogeo_neofree.py`, `tests/test_neogeo_takeover.py`, `tests/test_bios_choice.py`, and the window's own (`gui/src/firmware_app.rs`); what was played with this release of
 NeoFree BIOS, and what was not, is in [NEOGEO.md](NEOGEO.md#neofree-bios). Not checked: Linux, a match in Home between two computers.

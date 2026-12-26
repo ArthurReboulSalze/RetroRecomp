@@ -708,10 +708,11 @@ impl App {
             WAct::CustomResetGo(key) => self.games_request("custom_settings_reset", obj([("key", key.into())]), GPending::Custom),
             WAct::Reconvert(keys) => {
                 if !keys.is_empty() && self.can_reconvert() {
-                    self.ui.games.looking_up = true;
-                    self.ui.games.note = Some(self.ui.tr("rom_searching"));
-                    let fields = obj([("keys", keys.into()), ("level", Json::Null), ("skip_missing", false.into())]);
-                    self.games_request("reconvert", fields, GPending::Reconvert);
+                    if self.ui.converting {
+                        self.reconvert_now(keys, None, false, None);        // joins the line: not asked about
+                    } else {
+                        self.ask_firmware(crate::firmware_app::Start::FrontEnd(keys));
+                    }
                 }
             }
             WAct::RemoveCover(keys) => {

@@ -36,6 +36,8 @@ NOT_INPUTS = (
     'assets/discord-symbol-white.png',
     # The logo in Help and the credits, which the window colours as its theme: read by the interface only.
     'assets/Retro-Recomp-mark.png',
+    # NeoFree BIOS's logo on the question about the Neo Geo's BIOS (gui/src/firmware_app.rs): read by the interface only.
+    'assets/neofree-bios-logo.png',
     'assets/compilation-knowledge.json.gz', 'assets/cover-references.json', 'assets/font-coverage.json',
     # The window's conversion time estimates (time_estimates.py): read by the interface only.
     'assets/conversion-times.json',

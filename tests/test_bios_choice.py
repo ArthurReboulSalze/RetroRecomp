@@ -10,7 +10,7 @@ from unittest import mock
 
 from retrorecomp import batch, bios_choice, bios_tree, neogeo_neofree
 from retrorecomp.gui_common import run_options
-from retrorecomp.ui_bridge_bios import BiosServices, NO_QUESTION
+from retrorecomp.ui_bridge_bios import BiosServices, console_mode, NO_QUESTION
 
 FREE = neogeo_neofree.FAMILY
 CHOICE = bios_choice.CHOICES['ng']
@@ -32,9 +32,9 @@ class ChoiceCase(unittest.TestCase):
             patcher.start()
             self.addCleanup(patcher.stop)
 
-    def report(self, name, bios):
+    def report(self, name, bios, **more):
         path = self.root / (name + '.json')
-        path.write_text(json.dumps({'bios': bios}), encoding='utf-8')
+        path.write_text(json.dumps({'bios': bios, **more}), encoding='utf-8')
         return SimpleNamespace(system='ng', identity=name, report=str(path))
 
 
@@ -161,19 +161,42 @@ class QuestionTests(ChoiceCase):
     def test_it_is_asked_once_of_a_player_whose_own_bios_is_set(self):
         own, free = self.report('one', {'sha256': 'a' * 64}), self.report('two', {'sha256': 'b' * 64, 'family': FREE})
         saved = {'ng_bios': 'own.zip'}
-        self.assertEqual(self.ask([own, free], saved), {'ask': True, 'games': 1, 'saves': 'carried'})
-        self.assertEqual(self.ask([own, free], saved, where='queue'), {'ask': True, 'games': 1, 'saves': 'carried'})
-        fresh = {'ask': True, 'games': 0, 'saves': ''}          # a first conversion, or games made with the free one only
+        told = {'ask': True, 'games': 1, 'saves': 'carried', 'console': True}           # that archive cannot be read: the console mode is named
+        self.assertEqual(self.ask([own, free], saved), told)
+        self.assertEqual(self.ask([own, free], saved, where='queue'), told)
+        fresh = {**told, 'games': 0, 'saves': ''}               # a first conversion, or games made with the free one only
         self.assertEqual(self.ask([free], saved), fresh)
         self.assertEqual(self.ask([], saved, where='queue'), fresh)
-        self.assertEqual(self.ask([own, free], {}), {'ask': True, 'games': 1, 'saves': 'carried'})      # none set, and a game made with one
+        self.assertEqual(self.ask([own, free], {}), {**told, 'console': False})         # none set, and a game made with one
         for games, preferences, line in (([free], {}, None), ([own], saved, object()), ([], saved, None),
                                          ([own], {**saved, 'ng_firmware': 'own'}, None), ([own], {**saved, 'ng_firmware': FREE}, None)):
             self.assertEqual(self.ask(games, preferences, line), NO_QUESTION)
 
     def test_a_report_that_cannot_be_read_counts_for_no_game(self):
         broken = SimpleNamespace(system='ng', identity='one', report=str(self.root / 'missing.json'))
-        self.assertEqual(self.ask([broken], {'ng_bios': 'own.zip'}), {'ask': True, 'games': 0, 'saves': ''})
+        self.assertEqual(self.ask([broken], {'ng_bios': 'own.zip'}), {'ask': True, 'games': 0, 'saves': '', 'console': True})
+
+    def test_the_console_mode_is_named_to_a_player_who_has_it(self):
+        mode = lambda made, **found: self.with_archive(made, found)
+        self.assertTrue(mode((), aes={'crc32': 'd27a71f1'}))
+        self.assertFalse(mode(()))
+        plain, console = self.report('plain', {'sha256': 'a' * 64}), self.report('console', {'sha256': 'a' * 64}, runtime_modes={'aes_available': True})
+        self.assertFalse(console_mode(CHOICE, {}, [plain]))
+        self.assertTrue(console_mode(CHOICE, {}, [plain, console]))             # no archive set any more: the game made tells
+
+    def with_archive(self, made, found):
+        with mock.patch('retrorecomp.neogeo.validate_bios', return_value={'sha256': 'a' * 64, **found}):
+            return console_mode(CHOICE, {'ng_bios': str(self.root / 'own.zip')}, made)
+
+    def test_a_room_names_the_hosts_pick_or_the_guests_own_export(self):
+        own = self.report('one', {'sha256': 'a' * 64})
+        for keys, answer, asks in ((['pick'], None, True), ([], {'entry': SimpleNamespace(key='mine')}, True), ([], None, False), (['gone'], None, False)):
+            bridge = BiosServices()
+            bridge.saved, bridge.line = {'ng_bios': 'own.zip'}, None
+            bridge.mp_entry = lambda key: SimpleNamespace(key=key) if key == 'pick' else None
+            bridge.mp_own_answer = lambda: answer
+            bridge.chosen_games = lambda keys: [own] if keys in (['pick'], ['mine']) else []
+            self.assertEqual(bridge.op_ng_firmware_question(keys, 'room')['ask'], asks, (keys, answer))
 
     def test_the_answer_is_the_setting(self):
         bridge, kept = BiosServices(), {}
@@ -209,6 +232,8 @@ class OptionsTests(ChoiceCase):
         with tempfile.TemporaryDirectory() as games:
             window = Conversation()
             self.addCleanup(window.close)
+            # the data folder is that of the whole run: the next test finds no BIOS set
+            self.addCleanup(lambda: window.ask('preferences', values={'ng_bios': '', 'ng_firmware': '', 'output': '', 'custom_output': False}))
             window.ask('preferences', values={'output': games, 'custom_output': True, 'language': 'en', 'ng_bios': 'own.zip'})
             values, options = self.page(window)
             self.assertEqual((options[0]['name'], options[0]['kind'], options[0]['top']), ('ng_firmware', 'choice', True))

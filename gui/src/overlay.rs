@@ -429,16 +429,18 @@ pub struct Dialog {
     /// width, from the card's left margin; the right one's at its right margin, one width, the first on the top row and the last
     /// on the bottom one. None: the buttons in one row, right-aligned.
     pub columns: Option<(Vec<usize>, Vec<usize>)>,
-    hover: Option<usize>,
-    focus: usize,
-    rects: Vec<Rect>,
-    frame: Rect,
+    /// A picture at the left and small print (firmware_card.rs); None: the words alone.
+    pub plate: Option<Box<crate::firmware_card::Plate>>,
+    pub(crate) hover: Option<usize>,
+    pub(crate) focus: usize,
+    pub(crate) rects: Vec<Rect>,
+    pub(crate) frame: Rect,
 }
 
 impl Dialog {
     pub fn new(title: String, message: String, choices: Vec<Choice>, escape: Action) -> Dialog {
         let focus = choices.iter().position(|choice| choice.primary).unwrap_or(0);
-        Dialog { title, message, choices, escape, columns: None, hover: None, focus, rects: Vec::new(), frame: Rect::default() }
+        Dialog { title, message, choices, escape, columns: None, plate: None, hover: None, focus, rects: Vec::new(), frame: Rect::default() }
     }
 
     pub fn with_columns(mut self, left: Vec<usize>, right: Vec<usize>) -> Dialog {
@@ -463,6 +465,11 @@ impl Dialog {
     }
 
     pub fn paint(&mut self, p: &mut Paint, window: (i32, i32)) {
+        if let Some(mut plate) = self.plate.take() {
+            plate.paint(self, p, window);
+            self.plate = Some(plate);
+            return;
+        }
         let pal = p.pal;
         p.c.fill_alpha(Rect::new(0, 0, window.0, window.1), 0x000000, 110);
         let pad = p.px(22.0);
