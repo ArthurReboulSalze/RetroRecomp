@@ -60,7 +60,7 @@ Machine ids: `sms` Master System, `gg` Game Gear, `gb` Game Boy, `gbc` Game Boy 
 | [libretro/mupen64plus-libretro-nx](https://github.com/libretro/mupen64plus-libretro-nx) | n64 | `15bada8` | `15bada85906593376e8fd697f1b0b3af3a20f512` | `n64_core.CORE_REV` |
 | [emutos/emutos](https://github.com/emutos/emutos) | atarist | `978e375` (tag `VERSION_1_4`, release 1.4) | `978e37569bff95841e42675d11fcc6799aad8483` | `atarist_emutos.RELEASE_REV` |
 | [libretro/beetle-psx-libretro](https://github.com/libretro/beetle-psx-libretro) | psx | `b76bfc5` | `b76bfc5f3ea1e4894aa4dda5682cb3326d977921` | `psx_beetle.BEETLE_REV` |
-| [RetroPortingToolKit/psxrecomp](https://github.com/RetroPortingToolKit/psxrecomp) | psx (second core, in development) | `76458d9` | `76458d969881cbfa5ca11c48be95687dfda04289` | `psxr_engine.PSXRECOMP_REV` |
+| [RetroPortingToolKit/psxrecomp](https://github.com/RetroPortingToolKit/psxrecomp) | psx (second core, in development) | `30537de` | `30537de6b07401a9a3b5b39c84edda30a01068d4` | `psxr_engine.PSXRECOMP_REV` |
 | [KhronosGroup/Vulkan-Headers](https://github.com/KhronosGroup/Vulkan-Headers) | psx | `88487f6` (tag `v1.4.368`) | `88487f687f3100ebe1d3559a8a34d971ee85b977` | `psx_beetle.VULKAN_HEADERS_REV` |
 | [cbios/cbios](https://sourceforge.net/projects/cbios/) (SourceForge) | msx, msx2, msx2plus | `0.29a` (release 0.29a) | `0.29a` | `msx_cbios.VERSION` (also the archive's SHA-256 in `msx_cbios.ARCHIVE`) |
 | [digital-sound-antiques/emu2413](https://github.com/digital-sound-antiques/emu2413) | msx, msx2, msx2plus | `cfcf038` (v1.7.1) | `cfcf0386c8bc1eba283cd032c5e27e75ee10d94d` | `native/msx_machine/emu2413/revision.json` (`commit`, and the files' SHA-256) |

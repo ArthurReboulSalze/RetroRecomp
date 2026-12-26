@@ -29,7 +29,7 @@ from pathlib import Path
 from .core import ConversionError
 from .paths import ROOT
 
-PSXRECOMP_REV = '76458d969881cbfa5ca11c48be95687dfda04289'
+PSXRECOMP_REV = '30537de6b07401a9a3b5b39c84edda30a01068d4'
 PSXRECOMP_URL = 'https://github.com/RetroPortingToolKit/psxrecomp.git'
 CHECKOUT = 'RETRO_RECOMP_PSXRECOMP'
 # The revision at which the engine's runtime was found free of code that follows Beetle PSX or DuckStation, on Arthur's word: none yet. A game
@@ -56,9 +56,9 @@ SDL2_NAMES = {'SDL_LockSpinlock': 'SDL_AtomicLock', 'SDL_UnlockSpinlock': 'SDL_A
 # pin is looked at again. In order: the interpreter gave `ra` back to a load over the link of the `jal` that follows it. The shell of the
 # SCPH-5501 and 5502 does that at 0x80047268 (`beq; lw ra; jal`), so its introduction lost 40 bytes of stack and stopped (22 December 2026).
 FIXES = (
-    ('runtime/src/dirty_ram_interp.c', '3fcfd102d8b5ddd3c16137053a6206cf28d263a053b4098346cb9f088b4c9a22', (
-        (421, 'static int ld_instruction_writes(uint32_t, uint32_t);\n'),
-        (471, '        /* A call that links into rt: its write comes after the load and wins. The load lands when the call\'s own delay slot\n'
+    ('runtime/src/dirty_ram_interp.c', '751324dc8c71a61008a04cb35009cd9d08ba296c8fafba118ec01beb1b44586e', (
+        (422, 'static int ld_instruction_writes(uint32_t, uint32_t);\n'),
+        (472, '        /* A call that links into rt: its write comes after the load and wins. The load lands when the call\'s own delay slot\n'
               '         * starts, so it lands the link. */\n'
               '        const int links = op == 3u || (op == 0u && fn == 9u) || (op == 1u && ((insn >> 16) & 0x1eu) == 0x10u);\n'
               '        if (links && ld_instruction_writes(insn, s_ld_pend_rt)) s_ld_pend_val = pc + 8u;\n'))),
@@ -350,6 +350,7 @@ LICENCES = (
     ('recomp-audio-core; also mips-, input-, persistence-, diagnostics- and mod-core', 'external/shared-cores/recomp-audio-core/LICENSE'),
     ('OpenBIOS', 'bios/OpenBIOS.LICENSE'),
     ('libchdr, with Zstandard, LZMA and miniz', 'runtime/licenses/libchdr-NOTICES.txt'),
+    ('bzip2', 'runtime/licenses/bzip2-NOTICES.txt'),
     ('libwebp', 'runtime/licenses/libwebp-NOTICES.txt'),
     ('stb_image', 'runtime/licenses/stb_image-NOTICES.txt'),
     ('json11', 'runtime/licenses/json11-LICENSE.txt'),
