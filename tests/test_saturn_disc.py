@@ -246,6 +246,15 @@ class ClaimTests(unittest.TestCase):
             with self.subTest(path.name):
                 self.assertNotIn('saturn', self.claimants(path))
 
+    def test_a_clonecd_control_file_is_found_whatever_its_letter_case(self):
+        """Where letter case counts (Linux), the common reader looks for the image's own name with `.ccd` only."""
+        image = self.folder / 'Game.img'
+        image.write_bytes(raw_sector(0, header()))
+        self.assertIsNone(saturn_disc.sheet_naming(image))
+        control = self.folder / 'GAME.CCD'
+        control.write_text('[CloneCD]\nVersion=3\n', encoding='ascii')
+        self.assertEqual(saturn_disc.sheet_naming(image), control)
+
     def test_a_european_disc_is_refused_with_its_reason(self):
         path = write_disc(self.folder, 'europe', header(area='E'))
         self.assertEqual(self.claimants(path), ['saturn (refused)'])

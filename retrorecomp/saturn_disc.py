@@ -193,8 +193,12 @@ def _speaks_of(sheet: Path, image: Path) -> bool:
 
 
 def sheet_naming(image: Path) -> Path | None:
-    """The CUE sheet beside an image that names it as one of its files (one of the image's own name was found by the common reader)."""
+    """The CUE sheet beside an image that names it as one of its files, or its CloneCD control file (one of the image's own name was found by the
+    common reader; where letter case counts, as on Linux, `GAME.CCD` beside `Game.img` is found here)."""
     damaged = None
+    for control in sorted(image.parent.iterdir()):
+        if control.suffix.lower() == '.ccd' and control.stem.casefold() == image.stem.casefold():
+            return control
     for sheet in sorted(image.parent.iterdir()):
         if sheet.suffix.lower() != '.cue' or not sheet.is_file():
             continue
