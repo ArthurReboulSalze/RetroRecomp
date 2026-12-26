@@ -20,8 +20,9 @@ HOOKS = {'gpu_set_vblank_callback': 'rr_psxr_vblank', 'spu_output_pop': 'rr_psxr
          'GetModuleFileNameW': 'rr_psxr_module'}
 
 
-def stage(project: Path, *, title: str, identity: str, config: Path, bios: Path) -> Path:
-    """Our main, the kit and this game's names in `project/window`; the folder."""
+def stage(project: Path, *, title: str, identity: str, description: str, sheets: list[str]) -> Path:
+    """Our main, the kit and this game's names in `project/window`; the folder. `description`: the engine's of the game, without its discs: the
+    game writes where they are itself, from the names of their `sheets`."""
     from .conversion_common import write_if_changed
     from .core import executable_name
     from .feedback import stage as stage_feedback
@@ -33,8 +34,8 @@ def stage(project: Path, *, title: str, identity: str, config: Path, bios: Path)
     stage_feedback(folder, 'psx', identity, cmake=False)     # the kit links the recorder; this main never starts it
     write_if_changed(folder / 'psxr_game.h', (
         f'#pragma once\n#define RR_PSXR_TITLE {json.dumps(title)}\n#define RR_PSXR_STATE_NAME {json.dumps(Path(executable_name(title)).stem)}\n'
-        f'#define RR_PSXR_DISC_SHA {json.dumps(identity)}\n#define RR_PSXR_CONFIG {json.dumps(config.as_posix())}\n'
-        f'#define RR_PSXR_BIOS {json.dumps(bios.as_posix())}\n').encode('utf-8'))
+        f'#define RR_PSXR_DISC_SHA {json.dumps(identity)}\n#define RR_PSXR_SHEETS {", ".join(map(json.dumps, sheets))}\n'
+        f'#define RR_PSXR_DESCRIPTION {json.dumps(description)}\n').encode('utf-8'))
     return folder
 
 
