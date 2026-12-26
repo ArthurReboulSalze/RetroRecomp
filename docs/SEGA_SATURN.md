@@ -23,6 +23,7 @@ Status: **experimental**, from 1.15.7, on Windows. Some discs play well, others 
 | Sonic R (USA) | plays: the menus and a race |
 | Street Fighter Alpha 2 (USA) | plays: the opening movie, the menus and fights |
 | Panzer Dragoon II Zwei (USA) | **refused**: its pictures cannot be drawn after « New game » |
+| Virtual On: Cyber Troopers (USA) | **refused**: it writes data into the CD drive's own memory (command 64), which the engine does not do yet |
 
 « Plays » means that a script reached the parts named here and that their pictures were looked at. The owner played the last games made in December 2026 for a while, without naming a fault. No game was played to its end.
 
