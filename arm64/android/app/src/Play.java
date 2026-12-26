@@ -43,6 +43,7 @@ public class Play extends SDLActivity implements InputManager.InputDeviceListene
         nativeSetenv("RR_ANDROID_LOG", new File(logs, "last-game.log").getPath());
         nativeSetenv("HOME", getFilesDir().getPath());
         nativeSetenv("TMPDIR", getCacheDir().getPath());
+        if (getDisplay() != null) nativeSetenv("RR_ANDROID_REFRESH_HZ", String.valueOf(getDisplay().getMode().getRefreshRate()));      // the game follows the screen from its first picture
         String console = new File(game).getParentFile().getName();
         for (String one : new String[] {"MSX", "MSX2", "MSX2+", "ZX Spectrum", "Amstrad CPC"})      // a computer takes the mouse at a click: a finger is none there
             if (one.equals(console)) nativeSetenv("SDL_TOUCH_MOUSE_EVENTS", "0");

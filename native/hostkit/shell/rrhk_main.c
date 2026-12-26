@@ -889,6 +889,12 @@ static bool begin_frame(RrhkRun *r) {
 static double measure_refresh(RrhkRun *r) {
     const char *test = getenv("RETRORECOMP_TEST_REFRESH_HZ");
     if (test && *test) return atof(test);
+#ifdef __ANDROID__
+    /* The app read it from the system. Measured while the app opens it came out between 58.1 and 60.5 for one 60 Hz phone: more
+     * often than not too far from the machine's rate to lock. */
+    const char *told = getenv("RR_ANDROID_REFRESH_HZ");
+    if (told && atof(told) > 0.0) return atof(told);
+#endif
     enum { PRESENTS = 26, SKIP = 6 };
     Uint64 at[PRESENTS], gaps[PRESENTS - SKIP];
     if (!rrhk_sync.vsync) SDL_RenderSetVSync(r->ren, 1);
