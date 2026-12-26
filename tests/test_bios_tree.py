@@ -254,7 +254,8 @@ class StateTests(Scratch):
         by_option = {row['option']: row for row in rows if row['kind'] == 'item'}
         self.assertEqual(by_option['msx_bios']['state'], 'set')
         self.assertEqual(by_option['msx_bios']['name'], 'msx.rom')
-        self.assertEqual(by_option['ng_bios']['state'], 'missing')
+        self.assertEqual(by_option['ng_bios']['state'], 'optional')         # NeoFree BIOS takes its place
+        self.assertNotIn('ng_bios', bios_tree.REPLACED)                    # emptying the field is no choice: it has its own setting
         self.assertEqual(by_option['psx_bios']['state'], 'optional')
         self.assertEqual([row['kind'] for row in rows[:3]], ['family', 'maker', 'item'])
         self.assertEqual(rows[0]['text'], 'Consoles de salon')

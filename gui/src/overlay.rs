@@ -7,6 +7,7 @@ use crate::form::{Edit, Editing};
 use crate::gfx::Rect;
 use crate::paint::{Look, Paint, Scale, State};
 use crate::text::{Style, Text};
+use std::time::{Duration, Instant};
 use winit::keyboard::{Key, NamedKey};
 
 pub enum Outcome {
@@ -429,16 +430,20 @@ pub struct Dialog {
     /// width, from the card's left margin; the right one's at its right margin, one width, the first on the top row and the last
     /// on the bottom one. None: the buttons in one row, right-aligned.
     pub columns: Option<(Vec<usize>, Vec<usize>)>,
-    hover: Option<usize>,
-    focus: usize,
-    rects: Vec<Rect>,
-    frame: Rect,
+    /// A picture at the left and small print (firmware_card.rs); None: the words alone.
+    pub plate: Option<Box<crate::firmware_card::Plate>>,
+    pub(crate) hover: Option<usize>,
+    pub(crate) focus: usize,
+    pub(crate) rects: Vec<Rect>,
+    pub(crate) frame: Rect,
+    /// When it was first drawn (`Overlay::takes`).
+    pub(crate) since: Option<Instant>,
 }
 
 impl Dialog {
     pub fn new(title: String, message: String, choices: Vec<Choice>, escape: Action) -> Dialog {
         let focus = choices.iter().position(|choice| choice.primary).unwrap_or(0);
-        Dialog { title, message, choices, escape, columns: None, hover: None, focus, rects: Vec::new(), frame: Rect::default() }
+        Dialog { title, message, choices, escape, columns: None, plate: None, hover: None, focus, rects: Vec::new(), frame: Rect::default(), since: None }
     }
 
     pub fn with_columns(mut self, left: Vec<usize>, right: Vec<usize>) -> Dialog {
@@ -463,6 +468,11 @@ impl Dialog {
     }
 
     pub fn paint(&mut self, p: &mut Paint, window: (i32, i32)) {
+        if let Some(mut plate) = self.plate.take() {
+            plate.paint(self, p, window);
+            self.plate = Some(plate);
+            return;
+        }
         let pal = p.pal;
         p.c.fill_alpha(Rect::new(0, 0, window.0, window.1), 0x000000, 110);
         let pad = p.px(22.0);
@@ -1098,6 +1108,65 @@ pub enum Overlay {
     Sheet(crate::sheet::Sheet),
     Prompt(crate::prompt::Prompt),
     Bundle(Box<crate::bundle::Card>),
+}
+
+/// How long a card that asks for a decision is on the screen before it takes one.
+pub(crate) const UNREAD: Duration = Duration::from_millis(500);
+
+impl Overlay {
+    /// A card with more than one answer: when it was first drawn. None for the others, a message with its OK included.
+    fn decision(&mut self) -> Option<&mut Option<Instant>> {
+        match self {
+            Overlay::Dialog(dialog) if dialog.choices.len() > 1 => Some(&mut dialog.since),
+            Overlay::Sheet(sheet) if sheet.buttons.len() > 1 => Some(&mut sheet.since),
+            _ => None,
+        }
+    }
+
+    /// It was drawn, now.
+    pub(crate) fn drawn_at(&mut self, now: Instant) {
+        if let Some(since) = self.decision() {
+            since.get_or_insert(now);
+        }
+    }
+
+    /// Whether a press that began at `began` may answer. A card can open a moment after the press that led to it: the second press of a
+    /// double one, or a key still held, would answer it unread (review of 26 December 2026).
+    pub(crate) fn takes(&mut self, began: Instant) -> bool {
+        self.decision().is_none_or(|since| since.is_some_and(|shown| began >= shown + UNREAD))
+    }
+
+    /// Whether a held key's repeat counts: never on a card that asks for a decision, but to move in its list.
+    pub(crate) fn takes_repeat(&mut self, key: &Key) -> bool {
+        let answers = matches!(key, Key::Named(NamedKey::Enter | NamedKey::Space | NamedKey::Escape | NamedKey::Tab));
+        self.decision().is_none() || matches!(self, Overlay::Sheet(_)) && !answers
+    }
+}
+
+#[cfg(test)]
+mod decision_tests {
+    use super::*;
+
+    /// Every card that asks for a decision waits to be read; a message with its OK, a menu, and a list's arrows held do not.
+    #[test]
+    fn a_decision_is_not_taken_at_once() {
+        let now = Instant::now();
+        let choice = |primary| Choice { label: String::new(), note: String::new(), primary, action: Action::None };
+        let sheet = |buttons| Overlay::Sheet(crate::sheet::Sheet::new(String::new(), String::new(), Vec::new(), buttons, Action::None));
+        let dialog = |choices| Overlay::Dialog(Dialog::new(String::new(), String::new(), choices, Action::None));
+        let (enter, down) = (Key::Named(NamedKey::Enter), Key::Named(NamedKey::ArrowDown));
+        for (mut card, list) in [(dialog(vec![choice(false), choice(true)]), false), (sheet(vec![choice(false), choice(true)]), true)] {
+            assert!(!card.takes(now), "not drawn yet");
+            card.drawn_at(now);
+            assert!(!card.takes(now) && !card.takes(now + UNREAD / 2) && card.takes(now + UNREAD));
+            assert!(!card.takes_repeat(&enter));
+            assert_eq!(card.takes_repeat(&down), list);
+        }
+        for mut other in [dialog(vec![choice(true)]), sheet(vec![choice(true)]), Overlay::Menu(Menu::new((0, 0), Vec::new()))] {
+            other.drawn_at(now);
+            assert!(other.takes(now) && other.takes_repeat(&enter));
+        }
+    }
 }
 
 #[cfg(test)]

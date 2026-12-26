@@ -101,6 +101,8 @@ pub struct Extras {
     pub earlier_asked: std::collections::HashSet<String>,
     /// The question about the player's copies before a line, and the conversion that waits for it (copies.rs).
     pub copies: crate::copies::Asked,
+    /// The question about the Neo Geo's BIOS before that one, and what waits for it (firmware_app.rs).
+    pub bios: crate::firmware_app::Asked,
 }
 
 impl Extras {
@@ -111,6 +113,9 @@ impl Extras {
 
 pub(crate) enum XPending {
     Copies,
+    /// Whether to ask about the Neo Geo's BIOS, then the answer kept.
+    Firmware,
+    FirmwareSaved,
     Music,
     Look { manual: bool },
     Base { then: bool },
@@ -527,6 +532,8 @@ impl App {
             XPending::PatchSuggest => self.patch_suggested(answer),
             XPending::EarlierRemove => self.earlier_removed(answer, error),
             XPending::Copies => self.copies_found(answer, error),
+            XPending::Firmware => self.bios_found(answer, error),
+            XPending::FirmwareSaved => self.bios_saved(answer, error),
             XPending::PatchApply => {
                 if let Some(text) = answer.get("error").opt_str().filter(|text| !text.is_empty()).map(str::to_string).or(error) {
                     self.message(text);

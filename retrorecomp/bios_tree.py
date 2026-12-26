@@ -307,6 +307,13 @@ def optional(option: str) -> bool:
 REPLACED = frozenset(('atarist_tos', 'msx2plus_bios', 'msx2plus_subrom'))
 
 
+def _comes_with_us(option: str) -> bool:
+    """A free BIOS that comes with the converter takes this one's place. Emptying the field is no choice of it, it has a setting of its
+    own (bios_choice.py): so it is not in `REPLACED`."""
+    from .bios_choice import CHOICES, of
+    return any(choice.path == option and of(system) is not None for system, choice in CHOICES.items())
+
+
 def replaceable(option: str) -> bool:
     """A firmware whose empty field can be the player's choice: a free replacement takes its place, or the machine does without."""
     return option in REPLACED or optional(option)
@@ -353,7 +360,7 @@ def rows(result, lines, current: dict, language: str, tree=None) -> list:
             elif option in tree:
                 state, name, ticked = 'set', Path(tree[option]).name, False
             else:
-                state, name, ticked = ('optional' if optional(option) else 'missing'), '', False
+                state, name, ticked = ('optional' if optional(option) or _comes_with_us(option) else 'missing'), '', False
             items.append({'kind': 'item', 'option': option, 'state': state, 'name': name, 'what': what, 'ticked': ticked})
         if not items:
             continue

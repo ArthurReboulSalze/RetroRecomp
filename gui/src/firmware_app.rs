@@ -1,0 +1,530 @@
+//! « A free BIOS for your Neo Geo games »: asked once, before the first conversion of a Neo Geo game by a player who has a BIOS of their
+//! own (Arthur, 26 December 2026), whatever starts it: Convert, Convert all, Reconvert in Compiled Games and in the front-end, and the
+//! multiplayer's. The converter says whether to ask and keeps the answer (ui_bridge_bios.py, bios_choice.py); this file asks, then lets
+//! the conversion go on to the next question (copies.rs).
+//!
+//! Closing the card is no answer: nothing is converted, and the question comes back the next time. What joins a running line takes that
+//! line's BIOS and is not asked about. A card that another message replaces comes back once that message is closed.
+
+use std::collections::VecDeque;
+
+use crate::app::{Action, App, Ui};
+use crate::copies::Waiting;
+use crate::extras_app::XPending;
+use crate::firmware_card::Plate;
+use crate::gfx::Image;
+use crate::i18n::Arg;
+use crate::json::{obj, Json};
+use crate::overlay::{Choice, Dialog, Overlay};
+
+/// The machine that has the choice.
+const MACHINE: &str = "ng";
+const FREE: &str = "neofree";
+const OWN: &str = "own";
+
+/// A conversion that waits for the answer.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Start {
+    /// The queue's rows, or Compiled Games': the question about the player's copies comes next.
+    Line(Waiting),
+    /// The front-end's « Reconvert ».
+    FrontEnd(Vec<String>),
+    /// A room's « Reconvert »: the host's pick (`key`), or a guest's own export.
+    Room { standard: Option<String>, key: Option<String>, repick: bool },
+}
+
+#[derive(Default, PartialEq)]
+enum Step {
+    /// The converter says whether to ask.
+    #[default]
+    Looking,
+    /// The card is on the screen, or comes as soon as nothing else is.
+    Asking,
+    /// The answer is being saved.
+    Saving,
+}
+
+/// What the window said before the press, given back when nothing is converted: its status, the note of Compiled Games.
+type Said = ((String, Vec<(String, Arg)>), Option<String>);
+
+/// The question as it stands (extras_app::Extras), then the presses made meanwhile, in order.
+#[derive(Default)]
+pub(crate) struct Asked {
+    waiting: Option<Start>,
+    step: Step,
+    answer: Json,
+    before: Option<Said>,
+    next: VecDeque<Start>,
+}
+
+/// The card for what the converter found: `console`, the player's BIOS has the console mode, or it cannot be told; `saves`, what
+/// becomes of the scores of the games already made.
+pub(crate) fn card(ui: &Ui, answer: &Json, logo: Image) -> Dialog {
+    let mut notes = Vec::new();
+    if answer.get("console").bool() {
+        notes.push(ui.tr("ng_firmware_console"));
+    }
+    if answer.get("saves").str() == "carried" {
+        notes.push(ui.tr("ng_firmware_saves"));
+    }
+    let choices = vec![Choice { label: ui.tr("ng_firmware_keep"), note: String::new(), primary: false, action: Action::Firmware(Some(OWN)) },
+                       Choice { label: ui.tr("ng_firmware_switch"), note: String::new(), primary: true, action: Action::Firmware(Some(FREE)) }];
+    let mut dialog = Dialog::new(ui.tr("ng_firmware_title"), ui.tr("ng_firmware_message"), choices, Action::Firmware(None));
+    dialog.plate = Some(Box::new(Plate::new(logo, notes)));
+    dialog
+}
+
+pub(crate) fn logo(assets: &std::path::Path) -> Image {
+    std::fs::read(assets.join("neofree-bios-logo.png")).ok().and_then(|file| crate::png::decode(&file)).unwrap_or_default()
+}
+
+impl App {
+    /// Before every conversion that would start a line: `start` goes on once the converter has said there is nothing to ask, or the player
+    /// has answered.
+    pub(crate) fn ask_firmware(&mut self, start: Start) {
+        let asked = &mut self.ui.extras.bios;
+        if asked.waiting.is_some() || !asked.next.is_empty() {
+            // pressed twice, the first one is on its way; another press waits for its turn
+            if asked.waiting.as_ref() != Some(&start) && !asked.next.contains(&start) {
+                asked.next.push_back(start);
+            }
+            return;
+        }
+        self.look_for_firmware(start);
+    }
+
+    fn look_for_firmware(&mut self, start: Start) {
+        let queue = |key: &String| self.ui.queue.rows.iter().any(|row| row.key == *key && row.system == MACHINE);
+        let games = |key: &String| self.ui.games.game(key).is_some_and(|game| game.system == MACHINE);
+        // the converter is asked only for a machine that has the choice; a room's game is known to it alone
+        let (keys, kind, concerned) = match &start {
+            Start::Line(Waiting::Queue { keys, .. }) => (keys.clone(), "queue", keys.iter().any(queue)),
+            Start::Line(Waiting::Games { keys, .. }) | Start::FrontEnd(keys) => (keys.clone(), "games", keys.iter().any(games)),
+            Start::Room { key, .. } => (key.iter().cloned().collect(), "room", true),
+        };
+        if !concerned {
+            self.start_now(start);
+            return;
+        }
+        // said at once, and taken back when nothing is converted: the look reads a report for each game
+        let before = (self.ui.status.clone(), self.ui.games.note.clone());
+        match kind {
+            "queue" => self.ui.status = ("starting".into(), vec![("count".into(), keys.len().into())]),
+            "games" => self.ui.games.note = Some(self.ui.tr("rom_searching")),
+            _ => {}
+        }
+        let asked = &mut self.ui.extras.bios;
+        (asked.waiting, asked.step, asked.before) = (Some(start), Step::Looking, Some(before));
+        self.x_request("ng_firmware_question", obj([("keys", keys.into()), ("where", kind.into())]), XPending::Firmware);
+    }
+
+    /// What the converter said. When it could not, the conversion goes on: the games keep the BIOS they have.
+    pub(crate) fn bios_found(&mut self, answer: &Json, error: Option<String>) {
+        let asked = &mut self.ui.extras.bios;
+        if error.is_none() && answer.get("ask").bool() {
+            (asked.step, asked.answer) = (Step::Asking, answer.clone());
+            self.firmware_go_on();
+        } else if let Some(start) = asked.waiting.take() {
+            self.start_now(start);
+        }
+    }
+
+    /// The card's answer; None: it was closed, so nothing is converted.
+    pub(crate) fn firmware_answered(&mut self, choice: Option<&'static str>) {
+        let asked = &mut self.ui.extras.bios;
+        if asked.waiting.is_none() || asked.step != Step::Asking {
+            return;
+        }
+        match choice {
+            Some(choice) => {
+                asked.step = Step::Saving;
+                self.x_request("ng_firmware_answer", obj([("choice", choice.into())]), XPending::FirmwareSaved);
+            }
+            None => self.firmware_given_up(),
+        }
+    }
+
+    pub(crate) fn bios_saved(&mut self, answer: &Json, error: Option<String>) {
+        if let Some(error) = error {
+            self.firmware_given_up();           // an answer that is not kept starts nothing
+            self.message(error);
+            return;
+        }
+        self.ui.options.set_text("ng_firmware", answer.get("value").str().to_string());      // Options, read before this answer
+        if let Some(start) = self.ui.extras.bios.waiting.take() {
+            self.start_now(start);
+        }
+    }
+
+    fn firmware_given_up(&mut self) {
+        let asked = &mut self.ui.extras.bios;
+        asked.waiting = None;
+        if let Some((status, note)) = asked.before.take() {
+            if self.ui.status.0 == "starting" {
+                self.ui.status = status;
+            }
+            self.ui.games.note = note;
+        }
+    }
+
+    /// The conversion that waited: a line may have begun meanwhile, which it joins.
+    fn start_now(&mut self, start: Start) {
+        match start {
+            // one that is being stopped takes nothing more: once it has ended
+            start if self.ui.converting && self.ui.stopping => self.ui.extras.bios.next.push_front(start),
+            Start::Line(Waiting::Queue { keys, all }) if self.ui.converting => self.convert_now(keys, all, None),
+            Start::Line(Waiting::Games { keys, level, skip_missing }) if self.ui.converting && self.can_reconvert() => {
+                self.reconvert_now(keys, level, skip_missing, None);
+            }
+            Start::Line(waiting) => self.ask_copies(waiting),
+            Start::FrontEnd(keys) if self.can_reconvert() => self.reconvert_now(keys, None, false, None),
+            Start::Room { standard, key, repick } if self.can_reconvert() => self.mp_reconvert_now(standard, key, repick),
+            // a scan of ROMs, a cleaning or a search began meanwhile: once it ends
+            start => self.ui.extras.bios.next.push_front(start),
+        }
+    }
+
+    /// At every turn of the event loop: the card, once nothing else is on the screen; then the next press that waited.
+    pub(crate) fn firmware_go_on(&mut self) {
+        if self.ui.failure.is_some() {
+            return;                         // the converter is gone
+        }
+        let asked = &self.ui.extras.bios;
+        if asked.waiting.is_some() {
+            if asked.step == Step::Asking && self.ui.overlay.is_none() {
+                self.ui.overlay = Some(Overlay::Dialog(card(&self.ui, &asked.answer, logo(&self.assets))));
+                self.redraw();
+            }
+            return;
+        }
+        let stopping = self.ui.converting && self.ui.stopping;
+        let ready = !stopping && asked.next.front().is_some_and(|start| matches!(start, Start::Line(Waiting::Queue { .. })) || self.can_reconvert());
+        if let Some(start) = ready.then(|| self.ui.extras.bios.next.pop_front()).flatten() {
+            if self.ui.converting {
+                self.start_now(start);
+            } else {
+                self.look_for_firmware(start);
+            }
+            self.redraw();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::overlay::Outcome;
+    use winit::keyboard::{Key, NamedKey};
+
+    const ASKED: &str = r#"{"ask":true,"games":2,"saves":"carried","console":true}"#;
+
+    /// A window with a Neo Geo row and a Mega Drive one in the queue, and a game of each in Compiled Games.
+    fn window() -> Option<App> {
+        let mut app = App::for_tests()?;
+        app.ui.failure = None;
+        app.ui.strings = crate::i18n::Strings::of_repository("en");
+        app.ui.extras.tools_ready = true;
+        app.ui.queue.rows = [("n", "ng"), ("m", "md")].map(|(key, system)| crate::model::Row::from_json(&Json::parse(&format!(
+            r#"{{"key":"{key}","path":"/roms/{key}","title":"{key}","system":"{system}","size":1,"video_hint":"ntsc","status":""}}"#)).unwrap())).into();
+        app.ui.games.list = [("/g/n", "ng"), ("/g/m", "md")].map(|(key, system)| crate::games::Game {
+            key: key.into(), system: system.into(), title: key.into(), ..Default::default() }).into();
+        Some(app)
+    }
+
+    fn count(app: &App, op: &str) -> usize {
+        app.sent.iter().filter(|(name, _)| name == op).count()
+    }
+
+    /// Every way a conversion starts, with the request that starts it.
+    const WAYS: [(&str, &str); 5] = [("Convert", "convert"), ("Reconvert", "reconvert"), ("the front-end's", "reconvert"), ("a host's", "mp_reconvert"),
+                                     ("a guest's", "mp_reconvert")];
+
+    fn begin(app: &mut App, way: &str) {
+        match way {
+            "Convert" => app.convert(vec!["m".into(), "n".into()], true),
+            "Reconvert" => app.reconvert(vec!["/g/n".into()], None, false),
+            "the front-end's" => app.wall_act(crate::wall::WAct::Reconvert(vec!["/g/n".into()])),
+            "a host's" => app.mp_act(crate::mp_app::MAct::Stale("/g/n".into())),
+            _ => app.ask_firmware(Start::Room { standard: Some("pal".into()), key: None, repick: false }),
+        }
+    }
+
+    /// No copies of the player's: Convert and Reconvert ask for them next.
+    fn no_copies(app: &mut App) {
+        if app.copies_looking() {
+            app.copies_found(&Json::parse(r#"{"id":1,"copies":[]}"#).unwrap(), None);
+        }
+    }
+
+    fn found(app: &mut App, answer: &str) {
+        app.bios_found(&Json::parse(answer).unwrap(), None);
+    }
+
+    /// A key on the card, as the window gives it (App::outcome).
+    fn press(app: &mut App, key: NamedKey) {
+        let Some(Overlay::Dialog(dialog)) = &mut app.ui.overlay else { panic!("no card") };
+        if let Outcome::Act(Action::Firmware(choice)) = dialog.key(&Key::Named(key)) {
+            app.ui.overlay = None;
+            app.firmware_answered(choice);
+        }
+    }
+
+    #[test]
+    fn every_way_asks_first_and_starts_once_answered() {
+        for (way, op) in WAYS {
+            for (keys, choice) in [(&[NamedKey::Enter][..], FREE), (&[NamedKey::Tab, NamedKey::Enter][..], OWN)] {
+                let Some(mut app) = window() else { return };
+                begin(&mut app, way);
+                begin(&mut app, way);
+                assert_eq!((count(&app, "ng_firmware_question"), count(&app, "copies"), count(&app, op)), (1, 0, 0), "{way}: the question first, once");
+                found(&mut app, ASKED);
+                assert!(matches!(&app.ui.overlay, Some(Overlay::Dialog(dialog)) if dialog.plate.is_some()), "{way}");
+                keys.iter().for_each(|key| press(&mut app, *key));
+                assert_eq!(app.sent.last().map(|(name, fields)| (name.as_str(), fields.get("choice").str())), Some(("ng_firmware_answer", choice)));
+                assert_eq!((count(&app, "copies"), count(&app, op)), (0, 0), "{way}: not before the answer is kept");
+                app.bios_saved(&Json::parse(&format!(r#"{{"value":"{choice}"}}"#)).unwrap(), None);
+                no_copies(&mut app);
+                assert_eq!(count(&app, op), 1, "{way} {choice}");
+                assert_eq!(app.ui.options.text("ng_firmware"), choice, "Options, open or not, has it too");
+            }
+        }
+    }
+
+    #[test]
+    fn a_card_closed_converts_nothing_and_asks_again_next_time() {
+        for (way, op) in WAYS {
+            let Some(mut app) = window() else { return };
+            let before = app.ui.status.clone().0;
+            begin(&mut app, way);
+            found(&mut app, ASKED);
+            press(&mut app, NamedKey::Escape);
+            app.firmware_go_on();
+            app.copies_go_on();
+            assert!(app.ui.overlay.is_none() && !app.ui.converting && !app.ui.games.looking_up, "{way}");
+            assert_eq!((count(&app, op), count(&app, "copies"), count(&app, "ng_firmware_answer")), (0, 0, 0), "{way}");
+            assert_eq!((app.ui.status.0.clone(), app.ui.games.note.clone()), (before, None), "{way}: the window says what it said before");
+            begin(&mut app, way);
+            assert_eq!(count(&app, "ng_firmware_question"), 2, "{way}: asked again");
+        }
+    }
+
+    #[test]
+    fn a_click_beside_the_card_closes_it() {
+        let Some(mut app) = window() else { return };
+        begin(&mut app, "Convert");
+        found(&mut app, ASKED);
+        let Some(Overlay::Dialog(dialog)) = &mut app.ui.overlay else { panic!("no card") };
+        dialog.frame = crate::gfx::Rect::new(100, 100, 400, 300);
+        assert!(matches!(dialog.click(5, 5), Outcome::Act(Action::Firmware(None))));
+    }
+
+    #[test]
+    fn nothing_to_ask_goes_straight_on() {
+        for (way, op) in WAYS {
+            for error in [None, Some("no".to_string())] {
+                let Some(mut app) = window() else { return };
+                begin(&mut app, way);
+                app.bios_found(&Json::parse(r#"{"ask":false}"#).unwrap(), error);
+                no_copies(&mut app);
+                assert_eq!((count(&app, op), app.ui.overlay.is_none()), (1, true), "{way}");
+            }
+        }
+        // another machine alone: the converter is not even asked; a running line: what joins it takes its BIOS
+        let Some(mut app) = window() else { return };
+        app.convert(vec!["m".into()], true);
+        assert_eq!((count(&app, "ng_firmware_question"), count(&app, "copies")), (0, 1));
+        for (way, op) in WAYS.into_iter().filter(|(way, _)| *way != "a guest's") {
+            let Some(mut app) = window() else { return };
+            app.ui.converting = true;
+            begin(&mut app, way);
+            assert_eq!((count(&app, "ng_firmware_question"), count(&app, op)), (0, 1), "{way}");
+        }
+    }
+
+    #[test]
+    fn an_answer_that_is_not_kept_starts_nothing_and_says_so() {
+        let Some(mut app) = window() else { return };
+        begin(&mut app, "Convert");
+        found(&mut app, ASKED);
+        press(&mut app, NamedKey::Enter);
+        app.bios_saved(&Json::Null, Some("the disk is full".into()));
+        app.firmware_go_on();
+        assert_eq!((count(&app, "copies"), count(&app, "convert")), (0, 0));
+        assert!(matches!(&app.ui.overlay, Some(Overlay::Dialog(dialog)) if dialog.message == "the disk is full"));
+    }
+
+    #[test]
+    fn another_message_only_puts_the_card_off() {
+        let Some(mut app) = window() else { return };
+        begin(&mut app, "Convert");
+        app.message("a word from the converter".into());
+        found(&mut app, ASKED);
+        let shown = |app: &App| matches!(&app.ui.overlay, Some(Overlay::Dialog(dialog)) if dialog.plate.is_some());
+        assert!(!shown(&app), "never over it");
+        app.ui.overlay = None;
+        app.firmware_go_on();
+        assert!(shown(&app));
+        app.message("another one, in its place".into());
+        app.firmware_go_on();
+        assert!(!shown(&app) && count(&app, "copies") == 0);
+        app.ui.overlay = None;
+        app.firmware_go_on();
+        assert!(shown(&app), "it was not closed by the player: it comes back");
+    }
+
+    #[test]
+    fn a_press_made_meanwhile_takes_its_turn() {
+        let Some(mut app) = window() else { return };
+        begin(&mut app, "Convert");
+        begin(&mut app, "Reconvert");
+        found(&mut app, ASKED);
+        press(&mut app, NamedKey::Enter);
+        app.bios_saved(&Json::parse(r#"{"value":"neofree"}"#).unwrap(), None);
+        no_copies(&mut app);
+        assert_eq!((count(&app, "convert"), count(&app, "reconvert")), (1, 0));
+        app.firmware_go_on();
+        assert_eq!((count(&app, "ng_firmware_question"), count(&app, "reconvert")), (1, 1), "it joins the line");
+    }
+
+    #[test]
+    fn an_answer_given_while_a_line_stops_waits_for_its_end() {
+        for (way, op) in WAYS {
+            let Some(mut app) = window() else { return };
+            begin(&mut app, way);
+            found(&mut app, ASKED);
+            (app.ui.converting, app.ui.stopping) = (true, true);
+            press(&mut app, NamedKey::Enter);
+            app.bios_saved(&Json::parse(r#"{"value":"neofree"}"#).unwrap(), None);
+            for _ in 0..3 {
+                app.firmware_go_on();
+                app.copies_go_on();
+            }
+            assert_eq!((count(&app, op), count(&app, "copies"), count(&app, "ng_firmware_question")), (0, 0, 1), "{way}");
+            (app.ui.converting, app.ui.stopping) = (false, false);
+            app.firmware_go_on();
+            found(&mut app, r#"{"ask":false}"#);
+            no_copies(&mut app);
+            app.firmware_go_on();
+            app.copies_go_on();
+            assert_eq!(count(&app, op), 1, "{way}: not lost, and once");
+        }
+    }
+
+    /// The front-end's Reconvert pressed twice, a double click on Convert, Enter held: the card is still there, nothing is answered.
+    #[test]
+    fn a_press_that_came_too_early_does_not_answer_it() {
+        use std::time::{Duration, Instant};
+        use winit::event::MouseButton;
+        for early in ["the pad", "a click on it", "a click beside it", "a key", "a key held", "a finger"] {
+            let Some(mut app) = window() else { return };
+            app.ui.wall.open = early == "the pad";
+            begin(&mut app, "the front-end's");
+            found(&mut app, ASKED);
+            let enter = Key::Named(NamedKey::Enter);
+            assert!(matches!(app.overlay_key(&enter, None, false, Instant::now()), Some(Outcome::Nothing)), "{early}: not drawn yet");
+            let shown = Instant::now();
+            let Some(overlay) = &mut app.ui.overlay else { panic!("no card") };
+            overlay.drawn_at(shown);
+            overlay.drawn_at(shown + Duration::from_secs(9));               // drawn again: counted from the first time
+            if let Overlay::Dialog(dialog) = overlay {
+                (dialog.frame, dialog.rects) = (crate::gfx::Rect::new(100, 100, 400, 300), vec![crate::gfx::Rect::new(110, 350, 90, 30); 2]);
+            }
+            let give = |app: &mut App, after: u64, repeat: bool| {
+                let began = shown + Duration::from_millis(after);
+                match early {
+                    "the pad" => {
+                        app.pad_event("a", 0, 0);
+                        let key = app.ui.wall.pad_keys.pop().expect("the pad's A is Enter");
+                        app.overlay_key(&Key::Named(key), None, false, began)
+                    }
+                    "a key" | "a key held" => app.overlay_key(&enter, None, repeat, began),
+                    _ => {
+                        app.mouse = if early == "a click beside it" { (5, 5) } else { (120, 360) };
+                        app.overlay_pressed(MouseButton::Left, began)
+                    }
+                }.expect("a card is open")
+            };
+            for after in [0, 150, 499] {
+                assert!(matches!(give(&mut app, after, false), Outcome::Nothing), "{early}, {after} ms");
+            }
+            if early == "a key held" {
+                assert!(matches!(give(&mut app, 3000, true), Outcome::Nothing), "held from before, however long");
+            }
+            assert!(app.ui.overlay.is_some());
+            assert_eq!(count(&app, "ng_firmware_answer"), 0, "{early}");
+            assert!(matches!(give(&mut app, 500, false), Outcome::Act(Action::Firmware(_))), "{early}: a press made after it was seen");
+        }
+    }
+
+    /// The window's own drawing starts the card's half second, in the front-end too: without it, no press would ever answer.
+    #[test]
+    fn once_drawn_with_the_window_it_takes_an_answer() {
+        use std::time::Instant;
+        for front_end in [false, true] {
+            let Some(mut app) = window() else { return };
+            let Ok(mut text) = crate::text::Text::load(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../assets"), false) else { return };
+            (app.ui.ready, app.ui.wall.open) = (true, front_end);
+            begin(&mut app, "the front-end's");
+            found(&mut app, ASKED);
+            let (size, scale, pal) = ((1120, 940), crate::paint::Scale(1.0), app.ui.pal);
+            let layout = crate::view::layout(&app.ui, &mut text, scale, size);
+            assert_eq!(layout.wall.is_some(), front_end);
+            let mut pixels = vec![0u32; (size.0 * size.1) as usize];
+            let mut canvas = crate::gfx::Canvas::new(&mut pixels, size.0, size.1);
+            let mut icons = crate::icons::Icons::default();
+            crate::view::paint(&mut app.ui, &layout, &mut crate::paint::Paint { c: &mut canvas, text: &mut text, icons: &mut icons, pal, s: scale });
+            let enter = Key::Named(NamedKey::Enter);
+            let later = Instant::now() + crate::overlay::UNREAD;
+            assert!(matches!(app.overlay_key(&enter, None, false, later), Some(Outcome::Act(Action::Firmware(Some(FREE))))), "{front_end}");
+        }
+    }
+
+    #[test]
+    fn the_gamepad_answers_it_in_the_window_and_in_the_front_end() {
+        let Some(mut app) = window() else { return };
+        app.ui.overlay = Some(Overlay::Dialog(card(&app.ui, &Json::parse(ASKED).unwrap(), Image::default())));
+        for front_end in [false, true] {
+            app.ui.wall.open = front_end;
+            app.pad_event("b", 0, 0);
+            assert_eq!(app.ui.wall.pad_keys.pop(), Some(NamedKey::Escape));
+        }
+    }
+
+    /// Everything the card can say, in each language, in the smallest window at the usual scales: nothing is cut.
+    #[test]
+    fn the_card_fits_in_the_smallest_window() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let logo = logo(&root.join("assets"));
+        assert!(logo.width > 0, "the logo is there");
+        for language in ["en", "fr", "de", "es", "it", "ja", "zh", "ru"] {
+            let Ok(mut text) = crate::text::Text::load(&root.join("assets"), language == "zh") else { return };
+            let mut ui = Ui::new();
+            ui.strings = crate::i18n::Strings::of_repository(language);
+            // (554 x 1230: a small screen held upright)
+            for (width, height, scale) in [(1060.0, 530.0, 1.0), (1060.0, 530.0, 1.5), (1060.0, 530.0, 2.0), (554.0, 1230.0, 1.0)] {
+                let window = ((width * scale) as i32, (height * scale) as i32);
+                let mut pixels = vec![0u32; (window.0 * window.1) as usize];
+                let mut canvas = crate::gfx::Canvas::new(&mut pixels, window.0, window.1);
+                let mut icons = crate::icons::Icons::default();
+                let mut p = crate::paint::Paint { c: &mut canvas, text: &mut text, icons: &mut icons, pal: ui.pal, s: crate::paint::Scale(scale) };
+                let mut dialog = card(&ui, &Json::parse(ASKED).unwrap(), logo.clone());
+                dialog.paint(&mut p, window);
+                let plate = dialog.plate.as_ref().unwrap();
+                assert_eq!((dialog.frame.h, plate.notes.len()), (plate.wanted, 2), "{language} {scale}");
+                for (choice, rect) in dialog.choices.iter().zip(&dialog.rects) {
+                    assert!(p.text.width(&choice.label, p.ui(9.0)) + 8 <= rect.w, "{language}: {}", choice.label);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn it_says_only_what_concerns_the_player() {
+        let mut ui = Ui::new();
+        ui.strings = crate::i18n::Strings::of_repository("en");
+        let notes = |answer: &str| card(&ui, &Json::parse(answer).unwrap(), Image::default()).plate.unwrap().notes.len();
+        assert_eq!(notes(r#"{"ask":true,"games":0,"saves":"","console":false}"#), 0);
+        assert_eq!(notes(r#"{"ask":true,"games":0,"saves":"","console":true}"#), 1);
+        assert_eq!(notes(ASKED), 2);
+    }
+}

@@ -98,6 +98,8 @@ INTERFACE_MODULES = frozenset(('__init__', 'i18n', 'interface_strings',
                                'rom_folder_map', 'ui_bridge_roms',
                                # The row's « Replace » / « Keep both » and the « Remove » after it, for the exes made one per disc.
                                'ui_bridge_earlier', 'ui_bridge_copies',
+                               # Which BIOS a conversion is given, the player's own or a free one we ship: the archive's identity is in the request.
+                               'ui_bridge_bios', 'bios_choice',
                                # Front-end: the compiled games as a wall of box art (another view of Compiled Games).
                                'front_end', 'front_end_common',
                                # the multiplayer window's logic without an interface, shared by the bridge's services
@@ -146,6 +148,9 @@ INTERFACE_MODULES = frozenset(('__init__', 'i18n', 'interface_strings',
                                # A PlayStation game whose discs were once converted one per exe: its new card made from theirs
                                # at its first delivery (never over a card; the old ones only read). A save, never a game.
                                'psx_cards',
+                               # The scores of a Neo Geo game made with the player's own BIOS, for the same game made with the free one:
+                               # a save at its first delivery, never over one; the old one only read. Never into a game.
+                               'neogeo_takeover',
                                # The exes made of a game's parts before they were one game (one exe per disc before 1.15.7): found,
                                # « Replace » takes disc 1's name, « Remove » sends them to the Recycle Bin. Never into a game.
                                'earlier_exports',
@@ -315,6 +320,9 @@ JUDGE_MODULES = frozenset((
     # the Neo Geo conversion as a loose `.neo`. The container's regions are hashed as any cartridge's are; a game of the catalogue
     # never goes through it. It builds nothing into a game, so no Neo Geo stamp moves for it.
     'neogeo_homebrew',
+    # Which release of NeoFree BIOS is accepted, by its identity, and whether it is offered (26 December 2026). The identity of the
+    # system ROM a game is converted with is in that game's request already: another release moves no other game.
+    'neogeo_neofree',
 ))
 
 # Modules hashed by value, not by code (compilation_inputs.value_fingerprint): they declare data and hold no logic

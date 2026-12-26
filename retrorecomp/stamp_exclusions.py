@@ -36,6 +36,8 @@ NOT_INPUTS = (
     'assets/discord-symbol-white.png',
     # The logo in Help and the credits, which the window colours as its theme: read by the interface only.
     'assets/Retro-Recomp-mark.png',
+    # NeoFree BIOS's logo on the question about the Neo Geo's BIOS (gui/src/firmware_app.rs): read by the interface only.
+    'assets/neofree-bios-logo.png',
     'assets/compilation-knowledge.json.gz', 'assets/cover-references.json', 'assets/font-coverage.json',
     # The window's conversion time estimates (time_estimates.py): read by the interface only.
     'assets/conversion-times.json',
@@ -46,6 +48,9 @@ NOT_INPUTS = (
     'assets/rom-folders.json',
     # Each release's role stamps (compatibility.py, tools/release_stamps.py): read by the library only.
     'assets/release-stamps.json',
+    # NeoFree BIOS, the free system ROM of the Neo Geo (neogeo_neofree.py). The identity of the archive a game is made with is in that
+    # game's own request, so another release of it moves nothing of a game made with a player's own BIOS.
+    'assets/neofree-bios/neofree-bios-0.3.zip',
     'assets/credits/', 'assets/locales/', 'assets/tools/',
     # emu2413's own licence file, kept beside the vendored sources (its text is licenses/emu2413.md, which games embed).
     'native/msx_machine/emu2413/LICENSE',
