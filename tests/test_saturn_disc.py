@@ -222,9 +222,6 @@ class ClaimTests(unittest.TestCase):
     def setUp(self):
         self.folder = Path(tempfile.mkdtemp(prefix='saturn-claim-'))
         self.addCleanup(shutil.rmtree, self.folder, ignore_errors=True)
-        patcher = mock.patch.object(type(SEGA_SATURN), 'available', lambda self: True)
-        patcher.start()
-        self.addCleanup(patcher.stop)
 
     def claimants(self, path: Path) -> list[str]:
         found = []
@@ -249,12 +246,11 @@ class ClaimTests(unittest.TestCase):
             with self.subTest(path.name):
                 self.assertNotIn('saturn', self.claimants(path))
 
-    def test_while_unavailable_a_disc_is_claimed_only_when_the_saturn_is_chosen(self):
-        path = write_disc(self.folder, 'saturn', header())
-        with mock.patch.object(type(SEGA_SATURN), 'available', lambda self: False):
-            self.assertIsNone(SEGA_SATURN.identify_path(path, '.cue', None))
-            with self.assertRaises(UnsupportedConsoleError):
-                SEGA_SATURN.identify_path(path, '.cue', 'saturn')
+    def test_a_european_disc_is_refused_with_its_reason(self):
+        path = write_disc(self.folder, 'europe', header(area='E'))
+        self.assertEqual(self.claimants(path), ['saturn (refused)'])
+        with self.assertRaisesRegex(UnsupportedConsoleError, 'North American and Japanese'):
+            SEGA_SATURN.identify_path(path, '.cue', None)
 
 
 if __name__ == '__main__':

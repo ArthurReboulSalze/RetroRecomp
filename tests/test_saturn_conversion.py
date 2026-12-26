@@ -7,8 +7,10 @@ import shutil
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from retrorecomp import saturn, saturn_build, saturn_conversion, saturn_title
+from retrorecomp.core import ConversionError
 from retrorecomp.report_schema import read_report, with_schema_v2
 from tests.test_saturn_disc import header, write_disc
 
@@ -28,6 +30,33 @@ native_miss processor=master-sh2 target=06060000 source=06004546 reason=module-m
 native_miss processor=master-sh2 target=06002f1c source=06002f1c reason=no-entry first_field=1 hits=4
 native_miss processor=slave-sh2 target=0600f250 source=0600f250 reason=code-write first_field=627 hits=1
 """
+
+
+class HeldDiscTests(unittest.TestCase):
+    """The game to deliver holds the player's disc, and is refused when it does not run the same from it."""
+
+    def test_the_disc_follows_the_program_and_is_never_compressed_again(self):
+        from retrorecomp import disc_pack, packing
+        from retrorecomp.library import file_sha256
+        folder = Path(tempfile.mkdtemp(prefix='saturn-held-'))
+        self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
+        program = folder / 'game.exe'
+        program.write_bytes(b'the program' * 100)
+        said = []
+        with mock.patch.object(disc_pack, 'write_for_game', lambda discs, output, emit: disc_pack.write(discs, output)):
+            game, held = saturn_conversion.hold_disc(program, write_disc(folder, 'disc', header(), 'split'), folder, said.append)
+        self.assertTrue(game.read_bytes().startswith(program.read_bytes()))
+        self.assertEqual([track.number for track in disc_pack.find(game).discs[0][0]], [1, 2])
+        self.assertEqual(held.metadata()['format'], 'RRDISCP1')
+        self.assertFalse((folder / 'disc.pack').exists())
+        self.assertIn(file_sha256(game), packing._REPLAY_REFUSED)
+
+    def test_another_count_from_the_held_disc_is_refused(self):
+        run = {'shares': {'master-sh2': {'native': 5, 'interpreted': 0, 'active': True}}, 'misses': [1]}
+        saturn_conversion.same_from_its_disc(run, json.loads(json.dumps(run)))
+        for other in ({**run, 'misses': []}, {**run, 'shares': {'master-sh2': {'native': 4, 'interpreted': 1, 'active': True}}}):
+            with self.assertRaises(ConversionError):
+                saturn_conversion.same_from_its_disc(run, other)
 
 
 class PassesTests(unittest.TestCase):

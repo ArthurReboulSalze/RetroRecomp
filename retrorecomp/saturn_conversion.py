@@ -9,8 +9,9 @@ entry (`native_miss ... no-entry`), those become declared entries and the game i
 most `passes` builds). A last run in a hidden window proves the shell: a picture, and a quick state saved and loaded through the real file
 that gives the same picture again.
 
-The game finds its data beside it: the player's BIOS and the working copy of the disc in `datas/saturn/<disc>/` (written here), its battery
-memory in `datas/saves`. Nothing of them is shipped by Retro-Recomp, and nothing leaves the player's PC.
+The game holds the player's BIOS (a resource) and disc (`disc_pack`, after the program); its battery memory is in `datas/saves` beside it. The
+delivered file plays the last check run once more from what it holds and must count the same instructions as from the working copy. Nothing of
+them is shipped by Retro-Recomp, and nothing leaves the player's PC.
 
 On each check run many stretches of the native code are run again by the interpreter from the same registers and work RAM, with the same answers
 from the devices: one difference refuses the conversion (19-native-check.patch).
@@ -30,7 +31,7 @@ import shutil
 import subprocess
 import time
 
-from . import __version__, saturn, saturn_build, saturn_disc, saturn_engine, saturn_files, saturn_limits, saturn_title
+from . import __version__, disc_pack, saturn, saturn_build, saturn_disc, saturn_engine, saturn_files, saturn_limits, saturn_title
 from . import saturn_bios as bios_check
 from .core import ConversionError, executable_name
 from .platforms import target_id
@@ -97,17 +98,30 @@ def track_list(identity: saturn_disc.DiscIdentity) -> dict:
             'guessed': [track[0] for track in tracks[2:]], 'starts': [track[2] for track in tracks]}
 
 
-def place_game_data(data: Path, digest: str, bios: Path, project: Path) -> Path:
-    """The player's BIOS and the working copy of the disc in the game's data folder (`datas/saturn/<disc>/`), copied only when they
-    differ, so that a rebuild of the same game copies nothing."""
-    folder = data / 'saturn' / digest[:12]
-    (folder / 'disc').mkdir(parents=True, exist_ok=True)
-    pairs = [(bios, folder / 'bios.bin')] + [(path, folder / 'disc' / path.name) for path in sorted((project / 'disc').iterdir())
-                                             if path.is_file() and path.name != saturn_build.DISC_MARKER]
-    for source, target in pairs:
-        if not (target.is_file() and target.stat().st_size == source.stat().st_size and target.stat().st_mtime >= source.stat().st_mtime):
-            shutil.copy2(source, target)
-    return folder
+def hold_disc(exe: Path, disc_path: Path, project: Path, emit) -> tuple[Path, disc_pack.Pack]:
+    """The game to deliver: the built program followed by the player's disc. The working copy the engine's build needed stays in the project."""
+    from .library import file_sha256
+    from .packing import refuse_compression
+    pack = project / 'disc.pack'
+    disc = saturn_disc.open_disc(disc_path)
+    try:
+        held = disc_pack.write_for_game([disc], pack, emit)
+    except disc_pack.PackError as error:
+        raise ConversionError(f'The Sega Saturn disc cannot be held by the game: {error}') from None
+    finally:
+        disc.close()
+    emit(f'Sega Saturn: {held.describe()}')
+    game = project / f'game-with-disc{exe.suffix}'
+    disc_pack.attach(exe, pack, game)
+    pack.unlink()
+    refuse_compression(file_sha256(game), 'A Sega Saturn game carries its disc after the program and is published as built.')
+    return game, held
+
+
+def same_from_its_disc(working: dict, delivered: dict) -> None:
+    """The last check run again, on the delivered file: every processor counts what it counted from the working copy of the disc."""
+    if delivered['shares'] != working['shares'] or delivered['misses'] != working['misses']:
+        raise ConversionError('The Sega Saturn game does not run the same from the disc it holds; existing export preserved.')
 
 
 def program_files(item, project: Path, held: dict, roots=()) -> tuple[list, list]:
@@ -133,7 +147,7 @@ def program_files(item, project: Path, held: dict, roots=()) -> tuple[list, list
     return placed, named
 
 
-def window_check(exe: Path, folder: Path, bios: Path, cue: Path, frames: int = WINDOW_FRAMES) -> dict:
+def window_check(exe: Path, folder: Path, frames: int = WINDOW_FRAMES) -> dict:
     """The game in a hidden window (offscreen video, silent audio, a frame limit): the shell's own run, its picture, and a quick state saved
     and loaded through the real state file (RR_SATURN_TEST_CHECK in native/saturn_machine/saturn_host.c)."""
     shutil.rmtree(folder, ignore_errors=True)
@@ -142,7 +156,7 @@ def window_check(exe: Path, folder: Path, bios: Path, cue: Path, frames: int = W
     shutil.copy2(exe, copy)
     environment = {**os.environ, 'SDL_VIDEODRIVER': 'offscreen', 'SDL_AUDIODRIVER': 'dummy', 'RETRORECOMP_HOST_TEST_FRAMES': str(frames),
                    'RETRO_RECOMP_TESTING': '1', 'RR_SATURN_TEST_CHECK': str(folder / 'last.ppm')}
-    completed = subprocess.run([str(copy), '--bios', str(bios), '--disc', str(cue)], cwd=folder, env=environment, capture_output=True,
+    completed = subprocess.run([str(copy)], cwd=folder, env=environment, capture_output=True,
                                timeout=WINDOW_TIMEOUT)
     lines = completed.stderr.decode('utf-8', errors='replace').splitlines()
     found = next((json.loads(line) for line in lines if line.startswith('{"saturn_check"')), None)
@@ -260,10 +274,15 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
         roots, overlays, files, entries, replaced = more, spans, pieces, named, after
     require_a_picture(result['liveness'], result['pictures']['not_drawn'])
     phase = time.perf_counter()
-    data = output.parent.parent
-    folder = place_game_data(data, item.sha256, bios, project)
-    emit(f'Sega Saturn: your BIOS and the copy of the disc are beside the game, in {folder}.')
-    window = window_check(exe, project / 'window', folder / 'bios.bin', folder / 'disc' / 'disc.cue')
+    exe, held = hold_disc(exe, item.path, project, emit)
+    timings['disc'] = round(time.perf_counter() - phase, 3)
+    phase = time.perf_counter()
+    emit('Sega Saturn: checking the delivered game, with the disc and the BIOS it holds.')
+    same_from_its_disc(result, saturn_build.probe(exe, saturn_build.HELD, saturn_build.HELD, check_frames, log=project / 'check-delivered.log',
+                                                  first_field=saturn_title.first_game_field(item.identity, bios_sha)))
+    timings['check_delivered'] = round(time.perf_counter() - phase, 3)
+    phase = time.perf_counter()
+    window = window_check(exe, project / 'window')
     timings['window_check'] = round(time.perf_counter() - phase, 3)
     final = check_row('final', check_frames, result)
     native_coverage = not (final['interpreted_opcodes'] or final['sub_interpreted_opcodes'] or final['audio_interpreted_opcodes'])
@@ -272,9 +291,9 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
         'system': {'id': SEGA_SATURN.id, 'name': SEGA_SATURN.name, 'status': SEGA_SATURN.status}, 'target': target_id(),
         'rom': item.metadata(), 'converted': True, 'title': title,
         'disc': {'product': header.product, 'title': header.title, 'tracks': len(item.identity.geometry['tracks']), 'track_list': listed,
-                 'carried': 'a copy beside the game, in its data folder (datas/saturn/<disc>/disc)'},
-        'firmware': {'bios': {'name': bios_name, 'sha256': bios_sha, 'carried': 'the player\'s own file, copied beside the game in its data '
-                                                                               'folder; never shipped by Retro-Recomp'}},
+                 'carried': 'appended to the executable and read in place (disc_pack)', 'pack': held.metadata()},
+        'firmware': {'bios': {'name': bios_name, 'sha256': bios_sha, 'carried': 'the player\'s own file, embedded in the executable '
+                                                                               '(resource 103); never shipped by Retro-Recomp'}},
         'compiler': {'engine': 'saturnllr, a whole-machine Saturn engine by mstan (licences in the game\'s notices)',
                      'engine_identity': saturn_engine.identity(), 'native_cpu': 'both SH-2 from native functions the engine\'s build '
                      'generated from a preparation run; the sound 68000 from a guarded catalog of the sound driver\'s span'},

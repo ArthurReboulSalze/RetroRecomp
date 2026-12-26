@@ -6,6 +6,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <SDL.h>
+
 #include "platform_io.h"
 #include "saturn_title_build.h"
 #include "saturn_game_config.h"
@@ -14,6 +16,9 @@
 #ifndef SATURNLLR_TITLE_NAME
 #define SATURNLLR_TITLE_NAME "saturn"
 #endif
+
+void rrhk_notice(const char *text, Uint64 milliseconds);
+const char *rrhk_tr(const char *english, const char *french);
 
 bool rr_saturn_host_mode;
 
@@ -68,6 +73,12 @@ bool rr_saturn_frame(uint16_t pad1, uint16_t pad2) {
     if (saturn_machine_run_frame(machine) != SH2_STEP_OK)
         return false;
     battery_frame();
+    static bool said;
+    if (!said && rr_saturn_media_fault()) {
+        said = true;
+        fprintf(stderr, "%s\n", rr_saturn_media_fault());
+        rrhk_notice(rrhk_tr("The disc in this game file is damaged: convert it again", "Le disque de ce fichier de jeu est abime : reconvertissez-le"), 12000);
+    }
     unsigned width = 0, height = 0;
     if (saturn_machine_render_frame(machine, rgb, sizeof(rgb), &width, &height) && width <= RR_SATURN_MAX_WIDTH &&
         height <= RR_SATURN_MAX_HEIGHT) {
