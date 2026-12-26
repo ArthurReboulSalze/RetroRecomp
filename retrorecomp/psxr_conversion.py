@@ -246,6 +246,7 @@ def project_cmake(engine: Path, project: Path, boot: str, sdl: Path, bios: Path,
         'cmake_minimum_required(VERSION 3.24)', f'project({EXE} LANGUAGES C CXX)', 'set(CMAKE_C_STANDARD 11)', 'set(CMAKE_CXX_STANDARD 17)',
         # An image of a disc is read out of the game's own file (native/psxr_machine/psxr_pack.hpp).
         f'add_compile_options("$<$<COMPILE_LANGUAGE:CXX>:SHELL:-include \\"{(project / "window" / "psxr_pack.hpp").as_posix()}\\">")',
+        *(['add_compile_definitions(RR_REFERENCE=1)'] if os.environ.get(psxr_engine.REFERENCE) == '1' else []),
         *(f'set({name} {value} CACHE {kind} "" FORCE)' for name, value, kind in (
             ('PSX_BUILD_MODE', 'quick' if checked else 'release', 'STRING'), ('PSX_REWIND', 'OFF', 'BOOL'), ('PSX_NETPLAY', 'OFF', 'BOOL'), ('PSX_RECOMP_UI', 'OFF', 'BOOL'), ('PSX_ENABLE_VULKAN', 'OFF', 'BOOL'), ('PSX_HD_TEXTURE_LZ4', 'OFF', 'BOOL'),
             ('PSX_SDL_BACKEND', 'SDL2', 'STRING'), ('PSX_SHELLWIN_INTERP', 'ON' if images else 'OFF', 'BOOL'), ('PSX_NATIVE_CPU_SPANS', 'OFF', 'BOOL'),

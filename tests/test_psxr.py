@@ -62,7 +62,7 @@ class CoreDeclaration(unittest.TestCase):
     def test_its_files_are_in_its_own_stamps_only(self):
         owner = stamp_inputs.unit_owner('psx', 'psxrecomp')
         self.assertEqual(set(stamp_inputs.INPUTS[(owner,)]), {'retrorecomp.psxr_engine', 'retrorecomp.psxr_conversion', 'retrorecomp.psxr_window',
-                                                              *('native/' + name for name in (*psxr_window.VIDEO, *psxr_window.PACK)),
+                                                              *('native/' + name for name in (*psxr_window.VIDEO, *psxr_window.PACK)), *psxr_engine.OURS.values(),
                                                                   'native/' + psxr_window.MAIN, psxr_engine.GAME_PAGE})
         self.assertFalse(any('psxr' in name for name in stamp_inputs.INPUTS[('psx',)]))
 
@@ -853,11 +853,37 @@ class Corrections(unittest.TestCase):
         second, the quick states of Metal Gear Solid with the third."""
         tried = {'runtime/src/dirty_ram_interp.c': '262513ac32f6b0df437db47fe5d92e80d36346dbdaacfcb89e8a969c437077e8',
                  'runtime/src/cdrom.c': '4a80e6b8b52ee93f7553f70ec061a7a9a205536c92f4955ac83ea0ca81e72525',
-                 'runtime/src/traps.c': 'b30b5ad63642fb84f2ff459e2d3134609ac5889a0890f1fbbd3762b2af72f3e8'}
+                 'runtime/src/traps.c': 'b30b5ad63642fb84f2ff459e2d3134609ac5889a0890f1fbbd3762b2af72f3e8',
+                 # the race of WipEout 2097 and a fight of Tekken 3 on the evening of the same day, RAM, sound and picture against the engine's own loops
+                 'runtime/src/gpu_sw_renderer.c': '0e403360d65bd2f9082b4659961fb6ae0aa6bdc5841b1b2ac7910cd0be4d525a'}
         self.assertEqual({name for name, _, _ in psxr_engine.FIXES}, set(tried))
         for name, digest in tried.items():
             text = (psxr_engine.checkout() / name).read_bytes().decode('utf-8').replace('\r\n', '\n')
             self.assertEqual(hashlib.sha256(psxr_engine.corrected(name, text).encode('utf-8')).hexdigest(), digest)
+
+    def test_the_cpu_picture_by_rows_is_the_engines_own(self):
+        """Random primitives through both ways, the same video memory: tools/psxr_rows_selftest.py, shorter."""
+        spec = importlib.util.spec_from_file_location('psxr_rows_selftest', psxr_window.ASSETS / 'tools' / 'psxr_rows_selftest.py')
+        selftest = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(selftest)
+        reason = selftest.ready()
+        if reason:
+            self.skipTest(reason)
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+            rows = selftest.check(Path(folder).resolve(), 8)
+        self.assertEqual([(row['digests'] >= 8, row['differ']) for row in rows], [(True, 0)] * 3)
+
+    def test_a_reference_game_leaves_our_quicker_ways_out(self):
+        def made():
+            text = psxr_conversion.project_cmake(Path('e'), Path('p'), 'BOOT', Path('sdl'), Path('b'), {}, checked=False)
+            return 'RR_REFERENCE' in text, psxr_conversion.state_build()
+        with patch.dict(os.environ):
+            os.environ.pop(psxr_engine.REFERENCE, None)
+            usual = made()
+            os.environ[psxr_engine.REFERENCE] = '1'
+            reference = made()
+        self.assertEqual((usual[0], reference[0]), (False, True))
+        self.assertNotEqual(usual[1], reference[1])       # a quick state of one is refused by the other
 
     def test_the_checkout_is_never_written(self):
         with tempfile.TemporaryDirectory() as folder, self.fixes():

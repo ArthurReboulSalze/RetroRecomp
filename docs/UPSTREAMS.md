@@ -623,6 +623,12 @@ One call of the engine is also answered by an empty function of ours when it is 
 next picture sooner when a state was taken during a read, but the game then takes another way than the console that was saved (Resident Evil: Director's
 Cut, 26 December 2026: every part equal at the load but the drive, another RAM from the first frame; without it, 300 frames equal). Not offered upstream.
 
+One more row of `FIXES` corrects nothing, it is only quicker:
+
+- **The CPU's picture by rows** (`runtime/src/gpu_sw_renderer.c`, 26 December 2026). A few lines in the engine's loops hand a whole row to
+  `native/psxr_machine/psxr_rows.h`, which follows their arithmetic and is under the engine's terms. The engine's loops stay in the file: a game made with
+  `RETRO_RECOMP_PSXR_REFERENCE=1` draws with them, and `tools/psxr_rows_selftest.py` compares the two. To offer upstream; nothing is sent.
+
 ## Commodore Amiga: a picture fix carried on vAmiga (1.7.7), merged upstream
 
 vAmiga's Core is prepared by anchored replacements (`amiga_vamiga.REPLACEMENTS`, and since 1.7.7 the picture-only ones of

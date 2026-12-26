@@ -51,12 +51,20 @@ STD_HEADERS = ('algorithm', 'array', 'atomic', 'cmath', 'condition_variable', 'c
                'string', 'system_error', 'thread', 'utility', 'vector')
 SDL2_NAMES = {'SDL_LockSpinlock': 'SDL_AtomicLock', 'SDL_UnlockSpinlock': 'SDL_AtomicUnlock'}     # gl_postfx.inc says SDL3's names
 
+
+def _by_rows(draw: str, when: str = '1', first: str = '', y: str = 'y', end: str = 'ex') -> str:
+    """In a loop over the rows of a primitive, before the engine's loop over the points of one: the row drawn by ours, and the next one."""
+    return ('#ifndef RR_REFERENCE\n' f'        if ({when}) {{\n' + (f'            {first}\n' if first else '')
+            + f'            if (rr_row_limits(t, {y}, &sx, &{end})) {draw}\n            continue;\n        }}\n#endif\n')
+
+
 # Our corrections to the engine: (its file, the SHA-256 of that file at the pin with LF line ends, ((a line number of it, our lines, which go
 # after that line), ...)), one row per file. Our lines only: nothing of the engine's text is here. A file that is not the pin's stops the build, so that a new
 # pin is looked at again. In order: the interpreter gave `ra` back to a load over the link of the `jal` that follows it. The shell of the
 # SCPH-5501 and 5502 does that at 0x80047268 (`beq; lw ra; jal`), so its introduction lost 40 bytes of stack and stopped (22 December 2026).
 # GetlocP said track 1, index 1 wherever the drive was when it was not playing: Tomb Raider II seeks into the gap before a track of music and
 # waits for that track and index 0 before it plays it, so it stayed on a black screen (26 December 2026).
+# The CPU picture's rows (native/psxr_machine/psxr_rows.h, one of `OURS`): only quicker, the same points (tools/psxr_rows_selftest.py).
 FIXES = (
     ('runtime/src/dirty_ram_interp.c', '751324dc8c71a61008a04cb35009cd9d08ba296c8fafba118ec01beb1b44586e', (
         (422, 'static int ld_instruction_writes(uint32_t, uint32_t);\n'),
@@ -86,7 +94,22 @@ FIXES = (
                '                g_psx_dispatch_depth = 1;\n'
                '                if (!psx_game_text_native_ok(run_pc))\n'),
         (1055, '                g_psx_dispatch_depth = 0;\n'))),
+    ('runtime/src/gpu_sw_renderer.c', 'e382ff0fbc0e9f27aedff576bdb3a7ce71fcf48b079d5a0ae2ac587c4483a799', (
+        (777, '#ifndef RR_REFERENCE\n#include "psxr_rows.h"\n#endif\n'),
+        (803, _by_rows('rr_plain_row(t, y, sx, ex, NULL, color);')),
+        (910, _by_rows('rr_shaded_row(t, y, sx, ex, xa, span, ra, rb, ga, gb, ba, bb);', 'span > 0')),
+        (1044, _by_rows('rr_row_for(texpage, perspective, g_raw_texture ? 0 : 1)(t, y, sx, ex, &in, clut_x, clut_y, texpage);', '!g_texture_filter',
+                        'const RowIn in = {xa, span, ua, ub, va, vb, qa, qb, uqa, uqb, vqa, vqb, 0, 0, 0, 0, 0, 0};')),
+        (1223, _by_rows('rr_row_for(texpage, perspective, raw_texture ? 0 : 2)(t, y, sx, ex, &in, clut_x, clut_y, texpage);', '!g_texture_filter',
+                        'const RowIn in = {xa, span, ua, ub, va, vb, qa, qb, uqa, uqb, vqa, vqb, ra, rb, ga, gb, ba, bb};')),
+        (1322, _by_rows('rr_plain_row(t, py, sx, end, NULL, color);', '1', 'int end = ex + 1;', 'py', 'end')),
+        (1378, _by_rows('rr_rect_row(t, py, sx, ex, x, u, tv, clut_x, clut_y, texpage);', '!g_texture_filter && s == 1',
+                        'int sx = max_i(x, t->cx1), ex = min_i(x + w, t->cx2 + 1);', 'py')))),
 )
+# Files of ours the engine's sources include, put beside them in the copy our builds read.
+OURS = {'runtime/src/psxr_rows.h': 'native/psxr_machine/psxr_rows.h'}
+# A developer's switch: the game is made with the engine's own way of everything we made quicker (each such change is left out under RR_REFERENCE).
+REFERENCE = 'RETRO_RECOMP_PSXR_REFERENCE'
 
 
 def checkout() -> Path:
@@ -139,8 +162,14 @@ def cache() -> Path:
 
 
 def revision() -> str:
-    """What our builds of the engine are made from: the pin, our corrections and the headers we force."""
-    return f'{PSXRECOMP_REV}-{hashlib.sha256(repr((FIXES, STD_HEADERS)).encode()).hexdigest()[:12]}'
+    """What our builds of the engine are made from: the pin, our corrections, our files beside its own and the headers we force."""
+    ours = [(name, hashlib.sha256(_ours(file)).hexdigest()) for name, file in sorted(OURS.items())]
+    return f'{PSXRECOMP_REV}-{hashlib.sha256(repr((FIXES, STD_HEADERS, ours)).encode()).hexdigest()[:12]}'
+
+
+def _ours(file: str) -> bytes:
+    from .paths import ASSETS
+    return (ASSETS / file).read_bytes()
 
 
 def corrected(name: str, text: str) -> str:
@@ -167,6 +196,8 @@ def source(engine: Path, emit=print) -> Path:
         for name in sorted(file for file, _, _ in FIXES):
             text = (engine / name).read_bytes().decode('utf-8').replace('\r\n', '\n')
             (held / name).write_text(corrected(name, text), encoding='utf-8', newline='\n')
+        for name, file in OURS.items():
+            (held / name).write_bytes(_ours(file))
         (held / 'rr-built.txt').write_text(revision() + '\n', encoding='ascii')
     return held
 
