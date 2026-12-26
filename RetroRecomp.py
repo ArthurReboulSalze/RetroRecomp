@@ -47,7 +47,7 @@ PROFILES = available_profiles()
 # builds one flag per option from the profiles; these texts keep the words of the existing flags, and a
 # machine added later gets a generic line until it has its own here.
 _PATH_HELP = {
-    'ng_bios': 'User-supplied Neo Geo BIOS ZIP; otherwise use the path saved in Options.',
+    'ng_bios': 'Neo Geo: your own BIOS ZIP, or "neofree" for NeoFree BIOS, which comes with Retro-Recomp; otherwise what Options says.',
     'qsound_rom': 'Capcom CPS-1.5 and CPS-2 (QSound sets): your own DSP ROM, dl-1425.bin or the qsound.zip that holds it; otherwise use the path saved in Options.',
     'amiga_kickstart': 'Commodore Amiga: your own Kickstart, one image or a folder of images (needed only by the installs that ask for one); otherwise use the path saved in Options.',
     'a1200_kickstart': 'Commodore Amiga 1200: your own Kickstart, one image or a folder of images (needed only by the installs that ask for one); otherwise use the path saved in Options.',

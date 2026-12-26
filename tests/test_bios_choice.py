@@ -1,5 +1,6 @@
 """The choice of BIOS (bios_choice.py): what a conversion is given, when the player is asked, what an Options save writes. No ROM."""
 import argparse
+import hashlib
 import json
 from pathlib import Path
 import tempfile
@@ -7,7 +8,7 @@ from types import SimpleNamespace
 import unittest
 from unittest import mock
 
-from retrorecomp import bios_choice, bios_tree, neogeo_neofree
+from retrorecomp import batch, bios_choice, bios_tree, neogeo_neofree
 from retrorecomp.gui_common import run_options
 from retrorecomp.ui_bridge_bios import BiosServices, NO_QUESTION
 
@@ -74,6 +75,52 @@ class ConversionTests(ChoiceCase):
         self.assertEqual(given({'ng_firmware': FREE}, ng_bios=self.root / 'named.zip'), (self.root / 'named.zip').resolve())
 
 
+class UnaskedTests(ChoiceCase):
+    """A game made with the player's own BIOS is never made again with the free one unasked."""
+    OWN_REPORT, FREE_REPORT = {'bios': {'sha256': 'a' * 64}}, {'bios': {'sha256': 'b' * 64, 'family': FREE}}
+
+    def left(self, saved, report, options=None):
+        options = run_options(saved) if options is None else options
+        return bios_choice.waits('ng', options, options.get(bios_choice.UNASKED, ()), report)
+
+    def test_which_games_are_left(self):
+        self.assertTrue(self.left({}, self.OWN_REPORT))                                 # --ng-bios always, or the field was emptied
+        self.assertFalse(self.left({}, self.FREE_REPORT))
+        self.assertFalse(self.left({}, None))                                           # never made: the free one
+        self.assertFalse(self.left({'ng_firmware': FREE}, self.OWN_REPORT))             # answered
+        self.assertFalse(self.left({'ng_bios': 'own.zip'}, self.OWN_REPORT))
+        self.assertFalse(self.left({}, {'bios': {'sha256': neogeo_neofree.IDENTITY}}))  # a report rebuilt from the exe names no family
+
+    def test_the_command_line_can_name_the_free_one(self):
+        given = bios_choice.apply({'ng_bios': self.root / 'neofree'}, {}, {'ng_bios'})
+        self.assertEqual(given, {'ng_bios': str(self.archive)})
+        (self.root / 'neofree').write_bytes(b'a file of that name')
+        self.assertEqual(bios_choice.apply({'ng_bios': self.root / 'neofree'}, {}, {'ng_bios'}), {'ng_bios': self.root / 'neofree'})
+
+    def test_a_reconversion_looks_for_the_bios_in_the_export_first(self):
+        own, free = self.report('one', {'sha256': 'a' * 64}), self.report('two', {'sha256': 'b' * 64, 'family': FREE})
+        options = run_options({})
+        self.assertEqual(bios_choice.own_of_export(own, options)['ng_bios'], '')
+        self.assertIs(bios_choice.own_of_export(free, options), options)
+        answered = run_options({'ng_firmware': FREE})
+        self.assertIs(bios_choice.own_of_export(own, answered), answered)
+
+    def test_the_batch_leaves_the_game_and_says_how_to_choose(self):
+        target = self.root / 'Game.exe'
+        said, result = [], {}
+        item = SimpleNamespace(title='Game', system='ng', sha256='a' * 64)
+        one = batch._Conversion('1/1', item, SimpleNamespace(id='ng'), self.root, self.root, target, [], said.append, {'language': 'en'}, result)
+        one.settings = run_options({})
+        one.bios_unasked = one.settings.pop(bios_choice.UNASKED)
+        one.report_path = Path(self.report('conversion', {'sha256': 'a' * 64}).report)
+        self.assertFalse(one.left_for_choice())                 # its exe is gone: a game never made
+        target.write_bytes(b'authored')
+        self.assertTrue(one.left_for_choice())
+        self.assertEqual(result['status'], 'skipped')
+        self.assertIn('--ng-bios', said[0])
+        self.assertEqual(target.read_bytes(), b'authored')
+
+
 class SwitchTests(unittest.TestCase):
     def test_not_offered_or_not_there_is_no_archive(self):
         with tempfile.TemporaryDirectory() as folder, mock.patch('retrorecomp.paths.ASSETS', Path(folder)):
@@ -81,7 +128,11 @@ class SwitchTests(unittest.TestCase):
             path = Path(folder) / neogeo_neofree.ARCHIVE
             path.parent.mkdir(parents=True)
             path.write_bytes(b'authored')
-            self.assertEqual(neogeo_neofree.archive(), path)
+            self.assertIsNone(neogeo_neofree.archive())             # damaged: not offered
+            with mock.patch.object(neogeo_neofree, 'ARCHIVE_SHA256', hashlib.sha256(b'authored').hexdigest()):
+                neogeo_neofree._whole.cache_clear()
+                self.assertEqual(neogeo_neofree.archive(), path)
+            neogeo_neofree._whole.cache_clear()
             with mock.patch.object(neogeo_neofree, 'OFFERED', False):
                 self.assertIsNone(neogeo_neofree.archive())
 
@@ -103,7 +154,8 @@ class QuestionTests(ChoiceCase):
         fresh = {'ask': True, 'games': 0, 'saves': ''}          # a first conversion, or games made with the free one only
         self.assertEqual(self.ask([free], saved), fresh)
         self.assertEqual(self.ask([], saved, where='queue'), fresh)
-        for games, preferences, line in (([own], {}, None), ([own], saved, object()), ([], saved, None),
+        self.assertEqual(self.ask([own, free], {}), {'ask': True, 'games': 1, 'saves': 'carried'})      # none set, and a game made with one
+        for games, preferences, line in (([free], {}, None), ([own], saved, object()), ([], saved, None),
                                          ([own], {**saved, 'ng_firmware': 'own'}, None), ([own], {**saved, 'ng_firmware': FREE}, None)):
             self.assertEqual(self.ask(games, preferences, line), NO_QUESTION)
 

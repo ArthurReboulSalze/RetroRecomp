@@ -138,8 +138,14 @@ class SaveTests(NeoFreeCase):
 
 class StampTests(unittest.TestCase):
     def test_another_release_moves_no_stamp(self):
-        from retrorecomp import stamp_inputs
-        self.assertIn('neogeo_neofree', stamp_inputs.JUDGE_MODULES)
+        """The stamps are computed: what a release changes (this module, the archive and its name, the public list of notices) is edited."""
+        from tests.test_stamp_growth import moved_by
+        touched = ['retrorecomp.neogeo_neofree', neogeo_neofree.ARCHIVE, 'THIRD_PARTY_NOTICES.md']
+        self.assertEqual(moved_by(touched), set())
+        self.assertEqual({(system, role) for system, _, role in moved_by([neogeo_home.FAMILY_NOTICE])}, {('ng', 'host')})   # the control
+        page = (ROOT / neogeo_home.FAMILY_NOTICE).read_text(encoding='utf-8')
+        for text in (neogeo_neofree.VERSION, neogeo_neofree.ARCHIVE_SHA256, neogeo_neofree.IDENTITY):       # so the page never changes with it
+            self.assertNotIn(text, page)
 
 
 class ReleaseTests(unittest.TestCase):
@@ -155,18 +161,22 @@ class ReleaseTests(unittest.TestCase):
         page = (ROOT / neogeo_home.FAMILY_NOTICE).read_text(encoding='utf-8')
         with ZipFile(path) as archive:
             self.assertIn(archive.read('LICENSE.txt').decode('utf-8').replace('\r\n', '\n').strip(), page)
-        for text in (neogeo_neofree.VERSION, neogeo_neofree.ARCHIVE_SHA256, neogeo_neofree.ARCHIVE):
-            self.assertIn(text, page)
+        public = (ROOT / 'THIRD_PARTY_NOTICES.md').read_text(encoding='utf-8')
+        for text in (f'NeoFree BIOS {neogeo_neofree.VERSION} ', neogeo_neofree.ARCHIVE_SHA256, neogeo_neofree.ARCHIVE):
+            self.assertIn(text, public)
 
     def test_the_repository_holds_this_rom_only_and_by_its_content(self):
         from tools import prepare_publication as publication
         name = neogeo_neofree.ARCHIVE
         self.assertIn(name, publication.BUNDLED_FILES)
-        self.assertEqual([row for row in publication.PUBLIC_FILES if row.lower().endswith(publication.GAME_DATA + publication.ARCHIVES)], [name])
+        self.assertEqual([row for row in publication.PUBLIC_FILES if row not in publication.KNOWN_ARCHIVES and
+                          row.lower().endswith(publication.game_extensions())], [name])
         publication.check_public_file(name, (ROOT / name).read_bytes())
         with self.assertRaisesRegex(ValueError, 'not the accepted release'):
             publication.check_public_file(name, b'another ROM')
-        for other in ('assets/neofree-bios/other.zip', 'assets/game.neo', 'assets/neogeo.zip', 'assets/GAME.SMS'):
+        for other in ('assets/neofree-bios/other.zip', 'assets/game.neo', 'assets/neogeo.zip', 'assets/GAME.SMS',
+                      'assets/sp-s2.sp1', 'assets/sfix.sfix', 'assets/000-lo.lo', 'assets/disk.D88', 'assets/tape.cas', 'assets/picture.zip.png',
+                      'assets/plain-name'):
             with mock.patch.object(publication, 'is_public', return_value=True), self.assertRaisesRegex(ValueError, 'Game or system data'):
                 publication.check_public_file(other, (ROOT / name).read_bytes())
 

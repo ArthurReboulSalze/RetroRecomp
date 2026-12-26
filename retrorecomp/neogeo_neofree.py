@@ -1,6 +1,6 @@
 """NeoFree BIOS, the free system ROM of the Neo Geo: which archive it is. Neo Geo only.
 
-One release is accepted at a time, and this file alone names it: to take another, replace `VERSION`, `ARCHIVE_SHA256` and `IDENTITY`. It is a judge
+One release is accepted at a time, and this file alone names it: to take another, replace `VERSION`, `ARCHIVE_SHA256` and `IDENTITY` (the old one joins `FORMER`). It is a judge
 module, in no stamp: the identity of the archive a game is converted with is part of that game's request, so another release moves
 nothing of a game made with a player's own BIOS. What a game does with NeoFree BIOS (the name of its save) is in `neogeo_home`, hashed.
 
@@ -8,6 +8,7 @@ nothing of a game made with a player's own BIOS. What a game does with NeoFree B
 Original work: MIT."""
 from __future__ import annotations
 
+from functools import lru_cache
 import hashlib
 import json
 from pathlib import Path
@@ -21,13 +22,31 @@ ARCHIVE = f'assets/neofree-bios/neofree-bios-{VERSION}.zip'
 ARCHIVE_SHA256 = '9080eb70c9a96a174f787796c8a4d8dfcd27bbc75982480c60fa7445471b26dd'
 # SHA-256 of the four members as `neogeo.archive_members` lists them (name, size, CRC-32, SHA-256): `identity`.
 IDENTITY = '9842b8ac9f80801bf0a9e9a8de1700d50bfd19a685c647ae085987dffc0cae8c'
+# The identities of the releases that came with an earlier Retro-Recomp: a report rebuilt from a game names its BIOS by it alone.
+FORMER: tuple = ()
+
+
+def identities() -> tuple:
+    return (IDENTITY, *FORMER)
 
 
 def archive() -> Path | None:
-    """The archive that comes with Retro-Recomp, or None: not offered, or not in this version."""
+    """The archive that comes with Retro-Recomp, or None: not offered, not in this version, or damaged."""
     from .paths import ASSETS
     path = ASSETS / ARCHIVE
-    return path if OFFERED and path.is_file() else None
+    try:
+        found = path.stat() if OFFERED else None
+    except OSError:
+        found = None
+    return path if found is not None and _whole(str(path), found.st_size, found.st_mtime_ns) else None
+
+
+@lru_cache(maxsize=4)
+def _whole(path: str, size: int, written: int) -> bool:
+    try:
+        return hashlib.sha256(Path(path).read_bytes()).hexdigest() == ARCHIVE_SHA256
+    except OSError:
+        return False
 
 
 def identity(members: list) -> str:

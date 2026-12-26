@@ -4,10 +4,9 @@
 own project and published under the MIT licence below. It is the only ROM Retro-Recomp holds
 ([NEOGEO.md](../docs/NEOGEO.md#neofree-bios)).
 
-* **Version.** NeoFree BIOS 0.3, the project's own release file `rom/neofree-bios-0.3.zip`, unchanged:
-  `assets/neofree-bios/neofree-bios-0.3.zip`, 525,866 bytes, SHA-256
-  `9080eb70c9a96a174f787796c8a4d8dfcd27bbc75982480c60fa7445471b26dd`. `retrorecomp/neogeo_neofree.py` holds the version and both
-  checksums, and `tools/prepare_publication.py` refuses any other content under that name, and any other ROM.
+* **The file.** The project's own release archive, unchanged. Its version and its checksum are in
+  [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md), and `tools/prepare_publication.py` refuses any other content under its name, and
+  any other ROM.
 * **In the game.** A Neo Geo game made with NeoFree BIOS embeds that archive and this notice. A game made with a player's own BIOS
   holds neither.
 

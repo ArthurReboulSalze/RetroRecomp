@@ -1,8 +1,10 @@
 """The window's question about the BIOS of the Neo Geo games about to be converted, and its answer (bios_choice.py). It is for every player
-whose own BIOS is set, at their first Neo Geo conversion; one who chose already, in Options too, is not asked (Arthur, 26 December 2026).
+whose own BIOS is set, at their first Neo Geo conversion, and for one with none set who made some of these games with their own BIOS; one
+who chose already, in Options too, is not asked (Arthur, 26 December 2026).
 
 The window asks `ng_firmware_question` before `copies` and the conversion. A card closed without an answer saves nothing: the
-conversion goes on with the player's own BIOS, and the question comes again next time."""
+conversion goes on with the player's own BIOS (with none set, those games are left as they are: bios_choice.waits), and the question comes
+again next time."""
 from __future__ import annotations
 
 from . import bios_choice
@@ -24,9 +26,11 @@ class BiosServices:
             return dict(NO_QUESTION)
         try:
             keys = list(keys)
-            if not self.has_neo_geo(keys, where) or not bios_choice.own_set(choice, self.saved):
+            if not self.has_neo_geo(keys, where):
                 return dict(NO_QUESTION)
             made = sum(bios_choice.of_game(game) == bios_choice.OWN for game in self.games_made(keys, where))
+            if not made and not bios_choice.own_set(choice, self.saved):
+                return dict(NO_QUESTION)
         except Exception as error:              # never in the way of a conversion
             from .game_logs import swallowed
             swallowed('the BIOS question', error)

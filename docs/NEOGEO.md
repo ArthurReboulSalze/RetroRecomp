@@ -113,13 +113,21 @@ ROMs. Without the mark, so with a player's own BIOS, the bit is never touched. A
 by the exact content of its four system files (`retrorecomp/neogeo_neofree.py`).
 
 - **Which BIOS a conversion takes** (`retrorecomp/bios_choice.py`): `--ng-bios` when given; else the answer saved for the machine; else the
-  player's own BIOS when one is set, and NeoFree BIOS when none is. Changing the setting makes no game "to reconvert": it is for the
-  next conversions. The report names the BIOS of the game.
+  player's own BIOS when one is set, and NeoFree BIOS when none is. `--ng-bios neofree` names NeoFree BIOS. Changing the setting marks no
+  game "to reconvert", but a game that is converted again takes the BIOS chosen. The report names the BIOS of the game.
+- **A game made with the player's own BIOS is never made again with NeoFree BIOS unasked.** With no BIOS set any more and nothing chosen,
+  the window asks, and the command line leaves that game as it is (`skipped`) with a line that says how to choose. "Reconvert" in Compiled
+  Games first takes the BIOS back from the game itself. A game never made takes NeoFree BIOS.
 - **Scores and memory card.** The games made with NeoFree BIOS have a save of their own, the same for each of its releases. When a game that was
   played with the player's BIOS is delivered with NeoFree BIOS, its scores and its card are carried over into it
   (`retrorecomp/neogeo_takeover.py`): the new game is started twice, hidden, on a copy, and they are kept only if it accepts them and leaves
-  the card as it was. The settings of the BIOS menu are not carried over. The old save is only read, and a NeoFree save is never written over.
-  A game that does not pass starts fresh, and the report says it (`own_bios_scores`).
+  the card as it was. The settings of the BIOS menu are not carried over, nor is the memory card of the console mode (F11). The old save is
+  only read, and a NeoFree save is never written over. A game that does not pass starts fresh.
+  The report says it in `own_bios_scores`, the `card` and the `scores` as two facts: `carried`, `not carried` (the game makes its own scores
+  again at its start), `not shown` (it writes in them at its start: whether they show was not checked) or `waiting`.
+- **Nothing is carried over while the game is open**: it writes its scores when it closes. That, Stop, or a file held by another program leaves it
+  for the next time the game is converted, also when it is up to date (`final` false in the report). Do it before you play the new game: once
+  that has a save of its own, the old scores stay in theirs.
 - **Its start screen is shown**; the black cover of the first seconds is for a player's own BIOS only.
 - **Checked on release 0.3**, on Windows: Magician Lord and Pulstar converted with no BIOS set, no interpreted instruction on the checked routes
   in Arcade and in Home. Each writes the same memory card as with the usual BIOS, byte for byte; Magician Lord offers to load it at the next

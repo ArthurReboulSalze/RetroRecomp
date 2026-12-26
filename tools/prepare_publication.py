@@ -135,7 +135,20 @@ GAME_DATA = (".sms", ".gg", ".gb", ".nes", ".fds", ".rom", ".bin", ".sfc", ".smc
              ".rrstate", ".rrsave", ".manifest", ".patterns", "bios.zip")
 # In the repository only: PyInstaller puts a base_library.zip of its own in the executable.
 ARCHIVES = (".zip", ".7z", ".rar", ".iso", ".chd", ".cue", ".pbp", ".gbc", ".gba", ".pce", ".sgx", ".col", ".sg", ".32x", ".z64", ".n64", ".v64",
-            ".adf", ".ipf", ".st", ".stx", ".msa", ".dsk", ".d64", ".g64", ".tap", ".tzx", ".sna", ".z80", ".lha")
+            ".adf", ".ipf", ".st", ".stx", ".msa", ".dsk", ".d64", ".g64", ".tap", ".tzx", ".sna", ".z80", ".lha",
+            ".sp1", ".sfix", ".lo", ".img", ".dat", ".gz", ".tar", ".xz", ".cas", ".cdt", ".crt", ".cdi", ".gdi", ".mdf")
+# The two archives of the repository besides NeoFree BIOS: the maintainer campaigns' source, checked below, and UPX's own source.
+KNOWN_ARCHIVES = frozenset((*UNBUNDLED_FILES, "licenses/upx-5.3.1-src.tar.xz"))
+# How an archive starts, whatever it is called: ZIP (also an empty one), 7z, RAR, gzip, XZ, bzip2, CHD.
+ARCHIVE_STARTS = (b"PK\x03\x04", b"PK\x05\x06", b"7z\xbc\xaf\x27\x1c", b"Rar!\x1a\x07", b"\x1f\x8b", b"\xfd7zXZ\0", b"BZh", b"MComprHD")
+
+
+def game_extensions() -> tuple:
+    """Every ending refused in the repository: those above and those of our own machines (a new machine's join by themselves). A Mega Drive
+    `.md` is not: it is a document's too."""
+    from retrorecomp.systems import ALL_PROFILES
+    machines = {ending.lower() for profile in ALL_PROFILES for ending in profile.extensions} - {".md"}
+    return tuple(sorted({*GAME_DATA, *ARCHIVES, *machines}))
 TEXT_EXTENSIONS = {".py", ".md", ".c", ".cpp", ".h", ".inc", ".ps1", ".toml", ".yml", ".json", ".html", ".css"}
 SENSITIVE = {
     "private drive path": re.compile(r"(?i)\b[A-Z]:[\\/](?:Users|Projects)[\\/]"),
@@ -157,7 +170,7 @@ def check_public_file(name: str, data: bytes) -> None:
     if name == neogeo_neofree.ARCHIVE:
         if digest(data) != neogeo_neofree.ARCHIVE_SHA256:
             raise ValueError(f'NeoFree BIOS is not the accepted release {neogeo_neofree.VERSION}: {name}')
-    elif name.lower().endswith(GAME_DATA + ARCHIVES):
+    elif name not in KNOWN_ARCHIVES and (name.lower().endswith(game_extensions()) or data.startswith(ARCHIVE_STARTS)):
         raise ValueError(f'Game or system data in the repository: {name}')
     if name == 'assets/cover-references.json':
         from retrorecomp.cover_references import MAX_BYTES, validate_payload

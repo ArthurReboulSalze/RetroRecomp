@@ -3,15 +3,18 @@
 **A Neo Geo game needs no BIOS file any more.** [NeoFree BIOS](https://github.com/ArthurReboulSalze/NeoFree-BIOS) 0.3, our own free system ROM (MIT),
 is inside Retro-Recomp. Drop a game, press Convert.
 
-- **You already use your own BIOS?** It stays yours, and nothing you converted changes. You are asked once, at your next Neo Geo
-  conversion, and you can change your mind in **Options → Machines → Neo Geo**: the choice is for the next conversions, and no game becomes
-  "to reconvert" because of it. The command line never asks; `--ng-bios` still takes your archive.
+- **You already use your own BIOS?** It stays yours, and nothing you converted changes by itself. You are asked once, at your next Neo Geo
+  conversion, and you can change your mind in **Options → Machines → Neo Geo**: no game is marked "to reconvert" because of it, and a game
+  you convert again takes the BIOS chosen. The command line never asks; `--ng-bios` still takes your archive, or `neofree`.
+- **A game made with your BIOS is never made again with NeoFree BIOS unasked.** If no BIOS is set any more and you chose nothing, the window
+  asks, and the command line leaves that game as it is and says how to choose.
 - **F11 changes between Arcade and Home** in a game made with NeoFree BIOS: the game restarts as on an arcade board or as on a console, and the choice
   is kept for the Neo Geo games of the folder. With your own BIOS, F11 is what it was (arcade MVS, and console AES with `neo-epo.bin`). An
   arcade-only cartridge still says "Arcade Only". In a match, the host's mode is every seat's.
 - **Your scores and your memory card follow.** A game you played with your BIOS and convert with NeoFree BIOS takes them over, after a check that it reads
-  them; the settings of the BIOS menu are not taken. Your old save stays where it is, untouched. If the check fails, the game starts fresh and
-  the report says so.
+  them; the settings of the BIOS menu and the memory card of the console mode are not taken. Your old save stays where it is, untouched. If the
+  check fails, the game starts fresh. The report says what came, the card and the scores apart. **Close the game before you convert it**: while it
+  is open nothing is taken, and it is tried again the next time you convert it, as long as you have not played the new one.
 - **Quick states** belong to one BIOS and one mode: a state of another is refused and the game goes on.
 
 **What moves:** the **game** and **host stamps** of the Neo Geo, and the **game stamps** of the machines that share its build file (CPS-1, CPS-2, Konami,
