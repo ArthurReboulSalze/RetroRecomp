@@ -1810,6 +1810,7 @@ retrorecomp/neogeo_enhanced_sound.py
 retrorecomp/neogeo_home.py
 retrorecomp/neogeo_homebrew.py
 retrorecomp/neogeo_knowledge.py
+retrorecomp/neogeo_neofree.py
 retrorecomp/neogeo_optimization.py
 retrorecomp/neogeo_persistence_checks.py
 retrorecomp/neogeo_state_checks.py
@@ -2488,6 +2489,7 @@ tests/test_neogeo_home.py
 tests/test_neogeo_homebrew.py
 tests/test_neogeo_liveness.py
 tests/test_neogeo_native.py
+tests/test_neogeo_neofree.py
 tests/test_neogeo_optimization.py
 tests/test_neogeo_snapshot.py
 tests/test_neogeo_vectors.py

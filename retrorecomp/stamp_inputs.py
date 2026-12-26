@@ -315,6 +315,9 @@ JUDGE_MODULES = frozenset((
     # the Neo Geo conversion as a loose `.neo`. The container's regions are hashed as any cartridge's are; a game of the catalogue
     # never goes through it. It builds nothing into a game, so no Neo Geo stamp moves for it.
     'neogeo_homebrew',
+    # Which release of NeoFree BIOS is accepted, by its identity, and whether it is offered (26 December 2026). The identity of the
+    # system ROM a game is converted with is in that game's request already: another release moves no other game.
+    'neogeo_neofree',
 ))
 
 # Modules hashed by value, not by code (compilation_inputs.value_fingerprint): they declare data and hold no logic

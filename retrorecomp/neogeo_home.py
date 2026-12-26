@@ -15,6 +15,7 @@ from __future__ import annotations
 import hashlib
 import json
 from pathlib import Path
+import re
 import shutil
 import tempfile
 from zipfile import ZipFile
@@ -112,6 +113,25 @@ def state_lines(config: str, home: str) -> str:
     return config.replace(line, f'#define RR16_STATE_ROM (rr_ng_home()?{json.dumps(home)}:{value})\n#define RR_NG_SAVE_ROM {value}')
 
 
+def family_identity(cart: str, family: str) -> str:
+    """The name of the save (scores, settings, memory card) of a game made with a free system ROM: the same for each of its releases,
+    where a player's own BIOS is named by its exact content. The number goes up if a release cannot read the memory of the one before."""
+    return hashlib.sha256(json.dumps({'cart': cart, 'bios': family, 'saves': 1, 'system': 'mvs', 'region': 'eu'},
+                                     sort_keys=True).encode()).hexdigest()
+
+
+def family_save_lines(config: str, family: str) -> str:
+    """RR_NG_SAVE_ROM with the family's name for the board; the console's, and every quick state's, stay those of the exact ROM."""
+    state, save = '#define RR16_STATE_ROM (', '#define RR_NG_SAVE_ROM ('
+    line = next((row for row in config.split('\n') if row.startswith(save)), None)
+    source = line or next((row for row in config.split('\n') if row.startswith(state)), '')
+    found = re.fullmatch(r'#define \w+ (\(rr_ng_aes\(\)\?"[0-9a-f]{64}":)"[0-9a-f]{64}"\)', source)
+    if not found:
+        raise ValueError('The Neo Geo save identity changed its form.')
+    chosen = f'#define RR_NG_SAVE_ROM {found[1]}{json.dumps(family)})'
+    return config.replace(line, chosen) if line else config.replace(source, source + '\n' + chosen)
+
+
 def drop_console_bios(archive: Path) -> None:
     """The project's own copy of the archive, without the console BIOS that no mode of this game starts: not packed, not translated."""
     with ZipFile(archive) as source:
@@ -126,9 +146,21 @@ def drop_console_bios(archive: Path) -> None:
 
 
 def staged(project: Path) -> None:
-    """`extension.staged` of the build's staging: nothing without the mark."""
-    if not project_home(project):
+    """`extension.staged` of the build's staging: nothing for a player's own BIOS."""
+    if not (project / 'bios.zip').is_file():
         return
+    if project_home(project):
+        staged_home(project)
+    from .neogeo import parse_neo, validate_bios
+    from .pinned_text import write_changed
+    family = validate_bios(project / 'bios.zip').get('family')
+    if family:
+        config = project / 'retro16_state_config.h'
+        name = family_identity(parse_neo(project / 'cartridge.neo').sha256, family)
+        write_changed(config, family_save_lines(config.read_text(encoding='utf-8'), name))
+
+
+def staged_home(project: Path) -> None:
     drop_console_bios(project / 'bios.zip')
     from .neogeo import parse_neo, validate_bios
     from .pinned_text import write_changed
