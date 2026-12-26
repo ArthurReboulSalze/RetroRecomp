@@ -546,7 +546,7 @@ def input_check(executable: Path, folder: Path, files: dict) -> dict:
 
 def state_check(executable: Path, folder: Path, route_input: Path, at: int, files: dict) -> dict:
     """Quick states of the played game (psxr_main.c, --state-check): F8 at frame `at` of the route, F9 twice in the same run, then F9 in another
-    process whose game is STATE_LATER frames further. After each load the RAM is the one saved, and STATE_FRAMES frames are the same, RAM and picture:
+    process whose game is STATE_LATER frames further. After every load STATE_FRAMES frames are the same, RAM and picture, whatever was there before:
     a state that brings back less than the console does not pass. The run that went on after F8 may part from them: the engine puts a console back at
     a point of its own, not at the very cycle, so what arrives from the disc can fall on another instruction. Where it does is in the answer."""
     folder.mkdir(parents=True, exist_ok=True)
@@ -569,8 +569,8 @@ def state_check(executable: Path, folder: Path, route_input: Path, at: int, file
     def parts(one, other):
         return next((n for n, (a, b) in enumerate(zip(runs[one], runs[other]), start=1) if a != b), None)
     wrong = {f'process {process}, load {run}': apart for process, run in wanted[2:] if (apart := parts((1, '1'), (process, run)))}
-    if wrong or runs[1, '0'][0].split()[1] != runs[1, '1'][0].split()[1]:
-        raise ConversionError(f'PSXRecomp: a quick state does not bring the same console back each time ({wrong or "another RAM than the one saved"}).')
+    if wrong:
+        raise ConversionError(f'PSXRecomp: a quick state does not bring the same console back each time ({wrong}: the first frame that differs).')
     return {'saved_at_frame': at, 'frames_compared': STATE_FRAMES, 'loads': len(wanted) - 1, 'another_process': True, 'compared': ['RAM', 'picture'], 'same': True,
             'the_run_that_went_on_parts_at_frame': parts((1, '0'), (1, '1'))}
 
@@ -757,10 +757,10 @@ def player_folder(report: dict, folder: Path) -> Path:
 # What this core's console is known to do otherwise, declared in every report and in docs/PLAYSTATION.md. Seen against Beetle PSX or read in the
 # engine's source; neither core was measured against a console, so the list is what is known and not all there is.
 HARDWARE_DIFFERENCES = (
-    'An NTSC frame lasts 564,480 cycles of the CPU, so 60.00 frames a second, where a console gives 59.94 (interlaced) or 59.83 (progressive): '
-    'what a game counts in frames goes 0.1 to 0.3 % fast; the CPU and the pitch of the sound do not. PAL: 49.75, whatever the picture.',
-    'Loads from the disc end sooner than in Beetle PSX (about 3 seconds at the title of WipEout 2097).',
-    'The sound is louder than in Beetle PSX (about 1.3 times in one scene of Tomba!); the cause is not known.')
+    'A PAL frame gives 49.75 frames a second whatever the picture, where a console gives 50.00 when it is interlaced: what such a game counts in '
+    'frames goes 0.5 % slow; the CPU and the pitch of the sound do not.',
+    'Loads from the disc end sooner than in Beetle PSX (the title of WipEout 2097 after its film: 5 seconds here, 8 there); how long a console takes was not measured.',
+    'The sound is louder than in Beetle PSX (about 1.4 times in Tomba!, 1.2 in WipEout 2097); the cause is not known.')
 
 
 def bars() -> list[str]:

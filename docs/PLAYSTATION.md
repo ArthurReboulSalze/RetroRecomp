@@ -436,7 +436,7 @@ zeros give the R3000A's NOP, which real code holds too).
 Mouse, multitap, a second light gun, the hardware renderers, LibCrypt and other sub-channel protections, the PSP-derived BIOS. (CHD
 images were here until 1.10.0: section 1.)
 
-### A second core in development: PSXRecomp (22 December 2026, developer only)
+### A second core in development: PSXRecomp (since 22 December 2026, developer only)
 
 Beetle PSX is the PlayStation's core and the only one offered. A second one is being tried beside it, on Arthur's word: PSXRecomp
 (RetroPortingToolKit, mstan), which translates a disc's boot program and the BIOS to C ahead of time. It is declared in `machine_cores.py`,
@@ -445,8 +445,8 @@ publishes no game. Its licence is noncommercial and Beetle PSX's is the GPL, so 
 that parts of its runtime still follow Beetle PSX's and DuckStation's source, which bars publication
 ([licenses/psxrecomp.md](../licenses/psxrecomp.md)).
 
-What it reads: every container of this machine, zipped or not, but a CloneCD image and a game of several discs (our reader writes the disc as
-BIN/CUE for it),
+What it reads: every container of this machine, zipped or not, but a CloneCD image (our reader writes each disc as BIN/CUE for it), one disc or
+several,
 with the version 3.0 BIOS of each region, or OpenBIOS. The boot program is translated from its entry and its JAL targets, nothing written for
 one title; the code a game loads later from the disc is seen on our routes, translated too and linked, and what is left runs on the engine's
 interpreter, counted. The routes skip the BIOS's introduction; one more run plays it, checks that the game is reached and counts it apart (the
@@ -457,20 +457,28 @@ Its game opens in Retro-Recomp's own window (`native/psxr_machine/psxr_main.c` o
 1x, two pads with their sticks and rumble, sound, the kit's menus, and the memory card of port 1 as a raw `.mcr` file. That file is in
 `datas/psxrecomp/saves` beside the game, never in the other core's `datas/saves`, so a game in development cannot touch the saves of an export.
 The engine's own files (its notes, settings and mods) are in a folder of the disc under `datas/psxrecomp`, and beside the game it looks for
-nothing outside `datas`. Beside the description it is given (`game.toml`, with the disc, in the conversion's work folder for now) it also
-reads `game_options.toml` and a `translations` folder when there are any, and it makes the `cards` folder that description names. The engine starts as it was checked, by its own `main()`, and its sources stay as they are: six names its `main.cpp` calls
+nothing outside `datas`. The game is not one file yet: it is a program with a `disc` folder beside it, which holds its discs (BIN/CUE) and the BIOS (`bios.bin`), and
+that folder can be anywhere. The program carries the description of its game without a path, and at each start writes the engine's
+(`game.toml`) in the engine's own folder with the paths of the moment; without its `disc` folder it says so and ends. Beside that description the
+engine also reads `game_options.toml` and a `translations` folder when there are any, and it makes the `cards` folder the description names. The engine starts as it was checked, by its own `main()`, and its sources stay as they are: six names its `main.cpp` calls
 are given to our file when it is compiled (`retrorecomp/psxr_window.py`). It is built twice from the same sources: the checks run a build with
 the engine's diagnostics and no window; the game a player opens is built in the engine's release mode, without its debug server and its
 diagnostic rings, and a conversion stops if the build says otherwise (`psxr_engine.check_player_build`). A conversion plays the same route in both and stops unless
 both did the same, by a digest of the RAM at every frame, of every picture and of every sample of sound, and by their instruction counts
 (`same_console`). The engine's sampler of guest time is off in the checked one: it moves the moments at which the devices are looked
 at. The report also says by which frame the route's presses changed the run, or that this was not shown (the quick scan level plays no
-route without a press to compare with). Not there yet: the disc and the BIOS packed with the game,
-quick states, multiplayer, several discs, light guns, graphics options and the card of port 2.
+route without a press to compare with). Not there yet: the disc and the BIOS packed in the game's
+one file, multiplayer, light guns, graphics options and the card of port 2.
+
+F8 and F9 work, and Change disc (N) on a game of several discs. A state is the engine's own snapshot with one line of ours behind it: the disc
+that was in the drive, which is put back first, and a digest. It is a file for this disc in `datas/psxrecomp/states`; a state of the other core,
+one the engine says it cannot read, or a damaged one is refused and the game goes on. The memory card is not in it. The engine takes and gives back a
+state only at a point where its translated code can start again, near the frame asked and not at the very cycle: the game that went on after F8 may
+therefore part from the one F9 brings back, by the instruction on which something arrives from the disc. Every F9 of one state gives the same console, and a
+conversion stops unless it does (`state_check`: 300 frames, RAM and picture, twice in one run and once in another process).
 
 Its controls are the other core's: one table, `native/psx_controls.h` (names, default keys and buttons, the left stick as the d-pad of a pad
-in digital mode), which `rrhk_psx.c` and `psxr_main.c` both include, saved under the same section of `Retro-Recomp.ini`; only Change disc is
-left out. A conversion gives the game a player opens each of its 31 default keys, for both pads, as Windows gives a key to a window, and stops unless each
+in digital mode), which `rrhk_psx.c` and `psxr_main.c` both include, saved under the same section of `Retro-Recomp.ini`. A conversion gives the game a player opens each of its 31 default keys, for both pads, as Windows gives a key to a window, and stops unless each
 reaches its own button of the pad the engine reads, and no other, and unless Analog's changes the mode of that pad (`--input-check`, the report's
 `input_check`); the routes cannot see that, because their script gives the pad's word in the keyboard's place. The keys are posted to a hidden window by
 their place, so the letters printed on the keyboard do not matter: **the focus is not checked**. `tools/psxr_controls_selftest.py` runs the same check
@@ -482,12 +490,12 @@ pad is in analog mode (the Analog button, F on the keyboard), as the game was ma
 
 Known differences of its console, declared in every report (`known_hardware_differences`); neither core was measured against a console:
 
-- **Frames:** an NTSC frame lasts 564,480 cycles of the CPU, so 60.00 frames a second, where a console gives 59.94 (interlaced) or 59.83
-  (progressive). What a game counts in frames goes 0.1 to 0.3 % fast. PAL is 49.75 whatever the picture (a console: 49.76 or 50). Our window
-  gives the host kit's clock that same length, frame by frame, and a frame brings 735 samples of sound (NTSC): 60 of them make the 44,100 a
-  second the device plays, so picture and sound do not drift apart and the pitch is right.
-- **Loads** end sooner than Beetle PSX's: about 3 seconds at the title of WipEout 2097.
-- **Loudness:** about 1.3 times Beetle PSX's in one scene of Tomba!; the cause is not known.
+- **Frames:** PAL is 49.75 frames a second whatever the picture, where a console gives 50 when it is interlaced: what such a game counts in
+  frames goes 0.5 % slow. (NTSC is 59.82, or 59.93 interlaced, as a console is within 0.02 %, since the pin of 26 December 2026; it was a round 60.) Our
+  window gives the host kit's clock the engine's own length, frame by frame.
+- **Loads** end sooner than Beetle PSX's: after its film, WipEout 2097's title screen comes in 5 seconds here and in 8 there. How long a console
+  takes was not measured; the engine's seek times come from public documents, whose page says a measurement would win over them.
+- **Loudness:** about 1.4 times Beetle PSX's in Tomba!, 1.2 in WipEout 2097; the cause is not known.
 
 ## 8. The exit from the experimental status (15 November 2026, supported from 1.7.6)
 

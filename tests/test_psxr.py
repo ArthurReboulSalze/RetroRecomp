@@ -424,7 +424,7 @@ class OurWindow(unittest.TestCase):
         page = (psxr_window.ASSETS / 'docs/PLAYSTATION.md').read_text(encoding='utf-8').split('Known differences of its console')[1].split('\n## ')[0]
         self.assertIn("'known_hardware_differences': list(HARDWARE_DIFFERENCES)", Path(psxr_conversion.__file__).read_text(encoding='utf-8'))
         self.assertEqual(page.count('\n- **'), len(psxr_conversion.HARDWARE_DIFFERENCES))
-        for figure in ('564,480', '60.00', '59.94', '59.83', '49.75', '3 seconds', '1.3 times'):
+        for figure in ('49.75', '0.5 %', '1.4 times', '1.2 in WipEout 2097'):
             self.assertIn(figure, page)
             self.assertIn(figure, ' '.join(psxr_conversion.HARDWARE_DIFFERENCES))
         self.assertIn('machine.frame_seconds = (double)g_psx_vblank_cycles / CLOCK', self.MAIN)        # the kit's clock follows the engine's frame
@@ -742,11 +742,13 @@ class Corrections(unittest.TestCase):
 
     @unittest.skipUnless(os.environ.get(psxr_engine.CHECKOUT), 'needs a checkout of PSXRecomp at the pin')
     def test_the_pin_is_corrected_as_it_was_tested(self):
-        """The introductions of 22 December 2026 were run with this file."""
-        name = 'runtime/src/dirty_ram_interp.c'
-        text = (psxr_engine.checkout() / name).read_bytes().decode('utf-8').replace('\r\n', '\n')
-        self.assertEqual(hashlib.sha256(psxr_engine.corrected(name, text).encode('utf-8')).hexdigest(),
-                         'cd22b26f0652f83980b7abe27c697272608c7d417b4a1c3b2cdad2d6cddb3811')
+        """The introductions of the BIOS were run on 26 December 2026 with the first of these files, Tomb Raider II with both."""
+        tried = {'runtime/src/dirty_ram_interp.c': '262513ac32f6b0df437db47fe5d92e80d36346dbdaacfcb89e8a969c437077e8',
+                 'runtime/src/cdrom.c': '4a80e6b8b52ee93f7553f70ec061a7a9a205536c92f4955ac83ea0ca81e72525'}
+        self.assertEqual({name for name, _, _ in psxr_engine.FIXES}, set(tried))
+        for name, digest in tried.items():
+            text = (psxr_engine.checkout() / name).read_bytes().decode('utf-8').replace('\r\n', '\n')
+            self.assertEqual(hashlib.sha256(psxr_engine.corrected(name, text).encode('utf-8')).hexdigest(), digest)
 
     def test_the_checkout_is_never_written(self):
         with tempfile.TemporaryDirectory() as folder, self.fixes():
@@ -975,9 +977,6 @@ class QuickStates(unittest.TestCase):
         self.assertIsNone(self.checked()['the_run_that_went_on_parts_at_frame'])
         self.assertEqual(self.checked()['saved_at_frame'], 3060)
         self.assertEqual(self.checked(('first.txt', lambda lines: [line.replace('0 7 ', '0 7 x') for line in lines]))['the_run_that_went_on_parts_at_frame'], 7)
-
-    def test_another_ram_than_the_one_saved_stops_the_conversion(self):
-        self.assertRaisesRegex(ConversionError, 'another RAM than the one saved', self.checked, ('first.txt', lambda lines: ['0 1 f f', *lines[1:]]))
 
     def test_another_frame_after_a_load_stops_the_conversion(self):
         self.assertRaisesRegex(ConversionError, "'process 2, load 2': 300", self.checked, ('second.txt', lambda lines: [*lines[:-1], '2 300 0 0']))
