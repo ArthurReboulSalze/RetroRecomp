@@ -370,6 +370,10 @@ class OurWindow(unittest.TestCase):
         self.assertLess(main.index('atexit(stopped)'), main.index('SDL_main(', main.index('atexit(stopped)')))    # and a game its engine ends says so
         self.assertTrue(finish.lstrip().startswith('ended = true;'))
 
+    def test_a_quick_state_of_an_empty_drive_is_not_saved(self):
+        body = self.function('state_file')              # it would take the place of a good one, and no load could put its disc back
+        self.assertLess(body.index('several_discs() && !snapshot.disc'), body.index('write_whole('))
+
     def test_a_quick_state_that_is_not_there_has_no_size(self):
         self.assertTrue(self.function('read_whole').lstrip().startswith('*size = 0;'))
 
@@ -1015,7 +1019,8 @@ class QuickStates(unittest.TestCase):
     def test_the_same_console_after_every_load(self):
         row = self.checked()
         self.assertEqual((row['loads'], row['same'], row['saved_at_frame'], row['parts_compared_at_the_load']), (3, True, 3060, len(self.PARTS)))
-        self.assertEqual(row['not_compared'], ['the sound that comes out'])
+        self.assertEqual((len(self.PARTS), row['different_pictures']), (20, psxr_conversion.STATE_FRAMES))
+        self.assertEqual(row['not_compared'], ['the sound that comes out', 'the memory control registers', 'the timing of the interrupts', 'the return task of the scheduler'])
 
     def test_a_console_wrong_the_same_way_after_every_load_stops_the_conversion(self):
         """What the check let through until 26 December 2026: it compared the loads with one another only."""
@@ -1028,7 +1033,12 @@ class QuickStates(unittest.TestCase):
         for part in self.PARTS:
             self.refused(f"'process 2, load 2': \\['{part}'\\]", 'second.txt', lambda lines: [f'restored {part} 4' if line == f'restored {part} 5' else line for line in lines])
         self.refused("'process 2, load 2': \\['b'\\]", 'second.txt', lambda lines: [line for line in lines if line != 'restored b 5'])
-        self.refused('not all saved and loaded', 'first.txt', lambda lines: [line for line in lines if ' b ' not in line])
+        for part in self.PARTS:                     # one that a later pin of the engine would no longer give
+            self.refused(f"not all saved and loaded .*not given: \\['{part}'\\]", 'first.txt', lambda lines: [line for line in lines if f' {part} ' not in line])
+
+    def test_a_console_that_stands_still_is_not_checked(self):
+        still = lambda lines: [' '.join([*line.split()[:2], 'aa', '0']) if line[0] in '012' else line for line in lines]
+        self.refused('stood still for 300 frames', 'first.txt', still)
 
     def test_a_game_that_does_not_go_on_as_the_one_saved_stops_the_conversion(self):
         self.refused("'process 1, load 1': 7, 'process 1, load 2': 7, 'process 2, load 2': 7", 'first.txt', lambda lines: [line.replace('0 7 ', '0 7 x') if line[:4] == '0 7 ' else line for line in lines])

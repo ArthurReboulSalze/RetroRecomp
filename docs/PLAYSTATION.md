@@ -483,8 +483,10 @@ state only at a point where its translated code can start again, near the frame 
 A conversion checks two things of every load, twice in one run and once in another process (`state_check`), and stops if either is false. At the instant
 the console is back, before one instruction runs, each of its parts is the one that was saved: the RAM and the video RAM, read where the engine keeps
 them, and every part its snapshot holds (processor, timers, picture and sound chips, sound memory, disc drive, pads and the rest). Then the 300 frames
-that follow are those of the console that went on after F8, RAM and picture. What this does not see: the sound that comes out, and anything the engine
-leaves out of its snapshot that no RAM or picture shows in those 300 frames. Before 26 December 2026 the check only compared the loads with one another,
+that follow are those of the console that went on after F8, RAM and picture. A part the engine no longer gives stops the conversion too, and so does a
+console that stands still. What this does not see, but for what those 300 frames show of it: the sound that comes out, and three things the engine leaves
+out of a played build's snapshot (the memory control registers, the timing of the interrupts and the return task of the scheduler). A state is not saved
+while the drive is empty, after a disc change that failed. Before 26 December 2026 the check only compared the loads with one another,
 so a state that came back wrong the same way each time passed. It had let one difference through: the engine shortens every wait of the disc drive for
 180 pictures after a load, and Resident Evil: Director's Cut then ran otherwise than the console that was saved (another RAM from the first
 frame, 134 pictures of 300). Our games leave that out: the drive goes on as it was saved, so a load asked in the middle of a read waits as long as the

@@ -546,16 +546,21 @@ def input_check(executable: Path, folder: Path, files: dict) -> dict:
             'mode_locked_by_the_game': any(row['mode_locked_by_the_game'] for row in rows), 'focus_checked': False, 'how': 'a key message to the hidden window, read in the engine'}
 
 
-# The console's parts a check of the quick states must have seen (psxr_main.c, state_parts): the two memories, the processor, its small memory, the picture
-# chip, the sound chip and its memory, the disc drive. The engine's snapshot has a dozen more, compared too.
-STATE_PARTS = {'RAM', 'VRAM', '1', '3', '7', '9', 'a', 'b'}
+# The console's parts a check of the quick states must have seen, all of them (psxr_main.c, state_parts): the two memories, and by the engine's own numbers
+# (boot_state.h, BS_SEC_*) what its snapshot holds at the pin. A pin that loses one stops the conversions; one more is compared too.
+STATE_PARTS = {
+    'RAM': 'main memory', 'VRAM': 'video memory', '1': 'processor and GTE', '3': 'small memory of the processor', '4': 'interrupts', '5': 'timers', '6': 'clock',
+    '7': 'picture chip', '9': 'sound chip', 'a': 'sound memory', 'b': 'disc drive', 'c': 'DMA', 'd': 'pads and memory card port', 'e': 'pages of code written by the game',
+    'f': 'film decoder', '10': 'instruction cache', '12': 'game started', '14': 'waits of the processor', '15': 'disc sound on its way', '17': 'instruction in hand'}
+# What the check cannot see: the first never compared, the others left out of a played build's snapshot by the engine (boot_state.c: its debug builds only).
+NOT_COMPARED = ('the sound that comes out', 'the memory control registers', 'the timing of the interrupts', 'the return task of the scheduler')
 
 
 def state_check(executable: Path, folder: Path, route_input: Path, at: int, files: dict) -> dict:
     """Quick states of the played game (psxr_main.c, --state-check): F8 at frame `at` of the route, F9 twice in the same run, then F9 in another
     process whose game is STATE_LATER frames further. Two things are asked of every load: at the instant the console is back, before one instruction
     runs, each part of it is the one that was saved; and the STATE_FRAMES frames that follow are those of the console that went on after F8, RAM and
-    picture. The sound that comes out is not compared, nor what the engine leaves out of its snapshot and no frame shows.
+    picture. A console that stands still is no answer. What is not compared: NOT_COMPARED, but for what a frame then shows of it.
     The game starts as a player's, through the BIOS's introduction, so the route's presses fall on earlier screens than in the routes."""
     folder.mkdir(parents=True, exist_ok=True)
     own = folder / 'input.txt'
@@ -572,7 +577,7 @@ def state_check(executable: Path, folder: Path, route_input: Path, at: int, file
                 if process == 1:
                     saved.setdefault(part, value)       # the first one is the state's: another is taken before each load, and thrown away
             elif run == 'restored':
-                restored += [{}] if part == 'RAM' else []
+                restored += [{}] if part == 'RAM' or not restored else []
                 restored[-1][part] = value
             else:
                 runs.setdefault((process, run), []).append(rest)
@@ -580,9 +585,12 @@ def state_check(executable: Path, folder: Path, route_input: Path, at: int, file
             raise ConversionError(f'PSXRecomp: the game did not end its check of the quick states (exit {done.returncode}).')
         entered_at(folder, ', in the game a player opens')
     wanted = [(1, '0'), (1, '1'), (1, '2'), (2, '2')]
-    if sorted(runs) != wanted or any(len(runs[key]) != STATE_FRAMES for key in wanted) or len(restored) != 3 or not STATE_PARTS <= set(saved):
+    if sorted(runs) != wanted or any(len(runs[key]) != STATE_FRAMES for key in wanted) or len(restored) != 3 or not set(STATE_PARTS) <= set(saved):
         raise ConversionError(f'PSXRecomp: the quick states were not all saved and loaded ({ {key: len(rows) for key, rows in runs.items()} }, '
-                              f'{len(restored)} loads, {len(saved)} parts).')
+                              f'{len(restored)} loads, {len(saved)} parts, not given: {sorted(set(STATE_PARTS) - set(saved))}).')
+    memories, pictures = ({row.split()[n] for row in runs[1, '0']} for n in (1, 2))
+    if len(memories) == 1:
+        raise ConversionError(f'PSXRecomp: the quick states were not checked: the console stood still for {STATE_FRAMES} frames, its RAM never changed.')
     names = [f'process {process}, load {run}' for process, run in wanted[1:]]
     other = {name: sorted(part for part in saved | parts if saved.get(part) != parts.get(part)) for name, parts in zip(names, restored)}
     if any(other.values()):
@@ -591,7 +599,7 @@ def state_check(executable: Path, folder: Path, route_input: Path, at: int, file
     if any(apart.values()):
         raise ConversionError(f'PSXRecomp: after a quick state the game does not go on as the console that was saved ({apart}: the first frame that differs).')
     return {'saved_at_frame': at, 'parts_compared_at_the_load': len(saved), 'frames_compared': STATE_FRAMES, 'loads': len(restored), 'another_process': True,
-            'compared': ['RAM', 'picture'], 'with_the_run_that_went_on': True, 'same': True, 'not_compared': ['the sound that comes out']}
+            'compared': ['RAM', 'picture'], 'with_the_run_that_went_on': True, 'same': True, 'different_pictures': len(pictures), 'not_compared': list(NOT_COMPARED)}
 
 
 def entered_at(folder: Path, where: str) -> int:

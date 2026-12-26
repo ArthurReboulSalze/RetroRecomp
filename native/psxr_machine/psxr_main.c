@@ -520,7 +520,7 @@ static bool state_file(const wchar_t *path, bool load) {
     char why[256] = "";
     uint8_t end[STATE_END];
     if (!load) {
-        if (!snapshot.data) return false;
+        if (!snapshot.data || (several_discs() && !snapshot.disc)) return false;      /* no disc in the drive, after a change that failed: no load could put it back */
         state_end(end, snapshot.data, snapshot.size, snapshot.disc);
         return write_whole(_wfopen(path, L"wb"), snapshot.data, snapshot.size, end, STATE_END);
     }
