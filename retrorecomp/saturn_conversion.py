@@ -39,6 +39,7 @@ from .report_schema import write_report
 PASSES = 3
 MORE_PASSES = 7                  # a game whose code is still found layer by layer (Sonic R: 59, 72, then 80 % native) goes on up to this
 ENOUGH = 0.99                    # ... as long as one of the two SH-2 runs less than this share of its instructions as native code
+GAIN = 0.001                     # ... and the last pass gave one of them at least this much more
 CHECK_FRAMES = saturn_title.PREPARE_FRAMES     # the preparation's own route: the demo, then play
 WINDOW_FRAMES = 900
 WINDOW_TIMEOUT = 1800
@@ -163,9 +164,14 @@ def another_pass(history: list[dict], passes: int) -> bool:
         return True
     if passes < PASSES or len(history) >= MORE_PASSES:
         return False
-    last = history[-1]
-    return any(native < ENOUGH * (native + interpreted) for native, interpreted in
-               ((last['native_entries'], last['interpreted_opcodes']), (last['sub_native_entries'], last['sub_interpreted_opcodes'])))
+    before, last = (_sh2_shares(row) for row in history[-2:])
+    return min(last) < ENOUGH and any(now - then >= GAIN for then, now in zip(before, last))
+
+
+def _sh2_shares(row: dict) -> tuple[float, float]:
+    """The share of native instructions of the two SH-2 in a pass; a processor that ran nothing has nothing left to find."""
+    return tuple(native / (native + interpreted) if native + interpreted else 1.0 for native, interpreted in
+                 ((row['native_entries'], row['interpreted_opcodes']), (row['sub_native_entries'], row['sub_interpreted_opcodes'])))
 
 
 def convert(path, *, title=None, output=None, cover=None, use_cover=True, online_cover=True, boxart_dir=None, passes=PASSES, frames=CHECK_FRAMES,

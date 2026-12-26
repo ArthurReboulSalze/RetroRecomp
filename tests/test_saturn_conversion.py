@@ -40,10 +40,21 @@ class PassesTests(unittest.TestCase):
         self.assertTrue(more([poor], 3))
         self.assertTrue(more([good], 3))                                    # the usual passes are always made
         self.assertFalse(more([poor, poor, good], 3))
-        self.assertTrue(more([poor, poor, poor], 3))
-        self.assertTrue(more([good, good, self._row(995, 5, 30, 70)], 3))   # the slave SH-2 counts as well
+        self.assertTrue(more([poor, poor, self._row(85, 15)], 3))
+        self.assertTrue(more([good, self._row(995, 5, 20, 80), self._row(995, 5, 30, 70)], 3))      # the slave SH-2 counts as well
         self.assertFalse(more([poor] * saturn_conversion.MORE_PASSES, 3))
         self.assertFalse(more([poor], 1))                                   # a caller that asks for one pass gets one
+
+    def test_a_pass_that_brings_nothing_is_the_last_but_never_before_the_usual_ones(self):
+        def passes(*shares):                                                # how many are made of a game whose passes give these shares
+            rows = [self._row(round(100 * master), round(10000 - 100 * master), round(100 * slave), round(10000 - 100 * slave)) for master, slave in shares]
+            return next(count for count in range(1, len(rows) + 1) if count == len(rows) or not saturn_conversion.another_pass(rows[:count], 3))
+        flat = (85.54, 100)
+        self.assertEqual(passes((72.76, 11.12), (85.48, 98.77), flat, flat, flat, flat, flat), 4)       # Radiant Silvergun: seven before
+        self.assertEqual(passes((59.06, 100), (72.39, 29.70), (79.73, 99.99), (99.94, 100), (99.94, 100)), 4)       # Sonic R needs its fourth
+        # The first SH-2 gained nothing in passes 2 and 3 but the second one did, and pass 4 gave the first one its share.
+        self.assertEqual(passes((88.52, 1.86), (88.22, 2.90), (88.06, 100), (93.45, 100), (93.45, 100)), 5)
+        self.assertEqual(passes((80, 100), (80, 100), (80, 100), (99, 100)), 3)
 
 
 class LearningTests(unittest.TestCase):
