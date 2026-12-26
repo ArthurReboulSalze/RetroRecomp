@@ -400,6 +400,12 @@ static unsigned pad_down(int p, bool release) {
     if (rr_trigger_step(release, SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_TRIGGERRIGHT))) down |= RR_PAD_R2;
     return down;
 }
+unsigned rrhk_trigger_bit(int axis) { return axis == SDL_CONTROLLER_AXIS_TRIGGERLEFT ? RR_PAD_L2 : axis == SDL_CONTROLLER_AXIS_TRIGGERRIGHT ? RR_PAD_R2 : 0; }
+unsigned rrhk_pads_down(void) {
+    unsigned down = 0;
+    for (int p = 0; p < RRHK_MAX_PLAYERS; ++p) down |= pad_down(p, true);
+    return down;
+}
 void rrhk_pad_hide_held(int p) {
     /* taken as the game reads a trigger (pressed past its step): one resting a little open is not held for ever */
     if (p >= 0 && p < RRHK_MAX_PLAYERS) question_hidden[p] = pad_down(p, false);

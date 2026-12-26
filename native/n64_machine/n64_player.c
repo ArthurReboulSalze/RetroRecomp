@@ -638,7 +638,7 @@ int main(int argc, char **argv) {
         saves_store();
         if (frame_log) fclose(frame_log);
         hints_finish();
-        rrhk_start_again_now();     /* a restart: every file is written */
+        if (!rrhk_start_again_now()) failed = true;     /* a restart: every file is written */
 #else
         fail("This build has no window (RR_N64_SDL off)");
         result = 1;

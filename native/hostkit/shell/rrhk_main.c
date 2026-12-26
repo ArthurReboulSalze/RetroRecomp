@@ -55,6 +55,14 @@ static void remember_window(void) {
     saved_centre = (SDL_Point){now.x + now.w / 2, now.y + now.h / 2};
     saved_here = true;
     if (!rrhk.fullscreen) saved_window = now;
+    saved_maximized = !rrhk.fullscreen && (SDL_GetWindowFlags(run.win) & SDL_WINDOW_MAXIMIZED);
+}
+/* The window shows on a screen that is there: enough of it to be taken with the mouse, even when its middle is outside. */
+static bool window_seen(const SDL_Rect *window) {
+    SDL_Rect screen, shown;
+    for (int i = 0; window->w && i < SDL_GetNumVideoDisplays(); ++i)
+        if (SDL_GetDisplayBounds(i, &screen) == 0 && SDL_IntersectRect(window, &screen, &shown) && shown.w >= 64 && shown.h >= 32) return true;
+    return false;
 }
 /* Where the window opens: in the middle of the first screen, or where the window before it was, made there at once (never seen
  * elsewhere first). Full screen goes to the screen the window is made on. */
@@ -64,7 +72,7 @@ static void opening_place(SDL_Rect *place) {
     if (!saved_here) return;
     const int display = SDL_GetPointDisplayIndex(&saved_centre);       /* the nearest when that screen is gone */
     if (display < 0) return;
-    if (SDL_GetDisplayBounds(display, &screen) != 0 || !SDL_PointInRect(&saved_centre, &screen)) { saved_window.w = 0; return; }
+    if (SDL_GetDisplayBounds(display, &screen) != 0 || (!SDL_PointInRect(&saved_centre, &screen) && !window_seen(&saved_window))) { saved_window.w = 0; return; }
     if (saved_maximized) saved_window.w = 0;
     if (saved_window.w && !rrhk.fullscreen) *place = saved_window;
     else place->x = place->y = SDL_WINDOWPOS_CENTERED_DISPLAY(display);
@@ -789,6 +797,7 @@ static bool begin_frame(RrhkRun *r) {
     /* « Resume last session »: a stop first writes this game's .last (the loop runs on until it is done, two seconds at most). */
     resume_save_notice(m);
     resume_test_quit(r);
+    if (restart_asked()) r->running = false;      /* D71: at once, paused or not (the machine's own loop runs no frame while paused) */
     if (!r->running && !resume_hold_stop(r)) return false;
     /* Multiplayer: F8, F9 and their pad combinations are the host's, for every seat at the same frame, on the match's own
      * state in memory (rrhk_session_state; a guest is told only the host can); no fast loading, no speed key. */
@@ -1108,13 +1117,13 @@ static void close_run(RrhkRun *r) {
     rrhk_audio_set_base(r, 1.0);
     rr_feedback_close_screen(r->ren);
     remember_window();
-    saved_maximized = !rrhk.fullscreen && (SDL_GetWindowFlags(r->win) & SDL_WINDOW_MAXIMIZED);
     shot_close();
     pack_wait();                     /* F8's packing behind the game, whole before the game ends */
     saves_close();
     rrhk_bundle_close();             /* D70: the covers' textures; a game left for another hands the foreground on */
     rrhk_audio_close(r);
     rrhk_rumble_stop();
+    restart_let_go(r);        /* D71: the pads and the window still there */
     rrhk_close_pads();
     rr_menu_shutdown(); free(r->upscaled); if (r->tex) SDL_DestroyTexture(r->tex);
     rr_xbr_destroy(&r->xbr);
@@ -1124,7 +1133,7 @@ static void close_run(RrhkRun *r) {
     rrhk_crt_pass_release();
     SDL_ShowCursor(SDL_ENABLE);
     refresh_close();          /* D54: SDL_DestroyWindow gives the desktop's mode back */
-    restart_prepare(r);       /* D71: with the window still there */
+    restart_prepare();        /* D71: with the window still there */
     SDL_DestroyRenderer(r->ren); SDL_DestroyWindow(r->win);
     r->ren = NULL; r->win = NULL; r->tex = NULL; r->upscaled = NULL;
 }

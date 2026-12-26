@@ -28,7 +28,7 @@ class RestartLoop(unittest.TestCase):
             self.skipTest(reason)
         found, cases = selftest.run_checks(ROOT / '.build/hostkit-restart-selftest')
         self.assertEqual(found, [])
-        self.assertGreaterEqual(len(cases), 10)
+        self.assertGreaterEqual(len(cases), 14)
 
 
 class OneFunction(unittest.TestCase):

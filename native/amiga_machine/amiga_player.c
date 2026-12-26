@@ -663,7 +663,7 @@ int main(int argc, char **argv) {
       player_store_exit();
       rr_amiga_finish(session);     /* what a floppy game wrote on its disks just before the window closed */
       rr_feedback_finish();
-      rrhk_start_again_now();       /* a restart: every file is written */
+      if (!rrhk_start_again_now()) failed = true;       /* a restart: every file is written */
    }
    rr_feedback_finish();     /* The exit below runs no exit handler. */
    fflush(stdout); fflush(stderr);

@@ -704,6 +704,7 @@ static const char *const rr_translations[][5] = {
     {"Texture filtering (GPU)","Filtrage des textures (GPU)","Filtro texture (GPU)","Filtrado de texturas (GPU)","Texturfilterung (GPU)"},
     {"Thanks!","Merci !","Grazie!","Gracias!","Danke!"},
     {"The game could not be switched","Le jeu n'a pas pu etre change","Impossibile cambiare gioco","No se pudo cambiar de juego","Das Spiel konnte nicht gewechselt werden"},
+    {"The game could not restart","Le jeu n'a pas pu redemarrer","Il gioco non e ripartito","El juego no se pudo reiniciar","Das Spiel konnte nicht neu gestartet werden"},
     {"The game restarts for everyone with the new option","La partie redemarre pour tout le monde avec la nouvelle option","La partita riparte per tutti con la nuova opzione","La partida se reinicia para todos con la nueva opcion","Das Spiel startet fuer alle mit der neuen Option neu"},
     {"The game restarts for everyone.","La partie redemarre pour tout le monde.","La partita riparte per tutti.","La partida se reinicia para todos.","Das Spiel startet fuer alle neu."},
     {"The game saved here: no further back","Le jeu a sauvegarde ici : pas plus loin","Il gioco ha salvato qui: non oltre","El juego guardo aqui: no mas atras","Das Spiel hat hier gespeichert: nicht weiter"},

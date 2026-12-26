@@ -578,9 +578,11 @@ void rrhk_toggle_menu(int kind) {
 void rrhk_poll_events(RrhkRun *run) {
     const RrhkMachine *m = run->machine;
     SDL_Event event;
+    rrhk_restart_event(NULL);
     for (host_press_step(); SDL_PollEvent(&event) || host_press_next(&event) || repeat_next(&event); host_press_step()) {
         const bool ours = repeat_mine;
         repeat_mine = false;
+        if (!ours && rrhk_restart_event(&event)) continue;     /* D71: still held since the window before this one */
         if (!ours) repeat_observe(&event);             /* a direction held in a menu repeats */
         if (rrhk_refresh_event(&event)) continue;      /* D54: the screen-mode question's own presses (dropped or its answer) */
         speed_event(&event);

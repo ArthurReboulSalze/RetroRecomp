@@ -608,10 +608,10 @@ void rrhk_save_held(bool whole);
  * rrhk_start_again does it. */
 void rrhk_resume_fresh_child(void);
 /* D71 (rrhk_restart.inc): a machine whose session is one per process restarts by starting its program again. The adapter asks with
- * rrhk_start_again (`argument`: the only one of the new run, NULL for the same command line; false in a match: nothing was asked) and ends
- * its loop. Its main calls rrhk_start_again_now once the window is closed and every file is written: true when nothing was asked or the new
- * run is on its way (Linux: does not return then, the program is replaced), false when it could not be. The new window comes up in front,
- * where this one was. */
+ * rrhk_start_again (`argument`: the only one of the new run, NULL for the same command line; false in a match, or when the program cannot
+ * start, which the kit tells the player: nothing was asked, the game goes on) and ends its loop. Its main calls rrhk_start_again_now once
+ * the window is closed and every file is written: true when nothing was asked or the new run is on its way (Linux: does not return then, the
+ * program is replaced), false when it could not be, which the kit has told the player. The new window comes up in front, where this one was. */
 bool rrhk_start_again(const char *argument);
 bool rrhk_start_again_now(void);
 /* A variable of this process and of the one it starts; "" removes it. */

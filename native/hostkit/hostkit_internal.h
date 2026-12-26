@@ -189,6 +189,9 @@ void rrhk_refresh_draw(SDL_Renderer *renderer);   /* just before a present: the 
 void rrhk_refresh_presented(bool visible);   /* just after it: a frame that showed the question counts, if it could be seen */
 void rrhk_hold_input(void);               /* every key, pad and mouse button down now is hidden from the game until let go */
 void rrhk_pad_hide_held(int p);           /* the buttons that player's pad holds now, kept from the game, each until let go */
+unsigned rrhk_trigger_bit(int axis);      /* a trigger's place in that word; 0: another axis */
+unsigned rrhk_pads_down(void);            /* what the players' pads hold now, as one word (SDL's buttons, RR_PAD_L2 and RR_PAD_R2) */
+bool rrhk_restart_event(const SDL_Event *event);   /* D71: a press begun in the window before this one: dropped; NULL: once a frame */
 void rrhk_pointer_hide_buttons(void);
 bool rrhk_picture_seen(SDL_Renderer *renderer, int x, int y);   /* that output pixel shows the picture: not past it, nor under the gun border */
 void rrhk_mouse_hide(Uint32 buttons);       /* those buttons are no one's until released (rrhk_mouse_shown) */

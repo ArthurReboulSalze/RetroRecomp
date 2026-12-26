@@ -1797,25 +1797,33 @@ X68000 too, without asking again**.
     line; else that argument alone, the Neo Geo's `--mvs`, `--home`, `--aes`) and ends its loop as on Quit; its main calls
     `rrhk_start_again_now()` once every file is written. Refused in a match. No machine starts its program by itself any more
     (`tests/test_hostkit_restart.py`; PSXRecomp, developer only, still has its own).
-  * **In front, on Windows.** Windows lets a program come to the front when the one in front started it or gave it leave, and takes that
-    leave back at the player's next input elsewhere: the release of the key that chose Restart was enough. So the kit first waits for the
-    keys and mouse buttons to be let go while its window still has them (one second at most), makes the new process suspended, gives it
-    leave, closes the window, lets the machine write its files, and only then lets the new process run, which raises its window once. No
-    second window or sound at any time. Until it runs, the new process belongs to a job that ends it with this one: a game that stops on the way leaves
-    nothing behind. The log says « in front » or « not in front ».
+  * **In front, on Windows.** Windows lets a program come to the front when the one in front gives it leave. It refuses the leave to a
+    process that has made no call to the window system yet (error 87), and takes it back at the player's next input elsewhere: the release
+    of the key that chose Restart was enough. So the new process is made as soon as the restart is asked, while the game still runs, and
+    stops at a gate before its `main` (`restart_gate`, a constructor of the kit): it has made its first call to the window system, has read
+    and opened nothing, and waits. The loop then ends, the kit waits for the keys, the mouse and the pads to be let go while its window
+    still has them (one second at most), gives the leave, closes the window, lets the machine write its files, and opens the gate. The new
+    run raises its window once. No second window or sound at any time. A game that stops on the way opens nothing: the new process sees it
+    end, and ends too. The log says « in front » or « not in front ».
+  * **What is still held is no new press.** A key or a pad's combination held longer than that second is told to the new run, which drops it
+    until it is let go: a held F11 does not change the mode again, a held Start+Back does not restart again.
+  * **A start that fails is told.** On Windows it is known when the restart is asked: « The game could not restart » shows in the game,
+    which goes on as before. Later than that (Linux, where the program is replaced once everything is closed), a message box says it. A
+    window closed during the wait closes the game: nothing starts again. Restart asked while the game is paused acts at once.
   * **On Linux** the program is replaced in place (`exec` of `/proc/self/exe`) after the files are written, every file it held open closed:
     the same process, so a bundle, Steam or a terminal still follows it. Before, Restart on the Amiga, the Atari ST and the Nintendo 64
     only closed the game there. The window is raised; a desktop that prevents focus stealing may keep it behind, and under Wayland the desktop alone
     chooses its place.
   * **Same screen, place, size and display mode.** They pass by `RETRO_RECOMP_STARTED_AGAIN` (taken out once read, saved in no file), and
     the window is made at its place at once instead of on the first screen. Full screen opens on the screen it was on, and going back to a window finds
-    the earlier one; a maximized window comes back maximized, its size before that is not kept. A screen that is no longer there: the
-    window opens as on a first start.
+    the earlier one; a maximized window comes back maximized, its size before that is not kept. A window partly outside its screen comes
+    back on that screen, moved inside it ([D63](#d63)). A screen that is no longer there: the window opens as on a first start.
   * **Never** in a match; a hidden-window test run restarts but waits for no key and raises nothing.
   * **Proof:** `tools/hostkit_restart_selftest.py`, ROM-free, Windows and Linux: the arguments (spaces, quotes, accents), the files written
     before the new run reads them, the place and the full-screen mode, a screen that is gone, a first run that stops on the way, a match, a key
-    held, the reopening in the same process, a folder in another alphabet; each part checked to fail without its code. Hidden runs cannot show a window coming to the front: that is tried by hand
-    on a desktop.
+    and a pad's combination held, the window closed during the wait, a program that cannot start, a paused game, the reopening in the same process, a folder in another alphabet; each part checked to fail
+    without its code. On Windows it also checks that the new process can be given the leave, and fails on error 87. Hidden runs cannot show a window coming to the front: that is tried by hand on a
+    desktop.
 * <a id="d70"></a>**D70 — A bundle's game: the screen of covers, its window, and where its files live** (Arthur, 6 December 2026,
   way C of the plan U16; resumed 24 December 2026 for the very small machines; the screen from his preview of 24 December, « Oui, il
   me va »; [BUNDLES.md](BUNDLES.md)).
@@ -1838,7 +1846,8 @@ X68000 too, without asking again**.
   * **The window after a switch.** On Windows a right given to another process is lost at the player's next input that is not its
     own, so the choice is made at Enter's or A's release. The game the player leaves calls `AllowSetForegroundWindow` for the
     launcher (`RETRO_RECOMP_BUNDLE_LAUNCHER`) at the choice and again in `rrhk_bundle_close`, before its window is destroyed; the
-    launcher does the same for the new game before its first instruction, and the new game, told by `RETRO_RECOMP_BUNDLE_RAISE`,
+    launcher does the same for the new game as soon as that process can be given it (Windows refuses before its first call to the
+    window system, error 87: asked again until then, five seconds at most), and the new game, told by `RETRO_RECOMP_BUNDLE_RAISE`,
     calls `SDL_RaiseWindow` once its window is shown. Refusals are logged on both sides. On Linux
     only that last call: X11 window managers that prevent focus stealing and Wayland compositors may keep the window behind (an
     activation token from the game left would need protocol code of the kit's own). The kit takes `START` and `RAISE` out of its

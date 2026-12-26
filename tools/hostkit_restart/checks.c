@@ -12,7 +12,13 @@
  *   - `gone`: the screen of the first run is no longer there: the window opens in the middle of one that is;
  *   - `left`: the main never lets the new run go (a failure on the way): no line of it, no process left;
  *   - `match`: in a match nothing is asked;
- *   - `key`: a key held when the run ends: the new process is made once it is let go; held for good: after a second;
+ *   - `key`: a key held when the run ends: the window closes once it is let go; `key-held`: held for good, after a second, and the new run
+ *     takes neither its repeats nor its press until it was let go, then its next one;
+ *   - `pad-held`: Start+Back restarts and stays held: the new run does not restart again; let go and held again, it does;
+ *   - `closed`: the window is closed while the key is still held: the player leaves, no new run;
+ *   - `refused` (Windows): the program cannot be started: nothing is asked, this run goes on;
+ *   - `paused`: Shift+F1 while the machine is paused restarts at once;
+ *   - `edge`: a window whose middle is outside the screen comes back on that screen, moved inside it (D63), not in its middle;
  *   - `maximized` (by hand, with a real video driver: the dummy one maximizes nothing): maximized again, on the same screen;
  *   - `inside`: a guest that opens the kit again in its process (the Master System): the same place, raised once.
  * Original Retro-Recomp code: MIT. */
@@ -29,6 +35,7 @@
 #include "hostkit/hostkit_session.h"
 #ifdef _WIN32
 #include <shellapi.h>
+#include <tlhelp32.h>
 #else
 #include <fcntl.h>
 #include <sys/file.h>
@@ -58,6 +65,8 @@ static uint32_t picture[PIC_W * PIC_H];
 static const char *which = "";
 static bool again;                         /* this run follows another */
 static bool asked_again, reopen;
+static int restarts;                       /* how many times the kit asked for one */
+static SDL_Joystick *stick;
 static int frames, places;
 static Uint64 held_from;                   /* `key`: when the run that restarts began to end */
 
@@ -80,9 +89,31 @@ static void say_window(const char *key) {
 }
 
 static int players(void) { return 1; }
+#ifdef _WIN32
+/* Windows gives no leave to a process that has made no call to the window system yet (error 87), and says so only to a program that has a
+ * leave to give, which a hidden run has not. So the state itself is read: a thread of the new process takes a message, or it does not. */
+static int new_run_ready(void) {
+    HANDLE all = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS | TH32CS_SNAPTHREAD, 0);
+    PROCESSENTRY32W process = {.dwSize = sizeof process};
+    THREADENTRY32 thread = {.dwSize = sizeof thread};
+    DWORD id = 0;
+    int ready = 0;
+    for (BOOL on = Process32FirstW(all, &process); on; on = Process32NextW(all, &process))
+        if (process.th32ParentProcessID == GetCurrentProcessId() && process.th32ProcessID > 4 && wcsstr(process.szExeFile, L"restart")) id = process.th32ProcessID;
+    for (BOOL on = Thread32First(all, &thread); id && on; on = Thread32Next(all, &thread))
+        if (thread.th32OwnerProcessID == id && PostThreadMessageW(thread.th32ThreadID, WM_NULL, 0, 0)) ready = 1;
+    CloseHandle(all);
+    return ready;
+}
+#endif
 static void reset(void) {
     if (reopen) { rrhk_stop(); return; }
+    ++restarts;
+    if (again && is("pad-held")) return;       /* counted only */
     asked_again = rrhk_start_again(is("argument") ? "--mvs" : NULL);
+#ifdef _WIN32
+    if (asked_again && !again) say_number("ready", new_run_ready());
+#endif
 }
 static void pause_machine(bool paused) { (void)paused; }
 static size_t audio(int16_t *pcm, size_t capacity) { (void)pcm; (void)capacity; return 0; }
@@ -91,12 +122,54 @@ static int width(void) { return PIC_W; }
 static int height(void) { return PIC_H; }
 static const uint32_t *pixels(void) { return picture; }
 /* The kit's keyboard state is SDL's own array: a key held as the player's would be. */
-static void hold_return(bool down) { ((Uint8 *)SDL_GetKeyboardState(NULL))[SDL_SCANCODE_RETURN] = down; }
-static Uint32 SDLCALL let_go(Uint32 interval, void *unused) { (void)interval; (void)unused; hold_return(false); return 0; }
+static void hold_key(bool down) { ((Uint8 *)SDL_GetKeyboardState(NULL))[SDL_SCANCODE_F11] = down; }
+static Uint32 SDLCALL let_go(Uint32 interval, void *unused) { (void)interval; (void)unused; hold_key(false); return 0; }
+static void press(Uint32 type, SDL_Scancode key, Uint16 mod) {
+    SDL_Event event;
+    SDL_zero(event);
+    event.type = type; event.key.state = type == SDL_KEYDOWN ? SDL_PRESSED : SDL_RELEASED;
+    event.key.keysym.scancode = key; event.key.keysym.mod = mod;
+    SDL_PushEvent(&event);
+}
+static Uint32 SDLCALL close_window(Uint32 interval, void *unused) { SDL_Event quit = {.type = SDL_QUIT}; (void)interval; (void)unused; SDL_PushEvent(&quit); return 0; }
+static void hold_buttons(bool down) {
+    SDL_JoystickSetVirtualButton(stick, SDL_CONTROLLER_BUTTON_BACK, down);
+    SDL_JoystickSetVirtualButton(stick, SDL_CONTROLLER_BUTTON_START, down);
+}
+static bool plug_pad(void) {
+    if (SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER) != 0) return false;
+    const int index = SDL_JoystickAttachVirtual(SDL_JOYSTICK_TYPE_GAMECONTROLLER, SDL_CONTROLLER_AXIS_MAX, SDL_CONTROLLER_BUTTON_MAX, 0);
+    stick = index >= 0 ? SDL_JoystickOpen(index) : NULL;
+    if (stick) { SDL_JoystickSetVirtualAxis(stick, SDL_CONTROLLER_AXIS_TRIGGERLEFT, -32768); SDL_JoystickSetVirtualAxis(stick, SDL_CONTROLLER_AXIS_TRIGGERRIGHT, -32768); }
+    return stick != NULL;
+}
+static int presses;
+static bool key_event(RrhkUi *ui, SDL_Scancode key, bool *running) { (void)ui; (void)running; presses += key == SDL_SCANCODE_F11; return key == SDL_SCANCODE_F11; }
+#ifdef _WIN32
+static bool set_aside(bool away) {               /* this program's file: gone from its name, and back */
+    static wchar_t self[32768], other[32768];
+    if (away) { GetModuleFileNameW(NULL, self, 32768); wcscpy(other, self); wcscat(other, L".away"); }
+    return MoveFileW(away ? self : other, away ? other : self) != 0;
+}
+#endif
 
 static bool run_frame(uint16_t p1, uint16_t p2) {
     (void)p1; (void)p2;
     ++frames;
+    if (again && is("key-held")) {
+        if (frames == 3 || frames == 4) press(SDL_KEYDOWN, SDL_SCANCODE_F11, 0);     /* the key repeats, new for this window */
+        if (frames == 6) { say_number("presses held", presses); press(SDL_KEYUP, SDL_SCANCODE_F11, 0); }
+        if (frames == 8) press(SDL_KEYDOWN, SDL_SCANCODE_F11, 0);
+        if (frames == 12) say_number("presses", presses);
+    }
+    if (again && is("pad-held")) {
+        if (frames == 2) hold_buttons(true);                   /* the first report of a pad just opened: its buttons go down */
+        if (frames == 90) { say_number("restarts held", restarts); hold_buttons(false); }
+        if (frames == 100) hold_buttons(true);
+        if (frames < 180 && !(frames > 100 && restarts)) return true;
+        say_number("restarts", restarts);
+        return false;
+    }
     if (again || places) {                                     /* the window that follows another */
         if (frames == 40) {
             say_window("window");
@@ -108,19 +181,42 @@ static bool run_frame(uint16_t p1, uint16_t p2) {
     if (frames == 2 && !is("gone")) {
         rrhk_window_kit_resize(false);
         const char *at = getenv("RESTART_AT");                  /* another screen, tried by hand */
-        int x = 200, y = 150;
+        int x = is("edge") ? -500 : 200, y = 150;
         if (at) sscanf(at, "%d,%d", &x, &y);
         SDL_SetWindowPosition(rrhk_window(), x, y);
         SDL_SetWindowSize(rrhk_window(), 768, 576);
     }
     if (frames == 4 && is("full")) rrhk_display_set(2);
     if (frames == 4 && is("maximized")) SDL_MaximizeWindow(rrhk_window());
+    if (is("pad-held")) {                                      /* the pad's own combination asks (half a second) */
+        if (frames == 6) hold_buttons(true);
+        if (asked_again) return false;
+        return frames < 600;
+    }
+    if (frames > 6 && is("refused")) {
+        if (frames < 26) return true;
+        say_number("went on", frames);
+        say_number("skipped", (long long)getenv("RETRORECOMP_RESUME_FRESH") != 0 && getenv("RETRORECOMP_RESUME_FRESH")[0]);
+        return false;
+    }
     if (frames < 6) return true;
+    if (frames > 6) return false;                               /* `paused`: the kit ends the loop, no frame runs */
     say_window("window");
+    if (is("paused")) { rrhk_ui()->paused = 1; press(SDL_KEYDOWN, SDL_SCANCODE_F1, KMOD_LSHIFT); return true; }
+#ifdef _WIN32
+    if (is("refused")) {
+        if (!set_aside(true)) exit(9);
+        reset();
+        say_number("asked", asked_again);
+        if (!set_aside(false)) exit(9);
+        return true;
+    }
+#endif
     if (is("match")) rrhk_session_on = true;
     held_from = SDL_GetTicks64();
-    if (is("key") || is("key-held")) hold_return(true);
+    if (is("key") || is("key-held") || is("closed")) hold_key(true);
     if (is("key")) SDL_AddTimer(300, let_go, NULL);
+    if (is("closed")) SDL_AddTimer(200, close_window, NULL);
     reset();
     if (is("match")) { say_number("asked", asked_again); rrhk_session_on = false; }
     return false;
@@ -132,7 +228,7 @@ static RrhkMachine machine = {
     .max_width = PIC_W, .max_height = PIC_H, .frame_seconds = 1.0 / 60.0,
     .reset = reset, .run_frame = run_frame, .pause = pause_machine, .pixels = pixels,
     .visible_width = width, .visible_height = height, .raster_height = height, .display_width = width,
-    .audio = audio, .interpreted = zero, .audio_interpreted = zero, .native_caption = RRHK_CORE_CAPTION};
+    .key_event = key_event, .audio = audio, .interpreted = zero, .audio_interpreted = zero, .native_caption = RRHK_CORE_CAPTION};
 const RrhkMachine *rrhk_adapter(void) { return &machine; }
 
 int main(int argc, char **argv) {
@@ -176,6 +272,9 @@ int main(int argc, char **argv) {
         places = 1;
     }
     for (int i = 0; i < PIC_W * PIC_H; ++i) picture[i] = 0xff203040u;
+    if (is("pad-held")) {
+        if (!plug_pad()) return 7;
+    }
     if (is("inside")) {                      /* the guest owns the loop: closed, opened again */
         reopen = true;
         for (int turn = 0; turn < 2; ++turn, ++places, frames = 0) {

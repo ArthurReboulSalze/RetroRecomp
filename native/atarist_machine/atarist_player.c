@@ -591,7 +591,7 @@ int main(int argc, char **argv) {
 #ifdef RR_ST_LINKED
       rr_feedback_finish();
 #endif
-      rrhk_start_again_now();       /* a restart: every file is written */
+      if (!rrhk_start_again_now()) failed = true;       /* a restart: every file is written */
    }
 #ifdef RR_ST_LINKED
    rr_feedback_finish();     /* The exit below runs no exit handler. */

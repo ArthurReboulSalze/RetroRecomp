@@ -25,8 +25,11 @@ from tools.hostkit_capabilities_selftest import REAL_PADS_OFF, ready  # noqa: E4
 
 HANG_SECONDS = 60          # one case; a hang, not a speed
 ARGUMENTS = ['--saves', 'a folder with spaces', 'Pokémon "x"', 'end\\']
-CASES = ('same', 'argument', 'full', 'gone', 'left', 'match', 'key', 'key-held', 'inside')
+FOLLOWED = ('same', 'argument', 'full', 'key', 'key-held', 'pad-held', 'paused', 'edge')
+CASES = (*FOLLOWED, 'gone', 'left', 'match', 'inside', 'closed') + (('refused',) if os.name == 'nt' else ())
 RAISED = '[host] started again: the window is raised'
+# Windows gives no leave to a process that has not run: the whole point of the gate (review B1). Error 5 is normal here: a hidden run has none to give.
+NOT_READY = '(error 87)'
 
 
 def cmake_text() -> str:
@@ -60,7 +63,7 @@ def build(out: Path) -> Path:
 
 
 def environment() -> dict:
-    env = dict(os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', SDL_RENDER_VSYNC='0', **REAL_PADS_OFF)
+    env = dict(os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', SDL_RENDER_VSYNC='0', SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS='1', **REAL_PADS_OFF)
     for name in [name for name in env if name.startswith(('RETRORECOMP_', 'RETRO_RECOMP_'))]:
         env.pop(name)
     return env
@@ -78,7 +81,7 @@ def play(executable: Path, folder: Path, case: str, home: Path | None = None) ->
     env = dict(environment(), RESTART_CASE=case, RESTART_LOG='runs.txt')
     first = subprocess.run([str(program), *ARGUMENTS], cwd=folder, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=HANG_SECONDS,
                            creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
-    follows = case in ('same', 'argument', 'full', 'key', 'key-held')
+    follows = case in FOLLOWED
     limit = time.monotonic() + (HANG_SECONDS if follows else 1.0)
     while time.monotonic() < limit and 'second end=' not in read(log):
         time.sleep(0.05)
@@ -126,8 +129,11 @@ def problems(case: str, runs: dict) -> list[str]:
     check('exit code', runs['exit'], 0)
     check('the program is free at the end', runs['free'], True)
     check('its arguments', first.get('given'), ARGUMENTS)
-    follows = case in ('same', 'argument', 'full', 'key', 'key-held')
+    follows = case in FOLLOWED
     check('a new run', bool(second.get('pid')), follows)
+    check('the leave refused to a process that was not ready', NOT_READY in first['said'], False)
+    if os.name == 'nt' and (follows or case in ('left', 'closed')):
+        check('the new run a program of Windows before its leave', first.get('ready'), '1')
     raised = second['said'].count(RAISED) if follows else first['said'].count(RAISED)
     check('raised', raised, 1 if follows or case in ('inside', 'gone') else 0)
     if follows:
@@ -143,7 +149,10 @@ def problems(case: str, runs: dict) -> list[str]:
             check('full screen first', first.get('window', '').endswith('mode 2 full'), True)
             check('full screen again', second.get('window', '').endswith('mode 2 full'), True)
             check('its window after', second.get('window again'), '200,150 768x576 mode 0')
-        else:
+        elif case == 'edge':
+            check('the window at the edge', first.get('window'), '-500,150 768x576 mode 0')
+            check('the window again, moved inside its screen (D63)', second.get('window'), '0,150 768x576 mode 0')
+        elif case != 'pad-held':
             check('the window first', first.get('window'), '200,150 768x576 mode 0')
             check('the window again', second.get('window'), '200,150 768x576 mode 0')
     if case == 'inside':
@@ -155,6 +164,20 @@ def problems(case: str, runs: dict) -> list[str]:
     if case == 'match':
         check('asked in a match', first.get('asked'), '0')
         check('the variable', first.get('variable'), '')
+    if case == 'key-held':
+        check('presses while still held', second.get('presses held'), '0')
+        check('presses once let go', second.get('presses'), '1')
+    if case == 'pad-held':
+        check('restarts while still held', second.get('restarts held'), '0')
+        check('restarts once let go', second.get('restarts'), '1')
+    if case == 'closed':
+        check('told to start again', first.get('sent'), '1')
+        check('says so', 'closed while it was starting again' in first['said'], True)
+    if case == 'refused':
+        check('asked', first.get('asked'), '0')
+        check('the game went on', first.get('went on'), '26')
+        check('a fresh start left behind', first.get('skipped'), '0')
+        check('the variable', first.get('variable'), '')
     waited = int(first.get('closed after', 0)) if case.startswith('key') else 0
     if case == 'key' and not 300 <= waited < 1000:
         wrong.append(f'key: closed after {waited} ms, not once the key was let go')
@@ -163,12 +186,14 @@ def problems(case: str, runs: dict) -> list[str]:
     return wrong
 
 
-def run_checks(out: Path) -> tuple[list[str], dict]:
+def run_checks(out: Path, only: tuple[str, ...] = ()) -> tuple[list[str], dict]:
     executable = build(out)
     found, cases = [], {}
-    for case in CASES:
+    for case in only or CASES:
         cases[case] = play(executable, out / 'cases' / case, case)
         found += problems(case, cases[case])
+    if only:
+        return found, cases
     # a deep folder with accents and another alphabet
     deep = out / 'cases' / 'Épopée 東京' / 'a long name'
     cases['deep'] = play(executable, out / 'cases' / 'deep', 'argument', deep)
@@ -180,12 +205,13 @@ def run_checks(out: Path) -> tuple[list[str], dict]:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--output', type=Path, default=ROOT / '.build/hostkit-restart-selftest')
+    parser.add_argument('--only', nargs='+', choices=CASES, default=(), help='these cases alone')
     args = parser.parse_args()
     reason = ready()
     if reason:
         print('skipped:', reason)
         return 0
-    found, cases = run_checks(args.output.resolve())
+    found, cases = run_checks(args.output.resolve(), tuple(args.only))
     for case, runs in cases.items():
         print(case, runs)
     print('\n'.join(found) if found else f'{len(cases)} cases, nothing wrong')

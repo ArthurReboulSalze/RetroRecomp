@@ -60,6 +60,7 @@
 #define MAX_MANIFEST (4u << 20)
 #define MAX_GAMES 256
 #define MENU_HEADER "RRBUNDLE-MENU 1"
+#define FOREGROUND_MS 5000              /* most time a new game takes to its first call to the window system */
 #define EXIT_NOT_BUNDLE 90
 #define EXIT_DAMAGED 91
 #define EXIT_START 92
@@ -539,12 +540,18 @@ static int run_game(const PathChar *exe, wchar_t **args, int count, int *exit_co
         return 0;
     }
     const bool in_job = job && AssignProcessToJobObject(job, pi.hProcess);
-    /* The window coming to the front after a switch: the game that ended handed this program the right to set the foreground
-     * (AllowSetForegroundWindow, rrhk_bundle.inc); it is handed on to the new game before it runs, which raises its window once. */
-    if (!AllowSetForegroundWindow(pi.dwProcessId))      /* refused when no right came this far: the window may come up behind */
-        fprintf(stderr, "[bundle] the foreground was not handed to the game (error %lu)\n", (unsigned long)GetLastError());
     ResumeThread(pi.hThread);
     CloseHandle(pi.hThread);
+    /* The window coming to the front after a switch: the game that ended handed this program the right to set the foreground
+     * (AllowSetForegroundWindow, rrhk_bundle.inc); it is handed on to the new game, which raises its window once. Windows refuses it
+     * (error 87) until the new process has made its first call to the window system, long before it shows a window: asked again until then. */
+    DWORD refused = 0;
+    for (int left = FOREGROUND_MS / 5; left > 0; --left) {
+        refused = AllowSetForegroundWindow(pi.dwProcessId) ? 0 : GetLastError();
+        if (refused != ERROR_INVALID_PARAMETER || WaitForSingleObject(pi.hProcess, 5) != WAIT_TIMEOUT) break;
+    }
+    if (refused)      /* no right came this far: the window may come up behind */
+        fprintf(stderr, "[bundle] the foreground was not handed to the game (error %lu)\n", (unsigned long)refused);
     WaitForSingleObject(pi.hProcess, INFINITE);
     DWORD code = 1;
     GetExitCodeProcess(pi.hProcess, &code);
@@ -729,6 +736,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command, int sh
     int argc = 0;
     wchar_t **argv = CommandLineToArgvW(GetCommandLineW(), &argc);
     if (!argv) return EXIT_OPTION;
+    IsGUIThread(TRUE);      /* a program of the window system from now on: the game that ends for a switch can hand it the foreground */
 #define ARG_IS(i, text) (!wcscmp(argv[i], L##text))
 #else
 int main(int argc, char **argv) {

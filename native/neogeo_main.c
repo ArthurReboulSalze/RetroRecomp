@@ -277,7 +277,7 @@ bool rr_ng_home(void) {return home_mode!=0;}
 bool rr_ng_home_available(void) {return RR_NG_HOME_AVAILABLE!=0;}
 bool rr_ng_arcade_only(void) {return RR_NG_ARCADE_ONLY!=0;}
 const char *rr_ng_identity(void) {return aes_mode?RR_NG_AES_IDENTITY:RR_NG_MVS_IDENTITY;}
-void rr_ng_request_mode_restart(void) {rrhk_start_again(aes_mode||home_mode?"--mvs":RR_NG_HOME_AVAILABLE?"--home":"--aes");}
+bool rr_ng_request_mode_restart(void) {return rrhk_start_again(aes_mode||home_mode?"--mvs":RR_NG_HOME_AVAILABLE?"--home":"--aes");}
 void rr_ng_set_enhanced(bool enabled) {
     enhanced_mode=enabled;
     geo_set_div68k(enabled?0:1);
@@ -565,16 +565,16 @@ int main(void) {
         argv[i]=malloc(n);WideCharToMultiByte(CP_UTF8,0,wide_argv[i],-1,argv[i],n,NULL,NULL);
     }
     int result=execute(argc,argv);
-    if(!result && !rrhk_start_again_now())result=3;
     tell_failure(result,argc);
+    if(!result && !rrhk_start_again_now())result=3;      /* it told the player itself */
     for(int i=0;i<argc;++i)free(argv[i]);free(argv);LocalFree(wide_argv);return result;
 }
 
 #else
 int main(int argc,char **argv) {
     int result=execute(argc,argv);
-    if(!result && !rrhk_start_again_now())result=3;
     tell_failure(result,argc);
+    if(!result && !rrhk_start_again_now())result=3;      /* it told the player itself */
     return result;
 }
 #endif

@@ -549,6 +549,7 @@ static void a_reset(void) {
       rrhk_environment(RESTART_DISK, number);
    }
    if (rrhk_start_again(NULL)) quit_requested = true;
+   else rrhk_environment(RESTART_DISK, "");
 }
 /* The reference CPU runs no hook, so nothing is counted: the run is the interpreter's all the same. */
 static uint64_t a_interpreted(void) { return interpreter_only ? 1 : rr_amiga_interpreted_count(session); }
