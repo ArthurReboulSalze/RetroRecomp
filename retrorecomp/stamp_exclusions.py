@@ -65,6 +65,27 @@ NOT_INPUTS = (
     'licenses/m68k-recomp-core-scc68070.md', 'licenses/xdms.md',
     # The PlayStation's core in development (psxr_engine.py): no game embeds it yet.
     'licenses/psxrecomp.md',
+    # The chips of the Amiga's core in development: their own tests and comparison with vAmiga, never in a game.
+    'native/amiga_chips/README.md', 'native/amiga_chips/tests/',
+    'native/amiga_chips/check/CMakeLists.txt',
+    'native/amiga_chips/check/agnus.cpp',
+    'native/amiga_chips/check/blitter.cpp',
+    'native/amiga_chips/check/cia.cpp',
+    'native/amiga_chips/check/cias.cpp',
+    'native/amiga_chips/check/colours.h',
+    'native/amiga_chips/check/cpu68000/host.cpp',
+    'native/amiga_chips/check/cpu68000/host.h',
+    'native/amiga_chips/check/denise.cpp',
+    'native/amiga_chips/check/denise_scenes.h',
+    'native/amiga_chips/check/machine.cpp',
+    'native/amiga_chips/check/oracle.h',
+    'native/amiga_chips/check/paula.cpp',
+    'native/amiga_chips/check/paula_scenes.h',
+    'native/amiga_chips/check/programs.h',
+    'native/amiga_chips/check/run.py',
+    'native/amiga_chips/check/scenes.h',
+    'native/amiga_chips/check/speed.cpp',
+    'native/amiga_chips/check/vamiga_last_word.cpp',
     # tools/cdi_translate_selftest.py: the checking build of the CD-i's translated regions, never in a game.
     'native/cdi_machine/cdi_regions_check.inc', 'native/cdi_translate_checks.inc',
     # The older harnesses of tools/megadrive_*_selftest.py, neogeo_*_selftest.py, gameboy_*_selftest.py and gg_ext_selftest.py, game inputs until 1.15.7:
