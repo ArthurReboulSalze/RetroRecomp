@@ -686,6 +686,40 @@ static int load_kick(RrResload *r, uint32_t regs[16]) {
 /* Offsets in the slave structure (whdload.i): ws_kickname (RPTR), ws_kicksize (ULONG), ws_kickcrc (UWORD). */
 enum { WS_KICKNAME = 42, WS_KICKSIZE = 44, WS_KICKCRC = 48 };
 
+enum { WS_KEYEXIT = 31, QUIT_KEY_FIRST = 0x40, QUIT_KEY_LAST = 0x5F };
+
+/* The code at `at` ends the game: TDREASON_OK (-1) pushed, then, at most one bra further, resload_Abort (entry 4) entered by
+   move.l resload(pc),-(a7) and addq.l or addi.l #4,(a7), or by movea.l resload(pc),An and jmp 4(An). */
+static int quits_at(const RrResload *r, uint32_t at) {
+    if (rd16(r, at) == 0x4878u && rd16(r, at + 2) == 0xFFFFu) at += 4;                                          /* pea -1.w */
+    else if ((rd16(r, at) == 0x4879u || rd16(r, at) == 0x2F3Cu) && rd32(r, at + 2) == 0xFFFFFFFFu) at += 6;     /* pea -1.l, move.l #-1,-(a7) */
+    else return 0;
+    const uint16_t bra = rd16(r, at);
+    if (bra >> 8 == 0x60) at += 2 + (uint32_t)(int32_t)(bra & 0xFF ? (int8_t)(bra & 0xFF) : (int16_t)rd16(r, at + 2));
+    const uint16_t load = rd16(r, at), next = rd16(r, at + 4);
+    if (load == 0x2F3Au) return next == 0x5897u || (next == 0x0697u && rd32(r, at + 6) == 4);
+    return (load & 0xF1FFu) == 0x207Au && next == (0x4EE8u | (load >> 9 & 7)) && rd16(r, at + 6) == 4;
+}
+
+int rr_resload_remove_quit_key(RrResload *r, uint32_t size) {
+    const uint32_t end = r->slave_base + size;
+    int found = 0;
+    wr8(r, r->slave_base + WS_KEYEXIT, RR_RESLOAD_NO_KEY);
+    for (uint32_t at = r->slave_base + WS_KEYEXIT + 1; at + 6 <= end; at += 2) {
+        const uint16_t op = rd16(r, at), key = rd16(r, at + 2);
+        if ((op & 0xFFF8u) != 0x0C00u && op != 0x0C39u) continue;                  /* cmpi.b #key,Dn or #key,address.l */
+        if (key < QUIT_KEY_FIRST || key > QUIT_KEY_LAST) continue;                /* Space to Help: never a letter, a digit or a small count */
+        const uint32_t branch = at + (op == 0x0C39u ? 8 : 4);
+        const uint16_t b = rd16(r, branch);
+        const uint32_t past = branch + (b & 0xFF ? 2 : 4);
+        const uint32_t taken = branch + 2 + (uint32_t)(int32_t)(b & 0xFF ? (int8_t)(b & 0xFF) : (int16_t)rd16(r, branch + 2));
+        if (b >> 8 == 0x67 ? !quits_at(r, taken) : b >> 8 == 0x66 ? !quits_at(r, past) : 1) continue;     /* beq to it, or bne over it */
+        wr16(r, at + 2, RR_RESLOAD_NO_KEY);
+        found++;
+    }
+    return found;
+}
+
 int rr_resload_load_slave_kickstart(RrResload *r) {
     r->kick_loaded = 0;
     if (r->slave_version < 16) return RR_RESLOAD_RETURN;

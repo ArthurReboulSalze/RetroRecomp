@@ -83,7 +83,12 @@ and shares none. The player supplies the install; Retro-Recomp publishes no game
 2b. **The slave's keys** (1.15.7). WHDLoad always writes its own debug key into `ws_keydebug` before the slave starts (its autodoc, since
    version 17.0; the real WHDLoad 20.1 writes `$78`, a code no key sends); the session does the same. Left at the slave's value, most
    often 0, a game whose keyboard handler reads code 0 after a key (Project X SE, Unreal, the Turtles' coin-op game) was ended for
-   debugging (`resload_Abort` reason 5). `ws_keyexit` stays the slave's: WHDLoad changes it only for a `QuitKey` option.
+   debugging (`resload_Abort` reason 5).
+   `ws_keyexit`, the key that quits (F10 or Del in most installs), gets the same code: no key ends a converted game, which has the player's
+   menu for that, and the key goes to the game like any other. Here the converted game differs from WHDLoad on purpose, where only a
+   `QuitKey` option changes it. A few slaves compare with a number of their own instead of `ws_keyexit`; when the comparison leads straight to
+   `resload_Abort` with `TDREASON_OK`, its key is changed too (`rr_resload_remove_quit_key`; of 2,751 slaves read on 25 December 2026, 23 do).
+   The slave's other keys (trainers, level skip, coins) and a Quit the game itself offers stay.
 
 3. **The machine.** The games run on the Amiga machine of [vAmiga](https://github.com/dirkwhoffmann/vAmiga) (Agnus, Denise, Paula,
    the CIAs, the floppy drive), pinned at one revision and adapted at build time by `retrorecomp/amiga_vamiga.py`, which drives it
@@ -145,7 +150,7 @@ Counted on 3 December 2026 in the amiga500 folder of the maintainer's library (h
   Road Wars, Side Winder, Space Ranger, Spot, Table Hockey, Ten Pin Bowling, World Darts, World Trophy Soccer, Magic Johnson's Fast Break, Ninja Mission,
   Leader Board and Delta Command. The claim is « start and show their demo or title » until a person plays one. By script, on the interpreted machine, two of them
   take a coin and start a game: Xenon and World Trophy Soccer. The keys are those of the installs' own ReadMe: **F3** or F4 a coin, **F1** and **F2** the two
-  players' start buttons, F5 the configuration, F10 quits. They go straight to the game: Retro-Recomp's own keys are under Ctrl ([CONTROLS.md](CONTROLS.md#computer-function-keys-the-computers)).
+  players' start buttons, F5 the configuration (F10 quits under WHDLoad only, section 2b). They go straight to the game: Retro-Recomp's own keys are under Ctrl ([CONTROLS.md](CONTROLS.md#computer-function-keys-the-computers)).
 - **The other four stop by themselves**: Up Scope, Up Scope (Arcadia), Blasta Ball (Arcadia) and Pharaohs Match. Their icon sets `CUSTOM1=1`, an option their
   slave keeps for a registered WHDLoad (it compares the option with the answer to an undocumented tag, then ends with reason 15). The
   layer's answer to that tag is not changed to pass the check, and the icon's option is not changed for the player; the message now says why.
