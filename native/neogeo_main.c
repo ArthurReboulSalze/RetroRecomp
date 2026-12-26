@@ -29,6 +29,9 @@
 #ifndef RR_NG_HOME_AVAILABLE
 #define RR_NG_HOME_AVAILABLE 0      /* 1: this BIOS lets the program hold Home (retrorecomp/neogeo_home.py) */
 #endif
+#ifndef RR_NG_START_SHOWN
+#define RR_NG_START_SHOWN 0         /* 1: a free system ROM, its start screen is seen from the first image (retrorecomp/neogeo_home.py) */
+#endif
 #include "miniz.h"
 #include "neogeo_host.h"
 #include "neogeo_fixmask.h"
@@ -214,6 +217,7 @@ static void step_frame(void) {
 }
 uint32_t *rr_ng_visible_pixels(void) {return video+320*24;}
 bool rr_ng_boot_video_hidden(void) {
+    if(RR_NG_START_SHOWN && !aes_mode)return false;
     return rr_ng_boot_cover(&boot_cover,frame,aes_mode!=0,rr_ng_visible_pixels(),320*224);
 }
 const int16_t *rr_ng_pcm(size_t *count) {*count=audio_count;return audio;}

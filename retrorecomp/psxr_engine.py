@@ -79,6 +79,13 @@ FIXES = (
                '            set_irq(CDIRQ_ACK);\n'
                '            break;\n'
                '        }\n'),)),
+    ('runtime/src/traps.c', '1a45ae75612d5e77b91e4f602b1055f0e32b514accb933508d9bfd29c8d8d6a0', (
+        (1051, '                /* The run that was saved took this check one call deep, where a switch of threads asked by the handler waits for the end\n'
+               '                 * of the block. A game entry makes the check itself, at that depth; for any other code it is made here as if there. */\n'
+               '                extern int psx_game_text_native_ok(uint32_t addr);\n'
+               '                g_psx_dispatch_depth = 1;\n'
+               '                if (!psx_game_text_native_ok(run_pc))\n'),
+        (1055, '                g_psx_dispatch_depth = 0;\n'))),
 )
 
 

@@ -15,7 +15,8 @@ in Retro-Recomp's source (`FIXES` in `retrorecomp/psxr_engine.py`). The correcti
 (MIT), applied to PSXRecomp when the game is built; the program that results is under PSXRecomp's terms.
 
 **The game itself.** These licences give no right to the original game or to the console's BIOS. Both were supplied by the player, belong to
-their owners, and are not to be passed on.
+their owners, and are not to be passed on. **This program's own file holds both**, the player's disc and BIOS, and a copy of the BIOS (`bios.bin`)
+stays in the folder `datas/psxrecomp` beside it: neither the file nor that folder is to be shared, not even for free.
 
 The texts below are, in order: PSXRecomp's licence, its additional permissions, its list of third-party parts, the licences of those parts,
 and Retro-Recomp's own licence (MIT) with the parts it adds.

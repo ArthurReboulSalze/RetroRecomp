@@ -2,6 +2,7 @@
  * engine does in its hidden mode, and keeps the pad words it is given (tools/psxr_controls_selftest.py). Original Retro-Recomp code: MIT. */
 #include <SDL.h>
 #include <windows.h>
+#include <stdbool.h>
 #include "engine.h"
 uint32_t g_psx_vblank_cycles = 564480;
 static gpu_vblank_cb vblank;
@@ -81,3 +82,4 @@ int savestate_request_checkpoint(savestate_checkpoint_fn take) { (void)take; ret
 int savestate_request_load(int slot) { (void)slot; return 0; }
 int savestate_pending(void) { return 0; }
 int savestate_take_load_completed(void) { return 0; }
+bool rr_pack_open(const char *program, const char *folder) { (void)program; (void)folder; return false; }     /* the check names its files */

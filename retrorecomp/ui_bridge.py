@@ -46,6 +46,7 @@ from .ui_bridge_nearby import NearbyServices
 from .ui_bridge_online import OnlineServices
 from .ui_bridge_options import OptionsServices
 from .ui_bridge_roms import RomFolderServices
+from .ui_bridge_bios import BiosServices
 from .ui_bridge_copies import CopiesServices
 from .ui_bridge_earlier import EarlierServices
 
@@ -505,7 +506,7 @@ class EnglishView:
 
 
 class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServices, FrontEndServices, MultiplayerServices,
-             NearbyServices, ExtrasServices, RomFolderServices, EarlierServices, CopiesServices):
+             NearbyServices, ExtrasServices, RomFolderServices, EarlierServices, CopiesServices, BiosServices):
     """The converter's side of the Rust interface: the queue's items by key, the preferences, and the running line."""
 
     # set in __init__; here too for a bridge a test builds without it (always replaced, never changed in place)
