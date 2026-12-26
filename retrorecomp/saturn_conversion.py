@@ -218,7 +218,7 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
     output.mkdir(parents=True, exist_ok=True)
     project = Path(work) if work else ROOT / '.build' / 'saturn' / item.sha256[:12]
     project.mkdir(parents=True, exist_ok=True)
-    check_frames = max(600, min(int(frames or CHECK_FRAMES), 20000))
+    check_frames = route_frames(frames)
     from .feedback import ingest
     # The shell stages the common recorder; no record of SH-2 code is written yet, so there is nothing to read back.
     played = {**ingest('saturn', item.sha256, output, emit=emit), 'recording_default': False, 'recording': 'not available on this machine yet'}
@@ -341,5 +341,11 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
     return exe
 
 
+def route_frames(frames) -> int:
+    """The fields a check run plays: never fewer than the preparation's route, whose end would go unchecked and unlearned (the batch command
+    asks for 3,600 on every machine: Power Slave starts its second SH-2 after that)."""
+    return max(CHECK_FRAMES, min(int(frames or CHECK_FRAMES), 20000))
+
+
 def _percent(native: int, interpreted: int) -> str:
-    return f'{100 * native / max(1, native + interpreted):.2f} %'
+    return f'{100 * native / (native + interpreted):.2f} %' if native + interpreted else 'not used (0 instructions)'

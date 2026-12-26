@@ -86,6 +86,14 @@ class WindowCheckTests(unittest.TestCase):
                 self.check(second, code)
 
 
+class RouteTests(unittest.TestCase):
+    def test_a_check_plays_at_least_the_whole_route_of_the_preparation(self):
+        self.assertEqual([saturn_conversion.route_frames(asked) for asked in (None, 600, 3600, 6400, 9000, 90000)], [6400, 6400, 6400, 6400, 9000, 20000])
+
+    def test_a_processor_the_route_never_starts_is_not_shown_as_interpreted(self):
+        self.assertEqual((saturn_conversion._percent(3, 1), saturn_conversion._percent(0, 0)), ('75.00 %', 'not used (0 instructions)'))
+
+
 class PassesTests(unittest.TestCase):
     @staticmethod
     def _row(native, interpreted, sub_native=0, sub_interpreted=0):
