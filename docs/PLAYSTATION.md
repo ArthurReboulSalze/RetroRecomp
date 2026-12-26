@@ -495,7 +495,8 @@ Known differences of its console, declared in every report (`known_hardware_diff
   window gives the host kit's clock the engine's own length, frame by frame.
 - **Loads** end sooner than Beetle PSX's: after its film, WipEout 2097's title screen comes in 5 seconds here and in 8 there. How long a console
   takes was not measured; the engine's seek times come from public documents, whose page says a measurement would win over them.
-- **Loudness:** about 1.4 times Beetle PSX's in Tomba!, 1.2 in WipEout 2097; the cause is not known.
+- **Loudness:** 1.2 to 1.5 times Beetle PSX's by scene. Most of it is explained: Beetle PSX takes its final mix down to three quarters. The CD music of
+  Tomb Raider II, compared with the samples on the disc, comes out at 0.781 here and 0.586 there, 1.33 times. What remains by scene is not explained.
 
 ## 8. The exit from the experimental status (15 November 2026, supported from 1.7.6)
 

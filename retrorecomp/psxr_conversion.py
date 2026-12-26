@@ -760,7 +760,7 @@ HARDWARE_DIFFERENCES = (
     'A PAL frame gives 49.75 frames a second whatever the picture, where a console gives 50.00 when it is interlaced: what such a game counts in '
     'frames goes 0.5 % slow; the CPU and the pitch of the sound do not.',
     'Loads from the disc end sooner than in Beetle PSX (the title of WipEout 2097 after its film: 5 seconds here, 8 there); how long a console takes was not measured.',
-    'The sound is louder than in Beetle PSX (about 1.4 times in Tomba!, 1.2 in WipEout 2097); the cause is not known.')
+    'The sound is louder than in Beetle PSX, which plays everything at three quarters (measured on the CD music of Tomb Raider II: 1.33 times); by scene, 1.2 to 1.5 times.')
 
 
 def bars() -> list[str]:

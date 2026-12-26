@@ -424,7 +424,7 @@ class OurWindow(unittest.TestCase):
         page = (psxr_window.ASSETS / 'docs/PLAYSTATION.md').read_text(encoding='utf-8').split('Known differences of its console')[1].split('\n## ')[0]
         self.assertIn("'known_hardware_differences': list(HARDWARE_DIFFERENCES)", Path(psxr_conversion.__file__).read_text(encoding='utf-8'))
         self.assertEqual(page.count('\n- **'), len(psxr_conversion.HARDWARE_DIFFERENCES))
-        for figure in ('49.75', '0.5 %', '1.4 times', '1.2 in WipEout 2097'):
+        for figure in ('49.75', '0.5 %', '1.33 times', 'three quarters'):
             self.assertIn(figure, page)
             self.assertIn(figure, ' '.join(psxr_conversion.HARDWARE_DIFFERENCES))
         self.assertIn('machine.frame_seconds = (double)g_psx_vblank_cycles / CLOCK', self.MAIN)        # the kit's clock follows the engine's frame
