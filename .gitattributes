@@ -91,3 +91,4 @@ native/saturn_machine/patches/36-sh2-signals.patch -text
 native/saturn_machine/patches/37-vdp1-change-of-field.patch -text
 native/saturn_machine/patches/38-reserved-reads.patch -text
 native/saturn_machine/patches/39-external-media.patch -text
+native/saturn_machine/patches/40-loop-entries.patch -text

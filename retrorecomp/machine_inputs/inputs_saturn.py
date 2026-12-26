@@ -54,6 +54,7 @@ INPUTS = {
         'native/saturn_machine/patches/37-vdp1-change-of-field.patch',
         'native/saturn_machine/patches/38-reserved-reads.patch',
         'native/saturn_machine/patches/39-external-media.patch',
+        'native/saturn_machine/patches/40-loop-entries.patch',
         'native/saturn_machine/saturn_disc.c',
         'native/saturn_machine/saturn_game.c',
         'native/saturn_machine/saturn_host.c',

@@ -54,12 +54,12 @@ SERIES = (('01-word-lanes.patch', ''), ('02-sh2-dma.patch', ''), ('03-machine-st
           ('30-dmac-16-byte-units.patch', 'external/sh2-recomp-core'), ('31-standby-registers.patch', 'external/sh2-recomp-core'),
           ('32-standby-end.patch', ''), ('33-erase-area.patch', ''), ('34-cell-scroll.patch', ''), ('35-cell-scroll-corrections.patch', ''),
           ('36-sh2-signals.patch', ''), ('37-vdp1-change-of-field.patch', ''), ('38-reserved-reads.patch', ''),
-          ('39-external-media.patch', ''))
+          ('39-external-media.patch', ''), ('40-loop-entries.patch', 'external/sh2-recomp-core'))
 # The patches that change only how a finished picture is made or shown, or the released game's native code (the preparation runs the engine's
 # other processor model): what a preparation run captures does not depend on them.
 PRESENTATION = ('12-picture-bands.patch', '14-cheaper-episodes.patch', '17-slice-at-event.patch', '18-colour-coefficients.patch',
                 '19-native-check.patch', '22-linux-fibers.patch', '34-cell-scroll.patch', '35-cell-scroll-corrections.patch',
-                '36-sh2-signals.patch', '39-external-media.patch')
+                '36-sh2-signals.patch', '39-external-media.patch', '40-loop-entries.patch')
 MARKER = '.retrorecomp-staged'
 
 # (file of the engine, ((text found exactly once, its replacement), ...))
