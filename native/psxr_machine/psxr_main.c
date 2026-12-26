@@ -73,7 +73,7 @@ extern CPUState *debug_cpu_ptr;
 enum { MAX_WIDTH = 640, MAX_HEIGHT = 576, CLOCK = 33868800, RATE = 44100, SOUND = 16384, CARD_FRAMES = 300,
        RAM = 1 << 21, TRACE_FRAMES = 60, CARD_PATH = 512 };        /* CARD_PATH: the engine cuts a longer one (memcard.c, MemCard.filepath) */
 
-static bool windowed, opened, restarting;
+static bool windowed, opened, restarting, ended;
 static gpu_vblank_cb engine_frame;
 static Stop engine_stop;
 static uint64_t frame;          /* vertical blanks since the start, the one in hand included: the engine's own count */
@@ -620,6 +620,7 @@ static void report(void) {
 }
 
 static void finish(int status) {
+    ended = true;
     if (engine_stop) engine_stop();     /* the card to its file, the engine's threads joined */
     report();
     controls_log(true);
@@ -758,6 +759,13 @@ static void refuse(const char *said) {
     if (!getenv("RETRORECOMP_HOST_TEST_FRAMES")) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, RR_PSXR_TITLE, said, NULL);
 }
 
+/* The engine ends the program itself when the game goes where no code is (its fatal traps call exit): the window must not just vanish. */
+static void stopped(void) {
+    if (ended) return;
+    if (opened) SDL_HideWindow(rrhk_window());
+    refuse("The game has stopped: it met an error it cannot go on from.");
+}
+
 /* A hidden game of the conversion ends with the converter that started it, however that one ended. What the engine says reaches its log as
  * it is said (its stdout is fully buffered on Windows): the converter reads there which port the game holds. */
 static DWORD WINAPI watch_converter(void *converter) {
@@ -795,9 +803,11 @@ int main(int argc, char *argv[]) {
     }
     rr_words_add(&words[0][0], sizeof words / sizeof *words);
     controls_log(false);
+    atexit(stopped);
     _putenv("PSX_INTERNAL_RESOLUTION=1x");
     char *arguments[] = {argv[0], "--no-launcher", "--headless", "--game", description, "--bios", bios_file, "--renderer", "software", first_disc[0] ? "--disc" : NULL, first_disc, NULL};
     const int status = SDL_main((int)(sizeof arguments / sizeof *arguments) - (first_disc[0] ? 1 : 3), arguments);
+    ended = true;
     if (!opened) refuse("The game did not start. A file of the folder \"disc\" beside it is missing or damaged: its disc (each .cue and .bin) or bios.bin.");
     return status;
 }

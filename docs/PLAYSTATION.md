@@ -474,7 +474,8 @@ one file, multiplayer, light guns, graphics options and the card of port 2.
 
 F8 and F9 work, and Change disc (N) on a game of several discs. Restart keeps the disc that is in the drive, as on the other core: a second disc that
 is a game of its own starts by Change disc, then Restart. Change disc waits for the game: a lid that opens under the BIOS's introduction stops it for
-good, so the key only says so there. A state is the engine's own snapshot with one line of ours behind it: the disc
+good, so the key only says so there. A disc changed while a game reads its code can still lose the game (Metal Gear Solid, at one moment of its
+start: the engine ends the program, which then says that it stopped); whether a console does the same is not known. A state is the engine's own snapshot with one line of ours behind it: the disc
 that was in the drive, which is put back with it, and a digest. It is a file for this disc in `datas/psxrecomp/states`; a state of the other core,
 one the engine says it cannot read, or a damaged one is refused and the game goes on. The memory card is not in it. The engine takes and gives back a
 state only at a point where its translated code can start again, near the frame asked and not at the very cycle.

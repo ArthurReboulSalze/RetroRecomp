@@ -365,7 +365,10 @@ class OurWindow(unittest.TestCase):
         self.assertLess(finish.index('_putenv_s(START_DISC, disc)'), finish.index('restart_self()'))               # Restart keeps it, as the other core does
         self.assertIn('getenv(START_DISC)', start)
         self.assertIn('ferror(f)', start)
-        self.assertIn('if (!opened) refuse(', self.function('main'))
+        main = self.function('main')
+        self.assertIn('if (!opened) refuse(', main)
+        self.assertLess(main.index('atexit(stopped)'), main.index('SDL_main(', main.index('atexit(stopped)')))    # and a game its engine ends says so
+        self.assertTrue(finish.lstrip().startswith('ended = true;'))
 
     def test_a_quick_state_that_is_not_there_has_no_size(self):
         self.assertTrue(self.function('read_whole').lstrip().startswith('*size = 0;'))
