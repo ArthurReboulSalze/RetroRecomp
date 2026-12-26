@@ -1021,24 +1021,30 @@ class _Conversion:
             done = bios_choice.delivered(self.system.id, self.game_output, self.target, self.report,
                                          lambda: bool(self.pending) or player_copies.game_running(exes), earlier)
         except StopRequested:
-            done = bios_choice.not_yet(self.system.id, 'Stop was pressed. It is tried again the next time the game is converted.')
+            done = bios_choice.not_yet(self.system.id, 'Stop was pressed. It is tried again the next time the game is converted.', earlier)
         except (OSError, ValueError, KeyError, RuntimeError, subprocess.SubprocessError) as exc:
-            done = bios_choice.not_yet(self.system.id, f'{exc}. It is tried again the next time the game is converted.')
+            done = bios_choice.not_yet(self.system.id, f'{exc}. It is tried again the next time the game is converted.', earlier)
         record = done.record() if done is not None else earlier
         if done is not None:
             self.emit(f'{self.item.title}: {done.line}')
         if record is not None and record != self.report.get(bios_choice.SCORES):
             self.report[bios_choice.SCORES] = record
-            if made:
-                self.report = _write_report(self.report_path, self.report)
-            else:
-                atomic_json(self.report_path, self.report)      # the times in it stay those of its conversion
+            try:
+                if made:
+                    self.report = _write_report(self.report_path, self.report)
+                else:
+                    atomic_json(self.report_path, self.report)      # the times in it stay those of its conversion
+            except OSError as exc:                                  # a folder that refuses writes: the line above said what became of them
+                self.emit(f'{self.item.title}: its report could not be written ({exc}).')
+        if record is not None and not record.get('final'):
+            self.result[bios_choice.SCORES] = record                # for the window: the player closes the game and converts again
 
     def waits_for_choice(self) -> bool:
         """The export there was made with the player's own BIOS, none is set any more and the player chose nothing: it is never made
         again with the free one unasked (bios_choice.py)."""
-        return (self.system.id in self.bios_unasked and any(path.is_file() for path in (self.target, *self.previous_executables))
-                and bios_choice.waits(self.system.id, self.settings, self.bios_unasked, report_folders.read_report(self.report_path)))
+        exes = [path for path in (self.target, *self.previous_executables) if path.is_file()] if self.system.id in self.bios_unasked else []
+        return bool(exes) and bios_choice.waits(self.system.id, self.settings, self.bios_unasked,
+                                                report_folders.read_report(self.report_path), exes)
 
     def left_for_choice(self) -> bool:
         if not self.waits_for_choice():

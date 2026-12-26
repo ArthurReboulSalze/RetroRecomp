@@ -28,7 +28,8 @@ class BiosServices:
             keys = list(keys)
             if not self.has_neo_geo(keys, where):
                 return dict(NO_QUESTION)
-            made = sum(bios_choice.of_game(game) == bios_choice.OWN for game in self.games_made(keys, where))
+            made = sum((bios_choice.of_game(game) or bios_choice.of_export(game.system, game.executable)) == bios_choice.OWN
+                       for game in self.games_made(keys, where))
             if not made and not bios_choice.own_set(choice, self.saved):
                 return dict(NO_QUESTION)
         except Exception as error:              # never in the way of a conversion

@@ -224,7 +224,7 @@ class ReconvertSide:
                     raise
                 finally:
                     recovered.forget(folder)
-            if result is not None and result['status'] not in ('success', 'current', MEASURED) and not window.cancel.is_set():
+            if result is not None and result['status'] not in ('success', 'current', 'skipped', MEASURED) and not window.cancel.is_set():
                 ask_for_the_original()
             elif result is not None and result['status'] == MEASURED:
                 kept.restore()

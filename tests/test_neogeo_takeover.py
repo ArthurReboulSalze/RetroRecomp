@@ -99,6 +99,30 @@ class TakeoverTests(unittest.TestCase):
             self.assertEqual(done.card, 'not carried' if final else 'waiting')
             self.assertFalse(self.new.exists())
 
+    def test_a_run_that_always_fails_is_given_up_after_three_tries(self):
+        record, seen = None, []
+        for step in ('fails', 'open', 'fails', 'fails'):                # a game that is open is no try
+            self.runs = []
+            record = self.take(first=None, open_now=lambda: step == 'open', earlier=record).record()
+            seen.append((record['tries'], record['final']))
+        self.assertEqual(seen, [(1, False), (1, False), (2, False), (3, True)])
+        self.assertIn('failed 3 times', record['note'])
+        self.assertEqual(bios_choice.not_yet('ng', 'Stop', {'final': False, 'tries': 2}).tries, 2)
+        with mock.patch('retrorecomp.conversion_common.spawn', side_effect=subprocess.TimeoutExpired('game', 240)):
+            self.assertIsNone(takeover._run(self.game, self.folder / 'room', 'a' * 64, bytes(SIZE)))        # its time limit is a try
+
+    def test_a_staged_file_held_after_the_link_is_no_failure(self):
+        real = Path.unlink
+
+        def held(path, missing_ok=False):
+            if path.suffix == '.new':
+                raise PermissionError(32, 'held')
+            real(path, missing_ok=missing_ok)
+        with mock.patch.object(Path, 'unlink', held):
+            done = self.take()
+        self.assertEqual(self.facts(done), ('carried', 'carried', True))
+        self.assertEqual(self.made(), memory(7, 2, 3))
+
     def test_nothing_is_taken_while_the_game_runs(self):
         done = self.take(open_now=lambda: True)
         self.assertEqual((self.facts(done), self.runs), (('waiting', 'waiting', False), []))
@@ -204,13 +228,14 @@ class BatchTests(unittest.TestCase):
         one = batch._Conversion('1/1', item, SimpleNamespace(id='ng'), self.folder, self.folder, self.target, [], self.said.append, {}, {})
         one.report_path, one.report, one.pending, one.scores_record = self.path, json.loads(self.path.read_text(encoding='utf-8')), pending, before
 
-        def take_over(folder, executable, report, open_now):
+        def take_over(folder, executable, report, open_now, tries):
             self.calls.append(open_now())
             if isinstance(outcome, BaseException):
                 raise outcome
             return outcome
         with mock.patch.object(takeover, 'take_over', take_over), mock.patch('retrorecomp.player_copies.game_running', return_value=False):
             one.other_bios_saves(made=made)
+        self.result = one.result
         kept = json.loads(self.path.read_text(encoding='utf-8'))
         self.assertEqual(kept['timings'], {'total': 300})
         return kept.get('own_bios_scores')
@@ -223,6 +248,19 @@ class BatchTests(unittest.TestCase):
             self.assertEqual((record['final'], record['card']), (False, 'waiting'))
             self.assertIn('were not carried over yet', self.said[-1])
             self.assertEqual(self.deliver(self.DONE, before=record), self.DONE.record())    # the next batch: the export is up to date
+
+    def test_a_folder_that_refuses_writes_is_no_error_of_the_game(self):
+        for made, name in ((False, 'atomic_json'), (True, '_write_report')):
+            with mock.patch.object(batch, name, side_effect=PermissionError('read-only')):
+                self.assertIsNone(self.deliver(PermissionError('read-only'), made=made))
+            self.assertIn('could not be written', self.said[-1])
+            self.assertIn('were not carried over yet', self.said[-2])
+
+    def test_the_row_says_what_waits(self):
+        self.deliver(takeover.waiting('the game is open.'), made=True)
+        self.assertEqual(self.result['own_bios_scores']['card'], 'waiting')
+        self.deliver(self.DONE, made=True)
+        self.assertNotIn('own_bios_scores', self.result)
 
     def test_a_final_record_is_not_tried_again(self):
         refused = takeover.refused('authored').record()
