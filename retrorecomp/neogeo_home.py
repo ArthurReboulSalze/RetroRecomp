@@ -155,9 +155,10 @@ def staged(project: Path) -> None:
     from .pinned_text import write_changed
     family = validate_bios(project / 'bios.zip').get('family')
     if family:
-        config = project / 'retro16_state_config.h'
+        config, game = project / 'retro16_state_config.h', project / 'ng_game.h'
         name = family_identity(parse_neo(project / 'cartridge.neo').sha256, family)
         write_changed(config, family_save_lines(config.read_text(encoding='utf-8'), name))
+        write_changed(game, game.read_text(encoding='utf-8') + '#define RR_NG_START_SHOWN 1\n')
 
 
 def staged_home(project: Path) -> None:

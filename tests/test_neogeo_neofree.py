@@ -87,6 +87,7 @@ class SaveTests(NeoFreeCase):
             config.write_text(before, encoding='utf-8')
             (self.root / 'ng_game.h').write_text('', encoding='utf-8')
             neogeo_home.staged(self.root)
+        self.game = (self.root / 'ng_game.h').read_text(encoding='utf-8')
         return before, config.read_text(encoding='utf-8')
 
     @staticmethod
@@ -108,6 +109,16 @@ class SaveTests(NeoFreeCase):
         self.assertEqual(after, before)
         self.assertEqual(self.line(after, 'RR_NG_SAVE_ROM'), [])       # neogeo_persistence.c then takes RR16_STATE_ROM
         self.assertNotIn(neogeo_home.family_identity(CART, neogeo_neofree.FAMILY), after)
+
+    def test_its_start_screen_is_shown_and_a_players_own_bios_keeps_the_cover(self):
+        for home in (False, True):
+            self.staged('a' * 64, neogeo_neofree.FAMILY, home)
+            self.assertEqual(self.game.count('#define RR_NG_START_SHOWN 1\n'), 1)
+        self.staged('a' * 64)
+        self.assertNotIn('RR_NG_START_SHOWN', self.game)
+        main = (ROOT / 'native/neogeo_main.c').read_text(encoding='utf-8')
+        self.assertIn('#define RR_NG_START_SHOWN 0', main)
+        self.assertIn('if(RR_NG_START_SHOWN && !aes_mode)return false;', main)      # the console's own BIOS keeps it too
 
     def test_a_header_of_another_form_is_refused(self):
         with self.assertRaisesRegex(ValueError, 'changed its form'):
