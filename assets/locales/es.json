@@ -886,6 +886,9 @@
     "Disc %d/%d (automatic)": "Disco %d/%d (auto)",
     "Select + R1 held": "Select + R1 mantenidos"
   },
+  "runtime:saturn": {
+    "The disc in this game file is damaged: convert it again.": "El disco de este archivo de juego está dañado: conviértelo de nuevo."
+  },
   "ui": {
     "a1200_kickstart_check": "Comprobar Kickstart",
     "a1200_kickstart_invalid": "Kickstart inaccesible o incompatible: {error}",
@@ -2279,7 +2282,7 @@
     "options_s32x": "Sega 32X",
     "options_s32x_note": "Cartuchos Sega 32X (.32x, o un ZIP con uno), NTSC o PAL, con partidas guardadas por pila o EEPROM serie, y hasta cuatro mandos cuando el juego lee el Team Player. No hace falta ninguna BIOS. El 68000, los dos SH-2 y el Z80 se traducen de antemano; el resto se interpreta y se cuenta. No incluye los discos 32X. Menús, filtros y F8/F9 comunes. No se descarga ni se incluye ninguna ROM.",
     "options_saturn": "Sega Saturn",
-    "options_saturn_note": "Perfil de Sega Saturn (en desarrollo, solo para el desarrollador): discos CUE/BIN, CHD o ISO con tu propia BIOS (por ahora MPR-17933, Norteamérica), comprobada por su hash y nunca incluida. Todavía no convierte nada.",
+    "options_saturn_note": "Sega Saturn (experimental: muchos juegos nunca se han probado). Discos norteamericanos y japoneses en CUE/BIN, CHD o CloneCD, con tu propia BIOS de la región del disco, comprobada por su hash y nunca incluida. El disco va dentro del juego.",
     "options_scummvm": "Aventura (ScummVM)",
     "options_scummvm_note": "Las aventuras se ejecutan en ScummVM, emuladas (0 % de código nativo). Indica la carpeta de un juego: la detección de ScummVM lo reconoce y sus archivos se empaquetan, sin cambios, en un único ejecutable; una carpeta con varios candidatos te pide elegir. En el juego: Ctrl+F2 abre la página de opciones, Ctrl+F1 la ayuda, Ctrl+F5 el menú de ScummVM (Start en el mando); F1-F12 solas, Esc y Tab son del juego. Sin ROM MT-32: la música predeterminada. ScummVM es GPL-3; su código fuente se ofrece con cada versión.",
     "options_sega_note": "Compartido por Master System y Game Gear.",
@@ -2550,7 +2553,7 @@
     "scan_note_pcecd": "Recomendado: Estándar: el arranque más un recorrido de juego corto, cada uno comparado con una ejecución interpretada nueva; en un disco suele quedarse en las primeras pantallas. Ampliado añade un recorrido largo que intenta pasar los menús y tarda mucho más. El código que los recorridos no alcanzan sigue interpretado y contado.",
     "scan_note_psx": "Recomendado: Estándar: el arranque más un recorrido de juego, cada uno comparado con una ejecución interpretada nueva. El código que los recorridos no alcanzan sigue interpretado y contado.",
     "scan_note_s32x": "Recomendado: Estándar (unos 12 minutos). Extendido añade una demostración de 12 000 fotogramas y una ruta pseudoaleatoria: una parte mayor del juego pasa a ser nativa, el resto se interpreta y se cuenta. Exhaustivo lo duplica.",
-    "scan_note_saturn": "Aún no se convierte: la Sega Saturn está en desarrollo, así que no se aplica ningún nivel de análisis.",
+    "scan_note_saturn": "Se juega un solo recorrido, sea cual sea el nivel: la demo y luego botones. Un juego tarda de 40 a 90 minutos. Lo que el recorrido no alcanzó se interpreta durante la partida y se cuenta.",
     "scan_note_scummvm": "Sin análisis: ScummVM interpreta el juego; no se recompila ni se aprende nada.",
     "scan_note_sg1000": "Recomendado: Estándar: la demo más un recorrido de juego, cada uno comparado con una ejecución interpretada nueva. El código que los recorridos no alcanzan sigue interpretado y contado.",
     "scan_note_sms": "Recomendado: Estándar. El compilador banked ya cubre la ROM de forma estática; demo y juego recorren las rutas Z80 habituales en un minuto aproximadamente. Extendido añade una ruta pseudoaleatoria de 18 000 fotogramas para juegos con menús o varios modos; Exhaustivo añade una segunda, útil solo si un informe aún muestra respaldo. Rápido comprueba un ajuste, no una exportación final.",

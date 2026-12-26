@@ -785,6 +785,7 @@ native/hostkit/words/cpc.inc
 native/hostkit/words/msx.inc
 native/hostkit/words/ng.inc
 native/hostkit/words/psx.inc
+native/hostkit/words/saturn.inc
 native/icon.c
 native/icon.h
 native/icon_checks.c
