@@ -13,6 +13,7 @@
 #define SAY(...) fprintf(stderr, __VA_ARGS__)
 #else
 #include <android/log.h>
+#include <jni.h>
 #define SAY(...) __android_log_print(ANDROID_LOG_ERROR, "Retro-Recomp", __VA_ARGS__)
 #endif
 
@@ -38,6 +39,33 @@ __attribute__((visibility("default"))) int rr_start(int argc, char **argv) {
     fflush(NULL);
     return code;
 }
+#ifndef RR_SHELL
+/* Pad.java: whether the game holds the pad on the screen. Before that SDL makes keys of its buttons, and a key pressed then would never be let go. */
+JNIEXPORT jboolean JNICALL Java_com_retrorecomp_app_Pad_opened(JNIEnv *env, jclass pad, jstring wanted) {
+    static int (*count)(void);
+    static int32_t (*id_of)(int);
+    static const char *(*name_of)(int);
+    static void *(*from_id)(int32_t);
+    (void)pad;
+    if (!from_id) {
+        void *sdl = dlopen("libSDL2.so", RTLD_NOW | RTLD_NOLOAD);
+        if (!sdl) return JNI_FALSE;
+        count = (int (*)(void))dlsym(sdl, "SDL_NumJoysticks");
+        id_of = (int32_t (*)(int))dlsym(sdl, "SDL_JoystickGetDeviceInstanceID");
+        name_of = (const char *(*)(int))dlsym(sdl, "SDL_JoystickNameForIndex");
+        from_id = (void *(*)(int32_t))dlsym(sdl, "SDL_JoystickFromInstanceID");
+        if (!count || !id_of || !name_of || !from_id) { from_id = NULL; return JNI_FALSE; }
+    }
+    const char *name = (*env)->GetStringUTFChars(env, wanted, NULL);
+    jboolean held = JNI_FALSE;
+    for (int i = 0; name && i < count() && !held; ++i) {
+        const char *one = name_of(i);
+        if (one && !strcmp(one, name)) held = from_id(id_of(i)) != NULL;
+    }
+    if (name) (*env)->ReleaseStringUTFChars(env, wanted, name);
+    return held;
+}
+#endif
 #ifdef RR_SHELL
 int main(int argc, char **argv) { return rr_start(argc, argv); }
 #endif

@@ -2,10 +2,13 @@
  * There the running program is the system's own (app_process) and SDL has no base folder, so « where am I? » is answered with the game's own file, given by the app
  * (start.c, RR_ANDROID_GAME): settings, saves and disc data are then found beside it, as on a computer.
  * And the app gives the game its room on the screen: a game cannot size or move its window, but SDL would believe it did and draw at the size asked for. */
+#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/types.h>
+
+bool rr_save_no_backup;      /* native/save_read.h */
 
 ssize_t __real_readlink(const char *path, char *out, size_t cap);
 ssize_t __real___readlink_chk(const char *path, char *out, size_t cap, size_t room);

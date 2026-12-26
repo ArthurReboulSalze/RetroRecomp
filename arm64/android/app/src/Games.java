@@ -1,6 +1,7 @@
 package com.retrorecomp.app;
 
 import android.app.Activity;
+import android.app.ActivityManager;
 import android.content.Intent;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -32,7 +33,27 @@ public class Games extends Activity {
         all.addView(list, new ViewGroup.LayoutParams(-1, -2));
         setContentView(all);
     }
-    @Override protected void onResume() { super.onResume(); fill(); }
+    @Override protected void onResume() { super.onResume(); launched = false; fill(); }
+
+    /** Every game runs in the one process `:game`, which ends with it: the one before may still be closing, and would take this one with it. */
+    private void play(String game, String[] args, int tries) {
+        starting = true;
+        if (tries > 0 && closing()) { list.postDelayed(() -> play(game, args, tries - 1), 50); return; }
+        starting = false;
+        if (closing()) return;                               // still there after three seconds: it is no game that closes, and two cannot share it
+        launched = true;
+        startActivityForResult(new Intent(this, Play.class).putExtra("game", game).putExtra("args", args), 1);
+    }
+    private boolean starting, launched;                      // a second tap before the game covers the list starts nothing
+    private boolean closing() {
+        java.util.List<ActivityManager.RunningAppProcessInfo> all = getSystemService(ActivityManager.class).getRunningAppProcesses();
+        if (all != null) for (ActivityManager.RunningAppProcessInfo one : all) if (one.processName.endsWith(":game")) return true;
+        return false;
+    }
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (result == RESULT_OK && data != null && data.getStringExtra("game") != null) play(data.getStringExtra("game"), data.getStringArrayExtra("args"), 60);
+    }
 
     private void fill() {
         list.removeAllViews();
@@ -69,7 +90,7 @@ public class Games extends Activity {
         LinearLayout.LayoutParams at = new LinearLayout.LayoutParams(-1, -2);
         at.bottomMargin = dp(8);
         row.setLayoutParams(at);
-        row.setOnClickListener(v -> startActivity(new Intent(this, Play.class).putExtra("game", game.getPath())));
+        row.setOnClickListener(v -> { if (!starting && !launched) play(game.getPath(), null, 60); });
         return row;
     }
     private GradientDrawable plate(int colour, int edge) { GradientDrawable d = new GradientDrawable(); d.setColor(colour); d.setCornerRadius(dp(10)); if (edge != 0) d.setStroke(dp(2), edge); return d; }

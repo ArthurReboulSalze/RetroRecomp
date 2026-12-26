@@ -1,9 +1,11 @@
 package com.retrorecomp.app;
 
 import android.content.Context;
+import android.content.Intent;
 import android.hardware.input.InputManager;
 import android.graphics.Rect;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.SurfaceHolder;
@@ -58,11 +60,13 @@ public class Play extends SDLActivity implements InputManager.InputDeviceListene
     private void arrange() {
         mLayout.removeCallbacks(place);
         boolean real = realPad();
-        long wait = hadReal && !real ? 3500 : 0;           // SDL looks for pads every 3 s: ours comes once the one that left is forgotten, and is player 1's
+        long now = SystemClock.uptimeMillis();
+        if (hadReal && !real) notBefore = now + 3500;      // SDL looks for pads every 3 s: ours comes once the one that left is forgotten, and is player 1's
         hadReal = real;
-        mLayout.postDelayed(place, wait);
+        mLayout.postDelayed(place, real ? 0 : Math.max(0, notBefore - now));
     }
     private boolean hadReal;
+    private long notBefore;                                 // kept from one call to the next: a turned phone asks again meanwhile
     private final Runnable place = () -> {
         boolean own = !realPad();
         pad.show(own, mLayout.getWidth(), mLayout.getHeight());
@@ -114,6 +118,13 @@ public class Play extends SDLActivity implements InputManager.InputDeviceListene
         if (c == null) return;
         c.hide(WindowInsets.Type.systemBars());
         c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+    }
+
+    /** A game that must start again another way (the Neo Geo's « Arcade -> Home ») says how: the list does it once this process is gone. */
+    @Override public void finish() {
+        String again = System.getenv("RR_ANDROID_AGAIN");
+        if (again != null) setResult(RESULT_OK, new Intent().putExtra("game", game).putExtra("args", new String[] {again}));
+        super.finish();
     }
 
     /** SDL waits here for the game to end (it writes its saves); a game leaves state behind, so its process goes with it. */

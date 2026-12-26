@@ -22,6 +22,7 @@ final class Pad extends View {
         {L1, KeyEvent.KEYCODE_BUTTON_L1}, {R1, KeyEvent.KEYCODE_BUTTON_R1}, {BACK, KeyEvent.KEYCODE_BUTTON_SELECT}, {START, KeyEvent.KEYCODE_BUTTON_START}, {HOME, KeyEvent.KEYCODE_BUTTON_MODE},
         {UP, KeyEvent.KEYCODE_DPAD_UP}, {DOWN, KeyEvent.KEYCODE_DPAD_DOWN}, {LEFT, KeyEvent.KEYCODE_DPAD_LEFT}, {RIGHT, KeyEvent.KEYCODE_DPAD_RIGHT}};
     private static final int ID = 0x5252, CROSS = 0, ROUND = 1, PILL = 2, MENU = 3, TWO = 0, SIX = 1, DIAMOND = 2, FOUR = 3;
+    private static final String NAME = "Retro-Recomp touch pad";      // rrhk_touch.inc knows it
     private static final int EDGE = 0x4DFFFFFF, WORD = 0x73FFFFFF, HELD = 0x40FFFFFF, SHADE = 0x59000000;      // light and see-through: seen when looked for, never in the way (its owner, 26 December 2026)
 
     /** What a console's games take from a pad (native/hostkit/adapters), with the words of the real one. */
@@ -90,8 +91,9 @@ final class Pad extends View {
         if (on) {
             int buttons = 0;                             // SDL's order (SDL_sysjoystick.c): A B X Y back guide start sticks shoulders arrows, then sticks and triggers by axis
             for (int b = 0; b < 15; ++b) buttons |= 1 << b;
-            SDLControllerManager.nativeAddJoystick(ID, "Retro-Recomp touch pad", "retro-recomp-touch-pad", 0, 0, false, buttons, 6, 0x3F, 0, 0);
-        } else { press(0, 0, 0); removeCallbacks(later); told = 0; SDLControllerManager.nativeRemoveJoystick(ID); }
+            rested = false;
+            SDLControllerManager.nativeAddJoystick(ID, NAME, "retro-recomp-touch-pad", 0, 0, false, buttons, 6, 0x3F, 0, 0);
+        } else { press(0, 0, 0); removeCallbacks(later); told = toldX = toldY = 0; SDLControllerManager.nativeRemoveJoystick(ID); }
         setVisibility(on ? VISIBLE : GONE);
     }
 
@@ -206,11 +208,25 @@ final class Pad extends View {
     /** What SDL is told: a press lasts two pictures at least, or a game that reads its pad once a picture would miss a quick tap. */
     private static final long LEAST = 40;
     private final long[] since = new long[KEYS.length];
-    private int told;
+    private int told, toldX, toldY;
+    private boolean rested;
     private final Runnable later = this::tell;
+    private static native boolean opened(String name);   // start.c
     private void tell() {
         long now = SystemClock.uptimeMillis(), wait = 0;
         removeCallbacks(later);
+        int turned = held ^ told;
+        if (turned == 0 && stickX == toldX && stickY == toldY) return;
+        if (!opened(NAME)) { postDelayed(later, 30); return; }      // the game is still starting: what is held then is told once it listens
+        if (!rested) {                                               // SDL takes an axis' first value for its rest: the two triggers let go
+            SDLControllerManager.onNativeJoy(ID, 4, -1); SDLControllerManager.onNativeJoy(ID, 5, -1); rested = true;
+        }
+        if (stickX != toldX) SDLControllerManager.onNativeJoy(ID, 0, stickX / 32767f);
+        if (stickY != toldY) SDLControllerManager.onNativeJoy(ID, 1, stickY / 32767f);
+        toldX = stickX; toldY = stickY;
+        if ((turned & L2) != 0) SDLControllerManager.onNativeJoy(ID, 4, (held & L2) != 0 ? 1 : -1);
+        if ((turned & R2) != 0) SDLControllerManager.onNativeJoy(ID, 5, (held & R2) != 0 ? 1 : -1);
+        told = told & ~(L2 | R2) | held & (L2 | R2);
         for (int i = 0; i < KEYS.length; ++i) {
             int key = KEYS[i][0];
             if (((held ^ told) & key) == 0) continue;
@@ -222,12 +238,7 @@ final class Pad extends View {
     }
 
     private void press(int now, int x, int y) {
-        int turned = now ^ held;
-        if (x != stickX) SDLControllerManager.onNativeJoy(ID, 0, x / 32767f);
-        if (y != stickY) SDLControllerManager.onNativeJoy(ID, 1, y / 32767f);
-        if ((turned & L2) != 0) SDLControllerManager.onNativeJoy(ID, 4, (now & L2) != 0 ? 1 : -1);
-        if ((turned & R2) != 0) SDLControllerManager.onNativeJoy(ID, 5, (now & R2) != 0 ? 1 : -1);
-        boolean paint = turned != 0 || x != stickX || y != stickY;
+        boolean paint = now != held || x != stickX || y != stickY;
         held = now; stickX = x; stickY = y;
         tell();
         if (paint) invalidate();
