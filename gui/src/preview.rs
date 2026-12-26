@@ -975,9 +975,9 @@ fn ngbios_card(which: &str) -> crate::firmware_card::FirmwareCard {
     let pixels = (top..=bottom).flat_map(|y| whole.pixels[y * whole.width + left..=y * whole.width + right].to_vec()).collect();
     let logo = crate::gfx::Image { width: right - left + 1, height: bottom - top + 1, pixels };
     let saves = match which {
-        "-carried" => "Your scores and memory cards come along.",
+        "-carried" => "Your scores come along. Game settings, such as the difficulty, start fresh.",
         "-short" => "",
-        _ => "Scores and memory cards start fresh with it. The ones you have now are kept, and come back if you return to your own BIOS.",
+        _ => "Scores, memory cards and game settings start fresh with it. The ones you have now are kept, and come back if you return to your own BIOS.",
     };
     let button = |label: &str, primary| Choice { label: label.into(), note: String::new(), primary, action: Action::None };
     crate::firmware_card::FirmwareCard::new("A free BIOS for your Neo Geo games".into(),
