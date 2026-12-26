@@ -17,6 +17,7 @@ Status: **experimental**, from 1.15.7, on Windows. Some discs play well, others 
 | Disc | What happens |
 |---|---|
 | Guardian Heroes (USA) | plays: the story, the first fights and the street |
+| PowerSlave (USA) | plays: the opening, a new game and the start of the first level |
 | Quake (USA) | plays: the title and the first level, walking and firing |
 | Radiant Silvergun (Japan) | plays: the first stage, as far as its boss |
 | Sega Rally Championship (USA) | plays: the demo, then races |
@@ -96,12 +97,13 @@ after the vertical blank waits for the change of picture, and a processor that r
 
 What the route never reached is interpreted during play, and counted.
 
-**Interpreted instructions on that route**, by processor. Conversions of 25 and 26 December 2026; but for Guardian Heroes, Quake and Sonic R, by a version that checked the first 3,600 of the
+**Interpreted instructions on that route**, by processor. Conversions of 25 and 26 December 2026; but for Guardian Heroes, PowerSlave, Quake and Sonic R, by a version that checked the first 3,600 of the
 6,400 fields only:
 
 | Game | Main SH-2 | Second SH-2 | Sound 68000 |
 |---|---|---|---|
 | Guardian Heroes (all 6,400 fields) | 0.04 % | 6 instructions | 0.23 % |
+| PowerSlave (all 6,400 fields) | 0.70 % | 0 | all of it: 342,280 instructions |
 | Quake (all 6,400 fields) | 0.02 % | 0 | all of it: an idle loop (below) |
 | Radiant Silvergun | 14.5 % | 152 instructions | 0.27 % |
 | Sega Rally Championship | 0.02 % | 0 | 0.004 % |
