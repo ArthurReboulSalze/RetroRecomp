@@ -454,7 +454,8 @@ that introduction, the BIOS's shell, is translated at each conversion from the p
 translation of it for these three BIOS versions. Like the code of a disc, that translation runs only while the RAM holds the words it was made from.
 Two corrections of ours are carried ([UPSTREAMS.md](UPSTREAMS.md)). A player's game always starts through
 that introduction and keeps the BIOS's own code for its services, where the routes start at the game on the engine's services: it may interpret more than
-they do (Tomba!: 40,892 instructions against 94, of 1.6 billion). The report has that count beside theirs (`player_start`).
+they do. Tomba!: 8,496 instructions in its first 3,360 frames and 40,892 in 4,460, of 1.7 billion, against 94 on its route. The report has these counts beside theirs
+(`player_start`).
 
 One clock for translated and interpreted code: by default the engine gives its translated code an approximate clock, one cycle an instruction and nothing
 for the instruction cache, while its interpreter counts them. The same code then took another time once translated. Our builds switch that off

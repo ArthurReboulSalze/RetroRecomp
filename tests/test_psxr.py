@@ -747,7 +747,7 @@ class WholeTrial(unittest.TestCase):
                                cache=lambda: Path('cache'), cmake_values=lambda cache: [], check_link_inputs=lambda *a: None, revision=lambda: 'pin'), \
                 patch.multiple(psxr_conversion, write_discs=lambda *a: [f'disc{n}.cue' for n in range(1, discs + 1)], hidden_game=change, boot_program=lambda path: ('SLUS_000.01', program([0])), \
                                translated=lambda *a: {}, overlay_code=lambda *a: (None, {}), introduction=lambda *a: {}, run_route=route, run_window=in_the_window,
-                               state_check=lambda game, folder, keys, at: {'player_start': {'frames': 3360, 'native_entries': 7, 'interpreted_opcodes': 3, 'interpreter_percent': 30.0}, 'same': True, 'saved_at_frame': at, 'route': keys.parent.name}, input_check=lambda game, folder: {'with_a_key': 31, 'skipped': 0, 'pressed_in': game.read_bytes().decode()}):
+                               state_check=lambda game, folder, keys, at: {'player_start': {**psxr_conversion.ran(3360, 7, 3), 'and_further': psxr_conversion.ran(4460, 1, 1)}, 'same': True, 'saved_at_frame': at, 'route': keys.parent.name}, input_check=lambda game, folder: {'with_a_key': 31, 'skipped': 0, 'pressed_in': game.read_bytes().decode()}):
             self.said = []
             return psxr_conversion.trial(Path('disc.cue'), scan_level=level, emit=self.said.append)
 
@@ -763,6 +763,7 @@ class WholeTrial(unittest.TestCase):
         self.assertEqual(report['holds'], psxr_conversion.HOLDS)
         self.assertEqual((report['player_start']['interpreted_opcodes'], 'player_start' in report['quick_states']), (3, False))
         self.assertTrue(any('3360 frames with the introduction: 7 native instructions, 3 interpreted (30.0 %), counted' in line for line in self.said))
+        self.assertTrue(any('4460 frames, a quick state loaded in them: 1 native instructions, 1 interpreted (50.0 %), counted' in line for line in self.said))
         self.assertIn(psxr_conversion.HOLDS, self.said[-1])
         page, notice = ((psxr_engine.ROOT / name).read_text(encoding='utf-8') for name in ('docs/PLAYSTATION.md', 'licenses/psxrecomp-game.md'))
         for text in (psxr_conversion.HOLDS, page.split('Its game opens in')[1].split('Known differences')[0], notice):
@@ -1123,6 +1124,9 @@ class QuickStates(unittest.TestCase):
         def game(executable, folder, option, answer, frames, timeout, *more, **environment):
             calls.append((option, more))
             (folder / 'run.log').write_text(said, encoding='utf-8')
+            engine = folder / 'datas/psxrecomp/ab/engine'
+            engine.mkdir(parents=True, exist_ok=True)
+            (engine / 'psx_last_run_report.json').write_text(json.dumps({'frame': frames, 'native_share': {'native_instructions': 999, 'interpreted_instructions': 1}}), encoding='utf-8')
             lines = []
             for run in (0, 1, 2) if answer == 'first.txt' else (2,):
                 # a snapshot is asked before a load too, of the console the load then takes away
@@ -1150,7 +1154,8 @@ class QuickStates(unittest.TestCase):
         self.assertEqual((row['loads'], row['same'], row['saved_at_frame'], row['parts_compared_at_the_load']), (3, True, 3060, len(self.PARTS)))
         self.assertEqual((len(self.PARTS), row['different_pictures']), (23, psxr_conversion.STATE_FRAMES))
         self.assertEqual(row['not_compared'], ['the sound that comes out'])
-        self.assertEqual(row['player_start'], {'frames': 3360, 'native_entries': 900, 'interpreted_opcodes': 100, 'interpreter_percent': 10.0})
+        self.assertEqual(row['player_start'], {'frames': 3360, 'native_entries': 900, 'interpreted_opcodes': 100, 'interpreter_percent': 10.0, 'and_further': {
+            'frames': 3260 + 4 * psxr_conversion.STATE_FRAMES, 'native_entries': 999, 'interpreted_opcodes': 1, 'interpreter_percent': 0.1, 'loads_in_it': 1}})
         self.refused('not all saved and loaded', 'first.txt', lambda lines: [line for line in lines if line[:6] != 'played'])
 
     def test_a_state_of_another_build_is_refused(self):

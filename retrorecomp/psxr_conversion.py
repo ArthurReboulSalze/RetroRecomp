@@ -690,8 +690,20 @@ def state_check(executable: Path, folder: Path, route_input: Path, at: int, file
         raise ConversionError(f'PSXRecomp: after a quick state the game does not go on as the console that was saved ({apart}: the first frame that differs).')
     return {'saved_at_frame': at, 'parts_compared_at_the_load': len(saved), 'frames_compared': STATE_FRAMES, 'loads': len(restored), 'another_process': True,
             'compared': ['RAM', 'picture'], 'with_the_run_that_went_on': True, 'same': True, 'different_pictures': len(pictures), 'not_compared': list(NOT_COMPARED),
-            'player_start': {'frames': played[0], 'native_entries': played[1], 'interpreted_opcodes': played[2],
-                             'interpreter_percent': round(100 * played[2] / max(1, played[1] + played[2]), 4)}}
+            'player_start': {**ran(*played), 'and_further': {**ran(*last_run(folder)), 'loads_in_it': 1}}}
+
+
+def ran(frames: int, native: int, interpreted: int) -> dict:
+    return {'frames': frames, 'native_entries': native, 'interpreted_opcodes': interpreted, 'interpreter_percent': round(100 * interpreted / max(1, native + interpreted), 4)}
+
+
+def last_run(folder: Path) -> tuple[int, int, int]:
+    """The engine's own count of the last run of the played game in `folder`: its frames, and the instructions translated and interpreted."""
+    try:
+        said = json.loads(next(folder.glob('datas/psxrecomp/*/engine/psx_last_run_report.json')).read_text(encoding='utf-8'))
+        return int(said['frame']), said['native_share']['native_instructions'], said['native_share']['interpreted_instructions']
+    except (StopIteration, OSError, ValueError, KeyError) as error:
+        raise ConversionError(f'PSXRecomp: the game left no report of its last run ({error}).') from None
 
 
 def entered_at(folder: Path, where: str) -> int:
@@ -882,9 +894,9 @@ def trial(path: Path, *, title=None, psx_bios=None, frames: int = 3600, scan_lev
     for row in rows:
         emit(f'PlayStation (PSXRecomp): {row["name"]}: {row["native_entries"]:,} native instructions, {row["interpreted_opcodes"]:,} interpreted '
              f'({row["interpreter_percent"]} %), counted.')
-    row = report['player_start']
-    emit(f'PlayStation (PSXRecomp): a start as a player makes it, {row["frames"]} frames with the introduction: {row["native_entries"]:,} native instructions, '
-         f'{row["interpreted_opcodes"]:,} interpreted ({row["interpreter_percent"]} %), counted.')
+    for row, how in ((report['player_start'], 'frames with the introduction'), (report['player_start']['and_further'], 'frames, a quick state loaded in them')):
+        emit(f'PlayStation (PSXRecomp): a start as a player makes it, {row["frames"]} {how}: {row["native_entries"]:,} native instructions, '
+             f'{row["interpreted_opcodes"]:,} interpreted ({row["interpreter_percent"]} %), counted.')
     emit(f'PlayStation (PSXRecomp): {HOLDS}')
     return {**report, 'report': str(project / 'psxr-report.json')}
 

@@ -38,7 +38,7 @@ def build(out: Path) -> Path:
     from retrorecomp.platforms import build_executable, cmake_target_args
     machine, zlib = ROOT / 'native' / 'psxr_machine', psxr_engine.cache() / 'zlib'
     (out / 'CMakeLists.txt').write_text('\n'.join((
-        'cmake_minimum_required(VERSION 3.24)', 'project(PsxrPack CXX)', 'set(CMAKE_CXX_STANDARD 17)',
+        'cmake_minimum_required(VERSION 3.24)', 'project(PsxrPack CXX)', 'set(CMAKE_CXX_STANDARD 20)',
         f'add_compile_options(-Wall -Wextra "SHELL:-include \\"{(machine / "psxr_pack.hpp").as_posix()}\\"")',
         f'add_executable(check "{(ROOT / "tools/psxr_pack/check.cpp").as_posix()}" "{(machine / "psxr_pack.cpp").as_posix()}")',
         f'target_include_directories(check PRIVATE "{machine.as_posix()}" "{(zlib / "include").as_posix()}")',

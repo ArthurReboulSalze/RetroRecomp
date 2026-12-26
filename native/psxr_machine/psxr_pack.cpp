@@ -177,7 +177,8 @@ extern "C" int rr_pack_open(const char *file, const char *folder) {
     /* The engine reads a protection record (.sbi) that lies beside the sheet: one of an earlier file of this game, which this one no longer has, goes. */
     std::vector<fs::path> gone;
     for (const auto &there : fs::directory_iterator(names, failed)) {
-        const std::string name = there.path().filename().u8string();
+        const auto held = there.path().filename().u8string();       /* char8_t since C++20, which the engine asks for */
+        const std::string name(held.begin(), held.end());
         if (pack_name(name) && !given.count(name)) gone.push_back(there.path());
     }
     for (const fs::path &there : gone) if (!fs::remove(there, failed)) return -1;
