@@ -66,8 +66,9 @@ def clean_options(options) -> str | Refusal:
 
 
 # A host option a game reads before any session exists, so a guest's game must be STARTED in it (its command line), not told at
-# SETUP: the Neo Geo's machine (MVS and AES boot different firmware, Home is held from the first instruction, and a game cannot switch in the middle of a run). The guest's
-# own setting is left as it is (the argument is read for this run only); the seat still checks `system=` at SETUP.
+# SETUP: the Neo Geo's machine (MVS and AES boot different firmware, Home is held from the first instruction, and a game cannot
+# switch in the middle of a run). The guest's own setting is left as it is (the argument is read for this run only); the seat
+# still checks `system=` at SETUP.
 GAME_ARGUMENTS = {'ng': {'system': {'aes': '--aes', 'home': '--home', 'mvs': '--mvs'}}}
 
 
