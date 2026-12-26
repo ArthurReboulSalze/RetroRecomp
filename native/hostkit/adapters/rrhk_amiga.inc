@@ -362,24 +362,31 @@ static void a_view_init(int ntsc, int x, int y, int w, int h) {
 }
 
 /* The picture has grown from old_w x old_h: the window grows with it before the frame is drawn, at the same whole scale. Left to the
- * kit (rrhk_window_fit_tick) it follows half a second later, and until then the larger picture is shown one whole scale smaller. A size
- * the screen cannot hold is left to the kit. */
+ * kit (rrhk_window_fit_tick) it follows half a second later, and until then the larger picture is shown one whole scale smaller. No side
+ * gets smaller, and the window stays on the screen. A size the screen cannot hold, and a window the player may be dragging, are left to
+ * the kit. */
 static void a_view_window(unsigned old_w, unsigned old_h) {
    SDL_Window *win = rrhk_window();
    SDL_Renderer *ren = win ? SDL_GetRenderer(win) : NULL;
    SDL_Rect room;
-   int w, h, ow, oh, scale, top = 0, left = 0, bottom = 0, right = 0, display;
+   int w, h, ow, oh, x, y, nx, ny, was_w, was_h, scale, top = 0, left = 0, bottom = 0, right = 0, display;
    if (!ren || rrhk_ui()->fullscreen || getenv("RETRORECOMP_HOST_TEST_WINDOW")) return;
    if (SDL_GetWindowFlags(win) & (SDL_WINDOW_MAXIMIZED | SDL_WINDOW_FULLSCREEN | SDL_WINDOW_MINIMIZED)) return;
+   if (SDL_GetGlobalMouseState(NULL, NULL) & SDL_BUTTON_LMASK) return;
    SDL_GetWindowSize(win, &w, &h);
+   was_w = w; was_h = h;
    if (SDL_GetRendererOutputSize(ren, &ow, &oh) != 0 || w <= 0 || ow <= 0) return;
    scale = SDL_min(ow / (int)old_w, oh / (int)old_h);
    if (scale < 1 || (ow >= scale * (int)width && oh >= scale * (int)height)) return;      /* still whole: nothing would shrink */
-   w = (int)ceil((double)scale * width * w / ow); h = (int)ceil((double)scale * height * h / oh);
+   w = SDL_max(was_w, (int)ceil((double)scale * width * w / ow)); h = SDL_max(was_h, (int)ceil((double)scale * height * h / oh));
    display = SDL_GetWindowDisplayIndex(win);
    SDL_GetWindowBordersSize(win, &top, &left, &bottom, &right);
    if (display < 0 || SDL_GetDisplayUsableBounds(display, &room) != 0 || w + left + right > room.w || h + top + bottom > room.h) return;
+   SDL_GetWindowPosition(win, &x, &y);
+   nx = SDL_max(SDL_min(x, room.x + room.w - w - right), room.x + left);
+   ny = SDL_max(SDL_min(y, room.y + room.h - h - bottom), room.y + top);
    rrhk_window_kit_resize(false);
+   if (nx != x || ny != y) SDL_SetWindowPosition(win, nx, ny);
    SDL_SetWindowSize(win, w, h);
 }
 

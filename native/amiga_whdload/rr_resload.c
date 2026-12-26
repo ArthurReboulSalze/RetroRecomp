@@ -689,8 +689,11 @@ enum { WS_KICKNAME = 42, WS_KICKSIZE = 44, WS_KICKCRC = 48 };
 enum { WS_KEYEXIT = 31, QUIT_KEY_FIRST = 0x40, QUIT_KEY_LAST = 0x5F };
 
 /* The code at `at` ends the game: TDREASON_OK (-1) pushed, then, at most one bra further, resload_Abort (entry 4) entered by
-   move.l resload(pc),-(a7) and addq.l or addi.l #4,(a7), or by movea.l resload(pc),An and jmp 4(An). */
+   move.l resload(pc),-(a7) and addq.l or addi.l #4,(a7), or by movea.l resload(pc),An and jmp 4(An). One instruction may come first: the
+   interrupts masked (Wild Streets) or the background's colour (Lost Patrol). */
 static int quits_at(const RrResload *r, uint32_t at) {
+    if (rd16(r, at) == 0x46FCu) at += 4;                                                                        /* move #imm,sr */
+    else if (rd16(r, at) == 0x33FCu && rd32(r, at + 4) == 0x00DFF180u) at += 8;                                 /* move.w #imm,$dff180 */
     if (rd16(r, at) == 0x4878u && rd16(r, at + 2) == 0xFFFFu) at += 4;                                          /* pea -1.w */
     else if ((rd16(r, at) == 0x4879u || rd16(r, at) == 0x2F3Cu) && rd32(r, at + 2) == 0xFFFFFFFFu) at += 6;     /* pea -1.l, move.l #-1,-(a7) */
     else return 0;
@@ -704,11 +707,12 @@ static int quits_at(const RrResload *r, uint32_t at) {
 int rr_resload_remove_quit_key(RrResload *r, uint32_t size) {
     const uint32_t end = r->slave_base + size;
     int found = 0;
-    wr8(r, r->slave_base + WS_KEYEXIT, RR_RESLOAD_NO_KEY);
+    if (r->slave_version >= 4) wr8(r, r->slave_base + WS_KEYEXIT, RR_RESLOAD_NO_KEY);      /* an older slave's structure ends before it */
     for (uint32_t at = r->slave_base + WS_KEYEXIT + 1; at + 6 <= end; at += 2) {
         const uint16_t op = rd16(r, at), key = rd16(r, at + 2);
         if ((op & 0xFFF8u) != 0x0C00u && op != 0x0C39u) continue;                  /* cmpi.b #key,Dn or #key,address.l */
-        if (key < QUIT_KEY_FIRST || key > QUIT_KEY_LAST) continue;                /* Space to Help: never a letter, a digit or a small count */
+        /* Space to Help, pressed or released (bit 7: Cytron waits for F10's release): never a letter, a digit or a small count */
+        if (key > 0xFF || (key & 0x7F) < QUIT_KEY_FIRST || (key & 0x7F) > QUIT_KEY_LAST) continue;
         const uint32_t branch = at + (op == 0x0C39u ? 8 : 4);
         const uint16_t b = rd16(r, branch);
         const uint32_t past = branch + (b & 0xFF ? 2 : 4);

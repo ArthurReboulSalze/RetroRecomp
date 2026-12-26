@@ -3,7 +3,8 @@
 WHDLoad starts a game with the processor's caches off when it does not use an MMU, and a slave turns the instruction cache on with
 `resload_SetCPU`. The converter answered that call and did nothing, so these games ran on a 68EC020 without its cache, slower than on the real
 machine. Super Stardust could not finish drawing the bonus of a level within its frame: the numbers flickered and fire never led to the next
-level. The call now switches the cache (`WCPUF_IC`; `rr_resload.c`), as `resload_SetCACR` already did. The modes of an MMU and of larger
+level. The call now switches the cache (`WCPUF_IC`; `rr_resload.c`), as `resload_SetCACR` already did; both
+leave the cache empty, as WHDLoad's do. The modes of an MMU and of larger
 processors still do nothing, and the Amiga 500's 68000 has no cache.
 
 With the cache on, a second fault showed: the texts before a mission of Super Stardust and the map of Alien Breed: Tower Assault were garbled.

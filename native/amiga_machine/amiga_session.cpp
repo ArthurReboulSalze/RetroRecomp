@@ -679,7 +679,7 @@ static bool enter_slave(const RrAmigaGame *game, char *error, size_t error_size)
             // exec's CACR bits for the instruction cache are the 68020's own (EnableI 0, FreezeI 1, ClearI 3); the 68EC020 has no data cache.
             uint32_t old = cpu.getCACR() & 0x3u;
             uint32_t now = ((old & ~mask) | (value & mask)) & 0xBu;
-            cpu.setCACR(now);
+            cpu.setCACR(now | 0x8u);       // both calls leave the cache empty (WHDLoad's autodoc)
             return old;
         };
     }
@@ -705,7 +705,8 @@ static bool enter_slave(const RrAmigaGame *game, char *error, size_t error_size)
     // WHDLoad, 20 December 2026), a code no key of the keyboard sends. Left at the slave's own value (most hold 0), a key code 0 made the slave
     // end the program for debugging (resload_Abort reason 5): Project X SE, Unreal and the Turtles' coin-op game read 0 right after a key, from
     // a serial register their game writes $FF into in its keyboard handshake and reads again on its next keyboard interrupt.
-    poke(nullptr, slave_area + 30, 0x78);
+    // A slave older than version 4 has neither this byte nor ws_keyexit: its own data or code is there.
+    if (version >= 4) poke(nullptr, slave_area + 30, 0x78);
     // The quit key goes (Arthur, 25 December 2026): the player has a menu of its own, and F10 or Del pressed by mistake ended the game.
     const int unquit = rr_resload_remove_quit_key(&S->rl, (uint32_t)n);
     // A v16+ slave that names a Kickstart in its header gets it at the start of ExpMem before ws_GameLoader, as WHDLoad does

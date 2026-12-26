@@ -1742,7 +1742,8 @@ X68000 too, without asking again**.
   * **when the picture's shape changes** (a game's own video mode, the Master System crop, the 16:9 option), once the new shape has
     held half a second: the multiple of the new picture nearest the window's height (the same multiple when the picture's height is
     the same: a Mega Drive at 256 or 320, 16:9; a picture twice as tall, a PlayStation's 640 x 480, half as many, so the window
-    keeps its size);
+    keeps its size). The Amiga does not wait when a game opens a display window larger than the measured one: its adapter grows the
+    window in that frame, at the same scale (`a_view_window`), and the kit's own rule follows;
   * **at the opening**, the largest multiple whose height the opening size holds;
   * moved back inside the usable area when it would pass its edge;
   * **on another screen** (`SDL_WINDOWEVENT_DISPLAY_CHANGED`), the multiple nearest its height that this one holds;

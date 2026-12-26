@@ -86,8 +86,9 @@ and shares none. The player supplies the install; Retro-Recomp publishes no game
    debugging (`resload_Abort` reason 5).
    `ws_keyexit`, the key that quits (F10 or Del in most installs), gets the same code: no key ends a converted game, which has the player's
    menu for that, and the key goes to the game like any other. Here the converted game differs from WHDLoad on purpose, where only a
-   `QuitKey` option changes it. A few slaves compare with a number of their own instead of `ws_keyexit`; when the comparison leads straight to
-   `resload_Abort` with `TDREASON_OK`, its key is changed too (`rr_resload_remove_quit_key`; of 2,751 slaves read on 25 December 2026, 23 do).
+   `QuitKey` option changes it. A few slaves compare with a number of their own instead of `ws_keyexit`; when the comparison leads to
+   `resload_Abort` with `TDREASON_OK`, at once or after one harmless instruction, its key is changed too (`rr_resload_remove_quit_key`; of 2,631
+   different slaves read on 26 December 2026, 32 do). A slave that reached its quit by a longer path would keep its key.
    The slave's other keys (trainers, level skip, coins) and a Quit the game itself offers stay.
 
 3. **The machine.** The games run on the Amiga machine of [vAmiga](https://github.com/dirkwhoffmann/vAmiga) (Agnus, Denise, Paula,

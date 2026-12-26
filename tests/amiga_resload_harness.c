@@ -762,14 +762,25 @@ static void quit_key(void) {
     const uint32_t other = WORDS(digit, 0x0C00, 0x32, 0x660C, 0x4878, 0xFFFF, 0x2F3A, 0x0010, 0x5897, 0x4E75);
     const uint32_t pointer = WORDS(other, 0x0C00, 0x59, 0x660C, 0x4878, 0xFFFF, 0x2F3A, 0x0010, 0x5097, 0x4E75);
     WORDS(pointer, 0x0C10, 0x59, 0x660C, 0x4878, 0xFFFF, 0x2F3A, 0x0010, 0x5897, 0x4E75);
+    /* Changed too: a key's release ($D9, Cytron), and one instruction before the end (Lost Patrol's colour, Wild Streets' interrupts). Kept: a write elsewhere. */
+    const uint32_t release = base + 0x200;
+    const uint32_t colour = WORDS(release, 0x0C01, 0xD9, 0x660C, 0x4878, 0xFFFF, 0x2F3A, 0x0010, 0x5897, 0x4E75);
+    const uint32_t masked = WORDS(colour, 0x0C00, 0x59, 0x6614, 0x33FC, 0x0090, 0x00DF, 0xF180, 0x4878, 0xFFFF, 0x247A, 0x0010, 0x4EEA, 0x0004);
+    const uint32_t elsewhere = WORDS(masked, 0x0C00, 0x5D, 0x6610, 0x46FC, 0x2700, 0x4878, 0xFFFF, 0x2F3A, 0x0010, 0x5897, 0x4E75);
+    WORDS(elsewhere, 0x0C00, 0x59, 0x6614, 0x33FC, 0x0090, 0x0000, 0x1234, 0x4878, 0xFFFF, 0x2F3A, 0x0010, 0x5897, 0x4E75);
     static unsigned char before[0x400];
     memcpy(before, mem + base, sizeof before);
-    CHECK(rr_resload_remove_quit_key(&r, 0x400) == 2);
+    CHECK(rr_resload_remove_quit_key(&r, 0x400) == 5);
     CHECK(mem[base + 30] == 0x5F && mem[base + 31] == RR_RESLOAD_NO_KEY);
     CHECK(get16(code + 2) == RR_RESLOAD_NO_KEY && get16(far_at + 2) == RR_RESLOAD_NO_KEY);
     before[31] = before[0x43] = before[far_at - base + 3] = RR_RESLOAD_NO_KEY;
+    before[release - base + 3] = before[colour - base + 3] = before[masked - base + 3] = RR_RESLOAD_NO_KEY;
     CHECK(!memcmp(before, mem + base, sizeof before));             /* nothing else moved */
     CHECK(rr_resload_remove_quit_key(&r, 0x400) == 0);
+    RrResload old = make(3, 0);                                    /* before version 4 the structure has no key: the byte is the slave's own */
+    memset(mem + base, 0, 0x400);
+    mem[base + 31] = 0x59;
+    CHECK(old.slave_base == base && rr_resload_remove_quit_key(&old, 0x400) == 0 && mem[base + 31] == 0x59);
 }
 
 int main(int argc, char **argv) {
