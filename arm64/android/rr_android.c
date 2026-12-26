@@ -44,3 +44,7 @@ char *__wrap_SDL_GetBasePath(void) {
 void __wrap_SDL_SetWindowSize(void *window, int w, int h) { (void)window; (void)w; (void)h; }
 void __wrap_SDL_SetWindowMinimumSize(void *window, int w, int h) { (void)window; (void)w; (void)h; }
 void __wrap_SDL_SetWindowPosition(void *window, int x, int y) { (void)window; (void)x; (void)y; }
+/* A restart quits SDL and starts it again, and SDL's Android side then forgets every pad (its Java half believes they are known). The pads stay; the process ends with the game. */
+unsigned SDL_WasInit(unsigned flags);
+void SDL_QuitSubSystem(unsigned flags);
+void __wrap_SDL_Quit(void) { SDL_QuitSubSystem(SDL_WasInit(0) & ~(0x200u | 0x1000u | 0x2000u | 0x4000u)); }      /* joystick, haptic, game controller, events */

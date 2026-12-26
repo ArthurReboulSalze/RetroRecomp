@@ -10,7 +10,7 @@ from retrorecomp import stamp_inputs
 
 REPO = Path(__file__).resolve().parents[1]
 FOLDER = REPO / 'arm64'
-TEXT = {'.sh', '.py', '.c', '.inc', '.java', '.xml', '.txt', '.md', ''}                     # '' : .gitignore, .gitattributes
+TEXT = {'.sh', '.py', '.c', '.h', '.inc', '.java', '.xml', '.txt', '.md', '.cmake', '.map', ''}                     # '' : .gitignore, .gitattributes
 # What must stay in the untracked arm64/local.sh: an address, an account's folder, a drive of one PC, a key, a hardware address.
 PERSONAL = {
     'an address': re.compile(r'\b(?:10|192\.168|172\.(?:1[6-9]|2\d|3[01]))(?:\.\d{1,3}){2,3}\b'),
@@ -39,7 +39,7 @@ class Arm64ToolsTests(unittest.TestCase):
     def test_no_stamp_and_no_converter_module_names_them(self):
         listed = {name for names in stamp_inputs.INPUTS.values() for name in names} | set(stamp_inputs.SLICED_FILES)
         self.assertEqual([name for name in listed if name.startswith('arm64')], [])
-        readers = [path.name for path in (REPO / 'retrorecomp').rglob('*.py') if re.search(r'''arm64/(?:bench|phone)|['"]arm64['"]\s*/''', path.read_text(encoding='utf-8'))]
+        readers = [path.name for path in (REPO / 'retrorecomp').rglob('*.py') if re.search(r'''arm64/(?:bench|phone|android)|['"]arm64['"]\s*/''', path.read_text(encoding='utf-8'))]
         self.assertEqual(readers, [], 'a development folder: what a conversion needs goes in the common code')
 
     def test_only_readable_sources(self):

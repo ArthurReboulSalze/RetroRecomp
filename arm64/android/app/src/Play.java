@@ -1,9 +1,12 @@
 package com.retrorecomp.app;
 
+import android.content.Context;
 import android.hardware.input.InputManager;
+import android.graphics.Rect;
 import android.os.Bundle;
 import android.view.InputDevice;
 import android.view.KeyEvent;
+import android.view.SurfaceHolder;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
@@ -11,6 +14,7 @@ import android.view.WindowManager;
 import android.widget.RelativeLayout;
 import java.io.File;
 import org.libsdl.app.SDLActivity;
+import org.libsdl.app.SDLSurface;
 
 /** One game: SDL draws straight into this window, in a process of its own that ends with the game. The pad on the screen stands beside or under it while no real pad is there. */
 public class Play extends SDLActivity implements InputManager.InputDeviceListener {
@@ -37,10 +41,13 @@ public class Play extends SDLActivity implements InputManager.InputDeviceListene
         nativeSetenv("RR_ANDROID_LOG", new File(logs, "last-game.log").getPath());
         nativeSetenv("HOME", getFilesDir().getPath());
         nativeSetenv("TMPDIR", getCacheDir().getPath());
+        String console = new File(game).getParentFile().getName();
+        for (String one : new String[] {"MSX", "MSX2", "MSX2+", "ZX Spectrum", "Amstrad CPC"})      // a computer takes the mouse at a click: a finger is none there
+            if (one.equals(console)) nativeSetenv("SDL_TOUCH_MOUSE_EVENTS", "0");
         String[] set = getIntent().getStringArrayExtra("env");
         if (set != null) for (String one : set) { int at = one.indexOf('='); if (at > 0) nativeSetenv(one.substring(0, at), one.substring(at + 1)); }
         mSurface.setDefaultFocusHighlightEnabled(false);
-        pad = new Pad(this, new File(game).getParentFile().getName());
+        pad = new Pad(this, console);
         mLayout.addView(pad, new RelativeLayout.LayoutParams(-1, -1));
         mLayout.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> { if (r - l != or - ol || b - t != ob - ot) arrange(); });
         getSystemService(InputManager.class).registerInputDeviceListener(this, null);
@@ -49,14 +56,20 @@ public class Play extends SDLActivity implements InputManager.InputDeviceListene
 
     /** Where the game's picture goes: the whole screen with a real pad, else the room the pad on the screen leaves. */
     private void arrange() {
-        mLayout.post(() -> {
-            boolean own = !realPad();
-            pad.show(own, mLayout.getWidth(), mLayout.getHeight());
-            RelativeLayout.LayoutParams at = new RelativeLayout.LayoutParams(-1, -1);
-            if (own) { at = new RelativeLayout.LayoutParams(pad.hole.width(), pad.hole.height()); at.leftMargin = pad.hole.left; at.topMargin = pad.hole.top; }
-            mSurface.setLayoutParams(at);
-        });
+        mLayout.removeCallbacks(place);
+        boolean real = realPad();
+        long wait = hadReal && !real ? 3500 : 0;           // SDL looks for pads every 3 s: ours comes once the one that left is forgotten, and is player 1's
+        hadReal = real;
+        mLayout.postDelayed(place, wait);
     }
+    private boolean hadReal;
+    private final Runnable place = () -> {
+        boolean own = !realPad();
+        pad.show(own, mLayout.getWidth(), mLayout.getHeight());
+        RelativeLayout.LayoutParams at = new RelativeLayout.LayoutParams(-1, -1);
+        if (own) { at = new RelativeLayout.LayoutParams(pad.hole.width(), pad.hole.height()); at.leftMargin = pad.hole.left; at.topMargin = pad.hole.top; }
+        mSurface.setLayoutParams(at);
+    };
 
     private static boolean realPad() {
         for (int id : InputDevice.getDeviceIds()) {
@@ -77,6 +90,19 @@ public class Play extends SDLActivity implements InputManager.InputDeviceListene
             return true;
         }
         return super.dispatchKeyEvent(e);
+    }
+
+    /** The game is told the size of the whole screen: SDL gives it the size of the game's room, so it could not know a screen held upright (its own size of the picture there). */
+    @Override protected SDLSurface createSDLSurface(Context context) {
+        return new SDLSurface(context) {
+            @Override public void surfaceChanged(SurfaceHolder holder, int format, int w, int h) {
+                super.surfaceChanged(holder, format, w, h);
+                if (isFinishing()) return;
+                Rect all = getWindowManager().getCurrentWindowMetrics().getBounds();
+                nativeSetScreenResolution(w, h, all.width(), all.height(), mDisplay.getRefreshRate());
+                onNativeResize();
+            }
+        };
     }
 
     /** SDL asks for an orientation that fits its window: the phone's owner decides here. */

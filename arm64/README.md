@@ -21,6 +21,8 @@ Nothing of one computer or one phone is written in the scripts. Put it in `arm64
 | `RR_PHONE_SCREEN`, `RR_PHONE_SCALE`, `RR_PHONE_PACKAGE`, `RR_PHONE_DNS` | the screen's size, how large the window's words and icons are, the icon's package name, the DNS servers | 1280x720, 1.3, `com.retrorecomp.phone`, two public ones |
 | `RR_PHONE_OTHER`, `_DISPLAY`, `_FOLDER` | another program of the phone that uses the same display app: its name, its display's process name, its folder with a `joue.sh ferme` that closes it | none |
 | `RR_PHONE_OUT` | what is prepared for the phone | `.build/arm64-phone` |
+| `RR_ANDROID`, `RR_ANDROID_NDK`, `RR_ANDROID_API` | for the Android app: where its games and libraries are made, Google's NDK (r28c), the oldest Android it starts on | `android` in the bench's folder, `ndk` in it, 30 |
+| `RR_ANDROID_LIBS`, `RR_ANDROID_CLASSES`, `RR_ANDROID_CODE`, `RR_ANDROID_LABEL`, `RR_ANDROID_DEBUG` | for the Android app: `android/build_app.sh` says what each one is | the first two are asked for |
 | `RR_ANDROID_TOOLS`, `RR_ANDROID_JAR`, `RR_APK_KEY`, `RR_APK_KEY_PASSWORD`, `RR_PILLOW_PYTHON` | for the icon: `phone/build_app.sh` says what each one is | asked for |
 
 Your own games go in `bench/programs.local.txt` (ignored) and, as files, in the bench's `roms` folder, outside the repository.
@@ -53,6 +55,23 @@ bash arm64/bench/enter.sh bash "$PWD/arm64/bench/convert.sh" arm authzx      # r
 bash arm64/bench/enter.sh bash "$PWD/arm64/bench/witness.sh" arm authzx      # root
 RR_ARM64_WORK=~/arm64 python3 arm64/bench/compare.py authzx
 ```
+
+## `android/`: converted games as an Android app (in development)
+
+An app that holds no game: a list of the games in its own folder, and each game drawn by the phone's graphics chip through SDL2, without Termux and
+without X11. A game is one file, read by the app, with its settings and saves in `datas` beside it. It is built from the C of a conversion made
+on a PC, unchanged. Nothing here is released, signed for others or offered to players; no ROM and no converted game belongs in it.
+
+| File | What it does |
+|---|---|
+| `android.sh` | what the scripts share: the NDK, the folders, the number of compilers |
+| `build_sdl.sh`, `build_start.sh`, `build_app.sh` | the pinned SDL2 for Android; the starter; the app |
+| `build_game.sh`, `game.cmake`, `game.map`, `SDL2Config.cmake`, `rr_android.h`, `rr_android.c` | a converted game's own project built for Android: how it finds its folder and its room on the screen |
+| `start.c` | starts a game inside the app, or from a shell for a trial |
+| `AndroidManifest.xml`, `Games.java`, `Play.java`, `Pad.java` | the app: the list; a game's screen, turned or upright; the buttons on the screen, given to the game as a pad, hidden when a real pad is there |
+
+The menus inside a game are the host kit's own, by finger as everywhere ([HOST_KIT.md](../docs/HOST_KIT.md)). On Android the window options and
+« Sync to display » are left out, and a game's own save is also written when its player leaves it for another app.
 
 ## `phone/`: a rooted Android phone with Termux and Termux:X11
 

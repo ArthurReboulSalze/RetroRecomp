@@ -7,6 +7,7 @@ import android.graphics.Path;
 import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.Typeface;
+import android.os.SystemClock;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
@@ -21,7 +22,7 @@ final class Pad extends View {
         {L1, KeyEvent.KEYCODE_BUTTON_L1}, {R1, KeyEvent.KEYCODE_BUTTON_R1}, {BACK, KeyEvent.KEYCODE_BUTTON_SELECT}, {START, KeyEvent.KEYCODE_BUTTON_START}, {HOME, KeyEvent.KEYCODE_BUTTON_MODE},
         {UP, KeyEvent.KEYCODE_DPAD_UP}, {DOWN, KeyEvent.KEYCODE_DPAD_DOWN}, {LEFT, KeyEvent.KEYCODE_DPAD_LEFT}, {RIGHT, KeyEvent.KEYCODE_DPAD_RIGHT}};
     private static final int ID = 0x5252, CROSS = 0, ROUND = 1, PILL = 2, MENU = 3, TWO = 0, SIX = 1, DIAMOND = 2, FOUR = 3;
-    private static final int EDGE = 0x4DFFFFFF, WORD = 0x73FFFFFF, HELD = 0x40FFFFFF;      // light and see-through: seen when looked for, never in the way (its owner, 26 December 2026)
+    private static final int EDGE = 0x4DFFFFFF, WORD = 0x73FFFFFF, HELD = 0x40FFFFFF, SHADE = 0x59000000;      // light and see-through: seen when looked for, never in the way (its owner, 26 December 2026)
 
     /** What a console's games take from a pad (native/hostkit/adapters), with the words of the real one. */
     private static final class Console {
@@ -61,7 +62,7 @@ final class Pad extends View {
     private static final class Part { int kind, out; float x, y, w, h, size; String text; }
     private final ArrayList<Part> parts = new ArrayList<>();
     private final Console console;
-    private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG), edge = new Paint(Paint.ANTI_ALIAS_FLAG), word = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG), edge = new Paint(Paint.ANTI_ALIAS_FLAG), word = new Paint(Paint.ANTI_ALIAS_FLAG), sign = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path = new Path();
     private final int[] cross = new int[10];            // the fingers that started on the cross stay the cross's
     private float unit = 1;
@@ -76,6 +77,8 @@ final class Pad extends View {
         console = found;
         edge.setStyle(Paint.Style.STROKE); edge.setColor(EDGE);
         word.setColor(WORD); word.setTextAlign(Paint.Align.CENTER); word.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        sign.setColor(WORD);
+        for (Paint p : new Paint[] {edge, word, sign}) p.setShadowLayer(4, 0, 0, SHADE);      // seen on a white picture too, nothing on a black one
         java.util.Arrays.fill(cross, -1);
         setVisibility(GONE);
     }
@@ -88,7 +91,7 @@ final class Pad extends View {
             int buttons = 0;                             // SDL's order (SDL_sysjoystick.c): A B X Y back guide start sticks shoulders arrows, then sticks and triggers by axis
             for (int b = 0; b < 15; ++b) buttons |= 1 << b;
             SDLControllerManager.nativeAddJoystick(ID, "Retro-Recomp touch pad", "retro-recomp-touch-pad", 0, 0, false, buttons, 6, 0x3F, 0, 0);
-        } else { press(0, 0, 0); SDLControllerManager.nativeRemoveJoystick(ID); }
+        } else { press(0, 0, 0); removeCallbacks(later); told = 0; SDLControllerManager.nativeRemoveJoystick(ID); }
         setVisibility(on ? VISIBLE : GONE);
     }
 
@@ -115,7 +118,7 @@ final class Pad extends View {
             add(MENU, W - 52, 58, 38, 38, null, HOME, 0);
             if (side(0) != null) add(PILL, cx, 652, 85 * k, 30, side(0), sideOut(0), 27);
             add(PILL, rx, 652, 85 * k, 30, side(1), sideOut(1), 27);
-            hole.set(Math.round(m * unit), 0, Math.round((m + w) * unit), height);
+            hole.set(0, 0, width, height);               // the whole screen: the picture stands in the middle, a wider one goes under the see-through buttons
         } else {                                         // standing: the picture on top, the pad under it
             unit = width / 720f;
             float H = height / unit, h = 720 / console.ratio, base = 400 + h / 2, from = Math.min(H / 4 + h / 2, H / 2), k = Math.min(1, (H - from) / (1600 - base)), big = Math.min(1, k + .1f);
@@ -129,6 +132,8 @@ final class Pad extends View {
             hole.set(0, Math.round((from - h) * unit), width, Math.round(from * unit));
         }
         edge.setStrokeWidth(2.5f * unit);
+        for (Part p : parts) if (p.kind == CROSS)            // the phone's own « back » swipe never starts on the cross
+            setSystemGestureExclusionRects(java.util.Collections.singletonList(new Rect(0, Math.round(p.y - p.h), Math.round(p.x + p.w), Math.round(p.y + p.h))));
     }
 
     @Override protected void onDraw(Canvas canvas) {
@@ -143,7 +148,7 @@ final class Pad extends View {
                 for (int i = 0; i < 4; ++i) {            // each arm, turned: lit under a finger, then its arrow
                     canvas.save(); canvas.rotate(90 * i);
                     if ((held & arm[i]) != 0 || lit(arm[i])) { fill.setColor(HELD); canvas.drawRect(-b, -a, b, -b, fill); }
-                    fill.setColor(WORD); Path tip = new Path(); tip.moveTo(0, -a * .84f); tip.lineTo(a * .15f, -a * .57f); tip.lineTo(-a * .15f, -a * .57f); tip.close(); canvas.drawPath(tip, fill);
+                    Path tip = new Path(); tip.moveTo(0, -a * .84f); tip.lineTo(a * .15f, -a * .57f); tip.lineTo(-a * .15f, -a * .57f); tip.close(); canvas.drawPath(tip, sign);
                     canvas.restore();
                 }
                 canvas.drawPath(path, edge); canvas.restore(); continue;
@@ -151,7 +156,7 @@ final class Pad extends View {
             float r = Math.min(p.w, p.h); box.set(p.x - p.w, p.y - p.h, p.x + p.w, p.y + p.h);
             if ((held & p.out) != 0) { fill.setColor(HELD); canvas.drawRoundRect(box, r, r, fill); }
             canvas.drawRoundRect(box, r, r, edge);
-            if (p.kind == MENU) { fill.setColor(WORD); float s = p.w / 38; for (int i = -1; i < 2; ++i) canvas.drawRect(p.x - 17 * s, p.y + (12 * i - 2.5f) * s, p.x + 17 * s, p.y + (12 * i + 2.5f) * s, fill); }
+            if (p.kind == MENU) { float s = p.w / 38; for (int i = -1; i < 2; ++i) canvas.drawRect(p.x - 17 * s, p.y + (12 * i - 2.5f) * s, p.x + 17 * s, p.y + (12 * i + 2.5f) * s, sign); }
             else {
                 word.setTextSize(p.size * 1.25f); float most = 1.7f * p.w, wide = word.measureText(p.text);
                 if (wide > most) word.setTextSize(word.getTextSize() * most / wide);
@@ -174,7 +179,7 @@ final class Pad extends View {
                 float x = e.getX(at) - p.x, y = e.getY(at) - p.y;
                 if (p.kind == CROSS ? Math.hypot(x, y) < p.w * 1.3f : box(x, y, p.w, p.h) < 14 * unit) { on = true; if (p.kind == CROSS && id < 10) cross[id] = id; }
             }
-            if (action == MotionEvent.ACTION_DOWN && !on && hole.contains((int) e.getX(), (int) e.getY())) return false;     // the game's picture: its menus take the finger
+            if (action == MotionEvent.ACTION_DOWN && !on) return false;     // beside every button: the game's picture, its menus take the finger
         }
         int now = 0, sx = 0, sy = 0;
         boolean gone = action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL;
@@ -198,15 +203,33 @@ final class Pad extends View {
         return true;
     }
 
+    /** What SDL is told: a press lasts two pictures at least, or a game that reads its pad once a picture would miss a quick tap. */
+    private static final long LEAST = 40;
+    private final long[] since = new long[KEYS.length];
+    private int told;
+    private final Runnable later = this::tell;
+    private void tell() {
+        long now = SystemClock.uptimeMillis(), wait = 0;
+        removeCallbacks(later);
+        for (int i = 0; i < KEYS.length; ++i) {
+            int key = KEYS[i][0];
+            if (((held ^ told) & key) == 0) continue;
+            if ((held & key) != 0) { SDLControllerManager.onNativePadDown(ID, KEYS[i][1]); since[i] = now; told |= key; }
+            else if (now - since[i] < LEAST) wait = Math.max(wait, LEAST - now + since[i]);
+            else { SDLControllerManager.onNativePadUp(ID, KEYS[i][1]); told &= ~key; }
+        }
+        if (wait > 0) postDelayed(later, wait);
+    }
+
     private void press(int now, int x, int y) {
         int turned = now ^ held;
-        for (int[] key : KEYS) if ((turned & key[0]) != 0) { if ((now & key[0]) != 0) SDLControllerManager.onNativePadDown(ID, key[1]); else SDLControllerManager.onNativePadUp(ID, key[1]); }
         if (x != stickX) SDLControllerManager.onNativeJoy(ID, 0, x / 32767f);
         if (y != stickY) SDLControllerManager.onNativeJoy(ID, 1, y / 32767f);
         if ((turned & L2) != 0) SDLControllerManager.onNativeJoy(ID, 4, (now & L2) != 0 ? 1 : -1);
         if ((turned & R2) != 0) SDLControllerManager.onNativeJoy(ID, 5, (now & R2) != 0 ? 1 : -1);
         boolean paint = turned != 0 || x != stickX || y != stickY;
         held = now; stickX = x; stickY = y;
+        tell();
         if (paint) invalidate();
     }
 }
