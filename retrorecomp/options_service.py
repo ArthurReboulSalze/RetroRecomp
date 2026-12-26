@@ -34,7 +34,7 @@ FIRMWARE_ROWS_DEFAULT = {'pady': (8, 4), 'title': 'browse', 'resolve': False,
                          'filetypes': [('ROM / DAT', '*.dat *.rom *.bin'), ('All files', '*.*')]}
 FIRMWARE_ROWS = {
     'ng_bios': {'pady': (0, 8), 'title': 'label', 'filetypes': [('ZIP', '*.zip')], 'resolve': True,
-                'check': ('neogeo', 'validate_bios')},
+                'check': ('neogeo_home', 'bios_status')},
     'qsound_rom': {'pady': (8, 8), 'title': 'label', 'filetypes': [('ZIP / BIN', '*.zip *.bin'), ('All files', '*.*')], 'resolve': True,
                    'check': ('cps1_qsound', 'validate_dsp_rom')},
     'amiga_kickstart': {'pady': (0, 8), 'title': 'label', 'filetypes': [('Kickstart', '*.rom *.bin'), ('All files', '*.*')],

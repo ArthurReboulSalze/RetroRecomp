@@ -44,21 +44,28 @@ def qualified_record(report: dict):
     expected_aes=aes_available(project)
     if report.get('runtime_modes',{}).get('aes_available') is not expected_aes:
         raise ValueError('Neo Geo machine qualification differs from the verified cartridge/BIOS.')
-    if expected_aes:
-        aes=report['game_states']['validation'].get('aes',{})
-        memory=report['ordinary_saves']['validation'].get('aes',{})
-        if (len(aes.get('routes',[]))!=2 or aes.get('invalid_states_rejected',0)<26 or
-            not aes.get('missing_load_is_read_only') or
-            any(not r.get('fresh_process_match') or r.get('replayed_frames',0)<300 for r in aes.get('routes',[])) or
+    from retrorecomp.neogeo_home import project_home
+    expected_home=project_home(project)
+    if report.get('runtime_modes',{}).get('home_by_program',False) is not expected_home:
+        raise ValueError('Neo Geo machine qualification differs from the verified cartridge/BIOS.')
+    # The game's second machine: a console, or Home held by the program on the arcade board. The same evidence for both.
+    for mode,label in ((('aes','AES'),) if expected_aes else ())+((('home','Home'),) if expected_home else ()):
+        other=report['game_states']['validation'].get(mode,{})
+        memory=report['ordinary_saves']['validation'].get(mode,{})
+        if (len(other.get('routes',[]))!=2 or other.get('invalid_states_rejected',0)<26 or
+            not other.get('missing_load_is_read_only') or
+            any(not r.get('fresh_process_match') or r.get('replayed_frames',0)<300 for r in other.get('routes',[])) or
             not memory.get('idle_launch_creates_nothing') or memory.get('native_main_fallback',1) or
             memory.get('native_sound_fallback',1) or not (memory.get('fresh_process_match') or memory.get('no_memory_change_on_route'))):
-            raise ValueError('Neo Geo AES qualification is incomplete.')
-        for route in aes['routes']:
+            raise ValueError(f'Neo Geo {label} qualification is incomplete.')
+        for route in other['routes']:
             for phase in ('continuous','restored'):
-                filename='continuous.json' if phase=='continuous' and aes.get('continuous_report')=='continuous.json' else f"{phase}-{route['warmup']}.json"
-                replay=json.loads((project/'aes-state-checks'/filename).read_text(encoding='utf-8'))
+                filename='continuous.json' if phase=='continuous' and other.get('continuous_report')=='continuous.json' else f"{phase}-{route['warmup']}.json"
+                replay=json.loads((project/f'{mode}-state-checks'/filename).read_text(encoding='utf-8'))
                 if replay.get('interpreted_68000',1) or replay.get('interpreted_z80',1):
-                    raise ValueError('Neo Geo AES replay still uses fallback; keep its hints private.')
+                    raise ValueError(f'Neo Geo {label} replay still uses fallback; keep its hints private.')
+    if expected_home and not ordinary.get('arcade_and_home',{}).get('states_of_the_other_mode_refused'):
+        raise ValueError('Neo Geo Home qualification is incomplete.')
     for route in states['routes']:
         for phase in ('continuous','restored'):
             path=project/'state-checks'/f"{phase}-{route['warmup']}.json"

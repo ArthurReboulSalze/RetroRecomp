@@ -94,6 +94,38 @@ class NeoGeoConverterTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'AES qualification is incomplete'):
                 qualified_record(report)
 
+    def test_shared_knowledge_asks_home_for_the_same_evidence_as_the_console(self):
+        from tools.build_neogeo_knowledge import qualified_record
+        project=self.root/'project';checks=project/'home-state-checks';checks.mkdir(parents=True)
+        replays=[{'fresh_process_match':True,'replayed_frames':300,'warmup':warmup} for warmup in (30,4500,6000)]
+        memory={'idle_launch_creates_nothing':True,'native_main_fallback':0,'native_sound_fallback':0,'fresh_process_match':True}
+        states={'routes':replays,'invalid_states_rejected':26,'missing_load_is_read_only':True}
+        def report(**changes):
+            home={'states':dict(states,routes=replays[:2]),'memory':dict(memory),'modes':{'states_of_the_other_mode_refused':True},'said':True,**changes}
+            return {'system':{'id':'ng'},'native_validation':{'passed':True,'packed_reference_match':True,'reference_before_learning':True},
+                'final_checks':[{'reference_match':True,'interpreted_opcodes':0,'audio_interpreted_opcodes':0,'native_entries':12,'audio_native_opcodes':34}],
+                'game_states':{'validation':{**states,'home':home['states']}},
+                'ordinary_saves':{'validation':{**memory,'home':home['memory'],'arcade_and_home':home['modes']}},
+                'compiler':{'revision':GEOLITH_REV,'loader_revision':LITHOGEN_REV},'build_executable':str(project/'build/game'),
+                'runtime_modes':{'aes_available':False,'home_by_program':home['said']}}
+        def replay(fallback):
+            for phase in ('continuous','restored'):
+                for warmup in (30,4500):
+                    (checks/f'{phase}-{warmup}.json').write_text(json.dumps({'interpreted_68000':0,'interpreted_z80':0}),encoding='utf-8')
+            (checks/'restored-4500.json').write_text(json.dumps({'interpreted_68000':fallback,'interpreted_z80':0}),encoding='utf-8')
+        with patch('retrorecomp.neogeo_build.aes_available',return_value=False),patch('retrorecomp.neogeo_home.project_home',return_value=True):
+            replay(0)
+            with self.assertRaisesRegex(ValueError,'verified cartridge/BIOS'):qualified_record(report(said=False))
+            for changes in ({'states':{}},{'memory':{}},{'memory':dict(memory,native_main_fallback=1)},{'modes':{}}):
+                with self.assertRaisesRegex(ValueError,'Home qualification is incomplete'):qualified_record(report(**changes))
+            replay(3)
+            with self.assertRaisesRegex(ValueError,'Home replay still uses fallback'):qualified_record(report())
+            replay(0)               # Home passes: the next thing the tool reads is the arcade's own replays, which this project has not
+            with self.assertRaises(FileNotFoundError) as missing:qualified_record(report())
+            self.assertIn('state-checks',str(missing.exception.filename));self.assertNotIn('home-state-checks',str(missing.exception.filename))
+        with patch('retrorecomp.neogeo_build.aes_available',return_value=False),self.assertRaisesRegex(ValueError,'verified cartridge/BIOS'):
+            qualified_record(report())                  # a report that says Home, for a project whose BIOS has no mark
+
     def test_validation_file_names_the_candidate_that_was_compared(self):
         # A large Linux game UPX cannot pack and test is published unpacked: the file says so (fake UPX).
         from types import SimpleNamespace
