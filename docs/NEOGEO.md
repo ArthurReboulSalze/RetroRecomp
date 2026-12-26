@@ -123,8 +123,10 @@ by the exact content of its four system files (`retrorecomp/neogeo_neofree.py`).
 - **Its start screen is shown**; the black cover of the first seconds is for a player's own BIOS only.
 - **Checked on release 0.3**, on Windows: Magician Lord and Pulstar converted with no BIOS set, no interpreted instruction on the checked routes
   in Arcade and in Home. Each writes the same memory card as with the usual BIOS, byte for byte; Magician Lord offers to load it at the next
-  start; a marked score carried over is shown and kept after a whole game of Pulstar. During a game, 149 bytes of Magician Lord's block of the
-  backup RAM differ from those with the usual BIOS, and none does at its end; nothing of it was seen on screen. The other games of the library
+  start; a marked score carried over is shown and kept after a whole game of Pulstar. At the same frame from power-on, 149 bytes of Magician Lord's block
+  of the backup RAM can differ from those with the usual BIOS: NeoFree BIOS starts the demo earlier, and the game writes that block when a demo
+  ends. With the coin 100 frames later on the usual BIOS, no byte differs. A game
+  of Pulstar closed in the middle of a play keeps its scores, as with the usual BIOS. The other games of the library
   were not played with this release here.
 
 **CPU timing.** The native 68000 keeps Geolith's instruction-boundary schedule
