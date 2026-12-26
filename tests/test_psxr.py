@@ -18,7 +18,7 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 from retrorecomp import machine_cores, psxr_conversion, psxr_engine, psxr_window, stamp_inputs
-from retrorecomp.core import ConversionError
+from retrorecomp.core import ConversionError, executable_name
 
 
 def program(words, load=0x80010000, entry=0x80010008) -> bytes:
@@ -974,7 +974,7 @@ class Programs(unittest.TestCase):
                 (work / name).write_bytes(name.encode())
             made = psxr_conversion.player_folder({'executable': str(work / 'game.exe'), 'report': str(work / 'psxr-report.json'), 'title': 'Game',
                                                   'bios_file': str(work / 'some-bios.bin')}, given)
-            self.assertEqual((made.name, made.read_bytes()), ('Game.exe', b'game.exe'))
+            self.assertEqual((made.name, made.read_bytes()), (executable_name('Game'), b'game.exe'))      # no .exe on Linux
             self.assertEqual(sorted(path.name for path in (given / 'disc').iterdir()), ['bios.bin', 'disc1-1.bin', 'disc1.cue'])
             self.assertEqual((given / 'datas' / 'card.mcr').read_bytes(), b'his')
             (given / 'disc' / 'disc1-1.bin').write_bytes(b'y')          # of the same size, and another: made good
