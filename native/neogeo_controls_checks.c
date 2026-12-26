@@ -42,6 +42,8 @@ static bool test_enhanced;
 bool rr_ng_enhanced(void) {return test_enhanced;}
 bool rr_ng_aes(void) {return false;}
 bool rr_ng_aes_available(void) {return true;}
+bool rr_ng_home(void) {return false;}
+bool rr_ng_home_available(void) {return false;}
 bool rr_ng_arcade_only(void) {return false;}
 bool rr_ng_boot_video_hidden(void) {return false;}
 void rr_ng_request_mode_restart(void) {}

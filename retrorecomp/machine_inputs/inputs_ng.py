@@ -2,6 +2,7 @@
 
 INPUTS = {
     ('ng',): (
+        'native/hostkit/words/ng.inc',          # its adapter's own game-menu words (tools/build_languages.word_file)
         'native/neogeo_code_view.inc',
         'native/neogeo_fixmask.h',
         'native/neogeo_host.c',
@@ -25,6 +26,7 @@ INPUTS = {
         'retrorecomp.neogeo_catalogue',
         'retrorecomp.neogeo_conversion',
         'retrorecomp.neogeo_enhanced_sound',
+        'retrorecomp.neogeo_home',
         'retrorecomp.neogeo_knowledge',
         'retrorecomp.neogeo_optimization',
         'retrorecomp.neogeo_persistence_checks',

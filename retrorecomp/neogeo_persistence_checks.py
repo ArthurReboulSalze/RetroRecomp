@@ -8,7 +8,7 @@ from .core import ConversionError
 
 
 def check(executable: Path,project: Path,*,frames=7200,script: Path | None=None,mode=None) -> dict:
-    destination=project/('aes-ordinary-save-checks' if mode=='aes' else 'ordinary-save-checks');destination.mkdir(exist_ok=True)
+    destination=project/((mode+'-' if mode else '')+'ordinary-save-checks');destination.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='game-',dir=destination) as temp:
         folder=Path(temp);binary=folder/'game.exe';shutil.copy2(executable,binary)
         def probe(label,frames,script=None):
@@ -16,7 +16,7 @@ def check(executable: Path,project: Path,*,frames=7200,script: Path | None=None,
             args=[str(binary),'--headless','--frames',str(frames),'--persistent-memory',
                   '--rtc-seed','1760000000','--report',str(report)]
             if script:args+=['--script',str(script)]
-            if mode=='aes':args+=['--aes']
+            if mode:args+=['--'+mode]
             run=spawn(args,cwd=folder,timeout=240,capture_output=True)
             check_exit(run,lambda r:ConversionError(f'Neo Geo ordinary save {label} failed ({r.returncode}).'))
             data=json.loads(report.read_text(encoding='utf-8'))
