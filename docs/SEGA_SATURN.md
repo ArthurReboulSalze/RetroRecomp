@@ -95,10 +95,10 @@ after the vertical blank waits for the change of picture, and a processor that r
 5. A run in a hidden window checks that there is a picture, and that a quick state kept and loaded gives the same picture back.
 6. The disc is put at the end of the game, and the finished file plays the route once more from it. It is refused when a processor counts another number of instructions than before.
 
-What the route never reached is interpreted during play, and counted.
+What the route never reached is interpreted during play, and counted. The game comes back to native code at the next function it knows, or at the head of a loop that lasts (patch 40).
 
-**Interpreted instructions on that route**, by processor. Conversions of 25 and 26 December 2026; but for Guardian Heroes, PowerSlave, Quake and Sonic R, by a version that checked the first 3,600 of the
-6,400 fields only:
+**Interpreted instructions on that route**, by processor. Conversions of 25 and 26 December 2026; but for Guardian Heroes, PowerSlave, Quake, Sega Rally and Sonic R, by a version that checked the first
+3,600 of the 6,400 fields only:
 
 | Game | Main SH-2 | Second SH-2 | Sound 68000 |
 |---|---|---|---|
@@ -106,7 +106,7 @@ What the route never reached is interpreted during play, and counted.
 | PowerSlave (all 6,400 fields) | 0.70 % | 0 | all of it: 342,280 instructions |
 | Quake (all 6,400 fields) | 0.02 % | 0 | all of it: an idle loop (below) |
 | Radiant Silvergun | 14.5 % | 152 instructions | 0.27 % |
-| Sega Rally Championship | 0.02 % | 0 | 0.004 % |
+| Sega Rally Championship (all 6,400 fields) | 0.01 % | 0 | 0.01 % |
 | Sonic R (all 6,400 fields) | 0.07 % | 3,520 instructions | 0.02 % |
 | Street Fighter Alpha 2 | 0.05 % | 20 instructions | 0.54 % |
 
