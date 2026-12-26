@@ -278,6 +278,12 @@ STRINGS = {
     'megacd_bios': ("Mega-CD BIOS of the disc's zone (file or folder)", 'BIOS Mega-CD de la zone du disque (fichier ou dossier)'),
     'options_pcecd_note': ('PC Engine CD: CD-ROM2 and Super CD-ROM2 discs as CHD, CUE/BIN or ISO. Your own System Card, checked by its hash, is needed and is never supplied. The disc is held inside the game.', 'PC Engine CD : disques CD-ROM2 et Super CD-ROM2 en CHD, CUE/BIN ou ISO. Ta propre System Card, vérifiée par son empreinte, est nécessaire et n’est jamais fournie. Le disque est contenu dans le jeu.'),
     'pcecd_system_card': ('PC Engine CD System Card (file or folder)', 'System Card PC Engine CD (fichier ou dossier)'),
+    # The choice of BIOS (bios_choice.py): the player's own, or the free one that comes with Retro-Recomp.
+    'ng_firmware_label': ('BIOS', 'BIOS'),
+    'ng_firmware_hint': ('The BIOS new conversions use. NeoFree BIOS is free and comes with Retro-Recomp: no file to find. Games already converted keep theirs.',
+                         'Le BIOS des prochaines conversions. NeoFree BIOS est libre et fourni avec Retro-Recomp : aucun fichier à chercher. Les jeux déjà convertis gardent le leur.'),
+    'ng_firmware_choice_neofree': ('NeoFree BIOS', 'NeoFree BIOS'),
+    'ng_firmware_choice_own': ('Your BIOS', 'Ton BIOS'),
     'ng_bios_label': ('Neo Geo BIOS archive (ZIP)', 'Archive BIOS Neo Geo (ZIP)'),
     'ng_bios_check': ('Check BIOS', 'Vérifier le BIOS'),
     'ng_bios_missing': ('No BIOS selected.', 'Aucun BIOS sélectionné.'),

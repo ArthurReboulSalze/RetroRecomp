@@ -100,6 +100,11 @@ class OptionsServices:
                     values[key.name] = game_boy_validation_default(saved)
                 else:
                     values[key.name] = bool(saved.get(key.name, key.default))
+        from . import bios_choice
+        for system in bios_choice.CHOICES:
+            choice = bios_choice.of(system)
+            if choice is not None:
+                values[choice.option] = bios_choice.used(choice, saved)
         covers = load_settings()
         values['cover_box_3d'] = bool(covers['box_3d'])
         for provider, fields in FIELDS.items():
@@ -129,7 +134,12 @@ class OptionsServices:
         """One machine's page as the window builds it (gui_options.build_console_tab): its title and note, the Sega mapper box,
         its on/off options, firmware rows, choices and long tasks, in that order."""
         from .machine_cores import label as core_label, option_keys, option_name
-        core_option, options = option_name(profile.id), []
+        from . import bios_choice
+        core_option, options, bios = option_name(profile.id), [], bios_choice.of(profile.id)
+        if bios is not None:            # a row of its own at the head of the page; the player's archive shows with `own` only
+            options.append({'kind': 'choice', 'name': bios.option, 'label': bios.option + '_label', 'label_key': True,
+                            'hint': bios.option + '_hint', 'top': True,
+                            'choices': [{'value': value, 'key': f'{bios.option}_choice_{value}'} for value in bios.values()]})
         for kind in ('flag', 'path', 'choice', 'action'):
             for key in option_keys(profile):
                 if key.kind != kind or (kind == 'flag' and not key.label):
@@ -141,6 +151,8 @@ class OptionsServices:
                     entry.update(folder=bool(row.get('folder')), check=bool(row.get('check')),
                                  title=row['title'], patterns=[pattern for _, patterns in row['filetypes']
                                                                for pattern in patterns.split() if pattern != '*.*'])
+                    if bios is not None and key.name == bios.path:
+                        entry['when'] = [bios.option, bios_choice.OWN]
                     if row.get('check'):
                         entry['status'] = self.tr(key.name + ('_not_checked' if values.get(key.name) else '_missing'))
                 elif kind == 'choice':
@@ -259,6 +271,11 @@ class OptionsServices:
                 prefs[key.name] = next((value for value in key.choices if str(value) == shown), key.default)
             elif key.label:
                 prefs[key.name] = flag(key.name, key.default)
+        from . import bios_choice
+        for system in bios_choice.CHOICES:
+            choice = bios_choice.of(system)
+            if choice is not None:
+                prefs.update(bios_choice.saved_change(choice, saved, _text(values.get(choice.option))))
         # a firmware field the player emptied is the choice of the free replacement (OpenBIOS, C-BIOS, EmuTOS): bios_tree.py
         from .bios_tree import free_choices
         prefs['bios_free'] = free_choices(saved, {key.name: prefs[key.name] for _, key in console_options('path')})

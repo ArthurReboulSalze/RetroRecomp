@@ -207,7 +207,9 @@ def machine_keywords(args) -> dict:
             values[key.name] = given or saved.get(key.name, key.default)
     # a firmware path that says nothing: the converter's own BIOS folder is looked at, as the window does (bios_tree.py)
     from retrorecomp.bios_tree import fill_options
-    return fill_options(values, free=saved.get('bios_free'))
+    from retrorecomp.bios_choice import apply       # and the setting that chooses between it and a free BIOS we ship
+    given = {key.name for _, key in console_options('path') if getattr(args, key.name)}
+    return apply(fill_options(values, free=saved.get('bios_free')), saved, given)
 
 
 def former_backend(args) -> str:

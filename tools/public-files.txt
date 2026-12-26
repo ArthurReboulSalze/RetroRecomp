@@ -1507,6 +1507,7 @@ retrorecomp/atarist_tos.py
 retrorecomp/base_download.py
 retrorecomp/base_sync.py
 retrorecomp/batch.py
+retrorecomp/bios_choice.py
 retrorecomp/bios_tree.py
 retrorecomp/board_data.py
 retrorecomp/board_places.py
@@ -2077,6 +2078,7 @@ retrorecomp/tls_roots.py
 retrorecomp/toolchain.py
 retrorecomp/transfers.py
 retrorecomp/ui_bridge.py
+retrorecomp/ui_bridge_bios.py
 retrorecomp/ui_bridge_bundles.py
 retrorecomp/ui_bridge_copies.py
 retrorecomp/ui_bridge_earlier.py
@@ -2218,6 +2220,7 @@ tests/test_base_store.py
 tests/test_batch.py
 tests/test_batch_start_fast.py
 tests/test_big_library.py
+tests/test_bios_choice.py
 tests/test_bios_tree.py
 tests/test_board_places.py
 tests/test_bridge_bundles.py
