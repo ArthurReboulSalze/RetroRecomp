@@ -576,7 +576,6 @@ void rrhk_toggle_menu(int kind) {
 }
 
 #define TOUCH_PAD (-0x5252)          /* no pad's number: a pad's button a hint stands for */
-#define TOUCH_MARK 0x52              /* a key of ours: rrhk_touch.inc */
 bool rrhk_touched = RRHK_NO_WINDOW;
 #include "rrhk_touch.inc"
 

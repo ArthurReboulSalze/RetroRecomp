@@ -72,7 +72,11 @@ static void unlock_save(RRSaveLock mutex) {ReleaseMutex(mutex);CloseHandle(mutex
 
 typedef int RRSaveLock;
 static RRSaveLock lock_save(void) {
-    char name[256];snprintf(name,sizeof(name),"/tmp/retro-recomp-ng-%lu-%.64s.lock",(unsigned long)getuid(),RR_NG_SAVE_ROM);
+    const char *folder="/tmp";
+#ifdef __ANDROID__
+    if(getenv("TMPDIR"))folder=getenv("TMPDIR");      /* the app's own: Android has no /tmp */
+#endif
+    char name[512];snprintf(name,sizeof(name),"%s/retro-recomp-ng-%lu-%.64s.lock",folder,(unsigned long)getuid(),RR_NG_SAVE_ROM);
     int fd=open(name,O_CREAT|O_RDWR|O_CLOEXEC|O_NOFOLLOW,0600);if(fd<0)return 0;
     struct stat st;if(fstat(fd,&st) || !S_ISREG(st.st_mode) || st.st_uid!=getuid() || st.st_nlink!=1){close(fd);return 0;}
     struct timespec delay={0,10000000};

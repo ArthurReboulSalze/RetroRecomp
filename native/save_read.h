@@ -151,6 +151,14 @@ static inline RrSaveFound rr_save_read_by(RrSaveOpen open_path, const void *path
 
 #ifdef RR_PLATFORM_IO_H
 #include "save_set_aside.h"
+#ifdef __ANDROID__
+#ifdef __cplusplus
+extern "C"
+#else
+extern
+#endif
+bool rr_save_no_backup;                          /* the write is not a match's end (rrhk_main.c, left_screen): the .bak stays as it is */
+#endif
 
 static inline FILE *rr_save_open_wide(const void *path) { return rr_save_opened(rr_fopen((const wchar_t *)path, L"rb"), (const wchar_t *)path); }
 static inline RrSaveFound rr_save_read(const wchar_t *path, size_t limit, unsigned *tries, uint8_t **data, size_t *size)
@@ -180,6 +188,9 @@ static inline bool rr_save_keep(RrSaveKeep *keep, const wchar_t *path, unsigned 
 {
     FILE *in, *out = NULL;
     keep->names = NULL;
+#ifdef __ANDROID__
+    if (rr_save_no_backup) return true;
+#endif
     const RrSaveFound found = rr_save_open_by(rr_save_open_wide, path, tries, &in);
     if (found != RR_SAVE_READ) return found == RR_SAVE_NONE;
     const size_t room = wcslen(path) + 32;

@@ -167,6 +167,7 @@ void rrhk_sync_notice(void);              /* the outcome, named by a notice */
 #define RRHK_BAR_PERCENT 66            /* the bar of « Fit the picture »: the picture must stay in sight */
 /* larger under a finger: a line of 66 % is 2.5 mm tall on a phone */
 #define RRHK_PANEL_PERCENT (rrhk_touched ? 94 : RRHK_BAR_PERCENT)
+#define TOUCH_MARK 0x52               /* a key the kit sends itself (SDL_KeyboardEvent.padding2): no keyboard is in use */
 extern bool rrhk_touched;              /* a finger is what the player uses now (rrhk_touch.inc) */
 /* Android has no window: a game fills its screen, whose rate is the phone's. No « Windowed », « Real full screen » nor « Sync to display ». */
 #ifdef __ANDROID__
@@ -288,6 +289,7 @@ bool rrhk_options_rewind(int menu);         /* D53: player 1's Rewind combinatio
 /* main.c (rrhk_rewind.inc, D53): rewind offered on this machine in this run, its ring on, the row's value, the row's next value. */
 bool rrhk_rewind_offered(void);
 bool rrhk_rewind_on(void);
+bool rrhk_rewinding(void);              /* held now: the machine is in its past, its side effects off */
 void rrhk_rewind_forget(void);            /* a reset: the copies go (Shift+F1) */
 const char *rrhk_rewind_value(void);
 void rrhk_rewind_cycle(void);
@@ -310,6 +312,7 @@ int rrhk_pad_keys_option(const char *key, const char *value);   /* 0 not one, 1 
 bool rrhk_pad_keys_differ(void);               /* the match's map is not this PC's */
 void rrhk_pad_key_open(void);                  /* the chooser, on the selected row */
 void rrhk_pad_key_close(void);
+bool rrhk_pad_key_choosing(void);              /* the chooser is open */
 bool rrhk_pad_key_event(const SDL_Event *event, bool repeated);      /* repeated: a held direction's own press (events.c), no button held */
 void rrhk_key_rows_settle(void);               /* input.c: a « Key » row's default button that something else uses is dropped */
 unsigned rrhk_combo_buttons(void);             /* options.c: every pad button the player's combinations use */
@@ -458,6 +461,7 @@ bool rrhk_pack_pending(void);           /* pack.inc: a packing behind the game r
 extern int rrhk_pack_test_delay_ms;      /* pack.inc: the worker waits this long first (the self-tests; 0 in a game) */          /* pack.inc: what F8 left to pack behind the game is written (the self-tests) */      /* pack.inc: packed states and pictures refused for a size their file could not give */
 extern void (*rrhk_saves_test_stage)(int stage);   /* saves.inc: the self-test's kill points in a slot's save (NULL in a game) */
 void rrhk_saves_open(void);              /* from the F2 tile: the slots read again from the disk */
+void rrhk_saves_to_slots(void);          /* the slots have the focus again */
 void rrhk_saves_key(SDL_Scancode key);   /* Left/Right: a slot or a button; Up/Down: the buttons or the slots; Enter: load or the
                                           * button; S: save in the slot */
 void rrhk_saves_draw(SDL_Renderer *renderer);
@@ -524,6 +528,9 @@ void rrhk_toggle_settings(void);
 const char *rrhk_ctrl_keys(const char *text, char *out, size_t size);   /* a text naming function keys, with Ctrl+ before them while rrhk_fkeys_guest() */
 void rrhk_hub_key(SDL_Scancode key);  /* the F2 tiles: arrows choose, Enter opens the page */
 bool rrhk_hub_in_controls(void);       /* 1.9.0: the F2 Controls sub-page (the players' tiles) is open */
+int rrhk_menu_place(void);                  /* the menu open now, the Controls tiles apart from the others */
+int rrhk_menu_drawn(void);                  /* the one on the last picture */
+Uint32 rrhk_quit_asked_at(void);            /* SDL_GetTicks when the question opened */
 SDL_Rect rrhk_quit_box(void);               /* « Quit? », in the menu's units */
 int rrhk_hub_selected(void);
 int rrhk_hub_tile_of(const char *name);      /* the main page's tile of a kind by name ("saves", "options"...), -1: none */

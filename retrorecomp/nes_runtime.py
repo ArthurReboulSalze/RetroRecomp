@@ -30,6 +30,7 @@ static bool retro_write_kept(const char *path, unsigned region, unsigned *tries)
     return ok;
 }
 bool rr_nes_session_save_commit(void) {
+    const bool allowed = !rr_nes_saves_blocked();      /* a match's end: no; a phone's player who leaves the screen, alone: yes, and still after */
     rr_nes_saves_allowed(true);
     bool ok = true;
     unsigned tries = RR_SAVE_TRIES;
@@ -49,7 +50,7 @@ bool rr_nes_session_save_commit(void) {
         else if (!blank_new && !same) ok = retro_write_kept(path, region, &tries) && ok;
         free(disk); free(now);
     }
-    rr_nes_saves_allowed(false);
+    rr_nes_saves_allowed(allowed);
     return ok;
 }
 """

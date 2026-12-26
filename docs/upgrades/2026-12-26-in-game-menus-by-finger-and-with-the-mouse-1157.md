@@ -10,6 +10,8 @@ Every menu inside a game now answers to a touch screen and to the mouse, on ever
   brings the usual look back.
 - **While a control is being bound,** a press never becomes the control: only « cancel » answers.
 - **With a gun game,** the menu answers to the mouse as it does to the finger; the shot stays the game's once the menu is closed.
+- **Two quick presses:** the second one never acts on the page the first one opened; « Restore defaults » reached by a finger is chosen first,
+  then done.
 - **What moves:** the **host stamp** of every machine. The game's own code computes the same.
 - **Not tried:** a touch screen on Windows. The menus were tried by finger on an Android phone, and by the kit's own self-test.
 - Left out of touch for now: the on-screen keypad and the chat of a match, which keep their keys and pad buttons.

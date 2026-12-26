@@ -3070,9 +3070,11 @@ static void finger(Uint32 type, int x, int y) {
     event.type = type; event.tfinger.fingerId = 7; event.tfinger.x = ((float)x + 0.5f) / (float)w; event.tfinger.y = ((float)y + 0.5f) / (float)h;
     SDL_PushEvent(&event);
 }
-static void tap(int x, int y) { finger(SDL_FINGERDOWN, x, y); finger(SDL_FINGERUP, x, y); }
+static void tap_now(int x, int y) { finger(SDL_FINGERDOWN, x, y); finger(SDL_FINGERUP, x, y); }
+static void tap(int x, int y) { SDL_Delay(420); tap_now(x, y); }      /* a page takes no press of the moment a press opened it */
 static void click(int x, int y) {
     int w, h, ww, wh;
+    SDL_Delay(420);
     SDL_Event event;
     SDL_GetRendererOutputSize(SDL_GetRenderer(rrhk_window()), &w, &h); SDL_GetWindowSize(rrhk_window(), &ww, &wh);
     memset(&event, 0, sizeof event);
@@ -3093,11 +3095,14 @@ static void pull(int dx, int dy) {      /* in the menu's units, from the middle 
     int w, h, ox, oy, unit;
     SDL_GetRendererOutputSize(SDL_GetRenderer(rrhk_window()), &w, &h);
     rr_menu_panel_layout(SDL_GetRenderer(rrhk_window()), RRHK_PANEL_PERCENT, &ox, &oy, &unit);
+    SDL_Delay(420);
     finger(SDL_FINGERDOWN, w / 2, h / 2);
     for (int i = 1; i <= 8; ++i) finger(SDL_FINGERMOTION, w / 2 + dx * unit * i / 8, h / 2 + dy * unit * i / 8);
     finger(SDL_FINGERUP, w / 2 + dx * unit, h / 2 + dy * unit);
 }
+static int x_of_no(int *y) { int x; hot_place(false, SDL_SCANCODE_RETURN, &x, y); return x; }
 static void touch_script(void) {
+    static int press_x, press_y;
     RrhkUi *ui = rrhk_ui();
     static int was, scroll;
     static SDL_Scancode bound;
@@ -3137,7 +3142,39 @@ static void touch_script(void) {
     case 40: CHECK(!ui->menu); rrhk_toggle_menu(RRHK_MENU_PAUSE); break;
     case 42: click(20, 20); break;
     case 44: CHECK(ui->menu == RRHK_MENU_PAUSE); tap(20, 20); break;
-    case 46: CHECK(!ui->menu); rrhk_touched = false; stop = true; break;
+    case 46: CHECK(!ui->menu); rrhk_touched = false; key(SDL_SCANCODE_F2); break;
+    /* a finger takes over from the keys: the panel is larger before it is let go, the tile is the one it was put on */
+    case 48: CHECK(hot_place(true, rrhk_hub_tile_of("help"), &x, &y)); press_x = x; press_y = y; finger(SDL_FINGERDOWN, x, y); break;
+    case 51: CHECK(rrhk_touched && ui->menu == RRHK_MENU_HUB); finger(SDL_FINGERUP, press_x, press_y); break;
+    case 53: CHECK(ui->menu == RRHK_MENU_HELP); key(SDL_SCANCODE_ESCAPE); break;
+    /* the Quit tile pressed twice: the second press answers nothing; one that comes later does */
+    case 55: CHECK(ui->menu == RRHK_MENU_HUB && hot_place(true, rrhk_hub_tile_of("quit"), &x, &y)); tap(x, y); break;
+    case 57: CHECK(ui->menu == RRHK_MENU_QUIT && hot_place(false, SDL_SCANCODE_RETURN, &x, &y)); tap_now(x, y); break;      /* No is the first of the two */
+    case 59: CHECK(ui->menu == RRHK_MENU_QUIT); tap(x_of_no(&y), y); break;
+    /* the Options tile the same: the second press changes no option */
+    case 61: CHECK(ui->menu == RRHK_MENU_HUB && hot_place(true, rrhk_hub_tile_of("options"), &x, &y)); press_x = x; press_y = y; tap(x, y); break;
+    case 63: CHECK(ui->menu == RRHK_MENU_OPTIONS); was = rrhk_option_selected(); tap_now(press_x, press_y); break;
+    case 65: CHECK(ui->menu == RRHK_MENU_OPTIONS && rrhk_option_selected() == was); while (ui->menu) rrhk_close_menu(); break;
+    /* Restore defaults chosen by the list pulled to its end: a tap chooses it, the next one does it */
+    case 66: ui->player = 0; ui->gamepad_page = 0; rrhk_toggle_menu(RRHK_MENU_CONTROLS); ui->row = rrhk_page_rows() - 3; break;
+    case 68: case 69: case 71: case 73: case 75: case 77: case 79: if (!rrhk_restore_row()) pull(0, -60); break;
+    case 81:
+        CHECK(ui->menu == RRHK_MENU_CONTROLS && rrhk_restore_row());
+        bound = ui->keys[0][1]; ui->keys[0][1] = SDL_SCANCODE_KP_9;
+        CHECK(hot_place(true, ui->row, &x, &y)); tap(x, y);
+        break;
+    case 83: CHECK(rrhk_restore_row() && ui->keys[0][1] == SDL_SCANCODE_KP_9 && hot_place(true, ui->row, &x, &y)); tap(x, y); break;
+    case 85: CHECK(ui->keys[0][1] == bound); while (ui->menu) rrhk_close_menu(); break;
+    /* « move it here? » answered by its button: Back + LB for Quick save, then the same for Quick load */
+    case 87: rrhk_toggle_menu(RRHK_MENU_CONTROLS); ui->gamepad_page = 1; break;
+    case 88: rrhk_combo_start(2, true); hold_key(SDL_SCANCODE_A, false); break;
+    case 90: case 95: pad_hold(SDL_CONTROLLER_BUTTON_BACK, SDL_CONTROLLER_BUTTON_LEFTSHOULDER, true); break;
+    case 91: case 96: pad_hold(SDL_CONTROLLER_BUTTON_BACK, SDL_CONTROLLER_BUTTON_LEFTSHOULDER, false); break;
+    case 93: CHECK(rrhk_combo_set(2, true)); rrhk_combo_start(3, true); hold_key(SDL_SCANCODE_A, false); break;
+    case 98: CHECK(rrhk_combo_moving() && rrhk_combo_set(2, true)); rrhk_touched = true; break;
+    case 100: CHECK(rrhk_combo_moving() && hot_place(false, SDL_SCANCODE_RETURN, &x, &y)); tap(x, y); break;
+    case 102: CHECK(!rrhk_combo_moving() && rrhk_combo_set(3, true) && !rrhk_combo_set(2, true)); rrhk_restore_page(); while (ui->menu) rrhk_close_menu(); break;
+    case 103: rrhk_touched = false; stop = true; break;
     default: break;
     }
 }
@@ -5699,7 +5736,7 @@ int main(int argc, char **argv) {
         CHECK(step >= 29);
         begin(touch_script);
         CHECK(rrhk_main(ring, "Capabilities", 2) == 0);
-        CHECK(step >= 47);
+        CHECK(step >= 104);
         /* 10e. Short texts: the F1 page in every language with a gun, a wheel and a coin; the options footer */
         fit_machine = "console"; begin(short_texts_script);
         CHECK(rrhk_main(ring, "Capabilities", 2) == 0);

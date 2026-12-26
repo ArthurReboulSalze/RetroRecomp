@@ -164,6 +164,7 @@ void rrhk_pad_key_open(void) {
     if (now) { key_grid.row = (int)(now - m->guest_keys) / m->guest_key_columns; key_grid.column = (int)(now - m->guest_keys) % m->guest_key_columns; }
 }
 void rrhk_pad_key_close(void) { key_grid.open = false; }
+bool rrhk_pad_key_choosing(void) { return key_grid.open; }
 static void grid_choose(int scan) {
     own_keys[rrhk.player][rrhk_action_row()] = (uint8_t)scan;
     rrhk.status[0] = 0;

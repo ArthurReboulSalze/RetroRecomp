@@ -108,6 +108,8 @@ void rr_menu_begin(SDL_Renderer *renderer, int ox, int oy, int unit);
 void rr_menu_begin_panel(SDL_Renderer *renderer, int ox, int oy, int unit);   /* the veil on the canvas only (G1) */
 void rr_menu_end(SDL_Renderer *renderer);
 /* A scrolling list's arrows at its right edge: up on the line `top` (rows above), down on the line `bottom` (rows below). */
+/* The first row a list shows, `shown` at a time: it moves only when the selected row would leave the rows shown (`first` is the page's own). */
+int rr_menu_window(int *first, int row, int count, int shown);
 void rr_menu_scroll_marks(SDL_Renderer *renderer, int ox, int oy, int unit, int top, int bottom, bool above, bool below);
 void rr_menu_page_header(SDL_Renderer *renderer, int ox, int oy, int unit,
                          const char *title, int page, int count);
@@ -178,6 +180,7 @@ void rr_menu_touch_button(SDL_Renderer *r, int ox, int oy, int unit, int x, int 
 void rr_menu_hot(int ox, int oy, int unit, int x, int y, int w, int h, int *row, int value, int key);
 void rr_menu_hot_also(int *row, int value);        /* the last one: a second variable */
 void rr_menu_hot_flag(bool *flag, bool on);        /* the last one: a yes or no */
+void rr_menu_shown_layout(int *ox, int *oy, int *unit);      /* where the panel was drawn last */
 const RrMenuHot *rr_menu_hot_at(int x, int y);     /* NULL: none there */
 const RrMenuHot *rr_menu_hot_edge(bool last);      /* the first or last row shown of the page's list */
 bool rr_menu_more(bool below);                     /* the list goes on past its last (first) row shown: rr_menu_scroll_marks */

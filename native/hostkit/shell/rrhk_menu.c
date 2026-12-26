@@ -85,12 +85,7 @@ enum { PAD_KEY_X = 184, PAD_KEY_WIDTH = 58 };      /* D48: a computer's gamepad 
 static int page_first;
 int rrhk_page_scroll(void) {
     const int rows = rrhk_page_rows();
-    if (rows <= PAGE_ROWS) return page_first = 0;
-    if (rrhk.row < page_first) page_first = rrhk.row;
-    if (rrhk.row >= page_first + PAGE_ROWS) page_first = rrhk.row - PAGE_ROWS + 1;
-    if (page_first > rows - PAGE_ROWS) page_first = rows - PAGE_ROWS;
-    if (page_first < 0) page_first = 0;
-    return page_first;
+    return rr_menu_window(&page_first, rrhk.row, rows, PAGE_ROWS);
 }
 
 /* D14's graphics rows (D57: a part of the options list): the machine's options, the kit's Filter, CRT style and CRT picture (D35),
@@ -116,6 +111,7 @@ static void show_page(int control) {
 /* Control pages share their rows, so the selected row survives between them. */
 void rrhk_turn_page(int step) {
     int control, before = rrhk.menu;
+    rrhk_pad_key_close();
     rrhk.menu = rrhk_pages_goto(rrhk_pages_index() + step, &control);
     /* the wheel's page of the ring opens as its tile opens it; Esc goes back to the tiles */
     /* and on its title (rrhk.on_title): Left/Right go on turning the ring until Down, Enter or A enter the rows */
@@ -138,6 +134,8 @@ static bool from_hub;
  * Controls selected. */
 static bool hub_controls;
 static bool quit_yes;
+static Uint32 quit_asked_at;           /* when the question opened (rrhk_touch.inc) */
+Uint32 rrhk_quit_asked_at(void) { return quit_asked_at; }
 static bool fit_from_hub;            /* « Fit the picture » was opened from the Display tile (Space, the pad's X): it goes back there */
 static bool asking_relaunch;          /* the question asks « Change this option? » (rrhk_relaunch_ask, below) */
 static void relaunch_back(bool yes);
@@ -537,7 +535,7 @@ bool rrhk_relaunch_ask(SDL_Scancode key) {
     if (rrhk.menu == RRHK_MENU_PAGE && relaunch_page_ok) return false;
     if (rrhk.menu == RRHK_MENU_QUIT) return true;
     relaunch_key = key; relaunch_menu = rrhk.menu; relaunch_parent = rrhk.parent_menu;
-    asking_relaunch = true; quit_yes = false;
+    asking_relaunch = true; quit_yes = false; quit_asked_at = SDL_GetTicks();
     rrhk.menu = RRHK_MENU_QUIT; rrhk.capturing = 0;
     return true;
 }
@@ -549,7 +547,7 @@ static void relaunch_back(bool yes) {
     relaunch_pass = true;
     SDL_Event again;
     SDL_zero(again);
-    again.type = SDL_KEYDOWN; again.key.state = SDL_PRESSED; again.key.keysym.scancode = relaunch_key;
+    again.type = SDL_KEYDOWN; again.key.state = SDL_PRESSED; again.key.keysym.scancode = relaunch_key; again.key.padding2 = TOUCH_MARK;
     SDL_PushEvent(&again);
 }
 bool rrhk_relaunch_asking(void) { return asking_relaunch; }
@@ -560,7 +558,7 @@ void rrhk_quit_ask(void) {
     /* No and Esc come back to the Pause menu or (1.9.0) to the F2 tiles it was asked from, else to the game */
     rrhk.parent_menu = rrhk.menu == RRHK_MENU_PAUSE || rrhk.menu == RRHK_MENU_HUB || rrhk_bundle_start_open() ? rrhk.menu : 0;
     rrhk.menu = RRHK_MENU_QUIT; rrhk.capturing = 0;
-    quit_yes = false;
+    quit_yes = false; quit_asked_at = SDL_GetTicks();
 }
 /* true: the player chose Yes. */
 bool rrhk_quit_key(SDL_Scancode key) {
@@ -880,9 +878,13 @@ static void menu_draw(SDL_Renderer *ren) {
     rr_menu_end(ren);
 }
 
-/* What can be pressed is listed while the menus draw, and by them alone (rr_menu_hot). */
+/* What can be pressed is listed while the menus draw, and by them alone (rr_menu_hot). The list is the menu's it was drawn for. */
+static int menu_drawn;
+int rrhk_menu_place(void) { return rrhk.menu * 2 + (rrhk.menu == RRHK_MENU_HUB && hub_controls); }
+int rrhk_menu_drawn(void) { return menu_drawn; }
 void rrhk_menu_draw(SDL_Renderer *ren) {
     rr_menu_hot_begin(rrhk_touched);
+    menu_drawn = rrhk_menu_place();
     menu_draw(ren);
     rr_menu_hot_end();
 }

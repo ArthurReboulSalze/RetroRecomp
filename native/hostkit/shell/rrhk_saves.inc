@@ -511,6 +511,7 @@ static void saves_ask(int ask, int slot) {
     if (run.driven) { rrhk.menu = rrhk.parent_menu = 0; rrhk.capturing = 0; }
 }
 
+void rrhk_saves_to_slots(void) { saves.on_buttons = false; }      /* a swipe moves the slots, wherever the focus was */
 void rrhk_saves_key(SDL_Scancode key) {
     if (saves.ask) return;             /* the last request is not served yet */
     const bool enter = key == SDL_SCANCODE_RETURN || key == SDL_SCANCODE_KP_ENTER;

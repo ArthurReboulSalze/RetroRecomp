@@ -128,7 +128,9 @@ static void dip_draw(RrhkUi *ui, const RrhkMenuCtx *ctx) {
      * below them; MAME's English names and settings. */
     int rows[RR_CPS1_DIP_COUNT + 1], count = dip_rows(rows);
     if (ui->row >= count) ui->row = count ? count - 1 : 0;
-    const int shown = 12, top = ui->row < shown ? 0 : ui->row - shown + 1;
+    static int kept;
+    const int shown = 12, top = rr_menu_window(&kept, ui->row, count, shown);
+    rr_menu_scroll_marks(ren, ox, oy, unit, RR_MENU_FIRST_LINE, RR_MENU_FIRST_LINE + (shown - 1) * RR_MENU_LINE, top > 0, top + shown < count);
     for (int n = 0; n < shown && top + n < count; ++n) {
         const RrCps1Dip *dip = rr_cps1_dip(rows[top + n]);
         const int setting = rr_cps1_dip_setting(rows[top + n]), y = RR_MENU_FIRST_LINE + n * RR_MENU_LINE;
@@ -146,8 +148,8 @@ static void dip_draw(RrhkUi *ui, const RrhkMenuCtx *ctx) {
         snprintf(full, sizeof full, "%s: %s", dip->name, setting < 0 ? "?" : dip->labels[setting]);
         rr_menu_text_fit(ren, ox, oy, unit, 14, RR_MENU_FIRST_LINE + shown * RR_MENU_LINE, 228, full, RR_MENU_ACCENT);
     }
-    rr_menu_text(ren, ox, oy, unit, 14, RR_MENU_HINT_LINE, rr_tr("Enter / A / +: next | -: previous"), RR_MENU_GOLD);
-    if (!ui->status[0]) rr_menu_text(ren, ox, oy, unit, 14, RR_MENU_LAST_LINE, rr_tr("Left/Right: page | Esc: close"), RR_MENU_GOLD);
+    rr_menu_hints(ren, ox, oy, unit, 14, RR_MENU_HINT_LINE, 228, rr_tr("Enter / A / +: next | -: previous"), RR_MENU_HINT);
+    if (!ui->status[0]) rr_menu_hints(ren, ox, oy, unit, 14, rr_menu_last_line(), 228, rr_tr("Left/Right: page | Esc: close"), RR_MENU_HINT);
 }
 static const RrhkPage dip_page = {"DIP switches", dip_available, dip_draw, dip_key, true};   /* run_changing */
 

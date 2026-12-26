@@ -253,7 +253,7 @@ void rrhk_fit_draw(SDL_Renderer *ren) {
               fit_button ? (rrhk_fit_game() ? "Clears this game's framing" : "Width and height back to 100 %") :
               "Drops the black borders, no distortion");
     fit_text(ren, ox, oy, unit, 16, 71, 228, line, told || fit_note[0] != 0, false);
-    rr_menu_hints(ren, ox, oy, unit, 16, 83, 228, rrhk.pads[0] ? "R stick: width/height | L2/R2: scale" :
+    rr_menu_hints(ren, ox, oy, unit, 16, 83, 228, rrhk.pads[0] && !rr_menu_touch() ? "R stick: width/height | L2/R2: scale" :
                                                     "Arrows: adjust | Enter: apply | Esc: close", RR_MENU_HINT);
     SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_NONE);
 }

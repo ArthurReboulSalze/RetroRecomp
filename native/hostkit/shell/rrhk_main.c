@@ -457,10 +457,15 @@ static bool state_path_known(RrhkRun *r) {
 #ifdef __ANDROID__
 /* A phone may end a game left in the background without a word: the game's own save is written when its player leaves it. SDL says it from
  * the pump, between two frames, then waits there for the return. In a match nobody's file is written before its end. */
+extern bool rr_save_no_backup;           /* save_read.h */
 static int SDLCALL left_screen(void *unused, SDL_Event *event) {
     (void)unused;
-    if (event->type == SDL_APP_WILLENTERBACKGROUND && rrhk.machine && rrhk.machine->session_save_commit && !rrhk_session_active())
-        rrhk.machine->session_save_commit();
+    if (event->type == SDL_APP_WILLENTERBACKGROUND && rrhk.machine && rrhk.machine->session_save_commit && !rrhk_session_active() && !rrhk_rewinding()) {
+        rr_save_no_backup = true;            /* « .bak » is the save before a match (save_read.h): not this one's to replace */
+        const bool ok = rrhk.machine->session_save_commit();
+        rr_save_no_backup = false;
+        fprintf(stderr, "[host] left for another app: the game's save %s\n", ok ? "is written" : "was not written now (the game keeps none, or writes it itself)");
+    }
     return 0;
 }
 #endif
@@ -683,7 +688,7 @@ static void draw_notices(RrhkRun *r) {
     if (!start_until && !r->fast && !(rrhk.status[0] && now < rrhk.status_until)) return;
     int ox, oy, unit, y = rrhk_chat_notice_line();
     rr_menu_layout(r->ren, &ox, &oy, &unit);
-    if (start_until && !rrhk.paused) {
+    if (start_until && !rrhk.paused && !(RRHK_NO_WINDOW && rrhk_touched)) {      /* keys and buttons a player by finger does not have */
         char line[200], quit[48], restart[48];
         const bool computer = m->keyboard_pad != NULL, guest_keyboard = computer && !m->keyboard_pad();
         const bool own_f1 = guest_keyboard || !rrhk_options_host_fkey(SDL_SCANCODE_F1, KMOD_NONE, false);

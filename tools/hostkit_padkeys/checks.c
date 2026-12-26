@@ -118,6 +118,13 @@ static bool choosing(void) {      /* only the chooser takes the release-less B o
     probe.type = SDL_KEYDOWN; probe.key.repeat = 1;
     return rrhk_pad_key_event(&probe, false);
 }
+static void swipe(void) {      /* a finger that crosses the picture sideways: the page would turn */
+    SDL_Event event;
+    memset(&event, 0, sizeof event);
+    event.type = SDL_FINGERDOWN; event.tfinger.fingerId = 7; event.tfinger.x = 0.8f; event.tfinger.y = 0.5f; SDL_PushEvent(&event);
+    event.type = SDL_FINGERMOTION; event.tfinger.x = 0.2f; SDL_PushEvent(&event);
+    event.type = SDL_FINGERUP; SDL_PushEvent(&event);
+}
 #define PRESS(b) button(0, SDL_CONTROLLER_BUTTON_##b, true)
 #define LET_GO(b) button(0, SDL_CONTROLLER_BUTTON_##b, false)
 
@@ -159,8 +166,8 @@ static void script_old(void) {
     case 19: typed(SDL_SCANCODE_F13, SDLK_F13); break;
     case 20: CHECK(choosing() && ui->status[0] && !rrhk_pad_key(0, A_FIRE)); key(SDL_SCANCODE_SPACE); break;
     case 21: CHECK(rrhk_pad_key(0, A_FIRE) == SDL_SCANCODE_SPACE && !ui->status[0]); page(0, A_KEY1); key(SDL_SCANCODE_K); break;
-    case 22: CHECK(choosing()); key(SDL_SCANCODE_ESCAPE); break;
-    case 23: CHECK(!choosing() && ui->menu == RRHK_MENU_CONTROLS && !rrhk_pad_key(0, A_KEY1)); key(SDL_SCANCODE_K); break;
+    case 22: CHECK(choosing()); swipe(); key(SDL_SCANCODE_ESCAPE); break;               /* the chooser open, no page turns */
+    case 23: CHECK(!choosing() && ui->menu == RRHK_MENU_CONTROLS && ui->player == 0 && ui->row == A_KEY1 && !rrhk_pad_key(0, A_KEY1)); key(SDL_SCANCODE_K); break;
     case 24: typed(SDL_SCANCODE_KP_ENTER, SDLK_KP_ENTER); break;                          /* the machine has one ENTER */
     case 25: CHECK(rrhk_pad_key(0, A_KEY1) == SDL_SCANCODE_RETURN); page(0, A_START); key(SDL_SCANCODE_K); break;
     case 26: typed(SDL_SCANCODE_RCTRL, SDLK_RCTRL); break;

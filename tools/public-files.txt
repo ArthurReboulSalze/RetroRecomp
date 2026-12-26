@@ -2478,6 +2478,7 @@ tests/test_megadrive_rules.py
 tests/test_megadrive_sram.py
 tests/test_megadrive_static.py
 tests/test_megadrive_z80.py
+tests/test_menu_touch_hints.py
 tests/test_metadata.py
 tests/test_mitchell.py
 tests/test_mixed_build_gate.py

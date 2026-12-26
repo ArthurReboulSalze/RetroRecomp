@@ -394,9 +394,11 @@ static bool x_session_save_commit(void) {
    uint8_t *buffer = (uint8_t *)malloc(RRHK_SESSION_MAX_SAVE);
    char sram_path[4096];
    unsigned i, tries = RR_SAVE_TRIES;
-   int ok = buffer != NULL && x_save && !rr_x68k_sram_held();      /* no image, or an SRAM file that could not be read: the match played on the export's own disks, this PC's saves stay as they are */
+   /* alone, no match begun (a phone's player leaves the screen): the inserted disks and the SRAM as they are, once the machine has read them (its first frame) */
+   int ok = buffer != NULL && (x_save || (!x_session_started && media_opened)) && !rr_x68k_sram_held();      /* no image, or an SRAM file that could not be read: the match played on the export's own disks, this PC's saves stay as they are */
    for (i = 0; ok && rr_x68k_disk_name(i); i++) {
       size_t n = rr_x68k_disk_final(i, buffer, RRHK_SESSION_MAX_SAVE);
+      if (!n && !x_session_started) continue;       /* alone: in no drive, its file was written when it was taken out */
       ok = n && rr_x68k_disk_path(i) && x_write_back(rr_x68k_disk_path(i), buffer, n, &tries);
    }
    if (ok) {
