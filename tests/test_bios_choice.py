@@ -105,6 +105,18 @@ class UnaskedTests(ChoiceCase):
         answered = run_options({'ng_firmware': FREE})
         self.assertIs(bios_choice.own_of_export(own, answered), answered)
 
+    def test_the_rules_mark_reaches_neither_the_request_nor_the_converter(self):
+        from retrorecomp.systems import get_profile
+        item = batch.BatchItem(path=self.root / 'game.zip', title='Game', system='ng', sha256='a' * 64)
+        seen = []
+        with mock.patch('retrorecomp.freshness.request_parts', side_effect=lambda item, settings: seen.append(dict(settings)) or {'request': 'r'}):
+            one = batch._Conversion('1/1', item, get_profile('ng'), self.root, self.root, self.root / 'Game.exe', [], print, run_options({}), {})
+            one.resolve_settings()
+        self.assertEqual(one.bios_unasked, ('ng',))
+        for settings in (*seen, one.settings, one.run_settings):
+            self.assertNotIn(bios_choice.UNASKED, settings)
+            self.assertEqual(settings['ng_bios'], str(self.archive))
+
     def test_the_batch_leaves_the_game_and_says_how_to_choose(self):
         target = self.root / 'Game.exe'
         said, result = [], {}

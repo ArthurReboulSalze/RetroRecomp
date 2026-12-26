@@ -112,7 +112,7 @@ class Preferences(unittest.TestCase):
     def test_only_what_a_converter_knows_reaches_it_from_the_queue_and_from_compiled_games(self):
         from retrorecomp.neogeo_conversion import _convert
         accepted = set(inspect.signature(_convert).parameters)
-        consumed = {'overwrite', 'force', 'rediscover', 'console_scan', 'scan_level'} | (
+        consumed = {'overwrite', 'force', 'rediscover', 'console_scan', 'scan_level', 'bios_unasked'} | (
             console_option_keys() - get_profile('ng').option_key_names)      # batch takes these out before the converter
         # A machine's core choice (machine_cores.py) is part of the request and the identity, so both paths keep it; the batch
         # takes it out before any converter (machine_cores.resolve, batch.convert_with; tests/test_machine_cores.py BatchTests).
