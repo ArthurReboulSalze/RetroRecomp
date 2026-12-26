@@ -77,16 +77,16 @@ def play(executable: Path, folder: Path, case: str, home: Path | None = None) ->
     os.makedirs(home or folder, exist_ok=True)
     program = (home or folder) / executable.name
     shutil.copy2(executable, program)
-    log = folder / 'runs.txt'
-    env = dict(environment(), RESTART_CASE=case, RESTART_LOG='runs.txt')
+    logs = folder / 'runs.first.txt', folder / 'runs.second.txt'
+    env = dict(environment(), RESTART_CASE=case, RESTART_LOG='runs')
     first = subprocess.run([str(program), *ARGUMENTS], cwd=folder, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=HANG_SECONDS,
                            creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
     follows = case in FOLLOWED
     limit = time.monotonic() + (HANG_SECONDS if follows else 1.0)
-    while time.monotonic() < limit and 'second end=' not in read(log):
+    while time.monotonic() < limit and 'second end=' not in read(logs[1]):
         time.sleep(0.05)
     runs = {'first': {}, 'second': {}, 'exit': first.returncode}
-    for line in read(log).splitlines():
+    for line in (read(logs[0]) + read(logs[1])).splitlines():
         run, _, rest = line.partition(' ')
         key, _, value = rest.partition('=')
         if key == 'argument':
@@ -94,7 +94,7 @@ def play(executable: Path, folder: Path, case: str, home: Path | None = None) ->
         else:
             runs[run][key] = value
     for run in ('first', 'second'):
-        runs[run]['said'] = read(folder / f'runs.txt.{run}')
+        runs[run]['said'] = read(folder / f'runs.{run}')
     runs['free'] = deleted(program)
     return runs
 

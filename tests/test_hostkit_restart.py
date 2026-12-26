@@ -16,7 +16,7 @@ spec.loader.exec_module(selftest)
 MACHINES = {
     'Amiga': ('hostkit/adapters/rrhk_amiga.inc', 'amiga_machine/amiga_player.c', ('player_store_exit();', 'rr_amiga_finish(session);', 'rr_feedback_finish();')),
     'Atari ST': ('hostkit/adapters/rrhk_atarist.inc', 'atarist_machine/atarist_player.c', ('writes_tick(true);', 'player_store_exit();')),
-    'Nintendo 64': ('hostkit/adapters/rrhk_n64.inc', 'n64_machine/n64_player.c', ('saves_store();\n        if (frame_log)', 'hints_finish();\n        rrhk')),
+    'Nintendo 64': ('hostkit/adapters/rrhk_n64.inc', 'n64_machine/n64_player.c', ('saves_store();\n        if (frame_log)', 'hints_finish();\n        if (!rrhk')),
     'Neo Geo': ('neogeo_main.c', 'neogeo_main.c', ('int result=execute(argc,argv);',)),
 }
 

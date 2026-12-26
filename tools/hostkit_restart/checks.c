@@ -2,7 +2,7 @@
  * game (tools/hostkit_restart_selftest.py).
  *
  * The kit's shell is compiled as an export compiles it, around a small fake machine, under SDL's dummy video and audio drivers (a hidden
- * window, no sound device). Each run of the program writes its lines to the file named by RESTART_LOG; the new run is told from the first by
+ * window, no sound device). Each run of the program writes its lines to its own file, named by RESTART_LOG (on Windows both are there for a moment); the new run is told from the first by
  * the kit's own variable. RESTART_CASE:
  *   - `same`: the window is put at 200,150 and sized 768 x 576, the machine asks to start again; the kit takes the place; the machine writes
  *     its file (half a second later), then lets the new run go: the same arguments, the file whole, the same place and size, raised once, a
@@ -72,7 +72,9 @@ static Uint64 held_from;                   /* `key`: when the run that restarts 
 
 static bool is(const char *name) { return !strcmp(which, name); }
 static void say(const char *key, const char *value) {
-    FILE *f = fopen(getenv("RESTART_LOG"), "ab");
+    char path[96];
+    snprintf(path, sizeof path, "%s.%s.txt", getenv("RESTART_LOG"), again ? "second" : "first");
+    FILE *f = fopen(path, "ab");
     if (!f) exit(9);
     fprintf(f, "%s %s=%s\n", again ? "second" : "first", key, value);
     fclose(f);
