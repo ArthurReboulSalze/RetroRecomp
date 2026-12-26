@@ -20,3 +20,6 @@ no game is converted again for this alone.
 **Quick states:** kept.
 
 **Proof:** `tests/test_neogeo_home.py` (the mark, the generated headers and the engine with it and without it, the routes).
+With the usual BIOS, Puzzle De Pon! and Metal Slug converted before and after give the same picture, sound, processor and memory fingerprints on 15 runs (standard,
+enhanced and console AES), native and reference. With a trial system ROM that carries the mark, Metal Slug, Last Resort and Zupapa play in Home: three routes each,
+equal to the reference, no interpreted instruction; F11 both ways; a score of one mode read in the other. Not played: a match in Home between two computers.
