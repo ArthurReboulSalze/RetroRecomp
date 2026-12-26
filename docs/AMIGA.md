@@ -83,7 +83,13 @@ and shares none. The player supplies the install; Retro-Recomp publishes no game
 2b. **The slave's keys** (1.15.7). WHDLoad always writes its own debug key into `ws_keydebug` before the slave starts (its autodoc, since
    version 17.0; the real WHDLoad 20.1 writes `$78`, a code no key sends); the session does the same. Left at the slave's value, most
    often 0, a game whose keyboard handler reads code 0 after a key (Project X SE, Unreal, the Turtles' coin-op game) was ended for
-   debugging (`resload_Abort` reason 5). `ws_keyexit` stays the slave's: WHDLoad changes it only for a `QuitKey` option.
+   debugging (`resload_Abort` reason 5).
+   `ws_keyexit`, the key that quits (F10 or Del in most installs), gets the same code: no key ends a converted game, which has the player's
+   menu for that, and the key goes to the game like any other. Here the converted game differs from WHDLoad on purpose, where only a
+   `QuitKey` option changes it. A few slaves compare with a number of their own instead of `ws_keyexit`; when the comparison leads to
+   `resload_Abort` with `TDREASON_OK`, at once or after one harmless instruction, its key is changed too (`rr_resload_remove_quit_key`; of 2,631
+   different slaves read on 26 December 2026, 32 do). A slave that reached its quit by a longer path would keep its key.
+   The slave's other keys (trainers, level skip, coins) and a Quit the game itself offers stay.
 
 3. **The machine.** The games run on the Amiga machine of [vAmiga](https://github.com/dirkwhoffmann/vAmiga) (Agnus, Denise, Paula,
    the CIAs, the floppy drive), pinned at one revision and adapted at build time by `retrorecomp/amiga_vamiga.py`, which drives it
@@ -117,7 +123,8 @@ and shares none. The player supplies the install; Retro-Recomp publishes no game
    five measures in separate objects.
 7. **Picture.** The game shows the display window the game opens, not the overscan border around it: the union of its
    DIWSTRT/DIWSTOP over the reference routes (vAmiga's viewport tracking, read only) is built into the executable (`display` in the
-   report), and a window the game opens later beyond it widens what is shown; nothing inside the window is cut. Without any, the
+   report), and a window the game opens later beyond it widens what is shown; nothing inside the window is cut. A union wider on one side only takes the
+   same margin on the other when most full screens of the routes are nearer the middle that way (Pinball Dreams). Without any, the
    standard window is shown (320 x 256 PAL, 320 x 200 NTSC). In the window and the first fullscreen mode the picture grows in whole
    steps of one lores pixel per line (320 x 256 PAL: 2x at 640 x 512, 3x at 960 x 768), as the other machines do; the second
    fullscreen mode fills the screen with the 4:3 aspect. The window opens at 3x.
@@ -144,7 +151,7 @@ Counted on 3 December 2026 in the amiga500 folder of the maintainer's library (h
   Road Wars, Side Winder, Space Ranger, Spot, Table Hockey, Ten Pin Bowling, World Darts, World Trophy Soccer, Magic Johnson's Fast Break, Ninja Mission,
   Leader Board and Delta Command. The claim is « start and show their demo or title » until a person plays one. By script, on the interpreted machine, two of them
   take a coin and start a game: Xenon and World Trophy Soccer. The keys are those of the installs' own ReadMe: **F3** or F4 a coin, **F1** and **F2** the two
-  players' start buttons, F5 the configuration, F10 quits. They go straight to the game: Retro-Recomp's own keys are under Ctrl ([CONTROLS.md](CONTROLS.md#computer-function-keys-the-computers)).
+  players' start buttons, F5 the configuration (F10 quits under WHDLoad only, section 2b). They go straight to the game: Retro-Recomp's own keys are under Ctrl ([CONTROLS.md](CONTROLS.md#computer-function-keys-the-computers)).
 - **The other four stop by themselves**: Up Scope, Up Scope (Arcadia), Blasta Ball (Arcadia) and Pharaohs Match. Their icon sets `CUSTOM1=1`, an option their
   slave keeps for a registered WHDLoad (it compares the option with the answer to an undocumented tag, then ends with reason 15). The
   layer's answer to that tag is not changed to pass the check, and the icon's option is not changed for the player; the message now says why.
@@ -490,7 +497,7 @@ not changed by it.
 
 - **The machine.** vAmiga's own A1200 scheme: a 68EC020 with its instruction cache (Moira), the AGA chips (Alice and Lisa), 2 MiB of chip RAM
   on a 32-bit bus, the A1200 bank map. The slave is told an AGA machine with a 68020 (`resload_Control`: AttnFlags, ChipRevBits), and
-  `resload_SetCACR` and `resload_FlushCache` drive the instruction cache. Gayle, IDE, PCMCIA and the CD32's Akiko are not modelled (vAmiga
+  `resload_SetCPU`, `resload_SetCACR` and `resload_FlushCache` drive the instruction cache. The Blitter is busy from the write that starts it. Gayle, IDE, PCMCIA and the CD32's Akiko are not modelled (vAmiga
   has none): WHDLoad installs do not need them.
 - **Which installs.** An `.lha` chosen as Amiga 1200, kept in a folder named `amiga1200` (or `a1200`, `aga`), or whose slave asks for a
   68020 or for AGA (`WHDLF_Req68020`, `WHDLF_ReqAGA`). Any other install stays the Amiga 500's.

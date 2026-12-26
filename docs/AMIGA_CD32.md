@@ -46,9 +46,10 @@ and a raw dump of the same disc are two, since the first has left out what the s
 `native/amiga_cd32` is the console in a run without a window (`tools/amiga_cd32_reference.py`, with `--disc` for a disc in the drive):
 
 - **vAmiga's Amiga 1200**: 68EC020, AGA, 2 MiB of chip RAM, with the extended ROM at `$E00000`, no floppy drive and no clock.
-  `retrorecomp/amiga_cd32_vamiga.py` gives a copy of the Core one port at `$B80000`; the Core of the Amiga 500 and 1200 has none of it. The copy differs in three more
-  things games showed: the ROM stays hidden once the Kickstart has hidden it (the bit that maps it on an Amiga 500 mutes the CD here), the
-  blitter is busy from the write that starts it, and the internal floppy drive is really absent, which leaves its memory to the game.
+  `retrorecomp/amiga_cd32_vamiga.py` gives a copy of the Core one port at `$B80000`; the Core of the Amiga 500 and 1200 has none of it. The copy differs in two more
+  things games showed: the ROM stays hidden once the Kickstart has hidden it (the bit that maps it on an Amiga 500 mutes the CD here),
+  and the internal floppy drive is really absent, which leaves its memory to the game. The blitter busy from the write that starts it is the
+  Amiga 1200's too (`amiga_vamiga.py`).
 - **Akiko** (`akiko.h`, `akiko.cpp`): the identifier, the chunky-to-planar converter, the 1 KiB memory of the saves and the drive with
   its controller: the table of contents, seeks, reading at one and two times the speed, the transfer of sectors, the subcode, and the play
   of a sound track with its pauses and its position. Rewritten from CopperScreen (MIT), whose author names

@@ -81,6 +81,8 @@ RECORD_RULES = {
 #    program's handlers run move there (Moira's willInterrupt; amiga_vamiga.py). The Amiga 500's machine and every generated form are unchanged.
 #    Also in 5: the slave's own data at an odd address (20 December 2026): an instruction of the slave's image reads and writes it on the 68000 too, as on a
 #    68020, instead of stopping in an address error (Moira's read, write, MOVE and MOVEM, and the translator's; amiga_vamiga.py).
+#    Also in 5, the same release: the Blitter of the Amiga 1200 is busy from the write that starts it (26 December 2026; amiga_vamiga.py): a
+#    program that waits for it waits where it went on before; and the instruction cache a slave asks for is on (rr_resload.c), so its game runs at another pace. The Amiga 500's machine and every generated form are unchanged.
 GENERATOR_REVISION = 5
 NATIVE_INPUTS = ('native/amiga_machine/amiga_bus.cpp', 'native/amiga_machine/amiga_bus.h', 'native/amiga_machine/moira_map.cpp')
 GENERATOR_SOURCES = ('retrorecomp/amiga_codegen.py', 'retrorecomp/amiga_translate.py', 'retrorecomp/amiga_vamiga.py', 'retrorecomp/m68k_observed.py',

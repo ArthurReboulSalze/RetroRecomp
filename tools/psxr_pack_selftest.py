@@ -3,7 +3,8 @@
     python -B tools/psxr_pack_selftest.py [--output DIR]
 
 An authored disc of three files and an authored EBOOT of two discs are packed after a program as a conversion packs them (psx_pack.write_embedded).
-A check compiled with the game's own reader (native/psxr_machine/psxr_pack.cpp) must read of each image what the image holds as a file, and must refuse a game whose file is cut short."""
+A check compiled with the game's own reader (native/psxr_machine/psxr_pack.cpp) must read of each image what the image holds as a file, and must refuse a game whose file is cut short.
+What an earlier file of the game left in that folder and this one no longer has (the record of a protection, .sbi) must go, and nothing else."""
 from __future__ import annotations
 
 import argparse
@@ -15,6 +16,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+
+
+LEFT, KEPT = ('disc1.sbi', 'disc9-1.bin', 'disc9.cue'), ('bios.bin', 'disc.txt', 'disc1 - mine.sbi', 'other.sbi')          # an earlier file's; not a name of ours
 
 
 def ready() -> str | None:
@@ -79,6 +83,9 @@ def check(out: Path) -> dict:
         images = out / f'{disc.stem}-images'
         psxr_conversion.write_discs(disc, images)
         shutil.rmtree(out / 'names', ignore_errors=True)
+        (out / 'names').mkdir()
+        for left in LEFT + KEPT:
+            (out / 'names' / left).write_bytes(b'left')
         game = psx_pack.write_embedded(disc, program, out / f'{disc.stem}-game')
         answer[disc.name] = sorted(said(game, images))
         answer[disc.name + ' names'] = sorted(path.name for path in (out / 'names').iterdir())
@@ -99,7 +106,9 @@ def main() -> int:
     out.mkdir(parents=True)
     answer = check(out)
     print('\n'.join(f'{name}: {said}' for name, said in answer.items()))
-    return 0 if answer['cut'] == ['refused'] and not any('OTHER' in line for said in answer.values() for line in said) else 1
+    names = [name for key, held in answer.items() if key.endswith(' names') for name in held]
+    read = [line for key, held in answer.items() if key in ('three.cue', 'two.pbp') for line in held]
+    return 0 if answer['cut'] == ['refused'] and len(read) == 5 and not set(LEFT) & set(names) and all(names.count(name) == 2 for name in KEPT) and not any('OTHER' in line for said in answer.values() for line in said) else 1
 
 
 if __name__ == '__main__':

@@ -361,13 +361,48 @@ static void a_view_init(int ntsc, int x, int y, int w, int h) {
    a_view_place(x, y, w, h);
 }
 
-/* A window this run opens beyond the measured one widens what is shown (it never shrinks: the size stays put). */
+/* The picture has grown from old_w x old_h: the window grows with it before the frame is drawn, at the same whole scale. Left to the
+ * kit (rrhk_window_fit_tick) it follows half a second later, and until then the larger picture is shown one whole scale smaller. No side
+ * gets smaller, and the window stays on the screen. A size the screen cannot hold, and a window the player may be dragging, are left to
+ * the kit. */
+static void a_view_window(unsigned old_w, unsigned old_h) {
+   SDL_Window *win = rrhk_window();
+   SDL_Renderer *ren = win ? SDL_GetRenderer(win) : NULL;
+   SDL_Rect room;
+   int w, h, ow, oh, x, y, nx, ny, was_w, was_h, scale, top = 0, left = 0, bottom = 0, right = 0, display;
+   if (!ren || rrhk_ui()->fullscreen || getenv("RETRORECOMP_HOST_TEST_WINDOW")) return;
+   if (SDL_GetWindowFlags(win) & (SDL_WINDOW_MAXIMIZED | SDL_WINDOW_FULLSCREEN | SDL_WINDOW_MINIMIZED)) return;
+   if (SDL_GetGlobalMouseState(NULL, NULL) & SDL_BUTTON_LMASK) return;
+   SDL_GetWindowSize(win, &w, &h);
+   was_w = w; was_h = h;
+   if (SDL_GetRendererOutputSize(ren, &ow, &oh) != 0 || w <= 0 || ow <= 0) return;
+   scale = SDL_min(ow / (int)old_w, oh / (int)old_h);
+   if (scale < 1 || (ow >= scale * (int)width && oh >= scale * (int)height)) return;      /* still whole: nothing would shrink */
+   w = SDL_max(was_w, (int)ceil((double)scale * width * w / ow)); h = SDL_max(was_h, (int)ceil((double)scale * height * h / oh));
+   display = SDL_GetWindowDisplayIndex(win);
+   SDL_GetWindowBordersSize(win, &top, &left, &bottom, &right);
+   if (display < 0 || SDL_GetDisplayUsableBounds(display, &room) != 0 || w + left + right > room.w || h + top + bottom > room.h) return;
+   SDL_GetWindowPosition(win, &x, &y);
+   nx = SDL_max(SDL_min(x, room.x + room.w - w - right), room.x + left);
+   ny = SDL_max(SDL_min(y, room.y + room.h - h - bottom), room.y + top);
+   rrhk_window_kit_resize(false);
+   if (nx != x || ny != y) SDL_SetWindowPosition(win, nx, ny);
+   SDL_SetWindowSize(win, w, h);
+}
+
+/* A window this run opens beyond the measured one widens what is shown (it never shrinks: the size stays put). What was in the
+ * middle of the picture stays there: a window wider on one side only widens both. */
 static void a_view_follow(void) {
+   const bool centred = 2 * av.x + av.w == RR_AMIGA_PICTURE_WIDTH;
+   const unsigned old_w = width, old_h = height;
    int x, y, w, h, x1, y1;
    if (!rr_amiga_viewport(session, &x, &y, &w, &h)) return;
    x1 = SDL_max(av.x + av.w, x + w); y1 = SDL_max(av.y + av.h, y + h);
    x = SDL_min(av.x, x); y = SDL_min(av.y, y);
-   if (x != av.x || y != av.y || x1 - x != av.w || y1 - y != av.h) a_view_place(x, y, x1 - x, y1 - y);
+   if (centred) { x = SDL_min(x, RR_AMIGA_PICTURE_WIDTH - x1) & ~1; x1 = RR_AMIGA_PICTURE_WIDTH - x; }
+   if (x == av.x && y == av.y && x1 - x == av.w && y1 - y == av.h) return;
+   a_view_place(x, y, x1 - x, y1 - y);
+   a_view_window(old_w, old_h);
 }
 
 static const uint32_t *a_pixels(void) {

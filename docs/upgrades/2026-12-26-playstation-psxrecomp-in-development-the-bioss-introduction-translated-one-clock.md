@@ -14,5 +14,8 @@ Nothing changes for a player: Beetle PSX stays the PlayStation's core and the on
 - Its game has the graphics rows of the other core, with the same words and starting values: Renderer (graphics card by OpenGL, or CPU), Internal
   resolution, Texture filtering, Geometry precision (PGXP), Perspective-correct textures and Dithering. The console does not change with them: the CPU
   keeps drawing the console's own video memory at 1x, and only the picture shown is another. Without a usable card the CPU draws and the game says so.
+- A quick state names the engine and the settings of the game that saved it, and one of another build is refused.
+- The page, the report, the log and the notices say that the game's file holds the player's disc and BIOS and is not to be shared. The report counts
+  what a player's own start leaves to the interpreter beside the routes' counts.
 
 **What moves:** no stamp a player has; only `psx/psxrecomp`, which is in no release.

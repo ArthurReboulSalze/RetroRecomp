@@ -377,14 +377,32 @@ def recovery_record(source, extracted: dict, folder: Path) -> dict:
             'icon': None if icon is None else icon.name, 'tooltypes': tooltypes}
 
 
+# The picture's columns (RR_AMIGA_PICTURE_WIDTH), the standard window's in it (320 lores pixels), and the narrowest picture that says
+# where a game draws: a title or a panel narrower than that is placed anywhere.
+PICTURE_COLUMNS, STANDARD_COLUMNS, FULL_SCREEN_COLUMNS = 704, (32, 672), 560
+
+
 def display_window(results) -> tuple[int, int, int, int] | None:
     """The union of the display windows the reference runs saw (their reports' `view`: x, y, w, h in picture columns and
-    lines), which the exported game shows instead of the overscan border; None when no run opened one."""
+    lines), which the exported game shows instead of the overscan border; None when no run opened one.
+
+    A union wider than the standard window on one side only, because of some screens (the menu of Pinball Dreams), leaves the others
+    beside the middle. It takes the wider side's margin on both when more of the full screens the runs drew (`shown`: first column and
+    one past the last, every 50 frames) are nearer the middle that way. A game drawn off the middle keeps its window."""
+    results = list(results)
     boxes = [r['view'] for r in results if r.get('view')]
     if not boxes:
         return None
     x0, y0 = min(b[0] for b in boxes), min(b[1] for b in boxes)
     x1, y1 = max(b[0] + b[2] for b in boxes), max(b[1] + b[3] for b in boxes)
+    if x0 <= STANDARD_COLUMNS[0] and x1 >= STANDARD_COLUMNS[1]:
+        votes = 0
+        for left, right in (s for r in results for s in r.get('shown') or () if s[1] - s[0] >= FULL_SCREEN_COLUMNS):
+            now, centred = abs(left + right - x0 - x1), abs(left + right - PICTURE_COLUMNS)      # twice the distances
+            votes += (centred + 2 < now) - (now + 2 < centred)
+        if votes > 0:
+            x0 = min(x0, PICTURE_COLUMNS - x1)
+            x1 = PICTURE_COLUMNS - x0
     return x0, y0, x1 - x0, y1 - y0
 
 

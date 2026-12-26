@@ -1143,6 +1143,56 @@
    ],
    "why": "Home held by the program on the arcade board, and F11 between Arcade and Home, with a system ROM that carries the mark. With any other the generated engine and headers are those of before.",
    "change": "docs/UPGRADES.md#neo-geo-arcade-and-home-on-f11-for-a-system-rom-not-accepted-yet-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "a1200",
+    "amiga"
+   ],
+   "roles": [
+    "game",
+    "host"
+   ],
+   "why": "A display window wider than the standard one on one side only (the menu of Pinball Dreams) takes the same margin on the other when most full screens of the routes are nearer the middle that way: its tables were shown 16 lores pixels off the middle.",
+   "change": "docs/UPGRADES.md#commodore-amiga-500-and-1200-a-window-wider-on-one-side-stays-centred-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "a1200",
+    "amiga"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "resload_SetCPU switches the 68EC020's instruction cache (WCPUF_IC): Amiga 1200 games whose slave asks for it ran without, and Super Stardust stopped at the end of a level. The Amiga 1200's Blitter is busy from the write that starts it. The Amiga 500 shares the file; its games compute the same.",
+   "change": "docs/UPGRADES.md#commodore-amiga-1200-the-instruction-cache-a-slave-asks-for-is-on-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "a1200",
+    "amiga"
+   ],
+   "roles": [
+    "game",
+    "host"
+   ],
+   "why": "The window grows in the same frame as the picture when a game opens a larger display window than the measured one: for half a second it was drawn one whole scale smaller.",
+   "change": "docs/UPGRADES.md#commodore-amiga-500-and-1200-the-picture-no-longer-shrinks-for-a-moment-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "amiga",
+    "a1200"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "No key quits a WHDLoad game: ws_keyexit, and a slave's own comparison that leads to resload_Abort (TDREASON_OK), hold a code no key sends.",
+   "change": "docs/UPGRADES.md#commodore-amiga-500-and-1200-no-key-quits-a-whdload-game-1157"
   }
  ]
 }

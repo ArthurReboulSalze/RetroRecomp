@@ -453,7 +453,8 @@ interpreter, counted. The routes skip the BIOS's introduction; one more run play
 that introduction, the BIOS's shell, is translated at each conversion from the player's own BIOS (`psxr_conversion.shell_record`): the engine has no
 translation of it for these three BIOS versions. Like the code of a disc, that translation runs only while the RAM holds the words it was made from.
 Two corrections of ours are carried ([UPSTREAMS.md](UPSTREAMS.md)). A player's game always starts through
-that introduction and keeps the BIOS's own code for its services, where the routes start at the game on the engine's services.
+that introduction and keeps the BIOS's own code for its services, where the routes start at the game on the engine's services: it may interpret more than
+they do (Tomba!: 40,892 instructions against 94, of 1.6 billion). The report has that count beside theirs (`player_start`).
 
 One clock for translated and interpreted code: by default the engine gives its translated code an approximate clock, one cycle an instruction and nothing
 for the instruction cache, while its interpreter counts them. The same code then took another time once translated. Our builds switch that off
@@ -468,8 +469,17 @@ nothing outside `datas`. The game is one file, which can be anywhere: its progra
 core's games (`psx_pack.py`), an EBOOT's blocks still compressed. The engine opens a disc by its path with the C++ library's file stream; a header of ours forced into
 its files (`native/psxr_machine/psxr_pack.hpp`) gives that name to a stream that reads an image out of the game. So nothing of a disc is copied at a start:
 what is written in the engine's own folder is the BIOS (512 KB), each sheet, an empty file under the name of each image, and the engine's description
-of the game (`game.toml`) with the paths of the moment. A game whose file is cut short, or that the
-engine refuses to start, says so in a box and ends. `tools/psxr_pack_selftest.py` checks that reader on authored discs. Beside that description the
+of the game (`game.toml`) with the paths of the moment; a file there with a disc's name that the game no longer gives, such as a protection record
+(`.sbi`) taken away, is removed. A game whose file is cut short, whose folder cannot be written, or that the
+engine refuses to start, says so in a box and ends. **A byte altered in the middle of a disc is not noticed**: the game reads it as it is, since a digest of
+hundreds of megabytes at each start would be slow. `tools/psxr_pack_selftest.py` checks that reader on authored discs.
+
+**The game's file is not to be shared: it holds the player's own disc and BIOS.** Nor is the folder `datas/psxrecomp`, where a copy of the BIOS (`bios.bin`)
+stays after the game ends: to give someone a save, give the file in `saves` alone. The report (`holds`), the log and the notices in the game say so too.
+To move a game, move `datas` with it, or it starts with an empty card. A trial made before 26 December 2026 kept its discs and the BIOS in a folder `disc`
+beside the program: the new game does not read it, and it can be deleted.
+
+Beside that description the
 engine also reads `game_options.toml` and a `translations` folder when there are any, and it makes the `cards` folder the description names. The engine starts as it was checked, by its own `main()`, and our window changes none of its
 sources: seven names of its `main.cpp`, one of its `boot_state.c` and one of its `savestate.c` are given to our file when it is compiled
 (`retrorecomp/psxr_window.py`; the three corrections we carry are in [UPSTREAMS.md](UPSTREAMS.md)). It is built twice from the same sources: the checks run a build with
@@ -495,7 +505,7 @@ is a game of its own starts by Change disc, then Restart. Change disc waits for 
 good, so the key only says so there. A disc changed while a game reads its code can still lose the game (Metal Gear Solid, at one moment of its
 start: the engine ends the program, which then says that it stopped); whether a console does the same is not known. A state is the engine's own snapshot with one line of ours behind it: the disc
 that was in the drive, which is put back with it, and a digest. It is a file for this disc in `datas/psxrecomp/states`; a state of the other core,
-one the engine says it cannot read, or a damaged one is refused and the game goes on. The memory card is not in it. The engine takes and gives back a
+one the engine says it cannot read, a damaged one, or one of a game built with another engine or other settings (its end names them: `state_build`) is refused and the game goes on. The memory card is not in it. The engine takes and gives back a
 state only at a point where its translated code can start again, near the frame asked and not at the very cycle.
 
 A conversion of a game of several discs checks each disc after the first (`disc_check`): in the game a player opens, the key of Change disc puts it in the

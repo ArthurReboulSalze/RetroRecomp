@@ -29,6 +29,7 @@ def stage(project: Path, *, title: str, identity: str, description: str, sheets:
     game writes where they are itself, from the names of their `sheets`."""
     from .conversion_common import write_if_changed
     from .core import executable_name
+    from .psxr_conversion import state_build
     from .feedback import stage as stage_feedback
     folder = project / 'window'
     folder.mkdir(parents=True, exist_ok=True)
@@ -38,7 +39,7 @@ def stage(project: Path, *, title: str, identity: str, description: str, sheets:
     stage_feedback(folder, 'psx', identity, cmake=False)     # the kit links the recorder; this main never starts it
     write_if_changed(folder / 'psxr_game.h', (
         f'#pragma once\n#define RR_PSXR_TITLE {json.dumps(title)}\n#define RR_PSXR_STATE_NAME {json.dumps(Path(executable_name(title)).stem)}\n'
-        f'#define RR_PSXR_DISC_SHA {json.dumps(identity)}\n#define RR_PSXR_SHEETS {", ".join(map(json.dumps, sheets))}\n'
+        f'#define RR_PSXR_DISC_SHA {json.dumps(identity)}\n#define RR_PSXR_STATE_BUILD {json.dumps(state_build())}\n#define RR_PSXR_SHEETS {", ".join(map(json.dumps, sheets))}\n'
         f'#define RR_PSXR_DESCRIPTION {json.dumps(description)}\n').encode('utf-8'))
     return folder
 

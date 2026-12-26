@@ -714,16 +714,87 @@ static void decrunch_pair(const char *packed_path, const char *plain_path) {
     free(plain);
 }
 
+/* resload_SetCPU ($60) switches the instruction cache of a CPU that has one, through the same host call as resload_SetCACR ($10). */
+static uint32_t cache_control;
+static uint32_t cacr_cb(void *user, uint32_t value, uint32_t mask) {
+    const uint32_t before = cache_control;
+    (void)user;
+    cache_control = (before & ~mask) | (value & mask);
+    return before;
+}
+static uint32_t set_cpu(RrResload *r, uint32_t modes, uint32_t mask) {
+    uint32_t regs[16] = {modes, mask};
+    CHECK(rr_resload_call(r, 0x60, regs) == RR_RESLOAD_RETURN);
+    return regs[0];
+}
+static void cpu_modes(void) {
+    RrResload r = make(17, 0);
+    CHECK(set_cpu(&r, 0x100, 0x100) == 0);                                  /* a 68000: no cache, nothing answered */
+    r.host.cacr = cacr_cb;
+    CHECK(set_cpu(&r, 0x102, 0x303) == 0 && cache_control == 1);            /* the cache on, the other modes left out */
+    CHECK(set_cpu(&r, 0, 0) == 0x100 && cache_control == 1);                /* an empty mask only asks */
+    CHECK(set_cpu(&r, 0, 0x003) == 0x100 && cache_control == 1);            /* a mask without the cache leaves it */
+    cache_control = 3;                                                      /* frozen: still « on », the freeze kept */
+    CHECK(set_cpu(&r, 0, 0x100) == 0x100 && cache_control == 2);
+    CHECK(set_cpu(&r, 0x100, 0x100) == 0 && cache_control == 3);
+}
+
+/* No key ends the game: ws_keyexit, and the comparisons of a slave with a key of its own that lead to resload_Abort(TDREASON_OK). */
+static uint32_t words_at(uint32_t at, const uint16_t *words, unsigned n) {
+    for (unsigned k = 0; k < n; k++, at += 2) put16(at, words[k]);
+    return at;
+}
+#define WORDS(at, ...) words_at(at, (const uint16_t[]){__VA_ARGS__}, sizeof (const uint16_t[]){__VA_ARGS__} / 2)
+
+static void quit_key(void) {
+    RrResload r = make(17, 0);
+    const uint32_t base = r.slave_base, code = base + 0x40;
+    memset(mem + base, 0, 0x400);
+    mem[base + 30] = 0x5F; mem[base + 31] = 0x59;
+    /* cmpi.b #$59,d0; bne.b over; pea -1.w; move.l resload(pc),-(a7); addq.l #4,(a7); rts */
+    const uint32_t over = WORDS(code, 0x0C00, 0x59, 0x660C, 0x4878, 0xFFFF, 0x2F3A, 0x0010, 0x5897, 0x4E75);
+    /* cmpi.b #$5D,address.l; beq.w to: move.l #-1,-(a7); bra.b to: movea.l resload(pc),a2; jmp 4(a2) */
+    const uint32_t far_at = over;
+    WORDS(far_at, 0x0C39, 0x5D, 0x0001, 0x2345, 0x6700, 0x0006, 0x4E71, 0x4E75, 0x2F3C, 0xFFFF, 0xFFFF, 0x6002, 0x4E71, 0x247A, 0x0010, 0x4EEA, 0x0004);
+    /* Kept: a trainer's key (F9), a debug key (reason 5), a digit that quits, a -1 given to another service, a comparison with memory. */
+    const uint32_t trainer = WORDS(base + 0x100, 0x0C00, 0x58, 0x6606, 0x33FC, 0x00F0, 0x00DF, 0xF180, 0x4E75);
+    const uint32_t digit = WORDS(trainer, 0x0C00, 0x5F, 0x660C, 0x4878, 0x0005, 0x2F3A, 0x0010, 0x5897, 0x4E75);
+    const uint32_t other = WORDS(digit, 0x0C00, 0x32, 0x660C, 0x4878, 0xFFFF, 0x2F3A, 0x0010, 0x5897, 0x4E75);
+    const uint32_t pointer = WORDS(other, 0x0C00, 0x59, 0x660C, 0x4878, 0xFFFF, 0x2F3A, 0x0010, 0x5097, 0x4E75);
+    WORDS(pointer, 0x0C10, 0x59, 0x660C, 0x4878, 0xFFFF, 0x2F3A, 0x0010, 0x5897, 0x4E75);
+    /* Changed too: a key's release ($D9, Cytron), and one instruction before the end (Lost Patrol's colour, Wild Streets' interrupts). Kept: a write elsewhere. */
+    const uint32_t release = base + 0x200;
+    const uint32_t colour = WORDS(release, 0x0C01, 0xD9, 0x660C, 0x4878, 0xFFFF, 0x2F3A, 0x0010, 0x5897, 0x4E75);
+    const uint32_t masked = WORDS(colour, 0x0C00, 0x59, 0x6614, 0x33FC, 0x0090, 0x00DF, 0xF180, 0x4878, 0xFFFF, 0x247A, 0x0010, 0x4EEA, 0x0004);
+    const uint32_t elsewhere = WORDS(masked, 0x0C00, 0x5D, 0x6610, 0x46FC, 0x2700, 0x4878, 0xFFFF, 0x2F3A, 0x0010, 0x5897, 0x4E75);
+    WORDS(elsewhere, 0x0C00, 0x59, 0x6614, 0x33FC, 0x0090, 0x0000, 0x1234, 0x4878, 0xFFFF, 0x2F3A, 0x0010, 0x5897, 0x4E75);
+    static unsigned char before[0x400];
+    memcpy(before, mem + base, sizeof before);
+    CHECK(rr_resload_remove_quit_key(&r, 0x400) == 5);
+    CHECK(mem[base + 30] == 0x5F && mem[base + 31] == RR_RESLOAD_NO_KEY);
+    CHECK(get16(code + 2) == RR_RESLOAD_NO_KEY && get16(far_at + 2) == RR_RESLOAD_NO_KEY);
+    before[31] = before[0x43] = before[far_at - base + 3] = RR_RESLOAD_NO_KEY;
+    before[release - base + 3] = before[colour - base + 3] = before[masked - base + 3] = RR_RESLOAD_NO_KEY;
+    CHECK(!memcmp(before, mem + base, sizeof before));             /* nothing else moved */
+    CHECK(rr_resload_remove_quit_key(&r, 0x400) == 0);
+    RrResload old = make(3, 0);                                    /* before version 4 the structure has no key: the byte is the slave's own */
+    memset(mem + base, 0, 0x400);
+    mem[base + 31] = 0x59;
+    CHECK(old.slave_base == base && rr_resload_remove_quit_key(&old, 0x400) == 0 && mem[base + 31] == 0x59);
+}
+
 int main(int argc, char **argv) {
     files_and_disks();
     crc_and_control();
     packed_formats();
     refusals();
+    cpu_modes();
     patches();
     patch_segments();
     relocate();
     kickstart();
     examine_and_list();
+    quit_key();
     if (argc > 2) {
         packed_file = read_all(argv[1], &packed_size);
         expected_file = read_all(argv[2], &expected_size);

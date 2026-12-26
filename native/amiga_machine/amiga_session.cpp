@@ -672,14 +672,14 @@ static bool enter_slave(const RrAmigaGame *game, char *error, size_t error_size)
     S->host.kickstart = kick_cb;
     if (S->model == RR_AMIGA_MODEL_A1200) {
         // The 68EC020's instruction cache: what resload_FlushCache (and every load or patch, as WHDLoad clears the caches after
-        // them) empties, and what resload_SetCACR switches. The A500's 68000 has none, so its host keeps neither.
+        // them) empties, and what resload_SetCPU and resload_SetCACR switch. The A500's 68000 has none, so its host keeps neither.
         S->host.flush = [](void *) { CPU &cpu = S->amiga->cpu; cpu.setCACR(cpu.getCACR() | 0x8u); };
         S->host.cacr = [](void *, uint32_t value, uint32_t mask) -> uint32_t {
             CPU &cpu = S->amiga->cpu;
             // exec's CACR bits for the instruction cache are the 68020's own (EnableI 0, FreezeI 1, ClearI 3); the 68EC020 has no data cache.
             uint32_t old = cpu.getCACR() & 0x3u;
             uint32_t now = ((old & ~mask) | (value & mask)) & 0xBu;
-            cpu.setCACR(now);
+            cpu.setCACR(now | 0x8u);       // both calls leave the cache empty (WHDLoad's autodoc)
             return old;
         };
     }
@@ -705,7 +705,10 @@ static bool enter_slave(const RrAmigaGame *game, char *error, size_t error_size)
     // WHDLoad, 20 December 2026), a code no key of the keyboard sends. Left at the slave's own value (most hold 0), a key code 0 made the slave
     // end the program for debugging (resload_Abort reason 5): Project X SE, Unreal and the Turtles' coin-op game read 0 right after a key, from
     // a serial register their game writes $FF into in its keyboard handshake and reads again on its next keyboard interrupt.
-    poke(nullptr, slave_area + 30, 0x78);
+    // A slave older than version 4 has neither this byte nor ws_keyexit: its own data or code is there.
+    if (version >= 4) poke(nullptr, slave_area + 30, 0x78);
+    // The quit key goes (Arthur, 25 December 2026): the player has a menu of its own, and F10 or Del pressed by mistake ended the game.
+    const int unquit = rr_resload_remove_quit_key(&S->rl, (uint32_t)n);
     // A v16+ slave that names a Kickstart in its header gets it at the start of ExpMem before ws_GameLoader, as WHDLoad does
     // (resload_LoadKick serves the older slaves at run time). A 512 KiB image (3.x) goes to the Amiga 1200, or to the Amiga 500 when it
     // is one for a 68000 (the 3.1 for the A500, A600 and A2000, 40.063): the conversion chooses it (amiga_kickstart.py).
@@ -728,6 +731,7 @@ static bool enter_slave(const RrAmigaGame *game, char *error, size_t error_size)
     snprintf(line, sizeof line, "slave v%u flags %04x base %06x exp %06x@%06x slave %06x loader %06x resload %06x\n", version, flags,
              base_mem, exp_size, exp_base, slave_area, loader, S->resload_table);
     S->log += line;
+    if (unquit) { snprintf(line, sizeof line, "slave: %d quit key comparison(s) of its own removed\n", unquit); S->log += line; }
     if (widened) { snprintf(line, sizeof line, "slave: %d Kickstart name check(s) widened to the ROM's addresses\n", widened); S->log += line; }
     return true;
 }

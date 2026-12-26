@@ -325,6 +325,26 @@ static bool write_capture(const char *path) {
    return fclose(f) == 0;
 }
 
+/* The columns a picture draws in, first and one past the last: those that differ from the border's colour on their line. The border is
+ * read at the edge of the picture that no window reached (the right one unless a window did). Every SHOWN_EVERY frames of a headless
+ * run, for the conversion, which places the shown window on them (amiga_conversion.display_window). */
+#define SHOWN_EVERY 50
+#define SHOWN_MAX 400
+static int shown[SHOWN_MAX][2];
+static unsigned shown_count;
+static void note_shown(void) {
+   int w, h, x, y, vx, vy, vw, vh, first, last = -1, side;
+   const uint32_t *px = rr_amiga_picture(session, &w, &h);
+   if (shown_count == SHOWN_MAX || !rr_amiga_viewport(session, &vx, &vy, &vw, &vh)) return;
+   first = w; side = vx + vw < w ? w - 1 : 0;
+   for (y = 0; y < h; y++, px += RR_AMIGA_PICTURE_WIDTH) {
+      for (x = 0; x < first; x++) if (px[x] != px[side]) { first = x; break; }
+      for (x = w - 1; x > last; x--) if (px[x] != px[side]) { last = x; break; }
+   }
+   if (last < 0) return;
+   shown[shown_count][0] = first; shown[shown_count++][1] = last + 1;
+}
+
 static FILE *open_utf8(const char *path, const wchar_t *mode) {
    wchar_t wide[PATH_CAP];
    return rr_from_utf8(path, wide, PATH_CAP) ? rr_fopen(wide, mode) : NULL;
@@ -414,6 +434,7 @@ static int run_headless(const char *trace_path, const char *report_path, const c
       else rr_amiga_frame_seen(session, &info);
       nonblack += info.nonblack != 0;
       audible += info.audible != 0;
+      if (report_path && (n + 1) % SHOWN_EVERY == 0) note_shown();
       if (trace) write_trace_line(trace, &info);
       while (rr_amiga_audio(session, pcm, 4096)) {}
       if (rollback_every) {
@@ -452,6 +473,12 @@ static int run_headless(const char *trace_path, const char *report_path, const c
          int vx, vy, vw, vh;
          if (rr_amiga_viewport(session, &vx, &vy, &vw, &vh)) fprintf(r, "{\"view\":[%d,%d,%d,%d],", vx, vy, vw, vh);
          else fputs("{\"view\":null,", r);
+      }
+      {
+         unsigned i;
+         fputs("\"shown\":[", r);
+         for (i = 0; i < shown_count; i++) fprintf(r, "%s[%d,%d]", i ? "," : "", shown[i][0], shown[i][1]);
+         fputs("],", r);
       }
       {
          uint32_t ksize;

@@ -51,7 +51,7 @@ typedef struct RrResloadHost {
        start of ExpMem; any relocation of the image is the host's). Returns 0, touching no guest memory, when the
        player has no such image. NULL: the host has no Kickstart. */
     int (*kickstart)(void *user, uint32_t size, uint16_t crc16, const char *name, uint32_t destination);
-    /* The CPU's cache control as resload_SetCACR changes it: the bits of `mask` take those of `value` (exec's CACRF_* bits);
+    /* The CPU's cache control as resload_SetCPU and resload_SetCACR change it: the bits of `mask` take those of `value` (exec's CACRF_* bits);
        returns the bits before the call. NULL: the CPU has no cache (a 68000), the call answers 0 and changes nothing. */
     uint32_t (*cacr)(void *user, uint32_t value, uint32_t mask);
 } RrResloadHost;
@@ -110,6 +110,12 @@ int rr_resload_call(RrResload *r, uint32_t offset, uint32_t regs[16]);
    asks for none (version below 16, or ws_kicksize 0: r->kick_loaded tells), RR_RESLOAD_REFUSED when the player has no
    such image (r->message names what was asked for; r->kick_wanted_* hold the first image asked for). */
 int rr_resload_load_slave_kickstart(RrResload *r);
+
+/* No key ends the game: ws_keyexit (F10 or Del in most installs) becomes RR_RESLOAD_NO_KEY, and so does the key of a slave that
+   compares with a number of its own (cmpi.b #key, then a branch to resload_Abort with TDREASON_OK). The slave's other keys and the
+   game's own Quit stay. `size` bytes from r->slave_base are the slave. Returns how many comparisons were changed in the code. */
+enum { RR_RESLOAD_NO_KEY = 0x78 };      /* the debug key of WHDLoad 20.1: a code no key of the keyboard sends */
+int rr_resload_remove_quit_key(RrResload *r, uint32_t size);
 
 /* The CRC-16 resload_CRC16 computes (ANSI CRC-16, polynomial 0x8005 reflected, the LHA/ARC variant). */
 uint16_t rr_resload_crc16(const RrResload *r, uint32_t address, uint32_t length);

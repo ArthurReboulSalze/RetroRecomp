@@ -2,9 +2,9 @@
 
 vAmiga has the CD32's processor, chips, memory and extended ROM, but no Akiko. This layer gives the Core one small port
 (`RrAkikoBus`, Components/Memory/Memory.h) through which native/amiga_cd32 plugs its own Akiko in: the accesses of the CPU to $B80000,
-one call per line, the level 2 interrupt held while Akiko asks for it, and the CPU's RESET instruction. A quick state holds the mouse, which the Core leaves out. Three things are the console's too:
+one call per line, the level 2 interrupt held while Akiko asks for it, and the CPU's RESET instruction. A quick state holds the mouse, which the Core leaves out. Two things are the console's too:
 the first bit of CIA-A's port is not the ROM's overlay, as on an Amiga 500, but the mute of the CD's sound (the overlay ends when the
-bit first falls and comes back only with a reset); the blitter's busy flag rises with the write that starts it; and the internal floppy
+bit first falls and comes back only with a reset); and the internal floppy
 drive can be taken away. With nothing plugged in, only the last one is there.
 
 It is chained after the Amiga's own layers (`amiga_vamiga_session`, the last) and adapts a copy of its own, used by the CD32 alone: no
@@ -35,7 +35,7 @@ REPLACEMENTS = [
      '    bool (*irq)(void *self);\n'
      '    void (*reset)(void *self);\n'
      '    bool heard;     // CIA-A\'s first bit: the sound of the CD is not muted\n'
-     '    bool cd32;      // the three changes that are the CD32\'s alone; false: the CDTV, an Amiga 500 beside its board\n'
+     '    bool cd32;      // the two changes that are the CD32\'s alone; false: the CDTV, an Amiga 500 beside its board\n'
      '    bool banks[512];    // the banks of 32 KiB that are the host\'s\n'
      '};\n'
      'extern RrAkikoBus rr_akiko_bus;\n\n'
@@ -90,19 +90,6 @@ REPLACEMENTS = [
     ('Peripherals/Drive/FloppyDrive.cpp',
      '            if (objid == 0 && value == false) return;\n',
      f'            // {_NOTE}: the Amiga CD32 has none.\n'),
-    # The blitter is busy from the write that starts it. The Core says so two colour clocks later: a 68EC020 running from its cache asks
-    # before that (Superfrog's own wait does), hears that the blit is over and changes the pointers of one that has just begun.
-    ('Components/Agnus/Blitter/BlitterRegs.cpp',
-     '#include "Agnus.h"\n',
-     f'#include "Agnus.h"\n#include "Memory.h"    // {_NOTE}\n'),
-    ('Components/Agnus/Blitter/BlitterRegs.cpp',
-     '    agnus.recordRegisterChange(DMA_CYCLES(1), Reg::BLTSIZE, value);\n',
-     '    agnus.recordRegisterChange(DMA_CYCLES(1), Reg::BLTSIZE, value);\n'
-     f'    if (rr_akiko_bus.cd32) bbusy = true;   // {_NOTE}\n'),
-    ('Components/Agnus/Blitter/BlitterRegs.cpp',
-     '    if (!bltsizeH) bltsizeH = 0x0800;\n',
-     '    if (!bltsizeH) bltsizeH = 0x0800;\n'
-     f'    if (rr_akiko_bus.cd32) bbusy = true;   // {_NOTE}\n'),
     ('Components/Agnus/Agnus.cpp',
      'Agnus::hsyncHandler()\n{\n    assert(pos.h == 0x12);\n',
      'Agnus::hsyncHandler()\n{\n    assert(pos.h == 0x12);\n'

@@ -433,7 +433,7 @@ int main(int argc, char **argv) {
     RrAmigaSession *s = rr_amiga_open(&game, error, sizeof error);
     if (!s) { fprintf(stderr, "open: %s\n", error); return 2; }
     // ws_keydebug as WHDLoad leaves it, $78, whatever the slave held (this one holds 0, and the frames below press keys): the slave in
-    // memory, found by its "WHDLOADS" mark, has it 26 bytes further.
+    // memory, found by its "WHDLOADS" mark, has it 26 bytes further. ws_keyexit, the byte after it, holds the same: no key quits.
     {
         const std::string dump = std::string(argv[2]) + ".memory";
         if (!rr_amiga_write_memory(s, dump.c_str())) fail_check("memory_written", 0);
@@ -441,8 +441,8 @@ int main(int argc, char **argv) {
         remove(dump.c_str());
         static const char mark[] = "WHDLOADS";
         int found = 0;
-        for (size_t at = 0; at + 27 <= memory.size(); at++)
-            if (!memcmp(&memory[at], mark, 8)) { found++; if (memory[at + 26] != 0x78) fail_check("debug_key", memory[at + 26]); }
+        for (size_t at = 0; at + 28 <= memory.size(); at++)
+            if (!memcmp(&memory[at], mark, 8)) { found++; if (memory[at + 26] != 0x78) fail_check("debug_key", memory[at + 26]); if (memory[at + 27] != 0x78) fail_check("quit_key", memory[at + 27]); }
         if (found != 1) fail_check("debug_key_slave", found);
     }
     // Each frame's inputs follow its number (the same on every timeline): the two joysticks and the Return key, held for a few frames,

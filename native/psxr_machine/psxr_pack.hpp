@@ -10,8 +10,9 @@
 
 extern "C" {
 /* Takes the pack at the end of `program` and writes in `folder` what the engine reads of it as files: each sheet, and an empty file under the
- * name of each image. False: no pack, a damaged one, or a folder that cannot be written. Paths in UTF-8. */
-bool rr_pack_open(const char *program, const char *folder);
+ * name of each image; a file with such a name that the pack does not give is removed. 1: opened. 0: no pack, or a damaged one. -1: the folder
+ * cannot be written. Paths in UTF-8. */
+int rr_pack_open(const char *program, const char *folder);
 }
 
 namespace rr_psxr {

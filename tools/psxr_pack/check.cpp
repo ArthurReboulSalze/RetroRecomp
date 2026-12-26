@@ -7,11 +7,11 @@
 #include <vector>
 
 int main(int count, char **given) {
-    if (count != 4 || !rr_pack_open(given[1], given[2])) { std::puts("refused"); return 1; }
+    if (count != 4 || rr_pack_open(given[1], given[2]) != 1) { std::puts("refused"); return 1; }
     std::vector<std::ifstream> open;                    /* the engine moves its streams into a list */
     for (const auto &held : std::filesystem::directory_iterator(std::filesystem::u8path(given[2]))) {
         const auto name = held.path().filename(), image = std::filesystem::u8path(given[3]) / name;
-        if (name.extension() != ".bin") continue;
+        if (name.extension() != ".bin" || name == "bios.bin") continue;        /* no image of the pack */
         open.emplace_back(held.path(), std::ios::binary | std::ios::ate);
         std::ifstream &packed = open.back();
         std::vector<char> room(1 << 16);

@@ -416,7 +416,15 @@ static void state_check(void) {
     if (step == 2) {
         fprintf(states_log, "%d %llu %016llx %016llx\n", run, (unsigned long long)(frame - since_frame), (unsigned long long)digest(DIGEST, memory_get_ram_ptr(), RAM / 4),
                 video_dark ? 0 : (unsigned long long)digest(DIGEST, video_pixels(), (size_t)video_width() * (size_t)video_height()));
-        if (frame - since_frame == STATE_FRAMES) { ++run; step = 0; }
+        if (frame - since_frame == STATE_FRAMES) {
+            if (!run) {             /* a player's start up to here, before any load: what its processor ran */
+                uint64_t native = 0, fallback = 0;
+                psx_execution_counts(&native, &fallback, NULL);
+                fprintf(states_log, "played %llu %llu %llu\n", (unsigned long long)frame, (unsigned long long)native, (unsigned long long)fallback);
+            }
+            ++run;
+            step = 0;
+        }
     }
 }
 
@@ -463,9 +471,10 @@ void rr_psxr_cards(const char *folder, const MemcardSlotConfig slots[2]) {
  * snapshot and says « not yet ». A state goes back through the engine's own file, `states/` in its folder: that way alone takes one from an
  * earlier conversion of the same game, and the engine says what it refuses. It reads a damaged one only when it loads it, after our answer to the
  * kit: the file therefore ends with a digest of ours, checked first, and with the disc that was in the drive, which the engine's snapshot does not
- * name. The memory card is not in a state. ---- */
-enum { STATE_END = 17 };                /* the mark, the disc (from 1), the digest of what is before it */
-static const char STATE_MARK[] = "RRPSXRS1";
+ * name. The end also names the engine and the settings the game was built with (psxr_conversion.state_build): the engine takes a state of another
+ * build without a word, even one that lacks parts of the console. The memory card is not in a state. ---- */
+enum { STATE_BUILD = sizeof RR_PSXR_STATE_BUILD - 1, STATE_END = 8 + STATE_BUILD + 9 };      /* the mark, the build, the disc (from 1), the digest of what is before */
+static const char STATE_MARK[] = "RRPSXRS2" RR_PSXR_STATE_BUILD;
 static struct { uint8_t *data; size_t size; uint64_t frame; int disc; } snapshot;
 static void take_snapshot(const CPUState *cpu, uint32_t bios, uint32_t entry) {
     free(snapshot.data);
@@ -509,9 +518,9 @@ static bool slot_of(int disc) {
 }
 static void state_end(uint8_t end[STATE_END], const uint8_t *data, size_t size, int disc) {
     const uint64_t sum = bytes_digest(DIGEST ^ (uint64_t)disc, data, size);
-    memcpy(end, STATE_MARK, 8);
-    end[8] = (uint8_t)disc;
-    for (int i = 0; i < 8; ++i) end[9 + i] = (uint8_t)(sum >> 8 * i);
+    memcpy(end, STATE_MARK, 8 + STATE_BUILD);
+    end[STATE_END - 9] = (uint8_t)disc;
+    for (int i = 0; i < 8; ++i) end[STATE_END - 8 + i] = (uint8_t)(sum >> 8 * i);
 }
 static bool write_whole(FILE *f, const void *data, size_t size, const void *end, size_t end_size) {
     if (!f) return false;
@@ -541,7 +550,7 @@ static bool state_file(const wchar_t *path, bool load) {
     size_t size;
     uint8_t *data = read_whole(path, &size);
     size = size > STATE_END ? size - STATE_END : 0;
-    const int disc = size ? data[size + 8] : 0;
+    const int disc = size ? data[size + STATE_END - 9] : 0;
     if (size) state_end(end, data, size, disc);
     const bool whole = size && !memcmp(end, data + size, STATE_END);
     savestate_get_integrity(&bios, &entry);
@@ -551,7 +560,7 @@ static bool state_file(const wchar_t *path, bool load) {
               (!several_discs() || (disc >= 1 && disc <= cdrom_disc_roster_count())) && slot_of(disc) && write_whole(fopen(slot, "wb"), data, size, NULL, 0) &&
               savestate_request_load(SAVESTATE_QUICK_SLOT);
     free(data);
-    if (!loading) { ++states_refused; fprintf(stderr, "The quick state was not loaded: %s\n", why[0] ? why : "it is not a whole one"); }
+    if (!loading) { ++states_refused; fprintf(stderr, "The quick state was not loaded: %s\n", why[0] ? why : "it is of another build of this game, or not a whole one"); }
     return loading;
 }
 /* What became of the state given to the engine: it is back before this frame's end, or the engine left the game as it was. */
@@ -745,15 +754,19 @@ static bool write_bios(const wchar_t *folder) {
 }
 /* Where the engine finds the sheets of the discs and the BIOS: engine/disc in the game's own place, written from the game itself. Its images are
  * read out of the game (psxr_pack.hpp). A check may name a folder that has them all as files instead, in RR_PSXR_FILES. */
-bool rr_pack_open(const char *program, const char *folder);
+int rr_pack_open(const char *program, const char *folder);
+static bool cannot_write;               /* why the game does not start: its folder, not its file */
 static bool files_folder(wchar_t *out, size_t capacity) {
     static wchar_t self[4096];
     static char program[8192], folder[8192];
     const wchar_t *given = _wgetenv(L"RR_PSXR_FILES");
     if (given && *given) return !rr_wide_copy(out, capacity, given);
     const DWORD length = GetModuleFileNameW(NULL, self, 4096);
-    return length && length < 4096 && !rr_wide_copy(out, capacity, home) && !rr_wide_append(out, capacity, L"\\disc") &&
-           rr_to_utf8(self, program, sizeof program) && rr_to_utf8(out, folder, sizeof folder) && rr_pack_open(program, folder) && write_bios(out);
+    if (!length || length >= 4096 || rr_wide_copy(out, capacity, home) || rr_wide_append(out, capacity, L"\\disc") ||
+        !rr_to_utf8(self, program, sizeof program) || !rr_to_utf8(out, folder, sizeof folder)) return false;
+    const int opened = rr_pack_open(program, folder);
+    cannot_write = opened < 0 || (opened && !write_bios(out));
+    return opened > 0 && !cannot_write;
 }
 /* The BIOS and the engine's description of the game, written anew at each start with where the discs are now. False: a file is not there. */
 static char bios_file[8192], description[8192], first_disc[8192];      /* the last: the sheet of the disc to start with, when it is not the first */
@@ -768,7 +781,7 @@ static bool describe_game(void) {
     if (!rr_exists(file) || !rr_to_utf8(file, bios_file, sizeof bios_file)) return false;
     if (swprintf(file, 4200, L"%ls\\game.toml", home) < 0 || !rr_to_utf8(file, description, sizeof description)) return false;
     FILE *f = _wfopen(file, L"wb");
-    if (!f) return false;
+    if (!f) { cannot_write = true; return false; }
     /* A player's game starts as the console does: the BIOS's introduction, then its own code for its services. The routes of the conversion start
      * at the game, on the engine's services (`bios_hle`), as its checked build does: a run compared with that one says so here. */
     static const char described[] = RR_PSXR_DESCRIPTION, at_the_game[] = "bios_hle = true";
@@ -842,8 +855,10 @@ int main(int argc, char *argv[]) {
         if (!getenv("RETRORECOMP_HOST_TEST_FRAMES") || !(disc_log = fopen(argv[2], "wb"))) return 2;
     }
     else if (argc != 1) { fprintf(stderr, "Usage: %s [--report FILE | --input-check FILE | --state-check FILE FRAME | --disc-check FILE DISC]\n", argv[0]); return 2; }
-    if (!own_folder() || !describe_game()) {
-        refuse("The game cannot read its own disc, or cannot write in its folder: its file may be cut short.");
+    if (!own_folder()) cannot_write = true;
+    if (cannot_write || !describe_game()) {
+        refuse(cannot_write ? "The game cannot write in its folder, datas beside it: the folder or a file in it may be read-only, or the disk full."
+                            : "The game cannot read its own disc: its file may be cut short or damaged.");
         return 3;
     }
     rr_words_add(&words[0][0], sizeof words / sizeof *words);

@@ -747,8 +747,9 @@ class WholeTrial(unittest.TestCase):
                                cache=lambda: Path('cache'), cmake_values=lambda cache: [], check_link_inputs=lambda *a: None, revision=lambda: 'pin'), \
                 patch.multiple(psxr_conversion, write_discs=lambda *a: [f'disc{n}.cue' for n in range(1, discs + 1)], hidden_game=change, boot_program=lambda path: ('SLUS_000.01', program([0])), \
                                translated=lambda *a: {}, overlay_code=lambda *a: (None, {}), introduction=lambda *a: {}, run_route=route, run_window=in_the_window,
-                               state_check=lambda game, folder, keys, at: {'same': True, 'saved_at_frame': at, 'route': keys.parent.name}, input_check=lambda game, folder: {'with_a_key': 31, 'skipped': 0, 'pressed_in': game.read_bytes().decode()}):
-            return psxr_conversion.trial(Path('disc.cue'), scan_level=level, emit=lambda text: None)
+                               state_check=lambda game, folder, keys, at: {'player_start': {'frames': 3360, 'native_entries': 7, 'interpreted_opcodes': 3, 'interpreter_percent': 30.0}, 'same': True, 'saved_at_frame': at, 'route': keys.parent.name}, input_check=lambda game, folder: {'with_a_key': 31, 'skipped': 0, 'pressed_in': game.read_bytes().decode()}):
+            self.said = []
+            return psxr_conversion.trial(Path('disc.cue'), scan_level=level, emit=self.said.append)
 
     def test_the_plain_build_is_what_plays_in_the_window_and_is_compared(self):
         report = self.tried()
@@ -756,6 +757,17 @@ class WholeTrial(unittest.TestCase):
         self.assertEqual(self.played, [b'played with its disc'])
         self.assertEqual(report['our_window']['same_console']['the_presses_act_by_frame'], 720)
         self.assertRaisesRegex(ConversionError, r'not the checked one by frame 60 \(RAM\)', self.tried, window='other')
+
+    def test_the_report_and_the_log_say_what_the_file_holds_and_what_a_player_s_start_interprets(self):
+        report = self.tried()
+        self.assertEqual(report['holds'], psxr_conversion.HOLDS)
+        self.assertEqual((report['player_start']['interpreted_opcodes'], 'player_start' in report['quick_states']), (3, False))
+        self.assertTrue(any('3360 frames with the introduction: 7 native instructions, 3 interpreted (30.0 %), counted' in line for line in self.said))
+        self.assertIn(psxr_conversion.HOLDS, self.said[-1])
+        page, notice = ((psxr_engine.ROOT / name).read_text(encoding='utf-8') for name in ('docs/PLAYSTATION.md', 'licenses/psxrecomp-game.md'))
+        for text in (psxr_conversion.HOLDS, page.split('Its game opens in')[1].split('Known differences')[0], notice):
+            for word in ('BIOS', 'bios.bin', 'disc', 'shared'):
+                self.assertIn(word, text)
 
     def test_the_other_discs_are_changed_to_started_and_compared(self):
         report = self.tried('quick', discs=2)
@@ -1055,6 +1067,10 @@ class Programs(unittest.TestCase):
         image = (case.dir / 'out' / 'disc1-1.bin').read_bytes()
         self.assertEqual(image[:len(case.raw + case.audio)], case.raw + case.audio)      # an EBOOT gives back the disc's own sectors
         self.assertEqual(len(image) % SECTOR, 0)
+        for name in ('disc1.sbi', 'disc3-1.part', 'mine.sbi'):          # the record of a protection the player took away; not ours
+            (case.dir / 'out' / name).write_bytes(b'x')
+        psxr_conversion.write_discs(case.dir / 'game.pbp', case.dir / 'out')
+        self.assertEqual(sorted(path.name for path in (case.dir / 'out').iterdir()), ['disc1-1.bin', 'disc1.cue', 'mine.sbi'])
         self.assertIn('TRACK 02 AUDIO', (case.dir / 'out' / 'disc1.cue').read_text(encoding='ascii'))
         self.assertEqual(psxr_conversion.boot_program(case.dir / 'game.pbp')[1], case.exe)
         (case.dir / 'two.pbp').write_bytes(case.pbp_image(2))
@@ -1082,8 +1098,8 @@ class ItsOwnFile(unittest.TestCase):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
             answer = selftest.check(Path(folder).resolve())
         self.assertEqual(answer, {
-            'three.cue': [f'disc1-{n}.bin the same' for n in (1, 2, 3)], 'three.cue names': ['disc1-1.bin', 'disc1-2.bin', 'disc1-3.bin', 'disc1.cue'],
-            'two.pbp': ['disc1-1.bin the same', 'disc2-1.bin the same'], 'two.pbp names': ['disc1-1.bin', 'disc1.cue', 'disc2-1.bin', 'disc2.cue', 'discs.m3u'],
+            'three.cue': [f'disc1-{n}.bin the same' for n in (1, 2, 3)], 'three.cue names': sorted(['disc1-1.bin', 'disc1-2.bin', 'disc1-3.bin', 'disc1.cue', *selftest.KEPT]),
+            'two.pbp': ['disc1-1.bin the same', 'disc2-1.bin the same'], 'two.pbp names': sorted(['disc1-1.bin', 'disc1.cue', 'disc2-1.bin', 'disc2.cue', 'discs.m3u', *selftest.KEPT]),
             'cut': ['refused']})
 
     def test_only_the_game_a_player_opens_holds_the_bios(self):
@@ -1113,6 +1129,7 @@ class QuickStates(unittest.TestCase):
                 lines += [f'saved {part} {"5" if run == 0 else "6" + answer}' for part in self.memories_first()]
                 lines += [f'restored {part} 5' for part in self.memories_first() if run]
                 lines += [f'{run} {n} {n:016x} {n:016x}' for n in range(1, psxr_conversion.STATE_FRAMES + 1)]
+                lines += ['played 3360 900 100'] if run == 0 else []
             if change and answer == change[0]:
                 lines = change[1](lines)
             return SimpleNamespace(returncode=0), '\n'.join(lines) + '\n'
@@ -1133,6 +1150,26 @@ class QuickStates(unittest.TestCase):
         self.assertEqual((row['loads'], row['same'], row['saved_at_frame'], row['parts_compared_at_the_load']), (3, True, 3060, len(self.PARTS)))
         self.assertEqual((len(self.PARTS), row['different_pictures']), (23, psxr_conversion.STATE_FRAMES))
         self.assertEqual(row['not_compared'], ['the sound that comes out'])
+        self.assertEqual(row['player_start'], {'frames': 3360, 'native_entries': 900, 'interpreted_opcodes': 100, 'interpreter_percent': 10.0})
+        self.refused('not all saved and loaded', 'first.txt', lambda lines: [line for line in lines if line[:6] != 'played'])
+
+    def test_a_state_of_another_build_is_refused(self):
+        """Its end names the engine and the settings of the build: a change of the clock, of our corrections or of the snapshot's hooks makes another."""
+        made = psxr_conversion.state_build()
+        self.assertRegex(made, '^[0-9a-f]{16}$')
+        self.assertEqual(made, psxr_conversion.state_build())
+        whole, others = psxr_conversion.project_cmake, set()
+        for change in (patch.object(psxr_engine, 'FIXES', psxr_engine.FIXES[:-1]), patch.object(psxr_window, 'SNAPSHOT_HOOKS', {}),
+                       patch.object(psxr_conversion, 'project_cmake', lambda *a, **k: whole(*a, **k).replace('PSX_NATIVE_CPU_SPANS OFF', 'PSX_NATIVE_CPU_SPANS ON'))):
+            with change:
+                others.add(psxr_conversion.state_build())
+        self.assertEqual(len(others | {made}), 4)
+        with patch('retrorecomp.__version__', '99.0'):          # a release of ours alone changes nothing
+            self.assertEqual(psxr_conversion.state_build(), made)
+        self.assertIn('STATE_MARK[] = "RRPSXRS2" RR_PSXR_STATE_BUILD;', OurWindow.MAIN)
+        with tempfile.TemporaryDirectory() as folder:
+            staged = psxr_window.stage(Path(folder), title='Game', identity='ab' * 32, description='[game]\n', sheets=['disc1.cue'])
+            self.assertIn(f'#define RR_PSXR_STATE_BUILD "{made}"', (staged / 'psxr_game.h').read_text(encoding='utf-8'))
 
     def test_a_console_wrong_the_same_way_after_every_load_stops_the_conversion(self):
         """What the check let through until 26 December 2026: it compared the loads with one another only."""
@@ -1161,7 +1198,7 @@ class QuickStates(unittest.TestCase):
         self.refused("'process 2, load 2': 300", 'second.txt', lambda lines: [*lines[:-1], '2 300 0 0'])
 
     def test_a_load_that_did_nothing_stops_the_conversion(self):
-        self.refused('not all saved and loaded', 'first.txt', lambda lines: [*lines[:300 + len(self.PARTS)], 'run 1: nothing in 600 frames'])
+        self.refused('not all saved and loaded', 'first.txt', lambda lines: [*lines[:301 + len(self.PARTS)], 'run 1: nothing in 600 frames'])
 
     def test_a_game_that_stays_in_the_introduction_stops_the_conversion(self):
         self.assertRaisesRegex(ConversionError, 'not reached through the introduction of the BIOS, in the game a player opens', self.checked, None, 'bios phase: end=timeout frame=4000')
