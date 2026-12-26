@@ -318,7 +318,7 @@ fn preview() {
              ("earlier-least", 1060, 530, 1.0, false), ("copies-1", 1120, 940, 1.0, false), ("copies-3", 1120, 940, 1.0, false),
              ("copies-40", 1120, 940, 1.0, false), ("copies-least", 1060, 530, 1.0, false),
              ("ngbios-options", 1120, 940, 1.0, false), ("ngbios-options-own", 1120, 940, 1.0, false), ("ngbios-options-list", 1120, 940, 1.0, false), ("ngbios-options-tip", 1120, 940, 1.0, false), ("ngbios-options-least", 1060, 530, 1.0, false), ("ngbios-options-own-least", 1060, 530, 1.0, false),
-             ("ngbios-card", 1120, 940, 1.0, false), ("ngbios-card-carried", 1120, 940, 1.0, false), ("ngbios-card-short", 1120, 940, 1.0, false), ("ngbios-card-least", 1060, 530, 1.0, false), ("ngbios-card-hidpi", 2240, 1880, 2.0, false)];
+             ("ngbios-card", 1120, 940, 1.0, false), ("ngbios-card-new", 1120, 940, 1.0, false), ("ngbios-card-least", 1060, 530, 1.0, false), ("ngbios-card-hidpi", 2240, 1880, 2.0, false)];
     if language != "en" && std::env::var("RETRO_RECOMP_PREVIEW_ONLY").is_err() {
         shots.retain(|shot| matches!(shot.0, "design" | "least" | "options" | "options-least" | "games" | "games-least" | "compiled-prompt" | "signed" | "signed-least" | "signed-bare" | "signed-long" | "signed-wide" | "signed-play" | "board"
                                           | "wall" | "wall-least" | "wall-icons" | "tile-tip" | "games-tip" | "welcome-arthur" | "wall-quit" | "wall-deck"
@@ -975,9 +975,8 @@ fn ngbios_card(which: &str) -> crate::firmware_card::FirmwareCard {
     let pixels = (top..=bottom).flat_map(|y| whole.pixels[y * whole.width + left..=y * whole.width + right].to_vec()).collect();
     let logo = crate::gfx::Image { width: right - left + 1, height: bottom - top + 1, pixels };
     let saves = match which {
-        "-carried" => "Your scores come along. Game settings, such as the difficulty, start fresh.",
-        "-short" => "",
-        _ => "Scores, memory cards and game settings start fresh with it. The ones you have now are kept, and come back if you return to your own BIOS.",
+        "-new" => "",
+        _ => "Scores and memory cards come along where possible. Game settings, such as the difficulty, start fresh.",
     };
     let button = |label: &str, primary| Choice { label: label.into(), note: String::new(), primary, action: Action::None };
     crate::firmware_card::FirmwareCard::new("A free BIOS for your Neo Geo games".into(),
