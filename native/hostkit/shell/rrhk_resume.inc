@@ -21,7 +21,7 @@
  * next start that would resume compares it with the save it finds, and a save written since sets the last session aside. No such
  * run in between, no mark: nothing is compared.
  * A restart starts fresh and writes nothing (review B2): the kit's own reopen (rrhk_stop, the Master System's reset) and a
- * machine that runs itself again (rrhk_resume_fresh_child: the Amiga, the Atari ST, a Neo Geo changing mode). */
+ * machine that starts itself again (rrhk_start_again, rrhk_restart.inc: the Amiga, the Atari ST, a Neo Geo changing mode). */
 
 #include <wctype.h>
 
@@ -57,16 +57,6 @@ static void resume_trace(const char *what) {
  * open starts fresh. Outside `resume`, which every open clears. */
 static bool resume_restart_pending;
 #define RESUME_FRESH_ENV "RETRORECOMP_RESUME_FRESH"
-
-static void resume_env(const char *value) {     /* "" removes it */
-#ifdef _WIN32
-    char text[64];
-    snprintf(text, sizeof text, "%s=%s", RESUME_FRESH_ENV, value);
-    _putenv(text);
-#else
-    if (value[0]) setenv(RESUME_FRESH_ENV, value, 1); else unsetenv(RESUME_FRESH_ENV);
-#endif
-}
 
 static bool resume_path(wchar_t *out, const wchar_t *suffix) {
     return rr_wide_copy(out, 32768, resume.last) == 0 && (!suffix || rr_wide_append(out, 32768, suffix) == 0);   /* 0: done */
@@ -145,7 +135,7 @@ static void resume_setup(RrhkRun *r) {
     const char *fresh_env = getenv(RESUME_FRESH_ENV);
     const bool fresh = resume_restart_pending || (fresh_env && *fresh_env);
     resume_restart_pending = false;
-    if (fresh_env && *fresh_env) resume_env("");        /* this run only: a game it starts in turn resumes as usual */
+    if (fresh_env && *fresh_env) rrhk_environment(RESUME_FRESH_ENV, "");        /* this run only: a game it starts in turn resumes as usual */
     resume.offered = may && r->state_path[0];
     if (!m->state_file || !r->state_path[0]) return;
     if (rr_wide_copy(resume.last, 32768, r->state_path) != 0 || rr_wide_append(resume.last, 32768, L".last") != 0 ||
@@ -199,7 +189,7 @@ static void resume_save_notice(const RrhkMachine *m) {
     if (what == RRHK_SAVE_IN_USE) rrhk_notice(rr_tr("Save file in use elsewhere: nothing is saved"), 12000);
     else rrhk_notice(rr_tr(what == RRHK_SAVE_ASIDE ? "Save unreadable: set aside" : "Save unreadable: saving is off"), 6000);
 }
-void rrhk_resume_fresh_child(void) { resume.skip = true; resume_env("1"); }
+void rrhk_resume_fresh_child(void) { resume.skip = true; rrhk_environment(RESUME_FRESH_ENV, "1"); }
 /* The kit's own reopen (rrhk_stop: the Master System's reset): no save at this stop, a fresh start at the next open. */
 static void resume_restart_in_process(void) { resume.skip = true; resume_restart_pending = true; }
 

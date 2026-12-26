@@ -532,6 +532,10 @@ static void a_session_begin(uint64_t clock) {
    a_boot_used = a_boot ? rr_amiga_snap_save(session, a_boot, a_boot_size) : 0;
 }
 
+/* A game of several disks: the machine switched off and on keeps the disk of its drive, as the real one does (« insert the game disk and
+ * reset »); told to the process that takes over, which forgets it at once. */
+#define RESTART_DISK "RETRO_RECOMP_AMIGA_DISK"
+
 /* A reset starts the install again from ws_GameLoader: the process restarts itself (the session is one per process). In a
  * multiplayer session, at the same frame on every seat, the machine goes back to the session's start instead. */
 static void a_reset(void) {
@@ -539,8 +543,12 @@ static void a_reset(void) {
       if (!a_boot_used || !rr_amiga_snap_load(session, a_boot, a_boot_used)) fail("The session's restart failed");
       return;
    }
-   restart_requested = true; quit_requested = true;
-   rrhk_resume_fresh_child();      /* D38: the process this one starts again begins fresh, and this stop saves nothing */
+   if (rr_amiga_disk_count(session) > 1) {
+      char number[16];
+      snprintf(number, sizeof number, "%u", rr_amiga_disk_index(session));
+      rrhk_environment(RESTART_DISK, number);
+   }
+   if (rrhk_start_again(NULL)) quit_requested = true;
 }
 /* The reference CPU runs no hook, so nothing is counted: the run is the interpreter's all the same. */
 static uint64_t a_interpreted(void) { return interpreter_only ? 1 : rr_amiga_interpreted_count(session); }

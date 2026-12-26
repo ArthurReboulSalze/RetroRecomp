@@ -1153,7 +1153,7 @@ X68000 too, without asking again**.
     nothing is said before SETUP has told the seat whether it is a guest (`rrhk_session_waiting`), and nothing to a guest. On the Master System and the Game Gear a reset opens the save again: a file still
     held costs the two seconds and the sentence once more, and one that is free by then is read and saved from there.
   * **A restart starts fresh and writes nothing** (review B2). The kit's own reopen (`rrhk_stop`: the Master System's reset)
-    and a machine that runs itself again (`rrhk_resume_fresh_child`: the Amiga's and the Atari ST's restart, a Neo Geo
+    and a machine that starts its program again ([D71](#d71): the Amiga's, the Atari ST's and the Nintendo 64's restart, a Neo Geo
     changing mode, through `RETRORECOMP_RESUME_FRESH` for the next process only) save nothing at that stop, and the next start
     removes any `.last` instead of loading it.
   * **Never in** a hidden-window test run, a test process (`RETRO_RECOMP_TESTING`), a run with `RETRORECOMP_NO_RESUME`, a
@@ -1788,6 +1788,34 @@ X68000 too, without asking again**.
     included, so the machine ran the same. On the nine Master System and NES games above, sudden changes of the picture within 20 frames of a shot: 407 shown, 34 hidden before
     the rule of the scene, the fades and cuts of the games themselves for most.
     A test run's script takes a gun's shots since: `FRAME gunN X Y trigger` (`rrhk_script.inc`), and `RETRORECOMP_HOST_TEST_CAPTURE_FRAMES=<a>-<b>` keeps every frame of a range.
+* <a id="d71"></a>**D71 — A restarted game comes back in front, where it was** (Arthur, 26 December 2026: after a restart the window did
+  not always come back in front, on any machine).
+  * **Who opens a new window.** Most machines restart inside their process and keep their window, the CD32 and the CDTV among them. A new
+    process: the Amiga's WHDLoad games, the Atari ST, the Nintendo 64, a Neo Geo changing mode (F11), whose session is one per process.
+    A new window in the same process: the Master System and the Game Gear, whose program owns the loop (`rrhk_stop`).
+  * **One function** (`native/hostkit/shell/rrhk_restart.inc`). The machine asks with `rrhk_start_again(argument)` (NULL: the same command
+    line; else that argument alone, the Neo Geo's `--mvs`, `--home`, `--aes`) and ends its loop as on Quit; its main calls
+    `rrhk_start_again_now()` once every file is written. Refused in a match. No machine starts its program by itself any more
+    (`tests/test_hostkit_restart.py`; PSXRecomp, developer only, still has its own).
+  * **In front, on Windows.** Windows lets a program come to the front when the one in front started it or gave it leave, and takes that
+    leave back at the player's next input elsewhere: the release of the key that chose Restart was enough. So the kit first waits for the
+    keys and mouse buttons to be let go while its window still has them (one second at most), makes the new process suspended, gives it
+    leave, closes the window, lets the machine write its files, and only then lets the new process run, which raises its window once. No
+    second window or sound at any time. Until it runs, the new process belongs to a job that ends it with this one: a game that stops on the way leaves
+    nothing behind. The log says « in front » or « not in front ».
+  * **On Linux** the program is replaced in place (`exec` of `/proc/self/exe`) after the files are written, every file it held open closed:
+    the same process, so a bundle, Steam or a terminal still follows it. Before, Restart on the Amiga, the Atari ST and the Nintendo 64
+    only closed the game there. The window is raised; a desktop that prevents focus stealing may keep it behind, and under Wayland the desktop alone
+    chooses its place.
+  * **Same screen, place, size and display mode.** They pass by `RETRO_RECOMP_STARTED_AGAIN` (taken out once read, saved in no file), and
+    the window is made at its place at once instead of on the first screen. Full screen opens on the screen it was on, and going back to a window finds
+    the earlier one; a maximized window comes back maximized, its size before that is not kept. A screen that is no longer there: the
+    window opens as on a first start.
+  * **Never** in a match; a hidden-window test run restarts but waits for no key and raises nothing.
+  * **Proof:** `tools/hostkit_restart_selftest.py`, ROM-free, Windows and Linux: the arguments (spaces, quotes, accents), the files written
+    before the new run reads them, the place and the full-screen mode, a screen that is gone, a first run that stops on the way, a match, a key
+    held, the reopening in the same process, a folder in another alphabet; each part checked to fail without its code. Hidden runs cannot show a window coming to the front: that is tried by hand
+    on a desktop.
 * <a id="d70"></a>**D70 — A bundle's game: the screen of covers, its window, and where its files live** (Arthur, 6 December 2026,
   way C of the plan U16; resumed 24 December 2026 for the very small machines; the screen from his preview of 24 December, « Oui, il
   me va »; [BUNDLES.md](BUNDLES.md)).

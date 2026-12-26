@@ -65,7 +65,7 @@ static double aspect_ratio = 4.0 / 3.0;
 static char player_config[PATH_CAP], state_slot[PATH_CAP];
 static RrAmigaSession *session;
 static unsigned frame_limit, frame_number;
-static bool quit_requested, restart_requested, failed;
+static bool quit_requested, failed;
 static int ntsc_run;
 #define RR_AMIGA_NTSC_RUN ntsc_run
 
@@ -530,26 +530,6 @@ static int run_headless(const char *trace_path, const char *report_path, const c
    return stopped ? 2 : 0;
 }
 
-/* A game of several disks: the machine switched off and on keeps the disk of its drive, as the real one does (« insert the game disk and
- * reset »); told to the process that takes over, which forgets it at once. */
-#define RESTART_DISK "RETRO_RECOMP_AMIGA_DISK"
-
-static void restart_self(void) {
-#ifdef _WIN32
-   STARTUPINFOW si;
-   PROCESS_INFORMATION pi;
-   wchar_t *line = _wcsdup(GetCommandLineW());
-   memset(&si, 0, sizeof si); si.cb = sizeof si;
-   if (rr_amiga_disk_count(session) > 1) {
-      char number[16];
-      snprintf(number, sizeof number, "%u", rr_amiga_disk_index(session));
-      SetEnvironmentVariableA(RESTART_DISK, number);
-   }
-   if (line && CreateProcessW(NULL, line, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi)) { CloseHandle(pi.hThread); CloseHandle(pi.hProcess); }
-   free(line);
-#endif
-}
-
 int main(int argc, char **argv) {
    char base_path[PATH_CAP], game_dir[PATH_CAP], saves[PATH_CAP], error[256];
    const char *install_dir = NULL, *trace_path = NULL, *report_path = NULL, *observe_path = NULL, *capture_path = NULL;
@@ -649,9 +629,7 @@ int main(int argc, char **argv) {
    if (!headless && getenv(RESTART_DISK)) {
       const unsigned disk = (unsigned)atoi(getenv(RESTART_DISK));
       if (disk < game.disk_count) game.start_disk = disk;
-#ifdef _WIN32
-      SetEnvironmentVariableA(RESTART_DISK, NULL);
-#endif
+      rrhk_environment(RESTART_DISK, "");
    }
    game.manual_disks = getenv("RETRO_RECOMP_AMIGA_MANUAL_DISKS") != NULL;      /* the drive is the player's alone */
    session = rr_amiga_open(&game, error, sizeof error);
@@ -685,7 +663,7 @@ int main(int argc, char **argv) {
       player_store_exit();
       rr_amiga_finish(session);     /* what a floppy game wrote on its disks just before the window closed */
       rr_feedback_finish();
-      if (restart_requested) restart_self();
+      rrhk_start_again_now();       /* a restart: every file is written */
    }
    rr_feedback_finish();     /* The exit below runs no exit handler. */
    fflush(stdout); fflush(stderr);

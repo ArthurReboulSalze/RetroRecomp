@@ -76,8 +76,10 @@ class WhoOffersIt(unittest.TestCase):
             self.assertNotIn('.last', (ROOT / name).read_text(encoding='utf-8'), name)
             self.assertNotIn('RR_LAST', (ROOT / name).read_text(encoding='utf-8'), name)
         # a restart starts fresh (Fable's review B2): the Neo Geo's mode restart, the Amiga's and the Atari ST's
-        for name in ('rrhk_ng.c', 'rrhk_amiga.inc', 'rrhk_atarist.inc'):
-            self.assertIn('rrhk_resume_fresh_child();', (ADAPTERS / name).read_text(encoding='utf-8'), name)
+        native = ROOT / 'native'
+        self.assertIn('rrhk_resume_fresh_child();', (native / 'hostkit/shell/rrhk_restart.inc').read_text(encoding='utf-8'))
+        for path in (native / 'neogeo_main.c', ADAPTERS / 'rrhk_amiga.inc', ADAPTERS / 'rrhk_atarist.inc'):
+            self.assertIn('rrhk_start_again(', path.read_text(encoding='utf-8'), path.name)
         for name, hook in (('rrhk_amiga.inc', 'a_unattended'), ('rrhk_atarist.inc', 's_unattended'), ('rrhk_gb.inc', 'rr_gb_unattended'),
                            ('rrhk_x68k.inc', 'x_unattended')):
             self.assertIn(hook, (ADAPTERS / name).read_text(encoding='utf-8'), name)

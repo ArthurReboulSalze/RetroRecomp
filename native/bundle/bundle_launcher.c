@@ -520,7 +520,7 @@ static int run_game(const PathChar *exe, wchar_t **args, int count, int *exit_co
     si.hStdInput = GetStdHandle(STD_INPUT_HANDLE); si.hStdOutput = GetStdHandle(STD_OUTPUT_HANDLE); si.hStdError = GetStdHandle(STD_ERROR_HANDLE);
     /* The game ends with this program (a Stop from the converter closes both): a job that kills its processes when closed. A
      * machine that starts itself again as a new process and ends the first one (the Amiga, the Atari ST, a Neo Geo changing
-     * mode: rrhk_resume_fresh_child) stays in the job, and the game is over only when the job has no process left: its port
+     * mode: rrhk_start_again) stays in the job, and the game is over only when the job has no process left: its port
      * says so (JOB_OBJECT_MSG_ACTIVE_PROCESS_ZERO). Without a job or its port, the first process alone is waited for. */
     HANDLE job = CreateJobObjectW(NULL, NULL), port = NULL;
     if (job) {
