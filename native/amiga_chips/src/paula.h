@@ -35,12 +35,26 @@ public:
         }
         return work(h, reg, value, raised);
     }
+    // Whether a register on the bus is anything to her.
+    static bool hears(uint16_t reg) { return reg >= 0x034 && reg <= 0x0df && (reg >= 0x0a0 || reg == 0x034 || reg == 0x096 || (reg >= 0x09a && reg <= 0x09e)); }
+    // How many clocks from now on nothing happens in, when nobody has anything for her and the CIAs' lines (`raised`) stay as they are;
+    // and those clocks at once. The first clock of a line is never among them: that is the caller's.
+    uint64_t quiet_clocks(uint16_t raised) const {
+        if (coming | waiting || raised != held || (raised & ~intreq) || !settled()) return 0;
+        return soonest - now - 1;
+    }
+    void pass(uint32_t clocks) { now += clocks; }
     // A CPU write, in the clock that has just passed.
     Requests write(uint16_t reg, uint16_t value);
     // INTREQR, INTENAR, ADKCONR and POTGOR; 0 for what this Paula does not answer.
     uint16_t read(uint16_t reg) const;
     // The interrupt level on the 68000's pins, 0 to 6.
     int interrupt_level() const { return static_cast<int>(levels >> (4 * LEVEL_DELAY) & 7); }
+    // In how many clocks from now on the level on the pins is certain to stay: news take three to come there.
+    int level_stays() const {
+        const uint32_t changes = levels ^ static_cast<uint32_t>(interrupt_level()) * 0x1111;
+        return changes & 0x0f00 ? 0 : changes & 0x00f0 ? 1 : changes & 0x000f ? 2 : 3;
+    }
     // What a converter gives now: byte times volume, from -8192 to 8128. Channels 0 and 3 are the left side.
     int sound(int n) const { return channel[n].byte * channel[n].loudness; }
     // The channel plays nothing and waits for nothing.

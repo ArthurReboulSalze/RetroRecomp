@@ -446,8 +446,8 @@ validation routes are longer (9,000 frames at least; 12,000 for a game of severa
 ### A second core in development: RR-Chips (25 December 2026, developer only)
 
 vAmiga is the Amiga's core and the only one offered. A second one is being tried beside it: the Amiga 500's chips, OCS and ECS, written by us in C++, MIT
-([native/amiga_chips](../native/amiga_chips/README.md)): Agnus with its Copper and its Blitter, Denise, Paula, the two CIAs, the keyboard and the control ports. They run
-clock by clock in our own code; they are not a translated program, and the CPU's code is the one a conversion already translates, with the
+([native/amiga_chips](../native/amiga_chips/README.md)): Agnus with its Copper and its Blitter, Denise, Paula, the two CIAs, the keyboard and the control ports. Every
+clock is worked out in our own code, many at once where nothing happens; they are not a translated program, and the CPU's code is the one a conversion already translates, with the
 same counted interpreter. The core is declared in `machine_cores.py`, appears only where a developer sets `RETRO_RECOMP_AMIGA_CHIPS=1`, from the
 source, has stamps of its own (`amiga/chips`) and publishes no game.
 

@@ -7,6 +7,8 @@
 // `run` draws colour clocks, four high resolution pixels each, or eight super high resolution ones. It listens to the chips' register bus,
 // like the chip: the words on it are its `Write`s.
 #pragma once
+#include "bus.h"
+
 #include <cstdint>
 
 namespace rr_chips {
@@ -18,11 +20,8 @@ constexpr uint16_t HALF = 0x8000;
 
 class Denise {
 public:
-    // A register write: at clock `h` of the line, before that clock is drawn; from the chips' bus, or by the CPU.
-    struct Write {
-        uint16_t h, reg, value;
-        bool by_bus;
-    };
+    // A register write, which comes before its clock is drawn.
+    using Write = Word;
     // The ECS's Denise.
     bool ecs = false;
     // Sprites in super high resolution take colours 0 to 15, as in vAmiga, for comparisons with it only: the hardware has 16 to 31 there.
@@ -85,6 +84,8 @@ private:
     uint16_t window[2]{};
     uint16_t data[6]{};
     uint16_t latch[6]{};        // all the words as they were when BPL1DAT was written
+    uint16_t coming[8][6]{};    // the same, on their way there
+    uint16_t coming_next = 0;
     // The converters of the odd planes and of the even ones: four bits a pixel, the next one on top, a bit of it for each of the three planes.
     uint64_t lane[2]{};
     uint16_t colour[32]{};
@@ -101,19 +102,29 @@ private:
     template <int N> uint16_t *pixels(int count, uint16_t *out);
     template <int N> uint16_t *pixel(uint16_t *out);
     template <int N> uint16_t *like_the_one_before(int count, uint16_t *out);
+    template <int N, bool HIGH> uint16_t *playfields(int count, bool drawing, uint16_t *out);
+    template <int N> const Write *words(uint16_t &h, uint16_t end, const Write *writes, const Write *last, uint16_t *&out);
+    template <int N, bool HIGH> uint16_t *line_of(const uint8_t *planes, int count, uint16_t *out);
+    bool sprites_of(int count, uint16_t *pixels);
+    void collide_all(const uint8_t *planes, int count);
+    bool pixels_left() const;
+    uint16_t next_sprite_pixels();
     void later(uint16_t reg, uint16_t value, uint64_t delay);
     void apply_pending();
     void apply(uint16_t reg, uint16_t value);
-    int undisturbed(int most) const;
+    int undisturbed() const;
     bool super() const { return ecs && ((mode & 0x0040) || fine[0] == Resolution::Super || fine[1] == Resolution::Super); }
     void start_pixel();
     void load(int set);
+    uint64_t lane_of(const uint16_t words[6], int set) const;
     void low_resolution_pixel(uint16_t out[2]);
     void super_pixel(uint16_t *out, int count);
     uint16_t sprite_pixels(uint16_t half);
     void collide(uint16_t planes, uint16_t sprites);
     Choice choose(uint16_t planes, uint16_t sprites) const;
     uint16_t colour_of(uint16_t planes, uint16_t sprites);
+    // The colours of the playfields' pixels, by their planes, where no pixel's depends on the one before.
+    void playfield_colours(uint16_t (&to)[64]) const;
     // Super high resolution, which only the ECS's Denise has.
     bool splits() const;
     // Outside the display window: BPLCON3 (ECS) can make the border black.

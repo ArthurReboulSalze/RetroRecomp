@@ -3,6 +3,8 @@
 
 #include "agnus.h"
 
+#include <algorithm>
+
 namespace rr_chips {
 
 void Copper::dma_on(uint16_t odd_clock) {
@@ -40,6 +42,22 @@ bool Copper::beam_reached(const Agnus &agnus) const {
     }
     const unsigned beam = (v & 0xff) << 8 | (h & 0xfe);
     return (beam & mask) >= (words[0] & 0xfffe & mask);
+}
+
+int Copper::sleeps_until(const Agnus &agnus) const {
+    const int soon = agnus.h + 1, never = agnus.clocks();
+    switch (state) {
+    case State::Stopped: return never;
+    case State::First: case State::Second: case State::Restart: case State::Lost: case State::Compare: return agnus.copper_dma() ? soon : never;
+    case State::Waiting: {
+        const unsigned mask = (words[1] & 0x7ffe) | 0x8000, line = agnus.v & 0xff;
+        const unsigned here = line << 8 & mask, wanted = words[0] & 0xfffe & mask;
+        if (here >> 8 != wanted >> 8) return here > wanted ? soon : never;
+        // The comparator looks two clocks ahead. With bits of the position left out it can find it anywhere.
+        return (mask & 0xfe) == 0xfe ? std::max(soon, static_cast<int>(wanted & 0xfe) - 2) : soon;
+    }
+    default: return soon;
+    }
 }
 
 bool Copper::blitter_done(const Agnus &agnus) const { return (words[1] & 0x8000) || !agnus.blitter_works(); }

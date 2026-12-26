@@ -36,6 +36,18 @@ public:
         return work(line_held);
     }
 
+    // How many clocks from now on do nothing but count, and those clocks at once.
+    uint32_t quiet_clocks(bool line_held) const {
+        if (state == State::Idle) return line_held || !(count | starts | overflow | is_bad) ? UINT32_MAX : 0;
+        return wait > BIT && !line_held && !held ? wait - BIT : 0;
+    }
+    void pass(uint32_t clocks, bool line_held) {
+        if (state == State::Idle)
+            held = line_held ? held + clocks : 0;
+        else
+            wait -= clocks;
+    }
+
 private:
     static constexpr uint32_t SELF_TEST = 3499966;
     // One bit: the data line is set, the clock line falls 20 microseconds later, rises after 20 more, and 20 more pass.

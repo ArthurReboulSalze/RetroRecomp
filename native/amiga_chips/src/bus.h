@@ -30,4 +30,10 @@ struct Bus {
     uint8_t owner = OWNER_FREE;
 };
 
+// A word on the register bus, for the chips that listen: at clock `h` of the line, from the chips' own bus or by the CPU.
+struct Word {
+    uint16_t h, reg, value;
+    bool by_bus;
+};
+
 }  // namespace rr_chips
