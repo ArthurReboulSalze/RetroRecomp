@@ -79,10 +79,11 @@ static char report_path[4096];
 /* ---- the picture: the console's own rows, 1x ---- */
 static uint32_t canvas[MAX_WIDTH * MAX_HEIGHT];
 static int width = 320, height = 240;
+static bool dark;                       /* the display is off: `canvas` is black in the last picture's shape, which is no state of the console */
 static void picture(void) {
     GpuDisplayInfo d;
     gpu_get_display_info(&d);
-    if (d.disabled || !d.width || !d.height) {      /* the display is off: black, in the last picture's shape */
+    if ((dark = d.disabled || !d.width || !d.height)) {
         for (int i = 0; i < width * height; ++i) canvas[i] = 0xFF000000u;
         return;
     }
@@ -340,8 +341,8 @@ static void input_check(bool pressed) {
 }
 
 /* --state-check FILE, a hidden run: F8 and F9 posted as a player presses them, and what the console did in the STATE_FRAMES frames after the save
- * and after each load, a line a frame (« run frame RAM picture »: run 0 follows the save, 1 and 2 a load). A run that finds a state at its start only
- * loads it: another process. The converter compares the runs (psxr_conversion.state_check). */
+ * and after each load, a line a frame (« run frame RAM picture », 0 for a picture when the display is off: run 0 follows the save, 1 and 2 a load).
+ * A run that finds a state at its start only loads it: another process. The converter compares the runs (psxr_conversion.state_check). */
 enum { STATE_FRAMES = 300, STATE_PATIENCE = 600 };
 static FILE *states_log;
 static uint64_t state_from;             /* the frame the first key is pressed at */
@@ -370,7 +371,7 @@ static void state_check(void) {
     }
     if (step == 2) {
         fprintf(states_log, "%d %llu %016llx %016llx\n", run, (unsigned long long)(frame - since_frame), (unsigned long long)digest(DIGEST, memory_get_ram_ptr(), RAM / 4),
-                (unsigned long long)digest(DIGEST, canvas, (size_t)width * (size_t)height));
+                dark ? 0 : (unsigned long long)digest(DIGEST, canvas, (size_t)width * (size_t)height));
         if (frame - since_frame == STATE_FRAMES) { ++run; step = 0; }
     }
 }
@@ -416,7 +417,11 @@ void rr_psxr_cards(const char *folder, const MemcardSlotConfig slots[2]) {
 /* ---- quick states: the engine's own snapshot of its whole console, taken and put back at the next point of the game's code where it can be
  * (savestate.h), so never at the end of a frame itself. A request of the kit is therefore served one frame later: state_ready asks for the
  * snapshot and says « not yet ». A state goes back through the engine's own file, `states/` in its folder: that way alone takes one from an
- * earlier conversion of the same game, and the engine says what it refuses. The memory card is not in a state. ---- */
+ * earlier conversion of the same game, and the engine says what it refuses. It reads a damaged one only when it loads it, after our answer to the
+ * kit: the file therefore ends with a digest of ours, checked first, and with the disc that was in the drive, which the engine's snapshot does not
+ * name. The memory card is not in a state. ---- */
+enum { STATE_END = 17 };                /* the mark, the disc (from 1), the digest of what is before it */
+static const char STATE_MARK[] = "RRPSXRS1";
 static struct { uint8_t *data; size_t size; uint64_t frame; } snapshot;
 static bool loading;
 static void take_snapshot(const CPUState *cpu, uint32_t bios, uint32_t entry) {
@@ -431,9 +436,17 @@ static bool state_ready(void) {
     (void)savestate_request_checkpoint(take_snapshot);      /* refused while one is asked: it is on its way */
     return false;
 }
-static bool write_whole(FILE *f, const void *data, size_t size) {
+static bool other_disc;                 /* the state being loaded has another disc in its drive, mounted for it */
+static void state_end(uint8_t end[STATE_END], const uint8_t *data, size_t size, int disc) {
+    uint64_t sum = DIGEST ^ (uint64_t)disc;
+    for (size_t i = 0; i < size; ++i) sum = (sum ^ data[i]) * 0x100000001B3u;
+    memcpy(end, STATE_MARK, 8);
+    end[8] = (uint8_t)disc;
+    for (int i = 0; i < 8; ++i) end[9 + i] = (uint8_t)(sum >> 8 * i);
+}
+static bool write_whole(FILE *f, const void *data, size_t size, const void *end, size_t end_size) {
     if (!f) return false;
-    const bool ok = fwrite(data, 1, size, f) == size;
+    const bool ok = fwrite(data, 1, size, f) == size && fwrite(end, 1, end_size, f) == end_size;
     return !fclose(f) && ok;
 }
 static uint8_t *read_whole(const wchar_t *path, size_t *size) {
@@ -448,16 +461,31 @@ static uint8_t *read_whole(const wchar_t *path, size_t *size) {
 }
 static bool state_file(const wchar_t *path, bool load) {
     char slot[600], why[256] = "";
-    if (!load) return snapshot.data && write_whole(_wfopen(path, L"wb"), snapshot.data, snapshot.size);
+    uint8_t end[STATE_END];
+    if (!load) {
+        if (!snapshot.data) return false;
+        state_end(end, snapshot.data, snapshot.size, cdrom_disc_selected());
+        return write_whole(_wfopen(path, L"wb"), snapshot.data, snapshot.size, end, STATE_END);
+    }
     uint32_t bios, entry;
     size_t size;
     uint8_t *data = read_whole(path, &size);
+    size = size > STATE_END ? size - STATE_END : 0;
+    const int disc = size ? data[size + 8] : 0;
+    if (size) state_end(end, data, size, disc);
+    const bool whole = size && !memcmp(end, data + size, STATE_END);
     savestate_get_integrity(&bios, &entry);
     savestate_configure("states", bios, entry, NULL, 0);
-    loading = data && boot_state_check_buffer_any_build(data, size, bios, entry, why, sizeof why) && savestate_slot_path(SAVESTATE_QUICK_SLOT, slot, sizeof slot) &&
-              write_whole(fopen(slot, "wb"), data, size) && savestate_request_load(SAVESTATE_QUICK_SLOT);
+    loading = whole && boot_state_check_buffer_any_build(data, size, bios, entry, why, sizeof why) && savestate_slot_path(SAVESTATE_QUICK_SLOT, slot, sizeof slot) &&
+              write_whole(fopen(slot, "wb"), data, size, NULL, 0);
     free(data);
-    if (!loading) { ++states_refused; fprintf(stderr, "The quick state was not loaded: %s\n", why[0] ? why : "it cannot be read"); }
+    other_disc = loading && disc != cdrom_disc_selected();
+    if (other_disc && !cdrom_disc_restore_begin(disc)) other_disc = loading = false;
+    if (loading && !savestate_request_load(SAVESTATE_QUICK_SLOT)) {
+        if (other_disc) cdrom_disc_restore_end(0);
+        loading = false;
+    }
+    if (!loading) { ++states_refused; fprintf(stderr, "The quick state was not loaded: %s\n", why[0] ? why : "it is not a whole one"); }
     return loading;
 }
 /* What became of the state given to the engine: it is back before this frame's end, or the engine left the game as it was. */
@@ -468,7 +496,9 @@ static void follow_state(void) {
     free(snapshot.data);
     snapshot.data = NULL;
     if (savestate_slot_path(SAVESTATE_QUICK_SLOT, slot, sizeof slot)) remove(slot);
-    if (savestate_take_load_completed()) { ++states_loaded; return; }
+    const bool loaded = savestate_take_load_completed();
+    if (other_disc) cdrom_disc_restore_end(loaded);
+    if (loaded) { ++states_loaded; return; }
     ++states_refused;
     rrhk_notice(rr_tr("No compatible quick state to load"), 1800);
 }

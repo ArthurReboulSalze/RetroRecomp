@@ -965,11 +965,19 @@ class QuickStates(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder, patch.object(psxr_conversion, 'hidden_game', game):
             (Path(folder) / 'input.txt').write_text('# none\n', encoding='ascii')
             row = psxr_conversion.state_check(Path('game.exe'), Path(folder) / 'states', Path(folder) / 'input.txt', 3060, {})
-        self.assertEqual(calls, [('--state-check', ('3060',))] * 2)
+        self.assertEqual(calls, [('--state-check', ('3060',)), ('--state-check', ('3260',))])       # the other process has gone further when it loads
         return row
 
     def test_the_same_console_after_every_load(self):
         self.assertEqual((self.checked()['loads'], self.checked()['same']), (3, True))
+
+    def test_the_run_that_went_on_may_part_and_it_is_said(self):
+        self.assertIsNone(self.checked()['the_run_that_went_on_parts_at_frame'])
+        self.assertEqual(self.checked()['saved_at_frame'], 3060)
+        self.assertEqual(self.checked(('first.txt', lambda lines: [line.replace('0 7 ', '0 7 x') for line in lines]))['the_run_that_went_on_parts_at_frame'], 7)
+
+    def test_another_ram_than_the_one_saved_stops_the_conversion(self):
+        self.assertRaisesRegex(ConversionError, 'another RAM than the one saved', self.checked, ('first.txt', lambda lines: ['0 1 f f', *lines[1:]]))
 
     def test_another_frame_after_a_load_stops_the_conversion(self):
         self.assertRaisesRegex(ConversionError, "'process 2, load 2': 300", self.checked, ('second.txt', lambda lines: [*lines[:-1], '2 300 0 0']))

@@ -522,6 +522,7 @@ def run_window(executable: Path, folder: Path, frames: int, script: str, skipped
 
 
 STATE_FRAMES = 300              # psxr_main.c's
+STATE_LATER = 200
 CONTROLS = 17                   # of each of the two pads: its sixteen buttons and Analog (native/psx_controls.h)
 
 
@@ -544,15 +545,17 @@ def input_check(executable: Path, folder: Path, files: dict) -> dict:
 
 
 def state_check(executable: Path, folder: Path, route_input: Path, at: int, files: dict) -> dict:
-    """Quick states of the played game: F8 at frame `at` of the route, then what the console does in STATE_FRAMES frames, against what it does in
-    them after F9, twice in the same run and once in another process (psxr_main.c, --state-check). The RAM and the picture of every frame are
-    compared: a state that brings back less than the console does not pass."""
+    """Quick states of the played game (psxr_main.c, --state-check): F8 at frame `at` of the route, F9 twice in the same run, then F9 in another
+    process whose game is STATE_LATER frames further. After each load the RAM is the one saved, and STATE_FRAMES frames are the same, RAM and picture:
+    a state that brings back less than the console does not pass. The run that went on after F8 may part from them: the engine puts a console back at
+    a point of its own, not at the very cycle, so what arrives from the disc can fall on another instruction. Where it does is in the answer."""
     folder.mkdir(parents=True, exist_ok=True)
     own = folder / 'input.txt'
     shutil.copyfile(route_input, own)
     runs = {}
     for process, answer in enumerate(('first.txt', 'second.txt'), start=1):
-        done, said = hidden_game(executable, folder, '--state-check', answer, at + 4 * STATE_FRAMES, 60 + at + 4 * STATE_FRAMES, str(at),
+        start = at + (process - 1) * STATE_LATER
+        done, said = hidden_game(executable, folder, '--state-check', answer, start + 4 * STATE_FRAMES, 60 + start + 4 * STATE_FRAMES, str(start),
                                  RETRORECOMP_HOST_TEST_INPUT=str(own), **files)
         for line in said.splitlines():
             run, _, rest = line.partition(' ')
@@ -562,11 +565,14 @@ def state_check(executable: Path, folder: Path, route_input: Path, at: int, file
     wanted = [(1, '0'), (1, '1'), (1, '2'), (2, '2')]
     if sorted(runs) != wanted or any(len(runs[key]) != STATE_FRAMES for key in wanted):
         raise ConversionError(f'PSXRecomp: the quick states were not all saved and loaded ({ {key: len(rows) for key, rows in runs.items()} }).')
-    parts = {f'process {process}, load {run}': next((n for n, (one, other) in enumerate(zip(runs[1, '0'], runs[process, run]), start=1) if one != other), None)
-             for process, run in wanted[1:]}
-    if any(parts.values()):
-        raise ConversionError(f'PSXRecomp: after a quick state the console does not do what it did ({parts}: the first frame that differs).')
-    return {'saved_at_frame': at, 'frames_compared': STATE_FRAMES, 'loads': len(parts), 'another_process': True, 'compared': ['RAM', 'picture'], 'same': True}
+
+    def parts(one, other):
+        return next((n for n, (a, b) in enumerate(zip(runs[one], runs[other]), start=1) if a != b), None)
+    wrong = {f'process {process}, load {run}': apart for process, run in wanted[2:] if (apart := parts((1, '1'), (process, run)))}
+    if wrong or runs[1, '0'][0].split()[1] != runs[1, '1'][0].split()[1]:
+        raise ConversionError(f'PSXRecomp: a quick state does not bring the same console back each time ({wrong or "another RAM than the one saved"}).')
+    return {'saved_at_frame': at, 'frames_compared': STATE_FRAMES, 'loads': len(wanted) - 1, 'another_process': True, 'compared': ['RAM', 'picture'], 'same': True,
+            'the_run_that_went_on_parts_at_frame': parts((1, '0'), (1, '1'))}
 
 
 def introduction(folder: Path, row: dict) -> dict:
