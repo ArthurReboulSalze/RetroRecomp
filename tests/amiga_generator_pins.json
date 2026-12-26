@@ -7,7 +7,7 @@
  "sources": {
   "retrorecomp/amiga_codegen.py": "21cb5b61fe99c3d8811ce28fa1425f737f0a8e4807226352de862e2714612387",
   "retrorecomp/amiga_translate.py": "7ae56859a443c6dade949073e9a168935d07eac0d08cba4eda9715cb15d33576",
-  "retrorecomp/amiga_vamiga.py": "04971f6ccf9216fe5238e72a74a4795d20188c08a1046ff284ee338310f481c1",
+  "retrorecomp/amiga_vamiga.py": "a35858fe90a35d9db2d91febde2f7df53e42fd2950317e308d719cd58b376e85",
   "retrorecomp/m68k_observed.py": "9c1c279d8bdd876374e22ec80e397a8529fb3d3d08c69253ba7ad2fa0e276440",
   "retrorecomp/m68020_lengths.py": "b7fed82386143eddc3b2d8d9dfa288a3b27e42272b249b430681ee0a100a62b0",
   "retrorecomp/m68k_record_walk.py": "e5a5020c94684761d94fa7dbd3855b1e369e79f1c63275c537728fe87e486529"

@@ -349,3 +349,30 @@ class RouteScriptTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             path = conversion.write_events(Path(folder) / 'inputs-main.txt', [(400, 406, 'key', 0x01, 1), (500, 900, 'joy', 0x40, 1)])
             self.assertEqual(path.read_bytes(), b'400 406 key 1 1\n500 900 joy 64 1\n')
+
+
+class DisplayWindowTests(unittest.TestCase):
+    """What the exported game shows: the union of the windows, with the same margin on both sides when that centres its full screens."""
+    MENU = [32, 8, 672, 262]        # Pinball Dreams: the standard window, and 16 lores pixels more on the right for its menu
+    TABLE, WIDE = [32, 672], [0, 672]
+
+    def window(self, view, shown):
+        return conversion.display_window([{'view': view, 'shown': shown}])
+
+    def test_the_union_of_the_routes(self):
+        self.assertIsNone(conversion.display_window([{'view': None}, {}]))
+        self.assertEqual(conversion.display_window(iter([{'view': [32, 12, 640, 256]}, {'view': [32, 8, 640, 200]}])), (32, 8, 640, 260))
+
+    def test_a_window_wider_for_some_screens_leaves_the_others_in_the_middle(self):
+        self.assertEqual(self.window(self.MENU, [self.TABLE] * 10 + [[32, 704]] * 3), (0, 8, 704, 262))
+        self.assertEqual(self.window([0, 12, 672, 200], [self.TABLE] * 4), (0, 12, 704, 200))
+
+    def test_a_game_drawn_off_the_middle_keeps_its_window(self):
+        self.assertEqual(self.window([0, 4, 672, 272], [self.WIDE] * 21), (0, 4, 672, 272))
+        self.assertEqual(self.window([0, 4, 672, 272], [self.WIDE] * 3 + [self.TABLE] * 3), (0, 4, 672, 272))    # no majority
+
+    def test_what_says_nothing_changes_nothing(self):
+        self.assertEqual(self.window(self.MENU, [[164, 540]] * 9), tuple(self.MENU))       # a title's words, placed anywhere
+        self.assertEqual(self.window(self.MENU, []), tuple(self.MENU))
+        self.assertEqual(self.window([48, 12, 640, 256], [self.TABLE] * 9), (48, 12, 640, 256))      # not a wider standard window
+        self.assertEqual(self.window([32, 12, 640, 256], [self.TABLE] * 9), (32, 12, 640, 256))

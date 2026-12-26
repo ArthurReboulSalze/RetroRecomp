@@ -714,11 +714,37 @@ static void decrunch_pair(const char *packed_path, const char *plain_path) {
     free(plain);
 }
 
+/* resload_SetCPU ($60) switches the instruction cache of a CPU that has one, through the same host call as resload_SetCACR ($10). */
+static uint32_t cache_control;
+static uint32_t cacr_cb(void *user, uint32_t value, uint32_t mask) {
+    const uint32_t before = cache_control;
+    (void)user;
+    cache_control = (before & ~mask) | (value & mask);
+    return before;
+}
+static uint32_t set_cpu(RrResload *r, uint32_t modes, uint32_t mask) {
+    uint32_t regs[16] = {modes, mask};
+    CHECK(rr_resload_call(r, 0x60, regs) == RR_RESLOAD_RETURN);
+    return regs[0];
+}
+static void cpu_modes(void) {
+    RrResload r = make(17, 0);
+    CHECK(set_cpu(&r, 0x100, 0x100) == 0);                                  /* a 68000: no cache, nothing answered */
+    r.host.cacr = cacr_cb;
+    CHECK(set_cpu(&r, 0x102, 0x303) == 0 && cache_control == 1);            /* the cache on, the other modes left out */
+    CHECK(set_cpu(&r, 0, 0) == 0x100 && cache_control == 1);                /* an empty mask only asks */
+    CHECK(set_cpu(&r, 0, 0x003) == 0x100 && cache_control == 1);            /* a mask without the cache leaves it */
+    cache_control = 3;                                                      /* frozen: still « on », the freeze kept */
+    CHECK(set_cpu(&r, 0, 0x100) == 0x100 && cache_control == 2);
+    CHECK(set_cpu(&r, 0x100, 0x100) == 0 && cache_control == 3);
+}
+
 int main(int argc, char **argv) {
     files_and_disks();
     crc_and_control();
     packed_formats();
     refusals();
+    cpu_modes();
     patches();
     patch_segments();
     relocate();

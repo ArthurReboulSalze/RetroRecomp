@@ -1245,6 +1245,12 @@ REPLACEMENTS = [
         ('ea', '\n        setFC<M>();\n        if constexpr (M == Mode::IX || M == Mode::IXPC) {\n            throw AddressError(makeFrame<AE_DEC_PC|AE_SET_DF|AE_SET_RW>(ea));\n'),
         ('ea', '\n                setFC<M>();\n                readBuffer = mask;\n                writeBuffer = u16(reg.r[i] & 0xFFFF);\n'),  # MOVEM to -(An)
         ('ea', '\n                setFC<M>();\n                readBuffer = mask;\n                writeBuffer = S == Long ?'))
+] + [
+    # The Blitter of the Amiga 1200 is busy from the write that starts it. The Core says so two colour clocks later: a 68EC020 running from
+    # its cache asks before that, hears that the blit is over and changes the pointers of one that has just begun (the mission texts of Super
+    # Stardust, the map of Alien Breed: Tower Assault, Superfrog on the CD32). An Amiga 500's Agnus keeps the Core's own delay.
+    ('Components/Agnus/Blitter/BlitterRegs.cpp', old, old + '    if (agnus.isAGA()) bbusy = true;   // Retro-Recomp modification (MPL-2.0, like this file)\n')
+    for old in ('    agnus.recordRegisterChange(DMA_CYCLES(1), Reg::BLTSIZE, value);\n', '    if (!bltsizeH) bltsizeH = 0x0800;\n')
 ]
 
 # What a routine checks at each slot: the bits of BLTCON0 and BLTCON1 that make a shape, all but the two shift fields, which it reads live. amiga_codegen keys its shapes on these.
