@@ -2155,6 +2155,8 @@
     "msx_bios_label": "MSX: tu propia BIOS (32 KiB, MSX.ROM; opcional)",
     "msx_own_bios_hint": "C-BIOS solo arranca cartuchos: tu propia BIOS MSX puede iniciarlo. Elígela en Opciones o usa «Buscar firmwares en una carpeta…».",
     "msx_own_disk_hint": "C-BIOS no puede arrancar un disquete: «Buscar firmwares en una carpeta…», en Opciones, busca los archivos de un MSX2+ Panasonic.",
+    "msx_try_msx2_cbios_hint": "Si es un juego de MSX2, elige MSX2 en el menú de sistemas y conviértelo de nuevo. Si es un juego de MSX1, tu propia BIOS MSX puede iniciarlo en lugar de C-BIOS: elígela en Opciones o usa «Buscar firmwares en una carpeta…».",
+    "msx_try_msx2_hint": "Si es un juego de MSX2, elige MSX2 en el menú de sistemas y conviértelo de nuevo.",
     "need_output": "Elige la carpeta de juegos.",
     "need_rom": "Añade al menos una ROM a la lista.",
     "needs_attention": "Por revisar",
