@@ -1806,7 +1806,9 @@ X68000 too, without asking again**.
     run raises its window once. No second window or sound at any time. A game that stops on the way opens nothing: the new process sees it
     end, and ends too. The log says « in front » or « not in front ».
   * **What is still held is no new press.** A key or a pad's combination held longer than that second is told to the new run, which drops it
-    until it is let go: a held F11 does not change the mode again, a held Start+Back does not restart again.
+    until it is let go: a held F11 does not change the mode again, a held Start+Back does not restart again. Each player's pad has its own
+    list, and nothing else is kept back: a button pressed while a trigger is still held is the game's. A trigger that rests a little open
+    is not held.
   * **A start that fails is told.** On Windows it is known when the restart is asked: « The game could not restart » shows in the game,
     which goes on as before. Later than that (Linux, where the program is replaced once everything is closed), a message box says it. A
     window closed during the wait closes the game: nothing starts again. Restart asked while the game is paused acts at once.
@@ -1820,8 +1822,8 @@ X68000 too, without asking again**.
     back on that screen, moved inside it ([D63](#d63)). A screen that is no longer there: the window opens as on a first start.
   * **Never** in a match; a hidden-window test run restarts but waits for no key and raises nothing.
   * **Proof:** `tools/hostkit_restart_selftest.py`, ROM-free, Windows and Linux: the arguments (spaces, quotes, accents), the files written
-    before the new run reads them, the place and the full-screen mode, a screen that is gone, a first run that stops on the way, a match, a key
-    and a pad's combination held, the window closed during the wait, a program that cannot start, a paused game, the reopening in the same process, a folder in another alphabet; each part checked to fail
+    before the new run reads them, the place and the full-screen mode, a screen that is gone, a first run that stops on the way, a match, a key,
+    a pad's combination and a trigger held, the window closed during the wait, a program that cannot start, a paused game, the reopening in the same process, a folder in another alphabet; each part checked to fail
     without its code. On Windows it also checks that the new process can be given the leave, and fails on error 87. Hidden runs cannot show a window coming to the front: that is tried by hand on a
     desktop.
 * <a id="d70"></a>**D70 — A bundle's game: the screen of covers, its window, and where its files live** (Arthur, 6 December 2026,

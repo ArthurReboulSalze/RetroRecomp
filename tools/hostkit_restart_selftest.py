@@ -25,7 +25,7 @@ from tools.hostkit_capabilities_selftest import REAL_PADS_OFF, ready  # noqa: E4
 
 HANG_SECONDS = 60          # one case; a hang, not a speed
 ARGUMENTS = ['--saves', 'a folder with spaces', 'Pokémon "x"', 'end\\']
-FOLLOWED = ('same', 'argument', 'full', 'key', 'key-held', 'pad-held', 'paused', 'edge')
+FOLLOWED = ('same', 'argument', 'full', 'key', 'key-held', 'pad-held', 'trigger-held', 'trigger-rest', 'paused', 'edge')
 CASES = (*FOLLOWED, 'gone', 'left', 'match', 'inside', 'closed') + (('refused',) if os.name == 'nt' else ())
 RAISED = '[host] started again: the window is raised'
 # Windows gives no leave to a process that has not run: the whole point of the gate (review B1). Error 5 is normal here: a hidden run has none to give.
@@ -152,7 +152,7 @@ def problems(case: str, runs: dict) -> list[str]:
         elif case == 'edge':
             check('the window at the edge', first.get('window'), '-500,150 768x576 mode 0')
             check('the window again, moved inside its screen (D63)', second.get('window'), '0,150 768x576 mode 0')
-        elif case != 'pad-held':
+        elif case not in ('pad-held', 'trigger-held', 'trigger-rest'):
             check('the window first', first.get('window'), '200,150 768x576 mode 0')
             check('the window again', second.get('window'), '200,150 768x576 mode 0')
     if case == 'inside':
@@ -170,6 +170,10 @@ def problems(case: str, runs: dict) -> list[str]:
     if case == 'pad-held':
         check('restarts while still held', second.get('restarts held'), '0')
         check('restarts once let go', second.get('restarts'), '1')
+    if case.startswith('trigger-'):
+        check('the button pressed meanwhile, frames', second.get('up'), '28')
+        check('the trigger held since the restart', second.get('trigger held'), '0')
+        check('the trigger pulled again', second.get('trigger after'), '1')
     if case == 'closed':
         check('told to start again', first.get('sent'), '1')
         check('says so', 'closed while it was starting again' in first['said'], True)
@@ -178,11 +182,13 @@ def problems(case: str, runs: dict) -> list[str]:
         check('the game went on', first.get('went on'), '26')
         check('a fresh start left behind', first.get('skipped'), '0')
         check('the variable', first.get('variable'), '')
-    waited = int(first.get('closed after', 0)) if case.startswith('key') else 0
+    waited = int(first.get('closed after', 0)) if case.startswith(('key', 'trigger-')) else 0
     if case == 'key' and not 300 <= waited < 1000:
         wrong.append(f'key: closed after {waited} ms, not once the key was let go')
-    if case == 'key-held' and not 1000 <= waited < 3000:
-        wrong.append(f'key-held: closed after {waited} ms, not after the second it waits at most')
+    if case == 'trigger-rest' and waited >= 1000:
+        wrong.append(f'trigger-rest: closed after {waited} ms: a trigger a little open was waited for')
+    if case in ('key-held', 'trigger-held') and not 1000 <= waited < 3000:
+        wrong.append(f'{case}: closed after {waited} ms, not after the second it waits at most')
     return wrong
 
 

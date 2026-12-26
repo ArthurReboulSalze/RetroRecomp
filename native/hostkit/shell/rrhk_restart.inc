@@ -41,7 +41,7 @@ static struct {
     bool quiet;                /* a hidden run: no message box */
     char argument[24];         /* the only argument of the new run; empty: the same command line */
     SDL_Scancode keys[RESTART_HELD_MAX];     /* held when the run before ended: not pressed for this one, until let go */
-    unsigned pad;              /* and the pads' buttons, as one word */
+    unsigned pads[RRHK_MAX_PLAYERS];         /* and each player's pad: its buttons and triggers, as one word */
     Uint64 opened;             /* when this window opened after another; 0: nothing is held back any more */
 #ifdef _WIN32
     HANDLE process, ready, go; /* the new process; it is at its gate; it may run */
@@ -191,7 +191,7 @@ static void restart_read_held(void) {
 #endif
     char *end = NULL;
     if (!at || !at[0]) return;
-    restart.pad = (unsigned)strtoul(at, &end, 10);
+    for (int p = 0; p < RRHK_MAX_PLAYERS; ++p, at = end) restart.pads[p] = (unsigned)strtoul(at, &end, 10);
     for (int i = 0; i < RESTART_HELD_MAX && end && *end == ' '; ++i) {
         const unsigned long key = strtoul(end + 1, &end, 10);
         restart.keys[i] = key < SDL_NUM_SCANCODES ? (SDL_Scancode)key : SDL_SCANCODE_UNKNOWN;
@@ -223,7 +223,14 @@ static void restart_read(void) {
 
 static bool restart_holds(void) {
     for (int i = 0; i < RESTART_HELD_MAX; ++i) if (restart.keys[i]) return true;
-    return restart.pad != 0;
+    for (int p = 0; p < RRHK_MAX_PLAYERS; ++p) if (restart.pads[p]) return true;
+    return false;
+}
+static void restart_forget_held(void) { memset(restart.keys, 0, sizeof restart.keys); memset(restart.pads, 0, sizeof restart.pads); }
+/* Those keys and buttons alone are kept from the game, each until it is let go; what the player presses meanwhile is the game's. */
+static void restart_hide(void) {
+    for (int i = 0; i < RESTART_HELD_MAX; ++i) rrhk_hide_key(restart.keys[i]);
+    for (int p = 0; p < RRHK_MAX_PLAYERS; ++p) rrhk_pad_hide_buttons(p, restart.pads[p]);
 }
 
 /* The window is shown: to the front, once. A hidden-window test run never asks, nor a match, whose seats are not at their Restart key. */
@@ -264,17 +271,19 @@ static bool restart_still_held(void) {
 #else
     (void)keys;
 #endif
-    return (restart.pad & rrhk_pads_down()) != 0;
+    for (int p = 0; p < RRHK_MAX_PLAYERS; ++p) if (restart.pads[p] & rrhk_pad_down(p, true)) return true;
+    return false;
 }
-/* Every event of the window that follows another, before anything reads it: true for a press begun in the one before (dropped, and what is
- * down now kept from the game too), until each key and button was let go. NULL: once a frame. */
-bool rrhk_restart_event(const SDL_Event *event) {
+/* Every event of the window that follows another, before anything reads it: true for a press begun in the one before (dropped), until
+ * that key or button was let go. `player`: whose pad says it, or -1. NULL: once a frame. */
+bool rrhk_restart_event(const SDL_Event *event, int player) {
     bool ours = false;
     if (!restart.opened) return false;
     if (!event) {
         if (SDL_GetTicks64() - restart.opened > RESTART_LET_GO_MS && !restart_still_held()) {
-            memset(restart.keys, 0, sizeof restart.keys); restart.pad = 0; restart.opened = 0;
+            restart_forget_held(); restart.opened = 0;
         }
+        restart_hide();
         return false;
     }
     if (event->type == SDL_KEYDOWN || event->type == SDL_KEYUP) {
@@ -283,16 +292,16 @@ bool rrhk_restart_event(const SDL_Event *event) {
             ours = true;
             if (event->type == SDL_KEYUP) restart.keys[i] = SDL_SCANCODE_UNKNOWN;
         }
-    } else if (event->type == SDL_CONTROLLERBUTTONDOWN || event->type == SDL_CONTROLLERBUTTONUP) {
+    } else if (player >= 0 && (event->type == SDL_CONTROLLERBUTTONDOWN || event->type == SDL_CONTROLLERBUTTONUP)) {
         const unsigned bit = 1u << event->cbutton.button;
-        ours = (restart.pad & bit) != 0;
-        if (event->type == SDL_CONTROLLERBUTTONUP) restart.pad &= ~bit;
-    } else if (event->type == SDL_CONTROLLERAXISMOTION) {
+        ours = (restart.pads[player] & bit) != 0;
+        if (event->type == SDL_CONTROLLERBUTTONUP) restart.pads[player] &= ~bit;
+    } else if (player >= 0 && event->type == SDL_CONTROLLERAXISMOTION) {
         const unsigned bit = rrhk_trigger_bit(event->caxis.axis);
-        ours = (restart.pad & bit) != 0;
-        if (ours && !rrhk_trigger_step(true, event->caxis.value)) restart.pad &= ~bit;
+        ours = (restart.pads[player] & bit) != 0;
+        if (ours && !rrhk_trigger_step(true, event->caxis.value)) restart.pads[player] &= ~bit;
     }
-    if (ours) rrhk_keep_held_keys();
+    if (ours) restart_hide();
     if (!restart_holds()) restart.opened = 0;
     return ours;
 }
@@ -301,7 +310,7 @@ bool rrhk_restart_event(const SDL_Event *event) {
  * told to the new run. The window closed meanwhile: the player leaves, nothing starts again. */
 static void restart_let_go(RrhkRun *r) {
     if (rrhk_session_on || !(restart.asked || resume_restart_pending)) return;
-    memset(restart.keys, 0, sizeof restart.keys); restart.pad = 0;
+    restart_forget_held();
     if (r->test_frames) return;
     const Uint64 until = SDL_GetTicks64() + RESTART_LET_GO_MS;
     int count = 0, n = 0;
@@ -316,13 +325,15 @@ static void restart_let_go(RrhkRun *r) {
 #endif
             return;
         }
-        bool down = SDL_GetGlobalMouseState(NULL, NULL) != 0 || rrhk_pads_down();
+        bool down = SDL_GetGlobalMouseState(NULL, NULL) != 0;
+        /* a trigger as the game takes it, past its press step: one that rests a little open is not held */
+        for (int p = 0; p < RRHK_MAX_PLAYERS && !down; ++p) down = rrhk_pad_down(p, false) != 0;
         for (int i = 0; i < count && !down; ++i) down = keys[i] != 0;
         if (!down) return;
         if (SDL_GetTicks64() >= until) break;
         SDL_Delay(4);
     }
-    restart.pad = rrhk_pads_down();
+    for (int p = 0; p < RRHK_MAX_PLAYERS; ++p) restart.pads[p] = rrhk_pad_down(p, false);
     for (int i = 0; i < count && n < RESTART_HELD_MAX; ++i) if (keys[i]) restart.keys[n++] = (SDL_Scancode)i;
 }
 
@@ -330,7 +341,8 @@ static void restart_let_go(RrhkRun *r) {
 static void restart_prepare(void) {
     if (!restart.asked) return;
     char held[96];
-    size_t n = (size_t)snprintf(held, sizeof held, "%u", restart.pad);
+    size_t n = 0;
+    for (int p = 0; p < RRHK_MAX_PLAYERS; ++p) n += (size_t)snprintf(held + n, sizeof held - n, p ? " %u" : "%u", restart.pads[p]);
     for (int i = 0; i < RESTART_HELD_MAX && restart.keys[i] && n < sizeof held; ++i)
         n += (size_t)snprintf(held + n, sizeof held - n, " %d", (int)restart.keys[i]);
     if (!restart_holds()) held[0] = 0;

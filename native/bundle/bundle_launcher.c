@@ -546,9 +546,9 @@ static int run_game(const PathChar *exe, wchar_t **args, int count, int *exit_co
      * (AllowSetForegroundWindow, rrhk_bundle.inc); it is handed on to the new game, which raises its window once. Windows refuses it
      * (error 87) until the new process has made its first call to the window system, long before it shows a window: asked again until then. */
     DWORD refused = 0;
-    for (int left = FOREGROUND_MS / 5; left > 0; --left) {
+    for (const ULONGLONG until = GetTickCount64() + FOREGROUND_MS;;) {
         refused = AllowSetForegroundWindow(pi.dwProcessId) ? 0 : GetLastError();
-        if (refused != ERROR_INVALID_PARAMETER || WaitForSingleObject(pi.hProcess, 5) != WAIT_TIMEOUT) break;
+        if (refused != ERROR_INVALID_PARAMETER || GetTickCount64() >= until || WaitForSingleObject(pi.hProcess, 5) != WAIT_TIMEOUT) break;
     }
     if (refused)      /* no right came this far: the window may come up behind */
         fprintf(stderr, "[bundle] the foreground was not handed to the game (error %lu)\n", (unsigned long)refused);

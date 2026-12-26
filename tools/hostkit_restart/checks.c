@@ -15,6 +15,8 @@
  *   - `key`: a key held when the run ends: the window closes once it is let go; `key-held`: held for good, after a second, and the new run
  *     takes neither its repeats nor its press until it was let go, then its next one;
  *   - `pad-held`: Start+Back restarts and stays held: the new run does not restart again; let go and held again, it does;
+ *   - `trigger-held`: a trigger held through the restart, never still: the new run hides it until it is let go, and nothing else: the
+ *     button pressed meanwhile reaches the game at every frame; `trigger-rest`: one that rests a little open is not held: no wait;
  *   - `closed`: the window is closed while the key is still held: the player leaves, no new run;
  *   - `refused` (Windows): the program cannot be started: nothing is asked, this run goes on;
  *   - `paused`: Shift+F1 while the machine is paused restarts at once;
@@ -145,6 +147,9 @@ static bool plug_pad(void) {
     if (stick) { SDL_JoystickSetVirtualAxis(stick, SDL_CONTROLLER_AXIS_TRIGGERLEFT, -32768); SDL_JoystickSetVirtualAxis(stick, SDL_CONTROLLER_AXIS_TRIGGERRIGHT, -32768); }
     return stick != NULL;
 }
+static bool on_trigger(void) { return is("trigger-held") || is("trigger-rest"); }
+/* A trigger of the pad, in the units the game reads (0 to 32767). */
+static void pull(int value) { SDL_JoystickSetVirtualAxis(stick, SDL_CONTROLLER_AXIS_TRIGGERLEFT, (Sint16)(value * 2 - 32768)); }
 static int presses;
 static bool key_event(RrhkUi *ui, SDL_Scancode key, bool *running) { (void)ui; (void)running; presses += key == SDL_SCANCODE_F11; return key == SDL_SCANCODE_F11; }
 #ifdef _WIN32
@@ -156,8 +161,21 @@ static bool set_aside(bool away) {               /* this program's file: gone fr
 #endif
 
 static bool run_frame(uint16_t p1, uint16_t p2) {
-    (void)p1; (void)p2;
+    (void)p2;
     ++frames;
+    if (on_trigger() && frames == 1) rrhk.buttons[0][4] = RRHK_PAD_LEFT_TRIGGER;
+    if (again && on_trigger()) {                               /* Button A on the trigger, Up on its own */
+        static int up, start, start_after;
+        if (frames > 22 && frames <= 50) up += (p1 & actions[0].bit) != 0;
+        if (p1 & actions[4].bit) ++*(frames <= 60 ? &start : &start_after);
+        if (frames < 60) pull((is("trigger-held") ? 30000 : 10000) + (frames & 1 ? 300 : -300));
+        if (frames == 20 || frames == 52) SDL_JoystickSetVirtualButton(stick, SDL_CONTROLLER_BUTTON_DPAD_UP, frames == 20);
+        if (frames == 60) pull(0);
+        if (frames == 70) pull(30000);
+        if (frames < 90) return true;
+        say_number("up", up); say_number("trigger held", start); say_number("trigger after", start_after > 10);
+        return false;
+    }
     if (again && is("key-held")) {
         if (frames == 3 || frames == 4) press(SDL_KEYDOWN, SDL_SCANCODE_F11, 0);     /* the key repeats, new for this window */
         if (frames == 6) { say_number("presses held", presses); press(SDL_KEYUP, SDL_SCANCODE_F11, 0); }
@@ -204,6 +222,7 @@ static bool run_frame(uint16_t p1, uint16_t p2) {
     if (frames < 6) return true;
     if (frames > 6) return false;                               /* `paused`: the kit ends the loop, no frame runs */
     say_window("window");
+    if (on_trigger()) { pull(is("trigger-held") ? 30000 : 10000); SDL_PumpEvents(); }
     if (is("paused")) { rrhk_ui()->paused = 1; press(SDL_KEYDOWN, SDL_SCANCODE_F1, KMOD_LSHIFT); return true; }
 #ifdef _WIN32
     if (is("refused")) {
@@ -274,9 +293,7 @@ int main(int argc, char **argv) {
         places = 1;
     }
     for (int i = 0; i < PIC_W * PIC_H; ++i) picture[i] = 0xff203040u;
-    if (is("pad-held")) {
-        if (!plug_pad()) return 7;
-    }
+    if ((is("pad-held") || on_trigger()) && !plug_pad()) return 7;
     if (is("inside")) {                      /* the guest owns the loop: closed, opened again */
         reopen = true;
         for (int turn = 0; turn < 2; ++turn, ++places, frames = 0) {
