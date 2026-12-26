@@ -118,7 +118,7 @@ static void crt_constants(float out[CRT_CONSTANTS], int width, int height, int t
         (float)dst->w, (float)dst->h, 1.0f / (float)dst->w, 1.0f / (float)dst->h,
         (float)width / (float)tex_w, (float)height / (float)tex_h, curved ? (float)style->warp_x : 0.0f, curved ? (float)style->warp_y : 0.0f,
         gaps ? style->thin : 0.5f, style->blur, style->mask, curved ? style->kind_curved : style->kind_flat,
-        style->saturation, (float)rr_crt_mask_scale(style, dst->h), style->gain, detail > 0 ? 1.0f : -(float)crt_mip_level()};
+        style->saturation, (float)rr_crt_mask_cell(style, dst->h, lines, rrhk.crt_mask), style->gain, detail > 0 ? 1.0f : -(float)crt_mip_level()};
     memcpy(out, values, sizeof values);
 }
 

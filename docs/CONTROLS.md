@@ -392,7 +392,7 @@ first:
   sets its own). Over Bluetooth it turns on the pad's full mode, as the gyro does; a pad behind Steam Input keeps Steam's colour
   ([HOST_KIT D61](HOST_KIT.md#d61)).
 - **The Graphics part of the options** (F2, Options; a page of its own before 1.15.0, which F3 opened until 1.15: F3 now walks the looks here too, as on every machine).
-  One row per option of the machine's renderer (internal resolution and the like; Enter/A the next value, - the one before), the **Filter** row (above), the **CRT style** row,
+  One row per option of the machine's renderer (internal resolution and the like; Enter/A the next value, - the one before), the **Filter** row (above), the **CRT style** row, the **CRT mask** row while a CRT look is on ([VIDEO](VIDEO.md#crt-and-lcd-looks)),
   the **CRT picture** row (since 1.11.1: **Internal resolution**, the default, keeps the picture as drawn at 2x, 4x or 8x under
   the CRT look; **Console resolution** reduces it to the machine's lines first, a television picture), and **Restore graphics
   defaults**.

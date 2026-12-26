@@ -450,6 +450,7 @@ void rrhk_load_bindings(void) {
     rrhk.fullscreen_last = 1;
     if (RRHK_NO_WINDOW) rrhk.fullscreen = rrhk.fullscreen_last = RRHK_FIRST_DISPLAY;
     rrhk.crt_style = crt_default; rrhk.lcd_style = RR_LCD_REAL; rrhk.crt_picture = RRHK_CRT_PICTURE_INTERNAL;
+    rrhk.crt_mask = RRHK_CRT_MASK_FIRST;
     fit_reset(); fit_game_pair[0] = fit_game_pair[1] = false;
     wheel_load_actions();
     if (!rrhk.ini_file[0]) { drop_shadowed_extras(m); return; }
@@ -461,6 +462,8 @@ void rrhk_load_bindings(void) {
         rrhk.lcd_style = lcd >= 0 && lcd < RR_LCD_STYLES ? lcd : RR_LCD_REAL;
         const int picture = rr_ini_int(rrhk.video_section, L"crt_picture", RRHK_CRT_PICTURE_INTERNAL, rrhk.read_file);
         rrhk.crt_picture = picture >= 0 && picture < RRHK_CRT_PICTURES ? picture : RRHK_CRT_PICTURE_INTERNAL;
+        const int mask = rr_ini_int(rrhk.video_section, L"crt_mask", RRHK_CRT_MASK_FIRST, rrhk.read_file);
+        rrhk.crt_mask = mask >= 0 && mask < RR_CRT_MASKS ? mask : RRHK_CRT_MASK_FIRST;
         fit_scope_load(-1);                                                                        /* D65 */
         fit_game_load();                                                                           /* D68: over them */
     }
@@ -1286,6 +1289,13 @@ void rrhk_crt_picture_next(int step) {
     rrhk.crt_picture = ((rrhk.crt_picture + step) % RRHK_CRT_PICTURES + RRHK_CRT_PICTURES) % RRHK_CRT_PICTURES;
     rrhk_notice(rrhk_crt_picture_name(rrhk.crt_picture), 1800);
     if (!rrhk_write_ready() || !rr_display_save(rrhk.ini_file, rrhk.data_dir, rrhk.video_section, L"crt_picture", rrhk.crt_picture))
+        snprintf(rrhk.status, sizeof rrhk.status, "%s", rr_tr("Config unavailable"));
+}
+/* D35, « CRT mask »: the next value, named and kept in [<Console>.Video] crt_mask. */
+void rrhk_crt_mask_next(int step) {
+    rrhk.crt_mask = ((rrhk.crt_mask + step) % RR_CRT_MASKS + RR_CRT_MASKS) % RR_CRT_MASKS;
+    rrhk_notice(rrhk_crt_mask_name(rrhk.crt_mask), 1800);
+    if (!rrhk_write_ready() || !rr_display_save(rrhk.ini_file, rrhk.data_dir, rrhk.video_section, L"crt_mask", rrhk.crt_mask))
         snprintf(rrhk.status, sizeof rrhk.status, "%s", rr_tr("Config unavailable"));
 }
 /* D65: the size where the player is; set at each step, written once (rrhk_events.c: let go, the bar left, the game closed). */

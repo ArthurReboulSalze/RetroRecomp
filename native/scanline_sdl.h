@@ -49,6 +49,8 @@ typedef struct RrLook {
     int mask_w, mask_h, mask_kind, grid_w, grid_h, grid_sw, grid_sh, grid_kind;
     SDL_Texture *half[3];              /* D35, a 3D machine's Console resolution: the picture halved one, two, three times */
     int half_w[3], half_h[3];
+    int mask_size;                     /* the player's « CRT mask » (RR_CRT_MASK_*) */
+    bool lit;                          /* the picture already carries the look's boost, one gain for its three colours (rrhk_video.c): not added again */
     bool moving;                       /* the picture's size is being changed by hand: an overlay of its size is made again only */
     Uint32 made;                       /* every RR_LOOK_MOVING_MS, stretched meanwhile (a whole overlay is computed pixel by pixel) */
 } RrLook;
@@ -198,7 +200,7 @@ static bool rr_look_lcd(SDL_Renderer *renderer, RrLook *look, SDL_Texture *textu
         look->made = SDL_GetTicks();
     }
     SDL_RenderCopy(renderer, texture, source, dst);
-    if (key >= 0 && rr_lcd_panel(panel)->boost) rr_look_boost(renderer, texture, source, dst, rr_lcd_panel(panel)->boost);
+    if (key >= 0 && rr_lcd_panel(panel)->boost && !look->lit) rr_look_boost(renderer, texture, source, dst, rr_lcd_panel(panel)->boost);
     SDL_RenderCopy(renderer, look->grid, NULL, dst);
     return true;
 }
@@ -225,7 +227,7 @@ static bool rr_look_draw(SDL_Renderer *renderer, RrLook *look, SDL_Texture *text
     else SDL_GetRendererOutputSize(renderer, &out_w, &out_h);
     const int style_key = (int)(style - rr_crt_styles);
     const int mask_kind = kind == RR_LOOK_CRT_CURVED ? style->mask_curved : style->mask_flat;
-    const int mask_scale = rr_crt_mask_scale(style, dst->h);
+    const int mask_scale = rr_crt_mask_cell(style, dst->h, lines, look->mask_size);
     const int mask_key = mask_kind | style->mask_lo << 1 | mask_scale << 9;
     if (!look->beams || look->beams_h != dst->h || look->beams_lines != lines || look->beams_style != style_key) {
         const int args[3] = {dst->h, lines, style_key};
@@ -233,18 +235,19 @@ static bool rr_look_draw(SDL_Renderer *renderer, RrLook *look, SDL_Texture *text
             return false;
         look->beams_h = dst->h; look->beams_lines = lines; look->beams_style = style_key;
     }
-    if (!look->mask || look->mask_w != out_w || look->mask_h != out_h || look->mask_kind != mask_key) {
+    if (!look->mask || look->mask_w != out_w || look->mask_h != out_h || (look->mask_kind != mask_key && !((look->mask_kind ^ mask_key) >> 9 && rr_look_wait(look)))) {
         const int args[3] = {mask_kind, style->mask_lo, mask_scale};
         if (!rr_look_overlay(renderer, &look->mask, out_w, out_h, SDL_BLENDMODE_MOD, SDL_ScaleModeNearest, rr_look_mask_texel, args))
             return false;
         look->mask_w = out_w; look->mask_h = out_h; look->mask_kind = mask_key;
+        look->made = SDL_GetTicks();
     }
     SDL_RendererInfo info;
     const bool targets = SDL_GetRendererInfo(renderer, &info) == 0 && (info.flags & SDL_RENDERER_TARGETTEXTURE);
     if (software || !targets) {
         /* light: the picture, the same brightness boost (added once more, clipped), the beams, the mask; flat */
         SDL_RenderCopy(renderer, texture, source, dst);
-        rr_look_boost(renderer, texture, source, dst, style->boost);
+        if (!look->lit) rr_look_boost(renderer, texture, source, dst, style->boost);
         SDL_RenderCopy(renderer, look->beams, NULL, dst);
         rr_look_mask_copy(renderer, look->mask, dst, out_w, out_h);
         return true;
@@ -282,7 +285,7 @@ static bool rr_look_draw(SDL_Renderer *renderer, RrLook *look, SDL_Texture *text
     SDL_RenderCopy(renderer, rows, NULL, NULL);
     SDL_SetTextureBlendMode(rows, SDL_BLENDMODE_ADD);
     SDL_SetTextureColorMod(rows, (Uint8)style->boost, (Uint8)style->boost, (Uint8)style->boost);   /* the boost, clipped */
-    SDL_RenderCopy(renderer, rows, NULL, NULL);
+    if (!look->lit) SDL_RenderCopy(renderer, rows, NULL, NULL);
     SDL_RenderCopy(renderer, look->beams, NULL, NULL);
     /* glow: an eighth-size copy, stretched back linear and added */
     SDL_SetRenderTarget(renderer, glow);
@@ -291,7 +294,8 @@ static bool rr_look_draw(SDL_Renderer *renderer, RrLook *look, SDL_Texture *text
     SDL_SetRenderTarget(renderer, b);
     SDL_SetTextureScaleMode(glow, SDL_ScaleModeLinear);
     SDL_SetTextureBlendMode(glow, SDL_BLENDMODE_ADD);
-    SDL_SetTextureColorMod(glow, (Uint8)style->glow, (Uint8)style->glow, (Uint8)style->glow);
+    const Uint8 spread = (Uint8)(look->lit ? style->glow * 255 / (255 + style->boost) : style->glow);      /* of the picture before its boost */
+    SDL_SetTextureColorMod(glow, spread, spread, spread);
     SDL_RenderCopy(renderer, glow, NULL, NULL);
     SDL_RenderCopy(renderer, look->frame, NULL, NULL);
     /* back to the screen: flat or curved, then the mask over the picture's rectangle */

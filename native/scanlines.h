@@ -75,6 +75,29 @@ static const RrCrtStyle *rr_crt_style(int style) { return &rr_crt_styles[style >
 static int rr_crt_mask_scale(const RrCrtStyle *style, int height) {
     return style->coarse_mask && height >= 1000 ? 1 + height / 1000 : 1;
 }
+/* What the player's « CRT mask » makes of it (26 December 2026, Arthur on a phone of 400 dots an inch, whose own pixels are too small
+ * to be seen): the screen's pixels, as above, or the game's, its red, green and blue stripes together as wide as a line of the machine
+ * is high. Whole output pixels, so that no stripe is wider than another, and never finer than the style's own. */
+enum { RR_CRT_MASK_SCREEN, RR_CRT_MASK_GAME, RR_CRT_MASKS };
+static int rr_crt_mask_cell(const RrCrtStyle *style, int height, int lines, int mask) {
+    const int own = rr_crt_mask_scale(style, height);
+    if (mask != RR_CRT_MASK_GAME || lines <= 0) return own;
+    const int parts = 3 * lines, cell = (height + parts / 2) / parts;
+    return cell > own ? cell < 64 ? cell : 64 : own;
+}
+
+/* A look's boost (an added copy's colour mod, of 255) as one gain for the three colours of a pixel, as far as its strongest one allows
+ * (gain[]: by that strongest one, in 256ths): the colour keeps its hue, where a clipped addition turns an orange yellow. */
+static void rr_lit_gains(uint32_t gain[256], int boost) {
+    for (uint32_t top = 0; top < 256; ++top) {
+        const uint32_t all = 256u * (255u + (uint32_t)boost) / 255u, most = 255u * 256u / (top ? top : 1u);
+        gain[top] = all < most ? all : most;
+    }
+}
+static uint32_t rr_lit_pixel(uint32_t p, const uint32_t gain[256]) {
+    const uint32_t r = p >> 16 & 255, g = p >> 8 & 255, b = p & 255, top = r > g ? r > b ? r : b : g > b ? g : b, by = gain[top];
+    return (p & 0xff000000u) | (r * by + 128 >> 8) << 16 | (g * by + 128 >> 8) << 8 | (b * by + 128 >> 8);
+}
 
 /* One bright beam per console line, a Gaussian across the line (sigma: 0.24 of a line in the soft style), averaged over the
  * output row: the alpha of a black overlay. No dark gaps below two output rows a line (they cannot be resolved) or above 300

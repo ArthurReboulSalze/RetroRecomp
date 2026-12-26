@@ -687,6 +687,8 @@ static RrhkOptionRows option_rows(void) {
         /* D35: the looks' styles, kept per machine */
         rrhk_option_row_icon(&d, RRHK_KEY_CRT_STYLE, RR_ICON_ROW_FILTER, "CRT style: %s", rrhk_crt_style_name(rrhk.crt_style));
     }
+    if (rrhk.filter == RR_FILTER_CRT_FLAT || rrhk.filter == RR_FILTER_CRT_CURVED)      /* the other looks have no mask */
+        rrhk_option_row_icon(&d, RRHK_KEY_CRT_MASK, RR_ICON_ROW_FILTER, "CRT mask: %s", rrhk_crt_mask_name(rrhk.crt_mask));
     if (m->lcd_screen) rrhk_option_row_icon(&d, RRHK_KEY_LCD_STYLE, RR_ICON_ROW_FILTER, "LCD style: %s", rrhk_lcd_style_name(rrhk.lcd_style));
     hotkey_option_row(&d, RR_COMBO_MODE, SDL_SCANCODE_F4, -1, "F4 Display: %s", rr_option_mode_name(rrhk.fullscreen));
     /* D54 (Arthur, 6 December 2026): in full screen, the desktop's rate or the game's (a changed mode); one choice for this PC.
@@ -1054,6 +1056,10 @@ const char *rrhk_crt_style_name(int style) {
 const char *rrhk_crt_picture_name(int picture) {
     static const char *const names[RRHK_CRT_PICTURES] = {"Internal resolution", "Console resolution"};
     return rr_tr(names[picture >= 0 && picture < RRHK_CRT_PICTURES ? picture : 0]);
+}
+const char *rrhk_crt_mask_name(int mask) {
+    static const char *const names[RR_CRT_MASKS] = {"Screen pixels", "Game pixels"};
+    return rr_tr(names[mask >= 0 && mask < RR_CRT_MASKS ? mask : 0]);
 }
 const char *rrhk_lcd_style_name(int style) {
     static const char *const names[RR_LCD_STYLES] = {"Real screen", "Grid", "Soft screen", "SameBoy", "Authentic GBC"};

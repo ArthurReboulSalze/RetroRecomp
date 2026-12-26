@@ -427,6 +427,7 @@ static void graphics_key(RrhkRun *run, SDL_Scancode key) {
         const int style = m->crt_style >= 0 && m->crt_style < RR_CRT_STYLES ? m->crt_style : RR_CRT_SOFT;
         if (rrhk.crt_style != style) { rrhk_crt_style_set(style); rrhk_notice(rrhk_crt_style_name(style), 1800); }
         if (rrhk.crt_picture != RRHK_CRT_PICTURE_INTERNAL) rrhk_crt_picture_next(-rrhk.crt_picture);
+        if (rrhk.crt_mask != RRHK_CRT_MASK_FIRST) rrhk_crt_mask_next(RRHK_CRT_MASK_FIRST - rrhk.crt_mask);
     }
 }
 
@@ -858,6 +859,8 @@ void rrhk_poll_events(RrhkRun *run) {
             rrhk_widescreen_toggle();
         } else if ((key == RRHK_KEY_CRT_STYLE || key == RRHK_KEY_LCD_STYLE) && from_row) {
             rrhk_look_style_next(key == RRHK_KEY_LCD_STYLE, 1);
+        } else if (key == RRHK_KEY_CRT_MASK && from_row) {
+            rrhk_crt_mask_next(1);
         } else if (key == RRHK_KEY_FIT && from_row) {
             rrhk_fit_open();          /* D65: its bar over the game; Esc, B come back to the row */
         } else if (key == RRHK_KEY_SCREEN_RATE && from_row) {

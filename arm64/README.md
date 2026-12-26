@@ -68,7 +68,8 @@ on a PC, unchanged. Nothing here is released, signed for others or offered to pl
 | `build_sdl.sh`, `build_start.sh`, `build_app.sh` | the pinned SDL2 for Android; the starter; the app |
 | `build_game.sh`, `game.cmake`, `game.map`, `SDL2Config.cmake`, `rr_android.h`, `rr_android.c` | a converted game's own project built for Android: how it finds its folder and its room on the screen |
 | `start.c` | starts a game inside the app, or from a shell for a trial |
-| `AndroidManifest.xml`, `Games.java`, `Play.java`, `Pad.java` | the app: the list; a game's screen, turned or upright; the buttons on the screen, given to the game as a pad, hidden when a real pad is there |
+| `AndroidManifest.xml`, `Games.java`, `Play.java` | the app: the list; a game's screen, turned or upright, made brighter while a CRT or LCD look darkens the picture (nothing is written in the phone's settings) |
+| `Pad.java`, `Console.java`, `Keys.java` | the buttons on the screen, given to the game as a pad, hidden when a real pad is there; each console's own shapes and names; the computers' keyboards and the ColecoVision's keypad |
 
 The menus inside a game are the host kit's own, by finger as everywhere ([HOST_KIT.md](../docs/HOST_KIT.md)). On Android the window options and
 « Sync to display » are left out, and a game's own save is also written when its player leaves it for another app.

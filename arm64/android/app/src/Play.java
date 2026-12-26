@@ -6,6 +6,7 @@ import android.hardware.input.InputManager;
 import android.graphics.Rect;
 import android.os.Bundle;
 import android.os.SystemClock;
+import android.provider.Settings;
 import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.SurfaceHolder;
@@ -55,7 +56,23 @@ public class Play extends SDLActivity implements InputManager.InputDeviceListene
         mLayout.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> { if (r - l != or - ol || b - t != ob - ot) arrange(); });
         getSystemService(InputManager.class).registerInputDeviceListener(this, null);
         whole();
+        mLayout.post(shine);
     }
+
+    /** A look darkens the picture as a tube's mask does: the screen gives that light back while it is on, from what the phone's own setting is now. Nothing is written in the phone's settings. */
+    private final Runnable shine = this::shine;
+    private float shown = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE;
+    private void shine() {
+        int kept = light(), now = Settings.System.getInt(getContentResolver(), Settings.System.SCREEN_BRIGHTNESS, 0);
+        float wanted = kept <= 0 || kept >= 100 || now <= 0 ? WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE : Math.min(1f, now / 255f * 100 / kept);
+        if (wanted != shown) {
+            WindowManager.LayoutParams at = getWindow().getAttributes();
+            at.screenBrightness = shown = wanted;
+            getWindow().setAttributes(at);
+        }
+        mLayout.postDelayed(shine, 400);
+    }
+    private static native int light();                      // start.c
 
     /** Where the game's picture goes: the whole screen with a real pad, else the room the pad on the screen leaves. */
     private void arrange() {
@@ -130,6 +147,7 @@ public class Play extends SDLActivity implements InputManager.InputDeviceListene
 
     /** SDL waits here for the game to end (it writes its saves); a game leaves state behind, so its process goes with it. */
     @Override protected void onDestroy() {
+        if (!mBrokenLibraries) mLayout.removeCallbacks(shine);
         if (!mBrokenLibraries) getSystemService(InputManager.class).unregisterInputDeviceListener(this);
         super.onDestroy();
         System.exit(0);

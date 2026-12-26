@@ -18,7 +18,7 @@
 #endif
 
 typedef int (*Main)(int, char **);
-static int (*volatile menu_state)(void);
+static int (*volatile menu_state)(void), (*volatile look_light)(void);
 static void (*volatile screen_key)(int, int);
 
 __attribute__((visibility("default"))) int rr_start(int argc, char **argv) {
@@ -37,6 +37,7 @@ __attribute__((visibility("default"))) int rr_start(int argc, char **argv) {
     Main start = (Main)dlsym(game, "main");
     if (!start) { SAY("%s: not a game of this app", argv[1]); return 3; }
     menu_state = (int (*)(void))dlsym(game, "rr_android_menu");
+    look_light = (int (*)(void))dlsym(game, "rr_android_light");
     screen_key = (void (*)(int, int))dlsym(game, "rr_android_key");
     int code = start(argc - 1, argv + 1);
     fprintf(stderr, "[android] the game ended, code %d\n", code);
@@ -47,6 +48,8 @@ __attribute__((visibility("default"))) int rr_start(int argc, char **argv) {
 /* Pad.java: 0 the game plays, 1 one of its menus reads the pad, 2 a menu waits for a button to give to an action. And a key of the keyboard on the screen, by SDL's scancode. */
 JNIEXPORT jint JNICALL Java_com_retrorecomp_app_Pad_menu(JNIEnv *env, jclass pad) { (void)env; (void)pad; return menu_state ? menu_state() : 0; }
 JNIEXPORT void JNICALL Java_com_retrorecomp_app_Pad_key(JNIEnv *env, jclass pad, jint scan, jboolean down) { (void)env; (void)pad; if (screen_key) screen_key(scan, down); }
+/* Play.java: about how much of the picture's light the look keeps, of 100. */
+JNIEXPORT jint JNICALL Java_com_retrorecomp_app_Play_light(JNIEnv *env, jclass play) { (void)env; (void)play; return look_light ? look_light() : 100; }
 /* Pad.java: whether the game holds the pad on the screen. Before that SDL makes keys of its buttons, and a key pressed then would never be let go. */
 JNIEXPORT jboolean JNICALL Java_com_retrorecomp_app_Pad_opened(JNIEnv *env, jclass pad, jstring wanted) {
     static int (*count)(void);

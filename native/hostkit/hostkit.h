@@ -157,6 +157,7 @@ typedef struct RrhkUi {
     int crt_style, lcd_style;  /* D35: the CRT looks' style (scanlines.h RR_CRT_*) and the LCD's (RR_LCD_*), in [<Console>.Video] */
     int fit_w[2], fit_h[2];    /* D65: the picture's width and height, per cent (100: unchanged): [0] in the window, [1] in full screen */
     int crt_picture;           /* D35, a 3D machine's « CRT picture »: 0 the internal resolution (default), 1 the console's (crt_picture) */
+    int crt_mask;              /* D35, « CRT mask »: the stripes' size, the screen's pixels or the game's (scanlines.h RR_CRT_MASK_*; crt_mask) */
     /* parent_menu: the menu a menu opened from the Pause menu returns to (Help or F2 from Pause, then back to Pause) */
     int paused;                /* F11 (X68000): the machine does not run, the picture stays, "Paused" is drawn */
     /* The sound and speed controls of every console (decision D12). The sound values are those read at start, from the

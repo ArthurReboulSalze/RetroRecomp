@@ -958,6 +958,16 @@ X68000 too, without asking again**.
       one-pixel stripes of a 4x picture kept a contrast of 0.0000 before and keep 0.07 (soft), 0.23 (sharp) and 0.07 (arcade)
       now, flat; the brightness is the 1x run's within 1 %. CRTS' horizontal blur now acts per column of the picture drawn,
       so the soft and arcade styles still soften one-pixel detail (stage 1 keeps 0.30 of it); the sharp style keeps most.
+    * **« CRT mask »** (26 December 2026; Arthur on a phone, where the mask could not be seen: « s'adapter aux pixels du jeu ou aux pixels de
+      l'écran … que ça soit au choix »): **Screen pixels** (a cell of `rr_crt_mask_scale`, as before: PC pictures unchanged) or **Game pixels**
+      (a red, a green and a blue stripe for a line of the machine), in whole output pixels and never finer than the style's own
+      (`rr_crt_mask_cell`), in both stages and in Hyllian's shader. The row is there while a CRT look is shown. Kept in `[<Console>.Video]
+      crt_mask` (0 or 1); the default is Game pixels where a game has no window (Android), Screen pixels elsewhere. While the bar of « Fit the
+      picture » moves, the mask is drawn again once its size rests. Test switch `RETRORECOMP_HOST_TEST_CRT_MASK`.
+    * **« True colours »** (26 December 2026; the same phone: the looks « dénaturent trop les couleurs »): stage 1's boost is one gain for the
+      three colours of a pixel (`rr_lit_gains`), put in the picture before it is uploaded, where the added copy clips each colour alone. On by
+      itself where a game has no window (Android); a PC keeps the looks its players know (`RETRORECOMP_TRUE_COLOURS=1` tries it).
+      `rrhk_look_light` says about how much light a look keeps, and the Android app raises the screen by as much.
     * **« CRT picture »**, a row of the graphics page after « CRT style » (the owner's yes of 30 November 2026, « Oui, avec
       ce nom »; French « Image CRT »): **Internal resolution** (the default, the paragraph above) or **Console resolution**:
       the picture is first reduced to the machine's lines by halvings, each pixel the mean of four (Direct3D 11: a mipmapped

@@ -48,6 +48,7 @@ bool rrhk_fit_kept(int p) {(void)p;return false;}
 /* the CRT and LCD looks (HOST_KIT D35) */
 const char *rrhk_crt_picture_name(int picture) {(void)picture;return "";}
 const char *rrhk_crt_style_name(int style) {(void)style;return "";}
+const char *rrhk_crt_mask_name(int mask) {(void)mask;return "";}
 const char *rrhk_lcd_style_name(int style) {(void)style;return "";}
 /* multiplayer */
 bool rrhk_session_on;

@@ -83,6 +83,8 @@ typedef struct RrhkRun {
     int ghost_w, ghost_h, ghost_pitch;
     uint64_t ghost_frame;
     bool ghost_valid;
+    uint32_t *lit;             /* the picture with a look's boost in it (lit_picture) */
+    size_t lit_size;
     /* One iteration is begin (events, state requests, pads, the machine's frame) then end (sound, picture, pacing); a guest
      * that owns the loop runs between the end of one and the begin of the next. What the two halves share: */
     bool ran;                      /* this iteration ran the machine (no menu, no pause) */
@@ -161,6 +163,7 @@ void rrhk_sync_notice(void);              /* the outcome, named by a notice */
 #define RRHK_KEY_PRECISION (SDL_NUM_SCANCODES + 28)    /* the "Precision mode" row (G10, D57) */
 #define RRHK_KEY_PAD_LIGHT (SDL_NUM_SCANCODES + 29)    /* the "Pad light" row (D61, 7 December 2026) */
 #define RRHK_KEY_FIT (SDL_NUM_SCANCODES + 30)          /* the "Fit the picture" row (D65, 13 December 2026): opens the bar */
+#define RRHK_KEY_CRT_MASK (SDL_NUM_SCANCODES + 31)     /* the "CRT mask" row (D35), while a CRT look is shown */
 /* D57: the graphics rows of a machine with graphics options, in the options list: RRHK_KEY_GFX_ROW + the row of rrhk_graphics_rows */
 #define RRHK_KEY_GFX_ROW (SDL_NUM_SCANCODES + 64)
 /* G1 (Arthur, 6 December 2026, choice B): the kit's menus at 66 % of the window (rr_menu_panel_layout), the game visible around */
@@ -505,9 +508,14 @@ const char *rrhk_lcd_style_name(int style);
 enum { RRHK_CRT_PICTURE_INTERNAL, RRHK_CRT_PICTURE_CONSOLE, RRHK_CRT_PICTURES };
 const char *rrhk_crt_picture_name(int picture);
 void rrhk_crt_picture_next(int step);
+/* D35, « CRT mask » (26 December 2026): the size of the mask's stripes. A phone's own pixels are too small to be seen: the game's there. */
+enum { RRHK_CRT_MASK_FIRST = RRHK_NO_WINDOW ? RR_CRT_MASK_GAME : RR_CRT_MASK_SCREEN };
+const char *rrhk_crt_mask_name(int mask);
+void rrhk_crt_mask_next(int step);
 void rrhk_look_style_next(bool lcd, int step);
 void rrhk_crt_style_set(int style);   /* G9: the CRT style an F3 look sets, kept without a notice of its own */
 void rrhk_lcd_style_set(int style);   /* the LCD style an F3 look sets (the soft or the real screen), kept quietly */
+int rrhk_look_light(void);           /* video.c: about how much of the picture's light the filter keeps, of 100 (arm64/android raises the screen's) */
 int rrhk_look_style(void);           /* the style of the look the filter shows: the CRT style, the LCD panel, or -1 for the LCD grid */
 bool rrhk_filter_offered(int filter);   /* whether this machine offers the filter: the LCD on a handheld, xBR and Scale2x without a graphics page */
 void rrhk_crt_pass_detail(int detail);   /* the CRT pass and a 3D machine's picture (D35): 0 2D, 1 internal, -n console (mip n) */

@@ -4471,6 +4471,7 @@ static int held_shake;
 #define FIT_H (ui->fit_h[ui->fullscreen != 0])
 #define FIT_KEY_W (ui->fullscreen ? L"fit_width" : L"fit_window_width")
 #define FIT_KEY_H (ui->fullscreen ? L"fit_height" : L"fit_window_height")
+static int held_filter;
 static void held_script(void) {
     RrhkUi *ui = rrhk_ui();
     const int s = step++;
@@ -4523,134 +4524,145 @@ static void held_script(void) {
         button(SDL_CONTROLLER_BUTTON_A, true); held_wait = 48; return;
     case 16:
         CHECK(ui->crt_style == rr_menu_style_step(held_style, 1, 0, RR_CRT_STYLES));
-        button(SDL_CONTROLLER_BUTTON_A, false); held_wait = 2; return;
-    case 17:    /* Right held on the options list: it turns the F2 ring once */
+        button(SDL_CONTROLLER_BUTTON_A, false);
+        /* « CRT mask » (26 December 2026): its row is there with a CRT look only; Enter takes the next size, kept */
+        held_filter = ui->filter; ui->filter = 0;
+        CHECK(ui->crt_mask == RRHK_CRT_MASK_FIRST && rrhk_option_index(RRHK_KEY_CRT_MASK) < 0);
+        ui->filter = RR_FILTER_CRT_FLAT;
+        option_to(RRHK_KEY_CRT_MASK); key(SDL_SCANCODE_RETURN); held_wait = 2; return;
+    case 17:
+        CHECK(ui->crt_mask == RR_CRT_MASK_GAME && ini(L"Test3D.Video", L"crt_mask") == RR_CRT_MASK_GAME);
+        CHECK(!strcmp(rrhk_crt_mask_name(ui->crt_mask), "Game pixels"));
+        rrhk_crt_mask_next(1);
+        CHECK(ui->crt_mask == RR_CRT_MASK_SCREEN && ini(L"Test3D.Video", L"crt_mask") == RR_CRT_MASK_SCREEN);
+        ui->filter = held_filter; rrhk_option_select(0); held_wait = 2; return;
+    case 18:    /* Right held on the options list: it turns the F2 ring once */
         held_menu = ui->menu;
         button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT, true); held_wait = 4; return;
-    case 18:
+    case 19:
         CHECK(ui->menu != held_menu);
         held_menu = ui->menu; held_wait = 40; return;
-    case 19:
+    case 20:
         CHECK(ui->menu == held_menu);
         button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT, false); held_wait = 2; return;
-    case 20:    /* a binding capture: the stick held presses nothing, and nothing repeats */
+    case 21:    /* a binding capture: the stick held presses nothing, and nothing repeats */
         ui->menu = RRHK_MENU_CONTROLS; ui->gamepad_page = 0; ui->row = 1; ui->capturing = 1; held_row = ui->row;
         axis(SDL_CONTROLLER_AXIS_LEFTY, 30000); held_wait = 40; return;
-    case 21:
+    case 22:
         CHECK(ui->row == held_row && ui->capturing == 1);
         ui->capturing = 0; held_wait = 24; return;       /* still held when the capture ends: nothing either */
-    case 22:
+    case 23:
         CHECK(ui->row == held_row);
         axis(SDL_CONTROLLER_AXIS_LEFTY, 0); held_wait = 2; return;
-    case 23:    /* the stick's presses are the menus' alone: no button of the pad is seen held, during nor after */
+    case 24:    /* the stick's presses are the menus' alone: no button of the pad is seen held, during nor after */
         ui->menu = RRHK_MENU_OPTIONS; rrhk_option_select(0);
         axis(SDL_CONTROLLER_AXIS_LEFTY, 30000); held_wait = 30; return;
-    case 24: {
+    case 25: {
         unsigned mask = 0;
         CHECK(rrhk_option_selected() >= 2);
         CHECK(rrhk_pad_mask(0, &mask) ? mask == 0 : true);
         axis(SDL_CONTROLLER_AXIS_LEFTY, 0); held_wait = 4; return;
     }
-    case 25: {
+    case 26: {
         unsigned mask = 0;
         CHECK(rrhk_pad_mask(0, &mask) ? mask == 0 : true);
         button(SDL_CONTROLLER_BUTTON_DPAD_DOWN, true); held_wait = 30; return;      /* the D-pad itself is */
     }
-    case 26: {
+    case 27: {
         unsigned mask = 0;
         CHECK(rrhk_pad_mask(0, &mask) && mask == 1u << SDL_CONTROLLER_BUTTON_DPAD_DOWN);
         hc_focus(SDL_WINDOWEVENT_FOCUS_LOST); held_wait = 2; return;
     }
-    case 27:    /* the focus lost with the D-pad held: nothing moves, nor when it comes back, until it is let go */
+    case 28:    /* the focus lost with the D-pad held: nothing moves, nor when it comes back, until it is let go */
         held_row = rrhk_option_selected(); held_wait = 24; return;
-    case 28:
+    case 29:
         CHECK(rrhk_option_selected() == held_row);
         hc_focus(SDL_WINDOWEVENT_FOCUS_GAINED); held_wait = 24; return;
-    case 29:
+    case 30:
         CHECK(rrhk_option_selected() == held_row);
         button(SDL_CONTROLLER_BUTTON_DPAD_DOWN, false);
         rrhk_option_select(0); axis(SDL_CONTROLLER_AXIS_LEFTY, 30000); held_wait = 24; return;
-    case 30:    /* the same with the stick, and pushed another way while another window has the focus */
+    case 31:    /* the same with the stick, and pushed another way while another window has the focus */
         CHECK(rrhk_option_selected() >= 1);
         hc_focus(SDL_WINDOWEVENT_FOCUS_LOST); held_wait = 2; return;
-    case 31: held_row = rrhk_option_selected(); held_wait = 24; return;
-    case 32:
-        CHECK(rrhk_option_selected() == held_row);
-        axis(SDL_CONTROLLER_AXIS_LEFTY, -30000); held_wait = 24; return;
+    case 32: held_row = rrhk_option_selected(); held_wait = 24; return;
     case 33:
         CHECK(rrhk_option_selected() == held_row);
-        hc_focus(SDL_WINDOWEVENT_FOCUS_GAINED); held_wait = 24; return;
+        axis(SDL_CONTROLLER_AXIS_LEFTY, -30000); held_wait = 24; return;
     case 34:
         CHECK(rrhk_option_selected() == held_row);
+        hc_focus(SDL_WINDOWEVENT_FOCUS_GAINED); held_wait = 24; return;
+    case 35:
+        CHECK(rrhk_option_selected() == held_row);
         axis(SDL_CONTROLLER_AXIS_LEFTY, 0); held_wait = 4; return;
-    case 35:    /* a diagonal that shakes around 45 degrees stays the direction first taken */
+    case 36:    /* a diagonal that shakes around 45 degrees stays the direction first taken */
         ui->menu = RRHK_MENU_OPTIONS; rrhk_option_select(0); held_menu = ui->menu; held_shake = 0;
         axis(SDL_CONTROLLER_AXIS_LEFTY, 26000); held_from = rrhk_test_clock; held_wait = 2; return;
-    case 36:
+    case 37:
         axis(SDL_CONTROLLER_AXIS_LEFTX, held_shake % 2 ? 24500 : 27500);
         if (++held_shake < 8) { --held_part; held_wait = 1; return; }
         held_wait = 1; return;
-    case 37:
+    case 38:
         CHECK(ui->menu == held_menu);
         CHECK(held_paced(rrhk_option_selected()));      /* one press and its repeats, no more: the time is read, a busy PC is slower */
         axis(SDL_CONTROLLER_AXIS_LEFTY, 4000); axis(SDL_CONTROLLER_AXIS_LEFTX, 30000); held_wait = 4; return;
-    case 38:    /* pushed frankly to the side: the other direction, at once */
+    case 39:    /* pushed frankly to the side: the other direction, at once */
         CHECK(ui->menu != held_menu);
         axis(SDL_CONTROLLER_AXIS_LEFTX, 0); axis(SDL_CONTROLLER_AXIS_LEFTY, 0); held_wait = 4; return;
-    case 39:    /* « Keep this mode? » asked over a held direction: only a fresh press answers it */
+    case 40:    /* « Keep this mode? » asked over a held direction: only a fresh press answers it */
         ui->menu = RRHK_MENU_OPTIONS; rrhk_option_select(0);
         button(SDL_CONTROLLER_BUTTON_DPAD_DOWN, true); held_wait = 4; return;
-    case 40: {
+    case 41: {
         SDL_DisplayMode mode;
         CHECK(SDL_GetDesktopDisplayMode(0, &mode) == 0);
         rrhk_refresh_ask(&mode, 60000); held_wait = 60; return;
     }
-    case 41:    /* (answerable after a while on the screen, in real time: the repeats go on meanwhile and after) */
+    case 42:    /* (answerable after a while on the screen, in real time: the repeats go on meanwhile and after) */
         if (!rrhk_refresh_answerable()) { --held_part; SDL_Delay(5); return; }
         if (held_shake != -1) { held_shake = -1; held_wait = 60; --held_part; return; }
         CHECK(rrhk_refresh_asking());
         button(SDL_CONTROLLER_BUTTON_DPAD_DOWN, false); held_wait = 2; return;
-    case 42:
-        button(SDL_CONTROLLER_BUTTON_A, true); held_wait = 2; return;
     case 43:
+        button(SDL_CONTROLLER_BUTTON_A, true); held_wait = 2; return;
+    case 44:
         CHECK(!rrhk_refresh_asking());
         button(SDL_CONTROLLER_BUTTON_A, false); held_wait = 2; return;
-    case 44:    /* D65's bar: Right held grows the width, as each press does */
+    case 45:    /* D65's bar: Right held grows the width, as each press does */
         rrhk_fit_open(); ui->menu = RRHK_MENU_FIT; held_row = FIT_W; held_from = rrhk_test_clock;
         held_style = ini(L"Test3D.Video", FIT_KEY_W);
         button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT, true); held_wait = 40; return;
-    case 45:    /* ... and is written once, let go */
+    case 46:    /* ... and is written once, let go */
         CHECK(held_paced(FIT_W - held_row) && FIT_W - held_row >= 5 && rrhk_fit_held());
         CHECK(ini(L"Test3D.Video", FIT_KEY_W) == held_style);
         button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT, false); held_wait = 2; return;
-    case 46:
+    case 47:
         CHECK(!rrhk_fit_held() && ini(L"Test3D.Video", FIT_KEY_W) == FIT_W);
         button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT, true); held_wait = 2; return;
-    case 47:    /* the bar left with the direction still held: written too */
+    case 48:    /* the bar left with the direction still held: written too */
         key(SDL_SCANCODE_ESCAPE); held_wait = 3; return;
-    case 48:
+    case 49:
         CHECK(ui->menu == RRHK_MENU_OPTIONS && ini(L"Test3D.Video", FIT_KEY_W) == FIT_W);
         button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT, false);
         rrhk_fit_open(); rrhk_fit_key(SDL_SCANCODE_DOWN); rrhk_fit_key(SDL_SCANCODE_DOWN); rrhk_fit_key(SDL_SCANCODE_DOWN); held_wait = 2; return;
-    case 49:    /* held on the two buttons: the second one, and it stays there */
+    case 50:    /* held on the two buttons: the second one, and it stays there */
         CHECK(rrhk_fit_selected() == 4); held_shake = 0;
         button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT, true); held_wait = 2; return;
-    case 50:
+    case 51:
         CHECK(rrhk_fit_selected() == 5);
         if (++held_shake < 30) { --held_part; held_wait = 1; return; }
         button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT, false); rrhk_fit_key(SDL_SCANCODE_RETURN); held_wait = 2; return;
-    case 51:    /* held on « Settings »: this game's own, once, never back and forth */
+    case 52:    /* held on « Settings »: this game's own, once, never back and forth */
         CHECK(FIT_W == 100 && FIT_H == 100);
         CHECK(rrhk_profile_switch_offered() && !rrhk_profile_switch_on()); held_shake = 0;
         for (int i = 0; i < 5 && rrhk_fit_selected(); ++i) rrhk_fit_key(SDL_SCANCODE_UP);
         CHECK(rrhk_fit_selected() == 0);
         button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT, true); held_wait = 2; return;
-    case 52:
+    case 53:
         CHECK(rrhk_profile_switch_on() && ui->menu == RRHK_MENU_FIT);
         if (++held_shake < 30) { --held_part; held_wait = 1; return; }
         button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT, false); held_wait = 2; return;
-    case 53: button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT, true); held_wait = 2; return;
-    case 54:
+    case 54: button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT, true); held_wait = 2; return;
+    case 55:
         CHECK(!rrhk_profile_switch_on());
         button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT, false); held_wait = 2; return;
     default:

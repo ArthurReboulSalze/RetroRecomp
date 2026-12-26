@@ -581,6 +581,9 @@ static bool open_run(const RrhkMachine *m, const char *title, int scale) {
     const char *crt_picture = r->test_frames ? getenv("RETRORECOMP_HOST_TEST_CRT_PICTURE") : NULL;
     if (crt_picture && crt_picture[0] >= '0' && crt_picture[0] < '0' + RRHK_CRT_PICTURES && !crt_picture[1])
         rrhk.crt_picture = crt_picture[0] - '0';
+    /* D35, « CRT mask » of a test run: 0 the screen's pixels, 1 the game's */
+    const char *crt_mask = r->test_frames ? getenv("RETRORECOMP_HOST_TEST_CRT_MASK") : NULL;
+    if (crt_mask && crt_mask[0] >= '0' && crt_mask[0] < '0' + RR_CRT_MASKS && !crt_mask[1]) rrhk.crt_mask = crt_mask[0] - '0';
     const char *crt_pass = r->test_frames ? getenv("RETRORECOMP_HOST_TEST_CRT_PASS") : NULL;   /* "0": stage 1 on the card too */
     r->crt_pass_off = crt_pass && !strcmp(crt_pass, "0");
     /* D35: a run opening on a CRT look or an LCD style on the card compiles the graphics card's pass now rather than in its first frame */
@@ -1120,6 +1123,7 @@ static void close_run(RrhkRun *r) {
     rr_scanlines_destroy(&r->scanlines);
     rr_look_destroy(&r->look);
     SDL_free(r->ghost); r->ghost = NULL; r->ghost_size = 0; r->ghost_valid = false;
+    SDL_free(r->lit); r->lit = NULL; r->lit_size = 0;
     rrhk_crt_pass_release();
     SDL_ShowCursor(SDL_ENABLE);
     refresh_close();          /* D54: SDL_DestroyWindow gives the desktop's mode back */
