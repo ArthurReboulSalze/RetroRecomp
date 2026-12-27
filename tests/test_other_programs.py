@@ -49,7 +49,7 @@ class Case(unittest.TestCase):
     def setUp(self):
         room = tempfile.TemporaryDirectory(prefix='rr-other-', ignore_cleanup_errors=True)
         self.addCleanup(room.cleanup)
-        self.root = Path(room.name)
+        self.root = Path(room.name).resolve()         # Windows may name the temporary folder shortly (RUNNER~1); a shortcut gives the long name
 
     def write(self, value):
         text = value if isinstance(value, str) else json.dumps(value)
