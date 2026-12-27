@@ -103,7 +103,7 @@ public:
         const int certain = paula.level_stays();
         if (certain < 3 || (agnus.v == 0 && agnus.h < 0x12)) return certain < 3 || agnus.h >= 15 ? 0 : 3;
         if (late >= quiet || agnus.blitter.running()) return 3;
-        return static_cast<uint32_t>(std::max(3, agnus.steady(static_cast<int>(quiet - late))));
+        return static_cast<uint32_t>(std::max(3, agnus.calm(static_cast<int>(quiet - late))));
     }
     // Who has the bus in the present colour clock.
     uint8_t owner() const { return bus.owner; }
@@ -162,6 +162,7 @@ private:
     }
     Place place(const RrMemory &memory, uint32_t address) const;
     void run_some(const RrMemory &memory, uint32_t count);
+    void went_ahead();
     void on_bus(uint16_t word) { data = word, data_owed = false; }
     uint16_t last_on_bus(const RrMemory &memory);
     uint32_t wait(const RrMemory &memory, Place where);

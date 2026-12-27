@@ -131,6 +131,11 @@ void Machine::run(const RrMemory &memory, uint32_t count) {
 
 void Machine::run_some(const RrMemory &memory, uint32_t count) {
     while (count > 0) count -= advance(memory, count);
+    went_ahead();
+}
+
+// The machine is past the CPU's last access ahead of it.
+void Machine::went_ahead() {
     if (const uint64_t at = std::exchange(ahead_at, 0)) {
         if (at > data_at) on_bus(data_ahead);
         if (aga && at == agnus.now) bus.owner = OWNER_CPU;
@@ -140,7 +145,8 @@ void Machine::run_some(const RrMemory &memory, uint32_t count) {
 // Some of the next `most` clocks, one at least. Returns how many. `cpu_waits`: none after a free one, from the one that is number `before` on.
 RR_FLATTEN uint32_t Machine::advance(const RrMemory &memory, uint32_t most, bool cpu_waits, uint32_t before) {
     most = std::min(most, quiet - late);
-    const int steady = most > 0 ? agnus.steady(static_cast<int>(most)) : 0;
+    // A Blitter at work goes no further than the bitplanes' pattern is known.
+    const int steady = most == 0 ? 0 : agnus.blitter.running() ? agnus.steady(static_cast<int>(most)) : agnus.calm(static_cast<int>(most));
     if (steady < 1) {
         step(memory);
         return 1;
@@ -294,7 +300,7 @@ uint32_t Machine::wait_for_bus(const RrMemory &memory) {
         agnus.hold_blitter = missed >= Agnus::CPU_PATIENCE;
         // A Blitter that works counts for itself what the CPU misses.
         const bool blits = agnus.blitter.running();
-        const uint32_t clocks = advance(memory, blits ? MOST_CLOCKS : agnus.planes_in_a_row() + 1, true);
+        const uint32_t clocks = advance(memory, MOST_CLOCKS, true);
         waited += clocks;
         if (!blits) missed = static_cast<uint8_t>(std::min<uint32_t>(missed + clocks - 1, Agnus::CPU_PATIENCE));
     }
@@ -463,11 +469,16 @@ RR_APART uint32_t Machine::access_now(const RrMemory &memory, uint32_t address, 
     address &= 0xffffff;
     const Place where = place(memory, address);
     uint32_t waited = 0;
-    // With the Blitter at work, those clocks and the wait in one go.
-    const bool on_bus = where == Place::Chip || where == Place::Custom || where == Place::Slow;
-    if (on_bus && clocks && !ahead_at && agnus.blitter.running() && agnus.steady(MOST_CLOCKS) > static_cast<int>(clocks) && quiet - late > clocks) {
-        const uint32_t done = advance(memory, MOST_CLOCKS, true, clocks), some = std::min(done, clocks);
-        clocks -= some, waited = done - some;
+    // Those clocks and the wait in one go.
+    if ((where == Place::Chip || where == Place::Custom || where == Place::Slow) && clocks && quiet - late > clocks) {
+        const bool blits = agnus.blitter.running();
+        if (blits ? !ahead_at && agnus.steady(MOST_CLOCKS) > static_cast<int>(clocks) : agnus.calm(MOST_CLOCKS) > static_cast<int>(clocks)) {
+            // The last of them can be an Amiga 1200's CPU's own already.
+            const uint32_t had = aga && ahead_at == agnus.now + clocks;
+            const uint32_t done = advance(memory, MOST_CLOCKS, true, clocks + had), some = std::min(done, clocks);
+            clocks -= some, waited = done - some;
+            went_ahead();
+        }
     }
     if (clocks) run_some(memory, clocks);
     waited += wait(memory, where);

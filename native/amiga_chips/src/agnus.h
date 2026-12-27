@@ -29,7 +29,7 @@ struct Leap {
     uint8_t *owners;            // who had the bus, by the clock of the line, where it was not free
     // How many slots in a row a CPU that waits for the bus has missed: then the leap ends with the first free one. Null: none waits.
     uint8_t *missed;
-    int before;                 // with a Blitter at work: it only starts to after so many clocks
+    int before;                 // the first of them that counts
     Bus last;                   // the last clock
     uint16_t data = 0, data_h = 0;      // the last word on the data bus, and its clock; 0: there was none
     bool data_owed = false;             // it is the Blitter's `last_word` once that has paid
@@ -65,6 +65,11 @@ public:
         if (h + 1 >= steady_end) find_steady();
         return std::min(most, steady_end - h - 1);
     }
+    // The same, but for the bitplanes' comparators and the refresh: where the Blitter stands still `leap` sees to those as it goes.
+    int calm(int most) {
+        if (h + 1 >= calm_end) find_calm();
+        return std::min(most, calm_end - h - 1);
+    }
     // How many of the next clocks raise no interrupt, for certain: neither a blit's end does, nor a MOVE of the Copper to INTREQ or INTENA, nor a word for Paula.
     uint32_t nothing_raised() const {
         // Steady clocks bring neither the Copper nor a word; with a Blitter at work it is not worth looking further.
@@ -72,7 +77,7 @@ public:
         if (raised_next[0] | raised_next[1]) return 0;
         int most = copper.sleeps_until(*this) - h - 1;
         // The first word of a sound can.
-        if (sound_wanted && h < 0x13) most = std::min(most, std::max(0, 0x0c - h));
+        if (sound_wanted) most = std::min(most, next_sound_slot() - h - 1);
         // A write to DMACON may be among those that wait.
         if (waiting) most = copper_dma() ? std::min(most, 2) : 0;
         if (blitter.running()) most = std::min(most, blitter.clocks_left() + 2);
@@ -131,7 +136,7 @@ private:
         uint64_t written;       // when a write to SPRxCTL last took effect
     };
 
-    int steady_end = 0;                         // the first clock of this line not known to be steady
+    int steady_end = 0, calm_end = 0;           // the first clock of this line not known to be steady, and not known to be calm
     uint16_t dmacon_changed = UINT16_MAX;       // the line of DMACON's last change, and when
     uint64_t dmacon_changed_at = 0;
     uint16_t dmacon_before[2]{};                // two clocks and one clock ago
@@ -204,7 +209,15 @@ private:
     int leap_owing(ChipRam ram, int count, Leap &leap);
     int leap_with_blitter(ChipRam ram, int count, Leap &leap);
     void find_steady();
+    void find_calm();
+    void restless() { steady_end = calm_end = 0; }
+    void leap_by_units(ChipRam ram, int count, Leap &leap);
     int next_sprite_slot() const;
+    // The next clock of this line that a sound channel wants.
+    int next_sound_slot() const {
+        const int past = h < 0x0d ? 0 : std::min((h - 0x0d) / 2 + 1, 4), wanted = sound_wanted >> past;
+        return wanted ? 0x0d + 2 * (past + std::countr_zero(static_cast<unsigned>(wanted))) : clocks_now;
+    }
     void next_line();
     void window_edges();
     void fetch_limits(uint16_t clock);
