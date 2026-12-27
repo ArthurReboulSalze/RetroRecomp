@@ -484,7 +484,7 @@ RAW_FILES = frozenset(('native/saturn_machine/patches/01-word-lanes.patch', 'nat
                        'native/saturn_machine/patches/30-dmac-16-byte-units.patch', 'native/saturn_machine/patches/31-standby-registers.patch', 'native/saturn_machine/patches/32-standby-end.patch',
                        'native/saturn_machine/patches/33-erase-area.patch', 'native/saturn_machine/patches/34-cell-scroll.patch', 'native/saturn_machine/patches/35-cell-scroll-corrections.patch', 'native/saturn_machine/patches/36-sh2-signals.patch',
                        'native/saturn_machine/patches/37-vdp1-change-of-field.patch', 'native/saturn_machine/patches/38-reserved-reads.patch', 'native/saturn_machine/patches/39-external-media.patch',
-                       'native/saturn_machine/patches/40-loop-entries.patch',
+                       'native/saturn_machine/patches/40-loop-entries.patch', 'native/saturn_machine/patches/41-callers-wait.patch',
                        'assets/neogeo-catalogue.json', 'assets/cps1-catalogue.json', 'assets/cps2-catalogue.json', 'assets/konami-catalogue.json', 'assets/gx400-catalogue.json', 'assets/mitchell-catalogue.json',
                        'assets/sys16-catalogue.json', 'assets/sys18-catalogue.json', 'assets/sys32-catalogue.json', 'assets/xboard-catalogue.json', 'assets/yboard-catalogue.json', 'assets/sys24-catalogue.json',
                        # The ScummVM patch is applied byte for byte (-text) and the GPL text is pinned LF (.gitattributes).

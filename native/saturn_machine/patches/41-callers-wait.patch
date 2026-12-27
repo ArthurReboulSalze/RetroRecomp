@@ -1,0 +1,258 @@
+diff --git a/engine/machine.c b/engine/machine.c
+index 156169d..61e1a4d 100644
+--- a/engine/machine.c
++++ b/engine/machine.c
+@@ -64,6 +64,8 @@ typedef struct {
+     SaturnFunctionFiber *fiber;
+     Sh2StepResult result;
+     bool dispatch_resume, interpreter_fallback;
++    bool callers_wait;               /* The interpreter runs an unknown callee; the native frames that called it wait on the fiber (interpret_callee) ... */
++    uint32_t callee_return, callee_stack; /* ... for this address with this stack pointer. */
+     uint32_t miss_pc;
+     SaturnNativeMissReason miss_reason;
+     uint64_t hold_until;             /* This SH-2 signalled the other one and waits: until that one has come this far (hold_sender) ... */
+@@ -1194,7 +1196,7 @@ static void reset_cpu(SaturnCpu *cpu, bool slave, uint64_t clocks)
+     cpu->function = (Sh2FunctionContext){0};
+     cpu->result = SH2_STEP_OK;
+     cpu->dispatch_resume = false;
+-    cpu->interpreter_fallback = false;
++    cpu->interpreter_fallback = cpu->callers_wait = false;
+     cpu->stats.in_fallback = false;
+     cpu->held = cpu->in_store = false;
+     cpu->hold_until = 0;
+@@ -1884,7 +1886,7 @@ static void clear_function_execution(SaturnCpu *cpu)
+     cpu->function = (Sh2FunctionContext){0};
+     cpu->result = SH2_STEP_OK;
+     cpu->dispatch_resume = false;
+-    cpu->interpreter_fallback = false;
++    cpu->interpreter_fallback = cpu->callers_wait = false;
+     cpu->stats.in_fallback = false;
+ }
+ 
+@@ -1910,6 +1912,28 @@ static bool record_more_miss(SaturnCpu *cpu, uint32_t pc, uint32_t source, Satur
+     return true;
+ }
+ 
++/* One more place where native code was left for the interpreter. */
++static void count_miss(SaturnCpu *cpu, uint32_t pc, SaturnNativeMissReason reason, uint32_t source)
++{
++    SaturnCpuStats *stats = &cpu->stats;
++    unsigned row = 0;
++    while (row < stats->miss_count && (stats->misses[row].target_pc != pc ||
++           stats->misses[row].source_pc != source || stats->misses[row].reason != reason))
++        ++row;
++    if (row < stats->miss_count)
++        ++stats->misses[row].hits;
++    else if (row < SATURN_NATIVE_MISS_ROWS) {
++        stats->misses[row] = (SaturnNativeMiss){pc, source, reason, cpu->machine->frames, 1};
++        ++stats->miss_count;
++    } else if (!record_more_miss(cpu, pc, source, reason))
++        ++stats->miss_overflow;
++    ++stats->fallback_episodes;
++    if (stats->fallback_episodes <= 8)
++        fprintf(stderr,"native_fallback processor=%s pc=%08x reason=%u field=%llu\n",
++            cpu==&cpu->machine->cpu[SATURN_MASTER] ? "master-sh2" : "slave-sh2",
++            pc, (unsigned)reason, (unsigned long long)cpu->machine->frames);
++}
++
+ static void use_function_fallback(SaturnCpu *cpu, uint32_t pc,
+                                   SaturnNativeMissReason reason, uint32_t source)
+ {
+@@ -1937,29 +1961,13 @@ static void use_function_fallback(SaturnCpu *cpu, uint32_t pc,
+         ++stats->native_rebounds;
+         return;
+     }
+-    unsigned row = 0;
+-    while (row < stats->miss_count && (stats->misses[row].target_pc != pc ||
+-           stats->misses[row].source_pc != source || stats->misses[row].reason != reason))
+-        ++row;
+-    if (row < stats->miss_count)
+-        ++stats->misses[row].hits;
+-    else if (row < SATURN_NATIVE_MISS_ROWS) {
+-        stats->misses[row] = (SaturnNativeMiss){pc, source, reason, cpu->machine->frames, 1};
+-        ++stats->miss_count;
+-    } else if (!record_more_miss(cpu, pc, source, reason))
+-        ++stats->miss_overflow;
+-    ++stats->fallback_episodes;
++    count_miss(cpu, pc, reason, source);
+     stats->in_fallback = true;
+-    if (stats->fallback_episodes <= 8)
+-        fprintf(stderr,"native_fallback processor=%s pc=%08x reason=%u field=%llu\n",
+-            cpu==&cpu->machine->cpu[SATURN_MASTER] ? "master-sh2" : "slave-sh2",
+-            pc, (unsigned)reason, (unsigned long long)cpu->machine->frames);
+     cpu->interpreter_fallback = true;
+ }
+ 
+-static void unbound_function_miss(SaturnCpu *cpu)
++static void transfer_miss(SaturnCpu *cpu, uint32_t source, uint32_t target)
+ {
+-    const uint32_t source = cpu->function.pc, target = cpu->function.unbound_target;
+     if (cpu->miss_reason == SATURN_MISS_MODULE_MISMATCH && cpu->miss_pc == target)
+         return;
+     uint16_t word = 0;
+@@ -1971,6 +1979,11 @@ static void unbound_function_miss(SaturnCpu *cpu)
+     cpu->miss_reason = indirect ? SATURN_MISS_UNBOUND_INDIRECT : SATURN_MISS_UNBOUND_BRANCH;
+ }
+ 
++static void unbound_function_miss(SaturnCpu *cpu)
++{
++    transfer_miss(cpu, cpu->function.pc, cpu->function.unbound_target);
++}
++
+ /* A slice of native code runs to the event known when it began. A command given to a device in the middle may make a nearer one: the slice
+    then ends there, at the next safepoint, as the instruction-by-instruction machine would see it. Power Slave asks the CD block thousands of
+    small questions and waits for each answer: told only at the end of the slice, its loading took several times as long. */
+@@ -2100,6 +2113,67 @@ static Sh2Function resolve_function(void *user, uint32_t pc)
+     return entry;
+ }
+ 
++static void read_state(Sh2FunctionContext *function, const Sh2State *state)
++{
++    function->pc = state->pc;
++    memcpy(function->registers.r, state->r, sizeof(state->r));
++    function->registers.sr = state->sr;
++    function->registers.gbr = state->gbr;
++    function->registers.vbr = state->vbr;
++    function->registers.pr = state->pr;
++    function->registers.mach = state->mach;
++    function->registers.macl = state->macl;
++    function->sleeping = state->sleeping;
++}
++
++#ifndef SATURNLLR_STOP_ON_MISS
++/* The body of a function that has none. The interpreter runs it from the scheduler, instruction by instruction, while the native frames that
++   called it stay where they are on this fiber, and goes on natively in every function it knows. Left instead with its frames gone, a program
++   ran interpreted up to the head of its main loop: the whole rest of a field for one small effect met in play. */
++static Sh2FunctionResult interpret_callee(Sh2FunctionContext *function)
++{
++    SaturnCpu *cpu = function->user;
++    const uint32_t back = function->registers.pr, stack = function->registers.r[15];
++    const uint32_t source = function->unknown_source ? function->unknown_source : back - 4;
++    function->unknown_source = 0;
++    for (bool counted = false;;) {
++        charge_function(cpu);
++        const Sh2Function entry = resolve_function(cpu, function->pc);
++        if (entry) {
++            check_begin(cpu);
++            const Sh2FunctionResult result = sh2_function_finish_tails(function, entry(function));
++            if (result != SH2_FUNCTION_RETURNED || cpu->result != SH2_STEP_OK || cpu->dispatch_resume)
++                return result;
++        } else {
++            if (!counted) {
++                transfer_miss(cpu, source, function->pc);
++                count_miss(cpu, function->pc, cpu->miss_reason, source);
++                counted = true;
++            }
++            check_cancel(cpu->machine);
++            publish_function(cpu, &cpu->context.state);
++            cpu->context.state.delay_pending = false;
++            sh7604_cache_purge(&cpu->cache);      /* as in use_function_fallback */
++            cpu->callee_return = back;
++            cpu->callee_stack = stack;
++            cpu->interpreter_fallback = cpu->callers_wait = cpu->stats.in_fallback = true;
++            saturn_function_fiber_yield(cpu->fiber);      /* Back when the interpreter returned, or reached a function that has a body. */
++            read_state(function, &cpu->context.state);
++        }
++        if (function->pc == back && function->registers.r[15] == stack) {
++            check_begin(cpu);
++            return SH2_FUNCTION_RETURNED;
++        }
++    }
++}
++
++static Sh2Function resolve_callee(void *user, uint32_t pc)
++{
++    const Sh2Function entry = resolve_function(user, pc);
++    return entry ? entry : interpret_callee;
++}
++#endif
++
+ static void retire_function_loader(void *user, const Sh2FunctionCode *image, uint32_t source, uint32_t destination)
+ {
+     SaturnCpu *cpu = user;
+@@ -2363,20 +2437,16 @@ static void run_function_cpu(void *user)
+ static bool start_function_cpu(SaturnCpu *cpu)
+ {
+     SaturnMachine *machine = cpu->machine;
+-    const Sh2State *state = &cpu->context.state;
+     Sh2FunctionContext *function = &cpu->function;
+-    function->pc = state->pc;
+-    memcpy(function->registers.r, state->r, sizeof(state->r));
+-    function->registers.sr = state->sr;
+-    function->registers.gbr = state->gbr;
+-    function->registers.vbr = state->vbr;
+-    function->registers.pr = state->pr;
+-    function->registers.mach = state->mach;
+-    function->registers.macl = state->macl;
+-    function->sleeping = state->sleeping;
++    read_state(function, &cpu->context.state);
+     function->service = function_service;
+     function->memory = function_memory;
++#ifdef SATURNLLR_STOP_ON_MISS
+     function->resolve = resolve_function;
++#else
++    function->resolve = resolve_callee;
++    function->unknown = interpret_callee;
++#endif
+     function->tail_transfer = retire_function_loader;
+     function->restart_transfer = restart_function_loader;
+     function->user = cpu;
+@@ -2435,6 +2505,7 @@ static Sh2StepResult step_function_machine(SaturnMachine *machine)
+         if (machine->function_write_fault) {
+             for (unsigned i = 0; i < 2; ++i) {
+                 SaturnCpu *parked = &machine->cpu[i];
++                parked->callers_wait = false;         /* Native frames may be of the code just written over: none is gone back to. */
+                 if (parked->in_store)
+                     parked->function.exit_after_instruction = true; /* Its registers are on its stack: it ends the instruction first. */
+                 else if (parked->fiber)
+@@ -2449,8 +2520,12 @@ static Sh2StepResult step_function_machine(SaturnMachine *machine)
+             /* RTE is self-contained, so a handler may bind during an episode.
+                A partial interrupt entry or delayed branch must finish first. */
+             if (result == SH2_STEP_OK && state->pc != before + 2 && !state->delay_pending && !state->sleeping && !state->irq_inhibit &&
+-                !cpu->context.interrupt_stage && bound_function_pc(cpu, state->pc))
+-                clear_function_execution(cpu);
++                !cpu->context.interrupt_stage) {
++                if (cpu->callers_wait && ((state->pc == cpu->callee_return && state->r[15] == cpu->callee_stack) || bound_function_pc(cpu, state->pc)))
++                    cpu->interpreter_fallback = cpu->callers_wait = cpu->stats.in_fallback = false; /* interpret_callee goes on. */
++                else if (!cpu->callers_wait && bound_function_pc(cpu, state->pc))
++                    clear_function_execution(cpu);
++            }
+         }
+         else if (cpu->function.sleeping && !serviced && !signal_wakes(cpu)) {
+             const uint64_t left = machine->slave_running && (cpu->frt.enable & 0x80) ? wait_lead(cpu) : fuel;
+@@ -3100,6 +3175,7 @@ static bool park_function_cpus(SaturnMachine *machine)
+             /* The interpreter owns the state; the parked fiber is stale and is only ever destroyed. */
+             saturn_function_fiber_destroy(cpu->fiber);
+             cpu->fiber = NULL;
++            cpu->callers_wait = false;
+             continue;
+         }
+         /* A fiber's host stack cannot be kept: publish its registers and restart from them on the next turn. */
+diff --git a/external/sh2-recomp-core/include/sh2_recomp/function.h b/external/sh2-recomp-core/include/sh2_recomp/function.h
+index 739bcdb..2259f13 100644
+--- a/external/sh2-recomp-core/include/sh2_recomp/function.h
++++ b/external/sh2-recomp-core/include/sh2_recomp/function.h
+@@ -43,6 +43,10 @@ struct Sh2FunctionContext {
+     bool (*service)(Sh2FunctionContext *context);
+     bool (*memory)(void *user, uint32_t address, unsigned size, bool write, uint32_t *value);
+     Sh2Function (*resolve)(void *user, uint32_t address);
++    /* When set, a transfer without a bound target chains here, the target in
++       pc and the branch in unknown_source, instead of leaving native code. */
++    Sh2Function unknown;
++    uint32_t unknown_source;
+     void (*tail_transfer)(void *user, const Sh2FunctionCode *from, uint32_t source, uint32_t destination);
+     bool (*restart_transfer)(void *user, const Sh2FunctionCode *from, uint32_t source, uint32_t destination);
+     Sh2FunctionMemory mapped[3];
+diff --git a/external/sh2-recomp-core/src/function_emit.c b/external/sh2-recomp-core/src/function_emit.c
+index 95338a1..e685e19 100644
+--- a/external/sh2-recomp-core/src/function_emit.c
++++ b/external/sh2-recomp-core/src/function_emit.c
+@@ -420,7 +420,7 @@ static void emit_support(FILE *out)
+           "#define SH2_IDLE(address, size, mask, zero) do { SH2_COST(); if (context->fuel && context->service && context->idle_poll && context->idle_poll(context, (address), (size), (mask), (zero))) { context->pending_cost += context->fuel; context->fuel = 0; } } while (0)\n"
+           "#define SH2_COMPLETED(next_pc, delayed, target) do { if (context->exit_after_instruction) { context->exit_after_instruction = false; context->fault_delay_pending = (delayed); context->fault_delay_target = (target); SH2_PUBLISH(next_pc); return SH2_FUNCTION_EXIT; } } while (0)\n"
+           "#define SH2_BUS_FAULT() do { context->fault_delay_pending = in_delay_slot; context->fault_delay_target = delay_destination; SH2_PUBLISH(op_pc); return SH2_FUNCTION_FAULT; } while (0)\n"
+-          "#define SH2_UNBOUND(at, target) do { SH2_PUBLISH(SH2_PC(at)); context->unbound_target = (target); context->has_unbound_target = true; return SH2_FUNCTION_FAULT; } while (0)\n"
++          "#define SH2_UNBOUND(at, target) do { if (context->unknown) { const uint32_t unknown_pc = (target); context->unknown_source = SH2_PC(at); SH2_PUBLISH(unknown_pc); SH2_CHAIN(context->unknown); } SH2_PUBLISH(SH2_PC(at)); context->unbound_target = (target); context->has_unbound_target = true; return SH2_FUNCTION_FAULT; } while (0)\n"
+           "#define SH2_RESOLVE(callee, target, at, name) const Sh2Function callee = name##_lookup(context, (target)); if (!callee) SH2_UNBOUND(at, target)\n"
+           "#define SH2_TAIL(target, at, name) do { SH2_RESOLVE(callee, target, at, name); if (context->tail_transfer) context->tail_transfer(context->user, &name##_image, SH2_PC(at), (target)); SH2_PUBLISH(target); SH2_CHAIN(callee); } while (0)\n"
+           "#define sh2_op_register(c, i, v) (regs.r[i] = (v))\n"
