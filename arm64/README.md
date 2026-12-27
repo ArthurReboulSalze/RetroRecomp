@@ -22,7 +22,7 @@ Nothing of one computer or one phone is written in the scripts. Put it in `arm64
 | `RR_PHONE_OTHER`, `_DISPLAY`, `_FOLDER` | another program of the phone that uses the same display app: its name, its display's process name, its folder with a `joue.sh ferme` that closes it | none |
 | `RR_PHONE_OUT` | what is prepared for the phone | `.build/arm64-phone` |
 | `RR_ANDROID`, `RR_ANDROID_NDK`, `RR_ANDROID_API` | for the Android app: where its games and libraries are made, Google's NDK (r28c), the oldest Android it starts on | `android` in the bench's folder, `ndk` in it, 30 |
-| `RR_ANDROID_LIBS`, `RR_ANDROID_CLASSES`, `RR_ANDROID_CODE`, `RR_ANDROID_LABEL`, `RR_ANDROID_DEBUG` | for the Android app: `android/build_app.sh` says what each one is | the first two are asked for |
+| `RR_ANDROID_LIBS`, `RR_ANDROID_CLASSES`, `RR_ANDROID_ICONS`, `RR_ANDROID_CODE`, `RR_ANDROID_LABEL`, `RR_ANDROID_DEBUG` | for the Android app: `android/build_app.sh` says what each one is | the first two are asked for |
 | `RR_ANDROID_TOOLS`, `RR_ANDROID_JAR`, `RR_APK_KEY`, `RR_APK_KEY_PASSWORD`, `RR_PILLOW_PYTHON` | for the icon: `phone/build_app.sh` says what each one is | asked for |
 
 Your own games go in `bench/programs.local.txt` (ignored) and, as files, in the bench's `roms` folder, outside the repository.
@@ -58,7 +58,7 @@ RR_ARM64_WORK=~/arm64 python3 arm64/bench/compare.py authzx
 
 ## `android/`: converted games as an Android app (in development)
 
-An app that holds no game: a list of the games in its own folder, and each game drawn by the phone's graphics chip through SDL2, without Termux and
+An app that holds no game: the covers of the games in its own folder, as in the PC's front-end, and each game drawn by the phone's graphics chip through SDL2, without Termux and
 without X11. A game is one file, read by the app, with its settings and saves in `datas` beside it. It is built from the C of a conversion made
 on a PC, unchanged. Nothing here is released, signed for others or offered to players; no ROM and no converted game belongs in it.
 
@@ -68,8 +68,20 @@ on a PC, unchanged. Nothing here is released, signed for others or offered to pl
 | `build_sdl.sh`, `build_start.sh`, `build_app.sh` | the pinned SDL2 for Android; the starter; the app |
 | `build_game.sh`, `game.cmake`, `game.map`, `SDL2Config.cmake`, `rr_android.h`, `rr_android.c` | a converted game's own project built for Android: how it finds its folder and its room on the screen |
 | `start.c` | starts a game inside the app, or from a shell for a trial |
-| `AndroidManifest.xml`, `Games.java`, `Play.java` | the app: the list; a game's screen, turned or upright, made brighter while a CRT or LCD look darkens the picture (nothing is written in the phone's settings) |
+| `Games.java`, `Wall.java`, `Sheet.java` | the front-end: the machines in a strip, their covers, the panels (a game's actions, the menu, the questions) |
+| `Library.java` | the games found, what the PC says of each one, and what belongs to the player: favourites, names, last played, order |
+| `shared.py`, `Shared.java` | what the app takes from the converter as it is: the machines, the words in eight languages, the themes, the font; and the app's own words |
+| `AndroidManifest.xml`, `Play.java` | the app; a game's screen, turned or upright, made brighter while a CRT or LCD look darkens the picture (nothing is written in the phone's settings) |
 | `Pad.java`, `Console.java`, `Keys.java` | the buttons on the screen, given to the game as a pad, hidden when a real pad is there; each console's own shapes and names; the computers' keyboards and the ColecoVision's keypad |
+
+**The front-end.** A tap plays, a long press opens the game's actions, two fingers make the covers bigger or smaller. A pad or a keyboard has the PC's
+buttons: L1 and R1 change the machine, Y opens the actions, Select searches, B goes back. In the app's own folder:
+
+| Path | What it is |
+|---|---|
+| `Games/<console's folder of the PC>/<game>`, `datas` beside it | the game, one file; its settings and saves. Deleting a game leaves its saves |
+| `Cards/<console>/<game>/card.json`, `cover.png` | what the PC knows of it, all optional: `system`, `identity` (the dump's SHA-256), `title`, `year`, `developer`, `gun`, `converted` (milliseconds); its cover |
+| `player.json` | the player's own choices; a game is known there by its machine and its dump's digest, never by a path |
 
 **The floating stick** (options, « Touch pad », kept for each machine; the cross is the default). It comes where the thumb lands on the left half of
 the screen, under the picture when the phone stands upright, above the keyboard when it is out. A direction begins 0.9 mm from its middle, and the

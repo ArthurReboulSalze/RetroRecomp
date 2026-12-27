@@ -3,97 +3,517 @@ package com.retrorecomp.app;
 import android.app.Activity;
 import android.app.ActivityManager;
 import android.content.Intent;
-import android.graphics.Typeface;
-import android.graphics.drawable.GradientDrawable;
-import android.graphics.drawable.StateListDrawable;
+import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.ImageDecoder;
+import android.graphics.Insets;
+import android.graphics.Paint;
+import android.net.Uri;
 import android.os.Bundle;
+import android.text.Editable;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
+import android.text.TextUtils;
+import android.text.TextWatcher;
+import android.text.format.Formatter;
+import android.text.style.ForegroundColorSpan;
+import android.text.style.RelativeSizeSpan;
 import android.view.Gravity;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.View;
-import android.view.ViewGroup;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
+import android.view.accessibility.AccessibilityNodeInfo;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputMethodManager;
+import android.widget.AdapterView;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
 import java.io.File;
-import java.util.Arrays;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.TreeMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
-/** The games of the app's folder, by console, as on a computer: files/Games/<Console>/<game>, its `datas` beside it. A finger, a pad's cross or a keyboard chooses. */
+/** The front-end of the PC, made for a finger: the machines in a strip, their covers under it. A tap plays, a long press opens the game's actions; a pad or a keyboard has the PC's buttons. */
 public class Games extends Activity {
-    private static final int GOLD = 0xFFD4A737;
-    private LinearLayout list;
+    private static final int GAME = 1, PICTURE = 2;
+    private static final ExecutorService behind = Executors.newSingleThreadExecutor();
+    private Library library;
+    private FrameLayout root;
+    private LinearLayout strip, info, empty;
+    private HorizontalScrollView slide;
+    private FrameLayout bar;
+    private Wall wall;
+    private Sheet sheet;
+    private Runnable reopen;                                         // the panel on the screen, for a screen that is drawn again
+    private EditText typed;
+    private TextView none, noneText, infoTitle, infoText;
+    private String shelf = "", before = "", pictureFor;
+    private Insets edges = Insets.NONE;
+    private boolean pad, starting, launched, read;                // launched: a second tap before the game covers the wall starts nothing
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
-        list = new LinearLayout(this);
-        list.setOrientation(LinearLayout.VERTICAL);
-        int side = dp(24);
-        list.setPadding(side, dp(16), side, dp(32));
-        ScrollView all = new ScrollView(this);
-        all.setFitsSystemWindows(true);
-        all.setBackgroundColor(0xFF101014);
-        all.addView(list, new ViewGroup.LayoutParams(-1, -2));
-        setContentView(all);
+        if (!isTaskRoot() && (getIntent().getFlags() & Intent.FLAG_ACTIVITY_NEW_TASK) != 0) { finish(); return; }          // started a second time over a game: the game comes back instead
+        Shared.load(this);
+        library = new Library(getFilesDir());
+        Shared.choose(library.kept("language"), library.kept("theme"));
+        if (state != null) { pictureFor = state.getString("picture"); shelf = state.getString("shelf", ""); }
+        build();
     }
-    @Override protected void onResume() { super.onResume(); launched = false; fill(); }
+    @Override protected void onSaveInstanceState(Bundle state) { super.onSaveInstanceState(state); state.putString("picture", pictureFor); state.putString("shelf", launched || !shelf.equals("all") ? shelf : ""); }
+    @Override protected void onResume() { super.onResume(); launched = false; look(); }
+    @Override public void onConfigurationChanged(android.content.res.Configuration now) { super.onConfigurationChanged(now); if (library.kept("language").isEmpty()) Shared.choose("", library.kept("theme")); Runnable panel = sheet == null ? null : reopen; build(); fill(false); if (panel != null) panel.run(); }
 
+    /** Reads the folder again, away from the screen: a game may have come or gone. */
+    private void look() {
+        behind.execute(() -> {
+            List<Library.Game> found = library.scan();
+            runOnUiThread(() -> { if (isDestroyed()) return; library.take(found); boolean first = !read; read = true; fill(first); });
+        });
+    }
+
+    // ---- the screen
+
+    private int dp(float v) { return Sheet.dp(this, v); }
+    private void build() {
+        sheet = null;
+        String asked = typed == null ? null : typed.getText().toString();
+        root = new FrameLayout(this);
+        root.setBackgroundColor(Shared.header);
+        LinearLayout all = Sheet.column(this);
+        bar = new FrameLayout(this);
+        all.addView(bar, new LinearLayout.LayoutParams(-1, dp(48)));
+        View line = new View(this); line.setBackgroundColor(Shared.line); all.addView(line, new LinearLayout.LayoutParams(-1, Math.max(1, dp(1))));
+        FrameLayout middle = new FrameLayout(this);
+        middle.setBackgroundColor(Shared.background);
+        String inSight = wall == null ? null : wall.inSight();
+        wall = new Wall(this, library.number("slot"));
+        wall.stay(inSight);
+        wall.resized = () -> library.keep("slot", String.valueOf(wall.slot()));
+        wall.setOnItemClickListener((list, v, at, id) -> play(wall.game(at)));
+        wall.setOnItemLongClickListener((list, v, at, id) -> { actions(wall.game(at)); return true; });
+        wall.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(AdapterView<?> list, View v, int at, long id) { tell(); }
+            @Override public void onNothingSelected(AdapterView<?> list) { tell(); }
+        });
+        middle.addView(wall, new FrameLayout.LayoutParams(-1, -1));
+        empty = Sheet.column(this);
+        empty.setGravity(Gravity.CENTER);
+        ImageView cartridge = new ImageView(this);
+        try (java.io.InputStream in = getAssets().open("icon.webp")) { cartridge.setImageBitmap(android.graphics.BitmapFactory.decodeStream(in)); } catch (IOException e) { /* the words are enough */ }
+        empty.addView(cartridge, new LinearLayout.LayoutParams(dp(96), dp(96)));
+        none = Sheet.words(this, "", 21, Shared.gold); none.setGravity(Gravity.CENTER); none.setPadding(dp(24), dp(16), dp(24), dp(6)); empty.addView(none);
+        noneText = Sheet.words(this, "", 15, Shared.text); noneText.setGravity(Gravity.CENTER); noneText.setPadding(dp(32), 0, dp(32), dp(16)); empty.addView(noneText);
+        middle.addView(empty, new FrameLayout.LayoutParams(-1, -1));
+        all.addView(middle, new LinearLayout.LayoutParams(-1, 0, 1));
+        all.addView(hints());
+        root.addView(all, new FrameLayout.LayoutParams(-1, -1));
+        root.setOnApplyWindowInsetsListener((v, in) -> { edges = in.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime()); fit(); return WindowInsets.CONSUMED; });
+        setContentView(root);
+        getWindow().setDecorFitsSystemWindows(false);
+        typed = null;
+        if (asked == null) strip(); else search(asked);
+        bars();
+        fit();
+        info.setVisibility(pad ? View.VISIBLE : View.GONE);
+    }
+    private void fit() {
+        boolean buttons = info.getVisibility() == View.VISIBLE;       // each part goes under the camera and the bars with its colour, not with its words
+        bar.setPadding(edges.left, edges.top, edges.right, 0); bar.getLayoutParams().height = dp(48) + edges.top;
+        info.setPadding(dp(20) + edges.left, 0, dp(20) + edges.right, edges.bottom); info.getLayoutParams().height = dp(50) + edges.bottom;
+        empty.setPadding(edges.left, 0, edges.right, buttons ? 0 : edges.bottom);
+        boolean upright = getResources().getConfiguration().screenWidthDp < 600;
+        int side = dp(upright ? 16 : 20);
+        wall.setPadding(side + edges.left, dp(14), side + edges.right, dp(12) + (buttons ? 0 : edges.bottom));
+        root.requestLayout();
+        if (sheet != null) sheet.clear(edges.top, edges.right, edges.bottom);
+    }
+    /** A phone lying down has little height: its bars leave it to the covers, and come back at a slide from the edge. */
+    private void bars() {
+        WindowInsetsController c = getWindow().getDecorView().getWindowInsetsController();
+        if (c == null) return;
+        c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+        if (getResources().getConfiguration().screenHeightDp < 480) c.hide(WindowInsets.Type.statusBars()); else c.show(WindowInsets.Type.systemBars());
+        int dark = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+        c.setSystemBarsAppearance(Shared.light() ? dark : 0, dark);
+    }
+    @Override public void onWindowFocusChanged(boolean focus) { super.onWindowFocusChanged(focus); if (focus) bars(); }
+
+    private ImageView tool(int icon, String what, Runnable act) {
+        ImageView t = new ImageView(this);
+        t.setImageResource(icon); t.setColorFilter(Shared.text); t.setScaleType(ImageView.ScaleType.CENTER);
+        t.setContentDescription(what); t.setFocusable(true); t.setBackground(Sheet.states(this, 0, false)); t.setOnClickListener(v -> act.run());
+        return t;
+    }
+    private void strip() {
+        typed = null;
+        bar.removeAllViews();
+        LinearLayout row = new LinearLayout(this);
+        row.addView(tool(R.drawable.i_search, Shared.say("search"), () -> search("")), new LinearLayout.LayoutParams(dp(48), -1));
+        strip = new LinearLayout(this);
+        slide = new HorizontalScrollView(this);
+        slide.setHorizontalScrollBarEnabled(false); slide.setHorizontalFadingEdgeEnabled(true); slide.setFadingEdgeLength(dp(28)); slide.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        slide.addView(strip, new FrameLayout.LayoutParams(-2, -1));
+        row.addView(slide, new LinearLayout.LayoutParams(0, -1, 1));
+        row.addView(tool(R.drawable.i_menu, Shared.say("menu"), this::menu), new LinearLayout.LayoutParams(dp(48), -1));
+        bar.addView(row, new FrameLayout.LayoutParams(-1, -1));
+    }
+
+    /** One machine of the strip; the one shown is in gold, a bar under it. */
+    private static final class Tab extends TextView {
+        final String shelf;
+        private final Paint line = new Paint();
+        Tab(Activity a, String shelf) { super(a); this.shelf = shelf; line.setColor(Shared.gold); }
+        @Override protected void onDraw(Canvas c) { super.onDraw(c); int side = Sheet.dp(getContext(), 11); if (isSelected()) c.drawRect(side, getHeight() - Sheet.dp(getContext(), 3), getWidth() - side, getHeight(), line); }
+    }
+    private void tab(String name, String to, int count) {
+        Tab t = new Tab(this, to);
+        boolean on = to.equals(shelf);
+        SpannableStringBuilder text = new SpannableStringBuilder(name).append(" ").append(String.valueOf(count));
+        int from = name.length();
+        text.setSpan(new RelativeSizeSpan(0.75f), from, text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        text.setSpan(new ForegroundColorSpan(Shared.muted), from, text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        t.setText(text); t.setTypeface(Shared.font); t.setTextSize(on ? 16 : 14); t.setTextColor(on ? Shared.gold : Shared.muted);
+        t.setGravity(Gravity.CENTER); t.setPadding(dp(11), 0, dp(11), 0); t.setFocusable(true); t.setSelected(on); t.setBackground(Sheet.states(this, 0, false));
+        t.setContentDescription(name + ", " + Shared.say(count == 1 ? "game" : "games", "count", count));
+        if (to.equals("favorites")) {
+            android.graphics.drawable.Drawable star = getDrawable(R.drawable.i_star).mutate();
+            star.setTint(Shared.gold); star.setBounds(0, 0, dp(14), dp(14));
+            t.setCompoundDrawables(star, null, null, null); t.setCompoundDrawablePadding(dp(4));
+        }
+        t.setOnClickListener(v -> go(to));
+        strip.addView(t, new LinearLayout.LayoutParams(-2, -1));
+    }
+    /** The shelves in the PC's order: favourites, all, the light-gun games, then each machine that has games. */
+    private List<String> shelves() {
+        TreeMap<Integer, String> machines = new TreeMap<>();
+        int unknown = 1000;
+        for (Library.Game g : library.games) if (!machines.containsValue(g.console)) machines.put(g.machine == null ? unknown++ : g.machine.order, g.console);
+        List<String> out = new ArrayList<>();
+        out.add("favorites"); out.add("all");
+        if (!library.on("shoot").isEmpty()) out.add("shoot");
+        out.addAll(machines.values());
+        return out;
+    }
+    private String called(String to) {
+        if (to.equals("favorites") || to.equals("all") || to.equals("shoot")) return Shared.say(to);
+        Shared.Machine m = Shared.machine(to);
+        return m == null ? to : Shared.label(m);
+    }
+
+    private void go(String to) {
+        shelf = to;
+        if (!to.equals("all") && !to.startsWith("?")) library.keep("shelf", to);              // as on the PC, the app never opens on all the machines nor on a search
+        fill(true);
+    }
+    /** Shows the shelf again: another one, or what changed in it. */
+    private void fill(boolean fromTheTop) {
+        if (!read) return;
+        List<String> all = shelves();
+        if (typed == null && !all.contains(shelf)) {
+            String kept = library.kept("shelf");
+            shelf = all.contains(kept) && !library.on(kept).isEmpty() ? kept : all.get(all.size() - 1).equals("all") ? "all" : first(all);
+            fromTheTop = true;
+        }
+        Library.Game was = wall.game(wall.getSelectedItemPosition());
+        List<Library.Game> games = library.on(typed == null ? shelf : "?" + typed.getText());
+        wall.show(games, fromTheTop);
+        if (!fromTheTop && was != null) wall.stay(was.key);
+        if (typed == null) {
+            boolean held = strip.hasFocus();
+            boolean spoken = false;
+            for (int i = 0; i < strip.getChildCount(); ++i) spoken |= strip.getChildAt(i).isAccessibilityFocused();
+            strip.removeAllViews();
+            for (String to : all) tab(called(to), to, library.on(to).size());
+            int at = all.indexOf(shelf);
+            View on = strip.getChildAt(at);
+            if (held) on.requestFocus();
+            if (spoken) on.post(() -> on.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null));
+            slide.post(() -> slide.smoothScrollTo(on.getLeft() + on.getWidth() / 2 - slide.getWidth() / 2, 0));
+        }
+        empty.setVisibility(games.isEmpty() ? View.VISIBLE : View.GONE);
+        boolean nothing = library.games.isEmpty();
+        empty.getChildAt(0).setVisibility(nothing ? View.VISIBLE : View.GONE);
+        none.setText(nothing ? Shared.say("none") : "");
+        none.setVisibility(nothing ? View.VISIBLE : View.GONE);
+        noneText.setText(nothing ? Shared.say("none_text") : typed == null ? Shared.say("favorites_empty")
+            : typed.getText().toString().trim().isEmpty() ? Shared.say("search_hint") : Shared.say("search_none", "query", typed.getText().toString().trim()));
+        if (pad && sheet == null && typed == null && !strip.hasFocus()) choose();
+        tell();
+        if (nothing) shelf = "";                                      // the first games to come open on their machine
+    }
+    private String first(List<String> all) { for (String s : all) if (!s.equals("favorites") && !s.equals("all") && !s.equals("shoot")) return s; return "all"; }
+
+    private void search(String text) {
+        if (typed == null) before = shelf;
+        bar.removeAllViews();
+        LinearLayout row = new LinearLayout(this);
+        row.addView(tool(R.drawable.i_back, Shared.say("back"), this::leaveSearch), new LinearLayout.LayoutParams(dp(48), -1));
+        typed = new EditText(this);
+        Sheet.dress(typed);
+        typed.setHint(Shared.say("search")); typed.setSingleLine(true); typed.setBackground(null); typed.setPadding(dp(8), 0, dp(8), 0);
+        typed.setImeOptions(EditorInfo.IME_ACTION_SEARCH | EditorInfo.IME_FLAG_NO_EXTRACT_UI); typed.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        typed.setText(text); typed.setSelection(text.length());
+        typed.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
+            @Override public void onTextChanged(CharSequence s, int a, int b, int c) { }
+            @Override public void afterTextChanged(Editable s) { fill(true); }
+        });
+        typed.setOnEditorActionListener((v, action, e) -> { keyboard(false); if (wall.count() > 0) choose(); return true; });
+        row.addView(typed, new LinearLayout.LayoutParams(0, -1, 1));
+        row.addView(tool(R.drawable.i_close, Shared.say("close"), () -> { if (typed.length() > 0) typed.setText(""); else leaveSearch(); }), new LinearLayout.LayoutParams(dp(48), -1));
+        bar.addView(row, new FrameLayout.LayoutParams(-1, -1));
+        fill(true);
+        if (sheet == null && text.isEmpty()) { typed.requestFocus(); typed.post(() -> keyboard(true)); }
+    }
+    private void leaveSearch() { keyboard(false); strip(); shelf = before; fill(true); }
+    private void keyboard(boolean show) {
+        InputMethodManager m = getSystemService(InputMethodManager.class);
+        if (show && typed != null) m.showSoftInput(typed, 0); else m.hideSoftInputFromWindow(root.getWindowToken(), 0);
+    }
+
+    // ---- a pad or a keyboard: the chosen game and the buttons at the bottom, as on the PC
+
+    private View hints() {
+        info = new LinearLayout(this);
+        info.setGravity(Gravity.CENTER_VERTICAL); info.setBackgroundColor(Shared.header);
+        LinearLayout left = Sheet.column(this);
+        infoTitle = Sheet.words(this, "", 14, Shared.text); infoText = Sheet.words(this, "", 12, Shared.muted);
+        for (TextView t : new TextView[] {infoTitle, infoText}) { t.setSingleLine(true); t.setEllipsize(TextUtils.TruncateAt.END); left.addView(t); }
+        info.addView(left, new LinearLayout.LayoutParams(0, -2, 1));
+        if (getResources().getConfiguration().screenWidthDp >= 600) { hint("A", 0xFF3E8E4E, "play"); hint("B", 0xFFA33F3F, "back"); hint("Y", 0xFF8F7A24, "actions"); }
+        info.setLayoutParams(new LinearLayout.LayoutParams(-1, dp(50)));
+        return info;
+    }
+    private void hint(String button, int colour, String what) {
+        TextView b = Sheet.words(this, button, 12, 0xFFFFFFFF);
+        b.setGravity(Gravity.CENTER); b.setBackground(Sheet.plate(this, colour, 0, 12));
+        LinearLayout.LayoutParams at = new LinearLayout.LayoutParams(dp(24), dp(24)); at.leftMargin = dp(20); at.rightMargin = dp(8);
+        info.addView(b, at); info.addView(Sheet.words(this, Shared.say(what), 14, Shared.text));
+    }
+    private void tell() {
+        Library.Game g = wall.game(wall.getSelectedItemPosition());
+        infoTitle.setText(g == null ? "" : g.title);
+        infoText.setText(g == null ? "" : about(g, " · ", false) + " · " + Shared.say("sorted", "order", Shared.say(library.order())));
+    }
+    private String about(Library.Game g, String between, boolean size) {
+        StringBuilder s = new StringBuilder(called(g.console));
+        if (!g.year.isEmpty()) s.append(between).append(g.year);
+        if (!g.developer.isEmpty()) s.append(between).append(g.developer);
+        s.append(between);
+        if (g.played <= 0) s.append(Shared.say("never"));
+        else {
+            long days = Math.max(0, ChronoUnit.DAYS.between(Instant.ofEpochMilli(g.played).atZone(ZoneId.systemDefault()).toLocalDate(), LocalDate.now()));
+            s.append(days == 0 ? Shared.say("today") : days == 1 ? Shared.say("yesterday") : Shared.say("days", "days", days));
+        }
+        if (size) s.append(between).append(Formatter.formatShortFileSize(this, g.size));
+        return s.toString();
+    }
+    private void pad(boolean now) {
+        if (pad == now) return;
+        pad = now;
+        info.setVisibility(now ? View.VISIBLE : View.GONE);
+        fit(); tell();
+    }
+    @Override public boolean dispatchTouchEvent(MotionEvent e) {
+        boolean done = super.dispatchTouchEvent(e);
+        if (e.getActionMasked() == MotionEvent.ACTION_UP || e.getActionMasked() == MotionEvent.ACTION_CANCEL) pad(false);       // not under the finger: the wall would move, and a long press be a tap
+        return done;
+    }
+    @Override public boolean dispatchKeyEvent(KeyEvent e) {
+        int key = e.getKeyCode();
+        boolean down = e.getAction() == KeyEvent.ACTION_DOWN, once = down && e.getRepeatCount() == 0, way = key >= KeyEvent.KEYCODE_DPAD_UP && key <= KeyEvent.KEYCODE_DPAD_CENTER;
+        if (down && (way || KeyEvent.isGamepadButton(key))) {
+            boolean came = !pad, unseen = wall.getSelectedItemPosition() < 0;
+            pad(true);
+            if (came && sheet == null && typed == null && !strip.hasFocus()) { choose(); if (unseen && key == KeyEvent.KEYCODE_BUTTON_A) return true; }          // it shows the chosen game first
+        }
+        if (sheet != null) {                                         // its rows alone; the button that opened it closes it
+            if (key == KeyEvent.KEYCODE_BUTTON_Y || key == KeyEvent.KEYCODE_BUTTON_START || key == KeyEvent.KEYCODE_MENU) { if (once) sheet.close(); return true; }
+            if (key == KeyEvent.KEYCODE_ESCAPE) { if (once) onBackPressed(); return true; }
+            return super.dispatchKeyEvent(e);
+        }
+        switch (key) {
+            case KeyEvent.KEYCODE_BUTTON_Y: case KeyEvent.KEYCODE_BUTTON_START: case KeyEvent.KEYCODE_MENU:
+                if (once) { Library.Game g = wall.hasFocus() ? wall.game(wall.getSelectedItemPosition()) : null; if (g == null) menu(); else actions(g); }
+                return true;
+            case KeyEvent.KEYCODE_BUTTON_L1: case KeyEvent.KEYCODE_PAGE_UP: if (down) next(-1); return true;
+            case KeyEvent.KEYCODE_BUTTON_R1: case KeyEvent.KEYCODE_PAGE_DOWN: if (down) next(1); return true;
+            case KeyEvent.KEYCODE_BUTTON_SELECT: case KeyEvent.KEYCODE_SEARCH: if (once && typed == null) search(""); return true;
+            case KeyEvent.KEYCODE_ESCAPE: if (once) onBackPressed(); return true;
+            default: return super.dispatchKeyEvent(e);
+        }
+    }
+    /** The wall takes the pad, and shows the chosen cover: Android leaves its finger mode at a cross, not at the other buttons of a pad. */
+    private void choose() { wall.requestFocusFromTouch(); if (wall.getSelectedItemPosition() < 0 && wall.count() > 0) wall.setSelection(0); }
+    private void next(int by) {
+        if (typed != null || !read) return;
+        List<String> all = shelves();
+        go(all.get(Math.floorMod(all.indexOf(shelf) + by, all.size())));
+    }
+    @Override public void onBackPressed() {
+        if (sheet != null) sheet.close();
+        else if (typed != null) leaveSearch();
+        else moveTaskToBack(true);
+    }
+
+    // ---- the panels
+
+    private void open(Sheet s, Runnable again) {
+        if (sheet != null) { root.removeView(sheet); }
+        sheet = s; reopen = again;
+        root.getChildAt(0).setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        ((LinearLayout)root.getChildAt(0)).setDescendantFocusability(LinearLayout.FOCUS_BLOCK_DESCENDANTS);
+        root.getChildAt(0).clearFocus();                             // the keys go to the panel, not to the wall behind it
+        s.clear(edges.top, edges.right, edges.bottom);
+        s.open(root);
+    }
+    private void shut() {
+        sheet = null; reopen = null;
+        root.getChildAt(0).setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
+        ((LinearLayout)root.getChildAt(0)).setDescendantFocusability(LinearLayout.FOCUS_AFTER_DESCENDANTS);
+        keyboard(false);
+        if (pad) choose();
+    }
+    private void actions(Library.Game of) {
+        if (of == null) return;
+        Library.Game g = library.now(of);
+        keyboard(false);
+        Sheet s = new Sheet(this, false, g, g.title, about(g, "\n", true), this::shut);
+        s.row(R.drawable.i_play, Shared.say("play"), null, true, () -> { s.close(); play(g); });
+        s.row(R.drawable.i_star, Shared.say(g.favorite ? "favorite_remove" : "favorite_add"), null, false, () -> { s.close(); library.favorite(g); fill(false); });
+        TextView[] order = new TextView[1];
+        order[0] = s.row(R.drawable.i_sort, Shared.say("sort"), Shared.say(library.order()), false, () -> { library.nextOrder(); order[0].setText(Shared.say(library.order())); fill(false); wall.stay(g.key); });
+        s.row(R.drawable.i_pen, Shared.say("rename"), null, false, () -> rename(g, g.title));
+        s.row(R.drawable.i_picture, Shared.say("cover"), null, false, () -> {
+            s.close(); pictureFor = g.card.getPath();
+            try { startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*"), PICTURE); } catch (android.content.ActivityNotFoundException e) { say("bad_picture"); }
+        });
+        s.rule();
+        s.row(R.drawable.i_trash, Shared.say("delete"), null, false, () -> delete(g));
+        open(s, () -> actions(g));
+    }
+    private void delete(Library.Game g) {
+        Sheet q = new Sheet(this, true, null, Shared.say("delete_question", "title", g.title), Shared.say("delete_note"), this::shut);
+        q.buttons(Shared.say("cancel"), Shared.say("delete_yes"), () -> { q.close(); library.delete(g); fill(false); });
+        open(q, () -> delete(g));
+    }
+    private void rename(Library.Game g, String text) {
+        Sheet q = new Sheet(this, true, null, Shared.say("rename_title"), g.name, this::shut);
+        EditText field = q.field(text);
+        Runnable done = () -> { q.close(); library.rename(g, field.getText().toString()); fill(false); };
+        field.setImeOptions(EditorInfo.IME_ACTION_DONE | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
+        field.setOnEditorActionListener((v, action, e) -> { done.run(); return true; });
+        q.buttons(Shared.say("cancel"), Shared.say("ok"), done);
+        open(q, () -> rename(g, field.getText().toString()));
+        field.post(() -> getSystemService(InputMethodManager.class).showSoftInput(field, 0));
+    }
+    private void menu() {
+        keyboard(false);
+        Sheet s = new Sheet(this, false, null, null, null, this::shut);
+        TextView[] order = new TextView[1];
+        order[0] = s.row(R.drawable.i_sort, Shared.say("sort"), Shared.say(library.order()), false, () -> { library.nextOrder(); order[0].setText(Shared.say(library.order())); fill(!pad); });
+        s.row(R.drawable.i_theme, Shared.say("theme"), Shared.say("theme_" + Shared.theme), false, this::chooseTheme);
+        s.row(R.drawable.i_globe, Shared.say("language"), Shared.languageName(Shared.language), false, this::chooseLanguage);
+        s.row(R.drawable.i_info, Shared.say("about"), null, false, this::about);
+        long size = 0;
+        for (Library.Game g : library.games) size += g.size;
+        int n = library.games.size();
+        s.note(Shared.say(n == 1 ? "game" : "games", "count", n) + " · " + Formatter.formatShortFileSize(this, size) + " · " + Shared.say("free", "size", Formatter.formatShortFileSize(this, getFilesDir().getUsableSpace())));
+        open(s, this::menu);
+    }
+    private void chooseTheme() {
+        Sheet t = new Sheet(this, false, null, Shared.say("theme"), null, this::shut);
+        for (String one : Shared.themes) {
+            android.graphics.drawable.GradientDrawable colours = Sheet.plate(this, Shared.colourOf(one, "gold"), 0, 11);
+            colours.setStroke(dp(6), Shared.colourOf(one, "background")); colours.setBounds(0, 0, dp(22), dp(22));
+            mark(t, Shared.say("theme_" + one), one.equals(Shared.theme), () -> { library.keep("theme", one); again(); }).setCompoundDrawables(null, null, colours, null);
+        }
+        open(t, this::chooseTheme);
+    }
+    private void chooseLanguage() {
+        Sheet l = new Sheet(this, false, null, Shared.say("language"), null, this::shut);
+        for (String one : Shared.languages) mark(l, Shared.languageName(one), one.equals(Shared.language), () -> { library.keep("language", one); again(); });
+        open(l, this::chooseLanguage);
+    }
+    private void about() {
+        String version = "";
+        try { version = getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (PackageManager.NameNotFoundException e) { /* it is this app */ }
+        Sheet a = new Sheet(this, true, null, "Retro-Recomp " + version, Shared.say("about_text") + "\nretro-recomp.com", this::shut);
+        a.buttons(null, Shared.say("close"), a::close);
+        open(a, this::about);
+    }
+    private TextView mark(Sheet s, String text, boolean on, Runnable act) {
+        TextView set = s.row(on ? R.drawable.i_check : R.drawable.i_none, text, null, false, act);
+        ((View)set.getParent()).setSelected(on);                     // said by a screen reader
+        return set;
+    }
+    /** Another theme or language: the same screen, drawn again. */
+    private void again() { Shared.choose(library.kept("language"), library.kept("theme")); sheet = null; build(); fill(false); }
+    private void say(String word) { Toast.makeText(this, Shared.say(word), Toast.LENGTH_LONG).show(); }
+
+    /** The picture the player chose becomes the game's cover, at the size the PC keeps its own. */
+    private void cover(File card, Uri from) {
+        behind.execute(() -> {
+            File made = new File(card, "cover.png.part");
+            boolean good = false;
+            try {
+                Bitmap picture = ImageDecoder.decodeBitmap(ImageDecoder.createSource(getContentResolver(), from), (d, about, source) -> {
+                    int w = about.getSize().getWidth(), h = about.getSize().getHeight(), most = Math.max(w, h);
+                    if (most > 512) d.setTargetSize(Math.max(1, Math.round(w * 512f / most)), Math.max(1, Math.round(h * 512f / most)));
+                    d.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
+                });
+                card.mkdirs();
+                try (FileOutputStream out = new FileOutputStream(made)) { good = picture.compress(Bitmap.CompressFormat.PNG, 100, out); }
+                good = good && made.renameTo(new File(card, "cover.png"));
+            } catch (IOException | SecurityException e) { android.util.Log.w("Retro-Recomp", "a cover", e); }
+            made.delete();
+            boolean ok = good;
+            runOnUiThread(() -> { if (!ok) say("bad_picture"); look(); });
+        });
+    }
+
+    // ---- a game
+
+    private void play(Library.Game g) {
+        if (g == null || starting || launched) return;
+        library.played(g);
+        play(g.file.getPath(), null, 60);
+    }
     /** Every game runs in the one process `:game`, which ends with it: the one before may still be closing, and would take this one with it. */
     private void play(String game, String[] args, int tries) {
         starting = true;
-        if (tries > 0 && closing()) { list.postDelayed(() -> play(game, args, tries - 1), 50); return; }
+        if (tries > 0 && closing()) { root.postDelayed(() -> play(game, args, tries - 1), 50); return; }
         starting = false;
-        if (closing()) return;                               // still there after three seconds: it is no game that closes, and two cannot share it
+        if (closing()) { say("busy"); return; }                      // still there after three seconds: it is no game that closes, and two cannot share it
         launched = true;
-        startActivityForResult(new Intent(this, Play.class).putExtra("game", game).putExtra("args", args), 1);
+        startActivityForResult(new Intent(this, Play.class).putExtra("game", game).putExtra("args", args), GAME);
     }
-    private boolean starting, launched;                      // a second tap before the game covers the list starts nothing
     private boolean closing() {
-        java.util.List<ActivityManager.RunningAppProcessInfo> all = getSystemService(ActivityManager.class).getRunningAppProcesses();
+        List<ActivityManager.RunningAppProcessInfo> all = getSystemService(ActivityManager.class).getRunningAppProcesses();
         if (all != null) for (ActivityManager.RunningAppProcessInfo one : all) if (one.processName.endsWith(":game")) return true;
         return false;
     }
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
-        if (result == RESULT_OK && data != null && data.getStringExtra("game") != null) play(data.getStringExtra("game"), data.getStringArrayExtra("args"), 60);
+        if (result != RESULT_OK || data == null) return;
+        if (request == GAME && data.getStringExtra("game") != null) play(data.getStringExtra("game"), data.getStringArrayExtra("args"), 60);
+        if (request == PICTURE && data.getData() != null && pictureFor != null) cover(new File(pictureFor), data.getData());
     }
-
-    private void fill() {
-        list.removeAllViews();
-        File games = new File(getFilesDir(), "Games");
-        games.mkdirs();
-        File[] consoles = games.listFiles(File::isDirectory);
-        int shown = 0;
-        if (consoles != null) {
-            Arrays.sort(consoles);
-            for (File console : consoles) {
-                File[] found = console.listFiles(f -> f.isFile() && !f.getName().contains("."));
-                if (found == null || found.length == 0) continue;
-                Arrays.sort(found);
-                TextView head = line(console.getName(), 15, GOLD);
-                head.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-                head.setPadding(dp(4), dp(18), 0, dp(6));
-                list.addView(head);
-                for (File game : found) { list.addView(row(game)); ++shown; }
-            }
-        }
-        if (shown == 0) { TextView none = line(getString(R.string.none), 18, 0xFFB8B8C0); none.setGravity(Gravity.CENTER); none.setPadding(0, dp(120), 0, 0); list.addView(none); }
-    }
-    private View row(File game) {
-        TextView row = line(game.getName(), 19, 0xFFFFFFFF);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setMinHeight(dp(56));
-        row.setPadding(dp(16), dp(8), dp(16), dp(8));
-        row.setFocusable(true);
-        StateListDrawable back = new StateListDrawable();
-        back.addState(new int[] {android.R.attr.state_pressed}, plate(0xFF3A3322, GOLD));
-        back.addState(new int[] {android.R.attr.state_focused}, plate(0xFF26262E, GOLD));
-        back.addState(new int[] {}, plate(0xFF1B1B21, 0));
-        row.setBackground(back);
-        LinearLayout.LayoutParams at = new LinearLayout.LayoutParams(-1, -2);
-        at.bottomMargin = dp(8);
-        row.setLayoutParams(at);
-        row.setOnClickListener(v -> { if (!starting && !launched) play(game.getPath(), null, 60); });
-        return row;
-    }
-    private GradientDrawable plate(int colour, int edge) { GradientDrawable d = new GradientDrawable(); d.setColor(colour); d.setCornerRadius(dp(10)); if (edge != 0) d.setStroke(dp(2), edge); return d; }
-    private TextView line(String text, float size, int colour) { TextView t = new TextView(this); t.setText(text); t.setTextSize(size); t.setTextColor(colour); return t; }
-    private int dp(float v) { return Math.round(v * getResources().getDisplayMetrics().density); }
 }
