@@ -225,6 +225,10 @@ class ProjectTests(unittest.TestCase):
         disc = write_disc(self.root, 'disc', header())
         title = saturn_build.write_title(self.root / 'project', saturn.read_input(disc).identity, Path('C:/engine'), host)
         cmake = (title / 'CMakeLists.txt').read_text(encoding='utf-8')
+        # The preparation run alone is optimised here, before the title takes the flags; the game keeps the engine's own Release flags.
+        self.assertLess(cmake.index('if(SATURNLLR_PREPARE)\n  set(CMAKE_C_FLAGS_DEBUG "-O2")'), cmake.index('saturnllr_add_title('))
+        self.assertGreater(cmake.index('saturn_firmware.c'), cmake.index('saturnllr_add_title('))
+        self.assertNotIn('FLAGS_RELEASE', cmake)
         # After the title (the engine's target exists then), and only on the game's own configure.
         self.assertLess(cmake.index('saturnllr_add_title('), cmake.index('if(RR_SATURN_HOST)'))
         for line in ('SATURNLLR_RUNNER_ENTRY=saturn_runner_main', 'SATURNLLR_EXTERNAL_HOST=1', 'SATURNLLR_EXTERNAL_MEDIA=1', '"${RR_HOST}/saturn_disc.c"', 'SDL2::SDL2-static',
