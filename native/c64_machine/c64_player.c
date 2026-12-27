@@ -261,7 +261,7 @@ static bool write_capture(const char *path) {
    return fclose(f) == 0;
 }
 
-typedef struct { const char *trace, *report, *capture, *shots, *keep_started, *record_shapes, *audio; unsigned save_at, reload_every, shot_every, rewind_frames; bool load_start, bare, state_bench; } Headless;
+typedef struct { const char *trace, *report, *capture, *shots, *keep_started, *record_shapes, *audio; unsigned save_at, reload_every, shot_every, rewind_frames; bool load_start, bare, state_bench, until_started; } Headless;
 
 /* The machine as it stands when the first program starts, for the exported game to start from (the session's own state, which names its game). */
 static bool write_started(const char *path) {
@@ -312,6 +312,7 @@ static int run_headless(const Headless *run) {
          if (!write_started(keep_started)) { error = "the start state could not be written"; break; }
          keep_started = NULL;
       }
+      if (run->until_started && !rr_c64_starting(session)) { n++; break; }                /* the load alone was asked for */
       if (run->bare) continue;                 /* what a frame costs, without the hashes of the checks */
       rr_c64_frame_info(session, &i);
       nonblack += i.nonblack != 0;
@@ -357,10 +358,12 @@ static int run_headless(const Headless *run) {
       uint64_t shapes[6], stayed[3], ops[256], drive[7];
       char top[128] = "";
       int shown, best, k;
+      RrC64FrameInfo end;
       FILE *r = open_utf8(run->report, L"wb");
       rr_c64_shapes_counts(session, shapes);
       rr_c64_peddle_counts(session, stayed, ops);
       rr_c64_drive_counts(session, drive);
+      rr_c64_frame_info(session, &end);
       for (shown = 0; shown < 6; shown++) {                 /* the opcodes the generated code does not write that ran, the most frequent first */
          for (best = -1, k = 0; k < 256; k++) if (ops[k] && (best < 0 || ops[k] > ops[best])) best = k;
          if (best < 0) break;
@@ -369,13 +372,14 @@ static int run_headless(const Headless *run) {
       }
       if (!r) { fail("Cannot write the report"); return 1; }
       fprintf(r, "{\"frames\":%u,\"stopped\":%s,\"error\":\"%s\",\"native\":%llu,\"native_observed\":%llu,\"native_swept\":%llu,\"native_reused\":%llu,\"rom_native\":%llu,\"rom_interpreted\":%llu,\"native_entries\":%llu,\"peddle_entries\":%llu,\"peddle_flagged\":%llu,\"peddle_opcodes\":\"%s\",\"fast_interpreted\":%llu,\"interpreted\":%llu,\"drive_interpreted\":%llu,\"drive_rom_native\":%llu,\"drive_rom_unlisted\":%llu,\"drive_observed\":%llu,\"drive_swept\":%llu,\"drive_reused\":%llu,\"drive_ram_unlisted\":%llu,\"drive_entries\":%llu,\"nonblack_frames\":%u,\"audible_frames\":%u,"
-                 "\"fps\":%.3f,\"audio_rate\":%d,\"picture\":[%d,%d],\"disk\":%u,\"state_loaded\":%s,\"started_frame\":%llu,\"starting\":%s,\"jams\":%llu,\"drive_jams\":%llu,\"disk_writes\":%u,\"loading_frames\":%llu}\n",
+                 "\"fps\":%.3f,\"audio_rate\":%d,\"picture\":[%d,%d],\"disk\":%u,\"state_loaded\":%s,\"started_frame\":%llu,\"starting\":%s,\"jams\":%llu,\"drive_jams\":%llu,\"disk_writes\":%u,\"loading_frames\":%llu,\"pc\":%u,\"basic_line\":%d,\"drive_track\":%.1f,\"drive_turning\":%s}\n",
               n, error ? "true" : "false", error ? error : "", (unsigned long long)(shapes[0] + shapes[1]), (unsigned long long)shapes[0], (unsigned long long)shapes[1], (unsigned long long)shapes[2], (unsigned long long)shapes[3], (unsigned long long)shapes[4], (unsigned long long)stayed[2], (unsigned long long)stayed[0], (unsigned long long)stayed[1], top, (unsigned long long)shapes[5], (unsigned long long)rr_c64_interpreted(session), (unsigned long long)rr_c64_drive_interpreted(session),
               (unsigned long long)drive[0], (unsigned long long)drive[1], (unsigned long long)drive[2], (unsigned long long)drive[3], (unsigned long long)drive[4],
               (unsigned long long)drive[5], (unsigned long long)drive[6],
               nonblack, audible, rr_c64_refresh_rate(session), RR_C64_AUDIO_RATE, RR_C64_PICTURE_WIDTH, rr_c64_picture_height(session), rr_c64_disk_index(session),
               run->load_start ? "true" : "false", (unsigned long long)rr_c64_started_frame(session), rr_c64_starting(session) ? "true" : "false",
-              (unsigned long long)rr_c64_jams(session), (unsigned long long)rr_c64_drive_jams(session), rr_c64_writes_count(session), (unsigned long long)rr_c64_loading_frames(session));
+              (unsigned long long)rr_c64_jams(session), (unsigned long long)rr_c64_drive_jams(session), rr_c64_writes_count(session), (unsigned long long)rr_c64_loading_frames(session),
+              end.pc, rr_c64_basic_line(session), rr_c64_drive_track(session), rr_c64_drive_turning(session) ? "true" : "false");
       if (fclose(r)) { fail("Cannot write the report"); return 1; }
    }
    if (error) fprintf(stderr, "frame %u: %s\n", n, error);
@@ -438,6 +442,7 @@ int main(int argc, char **argv) {
       const char *a = argv[i];
       if (!strcmp(a, "--headless")) headless = true;
       else if (!strcmp(a, "--state-load-start")) run.load_start = true;
+      else if (!strcmp(a, "--until-started")) run.until_started = true;   /* a headless run ends where the first program starts */
       else if (!strcmp(a, "--bare-frames")) run.bare = true;
       else if (!strcmp(a, "--state-bench")) run.state_bench = true;       /* the cost of a frame and of a save and a load of the state, printed at the end */
       else if (!strcmp(a, "--power-on")) power_on_asked = true;        /* play: with the load of the first program */
@@ -453,7 +458,7 @@ int main(int argc, char **argv) {
 #endif
       else if (!strcmp(a, "--help")) {
          puts("Retro-Recomp Commodore 64 player\n--native-cpu --peddle-cpu (the 6510 on the generated code, the default, or on Peddle alone) --native-drive --peddle-drive (the same for the disk drive's 6502) --shapes FILE --record-shapes FILE\n--headless --frames N --input-events FILE --trace TSV --report JSON --capture PPM --shots DIR --shot-every N\n"
-              "--power-on (play: start with the load) --from-started (headless: an exported game, without it) --started-state FILE\n"
+              "--power-on (play: start with the load) --from-started (headless: an exported game, without it) --started-state FILE --until-started (headless: no longer)\n"
               "--audio-out FILE --state-slot FILE --state-save-at FRAME --state-load-start --state-reload-every N --bare-frames --disk-writes FILE\n"
               "a build without an embedded game: --kernal FILE --basic FILE --characters FILE --drive FILE --disk FILE (up to 8, in order) --start COMMAND --ntsc");
          return 0;

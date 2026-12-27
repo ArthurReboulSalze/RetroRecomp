@@ -602,6 +602,7 @@ native/c64_machine/CMakeLists.txt
 native/c64_machine/c64_player.c
 native/c64_machine/c64_session.cpp
 native/c64_machine/c64_session.h
+native/c64_machine/c64_start.h
 native/c64_machine/core/CMakeLists.txt
 native/c64_machine/core/core_files.txt
 native/c64_machine/core/folders.cmake
@@ -2318,6 +2319,7 @@ tests/test_c64_drive_forms.py
 tests/test_c64_firmware.py
 tests/test_c64_profile.py
 tests/test_c64_routes.py
+tests/test_c64_start.py
 tests/test_campaign.py
 tests/test_cdi_codegen.py
 tests/test_cdi_conversion.py
@@ -2920,6 +2922,7 @@ tools/c64_cpu/peddle_bench.cpp
 tools/c64_cpu/shapes_test.cpp
 tools/c64_cpu/stub/SubComponent.h
 tools/c64_cpu_selftest.py
+tools/c64_start_selftest.py
 tools/campaign-risk-cases.json
 tools/campaign.py
 tools/cart_save_selftest.py

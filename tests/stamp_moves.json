@@ -1229,6 +1229,17 @@
    ],
    "why": "A cartridge is no longer refused for an interrupt vector or a first stack that a console only loads, and may start in the unused end of its header. The games that converted before are the same.",
    "change": "docs/UPGRADES.md#mega-drive-cartridges-refused-for-a-vector-they-never-use-convert-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "c64"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "Where a disk's first program starts is told by a file of its own (c64_start.h): a BASIC program that started itself counts once the drive has stopped, and so does code in the RAM under the ROMs; the player says where the machine is at the end of a headless run, and ends it at the start when asked.",
+   "change": "docs/UPGRADES.md#commodore-64-disks-whose-program-starts-by-itself-are-converted-1157"
   }
  ]
 }
