@@ -231,8 +231,9 @@ def _damaged_control(path: Path, error: Exception) -> str | None:
             return None
     if path.suffix.lower() not in ('.ccd', '.img', '.bin'):
         return None
-    same = [file for file in path.parent.glob(psx_disc.glob_escape(path.stem) + '.*') if file.is_file()]
-    control = next((file for file in same if file.suffix.lower() == '.ccd'), None)
+    same = sorted((file for file in path.parent.iterdir() if file.stem.casefold() == path.stem.casefold() and file.is_file()),
+                  key=lambda file: (file.stem != path.stem, file.name))         # `GAME.CCD` is `Game.img`'s, also where letter case counts (Linux)
+    control = path if path.suffix.lower() == '.ccd' else next((file for file in same if file.suffix.lower() == '.ccd'), None)
     cue = path.with_suffix('.cue')
     read = cue if path.suffix.lower() != '.ccd' and cue.is_file() else control
     for image in (file for file in same if file.suffix.lower() in ('.img', '.bin')) if control else ():
