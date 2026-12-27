@@ -478,8 +478,8 @@ MACHINE_UPSTREAMS: dict[str, tuple[Upstream, ...]] = {
     # Everything the Amiga's native code comes from is vAmiga's Moira: its handlers, and the instructions' lengths through its disassembler.
     'amiga': (VAMIGA,),
     'a1200': (VAMIGA,),          # the same vAmiga and Moira, run with the A1200 model
-    'cd32': (VAMIGA, COPPERSCREEN),           # the Amiga CD32: the A1200 model, with the drive and Akiko of native/amiga_cd32
-    'cdtv': (VAMIGA, MAME_CDTV, COPPERSCREEN),           # the Commodore CDTV: the Amiga 500 model, with the board of native/amiga_cdtv (its head takes the CD32's times)
+    'cd32': (VAMIGA, COPPERSCREEN, LIBCHDR),           # the Amiga CD32: the A1200 model, with the drive and Akiko of native/amiga_cd32; of libchdr, two decoders it bundles
+    'cdtv': (VAMIGA, MAME_CDTV, COPPERSCREEN, LIBCHDR),           # the Commodore CDTV: the Amiga 500 model, with the board of native/amiga_cdtv (its head takes the CD32's times)
     # The Atari ST runs on Hatari; the decoder of m68k-recomp-core will structure its guarded native steps (the bodies are Hatari's
     # own handlers), under Matthew Stan's permission of 6 November 2026 to combine it with GPL code in Retro-Recomp's exports.
     'atarist': (HATARI, EMUTOS, SEGAGENESISRECOMP, M68K_RECOMP_CORE),
