@@ -1217,6 +1217,18 @@
    ],
    "why": "A cartridge refused on the MSX1 board is told to try the MSX2 first, before the player's own BIOS (94 players' reports of 27 December 2026).",
    "change": "docs/UPGRADES.md#msx-a-refused-cartridge-is-told-to-try-the-msx2-first-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "md",
+    "s32x"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "A cartridge is no longer refused for an interrupt vector or a first stack that a console only loads, and may start in the unused end of its header. The games that converted before are the same.",
+   "change": "docs/UPGRADES.md#mega-drive-cartridges-refused-for-a-vector-they-never-use-convert-1157"
   }
  ]
 }
