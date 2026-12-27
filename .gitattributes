@@ -20,6 +20,7 @@ CMakeLists.txt text eol=lf
 *.txt text eol=lf
 *.rc text eol=lf
 *.def text eol=lf
+*.map text eol=lf
 *.png binary
 *.ico binary
 *.zip binary

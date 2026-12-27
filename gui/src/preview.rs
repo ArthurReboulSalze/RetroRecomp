@@ -289,6 +289,7 @@ fn preview() {
              ("pane-lobby", 1120, 940, 1.0, false), ("pane-lobby-four", 1120, 940, 1.0, false), ("pane-lobby-guest", 1120, 940, 1.0, false), ("pane-lobby-narrow", 760, 940, 1.0, false),
              ("pane-entry-least", 1060, 530, 1.0, false), ("pane-lobby-least", 1060, 530, 1.0, false), ("pane-lobby-hidpi", 2240, 1880, 2.0, false),
              ("pane-folded", 1120, 940, 1.0, false), ("pane-closed", 1120, 940, 1.0, false),
+             ("phone", 1120, 940, 1.0, false), ("phone-address", 1120, 940, 1.0, false), ("phone-known", 1120, 940, 1.0, false),
              ("games-delete", 1120, 940, 1.0, false), ("compiled-prompt", 1120, 940, 1.0, false), ("signed", 1120, 940, 1.0, false), ("signed-least", 1060, 530, 1.0, false),
              ("board", 1120, 940, 1.0, false), ("board-least", 1060, 530, 1.0, false), ("board-hidpi", 2240, 1880, 2.0, false),
              ("memory", 1120, 940, 1.0, false), ("welcome", 1120, 940, 1.0, true), ("welcome-least", 1060, 530, 1.0, true),
@@ -806,6 +807,17 @@ fn preview() {
             let mut list = crate::overlay::Dropdown::new(rect, entries, chosen, Action::OptionPicked);
             list.groups = ui.options.theme_groups(&ui.strings);
             ui.overlay = Some(Overlay::Dropdown(list));
+        } else if name.starts_with("phone") {
+            // « My phone »: the number to type, the address asked when the phone was not found, a phone already known
+            let known = if name == "phone-known" { r#"{"known":[{"id":"a","name":"Galaxy A70"}]}"# } else { "{}" };
+            let mut card = crate::account_app::phone_prompt(&ui, &crate::json::Json::parse(known).unwrap());
+            if name == "phone-address" {
+                card.fields[0].text = "482915".into();
+                card.fields[1].shown = true;
+                card.message = ui.tr("phone_not_found");
+                card.focus(1);
+            }
+            ui.overlay = Some(Overlay::Prompt(card));
         } else if name == "options-themes-card" {
             let mut card = crate::options_app::theme_card(&ui);
             card.fields[0].text = "Midnight blue".into();

@@ -639,6 +639,8 @@ void rrhk_wheel_draw(const RrhkMenuCtx *c) {
         }
         default: snprintf(line, sizeof line, "%s", rr_tr("Forget this set-up")); break;
         }
+        rr_menu_hot(c->ox, c->oy, c->unit, 12, y, 232, RR_MENU_LINE, &wheel_row, i, SDL_SCANCODE_RETURN);
+        rr_menu_hot_flag(&rrhk.on_title, false);
         if (i == wheel_row && !rrhk.on_title) {
             rr_menu_box(c->renderer, c->ox, c->oy, c->unit, 12, y, 232, RR_MENU_LINE, RR_MENU_SELECT, 255);
             rr_menu_text(c->renderer, c->ox, c->oy, c->unit, 14, y, ">", RR_MENU_ACCENT);

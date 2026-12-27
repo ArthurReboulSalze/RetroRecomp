@@ -182,6 +182,8 @@ pub struct Ui {
     pub version: String,
     pub platform: String,
     pub sending_available: bool,
+    /// This converter makes games for the Android app (« My phone » in the Knowledge menu).
+    pub phone: bool,
     pub ready: bool,
     pub failure: Option<String>,
     pub queue: Queue,
@@ -293,7 +295,7 @@ impl Ui {
             band_focus: None, band_motion: Default::default(), convert_play: None, carded: Default::default(), logged_status: String::new(), shared_said: false, import_pending: None, import_said: None, portrait_since: None, names: Default::default(),
             strings: Strings::default(), log_strings: Strings::default(), pal: Palette::first(), theme: String::new(), systems: HashMap::new(), system_order: Vec::new(),
             languages: Vec::new(), language: "en".into(), system_mode: "auto".into(), version: String::new(), platform: String::new(),
-            sending_available: false, ready: false, failure: None, queue: Queue::default(), log: Log::default(),
+            sending_available: false, phone: false, ready: false, failure: None, queue: Queue::default(), log: Log::default(),
             status: ("ready".into(), Vec::new()), before_prep: None, converting: false, stopping: false, paused: false, held: false, counts: (0, 0, 0),
             scanning: None, scan: ScanWatch::default(), log_share: crate::grip::LOG_USUAL, queue_columns: Default::default(), log_hidden: false, tip: seed % DAILY_TIPS, table_first: 0, hover: None, pressed: None, overlay: None,
             tooltip: None, spin: 0.0, discord: None, logo: None, options: Options::default(), options_open: false, then_front_end: false, then_home: false, corners: crate::gfx::CORNERS_SQUARE, tips: true, picker_for: None,
@@ -1183,6 +1185,7 @@ impl App {
             ui.multi.height = answer.get("multi_height").opt_num().filter(|height| (100.0..=4000.0).contains(height)).unwrap_or(0.0) as f32;
         }
         ui.sending_available = answer.get("sending_available").bool();
+        ui.phone = answer.get("phone").bool();
         self.rom_patterns = answer.get("rom_patterns").arr().iter().map(|pattern| pattern.str().to_string()).collect();
         self.roms_dir = answer.get("roms").str().to_string();
         self.home_dir = answer.get("home").str().to_string();

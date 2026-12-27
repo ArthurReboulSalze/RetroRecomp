@@ -48,6 +48,26 @@ THIRD_PARTY_NOTICES.md
 arm64/.gitattributes
 arm64/.gitignore
 arm64/README.md
+arm64/android/android.sh
+arm64/android/app/AndroidManifest.xml
+arm64/android/app/shared.py
+arm64/android/app/src/Console.java
+arm64/android/app/src/FromPc.java
+arm64/android/app/src/Games.java
+arm64/android/app/src/Keys.java
+arm64/android/app/src/Library.java
+arm64/android/app/src/Link.java
+arm64/android/app/src/Pad.java
+arm64/android/app/src/Play.java
+arm64/android/app/src/Shared.java
+arm64/android/app/src/Sheet.java
+arm64/android/app/src/Wall.java
+arm64/android/build_app.sh
+arm64/android/build_game.sh
+arm64/android/build_sdl.sh
+arm64/android/build_start.sh
+arm64/android/pack_kit.py
+arm64/android/start.c
 arm64/bench/apt.sh
 arm64/bench/authored_group2.py
 arm64/bench/authored_sms.py
@@ -160,6 +180,12 @@ assets/Retro-Recomp.ico
 assets/RetroRecomp-Mono.ttf
 assets/RetroRecomp-UI-JP.otf
 assets/RetroRecomp-UI-SC.otf
+assets/android/game.cmake
+assets/android/game.map
+assets/android/kit.cmake
+assets/android/rr_android.c
+assets/android/rr_android.h
+assets/android/sdl2-package/SDL2Config.cmake
 assets/anvil-sources.json
 assets/board-gem-diamond.png
 assets/board-gem-gold.png
@@ -840,6 +866,7 @@ native/hostkit/shell/rrhk_script.inc
 native/hostkit/shell/rrhk_session.inc
 native/hostkit/shell/rrhk_shot.inc
 native/hostkit/shell/rrhk_timing.c
+native/hostkit/shell/rrhk_touch.inc
 native/hostkit/shell/rrhk_video.c
 native/hostkit/shell/rrhk_wheel.inc
 native/hostkit/words/amiga.inc
@@ -1557,6 +1584,8 @@ retrorecomp/amiga_vamiga_display.py
 retrorecomp/amiga_vamiga_ports.py
 retrorecomp/amiga_vamiga_session.py
 retrorecomp/amiga_whdload.py
+retrorecomp/android_build.py
+retrorecomp/android_kit.py
 retrorecomp/announcement.py
 retrorecomp/anvil.py
 retrorecomp/anvil_git.py
@@ -1977,6 +2006,7 @@ retrorecomp/pcecd_disc.py
 retrorecomp/pcecd_routes.py
 retrorecomp/peripherals.py
 retrorecomp/pgo_guard.py
+retrorecomp/phone_link.py
 retrorecomp/pinned_files.py
 retrorecomp/pinned_text.py
 retrorecomp/platforms.py
@@ -2162,6 +2192,7 @@ retrorecomp/ui_bridge_multiplayer.py
 retrorecomp/ui_bridge_nearby.py
 retrorecomp/ui_bridge_online.py
 retrorecomp/ui_bridge_options.py
+retrorecomp/ui_bridge_phone.py
 retrorecomp/ui_bridge_roms.py
 retrorecomp/updater.py
 retrorecomp/upstreams.py
@@ -2262,6 +2293,7 @@ tests/test_amiga_translate.py
 tests/test_amiga_vamiga_display.py
 tests/test_amiga_vectors.py
 tests/test_amiga_whdload.py
+tests/test_android_build.py
 tests/test_announcement.py
 tests/test_anvil.py
 tests/test_anvil_git.py
@@ -2540,6 +2572,7 @@ tests/test_megadrive_rules.py
 tests/test_megadrive_sram.py
 tests/test_megadrive_static.py
 tests/test_megadrive_z80.py
+tests/test_menu_touch_hints.py
 tests/test_metadata.py
 tests/test_mitchell.py
 tests/test_mixed_build_gate.py
@@ -2638,6 +2671,7 @@ tests/test_pcecd_build.py
 tests/test_pcecd_disc.py
 tests/test_pcecd_routes.py
 tests/test_peripherals.py
+tests/test_phone_link.py
 tests/test_pinned_checkout_move.py
 tests/test_pinned_files.py
 tests/test_player_copies.py

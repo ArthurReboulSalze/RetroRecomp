@@ -63,6 +63,9 @@ INTERFACE_MODULES = frozenset(('__init__', 'i18n', 'interface_strings',
                                # Retro-Anvil's git: serves the pinned upstream trees from archives, checked against their
                                # recorded digests (assets/anvil-sources.json); the files are the ones git checks out.
                                'anvil_git',
+                               # A game made once more for the Android app from its own conversion: it writes no game of the PC, and a
+                               # phone's game has a mark of its own (android_build.made).
+                               'android_kit', 'android_build', 'phone_link',
                                # How many compiler jobs and side-by-side processes a conversion may use right now: it
                                # changes how long a conversion takes, never what it builds or checks.
                                'core_budget',
@@ -80,7 +83,7 @@ INTERFACE_MODULES = frozenset(('__init__', 'i18n', 'interface_strings',
                                # The games whose reconversion from their export failed (asked for their original), and the firmware taken back
                                # from a game for its reconversion (1.15.7).
                                'take_back_marks', 'firmware_back', 'cover_requests', 'ui_bridge_online',
-                               'ui_bridge_front_end', 'board_data', 'ui_bridge_multiplayer', 'ui_bridge_nearby', 'ui_bridge_extras',
+                               'ui_bridge_front_end', 'board_data', 'ui_bridge_multiplayer', 'ui_bridge_nearby', 'ui_bridge_phone', 'ui_bridge_extras',
                                # the box-art cache's size, its measure and « Clear » (Options › Disk space): the window's pictures
                                'box_art_cache',
                                'console_menu',
@@ -460,7 +463,7 @@ HOST_NATIVE = frozenset((
     'hostkit/shell/rrhk_pointer.c', 'hostkit/shell/rrhk_ring.c', 'hostkit/shell/rrhk_session.inc', 'hostkit/shell/rrhk_chat.inc',
     'hostkit/shell/rrhk_crt_shader.inc', 'hostkit/shell/rrhk_crts.inc', 'hostkit/shell/rrhk_lcd_sameboy.inc', 'hostkit/shell/rrhk_lcd_gbc.inc', 'hostkit/shell/rrhk_crt_hyllian.inc',
     'hostkit/shell/rrhk_mice.inc', 'hostkit/shell/rrhk_motion.inc',
-    'hostkit/shell/rrhk_resume.inc', 'hostkit/shell/rrhk_icon.inc', 'hostkit/shell/rrhk_script.inc', 'hostkit/shell/rrhk_wheel.inc', 'hostkit/shell/rrhk_light.inc', 'hostkit/shell/rrhk_flash.inc', 'hostkit/shell/rrhk_fit.inc', 'hostkit/shell/rrhk_help.inc', 'hostkit/shell/rrhk_padkeys.inc', 'hostkit/shell/rrhk_profile_switch.inc', 'hostkit/shell/rrhk_refresh.inc', 'hostkit/shell/rrhk_rewind.inc', 'hostkit/shell/rrhk_shot.inc', 'hostkit/shell/rrhk_saves.inc', 'hostkit/shell/rrhk_pack.inc', 'hostkit/shell/rrhk_bundle.inc',
+    'hostkit/shell/rrhk_resume.inc', 'hostkit/shell/rrhk_icon.inc', 'hostkit/shell/rrhk_script.inc', 'hostkit/shell/rrhk_wheel.inc', 'hostkit/shell/rrhk_light.inc', 'hostkit/shell/rrhk_flash.inc', 'hostkit/shell/rrhk_fit.inc', 'hostkit/shell/rrhk_help.inc', 'hostkit/shell/rrhk_padkeys.inc', 'hostkit/shell/rrhk_touch.inc', 'hostkit/shell/rrhk_profile_switch.inc', 'hostkit/shell/rrhk_refresh.inc', 'hostkit/shell/rrhk_rewind.inc', 'hostkit/shell/rrhk_shot.inc', 'hostkit/shell/rrhk_saves.inc', 'hostkit/shell/rrhk_pack.inc', 'hostkit/shell/rrhk_bundle.inc',
     'hostkit/shell/rrhk_timing.c',
     'hostkit/shell/rrhk_video.c',
     # (the adapters of the machines on the kit are added from their profiles below)
@@ -614,6 +617,7 @@ SHARED_INPUTS = {
         'native/hostkit/shell/rrhk_light.inc',
         'native/hostkit/shell/rrhk_flash.inc',
         'native/hostkit/shell/rrhk_padkeys.inc',
+        'native/hostkit/shell/rrhk_touch.inc',
         'native/hostkit/shell/rrhk_profile_switch.inc',
         'native/hostkit/shell/rrhk_refresh.inc',
         'native/hostkit/shell/rrhk_rewind.inc',

@@ -32,6 +32,7 @@ SHELL_INCLUDED = ('shell/rrhk_session.inc', 'shell/rrhk_chat.inc',   # rrhk_sess
                   'shell/rrhk_light.inc',   # rrhk_input.c: a pad's light (D61, 7 December 2026); also the converter's bridge
                   'shell/rrhk_rewind.inc',   # rrhk_main.c: rewind, held in play, off by default (D53, 6 December 2026)
                   'shell/rrhk_profile_switch.inc',   # rrhk_input.c: this game's own settings, switched on F2 (D36, 3 December 2026)
+                  'shell/rrhk_touch.inc',   # rrhk_events.c: the menus by finger and with the mouse (26 December 2026)
                   'shell/rrhk_padkeys.inc',   # rrhk_menu.c: a machine's key on a control of the pad (D48, 3 December 2026)
                   'shell/rrhk_bundle.inc',   # rrhk_menu.c: « Switch game » of a bundle's game (docs/BUNDLES.md)
                   'shell/rrhk_refresh.inc',   # rrhk_main.c: the screen's rate in full screen (D54, 6 December 2026)

@@ -57,7 +57,9 @@ BEFORE = r'''
 #include <string>
 #include <vector>
 namespace fs = std::filesystem;
-struct GBContext { const uint8_t *rom; size_t rom_size; uint8_t *eram; size_t eram_size; bool persistence_load_failed, eram_dirty; };
+struct GBContext { const uint8_t *rom; size_t rom_size; uint8_t *eram; size_t eram_size; bool persistence_load_failed, eram_dirty, rtc_dirty; };
+static int clocks_written;
+static bool gb_context_save_ram(GBContext *) { ++clocks_written; return true; }      /* the engine's: the save and its clock */
 enum GBPersistenceTestTarget { GB_PERSISTENCE_TEST_TARGET_BATTERY, GB_PERSISTENCE_TEST_TARGET_RTC };
 static std::string g_persistence_dir;
 static GBContext *g_registered_ctx;
@@ -212,8 +214,11 @@ int main(int argc, char **argv) {
    /* a match's end. Free: written, the one before kept */
    start(true); CHECK(load() && load_clock());
    in_match = true; memset(ram, 'm', sizeof ram);
+   game.rtc_dirty = true;
    CHECK(rr_gb_session_save_commit() && there(bak.c_str()));
-   CHECK(saved('m'));
+   CHECK(saved('m') && !clocks_written);                            /* a match: the clock is the session's */
+   in_match = false; CHECK(rr_gb_session_save_commit() && saved('m') && clocks_written == 1);      /* alone, a phone's player leaves the screen */
+   game.rtc_dirty = false; CHECK(rr_gb_session_save_commit() && clocks_written == 1);
    /* the save can be read and not replaced (another program reads it): it stays, and the .bak keeps the one before until the new save has its place */
    start(true); CHECK(load() && load_clock());
    in_match = true; memset(ram, 'w', sizeof ram); put(bak.c_str(), "older");
@@ -292,7 +297,7 @@ class GameBoyHeldSaveTests(unittest.TestCase):
             part('static unsigned g_rr_save_tries', '/* Interleaved stereo'),
             part("/* ---- the game's files ---- */", '/* One frame of the machine is the guest'), gameboy_host.held_saves(PINNED),
             part('static bool rr_gb_save_size_valid(', 'static bool rr_gb_session_save_put('),
-            part('static bool rr_gb_session_save_commit(void) {', '/* What a frame may do outside the machine'), MAIN))
+            part('static void rr_gb_clock_commit(GBContext *ctx) {', '/* What a frame may do outside the machine'), MAIN))
         with tempfile.TemporaryDirectory(prefix='rr-held-gb-') as folder:
             root = Path(folder)
             (root / 'harness.cpp').write_text(source, encoding='utf-8')

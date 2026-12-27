@@ -311,6 +311,13 @@ static bool s_session_save_commit(void) {
    return ok;
 }
 
+/* Alone (a phone's player leaves the screen), what waits for a quiet disk is written now, as when the game closes. */
+static bool s_save_commit(void) {
+   if (rrhk_session_active()) return s_session_save_commit();
+   writes_tick(true);
+   return writes_path[0] && !writes_hold.held;
+}
+
 static unsigned s_save_notice(void) { return rrc_save_aside_notice(writes_hold.aside); }
 
 /* The match's disks are the host's: a guest without the host's writes starts from the export's own disks (what it wrote before is not read), and so does the host when its writes are
@@ -396,7 +403,7 @@ const RrhkMachine *rrhk_adapter(void) {
       machine.session_mouse = x_pad_session_mouse;
       machine.words = RR_WORDS_ATARIST_ROWS; machine.word_count = RR_WORDS_ATARIST_COUNT;
       machine.pad_rows = s_pad_rows; machine.pad_row_count = 1;      /* « Acts as » on player 1's gamepad page */
-      machine.session_save = s_session_save; machine.session_save_put = s_session_save_put; machine.session_save_commit = s_session_save_commit; machine.save_notice = s_save_notice;
+      machine.session_save = s_session_save; machine.session_save_put = s_session_save_put; machine.session_save_commit = s_save_commit; machine.save_notice = s_save_notice;
       rrc_pad_key_table(&machine, s_guest_keys, sizeof s_guest_keys / sizeof s_guest_keys[0], S_KEY_COLUMNS, S_KEY1, s_pad_default);
    }
    return &machine;

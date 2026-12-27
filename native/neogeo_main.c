@@ -581,6 +581,10 @@ int main(void) {
 #else
 int main(int argc,char **argv) {
     int result=execute(argc,argv);
+#ifdef __ANDROID__
+    /* The running program is the system's own there: the app starts the game again once this process has ended (arm64/android, Play.java). */
+    if(!result && restart_requested)setenv("RR_ANDROID_AGAIN",aes_mode||home_mode?"--mvs":RR_NG_HOME_AVAILABLE?"--home":"--aes",1);
+#else
     if(!result && restart_requested) {
         /* Reopen this exact image even if a new generation has atomically
          * replaced its pathname while the game was running. */
@@ -588,6 +592,7 @@ int main(int argc,char **argv) {
         if(child<0)result=3;
         else if(!child){execl("/proc/self/exe",argv[0],aes_mode||home_mode?"--mvs":RR_NG_HOME_AVAILABLE?"--home":"--aes",(char*)NULL);_exit(127);}
     }
+#endif
     tell_failure(result,argc);
     return result;
 }

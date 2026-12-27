@@ -56,6 +56,7 @@ static const char rrhk_hyllian_body[] =
      * pixel's index plus the shift rounded once: at a whole scale (320 columns at 2880) the boundary falls within float precision
      * of every pixel's centre, and rounding pixel by pixel broke the alternation */
     "  float column = floor(ipos.x) + floor(0.5 - 0.49999 * rr_out.x * rr_in.z / rr_look.x);\n"
+    "  column = floor(column / rr_more.y);\n"
     "  float odd = column - 2.0 * floor(column * 0.5);\n"
     "  color *= rr_mask(float2(1.5, 0.0), 1.0 - rr_look.y, odd < 0.5 ? 1.0 : 2.0);\n"
     "#ifdef RR_WARP\n"

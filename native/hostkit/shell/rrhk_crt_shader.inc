@@ -91,6 +91,8 @@ static void crt_unavailable(const char *why) {
 static int crt_detail;
 static bool crt_mips_refused;
 void rrhk_crt_pass_detail(int detail) { crt_detail = detail; }
+static int crt_mask_size;        /* the player's « CRT mask » (RR_CRT_MASK_*), given: the Adventure games compile this file without the kit */
+void rrhk_crt_pass_mask(int mask) { crt_mask_size = mask; }
 static int crt_effective_detail(void) { return crt_detail < 0 && crt_mips_refused ? 1 : crt_detail; }
 static int crt_mip_level(void) { const int detail = crt_effective_detail(); return detail < 0 ? -detail : 0; }
 static void crt_mips_unavailable(const char *why) {
@@ -118,7 +120,7 @@ static void crt_constants(float out[CRT_CONSTANTS], int width, int height, int t
         (float)dst->w, (float)dst->h, 1.0f / (float)dst->w, 1.0f / (float)dst->h,
         (float)width / (float)tex_w, (float)height / (float)tex_h, curved ? (float)style->warp_x : 0.0f, curved ? (float)style->warp_y : 0.0f,
         gaps ? style->thin : 0.5f, style->blur, style->mask, curved ? style->kind_curved : style->kind_flat,
-        style->saturation, (float)rr_crt_mask_scale(style, dst->h), style->gain, detail > 0 ? 1.0f : -(float)crt_mip_level()};
+        style->saturation, (float)rr_crt_mask_cell(style, dst->h, lines, crt_mask_size), style->gain, detail > 0 ? 1.0f : -(float)crt_mip_level()};
     memcpy(out, values, sizeof values);
 }
 

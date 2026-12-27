@@ -630,6 +630,7 @@ static struct { char commit_path[PATH_CAP + 32]; bool save_kept; } sa;
 X68_END = r'''
 enum { X_SAVE_SRAM = 3, RRHK_SESSION_MAX_SAVE = 64 };
 static uint8_t image[1], *x_save = image;
+static bool x_session_started = true, media_opened = true;
 static char memory[4], own[1100];
 #define SET_FILE(path) snprintf(own, sizeof own, "%s", path)
 #define MEMORY(text) strcpy(memory, text)
@@ -1009,7 +1010,7 @@ int main(int argc, char **argv) {
     def test_the_msx_at_a_matchs_end(self):
         player = (NATIVE / 'msx_machine/msx_player.c').read_text(encoding='utf-8')
         snapshot = (NATIVE / 'msx_machine/msx_snapshot.inc').read_text(encoding='utf-8')
-        disks = player[player.index('static RrDiskCopies copies;'):player.index('static void disks_at_exit(')]
+        disks = 'static bool rrhk_session_active(void) { return true; }\n' + player[player.index('static RrDiskCopies copies;'):player.index('static void disks_at_exit(')]
         after_put = snapshot.split('static bool msx_session_save_put(')[1].split('\n}\n', 1)[1]
         commit = after_put[:after_put.index('/* `--snap-probe')]
         self.check(COMMON + MSX_HEAD + disks + commit + MSX_END, files=('cart_save.c', 'msx_machine/msx_sram.c'), folders=('msx_machine',), headers={

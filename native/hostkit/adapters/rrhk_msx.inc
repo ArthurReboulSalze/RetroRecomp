@@ -331,6 +331,9 @@ static bool msx_host_open(const char *title, int scale, const MsxMachine *m) {
    m_v9938 = m->video == MSX_VIDEO_V9938;
    if (m_v9938) { m_view_w = M_VIEW2_W; m_view_h = M_VIEW2_H; }
    RrhkMachine *machine = (RrhkMachine *)rrhk_adapter();
+   /* The picture's store, set here and not only when the table is made: a game without a save asks for the table before this
+    * (msx_player.c), when the V9938 is not known yet, and its 544-pixel rows were then read as rows of 272. */
+   machine->max_width = m_view_w; machine->max_height = m_view_h;
    /* The pace of the frames: the board's lines. An MSX2's software may switch 50/60 Hz later (R#9): the kit keeps this
     * pace until it can follow (lead request L3). */
    machine->frame_seconds = (double)MSX_CYCLES_PER_LINE * m->lines_per_frame / MSX_CPU_CLOCK;

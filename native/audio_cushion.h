@@ -14,6 +14,11 @@
 
 #define RR_CUSHION_STEP_MS 5
 #define RR_CUSHION_MAX_MS 60
+#ifdef __ANDROID__
+#define RR_CUSHION_BASE_MS 10     /* a phone's cores change clock while the game plays: the reserve never comes back below this */
+#else
+#define RR_CUSHION_BASE_MS 0
+#endif
 #define RR_CUSHION_RELAX_SECONDS 4u
 #define RR_CUSHION_RELAX_MAX_SECONDS 120u
 /* A block pushed this recently means the guest is running: a paused menu,
@@ -36,7 +41,7 @@ static inline Uint32 rr_cushion_now_ms(void) {
 static inline void rr_cushion_pushed(RrAudioCushion *c) {
     SDL_AtomicSet(&c->last_push, (int)(rr_cushion_now_ms() | 1u));
 }
-static inline int rr_cushion_ms(RrAudioCushion *c) { return SDL_AtomicGet(&c->extra_ms); }
+static inline int rr_cushion_ms(RrAudioCushion *c) { return RR_CUSHION_BASE_MS + SDL_AtomicGet(&c->extra_ms); }
 static inline Uint32 rr_cushion_frames(RrAudioCushion *c, Uint32 rate) {
     return (Uint32)((Uint64)rate * (Uint32)rr_cushion_ms(c) / 1000u);
 }

@@ -108,6 +108,8 @@ void rr_menu_begin(SDL_Renderer *renderer, int ox, int oy, int unit);
 void rr_menu_begin_panel(SDL_Renderer *renderer, int ox, int oy, int unit);   /* the veil on the canvas only (G1) */
 void rr_menu_end(SDL_Renderer *renderer);
 /* A scrolling list's arrows at its right edge: up on the line `top` (rows above), down on the line `bottom` (rows below). */
+/* The first row a list shows, `shown` at a time: it moves only when the selected row would leave the rows shown (`first` is the page's own). */
+int rr_menu_window(int *first, int row, int count, int shown);
 void rr_menu_scroll_marks(SDL_Renderer *renderer, int ox, int oy, int unit, int top, int bottom, bool above, bool below);
 void rr_menu_page_header(SDL_Renderer *renderer, int ox, int oy, int unit,
                          const char *title, int page, int count);
@@ -159,9 +161,29 @@ int rr_menu_keycap(SDL_Renderer *renderer, int ox, int oy, int unit, int x, int 
 int rr_menu_keycap_width(const char *label);    /* the width rr_menu_keycap would draw, 0 for none */
 /* A hint line such as "Enter: remap | Left/Right: page": the keys become key caps. Wider than `available`, it is drawn as
  * plain narrowed text. */
+int rr_menu_last_line(void);      /* RR_MENU_LAST_LINE, lower under a line of buttons (a finger in use) */
 int rr_menu_hints_width(const char *text);
 void rr_menu_hints(SDL_Renderer *renderer, int ox, int oy, int unit, int x, int y, int available, const char *text,
                    int red, int green, int blue);
+/* Touch and the mouse (Arthur, 26 December 2026: every menu by finger, on every system). While it draws, a page says where a row, a tile or a
+ * button is, the variable that keeps the selection with its value there (NULL: none) and the key that then acts (a scancode;
+ * RR_MENU_HOT_PAD: a pad's button; 0: selected only). The host reads it at the next press; drawing the menu again starts a new list. */
+#define RR_MENU_HOTS 160
+#define RR_MENU_HOT_PAD(button) (-1 - (button))
+typedef struct { int x, y, w, h, *row, value, *row2, value2, key; bool *flag, on; } RrMenuHot;      /* output pixels */
+void rr_menu_hot_begin(bool by_finger);             /* a new list; by_finger: the hints are drawn as buttons, without the names of keys nobody has there */
+void rr_menu_hot_end(void);
+bool rr_menu_hot_fresh(void);                      /* once per list: false until the menus are drawn again */
+bool rr_menu_touch(void);
+/* A button of w units, its word (already translated) in the middle: a press sends the key. */
+void rr_menu_touch_button(SDL_Renderer *r, int ox, int oy, int unit, int x, int y, int w, const char *word, int key);
+void rr_menu_hot(int ox, int oy, int unit, int x, int y, int w, int h, int *row, int value, int key);
+void rr_menu_hot_also(int *row, int value);        /* the last one: a second variable */
+void rr_menu_hot_flag(bool *flag, bool on);        /* the last one: a yes or no */
+void rr_menu_shown_layout(int *ox, int *oy, int *unit);      /* where the panel was drawn last */
+const RrMenuHot *rr_menu_hot_at(int x, int y);     /* NULL: none there */
+const RrMenuHot *rr_menu_hot_edge(bool last);      /* the first or last row shown of the page's list */
+bool rr_menu_more(bool below);                     /* the list goes on past its last (first) row shown: rr_menu_scroll_marks */
 /* A notice over the game picture: a dark plate, centred, with an optional icon (-1: none). */
 void rr_menu_plate(SDL_Renderer *renderer, int ox, int oy, int unit, int y, const char *text, int icon);
 void rr_menu_header(SDL_Renderer *renderer, int ox, int oy, int unit, const char *title, const char *subtitle);
