@@ -1,7 +1,7 @@
 // A WHDLoad install on our machine (MIT, ours): RR's session interface (native/amiga_machine/amiga_session.h) without vAmiga. RR's player and
 // its resload layer are used as they are; this file takes the place of amiga_session.cpp, whose memory layout and start it follows, so
-// that both can be compared frame by frame. An Amiga 500, or an Amiga 500 Plus or 600 with the ECS Denise, at 50 or 60 Hz, without a Kickstart, or a
-// PAL Amiga 1200; what it does not have yet is refused with its reason.
+// that both can be compared frame by frame. An Amiga 500, or an Amiga 500 Plus or 600 with the ECS Denise, without a Kickstart, or an Amiga
+// 1200, at 50 or 60 Hz; what it does not have yet is refused with its reason.
 #include "game_cpu.h"
 extern "C" {
 #include "rr_resload.h"
@@ -37,8 +37,8 @@ static constexpr int LINES = 313, FIRST_LINE = 32, FIRST_LINE_NTSC = 26, FIRST_P
 static constexpr uint16_t UNDRAWN = 0xFFFF; // no pixel of the machine's: they have twelve bits, and the last one for half brightness
 static constexpr uint32_t UNDRAWN_WIDE = 0xFFFFFFFF; // nor of the Amiga 1200's, which have twenty-four
 static constexpr uint32_t BOOT_CLOCKS = 227, BOOT_CLOCKS_1200 = 0x20, BOOT_TICK = 4, SAMPLES = 2048;
-static constexpr int START_CYCLES_1200 = 9;
-static constexpr int NTSC_START = 4; // RR's boot program ends this many clocks further into the frame at 60 Hz: observed, 2 to 4 give the same frames
+static constexpr int START_CYCLES_1200 = 9, START_CYCLES_1200_NTSC = 6; // observed, 5 to 8 give the same frames at 60 Hz
+static constexpr int NTSC_START = 4; // on the Amiga 500 RR's boot program ends this many clocks further into the frame at 60 Hz: observed, 2 to 4 give the same frames
 // Bits of rr_machine_model, and the graphics library's name for the ECS chips.
 static constexpr uint32_t ECS = 1, NTSC = 2, CHIP_REV_ECS = 3;
 #ifndef RR_AMIGA_ECS
@@ -288,7 +288,7 @@ static int64_t start_machine() {
     for (uint16_t reg : {0x044, 0x046}) rr_agnus_write(rr_machine_agnus(m), reg, 0xFFFF);
     rr_machine_video_write(m, 0x104, 0x0024);
     for (bool over = false; !over; clocks++) over = rr_machine_run(m, &S->memory, 1) & 8;
-    if (S->model & NTSC) rr_machine_run(m, &S->memory, NTSC_START), clocks += NTSC_START;
+    if (S->model & NTSC && !S->a1200) rr_machine_run(m, &S->memory, NTSC_START), clocks += NTSC_START;
     rr_machine_run(m, &S->memory, 0), rr_machine_take_samples(m), rr_machine_next_frame(m);
     rr_machine_end_overlay(m); // as in RR (docs/AMIGA.md): a slave that makes the overlay's line an input keeps its memory
     return clocks;
@@ -377,7 +377,7 @@ static bool enter_slave(const RrAmigaGame *game, const SlaveHeader &h, int64_t c
     if (S->rl.kick_loaded) widen_name_check(slave_area, n, exp_base);
 
     RrGameCpu &cpu = *S->cpu;
-    cpu.start(clocks, S->a1200 ? START_CYCLES_1200 : 0); // where RR's boot program, which waits in a loop, leaves the 68EC020
+    cpu.start(clocks, !S->a1200 ? 0 : S->model & NTSC ? START_CYCLES_1200_NTSC : START_CYCLES_1200); // where RR's boot program, which waits in a loop, leaves the 68EC020
     cpu.setSR(0x2000);
     for (int i = 0; i < 8; i++) cpu.setD(i, 0xD0D0D0D0u + 0x01010101u * (uint32_t)i);
     cpu.setA(0, S->resload_table);
@@ -398,7 +398,6 @@ static bool enter_slave(const RrAmigaGame *game, const SlaveHeader &h, int64_t c
 extern "C" RrAmigaSession *rr_amiga_open(const RrAmigaGame *game, char *error, size_t error_size) {
     if (S) return fail(error, error_size, "One Amiga session per process."), nullptr;
     if (game->model != RR_AMIGA_MODEL_A500 && game->model != RR_AMIGA_MODEL_A1200) return fail(error, error_size, "This machine is an Amiga 500, with or without the ECS, or an Amiga 1200."), nullptr;
-    if (game->model == RR_AMIGA_MODEL_A1200 && game->ntsc) return fail(error, error_size, "This machine has no 60 Hz Amiga 1200 yet."), nullptr;
     if (game->disk_count) return fail(error, error_size, "This machine has no floppy drive yet."), nullptr;
     if (game->session) return fail(error, error_size, "This machine has no multiplayer yet."), nullptr;
     SlaveHeader h;
@@ -406,7 +405,7 @@ extern "C" RrAmigaSession *rr_amiga_open(const RrAmigaGame *game, char *error, s
     S = new RrAmigaSession;
     S->a1200 = game->model == RR_AMIGA_MODEL_A1200;
     const char *ecs = getenv("RR_ECS"); // 0 or 1: against what the game was built for
-    if (!S->a1200) S->model = (ecs ? atoi(ecs) != 0 : RR_AMIGA_ECS) | (game->ntsc ? NTSC : 0);
+    S->model = (S->a1200 ? 0 : ecs ? atoi(ecs) != 0 : RR_AMIGA_ECS) | (game->ntsc ? NTSC : 0);
     if (game->ntsc) S->lines = RR_AMIGA_PICTURE_LINES_NTSC;
     if (game->kickstart && game->kickstart_size) S->kick.assign(game->kickstart, game->kickstart + game->kickstart_size);
     for (unsigned i = 0; i < game->file_count; i++) {

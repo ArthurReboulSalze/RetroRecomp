@@ -58,9 +58,9 @@ public:
     // a second, 0 for no sound.
     Machine(uint16_t v, uint16_t h, uint8_t tick, uint32_t rate);
     // Which Amiga this is, to be said before its first clock: the ECS Denise in place of the first one; 60 Hz in place of 50. Agnus is
-    // always the ECS one, as in the later Amiga 500.
+    // always the ECS one, as in the later Amiga 500. An Amiga 1200, made one first, only takes the 60 Hz.
     void model(bool ecs, bool ntsc);
-    // An Amiga 1200, to be said before its first clock: Alice and Lisa, PAL, and a CPU with a bus of 32 bits (`read_long`, `write_long`).
+    // An Amiga 1200, to be said before its first clock: Alice and Lisa, PAL unless `model` says otherwise, and a CPU with a bus of 32 bits (`read_long`, `write_long`).
     void make_1200();
     bool is_1200() const { return aga; }
     uint32_t picture_width() const { return clocks_drawn * pixels(); }

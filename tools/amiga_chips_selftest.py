@@ -54,8 +54,6 @@ def main() -> int:
     parser.add_argument('--a1200', action='store_true', help='the same install on the Amiga 1200')
     parser.add_argument('--chips-only', action='store_true', help="only the chips' own tests: no conversion, no vAmiga")
     arguments = parser.parse_args()
-    if arguments.ntsc and arguments.a1200:
-        parser.error('RR-Chips has no 60 Hz Amiga 1200 yet')
     from retrorecomp import amiga_chips
     if arguments.chips_only:
         return subprocess.run([amiga_chips.chips_tests(arguments.work.resolve() / 'chips')]).returncode

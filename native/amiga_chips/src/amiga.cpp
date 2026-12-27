@@ -32,10 +32,9 @@ Machine::Machine(uint16_t v, uint16_t h, uint8_t first_tick, uint32_t rate) : ha
 }
 
 void Machine::model(bool ecs, bool ntsc) {
-    if (aga) return;
-    denise.ecs = ecs;
+    denise.ecs = ecs && !aga;
     if (ntsc) agnus.make_ntsc(), sound = sound.at_clock_rate(CLOCK_RATE_NTSC);
-    clocks_drawn = ecs || ntsc ? ROW_CLOCKS : PAL_CLOCKS;
+    clocks_drawn = denise.ecs || ntsc ? ROW_CLOCKS : PAL_CLOCKS;
 }
 
 void Machine::make_1200() {

@@ -731,7 +731,8 @@ void Agnus::apply(uint16_t reg, uint16_t value) {
         window[1] = static_cast<uint16_t>((window[1] & 0xff) | (value & 0x700));
         if (h < clocks_now - 1) window_edges();
         break;
-    case 0x1dc: beamcon0 = value, measure(); break;
+    // In PAL no line is long, the present one included.
+    case 0x1dc: beamcon0 = value, is_long_line = is_long_line && !(value & BEAM_PAL), measure(); break;
     case 0x1c0: htotal = value & 0xff, measure(); break;
     case 0x1c8: vtotal = value & 0x7ff, measure(); break;
     case 0x1ce: vbstop = value & 0x7ff, measure(); break;

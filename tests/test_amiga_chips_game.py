@@ -16,7 +16,7 @@ IDENTITY = 'ab' * 32
 
 
 class RefusalTests(unittest.TestCase):
-    def reason(self, *, system='amiga', floppy=False, kickstart='', sixty_hz=False, error=None):
+    def reason(self, *, system='amiga', floppy=False, kickstart='', error=None):
         game._refusal.cache_clear()
         self.addCleanup(game._refusal.cache_clear)
         source = SimpleNamespace(slave_path='Game.Slave', data=lambda: b'archive')
@@ -26,8 +26,7 @@ class RefusalTests(unittest.TestCase):
                 patch('retrorecomp.amiga_whdload.install', return_value=SimpleNamespace(slave_path='Game.Slave')), \
                 patch('retrorecomp.amiga_media.members', return_value=[SimpleNamespace(name='Game.Slave')]), \
                 patch('retrorecomp.amiga_media.extract', return_value=b'WHDLOADS'), \
-                patch('retrorecomp.amiga_kickstart.request_of_slave', return_value=SimpleNamespace(mode=kickstart)), \
-                patch('retrorecomp.amiga_conversion.ntsc_install', return_value=sixty_hz):
+                patch('retrorecomp.amiga_kickstart.request_of_slave', return_value=SimpleNamespace(mode=kickstart)):
             path = Path(folder) / 'Game.lha'
             path.write_bytes(b'archive')
             return game.refusal(system, path)
@@ -40,10 +39,9 @@ class RefusalTests(unittest.TestCase):
         self.assertNotIn('Kickstart', said[1])
 
     def test_each_machine_refuses_what_it_has_not(self):
-        self.assertEqual(self.reason(sixty_hz=True), '')
         aga = {'system': 'a1200'}
         self.assertEqual([self.reason(**aga), self.reason(**aga, kickstart='header')], ['', ''])
-        self.assertEqual([self.reason(**aga, sixty_hz=True), self.reason(**aga, floppy=True)], [game.SIXTY_HZ, game.FLOPPY])
+        self.assertEqual(self.reason(**aga, floppy=True), game.FLOPPY)
 
     def test_a_file_that_cannot_be_read_is_left_to_its_conversion(self):
         self.assertEqual(self.reason(error=ValueError('no slave')), '')

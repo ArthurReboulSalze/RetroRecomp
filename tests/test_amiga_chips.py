@@ -53,10 +53,7 @@ class ConverterTests(unittest.TestCase):
         with patch('retrorecomp.amiga_conversion.is_floppy', return_value=False) as floppy:
             self.assertEqual(amiga_chips.refused(source, None), '')
             self.assertIn('Kickstart', amiga_chips.refused(source, object()))
-            with patch('retrorecomp.amiga_conversion.ntsc_install', return_value=False) as ntsc:
-                self.assertEqual(amiga_chips.refused(source, object(), 'a1200'), '')
-                ntsc.return_value = True
-                self.assertIn('60 Hz', amiga_chips.refused(source, None, 'a1200'))
+            self.assertEqual(amiga_chips.refused(source, object(), 'a1200'), '')
             floppy.return_value = True
             self.assertIn('floppy', amiga_chips.refused(source, None))
 

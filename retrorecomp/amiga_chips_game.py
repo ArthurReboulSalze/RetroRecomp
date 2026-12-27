@@ -19,7 +19,6 @@ from .amiga_conversion import VAmiga
 
 CORE = 'chips'
 KICKSTART = 'needs a Kickstart, which this core does not run yet'
-SIXTY_HZ = 'is made for 60 Hz, which this core has not on this machine yet'
 FLOPPY = 'is on floppy disks, and this core has no disk drive yet'
 NOTICE = 'licenses/rr-chips.md'             # in the place of vAmiga's page: of vAmiga, its games hold Moira alone
 NO_MATCH = 'the RR-Chips core has no multiplayer yet: convert the game with vAmiga to play a match'
@@ -32,11 +31,10 @@ class Machine:
     cpu: str
     video: str                  # the chip that draws
     kickstart: bool = False
-    sixty_hz: bool = True
 
 
 MACHINES = {'amiga': Machine('Amiga 500 (OCS, 68000)', '68000', 'Denise'),
-            'a1200': Machine('Amiga 1200 (AGA, 68EC020)', '68EC020', 'Lisa', kickstart=True, sixty_hz=False)}
+            'a1200': Machine('Amiga 1200 (AGA, 68EC020)', '68EC020', 'Lisa', kickstart=True)}
 
 
 def core(system: str):
@@ -62,15 +60,13 @@ def refusal(system: str, path, variant: str = '') -> str:
 def _refusal(system: str, path: str, variant: str, _size: int, _changed: int) -> str:
     from . import amiga_media, amiga_whdload
     from .amiga import read_input
-    from .amiga_conversion import is_floppy, ntsc_install
+    from .amiga_conversion import is_floppy
     from .amiga_kickstart import request_of_slave
     machine = MACHINES[system]
     try:
         source = read_input(path, variant)
         if is_floppy(source):
             return FLOPPY
-        if ntsc_install(source) and not machine.sixty_hz:
-            return SIXTY_HZ
         blob = source.data()
         chosen = amiga_whdload.install(blob, choose=source.slave_path).slave_path
         slave = amiga_media.extract(blob, next(member for member in amiga_media.members(blob) if member.name == chosen))
