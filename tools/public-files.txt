@@ -2575,6 +2575,7 @@ tests/test_nes_accent_save.py
 tests/test_nes_build.py
 tests/test_nes_checks.py
 tests/test_nes_held_save.py
+tests/test_nes_old_headers.py
 tests/test_nes_optimization.py
 tests/test_nes_precision.py
 tests/test_nes_ram.py
