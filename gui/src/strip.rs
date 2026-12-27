@@ -380,11 +380,12 @@ impl Ui {
             "file" => ("file", self.strings.f("tools_step_download", &[("name", crate::i18n::Arg::S(event.get("name").str().to_string()))])),
             "sending" => ("sending", self.tr("sending_discoveries")),
             "report" => ("report", self.tr("report_sending")),
+            "phone" => ("phone", self.strings.f("phone_sending", &[("name", crate::i18n::Arg::S(event.get("name").str().to_string()))])),
             _ => return,
         };
         let on = event.get("on").bool();
         if !matches!(tag, "sources" | "file") || !self.strip.has(TOOLS) {
-            let item = if tag == "file" && total > 0.0 {
+            let item = if matches!(tag, "file" | "phone") && total > 0.0 {
                 // under a tenth of a megabyte the figures would say 0.0
                 let detail = if total >= 104_858.0 { figures(&self.strings, &self.language, done, total) } else { String::new() };
                 Item { detail, share: Some((done / total).clamp(0.0, 1.0) as f32), bytes: (done, total), ..Item::default() }

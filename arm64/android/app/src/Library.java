@@ -126,25 +126,43 @@ final class Library {
         return out;
     }
 
-    private JSONObject part(String name) {
+    private synchronized JSONObject part(String name) {
         JSONObject found = player.optJSONObject(name);
         if (found == null) try { player.put(name, found = new JSONObject()); } catch (JSONException e) { throw new IllegalStateException(e); }
         return found;
     }
     float number(String name) { return (float)player.optDouble(name, 0); }
     String kept(String name) { return player.optString(name); }
-    void keep(String name, String value) { try { player.put(name, value); } catch (JSONException e) { throw new IllegalStateException(e); } save(); }
+    synchronized void keep(String name, String value) { try { player.put(name, value); } catch (JSONException e) { throw new IllegalStateException(e); } save(); }
     String order() { String o = kept("order"); for (String one : ORDERS) if (one.equals(o)) return o; return ORDERS[0]; }
     void nextOrder() { for (int i = 0; i < ORDERS.length; ++i) if (ORDERS[i].equals(order())) { keep("order", ORDERS[(i + 1) % ORDERS.length]); return; } }
 
     void favorite(Game old) { Game g = now(old); g.favorite = !g.favorite; mark("favorites", g.key, g.favorite ? Boolean.TRUE : null); }
     void played(Game old) { Game g = now(old); g.played = System.currentTimeMillis(); mark("played", g.key, g.played); }
     void rename(Game old, String to) { Game g = now(old); String t = to.trim(); boolean own = t.isEmpty() || t.equals(g.name); name(g, own ? "" : t); mark("names", g.key, own ? null : t); }
-    private void mark(String where, String key, Object value) { try { part(where).put(key, value); } catch (JSONException e) { throw new IllegalStateException(e); } save(); }
-    private void save() {
+    private synchronized void mark(String where, String key, Object value) { try { part(where).put(key, value); } catch (JSONException e) { throw new IllegalStateException(e); } save(); }
+    private synchronized void save() {
         FileOutputStream out = null;
         try { out = saved.startWrite(); out.write(player.toString().getBytes(StandardCharsets.UTF_8)); saved.finishWrite(out); }
         catch (IOException e) { Log.w("Retro-Recomp", "player.json is not written", e); if (out != null) saved.failWrite(out); }
+    }
+
+    // ---- the computers that send games here (Link)
+
+    String phoneName = "Android";
+    synchronized String phone() {
+        String id = kept("phone");
+        if (id.isEmpty()) keep("phone", id = java.util.UUID.randomUUID().toString());
+        return id;
+    }
+    synchronized boolean knows(String token) { return token != null && !token.isEmpty() && part("computers").has(token); }
+    synchronized boolean knowsOne() { return part("computers").length() > 0; }
+    synchronized void know(String token, String name) { mark("computers", token, name); }
+    /** The mark of a game received, null when it is not here; a game put here by hand has none, so it can always be made again. */
+    String made(String console, String file) {
+        if (!new File(root, "Games/" + console + "/" + file).isFile()) return null;
+        try (FileInputStream in = new FileInputStream(new File(root, "Cards/" + console + "/" + file + "/card.json"))) { return new JSONObject(Shared.text(in)).optString("made"); }
+        catch (IOException | JSONException none) { return ""; }
     }
 
     /** The game and what the PC said of it go; its saves (`datas`) stay, and so do its favourite and its name, for the day it comes back. */

@@ -63,6 +63,9 @@ INTERFACE_MODULES = frozenset(('__init__', 'i18n', 'interface_strings',
                                # Retro-Anvil's git: serves the pinned upstream trees from archives, checked against their
                                # recorded digests (assets/anvil-sources.json); the files are the ones git checks out.
                                'anvil_git',
+                               # A game made once more for the Android app from its own conversion: it writes no game of the PC, and a
+                               # phone's game has a mark of its own (android_build.made).
+                               'android_kit', 'android_build', 'phone_link',
                                # How many compiler jobs and side-by-side processes a conversion may use right now: it
                                # changes how long a conversion takes, never what it builds or checks.
                                'core_budget',
@@ -80,7 +83,7 @@ INTERFACE_MODULES = frozenset(('__init__', 'i18n', 'interface_strings',
                                # The games whose reconversion from their export failed (asked for their original), and the firmware taken back
                                # from a game for its reconversion (1.15.7).
                                'take_back_marks', 'firmware_back', 'cover_requests', 'ui_bridge_online',
-                               'ui_bridge_front_end', 'board_data', 'ui_bridge_multiplayer', 'ui_bridge_nearby', 'ui_bridge_extras',
+                               'ui_bridge_front_end', 'board_data', 'ui_bridge_multiplayer', 'ui_bridge_nearby', 'ui_bridge_phone', 'ui_bridge_extras',
                                # the box-art cache's size, its measure and « Clear » (Options › Disk space): the window's pictures
                                'box_art_cache',
                                'console_menu',

@@ -61,6 +61,11 @@ public class Games extends Activity {
     private Shelves middle;
     private Wall wall;
     private Sheet sheet;
+    private Link link;                                               // there while games may come from the computer
+    private FromPc page;
+    private Flow flow;
+    private ImageView sync;
+    private int heard;
     private Runnable reopen;                                         // the panel on the screen, for a screen that is drawn again
     private EditText typed;
     private TextView none, noneText, infoTitle, infoText;
@@ -73,13 +78,14 @@ public class Games extends Activity {
         if (!isTaskRoot() && (getIntent().getFlags() & Intent.FLAG_ACTIVITY_NEW_TASK) != 0) { finish(); return; }          // started a second time over a game: the game comes back instead
         Shared.load(this);
         library = new Library(getFilesDir());
+        library.phoneName = Link.name(this);
         Shared.choose(library.kept("language"), library.kept("theme"));
         if (state != null) { pictureFor = state.getString("picture"); shelf = state.getString("shelf", ""); }
         build();
     }
     @Override protected void onSaveInstanceState(Bundle state) { super.onSaveInstanceState(state); state.putString("picture", pictureFor); state.putString("shelf", launched || !shelf.equals("all") ? shelf : ""); }
     @Override protected void onResume() { super.onResume(); launched = false; look(); }
-    @Override public void onConfigurationChanged(android.content.res.Configuration now) { super.onConfigurationChanged(now); if (library.kept("language").isEmpty()) Shared.choose("", library.kept("theme")); Runnable panel = sheet == null ? null : reopen; build(); fill(false); if (panel != null) panel.run(); }
+    @Override public void onConfigurationChanged(android.content.res.Configuration now) { super.onConfigurationChanged(now); if (library.kept("language").isEmpty()) Shared.choose("", library.kept("theme")); Runnable panel = sheet == null ? null : reopen; boolean had = page != null; java.util.Set<String> ticked = had ? page.ticked() : null; build(); fill(false); if (panel != null) panel.run(); if (had) fromPc(ticked); }
 
     /** Reads the folder again, away from the screen: a game may have come or gone. */
     private void look() {
@@ -124,6 +130,8 @@ public class Games extends Activity {
         middle.addView(empty, new FrameLayout.LayoutParams(-1, -1));
         all.addView(middle, new LinearLayout.LayoutParams(-1, 0, 1));
         all.addView(hints());
+        page = null; flow = null;
+        if (link != null && link.count() > 0) { flow = new Flow(this, link, this::heard, this::unlink); all.addView(flow, new LinearLayout.LayoutParams(-1, -2)); }
         root.addView(all, new FrameLayout.LayoutParams(-1, -1));
         root.setOnApplyWindowInsetsListener((v, in) -> { edges = in.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime()); fit(); return WindowInsets.CONSUMED; });
         setContentView(root);
@@ -135,7 +143,7 @@ public class Games extends Activity {
         info.setVisibility(pad ? View.VISIBLE : View.GONE);
     }
     private void fit() {
-        boolean buttons = info.getVisibility() == View.VISIBLE;       // each part goes under the camera and the bars with its colour, not with its words
+        boolean buttons = info.getVisibility() == View.VISIBLE || flow != null;       // each part goes under the camera and the bars with its colour, not with its words
         bar.setPadding(edges.left, edges.top, edges.right, 0); bar.getLayoutParams().height = dp(48) + edges.top;
         info.setPadding(dp(20) + edges.left, 0, dp(20) + edges.right, edges.bottom); info.getLayoutParams().height = dp(50) + edges.bottom;
         empty.setPadding(edges.left, 0, edges.right, buttons ? 0 : edges.bottom);
@@ -144,6 +152,8 @@ public class Games extends Activity {
         wall.setPadding(side + edges.left, dp(14), side + edges.right, dp(12) + (buttons ? 0 : edges.bottom));
         root.requestLayout();
         if (sheet != null) sheet.clear(edges.top, edges.right, edges.bottom);
+        if (page != null) page.clear(edges);
+        if (flow != null) { flow.clear(edges); info.setPadding(dp(20) + edges.left, 0, dp(20) + edges.right, 0); info.getLayoutParams().height = dp(50); }
     }
     /** A phone lying down has little height: its bars leave it to the covers, and come back at a slide from the edge. */
     private void bars() {
@@ -172,6 +182,8 @@ public class Games extends Activity {
         slide.setHorizontalScrollBarEnabled(false); slide.setHorizontalFadingEdgeEnabled(true); slide.setFadingEdgeLength(dp(28)); slide.setOverScrollMode(View.OVER_SCROLL_NEVER);
         slide.addView(strip, new FrameLayout.LayoutParams(-2, -1));
         row.addView(slide, new LinearLayout.LayoutParams(0, -1, 1));
+        sync = tool(R.drawable.i_sync, Shared.say("pc_games"), () -> fromPc(null));
+        row.addView(sync, new LinearLayout.LayoutParams(dp(48), -1));
         row.addView(tool(R.drawable.i_menu, Shared.say("menu"), this::menu), new LinearLayout.LayoutParams(dp(48), -1));
         bar.addView(row, new FrameLayout.LayoutParams(-1, -1));
     }
@@ -255,7 +267,7 @@ public class Games extends Activity {
         none.setVisibility(nothing ? View.VISIBLE : View.GONE);
         noneText.setText(nothing ? Shared.say("none_text") : typed == null ? Shared.say("favorites_empty")
             : typed.getText().toString().trim().isEmpty() ? Shared.say("search_hint") : Shared.say("search_none", "query", typed.getText().toString().trim()));
-        if (pad && sheet == null && typed == null && !strip.hasFocus()) choose();
+        if (pad && sheet == null && page == null && typed == null && !strip.hasFocus()) choose();
         tell();
         if (nothing) shelf = "";                                      // the first games to come open on their machine
     }
@@ -351,6 +363,7 @@ public class Games extends Activity {
             if (key == KeyEvent.KEYCODE_ESCAPE) { if (once) onBackPressed(); return true; }
             return super.dispatchKeyEvent(e);
         }
+        if (page != null) { if (key == KeyEvent.KEYCODE_ESCAPE) { if (once) onBackPressed(); return true; } return super.dispatchKeyEvent(e); }
         switch (key) {
             case KeyEvent.KEYCODE_BUTTON_Y: case KeyEvent.KEYCODE_BUTTON_START: case KeyEvent.KEYCODE_MENU:
                 if (once) { Library.Game g = wall.hasFocus() ? wall.game(wall.getSelectedItemPosition()) : null; if (g == null) menu(); else actions(g); }
@@ -371,6 +384,7 @@ public class Games extends Activity {
     }
     @Override public void onBackPressed() {
         if (sheet != null) sheet.close();
+        else if (page != null) leavePage();
         else if (typed != null) leaveSearch();
         else moveTaskToBack(true);
     }
@@ -430,6 +444,7 @@ public class Games extends Activity {
         keyboard(false);
         Sheet s = new Sheet(this, false, null, null, null, this::shut);
         TextView[] order = new TextView[1];
+        s.row(R.drawable.i_sync, Shared.say("pc_games"), null, false, () -> { s.close(); fromPc(null); });
         order[0] = s.row(R.drawable.i_sort, Shared.say("sort"), Shared.say(library.order()), false, () -> { library.nextOrder(); order[0].setText(Shared.say(library.order())); fill(!pad); });
         s.row(R.drawable.i_theme, Shared.say("theme"), Shared.say("theme_" + Shared.theme), false, this::chooseTheme);
         s.row(R.drawable.i_globe, Shared.say("language"), Shared.languageName(Shared.language), false, this::chooseLanguage);
@@ -490,6 +505,64 @@ public class Games extends Activity {
             runOnUiThread(() -> { if (!ok) say("bad_picture"); look(); });
         });
     }
+
+    // ---- games that come from the computer
+
+    /** The page « My PC »: the phone listens from here on, and only then (Arthur, 27 December 2026: started by hand each time, even with a computer it knows). */
+    private void fromPc(java.util.Set<String> ticked) {
+        keyboard(false);
+        if (page == null && link != null) { if (link.going()) return; unlink(); }        // games are coming: their bar says it
+        if (link == null) { heard = 0; link = new Link(this, library, getFilesDir(), this::heard); if (!link.open()) { link = null; refused(); return; } }
+        root.setKeepScreenOn(true);
+        page = new FromPc(this, link, ticked, this::leavePage, () -> { leavePage(false); build(); fill(false); });
+        cover(true);
+        root.addView(page, new FrameLayout.LayoutParams(-1, -1)); page.clear(edges);
+        root.removeCallbacks(tick); root.postDelayed(tick, 1000);
+        turn();
+    }
+    /** Some phones keep a new app from the network until its owner lets it (LineageOS): said, with the way to the setting. */
+    private void refused() {
+        Sheet q = new Sheet(this, true, null, Shared.say("pc"), Shared.say("pc_refused"), this::shut);
+        q.buttons(Shared.say("cancel"), Shared.say("pc_settings"), () -> {
+            q.close();
+            startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", getPackageName(), null)));
+        });
+        open(q, this::refused);
+    }
+    private void cover(boolean on) {
+        View all = root.getChildAt(0);
+        all.setImportantForAccessibility(on ? View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS : View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
+        ((LinearLayout)all).setDescendantFocusability(on ? LinearLayout.FOCUS_BLOCK_DESCENDANTS : LinearLayout.FOCUS_AFTER_DESCENDANTS);
+        if (on) all.clearFocus();
+    }
+    private void leavePage() { leavePage(true); }
+    private void leavePage(boolean over) { if (page == null) return; root.removeView(page); page = null; cover(false); if (over) unlink(); if (pad) choose(); }
+    /** Nothing more is awaited: the phone listens no more. */
+    private void unlink() {
+        if (link != null) { link.stop(); link.close(); link = null; }
+        root.setKeepScreenOn(false); root.removeCallbacks(tick);
+        if (flow != null) { ((LinearLayout)root.getChildAt(0)).removeView(flow); flow = null; fit(); }
+        turn();
+    }
+    /** The computer said something, or a second went by. */
+    private void heard() {
+        if (link == null || isDestroyed()) return;
+        if (page != null) page.changed();
+        if (flow != null && !flow.changed()) link.close();                 // all came: its bar stays until it is closed
+        if (link.received() != heard) { heard = link.received(); if (heard > 0) look(); }
+        turn();
+    }
+    private final Runnable tick = new Runnable() { @Override public void run() { if (link == null) return; heard(); root.postDelayed(this, 1000); } };
+    /** The sign in the bar: gold while the computer is there, turning while a game comes. */
+    private void turn() {
+        if (sync == null) return;
+        boolean here = link != null && link.here(), moves = here && link.going();
+        sync.setColorFilter(here ? Shared.gold : Shared.text);
+        if (!moves) { sync.animate().cancel(); sync.setRotation(0); }
+        else sync.animate().rotationBy(360).setDuration(1000).setInterpolator(new android.view.animation.LinearInterpolator());
+    }
+    @Override protected void onStop() { super.onStop(); if (link != null) link.close(); }
+    @Override protected void onStart() { super.onStart(); if (link != null && (page != null || link.going())) link.open(); }
 
     // ---- a game
 

@@ -71,6 +71,9 @@ class BatchItem:
     earlier: tuple = ()
     replace_earlier: bool = False
 
+    # Not a field (no queue keeps it): what else is built from this game's project, given its report before the project goes (android_build).
+    also_build = None
+
     def __post_init__(self):
         self.earlier = tuple(self.earlier or ())      # a recovered queue gives it back as a JSON list
 
@@ -1036,7 +1039,11 @@ class _Conversion:
             from .core_records import keep_recording_choice
             keep_recording_choice(target.parent, system.id, item.sha256, self.core, self.replaced)
         # Published: nothing reads the game's build project again.
-        release_build(item, report, emit)
+        try:
+            if item.also_build is not None:
+                item.also_build(report)
+        finally:
+            release_build(item, report, emit)
         summary = fallback_summary(report, lenient=True)
         summary['video_standard'] = summary['video_standard'] or item.video_hint
         self.result.update(status="success", executable=str(target), report=str(self.report_path),

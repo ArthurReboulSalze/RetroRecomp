@@ -17,6 +17,9 @@ NOT_INPUTS = (
     # and is already in the game key (the disc's digest) and in the packed game's bytes; listed as a game input it moved the
     # PlayStation's simulation identity (its engine files) without changing any game.
     'native/chd_sectors/chd_sectors.c',
+    # A game built once more for the Android app (retrorecomp/android_build.py): no game of the PC reads them, so no stamp of theirs moves.
+    # A phone's game has a mark of its own, which hashes them (android_build.made).
+    'assets/android/',
     # The bundle's launcher (retrorecomp/bundle.py builds it with the converter's toolchain, docs/BUNDLES.md): it is put in front of
     # the games of a bundle, never compiled into a game, and a bundle records its own stamp (bundle.launcher_stamp).
     'native/bundle/bundle_launcher.c',

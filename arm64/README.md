@@ -66,9 +66,11 @@ on a PC, unchanged. Nothing here is released, signed for others or offered to pl
 |---|---|
 | `android.sh` | what the scripts share: the NDK, the folders, the number of compilers |
 | `build_sdl.sh`, `build_start.sh`, `build_app.sh` | the pinned SDL2 for Android; the starter; the app |
-| `build_game.sh`, `game.cmake`, `game.map`, `SDL2Config.cmake`, `rr_android.h`, `rr_android.c` | a converted game's own project built for Android: how it finds its folder and its room on the screen |
+| `build_game.sh` | a converted game's own project built for Android with Google's NDK, by hand; the converter does it by itself (below). What turns the project into a game of the app is in `assets/android/`, which the converter carries |
+| `pack_kit.py` | the one archive a computer needs to do the same with its own compiler (`retrorecomp/android_kit.py`), out of the NDK and `build_sdl.sh` |
 | `start.c` | starts a game inside the app, or from a shell for a trial |
 | `Games.java`, `Wall.java`, `Sheet.java` | the front-end: the machines in a strip, their covers, the panels (a game's actions, the menu, the questions) |
+| `Link.java`, `FromPc.java` | the transfer from the computer: the phone's side of `retrorecomp/phone_link.py`; its page and the bar under the covers |
 | `Library.java` | the games found, what the PC says of each one, and what belongs to the player: favourites, names, last played, order |
 | `shared.py`, `Shared.java` | what the app takes from the converter as it is: the machines, the words in eight languages, the themes, the font; and the app's own words |
 | `AndroidManifest.xml`, `Play.java` | the app; a game's screen, turned or upright, made brighter while a CRT or LCD look darkens the picture (nothing is written in the phone's settings) |
@@ -83,6 +85,13 @@ buttons: L1 and R1 change the machine, Y opens the actions, Select searches, B g
 | `Games/<console's folder of the PC>/<game>`, `datas` beside it | the game, one file; its settings and saves. Deleting a game leaves its saves |
 | `Cards/<console>/<game>/card.json`, `cover.png` | what the PC knows of it, all optional: `system`, `identity` (the dump's SHA-256), `title`, `year`, `developer`, `gun`, `converted` (milliseconds); its cover |
 | `player.json` | the player's own choices; a game is known there by its machine and its dump's digest, never by a path |
+
+**From the computer to the phone.** A transfer, not a copy. The sync sign of the app opens « My PC » and only then does the phone listen, on the player's own
+network; the computer calls it while its window is open. The first time the phone shows a number, typed once in the window (Knowledge › « My phone »). The phone
+lists the computer's games, new ones and updates; those ticked are made there one after the other (`retrorecomp/android_build.py`: the ordinary conversion again,
+from the dump, in a folder of its own, then built for Android), sent, checked by their SHA-256, put in place of the one before, and removed from the computer. The
+computer's own game is never touched, nor the phone's saves. Nothing is encrypted. The twelve machines tried so far are in `android_build.MACHINES`.
+Some phones keep a new app from the network until its owner allows it (LineageOS): the app says so.
 
 **The floating stick** (options, « Touch pad », kept for each machine; the cross is the default). It comes where the thumb lands on the left half of
 the screen, under the picture when the phone stands upright, above the keyboard when it is out. A direction begins 0.9 mm from its middle, and the
