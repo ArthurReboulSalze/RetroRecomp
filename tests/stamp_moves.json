@@ -1296,7 +1296,7 @@
    "roles": [
     "game"
    ],
-   "why": "The enhanced-mode sound runs at most one frame ahead and its buffer holds two frames: a burst of commands overflowed it and closed the game (retrorecomp/neogeo_enhanced_sound.py).",
+   "why": "The enhanced-mode sound runs at most one frame ahead and its buffer holds two frames: a burst of commands overflowed it and closed the game. Two commands on both sides of a frame's end keep their spacing, and the state holds what that needs (retrorecomp/neogeo_enhanced_sound.py, native/neogeo_code_view.inc).",
    "change": "docs/UPGRADES.md#neo-geo-a-game-no-longer-closes-by-itself-in-enhanced-mode-1157"
   }
  ]
