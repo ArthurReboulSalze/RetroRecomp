@@ -85,9 +85,10 @@ RECORD_RULES = {
 # 4: a VRAM fill takes its time (15 December 2026).
 # 5: NEGX borrows whenever X is set (the shared state rule of megadrive_rules.py), and a word that is no 68000 instruction is the illegal
 # instruction; TAS on memory loses its write on the console's 68000 (22 December 2026).
+# 6: the program counter keeps its upper byte where a program sees it, and the Z80's bus is not granted while the Z80 is held in reset (27 December 2026).
 # The parts of two shared native texts its engine takes join NATIVE_INPUTS in 5, and the modules its patches come from GENERATOR_SOURCES;
 # tests/test_engine_inputs.py fails when a file the engine is built from is neither here nor named there with its reason.
-GENERATOR_REVISION = 5
+GENERATOR_REVISION = 6
 NATIVE_INPUTS = ('native/megacd_machine/megacd_machine.c', 'native/megacd_machine/megacd_machine.h', 'native/megacd_machine/megacd_steps.c',
                  'native/md_prefetch.inc', 'native/md_exception_decode.h')
 GENERATOR_SOURCES = ('retrorecomp/megacd_build.py', 'retrorecomp/megacd_patches.py', 'retrorecomp/megacd_engine.py', 'retrorecomp/m68000_state_rules.py',

@@ -58,8 +58,10 @@ int main(int argc, char **argv)
         current = &records[i];
         GenesisRom view; memset(&view, 0, sizeof view); view.rom_size = UINT32_MAX; view.read8_override = fetch;
         M68KInstr ins;
-        /* Illegal, privileged-model and unfinished forms stay with the counted floor. */
-        if (!m68k_decode_68000(&view, current->pc, &ins) || m68k_validate(&ins, NULL) != M68K_LEGAL || ins.mnemonic == MN_ILLEGAL ||
+        /* Illegal, privileged-model and unfinished forms stay with the counted floor; so does an instruction whose words go past the last address:
+         * the engine refuses a whole module for one entry like that. */
+        if (current->pc + 2u * current->count > 0x1000000u ||
+            !m68k_decode_68000(&view, current->pc, &ins) || m68k_validate(&ins, NULL) != M68K_LEGAL || ins.mnemonic == MN_ILLEGAL ||
             ins.word_count != current->count) { ++skipped; continue; }
         unsigned cycles = m68k_68000_nominal_cycles(&ins);
         fprintf(out, "void rr_n%zu(M68kStepContext *c){static const M68KInstr I={0x%Xu,%d,%d,{", i, ins.addr, (int)ins.mnemonic, (int)ins.size);
