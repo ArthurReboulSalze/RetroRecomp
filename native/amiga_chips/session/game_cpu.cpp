@@ -54,7 +54,20 @@ template <u32 kind> static u32 access(Moira *cpu, i64 &clock, Amiga &amiga, u32 
 }
 #define RR_ACCESS(kind, address, value) access<kind>(const_cast<Moira *>(this), const_cast<Moira *>(this)->clock, amiga, address, value)
 u8 Moira::read8(u32 addr) const { return (u8)RR_ACCESS(1, addr, 0); }
-u16 Moira::read16(u32 addr) const { return (u16)RR_ACCESS(2, addr, 0); }
+u16 Moira::read16(u32 addr) const {
+    // Nearly all of a 68000's are words of RAM on a bus that is known ahead.
+    if (amiga.pace == 1) {
+        Moira *const cpu = const_cast<Moira *>(this);
+        const u32 owed = amiga.owed(clock);
+        if (const i32 got = rr_machine_word_ahead(amiga.machine, amiga.memory, addr, owed); got >= 0) {
+            const u32 waited = (u32)got >> 16;
+            cpu->clock += 2 * waited;
+            if (clock >= amiga.limit) [[unlikely]] run(cpu, amiga, owed + waited);
+            return (u16)got;
+        }
+    }
+    return (u16)RR_ACCESS(2, addr, 0);
+}
 u32 Moira::read32(u32 addr) const {
     if (amiga.pace == 2) return RR_ACCESS(4, addr, 0);
     const u32 high = read16(addr);

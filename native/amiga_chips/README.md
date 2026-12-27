@@ -14,12 +14,13 @@ These chips are emulated, clock by clock, in our own code: they are not a transl
 
 ## Try it
 
-- `python -B tools/amiga_chips_selftest.py --chips-only` (from Retro-Recomp's root): the chips' own tests, sixty-five short ones, with nothing but CMake and a compiler.
+- `python -B tools/amiga_chips_selftest.py --chips-only` (from Retro-Recomp's root): the chips' own tests, seventy-one short ones, with nothing but CMake and a compiler.
 - The same without `--chips-only`: an authored WHDLoad install, no game and no ROM, converted and played on both machines; `--a1200` for the Amiga 1200.
 - `python -B check/run.py --rr <Retro-Recomp source folder>`: each chip and the whole machine against vAmiga (Retro-Recomp's pinned one) on random scenes and programs. It writes
   only in `--work`. `--scenes` and `--first` choose how many scenes, and which. The numbers name the same scenes with clang only: GCC works out a call's arguments in another order.
 - `python -B check/games.py --rr <Retro-Recomp source folder> vAmiga=<player> chips=<player>`: what a frame costs, in scenes made like games: nine for the Amiga 500, and with `--a1200` fourteen for the Amiga 1200.
 - A game: set `RETRO_RECOMP_AMIGA_CHIPS=1` and convert it with `--amiga-core chips`. It is measured and not published. An install whose name says NTSC gets the 60 Hz machine; `RR_ECS=1` gives any of them the ECS Denise. For an Amiga 1200 install: `--a1200-core chips`.
+- `RR_CLOCK_BY_CLOCK=1` makes such a game run its machine clock by clock instead of in stretches (`rr_machine_by_clock`): the same picture, sound and RAM, much slower. When a game goes wrong, it tells a fault of the stretches from one of the chips.
 
 ## Two versions, one behaviour
 
@@ -76,6 +77,9 @@ All with vAmiga, on Linux with clang, 24 December 2026, on scenes never run befo
 - Interpreted instructions were 0 to 16 % in the short scripts and up to 59 % in a long one, past what the conversion had seen: it is the translation's coverage, the same with either machine.
 - The picture's window: the box around the display windows of a frame (`rr_machine_take_window`) equals the reference's on one route of each game. When a window wider on one side is
   shown with the same margin on both is Retro-Recomp's choice (`display_window`, `rrhk_amiga.inc`), the same for both cores.
+
+**A game that goes to 60 Hz by itself** on the PAL machine draws fewer lines; the rows of the picture it no longer reaches are black, as with vAmiga. Compared on an authored program with today's vAmiga player: the frames in which the
+screen changes over differ, and after it two rows of every second frame, in a few pixels at the right edge, because a machine that started at 50 Hz does not draw the 228th clock of a long line. An install whose name says NTSC has neither.
 
 ## The ECS
 
@@ -258,13 +262,26 @@ Six real games, 27 December 2026, the same machine and compilers: translated cod
 | Turrican II | 1.56 | 1.41 (90 %) | 1.53 (97 %) |
 
 An earlier set of 8 runs gave 102 to 105 % for Rick Dangerous, Lotus 2 and Shadow of the Beast, and 67 to 84 % for the others: call the first three level with vAmiga. The machine is noisy (one run's ratio can be 25 points off), so a few per cent mean nothing.
-Nothing was timed on Windows. The Blitter alone is still slower than vAmiga's: 18 to 21 ns a slot against 12 to 14 (GCC).
+The Blitter alone is still slower than vAmiga's: 18 to 21 ns a slot against 12 to 14 (GCC).
+
+**On Windows**, Arthur Reboul Salze's PC, 27 December 2026, the version of that day (main ff126f6), processor time against vAmiga: Turrican II 93 to 97 % (ECS Denise: 104 to 106 %), Pinball Dreams 85 to 92 % (91 to 100 %), Lotus Turbo Challenge 2 110 to 114 % (121 to 122 %).
+
+Lotus 2 was then looked into. Its 68000 reads memory about 26,000 times a frame, and each read asked for more than a word of RAM on a known bus needs; `rr_machine_word_ahead` answers that one alone.
+A frame went from 15.7 to 14.4 million instructions (vAmiga: 15.6). Processor time against vAmiga, before and after, the same frames, side by side on one cloud machine:
+
+| Lotus Turbo Challenge 2 | Before | Now |
+|---|---|---|
+| Linux program, 8 runs of 2,000 frames | 89 % | 86 % |
+| Windows program (clang, mingw-w64) under Wine, 6 runs | 96 % | 92 % |
+| The same with the ECS Denise | 105 % | 100 % |
+
+It has not been timed again on a Windows PC, where the figures above were higher from the start.
 
 Where it comes from. The chips run clock by clock only where something happens; between two such places:
 
 - **Agnus** knows how far nobody but the bitplanes and the Blitter wants the bus and no comparator finds anything, and does those clocks in one go. The CIAs, the keyboard, Paula and the sound stand still until one of them has something to do; the filters' work on a steady input is one matrix.
 - **Denise** draws a line, or what lies between two register writes, in one go: the planes' words become a byte a pixel, then colours; sprites and collisions only where there are any.
-- **The CPU** tells the machine of its clocks only when it has to: `rr_machine_run` says how long the interrupt level cannot change, and `rr_machine_access` answers a read or a write on a predictable bus without running the machine up to it. A CPU that waits for the bitplanes waits in one go.
+- **The CPU** tells the machine of its clocks only when it has to: `rr_machine_run` says how long the interrupt level cannot change, and `rr_machine_access` answers a read or a write on a predictable bus without running the machine up to it (`rr_machine_word_ahead` a 68000's word of RAM, the usual case). A CPU that waits for the bitplanes waits in one go.
 - **Lisa** does as Denise does, over any stretch of a line in which nothing but the planes' words is written, with 64 bits of each plane at a time.
 - **The Blitter** may owe the words of a copy or a fill: their slots pass, the RAM gets them in a row when somebody looks (the CPU in that RAM, another channel, a register write) or at the end of the run.
 - **The Amiga 1200's CPU** has its accesses answered in the same way, over 32 bits; one that finds the Blitter in its way waits in one go with it.

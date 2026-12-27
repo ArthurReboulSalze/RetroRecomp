@@ -51,6 +51,8 @@ public:
     // The display windows of the lines since the caller last cleared this, in one box: left, top, right, bottom, in super high resolution
     // pixels (four to one that DIWSTRT counts) and in lines; right and bottom are the first ones outside. All 0: none was open.
     uint16_t window[4]{};
+    // For comparisons: `run` goes clock by clock, every chip in each, and nothing is done ahead. The answers are the same, a frame costs many times more.
+    bool by_clock = false;
 
     // A machine just switched on, its beam at line `v`, clock `h`, and `tick` colour clocks before the CIAs' first tick. `rate`: samples
     // a second, 0 for no sound.
@@ -88,6 +90,9 @@ public:
     // An access of the CPU `clocks` clocks from now: 1 or 2 bytes, or 4 where `read_long` may. Returns the clocks it waits. If the bus is that
     // predictable the machine does not run up to there: with `run` for those clocks and the ones waited before anything else but `access`.
     uint32_t access(const RrMemory &memory, uint32_t address, uint32_t clocks, uint32_t kind, RrAccess &with);
+    // Most of what a 68000's program asks for: `access` for a word it reads from RAM, and only where the machine need not run. The clocks waited
+    // from bit 16 on, and the word; -1: not that simple. Not on an Amiga 1200.
+    int32_t word_ahead(const RrMemory &memory, uint32_t address, uint32_t clocks);
     // The interrupt level and the rest, as rr_machine_state has them.
     uint32_t state() const { return static_cast<uint32_t>(interrupt_level()) | frame_over << 3 | whole_picture() << 4; }
 
@@ -98,6 +103,7 @@ public:
     int interrupt_level() const { return paula.interrupt_level(); }
     // How many clocks can go by in which neither that level nor `frame_over` changes.
     uint32_t still() {
+        if (by_clock) return 0;
         // The Amiga 1200's level is the one of this very clock.
         if (aga) return std::min(quiet - late, agnus.nothing_raised());
         const int certain = paula.level_stays();

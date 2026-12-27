@@ -171,6 +171,9 @@ uint32_t rr_machine_run(RrMachine *m, const RrMemory *memory, uint32_t clocks) {
 RR_INTO_CALLER uint32_t rr_machine_access(RrMachine *m, const RrMemory *memory, uint32_t address, uint32_t clocks, uint32_t kind, RrAccess *access) {
     return chip(m).access(*memory, address, clocks, kind, *access);
 }
+RR_INTO_CALLER int32_t rr_machine_word_ahead(RrMachine *m, const RrMemory *memory, uint32_t address, uint32_t clocks) {
+    return chip(m).word_ahead(*memory, address, clocks);
+}
 uint32_t rr_machine_state(const RrMachine *m) {
     return chip(m).state();
 }
@@ -186,6 +189,7 @@ void rr_machine_like_vamiga(RrMachine *m, int32_t on, int32_t mouse_there) {
     machine.denise.like_vamiga = on != 0;
     machine.cia[0].like_vamiga = mouse_there != 0;
 }
+void rr_machine_by_clock(RrMachine *m, int32_t on) { chip(m).settle(), chip(m).by_clock = on != 0; }
 uint32_t rr_machine_interrupt_level(const RrMachine *m) { return static_cast<uint32_t>(chip(m).interrupt_level()); }
 uint32_t rr_machine_owner(const RrMachine *m) { return chip(m).owner(); }
 uint16_t rr_machine_dmaconr(const RrMachine *m) { return chip(m).dmaconr(); }

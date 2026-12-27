@@ -34,6 +34,8 @@ static uint32_t slow_slave_area(uint32_t exp_size) { return (SLOW_BASE + exp_siz
 static bool exp_in_fast(uint32_t exp_size, bool a1200) { return exp_size && (a1200 || slow_slave_area(exp_size) + 0x7FFF0 >= SLOW_BASE + SLOW_SIZE); }
 // The picture shown, in the machine's, which has rr_machine_picture_width pixels a line: from which line, and which high resolution pixel.
 static constexpr int LINES = 313, FIRST_LINE = 32, FIRST_LINE_NTSC = 26, FIRST_PIXEL = 226, FIRST_PIXEL_WIDE = 154;
+static constexpr uint16_t UNDRAWN = 0xFFFF; // no pixel of the machine's: they have twelve bits, and the last one for half brightness
+static constexpr uint32_t UNDRAWN_WIDE = 0xFFFFFFFF; // nor of the Amiga 1200's, which have twenty-four
 static constexpr uint32_t BOOT_CLOCKS = 227, BOOT_CLOCKS_1200 = 0x20, BOOT_TICK = 4, SAMPLES = 2048;
 static constexpr int START_CYCLES_1200 = 9;
 static constexpr int NTSC_START = 4; // RR's boot program ends this many clocks further into the frame at 60 Hz: observed, 2 to 4 give the same frames
@@ -100,6 +102,7 @@ struct RrAmigaSession {
 };
 static RrAmigaSession *S; // the hooks of Moira and of the resload layer reach the one session of the process
 static void set_ports();
+static void set_pace();
 
 #ifdef RR_AMIGA_NATIVE
 typedef void (*RrAmigaCode)(void *);
@@ -262,10 +265,11 @@ static int64_t start_machine() {
     RrMachine *m = S->machine;
     (S->a1200 ? rr_machine_init_1200 : rr_machine_init)(m, 0, 0, BOOT_TICK, RR_AMIGA_AUDIO_RATE);
     rr_machine_model(m, S->model);
+    set_pace();
     rr_keyboard_init(rr_machine_keyboard(m), 1);
-    RrCia *a = rr_machine_cia(m, 0), *b = rr_machine_cia(m, 1);
     int64_t clocks = S->a1200 ? BOOT_CLOCKS_1200 : BOOT_CLOCKS; // the 14 MHz CPU is done with it in the first line
     rr_machine_run(m, &S->memory, (uint32_t)clocks), rr_machine_next_frame(m);
+    RrCia *a = rr_machine_cia(m, 0), *b = rr_machine_cia(m, 1); // after the clocks: asking for them brings the CIAs up to now
     rr_cia_write(a, 2, 3), rr_cia_write(a, 0, 2);
     rr_cia_write(b, 0, 0xF8), rr_cia_write(b, 1, 0xFF), rr_cia_write(b, 2, 0xC0), rr_cia_write(b, 3, 0xFF);
     for (int reg = 10; reg >= 8; reg--) rr_cia_write(a, (uint8_t)reg, 0), rr_cia_write(b, (uint8_t)reg, 0);
@@ -273,7 +277,7 @@ static int64_t start_machine() {
     rr_machine_video_write(m, 0x104, 0x0024);
     for (bool over = false; !over; clocks++) over = rr_machine_run(m, &S->memory, 1) & 8;
     if (S->model & NTSC) rr_machine_run(m, &S->memory, NTSC_START), clocks += NTSC_START;
-    rr_machine_take_samples(m), rr_machine_next_frame(m);
+    rr_machine_run(m, &S->memory, 0), rr_machine_take_samples(m), rr_machine_next_frame(m);
     rr_machine_end_overlay(m); // as in RR (docs/AMIGA.md): a slave that makes the overlay's line an input keeps its memory
     return clocks;
 }
@@ -434,6 +438,9 @@ extern "C" RrAmigaSession *rr_amiga_open(const RrAmigaGame *game, char *error, s
 #endif
     return S;
 }
+
+// RR_CLOCK_BY_CLOCK in the environment: the chips run one clock at a time, to compare a game with itself in stretches.
+static void set_pace() { rr_machine_by_clock(S->machine, getenv("RR_CLOCK_BY_CLOCK") != nullptr); }
 
 // ---- inputs ----------------------------------------------------------------------------------------------------------------------
 static void set_ports() {
@@ -619,19 +626,35 @@ extern "C" int rr_amiga_frame(RrAmigaSession *s) {
     const bool lace = flags & 4;
     // With the ECS Denise, or Lisa, two pixels of super high resolution make one here: their mean, or the first, as RR shows them.
     const int each = s->a1200 || s->model & ECS ? 2 : 1, first = s->model & NTSC ? FIRST_LINE_NTSC : FIRST_LINE;
-    const size_t start = (rr_machine_state(s->machine) >> 4 & 1) * s->line * LINES + (s->model ? FIRST_PIXEL_WIDE : FIRST_PIXEL) * each;
-    for (int y = 0; y < s->lines; y++) {
-        const size_t row = start + (size_t)(first + y) * s->line;
-        uint32_t *out = (lace ? s->field : s->picture).data() + (size_t)y * RR_AMIGA_PICTURE_WIDTH;
-        if (s->a1200)
-            every_other(&s->wide[row], out, RR_AMIGA_PICTURE_WIDTH);
-        else if (each == 1)
-            argb(&s->raster[row], out, RR_AMIGA_PICTURE_WIDTH);
-        else if (like_vamiga())
-            for (int x = 0; x < RR_AMIGA_PICTURE_WIDTH; x++) out[x] = argb(s->raster[row + 2 * x]);
-        else
-            argb_of_two(&s->raster[row], out, RR_AMIGA_PICTURE_WIDTH);
-    }
+    const size_t from = (s->model ? FIRST_PIXEL_WIDE : FIRST_PIXEL) * each;
+    const size_t start = (rr_machine_state(s->machine) >> 4 & 1) * s->line * LINES + from;
+    // The end of a row of ours, where the machine's has ended: the start of its next one.
+    const size_t beyond = std::max<int64_t>(0, (int64_t)from + RR_AMIGA_PICTURE_WIDTH * each - (int64_t)s->line);
+    const auto rows = [&](auto &raster, auto undrawn, auto convert) {
+        for (int y = 0; y < s->lines; y++) {
+            auto *row = &raster[start + (size_t)(first + y) * s->line];
+            uint32_t *out = (lace ? s->field : s->picture).data() + (size_t)y * RR_AMIGA_PICTURE_WIDTH;
+            // A frame of 262 or 263 lines (a game that goes to 60 Hz) ends above our last row: a row not drawn since it was last read is black, as in RR.
+            if (row[0] == undrawn)
+                std::fill_n(out, RR_AMIGA_PICTURE_WIDTH, 0xFF000000u);
+            else
+                convert(row, out);
+            row[0] = undrawn;
+            // And the last row that was drawn has no next one to end with.
+            if (beyond && row[s->line] == undrawn) std::fill_n(out + RR_AMIGA_PICTURE_WIDTH - beyond, beyond, out[RR_AMIGA_PICTURE_WIDTH - beyond - 1]);
+        }
+    };
+    if (s->a1200)
+        rows(s->wide, UNDRAWN_WIDE, [](const uint32_t *row, uint32_t *out) { every_other(row, out, RR_AMIGA_PICTURE_WIDTH); });
+    else
+        rows(s->raster, UNDRAWN, [&](const uint16_t *row, uint32_t *out) {
+            if (each == 1)
+                argb(row, out, RR_AMIGA_PICTURE_WIDTH);
+            else if (like_vamiga())
+                for (int x = 0; x < RR_AMIGA_PICTURE_WIDTH; x++) out[x] = argb(row[2 * x]);
+            else
+                argb_of_two(row, out, RR_AMIGA_PICTURE_WIDTH);
+        });
     s->rows = s->lines << lace;
     if (lace) weave(s, flags >> 3 & 1);
     else s->fields = {};
@@ -803,6 +826,7 @@ extern "C" int rr_amiga_snap_load(RrAmigaSession *s, const void *buffer, size_t 
     s->kick_size = s->rl.kick_loaded && s->rl.exp_mem && s->rl.kick_size == s->kick.size() ? s->rl.kick_size : 0;
     s->kick_base = s->kick_size ? s->rl.exp_mem : 0;
     show_kickstart();
+    set_pace();
     s->pcm.clear();
     s->error.clear(), s->quit = false;
     return 1;

@@ -209,7 +209,10 @@ void Machine::others(const RrMemory &memory) {
         const bool bright = !(cia[0].pins(0) & 2);
         if (sound.clock(paula.sound(0) + paula.sound(3), paula.sound(1) + paula.sound(2), bright, sample)) keep_sample(memory, sample);
     }
-    quiet = quiet_clocks(lines);
+    if (by_clock)
+        draw(memory);
+    else
+        quiet = quiet_clocks(lines);
 }
 
 // How many clocks can go by before `others` has something to do.
@@ -407,6 +410,7 @@ void Machine::same_slot(const RrMemory &memory, uint32_t address) {
 RR_INTO_CALLER RR_FLATTEN uint32_t Machine::access(const RrMemory &memory, uint32_t address, uint32_t clocks, uint32_t kind, RrAccess &with) {
     const uint32_t bytes = kind & 7;
     const bool write = kind & 8;
+    if (by_clock) return access_now(memory, address, clocks, bytes, write, with);
     if (const int waited = ahead(memory, address, clocks, bytes, write, with.value); waited >= 0) return with.state = UINT32_MAX, static_cast<uint32_t>(waited);
     return access_now(memory, address, clocks, bytes, write, with);
 }
@@ -464,6 +468,24 @@ inline int Machine::ahead(const RrMemory &memory, uint32_t address, uint32_t clo
     owners[agnus.h + at] = OWNER_CPU;
     ahead_at = agnus.now + at;
     return static_cast<int>(waited);
+}
+
+RR_INTO_CALLER int32_t Machine::word_ahead(const RrMemory &memory, uint32_t address, uint32_t clocks) {
+    address &= 0xffffff;
+    const uint8_t *word;
+    if (address - SLOW_BASE < memory.slow_size)
+        word = memory.slow + (address - SLOW_BASE);
+    else if (address < 0x200000 && (overlay_over || address >= 0x100000))
+        word = memory.chip + (address & (memory.chip_size - 1));
+    else
+        return -1;
+    const int certain = std::min(agnus.steady_left(), static_cast<int>(quiet - late));
+    const uint32_t waited = agnus.planes_in_a_row(clocks), at = clocks + waited;
+    if (clocks == 0 || static_cast<int>(at) > certain || agnus.blitter.running() || agnus.blitter.lingers()) return -1;
+    data_ahead = static_cast<uint16_t>(word[0] << 8 | word[1]);
+    owners[agnus.h + at] = OWNER_CPU;
+    ahead_at = agnus.now + at;
+    return static_cast<int32_t>(waited << 16 | data_ahead);
 }
 
 // After those clocks, which this runs.

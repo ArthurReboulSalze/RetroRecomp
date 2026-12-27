@@ -135,12 +135,13 @@ uint32_t rr_machine_write(RrMachine *m, const RrMemory *memory, uint32_t address
 /* 32 bits in one clock of the bus, at an address divisible by four: the Amiga 1200's chip RAM, ROM and fast RAM. Its slow RAM and custom registers take words, its CIAs bytes. */
 uint32_t rr_machine_read_long(RrMachine *m, const RrMemory *memory, uint32_t address, uint32_t *waited);
 uint32_t rr_machine_write_long(RrMachine *m, const RrMemory *memory, uint32_t address, uint32_t value);
-uint32_t rr_machine_run(RrMachine *m, const RrMemory *memory, uint32_t clocks); /* that many rr_machine_clock, then rr_machine_state, and from bit 8 on: how many clocks more its bits 0 to 3 stay as they are if the CPU keeps off the bus. A caller may let the machine run those later, but before its next access */
+uint32_t rr_machine_run(RrMachine *m, const RrMemory *memory, uint32_t clocks); /* that many rr_machine_clock, then rr_machine_state, and from bit 8 on: how many clocks more its bits 0 to 3 stay as they are if the CPU keeps off the bus. A caller may let the machine run those later, but before its next access. The sound of the last clocks may still be missing from `samples`: with 0 `clocks` all of it is there */
 typedef struct RrAccess {
     uint32_t value;                 /* read, or to write */
     uint32_t state;                 /* 0xffffffff: nothing was run, and the clocks waited are owed too now; or all of them were, and it is what rr_machine_run would return */
 } RrAccess;
 uint32_t rr_machine_access(RrMachine *m, const RrMemory *memory, uint32_t address, uint32_t clocks, uint32_t kind, RrAccess *access); /* for a caller that owes `clocks` clocks: the read (`kind`: 1, 2 or 4 bytes, 4 where rr_machine_read_long may; and 8 for a write) that comes after them. The clocks the CPU waits */
+int32_t rr_machine_word_ahead(RrMachine *m, const RrMemory *memory, uint32_t address, uint32_t clocks); /* the same for a word read from chip or slow RAM at an even address, not on an Amiga 1200, and quicker: the clocks waited, which are owed too now, from bit 16 on, and the word; or -1: nothing was done */
 uint32_t rr_machine_state(const RrMachine *m);                          /* the interrupt level; bit 3: a frame has ended since rr_machine_next_frame; bit 4: with two pictures, the last complete frame is in the second */
 void rr_machine_next_frame(RrMachine *m);
 void rr_machine_take_window(RrMachine *m, uint16_t window[4]);          /* the box around the display windows of the lines since the last call: left, top, right, bottom (the last two just outside), in super high resolution pixels, four to one that DIWSTRT counts, and in lines; right 65535: one was open to the end of its line; all 0: none was open */
@@ -149,11 +150,12 @@ void rr_machine_end_overlay(RrMachine *m);                              /* the R
 void rr_machine_like_vamiga(RrMachine *m, int32_t on, int32_t mouse); /* for comparisons with vAmiga only, both off at the start. `on`: 2: super high resolution's colours only; 1: those, a Copper whose DMA comes on in an odd clock works in odd clocks, and a program cannot drive POTGOR's lines low; `mouse`, there is one in port 1: nor its left button's pin */
 /* A CD32 pad in port 1 or 2, or none: 1 blue, 2 red, 4 yellow, 8 green, 16 forward, 32 reverse, 64 play. It takes over the port's fire buttons: call it after rr_cia_outside and rr_paula_buttons. */
 void rr_machine_pad(RrMachine *m, uint32_t second, int32_t there, uint8_t held);
+void rr_machine_by_clock(RrMachine *m, int32_t on);                     /* for comparisons, off at the start: rr_machine_run goes clock by clock, all the chips in each, and rr_machine_access does nothing ahead. The same answers, much slower */
 uint32_t rr_machine_interrupt_level(const RrMachine *m);
 uint32_t rr_machine_owner(const RrMachine *m);                          /* who has the bus now: RrBus's `owner` */
 uint16_t rr_machine_dmaconr(const RrMachine *m);                        /* DMACONR as it is now, without a read's wait */
 const uint8_t *rr_machine_owners(const RrMachine *m);                    /* the same for the clocks of this line so far, 257 places; 1: the CPU */
-uint32_t rr_machine_take_samples(RrMachine *m);                         /* how many are in `samples`; the next one goes to its start */
+uint32_t rr_machine_take_samples(RrMachine *m);                         /* how many are in `samples`; the next one goes to its start. After rr_machine_run, call rr_machine_run(.., 0) first: the last ones may not be there yet */
 RrAgnus *rr_machine_agnus(RrMachine *m);                                /* the chips inside */
 void rr_machine_video_write(RrMachine *m, uint16_t reg, uint16_t value); /* Denise's or Lisa's, from outside the bus: a machine's first state */
 RrLisa *rr_machine_lisa(RrMachine *m);                                  /* NULL without one */
