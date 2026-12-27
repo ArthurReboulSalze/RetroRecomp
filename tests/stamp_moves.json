@@ -1298,6 +1298,18 @@
    ],
    "why": "The enhanced-mode sound ends a frame at most one frame ahead and its buffer holds two frames: a burst of commands overflowed it and closed the game. Two commands on both sides of a frame's end keep their spacing, a wait for the sound CPU's reply is not doubled, and the state holds what that needs (retrorecomp/neogeo_enhanced_sound.py, native/neogeo_code_view.inc).",
    "change": "docs/UPGRADES.md#neo-geo-a-game-no-longer-closes-by-itself-in-enhanced-mode-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "a1200",
+    "amiga"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "Paula's channels 0 and 3 are heard on the left and 1 and 2 on the right, as an Amiga 500, an Amiga 1200 and a CD32 are wired: the two finished sides are exchanged (AudioPort.cpp, amiga_vamiga.py). The samples, the pictures, the memory and a disc's music are the same.",
+   "change": "docs/UPGRADES.md#commodore-amiga-the-left-and-the-right-of-the-sound-are-the-right-way-round-1157"
   }
  ]
 }

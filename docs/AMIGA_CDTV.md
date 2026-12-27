@@ -39,7 +39,8 @@ The mouse (port 1), the joystick (port 2) and the keyboard, which the remote con
 Board Games clicked, a page of Mud Puddle chosen with a digit.
 
 The CD's sound was compared with the disc in five games (Battlestorm, Defender of the Crown II, Prehistorik, SimCity, Tie Break): the right place, both
-channels, correlation above 0.99 wherever nothing else plays. The battery memory the ROM writes is accepted at the next start.
+channels, correlation above 0.99 wherever nothing else plays. On 27 December 2026 Paula's two
+sides were exchanged ([why](AMIGA.md#left-and-right)); the disc's stay where they were. The battery memory the ROM writes is accepted at the next start.
 
 Not done: the memory card, the clock, the front panel, a drive's real times (an answer takes four lines, a seek the time of a CD32's).
 

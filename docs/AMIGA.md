@@ -322,6 +322,14 @@ validation routes are longer (9,000 frames at least; 12,000 for a game of severa
   at x2 was not listened to. The slow RAM holds only the slave and its stack. The newer slaves (2.0 to 2.3, 2021-2024, JOTD) say that
   they cure « the long-standing slowdown » by running the game in fast RAM and ask for 1,280 KiB of ExpMem, which our Amiga 500 puts on
   its fast RAM board; that install was not at hand and is not tested here.
+<a id="left-and-right"></a>
+- **Left and right** (1.15.7): Paula's channels 0 and 3 are heard on the left and 1 and 2 on the right; before, they were the other way round. vAmiga's pan defaults give the opposite, as Commodore's
+  Hardware Reference Manual does in its [third edition](http://amigadev.elowar.com/read/ADCD_2.1/Hardware_Manual_guide/node00D9.html) (the first edition, 1986, says left for 0 and 3 according to a reader who has both). What decided:
+  a [study of the chip itself](http://forum.6502.org/viewtopic.php?f=4&t=7681) has channels 0 and 3 on its left pin; the [schematics](https://www.amigawiki.org/doku.php?id=en:service:schematics)
+  of the Amiga 500 (rev. 6A/7, sheet 4), the Amiga 1200 (rev. 2, sheet 5) and the CD32 (rev. 4, sheets 5 and 7) lead that pin to the jack marked LEFT; owners who tried an A500 and an A1200
+  [hear them so](https://forum.amiga.org/index.php?topic=7862); MAME 0.289 gives the same sides, measured one channel at a time on its A500, A1200 and CD32. No real Amiga was recorded here, no schematic of the
+  CDTV was found (it has the same chip and takes the same path), and the Amiga 2000 is reported to be wired the other way. The finished samples are exchanged as they are stored (`AudioPort.cpp`), not the pan options, which vAmiga
+  keeps in its snapshots. On five games, 6,000 frames each, every sample of one side is the other's of before, with the same pictures, RAM and registers.
 - The chipset's collision detection (CLXCON/CLXDAT: sprite-sprite, sprite-playfield, playfield-playfield) is on since 1.7.1; vAmiga ships
   it off for speed (`DENISE_CLX_SPR_SPR`, `DENISE_CLX_SPR_PLF`, `DENISE_CLX_PLF_PLF`), which would have hidden every collision from a game
   that reads CLXDAT. Apidya reads it never (0 reads in 1,700 frames); Blood Money does (36 reads over the 2,500 frames of the standard
