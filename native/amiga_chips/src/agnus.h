@@ -5,6 +5,10 @@
 //
 // `clock` moves the beam by one colour clock and says what the bus did in it. What it does not use is the CPU's.
 #pragma once
+#include <algorithm>
+#include <bit>
+#include <iterator>
+
 #include "blitter.h"
 #include "bus.h"
 #include "copper.h"
@@ -16,8 +20,20 @@ constexpr uint16_t PAL_CLOCKS = 227;
 // The longest line any Agnus makes.
 constexpr int MOST_CLOCKS = 257;
 
+// What `Agnus::leap` tells the machine.
+struct Leap {
+    Word *words;                // room for the words the other chips hear, but the last clock's; moved behind the last one
+    uint8_t *owners;            // who had the bus, by the clock of the line, where it was not free
+    // How many slots in a row a CPU that waits for the bus has missed: then the leap ends with the first free one. Null: none waits.
+    uint8_t *missed;
+    Bus last;                   // the last clock
+    uint16_t data = 0, data_h = 0;      // the last word on the data bus, and its clock; 0: there was none
+};
+
 class Agnus {
 public:
+    // How many slots in a row the Blitter may take from a CPU that waits.
+    static constexpr int CPU_PATIENCE = 3;
     uint64_t now = 0;
     uint16_t h = 0, v = 0;
     uint16_t dmacon = 0;
@@ -36,6 +52,23 @@ public:
     void make_ntsc() { beamcon0 = 0, measure(); }
     // Moves the beam by one colour clock.
     Bus clock(ChipRam ram);
+    // How many of the next `most` clocks are steady: nobody but the bitplanes and the Blitter wants the bus in them, and no comparator finds
+    // anything. `leap` does such clocks at once and returns how many: it stops early after one in which a blit ends.
+    int steady(int most) {
+        if (h + 1 >= steady_end) find_steady();
+        return std::min(most, steady_end - h - 1);
+    }
+    // How many are, as far as `steady` found out; and with a Blitter that stands still, how many clocks in a row the bitplanes have, from the
+    // one `clocks` from now on, if no fetch unit is the last; and whether one of them may read this address up to there.
+    int steady_left() const { return steady_end - h - 1; }
+    uint32_t planes_in_a_row(uint32_t clocks = 1) const {
+        const int row = fetching ? std::countr_one(static_cast<uint8_t>((fetches * 0x101u) >> ((fetch_clock + clocks - 1) & 7))) : 0;
+        return row < 8 ? static_cast<uint32_t>(row) : MOST_CLOCKS;
+    }
+    bool will_fetch_from(uint32_t address, uint32_t clocks, uint32_t chip_size) const {
+        return fetching && std::any_of(std::begin(plane), std::end(plane), [=](uint32_t first) { return ((address - first) & (chip_size - 1)) < clocks + 2; });
+    }
+    int leap(ChipRam ram, int count, Leap &leap);
     // A write to a custom register ($000 to $1FE), by the CPU or the Copper, in the present colour clock.
     void write(uint16_t reg, uint16_t value);
     // What Paula asks for after its own clock: words, and channels that begin their sample again (a bit per channel).
@@ -73,6 +106,7 @@ private:
         uint64_t written;       // when a write to SPRxCTL last took effect
     };
 
+    int steady_end = 0;                         // the first clock of this line not known to be steady
     uint16_t dmacon_changed = UINT16_MAX;       // the line of DMACON's last change, and when
     uint64_t dmacon_changed_at = 0;
     uint16_t dmacon_before[2]{};                // two clocks and one clock ago
@@ -89,6 +123,7 @@ private:
     bool no_limits = false;
     // The plane fetched at each clock of a fetch unit, 0 for none, and the clocks a plane's turn takes.
     uint8_t unit[8]{}, per_plane = 8;
+    uint8_t fetches = 0;                        // a bit for each clock with one
 
     uint32_t plane[6]{};
     int16_t modulo[2]{};
@@ -122,6 +157,9 @@ private:
 
     bool dma(uint16_t channel) const;
     void measure();
+    int leap_with_blitter(ChipRam ram, int count, Leap &leap);
+    void find_steady();
+    int next_sprite_slot() const;
     void next_line();
     void window_edges();
     void fetch_limits(uint16_t clock);
@@ -129,6 +167,16 @@ private:
     void begin_fetching();
     int fetch_step();
     Bus fetch_plane(ChipRam ram, int number);
+    // The next word of plane `n`, from 0 on, at clock `at` of a fetch unit. The line's last one takes the pointer to the next line.
+    Bus plane_word(ChipRam ram, int n, int at) {
+        const int skip = last_unit && at >= 8 - per_plane ? modulo[n & 1] : 0;
+        Bus bus;
+        bus.owner = static_cast<uint8_t>(OWNER_BITPLANE + n);
+        bus.address = plane[n], bus.data = ram.read(plane[n]);
+        bus.reg = static_cast<uint16_t>(0x110 + 2 * n);
+        plane[n] = (plane[n] + static_cast<uint32_t>(2 + skip)) & POINTER_MASK;
+        return bus;
+    }
     Bus sound_slot(ChipRam ram);
     uint16_t sprite_line() const;
     void sprite_edges();

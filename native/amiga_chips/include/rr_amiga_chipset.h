@@ -120,7 +120,8 @@ uint32_t rr_machine_picture_width(const RrMachine *m);                  /* pixel
 void rr_machine_clock(RrMachine *m, const RrMemory *memory);
 uint16_t rr_machine_read(RrMachine *m, const RrMemory *memory, uint32_t address, int32_t byte, uint32_t *waited);
 uint32_t rr_machine_write(RrMachine *m, const RrMemory *memory, uint32_t address, uint16_t value, int32_t byte);
-uint32_t rr_machine_run(RrMachine *m, const RrMemory *memory, uint32_t clocks); /* that many rr_machine_clock, then rr_machine_state */
+uint32_t rr_machine_run(RrMachine *m, const RrMemory *memory, uint32_t clocks); /* that many rr_machine_clock, then rr_machine_state, and from bit 8 on: how many clocks more its bits 0 to 3 stay as they are if the CPU keeps off the bus. A caller may let the machine run those later, but before its next access */
+int32_t rr_machine_ahead(RrMachine *m, const RrMemory *memory, uint32_t address, uint32_t clocks, uint32_t kind, uint16_t *value); /* for a caller that owes `clocks` clocks: the read (`kind` bit 0: a byte; bit 1: a write) that comes after them, without running them. The clocks the CPU waits, which are owed too then, or -1: nothing was done, run them first */
 uint32_t rr_machine_state(const RrMachine *m);                          /* the interrupt level; bit 3: a frame has ended since rr_machine_next_frame; bit 4: with two pictures, the last complete frame is in the second */
 void rr_machine_next_frame(RrMachine *m);
 void rr_machine_take_window(RrMachine *m, uint16_t window[4]);          /* the box around the display windows of the lines since the last call: left, top, right, bottom (the last two just outside), in low resolution pixels as DIWSTRT counts them and in lines; all 0: none was open */

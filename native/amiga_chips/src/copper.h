@@ -11,6 +11,8 @@ class Copper {
 public:
     // This clock can matter to it: every other one, and the end of the line.
     bool may_act(const Agnus &agnus) const;
+    // The first clock of this line, after the present one, in which it can matter; at the most the line's end.
+    int sleeps_until(const Agnus &agnus) const;
     uint32_t list[2]{};
     bool danger = false;
     // A MOVE decoded in this clock, for Agnus to carry out.

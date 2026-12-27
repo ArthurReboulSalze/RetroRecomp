@@ -1,6 +1,8 @@
 // The Blitter: see blitter.h (MIT).
 #include "blitter.h"
 
+#include <array>
+
 namespace rr_chips {
 namespace {
 
@@ -34,11 +36,25 @@ constexpr Sequence COPY[2][16] = {
 constexpr Sequence LINES[4] = {
     {4, {Idle, Idle, Idle, Idle}}, {4, {Idle, C, Idle, D}}, {6, {Idle, B, Idle, Idle, Taken, Idle}}, {6, {Idle, B, C, Idle, Taken, D}}};
 
-// Any of the 256 functions of three inputs: bit n of the minterm answers for A, B, C = the bits of n.
-uint16_t logic(uint16_t a, uint16_t b, uint16_t c, uint8_t minterm) {
-    unsigned out = 0;
-    for (int n = 0; n < 8; n++) out |= (0u - (minterm >> n & 1u)) & (n & 4 ? a : ~a) & (n & 2 ? b : ~b) & (n & 1 ? c : ~c);
-    return static_cast<uint16_t>(out);
+// Any of the 256 functions of three inputs: bit n of the minterm answers for A, B, C = the bits of n. Each is an exclusive or of products
+// of its inputs; a mask per product says whether it is in there.
+struct Products {
+    uint16_t of[8];
+};
+constexpr std::array<Products, 256> make_functions() {
+    std::array<Products, 256> all{};
+    for (int minterm = 0; minterm < 256; minterm++) {
+        unsigned in = static_cast<unsigned>(minterm);
+        in ^= in << 1 & 0xaa, in ^= in << 2 & 0xcc, in ^= in << 4 & 0xf0;
+        for (int n = 0; n < 8; n++) all[minterm].of[n] = in >> n & 1 ? 0xffff : 0;
+    }
+    return all;
+}
+constexpr std::array<Products, 256> FUNCTIONS = make_functions();
+uint16_t logic(unsigned a, unsigned b, unsigned c, uint8_t minterm) {
+    const uint16_t(&in)[8] = FUNCTIONS[minterm].of;
+    const unsigned with_a = ((in[7] & c) ^ in[6]) & b, without = ((in[3] & c) ^ in[2]) & b;
+    return static_cast<uint16_t>(((with_a ^ (in[5] & c) ^ in[4]) & a) ^ without ^ (in[1] & c) ^ in[0]);
 }
 
 // Area fill, from bit 0 up: every set bit turns the fill on or off. Exclusive fill leaves out the bit that ends it.
