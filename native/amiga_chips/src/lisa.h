@@ -5,7 +5,7 @@
 // Amiberry's Lisa from outside (register writes and fetched words in, pixels out).
 //
 // `run` draws colour clocks, eight super high resolution pixels each. It listens to the chips' register bus, like the chip: the words on it
-// are its `RegisterWrite`s.
+// are its `Word`s.
 #pragma once
 #include "bus.h"
 
@@ -33,13 +33,13 @@ public:
     uint8_t habits = 0;
 
     // `count` colour clocks of a line from its clock `h` on, and the writes that come in them, in order. Eight pixels ($00RRGGBB) come out of each.
-    void run(uint16_t h, int count, const RegisterWrite *writes, int write_count, uint32_t *out);
+    void run(uint16_t h, int count, const Word *writes, int write_count, uint32_t *out);
     // Whether a write to `reg` is anything to it.
     static bool hears(uint16_t reg) {
         return reg >= 0x140 ? reg <= 0x1be || reg == 0x1e4 || reg == 0x1fc : (reg >= 0x08e && reg <= 0x098) || (reg >= 0x100 && reg <= 0x11e);
     }
     // A write in the present colour clock.
-    void write(const RegisterWrite &write) { put(write.reg, words_of(write)); }
+    void write(const Word &write) { put(write.reg, words_of(write)); }
     // CLXDAT, which reading clears.
     uint16_t collisions();
     // The first pixel inside the display window and the first after it, in super high resolution, as DIWSTRT, DIWSTOP and DIWHIGH name them.
@@ -92,15 +92,21 @@ private:
     int waiting = 0;
     uint64_t soonest = 0;       // when the first of the writes that wait counts
     uint32_t hold = 0;          // the colour a hold-and-modify pixel changes
-    uint64_t data[8]{}, latch[8]{};     // all the words as they were when BPL1DAT was written
+    uint64_t data[8]{};
+    uint64_t coming[8][8]{};    // all the words as they were when BPL1DAT was written, the last times
+    uint8_t coming_next = 0, latch = 0;         // where the next ones go; those the converters may take
     Converters set[2]{};
     Sprite sprite[8]{};
     Paint paint[2]{};
     Pending pending[16]{};
     uint32_t colour[256]{};
+    // `shade`: the colours by the planes' bits as BPLCON0 to BPLCON4 made them, for the `painted`th state of the colour registers.
+    uint32_t shade[256]{};
+    uint64_t shade_of = 0;
+    uint32_t painted = 1, shade_painted = 0;
 
     uint64_t widen(uint16_t reg, uint16_t value) const;
-    uint64_t words_of(const RegisterWrite &write) const;
+    uint64_t words_of(const Word &write) const;
     void put(uint16_t reg, uint64_t words);
     void later(uint16_t reg, uint64_t words, uint64_t delay);
     void apply_pending();
@@ -109,6 +115,12 @@ private:
     uint32_t *clocks(uint16_t h, int count, uint32_t *out);
     int events(int most);
     void load(int number);
+    bool settled() const;
+    const Word *words(uint16_t &h, uint16_t end, const Word *writes, const Word *last, uint32_t *&out);
+    void stretch(const uint8_t *planes, int phase, int seen_from, int count, uint32_t *out);
+    const uint32_t *shades();
+    void hold_and_modify(const uint8_t *planes, int phase, int from, int to, uint32_t *out);
+    void sprites_over(const uint8_t *planes, int phase, int from, int to, const uint16_t *sprites, uint32_t *out);
     void draw(int count, uint32_t *out);
     template <class Look> void planes_only(int count, uint32_t *out, Look look);
     int next_bits(uint8_t &planes) const;
@@ -118,9 +130,12 @@ private:
     int sprite_size() const;
     uint16_t sprite_grid(int size) const { return habits & SPRITE_GRID ? static_cast<uint16_t>(~((size > 2 ? size : 2) - 1)) : uint16_t{0xffff}; }
     uint16_t scroll(int number) const;
+    // After how many pixels the scroll comparator finds the same place again.
+    int places() const { return (fmode & 3 ? (fmode & 3) == 3 ? 64 : 32 : 16) << slow; }
     void collide(uint8_t planes, uint16_t sprites);
     uint32_t colour_of(uint8_t planes, uint16_t sprites);
     bool halves() const;
+    int pairs_before(uint8_t planes) const;
     bool sprite_colour(uint16_t sprites, int behind, uint32_t &out) const;
 };
 

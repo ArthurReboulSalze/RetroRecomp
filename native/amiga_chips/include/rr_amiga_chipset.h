@@ -135,7 +135,12 @@ uint32_t rr_machine_write(RrMachine *m, const RrMemory *memory, uint32_t address
 /* 32 bits in one clock of the bus, at an address divisible by four: the Amiga 1200's chip RAM, ROM and fast RAM. Its slow RAM and custom registers take words, its CIAs bytes. */
 uint32_t rr_machine_read_long(RrMachine *m, const RrMemory *memory, uint32_t address, uint32_t *waited);
 uint32_t rr_machine_write_long(RrMachine *m, const RrMemory *memory, uint32_t address, uint32_t value);
-uint32_t rr_machine_run(RrMachine *m, const RrMemory *memory, uint32_t clocks); /* that many rr_machine_clock, then rr_machine_state */
+uint32_t rr_machine_run(RrMachine *m, const RrMemory *memory, uint32_t clocks); /* that many rr_machine_clock, then rr_machine_state, and from bit 8 on: how many clocks more its bits 0 to 3 stay as they are if the CPU keeps off the bus. A caller may let the machine run those later, but before its next access */
+typedef struct RrAccess {
+    uint32_t value;                 /* read, or to write */
+    uint32_t state;                 /* 0xffffffff: nothing was run, and the clocks waited are owed too now; or all of them were, and it is what rr_machine_run would return */
+} RrAccess;
+uint32_t rr_machine_access(RrMachine *m, const RrMemory *memory, uint32_t address, uint32_t clocks, uint32_t kind, RrAccess *access); /* for a caller that owes `clocks` clocks: the read (`kind`: 1, 2 or 4 bytes, 4 where rr_machine_read_long may; and 8 for a write) that comes after them. The clocks the CPU waits */
 uint32_t rr_machine_state(const RrMachine *m);                          /* the interrupt level; bit 3: a frame has ended since rr_machine_next_frame; bit 4: with two pictures, the last complete frame is in the second */
 void rr_machine_next_frame(RrMachine *m);
 void rr_machine_take_window(RrMachine *m, uint16_t window[4]);          /* the box around the display windows of the lines since the last call: left, top, right, bottom (the last two just outside), in super high resolution pixels, four to one that DIWSTRT counts, and in lines; right 65535: one was open to the end of its line; all 0: none was open */

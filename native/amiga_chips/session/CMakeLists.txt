@@ -28,6 +28,8 @@ add_library(session STATIC session.cpp game_cpu.cpp "${RR_WHDLOAD}/rr_resload.c"
 target_include_directories(session BEFORE PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}" "${RR_CPU_STUBS}" "${CMAKE_CURRENT_SOURCE_DIR}/../include" "${RR_NATIVE}/amiga_machine"
     "${RR_NATIVE}" "${RR_WHDLOAD}" "${RR_MOIRA}")
 target_compile_options(session PRIVATE -O2 -w)
+# The picture's colours, many at once.
+set_source_files_properties(session.cpp PROPERTIES COMPILE_OPTIONS -O3)
 if(RR_ECS)
     target_compile_definitions(session PRIVATE RR_AMIGA_ECS=1)
 endif()
@@ -64,6 +66,14 @@ if(RR_AMIGA_GENERATED)
     target_sources(session PRIVATE ${RR_AMIGA_STEPS})
     target_include_directories(session PRIVATE "${RR_AMIGA_GENERATED}")
     target_compile_definitions(session PRIVATE RR_AMIGA_NATIVE=1)
+endif()
+# Link-time optimisation as vAmiga's player has it (native/amiga_machine): ThinLTO, clang only.
+option(RR_AMIGA_THINLTO "ThinLTO of the chips, the session and the player (clang)" ON)
+if(RR_AMIGA_THINLTO AND CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    foreach(RR_LTO_TARGET amiga_chips session player)
+        target_compile_options(${RR_LTO_TARGET} PRIVATE -flto=thin)
+    endforeach()
+    target_link_options(player PRIVATE -flto=thin)
 endif()
 if(RR_AMIGA_PAYLOAD_DIR)
     target_include_directories(player PRIVATE "${RR_AMIGA_PAYLOAD_DIR}")

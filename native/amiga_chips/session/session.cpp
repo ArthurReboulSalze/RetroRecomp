@@ -518,9 +518,41 @@ static bool answer_resload() {
     return true;
 }
 // The 4,096 colours as RR's games show them today: a step of a colour is 16 of 256. A half-brite pixel has half of that.
-static uint32_t argb(uint16_t colour) {
-    const uint32_t full = (uint32_t)(colour & 0xF00) << 12 | (uint32_t)(colour & 0x0F0) << 8 | (uint32_t)(colour & 0x00F) << 4;
-    return 0xFF000000u | (colour & 0x8000 ? full >> 1 : full);
+static uint32_t argb(uint32_t colour) {
+    const uint32_t full = (colour & 0xF00) << 12 | (colour & 0x0F0) << 8 | (colour & 0x00F) << 4;
+    return 0xFF000000u | (full - (full >> 1 & (0u - (colour >> 15))));
+}
+// The same for a row, in halves of 16 bits, green with blue and red, of which a processor works out many at once.
+static void argb(const uint16_t *from, uint32_t *to, int count) {
+    enum { SOME = 64 };
+    for (; count > 0; from += SOME, to += SOME, count -= SOME) {
+        const int some = std::min<int>(count, SOME);
+        uint16_t low[SOME], high[SOME];
+        for (int n = 0; n < some; n++) {
+            const uint16_t colour = from[n], half = (uint16_t)((int16_t)colour >> 15);
+            const uint16_t two = (uint16_t)((colour & 0x0F0) << 8 | (colour & 0x00F) << 4), red = (uint16_t)((colour & 0xF00) >> 4);
+            low[n] = (uint16_t)(two - (two >> 1 & half)), high[n] = (uint16_t)(0xFF00 | (red - (red >> 1 & half)));
+        }
+        for (int n = 0; n < some; n++) to[n] = (uint32_t)high[n] << 16 | low[n];
+    }
+}
+// The mean of two such colours: nothing is lost in a half, their lowest bits are 0.
+static uint32_t argb(uint32_t one, uint32_t other) { return 0xFF000000u | ((argb(one) & 0xFFFFFF) >> 1) + ((argb(other) & 0xFFFFFF) >> 1); }
+// A row of such means. Two pixels are the same wherever nothing has super high resolution.
+static void argb_of_two(const uint16_t *from, uint32_t *to, int count) {
+    enum { SOME = 64 };
+    for (; count > 0; from += 2 * SOME, to += SOME, count -= SOME) {
+        const int some = std::min<int>(count, SOME);
+        uint16_t one[SOME], unlike = 0;
+        for (int n = 0; n < some; n++) one[n] = from[2 * n], unlike |= from[2 * n] ^ from[2 * n + 1];
+        if (!unlike) argb(one, to, some);
+        else
+            for (int n = 0; n < some; n++) to[n] = argb(from[2 * n], from[2 * n + 1]);
+    }
+}
+// Lisa's picture is in 24 bits already.
+static void every_other(const uint32_t *from, uint32_t *to, int count) {
+    for (int n = 0; n < count; n++) to[n] = 0xFF000000u | from[2 * n];
 }
 static uint32_t mean_pixel(uint32_t a, uint32_t b) { return (a & b) + (((a ^ b) & 0xFEFEFEFEu) >> 1); }
 
@@ -586,17 +618,19 @@ extern "C" int rr_amiga_frame(RrAmigaSession *s) {
     const uint32_t flags = rr_agnus_flags(rr_machine_agnus(s->machine));
     const bool lace = flags & 4;
     // With the ECS Denise, or Lisa, two pixels of super high resolution make one here: their mean, or the first, as RR shows them.
-    const int each = s->a1200 || s->model & ECS ? 2 : 1, other = s->a1200 || like_vamiga() ? 0 : each - 1, first = s->model & NTSC ? FIRST_LINE_NTSC : FIRST_LINE;
+    const int each = s->a1200 || s->model & ECS ? 2 : 1, first = s->model & NTSC ? FIRST_LINE_NTSC : FIRST_LINE;
     const size_t start = (rr_machine_state(s->machine) >> 4 & 1) * s->line * LINES + (s->model ? FIRST_PIXEL_WIDE : FIRST_PIXEL) * each;
     for (int y = 0; y < s->lines; y++) {
         const size_t row = start + (size_t)(first + y) * s->line;
         uint32_t *out = (lace ? s->field : s->picture).data() + (size_t)y * RR_AMIGA_PICTURE_WIDTH;
         if (s->a1200)
-            for (int x = 0; x < RR_AMIGA_PICTURE_WIDTH; x++) out[x] = 0xFF000000u | s->wide[row + 2 * x];
+            every_other(&s->wide[row], out, RR_AMIGA_PICTURE_WIDTH);
         else if (each == 1)
-            for (int x = 0; x < RR_AMIGA_PICTURE_WIDTH; x++) out[x] = argb(s->raster[row + x]);
+            argb(&s->raster[row], out, RR_AMIGA_PICTURE_WIDTH);
+        else if (like_vamiga())
+            for (int x = 0; x < RR_AMIGA_PICTURE_WIDTH; x++) out[x] = argb(s->raster[row + 2 * x]);
         else
-            for (int x = 0; x < RR_AMIGA_PICTURE_WIDTH; x++) out[x] = mean_pixel(argb(s->raster[row + 2 * x]), argb(s->raster[row + 2 * x + other]));
+            argb_of_two(&s->raster[row], out, RR_AMIGA_PICTURE_WIDTH);
     }
     s->rows = s->lines << lace;
     if (lace) weave(s, flags >> 3 & 1);

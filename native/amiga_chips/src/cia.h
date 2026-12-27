@@ -5,6 +5,7 @@
 //
 // `tick` is one tick of the E clock: five colour clocks. A CPU access comes after the tick it belongs to.
 #pragma once
+#include <algorithm>
 #include <cstdint>
 
 namespace rr_chips {
@@ -21,6 +22,15 @@ public:
 
     // One tick of the E clock. True when the interrupt line goes down in it.
     bool tick();
+    // How many ticks from now on do nothing but count, and those ticks at once.
+    uint32_t quiet_ticks() const {
+        if (coming[0] | coming[1] | serial_coming | sent | icr_read | waits || told != line) return 0;
+        return std::min(a.quiet_ticks(!(a.control & 0x20)), b.quiet_ticks(!(b.control & 0x60)));
+    }
+    void pass(uint32_t ticks) {
+        events.settles = static_cast<uint8_t>(events.settles > ticks ? events.settles - ticks : 0);
+        a.pass(ticks), b.pass(ticks);
+    }
     // A read or a write of register 0 to 15, in the tick that has just passed.
     uint8_t read(uint8_t reg);
     void write(uint8_t reg, uint8_t value);
@@ -54,6 +64,14 @@ private:
         bool falls = false;
 
         bool tick(bool counts_clock);       // true when the counter runs out
+        uint32_t quiet_ticks(bool counts_clock) const {
+            if (load || falls || single != (control & 8 ? 3 : 0)) return 0;
+            if (!(counts_clock && (control & 1))) return count ? 0 : UINT32_MAX;
+            return count == 15 && counter ? counter - 1u : 0;
+        }
+        void pass(uint32_t ticks) {
+            if (count) counter = static_cast<uint16_t>(counter - ticks);
+        }
         void write_low(uint8_t value);
         bool write_high(uint8_t value, bool counts_clock);
         void run(bool counts_clock);

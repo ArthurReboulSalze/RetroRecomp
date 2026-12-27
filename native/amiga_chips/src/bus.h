@@ -28,17 +28,17 @@ struct Bus {
     uint16_t data = 0;
     uint16_t reg = NO_REGISTER;     // the custom register the word goes to (what the other chips listen to)
     uint8_t owner = OWNER_FREE;
-    // Alice's wide fetches: how many words came in all, and those after `data`.
+    // Alice's wide fetches: how many words came in all, and `data` with those after it, the first one on top.
     uint8_t words = 1;
-    uint16_t more[3]{};
+    uint64_t all = 0;
 };
 
-// A register write as the chip that draws hears it: at clock `h` of the line, before that clock is drawn; from the chips' bus, or by the CPU.
-struct RegisterWrite {
+// A word on the register bus, for the chips that listen: at clock `h` of the line, before that clock is drawn; from the chips' own bus, or by the CPU.
+struct Word {
     uint16_t h, reg, value;
     bool by_bus;
-    bool fetched = false;           // a word Agnus or Alice fetched, not one the CPU or the Copper wrote
-    uint16_t more[3]{};             // the words after `value` of a wide fetch
+    bool fetched = false;           // Agnus or Alice fetched it; neither the CPU nor the Copper wrote it
+    uint64_t all = 0;               // a fetch's: as in Bus
 };
 
 }  // namespace rr_chips

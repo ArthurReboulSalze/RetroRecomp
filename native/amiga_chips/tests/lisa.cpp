@@ -16,11 +16,10 @@ using Fetched = std::vector<std::pair<uint16_t, uint64_t>>;
 
 // One line: 64 bits for a register every two clocks from $10 on; the first super high resolution pixel of each low resolution one.
 Row fetched(Lisa &lisa, const Fetched &words) {
-    std::vector<RegisterWrite> writes;
+    std::vector<Word> writes;
     uint16_t h = 0x10;
     for (const auto &[reg, bits] : words) {
-        const auto word = [bits = bits](int n) { return static_cast<uint16_t>(bits >> (48 - 16 * n)); };
-        writes.push_back({h, reg, word(0), true, true, {word(1), word(2), word(3)}});
+        writes.push_back({h, reg, static_cast<uint16_t>(bits >> 48), true, true, bits});
         h += 2;
     }
     Row pixels(CLOCKS * Lisa::PIXELS), row;
@@ -108,13 +107,14 @@ TEST(lisa_a_line_is_the_same_in_one_go_and_clock_by_clock) {
     Lisa whole, single;
     Row one(CLOCKS * Lisa::PIXELS), other(CLOCKS * Lisa::PIXELS);
     for (int round = 0; round < 2000; round++) {
-        std::vector<RegisterWrite> writes;
+        std::vector<Word> writes;
         for (uint16_t h = 0; h < CLOCKS; h++) {
             if (next(3)) continue;
             uint16_t reg = static_cast<uint16_t>(next(4) ? 0x110 + 2 * next(56) : 2 * next(256));
             if (!Lisa::hears(reg)) continue;
-            const auto value = [&] { return static_cast<uint16_t>(next(65536)); };
-            writes.push_back({h, reg, value(), true, next(2) != 0, {value(), value(), value()}});
+            const uint64_t high = next(65536), low = next(65536);
+            const uint64_t bits = high << 48 | low << 32 | low * high << (next(2) * 16);
+            writes.push_back({h, reg, static_cast<uint16_t>(high), true, next(2) != 0, bits});
         }
         whole.run(0, CLOCKS, writes.data(), static_cast<int>(writes.size()), one.data());
         size_t at = 0;

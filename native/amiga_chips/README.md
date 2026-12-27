@@ -14,10 +14,11 @@ These chips are emulated, clock by clock, in our own code: they are not a transl
 
 ## Try it
 
-- `python -B tools/amiga_chips_selftest.py --chips-only` (from Retro-Recomp's root): the chips' own tests, sixty-three short ones, with nothing but CMake and a compiler.
+- `python -B tools/amiga_chips_selftest.py --chips-only` (from Retro-Recomp's root): the chips' own tests, sixty-five short ones, with nothing but CMake and a compiler.
 - The same without `--chips-only`: an authored WHDLoad install, no game and no ROM, converted and played on both machines; `--a1200` for the Amiga 1200.
 - `python -B check/run.py --rr <Retro-Recomp source folder>`: each chip and the whole machine against vAmiga (Retro-Recomp's pinned one) on random scenes and programs. It writes
   only in `--work`. `--scenes` and `--first` choose how many scenes, and which. The numbers name the same scenes with clang only: GCC works out a call's arguments in another order.
+- `python -B check/games.py --rr <Retro-Recomp source folder> vAmiga=<player> chips=<player>`: what a frame costs, in scenes made like games: nine for the Amiga 500, and with `--a1200` fourteen for the Amiga 1200.
 - A game: set `RETRO_RECOMP_AMIGA_CHIPS=1` and convert it with `--amiga-core chips`. It is measured and not published. An install whose name says NTSC gets the 60 Hz machine; `RR_ECS=1` gives any of them the ECS Denise. For an Amiga 1200 install: `--a1200-core chips`.
 
 ## Two versions, one behaviour
@@ -29,17 +30,21 @@ picture, sound samples and the RAM had to be the same.
 | What | Programs | Values compared | Differ |
 |---|---|---|---|
 | The plain translation | 12,750 | 7.8 billion | 0 |
-| The faster one that is here (the last 1,700 with exactly this code) | 6,800 | 4.1 billion | 0 |
+| The first faster one, on which the games below were played | 6,800 | 4.1 billion | 0 |
+| The one that is here, run in stretches (`rr_machine_run`, `rr_machine_access`) and clock by clock | 6,800 | 3.7 billion | 3 |
 
-In three more of the second row the comparison was cut short: with a programmed beam and bitplanes in every slot the CPU can wait for the bus for longer than the test allows, in Rust as in C++.
+The three are programs of the comparison that no Amiga can run: with more than sixteen register writes in one colour clock the list where Denise keeps those not yet due is full, and what falls out of it is not the same, because
+the bitplanes' words no longer wait in it. With a place kept for them there the three are equal too. In three more of the second row the comparison was cut short: with a programmed beam and bitplanes in every slot the CPU can wait for the bus for longer than the test allows, in Rust as in C++.
 Against vAmiga, 6,400 new random programs and scenes of the machine, Agnus and Denise, OCS and ECS, gave the same answer with both versions, line for line: 14 differ from vAmiga, of the rare kinds below.
+With the version that is here 8,204 more, Paula and the CIAs included: 7 differ from vAmiga, and the first faster version gives the same answer on those 7.
 The authored install was equal to vAmiga's again, 3,000 frames on each of the four machines (OCS or ECS, 50 or 60 Hz), no instruction interpreted.
 
 A second comparison with the Rust version, by another session of the AI: 30,300 more programs, no difference, and 3,400 under the compiler's address and undefined behaviour checks, no report.
 
-**The six Amiga 500 games below, converted again with this version** by Retro-Recomp 1.15.7 (`--amiga-core chips`), 26 December 2026, Linux: 14,400 frames against the conversion's vAmiga reference and 108,000 of random play against today's game (vAmiga).
-Picture, registers and resload calls equal in all of them, and the RAM in all but 186 frames of Turrican II: there the game blits from a pointer two bytes below address 0, on a machine with 512 KB of chip RAM. Our RAM repeats there, vAmiga gives another word. Six bytes, nothing on the screen;
-the Rust version does the same. In random play 0 to 61 % of the instructions were interpreted, past what the short conversion had seen. The Windows executables gave the same frames as the Linux ones under Wine, sound included (21,600 frames).
+**The six Amiga 500 games below, converted again with the version that is here** by Retro-Recomp 1.15.7 (`--amiga-core chips`), 26 December 2026, Linux: 14,400 frames against the conversion's vAmiga reference and 108,000 of random play against today's game (vAmiga).
+Picture, registers and resload calls equal in all of them, and the RAM in all but 264 frames of Turrican II: there the game blits from a pointer two bytes below address 0, on a machine with 512 KB of chip RAM. Our RAM repeats there, vAmiga gives another word. Six bytes, nothing on the screen;
+the first C++ version and the Rust one do the same. In random play 0 to 32 % of the instructions were interpreted, past what the short conversion had seen. Shadow of the Beast gets CD32 pads and is refused as shipped: it was let through for this comparison only.
+The Windows executables were last checked with the first C++ version: the same frames as the Linux ones under Wine, sound included (21,600 frames).
 
 The other figures below that name games, the ECS ones too, were taken with the Rust version.
 
@@ -223,19 +228,45 @@ CIAs and keyboard:
 
 ## Speed
 
-Milliseconds per frame, 26 December 2026, one Linux cloud machine, clang; a PAL frame lasts 20 ms.
+Milliseconds a frame, 26 December 2026, one Linux cloud machine; a PAL frame lasts 20 ms. Whole players without a window, run at the same time, a core each; medians. Both built as a player's game is: clang, ThinLTO.
+vAmiga's has the first Denise in every row, as today's games do. The percentage is the median of the runs' own ratios to vAmiga.
 
-| What | vAmiga | These chips, Rust | These chips, C++ |
+| What | vAmiga | These chips | With the ECS Denise |
 |---|---|---|---|
-| The authored install, whole player without a window, median of 5 runs, in turn | 2.18 | 8.29 | 3.90 |
-| The six games, whole player without a window, random play, median of 3 runs each | 1.58 to 1.67 | | 3.07 to 4.05 |
-| The same authored install on the Amiga 1200, measured the same way | 2.78 | 10.16 | 4.67 |
-| The chips alone on a busy random screen, Amiga 500 | | 5.0 | 2.0 |
-| The same with the ECS Denise | | 5.7 | 3.1 |
-| The same on the Amiga 1200, five screens | | 4.3 to 6.8 | 1.7 to 2.8 |
+| The authored install, translated code, 9 runs of 1,500 frames | 2.14 | 2.10 (98 %) | 2.11 (103 %) |
+| Action, 5 planes | 2.32 | 1.95 (84 %) | 2.13 (85 %) |
+| Sport, 4 planes, 20 bobs | 1.81 | 1.61 (88 %) | 1.77 (97 %) |
+| Two playfields | 2.26 | 1.87 (83 %) | 1.97 (88 %) |
+| High resolution, 4 planes | 1.56 | 1.30 (84 %) | 1.45 (94 %) |
+| Lines, 3 planes, a busy CPU | 1.36 | 1.38 (100 %) | 1.53 (111 %) |
+| Hold and modify, still | 3.86 | 1.64 (42 %) | 1.80 (47 %) |
+| Still picture with music | 1.20 | 0.99 (83 %) | 1.11 (91 %) |
+| 64 colours, 8 sprites | 2.25 | 1.96 (87 %) | 2.11 (93 %) |
+| Action at 60 Hz | 2.01 | 1.72 (88 %) | 1.79 (88 %) |
 
-Where it came from: Denise, and Lisa the same way, draws the clocks of a line together when nothing was written to her, and a register write still counts at its own clock; the other chips pass quickly over the clocks in which nothing is due.
-The Blitter alone is slower than vAmiga's: 14 to 17 ns a slot against 9 to 11.
+The scenes are `check/games.py`'s, 15 runs of 500 frames each, everything on the interpreter on both sides; every scene's last picture was the same.
+
+Six real games, 27 December 2026, the same machine and compilers: translated code, random play (keys, joystick and mouse), 12 runs of 3,000 frames, processor time instead of time on the clock:
+
+| Game | vAmiga | These chips | With the ECS Denise |
+|---|---|---|---|
+| Rick Dangerous | 1.28 | 1.22 (94 %) | 1.32 (104 %) |
+| Lotus Turbo Challenge 2 | 1.56 | 1.52 (97 %) | 1.68 (108 %) |
+| Stunt Car Racer | 1.32 | 1.14 (89 %) | 1.28 (96 %) |
+| Shadow of the Beast | 1.25 | 1.22 (97 %) | 1.33 (106 %) |
+| Pinball Dreams | 1.93 | 1.24 (65 %) | 1.38 (73 %) |
+| Turrican II | 1.56 | 1.41 (90 %) | 1.53 (97 %) |
+
+An earlier set of 8 runs gave 102 to 105 % for Rick Dangerous, Lotus 2 and Shadow of the Beast, and 67 to 84 % for the others: call the first three level with vAmiga. The machine is noisy (one run's ratio can be 25 points off), so a few per cent mean nothing.
+Nothing was timed on Windows. The Blitter alone is still slower than vAmiga's: 18 to 21 ns a slot against 12 to 14 (GCC).
+
+Where it comes from. The chips run clock by clock only where something happens; between two such places:
+
+- **Agnus** knows how far nobody but the bitplanes and the Blitter wants the bus and no comparator finds anything, and does those clocks in one go. The CIAs, the keyboard, Paula and the sound stand still until one of them has something to do; the filters' work on a steady input is one matrix.
+- **Denise** draws a line, or what lies between two register writes, in one go: the planes' words become a byte a pixel, then colours; sprites and collisions only where there are any.
+- **The CPU** tells the machine of its clocks only when it has to: `rr_machine_run` says how long the interrupt level cannot change, and `rr_machine_access` answers a read or a write on a predictable bus without running the machine up to it. A CPU that waits for the bitplanes waits in one go.
+
+What each clock does is unchanged, and so is the way to ask for it: `rr_machine_clock` still runs one.
 
 ## Origin
 

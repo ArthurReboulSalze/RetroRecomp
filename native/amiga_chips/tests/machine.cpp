@@ -4,6 +4,7 @@
 #include "../src/amiga.h"
 
 #include <algorithm>
+#include <utility>
 
 using namespace rr_chips;
 
@@ -15,6 +16,7 @@ constexpr size_t PICTURE_WIDTH = PAL_CLOCKS * PIXELS;
 struct Board {
     Bytes chip = Bytes(CHIP), slow = Bytes(0x80000), fast = Bytes(0x100000), rom = Bytes(0x40000);
     Words picture = Words(228 * 8 * 313);
+    uint32_t *wide = nullptr;
     Machine machine{0, 0, 4, 0};
 
     // Switched on; `overlay` false: the ROM's overlay already off.
@@ -30,7 +32,7 @@ struct Board {
     }
     void end_overlay() { write(0xbfe201, 3, true), write(0xbfe001, 2, true); }
     RrMemory memory() {
-        return {chip.data(), slow.data(), fast.data(), rom.data(), CHIP, 0x80000, 0x100000, 0x40000, picture.data(), nullptr, 0, 1};
+        return {chip.data(), slow.data(), fast.data(), rom.data(), CHIP, 0x80000, 0x100000, 0x40000, picture.data(), nullptr, 0, 1, wide};
     }
     uint16_t read(uint32_t address) {
         uint32_t waited;
@@ -151,6 +153,77 @@ TEST(machine_colour_written_by_the_cpu_is_in_the_picture_and_a_copy_is_a_snapsho
     board.beam_to(102, 0);
     CHECK(first == board.picture && std::equal(after.owners, after.owners + MOST_CLOCKS, board.machine.owners));
 }
+
+// The same accesses of the CPU on two machines: one runs clock by clock, the other in stretches, as a game's session does it, as late as it may.
+static void in_stretches(const Board &board, bool aga) {
+    Board one = board, other = board;
+    std::vector<uint32_t> wide[2] = {std::vector<uint32_t>(228 * 8 * 313), std::vector<uint32_t>(228 * 8 * 313)};
+    one.wide = wide[0].data(), other.wide = wide[1].data();
+    uint32_t seed = 7, owed = 0, still = 0, early = 0;
+    const auto random = [&](uint32_t below) { return (seed = seed * 1664525 + 1013904223, seed >> 8) % below; };
+    const auto catch_up = [&] {
+        if (!owed) return;
+        other.machine.run(other.memory(), std::exchange(owed, 0u));
+        still = other.machine.still();
+    };
+    const auto now = [](Board &the, uint32_t address, uint32_t bytes, uint32_t value, bool write, uint32_t &waited) {
+        if (!write) return bytes == 4 ? the.machine.read_long(the.memory(), address, waited) : the.machine.read(the.memory(), address, bytes == 1, waited);
+        waited = bytes == 4 ? the.machine.write_long(the.memory(), address, value) : the.machine.write(the.memory(), address, static_cast<uint16_t>(value), bytes == 1);
+        return value;
+    };
+    const auto access = [&](uint32_t address, uint32_t value, bool write, uint32_t bytes = 2) {
+        uint32_t waited[2] = {0, 0};
+        uint32_t got[2] = {now(one, address, bytes, value, write, waited[0]), value};
+        RrAccess with{value, 0};
+        waited[1] = other.machine.access(other.memory(), address, owed, bytes, write, with), got[1] = with.value;
+        if (with.state == UINT32_MAX)
+            early += owed > 0, owed += waited[1];
+        else
+            owed = 0, still = with.state >> 8;
+        CHECK(waited[0] == waited[1] && got[0] == got[1]);
+    };
+    const auto custom = [&](uint32_t reg, uint32_t value) { access(0xdff000 + reg, value & 0xffff, true); };
+    for (uint32_t n = 0; n < 0x8000; n += 2) access(0x10000 + n, random(0x10000), true);
+    custom(0x08e, 0x2c81), custom(0x090, 0x2cc1), custom(0x092, 0x38), custom(0x094, 0xd0), custom(0x096, 0x83ef), custom(0x09a, 0xc0f0);
+    for (uint32_t n = 0; n < 32; n++) custom(0x180 + 2 * n, random(0x1000));
+    for (int n = 0; n < 150000; n++) {
+        const uint32_t clocks = 1 + random(4);
+        one.clocks(static_cast<int>(clocks)), owed += clocks;
+        if (owed > still) catch_up();
+        SAME(one.machine.interrupt_level(), other.machine.interrupt_level());
+        CHECK(one.machine.frame_over == other.machine.frame_over);
+        const uint32_t what = random(400);
+        if (what < 200) {
+            static constexpr uint32_t PLACES[5] = {0x10000, 0x10000, 0xc00000, 0x200000, 0xf80000};
+            const uint32_t place = random(5), bytes = aga && place < 2 && random(2) ? 4 : 1 + random(2), at = random(place < 2 ? 0x8000 : 0x200);
+            access(PLACES[place] + (at & ~(bytes - 1)), bytes == 1 ? seed & 0xff : bytes == 2 ? seed & 0xffff : seed, what < 60, bytes);
+        }
+        static constexpr uint32_t READ[8] = {0x002, 0x004, 0x006, 0x006, 0x00a, 0x016, 0x01c, 0x01e};
+        if (what >= 200 && what < 230) access(0xdff000 + READ[random(8)], 0, false);
+        if (what == 230) custom(0x100, random(8) << 12 | random(4) << 10 | (random(4) ? 0 : 0x8000) | (random(4) ? 0 : 0x0010));
+        if (what == 231) custom(0x102, random(0x100));
+        if (what == 232) custom(0x09c, 0x3fff);
+        if (what == 233) custom(0x0a4 + 16 * random(4), 1 + random(8)), custom(0x0a6, 124 + random(300)), custom(0x0a8, random(65));
+        if (what >= 234 && what < 242) custom(0x0e2 + 4 * random(aga ? 8 : 6), 2 * random(0x4000)), custom(0x0e0 + 4 * random(6), 1);
+        if (what >= 242 && what < 246) custom(0x140 + 2 * random(32), random(0x10000));
+        if (what == 246 && !(one.machine.dmaconr() & 0x4000)) {
+            custom(0x040, random(0x10000)), custom(0x042, random(0x10000) & 0xf01e), custom(0x044, 0xffff), custom(0x046, random(0x10000));
+            for (const uint32_t reg : {0x048u, 0x04cu, 0x050u, 0x054u}) custom(reg, 1), custom(reg + 2, 2 * random(0x4000));
+            custom(0x058, random(40) << 6 | (1 + random(20)));
+        }
+        if (what == 248) custom(0x1fc, random(2) ? 0 : random(16) | random(4) << 14);
+        if (what == 249) custom(0x030, random(0x200)), custom(0x032, random(400)), custom(0x034, random(0x10000) & 0xfe00);
+        if (what == 247) access(0xbfe001 & ~1u, 0, false);
+        if (std::exchange(one.machine.frame_over, false)) catch_up(), other.machine.frame_over = false, still = 0;
+    }
+    catch_up();
+    one.clocks(227), other.machine.run(other.memory(), 227);
+    CHECK(early > 10000);
+    CHECK(one.chip == other.chip && one.slow == other.slow);
+    CHECK(one.picture == other.picture && wide[0] == wide[1]);
+}
+TEST(machine_in_stretches_is_the_machine_clock_by_clock) { in_stretches(Board(), false); }
+TEST(machine_of_the_amiga_1200_in_stretches_is_the_machine_clock_by_clock) { in_stretches(Board::amiga_1200(), true); }
 
 TEST(machine_reading_a_register_that_only_takes_writes_writes_it) {
     Board board;

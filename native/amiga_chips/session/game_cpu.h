@@ -8,12 +8,15 @@ namespace vamiga {
 struct Amiga {
     RrMachine *machine = nullptr;
     const RrMemory *memory = nullptr;
-    int64_t clocks = 0;      // colour clocks the machine has run, in the CPU's count
+    int64_t clocks = 0;      // colour clocks the machine has run, in the CPU's count: it is owed those since
+    int64_t limit = 0;       // the CPU's cycle at which it has to run them at last (rr_machine_run)
     uint32_t pending = 0;    // what the run loop has to see: FRAME_OVER, TRAPPED
     int pace = 1;            // the CPU's cycles in a colour clock: 2 or 4, as a power of two
     bool held = false;       // the 68EC020's last access has its colour clock to finish
     bool whdload_keyboard = false; // WHDLoad reads CIA A before the program's handler on levels 1 to 3 (amiga_vamiga.py has the reason)
     bool narrow_kick = false; // the Kickstart over 16 bits, as in RR's vAmiga (an Amiga 1200's ROM has 32); for comparisons
+    uint32_t owed(int64_t cycle) const { return (uint32_t)((cycle >> pace) - clocks); }
+    void allow(uint32_t still) { limit = (clocks + still + 1) << pace; }
 };
 } // namespace vamiga
 
@@ -36,7 +39,9 @@ struct RrGameCpu : vamiga::Amiga, vamiga::moira::Moira {
     void start(int64_t at, int cycles); // the machine's colour clocks when it takes over, and the CPU's cycles since; the registers are set with Moira's own functions
     void run() {            // instructions, until something is pending
         while (!pending) execute();
+        catch_up();
     }
+    void catch_up(); // the machine runs the clocks it is owed
     void jump(uint32_t pc, uint16_t first, uint16_t second) { setPC(pc), setPC0(pc), setIRD(first), setIRC(second); }
     void save(State &s) const;
     void load(const State &s);
