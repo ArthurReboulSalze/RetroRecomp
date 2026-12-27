@@ -1264,6 +1264,17 @@
    ],
    "why": "The lines a 60 Hz frame does not draw are black, where vAmiga's empty checkerboard or a line of an older frame showed (amiga_session.cpp). A picture whose lines are all drawn is the same.",
    "change": "docs/UPGRADES.md#commodore-amiga-a-60-hz-screen-ends-in-black-and-its-quick-states-continue-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "megacd"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "Two answers of the machine that The Terminator needs: the 68000's program counter keeps its upper byte where a program sees it, and the Z80's bus is not granted while the Z80 is held in reset. An instruction past the last address stays with the interpreter.",
+   "change": "docs/UPGRADES.md#mega-cd-the-terminator-starts-1157"
   }
  ]
 }
