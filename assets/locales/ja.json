@@ -2434,6 +2434,7 @@
     "phone_paired": "{name}を接続しました。ゲームはスマートフォンで選んでください。",
     "phone_received": "{title}：{name}へ移しました。",
     "phone_sending": "スマートフォンへ：{name}",
+    "phone_several": "スマートフォンが2台以上見つかりました。番号の下に表示されたアドレスを入力してください。",
     "phone_stopped": "停止しました",
     "phone_title": "スマートフォン",
     "phone_wrong_number": "スマートフォンの番号と違います。",

@@ -50,7 +50,10 @@ arm64/.gitignore
 arm64/README.md
 arm64/android/android.sh
 arm64/android/app/AndroidManifest.xml
+arm64/android/app/check_link.py
 arm64/android/app/shared.py
+arm64/android/app/src/Bars.java
+arm64/android/app/src/Calls.java
 arm64/android/app/src/Console.java
 arm64/android/app/src/FromPc.java
 arm64/android/app/src/Games.java
@@ -66,6 +69,7 @@ arm64/android/build_app.sh
 arm64/android/build_game.sh
 arm64/android/build_sdl.sh
 arm64/android/build_start.sh
+arm64/android/fetch_kit.sh
 arm64/android/pack_kit.py
 arm64/android/start.c
 arm64/bench/apt.sh
@@ -229,6 +233,7 @@ docs/AMIGA.md
 docs/AMIGA_CD32.md
 docs/AMIGA_CDTV.md
 docs/AMSTRAD_CPC.md
+docs/ANDROID.md
 docs/ARCADE_PLAYER.md
 docs/ARCHITECTURE.md
 docs/ATARI_ST.md
@@ -425,6 +430,7 @@ licenses/SingleStepTests-sm83.md
 licenses/SingleStepTests-z80.md
 licenses/UPX.md
 licenses/amstrad-cpc-roms.md
+licenses/android.md
 licenses/audio-decoders.md
 licenses/beetle-psx.md
 licenses/cbios.md

@@ -2434,6 +2434,7 @@
     "phone_paired": "{name} está conectado. Elige sus juegos en el teléfono.",
     "phone_received": "{title}: transferido a {name}.",
     "phone_sending": "Al teléfono: {name}",
+    "phone_several": "Responden varios teléfonos. Escribe la dirección que muestra el tuyo debajo del número.",
     "phone_stopped": "detenido",
     "phone_title": "Mi teléfono",
     "phone_wrong_number": "No es el número del teléfono.",

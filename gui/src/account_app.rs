@@ -210,7 +210,7 @@ impl App {
     }
 
     fn phone_paired(&mut self, answer: &Json, error: Option<String>) {
-        let said = answer.get("error").opt_str().map(str::to_string);
+        let said = answer.get("said").opt_str().map(str::to_string);
         let words = error.or_else(|| said.as_ref().map(|key| self.ui.tr(key)));
         let done = answer.get("paired").opt_str().map(|name| self.ui.strings.f("phone_paired", &[("name", Arg::S(name.to_string()))]));
         let close = self.ui.tr("close");
@@ -221,7 +221,7 @@ impl App {
         card.busy = false;
         if let Some(words) = words {
             card.message = words;
-            if said.as_deref() == Some("phone_not_found") {
+            if matches!(said.as_deref(), Some("phone_not_found" | "phone_several")) {
                 card.fields[1].shown = true;
                 card.focus(1);
             } else {

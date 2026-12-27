@@ -15,6 +15,7 @@ import os
 import re
 import shutil
 import tempfile
+import threading
 import time
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -88,6 +89,19 @@ def resources(project: Path, name: str = 'content.rc') -> dict[int, Path]:
     return found
 
 
+def embed(project: Path, source: Path) -> None:
+    """What Windows takes from .rc files, as the bytes a project written on Linux has already. They are in the game's project or in its CMake folder, by machine."""
+    from .resources import write_embedding
+    if 'embedded_resources' not in (source / 'CMakeLists.txt').read_text(encoding='utf-8'):
+        return
+    for place in dict.fromkeys((project, source)):
+        if (place / 'embedded_resources.S').is_file():
+            return
+        if found := resources(place):
+            write_embedding(place, found)
+            return
+
+
 def recorded(cache: Path) -> tuple[Path, list[str]]:
     """What the PC's build of this game was configured with: its CMake folder and the project's own settings, never the compiler's."""
     lines = cache.read_text(encoding='utf-8').splitlines()
@@ -100,16 +114,13 @@ def build(system: str, report: dict, folder: Path, emit=print) -> Path:
     from .build_cleanup import report_project
     from .core import run
     from .platforms import build_jobs
-    from .resources import write_embedding
     program = Path(report.get('build_executable') or '-')
     cache = next((parent / 'CMakeCache.txt' for parent in program.parents if (parent / 'CMakeCache.txt').is_file()), None)
     project = report_project(system, report)
     if cache is None or project is None:
         raise NotForPhone('The build project of this game was not found.')
     source, settings = recorded(cache)
-    listed = source / 'CMakeLists.txt'
-    if not (project / 'embedded_resources.S').is_file() and 'embedded_resources' in listed.read_text(encoding='utf-8') and (found := resources(project)):
-        write_embedding(project, found)         # a project written on Linux has them already
+    embed(project, source)
     target = file_name(program)
     kit, (cmake, ninja) = android_kit.install(), android_kit.cmake()
     shutil.rmtree(folder, ignore_errors=True)
@@ -181,8 +192,37 @@ def cover(game) -> bytes | None:
     return out.getvalue()
 
 
-def make(game, source: Path, preferences: dict, *, gun: bool = False, emit=print) -> Made:
-    """`game` (compiled_games.Game) made for the phone from `source`, its dump. Raises what stopped it; the PC's game is not touched."""
+class Progress:
+    """What a phone is told while its game is made: the step (0 converted, 1 checked, 2 built for Android; the fourth is the sending) and the lines of
+    the log since it was last told. The step comes from the conversion's own recorder and never goes back."""
+    CHECKS = ('reference_runs', 'reference_and_native_runs', 'packed_replays', 'state_checks', 'save_checks', 'packing')
+    MOST = 12
+
+    def __init__(self):
+        self._recorder, self._step, self._lines, self._lock = None, 0, [], threading.Lock()
+
+    def line(self, text: str) -> None:
+        from . import timings
+        self._recorder = timings.current() or self._recorder
+        lines = [re.sub(r'^\[\d+/\d+[^]]*\] ', '', line).strip()[:160] for line in str(text).splitlines()]
+        with self._lock:
+            self._lines = [*self._lines, *(line for line in lines if line)][-self.MOST:]
+
+    def building(self) -> None:
+        self._step = 2
+
+    def told(self) -> dict:
+        """The step, and each line once."""
+        if self._step < 1 and self._recorder is not None and self._recorder.now() in self.CHECKS:
+            self._step = 1
+        with self._lock:
+            lines, self._lines = self._lines, []
+        return {'step': self._step, 'lines': lines}
+
+
+def make(game, source: Path, preferences: dict, *, gun: bool = False, emit=print, building=lambda: None) -> Made:
+    """`game` (compiled_games.Game) made for the phone from `source`, its dump. `building()` is called when the conversion is over and Android's
+    turn comes. Raises what stopped it; the PC's game is not touched."""
     from .batch import _Conversion, _convert_in_budget, identify
     from .compiled_games import read_json
     from .core import StopRequested
@@ -221,6 +261,7 @@ def make(game, source: Path, preferences: dict, *, gun: bool = False, emit=print
             library, trouble, last = [], [], {}
 
             def also(finished):
+                building()
                 try:
                     library.append((build(game.system, finished, place / 'build', emit), finished))
                 except StopRequested:
