@@ -20,6 +20,7 @@ struct RrBlitChecks {
     std::unique_ptr<Snapshot> zero;
     // `code`: what the 68EC020 runs from the ROM, for the check of the whole machine; the others never run it.
     std::vector<u8> rom;
+    bool ntsc = false; // its 60 Hz picture
     void start(const std::vector<u8> &code = {0x60, 0xfe}, int slow = 0) {
         Agnus::rrBplBatching = false;
         Denise::rrQuiet = false;
@@ -27,7 +28,7 @@ struct RrBlitChecks {
         Agnus::rrSprSkip = false;
         emu.initialize();
         emu.set(ConfigScheme::A1200_2MB);
-        emu.set(Opt::AMIGA_VIDEO_FORMAT, (i64)TV::PAL);
+        emu.set(Opt::AMIGA_VIDEO_FORMAT, (i64)(ntsc ? TV::NTSC : TV::PAL));
         emu.set(Opt::MEM_SLOW_RAM, slow);
         emu.set(Opt::LA_CONNECT, 0);
         emu.set(Opt::MEM_RAM_INIT_PATTERN, (i64)RamInitPattern::ALL_ZEROES);

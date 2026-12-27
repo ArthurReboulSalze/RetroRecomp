@@ -122,12 +122,12 @@ typedef struct RrMemory {
     int16_t (*samples)[2];                                              /* room for sound, left and right, or NULL */
     uint32_t sample_room;
     uint32_t pictures;                                                  /* 2: `picture` has room for two, and takes the frames in turn; else one */
-    uint32_t *wide;                                                     /* an Amiga 1200's picture in place of `picture`: 1816 pixels of $00RRGGBB by 313 lines, or NULL */
+    uint32_t *wide;                                                     /* an Amiga 1200's picture in place of `picture`: 1816 pixels (1824 at 60 Hz) of $00RRGGBB by 313 lines, or NULL */
 } RrMemory;
 size_t rr_machine_size(void);                                           /* bytes to reserve, aligned to 16 */
 void rr_machine_init(RrMachine *at, uint16_t v, uint16_t h, uint32_t tick, uint32_t rate); /* the beam; colour clocks to the CIAs' first tick; samples a second, 0: no sound */
-void rr_machine_model(RrMachine *m, uint32_t model);                    /* before the first clock: bit 0: the ECS Denise; bit 1: 60 Hz. Neither: a PAL Amiga 500. Agnus is always the ECS one */
-uint32_t rr_machine_picture_width(const RrMachine *m);                  /* pixels of a line: 4 of high resolution a colour clock, 227 clocks (228 with a model), or 8 of super high with the ECS Denise. With a model a row starts at clock $12 of its line */
+void rr_machine_model(RrMachine *m, uint32_t model);                    /* before the first clock: bit 0: the ECS Denise; bit 1: 60 Hz. Neither: a PAL Amiga 500. Agnus is always the ECS one. An Amiga 1200 only takes bit 1 */
+uint32_t rr_machine_picture_width(const RrMachine *m);                  /* pixels of a line: 4 of high resolution a colour clock, 227 clocks (228 with a model), or 8 of super high with the ECS Denise or Lisa. With a model a row starts at clock $12 of its line */
 void rr_machine_init_1200(RrMachine *at, uint16_t v, uint16_t h, uint32_t tick, uint32_t rate); /* the same with Alice and Lisa */
 void rr_machine_clock(RrMachine *m, const RrMemory *memory);
 uint16_t rr_machine_read(RrMachine *m, const RrMemory *memory, uint32_t address, int32_t byte, uint32_t *waited);

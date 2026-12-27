@@ -1,7 +1,7 @@
 # The Amiga's OCS, ECS and AGA chips in C++ (RR-Chips)
 
 The Amiga's second core, in development and offered to no player (`retrorecomp/machine_cores.py`, [AMIGA.md](../../docs/AMIGA.md)). One small MIT library of our own in C++20, no
-dependency, with a C interface (`include/rr_amiga_chipset.h`): Agnus (OCS/ECS, PAL and NTSC) or the Amiga 1200's Alice with their Copper and their Blitter, Denise (OCS/ECS) or Lisa, Paula with the Amiga 500's two filters, the two
+dependency, with a C interface (`include/rr_amiga_chipset.h`): Agnus (OCS/ECS) or the Amiga 1200's Alice, PAL and NTSC, with their Copper and their Blitter, Denise (OCS/ECS) or Lisa, Paula with the Amiga 500's two filters, the two
 CIAs, the keyboard and the control ports, and `machine`, which joins them with the memory map and the CPU's bus. Written with an AI (Claude) for Lorenzo Castelletta.
 
 One call moves the machine by one colour clock; another is a word or byte the CPU reads or writes, which answers with the data and the clocks the CPU had to wait. The states are plain
@@ -14,12 +14,12 @@ These chips are emulated, clock by clock, in our own code: they are not a transl
 
 ## Try it
 
-- `python -B tools/amiga_chips_selftest.py --chips-only` (from Retro-Recomp's root): the chips' own tests, seventy-one short ones, with nothing but CMake and a compiler.
-- The same without `--chips-only`: an authored WHDLoad install, no game and no ROM, converted and played on both machines; `--a1200` for the Amiga 1200.
+- `python -B tools/amiga_chips_selftest.py --chips-only` (from Retro-Recomp's root): the chips' own tests, seventy-three short ones, with nothing but CMake and a compiler.
+- The same without `--chips-only`: an authored WHDLoad install, no game and no ROM, converted and played on both machines; `--a1200` for the Amiga 1200, `--ntsc` for 60 Hz.
 - `python -B check/run.py --rr <Retro-Recomp source folder>`: each chip and the whole machine against vAmiga (Retro-Recomp's pinned one) on random scenes and programs. It writes
   only in `--work`. `--scenes` and `--first` choose how many scenes, and which. The numbers name the same scenes with clang only: GCC works out a call's arguments in another order.
-- `python -B check/games.py --rr <Retro-Recomp source folder> vAmiga=<player> chips=<player>`: what a frame costs, in scenes made like games: nine for the Amiga 500, and with `--a1200` fourteen for the Amiga 1200.
-- A game: set `RETRO_RECOMP_AMIGA_CHIPS=1` and convert it with `--amiga-core chips`. It is measured and not published. An install whose name says NTSC gets the 60 Hz machine; `RR_ECS=1` gives any of them the ECS Denise. For an Amiga 1200 install: `--a1200-core chips`.
+- `python -B check/games.py --rr <Retro-Recomp source folder> vAmiga=<player> chips=<player>`: what a frame costs, in scenes made like games: nine for the Amiga 500, and with `--a1200` fifteen for the Amiga 1200.
+- A game: set `RETRO_RECOMP_AMIGA_CHIPS=1` and convert it with `--amiga-core chips`. It is measured and not published. An install whose name says NTSC gets the 60 Hz machine, an Amiga 1200's too; `RR_ECS=1` gives any of them the ECS Denise. For an Amiga 1200 install: `--a1200-core chips`.
 - `RR_CLOCK_BY_CLOCK=1` makes such a game run its machine clock by clock instead of in stretches (`rr_machine_by_clock`): the same picture, sound and RAM, much slower. When a game goes wrong, it tells a fault of the stretches from one of the chips.
 
 ## Two versions, one behaviour
@@ -116,7 +116,7 @@ sprites vanish or are cut. Crime Wave's reads a word at an odd address, which a 
 ## The Amiga 1200
 
 `rr_machine_init_1200` (`Machine::make_1200`) makes the other machine: Alice (`agnus.cpp`, `copper.cpp`, `blitter.cpp`: fetches of one, two and four words, eight planes, scan doubling), Lisa (`lisa.cpp`: 256 colours of 24 bits, HAM8, the extended scroll and window, wide
-sprites, super high resolution), the same Paula and CIAs, and the bus as a 68EC020 at 14 MHz sees it. PAL only. The CPU is Moira's 68EC020 with its instruction cache.
+sprites, super high resolution), the same Paula and CIAs, and the bus as a 68EC020 at 14 MHz sees it. PAL, or 60 Hz with `rr_machine_model`: Alice's beam and Paula's clock are the Amiga 500's NTSC ones. The CPU is Moira's 68EC020 with its instruction cache.
 
 **References.** vAmiga, whose own manual calls its AGA part incomplete; and Amiberry 8.6.0, looked at from outside with programs of our own, where vAmiga leaves something out or the two disagree: BPLCON4, half-brite, HAM6 and dual playfields with AGA's banks, late sprite words, the Blitter's
 busy flag. There we follow Amiberry; `rr_lisa_habits` gives vAmiga's ways back for the comparisons.
@@ -128,6 +128,14 @@ Random scenes and programs, « like vAmiga », in this repository, Linux, 26 Dec
 | Alice: scenes, six kinds | 360 | 0 | clock |
 | Lisa: scenes, six kinds | 360 | 5 | pixel |
 | The whole Amiga 1200: random 68EC020 programs, seven kinds | 420 | 1 | instruction |
+
+At 60 Hz, 27 December 2026, the same, 60 of each kind (kinds 10 and up): Alice 0 of 360, Lisa 4 of 360, the whole machine 3 of 420; and 100 more of each kind of program or scene differ as rarely as at 50 Hz. One clock near the end of a long
+line, which vAmiga blocks after a jump of the Copper, is passed over, as on the Amiga 500. 60 Hz in stretches and clock by clock: 1,470 programs, no difference.
+
+**Games at 60 Hz.** We know of no Amiga 1200 install made for NTSC, so European ones were started on the 60 Hz machine, on both cores: 2,400 frames a game, translated. RAM and registers are equal after every frame in Zool 2 and Slam Tilt, which stay at 60 Hz, and in Super Stardust and Alien Breed 3D,
+which go back to 50 Hz by themselves within their first frames. The pictures are equal in Zool 2; elsewhere one frame a run differs, in rows that were not drawn (black here, vAmiga's own pattern there), and the right border of Super Stardust and Alien Breed 3D as at 50 Hz.
+The Chaos Engine shows no picture at 60 Hz, on either core (4,000 frames, equal). No instruction interpreted. Alien Breed 3D found a fault, on every machine here: a program that goes to 50 Hz in the middle of a long line now ends that line after 227 clocks, as vAmiga does. Bitplanes with such changes at any clock
+(kinds 6 and 16 of Alice's check): 5 of 480 scenes differ, by the one clock of a change written in the line's last ones.
 
 The reference is Retro-Recomp's vAmiga since pull requests 36 and 37. Its programs now also start small blits in a loop the 68EC020 holds in its cache and ask at once whether the Blitter is busy: with the flag raised as
 vAmiga did before, 125 of 180 programs differ. A line started again by its size alone, its registers not written again, leaves other words than vAmiga's; the programs do not do it, and it was not worked out.
@@ -167,7 +175,7 @@ Two more were found here first and are Retro-Recomp's own since pull request 37,
 The window shown follows the game, DIWHIGH's quarters of a pixel and lines past 255 included (`rr_machine_take_window`, in super high resolution pixels for every machine). A window open for a single frame does not count.
 In one script of Alien Breed 3D a sprite stands in the last 18 pixels of the picture, past the window shown, where vAmiga never draws one (`lines_past_the_end`).
 
-Not covered: 60 Hz, floppy disks, the serial port's input, a fast RAM card's own timing, HAM and dual playfield changes in mid-line.
+Not covered: floppy disks, the serial port's input, a fast RAM card's own timing, HAM and dual playfield changes in mid-line.
 
 ## Where we leave vAmiga on purpose
 
@@ -294,6 +302,8 @@ Five real games, translated code, random play, 12 runs of 3,000 frames, processo
 | Super Stardust | 2.86 | 2.42 | 86 % | 188 % |
 | The Chaos Engine | 1.88 | 1.73 | 94 % | 212 % |
 | Slam Tilt (another random play, the first one ends the game) | 2.19 | 2.20 | 106 % | 198 % |
+
+At 60 Hz, 5 runs of 3,000 frames in the evening of the same day: Zool 2 2.44 against 1.36, 56 %. The authored scene « action at 60 Hz », 2 runs: 94 %.
 
 Authored scenes, interpreted CPU on both sides, 9 runs of 500 frames (`check/games.py --a1200`), and the authored install, translated, 12 runs of 3,000 frames:
 
