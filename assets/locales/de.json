@@ -2155,6 +2155,8 @@
     "msx_bios_label": "MSX: dein eigenes BIOS (32 KiB, MSX.ROM; optional)",
     "msx_own_bios_hint": "C-BIOS startet nur Module: Dein eigenes MSX-BIOS kann das Spiel vielleicht starten. Wähle es in den Optionen oder nutze „Firmware in einem Ordner suchen…“.",
     "msx_own_disk_hint": "C-BIOS kann keine Diskette starten: „Firmware in einem Ordner suchen…“ in den Optionen sucht die Dateien eines Panasonic MSX2+.",
+    "msx_try_msx2_cbios_hint": "Wenn es ein MSX2-Spiel ist, wähle MSX2 im Systemmenü und wandle es noch einmal um. Wenn es ein MSX1-Spiel ist, kann dein eigenes MSX-BIOS es vielleicht anstelle von C-BIOS starten: Wähle es in den Optionen oder nutze „Firmware in einem Ordner suchen…“.",
+    "msx_try_msx2_hint": "Wenn es ein MSX2-Spiel ist, wähle MSX2 im Systemmenü und wandle es noch einmal um.",
     "need_output": "Wähle den Spieleordner.",
     "need_rom": "Füge mindestens eine ROM hinzu.",
     "needs_attention": "Zu prüfen",

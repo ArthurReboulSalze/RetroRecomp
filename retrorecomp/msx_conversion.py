@@ -186,8 +186,8 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
     if msx2 and mapper_kib not in MAPPER_KIB:
         raise ConversionError(f'MSX2: the mapper RAM is {", ".join(map(str, MAPPER_KIB))} KiB, not {mapper_kib}.')
     if own is None and _basic_only(cart.data):
-        raise ConversionError(f'{Path(path).name} is an MSX-BASIC cartridge: C-BIOS has no BASIC. Choose your own MSX BIOS '
-                              'in Options to convert it.')
+        raise ConversionError(f'{Path(path).name} starts as an MSX-BASIC cartridge: C-BIOS has no BASIC.'
+                              + (f' Choose your own {machine_name} BIOS in Options to convert it.' if msx2 else f' {TRY_MSX2_CBIOS_HINT}'))
     title = title or Path(path).stem
     if any(ord(c) < 32 for c in title) or len(title) > 160:
         raise ConversionError('Invalid MSX game title.')
@@ -280,7 +280,7 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
             if guess.mapper is None:
                 raise ConversionError(f'{Path(path).name}: its mapper could not be recognised ({guess.reason}; no probe run '
                                       'under a mapper was credible). The MSX profile reads plain, Konami, Konami SCC, ASCII 8, '
-                                      'ASCII 16 and R-Type cartridges.')
+                                      'ASCII 16 and R-Type cartridges.' + refusal_hint(msx2))
         cartridge = msx_build.padded(cart.data, guess.mapper)
         level = resolve_scan_level(scan_level)
         frames, passes = int(frames or FRAMES), int(passes or 3)
@@ -411,11 +411,12 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
         if guess.mapper != 'plain' and disks is None:
             # A wrong mapper gives the same broken run to the native bodies and to the reference: their equality says nothing of it.
             check_game_runs({name: (reference, list(msx_build.frame_rows(rows))) for name, (_, reference, rows, _) in compared.items()},
-                            f'{machine_name}: {title}', guess.mapper, cbios=own is None)
+                            f'{machine_name}: {title}', guess.mapper, cbios=own is None, msx2=msx2)
         for name, record in liveness.items():
             if name != 'attract':
                 require_moving_picture(record, lambda name=name: ConversionError(
-                    f'MSX: {title}: the picture never changes on the {name} route; nothing was built.'))
+                    f'{machine_name}: {title}: the picture never changes on the {name} route; nothing was built.'
+                    + refusal_hint(msx2)))
         phase = time.perf_counter()
         emit('MSX: building the game.')
         presentation = {'rom_path': Path(path), 'cover': Path(cover) if cover else None, 'use_cover': use_cover,
@@ -610,23 +611,40 @@ def _disk_game(disks):
 OWN_BIOS_HINT = 'C-BIOS starts cartridges only: your own MSX BIOS may start it. Choose it in Options, or use “Find firmware in a folder…”.'
 
 
+# The end of a refusal on the MSX1 board, before anything else is advised: nothing in a cartridge names its machine, and an MSX2 one given as
+# a plain .rom comes here (interface strings `msx_try_msx2_hint`, and `msx_try_msx2_cbios_hint` under C-BIOS, one sentence each because
+# the window translates one per line).
+TRY_MSX2_HINT = 'If it is an MSX2 game, choose MSX2 in the system menu and convert it again.'
+TRY_MSX2_CBIOS_HINT = (TRY_MSX2_HINT + ' If it is an MSX1 game, your own MSX BIOS may start it instead of C-BIOS: choose it in Options, or use '
+                       '“Find firmware in a folder…”.')
+
+
+def refusal_hint(msx2: bool, cbios: bool = False) -> str:
+    """What to try after a refusal (after a space, or nothing): the MSX2 first for a cartridge converted as an MSX1 game, then the player's
+    own BIOS where C-BIOS may be the cause (`cbios`)."""
+    if msx2:
+        return f' {OWN_BIOS_HINT}' if cbios else ''
+    return f' {TRY_MSX2_CBIOS_HINT if cbios else TRY_MSX2_HINT}'
+
+
 # The end of the refusal of a disk game without the player's own firmware (interface string `msx_own_disk_hint`).
 OWN_DISK_HINT = 'C-BIOS cannot start a disk: “Find firmware in a folder…” in Options looks for the files of a Panasonic MSX2+.'
 
 
-def check_game_runs(runs: dict, what: str, mapper: str, cbios: bool = False) -> None:
+def check_game_runs(runs: dict, what: str, mapper: str, cbios: bool = False, msx2: bool = True) -> None:
     """Refuse a mapper cartridge whose routes show no working game: {route: (reference report, frame rows)}, the rows being the native
     run's too (compared). Either a route read empty memory far more than a program does, or no route got past the BIOS's start-up
-    (msx_build.started)."""
+    (msx_build.started). `msx2`: the MSX2 or MSX2+ board; on the MSX1's the refusal names the MSX2 first (refusal_hint)."""
     from . import msx_build
     for name, (report, _rows) in runs.items():
         if report['unmapped_reads'] > msx_build.LOST_UNMAPPED:
             raise ConversionError(f'{what}: on the {name} route the program runs into empty memory ({report["unmapped_reads"]} reads) '
-                                  f'under the {mapper} mapper: it would not play. Nothing was built.')
+                                  f'under the {mapper} mapper: it would not play. Nothing was built.'
+                                  + refusal_hint(msx2))
     if not any(msx_build.started(rows) for _report, rows in runs.values()):
         raise ConversionError(f'{what}: no route gets past the BIOS\'s start-up (silent, on a picture of the start-up) under the {mapper} '
                               'mapper: it would not play. Nothing was built.'
-                              + (f' {OWN_BIOS_HINT}' if cbios else ''))
+                              + refusal_hint(msx2, cbios))
 
 
 def hardware_devices(guess, msx2: bool, plus: bool = False, disks: int = 0, *, music: bool | None = None,

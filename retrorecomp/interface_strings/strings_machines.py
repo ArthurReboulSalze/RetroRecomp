@@ -180,6 +180,12 @@ STRINGS = {
     # it names the Options' search button as it reads there (`firmware_search`).
     'msx_own_bios_hint': ('C-BIOS starts cartridges only: your own MSX BIOS may start it. Choose it in Options, or use “Find firmware in a folder…”.',
         'C-BIOS ne démarre que des cartouches : ton propre BIOS MSX peut le lancer. Choisis-le dans les Options, ou utilise « Trouver les firmwares dans un dossier… ».'),
+    # The same for a cartridge converted as an MSX1 game: the MSX2 first (msx_conversion.TRY_MSX2_HINT and TRY_MSX2_CBIOS_HINT). They name
+    # the window's system menu.
+    'msx_try_msx2_hint': ('If it is an MSX2 game, choose MSX2 in the system menu and convert it again.',
+        "Si c'est un jeu MSX2, choisis MSX2 dans le menu des systèmes et convertis-le de nouveau."),
+    'msx_try_msx2_cbios_hint': ('If it is an MSX2 game, choose MSX2 in the system menu and convert it again. If it is an MSX1 game, your own MSX BIOS may start it instead of C-BIOS: choose it in Options, or use “Find firmware in a folder…”.',
+        "Si c'est un jeu MSX2, choisis MSX2 dans le menu des systèmes et convertis-le de nouveau. Si c'est un jeu MSX1, ton propre BIOS MSX peut le lancer à la place de C-BIOS : choisis-le dans les Options, ou utilise « Trouver les firmwares dans un dossier… »."),
     # The end of the MSX2+ refusal of a disk game (msx_conversion.OWN_DISK_HINT), translated at display time.
     'msx_own_disk_hint': ('C-BIOS cannot start a disk: “Find firmware in a folder…” in Options looks for the files of a Panasonic MSX2+.',
         'C-BIOS ne démarre pas de disquette : « Trouver les firmwares dans un dossier… », dans les Options, cherche les fichiers d’un MSX2+ Panasonic.'),

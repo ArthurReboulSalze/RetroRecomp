@@ -2155,6 +2155,8 @@
     "msx_bios_label": "MSX: il tuo BIOS (32 KiB, MSX.ROM; facoltativo)",
     "msx_own_bios_hint": "C-BIOS avvia solo cartucce: il tuo BIOS MSX può avviare il gioco. Sceglilo nelle Opzioni oppure usa «Trova i firmware in una cartella…».",
     "msx_own_disk_hint": "C-BIOS non può avviare un dischetto: «Trova i firmware in una cartella…», nelle Opzioni, cerca i file di un MSX2+ Panasonic.",
+    "msx_try_msx2_cbios_hint": "Se è un gioco MSX2, scegli MSX2 nel menu dei sistemi e convertilo di nuovo. Se è un gioco MSX1, il tuo BIOS MSX può avviarlo al posto di C-BIOS: sceglilo nelle Opzioni oppure usa «Trova i firmware in una cartella…».",
+    "msx_try_msx2_hint": "Se è un gioco MSX2, scegli MSX2 nel menu dei sistemi e convertilo di nuovo.",
     "need_output": "Scegli la cartella dei giochi.",
     "need_rom": "Aggiungi almeno una ROM all’elenco.",
     "needs_attention": "Da verificare",

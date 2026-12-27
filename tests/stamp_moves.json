@@ -1204,6 +1204,19 @@
    ],
    "why": "The text an old dumping tool left in bytes 7 to 15 of a header is read as zero, by the reader and in the image given to the engine (nes.board_header). A game with any other header is built from the same bytes.",
    "change": "docs/UPGRADES.md#nintendo-nes-old-dumps-signed-by-their-tool-are-read-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "msx",
+    "msx2",
+    "msx2plus"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "A cartridge refused on the MSX1 board is told to try the MSX2 first, before the player's own BIOS (94 players' reports of 27 December 2026).",
+   "change": "docs/UPGRADES.md#msx-a-refused-cartridge-is-told-to-try-the-msx2-first-1157"
   }
  ]
 }

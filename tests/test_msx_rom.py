@@ -170,6 +170,51 @@ class ConfirmationTests(unittest.TestCase):
         with self.assertRaisesRegex(ConversionError, 'start-up'):
             check_game_runs({'attract': ({'unmapped_reads': 158}, stuck), 'play': ({'unmapped_reads': 158}, stuck)}, 'MSX: x', 'konami')
 
+    def test_a_refusal_on_the_msx1_board_names_the_msx2_first(self):
+        # 94 players' reports of 27 December 2026: MSX2 cartridges given as plain .rom files, and a refusal that only advised an MSX BIOS.
+        from retrorecomp.delivery_evidence import FrameRow
+        from retrorecomp.msx_conversion import OWN_BIOS_HINT, TRY_MSX2_CBIOS_HINT, TRY_MSX2_HINT, ConversionError, check_game_runs
+        stuck = [FrameRow(1, 'black', audible=False), FrameRow(3600, 'black', audible=False)]
+        silent, lost = {'play': ({'unmapped_reads': 158}, stuck)}, {'play': ({'unmapped_reads': 101000}, stuck)}
+
+        def said(runs, **options):
+            with self.assertRaises(ConversionError) as raised:
+                check_game_runs(runs, 'MSX: x', 'konami', **options)
+            return str(raised.exception)
+        self.assertTrue(said(silent, msx2=False, cbios=True).endswith(f'Nothing was built. {TRY_MSX2_CBIOS_HINT}'))
+        for text in (said(silent, msx2=False), said(lost, msx2=False), said(lost, msx2=False, cbios=True)):
+            self.assertTrue(text.endswith(f'Nothing was built. {TRY_MSX2_HINT}'), text)
+        # A cartridge already converted as an MSX2 or MSX2+ game keeps the advice it had.
+        self.assertTrue(said(silent, msx2=True, cbios=True).endswith(f'Nothing was built. {OWN_BIOS_HINT}'))
+        self.assertTrue(said(lost, msx2=True, cbios=True).endswith('Nothing was built.'))
+
+    def test_a_basic_cartridge_names_the_msx2_first_too(self):
+        import tempfile
+        from pathlib import Path
+        from retrorecomp.msx_conversion import TRY_MSX2_CBIOS_HINT, ConversionError, convert
+        cartridge = bytearray(0x4000)
+        cartridge[:2], cartridge[8:10] = b'AB', bytes((0x10, 0x40))        # no INIT, a TEXT pointer
+        with tempfile.TemporaryDirectory() as temp:
+            game = Path(temp) / 'game.rom'
+            game.write_bytes(bytes(cartridge))
+            for model, expected in (('msx1', TRY_MSX2_CBIOS_HINT), ('msx2', 'Choose your own MSX2 BIOS in Options to convert it.')):
+                with self.assertRaises(ConversionError) as raised:
+                    convert(game, model=model, output=Path(temp) / 'out', emit=lambda line: None)
+                self.assertTrue(str(raised.exception).endswith(f'C-BIOS has no BASIC. {expected}'), str(raised.exception))
+
+    def test_the_msx2_hints_are_shown_in_every_language(self):
+        from retrorecomp.i18n import STRINGS, log_text, tr
+        from retrorecomp.msx_conversion import TRY_MSX2_CBIOS_HINT, TRY_MSX2_HINT
+        for key, hint in (('msx_try_msx2_hint', TRY_MSX2_HINT), ('msx_try_msx2_cbios_hint', TRY_MSX2_CBIOS_HINT)):
+            self.assertEqual(hint, STRINGS[key][0])
+            for language in ('en', 'fr', 'de', 'es', 'it', 'ja', 'ru', 'zh'):
+                shown = log_text(f'MSX: Metal Gear: nothing was built. {hint}', language)
+                self.assertEqual(shown, f'MSX: Metal Gear: nothing was built. {tr(key, language)}', language)
+                self.assertIn('MSX2', shown)
+                self.assertLess(shown.index('MSX2'), (shown + 'BIOS').index('BIOS'), language)
+                if key == 'msx_try_msx2_cbios_hint':
+                    self.assertIn(tr('firmware_search', language), shown, language)
+
 
 if __name__ == '__main__':
     unittest.main()

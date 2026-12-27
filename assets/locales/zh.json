@@ -2155,6 +2155,8 @@
     "msx_bios_label": "MSX：你自己的 BIOS（32 KiB，MSX.ROM；可选）",
     "msx_own_bios_hint": "C-BIOS 只能启动卡带：你自己的 MSX BIOS 或许能启动它。请在选项中选择，或使用“在文件夹中查找固件…”。",
     "msx_own_disk_hint": "C-BIOS 无法启动磁盘：选项中的“在文件夹中查找固件…”会查找 Panasonic MSX2+ 的文件。",
+    "msx_try_msx2_cbios_hint": "如果这是 MSX2 游戏，请在平台菜单中选择 MSX2，然后重新转换。如果这是 MSX1 游戏，你自己的 MSX BIOS 或许能代替 C-BIOS 启动它：请在选项中选择，或使用“在文件夹中查找固件…”。",
+    "msx_try_msx2_hint": "如果这是 MSX2 游戏，请在平台菜单中选择 MSX2，然后重新转换。",
     "need_output": "请选择游戏文件夹。",
     "need_rom": "请至少添加一个 ROM。",
     "needs_attention": "待检查",
