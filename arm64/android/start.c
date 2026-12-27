@@ -40,6 +40,11 @@ __attribute__((visibility("default"))) int rr_start(int argc, char **argv) {
     look_light = (int (*)(void))dlsym(game, "rr_android_light");
     touch_stick = (int (*)(void))dlsym(game, "rr_android_stick");
     screen_key = (void (*)(int, int))dlsym(game, "rr_android_key");
+#ifdef RR_SHELL
+    void *sdl = dlopen("libSDL2.so", RTLD_NOW | RTLD_NOLOAD);                       /* the app's Java side does this one: without it SDL refuses to start */
+    void (*ready)(void) = sdl ? (void (*)(void))dlsym(sdl, "SDL_SetMainReady") : NULL;
+    if (ready) ready();
+#endif
     int code = start(argc - 1, argv + 1);
     fprintf(stderr, "[android] the game ended, code %d\n", code);
     fflush(NULL);
