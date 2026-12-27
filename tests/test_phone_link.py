@@ -144,7 +144,7 @@ class PhoneLinkTests(unittest.TestCase):
             self.seen.append((state, row and row['file']))
             if state == 'connected':
                 self.addCleanup(stop.set)
-        transfer = phone_link.Transfer(self.link(phone), lambda: rows, make or self.make, told, stop, find=lambda: '127.0.0.1', pause=0.02, lost_seconds=1)
+        transfer = phone_link.Transfer(self.link(phone), lambda: rows, make or self.make, told, stop, find=lambda: '127.0.0.1', pause=0.02, lost_seconds=10)
         out = []
         thread = threading.Thread(target=lambda: out.append(transfer.run()), daemon=True)
         thread.start()

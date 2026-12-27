@@ -125,6 +125,19 @@ LINES = {
 }
 
 
+def flowing(text: str) -> str:
+    """A licence written for 80 columns, for a phone's: the lines of one paragraph are joined, no word is changed."""
+    out = []
+    for line in text.splitlines():
+        line = line.strip().removeprefix('# ').removeprefix('## ')
+        apart = not line or not out or not out[-1] or re.match(r'[*(]|\d+[.)] |-{3}|(?:All rights|Copyright|Source|Developed|Permission is hereby)', line) or re.match('-{3}|All rights|Copyright.*[a-zA-Z>)]$', out[-1])
+        if apart:
+            out.append(line)
+        else:
+            out[-1] += ' ' + line
+    return '\n'.join(out)
+
+
 def said(key: str, code: str) -> str:
     """The converter's text as it is written, its {places} kept for the app to fill (i18n.tr fills them)."""
     english, french = STRINGS[key]
@@ -171,7 +184,7 @@ def main(folder: Path, icons: Path | None) -> None:
     shutil.copyfile(TOP / 'assets/RetroRecomp-UI-JP.otf', assets / 'ui.otf')
     texts = [(title, (TOP / name).read_text(encoding='utf-8').strip()) for title, name in (
         ('Retro-Recomp, and the machines’ icons', 'LICENSE'), ('SDL2', 'licenses/SDL2.md'), ('Android and SDL2, parts of others', 'licenses/android.md'), ('Font', 'licenses/Noto.md'))]
-    page = 'Every game holds the notices of its own machine\'s engine as well.\n\n' + '\n\n\n'.join(f'{title.upper()}\n\n{text}' for title, text in texts)
+    page = 'Every game holds the notices of its own machine\'s engine as well.\n\n' + '\n\n\n'.join(f'{title.upper()}\n\n{flowing(text)}' for title, text in texts)
     (assets / 'licences.txt').write_text(page + '\n', encoding='utf-8', newline='\n')
     with Image.open(TOP / 'assets/Retro-Recomp-cartridge-256.png') as picture:           # a machine without an icon, and a phone without a game
         picture.convert('RGBA').save(assets / 'icon.webp', quality=90)

@@ -88,6 +88,19 @@ def resources(project: Path, name: str = 'content.rc') -> dict[int, Path]:
     return found
 
 
+def embed(project: Path, source: Path) -> None:
+    """What Windows takes from .rc files, as the bytes a project written on Linux has already. They are in the game's project or in its CMake folder, by machine."""
+    from .resources import write_embedding
+    if 'embedded_resources' not in (source / 'CMakeLists.txt').read_text(encoding='utf-8'):
+        return
+    for place in dict.fromkeys((project, source)):
+        if (place / 'embedded_resources.S').is_file():
+            return
+        if found := resources(place):
+            write_embedding(place, found)
+            return
+
+
 def recorded(cache: Path) -> tuple[Path, list[str]]:
     """What the PC's build of this game was configured with: its CMake folder and the project's own settings, never the compiler's."""
     lines = cache.read_text(encoding='utf-8').splitlines()
@@ -100,16 +113,13 @@ def build(system: str, report: dict, folder: Path, emit=print) -> Path:
     from .build_cleanup import report_project
     from .core import run
     from .platforms import build_jobs
-    from .resources import write_embedding
     program = Path(report.get('build_executable') or '-')
     cache = next((parent / 'CMakeCache.txt' for parent in program.parents if (parent / 'CMakeCache.txt').is_file()), None)
     project = report_project(system, report)
     if cache is None or project is None:
         raise NotForPhone('The build project of this game was not found.')
     source, settings = recorded(cache)
-    listed = source / 'CMakeLists.txt'
-    if not (project / 'embedded_resources.S').is_file() and 'embedded_resources' in listed.read_text(encoding='utf-8') and (found := resources(project)):
-        write_embedding(project, found)         # a project written on Linux has them already
+    embed(project, source)
     target = file_name(program)
     kit, (cmake, ninja) = android_kit.install(), android_kit.cmake()
     shutil.rmtree(folder, ignore_errors=True)

@@ -38,6 +38,18 @@ class ProjectTests(Folder):
         self.assertEqual(sorted(android_build.resources(self.root)), [102, 110])
         self.assertEqual(android_build.resources(self.root / 'none'), {})
 
+    def test_a_project_of_windows_gets_the_bytes_of_linux_wherever_its_cmake_folder_is(self):
+        for inner in ('', 'source'):            # the PC Engine's CMake folder is not the project's own
+            with self.subTest(inner):
+                project = self.root / (inner or 'flat') / 'p'
+                source = project / inner
+                source.mkdir(parents=True)
+                (source / 'CMakeLists.txt').write_text('target_sources(game PRIVATE embedded_resources.c embedded_resources.S)', encoding='utf-8')
+                (source / 'rom.bin').write_bytes(b'rom')
+                (source / 'content.rc').write_text('102 RCDATA "rom.bin"\n', encoding='utf-8')
+                android_build.embed(project, source)
+                self.assertTrue((source / 'embedded_resources.c').is_file() and (source / 'embedded_resources.S').is_file())
+
     def test_the_name_on_the_phone_is_the_pcs(self):
         self.assertEqual([android_build.file_name(name) for name in ('/x/Dr. Mario.exe', '/x/Dr. Mario', '/x/A.EXE')], ['Dr. Mario', 'Dr. Mario', 'A'])
 
