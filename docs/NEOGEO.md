@@ -109,7 +109,7 @@ ROMs. Without the mark, so with a player's own BIOS, the bit is never touched. A
 ### NeoFree BIOS
 
 [NeoFree BIOS](https://github.com/ArthurReboulSalze/NeoFree-BIOS) is a free system ROM written from nothing, MIT, by its own project. Release
-0.3 is inside the converter and is the only ROM of this repository ([notice](../licenses/neofree-bios.md)); one release is accepted at a time,
+0.3.1 is inside the converter and is the only ROM of this repository ([notice](../licenses/neofree-bios.md)); one release is accepted at a time,
 by the exact content of its four system files (`retrorecomp/neogeo_neofree.py`).
 
 - **Which BIOS a conversion takes** (`retrorecomp/bios_choice.py`): `--ng-bios` when given; else the answer saved for the machine; else the
