@@ -1193,6 +1193,18 @@
    ],
    "why": "No key quits a WHDLoad game: ws_keyexit, and a slave's own comparison that leads to resload_Abort (TDREASON_OK), hold a code no key sends.",
    "change": "docs/UPGRADES.md#commodore-amiga-500-and-1200-no-key-quits-a-whdload-game-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "gba"
+   ],
+   "roles": [
+    "game",
+    "host"
+   ],
+   "why": "A jump to ARM code runs the word its address falls in (bit 1 is ignored, as on the console), a full call-return stack unwinds instead of stopping the game, an interrupt handler may switch threads, and bit 4 of the CPSR stays 1: patches of the engine (retrorecomp/gba_patches.py).",
+   "change": "docs/UPGRADES.md#game-boy-advance-games-refused-at-the-check-convert-1157"
   }
  ]
 }
