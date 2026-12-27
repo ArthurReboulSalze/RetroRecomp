@@ -25,6 +25,18 @@ PYTHON = str(Path(sys.executable).with_name('pythonw.exe')) if WINDOWS else sys.
 PIXEL = other_shortcuts._png(__import__('PIL.Image', fromlist=['Image']).new('RGBA', (8, 12), (200, 20, 20, 255)))
 
 
+# An address no PC knows, so that nothing of the player's could open even if a guard broke; `outside` refuses to open any in a test run.
+NOWHERE = 'rr-no-such-launcher://game/1'
+
+
+def setUpModule():
+    """Nothing here may leave for a real program of this PC, with any version of the code (a test opened the owner's Steam, 27 December 2026)."""
+    for name in ('os.startfile', 'webbrowser.open'):
+        patcher = mock.patch(name, create=True, side_effect=AssertionError(f'{name} in a test'))
+        patcher.start()
+        unittest.addModuleCleanup(patcher.stop)
+
+
 def entry(number=1, **more):
     return {'id': f'{number:064x}', 'name': f'Game {number}', 'platform': HERE, 'kind': 'file', 'target': PATH, 'picture': 'own', 'added': 1_700_000_000, **more}
 
@@ -383,22 +395,48 @@ class StartTests(Case):
             self.wait(other_start.start(self.program('', target=str(batch), arguments='"two words"', folder='')))
         self.assertEqual((folder / 'said.txt').read_text().strip(), 'two words')
 
+    def test_no_test_run_ever_reaches_a_launcher_or_the_administrator_question(self):
+        for reach in (lambda: other_start.link_opener(NOWHERE), lambda: other_start.open_link(NOWHERE), lambda: other_start._shell_execute(None)):
+            with mock.patch('subprocess.Popen', side_effect=AssertionError('started')), self.assertRaisesRegex(RuntimeError, 'A test run never reaches'):
+                reach()
+        # nor a converter started by a test or a probe, which does not know it is one
+        ask = f'from retrorecomp import other_start\ntry: other_start.link_opener({NOWHERE!r})\nexcept Exception as error: print(type(error).__name__)'
+        root = Path(other_start.__file__).parents[1]
+        said = subprocess.run([sys.executable, '-B', '-c', ask], cwd=root, env={**os.environ, 'RETRO_RECOMP_SINGLE_INSTANCE': '0', 'RETRO_RECOMP_TESTING': ''}, text=True,
+                              capture_output=True, creationflags=0x08000000 if WINDOWS else 0)
+        self.assertEqual(said.stdout.strip(), 'RuntimeError', said.stderr)
+        # and every way out of these modules passes by that guard
+        text = ''.join((root / 'retrorecomp' / f'{name}.py').read_text(encoding='utf-8') for name in ('other_programs', 'other_shortcuts', 'other_start', 'other_covers', 'ui_bridge_programs'))
+        self.assertEqual([word for word in ('startfile', 'webbrowser', 'xdg-open', 'ShellExecuteW', 'os.system') if word in text], [])
+        self.assertEqual((text.count('ShellExecuteExW('), text.count('FileProtocolHandler'), text.count("outside('")), (1, 1, 2))
+
     @unittest.skipUnless(WINDOWS, 'Windows')
     def test_a_launchers_address_is_opened_by_the_system_alone(self):
-        link = self.program('', kind='link', target='steam://rungameid/440')
-        with mock.patch('winreg.OpenKey'), mock.patch('winreg.QueryValueEx'), mock.patch('subprocess.Popen') as opened, \
-                mock.patch.dict(os.environ, {'RETRO_RECOMP_DATA_DIR': 'x', '_PYI_ARCHIVE_FILE': 'x'}):
+        """The system's opener is an authored program here, and the address one that no PC knows."""
+        import re
+        opened = self.root / 'opened.txt'
+        script = self.root / 'opener.py'
+        script.write_text('import ctypes, os, sys\nkernel = ctypes.windll.kernel32\nroom = ctypes.create_unicode_buffer(999)\nkernel.GetDllDirectoryW(999, room)\n'
+                          'kernel.GetCurrentProcess.restype = ctypes.c_void_p\nkernel.GetPriorityClass.argtypes = [ctypes.c_void_p]\n'
+                          'said = repr((sys.argv[1:], room.value, kernel.GetPriorityClass(kernel.GetCurrentProcess()), [k for k in os.environ if k.startswith(("RETRO_", "_PYI_"))]))\n'
+                          f'open({str(opened) + ".part"!r}, "w").write(said)\nos.replace({str(opened) + ".part"!r}, {str(opened)!r})')
+        link = self.program('', kind='link', target=NOWHERE)
+        kernel = other_start._kernel()
+        self.addCleanup(kernel.SetDllDirectoryW, None)
+        with mock.patch.object(other_programs, 'LINKS', (re.compile(re.escape(NOWHERE)),)), mock.patch.object(sys, '_MEIPASS', str(self.root), create=True), \
+                mock.patch.object(other_start, 'link_opener', return_value=(PYTHON, f'"{script}"')), mock.patch('retrorecomp.run_priority.player_flags', return_value=0x4000), \
+                mock.patch.dict(os.environ, {'_PYI_ARCHIVE_FILE': 'x'}):
+            kernel.SetDllDirectoryW(str(self.root))         # as the packaged program has it
             self.assertTrue(other_start.start(link).ended())
-            line, given = opened.call_args.args[0], opened.call_args.kwargs['env']
-            self.assertTrue(line.lower().endswith('\\system32\\rundll32.exe" url.dll,fileprotocolhandler steam://rungameid/440'), line)
-            self.assertFalse({'RETRO_RECOMP_DATA_DIR', '_PYI_ARCHIVE_FILE'} & set(given), 'a launcher it wakes keeps what it is given')
             with self.assertRaises(Refused):
                 other_start.start(self.program('', kind='link', target='https://example.org'))
-            opened.assert_called_once()
-        with mock.patch('winreg.OpenKey', side_effect=FileNotFoundError), mock.patch('subprocess.Popen') as opened:
-            with self.assertRaisesRegex(Refused, 'other_no_launcher'):
+            deadline = time.monotonic() + 20
+            while not opened.exists():
+                self.assertLess(time.monotonic(), deadline)
+                time.sleep(0.02)
+            self.assertEqual(eval(opened.read_text()), ([NOWHERE], '', 0x4000, []), 'the address, none of our libraries, the priority of a program, none of our variables')
+            with mock.patch.object(other_start, 'link_opener', side_effect=FileNotFoundError), self.assertRaisesRegex(Refused, 'other_no_launcher'):
                 other_start.start(link)
-            opened.assert_not_called()
 
 
 class Bridge(ui_bridge_programs.ProgramServices):
@@ -568,14 +606,30 @@ class ServiceTests(Case):
         programs.icon_path(programs.get(keys[1]).id).write_bytes(huge)
         self.assertIsNone(Wall.op_wall_icon(wall, keys[1])['path'])
 
-    def test_a_list_that_was_held_is_asked_for_again(self):
+    def test_a_list_that_is_held_is_waited_for_once_and_told_once(self):
         self.add()
-        with mock.patch('retrorecomp.other_programs.read_json', side_effect=PermissionError(13, 'held')), mock.patch.object(ui_bridge_programs, 'ASKED_AGAIN', 0.05):
+        free = threading.Event()
+        real = other_programs.read_json
+
+        def read(*arguments):
+            if not free.is_set():
+                raise PermissionError(13, 'held')
+            return real(*arguments)
+        with mock.patch('retrorecomp.other_programs.read_json', side_effect=read), mock.patch.object(ui_bridge_programs, 'ASKED_AGAIN', 0.05):
             self.bridge.programs_file = Programs(self.root)
             self.bridge.events.clear()
-            self.assertEqual(self.bridge.op_programs()['programs'], [])
+            began = time.monotonic()
+            for _ in range(5):
+                self.assertEqual(self.bridge.op_programs()['programs'], [])
+            self.assertLess(time.monotonic() - began, 0.15, 'the window never waits for it')
+            self.assertEqual(sum(thread.name == 'retro-recomp-programs-held' for thread in threading.enumerate()), 1)
+            time.sleep(0.6)
+            self.assertEqual(self.bridge.events, [], 'nothing changed: the wall is left alone')
+            free.set()
             self.told('programs_changed')
-        self.assertEqual(len(self.bridge.op_programs()['programs']), 1)
+            self.assertEqual(len(self.bridge.op_programs()['programs']), 1)
+            time.sleep(0.3)
+            self.assertEqual([name for name, _ in self.bridge.events], ['programs_changed'])
 
     def test_a_refused_start_leaves_the_next_one_free(self):
         key = self.add()

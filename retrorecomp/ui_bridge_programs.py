@@ -22,14 +22,14 @@ PICTURE_SIDE = 1024
 # A start holds the pad and the next start at least this long: the program's window is on its way, whether or not it can be followed.
 LEAST_HELD = 4.0
 ASKED_EVERY = 0.5
-ASKED_AGAIN = 2.0       # the list could not be opened: the window is told to ask for it again after this
+ASKED_AGAIN = 2.0       # the list could not be opened: it is read again this often, until it can
 
 
 class ProgramServices:
     """Mixin of ui_bridge.Bridge."""
 
     def programs_setup(self):
-        self.programs_file = None
+        self.programs_file, self.programs_waiting = None, False
         self.programs_away = set()                  # the keys whose file did not answer, or is gone
         self.programs_presence = Presence(self.programs_told)
         self.program_draft, self.program_number = None, 0
@@ -55,17 +55,30 @@ class ProgramServices:
     def op_programs(self):
         """The programs, as the window's games are told (ui_bridge_games.game_record), and whether each was there when last asked."""
         programs = self.programs()
-        if programs.held or programs.unreadable:
-            programs.read()                         # held by another program a moment ago: again
-            if programs.held:
-                again = threading.Timer(ASKED_AGAIN, self.channel.event, ('programs_changed',))
-                again.daemon = True
-                again.start()
+        if programs.held:
+            self.programs_wait(programs)
         found = programs.all()
         self.programs_present(found)
         return {'programs': [{'key': program.key, 'executable': program.target, 'system': SYSTEM, 'identity': program.id, 'title': program.name,
                               'file': program.shown, 'favorite': program.favorite, 'modified': int(program.added * 1e9),
                               'status': 'missing' if program.key in self.programs_away else 'covered', 'target': ''} for program in found]}
+
+    def programs_wait(self, programs):
+        """The list is held by another program: one thread, whatever the window asks meanwhile, reads it until it can, and only then tells the window."""
+        with self.programs_lock:
+            if self.programs_waiting:
+                return
+            self.programs_waiting = True
+
+        def wait():
+            try:
+                while programs.held:
+                    time.sleep(ASKED_AGAIN)
+                    programs.read()
+            finally:
+                self.programs_waiting = False
+            self.channel.event('programs_changed')
+        threading.Thread(target=wait, daemon=True, name='retro-recomp-programs-held').start()
 
     def programs_present(self, programs=None, local=False):
         """Are their files there? Asked place by place from threads (game_presence.py): a drive that sleeps keeps nobody waiting."""

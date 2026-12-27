@@ -7,9 +7,12 @@
 - What cannot be followed: a program that hands over to one already running (Steam open), and a launcher's address. They are said to have ended at once, and the
   window waits a moment all the same (ui_bridge_programs.LEAST_HELD).
 
+A test run never reaches a launcher, a browser or Windows' question about administrator rights: `outside` refuses it outright.
+
 Nothing here goes through a shell's command line, but a `.bat` or `.cmd`, which only `cmd.exe` runs."""
 from __future__ import annotations
 
+import contextlib
 import ctypes
 import os
 from pathlib import Path
@@ -21,6 +24,7 @@ import threading
 
 from . import run_priority
 from .other_programs import LINK, Refused, file_allowed, here, link_allowed
+from .paths import running_tests
 
 MARK = 'RETRO_RECOMP_STARTED'
 _starting = threading.Lock()
@@ -28,6 +32,13 @@ _starting = threading.Lock()
 
 class Cancelled(Exception):
     """Windows asked for administrator rights and the player said no."""
+
+
+def outside(what):
+    """Before anything that leaves for a program of the player's PC that nobody chose here. A test run, and a converter started by one (its window's tests, a
+    probe: RETRO_RECOMP_SINGLE_INSTANCE=0), stop there: on 27 December 2026 a test opened the owner's own Steam."""
+    if running_tests() or os.environ.get('RETRO_RECOMP_SINGLE_INSTANCE') == '0':
+        raise RuntimeError(f'A test run never reaches {what}.')
 
 
 class Ended:
@@ -104,14 +115,38 @@ def system_program(name) -> str:
     return os.path.join(os.environ.get('SystemRoot', r'C:\Windows'), 'System32', name)
 
 
-def open_link(address):
-    """A launcher's address, opened by the system from a process of its own: what it starts is given the player's environment, not ours. OSError when
-    no launcher is there for it."""
+def link_opener(address) -> tuple:
+    """(the system's program that opens an address, the words before it). OSError when no launcher is there for it."""
+    outside('a launcher')
     import winreg
     with winreg.OpenKey(winreg.HKEY_CLASSES_ROOT, address.partition(':')[0]) as known:
         winreg.QueryValueEx(known, 'URL Protocol')
-    opener = system_program('rundll32.exe')
-    subprocess.Popen(f'"{opener}" url.dll,FileProtocolHandler {address}', executable=opener, env=environment(), startupinfo=_shown())
+    return system_program('rundll32.exe'), 'url.dll,FileProtocolHandler'
+
+
+def open_link(address):
+    """A launcher's address, opened by the system from a process of its own: what it starts is given what a program is, not our environment, our libraries
+    or the low priority of a conversion."""
+    opener, words = link_opener(address)
+    with _apart():
+        process = subprocess.Popen(f'"{opener}" {words} {address}', executable=opener, env=environment(), creationflags=run_priority.player_flags(),
+                                   startupinfo=_shown())
+    with contextlib.suppress(subprocess.TimeoutExpired):
+        process.wait(5)                 # it hands the address over and leaves
+
+
+@contextlib.contextmanager
+def _apart():
+    """Around the creation of a process: the packaged program's folder of libraries, which it would inherit, is not searched meanwhile. One at a time."""
+    frozen = getattr(sys, '_MEIPASS', None)
+    with _starting:
+        if frozen:
+            _kernel().SetDllDirectoryW(None)
+        try:
+            yield
+        finally:
+            if frozen:
+                _kernel().SetDllDirectoryW(frozen)
 
 
 def _kernel():
@@ -181,15 +216,12 @@ class _Elevated:
 def _windows(program, folder, owner):
     opened, line = command(program)
     kernel = _kernel()
-    frozen = getattr(sys, '_MEIPASS', None)
     given = environment()
     if BATCH in line:
         given[BATCH] = program.target
     process = None
-    with _starting:
+    with _apart():
         job = kernel.CreateJobObjectW(None, None)
-        if frozen:
-            kernel.SetDllDirectoryW(None)           # what it starts would look for its own libraries among ours
         try:
             process = subprocess.Popen(line, executable=opened, cwd=folder, env=given,
                                        creationflags=CREATE_SUSPENDED | CREATE_NEW_CONSOLE | run_priority.player_flags(), startupinfo=_shown())
@@ -198,9 +230,6 @@ def _windows(program, folder, owner):
                 kernel.CloseHandle(job)
             if error.winerror != ELEVATION_REQUIRED:
                 raise
-        finally:
-            if frozen:
-                kernel.SetDllDirectoryW(frozen)
         if process is not None:
             try:
                 if job and not kernel.AssignProcessToJobObject(job, int(process._handle)):
@@ -230,6 +259,7 @@ class _Execute(ctypes.Structure):
 
 def _shell_execute(request) -> int:
     """0, or the error of the system."""
+    outside('Windows\' question about administrator rights')
     shell = ctypes.WinDLL('shell32', use_last_error=True)
     ctypes.windll.ole32.CoInitializeEx(None, 2)
     return 0 if shell.ShellExecuteExW(ctypes.byref(request)) else ctypes.get_last_error() or 1
