@@ -175,6 +175,11 @@ class ShortcutTests(Case):
         image.chmod(0o755)
         choice = other_shortcuts.read(image)
         self.assertEqual((choice.name, choice.target, choice.icon), ('Game', str(image), None))
+        text = self.root / 'README'
+        text.write_text('read me')
+        text.chmod(0o755)                   # as every file of a Windows disk is
+        with self.assertRaisesRegex(Refused, 'other_not_program'):
+            other_shortcuts.read(text)
 
     @unittest.skipIf(WINDOWS, 'Linux')
     def test_a_desktop_file_is_read_once(self):
@@ -308,7 +313,7 @@ class ServiceTests(Case):
         super().setUp()
         self.bridge = Bridge(self.root)
         self.program = self.root / ('game.exe' if WINDOWS else 'game')
-        self.program.write_bytes(b'x')
+        self.program.write_bytes(b'#!/bin/sh\n')
         self.program.chmod(0o755)
 
     def add(self):
@@ -367,7 +372,7 @@ class ServiceTests(Case):
             self.bridge.op_program_start(key)
         moved = self.root / 'moved' / self.program.name
         moved.parent.mkdir()
-        moved.write_bytes(b'x')
+        moved.write_bytes(b'#!/bin/sh\n')
         moved.chmod(0o755)
         self.bridge.op_program_find(key, str(moved))
         listed, = self.bridge.op_programs()['programs']

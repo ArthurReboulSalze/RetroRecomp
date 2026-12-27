@@ -44,7 +44,10 @@ def read(path) -> Choice:
     path = Path(path)
     if not path.is_absolute() or not path.is_file():
         raise Refused('other_not_program')
-    return _windows(path) if os.name == 'nt' else _linux(path)
+    try:
+        return _windows(path) if os.name == 'nt' else _linux(path)
+    except OSError:
+        raise Refused('other_not_program') from None
 
 
 def _ini(path, section) -> dict:
@@ -202,6 +205,11 @@ def icon(path, index=0) -> bytes | None:
 def _linux(path) -> Choice:
     if path.suffix.lower() == '.desktop':
         return read_desktop(path)
+    # what the kernel can run: a program (an AppImage is one), a script, a Windows program where Wine takes them. A disk or a share of
+    # another system says that every file may be run.
+    with path.open('rb') as file:
+        if not file.read(4).startswith((b'\x7fELF', b'#!', b'MZ')):
+            raise Refused('other_not_program')
     if not os.access(path, os.X_OK):
         raise Refused('other_no_right')
     return Choice(path.stem if path.suffix.lower() in ('.appimage', '.sh', '.x86_64', '.x86') else path.name, FILE, str(path))
