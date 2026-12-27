@@ -1444,6 +1444,74 @@
    ],
    "why": "The conversion asks the machine it converts for (amiga_conversion.VAmiga), so that the second core of the two Amigas, RR-Chips, uses the same one; the CPU speed row and the quick state's file name can be set by the build, and a game moves the other core's last session aside before it plays and when it closes, and says so, so that no older save comes back (amiga_two_cores.h). The generated text and every frame of vAmiga's games are the same.",
    "change": "docs/UPGRADES.md#commodore-amiga-500-and-1200-rr-chips-a-second-core-experimental-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "a1200",
+    "amiga",
+    "atarist",
+    "c64",
+    "cdi",
+    "coleco",
+    "cpc",
+    "cps1",
+    "cps2",
+    "gb",
+    "gba",
+    "gbc",
+    "gg",
+    "gg/functions",
+    "gx400",
+    "konami/base",
+    "konami/rungun",
+    "konami/tmnt2",
+    "konami/xmen",
+    "md",
+    "megacd",
+    "msx",
+    "msx2",
+    "msx2plus",
+    "n64",
+    "nes",
+    "ng",
+    "pce",
+    "pcecd",
+    "psx",
+    "s32x",
+    "saturn",
+    "scummvm",
+    "sg1000",
+    "sms",
+    "sms/functions",
+    "snes",
+    "sys16",
+    "sys18",
+    "sys24",
+    "sys32",
+    "x68",
+    "xboard",
+    "yboard",
+    "zxs"
+   ],
+   "roles": [
+    "host"
+   ],
+   "why": "Resume last session: a session that gives way to a newer save is kept with its date (rrhk_last_session.inc) and the game says so; a machine may give its saves in one number, compared at every start (RrhkMachine.resume_save).",
+   "change": "docs/UPGRADES.md#amiga-a-last-session-never-goes-over-a-newer-save-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "a1200",
+    "amiga"
+   ],
+   "roles": [
+    "game",
+    "host"
+   ],
+   "why": "Every last session goes with the saves it knew (rr_amiga_saves_mark): one written since by the other core, another game of the archive or a headless run sets it aside. The machine and its frames are the same.",
+   "change": "docs/UPGRADES.md#amiga-a-last-session-never-goes-over-a-newer-save-1157"
   }
  ]
 }

@@ -556,6 +556,7 @@ static uint64_t a_zero(void) { return 0; }
 static uint64_t a_input_frame(void) { return frame_number; }
 static bool a_state_ready(void) { return !rr_amiga_disk_changing(session); }
 /* D38: a windowed run of the converter's (--frames) never resumes and never writes a last session. */
+static uint64_t a_resume_save(void) { return rr_amiga_saves_mark(session); }
 static bool a_unattended(void) { return frame_limit != 0; }
 static bool a_state_path(wchar_t *path, size_t capacity) { return rr_from_utf8(state_slot, path, capacity) != 0; }
 static bool a_state_file(const wchar_t *path, bool load) {
@@ -615,7 +616,7 @@ const RrhkMachine *rrhk_adapter(void) {
       machine.display_width = a_display_width;
       machine.audio = a_audio; machine.interpreted = a_interpreted; machine.audio_interpreted = a_zero;
       machine.native_caption = RRHK_CORE_CAPTION;
-      machine.state_path = a_state_path; machine.state_ready = a_state_ready; machine.state_file = a_state_file; machine.resume = true; machine.unattended = a_unattended; machine.input_frame = a_input_frame;
+      machine.state_path = a_state_path; machine.state_ready = a_state_ready; machine.state_file = a_state_file; machine.resume = true; machine.resume_save = a_resume_save; machine.unattended = a_unattended; machine.input_frame = a_input_frame;
       machine.settings_loaded = x_settings_loaded; machine.help_rows = a_help_rows;
       /* The F2 row "Keyboard (Ctrl+Alt+K): game controls / computer only" of rrhk_computer.inc, kept per game in player.cfg. */
       machine.option_rows = a_option_rows; machine.key_event = a_key_event;   /* the computers' keyboard row, then the CPU's speed */

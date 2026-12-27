@@ -861,6 +861,7 @@ native/hostkit/shell/rrhk_flash.inc
 native/hostkit/shell/rrhk_help.inc
 native/hostkit/shell/rrhk_icon.inc
 native/hostkit/shell/rrhk_input.c
+native/hostkit/shell/rrhk_last_session.inc
 native/hostkit/shell/rrhk_lcd_gbc.inc
 native/hostkit/shell/rrhk_lcd_sameboy.inc
 native/hostkit/shell/rrhk_light.inc
