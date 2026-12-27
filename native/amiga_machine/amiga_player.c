@@ -13,6 +13,7 @@
 #include <string.h>
 #include "amiga_session.h"
 #include "platform_io.h"
+#include "amiga_two_cores.h"
 #ifdef _WIN32
 #include <windows.h>
 #endif
@@ -44,6 +45,7 @@
 /* The quick state's file in the game's folder: the Amiga 500's second core has a name of its own, so that neither writes over the other's. */
 #ifndef RR_AMIGA_STATE_FILE
 #define RR_AMIGA_STATE_FILE "quick.rrstate"
+#define RR_AMIGA_OTHER_STATE_FILE "quick-rr-chips.rrstate"     /* the second core's (native/amiga_chips/session/CMakeLists.txt) */
 #endif
 
 #define PATH_CAP 2048
@@ -640,6 +642,8 @@ int main(int argc, char **argv) {
    if (save_dir_arg) snprintf(saves, sizeof saves, "%s", save_dir_arg);
    snprintf(state_slot, sizeof state_slot, "%s", slot ? slot : "");
    if (!slot) snprintf(state_slot, sizeof state_slot, "%s/" RR_AMIGA_STATE_FILE, game_dir);
+   /* This run plays on the player's own saves: a last session of the other core may no longer bring back older ones. */
+   if (!slot && !save_dir_arg && !rr_amiga_other_session(game_dir, RR_AMIGA_OTHER_STATE_FILE)) fprintf(stderr, "The other core's last session could not be set aside\n");
    snprintf(player_config, sizeof player_config, "%s/player.cfg", game_dir);
    snprintf(port1_config, sizeof port1_config, "%s/port1.cfg", game_dir);
    snprintf(cpu_config, sizeof cpu_config, "%s/cpu.cfg", game_dir);

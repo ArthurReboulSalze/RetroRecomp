@@ -60,7 +60,7 @@ class Core:
     second time without them; `refusal`: 'module:function', for a core that cannot run every game of its machine: it receives the
     machine's id, the game's file and its variant and answers why not, in words a player reads after « it » (« needs a Kickstart »), '' when it can.
     Such a game is converted with the primary core and its request is the primary's (`for_game`), so an export it already has stays
-    as it is."""
+    as it is; `no_match`: why a game of this core plays no multiplayer match, '' when it does (compiled_games.no_session)."""
     id: str
     label: str
     status: str = 'supported'
@@ -73,6 +73,7 @@ class Core:
     converter: str = ''
     imported: bool = True
     refusal: str = ''
+    no_match: str = ''
 
 
 # The Master System and the Game Gear (1.15.2, Arthur's decision of 15 December 2026): their two engines, built from one generator
@@ -94,7 +95,8 @@ PLAYSTATION = (Core('beetle', 'Beetle PSX (libretro)', origin='libretro', upstre
 # (native/amiga_chips), offered as experimental since 27 December 2026 (Arthur). Its converter is the machine's own conversion on our chips
 # (amiga_chips_game), which compares each game with vAmiga: vAmiga is its upstream too. The games it cannot run stay vAmiga's (`refusal`).
 AMIGA = (Core('vamiga', 'vAmiga (Dirk W. Hoffmann)', origin='Dirk W. Hoffmann'),
-         Core('chips', 'RR-Chips', status='experimental', converter='retrorecomp.amiga_chips_game:convert', imported=False, refusal='retrorecomp.amiga_chips_game:refusal'))
+         Core('chips', 'RR-Chips', status='experimental', converter='retrorecomp.amiga_chips_game:convert', imported=False, refusal='retrorecomp.amiga_chips_game:refusal',
+              no_match='the RR-Chips core has no multiplayer yet: convert the game with vAmiga to play a match'))
 # The Amiga 1200 has the same two: one machine of ours, with Alice, Lisa and a 68EC020 in the place of the first chips. A switch of its own:
 # `developer_only=True, available='retrorecomp.amiga_chips:offered'` here takes it from the players and leaves the Amiga 500's.
 AMIGA_1200 = (AMIGA[0], replace(AMIGA[1], converter='retrorecomp.amiga_chips_game:convert_1200'))
@@ -336,11 +338,16 @@ def unit_of_report(system: str, report: dict) -> str:
 
 def core_of_report(system: str, report: dict) -> Core | None:
     """The core a finished conversion was built with; None for a machine without cores, and for a report that names a core
-    (or, in 1.15.1 or before, only its mode, `backend`) the machine no longer declares: an unknown core, never the primary."""
+    (or, in 1.15.1 or before, only its mode, `backend`) the machine no longer declares: an unknown core, never the primary.
+    A report rebuilt from the executable alone names none: the executable's own identity record does (`simulation_identity.options`)."""
     declared = cores(system)
     if not declared:
         return None
     name = report.get('core')
+    if not isinstance(name, str):
+        identity = report.get('simulation_identity')
+        options = identity.get('options') if isinstance(identity, dict) else None
+        name = options.get(option_name(system)) if isinstance(options, dict) else None
     if isinstance(name, str):
         return next((core for core in declared if core.id == name), None)
     mode = report.get('backend')

@@ -37,7 +37,7 @@ class TimedOutResultTests(unittest.TestCase):
         from retrorecomp import batch
         from retrorecomp.systems import get_profile
         item = SimpleNamespace(system='md', sha256='0' * 64, title='Slow', path=Path('Slow.md'), cover=object(),
-                               standard_override=None)
+                               standard_override=None, variant=None)
         with patch('retrorecomp.freshness.request_parts', side_effect=failure):
             return batch._convert_one(0, item, 1, get_profile('md'), Path('unused'), Path('unused'), Path('unused'), [],
                                       lambda message: None, {})

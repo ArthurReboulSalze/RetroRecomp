@@ -733,6 +733,7 @@ class _Conversion:
         if not self.is_current():
             return False
         self.report = json.loads(report_path.read_text(encoding='utf-8'))
+        self.keep_core_told()
         self.place_launcher(self.report)
         emit(f'{item.title}: up to date; same version/settings and no new fallback hints.')
         from .msu1_pack import place_for
@@ -742,10 +743,23 @@ class _Conversion:
         self.tell_core()
         return True
 
+    def keep_core_told(self):
+        """The export stays as it is, and its report says what this request found: the primary core in the place of the chosen one, or no longer.
+        The times in it stay those of its conversion."""
+        if (self.report.get('core_instead') or '') == self.core_instead:
+            return
+        self.report.pop('core_instead', None)
+        if self.core_instead:
+            self.report['core_instead'] = self.core_instead
+        try:
+            atomic_json(self.report_path, self.report)
+        except OSError as exc:                                  # a folder that refuses writes: the log has said the core
+            self.emit(f'{self.item.title}: its report could not be written ({exc}).')
+
     def tell_core(self):
         """The row names the core the game really runs on, where it could be taken for another (machine_cores.told_core)."""
         from .machine_cores import told_core
-        name = told_core(self.system.id, {**self.report, **({'core_instead': self.core_instead} if self.core_instead else {})})
+        name = told_core(self.system.id, self.report)
         if name:
             self.result['core'] = name
 

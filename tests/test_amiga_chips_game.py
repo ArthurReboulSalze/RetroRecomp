@@ -1,7 +1,8 @@
 """A finished game on the second core of the two Amigas, RR-Chips (retrorecomp/amiga_chips_game.py): what the core takes, what it keeps apart from
-vAmiga's games, and what its report says. No game, no ROM, no compiler."""
+vAmiga's games, and what its report says. No game and no ROM; one test builds a small C program."""
 from pathlib import Path
 import re
+import subprocess
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
@@ -168,6 +169,200 @@ class ReportTests(unittest.TestCase):
         with patch.object(type(get_profile('amiga')), 'notice_files', ('licenses/copperscreen.md',)), \
                 patch('retrorecomp.notices.notice_text', return_value='nothing'), self.assertRaises(ValueError):
             self.notices()
+
+
+class ComparisonTests(unittest.TestCase):
+    """The comparison with vAmiga comes last: what stops it is told apart from what stops the game."""
+
+    def compare(self, error):
+        chips = game.Chips('amiga')
+        chips.vamiga = Path('reference')
+        with TemporaryDirectory() as folder, patch('retrorecomp.amiga_chips.replay', side_effect=error), \
+                patch('retrorecomp.amiga_conversion.replay', side_effect=error), patch('retrorecomp.amiga_conversion.route_workers', return_value=1):
+            exe = Path(folder) / 'game'
+            exe.write_bytes(b'game')
+            return chips._compare([{'route': 'main', 'frames': 1200}], Path(folder), exe, Path(folder), {'main': 'inputs'}, {}, False)
+
+    def test_stop_ends_the_conversion(self):
+        from retrorecomp.core import StopRequested
+        with self.assertRaises(StopRequested):
+            self.compare(StopRequested('Stop'))
+
+    def test_a_game_is_not_lost_for_a_comparison_that_ran_out_of_time(self):
+        (row,) = self.compare(subprocess.TimeoutExpired('game', 600))
+        self.assertEqual((row['same'], row['stopped']), (False, dict.fromkeys(('RR-Chips', 'vAmiga'), 'the comparison ran out of time')))
+
+    def test_one_that_stopped_is_a_figure(self):
+        from retrorecomp.core import ConversionError
+        (row,) = self.compare(ConversionError('the install stopped'))
+        self.assertEqual(row['stopped']['RR-Chips'], 'the install stopped')
+
+    def test_stop_during_it_publishes_nothing(self):
+        """Through the batch: the export there keeps its bytes and its report."""
+        import json
+        from retrorecomp import core
+        from retrorecomp.batch import _Conversion, BatchItem
+        with TemporaryDirectory() as folder:
+            exe, report = Path(folder) / 'Game.exe', Path(folder) / 'conversion-report.json'
+            exe.write_bytes(b'before')
+            report.write_text(json.dumps({'before': True}), encoding='utf-8')
+            conversion = _Conversion('1/1', BatchItem(Path('Game.lha'), 'Game', 'amiga', sha256=IDENTITY), get_profile('amiga'), Path(folder), Path(folder), exe, [], print, {}, {})
+            conversion.core, conversion.run_settings = machine_cores.cores('amiga')[1], {}
+            with patch.object(conversion, 'convert_with', side_effect=core.StopRequested('Stop')), self.assertRaises(core.StopRequested):
+                conversion.convert()
+            self.assertEqual((exe.read_bytes(), json.loads(report.read_text('utf-8'))), (b'before', {'before': True}))
+
+
+class AloneTests(unittest.TestCase):
+    """An executable without its report: its own identity record names the core."""
+
+    def rebuilt(self, core=None):
+        from tests.test_netplay_lobby import report
+        raw = report(machine='amiga', rom=IDENTITY)
+        raw['simulation_identity'] = {**raw['simulation_identity'], 'options': {'standard': 'pal', **({'amiga_core': core} if core else {})}}
+        raw.pop('core', None)
+        return {**raw, 'rebuilt': {'from': 'executable+trailer'}}
+
+    def test_its_core_its_row_and_no_match(self):
+        from retrorecomp.compiled_games import no_session
+        from retrorecomp.netplay import lobby_check
+        alone, usual = self.rebuilt('chips'), self.rebuilt()
+        self.assertEqual([machine_cores.core_of_report('amiga', raw).id for raw in (alone, usual)], ['chips', 'vamiga'])
+        self.assertEqual([machine_cores.told_core('amiga', raw) for raw in (alone, usual)], ['RR-Chips', ''])
+        self.assertIn('vAmiga', no_session(alone))
+        self.assertEqual(no_session(usual), '')
+        self.assertIsNone(lobby_check.game_from_report(alone, 'G').game)
+        self.assertIsNotNone(lobby_check.game_from_report(usual, 'G').game)
+        self.assertTrue(machine_cores.unknown_core('amiga', self.rebuilt('gone')))
+        self.assertEqual(machine_cores.core_of_report('sms', {'simulation_identity': {'options': {'sms_core': 'functions'}}}).id, 'functions')
+
+    def test_it_is_never_picked_as_the_host(self):
+        from tests.test_netplay_lobby import Scratch
+        mine = Scratch(self)
+        mine.add(self.rebuilt('chips'), machine='amiga', rom=IDENTITY)
+        self.assertEqual(mine.library().hostable(), [])
+
+    def test_a_guest_is_told_the_core_the_host_has(self):
+        """« Reconvert » alone would never end: the guest's Options choose this core again."""
+        from retrorecomp.netplay import control, lobby_check
+        from retrorecomp.ui_bridge_multiplayer import MultiplayerServices
+        from tests.test_netplay_lobby import Scratch
+        mine = Scratch(self)
+        mine.add({**self.rebuilt('chips'), 'core': 'chips'}, machine='amiga', rom=IDENTITY)
+        host = lobby_check.game_from_report(self.rebuilt(), 'G').game
+        answer = mine.library().check(host)
+        self.assertEqual(answer.status, control.CHECK_OTHER)
+        self.assertTrue(answer.reasons & lobby_check.R_OPTIONS)
+        self.assertFalse(answer.reasons & lobby_check.R_NO_IDENTITY)
+        self.assertIn("its core is RR-Chips, the host's vAmiga", answer.text)
+        (told,) = MultiplayerServices.mp_differs(None, lobby_check.option_differences(host.run_options, answer.run_options), 'amiga')
+        self.assertEqual((told['label'], told['here'], told['there']), (machine_cores.LABEL_KEY, 'RR-Chips', 'vAmiga'))
+
+
+class ReleasedTests(unittest.TestCase):
+    def test_the_build_folder_of_each_machine_and_core_goes_after_the_publication(self):
+        from retrorecomp.amiga_conversion import MODELS
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            source, made = SimpleNamespace(sha256=IDENTITY), {}
+            for system, model in MODELS.items():
+                for name, machine in (('vamiga', amiga_conversion.VAMIGA), ('chips', game.Chips(system))):
+                    made[system, name] = machine.work(root / '.build/amiga/win-llvm/0123456789ab', source, model)
+                    (made[system, name] / 'build').mkdir(parents=True)
+                    (made[system, name] / 'build/player.exe').write_bytes(b'x' * 1000)
+            self.assertEqual(len(set(made.values())), 4)
+            for (system, name), project in made.items():
+                said = []
+                freed = build_cleanup.release_build(SimpleNamespace(title='Game', system=system, sha256=IDENTITY),
+                                                    {'build_executable': str(project / 'build/player.exe')}, said.append, root=root)
+                self.assertEqual((freed, project.exists()), (1000, False), (system, name, said))
+                left = [key for key, path in made.items() if path.exists()]         # the archive's other games may be converting
+                self.assertEqual(len(left), 3 - list(made).index((system, name)))
+
+
+class ToldTests(unittest.TestCase):
+    """« The core used instead » in the report of an export that stays as it is follows the request."""
+
+    def test_it_comes_and_it_goes(self):
+        import json
+        from retrorecomp.batch import _Conversion
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / 'conversion-report.json'
+            conversion = _Conversion.__new__(_Conversion)
+            conversion.report_path, conversion.system, conversion.result = path, get_profile('amiga'), {}
+            for before, asked in (({'core': 'vamiga'}, 'why'), ({'core': 'vamiga', 'core_instead': 'why'}, ''), ({'core': 'vamiga'}, '')):
+                path.write_text(json.dumps(before), encoding='utf-8')
+                conversion.report, conversion.core_instead, conversion.result = dict(before), asked, {}
+                conversion.keep_core_told()
+                conversion.tell_core()
+                self.assertEqual(json.loads(path.read_text('utf-8')).get('core_instead', ''), asked)
+                self.assertEqual(conversion.result.get('core', ''), 'vAmiga' if asked else '')
+
+
+class MemoryTests(unittest.TestCase):
+    def test_what_each_core_learned_of_a_game(self):
+        import json
+        import os
+        from retrorecomp import cli_commands
+        with TemporaryDirectory() as folder, patch.dict(os.environ, {'RETRO_RECOMP_LIBRARY_DIR': folder}):
+            entry = machine_cores.library_root('amiga', machine_cores.cores('amiga')[1]) / IDENTITY
+            entry.mkdir(parents=True)
+            (entry / 'compilation.json').write_text(json.dumps({'title': 'Authored', 'rom_sha256': IDENTITY}), encoding='utf-8')
+            (entry / 'converter-observations.txt').write_text('008000 6000\n008004 48e7\n', encoding='ascii')
+            (row,) = cli_commands.core_games()
+            self.assertEqual((row['system'], row['core'], row['title'], row['observations']), ('amiga', 'chips', 'Authored', 2))
+            self.assertEqual([(each['core'], each['observations']) for each in cli_commands.core_entries('amiga', IDENTITY)], [('vamiga', 0), ('chips', 2)])
+            self.assertEqual(cli_commands.core_entries('snes', IDENTITY), [])
+
+    def test_the_notice_names_both_machines(self):
+        page = (ROOT / game.NOTICE).read_text(encoding='utf-8')
+        for name in ('Amiga 500', 'Amiga 1200', 'Alice', 'Lisa', '68EC020'):
+            self.assertIn(name, page)
+
+
+HARNESS = """#include "amiga_two_cores.h"
+int main(int argc, char **argv) { return argc == 3 && rr_amiga_other_session(argv[1], argv[2]) ? 0 : 1; }
+"""
+
+
+class TwoCoreSavesTests(unittest.TestCase):
+    """A game's saves are the same on both cores: a run of one never lets a last session of the other bring older ones back."""
+
+    def test_each_build_names_the_other_ones_state_file(self):
+        player = (ROOT / 'native/amiga_machine/amiga_player.c').read_text(encoding='utf-8')
+        chips = (ROOT / 'native/amiga_chips/session/CMakeLists.txt').read_text(encoding='utf-8')
+        both = lambda text, between: [re.search(rf'RR_AMIGA_{name}{between}"([^"]+)"', text)[1] for name in ('STATE_FILE', 'OTHER_STATE_FILE')]
+        self.assertEqual(both(player, ' '), both(chips, '=')[::-1])
+        self.assertLess(player.index('rr_amiga_other_session(game_dir'), player.index('session = rr_amiga_open('))     # before anything can be saved
+
+    def test_the_other_cores_last_session_is_marked(self):
+        from retrorecomp.core import toolchain
+        from retrorecomp.platforms import build_executable, cmake_target_args
+        native = (ROOT / 'native').as_posix()
+        with TemporaryDirectory(prefix='rr-two-cores-') as folder:
+            root = Path(folder)
+            (root / 'main.c').write_text(HARNESS, encoding='utf-8')
+            (root / 'CMakeLists.txt').write_text(
+                'cmake_minimum_required(VERSION 3.20)\nproject(TwoCores LANGUAGES C)\n'
+                f'add_executable(checks main.c "{native}/platform_io.c")\ntarget_include_directories(checks PRIVATE "{native}" "{native}/amiga_machine")\n',
+                encoding='utf-8')
+            cmake, generator = toolchain()
+            for command in ([str(cmake), '-S', str(root), '-B', str(root / 'build'), '-G', generator, *cmake_target_args()],
+                            [str(cmake), '--build', str(root / 'build'), '--config', 'Release']):
+                built = subprocess.run(command, capture_output=True, text=True, errors='replace')
+                self.assertEqual(built.returncode, 0, built.stdout + built.stderr)
+            program = str(build_executable(root / 'build', 'checks'))
+            game_folder = root / 'jeu \u00e9t\u00e9'
+            game_folder.mkdir()
+            ask = lambda: subprocess.run([program, '.', 'quick.rrstate'], cwd=game_folder, timeout=60).returncode
+            last, mark = game_folder / 'quick.rrstate.last', game_folder / 'quick.rrstate.last.save'
+            self.assertEqual((ask(), sorted(game_folder.iterdir())), (0, []))               # nothing waits: nothing is written
+            last.write_bytes(b'session')
+            mark.write_bytes(b'RRSAVE1 none')
+            self.assertEqual((ask(), last.read_bytes(), mark.read_bytes()), (0, b'session', b''))
+            mark.unlink()
+            mark.mkdir()                                                                    # the mark cannot be written: the session goes
+            self.assertEqual((ask(), last.exists()), (0, False))
 
 
 if __name__ == '__main__':

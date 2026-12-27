@@ -421,12 +421,16 @@ def game_from_report(path, folder=None, *, source=''):
 
 
 def no_session(raw) -> str:
-    """Why this very game plays no match though its machine does, as its own report says (`multiplayer`: {'session': False, 'reason'}); '' for
-    every game whose report says nothing of the kind. The executable's trailer does not carry it (export_identity.py is in every machine's
-    stamp): a game copied without its report is offered like the others, and refuses the match itself."""
+    """Why this very game plays no match though its machine does, as its own report says (`multiplayer`: {'session': False, 'reason'}), or the
+    core it was made with (`Core.no_match`), which a report rebuilt from the executable alone knows too; '' for every other game. A floppy
+    game copied without its report is offered like the others, and refuses the match itself."""
+    from . import machine_cores
     said = raw.get('multiplayer') if isinstance(raw, dict) else None
     if not isinstance(said, dict) or said.get('session') is not False:
-        return ''
+        system = raw.get('system') if isinstance(raw, dict) else None
+        machine = system.get('id') if isinstance(system, dict) else None
+        core = machine_cores.core_of_report(machine, raw) if isinstance(machine, str) else None
+        return core.no_match if core is not None else ''
     reason = said.get('reason')
     return reason if isinstance(reason, str) and reason else 'this game has no multiplayer session'
 

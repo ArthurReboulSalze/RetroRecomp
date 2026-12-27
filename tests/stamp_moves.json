@@ -1442,7 +1442,7 @@
     "game",
     "host"
    ],
-   "why": "The conversion asks the machine it converts for (amiga_conversion.VAmiga), so that the second core of the two Amigas, RR-Chips, uses the same one; the CPU speed row and the quick state's file name can be set by the build. The generated text and every frame of vAmiga's games are the same.",
+   "why": "The conversion asks the machine it converts for (amiga_conversion.VAmiga), so that the second core of the two Amigas, RR-Chips, uses the same one; the CPU speed row and the quick state's file name can be set by the build, and a game marks the other core's last session as past before it plays, so that no older save comes back (amiga_two_cores.h). The generated text and every frame of vAmiga's games are the same.",
    "change": "docs/UPGRADES.md#commodore-amiga-500-and-1200-rr-chips-a-second-core-experimental-1157"
   }
  ]

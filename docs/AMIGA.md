@@ -474,6 +474,8 @@ It has no multiplayer (the report says so and the window offers no match) and no
 **Apart from vAmiga's games**: its stamps are its own (`amiga/chips`, `a1200/chips`), so work on it moves no other game; what it learns stays in a folder of its own
 (`core-chips` in the machine's), the play record (F12) is `amiga-<game>.chips.rrfb` or `a1200-<game>.chips.rrfb`, and it reads and sends no shared path. Its quick states have their own file (`quick-rr-chips.rrstate`), and a state of
 one core is refused by the other. The game's own saves are the same files for both: they are the game's, not the machine's.
+A « last session » brings back the saves it held, so before a run of one core can save anything it marks the other core's as past (`amiga_two_cores.h`): the other core sets it aside at its next start
+(`.last.old`) and plays from the saves as they are.
 
 For developers, `retrorecomp/amiga_chips.py` measures the core on a vAmiga conversion and publishes nothing: `tools/amiga_chips_selftest.py` does it with an authored install, without a game or a ROM (`--a1200` for the Amiga 1200),
 and `RR_ECS=1` gives the machine the ECS Denise.

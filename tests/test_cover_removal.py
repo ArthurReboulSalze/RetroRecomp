@@ -86,7 +86,7 @@ class Removal(unittest.TestCase):
 
     def converted_with(self):
         """The cover and the options a conversion of the game from the queue would run with."""
-        item = SimpleNamespace(system='sms', sha256='a' * 64, title='Game', path=Path('Game.sms'), cover=None, standard_override=None)
+        item = SimpleNamespace(system='sms', sha256='a' * 64, title='Game', path=Path('Game.sms'), cover=None, standard_override=None, variant=None)
         seen = {}
 
         def asked(item, settings):

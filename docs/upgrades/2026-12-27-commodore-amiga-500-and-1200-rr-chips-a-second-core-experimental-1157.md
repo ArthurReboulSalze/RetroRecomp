@@ -6,9 +6,14 @@
   game is. Each conversion also compares the game with vAmiga and writes the result in the report (`vamiga_comparison`).
 - **What it does not have:** no multiplayer, no choice of CPU speed. Games on floppy disks and Amiga 500 installs that need a Kickstart are
   converted with vAmiga: the log says why before the conversion, and the row and the report name the core the game runs on.
-- The two cores share the game's own saves, and nothing else: quick states, learned paths and play records (F12) are each core's own.
+- The two cores share the game's own saves, and nothing else: quick states, learned paths and play records (F12) are each core's own. With « Resume last session », a session
+  left on one core is set aside once the game was played on the other: a newer save is never replaced by an older one.
+- In a multiplayer room, a guest whose game is on the other core is told so: the core here, the core at the host's.
+- **Every machine with several cores:** the row of a game names its core when it is not the machine's first one. The Master System's and the Game Gear's games made with
+  « Functions » now say it too (« Ready · Functions »), and a game copied without its report keeps its core: the executable carries it.
 
 **What moves:** the game and host stamps of the Amiga and the Amiga 1200, once, with no change of their games: the conversion asks the machine it converts for
-(`amiga_conversion.VAmiga`), and the CPU speed row and the quick state's file name can be set by the build (`rrhk_amiga.inc`, `amiga_player.c`). On Lotus 2 (Amiga 500)
+(`amiga_conversion.VAmiga`), the CPU speed row and the quick state's file name can be set by the build (`rrhk_amiga.inc`, `amiga_player.c`),
+and a game marks the other core's last session as past before it plays (`amiga_two_cores.h`). On Lotus 2 (Amiga 500)
 and Zool 2 (Amiga 1200) the generated text and the picture, RAM, registers and sound of every frame are the same before and after. RR-Chips' own files
 (`amiga/chips`, `a1200/chips`) move its own games only.

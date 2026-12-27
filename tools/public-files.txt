@@ -593,6 +593,7 @@ native/amiga_machine/amiga_rollback_checks.cpp
 native/amiga_machine/amiga_savefile.h
 native/amiga_machine/amiga_session.cpp
 native/amiga_machine/amiga_session.h
+native/amiga_machine/amiga_two_cores.h
 native/amiga_machine/amiga_vector_checks.cpp
 native/amiga_machine/m68020_vector_checks.cpp
 native/amiga_machine/moira_map.cpp

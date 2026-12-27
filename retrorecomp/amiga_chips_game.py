@@ -21,7 +21,6 @@ CORE = 'chips'
 KICKSTART = 'needs a Kickstart, which this core does not run yet'
 FLOPPY = 'is on floppy disks, and this core has no disk drive yet'
 NOTICE = 'licenses/rr-chips.md'             # in the place of vAmiga's page: of vAmiga, its games hold Moira alone
-NO_MATCH = 'the RR-Chips core has no multiplayer yet: convert the game with vAmiga to play a match'
 
 
 @dataclass(frozen=True)
@@ -156,7 +155,8 @@ class Chips(VAmiga):
         """Every route once more, side by side: the delivered game with the chips « like vAmiga », and vAmiga's interpreted reference."""
         from . import amiga_chips
         from .amiga_conversion import replay, route_workers
-        from .core import ConversionError
+        import subprocess
+        from .core import ConversionError, StopRequested
         from .delivery_evidence import replay_routes
 
         def run(job):
@@ -174,6 +174,10 @@ class Chips(VAmiga):
                 if os.name != 'nt':
                     exported.chmod(0o755)
                 return amiga_chips.replay(exported, folder, frames, scripts[name], name in ended)
+            except StopRequested:                   # the player's Stop, a ConversionError too: the conversion ends, nothing is published
+                raise
+            except subprocess.TimeoutExpired:       # a busy PC: the game passed every check of its own already
+                return {'stopped': 'the comparison ran out of time'}
             except ConversionError as error:        # one of the two stopped: a figure of the comparison, no failure of the game
                 return {'stopped': ' '.join(str(error).split())[:300]}
         jobs = [(route, ours) for route in routes for ours in (True, False)]
@@ -238,7 +242,7 @@ def completed(system: str, report: dict, compared: list[dict], seconds: float) -
                                   'sound': 'counted, never the same sample for sample: two mixers, two filters',
                                   'means': 'how near two emulated machines are, not how near the real one'},
             'game_states': {**states, 'schema': state_schema(), 'machine': states.get('machine', '') + '-rr-chips'},
-            'multiplayer': {'session': False, 'reason': NO_MATCH},
+            'multiplayer': {'session': False, 'reason': core(system).no_match},
             'cpu_speed': f"the {here.cpu}'s own only"}
 
 
