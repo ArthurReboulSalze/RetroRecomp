@@ -127,6 +127,12 @@ def illegal_start(data) -> int | None:
 
 
 def vectors(rom) -> dict:
+    """The start of the cartridge and its two interrupt vectors, as the image holds them.
+
+    What the 68000 needs to start is refused here: an even reset PC inside the ROM. What it only loads or keeps is not. The reset
+    stack may be a value the program replaces before it pushes anything (Home Alone's is $4E75CB92), and an
+    interrupt vector the program never uses may hold anything (all of Snake Rattle n Roll's are $FFFFFFFF). A program that does
+    take a bad vector goes wrong as it would on the console, and the test runs judge it like any other."""
     data = rom.data
     values = {name: int.from_bytes(data[p:p + 4], 'big') & 0xffffff
               for name, p in (('ssp', 0), ('entry', 4), ('hblank', 0x70), ('vblank', 0x78))}
@@ -134,28 +140,18 @@ def vectors(rom) -> dict:
     # at zero is valid: predecrement pushes wrap to $FFFFFC in work RAM.
     values['ssp'] = int.from_bytes(data[:4], 'big')
     guest_limit = min(len(data),0x400000)
-    stack_bus = values['ssp'] & 0xffffff
     start = illegal_start(data)
     if start is not None:
         # `entry` is where the program starts; the reset vector itself is 0 (write_spec, megadrive_bus.glue).
         values['entry'], values['illegal_start'] = start, True
-    elif (stack_bus != 0 and not 0xe00000 <= stack_bus <= 0xffffff) or stack_bus & 1:
-        raise ConversionError('Mega Drive reset stack is outside writable RAM.')
-    if not 0x200 <= values['entry'] < guest_limit or values['entry'] & 1:
-        raise ConversionError('Mega Drive reset/interrupt vectors are not valid ROM entries '
-                              f"(reset vector ${values['entry']:06X}, {len(data)} bytes: an even address from $200 inside the first "
+    elif values['ssp'] & 1:
+        raise ConversionError('Mega Drive reset stack is an odd address: this is not a cartridge a console starts.')
+    # From 8: the console starts a program anywhere behind the two reset vectors, the header's unused end included.
+    if not 8 <= values['entry'] < guest_limit or values['entry'] & 1:
+        raise ConversionError('Mega Drive reset vector is not a valid ROM entry '
+                              f"(reset vector ${values['entry']:06X}, {len(data)} bytes: an even address from $8 inside the first "
                               f'{guest_limit} bytes is needed).')
-    # Menacer installs its V-int handler in RAM and has a low-ROM RTE stub.
-    # Validate the bus address, rather than requiring every IRQ to be in ROM.
-    for name in ('hblank', 'vblank'):
-        pc = values[name]
-        # Disabled H-int vectors are often unpopulated (zero or all ones).
-        # Do not seed them as native code. If the game enables that interrupt,
-        # keep its actual vector and let the normal execution checks report it.
-        if name == 'hblank' and pc in (0, 0xffffff):
-            continue
-        if pc & 1 or not (8 <= pc < guest_limit or 0xe00000 <= pc <= 0xfffffe):
-            raise ConversionError('Mega Drive interrupt vector is outside mapped ROM/RAM.')
+    # Decode roots: only the vectors that can be code in this ROM. The others are kept as they are and never become native code.
     candidates = {int.from_bytes(data[p:p + 4], 'big') & 0xffffff for p in range(4, 0x100, 4)}
     values['roots'] = sorted(value for value in candidates if 8 <= value < guest_limit and not value & 1)
     return values

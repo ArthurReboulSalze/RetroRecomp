@@ -305,7 +305,8 @@ class AfterTheConversion(Scratch):
         import shutil, subprocess, tempfile, time
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
             source = Path(os.environ['SystemRoot'], 'System32', 'PING.EXE') if os.name == 'nt' else Path(shutil.which('sleep'))
-            game = Path(folder) / ('ping.exe' if os.name == 'nt' else 'game')
+            # The copy keeps its name: where coreutils is one program for every command (Ubuntu 26.04), it reads its own name.
+            game = Path(folder) / ('ping.exe' if os.name == 'nt' else 'sleep')
             shutil.copy2(source, game)
             self.assertFalse(player_copies.game_running([game]))
             command = [str(game), '-n', '30', '127.0.0.1'] if os.name == 'nt' else [str(game), '30']
@@ -326,7 +327,7 @@ class AfterTheConversion(Scratch):
     def test_a_running_program_is_found(self):
         import shutil
         import subprocess
-        program_copy = self.root / 'sleeper'
+        program_copy = self.root / 'sleep'
         shutil.copy2('/bin/sleep', program_copy)
         self.assertFalse(player_copies._running(program_copy))
         process = subprocess.Popen([str(program_copy), '30'])
