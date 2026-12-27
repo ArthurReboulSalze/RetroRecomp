@@ -1275,6 +1275,18 @@
    ],
    "why": "Two answers of the machine that The Terminator needs: the 68000's program counter keeps its upper byte where a program sees it, and the Z80's bus is not granted while the Z80 is held in reset. An instruction past the last address stays with the interpreter.",
    "change": "docs/UPGRADES.md#mega-cd-the-terminator-starts-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "gba"
+   ],
+   "roles": [
+    "game",
+    "host"
+   ],
+   "why": "A jump to ARM code runs the word its address falls in (bit 1 is ignored, as on the console), a full call-return stack unwinds instead of stopping the game, an interrupt handler may switch threads, and bit 4 of the CPSR stays 1: patches of the engine (retrorecomp/gba_patches.py).",
+   "change": "docs/UPGRADES.md#game-boy-advance-games-refused-at-the-check-convert-1157"
   }
  ]
 }

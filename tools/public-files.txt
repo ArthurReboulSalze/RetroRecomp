@@ -2453,6 +2453,7 @@ tests/test_gamelist_xml.py
 tests/test_gba_bogus_rows_audit.py
 tests/test_gba_bridge_selftest.py
 tests/test_gba_conversion.py
+tests/test_gba_dispatch_selftest.py
 tests/test_gba_frame_cost.py
 tests/test_gba_fresh_process.py
 tests/test_gba_hardware_selftest.py
@@ -2994,6 +2995,7 @@ tools/gameplay_feedback_selftest.py
 tools/gamestate_selftest.py
 tools/gba_bogus_rows_audit.py
 tools/gba_bridge_selftest.py
+tools/gba_dispatch_selftest.py
 tools/gba_frame_cost.py
 tools/gba_fresh_process.py
 tools/gba_hardware_selftest.py

@@ -65,6 +65,7 @@ extern "C" int overlay_try_dispatch(uint32_t, int) { return 0; }
 extern "C" void runtime_unimplemented_op(const char*, uint32_t) { g_unimplemented = true; }
 extern "C" void runtime_tick(uint32_t) {}
 extern "C" bool runtime_should_yield(void) { return false; }
+extern "C" int runtime_irq_pending_now(void) { return 0; }
 extern "C" uint32_t runtime_mem_cycles(uint32_t, uint32_t, uint32_t) { return 1u; }
 extern "C" uint32_t runtime_mul_cycles(uint32_t rs, uint32_t sv, uint32_t extra) { return armv4t::mul_wait_cycles(rs, sv != 0u, extra); }
 extern "C" int gba_mod_function_entry(uint32_t, int, ArmCpuState*) { return 0; }
