@@ -534,7 +534,8 @@ class BridgeTest(unittest.TestCase):
                     self.assertIn(values[option['name']], [choice['value'] for choice in option['choices']])
         # the window draws a machine's core first, under the machine list, and the choice of BIOS; no other row asks for that place
         tops = {machine['id']: [option['name'] for option in machine['options'] if option.get('top')] for machine in answer['machines']}
-        self.assertEqual({system: names for system, names in tops.items() if names}, {'sms': ['sms_core'], 'gg': ['gg_core'], 'ng': ['ng_firmware']})
+        self.assertEqual({system: names for system, names in tops.items() if names}, {'sms': ['sms_core'], 'gg': ['gg_core'], 'ng': ['ng_firmware'],
+                                                                                               'amiga': ['amiga_core']})
         self.assertTrue(answer['covers']['providers'])
         self.assertGreaterEqual(answer['max_jobs'], 1)
 

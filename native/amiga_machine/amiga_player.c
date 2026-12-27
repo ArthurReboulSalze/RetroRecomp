@@ -41,6 +41,10 @@
 #ifndef RR_AMIGA_CD32_PAD
 #define RR_AMIGA_CD32_PAD 0
 #endif
+/* The quick state's file in the game's folder: the Amiga 500's second core has a name of its own, so that neither writes over the other's. */
+#ifndef RR_AMIGA_STATE_FILE
+#define RR_AMIGA_STATE_FILE "quick.rrstate"
+#endif
 
 #define PATH_CAP 2048
 #define MAX_FRAMES 360000u
@@ -635,7 +639,7 @@ int main(int argc, char **argv) {
 #endif
    if (save_dir_arg) snprintf(saves, sizeof saves, "%s", save_dir_arg);
    snprintf(state_slot, sizeof state_slot, "%s", slot ? slot : "");
-   if (!slot) snprintf(state_slot, sizeof state_slot, "%s/quick.rrstate", game_dir);
+   if (!slot) snprintf(state_slot, sizeof state_slot, "%s/" RR_AMIGA_STATE_FILE, game_dir);
    snprintf(player_config, sizeof player_config, "%s/player.cfg", game_dir);
    snprintf(port1_config, sizeof port1_config, "%s/port1.cfg", game_dir);
    snprintf(cpu_config, sizeof cpu_config, "%s/cpu.cfg", game_dir);

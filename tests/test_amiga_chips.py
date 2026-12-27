@@ -1,5 +1,5 @@
-"""The Amiga 500's core in development, RR-Chips (retrorecomp/amiga_chips.py): offered to a developer only, publishing nothing, and what its
-comparison counts. No game, no ROM, no compiler: tools/amiga_chips_selftest.py converts an authored install with it."""
+"""The measure of the Amiga 500's second core, RR-Chips (retrorecomp/amiga_chips.py), a developer's: it publishes nothing; its games are
+made by amiga_chips_game (tests/test_amiga_chips_game.py). And what its comparison counts. No game, no ROM, no compiler: tools/amiga_chips_selftest.py converts an authored install with it."""
 import json
 import os
 from pathlib import Path
@@ -15,11 +15,12 @@ COLUMNS = ('frame', 'video', 'pcm', 'ram', 'PC', 'SR', 'D0')
 
 
 class OfferedTests(unittest.TestCase):
-    def test_a_player_is_never_offered_the_core(self):
+    def test_a_player_is_offered_the_core_and_never_the_measure(self):
         with patch.dict(os.environ):
             os.environ.pop(amiga_chips.SWITCH, None)
             self.assertFalse(amiga_chips.offered())
-            self.assertEqual([core.id for core in machine_cores.offered('amiga')], ['vamiga'])
+            self.assertEqual([core.id for core in machine_cores.offered('amiga')], ['vamiga', 'chips'])
+            self.assertEqual(machine_cores.offered('amiga')[1].converter, 'retrorecomp.amiga_chips_game:convert')
 
     def test_a_developer_asks_for_it_from_the_source(self):
         with patch.dict(os.environ, {amiga_chips.SWITCH: '1'}):

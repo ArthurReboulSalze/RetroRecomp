@@ -739,7 +739,15 @@ class _Conversion:
         place_for(self.system.id, item.path, target, item.title, item.sha256, emit)
         self.other_bios_saves(made=False)
         self.result.update(status='current', executable=str(target), report=str(report_path), **_missing_hardware(report_path))
+        self.tell_core()
         return True
+
+    def tell_core(self):
+        """The row names the core the game really runs on, where it could be taken for another (machine_cores.told_core)."""
+        from .machine_cores import told_core
+        name = told_core(self.system.id, {**self.report, **({'core_instead': self.core_instead} if self.core_instead else {})})
+        if name:
+            self.result['core'] = name
 
     def choose_paths(self):
         """The paths known before any discovery (`inherited`: the export there, `shared_used`, `known_used`), and the quick
@@ -1114,6 +1122,7 @@ class _Conversion:
             self.result['route_verdict'] = self.verdict
         if report.get('missing_hardware'):
             self.result['missing_hardware'] = report['missing_hardware']
+        self.tell_core()
         if self.shared_used:
             self.result['shared_paths'] = self.shared_used
         self.earlier_left()

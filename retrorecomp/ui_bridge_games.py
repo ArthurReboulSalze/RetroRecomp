@@ -112,6 +112,8 @@ def game_record(game, shared=frozenset(), guns=frozenset(), shown=None) -> dict:
         record['missing_hardware'] = game.missing_hardware
     if game.no_session:
         record['no_session'] = True
+    if game.core:
+        record['core'] = game.core
     if game.key in guns:
         record['gun'] = True
     if game.system in shared:

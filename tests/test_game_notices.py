@@ -145,7 +145,7 @@ class CoverageTests(unittest.TestCase):
 
 
 # The notice page only the games of one core of a machine embed, by the stamp unit of that core (machine_cores.py).
-CORE_PAGES = {'licenses/psxrecomp-game.md': stamp_inputs.unit_owner('psx', 'psxrecomp')}
+CORE_PAGES = {'licenses/psxrecomp-game.md': stamp_inputs.unit_owner('psx', 'psxrecomp'), 'licenses/rr-chips.md': stamp_inputs.unit_owner('amiga', 'chips')}
 
 
 class OwnershipTests(unittest.TestCase):

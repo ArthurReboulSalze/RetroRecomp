@@ -208,8 +208,15 @@ static bool instruction_hook(moira::Moira &m, u32 pc, u16 op) {
         S->recorder(pc, window, 16);
     }
     if (S->observing) {
+        // The window last seen at an address is not looked up again: a loop runs the same one millions of times.
+        struct Window { uint32_t pc; uint8_t bytes[12]; };
+        static std::vector<Window> last(1u << 16, Window{0xFFFFFFFF, {}});
+        Window now{pc, {}}, &was = last[pc >> 1 & 0xFFFF];
+        for (uint32_t i = 0; i < 12; i++) now.bytes[i] = peek(nullptr, pc + i);
+        if (!memcmp(&now, &was, sizeof now)) return false;
+        was = now;
         char hex[25];
-        for (uint32_t i = 0; i < 12; i++) snprintf(hex + 2 * i, 3, "%02x", peek(nullptr, pc + i));
+        for (uint32_t i = 0; i < 12; i++) snprintf(hex + 2 * i, 3, "%02x", now.bytes[i]);
         S->observed.insert({pc, hex});
     }
     return false;

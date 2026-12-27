@@ -3,7 +3,9 @@
 INPUTS = {
     # RR-Chips, the Amiga 500's second core (machine_cores.py): its stamps only, never the primary core's.
     ('amiga/chips',): (
+        'licenses/rr-chips.md',
         'retrorecomp.amiga_chips',
+        'retrorecomp.amiga_chips_game',
         'native/amiga_chips/CMakeLists.txt',
         'native/amiga_chips/check/cpu68000/SubComponent.h',
         'native/amiga_chips/check/cpu68000/utl/hints.h',

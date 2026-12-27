@@ -1,6 +1,6 @@
 # The Amiga's OCS and ECS chips in C++ (RR-Chips)
 
-The Amiga's second core, in development and offered to no player (`retrorecomp/machine_cores.py`, [AMIGA.md](../../docs/AMIGA.md)). One small MIT library of our own in C++20, no
+The Amiga 500's second core, offered as experimental (`retrorecomp/machine_cores.py`, [AMIGA.md](../../docs/AMIGA.md)). One small MIT library of our own in C++20, no
 dependency, with a C interface (`include/rr_amiga_chipset.h`): Agnus (OCS/ECS, PAL and NTSC) with its Copper and its Blitter, Denise (OCS/ECS), Paula with the Amiga 500's two filters, the two
 CIAs, the keyboard and the control ports, and `machine`, which joins them with the memory map and the CPU's bus. Written with an AI (Claude) for Lorenzo Castelletta.
 
@@ -19,7 +19,7 @@ These chips are emulated, clock by clock, in our own code: they are not a transl
 - `python -B check/run.py --rr <Retro-Recomp source folder>`: each chip and the whole machine against vAmiga (Retro-Recomp's pinned one) on random scenes and programs. It writes
   only in `--work`. `--scenes` and `--first` choose how many scenes, and which. The numbers name the same scenes with clang only: GCC works out a call's arguments in another order.
 - `python -B check/games.py --rr <Retro-Recomp source folder> vAmiga=<player> chips=<player>`: what a frame costs, in nine authored scenes made like games.
-- A game: set `RETRO_RECOMP_AMIGA_CHIPS=1` and convert it with `--amiga-core chips`. It is measured and not published. An install whose name says NTSC gets the 60 Hz machine; `RR_ECS=1` gives any of them the ECS Denise.
+- A game: convert it with `--amiga-core chips`. An install whose name says NTSC gets the 60 Hz machine; `RR_ECS=1` gives any of them the ECS Denise.
 
 ## Two versions, one behaviour
 

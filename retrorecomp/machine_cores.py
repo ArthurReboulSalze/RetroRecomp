@@ -90,12 +90,11 @@ PLAYSTATION = (Core('beetle', 'Beetle PSX (libretro)', origin='libretro', upstre
                Core('psxrecomp', 'PSXRecomp (RetroPortingToolKit, mstan)', status='experimental', developer_only=True,
                     available='retrorecomp.psxr_engine:offered', upstreams=('psxrecomp',), origin='RetroPortingToolKit, mstan',
                     converter='retrorecomp.psxr_conversion:convert', imported=False))
-# The Amiga 500 (25 December 2026, proposed by Lorenzo Castelletta): vAmiga stays the primary core and the only one offered. RR-Chips is a
-# machine of our own (native/amiga_chips), in development, developer only (amiga_chips.offered), and publishes no game yet. Its
-# converter starts from today's conversion, which is why the vAmiga of that conversion's reference runs is its upstream too.
+# The Amiga 500 (25 December 2026, proposed by Lorenzo Castelletta): vAmiga stays the primary core. RR-Chips is a machine of our own
+# (native/amiga_chips), offered as experimental since 27 December 2026 (Arthur). Its converter is the machine's own conversion on our chips
+# (amiga_chips_game), which compares each game with vAmiga: vAmiga is its upstream too. The games it cannot run stay vAmiga's (`refusal`).
 AMIGA = (Core('vamiga', 'vAmiga (Dirk W. Hoffmann)', origin='Dirk W. Hoffmann'),
-         Core('chips', 'RR-Chips', status='experimental', developer_only=True, available='retrorecomp.amiga_chips:offered',
-              converter='retrorecomp.amiga_chips:convert', imported=False, refusal='retrorecomp.amiga_chips_game:refusal'))
+         Core('chips', 'RR-Chips', status='experimental', converter='retrorecomp.amiga_chips_game:convert', imported=False, refusal='retrorecomp.amiga_chips_game:refusal'))
 CORES: dict[str, tuple[Core, ...]] = {'sms': SEGA8, 'gg': SEGA8, 'psx': PLAYSTATION, 'amiga': AMIGA}
 
 
@@ -229,6 +228,20 @@ def label(system: str, core_id: str, tr=None) -> str:
         return ''
     note = (RECOMMENDED_KEY if core == primary(system) else EXPERIMENTAL_KEY if core.status == 'experimental' else '')
     return f'{core.label} · {tr(note)}' if tr and note else core.label
+
+
+def short_name(core: Core | None) -> str:
+    """A core's name in a row of the window: its label without whose it is."""
+    return core.label.removesuffix(f' ({core.origin})') if core is not None else ''
+
+
+def told_core(system: str, report) -> str:
+    """The core a row names for a finished game, from its report: the one that is not the machine's primary, and the primary when it took
+    the place of the chosen one (`core_instead`, `for_game`); '' for every other game."""
+    if not isinstance(report, dict) or not cores(system):
+        return ''
+    core = core_of_report(system, report)
+    return short_name(core) if core is not None and (core != primary(system) or report.get('core_instead')) else ''
 
 
 def chosen(system: str, options: dict) -> Core | None:

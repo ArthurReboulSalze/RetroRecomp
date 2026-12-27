@@ -453,23 +453,29 @@ validation routes are longer (9,000 frames at least; 12,000 for a game of severa
 
 **In play**: **Ctrl+F5 held is fast loading** (a floppy game does it by itself, 2d): no pacing, no sound, a few pictures a second; not in a multiplayer match. A pad button can press a key of the machine, for a game played at the keyboard ([how](CONTROLS.md#a-key-of-the-computer-on-the-pad)).
 
-### A second core in development: RR-Chips (25 December 2026, developer only)
+### A second core: RR-Chips (experimental, since 27 December 2026)
 
-vAmiga is the Amiga's core and the only one offered. A second one is being tried beside it: the Amiga 500's chips, OCS and ECS, written by us in C++, MIT
-([native/amiga_chips](../native/amiga_chips/README.md)): Agnus with its Copper and its Blitter, Denise, Paula, the two CIAs, the keyboard and the control ports. Every
-clock is worked out in our own code, many at once where nothing happens; they are not a translated program, and the CPU's code is the one a conversion already translates, with the
-same counted interpreter. The core is declared in `machine_cores.py`, appears only where a developer sets `RETRO_RECOMP_AMIGA_CHIPS=1`, from the
-source, has stamps of its own (`amiga/chips`) and publishes no game.
+vAmiga is the Amiga's core and the one used when nothing is chosen. The Amiga 500 has a second one, offered as experimental on its Options page and by
+`--amiga-core chips`: its chips, OCS, written by us in C++, MIT ([native/amiga_chips](../native/amiga_chips/README.md)), contributed by Lorenzo Castelletta: Agnus with its Copper and its
+Blitter, Denise, Paula, the two CIAs, the keyboard and the control ports. Every clock is worked out in our own code, many at once where nothing happens; they are emulated, not a translated
+program. The CPU's code is translated as for vAmiga, with the same counted interpreter.
 
-`retrorecomp/amiga_chips.py` runs today's conversion in a process of its own, with a library of its own, builds the same game again on our
-machine, plays the conversion's routes on it, hidden, and counts the frames whose picture, RAM, registers or sound are not those of the fresh vAmiga
-reference. The report (`.build/amiga-chips/<game>/chips-report.json`) also gives the instructions run by translated code and by the interpreter. Equal to vAmiga is
-not equal to the hardware: where our chips follow the published description and vAmiga does not, the comparison runs them as vAmiga does.
-`tools/amiga_chips_selftest.py` does all this with an authored install, without a game or a ROM.
+**A game made with it is a finished game**, made by the same conversion (`amiga_conversion`), which asks its machine for what differs (`VAmiga`; `amiga_chips_game.Chips` for this core).
+Its reference is our own machine with every instruction interpreted; picture, sound, RAM and registers of every frame, the compressed copy and the quick state are held to it.
+Then the delivered game plays the same routes once more with the chips « like vAmiga », against vAmiga itself. The report's `vamiga_comparison` counts the frames that differ. This says how near two
+emulated machines are, not how near the real one. The game itself runs without that mode: in the five places its README lists the chips follow the published hardware where vAmiga does not.
 
-What it takes: WHDLoad installs for the Amiga 500, PAL or NTSC, that need no Kickstart and get no CD32 pads; the others are refused with the reason. `RR_ECS=1` gives the machine the ECS Denise (Amiga 500 Plus and 600), which the vAmiga
-reference does not have: a program that asks which Denise it runs on may then part from it. Not there yet: the Amiga 1200, a Kickstart, floppy
-disks, multiplayer, CD32 pads. Its quick states are its own, and those of another build are refused.
+**What it cannot run yet** is converted with vAmiga, said before the conversion, on the row and in the report (`core_instead`): games on floppy disks, installs that need a Kickstart, installs that get CD32 pads.
+It has no multiplayer (the report says so and the window offers no match) and no CPU speed (its menu has no such row).
+
+**The sound** is compared by correlation only (0.979 to 0.999 a side with vAmiga, one gain, one delay): two mixers and two filters never give the same samples. Neither was compared with a recording of a real Amiga.
+
+**Apart from vAmiga's games**: its stamps are its own (`amiga/chips`), so work on it moves no other game; what it learns stays in a folder of its own
+(`<library>/amiga/core-chips`), the play record (F12) is `amiga-<game>.chips.rrfb`, and it reads and sends no shared path. Its quick states have their own file (`quick-rr-chips.rrstate`), and a state of
+one core is refused by the other. The game's own saves are the same files for both: they are the game's, not the machine's.
+
+For developers, `retrorecomp/amiga_chips.py` measures the core on a vAmiga conversion and publishes nothing: `tools/amiga_chips_selftest.py` does it with an authored install, without a game or a ROM,
+and `RR_ECS=1` gives the machine the ECS Denise.
 
 ## 5. Licences
 
@@ -479,7 +485,7 @@ disks, multiplayer, CD32 pads. Its quick states are its own, and those of anothe
 - Nothing of the PolyForm Noncommercial engines (segagenesisrecomp, m68k-recomp-core) is used since 1.7.2: the instructions' lengths come from Moira's
   disassembler. So an exported Amiga game is MIT and MPL-2.0; no GPL code joins it
   (searched on 8 November 2026 in the adapted Core, the Amiga's native files and the notices of SDL and xBR: no GPL notice).
-- Each exported game carries its notices as resource 203, like the other machines: Retro-Recomp's licence, vAmiga and Moira, SDL and the
+- Each exported game carries its notices as resource 203, like the other machines: Retro-Recomp's licence, vAmiga and Moira (Moira alone with RR-Chips), SDL and the
   host kit's parts
   (`amiga_conversion.NOTICE_FILES`).
 - WHDLoad is freeware with all rights reserved and is not distributed or run. The JST resload emulation (MIT) was read as a

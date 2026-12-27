@@ -1420,6 +1420,19 @@
    ],
    "why": "« CRT mask » (native/scanlines.h rr_crt_mask_cell): the stripes of the CRT looks follow the screen's pixels, as before, or the game's.",
    "change": "docs/UPGRADES.md#crt-looks-the-size-of-the-mask-is-a-choice-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "a1200",
+    "amiga"
+   ],
+   "roles": [
+    "game",
+    "host"
+   ],
+   "why": "The conversion asks the machine it converts for (amiga_conversion.VAmiga), so that the Amiga 500's second core, RR-Chips, uses the same one; the CPU speed row and the quick state's file name can be set by the build. The generated text and every frame of vAmiga's games are the same.",
+   "change": "docs/UPGRADES.md#commodore-amiga-500-rr-chips-a-second-core-experimental-1157"
   }
  ]
 }

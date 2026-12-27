@@ -227,7 +227,9 @@ static const char *a_cpu_value(void) {
 
 static void a_option_rows(int slot, RrhkOptionRows *rows) {
    x_option_rows(slot, rows);
+#ifndef RR_AMIGA_NO_CPU_ROW          /* a machine with one speed only: the Amiga 500's second core (native/amiga_chips/session) */
    if (slot == 1) rrhk_option_row_run(rows, A_ROW_CPU, RR_ICON_ROW_SPEED, "CPU speed: %s", a_cpu_value());
+#endif
 }
 
 /* The row cycles Normal, x2, x4; a plate says the new speed (or, for a game listed as needing it, that it stays at Normal). */

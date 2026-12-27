@@ -54,7 +54,12 @@ foreach(RR_KIT_FILE audio events input main menu options pointer ring timing vid
     target_sources(player PRIVATE "${RR_NATIVE}/hostkit/shell/rrhk_${RR_KIT_FILE}.c")
 endforeach()
 target_compile_options(player PRIVATE -O2 -w)
-target_compile_definitions(player PRIVATE RR_RECOMP_VERSION="rr-chips" RR_AMIGA_STATE_ABI="${RR_STATE_ABI}" SDL_MAIN_HANDLED)
+if(NOT RR_RECOMP_VERSION)
+    set(RR_RECOMP_VERSION "rr-chips")
+endif()
+# The 68000's own speed only (rr_amiga_cpu_factor does nothing here): the game stays at it and its menu has no row for it.
+target_compile_definitions(player PRIVATE RR_RECOMP_VERSION="${RR_RECOMP_VERSION}" RR_AMIGA_STATE_ABI="${RR_STATE_ABI}" SDL_MAIN_HANDLED
+    RR_AMIGA_CPU_STOCK_ONLY=1 RR_AMIGA_NO_CPU_ROW=1 RR_AMIGA_STATE_FILE="quick-rr-chips.rrstate")
 target_link_libraries(player PRIVATE session)
 set_target_properties(player PROPERTIES LINKER_LANGUAGE CXX)
 

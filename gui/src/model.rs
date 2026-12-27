@@ -540,6 +540,9 @@ impl RowTexts<'_> {
         }
         let mut text = self.strings.t(&row.status);
         if matches!(row.status.as_str(), "created" | "created_look" | "created_experimental" | "pending_install" | "current" | "existing") {
+            if !row.result.get("core").str().is_empty() {
+                text = format!("{text} · {}", row.result.get("core").str());     // the core it runs on, where it could be taken for another
+            }
             for id in row.result.get("missing_hardware").arr() {
                 text = format!("{text} · {}", self.strings.t(&format!("missing_{}", id.str())));
             }
@@ -794,6 +797,9 @@ mod tests {
             game.status = Row::status_of(&game.result);
             assert_eq!(texts.status(&game, &[]), format!("{key} · ng_scores_waiting"));
         }
+        game.result = Json::parse(r#"{"status":"success","core":"vAmiga"}"#).unwrap();
+        game.status = Row::status_of(&game.result);
+        assert_eq!(texts.status(&game, &[]), "created · vAmiga");
         game.result = Json::parse(r#"{"status":"skipped","message":"Made with your own BIOS."}"#).unwrap();
         game.status = Row::status_of(&game.result);
         assert_eq!(texts.status(&game, &[]), "left_as_is: Made with your own BIOS.");
