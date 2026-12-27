@@ -8,6 +8,7 @@ It needs the engine's checkout (saturn_engine.fetch) and takes some minutes. Not
 from pathlib import Path
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -44,6 +45,7 @@ def check(name: str) -> None:
     from retrorecomp.toolchain import suffix
     engine = saturn_engine.stage(WORK / 'engine')
     build, log = WORK / f'{name}{suffix()}', WORK / f'{name}{suffix()}.log'
+    shutil.rmtree(build / 'fixtures', ignore_errors=True)            # a test makes its files once; the configuration makes the folders
     cmake, generator = toolchain()
     cores = str(max(1, (os.cpu_count() or 2) // 2))
     run([cmake, '-S', engine, '-B', build, '-G', generator, *cmake_target_args(), '-DCMAKE_BUILD_TYPE=Release', '-DSATURNLLR_BUILD_PROFILE=release',
