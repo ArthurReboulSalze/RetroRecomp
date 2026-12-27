@@ -41,9 +41,10 @@ The authored install was equal to vAmiga's again, 3,000 frames on each of the fo
 
 A second comparison with the Rust version, by another session of the AI: 30,300 more programs, no difference, and 3,400 under the compiler's address and undefined behaviour checks, no report.
 
-**The six Amiga 500 games below, converted again with the first faster version** by Retro-Recomp 1.15.7 (`--amiga-core chips`), 26 December 2026, Linux: 14,400 frames against the conversion's vAmiga reference and 108,000 of random play against today's game (vAmiga).
-Picture, registers and resload calls equal in all of them, and the RAM in all but 186 frames of Turrican II: there the game blits from a pointer two bytes below address 0, on a machine with 512 KB of chip RAM. Our RAM repeats there, vAmiga gives another word. Six bytes, nothing on the screen;
-the Rust version does the same. In random play 0 to 61 % of the instructions were interpreted, past what the short conversion had seen. The Windows executables gave the same frames as the Linux ones under Wine, sound included (21,600 frames).
+**The six Amiga 500 games below, converted again with the version that is here** by Retro-Recomp 1.15.7 (`--amiga-core chips`), 26 December 2026, Linux: 14,400 frames against the conversion's vAmiga reference and 108,000 of random play against today's game (vAmiga).
+Picture, registers and resload calls equal in all of them, and the RAM in all but 264 frames of Turrican II: there the game blits from a pointer two bytes below address 0, on a machine with 512 KB of chip RAM. Our RAM repeats there, vAmiga gives another word. Six bytes, nothing on the screen;
+the first C++ version and the Rust one do the same. In random play 0 to 32 % of the instructions were interpreted, past what the short conversion had seen. Shadow of the Beast gets CD32 pads and is refused as shipped: it was let through for this comparison only.
+The Windows executables were last checked with the first C++ version: the same frames as the Linux ones under Wine, sound included (21,600 frames).
 
 The other figures below that name games, the ECS ones too, were taken with the Rust version.
 
@@ -191,8 +192,21 @@ vAmiga's has the first Denise in every row, as today's games do. The percentage 
 | 64 colours, 8 sprites | 2.25 | 1.96 (87 %) | 2.11 (93 %) |
 | Action at 60 Hz | 2.01 | 1.72 (88 %) | 1.79 (88 %) |
 
-The scenes are `check/games.py`'s, 15 runs of 500 frames each, everything on the interpreter on both sides; every scene's last picture was the same. They are authored programs made like games: the six real games below have not been timed with this
-version (with the one before it: 3.07 to 4.05 against vAmiga's 1.58 to 1.67). The cloud machine is noisy: a few per cent mean nothing. Nothing was timed on Windows. The Blitter alone is still slower than vAmiga's: 18 to 21 ns a slot against 12 to 14 (GCC).
+The scenes are `check/games.py`'s, 15 runs of 500 frames each, everything on the interpreter on both sides; every scene's last picture was the same.
+
+Six real games, 27 December 2026, the same machine and compilers: translated code, random play (keys, joystick and mouse), 12 runs of 3,000 frames, processor time instead of time on the clock:
+
+| Game | vAmiga | These chips | With the ECS Denise |
+|---|---|---|---|
+| Rick Dangerous | 1.28 | 1.22 (94 %) | 1.32 (104 %) |
+| Lotus Turbo Challenge 2 | 1.56 | 1.52 (97 %) | 1.68 (108 %) |
+| Stunt Car Racer | 1.32 | 1.14 (89 %) | 1.28 (96 %) |
+| Shadow of the Beast | 1.25 | 1.22 (97 %) | 1.33 (106 %) |
+| Pinball Dreams | 1.93 | 1.24 (65 %) | 1.38 (73 %) |
+| Turrican II | 1.56 | 1.41 (90 %) | 1.53 (97 %) |
+
+An earlier set of 8 runs gave 102 to 105 % for Rick Dangerous, Lotus 2 and Shadow of the Beast, and 67 to 84 % for the others: call the first three level with vAmiga. The machine is noisy (one run's ratio can be 25 points off), so a few per cent mean nothing.
+Nothing was timed on Windows. The Blitter alone is still slower than vAmiga's: 18 to 21 ns a slot against 12 to 14 (GCC).
 
 Where it comes from. The chips run clock by clock only where something happens; between two such places:
 
