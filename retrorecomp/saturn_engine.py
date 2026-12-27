@@ -271,7 +271,8 @@ def export(repo: Path, commit: str, target: Path) -> None:
 
 
 def _apply(target: Path, patch: Path, folder: str, commit: str = ENGINE_COMMIT) -> None:
-    command = ['git', 'apply', '--whitespace=nowarn', *(['--directory=' + folder] if folder else []), str(patch)]
+    # With autocrlf (usual on Windows) git would write CR LF into the files it patches, and a patch made from those applies on no other system.
+    command = ['git', '-c', 'core.autocrlf=false', 'apply', '--whitespace=nowarn', *(['--directory=' + folder] if folder else []), str(patch)]
     # Below a git repository (a data folder in a clone of ours) git would take the paths for that repository's, and skip every one without a word.
     alone = {**os.environ, 'GIT_CEILING_DIRECTORIES': str(target.resolve().parent)}
     done = subprocess.run(command, cwd=target, env=alone, capture_output=True, text=True, encoding='utf-8', errors='replace',

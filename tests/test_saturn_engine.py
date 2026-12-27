@@ -253,6 +253,10 @@ class ProjectTests(unittest.TestCase):
         with self.assertRaisesRegex(ConversionError, 'whole dump'):
             saturn_build.write_disc(write_disc(self.root, 'disc', header(), 'iso'), self.root / 'project', 'x')
 
+    def test_no_patch_carries_windows_line_ends(self):
+        for patch in sorted(saturn_engine.PATCHES.glob('*.patch')):
+            self.assertNotIn(b'\r', patch.read_bytes(), patch.name)
+
     def test_the_patches_apply_below_a_git_repository_too(self):
         """git takes a patch's paths for those of the repository around the folder, and skips them all without a word."""
         subprocess.run(['git', 'init', '-q', str(self.root)], check=True, capture_output=True)
