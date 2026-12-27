@@ -69,7 +69,6 @@ static Uint32 mouse_buttons;
 static unsigned width = 320, height = 256;          /* the shown display window, lores pixels x lines (a_view_place) */
 static double aspect_ratio = 4.0 / 3.0;
 static char player_config[PATH_CAP], state_slot[PATH_CAP];
-static bool other_core_left;          /* the last session was the other core's: set aside, this game starts anew (told once, rrhk_amiga.inc) */
 static RrAmigaSession *session;
 static unsigned frame_limit, frame_number;
 static bool quit_requested, restart_requested, failed;

@@ -428,6 +428,7 @@ static size_t a_audio(int16_t *pcm, size_t capacity) {
 }
 
 /* The disks of a floppy game by Ctrl+Alt+Page Up/Down, the one asked for going into df0 (rr_amiga_insert_disk). */
+static bool other_core_left;     /* set by the player: the last session was the other core's, set aside (amiga_two_cores.h), and this game starts anew */
 static void a_disks(void) {
    static unsigned changes;
    uint64_t frame;
