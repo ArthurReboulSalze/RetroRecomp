@@ -23,6 +23,7 @@ final class Console {
     float ratio = 4 / 3f, arms = 190;
     float tall;                                                   // held upright: the picture's proportions where it may be nearer a square than `ratio`; 0: the same
     float upright() { return tall > 0 ? tall : ratio; }
+    private Console upright(float tall) { this.tall = tall; return this; }          // its own pixels, square: what its games show at first
     int cross = BARE;
     boolean analog, bands, rubber;                                // rubber: the Spectrum's keys, their corners round
     boolean typed;                                                // the keys are the PC's own (ColecoVision's keypad, bound in the game's controls), not the machine's
@@ -52,7 +53,7 @@ final class Console {
 
     private static Console nes() {
         return new Console("Nintendo NES").face(FRAMED, "B", B, -110, 10, 80, 60).face(FRAMED, "A", A, 108, 10, 80, 60)
-            .left(SLOT, "SELECT", BACK, 366, 112, 44, 38, 0).right(SLOT, "START", START, 366, 112, 44, 38, 0);
+            .left(SLOT, "SELECT", BACK, 366, 112, 44, 38, 0).right(SLOT, "START", START, 366, 112, 44, 38, 0).upright(16 / 15f);
     }
     private static Console sega(String folder) {
         Console c = new Console(folder).cross(SQUARE, 180).face("1", A, -110, 0, 92).face("2", B, 108, 0, 92).bars(null, "PAUSE");
