@@ -22,6 +22,13 @@ cat > res/values/values.xml <<'V'
 <?xml version="1.0" encoding="utf-8"?><resources><color name="black">#000000</color>
 <style name="App" parent="@android:style/Theme.DeviceDefault.NoActionBar"><item name="android:windowBackground">@color/black</item><item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item></style></resources>
 V
+# One change in SDL's own classes, marked there: what is a pad is ours to say (Play.isPad). The build stops when the line is not found.
+$PY -I - "$W/sdl/org/libsdl/app/SDLControllerManager.java" <<'P'
+import sys
+path = sys.argv[1]; text = open(path, encoding='utf-8').read(); line = '        int sources = device.getSources();\n'
+start = text.index('boolean isDeviceSDLJoystick('); at = text.index(line, start); assert at - start < 600
+open(path, 'w', encoding='utf-8', newline='\n').write(text[:at] + '        if (device.isVirtual() || !com.retrorecomp.app.Play.isPad(device)) return false;     // Retro-Recomp: altered from SDL 2\n' + text[at:])
+P
 (cd "$TOP" && $PY -B "$ARM64/android/app/shared.py" "$W" "$RR_ANDROID_ICONS")
 "$X" compile --dir res -o res.zip; "$X" link -o base.apk -I "${RR_ANDROID_JAR:?}" --manifest AndroidManifest.xml --java R res.zip
 javac --release 11 -nowarn -encoding UTF-8 -cp "$C" -d classes $(find sdl src R -name '*.java') > javac.log 2>&1 || { cat javac.log; exit 1; }

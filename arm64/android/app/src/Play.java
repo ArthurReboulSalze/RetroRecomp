@@ -121,8 +121,16 @@ public class Play extends SDLActivity implements InputManager.InputDeviceListene
     private static boolean realPad() {
         for (int id : InputDevice.getDeviceIds()) {
             InputDevice d = InputDevice.getDevice(id);
-            if (d != null && !d.isVirtual() && (d.getSources() & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD && d.hasKeys(KeyEvent.KEYCODE_BUTTON_A)[0]) return true;
+            if (d != null && !d.isVirtual() && isPad(d)) return true;
         }
+        return false;
+    }
+    /** What SDL may take for a pad (build_app.sh asks this in its SDLControllerManager): something with a pad's buttons. A Xiaomi's fingerprint reader says it is a joystick,
+     *  and was player 1 in the place of the pad on the screen (Redmi Note 8 Pro, « uinput-fpc », 27 December 2026). */
+    public static boolean isPad(InputDevice d) {
+        int s = d.getSources();
+        if ((s & InputDevice.SOURCE_GAMEPAD) != InputDevice.SOURCE_GAMEPAD && (s & InputDevice.SOURCE_JOYSTICK) != InputDevice.SOURCE_JOYSTICK) return false;
+        for (boolean has : d.hasKeys(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_1)) if (has) return true;
         return false;
     }
     @Override public void onInputDeviceAdded(int id) { arrange(); }

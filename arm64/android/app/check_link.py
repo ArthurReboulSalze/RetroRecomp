@@ -43,7 +43,7 @@ class Harness {
             if (w[0].equals("open")) said = c.open(); if (w[0].equals("close")) c.close(); if (w[0].equals("stop")) c.stop(); if (w[0].equals("pause")) Calls.pause = Long.parseLong(w[1]); if (w[0].equals("shown")) said = c.number(true); if (w[0].equals("hidden")) c.number(false);
             if (w[0].equals("number")) said = String.valueOf(c.number()); if (w[0].equals("forget")) { known.clear(); c.nobody(); }
             if (w[0].equals("want")) { List<Calls.Offer> take = new ArrayList<>(); for (Calls.Offer o : c.offers()) if (Arrays.asList(w).contains(o.key())) take.add(o); c.want(take); said = take.size(); }
-            if (w[0].equals("state")) said = new JSONObject().put("pairs", c.pairs()).put("received", c.received()).put("going", c.going()).put("known", known.size()).put("failed", new JSONArray(c.failed())).put("states", new JSONArray(c.offers().stream().map(o -> o.file + ":" + o.state).toList()));
+            if (w[0].equals("state")) said = new JSONObject().put("pairs", c.pairs()).put("received", c.received()).put("going", c.going()).put("known", known.size()).put("failed", new JSONArray(c.failed())).put("step", c.step()).put("lines", new JSONArray(c.lines())).put("states", new JSONArray(c.offers().stream().map(o -> o.file + ":" + o.state).toList()));
             out.println(said);
         }
         System.exit(0);
@@ -218,6 +218,20 @@ class LinkTests(unittest.TestCase):
         self.assertEqual((self.put(link), self.put(link, data=b'other')), (201, 404))        # its « yes » was lost: said again; anything else was not asked for
         link.offer([self.row(), self.row('Zelda')])
         self.assertEqual(self.state()['states'], ['Duck Hunt:same', 'Zelda:new'])
+
+    def test_the_computer_says_where_the_game_stands(self):
+        link = self.paired()
+        self.asked(link, 'Duck Hunt', 'Zelda')
+        link.tell(CONSOLE, 'Duck Hunt', 'making')
+        link.tell(CONSOLE, 'Duck Hunt', 'making', step=1, lines=[f'line {n}' for n in range(60)] + ['é' * 5000])
+        now = self.state()
+        self.assertEqual((now['step'], len(now['lines']), now['lines'][-1]), (1, 40, 'line 39'))
+        link.tell(CONSOLE, 'Duck Hunt', 'making', step=0, lines=['é' * 5000])            # a step never goes back, a line has an end
+        self.assertEqual((self.state()['step'], self.state()['lines'][-1]), (1, 'é' * 200))
+        link.tell(CONSOLE, 'Duck Hunt', 'making', step=77, lines='x')
+        self.assertEqual(self.state()['step'], 2)
+        link.tell(CONSOLE, 'Zelda', 'making')
+        self.assertEqual((self.state()['step'], self.state()['lines']), (0, []))
 
     # --- a stranger's noise
 

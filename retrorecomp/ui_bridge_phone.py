@@ -8,6 +8,7 @@ import threading
 from pathlib import Path
 
 from . import android_build, android_kit, phone_link
+from .i18n import log_text
 from .ui_bridge_bundles import background
 
 EVERY = 3.0
@@ -20,6 +21,7 @@ class PhoneServices:
     phone_halted = False                            # Stop was chosen while a phone's game was made: the ones after it are not
     phone_served: dict = {}                         # the phones whose page is open, each with a thread of its own and what stops it
     phone_clean = False
+    phone_progress = android_build.Progress()       # of the game that is made for a phone now
 
     def phone_setup(self):
         self.phone_stop = threading.Event()
@@ -163,7 +165,8 @@ class PhoneServices:
 
     def phone_games_of(self, phone, games, rows, told):
         try:
-            phone_link.Transfer(phone_link.Link(phone), rows, lambda row: self.phone_make(games[row['console'], row['file']]), told, self.phone_served[phone.id]).run()
+            phone_link.Transfer(phone_link.Link(phone), rows, lambda row: self.phone_make(games[row['console'], row['file']]), told, self.phone_served[phone.id],
+                                progress=lambda: self.phone_progress.told()).run()
         except phone_link.Refused:                  # the app was installed again, or its data erased: the number is asked again
             with self.phone_lock:
                 if not any((one.id, one.token) == (phone.id, phone.token) for one in phone_link.known()):
@@ -176,6 +179,11 @@ class PhoneServices:
         from .ui_bridge import conversion_preferences
         preferences = {**conversion_preferences(self.saved), 'language': self.language}
         gun = game.key in self.compiled_inventory.gun_games([game])
+        progress = self.phone_progress = android_build.Progress()
+
+        def say(text):
+            progress.line(log_text(text, 'en'))     # the log is English in every language
+            self.log(text)
         if not android_kit.installed():
             self.log_tr('phone_kit')
             from .transfers import transfer
@@ -199,7 +207,7 @@ class PhoneServices:
                             raise android_build.NotForPhone(self.tr(why.key, title=game.title, **why.values)) from None
                     if source is None:
                         raise android_build.NotForPhone(self.tr('phone_no_original'))
-                    return android_build.make(game, source, preferences, gun=gun, emit=self.log).folder
+                    return android_build.make(game, source, preferences, gun=gun, emit=say, building=progress.building).folder
                 finally:
                     recovered.forget(folder)
         return self.phone_on_the_line(game, work)

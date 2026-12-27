@@ -21,6 +21,8 @@ final class Console {
 
     final String folder;
     float ratio = 4 / 3f, arms = 190;
+    float tall;                                                   // held upright: the picture's proportions where it may be nearer a square than `ratio`; 0: the same
+    float upright() { return tall > 0 ? tall : ratio; }
     int cross = BARE;
     boolean analog, bands, rubber;                                // rubber: the Spectrum's keys, their corners round
     boolean typed;                                                // the keys are the PC's own (ColecoVision's keypad, bound in the game's controls), not the machine's
@@ -73,6 +75,7 @@ final class Console {
 
     private static Console[] all() {
         Console gear = new Console("Game Gear").cross(DISC, 172).face("1", A, -104, 50, 90).face("2", B, 102, -40, 90).right(BAR, "START", START, -270, 105, 40, 38, 0);
+        gear.tall = 10 / 9f;                                       // its own LCD, 160x144, nearly a square; 4:3 is a choice of its menu
         Console advance = gameBoy("Game Boy Advance", 3 / 2f).top("L", L1, -1, 0).top("R", R1, 1, 0);
         Console coleco = new Console("ColecoVision").cross(STICK, 196).face(BAR, "L", A, -94, 0, 58, 60).face(BAR, "R", B, 126, 0, 58, 60).keyboard(null, null,
             Keys.rows(Keys.PAD, "1 2 3", "4 5 6", "7 8 9", "* 0 #"), null, Keys.rows(Keys.PAD, "1 2 3", "4 5 6", "7 8 9", "* 0 #"), null);

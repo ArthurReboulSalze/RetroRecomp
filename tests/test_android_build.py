@@ -139,6 +139,28 @@ class MakeTests(Folder):
             self.make()
 
 
+class ProgressTests(unittest.TestCase):
+    def test_the_step_follows_the_conversion_and_each_line_is_said_once(self):
+        from retrorecomp import timings
+        progress = android_build.Progress()
+        self.assertEqual(progress.told(), {'step': 0, 'lines': []})
+        recorder, token = timings.start()
+        try:
+            with timings.phase('compile'):
+                progress.line('[1/1 - Sonic] Testing play: 3600 frames…\n\n' + 'x' * 500)
+                self.assertEqual(progress.told(), {'step': 0, 'lines': ['Testing play: 3600 frames…', 'x' * 160]})
+            with timings.phase('reference_runs'):
+                self.assertEqual(progress.told(), {'step': 1, 'lines': []})
+            with timings.phase('compile'):
+                self.assertEqual(progress.told()['step'], 1, 'never back')
+        finally:
+            timings.stop(token)
+        progress.building()
+        for n in range(30):
+            progress.line(str(n))
+        self.assertEqual(progress.told(), {'step': 2, 'lines': [str(n) for n in range(18, 30)]})
+
+
 class AlsoBuildTests(unittest.TestCase):
     def test_no_queue_keeps_the_hook(self):
         from dataclasses import asdict

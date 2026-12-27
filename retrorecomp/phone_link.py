@@ -13,7 +13,7 @@ UDP PORT  computer: ASK, 32 hexadecimal digits      phone: {"rr": 2, "id", "name
 TCP PORT  POST /pair {code, pc}        {id, name, token}, or 403
           POST /games {pc, games}      {wanted, listed}: what the computer has; what the player ticked
           GET  /wanted                 the same answer, asked every second; not `listed`: a page opened since, which asks for the games again
-          POST /told {console, file, state, why}      `making`, `failed`
+          POST /told {console, file, state, why, step, lines}      `making`, `failed`; while it is made: 0 converted, 1 checked, 2 built for Android, and the log's new lines
           PUT  /file/<console>/<file>/<card|cover|game>      X-SHA256; 201 once the file is whole. The game comes last and puts the three in place.
                                        404: not ticked there (any more), 507: no room
 """
@@ -209,8 +209,8 @@ class Link:
     def wanted(self) -> dict:
         return self._call('GET', '/wanted')[1]
 
-    def tell(self, console: str, file: str, state: str, why: str = '') -> None:
-        self._call('POST', '/told', {'console': console, 'file': file, 'state': state, 'why': why[:300]})
+    def tell(self, console: str, file: str, state: str, why: str = '', **more) -> None:
+        self._call('POST', '/told', {'console': console, 'file': file, 'state': state, 'why': why[:300], **more})
 
     def send(self, console: str, file: str, part: str, path: Path, sent=None) -> bool:
         """One file; True once the phone holds it whole, under the digest given here."""
@@ -230,11 +230,12 @@ class Transfer:
     """The computer's part while a phone's page is open: says what it has, makes what is ticked, sends it, removes it here.
 
     `games()` gives the list offered; `make(row)` a folder holding the game, card.json and cover.png (android_build.Made.folder), removed here in every
-    case; `told(state, row, **values)` follows: connected, making, sending, received, failed, lost, ended."""
+    case; `told(state, row, **values)` follows: connected, making, sending, received, failed, lost, ended. `progress()`: what the phone is told meanwhile
+    (android_build.Progress.told)."""
 
     def __init__(self, link: Link, games, make, told=lambda state, row=None, **values: None, stop: threading.Event | None = None,
-                 find=None, pause: float = 1.0, lost_seconds: float = LOST_SECONDS):
-        self.link, self.games, self.make, self.told = link, games, make, told
+                 find=None, pause: float = 1.0, lost_seconds: float = LOST_SECONDS, progress=lambda: {}):
+        self.link, self.games, self.make, self.told, self.progress = link, games, make, told, progress
         self.stop, self.pause, self.lost_seconds = stop or threading.Event(), pause, lost_seconds
         self.find = find or (lambda: next((one.address for one in search([link.phone]) if one.id == link.phone.id and one.token), None))
         self.gone = False               # it went silent: nothing is said to its address before it has proved again that it is there
@@ -265,14 +266,19 @@ class Transfer:
                 self.stop.wait(self.pause)
 
     @contextlib.contextmanager
-    def _heard(self, every: float = 3.0):
-        """A word to the phone now and then while a game is made, which takes a minute or more: it knows the computer is still there."""
+    def _heard(self, row: dict, every: float = 3.0):
+        """A word to the phone while a game is made, which takes a minute or more: where it stands as soon as that changes, and that the computer
+        is still there."""
         over = threading.Event()
 
         def speak():
-            while not over.wait(every):
-                with contextlib.suppress(Lost, Refused):
-                    self._ask(self.link.wanted)
+            step, last = None, 0.0
+            while not over.wait(min(1.0, every)):
+                now = self.progress()
+                if now.get('lines') or now.get('step') != step or time.monotonic() - last >= every:
+                    step, last = now.get('step'), time.monotonic()
+                    with contextlib.suppress(Lost, Refused):
+                        self._ask(lambda: self.link.tell(row['console'], row['file'], 'making', **now))
         thread = threading.Thread(target=speak, daemon=True, name='retro-recomp-phone')
         thread.start()
         try:
@@ -313,7 +319,7 @@ class Transfer:
         try:
             self.told('making', row)
             self._patiently(lambda: self.link.tell(console, file, 'making'))
-            with self._heard():
+            with self._heard(row):
                 folder = Path(self.make(row))
             if not any((one.get('console'), one.get('file')) == (console, file) for one in self._patiently(self.link.wanted).get('wanted') or ()):
                 return False                    # taken back on the phone while it was made

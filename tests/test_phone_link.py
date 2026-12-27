@@ -22,7 +22,7 @@ class FakePhone:
 
     def __init__(self, code='482915', wanted=()):
         self.code, self.token, self.wanted, self.offered = code, WORD, [list(one) for one in wanted], None
-        self.files, self.told, self.pieces, self.cut, self.spoil, self.lose, self.full = {}, [], {}, 0, 0, 0, False
+        self.steps, self.files, self.told, self.pieces, self.cut, self.spoil, self.lose, self.full = [], {}, [], {}, 0, 0, 0, False
         phone = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -60,6 +60,7 @@ class FakePhone:
                     phone.lists = getattr(phone, 'lists', 0) + 1
                     return self.answer(200, self.asked())
                 phone.told.append((body['state'], body['file'], body['why']))
+                phone.steps.append((body['step'], body['lines']) if 'step' in body else None)
                 if body['state'] == 'failed' and [body['console'], body['file']] in phone.wanted:
                     phone.wanted.remove([body['console'], body['file']])
                 return self.answer(200, {})
@@ -144,12 +145,13 @@ class PhoneLinkTests(unittest.TestCase):
             self.seen.append((state, row and row['file']))
             if state == 'connected':
                 self.addCleanup(stop.set)
-        transfer = phone_link.Transfer(self.link(phone), lambda: rows, make or self.make, told, stop, find=lambda: '127.0.0.1', pause=0.02, lost_seconds=10)
+        transfer = phone_link.Transfer(self.link(phone), lambda: rows, make or self.make, told, stop, find=lambda: '127.0.0.1', pause=0.02, lost_seconds=10, progress=getattr(self, 'progress', dict))
         out = []
         thread = threading.Thread(target=lambda: out.append(transfer.run()), daemon=True)
         thread.start()
         for _ in range(500):
-            if not phone.wanted and not thread.join(0.02) and phone.offered is not None:
+            thread.join(0.02)
+            if not phone.wanted and phone.offered is not None:
                 break
         thread.join(0.2)
         stop.set()
@@ -231,6 +233,17 @@ class PhoneLinkTests(unittest.TestCase):
             raise phone_link.Stopped('stopped')
         self.assertEqual(self.transfer(phone, make=make), 0)
         self.assertEqual((self.made, [told[:2] for told in phone.told if told[0] == 'failed']), (['Dr. Mario'], [('failed', 'Dr. Mario'), ('failed', 'Pokémon')]))
+
+    def test_the_phone_is_told_where_its_game_stands(self):
+        phone = self.phone(('Nintendo NES', 'Dr. Mario'))
+        said = [{'step': 0, 'lines': ['one']}, {'step': 1, 'lines': []}]
+
+        def make(row):
+            threading.Event().wait(2.6)
+            return self.make(row)
+        self.progress = lambda: said.pop(0) if said else {'step': 1, 'lines': []}
+        self.assertEqual(self.transfer(phone, make=make), 1)
+        self.assertEqual([told for told in phone.steps if told], [(0, ['one']), (1, [])])
 
     def test_a_game_taken_back_while_it_is_made_is_not_sent(self):
         phone = self.phone(('Nintendo NES', 'Dr. Mario'))

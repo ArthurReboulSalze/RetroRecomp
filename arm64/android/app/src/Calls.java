@@ -73,6 +73,9 @@ class Calls {
     private int count, received, pairs, arrived;
     private String owner = "";                                          // the computer this page is about: the first that called, or the one just paired
     private boolean listed;                                             // its games came
+    private int step;                                                   // of the game that is made: 0 converted, 1 checked, 2 built for Android; 3 is the sending
+    private final List<String> lines = new ArrayList<>();               // what the computer's log says of it, the last ones
+    static final int LINES = 40;
 
     Calls(Keeper keeper, File root) { this.keeper = keeper; this.root = root; }
 
@@ -123,9 +126,10 @@ class Calls {
     synchronized int count() { return count; }
     synchronized int received() { return received; }
     synchronized String now() { return now; }
-    synchronized boolean making() { return state.equals("making"); }
+    synchronized int step() { return state.equals("sending") ? 3 : step; }
+    synchronized List<String> lines() { return new ArrayList<>(lines); }
     synchronized float share() { return size > 0 ? (float)done / size : 0; }
-    synchronized void want(List<Offer> chosen) { code = null; wanted.clear(); failed.clear(); for (Offer o : chosen) wanted.put(o.key(), o); count = wanted.size(); received = 0; now = state = ""; done = size = 0; }
+    synchronized void want(List<Offer> chosen) { code = null; wanted.clear(); failed.clear(); for (Offer o : chosen) wanted.put(o.key(), o); count = wanted.size(); received = 0; now = state = ""; done = size = 0; step = 0; lines.clear(); }
     synchronized void stop() { wanted.clear(); now = state = ""; }
     /** The computers were forgotten: this page is about none. */
     synchronized void nobody() { wanted.clear(); offers.clear(); owner = computer = now = state = ""; listed = false; }
@@ -283,7 +287,11 @@ class Calls {
             synchronized (Calls.this) {
                 Offer o = wanted.get(key);
                 if (o == null) return;
-                now = o.title; state = told.optString("state"); done = size = 0;
+                if (!now.equals(o.title)) { step = 0; lines.clear(); }
+                now = o.title; state = told.optString("state"); done = size = 0; step = Math.max(step, Math.min(2, told.optInt("step")));
+                JSONArray said = told.optJSONArray("lines");
+                for (int i = 0; said != null && i < Math.min(said.length(), LINES); ++i) { String l = said.optString(i); lines.add(l.substring(0, Math.min(200, l.length()))); }
+                while (lines.size() > LINES) lines.remove(0);
                 if (state.equals("failed")) { keeper.note(o.title + ": " + told.optString("why"), null); wanted.remove(key); failed.add(o.title); }
             }
         }
