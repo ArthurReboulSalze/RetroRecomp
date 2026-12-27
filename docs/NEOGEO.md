@@ -85,7 +85,8 @@ reported, not fatal; the report records `scan_level`.
 **Enhanced mode (F5).** It doubles the virtual 68000 capacity (12 to 24 MHz) and
 raises the sprite limit from 96 to 381 columns per line. Video, Z80/YM audio and
 watchdog time stay on the master clocks. Two sound commands sent less than 12 ms apart in one frame keep the spacing they have at 12 MHz (1.15.0,
-`retrorecomp/neogeo_enhanced_sound.py`): Street Hoop and Blazing Star lost their sound without it. It is the fresh-install default since
+`retrorecomp/neogeo_enhanced_sound.py`): Street Hoop and Blazing Star lost their sound without it. Since 1.15.7 the sound runs at most one frame ahead
+and its buffer holds two frames (a long burst overflowed it and closed Blazing Star). Enhanced mode is the fresh-install default since
 1.0.2; an explicit choice is respected and saved in `NeoGeo.Runtime/enhanced` of
 the shared `datas/Retro-Recomp.ini`. Headless qualification uses standard clocks
 unless `--enhanced` is given. It is a deliberate extension of the machine's

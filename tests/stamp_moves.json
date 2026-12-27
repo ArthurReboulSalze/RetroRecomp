@@ -1287,6 +1287,17 @@
    ],
    "why": "A jump to ARM code runs the word its address falls in (bit 1 is ignored, as on the console), a full call-return stack unwinds instead of stopping the game, an interrupt handler may switch threads, and bit 4 of the CPSR stays 1: patches of the engine (retrorecomp/gba_patches.py).",
    "change": "docs/UPGRADES.md#game-boy-advance-games-refused-at-the-check-convert-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "ng"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "The enhanced-mode sound runs at most one frame ahead and its buffer holds two frames: a burst of commands overflowed it and closed the game (retrorecomp/neogeo_enhanced_sound.py).",
+   "change": "docs/UPGRADES.md#neo-geo-a-game-no-longer-closes-by-itself-in-enhanced-mode-1157"
   }
  ]
 }
