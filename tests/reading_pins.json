@@ -13,7 +13,8 @@
 "retrorecomp.amiga:read_input": "a433eb5102db",
 "retrorecomp.amiga:slave_member": "adbd62dec744",
 "retrorecomp.amiga:slave_members": "b7344bd0ed41",
-"retrorecomp.amiga:slave_wants_a1200": "b93c75c6d98d",
+"retrorecomp.amiga:slave_named_aga": "dc241c019573",
+"retrorecomp.amiga:slave_wants_a1200": "ebfcfb2d6e9f",
 "retrorecomp.amiga:variant_identity": "c605d7286308",
 "retrorecomp.amiga:variants": "bbaa9f593b0d",
 "retrorecomp.amiga_cd32:Cd32Input": "af8c50cd7b20",
@@ -1289,5 +1290,5 @@
 "retrorecomp.zxs_tzx:parse": "c1710597359e",
 "retrorecomp.zxs_tzx:standard_tap": "5b50013403c4"
 },
-"revision": 10
+"revision": 13
 }

@@ -518,7 +518,8 @@ not changed by it.
   `resload_SetCPU`, `resload_SetCACR` and `resload_FlushCache` drive the instruction cache. The Blitter is busy from the write that starts it. Gayle, IDE, PCMCIA and the CD32's Akiko are not modelled (vAmiga
   has none): WHDLoad installs do not need them.
 - **Which installs.** An `.lha` chosen as Amiga 1200, kept in a folder named `amiga1200` (or `a1200`, `aga`), or whose slave asks for a
-  68020 or for AGA (`WHDLF_Req68020`, `WHDLF_ReqAGA`). Any other install stays the Amiga 500's.
+  68020 or for AGA (`WHDLF_Req68020`, `WHDLF_ReqAGA`), or is named as an AGA game's (« Body Blows AGA », `TrollsAGA.Slave`): the slaves of
+  WHDLoad's first years never set the flag. Any other install stays the Amiga 500's, a name that says « ECS/AGA » included.
 - **Native code.** The 68EC020 instructions seen running become Moira's 68020 code specialised per opcode, with the same one-comparison
   guard as on the Amiga 500. A 68020 instruction's length depends on its extension words (up to 22 bytes): `retrorecomp/m68020_lengths.py`
   holds Moira's own table of where they sit, and the conversion checks it against the Moira it builds. The observation window is 16 bytes: a MOVE between two full-extension
