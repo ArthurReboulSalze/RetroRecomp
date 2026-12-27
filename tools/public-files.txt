@@ -3237,6 +3237,7 @@ tools/runtime_payload.py
 tools/s32x_board_selftest.py
 tools/s32x_join_selftest.py
 tools/saturn_disc_selftest.py
+tools/saturn_engine_selftest.py
 tools/sega16_selftest.py
 tools/sega8_pgo_profile.py
 tools/sega_bank_dispatch_check.py

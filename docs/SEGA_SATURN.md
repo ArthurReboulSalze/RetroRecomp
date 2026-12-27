@@ -33,7 +33,7 @@ PowerSlave that did not end; it is corrected, and he has not played the correcte
 ## 2. What you need
 
 - **A North American or Japanese disc**, in raw sectors of 2,352 bytes: a CUE sheet with its BIN files (one, or one per track), also kept together in one ZIP; a CHD; a CloneCD set (`.ccd` with its `.img`). A lone `.bin`
-  or `.img` is read too: its music tracks are then worked out from the image, and the converter says that they are a guess. Of an `.m3u` list, only the first disc is converted.
+  or `.img` is read too: its music tracks are then worked out from the image, and the converter says that they are a guess. Of an `.m3u` list, only the first disc is converted, and the log says so.
 - **Your own BIOS**, a file of 512 KiB, recognised by its content and never by its name: MPR-17933 (the North American 1.01) for a North American disc, the Japanese 1.00 or 1.01 for a Japanese one. Choose the file in
   **Options**, or a folder that holds both. [Find firmware in a folder…](INSTALLING.md#finding-firmware-in-a-folder) finds them.
 - **Windows or Linux.** On Debian 13 (under WSL), Sega Rally Championship and PowerSlave were converted and compared with the Windows games on fixed routes, without a window: the same pictures (one in four), the same whole
@@ -133,4 +133,5 @@ whatever the number of passes; the cause is not known yet. Quake leaves the 6800
 
 `retrorecomp/systems/sega_saturn.py` (the profile), `saturn.py`, `saturn_disc.py` and `saturn_tracks.py` (discs), `saturn_bios.py`, `saturn_engine.py` (the pinned engine and our patches), `saturn_title.py`,
 `saturn_files.py` and `saturn_learned.py` (what is compiled), `saturn_build.py` and `saturn_conversion.py`; `native/saturn_machine/` (the player shell, the disc the game holds, the patches) and
-`native/hostkit/adapters/rrhk_saturn.c`. Tests: `tests/test_saturn_*.py`; `tools/saturn_disc_selftest.py` holds our disc reader against the engine's.
+`native/hostkit/adapters/rrhk_saturn.c`. Tests: `tests/test_saturn_*.py`; `tools/saturn_disc_selftest.py` holds our disc reader against the engine's;
+`tools/saturn_engine_selftest.py` builds the engine with our patches and runs its own tests, those the patches add among them.

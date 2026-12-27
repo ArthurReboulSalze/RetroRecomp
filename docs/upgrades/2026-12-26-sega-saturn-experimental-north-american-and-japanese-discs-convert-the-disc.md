@@ -12,7 +12,8 @@
   less, with the same native share; Sonic R keeps its fourth. **Passes** set to 7 (`--passes 7`) asks for all of them.
 - **A game that meets unknown code comes back to native code.** Power Slave slowed down when a pot exploded, and stayed slow: the effect's code had never been seen by the conversion, and the second SH-2 then found
   no way back from the interpreter. Every lasting loop is now such a way back, and functions named by a pointer are compiled in more games. Only the unknown code itself is interpreted: the native functions that called
-  it wait. The cases of a program's `switch` tables are compiled whole (Power Slave had met 52 of 515). A loaded quick state had the same cost.
+  it wait, and each runs once whatever a quick state does meanwhile. The cases of a program's `switch` tables are compiled whole (Power Slave had met 52 of 515). A loaded quick state had the same cost.
 - The patches of an engine apply in a data folder that lies inside a git repository too: git skipped them there without a word.
+- **Said rather than silent:** a list of discs (`.m3u`) gives its first disc only, and the log says so; a damaged CloneCD control file is named with what is wrong in it.
 - **Read again once:** the queue reads its discs again at the first start (READING_REVISION 14), so that a Saturn disc added before gets its machine.
 - **What moves:** the Sega Saturn's stamp only. Games made with a developer build convert again; quick states of those are refused, cleanly.
