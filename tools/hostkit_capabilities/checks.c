@@ -3228,7 +3228,7 @@ static void short_texts_script(void) {
 
 /* D67's pictures (only with RR_MENU_SHOTS=<folder>: menu-<name>.bmp there, nothing checked by them): at 1280 x 720 with the virtual pad, the
  * Display tile selected with its note, « Fit the picture » on its Scale row, in English and French, then the F1 page at its top and at
- * its gamepad section. */
+ * its gamepad section, « CRT mask », and the tiles and the options clicked with the mouse. */
 static const char *menu_shots_dir;
 static void menu_shot(const char *name) {
     char path[600];
@@ -3251,7 +3251,13 @@ static void menu_shot_script(void) {
     case 25: menu_shot("help-pad-en"); rr_language_set(1); ui->language = 1; break;
     case 26: for (int i = 0; i < 200 && rrhk_help_section() < RRHK_HELP_PAD; ++i) rrhk_help_scroll(1); break;
     case 29: menu_shot("help-pad-fr"); rr_language_set(0); ui->language = 0; ui->menu = 0; break;
-    case 31: stop = true; break;
+    /* « CRT mask », its row chosen; then the menu by the mouse: a click on the Options tile, then on a row, whose place is said */
+    case 31: ui->filter = RR_FILTER_CRT_FLAT; ui->menu = RRHK_MENU_OPTIONS; option_to(RRHK_KEY_CRT_MASK); break;
+    case 34: menu_shot("crt-mask-en"); ui->filter = 0; ui->menu = 0; key(SDL_SCANCODE_F2); break;
+    case 37: { int x, y; if (hot_place(true, rrhk_hub_tile_of("options"), &x, &y)) { fprintf(stderr, "[shot] mouse-tiles %d %d\n", x, y); menu_shot("mouse-tiles-en"); click(x, y); } break; }
+    case 41: { int x, y; if (hot_place(true, rrhk_option_selected() + 3, &x, &y)) { fprintf(stderr, "[shot] mouse-options %d %d\n", x, y); click(x, y); } break; }
+    case 44: menu_shot("mouse-options-en"); ui->menu = 0; break;
+    case 46: stop = true; break;
     default: break;
     }
 }

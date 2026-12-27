@@ -192,17 +192,7 @@ impl App {
     pub(crate) fn knowledge_menu(&mut self) {
         let Some(rect) = self.layout.buttons.iter().find(|(btn, _)| *btn == Btn::Knowledge).map(|(_, rect)| *rect) else { return };
         let ui = &self.ui;
-        let mut items = vec![
-            Item::Command { label: ui.tr("knowledge_sync"), enabled: ui.player.available, action: Action::Account(AAct::Sync) },
-            Item::Command { label: ui.tr("knowledge_import"), enabled: true, action: Action::Account(AAct::Import) },
-            Item::Command { label: ui.tr("knowledge_export"), enabled: true, action: Action::Account(AAct::Export) },
-            Item::Command { label: ui.tr("memory"), enabled: true, action: Action::Account(AAct::Memory) },
-        ];
-        if ui.phone {
-            items.push(Item::Separator);
-            items.push(Item::Command { label: ui.tr("phone_menu"), enabled: true, action: Action::Account(AAct::Phone) });
-        }
-        let mut menu = Menu::new((rect.x, rect.bottom()), items);
+        let mut menu = Menu::new((rect.x, rect.bottom()), knowledge_items(ui));
         menu.accent = Some(0);
         self.ui.overlay = Some(Overlay::Menu(menu));
     }
@@ -750,6 +740,22 @@ impl App {
         self.memory_load();
     }
 }
+
+/// The Knowledge menu's lines. « My phone » only where this converter makes games for the Android app (its kit is there, or can be fetched).
+fn knowledge_items(ui: &crate::app::Ui) -> Vec<Item> {
+    let mut items = vec![
+        Item::Command { label: ui.tr("knowledge_sync"), enabled: ui.player.available, action: Action::Account(AAct::Sync) },
+        Item::Command { label: ui.tr("knowledge_import"), enabled: true, action: Action::Account(AAct::Import) },
+        Item::Command { label: ui.tr("knowledge_export"), enabled: true, action: Action::Account(AAct::Export) },
+        Item::Command { label: ui.tr("memory"), enabled: true, action: Action::Account(AAct::Memory) },
+    ];
+    if ui.phone {
+        items.push(Item::Separator);
+        items.push(Item::Command { label: ui.tr("phone_menu"), enabled: true, action: Action::Account(AAct::Phone) });
+    }
+    items
+}
+
 /// « My phone »: the number the phone shows, typed once; its address too, asked when the phone was not found by itself. `answer`: op_phone's.
 pub(crate) fn phone_prompt(ui: &crate::app::Ui, answer: &Json) -> Prompt {
     let known = answer.get("known").arr().first().map(|one| (one.get("id").str().to_string(), one.get("name").str().to_string()));
@@ -770,3 +776,17 @@ pub(crate) fn phone_prompt(ui: &crate::app::Ui, answer: &Json) -> Prompt {
     card
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn my_phone_is_in_the_menu_only_where_the_kit_can_be_had() {
+        let mut ui = crate::app::Ui::new();
+        let offered = |ui: &crate::app::Ui| knowledge_items(ui).iter().any(|item| matches!(item, Item::Command { action: Action::Account(AAct::Phone), .. }));
+        assert!(!offered(&ui), "a converter that says nothing of it does not offer it");
+        let before = knowledge_items(&ui).len();
+        ui.phone = true;
+        assert!(offered(&ui) && knowledge_items(&ui).len() == before + 2);
+    }
+}

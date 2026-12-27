@@ -161,6 +161,26 @@ class KitTests(Folder):
             android_kit.install()
 
 
+class WithoutTheKitTests(Folder):
+    """The kit is not published: on an installation without it the window is told so (`phone` of op_hello, op_phone), and no phone is looked for."""
+
+    def test_my_phone_is_not_offered(self):
+        self.assertEqual(android_kit.SHA256, '', 'published: this test then follows the kit, and the change note says that players see « My phone »')
+        with patch.object(android_kit, 'directory', return_value=self.root / 'none'), patch.dict(os.environ):
+            os.environ.pop(android_kit.ARCHIVE_VARIABLE, None)
+            self.assertFalse(android_kit.available())
+            owner = bridge(phone_stop=threading.Event(), phone_lock=threading.Lock())
+            with patch.object(phone_link, 'known', return_value=[phone_link.Phone('p', 'Galaxy', 'word', '192.0.2.7')]), patch.object(phone_link, 'search') as search:
+                self.assertFalse(owner.op_phone()['available'])
+                owner.phone_watch()
+            self.assertIsNone(owner.phone_thread)
+            search.assert_not_called()
+
+    def test_the_window_is_told_when_it_opens(self):
+        source = (Path(__file__).resolve().parents[1] / 'retrorecomp/ui_bridge.py').read_text(encoding='utf-8')
+        self.assertIn("'phone': self.op_phone()['available']", source)
+
+
 class BridgeTests(unittest.TestCase):
     def host(self, **attributes):
         return bridge(**{'phone_stop': threading.Event(), 'phone_lock': threading.Lock(), 'phone_watch': Mock(), 'log_tr': Mock(), **attributes})

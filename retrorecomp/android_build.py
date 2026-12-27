@@ -120,7 +120,7 @@ def build(system: str, report: dict, folder: Path, emit=print) -> Path:
              'RR_ANDROID_HERE': HERE, 'RR_ANDROID_SDL': kit / 'sdl', 'RR_GAME_TARGET': target}
     emit('Building it for Android.')
     run([cmake, '-S', source, '-B', folder, '-G', 'Ninja', *settings, *(f'-D{name}={value.as_posix() if isinstance(value, Path) else value}' for name, value in given.items())], log=log)
-    run([cmake, '--build', folder, '--parallel', build_jobs(), '--target', target], log=log, timeout=7200)
+    run([cmake, '--build', folder, '--config', 'Release', '--parallel', build_jobs(), '--target', target], log=log, timeout=7200)
     return next(folder.rglob(target + '.so'))
 
 
