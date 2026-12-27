@@ -165,7 +165,10 @@ void Machine::others(const RrMemory &memory) {
         const bool bright = !(cia[0].pins(0) & 2);
         if (sound.clock(paula.sound(0) + paula.sound(3), paula.sound(1) + paula.sound(2), bright, sample)) keep_sample(memory, sample);
     }
-    quiet = quiet_clocks(lines);
+    if (by_clock)
+        draw(memory);
+    else
+        quiet = quiet_clocks(lines);
 }
 
 // How many clocks can go by before `others` has something to do.
@@ -309,6 +312,7 @@ uint32_t Machine::write(const RrMemory &memory, uint32_t address, uint16_t value
 }
 
 int Machine::ahead(const RrMemory &memory, uint32_t address, uint32_t clocks, bool byte, bool write, uint16_t &value) {
+    if (by_clock) return -1;
     address &= 0xffffff;
     const Place where = place(memory, address);
     if (where == Place::Fast) {
@@ -337,6 +341,24 @@ int Machine::ahead(const RrMemory &memory, uint32_t address, uint32_t clocks, bo
     owners[agnus.h + at] = OWNER_CPU;
     ahead_at = agnus.now + at;
     return static_cast<int>(waited);
+}
+
+int32_t Machine::word_ahead(const RrMemory &memory, uint32_t address, uint32_t clocks) {
+    address &= 0xffffff;
+    const uint8_t *word;
+    if (address - SLOW_BASE < memory.slow_size)
+        word = memory.slow + (address - SLOW_BASE);
+    else if (address < 0x200000 && (overlay_over || address >= 0x100000))
+        word = memory.chip + (address & (memory.chip_size - 1));
+    else
+        return -1;
+    const int certain = std::min(agnus.steady_left(), static_cast<int>(quiet - late));
+    const uint32_t waited = agnus.planes_in_a_row(clocks), at = clocks + waited;
+    if (clocks == 0 || static_cast<int>(at) > certain || agnus.blitter.running()) return -1;
+    data_ahead = static_cast<uint16_t>(word[0] << 8 | word[1]);
+    owners[agnus.h + at] = OWNER_CPU;
+    ahead_at = agnus.now + at;
+    return static_cast<int32_t>(waited << 16 | data_ahead);
 }
 
 // A read or a write of RAM. Returns the word on the bus.

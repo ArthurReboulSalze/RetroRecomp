@@ -42,6 +42,8 @@ public:
     // The display windows of the lines since the caller last cleared this, in one box: left, top, right, bottom, in low resolution pixels
     // as DIWSTRT counts them and in lines; right and bottom are the first ones outside. All 0: none was open.
     uint16_t window[4]{};
+    // For comparisons: `run` goes clock by clock, every chip in each, and nothing is done ahead. The answers are the same, a frame costs many times more.
+    bool by_clock = false;
 
     // A machine just switched on, its beam at line `v`, clock `h`, and `tick` colour clocks before the CIAs' first tick. `rate`: samples
     // a second, 0 for no sound.
@@ -66,11 +68,14 @@ public:
     // The same `clocks` clocks from now, without running the machine up to there, if the bus is that predictable; -1: it is not. With
     // `run` for those clocks and the ones waited before anything else but `ahead`.
     int ahead(const RrMemory &memory, uint32_t address, uint32_t clocks, bool byte, bool write, uint16_t &value);
+    // Most of what a program asks for: `ahead` for a word it reads from RAM. The clocks waited from bit 16 on, and the word; -1: not that simple.
+    int32_t word_ahead(const RrMemory &memory, uint32_t address, uint32_t clocks);
 
     // The interrupt level the 68000 sees now.
     int interrupt_level() const { return paula.interrupt_level(); }
     // How many clocks can go by in which neither that level nor `frame_over` changes.
     uint32_t still() {
+        if (by_clock) return 0;
         const int certain = paula.level_stays();
         if (certain < 3 || (agnus.v == 0 && agnus.h < 0x12)) return certain < 3 || agnus.h >= 15 ? 0 : 3;
         if (late >= quiet || agnus.blitter.running()) return 3;

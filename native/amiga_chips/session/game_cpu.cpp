@@ -41,7 +41,16 @@ static u16 access(Moira *cpu, i64 &clock, Amiga &amiga, u32 address, u16 value, 
 }
 #define RR_ACCESS(address, value, byte, write) access(const_cast<Moira *>(this), const_cast<Moira *>(this)->clock, amiga, address, value, byte, write)
 u8 Moira::read8(u32 addr) const { return (u8)RR_ACCESS(addr, 0, true, false); }
-u16 Moira::read16(u32 addr) const { return RR_ACCESS(addr, 0, false, false); }
+u16 Moira::read16(u32 addr) const {
+    // Nearly all of them are words of RAM on a bus that is known ahead.
+    Moira *const cpu = const_cast<Moira *>(this);
+    const u32 owed = amiga.owed(clock);
+    const i32 got = rr_machine_word_ahead(amiga.machine, amiga.memory, addr, owed);
+    if (got < 0) return RR_ACCESS(addr, 0, false, false);
+    cpu->clock += 2 * (got >> 16);
+    if (clock >= amiga.limit) run(cpu, amiga, owed + (u32)(got >> 16));
+    return (u16)got;
+}
 u32 Moira::read32(u32 addr) const { return (u32)read16(addr) << 16 | read16(addr + 2); }
 u16 Moira::read16OnReset(u32 addr) const { return read16(addr); }
 u16 Moira::read16Dasm(u32) const { return 0; }

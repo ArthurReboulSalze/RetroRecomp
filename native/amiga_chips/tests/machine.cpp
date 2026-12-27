@@ -11,21 +11,24 @@ using namespace rr_chips;
 namespace {
 
 constexpr uint32_t CHIP = 0x80000;
+constexpr uint32_t SAMPLES = 4096;
 constexpr size_t PICTURE_WIDTH = PAL_CLOCKS * PIXELS;
 
 struct Board {
     Bytes chip = Bytes(CHIP), slow = Bytes(0x80000), fast = Bytes(0x100000), rom = Bytes(0x40000);
     Words picture = Words(228 * 8 * 313);
-    Machine machine{0, 0, 4, 0};
+    std::vector<int16_t> sound;     // left and right in turn, SAMPLES of each; empty: none is kept
+    Machine machine;
 
     // Switched on; `overlay` false: the ROM's overlay already off.
-    explicit Board(bool overlay = false) {
+    explicit Board(bool overlay = false, uint32_t rate = 0) : sound(rate ? 2 * SAMPLES : 0), machine(0, 0, 4, rate) {
         put(rom, 0, {0x1111, 0x4ef9});
         if (!overlay) end_overlay();
     }
     void end_overlay() { write(0xbfe201, 3, true), write(0xbfe001, 2, true); }
     RrMemory memory() {
-        return {chip.data(), slow.data(), fast.data(), rom.data(), CHIP, 0x80000, 0x100000, 0x40000, picture.data(), nullptr, 0, 1};
+        return {chip.data(), slow.data(), fast.data(), rom.data(), CHIP, 0x80000, 0x100000, 0x40000, picture.data(),
+                sound.empty() ? nullptr : reinterpret_cast<int16_t(*)[2]>(sound.data()), static_cast<uint32_t>(sound.size() / 2), 1};
     }
     uint16_t read(uint32_t address) {
         uint32_t waited;
@@ -147,67 +150,162 @@ TEST(machine_colour_written_by_the_cpu_is_in_the_picture_and_a_copy_is_a_snapsho
     CHECK(first == board.picture && std::equal(after.owners, after.owners + MOST_CLOCKS, board.machine.owners));
 }
 
-// The same accesses of the CPU on two machines: one runs clock by clock, the other in stretches, as a game's session does it, as late as it may.
-TEST(machine_in_stretches_is_the_machine_clock_by_clock) {
-    Board one, other;
-    uint32_t seed = 7, owed = 0, still = 0, early = 0;
+// The same accesses of the CPU on two machines: one runs clock by clock, the other in stretches, as a game's session does it, as late as it may. Bitplanes,
+// sprites, blits, a Copper list, four channels of sound, the CIAs' timers, the keyboard and interlace, all by chance. `by_clock`: the first one as
+// Machine::by_clock has it, `run` too, and Denise with each clock.
+static void in_stretches(bool ecs, bool ntsc, bool by_clock, uint32_t seed) {
+    constexpr uint32_t LIST = 0x20000, LIST_LINES = 40;
+    Board one(false, 48000), other(false, 48000);
+    for (Board *board : {&one, &other}) board->machine.model(ecs, ntsc), board->machine.keyboard = Keyboard(true), board->machine.overlay_over = true;
+    one.machine.by_clock = by_clock;
+    uint32_t owed = 0, still = 0, early = 0, quick = 0, sounds = 0, loud = 0, frames = 0, fields = 0, level_2 = 0, level_6 = 0, codes = 0;
     const auto random = [&](uint32_t below) { return (seed = seed * 1664525 + 1013904223, seed >> 8) % below; };
     const auto catch_up = [&] {
         if (!owed) return;
         other.machine.run(other.memory(), std::exchange(owed, 0u));
         still = other.machine.still();
     };
-    const auto access = [&](uint32_t address, uint16_t value, bool write) {
+    const auto access = [&](uint32_t address, uint16_t value, bool write, bool byte = false) {
         uint32_t waited[2] = {0, 0};
         uint16_t got[2] = {value, value};
         if (write)
-            waited[0] = one.machine.write(one.memory(), address, value, false);
+            waited[0] = one.machine.write(one.memory(), address, value, byte);
         else
-            got[0] = one.machine.read(one.memory(), address, false, waited[0]);
-        const int more = other.machine.ahead(other.memory(), address, owed, false, write, got[1]);
+            got[0] = one.machine.read(one.memory(), address, byte, waited[0]);
+        // As a session does: a word of RAM by the short way first, which must not give up where the other does not.
+        const int32_t both = byte || write ? -1 : other.machine.word_ahead(other.memory(), address, owed);
+        if (both >= 0) got[1] = static_cast<uint16_t>(both), quick++;
+        const int more = both >= 0 ? both >> 16 : other.machine.ahead(other.memory(), address, owed, byte, write, got[1]);
+        CHECK(both >= 0 || more < 0 || byte || write || address >= 0xd00000);
         if (more >= 0) {
             waited[1] = static_cast<uint32_t>(more), early += owed > 0, owed += waited[1];
         } else {
             catch_up(), still = 0;
             if (write)
-                waited[1] = other.machine.write(other.memory(), address, value, false);
+                waited[1] = other.machine.write(other.memory(), address, value, byte);
             else
-                got[1] = other.machine.read(other.memory(), address, false, waited[1]);
+                got[1] = other.machine.read(other.memory(), address, byte, waited[1]);
         }
         CHECK(waited[0] == waited[1] && got[0] == got[1]);
+        return got[0];
     };
     const auto custom = [&](uint32_t reg, uint32_t value) { access(0xdff000 + reg, static_cast<uint16_t>(value), true); };
+    // `reg` 0 to 15 of CIA A or B.
+    const auto cia = [&](bool second, uint32_t reg, uint32_t value) { access((second ? 0xbfd000u : 0xbfe001u) | reg << 8, static_cast<uint16_t>(value), true, true); };
+    const auto mode = [&] { return random(7) << 12 | random(4) << 10 | (random(4) ? 0 : 0x8000) | (random(3) ? 0 : 4) | (ecs && !random(6) ? 0x40 : 0); };
+    // A line of the Copper's list: a WAIT, at times a SKIP, and what it writes: colours, scroll, planes' and sprites' pointers, the sound's volume.
+    const auto line_of_the_list = [&](uint32_t line) {
+        const uint32_t v = 0x20 + line * 6 + random(4), what = random(8);
+        const uint32_t reg = what < 4 ? 0x180 + 2 * random(32) : what == 4 ? 0x102 : what == 5 ? 0x0e2 + 4 * random(6) : what == 6 ? 0x122 + 4 * random(8) : 0x0a8 + 16 * random(4);
+        const uint32_t value = what == 5 ? 2 * random(0x4000) : what == 7 ? random(65) : random(0x1000);
+        const uint32_t words[] = {(v & 0xff) << 8 | random(0x70) << 1 | 1, random(8) ? 0xfffe : 0x7ffe | random(2), reg, value, 0x180 + 2 * random(32), random(0x1000)};
+        for (uint32_t n = 0; n < std::size(words); n++) access(LIST + 2 * (line * 6 + n), static_cast<uint16_t>(words[n]), true);
+    };
     for (uint32_t n = 0; n < 0x8000; n += 2) access(0x10000 + n, static_cast<uint16_t>(random(0x10000)), true);
-    custom(0x08e, 0x2c81), custom(0x090, 0x2cc1), custom(0x092, 0x38), custom(0x094, 0xd0), custom(0x096, 0x83ef), custom(0x09a, 0xc0f0);
+    for (uint32_t line = 0; line < LIST_LINES; line++) line_of_the_list(line);
+    access(LIST + 12 * LIST_LINES, 0xffff, true), access(LIST + 12 * LIST_LINES + 2, 0xfffe, true);
+    custom(0x080, LIST >> 16), custom(0x082, LIST & 0xffff);
+    custom(0x08e, 0x2c81), custom(0x090, 0x2cc1), custom(0x092, 0x38), custom(0x094, 0xd0), custom(0x096, 0x83ef), custom(0x09a, 0xe0f8);
+    custom(0x108, 0xffd8), custom(0x10a, 0xffd8);       // a line again and again, so that the CPU writes where the bitplanes read
     for (uint32_t n = 0; n < 32; n++) custom(0x180 + 2 * n, random(0x1000));
+    for (uint32_t n = 0; n < 4; n++) custom(0x0a0 + 16 * n, 1), custom(0x0a2 + 16 * n, 0x1000 * n), custom(0x0a4 + 16 * n, 4), custom(0x0a6 + 16 * n, 200 + 50 * n), custom(0x0a8 + 16 * n, 40);
+    for (const bool second : {false, true}) cia(second, 13, 0x8b), cia(second, 4, 0x40), cia(second, 5, 2), cia(second, 14, 0x11), cia(second, 6, 7), cia(second, 7, 1), cia(second, 15, 0x11);
     for (int n = 0; n < 150000; n++) {
         const uint32_t clocks = 1 + random(4);
-        one.clocks(static_cast<int>(clocks)), owed += clocks;
+        if (by_clock)
+            one.machine.run(one.memory(), clocks);
+        else
+            one.clocks(static_cast<int>(clocks));
+        owed += clocks;
         if (owed > still) catch_up();
-        SAME(one.machine.interrupt_level(), other.machine.interrupt_level());
+        const int level = one.machine.interrupt_level();
+        SAME(level, other.machine.interrupt_level());
+        level_2 += level == 2, level_6 += level == 6;
         CHECK(one.machine.frame_over == other.machine.frame_over);
         const uint32_t what = random(400);
-        if (what < 200) access(random(4) ? 0x10000 + 2 * random(0x4000) : 0xc00000 + 2 * random(0x100), static_cast<uint16_t>(seed), what < 60);
+        if (what < 200) access(random(4) ? 0x10000 + 2 * random(random(2) ? 0x40 : 0x4000) : 0xc00000 + 2 * random(0x100), static_cast<uint16_t>(seed), what < 60, !random(4));
         if (what >= 200 && what < 230) access(0xdff000 + (random(2) ? 0x006 : 0x01e), 0, false);
-        if (what == 230) custom(0x100, random(7) << 12 | random(4) << 10 | (random(4) ? 0 : 0x8000));
+        if (what == 230) custom(0x100, mode());
         if (what == 231) custom(0x102, random(0x100));
         if (what == 232) custom(0x09c, 0x3fff);
-        if (what == 233) custom(0x0a4 + 16 * random(4), 1 + random(8)), custom(0x0a6, 124 + random(300)), custom(0x0a8, random(65));
-        if (what >= 234 && what < 242) custom(0x0e2 + 4 * random(6), 2 * random(0x4000)), custom(0x0e0 + 4 * random(6), 1);
+        if (what == 233) custom(0x0a4 + 16 * random(4), 1 + random(8)), custom(0x0a6 + 16 * random(4), 124 + random(300)), custom(0x0a8 + 16 * random(4), random(65));
+        if (what >= 234 && what < 242) custom(0x0e2 + 4 * random(6), 2 * random(random(4) ? 0x20 : 0x4000)), custom(0x0e0 + 4 * random(6), 1);
         if (what >= 242 && what < 246) custom(0x140 + 2 * random(32), random(0x10000));
         if (what == 246 && !(one.machine.dmaconr() & 0x4000)) {
             custom(0x040, random(0x10000)), custom(0x042, random(0x10000) & 0xf01e), custom(0x044, 0xffff), custom(0x046, random(0x10000));
             for (const uint32_t reg : {0x048u, 0x04cu, 0x050u, 0x054u}) custom(reg, 1), custom(reg + 2, 2 * random(0x4000));
             custom(0x058, random(40) << 6 | (1 + random(20)));
         }
-        if (what == 247) access(0xbfe001 & ~1u, 0, false);
-        if (std::exchange(one.machine.frame_over, false)) catch_up(), other.machine.frame_over = false, still = 0;
+        if (what == 247) access(0xbfe000 | random(16) << 8, 0, false);
+        if (what == 248) line_of_the_list(random(LIST_LINES));
+        if (what == 249) cia(random(2), random(4) ? 4 + random(4) : 14 + random(2), random(4) ? random(0x100) : 0x11);
+        // What an interrupt's program does: the CIAs' flags read, the keyboard's code and its answer, INTREQ.
+        if (what == 250) access(0xbfed01, 0, false, true), access(0xbfdd00, 0, false, true), custom(0x09c, 0x2008);
+        if (what == 251) codes += access(0xbfec01, 0, false, true) != 0, cia(false, 14, 0x51);
+        if (what == 252) cia(false, 14, 0x11);
+        if (what == 253 && !random(3)) {
+            catch_up(), still = 0;
+            const auto key = static_cast<uint8_t>(random(0x60));
+            const bool down = random(2);
+            for (Board *board : {&one, &other}) board->machine.settle(), board->machine.keyboard.key(key, down);
+        }
+        if (ecs && what == 254) custom(0x1e4, random(0x40) << 8 | random(8)), custom(0x106, random(4) << 5);
+        if (std::exchange(one.machine.frame_over, false)) {
+            catch_up(), other.machine.frame_over = false, still = 0;
+            frames++, fields += one.machine.agnus.interlaced();
+            // The sound of the last clocks may still be owed: with 0 clocks all of it is there.
+            for (Board *board : {&one, &other}) board->machine.run(board->memory(), 0);
+            SAME(one.machine.samples, other.machine.samples);
+            CHECK(one.sound == other.sound);
+            sounds += one.machine.samples;
+            loud += static_cast<uint32_t>(std::count_if(one.sound.begin(), one.sound.end(), [](int16_t v) { return v > 500 || v < -500; }));
+            one.machine.samples = other.machine.samples = 0;
+        }
     }
+    // To the start of a row: what is drawn of the present one is not the same with each clock and with each line.
     catch_up();
-    one.clocks(227), other.machine.run(other.memory(), 227);
-    CHECK(early > 10000);
+    do one.clocks(1), other.clocks(1);
+    while (one.machine.agnus.h != (ecs || ntsc ? 0x12 : 0));
+    // That it was all there: accesses ahead, frames of sound, both CIAs' interrupts, the keyboard, interlace.
+    CHECK(early > 5000 && quick > 1000 && frames > 4 && fields > 0 && fields < frames);
+    CHECK(sounds > frames * 600 && loud > 1000 && level_2 > 10 && level_6 > 100 && codes > 5);
     CHECK(one.chip == other.chip && one.slow == other.slow);
     CHECK(one.picture == other.picture);
+}
+
+TEST(machine_in_stretches_is_the_machine_clock_by_clock) { in_stretches(false, false, false, 7); }
+TEST(machine_in_stretches_is_the_machine_clock_by_clock_ecs) { in_stretches(true, false, false, 8); }
+TEST(machine_in_stretches_is_the_machine_clock_by_clock_60_hz) { in_stretches(false, true, true, 11); }
+TEST(machine_in_stretches_is_the_machine_clock_by_clock_ecs_60_hz) { in_stretches(true, true, true, 10); }
+
+// A code nobody answers: the keyboard counts 143 milliseconds, most of them in stretches, and then sends a bit.
+TEST(machine_keyboard_counts_its_patience_in_stretches) {
+    Board boards[2];
+    int left[2] = {0, 0};
+    for (int n = 0; n < 2; n++) {
+        Machine &machine = boards[n].machine;
+        machine.keyboard = Keyboard(true);
+        machine.keyboard.key(0x20, true);
+        if (n)
+            machine.run(boards[n].memory(), 400000);
+        else
+            boards[n].clocks(400000);
+        machine.settle();
+        for (Keyboard keyboard = machine.keyboard; keyboard.clock(false) < 0 && left[n] < 200000;) left[n]++;
+    }
+    SAME(left[0], left[1]);
+    CHECK(left[0] > 90000 && left[0] < 120000);
+}
+
+TEST(machine_told_to_go_clock_by_clock_owes_nothing) {
+    Board board;
+    board.machine.by_clock = true;
+    board.beam_to(60, 0x20);
+    board.machine.run(board.memory(), 3);
+    uint16_t value = 0;
+    SAME(board.machine.still(), 0);
+    SAME(board.machine.ahead(board.memory(), 0x1000, 2, false, false, value), -1);
+    SAME(board.machine.word_ahead(board.memory(), 0x1000, 2), -1);
 }
 
 TEST(machine_reading_a_register_that_only_takes_writes_writes_it) {

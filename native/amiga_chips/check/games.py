@@ -1,13 +1,14 @@
 """What a frame costs on two players or more, in scenes made like games: no ROM, no Kickstart, no game (MIT).
 
-    python -B check/games.py --rr <Retro-Recomp source folder> vAmiga=<player> chips=<player> [--frames 500] [--repeats 9] [--work DIR]
+    python -B check/games.py --rr <Retro-Recomp source folder> vAmiga=<player> chips=<player> [--frames 500] [--repeats 9] [--limit 120] [--work DIR]
 
 Each scene is an authored WHDLoad install: bitplanes full of a random picture, sprites used three times, a Copper list with colours at every few lines, bobs
 through the Blitter's cookie-cut or lines, four channels of sound, and a 68000 that works, waits for the Blitter and waits for the frame, in chip RAM. The
 players are builds that take `--install`: vAmiga's is the reference one a conversion makes (.build/amiga/<system>/<key>/reference/build), ours is `session` built without
 RR_AMIGA_GENERATED. All the instructions run on the interpreter, Moira in both. The players run at the same time, a core each, so that a busy
 machine slows all of them alike; the start of the program is not counted. Build all of them with the same compiler. The last picture of each has to be the same
-(RR_ECS=1 in the environment gives ours the ECS Denise).
+(RR_ECS=1 in the environment gives ours the ECS Denise). They run at a low priority, without a console window on Windows, and one that takes longer than
+`--limit` seconds is stopped, and the check with it.
 """
 import argparse
 import os
@@ -189,6 +190,7 @@ def main() -> int:
     parser.add_argument('--rr', type=Path, required=True)
     parser.add_argument('--frames', type=int, default=500)
     parser.add_argument('--repeats', type=int, default=9)
+    parser.add_argument('--limit', type=float, default=120, help='seconds a player may take for one run')
     parser.add_argument('--work', type=Path)
     arguments = parser.parse_args()
     for folder in (arguments.rr.resolve(), arguments.rr.resolve() / 'tools'):
@@ -196,11 +198,15 @@ def main() -> int:
     import amiga_rollback_selftest as authored
     players = {name: Path(path).resolve() for name, path in (one.split('=', 1) for one in arguments.players)}
     different = 0
+    # A low priority: a class of its own on Windows; on Linux the players take it from this process.
+    hidden = subprocess.CREATE_NO_WINDOW | subprocess.BELOW_NORMAL_PRIORITY_CLASS if os.name == 'nt' else 0
+    if os.name != 'nt':
+        os.nice(10)
     with tempfile.TemporaryDirectory(dir=arguments.work) as work, ThreadPoolExecutor(len(players)) as pool:
         def seconds(name: str, game: Path, frames: int, *more: str) -> float:
             start = time.perf_counter()
             subprocess.run([players[name], '--headless', '--reference-cpu', '--install', game, '--saves', Path(work) / f'saves-{name}', '--frames', str(frames), *more],
-                           cwd=work, check=True, capture_output=True, env={**os.environ, 'SDL_AUDIODRIVER': 'dummy'})
+                           cwd=work, check=True, capture_output=True, timeout=arguments.limit, creationflags=hidden, env={**os.environ, 'SDL_AUDIODRIVER': 'dummy'})
             return time.perf_counter() - start
 
         def all_at_once(game: Path, frames: int) -> list[float]:
@@ -226,4 +232,7 @@ def main() -> int:
 
 
 if __name__ == '__main__':
-    raise SystemExit(main())
+    try:
+        raise SystemExit(main())
+    except subprocess.TimeoutExpired as slow:
+        raise SystemExit(f'{slow.cmd[0]} took longer than {slow.timeout:g} seconds (--limit): stopped.') from None
