@@ -24,7 +24,8 @@ No root, no account. If the phone answers « There was a problem parsing the pac
 ## Install it
 
 1. On the phone, download `Retro-Recomp-Android-beta.apk` from the [releases page](https://github.com/ArthurReboulSalze/RetroRecomp/releases) and from nowhere else.
-2. Open it. Android says that this browser may not install apps: allow it for this once, go back, and choose Install.
+2. Open it. Android may say that this app is not allowed to install others: allow it for this once, go back, and choose Install. Google Play may offer to scan the file first:
+   on our Xiaomi it did, and found nothing.
 
 The app is called **Retro-Recomp Beta**.
 
@@ -33,7 +34,8 @@ The app is called **Retro-Recomp Beta**.
 1. On the phone, tap the round arrows, then « Get games from my PC ». A number appears.
 2. On the PC, open Retro-Recomp, then Knowledge › « My phone », and type the number. Once is enough: next time the two find each other.
 3. On the phone, tick the games you want, then « Get ». The PC makes each one for the phone (one to a few minutes, by machine), sends it, checks that it arrived whole,
-   and removes its own copy of the phone's version. The PC's game stays as it is.
+   and removes its own copy of the phone's version. The PC's game stays as it is. A bar shows the four steps; touch it to read what the PC says. Keep the app in
+   front until the end: the phone stops listening when another app, or a dark screen, takes its place, and goes on when you are back.
 
 If the PC does not find the phone, it asks for the address that the phone shows under the number. The three last digits of the number are the end of that
 address. If the phone finds no network, look at its settings: some phones (LineageOS) can forbid the network to one app.
@@ -59,8 +61,8 @@ A machine is offered only once one of its games was made by the PC and played on
 | MSX, MSX2 | Nemesis; Vampire Killer |
 | ZX Spectrum, Amstrad CPC | Manic Miner; Bomb Jack, with a keyboard on the screen |
 
-Tried means started, seen and played for a while on **one phone**: a Samsung Galaxy A70 (2019) with Android 15 (LineageOS). Another phone, or an Android older
-than 15, has not been tried: if yours works, or does not, [tell me](#report-a-problem).
+Tried means started and seen on a Samsung Galaxy A70 (2019) with Android 15 (LineageOS). Sonic and Super Mario Bros. 3 were also played on a Xiaomi Redmi Note 8 Pro with
+Android 10 (MIUI 12, not rooted). No other phone, and no Android from 11 to 14, has been tried: if yours works, or does not, [tell me](#report-a-problem).
 
 The other machines of Retro-Recomp are listed as « not on Android yet ».
 
