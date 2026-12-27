@@ -1,13 +1,13 @@
 """Check the Amiga's CD32 pad (seven buttons, read one by one) without a game.
 
-    python -B tools/amiga_cd32_pad_selftest.py [--work .build/amiga-cd32-pad-selftest] [--vamiga PATH]
+    python -B tools/amiga_cd32_pad_selftest.py [--work .build/amiga-cd32-pad-selftest] [--vamiga PATH] [--chips]
 
 Authors a WHDLoad slave of its own (no game, no ROM, no Kickstart): its 68000 program reads both control ports over and over as
 lowlevel.library's ReadJoyPort reads a CD32 pad (pin 6 made an output of CIA-A and held low, pin 5 driven low through POTGO, then
 nine reads of pin 9 through POTGOR with one clock, high then low, after each), puts pin 5 and pin 6 back as inputs and reads each
 port as a joystick (CIA-A's port A and POTGOR), then stores what it read. Then builds native/amiga_machine/amiga_cd32_pad_checks.cpp
 on the session (interpreted CPU) and runs it on the Amiga 500 and the Amiga 1200, with CD32 pads and with joysticks
-(amiga_cd32_pad_checks.cpp says each check). Exit status 0 only when the four runs pass. A developer check, never part of a
+(amiga_cd32_pad_checks.cpp says each check). `--chips`: the same on RR-Chips, the core in development (native/amiga_chips). Exit status 0 only when the four runs pass. A developer check, never part of a
 conversion. The protocol and the changes to vAmiga: retrorecomp/amiga_vamiga_ports.py.
 """
 import argparse
@@ -102,16 +102,40 @@ endif()
     return build_executable(folder, 'amiga_cd32_pad_checks')
 
 
+def build_chips(work: Path, core: Path) -> Path:
+    """The same checks on RR-Chips' session."""
+    from retrorecomp.core import run, toolchain
+    from retrorecomp.platforms import build_executable, build_jobs, cmake_target_args, sdl_install
+    native = (ROOT / 'native').as_posix()
+    source = work / 'cmake'
+    source.mkdir(parents=True, exist_ok=True)
+    (source / 'CMakeLists.txt').write_text(f"""cmake_minimum_required(VERSION 3.20)
+project(RrChipsCd32Pad LANGUAGES C CXX)
+set(CMAKE_CXX_STANDARD 20)
+add_subdirectory("{native}/amiga_chips/session" session EXCLUDE_FROM_ALL)
+add_executable(amiga_cd32_pad_checks "{native}/amiga_machine/amiga_cd32_pad_checks.cpp")
+target_link_libraries(amiga_cd32_pad_checks PRIVATE session)
+target_compile_definitions(amiga_cd32_pad_checks PRIVATE RR_NO_SESSION)
+""", encoding='utf-8', newline='\n')
+    folder = work / 'build'
+    cmake, generator = toolchain()
+    run([cmake, '-S', source, '-B', folder, '-G', generator, *cmake_target_args(), '-DCMAKE_BUILD_TYPE=Release', f'-DCMAKE_PREFIX_PATH={sdl_install().as_posix()}',
+         f'-DRR_NATIVE={native}', f'-DRR_MOIRA={(core / "Components/CPU/Moira").as_posix()}'], log=work / 'build.log', cwd=work)
+    run([cmake, '--build', folder, '--parallel', build_jobs(), '--target', 'amiga_cd32_pad_checks'], log=work / 'build.log', timeout=7200, cwd=work)
+    return build_executable(folder, 'amiga_cd32_pad_checks')
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument('--work', type=Path, default=ROOT / '.build' / 'amiga-cd32-pad-selftest')
+    parser.add_argument('--work', type=Path, help='default: .build/amiga-cd32-pad-selftest, with -chips for --chips')
     parser.add_argument('--vamiga', type=Path, help='the pinned vAmiga checkout (default: the workspace .deps)')
+    parser.add_argument('--chips', action='store_true', help='check RR-Chips, the core in development, in place of vAmiga')
     args = parser.parse_args()
     from retrorecomp import amiga_vamiga, amiga_vamiga_session
-    work = args.work.resolve()
+    work = (args.work or ROOT / '.build' / ('amiga-cd32-pad-selftest' + '-chips' * args.chips)).resolve()
     work.mkdir(parents=True, exist_ok=True)
     core = amiga_vamiga_session.adapt(args.vamiga or amiga_vamiga.source(), work / 'vamiga')
-    checks = build(work, core)
+    checks = (build_chips if args.chips else build)(work, core)
     (work / 'cd32pad.slave').write_bytes(slave(program()))
     flags = subprocess.CREATE_NO_WINDOW if sys.platform == 'win32' else 0
     results = []

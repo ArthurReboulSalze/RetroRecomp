@@ -38,6 +38,8 @@ public:
     uint8_t look(uint8_t reg) const;
     // The interrupt line is down.
     bool interrupts() const { return line; }
+    // The program drives this pin of port A high.
+    bool drives_high(int pin) const { return port[0] & direction[0] & 1 << pin; }
     // The pins of port A or B (0 or 1).
     uint8_t pins(int number) const;
     // The serial line is held low by the CIA: how a program tells the keyboard that it took a key.

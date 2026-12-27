@@ -201,3 +201,23 @@ TEST(ports_sticks_and_mice) {
     mouse(port, 5, -1);
     SAME(position(port), 0xfb01);
 }
+
+TEST(ports_the_cd32_pad_gives_its_buttons_one_by_one) {
+    for (int held = 0; held < 128; held++) {
+        Pad pad;
+        pad.there = true, pad.held = static_cast<uint8_t>(held);
+        pad.lines(false, false, false);
+        SAME(pad.pin6_low(), (held & Pad::RED) != 0);
+        SAME(pad.pin9_low(), (held & Pad::BLUE) != 0);
+        pad.lines(true, false, false);
+        pad.held = static_cast<uint8_t>(~held & 127);           // too late: they are caught
+        for (int n = 0; n < 12; n++) {
+            SAME(pad.pin9_low(), n < 7 ? (held >> n & 1) : n > 7);
+            CHECK(!pad.pin6_low());
+            pad.lines(true, true, false);
+            pad.lines(true, false, false);
+        }
+        pad.lines(false, false, false);
+        SAME(pad.pin9_low(), !(held & Pad::BLUE));
+    }
+}

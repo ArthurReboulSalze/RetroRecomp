@@ -1,4 +1,4 @@
-"""The Amiga 500's second core, RR-Chips (OCS or ECS, 50 or 60 Hz): a machine of our own (native/amiga_chips) in the place of vAmiga's. In development,
+"""The second core of the Amiga 500 (OCS or ECS, 50 or 60 Hz) and of the Amiga 1200 (AGA, PAL), RR-Chips: a machine of our own (native/amiga_chips) in the place of vAmiga's. In development,
 offered nowhere and publishing nothing (machine_cores.py, docs/AMIGA.md « A second core in development »).
 
 `convert` is the converter the batch calls for this core (machine_cores.Core.converter). It runs the machine's own conversion, unchanged, in a
@@ -24,6 +24,7 @@ from .paths import ASSETS, ROOT
 
 SWITCH = 'RETRO_RECOMP_AMIGA_CHIPS'     # a developer who runs Retro-Recomp from its source sets it to 1
 ECS = 'RR_ECS'  # the same developer sets it to 1 for the ECS Denise, which the reference (OCS) does not have; session.cpp reads it
+A1200 = 'a1200'
 CHIPS = ASSETS / 'native/amiga_chips'
 PASSED_ON = ('title', 'variant', 'scan_level', 'frames', 'passes', 'amiga_kickstart', 'standard_override')       # the options the conversion takes from the batch
 ATTEMPTS = 3        # how many times the game is converted when others convert it too at the same moment
@@ -40,23 +41,15 @@ def offered() -> bool:
     return os.environ.get(SWITCH) == '1' and not getattr(sys, 'frozen', False) and (CHIPS / 'CMakeLists.txt').is_file()
 
 
-def slave_of(source) -> bytes:
-    """The install's WHDLoad slave, as the conversion takes it from the archive."""
-    from . import amiga_media, amiga_whdload
-    blob = source.data()
-    chosen = amiga_whdload.install(blob, choose=source.slave_path).slave_path
-    return amiga_media.extract(blob, next(member for member in amiga_media.members(blob) if member.name == chosen))
-
-
-def refused(source, kick) -> str:
+def refused(source, kick, system: str = 'amiga') -> str:
     """Why this machine cannot take an install, '' when it can: said before the long part of the conversion."""
-    from .amiga_conversion import cd32_pad, is_floppy
+    from .amiga_conversion import is_floppy, ntsc_install
     if is_floppy(source):
         return 'RR-Chips has no floppy drive yet.'
+    if system == A1200:
+        return 'RR-Chips has no 60 Hz Amiga 1200 yet.' if ntsc_install(source) else ''
     if kick is not None:
-        return 'RR-Chips has not run an install that needs a Kickstart yet.'
-    if cd32_pad(source, slave_of(source)):
-        return 'RR-Chips has no CD32 pads yet, and this install gets them.'
+        return 'RR-Chips has not run an Amiga 500 install that needs a Kickstart yet.'
     return ''
 
 
@@ -129,28 +122,28 @@ def still_there(checks: Path) -> bool:
     return max(checks.parent.glob('qa-*'), key=lambda folder: folder.stat().st_mtime_ns) == checks
 
 
-def trial(path: Path, *, emit=print, **options) -> dict:
+def trial(path: Path, *, emit=print, system='amiga', **options) -> dict:
     """One game converted and measured on our machine. Returns the report, also written as `chips-report.json` in the work folder."""
     from . import amiga_kickstart
     from .amiga import read_input
-    from .amiga_conversion import A500, is_floppy, ntsc_install
+    from .amiga_conversion import MODELS, is_floppy, ntsc_install
     from .core import run_process
     from .library import atomic_json, entry_lock
     began = time.perf_counter()
     source = read_input(Path(path), options.get('variant') or '')
     try:
-        kick = None if is_floppy(source) else amiga_kickstart.require(options.get('amiga_kickstart'), Path(path), plain_68000=True, slave=source.slave_path)
+        kick = None if is_floppy(source) else amiga_kickstart.require(options.get('amiga_kickstart'), Path(path), plain_68000=system != A1200, slave=source.slave_path)
     except ValueError as error:
         raise ConversionError(str(error)) from None
-    if reason := refused(source, kick):
+    if reason := refused(source, kick, system):
         raise ConversionError(reason)
     home = ROOT / '.build' / 'amiga-chips'
-    project = home / source.sha256[:16]
+    project = home / (source.sha256[:16] + ('-' + system if system == A1200 else ''))     # one archive may be converted for both machines
     with entry_lock(project, timeout=3600):
         emit('Amiga (RR-Chips): converting the game as today, for its translated code and its reference runs.')
         settings = {name: options[name] for name in PASSED_ON if options.get(name) is not None}
         asked = project / 'conversion.json'
-        asked.write_text(json.dumps({'path': str(path), 'output': str(project / 'conversion'), **settings}, default=str), encoding='utf-8')
+        asked.write_text(json.dumps({'path': str(path), 'output': str(project / 'conversion'), 'system': system, **settings}, default=str), encoding='utf-8')
         for attempt in range(ATTEMPTS):
             if attempt:
                 emit('Amiga (RR-Chips): another conversion of this game came in between; converting it again.')
@@ -191,27 +184,32 @@ def trial(path: Path, *, emit=print, **options) -> dict:
                            'resload_match': (folder / 'resload.log').read_bytes() == (reference / 'resload.log').read_bytes(),
                            'native_entries': native, 'interpreted_opcodes': interpreted,
                            'interpreter_percent': 100 * interpreted / max(1, native + interpreted), 'nonblack_frames': result['nonblack_frames']})
-        report = {'tool': 'Retro-Recomp', 'core': 'chips', 'system': 'amiga', 'title': base['executable'], 'source_identity': source.sha256,
-                  'published': False, 'game': str(player), 'model': A500.description, 'video': 'NTSC' if ntsc_install(source) else 'PAL',
-                  'denise': 'ECS' if ecs_denise() else 'OCS', 'routes': routes, 'followed_the_reference': all(map(followed, routes)),
+        report = {'tool': 'Retro-Recomp', 'core': 'chips', 'system': system, 'title': base['executable'], 'source_identity': source.sha256,
+                  'published': False, 'game': str(player), 'model': MODELS[system].description, 'video': 'NTSC' if ntsc_install(source) else 'PAL',
+                  'denise': 'Lisa' if system == A1200 else 'ECS' if ecs_denise() else 'OCS', 'routes': routes, 'followed_the_reference': all(map(followed, routes)),
                   'reference': 'this conversion\'s fresh vAmiga runs (interpreted CPU); our chips in « like vAmiga » mode',
                   'native_code': 'final_checks of the conversion it starts from, and `routes` here for the counted interpreter',
-                  'chips': 'Agnus, Copper, Blitter, Denise, Paula, CIAs: our own code, run clock by clock, not translated from a program',
+                  'chips': ('Alice, Copper, Blitter, Lisa' if system == A1200 else 'Agnus, Copper, Blitter, Denise') + ', Paula, CIAs: our own code, run clock by clock, not translated from a program',
                   'hardware_accuracy_validated': False, 'full_game_validated': False, 'latency_ms': None,
                   'conversion_report': str(project / 'conversion' / 'conversion-report.json'), 'wall_seconds': round(time.perf_counter() - began, 3)}
         atomic_json(project / 'chips-report.json', report)
         return {**report, 'report': project / 'chips-report.json'}
 
 
-def convert(path, *, profile=None, emit=print, **options) -> Path:
-    """The batch's converter for this core: it measures, and publishes nothing."""
+def convert(path, *, profile=None, emit=print, system='amiga', **options) -> Path:
+    """The batch's converter for this core on the Amiga 500: it measures, and publishes nothing."""
     if profile is not None:
         raise ConversionError('Amiga installs are read from their content; TOML cartridge profiles do not apply.')
-    done = trial(Path(path), emit=emit, **options)
+    done = trial(Path(path), emit=emit, system=system, **options)
     frames = sum(row['frames'] for row in done['routes'])
     result = (f'{frames} frames: pictures, RAM and CPU registers all as in the reference.' if done['followed_the_reference'] else
               'Some frames are not as in the reference.')
     raise NothingPublished(MEASURED.format(result=result, report=done['report']))
+
+
+def convert_1200(path, **options) -> Path:
+    """The same on the Amiga 1200, whose Kickstart has an option of its own (systems/amiga.py)."""
+    return convert(path, system=A1200, amiga_kickstart=options.pop('a1200_kickstart', None), **options)
 
 
 def _conversion(settings: Path) -> int:

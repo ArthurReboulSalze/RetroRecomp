@@ -12,6 +12,8 @@ struct Rnd {
     }
     uint32_t operator()(uint32_t n) { return (*this)() % n; }
 };
+// Set by the Amiga 1200's check: Alice's and Lisa's registers, and the 68020's own instructions and addresses.
+static bool amiga_1200;
 struct Program {
     std::vector<uint8_t> chip, slow;
 };
@@ -68,6 +70,47 @@ static void screen(Assembler &a, Rnd &r, bool copper) {
     if (copper) a.custom_long(0x080, LIST), a.custom(0x088, 0);
 }
 
+// What an Amiga 1200 adds to a screen: wide fetches, eight planes, the other banks and the low halves of the colours, sprites of other sizes.
+static void screen_1200(Assembler &a, Rnd &r) {
+    const uint32_t con3 = (r() & 0xe000) | 0x0c00 | r(4) << 6;
+    a.custom(0x106, con3 | 0x200);
+    for (uint32_t n = 0; n < 16; n++) a.custom(0x180 + 2 * r(32), r() & 0xfff);
+    a.custom(0x106, con3);
+    a.custom(0x1fc, r(4) | r(4) << 2);
+    a.custom(0x10c, r(3) ? 0x0011 : r());
+    if (r(3) == 0) a.custom(0x100, 0x0211 | r(3) << 14 | (r(2) ? 0x0800 : 0)); // eight planes, or less where they do not fit
+    a.custom_long(0x0f8, SCREEN + 0x18000), a.custom_long(0x0fc, SCREEN + 0x1c000);
+}
+
+// The 68020's own: long words at any address, scaled indexes, long multiplications and divisions, bit fields.
+static void work_1200(Assembler &a, Rnd &r) {
+    const uint32_t d = r(8), s = r(8), p = r(3);
+    switch (r(16)) {
+    case 0: a.w(0x2028 | d << 9 | p), a.w(r(0x800)); break;                      // MOVE.L d16(An),Dn, odd too
+    case 1: a.w(0x2140 | p << 9 | s), a.w(r(0x800)); break;                      // MOVE.L Dn,d16(An)
+    case 2: a.w(0x3028 | d << 9 | p), a.w(r(0x800)); break;
+    case 3: a.w(0x7e00 | r(100)), a.w(0x2030 | d << 9 | p), a.w(0x7800 | r(4) << 9 | r(120)); break; // MOVE.L d8(An,D7.L*scale),Dn
+    case 4: a.w(0x4c00 | s), a.w(d << 12 | r(2) << 11 | r(2) << 10 | r(8)); break; // MULU.L, MULS.L
+    case 5: a.w(0x7e00 | (1 + r(100))), a.w(0x4c47), a.w(d << 12 | r(2) << 11 | d); break; // DIVU.L D7,Dn
+    case 6: a.w(0x49c0 | d); break;                                              // EXTB.L
+    case 7: a.w(0xe9c0 | s), a.w(d << 12 | r(32) << 6 | r(32)); break;           // BFEXTU Dn{},Dm
+    case 8: a.w(0xe9d0 | p), a.w(d << 12 | r(32) << 6 | r(32)); break;           // BFEXTU (An){},Dn
+    case 9: a.w(0xefd0 | p), a.w(d << 12 | r(32) << 6 | r(32)); break;           // BFINS Dn,(An){}
+    case 10: a.w(0x2018 | p << 9 | 0x0c0 | (p + 1) % 3); break;                   // MOVE.L (An)+,(Am)+
+    case 11: a.w(0x4cd8 | p), a.w(r() & 0xff); break;                             // MOVEM.L (An)+,Dn
+    case 12: a.w(0x2039 | d << 9), a.l(DATA + r(0x8000)); break;                 // MOVE.L abs.L,Dn
+    case 13: {                                                                   // a loop that fits the cache
+        const uint32_t loop = a.at + 2;
+        a.w(0x7e00 | r(30));
+        for (uint32_t n = r(4); n; n--) a.w(0xd080 | r(7) << 9 | r(8));
+        a.w(0x20c0 | p << 9 | s), a.w(0x51cf), a.w(loop - a.at);
+        break;
+    }
+    case 14: a.w(0x7000 | r(4)), a.w(0x4e7b), a.w(0x0002); break;                 // MOVEC D0,CACR
+    case 15: a.w(0x4e71), a.w(0xe188 | d << 9 | s); break;                        // NOP; LSL.L
+    }
+}
+
 // A Copper list: moves of colours, of the display's registers, waits, and interrupts.
 static void copper_list(std::vector<uint8_t> &ram, Rnd &r, bool interrupts) {
     Assembler a{ram, LIST};
@@ -97,7 +140,21 @@ static void blit(Assembler &a, Rnd &r) {
     a.custom_long(0x044, r(2) ? 0xffffffff : r());
     for (uint32_t n = 0; n < 4; n++) a.custom_long(0x048 + 4 * n, DATA + 0x8000 + (r(0x8000) & ~1u));
     a.custom_long(0x060, r(32) * 2 << 16 | r(32) * 2), a.custom_long(0x064, r(32) * 2 << 16 | r(32) * 2);
-    a.custom(0x058, (1 + r(40)) << 6 | (line ? 2 : 1 + r(24)));
+    if (amiga_1200 && r(2)) a.custom_long(0x05c, (1 + r(40)) << 16 | (line ? 2 : 1 + r(24)));
+    else a.custom(0x058, (1 + r(40)) << 6 | (line ? 2 : 1 + r(24)));
+    if (amiga_1200 && !line && r(2)) {
+        // Small ones in a loop that fits in the 68EC020's cache, each asked at once, or a few NOPs later, whether it is busy: with the cache
+        // on, the question comes before the blit begins. No lines: one started again by its size alone is a known difference.
+        const uint32_t d = r(8), left = (d + 1 + r(7)) & 7, nops = r(3);
+        a.w(0x7001 | left << 9);                                             // MOVEQ #1,Dleft
+        const uint32_t again = a.at;
+        const auto wait = [&] { a.w(0x082d), a.w(6), a.w(0x002), a.w(0x66f8); }; // BTST #14-8,DMACONR(A5); BNE
+        wait();
+        a.custom(0x058, (1 + r(4)) << 6 | (1 + r(4)));
+        for (uint32_t n = 0; n < nops; n++) a.w(0x4e71);
+        a.w(0x302d | d << 9), a.w(0x002);                                    // MOVE.W DMACONR(A5),Dn
+        a.w(0x51c8 | left), a.w((again - a.at) & 0xffff);                     // DBRA
+    }
 }
 
 // Instructions that use the bus and the clock, with every size and many addressing modes.
@@ -231,7 +288,9 @@ static Program make_program(int kind, Rnd &r, size_t chip_size, size_t slow_size
     a.lea(7, STACK), a.lea(5, 0xdff000), a.lea(4, 0xbfe001), a.lea(3, 0xbfd000);
     for (uint32_t d = 0; d < 8; d++) a.w(0x203c | d << 9), a.l(r());
     a.custom(0x034, 0xff00);
+    if (amiga_1200) a.w(0x7000 | r(4)), a.w(0x4e7b), a.w(0x0002); // MOVEC D0,CACR
     if (kind) screen(a, r, r(2));
+    if (kind && amiga_1200) screen_1200(a, r);
     uint32_t dma = 0x8200 | (kind ? r() & 0x1a0 : 0);
     if (kind >= 4) dma |= 0x40 | (r(4) == 0 ? 0x400 : 0);
     a.custom(0x096, dma);
@@ -244,7 +303,8 @@ static Program make_program(int kind, Rnd &r, size_t chip_size, size_t slow_size
     for (uint32_t n = 0; a.at < 0x6800; n++) {
         if (n % 24 == 0) pointers(a, r);
         const uint32_t what = r(10);
-        if (what < 6 || kind < 1) work(a, r);
+        if (amiga_1200 && what < 3) work_1200(a, r);
+        else if (what < 6 || kind < 1) work(a, r);
         else if (kind == 1) display_read(a, r);
         else if (kind == 2) cia_work(a, r);
         else if (kind == 3) r(3) ? cia_work(a, r) : r(3) ? display_read(a, r) : (r(4) ? a.custom(0x09c, 0x8000 | (r() & 0x3fff)) : sound(a, r));

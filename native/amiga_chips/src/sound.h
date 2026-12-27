@@ -15,6 +15,8 @@ public:
     Sound() = default;
     // `with_fixed_filter`: the Amiga 500 has the fixed filter; the Amiga 1200 does not.
     Sound(uint32_t rate, bool with_fixed_filter, uint32_t clocks_per_second = CLOCK_RATE);
+    // The same in an Amiga 1200, from silence.
+    Sound without_fixed_filter() const { return {rate, false, clock_rate}; }
     // The same in an Amiga of another clock, from silence.
     Sound at_clock_rate(uint32_t clocks_per_second) const { return {rate, fixed_filter, clocks_per_second}; }
 

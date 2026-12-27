@@ -1,0 +1,7 @@
+## Commodore Amiga 1200: RR-Chips runs in stretches too (1.15.7), no stamp moves
+
+Nothing changes for a player. What made the second Amiga core in development fast on the Amiga 500 now holds for the Amiga 1200: a frame costs it about half of what it did, and no more than vAmiga in most authored
+scenes ([native/amiga_chips](../native/amiga_chips/README.md#speed)). The Blitter moves its words many at a time where nobody looks at them in between, on both machines. What the chips answer is the same.
+Its development players refuse the quick states of an earlier build.
+
+**What moves:** no stamp of any core that is offered. RR-Chips' own stamps move; no game of it is published.

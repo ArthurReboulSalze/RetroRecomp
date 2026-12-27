@@ -9,6 +9,7 @@ namespace rr_chips {
 namespace {
 
 // INTENA's master switch, the first of the four sound interrupts, the CIAs' interrupts (PORTS and EXTER).
+constexpr uint16_t TBE = 0x0001;       // the serial port has room for a word
 constexpr uint16_t INTEN = 0x4000, AUD0 = 0x0080, CIA_LINES = 0x2008;
 constexpr uint16_t DMA_MASTER = 0x0200;
 
@@ -34,6 +35,7 @@ Requests Paula::work(uint16_t h, uint16_t reg, uint16_t value, uint16_t raised) 
     const uint16_t now_there = coming;
     coming = 0;
     if (reg != NO_REGISTER) write_as(reg, value, true, out);
+    if (serial_over && now >= serial_over) serial_over = 0, send();
     if (now == soonest) {
         soonest = UINT64_MAX;
         for (int n = 0; n < 4; n++) {
@@ -67,10 +69,12 @@ void Paula::write_as(uint16_t reg, uint16_t value, bool by_bus, Requests &out) {
         return;
     }
     switch (reg) {
+    case 0x030: serial_next = value | 0x8000, send(); break;
+    case 0x032: serial_period = value & 0x7fff; break;
     case 0x034: potgo = value; break;
     case 0x096: later(2, reg, value); break;
     case 0x09a: case 0x09c:
-        if (by_bus)
+        if (prompt ? reg == 0x09a : by_bus)
             later(1, reg, value);
         else
             apply(reg, value);
@@ -78,6 +82,15 @@ void Paula::write_as(uint16_t reg, uint16_t value, bool by_bus, Requests &out) {
     case 0x09e: apply(reg, value); break;
     default: break;
     }
+}
+
+// The word that waits goes on its way if none is: a start bit, then its bits up to the last 1. There is room for another at once.
+void Paula::send() {
+    if (serial_over || !(serial_next & 0x8000)) return;
+    const int bits = 1 + std::bit_width(static_cast<unsigned>(serial_next & 0x7fff));
+    serial_over = now + static_cast<uint64_t>(bits) * (serial_period + 1u);
+    serial_next = 0;
+    intreq |= TBE;
 }
 
 void Paula::later(uint64_t clocks, uint16_t reg, uint16_t value) {

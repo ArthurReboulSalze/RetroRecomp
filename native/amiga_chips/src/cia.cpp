@@ -138,6 +138,8 @@ uint8_t Cia::pins(int number) const {
     } else if (like_vamiga) {
         pins = (pins & ~0x40) | (outside[0] & 0x40);
     }
+    // A joystick's button ties its pin to ground, whatever the program drives there.
+    if (number == 0) pins &= outside[0] | 0x3f;
     return static_cast<uint8_t>(pins);
 }
 
