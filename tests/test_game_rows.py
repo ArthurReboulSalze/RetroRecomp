@@ -45,6 +45,16 @@ class PresentTableTests(unittest.TestCase):
         self.assertEqual(plain(megadrive_cartridges.HEADERLESS), old['headerless'])
         self.assertEqual(sorted(megadrive_cartridges.PROTOTYPES_WITHOUT_HEADER), old['prototypes'])
 
+    def test_the_mega_drive_dumps_that_get_the_six_button_pad(self):
+        """A row replaces the header's word: a listed dump whose header holds '6' at $190 says it again. WWF Royal Rumble's header
+        does not say it; its code reads the pad."""
+        six = {'eb19bda4982366a2fd43d65ab8a7f9709d83a8cc902c14a682c088c16359c263': 'Beyond Oasis',
+               'ec6cee3af3cc7cc6113d1443d5b5c27f18c2506d5ef61a453a42d6655c5e07c4': 'Comix Zone',
+               'f8feee8e3f2768bec97419c3b278a87827e248fa4d5ae35a1af46a14366c6856': 'Contra - Hard Corps',
+               'e8d4514ebcb91e09ffa636268660e7b3e24317e95179c3a9572f58c40866b747': 'Mortal Kombat II',
+               'fa8d80b0646fe463bea669c14590ddbfe0a55142ae924098503185b864cc66a4': 'WWF Royal Rumble'}
+        self.assertEqual({sha: row['title'] for sha, row in megadrive.PROFILES.items() if row.get('six_buttons')}, six)
+
     def test_super_nintendo(self):
         old = REFERENCE['snes']
         self.assertEqual(plain(supernintendo.PROFILES), old['profiles'])
