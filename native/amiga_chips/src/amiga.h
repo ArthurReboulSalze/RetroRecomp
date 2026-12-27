@@ -20,6 +20,12 @@
 #define RR_FLATTEN
 #define RR_APART
 #endif
+// With clang's link time optimisation this one becomes a part of its caller in another file, whatever its size.
+#ifdef __clang__
+#define RR_INTO_CALLER __attribute__((always_inline))
+#else
+#define RR_INTO_CALLER
+#endif
 
 namespace rr_chips {
 
@@ -81,7 +87,7 @@ public:
 
     // An access of the CPU `clocks` clocks from now: 1 or 2 bytes, or 4 where `read_long` may. Returns the clocks it waits. If the bus is that
     // predictable the machine does not run up to there: with `run` for those clocks and the ones waited before anything else but `access`.
-    uint32_t access(const RrMemory &memory, uint32_t address, uint32_t clocks, uint32_t bytes, bool write, RrAccess &with);
+    uint32_t access(const RrMemory &memory, uint32_t address, uint32_t clocks, uint32_t kind, RrAccess &with);
     // The interrupt level and the rest, as rr_machine_state has them.
     uint32_t state() const { return static_cast<uint32_t>(interrupt_level()) | frame_over << 3 | whole_picture() << 4; }
 

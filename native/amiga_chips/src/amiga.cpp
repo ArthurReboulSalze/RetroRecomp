@@ -398,7 +398,9 @@ void Machine::same_slot(const RrMemory &memory, uint32_t address) {
     if (place(memory, address & 0xffffff) == Place::Chip) bus.owner = OWNER_FREE;
 }
 
-RR_FLATTEN uint32_t Machine::access(const RrMemory &memory, uint32_t address, uint32_t clocks, uint32_t bytes, bool write, RrAccess &with) {
+RR_INTO_CALLER RR_FLATTEN uint32_t Machine::access(const RrMemory &memory, uint32_t address, uint32_t clocks, uint32_t kind, RrAccess &with) {
+    const uint32_t bytes = kind & 7;
+    const bool write = kind & 8;
     if (const int waited = ahead(memory, address, clocks, bytes, write, with.value); waited >= 0) return with.state = UINT32_MAX, static_cast<uint32_t>(waited);
     return access_now(memory, address, clocks, bytes, write, with);
 }

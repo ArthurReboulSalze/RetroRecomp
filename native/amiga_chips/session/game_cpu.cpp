@@ -1,12 +1,17 @@
 // The CPU of a game session (MIT, ours): the bus functions Moira leaves to its host.
 #include "game_cpu.h"
+#include <array>
 
 namespace vamiga::moira {
 static inline void look(Moira *cpu, Amiga &amiga, u32 state) {
     if ((state & 7) != cpu->getIPL()) cpu->setIPL((u8)(state & 7));
     amiga.pending |= state >> 3 & 1; // RrGameCpu::FRAME_OVER
 }
-static inline void run(Moira *cpu, Amiga &amiga, u32 owed) {
+// Apart from what calls it, which is short and runs all the time.
+#ifdef __GNUC__
+__attribute__((noinline))
+#endif
+static void run(Moira *cpu, Amiga &amiga, u32 owed) {
     const u32 state = rr_machine_run(amiga.machine, amiga.memory, owed);
     amiga.clocks += owed, amiga.allow(state >> 8);
     look(cpu, amiga, state);
@@ -14,48 +19,53 @@ static inline void run(Moira *cpu, Amiga &amiga, u32 owed) {
 void Moira::sync(int cycles) {
     // The first cycle after the 68EC020's access to the chips' bus takes the whole colour clock.
     if (amiga.held && cycles > 0) amiga.held = false, cycles += 3;
-    clock += cycles;
+    const i64 now = clock += cycles;
     // While nothing the CPU sees can change, the machine need not hear of every clock.
-    if (clock >= amiga.limit) run(this, amiga, amiga.owed(clock));
+    if (now >= amiga.limit) [[unlikely]] run(this, amiga, amiga.owed(now));
 }
 
 // ROM and fast RAM are the 68EC020's alone; the chips and slow RAM, or the CIAs, are met at the start of a colour clock.
-enum Place { ALONE, CHIPS, CIAS };
-static Place place(u32 address) {
-    address &= 0xffffff;
-    if (address >= 0xa00000 && address < 0xc00000) return CIAS;
-    return address < 0x200000 || (address >= 0xc00000 && address < 0xe00000) ? CHIPS : ALONE;
-}
-static u32 access(Moira *cpu, i64 &clock, Amiga &amiga, u32 address, u32 value, int bytes, bool write) {
+enum Place : u8 { ALONE, CHIPS, CIAS };
+static constexpr auto PLACES = [] {
+    std::array<Place, 256> of{};        // by the address's bits 16 to 23
+    for (int n = 0; n < 256; n++) of[n] = n >= 0xa0 && n < 0xc0 ? CIAS : n < 0x20 || (n >= 0xc0 && n < 0xe0) ? CHIPS : ALONE;
+    return of;
+}();
+static Place place(u32 address) { return PLACES[address >> 16 & 0xff]; }
+// One function for each size, to read and to write: `kind` is rr_machine_access's.
+enum { WRITE = 8 };
+template <u32 kind> static u32 access(Moira *cpu, i64 &clock, Amiga &amiga, u32 address, u32 value) {
     const bool quick = amiga.pace == 2; // the 68EC020, which waits for the start of a colour clock
     const Place where = place(address);
-    if (quick && where != ALONE) clock += -clock & 3;
-    const u32 owed = amiga.owed(clock);
+    i64 now = clock;
+    if (quick && where != ALONE) now += -now & 3;
+    const u32 owed = amiga.owed(now);
     RrAccess with{value, 0};
-    const u32 waited = rr_machine_access(amiga.machine, amiga.memory, address, owed, bytes | write << 3, &with);
-    clock += (i64)waited << amiga.pace, amiga.held |= quick && where == CHIPS;
+    const u32 waited = rr_machine_access(amiga.machine, amiga.memory, address, owed, kind, &with);
+    clock = now += (i64)waited << amiga.pace;
+    if (quick && where == CHIPS) amiga.held = true;
     if (with.state != UINT32_MAX) {
         amiga.clocks += owed + waited, amiga.allow(with.state >> 8);
         look(cpu, amiga, with.state);
-    } else if (clock >= amiga.limit) {
+    } else if (now >= amiga.limit) [[unlikely]] {
         run(cpu, amiga, owed + waited);
     }
     return with.value;
 }
-#define RR_ACCESS(address, value, bytes, write) access(const_cast<Moira *>(this), const_cast<Moira *>(this)->clock, amiga, address, value, bytes, write)
-u8 Moira::read8(u32 addr) const { return (u8)RR_ACCESS(addr, 0, 1, false); }
-u16 Moira::read16(u32 addr) const { return (u16)RR_ACCESS(addr, 0, 2, false); }
+#define RR_ACCESS(kind, address, value) access<kind>(const_cast<Moira *>(this), const_cast<Moira *>(this)->clock, amiga, address, value)
+u8 Moira::read8(u32 addr) const { return (u8)RR_ACCESS(1, addr, 0); }
+u16 Moira::read16(u32 addr) const { return (u16)RR_ACCESS(2, addr, 0); }
 u32 Moira::read32(u32 addr) const {
-    if (amiga.pace == 2) return RR_ACCESS(addr, 0, 4, false);
+    if (amiga.pace == 2) return RR_ACCESS(4, addr, 0);
     const u32 high = read16(addr);
     return high << 16 | read16(addr + 2);
 }
 u16 Moira::read16OnReset(u32 addr) const { return read16(addr); }
 u16 Moira::read16Dasm(u32) const { return 0; }
-void Moira::write8(u32 addr, u8 val) const { RR_ACCESS(addr, val, 1, true); }
-void Moira::write16(u32 addr, u16 val) const { RR_ACCESS(addr, val, 2, true); }
+void Moira::write8(u32 addr, u8 val) const { RR_ACCESS(1 | WRITE, addr, val); }
+void Moira::write16(u32 addr, u16 val) const { RR_ACCESS(2 | WRITE, addr, val); }
 void Moira::write32(u32 addr, u32 val) const {
-    if (amiga.pace == 2) RR_ACCESS(addr, val, 4, true);
+    if (amiga.pace == 2) RR_ACCESS(4 | WRITE, addr, val);
     else write16(addr, (u16)(val >> 16)), write16(addr + 2, (u16)val);
 }
 // How wide the 68EC020 finds what it talks to: 0 for 32 bits, 1 for 16, 2 for 8.

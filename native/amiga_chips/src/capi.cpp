@@ -168,8 +168,8 @@ uint32_t rr_machine_run(RrMachine *m, const RrMemory *memory, uint32_t clocks) {
     chip(m).run(*memory, clocks);
     return rr_machine_state(m) | chip(m).still() << 8;
 }
-uint32_t rr_machine_access(RrMachine *m, const RrMemory *memory, uint32_t address, uint32_t clocks, uint32_t kind, RrAccess *access) {
-    return chip(m).access(*memory, address, clocks, kind & 7, kind & 8, *access);
+RR_INTO_CALLER uint32_t rr_machine_access(RrMachine *m, const RrMemory *memory, uint32_t address, uint32_t clocks, uint32_t kind, RrAccess *access) {
+    return chip(m).access(*memory, address, clocks, kind, *access);
 }
 uint32_t rr_machine_state(const RrMachine *m) {
     return chip(m).state();

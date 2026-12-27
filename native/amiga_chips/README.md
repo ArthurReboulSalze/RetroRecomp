@@ -265,6 +265,9 @@ Where it comes from. The chips run clock by clock only where something happens; 
 - **Agnus** knows how far nobody but the bitplanes and the Blitter wants the bus and no comparator finds anything, and does those clocks in one go. The CIAs, the keyboard, Paula and the sound stand still until one of them has something to do; the filters' work on a steady input is one matrix.
 - **Denise** draws a line, or what lies between two register writes, in one go: the planes' words become a byte a pixel, then colours; sprites and collisions only where there are any.
 - **The CPU** tells the machine of its clocks only when it has to: `rr_machine_run` says how long the interrupt level cannot change, and `rr_machine_access` answers a read or a write on a predictable bus without running the machine up to it. A CPU that waits for the bitplanes waits in one go.
+- **Lisa** does as Denise does, over any stretch of a line in which nothing but the planes' words is written, with 64 bits of each plane at a time.
+- **The Blitter** may owe the words of a copy or a fill: their slots pass, the RAM gets them in a row when somebody looks (the CPU in that RAM, another channel, a register write) or at the end of the run.
+- **The Amiga 1200's CPU** has its accesses answered in the same way, over 32 bits; one that finds the Blitter in its way waits in one go with it.
 
 What each clock does is unchanged, and so is the way to ask for it: `rr_machine_clock` still runs one.
 

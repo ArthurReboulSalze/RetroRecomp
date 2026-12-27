@@ -175,7 +175,7 @@ static void in_stretches(const Board &board, bool aga) {
         uint32_t waited[2] = {0, 0};
         uint32_t got[2] = {now(one, address, bytes, value, write, waited[0]), value};
         RrAccess with{value, 0};
-        waited[1] = other.machine.access(other.memory(), address, owed, bytes, write, with), got[1] = with.value;
+        waited[1] = other.machine.access(other.memory(), address, owed, bytes | (write ? 8 : 0), with), got[1] = with.value;
         if (with.state == UINT32_MAX)
             early += owed > 0, owed += waited[1];
         else
