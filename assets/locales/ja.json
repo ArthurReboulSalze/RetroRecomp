@@ -2234,6 +2234,7 @@
     "option_core": "コア",
     "option_core_experimental": "実験的",
     "option_core_hint": "このマシンのゲームを変換するコア。変更すると再変換します。",
+    "option_core_hint_amiga": "vAmiga：全ゲーム対応。RR-Chips：Lorenzo Castelletta作の独自チップ。マルチプレイとCPU速度の設定はありません。動かせないゲームはvAmigaのままです。変更するとゲームを再変換します。",
     "option_core_hint_sega8": "RR-Banked：全ROMバンクのコード、クイックセーブ対応。Functions：mstanのオリジナルエンジン、参照用。変更するとゲームを再変換します。",
     "option_core_recommended": "推奨",
     "options": "オプション",

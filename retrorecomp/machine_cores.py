@@ -37,7 +37,7 @@ HINT_KEY = 'option_core_hint'
 RECOMMENDED_KEY = 'option_core_recommended'
 EXPERIMENTAL_KEY = 'option_core_experimental'
 # A machine whose cores differ in a way one line can say has a tooltip of its own instead of HINT_KEY.
-HINTS = {'sms': 'option_core_hint_sega8', 'gg': 'option_core_hint_sega8'}
+HINTS = {'sms': 'option_core_hint_sega8', 'gg': 'option_core_hint_sega8', 'amiga': 'option_core_hint_amiga', 'a1200': 'option_core_hint_amiga'}
 
 
 @dataclass(frozen=True)
