@@ -37,6 +37,8 @@ pub enum Action {
     None,
     /// The player's copies of the games about to be converted: remove them (true) or keep them (copies.rs).
     Copies(bool),
+    /// The BIOS of the Neo Geo games about to be converted: `neofree`, `own`, or None, the card closed (firmware_app.rs).
+    Firmware(Option<&'static str>),
     Btn(Btn),
     /// A tick of the columns' menu (Compiled Games' list, or the queue's), and its last line (columns.rs).
     Column(bool, &'static str),
@@ -567,7 +569,9 @@ impl Ui {
     /// What closing the window must ask first, the most costly first: a room open (leaving ends a match for this player; its yes
     /// closes again), then a running line, then an update. `waiting`: the player already chose to close once the games in hand end.
     pub fn closing(&self, waiting: bool) -> Closing {
-        if self.mp.role.is_some() {
+        if self.failure.is_some() && !self.ready {
+            Closing::Now            // the converter is gone, with what it was doing: its last words are all the window draws, no question
+        } else if self.mp.role.is_some() {
             Closing::Room
         } else if self.converting && !waiting {
             Closing::Line
@@ -769,6 +773,8 @@ pub struct App {
     pub(crate) mouse: (i32, i32),
     /// The finger on a touch screen (touch.rs).
     pub(crate) finger: Option<crate::touch::Finger>,
+    /// While a finger is lifted: when it came down (touch.rs); a mouse presses at once.
+    pub(crate) press_began: Option<Instant>,
     pub(crate) mods: ModifiersState,
     pub(crate) drag: Option<Drag>,
     /// The last press on a list's column edge, for its double click (columns.rs).
@@ -901,7 +907,7 @@ impl App {
             .or_else(|| root.as_ref().map(|root| root.join("assets"))).unwrap_or_else(|| PathBuf::from("assets"));
         let mut app = App {
             ui: Ui::new(), text: None, icons: Icons::default(), layout: Layout::default(), layout_key: (0, 0, 0, [false; 7]), bridge: None, pending: HashMap::new(),
-            assets, proxy, context: None, window: None, surface: None, scale: 1.0, mouse: (-1, -1), finger: None, mods: ModifiersState::empty(),
+            assets, proxy, context: None, window: None, surface: None, scale: 1.0, mouse: (-1, -1), finger: None, press_began: None, mods: ModifiersState::empty(),
             drag: None, columns_click: None, hover_since: None, anim_next: None, backdrop: Vec::new(), stale: std::cell::Cell::new(true), band_frame: Default::default(), band_next: None, names_frame: Default::default(), names_next: None, names_whole: false, dropped: Vec::new(), waiting_scans: Vec::new(), scan_quiet: false, scan_added: Vec::new(),
             reload: None, close_when_idle: false, started: Instant::now(), chinese: false, rom_patterns: Vec::new(),
             roms_dir: String::new(), home_dir: String::new(), native: Default::default(), exit_now: false, boxart_dir: String::new(), cover_patterns: Vec::new(), lookup_words: None, lookup_question: None,
@@ -1265,6 +1271,7 @@ impl App {
                     // an export found up to date keeps what its conversion said (gui_conversion.drain)
                     if matches!(result.get("status").str(), "existing" | "current") && row.result.get("status").str() == "success" {
                         if let (Json::Obj(mut merged), Json::Obj(newer)) = (row.result.clone(), result.clone()) {
+                            merged.retain(|(name, _)| name != "own_bios_scores");      // said again while they still wait
                             for (name, value) in newer {
                                 match merged.iter_mut().find(|(known, _)| *known == name) {
                                     Some(slot) => slot.1 = value,
@@ -1628,6 +1635,7 @@ impl App {
             Action::Wall(act) => self.wall_act(act),
             Action::Mp(act) => self.mp_act(act),
             Action::Copies(_) => self.sheet_answer(action, crate::sheet::Answer::default()),      // Escape, a click beside the card
+            Action::Firmware(choice) => self.firmware_answered(choice),
             Action::Extra(act) => self.extra_act(act),
             Action::ToolsInstall(keys, missing) => self.tools_install(keys, missing),
         }
@@ -1650,7 +1658,7 @@ impl App {
             return;
         }
         if new_line {
-            self.ask_copies(crate::copies::Waiting::Queue { keys, all });      // then convert_now
+            self.ask_firmware(crate::firmware_app::Start::Line(crate::copies::Waiting::Queue { keys, all }));     // then the copies, then convert_now
         } else if new_request || !self.ui.stopping {
             self.convert_now(keys, all, None);
         }
@@ -2060,6 +2068,27 @@ impl App {
         crate::options::clamp_scrolls(&mut self.ui.options, &self.layout);
     }
 
+    /// A press over what is open: its outcome, None when nothing is. `began`: when it began, before it is lifted for a finger.
+    pub(crate) fn overlay_pressed(&mut self, button: MouseButton, began: Instant) -> Option<Outcome> {
+        let (x, y) = self.mouse;
+        let overlay = self.ui.overlay.as_mut()?;
+        if !overlay.takes(began) {
+            return Some(Outcome::Nothing);
+        }
+        Some(match (overlay, button) {
+            (Overlay::Menu(menu), MouseButton::Left) => menu.click(x, y),
+            (Overlay::Menu(_), _) => Outcome::Close,
+            (Overlay::Dropdown(list), MouseButton::Left) => list.click(x, y),
+            (Overlay::Dropdown(_), _) => Outcome::Close,
+            (Overlay::Dialog(dialog), MouseButton::Left) => dialog.click(x, y),
+            (Overlay::Picker(picker), MouseButton::Left) => picker.click(x, y, self.mods.control_key(), self.mods.shift_key()),
+            (Overlay::Sheet(sheet), MouseButton::Left) => sheet.click(x, y),
+            (Overlay::Prompt(card), MouseButton::Left) => card.click(x, y),
+            (Overlay::Bundle(card), MouseButton::Left) => card.click(x, y),
+            _ => Outcome::Nothing,
+        })
+    }
+
     pub(crate) fn pointer_pressed(&mut self, button: MouseButton, event_loop: &ActiveEventLoop) {
         self.fresh_layout();
         let (x, y) = self.mouse;
@@ -2069,19 +2098,7 @@ impl App {
             self.redraw();
             return;
         }
-        if let Some(overlay) = &mut self.ui.overlay {
-            let outcome = match (overlay, button) {
-                (Overlay::Menu(menu), MouseButton::Left) => menu.click(x, y),
-                (Overlay::Menu(_), _) => Outcome::Close,
-                (Overlay::Dropdown(list), MouseButton::Left) => list.click(x, y),
-                (Overlay::Dropdown(_), _) => Outcome::Close,
-                (Overlay::Dialog(dialog), MouseButton::Left) => dialog.click(x, y),
-                (Overlay::Picker(picker), MouseButton::Left) => picker.click(x, y, self.mods.control_key(), self.mods.shift_key()),
-                (Overlay::Sheet(sheet), MouseButton::Left) => sheet.click(x, y),
-                (Overlay::Prompt(card), MouseButton::Left) => card.click(x, y),
-                (Overlay::Bundle(card), MouseButton::Left) => card.click(x, y),
-                _ => Outcome::Nothing,
-            };
+        if let Some(outcome) = self.overlay_pressed(button, self.press_began.unwrap_or_else(Instant::now)) {
             self.outcome(outcome, event_loop);
             self.redraw();
             return;
@@ -2459,19 +2476,27 @@ impl App {
         }
     }
 
-    fn key(&mut self, key: &Key, typed: Option<&str>, event_loop: &ActiveEventLoop) {
-        if let Some(overlay) = &mut self.ui.overlay {
-            let outcome = match overlay {
-                Overlay::Menu(_) if matches!(key, Key::Named(NamedKey::Escape)) => Outcome::Close,
-                Overlay::Menu(_) => Outcome::Nothing,
-                Overlay::Dropdown(_) if matches!(key, Key::Named(NamedKey::Escape)) => Outcome::Close,
-                Overlay::Dropdown(list) => list.key(key),
-                Overlay::Dialog(dialog) => dialog.key(key),
-                Overlay::Picker(picker) => picker.key(key, typed, self.mods.control_key() || self.mods.super_key(), self.mods.shift_key()),
-                Overlay::Sheet(sheet) => sheet.key(key),
-                Overlay::Prompt(card) => card.key(key, typed, self.mods.control_key() || self.mods.super_key(), self.mods.shift_key()),
-                Overlay::Bundle(card) => card.key(key, typed, self.mods.control_key() || self.mods.super_key(), self.mods.shift_key()),
-            };
+    /// A key over what is open: its outcome, None when nothing is. `repeat`: the key is held.
+    pub(crate) fn overlay_key(&mut self, key: &Key, typed: Option<&str>, repeat: bool, began: Instant) -> Option<Outcome> {
+        let overlay = self.ui.overlay.as_mut()?;
+        if !overlay.takes(began) || repeat && !overlay.takes_repeat(key) {
+            return Some(Outcome::Nothing);
+        }
+        Some(match overlay {
+            Overlay::Menu(_) if matches!(key, Key::Named(NamedKey::Escape)) => Outcome::Close,
+            Overlay::Menu(_) => Outcome::Nothing,
+            Overlay::Dropdown(_) if matches!(key, Key::Named(NamedKey::Escape)) => Outcome::Close,
+            Overlay::Dropdown(list) => list.key(key),
+            Overlay::Dialog(dialog) => dialog.key(key),
+            Overlay::Picker(picker) => picker.key(key, typed, self.mods.control_key() || self.mods.super_key(), self.mods.shift_key()),
+            Overlay::Sheet(sheet) => sheet.key(key),
+            Overlay::Prompt(card) => card.key(key, typed, self.mods.control_key() || self.mods.super_key(), self.mods.shift_key()),
+            Overlay::Bundle(card) => card.key(key, typed, self.mods.control_key() || self.mods.super_key(), self.mods.shift_key()),
+        })
+    }
+
+    fn key(&mut self, key: &Key, typed: Option<&str>, repeat: bool, event_loop: &ActiveEventLoop) {
+        if let Some(outcome) = self.overlay_key(key, typed, repeat, Instant::now()) {
             self.outcome(outcome, event_loop);
             self.redraw();
             return;
@@ -3083,7 +3108,7 @@ impl ApplicationHandler<UserEvent> for App {
                 }
             }
             WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed => {
-                self.key(&event.logical_key, event.text.as_deref(), event_loop);
+                self.key(&event.logical_key, event.text.as_deref(), event.repeat, event_loop);
             }
             WindowEvent::Touch(touch) => self.touched(touch, event_loop),
             WindowEvent::DroppedFile(path) => self.dropped.push(path.to_string_lossy().into_owned()),
@@ -3147,7 +3172,7 @@ impl App {
             self.close_window(event_loop);
         }
         for key in std::mem::take(&mut self.ui.wall.pad_keys) {
-            self.key(&Key::Named(key), None, event_loop);
+            self.key(&Key::Named(key), None, false, event_loop);
         }
         if !self.dropped.is_empty() && self.ui.ready {
             let paths = std::mem::take(&mut self.dropped);
@@ -3160,6 +3185,7 @@ impl App {
             }
             self.redraw();
         }
+        self.firmware_go_on();
         self.copies_go_on();
         match self.next_wake() {
             Some(at) => event_loop.set_control_flow(ControlFlow::WaitUntil(at)),
@@ -3458,6 +3484,9 @@ mod protocol_tests {
     fn closing_asks_about_a_room_then_a_running_line_then_an_update() {
         let mut ui = Ui::new();
         assert_eq!(ui.closing(false), Closing::Now);
+        (ui.failure, ui.extras.updating, ui.mp.role) = (Some("gone".into()), true, Some("host".into()));
+        assert_eq!(ui.closing(false), Closing::Now, "the converter is gone: a question would not even be drawn");
+        (ui.failure, ui.mp.role) = (None, None);
         ui.extras.updating = true;
         assert_eq!(ui.closing(false), Closing::Update);
         ui.converting = true;

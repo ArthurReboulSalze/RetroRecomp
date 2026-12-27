@@ -253,8 +253,8 @@ The Commodore 64 joined the list on 3 December 2026, after players asked for it.
 The Amiga CD32 ([AMIGA_CD32.md](AMIGA_CD32.md)) and the Commodore CDTV ([AMIGA_CDTV.md](AMIGA_CDTV.md)) joined the registry in December 2026 as experimental
 machines: their discs convert with the player's own ROMs.
 
-The Sega Saturn, on a native route since December 2026, can be tried from 1.15.7 as an experimental machine: North American and Japanese discs, on Windows ([SEGA_SATURN.md](SEGA_SATURN.md)).
-Still to do, without a date: more discs, European ones, Linux, multiplayer, the cartridges and the other controllers.
+The Sega Saturn, on a native route since December 2026, can be tried from 1.15.7 as an experimental machine: North American and Japanese discs, on Windows and Linux ([SEGA_SATURN.md](SEGA_SATURN.md)).
+Still to do, without a date: more discs, European ones, a game played in a window on Linux, multiplayer, the cartridges and the other controllers.
 Every engine taken in keeps a licence that our rules allow in a game's executable: GPL engines may be combined with MIT code, never with a non-commercial licence
 ([THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)).
 

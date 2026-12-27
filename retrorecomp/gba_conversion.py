@@ -96,30 +96,45 @@ def _matches(native, reference) -> bool | None:
     reference run ended."""
     if reference is None or reference.returncode or native.returncode:
         return None
+    return not differences(native, reference)
+
+
+def differences(native, reference) -> list[str]:
+    """What differs between two runs that both ended: the picture, the guest's cycle count, the state of the machine (memories and device registers,
+    then the CPU registers) and the sound (a hash of every sample the mixer produced, and how many) at the first VBlank after the frame limit, which
+    both runs reach at the same machine cycle. A measure one of them did not give counts as different: no agreement is claimed without it."""
     if native.cycles is None or reference.cycles is None or not native.mem_hash or not reference.mem_hash:
-        return False
-    # The picture, the guest's cycle count, the state of the machine (memories, device registers, CPU registers) and the sound (a hash of every
-    # sample the mixer produced, and how many) at the first VBlank after the frame limit, which both runs reach at the same machine cycle.
-    return bool(native.frame_sha256 and native.frame_sha256 == reference.frame_sha256
-                and abs(native.cycles - reference.cycles) <= CYCLE_TOLERANCE
-                and native.mem_hash == reference.mem_hash and native.cpu_hash == reference.cpu_hash
-                and native.audio_hash and native.audio_hash == reference.audio_hash and native.audio_samples == reference.audio_samples)
+        return ['the state (one of the two runs reported none)']
+    found = []
+    if not native.frame_sha256 or native.frame_sha256 != reference.frame_sha256:
+        found.append('the picture')
+    if abs(native.cycles - reference.cycles) > CYCLE_TOLERANCE:
+        found.append(f'the cycle count ({native.cycles - reference.cycles:+d})')
+    if native.mem_hash != reference.mem_hash:
+        found.append('the memories or device registers')
+    if native.cpu_hash != reference.cpu_hash:
+        found.append('the CPU registers')
+    if not native.audio_hash or native.audio_hash != reference.audio_hash or native.audio_samples != reference.audio_samples:
+        found.append('the sound')
+    return found
 
 
-def validation_failures(rows: list, runs: dict) -> list[str]:
+def validation_failures(rows: list, runs: dict, references: dict | None = None) -> list[str]:
     """Why a conversion cannot be delivered, one sentence per scenario; empty when every scenario ran to its end and the generated code ended where
     the engine's own interpreter did. A scenario whose generated code stopped with an error is a failure, not a scenario that was skipped: before
     this check it was left out of the verdict and the conversion went on to publish the game."""
     failures = []
     for row in rows:
         name = row['scenario']
-        run = runs[name]
+        run, reference = runs[name], (references or {}).get(name)
         if run.returncode:
             failures.append(f'{name}: the generated code stopped with exit code {run.returncode}' + (f' ({run.aborted})' if run.aborted else ''))
         elif row['reference_match'] is None:
-            failures.append(f"{name}: the engine's interpreter did not replay it to the end")
+            failures.append(f"{name}: the engine's interpreter did not replay it to the end"
+                            + (f' (exit code {reference.returncode}: {reference.aborted})' if reference is not None and reference.returncode else ''))
         elif not row['reference_match']:
-            failures.append(f"{name}: the generated code and the engine's interpreter end in different states")
+            failures.append(f"{name}: the generated code and the engine's interpreter end in different states"
+                            + (f" (different: {', '.join(differences(run, reference))})" if reference is not None else ''))
     return failures
 
 
@@ -237,8 +252,20 @@ def _convert(path: Path, *, output: Path | None = None, title: str | None = None
             write_if_changed(project / 'game.toml', analysis.config_text(
                 title, hashlib.sha1(image).hexdigest(), len(image), in_build, ram_entries, ram_ranges, config_stats,
                 scan=(analysis.ROM_BASE, analysis.ROM_BASE + len(data)) if build.static_scan() else None).encode('utf-8'))
-            generated = build.generate_game(recompile, generator_rom, project / 'game.toml', project / 'generated', emit,
-                                            timeout=build.RECEIVED_GENERATION_TIMEOUT if received.size() else build.GENERATION_TIMEOUT)
+            try:
+                generated = build.generate_game(recompile, generator_rom, project / 'game.toml', project / 'generated', emit,
+                                                timeout=build.RECEIVED_GENERATION_TIMEOUT if received.size() or last_good else build.GENERATION_TIMEOUT)
+            except build.GeneratorTimeout as error:
+                # A generator that ended on the passes before and not on this one: what the last run added is what changed. As for a probe that never
+                # ends (below), the last pass that ran is built again and kept.
+                if last_good is None or reverted:
+                    raise ConversionError(f'Game Boy Advance pass {number}: {error}') from error
+                generated = None
+        if generated is None:
+            observations, ram_code, learned_total = last_good
+            reverted, total = True, max(total, number + 1)
+            emit(f'Game Boy Advance: the generator of pass {number} never ended; rebuilding the last pass that ran, without the entries that came after it.')
+            continue
         emit(f"Game Boy Advance: {generated['functions']} functions in {generated['shards']} shards.")
         build.host_project(project, stage_root, project / 'generated', bios_code)
         host = build.build_host(project, cmake, generator, emit)
@@ -314,7 +341,7 @@ def _convert(path: Path, *, output: Path | None = None, title: str | None = None
                                    workers=core_budget.workers(len(judged), per_worker_mb=PROBE_MEMORY_MB))
     for (row, name, _), reference in zip(judged, references):
         row['reference_match'] = _matches(runs[name], reference)
-    failures = validation_failures(rows, runs)
+    failures = validation_failures(rows, runs, {name: reference for (_, name, _), reference in zip(judged, references)})
     if failures:
         # Nothing is published: the paths learned stay (they were saved above), the report is not written and the batch sees an error, so that it
         # converts again without imported paths if there were some.

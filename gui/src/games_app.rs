@@ -398,6 +398,8 @@ impl App {
                 if card.key.as_deref() == Some(key) {
                     card.message.clear();
                     card.metadata = event.get("metadata").clone();
+                    card.firmware = event.get("firmware").get("label").str().to_string();
+                    card.scores_wait = event.get("firmware").get("scores_wait").bool();
                     card.info_first = 0;
                     card.info_touched = Some(Instant::now());
                     self.show_cover(event.get("cover").opt_str().map(str::to_string));
@@ -511,6 +513,8 @@ impl App {
         let card = &mut self.ui.games.card;
         card.key = key.clone();
         card.metadata = Json::Null;
+        card.firmware.clear();
+        card.scores_wait = false;
         card.cover = None;
         card.cover_path = None;
         card.scaled = None;
@@ -727,7 +731,7 @@ impl App {
         if self.ui.converting {
             self.reconvert_now(keys, level, skip_missing, None);        // joins the line: not asked about
         } else {
-            self.ask_copies(crate::copies::Waiting::Games { keys, level, skip_missing });
+            self.ask_firmware(crate::firmware_app::Start::Line(crate::copies::Waiting::Games { keys, level, skip_missing }));
         }
     }
 

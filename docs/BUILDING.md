@@ -355,7 +355,7 @@ reference (delivered file kind `unpacked`, the comparison line says "unpacked").
 applies to the conversions started afterwards and does not enter a game's request signature: a
 game that is up to date is not rebuilt because it was switched; use **Force regeneration** or
 `--force` to publish it again.
-A NeoGeo BIOS selected by the user is required for Neo Geo; it is not downloaded.
+A Neo Geo game needs no BIOS file: NeoFree BIOS is in the converter. A player's own archive is used when chosen, never downloaded.
 The UPX license and packed-executable exception are in
 [licenses/UPX.md](../licenses/UPX.md).
 
@@ -473,6 +473,7 @@ python RetroRecomp.py setup
 python RetroRecomp.py convert "ROMS/your-game.sms" --no-online-cover
 python RetroRecomp.py convert "ROMS/your-game.gb" --no-online-cover
 python RetroRecomp.py convert "ROMS/your-game.nes" --no-online-cover
+python RetroRecomp.py convert "ROMS/nam1975.zip"
 python RetroRecomp.py convert "ROMS/nam1975.zip" --ng-bios "D:/your-bios/neogeo.zip"
 python RetroRecomp.py batch --rom-dir ROMS --frames 3600 --passes 3 --no-online-cover
 python RetroRecomp.py batch --rom-dir "D:/mixed-a" --rom-dir "D:/mixed-b" --system auto
@@ -495,12 +496,13 @@ selects another Games root, and `--system ID` (`convert --help` lists the ids) r
 `.bin`/`.rom` dumps when their machine is known to the user. The GUI offers
 the same Automatic/manual machine selector and an opt-in custom export folder.
 The supported Neo Geo `ng` profile also detects multi-region cartridge ZIPs and `.neo`
-containers. In **Options → Machines → Neo Geo**, select a BIOS ZIP and use **Check BIOS**.
+containers. To use your own BIOS, select its ZIP in **Options → Machines → Neo Geo** and use **Check BIOS**.
 The current MVS Europe scope verifies `sp-s2.sp1`, `sfix.sfix`, `sm1.sm1` and
 `000-lo.lo` by size, CRC and selected-component SHA identity. Paths inside the
 converter folder are saved relatively; external paths are remembered explicitly.
 The CLI accepts `--system ng` and `--ng-bios` for single games or mixed batches.
-No BIOS or cartridge is bundled in the converter. Locally generated Neo Geo
+Without `--ng-bios`, and with none set in Options, the game is made with NeoFree BIOS, the one BIOS
+bundled in the converter; no cartridge is. Locally generated Neo Geo
 games embed the selected data and need no separate BIOS file to play.
 Optional verified `neo-epo.bin` enables console AES on F11 for compatible
 cartridges; no extra firmware means MVS-only output. Switching restarts the game

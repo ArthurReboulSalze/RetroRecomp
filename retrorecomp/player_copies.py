@@ -409,6 +409,28 @@ def _running(path: Path) -> bool:
     return False
 
 
+def game_running(paths) -> bool:
+    """Whether a process runs one of these exes, on both systems. On Linux also one whose file was replaced since it started."""
+    from .publishing import _running as windows_running
+    paths = [Path(path) for path in paths]
+    if os.name == 'nt':
+        return any(windows_running(path) for path in paths if path.is_file())
+    if any(_running(path) for path in paths if path.is_file()):
+        return True
+    names = {os.path.realpath(path) + ' (deleted)' for path in paths}
+    try:
+        processes = [name for name in os.listdir('/proc') if name.isdigit()]
+    except OSError:
+        return False
+    for process in processes:
+        try:
+            if os.readlink(f'/proc/{process}/exe') in names:
+                return True
+        except OSError:
+            continue
+    return False
+
+
 def _remove(path: Path, system: str, identity: str, roots, in_use) -> str | None:
     """The copy deleted for good; else why it stays (English, for the log). It is proved as « Delete game » proves an exe; and one whose
     end names another machine (or one unknown here) is another build of the ROM, not a copy of this game."""

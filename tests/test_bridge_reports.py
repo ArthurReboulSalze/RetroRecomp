@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from retrorecomp import core_budget, machine_cores, online, report_queue, ui_bridge
+from retrorecomp import core_budget, machine_cores, neogeo_neofree, online, report_queue, ui_bridge
 from retrorecomp.batch import BatchItem, system_output
 from retrorecomp.gui_common import INTERFACE_PREFERENCES, run_options
 from retrorecomp.i18n import LANGUAGES, tr
@@ -112,7 +112,7 @@ class Preferences(unittest.TestCase):
     def test_only_what_a_converter_knows_reaches_it_from_the_queue_and_from_compiled_games(self):
         from retrorecomp.neogeo_conversion import _convert
         accepted = set(inspect.signature(_convert).parameters)
-        consumed = {'overwrite', 'force', 'rediscover', 'console_scan', 'scan_level'} | (
+        consumed = {'overwrite', 'force', 'rediscover', 'console_scan', 'scan_level', 'bios_unasked'} | (
             console_option_keys() - get_profile('ng').option_key_names)      # batch takes these out before the converter
         # A machine's core choice (machine_cores.py) is part of the request and the identity, so both paths keep it; the batch
         # takes it out before any converter (machine_cores.resolve, batch.convert_with; tests/test_machine_cores.py BatchTests).
@@ -121,10 +121,11 @@ class Preferences(unittest.TestCase):
         preferences = ui_bridge.conversion_preferences(self.saved())
         queue = run_options(preferences)
         again, _shared, _per_console = reconvert_options(preferences)
-        # Every machine's core choice but the PlayStation's, whose second core is developer only: written here, not read from what
+        # Every machine's core choice but the PlayStation's and the Amiga's, whose second core is developer only: written here, not read from what
         # the converter offers, so that a core that is no longer offered by mistake fails this.
-        self.assertIn('psx_core', cores)
-        self.assertLessEqual(cores - {'psx_core'}, set(queue) & set(again), 'the request names the core on both paths')
+        developer_only = {'psx_core', 'amiga_core'}
+        self.assertLessEqual(developer_only, cores)
+        self.assertLessEqual(cores - developer_only, set(queue) & set(again), 'the request names the core on both paths')
         self.assertEqual(set(queue) - accepted - consumed, set())
         self.assertEqual(set(again) - accepted - consumed, set())
         same = {key: value for key, value in queue.items() if key not in ('overwrite', 'force')}
@@ -135,14 +136,16 @@ class Preferences(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         host = bridge(saved={'output': folder.name, 'custom_output': True, 'online_blocked': ['tag'], 'jobs': 2},
-                      items={'a': BatchItem(Path('C:/roms/a.sms'), 'A', 'sms', SHA), 'ng': BatchItem(Path('C:/roms/b.zip'), 'B', 'ng', SHA)})
+                      items={'a': BatchItem(Path('C:/roms/a.sms'), 'A', 'sms', SHA), 'ng': BatchItem(Path('C:/roms/b.zip'), 'B', 'ng', SHA),
+                             'gba': BatchItem(Path('C:/roms/c.gba'), 'C', 'gba', SHA)})
         settings = host.settings(['a'])
         self.assertEqual((settings['output'], settings['jobs']), (Path(folder.name).resolve(), 2))
         self.assertEqual((settings['options']['language'], settings['options']['passes']), ('en', 3))
         self.assertFalse({'online_blocked', 'output', 'jobs', 'use_shared_base'} & set(settings['options']))
         with self.assertRaises(ValueError) as refused:
-            host.settings(['a', 'ng'])
-        self.assertIn('Neo Geo', str(refused.exception))
+            host.settings(['a', 'gba'])
+        self.assertIn('Game Boy Advance', str(refused.exception))
+        self.assertEqual(host.settings(['a', 'ng'])['options']['ng_bios'], str(neogeo_neofree.archive()))      # it needs none: ours is taken
 
     def test_the_interfaces_own_preferences_stay_with_it(self):
         self.assertEqual(set(INTERFACE_PREFERENCES) & set(run_options(ui_bridge.conversion_preferences(self.saved()))), set())

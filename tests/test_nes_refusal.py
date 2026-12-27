@@ -14,6 +14,17 @@ class NesRefusalTests(unittest.TestCase):
         self.assertIn('mapper 6', explain('[cyc] unsupported mapper 6; see x').lower())
         self.assertEqual(explain('[cyc] unsupported mapper 999; see x'), 'Mapper 999 is not supported by this version.')
 
+    def test_a_copier_image_and_an_undocumented_board_are_named_on_both_paths(self):
+        # The engine looks at the header's fields before it looks for the board: most of these numbers come by the second line.
+        for number, word in ((6, 'Magic Card'), (8, 'Magic Card'), (17, 'Magic Card'), (547, 'no public documentation'), (268, 'multicart')):
+            for line in (f'[cyc] unsupported mapper {number}; see runner/cyc/MAPPERS.md',
+                         f'[cyc] unsupported cartridge metadata for mapper {number} submapper 1',
+                         f'[cyc] unsupported cartridge metadata for mapper {number} submapper 0'):
+                with self.subTest(line=line):
+                    said = explain(line, header(2, 1))
+                    self.assertTrue(said.startswith(f'Mapper {number} '), said)
+                    self.assertIn(word, said)
+
     def test_a_refused_submapper_is_named_and_any_other_combination_carries_the_header_numbers(self):
         self.assertIn('Nantettatte', explain('[cyc] unsupported cartridge metadata for mapper 68 submapper 1'))
         # NES 2.0: PRG 8 x 16 KiB, CHR 16 x 8 KiB, PRG NVRAM 8 KiB (0x70 -> 64 << 7), CHR RAM 8 KiB beside CHR ROM.

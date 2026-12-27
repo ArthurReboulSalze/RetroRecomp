@@ -622,11 +622,41 @@ fn machine_page(ui: &Ui, f: &mut Flow) {
         let chosen = values.iter().position(|value| value == o.text(&option.name)).unwrap_or(0);
         f.line(vec![Piece::Choice(Pick::Value(option.name.clone(), values), words, chosen, free, tip(&ui.strings, &option.hint))]);
     };
+    let path = |f: &mut Flow, option: &Opt| {
+        f.paragraph(&label(option), false);
+        f.y -= f.px(4.0);
+        // one button stands beside its field, as in General (the MSX2+ has five files); several go under it, the path keeps its room
+        let mut pieces = Vec::new();
+        if option.folder || option.check {
+            f.push(Rect::new(f.left, f.y, f.right - f.left, f.control), Kind::Field { key: option.name.clone(), secret: false }, free, None);
+            f.y += f.control + f.px(6.0);
+        } else {
+            pieces.push(Piece::Field(option.name.clone(), false, free, None));
+        }
+        pieces.push(Piece::Button(Act::Browse { key: option.name.clone(), folder: false }, t("browse"), free, None));
+        if option.folder {
+            pieces.push(Piece::Button(Act::Browse { key: option.name.clone(), folder: true }, t("browse_folder"), free, None));
+        }
+        if option.check {
+            pieces.push(Piece::Button(Act::CheckFirmware(option.name.clone()), t(&format!("{}_check", option.name)), free, None));
+        }
+        f.line(pieces);
+        if let Some(status) = o.statuses.get(&option.name).filter(|status| !status.is_empty()) {
+            f.space(4.0);
+            f.paragraph(status, true);
+        }
+    };
     let core = |f: &mut Flow| {
         // the machine's core first, above the scan settings: it must be seen at once (Arthur, 16 December 2026)
         for option in machine.options.iter().filter(|option| option.top) {
             f.section(label(option));
             choice(f, option);
+            // what this choice alone needs (the Neo Geo's BIOS file, for a player's own)
+            let needed = |file: &&Opt| file.when.as_ref().is_some_and(|(name, value)| *name == option.name && value == o.text(name));
+            for file in machine.options.iter().filter(needed) {
+                f.space(4.0);
+                path(f, file);
+            }
             f.end();
         }
     };
@@ -659,30 +689,9 @@ fn machine_page(ui: &Ui, f: &mut Flow) {
         for option in machine.options.iter().filter(|option| option.kind == OptKind::Flag) {
             f.check(&option.name, label(option), free, tip(&ui.strings, &option.hint), None, 0.0);
         }
-        for option in machine.options.iter().filter(|option| option.kind == OptKind::Path) {
+        for option in machine.options.iter().filter(|option| option.kind == OptKind::Path && option.when.is_none()) {
             f.space(4.0);
-            f.paragraph(&label(option), false);
-            f.y -= f.px(4.0);
-            // one button stands beside its field, as in General (the MSX2+ has five files); several go under it, the path keeps its room
-            let mut pieces = Vec::new();
-            if option.folder || option.check {
-                f.push(Rect::new(f.left, f.y, f.right - f.left, f.control), Kind::Field { key: option.name.clone(), secret: false }, free, None);
-                f.y += f.control + f.px(6.0);
-            } else {
-                pieces.push(Piece::Field(option.name.clone(), false, free, None));
-            }
-            pieces.push(Piece::Button(Act::Browse { key: option.name.clone(), folder: false }, t("browse"), free, None));
-            if option.folder {
-                pieces.push(Piece::Button(Act::Browse { key: option.name.clone(), folder: true }, t("browse_folder"), free, None));
-            }
-            if option.check {
-                pieces.push(Piece::Button(Act::CheckFirmware(option.name.clone()), t(&format!("{}_check", option.name)), free, None));
-            }
-            f.line(pieces);
-            if let Some(status) = o.statuses.get(&option.name).filter(|status| !status.is_empty()) {
-                f.space(4.0);
-                f.paragraph(status, true);
-            }
+            path(f, option);
         }
         for option in machine.options.iter().filter(|option| option.kind == OptKind::Choice && !option.top) {
             f.space(4.0);
@@ -725,7 +734,7 @@ fn machine_page(ui: &Ui, f: &mut Flow) {
             f.end();
         }
     };
-    if machine.options.iter().any(|option| !option.top) {
+    if machine.options.iter().any(|option| !option.top && option.when.is_none()) {
         f.halves(|f| {
             core(f);
             scan(f);

@@ -9,6 +9,7 @@ INPUTS = {
         'native/c64_machine/c64_player.c',
         'native/c64_machine/c64_session.cpp',
         'native/c64_machine/c64_session.h',
+        'native/c64_machine/c64_start.h',
         'native/c64_machine/core/CMakeLists.txt',
         'native/c64_machine/core/core_files.txt',
         'native/c64_machine/core/folders.cmake',

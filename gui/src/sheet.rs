@@ -94,6 +94,8 @@ pub struct Sheet {
     last_click: Option<(usize, Instant)>,
     /// The card as last drawn: a press outside it is Escape (Arthur, 15 December 2026, as Help and the credits).
     pub(crate) frame: Rect,
+    /// When it was first drawn (overlay.rs, `Overlay::takes`).
+    pub(crate) since: Option<Instant>,
 }
 
 const MOST_ROWS: usize = 8;
@@ -105,7 +107,7 @@ impl Sheet {
             title, message, headings: Vec::new(), rows, levels: Vec::new(), tips: Vec::new(), most: MOST_ROWS, pick: false, selected: None, notes: Vec::new(), check: None,
             after: Vec::new(), buttons, escape, need: Need::Nothing, focus, first: 0, shown: 0, hover: None,
             rows_rect: Rect::default(), row_h: 1, bar: Rect::default(), check_rect: Rect::default(), button_rects: Vec::new(),
-            last_click: None, frame: Rect::default(),
+            last_click: None, frame: Rect::default(), since: None,
         }
     }
 

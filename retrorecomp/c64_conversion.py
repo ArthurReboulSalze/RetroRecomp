@@ -40,8 +40,9 @@ from .toolchain import describe as toolchain_description, suffix as toolchain_su
 
 STANDARDS = ('pal', 'ntsc')
 # The first program starts after its load, at the real drive's speed: how long a conversion waits for it, and how long a route plays after it, at the least:
-# the intro, the trainer and the title take 3,500 frames to answer (c64_routes), and many games load again after them.
-LOAD_FRAMES = 9000
+# the intro, the trainer and the title take 3,500 frames to answer (c64_routes), and many games load again after them. The load run ends where the program
+# starts, so a long wait costs only the disks that need it; below the five minutes after which the session gives the machine back (c64_session.cpp, START_GIVES_UP).
+LOAD_FRAMES = 14900
 PLAY_FRAMES = 6000
 MAX_ROUTE_FRAMES = 30000
 STARTED_FRAMES = 1500                # how long the copy started after the load is compared with the reference
@@ -78,8 +79,19 @@ def firmware(options: dict) -> dict:
 
 
 # ---------------------------------------------------------------------------------------------------------- replays
-def replay(binary: Path, folder: Path, frames: int, events: Path, *, game=(), extra=()) -> dict:
-    """One headless run; `game` is what the reference player is told, nothing for an exported game."""
+def replay_failure(folder: Path, code: int) -> str:
+    """The message of a run that gave no result: what the player wrote, its exit code, and the last frame of its trace."""
+    message = (folder / 'stderr.log').read_text(encoding='utf-8', errors='replace').strip()[-2000:]
+    reached = 0
+    if (folder / 'trace.tsv').is_file():
+        with (folder / 'trace.tsv').open('rb') as trace:
+            reached = max(0, sum(1 for _ in trace) - 1)
+    shown = f'{code} (0x{code & 0xFFFFFFFF:08X})' if code < 0 or code > 255 else str(code)
+    return f'Commodore 64 replay failed (exit code {shown}, {reached} frames in its trace): {message or "the player gave no message"}'
+
+
+def replay(binary: Path, folder: Path, frames: int, events: Path, *, game=(), extra=(), whole=True) -> dict:
+    """One headless run; `game` is what the reference player is told, nothing for an exported game. `whole`: it must run all its frames."""
     folder.mkdir(parents=True, exist_ok=True)
     args = [str(binary), '--headless', '--frames', str(frames), '--report', str(folder / 'result.json'), '--trace', str(folder / 'trace.tsv'),
             '--input-events', str(events), '--capture', str(folder / 'frame.ppm'), *(str(value) for value in (*game, *extra))]
@@ -87,13 +99,26 @@ def replay(binary: Path, folder: Path, frames: int, events: Path, *, game=(), ex
     with (folder / 'stdout.log').open('wb') as out, (folder / 'stderr.log').open('wb') as err:
         result = spawn(args, cwd=folder, timeout=max(900, frames // 4), stdout=out, stderr=err)
     if result.returncode not in (0, 2) or not (folder / 'result.json').is_file():
-        raise ConversionError('Commodore 64 replay failed: ' + (folder / 'stderr.log').read_text(encoding='utf-8', errors='replace')[-2000:])
+        raise ConversionError(replay_failure(folder, result.returncode))
     report = json.loads((folder / 'result.json').read_text(encoding='utf-8'))
     if report['stopped']:
         raise ConversionError(f'Commodore 64: the machine stopped at frame {report["frames"]}: {report["error"]}')
-    if report['frames'] != frames:
+    if whole and report['frames'] != frames:
         raise ConversionError('Commodore 64 validation returned an incomplete run.')
     return report
+
+
+def nothing_started(command: str, result: dict, trace: Path, start_file: str) -> str:
+    """The refusal of a disk whose load ended nowhere: where the 6510, the drive and the picture were at the last frame."""
+    frames, pc, line = result['frames'], result['pc'], result['basic_line']
+    place = 'BASIC' if 0xA000 <= pc < 0xC000 else 'the KERNAL' if pc >= 0xE000 else "BASIC's page zero" if 0x73 <= pc <= 0x8A else 'its RAM'
+    header, rows = _table(trace)
+    pictures = [row[header.index('video')] for row in rows]
+    changed = next((int(rows[n][0]) for n in range(len(rows) - 1, 0, -1) if pictures[n] != pictures[n - 1]), 0)
+    return (f'Commodore 64: {command} started nothing in {frames} frames. At the end the processor was at ${pc:04X}, in {place}'
+            + (f', in line {line} of a BASIC program' if line >= 0 else '')
+            + f"; the drive's motor was {'on' if result['drive_turning'] else 'off'}, its head on track {result['drive_track']:g}; the picture last changed at frame "
+            f'{changed}. The command a player types can be given in a file « {start_file} » beside the disk.')
 
 
 def native_share(native: int, total: int) -> float | None:
@@ -242,12 +267,11 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
         nothing = work / 'inputs-none.txt'
         nothing.write_text('', encoding='ascii')
         with timings.phase('reference_runs'):
-            loading = replay(reference_player, checks / 'loading', LOAD_FRAMES, nothing, game=game,
-                             extra=[*PEDDLE, '--started-state', checks / 'loading' / 'started.bin'])
+            loading = replay(reference_player, checks / 'loading', LOAD_FRAMES, nothing, game=game, whole=False,
+                             extra=[*PEDDLE, '--started-state', checks / 'loading' / 'started.bin', '--until-started'])
         began = loading['started_frame']
         if not began:
-            raise ConversionError(f'Commodore 64: {source.start.command} started nothing in {LOAD_FRAMES} frames. The command a player types can be given in a file '
-                                  f'« {source.path.stem}.start.txt » beside the disk.')
+            raise ConversionError(nothing_started(source.start.command, loading, checks / 'loading' / 'trace.tsv', f'{source.path.stem}.start.txt'))
         routes = routes_of(began, play_frames(frames), level)
         main_frames = routes[0][1]
         scripts = {}

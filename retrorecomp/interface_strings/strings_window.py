@@ -192,6 +192,7 @@ STRINGS = {
     'invalid': ('Invalid ROM', 'ROM invalide'),
     'unrecognized': ('Unknown system · skipped', 'Système inconnu · ignoré'),
     'skipped': ('Different system · skipped', 'Autre système · ignoré'),
+    'left_as_is': ('Left as it is', 'Laissé tel quel'),
     'measured': ('Measured · no game made', 'Mesuré · aucun jeu créé'),
     'created': ('Ready', 'Créé'),
     'existing': ('Already generated', 'Déjà généré'),

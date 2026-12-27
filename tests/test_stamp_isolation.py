@@ -711,7 +711,7 @@ class JudgeModuleTests(unittest.TestCase):
         # (tests/test_report_folders.py, an export of 1.15.3 stays current).
         self.assertEqual(stamp_inputs.JUDGE_MODULES, {'freshness', 'batch', 'scan_levels', 'random_routes', 'paths',
                                                      'imported_store', 'route_verdict', 'format_routing', 'recovered', 'editions', 'amiga_edition',
-                                                     'machine_icon_pins', 'request_rows', 'disc_digests', 'neogeo_homebrew',
+                                                     'machine_icon_pins', 'request_rows', 'disc_digests', 'neogeo_homebrew', 'neogeo_neofree',
                                                      'report_folders'})
         # The identity trailer is bytes of the published file: a host input of every machine, beside publishing.
         self.assertEqual(inputs.role('retrorecomp.export_identity'), 'host')

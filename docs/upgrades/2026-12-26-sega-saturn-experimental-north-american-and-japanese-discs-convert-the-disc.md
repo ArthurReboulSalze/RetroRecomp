@@ -12,5 +12,5 @@
   no way back from the interpreter. Every lasting loop is now such a way back, and functions named by a pointer are compiled in more games. Only the unknown code itself is interpreted: the native functions that called
   it wait. The cases of a program's `switch` tables are compiled whole (Power Slave had met 52 of 515). A loaded quick state had the same cost.
 - The patches of an engine apply in a data folder that lies inside a git repository too: git skipped them there without a word.
-- **Read again once:** the queue reads its discs again at the first start (READING_REVISION 11), so that a Saturn disc added before gets its machine.
+- **Read again once:** the queue reads its discs again at the first start (READING_REVISION 14), so that a Saturn disc added before gets its machine.
 - **What moves:** the Sega Saturn's stamp only. Games made with a developer build convert again; quick states of those are refused, cleanly.

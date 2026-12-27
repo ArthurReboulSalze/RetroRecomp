@@ -1130,7 +1130,7 @@
     "game"
    ],
    "why": "neogeo_build.py gives its caller one optional argument, `extension`, called on the staged project and on the planned routes. Only the Neo Geo passes one; the generated games of the others are the same.",
-   "change": "docs/UPGRADES.md#neo-geo-arcade-and-home-on-f11-for-a-system-rom-not-accepted-yet-1157"
+   "change": "docs/UPGRADES.md#neo-geo-no-bios-file-needed-neofree-bios-is-built-in-with-arcade-and-home-on-f11-1157"
   },
   {
    "release": "1.15.7",
@@ -1141,8 +1141,8 @@
     "game",
     "host"
    ],
-   "why": "Home held by the program on the arcade board, and F11 between Arcade and Home, with a system ROM that carries the mark. With any other the generated engine and headers are those of before.",
-   "change": "docs/UPGRADES.md#neo-geo-arcade-and-home-on-f11-for-a-system-rom-not-accepted-yet-1157"
+   "why": "Home held by the program on the arcade board, and F11 between Arcade and Home, with a system ROM that carries the mark. With any other the generated engine and headers are those of before. NeoFree BIOS is such a ROM and comes with Retro-Recomp: a game made with it embeds its notice, has its own save and shows its start screen.",
+   "change": "docs/UPGRADES.md#neo-geo-no-bios-file-needed-neofree-bios-is-built-in-with-arcade-and-home-on-f11-1157"
   },
   {
    "release": "1.15.7",
@@ -1193,6 +1193,100 @@
    ],
    "why": "No key quits a WHDLoad game: ws_keyexit, and a slave's own comparison that leads to resload_Abort (TDREASON_OK), hold a code no key sends.",
    "change": "docs/UPGRADES.md#commodore-amiga-500-and-1200-no-key-quits-a-whdload-game-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "nes"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "The text an old dumping tool left in bytes 7 to 15 of a header is read as zero, by the reader and in the image given to the engine (nes.board_header). A game with any other header is built from the same bytes.",
+   "change": "docs/UPGRADES.md#nintendo-nes-old-dumps-signed-by-their-tool-are-read-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "msx",
+    "msx2",
+    "msx2plus"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "A cartridge refused on the MSX1 board is told to try the MSX2 first, before the player's own BIOS (94 players' reports of 27 December 2026).",
+   "change": "docs/UPGRADES.md#msx-a-refused-cartridge-is-told-to-try-the-msx2-first-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "md",
+    "s32x"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "A cartridge is no longer refused for an interrupt vector or a first stack that a console only loads, and may start in the unused end of its header. The games that converted before are the same.",
+   "change": "docs/UPGRADES.md#mega-drive-cartridges-refused-for-a-vector-they-never-use-convert-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "c64"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "Where a disk's first program starts is told by a file of its own (c64_start.h): a BASIC program that started itself counts once the drive has stopped, and so does code in the RAM under the ROMs; the player says where the machine is at the end of a headless run, and ends it at the start when asked.",
+   "change": "docs/UPGRADES.md#commodore-64-disks-whose-program-starts-by-itself-are-converted-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "a1200",
+    "amiga"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "An install whose slave is named as an AGA game's without the flag goes to the Amiga 1200 (amiga.py), and an error that names a file outside ASCII is read (amiga_conversion.py); no conversion that passed gives another game.",
+   "change": "docs/UPGRADES.md#commodore-amiga-an-install-named-aga-is-the-amiga-1200s-and-an-error-is-never-hidden-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "a1200",
+    "amiga"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "The lines a 60 Hz frame does not draw are black, where vAmiga's empty checkerboard or a line of an older frame showed (amiga_session.cpp). A picture whose lines are all drawn is the same.",
+   "change": "docs/UPGRADES.md#commodore-amiga-a-60-hz-screen-ends-in-black-and-its-quick-states-continue-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "megacd"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "Two answers of the machine that The Terminator needs: the 68000's program counter keeps its upper byte where a program sees it, and the Z80's bus is not granted while the Z80 is held in reset. An instruction past the last address stays with the interpreter.",
+   "change": "docs/UPGRADES.md#mega-cd-the-terminator-starts-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "gba"
+   ],
+   "roles": [
+    "game",
+    "host"
+   ],
+   "why": "A jump to ARM code runs the word its address falls in (bit 1 is ignored, as on the console), a full call-return stack unwinds instead of stopping the game, an interrupt handler may switch threads, and bit 4 of the CPSR stays 1: patches of the engine (retrorecomp/gba_patches.py).",
+   "change": "docs/UPGRADES.md#game-boy-advance-games-refused-at-the-check-convert-1157"
   }
  ]
 }

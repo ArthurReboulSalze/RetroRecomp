@@ -755,6 +755,7 @@ fn paint_overlays(ui: &mut Ui, l: &Layout, p: &mut Paint) {
     }
     if let Some(overlay) = &mut ui.overlay {
         use crate::overlay::Overlay;
+        overlay.drawn_at(std::time::Instant::now());
         match overlay {
             Overlay::Menu(menu) => menu.paint(p, size),
             Overlay::Dropdown(list) => list.paint(p, size),

@@ -27,7 +27,7 @@ Status: **experimental**, from 1.15.7, on Windows and Linux. Some discs play wel
 | Panzer Dragoon II Zwei (USA) | **refused**: its pictures cannot be drawn after « New game » |
 | Virtual On: Cyber Troopers (USA) | **refused**: it writes data into the CD drive's own memory (command 64), which the engine does not do yet |
 
-« Plays » means that a script reached the parts named here and that their pictures were looked at. The owner played most of the games made in December 2026 for a while and named one fault, a slowdown in
+« Plays » means that a script reached the parts named here and that their pictures were looked at. The owner played some of the games made in December 2026 for a while and named one fault, a slowdown in
 PowerSlave that did not end; it is corrected, and he has not played the corrected game yet. No game was played to its end.
 
 ## 2. What you need

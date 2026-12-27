@@ -47,7 +47,7 @@ PROFILES = available_profiles()
 # builds one flag per option from the profiles; these texts keep the words of the existing flags, and a
 # machine added later gets a generic line until it has its own here.
 _PATH_HELP = {
-    'ng_bios': 'User-supplied Neo Geo BIOS ZIP; otherwise use the path saved in Options.',
+    'ng_bios': 'Neo Geo: your own BIOS ZIP, or "neofree" for NeoFree BIOS, which comes with Retro-Recomp; otherwise what Options says.',
     'qsound_rom': 'Capcom CPS-1.5 and CPS-2 (QSound sets): your own DSP ROM, dl-1425.bin or the qsound.zip that holds it; otherwise use the path saved in Options.',
     'amiga_kickstart': 'Commodore Amiga: your own Kickstart, one image or a folder of images (needed only by the installs that ask for one); otherwise use the path saved in Options.',
     'a1200_kickstart': 'Commodore Amiga 1200: your own Kickstart, one image or a folder of images (needed only by the installs that ask for one); otherwise use the path saved in Options.',
@@ -207,7 +207,9 @@ def machine_keywords(args) -> dict:
             values[key.name] = given or saved.get(key.name, key.default)
     # a firmware path that says nothing: the converter's own BIOS folder is looked at, as the window does (bios_tree.py)
     from retrorecomp.bios_tree import fill_options
-    return fill_options(values, free=saved.get('bios_free'))
+    from retrorecomp.bios_choice import apply       # and the setting that chooses between it and a free BIOS we ship
+    given = {key.name for _, key in console_options('path') if getattr(args, key.name)}
+    return apply(fill_options(values, free=saved.get('bios_free')), saved, given)
 
 
 def former_backend(args) -> str:
