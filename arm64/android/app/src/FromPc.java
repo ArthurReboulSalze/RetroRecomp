@@ -79,7 +79,7 @@ final class FromPc extends LinearLayout {
         TextView what = words(c, Shared.say(address == null ? "pc_wifi" : number ? "pc_number" : "pc_wait"), 16, Shared.text);
         what.setGravity(Gravity.CENTER); what.setLineSpacing(0, 1.15f); what.setPadding(0, dp(c, 14), 0, dp(c, 12)); all.addView(what, new LayoutParams(Math.min(dp(c, 440), getResources().getDisplayMetrics().widthPixels - dp(c, 56)), -2));
         if (address != null && number) {
-            TextView code = words(c, link.code.substring(0, 3) + " " + link.code.substring(3), 44, Shared.gold); code.setLetterSpacing(.12f); all.addView(code);
+            TextView code = words(c, link.code.substring(0, 3) + " " + link.code.substring(3), 44, Shared.gold); code.setLetterSpacing(.12f); code.setGravity(Gravity.CENTER); all.addView(code);
             TextView where = words(c, Shared.say("pc_address", "address", address), 13, Shared.muted); where.setPadding(0, dp(c, 12), 0, 0); where.setGravity(Gravity.CENTER); all.addView(where);
         } else if (address != null) {
             TextView other = words(c, Shared.say("pc_other"), 15, Shared.gold); other.setGravity(Gravity.CENTER); other.setMinHeight(dp(c, 48)); other.setPadding(dp(c, 16), 0, dp(c, 16), 0);
