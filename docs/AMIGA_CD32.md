@@ -82,6 +82,9 @@ Super Stardust, The Chaos Engine, Pinball Fantasies, Exile, Banshee, Zool and Su
 sides, at a constant level, and what differs is 50 to 73 dB below it wherever Paula is silent. In Shadow Fighter a fight was started too, with its own track under the effects.
 Two things are choices, not measures: a
 disc at full scale is as loud as two of Paula's channels at their loudest, and the head takes the same time to reach a track of sound as to reach data.
+On 27 December 2026 Paula's two sides were exchanged ([why](AMIGA.md#left-and-right)) and the disc's were not: the console's own music, 1,300 frames, is the
+same sample for sample with its sides exchanged, and a disc written for the test keeps its left tone on the left (`CH1OUT` of the console's converter goes to the left jack too). In
+Pinball Illusions, 6,000 frames, every sample of Paula's is exchanged.
 
 `native/amiga_cd32` starts the machine by itself because the Amiga's session starts WHDLoad installs only. The two are meant to become
 one when that session starts from a Kickstart.

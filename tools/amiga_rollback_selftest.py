@@ -14,7 +14,8 @@ complete at once, wrong sizes are refused, the session's saves are taken back by
 writes the session's saves to its folder with the previous file in saves.bak, and a guest's folder stays as it was
 (amiga_rollback_checks.cpp, commit_check). Then what an image may hold (images_check): a match's image and a quick state of authored
 bytes are refused with the machine where it was, and a real one still loads and plays the same. Then the same program
-going to 60 Hz (263 lines): the lines the frame does not draw are black, and a quick state shows the same pictures (sixty_check). --sanitize builds it all with the
+going to 60 Hz (263 lines): the lines the frame does not draw are black, and a quick state shows the same pictures (sixty_check). Then a
+program that plays Paula's channels one at a time: 0 and 3 on the left, 1 and 2 on the right, before and after a quick state (sides_check). --sanitize builds it all with the
 toolchain's AddressSanitizer (slower; use it when a loader changes); --mutations N also loads N real images with bytes changed at random and runs
 three frames of each, a campaign that counts and proves nothing. Exit status 0 only when both models pass. A developer check, never
 part of a conversion.
@@ -43,6 +44,7 @@ KEY = 0x60018           # the last byte the keyboard sent
 PORT1 = 0x6001C         # what the program read of port 1: JOY0DAT, POTINP, CIA-A's PRA
 SAVE_AT, LOAD_AT, FIRST_LOAD_AT = 120, 160, 40
 SIXTY_AT, SIXTY_DONE = 60, 0x60030      # the program at 60 Hz: the VBL of its write to BEAMCON0, and the flag that it is done
+SIDES_FRAMES = 25
 RESLOAD_LOADFILE, RESLOAD_SAVEFILE = 8, 12
 CUSTOM = 0xDFF000
 
@@ -207,6 +209,39 @@ def program(sixty: bool = False) -> bytes:
     return code.data()
 
 
+def sides_program() -> bytes:
+    """Paula's channels one at a time, 0 to 3, for ever: SIDES_FRAMES frames of silence, then as many of a loud square wave on the channel. No interrupt."""
+    code = Program(PROGRAM)
+
+    def frames(n: int) -> None:
+        code.w(0x323C, n - 1)                               # move.w #n-1,d1
+        again = code.here
+        code.w(0x0839, 0x0005)
+        code.l(CUSTOM + 0x01F)                              # btst #5,INTREQR's low byte: a new frame
+        code.w(0x67F6)                                      # beq.s again
+        code.move_w_imm_abs(0x0020, CUSTOM + 0x09C)
+        code.move_w_d_abs(1, CUSTOM + 0x180)                # the background's colour, so that the picture changes
+        code.dbra(1, again)
+
+    for register in (0x09A, 0x096, 0x09C):
+        code.move_w_imm_abs(0x7FFF, CUSTOM + register)
+    for n in range(16):
+        code.move_l_imm_abs(0x7F7F7F7F if n < 8 else 0x81818181, SAMPLE + 4 * n)
+    for channel in range(4):
+        at = CUSTOM + 0x0A0 + 16 * channel
+        code.move_l_imm_abs(SAMPLE, at)
+        for register, value in ((4, 32), (6, 400), (8, 64)):
+            code.move_w_imm_abs(value, at + register)
+    loop = code.here
+    for channel in range(4):
+        code.move_w_imm_abs(0x000F, CUSTOM + 0x096)
+        frames(SIDES_FRAMES)
+        code.move_w_imm_abs(0x8200 | 1 << channel, CUSTOM + 0x096)
+        frames(SIDES_FRAMES)
+    code.bra_w(loop)
+    return code.data()
+
+
 def slave(body: bytes) -> bytes:
     """A version 10 slave: the ws_ header, its strings, a game loader that copies the program to PROGRAM and jumps there."""
     strings = bytearray()
@@ -294,6 +329,7 @@ def main() -> int:
         os.environ['PATH'] = str(tools_directory() / 'llvm-mingw' / 'bin') + os.pathsep + os.environ['PATH']
     (work / 'rollback.slave').write_bytes(slave(program()))
     (work / 'sixty.slave').write_bytes(slave(program(sixty=True)))
+    (work / 'sides.slave').write_bytes(slave(sides_program()))
     (work / 'score').write_bytes(bytes(range(64)))
     flags = subprocess.CREATE_NO_WINDOW if sys.platform == 'win32' else 0
     results = []
@@ -320,24 +356,16 @@ def main() -> int:
             result = json.loads(line) if line else {'model': model, 'role': role, 'passed': False, 'error': done.stderr[-1500:]}
             result['exit'] = done.returncode
             results.append(result)
-        folder = work / f'sixty-{model}'
-        shutil.rmtree(folder, ignore_errors=True)
-        folder.mkdir()
-        done = subprocess.run([str(checks), str(work / 'sixty.slave'), str(work / 'score'), str(model), 'sixty', str(folder), str(SIXTY_AT)],
-                              capture_output=True, text=True, timeout=1800, creationflags=flags)
-        line = next((line for line in done.stdout.splitlines() if line.startswith('{')), None)
-        result = json.loads(line) if line else {'model': model, 'role': 'sixty', 'passed': False, 'error': done.stderr[-1500:]}
-        result['exit'] = done.returncode
-        results.append(result)
-        folder = work / f'images-{model}'
-        shutil.rmtree(folder, ignore_errors=True)
-        folder.mkdir()
-        done = subprocess.run([str(checks), str(work / 'rollback.slave'), str(work / 'score'), str(model), 'images', str(folder), str(args.mutations)],
-                              capture_output=True, text=True, timeout=7200, creationflags=flags)
-        line = next((line for line in done.stdout.splitlines() if line.startswith('{')), None)
-        result = json.loads(line) if line else {'model': model, 'role': 'images', 'passed': False, 'error': done.stderr[-4000:]}
-        result['exit'] = done.returncode
-        results.append(result)
+        for role, played, limit, *more in (('sixty', 'sixty', 1800, str(SIXTY_AT)), ('sides', 'sides', 1800), ('images', 'rollback', 7200, str(args.mutations))):
+            folder = work / f'{role}-{model}'
+            shutil.rmtree(folder, ignore_errors=True)
+            folder.mkdir()
+            done = subprocess.run([str(checks), str(work / f'{played}.slave'), str(work / 'score'), str(model), role, str(folder), *more],
+                                  capture_output=True, text=True, timeout=limit, creationflags=flags)
+            line = next((line for line in done.stdout.splitlines() if line.startswith('{')), None)
+            result = json.loads(line) if line else {'model': model, 'role': role, 'passed': False, 'error': done.stderr[-4000:]}
+            result['exit'] = done.returncode
+            results.append(result)
     passed = all(r.get('passed') and r['exit'] == 0 for r in results)
     print(json.dumps({'passed': passed, 'models': results}, indent=1))
     return 0 if passed else 1

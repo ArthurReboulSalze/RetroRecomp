@@ -143,6 +143,12 @@ pub const REPOSITORIES: &[(&str, &[Project])] = &[
         ("temisu/ancient", "https://github.com/temisu/ancient", "credits_amiga_crunchmania"),
         ("mstan/m68k-recomp-core", "https://github.com/mstan/m68k-recomp-core", "credits_68000"),
     ]),
+    ("Amiga CD32 · Commodore CDTV", &[
+        ("dirkwhoffmann/vAmiga", "https://github.com/dirkwhoffmann/vAmiga", "credits_amiga_hardware"),
+        ("ilehtoranta/CopperScreen", "https://github.com/ilehtoranta/CopperScreen", "credits_cd32_drive"),
+        ("mamedev/mame", "https://github.com/mamedev/mame", "credits_cdtv_drive"),
+        ("rtissera/libchdr", "https://github.com/rtissera/libchdr", "credits_disc_decoders"),
+    ]),
     ("Atari ST", &[
         ("hatari/hatari", "https://github.com/hatari/hatari", "credits_atarist_hardware"),
     ]),

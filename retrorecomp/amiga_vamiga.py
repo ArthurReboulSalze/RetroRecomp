@@ -31,6 +31,13 @@ REPLACEMENTS = [
      '    // Retro-Recomp modification (MPL-2.0, like this file): a host that drives the main instance frame by frame\n'
      '    // itself, without the emulator thread, reaches it here.\n'
      '    class Amiga &rrMain() { return main; }\n'),
+    # The two sides, at the one place every machine's sound passes (the A500, the A1200, the CD32 and the CDTV; a CD's music is added after it, with its own
+    # sides). Exchanged once mixed and filtered, not by the pan options: those are kept in vAmiga's snapshots, so an older quick state would bring them back.
+    ('Ports/AudioPort.cpp',
+     '        stream.put( SamplePair { float(l), float(r) } );\n',
+     '        // Retro-Recomp modification (MPL-2.0, like this file): channels 0 and 3 are heard on the left, 1 and 2 on the right,\n'
+     '        // as an Amiga 500, an Amiga 1200 and a CD32 wire Paula to their jacks; the pan defaults give the opposite.\n'
+     '        stream.put( SamplePair { float(r), float(l) } );\n'),
     # Native steps (stage 3, option B): our generated steps call Moira's instruction templates directly, so they need
     # access to them (MIT file of Moira; a friend declaration only), and the conversion needs each opcode's handler name.
     ('Components/CPU/Moira/Moira.h',

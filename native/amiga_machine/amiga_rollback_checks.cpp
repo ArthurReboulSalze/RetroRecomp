@@ -20,6 +20,8 @@
 #include "rr_resload.h"
 
 #include <algorithm>
+#include <array>
+#include <cmath>
 #include <cstddef>
 #include <functional>
 #include <atomic>
@@ -379,7 +381,7 @@ static int images_check(const std::vector<uint8_t> &slave, const std::vector<uin
         uint32_t snapshot_size;
         memcpy(&snapshot_size, saved.data() + 180, 4);
         const size_t header = snapshot_size - whole.machine.size(), machine = snapshot_at + header;      // the same walk after the file's header
-        for (int k = 0; k < 6 && sizes; k++) for (uint64_t value : {(uint64_t)0x1000, 0xFFFFFFFFFFF80000ull})
+        for (int k = 0; k < 6 && sizes; k++) for (uint64_t value : {(uint64_t)0x1000, (uint64_t)0xFFFFFFFFFFF80000ull})
             state_refused("state_memory", k, [&](std::vector<uint8_t> &d) { put_be64(d, machine + sizes + 8 * k, value); });
         state_refused("state_compressed", 0, [&](std::vector<uint8_t> &d) { d[snapshot_at + 10] = 2; });
         state_refused("state_magic", 0, [&](std::vector<uint8_t> &d) { d[snapshot_at] ^= 0xFF; });
@@ -466,7 +468,59 @@ static int sixty_check(const std::vector<uint8_t> &slave, const std::vector<uint
     _Exit(failures.empty() ? 0 : 1);
 }
 
+// A program that plays Paula's channels one at a time, 0 to 3, with a silence before each: channels 0 and 3 are the left side's and 1 and 2 the
+// right one's, as an Amiga 500 and an Amiga 1200 are wired, both as the machine starts and after a quick state was loaded; the other side has the
+// little vAmiga's panning leaves it, the same for each.
+static int sides_check(const std::vector<uint8_t> &slave, const std::vector<uint8_t> &score, int model, const std::string &folder) {
+    static constexpr double LOUD = 1000, LEAK = 0.146447 / 0.853553;       // the loudest a silence never is; sin(45 degrees) on either side of a half
+    RrAmigaFile file = {"score", score.data(), (uint32_t)score.size()};
+    RrAmigaGame game;
+    memset(&game, 0, sizeof game);
+    game.slave = slave.data(); game.slave_size = (uint32_t)slave.size();
+    game.files = &file; game.file_count = 1;
+    game.model = model;
+    char error[512] = {0};
+    RrAmigaSession *s = rr_amiga_open(&game, error, sizeof error);
+    if (!s) { fprintf(stderr, "open: %s\n", error); return 2; }
+    // The sides' loudness in each frame, then the middle frame of each stretch of sound: one channel each.
+    std::string told;
+    auto listen = [&](const char *when) {
+        std::vector<std::array<double, 2>> stretch;
+        int channel = 0;
+        for (int n = 0; n < 1000 && channel < 4; n++) {
+            if (rr_amiga_frame(s) != 0) { fprintf(stderr, "frame %d: %s\n", n, rr_amiga_error(s)); _Exit(2); }
+            int16_t pcm[2 * 4096];
+            const size_t count = rr_amiga_audio(s, pcm, 4096);
+            std::array<double, 2> level{};
+            for (size_t i = 0; i < 2 * count; i++) level[i % 2] += (double)pcm[i] * pcm[i];
+            for (double &v : level) v = std::sqrt(v / (double)std::max<size_t>(1, count));
+            if (std::max(level[0], level[1]) > LOUD) { stretch.push_back(level); continue; }
+            if (stretch.empty()) continue;
+            const std::array<double, 2> &middle = stretch[stretch.size() / 2];
+            const int loud = channel == 1 || channel == 2;
+            if (!(middle[loud] > middle[!loud])) fail_check((std::string(when) + "_side_of_channel").c_str(), channel);
+            if (std::fabs(middle[!loud] / middle[loud] - LEAK) > 0.02) fail_check((std::string(when) + "_width_of_channel").c_str(), channel);
+            char text[96];
+            snprintf(text, sizeof text, "%s[%.0f, %.0f]", told.empty() ? "" : ", ", middle[0], middle[1]);
+            told += text;
+            stretch.clear();
+            channel++;
+        }
+        if (channel != 4) fail_check((std::string(when) + "_channels_heard").c_str(), channel);
+    };
+    const std::string state = folder + "/sides.rrstate";
+    if (rr_amiga_state_save(s, state.c_str(), "abi", "identity")) fail_check("state_save", 0);
+    listen("start");
+    if (rr_amiga_state_load(s, state.c_str(), "abi", "identity")) fail_check("state_load", 0);
+    listen("state");
+    printf("{\"model\": %d, \"role\": \"sides\", \"left_right\": [%s], \"failures\": [%s], \"passed\": %s}\n", model, told.c_str(), failures.c_str(), failures.empty() ? "true" : "false");
+    fflush(stdout);
+    _Exit(failures.empty() ? 0 : 1);
+}
+
 int main(int argc, char **argv) {
+    if (argc == 6 && !strcmp(argv[4], "sides"))
+        return sides_check(read_file(argv[1]), read_file(argv[2]), atoi(argv[3]), argv[5]);
     if (argc == 7 && !strcmp(argv[4], "sixty"))
         return sixty_check(read_file(argv[1]), read_file(argv[2]), atoi(argv[3]), argv[5], atoi(argv[6]));
     if (argc == 7 && !strcmp(argv[4], "images"))

@@ -71,7 +71,7 @@ All with vAmiga, on Linux with clang, 24 December 2026, on scenes never run befo
   again and loses a code nobody answered; one that remembers nine keys and does not say when there were more. A game that polls such a thing takes another path, or the same one a clock later, and nothing after
   it could be compared. As shipped, the pictures of `main` and `explore` were all the same too.
 - **The sound is not the same sample for sample**, and cannot be: the filters and the mixing are different code. For Rick Dangerous, over 3.46 million samples a route, the correlation is 0.997 or more, with
-  one gain, one delay and the sides exchanged. It comes 3.2 ms earlier; channels 0 and 3 are left, 1 and 2 right, while today's games have them the other way round; a side does not leak into
+  one gain, one delay and the sides exchanged. It comes 3.2 ms earlier; channels 0 and 3 are left, 1 and 2 right, while the games of that day had them the other way round (corrected on 27 December 2026: the sides now agree); a side does not leak into
   the other (6 of 35 parts in today's games). The other games' sound was heard, not compared.
 - Interpreted instructions were 0 to 16 % in the short scripts and up to 59 % in a long one, past what the conversion had seen: it is the translation's coverage, the same with either machine.
 - The picture's window: the box around the display windows of a frame (`rr_machine_take_window`) equals the reference's on one route of each game. When a window wider on one side is
@@ -101,7 +101,7 @@ Random scenes and programs, « like vAmiga », never run before, Linux, 25 Decem
   192,000 with the translated game. The reference is Retro-Recomp's, in a private copy that chooses vAmiga's ECS Denise. Picture, RAM and registers were equal but for:
   the first 21 frames of After Burner and OutRun, RAM or registers in 1 and 11 of them (the 60 Hz machine began four clocks too early; corrected since, and 1,500 frames of `main` of the three 60 Hz games are all equal); After Burner, two pixels in one frame and RAM in two, where the game reads COPJMP1 and gets whatever was left on the bus. Crime Wave stopped at its manual page in those scripts, so little of it was compared there.
 - The authored install of `tools/amiga_chips_selftest.py` (`--ntsc` for 60 Hz, `RR_ECS=1` for the ECS Denise): 3,000 frames on each of the four machines, picture, RAM, registers and resload calls equal, no instruction interpreted.
-- The sound of seven of them (all but Crime Wave), 168,000 frames, follows vAmiga's with a correlation of 0.979 to 0.999 a side, with one gain, one delay and the sides exchanged.
+- The sound of seven of them (all but Crime Wave), 168,000 frames, follows vAmiga's with a correlation of 0.979 to 0.999 a side, with one gain, one delay and the sides exchanged (as above).
 - The Windows executables gave the same frames as the Linux ones under Wine (24,000 frames), and Lorenzo played all eight on Windows and found them good. For that play test the WHDLoad slaves of two of them were corrected in a private copy, below.
 - The picture's window equals the reference's on one route of each game but Apidya's, which opens wider on one side only.
 - No game found so far uses super high resolution or a programmed beam: those rest on the scenes and on Amiberry. After Burner writes KILLEHB's bit, FaceOff BEAMCON0.
