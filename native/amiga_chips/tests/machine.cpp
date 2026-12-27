@@ -168,8 +168,7 @@ static void in_stretches(bool aga, bool ecs, bool ntsc, bool by_clock, uint32_t 
     for (Board *board : {&one, &other}) {
         if (aga)
             board->machine.make_1200();
-        else
-            board->machine.model(ecs, ntsc);
+        board->machine.model(ecs, ntsc);
         board->machine.keyboard = Keyboard(true), board->machine.overlay_over = true;
     }
     one.machine.by_clock = by_clock;
@@ -286,7 +285,7 @@ static void in_stretches(bool aga, bool ecs, bool ntsc, bool by_clock, uint32_t 
     // To the start of a row: what is drawn of the present one is not the same with each clock and with each line.
     catch_up();
     do one.clocks(1), other.clocks(1);
-    while (one.machine.agnus.h != (aga || ecs || ntsc ? 0x12 : 0));
+    while (one.machine.agnus.h != (ecs || ntsc ? 0x12 : 0));
     // That it was all there: accesses ahead, frames of sound, both CIAs' interrupts, the keyboard, interlace.
     CHECK(early > 5000 && (aga || quick > 1000) && frames > 4 && fields > 0 && fields < frames);
     CHECK(sounds > frames * 600 && loud > 1000 && level_2 > 10 && level_6 > 100 && codes > 5);
@@ -299,6 +298,7 @@ TEST(machine_in_stretches_is_the_machine_clock_by_clock_60_hz) { in_stretches(fa
 TEST(machine_in_stretches_is_the_machine_clock_by_clock_ecs_60_hz) { in_stretches(false, true, true, true, 10); }
 TEST(machine_of_the_amiga_1200_in_stretches_is_the_machine_clock_by_clock) { in_stretches(true, false, false, false, 7); }
 TEST(machine_of_the_amiga_1200_in_stretches_is_the_machine_told_to_go_clock_by_clock) { in_stretches(true, false, false, true, 12); }
+TEST(machine_of_the_amiga_1200_in_stretches_is_the_machine_clock_by_clock_60_hz) { in_stretches(true, false, true, true, 13); }
 
 // A code nobody answers: the keyboard counts 143 milliseconds, most of them in stretches, and then sends a bit.
 TEST(machine_keyboard_counts_its_patience_in_stretches) {

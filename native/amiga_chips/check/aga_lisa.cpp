@@ -57,6 +57,8 @@ static std::string number_of(u32 theirs) {
 }
 static std::string run(const std::vector<Write> &writes, uint64_t length) {
     static u32 row[2][LINE + 8];
+    const int top = o.ntsc ? 21 : 27, bottom = o.ntsc ? 261 : 312;
+    int length_of[2] = {LINE, LINE};
     Agnus &a = *o.agnus;
     size_t n = 0;
     char why[200];
@@ -99,6 +101,7 @@ static std::string run(const std::vector<Write> &writes, uint64_t length) {
         rr_agnus_clock(agnus, ram.data(), RAM, &bus);
         clocks++;
         h = (int)a.pos.h, v = (int)a.pos.v;
+        length_of[v & 1] = 8 * (h + 1);
         const int own = (int)a.busOwner[h];
         if (own != (int)bus.owner || (own > 2 && own != 26 && bus.address != 0xffffffff && a.busData[h] != bus.data)) {
             bus_differs++; // Agnus's own check looks at these
@@ -110,7 +113,7 @@ static std::string run(const std::vector<Write> &writes, uint64_t length) {
         }
         if (own == 8 && !planes) planes = 1;
         const bool comparable =
-            v > 27 && v < 312 && whole && t > 3000 && planes != 2; // vAmiga's window starts open: its first line shows it
+            v > top && v < bottom && whole && t > 3000 && planes != 2; // vAmiga's window starts open: its first line shows it
 
         // ---- where the reference is left on purpose
 
@@ -174,12 +177,13 @@ static std::string run(const std::vector<Write> &writes, uint64_t length) {
             }
         }
         if (aside || line == early) {
-            if (v > 27 && v < 312) (aside ? modes_twice : window_early)++;
+            if (v > top && v < bottom) (aside ? modes_twice : window_early)++;
             continue;
         }
         if (!comparable) continue;
         const u32 *p = (const u32 *)o.amiga->denise.pixelEngine.workingPtr(line);
-        auto mine = [&](int c) { return c + SHIFT < LINE ? row[line & 1][c + SHIFT] : row[v & 1][c + SHIFT - LINE]; };
+        const int long_line = length_of[line & 1];
+        auto mine = [&](int c) { return c + SHIFT < long_line ? row[line & 1][c + SHIFT] : row[v & 1][c + SHIFT - long_line]; };
         int first = 0, bad = 0;
         for (int c = FIRST; c < END; c++, pixels++)
             if (!same(o, p[c], mine(c)) && !bad++) first = c;
@@ -207,6 +211,7 @@ int main(int argc, char **argv) {
     const uint64_t count = argc > 2 ? strtoull(argv[2], 0, 10) : 50, first = argc > 3 ? strtoull(argv[3], 0, 10) : 0;
     clx = argc > 4 && !strcmp(argv[4], "collisions");
     fault = argc > 4 && !strcmp(argv[4], "fault"); // our side gets a wrong scroll, to see that the check notices
+    o.ntsc = kind >= 10; // kinds 10 to 15: the same at 60 Hz
     o.start();
     o.restart();
     agnus = (RrAgnus *)calloc(1, rr_agnus_size());
@@ -220,11 +225,12 @@ int main(int argc, char **argv) {
         for (Opt x : {Opt::DENISE_CLX_SPR_SPR, Opt::DENISE_CLX_SPR_PLF, Opt::DENISE_CLX_PLF_PLF})
             if (clx) o.emu.set(x, 1);
         rr_alice_init(agnus, (uint16_t)o.agnus->pos.v, (uint16_t)o.agnus->pos.h);
+        if (o.ntsc) rr_agnus_write(agnus, 0x1dc, 0);
         rr_lisa_init(lisa);
         rr_lisa_habits(lisa, getenv("HABITS") ? atoi(getenv("HABITS")) : 0xff);
         std::string note;
         uint64_t length = 0;
-        const auto writes = scene(kind, r, length, note);
+        const auto writes = scene(kind % 10, r, length, note);
         memcpy(o.ram(), ram.data(), RAM);
         const std::string bad = run(writes, length);
         if (!bad.empty() && differ++ < 8) printf("%llu: %s\n    %s\n", (unsigned long long)i, bad.c_str(), note.c_str());
