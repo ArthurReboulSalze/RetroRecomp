@@ -164,6 +164,7 @@ void rrhk_sync_notice(void);              /* the outcome, named by a notice */
 #define RRHK_KEY_PAD_LIGHT (SDL_NUM_SCANCODES + 29)    /* the "Pad light" row (D61, 7 December 2026) */
 #define RRHK_KEY_FIT (SDL_NUM_SCANCODES + 30)          /* the "Fit the picture" row (D65, 13 December 2026): opens the bar */
 #define RRHK_KEY_CRT_MASK (SDL_NUM_SCANCODES + 31)     /* the "CRT mask" row (D35), while a CRT look is shown */
+#define RRHK_KEY_TOUCH_STICK (SDL_NUM_SCANCODES + 32)  /* the "Touch pad" row, where the pad is drawn on the screen (Android) */
 /* D57: the graphics rows of a machine with graphics options, in the options list: RRHK_KEY_GFX_ROW + the row of rrhk_graphics_rows */
 #define RRHK_KEY_GFX_ROW (SDL_NUM_SCANCODES + 64)
 /* G1 (Arthur, 6 December 2026, choice B): the kit's menus at 66 % of the window (rr_menu_panel_layout), the game visible around */
@@ -480,6 +481,10 @@ bool rrhk_fit_frame_press(void);            /* fit.inc: « Frame on this screen 
 const char *rrhk_fit_said(void);            /* what the last one-press frame said, for 2.2 s (the tiles show it), NULL: nothing */
 bool rrhk_game_key(wchar_t *out, size_t cap);   /* profile_switch.inc: this game's name in [<Console>.Frame] */
 const char *rrhk_frame_key_name(void);    /* events.c: its name (« Ctrl+F4 », « Ctrl+Shift+F4 », « Ctrl+Alt+C ») */
+extern bool rrhk_drawn_pad;                 /* touch.inc: the app draws a pad on the screen (arm64/android), and offers its « Touch pad » */
+bool rrhk_touch_stick_offered(void);        /* not in a game whose gun a finger aims: it takes the whole screen */
+bool rrhk_touch_stick(void);                /* the stick that comes where the thumb lands, not the cross */
+void rrhk_touch_stick_next(void);
 int rrhk_menu_state(void);                  /* touch.inc: for a pad drawn on the screen (arm64/android) */
 void rrhk_screen_key(int scan, bool down);  /* padkeys.inc: a key of a keyboard drawn on the screen, from any thread */
 bool rrhk_fit_held(void);                   /* events.c: a direction is held on the bar (the save and the looks' overlays wait) */

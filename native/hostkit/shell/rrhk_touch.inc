@@ -43,6 +43,15 @@ static void touch_observe(const SDL_Event *e) {
 }
 /* For a pad drawn on the screen: 0 the game plays; 1 a menu reads the pad, whose buttons are then named by what they do there; 2 a menu waits for the button of an action. */
 int rrhk_menu_state(void) { return !rrhk.menu ? 0 : rrhk.capturing || rrhk_combo_busy() ? 2 : 1; }
+/* « Touch pad: D-pad / Floating stick » (Arthur, 27 December 2026), kept for this machine in [<Console>.Video] touch_stick; read by the app from its own thread. */
+bool rrhk_touch_stick_offered(void) { return rrhk_drawn_pad && !rrhk_gun_plugged(); }
+bool rrhk_touch_stick(void) { return rrhk.touch_stick && rrhk_touch_stick_offered(); }
+void rrhk_touch_stick_next(void) {
+    rrhk.touch_stick = !rrhk.touch_stick;
+    rrhk_notice(rr_tr(rrhk.touch_stick ? "Floating stick" : "D-pad"), 1800);
+    if (!rrhk_write_ready() || !rr_display_save(rrhk.ini_file, rrhk.data_dir, rrhk.video_section, L"touch_stick", rrhk.touch_stick))
+        snprintf(rrhk.status, sizeof rrhk.status, "%s", rr_tr("Config unavailable"));
+}
 static void touch_choose(void) {
     const RrMenuHot *hot = touch.found ? &touch.hot : NULL;
     if (rrhk.capturing || rrhk_combo_busy()) {      /* a control is waited for: a press can only give it up */

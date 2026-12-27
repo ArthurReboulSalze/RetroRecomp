@@ -195,6 +195,10 @@ a page keeps one way of doing things and needs no code for the pointer. `rr_menu
 `rr_menu_scroll_marks` tells which way a list still moves. `native/hostkit/shell/rrhk_touch.inc` reads the finger and the mouse for every menu. An adapter's
 own page (`pause_page`, `RrhkPage.draw`) adds one `rr_menu_hot` per row; without it the page only answers to its hints, keys and pads.
 `rrhk_touched` is true while the player uses a finger: the panel takes 94 % of the window instead of 66 %, and the hints lose their key names.
+Where the app draws a pad on the screen (`rrhk_drawn_pad`: Android), Misc has the row **« Touch pad: D-pad / Floating stick »** (Arthur, 27 December
+2026), kept in `[<Console>.Video] touch_stick` (0 the cross, the default). `rrhk_touch_stick` tells the app, which reads it from its own thread. The
+row is not there while a gun is plugged: the finger that aims takes the whole screen. The pad's drawing and its gestures belong to the app
+([arm64](../arm64/README.md)).
 
 ### 2.4 Sticks, the graphics page, larger pictures, rumble and discs (1.7.0)
 

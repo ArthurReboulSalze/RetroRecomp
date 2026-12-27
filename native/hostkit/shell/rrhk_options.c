@@ -603,7 +603,7 @@ int rrhk_option_icon(int key) {
     case SDL_SCANCODE_M: return RR_ICON_ROW_SOUND;
     case SDL_SCANCODE_GRAVE: return RR_ICON_ROW_MAXSPEED;
     case RRHK_KEY_RUMBLE: return RR_ICON_ROW_RUMBLE;
-    case RRHK_KEY_PAD_LIGHT: return RR_ICON_ROW_GAMEPAD;
+    case RRHK_KEY_PAD_LIGHT: case RRHK_KEY_TOUCH_STICK: return RR_ICON_ROW_GAMEPAD;
     case RRHK_KEY_SYNC: return RR_ICON_ROW_SYNC;
     case RRHK_KEY_SCREEN_RATE: case RRHK_KEY_FIT: return RR_ICON_ROW_DISPLAY;
     case RRHK_KEY_START_HELP: return RR_ICON_ROW_REMINDER;
@@ -714,6 +714,7 @@ static RrhkOptionRows option_rows(void) {
     /* D36, 3 December 2026 (Arthur): which settings this game uses; not in a session, which never reads a profile */
     if (rrhk_profile_switch_offered())
         rrhk_option_row_icon(&d, RRHK_KEY_PROFILE, RR_ICON_ROW_SLIDERS, "Settings: %s", rr_tr(rrhk_profile_switch_on() ? "This game" : "Shared"));
+    if (rrhk_touch_stick_offered()) rrhk_option_row(&d, RRHK_KEY_TOUCH_STICK, "Touch pad: %s", rr_tr(rrhk.touch_stick ? "Floating stick" : "D-pad"));
     rrhk_option_row(&d, SDL_SCANCODE_F7, "F7 Language: %s", rr_language_name(rrhk.language));
     hotkey_option_row(&d, RR_COMBO_FIRE, SDL_SCANCODE_F6, -1, "F6 Autofire: %s", rr_tr(rrhk.autofire ? "ON" : "OFF"));
     machine_rows(&d, &own, RRHK_PART_MISC);

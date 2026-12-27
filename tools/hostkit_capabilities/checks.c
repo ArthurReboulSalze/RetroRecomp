@@ -4535,8 +4535,16 @@ static void held_script(void) {
         CHECK(!strcmp(rrhk_crt_mask_name(ui->crt_mask), "Game pixels"));
         rrhk_crt_mask_next(1);
         CHECK(ui->crt_mask == RR_CRT_MASK_SCREEN && ini(L"Test3D.Video", L"crt_mask") == RR_CRT_MASK_SCREEN);
-        ui->filter = held_filter; rrhk_option_select(0); held_wait = 2; return;
+        ui->filter = held_filter;
+        /* « Touch pad » (27 December 2026): its row is there where the pad is drawn on the screen only; Enter takes the stick, kept */
+        CHECK(rrhk_drawn_pad == RRHK_NO_WINDOW && rrhk_option_index(RRHK_KEY_TOUCH_STICK) < 0);
+        rrhk_drawn_pad = true;
+        CHECK(!rrhk_touch_stick() && rrhk_option_index(RRHK_KEY_TOUCH_STICK) >= 0);
+        option_to(RRHK_KEY_TOUCH_STICK); key(SDL_SCANCODE_RETURN); held_wait = 2; return;
     case 18:    /* Right held on the options list: it turns the F2 ring once */
+        CHECK(rrhk_touch_stick() && ini(L"Test3D.Video", L"touch_stick") == 1);
+        rrhk_touch_stick_next(); CHECK(!rrhk_touch_stick() && ini(L"Test3D.Video", L"touch_stick") == 0);
+        rrhk_drawn_pad = RRHK_NO_WINDOW; rrhk_option_select(0);
         held_menu = ui->menu;
         button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT, true); held_wait = 4; return;
     case 19:

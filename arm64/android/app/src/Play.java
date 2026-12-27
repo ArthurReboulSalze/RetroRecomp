@@ -56,6 +56,7 @@ public class Play extends SDLActivity implements InputManager.InputDeviceListene
         if (set != null) for (String one : set) { int at = one.indexOf('='); if (at > 0) nativeSetenv(one.substring(0, at), one.substring(at + 1)); }
         mSurface.setDefaultFocusHighlightEnabled(false);
         pad = new Pad(this, console);
+        mLayout.addView(pad.thumb, new RelativeLayout.LayoutParams(pad.thumb.side, pad.thumb.side));      // under the pad, which takes the fingers
         mLayout.addView(pad, new RelativeLayout.LayoutParams(-1, -1));
         mLayout.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> { if (r - l != or - ol || b - t != ob - ot) arrange(); });
         getSystemService(InputManager.class).registerInputDeviceListener(this, null);

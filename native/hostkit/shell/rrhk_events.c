@@ -577,7 +577,7 @@ void rrhk_toggle_menu(int kind) {
 }
 
 #define TOUCH_PAD (-0x5252)          /* no pad's number: a pad's button a hint stands for */
-bool rrhk_touched = RRHK_NO_WINDOW;
+bool rrhk_touched = RRHK_NO_WINDOW, rrhk_drawn_pad = RRHK_NO_WINDOW;
 #include "rrhk_touch.inc"
 
 void rrhk_poll_events(RrhkRun *run) {
@@ -861,6 +861,8 @@ void rrhk_poll_events(RrhkRun *run) {
             rrhk_look_style_next(key == RRHK_KEY_LCD_STYLE, 1);
         } else if (key == RRHK_KEY_CRT_MASK && from_row) {
             rrhk_crt_mask_next(1);
+        } else if (key == RRHK_KEY_TOUCH_STICK && from_row) {
+            rrhk_touch_stick_next();
         } else if (key == RRHK_KEY_FIT && from_row) {
             rrhk_fit_open();          /* D65: its bar over the game; Esc, B come back to the row */
         } else if (key == RRHK_KEY_SCREEN_RATE && from_row) {

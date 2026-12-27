@@ -71,6 +71,11 @@ on a PC, unchanged. Nothing here is released, signed for others or offered to pl
 | `AndroidManifest.xml`, `Games.java`, `Play.java` | the app: the list; a game's screen, turned or upright, made brighter while a CRT or LCD look darkens the picture (nothing is written in the phone's settings) |
 | `Pad.java`, `Console.java`, `Keys.java` | the buttons on the screen, given to the game as a pad, hidden when a real pad is there; each console's own shapes and names; the computers' keyboards and the ColecoVision's keypad |
 
+**The floating stick** (options, « Touch pad », kept for each machine; the cross is the default). It comes where the thumb lands on the left half of
+the screen, under the picture when the phone stands upright, above the keyboard when it is out. A direction begins 0.9 mm from its middle, and the
+middle follows a thumb that goes further than 3.7 mm: from right to left the thumb travels less than 5 mm, 15 mm on the cross. A game made for a
+cross receives eight directions, a machine with a real stick how far it is pushed. A short press gives no direction, so the menus keep the cross.
+
 The menus inside a game are the host kit's own, by finger as everywhere ([HOST_KIT.md](../docs/HOST_KIT.md)). On Android the window options and
 « Sync to display » are left out, and a game's own save is also written when its player leaves it for another app.
 

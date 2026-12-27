@@ -2,6 +2,7 @@ package com.retrorecomp.app;
 
 import android.content.Context;
 import android.graphics.Canvas;
+import android.graphics.DashPathEffect;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.Rect;
@@ -28,7 +29,7 @@ final class Pad extends View {
     private static final int EDGE = 0x4DFFFFFF, WORD = 0x73FFFFFF, HELD = 0x40FFFFFF, SHADE = 0x59000000, KEY_EDGE = 0x2BFFFFFF, KEY_WORD = 0x61FFFFFF, KEY_FILL = 0x09FFFFFF,
         MENU_EDGE = 0x6BFFFFFF, MENU_WORD = 0xB3FFFFFF, FAINT = 0x2BFFFFFF;
     /** The kinds of a part, after Console's of a button. */
-    private static final int CROSS = 20, MENU = 21, BOARD = 22, KEY = 23;
+    private static final int CROSS = 20, MENU = 21, BOARD = 22, KEY = 23, LAND = 24;
 
     private static final class Part { int kind, out; float x, y, w, h, angle, size; String word, small; int edge = EDGE, ink = WORD; Key key; }
     private final ArrayList<Part> parts = new ArrayList<>();
@@ -41,9 +42,11 @@ final class Pad extends View {
     private boolean pad, board;                         // the pad is there (no real one is); the keyboard is out
     private int state, laid = -1;                       // start.c: 0 the game plays, 1 one of its menus reads the pad, 2 a menu waits for a button to give to an action
     final Rect hole = new Rect();                       // the game's room
+    final Thumb thumb;
 
     Pad(Context context, String folder) {
         super(context);
+        thumb = new Thumb(context);
         console = Console.of(folder);
         edge.setStyle(Paint.Style.STROKE); edge.setStrokeJoin(Paint.Join.ROUND);
         word.setTextAlign(Paint.Align.CENTER); word.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
@@ -68,7 +71,7 @@ final class Pad extends View {
         layOut();
         look();
     }
-    private void letGo() { java.util.Arrays.fill(own, null); press(0, 0, 0); type(); }
+    private void letGo() { java.util.Arrays.fill(own, null); thumb.lift(); press(0, 0, 0); type(); }
 
     /** The game's menus are followed; what stands under a finger never changes. */
     private final Runnable again = this::look;
@@ -76,7 +79,7 @@ final class Pad extends View {
         removeCallbacks(again);
         if (getVisibility() != VISIBLE) return;
         state = menu();
-        if (state != laid && held == 0 && !typing()) { layOut(); }
+        if ((state != laid || stick() != thumb.chosen) && held == 0 && thumb.finger < 0 && !typing()) layOut();
         postDelayed(again, 100);
     }
 
@@ -86,9 +89,15 @@ final class Pad extends View {
     private void put(Button b, float x, float y, float k) { add(b.kind, x + b.x * k, y + b.y * k, b.w * k, b.h * k, b.word, b.out, b.size * k).angle = b.angle; if (b.under != null) parts.get(parts.size() - 1).small = b.under; }
     /** The cross and the buttons, around the middles of the two thumbs' sides; in a menu, on every console, BACK on the left and OK on the right. */
     private void thumbs(float lx, float rx, float y, float k) {
-        add(CROSS, lx, y, console.arms * k, console.arms * k, null, 0, 0);
+        ways(lx, y, console.arms * k);
         if (laid != 1) { for (Button b : console.faces) put(b, rx, y, k); return; }
         for (Part p : new Part[] {add(ROUND, rx - 110 * k, y + 20 * k, 94 * k, 94 * k, "BACK", B, 46 * k), add(ROUND, rx + 108 * k, y - 20 * k, 94 * k, 94 * k, "OK", A, 60 * k)}) { p.edge = MENU_EDGE; p.ink = MENU_WORD; }
+    }
+    /** The directions: the console's cross, or the stick, which waits for the thumb anywhere on the left of the screen. The menus keep the cross: a list is walked by short presses,
+     *  and a finger must reach its rows. */
+    private void ways(float x, float y, float arm) {
+        if (!thumb.floats) add(CROSS, x, y, arm, arm, null, 0, 0);
+        else { thumb.rest(x * unit, y * unit); add(LAND, x, y, 0, 0, null, 0, 0); }
     }
     private void sides(float lx, float rx, float y, float k) { for (Button b : console.left) put(b, lx, y, k); for (Button b : console.right) put(b, rx, y, k); }
 
@@ -115,19 +124,20 @@ final class Pad extends View {
 
     private void layOut() {
         if (width <= 0 || height <= 0) return;
-        parts.clear(); laid = state;
+        parts.clear(); laid = state; thumb.chosen = stick(); thumb.floats = thumb.chosen && pad && laid == 0;
         boolean typing = board && laid == 0, lying = width > height;
         if (lying) {                                     // the two bands beside the picture
             unit = height / 1080f;
             float W = width / unit, w = Math.min(1080 * console.ratio, W - 630), m = (W - w) / 2, k = Math.min(1, (m - 20) / 440), lx = Math.min(246, m / 2 + 6), rx = W - lx;
+            thumb.land.set(0, 0, width / 2f, height);
             hole.set(0, 0, width, height);               // the whole screen: the picture stands in the middle, a wider one goes under the see-through buttons
             if (keyboard() && laid == 0) add(BOARD, 78, 87, 57, 57, null, 0, 0);
             if (typing) {
                 boolean both = console.keysLeft != null;
                 float across = both ? wide(console.keysLeft) + wide(console.keysRight) + 1 : 0, rows = high(console.keysRight), p = both ? Math.min(530 / rows, (W - 28) / across) : 138, h = both ? Math.min(118, 530 / rows) : 138;
                 if (both && rows < 5) p = Math.min(118, (W - 28) / across);
-                if (pad) { if (both) thumbs(lx - 14, rx + 14, 330, .68f * k); else { add(CROSS, lx - 14, 520, 150 * k, 150 * k, null, 0, 0); for (Button b : console.faces) put(b, rx, 330, .8f * k); } }
-                if (both) keys(console.keysLeft, console.stepsLeft, 14, 1068 - rows * h, p, h, -1);
+                if (pad) { if (both) thumbs(lx - 14, rx + 14, 330, .68f * k); else { ways(lx - 14, 520, 150 * k); for (Button b : console.faces) put(b, rx, 330, .8f * k); } }
+                if (both) { keys(console.keysLeft, console.stepsLeft, 14, 1068 - rows * h, p, h, -1); thumb.land.bottom = (1068 - rows * h) * unit; }
                 keys(console.keysRight, console.stepsRight, W - 14, 1068 - rows * h, p, h, 1);
             } else if (pad) {
                 thumbs(lx, rx, 600, k); sides(lx, rx, 600, k);
@@ -138,11 +148,12 @@ final class Pad extends View {
             unit = width / 1080f;
             float H = height / unit, h = 1080 / console.ratio, from = Math.min(H / 4 + h / 2, H / 2), base = 600 + h / 2, k = Math.min(1, (H - from) / (2400 - base));
             if (pad) hole.set(0, Math.max(0, Math.round((from - h) * unit)), width, Math.round(from * unit)); else { hole.set(0, 0, width, height); from = H / 2 + h / 2; }
+            thumb.land.set(0, from * unit, width / 2f, height);
             if (keyboard() && laid == 0) add(BOARD, 90, 70, 54, 54, null, 0, 0);
             if (typing) {
                 float n = wide(console.keysWhole), rows = high(console.keysWhole), p = Math.min(1060 / n, 200), space = H - 70 - from, tall = Math.min(Math.min(165, p * 1.42f), (space - (pad ? 300 : 0)) / rows), top = H - 70 - rows * tall;
                 if (pad) thumbs(222, 858, (from + top) / 2, Math.min(.86f, (top - from - 20) / 420));
-                keys(console.keysWhole, console.stepsWhole, 540, top, p, tall, 0);
+                keys(console.keysWhole, console.stepsWhole, 540, top, p, tall, 0); thumb.land.bottom = top * unit;
             } else if (pad) {
                 float y = from + (1515 - base) * k, top = from + (1118 - base) * k;
                 thumbs(258, 816, y, Math.min(1.06f * k, 1.05f)); sides(258, 816, y, Math.min(1.06f * k, 1.05f));
@@ -152,8 +163,9 @@ final class Pad extends View {
             else if (pad) add(MENU, 540, from + (1995 - base) * k, 57 * k, 57 * k, null, HOME, 0);
         }
         ArrayList<Rect> kept = new ArrayList<>();         // the phone's own « back » swipe never starts on the cross
-        for (Part p : parts) if (p.kind == CROSS) kept.add(new Rect(0, Math.round(p.y - p.h), Math.round(p.x + p.w), Math.round(p.y + p.h)));
+        for (Part p : parts) if (p.kind == CROSS) kept.add(new Rect(0, Math.round(p.y - p.h), Math.round(p.x + p.w), Math.round(p.y + p.h))); else if (p.kind == LAND) kept.add(new Rect(0, Math.round(thumb.land.top), Math.round(thumb.land.right), Math.round(thumb.land.bottom)));
         setSystemGestureExclusionRects(kept);
+        thumb.setVisibility(thumb.floats && getVisibility() == VISIBLE ? VISIBLE : INVISIBLE);
         invalidate();
     }
     private void put(Button b, float x, float y, int unused, float k) { add(b.kind, x, y, b.w * k, b.h * k, b.word, b.out, b.size * k); }
@@ -192,6 +204,7 @@ final class Pad extends View {
         float x = p.x, y = p.y, w = p.w, h = p.h;
         switch (p.kind) {
             case CROSS: cross(canvas, p); return;
+            case LAND: return;                           // drawn by itself
             case MENU: {
                 round(canvas, x, y, w, h, h, light, p.edge); sign.setColor(p.ink); float s = w / 57;
                 for (int i = -1; i < 2; ++i) canvas.drawRect(x - 25 * s, y + (18 * i - 3.7f) * s, x + 25 * s, y + (18 * i + 3.7f) * s, sign);
@@ -276,17 +289,21 @@ final class Pad extends View {
     private boolean on(Part p, float x, float y) {
         x -= p.x; y -= p.y;
         if (p.kind == CROSS) return Math.hypot(x, y) < p.w * 1.3f;
+        if (p.kind == LAND) return false;
         if (p.kind == KEY) return Math.abs(x) <= p.w + 7 * unit && Math.abs(y) <= p.h + 7 * unit;
         return box(x, y, Math.max(p.w, 34 * unit), Math.max(p.h, 34 * unit)) < 21 * unit;
     }
 
+    private static final int[] WAY = {RIGHT, RIGHT | DOWN, DOWN, DOWN | LEFT, LEFT, LEFT | UP, UP, UP | RIGHT};       // eight directions, each as wide
     @Override public boolean onTouchEvent(MotionEvent e) {
         int action = e.getActionMasked(), at = e.getActionIndex(), id = e.getPointerId(at);
-        if (action == MotionEvent.ACTION_DOWN) java.util.Arrays.fill(own, null);
+        if (action == MotionEvent.ACTION_DOWN) { java.util.Arrays.fill(own, null); thumb.lift(); }
         if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN) {
             look();                                      // a menu that opened just now
             Part found = null;
             for (Part p : parts) if (on(p, e.getX(at), e.getY(at)) && (found == null || found.kind == KEY)) found = p;      // where a pad's button and a key meet, the button
+            if (found == null && id < own.length && thumb.floats && thumb.finger < 0 && thumb.land.contains(e.getX(at), e.getY(at)))
+                for (Part p : parts) if (p.kind == LAND) { found = own[id] = p; thumb.down(id, e.getX(at), e.getY(at)); }
             if (action == MotionEvent.ACTION_DOWN && found == null) return false;     // beside every button: the game's picture, its menus take the finger
             if (id < own.length && found != null && (found.kind == CROSS || found.kind == KEY || found.kind == BOARD)) own[id] = found;
         }
@@ -297,19 +314,25 @@ final class Pad extends View {
             int finger = e.getPointerId(i);
             Part mine = finger < own.length ? own[finger] : null;
             if (mine == null) { for (Part p : parts) if (p.kind != CROSS && p.key == null && on(p, e.getX(i), e.getY(i))) now |= p.out; continue; }
+            if (mine.kind == LAND) {
+                float far = thumb.move(e.getX(i), e.getY(i));
+                if (far == 0) continue;
+                if (console.analog) { sx = (int) (32767 * thumb.x / thumb.reach); sy = (int) (32767 * thumb.y / thumb.reach); } else now |= WAY[thumb.way];
+                continue;
+            }
             if (mine.kind != CROSS) continue;
             float x = e.getX(i) - mine.x, y = e.getY(i) - mine.y, far = (float) Math.hypot(x, y);
             if (far < mine.w * .18f) continue;
-            int[] way = {RIGHT, RIGHT | DOWN, DOWN, DOWN | LEFT, LEFT, LEFT | UP, UP, UP | RIGHT};       // eight directions, each as wide
             if (console.analog) { float reach = Math.min(1, far / (mine.w * .8f)); sx = (int) (32767 * reach * x / far); sy = (int) (32767 * reach * y / far); }
-            else now |= way[(Math.round((float) Math.atan2(y, x) * 4 / (float) Math.PI) + 8) & 7];
+            else now |= WAY[(Math.round((float) Math.atan2(y, x) * 4 / (float) Math.PI) + 8) & 7];
         }
         boolean turn = false;
         if ((gone || action == MotionEvent.ACTION_POINTER_UP) && id < own.length) {
             turn = action != MotionEvent.ACTION_CANCEL && own[id] != null && own[id].kind == BOARD && on(own[id], e.getX(at), e.getY(at));
             own[id] = null;
+            if (id == thumb.finger) thumb.lift();
         }
-        if (gone) java.util.Arrays.fill(own, null);
+        if (gone) { java.util.Arrays.fill(own, null); thumb.lift(); }
         press(now, sx, sy); type();
         if (turn) { board = !board; letGo(); layOut(); }
         return true;
@@ -351,6 +374,7 @@ final class Pad extends View {
     private final Runnable later = this::tell;
     private static native boolean opened(String name);   // start.c
     private static native int menu();                   // start.c
+    private static native boolean stick();              // start.c
     private static native void key(int scan, boolean down);
     private void tell() {
         long now = SystemClock.uptimeMillis(), wait = 0;
@@ -382,5 +406,46 @@ final class Pad extends View {
         held = now; stickX = x; stickY = y;
         tell();
         if (paint) invalidate();
+    }
+
+    /** The stick that comes where the thumb lands and goes along with it (Arthur, 27 December 2026): its middle never stays further behind than its reach, so turning back is always short.
+     *  A picture of its own, small: the rest of the pad is not drawn again at every movement. Lengths by the phone's own dots, a thumb is as large on every screen. */
+    static final class Thumb extends View {
+        private final float dp = getResources().getDisplayMetrics().density, reach = 23 * dp, dead = 5.4f * dp, head = 22 * dp;      // 3.7, 0.9 and 3.5 mm
+        final int side = 2 * (int) Math.ceil(reach + head + 3 * dp);
+        final RectF land = new RectF();                 // where the thumb may land
+        boolean chosen, floats;                         // the player's choice; it is there now (never in a menu)
+        int finger = -1, way = -1;                      // which finger holds it; the direction, in eighths of a turn from the right, -1 none
+        float x, y;                                     // how far it is pushed
+        private float restX, restY, midX, midY;
+        private final Paint ring = new Paint(Paint.ANTI_ALIAS_FLAG), dots = new Paint(Paint.ANTI_ALIAS_FLAG), body = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+        Thumb(Context context) {
+            super(context);
+            for (Paint p : new Paint[] {ring, dots}) { p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.37f * dp); p.setShadowLayer(4, 0, 0, SHADE); }
+            ring.setColor(EDGE); dots.setColor(FAINT); dots.setPathEffect(new DashPathEffect(new float[] {5 * dp, 5 * dp}, 0)); body.setColor(HELD);
+            setVisibility(INVISIBLE);                   // never GONE: it keeps the size it was given at the start
+        }
+        void rest(float x, float y) { restX = x; restY = y; if (finger < 0) place(x, y); }
+        void down(int id, float atX, float atY) { finger = id; way = -1; x = y = 0; place(atX, atY); invalidate(); }
+        void lift() { if (finger < 0) return; finger = way = -1; x = y = 0; place(restX, restY); invalidate(); }
+        private void place(float atX, float atY) { midX = atX; midY = atY; setTranslationX(atX - side / 2f); setTranslationY(atY - side / 2f); }
+
+        /** The thumb is there now: how far the stick is pushed, 0 in its middle. A direction begins at `dead` and holds until a little nearer, and gives way to the next one a little
+         *  after the half: a thumb that trembles there presses nothing twice. */
+        float move(float atX, float atY) {
+            float dx = atX - midX, dy = atY - midY, far = (float) Math.hypot(dx, dy);
+            if (far > reach) { dx *= reach / far; dy *= reach / far; far = reach; place(atX - dx, atY - dy); }
+            if (dx != x || dy != y) { x = dx; y = dy; invalidate(); }
+            if (far < (way < 0 ? dead : .7f * dead)) { way = -1; return 0; }
+            double turn = Math.atan2(dy, dx) * 4 / Math.PI;
+            if (way < 0 || Math.abs(Math.IEEEremainder(turn - way, 8)) > .62) way = ((int) Math.round(turn) + 8) & 7;
+            return far;
+        }
+        @Override protected void onDraw(Canvas canvas) {
+            float c = side / 2f;
+            canvas.drawCircle(c, c, reach + head, finger < 0 ? dots : ring);
+            if (finger >= 0) { canvas.drawCircle(c + x, c + y, head, body); canvas.drawCircle(c + x, c + y, head, ring); }
+        }
     }
 }
