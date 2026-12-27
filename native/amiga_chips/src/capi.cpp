@@ -137,8 +137,11 @@ uint32_t rr_machine_write(RrMachine *m, const RrMemory *memory, uint32_t address
     return chip(m).write(*memory, address, value, byte != 0);
 }
 uint32_t rr_machine_run(RrMachine *m, const RrMemory *memory, uint32_t clocks) {
-    while (clocks--) chip(m).clock(*memory);
-    return rr_machine_state(m);
+    chip(m).run(*memory, clocks);
+    return rr_machine_state(m) | chip(m).still() << 8;
+}
+int32_t rr_machine_ahead(RrMachine *m, const RrMemory *memory, uint32_t address, uint32_t clocks, uint32_t kind, uint16_t *value) {
+    return chip(m).ahead(*memory, address, clocks, kind & 1, kind & 2, *value);
 }
 uint32_t rr_machine_state(const RrMachine *m) {
     const Machine &machine = chip(m);
@@ -163,9 +166,9 @@ const uint8_t *rr_machine_owners(const RrMachine *m) { return chip(m).owners; }
 uint32_t rr_machine_take_samples(RrMachine *m) { return std::exchange(chip(m).samples, 0u); }
 RrAgnus *rr_machine_agnus(RrMachine *m) { return reinterpret_cast<RrAgnus *>(&chip(m).agnus); }
 RrDenise *rr_machine_denise(RrMachine *m) { return reinterpret_cast<RrDenise *>(&chip(m).denise); }
-RrPaula *rr_machine_paula(RrMachine *m) { return reinterpret_cast<RrPaula *>(&chip(m).paula); }
-RrCia *rr_machine_cia(RrMachine *m, uint32_t second) { return reinterpret_cast<RrCia *>(&chip(m).cia[second & 1]); }
-RrKeyboard *rr_machine_keyboard(RrMachine *m) { return reinterpret_cast<RrKeyboard *>(&chip(m).keyboard); }
+RrPaula *rr_machine_paula(RrMachine *m) { return chip(m).settle(), reinterpret_cast<RrPaula *>(&chip(m).paula); }
+RrCia *rr_machine_cia(RrMachine *m, uint32_t second) { return chip(m).settle(), reinterpret_cast<RrCia *>(&chip(m).cia[second & 1]); }
+RrKeyboard *rr_machine_keyboard(RrMachine *m) { return chip(m).settle(), reinterpret_cast<RrKeyboard *>(&chip(m).keyboard); }
 RrPort *rr_machine_port(RrMachine *m, uint32_t second) { return &chip(m).ports[second & 1]; }
 
 }  // extern "C"
