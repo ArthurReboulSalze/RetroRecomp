@@ -4,6 +4,7 @@
   ZIP), a CHD, a CloneCD set or an image alone, with your own BIOS of the disc's region. European discs, plain ISO files and games that need a cartridge do not convert or do not run.
 - **One file per game.** The disc follows the program, compressed without loss, in the format of the CD-i and the Mega-CD, and your BIOS is inside. Nothing is copied beside the game any more, and both can be taken back
   from it. The finished file plays the conversion's route once more from what it holds, and is refused when a processor counts another number of instructions.
+- **On Linux too.** Two games converted on Debian 13 (WSL) give the pictures, the sound and the instruction counts of the Windows ones; none was played in a window there.
 - **The whole route is checked.** The batch command had the game play 3,600 of the 6,400 fields the preparation runs, so what came after was compiled but neither checked nor learned from.
 - **Fewer passes for nothing.** Beyond the three usual ones, a pass is made only if the last one gained at least 0.1 point on one of the two SH-2. Radiant Silvergun stops after 4 passes instead of 7, about 19 minutes
   less, with the same native share; Sonic R keeps its fourth. **Passes** set to 7 (`--passes 7`) asks for all of them.

@@ -1,6 +1,6 @@
 # Sega Saturn
 
-Status: **experimental**, from 1.15.7, on Windows. Some discs play well, others stop or lose pictures, and few were tried. This page says which, what you need, and what nobody has checked yet.
+Status: **experimental**, from 1.15.7, on Windows and Linux. Some discs play well, others stop or lose pictures, and few were tried. This page says which, what you need, and what nobody has checked yet.
 
 ### What "experimental" means here
 
@@ -34,8 +34,9 @@ Status: **experimental**, from 1.15.7, on Windows. Some discs play well, others 
   or `.img` is read too: its music tracks are then worked out from the image, and the converter says that they are a guess. Of an `.m3u` list, only the first disc is converted.
 - **Your own BIOS**, a file of 512 KiB, recognised by its content and never by its name: MPR-17933 (the North American 1.01) for a North American disc, the Japanese 1.00 or 1.01 for a Japanese one. Choose the file in
   **Options**, or a folder that holds both. [Find firmware in a folder…](INSTALLING.md#finding-firmware-in-a-folder) finds them.
-- **Windows.** The Linux version of Retro-Recomp does not convert Saturn games yet.
-- **Time.** On the development PC, beside other work, a conversion took 40 to 90 minutes. The game weighs 30 to 300 MB, plus its disc, compressed.
+- **Windows or Linux.** On Debian 13 (under WSL), Sega Rally Championship and PowerSlave were converted and compared with the Windows games on fixed routes, without a window: the same pictures (one in four), the same whole
+  sound and the same instruction counts. Nobody has played one in a window on Linux yet.
+- **Time.** On the development PC, beside other work, a conversion took 25 to 90 minutes. The game weighs 30 to 300 MB, plus its disc, compressed.
 
 ### What is refused
 

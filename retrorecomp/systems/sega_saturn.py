@@ -27,7 +27,7 @@ class SegaSaturnProfile(SystemProfile):
     export_folder = 'Sega Saturn'
     video_modes = ('ntsc', 'pal')
     status = 'experimental'
-    linux = 'pending'     # the engine's software video is the Linux route; not built there yet
+    linux = 'witnessed'   # two games converted on Debian 13 (WSL), 26 and 27 December 2026: pictures, sound and counts equal to Windows' (docs/SEGA_SATURN.md); not played there
     scope_note = ("North American and Japanese Sega Saturn discs, with the player's own BIOS of the disc's region; "
                   'experimental: many discs were never tried, and European ones are refused')
     # Two SH-2 (master and slave) and the sound 68000; the SCU DSP and the SCSP DSP are reported by the engine beside them.
