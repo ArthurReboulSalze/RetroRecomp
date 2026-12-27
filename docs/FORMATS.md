@@ -6,11 +6,11 @@ What each machine reads, and the formats Retro-Recomp knows by name and does not
 ## Playlists and shared names
 
 - **`.m3u` playlists** go to the machine of their first listed file: PlayStation discs (all the discs are read), Commodore 64 disks, MSX2+ and X68000
-  disk sets. A playlist of a Mega-CD, PC Engine CD or CD-i disc is said
+  disk sets. Of a Saturn playlist only the first disc is converted. A playlist of a Mega-CD, PC Engine CD or CD-i disc is said
   not to be read yet. A listed file that is not there is named.
 - **A disc is one row.** In a folder, a CUE sheet stands for the disc: the BIN tracks it names, and the `.img` beside a `.ccd`, are not listed as games. A file you
   drop by itself is still read.
-- **A disc kept as a ZIP** that holds one `.cue` and the BIN files it names is read as the same disc unzipped, on the PlayStation, the PC Engine CD, the Mega-CD and the
+- **A disc kept as a ZIP** that holds one `.cue` and the BIN files it names is read as the same disc unzipped, on the PlayStation, the PC Engine CD, the Mega-CD, the Saturn and the
   CD-i. It is unpacked in `datas/unzipped-discs`, never beside your file; a ZIP with several sheets or a missing track is refused with the reason.
 - **`.dsk`**: an Amstrad CPC disk by its signature (a Spectrum +3 disk has the same one: it is told apart and refused with its own sentence); otherwise an MSX2+ disk
   when it is 360 or 720 KiB, whatever its first sectors hold; anything else is said to be neither. `.di1` and `.di2` are the same raw MSX disk.

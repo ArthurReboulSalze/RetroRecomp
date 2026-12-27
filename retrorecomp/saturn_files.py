@@ -36,6 +36,7 @@ KNOWN_CALLS, KNOWN_SHARE = 3, 0.8              # the same for a base other files
 STRANGER_SHARE = 0.1                           # of the executed words inside a seen file that nothing placed explains: more is a partial copy
 MIN_RETURNS = 4
 RTS, RETURN = 0x000B, b'\x00\x0b'
+SAVE_PR = 0x4F22                              # sts.l pr,@-r15
 
 
 @dataclass(frozen=True)
@@ -215,16 +216,9 @@ def absolute_calls(data: bytes) -> Counter:
 
 def function_starts(data: bytes) -> set[int]:
     """Offsets where a function can start: after a return and its delay slot (and the literals and padding that follow are skipped by the
-    caller's vote, not here), and every register save of the usual prologue (`mov.l r14,@-r15` or `sts.l pr,@-r15` after a non-save)."""
+    caller's vote, not here), and every usual prologue."""
     code = _words(data)
-    out = set()
-    for index, word in enumerate(code):
-        if word == 0x2FE6 or word == 0x4F22:
-            if not index or (code[index - 1] & 0xFF0F) != 0x2F06:
-                out.add(index * 2)
-        elif word == RTS and index + 2 < len(code):
-            out.add(index * 2 + 4)
-    return out
+    return _prologues(data) | {index * 2 + 4 for index, word in enumerate(code) if word == RTS and index + 2 < len(code)}
 
 
 def _call_targets(data: bytes) -> list[int]:
@@ -275,8 +269,11 @@ def find(evidence: dict | None, files: dict[str, bytes]) -> list[Placement]:
 
 
 def _prologues(data: bytes) -> set[int]:
+    """The first register save of each run of them: `mov.l Rn,@-r15` of a register a function must give back (r8 to r14: one compiler saves
+    r14 first, another r8) or `sts.l pr,@-r15`."""
     code = _words(data)
-    return {index * 2 for index, word in enumerate(code) if word in (0x2FE6, 0x4F22) and (not index or (code[index - 1] & 0xFF0F) != 0x2F06)}
+    return {index * 2 for index, word in enumerate(code) if (word == SAVE_PR or word & 0xFF8F == 0x2F86 and word != 0x2FF6) and
+            (not index or code[index - 1] & 0xFF0F != 0x2F06 and code[index - 1] != SAVE_PR)}
 
 
 def entries(images: list[tuple[int, bytes]]) -> dict[int, list[int]]:

@@ -892,6 +892,9 @@
     "Disc %d/%d (automatic)": "光盘 %d/%d（自动）",
     "Select + R1 held": "按住 Select + R1"
   },
+  "runtime:saturn": {
+    "The disc in this game file is damaged: convert it again.": "此游戏文件中的光盘已损坏：请重新转换。"
+  },
   "ui": {
     "a1200_kickstart_check": "检查 Kickstart",
     "a1200_kickstart_invalid": "Kickstart 不可用或不兼容：{error}",
@@ -1303,6 +1306,7 @@
     "credits_s32x_ares": "我们的 32X 主板的参考（画面、PWM） · ares、Near",
     "credits_s32x_boot": "32X 启动后的状态",
     "credits_s32x_mame": "同样参考：32X 数据端口 · David Haywood",
+    "credits_saturn_machine": "整台机器 (VDP1, VDP2, SCSP, CD 硬件) 和重编译器",
     "credits_scummvm_engine": "游戏引擎 · ScummVM 开发者",
     "credits_scummvm_font": "ScummVM 菜单的字体显示",
     "credits_sega_board": "主板模型、ROM 集目录与 DIP 开关 · Aaron Giles, Olivier Galibert, AJR, Hiromitsu Shioya…",
@@ -2303,7 +2307,7 @@
     "options_s32x": "Sega 32X",
     "options_s32x_note": "Sega 32X 卡带（.32x，或包含一个卡带的 ZIP），支持 NTSC 和 PAL、卡带存档（SRAM 和 EEPROM），游戏支持 Team Player 时最多四名玩家。不需要 BIOS。68000、两个 SH-2 和 Z80 会提前翻译，其他部分解释执行并计数。不包括 32X 光盘。共用菜单、滤镜和 F8/F9。不下载也不提供任何 ROM。",
     "options_saturn": "Sega Saturn",
-    "options_saturn_note": "Sega Saturn 配置（开发中，仅限开发者）：CUE/BIN、CHD 或 ISO 光盘，需要你自己的 BIOS（先支持美版 MPR-17933），按校验值检查，绝不提供。目前还不转换任何内容。",
+    "options_saturn_note": "Sega Saturn（实验性：许多游戏从未试过）。美版和日版光盘（CUE/BIN、CHD、CloneCD），需要你自己的、与光盘地区一致的 BIOS（会校验，绝不提供）。光盘保存在游戏内。",
     "options_scummvm": "AVG 游戏 (ScummVM)",
     "options_scummvm_note": "AVG 游戏在 ScummVM 中运行（不是原生代码，0 %）。指定游戏的文件夹：ScummVM 自己的检测会识别游戏，其文件将原样打包进一个可执行文件；有多个可选游戏的文件夹会请你选择。游戏中：Ctrl+F2 打开选项页，Ctrl+F1 打开帮助，Ctrl+F5（手柄上为 Start）打开 ScummVM 菜单；不带 Ctrl 的 F1-F12、Esc 和 Tab 由游戏使用。没有 MT-32 ROM 时使用默认音乐。ScummVM 采用 GPL-3 许可，每个版本都提供其源代码。",
     "options_sega_note": "由 Master System 和 Game Gear 配置共用。",
@@ -2593,7 +2597,7 @@
     "scan_note_pcecd": "建议：标准：启动加一条较短的游玩路线，各自与全新的解释器运行比较；光盘游戏常常停在最初的画面。扩展会增加一条尝试越过菜单的长路线，耗时长得多。路线没有走到的代码仍由解释器执行并计数。",
     "scan_note_psx": "建议：标准：演示画面加一条游玩路线，各自与全新的解释器运行比较。路线没有走到的代码仍由解释器执行并计数。",
     "scan_note_s32x": "建议：标准（大约需要 12 分钟）。扩展增加 12,000 帧展示检测和一条随机路线，更多部分会提前翻译，其他部分解释执行并计数。深入耗时加倍。",
-    "scan_note_saturn": "尚未转换：Sega Saturn 仍在开发中，因此不适用任何分析级别。",
+    "scan_note_saturn": "不管哪个级别都只运行一条路线：先是演示，然后按键。路线没有走到的部分在游戏时由解释器执行并计数。",
     "scan_note_scummvm": "不进行分析：ScummVM 解释运行游戏；不重新编译，也不学习。",
     "scan_note_sg1000": "建议：标准：演示画面加一条游玩路线，各自与全新的解释器运行比较。路线没有走到的代码仍由解释器执行并计数。",
     "scan_note_sms": "建议：标准。banked 编译器已静态覆盖 ROM；展示和游玩大致一分即可走完常见 Z80 路径。扩展增加一条 18,000 帧的随机路线，适合有菜单或多种模式的游戏；深入再增加一条，仅当报告仍显示回退时有用。快速用于检查设置，不适合最终输出。",

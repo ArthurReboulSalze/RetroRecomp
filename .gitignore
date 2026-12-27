@@ -149,6 +149,7 @@ docs/upgrades/*
 !docs/ARCADE_PLAYER.md
 !docs/SYSTEM32.md
 !docs/SEGA_32X.md
+!docs/SEGA_SATURN.md
 !docs/SEGA_SYSTEM24.md
 !docs/SEGA_XBOARD.md
 !docs/SEGA_YBOARD.md

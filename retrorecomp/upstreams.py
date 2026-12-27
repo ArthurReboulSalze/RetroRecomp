@@ -158,7 +158,7 @@ CDIPC = Upstream(
     'cartridge and MPEG decoders; fetched at the pin when a conversion needs them (no copy in the repository)',
     _py('retrorecomp/cdi_engine.py', 'ENGINE_REV'), checkout='cdipc')
 SATURN_ENGINE = Upstream(
-    'saturnllr', 'mstan/saturnllr', 'main', 'Sega Saturn machine (in development)', "PolyForm Noncommercial 1.0.0; used with its author's permission. "
+    'saturnllr', 'mstan/saturnllr', 'main', 'Sega Saturn machine (experimental)', "PolyForm Noncommercial 1.0.0; used with its author's permission. "
     "Its submodules keep their own terms (its LICENSING.md, in the game's notices): recomp-presentation-core (MIT) gives the PNG writer of the "
     "check run's pictures; recomp-audio-core (MIT) is configured, not built (only the engine's own window links it)",
     'the whole machine, staged per conversion with our patches (retrorecomp/saturn_engine.py); cloned at the pin when a conversion needs it',
@@ -473,7 +473,7 @@ MACHINE_UPSTREAMS: dict[str, tuple[Upstream, ...]] = {
     # The PC Engine CD is the PC Engine's machine with a disc: the same engine, and libchdr for the CHD.
     'pcecd': (PCENGINERECOMP, LIBCHDR),
     'cdi': (CDIPC, M68K_CORE_CDI, LIBCHDR),          # of libchdr, two decoders it bundles (disc_pack.stage_decoder)
-    'saturn': (SATURN_ENGINE,),
+    'saturn': (SATURN_ENGINE, LIBCHDR),              # of libchdr, two decoders it bundles (disc_pack.stage_decoder)
     'c64': (VIRTUALC64,),
     # Everything the Amiga's native code comes from is vAmiga's Moira: its handlers, and the instructions' lengths through its disassembler.
     'amiga': (VAMIGA,),

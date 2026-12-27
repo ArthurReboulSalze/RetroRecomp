@@ -1,0 +1,634 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 51f1167..d347ffc 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -456,6 +456,15 @@ if(BUILD_TESTING AND SATURNLLR_CPU STREQUAL "function")
+         "${CMAKE_CURRENT_BINARY_DIR}/signal_answers.c" "${CMAKE_CURRENT_BINARY_DIR}/signal_exchanges.c")
+     target_link_libraries(saturn-signal-test PRIVATE saturnllr::machine)
+     add_test(NAME saturn_signal COMMAND saturn-signal-test)
++    if(NOT SATURNLLR_STOP_ON_MISS)
++        add_executable(saturn-generate-callee tests/generate_callee.c)
++        target_link_libraries(saturn-generate-callee PRIVATE sh2_catalog_emitter)
++        add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/callee_code.c" COMMAND saturn-generate-callee "${CMAKE_CURRENT_BINARY_DIR}/callee_code.c"
++            DEPENDS saturn-generate-callee VERBATIM)
++        add_executable(saturn-callee-test tests/callee.c "${CMAKE_CURRENT_BINARY_DIR}/callee_code.c")
++        target_link_libraries(saturn-callee-test PRIVATE saturnllr::machine)
++        add_test(NAME saturn_callee COMMAND saturn-callee-test)
++    endif()
+ endif()
+ if(BUILD_TESTING AND SATURNLLR_CPU STREQUAL "catalog" AND SATURNLLR_VIDEO STREQUAL "software")
+     add_executable(saturn-reset-test tests/reset.c)
+diff --git a/engine/machine.c b/engine/machine.c
+index 512a1d5..7ab7e80 100644
+--- a/engine/machine.c
++++ b/engine/machine.c
+@@ -64,6 +64,9 @@ typedef struct {
+     SaturnFunctionFiber *fiber;
+     Sh2StepResult result;
+     bool dispatch_resume, interpreter_fallback;
++    bool callers_wait;               /* The interpreter runs an unknown callee; the native frames that called it wait on the fiber (interpret_callee) ... */
++    uint32_t callee_return, callee_stack; /* ... for this address with this stack pointer. */
++    unsigned callee_depth;           /* interpret_callee on this fiber's stack */
+     uint32_t miss_pc;
+     SaturnNativeMissReason miss_reason;
+     uint64_t hold_until;             /* This SH-2 signalled the other one and waits: until that one has come this far (hold_sender) ... */
+@@ -1194,7 +1197,7 @@ static void reset_cpu(SaturnCpu *cpu, bool slave, uint64_t clocks)
+     cpu->function = (Sh2FunctionContext){0};
+     cpu->result = SH2_STEP_OK;
+     cpu->dispatch_resume = false;
+-    cpu->interpreter_fallback = false;
++    cpu->interpreter_fallback = cpu->callers_wait = false;
+     cpu->stats.in_fallback = false;
+     cpu->held = cpu->in_store = false;
+     cpu->hold_until = 0;
+@@ -1884,7 +1887,7 @@ static void clear_function_execution(SaturnCpu *cpu)
+     cpu->function = (Sh2FunctionContext){0};
+     cpu->result = SH2_STEP_OK;
+     cpu->dispatch_resume = false;
+-    cpu->interpreter_fallback = false;
++    cpu->interpreter_fallback = cpu->callers_wait = false;
+     cpu->stats.in_fallback = false;
+ }
+ 
+@@ -1910,6 +1913,28 @@ static bool record_more_miss(SaturnCpu *cpu, uint32_t pc, uint32_t source, Satur
+     return true;
+ }
+ 
++/* One more place where native code was left for the interpreter. */
++static void count_miss(SaturnCpu *cpu, uint32_t pc, SaturnNativeMissReason reason, uint32_t source)
++{
++    SaturnCpuStats *stats = &cpu->stats;
++    unsigned row = 0;
++    while (row < stats->miss_count && (stats->misses[row].target_pc != pc ||
++           stats->misses[row].source_pc != source || stats->misses[row].reason != reason))
++        ++row;
++    if (row < stats->miss_count)
++        ++stats->misses[row].hits;
++    else if (row < SATURN_NATIVE_MISS_ROWS) {
++        stats->misses[row] = (SaturnNativeMiss){pc, source, reason, cpu->machine->frames, 1};
++        ++stats->miss_count;
++    } else if (!record_more_miss(cpu, pc, source, reason))
++        ++stats->miss_overflow;
++    ++stats->fallback_episodes;
++    if (stats->fallback_episodes <= 8)
++        fprintf(stderr,"native_fallback processor=%s pc=%08x reason=%u field=%llu\n",
++            cpu==&cpu->machine->cpu[SATURN_MASTER] ? "master-sh2" : "slave-sh2",
++            pc, (unsigned)reason, (unsigned long long)cpu->machine->frames);
++}
++
+ static void use_function_fallback(SaturnCpu *cpu, uint32_t pc,
+                                   SaturnNativeMissReason reason, uint32_t source)
+ {
+@@ -1937,29 +1962,13 @@ static void use_function_fallback(SaturnCpu *cpu, uint32_t pc,
+         ++stats->native_rebounds;
+         return;
+     }
+-    unsigned row = 0;
+-    while (row < stats->miss_count && (stats->misses[row].target_pc != pc ||
+-           stats->misses[row].source_pc != source || stats->misses[row].reason != reason))
+-        ++row;
+-    if (row < stats->miss_count)
+-        ++stats->misses[row].hits;
+-    else if (row < SATURN_NATIVE_MISS_ROWS) {
+-        stats->misses[row] = (SaturnNativeMiss){pc, source, reason, cpu->machine->frames, 1};
+-        ++stats->miss_count;
+-    } else if (!record_more_miss(cpu, pc, source, reason))
+-        ++stats->miss_overflow;
+-    ++stats->fallback_episodes;
++    count_miss(cpu, pc, reason, source);
+     stats->in_fallback = true;
+-    if (stats->fallback_episodes <= 8)
+-        fprintf(stderr,"native_fallback processor=%s pc=%08x reason=%u field=%llu\n",
+-            cpu==&cpu->machine->cpu[SATURN_MASTER] ? "master-sh2" : "slave-sh2",
+-            pc, (unsigned)reason, (unsigned long long)cpu->machine->frames);
+     cpu->interpreter_fallback = true;
+ }
+ 
+-static void unbound_function_miss(SaturnCpu *cpu)
++static void transfer_miss(SaturnCpu *cpu, uint32_t source, uint32_t target)
+ {
+-    const uint32_t source = cpu->function.pc, target = cpu->function.unbound_target;
+     if (cpu->miss_reason == SATURN_MISS_MODULE_MISMATCH && cpu->miss_pc == target)
+         return;
+     uint16_t word = 0;
+@@ -1971,6 +1980,11 @@ static void unbound_function_miss(SaturnCpu *cpu)
+     cpu->miss_reason = indirect ? SATURN_MISS_UNBOUND_INDIRECT : SATURN_MISS_UNBOUND_BRANCH;
+ }
+ 
++static void unbound_function_miss(SaturnCpu *cpu)
++{
++    transfer_miss(cpu, cpu->function.pc, cpu->function.unbound_target);
++}
++
+ /* A slice of native code runs to the event known when it began. A command given to a device in the middle may make a nearer one: the slice
+    then ends there, at the next safepoint, as the instruction-by-instruction machine would see it. Power Slave asks the CD block thousands of
+    small questions and waits for each answer: told only at the end of the slice, its loading took several times as long. */
+@@ -2100,6 +2114,87 @@ static Sh2Function resolve_function(void *user, uint32_t pc)
+     return entry;
+ }
+ 
++static void read_state(Sh2FunctionContext *function, const Sh2State *state)
++{
++    function->pc = state->pc;
++    memcpy(function->registers.r, state->r, sizeof(state->r));
++    function->registers.sr = state->sr;
++    function->registers.gbr = state->gbr;
++    function->registers.vbr = state->vbr;
++    function->registers.pr = state->pr;
++    function->registers.mach = state->mach;
++    function->registers.macl = state->macl;
++    function->sleeping = state->sleeping;
++}
++
++/* The callee went back to its caller, or gave up its caller's frame too: the native frames then unwind, each on the address it finds. */
++static bool callee_done(uint32_t pc, uint32_t r15, uint32_t back, uint32_t stack)
++{
++    return r15 > stack || (back && pc == back && r15 == stack);
++}
++
++#ifndef SATURNLLR_STOP_ON_MISS
++/* The body of a function, or of a part of one, that has none. The interpreter runs it from the scheduler, instruction by instruction, while
++   the native frames that called it stay where they are on this fiber, and goes on natively in every function it knows. Left instead with its
++   frames gone, a program ran interpreted up to the head of its main loop: the whole rest of a field for one small effect met in play. A
++   program that went elsewhere for good (another task's stack) never comes back to its caller: past CALLEE_DEPTH of them the frames go. */
++#define CALLEE_DEPTH 32
++static Sh2FunctionResult interpret_callee(Sh2FunctionContext *function)
++{
++    SaturnCpu *cpu = function->user;
++    const uint32_t back = function->caller_return, stack = back ? function->caller_stack : UINT32_MAX;
++    const uint32_t source = function->unknown_source ? function->unknown_source : function->registers.pr - 4;
++    Sh2FunctionResult result = SH2_FUNCTION_RETURNED;
++    function->unknown_source = 0;
++    if (cpu->callee_depth == CALLEE_DEPTH) {
++        function->unbound_target = function->pc;
++        function->pc = source;
++        function->has_unbound_target = true;
++        return SH2_FUNCTION_FAULT;
++    }
++    ++cpu->callee_depth;
++    for (bool counted = false;;) {
++        charge_function(cpu);
++        const Sh2Function entry = resolve_function(cpu, function->pc);
++        if (entry) {
++            check_begin(cpu);
++            result = sh2_function_finish_tails(function, entry(function));
++            function->caller_return = back;
++            function->caller_stack = stack;
++            if (result != SH2_FUNCTION_RETURNED || cpu->result != SH2_STEP_OK || cpu->dispatch_resume)
++                break;
++        } else {
++            if (!counted) {
++                transfer_miss(cpu, source, function->pc);
++                count_miss(cpu, function->pc, cpu->miss_reason, source);
++                counted = true;
++            }
++            check_cancel(cpu->machine);
++            publish_function(cpu, &cpu->context.state);
++            cpu->context.state.delay_pending = false;
++            sh7604_cache_purge(&cpu->cache);      /* as in use_function_fallback */
++            cpu->callee_return = back;
++            cpu->callee_stack = stack;
++            cpu->interpreter_fallback = cpu->callers_wait = cpu->stats.in_fallback = true;
++            saturn_function_fiber_yield(cpu->fiber);      /* Back when callee_done, or at a function that has a body. */
++            read_state(function, &cpu->context.state);
++        }
++        if (callee_done(function->pc, function->registers.r[15], back, stack)) {
++            check_begin(cpu);
++            break;
++        }
++    }
++    --cpu->callee_depth;
++    return result;
++}
++
++static Sh2Function resolve_callee(void *user, uint32_t pc)
++{
++    const Sh2Function entry = resolve_function(user, pc);
++    return entry ? entry : interpret_callee;
++}
++#endif
++
+ static void retire_function_loader(void *user, const Sh2FunctionCode *image, uint32_t source, uint32_t destination)
+ {
+     SaturnCpu *cpu = user;
+@@ -2190,7 +2285,12 @@ static Sh2StepResult function_interrupt(SaturnCpu *cpu)
+         return SH2_STEP_NATIVE_MISS;
+     }
+     check_begin(cpu);
++    const uint32_t outer_return = function->caller_return, outer_stack = function->caller_stack;
++    function->caller_return = resume;
++    function->caller_stack = regs->r[15] + 8;
+     const Sh2FunctionResult result = sh2_function_finish_tails(function, handler(function));
++    function->caller_return = outer_return;
++    function->caller_stack = outer_stack;
+     if (cpu->result == SH2_STEP_OK && result == SH2_FUNCTION_RETURNED && !function->has_unbound_target)
+         check_end(cpu);
+     check_cancel(machine);
+@@ -2324,6 +2424,8 @@ static void run_function_cpu(void *user)
+     SaturnCpu *cpu = user;
+     Sh2FunctionContext *function = &cpu->function;
+     for (;;) {
++        function->caller_return = 0;
++        cpu->callee_depth = 0;
+         const Sh2Function entry = resolve_function(cpu, function->pc);
+         if (!entry) {
+             cpu->machine->fault = (SaturnBusFault){.address = function->pc, .instruction = true};
+@@ -2363,20 +2465,16 @@ static void run_function_cpu(void *user)
+ static bool start_function_cpu(SaturnCpu *cpu)
+ {
+     SaturnMachine *machine = cpu->machine;
+-    const Sh2State *state = &cpu->context.state;
+     Sh2FunctionContext *function = &cpu->function;
+-    function->pc = state->pc;
+-    memcpy(function->registers.r, state->r, sizeof(state->r));
+-    function->registers.sr = state->sr;
+-    function->registers.gbr = state->gbr;
+-    function->registers.vbr = state->vbr;
+-    function->registers.pr = state->pr;
+-    function->registers.mach = state->mach;
+-    function->registers.macl = state->macl;
+-    function->sleeping = state->sleeping;
++    read_state(function, &cpu->context.state);
+     function->service = function_service;
+     function->memory = function_memory;
++#ifdef SATURNLLR_STOP_ON_MISS
+     function->resolve = resolve_function;
++#else
++    function->resolve = resolve_callee;
++    function->unknown = interpret_callee;
++#endif
+     function->tail_transfer = retire_function_loader;
+     function->restart_transfer = restart_function_loader;
+     function->user = cpu;
+@@ -2435,6 +2533,7 @@ static Sh2StepResult step_function_machine(SaturnMachine *machine)
+         if (machine->function_write_fault) {
+             for (unsigned i = 0; i < 2; ++i) {
+                 SaturnCpu *parked = &machine->cpu[i];
++                parked->callers_wait = false;         /* Native frames may be of the code just written over: none is gone back to. */
+                 if (parked->in_store)
+                     parked->function.exit_after_instruction = true; /* Its registers are on its stack: it ends the instruction first. */
+                 else if (parked->fiber)
+@@ -2449,8 +2548,13 @@ static Sh2StepResult step_function_machine(SaturnMachine *machine)
+             /* RTE is self-contained, so a handler may bind during an episode.
+                A partial interrupt entry or delayed branch must finish first. */
+             if (result == SH2_STEP_OK && state->pc != before + 2 && !state->delay_pending && !state->sleeping && !state->irq_inhibit &&
+-                !cpu->context.interrupt_stage && bound_function_pc(cpu, state->pc))
+-                clear_function_execution(cpu);
++                !cpu->context.interrupt_stage) {
++                if (cpu->callers_wait && (callee_done(state->pc, state->r[15], cpu->callee_return, cpu->callee_stack) || bound_function_pc(cpu, state->pc))) {
++                    cpu->interpreter_fallback = cpu->callers_wait = cpu->stats.in_fallback = false; /* interpret_callee goes on, at this SH-2's next turn. */
++                    read_state(&cpu->function, state);   /* A saved state or a write over code before that turn takes the registers from here. */
++                } else if (!cpu->callers_wait && bound_function_pc(cpu, state->pc))
++                    clear_function_execution(cpu);
++            }
+         }
+         else if (cpu->function.sleeping && !serviced && !signal_wakes(cpu)) {
+             const uint64_t left = machine->slave_running && (cpu->frt.enable & 0x80) ? wait_lead(cpu) : fuel;
+@@ -3100,6 +3204,7 @@ static bool park_function_cpus(SaturnMachine *machine)
+             /* The interpreter owns the state; the parked fiber is stale and is only ever destroyed. */
+             saturn_function_fiber_destroy(cpu->fiber);
+             cpu->fiber = NULL;
++            cpu->callers_wait = false;
+             continue;
+         }
+         /* A fiber's host stack cannot be kept: publish its registers and restart from them on the next turn. */
+diff --git a/external/sh2-recomp-core/include/sh2_recomp/function.h b/external/sh2-recomp-core/include/sh2_recomp/function.h
+index 739bcdb..c13421e 100644
+--- a/external/sh2-recomp-core/include/sh2_recomp/function.h
++++ b/external/sh2-recomp-core/include/sh2_recomp/function.h
+@@ -43,6 +43,13 @@ struct Sh2FunctionContext {
+     bool (*service)(Sh2FunctionContext *context);
+     bool (*memory)(void *user, uint32_t address, unsigned size, bool write, uint32_t *value);
+     Sh2Function (*resolve)(void *user, uint32_t address);
++    /* When set, a transfer without a bound target chains here, the target in
++       pc and the branch in unknown_source, instead of leaving native code. */
++    Sh2Function unknown;
++    uint32_t unknown_source;
++    /* Where the innermost native caller goes on, and its stack pointer there:
++       pr no longer says so once the callee has called on. 0: no caller. */
++    uint32_t caller_return, caller_stack;
+     void (*tail_transfer)(void *user, const Sh2FunctionCode *from, uint32_t source, uint32_t destination);
+     bool (*restart_transfer)(void *user, const Sh2FunctionCode *from, uint32_t source, uint32_t destination);
+     Sh2FunctionMemory mapped[3];
+diff --git a/external/sh2-recomp-core/src/function_emit.c b/external/sh2-recomp-core/src/function_emit.c
+index 95338a1..33f1947 100644
+--- a/external/sh2-recomp-core/src/function_emit.c
++++ b/external/sh2-recomp-core/src/function_emit.c
+@@ -389,9 +389,12 @@ static void emit_body(FILE *out, const Body *body)
+                         body->image->alias_mask, body->image->base, body->image->size, body->name, pc);
+             }
+             fprintf(out, "    SH2_PUBLISH(destination);\n"
++                         "    const uint32_t outer_return = context->caller_return, outer_stack = context->caller_stack;\n"
++                         "    context->caller_return = SH2_PC(0x%08" PRIx32 "); context->caller_stack = regs.r[15];\n"
+                          "    const Sh2FunctionResult result = sh2_function_finish_tails(context, callee(context));\n"
+                          "    if (result != SH2_FUNCTION_RETURNED || context->pc != SH2_PC(0x%08" PRIx32 ")) return result;\n"
+-                         "    regs = context->registers;\n", next);
++                         "    context->caller_return = outer_return; context->caller_stack = outer_stack;\n"
++                         "    regs = context->registers;\n", next, next);
+             emit_jump(out, body, pc, next);
+         } else if (indirect) {
+             emit_indirect_jump(out, body, pc);
+@@ -420,7 +423,7 @@ static void emit_support(FILE *out)
+           "#define SH2_IDLE(address, size, mask, zero) do { SH2_COST(); if (context->fuel && context->service && context->idle_poll && context->idle_poll(context, (address), (size), (mask), (zero))) { context->pending_cost += context->fuel; context->fuel = 0; } } while (0)\n"
+           "#define SH2_COMPLETED(next_pc, delayed, target) do { if (context->exit_after_instruction) { context->exit_after_instruction = false; context->fault_delay_pending = (delayed); context->fault_delay_target = (target); SH2_PUBLISH(next_pc); return SH2_FUNCTION_EXIT; } } while (0)\n"
+           "#define SH2_BUS_FAULT() do { context->fault_delay_pending = in_delay_slot; context->fault_delay_target = delay_destination; SH2_PUBLISH(op_pc); return SH2_FUNCTION_FAULT; } while (0)\n"
+-          "#define SH2_UNBOUND(at, target) do { SH2_PUBLISH(SH2_PC(at)); context->unbound_target = (target); context->has_unbound_target = true; return SH2_FUNCTION_FAULT; } while (0)\n"
++          "#define SH2_UNBOUND(at, target) do { if (context->unknown) { const uint32_t unknown_pc = (target); context->unknown_source = SH2_PC(at); SH2_PUBLISH(unknown_pc); SH2_CHAIN(context->unknown); } SH2_PUBLISH(SH2_PC(at)); context->unbound_target = (target); context->has_unbound_target = true; return SH2_FUNCTION_FAULT; } while (0)\n"
+           "#define SH2_RESOLVE(callee, target, at, name) const Sh2Function callee = name##_lookup(context, (target)); if (!callee) SH2_UNBOUND(at, target)\n"
+           "#define SH2_TAIL(target, at, name) do { SH2_RESOLVE(callee, target, at, name); if (context->tail_transfer) context->tail_transfer(context->user, &name##_image, SH2_PC(at), (target)); SH2_PUBLISH(target); SH2_CHAIN(callee); } while (0)\n"
+           "#define sh2_op_register(c, i, v) (regs.r[i] = (v))\n"
+diff --git a/tests/callee.c b/tests/callee.c
+new file mode 100644
+index 0000000..f90ec30
+--- /dev/null
++++ b/tests/callee.c
+@@ -0,0 +1,74 @@
++#include "saturnllr/machine.h"
++#include "saturnllr/mods.h"
++#include "callee_program.h"
++
++/* A function without a native body, called by native code that waits for it (interpret_callee). Once it is done and before the caller goes on,
++   a saved state and a write over code both look at the processor: each must find the registers of after the call, or the call runs again. The master
++   and the slave each play every case. */
++#define CHECK(test) do { if (!(test)) { fprintf(stderr, "%s, %s, %s: " #test "\n", callee_players[player], callee_names[kind], how); return 1; } } while (0)
++
++enum { FIELDS = 120, AFTER = 2 };
++
++extern const Sh2FunctionCode callee_plain_master_image, callee_goes_on_master_image, callee_writes_code_master_image, callee_plain_slave_image,
++    callee_goes_on_slave_image, callee_writes_code_slave_image, callee_known_image;
++static const Sh2FunctionCode *const callers[][3] = {{&callee_plain_master_image, &callee_goes_on_master_image, &callee_writes_code_master_image},
++                                                    {&callee_plain_slave_image, &callee_goes_on_slave_image, &callee_writes_code_slave_image}};
++
++static uint32_t word(SaturnMachine *machine, unsigned index)
++{
++    uint8_t bytes[4] = {0};
++    saturn_machine_mod_read(machine, CALLEE_DATA + 4 * index, bytes, sizeof(bytes));
++    return (uint32_t)bytes[0] << 24 | (uint32_t)bytes[1] << 16 | (uint32_t)bytes[2] << 8 | bytes[3];
++}
++
++static bool play(SaturnMachine *machine, unsigned fields)
++{
++    while (fields--)
++        if (saturn_machine_run_frame(machine) != SH2_STEP_OK)
++            return false;
++    return true;
++}
++
++static int run(unsigned player, CalleeKind kind, bool saves, bool loads)
++{
++    static uint8_t bios[SATURN_BIOS_SIZE], known[CALLEE_KNOWN_SIZE];
++    static const Sh2Catalog none = {0};
++    const char *how = loads ? "saved and loaded" : saves ? "saved" : "played";
++    const Sh2FunctionCode *units[] = {callers[player][kind], &callee_known_image};
++    memset(bios, 0, sizeof(bios));
++    CHECK(callee_program(bios, known, kind, player == SATURN_SLAVE));
++    SaturnMachine *machine = saturn_machine_create(bios, sizeof(bios), &none, NULL, 0);
++    CHECK(machine && saturn_machine_set_function_code(machine, units, 2) && saturn_machine_power_on(machine) == SH2_STEP_OK);
++    CHECK(saturn_machine_mod_begin(machine) && saturn_machine_mod_write(machine, CALLEE_KNOWN, known, sizeof(known)));
++    saturn_machine_mod_finish(machine, true);
++    for (unsigned field = 0; field < FIELDS; ++field) {
++        CHECK(play(machine, 1));
++        if (!saves)
++            continue;
++        SaturnMachineState *state = saturn_machine_save_state(machine);
++        CHECK(state);
++        if (loads) {
++            CHECK(play(machine, AFTER));
++            const uint32_t calls = word(machine, CALLEE_CALLS), wrong = word(machine, CALLEE_WRONG);
++            CHECK(saturn_machine_load_state(machine, state) && play(machine, AFTER));
++            CHECK(word(machine, CALLEE_CALLS) == calls && word(machine, CALLEE_WRONG) == wrong);
++        }
++        saturn_machine_free_state(state);
++    }
++    const SaturnCpuStats stats = saturn_machine_cpu_stats(machine, player);
++    printf("%s, %s, %s: %u calls, %u wrong, %llu native and %llu interpreted instructions\n", callee_players[player], callee_names[kind], how,
++           (unsigned)word(machine, CALLEE_CALLS), (unsigned)word(machine, CALLEE_WRONG), (unsigned long long)stats.native_steps, (unsigned long long)stats.interpreted_steps);
++    CHECK(word(machine, CALLEE_CALLS) > FIELDS && stats.native_steps && stats.interpreted_steps);
++    CHECK(!word(machine, CALLEE_WRONG));
++    saturn_machine_destroy(machine);
++    return 0;
++}
++
++int main(void)
++{
++    int failed = 0;
++    for (unsigned player = SATURN_MASTER; player <= SATURN_SLAVE; ++player)
++        for (CalleeKind kind = CALLEE_PLAIN; kind <= CALLEE_WRITES_CODE; ++kind)
++            failed |= run(player, kind, false, false) | run(player, kind, true, false) | run(player, kind, true, true);
++    return failed;
++}
+diff --git a/tests/callee_program.h b/tests/callee_program.h
+new file mode 100644
+index 0000000..181d7a5
+--- /dev/null
++++ b/tests/callee_program.h
+@@ -0,0 +1,74 @@
++#ifndef CALLEE_PROGRAM_H
++#define CALLEE_PROGRAM_H
++
++#include "signal_program.h"
++
++#include <string.h>
++
++/* An authored SH-2 program: a native loop calls a function that has no native body, which adds one to a word of memory, and compares the
++   word with its own count: a call that runs twice, or not at all, shows at once. The loop is the master's or, once the master has started it, the
++   slave's; the other processor then does nothing. */
++enum {
++    CALLEE_START = SIGNAL_START, CALLEE_UNKNOWN = 0x400, CALLEE_KNOWN = 0x06004000, CALLEE_KNOWN_SIZE = 16,
++    CALLEE_DATA = 0x06001000, CALLEE_WRONG = 1, CALLEE_CALLS = 2 /* words of it; the first is the one counted up */
++};
++typedef enum {
++    CALLEE_PLAIN,             /* the unknown function returns */
++    CALLEE_GOES_ON,           /* it ends with a jump to a function that has a body */
++    CALLEE_WRITES_CODE        /* the delay slot of its return writes over that function, which the loop calls too */
++} CalleeKind;
++static const char *const callee_names[] = {"plain", "goes_on", "writes_code"}, *const callee_players[] = {"master", "slave"};
++
++static void callee_words(uint8_t *bytes, const uint16_t *words, unsigned count)
++{
++    for (unsigned i = 0; i < count; ++i) {
++        bytes[2 * i] = (uint8_t)(words[i] >> 8);
++        bytes[2 * i + 1] = (uint8_t)words[i];
++    }
++}
++
++static bool callee_program(uint8_t *bios, uint8_t *known, CalleeKind kind, bool on_slave)
++{
++    enum { LOOP, RIGHT, TO_MASTER, SLAVE, IDLE };
++    static SignalAssembler assembler;
++    SignalAssembler *a = &assembler;
++    *a = (SignalAssembler){.bios = bios, .ok = true};
++    begin(a, TO_MASTER, SLAVE);                                      /* R9: the data */
++    if (on_slave) {
++        slave_on(a);
++        a->label[IDLE] = a->pc;
++        jump(a, BRA, IDLE);
++    }
++    a->label[SLAVE] = a->pc;
++    literal(a, 10, CALLEE_UNKNOWN);
++    literal(a, 8, 0x20000000 | CALLEE_KNOWN);
++    literal(a, 12, 0x7700);
++    literal(a, 11, CALLEE_KNOWN);
++    op(a, 0xe500);                                                   /* MOV #0,R5: calls */
++    op(a, 0xe600);                                                   /* MOV #0,R6: wrong counts */
++    a->label[LOOP] = a->pc;
++    op(a, 0x7501);                                                   /* ADD #1,R5 */
++    op(a, 0x4a0b); op(a, 0x0009);                                    /* JSR @R10; NOP */
++    op(a, 0x6192); op(a, 0x3150); jump(a, BT, RIGHT);            /* MOV.L @R9,R1; CMP/EQ R5,R1; BT */
++    op(a, 0x7601); op(a, 0x1961); op(a, 0x6513);                     /* ADD #1,R6; MOV.L R6,@(4,R9); MOV R1,R5 */
++    a->label[RIGHT] = a->pc;
++    if (kind == CALLEE_WRITES_CODE) {
++        op(a, 0x4b0b); op(a, 0x0009);                                /* JSR @R11; NOP */
++    }
++    op(a, 0x1952); jump(a, BRA, LOOP);                            /* MOV.L R5,@(8,R9); BRA */
++    link(a);
++    a->ok &= a->pc <= CALLEE_UNKNOWN;
++    /* MOV.L @R9,R1; ADD #1,R1; MOV.L R1,@R9; then RTS; NOP, or JMP @R11; NOP, or
++       MOV #1,R2; AND R1,R2; ADD R12,R2; RTS; MOV.W R2,@R8. */
++    static const uint16_t plain[] = {0x6192, 0x7101, 0x2912, 0x000b, 0x0009}, goes_on[] = {0x6192, 0x7101, 0x2912, 0x4b2b, 0x0009},
++                          writes[] = {0x6192, 0x7101, 0x2912, 0xe201, 0x2219, 0x32cc, 0x000b, 0x2821};
++    if (kind == CALLEE_WRITES_CODE)
++        callee_words(bios + CALLEE_UNKNOWN, writes, 8);
++    else
++        callee_words(bios + CALLEE_UNKNOWN, kind == CALLEE_GOES_ON ? goes_on : plain, 5);
++    static const uint16_t body[] = {0x7700, 0x000b, 0x0009};         /* ADD #0,R7; RTS; NOP */
++    memset(known, 0, CALLEE_KNOWN_SIZE);
++    callee_words(known, body, 3);
++    return a->ok;
++}
++#endif
+diff --git a/tests/generate_callee.c b/tests/generate_callee.c
+new file mode 100644
+index 0000000..b1d94e6
+--- /dev/null
++++ b/tests/generate_callee.c
+@@ -0,0 +1,25 @@
++#include "callee_program.h"
++#include "sh2_recomp/function.h"
++
++/* The generator's own bodies for the programs of callee_program.h, without one for the unknown function. */
++int main(int argc, char **argv)
++{
++    static uint8_t bios[SIGNAL_BIOS_SIZE], known[CALLEE_KNOWN_SIZE];
++    FILE *out = argc == 2 ? fopen(argv[1], "w") : NULL;
++    if (!out)
++        return 1;
++    bool ok = true;
++    for (unsigned program = 0; program < 2 * (CALLEE_WRITES_CODE + 1); ++program) {
++        const CalleeKind kind = (CalleeKind)(program / 2);
++        static const uint32_t start[] = {CALLEE_START};
++        char name[32];
++        memset(bios, 0, sizeof(bios));
++        snprintf(name, sizeof(name), "callee_%s_%s", callee_names[kind], callee_players[program & 1]);
++        const Sh2FunctionImage image = {.bytes = bios, .size = sizeof(bios), .entries = start, .entry_count = 1, .alias_mask = 0x20000000};
++        ok = ok && callee_program(bios, known, kind, program & 1) && sh2_emit_functions(out, stderr, name, &image);
++    }
++    static const uint32_t entry[] = {CALLEE_KNOWN};
++    const Sh2FunctionImage body = {.base = CALLEE_KNOWN, .bytes = known, .size = CALLEE_KNOWN_SIZE, .entries = entry, .entry_count = 1, .alias_mask = 0x20000000};
++    ok = ok && sh2_emit_functions(out, stderr, "callee_known", &body);
++    return fclose(out) || !ok;
++}
+diff --git a/tests/signal.c b/tests/signal.c
+index 015abe0..234024a 100644
+--- a/tests/signal.c
++++ b/tests/signal.c
+@@ -409,23 +409,30 @@ static int rewritten(void)
+     return 0;
+ }
+ 
++/* The generated bodies, or in mode 1 to 3 without the slave's, without the master's, without both: what has no entry is interpreted. The heads of
++   the loops that last are entries too. The start goes on into both programs. */
++static bool leave_out(Sh2FunctionCode *code, unsigned mode, uint32_t master_entry)
++{
++    static Sh2Function index[SIGNAL_SIZE / 2];                /* the machine keeps its address */
++    if (code->first_entry != SIGNAL_START || code->index_words > sizeof(index) / sizeof(*index) || code->index_words <= (master_entry - SIGNAL_START) / 2)
++        return false;
++    for (uint32_t i = 0; i < code->index_words; ++i) {
++        const uint32_t pc = SIGNAL_START + 2 * i;
++        const bool out = pc < SIGNAL_HANDLER ? mode : pc < master_entry ? mode & 1 : mode & 2;
++        index[i] = out ? NULL : code->index[i];
++    }
++    code->index = index;
++    return true;
++}
++
+ static int generated(void)
+ {
+     static const char *const who[] = {"both native", "master native", "slave native", "both interpreted"};
+-    static Sh2Function index[(SIGNAL_MASTER_ENTRY - SIGNAL_START) / 2 + 1];
+-    Sh2FunctionCode code = signal_code_image;
+-    CHECK(code.first_entry == SIGNAL_START && code.index_words == sizeof(index) / sizeof(*index));
++    Sh2FunctionCode code;
+     unsigned failed = 0;
+     for (unsigned mode = 0; mode < 4; ++mode) {
+-        for (unsigned i = 0; i < code.index_words; ++i)
+-            index[i] = signal_code_image.index[i];
+-        if (mode)                                             /* its body goes on into the two others */
+-            index[0] = NULL;
+-        if (mode & 1)
+-            index[(SIGNAL_SLAVE_ENTRY - SIGNAL_START) / 2] = index[(SIGNAL_HANDLER - SIGNAL_START) / 2] = NULL;
+-        if (mode & 2)
+-            index[(SIGNAL_MASTER_ENTRY - SIGNAL_START) / 2] = NULL;
+-        code.index = index;
++        code = signal_code_image;
++        CHECK(leave_out(&code, mode, SIGNAL_MASTER_ENTRY));
+         for (unsigned wait = 0; wait < SIGNAL_WAITS; ++wait) {
+             printf("%s, %s:", who[mode], how[wait]);
+             for (unsigned gap = 0; gap < SIGNAL_GAPS; ++gap) {
+@@ -457,20 +464,11 @@ static int answered(bool only_measure)
+ {
+     static const char *const who[] = {"both native", "master native", "slave native", "both interpreted"};
+     static const unsigned most[4][SIGNAL_GAPS] = {{128, 128, 128, 128, 128, 113}, {128, 128, 121, 57, 14, 41}, {128, 128, 128, 128, 128, 125}, {128, 128}};
+-    static Sh2Function index[(ANSWER_MASTER_ENTRY - SIGNAL_START) / 2 + 1];
+-    Sh2FunctionCode code = answer_code;
+-    CHECK(code.first_entry == SIGNAL_START && code.index_words == sizeof(index) / sizeof(*index));
++    Sh2FunctionCode code;
+     unsigned failed = 0;
+     for (unsigned mode = 0; mode < 4; ++mode) {
+-        for (unsigned i = 0; i < code.index_words; ++i)
+-            index[i] = answer_code.index[i];
+-        if (mode)
+-            index[0] = NULL;
+-        if (mode & 1)
+-            index[(SIGNAL_SLAVE_ENTRY - SIGNAL_START) / 2] = NULL;
+-        if (mode & 2)
+-            index[(ANSWER_MASTER_ENTRY - SIGNAL_START) / 2] = NULL;
+-        code.index = index;
++        code = answer_code;
++        CHECK(leave_out(&code, mode, ANSWER_MASTER_ENTRY));
+         printf("two answers, %s:", who[mode]);
+         for (unsigned gap = 0; gap < SIGNAL_GAPS; ++gap) {
+             SaturnMachine *machine = program(&code, gap, 0, ANSWERS);
+@@ -504,21 +502,9 @@ static const char *const exchange_waits[EXCHANGE_WAITS] = {"tst", "cmp/pz", "sle
+ 
+ static SaturnMachine *exchange_machine(unsigned mode, unsigned kind, unsigned wait)
+ {
+-    static Sh2Function index[(ANSWER_MASTER_ENTRY - SIGNAL_START) / 2 + 1];
+     static Sh2FunctionCode code;                              /* the machine keeps its address */
+     code = exchange_code_image;
+-    if (code.index_words != sizeof(index) / sizeof(*index))
+-        return NULL;
+-    for (unsigned i = 0; i < code.index_words; ++i)
+-        index[i] = exchange_code_image.index[i];
+-    if (mode)
+-        index[0] = NULL;
+-    if (mode & 1)
+-        index[(SIGNAL_SLAVE_ENTRY - SIGNAL_START) / 2] = index[(EXCHANGE_HANDLER - SIGNAL_START) / 2] = NULL;
+-    if (mode & 2)
+-        index[(ANSWER_MASTER_ENTRY - SIGNAL_START) / 2] = NULL;
+-    code.index = index;
+-    return program(&code, kind, wait, EXCHANGES);
++    return leave_out(&code, mode, ANSWER_MASTER_ENTRY) ? program(&code, kind, wait, EXCHANGES) : NULL;
+ }
+ 
+ static int exchanges(bool only_measure)
+@@ -616,8 +602,7 @@ static int kept_exchanges(void)
+ static int watchdog(void)
+ {
+     Sh2FunctionCode code = answer_code;
+-    static Sh2Function none[(ANSWER_MASTER_ENTRY - SIGNAL_START) / 2 + 1];
+-    code.index = none;
++    CHECK(leave_out(&code, 3, ANSWER_MASTER_ENTRY));
+     SaturnMachine *machine = program(&code, 0, 0, WATCHDOG);
+     CHECK(machine);
+     uint64_t turns = 0;

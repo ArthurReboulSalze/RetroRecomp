@@ -9,6 +9,7 @@
 #include "platform_io.h"
 #include "saturn_host.h"
 #include "hostkit/hostkit.h"
+#include "hostkit/words/saturn.inc"   /* its own game-menu words (rr_words_add) */
 
 /* One gamepad button for every player's table. */
 #define PADS(button) {button, button, button, button}
@@ -90,7 +91,18 @@ static void before_present(SDL_Renderer *renderer) {
     late.presented = now;
 }
 
-static bool run_frame(uint16_t p1, uint16_t p2) { wait_again(); late.started = seconds_now(); return rr_saturn_frame(p1, p2); }
+static bool run_frame(uint16_t p1, uint16_t p2) {
+    static bool said;
+    wait_again();
+    late.started = seconds_now();
+    bool ran = rr_saturn_frame(p1, p2);
+    if (!said && rr_saturn_media_fault()) {
+        said = true;
+        rrhk_notice(rrhk_tr("The disc in this game file is damaged: convert it again.",
+                            "Le disque de ce fichier de jeu est abime : reconvertissez-le."), 12000);
+    }
+    return ran;
+}
 static const uint32_t *pixels(void) { int w, h; return rr_saturn_pixels(&w, &h); }
 /* Before the first frame is drawn the machine has no picture yet (0 x 0): the window opens at the Saturn's usual 320 x 224, blank,
    and the host kit follows the game's own size from its first frame on. */
@@ -124,6 +136,7 @@ const RrhkMachine *rrhk_adapter(void) {
             .audio = audio, .interpreted = rr_saturn_interpreted, .audio_interpreted = rr_saturn_audio_interpreted,
             .state_path = rr_saturn_state_path, .state_ready = state_ready, .state_file = rr_saturn_state_file,
             .native_caption = RRHK_CORE_CAPTION,
+            .words = RR_WORDS_SATURN_ROWS, .word_count = RR_WORDS_SATURN_COUNT,
         };
     }
     return &machine;
