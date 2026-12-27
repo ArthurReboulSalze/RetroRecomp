@@ -266,6 +266,7 @@ class GamesServices(BundleServices, CoverApplier):
         disks of this PC alone (`local`), every few seconds while one shows. Answers at once: the folders are read by a thread
         for each drive (game_presence.py), and `games_changed` follows when something did."""
         self.presence.ask([*self.compiled_inventory.snapshot(), *self.bundles.values()], only_local=bool(local))
+        self.programs_present(local=bool(local))        # « Other »'s files with them (ui_bridge_programs.py)
         if not local:
             self.bundles_look()             # one made or copied there meanwhile
         return {}

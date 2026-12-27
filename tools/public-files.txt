@@ -258,6 +258,7 @@ docs/CPU_Z80.md
 docs/CREDITS.md
 docs/FAQ.md
 docs/FORMATS.md
+docs/FRONT_END_OTHER.md
 docs/GAME_BOY.md
 docs/GAME_BOY_ADVANCE.md
 docs/GAME_BOY_COLOR.md
@@ -379,6 +380,10 @@ gui/src/native_pick.rs
 gui/src/options.rs
 gui/src/options_app.rs
 gui/src/options_page.rs
+gui/src/other.rs
+gui/src/other_card.rs
+gui/src/other_scenes.rs
+gui/src/other_tests.rs
 gui/src/overlay.rs
 gui/src/paint.rs
 gui/src/pictures.rs
@@ -1990,6 +1995,10 @@ retrorecomp/online_link.py
 retrorecomp/online_reports.py
 retrorecomp/online_sharing.py
 retrorecomp/options_service.py
+retrorecomp/other_covers.py
+retrorecomp/other_programs.py
+retrorecomp/other_shortcuts.py
+retrorecomp/other_start.py
 retrorecomp/packing.py
 retrorecomp/path_profiles.py
 retrorecomp/path_records.py
@@ -2193,6 +2202,7 @@ retrorecomp/ui_bridge_nearby.py
 retrorecomp/ui_bridge_online.py
 retrorecomp/ui_bridge_options.py
 retrorecomp/ui_bridge_phone.py
+retrorecomp/ui_bridge_programs.py
 retrorecomp/ui_bridge_roms.py
 retrorecomp/updater.py
 retrorecomp/upstreams.py
@@ -2653,6 +2663,7 @@ tests/test_observed_index_contract.py
 tests/test_offered_hints.py
 tests/test_online.py
 tests/test_options_restart.py
+tests/test_other_programs.py
 tests/test_packaging_excludes.py
 tests/test_packed_fallback.py
 tests/test_packing.py
