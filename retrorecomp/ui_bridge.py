@@ -44,6 +44,7 @@ from .ui_bridge_games import LINE_LOCK, GamesServices, background
 from .ui_bridge_multiplayer import MultiplayerServices
 from .ui_bridge_nearby import NearbyServices
 from .ui_bridge_phone import PhoneServices
+from .ui_bridge_programs import ProgramServices
 from .ui_bridge_online import OnlineServices
 from .ui_bridge_options import OptionsServices
 from .ui_bridge_roms import RomFolderServices
@@ -507,7 +508,8 @@ class EnglishView:
 
 
 class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServices, FrontEndServices, MultiplayerServices,
-             NearbyServices, PhoneServices, ExtrasServices, RomFolderServices, EarlierServices, CopiesServices, BiosServices):
+             NearbyServices, PhoneServices, ExtrasServices, RomFolderServices, EarlierServices, CopiesServices, BiosServices,
+             ProgramServices):
     """The converter's side of the Rust interface: the queue's items by key, the preferences, and the running line."""
 
     # set in __init__; here too for a bridge a test builds without it (always replaced, never changed in place)
@@ -557,6 +559,7 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
         self.games_setup()
         self.online_setup()
         self.front_end_setup()
+        self.programs_setup()
         self.multiplayer_setup()
         self.extras_setup()
         self.phone_setup()

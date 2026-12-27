@@ -497,6 +497,8 @@ impl App {
                     card.paste(&text);
                 } else if let Some(Overlay::Picker(picker)) = &mut self.ui.overlay {
                     picker.paste(&text);
+                } else if let Some(Overlay::Program(card)) = &mut self.ui.overlay {
+                    card.paste(&text);
                 } else if let Some(Overlay::Bundle(card)) = &mut self.ui.overlay {
                     card.paste(&text);
                     self.bundle_named();

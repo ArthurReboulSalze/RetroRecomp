@@ -21,6 +21,7 @@ from .transfers import transfer
 from .ui_bridge_games import thumbnail
 from .ui_bridge_online import background
 
+OTHER = 'other:'         # the keys of « Other » (other_programs.py)
 PAD_EVERY = 0.04
 PAD_SAID = 3.0          # new pads are looked for this often, to name them in the log (the log's welcome plays first)
 PAD_REOPEN = 1.0        # a failed poll: the gamepad library is opened again this often, until it answers
@@ -121,10 +122,13 @@ class FrontEndServices:
                 key = self.wall_wanted.pop(0)
             game = self.compiled_inventory.games.get(key)
             path, removed = None, False
-            if game is not None:
-                try:
-                    path = thumbnail(self.wall_cards().cached_cover(game))
-                    removed = path is None and self.wall_cards().removed(game)
+            if game is not None or key.startswith(OTHER):
+                try:                                # whatever one picture is: the next ones are read
+                    if key.startswith(OTHER):       # a program of the player's own: the picture they gave (ui_bridge_programs.py)
+                        path = self.program_thumbnail(self.program_picture(key))
+                    else:
+                        path = thumbnail(self.wall_cards().cached_cover(game))
+                        removed = path is None and self.wall_cards().removed(game)
                 except Exception as error:
                     swallowed('wall cover', error, ValueError)
                     path = None
@@ -133,8 +137,10 @@ class FrontEndServices:
     @background
     def op_wall_icon(self, system):
         """The icon of a machine (machine_icons.icon), which stands for its games without box art: its PNG, or none (a machine
-        the set does not know, or nothing cached while offline or with online covers off)."""
+        the set does not know, or nothing cached while offline or with online covers off). A program of « Other » is asked by its key."""
         from . import machine_icons
+        if str(system).startswith(OTHER):
+            return {'path': self.program_thumbnail(self.program_icon(str(system)))}
         return {'path': thumbnail(machine_icons.icon(str(system), bool(self.saved.get('online_cover', True))))}
 
     def op_wall_find(self, keys, typed=''):

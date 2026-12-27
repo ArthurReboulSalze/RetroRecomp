@@ -76,6 +76,7 @@ docs/*
 !docs/RUNTIME_FEEDBACK.md
 !docs/COMPILED_GAMES.md
 !docs/BUNDLES.md
+!docs/FRONT_END_OTHER.md
 !docs/UPGRADES.md
 !docs/UPGRADES_HISTORY.md
 !docs/upgrades/
