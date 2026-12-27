@@ -540,8 +540,11 @@ impl RowTexts<'_> {
         }
         let mut text = self.strings.t(&row.status);
         if matches!(row.status.as_str(), "created" | "created_look" | "created_experimental" | "pending_install" | "current" | "existing") {
-            if !row.result.get("core").str().is_empty() {
-                text = format!("{text} · {}", row.result.get("core").str());     // the core it runs on, where it could be taken for another
+            // The core it runs on, where it could be taken for another: right after the first word, since the column is cut at its end.
+            match (row.result.get("core").str(), row.status.as_str()) {
+                ("", _) => {}
+                (core, "created_experimental") => text = format!("{} · {core} · {}", self.strings.t("created"), self.strings.t("option_core_experimental")),
+                (core, _) => text = format!("{text} · {core}"),
             }
             for id in row.result.get("missing_hardware").arr() {
                 text = format!("{text} · {}", self.strings.t(&format!("missing_{}", id.str())));
@@ -800,6 +803,9 @@ mod tests {
         game.result = Json::parse(r#"{"status":"success","core":"vAmiga"}"#).unwrap();
         game.status = Row::status_of(&game.result);
         assert_eq!(texts.status(&game, &[]), "created · vAmiga");
+        game.result = Json::parse(r#"{"status":"success","core":"RR-Chips","conversion_stage":"experimental"}"#).unwrap();
+        game.status = Row::status_of(&game.result);
+        assert_eq!(texts.status(&game, &[]), "created · RR-Chips · option_core_experimental");
         game.result = Json::parse(r#"{"status":"skipped","message":"Made with your own BIOS."}"#).unwrap();
         game.status = Row::status_of(&game.result);
         assert_eq!(texts.status(&game, &[]), "left_as_is: Made with your own BIOS.");
