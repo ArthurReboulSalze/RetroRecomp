@@ -5,6 +5,7 @@
 #include "colours.h"
 #include "oracle.h"
 #include "programs.h"
+#include "disks.h"
 
 #include <utility>
 using namespace vamiga;
@@ -59,7 +60,7 @@ static std::string picture_line(int line) {
     return s;
 }
 
-static std::string run(const Program &program, uint64_t length, bool pictures) {
+static std::string run(const Program &program, uint64_t length, bool pictures, bool floppy) {
     o.restart();
     memcpy(o.ram(), program.chip.data(), RAM), chip = program.chip;
     memcpy(o.amiga->mem.slow, program.slow.data(), SLOW), slow = program.slow;
@@ -72,7 +73,12 @@ static std::string run(const Program &program, uint64_t length, bool pictures) {
     static RrCpu *cpu = rr_cpu_new(machine, &held);
     rr_machine_init(machine, (uint16_t)o.agnus->pos.v, (uint16_t)o.agnus->pos.h, fault ? TICK + 1 : TICK, 0);
     rr_machine_model(machine, o.ecs | o.ntsc << 1);
-    if (o.ecs) rr_machine_like_vamiga(machine, 2, 0);
+    if (floppy) {
+        rr_machine_like_vamiga(machine, 1, 0);
+        const int bad = put_disk(o, machine, held);
+        if (bad >= 0) return "track " + std::to_string(bad) + " of the new disk";
+    }
+    if (o.ecs && !held.disk) rr_machine_like_vamiga(machine, 2, 0);
     width = rr_machine_picture_width(machine);
     RrCpuState was = theirs();
     rr_cpu_set(cpu, was);
@@ -89,6 +95,9 @@ static std::string run(const Program &program, uint64_t length, bool pictures) {
         const RrCpuState a = theirs();
         RrCpuState b;
         rr_cpu_get(cpu, b);
+        // DSKBYTR's bit 13 is DSKLEN's, says the manual; vAmiga's is that of the last transfer.
+        for (int i = 0; floppy && i < 8; i++)
+            if ((a.d[i] ^ b.d[i]) == 0x2000) b.d[i] = a.d[i], b.sr = a.sr, rr_cpu_set(cpu, b);
         const char *bad = nullptr;
         for (int i = 0; i < 8; i++)
             if (a.d[i] != b.d[i] || a.a[i] != b.a[i]) bad = "register";
@@ -142,7 +151,14 @@ static std::string run(const Program &program, uint64_t length, bool pictures) {
         if (!wrong.empty()) return wrong;
     }
     colour_clocks += (was.clock - start) / 2;
-    if (memcmp(chip.data(), o.ram(), RAM)) return "chip RAM";
+    if (const int bad = floppy ? other_track(o) : -1; bad >= 0) return "track " + std::to_string(bad);
+    if (memcmp(chip.data(), o.ram(), RAM)) {
+        size_t at = 0;
+        while (chip[at] == o.ram()[at]) at++;
+        char s[60];
+        snprintf(s, sizeof s, "chip RAM at %zx", at);
+        return s;
+    }
     if (memcmp(slow.data(), o.amiga->mem.slow, SLOW)) return "slow RAM";
     return "";
 }
@@ -166,7 +182,7 @@ int main(int argc, char **argv) {
         Rnd r{(i + 1) * 0x9e3779b97f4a7c15ull + (uint64_t)kind};
         for (int k = 0; k < 4; k++) r();
         const Program program = make_program(kind % 10, r, RAM, SLOW);
-        const std::string bad = run(program, 100000, kind % 10 != 6);
+        const std::string bad = run(program, kind % 10 == 7 ? 800000 : 100000, kind % 10 < 6, kind % 10 == 7);
         if (!bad.empty() && differ++ < 6) printf("%llu: %s\n", (unsigned long long)i, bad.c_str());
     }
     printf("{\"kind\":%d,\"programs\":%llu,\"differ\":%llu,\"instructions\":%llu,\"clocks\":%llu,\"interrupts\":%llu,\"picture_lines\":%llu,\"pixels\":%llu,\"lines_past_the_end\":%llu,\"stopped_outside_window\":%llu,\"stopped_odd_copper\":%llu}\n", kind, (unsigned long long)n, (unsigned long long)differ,

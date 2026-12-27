@@ -52,7 +52,8 @@ int Keyboard::work(bool line_held) {
     if (wait) wait--;
     switch (state) {
     case State::SelfTest:
-        if (wait == 0) state = State::Lost, wait = BIT;
+        if (like_vamiga && answered) say(FIRST_HELD);
+        else if (wait == 0) state = State::Lost, wait = BIT;
         break;
     case State::Lost:
         if (answered)

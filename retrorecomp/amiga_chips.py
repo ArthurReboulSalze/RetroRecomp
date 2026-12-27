@@ -45,7 +45,7 @@ def refused(source, kick, system: str = 'amiga') -> str:
     """Why this machine cannot take an install, '' when it can: said before the long part of the conversion."""
     from .amiga_conversion import is_floppy
     if is_floppy(source):
-        return 'RR-Chips has no floppy drive yet.'
+        return ''       # the player's Kickstart is the machine's ROM then, and `kick` is an install's
     if system != A1200 and kick is not None:
         return 'RR-Chips has not run an Amiga 500 install that needs a Kickstart yet.'
     return ''
@@ -109,9 +109,16 @@ def differences(ours: Path, reference: Path) -> dict:
             'frames_that_differ': {kind: sum(any(a[i] != b[i] for i in indexes) for a, b in rows) for kind, indexes in columns.items()}}
 
 
+def drives_match(ours: dict, reference: dict) -> bool:
+    """Whether two runs of a floppy game changed the same disks at the same frames and wrote on as many tracks; so do two runs of an install, which has none."""
+    def seen(result: dict) -> tuple:
+        return (result.get('drive') or {}).get('changed'), (result.get('disk') or {}).get('changed_tracks')
+    return seen(ours) == seen(reference)
+
+
 def followed(row: dict) -> bool:
-    """Whether a route's pictures, RAM and registers were the reference's in every frame, and its resload calls too (the sound is reported, not judged)."""
-    return row['same_length'] and row['resload_match'] and not any(count for kind, count in row['frames_that_differ'].items() if kind != 'sound')
+    """Whether a route's pictures, RAM and registers were the reference's in every frame, and its resload calls and its disks too (the sound is reported, not judged)."""
+    return row['same_length'] and row['resload_match'] and row['disks_match'] and not any(count for kind, count in row['frames_that_differ'].items() if kind != 'sound')
 
 
 def still_there(checks: Path) -> bool:
@@ -124,7 +131,7 @@ def trial(path: Path, *, emit=print, system='amiga', **options) -> dict:
     """One game converted and measured on our machine. Returns the report, also written as `chips-report.json` in the work folder."""
     from . import amiga_kickstart
     from .amiga import read_input
-    from .amiga_conversion import MODELS, is_floppy, ntsc_install
+    from .amiga_conversion import MODELS, is_floppy, ntsc_install, read_result
     from .core import run_process
     from .library import atomic_json, entry_lock
     began = time.perf_counter()
@@ -180,14 +187,15 @@ def trial(path: Path, *, emit=print, system='amiga', **options) -> dict:
             native, interpreted = result['native'], result['interpreted']
             routes.append({'route': name, **differences(folder / 'trace.tsv', reference / 'trace.tsv'),
                            'resload_match': (folder / 'resload.log').read_bytes() == (reference / 'resload.log').read_bytes(),
+                           'disks_match': drives_match(result, read_result(reference / 'result.json')),
                            'native_entries': native, 'interpreted_opcodes': interpreted,
                            'interpreter_percent': 100 * interpreted / max(1, native + interpreted), 'nonblack_frames': result['nonblack_frames']})
-        report = {'tool': 'Retro-Recomp', 'core': 'chips', 'system': system, 'title': base['executable'], 'source_identity': source.sha256,
+        report = {'tool': 'Retro-Recomp', 'core': 'chips', 'system': system, 'title': base['executable'], 'source_identity': source.sha256, 'disks': len(source.disks) if is_floppy(source) else 0,
                   'published': False, 'game': str(player), 'model': MODELS[system].description, 'video': 'NTSC' if ntsc_install(source) else 'PAL',
                   'denise': 'Lisa' if system == A1200 else 'ECS' if ecs_denise() else 'OCS', 'routes': routes, 'followed_the_reference': all(map(followed, routes)),
                   'reference': 'this conversion\'s fresh vAmiga runs (interpreted CPU); our chips in « like vAmiga » mode',
                   'native_code': 'final_checks of the conversion it starts from, and `routes` here for the counted interpreter',
-                  'chips': ('Alice, Copper, Blitter, Lisa' if system == A1200 else 'Agnus, Copper, Blitter, Denise') + ', Paula, CIAs: our own code, run clock by clock, not translated from a program',
+                  'chips': ('Alice, Copper, Blitter, Lisa' if system == A1200 else 'Agnus, Copper, Blitter, Denise') + ', Paula, CIAs, floppy drive: our own code, run clock by clock, not translated from a program',
                   'hardware_accuracy_validated': False, 'full_game_validated': False, 'latency_ms': None,
                   'conversion_report': str(project / 'conversion' / 'conversion-report.json'), 'wall_seconds': round(time.perf_counter() - began, 3)}
         atomic_json(project / 'chips-report.json', report)

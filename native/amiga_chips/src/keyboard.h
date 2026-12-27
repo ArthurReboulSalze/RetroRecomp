@@ -9,8 +9,8 @@ namespace rr_chips {
 
 class Keyboard {
 public:
-    // A code nobody answered makes it start again, as in vAmiga, and the code is lost; and it remembers nine codes, and does not
-    // tell when there were more: for comparisons with it only.
+    // A code nobody answered makes it start again, as in vAmiga, and the code is lost; it remembers nine codes, and does not tell when there
+    // were more; and an answer ends its self-test (Kickstart 3.1 gives one before anything was said): for comparisons with it only.
     bool like_vamiga = false;
 
     // `awake`: its start is long over and it waits for a key; otherwise it has just got power.

@@ -114,6 +114,11 @@ uint16_t rr_port_read(const RrPort *p);
    rr_machine_clock for each, then, where the CPU moves a word or a byte, rr_machine_read or rr_machine_write, which let the machine go on while the CPU has to wait
    and tell how many colour clocks that took. The sizes of chip RAM and of the ROM are powers of two, the others' any even number, or 0. A copy of the machine and of the RAM is a snapshot. */
 typedef struct RrMachine RrMachine;
+/* A floppy disk as the drive's head sees it: tracks of MFM bytes, two for each cylinder, its lower side first (the numbers of the sectors in an image). A track that
+   is longer or shorter than a standard one passes in the same time. The machine writes on it where the program does. */
+enum { RR_DISK_TRACKS = 168, RR_TRACK_BYTES = 12668, RR_TRACK_ROOM = 16384 };
+typedef struct RrDisk { uint32_t length[RR_DISK_TRACKS]; uint8_t track[RR_DISK_TRACKS][RR_TRACK_ROOM]; } RrDisk; /* bytes, 1 to RR_TRACK_ROOM */
+int32_t rr_disk_from_adf(RrDisk *disk, const uint8_t *image, size_t size); /* from a double-density image, 11 sectors a track, of up to 84 cylinders; 0: it is none */
 typedef struct RrMemory {
     uint8_t *chip, *slow, *fast;                                        /* at 0, $C00000, $200000; big-endian */
     const uint8_t *rom;                                                 /* at $F80000 to $FFFFFF, and at 0 until CIA A's port A turns that off */
@@ -122,6 +127,7 @@ typedef struct RrMemory {
     int16_t (*samples)[2];                                              /* room for sound, left and right, or NULL */
     uint32_t sample_room;
     uint32_t pictures;                                                  /* 2: `picture` has room for two, and takes the frames in turn; else one */
+    RrDisk *disk;                                                       /* the disk in df0, or NULL. It stays there, and part of a snapshot, as long as it is in */
     uint32_t *wide;                                                     /* an Amiga 1200's picture in place of `picture`: 1816 pixels (1824 at 60 Hz) of $00RRGGBB by 313 lines, or NULL */
 } RrMemory;
 size_t rr_machine_size(void);                                           /* bytes to reserve, aligned to 16 */
@@ -129,6 +135,9 @@ void rr_machine_init(RrMachine *at, uint16_t v, uint16_t h, uint32_t tick, uint3
 void rr_machine_model(RrMachine *m, uint32_t model);                    /* before the first clock: bit 0: the ECS Denise; bit 1: 60 Hz. Neither: a PAL Amiga 500. Agnus is always the ECS one. An Amiga 1200 only takes bit 1 */
 uint32_t rr_machine_picture_width(const RrMachine *m);                  /* pixels of a line: 4 of high resolution a colour clock, 227 clocks (228 with a model), or 8 of super high with the ECS Denise or Lisa. With a model a row starts at clock $12 of its line */
 void rr_machine_init_1200(RrMachine *at, uint16_t v, uint16_t h, uint32_t tick, uint32_t rate); /* the same with Alice and Lisa */
+void rr_machine_insert_disk(RrMachine *m, const RrMemory *memory, int32_t in, int32_t read_only); /* `memory`'s `disk` goes into df0, or comes out of it: 0. A program sees a change of disk when it comes out, and goes on seeing it until it moves the head over the next one: leave the drive empty for a while */
+uint32_t rr_machine_drive(const RrMachine *m);                          /* df0: bit 0: its motor is on; bit 1: the disk controller works; bit 2: the disk has been written on, since rr_machine_disk_saved; bit 3: a program reads it now; bit 4: one writes on it now; bit 5: the side its head is at; from bit 8 on: the cylinder its head is at */
+void rr_machine_disk_saved(RrMachine *m);
 void rr_machine_clock(RrMachine *m, const RrMemory *memory);
 uint16_t rr_machine_read(RrMachine *m, const RrMemory *memory, uint32_t address, int32_t byte, uint32_t *waited);
 uint32_t rr_machine_write(RrMachine *m, const RrMemory *memory, uint32_t address, uint16_t value, int32_t byte);
@@ -145,6 +154,7 @@ int32_t rr_machine_word_ahead(RrMachine *m, const RrMemory *memory, uint32_t add
 uint32_t rr_machine_state(const RrMachine *m);                          /* the interrupt level; bit 3: a frame has ended since rr_machine_next_frame; bit 4: with two pictures, the last complete frame is in the second */
 void rr_machine_next_frame(RrMachine *m);
 void rr_machine_take_window(RrMachine *m, uint16_t window[4]);          /* the box around the display windows of the lines since the last call: left, top, right, bottom (the last two just outside), in super high resolution pixels, four to one that DIWSTRT counts, and in lines; right 65535: one was open to the end of its line; all 0: none was open */
+void rr_machine_restart(RrMachine *m, const RrMemory *memory);           /* the 68000's RESET instruction: the chips and the CIAs start again, the beam, the keyboard and the drive go on */
 uint32_t rr_machine_wait_for_cia(RrMachine *m, const RrMemory *mem);    /* the CPU waits as for an access to a CIA, and makes none: the colour clocks that took */
 void rr_machine_end_overlay(RrMachine *m);                              /* the ROM never answers at 0 again, whatever CIA A's port says */
 void rr_machine_like_vamiga(RrMachine *m, int32_t on, int32_t mouse); /* for comparisons with vAmiga only, both off at the start. `on`: 2: super high resolution's colours only; 1: those, a Copper whose DMA comes on in an odd clock works in odd clocks, and a program cannot drive POTGOR's lines low; `mouse`, there is one in port 1: nor its left button's pin */

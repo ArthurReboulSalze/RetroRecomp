@@ -37,6 +37,7 @@ struct RrGameCpu : vamiga::Amiga, vamiga::moira::Moira {
         if (ec020) pace = 2, setModel(vamiga::moira::Model::M68EC020, vamiga::moira::Model::M68EC020);
     }
     void start(int64_t at, int cycles); // the machine's colour clocks when it takes over, and the CPU's cycles since; the registers are set with Moira's own functions
+    void switch_on();       // the 68000 gets its power with the machine: it takes its stack and its first instruction from the ROM
     void run() {            // instructions, until something is pending
         while (!pending) execute();
         catch_up();

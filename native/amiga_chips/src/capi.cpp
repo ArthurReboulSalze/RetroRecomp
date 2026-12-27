@@ -152,6 +152,12 @@ void rr_machine_init_1200(RrMachine *at, uint16_t v, uint16_t h, uint32_t tick, 
 }
 void rr_machine_model(RrMachine *m, uint32_t model) { chip(m).model(model & 1, model & 2); }
 uint32_t rr_machine_picture_width(const RrMachine *m) { return chip(m).picture_width(); }
+void rr_machine_insert_disk(RrMachine *m, const RrMemory *memory, int32_t in, int32_t read_only) { chip(m).insert_disk(*memory, in != 0, read_only != 0); }
+uint32_t rr_machine_drive(const RrMachine *m) {
+    const Disk &disk = chip(m).disk;
+    return static_cast<uint32_t>(disk.motor_is_on() | disk.is_busy() << 1 | disk.written << 2 | disk.is_read() << 3 | disk.is_written() << 4 | disk.head_side() << 5 | disk.head_at() << 8);
+}
+void rr_machine_disk_saved(RrMachine *m) { chip(m).disk.written = false; }
 void rr_machine_clock(RrMachine *m, const RrMemory *memory) { chip(m).clock(*memory); }
 uint16_t rr_machine_read(RrMachine *m, const RrMemory *memory, uint32_t address, int32_t byte, uint32_t *waited) {
     return chip(m).read(*memory, address, byte != 0, *waited);
@@ -182,10 +188,11 @@ void rr_machine_take_window(RrMachine *m, uint16_t window[4]) {
     std::copy_n(chip(m).window, 4, window);
     std::fill_n(chip(m).window, 4, uint16_t{0});
 }
+void rr_machine_restart(RrMachine *m, const RrMemory *memory) { chip(m).restart(*memory); }
 void rr_machine_end_overlay(RrMachine *m) { chip(m).overlay_over = true; }
 void rr_machine_like_vamiga(RrMachine *m, int32_t on, int32_t mouse_there) {
     Machine &machine = chip(m);
-    machine.paula.like_vamiga = machine.agnus.like_vamiga = machine.keyboard.like_vamiga = on & 1;
+    machine.paula.like_vamiga = machine.agnus.like_vamiga = machine.keyboard.like_vamiga = machine.disk.like_vamiga = on & 1;
     machine.denise.like_vamiga = on != 0;
     machine.cia[0].like_vamiga = mouse_there != 0;
 }

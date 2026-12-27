@@ -170,3 +170,33 @@ TEST(sound_comes_to_rest_and_starts_again) {
     }
     SAME(different, 0);
 }
+
+TEST(paddle_counters_count_lines_until_their_pin_is_up) {
+    Pair it;
+    const auto to_line = [&](int lines) { it.clocks(227 * lines); };
+    // Clocks of a line's middle, away from the one in which they count.
+    it.clocks(100);
+    const uint16_t first = it.paula.read(0x012);
+    to_line(3);
+    SAME(it.paula.read(0x012), first + 0x0303);
+    SAME(it.paula.read(0x014), it.paula.read(0x012));
+    // A start: from zero, and again from zero once the capacitors are empty. The pins stay up.
+    it.write(0x034, 0x0001);
+    SAME(it.paula.read(0x012), 0);
+    SAME(it.paula.read(0x016), 0x5500);
+    to_line(7);
+    SAME(it.paula.read(0x012), 0x0707);
+    SAME(it.paula.read(0x016), 0x5500);
+    to_line(1);
+    SAME(it.paula.read(0x012), 0);
+    to_line(40);
+    SAME(it.paula.read(0x014), 0x2828);
+    // An output driven high brings its pin up: that counter stops, and stays so without a start.
+    it.write(0x034, 0x0300);
+    to_line(5);
+    SAME(it.paula.read(0x012), 0x2d28);
+    it.write(0x034, 0);
+    to_line(5);
+    SAME(it.paula.read(0x012), 0x3228);
+    SAME(it.paula.read(0x016), 0x5500);
+}

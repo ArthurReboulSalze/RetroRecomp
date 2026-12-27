@@ -530,6 +530,8 @@ native/amiga_chips/check/cpu68000/utl/support/Bits.h
 native/amiga_chips/check/cpu68000/vaconfig.h
 native/amiga_chips/check/denise.cpp
 native/amiga_chips/check/denise_scenes.h
+native/amiga_chips/check/disks.h
+native/amiga_chips/check/floppy.py
 native/amiga_chips/check/games.py
 native/amiga_chips/check/machine.cpp
 native/amiga_chips/check/oracle.h
@@ -543,9 +545,12 @@ native/amiga_chips/check/vamiga_last_word.cpp
 native/amiga_chips/include/rr_amiga_chipset.h
 native/amiga_chips/session/CMakeLists.txt
 native/amiga_chips/session/RrBlitterShape.h
+native/amiga_chips/session/floppy.cpp
+native/amiga_chips/session/floppy.h
 native/amiga_chips/session/game_cpu.cpp
 native/amiga_chips/session/game_cpu.h
 native/amiga_chips/session/session.cpp
+native/amiga_chips/session/session.h
 native/amiga_chips/src/agnus.cpp
 native/amiga_chips/src/agnus.h
 native/amiga_chips/src/amiga.cpp
@@ -561,10 +566,13 @@ native/amiga_chips/src/copper.cpp
 native/amiga_chips/src/copper.h
 native/amiga_chips/src/denise.cpp
 native/amiga_chips/src/denise.h
+native/amiga_chips/src/disk.cpp
+native/amiga_chips/src/disk.h
 native/amiga_chips/src/keyboard.cpp
 native/amiga_chips/src/keyboard.h
 native/amiga_chips/src/lisa.cpp
 native/amiga_chips/src/lisa.h
+native/amiga_chips/src/mfm.cpp
 native/amiga_chips/src/paula.cpp
 native/amiga_chips/src/paula.h
 native/amiga_chips/src/ports.h
@@ -574,6 +582,7 @@ native/amiga_chips/tests/agnus.cpp
 native/amiga_chips/tests/blitter.cpp
 native/amiga_chips/tests/cia.cpp
 native/amiga_chips/tests/denise.cpp
+native/amiga_chips/tests/disk.cpp
 native/amiga_chips/tests/lisa.cpp
 native/amiga_chips/tests/machine.cpp
 native/amiga_chips/tests/main.cpp

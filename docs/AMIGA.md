@@ -456,7 +456,7 @@ validation routes are longer (9,000 frames at least; 12,000 for a game of severa
 ### A second core in development: RR-Chips (25 December 2026, developer only)
 
 vAmiga is the Amiga's core and the only one offered. A second one is being tried beside it: the chips of the Amiga 500 (OCS, ECS) and of the Amiga 1200 (AGA), written by us in C++, MIT
-([native/amiga_chips](../native/amiga_chips/README.md)): Agnus or Alice with their Copper and their Blitter, Denise or Lisa, Paula, the two CIAs, the keyboard and the control ports. Every
+([native/amiga_chips](../native/amiga_chips/README.md)): Agnus or Alice with their Copper and their Blitter, Denise or Lisa, Paula, the two CIAs, the floppy drive, the keyboard and the control ports. Every
 clock is worked out in our own code, many at once where nothing happens; they are not a translated program, and the CPU's code is the one a conversion already translates, with the
 same counted interpreter. The core is declared in `machine_cores.py`, appears only where a developer sets `RETRO_RECOMP_AMIGA_CHIPS=1`, from the
 source, has stamps of its own (`amiga/chips`, `a1200/chips`) and publishes no game.
@@ -470,8 +470,8 @@ not equal to the hardware: where our chips follow the published description and 
 What it takes: WHDLoad installs for the Amiga 500, PAL or NTSC, that need no Kickstart; the others are refused with the reason. `RR_ECS=1` gives the machine the ECS Denise (Amiga 500 Plus and 600), which the vAmiga
 reference does not have: a program that asks which Denise it runs on may then part from it. And WHDLoad installs for the Amiga 1200, PAL or NTSC, with the player's
 Kickstart 3.1 where they ask for it (`--a1200-core chips`). CD32 pads where an install gets them today
-(`tools/amiga_cd32_pad_selftest.py --chips`). Not there yet: a Kickstart on the Amiga 500, floppy
-disks, multiplayer. Its quick states are its own, and those of
+(`tools/amiga_cd32_pad_selftest.py --chips`). Games on floppy disks, on both machines, with the
+player's Kickstart (3.1 on the Amiga 1200). Not there yet: a WHDLoad install that needs a Kickstart on the Amiga 500, multiplayer. Its quick states are its own, and those of
 another build are refused.
 
 ## 5. Licences

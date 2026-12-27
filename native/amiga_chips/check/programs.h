@@ -18,7 +18,7 @@ struct Program {
     std::vector<uint8_t> chip, slow;
 };
 constexpr uint32_t TICK = 4;
-constexpr uint32_t CODE = 0x1000, HANDLERS = 0x800, STACK = 0x7ff0, SCREEN = 0x20000, DATA = 0x40000, LIST = 0xc000, SPRITES = 0xe000, SOUNDS = 0x90000;
+constexpr uint32_t CODE = 0x1000, HANDLERS = 0x800, STACK = 0x7ff0, SCREEN = 0x20000, DATA = 0x40000, LIST = 0xc000, SPRITES = 0xe000, SOUNDS = 0x90000, DISKS = 0x60000;
 
 struct Assembler {
     std::vector<uint8_t> &ram;
@@ -201,9 +201,11 @@ static void pointers(Assembler &a, Rnd &r) {
     }
 }
 
-static void display_read(Assembler &a, Rnd &r) {
-    static const uint16_t REGISTERS[] = {0x002, 0x004, 0x006, 0x00a, 0x00c, 0x010, 0x016, 0x01c, 0x01e, 0x01e, 0x006, 0x006, 0x002, 0x07c};
-    a.custom_read(REGISTERS[r(14)], r(8));
+static void display_read(Assembler &a, Rnd &r, bool pots = false) {
+    static const uint16_t STARTS[] = {0x0001, 0xff01, 0x0301, 0x5501, 0xff00, 0x0000, 0xf001, 0x0c00};
+    if (pots && r(8) == 0) a.custom(0x034, STARTS[r(8)]);
+    static const uint16_t REGISTERS[] = {0x002, 0x004, 0x006, 0x00a, 0x00c, 0x010, 0x016, 0x01c, 0x01e, 0x01e, 0x006, 0x006, 0x002, 0x07c, 0x012, 0x014};
+    a.custom_read(REGISTERS[r(pots ? 16 : 14)], r(8));
 }
 
 static void cia_work(Assembler &a, Rnd &r) {
@@ -248,6 +250,35 @@ static void anything(Assembler &a, Rnd &r) {
     case 13: a.w(0x202d | r(8) << 9), a.w(0x004); break;                    // MOVE.L VPOSR(A5),Dn
     case 14: a.w(0x426d), a.w(0x180 + 2 * r(32)); break;                    // CLR.W colour(A5): a 68000 reads first
     case 15: a.custom_long(0x120 + 4 * r(8), SPRITES + 0x100 * r(8)); break;
+    }
+}
+
+// The drive and the disk controller: transfers both ways, steps, both sides, the motor.
+static void disk_work(Assembler &a, Rnd &r, uint8_t &lines) {
+    const auto drive = [&](uint8_t now) { a.cia(1, 1, lines = now); };
+    switch (r(14)) {
+    case 0: case 1: case 2: case 3: {
+        const uint32_t length = r(6) ? 1 + r(60) : r(3) ? 1 + r(1500) : 0, on = 0x8000 | (r(4) ? 0 : 0x4000) | length;
+        a.custom_long(0x020, DISKS + (r(0x4000) & ~1u));
+        // First off, as the hardware manual has it: what a write does to a transfer that runs, vAmiga has its own idea of.
+        a.custom(0x024, 0x4000), a.custom(0x024, on);
+        if (r(12)) a.custom(0x024, on);
+        break;
+    }
+    case 4: a.custom(0x024, 0x4000); break;
+    case 5: a.custom(0x024, 0x4000), a.custom(0x07e, 0x4489), a.custom(0x09e, 0x8400); break;
+    case 6: a.custom(0x024, 0x4000), a.custom(0x09e, 0x0400), a.custom(0x07e, r(3) ? 0x4489 : 0xaaaa); break;   // a word found at any bit: vAmiga then aligns bytes, Paula words
+    case 7: drive(lines ^ 0x04); break;
+    case 8: {                                                               // a step
+        const uint8_t base = (uint8_t)((lines & ~2) | (r(3) ? 0 : 2));
+        drive(base & ~1), drive(base | 1);
+        break;
+    }
+    case 9: if (r(4) == 0) drive(lines ^ 0x08); break;
+    case 10: if (r(6) == 0) drive(lines | 0x08), drive((r(4) ? 0x77 : 0xf7) & (lines | 0x08)); break;
+    case 11: a.custom_read(0x01a, r(8)); break;
+    case 12: a.cia_read(0, 0, r(8)); break;
+    case 13: a.custom(0x096, r(4) ? 0x8010 : 0x0010); break;
     }
 }
 
@@ -299,10 +330,18 @@ static Program make_program(int kind, Rnd &r, size_t chip_size, size_t slow_size
         a.cia(0, 13, 0x80 | r(4)), a.cia(1, 13, 0x80 | r(8));
         a.w(0x46fc), a.w(0x2000); // MOVE #$2000,SR
     }
+    uint8_t lines = 0x77;
+    if (kind == 7) {
+        a.cia(1, 3, 0xff), a.cia(1, 1, 0xff), a.cia(1, 1, 0x7f), a.cia(1, 1, lines);
+        a.custom(0x096, 0x8210), a.custom(0x07e, 0x4489);
+        // vAmiga hears zeros, and finds them where DSKSYNC is 0, before the program begins; and it does not know that the disk has just come in.
+        a.custom(0x09c, 0x1000), a.cia(1, 1, 0x74), a.cia(1, 1, lines);
+    }
     const uint32_t top = a.at;
     for (uint32_t n = 0; a.at < 0x6800; n++) {
         if (n % 24 == 0) pointers(a, r);
         const uint32_t what = r(10);
+        if (kind == 7 && what > 6) disk_work(a, r, lines);
         if (amiga_1200 && what < 3) work_1200(a, r);
         else if (what < 6 || kind < 1) work(a, r);
         else if (kind == 1) display_read(a, r);
@@ -310,8 +349,9 @@ static Program make_program(int kind, Rnd &r, size_t chip_size, size_t slow_size
         else if (kind == 3) r(3) ? cia_work(a, r) : r(3) ? display_read(a, r) : (r(4) ? a.custom(0x09c, 0x8000 | (r() & 0x3fff)) : sound(a, r));
         else if (kind == 4) blit(a, r);
         else if (kind == 6 && r(2)) anything(a, r);
-        else r(3) == 0 ? blit(a, r) : r(2) ? cia_work(a, r) : r(2) ? display_read(a, r) : r(3) ? a.custom(0x180 + 2 * r(32), r()) : sound(a, r);
+        else r(3) == 0 ? blit(a, r) : r(2) ? cia_work(a, r) : r(2) ? display_read(a, r, kind == 7) : r(3) ? a.custom(0x180 + 2 * r(32), r()) : sound(a, r);
     }
+    if (kind == 7) a.cia(1, 1, lines ^ 0x08), a.cia(1, 1, 0x77);
     a.w(0x4ef9), a.l(top);
     return program;
 }

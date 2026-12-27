@@ -23,7 +23,7 @@ set(RR_CPU_STUBS "${CMAKE_CURRENT_SOURCE_DIR}/../check/cpu68000")
 set(RR_WHDLOAD "${RR_NATIVE}/amiga_whdload")
 
 add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/.." chips)
-add_library(session STATIC session.cpp game_cpu.cpp "${RR_WHDLOAD}/rr_resload.c" "${RR_WHDLOAD}/rr_decrunch.c" "${RR_MOIRA}/Moira.cpp" "${RR_MOIRA}/MoiraCore68000.cpp"
+add_library(session STATIC session.cpp floppy.cpp game_cpu.cpp "${RR_WHDLOAD}/rr_resload.c" "${RR_WHDLOAD}/rr_decrunch.c" "${RR_MOIRA}/Moira.cpp" "${RR_MOIRA}/MoiraCore68000.cpp"
     "${RR_MOIRA}/MoiraCore68010.cpp" "${RR_MOIRA}/MoiraCore68020.cpp" "${RR_MOIRA}/MoiraDebugger.cpp")
 target_include_directories(session BEFORE PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}" "${RR_CPU_STUBS}" "${CMAKE_CURRENT_SOURCE_DIR}/../include" "${RR_NATIVE}/amiga_machine"
     "${RR_NATIVE}" "${RR_WHDLOAD}" "${RR_MOIRA}")
