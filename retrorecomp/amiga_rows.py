@@ -7,11 +7,14 @@ is reached by no edit here. Data only: keep code and rules that reach every game
 """
 
 # Slaves that need a faster processor than the 68000 and do not say so in their flags, by the SHA-256 of the slave file. Each was run on
-# both machines (13 December 2026): no picture on the Amiga 500, the game on the Amiga 1200.
+# both machines (13 December 2026, or the date said): no picture on the Amiga 500, the game on the Amiga 1200.
 SLAVES_FOR_A_68020 = {
     '6dd9704f2308e00a900bf04a6848338bcd90fcad9704a7e9b8029864a99577a4': 'BMX Simulator: its OSEmu runs TRAPEQ, an instruction of the 68020',
     '286e7dcb077988fcc698026f4b77a8fb75caa5ef11d883e490fcae9c5e147c77': 'Suspicious Cargo: takes 8 bytes off an exception frame, 6 on a 68000',
     '8e1808647d7db44aa6eb2713c98ec5afb1ec609d16dbebc6bef5589139d2e12d': 'Raider: waits for line 0 in a loop a 68000 is too slow for',
+    # Both on 27 December 2026 (players' reports 323 and 349).
+    '0a0fc08b2798d6148f66ae2f352b9e5a17efca8543df2a22da245a35217983da': 'Fusion: its start-up code writes at an odd address, which stops a 68000',
+    '5f057824c61b8d4d173a96e255f5f64440868529055f37054b24f928644fec30': 'Steel: writes at an odd address after closing a file, which stops a 68000',
 }
 
 # Installs whose routes must first answer a screen no generic script passes, by the install's SHA-256 (numbers about an install,

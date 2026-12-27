@@ -91,13 +91,14 @@ def build_player(build: Path, moira: Path, work: Path) -> Path:
 
 def replay(game: Path, folder: Path, frames: int, events: Path, may_quit: bool) -> dict:
     """One route on our machine, hidden, as amiga_conversion.replay plays it on today's; the chips « like vAmiga » (the module's docstring)."""
+    from .amiga_conversion import read_result
     from .conversion_common import spawn
     result = spawn([game, '--headless', '--frames', frames, '--report', folder / 'result.json', '--trace', folder / 'trace.tsv', '--input-events', events,
                     '--resload-log', folder / 'resload.log', '--capture', folder / 'frame.ppm'], cwd=folder, timeout=max(600, frames // 4),
                    env={**os.environ, 'RR_LIKE_VAMIGA': '1', ECS: str(int(ecs_denise()))}, capture_output=True, encoding='utf-8', errors='replace')
     if result.returncode not in (0, 2):
         raise ConversionError(f'RR-Chips: the game stopped (exit {result.returncode}). {result.stderr[-1000:]}')
-    report = json.loads((folder / 'result.json').read_text(encoding='utf-8'))
+    report = read_result(folder / 'result.json')
     if report.get('stopped') and not (may_quit and report.get('quit')):
         raise ConversionError(f'RR-Chips: the install stopped at frame {report.get("frames")}: {report.get("error")}')
     return report

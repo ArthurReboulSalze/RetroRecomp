@@ -648,6 +648,16 @@ def no_picture_hint(source, model: Model) -> str:
 MIN_ENDED_ROUTE_FRAMES = 1000
 
 
+def read_result(path: Path) -> dict:
+    """The player's report of a run. Its error may name a file of the install, written as the Amiga holds it, in Latin-1 (Cogans Run's
+    program has a no-break space in its name): read as such when the report is not UTF-8, so that the error itself is told."""
+    data = Path(path).read_bytes()
+    try:
+        return json.loads(data.decode('utf-8'))
+    except UnicodeDecodeError:
+        return json.loads(data.decode('latin-1'))
+
+
 def replay(binary: Path, folder: Path, frames: int, events: Path, *, install: Path | None = None, reference: bool = False,
            observe: bool = False, extra=(), game_may_quit: bool = False) -> dict:
     folder.mkdir(parents=True, exist_ok=True)
@@ -664,7 +674,7 @@ def replay(binary: Path, folder: Path, frames: int, events: Path, *, install: Pa
         result = spawn(args, cwd=folder, timeout=max(600, frames // 4), stdout=out, stderr=err)
     if result.returncode not in (0, 2):
         raise ConversionError(replay_failure(folder, result.returncode, frames))
-    report = json.loads((folder / 'result.json').read_text(encoding='utf-8'))
+    report = read_result(folder / 'result.json')
     if report.get('stopped') and game_may_quit and report.get('quit') and report.get('frames', 0) >= MIN_ENDED_ROUTE_FRAMES:
         report['ended_by_game'] = True
         return report

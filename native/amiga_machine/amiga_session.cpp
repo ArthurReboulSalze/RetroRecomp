@@ -737,6 +737,8 @@ static bool enter_slave(const RrAmigaGame *game, char *error, size_t error_size)
 }
 
 static std::vector<uint8_t> idle_settled(RrAmigaSession *s);
+static int rows_drawn(const RrAmigaSession *s);
+static void mark_all_undrawn(const RrAmigaSession *s, int drawn);
 
 // ---- a floppy game ---------------------------------------------------------------------------------------------------------
 static constexpr uint32_t CYLINDER_BYTES = 2 * 11 * 512;
@@ -1037,6 +1039,7 @@ extern "C" RrAmigaSession *rr_amiga_open(const RrAmigaGame *game, char *error, s
     S->lines = S->ntsc ? RR_AMIGA_PICTURE_LINES_NTSC : RR_AMIGA_PICTURE_LINES_PAL;
     S->rows = S->lines;
     S->picture.assign((size_t)RR_AMIGA_PICTURE_WIDTH * RR_AMIGA_PICTURE_MAX_ROWS, 0xFF000000u);
+    mark_all_undrawn(S, rows_drawn(S));
     S->idle = idle_settled(S);
     // A session's machine starts as a snapshot's load leaves it (vAmiga's empty hard drives describe themselves again after a load,
     // which changes the bytes of their state): the same state whether a seat has rolled back yet or not.
@@ -1207,6 +1210,20 @@ static void note_loading(RrAmigaSession *s) {
 extern "C" int rr_amiga_loading(const RrAmigaSession *s) { return s->loading.now; }
 extern "C" unsigned long long rr_amiga_loading_frames(const RrAmigaSession *s) { return s->loading.count; }
 
+// The lines a frame does not draw. A screen of 262 or 263 lines (60 Hz, chosen by the game through BEAMCON0) ends above our 280th row, and vAmiga leaves
+// the rest of its texture as it was: its empty checkerboard, or the line of an older frame (it draws in eight textures in turn), which a quick
+// state does not bring back (Fury of the Furries, 27 December 2026: another picture one frame in eight after F9). So each row the picture reads
+// is marked once read, by a first pixel no drawn line has (a drawn one is opaque); a row still marked at the next reading was not drawn: black.
+static constexpr uint32_t UNDRAWN = 0;
+static void mark_undrawn(const RrAmigaSession *s, const Texture &tex, int from = 0) {
+    uint32_t *px = (uint32_t *)tex.pixels.ptr + (size_t)(s->ntsc ? FIRST_LINE_NTSC : FIRST_LINE_PAL) * Tex::width + FIRST_TEXEL;
+    for (int y = from; y < s->lines; y++) px[(size_t)y * Tex::width] = UNDRAWN;
+}
+static void mark_all_undrawn(const RrAmigaSession *s, int drawn) {      // the next picture's first `drawn` rows apart
+    for (isize n = 1; n < RUN_BEHIND_FRAMES + 2; n++) mark_undrawn(s, s->amiga->denise.pixelEngine.getStableBuffer(1 - n));
+    mark_undrawn(s, s->amiga->denise.pixelEngine.getWorkingBuffer(), drawn);
+}
+
 extern "C" int rr_amiga_frame(RrAmigaSession *s) {
     if (!s->error.empty()) return -1;
     if (s->press_at && s->frame >= s->press_at) {          // the answer to a request that waits for fire
@@ -1263,6 +1280,7 @@ extern "C" int rr_amiga_frame(RrAmigaSession *s) {
         Message m; std::exception_ptr e;
         while (amiga.msgQueue.get(m, e)) {}
         amiga.audioPort.stream.clear();
+        mark_undrawn(s, amiga.denise.pixelEngine.getStableBuffer());
         return 0;
     }
     // The display window of the frames just run: vAmiga's viewport tracking posts the widest DIWSTRT/DIWSTOP of a frame when it
@@ -1296,8 +1314,10 @@ extern "C" int rr_amiga_frame(RrAmigaSession *s) {
         const uint32_t *row = px + (size_t)(first + y) * Tex::width + FIRST_TEXEL;
         uint32_t *out = (lace ? field.data() : s->picture.data()) + (size_t)y * RR_AMIGA_PICTURE_WIDTH;
         // One hires pixel per Texel (its first half); the texture is ARGB already (HOST_TEX_FORMAT above), the alpha is opaque.
-        for (int x = 0; x < RR_AMIGA_PICTURE_WIDTH; x++) out[x] = 0xFF000000u | row[2 * x];
+        if (row[0] == UNDRAWN) std::fill_n(out, RR_AMIGA_PICTURE_WIDTH, 0xFF000000u);
+        else for (int x = 0; x < RR_AMIGA_PICTURE_WIDTH; x++) out[x] = 0xFF000000u | row[2 * x];
     }
+    mark_undrawn(s, tex);
     if (!lace) {
         s->rows = s->lines;
         s->held_lof = -1;              // a screen without LACE ends what was held: no stale field joins a later interlaced one
@@ -1594,6 +1614,7 @@ static void rows_load(RrAmigaSession *s, const void *in, uint32_t next) {
     memcpy(s->amiga->denise.dBuffer, p, LINE_BYTES); p += LINE_BYTES;
     memcpy(s->amiga->denise.bBuffer, p, BORDER_BYTES); p += BORDER_BYTES;
     s->amiga->denise.pixelEngine.getWorkingBuffer().lof = (next & NEXT_LOF) != 0;
+    mark_all_undrawn(s, 0);                // the load cleared every texture
     for (int y = 0; y < (int)(next & NEXT_ROWS); y++) {
         uint32_t *row = working_row(s, y);
         for (int x = 0; x < RR_AMIGA_PICTURE_WIDTH; x++, p += 4) { memcpy(&row[2 * x], p, 4); row[2 * x + 1] = row[2 * x]; }
