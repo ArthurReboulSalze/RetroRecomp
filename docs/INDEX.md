@@ -100,6 +100,7 @@ sound processor in the project: its YM2151 and ADPCM are part of the reference m
 - [BOXART.md](BOXART.md) — box art and game icons.
 - [COMPILED_GAMES.md](COMPILED_GAMES.md) — the compiled-games list and controller browsing.
 - [BUNDLES.md](BUNDLES.md) — bundles (« Coffret »): several converted games of one small machine in one executable.
+- [ANDROID.md](ANDROID.md) — the Android app (beta): install it, get your games from the PC, what it does and does not.
 - [LINUX.md](LINUX.md) — Linux package, launchers, build tools and cover accounts.
 - [AUDIO.md](AUDIO.md) — audio output per machine.
 - [VIDEO.md](VIDEO.md) — video presentation and timing: filters, scanlines, display modes.

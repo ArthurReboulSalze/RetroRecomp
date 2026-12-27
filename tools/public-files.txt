@@ -232,6 +232,7 @@ docs/AMIGA.md
 docs/AMIGA_CD32.md
 docs/AMIGA_CDTV.md
 docs/AMSTRAD_CPC.md
+docs/ANDROID.md
 docs/ARCADE_PLAYER.md
 docs/ARCHITECTURE.md
 docs/ATARI_ST.md

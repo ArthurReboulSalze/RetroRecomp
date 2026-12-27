@@ -40,23 +40,24 @@ class PhoneServices:
 
     @background
     def op_phone_pair(self, code, address=''):
-        """The number the phone shows. {'paired': its name} or {'error': what to say}: `phone_not_found` and `phone_several` ask for its address.
-        Six digits, then the end of the phone's address: they are said to that address only, for they open the phone to whoever has them."""
+        """The number the phone shows: six digits, then the end of its address. They are said to that address only, for they open the phone to
+        whoever has them. {'paired': its name} or {'said': what to say} (`error` is the bridge's own word, for a call that failed);
+        `phone_not_found` and `phone_several` ask for the whole address."""
         address, digits = str(address).strip(), ''.join(c for c in str(code) if c.isdigit())
         if len(digits) != 9:
-            return {'error': 'phone_wrong_number'}
+            return {'said': 'phone_wrong_number'}
         found = [phone_link.Phone('', '', '', address)] if address else phone_link.search(seconds=1.5)
         found = [one for one in found if one.address.rpartition('.')[2] == str(int(digits[6:]))]
         if address and not found:
-            return {'error': 'phone_wrong_number'}
+            return {'said': 'phone_wrong_number'}
         if len(found) != 1:
-            return {'error': 'phone_several' if found else 'phone_not_found'}
+            return {'said': 'phone_several' if found else 'phone_not_found'}
         try:
             paired = phone_link.Link(found[0]).pair(digits[:6])
         except phone_link.Refused:
-            return {'error': 'phone_wrong_number'}
+            return {'said': 'phone_wrong_number'}
         except phone_link.Lost:
-            return {'error': 'phone_not_found'}
+            return {'said': 'phone_not_found'}
         with self.phone_lock:
             phone_link.keep(paired)
         if (old := self.phone_served.get(paired.id)) is not None:

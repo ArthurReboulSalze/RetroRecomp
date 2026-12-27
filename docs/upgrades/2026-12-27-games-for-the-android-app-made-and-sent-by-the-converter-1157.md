@@ -5,7 +5,12 @@ published yet.
 
 - **A transfer, not a copy.** Started from the phone. The converter makes a game's Android version from its original, sends it over the home
   network, waits for the phone to say it is whole, then removes its own. An update takes the place of the one before.
-- **A number, once.** The phone shows it, the player types it in « My phone ».
+- **A number, once.** The phone shows it, the player types it in « My phone ». It serves once and ends with the phone's address, the only place the
+  computer says it to. A computer that was not paired sends nothing to the phone and gets nothing from it; a known phone proves that it is the same
+  before anything is said to it. Nothing is encrypted. Read by two people who did not write it; `arm64/android/app/check_link.py` runs the app's own
+  network code against the converter's.
+- **The Android kit** is packed from Android's public source repositories, with the terms of each part ([THIRD_PARTY_NOTICES](../THIRD_PARTY_NOTICES.md)).
+- **The app is a beta,** a download of its own: [ANDROID.md](ANDROID.md).
 - **The computer's games are not touched:** the Android version is made in a folder of its own, with the same core, firmware and video standard.
 - **Windows and Linux,** with the compiler the converter already has. Linux needs Retro-Anvil.
 - **In a gun game,** the pad drawn on a phone's screen has no cross, by default; Options, Misc, « Touch pad » brings it back.

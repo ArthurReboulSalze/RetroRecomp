@@ -87,6 +87,7 @@ docs/upgrades/*
 !docs/BUILDING.md
 !docs/INSTALLING.md
 !docs/LINUX.md
+!docs/ANDROID.md
 !docs/RUNTIME_PERFORMANCE.md
 !docs/PERFORMANCE.md
 !docs/LANGUAGES.md
