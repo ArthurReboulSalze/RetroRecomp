@@ -1,10 +1,11 @@
 ## Commodore Amiga: an install named AGA is the Amiga 1200's, and an error is never hidden (1.15.7)
 
-Two corrections from players' reports of 1.15.1.
+Three corrections from a player's reports of 1.15.1.
 
 - **An AGA install could be converted as an Amiga 500 game.** The slaves of WHDLoad's first years never set the flag that asks for AGA. An
   install whose slave is named as an AGA game's (« Body Blows AGA », « Primal Rage (AGA) », `TrollsAGA.Slave`) now goes to the Amiga 1200, wherever
   it is kept. A name without the word stays on the Amiga 500, and so does one that says « ECS/AGA ». The console menu still decides.
+- **Fusion and Steel go to the Amiga 1200.** Each writes at an odd address, which stops a 68000, and stayed black on the Amiga 500.
 - **A file name with a letter outside ASCII hid the error.** An install that stopped on such a file (Cogans Run) said « 'utf-8' codec can't
   decode » in place of the game's own message.
 

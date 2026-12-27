@@ -32,7 +32,7 @@ guessed: from 1.15.0 each of its slaves is a game of its own, one row each, with
 « archive SHA-256:slave member name »), report, library folder and export, titled with the slave's own name
 ([variants](ARCHITECTURE.md#variants-one-file-several-games)); before, it was refused (« Unknown console »). A machine is chosen per
 archive: the Amiga 1200 when it sits in an Amiga 1200 folder, or when one of its games asks for a 68020 or AGA, accepts only a Kickstart made for a 68020, or is one of three installs
-that need one without saying so (BMX Simulator, Suspicious Cargo, Raider). The install's folder is found wherever it sits in the archive (1.15.0): inside
+that need one without saying so (BMX Simulator, Fusion, Raider, Steel, Suspicious Cargo). The install's folder is found wherever it sits in the archive (1.15.0): inside
 another folder or with its release in its name (`3DPool_v1.2_0621/`). The archive's file name never decides: several slaves at the
 archive's root are several games, whatever the archive is called. Known limit (plausible, none in the maintainer's library): a
 collection whose games sit in sub-folders, where exactly one slave bears its sub-folder's name, is read as that one game.
