@@ -43,6 +43,23 @@ class EnhancedSoundStagingTests(unittest.TestCase):
                 neogeo_enhanced_sound.patch_engine(engine)             # already there: nothing more
                 self.assertEqual((engine / 'geo.c').read_text(encoding='utf-8'), geo)
 
+    def test_the_furthest_the_sound_may_run_ahead_fits_its_buffers(self):
+        """Blazing Star closed by itself: a burst of commands ran the Z80 past what Geolith's one-frame buffer holds."""
+        import re
+        with mock.patch.object(neogeo_build, 'prepare_project', neogeo_build.prepare_project), tempfile.TemporaryDirectory() as folder:
+            neogeo_enhanced_sound.install(neogeo_build)
+            engine = self.stage(Path(folder))
+            geo, ymfm = (engine / 'geo.c').read_text(encoding='utf-8'), (engine / 'geo_ymfm.c').read_text(encoding='utf-8')
+        define = lambda name: int(re.search(rf'#define {name} (\d+)', geo)[1])
+        frame = define('MCYC_PER_LINE') * 264
+        self.assertIn('#define MCYC_PER_FRAME (MCYC_PER_LINE * 264)', geo)
+        self.assertIn('if (target > 2u * MCYC_PER_FRAME - 1024u) target = 2u * MCYC_PER_FRAME - 1024u;', geo)
+        self.assertGreater(1024, 23 * define('DIV_Z80'))               # the longest Z80 instruction stays inside the margin
+        words = 2 * (2 * frame // (define('DIV_Z80') * define('DIV_YM2610')) + 1)
+        self.assertGreater(int(re.search(r'#define SIZE_YMBUF (\d+)', ymfm)[1]), words)
+        self.assertGreater(int(re.search(r'static int16_t audio\[(\d+)\];', (ROOT / 'native/neogeo_main.c').read_text(encoding='utf-8'))[1]), words)
+        self.assertIn('ymbuf[SIZE_YMBUF]', ymfm)
+
     def test_a_changed_pinned_source_is_refused(self):
         with self.assertRaises(ValueError):
             neogeo_enhanced_sound._replace('nothing of the engine', 'void geo_exec(void) {', 'x')

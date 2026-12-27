@@ -9,6 +9,9 @@ it, counted on the Z80's own clock from the previous delivery, so that a whole b
 Nothing is kept from one frame to the next (the history is cleared when a frame starts: a state, a rollback and a replay see the
 same; the clocks it moves are part of the saved state), and nothing changes at the original clock.
 
+The Z80 is never more than one frame ahead, and the engine's buffer holds the sound of two frames: Geolith's own (one frame and 9 %)
+overflowed on a long burst, which overwrote the sample count beside it and closed the game (Blazing Star, 27 December 2026).
+
 The engine copy is staged by `neogeo_build.prepare_project`, which the machines that share the Geolith sources also hash. So the
 patch is not in that file: the Neo Geo conversion wraps `prepare_project` from here (as `neogeo_conversion` names its steps without
 editing `neogeo_build`), and only the Neo Geo stamp holds this text. Original work: MIT; the engine keeps its own terms."""
@@ -18,6 +21,7 @@ import functools
 from pathlib import Path
 
 MARK = 'rr_ng_sound_write_hook'
+SOUND_BUFFER = 4096     # 16-bit words of one frame's sound, left and right: two frames are 3,755; native/neogeo_main.c's `audio` is as long
 
 HOOK = '''/* Enhanced mode only (retrorecomp/neogeo_enhanced_sound.py): see there. Called at each write of REG_SOUND, before the latch. */
 void rr_ng_sound_write_hook(void) {
@@ -29,7 +33,10 @@ void rr_ng_sound_write_hook(void) {
     if (!first && gap && gap < 288000u) {                           /* closer than 12 ms: code between the writes, not a frame wait */
         /* The Z80 sees this command 2 x gap after the previous one (the original 68000 took twice the master clocks over the same
          * code), counted from where the Z80 was when the previous one was delivered, so a burst keeps its whole spacing. */
-        const uint32_t target = rr_ng_sound_z + 2u * (uint32_t)gap;
+        uint32_t target = rr_ng_sound_z + 2u * (uint32_t)gap;
+        /* At most one frame ahead of the board: past it, the frame's sound would not fit its buffer (SOUND_BUFFER) and the carry to the
+         * next frame (zcycs % MCYC_PER_FRAME) would lose time. The margin holds one Z80 instruction. */
+        if (target > 2u * MCYC_PER_FRAME - 1024u) target = 2u * MCYC_PER_FRAME - 1024u;
         while (zcycs < target) {
             size_t scycs = geo_z80_run(1);
             zcycs += scycs * DIV_Z80;
@@ -53,7 +60,8 @@ def _replace(source: str, old: str, new: str) -> str:
 
 
 def patch_engine(engine: Path) -> None:
-    """The hook in `geo.c` and its two call sites in `geo_m68k.c` of a staged engine copy (written again by every staging)."""
+    """The hook in `geo.c`, its two call sites in `geo_m68k.c` and the sound buffer of `geo_ymfm.c`, in a staged engine copy (written
+    again by every staging)."""
     from .pinned_text import write_changed
     geo = (engine / 'geo.c').read_text(encoding='utf-8')
     if MARK not in geo:
@@ -72,6 +80,9 @@ def patch_engine(engine: Path) -> None:
         m68k = _replace(m68k, '                ngsys.sound_code = (value >> 8) & 0xff; // Use the upper byte',
                         '                rr_ng_sound_write_hook();\n                ngsys.sound_code = (value >> 8) & 0xff; // Use the upper byte')
         write_changed(engine / 'geo_m68k.c', m68k)
+    ymfm = (engine / 'geo_ymfm.c').read_text(encoding='utf-8')
+    if (size := f'#define SIZE_YMBUF {SOUND_BUFFER}\n') not in ymfm:
+        write_changed(engine / 'geo_ymfm.c', _replace(ymfm, '#define SIZE_YMBUF 2048\n', size))
 
 
 def install(neogeo_build) -> None:
