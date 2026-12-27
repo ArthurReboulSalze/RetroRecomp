@@ -68,7 +68,7 @@ public:
     bool can_owe(size_t size) {
         if (!is_busy || lead || (registers.con1 & 1) || (!d_full && uses(0x0100))) return false;
         if (area_known != size) find_area(size);
-        if (!alone) return false;
+        if (!alone || step >= word_steps) return false;
         if (!debt) credit = slots_left() - 1, ahead = step;
         return credit > 0;
     }

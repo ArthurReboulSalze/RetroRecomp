@@ -94,7 +94,7 @@ public:
         if (!fetching) return false;
         // All eight at once: a compiler makes two steps of it.
         uint32_t hit = 0;
-        for (const uint32_t first : plane) hit |= ((address - (first & ~7u)) & (chip_size - 1)) < clocks + 16;
+        for (const uint32_t first : plane) hit |= ((address + 1 - (first & ~7u)) & (chip_size - 1)) < clocks + 17;
         return hit;
     }
     int leap(ChipRam ram, int count, Leap &leap);
