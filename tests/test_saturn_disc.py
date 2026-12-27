@@ -269,9 +269,20 @@ class ClaimTests(unittest.TestCase):
                     self.assertIsInstance(said, str)
                     self.assertTrue(said.casefold().startswith('game.ccd: ') and reason in said, said)
             control.unlink()
+        playlist = self.folder / 'Discs.m3u'
+        playlist.write_text('Game.ccd\n', encoding='ascii')
+        control = self.folder / 'Game.ccd'
+        control.write_text('nothing of it', encoding='ascii')
+        self.assertRegex(saturn.recognise(playlist), r'^Game\.ccd: .*not a CloneCD control file')
+        cue = self.folder / 'Game.cue'                          # read before the control file: its own fault is the one told
+        cue.write_text('FILE "Game.img"\n', encoding='ascii')
+        self.assertRegex(saturn.recognise(image), r'^Game\.cue: (?!.*Game\.ccd)')
+        self.assertRegex(saturn.recognise(control), r'^Game\.ccd: (?!.*Game\.cue)')
+        cue.unlink()
+        control.unlink()
         image.write_bytes(raw_sector(0, b'another machine'.ljust(2048, b'\0')))
         control.write_text('[CloneCD]\n', encoding='ascii')
-        for given in (image, control):                          # nothing says it is the Saturn's: left to the other machines
+        for given in (image, control, playlist):                # nothing says it is the Saturn's: left to the other machines
             self.assertIsNone(saturn.recognise(given))
 
     def test_a_european_disc_is_refused_with_its_reason(self):

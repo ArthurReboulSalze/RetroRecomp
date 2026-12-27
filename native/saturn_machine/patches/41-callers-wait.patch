@@ -339,22 +339,25 @@ index 95338a1..33f1947 100644
            "#define sh2_op_register(c, i, v) (regs.r[i] = (v))\n"
 diff --git a/tests/callee.c b/tests/callee.c
 new file mode 100644
-index 0000000..6e44505
+index 0000000..f90ec30
 --- /dev/null
 +++ b/tests/callee.c
-@@ -0,0 +1,70 @@
+@@ -0,0 +1,74 @@
 +#include "saturnllr/machine.h"
 +#include "saturnllr/mods.h"
 +#include "callee_program.h"
 +
 +/* A function without a native body, called by native code that waits for it (interpret_callee). Once it is done and before the caller goes on,
-+   a saved state and a write over code both look at the processor: each must find the registers of after the call, or the call runs again. */
-+#define CHECK(test) do { if (!(test)) { fprintf(stderr, "%s, %s: " #test "\n", callee_names[kind], how); return 1; } } while (0)
++   a saved state and a write over code both look at the processor: each must find the registers of after the call, or the call runs again. The master
++   and the slave each play every case. */
++#define CHECK(test) do { if (!(test)) { fprintf(stderr, "%s, %s, %s: " #test "\n", callee_players[player], callee_names[kind], how); return 1; } } while (0)
 +
 +enum { FIELDS = 120, AFTER = 2 };
 +
-+extern const Sh2FunctionCode callee_plain_image, callee_goes_on_image, callee_writes_code_image, callee_known_image;
-+static const Sh2FunctionCode *const callers[] = {&callee_plain_image, &callee_goes_on_image, &callee_writes_code_image};
++extern const Sh2FunctionCode callee_plain_master_image, callee_goes_on_master_image, callee_writes_code_master_image, callee_plain_slave_image,
++    callee_goes_on_slave_image, callee_writes_code_slave_image, callee_known_image;
++static const Sh2FunctionCode *const callers[][3] = {{&callee_plain_master_image, &callee_goes_on_master_image, &callee_writes_code_master_image},
++                                                    {&callee_plain_slave_image, &callee_goes_on_slave_image, &callee_writes_code_slave_image}};
 +
 +static uint32_t word(SaturnMachine *machine, unsigned index)
 +{
@@ -371,14 +374,14 @@ index 0000000..6e44505
 +    return true;
 +}
 +
-+static int run(CalleeKind kind, bool saves, bool loads)
++static int run(unsigned player, CalleeKind kind, bool saves, bool loads)
 +{
 +    static uint8_t bios[SATURN_BIOS_SIZE], known[CALLEE_KNOWN_SIZE];
 +    static const Sh2Catalog none = {0};
 +    const char *how = loads ? "saved and loaded" : saves ? "saved" : "played";
-+    const Sh2FunctionCode *units[] = {callers[kind], &callee_known_image};
++    const Sh2FunctionCode *units[] = {callers[player][kind], &callee_known_image};
 +    memset(bios, 0, sizeof(bios));
-+    CHECK(callee_program(bios, known, kind));
++    CHECK(callee_program(bios, known, kind, player == SATURN_SLAVE));
 +    SaturnMachine *machine = saturn_machine_create(bios, sizeof(bios), &none, NULL, 0);
 +    CHECK(machine && saturn_machine_set_function_code(machine, units, 2) && saturn_machine_power_on(machine) == SH2_STEP_OK);
 +    CHECK(saturn_machine_mod_begin(machine) && saturn_machine_mod_write(machine, CALLEE_KNOWN, known, sizeof(known)));
@@ -397,9 +400,9 @@ index 0000000..6e44505
 +        }
 +        saturn_machine_free_state(state);
 +    }
-+    const SaturnCpuStats stats = saturn_machine_cpu_stats(machine, SATURN_MASTER);
-+    printf("%s, %s: %u calls, %u wrong, %llu native and %llu interpreted instructions\n", callee_names[kind], how, (unsigned)word(machine, CALLEE_CALLS),
-+           (unsigned)word(machine, CALLEE_WRONG), (unsigned long long)stats.native_steps, (unsigned long long)stats.interpreted_steps);
++    const SaturnCpuStats stats = saturn_machine_cpu_stats(machine, player);
++    printf("%s, %s, %s: %u calls, %u wrong, %llu native and %llu interpreted instructions\n", callee_players[player], callee_names[kind], how,
++           (unsigned)word(machine, CALLEE_CALLS), (unsigned)word(machine, CALLEE_WRONG), (unsigned long long)stats.native_steps, (unsigned long long)stats.interpreted_steps);
 +    CHECK(word(machine, CALLEE_CALLS) > FIELDS && stats.native_steps && stats.interpreted_steps);
 +    CHECK(!word(machine, CALLEE_WRONG));
 +    saturn_machine_destroy(machine);
@@ -409,16 +412,17 @@ index 0000000..6e44505
 +int main(void)
 +{
 +    int failed = 0;
-+    for (CalleeKind kind = CALLEE_PLAIN; kind <= CALLEE_WRITES_CODE; ++kind)
-+        failed |= run(kind, false, false) | run(kind, true, false) | run(kind, true, true);
++    for (unsigned player = SATURN_MASTER; player <= SATURN_SLAVE; ++player)
++        for (CalleeKind kind = CALLEE_PLAIN; kind <= CALLEE_WRITES_CODE; ++kind)
++            failed |= run(player, kind, false, false) | run(player, kind, true, false) | run(player, kind, true, true);
 +    return failed;
 +}
 diff --git a/tests/callee_program.h b/tests/callee_program.h
 new file mode 100644
-index 0000000..68ae8e6
+index 0000000..181d7a5
 --- /dev/null
 +++ b/tests/callee_program.h
-@@ -0,0 +1,67 @@
+@@ -0,0 +1,74 @@
 +#ifndef CALLEE_PROGRAM_H
 +#define CALLEE_PROGRAM_H
 +
@@ -427,9 +431,10 @@ index 0000000..68ae8e6
 +#include <string.h>
 +
 +/* An authored SH-2 program: a native loop calls a function that has no native body, which adds one to a word of memory, and compares the
-+   word with its own count: a call that runs twice, or not at all, shows at once. */
++   word with its own count: a call that runs twice, or not at all, shows at once. The loop is the master's or, once the master has started it, the
++   slave's; the other processor then does nothing. */
 +enum {
-+    CALLEE_START = 0x200, CALLEE_UNKNOWN = 0x400, CALLEE_KNOWN = 0x06004000, CALLEE_KNOWN_SIZE = 16,
++    CALLEE_START = SIGNAL_START, CALLEE_UNKNOWN = 0x400, CALLEE_KNOWN = 0x06004000, CALLEE_KNOWN_SIZE = 16,
 +    CALLEE_DATA = 0x06001000, CALLEE_WRONG = 1, CALLEE_CALLS = 2 /* words of it; the first is the one counted up */
 +};
 +typedef enum {
@@ -437,7 +442,7 @@ index 0000000..68ae8e6
 +    CALLEE_GOES_ON,           /* it ends with a jump to a function that has a body */
 +    CALLEE_WRITES_CODE        /* the delay slot of its return writes over that function, which the loop calls too */
 +} CalleeKind;
-+static const char *const callee_names[] = {"plain", "goes_on", "writes_code"};
++static const char *const callee_names[] = {"plain", "goes_on", "writes_code"}, *const callee_players[] = {"master", "slave"};
 +
 +static void callee_words(uint8_t *bytes, const uint16_t *words, unsigned count)
 +{
@@ -447,31 +452,37 @@ index 0000000..68ae8e6
 +    }
 +}
 +
-+static bool callee_program(uint8_t *bios, uint8_t *known, CalleeKind kind)
++static bool callee_program(uint8_t *bios, uint8_t *known, CalleeKind kind, bool on_slave)
 +{
++    enum { LOOP, RIGHT, TO_MASTER, SLAVE, IDLE };
 +    static SignalAssembler assembler;
 +    SignalAssembler *a = &assembler;
-+    *a = (SignalAssembler){.bios = bios, .pc = CALLEE_START, .ok = true};
-+    static const uint8_t vectors[8] = {0, 0, 2, 0, 6, 0, 0x20, 0};
-+    memcpy(bios, vectors, sizeof(vectors));
-+    literal(a, 9, 0x20000000 | CALLEE_DATA);
++    *a = (SignalAssembler){.bios = bios, .ok = true};
++    begin(a, TO_MASTER, SLAVE);                                      /* R9: the data */
++    if (on_slave) {
++        slave_on(a);
++        a->label[IDLE] = a->pc;
++        jump(a, BRA, IDLE);
++    }
++    a->label[SLAVE] = a->pc;
 +    literal(a, 10, CALLEE_UNKNOWN);
 +    literal(a, 8, 0x20000000 | CALLEE_KNOWN);
 +    literal(a, 12, 0x7700);
 +    literal(a, 11, CALLEE_KNOWN);
 +    op(a, 0xe500);                                                   /* MOV #0,R5: calls */
 +    op(a, 0xe600);                                                   /* MOV #0,R6: wrong counts */
-+    a->label[0] = a->pc;
++    a->label[LOOP] = a->pc;
 +    op(a, 0x7501);                                                   /* ADD #1,R5 */
 +    op(a, 0x4a0b); op(a, 0x0009);                                    /* JSR @R10; NOP */
-+    op(a, 0x6192); op(a, 0x3150); jump(a, BT, 1);                /* MOV.L @R9,R1; CMP/EQ R5,R1; BT */
++    op(a, 0x6192); op(a, 0x3150); jump(a, BT, RIGHT);            /* MOV.L @R9,R1; CMP/EQ R5,R1; BT */
 +    op(a, 0x7601); op(a, 0x1961); op(a, 0x6513);                     /* ADD #1,R6; MOV.L R6,@(4,R9); MOV R1,R5 */
-+    a->label[1] = a->pc;
++    a->label[RIGHT] = a->pc;
 +    if (kind == CALLEE_WRITES_CODE) {
 +        op(a, 0x4b0b); op(a, 0x0009);                                /* JSR @R11; NOP */
 +    }
-+    op(a, 0x1952); jump(a, BRA, 0);                               /* MOV.L R5,@(8,R9); BRA */
++    op(a, 0x1952); jump(a, BRA, LOOP);                            /* MOV.L R5,@(8,R9); BRA */
 +    link(a);
++    a->ok &= a->pc <= CALLEE_UNKNOWN;
 +    /* MOV.L @R9,R1; ADD #1,R1; MOV.L R1,@R9; then RTS; NOP, or JMP @R11; NOP, or
 +       MOV #1,R2; AND R1,R2; ADD R12,R2; RTS; MOV.W R2,@R8. */
 +    static const uint16_t plain[] = {0x6192, 0x7101, 0x2912, 0x000b, 0x0009}, goes_on[] = {0x6192, 0x7101, 0x2912, 0x4b2b, 0x0009},
@@ -488,10 +499,10 @@ index 0000000..68ae8e6
 +#endif
 diff --git a/tests/generate_callee.c b/tests/generate_callee.c
 new file mode 100644
-index 0000000..b0bd425
+index 0000000..b1d94e6
 --- /dev/null
 +++ b/tests/generate_callee.c
-@@ -0,0 +1,24 @@
+@@ -0,0 +1,25 @@
 +#include "callee_program.h"
 +#include "sh2_recomp/function.h"
 +
@@ -503,13 +514,14 @@ index 0000000..b0bd425
 +    if (!out)
 +        return 1;
 +    bool ok = true;
-+    for (CalleeKind kind = CALLEE_PLAIN; kind <= CALLEE_WRITES_CODE; ++kind) {
++    for (unsigned program = 0; program < 2 * (CALLEE_WRITES_CODE + 1); ++program) {
++        const CalleeKind kind = (CalleeKind)(program / 2);
 +        static const uint32_t start[] = {CALLEE_START};
 +        char name[32];
 +        memset(bios, 0, sizeof(bios));
-+        snprintf(name, sizeof(name), "callee_%s", callee_names[kind]);
++        snprintf(name, sizeof(name), "callee_%s_%s", callee_names[kind], callee_players[program & 1]);
 +        const Sh2FunctionImage image = {.bytes = bios, .size = sizeof(bios), .entries = start, .entry_count = 1, .alias_mask = 0x20000000};
-+        ok = ok && callee_program(bios, known, kind) && sh2_emit_functions(out, stderr, name, &image);
++        ok = ok && callee_program(bios, known, kind, program & 1) && sh2_emit_functions(out, stderr, name, &image);
 +    }
 +    static const uint32_t entry[] = {CALLEE_KNOWN};
 +    const Sh2FunctionImage body = {.base = CALLEE_KNOWN, .bytes = known, .size = CALLEE_KNOWN_SIZE, .entries = entry, .entry_count = 1, .alias_mask = 0x20000000};

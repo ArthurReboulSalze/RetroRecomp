@@ -222,11 +222,19 @@ def _told(sheet: Path, error: Exception) -> str:
 
 
 def _damaged_control(path: Path, error: Exception) -> str | None:
-    """Why the CloneCD control file of a Saturn image (given itself, or beside the image given) cannot be read; None when it is not that."""
+    """Why the sheet of a Saturn image that has a CloneCD control file cannot be read (the file given itself, the first disc of the playlist given,
+    or the image given): the reason is the CUE sheet's when the common reader took that one, which it does first. None when it is not that."""
+    if path.suffix.lower() == '.m3u':
+        try:
+            path = psx_disc.read_m3u(path)[0]
+        except (OSError, ValueError):
+            return None
     if path.suffix.lower() not in ('.ccd', '.img', '.bin'):
         return None
     same = [file for file in path.parent.glob(psx_disc.glob_escape(path.stem) + '.*') if file.is_file()]
     control = next((file for file in same if file.suffix.lower() == '.ccd'), None)
+    cue = path.with_suffix('.cue')
+    read = cue if path.suffix.lower() != '.ccd' and cue.is_file() else control
     for image in (file for file in same if file.suffix.lower() in ('.img', '.bin')) if control else ():
         try:
             raw = psx_disc.read_raw_image(image)
@@ -235,7 +243,7 @@ def _damaged_control(path: Path, error: Exception) -> str | None:
         saturn = is_saturn(raw)
         raw.close()
         if saturn:
-            return _told(control, error)
+            return _told(read, error)
     return None
 
 
