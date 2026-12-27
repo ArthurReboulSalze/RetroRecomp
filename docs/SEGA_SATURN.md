@@ -38,7 +38,8 @@ PowerSlave that did not end; it is corrected, and he has not played the correcte
   **Options**, or a folder that holds both. [Find firmware in a folder…](INSTALLING.md#finding-firmware-in-a-folder) finds them.
 - **Windows or Linux.** On Debian 13 (under WSL), Sega Rally Championship and PowerSlave were converted and compared with the Windows games on fixed routes, without a window: the same pictures (one in four), the same whole
   sound and the same instruction counts. Nobody has played one in a window on Linux yet.
-- **Time.** On the development PC, beside other work, PowerSlave converts in 16 minutes on Windows and 23 on Linux. The other games took up to 90, before the preparation run was made faster. The game weighs 30 to 300 MB, plus its disc, compressed.
+- **Time.** Six games converted one after another on the development PC (Ryzen 9 3900X, Windows, beside other work, 27 December 2026) took 25 to 67 minutes, 41 for the median: PowerSlave the shortest, Guardian Heroes the longest. PowerSlave took 16 in two other runs, its
+  disc on a local drive, and 23 on Linux. The game weighs 30 to 400 MB, plus its disc, compressed.
 
 ### What is refused
 
