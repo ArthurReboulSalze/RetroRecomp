@@ -273,6 +273,8 @@ JUDGE_MODULES = frozenset((
     # A disc's digest, computed by several threads and remembered between scans: the same value as psx_disc's own (a test compares
     # them). It says which disc a file is; it puts nothing into a game.
     'disc_digests',
+    # What a scan reads of one file, read once and forgotten with that file: the same answers, for a scan alone (outside it, it reads).
+    'one_reading',
     # The identity of a source rebuilt from a game's own export (rom_from_export), for this process only: it says which game
     # a rebuilt archive stands for, once its pieces are proved; it puts nothing into a game.
     'recovered',

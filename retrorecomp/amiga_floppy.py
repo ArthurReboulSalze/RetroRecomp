@@ -21,7 +21,7 @@ from types import SimpleNamespace
 import zipfile
 import zlib
 
-from . import amiga_disk
+from . import amiga_disk, one_reading
 from .core import ConversionError
 
 EXTENSIONS = ('.adf', '.adz', '.dms')
@@ -88,12 +88,18 @@ def _is_image(name) -> bool:
     return Path(name).suffix.lower() in EXTENSIONS or str(name).lower().endswith(PACKED)
 
 
-def zip_members(path) -> list[str] | None:
-    """The disk images of a ZIP that holds disks of the Amiga and, beside them, at most texts and pictures; None for any other ZIP."""
+def _zip_names(path) -> list[str] | None:
     try:
         with zipfile.ZipFile(path) as bundle:
-            names = [info.filename for info in bundle.infolist() if not info.is_dir()]
+            return [info.filename for info in bundle.infolist() if not info.is_dir()]
     except (OSError, ValueError, zipfile.BadZipFile, RuntimeError):
+        return None
+
+
+def zip_members(path) -> list[str] | None:
+    """The disk images of a ZIP that holds disks of the Amiga and, beside them, at most texts and pictures; None for any other ZIP."""
+    names = one_reading.once(path, 'zip names', lambda: _zip_names(path))        # asked of every ZIP, whatever machine's it is
+    if names is None:
         return None
     disks = [name for name in names if _is_image(name)]
     others = [name for name in names if name not in disks and Path(name).suffix.lower() not in TEXTS]
@@ -233,6 +239,10 @@ def is_aga(path) -> bool:
 
 def _read(path: Path):
     """(the disks in their order, the one that starts), or ConversionError with the reason the game is not taken."""
+    return one_reading.once(path, 'amiga disks', lambda: _read_disks(path))
+
+
+def _read_disks(path: Path):
     names = _names(path)
     total = max((disks_named(Path(name).stem) for name in names), default=1)
     if len(names) > 1 and amiga_disk.missing_number(names) is not None:
@@ -272,10 +282,9 @@ def read_floppy(path) -> FloppyInput:
     from . import recovered
     path = Path(path)
     disks, start = _read(path)
-    blob = path.read_bytes()
-    claim = recovered.claimed(path, hashlib.sha256(blob).hexdigest())
+    claim = recovered.claimed(path, hashlib.sha256(path.read_bytes()).hexdigest()) if recovered.has(path) else None
     identity = claim.identity if claim else amiga_disk.DiskSet(disks).sha256
-    return FloppyInput(path, identity, len(blob), title_of(path.stem), disks, start)
+    return FloppyInput(path, identity, path.stat().st_size, title_of(path.stem), disks, start)
 
 
 # ---- the Kickstart ---------------------------------------------------------------------------------------------------------

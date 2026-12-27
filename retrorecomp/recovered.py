@@ -44,6 +44,8 @@ def has(path) -> bool:
 
 
 def claimed(path, content_sha256: str) -> Claim | None:
+    if not _CLAIMS:                 # nearly always: no question to the drive for the path's real name
+        return None
     found = _CLAIMS.get(_key(path))
     return found if found is not None and found.content_sha256 == content_sha256 else None
 

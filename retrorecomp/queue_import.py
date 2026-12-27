@@ -13,6 +13,7 @@ from .publishing import is_pending
 from .report_schema import fallback_summary
 from .systems.registry import discover_games, folder_profiles, sheet_tracks
 from .gui_common import PROFILES
+from .one_reading import one_file
 
 
 # Shapes a dump can come in besides a machine's own extension (an archive, a raw dump, a Game Boy Color cartridge).
@@ -194,7 +195,13 @@ def expand_paths(paths, tr, found=lambda count: None, cancel=None, notice=lambda
 
 def prepare_path(path, mode, output, retitle, known=None, listing=None):
     """Identify one ROM and read its existing export, without Tk calls. A file that holds several games (an Amiga archive
-    of two installs: `batch.identify_all`) gives one row per game: the first here, the others in `also` (`_prepared_rows`)."""
+    of two installs: `batch.identify_all`) gives one row per game: the first here, the others in `also` (`_prepared_rows`). The file is
+    read once for all that is asked of it (one_reading.py)."""
+    with one_file():
+        return _prepare_path(path, mode, output, retitle, known, listing)
+
+
+def _prepare_path(path, mode, output, retitle, known, listing):
     set_aside = None
     try:
         items = identify_all(path, None if mode == 'auto' else mode)

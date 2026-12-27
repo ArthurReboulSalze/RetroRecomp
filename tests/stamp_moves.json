@@ -1444,6 +1444,18 @@
    ],
    "why": "The conversion asks the machine it converts for (amiga_conversion.VAmiga), so that the second core of the two Amigas, RR-Chips, uses the same one; the CPU speed row and the quick state's file name can be set by the build, and a game moves the other core's last session aside before it plays and when it closes, and says so, so that no older save comes back (amiga_two_cores.h). The generated text and every frame of vAmiga's games are the same.",
    "change": "docs/UPGRADES.md#commodore-amiga-500-and-1200-rr-chips-a-second-core-experimental-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "a1200",
+    "amiga"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "A scan reads each archive once (one_reading.py): amiga.py, amiga_floppy.py and amiga_whdload.py answer from one reading. A conversion reads and makes the same.",
+   "change": "docs/UPGRADES.md#amiga-a-scan-reads-each-archive-once-1157"
   }
  ]
 }

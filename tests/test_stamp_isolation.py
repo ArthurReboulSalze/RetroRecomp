@@ -711,7 +711,9 @@ class JudgeModuleTests(unittest.TestCase):
         # report_folders (17 December 2026, F-V11): where a game's report folder is (by its ROM identity, older title-based names
         # accepted) and the merge of duplicate folders; it locates and moves folders, never what a report holds
         # (tests/test_report_folders.py, an export of 1.15.3 stays current).
-        self.assertEqual(stamp_inputs.JUDGE_MODULES, {'freshness', 'batch', 'scan_levels', 'random_routes', 'paths',
+        # one_reading (28 December 2026): what a scan reads of one file serves all it asks of it, and goes with that file; a conversion
+        # reads what it converts (tests/test_one_reading.py compares the rows with and without it).
+        self.assertEqual(stamp_inputs.JUDGE_MODULES, {'one_reading', 'freshness', 'batch', 'scan_levels', 'random_routes', 'paths',
                                                      'imported_store', 'route_verdict', 'format_routing', 'recovered', 'editions', 'amiga_edition',
                                                      'machine_icon_pins', 'request_rows', 'disc_digests', 'neogeo_homebrew', 'neogeo_neofree',
                                                      'report_folders'})

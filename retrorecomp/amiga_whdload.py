@@ -380,11 +380,12 @@ def slave_choice(slaves: list, choose: str | None = None) -> list:
     return named
 
 
-def install(blob: bytes, choose: str | None = None) -> Install:
+def install(blob: bytes, choose: str | None = None, opened=None) -> Install:
     """Describe a WHDLoad install archive. With several slaves, `choose` names the one to use; without it the one named as the
     install's folder is the game (`slave_choice`), and an archive where no single slave is (a collection) is refused, never
-    guessed."""
-    listed = amiga_media.members(blob)
+    guessed. `opened` (amiga._Archive): the archive as already listed and unpacked, for a scan that asks more of it."""
+    listed = opened.members if opened is not None else amiga_media.members(blob)
+    extract = opened.extract if opened is not None else lambda member: amiga_media.extract(blob, member)
     slaves = [m for m in listed if m.name.lower().endswith('.slave')]
     if not slaves:
         raise InstallError('no WHDLoad slave in this archive')
@@ -392,10 +393,10 @@ def install(blob: bytes, choose: str | None = None) -> Install:
     if len(chosen) != 1:
         raise InstallError('choose one slave: ' + ', '.join(m.name for m in slaves))
     member = chosen[0]
-    slave = slave_header(hunks(amiga_media.extract(blob, member)))
+    slave = slave_header(hunks(extract(member)))
     folder = posixpath.dirname(member.name)
     icon = slave_icon(listed, member.name)
-    tooltype = data_tooltype(icon_strings(amiga_media.extract(blob, icon))) if icon is not None else ''
+    tooltype = data_tooltype(icon_strings(extract(icon))) if icon is not None else ''
     data_dir = _data_dir(listed, folder, slave.current_dir, tooltype)
     prefix = (data_dir + '/' if data_dir else '').lower()
     files, disks = {}, {}
