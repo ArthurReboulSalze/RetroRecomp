@@ -116,12 +116,14 @@ def host_cmake(host: Path) -> str:
 
 # The preparation run's program (SATURNLLR_PREPARE) is a Debug build of the engine: without optimisation, playing its 6,400 fields
 # took 21 of Power Slave's 25 minutes on Windows, and 80 of 84 with Retro-Anvil on Linux. With -O2 it records the same thing (execution map,
-# memories, sound, DSP program: the same bytes). The BIOS catalogue stays unoptimised: hardly any instruction runs there (0.08 %) and it alone took three more minutes to compile.
+# memories, sound, DSP program: the same bytes). The BIOS catalogue stays unoptimised: hardly any instruction runs there (0.08 %) and it
+# alone took three more minutes to compile. Zig adds its undefined-behaviour checks to what it compiles without optimisation, and a
+# program linked with -O2 lacks their run time: they are off for that file.
 PREPARATION_FLAGS = (
     'if(SATURNLLR_PREPARE)\n  set(CMAKE_C_FLAGS_DEBUG "-O2")\n  set(CMAKE_CXX_FLAGS_DEBUG "-O2")\nendif()\n')
 PREPARATION_CATALOGUE = (
     'if(SATURNLLR_PREPARE)\n  set_source_files_properties("${CMAKE_BINARY_DIR}/saturnllr/private/saturn_firmware.c"\n'
-    '                              TARGET_DIRECTORY saturn-bios PROPERTIES COMPILE_OPTIONS "-O0")\nendif()\n')
+    '                              TARGET_DIRECTORY saturn-bios PROPERTIES COMPILE_OPTIONS "-O0;-fno-sanitize=undefined")\nendif()\n')
 
 
 def write_title(project: Path, identity: saturn_disc.DiscIdentity, engine: Path, host: Path | None = None, *,

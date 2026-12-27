@@ -6,6 +6,8 @@
   from it. The finished file plays the conversion's route once more from what it holds, and is refused when a processor counts another number of instructions.
 - **On Linux too.** Two games converted on Debian 13 (WSL) give the pictures, the sound and the instruction counts of the Windows ones; none was played in a window there.
 - **The whole route is checked.** The batch command had the game play 3,600 of the 6,400 fields the preparation runs, so what came after was compiled but neither checked nor learned from.
+- **Shorter conversions.** The run that plays the game to find its code was built without optimisation. It now records the same data two to eight times faster: Power Slave converts in 16 minutes instead of 25 on Windows, and in 23
+  on Linux with the converter's own build tools, where that run alone took 80.
 - **Fewer passes for nothing.** Beyond the three usual ones, a pass is made only if the last one gained at least 0.1 point on one of the two SH-2. Radiant Silvergun stops after 4 passes instead of 7, about 19 minutes
   less, with the same native share; Sonic R keeps its fourth. **Passes** set to 7 (`--passes 7`) asks for all of them.
 - **A game that meets unknown code comes back to native code.** Power Slave slowed down when a pot exploded, and stayed slow: the effect's code had never been seen by the conversion, and the second SH-2 then found

@@ -228,6 +228,7 @@ class ProjectTests(unittest.TestCase):
         # The preparation run alone is optimised here, before the title takes the flags; the game keeps the engine's own Release flags.
         self.assertLess(cmake.index('if(SATURNLLR_PREPARE)\n  set(CMAKE_C_FLAGS_DEBUG "-O2")'), cmake.index('saturnllr_add_title('))
         self.assertGreater(cmake.index('saturn_firmware.c'), cmake.index('saturnllr_add_title('))
+        self.assertIn('COMPILE_OPTIONS "-O0;-fno-sanitize=undefined"', cmake)      # Zig's checks have no run time in a program linked with -O2
         self.assertNotIn('FLAGS_RELEASE', cmake)
         # After the title (the engine's target exists then), and only on the game's own configure.
         self.assertLess(cmake.index('saturnllr_add_title('), cmake.index('if(RR_SATURN_HOST)'))
