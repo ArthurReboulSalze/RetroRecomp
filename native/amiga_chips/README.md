@@ -138,6 +138,10 @@ Before that change, on 1,140 others, the Rust version and this one gave the same
 (the bus, what the CPU read and waited, registers, collisions, every pixel, sound, RAM), no difference; and 8,500 of the other machines, 5.2 billion values, no difference. In 94 of them the CPU never got the bus, on both sides. Under the compiler's address and undefined behaviour checks, 108 of them, no report.
 One correction of the reference for that comparison: at 60 Hz, « like vAmiga », the Rust version of the Amiga 1200's branch let the Copper lose its odd clocks at the end of a long line, which the Amiga 500's versions do not.
 
+**In stretches**, 27 December 2026, this version against the C++ one before it (which ran the Amiga 1200 clock by clock and is the one compared above), Linux, clang: 2,700 random programs and scenes of the Amiga 1200 asked clock by clock, 1,050 programs of its 68EC020 with
+the accesses answered ahead as a game's session has them (picture, sound, RAM, registers, window), and 840 of the Amiga 500 in the same way, OCS and ECS, 50 and 60 Hz: no difference. 3,400 of the other machines clock by clock: 5 differ, all five with more than sixteen writes to Denise in one colour clock, as above.
+28 programs in stretches under the address and undefined behaviour checks: no report. The five games above that need no Kickstart, translated, 2,400 frames each (Slam Tilt 3,400), against vAmiga's translated player: RAM and registers equal after every frame, the picture in all but 319 frames of Super Stardust (sprites in the hidden right border).
+
 - Those that differ are of the kinds where registers are written at any moment. Longer runs of the Rust version, 2,400 scenes each: 3 for Alice, 17 for Lisa; about 2,000 programs for the machine, one kind among them with differences. The first differences were not worked out one by one.
 - **Games** (the player's own installs, nothing of them is here), converted by Retro-Recomp 1.15.6 on 25 December 2026, before the chips were moved here: The Chaos Engine, Slam Tilt, Super Stardust, Zool 2, Alien Breed 3D: picture, RAM and registers equal to the reference after every frame, 82,567 frames with the
   interpreted CPU (three random scripts) and 50,000 with the translated game. Banshee, Pinball Illusions and Roadkill need the player's Kickstart 3.1: up to 18,000 frames a game, the first two equal; Roadkill's picture differs in one frame a script, its RAM in 0 to 187 frames of 8,000, by a byte in the one looked at: a sprite
@@ -276,6 +280,43 @@ A frame went from 15.7 to 14.4 million instructions (vAmiga: 15.6). Processor ti
 | The same with the ECS Denise | 105 % | 100 % |
 
 It has not been timed again on a Windows PC, where the figures above were higher from the start.
+
+### The Amiga 1200
+
+27 December 2026, one Linux cloud machine, clang with ThinLTO on both sides, the two players at the same time, a core each. Milliseconds a frame; the percentage is the median of each run's own ratio to vAmiga. "Before" is this library before it ran the Amiga 1200 in stretches (57c3903), measured the same morning in the same way.
+
+Five real games, translated code, random play, 12 runs of 3,000 frames, processor time:
+
+| Game | vAmiga | These chips | | Before |
+|---|---|---|---|---|
+| Zool 2 | 3.20 | 1.79 | 57 % | 185 % |
+| Alien Breed 3D | 2.04 | 1.67 | 83 % | 155 % |
+| Super Stardust | 2.86 | 2.42 | 86 % | 188 % |
+| The Chaos Engine | 1.88 | 1.73 | 94 % | 212 % |
+| Slam Tilt (another random play, the first one ends the game) | 2.19 | 2.20 | 106 % | 198 % |
+
+Authored scenes, interpreted CPU on both sides, 9 runs of 500 frames (`check/games.py --a1200`), and the authored install, translated, 12 runs of 3,000 frames:
+
+| Scene | vAmiga | These chips | | Before |
+|---|---|---|---|---|
+| The authored install | 2.24 | 2.42 | 108 % | 172 % |
+| Action, 5 planes | 2.66 | 2.37 | 89 % | 197 % |
+| Sport, 4 planes, 20 bobs | 2.01 | 1.68 | 83 % | 214 % |
+| Two playfields | 2.65 | 2.27 | 85 % | 220 % |
+| High resolution, 4 planes | 1.88 | 1.62 | 87 % | 251 % |
+| Lines, 3 planes, a busy CPU | 2.08 | 2.18 | 106 % | 224 % |
+| Hold and modify, still | 3.68 | 1.96 | 53 % | 128 % |
+| Still picture with music | 1.51 | 1.02 | 68 % | 263 % |
+| 64 colours, 8 sprites | 2.58 | 2.49 | 97 % | 236 % |
+| 256 colours, 8 sprites | 2.57 | 2.38 | 95 % | 177 % |
+| 256 colours, 20 bobs | 2.19 | 1.88 | 87 % | 182 % |
+| Two playfields of 16 colours | 2.61 | 2.29 | 88 % | 213 % |
+| HAM8, still | 3.51 | 1.81 | 51 % | 113 % |
+| High resolution, 256 colours | 2.67 | 2.35 | 89 % | 168 % |
+| Sprites 64 pixels wide | 2.39 | 2.34 | 97 % | 183 % |
+
+The machine is noisy: single runs of a game went from 50 to 162 %. An earlier set of the same day, with nearly this code, gave Zool 2 64 %, Alien Breed 3D 86 %, Super Stardust 98 %, The Chaos Engine 100 % and Slam Tilt 111 %. What is slower than vAmiga is a CPU at work in chip RAM
+while the Blitter runs: each access there is looked at one by one. The last pictures are the same but for hold and modify, where vAmiga clears four low bits. None of this was timed on Windows.
 
 Where it comes from. The chips run clock by clock only where something happens; between two such places:
 
