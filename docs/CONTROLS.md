@@ -103,6 +103,7 @@ F1 in a game lists the keys of that game, as you set them (its last section, **T
 | Mega Drive |  | [MEGADRIVE.md](MEGADRIVE.md#controls-and-options) |
 | Sega 32X | the Mega Drive's keys and pads, up to four players on the games that read the Team Player | [MEGADRIVE.md](MEGADRIVE.md#controls-and-options) |
 | Mega-CD | the Mega Drive's keys and pad | [MEGADRIVE.md](MEGADRIVE.md#controls-and-options) |
+| Sega Saturn |  | [SEGA_SATURN.md](SEGA_SATURN.md#3-the-game-you-get) |
 | Super Nintendo |  | [SNES.md](SNES.md#controls-and-options) |
 | Neo Geo | [defaults](#neo-geo-defaults) | [NEOGEO.md](NEOGEO.md#controls-and-options) |
 | Capcom CPS-1 | [here](#capcom-cps-1) |  |
