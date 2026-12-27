@@ -13,7 +13,8 @@
 "retrorecomp.amiga:read_input": "a433eb5102db",
 "retrorecomp.amiga:slave_member": "adbd62dec744",
 "retrorecomp.amiga:slave_members": "b7344bd0ed41",
-"retrorecomp.amiga:slave_wants_a1200": "b93c75c6d98d",
+"retrorecomp.amiga:slave_named_aga": "dc241c019573",
+"retrorecomp.amiga:slave_wants_a1200": "ebfcfb2d6e9f",
 "retrorecomp.amiga:variant_identity": "c605d7286308",
 "retrorecomp.amiga:variants": "bbaa9f593b0d",
 "retrorecomp.amiga_cd32:Cd32Input": "af8c50cd7b20",
@@ -207,7 +208,7 @@
 "retrorecomp.amiga_media:extract": "22e17f88c4c9",
 "retrorecomp.amiga_media:kind": "354d877820cc",
 "retrorecomp.amiga_media:members": "2545bdc45fce",
-"retrorecomp.amiga_rows:SLAVES_FOR_A_68020": "6500d5655651",
+"retrorecomp.amiga_rows:SLAVES_FOR_A_68020": "b726f2a1aac8",
 "retrorecomp.amiga_whdload:FLAGS": "4adaaae5785e",
 "retrorecomp.amiga_whdload:HUNK_BSS": "3344972c3b53",
 "retrorecomp.amiga_whdload:HUNK_CODE": "3344972c3b53",
@@ -661,7 +662,7 @@
 "retrorecomp.konami_sets:display_title": "83dfb93edef5",
 "retrorecomp.konami_sets:looks_like_konami_zip": "5eaaa3b77291",
 "retrorecomp.konami_sets:read_set": "066663b43876",
-"retrorecomp.md_rows:PROFILES": "b49e50aa2a3c",
+"retrorecomp.md_rows:PROFILES": "5b918e1ab804",
 "retrorecomp.megacd:MegaCdInput": "3db9308bf7ec",
 "retrorecomp.megacd:read_input": "f20ef74ccdcc",
 "retrorecomp.megacd:recognise": "f8443f8677e9",
@@ -784,7 +785,8 @@
 "retrorecomp.nes:MAX_ROM_BYTES": "bf3990f2854d",
 "retrorecomp.nes:NesRom": "d097850c9e1a",
 "retrorecomp.nes:_nes_size": "679d17a9faa8",
-"retrorecomp.nes:read_nes_rom": "ba45aa34cdf2",
+"retrorecomp.nes:board_header": "bbb97dae2f74",
+"retrorecomp.nes:read_nes_rom": "a538afc8e30c",
 "retrorecomp.pce_rom:BANK": "7fd1470820f6",
 "retrorecomp.pce_rom:CONVERTER_FILES": "5a320cc812b6",
 "retrorecomp.pce_rom:HEADER": "10f8efb29afd",
@@ -1289,5 +1291,5 @@
 "retrorecomp.zxs_tzx:parse": "c1710597359e",
 "retrorecomp.zxs_tzx:standard_tap": "5b50013403c4"
 },
-"revision": 10
+"revision": 13
 }

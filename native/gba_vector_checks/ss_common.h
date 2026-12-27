@@ -12,7 +12,7 @@
 //
 // What is compared, for one instruction: R0-R15, every bank, CPSR, the five SPSRs and the ordered data reads and writes (kind
 // kKindRead and kKindWrite). Not compared: instruction fetches (kind kKindFetch), the cycle numbers and the access flags: the
-// suite itself says it does not record them reliably.
+// suite itself says it does not record them reliably. Nor the two low bits of R15 when the instruction ends in ARM state (ss_compare_state).
 //
 // Output, one line each, parsed by tools/gba_vector_selftest.py (which names the categories of expected divergence):
 //   FILE <name> <vectors run> <vectors passed>
@@ -110,7 +110,10 @@ struct SsReplay {
 // Names the words of `got` that differ from `want`, as the causes of a failure ("R3,CPSR,spsr1"); empty when they are equal.
 inline std::string ss_compare_state(const SsState& got, const SsState& want) {
     std::string why;
-    for (int i = 0; i < 16; ++i) if (got.R[i] != want.R[i]) why += "R" + std::to_string(i) + ",";
+    // In ARM state the two low bits of the PC are undefined (the ARM7TDMI's manual) and the fetch ignores them: the suite's model keeps bit 1 of a
+    // jump's target in R15, the engine we stage aligns it (the word that runs is the same), so they are not compared there.
+    const uint32_t pc_mask = (want.cpsr & 0x20u) ? ~0u : ~3u;
+    for (int i = 0; i < 16; ++i) if ((got.R[i] ^ want.R[i]) & (i == 15 ? pc_mask : ~0u)) why += "R" + std::to_string(i) + ",";
     for (int i = 0; i < 7; ++i) if (got.fiq[i] != want.fiq[i]) why += "fiq" + std::to_string(i) + ",";
     for (int i = 0; i < 2; ++i) {
         if (got.svc[i] != want.svc[i]) why += "svc" + std::to_string(i) + ",";

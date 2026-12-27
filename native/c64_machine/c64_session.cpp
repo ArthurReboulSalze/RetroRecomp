@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "c64_session.h"
+#include "c64_start.h"
 #include "../disk_loading.h"
 #include "../wide_digest.h"
 
@@ -29,7 +30,7 @@ constexpr u64 HASH_START = 0xcbf29ce484222325ull;
 constexpr int TYPING_FROM = 160;            // BASIC is at READY by then (its RAM test takes about two seconds)
 constexpr int INSERT_AT = 30;               // the first disk goes in while the machine starts
 constexpr int START_GIVES_UP = 15000;       // five minutes: no program is that long to load, the player has the machine back
-constexpr int READY_FRAMES = 25;            // BASIC waits for a line this long: the load is over
+constexpr int READY_FRAMES = 25;            // BASIC waits for a line this long: the load is over; or a BASIC program runs this long with the drive stopped
 constexpr int DISKS = RR_C64_MAX_DISKS + 1; // the game's, then the blank save disk
 
 u64 mix(u64 hash, const void *data, size_t size)
@@ -74,7 +75,7 @@ struct RrC64Session {
 
     // Between two frames: the start script, the disk and what the player holds. Part of a state.
     struct Host {
-        i64 frame = 0, runFrame = -1, readyFor = 0;
+        i64 frame = 0, runFrame = -1, readyFor = 0;      // readyFor: frames in a row at READY, or below 0 those of a BASIC program that runs
         i32 disk = 0;                       // the disk in the drive or going in
         i32 started = 0;                    // the frame the first program started at, 0 before
         u8 stick[2] = { 0, 0 };
@@ -159,11 +160,9 @@ struct RrC64Session {
         for (auto &key : C64Key::translate(text[size_t(at / 6)])) if (key.row >= 0 && key.row < 8) held[key.row * 8 + key.col] = 1;
     }
 
-    /* Whether BASIC waits for a line: the KERNAL's input loop, with the cursor blinking and the ROMs in. */
-    bool atReady() const
+    RrC64Moment moment() const
     {
-        u16 pc = c64.cpu.getPC0();
-        return pc >= 0xE5CA && pc <= 0xE5D6 && c64.mem.ram[0xCC] == 0 && (c64.cpu.readPort() & 7) == 7;
+        return { c64.cpu.getPC0(), u8(c64.cpu.reg.sp), u8(c64.cpu.readPort()), c64.drive8.isRotating(), c64.mem.ram };
     }
 
     /* Before a frame: the first disk, the start command, RUN at the next READY, then the player's own hands. While the script types, the
@@ -179,11 +178,12 @@ struct RrC64Session {
             else if (host.runFrame >= 0 && host.frame < host.runFrame + 24) { typed("run\n", host.frame - host.runFrame, held); typing = true; }
             else if (!host.started && host.frame >= START_GIVES_UP) host.started = i32(host.frame);
             else if (!host.started && host.frame >= typedBy + 60) {
-                u16 pc = c64.cpu.getPC0();
-                host.readyFor = atReady() ? host.readyFor + 1 : 0;
+                auto now = moment();
+                auto doing = rr_c64_doing(&now);
+                host.readyFor = doing == RR_C64_AT_READY ? std::max<i64>(host.readyFor, 0) + 1 : doing == RR_C64_IN_BASIC ? std::min<i64>(host.readyFor, 0) - 1 : 0;
                 if (host.runFrame >= 0) host.started = i32(host.frame);
                 else if (host.readyFor == READY_FRAMES) host.runFrame = host.frame + 1;
-                else if ((pc >= 0x0200 && pc < 0xA000) || (pc >= 0xC000 && pc < 0xD000)) host.started = i32(host.frame);      // a program that starts itself
+                else if (doing == RR_C64_IN_RAM || host.readyFor == -READY_FRAMES) host.started = i32(host.frame);      // a program that starts itself
             }
         }
         if (!typing) memcpy(held, wanted, sizeof held);
@@ -493,6 +493,7 @@ uint64_t rr_c64_jams(const RrC64Session *s) { return s->c64.cpu.rrJams; }
 uint64_t rr_c64_drive_jams(const RrC64Session *s) { return s->c64.drive8.cpu.rrJams; }
 int rr_c64_starting(const RrC64Session *s) { return !s->start.empty() && !s->host.started; }
 uint64_t rr_c64_started_frame(const RrC64Session *s) { return u64(s->host.started); }
+int rr_c64_basic_line(const RrC64Session *s) { return rr_c64_line_of(s->c64.mem.ram); }
 
 const uint32_t *rr_c64_picture(const RrC64Session *s) { return s->picture.data(); }
 int rr_c64_picture_height(const RrC64Session *s) { return s->lines(); }
@@ -510,6 +511,7 @@ int rr_c64_insert_disk(RrC64Session *s, unsigned index) { return (index < s->dis
 unsigned rr_c64_disk_index(const RrC64Session *s) { return unsigned(s->host.disk); }
 unsigned rr_c64_disk_count(const RrC64Session *s) { return s->diskCount; }
 int rr_c64_drive_turning(const RrC64Session *s) { return s->c64.drive8.isRotating(); }
+double rr_c64_drive_track(const RrC64Session *s) { return (double(s->c64.drive8.getHalftrack()) + 1) / 2; }
 int rr_c64_loading(const RrC64Session *s) { return s->loading.now; }
 uint64_t rr_c64_loading_frames(const RrC64Session *s) { return s->loading.count; }
 

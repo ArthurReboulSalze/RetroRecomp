@@ -49,6 +49,10 @@ patch made on a headered dump.
 An arcade set (a ZIP romset) takes `--patch` once per file of the set it changes: a checked patch finds its file, an
 unchecked one is named after the file it is for (« 36.11f.ips »); the new set is identified by the machine's own reader.
 
+**The Neo Geo's BIOS.** `--ng-bios FILE` takes your own archive, `--ng-bios neofree` the NeoFree BIOS that comes with Retro-Recomp (a file of
+that name in the folder wins). Without it: the choice saved in Options, else your own BIOS when one is set, else NeoFree BIOS. A game already
+made with your own BIOS, when none is set any more and nothing was chosen, is left as it is ([below](#a-game-left-as-it-is)).
+
 **Cores.** Some machines can be converted with more than one core (today the Master System and the Game Gear: `banked`, shown
 as RR-Banked and recommended, and `functions`, shown as « Functions (smsggrecomp, mstan) », experimental). `convert` and `batch`
 use the core chosen in Options, as the window does. `--core NAME` asks for another, by its id or its name; in a mixed batch it
@@ -227,6 +231,12 @@ failure: `convert` and `batch` say its sentence and return 0, the game's `status
 `executable`, and the batch record counts it in `measured`. No game, report, save or cover changed; the machine's folder is made if it was
 not there, with its `datas/Retro-Recomp.ini`, and `datas/Retro-Recomp-batch.json` is written, as for any batch. A script that needs the
 game reads `status`: `success` or `current`.
+
+### A game left as it is
+
+Two games are not converted on purpose, and nothing of them is touched: one made with a newer Retro-Recomp, and a Neo Geo game made with your own BIOS
+that this run would make again with NeoFree BIOS unasked. Its `status` is `skipped`, with the reason and what to do in `message`. `batch` counts it in
+`skipped`, not as an error (exit code 0 when nothing else failed); `convert`, asked for that game, says the sentence and returns 4.
 
 ## JSON
 

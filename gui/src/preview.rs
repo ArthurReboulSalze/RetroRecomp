@@ -316,7 +316,11 @@ fn preview() {
              ("firmware", 1120, 940, 1.0, false), ("firmware-least", 1060, 530, 1.0, false), ("firmware-end", 1120, 940, 1.0, false), ("tips-off", 1120, 940, 1.0, false), ("corners-square", 1120, 940, 1.0, false), ("options-pill", 1120, 940, 1.0, false), ("corners-pill", 1120, 940, 1.0, false), ("update-choice", 1060, 530, 1.0, false), ("update-base", 1060, 530, 1.0, false), ("update-notes", 1060, 530, 1.0, false),
              ("earlier-menu", 1120, 940, 1.0, false), ("earlier-notice", 1120, 940, 1.0, false), ("earlier-final", 1120, 940, 1.0, false),
              ("earlier-least", 1060, 530, 1.0, false), ("copies-1", 1120, 940, 1.0, false), ("copies-3", 1120, 940, 1.0, false),
-             ("copies-40", 1120, 940, 1.0, false), ("copies-least", 1060, 530, 1.0, false)];
+             ("copies-40", 1120, 940, 1.0, false), ("copies-least", 1060, 530, 1.0, false),
+             ("ngbios-options", 1120, 940, 1.0, false), ("ngbios-options-own", 1120, 940, 1.0, false), ("ngbios-options-list", 1120, 940, 1.0, false), ("ngbios-options-tip", 1120, 940, 1.0, false), ("ngbios-options-least", 1060, 530, 1.0, false), ("ngbios-options-own-least", 1060, 530, 1.0, false),
+             ("ngbios-card", 1120, 940, 1.0, false), ("ngbios-card-new", 1120, 940, 1.0, false), ("ngbios-card-least", 1060, 530, 1.0, false), ("ngbios-card-hidpi", 2240, 1880, 2.0, false),
+             // the last: the chosen game becomes a Neo Geo one
+             ("games-ngbios", 1120, 940, 1.0, false)];
     if language != "en" && std::env::var("RETRO_RECOMP_PREVIEW_ONLY").is_err() {
         shots.retain(|shot| matches!(shot.0, "design" | "least" | "options" | "options-least" | "games" | "games-least" | "compiled-prompt" | "signed" | "signed-least" | "signed-bare" | "signed-long" | "signed-wide" | "signed-play" | "board"
                                           | "wall" | "wall-least" | "wall-icons" | "tile-tip" | "games-tip" | "welcome-arthur" | "wall-quit" | "wall-deck"
@@ -547,7 +551,7 @@ fn preview() {
         if ui.wall.open {
             front_end(&mut ui, &root, name);
         }
-        ui.options_open = name.starts_with("options");
+        ui.options_open = name.starts_with("options") || name.starts_with("ngbios-options");
         ui.games.open = name.starts_with("games") || name.starts_with("pane") || name == "signed-play";
         ui.games.card_width = if name == "games-narrow" { 190.0 } else { 0.0 };
         ui.games.card_closed = name.starts_with("games-closed") || name == "pane-closed";
@@ -579,6 +583,16 @@ fn preview() {
                 ui.overlay = crate::games_app::rename_prompt(&ui, key.into()).map(crate::overlay::Overlay::Prompt);
             }
         }
+        if name == "games-ngbios" {
+            // a Neo Geo game's card names the BIOS it was made with
+            ui.systems.insert("ng".into(), System { id: "ng".into(), label: "Neo Geo".into(), name: "SNK Neo Geo".into(), ..Default::default() });
+            (ui.games.list[0].title, ui.games.list[0].system) = ("Magician Lord".into(), "ng".into());
+            ui.games.card.firmware = "NeoFree BIOS".into();
+            ui.games.card.scores_wait = true;
+            ui.games.card.metadata = Json::parse(r#"{"release":"1990","developer":"ADK","publisher":"SNK","genre":"Platform","players":"1"}"#).unwrap();
+            let (strings, systems, order) = (&ui.strings, &ui.systems, &ui.system_order);
+            ui.games.refilter(strings, systems, order);
+        }
         if name == "games-covers" {
             let rows = r#"{"busy":false,"rows":[
                 {"key":"sms/1","title":"Alex Kidd in Miracle World","console":"Sega Master System","kind":"missing","state":"waiting","message":"","current":false,"thumb":null,"can_title":true},
@@ -591,8 +605,13 @@ fn preview() {
             ui.covers = Some(window);
         }
         if ui.options_open {
-            let machine = match name { "options-neogeo" | "options-machines-ng" => "ng", "options-megacd" => "megacd", "options-msx2plus" => "msx2plus", "options-least-machines" => "snes", "options-sms" => "sms", "options-gg" => "gg", _ => "scummvm" };
+            let machine = match name { "options-neogeo" | "options-machines-ng" => "ng", "options-megacd" => "megacd", "options-msx2plus" => "msx2plus", "options-least-machines" => "snes", "options-sms" => "sms", "options-gg" => "gg", _ if name.starts_with("ngbios") => "ng", _ => "scummvm" };
             ui.options.load(&answer, &ui.strings, machine);
+            if name.starts_with("ngbios-options-own") {
+                ui.options.set_text("ng_firmware", "own".into());
+                ui.options.set_text("ng_bios", r"D:\Retro-Recomp\datas\bios\Arcade\SNK\Neo Geo\neogeo.zip".into());
+                ui.options.statuses.insert("ng_bios".into(), ui.tr("ng_bios_dual"));
+            }
             if let Some((background, accent)) = &custom {
                 ui.options.set_text("theme", crate::theme::CUSTOM.into());
                 ui.options.set_text("theme_background", background.clone());
@@ -618,6 +637,7 @@ fn preview() {
                 "options-account" | "options-signed" => Part::Account,
                 "options-machines" | "options-machines-ng" | "options-neogeo" | "options-sms" | "options-gg" | "options-megacd" | "options-msx2plus"
                     | "options-least-machines" | "options-large-machines" => Part::Machines,
+                _ if name.starts_with("ngbios") => Part::Machines,
                 _ => Part::General,
             });
             ui.options.list_focus = name == "options-focus";
@@ -751,6 +771,17 @@ fn preview() {
             }
             ui.overlay = Some(Overlay::Sheet(sheet));
         }
+        if name.starts_with("ngbios-card") {
+            // asked before a line starts: Neo Geo games waiting, nothing running
+            ui.converting = false;
+            ui.systems.insert("ng".into(), System { id: "ng".into(), label: "Neo Geo".into(), name: "SNK Neo Geo".into(), ..Default::default() });
+            ui.queue.rows = ["Metal Slug", "Garou - Mark of the Wolves", "Blazing Star", "Windjammers"].iter().enumerate()
+                .map(|(index, title)| row(&format!("n{index}"), title, "ng", "waiting", "")).collect();
+            // what the converter says of the player: a BIOS with the console mode and games made with it, or neither (« -new »)
+            let known = if name.ends_with("-new") { r#"{"saves":"","console":false}"# } else { r#"{"saves":"carried","console":true}"# };
+            let logo = crate::firmware_app::logo(&root.join("assets"));
+            ui.overlay = Some(Overlay::Dialog(crate::firmware_app::card(&ui, &Json::parse(known).unwrap(), logo)));
+        }
         if name == "menu" {
             let items = vec![Item::Command { label: ui.tr("start_selected"), enabled: true, action: Action::None }, Item::Separator,
                              Item::Cascade { label: ui.tr("video_timing"), enabled: true, items: vec![
@@ -779,6 +810,19 @@ fn preview() {
             let mut card = crate::options_app::theme_card(&ui);
             card.fields[0].text = "Midnight blue".into();
             ui.overlay = Some(Overlay::Prompt(card));
+        }
+        // « ngbios-options-tip », « ngbios-options-list »: the words of the Neo Geo's BIOS row, and its list open
+        if name.starts_with("ngbios-options-") {
+            let column = &layout.options.as_ref().unwrap().columns[crate::options::PANEL];
+            let (rect, entries, chosen) = column.widgets.iter().find_map(|widget| match &widget.kind {
+                crate::options::Kind::Choice { pick: crate::options::Pick::Value(key, _), entries, chosen } if key == "ng_firmware" => Some((widget.rect, entries.clone(), *chosen)),
+                _ => None,
+            }).unwrap();
+            if name.ends_with("tip") {
+                ui.tooltip = Some((ui.tr("ng_firmware_hint"), (rect.x + rect.w / 2, rect.bottom() - 6)));
+            } else if name.ends_with("list") {
+                ui.overlay = Some(Overlay::Dropdown(crate::overlay::Dropdown::new(rect, entries, chosen, Action::OptionPicked)));
+            }
         }
         // the columns' menu open on a list's captions (columns.rs)
         if name == "queue-path-menu" || name.starts_with("games-columns") {

@@ -39,6 +39,8 @@ __pycache__/
 *.pack
 *.bin
 *.zip
+# The one ROM of the repository, ours and MIT (retrorecomp/neogeo_neofree.py).
+!assets/neofree-bios/neofree-bios-0.3.1.zip
 *.7z
 *.iso
 *.chd
@@ -217,6 +219,7 @@ profiles/*
 !assets/board-gem-platinum.png
 !assets/board-gem-diamond.png
 !assets/discord-symbol-white.png
+!assets/neofree-bios-logo.png
 !assets/Retro-Recomp.ico
 !assets/Retro-Recomp-icon-*.png
 !assets/Retro-Recomp-cartridge-256.png

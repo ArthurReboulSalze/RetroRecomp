@@ -167,6 +167,10 @@ def static_scan() -> bool:
 RECEIVED_GENERATION_TIMEOUT = 300       # with rows received from other players: a wrong root can make the generator loop (see GAME_BOY_ADVANCE.md)
 
 
+class GeneratorTimeout(ConversionError):
+    """The generator was stopped because it did not end in its time."""
+
+
 def generate_game(recompile: Path, rom_path: Path, config: Path, out: Path, emit: Callable[[str], None],
                   timeout: int = GENERATION_TIMEOUT) -> dict:
     """The cartridge's generated shards, sharded, from the engine's analysis plus our observations. A generator that does not end within `timeout`
@@ -177,7 +181,7 @@ def generate_game(recompile: Path, rom_path: Path, config: Path, out: Path, emit
                       *(['--max-functions', str(STATIC_MAX_FUNCTIONS)] if static_scan() else []),
                       '--codegen-shards', str(SHARD_COUNT), '--out', out], log=out.with_suffix('.log'), timeout=timeout)
     except subprocess.TimeoutExpired as error:
-        raise ConversionError(f'The generator did not end within {timeout} seconds (a root it was given makes it loop); it was stopped.') from error
+        raise GeneratorTimeout(f'The generator did not end within {timeout} seconds (a root it was given makes it loop); it was stopped.') from error
     found = re.search(r'discovered (\d+) functions \(arm=(\d+) thumb=(\d+)', result)
     return {'functions': int(found[1]) if found else None, 'arm': int(found[2]) if found else None,
             'thumb': int(found[3]) if found else None,
@@ -317,6 +321,23 @@ def _samples(path: Path) -> tuple:
     return tuple(found)
 
 
+# What the engine prints whatever happens, or as the detail of an error already named: never the reason a run stopped.
+_NOT_A_REASON = re.compile(r'runtime_trace: |self_heal: |save_flushed |bridge state for |last \d+ |#\d|cyc=|final_pc=|vblank_snapshot |[a-z_]+=\S')
+_REASON = re.compile(r'overflow|abort|fatal|undefined|unimplemented|cannot|did not|invalid|missing|terminate called|what\(\)', re.IGNORECASE)
+LAST_WORDS = 600                 # characters of the engine's output an error keeps
+
+
+def last_words(output: str) -> str:
+    """Why a run that ended with an error stopped, in the engine's own words: the last lines that name a failure (two at most), or its last lines when
+    none does. Paths are cut to their file name: the sentence goes into a report a player may send."""
+    lines = [line.strip() for line in output.splitlines() if line.strip()]
+    told = [line for line in lines if not _NOT_A_REASON.match(line)]
+    kept = [line for line in told if _REASON.search(line)][-2:] or told[-3:] or lines[-3:]
+    text = ' | '.join(dict.fromkeys(kept))
+    text = re.sub(r'(?:[A-Za-z]:|(?<![\w.]))[\\/](?:[^\\/\s":|]+(?: [^\\/\s":|]+)*[\\/])+', '', text)
+    return text if len(text) <= LAST_WORDS else text[:LAST_WORDS - 1] + '…'
+
+
 def run_scenario(host: Path, rom_path: Path, rom_sha1: str, bios_path: Path, folder: Path, scenario: str, frames: int,
                  script: Path | None, timeout: int = 900, reference: bool = False) -> Run:
     """Run the probe host headless for `frames` frames of one scenario and collect what it reports."""
@@ -348,8 +369,7 @@ def run_scenario(host: Path, rom_path: Path, rom_sha1: str, bios_path: Path, fol
         data = json.loads(coverage.read_text(encoding='utf-8'))
     except (OSError, ValueError):
         data = {}
-    aborted = next((line.strip() for line in result.stdout.splitlines()
-                    if 'overflow' in line or 'abort' in line.lower() or 'FATAL' in line), '') if result.returncode else ''
+    aborted = last_words(result.stdout) if result.returncode else ''
     (work / 'output.log').write_text(result.stdout, encoding='utf-8', errors='replace')
     picture = work / 'frame.png'
     # The engine's final line also prints `cycles=`: the cycles it spent in its idle pump, which stopped growing after the first

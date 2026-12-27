@@ -363,6 +363,19 @@ class MovedLayoutTests(unittest.TestCase):
 
 
 class ReplayFailureTests(unittest.TestCase):
+    def test_a_name_outside_ascii_does_not_hide_the_error(self):
+        # The player writes an install's file name as the Amiga holds it, in Latin-1 (Cogans Run: a no-break space).
+        with tempfile.TemporaryDirectory() as name:
+            def stopped(args, **_):
+                Path(args[args.index('--report') + 1]).write_bytes(b'{"stopped":true,"frames":7,"error":"File not found: Cogans\xa0Run"}')
+                return SimpleNamespace(returncode=2)
+            with patch.object(amiga_conversion, 'spawn', stopped), \
+                    self.assertRaisesRegex(amiga_conversion.ConversionError, 'stopped at frame 7: File not found: Cogans\xa0Run'):
+                amiga_conversion.replay(Path(name) / 'player.exe', Path(name) / 'run', 100, Path(name) / 'in.txt')
+            path = Path(name) / 'result.json'
+            path.write_text('{"error": "Café"}', encoding='utf-8')
+            self.assertEqual(amiga_conversion.read_result(path), {'error': 'Café'})
+
     def test_an_exit_with_no_message_says_it_was_stopped_from_outside_and_where(self):
         with tempfile.TemporaryDirectory() as name:
             folder = Path(name)

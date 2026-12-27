@@ -14,8 +14,8 @@ _UNSUPPORTED_METADATA = re.compile(r'\[cyc\] unsupported cartridge metadata for 
 
 # The boards a player has met and this version does not run, with the reason (docs/NES.md, "Boards not run").
 MAPPERS = {
-    6: 'iNES mapper 6 is the image format of a Front Fareast Magic Card copier, not a cartridge board: the program is that of '
-       'another mapper (Cosmo Carrier, for one, is a mapper 78 game). Use an image of the game\'s own cartridge.',
+    **{number: f'Mapper {number} is the image format of a Front Fareast Magic Card copier, not a cartridge board: the program is '
+               'that of another mapper, changed to run on the copier. Use an image of the game\'s own cartridge.' for number in (6, 8, 17)},
     15: 'Mapper 15 (the K-1029 board, a multicart with four banking modes) is not supported yet.',
     30: 'Mapper 30 (UNROM 512, the homebrew board with CHR RAM banks) is not supported yet.',
     37: 'Mapper 37 (an MMC3 with an outer bank register: Super Mario Bros., Tetris and Nintendo World Cup on one cartridge) '
@@ -63,7 +63,8 @@ def explain(output: str, data: bytes = b'') -> str | None:
     found = _UNSUPPORTED_METADATA.search(output)
     if found:
         mapper, submapper = int(found[1]), int(found[2])
-        named = SUBMAPPERS.get((mapper, submapper))
+        # A mapper number the engine does not know reaches this path too, before the other: the same sentence.
+        named = SUBMAPPERS.get((mapper, submapper)) or MAPPERS.get(mapper)
         if named:
             return named
         numbers = header_numbers(data)

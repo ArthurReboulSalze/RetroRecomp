@@ -418,4 +418,285 @@ PATCHES: tuple[tuple[str, str, str, str], ...] = (
      '        const char* value=std::getenv("GBARECOMP_STRICT_STATIC");\n        return value && value[0] && value[0]!=\'0\';\n    }();\n'
      '    if (!strict) return;\n',
      'strict interpreter check: the environment is read once'),
+    # The ARM7TDMI ignores the two low bits of the address of an ARM opcode, so a transfer that stays in or enters ARM state with bit 1 set runs the word below.
+    # The engine cleared bit 0 only: `bx pc` at an address with bit 1 set (Donkey Kong Country, Golden Sun - The Lost Age, Mario Golf: players' reports of
+    # 19 December 2026) went on two bytes too far, on shifted words, until one was undefined. Proof without a ROM: tools/gba_dispatch_selftest.py.
+    ('external/arm-recomp-core/profiles/armv4t_gba/arm_codegen.cpp',
+     '            body << indent << "uint32_t " << target_var << " = "\n'
+     '                 << read_reg_expr(ins.rm, ins, ctx) << ";\\n";\n'
+     '            body << indent << "g_cpu.R[15] = " << target_var << " & ~1u;\\n";\n',
+     '            body << indent << "uint32_t " << target_var << " = "\n'
+     '                 << read_reg_expr(ins.rm, ins, ctx) << ";\\n";\n'
+     '            // Retro-Recomp: ARM opcodes are fetched at word addresses, bit 1 of an ARM target is ignored (`bx pc` at an address with bit 1 set).\n'
+     '            body << indent << "if (!(" << target_var << " & 1u)) " << target_var << " &= ~3u;\\n";\n'
+     '            body << indent << "g_cpu.R[15] = " << target_var << " & ~1u;\\n";\n',
+     'ARM fetch alignment: BX (generated code)'),
+    ('external/arm-recomp-core/profiles/armv4t_gba/arm_codegen.cpp',
+     '            body << indent << "g_cpu.R[15] = " << val_var << " & ~1u;\\n";\n'
+     '            body << dynamic_refill_stmt(ins, val_var + " & ~1u",\n',
+     '            if (!ins.thumb) body << indent << val_var << " &= ~3u;\\n";   // Retro-Recomp: a word address (LDR PC keeps the ARM state)\n'
+     '            body << indent << "g_cpu.R[15] = " << val_var << " & ~1u;\\n";\n'
+     '            body << dynamic_refill_stmt(ins, val_var + " & ~1u",\n',
+     'ARM fetch alignment: LDR PC (generated code)'),
+    ('external/arm-recomp-core/profiles/armv4t_gba/arm_codegen.cpp',
+     '            body << indent << "g_cpu.R[15] = " << pcv << " & ~1u;\\n";\n'
+     '            body << dynamic_refill_stmt(ins, "g_cpu.R[15]",\n',
+     '            body << indent << "g_cpu.R[15] = " << pcv << (ins.thumb ? " & ~1u;\\n" : " & ~3u;\\n");   // Retro-Recomp: a word address in ARM state\n'
+     '            body << dynamic_refill_stmt(ins, "g_cpu.R[15]",\n',
+     'ARM fetch alignment: LDM of R15 alone (generated code)'),
+    ('external/arm-recomp-core/profiles/armv4t_gba/arm_codegen.cpp',
+     '                } else {\n'
+     '                    body << indent << "g_cpu.R[15] = " << pcv << " & ~1u;\\n";\n'
+     '                }\n',
+     '                } else {\n'
+     '                    body << indent << "g_cpu.R[15] = " << pcv << (ins.thumb ? " & ~1u;\\n" : " & ~3u;\\n");   // Retro-Recomp: a word address in ARM state\n'
+     '                }\n',
+     'ARM fetch alignment: LDM with R15 (generated code)'),
+    ('external/arm-recomp-core/profiles/armv4t_gba/interpreter.cpp',
+     '            cpu.R[15] = target & ~1u;\n',
+     '            cpu.R[15] = target & (cpu.thumb ? ~1u : ~3u);   // Retro-Recomp: ARM opcodes are fetched at word addresses\n',
+     'ARM fetch alignment: BX (interpreter)'),
+    ('external/arm-recomp-core/profiles/armv4t_gba/interpreter.cpp',
+     '                        cpu.R[15] = v & ~1u;\n'
+     '                    }\n'
+     '                    wrote_pc = true;\n'
+     '                } else {\n',
+     '                        cpu.R[15] = v & (i.thumb ? ~1u : ~3u);   // Retro-Recomp: a word address in ARM state\n'
+     '                    }\n'
+     '                    wrote_pc = true;\n'
+     '                } else {\n',
+     'ARM fetch alignment: LDM of R15 alone (interpreter)'),
+    ('external/arm-recomp-core/profiles/armv4t_gba/interpreter.cpp',
+     '                            cpu.R[15] = v & ~1u;\n',
+     '                            cpu.R[15] = v & (i.thumb ? ~1u : ~3u);   // Retro-Recomp: a word address in ARM state\n',
+     'ARM fetch alignment: LDM with R15 (interpreter)'),
+    ('external/arm-recomp-core/profiles/armv4t_gba/interpreter.cpp',
+     '    swap_r8_12_banks(cpu, old_mode, new_mode);\n'
+     '\n'
+     '    cpu.R[15] = new_pc;\n'
+     '}\n',
+     '    swap_r8_12_banks(cpu, old_mode, new_mode);\n'
+     '\n'
+     '    cpu.R[15] = new_pc & (cpu.thumb ? ~1u : ~3u);   // Retro-Recomp: aligned for the state the SPSR restores\n'
+     '}\n',
+     'ARM fetch alignment: exception return (interpreter)'),
+    ('src/armv4t/runtime_arm.cpp',
+     '        if (swi_ledger_validate(new_pc, &ledger_pc)) {\n'
+     '            new_pc = ledger_pc;\n'
+     '        }\n'
+     '    }\n'
+     '    g_cpu.R[15] = new_pc;\n',
+     '        if (swi_ledger_validate(new_pc, &ledger_pc)) {\n'
+     '            new_pc = ledger_pc;\n'
+     '        }\n'
+     '    }\n'
+     '    g_cpu.R[15] = new_pc & ((spsr & CPSR_T_BIT) ? ~1u : ~3u);   // Retro-Recomp: aligned for the state the SPSR restores\n',
+     'ARM fetch alignment: exception return (runtime)'),
+    ('src/recompile/function_finder.cpp',
+     '        uint32_t target = raw & ~uint32_t{1};\n'
+     '        const uint32_t target_step =\n'
+     '            (target_mode == CpuMode::Thumb) ? 2u : 4u;\n',
+     '        // Retro-Recomp: an ARM target is a word address, whatever its bit 1.\n'
+     '        uint32_t target = raw & (target_mode == CpuMode::Thumb ? ~uint32_t{1} : ~uint32_t{3});\n'
+     '        const uint32_t target_step =\n'
+     '            (target_mode == CpuMode::Thumb) ? 2u : 4u;\n',
+     'ARM fetch alignment: a resolved target (finder)'),
+    # The generated code's call-return stack (1,024 entries, one host frame each) is not an error when it is full: a Thumb `bl` used as a long branch in a
+    # loop whose head the engine cannot prove free of LR (a jump table: Banjo-Kazooie - Grunty's Revenge) leaves one entry a turn until the next VBlank.
+    # Proof without a ROM: tools/gba_dispatch_selftest.py.
+    ('src/armv4t/runtime_arm.cpp',
+     '    if (g_call_return_depth >= kCallReturnStackSize) {\n'
+     '        std::fprintf(stderr,\n'
+     '                     "runtime_arm: generated call-return stack overflow "\n'
+     '                     "at return_pc=0x%08X\\n",\n'
+     '                     pc);\n'
+     '        runtime_trace_dump_recent(96);\n'
+     '        std::abort();\n'
+     '    }\n',
+     '    if (g_call_return_depth >= kCallReturnStackSize) {\n'
+     '        // Retro-Recomp: not an error. A guest may leave calls it never returns through (a Thumb `bl` used as a long branch in a loop); every\n'
+     "        // entry is a hint, a return that finds none dispatches. The callee's first instruction yields and the host frames unwind; the\n"
+     "        // guest's state and clock do not change. A match runs in short slices whose entries become evictable: the hint is only skipped.\n"
+     '        static unsigned long long unwinds = 0;\n'
+     '        if ((++unwinds & (unwinds - 1u)) == 0)\n'
+     '            std::fprintf(stderr, "runtime_arm: call-return stack full at return_pc=0x%08X, host frames unwound (#%llu)\\n", pc, unwinds);\n'
+     '        if (!g_resumable_context) g_call_return_unwind = 1;\n'
+     '        return;\n'
+     '    }\n',
+     'Call-return stack full: unwind instead of aborting'),
+    ('src/armv4t/runtime_arm.cpp',
+     'extern "C" int runtime_call_should_return(uint32_t target_pc) {\n',
+     '// Retro-Recomp: set when a call found the stack full. runtime_should_yield() then unwinds the generated code as it does at a VBlank, and the loop\n'
+     '// that dispatches next (the runner, or runtime_irq for a handler) drops the entries: no host frame waits on them any more.\n'
+     'extern "C" int g_call_return_unwind = 0;\n'
+     '\n'
+     '// Called by a loop that is about to dispatch: the host frames above it are gone, so are the entries above the active IRQ floor.\n'
+     'extern "C" void runtime_call_return_unwound(void) {\n'
+     '    if (!g_call_return_unwind) return;\n'
+     '    g_call_return_unwind = 0;\n'
+     '    g_call_return_depth = g_call_return_floor;\n'
+     '    clamp_call_return_hostless();\n'
+     '}\n'
+     '\n'
+     'extern "C" int runtime_call_should_return(uint32_t target_pc) {\n',
+     'Call-return stack full: the end of the unwinding'),
+    ('src/armv4t/runtime_arm.cpp',
+     '    auto drive_irq_instruction = []() {\n',
+     "    const int saved_unwind = g_call_return_unwind;          // Retro-Recomp: the interrupted code's own request waits for its handler\n"
+     '    g_call_return_unwind = 0;\n'
+     '    auto drive_irq_instruction = []() {\n'
+     '        runtime_call_return_unwound();\n',
+     'Call-return stack full: an interrupt handler unwinds to its own loop'),
+    ('src/armv4t/runtime_arm.cpp',
+     '    --g_irq_nest_depth;\n'
+     '}\n'
+     '\n',
+     '    g_call_return_unwind = saved_unwind;\n'
+     '    --g_irq_nest_depth;\n'
+     '}\n'
+     '\n',
+     "Call-return stack full: the interrupted code's request comes back"),
+    ('src/armv4t/runtime_arm.cpp',
+     '    g_swi_ledger_depth = 0;\n'
+     '    gbarecomp::runtime_arm::g_bus_handle = bus_handle;\n',
+     '    g_swi_ledger_depth = 0;\n'
+     '    g_call_return_unwind = 0;\n'
+     '    gbarecomp::runtime_arm::g_bus_handle = bus_handle;\n',
+     'Call-return stack full: no request at a start'),
+    ('src/armv4t/runtime_arm.h',
+     'bool runtime_should_yield(void);\n',
+     'bool runtime_should_yield(void);\n'
+     'extern int g_call_return_unwind;               // Retro-Recomp: the generated code unwinds to the loop that dispatches (read before every instruction)\n'
+     'void runtime_call_return_unwound(void);\n',
+     'Call-return stack full: declarations'),
+    ('src/runtime/runtime_bus_bridge.cpp',
+     '    auto* bus = gbarecomp::g_active_bus;\n'
+     '\n'
+     '    // ── BIOS open-bus prefetch latch (MC-HP-002) ─────────────────────────\n',
+     '    if (g_call_return_unwind) return true;          // Retro-Recomp: before the latch, whose PC may be of code left behind\n'
+     '    auto* bus = gbarecomp::g_active_bus;\n'
+     '\n'
+     '    // ── BIOS open-bus prefetch latch (MC-HP-002) ─────────────────────────\n',
+     'Call-return stack full: the yield, before the BIOS latch'),
+    ('src/runtime/runtime.cpp',
+     '             g_runtime_force_interp_hook(step_pc, step_thumb))) {\n'
+     '            runtime_force_interp_step();\n',
+     '             g_runtime_force_interp_hook(step_pc, step_thumb))) {\n'
+     '            runtime_call_return_unwound();\n'
+     '            runtime_force_interp_step();\n',
+     'Call-return stack full: the runner (interpreter)'),
+    ('src/runtime/runtime.cpp',
+     '        } else {\n'
+     '            runtime_dispatch(g_cpu.R[15]);\n'
+     '        }\n'
+     '        ++taken;\n',
+     '        } else {\n'
+     '            runtime_call_return_unwound();\n'
+     '            runtime_dispatch(g_cpu.R[15]);\n'
+     '        }\n'
+     '        ++taken;\n',
+     'Call-return stack full: the runner (generated code)'),
+    # A thread switch in an interrupt handler (tools/gba_dispatch_selftest.py). The handler of a game with threads saves the interrupted thread, writes
+    # another one's registers where the BIOS takes them back and returns to that one. The engine put R0-R3 and R12 of the interrupted thread back
+    # after the BIOS had restored the new thread's, and the generated code that was interrupted went on with its next instruction whatever address
+    # the handler had returned to: old code on the new thread's stack, until a jump to nowhere stopped the game (The Ant Bully, 27 Dec 2026). The
+    # registers are now what the BIOS code restores. When the return address or state is not the interrupted one, the CPU is kept as the handler left it,
+    # the host frames unwind as for a full call-return stack (above), and the loop that dispatches next puts that CPU back.
+    ('src/armv4t/runtime_arm.cpp',
+     'uint32_t g_call_return_hostless = 0;\n',
+     'uint32_t g_call_return_hostless = 0;\n'
+     '// Retro-Recomp: an interrupt handler returned to other code than the interrupted one (a thread switch). The CPU as it left it: the interrupted\n'
+     '// generated instruction still writes its own PC and state while its host frames unwind.\n'
+     'bool g_thread_switch = false;\n'
+     'ArmCpuState g_thread_switch_cpu = {};\n',
+     'Thread switch in an interrupt: the CPU of the new thread'),
+    ('src/armv4t/runtime_arm.cpp',
+     '    g_call_return_unwind = 0;\n'
+     '    g_call_return_depth = g_call_return_floor;\n',
+     '    g_call_return_unwind = 0;\n'
+     '    if (g_thread_switch) { g_cpu = g_thread_switch_cpu; g_thread_switch = false; }\n'
+     '    g_call_return_depth = g_call_return_floor;\n',
+     'Thread switch in an interrupt: the new thread runs'),
+    ('src/armv4t/runtime_arm.cpp',
+     '    g_cpu.R[0]  = saved_r0;\n'
+     '    g_cpu.R[1]  = saved_r1;\n'
+     '    g_cpu.R[2]  = saved_r2;\n'
+     '    g_cpu.R[3]  = saved_r3;\n'
+     '    g_cpu.R[12] = saved_r12;\n',
+     '    if (g_bios_hle_hook) {          // Retro-Recomp: the BIOS code restores them itself, and a handler may have changed what it restores\n'
+     '        g_cpu.R[0]  = saved_r0;\n'
+     '        g_cpu.R[1]  = saved_r1;\n'
+     '        g_cpu.R[2]  = saved_r2;\n'
+     '        g_cpu.R[3]  = saved_r3;\n'
+     '        g_cpu.R[12] = saved_r12;\n'
+     '    }\n',
+     'Thread switch in an interrupt: the registers the BIOS restored stay'),
+    ('src/armv4t/runtime_arm.cpp',
+     '            for (unsigned i = 0; i < 4; ++i) g_cpu.R[i] = frame.preserved[i];\n'
+     '            g_cpu.R[12] = frame.preserved[4];\n',
+     '            if (g_bios_hle_hook) {          // Retro-Recomp: as in runtime_irq_once\n'
+     '                for (unsigned i = 0; i < 4; ++i) g_cpu.R[i] = frame.preserved[i];\n'
+     '                g_cpu.R[12] = frame.preserved[4];\n'
+     '            }\n',
+     'Thread switch in an interrupt: the registers the BIOS restored stay (a match)'),
+    ('src/armv4t/runtime_arm.cpp',
+     'extern "C" void runtime_irq(uint32_t return_address) {\n'
+     '    runtime_irq_once(return_address);\n'
+     '    while (!g_resumable_context && runtime_irq_pending_now()) runtime_irq_once(g_cpu.R[15]);\n',
+     'extern "C" void runtime_irq(uint32_t return_address) {\n'
+     '    const uint32_t state = g_cpu.cpsr & CPSR_T_BIT;\n'
+     '    runtime_irq_once(return_address);\n'
+     '    while (!g_resumable_context && runtime_irq_pending_now()) runtime_irq_once(g_cpu.R[15]);\n'
+     '    if (!g_resumable_context && (g_cpu.R[15] != return_address || (g_cpu.cpsr & CPSR_T_BIT) != state)) {\n'
+     '        g_thread_switch_cpu = g_cpu;\n'
+     '        g_thread_switch = true;\n'
+     '        g_call_return_unwind = 1;\n'
+     '    }\n',
+     'Thread switch in an interrupt: a return to other code unwinds the interrupted one'),
+    ('src/armv4t/runtime_arm.cpp',
+     '    g_call_return_unwind = 0;\n'
+     '    gbarecomp::runtime_arm::g_bus_handle = bus_handle;\n',
+     '    g_call_return_unwind = 0;\n'
+     '    g_thread_switch = false;\n'
+     '    gbarecomp::runtime_arm::g_bus_handle = bus_handle;\n',
+     'Thread switch in an interrupt: no switch at a start'),
+    ('src/runtime/runtime_arm_default_aborts.cpp',
+     'extern "C" void runtime_dispatch_miss(uint32_t target_pc) {\n'
+     '    const std::uint32_t entry_pc = target_pc & ~1u;\n',
+     'extern "C" void runtime_dispatch_miss(uint32_t target_pc) {\n'
+     '    if (g_call_return_unwind) return;          // Retro-Recomp: the host frames unwind, the next loop dispatches\n'
+     '    const std::uint32_t entry_pc = target_pc & ~1u;\n',
+     'Thread switch in an interrupt: the code left behind misses nothing'),
+    ('src/runtime/runtime_arm_default_aborts.cpp',
+     '    for (;;) {\n'
+     '        // Sync interp -> g_cpu (pre-execution state) so the fingerprint ring,\n',
+     '    for (;;) {\n'
+     '        if (max_instrs == 0u && g_call_return_unwind) { yielded = true; break; }   // Retro-Recomp: the next loop dispatches\n'
+     '        // Sync interp -> g_cpu (pre-execution state) so the fingerprint ring,\n',
+     'Thread switch in an interrupt: the bridge unwinds as the generated code does'),
+    ('src/runtime/runtime.cpp',
+     '            runtime_call_return_unwound();\n'
+     '            runtime_dispatch(g_cpu.R[15]);\n'
+     '        }\n'
+     '        ++taken;\n',
+     '            runtime_call_return_unwound();\n'
+     '            runtime_dispatch(g_cpu.R[15]);\n'
+     '        }\n'
+     '        runtime_call_return_unwound();          // Retro-Recomp: what looks at the CPU between two steps sees the new thread\n'
+     '        ++taken;\n',
+     'Thread switch in an interrupt: the runner sees the new thread'),
+    # Bit 4 of the CPSR is always 1 on the ARM7TDMI (the SingleStepTests vectors of MSR agree): a write that clears the mode field gives user mode.
+    # The engine kept a mode of 0. Banjo-Kazooie - Grunty's Revenge writes 0x40000000 there to set the Z flag: the per-VBlank yield, which
+    # knows user and system mode only, then never came, and a run went on for thousands of frames past its end (27 Dec 2026).
+    ('src/armv4t/runtime_arm.cpp',
+     '    uint32_t old_cpsr = g_cpu.cpsr;\n'
+     '    uint32_t new_cpsr = (old_cpsr & ~bytewise) | (value & bytewise);\n',
+     '    uint32_t old_cpsr = g_cpu.cpsr;\n'
+     '    uint32_t new_cpsr = (old_cpsr & ~bytewise) | ((value | 0x10u) & bytewise);          // Retro-Recomp: bit 4 of the mode is always 1\n',
+     'Mode bit 4 of the CPSR is always 1 (generated code)'),
+    ('external/arm-recomp-core/profiles/armv4t_gba/interpreter.cpp',
+     '            if (!privileged) byte_mask &= 0xFF000000u;\n',
+     '            if (!privileged) byte_mask &= 0xFF000000u;\n'
+     '            src |= 0x10u;          // Retro-Recomp: bit 4 of the mode is always 1\n',
+     'Mode bit 4 of the CPSR is always 1 (interpreter)'),
 )

@@ -492,6 +492,14 @@ impl App {
     }
 
     fn mp_reconvert(&mut self, standard: Option<String>, key: Option<String>, repick: bool) {
+        if self.ui.converting {
+            self.mp_reconvert_now(standard, key, repick);           // joins the line: not asked about
+        } else if self.can_reconvert() {
+            self.ask_firmware(crate::firmware_app::Start::Room { standard, key, repick });
+        }
+    }
+
+    pub(crate) fn mp_reconvert_now(&mut self, standard: Option<String>, key: Option<String>, repick: bool) {
         let mut fields = vec![("repick".to_string(), Json::Bool(repick))];
         if let Some(standard) = standard {
             fields.push(("standard".into(), standard.into()));

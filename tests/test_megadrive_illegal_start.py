@@ -6,7 +6,7 @@ import unittest
 from retrorecomp import megadrive, megadrive_bus
 from retrorecomp.core import ConversionError
 
-REFUSED_STACK, REFUSED_ENTRY = 'reset stack is outside writable RAM', 'not valid ROM entries'
+REFUSED_STACK, REFUSED_ENTRY = 'reset stack is an odd address', 'not a valid ROM entry'
 
 
 class Image:
@@ -38,28 +38,32 @@ class IllegalStartTests(unittest.TestCase):
     def test_any_other_first_word_is_refused_as_before(self):
         # NEG.W D0 and NEG.W (A0) are instructions; the others are not the reviewed case.
         for word in (0x4440, 0x4447, 0x4450, 0x4408, 0x4488, 0x4E71):
-            with self.subTest(word=hex(word)), self.assertRaisesRegex(ConversionError, REFUSED_STACK):
+            with self.subTest(word=hex(word)), self.assertRaisesRegex(ConversionError, REFUSED_ENTRY):
                 megadrive.vectors(image(ssp=word << 16 | 0x4C44))
-        # ILLEGAL ($4AFC) as the high word puts the stack in work RAM: the reset vector 0 is what is refused.
+        # ILLEGAL ($4AFC) as the high word is not the reviewed case either: the reset vector 0 is what is refused.
         with self.assertRaisesRegex(ConversionError, REFUSED_ENTRY):
             megadrive.vectors(image(ssp=0x4AFC4C44))
 
     def test_an_odd_stack_or_a_bad_vector_is_refused(self):
-        for bad in (dict(ssp=0x444E4C45), dict(illegal=0), dict(illegal=0x1FE), dict(illegal=0x201),
-                    dict(illegal=0x1000), dict(illegal=0xFF0000)):
-            with self.subTest(**bad), self.assertRaisesRegex(ConversionError, REFUSED_STACK):
+        with self.assertRaisesRegex(ConversionError, REFUSED_STACK):
+            megadrive.vectors(image(ssp=0x444E4C45))
+        for bad in (dict(illegal=0), dict(illegal=0x1FE), dict(illegal=0x201), dict(illegal=0x1000), dict(illegal=0xFF0000)):
+            with self.subTest(**bad), self.assertRaisesRegex(ConversionError, REFUSED_ENTRY):
                 megadrive.vectors(image(**bad))
 
     def test_the_refusal_of_a_bad_entry_gives_its_numbers(self):
         # A player's report had only the sentence: the next one says which vector, and how long the cartridge is.
         with self.assertRaisesRegex(ConversionError, r'reset vector \$000301, 4096 bytes') as caught:
             megadrive.vectors(image(ssp=0xFFFE00, pc=0x301))
-        self.assertIn('not valid ROM entries', str(caught.exception))
+        self.assertIn(REFUSED_ENTRY, str(caught.exception))
 
     def test_a_reset_pc_other_than_zero_is_an_ordinary_cartridge(self):
-        for pc in (2, 8, 0x200):
-            with self.assertRaisesRegex(ConversionError, REFUSED_STACK):
-                megadrive.vectors(image(pc=pc))
+        # Its stack is then a value the program loads again before it uses it, or not: the test runs say which.
+        with self.assertRaisesRegex(ConversionError, REFUSED_ENTRY):
+            megadrive.vectors(image(pc=2))
+        for pc in (8, 0x200):
+            found = megadrive.vectors(image(pc=pc))
+            self.assertEqual((found['entry'], found['ssp'], 'illegal_start' in found), (pc, 0x444E4C44, False))
         with self.assertRaisesRegex(ConversionError, REFUSED_ENTRY):
             megadrive.vectors(image(ssp=0xFFFE00))
         self.assertNotIn('illegal_start', megadrive.vectors(image(ssp=0xFFFE00, pc=0x200)))

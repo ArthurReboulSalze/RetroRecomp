@@ -16,7 +16,7 @@ from .core import slug, executable_name, ConversionError, StopRequested, reset_s
 from .i18n import tr
 from .library import atomic_json, file_sha256
 from .build_cleanup import release_build
-from . import conversion_counts, core_budget, disc_digests, export_identity, report_folders
+from . import bios_choice, conversion_counts, core_budget, disc_digests, export_identity, report_folders
 from . import __version__, timings
 from .publishing import publish_build, stage_build
 from .report_schema import fallback_summary, with_schema_v2
@@ -612,7 +612,7 @@ def leaves_as_it_is(item: BatchItem, game_output: Path, target: Path, report_pat
                              lambda text: None, options, {})
     conversion.settle_cover()
     conversion.resolve_settings()
-    return conversion.is_current()
+    return conversion.is_current() or conversion.waits_for_choice()
 
 
 class _Conversion:
@@ -627,15 +627,19 @@ class _Conversion:
         self.reports, self.target, self.previous_executables = reports, target, previous_executables
         self.emit, self.options, self.result = emit, options, result
         self.report_path = reports / report_folders.REPORT
+        self.pending, self.scores_record, self.bios_unasked = False, None, ()
         self.shown = set()                      # what the conversion said: the publication does not repeat it
         self.inherited = self.legacy = self.shared_used = self.known_used = None
 
     def run(self):
         self.settle_cover()
         self.resolve_settings()
+        if self.left_for_choice():
+            return
         self.keep_folder_choices()
         if self.up_to_date():
             return
+        self.scores_record = (report_folders.read_report(self.report_path) or {}).get(bios_choice.SCORES)     # the converter writes the report anew
         self.choose_paths()
         self.convert()
         self.complete_report()
@@ -662,6 +666,7 @@ class _Conversion:
         self.force = settings.pop('force', False)
         # Forcing from the queue rediscovers; Reconvert may still upgrade.
         self.rediscover = settings.pop('rediscover', self.force)
+        self.bios_unasked = settings.pop(bios_choice.UNASKED, ())         # never part of the request: bios_choice.apply
         # What the shared base gave this ROM before the batch (online.prepare_batch):
         # it may choose the quick plan below and is never part of the request.
         self.shared = (settings.pop('shared_paths', None) or {}).get(f'{system.id}:{item.sha256}')
@@ -719,10 +724,12 @@ class _Conversion:
         item, target, report_path, emit = self.item, self.target, self.report_path, self.emit
         if not self.is_current():
             return False
-        self.place_launcher(json.loads(report_path.read_text(encoding='utf-8')))
+        self.report = json.loads(report_path.read_text(encoding='utf-8'))
+        self.place_launcher(self.report)
         emit(f'{item.title}: up to date; same version/settings and no new fallback hints.')
         from .msu1_pack import place_for
         place_for(self.system.id, item.path, target, item.title, item.sha256, emit)
+        self.other_bios_saves(made=False)
         self.result.update(status='current', executable=str(target), report=str(report_path), **_missing_hardware(report_path))
         return True
 
@@ -999,6 +1006,54 @@ class _Conversion:
         if getattr(self, 'earlier_taken', None):
             self.result['earlier_replaced'] = self.earlier_taken.executable.name
 
+    def other_bios_saves(self, made=True):
+        """The scores this game had with the player's own BIOS, when it was made again with a free one (bios_choice.py). `made`: just now;
+        False: the export there is left as it is, and what an earlier delivery left for later is tried again. The game is delivered
+        already: what goes wrong here, Stop included, is said and tried again later, never an error of the game."""
+        from . import player_copies
+        earlier = self.scores_record if made else self.report.get(bios_choice.SCORES)
+        if not isinstance(earlier, dict) or bios_choice.of_report(self.system.id, self.report) == bios_choice.OWN:
+            earlier = None
+        if not made and earlier and earlier.get('final'):
+            return
+        exes = [self.target, *self.previous_executables]
+        try:
+            done = bios_choice.delivered(self.system.id, self.game_output, self.target, self.report,
+                                         lambda: bool(self.pending) or player_copies.game_running(exes), earlier)
+        except StopRequested:
+            done = bios_choice.not_yet(self.system.id, 'Stop was pressed. It is tried again the next time the game is converted.', earlier)
+        except (OSError, ValueError, KeyError, RuntimeError, subprocess.SubprocessError) as exc:
+            done = bios_choice.not_yet(self.system.id, f'{exc}. It is tried again the next time the game is converted.', earlier)
+        record = done.record() if done is not None else earlier
+        if done is not None:
+            self.emit(f'{self.item.title}: {done.line}')
+        if record is not None and record != self.report.get(bios_choice.SCORES):
+            self.report[bios_choice.SCORES] = record
+            try:
+                if made:
+                    self.report = _write_report(self.report_path, self.report)
+                else:
+                    atomic_json(self.report_path, self.report)      # the times in it stay those of its conversion
+            except OSError as exc:                                  # a folder that refuses writes: the line above said what became of them
+                self.emit(f'{self.item.title}: its report could not be written ({exc}).')
+        if record is not None and not record.get('final'):
+            self.result[bios_choice.SCORES] = record                # for the window: the player closes the game and converts again
+
+    def waits_for_choice(self) -> bool:
+        """The export there was made with the player's own BIOS, none is set any more and the player chose nothing: it is never made
+        again with the free one unasked (bios_choice.py)."""
+        exes = [path for path in (self.target, *self.previous_executables) if path.is_file()] if self.system.id in self.bios_unasked else []
+        return bool(exes) and bios_choice.waits(self.system.id, self.settings, self.bios_unasked,
+                                                report_folders.read_report(self.report_path), exes)
+
+    def left_for_choice(self) -> bool:
+        if not self.waits_for_choice():
+            return False
+        message = tr(bios_choice.needed(self.system.id), self.options.get('language') or 'en')
+        self.emit(f'[{self.position} - {self.item.title}] {message}')
+        self.result.update(status='skipped', message=message)
+        return True
+
     def record_receipt(self):
         """The receipt freshness compares at the next batch: the request, the stamps and the bytes published."""
         from .freshness import digest, feedback, request_parts
@@ -1048,6 +1103,7 @@ class _Conversion:
         if self.shared_used:
             self.result['shared_paths'] = self.shared_used
         self.earlier_left()
+        self.other_bios_saves()
         line = timings.describe(report.get('timings'))
         if line:
             emit(f'{item.title}: {line}')

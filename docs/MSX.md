@@ -34,6 +34,8 @@ that BIOS and code translated from it, as on the other machines that take your o
    reference being equal on a broken run too. On 139 mapper cartridges of a player's two folders: five changed mapper, each checked on its
    picture (Animal Land, King Knight, Girly Block, Han Seimei Senki Andorogynus, Penguin-kun Wars 2), and five that stayed on the BIOS's
    screen under every mapper are now refused (Harryfox Yki No Maoh, Tumego 120, The Eidolon, Mirai, Super Load Runner).
+   A refusal on this board says first to try the game as an MSX2 one (1.15.7): nothing in a cartridge names its machine, and an MSX2 cartridge
+   given as a plain `.rom` is converted here (section 9, the order of the choice).
 2. **Native code.** The cartridge and the BIOS are translated ahead of time to C by the shared banked Z80 chain, the one the Master System and the Game
    Gear use (`retrorecomp/z80_chain.py`), on the MSX's own description: a region map of eight 8 KiB regions with the cartridge and the BIOS as sources,
    one wait state per M1 cycle, and /INT read at the end of each instruction. Code run from RAM is learned and translated with byte guards. What the

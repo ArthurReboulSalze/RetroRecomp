@@ -32,7 +32,7 @@ guessed: from 1.15.0 each of its slaves is a game of its own, one row each, with
 « archive SHA-256:slave member name »), report, library folder and export, titled with the slave's own name
 ([variants](ARCHITECTURE.md#variants-one-file-several-games)); before, it was refused (« Unknown console »). A machine is chosen per
 archive: the Amiga 1200 when it sits in an Amiga 1200 folder, or when one of its games asks for a 68020 or AGA, accepts only a Kickstart made for a 68020, or is one of three installs
-that need one without saying so (BMX Simulator, Suspicious Cargo, Raider). The install's folder is found wherever it sits in the archive (1.15.0): inside
+that need one without saying so (BMX Simulator, Fusion, Raider, Steel, Suspicious Cargo). The install's folder is found wherever it sits in the archive (1.15.0): inside
 another folder or with its release in its name (`3DPool_v1.2_0621/`). The archive's file name never decides: several slaves at the
 archive's root are several games, whatever the archive is called. Known limit (plausible, none in the maintainer's library): a
 collection whose games sit in sub-folders, where exactly one slave bears its sub-folder's name, is read as that one game.
@@ -128,6 +128,8 @@ and shares none. The player supplies the install; Retro-Recomp publishes no game
    standard window is shown (320 x 256 PAL, 320 x 200 NTSC). In the window and the first fullscreen mode the picture grows in whole
    steps of one lores pixel per line (320 x 256 PAL: 2x at 640 x 512, 3x at 960 x 768), as the other machines do; the second
    fullscreen mode fills the screen with the 4:3 aspect. The window opens at 3x.
+   A game that goes to 60 Hz itself (Fury of the Furries) draws 262 or 263 lines: the rows below them are black (1.15.7). Such a game runs at its own speed on a
+   screen that is not at 50 Hz; on a 50 Hz screen it is locked to 50 frames a second, about 16 % slow, with gaps in the sound (measured on a stand-in screen, open).
 8. **The CPU's speed (1.7.6), a player's option.** The row « CPU speed » of the options (Ctrl+F2) sets Normal (the model's own clock: the
    68000's 7 MHz, the A1200's 68EC020 at 14 MHz), x2 or x4, as an accelerator card gave; it is kept per game (`cpu.cfg` beside its quick
    state). vAmiga runs the CPU's own cycles faster, while chip-bus and CIA accesses keep the chipset's pace. The conversion never uses
@@ -521,7 +523,8 @@ not changed by it.
   `resload_SetCPU`, `resload_SetCACR` and `resload_FlushCache` drive the instruction cache. The Blitter is busy from the write that starts it. Gayle, IDE, PCMCIA and the CD32's Akiko are not modelled (vAmiga
   has none): WHDLoad installs do not need them.
 - **Which installs.** An `.lha` chosen as Amiga 1200, kept in a folder named `amiga1200` (or `a1200`, `aga`), or whose slave asks for a
-  68020 or for AGA (`WHDLF_Req68020`, `WHDLF_ReqAGA`). Any other install stays the Amiga 500's.
+  68020 or for AGA (`WHDLF_Req68020`, `WHDLF_ReqAGA`), or is named as an AGA game's (« Body Blows AGA », `TrollsAGA.Slave`): the slaves of
+  WHDLoad's first years never set the flag. Any other install stays the Amiga 500's, a name that says « ECS/AGA » included.
 - **Native code.** The 68EC020 instructions seen running become Moira's 68020 code specialised per opcode, with the same one-comparison
   guard as on the Amiga 500. A 68020 instruction's length depends on its extension words (up to 22 bytes): `retrorecomp/m68020_lengths.py`
   holds Moira's own table of where they sit, and the conversion checks it against the Moira it builds. The observation window is 16 bytes: a MOVE between two full-extension

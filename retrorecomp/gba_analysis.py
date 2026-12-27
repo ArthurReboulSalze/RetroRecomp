@@ -307,7 +307,7 @@ def observations_from_misses(misses, rom: bytes, iwram: bytes | None, ewram: byt
     learned, unresolved = Observations(), []
     for miss in misses:
         flag = THUMB if miss.thumb else 0
-        address = miss.address & ~1
+        address = miss.address & (~1 if miss.thumb else ~3)            # an ARM opcode is fetched at a word address
         if ROM_BASE <= address < ROM_BASE + min(len(rom), ROM_MAX):
             learned.roots.add((address - ROM_BASE) | flag)
             continue
@@ -406,11 +406,12 @@ def record(sha256: str, size: int, core: str, observations: Observations) -> dic
 
 
 def observations_of(document: dict) -> Observations:
-    """The paths of a validated record (the reverse of `record`)."""
+    """The paths of a validated record (the reverse of `record`). An ARM root off the word grid, which the engine recorded before it aligned its ARM
+    jumps (1.15.6 and older), is dropped: the console runs nothing there."""
     paths = path_profiles.validate_game(document)['cpus'].get(SECTION[0], {}).get('paths', {})
     found = Observations()
     for block in paths.get('entries', ()):
-        found.roots |= {row[0] for row in path_profiles.decode_table(block['table'], 1, 1 << 20)}
+        found.roots |= {row[0] for row in path_profiles.decode_table(block['table'], 1, 1 << 20) if row[0] & THUMB or not row[0] % 4}
     for block in paths.get('spans', ()):
         found.spans |= {tuple(row) for row in path_profiles.decode_table(block['table'], 3, 1 << 20)}
     return found

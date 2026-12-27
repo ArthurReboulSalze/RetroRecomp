@@ -16,6 +16,8 @@ mod bundle_app;
 mod bundle_tests;
 mod columns;
 mod copies;
+mod firmware_app;
+mod firmware_card;
 mod covers;
 mod cover_cache;
 mod credits;

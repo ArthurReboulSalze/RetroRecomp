@@ -564,7 +564,7 @@ class GamesServices(BundleServices, CoverApplier):
             if cover is None:           # its machine's icon, as in the front-end
                 from .cover_apply import stand_in
                 cover = stand_in(game.system, bool(self.saved.get('online_cover', True)))
-            return {'cover': thumbnail(cover), 'metadata': cards.metadata(game, language)}
+            return {'cover': thumbnail(cover), 'metadata': cards.metadata(game, language), **self.firmware_of(game)}
         self.card_worker('card', key, work)
         return {}
 

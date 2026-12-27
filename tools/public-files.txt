@@ -183,6 +183,8 @@ assets/locales/ja.json
 assets/locales/ru.json
 assets/locales/zh.json
 assets/mitchell-catalogue.json
+assets/neofree-bios-logo.png
+assets/neofree-bios/neofree-bios-0.3.1.zip
 assets/neogeo-catalogue.json
 assets/release-stamps.json
 assets/rom-folders.json
@@ -320,6 +322,8 @@ gui/src/display.rs
 gui/src/earlier.rs
 gui/src/extras.rs
 gui/src/extras_app.rs
+gui/src/firmware_app.rs
+gui/src/firmware_card.rs
 gui/src/form.rs
 gui/src/games.rs
 gui/src/games_app.rs
@@ -420,6 +424,7 @@ licenses/misc-fixed.md
 licenses/mitchell.md
 licenses/mupen64plus-next.md
 licenses/musashi.md
+licenses/neofree-bios.md
 licenses/nesrecomp.md
 licenses/pcenginerecomp.md
 licenses/psxrecomp-game.md
@@ -611,6 +616,7 @@ native/c64_machine/CMakeLists.txt
 native/c64_machine/c64_player.c
 native/c64_machine/c64_session.cpp
 native/c64_machine/c64_session.h
+native/c64_machine/c64_start.h
 native/c64_machine/core/CMakeLists.txt
 native/c64_machine/core/core_files.txt
 native/c64_machine/core/folders.cmake
@@ -1586,6 +1592,7 @@ retrorecomp/atarist_tos.py
 retrorecomp/base_download.py
 retrorecomp/base_sync.py
 retrorecomp/batch.py
+retrorecomp/bios_choice.py
 retrorecomp/bios_tree.py
 retrorecomp/board_data.py
 retrorecomp/board_places.py
@@ -1889,9 +1896,11 @@ retrorecomp/neogeo_enhanced_sound.py
 retrorecomp/neogeo_home.py
 retrorecomp/neogeo_homebrew.py
 retrorecomp/neogeo_knowledge.py
+retrorecomp/neogeo_neofree.py
 retrorecomp/neogeo_optimization.py
 retrorecomp/neogeo_persistence_checks.py
 retrorecomp/neogeo_state_checks.py
+retrorecomp/neogeo_takeover.py
 retrorecomp/neogeo_unprepare.py
 retrorecomp/neogeo_validation.py
 retrorecomp/neogeo_z80.py
@@ -2155,6 +2164,7 @@ retrorecomp/tls_roots.py
 retrorecomp/toolchain.py
 retrorecomp/transfers.py
 retrorecomp/ui_bridge.py
+retrorecomp/ui_bridge_bios.py
 retrorecomp/ui_bridge_bundles.py
 retrorecomp/ui_bridge_copies.py
 retrorecomp/ui_bridge_earlier.py
@@ -2297,6 +2307,7 @@ tests/test_base_store.py
 tests/test_batch.py
 tests/test_batch_start_fast.py
 tests/test_big_library.py
+tests/test_bios_choice.py
 tests/test_bios_tree.py
 tests/test_board_places.py
 tests/test_bridge_bundles.py
@@ -2322,6 +2333,7 @@ tests/test_c64_drive_forms.py
 tests/test_c64_firmware.py
 tests/test_c64_profile.py
 tests/test_c64_routes.py
+tests/test_c64_start.py
 tests/test_campaign.py
 tests/test_cdi_codegen.py
 tests/test_cdi_conversion.py
@@ -2455,6 +2467,7 @@ tests/test_gamelist_xml.py
 tests/test_gba_bogus_rows_audit.py
 tests/test_gba_bridge_selftest.py
 tests/test_gba_conversion.py
+tests/test_gba_dispatch_selftest.py
 tests/test_gba_frame_cost.py
 tests/test_gba_fresh_process.py
 tests/test_gba_hardware_selftest.py
@@ -2568,8 +2581,10 @@ tests/test_neogeo_home.py
 tests/test_neogeo_homebrew.py
 tests/test_neogeo_liveness.py
 tests/test_neogeo_native.py
+tests/test_neogeo_neofree.py
 tests/test_neogeo_optimization.py
 tests/test_neogeo_snapshot.py
+tests/test_neogeo_takeover.py
 tests/test_neogeo_vectors.py
 tests/test_neogeo_z80_vectors.py
 tests/test_nes.py
@@ -2577,6 +2592,7 @@ tests/test_nes_accent_save.py
 tests/test_nes_build.py
 tests/test_nes_checks.py
 tests/test_nes_held_save.py
+tests/test_nes_old_headers.py
 tests/test_nes_optimization.py
 tests/test_nes_precision.py
 tests/test_nes_ram.py
@@ -2921,6 +2937,7 @@ tools/c64_cpu/peddle_bench.cpp
 tools/c64_cpu/shapes_test.cpp
 tools/c64_cpu/stub/SubComponent.h
 tools/c64_cpu_selftest.py
+tools/c64_start_selftest.py
 tools/campaign-risk-cases.json
 tools/campaign.py
 tools/cart_save_selftest.py
@@ -2992,6 +3009,7 @@ tools/gameplay_feedback_selftest.py
 tools/gamestate_selftest.py
 tools/gba_bogus_rows_audit.py
 tools/gba_bridge_selftest.py
+tools/gba_dispatch_selftest.py
 tools/gba_frame_cost.py
 tools/gba_fresh_process.py
 tools/gba_hardware_selftest.py

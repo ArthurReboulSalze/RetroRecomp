@@ -139,9 +139,20 @@ def no_install_reason(path: Path) -> str:
 SLAVES_FOR_A_68020 = amiga_rows.SLAVES_FOR_A_68020
 
 
+def slave_named_aga(name: str, member: str) -> bool:
+    """Whether a slave is named as an AGA game's, by its own name (ws_name: « Body Blows AGA », « Primal Rage (AGA) ») or by its file's
+    (« TrollsAGA.Slave », « AceBallAGAPl.Slave »). A name that says ECS or OCS too tells nothing (one name for both editions: the file
+    tells them apart), nor does a longer word (« Galaga », « Puffy's Saga »), nor a file name all in capitals, where no word ends."""
+    first = (name or '').split('\n', 1)[0]
+    stem = posixpath.splitext(posixpath.basename(member))[0]
+    said = re.search(r'\bAGA\b', first, re.I) and not re.search(r'\b[EO]CS\b', first, re.I)
+    return bool(said or (stem != stem.upper() and re.search(r'(?<!S)AGA(?![a-z]|[A-Z]{2})', stem)))
+
+
 def slave_wants_a1200(path: Path, slave: str | None = None) -> bool:
     """True when the install's slave (`slave`, else the one `slave_member` chooses) asks for a 68020 or for AGA (its WHDLF_Req68020
-    or WHDLF_ReqAGA flag), accepts only Kickstart images built for a 68020, or is one of SLAVES_FOR_A_68020: it is an Amiga 1200's. A slave
+    or WHDLF_ReqAGA flag), is named as an AGA game's (`slave_named_aga`: many slaves of the first versions never set the flag), accepts
+    only Kickstart images built for a 68020, or is one of SLAVES_FOR_A_68020: it is an Amiga 1200's. A slave
     that tests the machine itself without any of them is told by the folder or the player's choice instead."""
     from . import amiga_kickstart, amiga_media, amiga_whdload
     path = Path(path)
@@ -150,7 +161,7 @@ def slave_wants_a1200(path: Path, slave: str | None = None) -> bool:
             return False
         blob = path.read_bytes()
         install = amiga_whdload.install(blob, choose=slave)
-        if {'Req68020', 'ReqAGA'} & set(install.slave.flag_names):
+        if {'Req68020', 'ReqAGA'} & set(install.slave.flag_names) or slave_named_aga(install.slave.name, install.slave_path):
             return True
         member = next(m for m in amiga_media.members(blob) if m.name == install.slave_path)
         content = amiga_media.extract(blob, member)

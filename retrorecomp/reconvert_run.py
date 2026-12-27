@@ -169,7 +169,11 @@ class ReconvertSide:
             except (OSError, ValueError):
                 report = {}
             free = (getattr(window, 'saved', None) or {}).get('bios_free') or ()
-            found = firmware_back.complete(game, options, folder, free if isinstance(free, (list, tuple, set)) else (), report)
+            from .bios_choice import own_of_export
+            asked = own_of_export(game, options)
+            found = firmware_back.complete(game, asked, folder, free if isinstance(free, (list, tuple, set)) else (), report)
+            for name in [name for name in asked if asked[name] != options.get(name) and not found.options.get(name)]:
+                found.options[name] = options[name]             # not taken back: the batch leaves the game and says how to choose
             labels = {key.name: key.label for key in get_profile(game.system).option_keys}
             for name in found.taken:
                 window.messages.put(('log', window.tr_en('firmware_from_export', title=game.title, firmware=window.tr_en(labels.get(name) or name))))
@@ -220,7 +224,7 @@ class ReconvertSide:
                     raise
                 finally:
                     recovered.forget(folder)
-            if result is not None and result['status'] not in ('success', 'current', MEASURED) and not window.cancel.is_set():
+            if result is not None and result['status'] not in ('success', 'current', 'skipped', MEASURED) and not window.cancel.is_set():
                 ask_for_the_original()
             elif result is not None and result['status'] == MEASURED:
                 kept.restore()
