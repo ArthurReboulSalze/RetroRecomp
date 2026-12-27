@@ -20,7 +20,7 @@ f=Image.new('RGBA',(432,432),(0,0,0,0)); f.paste(i,(80,80),i); f.save('res/mipma
 echo '<?xml version="1.0" encoding="utf-8"?><adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android"><background android:drawable="@color/black"/><foreground android:drawable="@mipmap/front"/></adaptive-icon>' > res/mipmap-anydpi-v26/icon.xml
 cat > res/values/values.xml <<'V'
 <?xml version="1.0" encoding="utf-8"?><resources><color name="black">#000000</color>
-<style name="App" parent="@android:style/Theme.DeviceDefault.NoActionBar"><item name="android:windowBackground">@color/black</item><item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item></style></resources>
+<style name="App" parent="@android:style/Theme.DeviceDefault.NoActionBar"><item name="android:windowBackground">@color/black</item><item name="android:isLightTheme">false</item><item name="android:forceDarkAllowed">false</item><item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item></style></resources>
 V
 # One change in SDL's own classes, marked there: what is a pad is ours to say (Play.isPad). The build stops when the line is not found.
 $PY -I - "$W/sdl/org/libsdl/app/SDLControllerManager.java" <<'P'

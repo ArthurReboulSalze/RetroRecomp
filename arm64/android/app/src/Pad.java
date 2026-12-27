@@ -26,7 +26,7 @@ final class Pad extends View {
     private static final int ID = 0x5252;
     private static final String NAME = "Retro-Recomp touch pad";      // rrhk_touch.inc knows it
     /** Light and see-through: seen when looked for, never in the way (its owner, 26 December 2026); the keys lighter still, a menu's two buttons a little stronger. */
-    private static final int EDGE = 0x66FFFFFF, WORD = 0x8CFFFFFF, HELD = 0x59FFFFFF, SHADE = 0x59000000, UNDER = 0x40000000, KEY_EDGE = 0x45FFFFFF, KEY_WORD = 0x7AFFFFFF, KEY_FILL = 0x12FFFFFF,
+    private static final int EDGE = 0x66FFFFFF, WORD = 0x8CFFFFFF, HELD = 0x59FFFFFF, SHADE = 0x59000000, KEY_EDGE = 0x45FFFFFF, KEY_WORD = 0x7AFFFFFF, KEY_FILL = 0x12FFFFFF,
         MENU_EDGE = 0x85FFFFFF, MENU_WORD = 0xCCFFFFFF, FAINT = 0x45FFFFFF;
     /** The kinds of a part, after Console's of a button. */
     private static final int CROSS = 20, MENU = 21, BOARD = 22, KEY = 23, LAND = 24;
@@ -51,18 +51,8 @@ final class Pad extends View {
         console = Console.of(folder);
         edge.setStyle(Paint.Style.STROKE); edge.setStrokeJoin(Paint.Join.ROUND);
         word.setTextAlign(Paint.Align.CENTER); word.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        word.setShadowLayer(4, 0, 0, SHADE);                 // seen on a white picture too, nothing on a black one
-        if (!OLD) for (Paint p : new Paint[] {edge, sign}) p.setShadowLayer(4, 0, 0, SHADE);
+        for (Paint p : new Paint[] {edge, word, sign}) p.setShadowLayer(4, 0, 0, SHADE);      // seen on a white picture too, nothing on a black one
         setVisibility(GONE);
-    }
-    /** Android 10 draws a line that has a shadow far too dark, by the graphics chip as by the processor (seen on 10, right on 15): there the shadow is a wider dark line drawn first. */
-    private static final boolean OLD = android.os.Build.VERSION.SDK_INT < 31;
-    private static void line(Canvas canvas, Path path, RectF box, float r, Paint paint) {
-        if (path != null) canvas.drawPath(path, paint); else canvas.drawRoundRect(box, r, r, paint);
-    }
-    private static void line(Canvas canvas, Path path, RectF box, float r, Paint paint, int color) {
-        if (OLD) { float w = paint.getStrokeWidth(); paint.setStrokeWidth(w + 5); paint.setColor(UNDER); line(canvas, path, box, r, paint); paint.setStrokeWidth(w); }
-        paint.setColor(color); line(canvas, path, box, r, paint);
     }
     private boolean keyboard() { return console.keysWhole != null; }
 
@@ -185,7 +175,7 @@ final class Pad extends View {
     private void round(Canvas canvas, float x, float y, float w, float h, float r, int lit, int line) {
         box.set(x - w, y - h, x + w, y + h);
         if (lit != 0) { fill.setColor(lit); canvas.drawRoundRect(box, r, r, fill); }
-        line(canvas, null, box, r, edge, line);
+        edge.setColor(line); canvas.drawRoundRect(box, r, r, edge);
     }
     private void text(Canvas canvas, String t, float x, float y, float size, float most, int ink) {
         if (t == null) return;
@@ -236,7 +226,7 @@ final class Pad extends View {
             case THIN: round(canvas, x, y, w, h, h, light, p.edge); text(canvas, p.word, x, y - h - 26 * unit, p.size, 3 * w, p.ink); return;
             case ARROW: {
                 Path tip = new Path(); tip.moveTo(x - w * .87f, y - h); tip.lineTo(x + w, y); tip.lineTo(x - w * .87f, y + h); tip.close();
-                if (lit) { fill.setColor(HELD); canvas.drawPath(tip, fill); } line(canvas, tip, null, 0, edge, p.edge); text(canvas, p.word, x, y - h - 26 * unit, p.size, 3 * w, p.ink); return;
+                if (lit) { fill.setColor(HELD); canvas.drawPath(tip, fill); } edge.setColor(p.edge); canvas.drawPath(tip, edge); text(canvas, p.word, x, y - h - 26 * unit, p.size, 3 * w, p.ink); return;
             }
             case LEANING:
                 canvas.save(); canvas.translate(x, y); canvas.rotate(p.angle);
@@ -249,7 +239,7 @@ final class Pad extends View {
                     case A: s.moveTo(x - k, y - k); s.lineTo(x + k, y + k); s.moveTo(x + k, y - k); s.lineTo(x - k, y + k); break;
                     default: s.addCircle(x, y, k * 1.1f, Path.Direction.CW);
                 }
-                line(canvas, s, null, 0, edge, p.ink); return;
+                edge.setColor(p.ink); canvas.drawPath(s, edge); return;
             }
             default: round(canvas, x, y, w, h, w, light, p.edge); text(canvas, p.small, x, y + h * 1.45f, h * .37f, 2 * w, p.ink);
         }
@@ -284,7 +274,7 @@ final class Pad extends View {
                 Path one = new Path(); one.moveTo(-b, style == SPLIT ? -b * 1.25f : -b); one.lineTo(-b, -k); one.lineTo(b, -k); one.lineTo(b, style == SPLIT ? -b * 1.25f : -b);
                 if (style == SPLIT) { one.lineTo(0, -b * .35f); one.close(); } else one.lineTo(b, -b);
                 if ((held & arm[i]) != 0) { fill.setColor(HELD); canvas.drawPath(one, fill); }
-                line(canvas, one, null, 0, edge, p.edge);
+                edge.setColor(p.edge); canvas.drawPath(one, edge);
             }
             canvas.restore();
             double turn = Math.PI / 2 * i; float r = a * (style == STICK ? .82f : .70f);
@@ -434,7 +424,7 @@ final class Pad extends View {
 
         Thumb(Context context) {
             super(context);
-            for (Paint p : new Paint[] {ring, dots}) { p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.37f * dp); if (!OLD) p.setShadowLayer(4, 0, 0, SHADE); }
+            for (Paint p : new Paint[] {ring, dots}) { p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.37f * dp); p.setShadowLayer(4, 0, 0, SHADE); }
             ring.setColor(EDGE); dots.setColor(FAINT); dots.setPathEffect(new DashPathEffect(new float[] {5 * dp, 5 * dp}, 0)); body.setColor(HELD);
             setVisibility(INVISIBLE);                   // never GONE: it keeps the size it was given at the start
         }

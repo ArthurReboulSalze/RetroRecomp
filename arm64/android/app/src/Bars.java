@@ -28,6 +28,7 @@ final class Bars {
     /** We draw under them, they have no colour of their own. `status`, `navigation`: seen, or back for a moment at a slide from the edge. `light`: dark signs, on a light theme. */
     static void set(Window w, boolean status, boolean navigation, boolean light) {
         View decor = w.getDecorView();
+        decor.setForceDarkAllowed(false);                           // a phone in dark mode (Xiaomi's, Android 10) paints every app's white lines nearly black: our colours are our themes'
         w.setStatusBarColor(0); w.setNavigationBarColor(0); w.setNavigationBarContrastEnforced(false); w.setStatusBarContrastEnforced(false);
         if (!NEW) {
             decor.setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
