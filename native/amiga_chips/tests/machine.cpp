@@ -286,7 +286,7 @@ static void in_stretches(bool aga, bool ecs, bool ntsc, bool by_clock, uint32_t 
     // To the start of a row: what is drawn of the present one is not the same with each clock and with each line.
     catch_up();
     do one.clocks(1), other.clocks(1);
-    while (one.machine.agnus.h != (aga || ecs || ntsc ? 0x12 : 0));
+    while (one.machine.agnus.h != (ecs || ntsc ? 0x12 : 0));
     // That it was all there: accesses ahead, frames of sound, both CIAs' interrupts, the keyboard, interlace.
     CHECK(early > 5000 && (aga || quick > 1000) && frames > 4 && fields > 0 && fields < frames);
     CHECK(sounds > frames * 600 && loud > 1000 && level_2 > 10 && level_6 > 100 && codes > 5);
