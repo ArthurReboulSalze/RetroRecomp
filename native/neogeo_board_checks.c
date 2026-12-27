@@ -121,11 +121,11 @@ int main(void) {
         require(!rr_ng_board_extra_restore(bad,16) && !memcmp(r->p+0x100,"NEO-",4),"invalid board extension rejected without mutation");
     }
     /* The enhanced mode's last sound command crosses a frame in the state; an older state has none. */
-    rr_ng_sound_since=0x12345;rr_ng_sound_lead=0x6789a;rr_ng_board_extra_save(extra,sizeof extra);
-    rr_ng_sound_since=rr_ng_sound_lead=0;
-    require(rr_ng_board_extra_restore(extra,sizeof extra) && rr_ng_sound_since==0x12345 && rr_ng_sound_lead==0x6789a,"sound command history restored");
-    memset(extra+9,0,6);
-    require(rr_ng_board_extra_restore(extra,sizeof extra) && !rr_ng_sound_since && !rr_ng_sound_lead,"a state without the history clears it");
+    rr_ng_sound_since=0x12345;rr_ng_sound_lead=0x6789a;rr_ng_sound_reply_wait=1;rr_ng_board_extra_save(extra,sizeof extra);
+    rr_ng_sound_since=rr_ng_sound_lead=rr_ng_sound_reply_wait=0;
+    require(rr_ng_board_extra_restore(extra,sizeof extra) && rr_ng_sound_since==0x12345 && rr_ng_sound_lead==0x6789a && rr_ng_sound_reply_wait==1,"sound command history restored");
+    memset(extra+9,0,7);
+    require(rr_ng_board_extra_restore(extra,sizeof extra) && !rr_ng_sound_since && !rr_ng_sound_lead && !rr_ng_sound_reply_wait,"a state without the history clears it");
     geo_m68k_board_set(BOARD_MSLUGX);banksw_addr=0x100000;
     geo_m68k_write_banksw_16_mslugx(0x2fffea,0);geo_m68k_write_banksw_16_mslugx(0x2fffe2,1);
     for(unsigned address=0x2fffe0;address<0x2ffff0;address+=2) {

@@ -40,7 +40,9 @@ class EnhancedSoundStagingTests(unittest.TestCase):
                 geo, m68k = (engine / 'geo.c').read_text(encoding='utf-8'), (engine / 'geo_m68k.c').read_text(encoding='utf-8')
                 self.assertEqual(geo.count('void rr_ng_sound_write_hook(void) {'), 1)
                 self.assertEqual(geo.count('rr_ng_sound_frame();\n    while (mcycs < MCYC_PER_FRAME) {'), 1)
-                self.assertEqual(geo.count('void geo_reset(int hard) {\n    rr_ng_sound_since = rr_ng_sound_lead = 0;'), 1)
+                self.assertEqual(geo.count('void geo_reset(int hard) {\n    rr_ng_sound_since = rr_ng_sound_lead = rr_ng_sound_reply_wait = 0;'), 1)
+                self.assertEqual((m68k.count('rr_ng_sound_read_hook();\n                return ngsys.sound_reply;'),
+                                  (engine / 'geo_z80.c').read_text(encoding='utf-8').count('rr_ng_sound_reply_wait |= 2;')), (1, 1))
                 self.assertEqual(m68k.count('rr_ng_sound_write_hook();'), 2)
                 self.stage(project)                                    # staged again: the same text
                 self.assertEqual((engine / 'geo.c').read_text(encoding='utf-8'), geo)
@@ -78,14 +80,17 @@ MODEL = r"""#include <stdint.h>
 #define DIV_Z80 6
 #define DIV_YM2610 72
 #define MCYC_PER_FRAME 405504
+#define WORK 4800
 static uint32_t mcycs, zcycs, ymcycs, ymsamps;
 uint32_t rr_ng_sound_since, rr_ng_sound_lead;
-static unsigned oc, pending, code, waited, frame, start;
-/* A sound CPU of 4-clock steps that reads a command 100 clocks after it came. */
+uint8_t rr_ng_sound_reply_wait;
+static unsigned oc, pending, code, waited, frame, start, reply, busy;
+/* A sound CPU of 4-clock steps that reads a command 100 clocks after it came and replies 200 clocks later. */
 static size_t geo_z80_run(int n) {
     (void)n;
+    if (busy && !(busy -= 4)) { reply = code; if (rr_ng_sound_since) rr_ng_sound_reply_wait |= 2; }
     if (pending && (waited += 4) >= 100) {
-        printf("read %u %lu\n", code, (unsigned long)frame * MCYC_PER_FRAME + zcycs); pending = 0;
+        printf("read %u %lu\n", code, (unsigned long)frame * MCYC_PER_FRAME + zcycs); pending = 0; busy = 200;
     }
     return 4;
 }
@@ -93,25 +98,32 @@ static size_t geo_ymfm_exec(void) { return 1; }
 unsigned rr_ng_sound_latch(void) { return pending; }
 """
 DRIVER = r"""
-/* MODE FIRST LAST STATE: the frames FIRST to LAST, the commands (68000 clocks from frame 0, value) on stdin, from the state in STATE if FIRST > 0 */
+/* A command at 0 is sent WORK 68000 clocks (at 12 MHz) after the 68000, which polls every 40 clocks, saw the reply to the one before.
+ * MODE FIRST LAST STATE: the frames FIRST to LAST, the commands (68000 clocks from frame 0, value) on stdin, from the state in STATE if FIRST > 0 */
 int main(int argc, char **argv) {
-    unsigned last, at[4096], value[4096], count = 0, next = 0, furthest = 0, longest = 0; FILE *f;
+    unsigned last, at[4096], value[4096], count = 0, next = 0, furthest = 0, longest = 0, ready = 0; FILE *f;
     if (argc != 5) return 2;
     sscanf(argv[1], "%u", &oc); sscanf(argv[2], "%u", &start); sscanf(argv[3], "%u", &last);
     while (count < 4096 && scanf("%u %u", &at[count], &value[count]) == 2) ++count;
-    uint32_t *const saved[] = {&mcycs, &zcycs, &ymcycs, &rr_ng_sound_since, &rr_ng_sound_lead, &pending, &code, &waited, &next};
+    uint32_t *const saved[] = {&mcycs, &zcycs, &ymcycs, &rr_ng_sound_since, &rr_ng_sound_lead, &pending, &code, &waited, &next, &reply, &busy, &ready};
+    unsigned wait;
     if (start) {
         if (!(f = fopen(argv[4], "r"))) return 2;
         for (unsigned n = 0; n < sizeof saved / sizeof *saved; ++n) if (fscanf(f, "%u", saved[n]) != 1) return 2;
-        fclose(f);
+        if (fscanf(f, "%u", &wait) != 1) return 2;
+        rr_ng_sound_reply_wait = (uint8_t)wait; fclose(f);
     }
     for (frame = start; frame < last; ++frame) {
         rr_ng_sound_frame();
         while (mcycs < MCYC_PER_FRAME) {
-            if (next < count && frame * MCYC_PER_FRAME + mcycs >= at[next]) {
+            if (next && next < count && !at[next] && !ready && !(mcycs % 80)) {
+                rr_ng_sound_read_hook();
+                if (reply == code) ready = frame * MCYC_PER_FRAME + mcycs + (WORK * 2 >> oc);
+            }
+            if (next < count && (at[next] || !next ? frame * MCYC_PER_FRAME + mcycs >= at[next] : ready && frame * MCYC_PER_FRAME + mcycs >= ready)) {
                 rr_ng_sound_write_hook();
                 if (pending) printf("lost %u\n", code);
-                pending = 1; waited = 0; code = value[next++];
+                pending = 1; waited = 0; code = value[next++]; ready = 0;
             }
             mcycs += 8; if (rr_ng_sound_since) rr_ng_sound_since += oc ? 8 : 4;
             if (zcycs > furthest) furthest = zcycs;
@@ -123,7 +135,7 @@ int main(int argc, char **argv) {
     }
     if (!(f = fopen(argv[4], "w"))) return 2;
     for (unsigned n = 0; n < sizeof saved / sizeof *saved; ++n) fprintf(f, "%u ", *saved[n]);
-    fclose(f);
+    fprintf(f, "%u", rr_ng_sound_reply_wait); fclose(f);
     printf("furthest %u\nlongest %u\nsince %u\nlead %u\n", furthest, longest, rr_ng_sound_since, rr_ng_sound_lead);
     return 0;
 }
@@ -192,6 +204,20 @@ class SpacingAcrossFramesTests(unittest.TestCase):
         self.assertGreater(facts['furthest'], 2 * FRAME - 40000)
         self.assertLess(facts['furthest'], 2 * FRAME - 1024 + 64)
         self.assertLess(2 * facts['longest'], neogeo_enhanced_sound.SOUND_BUFFER)
+
+    def test_a_game_that_waits_for_each_reply_is_as_quick_as_at_the_original_clock(self):
+        """The wait holds the Z80's own time and its lead: doubled, these commands took 1,145 ms instead of 47."""
+        commands = [(1000, 1), *((0, n) for n in range(2, 101))]
+        spans = []
+        for enhanced in (0, 1):
+            read, lost, _ = self.play(commands, frames=20, enhanced=enhanced)
+            self.assertEqual(([value for value, _ in read], lost), (list(range(1, 101)), []))
+            spans.append(read[-1][1] - read[0][1])
+        self.assertAlmostEqual(spans[1] / spans[0], 1, delta=.03)
+        whole = self.play(commands, frames=6)[0]                         # and a state taken in the middle of the waits changes nothing
+        for cut in range(1, 5):
+            before = self.play(commands, frames=cut, state=f'wait{cut}')[0]
+            self.assertEqual(before + self.play(commands, first=cut, state=f'wait{cut}')[0], whole, cut)
 
     def test_a_state_taken_between_the_two_commands_changes_nothing(self):
         commands = [(300000, 1), (FRAME - 9000, 7), (FRAME + 32136, 47), (2 * FRAME + 1000, 3), (5 * FRAME, 4)]
