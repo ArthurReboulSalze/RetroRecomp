@@ -8,7 +8,7 @@ get() { # folder, repository, branch or tag, its commit, what to take
   [ -d $d ] || git clone -q --depth 1 --filter=tree:0 --no-checkout -b $t $G/$r $d
   [ "$(git -C $d rev-parse HEAD)" = $c ] || { echo "$r: $t is not $c any more"; exit 1; }
   git -C $d sparse-checkout set --no-cone "$@"; git -C $d checkout -q; echo "$r $t $c"; }
-get sysroot prebuilts/ndk $TAG 35fbbcd449f03cbb515538d0572d564e9984ef13 /platform/sysroot/NOTICE $I/ "!$I/arm-linux-androideabi/" "!$I/i686-linux-android/" "!$I/x86_64-linux-android/" "!$I/riscv64-linux-android/" /platform/sysroot/usr/lib/$A/30/
+get sysroot prebuilts/ndk $TAG 35fbbcd449f03cbb515538d0572d564e9984ef13 /platform/sysroot/NOTICE $I/ "!$I/arm-linux-androideabi/" "!$I/i686-linux-android/" "!$I/x86_64-linux-android/" "!$I/riscv64-linux-android/" /platform/sysroot/usr/lib/$A/$API/
 get clang prebuilts/clang/host/linux-x86 $TAG bcc4cf4001bbf1b4a1c21a67d0bb6438d3a43d1e /$L/NOTICE /$L/android_libc++/ndk/aarch64/ /$L/include/c++/v1/ /$L/lib/clang/19/lib/linux/libclang_rt.builtins-aarch64-android.a /$L/lib/clang/19/lib/linux/aarch64/libunwind.a
 get kernel external/kernel-headers android15-release 6e3b18d3c62356da79a9bb481c20445de2555a3a /original/uapi/linux/ /original/uapi/asm-generic/ /original/uapi/asm-arm64/ /NOTICE
 echo KIT-SOURCES-OK

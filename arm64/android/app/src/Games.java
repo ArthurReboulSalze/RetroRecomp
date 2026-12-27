@@ -23,8 +23,6 @@ import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
-import android.view.WindowInsets;
-import android.view.WindowInsetsController;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
@@ -134,10 +132,9 @@ public class Games extends Activity {
         page = null; flow = null;
         if (link != null && link.count() > 0) { flow = new Flow(this, link, this::heard, this::unlink); all.addView(flow, new LinearLayout.LayoutParams(-1, -2)); }
         root.addView(all, new FrameLayout.LayoutParams(-1, -1));
-        root.setOnApplyWindowInsetsListener((v, in) -> { edges = in.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime()); fit(); return WindowInsets.CONSUMED; });
+        root.setOnApplyWindowInsetsListener((v, in) -> { edges = Bars.edges(in); fit(); return Bars.taken(in); });
         root.setKeepScreenOn(link != null && link.going());
         setContentView(root);
-        getWindow().setDecorFitsSystemWindows(false);
         typed = null;
         if (asked == null) strip(); else search(asked);
         bars();
@@ -158,14 +155,7 @@ public class Games extends Activity {
         if (flow != null) { flow.clear(edges); info.setPadding(dp(20) + edges.left, 0, dp(20) + edges.right, 0); info.getLayoutParams().height = dp(50); }
     }
     /** A phone lying down has little height: its bars leave it to the covers, and come back at a slide from the edge. */
-    private void bars() {
-        WindowInsetsController c = getWindow().getDecorView().getWindowInsetsController();
-        if (c == null) return;
-        c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
-        if (getResources().getConfiguration().screenHeightDp < 480) c.hide(WindowInsets.Type.statusBars()); else c.show(WindowInsets.Type.systemBars());
-        int dark = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
-        c.setSystemBarsAppearance(Shared.light() ? dark : 0, dark);
-    }
+    private void bars() { Bars.set(getWindow(), getResources().getConfiguration().screenHeightDp >= 480, true, Shared.light()); }
     @Override public void onWindowFocusChanged(boolean focus) { super.onWindowFocusChanged(focus); if (focus) bars(); }
 
     private ImageView tool(int icon, String what, Runnable act) {

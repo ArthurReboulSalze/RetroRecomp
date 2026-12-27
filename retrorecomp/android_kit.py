@@ -22,7 +22,7 @@ SHA256 = ''                               # empty: not published yet, only a loc
 BYTES = 0
 RELEASE_URL = f'https://github.com/ArthurReboulSalze/RetroRecomp-anvil/releases/download/android-{KIT}/'
 ARCHIVE_VARIABLE = 'RETRO_RECOMP_ANDROID_KIT'          # a local copy of the archive instead of the download
-NEEDED = (MARK, 'licences/android.txt', 'licences/clang.txt', 'sysroot/usr/include/stdio.h', 'sysroot/usr/include/c++/v1/__config_site', 'sysroot/usr/lib/aarch64-linux-android/30/crtbegin_so.o', 'sysroot/usr/lib/aarch64-linux-android/libc++_static.a',
+NEEDED = (MARK, 'licences/android.txt', 'licences/clang.txt', 'sysroot/usr/include/stdio.h', 'sysroot/usr/include/c++/v1/__config_site', 'sysroot/usr/lib/aarch64-linux-android/29/crtbegin_so.o', 'sysroot/usr/lib/aarch64-linux-android/libc++_static.a',
           'clang/libclang_rt.builtins-aarch64-android.a', 'clang/libunwind.a', 'sdl/lib/libSDL2.so', 'sdl/include/SDL2/SDL.h')
 
 

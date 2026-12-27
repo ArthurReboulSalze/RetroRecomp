@@ -15,11 +15,11 @@ install it, and how to tell me what goes wrong.
 
 ## What you need
 
-- An Android phone or tablet with a **64-bit ARM** processor (nearly all of them) and **Android 11 or newer**.
+- An Android phone or tablet with a **64-bit ARM** processor (nearly all of them) and **Android 10 or newer** (Xiaomi's MIUI has numbers of its own: « MIUI 12 » can be Android 10).
 - Retro-Recomp on a PC with Windows or Linux, and games you converted with it. On Linux, Retro-Anvil too (Options, Build tools).
 - The PC and the phone on the same home network.
 
-No root, no account. The app holds no game and no BIOS.
+No root, no account. If the phone answers « There was a problem parsing the package », its Android is older than that. The app holds no game and no BIOS.
 
 ## Install it
 

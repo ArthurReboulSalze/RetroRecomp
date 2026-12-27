@@ -52,6 +52,7 @@ arm64/android/android.sh
 arm64/android/app/AndroidManifest.xml
 arm64/android/app/check_link.py
 arm64/android/app/shared.py
+arm64/android/app/src/Bars.java
 arm64/android/app/src/Calls.java
 arm64/android/app/src/Console.java
 arm64/android/app/src/FromPc.java

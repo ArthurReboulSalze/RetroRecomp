@@ -13,7 +13,7 @@ HERE = Path(__file__).resolve()
 sys.path.insert(0, str(HERE.parents[2]))
 from retrorecomp.android_kit import KIT, NDK_VERSION  # noqa: E402
 
-API, ABI = 30, 'aarch64-linux-android'
+API, ABI = 29, 'aarch64-linux-android'
 LIBRARIES = ('crtbegin_so.o', 'crtend_so.o', 'libc.so', 'libm.so', 'libdl.so', 'liblog.so')
 SITE = 'https://android.googlesource.com/platform/'
 SYSCALL_NOTE = '''   NOTE! This copyright does *not* cover user programs that use kernel
