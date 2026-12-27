@@ -12,7 +12,7 @@ Counted without a window, in enhanced mode, over the same 26,000 pictures of Bla
 BIOS, 4 and none with the player's own BIOS. Street Hoop, Metal Slug 3 and Puzzle De Pon!, over 7,200 pictures of attract and 7,200 of play each,
 lost none before or after. At the logo of Blazing Star with NeoFree BIOS, where the program waits for each reply, six commands of six are sent again (two
 before), in the same 3.9 ms as in standard mode. In standard mode the picture, the sound and both processors are identical to the build before in all of
-them. No match between two PCs was played.
+them. Nobody has confirmed the sound by ear yet, and no match between two PCs was played.
 
 **Compatibility**: convert your Neo Geo games again to receive it (their game stamp moves). Saves are kept; quick states made before the new conversion
 are refused cleanly.
