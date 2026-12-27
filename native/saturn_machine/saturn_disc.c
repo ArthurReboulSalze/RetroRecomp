@@ -170,7 +170,8 @@ const SaturnDiscSource *saturn_external_disc(const char *path) {
     if (tracks <= SATURN_CD_MAX_TRACKS && leadout > 0)
         runs = calloc((size_t)leadout / RUN + 1, sizeof(*runs));
     if (!runs) {
-        snprintf(fault, sizeof(fault), "no memory for the disc of this game");
+        snprintf(fault, sizeof(fault), tracks > SATURN_CD_MAX_TRACKS ? "the disc of this game has more tracks than a CD can have" :
+                 "no memory for the disc of this game");
         rr_disc_pack_close(pack);
         pack = NULL;
         return NULL;

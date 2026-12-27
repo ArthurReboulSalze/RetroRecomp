@@ -31,7 +31,7 @@ import shutil
 import subprocess
 import time
 
-from . import __version__, disc_pack, saturn, saturn_build, saturn_disc, saturn_engine, saturn_files, saturn_limits, saturn_title
+from . import __version__, disc_pack, psx_disc, saturn, saturn_build, saturn_disc, saturn_engine, saturn_files, saturn_limits, saturn_title
 from . import saturn_bios as bios_check
 from .core import ConversionError, executable_name
 from .platforms import target_id
@@ -165,7 +165,8 @@ def window_check(exe: Path, folder: Path, frames: int = WINDOW_FRAMES) -> dict:
 
     completed, found, host = played({})
     if completed.returncode != 0 or found is None or host is None:
-        raise ConversionError(f'The Sega Saturn game did not finish its run in a hidden window (exit {completed.returncode}).')
+        said = [line for line in completed.stderr.decode('utf-8', errors='replace').splitlines() if line.strip() and not line.startswith(('{', 'native_fallback'))]
+        raise ConversionError(f'The Sega Saturn game did not finish its run in a hidden window (exit {completed.returncode}).' + (f' It said: {said[-1][:300]}' if said else ''))
     width, height = (int(value) for value in found['picture'].split('x'))
     if not width or not height:
         raise ConversionError('The Sega Saturn game showed no picture in its hidden-window run.')
@@ -225,6 +226,8 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
     presentation = {'title': title, 'path': item.path, 'cover': Path(cover) if cover else None, 'use_cover': use_cover, 'online_cover': online_cover,
                     'boxart_dir': boxart_dir, 'emit': emit}
     listed = track_list(item.identity)
+    if (discs := psx_disc.disc_count(item.path)) > 1:
+        emit(f'Sega Saturn: this playlist names {discs} discs; the game holds the first one only.')
     if item.identity.rebuilt:
         emit(f'Sega Saturn: no usable .cue for this disc image: {len(listed["guessed"]) + 1} music track(s) worked out from the silences in it; '
              'only the start of the first is sure.')

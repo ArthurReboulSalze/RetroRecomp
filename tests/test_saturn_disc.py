@@ -255,6 +255,25 @@ class ClaimTests(unittest.TestCase):
         control.write_text('[CloneCD]\nVersion=3\n', encoding='ascii')
         self.assertEqual(saturn_disc.sheet_naming(image), control)
 
+    def test_a_damaged_clonecd_control_file_gives_its_reason(self):
+        from retrorecomp import saturn
+        image = self.folder / 'Game.img'
+        image.write_bytes(raw_sector(0, header()) + b''.join(raw_sector(n, bytes(2048)) for n in range(1, 20)))
+        for name, text, reason in (('Game.ccd', 'nothing of it', 'not a CloneCD control file'), ('Game.ccd', '[CloneCD]\nVersion=3\n', 'no track'),
+                                   ('GAME.CCD', '[CloneCD]\nVersion=3\n[Entry 0]\nPoint=zz\nPLBA=0\n', '')):
+            control = self.folder / name
+            control.write_text(text, encoding='ascii')
+            for given in (image, control):
+                with self.subTest(name=name, text=text, given=given.name):
+                    said = saturn.recognise(given)
+                    self.assertIsInstance(said, str)
+                    self.assertTrue(said.casefold().startswith('game.ccd: ') and reason in said, said)
+            control.unlink()
+        image.write_bytes(raw_sector(0, b'another machine'.ljust(2048, b'\0')))
+        control.write_text('[CloneCD]\n', encoding='ascii')
+        for given in (image, control):                          # nothing says it is the Saturn's: left to the other machines
+            self.assertIsNone(saturn.recognise(given))
+
     def test_a_european_disc_is_refused_with_its_reason(self):
         path = write_disc(self.folder, 'europe', header(area='E'))
         self.assertEqual(self.claimants(path), ['saturn (refused)'])

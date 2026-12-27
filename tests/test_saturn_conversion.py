@@ -80,6 +80,18 @@ class WindowCheckTests(unittest.TestCase):
     def test_a_state_taken_up_by_a_second_process_gives_the_same_picture(self):
         self.assertTrue(self.check({})['state_in_a_second_process'])
 
+    def test_a_game_that_cannot_start_shows_no_box_and_its_reason_is_given(self):
+        said = b'native_fallback pc=1\nThe disc of this game is damaged.\n{"other":1}\n'
+        with tempfile.TemporaryDirectory(prefix='saturn-window-') as name:
+            exe = Path(name) / 'game.exe'
+            exe.write_bytes(b'authored')
+            with mock.patch.object(saturn_conversion.subprocess, 'run', return_value=subprocess.CompletedProcess([], 1, b'', said)):
+                with self.assertRaisesRegex(ConversionError, r'\(exit 1\)\. It said: The disc of this game is damaged\.$'):
+                    saturn_conversion.window_check(exe, Path(name) / 'window')
+        source = (Path(__file__).resolve().parents[1] / 'native/saturn_machine/saturn_game.c').read_text(encoding='utf-8')
+        self.assertRegex(source, r'if \(!getenv\("RETRORECOMP_HOST_TEST_FRAMES"\)\)[^\n]*\n\s*SDL_ShowSimpleMessageBox')
+        self.assertEqual(source.count('SDL_ShowSimpleMessageBox'), 1)
+
     def test_another_picture_a_refused_state_or_a_stop_there_refuses_the_game(self):
         for second, code in (({'after': 'bb'}, 0), ({'loaded': 0}, 0), ({}, 1)):
             with self.subTest(second, code=code), self.assertRaisesRegex(ConversionError, 'second process'):

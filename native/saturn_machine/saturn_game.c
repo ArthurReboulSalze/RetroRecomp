@@ -53,7 +53,10 @@ int main(int argc, char **argv) {
     const int result = saturn_runner_main(8, runner);
     if (result && argc == 1) {
         const char *fault = rr_saturn_media_fault();
-        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, RR_SATURN_GAME_NAME, fault ? fault : "Unable to start this Sega Saturn game.", NULL);
+        const char *said = fault ? fault : "Unable to start this Sega Saturn game.";
+        fprintf(stderr, "%s\n", said);
+        if (!getenv("RETRORECOMP_HOST_TEST_FRAMES"))           /* the converter's check of the game shows nothing and waits for no one */
+            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, RR_SATURN_GAME_NAME, said, NULL);
     }
     return result;
 }
