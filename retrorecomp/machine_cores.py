@@ -57,7 +57,10 @@ class Core:
     exception that has `nothing_published` true: the batch says its sentence and converts nothing again (batch.MEASURED). A game
     that the converter of a `developer_only` core returns all the same is never published (batch._Conversion.convert);
     `imported`: whether its converter reads the discoveries other players shared: a core that does not is never converted a
-    second time without them."""
+    second time without them; `refusal`: 'module:function', for a core that cannot run every game of its machine: it receives the
+    game's file and its variant and answers why not, in words a player reads after « it » (« needs a Kickstart »), '' when it can.
+    Such a game is converted with the primary core and its request is the primary's (`for_game`), so an export it already has stays
+    as it is."""
     id: str
     label: str
     status: str = 'supported'
@@ -69,6 +72,7 @@ class Core:
     origin: str = ''
     converter: str = ''
     imported: bool = True
+    refusal: str = ''
 
 
 # The Master System and the Game Gear (1.15.2, Arthur's decision of 15 December 2026): their two engines, built from one generator
@@ -91,7 +95,7 @@ PLAYSTATION = (Core('beetle', 'Beetle PSX (libretro)', origin='libretro', upstre
 # converter starts from today's conversion, which is why the vAmiga of that conversion's reference runs is its upstream too.
 AMIGA = (Core('vamiga', 'vAmiga (Dirk W. Hoffmann)', origin='Dirk W. Hoffmann'),
          Core('chips', 'RR-Chips', status='experimental', developer_only=True, available='retrorecomp.amiga_chips:offered',
-              converter='retrorecomp.amiga_chips:convert', imported=False))
+              converter='retrorecomp.amiga_chips:convert', imported=False, refusal='retrorecomp.amiga_chips_game:refusal'))
 CORES: dict[str, tuple[Core, ...]] = {'sms': SEGA8, 'gg': SEGA8, 'psx': PLAYSTATION, 'amiga': AMIGA}
 
 
@@ -283,6 +287,22 @@ def resolve(system: str, settings: dict) -> Core | None:
     if not any(declared.backend for declared in cores(system)):
         settings.pop('backend', None)
     return core
+
+
+def for_game(system: str, settings: dict, path, variant: str = '') -> tuple[Core | None, str]:
+    """(the core one game is converted with, why it is not the chosen one or ''), its request's settings made to name it (`resolve`):
+    the chosen core, or the primary for a game that core cannot run (`Core.refusal`). Decided before anything is converted."""
+    core = resolve(system, settings)
+    if core is None or not core.refusal:
+        return core, ''
+    reason = _function(core.refusal)(path, variant)
+    if not reason:
+        return core, ''
+    first = primary(system)
+    settings.pop(option_name(system), None)
+    if core.backend:
+        settings['backend'] = first.backend
+    return first, f'{core.label} cannot run this game: it {reason}. It is converted with {first.label}.'
 
 
 def unit(system: str, settings: dict) -> str:

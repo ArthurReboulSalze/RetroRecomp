@@ -631,6 +631,7 @@ class _Conversion:
         self.emit, self.options, self.result = emit, options, result
         self.report_path = reports / report_folders.REPORT
         self.pending, self.scores_record, self.bios_unasked = False, None, ()
+        self.core_instead = ''                  # why this game is not converted with the core the player chose (machine_cores.for_game)
         self.shown = set()                      # what the conversion said: the publication does not repeat it
         self.inherited = self.legacy = self.shared_used = self.known_used = None
 
@@ -639,6 +640,9 @@ class _Conversion:
         self.resolve_settings()
         if self.left_for_choice():
             return
+        if self.core_instead:
+            self.emit(f'[{self.position} - {self.item.title}] {self.core_instead}')
+            self.result['core_instead'] = self.core_instead
         self.keep_folder_choices()
         if self.up_to_date():
             return
@@ -679,8 +683,9 @@ class _Conversion:
         drop_foreign_options(system.id, settings)
         # A machine of several cores (machine_cores.py): the request names its core only when it is not the primary one, and
         # every other machine's core preference is dropped. A core that is not the primary reads no shared or qualified path.
-        from .machine_cores import primary as primary_core, resolve as resolve_core
-        self.core = resolve_core(system.id, settings)
+        # A game the chosen core cannot run is the primary core's, request included, and `core_instead` says why.
+        from .machine_cores import for_game, primary as primary_core
+        self.core, self.core_instead = for_game(system.id, settings, item.path, item.variant)
         self.other_core = self.core is not None and self.core != primary_core(system.id)
         if self.other_core:
             self.shared = None
@@ -875,6 +880,8 @@ class _Conversion:
         if self.core is not None and (self.other_core or len(offered_cores(self.system.id)) > 1):
             # only where there is a choice: a game of a machine with one core offered keeps the report it had
             report['core'] = self.core.id     # the core the game was converted with: its identity, its stamps, the lobby's check
+        if self.core_instead:
+            report['core_instead'] = self.core_instead
         report[simulation_identity.REPORT_KEY] = simulation_identity.for_conversion(self.system, self.item.sha256, self.settings, report)
 
     def publish(self):
@@ -1179,7 +1186,7 @@ def _convert_admitted(parallel_games, *args, **named):
             # Recipe mode (multiplayer): the paths are the host's record; without them it would be another game.
             return result
         from .machine_cores import reads_imported
-        if not reads_imported(item.system or '', args[9]):
+        if 'core_instead' not in result and not reads_imported(item.system or '', args[9]):
             return result           # its core reads none of them: without them it would fail the same way
         # Shared hints may come from another converter and be wrong: a failed
         # conversion that had some (hints or observations) is retried once
