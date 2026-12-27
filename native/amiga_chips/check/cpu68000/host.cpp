@@ -45,22 +45,7 @@ void Moira::write16(u32 addr, u16 val) const { RR_ACCESS(addr, val, false, true)
 void Moira::write32(u32 addr, u32 val) const { write16(addr, (u16)(val >> 16)), write16(addr + 2, (u16)val); }
 u8 Moira::dsack(u32) const { return 0; }
 u16 Moira::readIrqUserVector(u8) const { return 0; }
-void Moira::cpuDidReset() {}
-void Moira::cpuDidHalt() {}
-void Moira::willExecute(const char *, Instr, Mode, Size, u16) {}
-void Moira::didExecute(const char *, Instr, Mode, Size, u16) {}
-void Moira::willExecute(M68kException, u16) {}
-void Moira::didExecute(M68kException, u16) {}
-void Moira::willInterrupt(u8) {}
-void Moira::didJumpToVector(int, u32) {}
-void Moira::didChangeCACR(u32) {}
-void Moira::didChangeCAAR(u32) {}
-void Moira::didReachSoftstop(u32) {}
-void Moira::didReachBreakpoint(u32) {}
-void Moira::didReachWatchpoint(u32) {}
-void Moira::didReachCatchpoint(u8) {}
-void Moira::didReachSoftwareTrap(u32) {}
-void Moira::didLogInstruction(const Registers &) {}
+#include "hooks.h"
 } // namespace moira
 } // namespace vamiga
 

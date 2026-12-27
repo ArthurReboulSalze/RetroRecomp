@@ -28,6 +28,31 @@ inline void preset(RrPort &port, uint16_t value) {
     port.y = static_cast<uint8_t>((port.y & 3) | (value >> 8 & 0xfc));
 }
 
+// The CD32's pad in a port: seven buttons on a joystick's two lines. While pin 5 is high it is a joystick with a red (pin 6) and a blue button
+// (pin 9). A program that drives pin 5 low through POTGO gets the buttons one by one on pin 9, a held one low, in the order below, then one high
+// bit and low ones for ever, by which it knows the pad from a joystick; each fall of pin 6, now the program's to drive, brings the next one.
+class Pad {
+public:
+    enum Button : uint8_t { BLUE = 1, RED = 2, YELLOW = 4, GREEN = 8, FORWARD = 16, REVERSE = 32, PLAY = 64 };
+
+    bool there = false;         // else a mouse or a joystick, whose lines the pad leaves alone
+    uint8_t held = 0;
+
+    // Pin 5 and pin 6 as the program drives them. The buttons are caught when pin 5 falls; `live`: they are not, as in Retro-Recomp's vAmiga.
+    void lines(bool pin5_low, bool pin6_high, bool live) {
+        if (!pin5_low || !serial) place = 0, caught = held;
+        else if (clock && !pin6_high && place < 8) place++;
+        if (live) caught = held;
+        serial = pin5_low, clock = pin6_high;
+    }
+    bool pin6_low() const { return !serial && (held & RED); }
+    bool pin9_low() const { return serial ? place == 8 || (place < 7 && (caught >> place & 1)) : held & BLUE; }
+
+private:
+    bool serial = false, clock = false;
+    uint8_t place = 0, caught = 0;
+};
+
 // JOY0DAT or JOY1DAT.
 inline uint16_t position(const RrPort &port) { return static_cast<uint16_t>(port.y << 8 | port.x); }
 

@@ -14,6 +14,7 @@ template <class C> struct Behind;
 template <> struct Behind<RrBlitter> { using Chip = Blitter; };
 template <> struct Behind<RrAgnus> { using Chip = Agnus; };
 template <> struct Behind<RrDenise> { using Chip = Denise; };
+template <> struct Behind<RrLisa> { using Chip = Lisa; };
 template <> struct Behind<RrPaula> { using Chip = Paula; };
 template <> struct Behind<RrSound> { using Chip = Sound; };
 template <> struct Behind<RrCia> { using Chip = Cia; };
@@ -61,10 +62,11 @@ void rr_agnus_init(RrAgnus *at, uint16_t v, uint16_t h) {
     make<Agnus>(at);
     chip(at).v = v, chip(at).h = h;
 }
+void rr_alice_init(RrAgnus *at, uint16_t v, uint16_t h) { rr_agnus_init(at, v, h), chip(at).make_alice(); }
 void rr_agnus_write(RrAgnus *a, uint16_t reg, uint16_t value) { chip(a).write(reg, value); }
 void rr_agnus_clock(RrAgnus *a, uint8_t *ram, size_t ram_size, RrBus *out) {
     const Bus bus = chip(a).clock({ram, ram_size});
-    *out = {bus.owner, bus.address, bus.data, bus.reg};
+    *out = {bus.owner, bus.address, bus.data, bus.reg, {static_cast<uint16_t>(bus.all >> 32), static_cast<uint16_t>(bus.all >> 16), static_cast<uint16_t>(bus.all)}, bus.words};
 }
 uint32_t rr_agnus_beam(const RrAgnus *a) { return static_cast<uint32_t>(chip(a).v) << 16 | chip(a).h; }
 uint32_t rr_agnus_flags(const RrAgnus *a) {
@@ -81,6 +83,17 @@ void rr_denise_clock(RrDenise *d, uint16_t h, uint16_t reg, uint16_t value, uint
 void rr_denise_clock_fine(RrDenise *d, uint16_t h, uint16_t reg, uint16_t value, uint16_t out[8]) { chip(d).clock<FINE_PIXELS>(h, reg, value, out); }
 void rr_denise_kind(RrDenise *d, uint32_t kind) { chip(d).ecs = kind & 1, chip(d).like_vamiga = kind & 2; }
 uint16_t rr_denise_collisions(RrDenise *d) { return chip(d).collisions(); }
+
+size_t rr_lisa_size() { return sizeof(Lisa); }
+void rr_lisa_init(RrLisa *at) { make<Lisa>(at); }
+void rr_lisa_write(RrLisa *d, uint16_t reg, uint16_t value) { chip(d).write({0, reg, value, false}); }
+void rr_lisa_clock(RrLisa *d, uint16_t h, const RrBus *bus, uint32_t out[8]) {
+    const uint64_t all = uint64_t{bus->data} << 48 | uint64_t{bus->more[0]} << 32 | uint64_t{bus->more[1]} << 16 | bus->more[2];
+    const Word write = {h, bus->reg, bus->data, true, bus->owner != OWNER_COPPER, all};
+    chip(d).run(h, 1, &write, 1, out);
+}
+uint16_t rr_lisa_collisions(RrLisa *d) { return chip(d).collisions(); }
+void rr_lisa_habits(RrLisa *d, uint8_t habits) { chip(d).habits = habits; }
 
 size_t rr_paula_size() { return sizeof(Paula); }
 void rr_paula_init(RrPaula *at) { make<Paula>(at); }
@@ -121,11 +134,21 @@ uint32_t rr_keyboard_lines(const RrKeyboard *k) { return chip(k).resets() | chip
 void rr_port_stick(RrPort *p, uint8_t held) { stick(*p, held); }
 void rr_port_mouse(RrPort *p, int8_t x, int8_t y) { mouse(*p, x, y); }
 void rr_port_preset(RrPort *p, uint16_t value) { preset(*p, value); }
+void rr_machine_pad(RrMachine *m, uint32_t second, int32_t there, uint8_t held) {
+    Pad &pad = chip(m).pads[second & 1];
+    if (!there) { pad = Pad{}; return; }
+    pad.there = true, pad.held = held;
+    chip(m).follow_pads();
+}
 uint16_t rr_port_read(const RrPort *p) { return position(*p); }
 
 size_t rr_machine_size() { return sizeof(Machine); }
 void rr_machine_init(RrMachine *at, uint16_t v, uint16_t h, uint32_t tick, uint32_t rate) {
     make<Machine>(at, v, h, static_cast<uint8_t>(tick), rate);
+}
+void rr_machine_init_1200(RrMachine *at, uint16_t v, uint16_t h, uint32_t tick, uint32_t rate) {
+    rr_machine_init(at, v, h, tick, rate);
+    chip(at).make_1200();
 }
 void rr_machine_model(RrMachine *m, uint32_t model) { chip(m).model(model & 1, model & 2); }
 uint32_t rr_machine_picture_width(const RrMachine *m) { return chip(m).picture_width(); }
@@ -136,16 +159,23 @@ uint16_t rr_machine_read(RrMachine *m, const RrMemory *memory, uint32_t address,
 uint32_t rr_machine_write(RrMachine *m, const RrMemory *memory, uint32_t address, uint16_t value, int32_t byte) {
     return chip(m).write(*memory, address, value, byte != 0);
 }
+uint32_t rr_machine_read_long(RrMachine *m, const RrMemory *memory, uint32_t address, uint32_t *waited) { return chip(m).read_long(*memory, address, *waited); }
+uint32_t rr_machine_write_long(RrMachine *m, const RrMemory *memory, uint32_t address, uint32_t value) { return chip(m).write_long(*memory, address, value); }
+uint32_t rr_machine_wait_for_cia(RrMachine *m, const RrMemory *memory) { return chip(m).wait_for_cia(*memory); }
+void rr_machine_video_write(RrMachine *m, uint16_t reg, uint16_t value) { chip(m).video_write(reg, value); }
+RrLisa *rr_machine_lisa(RrMachine *m) { return chip(m).is_1200() ? reinterpret_cast<RrLisa *>(&chip(m).lisa) : nullptr; }
 uint32_t rr_machine_run(RrMachine *m, const RrMemory *memory, uint32_t clocks) {
     chip(m).run(*memory, clocks);
     return rr_machine_state(m) | chip(m).still() << 8;
 }
-int32_t rr_machine_ahead(RrMachine *m, const RrMemory *memory, uint32_t address, uint32_t clocks, uint32_t kind, uint16_t *value) {
-    return chip(m).ahead(*memory, address, clocks, kind & 1, kind & 2, *value);
+RR_INTO_CALLER uint32_t rr_machine_access(RrMachine *m, const RrMemory *memory, uint32_t address, uint32_t clocks, uint32_t kind, RrAccess *access) {
+    return chip(m).access(*memory, address, clocks, kind, *access);
+}
+RR_INTO_CALLER int32_t rr_machine_word_ahead(RrMachine *m, const RrMemory *memory, uint32_t address, uint32_t clocks) {
+    return chip(m).word_ahead(*memory, address, clocks);
 }
 uint32_t rr_machine_state(const RrMachine *m) {
-    const Machine &machine = chip(m);
-    return static_cast<uint32_t>(machine.interrupt_level()) | machine.frame_over << 3 | machine.whole_picture() << 4;
+    return chip(m).state();
 }
 void rr_machine_next_frame(RrMachine *m) { chip(m).frame_over = false; }
 void rr_machine_take_window(RrMachine *m, uint16_t window[4]) {
@@ -159,6 +189,7 @@ void rr_machine_like_vamiga(RrMachine *m, int32_t on, int32_t mouse_there) {
     machine.denise.like_vamiga = on != 0;
     machine.cia[0].like_vamiga = mouse_there != 0;
 }
+void rr_machine_by_clock(RrMachine *m, int32_t on) { chip(m).settle(), chip(m).by_clock = on != 0; }
 uint32_t rr_machine_interrupt_level(const RrMachine *m) { return static_cast<uint32_t>(chip(m).interrupt_level()); }
 uint32_t rr_machine_owner(const RrMachine *m) { return chip(m).owner(); }
 uint16_t rr_machine_dmaconr(const RrMachine *m) { return chip(m).dmaconr(); }

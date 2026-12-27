@@ -5,7 +5,7 @@
 // fetched words in, pixels out).
 //
 // `run` draws colour clocks, four high resolution pixels each, or eight super high resolution ones. It listens to the chips' register bus,
-// like the chip: the words on it are its `Write`s.
+// like the chip: the words on it are its `Word`s.
 #pragma once
 #include "bus.h"
 
@@ -20,8 +20,6 @@ constexpr uint16_t HALF = 0x8000;
 
 class Denise {
 public:
-    // A register write, which comes before its clock is drawn.
-    using Write = Word;
     // The ECS's Denise.
     bool ecs = false;
     // Sprites in super high resolution take colours 0 to 15, as in vAmiga, for comparisons with it only: the hardware has 16 to 31 there.
@@ -29,10 +27,10 @@ public:
 
     // `count` colour clocks of a line from its clock `h` on, and the writes that come in them, in order. N pixels ($0RGB) come out of each:
     // PIXELS or FINE_PIXELS.
-    template <int N> void run(uint16_t h, int count, const Write *writes, int write_count, uint16_t *out);
+    template <int N> void run(uint16_t h, int count, const Word *writes, int write_count, uint16_t *out);
     // One colour clock: the register on the bus and its word.
     template <int N> void clock(uint16_t h, uint16_t reg, uint16_t value, uint16_t *out) {
-        const Write write_now = {h, reg, value, true};
+        const Word write_now = {h, reg, value, true};
         run<N>(h, 1, &write_now, 1, out);
     }
     // Whether a write to `reg` is anything to it.
@@ -42,10 +40,9 @@ public:
     void write(uint16_t reg, uint16_t value);
     // CLXDAT, which reading clears.
     uint16_t collisions();
-    // The columns DIWSTRT, DIWSTOP and DIWHIGH name: the first inside the display window, and the first after it. A window that does
-    // not close on its line reaches the last column.
+    // The columns DIWSTRT, DIWSTOP and DIWHIGH name: the first inside the display window, and the first after it.
     uint16_t window_start() const { return window[0]; }
-    uint16_t window_stop() const { return window[1] > window[0] ? window[1] : uint16_t{0x1ff}; }
+    uint16_t window_stop() const { return window[1]; }
 
 private:
     // How fast a converter shifts, and how often the scroll comparators may load it: a word lasts 16, 8 or 4 low resolution pixels.
@@ -103,7 +100,7 @@ private:
     template <int N> uint16_t *pixel(uint16_t *out);
     template <int N> uint16_t *like_the_one_before(int count, uint16_t *out);
     template <int N, bool HIGH> uint16_t *playfields(int count, bool drawing, uint16_t *out);
-    template <int N> const Write *words(uint16_t &h, uint16_t end, const Write *writes, const Write *last, uint16_t *&out);
+    template <int N> const Word *words(uint16_t &h, uint16_t end, const Word *writes, const Word *last, uint16_t *&out);
     template <int N, bool HIGH> uint16_t *line_of(const uint8_t *planes, int count, uint16_t *out);
     bool sprites_of(int count, uint16_t *pixels);
     void collide_all(const uint8_t *planes, int count);

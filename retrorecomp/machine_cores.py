@@ -26,7 +26,7 @@ read this module; never name a machine, a core id or a `backend` value in the co
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import importlib
 
 STATUSES = ('supported', 'experimental')
@@ -95,7 +95,9 @@ PLAYSTATION = (Core('beetle', 'Beetle PSX (libretro)', origin='libretro', upstre
 # (amiga_chips_game), which compares each game with vAmiga: vAmiga is its upstream too. The games it cannot run stay vAmiga's (`refusal`).
 AMIGA = (Core('vamiga', 'vAmiga (Dirk W. Hoffmann)', origin='Dirk W. Hoffmann'),
          Core('chips', 'RR-Chips', status='experimental', converter='retrorecomp.amiga_chips_game:convert', imported=False, refusal='retrorecomp.amiga_chips_game:refusal'))
-CORES: dict[str, tuple[Core, ...]] = {'sms': SEGA8, 'gg': SEGA8, 'psx': PLAYSTATION, 'amiga': AMIGA}
+# The Amiga 1200 has the same two: one machine of ours, with Alice, Lisa and a 68EC020 in the place of the first chips. A switch of its own.
+AMIGA_1200 = (AMIGA[0], replace(AMIGA[1], converter='retrorecomp.amiga_chips_game:convert_1200', developer_only=True, available='retrorecomp.amiga_chips:offered'))
+CORES: dict[str, tuple[Core, ...]] = {'sms': SEGA8, 'gg': SEGA8, 'psx': PLAYSTATION, 'amiga': AMIGA, 'a1200': AMIGA_1200}
 
 
 def cores(system: str) -> tuple[Core, ...]:

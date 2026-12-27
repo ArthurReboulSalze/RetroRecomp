@@ -36,7 +36,7 @@ def main() -> int:
     print('Building vAmiga and the checks (a few minutes the first time)...', flush=True)
     run([cmake, '-S', HERE, '-B', folder, '-G', generator, *cmake_target_args(), '-DCMAKE_BUILD_TYPE=Release',
          f'-DRR_VAMIGA_CORE={core.as_posix()}'], log=work / 'build.log', cwd=work)
-    run([cmake, '--build', folder, '--parallel', build_jobs(), '--target', 'machine', 'agnus', 'denise', 'paula', 'cia', 'cias', 'blitter', 'speed', 'vamiga_last_word'], log=work / 'build.log', timeout=7200, cwd=work)
+    run([cmake, '--build', folder, '--parallel', build_jobs(), '--target', 'aga_alice', 'aga_lisa', 'aga_machine', 'machine', 'agnus', 'denise', 'paula', 'cia', 'cias', 'blitter', 'speed', 'vamiga_last_word'], log=work / 'build.log', timeout=7200, cwd=work)
     both = [str(arguments.scenes), str(arguments.first)]
     shown = ['one playfield', 'every mode', 'and sprites', 'and Copper colours', 'and Copper writes to every register', 'and CPU writes']
     # Kinds from 10 on are the same on the ECS, from 20 on the ECS at 60 Hz, from 30 on (the machine) the first Denise at 60 Hz.
@@ -49,6 +49,15 @@ def main() -> int:
                             'and any register at any moment, STOP, MOVEM'], 0, 10, 20, 30)
         + [('with the CIAs\' clock late on our side, to see that the check notices', ['5', '20', '0', 'fault']),
            ('with a few dots of the screen changed on our side, to see that the check notices', ['1', '20', '0', 'dots'])],
+        'aga_machine': [(name, [str(kind), *both]) for kind, name in enumerate(
+            ['work in memory', 'and registers read on a screen', 'and the CIAs', 'and interrupts', 'and blits', 'everything', 'and any register at any moment, STOP, MOVEM'])]
+        + [('with the CIAs\' clock late on our side, to see that the check notices', ['5', '20', '0', 'fault']),
+           ('with a few dots of the screen changed on our side, to see that the check notices', ['1', '20', '0', 'dots'])],
+        'aga_alice': [(name, [str(kind), *both]) for kind, name in enumerate(
+            ['bitplanes', 'and sprites', 'and a Copper list', 'and Copper writes to the display registers', 'and blits', 'and CPU writes'])]
+        + [('with a wrong DDFSTRT on our side, to see that the check notices', ['0', '20', '0', 'fault'])],
+        'aga_lisa': [(name, [str(kind), *both]) for kind, name in enumerate(shown)]
+        + [('with a wrong scroll on our side, to see that the check notices', ['1', '20', '0', 'fault'])],
         'agnus': models(['bitplanes', 'and sprites', 'and a Copper list', 'and Copper writes to the display registers', 'and blits', 'and CPU writes'], 0, 10, 20)
         + [('with a wrong DDFSTRT on our side, to see that the check notices', ['0', '20', '0', 'fault'])],
         'denise': models(shown, 0, 10, 20)
@@ -66,7 +75,7 @@ def main() -> int:
                  ('the keyboard from power on, four times', ['2', '4', str(arguments.first)]), ('joysticks, fire buttons, JOYTEST', ['3', *both])]
         + [('with early line pulses on our side, to see that the check notices', ['0', '20', '0', 'fault'])],
     }
-    titles = {'machine': 'The whole machine with a 68000', 'cia': 'A CIA alone', 'cias': 'The CIAs and what is plugged into them'}
+    titles = {'aga_machine': 'The whole Amiga 1200 with a 68EC020', 'aga_alice': 'Alice', 'aga_lisa': 'Lisa', 'machine': 'The whole machine with a 68000', 'cia': 'A CIA alone', 'cias': 'The CIAs and what is plugged into them'}
     failed = False
     with ThreadPoolExecutor(max(1, (os.cpu_count() or 2) // 2)) as pool:
         for name, checks in groups.items():

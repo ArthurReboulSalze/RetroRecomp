@@ -18,10 +18,8 @@ import shutil
 from .amiga_conversion import VAmiga
 
 CORE = 'chips'
-STATES = 'RRCHIPS-STATE-5'             # session.cpp's STATE_MAGIC
 KICKSTART = 'needs a Kickstart, which this core does not run yet'
 SIXTY_HZ = 'is made for 60 Hz, which this core has not on this machine yet'
-CD32_PAD = 'is played with a CD32 pad, which this core does not have yet'
 FLOPPY = 'is on floppy disks, and this core has no disk drive yet'
 NOTICE = 'licenses/rr-chips.md'             # in the place of vAmiga's page: of vAmiga, its games hold Moira alone
 NO_MATCH = 'the RR-Chips core has no multiplayer yet: convert the game with vAmiga to play a match'
@@ -35,11 +33,10 @@ class Machine:
     video: str                  # the chip that draws
     kickstart: bool = False
     sixty_hz: bool = True
-    cd32_pads: bool = False
 
 
 MACHINES = {'amiga': Machine('Amiga 500 (OCS, 68000)', '68000', 'Denise'),
-            'a1200': Machine('Amiga 1200 (AGA, 68EC020)', '68EC020', 'Lisa', kickstart=True, sixty_hz=False, cd32_pads=True)}
+            'a1200': Machine('Amiga 1200 (AGA, 68EC020)', '68EC020', 'Lisa', kickstart=True, sixty_hz=False)}
 
 
 def core(system: str):
@@ -65,7 +62,7 @@ def refusal(system: str, path, variant: str = '') -> str:
 def _refusal(system: str, path: str, variant: str, _size: int, _changed: int) -> str:
     from . import amiga_media, amiga_whdload
     from .amiga import read_input
-    from .amiga_conversion import cd32_pad, is_floppy, ntsc_install
+    from .amiga_conversion import is_floppy, ntsc_install
     from .amiga_kickstart import request_of_slave
     machine = MACHINES[system]
     try:
@@ -81,7 +78,7 @@ def _refusal(system: str, path: str, variant: str, _size: int, _changed: int) ->
             return KICKSTART
     except Exception:       # the readers raise what they meet: the conversion that follows meets the same, and says it
         return ''
-    return CD32_PAD if cd32_pad(source, slave) and not machine.cd32_pads else ''
+    return ''
 
 
 # ---- what it gives the conversion
@@ -216,6 +213,13 @@ def told(rows: list[dict]) -> str:
     return 'not the same as vAmiga everywhere (' + '; '.join(parts) + ').'
 
 
+def state_schema() -> str:
+    """The name of this core's quick states, as its session writes it in each."""
+    import re
+    from .paths import ASSETS
+    return re.search(r'STATE_MAGIC\[16\] = "([^"]+)"', (ASSETS / 'native/amiga_chips/session/session.cpp').read_text(encoding='utf-8'))[1]
+
+
 CHIP = 'emulated clock by clock by RR-Chips, our own code: not translated from a program'
 
 
@@ -237,7 +241,7 @@ def completed(system: str, report: dict, compared: list[dict], seconds: float) -
                                   'against': 'vAmiga Core at its pinned revision, interpreted CPU',
                                   'sound': 'counted, never the same sample for sample: two mixers, two filters',
                                   'means': 'how near two emulated machines are, not how near the real one'},
-            'game_states': {**states, 'schema': STATES, 'machine': states.get('machine', '') + '-rr-chips'},
+            'game_states': {**states, 'schema': state_schema(), 'machine': states.get('machine', '') + '-rr-chips'},
             'multiplayer': {'session': False, 'reason': NO_MATCH},
             'cpu_speed': f"the {here.cpu}'s own only"}
 

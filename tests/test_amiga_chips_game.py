@@ -16,7 +16,7 @@ IDENTITY = 'ab' * 32
 
 
 class RefusalTests(unittest.TestCase):
-    def reason(self, *, system='amiga', floppy=False, kickstart='', pad=False, sixty_hz=False, error=None):
+    def reason(self, *, system='amiga', floppy=False, kickstart='', sixty_hz=False, error=None):
         game._refusal.cache_clear()
         self.addCleanup(game._refusal.cache_clear)
         source = SimpleNamespace(slave_path='Game.Slave', data=lambda: b'archive')
@@ -27,25 +27,22 @@ class RefusalTests(unittest.TestCase):
                 patch('retrorecomp.amiga_media.members', return_value=[SimpleNamespace(name='Game.Slave')]), \
                 patch('retrorecomp.amiga_media.extract', return_value=b'WHDLOADS'), \
                 patch('retrorecomp.amiga_kickstart.request_of_slave', return_value=SimpleNamespace(mode=kickstart)), \
-                patch('retrorecomp.amiga_conversion.ntsc_install', return_value=sixty_hz), \
-                patch('retrorecomp.amiga_conversion.cd32_pad', return_value=pad):
+                patch('retrorecomp.amiga_conversion.ntsc_install', return_value=sixty_hz):
             path = Path(folder) / 'Game.lha'
             path.write_bytes(b'archive')
             return game.refusal(system, path)
 
     def test_each_reason_is_a_sentence_of_its_own(self):
         self.assertEqual(self.reason(), '')
-        said = [self.reason(kickstart='header'), self.reason(pad=True), self.reason(floppy=True)]
-        self.assertEqual(said, [game.KICKSTART, game.CD32_PAD, game.FLOPPY])
-        self.assertEqual(len(set(said)), 3)
+        said = [self.reason(kickstart='header'), self.reason(floppy=True)]
+        self.assertEqual(said, [game.KICKSTART, game.FLOPPY])
         self.assertIn('Kickstart', said[0])
-        self.assertNotIn('CD32', said[0])
         self.assertNotIn('Kickstart', said[1])
 
     def test_each_machine_refuses_what_it_has_not(self):
         self.assertEqual(self.reason(sixty_hz=True), '')
         aga = {'system': 'a1200'}
-        self.assertEqual([self.reason(**aga), self.reason(**aga, kickstart='header'), self.reason(**aga, pad=True)], ['', '', ''])
+        self.assertEqual([self.reason(**aga), self.reason(**aga, kickstart='header')], ['', ''])
         self.assertEqual([self.reason(**aga, sixty_hz=True), self.reason(**aga, floppy=True)], [game.SIXTY_HZ, game.FLOPPY])
 
     def test_a_file_that_cannot_be_read_is_left_to_its_conversion(self):
@@ -106,7 +103,7 @@ class ApartTests(unittest.TestCase):
         theirs = (ROOT / 'native/amiga_machine/amiga_session.cpp').read_text(encoding='utf-8')
         magic = re.search(r'STATE_MAGIC\[16\] = "([^"]+)"', ours)[1]
         self.assertNotIn(magic, theirs)
-        self.assertEqual(game.STATES, magic)
+        self.assertEqual(game.state_schema(), magic)
         build = (ROOT / 'native/amiga_chips/session/CMakeLists.txt').read_text(encoding='utf-8')
         self.assertIn('RR_AMIGA_STATE_FILE="quick-rr-chips.rrstate"', build)
         self.assertIn('"%s/" RR_AMIGA_STATE_FILE', (ROOT / 'native/amiga_machine/amiga_player.c').read_text(encoding='utf-8'))
@@ -114,16 +111,16 @@ class ApartTests(unittest.TestCase):
 
 class StampTests(unittest.TestCase):
     def test_a_file_of_rr_chips_moves_its_own_games_only(self):
-        own = stamp_inputs.INPUTS[('amiga/chips',)]
+        own = stamp_inputs.INPUTS[('amiga/chips', 'a1200/chips')]
         self.assertIn('retrorecomp.amiga_chips_game', own)
         self.assertIn('native/amiga_chips/session/session.cpp', own)
-        ours = {name for name, _ in compilation_inputs.input_fingerprints('amiga', 'chips')}
-        self.assertLessEqual(set(own), ours)
+        for system in game.MACHINES:
+            self.assertLessEqual(set(own), {name for name, _ in compilation_inputs.input_fingerprints(system, 'chips')}, system)
         for system, unit in (('amiga', ''), ('a1200', ''), ('cd32', ''), ('cdtv', '')):
             self.assertFalse(set(own) & {name for name, _ in compilation_inputs.input_fingerprints(system, unit)}, system)
         # and no file of that folder is another machine's
         for owners, names in stamp_inputs.INPUTS.items():
-            if owners != ('amiga/chips',):
+            if owners != ('amiga/chips', 'a1200/chips'):
                 self.assertFalse([name for name in names if 'amiga_chips' in name], owners)
 
     def test_no_shared_file_of_the_conversion_names_the_core(self):
@@ -153,7 +150,7 @@ class ReportTests(unittest.TestCase):
         self.assertNotIn('vAmiga', done['machine']['reference'])
         self.assertEqual({device['mode'] for device in done['hardware_devices']}, {'emulated'})
         self.assertEqual((done['vamiga_comparison']['same'], done['vamiga_comparison']['seconds']), (False, 6.5))
-        self.assertEqual(done['game_states']['schema'], game.STATES)
+        self.assertEqual(done['game_states']['schema'], game.state_schema())
         from retrorecomp.compiled_games import no_session
         self.assertIn('vAmiga', no_session(done))
         self.assertEqual((done['status'], done['input_players']), ('experimental', 2))

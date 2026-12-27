@@ -34,12 +34,17 @@ MAIN_CPP = '''// Headless probe host of a Retro-Recomp Game Boy Advance conversi
 
 int main(int argc, char** argv) { return gbarecomp::run_game(argc, argv); }
 '''
+NO_SYSTEM_SDL = '''# The engine takes whatever SDL2 the system has on its own, for a window of its own that no conversion uses, and links it. On a player's Linux that is a shared
+# library made for a newer glibc than Retro-Anvil's (the link fails), or one more library the finished game would need. Empty entries: it looks for none.
+set(SDL2_INCLUDE_DIR "" CACHE PATH "" FORCE)
+set(SDL2_LIBRARY "" CACHE FILEPATH "" FORCE)
+'''
 # The project that links one cartridge's generated code to the engine's runtime (the engine's own recipe, `runtime.cmake`).
 PROJECT_CMAKE = '''cmake_minimum_required(VERSION 3.20)
 project(gba_probe C CXX)
 set(GBARECOMP_COMPILER_CACHE OFF CACHE STRING "")
 set(GBARECOMP_GENERATED_BIOS_DIR "@BIOS@" CACHE PATH "")
-add_subdirectory("@ENGINE@" engine EXCLUDE_FROM_ALL)
+@NO_SYSTEM_SDL@add_subdirectory("@ENGINE@" engine EXCLUDE_FROM_ALL)
 include("${CMAKE_CURRENT_BINARY_DIR}/engine/runtime.cmake")
 gbarecomp_add_runtime_target(gba_probe GAME_GENERATED_DIR "@GAME@")
 if(NOT WIN32 AND NOT APPLE)
@@ -191,7 +196,7 @@ def generate_game(recompile: Path, rom_path: Path, config: Path, out: Path, emit
 def host_project(project: Path, stage: Path, game: Path, bios: Path) -> Path:
     """The CMake project of the probe host (a few lines, rewritten only when its text changes)."""
     folder = project / 'host'
-    text = (PROJECT_CMAKE.replace('@ENGINE@', (stage / 'engine').as_posix()).replace('@GAME@', game.as_posix())
+    text = (PROJECT_CMAKE.replace('@NO_SYSTEM_SDL@', NO_SYSTEM_SDL).replace('@ENGINE@', (stage / 'engine').as_posix()).replace('@GAME@', game.as_posix())
             .replace('@BIOS@', bios.as_posix()))
     write_if_changed(folder / 'CMakeLists.txt', text.encode('utf-8'))
     write_if_changed(folder / 'main.cpp', MAIN_CPP.encode('utf-8'))
