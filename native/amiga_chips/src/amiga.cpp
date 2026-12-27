@@ -437,7 +437,7 @@ inline int Machine::ahead(const RrMemory &memory, uint32_t address, uint32_t clo
         if (place + bytes > memory.slow_size) return -1;
         data_ahead = touch(memory.slow + place, address, bytes, write, value);
     } else {
-        // DMACONR, the beam, the ports, INTENAR and INTREQR stay as they are, or go on as the beam does.
+        // DMACONR, the beam, the ports, SERDATR, INTENAR and INTREQR stay as they are, or go on as the beam does.
         const uint16_t reg = address & 0x1fe;
         if (where != Place::Custom || write) return -1;
         uint16_t word;
@@ -447,6 +447,7 @@ inline int Machine::ahead(const RrMemory &memory, uint32_t address, uint32_t clo
         case 0x00a: word = position(ports[0]); break;
         case 0x00c: word = position(ports[1]); break;
         case 0x016: case 0x01c: case 0x01e: word = paula.read(reg); break;
+        case 0x018: word = paula.serial(); break;
         default: return -1;
         }
         data_ahead = word;

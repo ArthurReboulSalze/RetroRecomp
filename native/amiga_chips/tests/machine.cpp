@@ -198,8 +198,8 @@ static void in_stretches(const Board &board, bool aga) {
             const uint32_t place = random(5), bytes = aga && place < 2 && random(2) ? 4 : 1 + random(2), at = random(place < 2 ? 0x8000 : 0x200);
             access(PLACES[place] + (at & ~(bytes - 1)), bytes == 1 ? seed & 0xff : bytes == 2 ? seed & 0xffff : seed, what < 60, bytes);
         }
-        static constexpr uint32_t READ[8] = {0x002, 0x004, 0x006, 0x006, 0x00a, 0x016, 0x01c, 0x01e};
-        if (what >= 200 && what < 230) access(0xdff000 + READ[random(8)], 0, false);
+        static constexpr uint32_t READ[9] = {0x002, 0x004, 0x006, 0x006, 0x00a, 0x016, 0x018, 0x01c, 0x01e};
+        if (what >= 200 && what < 230) access(0xdff000 + READ[random(9)], 0, false);
         if (what == 230) custom(0x100, random(8) << 12 | random(4) << 10 | (random(4) ? 0 : 0x8000) | (random(4) ? 0 : 0x0010));
         if (what == 231) custom(0x102, random(0x100));
         if (what == 232) custom(0x09c, 0x3fff);
