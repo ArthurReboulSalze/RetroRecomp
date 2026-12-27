@@ -185,8 +185,8 @@ def volume_name(source: bytes | str | Path) -> str:
 
 
 def members(source: bytes | str | Path) -> list[Member]:
-    """The files of the volume (folders are only part of the names), each read once and checked, in path order. The volume's
-    name comes first in every name, as the install's folder."""
+    """The files of the volume, each read once and checked, and its folders, whose names end in '/' as an archive's do, in path order. The
+    volume's name comes first in every name, as the install's folder."""
     volume = _Volume(_blob(source))
     top = _bcpl(volume.block(volume.root), 432, 30)
     if not top or '/' in top:
@@ -194,6 +194,7 @@ def members(source: bytes | str | Path) -> list[Member]:
     out = []
     for path, block, number, kind in volume.entries():
         if kind != _ST_FILE:
+            out.append(Member(top + '/' + path + '/', '', 0, 0, number))
             continue
         data = volume.data(number, path)
         out.append(Member(top + '/' + path, _bcpl(block, 328, 79), len(data), zlib.crc32(data), number))

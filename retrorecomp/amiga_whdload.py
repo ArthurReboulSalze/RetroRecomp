@@ -237,6 +237,7 @@ class Install:
     files: dict[str, amiga_media.Member]        # data files by their path relative to data_dir (icons excluded)
     disks: dict[int, amiga_media.Member]        # Disk.N images found in data_dir
     other_slaves: tuple[str, ...]
+    folders: tuple[str, ...] = ()               # the empty folders below data_dir, each ending in '/': a game may keep its saves in one, and looks for it
 
 
 def _data_dir(listed: list[amiga_media.Member], folder: str, current: str, tooltype: str = '') -> str:
@@ -399,6 +400,7 @@ def install(blob: bytes, choose: str | None = None) -> Install:
     data_dir = _data_dir(listed, folder, slave.current_dir, tooltype)
     prefix = (data_dir + '/' if data_dir else '').lower()
     files, disks = {}, {}
+    folders = {m.name[len(prefix):] for m in listed if m.name.endswith('/') and m.name.lower().startswith(prefix) and len(m.name) > len(prefix)}
     for m in listed:
         if m is member or not m.name.lower().startswith(prefix) or m.name.endswith('/'):
             continue
@@ -409,4 +411,7 @@ def install(blob: bytes, choose: str | None = None) -> Install:
         match = _DISK.match(rel)
         if match:
             disks[int(match.group(1))] = m
-    return Install(member.name, slave, data_dir, files, disks, tuple(m.name for m in slaves if m is not member))
+    # Only a folder that nothing else names: a file, or a folder, below it says that it exists.
+    named = [name.lower() for name in (*files, *folders)]
+    empty = sorted(name for name in folders if not any(other != name.lower() and other.startswith(name.lower()) for other in named))
+    return Install(member.name, slave, data_dir, files, disks, tuple(m.name for m in slaves if m is not member), tuple(empty))

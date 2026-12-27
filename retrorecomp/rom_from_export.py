@@ -544,6 +544,7 @@ def _amiga_files(game, report: dict, directory: Path) -> Path | None:
         return None
     prefix = record['data_dir'] + '/' if record['data_dir'] else ''
     members = [(slave_name, slave)] + [(prefix + name, data) for name, data in zip(names, found)]
+    members += [(prefix + name, b'') for name in record.get('folders') or ()]
     if record.get('icon') and record.get('tooltypes'):
         # The icon's ToolTypes alone, in the framing the converter reads: no byte of the player's icon is kept in the report.
         texts = [text.encode('latin-1') + b'\0' for text in record['tooltypes']]

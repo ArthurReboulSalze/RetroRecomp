@@ -46,6 +46,16 @@ static int list_files_cb(void *u, uint32_t index, const char **name, uint32_t *s
     return 1;
 }
 
+/* An install whose archive has empty folders: listed as names that end in '/', which are no files. */
+static int list_with_folders(void *u, uint32_t index, const char **name, uint32_t *size) {
+    static const char *names[] = {"highs/Pinball/", "main", "Save/"};
+    (void)u;
+    if (index >= sizeof names / sizeof names[0]) return 0;
+    *name = names[index];
+    *size = index == 1 ? 18 : 0;
+    return 1;
+}
+
 /* The player's authored "Kickstart": 512 bytes of pattern, and a log of what the layer asked for. */
 static unsigned char fake_kick[512];
 static uint16_t fake_kick_crc;
@@ -63,6 +73,7 @@ static int kickstart_cb(void *u, uint32_t size, uint16_t crc16, const char *name
 
 static int lookup(void *u, const char *name, const uint8_t **data, uint32_t *size) {
     (void)u;
+    if (!strcmp(name, "Save/")) { *data = NULL; *size = 0; return 1; }       /* as a session's list answers it */
     if (!strcmp(name, "main")) { *data = file_main; *size = sizeof file_main - 1; return 1; }
     if (!strcmp(name, "packed") && packed_file) { *data = packed_file; *size = packed_size; return 1; }
     if (!strcmp(name, "Disk.1")) { *data = disk1; *size = sizeof disk1; return 1; }
@@ -655,6 +666,25 @@ static void examine_and_list(void) {
     CHECK(rr_resload_call(&p, 0x14, regs) == RR_RESLOAD_RETURN && regs[0] == 0 && regs[1] == 0);
 }
 
+static void empty_folders(void) {
+    RrResloadHost host = {NULL, rd, wr, lookup, save, NULL, on_flush, list_with_folders, NULL, NULL};
+    RrResload r;
+    rr_resload_init(&r, &host, 0x100000, 17, 0);
+    uint32_t regs[16] = {0}, next[16] = {0}, fib = 0x9000;
+    regs[9] = fib;
+    const char *folders[][2] = {{"highs", "highs"}, {"HIGHS/pinball", "Pinball"}, {"save", "Save"}};
+    for (int k = 0; k < 3; k++) {
+        puts_at(0x2000, folders[k][0]); regs[8] = 0x2000;
+        CHECK(rr_resload_call(&r, 0x78, regs) == RR_RESLOAD_RETURN && regs[0] == 0xFFFFFFFFu && fib_is(fib, 2, folders[k][1], 0));
+        next[8] = fib;                                                       /* one entry in « highs », none in the two others */
+        CHECK(rr_resload_call(&r, 0x7C, next) == RR_RESLOAD_RETURN && (k ? next[0] == 0 && next[1] == RR_DOS_NO_MORE_ENTRIES : fib_is(fib, 2, "Pinball", 0)));
+    }
+    puts_at(0x2000, "Save"); regs[0] = 64; regs[8] = 0x2000; regs[9] = 0xC000; /* ListFiles: a folder, and empty */
+    CHECK(rr_resload_call(&r, 0x14, regs) == RR_RESLOAD_RETURN && regs[0] == 0 && regs[1] == 0);
+    puts_at(0x2000, "Save/"); regs[8] = 0x2000; regs[9] = 0x3000;             /* its name is no file's */
+    CHECK(rr_resload_call(&r, 0x08, regs) == RR_RESLOAD_RETURN && regs[0] == 0 && regs[1] == RR_DOS_OBJECT_NOT_FOUND);
+}
+
 static unsigned char *read_all(const char *path, uint32_t *size) {
     FILE *f = fopen(path, "rb");
     if (!f) return NULL;
@@ -794,6 +824,7 @@ int main(int argc, char **argv) {
     relocate();
     kickstart();
     examine_and_list();
+    empty_folders();
     quit_key();
     if (argc > 2) {
         packed_file = read_all(argv[1], &packed_size);

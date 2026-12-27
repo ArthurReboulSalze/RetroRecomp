@@ -1431,6 +1431,18 @@
    ],
    "why": "The engine is given no SDL2 to find: on Linux it took the system's shared library, and the link failed (retrorecomp/gba_build.py, gba_player.py).",
    "change": "docs/UPGRADES.md#game-boy-advance-on-linux-the-systems-sdl2-no-longer-stops-a-conversion-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "a1200",
+    "amiga"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "An install's empty folders reach the game (names that end in '/', without a byte): Pinball Fantasies AGA looks for its high scores' one at its start and stopped without it. An install that has none gives the same game.",
+   "change": "docs/UPGRADES.md#commodore-amiga-500-and-1200-an-installs-empty-folders-are-kept-1157"
   }
  ]
 }
