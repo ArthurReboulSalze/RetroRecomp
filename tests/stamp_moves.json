@@ -1252,6 +1252,18 @@
    ],
    "why": "An install whose slave is named as an AGA game's without the flag goes to the Amiga 1200 (amiga.py), and an error that names a file outside ASCII is read (amiga_conversion.py); no conversion that passed gives another game.",
    "change": "docs/UPGRADES.md#commodore-amiga-an-install-named-aga-is-the-amiga-1200s-and-an-error-is-never-hidden-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "a1200",
+    "amiga"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "The lines a 60 Hz frame does not draw are black, where vAmiga's empty checkerboard or a line of an older frame showed (amiga_session.cpp). A picture whose lines are all drawn is the same.",
+   "change": "docs/UPGRADES.md#commodore-amiga-a-60-hz-screen-ends-in-black-and-its-quick-states-continue-1157"
   }
  ]
 }

@@ -5,6 +5,7 @@
 //
 //   amiga_rollback_checks SLAVE SCORE MODEL WARM FRAMES     (MODEL 0: the Amiga 500, 1: the Amiga 1200)
 //   amiga_rollback_checks SLAVE SCORE MODEL commit FOLDER host|guest     (the saves at a match's clean end: commit_check)
+//   amiga_rollback_checks SLAVE SCORE MODEL sixty FOLDER VBL     (a program that goes to 60 Hz at that VBL: sixty_check)
 //   amiga_rollback_checks SLAVE SCORE MODEL images FOLDER N[@SEED]      (images and quick states of authored bytes: images_check)
 //
 // Prints one JSON line; exit status 0 only when every check holds:
@@ -413,7 +414,61 @@ static int images_check(const std::vector<uint8_t> &slave, const std::vector<uin
     _Exit(failures.empty() ? 0 : 1);
 }
 
+// A program that goes to 60 Hz: a long frame has 263 lines, so the picture's rows from FIRST_UNDRAWN on (row 0 is line 32) are not drawn. They are
+// black, in all of vAmiga's textures, and a quick state (a load clears the textures, as a new process) shows the pictures of the timeline that went on.
+static int sixty_check(const std::vector<uint8_t> &slave, const std::vector<uint8_t> &score, int model, const std::string &folder, int at) {
+    static constexpr int LAST_BEFORE = 24, AFTER = 24, FIRST_UNDRAWN = 263 - 32;
+    RrAmigaFile file = {"score", score.data(), (uint32_t)score.size()};
+    RrAmigaGame game;
+    memset(&game, 0, sizeof game);
+    game.slave = slave.data(); game.slave_size = (uint32_t)slave.size();
+    game.files = &file; game.file_count = 1;
+    game.model = model;
+    char error[512] = {0};
+    RrAmigaSession *s = rr_amiga_open(&game, error, sizeof error);
+    if (!s) { fprintf(stderr, "open: %s\n", error); return 2; }
+    int drawn_before = 0, drawn_after = 0, height = 0;
+    long samples = 0;
+    // The lit rows from FIRST_UNDRAWN on, of one picture.
+    auto lit = [&] {
+        int width = 0, rows = 0;
+        const uint32_t *px = rr_amiga_picture(s, &width, &height);
+        for (int y = FIRST_UNDRAWN; y < height; y++)
+            for (int x = 0; x < width; x++) if (px[(size_t)y * width + x] & 0xFFFFFFu) { rows++; break; }
+        return rows;
+    };
+    auto step = [&](long n) {
+        if (rr_amiga_frame(s) != 0) { fprintf(stderr, "frame %ld: %s\n", n, rr_amiga_error(s)); _Exit(2); }
+        RrAmigaFrameInfo info;
+        rr_amiga_frame_info(s, &info);
+        samples = info.samples;
+        return print_of(s);
+    };
+    long samples_before = 0, samples_after = 0;
+    for (int n = 0; n < at + 40; n++) {
+        step(n);
+        if (n >= at - LAST_BEFORE && n < at - 8) { drawn_before = std::max(drawn_before, lit()); samples_before += samples; }
+        if (n >= at + 8 && n < at + 32) drawn_after = std::max(drawn_after, lit());
+        if (n >= at + 8 && n < at + 24) samples_after += samples;
+    }
+    if (height != RR_AMIGA_PICTURE_LINES_PAL) fail_check("height", height);
+    if (!drawn_before) fail_check("lit_at_50_hz", 0);              // the control: these rows show something while the frame draws them
+    if (drawn_after) fail_check("undrawn_rows_black", drawn_after);
+    const std::string state = folder + "/sixty.rrstate";
+    if (rr_amiga_state_save(s, state.c_str(), "abi", "identity")) fail_check("state_save", 0);
+    std::vector<Print> plain;
+    for (int n = 0; n < AFTER; n++) plain.push_back(step(n));
+    if (rr_amiga_state_load(s, state.c_str(), "abi", "identity")) { fail_check("state_load", 0); return 1; }
+    for (int n = 0; n < AFTER; n++) if (!(step(n) == plain[n])) { fail_check("state_continues", n); break; }
+    printf("{\"model\": %d, \"role\": \"sixty\", \"rows_lit_at_50_hz\": %d, \"rows_lit_at_60_hz\": %d, \"samples_16_frames\": [%ld, %ld], \"failures\": [%s], \"passed\": %s}\n",
+           model, drawn_before, drawn_after, samples_before, samples_after, failures.c_str(), failures.empty() ? "true" : "false");
+    fflush(stdout);
+    _Exit(failures.empty() ? 0 : 1);
+}
+
 int main(int argc, char **argv) {
+    if (argc == 7 && !strcmp(argv[4], "sixty"))
+        return sixty_check(read_file(argv[1]), read_file(argv[2]), atoi(argv[3]), argv[5], atoi(argv[6]));
     if (argc == 7 && !strcmp(argv[4], "images"))
         return images_check(read_file(argv[1]), read_file(argv[2]), atoi(argv[3]), argv[5], atoi(argv[6]), strchr(argv[6], '@') ? strtoull(strchr(argv[6], '@') + 1, nullptr, 10) : 0);
     if (argc == 7 && !strcmp(argv[4], "commit"))
