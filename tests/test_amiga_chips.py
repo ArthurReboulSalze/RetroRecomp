@@ -19,8 +19,9 @@ class OfferedTests(unittest.TestCase):
         with patch.dict(os.environ):
             os.environ.pop(amiga_chips.SWITCH, None)
             self.assertFalse(amiga_chips.offered())
-            self.assertEqual([[core.id for core in machine_cores.offered(system)] for system in ('amiga', 'a1200')], [['vamiga', 'chips'], ['vamiga']])
-            self.assertEqual(machine_cores.offered('amiga')[1].converter, 'retrorecomp.amiga_chips_game:convert')
+            self.assertEqual([[core.id for core in machine_cores.offered(system)] for system in ('amiga', 'a1200')], [['vamiga', 'chips'], ['vamiga', 'chips']])
+            self.assertEqual([machine_cores.offered(system)[1].converter for system in ('amiga', 'a1200')],
+                             ['retrorecomp.amiga_chips_game:convert', 'retrorecomp.amiga_chips_game:convert_1200'])
 
     def test_a_developer_asks_for_it_from_the_source(self):
         with patch.dict(os.environ, {amiga_chips.SWITCH: '1'}):
