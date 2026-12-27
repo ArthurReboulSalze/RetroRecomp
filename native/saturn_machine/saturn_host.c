@@ -6,6 +6,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <SDL.h>
+
 #include "platform_io.h"
 #include "saturn_title_build.h"
 #include "saturn_game_config.h"
@@ -68,6 +70,11 @@ bool rr_saturn_frame(uint16_t pad1, uint16_t pad2) {
     if (saturn_machine_run_frame(machine) != SH2_STEP_OK)
         return false;
     battery_frame();
+    static bool said;
+    if (!said && rr_saturn_media_fault()) {
+        said = true;
+        fprintf(stderr, "%s\n", rr_saturn_media_fault());      /* the player reads it in the window: rrhk_saturn.c */
+    }
     unsigned width = 0, height = 0;
     if (saturn_machine_render_frame(machine, rgb, sizeof(rgb), &width, &height) && width <= RR_SATURN_MAX_WIDTH &&
         height <= RR_SATURN_MAX_HEIGHT) {
@@ -182,7 +189,8 @@ static uint64_t picture_hash(void) {
 
 /* A hidden test run of the converter's checks only (RETRORECOMP_HOST_TEST_FRAMES and RR_SATURN_TEST_CHECK=<file.ppm>), after the
  * kit's last frame: the picture as a PPM, then F8 through the real state file, 30 frames, F9 and the same 30 frames, which must give
- * the same picture. One line on the error output says what it found. */
+ * the same picture. One line on the error output says what it found. With RR_SATURN_TEST_RESUME too, nothing is kept: a new process takes up
+ * the state an earlier one left, and plays the same 30 frames. */
 static void test_check(void) {
     const char *picture_file = getenv("RR_SATURN_TEST_CHECK");
     if (!picture_file || !getenv("RETRORECOMP_HOST_TEST_FRAMES"))
@@ -199,17 +207,18 @@ static void test_check(void) {
         fclose(ppm);
     }
     wchar_t path[4096];
-    const bool saved = rr_saturn_state_path(path, sizeof(path) / sizeof(*path)) && rr_saturn_state_file(path, false);
+    const bool resumed = getenv("RR_SATURN_TEST_RESUME") != NULL;
+    const bool saved = rr_saturn_state_path(path, sizeof(path) / sizeof(*path)) && (resumed || rr_saturn_state_file(path, false));
     uint64_t first = 0, again = 0;
-    for (int i = 0; saved && i < 30; ++i)
+    for (int i = 0; saved && !resumed && i < 30; ++i)
         rr_saturn_frame(0, 0);
     first = picture_hash();
     const bool loaded = saved && rr_saturn_state_file(path, true);
     for (int i = 0; loaded && i < 30; ++i)
         rr_saturn_frame(0, 0);
     again = picture_hash();
-    fprintf(stderr, "{\"saturn_check\":1,\"picture\":\"%dx%d\",\"saved\":%d,\"loaded\":%d,\"same_after_load\":%d}\n", picture_width,
-            picture_height, saved, loaded, loaded && first == again);
+    fprintf(stderr, "{\"saturn_check\":1,\"picture\":\"%dx%d\",\"saved\":%d,\"loaded\":%d,\"same_after_load\":%d,\"after\":\"%016llx\"}\n", picture_width,
+            picture_height, saved, loaded, loaded && (resumed || first == again), (unsigned long long)again);
 }
 
 int saturn_external_host(SaturnMachine *handed, const char *battery_path) {

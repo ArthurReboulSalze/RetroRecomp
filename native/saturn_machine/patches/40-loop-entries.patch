@@ -1,0 +1,64 @@
+diff --git a/src/function_graph.c b/src/function_graph.c
+index 1754e66..a22b71f 100644
+--- a/src/function_graph.c
++++ b/src/function_graph.c
+@@ -167,6 +167,51 @@ static void walk_instruction(Walk *walk, uint32_t pc)
+     visit(walk, pc, fallthrough, false);
+ }
+ 
++/* The place a branch goes back to, when what it repeats lasts: a loop that calls, or one nothing leaves. Code without a native body is
++   interpreted, and the interpreter returns to native code at an entry only: once the native frames above it are gone (an unknown callee,
++   a loaded state), a program whose main loop holds no entry stays interpreted for good. The bodies around chain to such an entry instead
++   of repeating what follows it. */
++static bool lasting_loop(const Walk *walk, uint32_t first, uint32_t last)
++{
++    bool leaves = decode_at(walk->image, last).opcode != SH2_OP_BRA;
++    for (uint32_t pc = first; pc <= last; pc += 2) {
++        if (!(*flag_at(walk, pc) & SH2_FUNCTION_REACHED))
++            continue;
++        const Sh2Instruction op = decode_at(walk->image, pc);
++        const uint32_t target = pc + 4 + (uint32_t)op.displacement;
++        switch (op.opcode) {
++        case SH2_OP_BSR: case SH2_OP_JSR: case SH2_OP_BSRF:
++            return true;
++        case SH2_OP_RTS: case SH2_OP_RTE: case SH2_OP_JMP: case SH2_OP_BRAF:
++            leaves = true;
++            break;
++        case SH2_OP_BRA: case SH2_OP_BT: case SH2_OP_BF: case SH2_OP_BT_S: case SH2_OP_BF_S:
++            leaves |= target < first || target > last;
++            break;
++        default:
++            break;
++        }
++    }
++    return !leaves;
++}
++
++static void mark_loops(const Walk *walk)
++{
++    for (size_t i = 0; i < walk->graph->words; ++i) {
++        if (!(walk->graph->flags[i] & SH2_FUNCTION_REACHED))
++            continue;
++        const uint32_t pc = walk->image->base + (uint32_t)i * 2;
++        const Sh2Instruction op = decode_at(walk->image, pc);
++        if (op.opcode != SH2_OP_BRA && op.opcode != SH2_OP_BT && op.opcode != SH2_OP_BF &&
++            op.opcode != SH2_OP_BT_S && op.opcode != SH2_OP_BF_S)
++            continue;
++        const uint32_t target = pc + 4 + (uint32_t)op.displacement;
++        if (target <= pc && in_image(walk->image, target) && (*flag_at(walk, target) & SH2_FUNCTION_REACHED) &&
++            lasting_loop(walk, target, pc))
++            *flag_at(walk, target) |= SH2_FUNCTION_ENTRY;
++    }
++}
++
+ bool sh2_function_graph_build(const Sh2FunctionImage *image, Sh2FunctionGraph *out)
+ {
+     *out = (Sh2FunctionGraph){0};
+@@ -201,6 +246,7 @@ bool sh2_function_graph_build(const Sh2FunctionImage *image, Sh2FunctionGraph *o
+     while (walk.used)
+         walk_instruction(&walk, walk.pending[--walk.used]);
+     free(pending);
++    mark_loops(&walk);
+ 
+     for (size_t i = 0; i < words; ++i) {
+         const unsigned flag = flags[i];

@@ -1,0 +1,43 @@
+diff --git a/runner/bios.c b/runner/bios.c
+index 3daef6e..f84c410 100644
+--- a/runner/bios.c
++++ b/runner/bios.c
+@@ -95,6 +95,11 @@ extern const struct SaturnScuDspCatalog saturn_scu_dsp_catalog;
+ bool saturn_external_host_requested(void);
+ int saturn_external_host(SaturnMachine *machine, const char *battery_path);
+ #endif
++#ifdef SATURNLLR_EXTERNAL_MEDIA
++/* The host may hold the firmware and the disc itself. Each answers for a path that is its own; any other path is a file, read as before. */
++bool saturn_external_firmware(const char *path, uint8_t *bytes, size_t size);
++const SaturnDiscSource *saturn_external_disc(const char *path);
++#endif
+ static const char saturn_build_quality[] = "SATURNLLR_BUILD_V1|profile=" SATURNLLR_BUILD_PROFILE_NAME
+     "|rings=" SATURN_STRINGIFY(SATURNLLR_DEBUG_RINGS) "|optimized=" SATURN_OPTIMIZED
+     "|ndebug=" SATURN_NDEBUG "|qa_stop=" SATURN_QA_STOP "|lle=" SATURN_LLE "|END";
+@@ -261,6 +266,10 @@ static bool parse_pad_pulse(const char *text, PadPulse *pulse)
+ 
+ static bool load_firmware(const char *path, uint8_t *bytes)
+ {
++#ifdef SATURNLLR_EXTERNAL_MEDIA
++    if (saturn_external_firmware(path, bytes, SATURN_BIOS_SIZE))
++        return true;
++#endif
+     FILE *input = fopen(path, "rb");
+     if (!input) {
+         perror(path);
+@@ -952,8 +961,13 @@ int SATURNLLR_RUNNER_ENTRY(int argc, char **argv)
+     SaturnCue *disc = NULL;
+     const SaturnDiscSource *source = NULL;
+     if (cue) {
+-        disc = saturn_cue_open(cue);
+-        source = saturn_cue_source(disc);
++#ifdef SATURNLLR_EXTERNAL_MEDIA
++        source = saturn_external_disc(cue);
++#endif
++        if (!source) {
++            disc = saturn_cue_open(cue);
++            source = saturn_cue_source(disc);
++        }
+         if (!source || !saturn_machine_set_disc(machine, source)) {
+             fprintf(stderr, "Could not open disc image %s\n", cue);
+             saturn_machine_destroy(machine);

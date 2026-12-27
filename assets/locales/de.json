@@ -892,6 +892,9 @@
     "Disc %d/%d (automatic)": "Disc %d/%d (automatisch)",
     "Select + R1 held": "Select + R1 gehalten"
   },
+  "runtime:saturn": {
+    "The disc in this game file is damaged: convert it again.": "Die Disc in dieser Spieldatei ist beschädigt: neu konvertieren."
+  },
   "ui": {
     "a1200_kickstart_check": "Kickstart prüfen",
     "a1200_kickstart_invalid": "Kickstart nicht verfügbar oder inkompatibel: {error}",
@@ -1303,6 +1306,7 @@
     "credits_s32x_ares": "32X-Adapter, dem unsere Platine folgt (Register, Bild, PWM) · ares-Team, Near",
     "credits_s32x_boot": "Dort beschrieben: was der Start des 32X hinterlässt",
     "credits_s32x_mame": "Datenport und Bildpuffer des 32X, ebenfalls befolgt · David Haywood",
+    "credits_saturn_machine": "Die ganze Maschine (VDP1, VDP2, SCSP, CD-Block) und ihr Rekompiler",
     "credits_scummvm_engine": "Adventure-Engines · Das ScummVM-Team",
     "credits_scummvm_font": "Schriftdarstellung der ScummVM-Menüs",
     "credits_sega_board": "Platinenmodelle, Romset-Kataloge und DIP-Schalter · Aaron Giles, Olivier Galibert, AJR, Hiromitsu Shioya…",
@@ -2303,7 +2307,7 @@
     "options_s32x": "Sega 32X",
     "options_s32x_note": "Sega-32X-Module (.32x oder eine ZIP mit einem), NTSC oder PAL, mit Batterie- oder seriellen EEPROM-Spielständen und bis zu vier Gamepads, wenn das Spiel den Team Player liest. Es wird kein BIOS benötigt. Der 68000, die beiden SH-2 und der Z80 werden im Voraus übersetzt; der Rest wird interpretiert und gezählt. 32X-Discs sind nicht enthalten. Gemeinsame Menüs, Filter und F8/F9. Es werden keine ROMs geladen oder mitgeliefert.",
     "options_saturn": "Sega Saturn",
-    "options_saturn_note": "Sega-Saturn-Profil (in Entwicklung, nur für Entwickler): Discs als CUE/BIN, CHD oder ISO mit deinem eigenen BIOS (zuerst MPR-17933, Nordamerika), per Hash geprüft und nie mitgeliefert. Noch wird nichts konvertiert.",
+    "options_saturn_note": "Sega Saturn (experimentell: viele Spiele wurden nie ausprobiert). Nordamerikanische und japanische Discs als CUE/BIN, CHD oder CloneCD, mit deinem eigenen BIOS der Region der Disc, per Hash geprüft und nie mitgeliefert. Die Disc liegt im Spiel.",
     "options_scummvm": "Adventure (ScummVM)",
     "options_scummvm_note": "Adventures laufen in ScummVM, emuliert (0 % nativer Code). Gib den Ordner eines Spiels an: ScummVMs eigene Erkennung benennt es, und seine Dateien werden unverändert in eine einzige ausführbare Datei gepackt; bei mehreren Kandidaten wählst du einen aus. Im Spiel: Strg+F2 öffnet die Optionsseite, Strg+F1 die Hilfe, Strg+F5 das ScummVM-Menü (Start am Gamepad); F1-F12 allein, Esc und Tab gehören dem Spiel. Ohne MT-32-ROM: die Standardmusik. ScummVM steht unter der GPL-3; der Quellcode wird mit jeder Version angeboten.",
     "options_sega_note": "Gemeinsam für Master System und Game Gear.",
@@ -2593,7 +2597,7 @@
     "scan_note_pcecd": "Empfohlen: Standard: der Start plus eine kurze Spielroute, jede mit einem frischen interpretierten Lauf verglichen; auf einer Disc bleibt sie oft bei den ersten Bildschirmen. Erweitert fügt eine lange Route hinzu, die an den Menüs vorbeizukommen versucht und viel länger dauert. Code, den die Routen nicht erreichen, bleibt interpretiert und wird gezählt.",
     "scan_note_psx": "Empfohlen: Standard: der Start plus eine Spielroute, jede mit einem frischen interpretierten Lauf verglichen. Code, den die Routen nicht erreichen, bleibt interpretiert und wird gezählt.",
     "scan_note_s32x": "Empfohlen: Standard (etwa 12 Minuten). Erweitert ergänzt einen Demotest von 12.000 Frames und eine pseudozufällige Route: Ein größerer Teil des Spiels wird nativ, der Rest wird interpretiert und gezählt. Gründlich verdoppelt das.",
-    "scan_note_saturn": "Noch nicht konvertiert: Die Sega Saturn ist in Entwicklung, daher gilt keine Analysestufe.",
+    "scan_note_saturn": "Ein einziger Ablauf wird gespielt, egal welche Stufe: die Demo, dann Tasten. Was der Ablauf nicht erreicht hat, wird beim Spielen interpretiert und gezählt.",
     "scan_note_scummvm": "Keine Analyse: ScummVM interpretiert das Spiel; nichts wird neu kompiliert oder gelernt.",
     "scan_note_sg1000": "Empfohlen: Standard: die Demo plus eine Spielroute, jede mit einem frischen interpretierten Lauf verglichen. Code, den die Routen nicht erreichen, bleibt interpretiert und wird gezählt.",
     "scan_note_sms": "Empfohlen: Standard. Der Banked-Compiler deckt die ROM bereits statisch ab; Demo und Spiel durchlaufen die üblichen Z80-Pfade in etwa einer Minute. Erweitert ergänzt eine pseudozufällige Route von 18.000 Frames für Spiele mit Menüs oder mehreren Modi; Gründlich eine zweite, nur sinnvoll, wenn ein Bericht noch Fallback zeigt. Schnell prüft eine Einstellung, keinen endgültigen Export.",

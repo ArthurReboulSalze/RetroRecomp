@@ -172,7 +172,8 @@ def is_saturn(disc: psx_disc.Disc) -> bool:
 
 
 class BadSheet(DiscError):
-    """A CUE sheet that is the image's own, or may well be, and cannot be read: its reason is given rather than a guess of the tracks."""
+    """A CUE sheet or a CloneCD control file that is the image's own, or may well be, and cannot be read: its reason is given rather than a guess of
+    the tracks."""
 
 
 def _sheet_text(sheet: Path) -> str:
@@ -193,8 +194,12 @@ def _speaks_of(sheet: Path, image: Path) -> bool:
 
 
 def sheet_naming(image: Path) -> Path | None:
-    """The CUE sheet beside an image that names it as one of its files (one of the image's own name was found by the common reader)."""
+    """The CUE sheet beside an image that names it as one of its files, or its CloneCD control file (one of the image's own name was found by the
+    common reader; where letter case counts, as on Linux, `GAME.CCD` beside `Game.img` is found here)."""
     damaged = None
+    for control in sorted(image.parent.iterdir()):
+        if control.suffix.lower() == '.ccd' and control.stem.casefold() == image.stem.casefold():
+            return control
     for sheet in sorted(image.parent.iterdir()):
         if sheet.suffix.lower() != '.cue' or not sheet.is_file():
             continue
@@ -202,7 +207,7 @@ def sheet_naming(image: Path) -> Path | None:
             disc = psx_disc.read_cue(sheet)
         except (OSError, ValueError, IndexError) as error:
             if damaged is None and _speaks_of(sheet, image):
-                damaged = str(error) if str(error).startswith(sheet.name) else f'{sheet.name}: {error}'
+                damaged = _told(sheet, error)
             continue
         disc.close()
         if any(Path(source.path).resolve() == image.resolve() for source in disc.sources):
@@ -212,11 +217,47 @@ def sheet_naming(image: Path) -> Path | None:
     return None
 
 
+def _told(sheet: Path, error: Exception) -> str:
+    return str(error) if str(error).startswith(sheet.name) else f'{sheet.name}: {error}'
+
+
+def _damaged_control(path: Path, error: Exception) -> str | None:
+    """Why the sheet of a Saturn image that has a CloneCD control file cannot be read (the file given itself, the first disc of the playlist given,
+    or the image given): the reason is the CUE sheet's when the common reader took that one, which it does first. None when it is not that."""
+    if path.suffix.lower() == '.m3u':
+        try:
+            path = psx_disc.read_m3u(path)[0]
+        except (OSError, ValueError):
+            return None
+    if path.suffix.lower() not in ('.ccd', '.img', '.bin'):
+        return None
+    same = sorted((file for file in path.parent.iterdir() if file.stem.casefold() == path.stem.casefold() and file.is_file()),
+                  key=lambda file: (file.stem != path.stem, file.name))         # `GAME.CCD` is `Game.img`'s, also where letter case counts (Linux)
+    control = path if path.suffix.lower() == '.ccd' else next((file for file in same if file.suffix.lower() == '.ccd'), None)
+    cue = path.with_suffix('.cue')
+    read = cue if path.suffix.lower() != '.ccd' and cue.is_file() else control
+    for image in (file for file in same if file.suffix.lower() in ('.img', '.bin')) if control else ():
+        try:
+            raw = psx_disc.read_raw_image(image)
+        except (OSError, ValueError):
+            continue
+        saturn = is_saturn(raw)
+        raw.close()
+        if saturn:
+            return _told(read, error)
+    return None
+
+
 def open_disc(path: Path) -> psx_disc.Disc:
     path = Path(path)
     if path.suffix.lower() not in EXTENSIONS:
         raise DiscError(f'{path.name}: not a disc image the Saturn reader knows')
-    disc = psx_disc.open_disc(path)
+    try:
+        disc = psx_disc.open_disc(path)
+    except ValueError as error:
+        if (reason := _damaged_control(path, error)) is None:
+            raise
+        raise BadSheet(reason) from None
     if disc.container != 'bin' or not is_saturn(disc) or refusal(disc) is not None:      # refused for another reason: no use searching
         return disc
     # A bare image: a sheet of the folder that names it is the disc, whatever the sheet's own name; without one its tracks are worked out.
@@ -228,7 +269,10 @@ def open_disc(path: Path) -> psx_disc.Disc:
         disc.close()
         raise
     disc.close()
-    named = psx_disc.open_disc(sheet)
+    try:
+        named = psx_disc.open_disc(sheet)
+    except ValueError as error:
+        raise BadSheet(_told(sheet, error)) from None
     named.index, named.count = disc.index, disc.count            # its place in a playlist
     return named
 

@@ -1,0 +1,138 @@
+# Sega Saturn
+
+Status: **experimental**, from 1.15.7, on Windows and Linux. Some discs play well, others stop or lose pictures, and few were tried. This page says which, what you need, and what nobody has checked yet.
+
+### What "experimental" means here
+
+- **What is offered.** North American and Japanese discs, converted to a game that holds its disc and your BIOS. Both SH-2 processors and the sound 68000 run as native code made from what the conversion's
+  route ran; the rest is interpreted, and counted for each processor. Digital pad for two players, the console's battery memory, quick states and the shared menus.
+- **What to expect.** The discs of [section 1](#1-the-discs-tried) were tried. Another one may play, stop, or keep one picture on the screen while its sound goes on. The converter plays each game before it gives it to
+  you: it refuses one that stays black, and warns about pictures the engine cannot draw.
+- **Why it is not « supported ».** No run is compared with an independent reference, the list of games is short, nobody finished a game on it, and no gate of the
+  [qualification list](QUALIFICATION.md#progress-through-the-qualification-list) is counted as met yet.
+- **If a disc does not work,** [tell us which one](../README.md#community): its name, its product number and what you saw. Never send the disc or the BIOS.
+
+## 1. The discs tried
+
+| Disc | What happens |
+|---|---|
+| Guardian Heroes (USA) | plays: the story, the first fights and the street |
+| PowerSlave (USA) | plays: the opening, a new game and the start of the first level |
+| Quake (USA) | plays: the title and the first level, walking and firing |
+| Radiant Silvergun (Japan) | plays: the first stage, as far as its boss |
+| Sega Rally Championship (USA) | plays: the demo, then races |
+| Sonic R (USA) | plays: the menus and a race |
+| Street Fighter Alpha 2 (USA) | plays: the opening movie, the menus and fights |
+| Virtua Fighter Remix (USA) | plays: the demo and a whole fight; from a lone image, so its music tracks are a guess |
+| Panzer Dragoon II Zwei (USA) | **refused**: its pictures cannot be drawn after « New game » |
+| Virtual On: Cyber Troopers (USA) | **refused**: it writes data into the CD drive's own memory (command 64), which the engine does not do yet |
+
+« Plays » means that a script reached the parts named here and that their pictures were looked at. The owner played some of the games made in December 2026 for a while and named one fault, a slowdown in
+PowerSlave that did not end; it is corrected, and he has not played the corrected game yet. No game was played to its end.
+
+## 2. What you need
+
+- **A North American or Japanese disc**, in raw sectors of 2,352 bytes: a CUE sheet with its BIN files (one, or one per track), also kept together in one ZIP; a CHD; a CloneCD set (`.ccd` with its `.img`). A lone `.bin`
+  or `.img` is read too: its music tracks are then worked out from the image, and the converter says that they are a guess. Of an `.m3u` list, only the first disc is converted, and the log says so.
+- **Your own BIOS**, a file of 512 KiB, recognised by its content and never by its name: MPR-17933 (the North American 1.01) for a North American disc, the Japanese 1.00 or 1.01 for a Japanese one. Choose the file in
+  **Options**, or a folder that holds both. [Find firmware in a folder…](INSTALLING.md#finding-firmware-in-a-folder) finds them.
+- **Windows or Linux.** On Debian 13 (under WSL), Sega Rally Championship and PowerSlave were converted and compared with the Windows games on fixed routes, without a window: the same pictures (one in four), the same whole
+  sound and the same instruction counts. Nobody has played one in a window on Linux yet.
+- **Time.** Six games converted one after another on the development PC (Ryzen 9 3900X, Windows, beside other work, 27 December 2026) took 25 to 67 minutes, 41 for the median: PowerSlave the shortest, Guardian Heroes the longest. PowerSlave took 16 in two other runs, its
+  disc on a local drive, and 23 on Linux. The game weighs 30 to 400 MB, plus its disc, compressed.
+
+### What is refused
+
+| File | Why |
+|---|---|
+| A disc for another region only (Europe) | it needs the console's 50 Hz clocks, which the engine does not have |
+| A plain ISO (sectors of 2,048 bytes) | the audio tracks and a part of each sector are missing: dump the disc again as CUE and BIN |
+| Another BIOS, or none | the message names the BIOS this disc needs |
+| A game that never shows a picture, or most of whose pictures the engine cannot draw | nothing is delivered, and the reason is given |
+
+The region is read in the disc's header, not in its name: a disc made for several regions is accepted when North America or Japan is one of them.
+
+### Left out
+
+The cartridges (RAM, ROM) and the games that ask for one; the 3D Control Pad, the light gun, the wheel and the multitap; two rotating planes in one layer, which stops *Panzer Dragoon II Zwei* after its
+title; games on several discs. No multiplayer, no path sharing, no 3D picture options (resolution, textures). They have no date ([ROADMAP.md](ROADMAP.md#next-machines-order-of-1-december-2026)).
+
+## 3. The game you get
+
+One executable: your disc is at its end, compressed without loss, and your BIOS is inside. Keep it for yourself, since it holds both. Your saves and settings are beside it in `datas`. The disc can be
+[taken back from the game](COMPILED_GAMES.md), and so can the BIOS.
+
+| Control | Keyboard, player 1 | Gamepad |
+|---|---|---|
+| Directions | arrows | D-pad |
+| A, B, C | S, D, F | A, B, right shoulder |
+| X, Y, Z | E, R, T | X, Y, left shoulder |
+| L, R | Q, W | left trigger, right trigger |
+| Start | Enter | Start |
+
+Every control can be changed in the game (F2); the other keys are [those of every machine](CONTROLS.md#keys-of-every-game).
+
+- **Saves.** The console's 32 KiB of battery memory is written to `datas/saves` soon after the game changes it, and again when you quit. Read back by a new start of the game (Sonic R).
+- **Quick states.** F8 keeps and F9 loads the whole machine. A state belongs to the very game it was made with: after a new conversion the old ones are refused, with a message. Keep using the game's own saves.
+- **Picture.** Shown at 4:3, whatever the size the game draws. The looks and the screen filters are the shared ones.
+- **Speed.** The games tried held full speed on the development PC in short runs. No official figure exists yet, and a slow PC may not hold it.
+
+## 4. The engine
+
+The machine is [saturnllr](https://github.com/mstan/saturnllr), by mstan: a whole Saturn written for recompiled games, with both SH-2, the SCU and its DSP, the two video chips (VDP1 and VDP2), the SCSP and its DSP, the
+SMPC and the CD block. The three processors run as native code; the hardware around them is emulated by the engine.
+
+The converter fetches it at a pinned revision when a conversion needs it and applies the patches of `native/saturn_machine/patches`. Its terms are noncommercial, used with its author's permission; those of each part are in
+[saturn-engine.md](../licenses/saturn-engine.md), which goes with each game.
+
+**Assumptions about the hardware.** Where neither a manual nor a console settles a point, the engine takes one answer, counts each use, and the report names it (`hardware_assumptions`): a drawing asked for in the first line
+after the vertical blank waits for the change of picture, and a processor that reads an address the SH-2 reserves gets 0.
+
+## 5. A conversion
+
+1. The disc's header gives the first program and its address. The disc's other program files are placed where the game loads them.
+2. A preparation run plays 6,400 fields (about 107 seconds of the console): the demo, then Start several times, then every button and direction in turn. It records the code the three processors execute.
+3. That code is translated to C and compiled, with the player shell.
+4. The game plays the same route again, without a window. Each address where it could not go back to native code is added, and the game is built again: three passes. **Up to four more passes** follow while a processor
+   runs less than 99 % native, and each one only if the last pass gained at least 0.1 point on one of the two SH-2
+   (on Radiant Silvergun the three passes this leaves out took about six minutes each and gained nothing). **Passes** set to 7 in Options, or `--passes 7`, asks for all of them.
+5. A run in a hidden window checks that there is a picture, and that a quick state kept and loaded gives the same picture back.
+6. The disc is put at the end of the game, and the finished file plays the route once more from it. It is refused when a processor counts another number of instructions than before.
+
+What the route never reached is interpreted during play, and counted, and the native functions that called it wait for it (patch 41). The game comes back to native code at the next function it knows, at the head of a loop
+that lasts (patch 40), or when the unknown code returns. The cases of a `switch` are compiled whole, also those the route never took, where the program's table has a bound the converter can read (patch 42).
+
+**Interpreted instructions on that route**, by processor. Conversions of 25 to 27 December 2026; but for Guardian Heroes, PowerSlave, Quake, Sega Rally, Sonic R and Virtua Fighter Remix, by a version that checked the first
+3,600 of the 6,400 fields only:
+
+| Game | Main SH-2 | Second SH-2 | Sound 68000 |
+|---|---|---|---|
+| Guardian Heroes (all 6,400 fields) | 0.04 % | 6 instructions | 0.23 % |
+| PowerSlave (all 6,400 fields) | 0.06 % | 0 | all of it: 342,280 instructions |
+| Quake (all 6,400 fields) | 0.02 % | 0 | 0: an idle loop (below) |
+| Radiant Silvergun | 14.5 % | 152 instructions | 0.27 % |
+| Sega Rally Championship (all 6,400 fields) | 0.01 % | 0 | 0.01 % |
+| Sonic R (all 6,400 fields) | 0.07 % | 3,520 instructions | 0.02 % |
+| Street Fighter Alpha 2 | 0.05 % | 20 instructions | 0.54 % |
+| Virtua Fighter Remix (all 6,400 fields) | 15 instructions | 262 instructions | 0 |
+
+These shares are of the route only: another level, or another character, can meet code the route never saw. The two DSPs are counted apart. Radiant Silvergun's first SH-2 stays at about 85 % native
+whatever the number of passes; the cause is not known yet. Quake leaves the 68000 in a loop of two instructions that does nothing:
+47.9 million instructions on the route, native in the conversion of 27 December.
+
+## 6. The five measures
+
+| Measure | What is known |
+|---|---|
+| Native code | the table above, on the conversion's own route; nothing is known of a whole game |
+| CPU fidelity | not established. The native processors give the pictures of the engine's own interpreter on seven games over 2,400 fields; that interpreter has no independent test vectors here ([CPU_SH2.md](CPU_SH2.md)) |
+| Hardware fidelity | not established. Some scenes were compared with MAME 0.289; nothing was compared with a real Saturn, and the assumptions of section 4 are counted |
+| Gameplay validation | the parts named in section 1, by scripts, and short play tests by the owner; no game to its end |
+| Physical latency | not measured |
+
+## 7. In the project
+
+`retrorecomp/systems/sega_saturn.py` (the profile), `saturn.py`, `saturn_disc.py` and `saturn_tracks.py` (discs), `saturn_bios.py`, `saturn_engine.py` (the pinned engine and our patches), `saturn_title.py`,
+`saturn_files.py` and `saturn_learned.py` (what is compiled), `saturn_build.py` and `saturn_conversion.py`; `native/saturn_machine/` (the player shell, the disc the game holds, the patches) and
+`native/hostkit/adapters/rrhk_saturn.c`. Tests: `tests/test_saturn_*.py`; `tools/saturn_disc_selftest.py` holds our disc reader against the engine's;
+`tools/saturn_engine_selftest.py` builds the engine with our patches and runs its own tests, those the patches add among them.

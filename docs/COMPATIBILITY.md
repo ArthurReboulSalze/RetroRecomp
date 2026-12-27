@@ -347,8 +347,9 @@ of them, Hotel Mario and Lemmings, and accepted the machine; the other six reach
 Massage) shows its own message and stops. CPU fidelity is checked against independent 68000 vectors and, on boot, against MAME; hardware fidelity, whole games and physical
 latency are not established.
 
-The **Sega Saturn** (`saturn`) is not in 1.15.0: the work has started, no installation offers it, and no date is promised
-([ROADMAP.md](ROADMAP.md#next-machines-order-of-1-december-2026)).
+The **Sega Saturn** (`saturn`) is experimental from 1.15.7 ([page](SEGA_SATURN.md)): North American and Japanese discs, as a CUE sheet with its BIN files, a CHD or a CloneCD set, with the player's own BIOS of the disc's region.
+European discs, plain ISO files and games that need a cartridge are refused or do not run, and few discs were tried: the page names them, with what happens. Both SH-2 and the sound 68000 run as native code on the conversion's route;
+the rest is interpreted and counted. CPU fidelity, hardware fidelity, whole games and physical latency are not established.
 
 The **Mitchell** profile (`mitchell`) is supported from 1.15.7 ([limits](MITCHELL.md#6-what-supported-means-here)): it converts the MAME and FBNeo romsets of Pang, Super Pang, Block Block, Dokaben and four quiz games of Capcom
 (20 sets, 18 of them converted here). The mahjong and poker games and the bootlegs on another board are outside it. Code a route never reached is interpreted and counted. Hardware fidelity and physical latency are unmeasured.

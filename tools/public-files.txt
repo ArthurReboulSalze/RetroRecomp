@@ -306,6 +306,7 @@ docs/RUNTIME_PERFORMANCE.md
 docs/SCREENSHOTS.md
 docs/SCUMMVM.md
 docs/SEGA_32X.md
+docs/SEGA_SATURN.md
 docs/SEGA_SYSTEM16.md
 docs/SEGA_SYSTEM24.md
 docs/SEGA_XBOARD.md
@@ -895,6 +896,7 @@ native/hostkit/words/cpc.inc
 native/hostkit/words/msx.inc
 native/hostkit/words/ng.inc
 native/hostkit/words/psx.inc
+native/hostkit/words/saturn.inc
 native/icon.c
 native/icon.h
 native/icon_checks.c
@@ -1268,7 +1270,13 @@ native/saturn_machine/patches/35-cell-scroll-corrections.patch
 native/saturn_machine/patches/36-sh2-signals.patch
 native/saturn_machine/patches/37-vdp1-change-of-field.patch
 native/saturn_machine/patches/38-reserved-reads.patch
+native/saturn_machine/patches/39-external-media.patch
+native/saturn_machine/patches/40-loop-entries.patch
+native/saturn_machine/patches/41-callers-wait.patch
+native/saturn_machine/patches/42-switch-tables.patch
 native/saturn_machine/saturn_bands.c
+native/saturn_machine/saturn_disc.c
+native/saturn_machine/saturn_disc_checks.c
 native/saturn_machine/saturn_game.c
 native/saturn_machine/saturn_host.c
 native/saturn_machine/saturn_host.h
@@ -3280,6 +3288,8 @@ tools/runtime_feedback_selftest.py
 tools/runtime_payload.py
 tools/s32x_board_selftest.py
 tools/s32x_join_selftest.py
+tools/saturn_disc_selftest.py
+tools/saturn_engine_selftest.py
 tools/sega16_selftest.py
 tools/sega8_pgo_profile.py
 tools/sega_bank_dispatch_check.py

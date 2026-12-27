@@ -1,7 +1,7 @@
 """The stamp inputs that Sega Saturn alone owns (machine_inputs/__init__.py)."""
 
 INPUTS = {
-    # The Sega Saturn (in development).
+    # The Sega Saturn (experimental).
     ('saturn',): (
         'retrorecomp.saturn',
         'retrorecomp.saturn_bios',
@@ -17,6 +17,7 @@ INPUTS = {
         'retrorecomp.saturn_split',
         'retrorecomp.saturn_title',
         'retrorecomp.saturn_tracks',
+        'native/hostkit/words/saturn.inc',      # its adapter's own game-menu words (tools/build_languages.word_file)
         'native/saturn_machine/patches/01-word-lanes.patch',
         'native/saturn_machine/patches/02-sh2-dma.patch',
         'native/saturn_machine/patches/03-machine-state.patch',
@@ -52,6 +53,11 @@ INPUTS = {
         'native/saturn_machine/patches/36-sh2-signals.patch',
         'native/saturn_machine/patches/37-vdp1-change-of-field.patch',
         'native/saturn_machine/patches/38-reserved-reads.patch',
+        'native/saturn_machine/patches/39-external-media.patch',
+        'native/saturn_machine/patches/40-loop-entries.patch',
+        'native/saturn_machine/patches/41-callers-wait.patch',
+        'native/saturn_machine/patches/42-switch-tables.patch',
+        'native/saturn_machine/saturn_disc.c',
         'native/saturn_machine/saturn_game.c',
         'native/saturn_machine/saturn_host.c',
         'native/saturn_machine/saturn_bands.c',
