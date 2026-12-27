@@ -1193,6 +1193,18 @@
    ],
    "why": "No key quits a WHDLoad game: ws_keyexit, and a slave's own comparison that leads to resload_Abort (TDREASON_OK), hold a code no key sends.",
    "change": "docs/UPGRADES.md#commodore-amiga-500-and-1200-no-key-quits-a-whdload-game-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "md",
+    "s32x"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "A cartridge is no longer refused for an interrupt vector or a first stack that a console only loads, and may start in the unused end of its header. The games that converted before are the same.",
+   "change": "docs/UPGRADES.md#mega-drive-cartridges-refused-for-a-vector-they-never-use-convert-1157"
   }
  ]
 }
