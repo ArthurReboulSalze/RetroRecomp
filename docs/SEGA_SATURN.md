@@ -106,7 +106,7 @@ that lasts (patch 40), or when the unknown code returns. The cases of a `switch`
 |---|---|---|---|
 | Guardian Heroes (all 6,400 fields) | 0.04 % | 6 instructions | 0.23 % |
 | PowerSlave (all 6,400 fields) | 0.06 % | 0 | all of it: 342,280 instructions |
-| Quake (all 6,400 fields) | 0.02 % | 0 | all of it: an idle loop (below) |
+| Quake (all 6,400 fields) | 0.02 % | 0 | 0: an idle loop (below) |
 | Radiant Silvergun | 14.5 % | 152 instructions | 0.27 % |
 | Sega Rally Championship (all 6,400 fields) | 0.01 % | 0 | 0.01 % |
 | Sonic R (all 6,400 fields) | 0.07 % | 3,520 instructions | 0.02 % |
@@ -114,7 +114,7 @@ that lasts (patch 40), or when the unknown code returns. The cases of a `switch`
 
 These shares are of the route only: another level, or another character, can meet code the route never saw. The two DSPs are counted apart. Radiant Silvergun's first SH-2 stays at about 85 % native
 whatever the number of passes; the cause is not known yet. Quake leaves the 68000 in a loop of two instructions that does nothing:
-47.9 million interpreted instructions on the route.
+47.9 million instructions on the route, native in the conversion of 27 December.
 
 ## 6. The five measures
 
