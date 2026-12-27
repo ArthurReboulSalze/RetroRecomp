@@ -7,6 +7,7 @@ import socket
 import tempfile
 import threading
 import unittest
+import unittest.mock
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote
@@ -171,6 +172,20 @@ class PhoneLinkTests(unittest.TestCase):
         self.assertEqual([(one.id, one.token, one.address) for one in phone_link.known(path)], [('phone-1', WORD, '127.0.0.1')])
         phone_link.forget('phone-1', path)
         self.assertEqual(phone_link.known(path), [])
+
+    def test_a_phone_that_says_nothing_is_left_soon_and_a_slow_answer_is_waited_for(self):
+        """No page listens: some phones drop the call without a word. A page that listens may take a while to answer: its memory is slow."""
+        link = self.link(self.phone())
+        with unittest.mock.patch.object(phone_link.http.client, 'HTTPConnection') as connection:
+            link.timeout = 20.0
+            connection.return_value.connect.side_effect = TimeoutError('timed out')
+            with self.assertRaises(phone_link.Lost):
+                link.wanted()
+            self.assertEqual(connection.call_args.kwargs['timeout'], phone_link.REACH_SECONDS)
+            connection.return_value.connect.side_effect = None
+            connection.return_value.getresponse.return_value.configure_mock(status=200, **{'read.return_value': b'{}'})
+            link.wanted()
+            connection.return_value.sock.settimeout.assert_called_once_with(20.0)
 
     def test_a_computer_the_phone_does_not_know_is_told(self):
         with self.assertRaises(phone_link.Refused):

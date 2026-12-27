@@ -40,6 +40,7 @@ PORT = 24613                        # 24611 and 24612 are the rooms' and « Near
 ASK = b'RETRO-RECOMP PHONE 2? '
 VERSION = 2
 SEARCH_SECONDS = 0.6
+REACH_SECONDS = 4.0                 # to reach it: some phones (MIUI) say nothing at all when no page listens, and one that comes back must not wait for the old call's end
 TIMEOUT = 20.0                      # a phone that writes a large file to its memory may take a moment to answer
 LOST_SECONDS = 45.0                 # how long a phone that went silent is looked for before the transfer is given up
 BLOCK = 1 << 18
@@ -155,9 +156,11 @@ class Link:
         self.phone, self.port, self.timeout = phone, port, timeout
 
     def _call(self, method: str, path: str, body=None, headers=None, sent=None):
-        connection = http.client.HTTPConnection(self.phone.address, self.port, timeout=self.timeout)
+        connection = http.client.HTTPConnection(self.phone.address, self.port, timeout=min(self.timeout, REACH_SECONDS))
         try:
             data = body if isinstance(body, bytes) or body is None or hasattr(body, 'read') else json.dumps(body, ensure_ascii=False).encode()
+            connection.connect()
+            connection.sock.settimeout(self.timeout)
             connection.putrequest(method, path, skip_accept_encoding=True)
             told = {'X-Token': self.phone.token, 'Connection': 'close', **({} if data is None else {'Content-Length': str(len(data) if isinstance(data, bytes) else 0)}), **(headers or {})}
             for name, value in told.items():
