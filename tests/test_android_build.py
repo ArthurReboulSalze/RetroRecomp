@@ -161,6 +161,20 @@ class KitTests(Folder):
             android_kit.install()
 
 
+class MachinesTests(unittest.TestCase):
+    """A machine is offered once one of its games was made by the converter and seen on a real phone: docs/ANDROID.md says which one."""
+
+    def test_the_player_page_the_register_and_the_code_name_the_same_machines(self):
+        from retrorecomp import upstreams
+        from retrorecomp.systems import get_profile
+        page = (Path(__file__).resolve().parents[1] / 'docs/ANDROID.md').read_text(encoding='utf-8')
+        table = page.partition('| Machine | Tried on the phone |')[2].partition('\n\n')[0]
+        for machine in android_build.MACHINES:
+            with self.subTest(machine):
+                self.assertIn(get_profile(machine).name.removeprefix('Sega '), table)
+        self.assertEqual(set(upstreams.ANDROID_NDK.shared_by), set(android_build.MACHINES))
+
+
 class WithoutTheKitTests(Folder):
     """The kit is not published: on an installation without it the window is told so (`phone` of op_hello, op_phone), and no phone is looked for."""
 

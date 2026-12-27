@@ -32,7 +32,7 @@ The app is called **Retro-Recomp Beta**.
 
 1. On the phone, tap the round arrows, then « Get games from my PC ». A number appears.
 2. On the PC, open Retro-Recomp, then Knowledge › « My phone », and type the number. Once is enough: next time the two find each other.
-3. On the phone, tick the games you want, then « Get ». The PC makes each one for the phone (a minute or two), sends it, checks that it arrived whole,
+3. On the phone, tick the games you want, then « Get ». The PC makes each one for the phone (one to a few minutes, by machine), sends it, checks that it arrived whole,
    and removes its own copy of the phone's version. The PC's game stays as it is.
 
 If the PC does not find the phone, it asks for the address that the phone shows under the number. The three last digits of the number are the end of that
@@ -49,7 +49,18 @@ address. If the phone finds no network, look at its settings: some phones (Linea
 
 A machine is offered only once one of its games was made by the PC and played on a real phone.
 
-<!-- machines: filled from the trials -->
+| Machine | Tried on the phone |
+|---|---|
+| Nintendo NES | Super Mario Bros. 3, Duck Hunt (shoot by touching the screen) |
+| Game Boy, Game Boy Color | Super Mario Land; Dropzone |
+| Master System, Game Gear, SG-1000 | Alex Kidd in Miracle World, Shooting Gallery (by touch); Sonic the Hedgehog; Flicky |
+| PC Engine / TurboGrafx-16 (cards) | Victory Run |
+| ColecoVision | Bump 'n' Jump, with its keypad on the screen |
+| MSX, MSX2 | Nemesis; Vampire Killer |
+| ZX Spectrum, Amstrad CPC | Manic Miner; Bomb Jack, with a keyboard on the screen |
+
+Tried means started, seen and played for a while on **one phone**: a Samsung Galaxy A70 (2019) with Android 15 (LineageOS). Another phone, or an Android older
+than 15, has not been tried: if yours works, or does not, [tell me](#report-a-problem).
 
 The other machines of Retro-Recomp are listed as « not on Android yet ».
 
