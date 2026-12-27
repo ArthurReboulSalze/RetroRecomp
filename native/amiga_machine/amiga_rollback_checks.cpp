@@ -381,7 +381,7 @@ static int images_check(const std::vector<uint8_t> &slave, const std::vector<uin
         uint32_t snapshot_size;
         memcpy(&snapshot_size, saved.data() + 180, 4);
         const size_t header = snapshot_size - whole.machine.size(), machine = snapshot_at + header;      // the same walk after the file's header
-        for (int k = 0; k < 6 && sizes; k++) for (uint64_t value : {(uint64_t)0x1000, 0xFFFFFFFFFFF80000ull})
+        for (int k = 0; k < 6 && sizes; k++) for (uint64_t value : {(uint64_t)0x1000, (uint64_t)0xFFFFFFFFFFF80000ull})
             state_refused("state_memory", k, [&](std::vector<uint8_t> &d) { put_be64(d, machine + sizes + 8 * k, value); });
         state_refused("state_compressed", 0, [&](std::vector<uint8_t> &d) { d[snapshot_at + 10] = 2; });
         state_refused("state_magic", 0, [&](std::vector<uint8_t> &d) { d[snapshot_at] ^= 0xFF; });
