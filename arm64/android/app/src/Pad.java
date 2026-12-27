@@ -40,6 +40,7 @@ final class Pad extends View {
     private float unit = 1;
     private int width, height, held, stickX, stickY;
     private boolean pad, board;                         // the pad is there (no real one is); the keyboard is out
+    private int ways;                                   // start.c: the directions chosen, 0 the cross, 1 the floating stick, 2 none: a gun game
     private int state, laid = -1;                       // start.c: 0 the game plays, 1 one of its menus reads the pad, 2 a menu waits for a button to give to an action
     final Rect hole = new Rect();                       // the game's room
     final Thumb thumb;
@@ -79,7 +80,7 @@ final class Pad extends View {
         removeCallbacks(again);
         if (getVisibility() != VISIBLE) return;
         state = menu();
-        if ((state != laid || stick() != thumb.chosen) && held == 0 && thumb.finger < 0 && !typing()) layOut();
+        if ((state != laid || ways() != ways) && held == 0 && thumb.finger < 0 && !typing()) layOut();
         postDelayed(again, 100);
     }
 
@@ -96,6 +97,7 @@ final class Pad extends View {
     /** The directions: the console's cross, or the stick, which waits for the thumb anywhere on the left of the screen. The menus keep the cross: a list is walked by short presses,
      *  and a finger must reach its rows. */
     private void ways(float x, float y, float arm) {
+        if (ways == 2 && laid == 0) return;              // the finger that aims has the whole screen
         if (!thumb.floats) add(CROSS, x, y, arm, arm, null, 0, 0);
         else { thumb.rest(x * unit, y * unit); add(LAND, x, y, 0, 0, null, 0, 0); }
     }
@@ -124,7 +126,7 @@ final class Pad extends View {
 
     private void layOut() {
         if (width <= 0 || height <= 0) return;
-        parts.clear(); laid = state; thumb.chosen = stick(); thumb.floats = thumb.chosen && pad && laid == 0;
+        parts.clear(); laid = state; ways = ways(); thumb.floats = ways == 1 && pad && laid == 0;
         boolean typing = board && laid == 0, lying = width > height;
         if (lying) {                                     // the two bands beside the picture
             unit = height / 1080f;
@@ -374,7 +376,7 @@ final class Pad extends View {
     private final Runnable later = this::tell;
     private static native boolean opened(String name);   // start.c
     private static native int menu();                   // start.c
-    private static native boolean stick();              // start.c
+    private static native int ways();                   // start.c
     private static native void key(int scan, boolean down);
     private void tell() {
         long now = SystemClock.uptimeMillis(), wait = 0;
@@ -414,7 +416,7 @@ final class Pad extends View {
         private final float dp = getResources().getDisplayMetrics().density, reach = 23 * dp, dead = 5.4f * dp, head = 22 * dp;      // 3.7, 0.9 and 3.5 mm
         final int side = 2 * (int) Math.ceil(reach + head + 3 * dp);
         final RectF land = new RectF();                 // where the thumb may land
-        boolean chosen, floats;                         // the player's choice; it is there now (never in a menu)
+        boolean floats;                                 // it is there now: the player's choice, never in a menu
         int finger = -1, way = -1;                      // which finger holds it; the direction, in eighths of a turn from the right, -1 none
         float x, y;                                     // how far it is pushed
         private float restX, restY, midX, midY;

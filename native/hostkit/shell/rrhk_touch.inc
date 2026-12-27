@@ -43,13 +43,16 @@ static void touch_observe(const SDL_Event *e) {
 }
 /* For a pad drawn on the screen: 0 the game plays; 1 a menu reads the pad, whose buttons are then named by what they do there; 2 a menu waits for the button of an action. */
 int rrhk_menu_state(void) { return !rrhk.menu ? 0 : rrhk.capturing || rrhk_combo_busy() ? 2 : 1; }
-/* « Touch pad: D-pad / Floating stick » (Arthur, 27 December 2026), kept for this machine in [<Console>.Video] touch_stick; read by the app from its own thread. */
-bool rrhk_touch_stick_offered(void) { return rrhk_drawn_pad && !rrhk_gun_plugged(); }
-bool rrhk_touch_stick(void) { return rrhk.touch_stick && rrhk_touch_stick_offered(); }
-void rrhk_touch_stick_next(void) {
-    rrhk.touch_stick = !rrhk.touch_stick;
-    rrhk_notice(rr_tr(rrhk.touch_stick ? "Floating stick" : "D-pad"), 1800);
-    if (!rrhk_write_ready() || !rr_display_save(rrhk.ini_file, rrhk.data_dir, rrhk.video_section, L"touch_stick", rrhk.touch_stick))
+/* « Touch pad: D-pad / Floating stick » (Arthur, 27 December 2026), kept for this machine in [<Console>.Video] touch_stick; read by the app from its own thread.
+ * While a gun is plugged, « No D-pad / D-pad » instead, in touch_gun: the finger that aims takes the whole screen, and few of these games read a direction. */
+int rrhk_touch_ways(void) { return !rrhk_drawn_pad ? RRHK_WAYS_CROSS : rrhk_gun_plugged() ? (rrhk.touch_gun ? RRHK_WAYS_CROSS : RRHK_WAYS_NONE) : rrhk.touch_stick ? RRHK_WAYS_STICK : RRHK_WAYS_CROSS; }
+const char *rrhk_touch_ways_name(void) { const int w = rrhk_touch_ways(); return w == RRHK_WAYS_STICK ? "Floating stick" : w == RRHK_WAYS_NONE ? "No D-pad" : "D-pad"; }
+void rrhk_touch_ways_next(void) {
+    const bool gun = rrhk_gun_plugged();
+    int *const kept = gun ? &rrhk.touch_gun : &rrhk.touch_stick;
+    *kept = !*kept;
+    rrhk_notice(rr_tr(rrhk_touch_ways_name()), 1800);
+    if (!rrhk_write_ready() || !rr_display_save(rrhk.ini_file, rrhk.data_dir, rrhk.video_section, gun ? L"touch_gun" : L"touch_stick", *kept))
         snprintf(rrhk.status, sizeof rrhk.status, "%s", rr_tr("Config unavailable"));
 }
 static void touch_choose(void) {

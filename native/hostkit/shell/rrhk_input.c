@@ -450,7 +450,7 @@ void rrhk_load_bindings(void) {
     rrhk.fullscreen_last = 1;
     if (RRHK_NO_WINDOW) rrhk.fullscreen = rrhk.fullscreen_last = RRHK_FIRST_DISPLAY;
     rrhk.crt_style = crt_default; rrhk.lcd_style = RR_LCD_REAL; rrhk.crt_picture = RRHK_CRT_PICTURE_INTERNAL;
-    rrhk.crt_mask = RRHK_CRT_MASK_FIRST; rrhk.touch_stick = 0;
+    rrhk.crt_mask = RRHK_CRT_MASK_FIRST; rrhk.touch_stick = rrhk.touch_gun = 0;
     fit_reset(); fit_game_pair[0] = fit_game_pair[1] = false;
     wheel_load_actions();
     if (!rrhk.ini_file[0]) { drop_shadowed_extras(m); return; }
@@ -465,6 +465,7 @@ void rrhk_load_bindings(void) {
         const int mask = rr_ini_int(rrhk.video_section, L"crt_mask", RRHK_CRT_MASK_FIRST, rrhk.read_file);
         rrhk.crt_mask = mask >= 0 && mask < RR_CRT_MASKS ? mask : RRHK_CRT_MASK_FIRST;
         rrhk.touch_stick = rr_ini_int(rrhk.video_section, L"touch_stick", 0, rrhk.read_file) == 1;
+        rrhk.touch_gun = rr_ini_int(rrhk.video_section, L"touch_gun", 0, rrhk.read_file) == 1;
         fit_scope_load(-1);                                                                        /* D65 */
         fit_game_load();                                                                           /* D68: over them */
     }

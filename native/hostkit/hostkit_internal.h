@@ -482,9 +482,10 @@ const char *rrhk_fit_said(void);            /* what the last one-press frame sai
 bool rrhk_game_key(wchar_t *out, size_t cap);   /* profile_switch.inc: this game's name in [<Console>.Frame] */
 const char *rrhk_frame_key_name(void);    /* events.c: its name (« Ctrl+F4 », « Ctrl+Shift+F4 », « Ctrl+Alt+C ») */
 extern bool rrhk_drawn_pad;                 /* touch.inc: the app draws a pad on the screen (arm64/android), and offers its « Touch pad » */
-bool rrhk_touch_stick_offered(void);        /* not in a game whose gun a finger aims: it takes the whole screen */
-bool rrhk_touch_stick(void);                /* the stick that comes where the thumb lands, not the cross */
-void rrhk_touch_stick_next(void);
+enum { RRHK_WAYS_CROSS, RRHK_WAYS_STICK, RRHK_WAYS_NONE };        /* the directions of that pad: its cross, a stick where the thumb lands, nothing (a gun game) */
+int rrhk_touch_ways(void);
+const char *rrhk_touch_ways_name(void);
+void rrhk_touch_ways_next(void);
 int rrhk_menu_state(void);                  /* touch.inc: for a pad drawn on the screen (arm64/android) */
 void rrhk_screen_key(int scan, bool down);  /* padkeys.inc: a key of a keyboard drawn on the screen, from any thread */
 bool rrhk_fit_held(void);                   /* events.c: a direction is held on the bar (the save and the looks' overlays wait) */

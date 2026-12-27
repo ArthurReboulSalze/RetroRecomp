@@ -2409,6 +2409,12 @@ static void ring_title_script(void) {
         CHECK(rrhk_machine_page(0) == &rrhk_pointer_page && rrhk_machine_page(1) == &second_page && rrhk_wheel_offered());
         ring_value = ui->gfx[0];
         hub_order_and_lines("a pointer page and DIP switches");
+        /* « Touch pad » in a gun game: no cross at first, the finger that aims has the whole screen; its own choice, not the stick's */
+        rrhk_drawn_pad = true;
+        CHECK(rrhk_touch_ways() == RRHK_WAYS_NONE && rrhk_option_index(RRHK_KEY_TOUCH_STICK) >= 0);
+        rrhk_touch_ways_next(); CHECK(rrhk_touch_ways() == RRHK_WAYS_CROSS && ui->touch_gun == 1 && !ui->touch_stick);
+        rrhk_touch_ways_next(); CHECK(rrhk_touch_ways() == RRHK_WAYS_NONE);
+        rrhk_drawn_pad = RRHK_NO_WINDOW;
         hub_to("machine"); key(SDL_SCANCODE_RETURN);    /* the main page's machine tile (after Controls, Display, Options) */
         break;
     case 1:     /* the DIP switches: the gun page has no tile here */
@@ -4539,11 +4545,11 @@ static void held_script(void) {
         /* « Touch pad » (27 December 2026): its row is there where the pad is drawn on the screen only; Enter takes the stick, kept */
         CHECK(rrhk_drawn_pad == RRHK_NO_WINDOW && rrhk_option_index(RRHK_KEY_TOUCH_STICK) < 0);
         rrhk_drawn_pad = true;
-        CHECK(!rrhk_touch_stick() && rrhk_option_index(RRHK_KEY_TOUCH_STICK) >= 0);
+        CHECK(rrhk_touch_ways() == RRHK_WAYS_CROSS && rrhk_option_index(RRHK_KEY_TOUCH_STICK) >= 0);
         option_to(RRHK_KEY_TOUCH_STICK); key(SDL_SCANCODE_RETURN); held_wait = 2; return;
     case 18:    /* Right held on the options list: it turns the F2 ring once */
-        CHECK(rrhk_touch_stick() && ini(L"Test3D.Video", L"touch_stick") == 1);
-        rrhk_touch_stick_next(); CHECK(!rrhk_touch_stick() && ini(L"Test3D.Video", L"touch_stick") == 0);
+        CHECK(rrhk_touch_ways() == RRHK_WAYS_STICK && ini(L"Test3D.Video", L"touch_stick") == 1);
+        rrhk_touch_ways_next(); CHECK(rrhk_touch_ways() == RRHK_WAYS_CROSS && ini(L"Test3D.Video", L"touch_stick") == 0);
         rrhk_drawn_pad = RRHK_NO_WINDOW; rrhk_option_select(0);
         held_menu = ui->menu;
         button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT, true); held_wait = 4; return;

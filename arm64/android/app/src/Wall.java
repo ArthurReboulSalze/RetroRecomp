@@ -21,9 +21,12 @@ import android.util.LruCache;
 import android.util.TypedValue;
 import android.view.MotionEvent;
 import android.view.ScaleGestureDetector;
+import android.view.VelocityTracker;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 import android.widget.BaseAdapter;
+import android.widget.FrameLayout;
 import android.widget.GridView;
 import java.io.IOException;
 import java.io.InputStream;
@@ -191,6 +194,45 @@ final class Wall extends GridView {
             words.setColor(isSelected() ? Shared.gold : Shared.text);
             canvas.save(); canvas.translate(0, shelf + 6 * dp); title.draw(canvas); canvas.restore();
         }
+    }
+}
+
+/** The wall's place: a thumb that slides to the left or to the right brings the next machine or the one before (Arthur, 27 December 2026). Up and down stay the wall's, two fingers too. */
+final class Shelves extends FrameLayout {
+    interface Turn { void to(int by); }
+    private final Turn turn;
+    private final int slop = ViewConfiguration.get(getContext()).getScaledTouchSlop();
+    private final VelocityTracker speed = VelocityTracker.obtain();
+    private float fromX, fromY;
+    private boolean slides, refused;
+    boolean fixed;                                                   // a search has no machine beside it
+
+    Shelves(Context c, Turn turn) { super(c); this.turn = turn; }
+
+    @Override public boolean onInterceptTouchEvent(MotionEvent e) { return follow(e); }
+    @Override public boolean onTouchEvent(MotionEvent e) { follow(e); return true; }
+    private boolean follow(MotionEvent e) {
+        int what = e.getActionMasked();
+        if (what == MotionEvent.ACTION_DOWN) { fromX = e.getX(); fromY = e.getY(); slides = false; refused = fixed; speed.clear(); }
+        speed.addMovement(e);
+        if (e.getPointerCount() > 1 && !slides) refused = true;
+        float x = e.getX() - fromX, y = e.getY() - fromY;
+        if (what == MotionEvent.ACTION_MOVE && !slides && !refused) {
+            if (Math.abs(y) > slop && Math.abs(y) >= Math.abs(x)) refused = true;
+            else if (Math.abs(x) > 1.5f * slop && Math.abs(x) > 1.7f * Math.abs(y)) slides = true;
+        }
+        if (!slides) return false;
+        if (what == MotionEvent.ACTION_MOVE) for (int i = 0; i < getChildCount(); ++i) getChildAt(i).setTranslationX(x);
+        if (what == MotionEvent.ACTION_UP || what == MotionEvent.ACTION_CANCEL) {
+            slides = false;
+            speed.computeCurrentVelocity(1000);
+            float dp = getResources().getDisplayMetrics().density, fast = speed.getXVelocity();
+            boolean goes = what == MotionEvent.ACTION_UP && (Math.abs(x) > getWidth() / 4f || Math.abs(fast) > 400 * dp && fast * x > 0 && Math.abs(x) > 24 * dp);
+            if (!goes) { for (int i = 0; i < getChildCount(); ++i) getChildAt(i).animate().translationX(0).setDuration(140); return true; }
+            turn.to(x < 0 ? 1 : -1);
+            for (int i = 0; i < getChildCount(); ++i) { View one = getChildAt(i); one.setTranslationX(x < 0 ? getWidth() + x : x - getWidth()); one.animate().translationX(0).setDuration(170); }      // the new shelf comes from where the thumb went
+        }
+        return true;
     }
 }
 

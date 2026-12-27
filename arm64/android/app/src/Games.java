@@ -58,6 +58,7 @@ public class Games extends Activity {
     private LinearLayout strip, info, empty;
     private HorizontalScrollView slide;
     private FrameLayout bar;
+    private Shelves middle;
     private Wall wall;
     private Sheet sheet;
     private Runnable reopen;                                         // the panel on the screen, for a screen that is drawn again
@@ -100,7 +101,7 @@ public class Games extends Activity {
         bar = new FrameLayout(this);
         all.addView(bar, new LinearLayout.LayoutParams(-1, dp(48)));
         View line = new View(this); line.setBackgroundColor(Shared.line); all.addView(line, new LinearLayout.LayoutParams(-1, Math.max(1, dp(1))));
-        FrameLayout middle = new FrameLayout(this);
+        middle = new Shelves(this, this::next);
         middle.setBackgroundColor(Shared.background);
         String inSight = wall == null ? null : wall.inSight();
         wall = new Wall(this, library.number("slot"));
@@ -162,7 +163,7 @@ public class Games extends Activity {
         return t;
     }
     private void strip() {
-        typed = null;
+        typed = null; middle.fixed = false;
         bar.removeAllViews();
         LinearLayout row = new LinearLayout(this);
         row.addView(tool(R.drawable.i_search, Shared.say("search"), () -> search("")), new LinearLayout.LayoutParams(dp(48), -1));
@@ -262,6 +263,7 @@ public class Games extends Activity {
 
     private void search(String text) {
         if (typed == null) before = shelf;
+        middle.fixed = true;
         bar.removeAllViews();
         LinearLayout row = new LinearLayout(this);
         row.addView(tool(R.drawable.i_back, Shared.say("back"), this::leaveSearch), new LinearLayout.LayoutParams(dp(48), -1));

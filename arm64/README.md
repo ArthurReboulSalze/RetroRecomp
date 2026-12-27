@@ -74,7 +74,8 @@ on a PC, unchanged. Nothing here is released, signed for others or offered to pl
 | `AndroidManifest.xml`, `Play.java` | the app; a game's screen, turned or upright, made brighter while a CRT or LCD look darkens the picture (nothing is written in the phone's settings) |
 | `Pad.java`, `Console.java`, `Keys.java` | the buttons on the screen, given to the game as a pad, hidden when a real pad is there; each console's own shapes and names; the computers' keyboards and the ColecoVision's keypad |
 
-**The front-end.** A tap plays, a long press opens the game's actions, two fingers make the covers bigger or smaller. A pad or a keyboard has the PC's
+**The front-end.** A tap plays, a long press opens the game's actions, a slide to the left or to
+the right brings the next machine, two fingers make the covers bigger or smaller. A pad or a keyboard has the PC's
 buttons: L1 and R1 change the machine, Y opens the actions, Select searches, B goes back. In the app's own folder:
 
 | Path | What it is |

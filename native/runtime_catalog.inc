@@ -442,6 +442,7 @@ static const char *const rr_translations[][5] = {
     {"Next disk","Disque suivant","Disco successivo","Disco siguiente","Naechste Diskette"},
     {"No","Non","No","No","Nein"},
     {"No %d Hz mode on this screen: borderless","Pas de mode %d Hz sur cet ecran : sans bordure","Nessuna modalita a %d Hz su questo schermo: senza bordi","No hay modo de %d Hz en esta pantalla: sin bordes","Kein %d-Hz-Modus auf diesem Bildschirm: randlos"},
+    {"No D-pad","Sans croix","Senza croce","Sin cruceta","Ohne Steuerkreuz"},
     {"No combination set","Aucune combinaison","Nessuna combinazione","Ninguna combinacion","Keine Kombination"},
     {"No compatible quick state to load","Aucune sauvegarde compatible","Nessuno stato rapido compatibile","No hay estado rapido compatible","Kein kompatibler Schnellstand"},
     {"No gamepad connected","Aucune manette connectee","Nessun pad collegato","No hay mando conectado","Kein Controller verbunden"},
