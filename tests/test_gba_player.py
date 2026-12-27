@@ -35,6 +35,18 @@ class PlayerProjectTests(unittest.TestCase):
                 header = (self.prepare(rom=b'\x01' * 64 + text + b'\x01' * 64) / 'gba_game.h').read_text(encoding='utf-8')
                 self.assertIn(f'#define RR_GBA_SAVE_LIMIT {limit}', header)
 
+    def test_neither_the_game_nor_its_probe_takes_an_sdl2_of_the_system(self):
+        """The engine looks for an SDL2 by itself (find_path, find_library) and links it. On a Linux with SDL2's development files that was the system's
+        shared library: the link of Retro-Anvil failed on it (a player's report on 1.15.6, dlopen@GLIBC_2.34)."""
+        from retrorecomp import gba_build
+        project = gba_build.host_project(self.root / 'probe', self.root / 'stage', self.root / 'generated', self.root / 'bios_code')
+        for folder in (project, self.prepare()):
+            text = (folder / 'CMakeLists.txt').read_text(encoding='utf-8')
+            self.assertNotIn('@NO_SYSTEM_SDL@', text)
+            engine = text.index('add_subdirectory(')
+            for name in ('SDL2_INCLUDE_DIR', 'SDL2_LIBRARY'):
+                self.assertRegex(text[:engine], rf'(?m)^set\({name} "" CACHE \w+ "" FORCE\)$')
+
     def test_the_header_says_how_many_consoles_the_cable_may_have(self):
         from retrorecomp import gba_link
         self.assertIn('#define RR_GBA_LINK_SEATS 0', (self.prepare() / 'gba_game.h').read_text(encoding='utf-8'))

@@ -1420,6 +1420,17 @@
    ],
    "why": "« CRT mask » (native/scanlines.h rr_crt_mask_cell): the stripes of the CRT looks follow the screen's pixels, as before, or the game's.",
    "change": "docs/UPGRADES.md#crt-looks-the-size-of-the-mask-is-a-choice-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "gba"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "The engine is given no SDL2 to find: on Linux it took the system's shared library, and the link failed (retrorecomp/gba_build.py, gba_player.py).",
+   "change": "docs/UPGRADES.md#game-boy-advance-on-linux-the-systems-sdl2-no-longer-stops-a-conversion-1157"
   }
  ]
 }
