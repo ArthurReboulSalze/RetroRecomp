@@ -42,7 +42,7 @@ class MegaCdProfile(SystemProfile):
     # The game will end with its disc, read in place from the end of the file: nothing may follow it (as the PlayStation).
     identity_trailer = False
     host_adapter = 'adapters/rrhk_megacd.c'
-    stamp_groups = ('conversion_gates', 'disc_pack', 'guns16', 'z80_boards', 'megadrive_codegen', 'megadrive_z80', 'neogeo_build', 'm68000_state_rules', 'md_prefetch',
+    stamp_groups = ('conversion_gates', 'disc_pack', 'guns16', 'z80_boards', 'megadrive_z80', 'neogeo_build', 'm68000_state_rules', 'md_prefetch',
                    'path_records')
     # The Mega Drive's numbers in this machine's own file: 5 an instruction of the BIOS (its address and its length, no byte), 6 a 68000 instruction in RAM, 7 the Z80's
     # RAM; the processor is in the high byte of the auxiliary word (native/megacd_machine/megacd_main.c, megacd_conversion.hints).

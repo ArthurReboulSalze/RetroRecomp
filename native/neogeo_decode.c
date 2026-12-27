@@ -6,6 +6,7 @@
 #include "m68k_validator.h"
 #include "rom_parser.h"
 #include "md_cycle_estimate.h"
+#define RR_MD_DISCOVERY 1
 #include "md_exception_decode.h"
 typedef struct { unsigned base,size;uint8_t *bytes; } Region;
 static uint8_t fetch(uint32_t pc,void *ctx) {
@@ -41,12 +42,14 @@ int main(int argc,char **argv) {
     M68KValidatorOptions opts={0};int comma=0;fputs("[",output);
     for(unsigned head=0;head<tail;++head) {
         pc=queue[head];M68KInstr ins={0};
-        if(!m68k_decode(&view,pc,&ins))continue;rr_md_normalize_exception(&ins);
+        if(!m68k_decode(&view,pc,&ins))continue;
+        const M68KInstr named=ins;rr_md_normalize_exception(&ins);
         if(ins.byte_length>region.size-(pc-region.base) || m68k_validate(&ins,&opts)!=M68K_LEGAL)continue;
         fprintf(output,"%s{\"addr\":%u,\"mnemonic\":%d,\"size\":%d,\"words\":[",comma?",":"",ins.addr,ins.mnemonic,ins.size);
         for(int i=0;i<8;++i)fprintf(output,"%s%u",i?",":"",ins.words[i]);
         fprintf(output,"],\"word_count\":%d,\"byte_length\":%u,\"src_ea\":%d,\"dst_ea\":%d,\"reg\":%d,\"imm32\":%u,\"target_addr\":%u,\"has_target\":%d,\"dst_is_ea\":%d,\"predec_mem_form\":%d,\"mem_shift\":%d,\"cycles\":%d}",
             ins.word_count,ins.byte_length,ins.src_ea,ins.dst_ea,ins.reg,ins.imm32,ins.target_addr,ins.has_target,ins.dst_is_ea,ins.predec_mem_form,ins.mem_shift,interp_estimate_cycles(&ins));comma=1;
+        ins=*rr_md_flow_view(&named,&ins);
         if(ins.has_target)enqueue(ins.target_addr);
         switch(ins.mnemonic) {
         case MN_JMP:case MN_BRA:case MN_RTS:case MN_RTE:case MN_RTR:case MN_ILLEGAL:break;

@@ -8,6 +8,7 @@ import re
 import time
 
 from . import online
+from .game_logs import swallowed
 
 # What the first three bought in the site's shop shows on their portraits too, as on the site's podium (Arthur, 21 Nov
 # 2026): the frame they equip, in a box FRAMED_BOX times the portrait's width (the site's 124 / 88), the portrait inside
@@ -95,7 +96,8 @@ def podium_frame_bytes(item, download):
     """online.frame_picture with the portraits' timeout, never raising: a frame is decoration."""
     try:
         return online.frame_picture(item, download=download, timeout=online.BOARD_PORTRAIT_TIMEOUT)
-    except Exception:
+    except Exception as error:
+        swallowed('podium frame', error, online.ServiceConnectionError, online.ServiceError)
         return None
 
 
@@ -113,7 +115,8 @@ def podium_portrait_bytes(path, download):
     """online.board_portrait, never raising: a portrait is decoration."""
     try:
         return online.board_portrait(path, download=download)
-    except Exception:
+    except Exception as error:
+        swallowed('podium portrait', error, online.ServiceConnectionError, online.ServiceError)
         return None
 
 

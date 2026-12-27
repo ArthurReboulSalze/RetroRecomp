@@ -83,7 +83,7 @@ def check_states(game: Path, folder: Path, frames: int, route_rest: list[str], e
 def check_disk_copies(game: Path, folder: Path, frames: int, route_rest: list[str]) -> dict:
     """What the game writes on drive A, kept in the copy beside it (here --disk-copies), in fresh processes of the delivered file:
     the route played with no copy leaves a copy exactly when the game wrote on its disk, and a new process starts from that copy;
-    a copy of the wrong size is not read (the embedded disk is used) and is left as it was (the fresh processes run 30 frames,
+    a copy of the wrong size is not read (the embedded disk is used) and is set aside whole (the fresh processes run 30 frames,
     before the start command is typed: no game code runs, nothing is written). The embedded disk never changes.
     `route_rest`: the route's options without its frame count. The MSX2+'s check (msx_conversion.check_disks) on the CPC's
     single drive and its report's disk_start_fnv and disk_fnv (drive A's bytes when the run began, its copy read, and at the end)."""
@@ -112,8 +112,9 @@ def check_disk_copies(game: Path, folder: Path, frames: int, route_rest: list[st
     damaged.mkdir()
     (damaged / 'disk-1.dsk').write_bytes(b'not a disk')
     blank = run('damaged', 30, [], damaged)
-    require(blank['disk_start_fnv'] == start_fnv and (damaged / 'disk-1.dsk').read_bytes() == b'not a disk',
-            failure('a copy of the wrong size was read, or changed.'))
+    aside = damaged / 'disk-1.dsk.unusable-1'
+    require(blank['disk_start_fnv'] == start_fnv and aside.is_file() and aside.read_bytes() == b'not a disk',
+            failure('a copy of the wrong size was read, or not set aside whole.'))
     return {'route': 'play', 'game_wrote': wrote, 'copies_written': written, 'written_data_survives_a_fresh_process': wrote or None,
             'wrong_size_copy_ignored_and_kept': True, 'embedded_disk_unchanged': True}
 

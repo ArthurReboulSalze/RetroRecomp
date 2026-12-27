@@ -777,10 +777,19 @@ def apply_base_archive(path: Path, *, version: int, service: str = '', cursor: i
                 pass
 
 
+def missing_entries(base: dict) -> set:
+    """The entries the index of `base` (`local_base`) names and that nothing here holds any more: a file deleted, or the
+    program's copy no longer beside the program. By their names only, as `apply_base_archive` looks for them."""
+    folder = kept_base.entries_directory() if base['store'] == 'archive' else base_directory() / 'entries'
+    held = base.get('entries', frozenset()) | (installer_base() or {}).get('entries', frozenset())
+    wanted = {game['entry'] for game in base['index']['games'].values()} - held
+    return wanted - {path.stem for path in kept_base._entry_files(folder)} if wanted else wanted
+
+
 def base_facts() -> dict:
     """The local base in a few figures, for `doctor` and the command line: {'version' (None without a base), 'store' ('copy': the
     program's own, read in place; 'archive': a complete base kept as downloaded; 'files': unpacked), 'files' and 'bytes' (what
-    datas/knowledge/base holds), 'copy_version' (the program's copy, or None)}. Reads only."""
+    datas/knowledge/base holds), 'copy_version' (the program's copy, or None), 'missing' (`missing_entries`, a count)}. Reads only."""
     base, copy = local_base(), installer_base()
     sizes = []
     for folder, _, names in os.walk(base_directory()):
@@ -790,7 +799,7 @@ def base_facts() -> dict:
             except OSError:
                 pass
     return {'version': base['version'] if base else None, 'store': base['store'] if base else None, 'files': len(sizes),
-            'bytes': sum(sizes), 'copy_version': copy['version'] if copy else None}
+            'bytes': sum(sizes), 'copy_version': copy['version'] if copy else None, 'missing': len(missing_entries(base)) if base else 0}
 
 
 def read_qualified_bank() -> dict:

@@ -197,7 +197,7 @@ static bool run_frame(uint16_t p1, uint16_t p2) {
 static bool want_question;           /* D54: count the question's gold in the next presented frame (refresh_confirm_script) */
 static bool want_saves_line;         /* D60: count the gold of the save menu's last line in the next presented frame */
 static int saves_line_gold[2], saves_line_at, saves_loads_before;
-static RrhkMachine *saves_machine;   /* the run's machine, for the deferred case */
+static RrhkMachine *saves_machine;   /* the run's machine, for a build without states */
 static int question_pixels = -1;
 static int count_question(SDL_Renderer *renderer);
 static int picture_checks, picture_scale_seen;
@@ -1868,25 +1868,25 @@ static void busy_save_script(void) {
     default: break;
     }
 }
-/* D60, the review's S3: F8 packs the quick state; the same file given to a machine whose state is served later (the Master
- * System's and the Game Gear's runtime reads only its own quick file) is refused before the machine reads anything. */
-static int deferred_loads;
-static void deferred_script(void) {
+/* D60: F8 packs the quick state; the same file under a build that keeps no states (the Master System's « functions » engine) is
+ * refused before the machine is asked anything, and read as before by the build that has them. */
+static int refused_loads;
+static void no_states_script(void) {
     RrhkUi *ui = rrhk_ui();
     switch (step++) {
     case 0: saves_shots_clean(); slot_value = 3; key(SDL_SCANCODE_F8); break;
     case 3:
         CHECK(slot_read(L"capabilities.state") == 3);                       /* packed by the kit */
-        saves_machine->state_deferred = true; deferred_loads = slot_loads; slot_value = 8;
+        saves_machine->no_states = true; refused_loads = slot_loads; slot_value = 8;
         key(SDL_SCANCODE_F9);
         break;
     case 6:
-        CHECK(slot_loads == deferred_loads && slot_value == 8 && ui->menu == 0);     /* refused: the machine never read it */
+        CHECK(slot_loads == refused_loads && slot_value == 8 && ui->menu == 0);     /* refused: the machine never read it */
         CHECK(!rr_exists(L"capabilities.state.raw"));
-        saves_machine->state_deferred = false;
+        saves_machine->no_states = false;
         key(SDL_SCANCODE_F9);
         break;
-    case 9: CHECK(slot_loads == deferred_loads + 1 && slot_value == 3); saves_shots_clean(); stop = true; break;     /* read as before */
+    case 9: CHECK(slot_loads == refused_loads + 1 && slot_value == 3); saves_shots_clean(); stop = true; break;     /* read as before */
     default: break;
     }
 }
@@ -2308,13 +2308,13 @@ static void saves_script(void) {
         break;
     case 17: CHECK(ui->menu == RRHK_MENU_SAVES && !rr_exists(L"capabilities.state.slot2")); key(SDL_SCANCODE_UP); key(SDL_SCANCODE_RETURN); break;
     case 18: CHECK(ui->menu == RRHK_MENU_SAVES && rr_exists(L"capabilities.state.slot2")); key(SDL_SCANCODE_ESCAPE); key(SDL_SCANCODE_ESCAPE); break;
-    case 19: {  /* a machine whose state is served later has no save menu (D60); a packed state whose size its file could not give
+    case 19: {  /* a build without states has no save menu (D60); a packed state whose size its file could not give
                  * is refused (A8), the game untouched */
         CHECK(ui->menu == 0);
         rr_remove(L"capabilities.state.slot2");
-        saves_machine->state_deferred = true;
+        saves_machine->no_states = true;
         CHECK(!rrhk_saves_offered());
-        saves_machine->state_deferred = false;
+        saves_machine->no_states = false;
         CHECK(rrhk_saves_offered());
         static const uint8_t absurd[18] = {'R', 'R', 'Z', 'S', 1, 0, 0, 0, 0, 0, 0, 0x1f, 3, 0, 0, 0, 0, 1};
         FILE *file = rr_fopen(slot1, L"wb");
@@ -2409,6 +2409,12 @@ static void ring_title_script(void) {
         CHECK(rrhk_machine_page(0) == &rrhk_pointer_page && rrhk_machine_page(1) == &second_page && rrhk_wheel_offered());
         ring_value = ui->gfx[0];
         hub_order_and_lines("a pointer page and DIP switches");
+        /* « Touch pad » in a gun game: no cross at first, the finger that aims has the whole screen; its own choice, not the stick's */
+        rrhk_drawn_pad = true;
+        CHECK(rrhk_touch_ways() == RRHK_WAYS_NONE && rrhk_option_index(RRHK_KEY_TOUCH_STICK) >= 0);
+        rrhk_touch_ways_next(); CHECK(rrhk_touch_ways() == RRHK_WAYS_CROSS && ui->touch_gun == 1 && !ui->touch_stick);
+        rrhk_touch_ways_next(); CHECK(rrhk_touch_ways() == RRHK_WAYS_NONE);
+        rrhk_drawn_pad = RRHK_NO_WINDOW;
         hub_to("machine"); key(SDL_SCANCODE_RETURN);    /* the main page's machine tile (after Controls, Display, Options) */
         break;
     case 1:     /* the DIP switches: the gun page has no tile here */
@@ -3060,6 +3066,125 @@ static void help_page_script(void) {
     }
 }
 
+/* The menus by finger and with the mouse (26 December 2026, rrhk_touch.inc): a tile, a row, a hint; the list pulled, the page turned; a
+ * press beside the panel; a control waited for takes no press as its key; the key caps gone while a finger is used, back with a key. */
+static void finger(Uint32 type, int x, int y) {
+    int w, h;
+    SDL_Event event;
+    SDL_GetRendererOutputSize(SDL_GetRenderer(rrhk_window()), &w, &h);
+    memset(&event, 0, sizeof event);
+    event.type = type; event.tfinger.fingerId = 7; event.tfinger.x = ((float)x + 0.5f) / (float)w; event.tfinger.y = ((float)y + 0.5f) / (float)h;
+    SDL_PushEvent(&event);
+}
+static void tap_now(int x, int y) { finger(SDL_FINGERDOWN, x, y); finger(SDL_FINGERUP, x, y); }
+static void tap(int x, int y) { SDL_Delay(420); tap_now(x, y); }      /* a page takes no press of the moment a press opened it */
+static void click(int x, int y) {
+    int w, h, ww, wh;
+    SDL_Delay(420);
+    SDL_Event event;
+    SDL_GetRendererOutputSize(SDL_GetRenderer(rrhk_window()), &w, &h); SDL_GetWindowSize(rrhk_window(), &ww, &wh);
+    memset(&event, 0, sizeof event);
+    event.type = SDL_MOUSEBUTTONDOWN; event.button.button = SDL_BUTTON_LEFT; event.button.x = x * ww / w; event.button.y = y * wh / h;
+    SDL_PushEvent(&event); event.type = SDL_MOUSEBUTTONUP; SDL_PushEvent(&event);
+}
+/* where a press is that chooses `value` in a list (row) or sends `key` (no row); false: the menu shows none */
+static bool hot_place(bool row, int value, int *x, int *y) {
+    int w, h;
+    SDL_GetRendererOutputSize(SDL_GetRenderer(rrhk_window()), &w, &h);
+    for (*y = 0; *y < h; *y += 3) for (*x = 0; *x < w; *x += 3) {
+        const RrMenuHot *hot = rr_menu_hot_at(*x, *y);
+        if (hot && (row ? hot->row && hot->value == value : !hot->row && hot->key == value)) return true;
+    }
+    return false;
+}
+static void pull(int dx, int dy) {      /* in the menu's units, from the middle of the picture */
+    int w, h, ox, oy, unit;
+    SDL_GetRendererOutputSize(SDL_GetRenderer(rrhk_window()), &w, &h);
+    rr_menu_panel_layout(SDL_GetRenderer(rrhk_window()), RRHK_PANEL_PERCENT, &ox, &oy, &unit);
+    SDL_Delay(420);
+    finger(SDL_FINGERDOWN, w / 2, h / 2);
+    for (int i = 1; i <= 8; ++i) finger(SDL_FINGERMOTION, w / 2 + dx * unit * i / 8, h / 2 + dy * unit * i / 8);
+    finger(SDL_FINGERUP, w / 2 + dx * unit, h / 2 + dy * unit);
+}
+static int x_of_no(int *y) { int x; hot_place(false, SDL_SCANCODE_RETURN, &x, y); return x; }
+static void touch_script(void) {
+    static int press_x, press_y;
+    RrhkUi *ui = rrhk_ui();
+    static int was, scroll;
+    static SDL_Scancode bound;
+    int x, y, height, first, room;
+    switch (step++) {
+    case 0: tap(5, 5); key(SDL_SCANCODE_F2); break;                      /* in play a finger is the game's */
+    case 2:
+        CHECK(ui->menu == RRHK_MENU_HUB && !rrhk_touched);
+        CHECK(hot_place(true, rrhk_hub_tile_of("help"), &x, &y)); tap(x, y);
+        break;
+    case 4: CHECK(ui->menu == RRHK_MENU_HELP && rrhk_touched); help_extra = 14; break;
+    case 6: pull(0, -45); break;
+    case 8: help_at(&height, &first, &room); CHECK(first > 0 && ui->menu == RRHK_MENU_HELP); pull(-60, 4); break;      /* pulled up, then sideways: one page */
+    case 10: CHECK(ui->menu == RRHK_MENU_CONTROLS && rrhk_pages_index() == 0); pull(60, 0); break;
+    case 12: CHECK(ui->menu == RRHK_MENU_HELP); help_extra = 0; pull(-60, 0); break;
+    case 14: bound = ui->keys[0][0]; CHECK(ui->menu == RRHK_MENU_CONTROLS && hot_place(true, 1, &x, &y)); tap(x, y); break;
+    case 16: CHECK(ui->capturing && ui->row == 1); CHECK(hot_place(true, 3, &x, &y)); bound = ui->keys[0][1]; tap(x, y); break;
+    case 18: CHECK(ui->capturing && ui->row == 1 && ui->keys[0][1] == bound); CHECK(hot_place(false, SDL_SCANCODE_ESCAPE, &x, &y)); tap(x, y); break;
+    case 20: CHECK(!ui->capturing && ui->keys[0][1] == bound && ui->menu == RRHK_MENU_CONTROLS); tap(2, 2); break;      /* beside the panel: back */
+    case 22: CHECK(ui->menu == RRHK_MENU_HUB); key(SDL_SCANCODE_ESCAPE); break;
+    case 24: CHECK(!ui->menu && rrhk_touched); key(SDL_SCANCODE_F3); key(SDL_SCANCODE_F2); break;      /* Escape is a phone's Back; another key is a keyboard */
+    case 26: CHECK(!rrhk_touched && ui->menu == RRHK_MENU_HUB && hot_place(true, rrhk_hub_tile_of("options"), &x, &y)); click(2, 2); click(x, y); break;
+    case 28: CHECK(ui->menu == RRHK_MENU_OPTIONS && !rrhk_touched); scroll = rrhk_option_scroll(); pull(0, -40); break;
+    case 30: pull(0, -40); break;
+    case 32:
+        CHECK(rrhk_option_scroll() > scroll && ui->menu == RRHK_MENU_OPTIONS);
+        CHECK(hot_place(true, rrhk_option_selected() - 1, &x, &y)); was = rrhk_option_selected(); tap(x, y);
+        break;
+    case 34: CHECK(rrhk_option_selected() == was - 1); key(SDL_SCANCODE_F1); key(SDL_SCANCODE_ESCAPE); key(SDL_SCANCODE_ESCAPE); break;
+    case 36: while (ui->menu) rrhk_close_menu(); rrhk_quit_ask(); break;
+    case 38: {      /* beside the question, over the veil */
+        int ox, oy, unit;
+        CHECK(ui->menu == RRHK_MENU_QUIT);
+        rr_menu_panel_layout(SDL_GetRenderer(rrhk_window()), RRHK_PANEL_PERCENT, &ox, &oy, &unit);
+        tap(ox + 20 * unit, oy + 20 * unit);
+        break; }
+    case 40: CHECK(!ui->menu); rrhk_toggle_menu(RRHK_MENU_PAUSE); break;
+    case 42: click(20, 20); break;
+    case 44: CHECK(ui->menu == RRHK_MENU_PAUSE); tap(20, 20); break;
+    case 46: CHECK(!ui->menu); rrhk_touched = false; key(SDL_SCANCODE_F2); break;
+    /* a finger takes over from the keys: the panel is larger before it is let go, the tile is the one it was put on */
+    case 48: CHECK(hot_place(true, rrhk_hub_tile_of("help"), &x, &y)); press_x = x; press_y = y; finger(SDL_FINGERDOWN, x, y); break;
+    case 51: CHECK(rrhk_touched && ui->menu == RRHK_MENU_HUB); finger(SDL_FINGERUP, press_x, press_y); break;
+    case 53: CHECK(ui->menu == RRHK_MENU_HELP); key(SDL_SCANCODE_ESCAPE); break;
+    /* the Quit tile pressed twice: the second press answers nothing; one that comes later does */
+    case 55: CHECK(ui->menu == RRHK_MENU_HUB && hot_place(true, rrhk_hub_tile_of("quit"), &x, &y)); tap(x, y); break;
+    case 57: CHECK(ui->menu == RRHK_MENU_QUIT && hot_place(false, SDL_SCANCODE_RETURN, &x, &y)); tap_now(x, y); break;      /* No is the first of the two */
+    case 59: CHECK(ui->menu == RRHK_MENU_QUIT); tap(x_of_no(&y), y); break;
+    /* the Options tile the same: the second press changes no option */
+    case 61: CHECK(ui->menu == RRHK_MENU_HUB && hot_place(true, rrhk_hub_tile_of("options"), &x, &y)); press_x = x; press_y = y; tap(x, y); break;
+    case 63: CHECK(ui->menu == RRHK_MENU_OPTIONS); was = rrhk_option_selected(); tap_now(press_x, press_y); break;
+    case 65: CHECK(ui->menu == RRHK_MENU_OPTIONS && rrhk_option_selected() == was); while (ui->menu) rrhk_close_menu(); break;
+    /* Restore defaults chosen by the list pulled to its end: a tap chooses it, the next one does it */
+    case 66: ui->player = 0; ui->gamepad_page = 0; rrhk_toggle_menu(RRHK_MENU_CONTROLS); ui->row = rrhk_page_rows() - 3; break;
+    case 68: case 69: case 71: case 73: case 75: case 77: case 79: if (!rrhk_restore_row()) pull(0, -60); break;
+    case 81:
+        CHECK(ui->menu == RRHK_MENU_CONTROLS && rrhk_restore_row());
+        bound = ui->keys[0][1]; ui->keys[0][1] = SDL_SCANCODE_KP_9;
+        CHECK(hot_place(true, ui->row, &x, &y)); tap(x, y);
+        break;
+    case 83: CHECK(rrhk_restore_row() && ui->keys[0][1] == SDL_SCANCODE_KP_9 && hot_place(true, ui->row, &x, &y)); tap(x, y); break;
+    case 85: CHECK(ui->keys[0][1] == bound); while (ui->menu) rrhk_close_menu(); break;
+    /* « move it here? » answered by its button: Back + LB for Quick save, then the same for Quick load */
+    case 87: rrhk_toggle_menu(RRHK_MENU_CONTROLS); ui->gamepad_page = 1; break;
+    case 88: rrhk_combo_start(2, true); hold_key(SDL_SCANCODE_A, false); break;
+    case 90: case 95: pad_hold(SDL_CONTROLLER_BUTTON_BACK, SDL_CONTROLLER_BUTTON_LEFTSHOULDER, true); break;
+    case 91: case 96: pad_hold(SDL_CONTROLLER_BUTTON_BACK, SDL_CONTROLLER_BUTTON_LEFTSHOULDER, false); break;
+    case 93: CHECK(rrhk_combo_set(2, true)); rrhk_combo_start(3, true); hold_key(SDL_SCANCODE_A, false); break;
+    case 98: CHECK(rrhk_combo_moving() && rrhk_combo_set(2, true)); rrhk_touched = true; break;
+    case 100: CHECK(rrhk_combo_moving() && hot_place(false, SDL_SCANCODE_RETURN, &x, &y)); tap(x, y); break;
+    case 102: CHECK(!rrhk_combo_moving() && rrhk_combo_set(3, true) && !rrhk_combo_set(2, true)); rrhk_restore_page(); while (ui->menu) rrhk_close_menu(); break;
+    case 103: rrhk_touched = false; stop = true; break;
+    default: break;
+    }
+}
+
 /* Short texts (Arthur, 7 December 2026). In each of the five game languages: every text of the F1 page fits the room it is drawn
  * in, never squeezed (rrhk_help_overflow; every real adapter's page: tools/hostkit_f1_selftest.py); the options
  * list's footer stands on one line, its fallback is taken by a text too wide, and a computer's footer, longer, takes two lines
@@ -3103,7 +3228,7 @@ static void short_texts_script(void) {
 
 /* D67's pictures (only with RR_MENU_SHOTS=<folder>: menu-<name>.bmp there, nothing checked by them): at 1280 x 720 with the virtual pad, the
  * Display tile selected with its note, « Fit the picture » on its Scale row, in English and French, then the F1 page at its top and at
- * its gamepad section. */
+ * its gamepad section, « CRT mask », and the tiles and the options clicked with the mouse. */
 static const char *menu_shots_dir;
 static void menu_shot(const char *name) {
     char path[600];
@@ -3126,7 +3251,13 @@ static void menu_shot_script(void) {
     case 25: menu_shot("help-pad-en"); rr_language_set(1); ui->language = 1; break;
     case 26: for (int i = 0; i < 200 && rrhk_help_section() < RRHK_HELP_PAD; ++i) rrhk_help_scroll(1); break;
     case 29: menu_shot("help-pad-fr"); rr_language_set(0); ui->language = 0; ui->menu = 0; break;
-    case 31: stop = true; break;
+    /* « CRT mask », its row chosen; then the menu by the mouse: a click on the Options tile, then on a row, whose place is said */
+    case 31: ui->filter = RR_FILTER_CRT_FLAT; ui->menu = RRHK_MENU_OPTIONS; option_to(RRHK_KEY_CRT_MASK); break;
+    case 34: menu_shot("crt-mask-en"); ui->filter = 0; ui->menu = 0; key(SDL_SCANCODE_F2); break;
+    case 37: { int x, y; if (hot_place(true, rrhk_hub_tile_of("options"), &x, &y)) { fprintf(stderr, "[shot] mouse-tiles %d %d\n", x, y); menu_shot("mouse-tiles-en"); click(x, y); } break; }
+    case 41: { int x, y; if (hot_place(true, rrhk_option_selected() + 3, &x, &y)) { fprintf(stderr, "[shot] mouse-options %d %d\n", x, y); click(x, y); } break; }
+    case 44: menu_shot("mouse-options-en"); ui->menu = 0; break;
+    case 46: stop = true; break;
     default: break;
     }
 }
@@ -4352,6 +4483,7 @@ static int held_shake;
 #define FIT_H (ui->fit_h[ui->fullscreen != 0])
 #define FIT_KEY_W (ui->fullscreen ? L"fit_width" : L"fit_window_width")
 #define FIT_KEY_H (ui->fullscreen ? L"fit_height" : L"fit_window_height")
+static int held_filter;
 static void held_script(void) {
     RrhkUi *ui = rrhk_ui();
     const int s = step++;
@@ -4404,134 +4536,153 @@ static void held_script(void) {
         button(SDL_CONTROLLER_BUTTON_A, true); held_wait = 48; return;
     case 16:
         CHECK(ui->crt_style == rr_menu_style_step(held_style, 1, 0, RR_CRT_STYLES));
-        button(SDL_CONTROLLER_BUTTON_A, false); held_wait = 2; return;
-    case 17:    /* Right held on the options list: it turns the F2 ring once */
+        button(SDL_CONTROLLER_BUTTON_A, false);
+        /* « CRT mask » (26 December 2026): its row is there with a CRT look only; Enter takes the next size, kept */
+        held_filter = ui->filter; ui->filter = 0;
+        CHECK(ui->crt_mask == RRHK_CRT_MASK_FIRST && rrhk_option_index(RRHK_KEY_CRT_MASK) < 0);
+        ui->filter = RR_FILTER_CRT_FLAT;
+        option_to(RRHK_KEY_CRT_MASK); key(SDL_SCANCODE_RETURN); held_wait = 2; return;
+    case 17:
+        CHECK(ui->crt_mask == RR_CRT_MASK_GAME && ini(L"Test3D.Video", L"crt_mask") == RR_CRT_MASK_GAME);
+        CHECK(!strcmp(rrhk_crt_mask_name(ui->crt_mask), "Game pixels"));
+        rrhk_crt_mask_next(1);
+        CHECK(ui->crt_mask == RR_CRT_MASK_SCREEN && ini(L"Test3D.Video", L"crt_mask") == RR_CRT_MASK_SCREEN);
+        ui->filter = held_filter;
+        /* « Touch pad » (27 December 2026): its row is there where the pad is drawn on the screen only; Enter takes the stick, kept */
+        CHECK(rrhk_drawn_pad == RRHK_NO_WINDOW && rrhk_option_index(RRHK_KEY_TOUCH_STICK) < 0);
+        rrhk_drawn_pad = true;
+        CHECK(rrhk_touch_ways() == RRHK_WAYS_CROSS && rrhk_option_index(RRHK_KEY_TOUCH_STICK) >= 0);
+        option_to(RRHK_KEY_TOUCH_STICK); key(SDL_SCANCODE_RETURN); held_wait = 2; return;
+    case 18:    /* Right held on the options list: it turns the F2 ring once */
+        CHECK(rrhk_touch_ways() == RRHK_WAYS_STICK && ini(L"Test3D.Video", L"touch_stick") == 1);
+        rrhk_touch_ways_next(); CHECK(rrhk_touch_ways() == RRHK_WAYS_CROSS && ini(L"Test3D.Video", L"touch_stick") == 0);
+        rrhk_drawn_pad = RRHK_NO_WINDOW; rrhk_option_select(0);
         held_menu = ui->menu;
         button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT, true); held_wait = 4; return;
-    case 18:
+    case 19:
         CHECK(ui->menu != held_menu);
         held_menu = ui->menu; held_wait = 40; return;
-    case 19:
+    case 20:
         CHECK(ui->menu == held_menu);
         button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT, false); held_wait = 2; return;
-    case 20:    /* a binding capture: the stick held presses nothing, and nothing repeats */
+    case 21:    /* a binding capture: the stick held presses nothing, and nothing repeats */
         ui->menu = RRHK_MENU_CONTROLS; ui->gamepad_page = 0; ui->row = 1; ui->capturing = 1; held_row = ui->row;
         axis(SDL_CONTROLLER_AXIS_LEFTY, 30000); held_wait = 40; return;
-    case 21:
+    case 22:
         CHECK(ui->row == held_row && ui->capturing == 1);
         ui->capturing = 0; held_wait = 24; return;       /* still held when the capture ends: nothing either */
-    case 22:
+    case 23:
         CHECK(ui->row == held_row);
         axis(SDL_CONTROLLER_AXIS_LEFTY, 0); held_wait = 2; return;
-    case 23:    /* the stick's presses are the menus' alone: no button of the pad is seen held, during nor after */
+    case 24:    /* the stick's presses are the menus' alone: no button of the pad is seen held, during nor after */
         ui->menu = RRHK_MENU_OPTIONS; rrhk_option_select(0);
         axis(SDL_CONTROLLER_AXIS_LEFTY, 30000); held_wait = 30; return;
-    case 24: {
+    case 25: {
         unsigned mask = 0;
         CHECK(rrhk_option_selected() >= 2);
         CHECK(rrhk_pad_mask(0, &mask) ? mask == 0 : true);
         axis(SDL_CONTROLLER_AXIS_LEFTY, 0); held_wait = 4; return;
     }
-    case 25: {
+    case 26: {
         unsigned mask = 0;
         CHECK(rrhk_pad_mask(0, &mask) ? mask == 0 : true);
         button(SDL_CONTROLLER_BUTTON_DPAD_DOWN, true); held_wait = 30; return;      /* the D-pad itself is */
     }
-    case 26: {
+    case 27: {
         unsigned mask = 0;
         CHECK(rrhk_pad_mask(0, &mask) && mask == 1u << SDL_CONTROLLER_BUTTON_DPAD_DOWN);
         hc_focus(SDL_WINDOWEVENT_FOCUS_LOST); held_wait = 2; return;
     }
-    case 27:    /* the focus lost with the D-pad held: nothing moves, nor when it comes back, until it is let go */
+    case 28:    /* the focus lost with the D-pad held: nothing moves, nor when it comes back, until it is let go */
         held_row = rrhk_option_selected(); held_wait = 24; return;
-    case 28:
+    case 29:
         CHECK(rrhk_option_selected() == held_row);
         hc_focus(SDL_WINDOWEVENT_FOCUS_GAINED); held_wait = 24; return;
-    case 29:
+    case 30:
         CHECK(rrhk_option_selected() == held_row);
         button(SDL_CONTROLLER_BUTTON_DPAD_DOWN, false);
         rrhk_option_select(0); axis(SDL_CONTROLLER_AXIS_LEFTY, 30000); held_wait = 24; return;
-    case 30:    /* the same with the stick, and pushed another way while another window has the focus */
+    case 31:    /* the same with the stick, and pushed another way while another window has the focus */
         CHECK(rrhk_option_selected() >= 1);
         hc_focus(SDL_WINDOWEVENT_FOCUS_LOST); held_wait = 2; return;
-    case 31: held_row = rrhk_option_selected(); held_wait = 24; return;
-    case 32:
-        CHECK(rrhk_option_selected() == held_row);
-        axis(SDL_CONTROLLER_AXIS_LEFTY, -30000); held_wait = 24; return;
+    case 32: held_row = rrhk_option_selected(); held_wait = 24; return;
     case 33:
         CHECK(rrhk_option_selected() == held_row);
-        hc_focus(SDL_WINDOWEVENT_FOCUS_GAINED); held_wait = 24; return;
+        axis(SDL_CONTROLLER_AXIS_LEFTY, -30000); held_wait = 24; return;
     case 34:
         CHECK(rrhk_option_selected() == held_row);
+        hc_focus(SDL_WINDOWEVENT_FOCUS_GAINED); held_wait = 24; return;
+    case 35:
+        CHECK(rrhk_option_selected() == held_row);
         axis(SDL_CONTROLLER_AXIS_LEFTY, 0); held_wait = 4; return;
-    case 35:    /* a diagonal that shakes around 45 degrees stays the direction first taken */
+    case 36:    /* a diagonal that shakes around 45 degrees stays the direction first taken */
         ui->menu = RRHK_MENU_OPTIONS; rrhk_option_select(0); held_menu = ui->menu; held_shake = 0;
         axis(SDL_CONTROLLER_AXIS_LEFTY, 26000); held_from = rrhk_test_clock; held_wait = 2; return;
-    case 36:
+    case 37:
         axis(SDL_CONTROLLER_AXIS_LEFTX, held_shake % 2 ? 24500 : 27500);
         if (++held_shake < 8) { --held_part; held_wait = 1; return; }
         held_wait = 1; return;
-    case 37:
+    case 38:
         CHECK(ui->menu == held_menu);
         CHECK(held_paced(rrhk_option_selected()));      /* one press and its repeats, no more: the time is read, a busy PC is slower */
         axis(SDL_CONTROLLER_AXIS_LEFTY, 4000); axis(SDL_CONTROLLER_AXIS_LEFTX, 30000); held_wait = 4; return;
-    case 38:    /* pushed frankly to the side: the other direction, at once */
+    case 39:    /* pushed frankly to the side: the other direction, at once */
         CHECK(ui->menu != held_menu);
         axis(SDL_CONTROLLER_AXIS_LEFTX, 0); axis(SDL_CONTROLLER_AXIS_LEFTY, 0); held_wait = 4; return;
-    case 39:    /* « Keep this mode? » asked over a held direction: only a fresh press answers it */
+    case 40:    /* « Keep this mode? » asked over a held direction: only a fresh press answers it */
         ui->menu = RRHK_MENU_OPTIONS; rrhk_option_select(0);
         button(SDL_CONTROLLER_BUTTON_DPAD_DOWN, true); held_wait = 4; return;
-    case 40: {
+    case 41: {
         SDL_DisplayMode mode;
         CHECK(SDL_GetDesktopDisplayMode(0, &mode) == 0);
         rrhk_refresh_ask(&mode, 60000); held_wait = 60; return;
     }
-    case 41:    /* (answerable after a while on the screen, in real time: the repeats go on meanwhile and after) */
+    case 42:    /* (answerable after a while on the screen, in real time: the repeats go on meanwhile and after) */
         if (!rrhk_refresh_answerable()) { --held_part; SDL_Delay(5); return; }
         if (held_shake != -1) { held_shake = -1; held_wait = 60; --held_part; return; }
         CHECK(rrhk_refresh_asking());
         button(SDL_CONTROLLER_BUTTON_DPAD_DOWN, false); held_wait = 2; return;
-    case 42:
-        button(SDL_CONTROLLER_BUTTON_A, true); held_wait = 2; return;
     case 43:
+        button(SDL_CONTROLLER_BUTTON_A, true); held_wait = 2; return;
+    case 44:
         CHECK(!rrhk_refresh_asking());
         button(SDL_CONTROLLER_BUTTON_A, false); held_wait = 2; return;
-    case 44:    /* D65's bar: Right held grows the width, as each press does */
+    case 45:    /* D65's bar: Right held grows the width, as each press does */
         rrhk_fit_open(); ui->menu = RRHK_MENU_FIT; held_row = FIT_W; held_from = rrhk_test_clock;
         held_style = ini(L"Test3D.Video", FIT_KEY_W);
         button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT, true); held_wait = 40; return;
-    case 45:    /* ... and is written once, let go */
+    case 46:    /* ... and is written once, let go */
         CHECK(held_paced(FIT_W - held_row) && FIT_W - held_row >= 5 && rrhk_fit_held());
         CHECK(ini(L"Test3D.Video", FIT_KEY_W) == held_style);
         button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT, false); held_wait = 2; return;
-    case 46:
+    case 47:
         CHECK(!rrhk_fit_held() && ini(L"Test3D.Video", FIT_KEY_W) == FIT_W);
         button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT, true); held_wait = 2; return;
-    case 47:    /* the bar left with the direction still held: written too */
+    case 48:    /* the bar left with the direction still held: written too */
         key(SDL_SCANCODE_ESCAPE); held_wait = 3; return;
-    case 48:
+    case 49:
         CHECK(ui->menu == RRHK_MENU_OPTIONS && ini(L"Test3D.Video", FIT_KEY_W) == FIT_W);
         button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT, false);
         rrhk_fit_open(); rrhk_fit_key(SDL_SCANCODE_DOWN); rrhk_fit_key(SDL_SCANCODE_DOWN); rrhk_fit_key(SDL_SCANCODE_DOWN); held_wait = 2; return;
-    case 49:    /* held on the two buttons: the second one, and it stays there */
+    case 50:    /* held on the two buttons: the second one, and it stays there */
         CHECK(rrhk_fit_selected() == 4); held_shake = 0;
         button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT, true); held_wait = 2; return;
-    case 50:
+    case 51:
         CHECK(rrhk_fit_selected() == 5);
         if (++held_shake < 30) { --held_part; held_wait = 1; return; }
         button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT, false); rrhk_fit_key(SDL_SCANCODE_RETURN); held_wait = 2; return;
-    case 51:    /* held on « Settings »: this game's own, once, never back and forth */
+    case 52:    /* held on « Settings »: this game's own, once, never back and forth */
         CHECK(FIT_W == 100 && FIT_H == 100);
         CHECK(rrhk_profile_switch_offered() && !rrhk_profile_switch_on()); held_shake = 0;
         for (int i = 0; i < 5 && rrhk_fit_selected(); ++i) rrhk_fit_key(SDL_SCANCODE_UP);
         CHECK(rrhk_fit_selected() == 0);
         button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT, true); held_wait = 2; return;
-    case 52:
+    case 53:
         CHECK(rrhk_profile_switch_on() && ui->menu == RRHK_MENU_FIT);
         if (++held_shake < 30) { --held_part; held_wait = 1; return; }
         button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT, false); held_wait = 2; return;
-    case 53: button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT, true); held_wait = 2; return;
-    case 54:
+    case 54: button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT, true); held_wait = 2; return;
+    case 55:
         CHECK(!rrhk_profile_switch_on());
         button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT, false); held_wait = 2; return;
     default:
@@ -5445,7 +5596,7 @@ int main(int argc, char **argv) {
     begin(busy_save_script);
     CHECK(rrhk_main(&plain, "Capabilities", 2) == 0);
     CHECK(step >= 34);
-    begin(deferred_script);
+    begin(no_states_script);
     CHECK(rrhk_main(&plain, "Capabilities", 2) == 0);
     CHECK(step >= 10);
     begin(s5_script);
@@ -5615,6 +5766,9 @@ int main(int argc, char **argv) {
         begin(help_page_script);
         CHECK(rrhk_main(ring, "Capabilities", 2) == 0);
         CHECK(step >= 29);
+        begin(touch_script);
+        CHECK(rrhk_main(ring, "Capabilities", 2) == 0);
+        CHECK(step >= 104);
         /* 10e. Short texts: the F1 page in every language with a gun, a wheel and a coin; the options footer */
         fit_machine = "console"; begin(short_texts_script);
         CHECK(rrhk_main(ring, "Capabilities", 2) == 0);

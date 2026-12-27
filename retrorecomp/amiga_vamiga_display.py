@@ -23,7 +23,9 @@ from . import amiga_vamiga
 # shortcuts of Agnus and Denise are replayed against vAmiga's own path by tools/amiga_display_selftest.py.
 DISPLAY_FUNCTIONS = {
     'Components/Denise/Denise.cpp': ('Denise::translateDPF(Pixel from, Pixel to, PFState &state)', 'Denise::drawLoresBoth()',
-                                     'Denise::drawHiresBoth()', 'Denise::drawShresBoth()', 'Denise::rrQuietLine(isize vpos)'),
+                                     'Denise::drawHiresBoth()', 'Denise::drawShresBoth()', 'Denise::rrQuietLine(isize vpos)',
+                                     'Denise::prepareOdd()', 'Denise::prepareEven()', 'Denise::feedPipeOdd()', 'Denise::feedPipeEven()',
+                                     'Denise::drawOdd(Pixel offset)', 'Denise::drawEven(Pixel offset)', 'Denise::drawBoth(Pixel offset)'),
     'Components/Denise/Denise.h': ('class Denise',),
     'Components/Agnus/AgnusEvents.cpp': ('Agnus::rrSprLineStart()', 'Agnus::rrBplLineStart()', 'Agnus::rrBplCatchUp(isize to)',
                                          'Agnus::rrBplRangeOk()'),
@@ -52,13 +54,13 @@ REPLACEMENTS = [
      "        if (!rrRemain[p]) continue;\n        // AGA: a fetch reads up to four words of an aligned group of 8 bytes (FMODE, which a write within the line may change),\n        // so the range is taken for the widest fetch, from the start of the pointer's group.\n        const u32 start = (isAGA() ? bplpt[p] & ~7u : bplpt[p]) & ptrMask;\n        const u32 size = isAGA() ? 8 * u32(rrRemain[p]) + 8 : 2 * u32(rrRemain[p]);\n        if (start + size - 1 > ptrMask) return false;\n"),
     ('Components/Denise/Denise.cpp',
      '{\n    // Retro-Recomp modification (MPL-2.0, like this file): one pass when both parities are armed at the same offset.\n    if (!isAGA() && armedOdd && armedEven && pixelOffsetOdd == pixelOffsetEven) {\n        updateShiftRegistersOdd();\n        updateShiftRegistersEven();\n        drawBoth <Resolution::LORES> (pixelOffsetOdd);\n        armedOdd = false;\n        armedEven = false;\n        return;\n    }\n',
-     '{\n    // Retro-Recomp modification (MPL-2.0, like this file): one pass when both parities are armed at the same offset. On AGA both\n    // parities are prepared first: prepareOdd and prepareEven touch disjoint state, and drawing the odd planes reads nothing\n    // prepareEven writes; when the pass does not apply, each armed parity is then drawn as vAmiga draws it.\n    if (rrBothOnce) {\n        const bool aga = isAGA();\n        if (aga) { prepareOdd(); prepareEven(); }\n        if (armedOdd && armedEven && pixelOffsetOdd == pixelOffsetEven) {\n            updateShiftRegistersOdd();\n            updateShiftRegistersEven();\n            drawBoth <Resolution::LORES> (pixelOffsetOdd);\n            armedOdd = false;\n            armedEven = false;\n            return;\n        }\n        if (aga) {\n            if (armedOdd) { updateShiftRegistersOdd(); drawOdd <Resolution::LORES> (pixelOffsetOdd); armedOdd = false; }\n            if (armedEven) { updateShiftRegistersEven(); drawEven <Resolution::LORES> (pixelOffsetEven); armedEven = false; }\n            return;\n        }\n    }\n'),
+     '{\n    // Retro-Recomp modification (MPL-2.0, like this file): one pass when both parities are armed at the same offset. On AGA both\n    // parities are prepared first: prepareOdd and prepareEven touch disjoint state, and drawing the odd planes reads nothing\n    // prepareEven writes; when the pass does not apply, each armed parity is then drawn as vAmiga draws it.\n    if (rrBothOnce) {\n        const bool aga = isAGA();\n        if (aga) { prepareOdd(); prepareEven(); }\n        if (armedOdd && armedEven && pixelOffsetOdd == pixelOffsetEven && agnus.pos.h >= HBLANK_MIN) {\n            updateShiftRegistersOdd();\n            updateShiftRegistersEven();\n            drawBoth <Resolution::LORES> (pixelOffsetOdd);\n            armedOdd = false;\n            armedEven = false;\n            return;\n        }\n        if (aga) {\n            if (armedOdd) { updateShiftRegistersOdd(); drawOdd <Resolution::LORES> (pixelOffsetOdd); armedOdd = false; }\n            if (armedEven) { updateShiftRegistersEven(); drawEven <Resolution::LORES> (pixelOffsetEven); armedEven = false; }\n            return;\n        }\n    }\n'),
     ('Components/Denise/Denise.cpp',
      '{\n    // Retro-Recomp modification (MPL-2.0, like this file): one pass when both parities are armed at the same offset.\n    if (!isAGA() && armedOdd && armedEven && pixelOffsetOdd == pixelOffsetEven) {\n        updateShiftRegistersOdd();\n        updateShiftRegistersEven();\n        drawBoth <Resolution::HIRES> (pixelOffsetOdd);\n        armedOdd = false;\n        armedEven = false;\n        return;\n    }\n',
-     '{\n    // Retro-Recomp modification (MPL-2.0, like this file): one pass when both parities are armed at the same offset. On AGA both\n    // parities are prepared first: prepareOdd and prepareEven touch disjoint state, and drawing the odd planes reads nothing\n    // prepareEven writes; when the pass does not apply, each armed parity is then drawn as vAmiga draws it.\n    if (rrBothOnce) {\n        const bool aga = isAGA();\n        if (aga) { prepareOdd(); prepareEven(); }\n        if (armedOdd && armedEven && pixelOffsetOdd == pixelOffsetEven) {\n            updateShiftRegistersOdd();\n            updateShiftRegistersEven();\n            drawBoth <Resolution::HIRES> (pixelOffsetOdd);\n            armedOdd = false;\n            armedEven = false;\n            return;\n        }\n        if (aga) {\n            if (armedOdd) { updateShiftRegistersOdd(); drawOdd <Resolution::HIRES> (pixelOffsetOdd); armedOdd = false; }\n            if (armedEven) { updateShiftRegistersEven(); drawEven <Resolution::HIRES> (pixelOffsetEven); armedEven = false; }\n            return;\n        }\n    }\n'),
+     '{\n    // Retro-Recomp modification (MPL-2.0, like this file): one pass when both parities are armed at the same offset. On AGA both\n    // parities are prepared first: prepareOdd and prepareEven touch disjoint state, and drawing the odd planes reads nothing\n    // prepareEven writes; when the pass does not apply, each armed parity is then drawn as vAmiga draws it.\n    if (rrBothOnce) {\n        const bool aga = isAGA();\n        if (aga) { prepareOdd(); prepareEven(); }\n        if (armedOdd && armedEven && pixelOffsetOdd == pixelOffsetEven && agnus.pos.h >= HBLANK_MIN) {\n            updateShiftRegistersOdd();\n            updateShiftRegistersEven();\n            drawBoth <Resolution::HIRES> (pixelOffsetOdd);\n            armedOdd = false;\n            armedEven = false;\n            return;\n        }\n        if (aga) {\n            if (armedOdd) { updateShiftRegistersOdd(); drawOdd <Resolution::HIRES> (pixelOffsetOdd); armedOdd = false; }\n            if (armedEven) { updateShiftRegistersEven(); drawEven <Resolution::HIRES> (pixelOffsetEven); armedEven = false; }\n            return;\n        }\n    }\n'),
     ('Components/Denise/Denise.cpp',
      '{\n    // Retro-Recomp modification (MPL-2.0, like this file): one pass when both parities are armed at the same offset.\n    if (!isAGA() && armedOdd && armedEven && pixelOffsetOdd == pixelOffsetEven) {\n        updateShiftRegistersOdd();\n        updateShiftRegistersEven();\n        drawBoth <Resolution::SHRES> (pixelOffsetOdd);\n        armedOdd = false;\n        armedEven = false;\n        return;\n    }\n',
-     '{\n    // Retro-Recomp modification (MPL-2.0, like this file): one pass when both parities are armed at the same offset. On AGA both\n    // parities are prepared first: prepareOdd and prepareEven touch disjoint state, and drawing the odd planes reads nothing\n    // prepareEven writes; when the pass does not apply, each armed parity is then drawn as vAmiga draws it.\n    if (rrBothOnce) {\n        const bool aga = isAGA();\n        if (aga) { prepareOdd(); prepareEven(); }\n        if (armedOdd && armedEven && pixelOffsetOdd == pixelOffsetEven) {\n            updateShiftRegistersOdd();\n            updateShiftRegistersEven();\n            drawBoth <Resolution::SHRES> (pixelOffsetOdd);\n            armedOdd = false;\n            armedEven = false;\n            return;\n        }\n        if (aga) {\n            if (armedOdd) { updateShiftRegistersOdd(); drawOdd <Resolution::SHRES> (pixelOffsetOdd); armedOdd = false; }\n            if (armedEven) { updateShiftRegistersEven(); drawEven <Resolution::SHRES> (pixelOffsetEven); armedEven = false; }\n            return;\n        }\n    }\n'),
+     '{\n    // Retro-Recomp modification (MPL-2.0, like this file): one pass when both parities are armed at the same offset. On AGA both\n    // parities are prepared first: prepareOdd and prepareEven touch disjoint state, and drawing the odd planes reads nothing\n    // prepareEven writes; when the pass does not apply, each armed parity is then drawn as vAmiga draws it.\n    if (rrBothOnce) {\n        const bool aga = isAGA();\n        if (aga) { prepareOdd(); prepareEven(); }\n        if (armedOdd && armedEven && pixelOffsetOdd == pixelOffsetEven && agnus.pos.h >= HBLANK_MIN) {\n            updateShiftRegistersOdd();\n            updateShiftRegistersEven();\n            drawBoth <Resolution::SHRES> (pixelOffsetOdd);\n            armedOdd = false;\n            armedEven = false;\n            return;\n        }\n        if (aga) {\n            if (armedOdd) { updateShiftRegistersOdd(); drawOdd <Resolution::SHRES> (pixelOffsetOdd); armedOdd = false; }\n            if (armedEven) { updateShiftRegistersEven(); drawEven <Resolution::SHRES> (pixelOffsetEven); armedEven = false; }\n            return;\n        }\n    }\n'),
     ('Components/Denise/Denise.cpp',
      '// no BPLCON change (conChanges), no BPLCON0 or BPLCON2 change for the pixel engine, no HAM, no super-hires, no border sprites,\n// no hidden bitplanes or X-ray layers, not AGA, and the next line visible (the VBLANK branch reads the buffers translate leaves).\nbool\n',
      "// no BPLCON change (conChanges), no BPLCON0 or BPLCON2 change for the pixel engine, no HAM, no super-hires, no border sprites,\n// no hidden bitplanes or X-ray layers, and the next line visible (the VBLANK branch reads the buffers translate leaves). On AGA,\n// translate also reads BPLCON4's colour XOR (in the key, from the line's start) and BPLCON3's playfield 2 offset (in the key,\n// read where translate reads it); a change of BPLCON4 within the line is in conChanges.\nbool\n"),
@@ -67,7 +69,20 @@ REPLACEMENTS = [
      '{\n    if (!rrQuiet || wasArmed || config.hiddenBitplanes || borderSprites()) return false;\n    if (!conChanges.isEmpty()) return false;\n'),
     ('Components/Denise/Denise.h',
      "    static inline bool rrQuiet = true;           // false: every line on vAmiga's line pass\n    u64 rrQuietLines[2] = { };                   // visible lines in one pass, on vAmiga's pass\n",
-     "    static inline bool rrQuiet = true;           // false: every line on vAmiga's line pass\n    static inline bool rrBothOnce = true;        // false: each parity of a line drawn in its own pass (vAmiga's)\n    u64 rrQuietLines[2] = { };                   // visible lines in one pass, on vAmiga's pass\n"),
+     "    static inline bool rrQuiet = true;           // false: every line on vAmiga's line pass\n    static inline bool rrBothOnce = true;        // false: each parity of a line drawn in its own pass (vAmiga's)\n"
+     "    // Where a word of 16 pixels goes in the line buffer: vAmiga's place, but for a word that continues a wide fetch (FMODE) past the\n"
+     "    // end of the line (the cycles before HBLANK_MIN still draw in the buffer of the line before). A line is not a whole number of\n"
+     "    // drawing cycles, so the first cycle of the new line falls inside the word before, whose last pixels were lost; the shift\n"
+     "    // registers do not stop there, so the word goes right after it. By parity, the odd planes first.\n"
+     "    bool rrFed[2] = { };                         // the word to draw continues a fetch\n"
+     "    Pixel rrWordEnd[2] = { };                    // the entry after the last word drawn\n"
+     "    Pixel rrWordAt(isize parity, Pixel at, isize h, Resolution mode) {\n"
+     "        const Pixel length = mode == Resolution::LORES ? 64 : mode == Resolution::HIRES ? 32 : 16;\n"
+     "        if (rrFed[parity] && h < HBLANK_MIN && rrWordEnd[parity] > at) at = std::min(rrWordEnd[parity], Pixel(BUF_CNT - length));\n"
+     "        rrWordEnd[parity] = at + length;\n"
+     "        return at;\n"
+     "    }\n"
+     "    u64 rrQuietLines[2] = { };                   // visible lines in one pass, on vAmiga's pass\n"),
     # The batch's catch-up on AGA: a wide fetch (FMODE 1 or 3) reads two or four words in one slot, and vAmiga's own path leaves the last
     # of them on the data bus (what a read of a write-only register returns). The catch-up stamps each write to the bus with its slot's
     # clock and keeps the first of equal stamps, so the last word is put back (tools/amiga_display_selftest.py, AGA scenario 8008).
@@ -79,6 +94,30 @@ REPLACEMENTS = [
      '        if (k && isAGA() && (fmode & 1) && mem.dataBus.at == mem.dataBus.deferred)\n'
      '            mem.dataBus.v = mem.spypeek16<Accessor::AGNUS>(busAddr[at] | ((fmode & 2) ? 6u : 2u));\n'
      '        if (k) {\n'),
+    # The last pixels of a wide AGA picture (22 December 2026): Pinball Illusions' table is 336 pixels wide up to DIWSTOP $1D1, and vAmiga drew the
+    # last word of its last 64-bit fetch, in the first drawing cycle of the next line, 10 pixels too far left, over the end of the word before
+    # it. The word now follows the one before it (rrWordAt, Denise.h). Only words fed by FMODE after the line's end move.
+    ('Components/Denise/Denise.cpp',
+     '        extCntOdd = latchExtCnt;\n',
+     '        extCntOdd = latchExtCnt;\n        rrFed[0] = false;   // Retro-Recomp modification (MPL-2.0, like this file): rrWordAt (Denise.h)\n'),
+    ('Components/Denise/Denise.cpp',
+     '    extCntOdd--;\n',
+     '    extCntOdd--;\n    rrFed[0] = true;   // Retro-Recomp modification (MPL-2.0, like this file): rrWordAt (Denise.h)\n'),
+    ('Components/Denise/Denise.cpp',
+     '    Pixel pixel = agnus.pos.pixel() + offset + 4;\n\n    u8 slices[16];\n    extractSlicesOdd(slices);\n',
+     '    Pixel pixel = rrWordAt(0, agnus.pos.pixel() + offset + 4, agnus.pos.h, mode);   // Retro-Recomp modification (MPL-2.0, like this file)\n\n    u8 slices[16];\n    extractSlicesOdd(slices);\n'),
+    ('Components/Denise/Denise.cpp',
+     '        extCntEven = latchExtCnt;\n',
+     '        extCntEven = latchExtCnt;\n        rrFed[1] = false;   // Retro-Recomp modification (MPL-2.0, like this file): rrWordAt (Denise.h)\n'),
+    ('Components/Denise/Denise.cpp',
+     '    extCntEven--;\n',
+     '    extCntEven--;\n    rrFed[1] = true;   // Retro-Recomp modification (MPL-2.0, like this file): rrWordAt (Denise.h)\n'),
+    ('Components/Denise/Denise.cpp',
+     '    Pixel pixel = agnus.pos.pixel() + offset + 4;\n\n    u8 slices[16];\n    extractSlicesEven(slices);\n',
+     '    Pixel pixel = rrWordAt(1, agnus.pos.pixel() + offset + 4, agnus.pos.h, mode);   // Retro-Recomp modification (MPL-2.0, like this file)\n\n    u8 slices[16];\n    extractSlicesEven(slices);\n'),
+    ('Components/Denise/Denise.cpp',
+     '    Pixel pixel = agnus.pos.pixel() + offset + 4;\n\n    u8 slices[16];\n    extractSlices(slices);\n',
+     '    Pixel pixel = rrWordAt(0, agnus.pos.pixel() + offset + 4, agnus.pos.h, mode);   // Retro-Recomp modification (MPL-2.0, like this file)\n    rrWordEnd[1] = rrWordEnd[0];\n\n    u8 slices[16];\n    extractSlices(slices);\n'),
 ]
 
 MARKER = 'rr-picture.json'      # inside Core/, so it goes when `amiga_vamiga.adapt` makes the folder again

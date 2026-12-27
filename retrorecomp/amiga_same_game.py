@@ -10,7 +10,10 @@ What the game is, then, is read from what the conversion takes from the archive 
 the data files below the install's data folder, by their path there (letter case ignored), size and stored CRC-16. Packaging is
 left out: the icons (the install already leaves the top-level ones out), a readme, a guide, a FILE_ID.DIZ, a launcher's
 picture. The folder the install sits in is not part of it (« CannonFodder/ » or « Cannon Fodder/ »). Only the slave is
-decompressed: a collection of thousands of archives is read in minutes, never in hours (amiga_lha is pure Python).
+decompressed: a collection of thousands of archives is read in minutes, never in hours (amiga_lha is pure Python). The
+container is read by amiga_media, an LHA archive or a hard-disk image alike. Their stored checksums differ in kind (an LHA
+member's CRC-16, a volume file's CRC-32), so an install is matched with installs of its own kind only: an .hdf of a game
+converted from an .lha stays « waiting », as before.
 
 This is a strict key on purpose: two archives whose game files differ in a single byte (another version, another language
 with the same multi-version slave, a patched data file) give two keys, and the row stays « waiting » as before. The failure
@@ -33,7 +36,7 @@ from pathlib import Path
 from threading import Lock
 import weakref
 
-from . import amiga_lha, report_folders
+from . import amiga_media, report_folders
 
 # The key's version: raised when what it reads changes, so that remembered keys of an older reading are never compared.
 REVISION = 1
@@ -63,8 +66,8 @@ def content_key(blob: bytes, slave: str = '') -> str:
     from . import amiga_whdload
     try:
         install = amiga_whdload.install(blob, choose=slave or None)
-        member = next(m for m in amiga_lha.members(blob) if m.name == install.slave_path)
-        code = amiga_lha.extract(blob, member)
+        member = next(m for m in amiga_media.members(blob) if m.name == install.slave_path)
+        code = amiga_media.extract(blob, member)
     except (ValueError, StopIteration, IndexError):
         return ''
     digest = hashlib.sha256(b'rr-amiga-same-game\0%d\0' % REVISION)
@@ -159,7 +162,7 @@ def _converted(machine_folder: Path) -> dict[str, list[tuple[Path, str]]]:
     for report in report_folders.report_files(machine_folder):
         data = report_folders.read_report(report)
         rom = data.get('rom') if isinstance(data, dict) else None
-        if not isinstance(rom, dict) or rom.get('format') != 'whdload-lha' or data.get('rebuilt'):
+        if not isinstance(rom, dict) or not str(rom.get('format', '')).startswith('whdload-') or data.get('rebuilt'):
             continue
         identity, source = rom.get('sha256'), rom.get('path')
         if not report_folders.valid(identity) or not isinstance(source, str) or not source:

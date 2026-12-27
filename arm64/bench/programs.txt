@@ -1,0 +1,18 @@
+# The bench's programs, all authored (authored_sms.py, authored_z80.py, authored_group2.py): no game data.
+# name  machine  scan level  frames (- : the converter's own) | more converter arguments | frames and presses of a Sega 8-bit witness
+# Your own games go in programs.local.txt, same form, which git ignores; their files in the bench's roms folder, outside the repository.
+authored   sms    standard -    | | 300 60:U 120:D 180:LB 240:RA
+authgg     gg     standard 600  | | 300 60:U 120:D 180:LB 240:RA
+authsg     sg1000 quick    1800
+authcv     coleco quick    3600 | --coleco-bios @roms/authcv-bios.rom
+authmsx    msx    quick    1800
+authzx     zxs    quick    2100
+authcpc    cpc    quick    3600
+authgb     gb     quick    600
+authgbc    gbc    quick    600
+authgbc1   gbc    quick    600
+authgbc2   gbc    quick    600
+authnes    nes    quick    600
+authvrc7   nes    quick    600
+authpce    pce    standard 600
+authmsx2   msx2   quick    600

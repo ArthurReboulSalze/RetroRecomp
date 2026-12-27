@@ -17,12 +17,20 @@ NOT_INPUTS = (
     # and is already in the game key (the disc's digest) and in the packed game's bytes; listed as a game input it moved the
     # PlayStation's simulation identity (its engine files) without changing any game.
     'native/chd_sectors/chd_sectors.c',
+    # A game built once more for the Android app (retrorecomp/android_build.py): no game of the PC reads them, so no stamp of theirs moves.
+    # A phone's game has a mark of its own, which hashes them (android_build.made).
+    'assets/android/',
+    # The bundle's launcher (retrorecomp/bundle.py builds it with the converter's toolchain, docs/BUNDLES.md): it is put in front of
+    # the games of a bundle, never compiled into a game, and a bundle records its own stamp (bundle.launcher_stamp).
+    'native/bundle/bundle_launcher.c',
     # The same for a whole disc at once, by several threads (retrorecomp/disc_digests.py): the same digest, in the converter only.
     'native/disc_stream/disc_stream.c',
     'native/disc_pack_checks.c',                    # tools/disc_pack_selftest.py: prints what the pack reader reads, never in a game
     # The converter's helper that writes a game's disc out again, to take an original back from its export (retrorecomp/disc_unpack.py):
     # it runs in the converter only, around the reader the game already has; no game compiles it.
     'native/disc_pack_unpack.c',
+    'native/neogeo_unprepare.c',                    # the same for a Neo Geo romset (retrorecomp/neogeo_unprepare.py), around the pinned loader
+    'native/neogeo_unprepare_checks.c',             # tools/neogeo_unprepare_selftest.py
     'assets/Retro-Recomp-banner.png', 'assets/Retro-Recomp-consoles.png',
     # The front-end's picture for a game whose machine has no icon (gui/src/wall_app.rs): read by the interface only.
     'assets/Retro-Recomp-cartridge.png',
@@ -31,6 +39,8 @@ NOT_INPUTS = (
     'assets/discord-symbol-white.png',
     # The logo in Help and the credits, which the window colours as its theme: read by the interface only.
     'assets/Retro-Recomp-mark.png',
+    # NeoFree BIOS's logo on the question about the Neo Geo's BIOS (gui/src/firmware_app.rs): read by the interface only.
+    'assets/neofree-bios-logo.png',
     'assets/compilation-knowledge.json.gz', 'assets/cover-references.json', 'assets/font-coverage.json',
     # The window's conversion time estimates (time_estimates.py): read by the interface only.
     'assets/conversion-times.json',
@@ -41,10 +51,13 @@ NOT_INPUTS = (
     'assets/rom-folders.json',
     # Each release's role stamps (compatibility.py, tools/release_stamps.py): read by the library only.
     'assets/release-stamps.json',
+    # NeoFree BIOS, the free system ROM of the Neo Geo (neogeo_neofree.py). The identity of the archive a game is made with is in that
+    # game's own request, so another release of it moves nothing of a game made with a player's own BIOS.
+    'assets/neofree-bios/neofree-bios-0.3.1.zip',
     'assets/credits/', 'assets/locales/', 'assets/tools/',
     # emu2413's own licence file, kept beside the vendored sources (its text is licenses/emu2413.md, which games embed).
     'native/msx_machine/emu2413/LICENSE',
-    'licenses/upx-5.3.0-src.tar.xz',
+    'licenses/upx-5.3.1-src.tar.xz',
     # Notices of the converter's own distribution (its Python runtime, its interface fonts, its Linux desktop parts) and of
     # development test vectors: no game embeds them, so they move no game's stamp. A notice a game embeds is declared on
     # its machine's profile instead (`notice_files`), and is then a host input of that machine only.
@@ -57,9 +70,52 @@ NOT_INPUTS = (
     # The m68k-recomp-core author's permission for the Atari ST (13 Nov 2026): a document of the repository, embedded in no game.
     'licenses/m68k-recomp-core-atari-st-permission.md',
     # The notice of four rules of the CD-i's converter: embedded in no game.
-    'licenses/m68k-recomp-core-scc68070.md',
+    'licenses/m68k-recomp-core-scc68070.md', 'licenses/xdms.md',
+    # The PlayStation's core in development (psxr_engine.py): no game embeds it yet.
+    'licenses/psxrecomp.md',
+    # The chips of the Amiga's core in development: their own tests and comparison with vAmiga, never in a game.
+    'native/amiga_chips/README.md', 'native/amiga_chips/tests/',
+    'native/amiga_chips/check/CMakeLists.txt',
+    'native/amiga_chips/check/agnus.cpp',
+    'native/amiga_chips/check/blitter.cpp',
+    'native/amiga_chips/check/cia.cpp',
+    'native/amiga_chips/check/cias.cpp',
+    'native/amiga_chips/check/colours.h',
+    'native/amiga_chips/check/cpu68000/host.cpp',
+    'native/amiga_chips/check/cpu68000/host.h',
+    'native/amiga_chips/check/denise.cpp',
+    'native/amiga_chips/check/denise_scenes.h',
+    'native/amiga_chips/check/games.py',
+    'native/amiga_chips/check/machine.cpp',
+    'native/amiga_chips/check/oracle.h',
+    'native/amiga_chips/check/paula.cpp',
+    'native/amiga_chips/check/paula_scenes.h',
+    'native/amiga_chips/check/programs.h',
+    'native/amiga_chips/check/run.py',
+    'native/amiga_chips/check/scenes.h',
+    'native/amiga_chips/check/speed.cpp',
+    'native/amiga_chips/check/vamiga_last_word.cpp',
     # tools/cdi_translate_selftest.py: the checking build of the CD-i's translated regions, never in a game.
     'native/cdi_machine/cdi_regions_check.inc', 'native/cdi_translate_checks.inc',
+    # The older harnesses of tools/megadrive_*_selftest.py, neogeo_*_selftest.py, gameboy_*_selftest.py and gg_ext_selftest.py, game inputs until 1.15.7:
+    # no game build compiles them and no converter module names them, so a stronger self-test moves no stamp and no quick-state key.
+    # Mega Drive and 32X:
+    'native/md_audio_bridge_checks.c', 'native/md_audio_mix_checks.c', 'native/md_boundary_checks.c', 'native/md_bus_checks.c',
+    'native/md_cart_checks.c', 'native/md_cycle_checks.c', 'native/md_dma_checks.c', 'native/md_eeprom_checks.c', 'native/md_exception_checks.c',
+    'native/md_fifo_checks.c', 'native/md_mapper_checks.c', 'native/md_native_checks.c', 'native/md_prefetch_checks.c',
+    'native/md_prefetch_plan_checks.c', 'native/md_raster_checks.c', 'native/md_read_checks.c', 'native/md_sram_checks.c',
+    'native/md_timing_checks.c', 'native/md_vdp_batch_checks.c', 'native/md_video_checks.c', 'native/md_z80_checks.c',
+    'native/md_z80_resume_checks.c',
+    # Neo Geo:
+    'native/neogeo_board_checks.c', 'native/neogeo_controls_checks.c', 'native/neogeo_fixmask_checks.c', 'native/neogeo_lspc_checks.c',
+    'native/neogeo_m68000_checks.c', 'native/neogeo_persistence_checks.c', 'native/neogeo_sound_checks.c', 'native/neogeo_timer_checks.c',
+    'native/neogeo_ym_checks.c', 'native/neogeo_z80_checks.c',
+    # Game Boy and Game Boy Color (gb_state_compare.h is included by two of them only):
+    'native/gb_audio_checks.c', 'native/gb_boundary_checks.c', 'native/gb_halt_checks.c', 'native/gb_link_checks.c', 'native/gb_machine_checks.c',
+    'native/gb_ppu_span_checks.c', 'native/gb_ram_checks.c', 'native/gb_tick_checks.c', 'native/gb_wisdom_checks.c', 'native/gb_latency_checks.cpp',
+    'native/gbc_hardware_checks.c', 'native/gbc_link_checks.c', 'native/gb_state_compare.h',
+    # Game Gear:
+    'native/gg_ext_checks.c',
     # Developer harnesses (tools/cps1_vector_selftest.py, tools/cps1_z80_vector_selftest.py, tools/neogeo_vector_selftest.py,
     # tools/neogeo_z80_vector_selftest.py, tools/cps1_kabuki_selftest.py, tools/cps1_eeprom_selftest.py, tools/cps1_qsound_selftest.py,
     # tools/cps1_persistence_selftest.py, tools/x68000_vector_selftest.py, tools/gameboy_sm83_vector_selftest.py, tools/pce_huc6280_vector_selftest.py, tools/pce_huc6280_native_vector_selftest.py): never built
@@ -74,6 +130,7 @@ NOT_INPUTS = (
     'native/pce_huc6280_native_checks.cpp', 'native/pce_snapshot_checks.cpp',
     'native/pcecd_disc_checks.cpp',                 # tools/pcecd_disc_selftest.py: the disc provider against two readers, never in a game
     'native/pcecd_mame_probe.cpp',                  # tools/pcecd_mame_compare.py: the drive against MAME, never in a game
+    'native/msx_machine/msx_drive_state_checks.c',  # tools/msx_drive_state_selftest.py: a quick state and the disk in the drive, never in a game
     'native/msx_machine/msx_fdc_checks.c',          # tools/msx_fdc_selftest.py: the disk controller's checks, never in a game
     # The box filter of the sound chips (levels over guest cycles to samples): its header is the group `shares:audio_box` (the SG-1000 is the
     # first machine to build with it). tools/audio_box_selftest.py builds its checks, never in a game.
@@ -105,6 +162,7 @@ NOT_INPUTS = (
     'native/konami_machine/konami_probe.c',         # tools/konami_mame_compare.py: the board without a window, never in a game
     'native/konami_machine/konami_chip_checks.c',   # tools/konami_chips_selftest.py: the Konami chips on authored data, never in a game
     'native/gx400_machine/gx400_chip_checks.c',     # tools/gx400_chips_selftest.py: the VLM5030 and the picture of the GX400 boards on authored data, never in a game
+    'native/mitchell_machine/mitchell_board_checks.c',   # tools/mitchell_board_selftest.py: Mitchell's board on authored data, never in a game
     # The SH-2 chain's self-test (tools/sh2_chain_selftest.py): the checks and the decoder dump, never in a game
     'native/sh2_chain/sh2_chain_checks.c',
     'native/sh2_chain/sh2_decode_dump.c',
@@ -143,6 +201,8 @@ NOT_INPUTS = (
     'native/amiga_machine/amiga_rollback_checks.cpp',
     # tools/amiga_cd32_pad_selftest.py (the CD32 pad's seven buttons read through an authored slave): the same, a check, never in a game.
     'native/amiga_machine/amiga_cd32_pad_checks.cpp',
+    'native/amiga_cd32/akiko_checks.cpp',
+    'native/amiga_cdtv/cdtv_checks.cpp',
     # Stage 7's bus model in shadow (after 1.7.3): compiled into the display self-test and, on request (RR_AMIGA_SHADOW, off by default),
     # into a private reference player; never into a game while it controls nothing. It joins the Amiga's game files when it takes control.
     'native/amiga_machine/amiga_bus.h', 'native/amiga_machine/amiga_bus.cpp',

@@ -117,9 +117,10 @@ def step_figures(stage, done, total) -> dict:
 
 
 def plan_line(previous, plan, tr) -> str:
-    """The sentence of 'base_plan': from which version to which, and how much it downloads."""
-    return tr('base_update_start' if previous is not None else 'base_update_first', previous=previous,
-              version=plan['version'], size=byte_size(plan['bytes']))
+    """The sentence of 'base_plan': from which version to which, and how much it downloads; or that the local
+    base was incomplete and the complete one is fetched instead."""
+    key = 'base_update_repair' if plan.get('repair') else 'base_update_start' if previous is not None else 'base_update_first'
+    return tr(key, previous=previous, version=plan['version'], size=byte_size(plan['bytes']))
 
 
 def base_lines(base, summary, error, tr, problem, quiet=False) -> list[tuple[str, str]]:

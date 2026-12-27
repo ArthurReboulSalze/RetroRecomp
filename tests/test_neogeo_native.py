@@ -20,6 +20,18 @@ class NeoGeoNativeGates(unittest.TestCase):
         self.assertNotIn('m68k_decode',body)
         self.assertNotEqual(structural_key(ins),structural_key(dict(ins,dst_ea=1)))
 
+    def test_the_words_that_are_no_instruction_share_one_body(self):
+        from retrorecomp.neogeo_codegen import step_form,structural_key,structural_body
+        words=[dict(addr=0x1000+2*n,words=[word]+[0]*7,word_count=1,byte_length=2,size=-1,mnemonic=84,src_ea=0,dst_ea=0,reg=-1,has_target=0,
+                    dst_is_ea=0,predec_mem_form=0,mem_shift=0) for n,word in enumerate((0x4afc,0x1008,0xa123,0xfece))]
+        text='unsigned line = ins->words[0] >> 12;'
+        forms=[step_form(ins,'MN_ILLEGAL') for ins in words]
+        self.assertEqual(len({structural_key(form) for form in forms}),1)
+        self.assertEqual(len({structural_body(form,'MN_ILLEGAL',text) for form in forms}),1)
+        self.assertIn(text,structural_body(forms[0],'MN_ILLEGAL',text))        # the word stays in the descriptor of the step
+        self.assertIs(step_form(words[0],'MN_NOP'),words[0])
+        self.assertIn('unsigned line = 19196 >> 12;',structural_body(words[0],'MN_ILLEGAL',text))
+
     def test_shared_relative_targets_rebase_and_absolute_targets_do_not(self):
         from retrorecomp.neogeo_codegen import canonical_instruction
         for name in ('MN_BRA','MN_BSR','MN_Bcc','MN_DBcc'):

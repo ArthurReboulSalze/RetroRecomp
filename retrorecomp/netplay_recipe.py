@@ -85,6 +85,8 @@ LEFT_OUT = {
     'pcecd': 'it shares no path (declined on its measure, docs/PC_ENGINE_CD.md) and its disc has no ROM hash a recipe could carry; recipe mode is not established for it',
     'cdi': 'in development: the Philips CD-i shares no path, so a recipe has nothing to carry; recipe mode is not established for it',
     'c64': 'its netplay is not proved yet between two PCs, and it records no path, so a recipe has nothing to carry; recipe mode is not established for it',
+    'cd32': 'its netplay is not tried yet between two PCs, and its paths are not shared, so recipe mode is not established for it',
+    'cdtv': 'its netplay is not tried yet between two PCs, and its paths are not shared, so recipe mode is not established for it',
     'saturn': 'in development: its netplay waits on native SH-2 resume (a save restarts native code), and it shares no path',
     'n64': 'its conversion keeps its own files in the library folder of the game; recipe mode is not established for it',
     'sg1000': 'it has a multiplayer session (rollback) but its paths are not shared, so recipe mode is not established for it',
@@ -93,6 +95,7 @@ LEFT_OUT = {
     'megacd': 'it has a multiplayer session (delay tier); its path sharing is recent and recipe mode is not established for it',
     'konami': 'it has a multiplayer session (rollback) but no path record (its whole program is translated at once), so recipe mode is not established for it',
     'gx400': 'it has a multiplayer session (rollback) but its paths are not shared (what its games load in RAM is learned by each conversion), so recipe mode is not established for it',
+    'mitchell': 'it has a multiplayer session (rollback) but its paths are not shared (what Super Pang copies in its work RAM is learned by each conversion), so recipe mode is not established for it',
     'zxs': 'it has a multiplayer session (rollback) but no path record, so recipe mode is not established for it',
     'cpc': ('it has a multiplayer session (rollback, the host disk A as the save) but no path record (what a game teaches lives '
             'in its build folder, and its paths are not shared), so recipe mode is not established for it'),

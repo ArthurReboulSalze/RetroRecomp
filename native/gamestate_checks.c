@@ -251,10 +251,66 @@ static int path_probe(void) {
     printf("Path requests: save and load of another file, the quick state file byte for byte (absent and present), a second request, an empty path, a missing, a damaged and an unwritable target; native fallback=0.\n");
     return 0;
 }
+int smsrecomp_state_file_now(const wchar_t *path, bool load);
+/* ---- Mode 5: the host's own call (smsrecomp_state_file_now), made from the frame edge as the host kit makes it. The game's quick
+ * state file is never touched: absent stays absent, a file there stays byte for byte, around saves and loads of other paths, a
+ * missing, a damaged and an unwritable target. One process, one step per frame edge. ---- */
+static int now_calls;
+static bool now_edge(void) {
+    const int n = ++now_calls;
+    if (n == 3) {                       /* the quick file absent: a save to another path, loaded back at once */
+        path_quick_is(false);
+        assert(smsrecomp_state_file_now(L"path-a.state", false) == RR_STATE_OK);
+        assert(rr_exists(L"path-a.state"));
+        wchar_t temporary[80]; swprintf(temporary, 80, L"path-a.state.%lu.tmp", rr_process_id());
+        assert(!rr_exists(temporary));  /* the temporary file moved over the target */
+        size_t size; uint8_t *before = snapshot(&size);
+        assert(smsrecomp_state_file_now(L"path-a.state", true) == RR_STATE_OK);
+        unchanged(before, size); free(before);
+        path_quick_is(false);
+        assert(smsrecomp_state_file_now(NULL, true) == RR_STATE_IO_ERROR && smsrecomp_state_file_now(L"", false) == RR_STATE_IO_ERROR);
+    } else if (n == 5) {                /* two frames later: the load goes back */
+        const uint64_t frame_now = g_frame;
+        assert(smsrecomp_state_file_now(L"path-a.state", true) == RR_STATE_OK && g_frame < frame_now);
+    } else if (n == 6) {                /* the quick file present: byte for byte after a save and a load of another path */
+        for (size_t i = 0; i < sizeof path_sentinel; ++i) path_sentinel[i] = (uint8_t)(i * 7 + 3);
+        FILE *f = retro_game_file(L"-quicksave.state", L"wb"); assert(f);
+        assert(fwrite(path_sentinel, sizeof path_sentinel, 1, f) == 1 && fclose(f) == 0);
+        assert(smsrecomp_state_file_now(L"path-b.state", false) == RR_STATE_OK);
+        assert(smsrecomp_state_file_now(L"path-b.state", true) == RR_STATE_OK);
+        path_quick_is(true);
+    } else if (n == 7) {                /* refused targets leave the machine as it is */
+        size_t size; uint8_t *before = snapshot(&size);
+        assert(smsrecomp_state_file_now(L"path-missing.state", true) == RR_STATE_MISSING);
+        FILE *f = fopen("path-damaged.state", "wb"); assert(f);
+        assert(fwrite(path_sentinel, sizeof path_sentinel, 1, f) == 1 && fclose(f) == 0);
+        assert(smsrecomp_state_file_now(L"path-damaged.state", true) == RR_STATE_INVALID);
+        assert(smsrecomp_state_file_now(L"no-such-folder/path.state", false) == RR_STATE_IO_ERROR);
+        assert(!rr_exists(L"no-such-folder/path.state"));
+        unchanged(before, size); free(before);
+        path_quick_is(true);
+    }
+    return true;
+}
+static int now_frame(const uint32_t *pixels, int w, int h) {
+    (void)pixels; (void)w; (void)h;
+    assert(smsrecomp_defer_frame());
+    return 0;
+}
+static int now_probe(void) {
+    retro_game_file_reset(L"-quicksave.state");
+    glue_init(false, 12); glue_set_frame_callback(now_frame); glue_set_audio_sink(audio);
+    smsrecomp_set_frame_edge_callback(now_edge); glue_run();
+    assert(now_calls >= 9 && banked_fallback_steps == 0 && g_hybrid_cyc == 0);
+    retro_game_file_reset(L"-quicksave.state");
+    printf("Calls at the frame edge: save and load of another file, the quick state file byte for byte (absent and present), an empty path, a missing, a damaged and an unwritable target; native fallback=0.\n");
+    return 0;
+}
 int main(int argc, char **argv) {
     assert(argc == 2 && glue_load_rom("authored")); mode = atoi(argv[1]);
     if (mode == 3) return snapshot_probe();
     if (mode == 4) return path_probe();
+    if (mode == 5) return now_probe();
     glue_init(false, 12); glue_set_frame_callback(frame); glue_set_audio_sink(audio);
     smsrecomp_set_state_callback(completed); glue_run();
     assert(g_frame == 12 && callbacks == 1 && banked_fallback_steps == 0 && g_hybrid_cyc == 0);

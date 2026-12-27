@@ -200,6 +200,7 @@ const RrhkMachine *rrhk_adapter(void) {
             .snap_bound = rr_cdi_snap_bound, .snap_save = rr_cdi_snap_save, .snap_load = rr_cdi_snap_load, .digest = rr_cdi_session_digest,
             .side_effects = rr_cdi_side_effects, .session_begin = rr_cdi_session_begin, .session_mouse = session_mouse,
             .session_save = rr_cdi_session_save, .session_save_put = rr_cdi_session_save_put, .session_save_commit = rr_cdi_session_save_commit,
+            .save_notice = rr_cdi_save_notice,
         };
     }
     return &machine;

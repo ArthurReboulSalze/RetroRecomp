@@ -7,8 +7,8 @@ What it converts: an Amiga 500 game installed for WHDLoad (an LHA archive holdin
 WHDLoad by our MIT resload layer on the vAmiga machine (MPL-2.0), with the 68000 instructions it runs
 from RAM compiled to native code (Moira's code specialised per opcode) and the rest counted on the interpreter. An install that
 asks for a Kickstart 1.x runs it from the player's own image (Options); its instructions seen running become native code too,
-the rest is counted on the interpreter. Not yet: disk images (ADF); the Amiga 1200 is its own profile below. Linux is
-witnessed, not played.
+the rest is counted on the interpreter. Also a game on floppy disks (ADF, ADZ, DMS, alone, in a ZIP or in an M3U:
+retrorecomp/amiga_floppy.py), started from its disk by the player's Kickstart. The Amiga 1200 (AGA games) is its own profile below. Linux is witnessed, not played.
 """
 from pathlib import Path
 
@@ -34,7 +34,23 @@ class AmigaProfile(SystemProfile):
     notice_files = ('licenses/vamiga.md',)
     name = 'Commodore Amiga'
     # .lzh is the same archive format under its other name (the LHA tools write both).
-    extensions = ('.lha', '.lzh')
+    # .hdf: a hard-disk image holding one install (one OFS volume, retrorecomp/amiga_hdf.py), told from an archive by its bytes.
+    # Then the floppy images (amiga_floppy.EXTENSIONS).
+    extensions = ('.lha', '.lzh', '.hdf', '.adf', '.adz', '.dms')
+    # A ZIP or a playlist is the Amiga's by the disks it holds (format_routing asks it before the machines of the other ZIPs).
+    claimed_by_content = ('.zip', '.m3u')
+    # The numbered disks of one game become one entry, an M3U (rom_sources.disk_sets). TOSEC describes each disk after its number
+    # (« [bootable] », « [intro] »): only a dump code tells another copy of the set.
+    disk_set = (('.adf', '.adz', '.dms'), 'amiga-sets')
+    disk_set_described = True
+    disk_set_most = 16                       # amiga_floppy.MAX_DISKS
+
+    def disk_set_unbracketed(self, files) -> bool:
+        """Whether disks numbered without brackets (« Game Disk 1.adf ») can only be one game: a series of magazine or public domain disks has
+        such names too, and each of those starts by itself."""
+        from ..amiga_floppy import one_game
+        return one_game(files)
+
     export_folder = 'Amiga'
     video_modes = ('native',)
     status = 'supported'
@@ -56,9 +72,9 @@ class AmigaProfile(SystemProfile):
     default_frames = 3000
     quick_frames = 3000
     fallback_display = 'opcodes'
-    # megadrive_codegen, neogeo_codegen, m68000_state_rules: m68k_observed builds with their decoder tool and state rules.
-    stamp_groups = ('m68k_observed', 'hostkit_computer', 'conversion_gates', 'm68k_media_knowledge', 'path_records',
-                    'megadrive_codegen', 'neogeo_codegen', 'm68000_state_rules')
+    # neogeo_codegen, m68000_state_rules: m68k_observed builds with their decoder tool and state rules.
+    stamp_groups = ('m68k_observed', 'hostkit_computer', 'held_saves', 'conversion_gates', 'm68k_media_knowledge', 'path_records',
+                    'neogeo_codegen', 'm68000_state_rules')
     # A record's sources (retrorecomp/amiga_knowledge.py): the install's media (the slave and its files, each padded to an even length) and,
     # when it holds Kickstart rows, the 256 KiB Kickstart they belong to. Spans run in RAM, Kickstart rows in the Kickstart window.
     path_spec = PathSpec(order=12, sections=(('m68k', 'amiga'),),
@@ -89,17 +105,45 @@ class AmigaProfile(SystemProfile):
         return converter_available()
 
     def identify_path(self, path: Path, suffix: str, selected_system: str | None):
-        if suffix not in self.extensions:
+        if suffix not in self.extensions + self.claimed_by_content:
+            return None
+        from ..amiga_floppy import is_aga, is_floppy
+        if suffix in self.claimed_by_content and not is_floppy(path):
             return None
         if not self.available():
             raise UnsupportedConsoleError('The Commodore Amiga profile is unavailable in this installation.')
         from ..amiga import slave_member, variants
+        if is_floppy(path):
+            newer = None if selected_system else AMIGA1200.identify_path(path, suffix, None)
+            if newer is not None:
+                return newer
+            if is_aga(path) and selected_system == self.id:
+                raise ConsoleMismatchError('Detected Commodore Amiga 1200; choose Automatic or Commodore Amiga 1200.', AMIGA1200.id)
+            return self._floppy(path, selected_system)
         # An archive of several games (`variants`) is the machine's too: each game becomes its own row (batch.identify_all).
         if slave_member(path) is None and not variants(path):
             raise _no_install(path, 'a1200' if selected_system == 'a1200' or path.parent.name.lower() in A1200_FOLDERS else self.id)
         if selected_system and selected_system != self.id:
             raise ConsoleMismatchError('Detected Commodore Amiga; choose Automatic or Commodore Amiga.', self.id)
         return self
+
+    def _floppy(self, path: Path, selected_system: str | None):
+        """This machine for a game on floppy disks, or the reason the game is not converted."""
+        from ..amiga_floppy import refusal
+        reason = refusal(path)
+        if reason:                          # a set with a disk missing, a damaged image: said in the row
+            refused = UnsupportedConsoleError(reason)
+            refused.detected_system, refused.refusal = self.id, 'ipf_amiga'      # read by batch.identify: the row's status
+            raise refused
+        if selected_system and selected_system != self.id:
+            raise ConsoleMismatchError(f'Detected {self.name}; choose Automatic or {self.name}.', self.id)
+        return self
+
+    def identify_playlist(self, path: Path, selected_system: str | None):
+        """A playlist of Amiga disks (format_routing): the game, or the reason it is not one. The queue marks its own with the Amiga 500,
+        whose profile groups the disks (`disk_set`): the player's choice of the Amiga 1200 is that profile's to answer."""
+        machine = AMIGA1200 if selected_system == AMIGA1200.id else self
+        return machine.identify_path(path, '.m3u', selected_system)
 
     def cover_titles(self, path: Path) -> tuple[str, ...]:
         """The slave's own name, cleaned, as a further name for the box (artwork.profile_cover_titles): the archive's
@@ -178,12 +222,13 @@ class Amiga1200Profile(AmigaProfile):
     status, qualification column, library folder, quick-state family and path section; the Amiga 500 profile is untouched by it."""
     id = 'a1200'
     name = 'Commodore Amiga 1200'
+    disk_set = None                          # the numbered disks of a folder are the Amiga 500 profile's to group: their names say which machine plays them
     # ScreenScraper files the AGA games apart (111); TheGamesDB and IGDB have one Amiga.
     catalogues = Catalogues(libretro='libretro-thumbnails/Commodore_-_Amiga', screenscraper=111, thegamesdb=4911,
                             igdb='amiga')
     export_folder = 'Amiga 1200'
     status = 'supported'     # from 1.7.8, on the owner's G14 of 16 November 2026 (open as experimental in 1.7.6)
-    scope_note = 'Amiga 1200 WHDLoad installs (68EC020, AGA)'
+    scope_note = 'Amiga 1200 WHDLoad installs and AGA games on floppy disks (68EC020, AGA)'
     cpus = (Cpu('m68ec020', 'main', 'instructions'),)
     option_keys = (OptionKey('a1200_kickstart', signature=False, kind='path', label='amiga_kickstart_label'),)
     quick_state_family = 'a1200'
@@ -203,9 +248,18 @@ class Amiga1200Profile(AmigaProfile):
     identify = Identify(path_order=39)
 
     def identify_path(self, path: Path, suffix: str, selected_system: str | None):
-        if suffix not in self.extensions:
+        if suffix not in self.extensions + self.claimed_by_content:
             return None
         if selected_system not in (None, self.id):
+            return None
+        from ..amiga_floppy import folders, is_aga, is_floppy
+        if is_floppy(path):         # one an AGA name marks, one in the machine's folder, or the player's choice; the Amiga 500 takes the others
+            if selected_system != self.id and not is_aga(path) and not folders(path) & A1200_FOLDERS:
+                return None
+            if not self.available():
+                raise UnsupportedConsoleError('The Commodore Amiga 1200 profile is unavailable in this installation.')
+            return self._floppy(path, selected_system)
+        if suffix in self.claimed_by_content or suffix in ('.adf', '.adz', '.dms'):
             return None
         if not self.available():
             raise UnsupportedConsoleError('The Commodore Amiga 1200 profile is unavailable in this installation.')

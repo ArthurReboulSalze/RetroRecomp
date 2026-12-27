@@ -1,6 +1,6 @@
 """The mode 3 bound of the halted fast-forward (retrorecomp/gameboy_runtime.py: adapt_halt_mode3), on synthetic sources: no ROM, no compiler.
-The behaviour itself is checked by tools/gameboy_halt_selftest.py (the runtime built with and without the bound, whole state compared
-after every slice) and by the per-frame traces of the A/B of 1.6.7."""
+The behaviour itself is checked by tools/gameboy_halt_selftest.py (the runtime built with the fast-forward and stepping four cycles
+everywhere, whole state compared after every slice) and by the per-frame traces of the A/B of 1.6.7."""
 import inspect
 import unittest
 
@@ -31,9 +31,14 @@ class HaltBoundPatchTests(unittest.TestCase):
         with self.assertRaises(Exception):
             runtime.adapt_halt_mode3(runtime.adapt_halt_mode3(SOURCE))       # a second application does not find its marker
 
-    def test_the_comparison_build_can_leave_the_bound_out(self):
+    def test_the_comparison_build_steps_four_cycles_and_a_conversion_never_does(self):
         parameters = inspect.signature(runtime.adapt_generated_project).parameters
-        self.assertIs(parameters['halt_mode3_bound'].default, True)           # a conversion always applies it
+        self.assertIs(parameters['halt_fast_forward'].default, True)
+        head = 'static uint32_t gb_halt_fast_forward_cycles(GBContext* ctx, uint32_t run_start, uint32_t max_cycles) {\n    uint32_t cycles = 4;\n'
+        out = runtime.adapt_halt_four_cycles(head + SOURCE)
+        self.assertTrue(out.startswith(head + '    if (cycles == 4u) return cycles;'))      # before any test of the picture unit
+        with self.assertRaises(Exception):
+            runtime.adapt_halt_four_cycles(SOURCE)                            # a changed upstream is refused
 
 
 class StepArithmeticTests(unittest.TestCase):

@@ -12,7 +12,7 @@ import posixpath
 import re
 import struct
 
-from . import amiga_lha
+from . import amiga_media
 
 FORMAT = 1
 
@@ -234,12 +234,12 @@ class Install:
     slave_path: str               # member name of the chosen slave
     slave: Slave
     data_dir: str                 # folder of the data files inside the archive ('' = archive root)
-    files: dict[str, amiga_lha.Member]        # data files by their path relative to data_dir (icons excluded)
-    disks: dict[int, amiga_lha.Member]        # Disk.N images found in data_dir
+    files: dict[str, amiga_media.Member]        # data files by their path relative to data_dir (icons excluded)
+    disks: dict[int, amiga_media.Member]        # Disk.N images found in data_dir
     other_slaves: tuple[str, ...]
 
 
-def _data_dir(listed: list[amiga_lha.Member], folder: str, current: str, tooltype: str = '') -> str:
+def _data_dir(listed: list[amiga_media.Member], folder: str, current: str, tooltype: str = '') -> str:
     """The archive folder the install's data is in, as stored in the archive: the icon's DATA ToolType when it names one that
     exists (WHDLoad lets it replace the slave's ws_CurrentDir), else the folder ws_CurrentDir names.
 
@@ -298,7 +298,7 @@ def icon_strings(data: bytes) -> list[str]:
 _DATA_TOOLTYPE = re.compile(r'(?i)^DATA\s*=\s*(.*?)\s*$')
 
 
-def slave_icon(listed: list[amiga_lha.Member], slave_path: str) -> amiga_lha.Member | None:
+def slave_icon(listed: list[amiga_media.Member], slave_path: str) -> amiga_media.Member | None:
     """The slave's icon beside it (`<slave>.info`), whose ToolTypes WHDLoad reads."""
     name = slave_path.rsplit('.', 1)[0].lower() + '.info'
     return next((m for m in listed if m.name.lower() == name), None)
@@ -317,10 +317,10 @@ def custom_options(blob: bytes, chosen: 'Install') -> tuple[int, int, int, int, 
     """CUSTOM1..5 as the install's own icon sets them: WHDLoad reads the ToolTypes of the icon it is started from, the
     slave's icon beside it (`<slave>.info`), and gives them to the slave through resload_Control. A ToolType in
     parentheses is switched off, as on the Workbench; a value is decimal, or hexadecimal written $10 or 0x10."""
-    icon = slave_icon(amiga_lha.members(blob), chosen.slave_path)
+    icon = slave_icon(amiga_media.members(blob), chosen.slave_path)
     values = [0] * 5
     if icon is not None:
-        for text in icon_strings(amiga_lha.extract(blob, icon)):
+        for text in icon_strings(amiga_media.extract(blob, icon)):
             match = _CUSTOM.match(text.strip())
             if match:
                 raw = match.group(2)
@@ -384,7 +384,7 @@ def install(blob: bytes, choose: str | None = None) -> Install:
     """Describe a WHDLoad install archive. With several slaves, `choose` names the one to use; without it the one named as the
     install's folder is the game (`slave_choice`), and an archive where no single slave is (a collection) is refused, never
     guessed."""
-    listed = amiga_lha.members(blob)
+    listed = amiga_media.members(blob)
     slaves = [m for m in listed if m.name.lower().endswith('.slave')]
     if not slaves:
         raise InstallError('no WHDLoad slave in this archive')
@@ -392,10 +392,10 @@ def install(blob: bytes, choose: str | None = None) -> Install:
     if len(chosen) != 1:
         raise InstallError('choose one slave: ' + ', '.join(m.name for m in slaves))
     member = chosen[0]
-    slave = slave_header(hunks(amiga_lha.extract(blob, member)))
+    slave = slave_header(hunks(amiga_media.extract(blob, member)))
     folder = posixpath.dirname(member.name)
     icon = slave_icon(listed, member.name)
-    tooltype = data_tooltype(icon_strings(amiga_lha.extract(blob, icon))) if icon is not None else ''
+    tooltype = data_tooltype(icon_strings(amiga_media.extract(blob, icon))) if icon is not None else ''
     data_dir = _data_dir(listed, folder, slave.current_dir, tooltype)
     prefix = (data_dir + '/' if data_dir else '').lower()
     files, disks = {}, {}

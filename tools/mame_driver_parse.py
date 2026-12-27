@@ -17,7 +17,8 @@ LOADS = {'ROM_LOAD': 'load', 'ROM_LOAD16_BYTE': 'load16_byte', 'ROM_LOAD16_WORD'
          'ROM_LOAD32_WORD_SWAP': 'load32_word_swap', 'ROM_LOAD64_BYTE': 'load64_byte', 'ROM_LOAD64_WORD': 'load64_word'}
 REGION_CALLS = ('ROM_REGION', 'ROM_REGION16_BE', 'ROM_REGION16_LE', 'ROM_REGION32_BE', 'ROM_REGION32_LE', 'ROM_REGION64_BE', 'ROM_REGION64_LE')
 # Region flags, as the bytes a region starts with and whether its contents are inverted once loaded (`invert`, kept only when set).
-REGION_FLAGS = {'0': (None, False), 'ROMREGION_ERASEFF': (0xff, False), 'ROMREGION_ERASE00': (0, False), 'ROMREGION_INVERT': (None, True)}
+REGION_FLAGS = {'0': (None, False), 'ROMREGION_ERASEFF': (0xff, False), 'ROMREGION_ERASE00': (0, False), 'ROMREGION_INVERT': (None, True),
+                'ROMREGION_INVERT|ROMREGION_ERASEFF': (0xff, True), 'ROMREGION_INVERT|ROMREGION_ERASE00': (0, True)}
 ROTATIONS = {'ROT0': 0, 'ROT90': 90, 'ROT180': 180, 'ROT270': 270}
 
 
@@ -143,7 +144,7 @@ def rom_sets(text: str, macros: dict, ignored_regions=frozenset()) -> dict:
         for call, raw in calls(body):
             args = split_arguments(raw)
             if call in REGION_CALLS:
-                flags = args[2].strip()
+                flags = re.sub(r'\s*\|\s*', '|', args[2].strip())
                 if flags not in REGION_FLAGS:
                     raise SystemExit(f'{name}: unsupported region flags {flags}')
                 erase, invert = REGION_FLAGS[flags]

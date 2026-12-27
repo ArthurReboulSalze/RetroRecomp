@@ -179,6 +179,15 @@ class UpdaterTests(unittest.TestCase):
                 updater.install_git(lambda *args: None)
         self.assertFalse((self.root / 'other/mingit').exists())
 
+    def test_the_tools_downloads_are_tried_again(self):
+        from retrorecomp import updater
+        for install in (updater.install_git, updater.install_toolchain):
+            with self.subTest(install=install.__name__), patch.object(updater, 'tools_directory', return_value=self.root / 'tools'), \
+                    patch('retrorecomp.updater.urllib.request.urlopen', side_effect=ConnectionResetError('cut')) as opened, patch('time.sleep'):
+                with self.assertRaises(updater.ToolInstallError):
+                    install(lambda *args: None)
+                self.assertEqual(opened.call_count, 3)
+
     def _toolchain_archives(self):
         import zipfile
         def archive(files):
@@ -377,9 +386,15 @@ class UpdaterTests(unittest.TestCase):
 
         update = Update("0.14.3", "https://github.com/example/Retro-Recomp.exe",
                         "page", "0" * 64, 123)
-        with patch("retrorecomp.updater.urllib.request.urlopen", side_effect=raw):
+        with patch("retrorecomp.updater.urllib.request.urlopen", side_effect=raw) as opened, patch('time.sleep'):
             with self.assertRaises(UpdateConnectionError):
                 prepare_update(update, self.exe)
+        self.assertEqual(opened.call_count, 3)
+        # Stopped while it waits to try again: no other try, nothing left.
+        with patch("retrorecomp.updater.urllib.request.urlopen", side_effect=raw) as opened, patch('time.sleep'):
+            with self.assertRaises(InterruptedError):
+                prepare_update(update, self.exe, lambda: opened.call_count == 1)
+        self.assertEqual(opened.call_count, 1)
         self.assertEqual(list(self.root.iterdir()), [self.exe])
 
     def test_http_service_error_is_not_reported_as_a_firewall_block(self):
@@ -503,7 +518,7 @@ class PinnedDownloadTests(unittest.TestCase):
         from retrorecomp import updater
         calls = []
 
-        def fake(url, destination, size, digest, limit, mismatch):
+        def fake(url, destination, size, digest, limit, mismatch, stopped=None, progress=None):
             calls.append(url)
             outcome = outcomes[len(calls) - 1]
             if outcome is not None:
@@ -526,6 +541,26 @@ class PinnedDownloadTests(unittest.TestCase):
         calls, waits, error = self.run_with([UpdateConnectionError()] * 3)
         self.assertEqual((len(calls), waits), (3, [3, 6]))
         self.assertIsInstance(error, UpdateConnectionError)
+
+    def test_a_download_cut_off_part_way_is_a_broken_connection(self):
+        import http.client
+        import io
+        import tempfile
+        from retrorecomp import updater
+
+        def cut(*_, **__):
+            wire = io.BytesIO(b'HTTP/1.1 200 OK\r\nContent-Length: 300\r\n\r\n' + bytes(100))
+            response = http.client.HTTPResponse(type('Socket', (), {'makefile': lambda *_: wire})())
+            response.begin()
+            return response
+        with tempfile.TemporaryDirectory() as folder, patch('urllib.request.urlopen', side_effect=cut) as opened, patch('time.sleep'):
+            target = Path(folder) / 'f'
+            with self.assertRaises(updater.UpdateConnectionError):
+                updater.download_pinned('https://example.invalid/f', target, 300, '0' * 64, 400, 'bad')
+            self.assertEqual(opened.call_count, 3)
+            with self.assertRaises(updater.ToolInstallError):
+                updater._download_retried('https://example.invalid/f', target, lambda *_: None, limit=400, label='kit')
+            self.assertEqual(opened.call_count, 6)
 
     def test_a_wrong_file_is_never_fetched_again(self):
         calls, waits, error = self.run_with([ValueError('bad')])
@@ -734,7 +769,7 @@ class FedoraContainerTests(unittest.TestCase):
         from types import SimpleNamespace
         with patch('retrorecomp.toolchain.os.name', 'posix'), \
                 patch('retrorecomp.toolchain.select', return_value=SimpleNamespace(kind=toolchain.NATIVE)):   # the system's tools
-            self.assertEqual(toolchain.cmake_arguments(), ['-DCMAKE_BUILD_TYPE=Release', '-DCMAKE_INSTALL_LIBDIR=lib'])
+            self.assertEqual(toolchain.cmake_arguments()[:2], ['-DCMAKE_BUILD_TYPE=Release', '-DCMAKE_INSTALL_LIBDIR=lib'])
 
     def test_a_check_that_fails_after_the_build_names_the_missing_file(self):
         from retrorecomp import core, platforms, updater

@@ -50,7 +50,7 @@ there once another is unpacked; a file gone from it is put back at the next star
 launcher with its icon after moving the folder, run
 `./Retro-Recomp _install-launcher`. Dolphin may ask you to trust that launcher.
 Generated games have their own cover launchers beside their native executables.
-Since 1.5.0, a validated game ELF is packed with the bundled UPX 5.3.0 before it
+Since 1.5.0, a validated game ELF is packed with the bundled UPX 5.3.1 before it
 is published, as on Windows, for every machine including the X68000. UPX
 restores the program in memory when it starts; `upx -d` gives the unpacked file
 back. Sizes and start-up times measured on Debian are in
@@ -124,8 +124,8 @@ converter does not try: it names the command and asks for a container. Install t
 command above) and run Retro-Recomp from inside it. We have not tested Bazzite
 ourselves; a player reports that Retro-Recomp works well on it, with screenshots
 (December 2026; whether through a container is not known yet).
-Keep Linux and Windows compiler caches separate. The package contains no ROM
-or BIOS. Supply your own game files and, for Neo Geo, your BIOS.
+Keep Linux and Windows compiler caches separate. The package contains no game,
+and no BIOS but NeoFree BIOS, our own for the Neo Geo. Supply your own game files.
 Each game is built in its own folder under `.build` beside the converter
 (`~/.local/opt/Retro-Recomp/.build` for the per-user install), removed once the
 game is published, after its launcher has taken the game's icon. Folders left
@@ -137,7 +137,8 @@ accents. The converter identifies machines automatically and ignores duplicate
 queue entries. Drops do not change a conversion already in progress.
 The main window can shrink to 1,060 x 530 pixels; the tip at the foot of the left panel, then the log, give way
 first, and the action buttons remain accessible. Files and folders are chosen in the desktop's own dialog when `zenity` or
-`kdialog` is installed; otherwise the window draws its own, where a path can be typed or pasted.
+`kdialog` is installed and opens; otherwise the window draws its own, where a path can be typed or pasted. If the dialog stays out
+of sight, a second click on the button closes it and opens the window's own.
 
 Cover downloads use the same front-cover preference, cache and curated links
 as Windows. Public downloads need no account. Optional API credentials in

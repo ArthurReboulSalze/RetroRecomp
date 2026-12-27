@@ -16,6 +16,9 @@ An `.ipf` made for another machine is the Atari ST profile's own refusal (`atari
 The router (`ROUTER`, asked first by `systems.registry.path_stage`) also settles the M3U playlists: a playlist belongs to the machine of its
 first listed file (a PlayStation disc, a Saturn disc, an MSX2+ or X68000 disk set) and a member it lists that is not there is named.
 
+A ColecoVision cartridge dumped as `.bin` or `.rom` (alone or the one cartridge of a ZIP) is told by its bytes in any folder
+(`coleco_by_content`): the profile itself takes such a name only when chosen or in its console's folder.
+
 A judge module (`stamp_inputs.JUDGE_MODULES`): it decides which machine reads a file, never what a machine reads, so it is in no stamp.
 """
 from __future__ import annotations
@@ -77,6 +80,36 @@ def _atari_dim(path: Path) -> bool:
     return head is not None and head == ATARI_DIM_MAGIC
 
 
+COLECO_DUMPS = ('.bin', '.rom')          # names many machines share; a `.col` is the ColecoVision profile's own
+
+
+def _coleco_header(head: bytes, size: int) -> bool:
+    """The first bytes of a ColecoVision cartridge of `size` bytes: the header word the BIOS reads (AA 55 or 55 AA), a size the
+    cartridge window holds (4 to 32 KiB) and the game's start address (the word at 800Ah) inside the cartridge itself."""
+    from .coleco_rom import header_kind, size_problem
+    if len(head) < 12 or size_problem(size) or not header_kind(head):
+        return False
+    return 0x800C <= int.from_bytes(head[10:12], 'little') < 0x8000 + size
+
+
+def coleco_by_content(path: Path, suffix: str) -> bool:
+    """Whether the bytes alone make a `.bin`, a `.rom` or the one cartridge of a ZIP a ColecoVision cartridge (the BIOS, which
+    has no header word, never is one)."""
+    try:
+        if suffix == '.zip':
+            import zipfile
+            with zipfile.ZipFile(path) as bundle:
+                entries = [e for e in bundle.infolist()
+                           if not e.is_dir() and Path(e.filename).suffix.casefold() in ('.col', *COLECO_DUMPS)]
+                if len(entries) != 1 or Path(entries[0].filename).suffix.casefold() not in COLECO_DUMPS:
+                    return False
+                with bundle.open(entries[0]) as member:
+                    return _coleco_header(member.read(12), entries[0].file_size)
+        return suffix in COLECO_DUMPS and _coleco_header(_head(path, 12) or b'', Path(path).stat().st_size)
+    except Exception:                    # an unreadable or damaged file is left to the readers, which say why
+        return False
+
+
 def looks_like_msx_disk(path: Path) -> bool:
     """A raw disk of 360 or 720 KiB: the MSX's by its size alone. Its first sectors do not tell: real disks of sets (Super Deform Snatcher,
     Mid-Garts: 3 of 110 checked on 13 December 2026) carry no boot sector, no FAT, or are blank."""
@@ -118,6 +151,9 @@ FORMATS: dict[str, Format] = {
     '.di1': Format('fmt_msx_disk', _not_cpc_nor_msx), '.di2': Format('fmt_msx_disk', _not_cpc_nor_msx),
 }
 
+
+# The Amiga reads a game of one floppy disk (its profile lists these); a playlist of them is refused by the profile or here.
+AMIGA_DISKS = ('.adf', '.adz', '.dms')
 
 # Names that are another machine's format under another name, read by that machine's own reader: `.swc` is the Super Wild Card's, the
 # same 512-byte copier header as a `.smc`. Said here and not on the profile, whose file several machines share (a stamp).
@@ -209,6 +245,12 @@ class FormatRouter:
                 raise ConsoleMismatchError(f'Detected {profile.name}; choose Automatic or {profile.name}.', profile.id)
             return profile
         if suffix == '.zip':
+            # A ZIP holding only Amiga floppy disks (and texts) is the Amiga's: said before the machines that read other ZIPs.
+            from .systems import get_profile
+            amiga = get_profile('a1200' if selected_system == 'a1200' else 'amiga')
+            found = amiga.identify_path(path, suffix, selected_system) if amiga.available() else None
+            if found is not None:
+                return found
             # A ZIP holding one NEO container is a Neo Geo cartridge (the machine's own test of names does not see it).
             from .neogeo_homebrew import holds_neo
             if holds_neo(path):
@@ -217,6 +259,11 @@ class FormatRouter:
                 if selected_system and selected_system != profile.id:
                     raise ConsoleMismatchError(f'Detected {profile.name}; choose Automatic or {profile.name}.', profile.id)
                 return profile
+        if selected_system in (None, '', 'coleco') and suffix in (*COLECO_DUMPS, '.zip'):
+            from .systems.sg1000 import SG1000_FOLDERS      # a folder that names the SG-1000 keeps its say
+            if Path(path).parent.name.casefold() not in SG1000_FOLDERS and coleco_by_content(path, suffix):
+                from .systems import get_profile
+                return get_profile('coleco')
         return None
 
     def playlist(self, path: Path, selected_system: str | None):
@@ -232,7 +279,13 @@ class FormatRouter:
             return claimed.identify_playlist(path, selected_system)
         first = members[0]
         suffix = first.suffix.casefold()
-        key = unread_key(first, suffix, selected_system)
+        if suffix in ('.zip', '.gz', *AMIGA_DISKS):       # packed Amiga disks, whose names do not say the machine; a ZIP may hold a disc
+            from .systems import get_profile
+            amiga = get_profile('a1200' if selected_system == 'a1200' else 'amiga')
+            found = amiga.identify_playlist(path, selected_system) if amiga.available() else None
+            if found is not None:
+                return found
+        key = unread_key(first, suffix, selected_system) or ('fmt_amiga_disk' if suffix in AMIGA_DISKS else None)
         if key is not None and suffix not in ('.dsk', '.di1', '.di2'):
             raise UnreadFormatError(key)
         if suffix not in DISC_SUFFIXES:
@@ -255,7 +308,7 @@ class FormatRouter:
                 continue
             if not reads_playlists(found):
                 raise UnsupportedConsoleError(
-                    f'{path.name} lists a {found.name} disc: {found.name} playlists are not read yet. Add the disc itself ({first.name}).')
+                    f'{path.name} lists a disc of this machine: {found.name}. Its playlists are not read yet. Add the disc itself ({first.name}).')
             check = getattr(found, 'identify_playlist', None)
             return found if check is None else check(path, selected_system)
         if refused is not None:

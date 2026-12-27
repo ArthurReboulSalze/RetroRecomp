@@ -14,6 +14,7 @@ from .online_account import _account_path, _save_account, account
 from .online_base import _SHA256, _base_use, _is_count
 from .online_link import (ServiceConnectionError, ServiceError, UPLOAD_LIMIT, _ROM_KEY, _call, _write_bytes,
                           minimum_converter, sending_available)
+from .transfers import transfer
 
 
 # The service refuses files above 16 MiB once decompressed; larger sends
@@ -285,13 +286,15 @@ def send(collected: dict) -> dict:
         return finish({'games': 0, 'discoveries': 0})
     parts = _parts(collected)
     if len(parts) == 1:
-        result = _send_one(collected, current)
+        with transfer('sending'):
+            result = _send_one(collected, current)
         answers.append(result.pop('claims'))
         refused.extend(filter(None, [result.pop('claims_refused')]))
         return finish(result)
     total = {'games': 0, 'discoveries': 0, 'bytes': 0, 'files': 0, 'duplicate': True}
     for keys in parts:
-        result = _send_one(_restrict(collected, keys), current)
+        with transfer('sending'):
+            result = _send_one(_restrict(collected, keys), current)
         answers.append(result.get('claims'))
         refused.extend(filter(None, [result.get('claims_refused')]))
         total['games'] += result['games']

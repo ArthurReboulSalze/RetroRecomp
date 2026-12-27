@@ -11,7 +11,7 @@ unzipped are one game (same paths, same report key).
   beside the sheet, the only file of a sheet renamed), so a disc that is read unzipped is read zipped.
 * A ZIP with several sheets, a sheet that names a file the ZIP does not hold, an encrypted member or a compression Python cannot read
   is refused with a sentence (``DiscZipError``, an ``UnsupportedConsoleError``: the row says why).
-* Only the sheet and the files it names are written (a readme beside them is left in the ZIP); each is streamed, its size checked
+* Only the sheet, the files it names and a PlayStation disc's `.sbi` record (in the ZIP or beside it) are written (a readme beside them is left in the ZIP); each is streamed, its size checked
   against the one the ZIP announces and its CRC by ``zipfile``. The unpacked copy is reused while the ZIP is unchanged (its path,
   size and modification time are the key) and the least recently used copies are removed past ``CACHE_BYTES``, never one used in
   the last ``KEEP_SECONDS`` (a conversion may still be reading it). A complete copy is never replaced: another process may be reading it.
@@ -31,7 +31,7 @@ import zlib
 from pathlib import Path, PurePosixPath
 from zipfile import BadZipFile, ZipFile
 
-from .psx_disc import _cue_tokens
+from .psx_disc import _cue_tokens, glob_escape
 from .systems import UnsupportedConsoleError
 
 SHEET_SUFFIX = '.cue'
@@ -45,10 +45,11 @@ KEEP_SECONDS = 6 * 3600
 MARKER = 'disc-zip.json'
 SCHEMA = 1
 CHUNK = 1 << 20
+RECORD_BYTES = 1 << 20          # an .sbi record is a few hundred bytes; psx_pack.py reads none larger
 
 # What a zipped disc holds: its sheet, its track files, and notes or pictures beside them. A ZIP holding anything else (an adventure's
 # game folder with a CD image in it, a romset) is not one disc: it is handed back unchanged, unread and never unpacked.
-DISC_SUFFIXES = frozenset(('.cue', '.bin', '.img', '.iso', '.wav', '.sub'))
+DISC_SUFFIXES = frozenset(('.cue', '.bin', '.img', '.iso', '.wav', '.sub', '.sbi'))
 NOTE_SUFFIXES = frozenset(('.txt', '.nfo', '.diz', '.pdf', '.jpg', '.jpeg', '.png', '.gif', '.bmp', '.webp', '.sfv', '.md5', '.sha1',
                            '.dat', '.xml', '.m3u', '.htm', '.html', '.url'))
 # Names Windows gives to devices, whatever their extension: a file named so cannot be written.
@@ -162,14 +163,19 @@ def _plan(archive: ZipFile, path: Path, sheet: str) -> list[tuple[str, object]]:
         raise DiscZipError(f'{path.name}: its CUE sheet names {missing[0]!r}, which the ZIP does not hold.')
     if len(plan) == 1:
         raise DiscZipError(f'{path.name}: its CUE sheet names no track file.')
+    # A PlayStation disc's LibCrypt record: the one of the sheet's name, else the only one, written under the sheet's name.
+    records = {name[len(prefix):]: entry for name, entry in entries.items()
+               if name.startswith(prefix.casefold()) and name.endswith('.sbi') and entry.file_size <= RECORD_BYTES and '/' not in name[len(prefix):]}
+    stem = os.path.splitext(sheet_name)[0]
+    record = records.get(stem.casefold() + '.sbi') or (next(iter(records.values())) if len(records) == 1 else None)
     if len(plan) > MAX_FILES + 1:
         raise DiscZipError(f'{path.name}: its CUE sheet names more files than a disc has tracks.')
-    for _, entry in plan:
+    for _, entry in plan + ([('', record)] if record else []):
         if entry.flag_bits & 1:
             raise DiscZipError(f'{path.name} is encrypted: unzip it and add the .cue.')
     if sum(entry.file_size for _, entry in plan) > MAX_DISC_BYTES:
         raise DiscZipError(f'{path.name}: the files its CUE sheet names are larger than one CD.')
-    return plan
+    return plan + ([(stem + '.sbi', record)] if record else [])
 
 
 def _cache_root() -> Path:
@@ -244,6 +250,28 @@ def _prune(root: Path, keep: Path) -> None:
         total -= size
 
 
+def _keep_record(path: Path, record: Path) -> None:
+    """`record` made the same as the .sbi beside the ZIP `path` (removed when there is none). It is left alone when it already is, and
+    put in place whole otherwise: another conversion, in this process or not, may be reading it."""
+    beside = next((file for file in path.parent.glob(glob_escape(path.stem) + '.*')
+                   if file.suffix.casefold() == '.sbi' and file.stat().st_size <= RECORD_BYTES), None)
+    if beside is None:
+        record.unlink(missing_ok=True)
+        return
+    data = beside.read_bytes()
+    try:
+        if record.read_bytes() == data:
+            return
+    except FileNotFoundError:
+        pass
+    partial = record.with_name(f'.{record.name}-{os.getpid()}-{threading.get_ident()}')
+    try:
+        partial.write_bytes(data)
+        os.replace(partial, record)
+    finally:
+        partial.unlink(missing_ok=True)
+
+
 def _lock(name: str) -> threading.Lock:
     with _LOCKS_GUARD:
         return _LOCKS.setdefault(name, threading.Lock())
@@ -288,6 +316,9 @@ def unpacked(path) -> Path:
                     finally:
                         shutil.rmtree(staging, ignore_errors=True)
                     _prune(root, folder)
+                record = Path(plan[0][0]).stem + '.sbi'
+                if record not in sizes:         # a record kept beside the ZIP: read again each time, it is no part of the ZIP's key
+                    _keep_record(path, folder / record)
                 os.utime(folder / MARKER)
     except NotImplementedError as exc:
         raise DiscZipError(f'{path.name} uses a compression the converter cannot read: unzip it and add the .cue.') from exc

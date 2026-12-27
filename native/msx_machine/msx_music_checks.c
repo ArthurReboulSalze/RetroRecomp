@@ -150,5 +150,19 @@ int main(void)
         check("a note that ends: samples on the quiet step after its release", quiet_samples > q0, (long long)(quiet_samples - q0), 1);
         (void)exits;
     }
+    /* emu2413 1.7.1 (117275a): a tone that is at its sustain level on entering the decay phase takes no further decay step. A user tone
+     * with attack 15, decay 15 and sustain level 0 enters decay at once at level 0: v1.6.4 left it at 2 once sustaining, 1.7.1 at 0. */
+    {
+        OPLL *o = OPLL_new(MSX_MUSIC_CLOCK, MSX_MUSIC_RATE);
+        OPLL_setChipType(o, OPLL_2413_TONE);
+        OPLL_reset(o);
+        static const uint8_t tone[8] = { 0x21, 0x21, 0x10, 0x00, 0xFF, 0xFF, 0x05, 0x05 };
+        for (uint32_t r = 0; r < 8; ++r) OPLL_writeReg(o, r, tone[r]);
+        OPLL_writeReg(o, 0x30, 0x00); OPLL_writeReg(o, 0x10, 0xA0); OPLL_writeReg(o, 0x20, 0x14);
+        for (int n = 0; n < 40; ++n) OPLL_calc(o);
+        check("envelope at the sustain level takes no further decay step", o->slot[1].eg_state == SUSTAIN && o->slot[1].eg_out == 0,
+              o->slot[1].eg_out, 0);
+        OPLL_delete(o);
+    }
     return failures ? 1 : 0;
 }

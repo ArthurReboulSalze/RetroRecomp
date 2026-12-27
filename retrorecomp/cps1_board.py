@@ -151,6 +151,8 @@ def descriptor(game: dict) -> str:
         lines.append('dial upd4701')            # Forgotten Worlds' two rotary dials (MAME's forgottn)
     if game['machine'] == 'pang3':
         lines.append('eeprom 93c46')            # the one CPS-1 board with a serial EEPROM, at 0x80017a (MAME's pang3)
+    if game['init'] == 'init_sf2ee':
+        lines.append(f'cps_b_base {0x8001c0}')  # SF2 World/USA 910228: the B-board PAL (IOB2) maps the CPS-B at 0x8001c0, not 0x800140
     if qsound:
         lines += ['machine qsound', 'z80_clock 8000000']
     elif cps2:

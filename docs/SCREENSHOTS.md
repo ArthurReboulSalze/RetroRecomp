@@ -86,7 +86,7 @@ left at the next start ([GAME_STATES.md](GAME_STATES.md)).
 
 ![F2, Saves, over the same game: five slots with the picture of their moment, the fifth chosen, its date and its picture larger](../MEDIAS/RetroRecomp_Saves_en.png)
 
-On every machine but the Master System and the Game Gear, **Saves** keeps the quick save and ten slots, each with the picture of the moment
+On every machine that keeps quick states, **Saves** keeps the quick save and ten slots, each with the picture of the moment
 it was saved ([CONTROLS.md](CONTROLS.md#f2-settings-pages)).
 
 ## Multiplayer
@@ -104,15 +104,15 @@ you watch. The rooms are samples.
 
 ## Options
 
-![Options in Japanese, with the list of the ten colour themes open](../MEDIAS/RetroRecomp_Options_ja.png)
+![Options in Japanese, on its Appearance part, with the list of the ten colour themes open](../MEDIAS/RetroRecomp_Options_ja.png)
 
-Options, in Japanese, with the list of colour themes open. Everything is on one page in three columns: General, BIOS and firmware, Conversion and Appearance; Box art,
-the account and Disk space; then the machines.
+Options, in Japanese, on **Appearance**, with the list of colour themes open. The list on the left holds the eight parts: General, BIOS and
+firmware, Conversion, Appearance, Box art, Machines, Disk space and Account. The arrow keys move in it too.
 
-![Options in Russian, the Mega Drive chosen in the third column: its scan level and its folders](../MEDIAS/RetroRecomp_Options_ru.png)
+![Options in Russian, on its Machines part, the Mega Drive chosen: its scan level and its folders](../MEDIAS/RetroRecomp_Options_ru.png)
 
-Options, in Russian: choose a machine at the top of the third column (here the Mega Drive), and its scan level and folders come under it, with its
-firmware on a machine that needs one.
+Options, in Russian, on **Machines**: choose a machine at the top (here the Mega Drive), and its scan level and folders come under it, with
+its firmware on a machine that needs one.
 
 ## ROM folders
 

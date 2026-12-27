@@ -1,0 +1,119 @@
+diff --git a/engine/machine.c b/engine/machine.c
+index 8f7dc44..5014bac 100644
+--- a/engine/machine.c
++++ b/engine/machine.c
+@@ -882,13 +882,13 @@ void saturn_machine_set_sh2_miss_sink(SaturnMachine *machine, SaturnSh2MissSink
+ }
+ #endif
+ 
+-static void reset_sprite_video(SaturnVdp1 *video)
++static void reset_sprite_video(SaturnVdp1 *video, void (*reset)(SaturnVdp1 *))
+ {
+     SaturnProfiler *profile = video->profile;
+ #ifdef SATURNLLR_GPU_VIDEO
+     const SaturnGpuVideoOps *gpu = video->gpu;
+     void *user = video->gpu_user;
+-    saturn_vdp1_power_on(video);
++    reset(video);
+     video->gpu = gpu;
+     video->gpu_user = user;
+     if (gpu)
+@@ -896,7 +896,7 @@ static void reset_sprite_video(SaturnVdp1 *video)
+ #else
+     uint8_t *wide_frames = video->wide_frames;
+     const bool wide_timing = video->wide_timing;
+-    saturn_vdp1_power_on(video);
++    reset(video);
+     video->wide_frames = wide_frames;
+     video->wide_timing = wide_timing;
+     if (wide_frames)
+@@ -1206,7 +1206,7 @@ Sh2StepResult saturn_machine_power_on(SaturnMachine *machine)
+     saturn_smpc_power_on(&machine->smpc);
+     machine->smpc.pad_poll = machine->pad_poll;
+     machine->smpc.pad_user = machine->pad_user;
+-    reset_sprite_video(&machine->vdp1);
++    reset_sprite_video(&machine->vdp1, saturn_vdp1_power_on);
+     machine->vdp1.profile = machine->profile;
+     saturn_vdp2_power_on(&machine->vdp2);
+     machine->vdp2.profile = machine->profile;
+@@ -1543,7 +1543,7 @@ static Sh2StepResult advance_board(SaturnMachine *machine, uint64_t clocks, Sh2S
+         if (sound_result != M68K_STEP_OK)
+             return sound_result == M68K_STEP_MISS ? SH2_STEP_NATIVE_MISS : SH2_STEP_UNSUPPORTED;
+         saturn_scsp_clock_reset(&machine->sound, hz);
+-        reset_sprite_video(&machine->vdp1);
++        reset_sprite_video(&machine->vdp1, saturn_vdp1_clock_reset);
+         saturn_vdp2_clock_reset(&machine->vdp2, clocks, wide);
+         machine->vdp2.profile = profile;
+         const SaturnScuDspStats dsp_stats = saturn_machine_scu_dsp_stats(machine);
+diff --git a/engine/vdp1.c b/engine/vdp1.c
+index 0729bf8..086896b 100644
+--- a/engine/vdp1.c
++++ b/engine/vdp1.c
+@@ -49,6 +49,18 @@ void saturn_vdp1_power_on(SaturnVdp1 *video)
+ #endif
+ }
+ 
++void saturn_vdp1_clock_reset(SaturnVdp1 *video)
++{
++    /* The erase area and its colour outlive the SMPC's clock change. Street Fighter Alpha 2 sets them once, before its movie, then changes to
++       the 352-dot clock and asks for an erase with every picture without writing them again: back at zero they cleared a single dot, and
++       everything that moved left a trail. */
++    const uint16_t data = video->erase_data, upper_left = video->erase_upper_left, lower_right = video->erase_lower_right;
++    saturn_vdp1_power_on(video);
++    video->erase_data = data;
++    video->erase_upper_left = upper_left;
++    video->erase_lower_right = lower_right;
++}
++
+ #ifdef SATURNLLR_GPU_VIDEO
+ void saturn_vdp1_mark_vram(SaturnVdp1 *video, unsigned offset, unsigned bytes)
+ {
+diff --git a/engine/vdp1.h b/engine/vdp1.h
+index 6e185d2..b5cdfb4 100644
+--- a/engine/vdp1.h
++++ b/engine/vdp1.h
+@@ -49,6 +49,7 @@ typedef struct {
+ typedef enum { SATURN_VDP1_IDLE, SATURN_VDP1_DRAW_END, SATURN_VDP1_UNSUPPORTED } SaturnVdp1Result;
+ 
+ void saturn_vdp1_power_on(SaturnVdp1 *video);
++void saturn_vdp1_clock_reset(SaturnVdp1 *video);
+ bool saturn_vdp1_read(const SaturnVdp1 *video, uint32_t address, unsigned size, uint32_t *value);
+ bool saturn_vdp1_write(SaturnVdp1 *video, uint32_t address, unsigned size, uint32_t value,
+                        uint64_t clocks);
+diff --git a/tests/board.c b/tests/board.c
+index 508a400..97cab87 100644
+--- a/tests/board.c
++++ b/tests/board.c
+@@ -983,6 +983,24 @@ static int test_vdp1_late_change(void)
+     return 0;
+ }
+ 
++static int test_vdp1_clock_change(void)
++{
++    /* The erase area set before a clock change still clears the buffers after it (Street Fighter Alpha 2 sets it once and never again). */
++    static SaturnVdp1 video;
++    uint32_t value;
++    saturn_vdp1_power_on(&video);
++    CHECK(saturn_vdp1_write(&video, 0x05d00002, 2, 3, 0));
++    CHECK(saturn_vdp1_write(&video, 0x05d00006, 2, 0x8421, 0));
++    CHECK(saturn_vdp1_write(&video, 0x05d00008, 4, 0x000058f0, 0)); /* x 0 to 351, y 0 to 239. */
++    saturn_vdp1_clock_reset(&video);
++    CHECK(!video.frame_control && !video.drawing);
++    for (unsigned field = 1; field <= 2; ++field) /* An automatic erase and change each field: both buffers. */
++        CHECK(saturn_vdp1_advance(&video, field * 10000, true) == SATURN_VDP1_IDLE);
++    CHECK(saturn_vdp1_read(&video, 0x05c80000 + (239 * 512 + 351) * 2, 2, &value) && value == 0x8421);
++    CHECK(saturn_vdp1_read(&video, 0x05c80000 + (239 * 512 + 352) * 2, 2, &value) && !value);
++    return 0;
++}
++
+ int main(void)
+ {
+     SaturnScu scu;
+@@ -1247,6 +1265,7 @@ int main(void)
+     CHECK(test_manual_dma_starts_one_level() == 0);
+     CHECK(test_vdp1_list_goes_on() == 0);
+     CHECK(test_vdp1_late_change() == 0);
++    CHECK(test_vdp1_clock_change() == 0);
+ 
+     saturn_vdp2_power_on(&video);
+     CHECK(saturn_vdp2_write(&video, 0x05f80000, 2, 0x8000));

@@ -661,6 +661,19 @@ def state_audit(text) -> list[dict]:
     return [row for known, roots in _state_sets(text).values() for row in nes_state_layout.audit(known, roots)]
 
 
+def _open_by_utf8(name: str, data: bytes) -> bytes:
+    """The two files the machine's sources open on the command line's word (the RAM trace of a miss log, a picture), by their UTF-8 path
+    (native/nes_open.h). Written after the quick states' key was taken: how a file is opened is no part of a state."""
+    if name == 'runner/cyc/hw_mapper.c':      # with native/nes_ram.inc at its end: the header after everything of the mappers
+        before, opened = 'void rr_nes_ram_trace_merge(const char *path) {', 'FILE *file = fopen(path, "r");'
+    elif name == 'runner/cyc/cyc_png.c':
+        before, opened = 'bool cyc_write_png(', 'FILE *f = fopen(path, "wb");'
+    else:
+        return data
+    text = replace_once(data.decode('utf-8'), before, '#include "nes_open.h"\n' + before)
+    return replace_once(text, opened, opened.replace('fopen(', 'rr_nes_fopen(')).encode('utf-8')
+
+
 def prepare_machine(project: Path, engine: Path, *, fast_ppu: bool = True,
                     fast_audio: bool = True, fast_mmc1: bool = True, fast_apu: bool = True) -> Path:
     from .feedback import stage
@@ -786,7 +799,7 @@ void rr_opll_restore_wave(OPLL_SLOT *slot, unsigned index) {
                 data = text.encode('utf-8')
             transformed[name] = data
             identity_inputs.setdefault(name, data)
-            _write(root / name, data)
+            _write(root / name, _open_by_utf8(name, data))
     layouts = _state_layouts(transformed)
     for name, text in layouts.items():
         data = text.encode('utf-8')

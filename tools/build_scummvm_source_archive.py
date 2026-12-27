@@ -12,7 +12,7 @@ The archive holds, under one top folder:
   retrorecomp/scummvm_build.py  the build script,
   BUILDING.txt  how to rebuild.
 The checkouts and the tarball are fetched by retrorecomp.scummvm_build if missing. Nothing of a player's game or a build output is included.
-This tool is Retro-Recomp's own code (MIT); the lead attaches its output to a release, like licenses/upx-5.3.0-src.tar.xz.
+This tool is Retro-Recomp's own code (MIT); the lead attaches its output to a release, like licenses/upx-5.3.1-src.tar.xz.
 """
 from __future__ import annotations
 

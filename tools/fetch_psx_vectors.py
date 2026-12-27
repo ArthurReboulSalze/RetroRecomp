@@ -24,7 +24,10 @@ TESTS_REVISION = 'f727802fead11f1daa7549285548392ef87749cb'
 R3000_URL = f'https://raw.githubusercontent.com/SingleStepTests/r3000/{R3000_REVISION}/v1'
 GTE_URL = f'https://raw.githubusercontent.com/JaCzekanski/ps1-tests/{TESTS_REVISION}/gte/test-all/tests.c'
 CORPUS_SHA256 = '0cc36f7f528ef483bc76d8123d0d4d40763b5470d89214d085c382d84f027b1e'
-GTE_SHA256 = 'b44f16500fe9493bf5ff470c68fa3f2002dd0ec40f9da4442ad54e55774d45e6'
+GTE_SHA256 = 'b44f16500fe9493bf5ff470c68fa3f2002dd0ec40f9da4442ad54e55774d45e6'   # the file as a Windows checkout writes it (CRLF)
+# The same file with its lines ended by LF, as raw.githubusercontent.com serves it and as a Linux checkout writes it: the download
+# never matched the CRLF digest (found 21 December 2026). Either is the pinned file.
+GTE_SHA256_LF = '10136d1335069b8f8e4d5e3f1c1f197a7c4ec1e7606ece1aa658a8c0d1706240'
 SUFFIX = '.json.bin'
 
 # (instruction, size in bytes, SHA-256) of the files of v1/ at the pinned revision, in name order.
@@ -118,7 +121,7 @@ def problems(folder: Path) -> list[str]:
     gte = gte_file(folder)
     if not gte.is_file():
         out.append('gte/tests.c: missing')
-    elif file_sha256(gte) != GTE_SHA256:
+    elif file_sha256(gte) != GTE_SHA256 and hashlib.sha256(gte.read_bytes().replace(b'\r\n', b'\n')).hexdigest() != GTE_SHA256_LF:
         out.append('gte/tests.c: differs from the pinned file')
     return out
 

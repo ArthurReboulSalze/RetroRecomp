@@ -50,6 +50,31 @@ def modules_of(data: bytes) -> Iterator[bytes]:
         at = data.find(b'\x4a\xfc', at + (size or 2))
 
 
+def video_sectors(modes: bytes, codings: bytes) -> bool:
+    """Whether one of these sectors (their sub-headers' mode and coding bytes) is MPEG video or sound: Form 2, video coded 0x0F or
+    audio coded 0x7F."""
+    return any(mode & 0x22 == 0x22 and coding == 0x0F or mode & 0x24 == 0x24 and coding == 0x7F for mode, coding in zip(modes, codings))
+
+
+def disc_holds_video(path: Path) -> bool:
+    """`video_sectors` over a disc image as it is (no pack yet): every sector of its raw data tracks."""
+    from . import cdi_disc
+    disc = cdi_disc.open_disc(path)
+    try:
+        for track in disc.tracks:
+            if track.audio or not track.raw:
+                continue
+            stride = track.source.stride
+            for first in range(0, track.length, 256):
+                count = min(256, track.length - first)
+                data = track.source.read(track.offset + first * stride, (count - 1) * stride + SECTOR)
+                if video_sectors(data[18::stride], data[19::stride]):
+                    return True
+        return False
+    finally:
+        disc.close()
+
+
 def video_discs(pack: Path) -> list[int]:
     """The discs (from 1) that hold MPEG video or sound, which only the Digital Video cartridge plays: told by the sector's own sub-header
     (Form 2, video coded 0x0F or audio coded 0x7F; found on the one such disc in hand and on none of seven others, 16 December 2026)."""
@@ -61,8 +86,7 @@ def video_discs(pack: Path) -> list[int]:
                     continue
                 for first in range(0, track.sectors, RUN):
                     image = disc.sectors(track, first, min(RUN, track.sectors - first))
-                    if any(mode & 0x22 == 0x22 and coding == 0x0F or mode & 0x24 == 0x24 and coding == 0x7F
-                           for mode, coding in zip(image[18::SECTOR], image[19::SECTOR])):
+                    if video_sectors(image[18::SECTOR], image[19::SECTOR]):
                         found.append(number)
                         break
                 if found[-1:] == [number]:

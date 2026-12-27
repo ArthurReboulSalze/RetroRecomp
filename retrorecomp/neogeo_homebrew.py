@@ -13,6 +13,9 @@ without guessing, and says "outside the catalogue" in the conversion's log: the 
 in equal pairs, and no file may be a known file of the catalogue (a damaged or other dump of a catalogued game keeps its
 own refusal: its decryption and banking are the catalogue's). Anything else gives None and the caller's original refusal.
 
+A third reaches it from a reconversion without the original: the cartridge rebuilt from the game itself (rom_from_export), read by the Neo Geo
+modules as it is and known here by the identity it is claimed under (recovered).
+
 This module only prepares the INPUT of a conversion: it reads the player's files (never beside them) and hands the conversion a
 plain NEO container, the input of a loose `.neo` file, which the Neo Geo modules convert as before. It is a judge module
 (`stamp_inputs.JUDGE_MODULES`): it builds no part of a game itself, the container's own hashes identify what was built, and no
@@ -36,9 +39,9 @@ import struct
 import tempfile
 from zipfile import ZipFile, ZipInfo
 
-from . import zip_sets
+from . import recovered, zip_sets
 from .neogeo import (MAX_ARCHIVE_EXPANDED_BYTES, MAX_MEMBER_BYTES, MAX_SET_BYTES, NeoGeoSet, REGION_LIMITS, archive_members,
-                     identify_set, parse_neo)
+                     identify_set, parse_neo, read_set)
 
 # `dod-p1.bin`, `202-p1.p1`, `game.c2`: a role letter and its number at the end of the name, after a separator.
 ROLE = re.compile(r'(?:^|[-._])([psmcv])(\d{1,2})(?:\.[a-z0-9]{1,4})?$')
@@ -164,11 +167,24 @@ def _extracted(path: Path, entry_name: str):
         yield container
 
 
+def _taken_back(path: Path) -> UnlistedSet | None:
+    """A cartridge rebuilt from its own exported game (rom_from_export): the machine's reading of it under the game's recorded identity, which
+    covered files the game does not hold (other versions in the same archive). It is converted as it is."""
+    with path.open('rb') as stream:
+        claim = recovered.claimed(path, hashlib.file_digest(stream, 'sha256').hexdigest())
+    if claim is None:
+        return None
+    found = read_set(path)
+    return UnlistedSet(path, found.title, found.set_name, found.members, claim.identity, found.parent, found.board, ngh=found.ngh, origin='taken-back')
+
+
 def unlisted_set(path: Path, catalogue: list[dict] | None = None) -> UnlistedSet | None:
     """The cartridge in `path` when it is a ZIP holding one NEO container or the loose files of a cartridge outside the
     catalogue; None when it is neither or when it is a set of the catalogue (its own path stands). A damaged container is an
     error of its own."""
     path = Path(path)
+    if recovered.has(path):
+        return _taken_back(path)
     if path.suffix.casefold() != '.zip':
         return None
     if catalogue is None:
@@ -247,6 +263,9 @@ def staged_cartridge(path: Path, game: UnlistedSet, emit=print):
     removed afterwards. Its file name is the set's, so the converted game is named as the player's file is."""
     from .neogeo import mirror_short_fixed_rom
     from .neogeo_catalogue import catalogue
+    if game.origin == 'taken-back':
+        yield Path(path)
+        return
     if game.origin == 'neo-in-zip':
         emit('Neo Geo: the NEO cartridge is read from its ZIP.')
         with _extracted(Path(path), zip_sets.flat_name(neo_member_name(Path(path)))) as container:

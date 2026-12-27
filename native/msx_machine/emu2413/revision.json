@@ -1,9 +1,9 @@
 {
   "repository": "https://github.com/digital-sound-antiques/emu2413",
-  "commit": "a1d5120903b75f93d3eb7690e34a29c0b4add903",
+  "commit": "cfcf0386c8bc1eba283cd032c5e27e75ee10d94d",
   "sha256": {
-    "emu2413.c": "35d492c180320bd473ece0fddca771ef54d9b25884a094468560f865f540abe5",
-    "emu2413.h": "24d132a37fbc28426d24db90954f723b477d37277aae03db77c7dac8c4a637e3",
+    "emu2413.c": "c8ce871802c4e3c4382560cb4ba18085f978ab6db4a79e6769b2b48a5431906d",
+    "emu2413.h": "77e97488e1f20718cb69bc3960923f91bbb93f8859fc5eb4bb87acaa24dc29ac",
     "LICENSE": "8fb093f26ed0d78c8ca033bbec7063ac5b34c5d2475e6bd121d03ccfaaf2355f"
   }
 }

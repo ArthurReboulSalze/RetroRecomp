@@ -1,0 +1,11 @@
+# This computer's own settings and programs, and everything the scripts make: never in the repository.
+local.sh
+programs.local.txt
+*.p12
+*.apk
+*.dex
+*.tar
+*.tar.xz
+*.so
+*.o
+*.xwd

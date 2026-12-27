@@ -2,6 +2,7 @@
 favourites, and the view's behaviour in a hidden window (no ROM, no game, nothing written outside a temporary folder)."""
 import hashlib
 import json
+import os
 from pathlib import Path
 import tempfile
 import time
@@ -338,10 +339,14 @@ class PadReader(unittest.TestCase):
                                  pad_controller=None,
                                  channel=SimpleNamespace(event=lambda name, **fields: events.append((name, fields))))
         bridge.pad_close = services.FrontEndServices.pad_close.__get__(bridge)
+        bridge.pads_to_log = services.FrontEndServices.pads_to_log.__get__(bridge)
+        bridge.pads_said, self.lines = {}, []
+        bridge.log = self.lines.append
         self.closing = closing
         answer = queue.SimpleQueue()
         with mock.patch.object(services, 'PAD_REOPEN', reopen), mock.patch.object(services, 'PAD_EVERY', 0.001), \
-                mock.patch('retrorecomp.player_gamepad.Controller', opening), mock.patch('traceback.print_exc') as said:
+                mock.patch.object(services, 'PAD_SAID', 0.0), \
+                mock.patch('retrorecomp.player_gamepad.Controller', opening), mock.patch.object(services, 'record_exception') as said:
             reader = threading.Thread(target=services.FrontEndServices.pad_reader, args=(bridge, answer), daemon=True)
             reader.start()
             if stop_after is not None:
@@ -420,6 +425,34 @@ class PadReader(unittest.TestCase):
         self.assertEqual([event for event in events if event[0] == 'pad'], [('pad', {'button': 'a', 'dx': 0, 'dy': 0})] * 2,
                          'A before the question, then A after a rest; never the A under way as it opened')
         self.assertFalse(rest.is_set(), 'taken once')
+
+    def test_each_pad_found_is_named_once_in_the_log(self):
+        case = self
+        xbox, sony = ('Xbox One Controller', 'Raw Input', '045e:02ff'), ('PS4 Controller', 'HIDAPI', '054c:09cc')
+        # nothing, an Xbox pad, the same with a DualShock, the Xbox pad gone, back, then a second one like it
+        seen = [[], [xbox], [xbox, sony], [sony], [xbox, sony], [xbox, sony, xbox]]
+
+        class Library:
+            def __init__(self, light):
+                self.at = -1
+
+            def poll(self):
+                self.at = min(self.at + 1, len(seen))
+                if self.at == len(seen):
+                    case.closing.set()
+                    return []
+                return [(0, 0, 0)]
+
+            def close(self):
+                pass
+
+        from unittest import mock
+        with mock.patch('retrorecomp.ui_bridge_front_end.pads_found', lambda library: seen[min(library.at, len(seen) - 1)]):
+            self.reader(Library)
+        self.assertEqual(self.lines, ['Gamepad found: Xbox One Controller (Raw Input, 045e:02ff)',
+                                      'Gamepad found: PS4 Controller (HIDAPI, 054c:09cc)',
+                                      'Gamepad found: Xbox One Controller (Raw Input, 045e:02ff)'],
+                         'once each, not again when it comes back; a second pad of the same kind is another pad')
 
     def test_a_library_that_opens_and_always_fails_is_not_a_busy_loop(self):
         log = []
@@ -561,6 +594,72 @@ class PadLight(unittest.TestCase):
             self.assertIn('rrhk_light.inc"', (root / user).read_text(encoding='utf-8'), user)
         bridge = (root / 'native/player_gamepad.c').read_text(encoding='utf-8')
         self.assertNotIn('SDL_GameControllerSetLED', bridge)                  # no second copy of the call
+
+
+class PadMessages(unittest.TestCase):
+    """SDL gives an Xbox pad's buttons and sticks, and the pads plugged and unplugged, as messages to a window of its own; the
+    converter's reader has no video device, whose pump reads them (20 December 2026: only the triggers of an Xbox pad worked)."""
+
+    def test_the_reader_asks_for_sdls_joystick_thread_as_the_games_do(self):
+        root = Path(__file__).resolve().parents[1]
+        for user in ('tools/player_gamepad/converter_pads.c', 'native/hostkit/shell/rrhk_main.c'):
+            self.assertIn('SDL_SetHintWithPriority(SDL_HINT_JOYSTICK_THREAD, "1", SDL_HINT_DEFAULT);',
+                          (root / user).read_text(encoding='utf-8'), user)
+
+    @unittest.skipUnless(os.name == 'nt', 'Windows messages')
+    def test_the_message_window_is_read_while_the_reader_polls(self):
+        import ctypes
+        import ctypes.wintypes as w
+        import threading
+        from unittest import mock
+        from retrorecomp.player_gamepad import Controller
+        hidden = {'SDL_JOYSTICK_HIDAPI': '0', 'SDL_JOYSTICK_RAWINPUT': '0', 'SDL_XINPUT_ENABLED': '0', 'SDL_JOYSTICK_WGI': '0',
+                  'SDL_DIRECTINPUT_ENABLED': '0'}              # no real pad is opened
+        opened, stop, state = threading.Event(), threading.Event(), {}
+
+        def read():
+            try:
+                controller = Controller()
+            except (OSError, AttributeError):
+                opened.set()                                    # the library is not built here
+                return
+            state['built'] = hasattr(controller.lib, 'rr_converter_pads_describe')
+            while not stop.is_set():
+                controller.poll()
+                opened.set()
+                stop.wait(0.02)
+            controller.close()
+
+        user = ctypes.WinDLL('user32')
+        user.FindWindowExW.restype = w.HWND
+        user.FindWindowExW.argtypes = [w.HWND, w.HWND, w.LPCWSTR, w.LPCWSTR]
+        user.SendMessageTimeoutW.restype = ctypes.c_ssize_t
+        user.SendMessageTimeoutW.argtypes = [w.HWND, w.UINT, w.WPARAM, w.LPARAM, w.UINT, w.UINT, ctypes.POINTER(ctypes.c_size_t)]
+        with mock.patch.dict(os.environ, hidden):
+            reader = threading.Thread(target=read, daemon=True)
+            reader.start()
+            try:
+                self.assertTrue(opened.wait(30))
+                if not state.get('built'):
+                    self.skipTest('the gamepad library of this version is not built')
+                deadline, found = time.monotonic() + 10, None
+                while found is None and time.monotonic() < deadline:      # SDL's thread makes its window as it starts
+                    window = None
+                    while window := user.FindWindowExW(w.HWND(-3), window, 'Message', None):
+                        owner = w.DWORD()
+                        user.GetWindowThreadProcessId(w.HWND(window), ctypes.byref(owner))
+                        if owner.value == os.getpid():
+                            found = window
+                    time.sleep(0.01)
+                self.assertIsNotNone(found, 'SDL made its message window')
+                answer = ctypes.c_size_t()
+                self.assertTrue(user.SendMessageTimeoutW(found, 0, 0, 0, 0, 10000, ctypes.byref(answer)),
+                                'the messages of the pads are read')
+            finally:
+                stop.set()
+                reader.join(10)
+        self.assertFalse(reader.is_alive(), 'the library closes with its thread')
+
 
 if __name__ == '__main__':
     unittest.main()

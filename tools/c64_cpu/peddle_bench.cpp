@@ -158,14 +158,17 @@ void Bench::run_native(int64_t cycles)
     while (clock < cycles) {
         // instruction boundary
         if (doNmi || doIrq) {
-            // the interrupt sequence stays Peddle's: its own microinstructions, one call per cycle
+            // as the machine's side does it: an idle fetch with its RDY stall, then the generated entry
+            const bool nmi = doNmi;
+            for (;;) {
+                begin();
+                if (!rdy()) { rd(reg.pc); if (nmi) { edgeDetector.clear(); doNmi = false; } doIrq = false; end(); break; }
+                end();
+            }
+            exec_entry(reg, nb, nmi);
             interrupt_entries++;
-            bool started = false;
-            do {
-                tick();
-                execute<MODEL>();
-                started |= next != fetch;
-            } while (!started || next != fetch);
+            reg.pc0 = reg.pc;
+            next = fetch;
             snapshot();
             continue;
         }
@@ -289,7 +292,7 @@ int main(int argc, char **argv)
         }
     }
     if (focus) { printf("opcodes with a difference:"); for (int o = 0; o < 256; o++) if (failing[o]) printf(" %02X(%d/%d)", o, failing[o], seen[o]); printf("\n"); }
-    printf("%d runs of %lld cycles, mode %d: %d mismatches; native instructions %ld, fallback to Peddle %ld, interrupt entries (Peddle's) %ld\n", runs, (long long)cycles, mode, bad,
+    printf("%d runs of %lld cycles, mode %d: %d mismatches; native instructions %ld, fallback to Peddle %ld, interrupt entries %ld\n", runs, (long long)cycles, mode, bad,
            native_instructions, fallback_instructions, interrupt_entries);
     return bad ? 1 : 0;
 }

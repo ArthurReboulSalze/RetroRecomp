@@ -47,7 +47,8 @@ MAX_WATCHERS = wire.MAX_WATCHERS     # spectators of a match, at most (peer ids 
 # the Amiga's a_boot, the GBA's g_boot_state): a member let in late took it after the image it loaded, so after a late join the
 # host's restart relaunches the match for everyone instead (the lead's option 3, 6 Dec 2026). The others reset their hardware.
 RESTART_FROM_BOOT: frozenset = frozenset({'atarist', 'amiga', 'gba'})
-PROVEN_MACHINES: frozenset = frozenset({'sms', 'gg', 'gb', 'pce', 'snes', 'msx', 'msx2', 'msx2plus', 'ng', 'cps1', 'cps2', 'amiga', 'nes', 'md', 'atarist'})   # nes: spec/nes-late-join (Contra, both tiers, a snapshot that loads in another process)
+# 20 Dec 2026: the Amiga left the list (both ends: nothing is offered that a guest refuses) until its loader checks a whole image.
+PROVEN_MACHINES: frozenset = frozenset({'sms', 'gg', 'gb', 'pce', 'snes', 'msx', 'msx2', 'msx2plus', 'ng', 'cps1', 'cps2', 'nes', 'md', 'atarist'})   # nes: spec/nes-late-join (Contra, both tiers, a snapshot that loads in another process)
 # md: spec/md-late-image (Streets of Rage 2, delay and rollback 4, 6/6 damaged refused; image 206,932 bytes, its quick state's portable form)
 # atarist: spec/atarist-late-join (Bomb Jack, both tiers; the snapshot carries no host address)
 # The largest state image a room hands over (with the kit's header): the largest measured on a proven machine plus a quarter,

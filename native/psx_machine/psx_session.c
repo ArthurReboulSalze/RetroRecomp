@@ -72,6 +72,15 @@ struct RrPsxSession {
     char discs[MAX_DISCS][96];
     int disc_count, disc;
     int swap_frames, swap_target;   /* a disc change in progress */
+    uint64_t disc_read[16];         /* bytes of each disc the core read since the session opened (the conversion's disc check) */
+    /* The automatic disc change (1.15.7, rr_psx_auto_disc): the CD controller's commands of the frame running, the last one that was
+     * not GetStat, the Stop that arms the rule and the GetStat-only polling since (its first and last frame), the changes made. Kept
+     * by the session, never in a quick state: a state loaded or a Restart starts it again. */
+    int auto_disc;
+    unsigned cd_commands, cd_other, cd_last;
+    int cd_armed;
+    uint64_t cd_poll_first, cd_poll_last;
+    unsigned auto_changes;
     struct { char key[64], value[64]; } options[MAX_OPTIONS];
     int option_count, options_changed;
     unsigned pad[2];
@@ -99,7 +108,7 @@ struct RrPsxSession {
     int16_t audio[2 * 8192];
     size_t audio_frames;
     uint64_t frame;
-    struct retro_disk_control_callback disk;
+    struct retro_disk_control_ext_callback disk;
     int has_disk;
     uint8_t *bios;
 };
@@ -136,6 +145,9 @@ static void fail(RrPsxSession *s, const char *format, ...) {
 }
 
 /* ---- the pack -------------------------------------------------------------------------------------------------------- */
+
+#define SWAP_FRAMES 60           /* a disc change: the lid open for a second, the disc replaced in the middle of it */
+#define PLAYLIST "discs.m3u"      /* psx_pack.PLAYLIST: the sheets of a game of several discs, one a line */
 
 static int load_pbp_table(RrPsxSession *s, PackFile *file) {
     FILE *f = s->sources[file->source];
@@ -320,7 +332,11 @@ static int64_t RETRO_CALLCONV vfs_read(struct retro_vfs_file_handle *h, void *bu
         if (seek64(f, h->file->offset + h->pos) != 0) return -1;
         got = (int64_t)fread(buffer, 1, (size_t)length, f);
     }
-    if (got > 0) h->pos += (uint64_t)got;
+    if (got > 0) {
+        h->pos += (uint64_t)got;
+        const int disc = h->file->name[0] == 'd' ? atoi(h->file->name + 4) : 0;      /* "disc2-1.bin": the pack's own names */
+        if (disc > 0 && disc <= 16) g->disc_read[disc - 1] += (uint64_t)got;
+    }
     return got;
 }
 
@@ -487,11 +503,11 @@ static bool RETRO_CALLCONV environment(unsigned cmd, void *data) {
         /* A folder that holds nothing: the BIOS comes from memory, the memory card from rr_psx_card. */
         *(const char **)data = "rrsys://";
         return true;
-    case RETRO_ENVIRONMENT_SET_DISK_CONTROL_INTERFACE:
-        if (s) { s->disk = *(const struct retro_disk_control_callback *)data; s->has_disk = 1; }
+    case RETRO_ENVIRONMENT_SET_DISK_CONTROL_EXT_INTERFACE:
+        if (s) { s->disk = *(const struct retro_disk_control_ext_callback *)data; s->has_disk = 1; }
         return true;
     case RETRO_ENVIRONMENT_GET_DISK_CONTROL_INTERFACE_VERSION:
-        *(unsigned *)data = 0;   /* the first interface only */
+        *(unsigned *)data = 1;   /* the second one: it takes the disc to start with */
         return true;
     case RETRO_ENVIRONMENT_SET_SYSTEM_AV_INFO: {
         const struct retro_system_av_info *av = (const struct retro_system_av_info *)data;
@@ -644,6 +660,19 @@ void rr_psx_plug(RrPsxSession *s, int port, int device) {
     set_device(s, port);
 }
 
+/* The disc in the drive when the game loads, of a game loaded by its playlist: the core takes it when the path is the one it makes of
+ * the playlist's line. The first one needs nothing. */
+static void start_with_disc(RrPsxSession *s) {
+    char path[128];
+    if (!s->disc || !s->has_disk || !s->disk.set_initial_image) return;
+#ifdef _WIN32
+    snprintf(path, sizeof path, "rrdisc://pack\\%s", s->discs[s->disc]);
+#else
+    snprintf(path, sizeof path, "rrdisc://pack/%s", s->discs[s->disc]);
+#endif
+    s->disk.set_initial_image((unsigned)s->disc, path);
+}
+
 RrPsxSession *rr_psx_open(const RrPsxGame *game, char *error, size_t error_size) {
     if (g) { if (error) snprintf(error, error_size, "a PlayStation session is already open"); return NULL; }
     RrPsxSession *s = (RrPsxSession *)calloc(1, sizeof *s);
@@ -694,7 +723,11 @@ RrPsxSession *rr_psx_open(const RrPsxGame *game, char *error, size_t error_size)
     {
         char path[128];
         struct retro_game_info info;
-        snprintf(path, sizeof path, "rrdisc://pack/%s", s->discs[s->disc]);
+        /* Every disc of the game, as a playlist the pack holds: the core changes only to a disc it was given when the game loads.
+         * With the first disc's sheet alone, « Change disc » closed the lid on an empty drive. */
+        const int playlist = s->disc_count > 1 && find_file(s, "rrdisc://pack/" PLAYLIST) != NULL;
+        if (playlist) start_with_disc(s);
+        snprintf(path, sizeof path, "rrdisc://pack/%s", playlist ? PLAYLIST : s->discs[s->disc]);
         memset(&info, 0, sizeof info);
         info.path = path;
         if (!retro_load_game(&info)) { fail(s, "the core could not load %s", s->discs[s->disc]); retro_deinit(); goto failed; }
@@ -715,6 +748,7 @@ RrPsxSession *rr_psx_open(const RrPsxGame *game, char *error, size_t error_size)
                 set_option(s, "beetle_psx_renderer", "software");
                 s->options_changed = 0;
                 retro_init();
+                if (playlist) start_with_disc(s);       /* forgotten when the game was unloaded */
                 if (!retro_load_game(&info)) { fail(s, "the core could not load %s", s->discs[s->disc]); retro_deinit(); goto failed; }
                 s->loaded = 1;
             } else {
@@ -722,6 +756,10 @@ RrPsxSession *rr_psx_open(const RrPsxGame *game, char *error, size_t error_size)
                 s->renderer = 1;
             }
         }
+    }
+    if (s->disc && s->has_disk && s->disk.get_num_images() > 1 && s->disk.get_image_index() != (unsigned)s->disc) {
+        fail(s, "the core did not start with disc %d", s->disc + 1);
+        goto failed;
     }
     /* The DualShock, or the light gun the game reads on that port (Beetle's GunCon and Justifier, input.h's subclasses of the
      * libretro light gun). */
@@ -819,8 +857,46 @@ uint32_t rr_psx_pad_probe(RrPsxSession *s, int player, unsigned bits, int analog
     return buttons;
 }
 
+/* The automatic disc change (Arthur's wish of 20 December 2026: the change done when the game asks for it). A game that asks for
+ * another disc stops the drive (Stop, 08h) and then only asks its status (GetStat, 01h) at least every AUTO_POLL_GAP frames, waiting
+ * for the lid to open: AUTO_WAIT_FRAMES of that, the lid closed and no change going on, and the next disc goes in, as « Change disc »
+ * puts it (after the last, the first; a wrong one makes the game ask again). Measured on Final Fantasy VII and Metal Gear Solid; no
+ * Stop in 26 normal routes of 13 games of several discs (docs/PLAYSTATION.md). Abe's Exoddus waits with Pause, as in its own menu: it
+ * is left to « Change disc ». Beetle calls the hook for every command it starts (psx_beetle.py). */
+enum { AUTO_WAIT_FRAMES = 120, AUTO_POLL_GAP = 10, CD_GETSTAT = 0x01, CD_STOP = 0x08 };
+static RrPsxSession *cd_session;
+extern void (*rr_psx_cd_hook)(unsigned command);
+static void cd_command(unsigned command) {
+    RrPsxSession *s = cd_session;
+    if (!s) return;
+    ++s->cd_commands;
+    if (command != CD_GETSTAT) { s->cd_other = 1; s->cd_last = command; }
+}
+static void auto_disc_forget(RrPsxSession *s) { s->cd_commands = s->cd_other = 0; s->cd_armed = 0; s->cd_poll_first = 0; }
+static void auto_disc_frame(RrPsxSession *s) {
+    if (s->cd_commands) {
+        if (s->cd_other) {
+            s->cd_armed = s->cd_last == CD_STOP;
+            s->cd_poll_first = 0;
+        } else if (s->cd_armed) {
+            if (!s->cd_poll_first || s->frame - s->cd_poll_last > AUTO_POLL_GAP) s->cd_poll_first = s->frame;
+            s->cd_poll_last = s->frame;
+            if (s->auto_disc && s->disc_count > 1 && !s->swap_frames && s->frame - s->cd_poll_first >= AUTO_WAIT_FRAMES &&
+                rr_psx_disc_select(s, (s->disc + 1) % s->disc_count)) {
+                ++s->auto_changes;
+                auto_disc_forget(s);
+            }
+        }
+    }
+    s->cd_commands = s->cd_other = 0;
+}
+void rr_psx_auto_disc(RrPsxSession *s, int on) { if (s) { s->auto_disc = on != 0; auto_disc_forget(s); } }
+unsigned rr_psx_auto_disc_changes(const RrPsxSession *s) { return s ? s->auto_changes : 0; }
+
 int rr_psx_frame(RrPsxSession *s) {
     s->audio_frames = 0;
+    cd_session = s;
+    rr_psx_cd_hook = cd_command;
     if (s->swap_frames) {
         /* A disc change: the lid is open for a few frames, the disc is replaced, then the lid closes. */
         if (--s->swap_frames == 30 && s->has_disk) s->disk.set_image_index((unsigned)s->swap_target);
@@ -828,6 +904,7 @@ int rr_psx_frame(RrPsxSession *s) {
     }
     retro_run();
     ++s->frame;
+    auto_disc_frame(s);
     return 0;
 }
 
@@ -879,12 +956,20 @@ int rr_psx_rumble(const RrPsxSession *s, int player, uint16_t *low, uint16_t *hi
 
 int rr_psx_disc_count(const RrPsxSession *s) { return s->disc_count; }
 int rr_psx_disc_current(const RrPsxSession *s) { return s->disc; }
+/* The disc the core itself has under the closed lid, 0-based; -1: none, or the lid open. Never what the session asked for. */
+int rr_psx_disc_in_drive(const RrPsxSession *s) {
+    if (!s->has_disk || s->disk.get_eject_state()) return -1;
+    const unsigned index = s->disk.get_image_index();
+    return index < s->disk.get_num_images() ? (int)index : -1;
+}
+uint64_t rr_psx_disc_read(const RrPsxSession *s, int disc) { return disc >= 0 && disc < 16 ? s->disc_read[disc] : 0; }
+int rr_psx_disc_next(const RrPsxSession *s) { return s->swap_frames ? s->swap_target : s->disc; }
 
 int rr_psx_disc_select(RrPsxSession *s, int index) {
     if (!s->has_disk || index < 0 || index >= s->disc_count || index == s->disc || s->swap_frames) return 0;
     s->disk.set_eject_state(true);
     s->swap_target = index;
-    s->swap_frames = 60;
+    s->swap_frames = SWAP_FRAMES;
     return 1;
 }
 
@@ -1022,14 +1107,16 @@ bool rr_psx_display_load(const uint8_t *in, size_t size);
 static void put_u32(uint8_t *p, uint32_t v) { for (int i = 0; i < 4; ++i) p[i] = (uint8_t)(v >> (8 * i)); }
 static uint32_t get_u32(const uint8_t *p) { return p[0] | p[1] << 8 | p[2] << 16 | (uint32_t)p[3] << 24; }
 
-/* [disc, port 1's device, port 2's device, 0] [machine bytes: u32] [the core's state] [display bytes: u32] [the picture state, or nothing] */
+/* [disc (low 4 bits) and the disc a change is putting in (high 4 bits), port 1's device, port 2's device, the frames left of that
+ * change or 0] [machine bytes: u32] [the core's state] [display bytes: u32] [the picture state, or nothing] */
 uint8_t *rr_psx_state_capture(RrPsxSession *s, size_t *size) {
     const size_t n = retro_serialize_size();
     size_t d = rr_psx_display_size();
     if (d > DISPLAY_STATE_LIMIT) d = 0;
     uint8_t *data = n ? (uint8_t *)malloc(12 + n + d) : NULL;
     if (!data || !retro_serialize(data + 8, n)) { free(data); return NULL; }
-    data[0] = (uint8_t)s->disc; data[1] = (uint8_t)s->gun_kind[0]; data[2] = (uint8_t)s->gun_kind[1]; data[3] = 0;
+    data[0] = (uint8_t)(s->disc | (s->swap_frames ? s->swap_target << 4 : 0));
+    data[1] = (uint8_t)s->gun_kind[0]; data[2] = (uint8_t)s->gun_kind[1]; data[3] = (uint8_t)s->swap_frames;
     put_u32(data + 4, (uint32_t)n);
     if (d && rr_psx_display_save(data + 12 + n, d) != d) d = 0;
     put_u32(data + 8 + n, (uint32_t)d);
@@ -1038,7 +1125,8 @@ uint8_t *rr_psx_state_capture(RrPsxSession *s, size_t *size) {
 }
 
 int rr_psx_state_restore(RrPsxSession *s, const uint8_t *data, size_t size) {
-    if (!data || size < 12 || data[0] >= s->disc_count || data[1] > RR_PSX_JUSTIFIER || data[2] > RR_PSX_JUSTIFIER) return 3;
+    if (!data || size < 12 || (data[0] & 15) >= s->disc_count || (data[0] >> 4) >= s->disc_count || data[3] > SWAP_FRAMES ||
+        data[1] > RR_PSX_JUSTIFIER || data[2] > RR_PSX_JUSTIFIER) return 3;
     const size_t n = get_u32(data + 4);
     if (size < 12 + n || size != 12 + n + get_u32(data + 8 + n)) return 3;
     /* The core's state holds the devices of its ports: they are plugged first (another device has another size). */
@@ -1049,8 +1137,12 @@ int rr_psx_state_restore(RrPsxSession *s, const uint8_t *data, size_t size) {
     if (!retro_unserialize(data + 8, n)) return 3;
     /* A picture state of another surface (another internal resolution) is left out: the machine is loaded all the same. */
     if (d) rr_psx_display_load(data + 12 + n, d);
-    s->disc = data[0];
+    /* The disc of the state, and the change it was taken in, if any: never one this session had begun. */
+    s->disc = data[0] & 15;
+    s->swap_target = data[0] >> 4;
+    s->swap_frames = data[3];
     s->audio_frames = 0;
+    auto_disc_forget(s);
     return 0;
 }
 

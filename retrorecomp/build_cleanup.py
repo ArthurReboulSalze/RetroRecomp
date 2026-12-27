@@ -72,6 +72,7 @@ REMOVING = '.retro-recomp-removing-'
 #   xboard  arcade_conversion  xboard/<set>-<sha12>        (the same)
 #   yboard  arcade_conversion  yboard/<set>-<sha12>        (the same)
 #   gx400   arcade_conversion  gx400/<set>-<sha12>         (the same)
+#   mitchell arcade_conversion mitchell/<set>-<sha12>      (the same)
 #   scummvm scummvm_export.py  scummvm/<sha12>
 #   x68     x68000_conversion  x68/<win|win-llvm|linux>/<SDK12>/<machine16>
 #   amiga   amiga_conversion   amiga/<win|win-llvm|linux>/<SDK12>/<sha16>
@@ -99,10 +100,13 @@ _MSX = re.compile(r'([0-9a-f]{12})-[0-9a-f]{8}')
 _FLAT = (('cps1', _CPS1), ('cps2', _CPS1), ('sys16', _CPS1), ('sys18', _CPS1), ('sys32', _CPS1), ('sys24', _CPS1), ('xboard', _CPS1), ('yboard', _CPS1), ('s32x', _PCE), ('pce', _PCE), ('pcecd', _PCE), ('psx', _PCE), ('msx', _MSX), ('cpc', _PCE), ('scummvm', _PCE),
          ('zxs', _MSX),   # the ZX Spectrum: laid out as the MSX's, on the same Z80 chain
          ('konami', _CPS1), ('gx400', _CPS1),   # the Konami boards: konami/<set>-<sha12>, as the CPS-1's
+         ('mitchell', _CPS1),   # Mitchell's Kabuki board: mitchell/<set>-<sha12>
          ('megacd', _PCE),   # the Mega-CD: megacd/<sha12>
          ('sg1000', _PCE),   # the SG-1000: <sha12>, no BIOS
          ('cdi', _PCE),      # the Philips CD-i (in development): cdi/<sha12>
          ('saturn', _PCE),   # the Sega Saturn (in development): saturn/<sha12>
+         ('cd32', _PCE),     # the Amiga CD32: cd32/<sha12>
+         ('cdtv', _PCE),     # the Commodore CDTV: cdtv/<sha12>
          ('coleco', _MSX))   # the ColecoVision (in development): <sha12>-<BIOS8>, laid out as the MSX's
 # Machines whose project sits below a shared base <machine>/<host>/<SDK12>/: how many folders the game takes there.
 _BASED = {'x68': 1, 'amiga': 1, 'n64': 1, 'atarist': 2, 'c64': 2}

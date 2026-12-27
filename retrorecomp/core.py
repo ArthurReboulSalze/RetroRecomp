@@ -140,6 +140,14 @@ def _in_conversions() -> bool:
     return core_budget.counted() and not _window_own()
 
 
+def _read_as_utf8(kwargs: dict) -> None:
+    """A program's text is UTF-8 unless its caller names another encoding, never the code page of Windows: a character that page does
+    not hold (the dash of the Mega Drive reference's first line, on a Chinese, Japanese or Korean Windows) stops the reader's thread,
+    and the whole output comes back as None (issue 35)."""
+    if (kwargs.get('text') or kwargs.get('universal_newlines') or kwargs.get('errors')) and not kwargs.get('encoding'):
+        kwargs.update(encoding='utf-8', errors=kwargs.get('errors') or 'replace')
+
+
 def conversion_run(*args, **kwargs):
     """subprocess.run for a converter's helper (the Z80 chain's and the MSX's runs, the Game Boy's state checks, the ScummVM
     build, UPX): through run_process within a batch's conversions, so the window's Pause suspends it, its limit skips the pause
@@ -147,6 +155,7 @@ def conversion_run(*args, **kwargs):
     if _in_conversions():
         return run_process(*args, **kwargs)
     kwargs.pop('progress', None)
+    _read_as_utf8(kwargs)
     return subprocess.run(*args, **kwargs)       # no batch converting, or the window's own thread: a plain run
 
 
@@ -273,6 +282,7 @@ def run_process(args, *, timeout=None, capture_output=False, input=None, progres
         kwargs['stdout'] = kwargs['stderr'] = subprocess.PIPE
     piped = subprocess.PIPE in (kwargs.get('stdout'), kwargs.get('stderr'))
     plain = not (kwargs.get('text') or kwargs.get('universal_newlines') or kwargs.get('errors')) or kwargs.get('encoding')
+    _read_as_utf8(kwargs)
     if progress and timeout is not None and input is None and piped and plain and kwargs.get('stdin') != subprocess.PIPE:
         return _run_with_progress(args, timeout, kwargs, owned, stoppable=not outside)
     if outside:

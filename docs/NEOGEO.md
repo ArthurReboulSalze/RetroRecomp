@@ -19,7 +19,7 @@ Contents: [At a glance](#at-a-glance) · [Structure of the machine](#structure-o
 | What is converted | The cartridge program (68000) and the sound program (Z80) become native C; the BIOS code is translated too. Code that was not translated runs in a counted interpreter fallback. |
 | Accepted files | A `.neo` container, or a MAME/FBNeo-style ZIP set. A ZIP is identified by the CRC of its program ROMs against a ROM-free catalogue of 282 cartridge layouts; renamed members and merged archives work, a split clone needs its parent ZIP in the same folder (nothing is written there). The catalogue describes layouts, not game bytes, and is not a list of approved titles. |
 | Where games are written | `Games/Neo Geo` in the export folder. |
-| Firmware needed | **Your own BIOS ZIP**, chosen in **Options → Neo Geo**. It must hold `sp-s2.sp1`, `sfix.sfix`, `sm1.sm1` and `000-lo.lo` (MVS Europe, sizes and CRCs checked). For AES it must also hold `neo-epo.bin`. No BIOS is supplied, downloaded or embedded in the repository or the releases; free replacements ([NeopenBIOS](https://github.com/neogeodev/neopenbios), ISC; [neogeo-projects/neogeo-bios](https://github.com/neogeo-projects/neogeo-bios), GPLv3) are not integrated, and replacing the main BIOS alone would not settle the other three components. |
+| Firmware needed | **None since 1.15.7: [NeoFree BIOS](#neofree-bios) comes with Retro-Recomp.** Or your own BIOS ZIP, chosen in **Options → Machines → Neo Geo**: it must hold `sp-s2.sp1`, `sfix.sfix`, `sm1.sm1` and `000-lo.lo` (MVS Europe, sizes and CRCs checked), and `neo-epo.bin` too for AES. That BIOS is never supplied, downloaded or embedded in the repository or the releases. |
 | Window caption | `Native code` or `Interpreter fallback`, from what actually ran (the caption stays in English). |
 
 **Decisions of 29 October 2026 (release 1.6.4, lot NGE).**
@@ -34,11 +34,16 @@ Contents: [At a glance](#at-a-glance) · [Structure of the machine](#structure-o
   validation hashes, reference comparisons and image dumps read the same
   pixels as before and nothing enters a saved state. It is a display
   heuristic judged on a sample of 118 games, not a hardware fact.
+- **A black edge mask left open at its top or bottom is closed on screen** (23 December 2026, 1.15.7). Metal Slug fills the two columns
+  with black, then the arcade credit line writes the whole last visible row with transparent blanks, and the scenery shows in the two
+  bottom corners, in MAME 0.289 too. Where a side is black on at least 26 of its 28 rows, the rows at its very top or bottom
+  that hold a fully transparent tile take the mask's own black, at display time only, frame by frame. A tile that draws anything is
+  left alone.
 - **AES needs `neo-epo.bin` in the BIOS archive.** Without it F11 says "AES
   requires neo-epo.bin in your BIOS archive. Regenerate this game." The
   MVS-only archive stays supported.
-- **With no BIOS chosen, the conversion says so.** The window asks you to select
-  the archive in Options → Neo Geo; the command line and batch raise "Neo Geo
+- **With no BIOS chosen, the conversion says so** (until 1.15.7, which uses NeoFree BIOS). The window asks you to select
+  the archive in Options → Machines → Neo Geo; the command line and batch raise "Neo Geo
   needs the MVS BIOS archive (neogeo.zip): choose it in Options, Neo Geo page,
   then convert again." (before 1.6.4 this was an internal `NoneType` error).
 
@@ -57,7 +62,7 @@ is waived because the game is in the shared bank. The probes of a conversion run
 CPU share allows (one per route, at most eight; a batch keeps its per-game share), which changes the schedule and nothing else. The report keeps both
 interpreter counters, the internal agreement and the limits apart
 (`retrorecomp/report_schema.py`).
-**Options → Neo Geo → Discovery scan**: the qualification routes are the
+**Options → Machines → Neo Geo → Discovery scan**: the qualification routes are the
 minimum, so *Quick* equals *Standard*; *Extended* adds one reproducible
 pseudo-random route of 18,000 frames with a credit inserted before Start
 (`retrorecomp/random_routes.py`), *Thorough* two. The fallback they meet is
@@ -75,12 +80,15 @@ reported, not fatal; the report records `scan_level`.
 | Boards | Standard, linkable, PRO-CT0, KOF '98, SMA, MSLUGX, PVC | The native code view admits these mapping families (`native/neogeo_code_view.inc`). Guards never read protection ports: they do not consume CT0 responses or advance the SMA generator, and an instruction cannot straddle a port or KOF '98's mutable header overlay. Real data accesses use the board handlers. Unknown mappings stay counted fallback. |
 | Memory and saves | 64 KiB MVS NVRAM, 2 KiB memory card, RTC | Ordinary saves, see below. PVC protection RAM is volatile and kept in quick states, not in the saves. |
 | Peripherals | Two joysticks (A/B/C/D, Start, Coin) | Host kit controls. No light gun; the physical link cabinet is not implemented (the serial status port is excluded from code guards). The trackball of Irritating Maze is unqualified. |
-| Firmware | Four BIOS components, optional `neo-epo.bin` | Your files, hashed into the identity of the game. |
+| Firmware | Four BIOS components; `neo-epo.bin`, optional, of a player's own BIOS | NeoFree BIOS or your files, hashed into the identity of the game. |
 
 **Enhanced mode (F5).** It doubles the virtual 68000 capacity (12 to 24 MHz) and
 raises the sprite limit from 96 to 381 columns per line. Video, Z80/YM audio and
 watchdog time stay on the master clocks. Two sound commands sent less than 12 ms apart in one frame keep the spacing they have at 12 MHz (1.15.0,
-`retrorecomp/neogeo_enhanced_sound.py`): Street Hoop and Blazing Star lost their sound without it. It is the fresh-install default since
+`retrorecomp/neogeo_enhanced_sound.py`): Street Hoop and Blazing Star lost their sound without it. Since 1.15.7 the sound ends a frame at most one frame ahead
+and its buffer holds two frames (a long burst overflowed it and closed Blazing Star), and two commands on both sides of a frame's end keep their
+spacing too (up to 12 ms): the second no longer replaces the first before the Z80 reads it, which silenced Blazing Star. What the rule remembers
+of the last command is in the quick state. The time a game waits for the Z80's reply is not doubled. A burst that reaches the bound loses its spacing before it loses a command. Enhanced mode is the fresh-install default since
 1.0.2; an explicit choice is respected and saved in `NeoGeo.Runtime/enhanced` of
 the shared `datas/Retro-Recomp.ini`. Headless qualification uses standard clocks
 unless `--enhanced` is given. It is a deliberate extension of the machine's
@@ -94,6 +102,52 @@ cleanly; MVS and AES have separate identities for quick states, ordinary saves
 and fallback hints. A cartridge the pinned loader supports only in arcade shows
 "Arcade Only" and keeps running. The capability is read from the verified
 cartridge (including revision signatures), not from a title list.
+
+**Arcade and Home (F11), in a game made with NeoFree BIOS (1.15.7).** Its system ROM carries a mark (`NeoFree\0` at `$C00600`, bit 0 of the
+word at `$C0060A`) that lets the program hold Home: bit 7 of `$380000` reads 0 from the first instruction and for the whole session, and
+everything else stays the arcade board. F11 restarts the game in Arcade or in Home, in the place of the console AES
+(`retrorecomp/neogeo_home.py`). Quick states have one identity per mode; scores, memory card and fallback hints are shared: same board, same
+ROMs. Without the mark, so with a player's own BIOS, the bit is never touched. An arcade-only cartridge still says "Arcade Only".
+
+### NeoFree BIOS
+
+[NeoFree BIOS](https://github.com/ArthurReboulSalze/NeoFree-BIOS) is a free system ROM written from nothing, MIT, by its own project. Release
+0.3.1 is inside the converter and is the only ROM of this repository ([notice](../licenses/neofree-bios.md)); one release is accepted at a time,
+by the exact content of its four system files (`retrorecomp/neogeo_neofree.py`).
+
+- **Which BIOS a conversion takes** (`retrorecomp/bios_choice.py`): `--ng-bios` when given; else the answer saved for the machine; else the
+  player's own BIOS when one is set, and NeoFree BIOS when none is. `--ng-bios neofree` names NeoFree BIOS. Changing the setting marks no
+  game "to reconvert", but a game that is converted again takes the BIOS chosen. The report names the BIOS of the game, and so does its card in
+  Compiled Games.
+- **The question.** A player whose own BIOS is set, or who has a game made with one, is asked once, before the first conversion of a Neo Geo
+  game that would start a line: Convert, Convert all, Reconvert in Compiled Games and in the front-end, and a room's Reconvert
+  (`gui/src/firmware_app.rs`, `retrorecomp/ui_bridge_bios.py`). Closed without an answer, the card converts nothing and comes back the next time.
+  Games added to a running line take that line's BIOS and are not asked about. The card says that the console AES goes away only to a player
+  whose archive, or one of the games concerned, has it.
+- **A game made with the player's own BIOS is never made again with NeoFree BIOS unasked.** With no BIOS set any more and nothing chosen,
+  the window asks, and the command line leaves that game as it is (`skipped`) with a line that says how to choose. "Reconvert" in Compiled
+  Games first takes the BIOS back from the game itself. A game never made takes NeoFree BIOS.
+- **Scores and memory card.** The games made with NeoFree BIOS have a save of their own, the same for each of its releases. When a game that was
+  played with the player's BIOS is delivered with NeoFree BIOS, its scores and its card are carried over into it
+  (`retrorecomp/neogeo_takeover.py`): the new game is started twice, hidden, on a copy, and they are kept only if it accepts them and leaves
+  the card as it was. The settings of the BIOS menu are not carried over, nor is the memory card of the console mode (F11). The old save is
+  only read, and a NeoFree save is never written over. A game that does not pass starts fresh.
+  The report says it in `own_bios_scores`, the `card` and the `scores` as two facts: `carried`, `not carried` (the game makes its own scores
+  again at its start), `not shown` (it writes in them at its start: whether they show was not checked) or `waiting`.
+- **Nothing is carried over while the game is open**: it writes its scores when it closes. That, Stop, or a file held by another program leaves it
+  for the next time the game is converted, also when it is up to date (`final` false in the report). A hidden run that fails three times is given up. Do it before you play the new game: once
+  that has a save of its own, the old scores stay in theirs.
+- **Its start screen is shown**; the black cover of the first seconds is for a player's own BIOS only.
+- **Checked on release 0.3**, on Windows: Magician Lord and Pulstar converted with no BIOS set, no interpreted instruction on the checked routes
+  in Arcade and in Home. Each writes the same memory card as with the usual BIOS, byte for byte; Magician Lord offers to load it at the next
+  start; a marked score carried over is shown and kept after a whole game of Pulstar. At the same frame from power-on, 149 bytes of Magician Lord's block
+  of the backup RAM can differ from those with the usual BIOS: NeoFree BIOS starts the demo earlier, and the game writes that block when a demo
+  ends. With the coin 100 frames later on the usual BIOS, no byte differs. A game
+  of Pulstar closed in the middle of a play keeps its scores, as with the usual BIOS. The other games of the library
+  were not played with this release here.
+- **Checked on release 0.3.1**, on Windows, on one converted game, Blazing Star, which restarts the board by itself at its first start in Arcade: one opening
+  (two with 0.3), a short black, then the game; one opening and no restart at the next start with its save, and in Home; F11 to Home and back.
+  No interpreted instruction on the checked route. The other games were seen with 0.3.1 in MAME only.
 
 **CPU timing.** The native 68000 keeps Geolith's instruction-boundary schedule
 with operand-dependent costs and disabled prefetch; the Mega Drive bus and prefetch timing is not
@@ -210,7 +264,7 @@ The Neo Geo shares the common menus, the F3 looks and the F2 pages
   an unfamiliar screen releases it after 240 guest frames, Reset rearms it and
   loading a state releases it. The BIOS, CPU scheduling, raw framebuffer, sound
   and headless output are unchanged.
-- **Options → Neo Geo**: the BIOS archive (checked before conversion, path stored
+- **Options → Machines → Neo Geo**: NeoFree BIOS or yours, for the next conversions; with yours, your BIOS archive (checked before conversion, path stored
   with the preferences, a relative path inside the app folder stays portable) and the
   discovery scan level.
 - **Front art.** Reviewed cover references (public links and metadata only) replace
@@ -336,10 +390,13 @@ observations enter the shared bank ([COMPILATION_LIBRARY.md](COMPILATION_LIBRARY
   outer 8 columns of a latched side change; the 304 between stay identical), on
   attract and scripted screens, not on a played game. A band that has just appeared
   stays visible for the 30 frames the latch needs.
+  The closed corners of a black mask were checked on converted exports, hidden, arcade mode, one frame in ten over 6,000: on Metal
+  Slug the picture shown differs from the frame the engine sent in the two bottom corner cells only; 2020 Super Baseball keeps its
+  coloured rule; Puzzle De Pon! and Metal Slug 3 show the frame unchanged. Not checked: AES, and the other black-edged games.
 - **Cartridges with a 64 KiB fixed ROM** (Last Hope) convert since 1.6.5: the container carries the ROM twice, as its chip repeats it; a `.neo` file handed in directly with such a ROM is still refused.
 - **Not covered**: Neo Geo CD, physical cabinet linking, the trackball of Irritating
   Maze, mahjong panels and quiz/board sets needing other hardware, other BIOS
-  revisions and regions, a distributable free BIOS.
+  revisions and regions, free system ROMs other than NeoFree BIOS.
 - **Linux and controllers**: Windows and Linux share the same host code; the ROM-free
   checks claim no physical controller test and no Linux desktop test.
 

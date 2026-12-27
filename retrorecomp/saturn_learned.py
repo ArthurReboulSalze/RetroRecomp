@@ -2,8 +2,7 @@
 
 A game may load one sound driver for its demo and another for its race, and as many effect programs; the memory left at the end of the run
 holds the last of each only. The engine's runner writes each one it meets (`--learn-programs`, 11-learn-programs.patch) and this module turns
-them into what the engine's build compiles. `learned_programs` is put as it is into the staged engine's title build
-(`saturn_engine.ADAPTATIONS`, read with `inspect.getsource`), so it uses nothing outside itself.
+them into what the engine's build compiles. The staged title build imports `learned_programs` from here (`saturn_engine.ADAPTATIONS`).
 """
 
 

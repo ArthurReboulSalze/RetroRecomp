@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "platform_io.h"
+#include "hostkit/hostkit_home.h"
 #include "retro_menu.h"
 #include "display_settings.h"
 #include "retro_keyboard.h"
@@ -272,7 +273,7 @@ static void rr_options_init_in(const wchar_t *console, const wchar_t *file, cons
         memcpy(rr_options.combo[c].key, keys, sizeof rr_options.combo[c].key);
     }
     for (int i = 0; i < 4; ++i) rr_options.pads[i].id = -1;
-    if (!rr_executable_directory(rr_options.dir, 32600)) return;
+    if (!rr_home_directory(rr_options.dir, 32600)) return;
     rr_wide_append(rr_options.dir, 32768, RR_SLASH_W L"datas");
     rr_wide_copy(rr_options.file, 32768, rr_options.dir);
     rr_wide_append(rr_options.file, 32768, RR_SLASH_W L"Retro-Recomp.ini");

@@ -97,6 +97,12 @@ pub struct Extras {
     firmware: Vec<String>,
     /// What the last « Fetch the BIOS » did (copied, already there, failed), said in the ROM folders panel once the settings are saved.
     pub fetch_note: String,
+    /// The rows whose exes made one per disc were already asked about after a line (earlier.rs): never twice.
+    pub earlier_asked: std::collections::HashSet<String>,
+    /// The question about the player's copies before a line, and the conversion that waits for it (copies.rs).
+    pub copies: crate::copies::Asked,
+    /// The question about the Neo Geo's BIOS before that one, and what waits for it (firmware_app.rs).
+    pub bios: crate::firmware_app::Asked,
 }
 
 impl Extras {
@@ -106,6 +112,10 @@ impl Extras {
 }
 
 pub(crate) enum XPending {
+    Copies,
+    /// Whether to ask about the Neo Geo's BIOS, then the answer kept.
+    Firmware,
+    FirmwareSaved,
     Music,
     Look { manual: bool },
     Base { then: bool },
@@ -130,6 +140,7 @@ pub(crate) enum XPending {
     RomsOptions,
     RomsSaved(usize),
     RomsPaste,
+    EarlierRemove,
 }
 
 impl Ui {
@@ -354,6 +365,8 @@ impl App {
     pub(crate) fn extra_act(&mut self, act: XAct) {
         match act {
             XAct::Close => self.close_panel(),
+            XAct::EarlierReplace(replace) => self.earlier_replace(replace),
+            XAct::EarlierRemove(keys) => self.earlier_remove(keys),
             XAct::Open(address) => crate::local::open_page(address),
             XAct::Faq => self.request("open_faq", Json::Obj(Vec::new()), Pending::Ignore),
             XAct::Report => self.report(None, None),
@@ -476,7 +489,7 @@ impl App {
                 if answer.get("ok").bool() {
                     self.ui.extras.tools_ready = true;
                     // no card: its line in the log, and the rows that waited for it convert now
-                    let done = self.ui.tr("tools_done");
+                    let done = self.ui.log_tr("tools_done");
                     self.ui.log.push(&done);
                     for key in waiting {
                         if !keys.contains(&key) {
@@ -488,7 +501,7 @@ impl App {
                     // the error card, the status back, and the rows asked meanwhile say they were not started
                     self.ui.set_status("ready", Vec::new());
                     if !waiting.is_empty() {
-                        let line = self.ui.strings.f("tools_rows_wait", &[("count", Arg::N(waiting.len() as f64))]);
+                        let line = self.ui.log_f("tools_rows_wait", &[("count", Arg::N(waiting.len() as f64))]);
                         self.ui.log.push(&line);
                     }
                     let text = error.unwrap_or_else(|| answer.get("error").str().to_string());
@@ -517,6 +530,10 @@ impl App {
                 }
             }
             XPending::PatchSuggest => self.patch_suggested(answer),
+            XPending::EarlierRemove => self.earlier_removed(answer, error),
+            XPending::Copies => self.copies_found(answer, error),
+            XPending::Firmware => self.bios_found(answer, error),
+            XPending::FirmwareSaved => self.bios_saved(answer, error),
             XPending::PatchApply => {
                 if let Some(text) = answer.get("error").opt_str().filter(|text| !text.is_empty()).map(str::to_string).or(error) {
                     self.message(text);
@@ -597,6 +614,7 @@ impl App {
                 }
             }
             "tools_progress" if self.ui.strip.has(strip::TOOLS) => self.ui.tools_progress(event),
+            "transfer" => self.ui.transfer_told(event),
             "update_progress" => self.ui.update_told(event.get("done").num(), event.get("total").num()),
             "firmware_progress" => {
                 let text = self.ui.strings.f("firmware_search_progress", &[("files", Arg::N(event.get("files").num()))]);
@@ -757,7 +775,7 @@ impl App {
         // its line in the toolbar's strip at once, checking: the steps that follow fill it (Ui::base_progress)
         // no × until the converter tells its first step: its job's Cancel exists from then on (review of 16 December 2026)
         let text = self.ui.tr("base_progress_check");
-        self.ui.strip.set(StripItem { tag: strip::BASE, text, detail: String::new(), share: None, cancel: false });
+        self.ui.strip.set(StripItem { tag: strip::BASE, text, share: None, ..StripItem::default() });
         self.ui.set_status("updating_base", Vec::new());
         self.x_request("update_base", Json::Obj(Vec::new()), XPending::Base { then });
     }
@@ -797,7 +815,7 @@ impl App {
             strip::UPDATE => self.request("update_cancel", Json::Obj(Vec::new()), Pending::Ignore),
             _ => return,
         }
-        self.ui.strip.remove(item.tag);
+        self.ui.strip.cancelled(item.tag);
     }
 
     fn base_done(&mut self, then: bool, answer: &Json, error: Option<String>) {
@@ -889,7 +907,7 @@ impl App {
     pub(crate) fn tools_install(&mut self, keys: Vec<String>, missing: Json) {
         // its line in the toolbar's strip: the window stays in use, the rows convert when it ends
         let text = self.ui.tr("tools_preparing");
-        self.ui.strip.set(StripItem { tag: strip::TOOLS, text, detail: String::new(), share: None, cancel: false });
+        self.ui.strip.set(StripItem { tag: strip::TOOLS, text, share: None, ..StripItem::default() });
         self.ui.set_status("tools_waiting", Vec::new());
         self.x_request("tools_install", obj([("missing", missing)]), XPending::ToolsInstall(keys));
     }

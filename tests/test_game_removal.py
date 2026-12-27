@@ -72,6 +72,24 @@ class Plans(Scratch):
         self.assertTrue(self.beta_exe.exists() and self.beta_report.exists())       # the other game is untouched
         self.assertTrue(self.rom.exists())                                           # the ROM is never touched
 
+    def test_the_linux_launcher_and_its_icon_go_with_the_game(self):
+        launcher = self.alpha_exe.with_name(self.alpha_exe.name + '.desktop')
+        icon = self.console / 'datas/launchers' / ('a' * 64 + '.png')
+        icon.parent.mkdir(parents=True)
+        icon.write_bytes(b'icon')
+        launcher.write_text('[Desktop Entry]\nX-RetroRecomp-Identity=' + 'a' * 64 + '\n', encoding='utf-8')
+        self.assertEqual(game_removal.plan(self.alpha, [self.games]).files[-2:], [launcher, icon])
+        launcher.write_text('[Desktop Entry]\nName=The player\'s own\n', encoding='utf-8')
+        self.assertNotIn(launcher, game_removal.plan(self.alpha, [self.games]).files)
+
+    @unittest.skipIf(os.name == 'nt', 'gio is asked on Linux')
+    def test_a_drive_without_a_trash_is_said_final(self):
+        for answer, expected in (('FALSE', False), ('TRUE', True)):
+            done = game_removal.subprocess.CompletedProcess([], 0, f'  access::can-trash: {answer}\n')
+            with patch.object(game_removal.shutil, 'which', return_value='/usr/bin/gio'), \
+                    patch.object(game_removal.subprocess, 'run', return_value=done):
+                self.assertEqual(game_removal.trash_available(self.alpha_exe), expected)
+
     def test_saves_go_when_asked(self):
         plan = game_removal.plan(self.alpha, [self.games])
         plan.trash = False

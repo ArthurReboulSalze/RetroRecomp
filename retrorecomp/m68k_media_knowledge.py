@@ -43,13 +43,14 @@ UnknownFormat = pp.UnknownFormat
 # compares it, byte for byte, with the table of the decoder when a compiler is present. The 68000's instruction lengths are those of the
 # instruction set, the same on every machine that runs one.
 _WORD_COUNTS = (
-    'eNrt3duuwiAUANFsdv3/X/YSX6waW6lBYE18MRF1nNCjWI6lbCPXLJllB+/G50aWNafLJfc9h1fEnfX1Nc9CjzfudXzRX/8v'
-    '+2Vl/9Rff/2n7t96vP7+/uvv+K+//jP234rxY75/0r/v/jXHz+td6G/+66+//vrr319//fTXT/8W/ml8Vf+lsv8R4/Xvu3/t'
-    '+qn+5r/++uvv+K9/f/31018//Vv4W/+x/q+/7//1N//1119//fXXT3/99df/388/2PP4rfnF6xf666+//vrr3/jxj9q//6vv'
-    'T/Qfbf5HV4ze3/wfo3/5sA/9cou4fW7OiNbP3/wf5/hfJvz/B/z58+fPnz9//vz58+fPn//m8xdibvjz58+fP3/+/Pnz58+f'
-    'P38AAAAAAICZmH3/J3/+/Pnz58+fP3/+/Pnz58+f/4y/v6i//vrrr7/++uuvv/7666//eP0BAAAAAEA4/z+s/1j/019//fXX'
-    'X3/99ddff/31119//fnz58+fP3/+/Pnz58+fP3/+/K3/6K+//vrrr7/++uuvv/7662//fzTdv8CfP3/+/Pnz58+fP3/+/Pnz'
-    'BwAAAAAA/8wZzfxZkA=='
+    'eNrt3O1ugjAYBeCUdvd/yyNRkw0pCOXrledk+7GMN3p8HGpD13WPpGe6SvIwpT/2z/Fr518/vuZzJWWYn+nb+zTD+50qeS/0'
+    '/+Dl8+O/P3q+489/pd8W8/z584/o/zA7+/nTOs/f6z9/5/+7+89l7PyfFzzOtfn8Yd79+69ld4H/xPxc5vrvndbb32u+5f1T'
+    'vsA8/9j+618/+2/+4f2jPP78+fPnz58/f/784/tn803rZ+UC8/xj+zetn/IL7+/8z58/f/78+fPnz/9O6y9XWf9Zdf3LBeb5'
+    'x/Zv+fxf+IX3d/7nz58/f/78+fPnf4z/vebPzh7PX3787/v3f+z1a/z585+//dr1kHP797ea5+/9H//r9Ey1fY1l/ONP6zz/'
+    'be7nxBGb9U9f+Px3/o/y/w/0119//fXXX3/99ddff/311z9O/1CLIHusq+ivv/7666+//vrrr7/++uuvv4iIiIiIiIhIsv/4'
+    'zPlz/39dutX+V/78+fPnz58/f/78+fPnz59/TP/Mnz9//vz58+fPnz9//vz5i4iIiIiIiEhy/b/1H+t//Pnz58+fP3/+/Pnz'
+    '58+fP3/7P/jz58+fP3/+/Pnz58+fP3/+1n/48+fPnz9//vz58+fPn7/9/2nn/QspJf31119//fXXX0REREREREREREREviS/'
+    '475NaA=='
 )
 
 

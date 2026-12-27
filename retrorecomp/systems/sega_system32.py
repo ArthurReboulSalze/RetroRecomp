@@ -46,7 +46,7 @@ class SegaSystem32Profile(SystemProfile):
     notice_files = ('licenses/sys32-mame.md', 'licenses/sega-arcade.md', 'licenses/superzazu-z80.md')
     # The sound Z80 of the arcade boards (`z80_boards`, which reads the Neo Geo's emitter, the Mega Drive's opcode forms and its file writing) and
     # the bounded ZIP reading (`neogeo_build`, which itself calls the conversion gates).
-    stamp_groups = ('arcade_player', 'z80_boards', 'megadrive_codegen', 'megadrive_z80', 'neogeo_build', 'conversion_gates')
+    stamp_groups = ('arcade_player', 'z80_boards', 'megadrive_z80', 'neogeo_build', 'conversion_gates')
     # The per-game generated files of the simulation identity: the translated V60 and Z80 steps and the set's board description.
     simulation_sources = (SimulationSource('native/steps/*.cpp'), SimulationSource('native/z80cpu0/z80_steps.inc'), SimulationSource('native/board/board.txt'))
     # Two kinds of learned code: a V60 instruction run from RAM and a sound Z80 one (the shape of the CPS-1's, on the board's own maps).

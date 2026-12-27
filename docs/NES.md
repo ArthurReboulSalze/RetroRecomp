@@ -134,6 +134,21 @@ they contain neither an executable RAM dump nor a generated game image. See the
 [shared compilation library](COMPILATION_LIBRARY.md). The dated campaigns that
 introduced these mechanisms are in [NES_LOG.md](NES_LOG.md).
 
+### Old dumps with a text in their header
+
+The iNES header first used bytes 4 to 6 only, and old dumping tools signed the rest (« DiskDude! » from byte 7 is the best known). Read as
+a board, that « D » adds 64 to the mapper. One rule, `nes.board_header`, reads bytes 7 to 15 as zero, so that byte 6 alone names the
+mapper, when the header is not NES 2.0 and:
+
+- byte 7 has bit 2 or 3 set, which no iNES header has; or
+- byte 8 counts more than 128 KiB of work RAM, which no board has; or
+- byte 7 names a cabinet (Vs., PlayChoice) and bytes 12 to 15, unused, are not zero.
+
+The reader and the image given to the engine (`nes.engine_image`) both use it, and the log says it. The player's file is not changed, and
+its SHA-256 stays the game's identity. A clean header of any mapper and every NES 2.0 header read as they are written. A text that starts
+later (« Ni03 » at byte 10) leaves byte 7 as it is. If the signature covered the high half of a real mapper above 15, that half is
+lost: such a dump needs a corrected header.
+
 ### PAL and NTSC timing
 
 NES 2.0 timing metadata takes priority. A clean legacy iNES PAL flag is also
@@ -273,7 +288,7 @@ with any edit of them: a quick state of an earlier export is refused cleanly.
 
 ### Discovery levels and incremental builds
 
-**Options → Nintendo NES → Discovery scan** offers four levels; *Standard* is
+**Options → Machines → Nintendo NES → Discovery scan** offers four levels; *Standard* is
 the default. *Extended* (the former advanced scan, `--nes-advanced-scan`) adds three
 deterministic paths to boot/right/left: released menu/dialogue confirmations,
 Select and separate player-2 input, and varied movement/jump/button releases.
@@ -324,11 +339,11 @@ banks change. Cartridge observations from other players join the
 |---|---|
 | Profile | `retrorecomp/systems/nes.py` |
 | Converter | `retrorecomp/nes.py` (conversion, ROM reading, probes, report), `nes_codegen.py` (private compiler), `nes_machine.py` (staged machine adapter and state ABI), `nes_runtime.py` (private host adapter), `nes_build.py` (exact-input generation and stable build paths), `nes_ram.py` (RAM entry/opcode guards), `nes_checks.py` (route liveness and fresh-process state check), `nes_state_layout.py` (quick-state serialisers), `nes_optimization.py` (Linux profile-guided build), `nes_catalog.py` (Zapper and Four Score catalogue) |
-| Native | `native/nes_state.c`, `nes_machine_state.inc`, `nes_mapper_state.inc` (quick states), `nes_ppu_fast.inc`, `nes_ppu_lazy.inc`, `nes_sprite_shift.h`, `nes_sprite_extra.inc` (PPU), `nes_apu_batch.inc` (APU), `nes_dense_codegen.inc`, `nes_live_codegen.inc`, `nes_ram.inc` (dispatch and guards), `native/retro_nes.h` |
+| Native | `native/nes_state.c`, `nes_machine_state.inc`, `nes_mapper_state.inc` (quick states), `nes_ppu_fast.inc`, `nes_ppu_lazy.inc`, `nes_sprite_shift.h`, `nes_sprite_extra.inc` (PPU), `nes_apu_batch.inc` (APU), `nes_dense_codegen.inc`, `nes_live_codegen.inc`, `nes_ram.inc` (dispatch and guards), `nes_open.h` (files by their UTF-8 path), `native/retro_nes.h` |
 | Checks compiled into tests | `native/nes_*_checks.c` (audio, dense, guarded, machine, MMC1, PPU, RAM sweep, lower-ROM windows) |
 | Host-kit adapter | `native/hostkit/adapters/rrhk_nes.c` |
 | Tools | `tools/nes_native_selftest.py`, `nes_guarded_selftest.py`, `nes_windows_selftest.py`, `nes_machine_selftest.py`, `nes_ppu_selftest.py`, `nes_audio_selftest.py`, `nes_static_mapper_selftest.py`, `nes_ram_sweep_selftest.py`, `nes_mmc1_selftest.py`, `nes_saves_check.py`, `nes_state_selftest.py`, `nes_state_prg_check.py`, `nes_state_cross.py` |
-| Tests | `tests/test_nes.py`, `test_nes_build.py`, `test_nes_checks.py`, `test_nes_ram.py`, `test_nes_state_layout.py` |
+| Tests | `tests/test_nes.py`, `test_nes_build.py`, `test_nes_checks.py`, `test_nes_ram.py`, `test_nes_state_layout.py`, `test_nes_held_save.py`, `test_nes_accent_save.py` |
 
 Roles and owners of the native files are declared in
 `retrorecomp/stamp_inputs.py`; editing a NES game file moves the NES game stamp
@@ -438,7 +453,11 @@ Invalid magic, ABI, ROM identity, region, payload and truncated states are
 rejected without rewriting the valid or rejected file. Opening/closing a game or
 attempting F9 with no state creates no directory. Only edited settings, F8, or
 changed cartridge battery RAM write to `datas`. Battery saves remain separate
-in `datas/games`. The general rules and the compatibility between releases are in
+in `datas/games`, written beside their file and then put in its place. One that another program holds at the start is tried for
+two seconds (`native/save_read.h`); still held, the game plays without it, says so, and never writes over it in that run (1.15.7,
+`tests/test_nes_held_save.py`). A file of another size is set aside whole as `<file>.unusable-1`, `-2`...
+(`native/save_set_aside.h`): the game starts without it, says so, and saves again; before 1.15.7 it did not start. The folder of the game may have a name in any alphabet
+(`native/nes_open.h`, `tests/test_nes_accent_save.py`; on Windows a folder with an accent kept no save before 1.15.7). The general rules and the compatibility between releases are in
 [GAME_STATES.md](GAME_STATES.md) (the NES line is described in its first sections).
 
 Existing executables gain these features only when regenerated.
@@ -710,8 +729,8 @@ The risk cases that campaigns should always include (`tools/campaign-risk-cases.
 - A game whose picture never changes on the main route is refused as stuck, unless the reference interpreter shows the same still
   picture over the whole route (a Family BASIC cartridge waiting for its keyboard): then it is delivered and the log says it,
   `still_picture` in the report's `final_checks`, and a route warning; nobody has played the game.
-- iNES mapper 6 (dumps made by a Front Fareast « Magic Card » copier, with a 512-byte trainer) is refused: « unsupported mapper 6 ». It is a
-  copier's image, not the cartridge's board; a dump of the cartridge itself is the one to use.
+- Mappers 6, 8 and 17 (dumps made by a Front Fareast « Magic Card » copier, often with a 512-byte trainer) are refused, in an iNES or a NES 2.0
+  header, and the refusal says why. They are a copier's images, not the cartridge's board; a dump of the cartridge itself is the one to use.
 - Only one Zapper is implemented, as an approximate optical response; dual guns, the Famicom's four-player adapter and
   other special controllers are not (the Four Score is).
 - Fine 2C07 register races, complete OAM-refresh circuitry, analogue PAL colour reproduction and

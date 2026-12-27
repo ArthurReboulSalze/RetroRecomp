@@ -122,6 +122,43 @@ static void style_checks(void) {
     /* the soft overlays are the merged ones */
     for (int y = 0; y < 1080; y += 7) CHECK(rr_crt_beam_alpha(y, 1080, 224) == rr_crt_beam_alpha_style(y, 1080, 224, soft->sigma, soft->depth));
     for (int x = 0; x < 12; ++x) CHECK(rr_crt_mask_texel(x, x / 2, 1) == rr_crt_mask_texel_style(x, x / 2, 1, 179, 1));
+    /* the slot mask's shade: over three by three cells, 11/12 of the grille's light in each colour, within one level */
+    for (int style = 0; style < RR_CRT_STYLES; ++style)
+        for (int scale = 1; scale <= 3; ++scale)
+            for (int shift = 0; shift <= 16; shift += 8) {
+                const int side = 3 * scale, lo = rr_crt_style(style)->mask_lo;
+                double slot = 0, grille = 0;
+                for (int y = 0; y < side; ++y)
+                    for (int x = 0; x < side; ++x) {
+                        slot += rr_crt_mask_texel_style(x, y, 1, lo, scale) >> shift & 255;
+                        grille += rr_crt_mask_texel_style(x, y, 0, lo, scale) >> shift & 255;
+                    }
+                CHECK(fabs(slot - grille * 11 / 12) <= side * side);
+            }
+    /* 23 December 2026: the lines stay even under the beams and the mask at any size, a whole multiple or not (the slot mask had a
+     * dark row every three cells, which beat with the lines: up to 19 % between two lines in the arcade style). A line's light:
+     * its rows' beam times the mask's mean across, the rows it shares with its neighbours counted by their part. */
+    static const int heights[] = {896, 900, 1000, 1050, 1080, 1200, 1440, 1600, 2016, 2160}, counts[] = {192, 224, 240, 256};
+    for (int style = 0; style < RR_CRT_STYLES; ++style)
+        for (int kind = 0; kind < 2 * RR_CRT_MASKS; ++kind)      /* flat and curved, in each « CRT mask » */
+            for (size_t i = 0; i < sizeof heights / sizeof heights[0]; ++i)
+                for (size_t j = 0; j < sizeof counts / sizeof counts[0]; ++j) {
+                    const RrCrtStyle *s = rr_crt_style(style);
+                    const int h = heights[i], lines = counts[j], curved = kind & 1, scale = rr_crt_mask_cell(s, h, lines, kind / 2);
+                    if (h < 7 * lines / 2) continue;          /* under 3.5 rows a line the beams themselves are uneven */
+                    double low = 1e9, high = 0;
+                    for (int line = 0; line < lines; ++line) {
+                        const double top = (double)line * h / lines, end = (double)(line + 1) * h / lines;
+                        double light = 0;
+                        for (int y = (int)top; y < end && y < h; ++y) {
+                            int mask = 0;
+                            for (int x = 0; x < 3 * scale; ++x) mask += (int)(rr_crt_mask_texel_style(x, y, curved ? s->mask_curved : s->mask_flat, s->mask_lo, scale) >> 8 & 255);
+                            light += (fmin(end, y + 1) - fmax(top, y)) * (255 - rr_crt_beam_alpha_style(y, h, lines, s->sigma, s->depth)) * mask;
+                        }
+                        low = fmin(low, light); high = fmax(high, light);
+                    }
+                    CHECK(high <= low * 1.04);
+                }
     /* arcade: darker gaps than soft at 1080 rows for 224 lines */
     int soft_hi = 0, arcade_hi = 0;
     for (int y = 0; y < 1080; ++y) {
@@ -132,6 +169,16 @@ static void style_checks(void) {
     /* the mask's cells: one pixel below 1,000 rows and for soft; arcade's grow on a tall screen and repeat at their size */
     CHECK(rr_crt_mask_scale(soft, 2160) == 1 && rr_crt_mask_scale(arcade, 900) == 1 && rr_crt_mask_scale(arcade, 1080) == 2 &&
           rr_crt_mask_scale(arcade, 2160) == 3);
+    /* « CRT mask »: the screen's pixels as they were, a stripe for half a pixel of the game, or for each; never finer than the style's */
+    uint32_t gain[256];      /* « true colours »: no colour past its place, the hue kept, the boost whole where there is room */
+    rr_lit_gains(gain, 115);
+    CHECK(rr_lit_pixel(0xff000000u, gain) == 0xff000000u && rr_lit_pixel(0xffffffffu, gain) == 0xffffffffu && rr_lit_pixel(0x80ff8000u, gain) == 0x80ff8000u);
+    CHECK((rr_lit_pixel(0xff282828u, gain) & 255) == 58 && (rr_lit_pixel(0xffc86400u, gain) >> 16 & 255) == 255 && (rr_lit_pixel(0xffc86400u, gain) >> 8 & 255) == 127);
+    CHECK(rr_crt_mask_cell(soft, 1080, 192, RR_CRT_MASK_SCREEN) == 1 && rr_crt_mask_cell(arcade, 2160, 224, RR_CRT_MASK_SCREEN) == 3);
+    CHECK(rr_crt_mask_cell(soft, 1080, 192, RR_CRT_MASK_GAME) == 2 && rr_crt_mask_cell(soft, 1080, 144, RR_CRT_MASK_GAME) == 3);
+    CHECK(rr_crt_mask_cell(soft, 2160, 224, RR_CRT_MASK_GAME) == 3 && rr_crt_mask_cell(soft, 4320, 224, RR_CRT_MASK_GAME) == 6);
+    CHECK(rr_crt_mask_cell(arcade, 1080, 480, RR_CRT_MASK_GAME) == 2 && rr_crt_mask_cell(soft, 200, 240, RR_CRT_MASK_GAME) == 1);
+    CHECK(rr_crt_mask_cell(soft, 1080, 0, RR_CRT_MASK_GAME) == 1 && rr_crt_mask_cell(soft, 1080, 192, 9) == 1);
     CHECK(rr_crt_mask_texel_style(0, 0, 0, 140, 2) == rr_crt_mask_texel_style(1, 1, 0, 140, 2));
     CHECK(rr_crt_mask_texel_style(0, 0, 0, 140, 2) != rr_crt_mask_texel_style(2, 0, 0, 140, 2));
     CHECK(rr_crt_mask_texel_style(0, 0, 0, 140, 2) == rr_crt_mask_texel_style(6, 0, 0, 140, 2));

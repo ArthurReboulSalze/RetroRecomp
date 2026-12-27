@@ -4,6 +4,7 @@ import hashlib
 import importlib.util
 import json
 from pathlib import Path
+from .disk_playlist import listed_disks
 from .paths import ROOT, ASSETS, selected_bios_path
 from .x68000_media import DISK_EXTENSIONS, identify_disk as read_disk, build_manifest, MachineConfig
 
@@ -57,18 +58,9 @@ def read_input(path):
         return X68000Input(path, (path,), disk.sha256, disk.size, path.stem)
     if path.suffix.casefold() != '.m3u':
         raise ValueError('X68000 accepts DIM/XDF or an explicit M3U disk set; command files are never executed.')
-    if path.stat().st_size > 32768:
-        raise ValueError('X68000 playlist exceeds 32 KiB.')
-    disks = []
-    for line in path.read_text(encoding='utf-8-sig').splitlines():
-        line = line.strip()
-        if not line or line.startswith('#'): continue
-        if '\x00' in line or '://' in line:
-            raise ValueError('Only local disk paths are accepted in an X68000 playlist.')
-        value = Path(line)
-        disks.append((value if value.is_absolute() else path.parent / value).resolve(strict=True))
-    if not 1 <= len(disks) <= 10 or len(set(disks)) != len(disks):
-        raise ValueError('An X68000 set requires one to ten distinct disks.')
+    disks = [disk.resolve(strict=True) for disk in listed_disks(path, DISK_EXTENSIONS, 10, 'an X68000')]
+    if len(set(disks)) != len(disks):
+        raise ValueError('An X68000 set requires distinct disks.')
     records = [read_disk(p) for p in disks]
     # Single disk and one-disk playlist identify the same game.
     identity = records[0].sha256 if len(records) == 1 else hashlib.sha256(

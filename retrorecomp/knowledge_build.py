@@ -24,7 +24,7 @@ SYSTEMS = tuple(profile.id for profile in all_profiles()
 
 def engines() -> dict:
     from . import core, gameboy, nes
-    from .console16 import REPOSITORIES
+    from .engine_checkouts import REPOSITORIES
     return {'sms': core.ENGINE_REV, 'gg': core.ENGINE_REV, 'gb': gameboy.ENGINE_REV,
             'nes': nes.ENGINE_REV, 'md': REPOSITORIES['md'][1], 'snes': REPOSITORIES['snes'][1]}
 

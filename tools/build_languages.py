@@ -2,6 +2,8 @@
 
 Games draw ASCII only: accents are dropped and German umlauts become ae/oe/ue,
 so no glyph table is shipped. The locales keep their accents for the converter.
+Every run first puts the locales in order (sorted by key, so two branches that
+add strings rarely meet); `--sort` does only that.
 `--cjk` also regenerates the converter's font subsets (needs fontTools and
 Noto Sans CJK); only derived subsets are shipped, never the complete fonts.
 """
@@ -80,6 +82,34 @@ def group_table(data, group) -> str:
     text += f'static const char *const {name}[][{count}] = {{'+NL + NL.join(rows_of(data, 'runtime:' + group)) + NL+'};'+NL
     text += f'#define {name.upper()}_ROWS (&{name}[0][0])'+NL+f'#define {name.upper()}_COUNT (sizeof({name})/sizeof({name}[0]))'+NL
     return text
+
+
+def locale_text(data) -> str:
+    """The one form of a locale file: every level sorted by key, accents as they are, a final newline (tests/test_languages.py)."""
+    return json.dumps(data, indent=2, ensure_ascii=False, sort_keys=True) + NL
+
+
+def _no_key_twice(pairs) -> dict:
+    keys = [key for key, _ in pairs]
+    twice = sorted({key for key in keys if keys.count(key) > 1}) if len(set(keys)) != len(keys) else []
+    if twice:       # json keeps the last one without a word: a merge that kept both sides would lose a text
+        raise ValueError(f'written twice in a locale: {twice}')
+    return dict(pairs)
+
+
+def read_locale(path) -> dict:
+    return json.loads(path.read_text(encoding='utf-8'), object_pairs_hook=_no_key_twice)
+
+
+def sort_locales(folder=ROOT/'assets/locales') -> list[str]:
+    """Write each locale in its one form; the names of those that were not."""
+    changed = []
+    for path in sorted(folder.glob('*.json')):
+        text = locale_text(read_locale(path)).encode('utf-8')
+        if path.read_bytes() != text:
+            path.write_bytes(text)
+            changed.append(path.name)
+    return changed
 
 
 def catalogue():
@@ -163,11 +193,16 @@ def mono_font(source):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--sort',action='store_true',help='only put assets/locales/*.json in order (sorted by key)')
     parser.add_argument('--cjk',type=Path,help='Noto Sans CJK collection: also regenerate converter font subsets')
     parser.add_argument('--mono',type=Path,help='fixed-width TTF (ShareTechMono-Regular.ttf): regenerate the log font')
     args = parser.parse_args()
     if args.mono:
         print(mono_font(args.mono))
+        return
+    for name in sort_locales():
+        print('sorted:', name)
+    if args.sort:
         return
     data = catalogue()
     print(f"{len(data['fr']['runtime'])} ASCII game strings in {len(GAME_LANGUAGES)} languages")

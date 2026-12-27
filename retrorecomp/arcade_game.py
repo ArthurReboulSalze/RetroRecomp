@@ -20,7 +20,7 @@ from .platforms import build_executable, build_jobs, cmake_target_args, sdl_inst
 PLAYER_FILES = ('arcade_player/arcade_dip_page.h', 'arcade_player/arcade_dip_page.c', 'arcade_player/arcade_saves.h', 'arcade_player/arcade_saves.c', 'arcade_player/arcade_hints.h', 'arcade_player/arcade_hints.c',
                 'arcade_player/arcade_board.h', 'arcade_player/arcade_core.h', 'arcade_player/arcade_core.c', 'arcade_player/arcade_window.h',
                 'arcade_player/arcade_main.c')
-HOST_FILES = ('cart_save.c', 'cart_save.h', 'console16_state.c', 'console16_state.h', 'console16_video.h', 'platform_io.c', 'platform_io.h', 'embedded_resources.h', 'retro_menu.c', 'retro_menu.h', 'font6x10.h',
+HOST_FILES = ('cart_save.c', 'cart_save.h', 'save_read.h', 'save_set_aside.h', 'console16_state.c', 'console16_state.h', 'console16_video.h', 'platform_io.c', 'platform_io.h', 'embedded_resources.h', 'retro_menu.c', 'retro_menu.h', 'font6x10.h',
               'font10x20.h', 'runtime_i18n.h', 'runtime_catalog.inc', 'retro_keyboard.h', 'display_settings.h', 'autofire.h', 'game_options.h', 'audio_filter.h',
               'audio_cushion.h', 'scanline_sdl.h', 'scanlines.h', 'xbr_sdl.h', 'xbr_filter.h', 'scale2x.h', 'gun16.h')
 # arcade_board.h: the bits of a player's pad word, by the catalogue's names.

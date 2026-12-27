@@ -100,7 +100,7 @@ class HarnessSourceTests(unittest.TestCase):
             self.assertTrue((self.ROOT / name).exists())
 
     def test_no_case_or_vector_file_is_in_the_repository(self):
-        tracked = (self.ROOT / 'tools/prepare_publication.py').read_text(encoding='utf-8')
+        tracked = (self.ROOT / 'tools/public-files.txt').read_text(encoding='utf-8')
         self.assertNotRegex(tracked, r'snes-vectors|SingleStepTests/65816/')
         gitignore = (self.ROOT / '.gitignore').read_text(encoding='utf-8')
         self.assertIn('.deps', gitignore)

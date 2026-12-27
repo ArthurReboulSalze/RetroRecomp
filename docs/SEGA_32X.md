@@ -148,7 +148,8 @@ copies by anchors (it stops when one moved), `native/s32x_machine/s32x_md.c` hol
 
 `tools/s32x_join_selftest.py` runs it on a cartridge written there, without a ROM: the three programs start by our boot, talk through the ports and draw a picture whose every point is compared with the one
 that was computed by hand; the interpreted machine and the native one must give the same frames, sound and memories; a run that is taken back and replayed must be the same too, and a quick state taken while the 68000 reads the four-player
-adapter must go on in a fresh process as the run it came from. `--defects` puts its table of mistakes back and must see each.
+adapter must go on in a fresh process as the run it came from. Its 68000 also runs `TAS` on two communication ports, on the DREQ length and on work RAM, and `NEGX` of zero with X set, each
+against a written value: both paths share the instruction's body, so comparing them would not show a mistake there ([CPU_68000.md](CPU_68000.md)); a wait on `TAS` is compared like the rest. `--defects` puts its table of mistakes back and must see each.
 
 **Conversions** (3 December 2026, cartridges read in place, no window, sound not heard). A conversion plays a route without input and one that presses Start and then moves, on the machine that interprets
 everything, then on the native one: picture, sound, registers and memories must be the same, frame by frame, for the file a player would receive too. That file then saves a quick state and a fresh process goes on

@@ -110,6 +110,28 @@ DEFINES = ('__LIBRETRO__', 'NEED_CD', 'NEED_DEINTERLACER', 'WANT_32BPP', 'MEDNAF
 INCLUDES = ('.', 'mednafen', 'mednafen/include', 'libretro-common/include', 'rhi', 'khronos/include')
 
 REPLACEMENTS: list[tuple[str, str, str]] = [
+    # The lid as the machine has it: the core kept a second copy of it that a loaded state did not update, so a disc change after a
+    # state taken in another one could open the lid instead of closing it (20 December 2026).
+    ('libretro.c',
+     'static bool disk_set_eject_state(bool ejected)\n{\n',
+     'static bool disk_set_eject_state(bool ejected)\n{\n'
+     '   /* Retro-Recomp modification (GPL-2.0, like this file): a loaded state moves the lid (see retrorecomp/psx_beetle.py). */\n'
+     '   eject_state = CD_TrayOpen;\n'),
+    # A 2,048-byte sector image (.iso) is given to the core as Mode 2 Form 1, the mode of a PlayStation disc's files: Beetle read the
+    # bytes and left the sector without its header, and the checksum it computes for such sectors was wrong (the table shifted before
+    # looking at the top bit), so its own reader refused them: the console saw an audio disc and no game started (20 December 2026).
+    ('mednafen/cdrom/lec.c',
+     '         r <<= 1;\n         if ((r & 0x80000000) != 0)\n            r ^= EDC_POLY;\n',
+     '         /* Retro-Recomp modification (GPL-2.0, like this file): the top bit is the one shifted out. */\n'
+     '         const bool out = (r & 0x80000000) != 0;\n'
+     '         r <<= 1;\n         if (out)\n            r ^= EDC_POLY;\n'),
+    ('mednafen/cdrom/CDAccess_Image.c',
+     '                     /*encode_mode2_form1_sector(lba + 150, buf);*/\n',
+     '                     /* Retro-Recomp modification (GPL-2.0, like this file): the sub-header of a data sector, then the header and\n'
+     '                      * the checks of the sector (see retrorecomp/psx_beetle.py). */\n'
+     '                     memset(buf + 16, 0, 8);\n'
+     '                     buf[18] = buf[22] = 0x08;\n'
+     '                     encode_mode2_form1_sector(lba + 150, buf);\n'),
     # The player's BIOS comes from memory (it is embedded in the game), never from a file: the session sets rr_psx_bios_data
     # before loading the disc; NULL keeps Beetle's own behaviour (its built-in OpenBIOS when no BIOS file is found).
     ('libretro.c',
@@ -518,6 +540,43 @@ REPLACEMENTS: list[tuple[str, str, str]] = [
      'static uint16_t SPURAM[524288 / sizeof(uint16_t)];\n'
      '/* Retro-Recomp modification (GPL-2.0, like this file): the sound RAM, read for the multiplayer digest. */\n'
      'const uint16_t *rr_psx_spu_ram(void) { return SPURAM; }\n'),
+    # SWC2 with the GTE disabled (COP2 off in the status register) raises Coprocessor Unusable, as on the console and as Beetle's own
+    # LWC2, MFC2 and the GTE commands do; Beetle stored the word (ps1-tests cpu/cop 19 of 19 with it, .build/test-roms, 4 December 2026).
+    ('mednafen/psx/cpu.c',
+     '    BEGIN_OPF(SWC2)\n        ITYPE;\n\tconst uint32_t address = GPR[rs] + immediate;\n\n\tif(MDFN_UNLIKELY(address & 0x3))\n',
+     '    BEGIN_OPF(SWC2)\n        ITYPE;\n\tconst uint32_t address = GPR[rs] + immediate;\n\n'
+     '\t/* Retro-Recomp modification (GPL-2.0, like this file): SWC2 with COP2 disabled (see retrorecomp/psx_beetle.py). */\n'
+     '\tif(MDFN_UNLIKELY(!(CP0.SR & (1U << (28 + 2)))))\n\t{\n\t new_PC = CPU_Exception(EXCEPTION_COPU, PC, new_PC, instr);\n\t}\n'
+     '\telse if(MDFN_UNLIKELY(address & 0x3))\n'),
+    # With « allow texture disable » (GP1 09h) off, a GP0(E1h) write clears GPUSTAT bit 15, as on the console; Beetle left it as it was
+    # (ps1-tests gpu/gp0-e1 12 of 12 with it, .build/test-roms, 4 December 2026).
+    ('mednafen/psx/gpu.c',
+     '   SetTPage(g, cmdw);\n\n   g->SpriteFlip = (cmdw & 0x3000);\n',
+     '   SetTPage(g, cmdw);\n\n'
+     '   /* Retro-Recomp modification (GPL-2.0, like this file): E1h clears texture disable when it may not change. */\n'
+     '   if(!g->TexDisableAllowChange && g->TexDisable)\n   {\n      g->TexDisable = false;\n      InvalidateTexCache(g);\n   }\n\n'
+     '   g->SpriteFlip = (cmdw & 0x3000);\n'),
+    # A DMA channel moves nothing while its enable bit in DPCR is off: the transfer stays pending, as on the console; Beetle ran it
+    # (ps1-tests dma/dpcr 15 of 15 with it, .build/test-roms, 4 December 2026).
+    ('mednafen/psx/dma.c',
+     'static INLINE bool ChCan(const unsigned ch, const uint32_t CRModeCache)\n{\n',
+     'static INLINE bool ChCan(const unsigned ch, const uint32_t CRModeCache)\n{\n'
+     '   /* Retro-Recomp modification (GPL-2.0, like this file): a channel runs only while DPCR enables it. */\n'
+     '   if(!(DMAControl & (8U << (ch * 4))))\n      return false;\n\n'),
+    # Every command the CD controller starts is told to the session (psx_session.c, the automatic disc change): a hook, NULL until the
+    # session sets it, so a program built from this tree without the session links and runs as before.
+    ('mednafen/psx/cdc.c',
+     'static const CDC_CTEntry Commands[0x20] =\n',
+     '/* Retro-Recomp modification (GPL-2.0, like this file): each command started, for the host (see retrorecomp/psx_beetle.py). */\n'
+     'void (*rr_psx_cd_hook)(unsigned command) = NULL;\n'
+     'static const CDC_CTEntry Commands[0x20] =\n'),
+    ('mednafen/psx/cdc.c',
+     '                        const CDC_CTEntry *command = &Commands[cdc->PendingCommand];\n'
+     '                        next_time = command->func(cdc, cdc->ArgsReceiveIn, cdc->ArgsReceiveBuf);\n',
+     '                        const CDC_CTEntry *command = &Commands[cdc->PendingCommand];\n'
+     '                        if (rr_psx_cd_hook)\n'
+     '                           rr_psx_cd_hook(cdc->PendingCommand);\n'
+     '                        next_time = command->func(cdc, cdc->ArgsReceiveIn, cdc->ArgsReceiveBuf);\n'),
 ]
 
 

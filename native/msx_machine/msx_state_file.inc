@@ -3,7 +3,8 @@
  * The file is the envelope the Z80 machines share (state_envelope.h: magic RRMSXST, schema 1, machine 1 MSX1 or 2 MSX2, the
  * cartridge's SHA-256), then the body: (1) the build binding, RR_MSX_STATE_ABI, 32 bytes the converter writes in
  * msx_game.h (the state layout, the BIOS, the mapper, the cartridge base, the mirror, the standard, the model, the mapper
- * RAM), compared and never applied; (2) the CPU and the loop's cycle; (3-9) the machine (msx_state.c). A state is
+ * RAM), compared and never applied; (2) the CPU and the loop's cycle, then, for a game of several disks, which disk of the
+ * set is in drive A; (3-9) the machine (msx_state.c), which holds that disk's bytes. A state is
  * checked whole on scratch copies (the CPU in a local, the machine in msx_state.c's scratch) and applied only then. Saved
  * and loaded at the service point (an instruction and the interrupt it may accept complete), the only point where the
  * loop's own locals hold nothing a state would need. */
@@ -12,6 +13,11 @@
 int msx_machine_state(MsxMachine *m, uint8_t *ram64, RetroStateIO *io);
 int msx_machine_state_check_io(const MsxMachine *m, const uint8_t *ram64, RetroStateIO *io, uint64_t *cycles);
 void msx_refresh_layout(MsxMachine *m);
+#if RR_MSX_DISKS > 1
+/* The player's (msx_player.c): the disk of the set in drive A, and another one put there. */
+static unsigned msx_drive_disk(void);
+static void msx_drive_put(unsigned index);
+#endif
 
 #define MSX_STATE_SCHEMA 1u
 /* The largest body: 4 MB of mapper RAM, the V9938 (VRAM, picture), the TMS9918A, the slots and the rest. */
@@ -43,15 +49,31 @@ static void msx_state_body(RetroStateIO *io)
     /* (2) the CPU: into a candidate, applied last */
     Z80State cpu = g_z80;
     msx_cpu_state(io, &cpu);
+#if RR_MSX_DISKS > 1
+    /* The machine's part below holds the bytes of the disk in drive A: that disk goes in before they are checked or read, or
+     * they would land on whichever disk the player has in now (issue 14). A check, or a refusal, puts the player's back. */
+    const unsigned before = msx_drive_disk();
+    const unsigned drive = (unsigned)rr_state_word(io, before, 1, RR_MSX_DISKS - 1);
+    if (io->ok && drive != before)
+        msx_drive_put(drive);
+#endif
     /* (3-9) the machine */
     if (io->mode == RR_STATE_CHECK) {
         uint64_t cycles = 0;
         if (!msx_machine_state_check_io(&machine, ram, io, &cycles) || cycles > cpu.cyc
             || cpu.cyc - cycles > MSX_CYCLES_PER_LINE)
             io->ok = false;
+#if RR_MSX_DISKS > 1
+        if (msx_drive_disk() != before)
+            msx_drive_put(before);
+#endif
         return;
     }
     msx_machine_state(&machine, ram, io);
+#if RR_MSX_DISKS > 1
+    if (io->mode == RR_STATE_APPLY && !io->ok && msx_drive_disk() != before)
+        msx_drive_put(before);
+#endif
     if (io->mode == RR_STATE_APPLY && io->ok) {
         g_z80 = cpu;
         msx_refresh_layout(&machine);

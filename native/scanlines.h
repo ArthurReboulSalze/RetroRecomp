@@ -75,6 +75,29 @@ static const RrCrtStyle *rr_crt_style(int style) { return &rr_crt_styles[style >
 static int rr_crt_mask_scale(const RrCrtStyle *style, int height) {
     return style->coarse_mask && height >= 1000 ? 1 + height / 1000 : 1;
 }
+/* What the player's « CRT mask » makes of it (26 December 2026, Arthur on a phone of 400 dots an inch, whose own pixels are too small
+ * to be seen): the screen's pixels, as above, or the game's, its red, green and blue stripes together as wide as a line of the machine
+ * is high. Whole output pixels, so that no stripe is wider than another, and never finer than the style's own. */
+enum { RR_CRT_MASK_SCREEN, RR_CRT_MASK_GAME, RR_CRT_MASKS };
+static int rr_crt_mask_cell(const RrCrtStyle *style, int height, int lines, int mask) {
+    const int own = rr_crt_mask_scale(style, height);
+    if (mask != RR_CRT_MASK_GAME || lines <= 0) return own;
+    const int parts = 3 * lines, cell = (height + parts / 2) / parts;
+    return cell > own ? cell < 64 ? cell : 64 : own;
+}
+
+/* A look's boost (an added copy's colour mod, of 255) as one gain for the three colours of a pixel, as far as its strongest one allows
+ * (gain[]: by that strongest one, in 256ths): the colour keeps its hue, where a clipped addition turns an orange yellow. */
+static void rr_lit_gains(uint32_t gain[256], int boost) {
+    for (uint32_t top = 0; top < 256; ++top) {
+        const uint32_t all = 256u * (255u + (uint32_t)boost) / 255u, most = 255u * 256u / (top ? top : 1u);
+        gain[top] = all < most ? all : most;
+    }
+}
+static uint32_t rr_lit_pixel(uint32_t p, const uint32_t gain[256]) {
+    const uint32_t r = p >> 16 & 255, g = p >> 8 & 255, b = p & 255, top = r > g ? r > b ? r : b : g > b ? g : b, by = gain[top];
+    return (p & 0xff000000u) | ((r * by + 128) >> 8) << 16 | ((g * by + 128) >> 8) << 8 | ((b * by + 128) >> 8);
+}
 
 /* One bright beam per console line, a Gaussian across the line (sigma: 0.24 of a line in the soft style), averaged over the
  * output row: the alpha of a black overlay. No dark gaps below two output rows a line (they cannot be resolved) or above 300
@@ -93,14 +116,18 @@ static uint8_t rr_crt_beam_alpha_style(int y, int height, int lines, double sigm
 static uint8_t rr_crt_beam_alpha(int y, int height, int lines) { return rr_crt_beam_alpha_style(y, height, lines, 0.24, 0.80); }
 
 /* The phosphor mask, screen space, multiplied over the picture (0xffRRGGBB, 0xff = keep). Kind 0: aperture grille,
- * vertical R G B stripes one cell wide; kind 1: slot mask, the stripes staggered every three rows with a thin gap. lo: the
- * unlit stripes' level (179: 70 %, the soft style); scale: the cell's size in output pixels. */
+ * vertical R G B stripes one cell wide; kind 1: slot mask, the stripes staggered every three rows, a little darker for the gaps
+ * between the slots. lo: the unlit stripes' level (179: 70 %, the soft style); scale: the cell's size in output pixels.
+ * The slot's gaps are a shade over every row, never a dark row of their own (23 December 2026, Arthur on the Neo Geo): a dark row
+ * every three cells is laid on the screen, the console's lines on the picture, and wherever the two periods differ (the arcade
+ * style at 2160 rows: 9 pixels against 224 lines of 9.64) whole groups of lines came out darker. CRTS' shadow mask, which the
+ * graphics card draws, has no such row. The light is the same on average: a quarter off one row in three. */
 static uint32_t rr_crt_mask_texel_style(int x, int y, int kind, int lo, int scale) {
     if (scale > 1) { x /= scale; y /= scale; }
     int phase = x % 3;
     if (kind == 1 && (y / 3) % 2) phase = (x + 1) % 3;
     int r = phase == 0 ? 255 : lo, g = phase == 1 ? 255 : lo, b = phase == 2 ? 255 : lo;
-    if (kind == 1 && y % 3 == 2) { r = r * 3 / 4; g = g * 3 / 4; b = b * 3 / 4; }
+    if (kind == 1) { r = (r * 11 + 6) / 12; g = (g * 11 + 6) / 12; b = (b * 11 + 6) / 12; }
     return 0xff000000u | (uint32_t)r << 16 | (uint32_t)g << 8 | (uint32_t)b;
 }
 static uint32_t rr_crt_mask_texel(int x, int y, int kind) { return rr_crt_mask_texel_style(x, y, kind, 179, 1); }

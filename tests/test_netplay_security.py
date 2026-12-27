@@ -261,6 +261,7 @@ class GameArgumentsTests(unittest.TestCase):
         from retrorecomp.netplay.launch import game_arguments
         self.assertEqual(game_arguments('ng', 'clock=enhanced\nsystem=aes'), ('--aes',))
         self.assertEqual(game_arguments('ng', 'system=mvs'), ('--mvs',))
+        self.assertEqual(game_arguments('ng', 'clock=standard\nsystem=home'), ('--home',))
         self.assertEqual(game_arguments('ng', 'system=other\nclock=standard'), ())
         self.assertEqual(game_arguments('cps1', 'system=aes'), ())
         self.assertEqual(game_arguments('ng', None), ())

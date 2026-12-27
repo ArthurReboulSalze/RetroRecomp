@@ -3,14 +3,20 @@ refuses it and says why, and that the shipped profiles match the records. No ROM
 machine state as one without is checked by `tools/gameboy_pgo_profile.py check` on real kept builds (it needs a ROM)."""
 import hashlib
 import json
+import os
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
 
-from retrorecomp import gameboy_pgo as pgo
+from retrorecomp import gameboy, gameboy_pgo as pgo
+from retrorecomp.gameboy_runtime import adapt_generated_project
 
 CLANG = 'llvm-mingw 20261006'
+ENGINE = Path(__file__).resolve().parents[1] / '.deps' / 'gb-recompiled'
+_NAME = 'gbrecomp.exe' if os.name == 'nt' else 'gbrecomp'      # one build folder per system, and one more per configuration with Visual Studio
+RECOMPILER = next((path for pattern in ('build-retrorecomp*/bin/', 'build-retrorecomp*/bin/Release/') for path in sorted(ENGINE.glob(pattern + _NAME))), None)
 
 
 def write(path: Path, text: str) -> None:
@@ -253,6 +259,29 @@ class ShippedProfileTests(unittest.TestCase):
         for model in ('dmg', 'cgb'):
             with self.subTest(model=model):
                 self.assertEqual(pgo.record_of(model).get('compiler'), f'llvm-mingw {toolchain.LLVM_MINGW_VERSION}')
+
+
+@unittest.skipUnless(RECOMPILER and (ENGINE / 'runtime/src/ppu.c').is_file(), 'the built Game Boy engine is not present')
+class ShippedProfileFitsTheRuntimeTests(unittest.TestCase):
+    """The profiles that ship were recorded on the runtime the converter makes today. The converter refuses a profile of another runtime and builds
+    without it: correct games, the speed measure lost. That happened from 1.15.0 to 1.15.6 and no test saw it."""
+    def test_the_recorded_digest_is_the_digest_of_a_project_made_now(self):
+        for model, variant, flag in (('dmg', gameboy.DMG, 0x00), ('cgb', gameboy.COLOR, 0x80)):
+            with self.subTest(model=model), tempfile.TemporaryDirectory() as folder:
+                project = Path(folder)
+                rom = bytearray(32768)                  # an authored program (JR to itself): the runtime does not depend on the game
+                rom[0x100:0x104] = bytes.fromhex('00c35001')
+                rom[0x150:0x152] = bytes.fromhex('18fe')
+                rom[0x143] = flag
+                (project / 'rom.gb').write_bytes(rom)
+                done = subprocess.run([str(RECOMPILER), str(project / 'rom.gb'), '-o', str(project), '--runtime-dir', str(ENGINE / 'runtime'),
+                                       '--output-prefix', 'game', '--no-comments'], capture_output=True, timeout=120,
+                                      creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+                self.assertEqual(done.returncode, 0, done.stderr[-500:])
+                adapt_generated_project(project, 'authored', '0' * 64, 'Authored', variant=variant)
+                self.assertEqual(pgo.runtime_digest(project), pgo.record_of(model).get('runtime_sha256'),
+                                 f'the runtime changed after the {model} profile was recorded: every conversion would build without it. Record it again '
+                                 'with tools/gameboy_pgo_profile.py record (docs/GAME_BOY.md)')
 
 
 if __name__ == '__main__':

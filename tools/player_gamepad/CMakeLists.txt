@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.21)
 project(RetroPlayerGamepad C)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 find_package(SDL2 CONFIG REQUIRED)
-add_library(retro_gamepad SHARED ../../native/player_gamepad.c)
+add_library(retro_gamepad SHARED converter_pads.c)
 # Windows: one name with every compiler (mingw would otherwise call it libretro_gamepad.dll). Linux keeps the usual
 # lib prefix, the name the converter loads (libretro_gamepad.so; the 1.8.0 Linux build stopped without it).
 if(WIN32)

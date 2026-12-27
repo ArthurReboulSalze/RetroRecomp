@@ -1,29 +1,29 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index c164c8a..5584bc8 100644
+index c1ddf93..427d664 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -217,7 +217,7 @@ endfunction()
+@@ -226,7 +226,7 @@ endfunction()
  
  if(SATURNLLR_SH2_INTERPRETER OR SATURNLLR_BIOS)
      add_executable(saturn-bios engine/mods.cpp runner/bios.c runner/battery.c runner/pad_replay.c runner/replay_session.c runner/perf_report.c
 -                   runner/host_sampler.c)
 +                   runner/host_sampler.c runner/learn_programs.c)
-     target_link_libraries(saturn-bios PRIVATE saturnllr::machine saturnllr::disc saturn_shared_atomic)
+     target_link_libraries(saturn-bios PRIVATE saturnllr::machine saturnllr::disc saturn_shared_atomic saturn_shared_presentation)
      set_property(SOURCE runner/bios.c APPEND PROPERTY COMPILE_DEFINITIONS
                   SATURNLLR_BUILD_PROFILE_NAME="${SATURNLLR_BUILD_PROFILE}")
 diff --git a/runner/bios.c b/runner/bios.c
-index f731d6a..a3cfe6f 100644
+index 32ad604..7a4f85c 100644
 --- a/runner/bios.c
 +++ b/runner/bios.c
-@@ -26,6 +26,7 @@
- #define SATURNLLR_VIDEO_PROVIDER "software"
+@@ -27,6 +27,7 @@
  #endif
  #include "battery.h"
+ #include "retro_presentation/png.h"
 +#include "learn_programs.h"
  #include "pad_replay.h"
  #include "perf_report.h"
  #include "replay_session.h"
-@@ -460,7 +461,7 @@ int SATURNLLR_RUNNER_ENTRY(int argc, char **argv)
+@@ -471,7 +472,7 @@ int SATURNLLR_RUNNER_ENTRY(int argc, char **argv)
                " [--capture-every <frames> <directory>] [--pad-replay <csv>] [--record-pad-reads <new-csv>]"
                " [--capture-from <first-field>]"
                " [--record-diagnostic <directory>] [--replay-diagnostic <directory>]"
@@ -31,8 +31,8 @@ index f731d6a..a3cfe6f 100644
 +              " [--learn-programs <path-prefix>] [--dump-sound-ram <new-file>] [--dump-high-ram <new-file>] [--dump-low-ram <new-file>]"
                " [--dump-scu-dsp <new-file>] [--dump-vdp1-ram <new-file>] [--dump-vdp1-frames <new-file>]"
                " [--dump-vdp2 <new-vram-file> <new-cram-file>]"
-               " [--frame <new-ppm-file>] [--frame-times <new-csv-file>] [--perf <new-json>] [--perf-window <first:count>]"
-@@ -480,6 +481,9 @@ int SATURNLLR_RUNNER_ENTRY(int argc, char **argv)
+               " [--frame <new-png-file>] [--frame-times <new-csv-file>] [--perf <new-json>] [--perf-window <first:count>]"
+@@ -491,6 +492,9 @@ int SATURNLLR_RUNNER_ENTRY(int argc, char **argv)
      const char *cue = NULL;
      const char *battery_path = NULL;
      const char *sound_dump = NULL;
@@ -42,7 +42,7 @@ index f731d6a..a3cfe6f 100644
      const char *high_ram_dump = NULL;
      const char *low_ram_dump = NULL;
      const char *scu_dsp_dump = NULL;
-@@ -595,6 +599,8 @@ int SATURNLLR_RUNNER_ENTRY(int argc, char **argv)
+@@ -606,6 +610,8 @@ int SATURNLLR_RUNNER_ENTRY(int argc, char **argv)
              battery_path = argv[++i];
          else if (strcmp(argv[i], "--dump-sound-ram") == 0 && !sound_dump && i + 1 < argc)
              sound_dump = argv[++i];
@@ -51,7 +51,7 @@ index f731d6a..a3cfe6f 100644
          else if (strcmp(argv[i], "--dump-high-ram") == 0 && !high_ram_dump && i + 1 < argc)
              high_ram_dump = argv[++i];
          else if (strcmp(argv[i], "--dump-low-ram") == 0 && !low_ram_dump && i + 1 < argc)
-@@ -1131,6 +1137,8 @@ int SATURNLLR_RUNNER_ENTRY(int argc, char **argv)
+@@ -1142,6 +1148,8 @@ int SATURNLLR_RUNNER_ENTRY(int argc, char **argv)
              saturn_replay_session_close(&diagnostic);
          }
      }
@@ -60,7 +60,7 @@ index f731d6a..a3cfe6f 100644
      SaturnPadReplay pad_replay;
      bool pad_ok = saturn_pad_replay_open(&pad_replay, machine, pad_replay_path, pad_record_path);
      pad_replay.strict = diagnostic_playback;
-@@ -1250,6 +1258,8 @@ int SATURNLLR_RUNNER_ENTRY(int argc, char **argv)
+@@ -1261,6 +1269,8 @@ int SATURNLLR_RUNNER_ENTRY(int argc, char **argv)
                  printf("%s=%" PRIu64 " pc=%08" PRIx32 "\n", unit, i, state->pc);
          }
          result = frame_mode ? saturn_machine_run_frame(machine) : saturn_machine_step(machine);
@@ -69,7 +69,7 @@ index f731d6a..a3cfe6f 100644
          if (code_image_count && !execution_path && result==SH2_STEP_OK) {
              bool complete=true;
              for (unsigned c=0;c<code_image_count;++c) complete &= code_images[c].captured;
-@@ -1489,6 +1499,8 @@ review_finished:
+@@ -1502,6 +1512,8 @@ review_finished:
          free(misses);
      }
  #endif

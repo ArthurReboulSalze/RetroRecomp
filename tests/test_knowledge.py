@@ -260,7 +260,7 @@ class KnowledgeTests(unittest.TestCase):
     def test_md_refresh_does_not_promote_observations_after_qualification(self):
         from datetime import datetime
         from tools.build_compilation_knowledge import build
-        from retrorecomp.console16 import REPOSITORIES
+        from retrorecomp.engine_checkouts import REPOSITORIES
         engine = REPOSITORIES['md'][1]
         reports = self.root / 'reports'
         report_path = reports / 'Mega Drive/datas/reports/fixture/conversion-report.json'

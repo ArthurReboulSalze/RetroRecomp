@@ -45,6 +45,7 @@ static size_t msx_session_save(void *out, size_t capacity);
 static bool msx_session_save_put(const void *in, size_t size);
 static void msx_session_begin(uint64_t clock);
 static bool msx_session_save_commit(void);
+static unsigned msx_save_notice(void);           /* what became of the SRAM's file and of the disks' copies (RrhkMachine.save_notice) */
 /* What a frame does outside the machine (the cartridge's SRAM file, the copies of written disks): off for silent frames and for a
  * guest during a whole session, the process's end included (a guest never writes its own save). */
 static bool msx_effects_allowed = true;
@@ -57,6 +58,7 @@ static bool msx_effects_allowed = true;
  * after the game last wrote and when the game closes; the embedded disks are never changed. Page Up / Page Down (the computers'
  * keys, rrhk_computer.inc) put the previous or next disk in drive A. */
 #if RR_MSX_DISKS
+#include "disk_copies.inc"
 static const uint32_t disk_sizes[RR_MSX_DISKS] = RR_MSX_DISK_SIZES;
 static uint8_t disk_data[RR_MSX_DISKS][2u * MSX_FDC_TRACKS * MSX_FDC_SPT * MSX_FDC_SECTOR];
 static uint8_t disk_dirty[RR_MSX_DISKS];
@@ -78,46 +80,33 @@ static uint32_t play_media_commands, play_media_boot;
 static int play_media_ready;
 #endif
 
-static int disk_copy_path(unsigned n, wchar_t *out)
-{
-    char path[1100];
-    snprintf(path, sizeof path, "%s/disk-%u.dsk", disk_folder, n + 1);
-    return rr_from_utf8(path, out, 1100);
-}
+/* The copies themselves are native/disk_copies.inc's, as on the Amstrad CPC. */
+static RrDiskCopies copies;
 
 static void disks_load_copies(void)
 {
-    for (unsigned n = 0; n < RR_MSX_DISKS; ++n) {
-        wchar_t path[1100];
-        if (!disk_copy_path(n, path)) continue;
-        FILE *f = rr_fopen(path, L"rb");
-        if (!f) continue;
-        static uint8_t copy[sizeof disk_data[0]];
-        size_t got = fread(copy, 1, sizeof copy, f);
-        fclose(f);
-        if (got == disk_sizes[n])                /* a copy of another size is not this disk's: the embedded one is kept */
-            memcpy(disk_data[n], copy, got);
-    }
+    rr_disk_copies_init(&copies, disk_folder);
+    copies.count = RR_MSX_DISKS;
+    for (unsigned n = 0; n < RR_MSX_DISKS; ++n) copies.disk[n] = (RrDiskImage){ disk_data[n], disk_sizes[n], 0, 0 };
+    rr_disk_copies_load(&copies);
 }
 
-static void disks_save(void)
+static int disks_write(int (*write)(RrDiskCopies *))
 {
-    if (!disk_copies) return;
+    if (!disk_copies) return 1;
     disk_take_written();
-    for (unsigned n = 0; n < RR_MSX_DISKS; ++n) {
-        if (!disk_dirty[n]) continue;
-        wchar_t path[1100], staged[1100];
-        if (!disk_copy_path(n, path)) continue;
-        swprintf(staged, 1100, L"%ls.tmp", path);
-        FILE *f = rr_fopen(staged, L"wb");
-        if (!f) continue;
-        int ok = fwrite(disk_data[n], 1, disk_sizes[n], f) == disk_sizes[n] && rr_flush_file(f);
-        ok = fclose(f) == 0 && ok;
-        if (ok && rr_replace(staged, path)) disk_dirty[n] = 0; else rr_remove(staged);
-    }
+    for (unsigned n = 0; n < RR_MSX_DISKS; ++n) copies.disk[n].dirty = disk_dirty[n];
+    const int ok = write(&copies);
+    for (unsigned n = 0; n < RR_MSX_DISKS; ++n) disk_dirty[n] = copies.disk[n].dirty;
+    return ok;
 }
+static void disks_save(void) { disks_write(rr_disk_copies_save); }
+/* The host, when a match ends cleanly; alone (a phone's player leaves the screen), a copy that could not be written stays due. */
+static int disks_commit(void) { return disks_write(rrhk_session_active() ? rr_disk_copies_commit : rr_disk_copies_save); }
 
 static void disks_at_exit(void) { if (msx_effects_allowed) disks_save(); }
+
+static bool disks_aside(void) { return copies.aside != 0; }
 
 /* What the game wrote on the disk in drive A: that disk's copy is due (disks_save) and its bytes travel with every snapshot from
  * now on (msx_snapshot.inc). */
@@ -135,15 +124,26 @@ static int disk_dirty_any(void)
     return 0;
 }
 
+/* Disk `index` of the set in drive A, what the game wrote on the one taken out kept. Every change of disk in a run goes through
+ * here: the player's keys, the game's own request, a route, a quick state (msx_state_file.inc), a match's state (msx_snapshot.inc). */
+static void msx_drive_put(unsigned index)
+{
+    disk_take_written();
+    disk_index = index;
+    msx_fdc_insert(&fdc, 0, disk_data[index], disk_sizes[index], 0);
+}
+
+#if RR_MSX_DISKS > 1
+static unsigned msx_drive_disk(void) { return disk_index; }
+#endif
+
 static void disks_swap(void)
 {
     if (want_eject) want_eject = false;          /* eject is not offered: a disk game always has a disk in drive A */
     if (!want_swap) return;
     want_swap = false;
     if (RR_MSX_DISKS < 2 || swap_drive) { player_notice(RR_MSX_DISKS < 2 ? "This game has one disk" : "Drive B is not used"); return; }
-    disk_take_written();
-    disk_index = (disk_index + RR_MSX_DISKS + (swap_direction < 0 ? RR_MSX_DISKS - 1u : 1u)) % RR_MSX_DISKS;
-    msx_fdc_insert(&fdc, 0, disk_data[disk_index], disk_sizes[disk_index], 0);
+    msx_drive_put((disk_index + RR_MSX_DISKS + (swap_direction < 0 ? RR_MSX_DISKS - 1u : 1u)) % RR_MSX_DISKS);
 #if RR_MSX_DISKS > 1
     rr_media_changed(&play_media);
 #endif
@@ -156,10 +156,7 @@ static void disks_swap(void)
 /* A route's disk change in a headless run (msx_route.inc): disk `index` of the embedded ones in drive A. */
 static void msx_route_disk(unsigned index)
 {
-    if (index >= RR_MSX_DISKS) return;
-    disk_take_written();
-    disk_index = index;
-    msx_fdc_insert(&fdc, 0, disk_data[index], disk_sizes[index], 0);
+    if (index < RR_MSX_DISKS) msx_drive_put(index);
 }
 static MsxFdc *msx_route_fdc(void) { return &fdc; }
 static unsigned msx_route_disk_count(void) { return RR_MSX_DISKS; }
@@ -167,7 +164,9 @@ static unsigned msx_route_disk_count(void) { return RR_MSX_DISKS; }
 static void msx_route_disk(unsigned index) { (void)index; }
 static MsxFdc *msx_route_fdc(void) { return NULL; }
 static unsigned msx_route_disk_count(void) { return 0; }
+static bool disks_aside(void) { return false; }
 #endif
+static unsigned msx_save_notice(void) { const unsigned sram = msx_sram_notice(); return sram ? sram : rrc_save_aside_notice(disks_aside()); }
 
 /* The cartridge's battery SRAM (msx_cart.c, msx_sram.c), when the conversion found one (RR_MSX_SRAM_BIT): beside the game in a
  * window; a headless run touches no file unless --sram names one. Its report gives the memory's hash at the start and at the
@@ -215,9 +214,7 @@ static void play_disk_request(void)
     }
     if (!msx_media_due(&play_media, &fdc, &play_media_commands, &play_media_boot))
         return;
-    disk_take_written();
-    disk_index = (disk_index + 1u) % RR_MSX_DISKS;
-    msx_fdc_insert(&fdc, 0, disk_data[disk_index], disk_sizes[disk_index], 0);
+    msx_drive_put((disk_index + 1u) % RR_MSX_DISKS);
     char text[96];
     snprintf(text, sizeof text, rrhk_tr("The game asked for a disk: disk %u of %u in drive A",
                                         "Le jeu demande une disquette : disquette %u sur %u dans le lecteur A"), disk_index + 1u,
@@ -248,6 +245,9 @@ static bool msx_game_state_file(const wchar_t *path, bool load)
         return msx_state_save(path) == RR_STATE_OK;
     if (msx_state_load(path) != RR_STATE_OK)
         return false;
+#if RR_MSX_DISKS > 1
+    rr_media_changed(&play_media);            /* a disk request still waiting belongs to the moment left */
+#endif
     handed_this_frame = machine.line >= machine.vblank_line;
     return true;
 }
@@ -284,7 +284,7 @@ static wchar_t state_save_file[32768], state_load_file[32768];
 static unsigned long state_save_at;
 static int state_save_due, state_load_due;
 
-/* A path given on the command line: argv is in the ANSI code page on Windows (the game's manifest names no UTF-8 code page),
+/* A path given on the command line: argv is in the process's code page on Windows (UTF-8 by the game's manifest, the PC's own before Windows 10 1903),
  * as fopen reads the other options' paths; UTF-8 elsewhere. */
 static int headless_path(const char *v, wchar_t *out)
 {
@@ -336,19 +336,12 @@ static void msx_main_service(void)
         return;
     }
     if (sram_size) {
-        /* A save the game could not use never stops it: it is set aside, the game starts blank, the player is told once. */
-        static int told;
-        if (!told) {
-            told = 1;
-            unsigned state = msx_sram_notice();
-            if (state == 1) rrhk_notice(rr_tr("Save unreadable: set aside"), 6000);
-            else if (state == 2) rrhk_notice(rr_tr("Save unreadable: saving is off"), 6000);
-        }
         if (msx_effects_allowed)
             msx_sram_flush(SDL_GetTicks64(), false);
     }
 #if RR_MSX_DISKS
     disks_swap();
+    rrc_save_held_notice(copies.refused, RR_MSX_DISKS == 1);
     {   /* what the game wrote goes to its copy once the disk has been quiet for about three seconds */
         static unsigned quiet;
         if (fdc.disk[0].written) { disk_take_written(); quiet = 0; }
@@ -478,6 +471,7 @@ static int setup_machine(void)
     }
     if (disk_copies)
         disks_load_copies();
+    disks_keep_base();
     memset(&fdc, 0, sizeof fdc);
     msx_set_disk_interface(&machine, 2, slot0 + 0x10000, &fdc, 8);
     msx_fdc_insert(&fdc, 0, disk_data[0], disk_sizes[0], 0);
@@ -500,6 +494,7 @@ static int run(void)
             disk_folder[n - 11] = 0;
             disk_copies = 1;
             disks_load_copies();
+            disks_keep_base();
             msx_fdc_insert(&fdc, 0, disk_data[0], disk_sizes[0], 0);
             atexit(disks_at_exit);
         }

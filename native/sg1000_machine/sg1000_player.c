@@ -41,6 +41,7 @@
 #include "sg1000_game.h"
 #include "embedded_resources.h"
 #include "platform_io.h"
+#include "hostkit/hostkit_home.h"
 
 static char state_file_utf8[1100] = "quick.rrstate";
 static uint32_t rom_bytes;                      /* the cartridge as the machine sees it: whole 8 KiB regions */
@@ -113,7 +114,7 @@ static wchar_t state_save_file[32768], state_load_file[32768];
 static unsigned long state_save_at;
 static int state_save_due, state_load_due;
 
-/* A path given on the command line: argv is in the ANSI code page on Windows (the game's manifest names no UTF-8 code page), as fopen
+/* A path given on the command line: argv is in the process's code page on Windows (UTF-8 by the game's manifest, the PC's own before Windows 10 1903), as fopen
  * reads the other options' paths; UTF-8 elsewhere. */
 static int headless_path(const char *v, wchar_t *out)
 {
@@ -245,14 +246,15 @@ static void sg_main_service(void)
     }
 }
 
-/* The game's own folder beside the executable, datas/games/sg1000-<identity>, as on the other machines: its quick state lives there. */
+/* The game's own folder, datas/games/sg1000-<identity>, as on the other machines: its quick state lives there. The folder is the
+ * executable's, or the bundle's that started it (RETRO_RECOMP_HOME, hostkit/hostkit_home.h): the same game keeps one state alone and
+ * in a bundle. */
 static void prepare_data_folder(void)
 {
-    static char folder[1024];
-    char *base = SDL_GetBasePath();
-    size_t start = base ? strlen(base) : 0;
-    int n = snprintf(folder, sizeof folder, "%sdatas/games/sg1000-%.12s", base ? base : "", RR_SG_IDENTITY);
-    SDL_free(base);
+    static char folder[1024], base[1024];
+    if (!rr_home_base_utf8(base, sizeof base)) base[0] = 0;
+    size_t start = strlen(base);
+    int n = snprintf(folder, sizeof folder, "%sdatas/games/sg1000-%.12s", base, RR_SG_IDENTITY);
     if (n <= 0 || n >= (int)sizeof folder) return;              /* keep the state in the working folder */
     for (size_t i = start; ; i++) {
         char c = folder[i];

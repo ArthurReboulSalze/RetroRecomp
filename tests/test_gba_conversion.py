@@ -29,6 +29,14 @@ def seen_bytes(count, seed):
 
 
 class AnalysisTests(unittest.TestCase):
+    def test_an_arm_root_is_a_word_address(self):
+        rom = pseudo_random(0x1000, 3)
+        learned, left = analysis.observations_from_misses([analysis.Miss(0x08000206, False), analysis.Miss(0x08000206, True)], rom, None)
+        self.assertEqual((learned.roots, left), ({0x204, 0x207}, []))
+        # a store written before the engine aligned its ARM jumps: the wrong root is left out, the others stay
+        document = analysis.record('ab' * 32, 0x1000, '0' * 40, analysis.Observations({0x100, 0x206, 0x207}))
+        self.assertEqual(analysis.observations_of(document).roots, {0x100, 0x207})
+
     def test_a_miss_proposal_is_read(self):
         text = ('# header\n[[extra_func]]\naddr = 0x030015D8\nmode = "arm"\n'
                 'note = "proposed from self-heal miss-log; bridged x3606"\n\n'
@@ -352,6 +360,23 @@ class BuildTests(unittest.TestCase):
         self.assertEqual(forced, [False, True])           # only the reference run asks for the engine's interpreter alone
 
 
+    def test_the_error_keeps_the_engines_reason(self):
+        # The end of a real output: the reason stands between details that say nothing alone.
+        output = ('self_heal_recompile=ENABLED backend=gcc\n'
+                  'save_flushed path="C:\\Users\\someone\\game.sav" size=512\n'
+                  'runtime_arm: bridge state for 0x0804F39E: mode=call entry_depth=3\n  last 0 bridged control transfers (oldest first):\n'
+                  'runtime_arm: SELF-HEAL bridge hit interpreter Undefined at pc=0x0804F3C2 while bridging dispatch miss 0x0804F39E.\n'
+                  'runtime_trace: last 0 event(s)\n'
+                  'self_heal: compile FAILED for 0x0804F39E (arm): gcc exit -1\n')
+        self.assertEqual(build.last_words(output),
+                         'runtime_arm: SELF-HEAL bridge hit interpreter Undefined at pc=0x0804F3C2 while bridging dispatch miss 0x0804F39E.')
+        self.assertEqual(build.last_words('first\nsecond\nthird\nfourth\n'), 'second | third | fourth')     # no known word: the last lines
+        self.assertEqual(build.last_words(''), '')
+        cut = build.last_words('cannot open "C:\\Users\\Some One\\folder\\game.sav"\ncannot open /home/someone/game.sav')
+        self.assertEqual(cut, 'cannot open "game.sav" | cannot open game.sav')                             # no folder name in a report
+        self.assertEqual(len(build.last_words('abort ' + 'x' * 5000)), build.LAST_WORDS)
+
+
 class RecompilerLockTests(unittest.TestCase):
     def test_two_conversions_of_a_batch_build_the_recompiler_one_after_the_other(self):
         import threading
@@ -394,6 +419,51 @@ class ConversionTests(unittest.TestCase):
         self.assertIsNone(gba_conversion._matches(make('a', 5, 3), make('a', 5)))
         self.assertIsNone(gba_conversion._matches(make('', None), make('', None, 1)))
 
+    def passes_of(self, hangs, asked=3):
+        """The conversion loop alone, every tool of it replaced: each pass learns one new root, and the generator never ends on the passes `hangs` says.
+        Returns (roots built and time allowed per pass, what was said, the error it ends with)."""
+        from retrorecomp import knowledge, platforms, core
+        builds, said = [], []
+
+        def generate(recompile, rom, config, out, emit, timeout):
+            builds.append((config.read_text(encoding='utf-8').count('[[extra_func]]'), timeout))
+            if len(builds) in hangs:
+                raise build.GeneratorTimeout('The generator did not end')
+            return {'functions': 1, 'shards': 1}
+
+        def scenario(host, rom, sha1, bios, folder, name, frames, script, timeout=900, reference=False):
+            misses = f'[[extra_func]]\naddr = 0x{0x08000200 + 0x10 * len(builds):08X}\nmode = "thumb"\n'
+            return build.Run(name, frames, 0, '', {'interpreted_insns': 5}, misses, None, '', 'other' if reference else 'sha', 1, 'm', 'c', audio_hash='s', audio_samples=1)
+
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            rom = root / 'game.gba'
+            rom.write_bytes(synthetic_cartridge())
+            nothing = lambda *a, **k: root
+            with patch.dict(os.environ, {'RETRO_RECOMP_LIBRARY_DIR': str(root / 'library')}), patch('retrorecomp.paths.ROOT', root), \
+                    patch.object(gba, 'bios_status', lambda path: 'known'), patch('retrorecomp.paths.selected_bios_path', nothing), \
+                    patch.object(platforms, 'require_backend', nothing), patch.object(core, 'toolchain', lambda: ('cmake', 'Ninja')), \
+                    patch.object(engine, 'checkout', nothing), patch.object(engine, 'stage', lambda *a: (root, [])), \
+                    patch.object(build, 'recompiler', nothing), patch.object(build, 'generate_bios', nothing), patch.object(build, 'host_project', nothing), \
+                    patch.object(build, 'build_host', nothing), patch.object(build, 'generate_game', generate), patch.object(build, 'run_scenario', scenario), \
+                    patch.object(knowledge, 'qualified_game', lambda *a: None), patch.object(knowledge, 'imported_game', lambda *a: None):
+                with self.assertRaises(ConversionError) as caught:
+                    gba_conversion.convert(rom, passes=asked, player=False, emit=said.append)
+        return builds, '\n'.join(said), str(caught.exception)
+
+    def test_a_generator_that_never_ends_after_a_pass_that_did_goes_back_to_that_pass(self):
+        builds, said, error = self.passes_of(hangs={3})
+        self.assertEqual([count for count, _ in builds], [0, 1, 2, 1])                          # the third pass's new root is what is left out
+        self.assertIn('the generator of pass 3 never ended', said)
+        self.assertIn('different states (different: the picture)', error)                       # the conversion went on to its check
+        self.assertEqual([timeout for _, timeout in builds], [build.GENERATION_TIMEOUT] + [build.RECEIVED_GENERATION_TIMEOUT] * 3)
+        builds, said, error = self.passes_of(hangs={1})                                        # nothing to go back to: the error says which pass
+        self.assertEqual(len(builds), 1)
+        self.assertIn('pass 1: The generator did not end', error)
+        builds, said, error = self.passes_of(hangs={2, 3})                                     # the pass rebuilt hangs too: one attempt only
+        self.assertEqual(len(builds), 3)
+        self.assertIn('pass 3: The generator did not end', error)
+
     def test_a_conversion_whose_native_run_failed_or_differs_is_refused(self):
         make = lambda code=0, aborted='': build.Run('s', 10, code, '', {}, '', None, aborted, 'sha', 1, 'm', 'c', audio_hash='s', audio_samples=1)
         row = lambda name, match: {'scenario': name, 'reference_match': match}
@@ -403,6 +473,12 @@ class ConversionTests(unittest.TestCase):
         self.assertEqual(len(failures), 1)
         self.assertIn('generic', failures[0])
         self.assertIn('different states', failures[0])
+        # the error names what differs, and only that
+        other = {'generic': build.Run('s', 10, 0, '', {}, '', None, '', 'sha', 41, 'm', 'other', audio_hash='s', audio_samples=2)}
+        failures = gba_conversion.validation_failures([row('generic', False)], good, other)
+        self.assertIn('(different: the cycle count (-40), the CPU registers, the sound)', failures[0])
+        stopped = {'boot': make(3, 'the interpreter stopped')}
+        self.assertIn('exit code 3: the interpreter stopped', gba_conversion.validation_failures([row('boot', None)], good, stopped)[0])
         broken = {'boot': make(3, 'bridge stopped'), 'generic': make()}                       # an errored native run used to be left out of the verdict
         failures = gba_conversion.validation_failures([row('boot', None), row('generic', True)], broken)
         self.assertEqual(len(failures), 1)

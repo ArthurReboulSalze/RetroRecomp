@@ -191,6 +191,46 @@ static void colour_mode_registers(void) {
     gb_context_destroy(ctx);
 }
 
+/* The LY=LYC interrupt of a visible line (gameboy_hardware.adapt_lyc_interrupt): requested at dot 4 of the line, in mode 2, once a frame, and the CPU that
+ * waits in HALT is awake at its next step. Run one step at a time, in both speeds (a step is at most four dots). */
+static void lyc_interrupt(void) {
+    static const uint8_t wait[] = { 0xF3, 0x76, 0x00, 0xAF, 0xE0, 0x0F, 0x18, 0xF9 };      /* DI ; HALT ; NOP ; XOR A ; LDH (IF),A ; JR HALT */
+    static const uint8_t fast[] = { 0xF3, 0x3E, 0x01, 0xE0, 0x4D, 0x10, 0x00, 0x76, 0x00, 0xAF, 0xE0, 0x0F, 0x18, 0xF9 };    /* and the speed switch first */
+    static const uint8_t lines[] = { 1, 15, 88, 143 };
+    for (unsigned speed = 0; speed < 2; ++speed) {
+        for (unsigned i = 0; i < sizeof lines; ++i) {
+            GBContext* ctx = speed ? fresh(fast, sizeof fast) : fresh(wait, sizeof wait);
+            GBPPU* ppu = (GBPPU*)ctx->ppu;
+            lcd_off(ctx);
+            gb_write8(ctx, 0xFFFF, 0x02);                         /* STAT alone wakes the CPU, by the LY=LYC source alone */
+            gb_write8(ctx, 0xFF45, lines[i]);
+            for (unsigned step = 0; step < 100000 && !(ctx->halted && ctx->cgb_double_speed == speed); ++step) gb_run_cycles(ctx, 4);
+            CHECK(ctx->halted && ctx->cgb_double_speed == speed);
+            gb_write8(ctx, 0xFF41, 0x40);
+            gb_write8(ctx, 0xFF40, 0x91);
+            gb_write8(ctx, 0xFF0F, 0x00);
+            unsigned requests = 0;
+            for (unsigned frame = 0; frame < 3;) {
+                const unsigned before = ctx->io[0x0F] & 0x02u;
+                gb_run_cycles(ctx, 4);
+                if (!before && (ctx->io[0x0F] & 0x02u)) {
+                    ++requests;
+                    CHECK(ppu->scanline == lines[i] && ppu->ly == lines[i]);
+                    CHECK(ppu->mode == PPU_MODE_OAM && ppu->visible_mode == PPU_MODE_OAM);
+                    CHECK(ppu->mode_cycles >= 4u && ppu->mode_cycles < 8u);
+                    CHECK((ppu->stat & 0x04u) != 0);              /* and the equality shows in STAT */
+                    const unsigned dot = ppu->mode_cycles;
+                    gb_run_cycles(ctx, 4);
+                    CHECK(!ctx->halted && ppu->mode_cycles <= dot + 4u);
+                }
+                if (ctx->frame_done) { gb_reset_frame(ctx); ++frame; }
+            }
+            CHECK(requests == 3);
+            gb_context_destroy(ctx);
+        }
+    }
+}
+
 int main(void) {
     work_ram_banks();
     const unsigned banks = checks_run;
@@ -203,7 +243,9 @@ int main(void) {
     speed_switch();
     colour_mode_registers();
     const unsigned rest = checks_run - banks - video - palettes - dma;
-    printf("{\"gbc_hardware_checks\":{\"work_ram_banks\":%u,\"video_banks\":%u,\"palette_ports\":%u,\"hdma\":%u,\"speed_and_registers\":%u,\"total\":%u}}\n",
-           banks, video, palettes, dma, rest, checks_run);
+    lyc_interrupt();
+    const unsigned lyc = checks_run - banks - video - palettes - dma - rest;
+    printf("{\"gbc_hardware_checks\":{\"work_ram_banks\":%u,\"video_banks\":%u,\"palette_ports\":%u,\"hdma\":%u,\"speed_and_registers\":%u,\"lyc_interrupt\":%u,\"total\":%u}}\n",
+           banks, video, palettes, dma, rest, lyc, checks_run);
     return 0;
 }

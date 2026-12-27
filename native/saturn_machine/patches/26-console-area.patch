@@ -1,0 +1,69 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 5c7d298..905f477 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -85,6 +85,11 @@ if(SATURNLLR_DISC STREQUAL "direct")
+ elseif(NOT SATURNLLR_DISC STREQUAL "drive")
+     message(FATAL_ERROR "SATURNLLR_DISC must be drive or direct")
+ endif()
++set(SATURNLLR_SMPC_AREA 4 CACHE STRING "The console's area code (4 North America, 1 Japan)")
++if(NOT SATURNLLR_SMPC_AREA STREQUAL "4" AND NOT SATURNLLR_SMPC_AREA STREQUAL "1")
++    message(FATAL_ERROR "SATURNLLR_SMPC_AREA must be 4 (North America) or 1 (Japan)")
++endif()
++target_compile_definitions(saturnllr_machine PUBLIC SATURNLLR_SMPC_AREA=${SATURNLLR_SMPC_AREA})
+ set(SATURNLLR_BOOT direct CACHE STRING "Saturn boot provider (firmware or direct)")
+ set_property(CACHE SATURNLLR_BOOT PROPERTY STRINGS firmware direct)
+ if(SATURNLLR_BOOT STREQUAL "direct")
+diff --git a/engine/boot_direct.c b/engine/boot_direct.c
+index 880dc18..bdbb644 100644
+--- a/engine/boot_direct.c
++++ b/engine/boot_direct.c
+@@ -84,8 +84,8 @@ const char *saturn_boot_direct(const SaturnDiscSource *disc, const uint8_t *bios
+     const uint32_t fad = disc->layout.start_fad[0];
+     if (!copy_data(disc, fad, ip, DATA_BYTES) || memcmp(ip, "SEGA SEGASATURN ", 16))
+         return "invalid Saturn System ID on track 1";
+-    if (!memchr(ip + 0x40, SATURN_SMPC_NORTH_AMERICA_AREA, 10))
+-        return "disc region does not match the North American console";
++    if (!memchr(ip + 0x40, SATURN_SMPC_AREA_LETTER, 10))
++        return "disc region does not match the console's area";
+     const uint32_t ip_size = saturn_read_be(ip + 0xe0, 4);
+     /* The smallest Initial Program holds the System ID, the security code and one area code
+        (0xe20 bytes; Power Slave declares 0xe2c): the application test below checks the rest. */
+@@ -152,7 +152,7 @@ const char *saturn_boot_direct(const SaturnDiscSource *disc, const uint8_t *bios
+     /* The validated security and area blocks precede the original AIP. The
+        firmware's license presentation and wait loop are outside this path. */
+     const uint32_t entry = HIGH_RAM + IP_OFFSET + application;
+-    saturn_write_be(high_ram + 0x21c, 4, SATURN_SMPC_NORTH_AMERICA_REGION);
++    saturn_write_be(high_ram + 0x21c, 4, SATURN_SMPC_AREA);
+     /* The slave ROM polls this mailbox before entering the work-RAM service. */
+     saturn_write_be(high_ram + 0x240, 4, UINT32_C(0x32524459)); /* 2RDY */
+     saturn_write_be(high_ram + 0x248, 4, IP_OFFSET);
+diff --git a/engine/smpc.c b/engine/smpc.c
+index 92ad746..db77b38 100644
+--- a/engine/smpc.c
++++ b/engine/smpc.c
+@@ -271,7 +271,7 @@ static void report_status(SaturnSmpc *smpc, bool sound_running, uint64_t clocks)
+     smpc->output[0] = (smpc->rtc_set ? 0x80 : 0) | (smpc->reset_disabled ? 0x40 : 0);
+     memcpy(&smpc->output[1], smpc->rtc, sizeof(smpc->rtc));
+     smpc->output[8] = 0;
+-    smpc->output[9] = SATURN_SMPC_NORTH_AMERICA_REGION;
++    smpc->output[9] = SATURN_SMPC_AREA;
+     smpc->output[10] = (uint8_t)(0x2e | (smpc->slave_on ? 0x10 : 0) |
+                                 (smpc->clock_hz == SATURN_NTSC_352_HZ ? 0x40 : 0) | sound_running);
+     smpc->output[11] = 0x40;
+diff --git a/engine/smpc.h b/engine/smpc.h
+index 2511a8f..63a9e20 100644
+--- a/engine/smpc.h
++++ b/engine/smpc.h
+@@ -4,6 +4,11 @@
+ #include "saturnllr/machine.h"
+ 
+ enum { SATURN_SMPC_NORTH_AMERICA_REGION = 4, SATURN_SMPC_NORTH_AMERICA_AREA = 'U' };
++/* The console's area code, as the SMPC reports it: 4 North America (the default), 1 Japan. Chosen per build. */
++#ifndef SATURNLLR_SMPC_AREA
++#define SATURNLLR_SMPC_AREA 4
++#endif
++enum { SATURN_SMPC_AREA = SATURNLLR_SMPC_AREA, SATURN_SMPC_AREA_LETTER = SATURNLLR_SMPC_AREA == 1 ? 'J' : 'U' };
+ 
+ typedef struct {
+     uint64_t completion_clock;

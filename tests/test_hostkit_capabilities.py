@@ -42,7 +42,9 @@ class DefaultsOffTests(unittest.TestCase):
                      'rrhk_arcade.c': ('.analog_sticks',),
                      # The CD-i: the left stick moves the pointer in proportion (rrhk_pad_axes in its run_frame), as the player's thumbstick does;
                      # a game on several discs changes the one in the drive (1.15.2).
-                     'rrhk_cdi.c': ('.analog_sticks', '.host_media', '.media_count', '.media_current', '.media_select')}
+                     'rrhk_cdi.c': ('.analog_sticks', '.host_media', '.media_count', '.media_current', '.media_select'),
+                     # The Amiga: a game on several floppy disks changes the one in df0.
+                     'rrhk_amiga.inc': ('.media_count', '.media_current', '.media_select')}
         # The PlayStation, for which they were made, declares them (tests/test_psx_adapter.py checks its table).
         for path in (KIT / 'adapters').iterdir():
             if path.name == 'rrhk_psx.c':
@@ -78,7 +80,7 @@ class DefaultsOffTests(unittest.TestCase):
         line = {name: int(value) for name, value in re.findall(r'#define RR_MENU_(FIRST_LINE|LINE|HINT_LINE|LAST_LINE) (\d+)',
                                                               (ROOT / 'native/retro_menu.h').read_text(encoding='utf-8'))}
         self.assertLessEqual(line['FIRST_LINE'] + 14 * line['LINE'], line['HINT_LINE'])
-        self.assertIn('if (rows <= PAGE_ROWS) return page_first = 0;', menu)
+        self.assertIn('return rr_menu_window(&page_first, rrhk.row, rows, PAGE_ROWS);', menu)
         self.assertIn('if (button != RRHK_PAD_LEFT_TRIGGER && button != RRHK_PAD_RIGHT_TRIGGER) return false;', input_c)
         self.assertIn('bool rrhk_trigger_bound(int side) {', input_c)
         self.assertIn('value == RRHK_PAD_LEFT_TRIGGER || value == RRHK_PAD_RIGHT_TRIGGER || RRHK_PAD_IS_STICK(value)))', input_c)

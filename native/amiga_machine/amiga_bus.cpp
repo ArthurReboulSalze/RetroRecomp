@@ -292,7 +292,8 @@ int ownPlan(Agnus &a, uint8_t *k) {
         s.lastVstop = a.sequencer.vstop;
     }
     if (!s.bpvSeeded) { s.bpv = a.sequencer.ddfInitial.bpv; s.bpvSeeded = s.bpvKnown = true; }
-    else if (v == a.sequencer.vstop || v == (a.isPAL() ? 312 : 262)) { s.bpv = false; s.bpvKnown = true; }
+    // The last line of every frame closes the window, a short frame's too (as the adapted Sequencer::eolHandler, amiga_vamiga.py).
+    else if (v == a.sequencer.vstop || a.inLastRasterline(v)) { s.bpv = false; s.bpvKnown = true; }
     else if (v == a.sequencer.vstrt) { s.bpv = true; s.bpvKnown = true; }
     const bool edge = before != s.bpv;
     // R9b: the start latch (set when the beam reaches DDFSTRT, cleared when it reaches DDFSTOP; a position past the line's last

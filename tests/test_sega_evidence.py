@@ -59,22 +59,31 @@ class TraceTests(unittest.TestCase):
     def test_only_the_play_route_must_show_a_moving_picture(self):
         frozen = sega_evidence.route_liveness(trace(self.directory, 'frozen.csv', [('a', '1', 's', 0)] * 5))
         moving = sega_evidence.route_liveness(trace(self.directory, 'moving.csv', [('a', '1', 's', 0), ('b', '1', 's', 0)]))
-        sega_evidence.require_main_route_moving('demo', frozen, self.directory)       # a title waiting for a button is allowed
-        sega_evidence.require_main_route_moving('play', moving, self.directory)
+        sega_evidence.require_main_route_moving('Game Gear', 'demo', frozen, self.directory)       # a title waiting for a button is allowed
+        sega_evidence.require_main_route_moving('Game Gear', 'play', moving, self.directory)
         with self.assertRaises(ConversionError) as raised:
-            sega_evidence.require_main_route_moving('play', frozen, self.directory)
+            sega_evidence.require_main_route_moving('Game Gear', 'play', frozen, self.directory)
         self.assertIn('picture never changed', str(raised.exception))
+
+    def test_a_refusal_names_the_machine_converted_and_not_the_other_one(self):
+        # F-Z5: « Master System / Game Gear play: ... » was read as Game Gear games taken for Master System ones.
+        frozen = sega_evidence.route_liveness(trace(self.directory, 'named.csv', [('a', '1', 's', 0)] * 5))
+        for machine, other in (('Game Gear', 'Master System'), ('Master System', 'Game Gear')):
+            with self.assertRaises(ConversionError) as raised:
+                sega_evidence.require_main_route_moving(machine, 'play', frozen, self.directory)
+            self.assertTrue(str(raised.exception).startswith(f'{machine} play: '))
+            self.assertNotIn(other, str(raised.exception))
 
     def test_the_developer_switch_lets_a_picture_less_program_through(self):
         frozen = sega_evidence.route_liveness(trace(self.directory, 'frozen2.csv', [('a', '1', 's', 0)] * 5))
         with patch.dict('os.environ', {sega_evidence.STILL_ROUTE_OK: '1'}):
-            sega_evidence.require_main_route_moving('play', frozen, self.directory)
+            sega_evidence.require_main_route_moving('Game Gear', 'play', frozen, self.directory)
         with patch.dict('os.environ', {sega_evidence.STILL_ROUTE_OK: '0'}), self.assertRaises(ConversionError):
-            sega_evidence.require_main_route_moving('play', frozen, self.directory)
+            sega_evidence.require_main_route_moving('Game Gear', 'play', frozen, self.directory)
 
     def test_a_silent_play_route_is_not_refused(self):
         silent = sega_evidence.route_liveness(trace(self.directory, 'silent.csv', [('a', '1', 's', 0), ('b', '1', 's', 0)]))
-        sega_evidence.require_main_route_moving('play', silent, self.directory)
+        sega_evidence.require_main_route_moving('Game Gear', 'play', silent, self.directory)
 
 
 class ReplayTests(unittest.TestCase):
@@ -109,9 +118,10 @@ class ReplayTests(unittest.TestCase):
         moving = [('a', '1', 's0', 0), ('b', '2', 's1', 5)]
         with patch.object(sega_evidence, 'deliver_packed', deliver):
             delivered, results = sega_evidence.replay_delivered(
+                    'Game Gear',
                 self.executable, self.directory / 'packed-game.exe', self.directory / 'packed', self.checks, self.references,
                 self.replay({'demo': moving, 'play': moving}), lambda result, reference: [], lambda text: None)
-        self.assertEqual(copied['label'], 'Master System / Game Gear')
+        self.assertEqual(copied['label'], 'Game Gear')
         self.assertEqual(delivered.validation_fields(), {'packed_reference_match': True})
         self.assertEqual(delivered.report_fields(), {'packed_candidate_sha256': 'abc123'})
         self.assertEqual(results['play']['liveness']['audible_frames'], 1)
@@ -123,10 +133,11 @@ class ReplayTests(unittest.TestCase):
         with patch.object(sega_evidence, 'deliver_packed', deliver):
             with self.assertRaises(ConversionError) as raised:
                 sega_evidence.replay_delivered(
+                    'Game Gear',
                     self.executable, self.directory / 'packed-game.exe', self.directory / 'packed', self.checks, self.references,
                     self.replay({'demo': moving, 'play': moving}),
                     lambda result, reference: ['ram'] if result['scenario'] == 'play' else [], lambda text: None)
-        self.assertIn('play', str(raised.exception))
+        self.assertIn('Game Gear play: ', str(raised.exception))
         self.assertIn('ram', str(raised.exception))
 
     def test_a_frozen_play_route_of_the_delivered_file_is_refused(self):
@@ -134,6 +145,7 @@ class ReplayTests(unittest.TestCase):
         with patch.object(sega_evidence, 'deliver_packed', deliver):
             with self.assertRaises(ConversionError) as raised:
                 sega_evidence.replay_delivered(
+                    'Game Gear',
                     self.executable, self.directory / 'packed-game.exe', self.directory / 'packed', self.checks, self.references,
                     self.replay({'demo': [('a', '1', 's', 0)] * 3, 'play': [('a', '1', 's', 0)] * 3}),
                     lambda result, reference: [], lambda text: None)
@@ -147,11 +159,11 @@ class ConvertWiringTests(unittest.TestCase):
         import inspect
         text = inspect.getsource(sega8_conversion.convert_sega8)
         self.assertIn('route_liveness(trace / "vdp.csv")', text)
-        self.assertIn('require_main_route_moving(scenario, check["liveness"], trace)', text)
+        self.assertIn('require_main_route_moving(system.name, scenario, check["liveness"], trace)', text)
         self.assertIn('# The file the player receives is a compressed copy of this build: replay it on every route', text)
         self.assertIn('engine has no per-route reference, so the copy is compared with the final pass of this same build', text)
         self.assertIn("checks.pop('final_cpu')", text)
-        self.assertIn('replay_delivered(executable, packed', text)
+        self.assertIn('replay_delivered(system.name, executable, packed', text)
         self.assertIn('**(delivered.report_fields() if delivered else {})', text)
 
     def test_the_runner_trace_carries_the_sound_columns(self):

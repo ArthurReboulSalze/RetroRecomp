@@ -4,7 +4,7 @@ The Mega Drive corrected three instructions of that text that the independent ve
 showed wrong (`retrorecomp/megadrive_rules.py`, 1.6.7). The Neo Geo, the CPS-1 and the X68000 translate the same text into
 their native steps, so they differed from the vectors on the same instructions. They apply the same three rules, taken from
 that module (one copy of the text, not a second one): `LINK A7` pushes the value A7 had before the decrement, `UNLK A7` ends
-with the long it popped, `NEGX` leaves Z alone when the result is zero, and `ABCD`, `SBCD` and `NBCD` give the result byte and the five flags
+with the long it popped, `NEGX` leaves Z alone when the result is zero and borrows when X is set, and `ABCD`, `SBCD` and `NBCD` give the result byte and the five flags
 (X, C, N, Z, V) of the independent model Moira (the two helpers, the three call sites and the line that sets V).
 The other half of each is Musashi, their reference path (`retrorecomp/musashi_fixes.py`): both must agree, or a game that runs
 the instruction would be refused.

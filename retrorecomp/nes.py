@@ -76,6 +76,28 @@ def _nes_size(low: int, high: int, unit: int) -> int:
     return ((high << 8) | low) * unit
 
 
+def board_header(data: bytes) -> bytes:
+    """The 16 header bytes as the board is read from them: a dumper's text in bytes 7 to 15 (« DiskDude! » and others) reads as
+    zero, so byte 6 alone names the mapper. The one rule, for the reader below and for the image the engine is given
+    (`engine_image`); the file and its SHA-256 keep every byte.
+
+    iNES first defined bytes 4 to 6 only, and old tools signed the rest. A NES 2.0 header is never touched. In the others it is text
+    when byte 7 has bit 2 or 3 set (no iNES header has them), when byte 8 counts more than 128 KiB of work RAM (no board has it,
+    the engine refuses it), or when byte 7 names a cabinet (Vs., PlayChoice) and bytes 12 to 15, unused, are not zero. Text that
+    starts further on (« Ni03 » at byte 10) leaves byte 7 its mapper, so bytes 12 to 15 alone say nothing."""
+    header = data[:16]
+    seven = header[7]
+    if seven & 12 == 8 or not (seven & 12 or header[8] > 16 or (seven & 3 and any(header[12:16]))):
+        return header
+    return header[:7] + bytes(9)
+
+
+def engine_image(data: bytes) -> bytes:
+    """The cartridge image the engine compiles and the game holds: the file, with the header as `board_header` reads it."""
+    header = board_header(data)
+    return data if header == data[:16] else header + data[16:]
+
+
 def read_nes_rom(path: Path) -> NesRom:
     path = path.resolve()
     suffix = path.suffix.casefold()
@@ -90,7 +112,7 @@ def read_nes_rom(path: Path) -> NesRom:
         raise ConversionError('Choose a NES .nes, .bin, .rom or single-ROM ZIP.')
     if len(data) < 16 or len(data) > MAX_ROM_BYTES or data[:4] != b'NES\x1a':
         raise ConversionError('Not a valid iNES/NES 2.0 cartridge header or ROM too large.')
-    header = data[:16]
+    header = board_header(data)
     nes2 = (header[7] & 12) == 8
     if nes2:
         prg = _nes_size(header[4], header[9] & 15, 16384)
@@ -106,7 +128,7 @@ def read_nes_rom(path: Path) -> NesRom:
     if nes2:
         standard = {0: 'ntsc', 1: 'pal', 2: 'multi', 3: 'dendy'}[header[12] & 3]
         timing_source = 'nes2_header'
-    elif header[9] == 1 and not any(header[10:16]):
+    elif data[9] == 1 and not any(data[10:16]):        # the file's own byte: a 1 with nothing behind it is no text
         standard, timing_source = 'pal', 'ines_header'
     else:
         # A zero in an old iNES timing byte often means unspecified. Region
@@ -336,7 +358,8 @@ def _compare_references(exe: Path, work: Path, rows: list[dict], scripts: dict) 
 
 
 def _probe(exe: Path, work: Path, scenario: str, frames: int, seed: Path,
-           script: Path | None = None, *, differential: bool = False, defer_reference: bool = False) -> dict:
+           script: Path | None = None, *, differential: bool = False, defer_reference: bool = False,
+           log: Path | None = None) -> dict:
     """One native run, which learns into the seed. With differential, its frame states and sound are kept for the
     comparison; with defer_reference too, the caller runs the references later (_compare_references)."""
     command: list[str | Path] = [exe, '--frames', str(frames)]
@@ -354,7 +377,7 @@ def _probe(exe: Path, work: Path, scenario: str, frames: int, seed: Path,
             for suffix in ('hash', 'wav'):
                 (work / f'{scenario}-{kind}.{suffix}').unlink(missing_ok=True)
         command += ['--wav-out', work / f'{scenario}-native.wav']
-    output = _run_probe(command, work)
+    output = _run_probe(command, work, log)
     if not trace.is_file():
         raise ConversionError(f'NES {scenario} probe wrote no frame trace.')
     summary, interpreted = SUMMARY.search(output), INTERPRETED.search(output)
@@ -386,6 +409,30 @@ def _probe(exe: Path, work: Path, scenario: str, frames: int, seed: Path,
         _reference_run(exe, work, scenario, frames, script)
         _judge_reference(work, row)
     return row
+
+
+def _probe_routes(exe: Path, work: Path, scripts: dict, budgets: dict, seed: Path, *, differential: bool) -> list[dict]:
+    """The native run of every route, side by side when the budget allows, with the rows and the seed one after the other gives.
+
+    A run reads the seed only at its end, to add to it. What an earlier route added changes what a later one learns in one case:
+    code in RAM, whose instructions are followed from every recorded entry (nes_ram.inc, rr_nes_ram_sweep). Each route then learns
+    into its own copy, and one that comes after new RAM entries is run again on the shared seed."""
+    def probe(scenario, into, log=None):
+        return _probe(exe, work, scenario, budgets[scenario], into, scripts[scenario], differential=differential,
+                      defer_reference=True, log=log)
+    if core_budget.workers(len(scripts), per_worker_mb=PROBE_MEMORY_MB) < 2:
+        return [probe(scenario, seed) for scenario in scripts]
+    copies = {scenario: shutil.copyfile(seed, work / f'{scenario}-seeds.trace') for scenario in scripts}
+    known_ram, found = ram_sites(seed), {}
+    _side_by_side(work, 'native', [{'scenario': scenario} for scenario in scripts],
+                  lambda row, log: found.update({row['scenario']: probe(row['scenario'], copies[row['scenario']], log)}))
+    for scenario, copy in copies.items():
+        if ram_sites(seed) != known_ram:
+            found[scenario] = probe(scenario, seed)
+        else:
+            seed.write_text(trace_text(_seed_sites(seed) | _seed_sites(copy), known_ram | ram_sites(copy)), encoding='ascii')
+        copy.unlink()
+    return [found[scenario] for scenario in scripts]
 
 
 def _ordinary_saves(rom: 'NesRom', title: str) -> dict:
@@ -515,6 +562,10 @@ def convert_nes(rom_path: Path, *, title: str | None = None, output: Path | None
     gameplay_feedback = ingest('nes', rom.sha256, destination, emit=emit)
     feedback_rom, feedback_ram = nes_sites(rom)
     emit(f'NES ROM: {title}, {len(rom.data) // 1024} KB, mapper {rom.mapper}, CRC32 {rom.crc32:08X}.')
+    image = engine_image(rom.data)
+    if image is not rom.data:
+        emit(f'NES header: bytes 7 to 15 hold the text of an old dumping tool, ignored (with it, mapper '
+             f'{(rom.data[6] >> 4) | (rom.data[7] & 0xF0)}).')
     emit(f'NES video timing: {standard.upper()} ({"manual" if standard_override else rom.timing_source}).')
     if gun:
         emit('NES Zapper enabled: mouse aim and trigger on controller port 2.')
@@ -527,7 +578,7 @@ def convert_nes(rom_path: Path, *, title: str | None = None, output: Path | None
         online=online_cover, enabled=use_cover, cache_directory=boxart_cache_directory('nes'),
         tags=('shooting',) if gun and icon_tags else (), system_id='nes', emit=emit)
     engine, compiler, sdl, cmake, generator = _dependencies(emit)
-    write_if_changed(project / 'rom.nes', rom.data)
+    write_if_changed(project / 'rom.nes', image)
     with preserve_inputs(project):
         prepare_host(project, engine, rom.sha256, title, standard=standard, zapper=gun, mapper=rom.mapper, four_score=four,
                      zapper_optional=gun_optional, exact=exact)
@@ -595,7 +646,7 @@ def convert_nes(rom_path: Path, *, title: str | None = None, output: Path | None
                 cache = prepare_native(project, compiler, rom, prior, prior_ram)
             except ConversionError as refusal:
                 # The engine's own refusal of a board, told as a sentence with the header's numbers (nes_refusal.py).
-                sentence = explain_refusal(str(refusal), rom.data)
+                sentence = explain_refusal(str(refusal), image)
                 if sentence is None:
                     raise
                 raise ConversionError(sentence) from refusal
@@ -630,10 +681,11 @@ def convert_nes(rom_path: Path, *, title: str | None = None, output: Path | None
             raise ConversionError('NES build produced no executable.')
         final_checks = []
         compared_executable_sha = hashlib.sha256(executable.read_bytes()).hexdigest()
-        for scenario, script in scripts.items():
-            with timings.phase('native_runs'):
-                check = _probe(executable, project, scenario, budgets[scenario], seed, script,
-                               differential=nes_advanced_scan, defer_reference=True)
+        with timings.phase('native_runs'):
+            routes = _probe_routes(executable, project, scripts, budgets, seed, differential=nes_advanced_scan)
+        for check in routes:
+            scenario = check['scenario']
+            script = scripts[scenario]
             check['executable_sha256'] = compared_executable_sha
             check['input_sha256'] = hashlib.sha256(script.read_bytes()).hexdigest() if script else None
             check['pass'] = number

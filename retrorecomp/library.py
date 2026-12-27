@@ -144,18 +144,19 @@ def atomic_json(path: Path, value: dict) -> None:
     def write(file):
         json.dump(value, file, indent=2, ensure_ascii=False)
         file.write("\n")
-    _atomic_text_write(path, write)
+    # A Linux file name need not be UTF-8: its odd bytes are written \udcXX, which is JSON's own escape and reads back as the same name.
+    _atomic_text_write(path, write, errors='backslashreplace')
 
 
 def atomic_text(path: Path, value: str) -> None:
     _atomic_text_write(path, lambda file: file.write(value), newline='\n')
 
 
-def _atomic_text_write(path: Path, write, *, newline=None) -> None:
+def _atomic_text_write(path: Path, write, *, newline=None, errors=None) -> None:
     # A unique sibling temp also avoids collisions with a second converter.
     fd, temp = tempfile.mkstemp(prefix=path.name + ".", suffix=".tmp", dir=path.parent)
     try:
-        with os.fdopen(fd, "w", encoding="utf-8", newline=newline) as file:
+        with os.fdopen(fd, "w", encoding="utf-8", errors=errors, newline=newline) as file:
             write(file)
             file.flush()
             os.fsync(file.fileno())

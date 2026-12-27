@@ -73,8 +73,7 @@ class UnreadFormats(Folder):
         self.addCleanup(patcher.stop)
 
     def test_a_known_format_nobody_reads_is_named_with_its_reason(self):
-        for suffix, key in (('.fds', 'fmt_fds'), ('.adf', 'fmt_amiga_disk'), ('.adz', 'fmt_amiga_disk'), ('.dms', 'fmt_amiga_disk'),
-                            ('.hdf', 'fmt_hdf'), ('.crt', 'fmt_c64'),
+        for suffix, key in (('.fds', 'fmt_fds'), ('.crt', 'fmt_c64'),
                             ('.7z', 'fmt_archive'), ('.rar', 'fmt_archive'), ('.mds', 'fmt_disc_image'), ('.mdf', 'fmt_disc_image'),
                             ('.nrg', 'fmt_disc_image'), ('.cdt', 'fmt_cdt'), ('.cas', 'fmt_cas'), ('.ndd', 'fmt_ndd'),
                             ('.sgx', 'fmt_sgx')):
@@ -120,7 +119,7 @@ class UnreadFormats(Folder):
         self.assertNotIn(ROUTER.id, [profile.id for profile in registry.all_profiles()])
 
     def test_a_folder_says_one_line_per_format_with_its_number(self):
-        for name in ('a.fds', 'b.fds', 'c.fds', 'd.adf', 'e.adz', 'f.crt'):
+        for name in ('a.fds', 'b.fds', 'c.fds', 'd.cdt', 'e.cdt', 'f.crt'):
             self.write(name, folder='games')
         self.write('keep.gb', folder='games')
         logs = []
@@ -130,7 +129,7 @@ class UnreadFormats(Folder):
         self.assertEqual([path.name for path in files], ['keep.gb'])
         self.assertEqual(len(notes), 3)
         self.assertTrue(any(i18n.STRINGS['fmt_fds'][0] in line and line.endswith('Skipped: 3.') for line in notes))
-        self.assertTrue(any(i18n.STRINGS['fmt_amiga_disk'][0] in line and line.endswith('Skipped: 2.') for line in notes))
+        self.assertTrue(any(i18n.STRINGS['fmt_cdt'][0] in line and line.endswith('Skipped: 2.') for line in notes))
         self.assertTrue(any(i18n.STRINGS['fmt_c64'][0] in line and line.endswith('Skipped: 1.') for line in notes))
         self.assertEqual(logs, [])
 
@@ -318,7 +317,7 @@ class Playlists(Folder):
 
     def test_a_playlist_of_an_unread_format_says_the_format(self):
         self.write('disk.adf')
-        self.refused_with(self.write('Amiga.m3u', b'disk.adf\n'), 'fmt_amiga_disk')
+        self.refused_with(self.write('Amiga.m3u', b'disk.adf\nother.d64\n'), 'fmt_amiga_disk')
 
     def test_the_playlists_of_disk_machines_keep_their_owners(self):
         self.write('a.dsk', msx_disk())
@@ -389,6 +388,76 @@ class RawDiscs(Folder):
         saturn = self.write('s.bin', self.saturn_raw('s'))
         self.assertIsNone(SEGA_SATURN.identify_path(mega, '.bin', None))
         self.assertIsNone(MEGA_CD.identify_path(saturn, '.bin', None))
+
+
+def coleco_cartridge(magic: bytes = b'\xaa\x55', start: int = 0x8024, size: int = 0x2000) -> bytes:
+    """An authored ColecoVision header: the word the BIOS reads and the game's start address at 800Ah, over zeros."""
+    data = bytearray(size)
+    data[0:2] = magic
+    data[0x0A:0x0C] = start.to_bytes(2, 'little')
+    return bytes(data)
+
+
+def header(size: int, at: int, value: bytes) -> bytes:
+    data = bytearray(size)
+    data[at:at + len(value)] = value
+    return bytes(data)
+
+
+class ColecoDumps(Folder):
+    """A `.bin` is many machines': the ColecoVision's is told by its bytes, in any folder, and nobody else's is taken."""
+
+    def system(self, path: Path, chosen: str | None = None) -> str:
+        return identify(path, chosen).system
+
+    def test_a_dump_in_any_folder_is_read_by_its_header(self):
+        for folder in ('', 'Coleco - ColecoVision', 'colecovision/A-F'):
+            for magic in (b'\xaa\x55', b'\x55\xaa'):
+                for suffix in ('.bin', '.rom'):
+                    with self.subTest(folder=folder, magic=magic, suffix=suffix):
+                        path = self.write(f'game{suffix}', coleco_cartridge(magic), folder)
+                        self.assertEqual(self.system(path), 'coleco')
+                        self.assertEqual(self.system(path, 'coleco'), 'coleco')
+
+    def test_the_bin_and_the_col_of_the_same_bytes_are_one_game(self):
+        data = coleco_cartridge()
+        items = [identify(self.write(name, data)) for name in ('Game.col', 'Game.bin')]
+        packed = self.root / 'Game.zip'
+        with zipfile.ZipFile(packed, 'w') as bundle:
+            bundle.writestr('Game.bin', data)
+        items.append(identify(packed))
+        self.assertEqual({(item.system, item.sha256, item.title, item.key) for item in items},
+                         {('coleco', hashlib.sha256(data).hexdigest(), 'Game', items[0].key)})
+
+    def test_the_other_machines_that_take_a_bin_keep_theirs(self):
+        cases = {'md': header(0x8000, 0x100, b'SEGA MEGA DRIVE '), 'sms': header(0x8000, 0x7FF0, b'TMR SEGA')[:-1] + b'\x4c',
+                 'msx': header(0x4000, 0, b'AB\x10\x40')}
+        for system, data in cases.items():
+            with self.subTest(system=system):
+                self.assertEqual(self.system(self.write(f'{system}.bin', data)), system)
+        # A folder or a choice that names another console keeps its say over a ColecoVision header.
+        self.assertEqual(self.system(self.write('game.bin', coleco_cartridge(), 'sg1000')), 'sg1000')
+        self.assertEqual(self.system(self.write('game.bin', coleco_cartridge()), 'sms'), 'sms')
+        self.assertIsNone(ROUTER.identify_path(self.write('game.bin', coleco_cartridge()), '.bin', 'sg1000'))
+
+    def test_what_is_not_a_cartridge_is_not_taken(self):
+        refused = {'no header word (the BIOS begins so)': header(0x2000, 0, b'\x31\xb9\x73'),
+                   'a start address outside the cartridge': coleco_cartridge(start=0x1234),
+                   'a start address beyond its end': coleco_cartridge(start=0xA000),
+                   'too large for the window': coleco_cartridge(size=0x10000),
+                   'not whole kilobytes': coleco_cartridge() + b'\0',
+                   'a raw CD track': (b'\0' + b'\xff' * 10 + b'\0' + bytes(2340)) * 8}
+        for what, data in refused.items():
+            with self.subTest(what):
+                path = self.write('other.bin', data)
+                self.assertIsNone(ROUTER.identify_path(path, '.bin', None))
+                self.assertNotEqual(self.system(path), 'coleco')
+        two = self.root / 'two.zip'
+        with zipfile.ZipFile(two, 'w') as bundle:
+            bundle.writestr('a.bin', coleco_cartridge())
+            bundle.writestr('b.bin', coleco_cartridge())
+        self.assertIsNone(ROUTER.identify_path(two, '.zip', None))
+        self.assertIsNone(ROUTER.identify_path(self.write('damaged.zip', b'PK\x03\x04 not a zip'), '.zip', None))
 
 
 if __name__ == '__main__':

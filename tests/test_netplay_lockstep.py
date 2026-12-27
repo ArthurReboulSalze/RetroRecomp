@@ -288,7 +288,15 @@ class NothingOpenedTests(unittest.TestCase):
             if path.name == 'lan_transport.py':
                 self.assertRegex(text, r'(?m)^import socket$')
                 continue
-            if path.name == 'reach.py':
+            if path.name in ('reach.py', 'reach6.py'):          # the player's own box, over IPv4 and over IPv6
+                continue
+            if path.name == 'dual_stack.py':
+                # The IPv6 half of the room's sockets and the guest's outgoing connection, for lan_transport alone.
+                self.assertRegex(text, r'(?m)^import socket$')
+                self.assertIn('IPV6_V6ONLY', text)
+                users = [other.name for other in PACKAGE.glob('*.py')
+                         if any(call in other.read_text(encoding='utf-8') for call in ('dual_stack.bind(', 'dual_stack.dial('))]
+                self.assertEqual(users, ['lan_transport.py'])
                 continue
             if path.name == 'online_rooms.py':
                 # The online list (M2): HTTPS to retro-recomp.com only, through online_link and service_link (the service's

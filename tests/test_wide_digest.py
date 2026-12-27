@@ -1,5 +1,5 @@
-"""The wide digest of the Amiga's runs (native/wide_digest.h): its checks run when a C compiler is available
-(tools/wide_digest_selftest.py), the session uses the header, and the Atari ST's own copy has the same steps."""
+"""The wide digest of the runs of one build (native/wide_digest.h): its checks run when a C compiler is available
+(tools/wide_digest_selftest.py), and every session that uses it includes the header."""
 import importlib.util
 from pathlib import Path
 import tempfile
@@ -23,16 +23,11 @@ class WideDigestTests(unittest.TestCase):
         self.assertEqual((result['failed'], result['passed']), (0, 4))
         self.assertEqual(result['value'], selftest.PINNED)
 
-    def test_the_session_includes_the_header_and_the_atari_st_copy_is_the_same(self):
-        amiga = (ROOT / 'native/amiga_machine/amiga_session.cpp').read_text(encoding='utf-8')
-        self.assertIn('#include "../wide_digest.h"', amiga)
-        self.assertNotIn('0x9e3779b97f4a7c15', amiga)
-
-        def body(name, function):
-            text = (ROOT / name).read_text(encoding='utf-8')
-            start = text.index('{', text.index(function))
-            return text[start:text.index('\n}\n', start)]
-        self.assertEqual(body('native/wide_digest.h', 'uint64_t rr_wide_digest('), body('native/atarist_machine/atarist_session.c', 'uint64_t wide('))
+    def test_the_sessions_include_the_header_and_keep_no_copy(self):
+        for name in ('amiga_machine/amiga_session.cpp', 'atarist_machine/atarist_session.c', 'c64_machine/c64_session.cpp'):
+            text = (ROOT / 'native' / name).read_text(encoding='utf-8')
+            self.assertIn('#include "../wide_digest.h"', text)
+            self.assertNotIn('0x9e3779b97f4a7c15', text)
 
 
 if __name__ == '__main__':

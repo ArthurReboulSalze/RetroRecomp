@@ -70,6 +70,7 @@ static const RrhkAction c_actions[C_ACTIONS] = {
 #define RRC_HELP_MOUSE 0
 #define RRC_HELP_DISKS 0                              /* one disk a game for now: no disk key to list */
 #include "hostkit/adapters/rrhk_computer.inc"
+#include "hostkit/adapters/rrhk_save_held.inc"
 
 /* ---- the keyboard: a host key to the CPC key at its position (rrhk_cpc_keys.h), 0xFF for none ---- */
 static uint8_t c_keymap[SDL_NUM_SCANCODES];
@@ -290,7 +291,7 @@ const RrhkMachine *rrhk_adapter(void) {
       t->up = C_UP; t->down = C_DOWN; t->left = C_LEFT; t->right = C_RIGHT; t->start = C_START;
       t->max_width = CPC_SCREEN_WIDTH; t->max_height = CPC_SCREEN_HEIGHT;
       t->frame_seconds = 64.0 * 312.0 / 1000000.0;              /* the firmware's screen: 312 lines of 64 us */
-      t->own_audio = true; t->driven = true; t->state_deferred = false;
+      t->own_audio = true; t->driven = true;
       t->video_section = L"CPC"; t->autofire_section = L"CPC"; t->indexed_bindings = true;
       t->machine_fkeys = 10;
       t->reset = c_reset; t->run_frame = c_run_frame; t->pause = c_pause;
@@ -306,6 +307,7 @@ const RrhkMachine *rrhk_adapter(void) {
       /* The disk's save in a match: the host's disk A travels to every seat, played in memory, written back at a clean end. */
       t->session_save = cpc_session_save; t->session_save_put = cpc_session_save_put;
       t->session_begin = cpc_session_begin; t->session_save_commit = cpc_session_save_commit;
+      t->save_notice = cpc_save_notice;
       t->session_keys = x_session_keys;
       t->input_frame = c_input_frame;
       t->settings_loaded = x_settings_loaded; t->help_rows = c_help_rows;

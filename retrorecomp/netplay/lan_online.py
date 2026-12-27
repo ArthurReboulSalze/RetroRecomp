@@ -14,8 +14,9 @@ names a socket.
   during a match), never by its own name or the host's next launch.
 * Members admitted to watch (`lobby_watch_only`): the lobby never seats them and ignores their « Ready » until the host
   invites them; the roster shows them watching.
+* Kicked and blocked members (`kick`, `block`): their address is refused for the room's life, in words (REJECT_KICKED).
 * The max ping at entry: with `set_max_ping(ms)`, each member that joins is measured on the lobby's own PINGs (the host sends
-  one every two seconds, the member answers PONG). After `PING_SAMPLES` answers, a median above the room's max gets a
+  one every two seconds, the member answers PONG: only the answer to one of them counts, once). After `PING_SAMPLES` answers, a median above the room's max gets a
   REJECT_PING carrying the figure, and the member leaves the room; the player is told the number. A member is measured
   once, at entry; a member already in the room when the max is set is not.
 """
@@ -27,7 +28,9 @@ from . import control, ping_probe
 
 PING_SAMPLES = 3
 PASSES_KEPT = 32                    # passes not used yet (the room's own cap of 10 pending asks, many times over)
+BARRED_KEPT = 256
 PASS_LIFE = 900.0                   # seconds: an ask lives 60 s (240 at « slower »); the pass outlives it, then goes
+PINGS_AWAITED = 8
 MAX_RTT_MS = 10000                  # a PONG later than this is not one of ours (or a broken one): not a sample
 MAX_PINGS = (10, 1000)              # the online list's ping_max_ms (online_list.PING_MS)
 
@@ -39,6 +42,8 @@ class HostOnline:
     max_ping_ms = None
     _max_ping_since = 0.0
     _passes = None                  # pass -> (pseudonym, role, tag, when)
+    _barred: dict = {}              # addresses of kicked and blocked members: refused while the room is open (insertion order)
+    _tags: dict = {}                # an online ask's tag -> the address its member came from
     guarded = False                 # a watch ask was answered without the host's click: no pass, no seat
 
     def admit(self, passcode: bytes, name: str, role: str, tag: str, auto: bool = False) -> bool:
@@ -56,6 +61,21 @@ class HostOnline:
             if auto:
                 self.guarded = True
         return True
+
+    def _bar(self, address: str) -> None:
+        self._barred = dict(list({**self._barred, address: True}.items())[-BARRED_KEPT:])
+
+    def block(self, tag: str) -> None:
+        """The host blocked an account of the online list: out of the room with its passes, and its address with it, for as long
+        as the room is open (the site refuses its next asks)."""
+        with self._lock:
+            self._passes = {key: value for key, value in (self._passes or {}).items() if value[2] != tag}
+            if tag in self._tags:
+                self._bar(self._tags[tag])
+            found = [peer.guest_id for peer in self._peers if getattr(peer, 'tag', None) == tag and not peer.closing]
+            for guest in found:
+                self.kick(guest)
+        self._flush()
 
     def _let_in_by(self, passcode: bytes):
         """(name, watch only, tag) for a HELLO's pass: the ask's pseudonym and role when the pass is one of ours (it is then
@@ -96,11 +116,21 @@ class HostOnline:
             return
         self._send_echo(echo, source)          # the transport sends it (lan_transport: the one module with sockets)
 
+    @staticmethod
+    def _pinged(peer, time_ms: int) -> None:
+        """A PING goes to that member: its answer is awaited."""
+        peer.pings = [*getattr(peer, 'pings', ()), time_ms][-PINGS_AWAITED:]
+
     def _pong(self, peer, message: control.Pong, now: float) -> None:
         """A member's PONG: one sample of its link while it is measured at entry."""
         limit = self.max_ping_ms
         if limit is None or getattr(peer, 'ping_done', False) or peer.closing or peer.joined_at < self._max_ping_since:
             return
+        asked = getattr(peer, 'pings', ())
+        if message.time_ms not in asked:            # a time of its own, or an answer already counted (as lockstep._pong)
+            self._counters.count('pong_refused', peer.ip)
+            return
+        asked.remove(message.time_ms)
         rtt = (int(now * 1000) - message.time_ms) & 0xffffffff
         if rtt > MAX_RTT_MS:
             return

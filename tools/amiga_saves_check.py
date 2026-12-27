@@ -73,11 +73,11 @@ def ram_column(trace):
 
 def install_file(lha, name):
     """The bytes of the install's own data file of that name (case-insensitive), or None."""
-    from retrorecomp import amiga_lha, amiga_whdload
+    from retrorecomp import amiga_media, amiga_whdload
     blob = Path(lha).read_bytes()
     install = amiga_whdload.install(blob)
     member = next((m for rel, m in install.files.items() if rel.lower() == name.lower()), None)
-    return amiga_lha.extract(blob, member) if member is not None else None
+    return amiga_media.extract(blob, member) if member is not None else None
 
 
 def saved_files(folder):

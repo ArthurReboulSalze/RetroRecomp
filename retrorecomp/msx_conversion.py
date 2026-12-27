@@ -186,8 +186,8 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
     if msx2 and mapper_kib not in MAPPER_KIB:
         raise ConversionError(f'MSX2: the mapper RAM is {", ".join(map(str, MAPPER_KIB))} KiB, not {mapper_kib}.')
     if own is None and _basic_only(cart.data):
-        raise ConversionError(f'{Path(path).name} is an MSX-BASIC cartridge: C-BIOS has no BASIC. Choose your own MSX BIOS '
-                              'in Options to convert it.')
+        raise ConversionError(f'{Path(path).name} starts as an MSX-BASIC cartridge: C-BIOS has no BASIC.'
+                              + (f' Choose your own {machine_name} BIOS in Options to convert it.' if msx2 else f' {TRY_MSX2_CBIOS_HINT}'))
     title = title or Path(path).stem
     if any(ord(c) < 32 for c in title) or len(title) > 160:
         raise ConversionError('Invalid MSX game title.')
@@ -280,7 +280,7 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
             if guess.mapper is None:
                 raise ConversionError(f'{Path(path).name}: its mapper could not be recognised ({guess.reason}; no probe run '
                                       'under a mapper was credible). The MSX profile reads plain, Konami, Konami SCC, ASCII 8, '
-                                      'ASCII 16 and R-Type cartridges.')
+                                      'ASCII 16 and R-Type cartridges.' + refusal_hint(msx2))
         cartridge = msx_build.padded(cart.data, guess.mapper)
         level = resolve_scan_level(scan_level)
         frames, passes = int(frames or FRAMES), int(passes or 3)
@@ -411,11 +411,12 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
         if guess.mapper != 'plain' and disks is None:
             # A wrong mapper gives the same broken run to the native bodies and to the reference: their equality says nothing of it.
             check_game_runs({name: (reference, list(msx_build.frame_rows(rows))) for name, (_, reference, rows, _) in compared.items()},
-                            f'{machine_name}: {title}', guess.mapper, cbios=own is None)
+                            f'{machine_name}: {title}', guess.mapper, cbios=own is None, msx2=msx2)
         for name, record in liveness.items():
             if name != 'attract':
                 require_moving_picture(record, lambda name=name: ConversionError(
-                    f'MSX: {title}: the picture never changes on the {name} route; nothing was built.'))
+                    f'{machine_name}: {title}: the picture never changes on the {name} route; nothing was built.'
+                    + refusal_hint(msx2)))
         phase = time.perf_counter()
         emit('MSX: building the game.')
         presentation = {'rom_path': Path(path), 'cover': Path(cover) if cover else None, 'use_cover': use_cover,
@@ -542,7 +543,7 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
                         'display_aspect': '4:3'},
         'audio_cpu': None,
         'audio_model': {'kind': 'AY-3-8910, key click and Konami SCC (our own C)'
-                                + ('; MSX-MUSIC, the YM2413 on emu2413 v1.6.4' if music else '')
+                                + ('; MSX-MUSIC, the YM2413 on emu2413 v1.7.1' if music else '')
                                 + '; mixing levels stated, not validated',
                         'rate': 44100, 'channels': 1},
         'counter_unit': 'cycles', 'physical_latency_measured': False, 'latency_ms': None,
@@ -610,23 +611,40 @@ def _disk_game(disks):
 OWN_BIOS_HINT = 'C-BIOS starts cartridges only: your own MSX BIOS may start it. Choose it in Options, or use “Find firmware in a folder…”.'
 
 
+# The end of a refusal on the MSX1 board, before anything else is advised: nothing in a cartridge names its machine, and an MSX2 one given as
+# a plain .rom comes here (interface strings `msx_try_msx2_hint`, and `msx_try_msx2_cbios_hint` under C-BIOS, one sentence each because
+# the window translates one per line).
+TRY_MSX2_HINT = 'If it is an MSX2 game, choose MSX2 in the system menu and convert it again.'
+TRY_MSX2_CBIOS_HINT = (TRY_MSX2_HINT + ' If it is an MSX1 game, your own MSX BIOS may start it instead of C-BIOS: choose it in Options, or use '
+                       '“Find firmware in a folder…”.')
+
+
+def refusal_hint(msx2: bool, cbios: bool = False) -> str:
+    """What to try after a refusal (after a space, or nothing): the MSX2 first for a cartridge converted as an MSX1 game, then the player's
+    own BIOS where C-BIOS may be the cause (`cbios`)."""
+    if msx2:
+        return f' {OWN_BIOS_HINT}' if cbios else ''
+    return f' {TRY_MSX2_CBIOS_HINT if cbios else TRY_MSX2_HINT}'
+
+
 # The end of the refusal of a disk game without the player's own firmware (interface string `msx_own_disk_hint`).
 OWN_DISK_HINT = 'C-BIOS cannot start a disk: “Find firmware in a folder…” in Options looks for the files of a Panasonic MSX2+.'
 
 
-def check_game_runs(runs: dict, what: str, mapper: str, cbios: bool = False) -> None:
+def check_game_runs(runs: dict, what: str, mapper: str, cbios: bool = False, msx2: bool = True) -> None:
     """Refuse a mapper cartridge whose routes show no working game: {route: (reference report, frame rows)}, the rows being the native
     run's too (compared). Either a route read empty memory far more than a program does, or no route got past the BIOS's start-up
-    (msx_build.started)."""
+    (msx_build.started). `msx2`: the MSX2 or MSX2+ board; on the MSX1's the refusal names the MSX2 first (refusal_hint)."""
     from . import msx_build
     for name, (report, _rows) in runs.items():
         if report['unmapped_reads'] > msx_build.LOST_UNMAPPED:
             raise ConversionError(f'{what}: on the {name} route the program runs into empty memory ({report["unmapped_reads"]} reads) '
-                                  f'under the {mapper} mapper: it would not play. Nothing was built.')
+                                  f'under the {mapper} mapper: it would not play. Nothing was built.'
+                                  + refusal_hint(msx2))
     if not any(msx_build.started(rows) for _report, rows in runs.values()):
         raise ConversionError(f'{what}: no route gets past the BIOS\'s start-up (silent, on a picture of the start-up) under the {mapper} '
                               'mapper: it would not play. Nothing was built.'
-                              + (f' {OWN_BIOS_HINT}' if cbios else ''))
+                              + refusal_hint(msx2, cbios))
 
 
 def hardware_devices(guess, msx2: bool, plus: bool = False, disks: int = 0, *, music: bool | None = None,
@@ -668,7 +686,7 @@ def hardware_devices(guess, msx2: bool, plus: bool = False, disks: int = 0, *, m
                 f'MSX-MUSIC, for a cartridge that looks for it (I/O ports 7Ch-7Dh, its BIOS in slot {slot})')
         units.append({'id': 'ym2413', 'kind': 'audio_unit', 'mode': 'c_model',
                       'details': {'what': what,
-                                  'core': 'emu2413 v1.6.4 (MIT), one sample every 72 cycles (49,716 Hz)',
+                                  'core': 'emu2413 v1.7.1 (MIT), one sample every 72 cycles (49,716 Hz)',
                                   'mixing_levels': 'the FM against the PSG set to openMSX 22.0\'s balance on an authored cartridge (one voice, one '
                                                     'tone); not validated on games',
                                   'interpreter': 'none: the sound chip is C code in the runtime', **common}})
@@ -770,7 +788,7 @@ def check_sram(game: Path, folder: Path, frames: int, route_rest: list[str], sra
 def check_disks(game: Path, folder: Path, name: str, frames: int, route_rest: list[str]) -> dict:
     """What an MSX2+ disk game writes, kept in the copies beside it (here --disk-copies), in fresh processes of the delivered
     file: the route `name` played with no copy leaves a copy exactly when the game wrote, and a new process starts from that
-    copy; a copy of the wrong size is not read (the embedded disk is used) and is left as it was. The embedded disks never
+    copy; a copy of the wrong size is not read (the embedded disk is used) and is set aside whole. The embedded disks never
     change. `route_rest`: the route's options without its frame count."""
     import shutil
     from . import msx_build
@@ -797,9 +815,9 @@ def check_disks(game: Path, folder: Path, name: str, frames: int, route_rest: li
     damaged.mkdir()
     (damaged / 'disk-1.dsk').write_bytes(b'not a disk')
     blank = run('damaged', 60, [], damaged)
-    require(blank['disk_start_hashes'][0] == played['disk_start_hashes'][0]
-            and (damaged / 'disk-1.dsk').read_bytes() == b'not a disk',
-            failure('a copy of the wrong size was read, or changed.'))
+    aside = damaged / 'disk-1.dsk.unusable-1'
+    require(blank['disk_start_hashes'][0] == played['disk_start_hashes'][0] and aside.is_file() and aside.read_bytes() == b'not a disk',
+            failure('a copy of the wrong size was read, or not set aside whole.'))
     return {'route': name, 'game_wrote': wrote, 'copies_written': written, 'written_data_survives_a_fresh_process': wrote or None,
             'wrong_size_copy_ignored_and_kept': True, 'embedded_disks_unchanged': True}
 
@@ -829,12 +847,15 @@ def check_states(game: Path, folder: Path, name: str, frames: int, route_rest: l
                               refused=refused, damaged=damaged_states, error=ConversionError)
 
 
-def state_binding(bios: bytes, guess, standard: str, model: str, mapper_kib: int, soundcart: str | None = None) -> bytes:
+def state_binding(bios: bytes, guess, standard: str, model: str, mapper_kib: int, soundcart: str | None = None,
+                  disks: int = 0) -> bytes:
     """The quick state's build binding (RR_MSX_STATE_ABI, 32 bytes): a state of another layout, BIOS, mapper, cartridge base,
-    mirror, standard, model or RAM size is refused as incompatible."""
+    mirror, standard, model or RAM size is refused as incompatible. A game of several disks adds its own marker: its states name
+    the disk in drive A, those of before (without it) are refused; a cartridge or one disk keeps its states."""
     text = '\n'.join([STATE_LAYOUT, hashlib.sha256(bios).hexdigest(), guess.mapper, f'{guess.base:04X}',
                       str(getattr(guess, 'sram', None)),
-                      str(int(guess.mirrored)), standard, model, str(mapper_kib), *([soundcart] if soundcart else [])])
+                      str(int(guess.mirrored)), standard, model, str(mapper_kib), *([soundcart] if soundcart else []),
+                      *(['drive-disk'] if disks > 1 else [])])
     return hashlib.sha256(text.encode('ascii')).digest()
 
 
@@ -898,7 +919,7 @@ def prepare_game(work: Path, cart, cartridge: bytes, title: str, guess, standard
         f'#define RR_MSX_KANJI {int(kanji is not None)}\n'
         f'#undef RR_MSX_SOUNDCART\n#define RR_MSX_SOUNDCART {SOUND_CARTRIDGE_DEFINE.get(soundcart, 0)}\n'
         f'#define RR_MSX_DISK_SIZES {{{", ".join(str(len(i)) for i in (disks.images if disks is not None else ()))}}}\n'
-        f'#define RR_MSX_STATE_ABI {{{", ".join(f"0x{b:02X}" for b in state_binding(bios, guess, standard, model, mapper_kib, soundcart))}}}\n',
+        f'#define RR_MSX_STATE_ABI {{{", ".join(f"0x{b:02X}" for b in state_binding(bios, guess, standard, model, mapper_kib, soundcart, 0 if disks is None else len(disks.images)))}}}\n',
         encoding='utf-8', newline='\n')
     # cart_save.c's names: the SRAM file is datas/saves/<game>-<cartridge>.rrsram, checked against the exact cartridge.
     stem = Path(executable_name(title)).stem if os.name == 'nt' else executable_name(title)

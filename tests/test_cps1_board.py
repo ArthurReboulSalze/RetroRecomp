@@ -92,6 +92,16 @@ class SpecialBoardTests(unittest.TestCase):
             self.assertNotIn('dial', text)
             self.assertNotIn('eeprom', text)
 
+    def test_sf2ee_board_text_moves_the_cps_b_window_only(self):
+        sf2 = cps1_catalogue.by_set()['sf2']
+        moved = cps1_board.descriptor(dict(sf2, init='init_sf2ee')).splitlines()
+        self.assertIn('cps_b_base 8389056', moved)              # 0x8001c0, decimal like every number of board.txt
+        plain = cps1_board.descriptor(dict(sf2, init='empty_init')).splitlines()
+        self.assertEqual([line for line in moved if line != 'cps_b_base 8389056'], plain)
+        for name in ('sf2', 'ffight', 'pang3', 'wof', 'sfzch'):
+            self.assertNotIn('cps_b_base', cps1_board.descriptor(cps1_catalogue.by_set()[name]))
+        self.assertIn('cps_b_base 8389056', cps1_board.descriptor(cps1_catalogue.by_set()['sf2ue']))
+
     def test_cps_changer_select_is_the_coin_button(self):
         from retrorecomp import cps1_build
         rows = cps1_build.input_table(cps1_catalogue.by_set()['sfzch'])

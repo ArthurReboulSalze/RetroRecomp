@@ -20,8 +20,10 @@ CMakeLists.txt text eol=lf
 *.txt text eol=lf
 *.rc text eol=lf
 *.def text eol=lf
+*.map text eol=lf
 *.png binary
 *.ico binary
+*.zip binary
 # The catalogue checksum covers exact pinned bytes, including line endings.
 assets/neogeo-catalogue.json -text whitespace=cr-at-eol
 assets/cps1-catalogue.json -text whitespace=cr-at-eol
@@ -34,6 +36,7 @@ assets/sys24-catalogue.json -text whitespace=cr-at-eol
 assets/xboard-catalogue.json -text whitespace=cr-at-eol
 assets/yboard-catalogue.json -text whitespace=cr-at-eol
 assets/gx400-catalogue.json -text whitespace=cr-at-eol
+assets/mitchell-catalogue.json -text whitespace=cr-at-eol
 # The ScummVM patch series is applied byte for byte with git apply: never converted.
 native/scummvm/patches/0001-retrorecomp-pack-launch-nodialog.patch -text
 native/scummvm/patches/0002-retrorecomp-options-page.patch -text
@@ -45,6 +48,7 @@ native/scummvm/patches/0007-retrorecomp-crt-light.patch -text
 native/scummvm/patches/0008-retrorecomp-settings-switch-row.patch -text
 native/scummvm/patches/0009-retrorecomp-f3-looks.patch -text
 native/scummvm/patches/0010-retrorecomp-style-order.patch -text
+native/scummvm/patches/0011-retrorecomp-utf8-code-page.patch -text
 native/scummvm/libmad/md_size.diff -text
 native/scummvm/libmad/length-check.patch -text
 native/scummvm/LICENSE -text
@@ -68,3 +72,23 @@ native/saturn_machine/patches/12-picture-bands.patch -text
 native/saturn_machine/patches/13-longer-evidence.patch -text
 native/saturn_machine/patches/14-cheaper-episodes.patch -text
 native/saturn_machine/patches/17-slice-at-event.patch -text
+native/saturn_machine/patches/18-colour-coefficients.patch -text
+native/saturn_machine/patches/19-native-check.patch -text
+native/saturn_machine/patches/20-copies-in-a-row.patch -text
+native/saturn_machine/patches/22-linux-fibers.patch -text
+native/saturn_machine/patches/23-disc-start.patch -text
+native/saturn_machine/patches/24-firmware-boot.patch -text
+native/saturn_machine/patches/25-scsp-timers.patch -text
+native/saturn_machine/patches/26-console-area.patch -text
+native/saturn_machine/patches/27-dmac-device-refusal.patch -text
+native/saturn_machine/patches/28-high-resolution.patch -text
+native/saturn_machine/patches/29-scsp-zero-source.patch -text
+native/saturn_machine/patches/30-dmac-16-byte-units.patch -text
+native/saturn_machine/patches/31-standby-registers.patch -text
+native/saturn_machine/patches/32-standby-end.patch -text
+native/saturn_machine/patches/33-erase-area.patch -text
+native/saturn_machine/patches/34-cell-scroll.patch -text
+native/saturn_machine/patches/35-cell-scroll-corrections.patch -text
+native/saturn_machine/patches/36-sh2-signals.patch -text
+native/saturn_machine/patches/37-vdp1-change-of-field.patch -text
+native/saturn_machine/patches/38-reserved-reads.patch -text

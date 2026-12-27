@@ -4,7 +4,7 @@ The six ordinary RAM types come from https://www.plutiedev.com/rom-header.
 EEPROM wiring is a separate capability and is never treated as parallel RAM.
 """
 from .core import ConversionError
-from .gun16_runtime import replace
+from .pinned_text import replace
 
 MAX_BYTES = 0x10000
 TYPES = {0xa0: (1, False), 0xb0: (2, False), 0xb8: (2, False),

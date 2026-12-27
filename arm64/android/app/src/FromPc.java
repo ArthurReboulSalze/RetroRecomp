@@ -1,0 +1,218 @@
+package com.retrorecomp.app;
+
+import android.content.Context;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.text.TextUtils;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.BaseAdapter;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ListView;
+import android.widget.TextView;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import static com.retrorecomp.app.Sheet.dp;
+import static com.retrorecomp.app.Sheet.words;
+
+/** « My PC »: the number to type there the first time, then its games to tick. What goes on afterwards is Flow's, under the wall. */
+final class FromPc extends LinearLayout {
+    private final Link link;
+    private final Runnable leave, start;
+    private final LinearLayout bar, foot;
+    private final FrameLayout body;
+    private final TextView computer;
+    private final List<Link.Offer> rows = new ArrayList<>();
+    private final Set<String> ticked;
+    private boolean listed, another;                                     // its games are shown; the player asked for the number of another computer
+    private int pairs;
+    private String address;                                              // the one drawn: a Wi-Fi that comes brings the number
+    private TextView get;
+    private BaseAdapter list;
+
+    /** `ticked`: kept by the caller, for a screen that is drawn again. null: nothing chosen yet. */
+    FromPc(Context c, Link link, Set<String> ticked, Runnable leave, Runnable start) {
+        super(c);
+        this.link = link; this.leave = leave; this.start = start; this.ticked = ticked == null ? new HashSet<>() : ticked;
+        setOrientation(VERTICAL); setBackgroundColor(Shared.background); setClickable(true); setFocusable(false);
+        bar = new LinearLayout(c); bar.setGravity(Gravity.CENTER_VERTICAL); bar.setBackgroundColor(Shared.header);
+        ImageView back = new ImageView(c); back.setImageResource(R.drawable.i_back); back.setColorFilter(Shared.text); back.setScaleType(ImageView.ScaleType.CENTER);
+        back.setContentDescription(Shared.say("back")); back.setFocusable(true); back.setBackground(Sheet.states(c, 0, false)); back.setOnClickListener(v -> leave.run());
+        bar.addView(back, new LayoutParams(dp(c, 48), dp(c, 48)));
+        bar.addView(words(c, Shared.say("pc"), 18, Shared.gold), new LayoutParams(0, -2, 1));
+        computer = words(c, "", 14, Shared.muted); computer.setPadding(0, 0, dp(c, 16), 0); computer.setSingleLine(true);
+        bar.addView(computer);
+        addView(bar);
+        View line = new View(c); line.setBackgroundColor(Shared.line); addView(line, new LayoutParams(-1, Math.max(1, dp(c, 1))));
+        body = new FrameLayout(c); addView(body, new LayoutParams(-1, 0, 1));
+        foot = new LinearLayout(c); foot.setGravity(Gravity.CENTER_VERTICAL | Gravity.END); foot.setBackgroundColor(Shared.header); foot.setVisibility(GONE); addView(foot);
+        changed();
+    }
+    Set<String> ticked() { return ticked; }
+    /** A pad's Start: past a long list, to its button. */
+    void end() { if (foot.getVisibility() == VISIBLE) get.requestFocus(); }
+    void clear(android.graphics.Insets edges) {
+        bar.setPadding(edges.left, edges.top, edges.right, 0); body.setPadding(edges.left, 0, edges.right, foot.getVisibility() == VISIBLE ? 0 : edges.bottom);
+        foot.setPadding(dp(getContext(), 16) + edges.left, dp(getContext(), 8), dp(getContext(), 16) + edges.right, dp(getContext(), 8) + edges.bottom);
+    }
+
+    /** The computer called, or went. */
+    void changed() {
+        if (link.pairs() != pairs) { pairs = link.pairs(); another = false; }          // the number was typed: its games come
+        boolean here = link.here();
+        computer.setText(here ? link.computer() : "");
+        if (here && !another) { if (!listed) games(); } else if (listed || body.getChildCount() == 0 || !java.util.Objects.equals(address, Link.address())) waiting();
+    }
+
+    private void waiting() {
+        Context c = getContext();
+        listed = false; foot.setVisibility(GONE); body.removeAllViews();
+        LinearLayout all = Sheet.column(c); all.setGravity(Gravity.CENTER); all.setPadding(dp(c, 28), dp(c, 12), dp(c, 28), dp(c, 12));
+        address = Link.address();
+        boolean number = another || !link.known();
+        ImageView mark = new ImageView(c); mark.setImageResource(R.drawable.i_pc); mark.setColorFilter(Shared.gold); all.addView(mark, new LayoutParams(dp(c, 44), dp(c, 44)));
+        TextView what = words(c, Shared.say(address == null ? "pc_wifi" : number ? "pc_number" : "pc_wait"), 16, Shared.text);
+        what.setGravity(Gravity.CENTER); what.setLineSpacing(0, 1.15f); what.setPadding(0, dp(c, 14), 0, dp(c, 12)); all.addView(what, new LayoutParams(Math.min(dp(c, 440), getResources().getDisplayMetrics().widthPixels - dp(c, 56)), -2));
+        if (address != null && number) {
+            TextView code = words(c, link.code.substring(0, 3) + " " + link.code.substring(3), 44, Shared.gold); code.setLetterSpacing(.12f); code.setGravity(Gravity.CENTER); all.addView(code);
+            TextView where = words(c, Shared.say("pc_address", "address", address), 13, Shared.muted); where.setPadding(0, dp(c, 12), 0, 0); where.setGravity(Gravity.CENTER); all.addView(where);
+        } else if (address != null) {
+            TextView other = words(c, Shared.say("pc_other"), 15, Shared.gold); other.setGravity(Gravity.CENTER); other.setMinHeight(dp(c, 48)); other.setPadding(dp(c, 16), 0, dp(c, 16), 0);
+            other.setFocusable(true); other.setBackground(Sheet.states(c, 0, false)); other.setOnClickListener(v -> { another = true; body.removeAllViews(); waiting(); }); all.addView(other);
+        }
+        body.addView(all, new FrameLayout.LayoutParams(-1, -1));
+        requestApplyInsets();
+    }
+
+    private void games() {
+        Context c = getContext();
+        listed = true; body.removeAllViews(); rows.clear();
+        int same = 0, later = 0;
+        for (String state : new String[] {"update", "new"}) for (Link.Offer o : link.offers()) if (o.ready && o.state.equals(state)) rows.add(o);
+        for (Link.Offer o : link.offers()) if (!o.ready) ++later; else if (o.state.equals("same")) ++same;
+        if (ticked.isEmpty()) for (Link.Offer o : rows) if (o.state.equals("update")) ticked.add(o.key());          // what is here already is brought up to date unless told otherwise
+        String rest = (same > 0 ? Shared.say("pc_same", "count", same) : "") + (same > 0 && later > 0 ? " · " : "") + (later > 0 ? Shared.say("pc_later", "count", later) : "");
+        TextView note = words(c, rest, 13, Shared.muted); note.setPadding(dp(c, 20), dp(c, 14), dp(c, 20), dp(c, 18));
+        if (rows.isEmpty()) {
+            TextView none = words(c, Shared.say("pc_none") + (rest.isEmpty() ? "" : "\n" + rest), 16, Shared.text); none.setGravity(Gravity.CENTER); none.setLineSpacing(0, 1.3f);
+            body.addView(none, new FrameLayout.LayoutParams(-1, -1)); foot.setVisibility(GONE); requestApplyInsets(); return;
+        }
+        ListView all = new ListView(c);
+        all.setDivider(null); all.setSelector(Sheet.states(c, 0, false)); all.setItemsCanFocus(false);
+        all.addFooterView(note, null, false);
+        list = new BaseAdapter() {
+            @Override public int getCount() { return rows.size() + 1; }
+            @Override public Object getItem(int at) { return at; }
+            @Override public long getItemId(int at) { return at; }
+            @Override public View getView(int at, View old, ViewGroup parent) { Row r = old instanceof Row ? (Row)old : new Row(c); r.show(at == 0 ? null : rows.get(at - 1)); return r; }
+        };
+        all.setAdapter(list);
+        all.setOnItemClickListener((l, v, at, id) -> {
+            if (at == 0) { boolean on = ticked.size() < rows.size(); ticked.clear(); if (on) for (Link.Offer o : rows) ticked.add(o.key()); }
+            else if (at <= rows.size() && !ticked.remove(rows.get(at - 1).key())) ticked.add(rows.get(at - 1).key());
+            count(); list.notifyDataSetChanged();
+        });
+        body.addView(all, new FrameLayout.LayoutParams(-1, -1));
+        foot.removeAllViews();
+        get = words(c, "", 15, Shared.onGold); get.setGravity(Gravity.CENTER); get.setMinHeight(dp(c, 48)); get.setMinWidth(dp(c, 160)); get.setPadding(dp(c, 24), 0, dp(c, 24), 0);
+        get.setFocusable(true); get.setBackground(Sheet.states(c, Shared.gold, true)); get.setOnClickListener(v -> go());
+        foot.addView(get); foot.setVisibility(VISIBLE);
+        count(); requestApplyInsets();
+        if (!isInTouchMode()) all.requestFocus();
+    }
+    private int chosen() { int n = 0; for (Link.Offer o : rows) if (ticked.contains(o.key())) ++n; return n; }
+    private void count() { int n = chosen(); get.setText(Shared.say(n == 1 ? "pc_get_one" : "pc_get", "count", n)); get.setEnabled(n > 0); get.setAlpha(n > 0 ? 1 : .4f); }
+    private void go() {
+        List<Link.Offer> out = new ArrayList<>();
+        for (Link.Offer o : rows) if (ticked.contains(o.key())) out.add(o);
+        if (out.isEmpty()) return;
+        link.want(out); ticked.clear(); start.run();
+    }
+
+    private final class Row extends LinearLayout {
+        private final ImageView box;
+        private final TextView title, console, state;
+        Row(Context c) {
+            super(c);
+            setGravity(Gravity.CENTER_VERTICAL); setMinimumHeight(dp(c, 56)); setPadding(dp(c, 20), dp(c, 6), dp(c, 20), dp(c, 6));
+            box = new ImageView(c); box.setColorFilter(Shared.gold); LayoutParams at = new LayoutParams(dp(c, 24), dp(c, 24)); at.rightMargin = dp(c, 16); addView(box, at);
+            LinearLayout both = Sheet.column(c); title = words(c, "", 15, Shared.text); console = words(c, "", 12, Shared.muted);
+            for (TextView t : new TextView[] {title, console}) { t.setSingleLine(true); t.setEllipsize(TextUtils.TruncateAt.END); both.addView(t); }
+            console.setPadding(0, dp(c, 3), 0, 0);
+            addView(both, new LayoutParams(0, -2, 1));
+            state = words(c, "", 13, Shared.muted); state.setPadding(dp(c, 12), 0, 0, 0); addView(state);
+        }
+        void show(Link.Offer o) {
+            boolean on = o == null ? chosen() == rows.size() : ticked.contains(o.key());
+            box.setImageResource(on ? R.drawable.i_boxed : R.drawable.i_box);
+            Shared.Machine m = o == null ? null : Shared.machine(o.console);
+            title.setText(o == null ? Shared.say("pc_all", "count", rows.size()) : o.title);
+            console.setText(m == null ? "" : Shared.label(m)); console.setVisibility(o == null ? GONE : VISIBLE);
+            state.setText(o == null ? "" : Shared.say(o.state.equals("update") ? "pc_update" : "pc_new")); state.setTextColor(o != null && o.state.equals("update") ? Shared.gold : Shared.muted);
+            setSelected(on);
+        }
+    }
+}
+
+/** Under the wall while games come: which one, how many are left, and the way to stop; then what came of it. */
+final class Flow extends LinearLayout {
+    private final Link link;
+    private final Runnable again, over;
+    private final TextView title, text;
+    private final LinearLayout buttons;
+    private final Paint paint = new Paint();
+    private float share;
+    private String shown = "";
+
+    Flow(Context c, Link link, Runnable again, Runnable over) {
+        super(c);
+        this.link = link; this.again = again; this.over = over;
+        setGravity(Gravity.CENTER_VERTICAL); setBackgroundColor(Shared.header); setMinimumHeight(dp(c, 60)); setWillNotDraw(false);
+        LinearLayout both = Sheet.column(c);
+        title = words(c, "", 15, Shared.text); text = words(c, "", 13, Shared.muted); text.setPadding(0, dp(c, 3), 0, 0);
+        title.setSingleLine(true); title.setEllipsize(TextUtils.TruncateAt.END); text.setMaxLines(2); both.addView(title); both.addView(text);
+        addView(both, new LayoutParams(0, -2, 1));
+        buttons = new LinearLayout(c); addView(buttons);
+        changed();
+    }
+    void clear(android.graphics.Insets edges) { setPadding(dp(getContext(), 20) + edges.left, dp(getContext(), 8), dp(getContext(), 12) + edges.right, dp(getContext(), 8) + edges.bottom); }
+    private void button(String word, Runnable act) {
+        TextView b = words(getContext(), Shared.say(word), 15, Shared.gold); b.setGravity(Gravity.CENTER); b.setMinHeight(dp(getContext(), 44)); b.setPadding(dp(getContext(), 14), 0, dp(getContext(), 14), 0);
+        b.setFocusable(true); b.setBackground(Sheet.states(getContext(), 0, false)); b.setOnClickListener(v -> act.run()); buttons.addView(b);
+    }
+    private void buttons(String what) {
+        if (what.equals(shown)) return;
+        shown = what; buttons.removeAllViews();
+        if (what.equals("going")) button("stop", () -> { link.stop(); changed(); });
+        else if (what.equals("lost")) { button("pc_not_now", over); button("pc_again", again); }
+        else button("close", over);
+    }
+    /** true while games are still to come. */
+    boolean changed() {
+        int got = link.received(), all = link.count();
+        boolean going = link.going();
+        if (going && link.here()) {
+            title.setText(link.now().isEmpty() ? link.computer() : link.now());
+            text.setText(Shared.say("pc_step", "number", Math.min(all, got + link.failed().size() + 1), "count", all) + (link.now().isEmpty() ? "" : " · " + Shared.say(link.making() ? "pc_making" : "pc_coming")));
+            share = (got + link.failed().size() + (link.making() ? 0 : link.share())) / Math.max(1, all);
+            buttons("going");
+        } else if (going) { title.setText(Shared.say("pc_lost")); text.setText(Shared.say("pc_lost_text", "count", got)); share = (float)got / Math.max(1, all); buttons("lost"); }
+        else {
+            title.setText(Shared.say(got == 1 ? "pc_done_one" : "pc_done", "count", got)); text.setText(link.failed().isEmpty() ? "" : Shared.say("pc_failed", "titles", TextUtils.join(", ", link.failed())));
+            share = 1; buttons("done");
+        }
+        text.setVisibility(text.length() == 0 ? GONE : VISIBLE);
+        invalidate();
+        return going;
+    }
+    @Override protected void onDraw(Canvas c) {
+        super.onDraw(c);
+        int high = dp(getContext(), 3);
+        paint.setColor(Shared.border); c.drawRect(0, 0, getWidth(), high, paint); paint.setColor(Shared.gold); c.drawRect(0, 0, getWidth() * share, high, paint);
+    }
+}

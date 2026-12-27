@@ -3,7 +3,7 @@ from pathlib import Path
 import hashlib
 import json
 import os
-from .gun16_runtime import replace
+from .pinned_text import replace
 PORTABLE_STATE_ABI = 2  # Compact cartridge SRAM and its byte-lane geometry.
 MD_PORTABLE_STATE_ABI = 11  # Cartridge serial phase, staged write and guest time.
 

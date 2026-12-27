@@ -26,6 +26,12 @@
 #include "neogeo_input.h"
 #include "console16_video.h"
 #include "ng_game.h"
+#ifndef RR_NG_HOME_AVAILABLE
+#define RR_NG_HOME_AVAILABLE 0      /* 1: this BIOS lets the program hold Home (retrorecomp/neogeo_home.py) */
+#endif
+#ifndef RR_NG_START_SHOWN
+#define RR_NG_START_SHOWN 0         /* 1: a free system ROM, its start screen is seen from the first image (retrorecomp/neogeo_home.py) */
+#endif
 #include "miniz.h"
 #include "neogeo_host.h"
 #include "neogeo_fixmask.h"
@@ -53,7 +59,12 @@ static const char *report_path, *capture_dir, *pcm_path;
 static int performance_only,frame_diagnostics;
 static bool enhanced_mode;
 static int enhanced_requested;
-static int aes_mode, mode_requested=-1, restart_requested;
+/* mode_requested: 0 arcade MVS, 1 console AES, 2 Home (the MVS with one bit held). */
+static int aes_mode, home_mode, mode_requested=-1, restart_requested;
+#if RR_NG_HOME_AVAILABLE
+int rr_ng_home_held;      /* the staged engine shows it as bit 7 of REG_STATUS_B */
+#endif
+static const char *mode_name(void) {return home_mode?"home":aes_mode?"aes":"mvs";}
 static int probe,probe_warm,probe_run,probe_result;
 static unsigned measure_from,measured_frames,over_budget_frames,frame_histogram[1001];
 static uint64_t performance_frequency;
@@ -206,6 +217,7 @@ static void step_frame(void) {
 }
 uint32_t *rr_ng_visible_pixels(void) {return video+320*24;}
 bool rr_ng_boot_video_hidden(void) {
+    if(RR_NG_START_SHOWN && !aes_mode)return false;
     return rr_ng_boot_cover(&boot_cover,frame,aes_mode!=0,rr_ng_visible_pixels(),320*224);
 }
 const int16_t *rr_ng_pcm(size_t *count) {*count=audio_count;return audio;}
@@ -266,6 +278,8 @@ unsigned rr_ng_frame_limit(void) {return (unsigned)frames;}
 bool rr_ng_enhanced(void) {return enhanced_mode;}
 bool rr_ng_aes(void) {return aes_mode!=0;}
 bool rr_ng_aes_available(void) {return RR_NG_AES_AVAILABLE!=0;}
+bool rr_ng_home(void) {return home_mode!=0;}
+bool rr_ng_home_available(void) {return RR_NG_HOME_AVAILABLE!=0;}
 bool rr_ng_arcade_only(void) {return RR_NG_ARCADE_ONLY!=0;}
 const char *rr_ng_identity(void) {return aes_mode?RR_NG_AES_IDENTITY:RR_NG_MVS_IDENTITY;}
 void rr_ng_request_mode_restart(void) {restart_requested=1;}
@@ -400,9 +414,29 @@ static int report(void) {
         host_measured_frames?host_present_ms/host_measured_frames:0,host_present_max_ms,host_over_budget_frames);
     fprintf(f,",\"enhanced_mode\":%s,\"main_cpu_hz\":%u,\"sprite_limit\":%u",
         enhanced_mode?"true":"false",enhanced_mode?24000000u:12000000u,enhanced_mode?381u:96u);
-    fprintf(f,",\"machine_mode\":\"%s\",\"aes_available\":%s",aes_mode?"aes":"mvs",RR_NG_AES_AVAILABLE?"true":"false");
+    fprintf(f,",\"machine_mode\":\"%s\",\"aes_available\":%s",mode_name(),RR_NG_AES_AVAILABLE?"true":"false");
+#if RR_NG_HOME_AVAILABLE
+    /* What the BIOS says it plays (work RAM $10FD82: 0 Home, 0x80 Arcade; 0 too before its first entry). Shown, never used. */
+    fprintf(f,",\"home_available\":true,\"bios_mode_byte\":%u",m68k_read_memory_8(0x10fd82));
+#endif
     rr_ng_fallback_report(f);rr_ng_persist_report(f);fprintf(f,"}\n");
     int okay=!ferror(f);return fclose(f)==0 && okay;
+}
+/* The save file at the end of the run. A window's player was told at the start of a file that is held, or of a save that has no place, and the run was a good one: only a save
+ * that could not be written now is said, and makes the run fail (`save_told`: main then has nothing to add). A headless run reports each of them but the held file. */
+static int save_told;
+static void close_save(void) {
+    if(rr_ng_persist_close() || rr_ng_persist_held())return;
+    if(!headless) {
+        if(persistent_load_failed)return;
+        save_told=1;
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING,"Neo Geo saves",
+            "Your scores and memory-card data could not be saved. Check access to the game folder or whether another copy of the game is running.",NULL);
+    }
+    save_failed=1;
+}
+static void tell_failure(int result,int argc) {
+    if(result && argc==1 && !save_told)SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR,"Neo Geo","Unable to start this Neo Geo game.",NULL);
 }
 static int execute(int argc,char **argv) {
     for(int i=1;i<argc;++i) {
@@ -412,6 +446,7 @@ static int execute(int argc,char **argv) {
         else if(i+2<argc && !strcmp(argv[i],"--snapshot-probe")) {probe_warm=atoi(argv[++i]);probe_run=atoi(argv[++i]);probe=1;}
         else if(!strcmp(argv[i],"--aes"))mode_requested=1;
         else if(!strcmp(argv[i],"--mvs"))mode_requested=0;
+        else if(!strcmp(argv[i],"--home"))mode_requested=2;
         else if(!strcmp(argv[i],"--persistent-memory"))persistent_memory=1;
         else if(i+1<argc && !strcmp(argv[i],"--frames"))frames=atoi(argv[++i]);
         else if(i+1<argc && !strcmp(argv[i],"--report"))report_path=argv[++i];
@@ -451,14 +486,18 @@ static int execute(int argc,char **argv) {
     /* Normal play keeps honest native/fallback counters but does no coverage
      * discovery or per-pixel/per-sample diagnostic hashing. Qualification
      * reports/traces retain every previous check. */
-    if(mode_requested>=0)aes_mode=mode_requested;
+    if(mode_requested>=0) {aes_mode=mode_requested==1;home_mode=mode_requested==2;}
     else if(!headless) {
         wchar_t path[32768];
         if(rr_executable_directory(path,32768) && !rr_wide_append(path,32768,RR_SLASH_W L"datas" RR_SLASH_W L"Retro-Recomp.ini"))
-            aes_mode=rr_ini_int(L"NeoGeo.Runtime",L"aes",0,path)==1 && RR_NG_AES_AVAILABLE;
+            /* One choice for the folder's games: 1 is the console side, Home where the BIOS lets the program hold it. */
+            if(rr_ini_int(L"NeoGeo.Runtime",L"aes",0,path)==1) {home_mode=RR_NG_HOME_AVAILABLE;aes_mode=!home_mode && RR_NG_AES_AVAILABLE;}
     }
     if(aes_mode && !RR_NG_AES_AVAILABLE) {
         fprintf(stderr,RR_NG_ARCADE_ONLY?"Arcade Only\n":"AES BIOS neo-epo.bin required\n");return 2;
+    }
+    if(home_mode && !RR_NG_HOME_AVAILABLE) {
+        fprintf(stderr,RR_NG_ARCADE_ONLY?"Arcade Only\n":"This BIOS has no Home mode\n");return 2;
     }
     rr_feedback_start(!headless);
     rr_ng_observations=(report_path && !performance_only) || trace_path || rr_ng_cpu_trace;
@@ -474,6 +513,9 @@ static int execute(int argc,char **argv) {
     mz_ulong expanded=(mz_ulong)size;
     if(mz_uncompress(content,&expanded,source+8,(mz_ulong)(packed_size-8))!=MZ_OK ||
         expanded!=size || !rr_ng_container_valid(content,size)) { free(content);SDL_Quit();return 3; }
+#if RR_NG_HOME_AVAILABLE
+    rr_ng_home_held=home_mode;      /* before the first instruction, for the whole session */
+#endif
     geo_log_set_callback(log_message);geo_set_system(aes_mode?SYSTEM_AES:SYSTEM_MVS);geo_set_region(REGION_EU);geo_set_div68k(1);
 #ifdef RR_NG_NATIVE
     rr_ng_native_bind();
@@ -490,7 +532,7 @@ static int execute(int argc,char **argv) {
     geo_reset(1);
     rr_ng_set_enhanced(enhanced_requested>0 || (!headless && enhanced_requested==0));
     persistent_load_failed=!rr_ng_persist_begin(!headless || persistent_memory);
-    if(persistent_load_failed && !headless)SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING,"Neo Geo saves",
+    if(persistent_load_failed && !headless && !rr_ng_persist_held())SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING,"Neo Geo saves",
         "Saved scores and memory-card data could not be loaded. The existing file has been kept. Automatic saving is disabled for this session.",NULL);
     if(pcm_path) { pcm=file_open(pcm_path,L"wb");if(!pcm)return 3; }
     if(trace_path) {
@@ -512,11 +554,7 @@ static int execute(int argc,char **argv) {
     }
     if(headless)loop_wall_seconds=(double)(SDL_GetPerformanceCounter()-loop_begin)/frequency;
     if(save_path && !save_at && !state_file(save_path,0))save_failed=1;
-    if(!rr_ng_persist_close()) {
-        if(!headless && !persistent_load_failed)SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING,"Neo Geo saves",
-            "Your scores and memory-card data could not be saved. Check access to the game folder or whether another copy of the game is running.",NULL);
-        save_failed=1;
-    }
+    close_save();
     int okay=report() && !save_failed && !host_result && !probe_result;
     if(pcm && fclose(pcm))okay=0;
     if(trace_file && fclose(trace_file))okay=0;
@@ -534,23 +572,28 @@ int main(void) {
     int result=execute(argc,argv);
     if(!result && restart_requested) {
         wchar_t path[32768];DWORD n=GetModuleFileNameW(NULL,path,32768);
-        if(!n || n>=32768 || (INT_PTR)ShellExecuteW(NULL,L"open",path,aes_mode?L"--mvs":L"--aes",NULL,SW_SHOWNORMAL)<=32)result=3;
+        if(!n || n>=32768 || (INT_PTR)ShellExecuteW(NULL,L"open",path,aes_mode||home_mode?L"--mvs":RR_NG_HOME_AVAILABLE?L"--home":L"--aes",NULL,SW_SHOWNORMAL)<=32)result=3;
     }
-    if(result && argc==1)SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR,"Neo Geo","Unable to start this Neo Geo game.",NULL);
+    tell_failure(result,argc);
     for(int i=0;i<argc;++i)free(argv[i]);free(argv);LocalFree(wide_argv);return result;
 }
 
 #else
 int main(int argc,char **argv) {
     int result=execute(argc,argv);
+#ifdef __ANDROID__
+    /* The running program is the system's own there: the app starts the game again once this process has ended (arm64/android, Play.java). */
+    if(!result && restart_requested)setenv("RR_ANDROID_AGAIN",aes_mode||home_mode?"--mvs":RR_NG_HOME_AVAILABLE?"--home":"--aes",1);
+#else
     if(!result && restart_requested) {
         /* Reopen this exact image even if a new generation has atomically
          * replaced its pathname while the game was running. */
         pid_t child=fork();
         if(child<0)result=3;
-        else if(!child){execl("/proc/self/exe",argv[0],aes_mode?"--mvs":"--aes",(char*)NULL);_exit(127);}
+        else if(!child){execl("/proc/self/exe",argv[0],aes_mode||home_mode?"--mvs":RR_NG_HOME_AVAILABLE?"--home":"--aes",(char*)NULL);_exit(127);}
     }
-    if(result && argc==1)SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR,"Neo Geo","Unable to start this Neo Geo game.",NULL);
+#endif
+    tell_failure(result,argc);
     return result;
 }
 #endif

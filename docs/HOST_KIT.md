@@ -187,6 +187,19 @@ core is wrapped by a small `rrhk_libretro_machine()` helper so future
 libretro-shaped machines provide a core and a short action table only
 (`hosts.md:298-303`).
 
+### 2.3b The menus by finger and with the mouse (1.15.7)
+
+A page says where a press counts **while it draws**: `rr_menu_hot(ox, oy, unit, x, y, w, h, &row, value, key)` in the menu's units (`native/retro_menu.h`).
+A press let go there puts `value` in `row` (NULL: no row), then sends `key` as the keyboard would (`RR_MENU_HOT_PAD(button)`: as a pad would; 0: nothing), so
+a page keeps one way of doing things and needs no code for the pointer. `rr_menu_hints` makes each hint whose key it knows a button by itself, and
+`rr_menu_scroll_marks` tells which way a list still moves. `native/hostkit/shell/rrhk_touch.inc` reads the finger and the mouse for every menu. An adapter's
+own page (`pause_page`, `RrhkPage.draw`) adds one `rr_menu_hot` per row; without it the page only answers to its hints, keys and pads.
+`rrhk_touched` is true while the player uses a finger: the panel takes 94 % of the window instead of 66 %, and the hints lose their key names.
+Where the app draws a pad on the screen (`rrhk_drawn_pad`: Android), Misc has the row **« Touch pad: D-pad / Floating stick »** (Arthur, 27 December
+2026), kept in `[<Console>.Video] touch_stick` (0 the cross, the default). While a gun is plugged the row says **« No D-pad / D-pad »** instead, kept in
+`touch_gun` (0 no cross, the default): the finger that aims has the whole screen. `rrhk_touch_ways` tells the app, which reads it from its own thread. The
+pad's drawing and its gestures belong to the app ([arm64](../arm64/README.md)).
+
 ### 2.4 Sticks, the graphics page, larger pictures, rumble and discs (1.7.0)
 
 What the PlayStation needs (spec of 6 November 2026), written for every machine. Every field below is **off when an
@@ -291,7 +304,7 @@ says `netplay_rollback = False` in its profile and plays the delay tier with its
 | `driven` | a machine whose guest owns its loop takes silent frames too: `rrhk_frame_done` returns as for a live frame, the guest runs one frame, and its next `rrhk_frame_done` ends it without a picture. It must call `rrhk_frame_done` on a complete state. |
 | `side_effects` | cartridge-save writes, recordings and rumble only when allowed: never in a silent frame, never on a guest. |
 | `session_options`, `session_option` | the run-changing options as `key=value` lines: the host's go to every seat at SETUP; a guest's rows and F-keys of those options are refused, and the host's change starts the match again (session ABI 9, D32). |
-| `session_save`, `session_save_put` | the game's own save image (battery, EEPROM, memory card, save files): the host's is handed to every guest before SETUP and played in memory only. |
+| `session_save`, `session_save_put` | the game's own save image (battery, EEPROM, memory card, save files): the host's is handed to every guest before SETUP and played in memory only. `session_save` is also read out of a match, by rewind and by Resume last session (D38): it must change nothing. |
 | `session_begin` | the session's clock (1 January 2000 UTC on every seat) for a machine with a real-time clock, at SETUP and after a restart. |
 | `stick_actions` | the actions that push the left stick from keys: the kit folds them into the sticks this PC sends (sticks travel as int8, the original pads' precision). |
 | `session_no_restart` | a machine whose restart relaunches its process: the kit refuses the restart in a session with a notice. |
@@ -770,8 +783,15 @@ X68000 too, without asking again**.
     a line nor above 300 lines a frame: interlaced TV modes, 31 kHz monitors and the ST's mono screen had too fine lines), a glow
     (an eighth-size copy stretched back and added), a vignette and rounded corners, then flat or through crt-lottes' curve (a
     48 x 36 grid of triangles, `SDL_RenderGeometry`, placed by solving the warp backwards), then the phosphor mask in screen
-    space (aperture grille for flat, slot mask for curved). On SDL's software renderer (no graphics card) the CRT keeps the
-    picture, the beams and the mask and is drawn flat: the software renderer samples triangles nearest and the curved lines step.
+    space (aperture grille for flat, slot mask for curved). The slot mask has no dark row of its own since 23 December 2026: its
+    gaps are a shade over every row, the same light on average. A dark row every three cells belonged to the screen and the lines
+    to the picture, so wherever the two periods differ, in Fit, in a window or at some whole multiples, the Arcade style (whose
+    cells grow with the screen, and which is flat with a slot mask) showed bands: its lines uneven by 15 % at 1080 rows and 9 % at
+    1440 and 2160 on a 224-line picture, under 2 % since. Seen by Arthur on the Neo Geo, which starts in Arcade, under Variable
+    refresh (Direct3D 12, no card pass); any machine at those settings had it. Soft, Sharp and Light change in their curved looks
+    only, which have the slot mask too. `crt_look_checks.c` holds every style's lines within 4 % at ten heights and four line
+    counts, and the mask's light. On SDL's software renderer (no graphics card) the CRT keeps the picture, the beams and the mask
+    and is drawn flat: the software renderer samples triangles nearest and the curved lines step.
   * **LCD grid**: the picture in whole cells with a dim gap on each cell's right and bottom and three faint colour columns;
     cells of at least three pixels, otherwise the picture is shown plain and the Filter row says « (not at this size) ».
   * Presentation only: the looks read the finished picture and write the back buffer; nothing enters the machine, its state,
@@ -942,6 +962,16 @@ X68000 too, without asking again**.
       one-pixel stripes of a 4x picture kept a contrast of 0.0000 before and keep 0.07 (soft), 0.23 (sharp) and 0.07 (arcade)
       now, flat; the brightness is the 1x run's within 1 %. CRTS' horizontal blur now acts per column of the picture drawn,
       so the soft and arcade styles still soften one-pixel detail (stage 1 keeps 0.30 of it); the sharp style keeps most.
+    * **« CRT mask »** (26 December 2026; Arthur on a phone, where the mask could not be seen: « s'adapter aux pixels du jeu ou aux pixels de
+      l'écran … que ça soit au choix »): **Screen pixels** (a cell of `rr_crt_mask_scale`, as before: PC pictures unchanged) or **Game pixels**
+      (a red, a green and a blue stripe for a line of the machine), in whole output pixels and never finer than the style's own
+      (`rr_crt_mask_cell`), in both stages and in Hyllian's shader. The row is there while a CRT look is shown. Kept in `[<Console>.Video]
+      crt_mask` (0 or 1); the default is Game pixels where a game has no window (Android), Screen pixels elsewhere. While the bar of « Fit the
+      picture » moves, the mask is drawn again once its size rests. Test switch `RETRORECOMP_HOST_TEST_CRT_MASK`.
+    * **« True colours »** (26 December 2026; the same phone: the looks « dénaturent trop les couleurs »): stage 1's boost is one gain for the
+      three colours of a pixel (`rr_lit_gains`), put in the picture before it is uploaded, where the added copy clips each colour alone. On by
+      itself where a game has no window (Android); a PC keeps the looks its players know (`RETRORECOMP_TRUE_COLOURS=1` tries it).
+      `rrhk_look_light` says about how much light a look keeps, and the Android app raises the screen by as much.
     * **« CRT picture »**, a row of the graphics page after « CRT style » (the owner's yes of 30 November 2026, « Oui, avec
       ce nom »; French « Image CRT »): **Internal resolution** (the default, the paragraph above) or **Console resolution**:
       the picture is first reduced to the machine's lines by halvings, each pixel the mean of four (Direct3D 11: a mipmapped
@@ -1099,9 +1129,8 @@ X68000 too, without asking again**.
   `.build/next-version/autosave-study.md`). A per-game F2 row, « Resume last session », off by default. With it on, closing the
   game writes a quick state of its own, and the next start loads it after its first frames. The shell's part is
   `native/hostkit/shell/rrhk_resume.inc` (included in `rrhk_main.c`, like the session).
-  * **Its own file.** `<the game's quick state path>.last`, beside the F8 file, which is never touched. A machine that serves
-    states at once writes `<last>.tmp`, renamed over `.last` when it is complete. A deferred one (Master System, Game Gear)
-    writes `.last` itself, atomically, and reports with `rrhk_state_done`.
+  * **Its own file.** `<the game's quick state path>.last`, beside the F8 file, which is never touched. The state is
+    written to `<last>.tmp`, renamed over `.last` when it is complete.
   * **The tick** is `[Resume] g<16 hex>` in the preferences (a profile's, when the game runs on one): a hash of the state path,
     which names the game. A copy of the game in another folder starts with the row off.
   * **Saved on every normal stop.** Esc then Yes, the pad's Quit, the F2 Quit tile, the window's close box and a computer's own
@@ -1114,11 +1143,38 @@ X68000 too, without asking again**.
     notice. Nothing else changes and nothing crashes. A stop before the load happened saves nothing, so the waiting
     session is not replaced by a fresh start.
   * **A last session never rolls a save back** (Fable's review, B1). A state carries the cartridge RAM (Master System, Game
-    Gear, Mega Drive, Super Nintendo and others), an X68000's disks, a computer's files, and a load writes them. So `.last`
+    Gear, Mega Drive, Super Nintendo and others) or what the game wrote on its disks (X68000, Atari ST, Commodore 64, MSX,
+    Amstrad CPC), and a load brings it back (not a WHDLoad game's on the Amiga: its
+    saves are files of their own, which no state holds; a floppy game's state holds the disk in the drive). So `.last`
     exists only while the session before ended with its own save: it is **consumed when it loads**, and **any start that does
     not load it removes it** (the row off, for example in another profile; a network match, which commits the host's saves; a
-    restart). A session that ends without its save (a crash, a kill, the bound, a failed write) leaves nothing to resume, and
+    restart). One exception: a start that does not offer the row (the runs of « Never in » below but a match, a build without
+    states) keeps the waiting file, which is the player's, and since 1.15.7 leaves `<last>.save` beside it: the hash of the game's
+    save as that start found it (`session_save`, the image a match carries; the first such run's stays). The next start that would
+    resume compares it with the save it finds: the same, the session loads; written since, `.last` is set aside as `.last.old` and
+    the game starts from the newer save (the log says so); a mark that cannot be read counts as a save that moved. Nothing is
+    compared when no such run came between, nor when the machine gives no image on both sides: a game without a save, the Amiga,
+    or a save too large for a match (disks rewritten beyond 64 KiB on the Atari ST, 2 MiB elsewhere): the session then loads, and brings an older disk back
+    when that run wrote on it (GAME_STATES.md says it to the player). A game whose image
+    holds the time (a clock in its save memory) loses the waiting session to such a run, never its save. A session that ends without its save (a crash, a kill, the bound, a failed write) leaves nothing to resume, and
     the next start begins from the saves as they are.
+  * **A run without the game's save writes none** (1.15.7). Another program held the save file at the start (`native/save_read.h`): the game plays from
+    its own disks, so its session holds none of the player's saves and the next start would put it over the file. The adapter says so
+    (`rrhk_save_held`, called by `rrc_save_held_notice` on the computers, the X68000 and the NES), and the close writes nothing. Exception: the run resumed a last
+    session, which brought the saves, and the adapter says that its states hold all of them (`whole`: the Atari ST, the Commodore 64, the Amstrad CPC,
+    the X68000, the NES, a game of one disk on the MSX2+; not the Amiga, which gives no image of its saves outside a match). Such a session is written after its `<last>.save`, the
+    hash of the save it resumed, so that the next start sets it aside when the file holds another one; with no image to hash, none is written. A held run that
+    leaves the session waiting (the row not offered, or closed before the load) leaves an empty mark as soon as the machine says that its save is held: it matches
+    no save, whether or not the machine gives an image of it, and the next start sets the session aside, since the program at the file may have been bringing
+    a newer save. A close before the first frame writes nothing, since a machine says that its save is held in a frame.
+    A machine that keeps one save file through `native/cart_save.c` (the cartridges, the PC Engine, the Mega-CD, the CD-i, the arcade boards) calls nothing:
+    its adapter gives `save_notice` (what became of the file: set aside, saving off, in use elsewhere, left there), and the kit applies this rule with `whole`, since the
+    states of those machines hold the whole save, and tells the player once, after the words of a resumed session. The Neo Geo and the CPS-1.5 and CPS-2 boards, whose saves have files of their own,
+    answer by the same hook, and so do the PlayStation (its memory card), the Nintendo 64 and the computers for a file that was set aside. The rule is the same for a file that could not be used and stays where it is (`RRHK_SAVE_OFF`, and `RRHK_SAVE_LEFT` where the machine has its own words):
+    it may be half of a newer save that a program is still copying there. The Game Boy and the Game Boy Color answer so for a clock file that their runtime refused, and there `session_save`
+    gives the files as that start read them: a session resumed goes on while they stay as they are, and gives way once one has changed. In a match
+    nothing is said before SETUP has told the seat whether it is a guest (`rrhk_session_waiting`), and nothing to a guest. On the Master System and the Game Gear a reset opens the save again: a file still
+    held costs the two seconds and the sentence once more, and one that is free by then is read and saved from there.
   * **A restart starts fresh and writes nothing** (review B2). The kit's own reopen (`rrhk_stop`: the Master System's reset)
     and a machine that runs itself again (`rrhk_resume_fresh_child`: the Amiga's and the Atari ST's restart, a Neo Geo
     changing mode, through `RETRORECOMP_RESUME_FRESH` for the next process only) save nothing at that stop, and the next start
@@ -1133,9 +1189,10 @@ X68000 too, without asking again**.
     System and Game Gear offer it only where their runtime serves a state: the banked engine, not the « functions » one, not
     the reference interpreter (`SMSRECOMP_REFERENCE`), not two Game Gears linked by the environment's switch.
   * **The special cases.**
-    * **Game Boy and Game Boy Color:** the adapter names the slot-1 file (`state_path`) and reads and writes any other path
+    * **Game Boy and Game Boy Color:** the adapter names the slot-1 file (`state_path`) once the game runs; the kit asks until it
+      has the name, in every run (F8, F9 and the save menu need it too: without a name they are refused, and nothing is written). It reads and writes any other path
       with the runtime's file functions, with the slot's resets after a load.
-    * **Master System and Game Gear:** the runtime saves and loads the path it is given (`smsrecomp_request_state_file`), at the same instruction
+    * **Master System and Game Gear:** the runtime saves and loads the path it is given (`smsrecomp_state_file_now`, since 1.15.7), at the same instruction
       boundary as F8 and F9: the F8 file is never touched. Until 1.12.1 the adapter renamed it aside around the request; a file a killed game left
       so (`<game>-quicksave.state.hold`) is given back at the next start (`rrhk_hold_recover`).
     * **X68000:** the path the kit gives is used, and a resume is checked against the disks (`RrhkMachine.resume_allowed`).
@@ -1146,8 +1203,8 @@ X68000 too, without asking again**.
   * **The converter's resume check.** `RETRORECOMP_HOST_RESUME_QUIT=<frame>` stops a run as a player does, at that frame.
     The log gives `last session saving` / `last session resumed` with the guest frame and the machine's digest, which must
     match. Self-test: `tools/hostkit_resume_selftest.py` (fake machines, no ROM): the save and the load, the runs that never
-    resume, a deferred machine, the bound, a crash after a resume, the row off, restarts, a file a 1.12.1 game left aside, a failed
-    rename, a close during a deferred load.
+    resume, a build without states, the bound, a crash after a resume, the row off, restarts, a file a 1.12.1 game left aside, a failed
+    rename, a close before the load, a state file named late or never, a save written by a run that does not resume, a save held at the start.
   * **Only at the start and at the close** (Arthur, 29 November 2026): no save while the game runs, so nothing can slow it.
     A tick in the converter's per-game menus may come later.
 * <a id="d39"></a>**D39 — The mouse cursor hides while playing** (players' feedback relayed by Arthur, 1 December 2026). In a
@@ -1660,8 +1717,11 @@ X68000 too, without asking again**.
   the slots, Undo's, the last session) is packed the same way (`native/hostkit/shell/rrhk_pack.inc`, the screenshots' deflate with
   fixed codes and its reader): « RRZS », version 1, the machine's own state's size, then the machine's own file as a zlib stream,
   unpacked beside the state for a load (`<state>.raw`) and checked by its Adler-32. A file without « RRZS » (saved before) is read
-  as it is; a machine whose state is served later (`state_deferred`: the Master System, the Game Gear) writes its own file unpacked and
-  refuses a packed one before its runtime reads anything (its runtime keeps its own quick file and ignores the path it is given). A 264 KB NES state becomes about
+  as it is. Every machine writes and reads its state before `state_file` returns: since 1.15.7 the Master System and the Game Gear too, which
+  hand every frame to the kit at the end of an instruction, so their states are packed like the others and an unpacked one saved
+  before still loads (the deferred way, `state_deferred` and `rrhk_state_done`, is gone from the kit). A build that keeps no state
+  says so (`RrhkMachine.no_states`: the « Functions » core, the reference interpreter, two linked Game Gears): F8 and F9 show its own
+  notice, its `state_file` is never called and the save menu is hidden. A 264 KB NES state becomes about
   5 KB, a 1.3 MB Super Nintendo state about 170 KB, a picture about 15 KB. The packing takes a few milliseconds for a small state
   and grows with its size and content: on a development bench (a busy PC, not an official figure), 1.3 MB in 2 to 30 ms and 8 MB
   in 15 to 200 ms. So F8 in play packs a state or a picture of 1 MB or more on a thread of its own (the game's frame pays only the
@@ -1677,14 +1737,14 @@ X68000 too, without asking again**.
   finished at the next press, never erased, and every file the kit writes (states, pictures, Undo's copies) is flushed before its
   rename, so a power cut leaves the former file or the new one, never an empty one (about 1.5 to 4 ms more a file on the development
   PC's SSD). A packing behind the game that fails says « Cannot save game state » as soon as it ends. Offered out
-  of a session and where state requests are served at once: not on a `state_deferred` machine (the Master System, the Game Gear). A
+  of a session, on a build that keeps states (not `no_states`). A
   machine whose guest owns the loop (`driven`) closes the menu as it asks, as F8/F9 wait for the menus to close there. For every
   menu, not this one alone: the keys and pad buttons held as a menu closes into the game (the Enter or A that loaded a slot, which is
   Start in most games) stay the menu's until each is let go (`rrhk_keep_held_keys`, on D54's hold of the keys and pad buttons
   pressed for the screen-mode question, beside D45's Alt+Enter and the Options combination's hold).
   `native/hostkit/shell/rrhk_saves.inc`. Self-test: `tools/hostkit_capabilities_selftest.py` (`saves_script`: a save with its
   picture's size and pixels, Undo and Redo of a save, a load, Undo and Redo of the load, the quick save neither written nor loaded
-  when empty, the page's notice drawn on its hint line, no Saves on a `state_deferred` machine, a packed state whose size its file
+  when empty, the page's notice drawn on its hint line, no Saves on a `no_states` build, a packed state whose size its file
   could not give refused, F1 over the page). The page is drawn in the 66 % panel (D57) and says its own notices on its last line
   while they last; on a computer the quick save's slot says « Ctrl+F8 »; a request waits while a rewind runs (D53).
 * <a id="d63"></a>**D63 — In a window, the picture fills it, at whole pixels** (Arthur, 7 December 2026, Mario Kart Super Circuit
@@ -1705,7 +1765,8 @@ X68000 too, without asking again**.
   * **when the picture's shape changes** (a game's own video mode, the Master System crop, the 16:9 option), once the new shape has
     held half a second: the multiple of the new picture nearest the window's height (the same multiple when the picture's height is
     the same: a Mega Drive at 256 or 320, 16:9; a picture twice as tall, a PlayStation's 640 x 480, half as many, so the window
-    keeps its size);
+    keeps its size). The Amiga does not wait when a game opens a display window larger than the measured one: its adapter grows the
+    window in that frame, at the same scale (`a_view_window`), and the kit's own rule follows;
   * **at the opening**, the largest multiple whose height the opening size holds;
   * moved back inside the usable area when it would pass its edge;
   * **on another screen** (`SDL_WINDOWEVENT_DISPLAY_CHANGED`), the multiple nearest its height that this one holds;
@@ -1750,6 +1811,43 @@ X68000 too, without asking again**.
     included, so the machine ran the same. On the nine Master System and NES games above, sudden changes of the picture within 20 frames of a shot: 407 shown, 34 hidden before
     the rule of the scene, the fades and cuts of the games themselves for most.
     A test run's script takes a gun's shots since: `FRAME gunN X Y trigger` (`rrhk_script.inc`), and `RETRORECOMP_HOST_TEST_CAPTURE_FRAMES=<a>-<b>` keeps every frame of a range.
+* <a id="d70"></a>**D70 — A bundle's game: the screen of covers, its window, and where its files live** (Arthur, 6 December 2026,
+  way C of the plan U16; resumed 24 December 2026 for the very small machines; the screen from his preview of 24 December, « Oui, il
+  me va »; [BUNDLES.md](BUNDLES.md)).
+  * **The screen of covers.** A game started by a bundle's launcher (`RETRO_RECOMP_BUNDLE`, `RETRO_RECOMP_BUNDLE_GAME`) has one
+    screen more (`native/hostkit/shell/rrhk_bundle.inc`, `RRHK_MENU_BUNDLE`), drawn on the kit's panel over the darkened game: the
+    games' covers in a row (`covers/<id>.bmp` beside the menu file, read with `SDL_LoadBMP`, one texture per game and renderer), the
+    selected one large with its name under it, its neighbours smaller and dimmed, ending short of the arrows; a game without a cover
+    is a label (the machine's name and the title); dots up to ten games, a counter beyond; one row of keys for the device in use.
+    Left and Right (Up and Down too) stop at the ends, Page Up and Down move by five, Home and End go to the ends; Enter and A act
+    when let go. `rrhk_bundle_event` takes the screen's events first in `rrhk_poll_events`. It opens by itself once the window is
+    open when the launcher says `RETRO_RECOMP_BUNDLE_START`: the game does not go on behind it (a machine that runs its own loop has
+    drawn its first frame), nothing else of the kit acts, there or under the « Quit? » asked from it (no F-key, pad combination,
+    quick save or restart; F4 and the window's close pass; `rrhk_bundle_start_open`), Enter plays the game shown, Esc and B ask « Quit? », whose No comes back to it. From the F2 tile « Switch game »,
+    just before Restart, the kit's F-keys pass as on its other pages; Enter on the running game, Esc and B come back to the tiles,
+    F2 closes the menu. A choice that cannot be written is said on the screen, which stays. Never in a multiplayer match, a hidden-window test run or an unattended run of the converter, and never for
+    a single executable. Enter on another game writes its id to `<menu file>.choice` (staged, then renamed into place) and ends the
+    game by Quit's Yes path (`run->running = false` after the rename), so its cartridge save and its last session are written as on
+    Quit (a last session still waiting to load is left as it is). A menu file that does not read, or that does not list this game
+    among two or more, gives one log line and nothing else.
+  * **The window after a switch.** On Windows a right given to another process is lost at the player's next input that is not its
+    own, so the choice is made at Enter's or A's release. The game the player leaves calls `AllowSetForegroundWindow` for the
+    launcher (`RETRO_RECOMP_BUNDLE_LAUNCHER`) at the choice and again in `rrhk_bundle_close`, before its window is destroyed; the
+    launcher does the same for the new game before its first instruction, and the new game, told by `RETRO_RECOMP_BUNDLE_RAISE`,
+    calls `SDL_RaiseWindow` once its window is shown. Refusals are logged on both sides. On Linux
+    only that last call: X11 window managers that prevent focus stealing and Wayland compositors may keep the window behind (an
+    activation token from the game left would need protocol code of the kit's own). The kit takes `START` and `RAISE` out of its
+    environment once read, and never acts on them in a hidden-window test run.
+  * **Where a game keeps its files.** `native/hostkit/hostkit_home.h` (a kit header, staged with the kit): `rr_home_directory`
+    is the folder named by `RETRO_RECOMP_HOME` when it is an absolute path to an existing folder, else the executable's own; the
+    variable is ignored in a hidden-window test run. The kit's settings path (`rrhk_settings_path`) and `game_options.h` take it,
+    and so do the players of the machines whose profile says `bundle_home` (SG-1000, ColecoVision, Commodore 64, ZX Spectrum), so a stored game keeps
+    the settings, profiles, quick states and save slots of the same game converted alone.
+  * **Proof:** `tools/hostkit_bundle_selftest.py` (the screen from F2 and at the start, covers and a label, the keys, the choice
+    and the ended run, no frame run before a choice at the start, the five languages and their rows of keys, the one-time variables
+    taken out, the window raised for a bundle's game only, the settings file in the named folder, the helper's rules; each part
+    checked to fail without its code) and `tools/bundle_selftest.py` (the launcher with authored games). Hidden runs cannot show a
+    window coming to the front: that is tried by hand on a desktop.
 * <a id="d69"></a>**D69 — The kit's table on the keys the player chooses, on the consoles and the handhelds; Previous look** (Arthur, 16 December 2026).
   * **Previous look.** F3's list the other way round, wrapping: **Shift+F3** on the keyboard (Ctrl+Shift+F3 where F1 to F10 are a
     computer's own, R26) and a **Previous look** row among player 1's pad combinations, under Picture, unassigned at first
@@ -2480,14 +2578,15 @@ mid-frame refresh of the pads (`host_refresh_input`, at most once a millisecond,
 `rrhk_pointer_poll`), the Light Phaser (mouse to picture with the crop, the P2 trigger alias, the trigger held while a menu closed does not
 shoot), the sprite-flicker option (F5, Master System only; the Game Gear keeps its "Config unavailable"), the Pause menu text, the
 crop of the picture (the Game Gear window inside the 256 x 192 frame, the Master System left column the VDP blanks) and its placement rule,
-the quick-state requests (`smsrecomp_request_state`, serviced by the guest at a banked-instruction boundary, reported by its callback),
+the quick-state requests (`smsrecomp_request_state`, serviced by the guest at a banked-instruction boundary, reported by its callback;
+since 1.15.7 `smsrecomp_state_file_now`, at once, D60),
 and the sound: `native/audio_output.inc` (the stereo callback ring with its FIR source conversion) is included by the adapter
 unchanged. D5 holds for it (a callback ring), but the kit's own mono ring (`rrhk_ring.c`, the NES) and this stereo one are still
 two implementations; merging them is a later step with its own measurement.
 
 New per-machine fields and hooks of `RrhkMachine` (all optional, none an `if` on the machine): `driven`, `host_pause` (a row that
 is the host's own, no pad bit), `pause_page` (the body of the Pause menu, `RRHK_MENU_PAUSE`), `minimum_window`, `state_deferred`
-(with `rrhk_state_done`), `legacy_ini` (the former preferences file, read while `Retro-Recomp.ini` does not exist and copied to it
+(with `rrhk_state_done`; both gone in 1.15.7, D60: `no_states` says a build keeps none), `legacy_ini` (the former preferences file, read while `Retro-Recomp.ini` does not exist and copied to it
 before the first write, as the Master System host did), `window_icon`, and `RRHK_POINTER_PHASER` (the Light Phaser page; the
 `[MasterSystem.Pointer]` keys). Shell behaviour added for everyone, from the SMS/GG host: a menu opened from the Pause menu returns to it
 (`parent_menu`), `rrhk_write_ready` (the one place a preference write starts), the window rectangle and the hint set (below).

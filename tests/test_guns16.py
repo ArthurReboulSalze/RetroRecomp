@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import unittest
 from retrorecomp.core import ConversionError
 from retrorecomp.guns16 import MEGACD, MEGACD_HELD, MEGACD_READ, SNES_JUSTIFIER, SNES_SCOPE, disc_gun, disc_gun_notice, gun_game, header_text, write_header
-from retrorecomp.gun16_runtime import replace
+from retrorecomp.pinned_text import replace
 from retrorecomp.metadata import game_metadata
 from retrorecomp.supernintendo import profile_for, write_profile
 from retrorecomp.console16 import reference_differences, MD_AUDIO_FIELDS

@@ -699,6 +699,7 @@ def _build_libmad(prefix: Path, log: Path, emit: Callable[[str], None]) -> None:
     header = _rewrite_mad_header((source / 'mad.h').read_text(encoding='utf-8'))
     (work / 'mad.h').write_text(header, encoding='utf-8', newline='\n')
     (work / 'config.h').write_text(_MAD_CONFIG, encoding='utf-8', newline='\n')
+    from .toolchain import architecture_flags
     compiler = 'clang' if os.name == 'nt' else 'cc'
     archiver = 'llvm-ar' if os.name == 'nt' else 'ar'
     # the same choice as mad.h's: the 64-bit multiplication on a 64-bit Intel or ARM CPU, the portable one elsewhere
@@ -706,7 +707,7 @@ def _build_libmad(prefix: Path, log: Path, emit: Callable[[str], None]) -> None:
     objects = []
     for name in _MAD_SOURCES:
         obj = work / (name + '.o')
-        _run([compiler, '-O2', '-DHAVE_CONFIG_H', '-DNDEBUG', fpm, '-w', '-I', work, '-I', source, '-c', source / (name + '.c'), '-o', obj], work, log)
+        _run([compiler, *architecture_flags(), '-O2', '-DHAVE_CONFIG_H', '-DNDEBUG', fpm, '-w', '-I', work, '-I', source, '-c', source / (name + '.c'), '-o', obj], work, log)
         objects.append(obj)
     library = work / 'libmad.a'
     _run([archiver, 'rcs', library, *objects], work, log)

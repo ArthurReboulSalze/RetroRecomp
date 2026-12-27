@@ -135,9 +135,10 @@ class RoomLobbyTests(unittest.TestCase):
         self.text = self.host.invitation()
         self.guests: dict[str, tuple] = {}
 
-    def join(self, name: str) -> tuple:
+    def join(self, name: str, **settings) -> tuple:
         collector = Collector()
-        guest = RoomGuest(invitation.parse(self.text, tests=True), name, tests=True, on_event=collector.on_event, on_launch=collector.on_launch)
+        guest = RoomGuest(invitation.parse(self.text, tests=True), name, tests=True, on_event=collector.on_event,
+                          on_launch=collector.on_launch, **settings)
         guest.connect(timeout=5.0)
         self.addCleanup(guest.close)
         self.guests[name] = (guest, collector)
@@ -437,7 +438,8 @@ class RoomLobbyTests(unittest.TestCase):
             self.assertIsNone(self.host.let_in(karl.guest_id, late, image(120)))
             self.assertTrue(self.host_events.wait(lambda c: len(c.named('late_refused')) == 1))
             self.assertTrue(karl_events.wait(lambda c: any(
-                'does not take a player' in event['detail'] for event in c.named('launch_refused'))))
+                'does not take a player' in event['detail'] and event['code'] == 'late_machine'
+                for event in c.named('launch_refused'))))
         self.host.late_settled(karl.guest_id, 'dropped', 2)
         with mock.patch.object(late_join, 'PROVEN_MACHINES', frozenset({pick.machine})), \
                 mock.patch.object(late_join, 'MAX_IMAGE', 50_000):                      # proven, but the image is too large
@@ -461,6 +463,44 @@ class RoomLobbyTests(unittest.TestCase):
         self.assertTrue(self.host_events.wait(lambda c: any(
             player['name'] == 'Karl' and player['role'] == 'waiting' for player in (c.last_roster() or {}).get('players', []))))
         self.assertIsNone(self.host.may_let_in(karl.guest_id))                           # he holds the game: he may
+        self.host.end_match('ended')
+
+    def test_a_guest_from_the_online_list_takes_no_state_from_the_host_player_or_spectator(self):
+        """A room the player did not choose by itself (an accepted ask of the online list): its host is a stranger, so this PC
+        never hands one of its images to a game, to play or to watch. Nothing of it is kept, the guest stays in the room and
+        its window hears why (`late_listed`)."""
+        from retrorecomp.netplay import session_pipe as pipe
+        token = 0x0d0d
+        body = bytes(range(256)) * 400
+        image = (pipe.STATE_MAGIC + struct.pack('<HHIIIQIB', pipe.ABI, pipe.STATE_HEADER + 4, 120, len(body), len(body), token,
+                                                0, 4) + b'FAKE' + body)
+        pick = game(title='Fake Listed')
+        nadia, nadia_events = self.join('Nadia')
+        self.everyone_sees(['Arthur', 'Nadia'])
+        self.host.lobby_select(pick)
+        self.answer_same(nadia, nadia_events)
+        info = self.host.launch(machine=pick.machine, stamp=pick.digest(), rom_sha=pick.rom, delay=2, guests=[1], vacant=1)
+        self.assertTrue(nadia_events.wait(lambda c: bool(c.launches)))
+        nadia.launched(info.match_id, control.LAUNCHED_READY)
+        self.assertTrue(self.host_events.wait(lambda c: bool(c.named('all_launched'))))
+        for number, (seat, watch) in enumerate(((2, False), (3, True)), 1):
+            name = f'Listed {number}'
+            guest, events = self.join(name, listed=True)
+            self.answer_same(guest, events)
+            self.assertTrue(self.host_events.wait(lambda c: any(
+                player['name'] == name and player['role'] == 'waiting' for player in (c.last_roster() or {}).get('players', []))))
+            late = control.LaunchLate(control.Launch(info.match_id, seat, 3, 2, 60, 3, pick.machine, pick.digest(), pick.rom,
+                                                     info.names, '', 0, 0), 120, token, watch, (0, 0, (0, 0, 0)))
+            self.assertIsNone(self.host.let_in(guest.guest_id, late, image))
+            self.assertTrue(self.host_events.wait(lambda c: len(c.named('late_refused')) == number))
+            self.assertTrue(events.wait(lambda c: bool(c.named('launch_refused'))))
+            self.assertEqual(events.named('launch_refused')[0]['code'], 'late_listed')
+            guest.lobby_say(f'still here {number}')
+            self.assertTrue(self.host_events.wait(lambda c: any(
+                line['text'] == f'still here {number}' for line in c.named('lobby_chat'))))
+            self.assertEqual((events.launches, events.named('host_gone'), guest.take_state(info.match_id)), ([], [], None))
+            self.host.late_settled(guest.guest_id, 'dropped', seat)
+        self.assertEqual(self.host_events.named('launch_failed'), [])                    # the match goes on
         self.host.end_match('ended')
 
     def test_a_late_launch_a_guest_ignores_has_its_image_read_and_dropped_and_the_guest_stays(self):
@@ -583,7 +623,7 @@ class LobbyMatchTests(unittest.TestCase):
         for number in range(3):
             host_library.add(number)
         nadia_library.add(0, sources='99' * 32)                  # the same NES game with other learned paths: the same game
-        nadia_old = nadia_library.add(1, version='1.7.8')         # another version of the second game
+        nadia_old = nadia_library.add(1, version='1.7.8', sources='99' * 32)         # another version of the second game
         karl_library.add(1)
 
         host = Player('host', host_library, {'room': {'role': 'host', 'address': '127.0.0.1', 'port': 0, 'secret': secret.hex(), 'capacity': 3,

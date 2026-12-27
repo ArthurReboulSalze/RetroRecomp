@@ -35,4 +35,4 @@ from .knowledge_base_archive import (  # noqa: F401
     qualified_bank_path, _atomic_write, _count, _short, parse_base_index, _member, read_archive_head, _installer_head,
     installer_base, _state_path, read_base_state, write_base_state, _downloaded_base, local_base, settle_local_base,
     BaseEntries, RESUME_KEPT, clean_leftovers, prune_entries, drop_held_entries, BASE_WRITERS, BASE_WAITING_BYTES,
-    _write_flushed, apply_base_archive, base_facts, read_qualified_bank, write_qualified_bank)
+    _write_flushed, apply_base_archive, base_facts, missing_entries, read_qualified_bank, write_qualified_bank)

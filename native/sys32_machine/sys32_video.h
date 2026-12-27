@@ -22,6 +22,9 @@ extern Sys32Graphics sys32_graphics;
 
 /* The sprite frame buffers, 0xFFFF where nothing was drawn. Part of the machine's state: a game may keep a buffer for many frames. */
 extern uint16_t sys32_sprite_frame[2][SYS32_HEIGHT][SYS32_WIDTH];
+/* Beside each buffer, per pixel: 1 where a sprite that may blend with a layer below drew (its palette bits above the sprite group clear).
+ * Erased with its buffer, swapped with it, part of the state as well. */
+extern uint8_t sys32_sprite_blend[2][SYS32_HEIGHT][SYS32_WIDTH];
 
 /* Draws the picture of the moment into 416x224 pixels 0x00RRGGBB (the pitch is 416); returns the width the board shows, 416 or 320. */
 int sys32_video_draw(uint32_t *pixels);

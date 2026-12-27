@@ -7,7 +7,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import capcom_sets, xboard_catalogue
+from . import capcom_sets, xboard_catalogue, taken_keys
 
 
 def display_title(title: str) -> str:
@@ -57,6 +57,8 @@ def clone_titles(path: Path) -> tuple[str, ...]:
 
 
 def read_set(path: Path, games: list[dict] | None = None, *, set_name: str | None = None) -> XBoardSet:
-    """Identify, then hash every required file; CRC and SHA-1 must both agree."""
-    found = capcom_sets.read_set(FAMILY, path, games, set_name, lambda game: display_title(game['title']), 'xboard', lambda game: 'experimental')
+    """Identify, then hash every required file; CRC and SHA-1 must both agree. A set rebuilt from its own game without its key file is read
+    with its stand-ins (taken_keys)."""
+    found = taken_keys.read(path, games, set_name, xboard_catalogue.by_set, lambda games, set_name: capcom_sets.read_set(
+        FAMILY, path, games, set_name, lambda game: display_title(game['title']), 'xboard', lambda game: 'experimental'))
     return XBoardSet(**{name: getattr(found, name) for name in found.__dataclass_fields__})

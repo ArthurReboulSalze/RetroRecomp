@@ -38,6 +38,11 @@ def claim(path, value: Claim) -> None:
     _CLAIMS[_key(path)] = value
 
 
+def has(path) -> bool:
+    """Whether a claim stands under this path, asked before the file is read whole for `claimed`."""
+    return bool(_CLAIMS) and _key(path) in _CLAIMS
+
+
 def claimed(path, content_sha256: str) -> Claim | None:
     found = _CLAIMS.get(_key(path))
     return found if found is not None and found.content_sha256 == content_sha256 else None
@@ -48,3 +53,5 @@ def forget(folder) -> None:
     prefix = _key(folder) + os.sep
     for key in [k for k in list(_CLAIMS) if k.startswith(prefix)]:     # another game may claim meanwhile
         _CLAIMS.pop(key, None)
+    from . import taken_keys
+    taken_keys.forget(folder)

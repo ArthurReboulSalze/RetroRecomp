@@ -26,7 +26,7 @@ WORK = ROOT / '.build/cart-save-selftest'
 # What each machine's save is made of: the machine's own file and, once it exists, the shared one (a revision before the shared
 # file leaves it out).
 SOURCES = {'md': ('md_battery.c', 'cart_save.c'), 'snes': ('snes_battery.c', 'cart_save.c'), 'pce': ('pce_backup.c', 'cart_save.c')}
-HEADERS = ('md_battery.h', 'snes_battery.h', 'pce_backup.h', 'cart_save.h')
+HEADERS = ('md_battery.h', 'snes_battery.h', 'pce_backup.h', 'cart_save.h', 'save_read.h', 'save_set_aside.h')
 DEFINE = {'md': 'CS_MD', 'snes': 'CS_SNES', 'pce': 'CS_PCE'}
 
 STUBS = {

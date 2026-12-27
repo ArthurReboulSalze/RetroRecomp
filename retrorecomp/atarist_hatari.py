@@ -64,7 +64,11 @@ TIMER_D_DETECTOR = (
 REPLACEMENTS = [
     # Retro-Recomp modifications (GPL-2.0, like this file): only the sources are built; the documentation, tests, Python UI and
     # shared icons are not copied.
-    ('CMakeLists.txt', 'add_subdirectory(src)\nadd_subdirectory(doc)\n', 'add_subdirectory(src)\n'),
+    # A compiler that makes __DATE__ and __TIME__ an error (Retro-Anvil's clang on Linux) stopped on Hatari's build stamps: there they stay
+    # warnings (the Amiga's build does the same for vAmiga, GitHub issue 22).
+    ('CMakeLists.txt', 'add_subdirectory(src)\nadd_subdirectory(doc)\n',
+     '# Retro-Recomp modification (GPL-2.0, like this file): the build stamps are not errors.\n'
+     'if(NOT MSVC)\n\tadd_compile_options(-Wno-error=date-time)\nendif()\nadd_subdirectory(src)\n'),
     ('CMakeLists.txt', 'if(NOT CMAKE_CROSSCOMPILING)\n\tadd_subdirectory(tests)\nendif(NOT CMAKE_CROSSCOMPILING)\n', ''),
     ('CMakeLists.txt', '\t\tadd_subdirectory(python-ui)\n', ''),
     ('CMakeLists.txt', 'if(UNIX AND NOT ENABLE_OSX_BUNDLE)\n\tadd_subdirectory(share)\nendif()\n', ''),
@@ -359,6 +363,17 @@ REPLACEMENTS = [
      'add_library(retro-hatari MODULE\n',
      '# Retro-Recomp modification (GPL-2.0, like this file): the core is linked into the player.\n'
      'add_library(retro-hatari STATIC\n'),
+]
+# A disk change seen after a game's own loader (The Pawn's save, 21 December 2026): Hatari shows the write-protect signal of a disk
+# being ejected after a type I command only, in its own FDC (after any command for IPF images). A game that leaves the controller after
+# a type II command then saves with the previous disk's layout. On purpose, not verified on a real WD1772 (docs/ATARI_ST.md, known limits).
+REPLACEMENTS += [
+    ('src/fdc.c', '\t\t\t\tDiskControllerByte = FDC.STR;\n',
+     "\t\t\t\tDiskControllerByte = FDC.STR;\n"
+     "\t\t\t\t/* Retro-Recomp modification (GPL-2.0, like this file): a disk being ejected shows the write-protect signal after any\n"
+     "\t\t\t\t * command, as the IPF path below does, so that TOS sees the player's disk change. */\n"
+     "\t\t\t\tif ( !FDC.StatusTypeI && FDC.DriveSelSignal >= 0 && Floppy_DriveTransitionUpdateState ( FDC.DriveSelSignal ) == 1 )\n"
+     "\t\t\t\t\tDiskControllerByte |= FDC_STR_BIT_WPRT;\n"),
 ]
 # The lean in-memory snapshot for multiplayer rollback (a state's memory image, the digest, a generator of our own): its own module.
 REPLACEMENTS += ROLLBACK_REPLACEMENTS

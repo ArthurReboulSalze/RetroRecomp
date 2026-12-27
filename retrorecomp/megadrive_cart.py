@@ -1,5 +1,5 @@
 """Private cartridge bus adaptation. Declared circuits never borrow game code."""
-from .gun16_runtime import replace
+from .pinned_text import replace
 
 REPORT_FIELDS = ('eeprom_kind', 'eeprom_writes', 'cartridge_state_hash')
 

@@ -7,6 +7,8 @@ from dataclasses import dataclass
 import hashlib
 from pathlib import Path
 
+from .disk_playlist import listed_disks
+
 DISK_SIZES = {368640: 1, 737280: 2}          # bytes -> sides
 DISK_SUFFIXES = ('.dsk', '.di1', '.di2')     # .di1 and .di2 are the same raw sector dump under the names of single- and double-sided images
 MAX_DISKS = 10
@@ -47,21 +49,7 @@ def read_disks(path) -> MsxDisks:
         return MsxDisks(path, (path,), (image,), hashlib.sha256(image).hexdigest())
     if suffix != '.m3u':
         raise ValueError(f'{path.name}: an MSX2+ disk is a .dsk (or .di1, .di2) image or an M3U of them.')
-    if path.stat().st_size > 32768:
-        raise ValueError(f'{path.name}: a disk playlist is at most 32 KiB.')
-    disks = []
-    for line in path.read_text(encoding='utf-8-sig').splitlines():
-        line = line.strip()
-        if not line or line.startswith('#'):
-            continue
-        if '\x00' in line or '://' in line:
-            raise ValueError('Only local disk paths are accepted in an MSX2+ playlist.')
-        value = Path(line)
-        disks.append(value if value.is_absolute() else path.parent / value)
-    if not 1 <= len(disks) <= MAX_DISKS or len(set(disks)) != len(disks):
-        raise ValueError('An MSX2+ disk set is one to ten distinct disks.')
-    if any(disk.suffix.casefold() not in DISK_SUFFIXES for disk in disks):
-        raise ValueError('An MSX2+ disk set lists .dsk images only.')
+    disks = listed_disks(path, DISK_SUFFIXES, MAX_DISKS, 'an MSX2+')
     images = tuple(_image(disk) for disk in disks)
     return MsxDisks(path, tuple(disks), images, disk_set(hashlib.sha256(image).hexdigest() for image in images))
 

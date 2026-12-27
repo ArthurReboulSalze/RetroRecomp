@@ -19,7 +19,8 @@ import os
 from pathlib import Path
 import shutil
 
-from .firmware_search import MAX_FILE_BYTES, RECOGNISERS
+from .firmware_search import DAMAGED_FILE, MAX_FILE_BYTES, RECOGNISERS
+from .game_logs import swallowed
 from .paths import data_directory
 
 FOLDER_NAME = 'bios'
@@ -92,7 +93,8 @@ def _recognised(option: str, folder: Path) -> list:
         try:
             if any(hit[0] == option for hit in check.identify(path)):
                 found.append(path)
-        except Exception:           # a damaged or foreign file is left out, as in the search
+        except Exception as error:  # a damaged or foreign file is left out, as in the search
+            swallowed('firmware reader', error, *DAMAGED_FILE)
             continue
     return found
 

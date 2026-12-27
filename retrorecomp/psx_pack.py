@@ -28,6 +28,7 @@ from . import psx_disc
 MAGIC = b'RRPSXPK1'
 FORMAT_LINE = 'RRPSX-PACK 1'
 CHUNK = 8 * 1024 * 1024
+PLAYLIST = 'discs.m3u'              # a game of several discs: their sheets, one a line (psx_session.c gives it to the core)
 _GAP_LEAST, _GAP_MOST = 75, 150     # a stored gap of an audio track: one second (a seek may land 74 sectors early) to two
 
 
@@ -79,7 +80,8 @@ def _cue_for(disc: psx_disc.Disc, names: dict) -> bytes:
             kind = 'MOTOROLA' if getattr(source, 'swap', False) else 'BINARY'
             lines.append(f'FILE "{names[id(source)]}" {kind}')
             current = source
-        lines.append(f'  TRACK {track.number:02d} {track.mode}')
+        # An ISO holds the files' bytes only; a PlayStation disc is Mode 2, and the console's BIOS refuses any other.
+        lines.append(f"  TRACK {track.number:02d} {'MODE2/2048' if disc.container == 'iso' else track.mode}")
         stride = source.stride
         position = track.offset // stride
         unstored = track.pregap - track.stored_pregap
@@ -119,18 +121,96 @@ def entries(path: Path) -> tuple[list[_Entry], list[str]]:
                     # The CHD's sectors, decoded (never the compressed file: the core reads raw sectors).
                     out.append(_Entry(name, 'chd', source.path, 0, source.size))
                 elif isinstance(source, psx_disc._PbpSource):
-                    # The image ends at the disc's lead-out (its last block is padded to 16 sectors).
+                    # The image ends at the disc's lead-out (its last block is padded to 16 sectors). Some PSP tools write a table of
+                    # contents of their own, the same for every disc (one data track, lead-out 27:19:22): the image then holds far more
+                    # than that lead-out, and the disc cut there stopped the game after the PlayStation logo (Arthur's French Command &
+                    # Conquer and Red Alert, 21 December 2026). The data the EBOOT holds wins when it goes past the lead-out by more than
+                    # the padding of one block.
                     image_offset = psx_disc.pbp_info(path).images[index]
-                    size = min(disc.leadout, len(source.blocks) * psx_disc.PBP_BLOCK_SECTORS) * psx_disc.SECTOR
+                    size = _pbp_frames(disc, source) * psx_disc.SECTOR
                     out.append(_Entry(name, 'pbp', source.path, image=image_offset, data=_pbp_data_base(path, image_offset),
                                       blocks=len(source.blocks), size=size))
                 else:
                     out.append(_Entry(name, 'raw', source.path, 0, source.size))
             out.append(_Entry(f'{stem}.cue', 'text', text=_cue_for(disc, names)))
             sheets.append(f'{stem}.cue')
+            sbi = None if disc.container == 'pbp' and disc.count > 1 else _sbi_beside(disc.path)
+            if sbi is not None:
+                # LibCrypt (1.15.7): a PAL disc's sub-channel record, which the core reads beside the sheet it loads (CDAccess_Image).
+                out.append(_Entry(f'{stem}.sbi', 'raw', sbi, 0, sbi.stat().st_size))
         finally:
             disc.close()
+    if len(sheets) > 1:
+        # The core can change only to a disc it was given when the game loads: it loads this playlist, not the first sheet alone.
+        out.append(_Entry(PLAYLIST, 'text', text=('\r\n'.join(sheets) + '\r\n').encode('ascii')))
     return out, sheets
+
+
+def _pbp_frames(disc, source) -> int:
+    """The sectors an EBOOT disc gives the core: its lead-out, or the data the EBOOT holds when that goes past the lead-out by more than
+    one block's padding (a PSP tool's own table of contents: `short_tables`)."""
+    held = len(source.blocks) * psx_disc.PBP_BLOCK_SECTORS
+    return held if held - disc.leadout > psx_disc.PBP_BLOCK_SECTORS else min(disc.leadout, held)
+
+
+def short_tables(path) -> list[int]:
+    """The discs (1 the first) of an EBOOT whose table of contents ends before the data it holds: the data was used (said in the log and the
+    report, so such a dump is seen at once)."""
+    path = Path(path)
+    if path.suffix.lower() != '.pbp':
+        return []
+    out = []
+    for index in range(psx_disc.disc_count(path)):
+        disc = psx_disc.open_disc(path, index)
+        try:
+            source = disc.sources[0]
+            if isinstance(source, psx_disc._PbpSource) and _pbp_frames(disc, source) > disc.leadout:
+                out.append(index + 1)
+        finally:
+            disc.close()
+    return out
+
+
+AUDIO_SAMPLES = 64          # sectors read across the data an EBOOT holds, to tell CD audio from data and padding
+AUDIO_SHARE = 8             # CD audio when at least one in eight of them is neither a data sector (sync) nor zeros
+AUDIO_FOUND = 4             # and at least this many: a few odd sectors are not music
+
+
+def unlisted_audio(path) -> list[int]:
+    """The discs (1 the first) of an EBOOT whose table of contents lists no audio track while the EBOOT holds CD audio: a PSP tool's own
+    table (one data track, `short_tables`). The game sees no music track there, so that music is not heard. CD audio is told from data
+    by its first 12 bytes (every data sector starts with the sector sync) and from padding by not being all zeros, on AUDIO_SAMPLES
+    sectors spread over the data the EBOOT holds (the file system's own size cannot say where the data ends: a PlayStation disc's volume
+    descriptor often counts its audio tracks too, WipEout 2097's does)."""
+    path = Path(path)
+    out = []
+    for number in short_tables(path):
+        disc = psx_disc.open_disc(path, number - 1)
+        try:
+            source = disc.sources[0]
+            if any(track.audio for track in disc.tracks) or not isinstance(source, psx_disc._PbpSource):
+                continue
+            first, span = psx_disc.PBP_BLOCK_SECTORS, source.frames() - 2 * psx_disc.PBP_BLOCK_SECTORS
+            if span <= AUDIO_SAMPLES:
+                continue
+            heard = 0
+            for n in range(AUDIO_SAMPLES):
+                sector = source.read((first + span * n // AUDIO_SAMPLES) * psx_disc.SECTOR, psx_disc.SECTOR)
+                heard += sector[:12] != psx_disc.SYNC and any(sector)
+            if heard >= AUDIO_FOUND and heard * AUDIO_SHARE >= AUDIO_SAMPLES:
+                out.append(number)
+        finally:
+            disc.close()
+    return out
+
+
+def _sbi_beside(path) -> Path | None:
+    """The LibCrypt sub-channel record (`<name>.sbi`) the player keeps beside a disc's sheet or image, as other emulators read it."""
+    path = Path(path)
+    for candidate in path.parent.glob(psx_disc.glob_escape(path.stem) + '.*'):
+        if candidate.suffix.lower() == '.sbi' and candidate.is_file() and 4 < candidate.stat().st_size <= 1 << 20:
+            return candidate
+    return None
 
 
 def _pbp_data_base(path: Path, image: int) -> int:

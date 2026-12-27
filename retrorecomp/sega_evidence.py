@@ -67,8 +67,9 @@ def route_liveness(trace: Path) -> dict:
 STILL_ROUTE_OK = 'RETRO_RECOMP_STILL_ROUTE_OK'
 
 
-def require_main_route_moving(scenario: str, liveness: dict, directory: Path) -> None:
-    """Refuse a conversion whose main (`play`) route showed a picture that never changed.
+def require_main_route_moving(machine: str, scenario: str, liveness: dict, directory: Path) -> None:
+    """Refuse a conversion whose main (`play`) route showed a picture that never changed. `machine` is the name of the one converted
+    (« Game Gear »): a sentence that names both was read as a Game Gear game taken for a Master System one (F-Z5).
 
     Developer checks that convert a program of a few instructions (`tools/cpu_selftest.py`: it has no picture, only a result in RAM)
     set `RETRO_RECOMP_STILL_ROUTE_OK=1`; a player's conversion never does."""
@@ -76,11 +77,11 @@ def require_main_route_moving(scenario: str, liveness: dict, directory: Path) ->
         return
     if scenario == MAIN_ROUTE:
         require_moving_picture(liveness, lambda: ConversionError(
-            f'Master System / Game Gear {scenario}: the picture never changed during the route; the game is stuck or never '
+            f'{machine} {scenario}: the picture never changed during the route; the game is stuck or never '
             f'started. Previous export preserved; see {directory}.'))
 
 
-def replay_delivered(executable: Path, packed: Path, directory: Path, checks: list, references: dict,
+def replay_delivered(machine: str, executable: Path, packed: Path, directory: Path, checks: list, references: dict,
                      replay: Callable[[Path, Path, dict], dict], differences: Callable[[dict, dict], list],
                      emit: Callable[[str], None]):
     """Compress a copy of the build as publication does, replay it on every route and compare each result with the reference of
@@ -90,7 +91,7 @@ def replay_delivered(executable: Path, packed: Path, directory: Path, checks: li
     result), writing its trace in `directory`, and returns the probe's result; `differences(result, reference)` lists the checks
     that failed (empty when equal). Returns the delivered file (`validation_fields()` and `report_fields()` may be written only once
     it matched on every route) and the replay results by route, each with its `liveness`."""
-    delivered = deliver_packed(executable, packed, 'Master System / Game Gear', emit)
+    delivered = deliver_packed(executable, packed, machine, emit)
     directory.mkdir(parents=True, exist_ok=True)
     results: dict = {}
 
@@ -107,12 +108,12 @@ def replay_delivered(executable: Path, packed: Path, directory: Path, checks: li
 
     def mismatch(check: dict) -> Exception:
         fields = ', '.join(differences(results[check['scenario']], references[check['scenario']])[:6])
-        return ConversionError(f"Master System / Game Gear {check['scenario']}: the delivered (compressed) executable differs from "
+        return ConversionError(f"{machine} {check['scenario']}: the delivered (compressed) executable differs from "
                                f'its reference ({fields}). Previous export preserved; see {directory}.')
 
     replay_packed(delivered, checks, run, same=same, mismatch=mismatch)
     for check in checks:
-        require_main_route_moving(check['scenario'], results[check['scenario']]['liveness'], directory)
+        require_main_route_moving(machine, check['scenario'], results[check['scenario']]['liveness'], directory)
     return delivered, results
 
 

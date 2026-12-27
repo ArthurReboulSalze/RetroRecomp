@@ -14,7 +14,7 @@ import zipfile
 from pathlib import Path
 from unittest import mock
 
-from retrorecomp import (compilation_inputs, hostkit, path_profiles, pce_build, pce_conversion, report_schema,
+from retrorecomp import (amiga_cd32_build, compilation_inputs, hostkit, path_profiles, pce_build, pce_conversion, report_schema,
                          upstreams)
 from retrorecomp.core import ConversionError
 from retrorecomp.pce_rom import (BANK, HEADER, SF2_BYTES, HuCard, PcEngineRomError, board_for, decode,
@@ -1006,6 +1006,7 @@ class StateConfigTests(TempFiles):
     def test_no_other_machine_uses_number_5(self):
         sources = Path(pce_build.__file__).parent
         numbers = {}
+        counted = []       # a number written twice, in one module or in two, is there twice
         for path in sorted(sources.rglob('*.py')):
             for line in path.read_text(encoding='utf-8').splitlines():
                 if 'RR16_STATE_SYSTEM' not in line:
@@ -1018,14 +1019,18 @@ class StateConfigTests(TempFiles):
                 elif not found:                # console16_state.py picks it from the machine: '1' if md else '2'
                     found = re.findall(r"'(\d+)'", line)
                 numbers.setdefault(path.name, set()).update(int(number) for number in found)
-            for number in re.findall(r'state_number=(\d+)', path.read_text(encoding='utf-8')):
+                counted += [int(number) for number in found]
+            for number in re.findall(r'\bstate_number=(\d+)', path.read_text(encoding='utf-8')):
                 numbers.setdefault(path.name, set()).add(int(number))
+                counted.append(int(number))
+        for system in ('sys16', 'sys18'):       # named by a shared builder, sys16_project.machine
+            counted.append(importlib.import_module(f'retrorecomp.{system}_board').MACHINE.state_number)
+        counted += [console.state_system for console in amiga_cd32_build.CONSOLES.values()]
         released = {'console16_state.py': {1, 2}, 'neogeo_build.py': {3}, 'cps1_build.py': {4}, 'pce_build.py': {5}, 'psx_build.py': {6}}
         self.assertEqual({name: numbers.get(name) for name in released}, released)
-        # The machines in development: 7 to 12 are the arcade boards' (11 the X Board, 12 the System 24), 13 the CD-i, 14 the Mega-CD, 15 the Y Board, 16 the GX400, 17 the 32X.
-        self.assertLessEqual({number for name, found in numbers.items() if name not in released for number in found}, set(range(7, 18)))
-        everything = [number for found in numbers.values() for number in sorted(found)]
-        self.assertEqual(len(everything), len(set(everything)))     # one number per machine
+        # The machines in development: 7 to 12 are the arcade boards' (11 the X Board, 12 the System 24), 13 the CD-i, 14 the Mega-CD, 15 the Y Board, 16 the GX400, 17 the 32X, 18 the
+        # Mitchell board's, 19 the Amiga CD32, 20 the Commodore CDTV.
+        self.assertEqual(sorted(counted), list(range(1, 21)), 'one number per machine, none used twice')
 
 
 class GameCmakeTests(TempFiles):

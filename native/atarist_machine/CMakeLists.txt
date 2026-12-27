@@ -62,7 +62,8 @@ if(RR_ST_GENERATED)
 endif()
 string(SHA256 RR_STATE_ABI "${RR_STATE_INPUT}")
 
-add_executable(atarist_player atarist_player.c "${RR_COMMON_NATIVE}/retro_menu.c" "${RR_COMMON_NATIVE}/platform_io.c")
+add_executable(atarist_player atarist_player.c "${RR_COMMON_NATIVE}/retro_menu.c" "${RR_COMMON_NATIVE}/platform_io.c"
+    "${RR_COMMON_NATIVE}/save_set_aside.c")
 foreach(RR_KIT_FILE audio events input main menu options pointer ring timing video)
     target_sources(atarist_player PRIVATE "${RR_COMMON_NATIVE}/hostkit/shell/rrhk_${RR_KIT_FILE}.c")
 endforeach()

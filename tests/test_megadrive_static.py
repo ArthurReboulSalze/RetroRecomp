@@ -561,8 +561,8 @@ class WrapperTests(Checks):
             pass
         rom = Rom()
         rom.data = data
-        with tempfile.TemporaryDirectory() as folder, patch('retrorecomp.core.run', side_effect=run), \
-                patch('retrorecomp.megadrive_codegen.decoder_tool', return_value=Path('md_decode')) as tool, \
+        with tempfile.TemporaryDirectory() as folder, patch('retrorecomp.megadrive_codegen.run', side_effect=run), \
+                patch('retrorecomp.m68000_decoder_tool.decoder_tool', return_value=Path('md_decode')) as tool, \
                 patch('retrorecomp.m68000.mnemonic_names', return_value=NAMES) as names:
             project = Path(folder)
             roots, counters = static.static_roots(Path('engine'), project, rom, set(seeds), list(variants))

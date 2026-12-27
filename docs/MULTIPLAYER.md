@@ -28,17 +28,33 @@ There is a [short video](https://retro-recomp.com/#video-multiplayer) on the web
   room checks it again by itself. When the host picks a game converted by an earlier version, the room offers to convert it again
   while it stays open. A host whose pick was converted with a forced standard is told so in the room.
 - To play on another PC, copy the game's executable **and** its `datas/reports/<game>` folder. The room tells your game from
-  its conversion report. For an executable copied alone, the converter recreates a short report from what the executable
+  its conversion report. Since 1.15.7, two exports made by two versions of the converter are the same game when everything
+  that computes it is equal (the engine, the options, the firmware and the generated code). A guest on an older version still
+  has to convert again. For an executable copied alone, the converter recreates a short report from what the executable
   says. That report does not say which version the game is, so the room asks you to copy the original folder or
   to reconvert. It never says « same game ».
+- **Windows and Linux play together.** Each player converts the game on their own PC, and the room compares what computes it, not the
+  system. On 7 December 2026 the owner, on Windows, hosted a player on Linux over the Internet, from France to Egypt, with a preview of
+  1.15: Contra (NES), Streets of Rage 2 (Mega Drive) and Tetris (Game Boy). The other way round, a Linux host and a Windows guest, was
+  checked by automatic runs only: Mario Kart 64 on two PCs of one network in November 2026, and Streets of Rage 2 on 1.15.6 with both
+  systems on one PC (Linux in WSL). The other machines were not all tried between the two systems.
 - When your game matches, press the big **I'm ready** button. The host clicks **Launch**, and the game opens on every PC.
 - The lobby has a chat, and the room shows each player's link while a match runs.
+- **Remove** on a player's row (the host only) asks first, then takes that player out of the room. They cannot come back from the
+  same address while it is open, nor can anyone behind it (over IPv6, the same home network). A PC that has IPv4 and IPv6 has
+  two addresses: the room refuses the one it saw, and that player's own converter refuses to go back for a day. A converter
+  someone changed could go back by the other one; closing the room and opening a new one makes a new key. Removing someone who is playing ends the match for everyone.
+- With a gamepad, left or right goes from the list to the room's buttons (a player's, Ready or Launch, Copy, Leave), A presses
+  the one ringed in gold and B goes back to the list.
 - **Joining a match that runs.** Tick **Keep seats open** at the launch, and a friend who enters the room later with the same game can be
   let in to play (**Let in**) or to watch (**Watch**), without starting again. You can even launch alone and wait for friends. Who arrives during the match waits in the room and can
-  ask to play or to watch; up to eight can watch. It works on fifteen machines: the Master System, the Game Gear,
-  the Game Boy, the NES, the Mega Drive, the Super Nintendo, the PC Engine, the MSX, MSX2 and MSX2+, the Neo Geo, the CPS-1 and CPS-2, the Amiga 500
-  and the Atari ST. On the others, and in a match over the link cable, the room says that the newcomer plays from the next start.
-- The host must let the room's port (24611, TCP and UDP) in through its firewall. A guest only needs to connect out. The
+  ask to play or to watch; up to eight can watch. It works on fourteen machines: the Master System, the Game Gear,
+  the Game Boy, the NES, the Mega Drive, the Super Nintendo, the PC Engine, the MSX, MSX2 and MSX2+, the Neo Geo, the CPS-1 and CPS-2
+  and the Atari ST (the Amiga 500 is off for now). Your PC takes a match in progress only from a room you chose yourself, by a
+  pasted invitation or a call nearby, never from a room of the online list: there you play from the next start. On the other machines, and in a match over the link cable, the room says that the newcomer plays from the next start.
+- The host must let the room's port (24611, TCP and UDP) in through its firewall. The room itself uses TCP and the match UDP:
+  when only TCP passes, everybody meets in the room, the match does not start, and the room names the closed UDP port on
+  both sides. A guest only needs to connect out. The
   installer offers an optional rule for it (unticked by default), for private networks only. When Windows' firewall would
   block the guests anyway, the host's room says why in plain words: no rule, every incoming connection blocked, or a rule that
   covers another kind of network than the room's (a hotspot may count as public). It only reads the firewall; it never
@@ -59,6 +75,7 @@ There is a [short video](https://retro-recomp.com/#video-multiplayer) on the web
 | **Advanced mode (rollback)** | The game does not wait for the other players' buttons. It guesses them and corrects itself at once when the true ones arrive, so a far player does not slow the game down. Up to five frames are guessed; a slower link adds input delay instead. |
 | **Standard mode (synchronised)** | Every PC waits for every player's buttons, one or two frames on a local network. It is used for the PlayStation, the Nintendo 64, the Game Boy Advance, the Mega-CD and the Sega 32X, and for any game that cannot rewind. |
 | **Pause** | The pause and the menus (F1, F2) pause the match for everyone. The player who paused, or the host, resumes it. |
+| **A player who stops** | A PC that gives nothing for ten seconds (its game held by a system dialog, its window dragged, its line cut) ends the match for everyone. |
 | **Restart** | Shift+F1, the pad's Restart combination or F2's **Restart the game** tile restarts the game for everyone, from the host only. On the Amiga and the Atari ST, once somebody joined or watched a match that was running, it starts the whole match again. |
 | **Quick save and load** | F8 and F9 (or the pad's combinations) save and load the match for everyone, from the host only. That save lives in memory for the current match: your own quick states are never read or written. |
 | **The game's own saves** | Battery saves, memory cards, EEPROMs and save files are the host's for the match: the guests play on a copy in memory and never write their own. |
@@ -67,7 +84,7 @@ There is a [short video](https://retro-recomp.com/#video-multiplayer) on the web
 | **Chat** | Y on the keyboard, or R3 + Select on the gamepad, opens the in-game chat, with ready-made phrases or free text. |
 | **Clock** | Machines with a real-time clock start on the same date on every PC. |
 | **Light guns** | The Light Phaser, the Zapper, the Super Scope, the Menacer, the Justifier and the PlayStation's guns are aimed with each player's own mouse or pad stick, the same on every PC. A one-gun game is played turn by turn: whoever has the turn aims. A gun-and-pad game (Duck Hunt) gives player 1 the gun and player 2 a pad, on the machines that read a pad beside the gun (Master System, NES, PlayStation; not the Mega Drive or the Super Nintendo, where the gun takes the second port, nor a PlayStation game that wants a pad in the first port and the gun in the second: one player holds both). A two-gun game (Lethal Enforcers, Point Blank, and the arcade's Laser Ghost, Alien3, Jurassic Park, Line of Fire and Rail Chase) gives each of the first two players a gun, and is played no other way. The lobby offers only the modes the game can play and says why the others are missing; for a one-gun game the host can still choose between turns and a gun and a pad. |
-| **The computer's mouse** | On the Amiga, the Atari ST and the X68000, the host's mouse moves the computer's mouse for everyone (click in the game window to capture it, as alone). |
+| **The computer's mouse** | On the Amiga, the Atari ST and the X68000, the host's mouse moves the computer's mouse for everyone (click in the game window to capture it, as alone). On the Amiga, the mouse and player 2's gamepad share a port: the gamepad takes it when it is used, a click of the mouse takes it back. On the Amiga and the Atari ST, so does the gamepad of a host who set it to **Acts as: Mouse**; with shared controls, the gamepad of whoever plays. |
 | **Spinner and paddle** | On the CPS-2 dial boards (Eco Fighters, Puzz Loop 2), each of the first two players turns the dial with their own mouse, the same on every PC (checked with scripted inputs; not yet tried on two PCs). |
 
 Not carried yet: a guest's keyboard and a guest's mouse on a computer. On the Nintendo 64, restarting is not available during a
@@ -93,6 +110,7 @@ match. On the PlayStation, a disc cannot be changed during a match.
 | Sega System 16, Sega System 18 | advanced | the set's own number, up to 4 | automatic runs on one PC only |
 | Konami 68000 | advanced | the set's own number, up to 4 | automatic runs on one PC only |
 | Konami GX400 | advanced | 2, one on the driving games | automatic runs on one PC only |
+| Mitchell | advanced | 2 | one coin slot on most sets: player 1 inserts the coins for both ([CONTROLS.md](CONTROLS.md#mitchell)); automatic runs on one PC only |
 | Sega System 32 | advanced | up to 4 | automatic runs on one PC only; no match between two PCs tried |
 | MSX, MSX2, MSX2+ | advanced | 2 | the host types on the keyboard |
 | SG-1000 | advanced | 2 | Pause is a bit of each seat's word; automatic runs on one PC and on two |
@@ -125,7 +143,7 @@ When you host, the room is **Local** (the default, every time) or **Internet** (
 
 ## Finding the PCs nearby
 
-- **Visible**, the ON / OFF switch under the radio sign, right of the Multiplayer tile, lets the PCs on your local network or VPN see this PC. It is off
+- **Visible**, the ON / OFF switch under the radio sign, beside the player's name at the top right, lets the PCs on your local network or VPN see this PC. It is off
   every time the converter starts. While it is on, a number on the Multiplayer tile counts the PCs nearby; click it
   to see them.
 - **Multiplayer › Nearby** lists the PCs that answered: the name their player chose (or « PC » and four letters), and
@@ -142,8 +160,8 @@ When you host, the room is **Local** (the default, every time) or **Internet** (
   - A no, or no answer within 30 seconds, ends the call: « said no » or « No answer ».
 - **The risk.** Acceptance is by name, a choice made on purpose: anyone on the same network can give the name « Lucas ».
   Check the PC's name and its address before you accept, and accept only a PC you know. Someone let in this way gets
-  what any guest gets: a seat in the room, the chat and the match, nothing else of your PC. The host can still remove
-  them. An invitation you send yourself is still the safest way in.
+  what any guest gets: a seat in the room, the chat and the match, nothing else of your PC. The host can
+  still close the room. An invitation you send yourself is still the safest way in.
 - Tailscale carries no broadcast: add a friend's Tailscale address on the Nearby page and the search asks it directly.
   ZeroTier networks carry the search as a home network does.
 - The search and the calls use **UDP port 24612**, beside the rooms' 24611. The installer's optional firewall rule is a
@@ -158,24 +176,25 @@ The online list is for finding a game with people you do not know. It opened wit
 - **Browsing** needs no account. Go to **Multiplayer › Online games** to see the open rooms:
   - each row shows the machine, the game, the players, the mode and the host's account name;
   - « Only my games » keeps the games you have converted, compared on your PC;
-  - a **Public** room also shows its ping and its spectators.
+  - a **Public** room also shows its ping.
 - **Asking to enter** needs a retro-recomp.com account. The host sees your account name and accepts, refuses, or refuses
   and blocks your account. Accepted, your converter receives the room's key, encrypted for you alone, with a pass that is
   yours alone, and joins as if you had pasted it. The room then shows your account name, whatever name you typed. The site
   never sees the key.
-- **Publishing your room** needs an account and an Internet room that others can reach. Tick **Publish in the online list**
+- **Publishing your room** needs an account and an Internet room that others can reach: your box opened the port, or you
+  opened it and typed your address, or a player already came in from the Internet. Tick **Publish in the online list**
   in the room, or open it with **Create** beside **Browse**: that room is listed as soon as it can be. Otherwise the box
   is off every time you open a room. There are two kinds:
   - **On request**, the default: your address stays hidden, and only the players you accept receive it;
   - **Public**: your address is in the list, which anyone who reads it can see, not only the players of the converter.
-    Players see your ping and can watch. Public needs an IPv4 route to your room; a room reachable only over IPv6 is
-    offered « On request ».
-  In Public, a player who asks to watch is let in without a click while a spectator place is free. From then on, anyone
-  who enters the room without a player's pass only watches, friends who pasted the key included: invite them to play with
-  one click in the room. A spectator never takes a seat by itself, neither by « Ready » nor at your next launch.
+    Players see your ping. Public needs an IPv4 route to your room; a room reachable over IPv6 alone is offered « On request ».
+  Nobody watches from the list since 1.15.7: a room offers no spectator place there, and an ask to watch from an older
+  converter is refused. Friends who have your key can still watch. A spectator never takes a seat by itself, neither by
+  « Ready » nor at your next launch.
   You can set a maximum ping. A player whose link is slower is turned away, and both of you see the number.
 - **Blocking.** « Block » on a member who came from the list, or « Refuse and block » when someone asks, refuses that
-  account from then on, without asking you again. The list of blocked accounts stays on your PC; your room is published
+  account from then on, without asking you again. The member leaves the room, and its address stays out of it until you
+  close it (whoever shares that address too). The room's key does not change: a new room has a new one. The list of blocked accounts stays on your PC; your room is published
   again at once to tell the site. It holds no name, only a code that is different for every host.
 - **The limit.** Between strangers, the site introduces you; there is no number to compare. A site that lied could read a
   key meant for someone else. What protects you: you accept each person by their account name, you can block an account,
@@ -193,12 +212,29 @@ test: the input delay is still counted in frames, and physical latency is not me
   host can also give the three parts by hand: the address, the port (24611 by default) and the code.
 - **Local stays the default**, every time you host or join. Choosing **Internet** shows three warnings, and you confirm
   them before it is on: your public address is in the key you share; your box opens a port while the room is open and
-  closes it after; share the key only with people you trust. **Options › Internet warning**, on by default, turns them
+  closes it after; share the key only with people you trust. **Options › General › Internet warning**, on by default, turns them
   off: Internet then goes straight on.
-- **How the host's address is found**, in this order: your box (UPnP, then NAT-PMP), then your PC's own IPv6 address, then,
-  only when both fail and the window says so, retro-recomp.com, which answers with the address it saw. You can always type
-  the address yourself.
-- **The port.** The host must be reachable on port 24611, TCP and UDP. The box opens it when it agrees. When it refuses,
+- **How the host's address is found**, in this order: your box (UPnP, then NAT-PMP), then, only when it does not answer and
+  the window says so, retro-recomp.com, which answers with the address it saw. That says nothing about the port, which is
+  then yours to open. You can always type the IPv4 address yourself. When it is another address of your own PC, in one
+  of the ranges a room accepts, the room listens there too until it closes, and the key carries it. Those ranges are the home networks'
+  (10.x, 172.16.x to 172.31.x, 192.168.x, 169.254.x) and 100.64.x to 100.127.x, which Tailscale uses. A VPN that gives other
+  addresses, such as Radmin VPN (26.x) or Hamachi (25.x), cannot carry a room: the room says that it could not listen there, and the
+  address stays out of the key. The converter does not check an address that is not your PC's: if it does not lead to your PC,
+  guests get no answer.
+- **IPv6.** When your PC has a public IPv6 address, the room listens on it as well, on the same port, and the key carries both
+  addresses. A guest tries IPv6 first and IPv4 right after. So you can host behind an operator's shared IPv4 (CGNAT, DS-Lite,
+  many 4G lines) if your line has IPv6, for guests who have IPv6 too: nothing joins a guest with IPv4 only to a host with IPv6
+  only. A converter of 1.15.6 joins by the key's IPv4 address; given a key with IPv6 alone, it asks to be updated.
+  - This address is your PC's own, not your box's. It is a stable one, never the temporary ones your PC changes every day. If it
+    changes while the room is open, so does the key: the room says so. When your PC has no other stable address, it is made from
+    the network card's own number, which then travels in the key too.
+  - Many boxes have an IPv6 firewall. The converter asks the box to let the port in (UPnP, then PCP) and takes it back when the
+    room closes. **This has not been tried on a real box yet**: if nobody gets in, allow port 24611, TCP and UDP, to this PC in
+    the box's IPv6 firewall.
+- **The port.** The host must be reachable on port 24611, TCP and UDP. The box opens it when it agrees, and is asked again
+  for as long as the room is open. Some boxes only take a rule without an end: it goes when the room closes, but a PC that
+  stops dead leaves it there, to be removed in the box. When it refuses,
   you open it by hand in the box ("port forwarding", "NAT/PAT") towards your PC's local address; the window's help gives
   the steps for the usual French boxes, and you remove the rule after playing.
 - **When the host cannot be reached** (an address shared with other subscribers, a second router, a phone hotspot), the

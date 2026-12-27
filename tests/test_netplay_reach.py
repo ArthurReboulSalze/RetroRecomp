@@ -1,6 +1,7 @@
 """How an Internet room's host becomes reachable (retrorecomp/netplay/reach.py): the parsers, on answers written in the
 shape real boxes give, and the live layer on fake sockets and a fake HTTP opener. No socket to a router, no Internet, no ROM."""
 import io
+import socket
 import struct
 import unittest
 import urllib.error
@@ -89,39 +90,6 @@ class ClassifyTests(unittest.TestCase):
             self.assertIsNone(reach.parse_echo(bad))
         self.assertEqual(reach.gateway_guess('192.168.1.58'), '192.168.1.1')
         self.assertIsNone(reach.gateway_guess('82.65.10.20'))
-
-    def test_the_local_ipv6_reads_only_the_source_address(self):
-        class Probe:
-            def __init__(self, address):
-                self.address, self.sent = address, []
-
-            def __enter__(self):
-                return self
-
-            def __exit__(self, *exc):
-                return False
-
-            def connect(self, target):
-                self.target = target
-
-            def getsockname(self):
-                return (self.address, 0, 0, 0)
-
-            def sendto(self, *args):                 # never called: a connected UDP socket sends nothing by itself
-                self.sent.append(args)
-
-        class Module:
-            AF_INET6, SOCK_DGRAM = 23, 2
-
-            def __init__(self, address):
-                self.address = address
-
-            def socket(self, *args):
-                return Probe(self.address)
-        self.assertEqual(reach.local_ipv6(Module('2a01:e0a:1:2::5')), '2a01:e0a:1:2::5')
-        self.assertEqual(reach.local_ipv6(Module('2a01:e0a:1:2::5%12')), '2a01:e0a:1:2::5')
-        for not_global in ('fe80::1', 'fd00::1', '::1', '::ffff:1.2.3.4'):
-            self.assertIsNone(reach.local_ipv6(Module(not_global)), not_global)
 
 
 # ---- the live layer, on fake sockets and a fake HTTP opener: nothing here touches a network ----
@@ -559,7 +527,7 @@ class SiteEchoTests(unittest.TestCase):
 class FindPublicTests(unittest.TestCase):
     """The whole search against a fake box that can speak UPnP, NAT-PMP or neither."""
 
-    def run_search(self, *, upnp=True, natpmp=False, external='82.65.10.20', map_ok=True, ipv6=None, allow_site=True,
+    def run_search(self, *, upnp=True, natpmp=False, external='82.65.10.20', map_ok=True, allow_site=True,
                    echo=b'{"ip": "82.65.10.20"}', pmp_gateway=BOX, local=LOCAL, http=None):
         def responder(data, address):
             if address == reach.SSDP_ADDRESS and upnp:
@@ -569,32 +537,24 @@ class FindPublicTests(unittest.TestCase):
             return []
         self.network = FakeNetwork(responder)
         self.opener = FakeOpener(http or box_handler(external, map_ok, echo))
-        self.ipv6_calls = []
-
-        def ipv6_reader():
-            self.ipv6_calls.append(1)
-            if isinstance(ipv6, Exception):
-                raise ipv6
-            return ipv6
-        return reach.find_public(local, 24611, socket_factory=self.network, opener=self.opener, ipv6_reader=ipv6_reader,
+        return reach.find_public(local, 24611, socket_factory=self.network, opener=self.opener,
                                  allow_site=allow_site, clock=self.network.clock)
 
     def echo_requests(self):
         return [request for request in self.opener.requests if request.full_url == reach.ECHO_URL]
 
-    def test_upnp_maps_and_neither_ipv6_nor_the_site_is_asked(self):
+    def test_upnp_maps_and_the_site_is_not_asked(self):
         result = self.run_search()
         self.assertEqual(result, reach.Reach('upnp', ipv4='82.65.10.20', mapped=True))
         self.assertEqual((result.via, result.control, result.service, result.port), ('upnp', CONTROL, SERVICE, 24611))
         self.assertEqual(self.opener.actions(), ['GetExternalIPAddress', 'AddPortMapping', 'AddPortMapping'])
-        self.assertEqual((self.ipv6_calls, self.echo_requests()), ([], []))
+        self.assertEqual(self.echo_requests(), [])
 
     def test_a_box_without_upnp_that_answers_nat_pmp(self):
         result = self.run_search(upnp=False, natpmp=True, local='192.168.1.58', pmp_gateway='192.168.1.1')
         self.assertEqual(result, reach.Reach('upnp', ipv4='82.65.10.20', mapped=True))
         self.assertEqual((result.via, result.gateway, result.port), ('natpmp', '192.168.1.1', 24611))
         self.assertEqual(self.opener.requests, [])                                       # no HTTP at all
-        self.assertEqual(self.ipv6_calls, [])
 
     def test_upnp_that_fails_falls_through_to_nat_pmp(self):
         def broken(request):
@@ -615,26 +575,16 @@ class FindPublicTests(unittest.TestCase):
         asked = [data for data, address in self.network.sent if address[1] == 5351]
         self.assertEqual(asked, [b'\x00\x00'])                                           # only the address was asked
 
-    def test_cgnat_with_a_global_ipv6_still_works_by_ipv6(self):
-        result = self.run_search(external='100.64.12.7', ipv6='2a01:e0a:1:2::5')
-        self.assertEqual(result, reach.Reach('ipv6', ipv6='2a01:e0a:1:2::5'))
-        self.assertEqual(self.echo_requests(), [])
-
-    def test_nothing_on_the_box_then_ipv6_and_no_site(self):
-        result = self.run_search(upnp=False, ipv6='2a01:e0a:1:2::5')
-        self.assertEqual(result, reach.Reach('ipv6', ipv6='2a01:e0a:1:2::5'))
-        self.assertEqual(self.echo_requests(), [])
-
     def test_the_site_only_when_allowed_and_only_after_the_rest(self):
         result = self.run_search(upnp=False)
         self.assertEqual(result, reach.Reach('site', ipv4='82.65.10.20'))
         self.assertEqual(len(self.echo_requests()), 1)
-        self.assertEqual(self.ipv6_calls, [1])
+        self.assertEqual(self.echo_requests()[0].line.family, socket.AF_INET)            # N4: asked over IPv4, the room's only family
         result = self.run_search(upnp=False, allow_site=False)
         self.assertEqual(result, reach.Reach('waiting'))
         self.assertEqual(self.opener.requests, [])                                       # the opener is never asked for the echo
-        result = self.run_search(upnp=False, echo=b'{"ip": "2a01:e0a::9"}')
-        self.assertEqual(result, reach.Reach('site', ipv6='2a01:e0a::9'))
+        for seen in (b'{"ip": "2a01:e0a::9"}', b'{"ip": "10.0.0.3"}'):                    # an address no guest could join: none
+            self.assertEqual(self.run_search(upnp=False, echo=seen), reach.Reach('waiting'))
         self.assertEqual(self.run_search(upnp=False, echo=b'garbage'), reach.Reach('waiting'))
 
     def test_an_address_without_a_mapping_is_forward_needed(self):
@@ -649,9 +599,33 @@ class FindPublicTests(unittest.TestCase):
         result = self.run_search(map_ok=False, echo=b'{"ip": "82.65.10.99"}')
         self.assertEqual((result.state, result.ipv4), ('cgnat', '82.65.10.20'))
 
-    def test_a_failing_ipv6_reader_does_not_stop_the_search(self):
-        result = self.run_search(upnp=False, ipv6=RuntimeError('no interface'))
-        self.assertEqual(result, reach.Reach('site', ipv4='82.65.10.20'))
+    def test_a_box_that_takes_permanent_mappings_only_is_asked_once_more_with_lease_0(self):
+        """N17: the first boxes with UPnP answer 725 (OnlyPermanentLeasesSupported) to any lease."""
+        def permanent(request):
+            if b'AddPortMapping' in (request.data or b'') and b'<NewLeaseDuration>0</NewLeaseDuration>' not in request.data:
+                return FAULT
+            return box_handler()(request)
+        result = self.run_search(http=permanent)
+        self.assertEqual((result.state, result.mapped, result.lease), ('upnp', True, 0))
+        self.assertEqual(self.opener.actions(), ['GetExternalIPAddress'] + ['AddPortMapping'] * 3)
+        self.assertEqual(self.run_search().lease, reach.LEASE_SECONDS)
+        self.assertEqual(self.run_search(upnp=False, natpmp=True, pmp_gateway='192.168.1.1').lease, reach.LEASE_SECONDS)
+
+    def test_a_mapping_is_renewed_the_way_it_was_made(self):
+        """N3: the lease runs out after two hours; asked again before that, by the same protocol, for the same port."""
+        held = self.run_search()
+        opener = FakeOpener(box_handler())
+        self.assertEqual(reach.renew(held, LOCAL, socket_factory=FakeNetwork(), opener=opener), reach.LEASE_SECONDS)
+        self.assertEqual(opener.actions(), ['AddPortMapping'] * 2)
+        self.assertEqual(reach.renew(held, LOCAL, socket_factory=FakeNetwork(), opener=FakeOpener(box_handler(map_ok=False))), 0)
+        held = self.run_search(upnp=False, natpmp=True, pmp_gateway='192.168.1.1')
+
+        def shorter(data, address):
+            _v, opcode, _r, internal, wanted, lease = struct.unpack('>BBHHHI', data)
+            return [(struct.pack('>BBHIHHI', 0, 128 + opcode, 0, 99, internal, wanted, 600), ('192.168.1.1', 5351))]
+        network = FakeNetwork(shorter)
+        self.assertEqual(reach.renew(held, LOCAL, socket_factory=network, opener=FakeOpener(), clock=network.clock), 600)   # what the box granted
+        self.assertEqual(reach.renew(reach.Reach('site', ipv4='1.2.3.4'), LOCAL, socket_factory=FakeNetwork(), opener=FakeOpener()), 0)
 
     def test_a_silent_network_waits_a_bounded_time(self):
         result = self.run_search(upnp=False, allow_site=False)
@@ -677,7 +651,7 @@ class FindPublicTests(unittest.TestCase):
 
     def test_release_of_nothing_touches_nothing(self):
         network, opener = FakeNetwork(), FakeOpener()
-        for held in (reach.Reach('ipv6', ipv6='2a01:e0a::9'), reach.Reach('site', ipv4='1.2.3.4'), reach.Reach('waiting')):
+        for held in (reach.Reach('site', ipv4='1.2.3.4'), reach.Reach('waiting')):
             self.assertTrue(reach.release(held, socket_factory=network, opener=opener))
         self.assertEqual((network.sent, opener.requests), ([], []))
         self.assertFalse(reach.release(reach.Reach('upnp', ipv4='1.2.3.4', mapped=True), socket_factory=network, opener=opener))

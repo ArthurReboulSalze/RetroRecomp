@@ -1,0 +1,36 @@
+"""The stamp inputs that Neo Geo alone owns (machine_inputs/__init__.py)."""
+
+INPUTS = {
+    ('ng',): (
+        'native/hostkit/words/ng.inc',          # its adapter's own game-menu words (tools/build_languages.word_file)
+        'native/neogeo_code_view.inc',
+        'native/neogeo_fixmask.h',
+        'native/neogeo_host.c',
+        'native/neogeo_host.h',
+        'native/neogeo_input.h',
+        'native/neogeo_lithogen.c',
+        'native/neogeo_lspc_state.inc',
+        'native/neogeo_main.c',
+        'native/neogeo_path_io.h',
+        'native/neogeo_persistence.c',
+        'native/neogeo_persistence.h',
+        'native/neogeo_reference.c',
+        'native/neogeo_sprite_decode.h',
+        'native/neogeo_sprite_scan.h',
+        'native/neogeo_state.c',
+        'native/neogeo_state_validate.c',
+        'native/neogeo_ui_test.c',
+        'native/neogeo_ym_state.inc',
+        'native/neogeo_z80_native.h',
+        'retrorecomp.neogeo',
+        'retrorecomp.neogeo_catalogue',
+        'retrorecomp.neogeo_conversion',
+        'retrorecomp.neogeo_enhanced_sound',
+        'retrorecomp.neogeo_home',
+        'retrorecomp.neogeo_knowledge',
+        'retrorecomp.neogeo_optimization',
+        'retrorecomp.neogeo_persistence_checks',
+        'retrorecomp.neogeo_state_checks',
+        'retrorecomp.neogeo_validation',
+    ),
+}

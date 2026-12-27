@@ -3,6 +3,7 @@
 //! export and send with their achievement card. The work is the converter's (ui_bridge_online.py); this side asks, says
 //! what came back and shows it.
 
+use crate::app::failure_log_of;
 use crate::app::{Action, App, Pending};
 use crate::i18n::Arg;
 use crate::json::{obj, Json};
@@ -29,6 +30,10 @@ pub enum AAct {
     Export,
     Memory,
     MemoryPick(usize),
+    /// « My phone »: its card, the number typed, a phone forgotten.
+    Phone,
+    PhoneGo,
+    PhoneForget(String),
     /// The achievement card's action, or the plain question's « Yes »: the step that waited for it.
     Go,
 }
@@ -55,6 +60,8 @@ pub(crate) enum APending {
     Send,
     Sync,
     PromptPaste,
+    Phone,
+    PhonePair,
     Due,
     Board,
     Memory(String),
@@ -68,6 +75,8 @@ pub struct Knowledge {
     pub busy: bool,
     /// A sync's base line, said once with the send's question or result.
     pub sync_line: String,
+    /// The same line in English, for the log (the sync's line as `line_log` says it).
+    pub sync_line_log: String,
     pub next: Option<Next>,
     /// The sign-in card asks for the code (it asked for the e-mail first).
     pub code_stage: bool,
@@ -151,6 +160,9 @@ impl App {
                 self.open_folder_picker("knowledge_import", title, start, vec!["*.rrknowledge".into()], "knowledge_file");
             }
             AAct::Memory => self.open_memory(),
+            AAct::Phone => self.account_request("phone", Json::Obj(Vec::new()), APending::Phone),
+            AAct::PhoneGo => self.phone_go(),
+            AAct::PhoneForget(id) => self.account_request("phone_forget", obj([("id", id.into())]), APending::Phone),
             AAct::MemoryPick(index) => self.memory_pick(index),
             AAct::Go => {
                 if matches!(self.ui.overlay, Some(Overlay::Prompt(_))) {
@@ -180,15 +192,49 @@ impl App {
     pub(crate) fn knowledge_menu(&mut self) {
         let Some(rect) = self.layout.buttons.iter().find(|(btn, _)| *btn == Btn::Knowledge).map(|(_, rect)| *rect) else { return };
         let ui = &self.ui;
-        let items = vec![
-            Item::Command { label: ui.tr("knowledge_sync"), enabled: ui.player.available, action: Action::Account(AAct::Sync) },
-            Item::Command { label: ui.tr("knowledge_import"), enabled: true, action: Action::Account(AAct::Import) },
-            Item::Command { label: ui.tr("knowledge_export"), enabled: true, action: Action::Account(AAct::Export) },
-            Item::Command { label: ui.tr("memory"), enabled: true, action: Action::Account(AAct::Memory) },
-        ];
-        let mut menu = Menu::new((rect.x, rect.bottom()), items);
+        let mut menu = Menu::new((rect.x, rect.bottom()), knowledge_items(ui));
         menu.accent = Some(0);
         self.ui.overlay = Some(Overlay::Menu(menu));
+    }
+
+    // --- « My phone » ----------------------------------------------------------------------------------------------------
+
+    fn phone_go(&mut self) {
+        let Some(card) = self.prompt() else { return };
+        let (code, address) = (card.field(0).trim().to_string(), card.field(1).trim().to_string());
+        if code.is_empty() || card.busy {
+            return;
+        }
+        card.busy = true;
+        self.account_request("phone_pair", obj([("code", code.into()), ("address", address.into())]), APending::PhonePair);
+    }
+
+    fn phone_paired(&mut self, answer: &Json, error: Option<String>) {
+        let said = answer.get("error").opt_str().map(str::to_string);
+        let words = error.or_else(|| said.as_ref().map(|key| self.ui.tr(key)));
+        let done = answer.get("paired").opt_str().map(|name| self.ui.strings.f("phone_paired", &[("name", Arg::S(name.to_string()))]));
+        let close = self.ui.tr("close");
+        let Some(card) = self.prompt() else { return };
+        if !card.busy || !card.buttons.iter().any(|button| matches!(button.action, Action::Account(AAct::PhoneGo))) {
+            return; // closed meanwhile, or another card stands there
+        }
+        card.busy = false;
+        if let Some(words) = words {
+            card.message = words;
+            if said.as_deref() == Some("phone_not_found") {
+                card.fields[1].shown = true;
+                card.focus(1);
+            } else {
+                card.focus(0);
+            }
+        } else if let Some(done) = done {
+            card.intro = done;
+            card.fields.clear();
+            card.editing = None;
+            card.note.clear();
+            card.message.clear();
+            card.buttons = vec![Button { label: close, primary: true, action: Action::Account(AAct::Close) }];
+        }
     }
 
     // --- signing in, the pseudonym, signing out ---------------------------------------------------------------------------
@@ -278,7 +324,7 @@ impl App {
             return;
         }
         self.ui.knowledge.busy = true;
-        let line = self.ui.tr(status);
+        let line = self.ui.log_tr(status);
         self.ui.log.push(&line);
         self.account_request(op, fields, pending);
     }
@@ -316,21 +362,24 @@ impl App {
         self.ui.overlay = Some(Overlay::Prompt(card));
     }
 
-    /// A result said in the log and in a message (gui_sharing.knowledge_report).
-    fn knowledge_report(&mut self, text: String) {
-        self.ui.log.push(&text);
+    /// A result said in the log (English) and in a message (the player's language) (gui_sharing.knowledge_report).
+    fn knowledge_report(&mut self, (text, logged): (String, String)) {
+        self.ui.log.push(&logged);
         self.message(text);
     }
 
-    fn omitted_text(&self, answer: &Json, key: &str, values: &[(&str, Arg)]) -> String {
+    /// The sentence as shown and as the log says it.
+    fn omitted_text(&self, answer: &Json, key: &str, values: &[(&str, Arg)]) -> (String, String) {
         let n = |name: &str| Arg::N(answer.get(name).num());
         let mut all: Vec<(&str, Arg)> = values.to_vec();
         all.extend([("known", n("known")), ("missing", n("missing")), ("unqualified", n("unqualified"))]);
-        let mut text = self.ui.strings.f(key, &all);
-        if answer.get("missing").num() > 0.0 {
-            text = format!("{text} {}", self.ui.tr("knowledge_missing_hint"));
-        }
-        text
+        self.ui.both(|strings| {
+            let mut text = strings.f(key, &all);
+            if answer.get("missing").num() > 0.0 {
+                text = format!("{text} {}", strings.t("knowledge_missing_hint"));
+            }
+            text
+        })
     }
 
     pub(crate) fn account_answer(&mut self, pending: APending, answer: &Json, error: Option<String>) {
@@ -365,6 +414,9 @@ impl App {
                 let wait = if error.is_none() { answer.get("wait").num() } else { 0.0 };
                 self.close_deadline = Some(std::time::Instant::now() + std::time::Duration::from_secs_f64(wait.max(0.0)));
             }
+            APending::Phone if error.is_none() => self.ui.overlay = Some(Overlay::Prompt(phone_prompt(&self.ui, answer))),
+            APending::Phone => {}
+            APending::PhonePair => self.phone_paired(answer, error),
             APending::SignCode => {
                 let sent = self.ui.tr("signin_submit");
                 let code_sent = |email: &str| self.ui.strings.f("signin_code_sent", &[("email", Arg::S(email.to_string()))]);
@@ -445,6 +497,9 @@ impl App {
                     card.paste(&text);
                 } else if let Some(Overlay::Picker(picker)) = &mut self.ui.overlay {
                     picker.paste(&text);
+                } else if let Some(Overlay::Bundle(card)) = &mut self.ui.overlay {
+                    card.paste(&text);
+                    self.bundle_named();
                 }
             }
             APending::Collect(kind) => {
@@ -454,23 +509,27 @@ impl App {
                     self.ui.player.sending.remove(at);
                 }
                 if let Some(error) = error {
-                    self.knowledge_failed(error);
+                    self.knowledge_failed(error, failure_log_of(answer).unwrap_or_default());
                     return;
                 }
                 if answer.get("empty").bool() {
                     self.ui.knowledge.sync_line.clear();
+                    self.ui.knowledge.sync_line_log.clear();
                     let text = self.ui.tr("knowledge_export_empty");
                     self.message(text);
                     return;
                 }
                 let base_line = std::mem::take(&mut self.ui.knowledge.sync_line);
                 let base_line = if base_line.is_empty() { String::new() } else { format!("{base_line}\n\n") };
+                let base_log = std::mem::take(&mut self.ui.knowledge.sync_line_log);
+                let base_log = if base_log.is_empty() { String::new() } else { format!("{base_log}\n\n") };
                 let games = answer.get("games").num() as usize;
                 let discoveries = answer.get("discoveries").num() as usize;
                 let scope = self.ui.tr("knowledge_scope");
                 if kind == "send_collect" {
                     if games == 0 {
-                        let text = format!("{base_line}{}", self.ui.tr("knowledge_send_none"));
+                        let text = (format!("{base_line}{}", self.ui.tr("knowledge_send_none")),
+                                    format!("{base_log}{}", self.ui.log_tr("knowledge_send_none")));
                         self.knowledge_report(text);
                         return;
                     }
@@ -501,25 +560,26 @@ impl App {
             APending::Export => {
                 self.ui.knowledge.busy = false;
                 if let Some(error) = error {
-                    self.knowledge_failed(error);
+                    self.knowledge_failed(error, failure_log_of(answer).unwrap_or_default());
                     return;
                 }
                 let mut text = self.omitted_text(answer, "knowledge_export_done",
                                                  &[("games", n("games")), ("consoles", n("consoles")), ("kib", n("kib"))]);
                 if answer.get("cps1").num() > 0.0 {
-                    text = format!("{text} {}", self.ui.strings.f("knowledge_export_cps1", &[("count", n("cps1"))]));
+                    text = (format!("{} {}", text.0, self.ui.strings.f("knowledge_export_cps1", &[("count", n("cps1"))])),
+                            format!("{} {}", text.1, self.ui.log_f("knowledge_export_cps1", &[("count", n("cps1"))])));
                 }
                 self.knowledge_report(text);
             }
             APending::Preview => {
                 self.ui.knowledge.busy = false;
                 if let Some(error) = error {
-                    self.knowledge_failed(error);
+                    self.knowledge_failed(error, failure_log_of(answer).unwrap_or_default());
                     return;
                 }
                 let discoveries = answer.get("discoveries").num() as usize;
                 if discoveries == 0 {
-                    let text = self.ui.tr("knowledge_import_nothing");
+                    let text = self.ui.both(|strings| strings.t("knowledge_import_nothing"));
                     self.knowledge_report(text);
                     return;
                 }
@@ -529,53 +589,62 @@ impl App {
             APending::Import => {
                 self.ui.knowledge.busy = false;
                 if let Some(error) = error {
-                    self.knowledge_failed(error);
+                    self.knowledge_failed(error, failure_log_of(answer).unwrap_or_default());
                     return;
                 }
                 let games = answer.get("new").num() + answer.get("enriched").num();
-                let text = self.ui.strings.f("knowledge_import_done", &[("games", Arg::N(games)), ("new", n("new")), ("enriched", n("enriched")),
-                                                                         ("unchanged", n("unchanged"))]);
+                let text = self.ui.both(|strings| strings.f("knowledge_import_done", &[("games", Arg::N(games)), ("new", n("new")), ("enriched", n("enriched")),
+                                                                                       ("unchanged", n("unchanged"))]));
                 self.knowledge_report(text);
             }
             APending::Send => {
                 self.ui.knowledge.busy = false;
                 if let Some(error) = error.or_else(|| answer.get("error").opt_str().map(str::to_string)) {
-                    self.knowledge_report(error);
+                    let logged = failure_log_of(answer).unwrap_or_else(|| error.clone());
+                    self.knowledge_report((error, logged));
                     return;
                 }
-                let mut text = self.ui.strings.f("knowledge_send_done", &[("games", n("games")), ("kib", n("kib"))]);
-                if answer.get("new").num() > 0.0 {
-                    text = format!("{text} {}", self.ui.strings.f("knowledge_send_new", &[("count", n("new"))]));
-                }
-                if answer.get("converted").num() > 0.0 {
-                    text = format!("{text} {}", self.ui.strings.f("knowledge_send_converted", &[("count", n("converted"))]));
-                }
+                let text = self.ui.both(|strings| {
+                    let mut text = strings.f("knowledge_send_done", &[("games", n("games")), ("kib", n("kib"))]);
+                    if answer.get("new").num() > 0.0 {
+                        text = format!("{text} {}", strings.f("knowledge_send_new", &[("count", n("new"))]));
+                    }
+                    if answer.get("converted").num() > 0.0 {
+                        text = format!("{text} {}", strings.f("knowledge_send_converted", &[("count", n("converted"))]));
+                    }
+                    text
+                });
                 self.knowledge_report(text);
             }
             APending::Sync => {
                 self.ui.knowledge.busy = false;
                 if let Some(error) = error {
-                    self.knowledge_failed(error);
+                    self.knowledge_failed(error, failure_log_of(answer).unwrap_or_default());
                     return;
                 }
                 let line = answer.get("line").str().to_string();
+                let line_log = answer.get("line_log").opt_str().unwrap_or(&line).to_string();
                 if answer.get("offline").bool() {
-                    self.knowledge_report(line);           // offline, the send would fail the same way
+                    self.knowledge_report((line, line_log));           // offline, the send would fail the same way
                 } else if !answer.get("signed").bool() {
-                    let text = format!("{line}\n\n{}", self.ui.tr("knowledge_sync_signin"));
+                    let text = (format!("{line}\n\n{}", self.ui.tr("knowledge_sync_signin")),
+                                format!("{line_log}\n\n{}", self.ui.log_tr("knowledge_sync_signin")));
                     self.knowledge_report(text);
                 } else {
-                    self.ui.log.push(&line);
+                    self.ui.log.push(&line_log);
                     self.ui.knowledge.sync_line = line;
+                    self.ui.knowledge.sync_line_log = line_log;
                     self.collect("send_collect");
                 }
             }
         }
     }
 
-    fn knowledge_failed(&mut self, error: String) {
+    fn knowledge_failed(&mut self, error: String, logged: String) {
         self.ui.knowledge.sync_line.clear();
-        let text = self.ui.strings.f("knowledge_failed", &[("error", Arg::S(error))]);
+        self.ui.knowledge.sync_line_log.clear();
+        let text = (self.ui.strings.f("knowledge_failed", &[("error", Arg::S(error))]),
+                    self.ui.log_f("knowledge_failed", &[("error", Arg::S(logged))]));
         self.knowledge_report(text);
     }
 
@@ -669,5 +738,55 @@ impl App {
             self.reload_games(); // their titles, for the rows (memory_retitle)
         }
         self.memory_load();
+    }
+}
+
+/// The Knowledge menu's lines. « My phone » only where this converter makes games for the Android app (its kit is there, or can be fetched).
+fn knowledge_items(ui: &crate::app::Ui) -> Vec<Item> {
+    let mut items = vec![
+        Item::Command { label: ui.tr("knowledge_sync"), enabled: ui.player.available, action: Action::Account(AAct::Sync) },
+        Item::Command { label: ui.tr("knowledge_import"), enabled: true, action: Action::Account(AAct::Import) },
+        Item::Command { label: ui.tr("knowledge_export"), enabled: true, action: Action::Account(AAct::Export) },
+        Item::Command { label: ui.tr("memory"), enabled: true, action: Action::Account(AAct::Memory) },
+    ];
+    if ui.phone {
+        items.push(Item::Separator);
+        items.push(Item::Command { label: ui.tr("phone_menu"), enabled: true, action: Action::Account(AAct::Phone) });
+    }
+    items
+}
+
+/// « My phone »: the number the phone shows, typed once; its address too, asked when the phone was not found by itself. `answer`: op_phone's.
+pub(crate) fn phone_prompt(ui: &crate::app::Ui, answer: &Json) -> Prompt {
+    let known = answer.get("known").arr().first().map(|one| (one.get("id").str().to_string(), one.get("name").str().to_string()));
+    let mut buttons = vec![Button { label: ui.tr("phone_connect"), primary: true, action: Action::Account(AAct::PhoneGo) }];
+    if let Some((id, _)) = &known {
+        buttons.push(Button { label: ui.tr("phone_forget"), primary: false, action: Action::Account(AAct::PhoneForget(id.clone())) });
+    }
+    buttons.push(Button { label: ui.tr("knowledge_cancel"), primary: false, action: Action::Account(AAct::Close) });
+    let mut card = Prompt::new(ui.tr("phone_title"), ui.tr("phone_intro"), buttons, Action::Account(AAct::Close));
+    card.fields = vec![
+        Field { label: ui.tr("phone_number"), text: String::new(), shown: true, width: 140.0 },
+        Field { label: ui.tr("phone_address"), text: String::new(), shown: false, width: 220.0 },
+    ];
+    if let Some((_, name)) = known {
+        card.note = ui.strings.f("phone_known", &[("name", Arg::S(name))]);
+    }
+    card.focus(0);
+    card
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn my_phone_is_in_the_menu_only_where_the_kit_can_be_had() {
+        let mut ui = crate::app::Ui::new();
+        let offered = |ui: &crate::app::Ui| knowledge_items(ui).iter().any(|item| matches!(item, Item::Command { action: Action::Account(AAct::Phone), .. }));
+        assert!(!offered(&ui), "a converter that says nothing of it does not offer it");
+        let before = knowledge_items(&ui).len();
+        ui.phone = true;
+        assert!(offered(&ui) && knowledge_items(&ui).len() == before + 2);
     }
 }

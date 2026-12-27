@@ -1,7 +1,7 @@
 """Compact validated game builds before they become public exports.
 
 Windows and Linux x86-64 games are packed with the bundled, unmodified UPX
-5.3.0 (licenses/UPX.md), then tested by UPX itself. This is how a game is
+5.3.1 (licenses/UPX.md), then tested by UPX itself. This is how a game is
 built, not what it does: a build input (compilation_inputs.BUILD_MODULES).
 """
 from __future__ import annotations
@@ -31,8 +31,10 @@ def _run_registered(*args, **kwargs):
 
 
 
-UPX_VERSION = "5.3.0"
+UPX_VERSION = "5.3.1"
 UPX_LEVEL = "-9"
+# What UPX writes names the file in Windows' own code page, not in UTF-8: read so, its path is still found and taken out of a message.
+UPX_TEXT = {'encoding': 'mbcs' if os.name == 'nt' else 'utf-8', 'errors': 'replace'}
 # The compression method of each OS, one named constant each (1.6.7): 'lzma' (UPX --lzma) or 'nrv' (UPX's default, the
 # NRV2 family, no method flag). Windows: LZMA, about 14 % smaller than NRV on average (NES -26 %, SNES -19 %) and packed
 # about twice as fast, for a start that decompresses a little longer (tools/startup_cost.py measures it). A size choice,
@@ -45,10 +47,10 @@ UPX_LEVEL = "-9"
 WINDOWS_METHOD = 'nrv'
 LINUX_METHOD = 'nrv'
 METHOD_FLAGS: dict[str, tuple[str, ...]] = {'nrv': (), 'lzma': ('--lzma',)}
-UPX_SHA256 = "ff30a651c9e41a2bbb363825fac9e7e23d92871c1ac82813a264e3b8d1cd302b"
-# Official upx-5.3.0-amd64_linux.tar.xz (SHA-256 79cea8a5...dc505c1), its upx file.
+UPX_SHA256 = "ec61b675940c2dae13d1fbff06dfce064f189ec046eb80a2319812f0a13956cb"
+# Official upx-5.3.1-amd64_linux.tar.xz (SHA-256 a559745c...dcecad), its upx file.
 UPX_LINUX = "assets/tools/upx-amd64_linux"
-UPX_LINUX_SHA256 = "39bbf81cb4c56ce3e2e13a1755a31ec4970e33f061db8e214e9fac59354fc9aa"
+UPX_LINUX_SHA256 = "8cdbad936829094c42bec43270e94449e2e45c0dea9b263bb539b23fe63af1e1"
 # Large Mega Drive and Super Nintendo ELFs take longer than PEs to pack at -9.
 LINUX_TIMEOUT = 300
 # The limit only stops a packer that hangs. A fixed 120 s stopped Dragon Warrior IV (a 512 KiB NES board, a large
@@ -66,8 +68,8 @@ def upx_timeout(path: Path) -> int:
     return max(LINUX_TIMEOUT, SECONDS_PER_MB * -(-size // 1_000_000))
 # UPX 5.2.0 and 5.2.1 can reject, with "compressed data violation", their own default (NRV) packing of a
 # large ELF at `upx -t` and `upx -d` although the data are valid and the packed program runs (upx/upx
-# issue 18937: the test unpacks each block in place with too little slack; fixed in UPX 5.3.0, the bundled
-# release since 1.6.2). Seen on Debian with the 78 MB Neo Geo Metal Slug 3 game, in 1.5.6 as in
+# issue 18937: the test unpacks each block in place with too little slack; fixed in UPX 5.3.0, bundled
+# since 1.6.2). Seen on Debian with the 78 MB Neo Geo Metal Slug 3 game, in 1.5.6 as in
 # 1.6.0. -1, --best, --nrv2b/d/e, --no-filter and a stripped file fail the same way. --lzma passes the test
 # and is smaller (40 MB against 45 MB) but a start costs 2.7 s instead of 0.17 s on a Core i7-6600U (the
 # unpacked 78 MB file starts in 0.01 s), and the Neo Geo F11 machine switch starts the file again: not
@@ -506,7 +508,7 @@ def _windows_attempt(tool: Path, path: Path) -> str | None:
     for args in (("-9", *METHOD_FLAGS[WINDOWS_METHOD], "--compress-resources=0", "--compress-icons=0", str(path)),
                  ("-t", str(path))):
         try:
-            result = _run_registered((str(tool), *args), capture_output=True, text=True,
+            result = _run_registered((str(tool), *args), capture_output=True, **UPX_TEXT,
                                     timeout=upx_timeout(path), creationflags=flags)
         except subprocess.TimeoutExpired:
             return f"UPX {args[0]} timed out after {upx_timeout(path)} s"
@@ -564,7 +566,7 @@ def _packed_filter_info(tool: Path, path: Path) -> tuple[str | None, int | None]
     """(the filter id, the cto) UPX says the packed `path` carries, from `upx --fileinfo` ("filter 0x49/0x60"); (None, None) when it fails."""
     flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
     try:
-        result = _run_registered((str(tool), '--fileinfo', str(path)), capture_output=True, text=True,
+        result = _run_registered((str(tool), '--fileinfo', str(path)), capture_output=True, **UPX_TEXT,
                                 timeout=upx_timeout(path), creationflags=flags)
     except (subprocess.TimeoutExpired, OSError):
         return None, None
@@ -648,7 +650,7 @@ def compact_windows(path: Path) -> dict | None:
     SizeOfCode (see above); `_CALL_FILTER_USED` then says so."""
     tool = ASSETS / "assets/tools/upx.exe"
     if not tool.is_file() or hashlib.sha256(tool.read_bytes()).hexdigest() != UPX_SHA256:
-        raise RuntimeError("Bundled UPX 5.3.0 is missing or failed its integrity check.")
+        raise RuntimeError(f"Bundled UPX {UPX_VERSION} is missing or failed its integrity check.")
     handle, name = tempfile.mkstemp(prefix='.upx-original-', dir=path.parent)
     os.close(handle)
     original = Path(name)
@@ -681,7 +683,7 @@ def _linux_tool(folder: Path) -> tuple[Path, Path | None]:
     tool = ASSETS / UPX_LINUX
     data = tool.read_bytes() if tool.is_file() else b''
     if hashlib.sha256(data).hexdigest() != UPX_LINUX_SHA256:
-        raise RuntimeError("Bundled UPX 5.3.0 is missing or failed its integrity check.")
+        raise RuntimeError(f"Bundled UPX {UPX_VERSION} is missing or failed its integrity check.")
     if os.access(tool, os.X_OK):
         return tool, None
     # Beside the game being published: that volume must already allow programs.
@@ -699,7 +701,7 @@ def _upx_attempt(tool: Path, path: Path) -> str | None:
     for args in (("-9", *METHOD_FLAGS[LINUX_METHOD], "-q", str(path)), ("-t", "-q", str(path))):
         limit = upx_timeout(path)
         try:
-            result = _run_registered((str(tool), *args), capture_output=True, text=True,
+            result = _run_registered((str(tool), *args), capture_output=True, **UPX_TEXT,
                                     timeout=limit)
         except subprocess.TimeoutExpired:
             return f"UPX {args[0]} timed out after {limit} s"

@@ -2,8 +2,12 @@
 filer l'adresse IP et le code du salon »; « légèrement encodé »). Pure: no socket, nothing resolved, nothing fetched.
 
     RR2-XXXXX-XXXXX-...      Crockford base 32 of:
-        version u8 (1) | flags u8 (bit 0: an IPv4 address follows, bit 1: an IPv6 address follows)
+        version u8 (1; 2: IPv6 alone) | flags u8 (bit 0: an IPv4 address follows, bit 1: an IPv6 address follows)
         | IPv4 4 | port u16 | secret 16 | IPv6 16 | check 2 (BLAKE2b of everything before it)
+
+Version 2 is the same bytes with no IPv4 address: the converters up to 1.15.6 join by IPv4 only, and their window then says
+« This key is from another version: update Retro-Recomp » instead of an unexpected error. With an IPv4 address the version stays 1
+and they join by it, whether or not an IPv6 one follows (tests/test_netplay_ipv6.py, against their own reader).
 
 The address is encoded, not hidden: whoever reads this format (it is public) reads the address. What protects the room is
 the 128-bit secret and the encryption of protocol 4; whoever holds the key is invited. The check catches a typing error
@@ -26,6 +30,7 @@ from .invitation import DEFAULT_PORT, MAX_PORT, MIN_PORT, SECRET_BYTES, Invitati
 
 PREFIX = 'RR2'
 VERSION = 1
+VERSION_V6 = 2                                   # an IPv6 address alone
 HAS_V4, HAS_V6 = 1, 2
 CHECK_BYTES = 2
 MAX_KEY_LENGTH = 120
@@ -87,7 +92,9 @@ def _address(text, allow_loopback: bool):
         ip = ipaddress.ip_address(text.strip() if isinstance(text, str) else text)
     except ValueError:
         return None
-    if ip.is_multicast or ip.is_unspecified or ip.is_reserved or (ip.is_loopback and not allow_loopback):
+    if ip.is_loopback:                              # ::1 is « reserved » too
+        return ip if allow_loopback else None
+    if ip.is_multicast or ip.is_unspecified or ip.is_reserved:
         return None
     if isinstance(ip, ipaddress.IPv6Address) and (ip.ipv4_mapped or ip.is_link_local):
         return None
@@ -108,7 +115,7 @@ def format_key(port: int, secret: bytes, ipv4: str | None = None, ipv6: str | No
     v6 = _address(ipv6, tests) if ipv6 else None
     if (ipv4 and not isinstance(v4, ipaddress.IPv4Address)) or (ipv6 and not isinstance(v6, ipaddress.IPv6Address)):
         raise ValueError('not an address a player can join')
-    payload = bytes((VERSION, (HAS_V4 if v4 else 0) | (HAS_V6 if v6 else 0)))
+    payload = bytes((VERSION if v4 else VERSION_V6, (HAS_V4 if v4 else 0) | (HAS_V6 if v6 else 0)))
     payload += (v4.packed if v4 else b'') + port.to_bytes(2, 'big') + secret + (v6.packed if v6 else b'')
     payload += hashlib.blake2b(payload, digest_size=CHECK_BYTES).digest()
     return PREFIX + '-' + _group(_base32(payload))
@@ -133,9 +140,9 @@ def parse_key(text, tests: bool = False) -> NetInvitation:
     payload, check = data[:-CHECK_BYTES], data[-CHECK_BYTES:]
     if hashlib.blake2b(payload, digest_size=CHECK_BYTES).digest() != check:
         raise _error('typo')
-    if payload[0] != VERSION:
+    if payload[0] not in (VERSION, VERSION_V6):
         raise _error('other_version')
-    if payload[1] != flags:
+    if payload[1] != flags or (payload[0] == VERSION_V6 and flags != HAS_V6):
         raise _error('bad')
     offset, addresses = 2, []
     if flags & HAS_V4:

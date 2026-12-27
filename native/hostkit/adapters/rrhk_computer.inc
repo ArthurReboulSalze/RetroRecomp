@@ -73,6 +73,8 @@ static int player_blocked(void) {
    const RrhkUi *ui = rrhk_ui();
    return ca.windowed && !rrc_session() && (ui->menu || ui->paused || rrhk_refresh_asking());
 }
+/* The mouse is the menu's while one is open, in a match too: there the rest of this PC still plays. */
+static bool mouse_with_game(void) { return mouse_grab && input_focus && !player_blocked() && !(ca.windowed && rrhk_ui()->menu); }
 static int player_escape_held(void) { return ca.windowed && ca.escape_held; }
 
 static void player_notice(const char *message) { if (ca.windowed) rrhk_notice(rr_tr(message), 3500); }
@@ -145,8 +147,17 @@ static int session_mouse_value(unsigned id) {
  * Button B are its buttons: a host with a pad alone plays a mouse game in a match); false while neither moves it (not
  * captured and no mouse game, no focus, a menu): the seat sends a mouse at rest. The click that captured it stays the host's.
  * Read here only, so what the RUN carries is all the guest gets. */
-/* In a mouse game a control with a key (D48) is that key alone: no mouse button and no movement, the stick's side of that direction included. */
-static int rrc_held(int action) { return !rrhk_pad_key(0, action) && rrhk_action_held(0, action); }
+/* In a mouse game a control with a key (D48) is that key alone: no mouse button and no movement, the stick's side of that direction included.
+ * rrc_held is for what this PC sends in a match only: alone, the mouse is read from the pad word (player_mouse), which follows x_keyboard_pad by
+ * itself. While the host types, or in a Ctrl+Alt chord, the keys are no control: the pad's part of rrhk_action_held is left. */
+static bool x_keyboard_pad(void);
+static int rrc_held(int action) {
+   SDL_GameController *pad = rrhk_ui()->pads[0];
+   const SDL_GameControllerButton button = rrhk_ui()->buttons[0][action];
+   if (rrhk_pad_key(0, action)) return 0;
+   if (x_keyboard_pad()) return rrhk_action_held(0, action);
+   return pad && button >= 0 && button < SDL_CONTROLLER_BUTTON_MAX && !rrhk_options_hidden(0, button) && SDL_GameControllerGetButton(pad, button);
+}
 static int rrc_mouse_axis(SDL_GameController *pad, bool horizontal) {
    const int axis = pad ? SDL_GameControllerGetAxis(pad, horizontal ? SDL_CONTROLLER_AXIS_LEFTX : SDL_CONTROLLER_AXIS_LEFTY) : 0;
    return rrhk_pad_key(0, horizontal ? (axis < 0 ? RRC_LEFT : RRC_RIGHT) : (axis < 0 ? RRC_UP : RRC_DOWN)) ? 0 : axis;
@@ -155,7 +166,7 @@ static bool x_session_mouse(RrhkPointer *mouse) {
    int dx = 0, dy = 0, travel_x = 0, travel_y = 0, turned_x, turned_y;
    unsigned clicked;
    Uint32 buttons = rrhk_mouse_shown(SDL_GetRelativeMouseState(&dx, &dy));     /* D54: not the click that answered the question */
-   const bool grabbed = mouse_grab && input_focus && !player_blocked();
+   const bool grabbed = mouse_with_game();
    const bool pad = mouse_game && input_focus && !player_blocked();
    const bool turned = rrhk_motion_mouse(0, &turned_x, &turned_y, &clicked);     /* D47: read every LOCAL, so nothing piles up */
    bool left, right;
@@ -343,9 +354,14 @@ static bool x_action_held(int player, int action) {
    return action == RRC_BUTTON_A ? (buttons & SDL_BUTTON_LMASK) != 0 : action == RRC_BUTTON_B && (buttons & SDL_BUTTON_RMASK) != 0;
 }
 
-/* ---- window state kept in datas/player.cfg since the first player (width and height are all that is read back) ---- */
+/* ---- window state kept in datas/player.cfg since the first player (width and height are all that is read back) ----
+ * Opened by its wide path: the narrow fopen of the UTF-8 name found no file in a folder with an accent on Windows (24 December 2026). */
+static FILE *player_file(const wchar_t *mode) {
+   static wchar_t wide[4096];
+   return player_config[0] && rr_from_utf8(player_config, wide, 4096) ? rr_fopen(wide, mode) : NULL;
+}
 static void player_load(SDL_Window *window) {
-   FILE *f = fopen(player_config, "rb"); unsigned full = 0, keyboard = 0, fire = 0, w = 0, h = 0; char extra;
+   FILE *f = player_file(L"rb"); unsigned full = 0, keyboard = 0, fire = 0, w = 0, h = 0; char extra;
    if (f) {
       int n = fscanf(f, "fullscreen=%u keyboard=%u autofire=%u width=%u height=%u %c", &full, &keyboard, &fire, &w, &h, &extra);
       fclose(f);
@@ -358,14 +374,15 @@ static void player_load(SDL_Window *window) {
       }
    }
 }
-static void player_save(void) {
-   FILE *f; int w = 900, h = 675; SDL_Window *window = rrhk_window();
+static void player_write(SDL_Window *window) {
+   FILE *f; int w = 900, h = 675;
    if (!window) return;
    SDL_GetWindowSize(window, &w, &h);
-   f = fopen(player_config, "wb");
+   f = player_file(L"wb");
    if (f) { fprintf(f, "fullscreen=%u keyboard=%u autofire=%u width=%d height=%d\n",
       (SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN_DESKTOP) != 0, guest_keyboard, rrhk_ui()->autofire != 0, w, h); fclose(f); }
 }
+static void player_save(void) { player_write(rrhk_window()); }
 static void x_finished(double elapsed) { (void)elapsed; player_save(); }
 /* The keyboard's owner is kept per game, in the game's own player.cfg (player_load at the first frame): a game never
  * inherits it from the last game played. Each game starts with the game controls until the player chooses. */
@@ -409,9 +426,9 @@ static bool x_key_event(RrhkUi *ui, SDL_Scancode key, bool *running) {
 
 /* The mouse is captured (relative) only while the game runs in a focused window. */
 static void x_sync_mouse(void) {
-   bool wanted = mouse_grab && input_focus && !player_blocked();
+   bool wanted = mouse_with_game();
    if (wanted != ca.relative) { SDL_SetRelativeMouseMode(wanted ? SDL_TRUE : SDL_FALSE); ca.relative = wanted; }
-   if (player_blocked()) SDL_GetRelativeMouseState(NULL, NULL);   /* motion during a menu is not the guest's */
+   if (player_blocked() || rrhk_ui()->menu) SDL_GetRelativeMouseState(NULL, NULL);   /* motion during a menu is not the guest's */
 }
 static void x_frame_start(void *window, void *renderer) {
    (void)renderer;
@@ -480,7 +497,7 @@ static bool x_event(const SDL_Event *e, bool *running) {
    /* A click on an unknown computer game captures its mouse; menus and an unfocused window never do. That click is the host's: it never
     * reaches the guest (the guest's left button stays up until it is released), on every computer machine (lead, 12 November 2026:
     * Another World's protection screen locked on it). */
-   if (e->type == SDL_MOUSEBUTTONDOWN && e->button.button == SDL_BUTTON_LEFT && input_focus && !player_blocked() && !mouse_grab) {
+   if (e->type == SDL_MOUSEBUTTONDOWN && e->button.button == SDL_BUTTON_LEFT && input_focus && !player_blocked() && !ui->menu && !mouse_grab) {
       mouse_grab = true; player_notice(RRC_MOUSE_CAPTURED);
       ca.capture_click = true;
       return true;

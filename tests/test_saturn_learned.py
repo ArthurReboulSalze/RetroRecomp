@@ -46,7 +46,7 @@ class LearnedTests(unittest.TestCase):
 
     def test_the_title_build_carries_the_function_and_the_option(self):
         texts = [new for name, pairs in saturn_engine.ADAPTATIONS if name == 'tools/build_title.py' for _, new in pairs]
-        self.assertEqual(sum('def learned_programs(' in text for text in texts), 1)
+        self.assertEqual(sum('from retrorecomp.saturn_learned import learned_programs' in text for text in texts), 1)
         self.assertEqual(sum("'--learn-programs'" in text for text in texts), 1)
 
 

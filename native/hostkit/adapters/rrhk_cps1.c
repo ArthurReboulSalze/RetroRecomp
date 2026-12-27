@@ -8,10 +8,13 @@
 #include "retro_console16.h"
 #include "cps1_host.h"
 #include "cps1_machine.h"
+#include "cps1_persistence.h"
 #include "console16_state.h"
 #include "retro_menu.h"
 #include "platform_io.h"
 #include "hostkit/hostkit.h"
+
+static unsigned save_notice(void) { return rr_cps1_save_held() ? RRHK_SAVE_IN_USE : rr_cps1_save_aside() ? RRHK_SAVE_ASIDE : 0; }
 
 /* Bits follow cps1_host.h; each game maps them to its own ports. Players 3 and
  * 4 list no keys: the kit gives them its own (rrhk_input.c: directions, buttons
@@ -125,12 +128,15 @@ static void dip_draw(RrhkUi *ui, const RrhkMenuCtx *ctx) {
      * below them; MAME's English names and settings. */
     int rows[RR_CPS1_DIP_COUNT + 1], count = dip_rows(rows);
     if (ui->row >= count) ui->row = count ? count - 1 : 0;
-    const int shown = 12, top = ui->row < shown ? 0 : ui->row - shown + 1;
+    static int kept;
+    const int shown = 12, top = rr_menu_window(&kept, ui->row, count, shown);
+    rr_menu_scroll_marks(ren, ox, oy, unit, RR_MENU_FIRST_LINE, RR_MENU_FIRST_LINE + (shown - 1) * RR_MENU_LINE, top > 0, top + shown < count);
     for (int n = 0; n < shown && top + n < count; ++n) {
         const RrCps1Dip *dip = rr_cps1_dip(rows[top + n]);
         const int setting = rr_cps1_dip_setting(rows[top + n]), y = RR_MENU_FIRST_LINE + n * RR_MENU_LINE;
         if (top + n == ui->row) rr_menu_box(ren, ox, oy, unit, 12, y, 232, RR_MENU_LINE, RR_MENU_SELECT, 255);
         if (top + n == ui->row) rr_menu_text(ren, ox, oy, unit, 14, y, ">", RR_MENU_ACCENT);
+        rr_menu_hot(ox, oy, unit, 12, y, 232, RR_MENU_LINE, &ui->row, top + n, SDL_SCANCODE_RETURN);
         rrhk_menu_icon(ctx, 20, y, RR_ICON_ROW_DIP);       /* 1.7.6: each switch has its icon, the name after it */
         rr_menu_text_fit(ren, ox, oy, unit, 32, y, 108, dip->name, RR_MENU_GOLD);
         rr_menu_text_fit(ren, ox, oy, unit, 144, y, 98, setting < 0 ? "?" : dip->labels[setting], RR_MENU_GOLD);
@@ -142,8 +148,8 @@ static void dip_draw(RrhkUi *ui, const RrhkMenuCtx *ctx) {
         snprintf(full, sizeof full, "%s: %s", dip->name, setting < 0 ? "?" : dip->labels[setting]);
         rr_menu_text_fit(ren, ox, oy, unit, 14, RR_MENU_FIRST_LINE + shown * RR_MENU_LINE, 228, full, RR_MENU_ACCENT);
     }
-    rr_menu_text(ren, ox, oy, unit, 14, RR_MENU_HINT_LINE, rr_tr("Enter / A / +: next | -: previous"), RR_MENU_GOLD);
-    if (!ui->status[0]) rr_menu_text(ren, ox, oy, unit, 14, RR_MENU_LAST_LINE, rr_tr("Left/Right: page | Esc: close"), RR_MENU_GOLD);
+    rr_menu_hints(ren, ox, oy, unit, 14, RR_MENU_HINT_LINE, 228, rr_tr("Enter / A / +: next | -: previous"), RR_MENU_HINT);
+    if (!ui->status[0]) rr_menu_hints(ren, ox, oy, unit, 14, rr_menu_last_line(), 228, rr_tr("Left/Right: page | Esc: close"), RR_MENU_HINT);
 }
 static const RrhkPage dip_page = {"DIP switches", dip_available, dip_draw, dip_key, true};   /* run_changing */
 
@@ -256,7 +262,7 @@ const RrhkMachine *rrhk_adapter(void) {
             .digest = rr_cps1_digest, .side_effects = rr_cps1_side_effects,
             .session_save = rr_cps1_session_save, .session_save_put = rr_cps1_session_save_put,
             /* a board without an EEPROM has no save to write back: the kit then does what it does for a machine without the hook */
-            .session_save_commit = cps1_eeprom_size() ? rr_cps1_session_save_commit : NULL,
+            .session_save_commit = cps1_eeprom_size() ? rr_cps1_session_save_commit : NULL, .save_notice = save_notice,
             .session_option = session_option, .session_options = session_options,
             .frame_start = frame_start, .event = dial_event, .action_held = dial_action,
             /* only a spinner or paddle game carries a pointer in a session */

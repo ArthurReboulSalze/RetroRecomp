@@ -43,6 +43,8 @@ const COLUMNS: [(&str, &str, f32, bool); 7] = [("rank", "leaderboard_rank", 50.0
                                                ("games", "leaderboard_games", 64.0, true), ("gold", "class_gold", 70.0, false),
                                                ("platinum", "class_platinum", 86.0, false), ("diamond", "class_diamond", 86.0, false),
                                                ("points", "leaderboard_points", 84.0, true)];
+/// Their widths in an upright window: the gems' captions are the gems alone.
+const UPRIGHT: [f32; 7] = [42.0, 0.0, 58.0, 48.0, 48.0, 48.0, 74.0];
 const GEMS: [&str; 3] = ["gold", "platinum", "diamond"];
 
 pub struct Entry {
@@ -279,8 +281,7 @@ impl Board {
         let height = p.px(812.0).min(size.1 - p.px(24.0));
         let frame = Rect::new((size.0 - width) / 2, (size.1 - height) / 2, width, height);
         self.frame = frame;
-        p.c.fill(frame, pal.gold);
-        p.c.fill(frame.inset(1, 1), pal.background);
+        p.card(frame, pal.gold, pal.background);
         let (pad_x, pad_y) = (p.px(18.0), p.px(14.0));
         let inner = Rect::new(frame.x + pad_x, frame.y + pad_y, frame.w - 2 * pad_x, frame.h - 2 * pad_y);
         // the top: the trophy, the title, the rules' link and the state; the period's switch at the right
@@ -362,8 +363,7 @@ impl Board {
             let w = lines.iter().map(|text| p.text.width(text, body)).max().unwrap_or(0) + p.px(28.0);
             let h = lines.len() as i32 * line + p.px(20.0);
             let tip = Rect::new(self.rules.x.min(frame.right() - w - p.px(8.0)), self.rules.bottom() + p.px(6.0), w, h);
-            p.c.fill(tip, pal.border);
-            p.c.fill(tip.inset(1, 1), pal.panel);
+            p.card(tip, pal.border, pal.panel);
             let mut ty = tip.y + p.px(10.0);
             for text in &lines {
                 p.text.draw(p.c, text, tip.x + p.px(14.0), ty, body, pal.text);
@@ -520,10 +520,14 @@ impl Board {
         let bar_w = p.px(10.0);
         let list_w = inner.w - bar_w - p.px(4.0);
         // the columns: fixed ones, the player's takes the rest
-        let fixed: i32 = COLUMNS.iter().map(|(_, _, w, _)| p.px(*w)).sum();
+        let usual = COLUMNS.map(|(_, _, w, _)| w);
+        let taken = |widths: &[f32; 7]| widths.iter().map(|w| p.px(*w)).sum::<i32>();
+        let upright = list_w - taken(&usual) < p.px(160.0);
+        let widths = if upright { UPRIGHT } else { usual };
+        let rest = (list_w - taken(&widths)).max(p.px(if upright { 110.0 } else { 160.0 }));
         let mut x = 0;
-        for (index, (_, _, w, _)) in COLUMNS.iter().enumerate() {
-            let w = if *w == 0.0 { (list_w - fixed).max(p.px(160.0)) } else { p.px(*w) };
+        for (index, w) in widths.into_iter().enumerate() {
+            let w = if w == 0.0 { rest } else { p.px(w) };
             self.columns[index] = (inner.x + x, w);
             x += w;
         }
@@ -541,7 +545,9 @@ impl Board {
                     p.c.image(&crate::png::resize(picture, size as usize, size as usize), gx, inner.y + (heading_h - size) / 2);
                     gx += p.px(17.0);
                 }
-                p.text.draw(p.c, &text, gx, y, small_bold, pal.muted);
+                if !upright {
+                    p.text.draw(p.c, &text, gx, y, small_bold, pal.muted);
+                }
             } else if *right {
                 p.text_right(left + w - p.px(10.0), y, w, &text, small_bold, pal.muted);
             } else {

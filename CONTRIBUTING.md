@@ -25,7 +25,8 @@ Thank you for helping! Here is what happens once you open a pull request:
 - numbers that were measured, each with its method: the path, the number of frames and the PC.
 
 **What never goes in:** ROMs, BIOS files, keys of any kind (decryption keys included), box art and converted games. Numbers
-about a ROM (addresses, positions, masks) are fine.
+about a ROM (addresses, positions, masks) are fine. The one ROM here is our own: [NeoFree BIOS](licenses/neofree-bios.md), MIT,
+pinned by its checksum.
 
 **Written with an AI?** That's fine, as long as you tested it and say so in the pull request.
 
@@ -54,14 +55,17 @@ never ROM bytes.
   licences, credits kept current and short).
 - Every file has a declared role and every stamp hashes explicit lists, not the
   disk: a new native, asset or converter file is added to
-  `retrorecomp/stamp_inputs.py` with its owners, and a change to a host or game
-  file says which exports it affects ([docs/UPGRADES.md](docs/UPGRADES.md)).
+  `retrorecomp/stamp_inputs.py` with its owners (a file one machine owns alone:
+  `retrorecomp/machine_inputs/inputs_<machine>.py`), and a change to a host or game
+  file says which exports it affects, in a change note of its own
+  ([docs/upgrades/](docs/upgrades/README.md), joined into
+  [docs/UPGRADES.md](docs/UPGRADES.md) at release).
 - A new machine follows [docs/NEW_MACHINE.md](docs/NEW_MACHINE.md) (an
   experimental profile first) and is judged by the checklist in
   [docs/QUALIFICATION.md](docs/QUALIFICATION.md).
 - A file is published only if it is on the explicit list in
-  `tools/prepare_publication.py` (and, under `docs/`, un-ignored in
-  `.gitignore`).
+  `tools/public-files.txt`, one path per line, sorted (and, under `docs/`,
+  un-ignored in `.gitignore`).
 - Pinned upstream repositories (revisions, licences, how to check them and when to move a pin) are
   tracked in [docs/UPSTREAMS.md](docs/UPSTREAMS.md); a new machine declares its upstreams in
   `retrorecomp/upstreams.py`.
@@ -70,7 +74,7 @@ never ROM bytes.
 
 ## Checks
 
-These need no ROM (Python 3.14). The public CI job runs the first two, on Windows and Linux, and the window's own tests (`cargo test` in `gui/`); the third checks the links of the pages:
+These need no ROM (Python 3.14). The public CI job runs the first two, on Windows, Linux and 64-bit ARM Linux, and the window's own tests (`cargo test` in `gui/`); the third checks the links of the pages:
 
 ```
 python -B -m unittest discover -s tests -q

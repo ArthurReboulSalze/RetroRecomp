@@ -90,6 +90,48 @@ class SavedQueue(unittest.TestCase):
     def saved(self):
         return queue_state.saved_queue(self.root / 'datas' / queue_state.QUEUE_FILE)
 
+    def test_discs_saved_beside_their_players_playlist_leave_the_saved_queue(self):
+        """Review F1 (21 December 2026): a 1.15.6 queue held a player's own M3U and its discs as rows; the M3U keeps them now, so their
+        rows must leave the saved queue, never wait there « out of reach » for ever."""
+        from tests.test_psx_disc_sets import write_disc
+        discs = [write_disc(self.root, f'Quest (Europe) (Disc {number})', number) for number in (1, 2)]
+        own = self.root / 'Quest (Europe).m3u'
+        own.write_text(''.join(f'{disc.name}\n' for disc in discs), encoding='utf-8')
+        self.closed_with([BatchItem(own, 'Quest', 'psx', '6' * 64), BatchItem(discs[0], 'Quest', 'psx', '4' * 64),
+                          BatchItem(discs[1], 'Quest', 'psx', '5' * 64), self.items()[0]])
+        host = self.host(load_roms_at_start=False)
+        with patch('retrorecomp.psx.converter_available', return_value=True):
+            paths = host.op_start_roms()['paths']
+        self.assertEqual(sorted(Path(path).name for path in paths), sorted([own.name, self.one.name]))
+        self.assertFalse([place for place in host.restore_choices if place.endswith('.cue')])
+
+    def test_a_restore_cleared_meanwhile_is_left_alone(self):
+        """Review F5: a « Clear list » between the reachable files and the regrouping: nothing is written into the saved choices."""
+        host = self.host(load_roms_at_start=False)
+        host.restore_choices, host.queue_epoch = {}, 2
+        from tests.test_psx_disc_sets import write_disc
+        discs = [str(write_disc(self.root, f'Quest (Europe) (Disc {number})', number)) for number in (1, 2)]
+        with patch('retrorecomp.psx.converter_available', return_value=True):
+            self.assertEqual(host.regrouped(discs, {}, epoch=1), discs)
+        self.assertEqual(host.restore_choices, {})
+
+    def test_the_discs_of_one_game_saved_as_two_rows_come_back_as_one(self):
+        """A queue of 1.15.6 kept a PlayStation game's discs as two rows: it comes back as their playlist, with the first disc's
+        choices, and the two rows leave the saved queue."""
+        from tests.test_psx_disc_sets import write_disc
+        discs = [write_disc(self.root, f'Quest (Europe) (Disc {number})', number) for number in (1, 2)]
+        self.closed_with([BatchItem(discs[0], 'Quest', 'psx', '4' * 64, cover=self.cover, standard_override='pal'),
+                          BatchItem(discs[1], 'Quest', 'psx', '5' * 64), self.items()[0]])
+        host = self.host(load_roms_at_start=False)
+        with patch('retrorecomp.psx.converter_available', return_value=True):
+            paths = host.op_start_roms()['paths']
+        self.assertEqual(len(paths), 2)
+        playlist = next(Path(path) for path in paths if path.endswith('.m3u'))
+        self.assertIn(str(self.one), paths)
+        choice = host.restore_choices[os.path.normcase(str(playlist))]['']
+        self.assertEqual((choice['system'], choice['video'], choice['cover']), ('', 'pal', str(self.cover)))      # the console chosen: Automatic
+        self.assertFalse([place for place in host.restore_choices if place.endswith('.cue')])
+
     def test_a_game_removed_from_a_file_of_several_stays_out_and_an_offline_file_keeps_its_rows(self):
         items = self.items()
         self.closed_with([items[0], items[2]])
@@ -153,8 +195,15 @@ class SavedQueue(unittest.TestCase):
         extra = self.root / 'ROMS' / 'Extra.sms'
         extra.write_bytes(b'\0')
         host = self.host()
-        with patch('retrorecomp.systems.discover_roms', return_value=[self.one, extra]):
-            self.assertEqual(host.op_start_roms()['paths'], [str(self.one), str(extra)])
+        paths = host.op_start_roms()['paths']
+        self.assertEqual(paths, [str(self.one), str(self.root / 'ROMS')], 'the scan walks the folder')
+        with patch.object(ui_bridge, 'prepare_path', side_effect=lambda path, *_: {
+                'item': BatchItem(Path(path), Path(path).stem, 'sms', '1' * 64), 'status': 'waiting', 'result': None}):
+            host.op_scan(paths)
+            for thread in threading.enumerate():
+                if thread.name == 'retro-recomp-scan':
+                    thread.join(WAIT)
+        self.assertEqual([item.title for item in host.items.values()], ['One', 'Extra'])
 
     def test_a_run_restored_keeps_its_rows_and_the_rest_of_the_queue_comes_back_without_the_folder(self):
         items = self.items()
@@ -162,8 +211,7 @@ class SavedQueue(unittest.TestCase):
         host = self.host()
         host.items = {'r0': items[0]}
         host.recovered_batch = object()            # the journal brought the first row back
-        with patch('retrorecomp.systems.discover_roms', side_effect=AssertionError('no ROMS folder after a run restored')):
-            self.assertEqual(host.op_start_roms()['paths'], [str(self.archive)])
+        self.assertEqual(host.op_start_roms()['paths'], [str(self.archive)], 'no ROMS folder after a run restored')
 
     def test_a_window_closed_during_the_restore_keeps_the_rows_not_read_back_yet(self):
         self.closed_with(self.items())
@@ -322,11 +370,10 @@ class FastRestore(SavedQueue):
     def test_the_option_off_restores_nothing(self):
         self.closed_with(self.items())
         host = self.host(restore_queue_at_start=False, load_roms_at_start=False)
-        self.assertEqual(host.op_start_roms(), {'paths': []})
+        self.assertEqual(host.op_start_roms()['paths'], [])
         self.assertEqual(host.restore_choices, {})
         host = self.host(restore_queue_at_start=False)       # the ROMS folder still follows its own option
-        with patch('retrorecomp.systems.discover_roms', return_value=[self.one]):
-            self.assertEqual(host.op_start_roms()['paths'], [str(self.one)])
+        self.assertEqual(host.op_start_roms()['paths'], [str(self.root / 'ROMS')])
 
     def test_a_schema_1_file_still_loads_and_its_files_are_read(self):
         path = self.root / 'datas' / queue_state.QUEUE_FILE
@@ -345,14 +392,14 @@ class FastRestore(SavedQueue):
         self.scan_real(host, paths, reader)
         self.assertEqual((names, [item.standard_override for item in host.items.values()]), (['One.sms'], ['pal']))
 
-    def test_readings_of_another_version_are_dropped_and_the_rows_stay(self):
+    def test_readings_of_another_revision_are_dropped_and_the_rows_stay(self):
         items = self.many(2)
         host = self.host()
         host.items = {f'r{number}': item for number, item in enumerate(items)}
         host.save_queue()
         path = self.root / 'datas' / queue_state.QUEUE_FILE
         data = json.loads(path.read_text(encoding='utf-8'))
-        data['app'] = '0.0.0'
+        data['reading'] = queue_state.READING_REVISION + 1
         path.write_text(json.dumps(data), encoding='utf-8')
         rows = queue_state.saved_queue(path)
         self.assertEqual(len(rows), 2)

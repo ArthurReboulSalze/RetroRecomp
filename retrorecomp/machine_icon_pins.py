@@ -5,7 +5,7 @@ adding or changing one moves no machine's stamp and makes no export out of date;
 new picture. machine_icons fetches, checks and serves them.
 """
 
-COMMIT = 'ad1335d0343ea4a15a6d7c122b71e9804d8ad790'
+COMMIT = 'b37992bca5953c4b2ac3cb51a2dd5b19bbcdb7a7'
 
 # Machine id -> (file of the set, SHA-256). The set's Commodore 64 icon waits for that machine.
 # tests/test_machine_icons.py fails when a profile has none and is not named there.
@@ -23,7 +23,7 @@ ICONS = {
     's32x': ('32X.png', '4a001eae84195f4ec71ab440f6770835e9ee4fa9c2c681931166971bc3b528f0'),
     'saturn': ('Saturn.png', 'da396e9c985db1f6e67864eac06e1ac7f63955360c64b64919609acda3eacac7'),
     'cdi': ('CD-i.png', 'e43f19614a5f7cdcab5cd983be2cc240498189f2d907d8244d623cdfffc47fa0'),
-    'sys18': ('System-18.png', '2bbbc45830972d788aa15b78b2ea7765d831474482ebc52cbc8463161d0e17e6'),
+    'sys18': ('System-18.png', 'cf66508a48e6307f10036cf92417985d7ab05d3bdd0a2527258721b063800ecd'),
     'sg1000': ('SG-1000.png', '942e88f7423bad5f3ac488045c4762974605ea2957336a4f34f64098b5a577ec'),
     'coleco': ('ColecoVision.png', '12d0f943e5fefe02431e0f5502d6932e50e7d9bb39fb313afdfdd4881806e58e'),
     'pce': ('PC-Engine.png', '419f0a20804632419b243491d6bf34e3305f929e7d1d7188d8158174273badb1'),
@@ -39,6 +39,7 @@ ICONS = {
     'yboard': ('Y-Board.png', 'e97e1555dac3df0678ffd08ad9ebb1107f34e6c0f6e690c3417e7bc701360959'),
     'gx400': ('GX400.png', 'd9f3bcba50eb70de2e1a9db171ccb02861c86bd412cd1d9da64e23c4898587f0'),
     'konami': ('Konami-68000.png', '9b5278329466e3efd880119aed04609e75c9681a4227ad621a2139d3a674c3a9'),
+    'mitchell': ('Mitchell.png', '70b5d7e1d222212d422a42d388d98c77521c47a17e5cc8c6d9cd84cf99a156f5'),
     'amiga': ('Commodore-Amiga.png', 'a60e3cf3acc306c84a76cdd77680342c21d6adfdd8930b775ccf117e9752b43e'),
     'a1200': ('Commodore-Amiga-1200.png', '580eb317d7fe2caa44a2bb7475902f40c7fec43090fc6a9be18677b2a27e50a3'),
     'atarist': ('Atari-ST.png', '177fbadf5cfb96e097b05980e65798c264d75394d79b57ce07df9f177f1ee90d'),

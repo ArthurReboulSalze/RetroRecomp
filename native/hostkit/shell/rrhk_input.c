@@ -11,6 +11,7 @@
 #include <sys/stat.h>
 #endif
 #include "platform_io.h"
+#include "hostkit/hostkit_home.h"   /* a bundle's game keeps its files in the bundle's datas (docs/BUNDLES.md) */
 #include "retro_keyboard.h"
 #include "autofire.h"
 #include "display_settings.h"
@@ -236,13 +237,20 @@ static bool profile_variable(wchar_t *out, size_t cap) {
     return true;
 }
 
+/* Built small rather than fast by clang, as the menu is: none of it is in a frame's work. */
+#ifdef __clang__
+#pragma clang attribute push(__attribute__((minsize)), apply_to = function)
+#endif
 #include "rrhk_profile_switch.inc"      /* the F2 switch and the game's own profile (D36, 3 December 2026) */
+#ifdef __clang__
+#pragma clang attribute pop
+#endif
 
 void rrhk_settings_path(void) {
     legacy_file[0] = 0;
     profile_state = RRHK_PROFILE_NONE;
     base_file[0] = base_read[0] = 0;
-    if (!rr_executable_directory(rrhk.data_dir, 32600)) { rrhk.ini_file[0] = rrhk.read_file[0] = 0; return; }
+    if (!rr_home_directory(rrhk.data_dir, 32600)) { rrhk.ini_file[0] = rrhk.read_file[0] = 0; return; }
     rr_wide_copy(rrhk.ini_file, 32768, rrhk.data_dir);
     if (rrhk.machine->legacy_ini) {
         rr_wide_copy(legacy_file, 32768, rrhk.data_dir);
@@ -367,7 +375,13 @@ static void fit_reset(void) { for (int i = 0; i < 4; ++i) *fit_value(i) = 100; f
  * size » clears it (« 0 0 0 0 » once neither pair is framed). In a multiplayer match too: display only, this PC's base file, never sent. */
 static bool fit_game_pair[2];       /* [0] the full screen's, [1] the window's */
 static int fit_pair(int i) { return i < 2 ? 0 : 1; }
-static int fit_pair_now(void) { return rrhk.fullscreen ? 0 : 1; }
+static int fit_pair_now(void) {
+    if (RRHK_NO_WINDOW) {      /* Android: the second pair is the screen held upright, where a size made for the wide one would cut the picture */
+        SDL_DisplayMode screen;      /* not the window: the game's room is wide on an upright screen too */
+        return !SDL_GetDesktopDisplayMode(0, &screen) && screen.h > screen.w;
+    }
+    return rrhk.fullscreen ? 0 : 1;
+}
 static void fit_game_section(wchar_t *out, size_t cap) { swprintf(out, cap, L"%ls.Frame", rrhk.machine->ini_section); }
 static void fit_scope_load(int pair) {
     for (int i = 0; i < 4; ++i) {                                                             /* D65 */
@@ -434,7 +448,9 @@ void rrhk_load_bindings(void) {
     /* D35: the looks' styles start from the machine's (an arcade board's monitor) and the real screen */
     const int crt_default = m->crt_style >= 0 && m->crt_style < RR_CRT_STYLES ? m->crt_style : RR_CRT_SOFT;
     rrhk.fullscreen_last = 1;
+    if (RRHK_NO_WINDOW) rrhk.fullscreen = rrhk.fullscreen_last = RRHK_FIRST_DISPLAY;
     rrhk.crt_style = crt_default; rrhk.lcd_style = RR_LCD_REAL; rrhk.crt_picture = RRHK_CRT_PICTURE_INTERNAL;
+    rrhk.crt_mask = RRHK_CRT_MASK_FIRST; rrhk.touch_stick = rrhk.touch_gun = 0;
     fit_reset(); fit_game_pair[0] = fit_game_pair[1] = false;
     wheel_load_actions();
     if (!rrhk.ini_file[0]) { drop_shadowed_extras(m); return; }
@@ -446,6 +462,10 @@ void rrhk_load_bindings(void) {
         rrhk.lcd_style = lcd >= 0 && lcd < RR_LCD_STYLES ? lcd : RR_LCD_REAL;
         const int picture = rr_ini_int(rrhk.video_section, L"crt_picture", RRHK_CRT_PICTURE_INTERNAL, rrhk.read_file);
         rrhk.crt_picture = picture >= 0 && picture < RRHK_CRT_PICTURES ? picture : RRHK_CRT_PICTURE_INTERNAL;
+        const int mask = rr_ini_int(rrhk.video_section, L"crt_mask", RRHK_CRT_MASK_FIRST, rrhk.read_file);
+        rrhk.crt_mask = mask >= 0 && mask < RR_CRT_MASKS ? mask : RRHK_CRT_MASK_FIRST;
+        rrhk.touch_stick = rr_ini_int(rrhk.video_section, L"touch_stick", 0, rrhk.read_file) == 1;
+        rrhk.touch_gun = rr_ini_int(rrhk.video_section, L"touch_gun", 0, rrhk.read_file) == 1;
         fit_scope_load(-1);                                                                        /* D65 */
         fit_game_load();                                                                           /* D68: over them */
     }
@@ -453,6 +473,7 @@ void rrhk_load_bindings(void) {
     /* The stretched mode (1.7.4) is only ever written in the kit's key: a machine that reads its former keys in settings_loaded
      * and knows three modes (Master System, Game Gear, Game Boy) keeps it all the same. */
     if (rr_ini_int(rrhk.video_section, L"display_mode", -1, rrhk.read_file) == 3) rrhk.fullscreen = 3;
+    if (RRHK_NO_WINDOW && !rrhk.fullscreen) rrhk.fullscreen = RRHK_FIRST_DISPLAY;
     rrhk.fullscreen_last = rr_ini_int(rrhk.video_section, L"fullscreen_mode", 1, rrhk.read_file);        /* D45 */
     if (rrhk.fullscreen) rrhk.fullscreen_last = rrhk.fullscreen;
     if (rrhk.fullscreen_last < 1 || rrhk.fullscreen_last >= RR_DISPLAY_MODES) rrhk.fullscreen_last = 1;
@@ -1272,13 +1293,20 @@ void rrhk_crt_picture_next(int step) {
     if (!rrhk_write_ready() || !rr_display_save(rrhk.ini_file, rrhk.data_dir, rrhk.video_section, L"crt_picture", rrhk.crt_picture))
         snprintf(rrhk.status, sizeof rrhk.status, "%s", rr_tr("Config unavailable"));
 }
+/* D35, « CRT mask »: the next value, named and kept in [<Console>.Video] crt_mask. */
+void rrhk_crt_mask_next(int step) {
+    rrhk.crt_mask = ((rrhk.crt_mask + step) % RR_CRT_MASKS + RR_CRT_MASKS) % RR_CRT_MASKS;
+    rrhk_notice(rrhk_crt_mask_name(rrhk.crt_mask), 1800);
+    if (!rrhk_write_ready() || !rr_display_save(rrhk.ini_file, rrhk.data_dir, rrhk.video_section, L"crt_mask", rrhk.crt_mask))
+        snprintf(rrhk.status, sizeof rrhk.status, "%s", rr_tr("Config unavailable"));
+}
 /* D65: the size where the player is; set at each step, written once (rrhk_events.c: let go, the bar left, the game closed). */
 void rrhk_fit_now(int *width, int *height) {
-    const int full = rrhk.fullscreen != 0;
+    const int full = !fit_pair_now();
     *width = rrhk.fit_w[full] ? rrhk.fit_w[full] : 100; *height = rrhk.fit_h[full] ? rrhk.fit_h[full] : 100;
 }
 void rrhk_fit_set(int width, int height) {
-    const int first = rrhk.fullscreen ? 0 : 2, wanted[2] = {width, height};
+    const int first = 2 * fit_pair_now(), wanted[2] = {width, height};
     for (int i = 0; i < 2; ++i) {
         const int size = SDL_max(RRHK_FIT_MIN, SDL_min(RRHK_FIT_MAX, wanted[i]));
         if (*fit_value(first + i) != size) { *fit_value(first + i) = size; fit_changed |= 1u << (first + i); }

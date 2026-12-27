@@ -22,7 +22,7 @@ recognised Light Phaser, Zapper, Menacer and Super Scope games: see
 | F3 | Next look: sharp, Scale2x, xBR smooth, light scanlines, strong scanlines, then CRT flat and CRT curved in each style (light, soft, sharp, Hyllian, arcade), and the LCD looks (soft screen, then real screen) on the Game Boy, Game Boy Color, Game Boy Advance and Game Gear ([VIDEO.md](VIDEO.md#crt-and-lcd-looks)); the CRT style (in the same order) and the LCD style (soft screen, real screen, grid, SameBoy, Authentic GBC) are also rows of the options page. On a 3D machine (PlayStation, Nintendo 64): the Graphics part of the options, see [Sticks, vibration, graphics and discs](#sticks-vibration-graphics-and-discs) |
 | Alt+Enter | Fullscreen and back: from the window to the last fullscreen mode you used (pixel-perfect the first time), from any of them to the window. Neither key reaches the game, a menu or the chat. On a computer whose whole keyboard is the machine's (Ctrl+Alt+K) it is the computer's: **Ctrl+Alt+Enter** there. Adventure (ScummVM) has its own Alt+Enter |
 | F4 | Window (at whole pixels; resized, it snaps to the nearest whole multiple of the picture, which fills it, D63) → pixel-perfect fullscreen → fit fullscreen → **stretched fullscreen** (1.7.4: the whole screen, the aspect ignored) → window; a short notice names the mode. In full screen, F2 › Options › **Real full screen** (Graphics): OFF is borderless, ON sets the screen to the game's rate (D54) |
-| F5 | Master System, Game Gear, SG-1000, ColecoVision and NES: toggle extra sprites (flicker reduction); Neo Geo: toggle enhanced mode; on the computers **Ctrl+F5** held is fast loading, and the MSX's sprite flicker reduction is a row of the F2 options page. On the Game Gear the option exists from 1.6.5 on (before, F5 answered "Config unavailable", since 0.25.0) |
+| F5 | Master System, Game Gear, SG-1000, ColecoVision and NES: toggle extra sprites (flicker reduction); Neo Geo: toggle enhanced mode; on the computers **Ctrl+F5** held is fast loading, which the Amiga, the Atari ST and the Commodore 64 also do by themselves while they read a disk behind a still picture, and the MSX's sprite flicker reduction is a row of the F2 options page. On the Game Gear the option exists from 1.6.5 on (before, F5 answered "Config unavailable", since 0.25.0) |
 | F6 | Keyboard/gamepad autofire on/off for mapped fire buttons |
 | F7 | Next menu language: EN → FR → IT → ES → DE |
 | F8 | Save/replace the game's quick state |
@@ -35,7 +35,7 @@ recognised Light Phaser, Zapper, Menacer and Super Scope games: see
 | Gamepad | Since 1.7.6 a control can also be bound to a stick direction (left or right stick), on every machine |
 | Gamepad | Since 1.7.6, **Fast forward** (held, R2 by default) and **Max speed** (a press toggles it, L2 by default) are rows of player 1's gamepad page too: move them, or clear them (Delete) to leave L2 and R2 to the game. Tab and ` stay the keys |
 | F10 | **Screenshot**: the picture as you see it (the game's area, its size on the screen, the F3 look; no menu) goes to the system's Pictures folder ([Screenshots](#screenshots)); the key can be moved or cleared, and a gamepad button added. Games exported by an earlier release: free |
-| F11 | Neo Geo: switch arcade MVS / console AES and restart (compatible cartridge and AES BIOS required); arcade-only cartridges show "Arcade Only" without restarting |
+| F11 | Neo Geo: switch Arcade / Home and restart (a game made with NeoFree BIOS), or arcade MVS / console AES (compatible cartridge and AES BIOS required); arcade-only cartridges show "Arcade Only" without restarting |
 | F12 | Toggle shutdown-only fallback recording; on by default, remembered for this exact game. On the machines of the shared Z80 chain (MSX, MSX2, MSX2+, SG-1000, ColecoVision, ZX Spectrum, Amstrad CPC) the kind is reserved and nothing is recorded from play: the key does nothing, F1 shows it dim and F2 has no row for it (the same on the Game Boy Advance, the PC Engine CD and the Sega 32X) ([RUNTIME_FEEDBACK.md](RUNTIME_FEEDBACK.md)) |
 | Enter / keypad Enter / P | Pause/resume: the Master System uses Enter, its default Start/Menu key (its Pause button is on the console). Game Gear and Game Boy use P. On Mega Drive, SNES, NES, Neo Geo and CPS-1, P is free: Enter (the cartridge Start) pauses the game itself |
 | Tab (held) / right trigger | Fast-forward at 2.5 times the speed, on every machine since 1.6.3 (see [Speed and sound](#speed-and-sound)); the trigger of player 1's controller |
@@ -107,7 +107,7 @@ F1 in a game lists the keys of that game, as you set them (its last section, **T
 | Neo Geo | [defaults](#neo-geo-defaults) | [NEOGEO.md](NEOGEO.md#controls-and-options) |
 | Capcom CPS-1 | [here](#capcom-cps-1) |  |
 | Capcom CPS-2 | [here](#capcom-cps-2) | [CPS2.md](CPS2.md#players-switches-and-the-test-menu) |
-| Sega's and Konami's arcade boards | [here](#the-arcade-boards-of-1150), then each board | each board's page |
+| Sega's, Konami's and Mitchell's arcade boards | [here](#the-arcade-boards-of-1150), then each board | each board's page |
 | PC Engine | [here](#pc-engine) |  |
 | PC Engine CD | [here](#pc-engine-cd) |  |
 | MSX, MSX2, MSX2+ | [here](#msx-and-msx2) | [MSX.md](MSX.md#4-controls) |
@@ -116,6 +116,8 @@ F1 in a game lists the keys of that game, as you set them (its last section, **T
 | Sharp X68000 | [function keys](#computer-function-keys-the-computers), [mouse](#the-mouse-of-a-computer) | [X68000.md](X68000.md#5-controls-and-options) |
 | Atari ST | [keyboard games](#keyboard-games-on-a-computer) | [ATARI_ST.md](ATARI_ST.md#4-controls) |
 | Amiga and Amiga 1200 | [second joystick](#the-amigas-second-joystick-175), [mouse](#the-mouse-of-a-computer), [the CD32's pad](#the-cd32s-pad-amiga-1200) | [AMIGA.md](AMIGA.md) |
+| Amiga CD32 | [function keys](#computer-function-keys-the-computers), [mouse](#the-mouse-of-a-computer), [the CD32's pad](#the-cd32s-pad-amiga-1200) | [AMIGA_CD32.md](AMIGA_CD32.md#3-the-conversion) |
+| Commodore CDTV | [function keys](#computer-function-keys-the-computers), [mouse](#the-mouse-of-a-computer) | [AMIGA_CDTV.md](AMIGA_CDTV.md#3-the-conversion) |
 | Philips CD-i | [the pointer](#the-pointer-of-a-cd-i) | [CDI.md](CDI.md#4-the-game) |
 | ZX Spectrum, Amstrad CPC | [keyboard games](#keyboard-games-on-a-computer) |  |
 | Commodore 64 | [here](#commodore-64) | [COMMODORE_64.md](COMMODORE_64.md#4-controls-saves-and-states) |
@@ -183,7 +185,7 @@ menu (Configuration, System, *Chute type* in Shadow over Mystara) is set to more
 
 ### The arcade boards of 1.15.0
 
-Sega's System 16, 18, 24, 32, X Board and Y Board, Konami's 68000 and GX400 boards share one player:
+Sega's System 16, 18, 24, 32, X Board and Y Board, Konami's 68000 and GX400 boards, and Mitchell's board from 1.15.7, share one player:
 
 - **Keys and pad**: the [CPS-1's](#capcom-cps-1) (arrows, S/D/F then E/R/T for the buttons, Enter for Start, Shift or Back for a coin), a page in F2 for each of up to four players.
 - **Test** (key 0) and **Service** (key 9) are the buttons inside the cabinet: Test opens the game's own menu, Service often moves in it. They have no pad button until you give them one. A board that reads its test switch
@@ -247,6 +249,16 @@ for about 20 seconds, as the board did: it is the game's own, and the coin count
 - **Hyper Crash**: the left stick or the arrows steer, the right stick pushed up or button 1 accelerates, buttons 2 and 3 are the cabinet's own. Leave its « Cabinet » switch on WEC Le Mans 24: the two Konami GT cabinets
   of that switch have a wheel that this machine does not drive.
 - **City Bomber** is played with the joystick and three buttons. Leave its « Device Type » switch on Joystick: nothing turns the wheel here.
+
+### Mitchell
+
+The shared arcade player's keys, as above; these games have no DIP switches: their settings are in the game's own test menu (key 0), and the board keeps them.
+
+- **One coin slot**, player 1's, as on the board: player 2's coin key does nothing. Player 1 inserts the coins for both, then each player presses their own Start. Two sets of Block Block, `block` and `blockr1`, have a slot for each player.
+- **Pang and Super Pang**: the directions and button 1 to fire.
+- **Quiz games**: the four answers are buttons 1 to 4. Quiz Tonosama no Yabou and Quiz Sangokushi pass their operator's menu by themselves at the start; key 0 brings it back.
+- **Block Block**: some sets are played with a joystick, others with the cabinet's dial (`blockr2`, `blockj`, `blockbl`): left and right turn it, and so does the left stick; the mouse does not. On those three the first coin counts after the
+  warning screen, about 15 seconds after the start.
 
 ### Sega Y Board
 
@@ -380,7 +392,7 @@ first:
   sets its own). Over Bluetooth it turns on the pad's full mode, as the gyro does; a pad behind Steam Input keeps Steam's colour
   ([HOST_KIT D61](HOST_KIT.md#d61)).
 - **The Graphics part of the options** (F2, Options; a page of its own before 1.15.0, which F3 opened until 1.15: F3 now walks the looks here too, as on every machine).
-  One row per option of the machine's renderer (internal resolution and the like; Enter/A the next value, - the one before), the **Filter** row (above), the **CRT style** row,
+  One row per option of the machine's renderer (internal resolution and the like; Enter/A the next value, - the one before), the **Filter** row (above), the **CRT style** row, the **CRT mask** row while a CRT look is on ([VIDEO](VIDEO.md#crt-and-lcd-looks)),
   the **CRT picture** row (since 1.11.1: **Internal resolution**, the default, keeps the picture as drawn at 2x, 4x or 8x under
   the CRT look; **Console resolution** reduces it to the machine's lines first, a television picture), and **Restore graphics
   defaults**.
@@ -425,8 +437,8 @@ F2 gathers every setting in one place, on every machine. It opens a **menu of ti
   working outside the menu.
 - The **machine's own page**: the DIP switches of an arcade board.
 - **Saves**: the quick save and ten slots, each with the picture of the moment it was saved. Left/Right choose one; Enter or A loads it, or saves in an empty slot; S or X saves;
-  Delete or Y deletes; Up reaches **Undo** and **Redo**, which go back up to sixteen steps while the game runs. Not on the Master System and the Game Gear, nor in a match
-  ([GAME_STATES.md](GAME_STATES.md#storage-and-compatibility)).
+  Delete or Y deletes; Up reaches **Undo** and **Redo**, which go back up to sixteen steps while the game runs. Not in a match, nor on a Master System or Game Gear game
+  made with the « Functions » core, which keeps no state ([GAME_STATES.md](GAME_STATES.md#storage-and-compatibility)).
 - In a multiplayer match: **Chat**, and the tiles that pass or share the controller.
 - **Restart the game** (in a match, the host's only), **Help** (the page of F1), then **Quit the game**, always last.
 
@@ -608,6 +620,11 @@ While the first program loads (a minute or more on the real drive) the player fa
 
 On the Amiga, player 2's gamepad page starts with a **Mouse port** row (1.7.5): Auto (the device used last), Mouse or Pad 2;
 Enter or A changes it, and its icon shows what is plugged in the port now.
+
+On the Atari ST and the Amiga, player 1's gamepad page starts with an **Acts as** row (1.15.7): Joystick, or Mouse for a game that reads the
+mouse only. As the mouse, the left stick and the directions move the pointer, Button A is the left click, Button B the right click and Start
+the Return key. It is kept per game; Captain Blood on the Atari ST starts on Mouse, every other game on Joystick. On the Amiga, choosing Mouse puts **Mouse port** back to Auto when it was on Pad 2, and a CD32 install
+has no such row. A CD32 disc has it: as the mouse, the pad keeps Play and its four other buttons.
 
 On the computers (Sharp X68000 and Commodore Amiga), a click in the window captures the mouse and a mouse game
 captures it at launch. **Ctrl+Alt+M** or, since 1.7.0, a **press of the middle button** (the wheel) releases it: neither

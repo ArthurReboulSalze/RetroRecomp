@@ -150,15 +150,17 @@ def _ipv4(sockaddr: int | None) -> str | None:
     return str(ipaddress.IPv4Address(ctypes.string_at(sockaddr + 4, 4)))
 
 
-def _windows() -> list[LocalAddress]:
+def windows_adapters(family: int) -> list:
+    """The adapters that are up, with their addresses of that family (2: IPv4, 23: IPv6) and their gateways. The records live in one
+    buffer, kept with each."""
     query = ctypes.windll.iphlpapi.GetAdaptersAddresses
     query.argtypes = [ctypes.c_uint32, ctypes.c_uint32, ctypes.c_void_p, ctypes.c_void_p, ctypes.POINTER(ctypes.c_uint32)]
     query.restype = ctypes.c_uint32
     size = ctypes.c_uint32(32768)
     for _try in range(4):                                                      # the list may grow between two calls
         buffer = ctypes.create_string_buffer(size.value)
-        # AF_INET; no anycast, multicast or DNS server, with the gateways
-        result = query(2, 0x02 | 0x04 | 0x08 | 0x80, None, buffer, ctypes.byref(size))
+        # no anycast, multicast or DNS server, with the gateways
+        result = query(family, 0x02 | 0x04 | 0x08 | 0x80, None, buffer, ctypes.byref(size))
         if result != 111:                                                      # ERROR_BUFFER_OVERFLOW
             break
     if result != 0:
@@ -167,21 +169,29 @@ def _windows() -> list[LocalAddress]:
     adapter = ctypes.cast(buffer, ctypes.POINTER(_Adapter))
     while adapter:
         item = adapter.contents
+        item.buffer = buffer
         if item.status == 1:                                                   # IfOperStatusUp: the others cannot be bound
-            gateway, entry = False, item.gateway
-            while entry:
-                gateway = gateway or _ipv4(entry.contents.address.sockaddr) not in (None, '0.0.0.0')
-                entry = entry.contents.next
-            entry = item.unicast
-            while entry:
-                address = _ipv4(entry.contents.address.sockaddr)
-                if address is not None:
-                    prefix = ctypes.cast(entry, ctypes.POINTER(_UnicastAddress)).contents.prefix_length
-                    found.append(LocalAddress(address, item.name or '', windows_kind(
-                        item.if_type, item.name or '', item.description or '', address, gateway), gateway, item.metric,
-                        prefix=prefix if 0 < prefix <= 32 else 24))
-                entry = entry.contents.next
+            found.append(item)
         adapter = item.next
+    return found
+
+
+def _windows() -> list[LocalAddress]:
+    found = []
+    for item in windows_adapters(2):
+        gateway, entry = False, item.gateway
+        while entry:
+            gateway = gateway or _ipv4(entry.contents.address.sockaddr) not in (None, '0.0.0.0')
+            entry = entry.contents.next
+        entry = item.unicast
+        while entry:
+            address = _ipv4(entry.contents.address.sockaddr)
+            if address is not None:
+                prefix = ctypes.cast(entry, ctypes.POINTER(_UnicastAddress)).contents.prefix_length
+                found.append(LocalAddress(address, item.name or '', windows_kind(
+                    item.if_type, item.name or '', item.description or '', address, gateway), gateway, item.metric,
+                    prefix=prefix if 0 < prefix <= 32 else 24))
+            entry = entry.contents.next
     return found
 
 

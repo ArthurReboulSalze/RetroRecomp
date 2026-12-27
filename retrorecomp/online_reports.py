@@ -51,10 +51,15 @@ REPORT_BULKY = ('history', 'strict_checks', 'learning', 'final_checks', 'native_
                 'scan', 'cpus', 'validation')
 
 _EMAIL = re.compile(r'[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)+')
-_DRIVE_PATH = re.compile(r'(?<![\w])[A-Za-z]:[\\/]+[^\s"\'<>|*?:]*')
-_UNC_PATH = re.compile(r'(?<![\w\\])\\\\+[^\s\\/"\'<>|*?:]+[\\/]+[^\s"\'<>|*?:]*')
-_POSIX_PATH = re.compile(r'(?<![\w<>.:/\\-])/(?:home|Users|root|mnt|media|run|tmp|var|opt|srv|usr|private|Volumes|'
-                         r'Library|data|storage|sdcard)(?:/[^\s"\'<>|*?:]*)?')
+# The rest of a path: on over a space while another separator follows (« Jean Dupont\Games »), and over an apostrophe in a word.
+_REST = r'(?:[^\s"\'<>|*?:]|(?<=\w)\'(?=\w))*'
+_REST += r'(?: (?:[^\n\r\t"\'<>|*?:\\/]|(?<=\w)\'(?=\w))*(?<! )[\\/]' + _REST + ')*'
+_DRIVE_PATH = re.compile(r'(?<![\w])[A-Za-z]:[\\/]+' + _REST)
+_UNC_PATH = re.compile(r'(?<![\w\\])\\\\+[^\s\\/"\'<>|*?:]+[\\/]+' + _REST)
+_POSIX_ROOT = (r'/(?:home|Users|root|mnt|media|run|tmp|var|opt|srv|usr|private|Volumes|'
+               r'Library|data|storage|sdcard)')
+_POSIX_PATH = re.compile(r'(?<![\w<>.:/\\-])' + _POSIX_ROOT + '(?:/' + _REST + ')?')
+_QUOTED_PATH = re.compile(r'(["\'])((?:[A-Za-z]:[\\/]|\\\\|' + _POSIX_ROOT + r'/)[^\n]*?)\1(?!\w)')     # an apostrophe in a word closes nothing (« d'Arc »)
 _PATH_END = '.,;)]}'
 
 
@@ -80,7 +85,10 @@ def _user_names() -> set:
 
 
 def _generic_path(match) -> str:
-    text = match.group(0)
+    return _placeholder(match.group(0))
+
+
+def _placeholder(text: str) -> str:
     tail = ''
     while text and text[-1] in _PATH_END:
         text, tail = text[:-1], text[-1] + tail
@@ -111,6 +119,7 @@ class Scrubber:
         value = _EMAIL.sub('<email>', value)
         for placeholder, pattern in self.roots:
             value = pattern.sub(lambda match, placeholder=placeholder: placeholder, value)
+        value = _QUOTED_PATH.sub(lambda match: match[1] + _placeholder(match[2]) + match[1], value)
         for pattern in (_DRIVE_PATH, _UNC_PATH, _POSIX_PATH):
             value = pattern.sub(_generic_path, value)
         return self.user.sub('<user>', value) if self.user else value

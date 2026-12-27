@@ -9,9 +9,9 @@ converter version, and the guest's converter keeps the executable it found for t
 
 What is compared (`control.Game`):
 
-* always: the machine, the dump's SHA-256 (how a guest finds its candidates), the converter version of the export, the engine
-  content part of the simulation identity, the run-changing options, the firmware identity the report names, and the
-  simulation identity's schema number;
+* always: the machine, the dump's SHA-256 (how a guest finds its candidates), the engine content part of the simulation
+  identity, the run-changing options, the firmware identity the report names, and the simulation identity's schema number;
+* the converter version of the export, unless the engine and the generated sources are both equal (`compare`);
 * the generated sources (which hold what the player's own learned paths made the converter write) only in MODE_FULL. A machine
   is MODE_PORTABLE when its mixed-build gate passed: two exports of one dump with different learned paths computed the same
   frames from power-on and across a quick state (profile `netplay_portable`). Anywhere else the full simulation identity is compared
@@ -43,6 +43,7 @@ from pathlib import Path
 import re
 
 from . import control, gun_modes, seat_map
+from ..compiled_games import no_session
 from .control import CHECK_FAILED, CHECK_MISSING, CHECK_NO_REPORT, CHECK_OTHER, CHECK_REBUILT, CHECK_SAME, MODE_FULL, MODE_PORTABLE
 
 # The per-machine facts live in the machine profiles (`SystemProfile.netplay_*`, moved there on 17 Nov 2026; the multiplayer
@@ -230,6 +231,8 @@ def game_from_report(raw, title: str = '', *, seats_max: int | None = None, game
         return Candidate(None, 'the report names no machine')
     if version is None:
         return Candidate(None, 'the report does not name the converter version of the export')
+    if no_session(raw):
+        return Candidate(None, no_session(raw), version)
     record = raw.get('simulation_identity')
     if not isinstance(record, dict) or record.get('schema') != simulation_identity.SCHEMA:
         return Candidate(None, 'the export carries no simulation identity (reconvert it with this version)', version)
@@ -255,7 +258,11 @@ def compare(host: control.Game, mine: control.Game) -> int:
     """The reason bits that make `mine` another version of the host's game (0: the same game). Machine and dump are what
     found `mine`, so they are not compared here."""
     reasons = 0
-    for bit, same in ((R_SCHEMA, host.schema == mine.schema), (R_CONVERTER, host.converter == mine.converter),
+    # Two converter versions play together when the whole identity is equal, the generated sources included on every machine: the
+    # engine digest holds the native files, not the generators, so a generator that changed shows in the sources only. Where the
+    # sources differ, learned paths and a changed generator cannot be told apart: the version counts (review of 20 December, N8).
+    same_build = host.engine == mine.engine and host.sources == mine.sources != ZERO
+    for bit, same in ((R_SCHEMA, host.schema == mine.schema), (R_CONVERTER, host.converter == mine.converter or same_build),
                       (R_ENGINE, host.engine == mine.engine), (R_OPTIONS, host.options == mine.options),
                       (R_FIRMWARE, host.firmware == mine.firmware)):
         if not same:
@@ -306,6 +313,8 @@ class LocalLibrary:
             raw = self._read(entry)
             if raw is not None:
                 candidate = game_from_report(raw, entry.title)
+                if candidate.game is not None and candidate.game.machine != machine:
+                    continue            # a row that did not know its machine: the report does, and it is another one
                 found.append((entry, replace(candidate, rebuilt=True) if rebuilt(raw) else candidate))
         return sorted(found, key=lambda item: -item[0].modified)
 
@@ -322,11 +331,42 @@ class LocalLibrary:
                 found.append(entry)
         return found
 
+    def discs_apart(self, game: control.Game) -> bool:
+        """This PC holds the host's game with its discs grouped otherwise (since 1.15.7 the separate disc files of a game are one game,
+        before they were one exe per disc): « other version », by its identity rules, instead of « not found ». Either an export here
+        of all the discs names the host's as one of them (its report's `rom.disc_games`), or the host's is the game of all the discs
+        and an export here of the same machine and title was made of one numbered disc (the identity of a game of several discs
+        cannot be found from one disc's: the title then decides). Nothing to reconvert is offered: the host's grouping differs.
+        Only for a machine whose discs were exported one per disc before (its profile's `earlier_games`: the PlayStation); the other
+        machines' numbered disks (« Disk 1 of 2 ») keep their « not found », and no report of theirs is read here."""
+        from ..rom_sources import disk_tag
+        profile = _profile(game.machine)
+        if profile is None or getattr(profile, 'earlier_games', None) is None:
+            return False
+        rom, title = game.rom.hex(), game.title.casefold()
+        for entry in self.inventory.snapshot():
+            if entry.system != game.machine:
+                continue
+            raw = self._read(entry)
+            record = raw.get('rom') if isinstance(raw, dict) else None
+            if not isinstance(record, dict):
+                continue
+            listed = record.get('disc_games')
+            if isinstance(listed, list) and rom in listed:
+                return True
+            name = record.get('name')
+            if (isinstance(name, str) and str(entry.title).casefold() == title and not record.get('disc_games')
+                    and disk_tag(name, disc=True) is not None):
+                return True
+        return False
+
     def check(self, game: control.Game) -> CheckAnswer:
         """The answer to the host's pick, from this PC's own exports of the same dump."""
         from .lobby import check_text
         found = self.candidates(game.machine, game.rom.hex())
         if not found:
+            if self.discs_apart(game):
+                return CheckAnswer(CHECK_OTHER, R_SCHEMA, text=check_text(game, CHECK_OTHER, R_SCHEMA))
             status = CHECK_NO_REPORT if self.unreported(game.machine, game.rom.hex()) else CHECK_MISSING
             return CheckAnswer(status, text=check_text(game, status))
         best, only_rebuilt = None, True
@@ -355,7 +395,7 @@ class LocalLibrary:
         for entry in self.inventory.snapshot():
             raw = self._read(entry)
             candidate = game_from_report(raw, entry.title) if raw is not None else None
-            if candidate is None:
+            if candidate is None or no_session(raw):
                 continue
             if candidate.game is not None:
                 if session_capable(candidate.game.machine) and (candidate.game.seats_max >= 2

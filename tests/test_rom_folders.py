@@ -106,6 +106,94 @@ class MappingTests(Tree):
         self.assertEqual(rom_sources.search_folders(prefs, 'gb'), [self.root / 'gb'])
 
 
+def link(place: Path, target: Path, junction=False):
+    """`place` made a link to the folder `target`: a symbolic link, or on Windows a junction, which needs no right."""
+    if os.name == 'nt' and junction:
+        import _winapi
+        return _winapi.CreateJunction(str(target), str(place))
+    try:
+        place.symlink_to(target, target_is_directory=True)
+    except OSError:
+        raise unittest.SkipTest('this account cannot make a symbolic link')
+
+
+class LinkTests(Tree):
+    """A RetroBat root whose machine folders are links to a NAS (WhizKid87, 20 December 2026): every machine was « Missing »."""
+
+    KINDS = (True, False) if os.name == 'nt' else (False,)
+
+    def setUp(self):
+        super().setUp()
+        self.nas = self.root / 'nas'
+        self.root = self.root / 'roms'
+        self.root.mkdir()
+
+    def names(self, folder, *extensions):
+        return sorted(path.relative_to(folder).as_posix() for path in rom_sources.walk_files(folder, set(extensions)))
+
+    def test_a_machine_folder_that_is_a_link_is_found_listed_and_read(self):
+        from retrorecomp.queue_import import expand_paths
+        for junction in self.KINDS:
+            with self.subTest(junction=junction):
+                self.setUp()
+                game = self.nas / 'one/sub/a.gb'
+                game.parent.mkdir(parents=True)
+                game.write_bytes(b'x' * 0x8000)
+                link(self.root / 'gb', self.nas / 'one', junction)
+                prefs = self.prefs(rom_model='retrobat')
+                machine = next(m for m in rfm.state(prefs)['machines'] if m['id'] == 'gb')
+                self.assertEqual((machine['folder'], machine['exists']), ('gb', True))
+                self.assertEqual(rfm.list_folders(prefs)['folders'], ['gb'])
+                self.assertEqual(rom_sources.search_folders(prefs, 'gb'), [self.root / 'gb'])
+                self.assertEqual(self.names(self.root / 'gb', '.gb'), ['sub/a.gb'])
+                # « Add this machine's games » hands the folder to the queue, which enters it
+                files, _ = expand_paths(rfm.add_paths(prefs, 'gb', rom_sources.walk_files), lambda key, **values: key)
+                self.assertEqual([Path(file) for file in files], [self.root / 'gb/sub/a.gb'])
+
+    def test_links_that_lead_back_are_not_entered_twice(self):
+        for junction in self.KINDS:
+            with self.subTest(junction=junction):
+                self.setUp()
+                games = self.nas / 'mame'
+                (games / 'set').mkdir(parents=True)
+                (self.nas / 'more').mkdir()
+                for path in (games / 'a.zip', games / 'set/b.zip', self.nas / 'more/c.zip', self.nas / 'd.zip'):
+                    path.write_bytes(b'x')
+                link(self.root / 'mame', games, junction)
+                link(games / 'set/self', games, junction)               # up to the folder that is read
+                link(games / 'again', games / 'set', junction)          # one that is read already
+                link(games / 'above', self.nas, junction)               # above it: d.zip is not this machine's
+                link(games / 'more', self.nas / 'more', junction)       # another place: read
+                found = self.names(self.root / 'mame', '.zip')
+                self.assertEqual(sorted(name.rsplit('/', 1)[-1] for name in found), ['a.zip', 'b.zip', 'c.zip'])
+
+    def test_a_second_name_that_is_a_link_to_the_first_is_one_folder(self):
+        names = rfm.table()['machines']['md']['retropie']
+        self.assertGreater(len(names), 1)
+        (self.root / names[0]).mkdir()
+        link(self.root / names[1], self.root / names[0], True)
+        prefs = self.prefs(rom_model='retropie')
+        self.assertEqual(rfm.mapped_folders(prefs, 'md'), [self.root / names[0]])
+        machine = next(m for m in rfm.state(prefs)['machines'] if m['id'] == 'md')
+        self.assertEqual((machine['folder'], machine['others']), (names[0], []))
+        saved = {**prefs, 'rom_paths': {'md': str(self.root / names[1])}}
+        self.assertEqual(rom_sources.search_folders(saved, 'md'), [self.root / names[1]])
+
+    def test_nothing_is_created_through_a_link_nor_over_one_that_leads_nowhere(self):
+        self.nas.mkdir()
+        link(self.root / 'handheld', self.nas, True)
+        prefs = self.prefs(rom_folder_names={'gb': 'handheld/gb', 'gg': 'gone'})
+        gone = self.nas / 'gone'
+        gone.mkdir()
+        link(self.root / 'gone', gone, True)
+        gone.rmdir()
+        machine = next(m for m in rfm.state(prefs)['machines'] if m['id'] == 'gg')
+        self.assertFalse(machine['exists'])
+        done, failed = rfm.create(prefs, ['gb', 'gg'])
+        self.assertEqual((done, [system for system, _ in failed]), ([], ['gb', 'gg']))
+        self.assertEqual(list(self.nas.iterdir()), [])
+
+
 class NoModelTests(Tree):
     def test_without_a_family_only_typed_names_are_used(self):
         self.write('gb/a.gb')

@@ -22,7 +22,7 @@ Sources and licences: [sega-yboard.md](../licenses/sega-yboard.md). The machine 
 | Hardware fidelity | none claimed: compared with MAME 0.289, which runs this board on an older 68000 core with other timings |
 | Gameplay validation | the owner played Power Drift and Galaxy Force 2, an impression and not a measure |
 | Physical latency | not measured |
-| Qualification | the `yboard` column of [QUALIFICATION.md](QUALIFICATION.md#progress-through-the-qualification-list); partial: states (G6), the hardware proof (G11) and Linux (G13) |
+| Qualification | the `yboard` column of [QUALIFICATION.md](QUALIFICATION.md#progress-through-the-qualification-list); partial: the hardware proof (G11, MAME 0.289 only) |
 | Sources | the pins of MAME's driver, of the 68000 and Z80 translation and of the sound chips are in [UPSTREAMS.md](UPSTREAMS.md#the-pins) |
 
 ## 1. Scope

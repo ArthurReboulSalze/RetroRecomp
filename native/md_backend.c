@@ -20,6 +20,7 @@
 #include "md_z80_native.h"
 #include "md_native_steps.h"
 #include "md_battery.h"
+#include "cart_save.h"
 #include "md_bus_scheduler.h"
 #include "md_cart.h"
 #include "md_prefetch.h"
@@ -55,6 +56,7 @@ static bool execution_fault;
 /* A multiplayer guest never writes its cartridge save (the host's is the one that counts). */
 static bool battery_writes = true;
 void rr16_md_side_effects(bool allowed) { battery_writes = allowed; }
+unsigned rr16_md_save_notice(void) { return rr_md_battery_notice(); }
 extern void rr_md_portable_restart(uint32_t pc);
 static uint64_t frame_audio_hash;
 static uint64_t bytes_hash(const void *data, size_t size);
@@ -228,7 +230,8 @@ bool rr16_init(bool headless) {
     }
     wchar_t battery_path[32768];
     if (!headless && (!rr_md_battery_path(battery_path,32768) ||
-                     !rr_md_battery_open(&g_machine.bus,battery_path)))
+                     !rr_md_battery_open(&g_machine.bus,battery_path)) &&
+        rr_md_battery_notice() != RR_CART_SAVE_NOTICE_HELD)                         /* a file held by another program: the kit's notice says it, the game starts */
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING,"RetroRecomp",
             "The cartridge save could not be loaded. The existing file is preserved. "
             "Check the file and folder permissions before playing.",NULL);

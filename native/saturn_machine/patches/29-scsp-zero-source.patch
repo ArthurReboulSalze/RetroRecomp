@@ -1,0 +1,82 @@
+diff --git a/engine/scsp_voice.c b/engine/scsp_voice.c
+index b1592cb..b21f703 100644
+--- a/engine/scsp_voice.c
++++ b/engine/scsp_voice.c
+@@ -113,6 +113,8 @@ static unsigned amplitude_wave(unsigned shape, unsigned phase)
+     }
+ }
+ 
++enum { SOURCE_ZERO = 0x0100 };
++
+ static bool voice_supported(uint16_t control, const uint16_t registers[12])
+ {
+     /* The noise sources require a separate oscillator. */
+@@ -120,7 +122,9 @@ static bool voice_supported(uint16_t control, const uint16_t registers[12])
+     const unsigned loop = (control >> 5) & 3;
+     const bool pitch_noise = (lfo & 0x0300) == 0x0300 && (lfo & 0x00e0);
+     const bool amplitude_noise = (lfo & 0x18) == 0x18 && (lfo & 0x07);
+-    return !(control & 0x0180) && !pitch_noise && !amplitude_noise &&
++    /* The sound source (SSCTL): wave memory or zero data; the noise source and the forbidden value are refused. */
++    const unsigned source = control & 0x0180;
++    return (source == 0 || source == SOURCE_ZERO) && !pitch_noise && !amplitude_noise &&
+            (!loop || registers[3] > registers[2]);
+ }
+ 
+@@ -222,8 +226,10 @@ static int slot_sample(SaturnScsp *sound, unsigned slot, const uint16_t reg[12])
+         next = reg[2];
+     if (loop >= 2 && next > reg[3])
+         next = reg[3];
+-    const int first = pcm(sound, base + (uint32_t)((int)position + shift) * size, size);
+-    const int second = pcm(sound, base + (uint32_t)((int)next + shift) * size, size);
++    /* A slot on the zero source plays as one on wave memory, but its data are all 0 (Sega Rally keys one on in its attract). */
++    const bool zero = (reg[0] & 0x0180) == SOURCE_ZERO;
++    const int first = zero ? 0 : pcm(sound, base + (uint32_t)((int)position + shift) * size, size);
++    const int second = zero ? 0 : pcm(sound, base + (uint32_t)((int)next + shift) * size, size);
+     const int fraction = (int)(voice->phase & (PHASE_UNIT - 1));
+     int sample = (first * (PHASE_UNIT - fraction) + second * fraction) / PHASE_UNIT;
+     const unsigned bit_flip = (reg[0] >> 9) & 3;
+diff --git a/tests/board.c b/tests/board.c
+index 7dab1d2..d54b41f 100644
+--- a/tests/board.c
++++ b/tests/board.c
+@@ -490,6 +490,32 @@ static int test_scsp_timer_goes_on_past_ff(void)
+     return 0;
+ }
+ 
++static int test_scsp_zero_source(void)
++{
++    /* A slot keyed on the zero source (SSCTL 2) is taken and plays silence through its loop; the noise source stays refused. */
++    static SaturnScsp sound;
++    AudioSample output = {0x1111, 0x1111};
++    saturn_scsp_power_on(&sound, NULL);
++    sound.audio_sink = sound_sample;
++    sound.audio_user = &output;
++    CHECK(saturn_scsp_write(&sound, 0x05b00400, 2, 0x020f));
++    CHECK(saturn_scsp_write(&sound, 0x05a02000, 4, 0x4000c000));      /* wave memory the slot must not read */
++    CHECK(saturn_scsp_write(&sound, 0x05b00002, 2, 0x2000));
++    CHECK(saturn_scsp_write(&sound, 0x05b00006, 2, 4));
++    CHECK(saturn_scsp_write(&sound, 0x05b0000c, 2, 0x0100));
++    CHECK(saturn_scsp_write(&sound, 0x05b00016, 2, 0xe000));
++    CHECK(!saturn_scsp_write(&sound, 0x05b00000, 2, 0x1890));          /* noise: refused */
++    CHECK(saturn_scsp_write(&sound, 0x05b00000, 2, 0x1910));           /* zero data */
++    CHECK(sound.voices[0].stage != SATURN_VOICE_OFF);
++    CHECK(saturn_scsp_advance(&sound, 611) == M68K_STEP_OK);
++    CHECK(output.left == 0 && output.right == 0);
++    CHECK(saturn_scsp_advance(&sound, 1830) == M68K_STEP_OK);
++    CHECK(output.left == 0 && output.right == 0);
++    CHECK(saturn_scsp_advance(&sound, 3050) == M68K_STEP_OK);
++    CHECK(sound.voices[0].stage == SATURN_VOICE_OFF);                  /* through its end like a slot on wave memory */
++    return 0;
++}
++
+ static int test_dmac_bus_error(void)
+ {
+     static uint8_t bios[SATURN_BIOS_SIZE];
+@@ -1139,6 +1165,7 @@ int main(void)
+     CHECK(test_scu_copies_in_a_row() == 0);
+     CHECK(test_break_unit_is_kept_and_never_armed() == 0);
+     CHECK(test_scsp_timer_goes_on_past_ff() == 0);
++    CHECK(test_scsp_zero_source() == 0);
+     CHECK(test_manual_dma_starts_one_level() == 0);
+     CHECK(test_vdp1_list_goes_on() == 0);
+     CHECK(test_vdp1_late_change() == 0);

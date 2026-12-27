@@ -137,8 +137,7 @@ impl Prompt {
         height += p.px(16.0) + button_h + pad;
         let frame = Rect::new((window.0 - width) / 2, ((window.1 - height) / 3).max(p.px(8.0)), width, height);
         self.frame = frame;
-        p.c.fill(frame, pal.gold);
-        p.c.fill(frame.inset(1, 1), pal.panel);
+        p.card(frame, pal.gold, pal.panel);
         let (left, mut y) = (frame.x + pad, frame.y + pad);
         if let Some((count, word)) = &self.trophy {
             // the pixel trophy, its sparkles twinkling

@@ -42,8 +42,8 @@ class SegaSaturnProfile(SystemProfile):
     # The game reads its disc in place: nothing may follow it in the file (as the PlayStation and the CD-i).
     identity_trailer = False
     stamp_groups = ('disc_pack', 'conversion_gates')
-    default_frames = 3600
-    quick_frames = 3600
+    default_frames = 6400                                # the preparation's own route (saturn_title.PREPARE_FRAMES): the demo, then play
+    quick_frames = 6400
     fallback_display = 'opcodes'
     # The per-game generated files of the simulation identity, below the build project: the title manifest the converter writes from the
     # disc and the native code the engine's build generates from it.

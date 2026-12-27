@@ -13,10 +13,10 @@ from tests.test_amiga_lha import level0, level1, level2
 from tests.test_amiga_whdload import hunk_file, slave_code
 
 
-def install(*slaves, data=(('Game/data/Disk.1', b'\x01' * 64),), kick=None):
+def install(*slaves, data=(('Game/data/Disk.1', b'\x01' * 64),), kick=None, name=b'Synthetic Game'):
     """An archive of an install: each slave is a hunk file with a `WHDLOADS` header, then the data files."""
-    blob = b''.join(level1(name, hunk_file(slave_code(kick=kick))) for name in slaves)
-    return blob + b''.join(level1(name, content) for name, content in data) + b'\x00'
+    blob = b''.join(level1(member, hunk_file(slave_code(kick=kick, name=name))) for member in slaves)
+    return blob + b''.join(level1(member, content) for member, content in data) + b'\x00'
 
 
 class ProfileTests(unittest.TestCase):
@@ -48,7 +48,7 @@ class ProfileTests(unittest.TestCase):
         profile = get_profile('amiga')
         self.assertEqual((profile.name, profile.status, profile.linux, profile.developer_only),
                          ('Commodore Amiga', 'supported', 'witnessed', False))   # the owner's G14 of 14 November 2026
-        self.assertEqual(profile.extensions, ('.lha', '.lzh'))
+        self.assertEqual(profile.extensions, ('.lha', '.lzh', '.hdf', '.adf', '.adz', '.dms'))
         self.assertEqual([cpu.arch for cpu in profile.cpus], ['m68000'])
         a1200 = get_profile('a1200')
         self.assertEqual((a1200.name, a1200.status, a1200.linux, a1200.developer_only),
@@ -82,6 +82,22 @@ class ProfileTests(unittest.TestCase):
         for digest, reason in amiga.SLAVES_FOR_A_68020.items():
             self.assertRegex(digest, r'^[0-9a-f]{64}$')
             self.assertTrue(reason)
+
+    def test_a_slave_named_as_an_aga_games_is_the_amiga_1200s(self):
+        # The slaves of WHDLoad's first years never set the AGA flag: the Amiga 500 took them (two players' reports, 1.15.1).
+        for name, member, machine in (
+                ('Body Blows AGA', 'Game/Game.Slave', 'a1200'), ('Primal Rage (AGA)', 'Game/Game.Slave', 'a1200'),
+                ('Robocod (James Pond 2) Aga', 'Game/Game.Slave', 'a1200'), ('Skidmarks (AGA enhanced)', 'Game/Game.Slave', 'a1200'),
+                ('Trolls', 'TrollsAGA/TrollsAGA.Slave', 'a1200'), ('', 'SurfAGA/SurfAGA.slave', 'a1200'),
+                ('Ace Ball', 'AceBallAGAPl/AceBallAGAPl.Slave', 'a1200'), ('Tower Assault', 'TowerTAAGA/TowerTAAGA.slave', 'a1200'),
+                ('World Champion ECS/AGA', 'ChampAGA/ChampAGA.slave', 'a1200'), ('World Champion ECS/AGA', 'Champ/Champ.slave', 'amiga'),
+                ('Deluxe Galaga (ECS) v2.6', 'DeluxeGalaga/DeluxeGalaga.Slave', 'amiga'), ("Puffy's Saga", 'PuffysSaga/PuffysSaga.Slave', 'amiga'),
+                ('Hilt - Against The Hoardes', 'HILTAGAINST/HILTAGAINST.SLAVE', 'amiga'), ('The Saga', 'TheSAGA/TheSAGA.slave', 'amiga'),
+                ('Body Blows\nAGA machines too', 'Game/Game.Slave', 'amiga')):
+            with self.subTest(name, member=member):
+                path = self.write(install(member, name=name.encode('latin-1')))
+                self.assertIs(profile_for_path(path), get_profile(machine))
+                self.assertIs(profile_for_path(path, 'amiga'), get_profile('amiga'))      # the console menu still decides
 
     def test_another_header_level_and_the_extension_case_do_not_matter(self):
         for name, blob in (('level0.LHA', level0('Game.Slave', hunk_file(slave_code())) + b'\x00'),

@@ -52,6 +52,13 @@ class GameLogFiles(unittest.TestCase):
         game_logs.cut(path)                                     # already small: unchanged
         self.assertEqual(path.read_text(encoding='utf-8'), text)
 
+    @unittest.skipIf(os.name == 'nt', 'a Linux file name')
+    def test_a_file_name_that_is_not_utf8_is_logged(self):
+        name = os.fsdecode(b'Pok\xe9mon')
+        path = game_logs.write_conversion_log(name, [f'[1/1] {name}.nes'], {'rom': name + '.nes', 'status': 'error', 'message': name}, 'en', name,
+                                              self.folder.parent / 'conversions')
+        self.assertIn('ROM: Pok\\udce9mon.nes', path.read_text(encoding='utf-8'))
+
     def test_a_conversion_keeps_its_lines_its_outcome_and_its_trace_and_only_the_newest_twenty(self):
         # 4 December 2026 (a player on Discord): a failed conversion said only « Error », its log lived in memory.
         folder = self.folder.parent / 'conversions'

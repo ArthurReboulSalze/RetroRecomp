@@ -17,7 +17,7 @@ def check(output: Path):
     project=output/'build-project';prepare_project(project)
     (project/'retro16_state_config.h').write_text('#define RR16_STATE_ROM "'+'a'*64+'"\n',encoding='ascii')
     with (project/'CMakeLists.txt').open('a',encoding='utf-8') as file:
-        file.write(f'\nadd_executable(persistence_checks "{ROOT.as_posix()}/native/neogeo_persistence_checks.c" neogeo_persistence.c)\n'
+        file.write(f'\nadd_executable(persistence_checks "{ROOT.as_posix()}/native/neogeo_persistence_checks.c" neogeo_persistence.c save_set_aside.c)\n'
                    'target_link_libraries(persistence_checks PRIVATE ng_hardware)\n')
     cmake,generator=toolchain()
     run([cmake,'-S',project,'-B',project/'build','-G',generator,*cmake_target_args()],log=project/'build.log')
@@ -47,12 +47,15 @@ def check(output: Path):
         bad=bytearray(state_version);bad[offset]^=255;corruptions.append(bytes(bad))
     for bad in corruptions:
         saved.write_bytes(bad);launch('invalid')
-        if saved.read_bytes()!=bad:raise RuntimeError('Rejected save was overwritten.')
+        aside=saved.with_name(saved.name+'.unusable-1')
+        if aside.read_bytes()!=bad:raise RuntimeError('The rejected save was not kept whole.')
+        if saved.read_bytes()[128+512]!=77:raise RuntimeError('The game did not save again.')
+        aside.unlink()
     saved.write_bytes(state_version);launch('conflict')
     if saved.read_bytes()[128+512]!=88:raise RuntimeError('Concurrent save lost.')
     if list(saved.parent.glob('*.tmp')):raise RuntimeError('Temporary file left behind.')
     summary={'passed':True,'rom_free':True,'synthetic_checks':checks,'fresh_process_load':True,
-        'invalid_files_rejected':len(corruptions),'idle_launch_creates_nothing':True,
+        'invalid_files_set_aside':len(corruptions),'idle_launch_creates_nothing':True,
         'unchanged_file_not_rewritten':True,'rename_preserves_identity':True,
         'explicit_state_persisted':True,'concurrent_update_preserved':True,'bytes':67712}
     (output/'result.json').write_text(json.dumps(summary,indent=2),encoding='utf-8');return summary

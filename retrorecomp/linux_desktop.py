@@ -13,6 +13,8 @@ import tempfile
 
 from .paths import ASSETS, program
 
+MARKER = 'X-RetroRecomp-Identity='
+
 
 def publish_converter_launcher(executable: Path | None = None) -> Path:
     """Install a local, relocatable-on-request desktop entry beside the converter."""
@@ -92,6 +94,21 @@ def _lock(path):
             fcntl.flock(file, fcntl.LOCK_UN)
 
 
+def _carries(launcher, identity=''):
+    """Whether `launcher` is a game's own launcher (of this identity)."""
+    lines = launcher.read_text(encoding='utf-8', errors='replace').splitlines()
+    return any(line == MARKER + identity if identity else line.startswith(MARKER) for line in lines)
+
+
+def launcher_files(executable: Path, identity: str) -> list[Path]:
+    """The launcher of this game and its icon, for « Delete game »; none when the launcher is not its own."""
+    launcher = executable.with_name(executable.name + '.desktop')
+    if not launcher.is_file() or not _carries(launcher, identity):
+        return []
+    icon = executable.parent / 'datas/launchers' / (identity + '.png')
+    return [launcher, *([icon] if icon.is_file() else [])]
+
+
 def publish_launcher(executable: Path, report_path: Path, report: dict) -> Path | None:
     if platform.system() != 'Linux':
         return None
@@ -105,9 +122,10 @@ def publish_launcher(executable: Path, report_path: Path, report: dict) -> Path 
     icons = folder / 'datas/launchers'
     icons.mkdir(parents=True, exist_ok=True)
     launcher = executable.with_name(executable.name + '.desktop')
-    marker = 'X-RetroRecomp-Identity=' + identity
+    marker = MARKER + identity
     with _lock(icons / '.lock'):
-        if launcher.exists() and marker not in launcher.read_text(encoding='utf-8').splitlines():
+        # A game's launcher of another identity is stale: the executable it starts has just been replaced by this one.
+        if launcher.exists() and not _carries(launcher):
             raise FileExistsError('An unrelated launcher already uses ' + str(launcher))
         candidates = sorted((report_path.parent / 'artwork').glob('*-icon.png'))
         icon = icons / (identity + '.png')
@@ -139,8 +157,7 @@ def retire_launcher(executable: Path, identity: str) -> bool:
         return False
     launcher = executable.with_name(executable.name+'.desktop')
     with _lock(icons/'.lock'):
-        if not launcher.is_file() or ('X-RetroRecomp-Identity='+identity not in
-                launcher.read_text(encoding='utf-8').splitlines()):
+        if not launcher.is_file() or not _carries(launcher, identity):
             return False
         launcher.unlink()
         _unhide(executable.parent, executable.name)

@@ -221,7 +221,7 @@ def reference_player() -> Path:
     from retrorecomp.atarist_conversion import machine_core, reference_build, sdk_stamp
     from retrorecomp.platforms import target_id
     from retrorecomp.toolchain import suffix as toolchain_suffix
-    from retrorecomp.console16 import dependencies16
+    from retrorecomp.engine_checkouts import dependencies16
     stamp = sdk_stamp()
     base = ROOT / '.build/atarist' / (('win' + toolchain_suffix()) if os.name == 'nt' else 'linux') / stamp[:12]
     base.mkdir(parents=True, exist_ok=True)

@@ -5,7 +5,7 @@ use crate::app::{json_args, Action, App, Drag, Pending};
 use crate::form::{Edit, Editing};
 use crate::i18n::Arg;
 use crate::json::{obj, Json};
-use crate::options::{most_scroll, Act, Kind, Pick};
+use crate::options::{most_scroll, Act, Kind, Part, Pick, PANEL, STAYS};
 use crate::overlay::{Choice, Dialog, Dropdown, Overlay, Picker, PickerWords};
 use crate::paint::{thumb, Scale};
 use crate::theme::Palette;
@@ -22,8 +22,8 @@ impl App {
         Scale(self.scale)
     }
 
-    fn option_scroll(&self, column: usize) -> i32 {
-        if column < 3 { self.ui.options.scroll[column] } else { 0 }
+    fn option_scroll(&self, list: usize) -> i32 {
+        if list == PANEL { self.ui.options.scroll } else { 0 }
     }
 
     /// The Options button: open the page (its values read again from the converter), or save it and close it.
@@ -52,6 +52,7 @@ impl App {
                 }
                 let mode = self.ui.system_mode.clone();
                 self.ui.options.load(answer, &self.ui.strings, &mode);
+                self.ui.options.land(&mode);
                 self.ui.corners = self.ui.options.text(crate::options::CORNERS).trim().parse::<u8>().unwrap_or(crate::gfx::CORNERS_SQUARE)
                     .min(crate::gfx::CORNERS_PILL);
                 self.ui.options_open = true;
@@ -65,6 +66,13 @@ impl App {
                 if let Some(error) = error {
                     // a number out of its range, an empty games folder, a locked keyring: the page stays open
                     (self.ui.then_front_end, self.ui.then_home) = (false, false);
+                    // the part that holds what was refused is shown; the keyring's words are about the box art's passwords
+                    let keyring = (error == self.ui.tr("cover_unlock_failed")).then_some((Part::BoxArt, None));
+                    if let Some((part, machine)) = self.ui.options.refused().or(keyring) {
+                        self.ui.options.machine = machine.unwrap_or_else(|| self.ui.options.machine.clone());
+                        self.ui.options.show(part);
+                        self.ui.options.scroll = 0;
+                    }
                     self.message(error);
                     return;
                 }
@@ -219,20 +227,27 @@ impl App {
         }
     }
 
+    /// Whether `target` is a slider a finger can pull.
+    pub(crate) fn on_slider(&self, target: Option<Target>) -> bool {
+        let Some(Target::Opt(column, index)) = target else { return false };
+        self.layout.options.as_ref().and_then(|placed| placed.widget(column, index))
+            .is_some_and(|widget| widget.enabled && matches!(widget.kind, Kind::Slider { .. }))
+    }
+
     pub(crate) fn option_press(&mut self, target: Target) {
         let Some(placed) = self.layout.options.clone() else { return };
         let (x, y) = self.mouse;
         match target {
-            Target::OptBar(number) => {
-                let column = &placed.columns[number];
-                let scroll = self.ui.options.scroll[number];
+            Target::OptBar => {
+                let column = &placed.columns[PANEL];
+                let scroll = self.ui.options.scroll;
                 let (top, h) = thumb(column.bar, scroll as f32, column.view.h as f32, column.content as f32);
                 if y >= top && y < top + h {
-                    self.drag = Some(Drag::OptionThumb(number, y - top));
+                    self.drag = Some(Drag::OptionThumb(y - top));
                 } else {
                     let page = column.view.h * 9 / 10;
                     let step = if y < top { -page } else { page };
-                    self.ui.options.scroll[number] = (scroll + step).clamp(0, most_scroll(column));
+                    self.ui.options.scroll = (scroll + step).clamp(0, most_scroll(column));
                 }
             }
             Target::Opt(number, index) => {
@@ -240,7 +255,7 @@ impl App {
                 if !widget.enabled {
                     return;
                 }
-                self.ui.options.sliding = None;
+                (self.ui.options.sliding, self.ui.options.list_focus) = (None, false);
                 let scroll = self.option_scroll(number);
                 let rect = crate::gfx::Rect::new(widget.rect.x, widget.rect.y - scroll, widget.rect.w, widget.rect.h);
                 match widget.kind {
@@ -275,6 +290,7 @@ impl App {
                         self.ui.options.picking = Some(pick);
                         self.ui.overlay = Some(Overlay::Dropdown(list));
                     }
+                    Kind::Part { part, .. } => self.ui.options.show(part),
                     Kind::Button { .. } | Kind::Icon { .. } => self.ui.pressed = Some(target),
                     // an « i »: its explanation stays up until the pointer moves on (a hover shows it after a moment)
                     Kind::Note => {
@@ -420,7 +436,7 @@ impl App {
             Pick::Machine => {
                 if let Some(machine) = self.ui.options.machines.get(index) {
                     self.ui.options.machine = machine.id.clone();
-                    self.ui.options.scroll[2] = 0;
+                    self.ui.options.scroll = 0;
                     self.request_estimate();
                     self.look_at_firmware();
                 }
@@ -662,7 +678,8 @@ impl App {
     }
 
     pub(crate) fn option_key(&mut self, key: &Key, typed: Option<&str>) {
-        if self.ui.options.editing.is_none() && self.slider_key(key) {
+        if self.ui.options.editing.is_none() {
+            let _ = self.slider_key(key) || self.part_key(key);
             return;
         }
         let Some(mut edit) = self.ui.options.editing.take() else { return };
@@ -680,10 +697,7 @@ impl App {
                 self.look_at_firmware();
                 return;
             }
-            Edit::Next(forward) => {
-                self.focus_next(&edit.key, forward);
-                return;
-            }
+            Edit::Next(_) => {}         // Tab goes by option_tab, before the field
             Edit::Paste => self.request("clipboard_get", Json::Obj(Vec::new()), Pending::Paste),
             Edit::Copy(chosen) => self.request("clipboard_set", obj([("text", chosen.into())]), Pending::Ignore),
             Edit::Nothing | Edit::Changed | Edit::Moved => {}
@@ -699,43 +713,91 @@ impl App {
             .and_then(|known| known.fields.iter().find(|(name, _)| name == field)).is_some_and(|(_, secret)| *secret)
     }
 
-    /// Tab: the next field of the page (Shift+Tab the one before), its column scrolled to show it.
-    fn focus_next(&mut self, key: &str, forward: bool) {
-        let Some(placed) = &self.layout.options else { return };
-        let fields: Vec<(usize, String, crate::gfx::Rect)> = placed.columns.iter().enumerate().flat_map(|(number, column)| {
-            column.widgets.iter().filter(|widget| widget.enabled).filter_map(move |widget| match &widget.kind {
-                Kind::Field { key, .. } | Kind::Number { key, .. } => Some((number, key.clone(), widget.rect)),
-                _ => None,
-            })
-        }).collect();
-        if fields.is_empty() {
-            return;
-        }
-        let at = fields.iter().position(|(_, known, _)| known == key).unwrap_or(0);
-        let next = if forward { (at + 1) % fields.len() } else { (at + fields.len() - 1) % fields.len() };
-        let (number, key, rect) = fields[next].clone();
-        if number < 3 {
-            let view = placed.columns[number].view;
-            let margin = self.s().px(8.0);
-            let scroll = &mut self.ui.options.scroll[number];
-            if rect.y - *scroll < view.y {
-                *scroll = rect.y - view.y - margin;
-            } else if rect.bottom() - *scroll > view.bottom() {
-                *scroll = rect.bottom() - view.bottom() + margin;
+    /// Up and Down go through the parts, the part reached shown at once; Escape takes the keyboard off the list.
+    fn part_key(&mut self, key: &Key) -> bool {
+        use winit::keyboard::NamedKey;
+        let o = &mut self.ui.options;
+        let at = Part::ALL.iter().position(|part| *part == o.part).unwrap_or(0);
+        let next = match key {
+            Key::Named(NamedKey::ArrowUp) => at.saturating_sub(1),
+            Key::Named(NamedKey::ArrowDown) => (at + 1).min(Part::ALL.len() - 1),
+            Key::Named(NamedKey::Escape) if o.list_focus => {
+                o.list_focus = false;
+                return true;
             }
-        }
-        let text = self.ui.options.text(&key).to_string();
-        let mut edit = Editing::new(key, &text);
-        edit.anchor = 0;            // the whole text chosen, as a tab into a field does
-        self.ui.options.editing = Some(edit);
-        self.look_at_firmware();
+            _ => return false,
+        };
+        o.show(Part::ALL[next]);
+        o.list_focus = true;
+        self.ui.band_focus = None;
+        true
     }
 
-    /// The wheel scrolls the column under the pointer; over the machines' list it steps to the machine before or after.
+    /// Tab (Shift+Tab back) goes round the parts' list, the fields and sliders of the panel, then the band's tiles (band_key,
+    /// which goes on while this one says false). The panel scrolls to show the field reached.
+    pub(crate) fn option_tab(&mut self, key: &Key) -> bool {
+        if !matches!(key, Key::Named(winit::keyboard::NamedKey::Tab)) {
+            return false;
+        }
+        let Some(placed) = &self.layout.options else { return false };
+        let view = placed.columns[PANEL].view;
+        // the stops of the page: the list (no key), then each field or slider (true)
+        let mut stops: Vec<(Option<(String, bool)>, crate::gfx::Rect)> = vec![(None, crate::gfx::Rect::default())];
+        stops.extend(placed.columns[PANEL].widgets.iter().filter(|widget| widget.enabled).filter_map(|widget| match &widget.kind {
+            Kind::Field { key, .. } | Kind::Number { key, .. } => Some((Some((key.clone(), false)), widget.rect)),
+            Kind::Slider { key, .. } => Some((Some((key.clone(), true)), widget.rect)),
+            _ => None,
+        }));
+        let back = self.mods.shift_key();
+        let o = &self.ui.options;
+        let held = o.editing.as_ref().map(|edit| edit.key.clone()).or_else(|| o.sliding.clone());
+        let at = match held {
+            Some(held) => stops.iter().position(|(stop, _)| stop.as_ref().is_some_and(|(key, _)| *key == held)),
+            None => o.list_focus.then_some(0),
+        };
+        let next = match (at, self.ui.band_focus) {
+            (Some(at), _) if back => at.checked_sub(1),
+            (Some(at), _) => Some(at + 1).filter(|next| *next < stops.len()),
+            // from the band's tiles: past its last, the list; before its first, the page's last field
+            (None, Some(tile)) if !back && crate::band::next(Some(tile), false) == crate::band::next(None, false) => Some(0),
+            (None, Some(tile)) if back && crate::band::next(Some(tile), true) == crate::band::next(None, true) => Some(stops.len() - 1),
+            (None, Some(_)) => return false,
+            (None, None) if back => None,
+            (None, None) => Some(0),
+        };
+        let o = &mut self.ui.options;
+        (o.editing, o.sliding, o.list_focus) = (None, None, next == Some(0));
+        let Some(next) = next else {
+            self.ui.band_focus = None;
+            self.look_at_firmware();
+            return false;               // on to the tiles
+        };
+        self.ui.band_focus = None;
+        if let (Some((key, slider)), rect) = stops.swap_remove(next) {
+            let margin = self.s().px(8.0);
+            let o = &mut self.ui.options;
+            if rect.y - o.scroll < view.y {
+                o.scroll = rect.y - view.y - margin;
+            } else if rect.bottom() - o.scroll > view.bottom() {
+                o.scroll = rect.bottom() - view.bottom() + margin;
+            }
+            if slider {
+                o.sliding = Some(key);
+            } else {
+                let mut edit = Editing::new(key.clone(), o.text(&key));
+                edit.anchor = 0;            // the whole text chosen, as a tab into a field does
+                o.editing = Some(edit);
+            }
+        }
+        self.look_at_firmware();
+        true
+    }
+
+    /// The wheel scrolls the panel under the pointer; over the machines' list it steps to the machine before or after.
     pub(crate) fn option_wheel(&mut self, lines: i32) {
         let Some(placed) = self.layout.options.clone() else { return };
         let (x, y) = self.mouse;
-        let over_machines = placed.columns.get(3).is_some_and(|column| column.widgets.iter()
+        let over_machines = placed.columns.get(STAYS).is_some_and(|column| column.widgets.iter()
             .any(|widget| matches!(widget.kind, Kind::Choice { pick: Pick::Machine, .. }) && widget.rect.contains(x, y)));
         if over_machines {
             let o = &self.ui.options;
@@ -745,11 +807,10 @@ impl App {
             self.option_picked(next);
             return;
         }
-        for (number, column) in placed.columns.iter().take(3).enumerate() {
-            if column.view.contains(x, y) {
-                let step = lines * self.s().px(16.0);
-                self.ui.options.scroll[number] = (self.ui.options.scroll[number] - step).clamp(0, most_scroll(column));
-            }
+        let column = &placed.columns[PANEL];
+        if column.view.contains(x, y) {
+            let step = lines * self.s().px(16.0);
+            self.ui.options.scroll = (self.ui.options.scroll - step).clamp(0, most_scroll(column));
         }
     }
 
@@ -766,8 +827,8 @@ impl App {
         self.option_toggled(key);
     }
 
-    /// The keyboard on the slider that has it: Left and Right a step, Page Up and Down four, Home and End its ends; Escape and
-    /// Tab let it go. True when the key was the slider's.
+    /// The keyboard on the slider that has it: Left and Right a step, Page Up and Down four, Home and End its ends; Escape lets
+    /// it go. True when the key was the slider's.
     fn slider_key(&mut self, key: &Key) -> bool {
         use winit::keyboard::NamedKey;
         let Some(sliding) = self.ui.options.sliding.clone() else { return false };
@@ -786,7 +847,7 @@ impl App {
             Key::Named(NamedKey::PageUp) => value + 4 * step,
             Key::Named(NamedKey::Home) => least,
             Key::Named(NamedKey::End) => most,
-            Key::Named(NamedKey::Escape | NamedKey::Tab) => {
+            Key::Named(NamedKey::Escape) => {
                 self.ui.options.sliding = None;
                 return true;
             }
@@ -796,12 +857,12 @@ impl App {
         true
     }
 
-    pub(crate) fn option_thumb(&mut self, number: usize, grab: i32, y: i32) {
-        let Some(column) = self.layout.options.as_ref().and_then(|placed| placed.columns.get(number)) else { return };
+    pub(crate) fn option_thumb(&mut self, grab: i32, y: i32) {
+        let Some(column) = self.layout.options.as_ref().and_then(|placed| placed.columns.get(PANEL)) else { return };
         let (_, h) = thumb(column.bar, 0.0, column.view.h as f32, column.content as f32);
         let room = (column.bar.h - h).max(1) as f32;
         let share = ((y - grab - column.bar.y) as f32 / room).clamp(0.0, 1.0);
-        self.ui.options.scroll[number] = (share * most_scroll(column) as f32).round() as i32;
+        self.ui.options.scroll = (share * most_scroll(column) as f32).round() as i32;
     }
 }
 
@@ -816,22 +877,120 @@ mod tests {
 
     const SIZE: (i32, i32) = (1060, 530);
 
-    /// The page as the window places it, the Appearance section at the top of the second column.
+    /// What leaves the page from one of its parts (a folder chosen, a card, a question, signing in) comes back to that part, also
+    /// when the values are read again meanwhile; the machine of the queue and a refused save open the part that holds them.
+    #[test]
+    fn every_way_to_a_place_of_the_options_lands_on_its_part() {
+        let Some(mut app) = App::for_tests() else {
+            assert!(!cfg!(windows), "an event loop builds on Windows");
+            return;
+        };
+        let assets = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../assets");
+        app.text = Some(crate::text::Text::load(&assets, false).unwrap());
+        let answer = Json::parse(r##"{"values":{"frames":"3600","passes":"3","jobs":"0","theme":"custom","theme_background":"#232323",
+            "theme_accent":"#D4A737","object_store_gb":"5"},"account":{"available":true,"email":null},"max_jobs":4,
+            "machines":[{"id":"nes","tab":"nes","scan":true,"options":[]},{"id":"ng","tab":"ng","scan":true,"options":[]}]}"##).unwrap();
+        app.options_answer(Pending::Options, &answer, None);
+        app.ui.options.space.insert("disk".into(), Json::parse(r#"{"phase":"measured","removable":1,"removable_size":5242880}"#).unwrap());
+        for (part, act) in [(Part::Firmware, Act::FirmwareSearch), (Part::Appearance, Act::SaveTheme), (Part::DiskSpace, Act::FreeDisk),
+                            (Part::Account, Act::AccountSign)] {
+            app.ui.options.show(part);
+            let text = app.text.as_mut().unwrap();
+            app.layout = crate::view::layout(&app.ui, text, Scale(1.0), SIZE);
+            let button = at(&app, |kind| matches!(kind, Kind::Button { act: found, .. } | Kind::Icon { act: found, .. } if *found == act));
+            click(&mut app, button.unwrap_or_else(|| panic!("{act:?} is in {part:?}")));
+            assert!(app.ui.options_open, "{act:?} leaves the page open");
+            (app.ui.overlay, app.ui.picker_for) = (None, None);
+            app.ui.extras.panels.clear();
+            assert_eq!(app.ui.options.part, part, "{act:?}");
+            app.options_answer(Pending::Options, &answer, None);
+            assert_eq!(app.ui.options.part, part, "{act:?}, the values read again");
+        }
+        // a machine chosen in the queue since the last opening
+        app.ui.system_mode = "ng".into();
+        app.options_answer(Pending::Options, &answer, None);
+        assert_eq!((app.ui.options.part, app.ui.options.machine.as_str()), (Part::Machines, "ng"));
+        // a save refused: the bad value's part, its machine, from the top
+        let refused = |app: &mut App, words: &str| {
+            app.ui.options.scroll = 30;
+            app.options_answer(Pending::SaveOptions, &Json::Null, Some(words.into()));
+            app.ui.overlay = None;
+            (app.ui.options.part, app.ui.options.machine.clone(), app.ui.options.scroll)
+        };
+        app.ui.options.show(Part::Account);
+        app.ui.options.set_text("scan_passes/nes", "99".into());
+        assert_eq!(refused(&mut app, "limits"), (Part::Machines, "nes".to_string(), 0));
+        app.ui.options.set_text("scan_passes/nes", String::new());
+        app.ui.options.set_text("frames", "0".into());
+        assert_eq!(refused(&mut app, "limits"), (Part::Conversion, "nes".to_string(), 0));
+        app.ui.options.set_text("frames", "3600".into());
+        let keyring = app.ui.tr("cover_unlock_failed");
+        assert_eq!(refused(&mut app, &keyring).0, Part::BoxArt);
+        assert_eq!(refused(&mut app, "another error"), (Part::BoxArt, "nes".to_string(), 30), "words that name no place move nothing");
+    }
+
+    #[test]
+    fn the_keys_go_round_the_list_the_fields_and_the_tiles() {
+        use winit::keyboard::NamedKey;
+        let Some(mut app) = App::for_tests() else {
+            assert!(!cfg!(windows), "an event loop builds on Windows");
+            return;
+        };
+        let assets = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../assets");
+        app.text = Some(crate::text::Text::load(&assets, false).unwrap());
+        let answer = Json::parse(r#"{"values":{"frames":"3600","passes":"3","jobs":"0","corner_strength":"0"}}"#).unwrap();
+        app.options_answer(Pending::Options, &answer, None);
+        let again = |app: &mut App| {
+            let text = app.text.as_mut().unwrap();
+            app.layout = crate::view::layout(&app.ui, text, Scale(1.0), SIZE);
+        };
+        let (tab, down) = (Key::Named(NamedKey::Tab), Key::Named(NamedKey::ArrowDown));
+        again(&mut app);
+        assert!(app.option_tab(&tab) && app.ui.options.list_focus, "Tab: the list first");
+        app.option_key(&down, None);
+        app.option_key(&down, None);
+        assert_eq!(app.ui.options.part, Part::Conversion);
+        again(&mut app);
+        assert!(app.option_tab(&tab));
+        assert_eq!(app.ui.options.editing.as_ref().map(|edit| edit.key.as_str()), Some("frames"), "then the panel's field");
+        assert!(!app.ui.options.list_focus);
+        assert!(!app.option_tab(&tab), "past the last field: the band's tiles take it");
+        assert!(app.ui.options.editing.is_none());
+        app.ui.band_focus = Some(crate::view::Btn::Queue);
+        assert!(!app.option_tab(&tab), "from tile to tile");
+        app.ui.band_focus = Some(crate::view::Btn::Visible);
+        assert!(app.option_tab(&tab) && app.ui.options.list_focus && app.ui.band_focus.is_none(), "after the last tile: the list");
+        // a slider is a stop too, and Up and Down are its own
+        app.option_key(&down, None);
+        assert_eq!(app.ui.options.part, Part::Appearance);
+        again(&mut app);
+        assert!(app.option_tab(&tab));
+        assert_eq!(app.ui.options.sliding.as_deref(), Some(crate::options::CORNERS));
+        app.option_key(&down, None);
+        assert_eq!(app.ui.options.part, Part::Appearance, "the slider's key, not the list's");
+        // a press on a part shows it
+        let index = app.layout.options.as_ref().unwrap().columns[STAYS].widgets.iter()
+            .position(|widget| matches!(widget.kind, Kind::Part { part: Part::Account, .. })).unwrap();
+        click(&mut app, Target::Opt(STAYS, index));
+        assert_eq!((app.ui.options.part, app.ui.options.sliding.is_none()), (Part::Account, true));
+    }
+
+    /// The page as the window places it, on Appearance.
     fn place(app: &mut App) {
+        app.ui.options.show(Part::Appearance);
         let text = app.text.as_mut().unwrap();
         app.layout = crate::view::layout(&app.ui, text, Scale(1.0), SIZE);
-        app.ui.options.scroll[1] = 0;     // the Appearance section heads the second column
         crate::options::clamp_scrolls(&mut app.ui.options, &app.layout);
         let text = app.text.as_mut().unwrap();
         app.layout = crate::view::layout(&app.ui, text, Scale(1.0), SIZE);
     }
 
     fn widgets(app: &App) -> Vec<Kind> {
-        app.layout.options.as_ref().unwrap().columns[1].widgets.iter().map(|widget| widget.kind.clone()).collect()
+        app.layout.options.as_ref().unwrap().columns[PANEL].widgets.iter().map(|widget| widget.kind.clone()).collect()
     }
 
     fn at(app: &App, found: impl Fn(&Kind) -> bool) -> Option<Target> {
-        widgets(app).iter().position(found).map(|index| Target::Opt(1, index))
+        widgets(app).iter().position(found).map(|index| Target::Opt(PANEL, index))
     }
 
     /// The theme list as it stands: the value chosen, and the square buttons beside it.

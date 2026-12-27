@@ -123,7 +123,7 @@ const RrhkMachine *rrhk_adapter(void) {
       adapter.up = S_UP; adapter.down = S_DOWN; adapter.left = S_LEFT; adapter.right = S_RIGHT; adapter.start = S_PAUSE;
       adapter.max_width = S_VIEW_W; adapter.max_height = S_VIEW_H;
       adapter.frame_seconds = (double)SG_CYCLES_PER_LINE * SG_LINES_NTSC / SG_CPU_CLOCK;
-      adapter.own_audio = true; adapter.driven = true; adapter.state_deferred = false;
+      adapter.own_audio = true; adapter.driven = true;
       adapter.reset = s_reset; adapter.run_frame = s_run_frame; adapter.pause = s_pause_machine;
       adapter.pixels = s_pixels; adapter.visible_width = s_width; adapter.visible_height = s_height; adapter.raster_height = s_height;
       adapter.display_width = s_display_width;

@@ -301,6 +301,9 @@ static void banked_write_bodies(const BankedOps *pool, const GameConfig *cfg, co
     }
 }
 
+/* The narrowest type that holds every body number. */
+static const char *banked_number(const BankedOps *pool) { return pool->count <= 0xFFFF ? "uint16_t" : "uint32_t"; }
+
 /* The tables every step uses and the guarded step; returns the number of guarded encodings. */
 static size_t banked_write_tables(FILE *o, const BankedOps *pool, size_t hash_size) {
     (void)hash_size;                     /* the table grows while the windows are learned: its size is the pool's now */
@@ -313,31 +316,58 @@ static size_t banked_write_tables(FILE *o, const BankedOps *pool, size_t hash_si
     fprintf(o, "static const uint8_t fragments[] = {0,\n");
     for (uint32_t id = 1; id <= pool->count; ++id) fprintf(o, "%u,", pool->ops[id].illegal ? 1 : 0);
     fprintf(o, "\n};\n");
-    BankedHash *guards = (BankedHash*)malloc(pool->count * sizeof(*guards));
-    if (!guards) exit(1);
-    size_t guard_n = 0;
-    for (size_t i = 0; i < slots; ++i) if (pool->hash[i].id) guards[guard_n++] = pool->hash[i];
-    qsort(guards, guard_n, sizeof(*guards), banked_key_order);
-    fprintf(o, "static const uint64_t guard_keys[%zu] = {\n", guard_n);
-    for (size_t i = 0; i < guard_n; ++i) fprintf(o, "UINT64_C(0x%llX),%s", (unsigned long long)guards[i].key, (i & 7) == 7 ? "\n" : "");
-    fprintf(o, "\n};\nstatic const uint32_t guard_ids[%zu] = {\n", guard_n);
-    for (size_t i = 0; i < guard_n; ++i) fprintf(o, "%u,%s", guards[i].id, (i & 15) == 15 ? "\n" : "");
+    /* The bytes of every encoding, by body number. The search table over them is built at its first use, and a position of a ROM
+     * finds its body once (`positions`): neither is stored in the game. */
+    uint8_t (*bytes)[4] = (uint8_t(*)[4])calloc(pool->count + 1, sizeof(*bytes));
+    if (!bytes) exit(1);
+    for (size_t i = 0; i < slots; ++i) if (pool->hash[i].id)
+        for (unsigned k = 0; k < 4; ++k) bytes[pool->hash[i].id][k] = (uint8_t)(pool->hash[i].key >> (8*k));
+    fprintf(o, "static const uint8_t encodings[][4] = {{0}");
+    for (uint32_t id = 1; id <= pool->count; ++id)
+        fprintf(o, ",%s{%u,%u,%u,%u}", (id & 7) == 1 ? "\n" : "", bytes[id][0], bytes[id][1], bytes[id][2], bytes[id][3]);
+    free(bytes);
+    unsigned bits = 4;
+    while (((size_t)1 << bits) < 2 * (size_t)pool->count) ++bits;
     fprintf(o, "\n};\n"
-        "/* Exact encodings, not an opcode decoder. Bytes may change between\n"
-        " * instructions, so every visit checks them again through the bus. */\n"
-        "int game_banked_guarded_step(void) {\n"
-        "    uint64_t raw = 0; uint16_t pc = g_z80.pc;\n"
-        "    for (unsigned length = 1; length <= 4; ++length) {\n"
-        "        raw |= (uint64_t)sms_read8((uint16_t)(pc + length - 1)) << (8*(length-1));\n"
-        "        uint64_t key = ((uint64_t)length << 32) | raw;\n"
-        "        size_t lo = 0, hi = %zu;\n"
-        "        while (lo < hi) { size_t mid = lo + (hi-lo)/2;\n"
-        "            if (guard_keys[mid] < key) lo = mid+1; else hi = mid; }\n"
-        "        if (lo < %zu && guard_keys[lo] == key) { uint32_t id = guard_ids[lo]; bodies[id](); return fragments[id] ? 4 : 2; }\n"
+        "/* Kept out of the step, which runs for every instruction: these run once for a position. */\n"
+        "#if defined(_MSC_VER) && !defined(__clang__)\n#define FIRST_VISIT __declspec(noinline)\n"
+        "#else\n#define FIRST_VISIT __attribute__((noinline, cold))\n#endif\n"
+        "/* Exact encodings, not an opcode decoder: the body of the instruction at pc if it is `most` bytes long or less, else 0. */\n"
+        "#define SEARCH_SLOT(raw) ((uint32_t)((raw) * 2654435769u) >> %u)\n"
+        "static %s search[%zu];\n"
+        "static FIRST_VISIT void search_open(void) {\n"
+        "    for (uint32_t id = 1; id <= %u; ++id) {\n"
+        "        const uint8_t *e = encodings[id];\n"
+        "        uint32_t raw = e[0] | (uint32_t)e[1] << 8 | (uint32_t)e[2] << 16 | (uint32_t)e[3] << 24, h = SEARCH_SLOT(raw);\n"
+        "        while (search[h]) h = (h + 1) & %zu;\n"
+        "        search[h] = (%s)id;\n"
+        "    }\n}\n"
+        "static uint32_t body_at(uint16_t pc, unsigned most) {\n"
+        "    static int open; if (!open) { search_open(); open = 1; }\n"
+        "    uint32_t raw = 0, id;\n"
+        "    for (unsigned length = 1; length <= most; ++length) {\n"
+        "        raw |= (uint32_t)sms_read8((uint16_t)(pc + length - 1)) << (8*(length-1));\n"
+        "        for (uint32_t h = SEARCH_SLOT(raw); (id = search[h]) != 0; h = (h + 1) & %zu) {\n"
+        "            const uint8_t *e = encodings[id];\n"
+        "            if ((e[0] | (uint32_t)e[1] << 8 | (uint32_t)e[2] << 16 | (uint32_t)e[3] << 24) == raw &&\n"
+        "                lengths[id] + fragments[id] == length) return id;\n"
+        "        }\n"
         "    }\n"
-        "    return 0;\n}\n", guard_n, guard_n);
-    free(guards);
-    return guard_n;
+        "    return 0;\n}\n"
+        "/* Bytes may change between instructions, so every visit checks them again through the bus. */\n"
+        "int game_banked_guarded_step(void) {\n"
+        "    uint32_t id = body_at(g_z80.pc, 4);\n"
+        "    if (!id) return 0;\n"
+        "    bodies[id](); return fragments[id] ? 4 : 2;\n}\n"
+        "/* A position of a ROM the first time it runs: its body, noted for the next times. */\n"
+        "static FIRST_VISIT int first_visit(%s *position, uint16_t pc, unsigned most) {\n"
+        "    uint32_t id = body_at(pc, most);\n"
+        "    if (!id) return game_banked_guarded_step();\n"
+        "    *position = (%s)id;\n"
+        "    bodies[id](); return fragments[id] ? 3 : 1;\n}\n",
+        32 - bits, banked_number(pool), (size_t)1 << bits, pool->count, ((size_t)1 << bits) - 1, banked_number(pool), ((size_t)1 << bits) - 1,
+        banked_number(pool), banked_number(pool));
+    return pool->count;
 }
 
 static void banked_write_coverage(const char *dir, size_t positions, size_t covered, size_t period, const BankedOps *pool,
@@ -448,22 +478,20 @@ int cg_emit_banked_mapped(const char *rom_path, const GameConfig *cfg, const cha
     banked_write_bodies(&pool, cfg, dir);
     snprintf(path, sizeof path, "%s/game_banked_index.c", dir);
     FILE *o = fopen(path, "w"); if (!o) exit(1);
-    fprintf(o, "/* Generated positions of every source; region edges and RAM run through the byte guards. */\n#include \"game_banked.h\"\n");
+    fprintf(o, "/* The positions of every source; region edges and RAM run through the byte guards. */\n#include \"game_banked.h\"\n");
     for (unsigned s = 0; s < machine->sources; ++s) {
-        char name[32];
-        snprintf(name, sizeof name, "positions_%u", s);
-        banked_array(o, name, sources[s].ids, sources[s].size);
+        fprintf(o, "static %s positions_%u[%zu];   /* the body of each position, 0 until it runs */\n", banked_number(&pool), s, sources[s].size);
     }
     size_t guard_n = banked_write_tables(o, &pool, hash_size);
     banked_step_signature(o);
     fprintf(o, " {\n    uint16_t pc = g_z80.pc; const BankedRegion *region = &map[pc >> %u];\n"
-        "    uint32_t off = pc & 0x%zX, id;\n"
+        "    uint32_t off = pc & 0x%zX, id;\n    %s *position;\n"
         "    if (region->ram || off >= 0x%zX || (off < region->guard_to && off + 3 >= region->guard_from)) return game_banked_guarded_step();\n"
-        "    switch (region->source) {\n", machine->slot_bits, slot_size - 1, slot_tail);
+        "    switch (region->source) {\n", machine->slot_bits, slot_size - 1, banked_number(&pool), slot_tail);
     for (unsigned s = 0; s < machine->sources; ++s)
-        fprintf(o, "    case %u: id = positions_%u_at(((uint32_t)region->bank*0x%zX+off) %% %zu); break;\n", s, s, slot_size, sources[s].size);
+        fprintf(o, "    case %u: position = &positions_%u[((uint32_t)region->bank*0x%zX+off) %% %zu]; break;\n", s, s, slot_size, sources[s].size);
     fprintf(o, "    default: return game_banked_guarded_step();\n    }\n"
-        "    if (!id) return game_banked_guarded_step();\n"
+        "    if (!(id = *position)) return first_visit(position, pc, 4);\n"
         "    bodies[id](); return fragments[id] ? 3 : 1;\n}\n");
     fclose(o);
     banked_write_coverage(dir, positions, covered, periods, &pool, seam_n, 0, guard_n, profile_windows, profile_unsupported, rom_bodies);
@@ -521,7 +549,7 @@ void cg_emit_banked_step(const SmsRom *rom, const GameConfig *cfg, const char *d
     snprintf(path, sizeof path, "%s/game_banked_index.c", dir);
     FILE *o = fopen(path, "w"); if (!o) exit(1);
     fprintf(o, "/* Generated ROM positions and mapper seam variants. */\n#include \"game_banked.h\"\n");
-    banked_array(o, "positions", ids, rom->size);
+    fprintf(o, "static %s positions[%zu];   /* the body of each position, 0 until it runs */\n", banked_number(&pool), rom->size);
     banked_array(o, "seams", seams, seam_n);
     if (fixed) banked_array(o, "fixed_seams", fixed_ids, fixed_n);
     size_t guard_n = banked_write_tables(o, &pool, hash_size);
@@ -530,17 +558,21 @@ void cg_emit_banked_step(const SmsRom *rom, const GameConfig *cfg, const char *d
     const unsigned last = machine->slots - 1;
     banked_step_signature(o);
     fprintf(o, " {\n    uint16_t pc = g_z80.pc; if (pc >= 0x%X) return game_banked_guarded_step();\n", machine->ram_from);
-    fprintf(o, "    uint32_t b[%u] = { ", machine->slots);
-    for (unsigned slot = 0; slot <= last; ++slot) fprintf(o, "%sb%u %% %zu", slot ? ", " : "", slot, period);
-    fprintf(o, " };\n    uint32_t slot = pc >> %u, off = pc & 0x%zX, id;\n    if (", machine->slot_bits, slot_size - 1);
-    if (fixed) fprintf(o, "pc >= 0x%zX && pc < 0x%zX) id = fixed_seams_at((pc-0x%zX)*%zu+b[0]);\n    else if (",
+    /* The bank of the slot of pc, and of the one after it, chosen from the registers: no array in memory for every instruction. */
+    fprintf(o, "    uint32_t slot = pc >> %u, off = pc & 0x%zX, id, bank = (uint32_t)(", machine->slot_bits, slot_size - 1);
+    for (unsigned slot = 0; slot < last; ++slot) fprintf(o, "slot == %u ? b%u : ", slot, slot);
+    fprintf(o, "b%u) %% %zu;\n    if (", last, period);
+    if (fixed) fprintf(o, "pc >= 0x%zX && pc < 0x%zX) id = fixed_seams_at((pc-0x%zX)*%zu+bank);\n    else if (",
         fixed_tail, fixed, fixed_tail, period);
-    fprintf(o, "off >= 0x%zX && slot < %u) id = seams_at(((off-0x%zX)*%zu+b[slot])*%zu+b[slot+1]);\n",
-        slot_tail, last, slot_tail, period, period);
-    if (fixed) fprintf(o, "    else id = positions_at(((pc < 0x%zX ? 0 : b[slot]*0x%zX)+off) %% %zu);\n", fixed, slot_size, rom->size);
-    else fprintf(o, "    else id = positions_at((b[slot]*0x%zX+off) %% %zu);\n", slot_size, rom->size);
-    fprintf(o, "    if (!id || (slot == %u && off + lengths[id] + fragments[id] > 0x%zX)) return game_banked_guarded_step();\n"
-        "    bodies[id](); return fragments[id] ? 3 : 1;\n}\n", last, slot_size);
+    fprintf(o, "off >= 0x%zX && slot < %u) id = seams_at(((off-0x%zX)*%zu+bank)*%zu+(uint32_t)(", slot_tail, last, slot_tail, period, period);
+    for (unsigned slot = 1; slot < last; ++slot) fprintf(o, "slot == %u ? b%u : ", slot - 1, slot);
+    fprintf(o, "b%u) %% %zu);\n", last, period);
+    if (fixed) fprintf(o, "    else {\n        uint32_t at = ((pc < 0x%zX ? 0 : bank*0x%zX)+off) %% %zu;\n", fixed, slot_size, rom->size);
+    else fprintf(o, "    else {\n        uint32_t at = (bank*0x%zX+off) %% %zu;\n", slot_size, rom->size);
+    /* Only the last slot comes here in its last bytes: what follows it is RAM, so only an instruction that ends inside is kept. */
+    fprintf(o, "        if (!(id = positions[at])) return first_visit(&positions[at], pc, off < 0x%zX ? 4 : 0x%zX - off);\n    }\n"
+        "    if (!id) return game_banked_guarded_step();\n"
+        "    bodies[id](); return fragments[id] ? 3 : 1;\n}\n", slot_tail, slot_size);
     fclose(o);
     banked_write_coverage(dir, rom->size, covered, period, &pool, seam_n, fixed_n, guard_n, profile_windows, profile_unsupported, rom_bodies);
     free(pool.hash); free(pool.ops); free(ids); free(seams); free(fixed_ids);

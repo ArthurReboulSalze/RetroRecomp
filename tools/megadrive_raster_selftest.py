@@ -8,7 +8,7 @@ from retrorecomp.platforms import build_executable, cmake_target_args
 from retrorecomp.core import run,toolchain
 from retrorecomp.megadrive_runtime import timing_vdp
 
-# Written here, not in native/md_raster_checks.c: a file under native/ is part of every Mega Drive game's quick-state key (console16_state.state_layout_files).
+# Written here and not in native/md_raster_checks.c, which was part of every Mega Drive game's quick-state key until 1.15.7.
 TABLES = '''/* The table bits each width ignores: the same picture whatever they hold, and a bit in use moves the table (the control). */
 static void tables(int h40) {
  const unsigned window_unused=h40?0x3:0x1,window_used=h40?0x4:0x2,sprite_unused=h40?1:0,sprite_used=h40?2:1;

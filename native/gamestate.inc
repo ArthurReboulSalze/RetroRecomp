@@ -245,6 +245,24 @@ static int smsrecomp_state_load_from(const wchar_t *path) {
     free(data); return result;
 }
 static int smsrecomp_state_load(void) { return smsrecomp_state_load_from(NULL); }
+/* The host's own call (rrhk_sms.c), for a caller that stands at a completed instruction (the frame edge, smsrecomp_defer_frame):
+ * `path` is written or read at once, with the same capture, envelope and checks as a request's; a save writes a temporary file
+ * beside it, flushed, and moves it over. RR_STATE_INVALID with the reference interpreter or the functions engine,
+ * RR_STATE_IO_ERROR for an empty or too long path. Declared by its caller: gamestate.h is shared with other machines. */
+int smsrecomp_state_file_now(const wchar_t *path, bool load) {
+#ifdef SMSRECOMP_BANKED_AOT
+    if (getenv("SMSRECOMP_REFERENCE")) return RR_STATE_INVALID;
+    /* Room kept for the temporary name beside the file ("." + process id + ".tmp"). */
+    if (!path || !path[0] || wcslen(path) + 32 > RETRO_PATH_CAP) return RR_STATE_IO_ERROR;
+    const int result = load ? smsrecomp_state_load_from(path) : smsrecomp_state_save_to(path);
+    fprintf(stderr, "[gamestate] %s result=%d guest_frame=%llu guest_pc=%04X\n",
+        load ? "load" : "save", result, (unsigned long long)g_frame, g_z80.pc);
+    return result;
+#else
+    (void)path; (void)load;
+    return RR_STATE_INVALID;
+#endif
+}
 static void smsrecomp_state_service(void) {
     int operation = smsrecomp_state_pending;
     if (!operation) return;

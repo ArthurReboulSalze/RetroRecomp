@@ -730,7 +730,7 @@ class PublishedBaseTests(BaseHarness):
         self.assertEqual([(call.args, call.kwargs) for call in note.call_args_list],
                          [(('sms', IDENTITY), {'rejected': True}), (('sms', IDENTITY), {'rejected': False})])
 
-    def test_the_window_says_what_the_base_gave_in_every_language(self):
+    def test_the_log_says_what_the_base_gave_in_english_in_every_language(self):
         from queue import Queue
         from retrorecomp import ui_bridge
         from retrorecomp.i18n import tr
@@ -750,32 +750,30 @@ class PublishedBaseTests(BaseHarness):
             owner.language = code
             owner.base_notice_given = False
             text = log(received)
-            self.assertEqual(text, [tr('shared_base_received', code, version=412, games=3)])
+            self.assertEqual(text, [tr('shared_base_received', 'en', version=412, games=3)], code)      # the log is English in every language
             self.assertIn('412', text[0])
             self.assertIn('3', text[0])
-            if code != 'en':
-                self.assertNotEqual(text[0], tr('shared_base_received', 'en', version=412, games=3), code)
             self.assertEqual(len(log({**received, 'games': 0})), 1)
             self.assertEqual(log({**received, 'games': 0}, summary={'roms': 0}), [], 'the sync of the account says it')
             self.assertEqual(len(log({'version': 4, 'games': 0, 'asked': 1, 'note': 'format', 'format': 2, 'error': None})), 1)
             problem = log({'version': 4, 'games': 0, 'asked': 1, 'note': None, 'error': online.ServiceError(200, 'verify'),
                            'offline': False})
-            self.assertEqual(problem, [tr('shared_base_unavailable', code, error=tr('base_error_verify', code))])
+            self.assertEqual(problem, [tr('shared_base_unavailable', 'en', error=tr('base_error_verify', 'en'))])
             self.assertEqual(log({'version': None, 'games': 0, 'asked': 1, 'note': 'no_base', 'error': None}), [])
             # An update that came in is said, with its size.
             updated = {**received, 'games': 0, 'update': {'source': 'delta', 'version': 412, 'previous': 410,
                                                           'downloaded_bytes': 3 * 1048576, 'error': None}}
-            self.assertEqual(log(updated)[0], tr('base_updated', code, version=412, size='3.0 MiB'))
+            self.assertEqual(log(updated)[0], tr('base_updated', 'en', version=412, size='3.0 MiB'))
             # No connection: the local base is said to be used, and with none, the full discovery,
             # in the log and as one notice per session.
             offline = {'version': 412, 'games': 0, 'asked': 1, 'note': None, 'offline': True,
                        'error': online.ServiceConnectionError(), 'update': None}
-            self.assertEqual(log(offline), [tr('base_local_offline', code, version=412)])
+            self.assertEqual(log(offline), [tr('base_local_offline', 'en', version=412)])
             nothing = {'version': None, 'games': 0, 'asked': 1, 'note': None, 'offline': True,
                        'error': online.ServiceConnectionError(), 'update': None}
             first = lines(nothing)
-            self.assertEqual(first, [('log', tr('base_none', code)), ('notice', tr('base_none', code))])
-            self.assertEqual(lines(nothing), [('log', tr('base_none', code))], 'the notice comes once')
+            self.assertEqual(first, [('log', tr('base_none', 'en')), ('notice', tr('base_none', code))])      # the notice is a dialog's: the player's language
+            self.assertEqual(lines(nothing), [('log', tr('base_none', 'en'))], 'the notice comes once')
             self.assertEqual(lines(nothing, quiet=True), [], 'a game asked for in the middle of a batch says nothing')
             if code != 'en':
                 self.assertNotEqual(tr('base_none', code), tr('base_none', 'en'))

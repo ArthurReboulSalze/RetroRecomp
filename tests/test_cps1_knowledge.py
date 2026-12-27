@@ -19,6 +19,7 @@ from retrorecomp import cps1_knowledge, knowledge, knowledge_exchange as kx, onl
 from tests import test_paths_exchange as paths_exchange
 from tests import test_shared_base as shared_base
 from tests.test_paths_schema import cps1_document
+from tests.pinned_sources import generator_changed
 
 IDENTITY = '2' * 64
 KEY = f'cps1:{IDENTITY}'
@@ -225,10 +226,10 @@ class EngineTests(unittest.TestCase):
                 self.assertNotEqual(moved[1], base[1], 'the sound core moves with ' + name)
                 self.assertNotEqual(moved[0], base[0], 'the 68000 core moves with ' + name)
         # The 68000 semantics come from the Mega Drive recompiler: its pin moves the 68000 core only.
-        from retrorecomp.console16 import REPOSITORIES
+        from retrorecomp.engine_checkouts import REPOSITORIES
         cps1_knowledge.engine_parts.cache_clear()
         pinned = dict(REPOSITORIES, md=(REPOSITORIES['md'][0], '5' * 40))
-        with patch('retrorecomp.console16.REPOSITORIES', pinned):
+        with patch('retrorecomp.engine_checkouts.REPOSITORIES', pinned):
             moved = cps1_knowledge.engine_parts()
         self.assertNotEqual(moved[0], base[0])
         self.assertEqual(moved[1], base[1])
@@ -257,12 +258,13 @@ class EngineTests(unittest.TestCase):
 
     # The Python that generates the code a RAM path becomes. Editing one of these files without raising
     # cps1_knowledge.GENERATOR_REVISION would let a path validated by the old code count as qualified for the
-    # new one, so this test fails until both are done: raise the revision, then update the digests below.
+    # new one, so this test fails until the pins follow: its message says when the revision is raised and when it is not.
     PINNED_SOURCES = {
         'retrorecomp/cps1_codegen.py': None, 'retrorecomp/cps1_build.py': None, 'retrorecomp/cps1_kabuki.py': None,
         'retrorecomp/m68000.py': None,
         'retrorecomp/neogeo_codegen.py': None, 'retrorecomp/neogeo_z80.py': None, 'retrorecomp/megadrive_z80.py': None,
-        'retrorecomp/m68000_state_rules.py': None, 'retrorecomp/megadrive_rules.py': None, 'retrorecomp/dense_tables.py': None}
+        'retrorecomp/m68000_state_rules.py': None, 'retrorecomp/megadrive_rules.py': None, 'retrorecomp/dense_tables.py': None,
+        'retrorecomp/m68000_decoder_tool.py': None, 'retrorecomp/musashi_fixes.py': None, 'retrorecomp/megadrive_z80_timing.py': None}
     PINNED_REVISION = 1
 
     def test_the_generator_sources_are_pinned_to_their_revision(self):
@@ -272,9 +274,7 @@ class EngineTests(unittest.TestCase):
         pins = json.loads((Path(__file__).with_name('cps1_generator_pins.json')).read_text(encoding='utf-8'))
         self.assertEqual(pins['revision'], cps1_knowledge.GENERATOR_REVISION,
                          'GENERATOR_REVISION changed: update tests/cps1_generator_pins.json')
-        self.assertEqual(pins['sources'], found,
-                         'A CPS-1 generator source changed: raise cps1_knowledge.GENERATOR_REVISION (the CPS-1 paths '
-                         'qualified by the old code must be validated again), then update tests/cps1_generator_pins.json')
+        self.assertEqual(pins['sources'], found, generator_changed('CPS-1', 'cps1_knowledge', 'tests/cps1_generator_pins.json'))
 
 
 class Library:

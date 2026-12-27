@@ -109,7 +109,7 @@ SEGAGENESISRECOMP = Upstream(
     'PolyForm Noncommercial 1.0.0 plus retained vendor licences',
     'the recompiler, runner/ and m68k_interp.c (adapted by m68000.adapt_semantics for Mega Drive, Neo Geo, CPS-1, '
     'X68000); runner/cd is not used',
-    Pin('dict', 'retrorecomp/console16.py', 'REPOSITORIES', 'md', 1), checkout='segagenesisrecomp')
+    Pin('dict', 'retrorecomp/engine_checkouts.py', 'REPOSITORIES', 'md', 1), checkout='segagenesisrecomp')
 M68K_RECOMP_CORE = Upstream(
     'm68k-recomp-core', 'mstan/m68k-recomp-core', 'main', '68000 decoder (submodule of segagenesisrecomp)',
     "PolyForm Noncommercial 1.0.0; also MIT on its author's own contributions only (grant of 27 November 2026), third-party ones unchanged", 'common/m68k_decoder.h, read by the Mega Drive, Neo Geo, CPS-1 and X68000 generators and by the index of native steps of the Amiga',
@@ -138,7 +138,7 @@ SNESRECOMP = Upstream(
     'snesrecomp', 'RetroPortingToolKit/snesrecomp', 'main', 'Super Nintendo interpreter and runner',
     'PolyForm Noncommercial 1.0.0 plus MIT/ISC and other retained vendor licences',
     'the 65816 interpreter, SPC700/DSP core and runner/ (runtime and adapters); the analyser is not used',
-    Pin('dict', 'retrorecomp/console16.py', 'REPOSITORIES', 'snes', 1), checkout='snesrecomp')
+    Pin('dict', 'retrorecomp/engine_checkouts.py', 'REPOSITORIES', 'snes', 1), checkout='snesrecomp')
 PCENGINERECOMP = Upstream(
     'pcenginerecomp', 'rages4calm/pcenginerecomp', 'main',
     'PC Engine HuC6280 recompiler (Python analysis and emitter) and C++ runtime', 'MIT (with the BSD MAME opcode notice and '
@@ -158,7 +158,9 @@ CDIPC = Upstream(
     'cartridge and MPEG decoders; fetched at the pin when a conversion needs them (no copy in the repository)',
     _py('retrorecomp/cdi_engine.py', 'ENGINE_REV'), checkout='cdipc')
 SATURN_ENGINE = Upstream(
-    'saturnllr', 'mstan/saturnllr', 'main', 'Sega Saturn machine (in development)', "PolyForm Noncommercial 1.0.0; used with its author's permission",
+    'saturnllr', 'mstan/saturnllr', 'main', 'Sega Saturn machine (in development)', "PolyForm Noncommercial 1.0.0; used with its author's permission. "
+    "Its submodules keep their own terms (its LICENSING.md, in the game's notices): recomp-presentation-core (MIT) gives the PNG writer of the "
+    "check run's pictures; recomp-audio-core (MIT) is configured, not built (only the engine's own window links it)",
     'the whole machine, staged per conversion with our patches (retrorecomp/saturn_engine.py); cloned at the pin when a conversion needs it',
     _py('retrorecomp/saturn_engine.py', 'ENGINE_COMMIT'), checkout='saturnllr')
 M68K_CORE_CDI = Upstream(
@@ -179,6 +181,12 @@ BEETLE_PSX = Upstream(
     'no SPIRV-Cross, no HDR transform), fetched at the pin when a conversion needs it and compiled into the game (no copy in the '
     'repository)',
     _py('retrorecomp/psx_beetle.py', 'BEETLE_REV'), checkout='beetle-psx')
+PSXRECOMP = Upstream(
+    'psxrecomp', 'RetroPortingToolKit/psxrecomp', 'master', 'PlayStation, second core (in development, developer only)',
+    "PolyForm Noncommercial 1.0.0 with additional permissions (its LICENSE and PERMISSIONS.md); used with its author's permission",
+    'its translators and its runtime, built from a checkout at the pin (retrorecomp/psxr_engine.py); nothing of it in the repository '
+    '(our corrections are our own lines, placed by line number and digest); its docs/PROVENANCE.md names code that follows Beetle PSX and DuckStation, so no game of it is published',
+    _py('retrorecomp/psxr_engine.py', 'PSXRECOMP_REV'), checkout='psxrecomp')
 VULKAN_HEADERS = Upstream(
     'Vulkan-Headers', 'KhronosGroup/Vulkan-Headers', 'main', 'the Vulkan C headers the PlayStation\'s Vulkan renderer compiles against',
     'Apache-2.0 OR MIT (taken under MIT: licenses/beetle-psx.md)',
@@ -205,6 +213,7 @@ MAME = Upstream(
     _py('retrorecomp/cps1_catalogue.py', 'MAME_REVISION'), also=(_py('tools/mame_driver_parse.py', 'MAME_REVISION'), _py('retrorecomp/cps2_catalogue.py', 'MAME_REVISION'),
                                                                _py('retrorecomp/konami_catalogue.py', 'MAME_REVISION'),
                                                                _py('retrorecomp/gx400_catalogue.py', 'MAME_REVISION'),
+                                                               _py('retrorecomp/mitchell_catalogue.py', 'MAME_REVISION'),
                                                                _py('retrorecomp/sys16_catalogue.py', 'MAME_REVISION'),
                                                                _py('retrorecomp/xboard_catalogue.py', 'MAME_REVISION'),
                                                                _py('retrorecomp/yboard_catalogue.py', 'MAME_REVISION'),
@@ -269,6 +278,18 @@ VAMIGA = Upstream(
     'Core/ only, copied into a build folder and adapted by retrorecomp/amiga_vamiga.py (each replacement must find its pinned '
     'text exactly once); the application and its tests are not used',
     _py('retrorecomp/amiga_vamiga.py', 'VAMIGA_REV'), checkout='vamiga')
+MAME_CDTV = Upstream(
+    'mame-cdtv', 'mamedev/mame', 'master', 'Commodore CDTV: the CR-511-B drive and the 6525 port chip our model is rewritten from', 'BSD-3-Clause',
+    'nothing is compiled: native/amiga_cdtv/cr511.cpp and tpi6525.h are rewritten from two files; its DMA controller of the CDTV is GPL and was not read',
+    _py('retrorecomp/amiga_cd32_build.py', 'MAME_REVISION'),
+    watch=('src/devices/machine/cr511b.cpp', 'src/devices/machine/6525tpi.cpp'))
+COPPERSCREEN = Upstream(
+    'copperscreen', 'ilehtoranta/CopperScreen', 'main', 'Amiga CD32: the Akiko chip and its CD drive our model is rewritten from',
+    'MIT; its author names WinUAE (GPL-2.0) as his reference for the chip (licenses/copperscreen.md)',
+    'nothing is compiled: native/amiga_cd32/akiko.cpp and the travel times of cd_board.h are rewritten from three of its files',
+    _py('retrorecomp/amiga_cd32_build.py', 'COPPERSCREEN_REV'),
+    watch=('CopperMod.Amiga.Lightweight/LightweightAkiko.cs', 'CopperMod.Amiga.Lightweight/LightweightAkikoCd.cs',
+           'CopperMod.Amiga.Lightweight/LightweightCd32Eeprom.cs'))
 HATARI = Upstream(
     'hatari', 'hatari/hatari', 'main',
     'Atari ST machine (WinUAE cycle-exact 68000, Shifter/GLUE/MMU video, YM2149, MFP, IKBD, WD1772 and DMA, IPF/STX/MSA readers) '
@@ -307,7 +328,7 @@ CBIOS = Upstream(
 
 EMU2413 = Upstream(
     'emu2413', 'digital-sound-antiques/emu2413', 'develop', 'YM2413 (OPLL) sound chip: MSX-MUSIC on the MSX family', 'MIT',
-    'emu2413.c and emu2413.h v1.6.4, vendored unmodified in native/msx_machine/emu2413/ (the commit and the files\' SHA-256 in '
+    'emu2413.c and emu2413.h v1.7.1, vendored unmodified in native/msx_machine/emu2413/ (the commit and the files\' SHA-256 in '
     'revision.json, the same files the NES engine vendors); compiled into an MSX2+ game and an MSX or MSX2 one that plays FM, with its notice (licenses/emu2413.md)',
     Pin('json', 'native/msx_machine/emu2413/revision.json', 'commit'))
 
@@ -357,7 +378,7 @@ CCACHE = Upstream(
     _py('retrorecomp/object_store.py', 'CCACHE_VERSION'), tag='v{}', shared_by=('*',))
 UPX = Upstream(
     'UPX', 'upx/upx', 'devel', 'executable packer for the finished games', 'GPL with special exception for packed executables',
-    'the official 5.3.0 binaries (Windows and Linux) and the corresponding source archive in licenses/',
+    'the official 5.3.1 binaries (Windows and Linux) and the corresponding source archive in licenses/',
     _py('retrorecomp/packing.py', 'UPX_VERSION'), tag='v{}', shared_by=('*',))
 SST_Z80 = Upstream(
     'SingleStepTests/z80', 'SingleStepTests/z80', 'main', 'independent Z80 test vectors (development tests only)', 'MIT',
@@ -439,6 +460,8 @@ MACHINE_UPSTREAMS: dict[str, tuple[Upstream, ...]] = {
     'konami': (SEGAGENESISRECOMP, M68K_RECOMP_CORE, GEOLITH, YMFM, MAME),
     # Konami's GX400 family: the same.
     'gx400': (SEGAGENESISRECOMP, M68K_RECOMP_CORE, GEOLITH, YMFM, MAME),
+    # Mitchell's Kabuki board: one Z80 (Geolith's core), ymfm's YM2413; MAME's driver is the model.
+    'mitchell': (GEOLITH, YMFM, MAME),
     # The Sega System 16 and System 18: the CPS-1's route.
     'sys16': (SEGAGENESISRECOMP, M68K_RECOMP_CORE, GEOLITH, YMFM, MAME),
     'sys18': (SEGAGENESISRECOMP, M68K_RECOMP_CORE, GEOLITH, YMFM, MAME),
@@ -455,13 +478,15 @@ MACHINE_UPSTREAMS: dict[str, tuple[Upstream, ...]] = {
     # Everything the Amiga's native code comes from is vAmiga's Moira: its handlers, and the instructions' lengths through its disassembler.
     'amiga': (VAMIGA,),
     'a1200': (VAMIGA,),          # the same vAmiga and Moira, run with the A1200 model
+    'cd32': (VAMIGA, COPPERSCREEN, LIBCHDR),           # the Amiga CD32: the A1200 model, with the drive and Akiko of native/amiga_cd32; of libchdr, two decoders it bundles
+    'cdtv': (VAMIGA, MAME_CDTV, COPPERSCREEN, LIBCHDR),           # the Commodore CDTV: the Amiga 500 model, with the board of native/amiga_cdtv (its head takes the CD32's times)
     # The Atari ST runs on Hatari; the decoder of m68k-recomp-core will structure its guarded native steps (the bodies are Hatari's
     # own handlers), under Matthew Stan's permission of 6 November 2026 to combine it with GPL code in Retro-Recomp's exports.
     'atarist': (HATARI, EMUTOS, SEGAGENESISRECOMP, M68K_RECOMP_CORE),
     # The Nintendo 64 runs on Mupen64Plus-Next; its native blocks call the core's own instruction functions.
     'n64': (MUPEN64PLUS_NEXT,),
     'scummvm': (SCUMMVM, FREETYPE, LIBOGG, LIBVORBIS, LIBFLAC, LIBMAD),
-    'psx': (BEETLE_PSX, VULKAN_HEADERS),
+    'psx': (BEETLE_PSX, VULKAN_HEADERS, PSXRECOMP),
     # The MSX runs on the banked Z80 chain of the Master System (smsggrecomp's generator on the MSX's own region map) and boots C-BIOS.
     'msx': (SMSGGRECOMP, Z80_RECOMP_CORE, CBIOS, EMU2413),
     'msx2': (SMSGGRECOMP, Z80_RECOMP_CORE, CBIOS, EMU2413),
@@ -550,7 +575,7 @@ def pin_of(upstream: Upstream, root: Path = ROOT, *, allow_git: bool = True) -> 
         return None
     try:
         done = subprocess.run(['git', '-C', str(checkout), 'ls-tree', revision, upstream.pin.path],
-                              capture_output=True, text=True, timeout=30, check=True,
+                              capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=30, check=True,
                               creationflags=subprocess.CREATE_NO_WINDOW if sys.platform == 'win32' else 0)
     except (OSError, subprocess.SubprocessError):
         return None

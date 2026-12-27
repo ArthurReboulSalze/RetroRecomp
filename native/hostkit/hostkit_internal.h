@@ -83,6 +83,8 @@ typedef struct RrhkRun {
     int ghost_w, ghost_h, ghost_pitch;
     uint64_t ghost_frame;
     bool ghost_valid;
+    uint32_t *lit;             /* the picture with a look's boost in it (lit_picture) */
+    size_t lit_size;
     /* One iteration is begin (events, state requests, pads, the machine's frame) then end (sound, picture, pacing); a guest
      * that owns the loop runs between the end of one and the begin of the next. What the two halves share: */
     bool ran;                      /* this iteration ran the machine (no menu, no pause) */
@@ -161,10 +163,24 @@ void rrhk_sync_notice(void);              /* the outcome, named by a notice */
 #define RRHK_KEY_PRECISION (SDL_NUM_SCANCODES + 28)    /* the "Precision mode" row (G10, D57) */
 #define RRHK_KEY_PAD_LIGHT (SDL_NUM_SCANCODES + 29)    /* the "Pad light" row (D61, 7 December 2026) */
 #define RRHK_KEY_FIT (SDL_NUM_SCANCODES + 30)          /* the "Fit the picture" row (D65, 13 December 2026): opens the bar */
+#define RRHK_KEY_CRT_MASK (SDL_NUM_SCANCODES + 31)     /* the "CRT mask" row (D35), while a CRT look is shown */
+#define RRHK_KEY_TOUCH_STICK (SDL_NUM_SCANCODES + 32)  /* the "Touch pad" row, where the pad is drawn on the screen (Android) */
 /* D57: the graphics rows of a machine with graphics options, in the options list: RRHK_KEY_GFX_ROW + the row of rrhk_graphics_rows */
 #define RRHK_KEY_GFX_ROW (SDL_NUM_SCANCODES + 64)
 /* G1 (Arthur, 6 December 2026, choice B): the kit's menus at 66 % of the window (rr_menu_panel_layout), the game visible around */
-#define RRHK_PANEL_PERCENT 66
+#define RRHK_BAR_PERCENT 66            /* the bar of « Fit the picture »: the picture must stay in sight */
+/* larger under a finger: a line of 66 % is 2.5 mm tall on a phone */
+#define RRHK_PANEL_PERCENT (rrhk_touched ? 94 : RRHK_BAR_PERCENT)
+#define TOUCH_MARK 0x52               /* a key the kit sends itself (SDL_KeyboardEvent.padding2): no keyboard is in use */
+extern bool rrhk_touched;              /* a finger is what the player uses now (rrhk_touch.inc) */
+/* Android has no window: a game fills its screen, whose rate is the phone's. No « Windowed », « Real full screen » nor « Sync to display ». */
+#ifdef __ANDROID__
+#define RRHK_NO_WINDOW 1
+#define RRHK_FIRST_DISPLAY 2           /* Fit to screen */
+#else
+#define RRHK_NO_WINDOW 0
+#define RRHK_FIRST_DISPLAY 0
+#endif
 
 /* D54 (rrhk_refresh.inc): « Real full screen: ON / OFF » (OFF: borderless), for every game of this PC. */
 #define RRHK_REFRESH_GAP RRHK_SYNC_AUTO_GAP   /* a rate Sync to display's Auto locks to is the game's (SDL 2 lists whole hertz) */
@@ -277,6 +293,7 @@ bool rrhk_options_rewind(int menu);         /* D53: player 1's Rewind combinatio
 /* main.c (rrhk_rewind.inc, D53): rewind offered on this machine in this run, its ring on, the row's value, the row's next value. */
 bool rrhk_rewind_offered(void);
 bool rrhk_rewind_on(void);
+bool rrhk_rewinding(void);              /* held now: the machine is in its past, its side effects off */
 void rrhk_rewind_forget(void);            /* a reset: the copies go (Shift+F1) */
 const char *rrhk_rewind_value(void);
 void rrhk_rewind_cycle(void);
@@ -299,6 +316,7 @@ int rrhk_pad_keys_option(const char *key, const char *value);   /* 0 not one, 1 
 bool rrhk_pad_keys_differ(void);               /* the match's map is not this PC's */
 void rrhk_pad_key_open(void);                  /* the chooser, on the selected row */
 void rrhk_pad_key_close(void);
+bool rrhk_pad_key_choosing(void);              /* the chooser is open */
 bool rrhk_pad_key_event(const SDL_Event *event, bool repeated);      /* repeated: a held direction's own press (events.c), no button held */
 void rrhk_key_rows_settle(void);               /* input.c: a « Key » row's default button that something else uses is dropped */
 unsigned rrhk_combo_buttons(void);             /* options.c: every pad button the player's combinations use */
@@ -438,7 +456,7 @@ extern RrhkMotionDevice rrhk_motion_device;
 
 /* main.c (rrhk_saves.inc): the save menu, the first F2 tile. A row of slots at the bottom (the quick save first, which this menu
  * only loads, then numbered slots), each with the picture the machine showed when it was saved, pixel for pixel; Undo and Redo
- * above it on the left. Offered out of a session, on a machine whose quick states are written at once (not state_deferred). */
+ * above it on the left. Offered out of a session, on a machine that keeps quick states (not no_states). */
 bool rrhk_saves_offered(void);
 extern int rrhk_pack_refused;
 bool rrhk_saves_slot_shown(int slot);  /* saves.inc: the page shows that slot's picture (the self-tests) */
@@ -447,6 +465,7 @@ bool rrhk_pack_pending(void);           /* pack.inc: a packing behind the game r
 extern int rrhk_pack_test_delay_ms;      /* pack.inc: the worker waits this long first (the self-tests; 0 in a game) */          /* pack.inc: what F8 left to pack behind the game is written (the self-tests) */      /* pack.inc: packed states and pictures refused for a size their file could not give */
 extern void (*rrhk_saves_test_stage)(int stage);   /* saves.inc: the self-test's kill points in a slot's save (NULL in a game) */
 void rrhk_saves_open(void);              /* from the F2 tile: the slots read again from the disk */
+void rrhk_saves_to_slots(void);          /* the slots have the focus again */
 void rrhk_saves_key(SDL_Scancode key);   /* Left/Right: a slot or a button; Up/Down: the buttons or the slots; Enter: load or the
                                           * button; S: save in the slot */
 void rrhk_saves_draw(SDL_Renderer *renderer);
@@ -462,6 +481,13 @@ bool rrhk_fit_frame_press(void);            /* fit.inc: « Frame on this screen 
 const char *rrhk_fit_said(void);            /* what the last one-press frame said, for 2.2 s (the tiles show it), NULL: nothing */
 bool rrhk_game_key(wchar_t *out, size_t cap);   /* profile_switch.inc: this game's name in [<Console>.Frame] */
 const char *rrhk_frame_key_name(void);    /* events.c: its name (« Ctrl+F4 », « Ctrl+Shift+F4 », « Ctrl+Alt+C ») */
+extern bool rrhk_drawn_pad;                 /* touch.inc: the app draws a pad on the screen (arm64/android), and offers its « Touch pad » */
+enum { RRHK_WAYS_CROSS, RRHK_WAYS_STICK, RRHK_WAYS_NONE };        /* the directions of that pad: its cross, a stick where the thumb lands, nothing (a gun game) */
+int rrhk_touch_ways(void);
+const char *rrhk_touch_ways_name(void);
+void rrhk_touch_ways_next(void);
+int rrhk_menu_state(void);                  /* touch.inc: for a pad drawn on the screen (arm64/android) */
+void rrhk_screen_key(int scan, bool down);  /* padkeys.inc: a key of a keyboard drawn on the screen, from any thread */
 bool rrhk_fit_held(void);                   /* events.c: a direction is held on the bar (the save and the looks' overlays wait) */
 extern Uint64 rrhk_test_clock;              /* events.c: the checks' own milliseconds for a held direction; 0 in a game: SDL's */
 int rrhk_fit_measure(int out_w, int out_h);  /* the size that drops the black borders, 100 to 150; 0: nothing to frame */
@@ -488,11 +514,17 @@ const char *rrhk_lcd_style_name(int style);
 enum { RRHK_CRT_PICTURE_INTERNAL, RRHK_CRT_PICTURE_CONSOLE, RRHK_CRT_PICTURES };
 const char *rrhk_crt_picture_name(int picture);
 void rrhk_crt_picture_next(int step);
+/* D35, « CRT mask » (26 December 2026): the size of the mask's stripes. A phone's own pixels are too small to be seen: the game's there. */
+enum { RRHK_CRT_MASK_FIRST = RRHK_NO_WINDOW ? RR_CRT_MASK_GAME : RR_CRT_MASK_SCREEN };
+const char *rrhk_crt_mask_name(int mask);
+void rrhk_crt_mask_next(int step);
 void rrhk_look_style_next(bool lcd, int step);
 void rrhk_crt_style_set(int style);   /* G9: the CRT style an F3 look sets, kept without a notice of its own */
 void rrhk_lcd_style_set(int style);   /* the LCD style an F3 look sets (the soft or the real screen), kept quietly */
+int rrhk_look_light(void);           /* video.c: about how much of the picture's light the filter keeps, of 100 (arm64/android raises the screen's) */
 int rrhk_look_style(void);           /* the style of the look the filter shows: the CRT style, the LCD panel, or -1 for the LCD grid */
 bool rrhk_filter_offered(int filter);   /* whether this machine offers the filter: the LCD on a handheld, xBR and Scale2x without a graphics page */
+void rrhk_crt_pass_mask(int mask);       /* the pass's « CRT mask » (RR_CRT_MASK_*) */
 void rrhk_crt_pass_detail(int detail);   /* the CRT pass and a 3D machine's picture (D35): 0 2D, 1 internal, -n console (mip n) */
 /* An LCD style on the graphics card (scanlines.h rr_lcd_on_card) for the machine's panel; false: not drawn (the real screen then) */
 bool rrhk_lcd_pass_draw(SDL_Renderer *ren, const uint32_t *pixels, int width, int height, int pitch, const SDL_Rect *dst,
@@ -513,6 +545,10 @@ void rrhk_toggle_settings(void);
 const char *rrhk_ctrl_keys(const char *text, char *out, size_t size);   /* a text naming function keys, with Ctrl+ before them while rrhk_fkeys_guest() */
 void rrhk_hub_key(SDL_Scancode key);  /* the F2 tiles: arrows choose, Enter opens the page */
 bool rrhk_hub_in_controls(void);       /* 1.9.0: the F2 Controls sub-page (the players' tiles) is open */
+int rrhk_menu_place(void);                  /* the menu open now, the Controls tiles apart from the others */
+int rrhk_menu_drawn(void);                  /* the one on the last picture */
+Uint32 rrhk_quit_asked_at(void);            /* SDL_GetTicks when the question opened */
+SDL_Rect rrhk_quit_box(void);               /* « Quit? », in the menu's units */
 int rrhk_hub_selected(void);
 int rrhk_hub_tile_of(const char *name);      /* the main page's tile of a kind by name ("saves", "options"...), -1: none */
 int rrhk_hub_lines(int *counts, int most);   /* the tiles of each line, the first first; the number of lines */           /* the selected F2 tile, on the page shown */
@@ -695,6 +731,16 @@ void rrhk_session_axes(int port, int16_t axes[RRHK_AXES]);                      
 bool rrhk_chat_open(void);
 bool rrhk_chat_holds_word(void);               /* open, or closed with a key or button still held from then: neutral word */
 void rrhk_give_key(SDL_Scancode key);         /* a key on « Give the controller » (the host, in turns) */
+bool rrhk_bundle_offered(void);               /* a bundle's game, not in a match or a test run: « Switch game » (rrhk_bundle.inc) */
+bool rrhk_bundle_key(SDL_Scancode key);       /* a key on its screen; true: another game was chosen, this one ends as Quit's Yes */
+void rrhk_bundle_open_start(void);            /* the screen of covers at a bundle's start (RETRO_RECOMP_BUNDLE_START), once */
+void rrhk_bundle_raise(SDL_Window *window);   /* after a switch, the new game's window to the front once (RETRO_RECOMP_BUNDLE_RAISE) */
+bool rrhk_bundle_closing_asks_quit(void);     /* Esc / B on the screen opened at the start: ask « Quit? » */
+bool rrhk_bundle_start_open(void);            /* the screen opened at the start is up (or « Quit? » asked from it): nothing else acts */
+bool rrhk_bundle_event(const SDL_Event *event, bool ours, bool *running);   /* its keys and buttons first; true: the screen's */
+bool rrhk_options_held(void);                 /* a key, button or trigger the combinations see held (rr_options_any_down) */
+void rrhk_bundle_close(void);                 /* the run ends: covers' textures, the foreground handed on after a switch */
+void rrhk_start_plates_again(void);           /* the opening plates once more (after a bundle's screen at the start) */
 bool rrhk_turn_badge(void);                    /* the turn badge shown ([Interface] turn_badge, the options row) */
 void rrhk_toggle_turn_badge(void);
 bool rrhk_resume_offered(void);                /* D38: this game offers « Resume last session » (rrhk_resume.inc) */

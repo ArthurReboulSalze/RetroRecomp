@@ -33,7 +33,7 @@ class SelectionTests(unittest.TestCase):
 
     @unittest.skipUnless(FIXTURES_PRESENT, 'the SingleStepTests fixtures are not in this tree')
     def test_every_vector_of_a_fixture_is_counted_once(self):
-        expected = {'m68k-groups': 2895, 'm68k-shifts': 834, 'md-prefetch': 2089 + 82, 'md-exceptions': 864}
+        expected = {'m68k-groups': 2895, 'm68k-shifts': 834, 'md-prefetch': 2089 + 109, 'md-exceptions': 864}
         for name in selftest.FIXTURES:
             with self.subTest(fixture=name):
                 tests = selftest.fixture_tests(name)

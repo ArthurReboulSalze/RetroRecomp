@@ -40,17 +40,6 @@ static void help_rows(RrhkHelp *help) {
     if (rr16_compiled_unobserved() || rr16_audio_compiled_unobserved()) rrhk_help_note(help, RRHK_HELP_GAME, "RAM code: compiled, not observed");
 }
 
-/* A save file the game could not use never stops it: it is set aside and the game starts blank; the player is told once. */
-static void before_frame(const RrhkAudioProbe *audio, uint64_t input_frame) {
-    static bool said;
-    (void)audio; (void)input_frame;
-    if (said) return;
-    said = true;
-    unsigned state = rr16_save_notice();
-    if (state == 1) rrhk_notice(rr_tr("Save unreadable: set aside"), 6000);
-    else if (state == 2) rrhk_notice(rr_tr("Save unreadable: saving is off"), 6000);
-}
-
 /* A game on the converter's list of Super Multitap games reads the pads 3 and 4 in a session of three or four seats, through a tap in
  * console port 2 (snes_backend.c, RR_SN_MULTITAP); the others two pads. */
 int rr16_snes_players(void);
@@ -152,7 +141,7 @@ const RrhkMachine *rrhk_adapter(void) {
             .wheel = RRHK_WHEEL_PLUGGED, .page = RR16_GUN ? &rrhk_pointer_page : NULL,
             /* the Konami Justifier has a trigger and Start: its second control is the shot off the screen (the shell's) */
             .pointer_trigger_only = RR16_GUN == RR_GUN_JUSTIFIER, .pointer_optional = RR16_GUN_OPTIONAL != 0,
-            .help_rows = help_rows, .before_frame = before_frame,
+            .help_rows = help_rows, .save_notice = rr16_save_notice,
             .settings_loaded = settings_loaded, .precision = precision,
         };
     }

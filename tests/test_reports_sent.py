@@ -80,7 +80,9 @@ class Grouped(Base):
         host.results = {key: {'status': 'error', 'message': text} for key, text in messages.items()}
         host.language, host.logged, host.events = 'en', [], []
         host.tr = lambda key, **values: key + ''.join(f' {value}' for value in values.values())
+        host.tr_en, host.en = host.tr, host         # the log's English: the same stand-in
         host.log = host.logged.append
+        host.log_tr = lambda key, **values: host.log(host.tr(key, **values))
         host.channel = types.SimpleNamespace(event=lambda name, **fields: host.events.append((name, fields)))
         host.report_context = lambda key, game, log: {'game': {'system': 'nes', 'identity': SHA[key], 'title': f'Game {key}'},
                                                       'error': messages[key], 'log': log, 'report': None, 'roots': []}

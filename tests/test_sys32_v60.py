@@ -105,6 +105,25 @@ class StagedCoreTests(unittest.TestCase):
         self.assertGreater(result['invalid'], 500)
 
 
+class ModelVectorTests(unittest.TestCase):
+    def test_the_core_and_the_native_step_against_the_model(self):
+        if not all((sys32_mame.directory() / name).is_file() for name in sys32_mame.FILES):
+            self.skipTest('the pinned MAME sources are not in .deps')
+        try:
+            from retrorecomp.core import toolchain
+            toolchain()
+        except Exception as error:      # no compiler in this installation
+            self.skipTest(f'no C toolchain: {error}')
+        spec = importlib.util.spec_from_file_location('sys32_v60_vectors', ROOT / 'tools' / 'sys32_v60_vectors.py')
+        tool = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(tool)
+        with tempfile.TemporaryDirectory() as folder:
+            result = tool.run_checks(Path(folder), limit=40)
+        self.assertEqual(result['native'], [])                          # the native step is the core's
+        self.assertEqual([(entry['mnemonic'], entry['situation'], entry['field']) for entry in result['new']], [])  # no difference nobody has seen
+        self.assertGreater(result['cases'], 4000)
+
+
 class RomAssemblyTests(unittest.TestCase):
     def test_interleaves_and_reloads(self):
         game = {'set': 'x', 'regions': [{'tag': 'maincpu', 'bytes': 16, 'erase': 0xff, 'loads': [

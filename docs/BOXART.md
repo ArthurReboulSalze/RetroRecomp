@@ -252,8 +252,8 @@ an interface module: no stamp moves). On a scratch copy of the executable:
    game's tags;
 3. Windows: the executable's icon group is replaced;
 4. the window icon linked into the program (Linux, and the Master System / Game
-   Gear player) is overwritten in place, same size, only where a BMP of its exact
-   shape holds the previous icon's bytes (read from the icon resource or the
+   Gear player) is overwritten in place, in the room it has, only where an icon of its
+   exact shape (packed since 1.15.7, a BMP before) holds the previous picture (read from the icon resource or the
    launcher's icon), exactly once; anything else leaves the game as it is;
 5. the copy is packed again with the converter's own packing (method, level,
    call filter, `upx -t`);
@@ -318,6 +318,49 @@ reconversion. A game already converted takes the machine's icon through « Apply
 cover has no icon resource to rewrite: it gets one at its next conversion. In the report, `artwork.stand_in` is
 `machine` or `cartridge`, and `artwork.source` still says why the cover is not there (`missing`, `disabled`,
 `forced`); neither counts as box art (the front-end does not show it as one, and the window still asks for a cover).
+
+## Folder icons
+
+The games folder shows Retro-Recomp's icon in the file manager, and each machine's folder under it shows that machine's cartridge (the
+icons of the set above). The layout is the one of today: `Games`, then one folder a machine; nothing moves. Options, « Folder icons »
+(`folder_icons`, on by default, one constant: `folder_icons.DEFAULT_ON`); `retro-recomp folder-icons [on|off]` from a terminal. The
+folders that already exist are marked when the option is switched on and at each start (in a worker, after the window is up); a
+conversion marks the folder it made. Presentation only, like a cover: no stamp moves and no game is converted again.
+
+**Which folders.** The games folder of Options (never a drive's or a share's root itself: its machine folders are marked and « off »
+finds them) and its direct children named like a machine's export folder that hold an export of ours (`datas/Retro-Recomp.ini`,
+`datas/reports`: an emulator's folder called « Neo Geo » is none; bare executables with no `datas` get theirs at their next conversion). A
+conversion marks only inside that games folder: a one-off `--output` is left alone. A link (a junction, a symbolic link) is never
+followed: a machine folder or a `datas` that is one gets nothing. The player's own folders (`Hacks`) are never touched. A `desktop.ini` or
+a `.directory` that is not ours (or whose section Explorer or Dolphin has changed: it is then the player's file), a folder that was
+already SYSTEM, a gio icon that is not ours: left as it is, and that folder gets nothing. Switched off, ours is removed (the file,
+the picture, the mark, an empty `datas` we made), folder by folder: one that refuses is named in the log and the next « off » tries it
+again; an « on » pass in flight stops at its next folder, and a games folder changed in Options has the old one cleaned. A conversion
+by the window, a reconversion or the command line marks each folder once, in a worker or after the batch. The machines' pictures follow the
+« online covers » choice (and `--no-online-cover`): a picture not cached and not allowed to be fetched gives no icon for that folder yet.
+A folder that cannot be written is left, quietly, with one English line in the log for it, and the others go on; an icon never delays or
+fails a conversion or the window's start.
+
+**Windows (run on Windows 11, build 26300).** `desktop.ini` with `IconResource=datas\folder-<8 hex>.ico,0`, hidden and system, and the
+folder marked **system** (read-only works too, but a read-only folder cannot be removed by a plain `rmtree`). The path is relative:
+the icon follows a folder that is moved or copied (robocopy, `copytree` and the shell's copy kept it; `xcopy` without `/H` drops
+the hidden `desktop.ini`, so the plain icon comes back). A folder that already existed is read again at once, with no restart. The
+picture is drawn locally from the machine's PNG, 16 to 256 pixels (about 90 KB), kept in the machine folder's own `datas`, under a
+name made of a digest of its source (the shell keeps the first picture it saw under one name). `tests/test_folder_icons.py` reads
+back what the shell draws, with a positive control (the shell answers « plain folder » to everything unless COM is initialised).
+*Not shown:* through a network share by name or address (SMB loopback to `C$`): the plain icon; `\\localhost` worked. Explorer may not show
+the icon on a share, and a window that is already open may need F5. *Not run:* Windows 10, a folder synchronised by a cloud client
+(these tools are said to skip `desktop.ini`), the owner's NAS, any Explorer window.
+
+**Linux, best effort (read in the desktops' own trackers, never run on a desktop).** Written only where `XDG_CURRENT_DESKTOP` names a
+desktop we know: KDE (Dolphin): `.directory` with `Icon=` (what the player adds to the file stays, « off » removes only our `Icon=` line, found by its shape, a picture of ours under a `datas`, and
+the file only when nothing else is in it); the GNOME family (GNOME, Cinnamon, MATE, Budgie, Unity...): gio. Nothing on Xfce, LXQt or
+a server. KDE: the
+path is **absolute**, because relative paths are an open wish, so that icon does not follow a moved folder (the next pass writes it
+again). `gio set -t string DIR metadata::custom-icon file://…` (where `gio` answers), kept in the user's profile and not in the folder,
+so also absolute. GNOME Files uses it; Nemo and Caja probably do. Known limits of the desktops: not shown on an SMB
+share, ignored by KDE while folder previews are on. The commands and files are tested with `gio` replaced; in WSL `gio set` answers
+« not supported » (no gvfs metadata), so the look was never seen.
 
 ## Removing a cover
 

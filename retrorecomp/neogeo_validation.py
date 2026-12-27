@@ -76,9 +76,9 @@ def qualification_routes(set_name: str = '') -> dict:
 
 def route_arguments(name: str) -> list[str]:
     """Keep discovery and packed replay on the same explicitly named machine."""
-    aes = name.startswith('aes-')
-    enhanced = name.removeprefix('aes-').startswith('enhanced-')
-    return (['--aes'] if aes else []) + (['--enhanced'] if enhanced else [])
+    mode = next((mode for mode in ('aes', 'home') if name.startswith(mode + '-')), '')
+    enhanced = name.removeprefix(mode + '-').startswith('enhanced-')
+    return (['--' + mode] if mode else []) + (['--enhanced'] if enhanced else [])
 
 
 def extended_routes(set_name: str, plans: dict | None = None, *, aes: bool = False) -> dict:
@@ -86,7 +86,7 @@ def extended_routes(set_name: str, plans: dict | None = None, *, aes: bool = Fal
 
     The bounded batch qualifier passes these explicitly. They are not enabled
     for every end-user conversion, and cannot replace the standard routes.
-    An enhanced- prefix selects enhanced MVS; aes-enhanced- selects enhanced AES.
+    An enhanced- prefix selects enhanced MVS; aes-enhanced- selects enhanced AES, home- Home held by the program (neogeo_home).
     """
     routes=qualification_routes(set_name)
     if aes:

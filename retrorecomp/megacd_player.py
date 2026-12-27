@@ -16,7 +16,7 @@ from .core import ASSETS, ConversionError, executable_name, run, toolchain
 from .platforms import build_executable, build_jobs, cmake_target_args, target_id
 
 # Files of native/ a game is built from beside the machine's own, the host kit (hostkit.stage) and the recorder the kit links (feedback.stage).
-GAME_FILES = ('cart_save.c', 'cart_save.h', 'console16_state.c', 'console16_state.h', 'console16_video.h', 'platform_io.c', 'platform_io.h', 'embedded_resources.h',
+GAME_FILES = ('cart_save.c', 'cart_save.h', 'save_read.h', 'save_set_aside.h', 'console16_state.c', 'console16_state.h', 'console16_video.h', 'platform_io.c', 'platform_io.h', 'embedded_resources.h',
               'retro_menu.c', 'retro_menu.h', 'font6x10.h', 'font10x20.h', 'runtime_i18n.h', 'runtime_catalog.inc', 'retro_keyboard.h', 'display_settings.h', 'autofire.h',
               'game_options.h', 'audio_filter.h', 'audio_cushion.h', 'scanline_sdl.h', 'scanlines.h', 'xbr_sdl.h', 'xbr_filter.h', 'scale2x.h')
 PLAYER = ('megacd_main.c', 'megacd_backup.c', 'megacd_sound.cpp', 'megacd_sound.h')

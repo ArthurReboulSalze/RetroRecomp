@@ -42,7 +42,7 @@ reaction to a button, and a large one under 16.7 ms does not make the game slowe
   figures are close to a native Linux's on that processor, not identical, and they are not a measure of another Linux PC.
 - **The spread** is (max − min) / median of the runs, in percent: how much the runs disagree.
 - **The change** in the README is (this median − the previous version's median) / the previous version's median, rounded to
-  the percent, for the same machine, game and system, and only when both were timed the same day: two days differ by more
+  the percent, for the same machine, game (and BIOS) and system, and only when both were timed the same day: two days differ by more
   than most versions do. A change within the spread of either version is noise.
 - **The version** is the converter's that built the game, with its commit when it was not a published release; the date
   is the day of the timed pass.
@@ -178,7 +178,7 @@ reaction to a button, and a large one under 16.7 ms does not make the game slowe
 | psx | PlayStation | Windows | Ape Escape | 3.4042 | 4.6 % | 3 x 240 | 1.9.1 | 2026-11-28 |
 | psx | PlayStation | Windows | Ape Escape | 3.3882 | 6.8 % | 3 x 240 | 1.10.0 | 2026-11-28 |
 | psx | PlayStation | Windows | Ape Escape | 3.4159 | 8.5 % | 5 x 240 | 1.12.1 | 2026-12-14 |
-| psx | PlayStation | Windows | Ape Escape | 4.1797 | 6.6 % | 5 x 240 | 1.15.0 (main 55dcf05b) | 2026-12-14 |
+| psx | PlayStation | Windows | Ape Escape (free BIOS) | 4.1797 | 6.6 % | 5 x 240 | 1.15.0 (main 55dcf05b) | 2026-12-14 |
 | zxs | ZX Spectrum | Windows | Manic Miner | 0.4220 | 3.7 % | 3 x 240 | 1.10.0 | 2026-11-28 |
 | zxs | ZX Spectrum | Linux | Manic Miner | 0.4025 | 4.5 % | 3 x 240 | 1.10.0 | 2026-11-28 |
 | zxs | ZX Spectrum | Windows | Manic Miner | 0.4351 | 1.9 % | 5 x 240 | 1.12.1 | 2026-12-14 |
@@ -252,14 +252,19 @@ A figure of that day has a row when its spread is under 10 % or another reading 
 other reading of the day contradicts it.
 
 - **Faster, beyond the spread:** NES −24 %, Master System −13 %, Game Gear −11 % and PC Engine −3 %.
-- **Slower, beyond the spread:** PlayStation +22 % (next paragraph), Amstrad CPC +9 %, SG-1000 +7 % (+5 % in the afternoon),
-  CPS-1 +4 %, Game Boy Advance +2 % and Super Nintendo +2 %. On the CPC and the SG-1000 that is 0.07 and 0.02 ms a frame.
+- **Slower, beyond the spread:** Amstrad CPC +9 %, SG-1000 +7 % (+5 % in the afternoon), CPS-1 +4 %, Game Boy Advance +2 %
+  and Super Nintendo +2 %. On the CPC and the SG-1000 that is 0.07 and 0.02 ms a frame.
 - **Noise:** Nintendo 64, Amiga 500, Amiga 1200, Atari ST, X68000, Mega Drive, Game Boy, Game Boy Color, ColecoVision, CPS-2
   and ZX Spectrum.
 
-**The PlayStation's +22 % comes from the first four seconds of the game.** The method times 240 frames from power-on.
-In a longer check the same day, 1,500 frames and the better of two runs a side, 1.12.1 took 5.06 ms a frame and 1.15.0
-4.60 ms (−9 %). Only the start costs more, and why is not established.
+**The PlayStation's two figures of that day are not a comparison** (found on 24 December 2026; this page and the README gave
++22 %). The 1.12.1 copy had been converted with the console's own BIOS (`scph1001.bin`), the 1.15.0 copy with the free one
+(OpenBIOS), so the 240 frames from power-on were two different programs. With the console's BIOS the first 95 frames are a
+small black picture (256 × 240) and the large one (640 × 480) starts at frame 100; with the free BIOS a 640 × 472 picture is
+drawn and moves from frame 10 on. Converted again with the same BIOS on both sides, the two versions run the same number of
+instructions and give the same pictures and the same sound over 1,500 frames, with either BIOS. The −9 % given here for 1,500
+frames compared the same two copies and is withdrawn too. The 1.15.0 row says « free BIOS » and is compared with no other
+row.
 
 The MSX and MSX2 have a 1.15.0 row, timed at midday, without a 1.12.1 one: the afternoon's pairs show no difference beyond
 the noise (+1 % and +3 %), but their spreads reach 17 % and 11 %. So their figures are not a comparison with 1.10.0.

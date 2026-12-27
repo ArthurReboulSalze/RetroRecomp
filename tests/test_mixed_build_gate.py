@@ -147,9 +147,9 @@ class Hosts(unittest.TestCase):
         source = (ROOT / 'tools' / 'mixed_build_gate.py').read_text(encoding='utf-8')
         self.assertNotIn('.zip', source)
         self.assertNotIn('192.168', source)
-        publication = (ROOT / 'tools' / 'prepare_publication.py').read_text(encoding='utf-8')
+        from tools.prepare_publication import PUBLIC_FILES
         for name in ('tools/mixed_build_gate.py', 'tests/test_mixed_build_gate.py'):
-            self.assertIn(name, publication)
+            self.assertIn(name, PUBLIC_FILES)
 
 
 if __name__ == '__main__':

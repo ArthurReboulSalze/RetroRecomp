@@ -32,6 +32,7 @@ static void walk_memories(Sys32StateWalk *w) {
     SYS32_STATE_ARRAY(w, B.mixer);
     SYS32_STATE_ARRAY(w, B.shared);
     sys32_state_values(w, sys32_sprite_frame, 2, sizeof(sys32_sprite_frame) / 2);
+    sys32_state_values(w, sys32_sprite_blend, 1, sizeof(sys32_sprite_blend));
     SYS32_STATE(w, B.sound_dummy);
     SYS32_STATE(w, B.sound_bank);
     SYS32_STATE_ARRAY(w, B.sprite_control);

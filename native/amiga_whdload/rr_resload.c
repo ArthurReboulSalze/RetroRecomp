@@ -47,6 +47,8 @@ static int refuse(RrResload *r, uint32_t what, const char *fmt, const char *deta
     return RR_RESLOAD_REFUSED;
 }
 
+#define RR_BASE_VOLUME "WHDLoad"
+
 static void flush(RrResload *r) { if (r->host.flush) r->host.flush(r->host.user); }
 
 void rr_resload_init(RrResload *r, const RrResloadHost *host, uint32_t slave_base, uint16_t version, uint16_t flags) {
@@ -684,6 +686,44 @@ static int load_kick(RrResload *r, uint32_t regs[16]) {
 /* Offsets in the slave structure (whdload.i): ws_kickname (RPTR), ws_kicksize (ULONG), ws_kickcrc (UWORD). */
 enum { WS_KICKNAME = 42, WS_KICKSIZE = 44, WS_KICKCRC = 48 };
 
+enum { WS_KEYEXIT = 31, QUIT_KEY_FIRST = 0x40, QUIT_KEY_LAST = 0x5F };
+
+/* The code at `at` ends the game: TDREASON_OK (-1) pushed, then, at most one bra further, resload_Abort (entry 4) entered by
+   move.l resload(pc),-(a7) and addq.l or addi.l #4,(a7), or by movea.l resload(pc),An and jmp 4(An). One instruction may come first: the
+   interrupts masked (Wild Streets) or the background's colour (Lost Patrol). */
+static int quits_at(const RrResload *r, uint32_t at) {
+    if (rd16(r, at) == 0x46FCu) at += 4;                                                                        /* move #imm,sr */
+    else if (rd16(r, at) == 0x33FCu && rd32(r, at + 4) == 0x00DFF180u) at += 8;                                 /* move.w #imm,$dff180 */
+    if (rd16(r, at) == 0x4878u && rd16(r, at + 2) == 0xFFFFu) at += 4;                                          /* pea -1.w */
+    else if ((rd16(r, at) == 0x4879u || rd16(r, at) == 0x2F3Cu) && rd32(r, at + 2) == 0xFFFFFFFFu) at += 6;     /* pea -1.l, move.l #-1,-(a7) */
+    else return 0;
+    const uint16_t bra = rd16(r, at);
+    if (bra >> 8 == 0x60) at += 2 + (uint32_t)(int32_t)(bra & 0xFF ? (int8_t)(bra & 0xFF) : (int16_t)rd16(r, at + 2));
+    const uint16_t load = rd16(r, at), next = rd16(r, at + 4);
+    if (load == 0x2F3Au) return next == 0x5897u || (next == 0x0697u && rd32(r, at + 6) == 4);
+    return (load & 0xF1FFu) == 0x207Au && next == (0x4EE8u | (load >> 9 & 7)) && rd16(r, at + 6) == 4;
+}
+
+int rr_resload_remove_quit_key(RrResload *r, uint32_t size) {
+    const uint32_t end = r->slave_base + size;
+    int found = 0;
+    if (r->slave_version >= 4) wr8(r, r->slave_base + WS_KEYEXIT, RR_RESLOAD_NO_KEY);      /* an older slave's structure ends before it */
+    for (uint32_t at = r->slave_base + WS_KEYEXIT + 1; at + 6 <= end; at += 2) {
+        const uint16_t op = rd16(r, at), key = rd16(r, at + 2);
+        if ((op & 0xFFF8u) != 0x0C00u && op != 0x0C39u) continue;                  /* cmpi.b #key,Dn or #key,address.l */
+        /* Space to Help, pressed or released (bit 7: Cytron waits for F10's release): never a letter, a digit or a small count */
+        if (key > 0xFF || (key & 0x7F) < QUIT_KEY_FIRST || (key & 0x7F) > QUIT_KEY_LAST) continue;
+        const uint32_t branch = at + (op == 0x0C39u ? 8 : 4);
+        const uint16_t b = rd16(r, branch);
+        const uint32_t past = branch + (b & 0xFF ? 2 : 4);
+        const uint32_t taken = branch + 2 + (uint32_t)(int32_t)(b & 0xFF ? (int8_t)(b & 0xFF) : (int16_t)rd16(r, branch + 2));
+        if (b >> 8 == 0x67 ? !quits_at(r, taken) : b >> 8 == 0x66 ? !quits_at(r, past) : 1) continue;     /* beq to it, or bne over it */
+        wr16(r, at + 2, RR_RESLOAD_NO_KEY);
+        found++;
+    }
+    return found;
+}
+
 int rr_resload_load_slave_kickstart(RrResload *r) {
     r->kick_loaded = 0;
     if (r->slave_version < 16) return RR_RESLOAD_RETURN;
@@ -731,7 +771,7 @@ int rr_resload_load_slave_kickstart(RrResload *r) {
    - a folder shows the spelling of its name that sorts first when several files spell it differently;
    - dates are the fixed start time of Control TIME_GET, protection bits are 0 (all allowed), no comment, no owner;
    - a file's fib_NumBlocks is its size in 512-byte blocks, rounded up; a folder's size and blocks are 0;
-   - the data folder itself is "" and examines as a folder with an empty name;
+   - the data folder itself is "" and examines as the root of a volume named « WHDLoad » (ST_ROOT), as WHDLoad 20.1 answers;
    - Examine and ExNext failures return their error without ending the program, with or without WHDLF_NoError (the
      autodoc says "only returns on success" of ListFiles alone), and Examine does not require WHDLF_Examine. */
 
@@ -741,10 +781,12 @@ enum {
 };
 #define ST_FILE ((uint32_t)-3)
 #define ST_USERDIR 2u
+#define ST_ROOT 1u
 
 typedef struct DirEntry {
     char name[FIB_NAME_CAP];
     int is_dir;
+    int is_root;                                  /* the base directory: ST_ROOT, as WHDLoad 20.1 answers */
     uint32_t size;
 } DirEntry;
 
@@ -781,6 +823,7 @@ static int next_child(RrResload *r, const char *dir, const char *last, DirEntry 
         size_t len = strcspn(rest, "/");
         if (!len) continue;
         DirEntry c;
+        c.is_root = 0;
         c.is_dir = rest[len] == '/';
         c.size = c.is_dir ? 0 : size;
         if (len >= sizeof c.name) len = sizeof c.name - 1;
@@ -800,7 +843,12 @@ static int next_child(RrResload *r, const char *dir, const char *last, DirEntry 
 /* What `path` names: 1 a file, 2 a folder, 0 nothing; `leaf` gets the object's own name as the install spells it. */
 static int resolve(RrResload *r, const char *path, DirEntry *leaf) {
     memset(leaf, 0, sizeof *leaf);
-    if (!*path) { leaf->is_dir = 1; return 2; }
+    /* The base directory answers with the volume name the kickemu's file system mounts it as, « WHDLoad » (the name it gives a
+       null lock), and the type of a volume's root, ST_ROOT (1), as WHDLoad 20.1 answers: AmigaDOS names the root of a volume by the
+       volume's name. An empty name read as the null volume name of an empty
+       floppy drive: Street Rod 2 took the install for a disk in DF0: and asked for « SR_DISK2 » for ever, and Leisure Suit Larry 5
+       failed to load its driver (« Couldn't load amiga3v.drv ») and asked for its Startup Disk. */
+    if (!*path) { leaf->is_dir = 1; leaf->is_root = 1; snprintf(leaf->name, sizeof leaf->name, "%s", RR_BASE_VOLUME); return 2; }
     size_t plen = strlen(path);
     const char *slash = strrchr(path, '/');
     size_t own_len = strlen(slash ? slash + 1 : path);
@@ -843,12 +891,13 @@ static int resolve(RrResload *r, const char *path, DirEntry *leaf) {
    free chunk behind it, which emptied exec's fast-memory list and made every later allocation fail (AmigaDOS 103). */
 static void fill_fib(RrResload *r, uint32_t fib, uint32_t key, const DirEntry *e) {
     wr32(r, fib + FIB_DISKKEY, key);
-    wr32(r, fib + FIB_DIRENTRYTYPE, e->is_dir ? ST_USERDIR : ST_FILE);
+    const uint32_t type = e->is_root ? ST_ROOT : e->is_dir ? ST_USERDIR : ST_FILE;
+    wr32(r, fib + FIB_DIRENTRYTYPE, type);
     size_t length = 0;
     for (; e->name[length] && length < FIB_NAME_CAP - 1; length++) wr8(r, fib + FIB_FILENAME + (uint32_t)length, (uint8_t)e->name[length]);
     wr8(r, fib + FIB_FILENAME + (uint32_t)length, 0);
     wr32(r, fib + FIB_PROTECTION, 0);
-    wr32(r, fib + FIB_ENTRYTYPE, e->is_dir ? ST_USERDIR : ST_FILE);
+    wr32(r, fib + FIB_ENTRYTYPE, type);
     wr32(r, fib + FIB_SIZE, e->size);
     wr32(r, fib + FIB_NUMBLOCKS, (e->size + 511u) / 512u);
     wr32(r, fib + FIB_DATE, r->time_days);
@@ -1040,7 +1089,11 @@ int rr_resload_call(RrResload *r, uint32_t offset, uint32_t regs[16]) {
     case RL_SETCACR:                     /* D0 new bits, D1 mask: D0 the bits before; a 68000 has no cache (0, unchanged) */
         regs[D0] = r->host.cacr ? r->host.cacr(r->host.user, regs[D0], regs[D1]) : 0;
         return RR_RESLOAD_RETURN;
-    case RL_SETCPU: regs[D0] = 0; return RR_RESLOAD_RETURN;     /* the MMU and cache modes it sets do not exist here */
+    case RL_SETCPU:                      /* D0 new modes, D1 mask: D0 the modes before. Of them a 68EC020 has the instruction cache alone
+                                            (WCPUF_IC, bit 8; the CACR's bit 0): without an MMU a game starts with it off, until its slave
+                                            asks. The modes of the MMU and of the larger CPUs do not exist here (0, unchanged). */
+        regs[D0] = r->host.cacr ? (r->host.cacr(r->host.user, regs[D0] >> 8 & 1, regs[D1] >> 8 & 1) & 1) << 8 : 0;
+        return RR_RESLOAD_RETURN;
     case RL_DELAY: return RR_RESLOAD_RETURN;     /* returns at once: the wait is not modelled yet */
     case RL_CONTROL: return control(r, regs);
     case RL_LOADKICK: return load_kick(r, regs);

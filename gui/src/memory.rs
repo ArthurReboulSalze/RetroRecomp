@@ -5,10 +5,11 @@
 //! Display summaries only: nothing here ever enters a compiler.
 
 use crate::app::{Action, App, Pending, Ui};
+use crate::bars::Bar;
 use crate::gfx::Rect;
 use crate::i18n::Arg;
 use crate::json::{obj, Json};
-use crate::paint::{thumb, Look, Paint, State};
+use crate::paint::{Look, Paint, State};
 use std::collections::{HashMap, HashSet};
 use std::io::BufRead;
 use std::path::{Path, PathBuf};
@@ -278,8 +279,7 @@ impl Memory {
         let height = p.px(510.0).min(size.1 - p.px(24.0));
         let frame = Rect::new((size.0 - width) / 2, (size.1 - height) / 2, width, height);
         self.frame = frame;
-        p.c.fill(frame, pal.gold);
-        p.c.fill(frame.inset(1, 1), pal.background);
+        p.card(frame, pal.gold, pal.background);
         let pad = p.px(16.0);
         let inner = frame.inset(pad, pad);
         let (body, title) = (p.ui(9.0), p.bold(9.0));
@@ -358,6 +358,11 @@ impl Memory {
         !self.frame.is_empty() && !self.frame.contains(x, y)
     }
 
+    /// Its scrollbar (bars.rs), None when every row shows.
+    pub fn bar(&self) -> Option<Bar> {
+        Bar::new(self.bar, self.first, self.shown, self.rows.len())
+    }
+
     fn hit(&self, x: i32, y: i32) -> Option<Hit> {
         [(self.field, Hit::Field), (self.rescan, Hit::Rescan), (self.open, Hit::Open), (self.close, Hit::Close), (self.bar, Hit::Bar)]
             .into_iter().find(|(rect, _)| rect.contains(x, y)).map(|(_, hit)| hit)
@@ -381,15 +386,6 @@ impl Memory {
             Some(Hit::Rescan) if !self.loading => Ask::Load,
             Some(Hit::Open) if !self.system.is_empty() => Ask::Open,
             Some(Hit::Close) => Ask::Close,
-            Some(Hit::Bar) => {
-                let (top, h) = thumb(self.bar, self.first as f32, self.shown as f32, self.rows.len() as f32);
-                if y < top {
-                    self.scroll(-(self.shown as i32));
-                } else if y >= top + h {
-                    self.scroll(self.shown as i32);
-                }
-                Ask::Redraw
-            }
             None if self.outside(x, y) => Ask::Close,
             _ => Ask::Nothing,
         }
@@ -521,6 +517,11 @@ impl App {
             self.memory_load();
         }
     }
+}
+
+#[cfg(test)]
+pub(crate) fn rows_for_tests(count: usize) -> Vec<MemoryRow> {
+    (0..count).map(|i| MemoryRow { identity: format!("{i:064}"), title: format!("Game {i}"), entries: Some(i as i64), kib: 1.0 }).collect()
 }
 
 #[cfg(test)]

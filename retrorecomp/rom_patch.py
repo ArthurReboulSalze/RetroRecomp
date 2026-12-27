@@ -39,6 +39,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 
+from .game_logs import swallowed
 from .rom_patch_formats import FORMAT_NAMES, PatchError, apply_patch, detect, ppf_check, ppf_facts, ppf_records
 
 SCHEMA = 1
@@ -196,13 +197,15 @@ def _canonical_bytes(profile, path: Path) -> bytes | None:
     """The machine's own image of the game when it differs from the file (byte order, copier header), else None."""
     try:
         rom = profile.read_rom(path)
-    except Exception:
+    except Exception as error:
+        swallowed('rom reader', error, ValueError)
         return None
     data = getattr(rom, 'data', None)
     if callable(data):
         try:
             data = data()
-        except Exception:
+        except Exception as error:
+            swallowed('rom reader', error, ValueError)
             return None
     return bytes(data) if isinstance(data, (bytes, bytearray)) else None
 

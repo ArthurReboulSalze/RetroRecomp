@@ -16,7 +16,7 @@ import unittest
 
 from retrorecomp import compilation_inputs as inputs
 from retrorecomp import gameboy, knowledge, knowledge_exchange, megadrive, nes, supernintendo
-from retrorecomp.console16 import REPOSITORIES
+from retrorecomp.engine_checkouts import REPOSITORIES
 from retrorecomp import imported_store
 
 DISABLING = ('RETRO_RECOMP_LIBRARY_DIR', 'SMSRECOMP_LIBRARY_DIR', 'RETRO_RECOMP_BUNDLED_KNOWLEDGE')

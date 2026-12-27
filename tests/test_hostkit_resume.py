@@ -16,7 +16,7 @@ spec.loader.exec_module(selftest)
 # the kit. The PC Engine CD takes the PC Engine's adapter (rrhk_pcecd.c copies it), the Game Gear the Master System's, the
 # Game Boy Color the Game Boy's, the MSX2 and MSX2+ the MSX's, the Amiga 1200 the Amiga's, the CPS-2 the CPS-1's.
 OFFERING = {'rrhk_md.c', 'rrhk_snes.c', 'rrhk_ng.c', 'rrhk_cps1.c', 'rrhk_pce.c', 'rrhk_nes.c', 'rrhk_gba.c', 'rrhk_sms.c', 'rrhk_arcade.c',
-            'rrhk_cdi.c', 'rrhk_megacd.c',
+            'rrhk_cdi.c', 'rrhk_megacd.c', 'rrhk_amiga_cd.inc',      # the last: the Amiga CD32 and CDTV
             'rrhk_gb.inc', 'rrhk_x68k.inc', 'rrhk_amiga.inc', 'rrhk_atarist.inc', 'rrhk_coleco.inc', 'rrhk_cpc.inc', 'rrhk_c64.inc',
             'rrhk_msx.inc', 'rrhk_sg1000.inc', 'rrhk_zxs.inc'}
 
@@ -65,9 +65,9 @@ class WhoOffersIt(unittest.TestCase):
         self.assertIn('rr_gb_machine.state_path = rr_gb_state_path', gb)
         self.assertIn('gb_context_save_state_file(ctx, name)', gb)
         sms = (ADAPTERS / 'rrhk_sms.c').read_text(encoding='utf-8')
-        self.assertIn('return smsrecomp_request_state_file(path, load);', sms)      # the last session by its own path: the F8 file is never touched
+        self.assertIn('smsrecomp_state_file_now(path, load) == RR_STATE_OK', sms)      # the last session by its own path: the F8 file is never touched
         self.assertIn('rrhk_hold_recover(quick_file, held);', sms)                  # one a 1.12.1 game left aside is given back
-        for gone in ('rrhk_hold_begin', 'rrhk_hold_finish'):
+        for gone in ('rrhk_hold_begin', 'rrhk_hold_finish', 'state_deferred', 'rrhk_state_done'):   # every machine serves a state at once (1.15.7)
             for path in (ROOT / 'native/hostkit').rglob('*.*'):
                 self.assertNotIn(gone, path.read_text(encoding='utf-8'), path.name)
         self.assertIn('machine.resume = resume_possible();', sms)      # not on the « functions » engine, nor linked

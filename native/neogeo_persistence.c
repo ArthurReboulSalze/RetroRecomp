@@ -16,9 +16,14 @@
 #include "geo.h"
 #include "retro16_state_config.h"
 #include "neogeo_persistence.h"
+#include "save_read.h"
+/* Scores and card are the board's: Arcade and Home share one file (retrorecomp/neogeo_home.py). */
+#ifndef RR_NG_SAVE_ROM
+#define RR_NG_SAVE_ROM RR16_STATE_ROM
+#endif
 enum { HEADER=128, NVRAM_BYTES=65536, CARD_BYTES=2048, PAYLOAD=NVRAM_BYTES+CARD_BYTES };
 static uint8_t baseline[PAYLOAD];
-static bool enabled,armed,loaded,saved,blocked,has_file,writes_off;
+static bool enabled,armed,loaded,saved,blocked,held,aside,has_file,writes_off;
 static uint64_t disk_hash;
 static uint64_t initial_nvram_hash,initial_card_hash;
 static wchar_t save_path[32768];
@@ -32,30 +37,31 @@ static void capture(uint8_t *data) {memcpy(data,ngsys.nvram,NVRAM_BYTES);memcpy(
 bool rr_ng_persist_path(wchar_t *path,size_t capacity) {
     if(!path || capacity<32768)return false;
     char tail[128];wchar_t wide_tail[128];
-    snprintf(tail,sizeof(tail),RR_SLASH "datas" RR_SLASH "saves" RR_SLASH "NeoGeo-%.64s.rrsave",RR16_STATE_ROM);
+    snprintf(tail,sizeof(tail),RR_SLASH "datas" RR_SLASH "saves" RR_SLASH "NeoGeo-%.64s.rrsave",RR_NG_SAVE_ROM);
     return rr_executable_directory(path,capacity) && rr_from_utf8(tail,wide_tail,128) && rr_wide_append(path,capacity,wide_tail)==0;
 }
-/* 1 valid, 0 missing, -1 malformed/unreadable. Never mutate machine on failure. */
-static int read_saved(uint8_t *data,uint64_t *checksum) {
-    FILE *file=rr_fopen(save_path,L"rb");
-    if(!file)return errno==ENOENT?0:-1;
-    uint8_t header[HEADER];bool valid=fread(header,1,HEADER,file)==HEADER;
+/* 1 valid, 0 missing, -1 malformed, -2 held by another program for all of `tries` (save_read.h). Never mutate machine on failure. */
+static int read_saved(uint8_t *data,uint64_t *checksum,unsigned *tries) {
+    uint8_t *header;size_t size;
+    const RrSaveFound found=rr_save_read(save_path,HEADER+PAYLOAD,tries,&header,&size);
+    if(found!=RR_SAVE_READ)return found==RR_SAVE_NONE?0:-2;
+    bool valid=size==HEADER+PAYLOAD;
     if(valid)valid=!memcmp(header,magic,8) && get32(header+8)==1 && get32(header+12)==3 &&
-        get32(header+16)==PAYLOAD && !get32(header+20) && !memcmp(header+32,RR16_STATE_ROM,64) &&
+        get32(header+16)==PAYLOAD && !get32(header+20) && !memcmp(header+32,RR_NG_SAVE_ROM,64) &&
         get32(header+96)==NVRAM_BYTES && get32(header+100)==CARD_BYTES;
     if(valid)for(unsigned n=104;n<HEADER;++n)if(header[n])valid=false;
-    if(valid)valid=fread(data,1,PAYLOAD,file)==PAYLOAD && fgetc(file)==EOF && !ferror(file);
-    fclose(file);
     if(valid) {
+        memcpy(data,header+HEADER,PAYLOAD);
         *checksum=hash(data,PAYLOAD);
         valid=*checksum==((uint64_t)get32(header+28)<<32|get32(header+24));
     }
+    free(header);
     return valid?1:-1;
 }
 #ifdef _WIN32
 typedef HANDLE RRSaveLock;
 static RRSaveLock lock_save(void) {
-    wchar_t name[128];swprintf(name,128,L"Local\\Retro-Recomp-NeoGeo-%.64hs",RR16_STATE_ROM);
+    wchar_t name[128];swprintf(name,128,L"Local\\Retro-Recomp-NeoGeo-%.64hs",RR_NG_SAVE_ROM);
     RRSaveLock mutex=CreateMutexW(NULL,FALSE,name);if(!mutex)return NULL;
     DWORD wait=WaitForSingleObject(mutex,5000);
     if(wait!=WAIT_OBJECT_0 && wait!=WAIT_ABANDONED) {CloseHandle(mutex);return NULL;}
@@ -66,7 +72,11 @@ static void unlock_save(RRSaveLock mutex) {ReleaseMutex(mutex);CloseHandle(mutex
 
 typedef int RRSaveLock;
 static RRSaveLock lock_save(void) {
-    char name[256];snprintf(name,sizeof(name),"/tmp/retro-recomp-ng-%lu-%.64s.lock",(unsigned long)getuid(),RR16_STATE_ROM);
+    const char *folder="/tmp";
+#ifdef __ANDROID__
+    if(getenv("TMPDIR"))folder=getenv("TMPDIR");      /* the app's own: Android has no /tmp */
+#endif
+    char name[512];snprintf(name,sizeof(name),"%s/retro-recomp-ng-%lu-%.64s.lock",folder,(unsigned long)getuid(),RR_NG_SAVE_ROM);
     int fd=open(name,O_CREAT|O_RDWR|O_CLOEXEC|O_NOFOLLOW,0600);if(fd<0)return 0;
     struct stat st;if(fstat(fd,&st) || !S_ISREG(st.st_mode) || st.st_uid!=getuid() || st.st_nlink!=1){close(fd);return 0;}
     struct timespec delay={0,10000000};
@@ -81,48 +91,38 @@ static void unlock_save(RRSaveLock lock){int fd=lock-1;flock(fd,LOCK_UN);close(f
 #endif
 
 bool rr_ng_persist_begin(bool use) {
-    enabled=use;armed=loaded=saved=blocked=has_file=false;disk_hash=0;capture(baseline);
+    enabled=use;armed=loaded=saved=blocked=held=aside=has_file=false;disk_hash=0;capture(baseline);
     initial_nvram_hash=hash(ngsys.nvram,NVRAM_BYTES);initial_card_hash=hash(ngsys.memcard,CARD_BYTES);
     if(!enabled)return true;
     if(!rr_ng_persist_path(save_path,32768)) {blocked=true;return false;}
-    RRSaveLock mutex=lock_save();if(!mutex) {blocked=true;return false;}
+    RRSaveLock mutex=lock_save();if(!mutex) {blocked=held=true;return false;}   /* another copy of the game keeps it */
     uint8_t *data=malloc(PAYLOAD);uint64_t checksum=0;
-    int result=data?read_saved(data,&checksum):-1;
+    unsigned tries=RR_SAVE_TRIES;int result=data?read_saved(data,&checksum,&tries):-2;
     if(result==1) {
         memcpy(ngsys.nvram,data,NVRAM_BYTES);memcpy(ngsys.memcard,data+NVRAM_BYTES,CARD_BYTES);
         memcpy(baseline,data,PAYLOAD);disk_hash=checksum;loaded=has_file=true;
         initial_nvram_hash=hash(ngsys.nvram,NVRAM_BYTES);initial_card_hash=hash(ngsys.memcard,CARD_BYTES);
     }
-    free(data);unlock_save(mutex);blocked=result<0;return !blocked;
+    if(result==-1) {                                               /* read whole, and not a save of this game: the game goes on without it and saves again */
+        aside=rr_save_set_aside(save_path);
+        fprintf(stderr,aside?"The save file could not be used: kept aside, the game starts without it.\n":"The save file could not be used nor set aside: nothing is saved.\n");
+    }
+    free(data);unlock_save(mutex);blocked=held=result==-2 || (result==-1 && !aside);return !blocked;
 }
+bool rr_ng_persist_held(void) {return held;}
+bool rr_ng_persist_aside(void) {return aside;}
 void rr_ng_persist_activity(bool active) {
     if(!enabled || blocked || armed)return;
     if(active) {if(!loaded)capture(baseline);armed=true;}
     else if(!loaded)capture(baseline); /* Ignore first-boot initialization until actual game input. */
 }
 void rr_ng_persist_after_state(void) {if(enabled && !blocked)armed=true;}
-/* The file about to be replaced, kept as `<file>.bak`: written to a temporary then renamed, so the backup is whole or the previous one.
- * Nothing to keep (no file yet) is fine; a file larger than ours is not backed up and the write is refused. */
-static bool keep_backup(void) {
-    FILE *old=rr_fopen(save_path,L"rb");if(!old)return errno==ENOENT;
-    uint8_t *bytes=malloc(HEADER+PAYLOAD+1);
-    size_t size=bytes?fread(bytes,1,HEADER+PAYLOAD+1,old):0;
-    bool okay=bytes && !ferror(old) && size<=HEADER+PAYLOAD;
-    fclose(old);
-    wchar_t backup[32768],temporary[32768];
-    swprintf(backup,32768,L"%ls.bak",save_path);swprintf(temporary,32768,L"%ls.bak.%lu.tmp",save_path,rr_process_id());
-    FILE *file=okay?rr_fopen(temporary,L"wb"):NULL;
-    if(!file)okay=false;
-    else {okay=fwrite(bytes,1,size,file)==size;if(okay)okay=rr_flush_file(file);if(fclose(file))okay=false;}
-    if(okay)okay=rr_replace(temporary,backup);
-    if(!okay)rr_remove(temporary);
-    free(bytes);return okay;
-}
-static bool write_atomic(const uint8_t *data,bool backup) {
+/* `tries`: the write of a match's end, which keeps the file it replaces as `<file>.bak` (save_read.h). NULL: any other. */
+static bool write_atomic(const uint8_t *data,unsigned *tries) {
     uint8_t header[HEADER]={0};memcpy(header,magic,8);put32(header+8,1);put32(header+12,3);
     put32(header+16,PAYLOAD);uint64_t checksum=hash(data,PAYLOAD);
     put32(header+24,(uint32_t)checksum);put32(header+28,(uint32_t)(checksum>>32));
-    memcpy(header+32,RR16_STATE_ROM,64);put32(header+96,NVRAM_BYTES);put32(header+100,CARD_BYTES);
+    memcpy(header+32,RR_NG_SAVE_ROM,64);put32(header+96,NVRAM_BYTES);put32(header+100,CARD_BYTES);
     wchar_t parent[32768],temporary[32768];rr_wide_copy(parent,32768,save_path);
     for(wchar_t *p=parent+3;*p;++p)if(*p==L'\\' || *p==L'/') {
         wchar_t separator=*p;*p=0;
@@ -134,8 +134,7 @@ static bool write_atomic(const uint8_t *data,bool backup) {
     bool okay=fwrite(header,1,HEADER,file)==HEADER && fwrite(data,1,PAYLOAD,file)==PAYLOAD;
     if(okay)okay=rr_flush_file(file);
     if(fclose(file))okay=false;
-    if(okay && backup)okay=keep_backup();
-    if(okay)okay=rr_replace(temporary,save_path);
+    if(okay)okay=tries?rr_save_replace_kept(temporary,save_path,tries):rr_replace(temporary,save_path)!=0;
     if(!okay)rr_remove(temporary);return okay;
 }
 /* The write of the memory to its file: with the lock of the save, after a check that no other copy changed the file since this one read it
@@ -143,9 +142,10 @@ static bool write_atomic(const uint8_t *data,bool backup) {
 static bool flush_save(bool backup) {
     RRSaveLock mutex=lock_save();if(!mutex)return false;
     uint8_t *current=malloc(PAYLOAD),*previous=malloc(PAYLOAD);uint64_t checksum=0;
-    int result=previous?read_saved(previous,&checksum):-1;
+    unsigned tries=backup?RR_SAVE_TRIES:1;                       /* a match's end waits two seconds for a program that has the file open */
+    int result=previous?read_saved(previous,&checksum,&tries):-1;
     bool okay=current && ((has_file && result==1 && checksum==disk_hash) || (!has_file && result==0));
-    if(okay) {capture(current);okay=write_atomic(current,backup);}
+    if(okay) {capture(current);okay=write_atomic(current,backup?&tries:NULL);}
     if(okay) {saved=has_file=true;disk_hash=hash(current,PAYLOAD);memcpy(baseline,current,PAYLOAD);}
     free(current);free(previous);unlock_save(mutex);return okay;
 }

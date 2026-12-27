@@ -1,4 +1,4 @@
-"""The command line for people and agents (docs/COMMAND_LINE.md): `games`, `play`, `covers`, `sync`, `profile` and `doctor`, the
+"""The command line for people and agents (docs/COMMAND_LINE.md): `games`, `play`, `bundle`, `covers`, `sync`, `profile` and `doctor`, the
 versioned `--json` envelope, the exit codes and the redaction of the diagnostic bundle. No ROM, no conversion, no network, no
 window: a fake collection in a scratch folder, `Popen`, the box-art search, the cover apply and the base sync replaced."""
 import contextlib
@@ -154,6 +154,15 @@ class Games(Fixture):
         _, out, _ = run('games', '--system', 'gb', inventory=self.inventory)
         self.assertNotIn('CORE', out)
 
+    def test_a_core_is_told_only_where_there_is_a_choice(self):
+        report = self.root / 'conversion-report.json'
+        report.write_text(json.dumps({'core': 'beetle'}), encoding='utf-8')
+        game = Game(str(self.root / 'Game.exe'), 'psx', 'd' * 64, 'Game', report=str(report))
+        with patch('retrorecomp.psxr_engine.offered', return_value=False):
+            self.assertIsNone(cli_commands.game_core(game))
+        with patch('retrorecomp.psxr_engine.offered', return_value=True):
+            self.assertEqual(cli_commands.game_core(game).id, 'beetle')
+
     def test_the_text_list_names_each_game(self):
         code, out, _ = run('games', inventory=self.inventory)
         self.assertEqual(code, 0)
@@ -165,6 +174,74 @@ class Games(Fixture):
                                                                       return_value=self.inventory):
             cli_commands.load_inventory(scan=True)
         scan.assert_called_once()
+
+
+class MeasuredGames(unittest.TestCase):
+    """A core in development measured the game and published none: one meaning for `convert` and `batch`, exit code 0."""
+
+    def ran(self, command, status):
+        row = {'title': 'Game', 'system': 'gb', 'sha256': 'a' * 64, 'status': status, 'message': 'Nothing was published.'}
+        with tempfile.TemporaryDirectory() as folder:
+            rom = Path(folder) / 'game.gb'
+            rom.write_bytes(b'authored')
+            item = Mock(path=rom, title='Game', system='gb', sha256='a' * 64, error='', skipped=False, unknown=False)
+            record = {'games': [row], 'requested': 1, 'succeeded': 0, 'failed': int(status == 'error'), 'current': 0, 'existing': 0,
+                      'pending': 0, 'measured': int(status == 'measured')}
+            with patch('RetroRecomp.identify_all', return_value=[item]), patch('RetroRecomp.convert_batch', return_value=record), \
+                    patch.object(cli_commands, 'ensure_build_tools'), patch('retrorecomp.conversion_counts.after_run'), \
+                    patch('retrorecomp.shared_batch.prepare', return_value={'paths': {}, 'summary': None, 'error': None, 'base': None}), \
+                    patch('retrorecomp.shared_batch.start_source'), patch('retrorecomp.shared_batch.rom_keys', return_value=[]):
+                code, out, err = run(command, rom, '--output', folder, '--json')
+        return code, json.loads(out), err
+
+    def test_it_is_a_command_that_ended_well_and_says_so(self):
+        code, answer, _ = self.ran('convert', 'measured')
+        self.assertEqual((code, answer['ok'], answer['status'], answer['result']['status']), (0, True, 'ok', 'measured'))
+        code, answer, err = self.ran('batch', 'measured')
+        self.assertEqual((code, answer['ok'], answer['result']['games'][0]['status']), (0, True, 'measured'))
+        self.assertIn('1 measured without a game', err)
+
+    def test_a_failure_stays_one(self):
+        for command in ('convert', 'batch'):
+            self.assertEqual(self.ran(command, 'error')[0], cli.CONVERSION_FAILED, command)
+
+
+class Bundle(Fixture):
+    """`bundle`: the games of the collection by title, the assembly (bundle.assemble, replaced here) and what is said."""
+    def made(self, *titles, assemble):
+        args = Mock(json=True, command='bundle', games=list(titles), system_one=None)
+        args.name = 'Box'
+        with patch('retrorecomp.cli_commands.load_inventory', return_value=(self.inventory, {})), \
+                contextlib.redirect_stdout(io.StringIO()) as out:
+            code = cli_commands.cmd_bundle(args, assemble=assemble)
+        return code, json.loads(out.getvalue())
+
+    def test_the_games_go_by_title_and_the_left_out_are_said_in_words(self):
+        from retrorecomp import bundle
+        seen = {}
+
+        def assemble(name, executables, *, reports, titles, emit):
+            seen.update(name=name, executables=executables, titles=titles)
+            return bundle.Assembly(Path(executables[0]).parent / 'Box.exe', Path('folder'), {'system': 'sms'}, titles[:1],
+                                   [(titles[1], 'c.exe', 'bundle_refused_old')], ['icon: kept'])
+        code, answer = self.made('Alex Kidd', 'Alex Kidd in Shinobi World', assemble=assemble)
+        self.assertEqual(code, cli.OK)
+        self.assertEqual(seen['name'], 'Box')
+        self.assertEqual(seen['executables'], [Path(self.games[t].executable) for t in ('Alex Kidd', 'Alex Kidd in Shinobi World')])
+        result = answer['result']
+        self.assertEqual(result['games'], ['Alex Kidd'])
+        self.assertEqual(result['refused'][0]['reason'], 'bundle_refused_old')
+        self.assertEqual(result['refused'][0]['words'], 'converted before bundles, convert it again')
+        self.assertEqual(result['warnings'], ['icon: kept'])
+
+    def test_a_refused_bundle_has_the_refused_code_and_its_reason(self):
+        from retrorecomp import bundle
+
+        def assemble(*args, **kwargs):
+            raise bundle.BundleRefused('bundle_too_few', 'x')
+        code, answer = self.made('Alex Kidd', 'Tetris', assemble=assemble)
+        self.assertEqual(code, cli.REFUSED)
+        self.assertEqual(answer['result']['reason'], 'bundle_too_few')
 
 
 class Play(Fixture):
@@ -454,7 +531,7 @@ class Doctor(unittest.TestCase):
             report = json.loads(zipfile.ZipFile(output).read('doctor.json'))
             self.assertTrue(any('e-mail' in line for line in report['redacted']))
             self.assertEqual(report['schema'], 2)
-            self.assertEqual(sorted(report['shared_base']), ['bytes', 'copy_version', 'files', 'store', 'version'])
+            self.assertEqual(sorted(report['shared_base']), ['bytes', 'copy_version', 'files', 'missing', 'store', 'version'])
             self.assertIn('Shared base: ', zipfile.ZipFile(output).read('doctor.txt').decode('utf-8'))
             budget = report['resources']['budget']       # what "Automatic" meant on this PC (docs/COMMAND_LINE.md)
             self.assertGreaterEqual(budget['max_conversions'], budget['automatic_conversions'])

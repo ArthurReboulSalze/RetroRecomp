@@ -1,6 +1,7 @@
 /* Original Retro-Recomp, MIT. Embedded originals are only copied to owned data. */
 #include "payload.h"
 #include "platform_io.h"
+#include "save_read.h"
 #include "embedded_resources.h"
 #include "x68000_payload.h"
 #include <stdint.h>
@@ -83,6 +84,16 @@ static int path_exists(const wchar_t *given) {
     return rr_to_utf8(given,name,sizeof(name))&&!lstat(name,&st);
 #endif
 }
+static int is_file(const wchar_t *given) {
+#ifdef _WIN32
+    wchar_t long_path[OS_PATH_CAPACITY];const wchar_t *path=os_path(given,long_path);
+    DWORD attr=path?GetFileAttributesW(path):INVALID_FILE_ATTRIBUTES;
+    return attr!=INVALID_FILE_ATTRIBUTES&&!(attr&FILE_ATTRIBUTE_DIRECTORY);
+#else
+    char name[8192];struct stat st;
+    return rr_to_utf8(given,name,sizeof(name))&&!lstat(name,&st)&&S_ISREG(st.st_mode);
+#endif
+}
 /* Creates the last folder of `path`. Links are refused only in the game's own data: the folders from `owned` characters on
  * (datas and what is under it). The folders above the executable's are the player's (a library on a linked or redirected
  * folder, a drive letter that is a link) and are never inspected; the executable already runs from there. */
@@ -109,6 +120,9 @@ static int set_aside(const wchar_t *file) {
     }
     return 0;
 }
+static int held;
+int rr_x68k_payload_held(void) { return held; }
+static FILE *open_payload(const void *path) { return os_fopen((const wchar_t *)path,L"rb"); }
 int rr_x68k_payload_prepare(const char *base,char *directory,size_t capacity) {
     char value[4096];wchar_t root[4096],file[4096],lock[4096];size_t owned;
     /* The executable's folder (base, with its separator) is where the owned part starts. */
@@ -133,13 +147,18 @@ int rr_x68k_payload_prepare(const char *base,char *directory,size_t capacity) {
         rr_wide_copy(file,4096,root);rr_wide_append(file,4096,RR_SLASH_W);rr_wide_append(file,4096,folders[i]);
         if(!directories(file,owned))return 0;
     }
+    unsigned tries=RR_SAVE_TRIES;      /* for all the disks together */
     for(unsigned i=0;i<RR_X68K_FILE_COUNT;i++){
         const RrX68kPayloadFile *item=&rr_x68k_files[i];size_t size=0;
         const unsigned char *bytes=rr_resource(item->resource,&size);wchar_t tail[256];
         if(!bytes||!size||!rr_from_utf8(item->path,tail,256))return 0;
         rr_wide_copy(file,4096,root);rr_wide_append(file,4096,RR_SLASH_W);rr_wide_append(file,4096,tail);
         if(!safe_path(file))return 0;
-        FILE *f=os_fopen(file,L"rb");
+        /* The machine plays on the player's own disk files: one that another program holds would be set aside with the saves in it, or
+         * replaced. It is left alone, and the game starts once it is free (save_read.h). A folder in its place is no save. */
+        FILE *f=NULL;
+        if(item->writable&&is_file(file)&&rr_save_open_by(open_payload,file,&tries,&f)==RR_SAVE_HELD){held=1;return 0;}
+        if(!f)f=os_fopen(file,L"rb");
         if(f){
             int ok=1;
             if(item->writable){

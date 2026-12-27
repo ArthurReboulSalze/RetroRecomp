@@ -269,7 +269,25 @@ def generate(peddle: bool = True) -> str:
         lines += ['        ' + x for x in body(op, peddle)]
         lines.append('        return true; }')
     lines.append('    default: return false;\n    }\n}')
-    return '\n'.join(lines) + '\n'
+    return '\n'.join(lines) + '\n' + ENTRY
+
+
+# An interrupt's entry, cycles 2 to 7 (the first, an idle fetch, is the caller's): Peddle's irq_2..irq_7 and nmi_2..nmi_7. A positive edge on NMI in the cycle that
+# pushes the low byte of PC turns an IRQ into an NMI, as in a BRK. Neither polls the lines at its end.
+ENTRY = r'''
+template <class R, class B> inline void exec_entry(R &r, B &b, bool nmi)
+{
+    b.read(r.pc);
+    b.write((uint16_t)(0x100 | r.sp--), (uint8_t)(r.pc >> 8));
+    if (nmi) b.write((uint16_t)(0x100 | r.sp--), (uint8_t)r.pc);
+    else nmi = b.write_hijack((uint16_t)(0x100 | r.sp--), (uint8_t)r.pc);
+    b.write((uint16_t)(0x100 | r.sp--), get_p(r));
+    uint16_t vec = nmi ? 0xFFFA : 0xFFFE;
+    uint8_t lo = b.read(vec); r.sr.i = 1;
+    uint8_t hi = b.read((uint16_t)(vec + 1));
+    r.pc = (uint16_t)(hi << 8 | lo);
+}
+'''
 
 
 # The helpers the generated code calls (get_p, set_p, adc, sbc, cmp, arr), written for any register block with Peddle's names.
@@ -352,34 +370,40 @@ C64::rrShapesAttach()
     mem.rrOpAt = rrShapes->opAt.data();
     mem.rrDirty = rrShapes->dirty.data();
     rrShapes->dirtyAll();
+    drive8.rrShapesAttach();
 }
 
 bool
 C64::rrShapesLoad(const u8 *data, size_t size)
 {
+    // Two tables, one after the other: the 6510's, then the drive's.
+    size_t first = rrshapes::Table::sizeOf(data, size);
     rrShapesAttach();
-    if (rrShapes->load(data, size)) return true;
+    if (first && rrShapes->load(data, first) && drive8.rrShapes->load(data + first, size - first)) return true;
     rrShapes.reset();                       // a table that does not parse counts nothing: it is never guessed
     mem.rrOpAt = nullptr;
     mem.rrDirty = nullptr;
+    drive8.rrShapesDrop();
     return false;
 }
 
-// The teaching run's table, after the walk through what its code left in memory.
+// The teaching run's two tables, each after the walk through what its code left in memory.
 std::vector<u8>
 C64::rrShapesSave()
 {
     if (!rrShapes) return { };
     RRMem view{mem};
     rrShapes->sweep(view);
-    return rrShapes->save();
+    std::vector<u8> tables = rrShapes->save(), drive = drive8.rrShapesSave();
+    tables.insert(tables.end(), drive.begin(), drive.end());
+    return tables;
 }
 
 bool
 C64::rrNativeInstruction()
 {
-    // Peddle keeps the rest: a pending interrupt (its sequence is Peddle's), any flag of the run loop, a breakpoint or a watchpoint.
-    if (cpu.doNmi || cpu.doIrq || cpu.flags || flags) return false;
+    // Peddle keeps the rest: any flag of the run loop, a breakpoint or a watchpoint.
+    if (cpu.flags || flags) return false;
 
     struct Bus {
 
@@ -406,14 +430,29 @@ C64::rrNativeInstruction()
     } b{*this, cpu};
 
     // The opcode fetch, waiting while RDY is low. The loop looks at the frame at every cycle of the wait (a fetch that waits is a place where a frame ends:
-    // the position of the frame's end must be Peddle's, or the registers a frame reports differ).
+    // the position of the frame's end must be Peddle's, or the registers a frame reports differ). With an interrupt pending the fetch is an idle one.
+    const bool entry = cpu.doNmi || cpu.doIrq, nmi = cpu.doNmi;
     uint8_t op;
     for (;;) {
         b.begin();
-        if (!b.rdy()) { op = b.rd(cpu.reg.pc); b.end(); break; }
+        if (!b.rdy()) {
+            op = b.rd(cpu.reg.pc);
+            if (nmi) { cpu.edgeDetector.clear(); cpu.doNmi = false; }
+            if (entry) cpu.doIrq = false;
+            b.end();
+            break;
+        }
         b.end();
         if (b.held) throw StateChangeException((long)ExecState::PAUSED);
         if (frame >= rrFrameTarget) return true;
+    }
+    if (entry) {
+        rrnative::exec_entry(cpu.reg, b, nmi);
+        cpu.reg.pc0 = cpu.reg.pc;
+        cpu.next = fetch;
+        rrNativeEntries++;
+        if (b.held) throw StateChangeException((long)ExecState::PAUSED);
+        return true;
     }
     // What the table of shapes says of this address and opcode, before the instruction can change the memory. The KERNAL and BASIC are counted apart.
     uint16_t pc0 = cpu.reg.pc;
@@ -441,13 +480,13 @@ C64::rrNativeInstruction()
         // An opcode the generator does not write (the JAMs, the unstable ones): Peddle takes it from the second cycle, the same steps as the loop.
         cpu.next = Peddle::actionFunc[op];
         rrPeddleOps[op]++;
+        rrInstructions++;           // here: a JAM raises a flag that leaves this loop before its end
         do {
             rrBefore();
             cpu.execute<CPURevision::MOS_6510>();
             rrDrives();
             rrRest();
         } while (!cpu.inFetchPhase());
-        rrInstructions++;
     }
 
     if (b.held) throw StateChangeException((long)ExecState::PAUSED);

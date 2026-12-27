@@ -11,11 +11,14 @@ Coming from 1.15.2? [Exports of 1.15.2 in 1.15.3](#exports-of-1152-in-1153): eve
 are converted once more. Coming from 1.15.0? Read it with [Exports of 1.15.0 in 1.15.1](#exports-of-1150-in-1151): what either converts
 again is converted again. Coming from 1.12.1? [Exports of 1.12.1 in 1.15.0](#exports-of-1121-in-1150): every game is converted once more.
 
+The changes of the release being prepared are not on this page yet: they are written one file each in [upgrades/](upgrades/README.md), so
+that two branches never write in the same place. When the release is made, `python -B tools/upgrade_notes.py --write` joins them after the
+rules ([Roles](#roles)), above the sections of the last release, the newest first.
+
 This page keeps the rules, the current release and the one before it, and still the sections of 1.7.x and 1.6.8. The detail of releases 1.8.0, 1.6.9, 1.6.7 and 1.6.6 is in
 [UPGRADES_HISTORY.md](UPGRADES_HISTORY.md), and that of 1.6.5 and before in [UPGRADES_HISTORY_OLDER.md](UPGRADES_HISTORY_OLDER.md) (the same text,
 the same anchors).
 
-<!-- The README and the index link to this heading: keep its words, or change the links with it (check_doc_links.py). -->
 ## When an export is upgraded
 
 A conversion batch (or **Reconvert** in the collection) upgrades a game only
@@ -185,6 +188,8 @@ and `native/platform_io.h` (every machine on the player shell compiles it; Scumm
 includes it).
 A converter module a machine's conversion imports is owned by that machine too (`tests/test_stamp_isolation.py` follows
 the imports from each profile's convert hook; the per-machine branches of shared modules are listed there, reviewed).
+
+<!-- The change notes of docs/upgrades/ are joined below this line, the newest first (tools/upgrade_notes.py). -->
 
 ## Exports of 1.15.5 in 1.15.6
 
@@ -673,7 +678,7 @@ move, Adventure (ScummVM) included, and `LEGACY_GAME_STAMPS` is empty, so no exp
 **Compiled Games** (Reconvert); what each game had already learned is kept and used.
 
 - **The original is not always needed.** On most machines the converter takes it back from the game itself when the file is no longer on the PC; the list of
-  machines is [below](#reconvert-or-update-a-game-without-its-original-1150).
+  machines is [below](#reconvert-or-update-a-game-without-its-original).
 - **Saves are kept:** battery saves, memory cards, the disks games write to, settings and covers stay where they are.
 - **Quick states** (F8) are tied to the build that wrote them: one made by 1.12.1 may be refused cleanly by the converted game. Save inside the game
   before you convert it again.
@@ -861,7 +866,9 @@ Options › Retro-Recomp account has a new box, off at first: how many different
 ([what is sent](COMPILATION_LIBRARY.md#the-conversion-counts)). Nothing is sent without it. The converter now keeps that list on this PC, in
 `datas/conversion-counts/`, box ticked or not. **No stamp moves**, and no export changes.
 
-## Reconvert or update a game without its original (1.15.0)
+## Reconvert or update a game without its original
+
+Since 1.15.0; the arcade boards, the Neo Geo and the ZX Spectrum since 1.15.7 ([what changed there](#arcade-neo-geo-and-zx-spectrum-games-give-their-original-back-1157-no-stamp-moves)).
 
 When a reconversion or an update cannot find a game's ROM, disc or disks, the converter now takes them back from the game's own
 exported executable instead of asking for them (`retrorecomp/rom_from_export.py`). The game is not run: a packed export is
@@ -882,6 +889,9 @@ naming the player's own file as its source, and keeps its identity, so its saves
 | Philips CD-i, Mega-CD | The disc, its sectors compressed and its CD audio in FLAC; written out again by the game's own disc reader, built once on the PC | The disc digest, computed again | enough |
 | Adventure (ScummVM) | The game's files, one after the other | The report's `recovery` record: each file's SHA-256 (the identity is of names and sizes only) | from 1.15.0 on; older ones ask for the folder |
 | PC Engine CD | The disc: a CHD or ISO as given, a CUE sheet as its sectors | The file is the identity; for a CUE, the report's `recovery` record (the sheet, each image's SHA-256) | CHD and ISO: enough. CUE: from 1.15.0 on |
+| Capcom CPS-1, Konami 68000, Konami GX400, Sega System 16, 18, 24, 32, X Board and Y Board | The board's memory as its loader laid it out: the loader is undone and the romset's files come back in one ZIP, those a clone shares with its parent included | Each file's CRC-32 and SHA-1 (the catalogue's), then the set's identity | enough, but for the sets with a key (the table below) and the twenty-eight sets named under it |
+| Neo Geo | The cartridge as one image: the `.neo` as it was, or the romset's files, the loader and its decryption undone | Each file's CRC-32, and the SHA-256 the report lists for it; that list gives the identity | enough, but for the sets named under the table below |
+| ZX Spectrum | The machine as the snapshot left it, from which the `.z80` or `.sna` is written again; from 1.15.7 on, the player's file itself | SHA-256 = the game's identity | `.sna` and about nine `.z80` in ten; a tape, a `.szx` and the others from 1.15.7 on |
 
 The search only looks at what each export and its report say; the original is read once, when the game is converted, one at a
 time. A disc needs its size free in the temporary folder (plus 512 MB), checked first. When an export cannot give its original back
@@ -892,17 +902,22 @@ time. A disc needs its size free in the temporary folder (plus 512 MB), checked 
 <!-- needs-original -->
 | Machine | Why the converter can't take the original back |
 | --- | --- |
-| ZX Spectrum | The game holds a machine image built from your file, not the file itself |
-| Neo Geo | The game holds the cartridge as one image made for the emulator, which the converter doesn't read back, even when you gave a `.neo` |
-| Capcom CPS-1, Capcom CPS-2 | The game holds the board's memory as assembled from your romset, not the romset's files |
-| Konami 68000, Konami GX400 | The same |
-| Sega System 16, Sega System 18, Sega System 24, Sega System 32, Sega X Board, Sega Y Board | The same |
 <!-- /needs-original -->
 
-**Only the game's own files come back**, never the machine's BIOS or firmware, even when the game carries it: the Amiga
-Kickstart, the PlayStation and Neo Geo BIOS, the BIOS or system card of the CD units, the computers' system ROMs. A machine
-that needs one needs it on the PC again, set or found as for any conversion
-([which files each machine needs](INSTALLING.md#files-some-machines-need-from-you)).
+No machine is in it since 1.15.7. The sets with a key file (268 sets of 268 on the CPS-2, 65 of 93 on the System 16, 22 of 26 on the System
+18, 11 of 26 on the System 24 and 19 of 23 on the X Board) come back without it ([below](#encrypted-arcade-sets-without-their-key-file-1157)).
+One of them asks for its romset only when its export cannot be proved to be the file its conversion published (no receipt, a report rebuilt
+by the scan): it says which key file it lacks (`rom_export_part`).
+
+**The firmware comes back too** since 1.15.7 ([below](#the-firmware-comes-back-from-the-game-too-1157-no-stamp-moves)): a firmware
+option that is empty, or names a file that is gone, is given the firmware the game carries, proved by the converter's own recogniser, for
+that conversion only.
+
+Twenty-eight sets ask for their romset once when they were converted before 1.15.7, because the game does not hold one of their files: the
+eleven System 32 sets with the program of a cabinet link (F1 Super Lap, Jurassic Park, Rad Mobile, Rad Rally and their versions), the sixteen
+Konami sets with PROMs (M.I.A. and the first Teenage Mutant Ninja Turtles), and the prototype of Fantasy Zone on the System 16. On the Neo Geo, so do seven sets whose loader writes one file over another (the second sets of Fatal Fury
+Special, Fight Fever and Real Bout Fatal Fury, the AES Art of Fighting 2, the Korean Real Bout and Samurai Shodown II, a prototype of Burning
+Fight) and 21 bootlegs, whose program or graphics the loader changes.
 
 The « older ones » of the first table are exports made before 1.15.0 and never converted since. An Amiga one (WHDLoad) asks
 for its archive, an Adventure (ScummVM) one for its folder, a PC Engine CD one made from a CUE sheet for its disc: the report

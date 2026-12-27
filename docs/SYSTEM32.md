@@ -13,7 +13,7 @@ is left out.
 | Switches, test menu, quick states | F2's DIP switches page, the cabinet's Test (key 0) and Service (key 9), F8, F9 and F2 › Saves: [what the arcade boards of 1.15.0 share](CONTROLS.md#the-arcade-boards-of-1150) |
 | What the cabinet keeps | the 93C46 EEPROM: settings and scores |
 | Players | up to four, in the advanced mode; tried on one PC only ([MULTIPLAYER.md](MULTIPLAYER.md#machines)) |
-| Qualification | the `sys32` column of [QUALIFICATION.md](QUALIFICATION.md#progress-through-the-qualification-list); partial: the CPU vectors (G10: none exists for the V60), the hardware proof (G11) and the panel (G12) |
+| Qualification | the `sys32` column of [QUALIFICATION.md](QUALIFICATION.md#progress-through-the-qualification-list); partial: the CPU evidence (G10: an independent model, with differences listed [below](#the-v60-against-an-independent-model)), and the hardware proof (G11) |
 | Sources | section 4, and [UPSTREAMS.md](UPSTREAMS.md#the-pins): this machine has a MAME pin of its own, for the V60 core |
 
 ## What "supported" means here
@@ -23,7 +23,8 @@ is left out.
   apart, the FD1149 modules are **simulated after MAME**. Up to four players, quick states, the controls pages, CRT looks, multiplayer rollback.
 * **What backs it.** An agreement with MAME 0.289 on seventeen sets (memories and, on all but `f1lapj`, pictures), the converter's own fresh interpreted
   reference on every conversion, and the owner's play of F1 Super Lap, Alien3 and Jurassic Park (« perfect »). It is not hardware fidelity: nothing was compared with a real board, and
-  the V60 has no independent test vectors (the Z80's pass, `tools/z80_boards_selftest.py`).
+  no test vectors exist for the V60; an independent model of its instruction set stands in, with the differences listed
+  [below](#the-v60-against-an-independent-model) (the Z80's vectors pass, `tools/z80_boards_selftest.py`).
 * **Known limits.**
   * Rad Rally (`radr`) is refused: « no picture was produced » (its ZIP lacks two sound ROMs and the factory EEPROM; with substitutes, MAME shows black too).
   * Burning Rival (`brival`) and Dragon Ball Z: V.R. V.S. (`dbzvrvs`) were never run: no romset here matches the catalogue.
@@ -74,16 +75,36 @@ The Super Visual Football sets run with nothing installed in that slot.
 | The V60 decoder, its tables read from the executor's own handlers | `retrorecomp/sys32_v60.py` | the same self-test (each length is what the core adds to the PC; what it calls invalid is what the core stops on), `tests/test_sys32_v60.py` |
 | The native V60 steps: every byte position of the program ROM has its step. A body is the handler of the staged core compiled for one form of instruction (handler, addressing modes); registers, displacements and immediates are read from the program | `retrorecomp/sys32_codegen.py`, `native/sys32_machine/sys32_native.*` | the same self-test: 69,056 cases of 5,094 forms with random registers and flags, each on the step and on the core; every register, the flags and each bus cycle in its order equal, 0 failed. Four errors put in on purpose (an increment, the sign of a displacement, a carry, an extra read) were each seen |
 | The board: memory maps, interrupt controller, timers, EEPROM, and the order of the processors and timers after MAME's scheduler; its I/O chip is the 315-5296 module of the Sega arcade boards | `native/sys32_machine/sys32_board.*`, `sys32_sched.*`, `sys32_eeprom.c` | `tools/sys32_mame_compare.py`, below |
-| The picture: tile planes with zoom and row scroll, clip windows, text, bitmap, sprites with zoom and shadows in two frame buffers, the mixer with blending | `native/sys32_machine/sys32_video.*` | pictures compared with MAME's, below |
+| The picture: tile planes with zoom and row scroll, clip windows, text, bitmap, sprites with zoom and shadows in two frame buffers, the mixer with blending; MAME's code at the pinned revision plus two later MAME commits, `2ff302b` (opaque tile pens) and `3fbae46` (sprites that blend with a layer below, pen priority) | `native/sys32_machine/sys32_video.*` | pictures compared with MAME's, below; `tests/test_sys32_video.py` (authored scenes, no ROM) for the two commits |
 | The protections and the special controls: the six FD1149 modules by what MAME says they do (« simulated after MAME »), the V25 of `ga2` and `arabfgt` as MAME's own core, **emulated** and counted apart, the converter of wheels, pedals and guns, the trackball counters | `native/sys32_machine/sys32_extra.*`, `sys32_v25.*`, `mame_v25/` | `tools/sys32_mame_compare.py`, below |
 | The sound board: the Z80 (the shared module of the arcade boards: its fixed ROM translated at every byte position), two YM3438 and the RF5C68 (shared modules), the sound interrupt controller | `native/sys32_machine/sys32_sound.*` | shared RAM and recordings compared with MAME's, below |
 | A set's memory regions from the player's archives: the shared loader of the arcade machines (`retrorecomp/arcade_regions.py`) and what is the System 32's own | `retrorecomp/sys32_board.py` | `tests/test_sys32_v60.py` (authored bytes) |
 | The conversion: the board behind the shared player's contract, and what the machine declares to the shared loop (controls, switches, routes with wheels, pedals, guns and trackballs moving, what is simulated or emulated) | `native/sys32_machine/sys32_arcade.cpp`, `retrorecomp/sys32_machine.py` | `tests/test_sys32_machine.py`; the conversions, below |
 
+### The V60 against an independent model
+
+No test vectors exist for the V60, and no chip is at hand. `tools/sys32_v60_model.py` is an independent model of its instruction set, written
+from the processor's documentation by an author who had read neither MAME nor this project's V60 code. `tools/sys32_v60_vectors.py` runs it
+against the pinned core and the native step: 101 mnemonics (data movement, arithmetic, logic, shifts, multiply and divide, single bits,
+decimal) and the conditional branches, 482 encodings, 34,476 cases of edge and seeded random values. Floating point, strings, bit fields,
+control transfer and privileged instructions are not modelled.
+
+* **The native step and the core agreed on every case.**
+* **The model and the core agree** on moves and extensions, add, subtract, compare, negate, logic, `ROT`, the branch conditions and decimal
+  digits that are valid.
+* **The core differs from the documentation**, and the difference is kept (MAME wins by default): `OV` of a left `SHA` that changes the sign
+  bit, `OV` of a signed `MUL`, `CY` of a right `SHA` beyond the width; counts of 32 or more, taken modulo 32, and a count of -128; no
+  exception on a zero divisor, a bit number above 31 or a bad decimal digit; `OV` left as it was by `MULX` and by a division that worked.
+* **The documentation can be read two ways** (`ROTC` by a count of the width or more, among others): counted apart, not judged. The core turns
+  the whole ring of width + 1 bits.
+
+The list is in the tool: a difference that is not in it fails the run. It is evidence about what the instructions should do, not a measure of
+a real V60; which of these cases a game executes was not measured.
+
 ### Where MAME is not followed, and where nothing can be
 
 * **`DIVX` and `DIVUX` whose quotient does not fit, or by zero** (« manual wins », the one case): MAME's program stops with the host's own
-  exception there (seen on the 0.289 binary), so it gives no result to follow. The destination is kept and OV is set, after the NEC manual.
+  exception there (seen on the 0.289 binary), so it gives no result to follow. The destination is kept and OV is set, as the processor's documentation says.
 * `SHL.B` by -128 is undefined in MAME's C; its compiler made a flag that does not match the byte. Not imitated.
 * The eighth addressing mode as an address operand: MAME logs it and goes on with what the operand before it left. It stays on the core,
   counted as interpreted, and stops where the left-over would be no register. MAME's note says F1 Super Lap meets it: the 3,000 frames
@@ -93,6 +114,15 @@ The Super Visual Football sets run with nothing installed in that slot.
 * MAME's picture code at the pinned revision is newer than 0.289's (clip windows line by line, sprite group bits, flipped background): a game
   that uses those differs from 0.289's pictures. `f1lapj` does: 239 of its 2,999 pictures have a sprite group another way round, and with 0.289's
   rule put back for one run all are equal. The newer rule is kept.
+* The picture also follows two MAME commits newer than the pin, both checked by their author against footage of real boards (`darkedge`, `radm`, `dbzvrvs`,
+  `titlef`): `2ff302b`, pen 0 of a tile plane drawn opaque where `$31FF8E` bits 8 to 11 ask for it, only in tiles whose name has bit 13, and the
+  bitmap's colour kept below bit 13; `3fbae46`, a sprite whose palette bits above its group are clear blends with a layer below that blends with the
+  sprites by a comparison, and the mixer's `$4E` bit 12 lets pens 8 to F of a tile plane of the sprite's own priority cover it. The games that use
+  them (black holes in Dark Edge's sky, Dragon Ball Z's title, the rear-view mirror of Rad Mobile among them) differ from MAME 0.289's pictures there,
+  as they should; the comparisons in the tables below were made before, against 0.289. Each sprite buffer keeps a blend mark beside it, saved in the
+  quick states. Compared on 21 December 2026 with a build of MAME that has both commits (its master at `8b4c02c616`), 9,000 frames each, a long attract
+  run then two coins and a seeded play: memories equal on all five sets and every picture equal on `darkedgej` (5,874 of 8,999 differed before the two
+  commits were taken), `radmu` (29 did), `alien3`, `sonic` and `f1lapj` (none did, before or after, on these routes).
 * The cabinet link board is MAME's simulation as a ring of one cabinet, which is what MAME does by default (its board joined to itself). F1 Super Lap waits for ever
   without a ring. Two cabinets are never linked. Rad Rally's program of that board is written the same way and was never seen working (below).
 
@@ -278,6 +308,11 @@ Windows and on Debian 13 (WSL), from empty scratch libraries: every route's hash
 `ga2` 125,001,515 emulated instructions on its longest route, 36 of 36 snapshots, the state continued in a fresh process, `tools/release_check.py` passes on all
 sixteen reports. Every `observations.json` is empty: nothing to share.
 
+**The consolidation panel** (21 December 2026, tree `65c1fb2b`, with the two later picture commits): the eight games above plus `alien3`, `arabfgt`, `darkedge` and
+`f1lap`, converted at the extended level on Windows and on Debian 13 (WSL), from empty scratch libraries. On each of the twelve, the 18 hashes and every value of
+the final checks are the same on both, 0 V60 and 0 Z80 instructions interpreted, the V25 of `ga2` 125,001,515 and of `arabfgt` 179,546,470 emulated instructions on
+the longest route, the multiplayer snapshots and the fresh-process state pass, `tools/release_check.py`'s checks pass on all 24 reports. Nobody watched or listened.
+
 ### Matches on one PC (2 December 2026)
 
 `tools/netplay_game_smoke.py`, hidden copies of one game with scripted pads, 2,000 to 2,400 frames, the digests of every seat equal every 60 frames:
@@ -347,8 +382,8 @@ What a player's window lacks is what the shared player lacks ([its limits](ARCAD
 ## 3. The five measures
 
 Native code, CPU fidelity, hardware fidelity, gameplay validation and physical latency are separate measures. **Native code**: 0 interpreted instructions of the V60
-and the Z80 on every route tried (the V25 is emulated and counted apart). **CPU fidelity**: the native steps equal the pinned core they replace; no independent V60
-vectors. **Hardware fidelity**: none claimed, only agreement with MAME on the runs above. **Gameplay validation**: the owner played F1 Super Lap, Alien3 and Jurassic Park
+and the Z80 on every route tried (the V25 is emulated and counted apart). **CPU fidelity**: the native steps equal the pinned core they replace; against an independent
+model of the V60 the core differs in the cases listed above. **Hardware fidelity**: none claimed, only agreement with MAME on the runs above. **Gameplay validation**: the owner played F1 Super Lap, Alien3 and Jurassic Park
 (13 December 2026); no set has been played through by a person. **Physical latency**: not measured.
 
 ## 4. Licences and upstreams

@@ -17,6 +17,10 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 /// The gamepad's face buttons, in their colours (gui_icons.PAD_FACES); white letters read on each.
 const PAD_FACES: [(&str, Rgb); 4] = [("A", 0x3c7d4a), ("B", 0x8a3b3b), ("X", 0x365f8f), ("Y", 0x84742a)];
 const SHADOW: Rgb = 0x0f0f0f;
+/// The magnifier's size in the strip while it stands there without words.
+const BARE: f32 = 18.0;
+/// An upright window's strip: narrower than this, its entries stand closer.
+const THIN: f32 = 700.0;
 /// In a hint's buttons: the buttons around it are pressed together (drawn as « + »).
 const CHORD: &str = "&";
 
@@ -42,6 +46,10 @@ pub enum WHit {
     Tab(usize),
     Tile(usize),
     Key(usize, usize),
+    /// The search box around its keys: a press between two of them does nothing.
+    Box,
+    /// The large magnifier of its shelf while nothing was typed.
+    Magnifier,
     MenuRow(usize),
     MenuMark(i32),
     Menu,
@@ -78,8 +86,10 @@ pub struct WallLayout {
     pub tools: Vec<(Tool, Rect)>,
     pub cross: Rect,
     pub tabs: Vec<(usize, Rect, usize)>,
-    pub tab_zone: (i32, i32),
+    /// Where « LB » and « RB » stand, each side of the entries.
+    pub shoulders: (i32, i32),
     pub keyboard: Option<(Rect, i32, i32, i32)>,
+    pub magnifier: Option<Rect>,
     pub keys: Vec<(Rect, usize, usize)>,
     pub menu: Option<MenuBox>,
 }
@@ -124,17 +134,25 @@ impl Sizes {
     }
 }
 
-/// A shelf's name in the strip: the search shows its query; a console, the label every list of the window shows.
+/// A shelf's name in the strip: the search shows its words while it is the one shown, else its magnifier alone; a console, the label every list of the window shows.
 pub fn entry_label(ui: &Ui, index: usize) -> String {
     let shelf = &ui.wall.shelves[index];
-    if shelf.id == SEARCH && !ui.wall.query.is_empty() {
-        return ui.wall.query.clone();
+    if shelf.id == SEARCH {
+        return if index == ui.wall.shelf { ui.wall.query.clone() } else { String::new() };
     }
     ui.systems.get(&shelf.id).map_or_else(|| shelf.name.clone(), |system| system.label.clone())
 }
 
+/// The search's entry is its magnifier alone: another shelf shows, or nothing was typed yet.
+fn bare(ui: &Ui, index: usize) -> bool {
+    ui.wall.shelves[index].id == SEARCH && !(index == ui.wall.shelf && (ui.wall.editing || !ui.wall.query.is_empty()))
+}
+
 fn entry_width(ui: &Ui, text: &mut Text, z: &Sizes, index: usize, chosen: bool) -> i32 {
     let shelf = &ui.wall.shelves[index];
+    if bare(ui, index) {
+        return z.cx(BARE);
+    }
     let font = if chosen { z.bar_bold(12.0) } else { z.bar_ui(10.0) };
     let icon = if shelf.id == FAVORITES || shelf.id == SEARCH { z.cx(20.0) } else { 0 };
     let caret = if shelf.id == SEARCH && ui.wall.editing { z.cx(6.0) } else { 0 };
@@ -170,8 +188,14 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, area: Rect) -> WallLayout {
     let line = text.line_height(z.ui(9.0));
     l.grid = grid(l.wall.w, wall.aspect(), z.wall * s.0, line, wall.columns());
     strip_layout(ui, text, &z, &mut l);
+    if wall.on_magnifier() && wall.query.trim().is_empty() && wall.menu.is_none() {
+        let (w, h) = (z.px(150.0), z.px(130.0));
+        l.magnifier = Some(Rect::new(l.wall.x + (l.wall.w - w) / 2, l.wall.y + (l.wall.h - h) / 2, w, h));
+    }
     if wall.editing {
-        let (cell_w, cell_h, pad) = (z.px(46.0), z.px(40.0), z.px(14.0));
+        // an upright window has less room than ten keys want
+        let (pad, cell_h) = (z.px(14.0), z.px(40.0));
+        let cell_w = z.px(46.0).min((l.wall.w - 2 * pad - 2 * z.px(8.0)) / KEYBOARD[0].len() as i32);
         let width = cell_w * KEYBOARD[0].len() as i32 + pad * 2;
         let height = cell_h * KEYBOARD.len() as i32 + pad * 2 + z.px(34.0);
         let rect = Rect::new(l.wall.x + (l.wall.w - width) / 2, l.wall.bottom() - height - z.px(16.0), width, height);
@@ -202,6 +226,11 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, area: Rect) -> WallLayout {
 fn cross_size(z: &Sizes) -> (i32, i32) {
     let height = z.cx(22.0) - z.cx(22.0) % 2;
     (height + z.cx(6.0) - z.cx(6.0) % 2, height)
+}
+
+/// The room each side of the magnifier's words inside their frame, while its tab is chosen.
+fn frame_room(z: &Sizes, strip: Rect) -> i32 {
+    z.cx(if strip.w < z.cx(THIN) { 6.0 } else { 8.0 })
 }
 
 fn strip_layout(ui: &Ui, text: &mut Text, z: &Sizes, l: &mut WallLayout) {
@@ -245,19 +274,42 @@ fn strip_layout(ui: &Ui, text: &mut Text, z: &Sizes, l: &mut WallLayout) {
     if wall.shelves.is_empty() {
         return;
     }
-    let glyph = z.cx(30.0);
-    let (zone_left, zone_right) = (l.cross.right() + z.cx(10.0) + glyph + z.cx(10.0), tools_left - glyph - z.cx(18.0));
-    l.tab_zone = (zone_left, zone_right);
+    // upright, the entries stand closer, so that the magnifier keeps its place beside the favourites
+    let thin = strip.w < z.cx(THIN);
+    let (glyph, before, after) = if thin { (z.cx(26.0), z.cx(5.0), z.cx(8.0)) } else { (z.cx(30.0), z.cx(10.0), z.cx(18.0)) };
+    let (zone_left, zone_right) = (l.cross.right() + before + glyph + before, tools_left - glyph - after);
+    l.shoulders = (l.cross.right() + before, zone_right + z.cx(if thin { 4.0 } else { 8.0 }));
     let size = entry_width(ui, text, z, wall.shelf, true);
-    let centre = (strip.x + strip.w / 2).min(zone_right - size / 2) + wall.strip.offset(Instant::now()).round() as i32;
-    let spacing = z.cx(30.0);
+    let spacing = z.cx(if thin { 12.0 } else { 30.0 });
+    let slide = wall.strip.offset(Instant::now()).round() as i32;
+    // the room the frame of the magnifier's words takes, kept while the games found are chosen: nothing moves with it
+    let frame = if wall.shelf == 0 && !wall.editing && !bare(ui, 0) { frame_room(z, strip) } else { 0 };
+    let clear = if frame > 0 { frame + z.cx(4.0) } else { 0 };     // and a gap before the RB badge
+    let size = size.min(zone_right - zone_left - frame - clear);    // many words, held upright: cut, whole in the search box
+    let half = size - size / 2;
+    let mut centre = (strip.x + strip.w / 2).min(zone_right - clear - half);
+    // the magnifier and the favourites (the first two shelves) show together or not at all: one of them chosen, both are placed
+    let beside = match wall.shelf {
+        0 if wall.shelves.len() > 1 => entry_width(ui, text, z, 1, false) + spacing,
+        1 => entry_width(ui, text, z, 0, false) + spacing,
+        _ => 0,
+    };
+    let both = beside > 0 && zone_right - zone_left >= frame + size + beside;
+    if both {
+        let (before, after) = if wall.shelf == 0 { (frame, beside) } else { (beside, 0) };
+        let (least, most) = (zone_left + before + size / 2, zone_right - after - half);
+        centre = (centre.min(most) + slide).min(most).max(least);
+    } else {
+        centre += slide;
+    }
     let x = centre - size / 2;
     l.tabs.push((wall.shelf, Rect::new(x, strip.y, size, strip.h), 0));
     let (left, right) = carousel(wall.shelves.len(), wall.shelf);
     let mut edge = x + size + spacing;
     for (distance, index) in right.into_iter().enumerate() {
         let size = entry_width(ui, text, z, index, false);
-        if edge + size > zone_right {
+        let pair = if index == 0 { spacing + entry_width(ui, text, z, 1, false) } else { 0 };
+        if edge + size + pair > zone_right {
             break;
         }
         l.tabs.push((index, Rect::new(edge, strip.y, size, strip.h), distance + 1));
@@ -266,7 +318,8 @@ fn strip_layout(ui: &Ui, text: &mut Text, z: &Sizes, l: &mut WallLayout) {
     let mut edge = x - spacing;
     for (distance, index) in left.into_iter().enumerate() {
         let size = entry_width(ui, text, z, index, false);
-        if edge - size < zone_left {
+        let pair = if index == 1 { spacing + entry_width(ui, text, z, 0, false) } else { 0 };
+        if edge - size - pair < zone_left {
             break;
         }
         l.tabs.push((index, Rect::new(edge - size, strip.y, size, strip.h), distance + 1));
@@ -334,12 +387,9 @@ pub fn hit(ui: &Ui, l: &WallLayout, x: i32, y: i32) -> Option<WHit> {
         if let Some((tool, _)) = l.tools.iter().find(|(_, rect)| rect.contains(x, y)) {
             return Some(WHit::Tool(*tool));
         }
-        if !wall.editing {
-            if let Some((index, _, _)) = l.tabs.iter().find(|(_, rect, _)| x >= rect.x && x <= rect.right()) {
-                return Some(WHit::Tab(*index));
-            }
-        }
-        return None;
+        // the magnifier alone is thin: it answers a little round itself
+        let near = |index: usize| if bare(ui, index) { l.strip.h / 4 } else { 0 };
+        return l.tabs.iter().find(|(index, rect, _)| x >= rect.x - near(*index) && x <= rect.right() + near(*index)).map(|(index, _, _)| WHit::Tab(*index));
     }
     if l.details.contains(x, y) {
         return Some(WHit::Details);
@@ -380,6 +430,12 @@ pub fn hit(ui: &Ui, l: &WallLayout, x: i32, y: i32) -> Option<WHit> {
         if let Some((_, row, column)) = l.keys.iter().find(|(rect, _, _)| rect.contains(x, y)) {
             return Some(WHit::Key(*row, *column));
         }
+        if l.keyboard.is_some_and(|(rect, _, _, _)| rect.contains(x, y)) {
+            return Some(WHit::Box);
+        }
+    }
+    if l.magnifier.is_some_and(|rect| rect.contains(x, y)) {
+        return Some(WHit::Magnifier);
     }
     let index = l.grid.at(x - l.wall.x, y - l.wall.y + wall.scroll, wall.games.len());
     Some(index.map_or(WHit::Wall, WHit::Tile))
@@ -486,7 +542,7 @@ fn paint_strip(ui: &Ui, l: &WallLayout, z: &Sizes, p: &mut Paint) {
         p.text.draw(p.c, &columns.to_string(), gx + z.cx(16.0), middle - line / 2, style, pal.text);
     }
     if let Some(rect) = rect_of(Tool::Search) {
-        let colour = chip(p, rect, wall.search_open, hovered(ui, Tool::Search));
+        let colour = chip(p, rect, wall.editing, hovered(ui, Tool::Search));
         p.icon(Icon::Loupe, colour, z.cx(16.0), false, (rect.x + rect.w / 2, middle));
     }
     if let Some(rect) = rect_of(Tool::Favorites) {
@@ -535,12 +591,30 @@ fn paint_strip(ui: &Ui, l: &WallLayout, z: &Sizes, p: &mut Paint) {
         let font = if chosen { z.bar_bold(12.0) } else { z.bar_ui(10.0) };
         let colour = entry_colour(&pal, distance);
         let mut x = rect.x;
+        if bare(ui, index) {
+            p.icon(Icon::Loupe, colour, z.cx(if chosen { BARE } else { 16.0 }), false, (rect.x + rect.w / 2, middle));
+            if chosen {
+                p.c.fill(Rect::new(rect.x, strip.bottom() - z.cx(5.0), rect.w, z.cx(3.0)), pal.gold);
+            }
+            continue;
+        }
+        if chosen && wall.on_magnifier() {
+            // the tab is chosen, not one of the games found: A opens the search
+            let around = Rect::new(rect.x - frame_room(z, strip), middle - z.cx(13.0), rect.w + 2 * frame_room(z, strip), z.cx(26.0));
+            p.c.round_rect(around, radius, pal.gold);
+            p.c.round_rect(around.inset(1, 1), radius - 1, pal.selected);
+        }
         if shelf.id == FAVORITES || shelf.id == SEARCH {
             let icon = if shelf.id == FAVORITES { Icon::Star } else { Icon::Loupe };
             p.icon(icon, colour, z.cx(14.0), false, (x + z.cx(7.0), middle));
             x += z.cx(20.0);
         }
-        let label = entry_label(ui, index);
+        let mut label = entry_label(ui, index);
+        if chosen && shelf.id == SEARCH {
+            let caret = if wall.editing { z.cx(6.0) } else { 0 };
+            let room = rect.right() - x - caret - p.text.width(&format!("  {}", shelf.games.len()), z.bar_ui(8.0));
+            label = p.text.elide(&label, room.max(1), font);
+        }
         let line = p.text.line_height(font);
         x += p.text.draw(p.c, &label, x, middle - line / 2, font, colour);
         if shelf.id == SEARCH && wall.editing && chosen {
@@ -556,8 +630,8 @@ fn paint_strip(ui: &Ui, l: &WallLayout, z: &Sizes, p: &mut Paint) {
         }
     }
     if !wall.shelves.is_empty() {
-        pill(p, z, l.tab_zone.0 - z.cx(40.0), middle, "LB", None);
-        pill(p, z, l.tab_zone.1 + z.cx(8.0), middle, "RB", None);
+        pill(p, z, l.shoulders.0, middle, "LB", None);
+        pill(p, z, l.shoulders.1, middle, "RB", None);
     }
 }
 
@@ -617,7 +691,9 @@ fn paint_wall(ui: &Ui, l: &WallLayout, z: &Sizes, p: &mut Paint) {
     let pal = p.pal;
     let wall = &ui.wall;
     let list = &ui.games.list;
-    if wall.games.is_empty() {
+    if let Some(rect) = l.magnifier {
+        paint_magnifier(ui, z, p, rect);
+    } else if wall.games.is_empty() {
         let message = if !wall.shelves.iter().any(|shelf| shelf.id != FAVORITES && shelf.id != SEARCH) {
             ui.tr("front_end_empty")
         } else if wall.shelf_id() == FAVORITES {
@@ -638,7 +714,7 @@ fn paint_wall(ui: &Ui, l: &WallLayout, z: &Sizes, p: &mut Paint) {
         }
     }
     let visible = l.grid.visible(wall.scroll, l.wall.h, wall.games.len());
-    let focus = (!wall.editing && visible.contains(&wall.focus)).then_some(wall.focus);
+    let focus = (!wall.editing && !wall.on_magnifier() && visible.contains(&wall.focus)).then_some(wall.focus);
     for index in visible.clone() {
         if Some(index) != focus {
             paint_tile(ui, l, z, p, index, false);
@@ -654,6 +730,20 @@ fn paint_wall(ui: &Ui, l: &WallLayout, z: &Sizes, p: &mut Paint) {
         paint_menu(ui, l, z, p);
     }
     let _ = list;
+}
+
+/// The magnifier's shelf before anything was typed: a large magnifier, and what opens the search. A click on it does too.
+fn paint_magnifier(ui: &Ui, z: &Sizes, p: &mut Paint, rect: Rect) {
+    let pal = p.pal;
+    let lit = ui.hover == Some(crate::view::Target::Wall(WHit::Magnifier));
+    p.icon(Icon::Loupe, if lit { pal.gold } else { pal.disabled }, z.px(64.0), false, (rect.x + rect.w / 2, rect.y + z.px(40.0)));
+    let (key, face) = if ui.wall.pad { ("A".to_string(), Some(PAD_FACES[0].1)) } else { (ui.tr("front_end_key_enter"), None) };
+    let (label, style) = (ui.tr("front_end_search"), z.bar_ui(10.0));
+    let (key_w, gap) = (pill_size(p, z, &key).0, z.cx(7.0));
+    let label_w = p.text.width(&label, style);
+    let (x, y) = (rect.x + (rect.w - key_w - gap - label_w) / 2, rect.y + z.px(102.0));
+    pill(p, z, x, y, &key, face);
+    p.text.draw(p.c, &label, x + key_w + gap, y - p.text.line_height(style) / 2, style, if lit { pal.gold_hover } else { pal.muted });
 }
 
 fn paint_tile(ui: &Ui, l: &WallLayout, z: &Sizes, p: &mut Paint, index: usize, focus: bool) {
@@ -703,6 +793,10 @@ fn paint_tile(ui: &Ui, l: &WallLayout, z: &Sizes, p: &mut Paint, index: usize, f
             rect
         }
     };
+    let away = game.status == "missing";
+    if away {
+        p.c.fill_alpha(frame, pal.background, 170);      // its drive does not answer: greyed, the line at the bottom says why
+    }
     if wall.selected.contains(&game.key) {
         p.c.frame(frame, pal.gold_hover, z.px(3.0));
         let r = z.px(11.0) as f32;
@@ -730,7 +824,7 @@ fn paint_tile(ui: &Ui, l: &WallLayout, z: &Sizes, p: &mut Paint, index: usize, f
     let mut text_y = tile_y + grid.cover_h + z.px(10.0) + if focus { z.px(4.0) } else { 0 };
     for text in lines {
         let w = p.text.width(&text, style);
-        p.text.draw(p.c, &text, tile_x + (grid.tile_w - w) / 2, text_y, style, if focus { pal.gold_hover } else { pal.text });
+        p.text.draw(p.c, &text, tile_x + (grid.tile_w - w) / 2, text_y, style, if focus { pal.gold_hover } else if away { pal.disabled } else { pal.text });
         text_y += line;
     }
 }
@@ -984,6 +1078,13 @@ fn hints(ui: &Ui) -> Vec<(Vec<String>, &'static str)> {
     let screen = if wall.fullscreen { "front_end_windowed" } else { "front_end_fullscreen" };
     let key = |name: &str| ui.tr(name);
     let one = |glyph: &str| vec![glyph.to_string()];
+    if wall.on_magnifier() {
+        // no game is chosen: what opens the search, and what leaves
+        return if wall.pad { vec![(one("A"), "front_end_search"), (one("B"), "front_end_back"), (one("X"), screen),
+                                  (vec!["X".into(), CHORD.into(), "Y".into()], "front_end_consoles"),
+                                  (vec!["L3".into(), CHORD.into(), "R3".into()], "front_end_hint_quit")] }
+               else { vec![(vec![key("front_end_key_enter")], "front_end_search"), (vec![key("front_end_key_escape")], "front_end_back"), (one("F11"), screen)] };
+    }
     match (wall.editing, wall.pad) {
         (true, true) => vec![(one("A"), "front_end_kb_type"), (one("B"), "front_end_cancel"), (one("X"), "front_end_kb_delete"),
                              (one("Y"), "front_end_key_space"), (one("MENU"), "front_end_kb_done")],
@@ -1045,6 +1146,9 @@ fn paint_details(ui: &Ui, l: &WallLayout, z: &Sizes, p: &mut Paint) {
     let lit = game.stars() as usize;
     if lit > 0 {
         facts.push(format!("{}{}", "★".repeat(lit), "☆".repeat(3 - lit.min(3))));
+    }
+    if game.status == "missing" {
+        facts.insert(0, ui.tr("game_missing"));
     }
     if game.status == "fallback" {
         facts.push(ui.tr("front_end_fallback"));

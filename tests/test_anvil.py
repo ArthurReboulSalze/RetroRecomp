@@ -291,7 +291,7 @@ note('installed ' + str(anvil.installed(tools / f'retro-anvil-{anvil.KIT}')))
         from retrorecomp.ui_bridge_extras import ExtrasServices
         logged = []
         bridge = SimpleNamespace(channel=SimpleNamespace(event=lambda *a, **k: None), tr=lambda key, **values: key,
-                                 log=logged.append, refresh_first_use=lambda: None, tools_running=False)
+                                 log=logged.append, log_tr=lambda key, **values: logged.append(key), refresh_first_use=lambda: None, tools_running=False)
         with patch('os.name', 'posix'), \
                 patch.object(updater, 'install_anvil', side_effect=updater.ToolInstallError('offline')), \
                 patch.object(updater, 'system_build_tools_missing', return_value={'packages': ['cmake']}), \
@@ -312,8 +312,8 @@ class InstallProgressTests(Scratch):
         from types import SimpleNamespace
         self.events = []
         return SimpleNamespace(channel=SimpleNamespace(event=lambda name, **fields: self.events.append((name, fields))),
-                               tr=lambda key, **values: key, log=lambda text: None, refresh_first_use=lambda: None,
-                               tools_running=False)
+                               tr=lambda key, **values: key, log=lambda text: None, log_tr=lambda key, **values: None,
+                               refresh_first_use=lambda: None, tools_running=False)
 
     def test_the_first_step_comes_at_once_then_every_step_of_the_kit(self):
         from retrorecomp import updater
@@ -450,7 +450,8 @@ class GlibcCeilingTests(Scratch):
         by itself (converter_publishes), is called from the batch only, which then passes publish_result=False."""
         import re
         root = Path(__file__).resolve().parents[1]
-        call = re.compile(r'\b(?:system|profile|get_profile\([^)]*\))\.convert\(')
+        # `core_converter` (machine_cores.converter) gives the machine's convert, or the one of the core the player chose.
+        call = re.compile(r'\b(?:system|profile|get_profile\([^)]*\))\.convert\(|\bcore_converter\([^)]*\)\(')
         callers = sorted(path.relative_to(root).as_posix() for path in [root / 'RetroRecomp.py', *(root / 'retrorecomp').rglob('*.py')]
                          if call.search(path.read_text(encoding='utf-8')))
         self.assertEqual(callers, ['retrorecomp/batch.py'])

@@ -122,6 +122,8 @@ def lookup(wanted, root=None) -> dict:
             continue                      # ambiguous
         if firmware_search.RECOGNISERS[name].near is not None and not hits[0].known and len({hit.digest for hit in hits}) > 1:
             continue                      # weak
+        if firmware_search.lacks(name, hits[0].roles):
+            continue                      # one ROM of two: the game's own may still be given back (firmware_back)
         found[name] = str(hits[0].path)
     return found
 
@@ -129,7 +131,7 @@ def lookup(wanted, root=None) -> dict:
 def free_choices(saved: dict, values: dict) -> list:
     """The firmware options the player chose to run with the free replacement (OpenBIOS, C-BIOS, EmuTOS...): those that held a path
     and were emptied (`saved` is the file as it was, `values` the fields as saved now), and those that were already so and stay
-    empty. A field never set and left empty is no choice: the tree may fill it. A field that names something is not free."""
+    empty. A field never set and left empty is no choice, nor is one nothing replaces (`replaceable`): the tree may fill it. A field that names something is not free."""
     held = saved.get('bios_free')
     free = {str(name) for name in held} if isinstance(held, (list, tuple, set)) else set()
     for name, value in values.items():
@@ -137,14 +139,15 @@ def free_choices(saved: dict, values: dict) -> list:
             free.discard(name)
         elif str(saved.get(name) or '').strip():
             free.add(name)
-    return sorted(free)
+    return sorted(name for name in free if replaceable(name))
 
 
 def fill_options(options: dict, root=None, free=()) -> dict:
     """`options` with the empty firmware fields filled from the tree: every conversion looks there when a field says nothing,
-    except for the options in `free`, where the player emptied the field to use the free replacement."""
+    except for the options in `free`, where the player emptied the field to use the free replacement (up to 1.15.6 the settings
+    also named there fields that have none: they are filled)."""
     from .paths import path_option_names
-    free = {str(name) for name in free} if isinstance(free, (list, tuple, set, frozenset)) else set()
+    free = {str(name) for name in free if replaceable(str(name))} if isinstance(free, (list, tuple, set, frozenset)) else set()
     empty = [name for name in path_option_names() if name not in free and not str(options.get(name) or '').strip()]
     if not empty:
         return options
@@ -299,6 +302,23 @@ def optional(option: str) -> bool:
     return option == 'psx_bios' or ('optional' in STRINGS[label][0] if label in STRINGS else False)
 
 
+# Fields whose label does not say « optional » although a free replacement runs without them: EmuTOS, and C-BIOS for the MSX2+'s
+# cartridges (its disks need the player's own).
+REPLACED = frozenset(('atarist_tos', 'msx2plus_bios', 'msx2plus_subrom'))
+
+
+def _comes_with_us(option: str) -> bool:
+    """A free BIOS that comes with the converter takes this one's place. Emptying the field is no choice of it, it has a setting of its
+    own (bios_choice.py): so it is not in `REPLACED`."""
+    from .bios_choice import CHOICES, of
+    return any(choice.path == option and of(system) is not None for system, choice in CHOICES.items())
+
+
+def replaceable(option: str) -> bool:
+    """A firmware whose empty field can be the player's choice: a free replacement takes its place, or the machine does without."""
+    return option in REPLACED or optional(option)
+
+
 def short_label(text: str, machine: str) -> str:
     """An option's label as the line of its machine: « MSX2: its sub-ROM (16 KiB; optional) » gives « its sub-ROM »."""
     text = re.sub(r'\s*\([^)]*\)\s*$', '', text)
@@ -332,7 +352,7 @@ def rows(result, lines, current: dict, language: str, tree=None) -> list:
             what = short_label(text, machine.label)
             if line is not None and not line.same:
                 state, name, ticked = 'found', Path(line.candidates[0].path).name, bool(line.ticked)
-            elif line is not None:
+            elif line is not None and not firmware_search.lacks(option, line.candidates[0].roles):
                 state, name, ticked = 'set', Path(value).name, False
             elif firmware_search.present(option, value):
                 from .paths import selected_bios_path
@@ -340,7 +360,7 @@ def rows(result, lines, current: dict, language: str, tree=None) -> list:
             elif option in tree:
                 state, name, ticked = 'set', Path(tree[option]).name, False
             else:
-                state, name, ticked = ('optional' if optional(option) else 'missing'), '', False
+                state, name, ticked = ('optional' if optional(option) or _comes_with_us(option) else 'missing'), '', False
             items.append({'kind': 'item', 'option': option, 'state': state, 'name': name, 'what': what, 'ticked': ticked})
         if not items:
             continue

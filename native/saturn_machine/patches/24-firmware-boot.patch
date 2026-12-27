@@ -1,0 +1,106 @@
+diff --git a/cmake/SaturnTitle.cmake b/cmake/SaturnTitle.cmake
+index e06d8ea..d7c9607 100644
+--- a/cmake/SaturnTitle.cmake
++++ b/cmake/SaturnTitle.cmake
+@@ -20,7 +20,8 @@ function(saturnllr_add_title)
+     if(no_kind)
+         set(title_kind disc)
+     endif()
+-    if(title_kind STREQUAL "firmware")
++    string(JSON title_boot ERROR_VARIABLE no_boot GET "${title_json}" boot)
++    if(title_kind STREQUAL "firmware" OR (NOT no_boot AND title_boot STREQUAL "firmware"))
+         set(SATURNLLR_BOOT firmware CACHE STRING "Title boot provider" FORCE)
+     else()
+         set(SATURNLLR_BOOT direct CACHE STRING "Title boot provider" FORCE)
+diff --git a/runner/battery.c b/runner/battery.c
+index ab4e335..b4a3439 100644
+--- a/runner/battery.c
++++ b/runner/battery.c
+@@ -72,6 +72,32 @@ bool saturn_battery_seed_host_clock(SaturnMachine *machine)
+     return saturn_machine_load_battery(machine, &battery);
+ }
+ 
++bool saturn_battery_first_setup(SaturnMachine *machine)
++{
++    /* A console its owner already set up once: the firmware's first setup
++       formats the internal backup device and sets the clock, and the firmware
++       asks for both again (language, then clock) while either is missing. */
++    static const char format[] = "BackUpRam Format";
++    SaturnBattery battery;
++    saturn_machine_get_battery(machine, &battery);
++    bool formatted = true;
++    for (unsigned i = 0; i < 4; ++i)
++        formatted = formatted && memcmp(battery.backup_ram + i * (sizeof(format) - 1), format, sizeof(format) - 1) == 0;
++    if (formatted && battery.rtc_set)
++        return true;
++    if (!formatted) {
++        bool blank = true;
++        for (size_t i = 0; i < sizeof(battery.backup_ram); ++i)
++            blank = blank && battery.backup_ram[i] == 0;
++        if (!blank)
++            return true; /* Someone's own backup contents: never overwritten. */
++        for (unsigned i = 0; i < 4; ++i)
++            memcpy(battery.backup_ram + i * (sizeof(format) - 1), format, sizeof(format) - 1);
++    }
++    battery.rtc_set = true;
++    return saturn_machine_load_battery(machine, &battery);
++}
++
+ static bool write_battery(FILE *file, SaturnMachine *machine)
+ {
+     SaturnBattery battery;
+diff --git a/runner/battery.h b/runner/battery.h
+index c3867aa..7e778e4 100644
+--- a/runner/battery.h
++++ b/runner/battery.h
+@@ -6,6 +6,7 @@
+ bool saturn_battery_read(const char *path, SaturnMachine *machine);
+ bool saturn_battery_read_required(const char *path, SaturnMachine *machine);
+ bool saturn_battery_seed_host_clock(SaturnMachine *machine);
++bool saturn_battery_first_setup(SaturnMachine *machine);
+ bool saturn_battery_write(const char *path, SaturnMachine *machine);
+ bool saturn_battery_snapshot(const char *path, SaturnMachine *machine);
+ 
+diff --git a/runner/bios.c b/runner/bios.c
+index 117fc42..60ac7a0 100644
+--- a/runner/bios.c
++++ b/runner/bios.c
+@@ -1094,6 +1094,11 @@ int SATURNLLR_RUNNER_ENTRY(int argc, char **argv)
+     }
+     if (result == SH2_STEP_OK && (window_mode || host_clock) && !saturn_battery_seed_host_clock(machine))
+         fputs("Could not seed the Saturn setup clock from the host time\n", stderr);
++#ifndef SATURNLLR_DIRECT_BOOT
++    /* A disc started through the firmware finds a console past its first setup. */
++    if (result == SH2_STEP_OK && cue && !diagnostic_playback && !saturn_battery_first_setup(machine))
++        fputs("Could not prepare the Saturn's first setup\n", stderr);
++#endif
+     WaveOutput wave = {0};
+     if (audio_path) {
+         wave.file = recomp_file_open_exclusive(audio_path,1);
+diff --git a/tools/build_title.py b/tools/build_title.py
+index 118e9b8..26798c8 100644
+--- a/tools/build_title.py
++++ b/tools/build_title.py
+@@ -97,7 +97,7 @@ def main():
+     configure=[args.cmake,'-S',args.title_root,'-B',args.build,'-G','Ninja',
+                '-DBUILD_TESTING=OFF',f'-DCMAKE_C_COMPILER={args.cc}',f'-DCMAKE_CXX_COMPILER={args.cxx}',
+                f'-DSATURNLLR_BIOS={args.bios}', '-DSATURNLLR_SH2_INTERPRETER=OFF',
+-               '-DSATURNLLR_DISC=direct', '-DSATURNLLR_BOOT='+('firmware' if firmware else 'direct')]
++               '-DSATURNLLR_DISC=direct', '-DSATURNLLR_BOOT='+('firmware' if firmware or data.get('boot')=='firmware' else 'direct')]
+     # Identity includes all track bytes, not just the small CUE description.
+     # Disc admission itself is performed by the engine's shared image reader.
+     cue_text=args.disc.read_text(encoding='utf-8-sig') if args.disc else ''
+diff --git a/tools/title_manifest.py b/tools/title_manifest.py
+index 0de93d0..d712a48 100644
+--- a/tools/title_manifest.py
++++ b/tools/title_manifest.py
+@@ -11,6 +11,9 @@ def load(path):
+         raise ValueError('Unsupported Saturn title kind')
+     if data.get('kind', 'disc') == 'disc' and 'disc' not in data:
+         raise ValueError('A disc title must declare its supported edition')
++    # A disc title may start through the firmware, for a program that relies on what the firmware's own boot sets up.
++    if data.get('boot', 'direct') not in ('direct', 'firmware') or (data.get('kind') == 'firmware' and data.get('boot', 'firmware') != 'firmware'):
++        raise ValueError('Unsupported Saturn title boot')
+     for key in ('id', 'executable', 'cover', 'sources'):
+         values = data[key] if isinstance(data[key], list) else [data[key]]
+         for value in values:

@@ -8,7 +8,7 @@ int main(int argc, char **argv) {
     char directory[8192];
     if (argc != 2) return 2;
     if (!rr_x68k_payload_prepare(argv[1], directory, sizeof(directory))) {
-        puts("PREPARE-FAILED");
+        puts(rr_x68k_payload_held() ? "PREPARE-FAILED held" : "PREPARE-FAILED");
         return 1;
     }
     printf("DIRECTORY %s\n", directory);

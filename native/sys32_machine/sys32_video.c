@@ -1,5 +1,7 @@
 /* See sys32_video.h. Adapted from MAME's src/mame/sega/segas32_v.cpp. license: BSD-3-Clause, copyright-holders: Aaron Giles
- * (licenses/sys32-mame.md). The arithmetic is MAME's; the tile pages are read straight from the video RAM instead of through a cache. */
+ * (licenses/sys32-mame.md). The arithmetic is MAME's; the tile pages are read straight from the video RAM instead of through a cache.
+ * Beyond the pinned revision: MAME commits 2ff302b (opaque tile pens, the bitmap's colour mask) and 3fbae46 (sprites blending with a layer
+ * below, pen priority). */
 #include "sys32_video.h"
 
 #include <stdbool.h>
@@ -9,12 +11,14 @@
 
 enum { TEXT, NBG0, NBG1, NBG2, NBG3, BITMAP, SPRITES, BACKGROUND, LAYERS };
 enum { ROW = 512 };                             /* a layer's row: clip windows may reach past the 416 pixels */
+enum { OPAQUE_PEN0 = 0x8000 };                  /* on a tile plane's pixel: an opaque pen 0 ($31FF8E bits 8-11), not transparent */
 
 #define VRAM(address) (sys32_board.videoram[(address) / 2])
 #define BIT(value, bit) ((int)((value) >> (bit) & 1))
 
 Sys32Graphics sys32_graphics;
 uint16_t sys32_sprite_frame[2][SYS32_HEIGHT][SYS32_WIDTH];
+uint8_t sys32_sprite_blend[2][SYS32_HEIGHT][SYS32_WIDTH];
 
 static uint16_t layers[LAYERS][SYS32_HEIGHT][ROW];
 static bool clear[LAYERS][SYS32_HEIGHT];        /* the row holds nothing: its pixels count as 0 */
@@ -154,9 +158,10 @@ typedef struct TileLine {
     const uint8_t *row;
     uint32_t bank;
     int line;                                   /* 0-15 within the tiles */
-    int tile;                                   /* the tile that row, color and flip describe, -1 for none */
-    uint16_t color;
+    int tile;                                   /* the tile that row, color, zero and flip describe, -1 for none */
+    uint16_t color, zero;                       /* zero: the pixel of pen 0, 0 unless the tile's pen 0 is opaque */
     uint32_t flip;
+    bool opaque;                                /* the plane's pen 0 is opaque in tiles with name bit 13 ($31FF8E bits 8-11) */
 } TileLine;
 
 static void find_pages(int bg, int pages[4], uint32_t *bank) {
@@ -165,12 +170,13 @@ static void find_pages(int bg, int pages[4], uint32_t *bank) {
     pages[0] = a & 0x7f; pages[1] = a >> 8 & 0x7f; pages[2] = b & 0x7f; pages[3] = b >> 8 & 0x7f;
 }
 
-static void start_line(TileLine *t, const int pages[4], uint32_t bank, uint32_t y) {      /* y in 0-511 */
+static void start_line(TileLine *t, int bg, const int pages[4], uint32_t bank, uint32_t y) {      /* y in 0-511 */
     const int *pair = &pages[y >> 7 & 2];
     for (int i = 0; i < 2; ++i) t->map[i] = &sys32_board.videoram[(uint32_t)pair[i] << 9 | (y >> 4 & 15) << 5];
     t->bank = bank;
     t->line = (int)(y & 15);
     t->tile = -1;
+    t->opaque = BIT(VRAM(0x1ff8e), 8 + bg);
 }
 
 static inline uint16_t tile_pixel(TileLine *t, uint32_t x) {                              /* x in 0-1023 */
@@ -181,12 +187,13 @@ static inline uint16_t tile_pixel(TileLine *t, uint32_t x) {                    
         uint32_t code = (t->bank << 13 | (data & 0x1fff)) % (sys32_graphics.tiles_bytes / 128);
         t->tile = tile;
         t->color = (uint16_t)((data >> 4 & 0x1ff) << 4);
+        t->zero = t->opaque && BIT(data, 13) ? (uint16_t)(t->color | OPAQUE_PEN0) : 0;
         t->flip = BIT(data, 14) ? 15 : 0;
         t->row = sys32_graphics.tiles + code * 128 + (BIT(data, 15) ? 15 - t->line : t->line) * 8;
     }
     uint32_t column = (x & 15) ^ t->flip;
     int pen = t->row[byte_of[column]] >> (column & 1 ? 0 : 4) & 15;
-    return pen ? (uint16_t)(t->color | pen) : 0;
+    return pen ? (uint16_t)(t->color | pen) : t->zero;
 }
 
 static void plane_flips(int bg, bool *flipx, bool *flipy) {
@@ -229,7 +236,7 @@ static void draw_zoomed(int bg, int width) {
     }
     for (int y = 0; y < SYS32_HEIGHT; ++y, srcy += ystep) {
         TileLine tiles;
-        start_line(&tiles, pages, bank, srcy >> 20 & 0x1ff);
+        start_line(&tiles, bg, pages, bank, srcy >> 20 & 0x1ff);
         uint32_t srcx = xstart;
         SPANS(NBG0 + bg, y, drawn_first, width, pix = tile_pixel(&tiles, srcx >> 20 & 0x3ff); srcx += xstep, srcx += xstep * (uint32_t)count);
     }
@@ -253,7 +260,7 @@ static void draw_row_scrolled(int bg, int width) {
         if (rowscroll) srcx += table[line] & 0x3ff;
         if (rowselect) srcy = yscroll + table[0x200 + line];
         TileLine tiles;
-        start_line(&tiles, pages, bank, (uint32_t)srcy & 0x1ff);
+        start_line(&tiles, bg, pages, bank, (uint32_t)srcy & 0x1ff);
         SPANS(NBG0 + bg, y, drawn_first, width, pix = tile_pixel(&tiles, (uint32_t)srcx & 0x3ff); srcx += step, srcx += step * count);
     }
 }
@@ -285,7 +292,7 @@ static void draw_bitmap(int width) {
     bool deep = BIT(VRAM(0x1ff00), 11);
     bool drawn_first = find_extents(BIT(VRAM(0x1ff02), 15), BIT(VRAM(0x1ff02), 10), 0x10, width);
     int xscroll = VRAM(0x1ff88) & 0x1ff, yscroll = VRAM(0x1ff8a) & 0x1ff;
-    int pens = deep ? 0xff : 0x0f, color = (VRAM(0x1ff8c) << 4) & 0x1fff0 & ~pens;
+    int pens = deep ? 0xff : 0x0f, color = (VRAM(0x1ff8c) << 4) & 0x1ff0 & ~pens;      /* never bit 15, the opaque pen's mark */
     for (int y = 0; y < SYS32_HEIGHT; ++y) {
         const uint16_t *row = &sys32_board.videoram[deep ? 256 * ((y + yscroll) & 0xff) : 128 * ((y + yscroll) & 0x1ff)];
         SPANS(BITMAP, y, drawn_first, width, {
@@ -312,9 +319,11 @@ static void draw_background(int width) {
 
 typedef struct Sprite {
     uint16_t *dest;
+    uint8_t *blend;                             /* the line of the blend plane */
     const uint16_t *indirect;                   /* the sprite's own table of sixteen colours, or null */
     Rect in, out;                               /* windows with their last pixels included */
     int color, opaque_bits;
+    uint8_t blend_below;                        /* 1: may blend with a layer below that asks for it (see mix) */
     bool shadow, deep, cut;                     /* cut: the outer window crosses this line */
 } Sprite;
 
@@ -327,7 +336,12 @@ static inline void sprite_pixel(const Sprite *s, int x, int pix, int transparent
         if (!pix) return;
         pix |= s->color;
     }
-    s->dest[x] = s->shadow ? s->dest[x] & 0x7fff : (uint16_t)pix;
+    if (s->shadow) {
+        s->dest[x] &= 0x7fff;
+    } else {
+        s->dest[x] = (uint16_t)pix;
+        s->blend[x] = s->blend_below;
+    }
 }
 
 static inline uint32_t sprite_word(const uint8_t *base, uint32_t bytes, uint32_t index) {
@@ -359,6 +373,8 @@ static int draw_sprite(uint32_t entry, int xoffset, int yoffset, Rect in, Rect o
     /* The sprite group modes 0 to 3 take the top group bit from bit 15 of the palette, the others use that bit of a pixel for shadows. */
     s.color = (data[7] & (deep ? 0x7f00 : 0x7ff0)) | (sys32_board.mixer[0x4c / 2] & 0x0c ? 0x8000 : data[7] & 0x8000);
     s.opaque_bits = opaque_bits[control[4] & 3][control[5] & 3] & (deep ? 0xfff0 : 0xffff);
+    /* The palette bits above the sprite group clear (bit 15, and bit 14 in the group modes C-F): may blend with a layer below. */
+    s.blend_below = !(data[7] & ((sys32_board.mixer[0x4c / 2] & 0x0c) == 0x0c ? 0xc000 : 0x8000));
     uint16_t palette[16];
     if (indirect) {
         uint32_t from = inline_palette ? entry * 8 + 8 : (uint32_t)(data[7] & 0x1fff) * 8;
@@ -392,6 +408,7 @@ static int draw_sprite(uint32_t entry, int xoffset, int yoffset, Rect in, Rect o
     }
 
     uint16_t (*frame)[SYS32_WIDTH] = sys32_sprite_frame[sys32_board.sprite_buffer ^ 1];
+    uint8_t (*blend)[SYS32_WIDTH] = sys32_sprite_blend[sys32_board.sprite_buffer ^ 1];
     int yacc = 0, bits = deep ? 8 : 4;
     for (int y = ypos; y != ytarget; y += ydelta) {
         if (y >= in.top && y <= in.bottom) {
@@ -399,6 +416,7 @@ static int draw_sprite(uint32_t entry, int xoffset, int yoffset, Rect in, Rect o
             int xacc = 0, pix = 0;
             s.cut = y >= out.top && y <= out.bottom;
             s.dest = frame[y];
+            s.blend = blend[y];
             for (int x = xpos; x != xtarget;) {
                 uint32_t pixels = sprite_word(source, source_bytes, at++ & mask);
                 for (int shift = 32 - bits; shift >= 0; shift -= bits) {
@@ -419,6 +437,7 @@ static int draw_sprite(uint32_t entry, int xoffset, int yoffset, Rect in, Rect o
 
 void sys32_video_erase_sprites(void) {
     memset(sys32_sprite_frame[sys32_board.sprite_buffer], 0xff, sizeof(sys32_sprite_frame[0]));
+    memset(sys32_sprite_blend[sys32_board.sprite_buffer], 0, sizeof(sys32_sprite_blend[0]));
 }
 
 void sys32_video_draw_sprites(void) {
@@ -456,6 +475,7 @@ void sys32_video_draw_sprites(void) {
 typedef struct Mixed {
     uint16_t palette, sprite_blend;             /* base in the palette; the sprite groups this layer blends with */
     uint8_t blend, index, priority, shift, offsets;
+    uint8_t sprite_above;                       /* layers: 1 = blends with the sprites above whose priority is in sprite_blend; sprites: priority */
 } Mixed;
 
 static uint8_t color_offsets(int layer_bit, int layer_flag) {
@@ -482,7 +502,7 @@ static void mix(uint32_t *pixels, int width, int enabled) {
     static const uint8_t group_shift[16] = {15, 14, 13, 12, 14, 13, 12, 11, 14, 13, 12, 11, 13, 12, 11, 10};
     static const uint8_t group_mask[4] = {1, 3, 7, 15};
     const uint16_t *m = sys32_board.mixer, *palette = sys32_board.paletteram;
-    bool blending = BIT(m[0x4e / 2], 11);
+    bool blending = BIT(m[0x4e / 2], 11), pen_priority = BIT(m[0x4e / 2], 12);
     int blend_factor = m[0x4e / 2] >> 8 & 7, modes = m[0x4c / 2];
     int offsets[3][3] = {{0}};
     for (int i = 0; i < 6; ++i) offsets[i / 3][i % 3] = sign(m[0x40 / 2 + i], 6);
@@ -496,7 +516,9 @@ static void mix(uint32_t *pixels, int width, int enabled) {
         if (!BIT(enabled, layer) || !(a & 15)) continue;
         sorted[count++] = (Mixed){.index = (uint8_t)layer, .priority = (uint8_t)((a & 15) << 3 | (6 - layer)), .palette = (uint16_t)((a & 0xf0) << 6),
                                   .shift = a >> 8 & 3, .blend = blending ? (uint8_t)(b >> 6) : 0, .sprite_blend = sprite_blend(b & 0x3f),
-                                  .offsets = color_offsets(BIT(m[0x3e / 2], layer), BIT(b, 14))};
+                                  .offsets = color_offsets(BIT(m[0x3e / 2], layer), BIT(b, 14)),
+                                  /* blends with the sprites (bit 12) by a comparison (==, <= or >=; never "always"): also with those above */
+                                  .sprite_above = blending && BIT(b, 12) && (b >> 4 & 3) != 3};
     }
     sorted[count++] = (Mixed){.index = BACKGROUND, .priority = 1 << 3, .palette = (uint16_t)((m[0x2c / 2] & 0xf0) << 6), .shift = m[0x2c / 2] >> 8 & 3,
                               .offsets = color_offsets(BIT(m[0x3e / 2], 8), BIT(m[0x3e / 2], 14))};
@@ -515,20 +537,24 @@ static void mix(uint32_t *pixels, int width, int enabled) {
             order[group][to++] = sorted[layer];
         }
         order[group][place] = (Mixed){.index = SPRITES, .priority = (uint8_t)priority, .palette = (uint16_t)(((modes & 3) != 3 ? own & 0xf0 : modes & 0xf0) << 6),
-                                      .shift = own >> 8 & 3, .offsets = color_offsets(BIT(m[0x3e / 2], 6), BIT(modes, 15))};
+                                      .shift = own >> 8 & 3, .offsets = color_offsets(BIT(m[0x3e / 2], 6), BIT(modes, 15)),
+                                      .sprite_above = (uint8_t)(own & 15)};
     }
 
     bool mirrored = sys32_board.sprite_latched[2] & 1, upside_down = sys32_board.sprite_latched[2] & 2;
     for (int y = 0; y < SYS32_HEIGHT; ++y) {
-        const uint16_t *row[LAYERS], *sprites = sys32_sprite_frame[sys32_board.sprite_buffer][upside_down ? SYS32_HEIGHT - 1 - y : y];
+        int sprite_line = upside_down ? SYS32_HEIGHT - 1 - y : y;
+        const uint16_t *row[LAYERS], *sprites = sys32_sprite_frame[sys32_board.sprite_buffer][sprite_line];
+        const uint8_t *sprite_blends = sys32_sprite_blend[sys32_board.sprite_buffer][sprite_line];
         uint32_t *dest = pixels + y * SYS32_WIDTH;
         for (int layer = 0; layer < LAYERS; ++layer) row[layer] = clear[layer][y] ? zero_row : layers[layer][y];
-/* The topmost layer from `at` on whose pixel is not transparent; a sprite's shadow pixel only darkens what is below it. */
+/* The topmost layer from `at` on whose pixel is not transparent (an opaque pen 0 is not); a sprite's shadow pixel only darkens what is
+ * below it. */
 #define FIND(at, pix)                                                                                                        \
             for (;; ++at) {                                                                                                  \
                 if (at->index != SPRITES) {                                                                                  \
                     pix = row[at->index][x] & 0x1fff;                                                                        \
-                    if (pix || at->index == BACKGROUND) break;                                                               \
+                    if (pix || at->index == BACKGROUND || row[at->index][x] & OPAQUE_PEN0) break;                            \
                 } else {                                                                                                     \
                     shadow = ~sprite & shadow_bit;                                                                           \
                     if ((sprite & 0x7fff) != 0x7fff) {                                                                       \
@@ -540,17 +566,27 @@ static void mix(uint32_t *pixels, int width, int enabled) {
             }
 #define COLOR(at, pix) palette[(at->palette + (pix >> at->shift & 0xfff0) + (pix & 15)) & 0x3fff]
         for (int x = 0; x < width; ++x) {
-            int sprite = sprites[mirrored ? width - 1 - x : x], group = sprite >> shift & mask, shadow = 0, pix;
+            int sprite_x = mirrored ? width - 1 - x : x, sprite = sprites[sprite_x], group = sprite >> shift & mask, shadow = 0, pix;
             const Mixed *first = order[group];
             FIND(first, pix)
+            /* Pen priority (mixer $4E bit 12): pens 8-F of the next drawn layer, at the sprite's own priority, beat the sprite. */
+            if (pen_priority && first->index == SPRITES)
+                for (const Mixed *l = first + 1; l->index != BACKGROUND; ++l) {
+                    int under = row[l->index][x];
+                    if (!(under & 0x1fff) && !(under & OPAQUE_PEN0)) continue;
+                    if (l->priority >> 3 == first->priority >> 3 && under & 8) first = l, pix = under & 0x1fff;
+                    break;
+                }
             pix = COLOR(first, pix);
             const int *delta = offsets[first->offsets];
             int r = (pix & 31) + delta[0], g = (pix >> 5 & 31) + delta[1], b = (pix >> 10 & 31) + delta[2];
-            if (first->blend) {
+            /* A sprite whose palette bits above its group are clear blends with a layer below that asks for it (sprite_above). */
+            if (first->blend || (first->index == SPRITES && sprite_blends[sprite_x])) {
                 const Mixed *second = first + 1;
                 int below;
                 FIND(second, below)
-                if (BIT(first->blend, second->index) && (second->index != SPRITES || BIT(first->sprite_blend, group))) {
+                if ((BIT(first->blend, second->index) && (second->index != SPRITES || BIT(first->sprite_blend, group))) ||
+                    (first->index == SPRITES && second->sprite_above && BIT(second->sprite_blend, first->sprite_above))) {
                     below = COLOR(second, below);
                     delta = offsets[second->offsets];
                     r = (r * (7 - blend_factor) + ((below & 31) + delta[0]) * (blend_factor + 1)) >> 3;

@@ -1,11 +1,5 @@
 """Checked adaptations of private engine copies for 16-bit peripherals."""
-from .core import ConversionError
-
-
-def replace(source, old, new):
-    if source.count(old) != 1:
-        raise ConversionError('Pinned gun bus/timing hook changed; refusing an ambiguous patch.')
-    return source.replace(old, new, 1)
+from .pinned_text import replace
 
 
 def md_bus(source):

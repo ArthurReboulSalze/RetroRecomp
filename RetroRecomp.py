@@ -38,7 +38,7 @@ from retrorecomp.library import GameMemory, list_games, library_root
 from retrorecomp.paths import ROOT, save_game_language, games_root, load_preferences, console_options
 from retrorecomp.i18n import log_text
 from retrorecomp import conversion_counts
-from retrorecomp.batch import identify_all, convert_batch, system_output
+from retrorecomp.batch import MEASURED, identify_all, convert_batch, system_output
 from retrorecomp.systems import MASTER_SYSTEM, UnsupportedConsoleError, available_profiles, get_profile, profile_for_path
 from retrorecomp.systems.registry import discover_games
 PROFILES = available_profiles()
@@ -47,7 +47,7 @@ PROFILES = available_profiles()
 # builds one flag per option from the profiles; these texts keep the words of the existing flags, and a
 # machine added later gets a generic line until it has its own here.
 _PATH_HELP = {
-    'ng_bios': 'User-supplied Neo Geo BIOS ZIP; otherwise use the path saved in Options.',
+    'ng_bios': 'Neo Geo: your own BIOS ZIP, or "neofree" for NeoFree BIOS, which comes with Retro-Recomp; otherwise what Options says.',
     'qsound_rom': 'Capcom CPS-1.5 and CPS-2 (QSound sets): your own DSP ROM, dl-1425.bin or the qsound.zip that holds it; otherwise use the path saved in Options.',
     'amiga_kickstart': 'Commodore Amiga: your own Kickstart, one image or a folder of images (needed only by the installs that ask for one); otherwise use the path saved in Options.',
     'a1200_kickstart': 'Commodore Amiga 1200: your own Kickstart, one image or a folder of images (needed only by the installs that ask for one); otherwise use the path saved in Options.',
@@ -64,6 +64,10 @@ _PATH_HELP = {
     'pcecd_system_card': 'PC Engine CD: your own System Card (a 256 KiB file or a folder; checked by its hash, never shipped).',
     'cdi_player_rom': 'Philips CD-i: your own player ROM, a 512 KiB file, a ZIP such as cdimono1.zip or a folder; '
                       'checked by its hash, never shipped.',
+    'cdi_cartridge_rom': "Philips CD-i: your own Digital Video cartridge ROM (vmpega.rom or cdi490a.zip), for games with MPEG video (in "
+                         'development); never shipped.',
+    'cd32_roms': 'Amiga CD32: your own Kickstart 3.1 (40.60) and extended ROM (40.60), in one folder or one file; checked by their hash, never shipped.',
+    'cdtv_roms': 'Commodore CDTV: your own Kickstart 1.3 and extended ROM 1.0, in one folder or one file; checked by their hash, never shipped.',
     'saturn_bios': 'Sega Saturn (in development): your own BIOS, MPR-17933 (North America, 1.01, a 512 KiB file) or a folder that holds it; '
                    'checked by its hash, never shipped.',
     'msx_bios': 'MSX: your own MSX1 BIOS (a 32 KiB main ROM); without it C-BIOS 0.29a is used.',
@@ -203,7 +207,9 @@ def machine_keywords(args) -> dict:
             values[key.name] = given or saved.get(key.name, key.default)
     # a firmware path that says nothing: the converter's own BIOS folder is looked at, as the window does (bios_tree.py)
     from retrorecomp.bios_tree import fill_options
-    return fill_options(values, free=saved.get('bios_free'))
+    from retrorecomp.bios_choice import apply       # and the setting that chooses between it and a free BIOS we ship
+    given = {key.name for _, key in console_options('path') if getattr(args, key.name)}
+    return apply(fill_options(values, free=saved.get('bios_free')), saved, given)
 
 
 def former_backend(args) -> str:
@@ -282,13 +288,14 @@ def game_languages(folders) -> dict:
 def main() -> int:
     if len(sys.argv)==3 and sys.argv[1] in ('_compilation-stamps','_compilation-inputs'):
         # Package qualification only: no ROM access, GUI or compiler launch.
-        from retrorecomp.compatibility import stamp_keys
+        from retrorecomp.compatibility import released_keys
         from retrorecomp.compilation_inputs import engine_stamp,input_fingerprints
         from retrorecomp.library import atomic_json
         describe=input_fingerprints if sys.argv[1]=='_compilation-inputs' else engine_stamp
         from retrorecomp.systems import system_ids
-        # One key per machine, or per stamp unit ('machine/unit') of a machine that has units (retrorecomp/stamp_units.py).
-        atomic_json(Path(sys.argv[2]),{key:describe(*key.split('/',1)) for s in system_ids() for key in stamp_keys(s)})
+        # One key per machine, or per stamp unit ('machine/unit') of a machine that has units (retrorecomp/stamp_units.py),
+        # but none for a core that is developer only: no released game is made with it.
+        atomic_json(Path(sys.argv[2]),{key:describe(*key.split('/',1)) for s in system_ids() for key in released_keys(s)})
         return 0
     if sys.argv[1:] == ['_install-launcher'] and sys.platform == 'linux':
         from retrorecomp.linux_desktop import publish_converter_launcher
@@ -343,6 +350,10 @@ def main() -> int:
                 print(str(exc), file=sys.stderr)
             return 1
         return 0
+    if len(sys.argv) >= 3 and sys.argv[1] == '_saturn-build':
+        # The Saturn engine's own build script, in a process of its own for each game (retrorecomp/saturn_script.py).
+        from retrorecomp.saturn_script import main as saturn_build
+        return saturn_build(sys.argv[2:])
     if len(sys.argv) == 3 and sys.argv[1] == '_recipe-convert':
         # The conversion of a multiplayer recipe (retrorecomp/netplay_recipe.py), started by `apply_recipe` with
         # recipe mode in its environment.
@@ -427,6 +438,7 @@ def main() -> int:
     build.add_argument("--boxart-dir", type=Path, help="Box art folder (default: BoxArt beside Retro-Recomp.exe).")
     build.add_argument("--no-online-cover", action="store_true", help="Use local box art only, without network access.")
     build.add_argument("--no-icon-tags", action="store_true", help="Keep box art icons without automatic peripheral badges.")
+    build.add_argument("--no-folder-icons", action="store_true", help="Do not put Retro-Recomp's icons on the games folders this time.")
     build.add_argument('--compress', action=argparse.BooleanOptionalAction, default=None,
         help="Compress the published games with UPX (default: the 'Compress games' option saved in Options, on unless turned off). "
              "--no-compress publishes them unpacked: 3 to 4 times larger, the same program; it exists because Windows Defender "
@@ -464,6 +476,7 @@ def main() -> int:
         help="Bring the shared base up to date before the batch (default: the option saved in Options). Its qualified "
              "paths apply either way, so a known game takes the quick check instead of a discovery.")
     batch.add_argument("--no-icon-tags", action="store_true", help="Keep box art icons without automatic peripheral badges.")
+    batch.add_argument("--no-folder-icons", action="store_true", help="Do not put Retro-Recomp's icons on the games folders this time.")
     batch.add_argument('--compress', action=argparse.BooleanOptionalAction, default=None,
         help="Compress the published games with UPX (default: the 'Compress games' option saved in Options, on unless turned off). "
              "--no-compress publishes them unpacked: 3 to 4 times larger, the same program; it exists because Windows Defender "
@@ -502,12 +515,20 @@ def main() -> int:
                       help="Force the game's custom settings on (--profile) or off (--no-profile); by default as the list's tick.")
     play.add_argument("--headless", action="store_true", help="No window and no sound: SDL's offscreen video and dummy audio.")
     play.add_argument("--timeout", type=float, metavar="SECONDS", help="Stop the game after this long (exit code 124).")
+    bundle = sub.add_parser("bundle", parents=[common], help="Make a bundle: several compiled games of one machine in one executable (docs/BUNDLES.md).")
+    bundle.add_argument("name", help="The bundle's name (its file name, beside the games).")
+    bundle.add_argument("games", nargs="+", help="Two games or more: executables, or titles of the collection.")
+    bundle.add_argument("--system", dest="system_one", metavar="ID", help="Narrow a title to one machine.")
     covers = sub.add_parser("covers", parents=[common], help="Search the missing box art online, or `covers apply` the saved covers to the executables.")
     covers.add_argument("games", nargs="*", help="Games to treat (titles or executables); none: the whole list. Start with `apply` to apply covers.")
     covers.add_argument("--system", action="append", metavar="ID", help="Only this machine; repeatable.")
     covers.add_argument("--all", action="store_true", help="Search every game again, not only those without a saved cover.")
     covers.add_argument("--limit", type=int, metavar="N", help="Search at most N games.")
     covers.add_argument("--dry-run", action="store_true", help="List what would be searched or changed; write nothing.")
+    icons = sub.add_parser("folder-icons", parents=[common], help="Show Retro-Recomp's icons on the games folders in the file manager: on, off, or the state.")
+    icons.add_argument("state", nargs="?", choices=("on", "off"), help="Save the option and apply it now; without it, say the option.")
+    icons.add_argument("--output", type=Path, help="The games folder (default: the one of the options).")
+    icons.add_argument("--no-online-cover", action="store_true", help="Draw only the pictures already on this PC.")
     sync = sub.add_parser("sync", parents=[common], help="Sync with the shared base (the Knowledge menu's), then send when signed in.")
     sync.add_argument("--no-send", action="store_true", help="Update the base only.")
     profile = sub.add_parser("profile", parents=[common], help="A game's custom settings: enable, disable, reset or show.")
@@ -543,9 +564,11 @@ def main() -> int:
             from retrorecomp.window import launch
             use_installed_tools()
             return launch()
-        elif args.command in ("games", "play", "covers", "sync", "profile", "doctor"):
-            return {"games": cli_commands.cmd_games, "play": cli_commands.cmd_play, "covers": cli_commands.cmd_covers,
+        elif args.command in ("games", "play", "bundle", "covers", "sync", "profile", "doctor", "folder-icons"):
+            return {"games": cli_commands.cmd_games, "play": cli_commands.cmd_play, "bundle": cli_commands.cmd_bundle,
+                    "covers": cli_commands.cmd_covers,
                     "sync": cli_commands.cmd_sync, "profile": cli_commands.cmd_profile,
+                    "folder-icons": cli_commands.cmd_folder_icons,
                     "doctor": cli_doctor.cmd_doctor}[args.command](args)
         elif args.command == "recipe":
             from retrorecomp import netplay_recipe
@@ -613,7 +636,8 @@ def main() -> int:
                 if system.id in ('md', 'snes'):
                     if args.import_manifest:
                         raise ConversionError('16-bit proofs do not import Z80 observation manifests.')
-                    from retrorecomp.console16 import conversion_rom, REPOSITORIES
+                    from retrorecomp.console16 import conversion_rom
+                    from retrorecomp.engine_checkouts import REPOSITORIES
                     rom = conversion_rom(args.rom, system.id)
                     from retrorecomp import megadrive, supernintendo
                     entries = megadrive.read_entries(rom) if system.id == 'md' else set()
@@ -804,6 +828,7 @@ def main() -> int:
                     for game_output, language in kept.items():
                         save_game_language(game_output, language)
                 conversion_counts.after_run()
+                cli_commands.place_folder_icons(args, record['games'])
                 shared_batch.forget_rejected(outcome['paths'], record['games'])
                 for game_output in {system_output(args.output, game['system']) for game in record['games']
                                     if game['status'] == 'success'} - set(kept):
@@ -811,7 +836,8 @@ def main() -> int:
                 minutes, seconds = divmod(int(record.get('elapsed_seconds') or 0), 60)
                 print(f"Retro-Recomp: batch finished in {minutes} min {seconds} s: "
                       f"{record['succeeded']}/{record['requested']} ready, {record['failed']} errors, "
-                      f"{record['current'] + record['existing']} unchanged, {record['pending']} not started.",
+                      f"{record['current'] + record['existing']} unchanged, {record['pending']} not started"
+                      + (f", {record['measured']} measured without a game (core in development)." if record.get('measured') else '.'),
                       file=sys.stderr)
                 for game in record['games']:      # where a failed game's whole log is (datas/logs/conversions)
                     if game['status'] == 'error' and game.get('conversion_log'):
@@ -860,6 +886,7 @@ def main() -> int:
                     for game_output, language in kept.items():
                         save_game_language(game_output, language)
                 conversion_counts.after_run()
+                cli_commands.place_folder_icons(args, record['games'])
                 results = record['games']
                 for result in results:
                     if result['status'] == 'error' and result.get('conversion_log'):
@@ -869,7 +896,8 @@ def main() -> int:
                         game_output = Path(result['executable']).parent.resolve()
                         if game_output not in kept:
                             save_game_language(game_output, args.language)
-                failed = [result for result in results if result['status'] not in ('success', 'current')]
+                # `measured`: a core in development did all it does and publishes no game: not a failure (batch.MEASURED).
+                failed = [result for result in results if result['status'] not in ('success', 'current', MEASURED)]
                 if failed:
                     made = [Path(result['executable']).name for result in results if result['status'] in ('success', 'current')]
                     # A file of several games: the games that were made are named beside the failure (review L4).

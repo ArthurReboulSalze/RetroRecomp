@@ -57,6 +57,7 @@ class CompiledGamesTests(TestCase):
         from types import SimpleNamespace
         from retrorecomp.i18n import STRINGS
         from retrorecomp.queue_import import prepare_item
+        from retrorecomp.ui_bridge_games import game_record
         game = game_from_report(self.report)
         self.assertIsNone(game.missing_hardware)
         self.inventory.remember(game)
@@ -69,6 +70,14 @@ class CompiledGamesTests(TestCase):
         self.inventory.remember(game)
         self.inventory.save()
         self.assertEqual(Inventory(self.inventory.path).snapshot()[0].missing_hardware, ['digital_video'])
+        self.assertFalse(game.no_session)                           # a game that plays no match though its machine does: the same
+        self.assertNotIn('no_session', self.inventory.path.read_text(encoding='utf8') + str(game_record(game)))
+        self.data['multiplayer'] = {'session': False, 'reason': 'authored'}
+        self.report.write_text(json.dumps(self.data), encoding='utf8')
+        self.inventory.remember(game_from_report(self.report))
+        self.inventory.save()
+        self.assertTrue(Inventory(self.inventory.path).snapshot()[0].no_session)
+        self.assertTrue(game_record(self.inventory.snapshot()[0])['no_session'])
         item = SimpleNamespace(system='sms', key='example', sha256=self.identity, video_hint='ntsc', skipped=False, unknown=False, error=None)
         with patch('retrorecomp.queue_import.system_output', return_value=self.console):
             result = prepare_item(item, False, self.root)['result']
@@ -279,6 +288,39 @@ class GoneGamesLeave(TestCase):
         self.assertEqual(len(self.scanned()), 1)
         shutil.rmtree(self.console)                                              # the whole console folder
         self.assertEqual(self.scanned(), {})
+
+    def test_a_row_already_greyed_leaves_once_its_folder_answers_without_it(self):
+        """Greyed while its drive was away, deleted meanwhile: its files say nothing new (absent, as before), so it stayed for good."""
+        from retrorecomp.compiled_games import refresh_changed, watch_signature
+        self.scanned()
+        self.exe.unlink()
+        game = self.inventory.snapshot()[0]
+        game.status, game.watch = 'missing', watch_signature(game)
+        refresh_changed(self.inventory)
+        self.assertEqual(self.inventory.snapshot(), [])
+
+    def test_a_game_that_comes_back_has_its_favourite_and_its_own_settings_again(self):
+        from retrorecomp.compiled_games import refresh_changed
+        self.scanned()
+        game = self.inventory.snapshot()[0]
+        self.inventory.set_favorite(game, True)
+        self.inventory.set_custom_settings(game, True)
+        content = self.exe.read_bytes()
+        self.exe.unlink()
+        refresh_changed(self.inventory)
+        self.assertEqual(self.inventory.snapshot(), [])
+        self.exe.write_bytes(content)
+        self.inventory = Inventory(self.inventory.path)                         # another day
+        self.scanned()
+        back = self.inventory.snapshot()[0]
+        self.assertEqual((back.favorite, back.custom_settings), (True, True))
+        # no longer a favourite, then gone and back again: it stays so
+        self.inventory.set_favorite(back, False)
+        self.exe.unlink()
+        refresh_changed(self.inventory)
+        self.exe.write_bytes(content)
+        self.scanned()
+        self.assertFalse(self.inventory.snapshot()[0].favorite)
 
     def test_a_game_on_a_drive_that_cannot_be_reached_stays_greyed(self):
         import string

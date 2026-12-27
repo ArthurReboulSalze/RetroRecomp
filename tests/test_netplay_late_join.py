@@ -438,6 +438,11 @@ class JoinLimitTests(unittest.TestCase):
         self.assertEqual(room.events[1][0][1]['reason'], 'this machine does not take a player in a match that runs')
         self.assertEqual(room.host.outcome, 'ended')
 
+    def test_the_amiga_takes_no_state_from_another_pc_until_its_loader_is_fixed(self):
+        for machine in ('amiga', 'a1200'):
+            self.assertNotIn(machine, late_join.PROVEN_MACHINES)
+            self.assertFalse(late_join.offers_late_join(machine, 0))
+
     def test_a_game_whose_state_passes_the_cap_never_starts_a_join(self):
         with mock.patch.object(late_join, 'MAX_IMAGE', 64):          # the fake game's bound is 64: with the header, above it
             with Room(self, last_frame=200) as room:

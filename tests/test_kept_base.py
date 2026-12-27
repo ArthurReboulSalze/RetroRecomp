@@ -377,7 +377,7 @@ class KeptBaseTests(BaseHarness):
 
 
     def test_the_facts_of_the_store(self):
-        self.assertEqual(kx.base_facts(), {'version': None, 'store': None, 'files': 0, 'bytes': 0, 'copy_version': None})
+        self.assertEqual(kx.base_facts(), {'version': None, 'store': None, 'files': 0, 'bytes': 0, 'copy_version': None, 'missing': 0})
         self.unpack(1)
         self.assertEqual(kx.base_facts()['store'], 'files')
         self.complete(2)

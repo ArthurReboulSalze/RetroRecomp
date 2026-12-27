@@ -18,7 +18,10 @@ CD = 'runner/cd/'
 OPS = CD + 'm68k_floor_ops.inc'
 VDP = 'external/segagenesisrecomp/runner/video/genesis_vdp.c'
 VDP_H = 'external/segagenesisrecomp/runner/video/genesis_vdp.h'
+DECODER = 'external/segagenesisrecomp/external/m68k-recomp-core/common/m68k_decoder.c'
 BUS = 'external/segagenesisrecomp/runner/video/genesis_bus.c'
+STEP_H = 'external/segagenesisrecomp/external/m68k-recomp-core/runtime/m68k_step.h'
+STEP_C = STEP_H[:-1] + 'c'
 
 LUNAR = 'Lunar Eternal Blue: the main 68000 reads word RAM the CD unit holds, and the run stopped'
 TABLES = 'Rolling Thunder 2 (Mega Drive): the status bar, in the window plane, read $800 too high'
@@ -33,6 +36,13 @@ FILL = ('Japanese BIOS 1.00 (first Mega-CD): its control panel clears the VRAM w
         'word RAM; the fill ended at once, the word landed before the CD unit switched to 1M mode, and the panel took no button')
 DROPPED = 'the VDP stored a word sent under a read command; Knuckles\' Chaotix (32X, the same chip) showed a wrong cell'
 FIFTH = 'the six-button pad gave its extra buttons and terminator past the fourth pulse: a game took that for no controller'
+LATER = 'the review of the 68000 of 22 December 2026: the authored vectors of words that are no 68000 instruction (tools/megacd_m68000_vectors.py)'
+TAS = ('Gargoyles and Ex-Mutants (Mega Drive): the console\'s bus does not complete the write of TAS; MAME 0.289 and ares both take it from the '
+       'console\'s 68000 and leave it to the CD unit\'s')
+COUNTER = ('The Terminator: starts at $FFFF0600 and clears its memory from an address taken from the program counter up to a sign-extended one; the '
+           'counter was cut to 24 bits, the two never met and the loop erased the BIOS\'s interrupt table')
+GRANT = ('The Terminator: asks for the sound Z80\'s bus while that Z80 is held in reset and waits for the « not granted » a console answers then '
+         '(measured on MAME 0.289 with an authored cartridge); the engine granted it, and the game waited forever')
 VECTORS = 'the independent 68000 vectors (tools/megacd_m68000_vectors.py)'
 STOPS = 'stopped the game; no game of the gate needed it'
 Z80 = 'the sound Z80 is the piece the arcade boards share (native/megacd_machine/megacd_z80.c), not the generated ABI of the engine'
@@ -79,6 +89,8 @@ BITS = ('''    case MN_BCHG:case MN_BCLR:case MN_BSET:
 # The clocks of a multiplication or a division depend on its operands; the project's other 68000 share the two functions (native/md_prefetch.inc), and
 # `megacd_engine.stage` puts their text where this line stands. CHK: the flags and the clocks MAME's chip gives.
 CLOCKS = '/* the clocks of MULU, MULS, DIVU and DIVS: native/md_prefetch.inc */\n'
+# The words that are an instruction of the 68000: `megacd_engine.stage` puts the text of native/md_exception_decode.h where this line stands.
+WORDS = '/* the instruction set of the 68000: native/md_exception_decode.h */\n'
 EXTRA = 'm68k_68000_operand_cycles((unsigned)ins->src_ea,0)'
 MULU = '        uint32_t source = read_ea(ctx, ins, ins->src_ea, M68K_SIZE_W, &er) & 0xFFFFu;\n'
 MULS = ('        int32_t source = (int32_t)(int16_t)(read_ea(ctx, ins, ins->src_ea,\n'
@@ -92,6 +104,21 @@ CHK = ('''        ctx->charge=10u+extra;
         if(value>bound || value<0)m68k_step_exception(ctx,6,next,(value>bound || (int32_t)value-bound<-32768?38u:40u)+extra);
 ''')
 
+# The 68000's program counter has 32 bits, of which the bus shows 24. The engine finds its code by the 24; the top byte is kept beside them (in a byte the
+# structure left empty: its size and every offset stay) and comes back wherever a program can see it: a pushed address, LEA, PEA, JMP and JSR from the
+# counter. It changes when a full address is loaded (a jump, a return, an exception), and a branch or the next instruction keeps it.
+REGISTERS = '    uint16_t SR;\n    uint32_t PC, USP;\n} M68kStepRegisters;\n'
+WHOLE = '''    uint16_t SR;
+    uint8_t PCH;                                         /* bits 24 to 31 of the program counter */
+    uint32_t PC, USP;
+} M68kStepRegisters;
+static inline uint32_t rr_whole_pc(const M68kStepRegisters *r,uint32_t pc){return (uint32_t)r->PCH<<24|(pc&0xFFFFFFu);}
+static inline void rr_load_pc(M68kStepRegisters *r,uint32_t pc){r->PCH=(uint8_t)(pc>>24);r->PC=pc&0xFFFFFFu;}
+'''
+RELATIVE = ('''                  return (uint32_t)((int32_t)pc + (int32_t)d16); }
+''', '''                  return (uint32_t)(pc + xv + (int32_t)d8); }
+''')
+
 ADDRESS_ERROR = '''static M68kStepResult rr_address_error(SegaCDCoordinator *c,unsigned which)
 {
     M68kStepContext *cpu=&c->cpu[which];M68kStepState *s=&cpu->state;
@@ -100,12 +127,12 @@ ADDRESS_ERROR = '''static M68kStepResult rr_address_error(SegaCDCoordinator *c,u
     if(sr&0x2000u?(s->regs.A[7]&1u):(s->ssp&1u))return M68K_STEP_ADDRESS_ERROR;    /* the 68000 halts */
     s->fault=0;++c->address_errors[which];
     m68k_step_set_sr(cpu,(uint16_t)((sr|0x2000u)&0x7FFFu));
-    s->regs.A[7]-=4;m68k_step_write32(cpu,s->regs.A[7],pc);
+    s->regs.A[7]-=4;m68k_step_write32(cpu,s->regs.A[7],rr_whole_pc(&s->regs,pc));
     s->regs.A[7]-=2;m68k_step_write16(cpu,s->regs.A[7],sr);
     s->regs.A[7]-=2;m68k_step_write16(cpu,s->regs.A[7],s->fault_opcode);
     s->regs.A[7]-=4;m68k_step_write32(cpu,s->regs.A[7],address);
     s->regs.A[7]-=2;m68k_step_write16(cpu,s->regs.A[7],status);
-    s->regs.PC=m68k_step_read32(cpu,12)&0xFFFFFFu;s->stopped=0;s->exception_vector=3;s->cycles+=50;
+    rr_load_pc(&s->regs,m68k_step_read32(cpu,12));s->stopped=0;s->exception_vector=3;s->cycles+=50;
     if(s->regs.PC&1u)s->fault=M68K_STEP_ADDRESS_ERROR;
     return (M68kStepResult)s->fault;
 }
@@ -253,11 +280,24 @@ PATCHES = (
     # The six-button pad's fifth pulse and later: ordinary, as on the Mega Drive (retrorecomp/megadrive_multitap.py). The counter restarts each frame here.
     (BUS, '            if (c >= 3)                        /* ?1CB MXYZ (extras)           */',
      '            if (c == 3)                        /* ?1CB MXYZ (extras)           */', 1, FIFTH),
+    (BUS, '(b->z80_busreq ? 0x0000 : 0x0100)', '(b->z80_busreq && b->z80_reset_off ? 0x0000 : 0x0100)', 2, GRANT),
     (BUS, '        if (c >= 4)                            /* ?0SA1111 (terminator)        */',
      '        if (c == 4)                            /* ?0SA1111 (terminator)        */', 1, FIFTH),
 
     # ------------------------------------------------------------------ the 68000: LINK and UNLK on A7, NEGX, the decimal instructions, the bit instructions' clocks
     *((OPS, _rule(old), _rule(new), 1, VECTORS) for old, new in RULES.values()),
+    # ------------------------------------------------------------------ the whole program counter
+    (STEP_H, REGISTERS, WHOLE, 1, COUNTER),
+    (STEP_C, '    c->state.regs.PC=m68k_step_read32(c,4)&0xFFFFFFu;\n', '    rr_load_pc(&c->state.regs,m68k_step_read32(c,4));\n', 1, COUNTER),
+    (STEP_C, 'm68k_step_write32(c,c->state.regs.A[7],pc);', 'm68k_step_write32(c,c->state.regs.A[7],rr_whole_pc(&c->state.regs,pc));', 1, COUNTER),
+    (STEP_C, '    c->state.regs.PC=m68k_step_read32(c,(vector&255)*4)&0xFFFFFFu;\n', '    rr_load_pc(&c->state.regs,m68k_step_read32(c,(vector&255)*4));\n', 1, COUNTER),
+    (STEP_C, '    c->state.regs.PC=pc&0xFFFFFFu;\n', '    rr_load_pc(&c->state.regs,pc);\n', 1, COUNTER),
+    (CD + 'm68k_floor.c', 'g_cpu.PC=m68k_read32(g_cpu.A[7])&0xFFFFFFu;', 'rr_load_pc(&g_cpu,m68k_read32(g_cpu.A[7]));', 1, COUNTER),
+    (CD + 'm68k_floor.c', 'g_cpu.PC=pc&0xFFFFFFu;', 'rr_load_pc(&g_cpu,pc);', 1, COUNTER),
+    (CD + 'm68k_floor.c', 'push32(ctx,next);', 'push32(ctx,rr_whole_pc(&g_cpu,next));', 2, COUNTER),
+    (CD + 'm68k_floor.c', 'uint32_t target=addr_ea(ctx,ins,ins->src_ea,&er)&0xFFFFFFu;', 'uint32_t target=addr_ea(ctx,ins,ins->src_ea,&er);', 1, COUNTER),
+    (CD + 'm68k_floor.c', 'g_cpu.PC=target;', 'rr_load_pc(&g_cpu,target);', 1, COUNTER),
+    *((OPS, text, text.replace('pc +', 'rr_whole_pc(&g_cpu,pc) +'), 1, COUNTER) for text in RELATIVE),
     (CD + 'm68k_floor.c', SCC, SCC + BITS, 1, VECTORS),
     (CD + 'm68k_floor.c', '#include "m68k_floor_ops.inc"\n', CLOCKS + '#include "m68k_floor_ops.inc"\n', 1, VECTORS),
     (OPS, MULU, MULU + f'        ctx->charge = rr_multiply_clocks((uint16_t)source, 0) + {EXTRA};\n', 1, VECTORS),
@@ -266,6 +306,26 @@ PATCHES = (
      '    ctx->charge=rr_divide_clocks(g_cpu.D[ins->reg],source,ins->mnemonic==MN_DIVS)+extra;\n', 1, VECTORS),
     (CD + 'm68k_floor.c', *CHK, 1, VECTORS),
 
+    # A word the decoder reads as an instruction of a later CPU, or of none, is the illegal instruction (vector 4), as on every 68000 of the project; a word it
+    # does not name stays a miss.
+    (DECODER, 'bool m68k_decode_68000(const GenesisRom *rom, uint32_t addr, M68KInstr *out) {\n', WORDS +
+     'bool m68k_decode_68000(const GenesisRom *rom, uint32_t addr, M68KInstr *out) {\n', 1, LATER),
+    (DECODER, '    return m68k_decode(rom,addr,out);\n}\n\nbool m68k_is_terminator(',
+     '    if (!m68k_decode(rom,addr,out)) return false;\n'
+     '    if (out->mnemonic != MN_OTHER && !rr_md_mc68000_word(word)) {\n'
+     '        memset(out, 0, sizeof *out);\n'
+     '        out->addr=addr;out->words[0]=word;out->word_count=1;out->byte_length=2;\n'
+     '        out->size=M68K_SIZE_NONE;out->mnemonic=MN_ILLEGAL;out->reg=-1;\n'
+     '    }\n    return true;\n}\n\nbool m68k_is_terminator(', 1, LATER),
+
+    # TAS on memory: the console's 68000 loses the write, as on the Mega Drive (its clocks stay); the CD unit's 68000 has its own bus and keeps it.
+    (STEP_H, '    unsigned block_stop;\n} M68kStepContext;\n',
+     '    unsigned block_stop;\n    unsigned tas_write_lost;  /* Retro-Recomp: set for the console\'s 68000, whose bus does not complete the write of TAS */\n} M68kStepContext;\n', 1, TAS),
+    (CD + 'segacd_coordinator.c', 'm68k_step_init(&c->cpu[n],&bus,&c->binding[n]);\n',
+     'm68k_step_init(&c->cpu[n],&bus,&c->binding[n]);c->cpu[n].tas_write_lost=n==SEGACD_MAIN;\n', 1, TAS),
+    (OPS, '        write_ea_ex(ctx, ins, ins->src_ea, M68K_SIZE_B, &er, v | 0x80u, 1);\n',
+     '        if (!ctx->tas_write_lost || ((ins->src_ea >> 3) & 7) == 0) write_ea_ex(ctx, ins, ins->src_ea, M68K_SIZE_B, &er, v | 0x80u, 1);\n'
+     '        else if (((ins->src_ea >> 3) & 7) == 3) g_cpu.A[ins->src_ea & 7] += (ins->src_ea & 7) == 7 ? 2u : 1u;\n', 1, TAS),
     # ------------------------------------------------------------------ what stopped the game
     # A register or an address nothing answers: open bus on a read, nothing on a write (ares: the same), counted per processor.
     (CD + 'segacd_coordinator.h', '    uint64_t native_steps[2],floor_steps[2];\n',

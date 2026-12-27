@@ -81,7 +81,7 @@ def blank_disk() -> bytes:
 def main() -> int:
     os.environ.setdefault('RETRO_RECOMP_TOOLCHAIN', 'llvm')
     from retrorecomp import atarist_conversion as c
-    from retrorecomp.console16 import dependencies16
+    from retrorecomp.engine_checkouts import dependencies16
     from retrorecomp.toolchain import suffix as toolchain_suffix
     stamp = c.sdk_stamp()
     base = ROOT / '.build/atarist' / (('win' + toolchain_suffix()) if os.name == 'nt' else 'linux') / stamp[:12]

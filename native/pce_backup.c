@@ -10,8 +10,8 @@
 #include "pce_machine.h"
 
 static uint8_t saved[PCE_BACKUP_BYTES], observed[PCE_BACKUP_BYTES];
-/* magic, a damaged file set aside, an unreadable one reported, capacity, no identity word, the hash at offset 16 */
-static const RrCartSaveFormat format = {{'R', 'R', 'P', 'C', 'E', 'B', 'R', '1'}, RR_CART_SAVE_SET_ASIDE | RR_CART_SAVE_NOTICE_UNREADABLE,
+/* magic, a damaged file set aside, capacity, no identity word, the hash at offset 16 */
+static const RrCartSaveFormat format = {{'R', 'R', 'P', 'C', 'E', 'B', 'R', '1'}, RR_CART_SAVE_SET_ASIDE,
                                         PCE_BACKUP_BYTES, 0, 16};
 static RrCartSave save = {&format, saved, observed};
 

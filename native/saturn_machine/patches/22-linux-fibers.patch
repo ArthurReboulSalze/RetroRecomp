@@ -1,0 +1,238 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 5584bc8..fa3e321 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -418,6 +418,13 @@ if(BUILD_TESTING)
+     target_link_libraries(saturn-boot-export-test PRIVATE saturnllr::disc)
+     file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/fixtures/boot-export")
+     add_test(NAME saturn_boot_export COMMAND saturn-boot-export-test)
++    if(NOT CMAKE_SYSTEM_NAME STREQUAL "Windows")
++        find_package(Threads REQUIRED)
++    endif()
++    add_executable(saturn-function-fiber-test tests/function_fiber.c engine/function_fiber.c)
++    target_include_directories(saturn-function-fiber-test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/engine")
++    target_link_libraries(saturn-function-fiber-test PRIVATE $<$<TARGET_EXISTS:Threads::Threads>:Threads::Threads> $<$<PLATFORM_ID:Linux>:m>)
++    add_test(NAME saturn_function_fiber COMMAND saturn-function-fiber-test)
+     set_tests_properties(saturn_boot_export PROPERTIES WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/fixtures/boot-export" TIMEOUT 0)
+     add_subdirectory(external/sh2-recomp-core/tests sh2-tests)
+     add_subdirectory(external/m68k-recomp-core/tests/step m68k-step-tests)
+diff --git a/engine/function_fiber.c b/engine/function_fiber.c
+index da0396c..0d57571 100644
+--- a/engine/function_fiber.c
++++ b/engine/function_fiber.c
+@@ -100,6 +100,123 @@ void saturn_function_fiber_destroy(SaturnFunctionFiber *fiber)
+     }
+ }
+ 
++#elif defined(__linux__) && defined(__x86_64__)
++/* The machine changes stack tens of thousands of times a second: here in a few instructions, on the machine's own thread, where the portable
++   route below hands a baton to another thread. */
++#include <stdint.h>
++#include <sys/mman.h>
++
++enum { SPARE_FIBERS = 4, GUARD_BYTES = 64 * 1024 };
++static const size_t stack_bytes = 8 * 1024 * 1024;
++
++struct SaturnFunctionFiber {
++    void (*entry)(void *);
++    void *user;
++    void *native, *scheduler;      /* the stack pointer each side left */
++    uint8_t *stack;
++    bool finished;
++    SaturnFunctionFiber *next;
++};
++static SaturnFunctionFiber *spare_fibers;      /* as on Windows: given back with their stacks, all of one thread */
++static unsigned spare_count;
++
++/* Keeps what the System V ABI asks a function to keep (with the two floating-point control words), leaves its stack pointer in *from, goes on
++   from the stack pointer `to`. */
++void saturn_fiber_switch(void **from, void *to);
++__asm__(".text\n.p2align 4\n.type saturn_fiber_switch,@function\nsaturn_fiber_switch:\n"
++        "pushq %rbp\npushq %rbx\npushq %r12\npushq %r13\npushq %r14\npushq %r15\n"
++        "subq $8, %rsp\nstmxcsr (%rsp)\nfnstcw 4(%rsp)\n"
++        "movq %rsp, (%rdi)\nmovq %rsi, %rsp\n"
++        "ldmxcsr (%rsp)\nfldcw 4(%rsp)\naddq $8, %rsp\n"
++        "popq %r15\npopq %r14\npopq %r13\npopq %r12\npopq %rbx\npopq %rbp\nret\n"
++        ".size saturn_fiber_switch,.-saturn_fiber_switch\n"
++        ".type saturn_fiber_begin,@function\nsaturn_fiber_begin:\nmovq %rbx, %rdi\ncall saturn_fiber_run\nud2\n"
++        ".size saturn_fiber_begin,.-saturn_fiber_begin\n");
++void saturn_fiber_begin(void);
++
++bool saturn_function_scheduler_enter(bool *attached)
++{
++    *attached = false;
++    return true;
++}
++
++void saturn_function_scheduler_leave(bool attached)
++{
++    (void)attached;
++}
++
++__attribute__((used)) void saturn_fiber_run(SaturnFunctionFiber *fiber)
++{
++    fiber->entry(fiber->user);
++    fiber->finished = true;
++    saturn_function_fiber_yield(fiber);        /* never comes back: a fiber given out again starts on a fresh frame */
++}
++
++/* The frame saturn_fiber_switch finds at the first resume: control words, r15 to r12, rbx (the fiber), rbp, the address to return to. */
++static void fiber_frame(SaturnFunctionFiber *fiber)
++{
++    uint64_t *top = (uint64_t *)(fiber->stack + stack_bytes) - 2;      /* 16-byte aligned before the call in saturn_fiber_begin */
++    uint64_t *frame = top - 8;
++    uint32_t mxcsr;
++    uint16_t control;
++    __asm__ volatile("stmxcsr %0\nfnstcw %1" : "=m"(mxcsr), "=m"(control));
++    for (unsigned i = 0; i < 8; ++i)
++        frame[i] = 0;
++    frame[0] = mxcsr | (uint64_t)control << 32;
++    frame[5] = (uint64_t)(uintptr_t)fiber;
++    frame[7] = (uint64_t)(uintptr_t)saturn_fiber_begin;
++    fiber->native = frame;
++    fiber->finished = false;
++}
++
++SaturnFunctionFiber *saturn_function_fiber_create(void (*entry)(void *), void *user)
++{
++    SaturnFunctionFiber *fiber = spare_fibers;
++    if (fiber) {
++        spare_fibers = fiber->next;
++        --spare_count;
++    } else {
++        fiber = calloc(1, sizeof(*fiber));
++        if (!fiber)
++            return NULL;
++        fiber->stack = mmap(NULL, stack_bytes, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | MAP_STACK, -1, 0);
++        if (fiber->stack == MAP_FAILED) {
++            free(fiber);
++            return NULL;
++        }
++        mprotect(fiber->stack, GUARD_BYTES, PROT_NONE);
++    }
++    fiber->entry = entry;
++    fiber->user = user;
++    fiber_frame(fiber);
++    return fiber;
++}
++
++bool saturn_function_fiber_resume(SaturnFunctionFiber *fiber)
++{
++    if (fiber->finished)
++        return false;
++    saturn_fiber_switch(&fiber->scheduler, fiber->native);
++    return true;
++}
++
++void saturn_function_fiber_yield(SaturnFunctionFiber *fiber)
++{
++    saturn_fiber_switch(&fiber->native, fiber->scheduler);
++}
++
++void saturn_function_fiber_destroy(SaturnFunctionFiber *fiber)
++{
++    if (fiber && spare_count < SPARE_FIBERS) {
++        fiber->next = spare_fibers;
++        spare_fibers = fiber;
++        ++spare_count;
++    } else if (fiber) {
++        munmap(fiber->stack, stack_bytes);
++        free(fiber);
++    }
++}
++
+ #else
+ #include <pthread.h>
+ 
+diff --git a/tests/function_fiber.c b/tests/function_fiber.c
+new file mode 100644
+index 0000000..3814d7d
+--- /dev/null
++++ b/tests/function_fiber.c
+@@ -0,0 +1,86 @@
++/* The stacks the native processors run on: each resume goes on where the last yield was, a fiber dropped in the middle leaves nothing to the
++   next one, and every processor state a function must keep across a call is kept across a switch. */
++#include "function_fiber.h"
++
++#include <fenv.h>
++#include <stdio.h>
++
++#define CHECK(x) do { if (!(x)) { fprintf(stderr, "%s:%d: %s\n", __FILE__, __LINE__, #x); return 1; } } while (0)
++
++static SaturnFunctionFiber *current;
++static unsigned long long total;
++
++/* Enough live values to fill the registers a call keeps, on both sides of the switch. */
++static unsigned long long nested(unsigned depth, unsigned long long a, unsigned long long b, unsigned long long c, unsigned long long d)
++{
++    volatile unsigned char room[200];
++    room[0] = (unsigned char)depth;
++    const unsigned long long e = a * 3 + b, f = b * 5 + c, g = c * 7 + d;
++    if (depth)
++        a += nested(depth - 1, e, f, g, a);
++    else
++        saturn_function_fiber_yield(current);
++    return a + b + c + d + e + f + g + room[0];
++}
++
++static void body(void *user)
++{
++    const unsigned rounds = *(const unsigned *)user;
++    for (unsigned i = 0; i < rounds; ++i)
++        total += nested(40, i, 2, 3, 4);
++}
++
++static int run(unsigned rounds, unsigned long long *sum)
++{
++    total = 0;
++    current = saturn_function_fiber_create(body, &rounds);
++    CHECK(current);
++    for (unsigned i = 0; i <= rounds; ++i)
++        CHECK(saturn_function_fiber_resume(current));      /* one a round, and the one that lets it return */
++    CHECK(!saturn_function_fiber_resume(current));         /* finished */
++    saturn_function_fiber_destroy(current);
++    *sum = total;
++    return 0;
++}
++
++int main(void)
++{
++    bool attached;
++    CHECK(saturn_function_scheduler_enter(&attached));
++    unsigned long long first, again;
++    CHECK(run(5, &first) == 0);
++    for (unsigned i = 0; i < 50; ++i) {
++        unsigned rounds = 9;
++        current = saturn_function_fiber_create(body, &rounds);
++        CHECK(current);
++        for (unsigned k = 0; k < i % 5; ++k)
++            CHECK(saturn_function_fiber_resume(current));
++        saturn_function_fiber_destroy(current);            /* dropped in the middle, or before it began */
++        CHECK(run(5, &again) == 0);
++        CHECK(again == first);
++    }
++    /* More fibers at once than the spare ones kept. */
++    SaturnFunctionFiber *many[9];
++    unsigned rounds = 2;
++    for (unsigned i = 0; i < 9; ++i)
++        CHECK((many[i] = saturn_function_fiber_create(body, &rounds)) != NULL);
++    total = 0;
++    for (unsigned k = 0; k < 3; ++k)
++        for (unsigned i = 0; i < 9; ++i) {
++            current = many[i];
++            CHECK(saturn_function_fiber_resume(many[i]));
++        }
++    for (unsigned i = 0; i < 9; ++i)
++        saturn_function_fiber_destroy(many[i]);
++    const unsigned long long together = total;
++    CHECK(run(2, &again) == 0);
++    CHECK(together == 9 * again);
++    /* The caller's rounding mode comes back with it. */
++    CHECK(fesetround(FE_UPWARD) == 0);
++    CHECK(run(3, &again) == 0);
++    CHECK(fegetround() == FE_UPWARD);
++    fesetround(FE_TONEAREST);
++    saturn_function_scheduler_leave(attached);
++    puts("function fiber: ok");
++    return 0;
++}

@@ -19,8 +19,8 @@ from .dense_tables import dense_map
 from .library import atomic_json
 from .m68000 import adapt_semantics, operation_bodies, mnemonic_names, instruction_literal
 from .m68000_state_rules import adapt_state_rules
-from .megadrive_codegen import write_changed
-from .neogeo_codegen import canonical_instruction, structural_key, structural_body, shared_registers, decoder_tool
+from .pinned_text import ARITHMETIC_CLOCKS, cut, write_changed
+from .neogeo_codegen import canonical_instruction, step_form, structural_key, structural_body, shared_registers, decoder_tool
 from .megadrive_z80 import opcode_key
 
 PREFIX = 'rr_cps1'
@@ -93,9 +93,9 @@ def adapt_decrypted_reads(helper: str) -> str:
 def _semantics(project: Path):
     engine = ROOT / '.deps/segagenesisrecomp'
     if not (engine / 'external/m68k-recomp-core/common/m68k_decoder.h').is_file():
-        from .console16 import dependencies16
+        from .engine_checkouts import dependencies16
         engine, *_ = dependencies16('md', print)
-    from .console16 import REPOSITORIES
+    from .engine_checkouts import REPOSITORIES
     if run(['git', '-C', engine, 'rev-parse', 'HEAD']).strip() != REPOSITORIES['md'][1]:
         raise ValueError('MC68000 translation dependency differs from its qualified pin.')
     source = adapt_state_rules(adapt_semantics((engine / 'runner/m68k_interp.c').read_text(encoding='utf-8'), hook_prefix=PREFIX))
@@ -115,7 +115,7 @@ def _semantics(project: Path):
         'static int genesis_game_instruction_hook(uint32_t pc) {(void)pc;return 0;}\n'
         'static void discover(uint32_t pc) {(void)pc;}\n' + shared_registers(helper + '\n' + timing))
     prefetch = (ASSETS / 'native/md_prefetch.inc').read_text(encoding='utf-8')
-    arithmetic = prefetch[prefetch.index('unsigned rr_md_multiply_clocks('):prefetch.index('void rr_md_arithmetic_phase(')]
+    arithmetic = cut(prefetch, *ARITHMETIC_CLOCKS)
     write_changed(project / 'cps1_arithmetic.c', '#include "cps1_native.h"\n' + arithmetic.replace('rr_md_', PREFIX + '_') +
         f'\nvoid {PREFIX}_arithmetic_phase(unsigned base,unsigned ea,int multiply) {{\n'
         f' (void)multiply;{PREFIX}_arithmetic_cycles=base+ea;\n}}\n')
@@ -211,11 +211,12 @@ def generate_m68k(project: Path, program: bytes, ram_records=(), gfx_records=())
         literal = instruction_literal(canonical_instruction(ins, name), name)
         key = (literal, ins['offset'] if ins['region'] != 1 else None, ins['region'])
         if key not in descriptors:
-            form = structural_key(ins)
+            shared = step_form(ins, name)
+            form = structural_key(shared)
             if form not in forms:
                 symbol = f'{PREFIX}_form_{len(forms)}'
                 forms[form] = symbol
-                body = structural_body(ins, name, bodies[name]).replace('rr_ng_', PREFIX + '_')
+                body = structural_body(shared, name, bodies[name]).replace('rr_ng_', PREFIX + '_')
                 chunks[(ins['words'][0] >> 1) % CHUNKS].append(
                     f'M68kiStatus {symbol}(const M68KInstr *compiled,uint32_t *next_pc) {{\n{body}}}\n')
                 declarations.append(f'extern M68kiStatus {symbol}(const M68KInstr*,uint32_t*);\n')

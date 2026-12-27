@@ -117,6 +117,18 @@ fn embolden(bitmap: &[u8], width: usize, height: usize, strength: f32) -> (Vec<u
     (out, out_width)
 }
 
+/// What separates the folders of `path`: a Linux path may hold a backslash in a name, Windows takes both.
+fn separator(path: &str) -> impl Fn(char) -> bool + Copy + use<> {
+    let linux = path.starts_with('/');
+    move |character| character == '/' || character == '\\' && !linux
+}
+
+/// A path's folder, with its last separator, and the name of its file.
+pub fn split_path(path: &str) -> (&str, &str) {
+    let separator = separator(path);
+    path.split_at(path.trim_end_matches(separator).rfind(separator).map_or(0, |at| at + 1))
+}
+
 impl Text {
     /// The faces from the assets folder; Chinese takes the SC subset first, every other language the JP one.
     pub fn load(assets: &Path, chinese: bool) -> Result<Text, String> {
@@ -298,6 +310,46 @@ impl Text {
         }
     }
 
+    /// A folder cut from the disk's side when it is wider than `room`, at whole folders (« …\SNES\Europe »); empty when not even its last
+    /// one fits (Arthur, 23 December 2026).
+    pub fn elide_folder(&mut self, folder: &str, room: i32, style: Style) -> String {
+        if self.width(folder, style) <= room {
+            return folder.to_string();
+        }
+        let separator = separator(folder);
+        let root = folder.len() - folder.trim_start_matches(separator).len();       // « \\nas », « / »: no folder before it
+        let last = folder.trim_end_matches(separator).len();
+        folder.char_indices().filter(|&(at, character)| at >= root && at < last && separator(character))
+            .map(|(at, _)| format!("…{}", &folder[at..])).find(|shown| self.width(shown, style) <= room).unwrap_or_default()
+    }
+
+    /// A file name wider than `room` cut in its middle: its end says which version of the game it is, so its last brackets and the
+    /// extension (« (Europe) (Rev A).nes ») stay whole, as many as leave the start a third of the room; without any, the two sides share it.
+    pub fn elide_name(&mut self, name: &str, room: i32, style: Style) -> String {
+        if self.width(name, style) <= room {
+            return name.to_string();
+        }
+        let dots = self.width("…", style);
+        let mark = |character: char| ('\u{300}'..='\u{36f}').contains(&character);
+        let brackets = name.match_indices(['(', '[']).filter(|&(at, _)| at > 0).map(|(at, _)| &name[at..])
+            .find(|tail| self.width(tail, style) + dots <= room * 2 / 3);
+        let end = brackets.unwrap_or_else(|| {
+            let half = (room - dots) / 2;
+            name.char_indices().map(|(at, _)| &name[at..]).find(|end| self.width(end, style) <= half).unwrap_or("").trim_start_matches(mark)
+        });
+        let starts: Vec<usize> = name.char_indices().map(|(at, _)| at).filter(|at| *at + end.len() < name.len()).collect();
+        for at in starts.into_iter().rev() {
+            if name[at..].starts_with(mark) {
+                continue;               // never a letter without its accent
+            }
+            let shown = format!("{}…{end}", name[..at].trim_end());
+            if self.width(&shown, style) <= room {
+                return shown;
+            }
+        }
+        "…".into()
+    }
+
     /// The lines of `text` wrapped at `room` px: at spaces, or between any two characters of a script without spaces (CJK)
     /// or of a word longer than the line. Line breaks in the text are kept.
     pub fn wrap(&mut self, text: &str, room: i32, style: Style) -> Vec<String> {
@@ -393,6 +445,51 @@ mod tests {
 
     fn assets() -> std::path::PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../assets")
+    }
+
+    #[test]
+    fn a_folder_is_cut_from_the_disks_side_and_a_file_name_in_its_middle() {
+        let mut text = Text::load(&assets(), false).unwrap();
+        let style = Style::ui(12.0);
+        let mut cut = |whole: &str, as_wide_as: &str, folder: bool| {
+            let room = text.width(as_wide_as, style);
+            let shown = if folder { text.elide_folder(whole, room, style) } else { text.elide_name(whole, room, style) };
+            assert!(text.width(&shown, style) <= room, "{shown}");
+            shown
+        };
+        let mut folder = |whole: &str, as_wide_as: &str| cut(whole, as_wide_as, true);
+        let windows = r"D:\ROMs\Nintendo\SNES\Europe";
+        assert_eq!(folder(windows, windows), windows, "it fits: whole");
+        assert_eq!(folder(windows, r"…tendo\SNES\Europe"), r"…\SNES\Europe", "never half a folder");
+        assert_eq!(folder(windows, r"…\Europe"), r"…\Europe");
+        assert_eq!(folder(windows, "…rope"), "", "not even the last one");
+        assert_eq!(folder(r"D:\ROMs\SNES\", r"…\SNES\"), r"…\SNES\", "with the separator before the file name");
+        assert_eq!(folder(r"\\nas\roms\Mega Drive", r"…s\roms\Mega Drive"), r"…\roms\Mega Drive", "a network folder");
+        assert_eq!(folder(r"/home/player/roms/a\b", r"…r/roms/a\b"), r"…/roms/a\b");
+        assert_eq!(folder(r"/home/player/roms/a\b", r"…s/a\b"), r"…/a\b", "a backslash in a Linux name is a letter");
+        let mut name = |whole: &str, as_wide_as: &str| cut(whole, as_wide_as, false);
+        let zelda = "Legend of Zelda, The - A Link to the Past (Europe) (Rev A).sfc";
+        assert_eq!(name(zelda, zelda), zelda);
+        let shown = name(zelda, "Legend of Zelda, The… (Europe) (Rev A).sfc");
+        assert!(shown.starts_with("Legend of Zelda, T") && shown.ends_with("…(Europe) (Rev A).sfc"), "{shown}");
+        let shown = name(zelda, "Legend of Z…(Rev A).sfc");
+        assert!(shown.starts_with("Leg") && shown.ends_with("…(Rev A).sfc"), "the last brackets, whole: {shown}");
+        let shown = name("TheSecretOfMonkeyIsland_v1.2_0899.lha", "TheSecretOfMonkeyI….lha");
+        assert!(shown.starts_with("TheSecret") && shown.contains('…') && shown.ends_with("_0899.lha"), "no bracket: both sides: {shown}");
+        let shown = name("ゼルダの伝説 神々のトライフォース.zip", "ゼルダの伝説….zip");
+        assert!(shown.starts_with("ゼル") && shown.contains('…') && shown.ends_with(".zip"), "{shown}");
+        assert_eq!(name(zelda, "…"), "…", "no room at all");
+        assert_eq!(name("", ""), "");
+    }
+
+    #[test]
+    fn a_path_is_a_folder_and_a_file() {
+        assert_eq!(split_path(r"D:\ROMs\SNES\a.sfc"), (r"D:\ROMs\SNES\", "a.sfc"));
+        assert_eq!(split_path(r"\\nas\roms\a.md"), (r"\\nas\roms\", "a.md"));
+        assert_eq!(split_path(r"/roms/a\b.md"), ("/roms/", r"a\b.md"));
+        assert_eq!(split_path("D:/ROMs/a.md"), ("D:/ROMs/", "a.md"));
+        assert_eq!(split_path("/roms/Monkey Island/"), ("/roms/", "Monkey Island/"), "a game given as a folder");
+        assert_eq!(split_path("a.md"), ("", "a.md"));
     }
 
     #[test]

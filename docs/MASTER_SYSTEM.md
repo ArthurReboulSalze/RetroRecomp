@@ -173,6 +173,8 @@ Since 1.7.6 player 1's buttons sit on keys at the same place on QWERTY, AZERTY a
   the ROM SHA-256, the state schema and the hardware model (machine id 1 NTSC, 2 PAL, 3 Game Gear) and resumes from the saved
   guest PC and stack. Only the banked engine supports states. Presentation preferences and sprite-flicker history are not part
   of the state. See [GAME_STATES.md](GAME_STATES.md).
+- **Saves menu** (1.15.7): F2 › **Saves** adds ten slots with their pictures, Undo and Redo, as on the other machines; the states are
+  packed, and an F8 file saved before still loads. Banked engine only.
 - **Across releases**: the Master System has no state key of the kind the 16-bit consoles have. A state of an export of 1.6.2
   loads in an export of 1.6.3 and the reverse, and the 1.6.4 changes add no field to a state. Not run across every release.
 - **Cartridge saves** (after 1.10.0): the Sega mapper's cartridge RAM is kept in `datas/saves/<game>-<cartridge>.rrsram`, written

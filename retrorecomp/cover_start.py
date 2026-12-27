@@ -54,9 +54,12 @@ def command(system: str, exe: Path, folder: Path, frames: int) -> tuple[list[str
         return [str(exe), '--frames', str(frames), '--report', str(report)], {}, reported
     if system in ('ng', 'cps1', 'cps2', 'pce', 'pcecd', 'psx', 'amiga', 'a1200', 'atarist', 'n64',
                   'konami', 'gx400',      # the Konami boards: the same line as the CPS-1, kept for their player
+                  'mitchell',             # Mitchell's Kabuki board: the shared arcade player's line
                   'sys16', 'sys18',      # the Sega System 16 and 18 (in development): the same
                   'cdi',         # the Philips CD-i (in development): the same line, kept for its player
                   'saturn',      # the Sega Saturn (in development): the same line, kept for its player
+                  'cd32',        # the Amiga CD32: the Amiga's line, kept for its player
+                  'cdtv',        # the Commodore CDTV: the same
                   'c64',         # the Commodore 64: the same line (c64_player.c: --headless --frames --report)
                   'sys32',       # the Sega System 32 (in development): the shared arcade player's line
                   'megacd',     # the Mega-CD: the same line, kept for its player
@@ -103,7 +106,7 @@ def start_check(system: str, exe: Path, folder: Path, frames: int = START_FRAMES
     flags = subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0
     shown = [Path(argv[0]).name, *[Path(a).name if os.sep in a or '/' in a else a for a in argv[1:]]]
     try:
-        result = subprocess.run(argv, cwd=folder, env=environment, capture_output=True, text=True, errors='replace',
+        result = subprocess.run(argv, cwd=folder, env=environment, capture_output=True, text=True, encoding='utf-8', errors='replace',
                                 timeout=TIMEOUT, creationflags=flags)
     except subprocess.TimeoutExpired:
         return {'passed': False, 'frames': frames, 'command': shown, 'detail': f'no exit after {TIMEOUT} s'}

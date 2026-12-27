@@ -82,10 +82,10 @@ impl Rig {
         }
         for c in text.chars() {
             let c = c.to_string();
-            self.app.key(&Key::Character(c.as_str().into()), Some(&c), event_loop);
+            self.app.key(&Key::Character(c.as_str().into()), Some(&c), false, event_loop);
         }
         if enter {
-            self.app.key(&Key::Named(NamedKey::Enter), None, event_loop);
+            self.app.key(&Key::Named(NamedKey::Enter), None, false, event_loop);
         }
         true
     }

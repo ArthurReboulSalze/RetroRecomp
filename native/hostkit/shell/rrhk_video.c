@@ -399,6 +399,44 @@ void rrhk_test_capture(RrhkRun *run, SDL_Renderer *ren) {
 
 #include "rrhk_flash.inc"     /* D64: the flash of a light gun's shot, not shown */
 
+/* « True colours » (26 December 2026; Arthur on a phone: the looks « dénaturent trop les couleurs »): a look's boost as one gain for the
+ * three colours of a pixel, as far as its strongest one allows. Added after the fact it is clipped colour by colour, and an orange turns
+ * yellow. On a phone only: a PC keeps the looks its players know. A picture that cannot be copied is drawn the usual way. */
+static bool true_colours(void) {
+    static int asked = -1;
+    if (asked < 0) { const char *v = getenv("RETRORECOMP_TRUE_COLOURS"); asked = v ? v[0] == '1' : RRHK_NO_WINDOW; }
+    return asked;
+}
+static const uint32_t *lit_picture(RrhkRun *run, const uint32_t *pixels, int width, int height, int pitch, int boost) {
+    const size_t need = (size_t)pitch * height;
+    if (need > run->lit_size) {
+        uint32_t *grown = (uint32_t *)SDL_realloc(run->lit, need * sizeof *grown);
+        if (!grown) return NULL;
+        run->lit = grown; run->lit_size = need;
+    }
+    uint32_t gain[256];
+    rr_lit_gains(gain, boost);
+    for (int y = 0; y < height; ++y) {
+        const uint32_t *in = pixels + (size_t)y * pitch;
+        uint32_t *out = run->lit + (size_t)y * pitch;
+        for (int x = 0; x < width; ++x) out[x] = rr_lit_pixel(in[x], gain);
+    }
+    return run->lit;
+}
+static volatile bool look_plain_lines;      /* the picture shown has lines too fine for dark ones (scanlines.h); read from the app's own thread */
+int rrhk_look_light(void) {      /* measured on the pictures of six games, in linear light, with « true colours »; the black and white panel keeps its own */
+    static const int crt[2][RR_CRT_STYLES] = {{[RR_CRT_SOFT] = 43, [RR_CRT_SHARP] = 44, [RR_CRT_ARCADE] = 28, [RR_CRT_LIGHT] = 80, [RR_CRT_HYLLIAN] = 34},
+                                              {[RR_CRT_SOFT] = 76, [RR_CRT_SHARP] = 86, [RR_CRT_ARCADE] = 56, [RR_CRT_LIGHT] = 96, [RR_CRT_HYLLIAN] = 63}};      /* no dark lines */
+    const int style = rrhk_look_style();
+    switch (rrhk.filter) {
+    case RR_FILTER_CRT_FLAT: case RR_FILTER_CRT_CURVED: return crt[look_plain_lines][style >= 0 && style < RR_CRT_STYLES ? style : RR_CRT_SOFT];
+    case RR_FILTER_LCD: return style < 0 ? 70 : rr_lcd_kind(style) == RR_PANEL_DMG ? 100 : style >= RR_PANELS ? 93 : 78;
+    case RR_FILTER_SCANLINES: return look_plain_lines ? 100 : 81;
+    case RR_FILTER_SCANLINES_LIGHT: return look_plain_lines ? 100 : 93;
+    default: return 100;
+    }
+}
+
 /* Draw the last picture, with the filter and the reticle, into the back buffer. */
 void rrhk_present_picture(RrhkRun *run) {
     const RrhkMachine *m = run->machine;
@@ -411,6 +449,10 @@ void rrhk_present_picture(RrhkRun *run) {
     if (!pixels || width <= 0 || height <= 0) {
         SDL_SetRenderDrawColor(ren, 0, 0, 0, 255); SDL_RenderClear(ren);
         return;
+    }
+    {
+        const int own = m->raster_height();
+        look_plain_lines = own > RR_CRT_FINE_LINES || rrhk_game_rect(ren).h < 2 * own;
     }
     pixels = flash_shown(run, pixels, width, height, m->pixel_pitch ? m->pixel_pitch() : m->max_width);
     /* D35: the style of the look (the CRT style; the LCD's panel, -1 for its grid), and the real screen's slow response */
@@ -431,6 +473,7 @@ void rrhk_present_picture(RrhkRun *run) {
     if ((rrhk.filter == RR_FILTER_CRT_FLAT || rrhk.filter == RR_FILTER_CRT_CURVED) && !run->software && !run->crt_pass_off) {
         const SDL_Rect dst = rrhk_game_rect(ren);
         const int rows = m->pixel_pitch ? m->pixel_pitch() : m->max_width;     /* the picture's row pitch, in pixels */
+        rrhk_crt_pass_mask(rrhk.crt_mask);
         rrhk_crt_pass_detail(!raised ? 0 : halvings ? -halvings : 1);
         if (rrhk_crt_pass_draw(ren, pixels, width, height, rows, &dst, m->raster_height(), rrhk.filter == RR_FILTER_CRT_CURVED, style)) {
             rrhk_shot_grab(run, ren, &dst);       /* G7: a screenshot is this, before the reticle */
@@ -448,6 +491,16 @@ void rrhk_present_picture(RrhkRun *run) {
             rrhk_pointer_draw(ren, &dst);
             return;
         }
+    }
+    const int look = rrhk.filter == RR_FILTER_CRT_FLAT ? RR_LOOK_CRT_FLAT : rrhk.filter == RR_FILTER_CRT_CURVED ? RR_LOOK_CRT_CURVED :
+                     rrhk.filter == RR_FILTER_LCD ? (style < 0 ? RR_LOOK_LCD : RR_LOOK_LCD_REAL) : -1;
+    const int boost = look == RR_LOOK_CRT_FLAT || look == RR_LOOK_CRT_CURVED ? rr_crt_style(style)->boost : look == RR_LOOK_LCD_REAL ? rr_lcd_panel(style)->boost : 0;
+    run->look.lit = false;
+    if (boost && true_colours()) {
+        const SDL_Rect area = rrhk_game_rect(ren);
+        const uint32_t *lit = look == RR_LOOK_LCD_REAL && !rr_look_lcd_fits(&area, width, height) ? NULL :      /* drawn plain then */
+                              lit_picture(run, pixels, width, height, m->pixel_pitch ? m->pixel_pitch() : m->max_width, boost);
+        if (lit) { pixels = lit; run->look.lit = true; }
     }
     if (m->pixel_pitch) {
         /* The rows of the picture are pixel_pitch apart; only the visible part is uploaded (the buffer may be smaller than the store). */
@@ -476,8 +529,6 @@ void rrhk_present_picture(RrhkRun *run) {
     SDL_Texture *smooth = rrhk.filter == 1 ? rr_xbr_update(ren, &run->xbr, pixels, width, height, pitch) : NULL;
     /* D35: the CRT and LCD looks draw the picture themselves; one that cannot (a size the LCD grid does not fit, no texture)
      * leaves it to the plain copy */
-    const int look = rrhk.filter == RR_FILTER_CRT_FLAT ? RR_LOOK_CRT_FLAT : rrhk.filter == RR_FILTER_CRT_CURVED ? RR_LOOK_CRT_CURVED :
-                     rrhk.filter == RR_FILTER_LCD ? (style < 0 ? RR_LOOK_LCD : RR_LOOK_LCD_REAL) : -1;
     SDL_Texture *look_texture = run->tex;
     SDL_Rect look_source = source;
     if (halvings && (look == RR_LOOK_CRT_FLAT || look == RR_LOOK_CRT_CURVED)) {
@@ -485,6 +536,7 @@ void rrhk_present_picture(RrhkRun *run) {
         SDL_Texture *half = rr_look_reduce(ren, &run->look, run->tex, &source, halvings, &reduced);
         if (half) { look_texture = half; look_source = reduced; }
     }
+    run->look.mask_size = rrhk.crt_mask;
     run->look.moving = rrhk_fit_held();        /* D65: the overlays of the picture's size wait a little while the bar's slider moves */
     if (smooth) SDL_RenderCopy(ren, smooth, NULL, &dst);
     else if (look < 0 || !rr_look_draw(ren, &run->look, look_texture, &look_source, &dst, m->raster_height(), look, run->software, style))

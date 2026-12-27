@@ -39,6 +39,8 @@ __pycache__/
 *.pack
 *.bin
 *.zip
+# The one ROM of the repository, ours and MIT (retrorecomp/neogeo_neofree.py).
+!assets/neofree-bios/neofree-bios-0.3.1.zip
 *.7z
 *.iso
 *.chd
@@ -73,8 +75,13 @@ docs/*
 !docs/COMPILATION_LIBRARY.md
 !docs/RUNTIME_FEEDBACK.md
 !docs/COMPILED_GAMES.md
+!docs/BUNDLES.md
 !docs/UPGRADES.md
 !docs/UPGRADES_HISTORY.md
+!docs/upgrades/
+docs/upgrades/*
+!docs/upgrades/README.md
+!docs/upgrades/[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]-*.md
 !docs/UPGRADES_HISTORY_OLDER.md
 !docs/UPSTREAMS.md
 !docs/BUILDING.md
@@ -103,6 +110,7 @@ docs/*
 !docs/CPS2.md
 !docs/KONAMI.md
 !docs/KONAMI_GX400.md
+!docs/MITCHELL.md
 !docs/MEGACD.md
 !docs/SCUMMVM.md
 !docs/SNES.md
@@ -134,6 +142,8 @@ docs/*
 !docs/COLECOVISION.md
 !docs/AMSTRAD_CPC.md
 !docs/COMMODORE_64.md
+!docs/AMIGA_CD32.md
+!docs/AMIGA_CDTV.md
 !docs/CDI.md
 !docs/SEGA_SYSTEM16.md
 !docs/ARCADE_PLAYER.md
@@ -209,6 +219,7 @@ profiles/*
 !assets/board-gem-platinum.png
 !assets/board-gem-diamond.png
 !assets/discord-symbol-white.png
+!assets/neofree-bios-logo.png
 !assets/Retro-Recomp.ico
 !assets/Retro-Recomp-icon-*.png
 !assets/Retro-Recomp-cartridge-256.png

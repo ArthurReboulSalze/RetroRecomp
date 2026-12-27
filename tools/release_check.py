@@ -221,6 +221,11 @@ def check_report(report: dict, console: str | None, level: str, max_fallback: in
     record = report.get('simulation_identity')
     if isinstance(record, dict) and not record.get('identity'):
         problems.append(f"no multiplayer identity: {record.get('reason') or 'no reason given'}")
+    # A machine whose runtime ships with a recorded speed profile and that built without it: the profile is stale (Game Boy, 1.15.0 to 1.15.6).
+    # No reason means that the compiler of the build has none: not a problem.
+    profile = report.get('runtime_profile')
+    if isinstance(profile, dict) and not profile.get('applied') and profile.get('reason'):
+        problems.append(f"the recorded runtime profile was not applied: {profile['reason']}")
     if data is None:
         problems.append('unknown report shape')
         return {'shape': None, 'gates': gates, 'counts': {}, 'problems': problems}

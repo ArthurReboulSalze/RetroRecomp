@@ -89,7 +89,8 @@ Since 1.7.6 player 1's buttons sit on keys at the same place on QWERTY, AZERTY a
 
 F8 saves one quick state and F9 loads it, with the banked engine only; the state file carries the ROM identity, the schema
 and the Game Gear machine id, and a state whose console flag differs from the running game is refused. A state of an export of 1.6.2 loads in an
-export of 1.6.3 and the reverse. Cartridge saves (after 1.10.0) are those of the [Master System](MASTER_SYSTEM.md). See [GAME_STATES.md](GAME_STATES.md).
+export of 1.6.3 and the reverse. Since 1.15.7, F2 › **Saves** adds ten slots with their pictures, Undo and Redo (banked engine only, not
+while two consoles are linked); the states are packed, and an F8 file saved before still loads. Cartridge saves (after 1.10.0) are those of the [Master System](MASTER_SYSTEM.md). See [GAME_STATES.md](GAME_STATES.md).
 
 ## Qualification
 

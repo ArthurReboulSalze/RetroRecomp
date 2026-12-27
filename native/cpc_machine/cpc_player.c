@@ -66,6 +66,7 @@ static size_t cpc_session_save(void *out, size_t capacity);
 static bool cpc_session_save_put(const void *in, size_t size);
 static void cpc_session_begin(uint64_t clock);
 static bool cpc_session_save_commit(void);
+static unsigned cpc_save_notice(void);           /* the disk's copy was set aside at the start (RrhkMachine.save_notice) */
 
 #include "hostkit/adapters/rrhk_cpc.inc"
 
@@ -91,13 +92,14 @@ static int disk_take_written(void)
     return 1;
 }
 
+static unsigned cpc_save_notice(void) { return rrc_save_aside_notice(copies.aside != 0); }
 static void disk_at_exit(void) { if (cpc_effects_allowed && !rrhk_session_active()) rr_disk_copies_save(&copies); }
 
 /* Drive A's copy, in the folder rr_disk_copies_init named: in place of the embedded disk when its size is right and it is still a
- * DSK image (else the embedded disk), in every state from then on. */
+ * DSK image (else the embedded disk, and the copy is set aside: disk_copies.inc), in every state from then on. */
 static void disk_copy_start(void)
 {
-    copies.disk[0] = (RrDiskImage){ disk_data[0], disk_sizes[0], 0 };
+    copies.disk[0] = (RrDiskImage){ disk_data[0], disk_sizes[0], 0, 0 };
     copies.count = 1;
     if (rr_disk_copies_load(&copies)) {          /* a copy the game wrote before: in drive A, and in every state from now on */
         disk_ever = 1;
@@ -105,6 +107,7 @@ static void disk_copy_start(void)
             memcpy(disk_data[0], disk_original[0], disk_sizes[0]);      /* not a disk any more: the embedded one */
             disk_ever = 0;
             cpc_insert_disk(&machine, 0, disk_data[0], disk_sizes[0], 0);
+            rr_disk_copy_refused(&copies, 0);
         }
     }
 }
@@ -208,7 +211,7 @@ static void cpc_session_begin(uint64_t clock)
 static bool cpc_session_save_commit(void)
 {
     disk_take_written();
-    const bool ok = rr_disk_copies_commit(&copies);
+    const bool ok = rrhk_session_active() ? rr_disk_copies_commit(&copies) : rr_disk_copies_save(&copies);      /* alone (a phone's player leaves the screen), a copy that could not be written stays due */
     fprintf(stderr, "[cpc] match end: disk A %s\n", ok ? "written" : "not written");
     return ok;
 }
@@ -232,7 +235,7 @@ static wchar_t state_save_file[32768], state_load_file[32768];
 static unsigned long long state_save_at;
 static int state_save_due, state_load_due;
 
-/* A path given on the command line: argv is in the ANSI code page on Windows (the game's manifest names no UTF-8 code page),
+/* A path given on the command line: argv is in the process's code page on Windows (UTF-8 by the game's manifest, the PC's own before Windows 10 1903),
  * as fopen reads the other options' paths; UTF-8 elsewhere. */
 static int headless_path(const char *v, wchar_t *out)
 {
@@ -361,6 +364,7 @@ static void cpc_main_service(void)
         return;
     machine.frame_ready = 0;
     /* What the game wrote goes to its copy once the disk has been quiet for about three seconds; never in a match. */
+    rrc_save_held_notice(copies.refused, true);
     rr_disk_copies_frame(&copies, disk_take_written(), cpc_effects_allowed && !rrhk_session_active());
     switch (cpc_host_frame(&machine)) {
     case 0: break;

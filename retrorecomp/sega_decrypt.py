@@ -12,6 +12,7 @@ from pathlib import Path
 import subprocess
 
 from .core import run, run_process, serialized_setup, toolchain
+from . import taken_keys
 from .conversion_common import write_if_changed
 from .paths import ASSETS, ROOT
 from .platforms import build_executable, build_jobs, cmake_target_args
@@ -46,6 +47,8 @@ add_executable(sega_decrypt decrypt_tool.c fd1089.c fd1094.c mc8123.c)
 
 
 def _run(kind: str, rom: bytes, key: bytes, label: str, address: int = 0) -> bytes:
+    if (taken := taken_keys.answer(key, kind, address, len(rom))) is not None:
+        return taken                    # a set without its key file: what its own game holds (taken_keys)
     if len(key) != KEY_BYTES:
         raise ValueError(f'{label}: the key file of the encrypted processor has the wrong size.')
     result = run_process([tool(), kind, str(len(rom)), *([str(address)] if address else [])], stdin=subprocess.PIPE, input=key + rom, capture_output=True, timeout=300,

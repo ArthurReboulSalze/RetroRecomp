@@ -15,8 +15,8 @@ class NeoGeoProfile(SystemProfile):
                           SimulationSource('retro_gun_game.h'),)
     # The third-party components compiled into its games (retrorecomp/notices.py); the player shell's are added.
     notice_files = ('licenses/geolith.md', 'licenses/lithogen.md', 'licenses/musashi.md')
-    # Only a game that uses it embeds it.
-    optional_notice_files = ('licenses/segagenesisrecomp.md',)
+    # Only a game that uses it embeds it: the native 68000's, NeoFree BIOS's.
+    optional_notice_files = ('licenses/segagenesisrecomp.md', 'licenses/neofree-bios.md')
     name = 'Neo Geo'
     extensions = ('.neo',)
     export_folder = 'Neo Geo'
@@ -64,10 +64,10 @@ class NeoGeoProfile(SystemProfile):
     netplay_session = True
     host_adapter = 'adapters/rrhk_ng.c'
     scan_budget = 'neogeo'        # scan_levels.neogeo_budget
-    # megadrive_codegen, megadrive_z80, md_prefetch: its builds call their helpers (write_changed, the decoder tool, opcode_key) and
-    # its ng_arithmetic.c is cut from native/md_prefetch.inc (neogeo_codegen).
+    # megadrive_z80, md_prefetch: its Z80 translation takes opcode_key, and its ng_arithmetic.c is cut from native/md_prefetch.inc
+    # (neogeo_codegen).
     stamp_groups = ('conversion_gates', 'neogeo_codegen', 'neogeo_build', 'neogeo_native', 'musashi_fixes', 'm68000_state_rules',
-                    'megadrive_codegen', 'megadrive_z80', 'md_prefetch')
+                    'megadrive_z80', 'md_prefetch')
     # A .neo container, or a ZIP whose members are named like a cartridge set (program, sprites, sound).
     identify = Identify(path_order=30)
 

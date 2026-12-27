@@ -127,6 +127,12 @@ def illegal_start(data) -> int | None:
 
 
 def vectors(rom) -> dict:
+    """The start of the cartridge and its two interrupt vectors, as the image holds them.
+
+    What the 68000 needs to start is refused here: an even reset PC inside the ROM. What it only loads or keeps is not. The reset
+    stack may be a value the program replaces before it pushes anything (Home Alone's is $4E75CB92), and an
+    interrupt vector the program never uses may hold anything (all of Snake Rattle n Roll's are $FFFFFFFF). A program that does
+    take a bad vector goes wrong as it would on the console, and the test runs judge it like any other."""
     data = rom.data
     values = {name: int.from_bytes(data[p:p + 4], 'big') & 0xffffff
               for name, p in (('ssp', 0), ('entry', 4), ('hblank', 0x70), ('vblank', 0x78))}
@@ -134,28 +140,18 @@ def vectors(rom) -> dict:
     # at zero is valid: predecrement pushes wrap to $FFFFFC in work RAM.
     values['ssp'] = int.from_bytes(data[:4], 'big')
     guest_limit = min(len(data),0x400000)
-    stack_bus = values['ssp'] & 0xffffff
     start = illegal_start(data)
     if start is not None:
         # `entry` is where the program starts; the reset vector itself is 0 (write_spec, megadrive_bus.glue).
         values['entry'], values['illegal_start'] = start, True
-    elif (stack_bus != 0 and not 0xe00000 <= stack_bus <= 0xffffff) or stack_bus & 1:
-        raise ConversionError('Mega Drive reset stack is outside writable RAM.')
-    if not 0x200 <= values['entry'] < guest_limit or values['entry'] & 1:
-        raise ConversionError('Mega Drive reset/interrupt vectors are not valid ROM entries '
-                              f"(reset vector ${values['entry']:06X}, {len(data)} bytes: an even address from $200 inside the first "
+    elif values['ssp'] & 1:
+        raise ConversionError('Mega Drive reset stack is an odd address: this is not a cartridge a console starts.')
+    # From 8: the console starts a program anywhere behind the two reset vectors, the header's unused end included.
+    if not 8 <= values['entry'] < guest_limit or values['entry'] & 1:
+        raise ConversionError('Mega Drive reset vector is not a valid ROM entry '
+                              f"(reset vector ${values['entry']:06X}, {len(data)} bytes: an even address from $8 inside the first "
                               f'{guest_limit} bytes is needed).')
-    # Menacer installs its V-int handler in RAM and has a low-ROM RTE stub.
-    # Validate the bus address, rather than requiring every IRQ to be in ROM.
-    for name in ('hblank', 'vblank'):
-        pc = values[name]
-        # Disabled H-int vectors are often unpopulated (zero or all ones).
-        # Do not seed them as native code. If the game enables that interrupt,
-        # keep its actual vector and let the normal execution checks report it.
-        if name == 'hblank' and pc in (0, 0xffffff):
-            continue
-        if pc & 1 or not (8 <= pc < guest_limit or 0xe00000 <= pc <= 0xfffffe):
-            raise ConversionError('Mega Drive interrupt vector is outside mapped ROM/RAM.')
+    # Decode roots: only the vectors that can be code in this ROM. The others are kept as they are and never become native code.
     candidates = {int.from_bytes(data[p:p + 4], 'big') & 0xffffff for p in range(4, 0x100, 4)}
     values['roots'] = sorted(value for value in candidates if 8 <= value < guest_limit and not value & 1)
     return values
@@ -173,7 +169,7 @@ def memory_file(rom) -> Path:
 
 def bundled_record(rom) -> dict:
     """The qualified bank's record for this exact ROM, without imported hints."""
-    from .console16 import REPOSITORIES
+    from .engine_checkouts import REPOSITORIES
     from .knowledge import bundled_record as bundled
     return bundled('md', rom, REPOSITORIES['md'][1])
 
@@ -183,7 +179,7 @@ def read_entries(rom, *, imported: bool = True) -> set[int]:
     snapshot only. Other players' hints guide a conversion but are remembered
     (and shared again) only once a conversion observes them."""
     from .feedback import records
-    from .console16 import REPOSITORIES
+    from .engine_checkouts import REPOSITORIES
     record = record_for('md', rom, REPOSITORIES['md'][1]) if imported else bundled_record(rom)
     shared = {address for (address,) in record.get('rom_entries', [])
               if _entry_signature(rom, address) is not None}
@@ -215,7 +211,7 @@ RAM_VARIANT_LIMIT = 2048    # the library keeps, and the exported game records, 
 
 def _ram_variant_pairs(rom, imported: bool) -> list[tuple[int, str]]:
     """Every distinct (address, bytes) of work-RAM code the library knows for this ROM, ascending, before any limit."""
-    from .console16 import REPOSITORIES
+    from .engine_checkouts import REPOSITORIES
     shared = (shared_ram_variants('md', rom, REPOSITORIES['md'][1]) if imported else
               [{'address': address, 'bytes': rom.data[offset:offset+length].hex()}
                for address, offset, length in bundled_record(rom).get('ram_refs', [])])
@@ -398,10 +394,11 @@ def analysis_identity(project: Path, engine_revision: str, rom) -> dict:
     # Include both the exact ROM and all profile/discovery inputs. A library
     # addition or compiler-adapter edit invalidates the native source cache.
     config_hash = hashlib.sha256((project / 'game.toml').read_bytes()).hexdigest()
-    from . import megadrive_codegen, m68000
+    from . import megadrive_codegen, m68000, m68000_decoder_tool
     return {'rom': rom.sha256, 'engine': engine_revision, 'config': config_hash,
             'adapter': module_fingerprint(__name__),
             'codegen': module_fingerprint(megadrive_codegen.__name__),
+            'decoder': module_fingerprint(m68000_decoder_tool.__name__),
             'cpu_core': module_fingerprint(m68000.__name__),
             'entries': sorted(read_entries(rom)), 'ram_variants': read_ram_variants(rom), 'schema': 4,
             # The tables are in no stamp nor fingerprint: what they say of this dump is (request_rows.py).

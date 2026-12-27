@@ -22,6 +22,7 @@ class InstructionRulesTests(unittest.TestCase):
 
     def test_every_rule_replaces_exactly_one_pinned_line(self):
         for old, new in (*megadrive_rules.ESTIMATE_RULES, *megadrive_rules.STATE_RULES, *megadrive_bus_rules.BUS_ORDER_RULES,
+                         *megadrive_bus_rules.TAS_RULES,
                          *megadrive_rules.CLOCK_RULES):
             self.assertEqual(self.shared.count(old), 1, old.splitlines()[0])
             self.assertEqual(self.adapted.count(new), 1, new.splitlines()[0])
@@ -65,6 +66,16 @@ class InstructionRulesTests(unittest.TestCase):
             self.assertNotIn('megadrive_rules', (ROOT / name).read_text(encoding='utf-8'), name)
 
 
+    def test_the_lost_write_of_tas_is_the_mega_drive_s_alone(self):
+        rule = megadrive_bus_rules.TAS_RULES[0]
+        self.assertNotIn('write_ea', rule[1][rule[1].index('else'):])     # on memory nothing is stored, not even the byte read
+        self.assertIn(rule[1], self.adapted)
+        self.assertNotIn(rule[1], self.rules_only)                      # the text the other machines share keeps the write
+        for prefix in ('rr_ng', 'rr_cps1', 'rr_x68k'):
+            self.assertIn(rule[0], m68000.adapt_semantics(self.raw, hook_prefix=prefix))
+        users = {path.name for path in (ROOT / 'retrorecomp').rglob('*.py') if 'megadrive_bus_rules' in path.read_text(encoding='utf-8')}
+        self.assertEqual(users - {'megadrive_bus_rules.py', 'stamp_inputs.py', 'megadrive_rules.py'}, {'megadrive_codegen.py'})
+
     def test_the_bus_order_rules_write_low_word_first_and_leave_the_state_rules_alone(self):
         text = self.adapted
         self.assertIn('static int s_low_first;', text)
@@ -77,6 +88,45 @@ class InstructionRulesTests(unittest.TestCase):
         self.assertEqual(len(megadrive_rules.STATE_RULES), 9)
         for other in ('m68000_state_rules',):
             self.assertNotIn('BUS_ORDER', (ROOT / 'retrorecomp' / (other + '.py')).read_text(encoding='utf-8'))
+
+
+@unittest.skipUnless(PINNED.is_file(), 'pinned segagenesisrecomp sources are not cached')
+class AdaptationAnchorTests(unittest.TestCase):
+    """The plain replacements of adapt_interpreter and adapt_irq_glue: a pin that moves one of their lines is refused, never patched in part."""
+
+    def test_every_line_the_adaptation_rewrites_is_checked(self):
+        import ast
+        from retrorecomp import megadrive_codegen, megadrive_memory
+        tree = ast.parse(Path(megadrive_codegen.__file__).read_text(encoding='utf-8'))
+        lines = {kind: [line for _, _, line, _ in rows] for kind, rows in megadrive_memory.ANCHORS.items()}
+        for function, kind in (('adapt_interpreter', 'interpreter'), ('adapt_irq_glue', 'glue')):
+            node = next(item for item in tree.body if isinstance(item, ast.FunctionDef) and item.name == function)
+            anchors = [call.args[0].value for call in ast.walk(node) if isinstance(call, ast.Call) and isinstance(call.func, ast.Attribute)
+                       and call.func.attr == 'replace' and isinstance(call.args[0], ast.Constant)]
+            self.assertGreater(len(anchors), 1)
+            for anchor in anchors:
+                if anchor in ('&ins', 'ins.'):                 # every use of a name, not a line
+                    continue
+                pinned = anchor.replace('&ins, retired_native', '&ins').replace('rr_md_decode(', 'm68k_decode(')
+                self.assertTrue(any(pinned == line for line in lines[kind]), anchor)
+
+    def test_a_missing_line_is_refused(self):
+        from retrorecomp import megadrive_codegen, megadrive_memory
+        interpreter = PINNED.read_text(encoding='utf-8')
+        glue = PINNED.with_name('glue.c').read_text(encoding='utf-8')
+        for kind, text in (('interpreter', interpreter), ('glue', glue)):
+            megadrive_memory.check_anchors(text, kind)
+            for start, _, line, _ in megadrive_memory.ANCHORS[kind]:
+                at = text.index(line, text.index(start))
+                moved = text[:at] + '?' + text[at + 1:]
+                with self.assertRaisesRegex(ConversionError, 'its adaptation is refused'):
+                    megadrive_memory.check_anchors(moved, kind)
+        with self.assertRaisesRegex(ConversionError, 'int cyc = -1'):
+            megadrive_codegen.adapt_interpreter(interpreter.replace('    int cyc = -1;', '    int cyc = 0;'))
+        # The interpreted instructions are counted in the adapted text: ROM and RAM, once each.
+        adapted = megadrive_codegen.adapt_interpreter(interpreter)
+        for call in ('rr16_note_rom_fallback(ins->addr);', 'rr16_note_ram_instruction(ins);'):
+            self.assertEqual(adapted.count(call), 1)
 
 
 class PrefetchPlanTests(unittest.TestCase):
@@ -114,10 +164,10 @@ class DecoderToolIsolationTests(unittest.TestCase):
 
     def written(self, **options):
         from unittest import mock
-        from retrorecomp import megadrive_codegen
+        from retrorecomp import m68000_decoder_tool
         files = {}
-        with mock.patch.object(megadrive_codegen, 'write_changed', lambda path, text: files.__setitem__(Path(path).name, (Path(path).parent, text))),                 mock.patch.object(megadrive_codegen, 'run', lambda *a, **k: ''),                 mock.patch.object(megadrive_codegen, 'toolchain', lambda: ('cmake', 'Ninja')),                 mock.patch.object(megadrive_codegen, 'build_executable', lambda folder, name: Path(folder) / name):
-            megadrive_codegen.decoder_tool(ROOT / '.deps/segagenesisrecomp', **options)
+        with mock.patch.object(m68000_decoder_tool, 'write_changed', lambda path, text: files.__setitem__(Path(path).name, (Path(path).parent, text))),                 mock.patch.object(m68000_decoder_tool, 'run', lambda *a, **k: ''),                 mock.patch.object(m68000_decoder_tool, 'toolchain', lambda: ('cmake', 'Ninja')),                 mock.patch.object(m68000_decoder_tool, 'build_executable', lambda folder, name: Path(folder) / name):
+            m68000_decoder_tool.decoder_tool(ROOT / '.deps/segagenesisrecomp', **options)
         return files
 
     def test_the_default_decoder_is_the_one_of_the_previous_release(self):
@@ -140,7 +190,7 @@ class DecoderToolIsolationTests(unittest.TestCase):
         for path in (ROOT / 'retrorecomp').glob('*.py'):
             users[path.name] = len(re.findall(r'decoder_tool\([^)]*md_rules', path.read_text(encoding='utf-8')))
         # megadrive_static.py is the second Mega Drive-only module that asks (the static discovery of 1.7.3).
-        self.assertEqual({name for name, n in users.items() if n}, {'megadrive_codegen.py', 'megadrive_static.py'})
+        self.assertEqual({name for name, n in users.items() if n}, {'megadrive_codegen.py', 'megadrive_static.py', 'm68000_decoder_tool.py'})
         for name in ('neogeo_codegen.py', 'cps1_codegen.py'):
             self.assertEqual(users[name], 0)
         self.assertNotIn('md_rules', (ROOT / 'tools/x68000_native.py').read_text(encoding='utf-8'))

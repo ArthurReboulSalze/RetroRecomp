@@ -16,7 +16,8 @@ typedef struct { board_type type; unsigned shadow_numerator, shadow_denominator;
 static const board boards[] = {
     {{.name = "mia", .main_clock = 8000000, .sound_clock = 3579545, .ym_clock = YM_CLOCK, .rom_bytes = 0x40000, .ram = {0x040000, 0x060000}, .left = 8, .width = 304, .palette_size = 1024,
       .ym_gain = 49152, .pcm_gain = 9830, .mono = 1, .z80_rom = 0x8000, .z80_ram = 0x8000, .z80_ram_bytes = 0x800}, 3, 5},
-    {{.name = "tmnt", .main_clock = 8000000, .sound_clock = 3579545, .ym_clock = YM_CLOCK, .rom_bytes = 0x60000, .ram = {0x060000, 0}, .left = 0, .width = 320, .palette_size = 1024,
+    /* tmnt: the board sends 320 columns; the first 8 fall in the monitor's overscan (a US 4-player board, MAME Testers 04790), where a level's start leaves a bar */
+    {{.name = "tmnt", .main_clock = 8000000, .sound_clock = 3579545, .ym_clock = YM_CLOCK, .rom_bytes = 0x60000, .ram = {0x060000, 0}, .left = 8, .width = 312, .palette_size = 1024,
       .ym_gain = 26214, .pcm_gain = 9830, .mono = 1, .z80_rom = 0x8000, .z80_ram = 0x8000, .z80_ram_bytes = 0x800}, 3, 4},
 };
 static const board_type *find(const char *name)
@@ -267,7 +268,8 @@ static void color_frame(void)
 
 static void draw_frame(void)
 {
-    const int width = M.type->width, left = M.type->left, extent = 2 * left + width;
+    /* the flip turns the 320 columns the chips send, whatever part of them the monitor shows */
+    const int width = M.type->width, left = M.type->left, extent = 320;
     uint16_t line[KONAMI_MAX_WIDTH];
     const sprite_target target = {M.indexed, NULL, width, left, left + width - 1, TOP_LINE, TOP_LINE + KONAMI_HEIGHT - 1, M.type->palette_size, 1, TOP_LINE};
     static const uint8_t order[3] = {2, 1, 0};                  /* layer B, A, then the fixed one */

@@ -20,6 +20,15 @@ class SdlPackageFile(unittest.TestCase):
         self.assertIn('set(SDL2_INCLUDE_DIRS "${p}/include;${p}/include/SDL2")', text)
 
 
+class KitLooks(unittest.TestCase):
+    def test_the_shared_looks_need_nothing_of_the_kit(self) -> None:
+        """The ScummVM runtime compiles these files without hostkit_internal.h: a setting reaches them by a setter, never by `rrhk.`."""
+        root = Path(__file__).resolve().parent.parent
+        for name in scummvm_build.KIT_FILES:
+            with self.subTest(name):
+                self.assertNotRegex((root / name).read_text(encoding='utf-8'), r'\brrhk\.\w|\brrhk_ui\(')
+
+
 class PackFormat(unittest.TestCase):
     def test_pack_round_trip_is_byte_exact(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -1722,7 +1731,7 @@ class OptionsPage(unittest.TestCase):
                                  '0005-retrorecomp-game-profiles.patch', '0006-retrorecomp-screen-effect-row.patch',
                                  '0007-retrorecomp-crt-light.patch',
                                  '0008-retrorecomp-settings-switch-row.patch', '0009-retrorecomp-f3-looks.patch',
-                                 '0010-retrorecomp-style-order.patch'])
+                                 '0010-retrorecomp-style-order.patch', '0011-retrorecomp-utf8-code-page.patch'])
 
     def test_the_page_replaces_the_backend_tab_of_a_packed_exe_only(self):
         self.assertIn('packedModeActive() ? retroRecompOptionsTabTitle()', self.patch)

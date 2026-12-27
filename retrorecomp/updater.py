@@ -16,6 +16,7 @@ import sys
 import tempfile
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import uuid
 import select
@@ -63,9 +64,12 @@ def _open_release_url(request: urllib.request.Request, timeout: int):
 
 def _read_release_bytes(response, size: int) -> bytes:
     try:
-        return response.read(size)
+        block = response.read(size)
     except (OSError, http.client.IncompleteRead) as error:
         raise UpdateConnectionError() from error
+    if not block and getattr(response, 'length', None):     # closed before the end: read(n) says nothing of it
+        raise UpdateConnectionError()
+    return block
 
 
 @dataclass(frozen=True)
@@ -355,19 +359,33 @@ def _same_file(path: Path, size: int, digest: str) -> bool:
 
 
 def download_pinned(url: str, destination: Path, size: int, digest: str, limit: int, mismatch: str, *,
-                    attempts: int = 3, wait: float = 3) -> None:
-    """A pinned file from a project's download site (C-BIOS, EmuTOS). SourceForge sends each request to a mirror and a
+                    attempts: int = 3, wait: float = 3, stopped=None, progress=None) -> None:
+    """A pinned file from a project's download site (C-BIOS, EmuTOS), or the converter's own update. SourceForge sends each request to a mirror and a
     mirror may refuse it, which is not the player's network: a refused or broken connection is tried again, up to
-    `attempts` times, waiting a little longer each time. A wrong size or hash is never retried."""
+    `attempts` times, waiting a little longer each time. A wrong size or hash is never retried. `stopped` and `progress`:
+    _download_verified's; `stopped` ends the waits too. Without `progress` its caller has no line of its own: the window's bar
+    shows it (transfers.py)."""
+    if progress is None:
+        from .transfers import transfer
+        with transfer('file', urllib.parse.unquote(url.split('?', 1)[0].rsplit('/', 1)[-1]), size) as told:
+            download_pinned(url, destination, size, digest, limit, mismatch, attempts=attempts, wait=wait, stopped=stopped,
+                            progress=told.moved)
+        return
     import time
     for attempt in range(attempts):
         try:
-            _download_verified(url, destination, size, digest, limit, mismatch)
+            _download_verified(url, destination, size, digest, limit, mismatch, stopped, progress)
             return
         except UpdateConnectionError:
             if attempt == attempts - 1:
                 raise
-            time.sleep(wait * (attempt + 1))
+            if stopped is None:
+                time.sleep(wait * (attempt + 1))
+                continue
+            for _ in range(round(wait * (attempt + 1) * 4)):
+                if stopped():
+                    raise InterruptedError('The download was stopped.') from None
+                time.sleep(0.25)
 
 
 def prepare_update(update: Update, executable: Path, stopped=None, progress=None) -> tuple[Path, str]:
@@ -383,8 +401,8 @@ def prepare_update(update: Update, executable: Path, stopped=None, progress=None
     job_dir = Path(tempfile.mkdtemp(prefix=UPDATE_PREFIX, dir=executable.parent)).resolve()
     archive_path = job_dir / "download"
     try:
-        _download_verified(update.url, archive_path, update.size, update.digest, MAX_ARCHIVE_BYTES,
-                           "Downloaded release checksum does not match GitHub", stopped, told(0))
+        download_pinned(update.url, archive_path, update.size, update.digest, MAX_ARCHIVE_BYTES,
+                        "Downloaded release checksum does not match GitHub", stopped=stopped, progress=told(0))
         staged = job_dir / 'files' / executable.name
         staged.parent.mkdir(parents=True)
         archive_path.replace(staged)
@@ -403,8 +421,8 @@ def prepare_update(update: Update, executable: Path, stopped=None, progress=None
             # The base copy of the same release, checked like the converter and
             # installed beside it, replacing the previous copy.
             base = job_dir / 'files' / BASE_ASSET
-            _download_verified(update.base_url, base, update.base_size, update.base_digest, MAX_BASE_BYTES,
-                               "Downloaded base checksum does not match GitHub", stopped, told(update.size))
+            download_pinned(update.base_url, base, update.base_size, update.base_digest, MAX_BASE_BYTES,
+                            "Downloaded base checksum does not match GitHub", stopped=stopped, progress=told(update.size))
             with base.open("rb") as candidate:
                 if candidate.read(4) != b"PK" + bytes((3, 4)) or not zipfile.is_zipfile(base):
                     raise ValueError("Release does not contain a base archive")
@@ -765,7 +783,7 @@ def _linux_missing_packages() -> list[str]:
     else:
         return []
     try:
-        result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=30)
+        result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding='utf-8', errors='replace', timeout=30)
     except (OSError, subprocess.SubprocessError):
         return []
     if family == 'fedora':
@@ -828,6 +846,8 @@ def _download(url: str, destination: Path, progress, *, limit: int, label: str) 
                     raise ToolInstallError(f'{label}: unexpected download size.')
                 out.write(block)
                 progress(label, done, total)
+            if done < total:
+                raise ConnectionError('the connection closed before the end')
     except urllib.error.URLError as error:
         raise ToolInstallError(f'{label}: download failed ({error.reason}).') from error
     except OSError as error:
@@ -861,7 +881,7 @@ def install_git(progress) -> None:
     target.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=target.parent) as temp:
         archive = Path(temp) / 'mingit.zip'
-        _download(MINGIT_URL, archive, progress, limit=MINGIT_BYTES + 1, label='Git')
+        _download_retried(MINGIT_URL, archive, progress, limit=MINGIT_BYTES + 1, label='Git')
         if hashlib.sha256(archive.read_bytes()).hexdigest() != MINGIT_SHA256:
             raise ToolInstallError('Git: the download does not match its expected checksum.')
         unpacked = Path(temp) / 'mingit'
@@ -946,7 +966,7 @@ def _verify_toolchain(root: Path) -> None:
                     [str(root / 'cmake' / 'bin' / 'cmake.exe'), '--version'], [str(root / 'ninja' / 'ninja.exe'), '--version']]
         for command in commands:
             try:
-                result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding='utf-8', errors='replace',
                                         timeout=120, env=environment, creationflags=flags)
             except (OSError, subprocess.SubprocessError) as error:
                 raise ToolInstallError(f'Build tools: {Path(command[0]).name} does not run ({error}).') from error
@@ -968,7 +988,7 @@ def install_toolchain(progress) -> None:
         staged = Path(temp) / 'staged'
         for label, folder, url, sha256, size, version, keep in packages:
             archive = Path(temp) / (folder + '.zip')
-            _download(url, archive, progress, limit=size + 1, label=label)
+            _download_retried(url, archive, progress, limit=size + 1, label=label)
             digest = hashlib.sha256()
             with archive.open('rb') as stream:
                 for block in iter(lambda: stream.read(1 << 20), b''):
@@ -1037,7 +1057,7 @@ def install_object_store(progress) -> Path:
             (staged / program).chmod(0o755)
         try:
             ran = subprocess.run([str(staged / program), '--version'], stdout=subprocess.PIPE,
-                                 stderr=subprocess.STDOUT, text=True, timeout=60,
+                                 stderr=subprocess.STDOUT, text=True, encoding='utf-8', errors='replace', timeout=60,
                                  creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
         except (OSError, subprocess.SubprocessError) as error:
             raise ToolInstallError(f'{label}: does not run ({error}).') from error
@@ -1107,7 +1127,7 @@ def _verify_linux_kit(root: Path) -> None:
                     [str(build / 'check_c')], [str(build / 'check_cpp')]]
         for command in commands:
             try:
-                result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=900,
+                result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding='utf-8', errors='replace', timeout=900,
                                         env={**environment, 'SDL_AUDIODRIVER': 'dummy', 'SDL_VIDEODRIVER': 'dummy'})
             except (OSError, subprocess.SubprocessError) as error:
                 raise ToolInstallError(f'{anvil.NAME}: {Path(command[0]).name} does not run ({error}).') from error
@@ -1296,7 +1316,7 @@ def install_linux_packages(packages, progress) -> None:
     command = ['pkexec', *linux_install_command(packages)[:1], '-o', 'APT::Status-Fd=1',
                *linux_install_command(packages)[1:]]
     try:
-        process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+        process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding='utf-8', errors='replace',
                                    env={**os.environ, 'DEBIAN_FRONTEND': 'noninteractive'})
     except OSError as error:
         raise ToolInstallError(str(error)) from error

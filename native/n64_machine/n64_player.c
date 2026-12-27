@@ -14,6 +14,7 @@
 #include <string.h>
 #include "n64_session.h"
 #include "platform_io.h"
+#include "save_read.h"
 #ifdef _WIN32
 #include <windows.h>
 #endif
@@ -177,17 +178,24 @@ static int state_load(const char *slot) {
     return result;
 }
 
-/* ---- the cartridge's saves and the paks: read before the first frame, written when they changed (windowed play) ---- */
-static void saves_load(void) {
-    size_t size = 0, got = 0;
+/* ---- the cartridge's saves and the paks, one file: read before the first frame, written when they changed (windowed play) ---- */
+static RrSaveHold saves_hold;                    /* the file, when another program holds it (save_read.h): never written over in this run */
+
+/* A file of another size, smaller or larger, is not this machine's: 1, and rr_save_take sets it aside. */
+static int saves_take(const uint8_t *data, size_t got) {
+    size_t size = 0;
     uint8_t *memory = rr_n64_save_memory(session, &size);
-    uint8_t *data;
+    if (!memory || got != size) return 1;
+    memcpy(memory, data, size);
+    return 0;
+}
+
+static void saves_load(void) {
+    size_t size = 0;
+    const uint8_t *memory = rr_n64_save_memory(session, &size);
+    wchar_t path[PATH_CAP];
     if (!memory || !size || !save_path[0]) return;
-    data = read_file(save_path, &got, size);
-    /* A file of another size is not this machine's: it is left alone, never loaded and never overwritten. */
-    if (data && got == size) memcpy(memory, data, size);
-    else if (data) save_path[0] = 0;
-    free(data);
+    if (rr_from_utf8(save_path, path, PATH_CAP)) rr_save_take(&saves_hold, path, size, saves_take);
     save_hash = fnv(memory, size);
 }
 
@@ -211,24 +219,23 @@ static void saves_store(void) {
     uint8_t *memory = rr_n64_save_memory(session, &size);
     uint64_t h;
     if (!saves_allowed || !memory || !size || !save_path[0] || (h = fnv(memory, size)) == save_hash) return;
+    if (saves_hold.held) { saves_hold.refused++; save_hash = h; return; }      /* the player is told once for each save not kept */
     if (write_whole(save_path, memory, size)) save_hash = h;
 }
 
 #ifdef RR_N64_WINDOWED
 /* A match's clean end, on the host only (RrhkMachine.session_save_commit): the save memory written back to this game's
- * saves.bin once, atomically, the previous file kept as saves.bin.bak. */
+ * saves.bin once, atomically, the previous file kept as saves.bin.bak once the new one is in place (save_read.h). A file held at the
+ * start or now, or that became one of another size since, is not replaced, now nor in what is left of the run. */
 static bool saves_commit(void) {
-    size_t size = 0, got = 0;
+    size_t size = 0;
     const uint8_t *memory = rr_n64_save_memory(session, &size);
-    char backup[PATH_CAP + 8];
-    uint8_t *previous;
+    wchar_t path[PATH_CAP];
+    unsigned tries = RR_SAVE_TRIES;
     bool ok;
-    if (!memory || !size || !save_path[0]) return false;
-    previous = read_file(save_path, &got, size);
-    snprintf(backup, sizeof backup, "%s.bak", save_path);
-    ok = !previous || !got || write_whole(backup, previous, got);
-    free(previous);
-    ok = ok && write_whole(save_path, memory, size);
+    if (!memory || !size || !save_path[0] || saves_hold.held || !rr_from_utf8(save_path, path, PATH_CAP)) return false;
+    if (!rr_save_replaceable(path, size, &tries, NULL)) { saves_hold.held = true; return false; }
+    ok = rr_save_write_kept(path, memory, size, &tries);
     if (ok) save_hash = fnv(memory, size);
     fprintf(stderr, "[n64] the host's save written back: %u bytes, fnv %016llx, %s\n", (unsigned)size,
             (unsigned long long)fnv(memory, size), ok ? "done" : "failed");

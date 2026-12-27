@@ -42,6 +42,8 @@ static bool test_enhanced;
 bool rr_ng_enhanced(void) {return test_enhanced;}
 bool rr_ng_aes(void) {return false;}
 bool rr_ng_aes_available(void) {return true;}
+bool rr_ng_home(void) {return false;}
+bool rr_ng_home_available(void) {return false;}
 bool rr_ng_arcade_only(void) {return false;}
 bool rr_ng_boot_video_hidden(void) {return false;}
 void rr_ng_request_mode_restart(void) {}
@@ -62,6 +64,8 @@ uint64_t rr_ng_digest(void) {return 0;}
 void rr_ng_side_effects(bool allowed) {(void)allowed;}
 void rr_ng_session_clock(uint64_t clock) {(void)clock;}
 size_t rr_ng_session_save(void *out,size_t capacity) {(void)out;(void)capacity;return 0;}
+bool rr_ng_persist_held(void) {return false;}
+bool rr_ng_persist_aside(void) {return false;}
 bool rr_ng_session_save_put(const void *in,size_t size) {(void)in;(void)size;return false;}
 bool rr_ng_session_save_commit(void) {return false;}
 

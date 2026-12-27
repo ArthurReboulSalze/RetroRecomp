@@ -1,5 +1,5 @@
 """Checked four-word VDP queue adaptations, kept outside the pinned checkout."""
-from .gun16_runtime import replace
+from .pinned_text import replace
 
 
 def header(source):

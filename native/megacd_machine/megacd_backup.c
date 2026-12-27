@@ -8,7 +8,7 @@
 #include <string.h>
 
 static uint8_t saved[RR_MEGACD_BACKUP_BYTES], observed[RR_MEGACD_BACKUP_BYTES], *live;
-static const RrCartSaveFormat format = {{'R', 'R', 'M', 'C', 'D', 'B', 'R', '1'}, RR_CART_SAVE_SET_ASIDE | RR_CART_SAVE_NOTICE_UNREADABLE,
+static const RrCartSaveFormat format = {{'R', 'R', 'M', 'C', 'D', 'B', 'R', '1'}, RR_CART_SAVE_SET_ASIDE,
                                         RR_MEGACD_BACKUP_BYTES, 0, 16};
 static RrCartSave save = {&format, saved, observed};
 

@@ -184,6 +184,9 @@ int rr_ng_native_run(void) {
         g_cpu.SR&=mask;
         *other=g_cpu.USP;
         REG_PC=next_pc;
+        /* As the reference (Musashi's BRA and JMP, and tools/x68000_native.py): a branch or a jump to itself ends the slice at once,
+         * so the clocks left when the interrupt is sampled are the reference's. */
+        if(REG_PC==pc && (mn==MN_BRA || mn==MN_JMP))USE_ALL_CYCLES();
         USE_CYCLES(rr_ng_arithmetic_cycles?rr_ng_arithmetic_cycles:cost);
         if(!chain || GET_CYCLES()<=0) {m68ki_set_sr_noint_nosp(g_cpu.SR);break;}
         pc=next_pc;

@@ -343,6 +343,7 @@ static void power_on(void) {
     B.extra = (Sys32Extra){.module = B.extra.module};
     B.frame = 0;
     memset(sys32_sprite_frame, 0, sizeof(sys32_sprite_frame));
+    memset(sys32_sprite_blend, 0, sizeof(sys32_sprite_blend));
     sys32_eeprom_power_on();
 }
 

@@ -53,19 +53,20 @@ Playing a converted game needs no development tools. ROMs and downloaded box art
 are never included with Retro-Recomp: bring your own.
 
 When you choose a file or a folder, your system's own dialog opens: Explorer on Windows, with your network places;
-`zenity` or `kdialog` on Linux, when one is installed. Without them, Retro-Recomp draws its own list of folders, where you can
-also type or paste a path, a network one included.
+`zenity` or `kdialog` on Linux, when one is installed. Without them, or when they fail to open, Retro-Recomp draws its own list of
+folders, where you can also type or paste a path, a network one included. On Linux, if no dialog comes to the front, click the
+button again: Retro-Recomp's own list opens.
 
 <!-- The README and the index link to this heading: keep its words, or change the links with it (check_doc_links.py). -->
 ### Files some machines need from you
 
-Nothing in this table comes with Retro-Recomp. You choose the file in **Options**, on the
+Except for the Neo Geo, nothing in this table comes with Retro-Recomp. You choose the file in **Options**, on the
 page of the machine (the list at the top right), or let **Find firmware in a folder…** fill the paths. Each
 machine's page gives the accepted images.
 
 | Machine | What it needs |
 | --- | --- |
-| [Neo Geo](NEOGEO.md) | your BIOS ZIP |
+| [Neo Geo](NEOGEO.md) | nothing: NeoFree BIOS comes with Retro-Recomp; your own BIOS ZIP if you prefer it |
 | [Game Boy Advance](GAME_BOY_ADVANCE.md) | your BIOS |
 | [ColecoVision](COLECOVISION.md) | your BIOS |
 | [PC Engine CD](PC_ENGINE_CD.md) | your Super System Card 3.0 (USA or Japan) |
@@ -75,6 +76,8 @@ machine's page gives the accepted images.
 | [Capcom CPS-1](CPS1.md) | nothing, except for its 18 QSound boards (CPS-1.5): your QSound DSP ROM |
 | [Capcom CPS-2](CPS2.md) | your QSound DSP ROM, and a romset that holds its key file |
 | [Commodore Amiga and Amiga 1200](AMIGA.md) | your Kickstart image, only for the installs that ask for one |
+| [Amiga CD32](AMIGA_CD32.md) | your Kickstart 3.1 (40.60) and your extended ROM (40.60), in one folder or one file |
+| [Commodore CDTV](AMIGA_CDTV.md) | your Kickstart 1.3 and your extended ROM 1.0, in one folder or one file |
 | [MSX2+](MSX.md) disks | your MSX2+ BIOS and disk ROM |
 
 These machines work without a file of yours, and take your own as an option:
@@ -96,8 +99,8 @@ the folder you choose and its subfolders once and proposes, machine by machine
 and option by option, the files that fill the firmware paths: the Neo Geo BIOS
 archive, the QSound DSP ROM (CPS-1.5 and CPS-2), the Game Boy Advance BIOS, the
 PlayStation BIOS, the Mega-CD BIOS of each zone, the CD-i player ROM, the PC Engine CD
-System Card, the ColecoVision BIOS, the Amiga 500 and Amiga 1200 Kickstarts, the Atari ST
-TOS, the X68000 IPL and font ROM, the ZX Spectrum and Amstrad CPC system ROMs, and the MSX,
+System Card, the ColecoVision BIOS, the Amiga 500 and Amiga 1200 Kickstarts, the ROMs of the Amiga CD32
+and of the Commodore CDTV, the Atari ST TOS, the X68000 IPL and font ROM, the ZX Spectrum and Amstrad CPC system ROMs, and the MSX,
 MSX2 and MSX2+ BIOS files (with the MSX2+ sub-ROM, disk ROM, MSX-MUSIC BIOS and kanji ROM).
 
 - The PlayStation and the Mega-CD take a BIOS per zone and the Amiga a Kickstart per install: give them a folder, and each game
@@ -149,6 +152,8 @@ change or clear the model. The models' names, and their sources, are in
   in `mame`, `fbneo` or `arcade`, a board gets the sets of its own catalogue.
 - **Create missing folders** makes them, only on your click. Nothing is ever
   renamed, overwritten or deleted, and the main folder itself is never created.
+- A machine's folder may be a link (a symbolic link or a junction to a network drive, say). Nothing is created
+  through it.
 - **Find BIOS files…** is the search above, started in the same place.
 
 ## What the installers contain
@@ -338,8 +343,8 @@ and compiler caches can be removed with it, when you ask). Back them up if neede
 An existing portable installation is not imported automatically. You can keep
 using it, or close both copies and copy its `datas` and `Games` into the new
 installation before first use. Leave your ROMs where they are. Set per-machine
-ROM/export folders in Options (when Reconvert cannot find the original ROM, it takes it back from the game on the
-machines that [allow it](COMPILED_GAMES.md#finding-a-source-again), else asks for the machine's ROM folder and
+ROM/export folders in Options (when Reconvert cannot find the original ROM, it takes it back from the game
+[itself](COMPILED_GAMES.md#finding-a-source-again) where it can, else asks for the machine's ROM folder and
 remembers it); rescan games or repair
 paths after moving them.
 Do not share compiler caches between Windows and Linux.

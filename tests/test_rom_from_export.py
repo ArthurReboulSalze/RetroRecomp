@@ -17,11 +17,12 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from retrorecomp import (amiga, amiga_conversion, atarist, batch, cdi, disc_pack, disc_unpack, megacd, msx_disk, pcecd_build, pcecd_conversion,
+from retrorecomp import (amiga, amiga_cd32, amiga_cd32_disc, amiga_conversion, atarist, batch, cdi, disc_pack, disc_unpack, megacd, msx_disk, pcecd_build, pcecd_conversion,
                          pcecd_disc, psx, psx_disc, psx_pack, reconvert_run, recovered, rom_from_export as reader,
                          scummvm_export, x68000, x68000_media)
 from test_amiga_lha import level0
 from test_amiga_whdload import hunk_file, slave_code
+import test_amiga_cd32_disc
 import test_cdi_disc
 import test_megacd
 if os.name == 'nt':
@@ -148,6 +149,25 @@ class ReadTests(unittest.TestCase):
         self.assertEqual(reader.recover(exe, 'gb', digest(rom)), rom)
         self.assertEqual(reader.recover(exe, 'gbc', digest(rom), size=len(rom)), rom)
 
+    def test_a_program_that_is_not_packed_needs_no_upx(self):
+        rom = authored(16384, 3)
+        for exe in (self.exe(elf_with_resources({103: rom})), self.exe(pe_with_resources({103: rom}), 'pe.exe')):
+            with patch.object(reader.subprocess, 'run', side_effect=AssertionError('UPX was started')):
+                self.assertEqual(reader.recover(exe, 'snes', digest(rom)), rom)
+
+    def test_a_packed_game_where_upx_cannot_start_says_so(self):
+        # The bundled UPX is an x86-64 program: a 64-bit ARM computer answers ENOEXEC.
+        refused = OSError(errno.ENOEXEC, 'Exec format error')
+        with patch.object(reader.subprocess, 'run', side_effect=refused) as started:
+            with self.assertRaises(reader.CannotGiveBack) as caught:
+                reader.recover(self.exe(b'\x7fELF' + bytes(232) + b'UPX!' + authored(9000, 1)), 'snes', digest(b'rom'))
+            self.assertEqual((caught.exception.key, caught.exception.lasting), ('rom_export_packed', True))
+            # The mark by chance in the game's own data: the program is read as it is.
+            rom = authored(9000, 3) + b'UPX!' + authored(7000, 5)
+            exe = self.exe(elf_with_resources({101: authored(5000, 7), 103: rom}))
+            self.assertEqual(reader.recover(exe, 'snes', digest(rom)), rom)
+            self.assertEqual(started.call_count, 2)
+
     def test_what_cannot_be_read_asks_for_the_rom(self):
         rom = authored(8192)
         exe = self.exe(pe_with_resources({103: rom}))
@@ -221,6 +241,16 @@ class DiscAndDiskTests(unittest.TestCase):
         game.identity = '0' * 64                                            # not this game's disc
         self.assertIsNone(reader.write(game, self.scratch))
 
+    def test_a_playstation_disc_s_sbi_record_comes_back(self):
+        cue = self.disc('g')
+        record = b'SBI\0' + bytes(14) * 4
+        cue.with_suffix('.sbi').write_bytes(record)
+        program = self.folder / 'program'
+        program.write_bytes(pe_with_resources({101: authored(4096)}))
+        exe = psx_pack.write_embedded(cue, program, self.folder / 'game.exe')
+        target = reader.write(self.game('psx', exe, psx.read_input(cue).sha256, {'source_rom': 'g.cue'}), self.scratch)
+        self.assertEqual(target.with_suffix('.sbi').read_bytes(), record)
+
     def test_two_discs_come_back_as_a_playlist(self):
         self.disc('a', 1), self.disc('b', 2)
         playlist = self.folder / 'Two.m3u'
@@ -257,6 +287,13 @@ class DiscAndDiskTests(unittest.TestCase):
         self.assertEqual(atarist.read_input(target).sha256, digest(target.read_bytes()))
         rom['disks'][1]['sha256'] = digest(first)                             # a disk that is not the one the report names
         self.assertIsNone(reader.write(self.game('atarist', exe, identity, {'rom': rom}), self.scratch))
+
+        (self.folder / 'one.st').write_bytes(first)                           # loose disks, one playlist: given back as a playlist of disks
+        (self.folder / 'two.st').write_bytes(second)
+        (self.folder / 'Game.m3u').write_text('one.st\ntwo.st\n', 'utf-8')
+        item = atarist.read_input(self.folder / 'Game.m3u')
+        target = reader.write(self.game('atarist', exe, item.sha256, {'rom': item.metadata()}), self.scratch)
+        self.assertEqual((target.name, atarist.read_input(target).sha256, atarist.read_input(target).disk_data()), ('Game.m3u', item.sha256, [first, second]))
 
     def test_commodore_64_disks_of_one_image_or_of_a_set(self):
         from retrorecomp import c64_disk
@@ -327,6 +364,29 @@ class DiscAndDiskTests(unittest.TestCase):
         self.assertEqual((rebuilt['custom'], sorted(rebuilt['files'])), (extracted['custom'], sorted(extracted['files'])))
         del report['recovery']                                                 # an older export: its archive is asked for
         self.assertEqual(self.refused(self.game('amiga', exe, source.sha256, report)), ['rom_export_old'])
+
+    def test_an_amiga_game_on_floppy_disks_in_the_order_it_was_given(self):
+        import gzip
+        from retrorecomp import amiga_floppy
+        from tests.test_amiga_disk import adf, boot_disk
+        for names in (('G.adz',), ('G (Disk 1 of 2).adz', 'G (Disk 2 of 2).adz'), ('Zeta.adz', 'Alpha.adz')):      # the last: a playlist's order alone
+            with self.subTest(names):
+                images = [boot_disk(), adf(4)][:len(names)]
+                for name, image in zip(names, images):
+                    (self.folder / name).write_bytes(gzip.compress(image, 1))
+                given = self.folder / names[0]
+                if len(names) > 1:
+                    given = self.folder / 'G.m3u'
+                    given.write_text('\n'.join(names), encoding='utf-8')
+                source = amiga_floppy.read_floppy(given)
+                exe = self.folder / 'floppy.exe'
+                exe.write_bytes(pe_with_resources({300 + n: image for n, image in enumerate(images)}))
+                report = {'rom': source.metadata(), 'recovery': amiga_conversion.recovery_record(source, {}, self.folder)}
+                target = reader.write(self.game('amiga', exe, source.sha256, report), self.scratch)
+                again = amiga_floppy.read_floppy(target)
+                self.assertEqual((again.sha256, [disk.image for disk in again.disks]), (source.sha256, images))
+                exe.write_bytes(pe_with_resources({300: adf(9)}))
+                self.assertIsNone(reader.write(self.game('amiga', exe, source.sha256, report), self.scratch))
 
     def refused(self, game):
         """The sentence's key the window is given when the export cannot give the original back."""
@@ -416,6 +476,29 @@ class DiscAndDiskTests(unittest.TestCase):
         target = reader.write(game, self.scratch)
         self.assertEqual((target.name, cdi.read_input(target).sha256), ('Authored.cue', identity))
 
+    def test_an_amiga_cd32_disc_from_its_pack(self):
+        """A raw dump with its CD audio, and a dump of 2,048-byte sectors: the same digest comes back."""
+        case = test_amiga_cd32_disc.DiscCase()
+        case.folder = self.folder
+        for number, path in enumerate((case.cue('raw', False), case.iso('plain'))):
+            with self.subTest(path.name):
+                identity = amiga_cd32.read_input(path).sha256
+                disc = amiga_cd32_disc.open_disc(path)
+                try:
+                    disc_pack.write_for_game([disc], self.folder / 'disc.pack', lambda line: None)
+                finally:
+                    disc.close()
+                program = self.folder / 'program'
+                program.write_bytes(pe_with_resources({101: authored(4096)}))
+                exe = self.folder / f'cd32-{number}.exe'
+                disc_pack.attach(program, self.folder / 'disc.pack', exe)
+                game = self.game('cd32', exe, identity, {'rom': {'name': 'Authored.chd'}})
+                self.assertTrue(reader.available(game))
+                scratch = self.scratch / str(number)
+                scratch.mkdir()
+                target = reader.write(game, scratch)
+                self.assertEqual((target.name, amiga_cd32.read_input(target).sha256), ('Authored.cue', identity))
+
     def mega_cd_disc(self):
         """A data track, then CD audio with a pregap the dump leaves out and one it keeps."""
         folder = self.folder / 'mega'
@@ -499,7 +582,7 @@ class FlowTests(unittest.TestCase):
         named = lambda name: SimpleNamespace(system=name, identity=name, title=name)
         found, missing, unreadable = (named('found'), Path('a.sms')), (named('missing'), None), (named('unreadable'), None)
         with patch.object(reader, 'available', side_effect=lambda game, explain=None: game.system == 'missing'):
-            host = SimpleNamespace(lookup_cancel=threading.Event(), log=lambda text: None, tr=lambda key, **values: key)
+            host = SimpleNamespace(lookup_cancel=threading.Event(), log_tr=lambda key, **values: None)
             pairs = GamesServices.take_back_from_exports(host, [found, missing, unreadable])
         self.assertEqual(pairs[0], found)
         self.assertIsInstance(pairs[1][1], reader.Embedded)
@@ -574,15 +657,15 @@ class FailureTests(unittest.TestCase):
                 raise OSError(28, 'No space left on device')
             return True
         said = []
-        host = SimpleNamespace(lookup_cancel=threading.Event(), log=said.append,
-                               tr=lambda key, **values: f'{key}:{values.get("title", values.get("count"))}')
+        host = SimpleNamespace(lookup_cancel=threading.Event(),
+                               log_tr=lambda key, **values: said.append(f'{key}:{values.get("title", values.get("count"))}'))
         with patch.object(reader, 'available', side_effect=available):
             pairs = GamesServices.take_back_from_exports(host, [(game, None) for game in games])
         self.assertEqual([type(source) for _, source in pairs], [type(None), reader.Embedded])
         self.assertEqual(said, ['rom_export_failed:full', 'rom_export_planned:1'])
         ended = threading.Event()
-        host = SimpleNamespace(log=said.append, end_lookup=lambda started: ended.set())
-        GamesServices.lookup_thread(host, lambda: (_ for _ in ()).throw(OSError('gone')))
+        host = SimpleNamespace(log=said.append, end_lookup=lambda started, state: ended.set())
+        GamesServices.lookup_thread(host, lambda: (_ for _ in ()).throw(OSError('gone')), {})
         self.assertTrue(ended.wait(10))
 
     def test_no_room_is_said_as_such(self):
@@ -643,12 +726,12 @@ class FailureTests(unittest.TestCase):
         private.mkdir()
         (private / 'upx').write_bytes(b'tool')
         exe = folder / 'Game'
-        exe.write_bytes(b'program')
+        exe.write_bytes(b'UPX! program')
         with patch.object(reader, 'os', SimpleNamespace(name='posix')), \
                 patch.object(reader.packing, '_linux_tool', return_value=(private / 'upx', private)), \
                 patch.object(reader.packing, 'upx_timeout', return_value=10), \
                 patch.object(reader.subprocess, 'run', return_value=SimpleNamespace(returncode=1)):
-            self.assertEqual(reader._unpack(exe, folder), b'program')
+            self.assertEqual(reader._unpack(exe, folder), b'UPX! program')
         self.assertFalse(private.exists())
 
     def test_a_conversion_that_fails_late_keeps_the_player_s_source(self):
@@ -656,6 +739,7 @@ class FailureTests(unittest.TestCase):
         report = folder / 'datas/reports/key/conversion-report.json'
         report.parent.mkdir(parents=True)
         report.write_text(json.dumps({'rom': {'name': 'Game.md', 'path': r'D:\roms\Game.md', 'sha256': 'x'}}), 'utf-8')
+        before = report.read_bytes()
         game = SimpleNamespace(system='md', identity='x', title='Game', source=r'D:\roms\Game.md', report=str(report),
                                executable=str(folder / 'Game.exe'))
 
@@ -668,7 +752,7 @@ class FailureTests(unittest.TestCase):
             (reports / 'conversion-report.json').write_text(
                 json.dumps({'source_rom': scratch, 'rom': {'name': 'Game.md', 'path': scratch, 'sha256': 'x'}}), 'utf-8')
             raise OSError('the executable is read-only')
-        window = SimpleNamespace(cancel=threading.Event(), messages=queue.Queue(), tr=lambda key, **values: key,
+        window = SimpleNamespace(cancel=threading.Event(), messages=queue.Queue(), tr=lambda key, **values: key, tr_en=lambda key, **values: key,
                                  compiled_inventory=SimpleNamespace(remember=lambda g: None, save=lambda: None),
                                  shared_rom_keys=lambda entries, options: [], prepare_shared_paths=lambda keys, enabled: {},
                                  share_source=lambda *args: None)
@@ -680,8 +764,9 @@ class FailureTests(unittest.TestCase):
                 patch('retrorecomp.game_details.Cards.override', return_value=None):
             for _, _, work in side.tasks([(game, reader.Embedded())], {}, 1, {}, False):
                 work()
-        data = json.loads(report.read_text('utf-8'))
-        self.assertEqual((data['source_rom'], data['rom']['path']), (r'D:\roms\Game.md',) * 2, side.errors)
+        # Since 1.15.7 a failed reconversion from the export puts the game's report back as it was (reconvert_run.Untouched).
+        self.assertEqual(report.read_bytes(), before, side.errors)
+        self.assertEqual(json.loads(before)['rom']['path'], r'D:\roms\Game.md')
 
 
 if __name__ == '__main__':

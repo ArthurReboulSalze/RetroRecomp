@@ -9,6 +9,7 @@ import unittest
 from unittest import mock
 
 from retrorecomp import knowledge, megacd_knowledge as k, path_profiles as pp, psx_disc
+from tests.pinned_sources import generator_changed
 from tests.test_megacd import boot_sector, raw_sector
 
 SECTORS = 24
@@ -196,14 +197,13 @@ class EngineTests(unittest.TestCase):
             self.assertTrue((Path(__file__).resolve().parents[1] / name).is_file(), name)
 
     # Editing a generator source without raising megacd_knowledge.GENERATOR_REVISION would let a path validated by the old code count as
-    # qualified for the new one: raise the revision, then update the digests of tests/megacd_generator_pins.json.
+    # qualified for the new one, so this test fails until the pins follow: its message says when the revision is raised and when it is not.
     def test_the_generator_sources_are_pinned_to_their_revision(self):
         root = Path(__file__).resolve().parents[1]
         found = {name: k.text_digest(name, root) for name in k.GENERATOR_SOURCES}
         pins = json.loads(Path(__file__).with_name('megacd_generator_pins.json').read_text(encoding='utf-8'))
         self.assertEqual(pins['revision'], k.GENERATOR_REVISION, 'GENERATOR_REVISION changed: update tests/megacd_generator_pins.json')
-        self.assertEqual(pins['sources'], found, 'A Mega-CD generator source changed: raise megacd_knowledge.GENERATOR_REVISION (the Mega-CD paths '
-                                                 'qualified by the old code must be validated again), then update tests/megacd_generator_pins.json')
+        self.assertEqual(pins['sources'], found, generator_changed('Mega-CD', 'megacd_knowledge', 'tests/megacd_generator_pins.json'))
 
 
 class SharingTests(unittest.TestCase):

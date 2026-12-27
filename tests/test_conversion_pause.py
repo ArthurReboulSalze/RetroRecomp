@@ -215,6 +215,54 @@ class SuspendedProcessesOnlyWait(Folder):
         self.assertEqual(process.wait(900), 0)
         self.assertEqual(paused.read_bytes(), plain.read_bytes())
 
+    def test_a_stop_during_the_pause_starts_no_step_at_the_resume(self):
+        """A conversion held between two steps is in no list « Stop now » kills: its next step ran to the end."""
+        from unittest import mock
+        outcome = []
+
+        def conversion():
+            try:
+                outcome.append(core.run_process([sys.executable, '-I', '-c', 'pass'], capture_output=True))
+            except core.StopRequested:
+                outcome.append('stopped')
+        self.addCleanup(core.reset_stop)
+        core.reset_stop()
+        core_budget.pause()
+        try:
+            with mock.patch.object(core.subprocess, 'Popen', side_effect=AssertionError('a step started')) as started:
+                worker = threading.Thread(target=conversion)
+                worker.start()
+                worker.join(0.4)
+                self.assertTrue(worker.is_alive(), 'held at the gate')
+                core.stop_processes()
+                core_budget.resume()
+                worker.join(10)
+        finally:
+            while core_budget.paused():
+                core_budget.resume()
+        self.assertEqual(outcome, ['stopped'])
+        started.assert_not_called()
+
+    def test_a_batch_stopped_while_paused_still_gives_its_record(self):
+        from retrorecomp.batch import BatchItem, convert_batch
+        cancel, records = threading.Event(), []
+        self.addCleanup(core.reset_stop)
+        with tempfile.TemporaryDirectory() as folder:
+            items = [BatchItem(Path(folder) / 'Authored.sms', 'Authored', error='not a game')]
+            core_budget.pause()
+            try:
+                worker = threading.Thread(target=lambda: records.append(
+                    convert_batch(items, Path(folder) / 'Games', cancel=cancel, emit=lambda _: None, clear_stop=False)))
+                worker.start()
+                worker.join(0.4)
+                self.assertTrue(worker.is_alive())
+                cancel.set()
+                core.stop_processes()
+            finally:
+                core_budget.resume()
+            worker.join(10)
+        self.assertEqual([record['cancelled'] for record in records], [True])
+
     def test_the_admission_lets_no_new_conversion_start_while_paused(self):
         core_budget.pause()
         entered = []
@@ -596,7 +644,7 @@ class RunAgainAfterAPause(unittest.TestCase):
                 core_budget.pause(); core_budget.resume()                   # a pause during the first conversion
             return dict(outcomes[len(calls) - 1])
         item = mock.Mock(system='nes', sha256='ab' * 32, title='Game')
-        args = (0, item, 1, None, None, None, None, None, lambda text: None)
+        args = (0, item, 1, None, None, None, None, None, lambda text: None, {})           # as _convert_one takes them, options last
         with mock.patch.object(batch, '_convert_one', convert_one), \
                 mock.patch('retrorecomp.knowledge.recipe_directory', return_value=None), \
                 mock.patch('retrorecomp.knowledge.imported_record', return_value=None), \

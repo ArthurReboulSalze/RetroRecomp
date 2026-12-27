@@ -101,6 +101,9 @@ int main() {
     Table back;
     CHECK(back.load(blob.data(), blob.size()), "a saved table loads");
     CHECK(back.classify(0x2002, 0xCA, k) == SWEPT && back.classify(0x2000, 0xA2, k) == OBSERVED && back.classify(0x2103, 0xEA, k) == UNKNOWN, "and answers as the first did");
+    std::vector<uint8_t> two = blob;                       // the file of a game holds two tables, one after the other
+    two.insert(two.end(), blob.begin(), blob.end());
+    CHECK(Table::sizeOf(two.data(), two.size()) == blob.size() && Table::sizeOf(blob.data(), blob.size() - 1) == 0 && Table::sizeOf(blob.data(), 15) == 0, "the first of two tables is found");
     std::vector<uint8_t> broken = blob; broken[3] ^= 1;
     Table refused;
     CHECK(!refused.load(broken.data(), broken.size()), "a table with another magic is refused");

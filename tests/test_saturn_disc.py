@@ -13,6 +13,7 @@ from pathlib import Path
 from unittest import mock
 
 from retrorecomp import saturn, saturn_disc, saturn_title
+from retrorecomp.core import ConversionError
 from retrorecomp.systems import UnsupportedConsoleError
 from retrorecomp.systems.registry import all_profiles
 from retrorecomp.systems.sega_saturn import SEGA_SATURN
@@ -65,7 +66,7 @@ def user_sectors(ip: bytes) -> list[bytes]:
     pvd[156:156 + 34] = _record(b'\0', 18, 2048, folder=True)
     sectors[16] = bytes(pvd)
     root = (_record(b'\0', 18, 2048, folder=True) + _record(b'\1', 18, 2048, folder=True) +
-            _record(b'MAIN.BIN;1', 30, 9000) + _record(b'0BOOT.BIN;1', 24, 1500))
+            _record(b'0BOOT.BIN;1', 24, 1500) + _record(b'MAIN.BIN;1', 30, 9000) + _record(b'NOTE.TXT;1', 22, 34))
     sectors[18] = root.ljust(2048, b'\0')
     return sectors
 
@@ -117,7 +118,7 @@ class DiscTests(unittest.TestCase):
         self.assertEqual(found.header.first_read_address, 0x06004000)
         self.assertEqual(found.header.zones, ('North America', 'Asia (NTSC)'))
 
-    def test_the_first_file_is_the_first_on_the_disc_not_in_the_directory(self):
+    def test_the_first_file_is_the_first_in_the_directory_not_on_the_disc(self):
         found = saturn_disc.describe(write_disc(self.folder, 'disc', header()))
         self.assertEqual(found.first_file, saturn_disc.SaturnFile('0BOOT.BIN;1', 24, 1500))
 
@@ -137,6 +138,19 @@ class DiscTests(unittest.TestCase):
         other[0:16] = b'SEGA SEGAKATANA '
         self.assertIsNone(saturn.recognise(write_disc(self.folder, 'other', bytes(other))))
         self.assertIsNone(saturn.recognise(write_disc(self.folder, 'blank', bytes(2048))))
+
+    def test_a_disc_of_another_region_is_refused_with_its_reason(self):
+        """The engine starts discs for North America and Japan (their 60 Hz clocks): another region is said before anything is built, in the
+        words i18n translates."""
+        from retrorecomp.i18n import STRINGS
+        for area in ('E', 'T', 'EA'):
+            path = write_disc(self.folder, 'other' + area, header(area=area))
+            self.assertEqual(saturn.recognise(path), f'{path.name}: {saturn_disc.OTHER_REGION}')
+            with self.assertRaisesRegex(ConversionError, 'Only North American and Japanese'):
+                saturn.read_input(path)
+        for area in ('JTUE', 'J', 'JT'):
+            self.assertIs(saturn.recognise(write_disc(self.folder, 'many' + area, header(area=area))), True)
+        self.assertEqual(STRINGS['saturn_disc_region'][0], saturn_disc.OTHER_REGION)
 
     def test_the_input_holds_the_disc_digest_and_its_files(self):
         path = write_disc(self.folder, 'disc', header(), 'split')
@@ -158,10 +172,36 @@ class TitleTests(unittest.TestCase):
         self.assertEqual(manifest['id'], 'saturn-mk-99999')
         self.assertEqual(manifest['disc']['first_read_name'], '0BOOT.BIN;1')
         self.assertEqual(manifest['disc']['first_read_bytes'], 1500)
+        # A header that loads less than the whole file (Virtua Fighter Remix: 512 KiB of 525,452 bytes): the title keeps the file's size, which
+        # is what the engine checks the disc against.
+        shorter = saturn_disc.describe(write_disc(self.folder, 'short', header(product='MK-99998', first_bytes=1024)))
+        self.assertEqual(saturn_title.manifest(shorter)['disc']['first_read_bytes'], 1500)
         self.assertEqual(manifest['disc']['track_count'], 2)
         self.assertEqual(manifest['bios_sha256'], saturn_title.saturn_bios.MPR_17933)
         for module in manifest['prepare']['function_modules']:
             self.assertNotIn('roots', module)
+
+    def test_a_disc_of_the_firmware_list_starts_through_the_firmware_and_others_do_not(self):
+        plain = saturn_title.manifest(saturn_disc.describe(write_disc(self.folder, 'plain', header(product='MK-99999'))))
+        self.assertNotIn('boot', plain)                     # the engine's default, the direct boot
+        product, version = 'MK-99997', 'V1.000'
+        listed = saturn_disc.describe(write_disc(self.folder, 'listed', header(product=product, version=version)))
+        self.enterContext(mock.patch.dict(saturn_title.FIRMWARE_BOOT, {(product, version): 'an authored test disc'}))
+        self.assertEqual(saturn_title.boot(listed), 'firmware')
+        self.assertEqual(saturn_title.manifest(listed)['boot'], 'firmware')
+        other = saturn_disc.describe(write_disc(self.folder, 'other', header(product=product, version='V9.999')))
+        self.assertEqual(saturn_title.boot(other), 'direct')   # another edition is another program
+
+    def test_a_japanese_bios_makes_a_japanese_console_started_through_its_firmware(self):
+        identity = saturn_disc.describe(write_disc(self.folder, 'japan', header(product='T-99999G', area='J')))
+        bios = saturn_title.saturn_bios.JAPAN_101
+        manifest = saturn_title.manifest(identity, bios_sha256=bios)
+        self.assertEqual((manifest['bios_sha256'], manifest['boot'], manifest['bios_name']), (bios, 'firmware', 'NTSC-J BIOS 1.01'))
+        self.assertEqual(saturn_title.area_code(bios), 1)
+        self.assertEqual(saturn_title.bios_name(saturn_title.saturn_bios.JAPAN_100), 'NTSC-J BIOS 1.00')
+        plain = saturn_title.manifest(identity)          # on MPR-17933 (a disc of both zones): North America, the direct boot
+        self.assertEqual((plain['bios_name'], saturn_title.area_code()), ('NTSC-U MPR-17933', 4))
+        self.assertNotIn('boot', plain)
 
     def test_high_ram_starts_after_the_first_file_on_a_module_boundary(self):
         identity = saturn_disc.describe(write_disc(self.folder, 'disc', header(first_bytes=0x1A000)))

@@ -66,8 +66,8 @@ class Redactor:
 
 def _git_head(folder: Path) -> str | None:
     try:
-        done = subprocess.run(['git', '-C', str(folder), 'rev-parse', 'HEAD'], capture_output=True, text=True, timeout=20,
-                              creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+        done = subprocess.run(['git', '-C', str(folder), 'rev-parse', 'HEAD'], capture_output=True, text=True,
+                              encoding='utf-8', errors='replace', timeout=20, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
         return done.stdout.strip() if done.returncode == 0 else None
     except (OSError, subprocess.SubprocessError):
         return None
@@ -201,8 +201,9 @@ def base_line(base: dict) -> str:
     if base['version'] is None:
         return 'Shared base: none'
     copy = f"; the program's copy is no. {base['copy_version']}" if base['copy_version'] is not None else ''
+    missing = f"; incomplete, entries missing: {base['missing']}" if base['missing'] else ''
     return (f"Shared base: no. {base['version']} ({BASE_STORES[base['store']]}); datas/knowledge/base holds {base['files']} files, "
-            f"{base['bytes'] >> 20} MB{copy}")
+            f"{base['bytes'] >> 20} MB{copy}{missing}")
 
 
 def text_report(report: dict) -> str:

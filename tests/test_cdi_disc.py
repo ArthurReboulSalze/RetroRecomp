@@ -303,7 +303,8 @@ class DiscSetTests(Scratch):
         files, opened = self.openings(lambda: rom_sources.disk_sets([*other, playlist]).paths)
         self.assertEqual((files, opened), ([*other, playlist], [other[0].name.casefold()]))
         from retrorecomp import disc_digests
-        with mock.patch.object(disc_digests, 'known_identity', return_value={'system': 'psx'}):
+        # a machine that groups no discs (the PlayStation groups its own since 1.15.7: its remembered playlist keeps them)
+        with mock.patch.object(disc_digests, 'known_identity', return_value={'system': 'saturn'}):
             files, opened = self.openings(lambda: rom_sources.disk_sets([*other, playlist]).paths)
         self.assertEqual((files, opened), ([*other, playlist], []))
 

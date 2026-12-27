@@ -1,6 +1,6 @@
 # Standards for adding to Retro-Recomp
 
-33 machines are statically recompiled, five more are supported on an emulator core (the
+34 machines are statically recompiled, five more are supported on an emulator core (the
 [table of the machines](../README.md#machines)), and adventure games run through ScummVM as a category
 of its own; more are planned. This page states the rules every change follows and the shape the code is converging to, so
 that a new machine costs a profile, a CPU core and a host adapter, not a copy of everything. The inventory behind it
@@ -41,6 +41,7 @@ yet. How the pipeline works today is described in [ARCHITECTURE.md](ARCHITECTURE
    [UPGRADES.md](UPGRADES.md#roles).
 5. **Stamps hash explicit lists, never what is on disk.** A fingerprint, ABI key
    or SDK stamp names its files: the manifest in `retrorecomp/stamp_inputs.py`
+   (and `retrorecomp/machine_inputs/` for what one machine owns alone)
    lists every module and file with the machines that own it; a file that is
    not listed is ignored, a listed one that is missing is an error. Text inputs
    are hashed with normalised line ends and pinned to LF in `.gitattributes`.

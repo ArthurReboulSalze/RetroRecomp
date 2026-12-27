@@ -191,7 +191,7 @@ uint64_t rr_megacd_hash(void)
     for (int n = 0; n < 2; ++n) {
         const M68kStepState *s = &machine.coordinator.cpu[n].state;
         for (int i = 0; i < 8; ++i) h = mix64(h, (uint64_t)s->regs.D[i] << 32 | s->regs.A[i]);
-        h = mix64(h, (uint64_t)s->regs.PC << 32 | s->regs.SR); h = mix64(h, s->cycles); h = mix64(h, (uint64_t)s->ssp << 32 | s->regs.USP);
+        h = mix64(h, (uint64_t)s->regs.PC << 32 | (uint32_t)s->regs.PCH << 16 | s->regs.SR); h = mix64(h, s->cycles); h = mix64(h, (uint64_t)s->ssp << 32 | s->regs.USP);
         h = mix64(h, machine.coordinator.time[n]);
     }
     h = mix(h, d->prg, sizeof d->prg); h = mix(h, d->word, sizeof d->word); h = mix(h, d->backup, sizeof d->backup);

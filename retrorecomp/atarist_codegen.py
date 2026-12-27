@@ -26,7 +26,7 @@ from pathlib import Path
 from . import m68k_observed
 from .core import run
 from .m68000 import mnemonic_names
-from .megadrive_codegen import write_changed
+from .pinned_text import write_changed
 
 FORMAT = 4
 PARTS = 16

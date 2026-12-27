@@ -1,0 +1,4 @@
+*.xml text eol=lf
+*.java text eol=lf
+.gitattributes text eol=lf
+.gitignore text eol=lf

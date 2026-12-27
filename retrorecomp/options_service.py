@@ -34,18 +34,26 @@ FIRMWARE_ROWS_DEFAULT = {'pady': (8, 4), 'title': 'browse', 'resolve': False,
                          'filetypes': [('ROM / DAT', '*.dat *.rom *.bin'), ('All files', '*.*')]}
 FIRMWARE_ROWS = {
     'ng_bios': {'pady': (0, 8), 'title': 'label', 'filetypes': [('ZIP', '*.zip')], 'resolve': True,
-                'check': ('neogeo', 'validate_bios')},
+                'check': ('neogeo_home', 'bios_status')},
     'qsound_rom': {'pady': (8, 8), 'title': 'label', 'filetypes': [('ZIP / BIN', '*.zip *.bin'), ('All files', '*.*')], 'resolve': True,
                    'check': ('cps1_qsound', 'validate_dsp_rom')},
     'amiga_kickstart': {'pady': (0, 8), 'title': 'label', 'filetypes': [('Kickstart', '*.rom *.bin'), ('All files', '*.*')],
                         'resolve': True, 'folder': True, 'text': True, 'check': ('amiga_kickstart', 'validate_kickstarts')},
     'a1200_kickstart': {'pady': (0, 8), 'title': 'label', 'filetypes': [('Kickstart', '*.rom *.bin'), ('All files', '*.*')],
                         'resolve': True, 'folder': True, 'text': True, 'check': ('amiga_kickstart', 'validate_kickstarts')},
+    # The CD-i's Digital Video cartridge: optional, one file (read by content, no Check button).
+    'cdi_cartridge_rom': {'pady': (0, 8), 'title': 'label', 'filetypes': [('ZIP / ROM', '*.zip *.rom *.bin'), ('All files', '*.*')],
+                          'resolve': True},
     # A BIOS per zone: a folder holding one of each zone serves every disc, so the row offers the folder too.
     'psx_bios': {'pady': (0, 8), 'title': 'label', 'filetypes': [('BIOS', '*.bin *.rom'), ('All files', '*.*')],
                  'resolve': True, 'folder': True},
     'megacd_bios': {'pady': (0, 8), 'title': 'label', 'filetypes': [('BIOS', '*.bin *.rom'), ('All files', '*.*')],
                     'resolve': True, 'folder': True},
+    # The two ROMs of the Amiga CD32, and of the CDTV: the folder that holds them, or one file with both. The line under the field says what it holds.
+    'cd32_roms': {'pady': (0, 8), 'title': 'label', 'filetypes': [('ROM', '*.rom *.bin'), ('All files', '*.*')],
+                  'resolve': True, 'folder': True},
+    'cdtv_roms': {'pady': (0, 8), 'title': 'label', 'filetypes': [('ROM', '*.rom *.bin'), ('All files', '*.*')],
+                  'resolve': True, 'folder': True},
     # The Atari ST TOS: a file or a folder like the Kickstart, but without a Check button (the conversion reads it by content).
     'atarist_tos': {'pady': (0, 8), 'title': 'label', 'filetypes': [('TOS', '*.img *.rom'), ('All files', '*.*')],
                     'resolve': True, 'folder': True},

@@ -11,7 +11,9 @@ State (the final registers and memory):
 * `LINK A7` pushes the value A7 had before the decrement, and `UNLK A7` ends with the long it popped (the increment of the
   stack pointer is overwritten by that load); these two follow the vectors (MAME), a literal reading of the manual gives the
   old behaviour;
-* `NEGX` leaves Z alone when the result is zero (Z is cleared by a non-zero result only);
+* `NEGX` leaves Z alone when the result is zero (Z is cleared by a non-zero result only), and borrows whenever X is set: 0 - operand - 1 is
+  below zero for every operand, 0 included, where the pinned text looks at the operand alone and cleared C and X (no vector of the corpus
+  holds a zero operand with X set; the authored cases of `tests/fixtures/md-prefetch` do);
 * `ABCD`, `SBCD` and `NBCD` on bytes that are not two decimal digits (the manual leaves the result undefined) give the result byte and
   the five flags (X, C, N, Z and V, which the manual also leaves undefined) of the independent model Moira (MIT), which also
   reproduces the 22 vectors the pinned text missed (the shared helpers `bcd_add_byte` and `bcd_sub_byte`, `BCD_HELPERS_C`).
@@ -27,16 +29,14 @@ The other undefined results (the flags the manual leaves undefined) are not mode
 """
 from __future__ import annotations
 
+from .conversion_common import replace_counted
 from .core import ConversionError
-from .gun16_runtime import replace as strict_replace
 
 
 def replace(source: str, old: str, new: str) -> str:
-    # The shared strict one-time replacement; only the message is ours (gun16_runtime is in the stamps of every 16-bit machine).
-    try:
-        return strict_replace(source, old, new)
-    except ConversionError:
-        raise ConversionError('Pinned 68000 interpreter changed; the Mega Drive instruction rules are refused (' + old.strip().splitlines()[0][:60] + ').') from None
+    # The shared strict one-time replacement; only the message is ours.
+    return replace_counted(source, old, new, error=lambda lost: ConversionError(
+        'Pinned 68000 interpreter changed; the Mega Drive instruction rules are refused (' + lost.strip().splitlines()[0][:60] + ').'))
 
 
 # The static lines of the cycle estimate (after m68000.adapt_cycle_estimates) and what the manual gives.
@@ -107,6 +107,7 @@ STATE_RULES = (
      '            r = (0u - a - x) & m;\n'
      '            uint16_t kept_z = (uint16_t)(g_cpu.SR & SR_Z);\n'
      '            flags_sub(0u, a, r, sz);\n'
+     '            if (x) g_cpu.SR |= SR_C | SR_X;\n'
      '            if (ins->mnemonic == MN_NEGX && !r) g_cpu.SR = (uint16_t)((g_cpu.SR & ~SR_Z) | kept_z);\n'),
     # 4 to 8: the decimal instructions, V included (BCD_HELPERS_C above): the helpers and the flag `overflow` they report, the three call
     # sites, and the line that clears V. They are appended, never inserted: the Neo Geo, CPS-1 and X68000 rules module reads this tuple

@@ -387,14 +387,14 @@ class HeldBackTests(Base):
     def test_a_batch_never_waits_long_nor_fails_and_a_missed_game_is_written_next(self):
         with entry_lock(counts._path().parent):         # another converter holds the file
             started = time.monotonic()
-            with patch.object(counts.traceback, 'print_exc') as logged:
+            with patch.object(counts, 'record_exception') as logged:
                 counts.converted(self.rows(1))
             self.assertLess(time.monotonic() - started, counts.LOCK_WAIT / 2)
             logged.assert_called_once()
         counts.converted(self.rows(2))
         self.assertEqual(self.listed(), {f'n64:{sha(1)}', f'n64:{sha(2)}'})
         with patch.object(counts, '_keys', side_effect=RuntimeError('unforeseen')), \
-                patch.object(counts.traceback, 'print_exc') as logged:
+                patch.object(counts, 'record_exception') as logged:
             counts.converted(self.rows(3))          # no exception reaches the batch
         logged.assert_called_once()
 
@@ -467,6 +467,9 @@ class BridgeTests(Base):
 
             def log(self, line):
                 self.lines.append(line)
+
+            def log_tr(self, key, **values):
+                self.log(self.tr(key, **values))
         stub = Stub()
         stub.saved, stub.lines = dict(saved), []
         return stub

@@ -33,10 +33,29 @@ JOIN_WINDOW = 60.0
 ADDRESS_RATE, ADDRESS_BURST = 20000.0, 2000.0
 TOTAL_RATE, TOTAL_BURST = 40000.0, 4000.0
 SEAT_RATE, SEAT_BURST = 240.0, 60.0
+# A datagram from an address no seat is known at (a guest with two lines, an operator's NAT): its tag is checked too, the seat
+# being the key and never an address, but from a small share of its own, per source and for all of them together, so that the
+# seats' buckets above are never touched. One datagram that verifies makes the address the seat's own.
+STRANGER_RATE, STRANGER_BURST = 40.0, 40
+STRANGERS_RATE, STRANGERS_BURST = 1000.0, 400
 SEAT_OVER_SECONDS = 5.0            # above the seat's limit for this long, running: the seat is dropped
 SEAT_QUIET_SECONDS = 1.0           # a gap this long without an excess ends the streak
 # control frames
 FRAME_RATE, FRAME_BURST = 20.0, 40.0
+
+
+def source_of(address: str) -> str:
+    """What the limits, the refusals and the bans count an address by: an IPv4 address itself, the /64 of an IPv6 one (a subscriber
+    owns at least that: 2^64 addresses to come back from), spelled 'a:b:c:d::/64'. One who owns more networks meets the room's own
+    slowdown. Text work only (about a microsecond): it is asked of every datagram that passed the size and head checks."""
+    if ':' not in address:
+        return address
+    head, middle, tail = address.split('%', 1)[0].lower().partition('::')
+    left, right = head.split(':') if head else [], tail.split(':') if tail else []
+    groups = left + ['0'] * (8 - len(left) - len(right)) + right if middle else left
+    if len(groups) != 8 or any(len(group) > 4 for group in groups):
+        return address                              # not an IPv6 address of the kind a socket gives (no IPv4 inside): itself
+    return ':'.join(group.lstrip('0') or '0' for group in groups[:4]) + '::/64'
 
 
 class TokenBucket:
@@ -74,6 +93,25 @@ class SeatLimit:
         """The seat has been above its limit for `SEAT_OVER_SECONDS`, running."""
         return (self.over_since is not None and now - self.last_excess <= SEAT_QUIET_SECONDS
                 and now - self.over_since >= SEAT_OVER_SECONDS)
+
+
+class Strangers:
+    """The tag checks the addresses no seat is known at may cost: a bucket per source (a bounded table) and one for all."""
+
+    def __init__(self, now: float):
+        self._all = TokenBucket(STRANGERS_RATE, STRANGERS_BURST, now)
+        self._sources: dict[str, TokenBucket] = {}
+
+    def __len__(self) -> int:
+        return len(self._sources)
+
+    def take(self, address: str, now: float) -> bool:
+        bucket = self._sources.get(address)
+        if bucket is None:
+            while len(self._sources) >= TABLE_LIMIT:            # a flood of sources: the oldest are forgotten
+                del self._sources[next(iter(self._sources))]
+            bucket = self._sources[address] = TokenBucket(STRANGER_RATE, STRANGER_BURST, now)
+        return bucket.take(now) and self._all.take(now)
 
 
 class Admission:

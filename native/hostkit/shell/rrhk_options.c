@@ -134,6 +134,7 @@ void rrhk_options_reload(const wchar_t *console) {
 }
 void rrhk_options_keyboard(const char *machine, int count) { rr_options_keyboard(machine, count); }
 void rrhk_options_observe(const SDL_Event *event) { rr_options_observe(event); }
+bool rrhk_options_held(void) { return rr_options_any_down(); }
 bool rrhk_options_host_fkey(int key, SDL_Keymod mod, bool menu) { return rr_options_host_fkey(key, mod, menu); }
 bool rrhk_options_event(const SDL_Event *event, int *menu, bool binding_capture) {
     /* a computer with the whole keyboard (Screenshot's rule): no keyboard Quit or Restart but on Ctrl + F1 to F12, every other key is the guest's */
@@ -524,6 +525,11 @@ const RrhkPage *rrhk_machine_page(int index) {
         if (own[i] && (!own[i]->available || own[i]->available()) && index-- == 0) return own[i];
     return NULL;
 }
+/* The menu's pages: built small rather than fast by clang (nothing here is in a frame's work). */
+#ifdef __clang__
+#pragma clang attribute push(__attribute__((minsize)), apply_to = function)
+#endif
+
 /* The F2 tiles number their pages as game_options.h does: each player's keyboard and gamepad, the machine's own pages, the options. */
 int rrhk_hub_pages_count(void) { return rr_pages_count(settings_pages()); }
 int rrhk_hub_pages_goto(int page, int *control) { return rr_pages_goto(settings_pages(), page, control); }
@@ -597,7 +603,7 @@ int rrhk_option_icon(int key) {
     case SDL_SCANCODE_M: return RR_ICON_ROW_SOUND;
     case SDL_SCANCODE_GRAVE: return RR_ICON_ROW_MAXSPEED;
     case RRHK_KEY_RUMBLE: return RR_ICON_ROW_RUMBLE;
-    case RRHK_KEY_PAD_LIGHT: return RR_ICON_ROW_GAMEPAD;
+    case RRHK_KEY_PAD_LIGHT: case RRHK_KEY_TOUCH_STICK: return RR_ICON_ROW_GAMEPAD;
     case RRHK_KEY_SYNC: return RR_ICON_ROW_SYNC;
     case RRHK_KEY_SCREEN_RATE: case RRHK_KEY_FIT: return RR_ICON_ROW_DISPLAY;
     case RRHK_KEY_START_HELP: return RR_ICON_ROW_REMINDER;
@@ -681,19 +687,21 @@ static RrhkOptionRows option_rows(void) {
         /* D35: the looks' styles, kept per machine */
         rrhk_option_row_icon(&d, RRHK_KEY_CRT_STYLE, RR_ICON_ROW_FILTER, "CRT style: %s", rrhk_crt_style_name(rrhk.crt_style));
     }
+    if (rrhk.filter == RR_FILTER_CRT_FLAT || rrhk.filter == RR_FILTER_CRT_CURVED)      /* the other looks have no mask */
+        rrhk_option_row_icon(&d, RRHK_KEY_CRT_MASK, RR_ICON_ROW_FILTER, "CRT mask: %s", rrhk_crt_mask_name(rrhk.crt_mask));
     if (m->lcd_screen) rrhk_option_row_icon(&d, RRHK_KEY_LCD_STYLE, RR_ICON_ROW_FILTER, "LCD style: %s", rrhk_lcd_style_name(rrhk.lcd_style));
     hotkey_option_row(&d, RR_COMBO_MODE, SDL_SCANCODE_F4, -1, "F4 Display: %s", rr_option_mode_name(rrhk.fullscreen));
     /* D54 (Arthur, 6 December 2026): in full screen, the desktop's rate or the game's (a changed mode); one choice for this PC.
      * Named for what the player sees (Arthur, 7 December 2026, who looked for it in vain on Alex Kidd): borderless, or real. */
     /* An ON / OFF row (Arthur, 7 December 2026), with no note: it says what it does; OFF borderless, ON the game's rate are said
      * in CONTROLS and HOST_KIT D54. */
-    rrhk_option_row(&d, RRHK_KEY_SCREEN_RATE, "Real full screen: %s", rrhk_refresh_value());
+    if (!RRHK_NO_WINDOW) rrhk_option_row(&d, RRHK_KEY_SCREEN_RATE, "Real full screen: %s", rrhk_refresh_value());
     /* D65 (Arthur, 13 December 2026: « not a tile, in the options, the graphics part »): Enter opens the bar where the player sets the
      * size; no figure on the row (Arthur, the same day: « 125 % » read as a preset) */
     rrhk_option_row(&d, RRHK_KEY_FIT, "%s", rr_tr("Fit the picture..."));
     /* 1.7.6: on a machine whose games may draw a widescreen picture, this game's screen format */
     if (m->widescreen) rrhk_option_row_icon(&d, RRHK_KEY_WIDESCREEN, RR_ICON_ROW_WIDESCREEN, "Screen format: %s", rrhk.widescreen ? "16:9" : "4:3");
-    {   /* 1.7.7 (D30): Sync to display, kept for this machine */
+    if (!RRHK_NO_WINDOW) {   /* 1.7.7 (D30): Sync to display, kept for this machine */
         char value[48];
         rrhk_sync_value(value, sizeof value);
         rrhk_option_row(&d, RRHK_KEY_SYNC, "Sync to display: %s", value);
@@ -706,6 +714,7 @@ static RrhkOptionRows option_rows(void) {
     /* D36, 3 December 2026 (Arthur): which settings this game uses; not in a session, which never reads a profile */
     if (rrhk_profile_switch_offered())
         rrhk_option_row_icon(&d, RRHK_KEY_PROFILE, RR_ICON_ROW_SLIDERS, "Settings: %s", rr_tr(rrhk_profile_switch_on() ? "This game" : "Shared"));
+    if (rrhk_drawn_pad) rrhk_option_row(&d, RRHK_KEY_TOUCH_STICK, "Touch pad: %s", rr_tr(rrhk_touch_ways_name()));
     rrhk_option_row(&d, SDL_SCANCODE_F7, "F7 Language: %s", rr_language_name(rrhk.language));
     hotkey_option_row(&d, RR_COMBO_FIRE, SDL_SCANCODE_F6, -1, "F6 Autofire: %s", rr_tr(rrhk.autofire ? "ON" : "OFF"));
     machine_rows(&d, &own, RRHK_PART_MISC);
@@ -822,24 +831,6 @@ int rrhk_option_selected_key(void) {        /* the key the selected row stands f
     return rr_options.row >= 0 && rr_options.row < all.count ? all.keys[rr_options.row] : 0;
 }
 
-/* A click on a row selects it and changes it, as Enter does; -1: not on a row. */
-static int option_clicked(const SDL_Event *event, const RrhkOptionRows *all) {
-    SDL_Renderer *renderer = window_renderer();
-    if (event->type != SDL_MOUSEBUTTONDOWN || event->button.button != SDL_BUTTON_LEFT || !renderer) return -1;
-    SDL_Window *win = SDL_GetWindowFromID(event->button.windowID);
-    int x, y, unit, ww, wh, rw, rh;
-    if (!win) return -1;
-    rr_menu_panel_layout(renderer, RRHK_PANEL_PERCENT, &x, &y, &unit);
-    SDL_GetWindowSize(win, &ww, &wh); SDL_GetRendererOutputSize(renderer, &rw, &rh);
-    if (ww <= 0 || wh <= 0 || unit <= 0) return -1;
-    const int px = (event->button.x * rw / ww - x) / unit, py = (event->button.y * rh / wh - y) / unit;
-    OptionLine lines[OPTION_LINES];
-    const int n = option_lines(all, lines), first = option_scroll_in(all, lines, n);
-    if (px < 12 || px >= 244 || py < RRHK_TITLE_BODY) return -1;
-    const int line = first + (py - RRHK_TITLE_BODY) / RR_MENU_LINE;
-    if (line >= first + OPTION_SHOWN || line >= n || lines[line].kind != LINE_ROW) return -1;
-    return lines[line].row;
-}
 /* Up and Down move over the whole list; Enter, A, + and = change the row to its next value, - to the one before. The graphics
  * rows (D57) change here; the shared rows (game_options.h) too; the others return their key, which the loop runs as the shortcut.
  * -1: the event was used; 0: the loop keeps it (Left/Right turn the ring, Esc and B close, the function keys). */
@@ -849,12 +840,10 @@ int rrhk_option_page_event(RrhkRun *run, const SDL_Event *event) {
     if (rr_options.row < 0 || rr_options.row >= all.count) rr_options.row = 0;
     const int key = event->type == SDL_KEYDOWN && !event->key.repeat ? event->key.keysym.scancode : 0;
     const int button = event->type == SDL_CONTROLLERBUTTONDOWN ? event->cbutton.button : -1;
-    const int clicked = option_clicked(event, &all);
-    if (clicked >= 0) rr_options.row = clicked;
     if (key == SDL_SCANCODE_UP || button == SDL_CONTROLLER_BUTTON_DPAD_UP) { rr_options.row = (rr_options.row + all.count - 1) % all.count; return -1; }
     if (key == SDL_SCANCODE_DOWN || button == SDL_CONTROLLER_BUTTON_DPAD_DOWN) { rr_options.row = (rr_options.row + 1) % all.count; return -1; }
     const bool back = key == SDL_SCANCODE_MINUS || key == SDL_SCANCODE_KP_MINUS;
-    const bool next = clicked >= 0 || key == SDL_SCANCODE_RETURN || key == SDL_SCANCODE_KP_ENTER || key == SDL_SCANCODE_EQUALS ||
+    const bool next = key == SDL_SCANCODE_RETURN || key == SDL_SCANCODE_KP_ENTER || key == SDL_SCANCODE_EQUALS ||
                       key == SDL_SCANCODE_KP_PLUS || button == SDL_CONTROLLER_BUTTON_A;
     if (!back && !next) return 0;
     const int row = rr_options.row, own = all.keys[row];
@@ -946,6 +935,7 @@ void rrhk_option_page_draw(SDL_Renderer *renderer) {
         }
         const int row = line->row;
         const bool lit = row == rr_options.row;
+        rr_menu_hot(c.ox, c.oy, c.unit, 12, y, 232, RR_MENU_LINE, &rr_options.row, row, SDL_SCANCODE_RETURN);
         if (lit) {
             rr_menu_box(renderer, c.ox, c.oy, c.unit, 12, y, 232, RR_MENU_LINE, RR_MENU_SELECT, 255);
             rr_menu_text(renderer, c.ox, c.oy, c.unit, 14, y, ">", RR_MENU_ACCENT);
@@ -956,6 +946,7 @@ void rrhk_option_page_draw(SDL_Renderer *renderer) {
         char key[40];
         snprintf(key, sizeof key, "%s", cap);
         if (cap[0] && (all.keys[row] == SDL_SCANCODE_M || all.keys[row] == SDL_SCANCODE_GRAVE)) rrhk_kit_row_cap(all.keys[row], key, sizeof key);
+        if (rr_menu_touch()) key[0] = 0;
         const int cap_w = rr_menu_keycap_width(key), room = 210 - (cap_w ? cap_w + 3 : 0);
         int width = rr_menu_text_width(text); if (width > room) width = room;
         rr_menu_text_plain(renderer, c.ox, c.oy, c.unit, 32, y, room, text, RR_MENU_GOLD);
@@ -993,7 +984,7 @@ void rrhk_option_page_draw(SDL_Renderer *renderer) {
         if (!option_footer_one) rr_menu_hints(renderer, c.ox, c.oy, c.unit, 14, RR_MENU_HINT_LINE, 228, hint, RR_MENU_HINT);
         snprintf(hint_shown, sizeof hint_shown, "%s", hint);
     } else if (rr_options.status[0]) snprintf(hint_shown, sizeof hint_shown, "%s", rr_options.status);
-    rr_menu_hints(renderer, c.ox, c.oy, c.unit, 14, RR_MENU_LAST_LINE, 228, option_footer_one ? both : page, RR_MENU_HINT);
+    rr_menu_hints(renderer, c.ox, c.oy, c.unit, 14, rr_menu_last_line(), 228, option_footer_one ? both : page, RR_MENU_HINT);
     rr_menu_end(renderer);
 }
 
@@ -1067,6 +1058,10 @@ const char *rrhk_crt_picture_name(int picture) {
     static const char *const names[RRHK_CRT_PICTURES] = {"Internal resolution", "Console resolution"};
     return rr_tr(names[picture >= 0 && picture < RRHK_CRT_PICTURES ? picture : 0]);
 }
+const char *rrhk_crt_mask_name(int mask) {
+    static const char *const names[RR_CRT_MASKS] = {"Screen pixels", "Game pixels"};
+    return rr_tr(names[mask >= 0 && mask < RR_CRT_MASKS ? mask : 0]);
+}
 const char *rrhk_lcd_style_name(int style) {
     static const char *const names[RR_LCD_STYLES] = {"Real screen", "Grid", "Soft screen", "SameBoy", "Authentic GBC"};
     return rr_tr(names[style >= 0 && style < RR_LCD_STYLES ? style : 0]);
@@ -1075,3 +1070,7 @@ const char *rrhk_display_name(int mode) { return rr_option_mode_name(mode); }
 void rrhk_menu_page_header(const RrhkMenuCtx *ctx, const char *title) {
     rr_menu_page_header(ctx->renderer, ctx->ox, ctx->oy, ctx->unit, title, rrhk_pages_index(), rrhk_pages_count());
 }
+
+#ifdef __clang__
+#pragma clang attribute pop
+#endif

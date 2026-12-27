@@ -51,6 +51,9 @@ class Sg1000Profile(SystemProfile):
     quick_state_family = 'sg1000'
     netplay_session = True                 # the host kit's adapter gives a digest and an in-process snapshot (multiplayer rollback)
     host_adapter = 'adapters/rrhk_sg1000.inc'
+    # Its game keeps its quick state, save slots, settings and profiles where RETRO_RECOMP_HOME says (its player and the kit,
+    # native/hostkit/hostkit_home.h): it can be stored in a bundle (docs/BUNDLES.md) and keeps the same saves there as alone.
+    bundle_home = True
     # RR_FB_SG1000 in native/runtime_feedback.h, reserved with the other new machines' in one change (1.10.0). Nothing is recorded
     # under it yet: the game never starts the recorder, as on the MSX.
     feedback_kinds = frozenset({29})

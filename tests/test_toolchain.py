@@ -2,9 +2,11 @@
 import json
 import os
 from pathlib import Path
+import shutil
+import subprocess
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from retrorecomp import toolchain
 
@@ -82,9 +84,12 @@ class ToolchainTests(unittest.TestCase):
         install_fake(self.tools)
         arguments = toolchain.cmake_arguments()
         self.assertIn('-DCMAKE_BUILD_TYPE=Release', arguments)
-        self.assertIn('-DCMAKE_EXE_LINKER_FLAGS=-static -s -Wl,--no-insert-timestamp', arguments)
+        self.assertIn('-DCMAKE_EXE_LINKER_FLAGS=-static -s -Wl,--no-insert-timestamp,--gc-sections', arguments)
         for name in ('CMAKE_C_COMPILER=', 'CMAKE_CXX_COMPILER=', 'CMAKE_RC_COMPILER=', 'CMAKE_MAKE_PROGRAM='):
             self.assertTrue(any(part.startswith('-D' + name) and ':' in part for part in arguments), name)
+        for flags in toolchain.SECTION_ARGUMENTS:
+            self.assertIn(flags, arguments)
+        self.assertFalse(any('CMAKE_PROJECT_INCLUDE' in part for part in arguments))      # Windows x64 needs its unwind tables
         self.assertNotIn('-A', arguments)
         self.assertEqual(toolchain.suffix(), '-llvm')
         self.assertEqual(toolchain.describe()['kind'], toolchain.LLVM)
@@ -142,6 +147,19 @@ class ToolchainTests(unittest.TestCase):
         self.assertFalse(ninja.exists())
 
 
+@unittest.skipIf(os.name == 'nt', 'Linux build arguments')
+class LinuxArgumentsTests(unittest.TestCase):
+    def test_both_compilers_leave_out_what_nothing_refers_to(self):
+        for kind, linker in ((toolchain.ANVIL, '-Wl,--strip-all'), (toolchain.NATIVE, '-Wl,--gc-sections,--strip-all')):
+            with self.subTest(kind=kind), patch.object(toolchain, 'select', return_value=Mock(kind=kind)):
+                arguments = toolchain.cmake_arguments()
+                self.assertEqual([part for part in arguments if 'LINKER_FLAGS' in part], [f'-DCMAKE_EXE_LINKER_FLAGS={linker}'])
+                for flags in toolchain.SECTION_ARGUMENTS:
+                    self.assertIn(flags, arguments)
+                hook = next(part.split('=', 1)[1] for part in arguments if part.startswith('-DCMAKE_PROJECT_INCLUDE='))
+                self.assertTrue(Path(hook).is_file())
+
+
 class MovedSourceTests(unittest.TestCase):
     """Every system: a build folder configured from another source directory (a packaged converter's previous launch, unpacked
     into another temporary folder) is discarded before CMake configures it again (16 November 2026, Arthur's 1869)."""
@@ -162,6 +180,101 @@ class MovedSourceTests(unittest.TestCase):
         kept = self.folder('kept', '/tmp/_MEIbbbb/native/amiga_machine')
         toolchain.reset_incompatible_cache(['cmake', '-S', '/tmp/_MEIbbbb/native/amiga_machine', '-B', str(kept), '-G', 'Ninja'])
         self.assertTrue(kept.exists())
+
+
+class ArchitectureFlagTests(unittest.TestCase):
+    """The ARM64 flags travel with the compiler's name, so no CMAKE_C_FLAGS of a machine or an engine can replace them."""
+    def prepared(self, machine, **given):
+        with patch.dict(os.environ, given, clear=True):
+            toolchain._prepare_architecture(machine)
+            toolchain._prepare_architecture(machine)            # asked at every build: added once
+            return dict(os.environ)
+
+    def test_an_x86_64_computer_gets_nothing(self):
+        for machine in ('x86_64', 'AMD64'):
+            self.assertEqual((self.prepared(machine), toolchain.architecture_flags(machine)), ({}, ()))
+        self.assertEqual(self.prepared('x86_64', CC='gcc-14'), {'CC': 'gcc-14'})
+
+    def test_arm64_adds_them_to_both_compilers_and_keeps_the_player_s_choice(self):
+        self.assertEqual(self.prepared('aarch64'), {'CC': 'cc -ffp-contract=off -fsigned-char', 'CXX': 'c++ -ffp-contract=off -fsigned-char'})
+        self.assertEqual(self.prepared('arm64', CC='gcc-14 -fsigned-char')['CC'], 'gcc-14 -fsigned-char -ffp-contract=off')
+
+    def test_the_static_sdl_is_another_one_with_them(self):
+        from retrorecomp import platforms
+        keys = {}
+        for machine in ('x86_64', 'aarch64'):
+            with patch.object(toolchain.platform, 'machine', return_value=machine), patch.object(toolchain, 'active', return_value='native'):
+                keys[machine] = platforms.sdl_install_key()
+        self.assertTrue(keys['x86_64'].endswith(f';flags={platforms.SDL_BUILD_FLAGS};toolchain=native'), keys['x86_64'])
+        self.assertIn(' -ffp-contract=off -fsigned-char;', keys['aarch64'])
+
+
+@unittest.skipIf(os.name == 'nt', 'Linux build arguments')
+class FlagsTogetherTests(unittest.TestCase):
+    """CMAKE_C_FLAGS holds one value, the last one given. What CMake itself writes in the compile commands says who keeps what:
+    SECTION_FLAGS where nobody else names the variable, a machine's or an engine's own flags where one does, ARM64's always. Any
+    computer can answer: gcc and clang take the ARM64 flags on x86-64 too."""
+    ENGINE = """cmake_minimum_required(VERSION 3.13)
+project(flags C CXX)
+if(ENGINE_SETS)
+  set(CMAKE_C_FLAGS "-DENGINE=1")
+  set(CMAKE_CXX_FLAGS "-DENGINE=1")
+endif()
+add_library(top STATIC top.c top.cpp)
+add_subdirectory(part)
+"""
+
+    def setUp(self):
+        missing = [name for name in ('cmake', 'ninja', 'cc', 'c++') if not shutil.which(name)]
+        if missing:
+            self.skipTest('not installed: ' + ', '.join(missing))
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.source = Path(directory.name) / 'source'
+        (self.source / 'part').mkdir(parents=True)
+        (self.source / 'CMakeLists.txt').write_text(self.ENGINE, encoding='utf-8')
+        (self.source / 'part/CMakeLists.txt').write_text('project(part C)\nadd_library(part STATIC part.c)\n', encoding='utf-8')
+        for name in ('top.c', 'top.cpp', 'part/part.c'):
+            (self.source / name).write_text('int unused;\n', encoding='utf-8')
+
+    def commands(self, machine, *own):
+        """{file: its compile command} of a build configured as the converter does on `machine`, `own` after the shared arguments."""
+        environment = {name: value for name, value in os.environ.items() if name not in ('CC', 'CXX', 'CFLAGS', 'CXXFLAGS')}
+        environment['RETRO_RECOMP_TOOLCHAIN'] = toolchain.SYSTEM
+        with patch.dict(os.environ, environment, clear=True), patch.object(toolchain.platform, 'machine', return_value=machine):
+            arguments = toolchain.cmake_arguments()
+            for language in ('C', 'CXX'):
+                self.assertEqual(len([part for part in arguments if part.startswith(f'-DCMAKE_{language}_FLAGS=')]), 1)
+            build = Path(tempfile.mkdtemp(dir=self.source.parent))
+            done = subprocess.run(['cmake', '-S', self.source, '-B', build, '-G', 'Ninja', '-DCMAKE_EXPORT_COMPILE_COMMANDS=ON', *arguments, *own],
+                                  capture_output=True, text=True)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        listed = json.loads((build / 'compile_commands.json').read_text(encoding='utf-8'))
+        self.assertEqual(len(listed), 3)
+        return {Path(entry['file']).name: entry['command'].split() for entry in listed}
+
+    def holds(self, commands, flags, present=True):
+        for name, words in commands.items():
+            for flag in flags:
+                self.assertEqual(words.count(flag), int(present), f'{name}: {flag} in {" ".join(words)}')
+
+    def test_every_file_has_the_shared_flags_and_arm64s(self):
+        sections = toolchain.SECTION_FLAGS.split()
+        arm64 = self.commands('aarch64')
+        self.holds(arm64, [*sections, *toolchain.ARM64_COMPILER_FLAGS])
+        x86_64 = self.commands('x86_64')
+        self.holds(x86_64, sections)
+        self.holds(x86_64, toolchain.ARM64_COMPILER_FLAGS, present=False)
+
+    def test_a_value_of_a_machine_or_of_an_engine_never_replaces_arm64s(self):
+        from retrorecomp import platforms
+        mapped = platforms.sdl_compiler_flags(Path('/retro/.deps/SDL'))
+        cases = ((['-DCMAKE_C_FLAGS=-DMACHINE=1', '-DCMAKE_CXX_FLAGS=-DMACHINE=1'], ['-DMACHINE=1']),
+                 ([*mapped, mapped[0].replace('_C_', '_CXX_')], ['-ffile-prefix-map=/retro/.deps/SDL=SDL']),
+                 (['-DENGINE_SETS=ON'], ['-DENGINE=1']))
+        for own, expected in cases:
+            with self.subTest(own=own):
+                self.holds(self.commands('aarch64', *own), [*expected, *toolchain.ARM64_COMPILER_FLAGS])
 
 
 if __name__ == '__main__':

@@ -68,6 +68,51 @@ class ZippedDiscs(Discs):
         return sheet
 
 
+class RecordTests(ZippedDiscs):
+    def test_the_sbi_record_in_the_zip_or_beside_it_is_kept(self):
+        sheet, record = self.sheet('psx'), b'SBI\0' + bytes(14)
+        inside = zip_disc(sheet, self.player / 'inside.zip', extra={'Other name.SBI': record})
+        self.assertEqual(profile_for_path(inside).id, 'psx')
+        self.assertEqual(disc_zip.disc_path(inside).with_suffix('.sbi').read_bytes(), record)
+        outside = zip_disc(sheet, self.player / 'outside.zip')
+        unpacked = disc_zip.disc_path(outside).with_suffix('.sbi')
+        self.assertFalse(unpacked.exists())
+        outside.with_suffix('.sbi').write_bytes(record)      # added later: the copy already unpacked gets it
+        disc_zip.disc_path(outside)
+        self.assertEqual(unpacked.read_bytes(), record)
+        written = unpacked.stat()
+        disc_zip.disc_path(outside)                          # the same record: the file is not touched again
+        self.assertEqual((unpacked.stat().st_ino, unpacked.stat().st_mtime_ns), (written.st_ino, written.st_mtime_ns))
+
+    def test_a_record_that_changes_is_never_seen_short(self):
+        import threading
+        outside = zip_disc(self.sheet('psx'), self.player / 'outside.zip')
+        beside, records = outside.with_suffix('.sbi'), [b'SBI\0' + bytes([n]) * 60_000 for n in (1, 2)]
+        beside.write_bytes(records[0])
+        unpacked, seen, over = disc_zip.disc_path(outside).with_suffix('.sbi'), set(), threading.Event()
+
+        def read():
+            while not over.is_set():
+                try:
+                    seen.add(unpacked.read_bytes())
+                except PermissionError:         # Windows, at the instant it is replaced
+                    pass
+        reader = threading.Thread(target=read)
+        reader.start()
+        try:
+            for n in range(200):
+                disc_zip._keep_record(outside, unpacked)
+                if os.name != 'nt':             # Windows does not replace a file that is open
+                    partial = beside.with_name('next')
+                    partial.write_bytes(records[n % 2])
+                    os.replace(partial, beside)
+        finally:
+            over.set()
+            reader.join()
+        self.assertLessEqual(seen, set(records))
+        self.assertEqual([path.name for path in unpacked.parent.iterdir() if path.name.startswith('.') and 'sbi' in path.name], [])
+
+
 class RecognitionTests(ZippedDiscs):
     def test_each_machines_zipped_disc_is_its_own_and_the_same_game_as_unzipped(self):
         for machine in ('psx', 'pcecd', 'megacd', 'cdi'):

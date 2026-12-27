@@ -1,12 +1,15 @@
 """The system's dialog for the window's pickers (retrorecomp/native_dialog.py): a test never shows one.
 
 The Windows test builds the real Explorer dialog object, reads its options back and releases it (nothing appears); the
-rest is the command lines of zenity and kdialog and the rule that a test run never opens a dialog."""
+rest is the command lines of zenity and kdialog, what their exits mean (played by small scripts) and the rule that a test run never opens a dialog."""
 import ctypes
 import os
 import sys
 import tempfile
+import threading
+import time
 import unittest
+from unittest import mock
 
 from retrorecomp import native_dialog
 
@@ -30,6 +33,38 @@ class NativeDialogTests(unittest.TestCase):
         kde = native_dialog.linux_command('kdialog', 'files', 'Roms', '/r', ['*.nes'], True, 'All')
         self.assertEqual(kde, ['kdialog', '--title', 'Roms', '--multiple', '--separate-output', '--getopenfilename', '/r/', '*.nes *'])
         self.assertEqual(native_dialog.linux_command('kdialog', 'folder', '', '', [], False, 'All'), ['kdialog', '--getexistingdirectory', '.'])
+
+    def _ask(self, scripts):
+        """`_linux` with small Python programs in place of the tools: {tool: source}."""
+        def command(tool, *_):
+            return [sys.executable, '-c', scripts[tool]]
+        with mock.patch.object(native_dialog, '_linux_tools', lambda: list(scripts)), \
+                mock.patch.object(native_dialog, 'linux_command', command), mock.patch('sys.stderr'):
+            return native_dialog._linux('folder', '', '', [], False, 'All')
+
+    def test_a_dialog_that_fails_is_not_a_player_who_cancelled(self):
+        crash = "import sys; sys.stderr.write('symbol lookup error'); sys.exit(127)"
+        self.assertIsNone(self._ask({'kdialog': crash}), "the window's own picker takes over")
+        self.assertEqual(self._ask({'zenity': crash, 'kdialog': "print('/roms')"}), ['/roms'], 'the next tool is tried')
+        self.assertEqual(self._ask({'zenity': 'import sys; sys.exit(1)', 'kdialog': "print('/roms')"}), [], 'cancelled: nothing else opens')
+        self.assertIsNone(self._ask({}))
+
+    def test_what_an_exit_means(self):
+        self.assertTrue(native_dialog.tool_failed(1, 0.05, 'cannot open display'))
+        self.assertFalse(native_dialog.tool_failed(1, 4.0, 'Gtk-WARNING'), 'a cancel, with a warning of the toolkit')
+        self.assertFalse(native_dialog.tool_failed(1, 0.05, ''))
+        self.assertTrue(native_dialog.tool_failed(-6, 5.0, ''), 'aborted')
+
+    def test_a_dialog_out_of_sight_can_be_closed(self):
+        self.assertFalse(native_dialog.close_open(), 'none is open')
+        answers = []
+        asking = threading.Thread(target=lambda: answers.append(self._ask({'zenity': 'import time; time.sleep(60)', 'kdialog': "print('/no')"})))
+        asking.start()
+        limit = time.monotonic() + 20
+        while not native_dialog.close_open() and time.monotonic() < limit:
+            time.sleep(0.02)
+        asking.join(20)
+        self.assertEqual(answers, [[]], 'nothing chosen, and no second dialog')
 
     @unittest.skipUnless(sys.platform == 'win32', 'the Explorer dialog')
     def test_the_explorer_dialog_is_built_with_the_folder_options_and_never_shown(self):

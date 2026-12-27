@@ -1,0 +1,92 @@
+diff --git a/engine/vdp2_render.c b/engine/vdp2_render.c
+index 0e5baac..92eca12 100644
+--- a/engine/vdp2_render.c
++++ b/engine/vdp2_render.c
+@@ -19,6 +19,7 @@ typedef struct {
+     int scale[2], coefficient_dx, coefficient_dy;
+     unsigned coefficient_offset, coefficient_bytes, coefficient_mode, coefficient_banks;
+     uint32_t coefficient_start;
++    bool coefficient_colors;           /* the table is in the second half of the colour memory */
+ } Vdp2Rotation;
+ 
+ typedef struct {
+@@ -83,6 +84,7 @@ static void prepare_rotation(const SaturnVdp2 *video, unsigned select, Vdp2Rotat
+     if (coefficient & 1) {
+         rotation->coefficient_bytes = (coefficient & 2) ? 2 : 4;
+         rotation->coefficient_mode = (coefficient >> 2) & 3;
++        rotation->coefficient_colors = (video->ram_control & 0x8000) != 0;
+         rotation->coefficient_offset = ((reg(video, 0x0b6) >> (8 * select)) & 7) << 16;
+         rotation->coefficient_start = vram_at(video, table + 0x54, 4) & ~63u;
+         rotation->coefficient_dy = signed_field(vram_at(video, table + 0x58, 4) & ~63u, 26);
+@@ -92,8 +94,8 @@ static void prepare_rotation(const SaturnVdp2 *video, unsigned select, Vdp2Rotat
+             if (((video->ram_control >> (2 * role_bank)) & 3) == 1)
+                 rotation->coefficient_banks |= 1u << bank;
+         }
+-        /* Per-dot reads require a VRAM bank assigned to coefficients. Otherwise the line's first fetch is held. */
+-        if (rotation->coefficient_banks)
++        /* Per-dot reads require a VRAM bank assigned to coefficients. Otherwise the line's first fetch is held. The colour memory needs none. */
++        if (rotation->coefficient_banks || rotation->coefficient_colors)
+             rotation->coefficient_dx = signed_field(vram_at(video, table + 0x5c, 4) & ~63u, 26);
+     }
+     int shifted_start[3], shifted_view[3], center[3];
+@@ -151,8 +153,8 @@ static bool prepare_layer(const SaturnVdp2 *video, unsigned index, Vdp2Layer *la
+     if (layer->special_priority > 1)
+         return false; /* Per-dot special priority (mode 2) needs the special function codes. */
+     if (rotates && ((reg(video, 0x0b4) >> (8 * select)) & 1) &&
+-        ((video->ram_control & 0x8000) || ((reg(video, 0x0b4) >> (8 * select)) & 0x10)))
+-        return false; /* CRAM coefficients and per-pixel line colors need separate fetches. */
++        (((video->ram_control & 0x8000) && (video->ram_control & 0x3000) != 0x1000) || ((reg(video, 0x0b4) >> (8 * select)) & 0x10)))
++        return false; /* A table in the colour memory is read in its plain 2,048-colour layout only (Quake); per-pixel line colors need separate fetches. */
+     layer->rotates = rotates;
+     const unsigned mosaic = reg(video, 0x022);
+     if (mosaic & (1u << index)) {
+@@ -241,10 +243,16 @@ static bool read_coefficient(const SaturnVdp2 *video, const Vdp2Rotation *rotati
+ {
+     const unsigned bytes = rotation->coefficient_bytes;
+     const unsigned index = rotation->coefficient_offset + (address >> 16);
+-    const unsigned byte_address = (index * bytes) & (sizeof(video->vram) - 1);
+-    const bool bank_available = !rotation->coefficient_banks ||
+-                                (rotation->coefficient_banks & (1u << (byte_address / 0x20000)));
+-    const uint32_t data = bank_available ? vram_at(video, byte_address, bytes) : 0;
++    uint32_t data;
++    if (rotation->coefficient_colors) {
++        /* Quake writes its table, a growing scale and then transparent lines, from 0x800 of the colour memory on; its colours fill the first half. */
++        data = saturn_read_be(video->cram + 0x800 + ((index * bytes) & 0x7ff), bytes);
++    } else {
++        const unsigned byte_address = (index * bytes) & (sizeof(video->vram) - 1);
++        const bool bank_available = !rotation->coefficient_banks ||
++                                    (rotation->coefficient_banks & (1u << (byte_address / 0x20000)));
++        data = bank_available ? vram_at(video, byte_address, bytes) : 0;
++    }
+     if (data & (UINT32_C(1) << (8 * bytes - 1)))
+         return false;
+     const unsigned bits = bytes == 2 ? 15 : 24;
+@@ -644,6 +652,9 @@ bool saturn_vdp2_gpu_prepare(const SaturnVdp2 *video, unsigned margin, unsigned
+     Vdp2Scene scene = {0};
+     if (!prepare_scene(video, &scene))
+         return false;
++    for (unsigned n = 0; n < scene.count; ++n)
++        if (scene.layers[scene.active[n]].rotation.coefficient_colors)
++            return false; /* The shader reads its coefficients in VRAM only. */
+     out->sprites_enabled = scene.sprites_enabled;
+     out->color_ram_mode = (video->ram_control >> 12) & 3;
+     out->color_calculation = scene.color_calculation;
+diff --git a/tests/board.c b/tests/board.c
+index 26146cd..3143ee8 100644
+--- a/tests/board.c
++++ b/tests/board.c
+@@ -991,6 +991,14 @@ int main(void)
+     CHECK(saturn_vdp2_write(&video, 0x05f8000e, 2, 0x2001));
+     CHECK(saturn_vdp2_render(&video, sprites.framebuffer[sprites.draw_buffer], rgb, sizeof(rgb), &width, &height));
+     CHECK(rgb[0] == 0x11 && rgb[3] == 0); /* With a coefficient bank, the second coefficient hides its dot. */
++    CHECK(saturn_vdp2_write(&video, 0x05f8000e, 2, 0x9000)); /* The table in the colour memory's second half, read dot by dot (Quake). */
++    CHECK(saturn_vdp2_write(&video, 0x05e08054, 4, 0));
++    CHECK(saturn_vdp2_write(&video, 0x05f00202, 2, 0x001f));
++    CHECK(saturn_vdp2_write(&video, 0x05f00800, 4, 0x04008000));
++    CHECK(saturn_vdp2_render(&video, sprites.framebuffer[sprites.draw_buffer], rgb, sizeof(rgb), &width, &height));
++    CHECK(rgb[0] == 0xff && rgb[3] == 0);
++    CHECK(saturn_vdp2_write(&video, 0x05f8000e, 2, 0xa000)); /* Not known for the two-word colours: refused. */
++    CHECK(!saturn_vdp2_render(&video, sprites.framebuffer[sprites.draw_buffer], rgb, sizeof(rgb), &width, &height));
+ 
+     SaturnSmpc smpc;
+     saturn_smpc_power_on(&smpc);

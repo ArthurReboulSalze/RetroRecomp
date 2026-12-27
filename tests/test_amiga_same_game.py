@@ -9,6 +9,7 @@ from unittest.mock import patch
 
 from retrorecomp import amiga, amiga_same_game  # noqa: F401 (amiga: patched below)
 from tests.test_amiga_lha import level1, level2
+from tests.test_amiga_media import volume
 from tests.test_amiga_whdload import hunk_file, slave_code
 
 SLAVE = hunk_file(slave_code())
@@ -39,6 +40,16 @@ class ContentKeyTests(unittest.TestCase):
         self.assertNotEqual(key, amiga_same_game.content_key(archive(data=DATA[:1])))
         self.assertNotEqual(key, amiga_same_game.content_key(archive(data=DATA + (('data/Save', b'x'),))))
         self.assertNotEqual(key, amiga_same_game.content_key(archive(slave=hunk_file(slave_code(kick='kick34005.A500')))))
+
+    def test_a_hard_disk_image_is_read_too_and_matched_with_images_only(self):
+        image = volume()
+        self.assertTrue(amiga_same_game.content_key(image))
+        self.assertEqual(amiga_same_game.content_key(image), amiga_same_game.content_key(volume('Superfrog AV',
+                                                                                                files=(('ReadMe', b'x'),))))
+        self.assertNotEqual(amiga_same_game.content_key(image), amiga_same_game.content_key(volume(files=(('data/Disk.2', b'y'),))))
+        # an image's files carry a CRC-32, an archive's a CRC-16: an .hdf never stands for an .lha already converted
+        lha = level1('Superfrog/Superfrog.Slave', SLAVE) + level1('Superfrog/data/Disk.1', b'\x01' * 64) + b'\x00'
+        self.assertNotEqual(amiga_same_game.content_key(image), amiga_same_game.content_key(lha))
 
     def test_an_archive_that_is_no_install_has_no_key(self):
         self.assertEqual(amiga_same_game.content_key(b'not an archive'), '')

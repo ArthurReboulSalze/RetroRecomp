@@ -12,10 +12,12 @@ from retrorecomp.batch import identify, convert_batch, system_output
 from retrorecomp.systems import discover_roms
 from retrorecomp.core import ConversionError, executable_name
 from retrorecomp.library import atomic_json
+from retrorecomp.platforms import target_id
 
 
 EXT = '.exe' if os.name == 'nt' else ''
-NATIVE_MAGIC = b'MZ' if os.name == 'nt' else b'\x7fELF\x02\x01' + bytes(12) + b'\x3e\x00'
+MACHINE = 183 if target_id().endswith('arm64') else 62         # a game of this computer: AArch64 or x86-64
+NATIVE_MAGIC = b'MZ' if os.name == 'nt' else b'\x7fELF\x02\x01' + bytes(12) + MACHINE.to_bytes(2, 'little')
 
 def exports(folder):
     return (p for p in folder.glob('*' + EXT) if p.is_file() and
@@ -86,6 +88,35 @@ class StopFlagTests(unittest.TestCase):
 
 
 class BatchTests(unittest.TestCase):
+    def measured(self, path, **options):
+        """A core in development: it measures the game and publishes none."""
+        self.tried.append(Path(path))
+        error = ConversionError('Nothing was published.')
+        error.nothing_published = True
+        raise error
+
+    def test_the_batch_counts_a_measured_game_and_a_second_copy_is_a_duplicate(self):
+        self.tried = []
+        first, copy, other = self.item('first', 1), self.item('copy', 1), self.item('other', 2)
+        with patch('retrorecomp.systems.master_system.MasterSystemProfile.convert', side_effect=self.measured):
+            record = convert_batch([first, copy, other], self.games_root, emit=lambda _: None)
+        self.assertEqual([row['status'] for row in record['games']], ['measured', 'duplicate', 'measured'])
+        self.assertEqual(record['games'][1]['duplicate_of'], first.title)
+        self.assertEqual(self.tried, [first.path, other.path])
+        self.assertEqual({name: record[name] for name in ('requested', 'measured', 'duplicates', 'succeeded', 'failed', 'skipped', 'pending')},
+                         {'requested': 3, 'measured': 2, 'duplicates': 1, 'succeeded': 0, 'failed': 0, 'skipped': 0, 'pending': 0})
+        self.assertEqual(json.loads((self.games_root / 'datas/Retro-Recomp-batch.json').read_text(encoding='utf-8'))['measured'], 2)
+        self.assertEqual(list(exports(self.output)), [])
+
+    def test_the_window_s_records_count_a_measured_game(self):
+        from retrorecomp.conversion_run import unit_record
+        from retrorecomp.queue_state import merge_records
+        rows = [{'status': 'measured'}, {'status': 'success'}, {'status': 'measured'}, None]
+        unit = unit_record(rows)
+        self.assertEqual((unit['measured'], unit['succeeded'], unit['pending']), (2, 1, 1))
+        merged = merge_records([None] * 5, [*rows, {'status': 'measured'}], [0, 1], [unit, unit_record([{'status': 'measured'}])], 1, 0.0, Path('games'))
+        self.assertEqual((merged['measured'], merged['succeeded'], merged['requested'], merged['pending']), (3, 1, 5, 1))
+
     def test_single_rom_inventory_does_not_open_other_reported_executables(self):
         from retrorecomp.batch import _foreign_binary
         selected, unrelated = self.item('selected', 1), self.item('unrelated', 2)
@@ -145,7 +176,7 @@ class BatchTests(unittest.TestCase):
         item = self.item('foreign', 1)
         self.output.mkdir(parents=True)
         candidate = self.output / ('Same title' + EXT)
-        foreign = b'\x7fELF\x02\x01' + bytes(12) + b'\xb7\x00'
+        foreign = b'\x7fELF\x02\x01' + bytes(12) + (245 - MACHINE).to_bytes(2, 'little')        # the other of the two
         candidate.write_bytes(foreign + b'[Retro-Recomp]\0' + item.sha256.encode() + b'\0')
         report = self.output / 'datas/reports/foreign/conversion-report.json'
         report.parent.mkdir(parents=True)
@@ -690,7 +721,7 @@ class BatchTests(unittest.TestCase):
         self.assertNotIn(target, previous)
         self.assertEqual(target.read_bytes(), original)
 
-    def test_missing_reports_recover_embedded_rom_identity_and_retire_duplicate(self):
+    def test_missing_reports_recover_embedded_rom_identity(self):
         first, second = self.item('one', 1), self.item('two', 2)
         self.output.mkdir(parents=True)
         # Authored binary fixtures model the runtime's brand/identity strings.
@@ -707,13 +738,14 @@ class BatchTests(unittest.TestCase):
         duplicate.write_bytes(generated(first))
         with patch('retrorecomp.systems.master_system.MasterSystemProfile.convert', side_effect=self.compiler):
             result = convert_batch([second, first], self.games_root, emit=lambda text: None)
-        names = {item.sha256: f'Same title (Europe, version {letter}){EXT}'
-                 for letter, item in zip('AB', sorted((first, second), key=lambda game: game.sha256))}
+        # Each edition keeps the executable it had (Arthur, 21 December 2026: no rename on a reconversion); up to 1.15.6 both
+        # were renamed « Same title (Europe, version A/B) ».
+        names = {first.sha256: 'Same title' + EXT, second.sha256: 'Same title (2)' + EXT}
         self.assertEqual([Path(game['executable']).name for game in result['games']],
                          [names[second.sha256], names[first.sha256]])
         self.assertEqual(result['succeeded'], 2)
-        self.assertFalse(duplicate.exists())
-        self.assertEqual({p.name for p in exports(self.output)}, set(names.values()))
+        # no report names the third: it may be a copy the player pasted (player_copies), so it stays
+        self.assertEqual({p.name for p in exports(self.output)}, {*names.values(), duplicate.name})
 
     def test_embedded_hash_without_runtime_brand_does_not_claim_an_unknown_file(self):
         item = self.item('one', 1)

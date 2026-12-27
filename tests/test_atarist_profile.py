@@ -7,9 +7,9 @@ import unittest
 from unittest.mock import patch
 import zipfile
 
-from retrorecomp import atarist, atarist_tos
+from retrorecomp import atarist, atarist_tos, rom_sources
 from retrorecomp.core import ConversionError
-from retrorecomp.systems import get_profile, profile_for_path
+from retrorecomp.systems import UnsupportedConsoleError, get_profile, profile_for_path
 
 
 def tos_like(version=0x0104, country_byte=0x07, base=0x00FC0000, size=atarist_tos.TOS_SIZE):
@@ -84,6 +84,62 @@ class ProfileTests(unittest.TestCase):
         self.assertEqual(source.title, 'Turrican')
         self.assertEqual(source.metadata()['format'], 'atarist-zip')
         self.assertEqual(len(source.sha256), 64)
+
+    def put(self, name, data):
+        path = self.folder / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+        return path
+
+    def test_the_numbered_disks_of_a_folder_are_one_game(self):
+        disks = [self.put(f'Quest (Europe) (Disk {n} of 3).st', bytes([n]) * 32) for n in (3, 1, 2)]
+        found = rom_sources.disk_sets(disks, self.folder / 'sets')
+        self.assertEqual((len(found.paths), found.grouped), (1, 1))
+        listed = found.paths[0]
+        self.assertIs(profile_for_path(listed), get_profile('atarist'))
+        self.assertIs(profile_for_path(listed, 'atarist'), get_profile('atarist'))
+        source = atarist.read_input(listed)
+        images = [bytes([n]) * 32 for n in (1, 2, 3)]
+        self.assertEqual((source.title, source.disk_data(), source.size, source.metadata()['format']), ('Quest', images, 96, 'atarist-set'))
+        self.assertEqual([disk.name for disk in source.disks], [f'Quest (Europe) (Disk {n} of 3).st' for n in (1, 2, 3)])
+        # The identity is the disks': neither the playlist's bytes nor where it is count, their order does.
+        text = [f'Quest (Europe) (Disk {n} of 3).st' for n in (1, 2, 3)]
+        mine = self.put('Other name.m3u', '\n'.join(['#EXTM3U', *text]).encode())
+        self.assertIs(profile_for_path(mine), get_profile('atarist'))          # no marker: the one machine of these suffixes
+        self.assertEqual(atarist.read_input(mine).sha256, source.sha256)
+        self.assertNotEqual(atarist.read_input(self.put('Turned.m3u', '\n'.join(reversed(text)).encode())).sha256, source.sha256)
+        alone = self.put('Alone.m3u', text[0].encode())
+        self.assertEqual(atarist.read_input(alone).sha256, atarist.read_input(self.folder / text[0]).sha256)
+        self.put(text[1], b'changed')
+        with self.assertRaisesRegex(ConversionError, 'changed during the conversion'):
+            source.disk_data()
+
+    def test_a_playlist_that_is_no_set_of_the_st_says_why(self):
+        self.put('a.st', b'A' * 32)
+        for n in range(9):
+            self.put(f'd{n}.st', bytes([n + 1]) * 32)
+        for name, text, reason in (('twice.m3u', 'a.st\na.st\n', 'one to 8 distinct disks'),
+                                   ('nine.m3u', ''.join(f'd{n}.st\n' for n in range(9)), 'one to 8 distinct disks')):
+            with self.subTest(name), self.assertRaisesRegex(UnsupportedConsoleError, reason):
+                profile_for_path(self.put(name, text.encode()))
+        self.put('empty.st', b'')
+        for name, text, reason in (('gone.m3u', 'a.st\ngone.st\n', 'gone.st cannot be read'), ('empty.m3u', 'a.st\nempty.st\n', 'an empty floppy image')):
+            with self.subTest(name), self.assertRaisesRegex(ConversionError, reason):
+                atarist.read_input(self.put(name, text.encode()))
+        # Another machine's playlist is not the ST's.
+        self.assertIsNone(get_profile('atarist').identify_path(self.put('x68.m3u', b'a.dim\nb.dim\n'), '.m3u', None))
+        self.assertIs(profile_for_path(self.put('mixed.m3u', b'a.dim\nb.xdf\n')), get_profile('x68'))
+
+    def test_disks_numbered_without_brackets_are_one_game_only_when_the_others_start_nothing(self):
+        from tests.test_atarist_disk import entry, st_image
+        first, data, own = st_image([entry('GAME', 'PRG')]), st_image([entry('LEVELS', 'DAT')]), st_image([entry('OTHER', 'TOS')])
+        folder = st_image([entry('READ_ME', 'TXT'), entry('FONTS', '', attr=0x10)])          # a public domain disk: each program in its folder
+        for name, one, second, grouped in (('data', first, data, 1), ('program', first, own, 0), ('unreadable', first, b'x' * 512, 0),
+                                           ('folder', first, folder, 0), ('first starts nothing', data, data, 0), ('first is a folder', folder, data, 0),
+                                           ('first unreadable', b'x' * 512, data, 0)):
+            with self.subTest(name):
+                disks = [self.put(f'{name}/Quest Disk 1.st', one), self.put(f'{name}/Quest Disk 2.st', second)]
+                self.assertEqual(rom_sources.disk_sets(disks, self.folder / 'sets').grouped, grouped)
 
     def test_a_foreign_file_and_an_empty_image_are_refused(self):
         other = self.folder / 'notes.txt'
@@ -188,7 +244,7 @@ class EmuTosTests(unittest.TestCase):
         self.addCleanup(patcher.stop)
         self.downloads = []
 
-    def fake_download(self, url, destination, size, digest, limit, mismatch):
+    def fake_download(self, url, destination, size, digest, limit, mismatch, stopped=None, progress=None):
         self.downloads.append(url.rsplit('/', 1)[-1])
         Path(destination).write_bytes(self.files[url.rsplit('/', 1)[-1]])
 

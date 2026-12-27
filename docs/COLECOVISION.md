@@ -12,7 +12,7 @@ The scope below is the one the machine is built for.
 
 | In scope | Out of scope (with the reason) |
 | --- | --- |
-| ColecoVision (NTSC) cartridges of 4 KiB to 32 KiB, plain ROM, read from a `.col`, from a `.bin` or `.rom` that you choose as ColecoVision or keep in a folder named `colecovision`, `coleco`, `coleco vision` or `coleco_vision` and that begins with a header word, or from a ZIP holding one | **Super Action Controller, Roller Controller (trackball) and the driving module**: they need a mouse or an analog input. A game that needs one starts with the standard controller |
+| ColecoVision (NTSC) cartridges of 4 KiB to 32 KiB, plain ROM, read from a `.col`, from a `.bin` or `.rom` that begins with a header word (see below), or from a ZIP holding one | **Super Action Controller, Roller Controller (trackball) and the driving module**: they need a mouse or an analog input. A game that needs one starts with the standard controller |
 | Two standard controllers: the stick, the two fire buttons and the twelve-key keypad (0-9, `*`, `#`) | **Super Game Module** (24 KiB of RAM and an AY-3-8910): nothing in the library studied needs it; a follow-up on request |
 | Your own BIOS (8 KiB), never shipped | **MegaCart, Activision EEPROM, X-in-1, Super Game Cartridge**: homebrew boards; a file larger than 32 KiB is refused by the reader |
 | | **ADAM** (tape and disk computer): another machine |
@@ -20,7 +20,10 @@ The scope below is the one the machine is built for.
 The reader (`retrorecomp/coleco_rom.py`) accepts a whole number of kilobytes from 4 KiB to 32 KiB, alone or as the only cartridge of a ZIP. A
 ColecoVision dump has no copier header, so none is removed. Its first two bytes are a header word the BIOS reads, `55 AA` or `AA 55` (the BIOS
 tells the two orders apart; the reader reports which one a file has). A `.col` is the machine's whatever its bytes; a `.bin`, a `.rom` or a ZIP
-member must begin with a header word, and the folder or your choice in the menu decides. The file is read in place and never changed;
+member must begin with a header word. Because `.bin` is shared by many machines, the converter takes one as ColecoVision when you choose
+ColecoVision in the menu, when its folder is named `colecovision`, `coleco`, `coleco vision` or `coleco_vision`, or, in any other folder,
+when the header word is followed by a start address (at 800Ah) inside the cartridge (`retrorecomp/format_routing.py`); a folder named for
+the SG-1000 keeps its say. The same bytes named `.col` and `.bin` are one game. The file is read in place and never changed;
 Retro-Recomp publishes no game.
 
 ## 2. The BIOS

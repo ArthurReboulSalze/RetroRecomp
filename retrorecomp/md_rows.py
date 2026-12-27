@@ -41,12 +41,16 @@ PROFILES = {
         {'id': 'ecco', 'title': 'Ecco the Dolphin', 'prefix': 'game', 'sonic': False},
     'deae2e33345244707c62dbc8ed1b087899463e67e217843a4b6c8b4d9c8b47c4':
         {'id': 'desert-strike', 'title': 'Desert Strike - Return to the Gulf', 'prefix': 'game', 'sonic': False},
+    # A row replaces what the header says: a dump whose device field ($190) holds '6' needs `six_buttons` here too (the next three do).
     'eb19bda4982366a2fd43d65ab8a7f9709d83a8cc902c14a682c088c16359c263':
-        {'id': 'beyond-oasis', 'title': 'Beyond Oasis', 'prefix': 'game', 'sonic': False},
+        {'id': 'beyond-oasis', 'title': 'Beyond Oasis', 'prefix': 'game', 'sonic': False,
+         'six_buttons': True},
     'ec6cee3af3cc7cc6113d1443d5b5c27f18c2506d5ef61a453a42d6655c5e07c4':
-        {'id': 'comix-zone-japan', 'title': 'Comix Zone', 'prefix': 'game', 'sonic': False},
+        {'id': 'comix-zone-japan', 'title': 'Comix Zone', 'prefix': 'game', 'sonic': False,
+         'six_buttons': True},
     'f8feee8e3f2768bec97419c3b278a87827e248fa4d5ae35a1af46a14366c6856':
-        {'id': 'contra-hard-corps', 'title': 'Contra - Hard Corps', 'prefix': 'game', 'sonic': False},
+        {'id': 'contra-hard-corps', 'title': 'Contra - Hard Corps', 'prefix': 'game', 'sonic': False,
+         'six_buttons': True},
     '697af64f489935f9d2ca5f1b89b2467c042a0113edfbe913e354f4765ce221e0':
         {'id': 'dynamite-headdy', 'title': 'Dynamite Headdy', 'prefix': 'game', 'sonic': False},
     '040b833996c84e1ac30711287f38c0264c4370cd45fa4d30138e6e972c4d50bc':
@@ -74,6 +78,11 @@ PROFILES = {
     '3802900c87d0c62cfd0f75f9922f16713f30c7616843af6c946995451040234c':
         {'id': 'shining-force-2-pal', 'title': 'Shining Force II', 'prefix': 'game', 'sonic': False,
          'standards': ('pal',)},
+    # The header names the ordinary pad only ('J'). The game's own code reads the other: the routine at $4BEA6 pulses TH four times, tests
+    # the third low read for the six-button pad's mark, then takes X, Y, Z and Mode (read on 27 December 2026).
+    'fa8d80b0646fe463bea669c14590ddbfe0a55142ae924098503185b864cc66a4':
+        {'id': 'wwf-royal-rumble', 'title': 'WWF Royal Rumble', 'prefix': 'game', 'sonic': False,
+         'six_buttons': True},
 }
 
 # Codemasters' J-Cart dumps, keyed by SHA-256 (reviewed 17 November 2026 against MAME's jcart.cpp list of J-Cart games; each

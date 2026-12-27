@@ -47,6 +47,11 @@ impl crate::app::Ui {
     }
 
     /// The multiplayer is on screen, in its pane or over the front-end.
+    /// A room is on screen with nothing of its own over it: the pad can go to its buttons.
+    pub fn room_shown(&self) -> bool {
+        self.mp_shown() && self.mp.page == crate::mp::Page::Lobby && self.mp.role.is_some() && !self.mp.details_open && self.mp.call_dialog.is_none()
+    }
+
     pub fn mp_shown(&self) -> bool {
         self.mp.open && if self.mp.popup { self.wall.open } else { self.multi_shown() }
     }
@@ -80,7 +85,7 @@ impl App {
             self.close_panel();
         }
         if self.ui.covers.is_some() || !self.ui.extras.panels.is_empty() || self.ui.options_open {
-            self.ui.say(&self.ui.tr("mp_behind"));
+            self.ui.say(&self.ui.log_tr("mp_behind"));
         }
     }
 
@@ -101,6 +106,7 @@ impl App {
     fn mp_folded(&mut self) {
         self.ui.mp.editing = None;
         self.ui.mp.hover = None;
+        self.ui.mp.pad = None;
         if self.ui.mp.open && self.ui.mp.role.is_none() {
             self.mp_close();
         }

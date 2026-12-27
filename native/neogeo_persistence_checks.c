@@ -14,13 +14,14 @@ int main(int argc,char **argv) {
     if(argc!=2)return 2;memset(ngsys.nvram,0,sizeof ngsys.nvram);memset(ngsys.memcard,0xa5,sizeof ngsys.memcard);
     wchar_t path[32768];require(rr_ng_persist_path(path,32768),"portable save path");
     if(!strcmp(argv[1],"invalid")) {
-        require(!rr_ng_persist_begin(true),"bad file rejected");
+        require(rr_ng_persist_begin(true) && rr_ng_persist_aside() && !rr_ng_persist_held(),"bad file set aside");
+        require(GetFileAttributesW(path)==INVALID_FILE_ATTRIBUTES,"bad file no longer in the save's place");
         int intact=1;for(unsigned n=0;n<sizeof ngsys.nvram;++n)if(ngsys.nvram[n])intact=0;
         require(intact,"bad save cannot mutate NVRAM");
         intact=1;for(unsigned n=0;n<sizeof ngsys.memcard;++n)if(ngsys.memcard[n]!=0xa5)intact=0;
         require(intact,"bad save cannot mutate card");
         rr_ng_persist_activity(true);ngsys.nvram[512]=77;
-        require(!rr_ng_persist_close(),"bad existing file not overwritten");
+        require(rr_ng_persist_close(),"the game saves again");
     } else {
         bool off=!strcmp(argv[1],"disabled");require(rr_ng_persist_begin(!off),"begin");
         if(!strcmp(argv[1],"idle") || off) {

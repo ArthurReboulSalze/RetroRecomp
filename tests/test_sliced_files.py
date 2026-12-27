@@ -20,7 +20,7 @@ from retrorecomp.systems import ALL_PROFILES, get_profile
 
 ROOT = Path(__file__).resolve().parents[1]
 MODULES = {name: importlib.import_module('retrorecomp.' + name) for name in (
-    'cps1_catalogue', 'cps2_catalogue', 'gx400_catalogue', 'konami_catalogue', 'neogeo_catalogue', 'sys16_catalogue',
+    'cps1_catalogue', 'cps2_catalogue', 'gx400_catalogue', 'konami_catalogue', 'mitchell_catalogue', 'neogeo_catalogue', 'sys16_catalogue',
     'sys18_catalogue', 'sys24_catalogue', 'sys32_catalogue', 'xboard_catalogue', 'yboard_catalogue')}
 # The tables the converter reads by a key, and the row's field that key comes from: each key is a text of the row, so the
 # record takes the entry (a table read by another key would need the record to follow it: review it here first).

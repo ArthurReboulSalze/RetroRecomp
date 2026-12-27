@@ -1,5 +1,5 @@
 """Checked VDP prefetch staging; preserve architectural save boundaries."""
-from .gun16_runtime import replace
+from .pinned_text import replace
 
 
 def header(source):

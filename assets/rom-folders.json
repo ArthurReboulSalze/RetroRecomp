@@ -22,7 +22,8 @@
     "xboard": "assets/xboard-catalogue.json",
     "yboard": "assets/yboard-catalogue.json",
     "konami": "assets/konami-catalogue.json",
-    "gx400": "assets/gx400-catalogue.json"
+    "gx400": "assets/gx400-catalogue.json",
+    "mitchell": "assets/mitchell-catalogue.json"
   },
   "shared_extensions": {
     "ng": [".zip"],
@@ -41,6 +42,8 @@
     "md": {"batocera": ["megadrive", "megadrive-msu"], "retropie": ["megadrive", "genesis", "megadrivejp", "genesiswide"], "retrobat": ["megadrive", "megadrive-msu"]},
     "megacd": {"batocera": ["megacd", "segacd"], "retropie": ["segacd", "megacd", "megacdjp"], "retrobat": ["megacd"]},
     "s32x": {"batocera": ["sega32x"], "retropie": ["sega32x", "sega32xjp", "sega32xna"], "retrobat": ["sega32x"]},
+    "cdtv": {"batocera": ["amigacdtv"], "retropie": ["cdtv"], "retrobat": ["amigacdtv"]},
+    "cd32": {"batocera": ["amigacd32"], "retropie": ["cd32"], "retrobat": ["amigacd32"]},
     "saturn": {"batocera": ["saturn"], "retropie": ["saturn", "saturnjp"], "retrobat": ["saturn"]},
     "nes": {"batocera": ["nes"], "retropie": ["nes", "famicom"], "retrobat": ["nes"]},
     "gb": {"batocera": ["gb"], "retropie": ["gb"], "retrobat": ["gb"]},
@@ -73,6 +76,7 @@
     "xboard": {"batocera": ["mame", "fbneo", "fba"], "retropie": ["arcade", "mame-libretro", "fba", "mame", "mame-mame4all", "mame-advmame", "fbneo"], "retrobat": ["mame", "fbneo", "arcade"]},
     "yboard": {"batocera": ["mame", "fbneo", "fba"], "retropie": ["arcade", "mame-libretro", "fba", "mame", "mame-mame4all", "mame-advmame", "fbneo"], "retrobat": ["mame", "fbneo", "arcade"]},
     "konami": {"batocera": ["mame", "fbneo", "fba"], "retropie": ["arcade", "mame-libretro", "fba", "mame", "mame-mame4all", "mame-advmame", "fbneo"], "retrobat": ["mame", "fbneo", "arcade"]},
-    "gx400": {"batocera": ["mame", "fbneo", "fba"], "retropie": ["arcade", "mame-libretro", "fba", "mame", "mame-mame4all", "mame-advmame", "fbneo"], "retrobat": ["mame", "fbneo", "arcade"]}
+    "gx400": {"batocera": ["mame", "fbneo", "fba"], "retropie": ["arcade", "mame-libretro", "fba", "mame", "mame-mame4all", "mame-advmame", "fbneo"], "retrobat": ["mame", "fbneo", "arcade"]},
+    "mitchell": {"batocera": ["mame", "fbneo", "fba"], "retropie": ["arcade", "mame-libretro", "fba", "mame", "mame-mame4all", "mame-advmame", "fbneo"], "retrobat": ["mame", "fbneo", "arcade"]}
   }
 }

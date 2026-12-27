@@ -514,9 +514,7 @@ def static_roots(engine, project, rom, seeds: set, ram_variants) -> tuple[set, d
 
     This is the only part of the module that does input and output (the decoder tool, a listing and its output in the
     project folder); it sits here, with the rules it feeds, because only the Mega Drive asks the decoder for them."""
-    import json
-    from . import megadrive_codegen
-    from .core import run
+    from . import megadrive_codegen, m68000_decoder_tool
     from .m68000 import mnemonic_names
     from .megadrive import valid_ram_variant
     from .megadrive_hardware import bank_mapper
@@ -526,29 +524,18 @@ def static_roots(engine, project, rom, seeds: set, ram_variants) -> tuple[set, d
     rom_file, listing, output, data = project / 'cartridge.bin', project / 'static-pcs.txt', project / 'static-decoded.json', rom.data
     state = {}
 
-    # NOTE: this is a second copy of the decode loop of megadrive_codegen (its decode function). That function rebuilds the
-    # decoder tool (cmake configure and build under entry_lock) at every call and the discovery decodes some twenty times per
-    # pass, so the tool is taken once here and run directly. Fold both into decode(..., tool=None) the next time
-    # megadrive_codegen.py is edited anyway (it is shared with the CPS-1, CPS-2 and X68000 stamps, which is why it is not
-    # touched for this).
+    # The generator's own closure of the decoder (megadrive_codegen.decode_closure). The tool is taken once: the discovery decodes some twenty
+    # times per pass, and taking it configures and builds.
     def decode(pcs):
         if not state:
-            state['tool'] = megadrive_codegen.decoder_tool(engine, md_rules=True)
+            state['tool'] = m68000_decoder_tool.decoder_tool(engine, md_rules=True)
             state['names'] = mnemonic_names(engine)
-        pending, examined = set(pcs), set()
-        while True:
-            pending.update(megadrive_codegen.jump_table_entries(data, pending, examined))
-            listing.write_text(''.join(f'{pc:06x}\n' for pc in sorted(pending)) +
-                               ''.join(f'{pc:06x}:{raw}\n' for pc, raw in ram), encoding='ascii')
-            run([state['tool'], rom_file, listing, output, '--follow-flow'], cwd=project, log=project / 'decode.log')
-            decoded = json.loads(output.read_text(encoding='utf-8'))
-            reached = {ins['addr'] for ins in decoded if ins['addr'] < len(data)}
-            extra = megadrive_codegen.jump_table_entries(data, reached, examined) - reached
-            if not extra:
-                break
-            pending.update(reached | extra)
+        decoded = megadrive_codegen.decode_closure(state['tool'], rom_file, data, pcs, ram, listing, output)
         for instruction in decoded:
+            # The discovery reads a word that is no 68000 instruction as the decoder does (`discovery`, native/md_exception_decode.h): a table of
+            # such words behind real code must not refuse the code before it. Only the addresses of the roots leave this module.
+            instruction.update(instruction.get('discovery', {}))
             instruction['name'] = state['names'][instruction['mnemonic']]
-        return sorted(decoded, key=lambda ins: (ins['addr'], ins['words']))
+        return decoded
 
     return anchored_roots(data, decode, seeds, mapper=bank_mapper(rom) is not None)

@@ -105,8 +105,8 @@ impl Help {
         let most_h = size.1 - p.px(24.0);
         let height = if self.content_h > 0 { self.content_h.min(most_h) } else { most_h };
         let frame = Rect::new((size.0 - width) / 2, (size.1 - height) / 2, width, height);
-        p.c.fill(frame, scene.gold);
-        p.c.fill(frame.inset(1, 1), scene.background);
+        let under = p.c.corners_under(frame, p.px(crate::paint::CARD_RADIUS));
+        p.card(frame, scene.gold, scene.background);
         self.hits.card = frame;
         let bar_w = p.px(10.0);
         self.view = frame.inset(1, 1);
@@ -125,6 +125,7 @@ impl Help {
         self.bar = Rect::new(self.view.right() - bar_w, self.view.y, bar_w, self.view.h);
         if scrolls {
             p.scrollbar(self.bar, self.scroll as f32, self.view.h as f32, self.content_h as f32, self.drag.is_some());
+            p.close_card(frame, scene.gold, &under);
         }
         // what lies outside the view cannot be clicked
         let view = self.view;
@@ -226,7 +227,8 @@ impl Help {
             p.c.fill(face, if *gold { scene.gold } else { scene.rim });
             let edge = if *gold { p.px(2.0) } else { p.px(1.0) }.max(1);
             p.c.fill(face.inset(edge, edge), scene.face);
-            let size = p.px(if *icon == Icon::TileFrontEnd { 44.0 } else if tile { 38.0 } else if *gold { 32.0 } else { 26.0 });
+            // a width: the cabinet is taller than wide, its height is what the face holds
+            let size = p.px(if *icon == Icon::TileFrontEnd { 22.0 } else if tile { 38.0 } else if *gold { 32.0 } else { 26.0 });
             p.icon(*icon, if *gold { scene.gold } else { scene.text }, size, false, face.centre());
             top += p.px(42.0);
         }

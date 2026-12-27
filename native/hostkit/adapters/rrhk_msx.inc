@@ -56,6 +56,7 @@ static const RrhkAction m_actions[M_ACTIONS] = {
 #define RRC_HELP_MOUSE 0
 #define RRC_HELP_DISKS 0
 #include "hostkit/adapters/rrhk_computer.inc"
+#include "hostkit/adapters/rrhk_save_held.inc"
 
 /* ---- the keyboard matrix (international layout, as C-BIOS's): row and bit of an SDL scancode, -1 for none ---- */
 static int m_matrix(SDL_Scancode k, int *row, int *bit) {
@@ -293,7 +294,7 @@ const RrhkMachine *rrhk_adapter(void) {
       machine.up = M_UP; machine.down = M_DOWN; machine.left = M_LEFT; machine.right = M_RIGHT; machine.start = M_START;
       machine.max_width = m_view_w; machine.max_height = m_view_h;
       machine.frame_seconds = (double)MSX_CYCLES_PER_LINE * MSX_LINES_NTSC / MSX_CPU_CLOCK;
-      machine.own_audio = true; machine.driven = true; machine.state_deferred = false;
+      machine.own_audio = true; machine.driven = true;
       machine.video_section = L"MSX"; machine.autofire_section = L"MSX"; machine.indexed_bindings = true;
       machine.machine_fkeys = 10;
       machine.reset = m_reset; machine.run_frame = m_run_frame; machine.pause = m_pause;
@@ -310,6 +311,7 @@ const RrhkMachine *rrhk_adapter(void) {
       machine.session_save = msx_session_save; machine.session_save_put = msx_session_save_put;
       /* The host, at a clean end of the match: its files take the match's save once, each previous one kept as .bak. */
       machine.session_save_commit = msx_session_save_commit;
+      machine.save_notice = msx_save_notice;
       /* SETUP: every seat back at power-on (its guest ran a first frame on its own saves), then the match's image. */
       machine.session_begin = msx_session_begin;
       machine.session_keys = x_session_keys;
@@ -329,6 +331,9 @@ static bool msx_host_open(const char *title, int scale, const MsxMachine *m) {
    m_v9938 = m->video == MSX_VIDEO_V9938;
    if (m_v9938) { m_view_w = M_VIEW2_W; m_view_h = M_VIEW2_H; }
    RrhkMachine *machine = (RrhkMachine *)rrhk_adapter();
+   /* The picture's store, set here and not only when the table is made: a game without a save asks for the table before this
+    * (msx_player.c), when the V9938 is not known yet, and its 544-pixel rows were then read as rows of 272. */
+   machine->max_width = m_view_w; machine->max_height = m_view_h;
    /* The pace of the frames: the board's lines. An MSX2's software may switch 50/60 Hz later (R#9): the kit keeps this
     * pace until it can follow (lead request L3). */
    machine->frame_seconds = (double)MSX_CYCLES_PER_LINE * m->lines_per_frame / MSX_CPU_CLOCK;

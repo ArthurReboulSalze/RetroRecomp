@@ -17,7 +17,7 @@
  * Every step of the history undoes itself: a save's step swaps the slot's files with the former ones; a load's step saves the
  * game as it is now and loads the game kept before it. Undo applies the last step and moves it to the redo list, Redo the other
  * way. The history is this run's: its files go when the game ends, and any an earlier run left are removed at the first step.
- * Offered out of a session, on a machine whose state requests are served at once (not state_deferred). Original RetroRecomp
+ * Offered out of a session, on a machine that keeps quick states (not no_states). Original RetroRecomp
  * code: MIT. */
 #include <time.h>
 
@@ -61,7 +61,7 @@ static bool saves_step_name(wchar_t *out, int id, const wchar_t *ending) { retur
 
 bool rrhk_saves_offered(void) {
     const RrhkMachine *m = run.machine;
-    return m && m->state_file && m->state_ready && !m->state_deferred && !rrhk_session_on && run.state_path[0] &&
+    return m && m->state_file && m->state_ready && !m->no_states && !rrhk_session_on && run.state_path[0] &&
            wcslen(run.state_path) < SAVES_PATH - 40;
 }
 
@@ -511,6 +511,7 @@ static void saves_ask(int ask, int slot) {
     if (run.driven) { rrhk.menu = rrhk.parent_menu = 0; rrhk.capturing = 0; }
 }
 
+void rrhk_saves_to_slots(void) { saves.on_buttons = false; }      /* a swipe moves the slots, wherever the focus was */
 void rrhk_saves_key(SDL_Scancode key) {
     if (saves.ask) return;             /* the last request is not served yet */
     const bool enter = key == SDL_SCANCODE_RETURN || key == SDL_SCANCODE_KP_ENTER;
@@ -643,6 +644,10 @@ void rrhk_saves_draw(SDL_Renderer *ren) {
     /* Undo and Redo, above the row on the left; what the focused one would do beside them. */
     saves_button(ren, ox, oy, unit, 14, "Undo", saves.on_buttons && saves.button == 0, saves.undos > 0);
     saves_button(ren, ox, oy, unit, 14 + SAVES_BUTTON_W + 4, "Redo", saves.on_buttons && saves.button == 1, saves.redos > 0);
+    for (int i = 0; i < 2; ++i) {
+        rr_menu_hot(ox, oy, unit, 14 + i * (SAVES_BUTTON_W + 4), SAVES_BUTTON_Y - 2, SAVES_BUTTON_W + 4, SAVES_BUTTON_H + 4, &saves.button, i, SDL_SCANCODE_RETURN);
+        rr_menu_hot_flag(&saves.on_buttons, true);
+    }
     if (saves.on_buttons) {
         saves_step_line(line, sizeof line, saves.button == 0);
         const int hint_x = 14 + 2 * SAVES_BUTTON_W + 12;
@@ -657,6 +662,9 @@ void rrhk_saves_draw(SDL_Renderer *ren) {
     for (int i = saves.first; i < saves.first + SAVES_SHOWN && i < tiles; ++i) {
         const int x = left + (i - saves.first) * (SAVES_TILE_W + SAVES_TILE_GAP), y = SAVES_ROW_Y;
         const bool selected = i == saves.selected, lit = selected && !saves.on_buttons;
+        /* a press chooses the slot; the line below loads, saves or deletes it, and so does a second press what Enter does */
+        rr_menu_hot(ox, oy, unit, x, y, SAVES_TILE_W + SAVES_TILE_GAP, SAVES_TILE_H, &saves.selected, i, lit ? SDL_SCANCODE_RETURN : 0);
+        rr_menu_hot_flag(&saves.on_buttons, false);
         /* the frame follows the picture's own shape, inside the tile's place */
         const SDL_Rect at = saves_fit(ox, oy, unit, x + 1, y + 1, SAVES_TILE_W - 2, SAVES_TILE_H - 2, saves_shape(&saves.slot[i]));
         if (lit) { saves_fill(ren, at, 2 * unit, RR_MENU_GOLD); saves_fill(ren, at, unit, RR_MENU_ACCENT); }

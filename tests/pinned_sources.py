@@ -19,3 +19,10 @@ def smsgg_engine_present() -> bool:
 
 
 needs_smsgg_engine = unittest.skipUnless(smsgg_engine_present(), 'the pinned smsggrecomp sources are not downloaded (.deps)')
+
+
+def generator_changed(machine: str, module: str, pins: str) -> str:
+    """What a machine's pin test says when a source of its code generator changed: the rule of docs/AGENTS_GUIDE.md, written once."""
+    return (f'A generator source of the {machine} changed. Where the text generated for it may differ, raise {module}.GENERATOR_REVISION (the paths '
+            f'qualified by the old code must be validated again), then update {pins}. Where that text is the same, the pin follows without a raise: show '
+            'it (the body generated for every operation, before and after) and add a dated line above the revision.')

@@ -38,6 +38,9 @@ typedef struct RrStGame {
     /* The program the desktop starts once GEM is up ("A:\\NAME.PRG"), through the TOS's own autostart line (#Z) of a
      * desktop file Hatari serves in memory (its inffile.c; TOS 1.04 and EmuTOS); NULL: none. */
     const char *autostart;
+    /* The resolution the desktop starts in ("low", "med" or "high"), through the same desktop file (TOS 1.04 and EmuTOS); NULL:
+     * the TOS's own. A game that asks for more than the low resolution has it from its reviewed table (retrorecomp/atarist_notes.py). */
+    const char *resolution;
     /* The MFP's timer D: 0 runs Hatari's patch of it (the TOS's own start of the timer is slowed down), 1 the machine as it is
      * (docs/ATARI_ST.md, known limits). A game's mode is chosen by the conversion and fixed in the exported game. */
     int timer_d_exact;
@@ -111,6 +114,12 @@ size_t rr_st_observation_count(const RrStSession *s);
 int rr_st_frame(RrStSession *s);
 const char *rr_st_error(const RrStSession *s);
 
+/* The game is loading and its picture stands still: a host may run the frames unpaced (nothing changes in the machine). And how many did.
+ * moved: the machine went to another moment of the game by another way than rr_st_state_restore. */
+int rr_st_loading(const RrStSession *s);
+uint64_t rr_st_loading_frames(const RrStSession *s);
+void rr_st_moved(RrStSession *s);
+
 /* The picture of the last frame, 0x00RRGGBB, `stride` pixels per row. */
 const uint32_t *rr_st_picture(const RrStSession *s, int *width, int *height, int *stride);
 /* The video rate of the machine now (50, 60 or 71 Hz, from the GLUE's sync mode). */
@@ -132,9 +141,10 @@ const uint8_t *rr_st_ram(const RrStSession *s, size_t *size);
 
 /* What the game wrote to its disks, sector by sector, whatever the disk's format (the image itself never changes). The table is
  * also part of a quick state. serialize: malloc'd bytes (the file form, versioned, with a checksum). restore: 0 done, 3 invalid
- * (the table stays empty). pending: 1 once when the table changed and no sector was written for `quiet` frames. */
+ * (the table stays as it was). refused: what restore would answer, and the table is not touched. pending: 1 once when the table changed and no sector was written for `quiet` frames. */
 size_t rr_st_writes_serialize(const RrStSession *s, uint8_t **out);
 int rr_st_writes_restore(RrStSession *s, const uint8_t *data, size_t size);
+int rr_st_writes_refused(const RrStSession *s, const uint8_t *data, size_t size);
 int rr_st_writes_pending(RrStSession *s, unsigned quiet);
 unsigned rr_st_writes_count(const RrStSession *s);
 

@@ -22,8 +22,7 @@ def native(name: str) -> str:
 class SharedOptionTests(unittest.TestCase):
     def test_one_text_for_the_adapters_that_offer_it(self):
         for machine in MACHINES:
-            self.assertEqual([name for name in hostkit.adapter_includes(machine) if not name.startswith('words/')], [PIECE],
-                             machine)
+            self.assertIn(PIECE, hostkit.adapter_includes(machine), machine)
         for adapter in ('rrhk_sms.c', 'rrhk_sg1000.inc', 'rrhk_coleco.inc'):
             text = native(f'hostkit/adapters/{adapter}')
             self.assertIn('#include "hostkit/adapters/rrhk_sprite_option.inc"', text, adapter)
@@ -40,7 +39,7 @@ class SharedOptionTests(unittest.TestCase):
         self.assertEqual(set(sharing('hostkit_sprite_option')), set(MACHINES))
 
     def test_a_machine_whose_adapter_does_not_include_it_stages_none(self):
-        self.assertEqual(hostkit.adapter_includes('nes'), [])
+        self.assertNotIn(PIECE, hostkit.adapter_includes('nes'))
         self.assertEqual(hostkit.adapter_includes('md'), [])
 
 

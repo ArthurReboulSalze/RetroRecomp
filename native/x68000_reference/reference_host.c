@@ -831,7 +831,13 @@ static int player_main(int argc,char **argv) {
    if(headless && !frame_limit) { fail("Headless mode requires a bounded --frames"); goto cleanup; }
 #ifdef RR_X68000_LINKED
    {char game_dir[PATH_CAP];
-    if(!rr_x68k_payload_prepare(base_path,game_dir,sizeof(game_dir))){fail("Cannot prepare private game data (linked path, changed firmware, or another running copy)");goto cleanup;}
+    if(!rr_x68k_payload_prepare(base_path,game_dir,sizeof(game_dir))){
+       if(rr_x68k_payload_held()){
+          static const char held[]="A disk of this game is in use by another program. Nothing was changed: close that program, then start the game again.";
+          fail(held);
+          if(argc==1)SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR,"X68000",held,NULL);
+          goto cleanup;}
+       fail("Cannot prepare private game data (linked path, changed firmware, or another running copy)");goto cleanup;}
     snprintf(system_dir,sizeof(system_dir),"%s/system",game_dir);snprintf(saves_dir,sizeof(saves_dir),"%s/saves",game_dir);
     snprintf(content,sizeof(content),"%s/media/game.m3u",game_dir);if(!state_slot_requested)snprintf(state_slot,sizeof(state_slot),"%s/quick.rrstate",game_dir);
     snprintf(player_config,sizeof(player_config),"%s/player.cfg",game_dir);snprintf(media_config,sizeof(media_config),"%s/media-session.bin",game_dir);

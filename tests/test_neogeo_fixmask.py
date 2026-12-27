@@ -3,7 +3,7 @@
 native/neogeo_fixmask_checks.c runs the real detector and latch on synthetic fix tiles, palettes and pictures: a coloured
 mask is painted black after 30 matching frames, a black mask, a picture, a flash and a partly filled column are never
 touched, a latched band is released after 120 frames that do not match, and the frame the validation hashes read is never
-written. The test builds and runs it through tools/neogeo_fixmask_selftest.py.
+written. A black mask whose last row is transparent (Metal Slug under the arcade credit line) is closed there, and only there. The test builds and runs it through tools/neogeo_fixmask_selftest.py.
 """
 import json
 import subprocess

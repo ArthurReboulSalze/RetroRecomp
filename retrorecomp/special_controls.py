@@ -48,7 +48,7 @@ INPUT_KINDS = {'dial': 'dial', 'dial_v': 'dial', 'paddle': 'dial', 'paddle_v': '
 # their `MACHINE`. Konami's 68000 boards have none.
 ARCADE_BOARDS = {'sys16': 'retrorecomp.sys16_board', 'sys18': 'retrorecomp.sys18_board', 'sys24': 'retrorecomp.sys24_board',
                  'sys32': 'retrorecomp.sys32_machine', 'xboard': 'retrorecomp.xboard_board', 'yboard': 'retrorecomp.yboard_board',
-                 'gx400': 'retrorecomp.gx400_board'}
+                 'gx400': 'retrorecomp.gx400_board', 'mitchell': 'retrorecomp.mitchell_board'}
 # Arcade-loop machines with no analogue control in their catalogue (checked by the test).
 NO_ANALOGUE = frozenset(('konami',))
 

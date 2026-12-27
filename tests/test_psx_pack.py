@@ -46,6 +46,48 @@ class PackTests(unittest.TestCase):
         self.assertIn('TRACK 02 AUDIO', text)
         self.assertIn(f'INDEX 01 00:00:{self.frames:02d}', text)
 
+    def test_a_game_of_several_discs_holds_a_playlist_of_them(self):
+        # 20 December 2026: the core changes only to a disc it was given when the game loads; one sheet meant an empty drive.
+        (self.dir / 'two.m3u').write_text('g.cue\ng.cue\n', encoding='ascii')
+        for pack in (psx_pack.write_in_place(self.dir / 'two.m3u', self.dir / 'two.bin'),
+                     psx_pack.write_embedded(self.dir / 'two.m3u', self.dir / 'g.cue', self.dir / 'two.exe')):
+            lines, data = manifest(pack)
+            self.assertEqual([line for line in lines if line.startswith('disc ')], ['disc disc1.cue', 'disc disc2.cue'])
+            offset, size = map(int, next(line for line in lines if line.startswith(f'file {psx_pack.PLAYLIST} raw 0 ')).split()[-2:])
+            self.assertEqual(data[offset:offset + size], b'disc1.cue\r\ndisc2.cue\r\n')
+        one, _ = manifest(psx_pack.write_in_place(self.dir / 'g.cue', self.dir / 'one.bin'))
+        self.assertFalse(any(psx_pack.PLAYLIST in line for line in one))       # a game of one disc: the same pack as before
+        session = (psx_beetle.OWN / 'psx_session.c').read_text(encoding='utf-8')
+        self.assertIn(f'#define PLAYLIST "{psx_pack.PLAYLIST}"', session)
+        self.assertIn('playlist ? PLAYLIST : s->discs[s->disc]', session)
+
+    def test_a_libcrypt_record_beside_the_sheet_goes_into_the_game(self):
+        # 21 December 2026: the core reads <sheet>.sbi beside the sheet it loads; the pack named the sheet disc1.cue and left the record out.
+        one, _ = manifest(psx_pack.write_in_place(self.dir / 'g.cue', self.dir / 'none.bin'))
+        self.assertFalse(any('.sbi' in line for line in one))
+        (self.dir / 'g.sbi').write_bytes(b'SBI\0' + bytes(14) * 4)
+        for pack in (psx_pack.write_in_place(self.dir / 'g.cue', self.dir / 'with.bin'),
+                     psx_pack.write_embedded(self.dir / 'g.cue', self.dir / 'g.cue', self.dir / 'with.exe')):
+            lines, data = manifest(pack)
+            self.assertTrue(any(line.startswith('file disc1.sbi ') for line in lines), lines)
+
+    def test_a_disc_whose_region_cannot_be_read_gets_the_machines_region_bios(self):
+        from types import SimpleNamespace
+        from unittest import mock
+        from retrorecomp import psx, psx_bios
+        with mock.patch.object(psx_bios, 'choose', return_value=None) as chose:
+            psx.bios_for(SimpleNamespace(region=None, path=self.dir / 'unreadable.cue'), str(self.dir))
+        self.assertEqual(chose.call_args.args[1], 'ntsc-u')
+
+    def test_an_iso_is_a_mode_2_disc_for_the_core(self):
+        (self.dir / 'i.iso').write_bytes(bytes(2048 * 20))
+        lines, data = manifest(psx_pack.write_in_place(self.dir / 'i.iso', self.dir / 'iso.bin'))
+        offset, size = map(int, next(line for line in lines if line.startswith('file disc1.cue raw 0 ')).split()[-2:])
+        self.assertIn(b'TRACK 01 MODE2/2048', data[offset:offset + size])
+        lec = [new for name, _, new in psx_beetle.REPLACEMENTS if name == 'mednafen/cdrom/lec.c']
+        self.assertEqual(len(lec), 1)
+        self.assertIn('const bool out = (r & 0x80000000) != 0;', lec[0])       # the core's own checksum table, else no sector is accepted
+
     def test_embedded_pack_carries_every_byte_after_the_program(self):
         program = self.dir / 'program.exe'
         program.write_bytes(b'MZ' + bytes(1000))
@@ -199,6 +241,56 @@ class RouteTests(unittest.TestCase):
         self.assertGreaterEqual(frames[0], psx_conversion.BOOT_FRAMES)   # nothing is pressed while the BIOS boots
         self.assertEqual([name for name, _, _ in psx_conversion.routes('ff', frames=3600, level='thorough')],
                          ['attract', 'play', 'long-1', 'long-2'])
+
+
+class DiscChangeTests(unittest.TestCase):
+    """20 December 2026: « Change disc » had never worked and every conversion passed, since none of them changed a disc."""
+
+    def discs(self, *programs):
+        from types import SimpleNamespace
+        return [SimpleNamespace(exe_sha256=p) for p in programs]
+
+    def test_every_disc_after_the_first_has_a_route_of_its_own(self):
+        c = psx_conversion
+        for level in ('quick', 'standard', 'thorough'):
+            plan = c.routes('0123456789abcdef', frames=3600, level=level)
+            play = next(row for row in plan if row[0] == 'play')
+            self.assertEqual(c.disc_routes(self.discs('a'), plan), [])                       # one disc: the same plan as before
+            self.assertEqual(c.disc_routes(self.discs('a', 'a', 'b'), plan),
+                             [('disc-2', c.DISC_BOOT_FRAMES, play[2]), ('disc-3', play[1], play[2])])    # its own program: played as long
+        self.assertEqual(c.route_options('disc-3'), ('--disc-at', f'{c.DISC_SWAP_AT}:3', '--reset-at', str(c.DISC_RESET_AT)))
+        self.assertEqual(c.route_options('play'), ())
+        self.assertGreater(c.DISC_RESET_AT, c.DISC_SWAP_AT + 60)        # the lid is closed again before the restart
+
+    def test_an_iso_says_what_it_lacks(self):
+        from types import SimpleNamespace
+        c = psx_conversion
+        self.assertEqual(c.container_notes([SimpleNamespace(container='cue'), SimpleNamespace(container='pbp')]), [])
+        self.assertEqual(c.container_notes([SimpleNamespace(container='iso')]), [c.ISO_NOTE])
+
+    def test_a_conversion_is_refused_when_the_disc_is_not_in_the_drive(self):
+        from unittest import mock
+        route = ('disc-2', 2400, '')
+        for drive, read in ((0, 0), (1, 9000)):                          # an empty drive (the bug), the first disc still there
+            with mock.patch.object(psx_conversion, 'run', return_value={'disc_in_drive': drive, 'disc_read': read}):
+                with self.assertRaisesRegex(psx_conversion.ConversionError, 'disc 2 is not in the drive after a disc change'):
+                    psx_conversion.run_route(Path('game'), Path('.'), route, Path('s'))
+        with mock.patch.object(psx_conversion, 'run', return_value={'disc_in_drive': 2, 'disc_read': 0}):
+            psx_conversion.run_route(Path('game'), Path('.'), route, Path('s'))     # nothing read yet: the game's, not a refusal
+        with mock.patch.object(psx_conversion, 'run', return_value={'disc_in_drive': 2, 'disc_read': 9000}) as ran:
+            psx_conversion.run_route(Path('game'), Path('.'), route, Path('s'))
+        self.assertEqual(ran.call_args.args[3], 2400 + psx_conversion.DISC_RESET_AT)
+        self.assertEqual(ran.call_args.kwargs['ends_at'], 2400)
+
+    def test_the_report_takes_the_cores_own_answer(self):
+        # The session believed its disc 2 was in while the core had none: the check must never ask the session's own note.
+        session = (psx_beetle.OWN / 'psx_session.c').read_text(encoding='utf-8')
+        body = session[session.index('int rr_psx_disc_in_drive('):]
+        body = body[:body.index('\n}\n')]
+        self.assertIn('s->disk.get_image_index()', body)
+        self.assertNotIn('s->disc', body.replace('s->disk', ''))
+        main = (psx_beetle.OWN / 'psx_main.c').read_text(encoding='utf-8')
+        self.assertIn('const int in_drive = session ? rr_psx_disc_in_drive(session) : -1;', main)
 
 
 class SideBySideTests(unittest.TestCase):

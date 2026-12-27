@@ -101,6 +101,8 @@ def sega_32x() -> str:
     return adapter((ADAPTERS / 'rrhk_md.c').read_text(encoding='utf-8'))
 
 
+HOME = tuple(' -> '.join(names) for names in (('Arcade', 'Home'), ('Home', 'Arcade')))     # the Neo Geo's own group words, the same in every language
+
 MACHINES = {
     'md': console('md', defines=('RR16_MD=1',), headers=MD, deps=('segagenesisrecomp/runner', 'segagenesisrecomp/runner/include')),
     'md-menacer': console('md', defines=('RR16_MD=1',), headers={**MD, 'retro_gun_game.h': GUNS.format(gun=1)}, deps=('segagenesisrecomp/runner',), words=('Right click', 'Middle click')),
@@ -110,6 +112,7 @@ MACHINES = {
     'snes-scope': console('snes', headers={'retro_snes_game.h': '', 'retro_gun_game.h': GUNS.format(gun=3)}, words=('Right click', 'Middle click')),
     'ng': console('ng', defines=('RR16_NG=1',), headers={'ng_game.h': '', 'retro_gun_game.h': GUNS.format(gun=0)}, own={5: 'Enhanced', 11: 'AES: no BIOS'}),
     'ng-aes': console('ng', defines=('RR16_NG=1',), headers={'ng_game.h': '', 'retro_gun_game.h': GUNS.format(gun=0)}, answers={'rr_ng_aes_available': 1, 'rr_ng_aes': 1}, own={5: 'Enhanced', 11: 'AES -> Arcade'}),
+    'ng-home': console('ng', defines=('RR16_NG=1',), headers={'ng_game.h': '', 'retro_gun_game.h': GUNS.format(gun=0)}, answers={'rr_ng_home_available': 1}, own={5: 'Enhanced', 11: HOME[0]}),
     'cps1': console('cps1', defines=('RR16_CPS1=1',), headers={'cps1_game.h': '#define RR_CPS1_SET "x"\n#define RR_CPS1_DIP_COUNT 0\n#define RR_CPS1_PLAYERS 2\n#define RR_CPS1_TITLE "x"\n#define RR_CPS1_VERSION "x"\n#define RR_CPS1_ROTATION 0\n', 'retro_gun_game.h': GUNS.format(gun=0)}),
     'arcade': console('arcade', folders=('arcade_player',), extra=ARCADE),
     'nes': console('nes', headers={'retro_nes.h': '#define RR_NES_ZAPPER 0\n#define RR_NES_FOUR_SCORE 0\n#define RR_NES_ZAPPER_OPTIONAL 0\n#define RR_FRAME_SECONDS (1.0/60)\n'},
@@ -126,6 +129,8 @@ MACHINES = {
     'megacd': console('megacd', defines=('RR16_MD=1',), headers={**MD, 'machine.h': MEGACD, 'retro_gun_game.h': GUNS.format(gun=0), 'megacd_game.h': '#include "megacd_machine.h"\n#define RR_MEGACD_TITLE "x"\n#define RR_MEGACD_VERSION "x"\n'
                                                                                                   '#define RR_MEGACD_ZONE 0\n#define RR_MEGACD_SIX_BUTTONS 0\n'}),
     'cdi': console('cdi', headers={'cdi.h': 'enum { CDI_SCREEN_W = 768, CDI_SCREEN_H = 560, CDI_CLOCK = 30000000, CDI_AUDIO_RATE = 37800 };\n', 'cdi_game.h': '#define RR_CDI_TITLE "x"\n#define RR_CDI_VERSION "x"\n#define RR_CDI_PAL 0\n#define RR_CDI_HELP_HOTEL_MARIO\n'}),
+    'cd32': console('cd32', own=COMPUTER_KEYS),             # its page and the CDTV's are the common rrhk_amiga_cd.inc
+    'cdtv': console('cdtv', words=('Middle click',), own=COMPUTER_KEYS),
     'saturn': console('saturn', dim=(12,), headers={'saturnllr/machine.h': 'typedef struct SaturnMachine SaturnMachine;\nenum { ' + ', '.join(f'SATURN_PAD_{part} = {1 << n}' for n, part in enumerate('A B C X Y Z L R START UP DOWN LEFT RIGHT'.split())) + ' };\n'}),
     'coleco': Machine(BANKED + '#include "coleco_machine.h"\nstatic uint64_t banked_fallback_steps;\nsize_t cv_snap_bound(void); size_t cv_snap_save(void *, size_t); bool cv_snap_load(const void *, size_t); uint64_t cv_snap_digest(void);\n#include "hostkit/adapters/rrhk_coleco.inc"\n', dim=(12,), folders=('coleco_machine', 'tms9918', 'sn76489'), own={5: 'Less flicker'}),
     'sg1000': Machine(BANKED + '#include "sg1000_machine.h"\nstatic uint64_t banked_fallback_steps;\nsize_t sg_snap_bound(void); size_t sg_snap_save(void *, size_t); bool sg_snap_load(const void *, size_t); uint64_t sg_snap_digest(void);\n#include "hostkit/adapters/rrhk_sg1000.inc"\n', dim=(12,), folders=('sg1000_machine', 'tms9918', 'sn76489'), own={5: 'Less flicker'}),
@@ -302,8 +307,8 @@ def catalogue() -> set[str]:
     return {key for section, table in french.items() if section.startswith('runtime') for key in table}
 
 
-SAME_OPTIONS = {'Auto', 'Amiga', 'Atari ST', 'Amstrad CPC', 'Commodore 64'}
-SAME = {'Tab', 'Menu', 'Scanlines', 'A', 'B', 'C', 'X', 'Y', 'Z', 'L', 'R', 'D', 'I', 'II', 'III', 'IV', 'V', 'VI', 'L1', 'R1', 'L2', 'R2', 'L3', 'R3', 'Select', 'Start', 'Run', 'Mode', 'Chat', 'Analog', 'Service', 'Triangle', 'Test', 'Arcade -> AES', 'AES -> Arcade'}
+SAME_OPTIONS = {'Auto', 'Amiga', 'Amiga CD32', 'Commodore CDTV', 'Atari ST', 'Amstrad CPC', 'Commodore 64'}
+SAME = {'Tab', 'Menu', 'Scanlines', 'A', 'B', 'C', 'X', 'Y', 'Z', 'L', 'R', 'D', 'I', 'II', 'III', 'IV', 'V', 'VI', 'L1', 'R1', 'L2', 'R2', 'L3', 'R3', 'Select', 'Start', 'Run', 'Mode', 'Chat', 'Analog', 'Service', 'Triangle', 'Test', 'Arcade -> AES', 'AES -> Arcade', *HOME}
 
 
 def main(argv=None) -> int:

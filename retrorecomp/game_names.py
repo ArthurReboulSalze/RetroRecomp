@@ -1,10 +1,11 @@
 """The names the game list shows (Compiled Games, its card, the front-end, the search): presentation only (1.15.2).
 
-Two things change a name there, and nothing else reads them:
+Three things change a name there, and nothing else reads them:
 
 * a name the player gave (« Rename », every machine), kept on this PC in the converter's data folder (`game-names.json`, versioned),
   keyed by the game's machine and identity (its dump's SHA-256), never by its path: a Windows and a Linux export of one dump share
   it, and a moved export keeps it;
+* an exe made of one disc alone (« (Disc 2 of 3) », `disc_tags`) while the game of all its discs is listed too;
 * when two games of the library show the same title, the difference their arcade catalogue gives (players, then the set's own
   words: region, version), computed each time the list is built: MAME's Turtles in Time in its 2- and 4-player sets read
   « … (2P) » and « … (4P) ».
@@ -28,6 +29,7 @@ FORMAT = 1
 LONGEST = 120
 _lock = threading.Lock()
 _sets: dict[tuple[str, int], str] = {}          # a report's set name, by its path and modification time
+_discs: dict[tuple[str, int], tuple] = {}       # a report's `rom.disc_games`, by its path and modification time
 
 
 def _path() -> Path:
@@ -124,6 +126,53 @@ def _set_name(game) -> str:
     return found
 
 
+def _disc_games(game) -> tuple:
+    """The identities of each disc alone as a game that a game of several discs names (its report's `rom.disc_games`; psx.py)."""
+    try:
+        stamp = os.stat(game.report).st_mtime_ns
+    except (OSError, TypeError, ValueError):
+        return ()
+    found = _discs.get((game.report, stamp))
+    if found is None:
+        try:
+            rom = json.loads(Path(game.report).read_text(encoding='utf-8')).get('rom') or {}
+            listed = rom.get('disc_games') if isinstance(rom, dict) else None
+            found = tuple(value for value in listed if isinstance(value, str)) if isinstance(listed, list) else ()
+        except (OSError, ValueError, AttributeError):
+            found = ()
+        _discs[(game.report, stamp)] = found
+    return found
+
+
+def _exports_discs(system) -> bool:
+    """Its profile names the discs of a game as games of their own (`earlier_games`): other machines' reports are never read here."""
+    try:
+        from .systems import find_profile
+        return getattr(find_profile(system), 'earlier_games', None) is not None
+    except Exception:
+        return False
+
+
+def disc_tags(games) -> dict:
+    """{game key: ' (Disc 2 of 3)'} for an exe made of one disc alone (before the discs of a game were one game, 1.15.7) while the
+    game of all its discs is in the same list: the two are told apart. The words follow the discs' own file names (« (Disc 2) »),
+    like the catalogue's « (4P) »."""
+    games = list(games)
+    parts, readable = {}, {}
+    for game in games:
+        if game.system not in readable:         # only a machine whose discs were exported one per disc before reads its reports
+            readable[game.system] = _exports_discs(game.system)
+        listed = _disc_games(game) if readable[game.system] and getattr(game, 'report', None) else ()
+        for number, identity in enumerate(listed, 1):
+            parts.setdefault((game.system, identity), (number, len(listed)))
+    tags = {}
+    for game in games:
+        found = parts.get((game.system, game.identity))
+        if found is not None:
+            tags[game.key] = f' (Disc {found[0]} of {found[1]})'
+    return tags
+
+
 def catalogue_row(game) -> dict | None:
     try:
         return _catalogue(game.system).get(_set_name(game)) if _set_name(game) else None
@@ -164,6 +213,8 @@ def shown_names(games, given: dict | None = None) -> dict:
     """{game key: (the title the list shows, its automatic difference or '')}: a given name or the real title, then the
     difference from a namesake (same real title), unless the player's name already holds it."""
     given = names() if given is None else given
+    games = list(games)
+    discs = disc_tags(games)
     alike: dict[str, list] = {}
     for game in games:
         alike.setdefault(game.title.casefold(), []).append(game)
@@ -174,6 +225,7 @@ def shown_names(games, given: dict | None = None) -> dict:
             name, tag = given.get(key(game.system, game.identity)), found.get(game.key, '')
             if name and tag and re.search(rf'(?<!\w){re.escape(tag.strip()[1:-1])}(?!\w)', name, re.I):
                 tag = ''                                    # typed by the player: not twice
+            tag += discs.get(game.key, '')
             shown[game.key] = ((name or game.title) + tag, tag)
     return shown
 

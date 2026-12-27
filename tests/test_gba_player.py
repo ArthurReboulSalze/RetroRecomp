@@ -28,11 +28,24 @@ class PlayerProjectTests(unittest.TestCase):
                            version='1.7.0')
         return player
 
-    def test_the_header_names_the_largest_save_the_chip_can_hold(self):
-        for text, limit in ((b'no chip', 0), (b'SRAM_V113', 32768), (b'FLASH512_V131', 65536), (b'FLASH1M_V103', 131072), (b'EEPROM_V124', 8192)):
+    def test_the_header_names_the_size_of_the_chip_the_engine_gives_the_game(self):
+        for text, limit in ((b'no chip', 0), (b'SRAM_V113', 32768), (b'FLASH512_V131', 65536), (b'FLASH1M_V103', 131072), (b'EEPROM_V124', 8192),
+                            (b'EEPROM_V124.FLASH_V126', 8192), (b'SRAM_F_V102.', 32768), (b'?SRAM_V113', 0)):      # two chips named: the first; off a word: none
             with self.subTest(chip=text):
                 header = (self.prepare(rom=b'\x01' * 64 + text + b'\x01' * 64) / 'gba_game.h').read_text(encoding='utf-8')
                 self.assertIn(f'#define RR_GBA_SAVE_LIMIT {limit}', header)
+
+    def test_neither_the_game_nor_its_probe_takes_an_sdl2_of_the_system(self):
+        """The engine looks for an SDL2 by itself (find_path, find_library) and links it. On a Linux with SDL2's development files that was the system's
+        shared library: the link of Retro-Anvil failed on it (a player's report on 1.15.6, dlopen@GLIBC_2.34)."""
+        from retrorecomp import gba_build
+        project = gba_build.host_project(self.root / 'probe', self.root / 'stage', self.root / 'generated', self.root / 'bios_code')
+        for folder in (project, self.prepare()):
+            text = (folder / 'CMakeLists.txt').read_text(encoding='utf-8')
+            self.assertNotIn('@NO_SYSTEM_SDL@', text)
+            engine = text.index('add_subdirectory(')
+            for name in ('SDL2_INCLUDE_DIR', 'SDL2_LIBRARY'):
+                self.assertRegex(text[:engine], rf'(?m)^set\({name} "" CACHE \w+ "" FORCE\)$')
 
     def test_the_header_says_how_many_consoles_the_cable_may_have(self):
         from retrorecomp import gba_link
@@ -46,14 +59,15 @@ class PlayerProjectTests(unittest.TestCase):
                            title='An Authored Game', name='An Authored Game', sha1='ab' * 20, sha256=sha256, version='1.7.0')
         self.assertIn(f'#define RR_GBA_LINK_SEATS {gba_link.seats(sha256)}', (player / 'gba_game.h').read_text(encoding='utf-8'))
 
-    def test_the_player_sets_aside_a_save_larger_than_its_chip(self):
+    def test_the_player_sets_aside_a_save_of_another_size(self):
         source = (ROOT / 'native' / 'gba_machine.cpp').read_text(encoding='utf-8')
-        self.assertIn('set_aside_unusable_save();', source)
-        self.assertIn('std::wstring(g_save_path) + L".damaged"', source)
+        # tests/test_gba_held_save.py runs it: not of the chip's size, kept aside; held by another program, left alone.
+        self.assertIn('rr_save_take(&g_save_hold, g_save_path, RR_GBA_SAVE_LIMIT, keep_link_image)', source)
 
     def test_the_project_holds_the_kit_the_machine_and_the_resources(self):
         player = self.prepare()
-        for name in ('hostkit/shell/rrhk_main.c', 'hostkit/adapters/rrhk_gba.c', 'gba_machine.cpp', 'gba_machine.h',
+        for name in ('hostkit/shell/rrhk_main.c', 'hostkit/adapters/rrhk_gba.c', 'hostkit/adapters/rrhk_save_held.inc',
+                     'save_read.h', 'save_set_aside.h', 'save_set_aside.c', 'gba_machine.cpp', 'gba_machine.h',
                      'retro_menu.c', 'platform_io.c', 'runtime_feedback.c', 'gba_game.h', 'content.rc', 'CMakeLists.txt',
                      'notices.txt', 'export-identity.bin', 'game_resources.rc'):
             self.assertTrue((player / name).is_file(), name)

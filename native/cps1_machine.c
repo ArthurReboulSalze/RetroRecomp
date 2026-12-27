@@ -118,6 +118,7 @@ int cps1_board_parse(cps1_board *board, const char *text, char *error, size_t er
     static const char *const ports[CPS1_PORTS] = {"IN0", "IN1", "IN2", "IN3", "DSWA", "DSWB", "DSWC"};
     memset(board, 0, sizeof *board);
     board->z80_clock = CPS1_YM_CLOCK;
+    board->cps_b_base = 0x800140u;
     for (int i = 0; i < CPS1_PORTS; i++) board->port_default[i] = 0xffff;
     int version = 0;
     while (*text) {
@@ -152,7 +153,8 @@ int cps1_board_parse(cps1_board *board, const char *text, char *error, size_t er
             board->dial = !strcmp(rest, "spinner") ? CPS1_DIAL_SPINNER : !strcmp(rest, "paddle") ? CPS1_DIAL_PADDLE :
                           !strcmp(rest, "upd4701") ? CPS1_DIAL_UPD4701 : CPS1_DIAL_NONE;
             ok = board->dial != CPS1_DIAL_NONE;
-        } else if (!strcmp(key, "digital_volume")) { ok = read_ints(rest, v, 1); board->no_digital_volume = !v[0]; }
+        } else if (!strcmp(key, "cps_b_base")) { ok = read_ints(rest, v, 1); board->cps_b_base = (uint32_t)v[0]; }
+        else if (!strcmp(key, "digital_volume")) { ok = read_ints(rest, v, 1); board->no_digital_volume = !v[0]; }
         else if (!strcmp(key, "range")) {
             if (board->range_count >= CPS1_MAX_RANGES) { snprintf(error, error_size, "too many ranges"); return 0; }
             cps1_range *range = &board->ranges[board->range_count++];
@@ -173,7 +175,9 @@ int cps1_board_parse(cps1_board *board, const char *text, char *error, size_t er
         !board->range_count || board->kludge || (board->qsound ? board->z80_clock != 8000000u : board->z80_clock != CPS1_YM_CLOCK) ||
         /* the spinner and paddle of the CPS-2 and the uPD4701 of Forgotten Worlds (a plain CPS-1 board) */
         (board->dial && (board->dial == CPS1_DIAL_UPD4701) == board->cps2) || (board->dial == CPS1_DIAL_UPD4701 && board->qsound) ||
-        (board->no_digital_volume && !board->cps2) || (board->serial_eeprom && board->qsound)) {
+        (board->no_digital_volume && !board->cps2) || (board->serial_eeprom && board->qsound) ||
+        /* the moved CPS-B window of MAME's init_sf2ee, on a plain CPS-1 board only */
+        (board->cps_b_base != 0x800140u && (board->cps_b_base != 0x8001c0u || board->qsound || board->serial_eeprom))) {
         snprintf(error, error_size, "unsupported CPS-1 board description");
         return 0;
     }
@@ -724,7 +728,7 @@ static uint16_t read_word(uint32_t address)
             return (uint16_t)(address & 4 ? count >> 8 : count & 0xff);
         }
     }
-    if (address >= 0x800140 && address < 0x800180) return cps_b_read((int)(address - 0x800140) / 2);
+    if (address - M.board.cps_b_base < 0x40u) return cps_b_read((int)(address - M.board.cps_b_base) / 2);
     return 0;
 }
 
@@ -766,8 +770,8 @@ static void write_word(uint32_t address, uint16_t data, uint16_t mask)
         if (offset == A_PALETTE) build_palette();
         return;
     }
-    if (address >= 0x800140 && address < 0x800180) {
-        const int offset = (int)(address - 0x800140) / 2;
+    if (address - M.board.cps_b_base < 0x40u) {       /* the CPS-B: 0x800140, or 0x8001c0 (init_sf2ee) */
+        const int offset = (int)(address - M.board.cps_b_base) / 2;
         M.cps_b[offset] = (uint16_t)((M.cps_b[offset] & ~mask) | (data & mask));
         return;
     }

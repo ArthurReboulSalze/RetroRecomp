@@ -59,6 +59,7 @@ class NearbyServices:
         self.publish_snapshot = None
         self.publish_sent = None
         self.mp_pass = None
+        self.mp_listed_rooms = frozenset()    # the secrets of the rooms entered through the online list (mp_accepted)
 
     # --- « Visible » -------------------------------------------------------------------------------------------------
     def nearby_on(self) -> bool:
@@ -412,7 +413,9 @@ class NearbyServices:
                     'taken': room.seats_total - room.seats_free, 'mode': room.mode, 'host': room.host,
                     'state': room.state, 'public': bool(room.public), 'ping': service.pings.get(room.room),
                     'watching': room.watching or 0, 'spectators': room.spectators or 0, 'age': room.age,
-                    'play': bool(room.offers('play')), 'watch': bool(room.offers('watch')),
+                    # « Watch » is not offered from the list: a guest takes no match in progress from a room it did not
+                    # choose (lan_late's gate), so it would end in a refusal
+                    'play': bool(room.offers('play')), 'watch': services.LIST_WATCHING and bool(room.offers('watch')),
                     'mine': (room.system, room.identity) in owned} for room in rooms],
                     loaded=view is not None, closed=bool(reader.closed), stopped=bool(reader.stopped), last=reader.last or '',
                     newer=bool(view is not None and view.newer), paused=bool(view is not None and view.paused),
@@ -427,7 +430,7 @@ class NearbyServices:
                                if flow else '')
             if flow is not None and flow.state == 'accepted' and flow.invitation is not None:
                 key = services.accepted_key(flow)
-                self.mp_pass = (key, flow.passcode)
+                self.mp_accepted(key, flow.passcode)
                 self.channel.event('online_accepted', key=key)
         for ask in service.take_asks():
             self.mp_online_heard(ask)
@@ -479,6 +482,7 @@ class NearbyServices:
         blocked = services.with_blocked(self.mp_online_blocked(), tag)
         if blocked is not None:
             self.set_preferences({'online_blocked': list(blocked)})
+            self.mp_call('block', tag)
 
     def mp_online_pending(self) -> int:
         """Watch asks answered yes in the last PENDING_WATCH seconds whose member has not arrived (review N8)."""

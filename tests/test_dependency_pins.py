@@ -206,7 +206,8 @@ class ProgressLinesInThePlayersLanguageTests(unittest.TestCase):
         # `log_to` (cli_support.log_line) prints on stdout, or on stderr under --json so that stdout holds the envelope alone.
         self.assertEqual(main.count('emit=lambda text: log_to(log_text(text, args.language))'), 2)
         self.assertIn('log_to = cli.log_line(args)', main)
-        self.assertIn("self.messages.put(('log', log_text(text, self.language)))", inspect.getsource(conversion_run))
+        # The window's log is English whatever the interface's language (the command line keeps its --language).
+        self.assertIn("self.messages.put(('log', log_text(log_back(text, self.language), 'en')))", inspect.getsource(conversion_run))
 
 if __name__ == '__main__':
     unittest.main()

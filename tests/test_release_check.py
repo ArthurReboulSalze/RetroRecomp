@@ -251,6 +251,15 @@ class GameBoyTests(unittest.TestCase):
         checked = check_report(report, 'gb', 'standard', 0)
         self.assertIn('no native/reference CPU comparison in the report', checked['problems'])
 
+    def test_a_runtime_built_without_its_recorded_profile_fails(self):
+        report = gameboy_report()
+        for profile, problems in (({'applied': True, 'reason': 'recorded profile applied'}, []),
+                                  ({'applied': False, 'reason': ''}, []),                    # a compiler that has no profile
+                                  ({'applied': False, 'reason': 'the runtime changed'}, ['the recorded runtime profile was not applied: the runtime changed'])):
+            with self.subTest(profile=profile):
+                report['runtime_profile'] = profile
+                self.assertEqual(check_report(report, 'gb', 'standard', 0)['problems'], problems)
+
 
 class X68000Tests(unittest.TestCase):
     def test_a_complete_report_passes_with_its_fresh_process_proof(self):

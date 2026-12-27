@@ -93,6 +93,8 @@ static bool setting;
 /* Until the adjustment has run to its end the board's memory is half set: nothing of it is kept (the save file, a state, the last session), so that a game closed
  * during it plays it again at the next start instead of keeping empty limits for ever. */
 static bool half_set;
+/* The kit's write (a match's end; a phone's player who leaves the screen): alone, no memory whose guns are only half set. */
+static bool saves_commit(void) { return (!half_set || rrhk_session_active()) && arcade_saves_commit(); }
 static void setting_begin(void) { setting = half_set = arcade_set_guns_begin(arcade_game.gun_setting, GUN_SETTING_SETTLE); }
 static bool state_ready(void) { return !setting && rr16_state_ready(); }
 static bool setting_frame(void)
@@ -324,7 +326,8 @@ const RrhkMachine *rrhk_adapter(void)
             .side_effects = side_effects, .finished = finished,
             /* a cabinet that keeps nothing has no save to send or to write back: the kit then does what it does for a machine without the hooks */
             .session_save = board->save_count ? arcade_saves_session : NULL, .session_save_put = board->save_count ? arcade_saves_session_put : NULL,
-            .session_save_commit = board->save_count ? arcade_saves_commit : NULL,
+            .session_save_commit = board->save_count ? saves_commit : NULL,
+            .save_notice = arcade_saves_notice,
         };
     }
     return &machine;

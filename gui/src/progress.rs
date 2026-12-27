@@ -36,7 +36,7 @@ impl Tally {
                 "created" | "created_experimental" | "created_look" | "pending_install" => &mut tally.ready,
                 "current" | "existing" => &mut tally.there,
                 "duplicate" => &mut tally.same,
-                "skipped" => &mut tally.ignored,
+                "skipped" | "measured" => &mut tally.ignored,      // done, and no game made
                 "error" => &mut tally.failed,
                 _ if row.error.is_some() && !converted => &mut tally.refused,
                 _ if row.error.is_some() => &mut tally.ignored,
@@ -268,8 +268,9 @@ mod tests {
         // a skip the conversion decided is work done; a skip known when it was added is not
         rows[0] = row("skipped", r#"{"status":"skipped"}"#);
         rows[1] = row("skipped", "null");
+        rows[2] = row("measured", r#"{"status":"measured"}"#);
         let tally = Tally::of(&rows);
-        assert_eq!((tally.ignored, tally.refused, tally.done(), tally.total()), (1, 2, 1, 10));
+        assert_eq!((tally.ignored, tally.refused, tally.failed, tally.done(), tally.total()), (2, 2, 0, 2, 10));
     }
 
     #[test]

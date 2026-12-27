@@ -10,7 +10,7 @@ from pathlib import Path
 import re
 from zipfile import ZipFile
 from .megadrive_z80 import opcode_key, _clean, _cases
-from .megadrive_codegen import write_changed
+from .pinned_text import write_changed
 from .neogeo import parse_neo
 from .library import atomic_json
 
@@ -107,7 +107,7 @@ FIXES = (
 
 def adapt_source(source: str) -> str:
     """Sequence architectural word reads independently of C evaluation order, then apply `FIXES`."""
-    from .gun16_runtime import replace
+    from .pinned_text import replace
     source = replace(source,'  return (Z80_READ_BYTE(z->userdata, addr + 1) << 8) |\n'
         '         Z80_READ_BYTE(z->userdata, addr);',
         '  uint8_t low=Z80_READ_BYTE(z->userdata,addr);\n'

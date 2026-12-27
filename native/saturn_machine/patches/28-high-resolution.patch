@@ -1,0 +1,614 @@
+diff --git a/engine/machine.c b/engine/machine.c
+index 9161117..aff0ef4 100644
+--- a/engine/machine.c
++++ b/engine/machine.c
+@@ -2762,16 +2762,27 @@ bool saturn_machine_peek_vdp2_register(const SaturnMachine *machine, unsigned of
+     }
+ }
+ 
++#ifndef SATURNLLR_GPU_VIDEO
++/* The VDP1 picture on screen as the VDP2 reads it: its dot size, and in double interlace the buffer kept for the other lines. */
++static SaturnVdp2Sprites sprite_frames(const SaturnVdp1 *sprites)
++{
++    return (SaturnVdp2Sprites){.shown = sprites->framebuffer[sprites->draw_buffer ^ 1],
++                               .previous = sprites->previous_kept ? sprites->previous_frame : NULL,
++                               .shown_parity = sprites->shown_parity, .previous_parity = sprites->previous_parity,
++                               .eight_bit = (sprites->display_mode & 1) != 0,
++                               .double_interlace = (sprites->frame_control & 8) != 0};
++}
++#endif
++
+ bool saturn_machine_render_frame(const SaturnMachine *machine, uint8_t *rgb, size_t capacity,
+                                   unsigned *width, unsigned *height)
+ {
+ #ifdef SATURNLLR_GPU_VIDEO
+     return saturn_machine_render_wide_frame(machine, 0, 0, rgb, capacity, width, height);
+ #else
+-    const SaturnVdp1 *sprites = &machine->vdp1;
++    const SaturnVdp2Sprites frames = sprite_frames(&machine->vdp1);
+     const uint64_t start = saturn_perf_now();
+-    const bool ok = saturn_vdp2_render(&machine->vdp2, sprites->framebuffer[sprites->draw_buffer ^ 1],
+-                                       rgb, capacity, width, height);
++    const bool ok = saturn_vdp2_render_frames(&machine->vdp2, &frames, NULL, 0, 0, rgb, capacity, width, height);
+     saturn_machine_perf_frontend(machine, SATURN_PERF_COMPOSE, saturn_perf_now() - start);
+     return ok;
+ #endif
+@@ -2827,9 +2838,9 @@ void saturn_machine_field_period(const SaturnMachine *machine, uint32_t *clocks,
+ unsigned saturn_machine_wide_margin(const SaturnMachine *machine, unsigned *native_width)
+ {
+     const bool wide_clock = (machine->vdp2.tvmd & 1) != 0;
+-    *native_width = wide_clock ? 352 : 320;
+-    if (!(machine->vdp2.registers[0x020 / 2] & 0x10))
+-        return 0;
++    *native_width = (wide_clock ? 352 : 320) << ((machine->vdp2.tvmd & 2) != 0);
++    if (!(machine->vdp2.registers[0x020 / 2] & 0x10) || (machine->vdp2.tvmd & 0xc2))
++        return 0; /* No side columns for high resolution or interlace (saturn_vdp2_render_frames). */
+     return wide_clock ? machine->video_margin_352 : machine->video_margin_320;
+ }
+ 
+@@ -2893,7 +2904,8 @@ bool saturn_machine_render_wide_frame(const SaturnMachine *machine, unsigned mar
+     const uint8_t *wide = sprites->wide_frames;
+     if (wide)
+         wide += index * SATURN_VDP1_WIDE_FRAME_SIZE;
+-    const bool ok = saturn_vdp2_render_wide(&machine->vdp2, sprites->framebuffer[index], wide, margin, side_layers,
++    const SaturnVdp2Sprites frames = sprite_frames(sprites);
++    const bool ok = saturn_vdp2_render_frames(&machine->vdp2, &frames, wide, margin, side_layers,
+                                             rgb, capacity, width, height);
+ #endif
+     saturn_machine_perf_frontend(machine, SATURN_PERF_COMPOSE, saturn_perf_now() - start);
+diff --git a/engine/vdp1.c b/engine/vdp1.c
+index 4737b82..0729bf8 100644
+--- a/engine/vdp1.c
++++ b/engine/vdp1.c
+@@ -11,7 +11,7 @@
+ 
+ enum {
+     VDP1_VRAM = 0x05c00000, VDP1_FRAME = 0x05c80000, VDP1_REGISTERS = 0x05d00000,
+-    FRAME_WIDTH = 512, FRAME_HEIGHT = 256,
++    FRAME_WIDTH = 512, FRAME_HEIGHT = 256, EIGHT_BIT_FRAME = 1, DOUBLE_INTERLACE = 8, INTERLACE_LINE = 4,
+     ERASE_IN_VBLANK = 8, MANUAL_CHANGE = 2, REQUEST_CHANGE = 1,
+     DRAW_ON_WRITE = 1, DRAW_ON_CHANGE = 2,
+     DRAW_END = 0x8000, DRAW_DONE = 2, COMMAND_BYTES = 32, COMMAND_FETCH_CLOCKS = 16,
+@@ -116,6 +116,7 @@ static void start_draw(SaturnVdp1 *video, uint64_t clocks)
+     video->end_status &= (uint16_t)~DRAW_DONE;
+     video->in_call = false;
+     video->drawing = true;
++    video->draw_parity = (uint8_t)((video->frame_control & INTERLACE_LINE) != 0);
+     video->draw_clock = clocks + COMMAND_FETCH_CLOCKS;
+ #ifdef SATURNLLR_GPU_VIDEO
+     video->draw_waiting_for_vram = false;
+@@ -124,25 +125,48 @@ static void start_draw(SaturnVdp1 *video, uint64_t clocks)
+ 
+ static void swap_buffers(SaturnVdp1 *video, uint64_t clocks);
+ 
++/* In double interlace each buffer holds one parity's lines of the 448-line picture: the shown one is kept before it becomes the
++   drawing buffer, so the VDP2 can show both parities' lines (saturn_vdp2_render_frames). */
++static void keep_shown(SaturnVdp1 *video)
++{
++#ifndef SATURNLLR_GPU_VIDEO
++    if (video->frame_control & DOUBLE_INTERLACE) {
++        memcpy(video->previous_frame, video->framebuffer[video->draw_buffer ^ 1], sizeof(video->previous_frame));
++        video->previous_kept = true;
++    }
++#else
++    (void)video;
++#endif
++}
++
+ static bool write_register(SaturnVdp1 *video, uint32_t address, uint16_t value, uint64_t clocks)
+ {
+     switch (address - VDP1_REGISTERS) {
+     case 0x00:
++#ifdef SATURNLLR_GPU_VIDEO
+         if (value & 7)
+             return false; /* Other frame buffer formats need their own pixel path. */
++#else
++        if (value & 6)
++            return false; /* The rotation and HDTV frame buffers need their own pixel path; 8-bit dots (bit 0) are drawn. */
++#endif
+         video->display_mode = value & 15;
+         return true;
+     case 0x02:
++#ifdef SATURNLLR_GPU_VIDEO
+         if (value & 0x0c)
+-            return false; /* Double interlace is outside the current raster modes. */
++            return false; /* Double interlace is outside the GPU path's raster modes. */
++#endif
+         video->frame_control = value & 0x1f;
+         video->manual_request = (value & MANUAL_CHANGE) != 0;
+         if (video->manual_request && video->change_deadline && clocks < video->change_deadline) {
+             /* Still in time for this field: it takes the change in place of the erase it started with, or an erase as it is shown. */
+             video->manual_request = false;
+             video->erase_after_field = !(value & REQUEST_CHANGE);
+-            if (value & REQUEST_CHANGE)
++            if (value & REQUEST_CHANGE) {
++                keep_shown(video);
+                 swap_buffers(video, clocks);
++            }
+         }
+         return true;
+     case 0x04:
+@@ -225,6 +249,8 @@ static void swap_buffers(SaturnVdp1 *video, uint64_t clocks)
+         ++video->profile->live.vdp1_changes;
+     video->change_deadline = 0;
+     video->draw_buffer ^= 1;
++    video->previous_parity = video->shown_parity;
++    video->shown_parity = video->draw_parity;
+     video->last_command = video->current_command;
+     video->end_status = (uint16_t)(video->end_status >> 1);
+     video->drawing = false;
+@@ -240,6 +266,8 @@ static bool change_field(SaturnVdp1 *video, uint64_t clocks)
+ {
+     const bool manual = (video->frame_control & MANUAL_CHANGE) != 0;
+     const bool change = !manual || (video->manual_request && (video->frame_control & REQUEST_CHANGE));
++    if (change)
++        keep_shown(video); /* before an erase of the shown buffer below */
+     /* A manual erase clears the displayed buffer as that field is scanned out: the field still shows the
+      * picture, and the buffer is clear from the next field on (a 30-frame game shows each frame twice). */
+     if (video->erase_after_field && !erase(video, video->draw_buffer ^ 1))
+@@ -336,6 +364,34 @@ static unsigned line_clocks(const SaturnVdp1 *video, const Vdp1LineTime *time, u
+ 
+ static void plot(SaturnVdp1 *video, Vdp1Point point, uint16_t mode, uint16_t color)
+ {
++    /* 8-bit dots (TVMR bit 0): 1,024 bytes a row, the colour code's low byte, no colour calculation. Double interlace (FBCR DIE):
++       the coordinates are the 448-line picture's, and only the lines of the parity FBCR DIL names are drawn, at half the row. */
++    const bool eight_bit = (video->display_mode & EIGHT_BIT_FRAME) != 0;
++    const bool interlace = (video->frame_control & DOUBLE_INTERLACE) != 0;
++    if (eight_bit || interlace) {
++        const int width = eight_bit ? 2 * FRAME_WIDTH : FRAME_WIDTH;
++        if (point.x < 0 || point.x >= width || point.x > video->system_right || point.y < 0 || point.y > video->system_bottom)
++            return;
++        if (interlace && (unsigned)(point.y & 1) != ((video->frame_control & INTERLACE_LINE) != 0))
++            return;
++        const unsigned row = interlace ? (unsigned)point.y >> 1 : (unsigned)point.y;
++        if (row >= FRAME_HEIGHT)
++            return;
++        if (mode & USER_CLIP) {
++            const bool inside = point.x >= video->user_left && point.x <= video->user_right &&
++                                point.y >= video->user_top && point.y <= video->user_bottom;
++            if (inside == ((mode & CLIP_OUTSIDE) != 0))
++                return;
++        }
++        if ((mode & MESH) && ((point.x ^ point.y) & 1))
++            return;
++        uint8_t *frame = video->framebuffer[video->draw_buffer];
++        if (eight_bit)
++            frame[row * 2 * FRAME_WIDTH + (unsigned)point.x] = (uint8_t)color;
++        else
++            write_dot(frame + (row * FRAME_WIDTH + (unsigned)point.x) * 2, mode, color);
++        return;
++    }
+     const bool outside_x = (unsigned)point.x >= FRAME_WIDTH || point.x > video->system_right;
+     if ((unsigned)point.y >= FRAME_HEIGHT || point.y > video->system_bottom)
+         return;
+diff --git a/engine/vdp1.h b/engine/vdp1.h
+index 04e1062..6e185d2 100644
+--- a/engine/vdp1.h
++++ b/engine/vdp1.h
+@@ -26,6 +26,8 @@ typedef struct {
+     bool wide_viewport, draw_waiting_for_vram;
+ #else
+     uint8_t framebuffer[2][SATURN_VDP1_FRAME_SIZE];
++    uint8_t previous_frame[SATURN_VDP1_FRAME_SIZE]; /* double interlace: the buffer shown before the current one */
++    bool previous_kept;
+     uint8_t *wide_frames;
+     bool wide_timing;
+ #endif
+@@ -36,6 +38,7 @@ typedef struct {
+     uint64_t change_deadline;      /* Until then a manual change still counts for the field that just began; 0 when closed. */
+     uint32_t return_command;
+     unsigned draw_buffer;
++    uint8_t draw_parity, shown_parity, previous_parity; /* double interlace: FBCR DIL of each buffer's drawing */
+     int wide_native_width;
+     bool manual_request, erase_after_field, drawing, in_call, wide_projected_x;
+     int local_x, local_y, system_right, system_bottom;
+diff --git a/engine/vdp2.c b/engine/vdp2.c
+index 6d4077f..c775032 100644
+--- a/engine/vdp2.c
++++ b/engine/vdp2.c
+@@ -47,6 +47,11 @@ static void write_cram_word(SaturnVdp2 *video, unsigned offset, uint32_t value)
+         saturn_write_be(video->cram + (offset | 0x800), 2, value);
+ }
+ 
++static bool interlaced(const SaturnVdp2 *video)
++{
++    return (video->tvmd & 0x80) != 0; /* LSMD 2 (single density) or 3 (double density) */
++}
++
+ static unsigned active_lines(const SaturnVdp2 *video)
+ {
+     return (video->tvmd & 0x10) ? 240 : 224;
+@@ -110,6 +115,7 @@ unsigned saturn_vdp2_advance(SaturnVdp2 *video, uint64_t clocks)
+         } else {
+             if (++video->line == NTSC_LINES) {
+                 video->line = 0;
++                video->even_field = interlaced(video) && !video->even_field;
+                 events |= SATURN_VBLANK_OUT;
+             } else if (video->line == active_lines(video)) {
+                 events |= SATURN_VBLANK_IN;
+@@ -151,7 +157,7 @@ static RasterPosition raster_at(const SaturnVdp2 *video, uint64_t clocks)
+ static uint16_t tvstat(const SaturnVdp2 *video, const RasterPosition *raster)
+ {
+     // ST-058-R2 and Technical Bulletin 37 (blanking while the display is off).
+-    return ODD | (raster->hblank ? HBLANK : 0) |
++    return (video->even_field ? 0 : ODD) | (raster->hblank ? HBLANK : 0) |
+            (raster->line >= active_lines(video) || !(video->tvmd & DISP) ? VBLANK : 0);
+ }
+ 
+@@ -163,7 +169,9 @@ static bool read_register(SaturnVdp2 *video, const RasterPosition *raster, unsig
+         if (!(video->external_enable & EXLTEN)) {
+             /* In normal and high-resolution NTSC modes HCNT uses half-dot units. */
+             video->horizontal_latch = (uint16_t)((raster->clocks - raster->start) / 2);
+-            video->vertical_latch = (uint16_t)raster->line;
++            /* Double density counts the lines of the 448-line picture: bit 0 is the field. */
++            video->vertical_latch = (uint16_t)((video->tvmd & 0xc0) == 0xc0 ?
++                                               raster->line << 1 | !video->even_field : raster->line);
+         }
+         *value = video->external_enable;
+         return true;
+@@ -214,11 +222,18 @@ bool saturn_vdp2_read(SaturnVdp2 *video, uint32_t address, unsigned size, uint32
+ static bool write_register(SaturnVdp2 *video, unsigned offset, uint16_t value)
+ {
+     switch (offset) {
+-    // The first boot profile supports noninterlaced NTSC TV modes.
++    /* NTSC modes: 320, 352, 640 and 704 dots, noninterlaced or interlaced (LSMD 2 single density, 3 double density,
++       448 or 480 lines). LSMD 1 is not a mode; 256 lines (VRESO 2) and the exclusive monitor modes are not drawn. */
+     case 0x00:
+-        if (value & 0x00e0 || (value & 7) > 3)
++        if ((value & 0x00c0) == 0x0040 || value & 0x0020 || (value & 7) > 3)
+             return false;
+-        video->tvmd = (uint16_t)(value & 0x811f);
++#ifdef SATURNLLR_GPU_VIDEO
++        if (value & 0x00c0)
++            return false; /* The GPU path draws noninterlaced pictures only. */
++#endif
++        video->tvmd = (uint16_t)(value & 0x81df);
++        if (!interlaced(video))
++            video->even_field = false;
+         return true;
+     case 0x02:
+         if (value & 0x0101)
+diff --git a/engine/vdp2.h b/engine/vdp2.h
+index 975166f..cc7112f 100644
+--- a/engine/vdp2.h
++++ b/engine/vdp2.h
+@@ -18,6 +18,7 @@ typedef struct {
+     uint64_t raster_deadline, scan_clock, line_start;
+     unsigned line, line_blank_clocks;
+     bool hblank, wide_clock;
++    bool even_field;               /* interlaced modes: the field being scanned is the even one (TVSTAT ODD clear) */
+     struct SaturnProfiler *profile;
+     const SaturnWideHudLayout *wide_hud;
+ #ifdef SATURNLLR_GPU_VIDEO
+@@ -42,6 +43,17 @@ void saturn_vdp2_mark_vram(SaturnVdp2 *video, unsigned offset, unsigned bytes);
+ #endif
+ bool saturn_vdp2_render(const SaturnVdp2 *video, const uint8_t *sprites, uint8_t *rgb,
+                         size_t capacity, unsigned *width, unsigned *height);
++/* The VDP1 picture the VDP2 shows, as saturn_vdp2_render_frames reads it: 16-bit dots 512 to a row, or bytes 1,024 to a row
++   (VDP1 TVMR bit 0). In double interlace (VDP1 FBCR DIE) the shown buffer holds the lines of one parity of the 448-line picture
++   and `previous` the other, kept when the buffers changed; NULL when there is none yet. */
++typedef struct {
++    const uint8_t *shown, *previous;
++    unsigned shown_parity, previous_parity;
++    bool eight_bit, double_interlace;
++} SaturnVdp2Sprites;
++bool saturn_vdp2_render_frames(const SaturnVdp2 *video, const SaturnVdp2Sprites *sprites, const uint8_t *wide_sprites,
++                               unsigned margin, unsigned side_layers, uint8_t *rgb,
++                               size_t capacity, unsigned *width, unsigned *height);
+ bool saturn_vdp2_render_wide(const SaturnVdp2 *video, const uint8_t *sprites, const uint8_t *wide_sprites,
+                              unsigned margin, unsigned side_layers, uint8_t *rgb,
+                              size_t capacity, unsigned *width, unsigned *height);
+diff --git a/engine/vdp2_render.c b/engine/vdp2_render.c
+index 92eca12..96e283a 100644
+--- a/engine/vdp2_render.c
++++ b/engine/vdp2_render.c
+@@ -529,6 +529,36 @@ static Vdp2Pixel sprite_pixel(const SaturnVdp2 *video, unsigned data, unsigned c
+                        calculate && (reg(video, 0x0ec) & 0x40)};
+ }
+ 
++/* Sprite types 8 to F read one byte a dot (the VDP1's 8-bit frame buffer): the colour code in the low 6, 7 or 8 bits, then a
++   priority bit or two and colour-calculation ratio bits above it (types C to F share the code's top bits with them). */
++static Vdp2Pixel sprite_pixel8(const SaturnVdp2 *video, unsigned data, unsigned control, const int offset[3])
++{
++    static const struct { unsigned color_mask, priority_shift, priority_mask, ratio_shift, ratio_mask; } format[] = {
++        {0x7f, 7, 1, 0, 0}, {0x3f, 7, 1, 6, 1}, {0x3f, 6, 3, 0, 0}, {0x3f, 0, 0, 6, 3},
++        {0xff, 7, 1, 0, 0}, {0xff, 7, 1, 6, 1}, {0xff, 6, 3, 0, 0}, {0xff, 0, 0, 6, 3}
++    };
++    const unsigned type = control & 7;
++    const unsigned pen = data & format[type].color_mask;
++    if (!pen)
++        return (Vdp2Pixel){0};
++    const unsigned index = (data >> format[type].priority_shift) & format[type].priority_mask;
++    const unsigned ratio_index = (data >> format[type].ratio_shift) & format[type].ratio_mask;
++    const unsigned priority = sprite_bank_register(video, 0x0f0, index) & 7;
++    const unsigned cmp = (control >> 8) & 7;
++    bool calculate;
++    switch ((control >> 12) & 3) {
++    case 0: calculate = priority <= cmp; break;
++    case 1: calculate = priority == cmp; break;
++    case 2: calculate = priority >= cmp; break;
++    default: calculate = false; break;
++    }
++    const unsigned palette = ((reg(video, 0x0e6) >> 4) & 7) * 256;
++    const uint32_t color = palette_color(video, palette + pen).rgb;
++    return (Vdp2Pixel){adjusted_color(color, offset), priority ? priority * 8 + 6 : 0,
++                       32 - (sprite_bank_register(video, 0x100, ratio_index) & 31), SPRITE_LAYER, false,
++                       calculate && (reg(video, 0x0ec) & 0x40)};
++}
++
+ typedef struct {
+     Vdp2Layer layers[SPRITE_LAYER];
+     unsigned active[SPRITE_LAYER], count;
+@@ -549,7 +579,7 @@ static bool prepare_scene(const SaturnVdp2 *video, Vdp2Scene *scene)
+     const unsigned window_enables = (scene->sprite_control & SPRITE_WINDOW) ? 0x2a : 0x0a;
+     if ((enabled & 0x20) || (video->ram_control & 0x3000) == 0x3000 ||
+         (scene->color_calculation & 0x8000) || (reg(video, 0x0d6) & window_enables) ||
+-        (scene->sprites_enabled && ((scene->sprite_control & 8) || ((reg(video, 0x0d4) >> 8) & window_enables))))
++        (scene->sprites_enabled && ((reg(video, 0x0d4) >> 8) & window_enables)))
+         return false;
+ 
+     for (unsigned i = 0; i < SPRITE_LAYER; ++i) {
+@@ -567,10 +597,11 @@ static bool prepare_scene(const SaturnVdp2 *video, Vdp2Scene *scene)
+             scene->active[scene->count++] = i;
+     }
+     for (unsigned w = 0; w < 2; ++w) {
+-        /* Normal resolution: the horizontal positions count half dots (bits 9-1). */
+-        scene->window_left[w] = (reg(video, 0x0c0 + 8 * w) & 0x3ff) >> 1;
++        /* Normal resolution: the horizontal positions count half dots (bits 9-1); high resolution counts dots. */
++        const unsigned dots = (video->tvmd & 2) ? 0 : 1;
++        scene->window_left[w] = (reg(video, 0x0c0 + 8 * w) & 0x3ff) >> dots;
+         scene->window_top[w] = reg(video, 0x0c2 + 8 * w) & 0x1ff;
+-        scene->window_right[w] = (reg(video, 0x0c4 + 8 * w) & 0x3ff) >> 1;
++        scene->window_right[w] = (reg(video, 0x0c4 + 8 * w) & 0x3ff) >> dots;
+         scene->window_bottom[w] = reg(video, 0x0c6 + 8 * w) & 0x1ff;
+     }
+     scene->back_table = table_address(video, 0x0ac);
+@@ -720,6 +751,9 @@ bool saturn_vdp2_gpu_prepare(const SaturnVdp2 *video, unsigned margin, unsigned
+ typedef struct {
+     const SaturnVdp2 *video;
+     const uint8_t *sprites, *wide_sprites;
++    const uint8_t *previous_sprites;     /* double interlace: the other parity's lines */
++    unsigned shown_parity, previous_parity;
++    bool eight_bit, double_density, sprite_interlace, high_resolution;
+     const SaturnWideHudLayout *hud;
+     uint8_t *rgb;
+     Vdp2Scene scene;
+@@ -748,11 +782,25 @@ bool saturn_vdp2_render_wide(const SaturnVdp2 *video, const uint8_t *sprites, co
+                              unsigned margin, unsigned side_layers, uint8_t *rgb,
+                              size_t capacity, unsigned *width, unsigned *height)
+ {
+-    if ((video->tvmd & 2) || margin > SATURN_WIDE_MAX_MARGIN)
+-        return false; /* Only normal-resolution, noninterlaced scanout is implemented. */
+-    const int native_width = video->tvmd & 1 ? 352 : 320;
++    const SaturnVdp2Sprites frames = {.shown = sprites};
++    return saturn_vdp2_render_frames(video, &frames, wide_sprites, margin, side_layers, rgb, capacity, width, height);
++}
++
++bool saturn_vdp2_render_frames(const SaturnVdp2 *video, const SaturnVdp2Sprites *sprites, const uint8_t *wide_sprites,
++                               unsigned margin, unsigned side_layers, uint8_t *rgb,
++                               size_t capacity, unsigned *width, unsigned *height)
++{
++    if (margin > SATURN_WIDE_MAX_MARGIN)
++        return false;
++    static const int dots[] = {320, 352, 640, 704};
++    const bool double_density = (video->tvmd & 0xc0) == 0xc0, high_resolution = (video->tvmd & 2) != 0;
++    if (double_density || high_resolution) {
++        margin = 0; /* The wide picture's side columns are made for normal resolution. */
++        wide_sprites = NULL;
++    }
++    const int native_width = dots[video->tvmd & 3];
+     *width = (unsigned)native_width + 2 * margin;
+-    *height = video->tvmd & 0x10 ? 240 : 224;
++    *height = (video->tvmd & 0x10 ? 240u : 224u) << double_density;
+     if (capacity < (size_t)*width * *height * 3)
+         return false;
+     if (!(video->tvmd & (DISPLAY_ENABLE | BACK_COLOR_BORDER))) {
+@@ -760,11 +808,17 @@ bool saturn_vdp2_render_wide(const SaturnVdp2 *video, const uint8_t *sprites, co
+         return true;
+     }
+ 
+-    RowJob job = {.video = video, .sprites = sprites, .wide_sprites = wide_sprites, .hud = active_hud(video, margin),
++    RowJob job = {.video = video, .sprites = sprites->shown, .wide_sprites = wide_sprites, .hud = active_hud(video, margin),
++                  .previous_sprites = sprites->previous, .shown_parity = sprites->shown_parity & 1,
++                  .previous_parity = sprites->previous_parity & 1, .eight_bit = sprites->eight_bit,
++                  .double_density = double_density, .sprite_interlace = sprites->double_interlace,
++                  .high_resolution = high_resolution,
+                   .rgb = rgb, .native_width = native_width, .margin = margin, .side_layers = side_layers,
+                   .width = *width, .height = *height, .bands = band_count};
+     if (!prepare_scene(video, &job.scene))
+         return false;
++    if (job.scene.sprites_enabled && ((job.scene.sprite_control & 8) != 0) != sprites->eight_bit)
++        return false; /* Sprite types 8 to F read bytes, 0 to 7 words: the VDP1 frame buffer must match. */
+     if (video->profile && video->profile->latest_field) {
+         unsigned side_count = 0;
+         for (unsigned n = 0; n < job.scene.count; ++n)
+@@ -782,10 +836,27 @@ bool saturn_vdp2_render_wide(const SaturnVdp2 *video, const uint8_t *sprites, co
+     return true;
+ }
+ 
++/* The VDP1 dot under picture dot (x, y). Double density reads row y / 2: from the shown buffer for its parity's lines, from the
++   kept one for the other's. High resolution over a 16-bit frame buffer reads each VDP1 dot for two picture dots. */
++static unsigned sprite_dot(const RowJob *job, unsigned x, unsigned y)
++{
++    const uint8_t *frame = job->sprites;
++    unsigned row = y;
++    if (job->double_density) {
++        row = y >> 1;
++        if (job->sprite_interlace && (y & 1) != job->shown_parity && job->previous_sprites && (y & 1) == job->previous_parity)
++            frame = job->previous_sprites;
++    }
++    if (job->eight_bit)
++        return x < 2 * SPRITE_FRAME_WIDTH ? frame[row * 2 * SPRITE_FRAME_WIDTH + x] : 0;
++    const unsigned column = job->high_resolution ? x >> 1 : x;
++    return column < SPRITE_FRAME_WIDTH ? saturn_read_be(frame + (row * SPRITE_FRAME_WIDTH + column) * 2, 2) : 0;
++}
++
+ static void compose_rows(const RowJob *job, unsigned first, unsigned end)
+ {
+     const SaturnVdp2 *video = job->video;
+-    const uint8_t *sprites = job->sprites, *wide_sprites = job->wide_sprites;
++    const uint8_t *wide_sprites = job->wide_sprites;
+     const SaturnWideHudLayout *hud = job->hud;
+     const Vdp2Scene scene = job->scene;
+     const int native_width = job->native_width;
+@@ -850,10 +921,12 @@ static void compose_rows(const RowJob *job, unsigned first, unsigned end)
+                 if (side && wide_sprites) {
+                     const unsigned column = (unsigned)(x + SATURN_WIDE_MAX_MARGIN);
+                     sprite = saturn_read_be(wide_sprites + (y * SATURN_VDP1_WIDE_WIDTH + column) * 2, 2);
+-                } else if ((unsigned)x < SPRITE_FRAME_WIDTH)
+-                    sprite = saturn_read_be(sprites + (y * SPRITE_FRAME_WIDTH + (unsigned)x) * 2, 2);
++                } else if (x >= 0) {
++                    sprite = sprite_dot(job, (unsigned)x, y);
++                }
+                 if (sprite)
+-                    insert_pixel(stack, sprite_pixel(video, sprite, scene.sprite_control, scene.sprite_offset));
++                    insert_pixel(stack, job->eight_bit ? sprite_pixel8(video, sprite, scene.sprite_control, scene.sprite_offset) :
++                                 sprite_pixel(video, sprite, scene.sprite_control, scene.sprite_offset));
+             }
+             const Vdp2Pixel top = stack[0];
+             uint32_t color = top.color;
+diff --git a/runner/video.h b/runner/video.h
+index f984e6f..64ad9cf 100644
+--- a/runner/video.h
++++ b/runner/video.h
+@@ -3,7 +3,9 @@
+ 
+ #include "saturnllr/machine.h"
+ 
+-enum { SATURN_RUNNER_MAX_RGB = (352 + 2 * SATURN_WIDE_MAX_MARGIN) * 240 * 3 };
++/* The wide normal-resolution picture, or 704 x 512 (high resolution, double interlace). */
++enum { SATURN_RUNNER_WIDE_RGB = (352 + 2 * SATURN_WIDE_MAX_MARGIN) * 240 * 3, SATURN_RUNNER_HIGH_RGB = 704 * 512 * 3,
++       SATURN_RUNNER_MAX_RGB = SATURN_RUNNER_WIDE_RGB > SATURN_RUNNER_HIGH_RGB ? SATURN_RUNNER_WIDE_RGB : SATURN_RUNNER_HIGH_RGB };
+ 
+ #ifndef SATURNLLR_WIDE_SIDE_LAYERS
+ #define SATURNLLR_WIDE_SIDE_LAYERS 0x1f
+diff --git a/tests/board.c b/tests/board.c
+index b27fa49..7dab1d2 100644
+--- a/tests/board.c
++++ b/tests/board.c
+@@ -342,10 +342,10 @@ static const uint32_t dmac_bus_error_pool[] = {
+     UINT32_C(0xffffffb0), UINT32_C(0x06000200)
+ };
+ 
+-/* The bus error program again on channel 1, as Radiant Silvergun programs it each VBlank: one word,
+-   a double-interlaced TVMD (0x81c3, 704 x 448), copied to the VDP2 by auto request (CHCR1 0x5601). */
++/* The bus error program again on channel 1, as Radiant Silvergun programs it each VBlank: one word, a TVMD the
++   engine does not draw (0x8004, an exclusive monitor mode), copied to the VDP2 by auto request (CHCR1 0x5601). */
+ static const uint32_t dmac_refused_pool[] = {
+-    UINT32_C(0xffffff90), UINT32_C(0x06000000), UINT32_C(0x81c381c3),
++    UINT32_C(0xffffff90), UINT32_C(0x06000000), UINT32_C(0x80048004),
+     UINT32_C(0x25f80000), UINT32_C(1), UINT32_C(0x5601), UINT32_C(1),
+     UINT32_C(0xffffffb0), UINT32_C(0x06000200)
+ };
+@@ -537,12 +537,79 @@ static int test_dmac_refused_device_write(void)
+         result = saturn_machine_step(machine);
+     CHECK(result == SH2_STEP_BUS_FAULT);
+     const SaturnBusFault *fault = saturn_machine_bus_fault(machine);
+-    CHECK(fault && fault->address == 0x25f80000 && fault->value == 0x81c3 && fault->size == 2 &&
++    CHECK(fault && fault->address == 0x25f80000 && fault->value == 0x8004 && fault->size == 2 &&
+           fault->write && !fault->instruction);
+     saturn_machine_destroy(machine);
+     return 0;
+ }
+ 
++/* 704 x 448 double interlace over an 8-bit VDP1 picture: the shown buffer's row r gives the picture's line 2r + its parity,
++   the kept buffer the other line. 640 dots over a 16-bit buffer show each VDP1 dot twice. */
++static int test_double_interlace_picture(void)
++{
++    static SaturnVdp2 video;
++    static uint8_t shown[SATURN_VDP1_FRAME_SIZE], previous[SATURN_VDP1_FRAME_SIZE], rgb[704 * 512 * 3];
++    unsigned width = 0, height = 0;
++    saturn_vdp2_power_on(&video);
++    CHECK(saturn_vdp2_write(&video, 0x05f80000, 2, 0x80c3));
++    CHECK(saturn_vdp2_write(&video, 0x05f800e0, 2, 0x000c)); /* sprite type C: 8-bit dots, priority bit 7 */
++    CHECK(saturn_vdp2_write(&video, 0x05f800f0, 2, 0x0007));
++    CHECK(saturn_vdp2_write(&video, 0x05f00042, 2, 0x001f)); /* colour 0x21 red */
++    CHECK(saturn_vdp2_write(&video, 0x05f00044, 2, 0x03e0)); /* colour 0x22 green */
++    shown[5 * 1024 + 700] = 0x21;
++    previous[5 * 1024 + 700] = 0x22;
++    SaturnVdp2Sprites frames = {.shown = shown, .previous = previous, .shown_parity = 1, .previous_parity = 0,
++                                .eight_bit = true, .double_interlace = true};
++    CHECK(saturn_vdp2_render_frames(&video, &frames, NULL, 0, 0, rgb, sizeof(rgb), &width, &height));
++    CHECK(width == 704 && height == 448);
++    const uint8_t *odd = rgb + (11 * 704 + 700) * 3, *even = rgb + (10 * 704 + 700) * 3;
++    CHECK(odd[0] == 255 && odd[1] == 0 && even[0] == 0 && even[1] == 255);
++    CHECK(odd[-3] == 0 && odd[-2] == 0 && odd[-1] == 0);
++    frames.eight_bit = false; /* sprite types 8 to F need the 8-bit buffer */
++    CHECK(!saturn_vdp2_render_frames(&video, &frames, NULL, 0, 0, rgb, sizeof(rgb), &width, &height));
++
++    CHECK(saturn_vdp2_write(&video, 0x05f80000, 2, 0x8002));
++    CHECK(saturn_vdp2_write(&video, 0x05f800e0, 2, 0x0020)); /* type 0, RGB dots */
++    memset(shown, 0, sizeof(shown));
++    shown[(3 * 512 + 100) * 2] = 0x80;
++    shown[(3 * 512 + 100) * 2 + 1] = 0x1f;
++    frames = (SaturnVdp2Sprites){.shown = shown};
++    CHECK(saturn_vdp2_render_frames(&video, &frames, NULL, 0, 0, rgb, sizeof(rgb), &width, &height));
++    CHECK(width == 640 && height == 224);
++    CHECK(rgb[(3 * 640 + 200) * 3] == 255 && rgb[(3 * 640 + 201) * 3] == 255 && rgb[(3 * 640 + 202) * 3] == 0);
++    return 0;
++}
++
++/* The VDP1 in double interlace draws only the lines of FBCR DIL's parity, at half the row; 8-bit dots take one byte. */
++static int test_vdp1_double_interlace_dots(void)
++{
++    static SaturnVdp1 sprites;
++    saturn_vdp1_power_on(&sprites);
++    CHECK(saturn_vdp1_write(&sprites, 0x05d00000, 2, 0x0001, 0)); /* TVMR: 8-bit dots */
++    CHECK(!saturn_vdp1_write(&sprites, 0x05d00000, 2, 0x0002, 0)); /* rotation buffers are not drawn */
++    CHECK(saturn_vdp1_write(&sprites, 0x05d00002, 2, 0x000c, 0)); /* FBCR: DIE, odd lines (DIL) */
++    CHECK(saturn_vdp1_write(&sprites, 0x05c00000, 2, 0x0009, 0));   /* system clip 703 x 447 */
++    CHECK(saturn_vdp1_write(&sprites, 0x05c00014, 4, 0x02bf01bf, 0));
++    CHECK(saturn_vdp1_write(&sprites, 0x05c00020, 2, 0x0000, 0));   /* normal sprite, 8 x 2 codes of 8 bits at x 600, y 2 */
++    CHECK(saturn_vdp1_write(&sprites, 0x05c00024, 4, 0x00e00000, 0));
++    CHECK(saturn_vdp1_write(&sprites, 0x05c00028, 4, 0x00200102, 0));
++    CHECK(saturn_vdp1_write(&sprites, 0x05c0002c, 4, 0x02580002, 0));
++    CHECK(saturn_vdp1_write(&sprites, 0x05c00040, 2, 0x8000, 0));
++    for (unsigned i = 0; i < 8; ++i) {
++        CHECK(saturn_vdp1_write(&sprites, 0x05c00100 + i, 1, 0x11, 0));
++        CHECK(saturn_vdp1_write(&sprites, 0x05c00108 + i, 1, 0x22, 0));
++    }
++    CHECK(saturn_vdp1_write(&sprites, 0x05d00004, 2, 1, 0));
++    CHECK(saturn_vdp1_advance(&sprites, 100000, false) == SATURN_VDP1_DRAW_END);
++    uint32_t value;
++    CHECK(saturn_vdp1_read(&sprites, 0x05c80000 + 1024 + 600, 1, &value) && value == 0x22); /* line 3: row 1 */
++    CHECK(saturn_vdp1_read(&sprites, 0x05c80000 + 1024 + 607, 1, &value) && value == 0x22);
++    CHECK(saturn_vdp1_read(&sprites, 0x05c80000 + 1024 + 608, 1, &value) && value == 0);
++    CHECK(saturn_vdp1_read(&sprites, 0x05c80000 + 600, 1, &value) && value == 0);           /* line 2 is the other field's */
++    CHECK(saturn_vdp1_read(&sprites, 0x05c80000 + 2048 + 600, 1, &value) && value == 0);
++    return 0;
++}
++
+ static Sh2StepResult mov_l(Sh2Context *cpu)
+ {
+     return sh2_op_mov_l_pc(cpu, 0, 4);
+@@ -872,7 +939,20 @@ int main(void)
+     CHECK(!(saturn_vdp2_advance(&video, 427 * 4 * 263 - 1) & SATURN_VBLANK_OUT));
+     CHECK(saturn_vdp2_advance(&video, 427 * 4 * 263) == SATURN_VBLANK_OUT);
+     CHECK(saturn_vdp2_read(&video, 0x05f80004, 2, &value) && value == 2);
+-    CHECK(!saturn_vdp2_write(&video, 0x05f80000, 2, 0x80c0));
++    /* Interlace: LSMD 1 and the exclusive monitor modes stay refused; double density counts its fields in TVSTAT's ODD
++       bit and in bit 0 of the latched line. */
++    CHECK(!saturn_vdp2_write(&video, 0x05f80000, 2, 0x8040));
++    CHECK(!saturn_vdp2_write(&video, 0x05f80000, 2, 0x8004));
++    CHECK(saturn_vdp2_write(&video, 0x05f80000, 2, 0x80c3));
++    CHECK(saturn_vdp2_read(&video, 0x05f80004, 2, &value) && value == 2);
++    CHECK(saturn_vdp2_advance(&video, 427 * 4 * 263 + 455 * 4 * 263) & SATURN_VBLANK_OUT);
++    CHECK(saturn_vdp2_read(&video, 0x05f80004, 2, &value) && value == 0);
++    CHECK(!(saturn_vdp2_advance(&video, 427 * 4 * 263 + 455 * 4 * 268) & (SATURN_VBLANK_IN | SATURN_VBLANK_OUT)));
++    CHECK(saturn_vdp2_read(&video, 0x05f80002, 2, &value) && saturn_vdp2_read(&video, 0x05f8000a, 2, &value) && value == 10);
++    CHECK(saturn_vdp2_advance(&video, 427 * 4 * 263 + 455 * 4 * 526) & SATURN_VBLANK_OUT);
++    CHECK(saturn_vdp2_read(&video, 0x05f80004, 2, &value) && value == 2);
++    CHECK(saturn_vdp2_read(&video, 0x05f80002, 2, &value) && saturn_vdp2_read(&video, 0x05f8000a, 2, &value) && value == 1);
++    CHECK(saturn_vdp2_write(&video, 0x05f80000, 2, 0x8000));
+ 
+     static SaturnVdp1 sprites;
+     saturn_vdp1_power_on(&sprites);
+@@ -1353,6 +1433,8 @@ int main(void)
+     CHECK(test_dmac_completion() == 0);
+     CHECK(test_dmac_bus_error() == 0);
+     CHECK(test_dmac_refused_device_write() == 0);
++    CHECK(test_double_interlace_picture() == 0);
++    CHECK(test_vdp1_double_interlace_dots() == 0);
+ 
+     CHECK(test_sound_state() == 0);
+     CHECK(test_state_load_failure() == 0);

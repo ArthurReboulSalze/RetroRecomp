@@ -197,6 +197,10 @@ class SystemProfile(ProfileHooks):
     # `identity_trailer`: the batch appends the report fields the lobby compares to the published executable
     # (retrorecomp/export_identity.py). False for a program that reads data of its own from the end of its file (ScummVM's pack).
     identity_trailer: bool = True
+    # `bundle_home`: its games keep their files where RETRO_RECOMP_HOME says (a bundle's folder) and show the host kit's
+    # « Switch game » tile (retrorecomp/bundle_format.py, docs/BUNDLES.md). The batch records it in the report
+    # (`bundle_home`); only such games go into a bundle. True for a machine whose every data path was checked.
+    bundle_home: bool = False
     netplay_seats: int = 2
     netplay_seats_ceiling: bool = False
     netplay_shared_only: bool = False

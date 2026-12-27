@@ -56,7 +56,7 @@ class KonamiProfile(SystemProfile):
                             arcadeitalia=True, local_catalogue='assets/konami-catalogue.json')
     library_layout = LibraryLayout(folder='konami')
     # The bounded reading of arcade ZIPs, the gates, and what the shared 68000 and Z80 modules of the arcade boards read.
-    stamp_groups = ('arcade_player', 'neogeo_build', 'conversion_gates', 'm68000_boards', 'z80_boards', 'megadrive_z80', 'megadrive_codegen', 'neogeo_codegen', 'musashi_fixes',
+    stamp_groups = ('arcade_player', 'neogeo_build', 'conversion_gates', 'm68000_boards', 'z80_boards', 'megadrive_z80', 'neogeo_codegen', 'musashi_fixes',
                     'm68000_state_rules', 'md_prefetch')
     # After the Capcom boards and before the Neo Geo: this claim rests on the CRC of the program ROMs, the Neo Geo's on names.
     identify = Identify(path_order=28)

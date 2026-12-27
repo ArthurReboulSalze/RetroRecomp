@@ -8,7 +8,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import capcom_sets, cps2_catalogue
+from . import capcom_sets, cps2_catalogue, taken_keys
 from .cps1 import display_title
 
 
@@ -58,7 +58,8 @@ def clone_titles(path: Path) -> tuple[str, ...]:
 
 
 def read_set(path: Path, games: list[dict] | None = None, *, set_name: str | None = None) -> Cps2Set:
-    """Identify, then hash every required file (the key file included); CRC and SHA-1 must both agree."""
-    found = capcom_sets.read_set(FAMILY, path, games, set_name, lambda game: display_title(game['title']), 'cps2',
-                                 lambda game: 'supported')
+    """Identify, then hash every required file (the key file included); CRC and SHA-1 must both agree. A set rebuilt from its own game without its key
+    file is read with its stand-ins (taken_keys)."""
+    found = taken_keys.read(path, games, set_name, cps2_catalogue.by_set, lambda games, set_name: capcom_sets.read_set(
+        FAMILY, path, games, set_name, lambda game: display_title(game['title']), 'cps2', lambda game: 'supported'))
     return Cps2Set(**{name: getattr(found, name) for name in found.__dataclass_fields__})

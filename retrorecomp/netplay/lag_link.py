@@ -49,6 +49,12 @@ class LagLink:
         if setter is not None:
             setter(outcome)
 
+    def unheard(self) -> list:
+        return self.link.unheard()
+
+    def port(self) -> int:
+        return self.link.port()
+
     def close(self) -> None:
         with self._changed:
             self._closed = True

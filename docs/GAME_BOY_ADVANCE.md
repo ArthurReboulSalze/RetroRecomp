@@ -402,7 +402,7 @@ pacing, the controls, the menus, the quick state and the sound.
 | Sound | the engine's mono blocks at 32,768 Hz times a power of two, averaged down to 32,768 Hz, into the kit's ring |
 | Controls | ten buttons (A, B, L, R, Select, Start, the pad), one player; the kit's bindings, autofire and controllers |
 | Quick state | F8 / F9, and ten slots in F2 › Saves: the engine's own container (magic, version, ROM SHA-1), 0.6 MB before it is packed, in `datas/states` |
-| Battery | SRAM, Flash or EEPROM, the engine's raw file in `datas/saves`, written at most every two seconds when it changed and at exit |
+| Battery | SRAM, Flash or EEPROM, the engine's raw file in `datas/saves`, written at most every two seconds when it changed and at exit; a file that another program holds at the start is tried for two seconds, then left alone for the whole run, and the player is told (`native/save_read.h`, 1.15.7) |
 | Reset | a power cycle: the machine is built again in the same process (the window is created again) |
 | Honesty | the interpreter's instruction count and the engine's coverage report (with the addresses it ran), in `datas/learning` |
 | Not yet | the cartridge sensors, the box-art icon on a first conversion without the network, the gameplay feedback record (its number, 21, is reserved and nothing is recorded); Linux: the conversion is witnessed (below), the Linux player was never played |
@@ -450,7 +450,8 @@ every machine's game stamp hashes, is not edited and only the Game Boy Advance g
 * **A finding about the pinned generator.** `gba_recompile.exe` can loop forever on a wrong ARM or Thumb root inside cartridge data (one root of the Minish Cap was enough;
   20 random roots hung it in 3 of 4 seeds; 2,000 random RAM copies alone are fine, 45 s). A poisoned record could therefore make a conversion hang. The converter now stops
   the generator after 300 seconds when rows were received (900 seconds otherwise), turns that into a conversion error, and the conversion is converted again without **all**
-  received rows (qualified ones too: a row that hangs the generator is not a hint worth keeping). It is for the maintainer to report upstream.
+  received rows (qualified ones too: a row that hangs the generator is not a hint worth keeping). It is for the maintainer to report upstream. Since 1.15.7, when
+  it does not end on a pass after one that ran, the conversion first goes back to that pass, once (tested with a simulated hang).
 * **Not done.** The site's limits for the `gba` machine are not regenerated or deployed, no record was uploaded, and the Linux witness is not run: sharing is code and tests
   in the tree, switched on only with the release and the maintainer's seeding. The local carry-over of paths at a pin bump is for later.
 
@@ -665,7 +666,8 @@ a control that never loads differs) passes on Golden Sun, on Windows and on Debi
 
 `gba_fresh_process.py damaged-saves` damages the save file five ways (emptied, cut in half, grown by 64 bytes, noise of the same size, one byte inverted) and starts the game with each. It found a
 **bug of the player**: a save file larger than the chip made the engine stop at its start (exit code 1, "save file too large") and the game never opened. The player now sets such a file aside whole
-(`<file>.damaged`) and starts without a save, as the other machines do. On the delivered F-Zero and The Minish Cap, every form starts the game; the large one is set aside and the game starts as
+(`<file>.unusable-1`, `.damaged` before 1.15.7) and starts without a save, as the other machines do. Since 1.15.7 so is a shorter one (an EEPROM's file has 512 bytes or 8 KB, both are its own):
+the engine read what there was of it, and its next write went over the file; the player is told « Save unreadable: set aside ». What follows was seen before that rule. On the delivered F-Zero and The Minish Cap, every form starts the game; the large one is set aside and the game starts as
 with no save; an emptied file or noise gives a fresh start; a file cut in half or with one byte inverted keeps the profile (the game's own checks and the first half of the file); nothing crashes or
 blocks. Saves written by real hardware are not read.
 
@@ -752,6 +754,33 @@ Arthur's word of 19 and 20 November 2026: the handhelds' link cable joins the mu
 
 The five measures, kept apart: **native code** is counted at match time (entries missed, interpreted instructions) and on the routes below, and 100 % native is claimed only where both are 0 (code a route never reached is unverified, and runs interpreted); **CPU fidelity** is the engine's own link model and its interpreter, compared with mGBA by its author and not again here (on the author's route and on two VS-mode routes the digests of the build with every root removed equal those of the build with the roots: the interpreter charges what the generated code charges; this is a result of those routes, not a proof for every game); **hardware fidelity** is a model of the cable only, cable timing and errors unverified (an interpreted function runs as one block, so the other console's serial events can land up to that function's length late, identically on every PC); **gameplay validation** is routes that reach races, plus Arthur's play test still to come; **physical latency** is unmeasured (the delay tier says "delay", never "zero").
 
+## Games refused at the check (27 December 2026)
+
+One player's report of 1.15.6 named 28 games that stopped with exit code 3 and no message, and 11 whose call-return stack overflowed. Donkey Kong Country failed
+the same way here with an empty library and no received path, so the cause was in the engine. The faults found, each corrected by anchored patches
+(`gba_patches.py`, [UPSTREAMS.md](UPSTREAMS.md)):
+
+| Fault | Seen in | Now |
+| --- | --- | --- |
+| A jump to ARM code kept bit 1 of its address (`bx pc` at an address that is 2 modulo 4), so shifted words ran | Donkey Kong Country, Golden Sun - The Lost Age, Mario Golf - Advance Tour | the address is aligned to a word, in the generated code, the interpreter and the finder |
+| A loop closed by a Thumb `bl` it never returns through filled the 1,024-entry call-return stack before the VBlank | Banjo-Kazooie - Grunty's Revenge | a full stack unwinds the host frames and drops the entries; its size stays 1,024 |
+| An interrupt handler that returns to another thread: R0-R3 and R12 were put back to the old thread's and the old code went on | The Ant Bully | the registers are what the BIOS restores, and the new thread runs |
+| An MSR that clears the mode field left a mode 0, in which the per-VBlank yield never came | Banjo-Kazooie - Grunty's Revenge | bit 4 of the CPSR is always 1 (user mode) |
+
+**Result.** The five games convert: on both scenarios (600 and 3,600 frames) the native run and the engine's interpreter agree on the picture, the cycles, the memory,
+the processor and the sound, with 0 interpreted instructions except 1,437 on the longer run of Mario Golf (three addresses of one work-RAM routine). These are bounded scripted runs; nobody has played them. The Minish Cap, which
+converted before, gives the same picture, cycles, memory, processor and sound on both scenarios with and without the new patches. Matches of
+two seats on one PC (link cable, then one shared console, 1,600 frames) pass for it, Banjo-Kazooie and The Ant Bully.
+
+**Checks without a ROM.** `tools/gba_dispatch_selftest.py` runs an authored cartridge in both modes: nine jumps and mode writes, two loops of calls (one in an interrupt
+handler) and eight thread switches, each instruction equal in cycle, PC, status and registers. `--without <rule>` removes one fix and must fail. On five of the
+45 vector files (BX in Thumb and ARM, LDM/STM, LDR/STR, MSR) nothing fails outside the classes already described; those are not the full set, and the model is not the console. The
+generated half of that check had not linked since the interrupt patches of 30 November; it does again. In ARM state it no longer compares the two low bits of
+R15, which the architecture leaves undefined and the model keeps.
+
+**Not shown.** The other games of the reports were not converted: no dump here. Whether they share these causes will be known when their players convert them again.
+Mega Man Battle Network 3, 4 and 6, whose generator does not end, are in that case; their cause is not known.
+
 ## Static candidates: a trial switch, off
 
 The engine's analysis starts from the entry point and our learned roots; its **pointer-table scan** (`[program] aot_scan_start` / `aot_scan_end`) is not set by the converter. `RETRO_RECOMP_GBA_STATIC_SCAN=1` sets it over the cartridge and lifts the generator's cap (`--max-functions`, 4,096 by default for speculative walks). What it adds is **static candidates**: compiled with the rest, never counted as run or qualified until a route runs them; code the scan does not name stays interpreted and counted. The report says `native_coverage.static_scan`.
@@ -771,6 +800,7 @@ One trial (28 November 2026, Alien Hominid, one conversion, engine identical): f
 | Shared paths (the record, the limits, the received rows' use) | `retrorecomp/gba_knowledge.py`, `tests/test_gba_knowledge.py`, `tools/gba_bogus_rows_audit.py` |
 | Fresh-process checks (state, refusals, save, damaged saves, route), the key-script routes and the save scripts, the pictures along a route, cost of a frame | `tools/gba_fresh_process.py`, `tools/gba_route_captures.py`, `tools/gba_routes/`, `tools/gba_frame_cost.py` |
 | Recompiler, BIOS and game generation, the headless probe host, the key scripts | `retrorecomp/gba_build.py` |
+| The generated code against the interpreter on an authored cartridge: jumps, loops of calls, thread switches (no ROM, no BIOS) | `tools/gba_dispatch_selftest.py`, `tests/test_gba_dispatch_selftest.py` |
 | Tests, with a synthetic cartridge and a faked toolchain (no ROM, no BIOS) | `tests/test_gba_profile.py`, `tests/test_gba_conversion.py`, `tests/test_gba_player.py` |
 
 The report is written by the common builder (`report_schema.write_report`) with the status read from the profile and the five

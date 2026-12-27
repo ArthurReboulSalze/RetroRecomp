@@ -36,6 +36,16 @@ player ROM, with its window, saves, quick states, multiplayer and report. What i
   film froze the player. The replacement is ours; the fact is from MAME's `cdicdic.cpp`. The conversion now names a route whose picture and sound both end long before it.
 - **When a title ends, the player resets itself** and its menu comes back, as CD-RTOS asks the slave processor (command 8A). The pinned engine ignored
   that command and the machine stopped for good after a game over; the replacement is ours, the fact is from MAME's `cdislavehle.cpp`.
+- **A change of disc while the game runs** (the tray out and in again, by the game's own eject or by « Change disc »). The disc status (B0) now carries bit 6 of
+  its disc byte from the first tray closing on, which makes the CD driver ask for the disc base (B1) as the 220 F2's own driver does (42d41c to 42d42e); without
+  it the driver waited for ever for a base it had never asked for. And the first read after a change starts on the data buffer after the last sector's, as the
+  drive's own alternation does: the driver reads the other buffer when two sectors in a row have the same turn, and the file system refused the new disc's label
+  (E$BTyp). The replacements are ours; the driver's side of both is read in the driver's own code, and MAME's `cdislavehle.cpp` and `cdicdic.cpp` do neither (MAME
+  models no tray and no change of disc). A game that never changes disc runs as before.
+  **The drawer a game opens** (Creature Shock opens it itself when it asks for disc 2) is pushed back by the player's next press, with the disc still in:
+  « Change disc » puts the other one in first. Without it, Play on the prompt left the game waiting for the drawer for ever (a black screen); now the game finds
+  the wrong disc and asks again. Only for a game of several discs. While the drawer closes, its status stays « open » (the driver took « busy » for ready).
+  **Known limit**: a disc changed while the game is loading leaves it on its loading screen; change it when the game asks.
 
 | Player ROM (512 KiB) | SHA-1 | |
 |---|---|---|
@@ -86,10 +96,26 @@ Refused, with the reason, on a row that says « Philips CD-i » (never « Unknow
 
 ## 3. What is left out, and why
 
-- **The Digital Video cartridge** (MPEG films): a stage of its own, later. The engine's model of it and its MPEG decoders are not compiled. A disc that
+- **The Digital Video cartridge** (MPEG films): built, tried on one real game so far (below). A game whose disc holds MPEG video is built with the
+  engine's model of the cartridge and its MPEG-1 decoders (`retrorecomp/cdi_dvc.py`) when the player's own cartridge ROM (`vmpega.rom` or MAME's
+  `cdi490a.zip`, 128 KiB of drivers, never shipped) is set in Options (« Find firmware in a folder… » and the BIOS tree find it by its
+  checksum) or lies beside the player ROM; without it, as before. Adding it converts again only the games whose discs hold MPEG video
+  (read whole once per disc to know it, remembered in `datas/cdi-video.json`). A disc that
   needs it starts and shows its own message. Nothing in the label says so, but the sectors do (Form 2 MPEG video or sound): the conversion reads them,
   says it in its log and lists the discs in its report (`digital_video_discs`), and converts anyway. The report also names the missing hardware
   (`missing_hardware`), which the window says on the game's row (« Ready · needs Digital Video ») and in « My games ».
+  **Creature Shock** (Europe, two discs, the player's own dumps, the real cartridge ROM) converts: its Philips logos, loading screen, introduction
+  films with their sound, title menu, options, mission screen and the action level play; every route matches the interpreted reference (code run
+  from the cartridge's own RAM and ROM is translated like the player's; the share still interpreted was 14 % in the first 3,800 fields and 1 to 3 %
+  after, per CPU in the report); a quick state taken during a film loads in a new process to the same pictures, sound and memory; « Resume last
+  session » brings the game back where it was. The mission that asks for disc 2 from disc 1 goes on: the game opens the tray, « Change disc » puts disc 2 in,
+  Play on its prompt starts the disc 2 films (the freeze of this step was in the player's change of disc, above; the interpreted reference had it too).
+  **Playboy's Complete Massage**: its films stopped after a second and the disc's own « your disc is dirty or damaged » showed. It starts a film, stops
+  it and starts it again; the engine kept the four pictures decoded and never shown, its decoder took nothing more and the CD play ended. A play after a
+  stop now drops them (`cdi_dvc.py`); the introduction and a chapter's film then play. No MAME reference: MAME 0.289 emulates no Digital Video cartridge.
+  A conversion's checks do not catch such a case: they compare the game with the interpreted machine, which fails the same way.
+  This says nothing about gameplay validation, hardware fidelity (the decoders are ours, not the chips' microcode) or physical latency. The
+  warning above stays until a game is proved from its first disc to the end.
 - **CD-i Ready** discs are refused (section 2): none has been in hand. No disc with CD audio was read.
 - The second controller, the keyboard, audio CDs in the player's menu and the other player boards.
 
@@ -104,7 +130,7 @@ Refused, with the reason, on a row that says « Philips CD-i » (never « Unknow
 | Picture | up to 768 x 560 (two pixels per line of a field); PAL pixels are shown square (they are within 2 %), NTSC ones 13/16 as wide as tall |
 | Sound | 44.1 kHz stereo; the CD interface gives samples only while it plays, the silence between is added so that the stream is continuous |
 | PAL or NTSC | PAL by default, NTSC on request (`standard_override`); the engine runs both from the PAL crystal, so NTSC is about 0.7 % slow (section 7) |
-| Options | in the converter's Options, page Philips CD-i: **your player ROM** (a file, a ZIP or a folder), which « Find firmware in a folder… » finds too; without it the conversion stops and says so. PAL or NTSC is the video timing of the conversion list. Nothing else |
+| Options | in the converter's Options, page Philips CD-i: **your player ROM** (a file, a ZIP or a folder), which « Find firmware in a folder… » finds too; without it the conversion stops and says so. Optionally your **Digital Video cartridge ROM** (section 3). PAL or NTSC is the video timing of the conversion list. Nothing else |
 | The disc | every disc of the game, held after its program (the neutral disc pack, `retrorecomp/disc_pack.py`), in blocks of eight sectors each compressed with zstd, decoded as the drive reads them; the program itself is published as built, uncompressed |
 
 The rest is the common shell: filters and CRT looks, speed and fast forward, display sync, autofire on the two buttons, per-game preferences, cover and icon.
@@ -261,11 +287,11 @@ The engine's pin and those of the other sources are in [UPSTREAMS.md](UPSTREAMS.
 |---|---|
 | `retrorecomp/systems/philips_cdi.py` | the profile |
 | `retrorecomp/cdi_disc.py`, `cdi_rom.py`, `cdi.py` | the disc label and directories; the table of player ROMs; the input and its identity |
-| `retrorecomp/cdi_engine.py` | the pinned engine and the replacements of its copy |
+| `retrorecomp/cdi_engine.py`, `cdi_dvc.py` | the pinned engine and the replacements of its copy; the Digital Video cartridge's files |
 | `retrorecomp/cdi_translate.py`, `cdi_codegen.py`, `cdi_static.py` | the translated regions; the native steps; the candidates of the OS-9 modules |
 | `retrorecomp/cdi_build.py`, `cdi_conversion.py` | the project of a game; the routes, the comparison with the reference, the checks, the report |
 | `retrorecomp/disc_pack.py`, `native/disc_pack.c` | the discs a game holds, a format shared with the machines that join it |
-| `native/cdi_machine/` | the dispatch of the regions (`cdi_regions.*`), the game's program (`cdi_game.c`), our disc provider, the empty cartridge slot, the clock, the gain table, the search of the steps, the machine's state |
+| `native/cdi_machine/` | the dispatch of the regions (`cdi_regions.*`), the game's program (`cdi_game.c`), our disc provider, the empty cartridge slot or the cartridge's states (`cdi_dvc_*`), the clock, the gain table, the search of the steps, the machine's state |
 | `native/hostkit/adapters/rrhk_cdi.c` | the machine on the common player shell |
 | `tests/test_cdi_*.py`, `tests/test_disc_pack.py`, `tools/disc_pack_selftest.py`, `tools/cdi_translate_selftest.py` | authored discs, ROM tables, routes, modules and packs; no commercial byte |
 

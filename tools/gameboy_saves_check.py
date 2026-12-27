@@ -273,8 +273,8 @@ def run_cartridge(name: str, executable: Path, work: Path, failures: list[str]) 
 
 
 def damaged_cases(game: Path, folder: Path, work: Path, files: dict, battery: str | None, failures: list[str]) -> dict:
-    """A battery file cut short, too long, empty or not a save: the game starts, the file is left as it was, and the automatic save
-    is suppressed (the log says so). The same for the clock file of a cartridge that has one."""
+    """A battery file cut short, too long, empty or not a save: the game starts, the file is set aside whole (the log says so),
+    and the game saves again. The same for the clock file of a cartridge that has one."""
     outcomes = {}
     targets = [(battery, 'battery')] + ([(key, 'clock') for key in files if key.endswith('.rtc')][:1])
     for target, label in targets:
@@ -288,16 +288,17 @@ def damaged_cases(game: Path, folder: Path, work: Path, files: dict, battery: st
             path = copy / 'datas' / 'games' / target
             path.write_bytes(data)
             result = run_game(copy / game.name, copy, 'damaged')
-            same = path.read_bytes() == data
+            aside = path.with_name(path.name + '.unusable-1')
+            same = aside.is_file() and aside.read_bytes() == data
             check(result['exit'] == 0 and result['state'], f'{label} file {case}: the game starts and ends normally', failures)
             if label == 'battery':
                 check(result['flag'] == 0, f'{label} file {case}: the game starts with blank RAM, not with a half save', failures)
             else:
                 check(result['flag'] == 1 and result['clock'] != EXPECTED_CLOCK,
                       f"{label} file {case}: the RAM still loads, the clock is not taken from the damaged file ({result['clock']})", failures)
-            check(same, f'{label} file {case}: the file is left as it was (not overwritten, not deleted)', failures)
-            check('suppressed' in result['output'].lower() or 'rejected' in result['output'].lower(),
-                  f'{label} file {case}: the log says the data was rejected', failures)
+            check(same, f'{label} file {case}: the file is set aside whole (not overwritten, not deleted)', failures)
+            check(label != 'battery' or (path.is_file() and path.stat().st_size == len(files[target])), f'{label} file {case}: the game saves again', failures)
+            check('kept aside' in result['output'].lower(), f'{label} file {case}: the log says it', failures)
             outcomes[f'{label}_{case}'] = {'exit': result['exit'], 'flag': result['flag'], 'file_kept': same}
             shutil.rmtree(copy, ignore_errors=True)
     return outcomes

@@ -12,7 +12,7 @@ def probe(exe,output,name,frames,script=None,*extra,mode=None):
     args=[str(exe),'--headless','--frames',str(frames),'--rtc-seed','1760000000',
           '--report',str(report),'--trace',str(trace)]
     if script:args+=['--script',str(script)]
-    if mode=='aes':args+=['--aes']
+    if mode:args+=['--'+mode]
     result=spawn([*args,*map(str,extra)],cwd=output,timeout=max(240,frames/60*4),capture_output=True)
     check_exit(result,lambda r:RuntimeError(f'{name}: exit {r.returncode}: {r.stderr[-2000:]!r}'))
     data=json.loads(report.read_text(encoding='utf-8'))

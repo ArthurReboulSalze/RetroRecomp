@@ -80,9 +80,9 @@ int geo_get_system(void) { return 1; }   /* an MVS board: the BIOS is region 2 *
 void rr_ng_reference_bind(void) {}
 
 /* ---------------------------------------------------------------- one vector */
-typedef struct { uint32_t reg[19]; int clocks; uint64_t native; int ram_ok; } Outcome;
+typedef struct { uint32_t reg[19]; int clocks; uint64_t native, interpreted; int ram_ok; } Outcome;
 
-static void run_vector(const CorpusCase *t, int reference, Outcome *out) {
+static void run_slice(const CorpusCase *t, int reference, int slice, Outcome *out) {
     clear_bus();
     m68k_pulse_reset();
     m68k_execute(1);   /* a reset charges its own clocks first: spend them, no instruction runs */
@@ -95,14 +95,33 @@ static void run_vector(const CorpusCase *t, int reference, Outcome *out) {
     m68k_set_reg(M68K_REG_PC, t->initial[18]);
     rr_ng_force_reference = reference;
     native_count = fallback_count = 0;
-    out->clocks = m68k_execute(1);
+    out->clocks = m68k_execute(slice);
     out->native = native_count;
+    out->interpreted = fallback_count;
     for (unsigned i = 0; i < 8; ++i) out->reg[i] = m68k_get_reg(NULL, (m68k_register_t)(M68K_REG_D0 + i));
     for (unsigned i = 0; i < 7; ++i) out->reg[8 + i] = m68k_get_reg(NULL, (m68k_register_t)(M68K_REG_A0 + i));
     out->reg[15] = m68k_get_reg(NULL, M68K_REG_USP);
     out->reg[16] = m68k_get_reg(NULL, M68K_REG_ISP);
     out->reg[17] = m68k_get_reg(NULL, M68K_REG_SR);
     out->reg[18] = m68k_get_reg(NULL, M68K_REG_PC) & 0xffffffu;
+}
+
+static void run_vector(const CorpusCase *t, int reference, Outcome *out) { run_slice(t, reference, 1, out); }
+
+/* A branch or a jump to itself runs for a whole slice: both paths must leave it with the same clocks, whether the slice is a multiple of the
+ * instruction's clocks (200) or not (205). The native slice must have run natively from end to end:
+ * one left to the interpreter would only equal itself. Other vectors run one instruction. */
+static int slices_equal(const CorpusCase *t) {
+    static const int slices[] = {200, 205};
+    if (!strstr(t->name, " to itself")) return 1;
+    int equal = 1;
+    for (unsigned i = 0; i < sizeof slices / sizeof *slices; ++i) {
+        Outcome native, reference;
+        run_slice(t, 0, slices[i], &native);
+        run_slice(t, 1, slices[i], &reference);
+        if (!native.native || native.interpreted || native.clocks != reference.clocks || memcmp(native.reg, reference.reg, sizeof native.reg)) equal = 0;
+    }
+    return equal;
 }
 
 /* Every byte the instruction left different from its start must be listed in the vector's final RAM (a byte
@@ -191,7 +210,9 @@ int main(void) {
         g->reference_clock += (unsigned)reference.clocks == t->cycles;
         const int equal = !memcmp(native.reg, reference.reg, sizeof native.reg) && same_bus;
         g->paths_equal += equal;
-        g->paths_clock_equal += native.clocks == reference.clocks;
+        const int clocks_equal = native.clocks == reference.clocks && slices_equal(t);
+        g->paths_clock_equal += clocks_equal;
+        if (!clocks_equal) example(g, 2, t, "native-vs-reference", "clocks differ", -1, 0, 0);
         if (!native_state) example(g, 0, t, "native", bad_native >= 0 ? "register" : "memory", bad_native,
                                    bad_native >= 0 ? t->final[bad_native] : 0, bad_native >= 0 ? native.reg[bad_native] : 0);
         if (!reference_state) example(g, 1, t, "reference", bad_reference >= 0 ? "register" : "memory", bad_reference,

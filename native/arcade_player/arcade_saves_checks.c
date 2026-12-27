@@ -97,6 +97,13 @@ int main(int argc, char **argv)
     check(arcade_saves_close() && byte_at(path, EEPROM_AT + 3) == 33, "nor written over");
     board.saves[1].id = "backup1";
 
+    wchar_t folder[1024];                                                   /* cannot be read, as a file another program holds: left alone, and the player told */
+    rr_wide_copy(folder, 1024, path);
+    rr_wide_append(folder, 1024, L".folder");
+    rr_mkdir(folder);
+    power_on();
+    check(!arcade_saves_begin(folder) && arcade_saves_notice() == 3 && eeprom[3] == 0xff && arcade_saves_close() && rr_exists(folder), "a file that cannot be read is left alone");
+
     FILE *f = rr_fopen(path, L"r+b");
     if (f) { fseek(f, EEPROM_AT, SEEK_SET); fputc(0, f); fclose(f); }
     power_on();

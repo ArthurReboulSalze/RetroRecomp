@@ -28,8 +28,8 @@ class BundledCatalogueTests(unittest.TestCase):
         self.assertEqual(data['source']['revision'], builder.MAME_REVISION)
         self.assertEqual(len(games), 233)
         phase1 = [game for game in games if cps1_catalogue.supported(game)]
-        self.assertEqual(len(phase1), 164)
-        # 145 sets of the CPS-1 boards (31 families, with Forgotten Worlds' dials, Pang! 3's EEPROM and the CPS Changer's Street Fighter
+        self.assertEqual(len(phase1), 166)
+        # 147 sets of the CPS-1 boards (31 families, with sf2ee and sf2ue's B-board since 21 December 2026, with Forgotten Worlds' dials, Pang! 3's EEPROM and the CPS Changer's Street Fighter
         # Zero since 13 December 2026) and the 19 sets of the QSound boards (6 families), which were a tier of their own
         # (experimental) from 1.6.7 and have been 'supported' like the others since 5 November 2026
         experimental = {game['set'] for game in games if cps1_catalogue.supported(game) and cps1_catalogue.tier(game) != 'supported'}
@@ -37,7 +37,7 @@ class BundledCatalogueTests(unittest.TestCase):
         self.assertLessEqual({'forgottn', 'lostwrld', 'pang3', 'sfzch', 'wofch'}, experimental)
         qsound = [game for game in phase1 if game['machine'] == 'qsound']
         self.assertEqual((len(qsound), len({game['parent'] or game['set'] for game in qsound})), (19, 6))
-        self.assertEqual(len(phase1) - len(qsound), 145)
+        self.assertEqual(len(phase1) - len(qsound), 147)
         self.assertEqual(len({game['parent'] or game['set'] for game in phase1 if game['machine'] != 'qsound'}), 31)
         self.assertEqual(sum(game['rotation'] == 270 for game in phase1), 13)
         for game in games:
@@ -47,6 +47,8 @@ class BundledCatalogueTests(unittest.TestCase):
         sets = cps1_catalogue.by_set()
         self.assertEqual((sets['ffight']['board'], sets['ffight']['mapper']), ('CPS_B_04', 'S224B'))
         self.assertEqual(sets['sf2']['ports'][0], 0x36)
+        for name in ('sf2ee', 'sf2ue'):      # World 910228: their B-board maps the CPS-B registers at 0x8001c0
+            self.assertEqual((sets[name]['support'], sets[name]['init'], sets[name]['tier']), ('phase1', 'init_sf2ee', 'supported'), name)
         self.assertEqual((sets['wof']['support'], sets['wof']['reason'], sets['wof']['tier']), ('phase1', '', 'supported'))
         self.assertEqual(cps1_catalogue.tier(sets['ffight']), 'supported')
         for name in ('forgottn', 'pang3', 'sfzch', 'wofch'):

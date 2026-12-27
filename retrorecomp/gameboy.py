@@ -482,7 +482,8 @@ def convert_game_boy(rom_path: Path, *, title: str | None = None, output: Path |
         with timings.phase('compile'):
             profile_used, profile_reason = install_profile(project, variant.model)
             if profile_reason:      # empty when the measure does not exist for this compiler
-                emit(f"Game Boy runtime profile: {profile_reason}.")
+                emit(f"Game Boy runtime profile: {profile_reason}." if profile_used else
+                     f"WARNING: Game Boy runtime profile NOT applied: {profile_reason}. The game is complete; its runtime is built without this speed measure.")
             run([cmake, "-S", project, "-B", project / "build", "-G", generator, *cmake_target_args(),
                  "-DGBRECOMP_GENERATED_OPT_LEVEL=2",
                  f"-DGBRECOMP_GENERATED_COMPILE_JOBS={compile_jobs}",
@@ -631,6 +632,8 @@ def convert_game_boy(rom_path: Path, *, title: str | None = None, output: Path |
         "conversion_wall_seconds": round(time.perf_counter() - started, 6)}
     write_report(destination / "conversion-report.json", report)
     emit("Game Boy CPU comparisons passed. Hardware and full gameplay remain unverified.")
+    if profile_reason and not profile_used:     # said again at the end, where it is read (1.15.0 to 1.15.6 built without it and only the log's middle knew)
+        emit(f"WARNING: built without the recorded runtime profile (report field runtime_profile): {profile_reason}.")
     emit(f"Game Boy conversion: {report['conversion_wall_seconds']:.1f}s total; "
          f"translation {stage_seconds['translation']:.1f}s, build {stage_seconds['build']:.1f}s, "
          f"coverage tests {stage_seconds['coverage_probes']:.1f}s, "

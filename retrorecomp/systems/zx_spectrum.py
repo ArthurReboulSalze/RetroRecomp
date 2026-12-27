@@ -62,6 +62,10 @@ class ZxSpectrumProfile(SystemProfile):
     # that every machine's stamp moved once. Nothing is recorded under it yet: the game never starts the recorder, as on the MSX.
     feedback_kinds = frozenset({28})
     records_play = False                                 # no game of this machine writes a record yet
+    # Its game keeps its quick state, save slots, last session, player.cfg, pad keys, settings and profiles where RETRO_RECOMP_HOME says
+    # (zxs_player.c's prepare_data_folder and the kit, native/hostkit/hostkit_home.h): it can be stored in a bundle (docs/BUNDLES.md)
+    # and keeps the same files there as alone.
+    bundle_home = True
     fallback_display = 'cycles'
     # The banked Z80 chain's generator and core, the counted fallback's reference interpreter, and the ROMs' permission notice
     # (every game holds a Spectrum ROM, the player's own or the pinned one).

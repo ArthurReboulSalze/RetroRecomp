@@ -740,7 +740,7 @@ class CheckTests(unittest.TestCase):
         self.assertEqual(lobby_check.compare(host, host), 0)
         self.assertEqual(lobby_check.compare(host, host_pick(sources='22' * 32)), 0)                       # NES: other learned paths, same game
         self.assertEqual(lobby_check.compare(host_pick('snes'), host_pick('snes', sources='22' * 32)), lobby_check.R_SOURCES)
-        self.assertEqual(lobby_check.compare(host, host_pick(version='1.7.8')), lobby_check.R_CONVERTER)
+        self.assertEqual(lobby_check.compare(host, host_pick(version='1.7.8', sources='22' * 32)), lobby_check.R_CONVERTER)
         self.assertEqual(lobby_check.compare(host, host_pick(engine='ee' * 32)), lobby_check.R_ENGINE)
         self.assertEqual(lobby_check.compare(host, host_pick(options={'standard_override': 'pal'})), lobby_check.R_OPTIONS)
         self.assertEqual(lobby_check.compare(host, host_pick(firmware='9' * 64)), lobby_check.R_FIRMWARE)
@@ -749,6 +749,26 @@ class CheckTests(unittest.TestCase):
         # a host that claims a mode this converter does not give the machine cannot weaken the comparison
         weak = control.Game(**{**host_pick('snes').__dict__, 'mode': control.MODE_PORTABLE, 'sources': bytes(32)})
         self.assertEqual(lobby_check.compare(weak, host_pick('snes')), lobby_check.R_SOURCES)
+
+    def test_two_converter_versions_play_together_when_the_whole_identity_is_equal_and_only_then(self):
+        """Review of 20 December, N8: each release split the players though no stamp of their machine had moved. The engine digest
+        holds the native files and not the converter's generators: what those changed is seen in the generated sources only, so
+        they must be equal too, on the machines that skip them between two exports of one version (PORTABLE) as well."""
+        for machine in ('nes', 'snes'):
+            host, older = host_pick(machine, version='1.15.6'), host_pick(machine, version='1.15.4')
+            self.assertEqual(lobby_check.compare(host, older), 0, machine)
+            self.assertEqual(lobby_check.compare(older, host), 0, machine)
+            learned = host_pick(machine, version='1.15.4', sources='22' * 32)          # learned paths, or another generator: no telling
+            self.assertTrue(lobby_check.compare(host, learned) & lobby_check.R_CONVERTER, machine)
+            for changed in ({'engine': 'ee' * 32}, {'options': {'standard_override': 'pal'}}, {'firmware': '9' * 64}):
+                self.assertNotEqual(lobby_check.compare(host, host_pick(machine, version='1.15.4', **changed)), 0, (machine, changed))
+        unsaid = control.Game(**{**host_pick(version='1.15.6').__dict__, 'sources': bytes(32)})       # a host that names no sources
+        self.assertEqual(lobby_check.compare(unsaid, control.Game(**{**host_pick(version='1.15.4').__dict__, 'sources': bytes(32)})),
+                         lobby_check.R_CONVERTER)
+        mine = Scratch(self)
+        entry = mine.add(report(version='1.15.4'), version='1.15.4')
+        answer = mine.library().check(host_pick(version='1.15.6'))
+        self.assertEqual((answer.status, answer.found, answer.version, answer.text), (control.CHECK_SAME, entry, (1, 15, 4), 'same game'))
 
     def test_a_guest_looks_in_its_own_library_and_answers_same_other_or_not_found(self):
         mine = Scratch(self)
@@ -761,7 +781,7 @@ class CheckTests(unittest.TestCase):
         self.assertEqual(mine.library().check(pick).status, control.CHECK_MISSING)
         mine.add(None, exe=False)                                                        # an entry with no report and no executable
         self.assertEqual(mine.library().check(pick).status, control.CHECK_MISSING)
-        old = mine.add(report(version='1.7.3'), version='1.7.3')
+        old = mine.add(report(version='1.7.3', sources='44' * 32), version='1.7.3')
         answer = mine.library().check(pick)
         self.assertEqual((answer.status, answer.reasons, answer.version, answer.found), (control.CHECK_OTHER, lobby_check.R_CONVERTER, (1, 7, 3), old))
         self.assertEqual(answer.text, 'same game, other version (reconvert: converter version)')
@@ -829,7 +849,7 @@ class CheckTests(unittest.TestCase):
         answer = whole.library().check(pick)
         self.assertEqual((answer.status, answer.found), (control.CHECK_SAME, same))
         other = Scratch(self)
-        other.add(dict(report(version='1.7.3'), rebuilt=True), version='1.7.3')
+        other.add(dict(report(version='1.7.3', sources='44' * 32), rebuilt=True), version='1.7.3')
         answer = other.library().check(pick)
         self.assertEqual((answer.status, answer.reasons), (control.CHECK_OTHER, lobby_check.R_CONVERTER))
         self.assertFalse(lobby_check.rebuilt(report()) or lobby_check.rebuilt(None) or lobby_check.rebuilt(dict(report(), rebuilt=False)))
@@ -839,8 +859,8 @@ class CheckTests(unittest.TestCase):
         mine.add(report(version='1.7.1', engine='01' * 32, firmware='9' * 64), modified=1)         # three differences
         two = mine.add(report(version='1.7.2', engine='02' * 32), modified=2)                       # two
         self.assertEqual(mine.library().check(host_pick()).found, two)
-        one = mine.add(report(version='1.7.3'), modified=3)
-        newer = mine.add(report(version='1.7.4'), modified=4)                                       # one, and newer
+        one = mine.add(report(version='1.7.3', sources='44' * 32), modified=3)
+        newer = mine.add(report(version='1.7.4', sources='44' * 32), modified=4)                                       # one, and newer
         answer = mine.library().check(host_pick())
         self.assertEqual((answer.reasons, answer.found), (lobby_check.R_CONVERTER, newer))
         answer = mine.library().check(host_pick(version='1.7.3'))
@@ -890,6 +910,17 @@ class CheckTests(unittest.TestCase):
         self.assertIn('cannot be read', mine.library().game_of(nes).reason)
         self.assertEqual(lobby_check.game_config(nes), {'exe': nes.executable, 'cwd': str(Path(nes.executable).parent)})
 
+    def test_an_export_of_another_machine_is_never_the_hosts_game_whatever_machine_the_host_names(self):
+        """A row found by its executable alone may not know its machine: its report does. A host that names another machine
+        for the same dump (the late-join gate reads that name) does not get « the same game » for it."""
+        mine = Scratch(self)
+        entry = mine.add(report(machine='amiga'), machine='')
+        pick = host_pick()
+        self.assertEqual((pick.machine, entry.system), ('nes', ''))
+        self.assertEqual(mine.library().check(pick).status, control.CHECK_MISSING)
+        mine.add(report(), machine='')
+        self.assertEqual(mine.library().check(pick).status, control.CHECK_SAME)
+
     def test_the_library_is_the_one_given_and_never_the_real_one(self):
         scratch = Scratch(self)
         # Resolved on both sides: a Windows temp folder may be given by its 8.3 short name (RUNNER~1) and kept long.
@@ -931,6 +962,21 @@ class ModelTests(unittest.TestCase):
         self.assertEqual(list(model.chat), [{'sender': 1, 'name': 'Nadia', 'text': 'hi', 'ascii': 'hi', 'phrase': 0}])
         self.assertEqual((model.last_launch['names'], model.last_back, model.matches[0]['outcome'], model.errors[0]['detail']),
                          (['Arthur', 'Nadia'], {'match_id': 1, 'reason': 'ended'}, 'ended', 'busy'))
+
+    def test_a_match_that_never_started_because_udp_is_closed_says_so_on_either_side(self):
+        from types import SimpleNamespace
+        from retrorecomp.netplay import lobby_client, room_worker
+        link = SimpleNamespace(unheard=lambda: ['Karl'], port=lambda: 24611)
+        self.assertEqual(room_worker.udp_closed(SimpleNamespace(gate_seconds=20.0), link), {'names': ['Karl'], 'port': 24611})
+        self.assertIsNone(room_worker.udp_closed(SimpleNamespace(gate_seconds=0.0), link), 'the match had started')
+        self.assertIsNone(room_worker.udp_closed(SimpleNamespace(gate_seconds=3.0), link), 'a player closed the game at once')
+        self.assertIsNone(room_worker.udp_closed(SimpleNamespace(gate_seconds=20.0), SimpleNamespace(unheard=lambda: [], port=link.port)))
+        model = lobby_client.LobbyModel()
+        model.apply({'event': 'match_over', 'match_id': 1, 'outcome': 'seat_silent', 'detail': 'x'})
+        self.assertEqual(list(model.notices), [])
+        model.apply({'event': 'match_over', 'match_id': 2, 'outcome': 'seat_silent', 'detail': 'x',
+                     'udp_closed': {'names': ['Karl'], 'port': 24611}})
+        self.assertEqual(list(model.notices), [{'code': 'udp_closed', 'detail': '', 'words': {'name': 'Karl', 'port': '24611'}}])
 
     def test_the_model_is_bounded(self):
         model = lobby_client.LobbyModel()

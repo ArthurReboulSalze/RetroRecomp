@@ -30,7 +30,23 @@ WINDOW = 0x420                          # the 68000's second program: run at $88
 ROUNDS = 0x1800
 # MOVE #$2700,SR ; here: MOVE.W #1,6(A5) ; NOP ; MOVE.W #0,6(A5) ; DBRA D5,here ; MOVE #$2300,SR ; RTS: the cartridge's bus taken and given back, with no interrupt while its vectors are away
 PAUSES = (0x46FC, 0x2700, 0x3B7C, 0x0001, 0x0006, 0x4E71, 0x3B7C, 0x0000, 0x0006, 0x51CD, 0xFFF0, 0x46FC, 0x2300, 0x4E75)
-HANDLER, SOUND = 0x600, 0x680           # where the cartridge holds the 68000's vertical interrupt and the Z80's program
+HANDLER, SOUND = 0x800, 0x880           # where the cartridge holds the 68000's vertical interrupt and the Z80's program
+
+# What the 68000 leaves in the ports $A15120 to $A15126, once the talk is over: (what, the port, the value, its instructions). TAS reads and writes in one unbroken cycle, which the Mega Drive's
+# bus does not complete: the write is lost whatever the address, on the adapter too (docs/CPU_68000.md). Both paths share the instruction's body, so only a written value shows a mistake; in brackets, what the mistake leaves.
+CASES = (
+    ('TAS on two communication ports loses its write [$81C1]', 0x20, 0x0141,
+     (0x3B7C, 0x0141, 0x0020, 0x4AED, 0x0020, 0x4AED, 0x0021)),                                    # MOVE.W #$0141,$20(A5) ; TAS $20(A5) ; TAS $21(A5)
+    ("TAS on the adapter's DREQ length loses its write [$8104]", 0x22, 0x0104,
+     (0x3B7C, 0x0104, 0x0010, 0x4AED, 0x0010, 0x3B6D, 0x0010, 0x0022)),                            # MOVE.W #$0104,$10(A5) ; TAS $10(A5) ; MOVE.W $10(A5),$22(A5)
+    ('TAS on work RAM and TAS (A0)+ lose their write [$82C1]', 0x24, 0x0241,
+     (0x33FC, 0x0241, 0x00FF, 0x0200, 0x4AF9, 0x00FF, 0x0200,                                      # MOVE.W #$0241,$FF0200 ; TAS $FF0200
+      0x41F9, 0x00FF, 0x0201, 0x4AD8, 0x3B79, 0x00FF, 0x0200, 0x0024)),                            # LEA $FF0201,A0 ; TAS (A0)+ ; MOVE.W $FF0200,$24(A5)
+    ('NEGX of zero with X set borrows: C, X and N [$2708 without the borrow]', 0x26, 0x2719,
+     (0x7C00, 0x44FC, 0x0014, 0x4086, 0x40ED, 0x0026)),                                            # MOVEQ #0,D6 ; MOVE #$14,CCR ; NEGX.L D6 ; MOVE SR,$26(A5)
+)
+# CLR.B $FFFF10 ; here: TAS $FFFF10 ; BEQ here: a wait on TAS, over when the Z80 has counted and not by the TAS's own write
+TAS_WAIT = (0x4239, 0x00FF, 0xFF10, 0x4AF9, 0x00FF, 0xFF10, 0x67F8)
 
 
 def _words(*values: int) -> bytes:
@@ -54,6 +70,7 @@ def main_programs() -> tuple[bytes, bytes]:
                     0xD26D, 0x002A, 0x342D, 0x002E, 0xB541, 0xE359,     # ADD.W $2A(A5),D1 ; MOVE.W $2E(A5),D2 ; EOR.W D2,D1 ; ROL.W #1,D1
                     0x0C40, ROUNDS, 0x66E8,                             # CMPI.W #ROUNDS,D0 ; BNE
                     0x3B41, 0x002C,                                     # MOVE.W D1,$2C(A5)
+                    *(word for case in CASES for word in case[3]),         # here, before the interrupts: later, the waits below shift and the edge of the vertical interrupt is no longer met asleep
                     # the Z80's program, then interrupts at the bottom of the picture:
                     0x4279, 0x00FF, 0x0000, 0x4239, 0x00FF, 0xFF10,     # CLR.W $FF0000 ; CLR.B $FFFF10
                     0x33FC, 0x0100, 0x00A1, 0x1100, 0x33FC, 0x0100, 0x00A1, 0x1200, 0x0839, 0x0000, 0x00A1, 0x1100, 0x66F6,
@@ -62,6 +79,7 @@ def main_programs() -> tuple[bytes, bytes]:
                     0x33FC, 0x8124, 0x00C0, 0x0004, 0x46FC, 0x2300,     # MOVE.W #$8124,$C00004 ; MOVE #$2300,SR
                     # the program of PAUSES in RAM: the window is gone while the 68000 has the cartridge's bus
                     *(word for index in range(0, len(PAUSES), 2) for word in (0x33FC, PAUSES[index], 0x00FF, 0x0100 + 2 * index, 0x33FC, PAUSES[index + 1], 0x00FF, 0x0102 + 2 * index)),
+                    *TAS_WAIT,
                     # then the four-player adapter for ever, its twelve steps spread over several frames, after two waits:
                     0x13FC, 0x0060, 0x00A1, 0x0009,                     # MOVE.B #$60,$A10009: TH and TR are ours
                     0x3C39, 0x00FF, 0x0000, 0x7800,                     # again: MOVE.W $FF0000,D6 ; MOVEQ #0,D4
@@ -242,6 +260,10 @@ def check(engine: Path, compiler: Path, sdl: Path, folder: Path, defect=None) ->
     print(f"the 68000's result {result:04x}; 68000 native {report['native_entries']}, interpreted {report['interpreted_opcodes']}; "
           f"master {board['master']['native']} native, {board['master']['interpreted']} interpreted; slave {board['slave']['native']}, {board['slave']['interpreted']}")
     image = (folder / 'native.ppm').read_bytes()
+    for what, port, value, _ in CASES:
+        found = int(board['ports'][2 * (port - 0x20):2 * (port - 0x20) + 4], 16)
+        if found != value:
+            wrong.append(f'not true: {what}: ${value:04X} expected, ${found:04X} found')
     for what, good in (('each point of the picture is the one drawn', image == b'P6\n320 224\n255\n' + picture() * 224),
                        ('no access of the 68000 far behind the SH-2', board['late_most'] < 600), ('the SH-2 clock', board['time'] == FRAMES * 262 * 3420 * 3 // 7), ('the adapter is on and the SH-2 run', board['adapter'] and board['running']), ('the 68000 finished its talk', board['ports'][16:20] == f'{ROUNDS:04x}'),
                        ('no 68000 instruction was interpreted', report['interpreted_opcodes'] == 0), ('no fault', not report['execution_fault']),
@@ -270,6 +292,8 @@ DEFECTS = (
     ('the clocks of the turn a woken 68000 runs again are counted twice', 's32x_wait68.inc', 'g_audio_cycle_counter -= done; ', ''),
     ('a 68000 loop that counts is taken for a wait', 's32x_wait68.inc', '!memcmp(&g_cpu, &w68.cpu, sizeof g_cpu) && ', ''),
     ("the Z80's bus cycles do not overlap the internal clocks of a sleeping 68000", 's32x_wait68.inc', '    w68.left -= over;\n', ''),
+    ('the write of a 68000 TAS arrives', '**/*.c', 'rr_md_cpu_lost_write();\n', 'write_ea_ex(ins, ins->src_ea, M68K_SIZE_B, &er, v | 0x80u, 1);\n'),
+    ('NEGX of zero with X set does not borrow', '**/*.c', 'if (x) g_cpu.SR |= SR_C | SR_X;\n', '\n'),
     ("the 68000's time comes from the engine's 32-bit clock", 's32x_md.c', '    const uint64_t t = clock32(line_start + machine_vdp_phase());', '    extern uint64_t machine_cart_stamp(void); const uint64_t t = clock32(machine_cart_stamp());'),
     ('the SH-2 run at 2/7 of the master clock', 's32x_md.c', 'return master * 3 / 7;', 'return master * 2 / 7;'),
 )

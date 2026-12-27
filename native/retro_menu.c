@@ -218,10 +218,13 @@ int rr_menu_panel_unit(int w, int h, int percent) {
     }
     return best;
 }
+static int drawn_x, drawn_y, drawn_unit;
+static bool listing;                   /* the menus are drawing: what can be pressed is listed (rr_menu_hot) */
 void rr_menu_panel_layout(SDL_Renderer *renderer, int percent, int *x, int *y, int *scale) {
     int w, h; SDL_GetRendererOutputSize(renderer, &w, &h);
     const int k = rr_menu_panel_unit(w, h, percent);
     *x = (w - 256 * k) / 2; *y = (h - 192 * k) / 2; *scale = k;
+    if (listing) { drawn_x = *x; drawn_y = *y; drawn_unit = k; }
 }
 
 void rr_menu_box(SDL_Renderer *r, int ox, int oy, int unit,
@@ -295,7 +298,42 @@ void rr_menu_begin_panel(SDL_Renderer *r, int ox, int oy, int unit) {
 /* A list that scrolls (Arthur, 6 December 2026: « une petite flèche en bas à droite qui indique qu'il y a des options qu'on peut
  * faire défiler »): a small gold arrow at the right edge, x 244 to 248, pointing down on the line `bottom` while rows lie below,
  * and up on the line `top` while rows lie above; nothing when everything fits. `top` and `bottom` are lines' tops, in units. */
+static RrMenuHot hot[RR_MENU_HOTS];
+static int hots;
+static bool more[2], by_touch, fresh, buttons_above;      /* buttons_above: a line of buttons drawn at RR_MENU_HINT_LINE */
+void rr_menu_hot_begin(bool by_finger) { hots = 0; more[0] = more[1] = false; by_touch = by_finger; listing = fresh = true; buttons_above = false; }
+void rr_menu_hot_end(void) { by_touch = listing = false; }
+bool rr_menu_hot_fresh(void) { const bool was = fresh; fresh = false; return was; }
+void rr_menu_hot(int ox, int oy, int unit, int x, int y, int w, int h, int *row, int value, int key) {
+    if (!listing || hots >= RR_MENU_HOTS) return;
+    hot[hots++] = (RrMenuHot){ox + x * unit, oy + y * unit, w * unit, h * unit, row, value, NULL, 0, key, NULL, false};
+}
+void rr_menu_hot_also(int *row, int value) { if (listing && hots) { hot[hots - 1].row2 = row; hot[hots - 1].value2 = value; } }
+void rr_menu_hot_flag(bool *flag, bool on) { if (listing && hots) { hot[hots - 1].flag = flag; hot[hots - 1].on = on; } }
+void rr_menu_shown_layout(int *ox, int *oy, int *unit) { *ox = drawn_x; *oy = drawn_y; *unit = drawn_unit; }
+const RrMenuHot *rr_menu_hot_at(int x, int y) {
+    for (int i = hots - 1; i >= 0; --i)      /* the one drawn last is on top */
+        if (x >= hot[i].x && y >= hot[i].y && x < hot[i].x + hot[i].w && y < hot[i].y + hot[i].h) return &hot[i];
+    return NULL;
+}
+const RrMenuHot *rr_menu_hot_edge(bool last) {
+    const RrMenuHot *best = NULL;
+    for (int i = 0; i < hots; ++i)
+        if (hot[i].row && (!best || (hot[i].row == best->row && (last ? hot[i].value > best->value : hot[i].value < best->value)))) best = &hot[i];
+    return best;
+}
+bool rr_menu_more(bool below) { return more[below]; }
+bool rr_menu_touch(void) { return by_touch; }
+
+int rr_menu_window(int *first, int row, int count, int shown) {
+    if (row < *first) *first = row;
+    if (row >= *first + shown) *first = row - shown + 1;
+    if (*first > count - shown) *first = count - shown;
+    if (*first < 0) *first = 0;
+    return *first;
+}
 void rr_menu_scroll_marks(SDL_Renderer *r, int ox, int oy, int unit, int top, int bottom, bool above, bool below) {
+    if (listing) { more[0] = above; more[1] = below; }
     for (int i = 0; i < 3; ++i) {
         if (above) rr_menu_box(r, ox, oy, unit, 246 - i, top + 3 + i, 1 + 2 * i, 1, RR_MENU_GOLD, 255);
         if (below) rr_menu_box(r, ox, oy, unit, 244 + i, bottom + 4 + i, 5 - 2 * i, 1, RR_MENU_GOLD, 255);
@@ -446,6 +484,11 @@ static const uint64_t icon_help[18] = {
     0x0ull, 0x555000000ull, 0x5aaa500000ull, 0x1aaaaa40000ull, 0x1abfea40000ull, 0x6afafa90000ull, 0x6afafa90000ull,
     0x6afaaa90000ull, 0x6abeaa90000ull, 0x6aafaa90000ull, 0x6aafaa90000ull, 0x6aaaaa90000ull, 0x6aafaa90000ull,
     0x1aafaa40000ull, 0x1aaaaa40000ull, 0x5aaa500000ull, 0x555000000ull, 0x0ull};
+/* A bundle's game (docs/BUNDLES.md, 6 December 2026): the F2 tile « Switch game », two cartridges with their labels, an arrow each way. */
+static const uint64_t icon_switch_game[18] = {
+    0x0ull, 0x0ull, 0x0ull, 0x155550000055554ull, 0x1aaa9000006aaa4ull, 0x1bff9000006ffe4ull, 0x1bff90c0006ffe4ull, 0x1bff93d5546ffe4ull,
+    0x1aaa90c0006aaa4ull, 0x1aaa9000006aaa4ull, 0x1aaa9000306aaa4ull, 0x1aaa91557c6aaa4ull, 0x1aaa9000306aaa4ull, 0x16aa5000005aa94ull,
+    0x55540000015550ull, 0x0ull, 0x0ull, 0x0ull};
 /* <row icons> */
 /* Row icons (1.7.5): 9 x 9, at the left of the rows of the control, options and graphics pages. Drawn by hand (the drawing
  * and its packing script are kept with the interface notes); a face button is the ring with its letters drawn inside. */
@@ -509,7 +552,7 @@ static const struct { const uint64_t *rows; unsigned char w, h; } icons[RR_ICON_
     {icon_pass, 30, 18}, {icon_give, 30, 18}, {icon_sharing, 30, 18},
     {icon_controls, 30, 18}, {icon_display_window, 30, 18}, {icon_display_pixel, 30, 18}, {icon_display_fit, 30, 18},
     {icon_display_stretch, 30, 18}, {icon_wheel, 30, 18}, {icon_mouse, 30, 18}, {icon_pistol, 30, 18}, {icon_saves, 30, 18},
-    {icon_help, 30, 18},
+    {icon_help, 30, 18}, {icon_switch_game, 30, 18},
     /* <row table> */
     {icon_row_up, 9, 9}, {icon_row_down, 9, 9}, {icon_row_left, 9, 9}, {icon_row_right, 9, 9}, {icon_row_button, 9, 9},
     {icon_row_start, 9, 9}, {icon_row_select, 9, 9}, {icon_row_coin, 9, 9}, {icon_row_pause, 9, 9}, {icon_row_quit, 9, 9},
@@ -623,7 +666,7 @@ int rr_menu_keycap(SDL_Renderer *r, int ox, int oy, int unit, int x, int y, cons
  * only spaces sit beside a '/' or a '+' ("Enter / A", "Ctrl+Alt+K"); anything else stays ordinary text. */
 typedef struct { const char *key; size_t key_length; const char *word; size_t word_length; } HintPart;
 static bool key_like(const char *s, size_t n) {
-    if (!n || n > 14) return false;
+    if (!n || n > 15) return false;
     for (size_t i = 0; i < n; ++i)
         if (s[i] == ' ' && !((i && (s[i - 1] == '/' || s[i - 1] == '+')) || (i + 1 < n && (s[i + 1] == '/' || s[i + 1] == '+')))) return false;
     return true;
@@ -663,14 +706,96 @@ int rr_menu_hints_width(const char *text) {
     return hint_width(parts, hint_parts(text, parts, 6));
 }
 /* Draws the line from x; wider than `available`, it is drawn as plain narrowed text instead (never clipped). */
+/* The key a hint names, in the five languages of the games: what a press on the hint sends (0: nothing it could send, the arrows). */
+static int hint_key(const char *key, size_t length) {
+    static const struct { const char *name; int key; } names[] = {
+        {"Enter", SDL_SCANCODE_RETURN}, {"Entree", SDL_SCANCODE_RETURN}, {"Invio", SDL_SCANCODE_RETURN}, {"Intro", SDL_SCANCODE_RETURN}, {"Eingabe", SDL_SCANCODE_RETURN},
+        {"Esc", SDL_SCANCODE_ESCAPE}, {"Echap", SDL_SCANCODE_ESCAPE}, {"Delete", SDL_SCANCODE_DELETE}, {"Del", SDL_SCANCODE_DELETE},
+        {"Suppr", SDL_SCANCODE_DELETE}, {"Canc", SDL_SCANCODE_DELETE}, {"Supr", SDL_SCANCODE_DELETE}, {"Entf", SDL_SCANCODE_DELETE},
+        {"S", SDL_SCANCODE_S}, {"K", SDL_SCANCODE_K}, {"-", SDL_SCANCODE_MINUS}, {"Home", SDL_SCANCODE_HOME}, {"Inizio", SDL_SCANCODE_HOME},
+        {"Inicio", SDL_SCANCODE_HOME}, {"Pos1", SDL_SCANCODE_HOME}, {"Debut", SDL_SCANCODE_HOME},
+        {"A", RR_MENU_HOT_PAD(SDL_CONTROLLER_BUTTON_A)}, {"B", RR_MENU_HOT_PAD(SDL_CONTROLLER_BUTTON_B)},
+        {"X", RR_MENU_HOT_PAD(SDL_CONTROLLER_BUTTON_X)}, {"Y", RR_MENU_HOT_PAD(SDL_CONTROLLER_BUTTON_Y)},
+        {"Start", RR_MENU_HOT_PAD(SDL_CONTROLLER_BUTTON_START)},
+        {"Left/Right", SDL_SCANCODE_LEFT}, {"</>", SDL_SCANCODE_LEFT}, {"Space", SDL_SCANCODE_SPACE}, {"Espace", SDL_SCANCODE_SPACE}, {"Spazio", SDL_SCANCODE_SPACE},
+        {"Espacio", SDL_SCANCODE_SPACE}, {"Leertaste", SDL_SCANCODE_SPACE}, {"Gauche/Droite", SDL_SCANCODE_LEFT}, {"Sinistra/Destra", SDL_SCANCODE_LEFT},
+        {"Izquierda/Derecha", SDL_SCANCODE_LEFT}, {"Izq/Der", SDL_SCANCODE_LEFT}, {"Izq./Der.", SDL_SCANCODE_LEFT}, {"Sin./Des.", SDL_SCANCODE_LEFT}, {"Links/Rechts", SDL_SCANCODE_LEFT}};
+    for (int whole = 1; whole >= 0; --whole) {
+        size_t n = length;
+        if (!whole) for (n = 0; n < length && key[n] != '/' && key[n] != ' '; ++n) {}      /* « Enter / A »: the first way */
+        for (size_t i = 0; i < sizeof names / sizeof *names; ++i)
+            if (strlen(names[i].name) == n && !strncmp(names[i].name, key, n))
+                return names[i].key;
+    }
+    return 0;
+}
+static void button_plate(SDL_Renderer *r, int ox, int oy, int unit, int x, int y, int w) {
+    rr_menu_box(r, ox, oy, unit, x, y - 2, w, 13, RR_MENU_SHADE, 255);
+    rr_menu_box(r, ox, oy, unit, x + 1, y - 1, w - 2, 11, RR_MENU_SELECT, 255);
+}
+static void button_word(char *out, size_t size, const char *word, size_t length) {
+    if (length >= size) length = size - 1;
+    memcpy(out, word, length); out[length] = 0;
+    if (out[0] >= 'a' && out[0] <= 'z') out[0] = (char)(out[0] - 'a' + 'A');
+}
+void rr_menu_touch_button(SDL_Renderer *r, int ox, int oy, int unit, int x, int y, int w, const char *word, int key) {
+    char text[100];
+    button_word(text, sizeof text, word, strlen(word));
+    int inside = rr_menu_text_width(text);
+    if (inside > w - 8) inside = w - 8;
+    button_plate(r, ox, oy, unit, x, y, w);
+    rr_menu_text_plain(r, ox, oy, unit, x + (w - inside) / 2, y, inside, text, RR_MENU_ACCENT);
+    rr_menu_hot(ox, oy, unit, x - 1, y - 5, w + 2, 21, NULL, 0, key);
+}
+/* By finger: only what a press can do, each on a plate of its own, a page turned by the two arrows around its word. */
+/* The last line of a page, a little lower under a line of buttons, which is taller than a line of keys. */
+int rr_menu_last_line(void) { return RR_MENU_LAST_LINE + (buttons_above ? 5 : 0); }
+static void hint_buttons(SDL_Renderer *r, int ox, int oy, int unit, int x, int y, int available, const HintPart *parts, int count) {
+    int keys[6], width = 0, plates = 0, shown = 0, gap = 10;
+    const int above = y == RR_MENU_HINT_LINE || buttons_above ? 2 : 5;      /* what a press takes over the plate: nothing of the row above it */
+    if (y == RR_MENU_HINT_LINE) { buttons_above = true; y += 2; }      /* clear of the list's last row */
+    for (int i = 0; i < count; ++i) {
+        keys[i] = parts[i].key && parts[i].word_length ? hint_key(parts[i].key, parts[i].key_length) : 0;
+        if (keys[i]) { width += (int)parts[i].word_length * GW; plates += 10 + (keys[i] == SDL_SCANCODE_LEFT ? 16 : 0); ++shown; }
+    }
+    while (gap > 2 && width + plates + (shown - 1) * gap > available) --gap;
+    int room = available - plates - (shown - 1) * gap;      /* the words narrow when they do not fit */
+    if (room > width) room = width;
+    for (int i = 0; i < count; ++i) {
+        if (!keys[i]) continue;
+        const bool pages = keys[i] == SDL_SCANCODE_LEFT;
+        char word[100];
+        button_word(word, sizeof word, parts[i].word, parts[i].word_length);
+        const int inside = (int)parts[i].word_length * GW * room / width, w = inside + 10 + (pages ? 16 : 0);
+        button_plate(r, ox, oy, unit, x, y, w);
+        rr_menu_text_plain(r, ox, oy, unit, x + 5 + (pages ? 8 : 0), y, inside, word, RR_MENU_ACCENT);
+        if (pages) {
+            rr_menu_text_plain(r, ox, oy, unit, x + 4, y, GW, "<", RR_MENU_ACCENT);
+            rr_menu_text_plain(r, ox, oy, unit, x + w - 4 - GW, y, GW, ">", RR_MENU_ACCENT);
+            rr_menu_hot(ox, oy, unit, x - 2, y - above, w / 2 + 2, 16 + above, NULL, 0, SDL_SCANCODE_LEFT);
+            rr_menu_hot(ox, oy, unit, x + w / 2, y - above, w / 2 + 2, 16 + above, NULL, 0, SDL_SCANCODE_RIGHT);
+        } else rr_menu_hot(ox, oy, unit, x - 2, y - above, w + 4, 16 + above, NULL, 0, keys[i]);
+        x += w + gap;
+    }
+}
 void rr_menu_hints(SDL_Renderer *r, int ox, int oy, int unit, int x, int y, int available, const char *text, int red, int green, int blue) {
     HintPart parts[6];
     text = rr_tr(text);
     const int count = hint_parts(text, parts, 6);
+    if (by_touch) for (int i = 0; i < count; ++i)
+        if (parts[i].key && parts[i].word_length && hint_key(parts[i].key, parts[i].key_length)) { hint_buttons(r, ox, oy, unit, x, y, available, parts, count); return; }
     if (hint_width(parts, count) > available) { rr_menu_text_plain(r, ox, oy, unit, x, y, available, text, red, green, blue); return; }
     for (int i = 0; i < count; ++i) {
         char word[100];
-        if (parts[i].key) x += keycap(r, ox, oy, unit, x, y, parts[i].key, parts[i].key_length) + (parts[i].word_length ? 3 : 0);
+        if (parts[i].key) {
+            const int key = hint_key(parts[i].key, parts[i].key_length), cap = keycap_width(parts[i].key, parts[i].key_length);
+            const int w = cap + (parts[i].word_length ? 3 + (int)parts[i].word_length * GW : 0);
+            if (key == SDL_SCANCODE_LEFT) {
+                rr_menu_hot(ox, oy, unit, x, y - 1, w / 2, 12, NULL, 0, SDL_SCANCODE_LEFT);
+                rr_menu_hot(ox, oy, unit, x + w / 2, y - 1, w - w / 2, 12, NULL, 0, SDL_SCANCODE_RIGHT);
+            } else if (key) rr_menu_hot(ox, oy, unit, x, y - 1, w, 12, NULL, 0, key);
+            x += keycap(r, ox, oy, unit, x, y, parts[i].key, parts[i].key_length) + (parts[i].word_length ? 3 : 0);
+        }
         size_t n = parts[i].word_length < sizeof word ? parts[i].word_length : sizeof word - 1;
         memcpy(word, parts[i].word, n); word[n] = 0;
         rr_menu_text_plain(r, ox, oy, unit, x, y, (int)n * GW, word, red, green, blue);

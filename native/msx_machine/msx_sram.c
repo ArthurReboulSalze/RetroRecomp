@@ -11,8 +11,8 @@
 #include "msx_sram.h"
 
 static uint8_t saved[MSX_SRAM_MAX], observed[MSX_SRAM_MAX];
-/* magic, a damaged file set aside, an unreadable one reported, capacity, no identity word, the hash at offset 16 */
-static const RrCartSaveFormat format = {{'R', 'R', 'M', 'S', 'X', 'S', 'R', '1'}, RR_CART_SAVE_SET_ASIDE | RR_CART_SAVE_NOTICE_UNREADABLE,
+/* magic, a damaged file set aside, capacity, no identity word, the hash at offset 16 */
+static const RrCartSaveFormat format = {{'R', 'R', 'M', 'S', 'X', 'S', 'R', '1'}, RR_CART_SAVE_SET_ASIDE,
                                         MSX_SRAM_MAX, 0, 16};
 static RrCartSave save = {&format, saved, observed};
 static uint8_t *memory;
@@ -41,6 +41,8 @@ bool msx_sram_flush(uint64_t now_ms, bool force)
     if (!memory || !rr_cart_save_active(&save)) return true;
     return rr_cart_save_flush(&save, memory, size, NULL, now_ms, force);
 }
+
+bool msx_sram_commit(void) { return memory && rr_cart_save_commit(&save, memory, size, NULL); }
 
 uint64_t msx_sram_hash(const uint8_t *bytes, size_t count)
 {

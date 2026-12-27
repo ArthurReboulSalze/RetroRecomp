@@ -2,7 +2,7 @@
 
 Compares the profile attribute (``retrorecomp/systems``), the README console
 support table, ``docs/COMPATIBILITY.md``, the latest ``docs/RELEASE_NOTES.md``
-section and the interface strings (``retrorecomp/i18n.py`` and
+section and the interface strings (``retrorecomp/interface_strings`` and
 ``assets/locales/*.json``) that mention experimental consoles. Prints one row
 per console and exits 1 on a contradiction. It also reports the drift items of
 the 27 October 2026 pipeline inventory (section 5.4) that can be detected

@@ -3,6 +3,7 @@
 At release time, on the tree that is published:
     python -B tools/release_stamps.py --write    adds (or replaces) the entry of the running version
     python -B tools/release_stamps.py --check    fails when that entry is missing or differs from the tree
+Both refuse while change notes wait in docs/upgrades/: tools/upgrade_notes.py --write joins them first.
 
 The next releases read it to show an export of this release as compatible with them when its console's stamps did
 not move, nor its per-game tables and catalogue (the digest recorded beside them). No ROM, no export is read.
@@ -25,16 +26,18 @@ SETS = ROOT / 'tests' / 'published_sets.json'
 sys.path.insert(0, str(ROOT))
 
 from retrorecomp import __version__  # noqa: E402
-from retrorecomp.compatibility import RESOURCE, ROLES, load, record, rows_digest, stamp_keys  # noqa: E402
+from retrorecomp.compatibility import RESOURCE, ROLES, load, record, rows_digest, released_keys  # noqa: E402
 from retrorecomp.compilation_inputs import role_stamps  # noqa: E402
 from retrorecomp.systems import system_ids  # noqa: E402
+from tools import upgrade_notes  # noqa: E402
 
 
 def tree_stamps() -> dict:
     """{key: {role: stamp, 'rows': digest}}: one key per machine, or one 'machine/unit' per stamp unit of a machine that has
-    units; `rows` is the machine's digest of what converts a game again without moving a stamp (compatibility.py)."""
+    units, but none for a core that is developer only (`released_keys`); `rows` is the machine's digest of what converts a game
+    again without moving a stamp (compatibility.py)."""
     return {key: {**{role: role_stamps(*key.split('/', 1))[role] for role in ROLES}, 'rows': rows_digest(system)}
-            for system in sorted(system_ids()) for key in stamp_keys(system)}
+            for system in sorted(system_ids()) for key in released_keys(system)}
 
 
 def main(argv=None) -> int:
@@ -47,6 +50,10 @@ def main(argv=None) -> int:
     if options.write and sys.platform != 'win32':
         print('release stamps are recorded by the Windows converter: run --write on Windows')
         return 2
+    # The release's own page says what it changes: neither recorded nor checked while a note of it waits.
+    if options.file.resolve() == (ROOT / RESOURCE).resolve() and (notes := upgrade_notes.fragments()):
+        print(f'{len(notes)} change notes are not in docs/UPGRADES.md yet: run tools/upgrade_notes.py --write')
+        return 1
     stamps = tree_stamps()
     if options.check:
         recorded = load(options.file).get(__version__)

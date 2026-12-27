@@ -46,6 +46,9 @@ unsigned rr_ng_frame_limit(void);
 bool rr_ng_enhanced(void);
 bool rr_ng_aes(void);
 bool rr_ng_aes_available(void);
+/* Home held by the program (retrorecomp/neogeo_home.py): the arcade board whose REG_STATUS_B says « console ». */
+bool rr_ng_home(void);
+bool rr_ng_home_available(void);
 bool rr_ng_arcade_only(void);
 const char *rr_ng_identity(void);
 void rr_ng_request_mode_restart(void);

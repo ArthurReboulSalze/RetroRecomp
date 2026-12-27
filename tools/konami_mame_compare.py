@@ -33,6 +33,8 @@ AUDIO_RATES = {'xmen': 62500, 'rng': 48000}                           # the othe
 GAINS = {'rng': 4}                                                   # ours is that many times louder on purpose (konami_board4.c, pcm_gain): taken off before comparing
 WIDTHS = {**{name: board.width for name, board in BOARDS.items()}, **dict.fromkeys(('salamand', 'blkpnthr', 'nemesis', 'gx400', 'gradius', 'konamigt', 'rf2_gx400', 'hcrash', 'citybomb', 'nyanpani'), 256)}
 HEIGHT = 224
+# The columns of MAME's picture left of ours: the tmnt board's first 8 fall in the monitor's overscan, MAME shows them (konami_board1.c).
+MAME_LEFT = {'tmnt': 8}
 # Where the 68000 reads each port (the low byte of a word).
 PORT_ADDRESSES = {
     'mia': {0x0a0000: 'COINS', 0x0a0002: 'P1', 0x0a0004: 'P2', 0x0a0010: 'DSW1', 0x0a0012: 'DSW2', 0x0a0018: 'DSW3'},
@@ -208,6 +210,8 @@ def compare_sound(mame_wav: Path, pcm: Path, wanted: int, gain: int = 1) -> dict
 def compare(name: str, probe: Path, board: Path, mame: Path, roms: str, frames: int, step: int, route: str, work: Path, offset: int, sound: bool) -> dict:
     game = (konami_catalogue.by_set().get(name) or gx400_catalogue.by_set()[name])
     width, audio_rate = WIDTHS[game['board']], AUDIO_RATES.get(game['board'], 55930)
+    skip = MAME_LEFT.get(game['board'], 0)
+    mame_width = width + skip
     work = work / name / route
     shutil.rmtree(work, ignore_errors=True)
     for folder in ('mame', 'ours'):
@@ -231,7 +235,7 @@ def compare(name: str, probe: Path, board: Path, mame: Path, roms: str, frames: 
                     '--input', str(work / 'route.txt'), '--trace', str(work / 'trace.txt'), *(['--pcm', str(work / 'ours.pcm')] if sound else [])],
                    check=True, capture_output=True, timeout=1800, creationflags=hidden)
     run = subprocess.run([str(mame), name, '-rompath', roms, '-video', 'none', '-sound', 'none', '-nothrottle', '-skip_gameinfo', '-nomouse',
-                          '-snapview', 'native', '-snapsize', f'{width}x{HEIGHT}', '-nosnapbilinear', '-norotate',
+                          '-snapview', 'native', '-snapsize', f'{mame_width}x{HEIGHT}', '-nosnapbilinear', '-norotate',
                           '-autoboot_script', str(lua), '-autoboot_delay', '0', '-cfg_directory', str(work / 'cfg'), '-nvram_directory', str(work / 'nvram'),
                           *(['-wavwrite', str(work / 'mame.wav'), '-samplerate', str(audio_rate)] if sound else [])],
                          capture_output=True, text=True, timeout=1800, cwd=mame.parent, creationflags=hidden,
@@ -245,9 +249,10 @@ def compare(name: str, probe: Path, board: Path, mame: Path, roms: str, frames: 
         raw = capture.read_bytes()
         if not ours.is_file() or int(capture.stem) < 1:
             continue
-        if len(raw) != width * HEIGHT * 4:
+        if len(raw) != mame_width * HEIGHT * 4:
             return {'set': name, 'comparable': False, 'reason': f'MAME saved {len(raw)} bytes a picture'}
         mine = ours.read_bytes()
+        raw = b''.join(raw[(y * mame_width + skip) * 4:(y + 1) * mame_width * 4] for y in range(HEIGHT))     # MAME's own columns left of ours taken off
         theirs = bytearray(width * HEIGHT * 3)
         theirs[0::3], theirs[1::3], theirs[2::3] = raw[2::4], raw[1::4], raw[0::4]
         different = 0 if theirs == mine else sum(theirs[i:i + 3] != mine[i:i + 3] for i in range(0, len(mine), 3))
