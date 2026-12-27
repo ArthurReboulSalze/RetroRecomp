@@ -69,6 +69,7 @@ static Uint32 mouse_buttons;
 static unsigned width = 320, height = 256;          /* the shown display window, lores pixels x lines (a_view_place) */
 static double aspect_ratio = 4.0 / 3.0;
 static char player_config[PATH_CAP], state_slot[PATH_CAP];
+static bool other_core_left;          /* the last session was the other core's: set aside, this game starts anew (told once, rrhk_amiga.inc) */
 static RrAmigaSession *session;
 static unsigned frame_limit, frame_number;
 static bool quit_requested, restart_requested, failed;
@@ -643,7 +644,11 @@ int main(int argc, char **argv) {
    snprintf(state_slot, sizeof state_slot, "%s", slot ? slot : "");
    if (!slot) snprintf(state_slot, sizeof state_slot, "%s/" RR_AMIGA_STATE_FILE, game_dir);
    /* This run plays on the player's own saves: a last session of the other core may no longer bring back older ones. */
-   if (!slot && !save_dir_arg && !rr_amiga_other_session(game_dir, RR_AMIGA_OTHER_STATE_FILE)) fprintf(stderr, "The other core's last session could not be set aside\n");
+   if (!slot && !save_dir_arg) {
+      const int aside = rr_amiga_other_session(game_dir, RR_AMIGA_OTHER_STATE_FILE);
+      other_core_left = aside > 0 && !rr_amiga_has_session(game_dir, RR_AMIGA_STATE_FILE);
+      if (aside) fprintf(stderr, aside > 0 ? "The other core's last session is set aside\n" : "The other core's last session could not be set aside\n");
+   }
    snprintf(player_config, sizeof player_config, "%s/player.cfg", game_dir);
    snprintf(port1_config, sizeof port1_config, "%s/port1.cfg", game_dir);
    snprintf(cpu_config, sizeof cpu_config, "%s/cpu.cfg", game_dir);
@@ -690,6 +695,7 @@ int main(int argc, char **argv) {
 #else
       result = player_run_windowed("Retro-Recomp Amiga (development)", game.ntsc);
 #endif
+      if (!slot && !save_dir_arg) rr_amiga_other_session(game_dir, RR_AMIGA_OTHER_STATE_FILE);     /* one it left while this game was open */
       player_store_exit();
       rr_amiga_finish(session);     /* what a floppy game wrote on its disks just before the window closed */
       rr_feedback_finish();

@@ -321,7 +321,7 @@ class MemoryTests(unittest.TestCase):
 
 
 HARNESS = """#include "amiga_two_cores.h"
-int main(int argc, char **argv) { return argc == 3 && rr_amiga_other_session(argv[1], argv[2]) ? 0 : 1; }
+int main(int argc, char **argv) { return argc == 3 ? 1 + rr_amiga_other_session(argv[1], argv[2]) : 9; }
 """
 
 
@@ -334,8 +334,14 @@ class TwoCoreSavesTests(unittest.TestCase):
         both = lambda text, between: [re.search(rf'RR_AMIGA_{name}{between}"([^"]+)"', text)[1] for name in ('STATE_FILE', 'OTHER_STATE_FILE')]
         self.assertEqual(both(player, ' '), both(chips, '=')[::-1])
         self.assertLess(player.index('rr_amiga_other_session(game_dir'), player.index('session = rr_amiga_open('))     # before anything can be saved
+        closing = player.index('result = player_run_windowed(RR_AMIGA_GAME_TITLE')
+        self.assertIn('rr_amiga_other_session(game_dir', player[closing:player.index('player_store_exit();', closing)])       # and one left while the window was open
+        adapter = (ROOT / 'native/hostkit/adapters/rrhk_amiga.inc').read_text(encoding='utf-8')
+        self.assertIn('rrhk_notice(rr_tr("Last session is from another version: new start"), 4000);', adapter)       # said in the game, in the kit's words
 
-    def test_the_other_cores_last_session_is_marked(self):
+    def test_the_other_cores_last_session_is_set_aside_with_its_date(self):
+        import os
+        import time
         from retrorecomp.core import toolchain
         from retrorecomp.platforms import build_executable, cmake_target_args
         native = (ROOT / 'native').as_posix()
@@ -356,13 +362,20 @@ class TwoCoreSavesTests(unittest.TestCase):
             game_folder.mkdir()
             ask = lambda: subprocess.run([program, '.', 'quick.rrstate'], cwd=game_folder, timeout=60).returncode
             last, mark = game_folder / 'quick.rrstate.last', game_folder / 'quick.rrstate.last.save'
-            self.assertEqual((ask(), sorted(game_folder.iterdir())), (0, []))               # nothing waits: nothing is written
-            last.write_bytes(b'session')
-            mark.write_bytes(b'RRSAVE1 none')
-            self.assertEqual((ask(), last.read_bytes(), mark.read_bytes()), (0, b'session', b''))
-            mark.unlink()
-            mark.mkdir()                                                                    # the mark cannot be written: the session goes
-            self.assertEqual((ask(), last.exists()), (0, False))
+            held = lambda: {path.name: path.read_bytes() for path in game_folder.iterdir()}
+            nothing, aside = 1, 2
+            self.assertEqual((ask(), held()), (nothing, {}))                                # nothing waits: nothing is written
+            kept, day = {}, time.mktime((2026, 12, 27, 22, 35, 7, 0, 0, -1))
+            for number, name in enumerate(('20261227-223507', '20261227-223507-2', '20261227-223508')):      # a session set aside before is never replaced
+                last.write_bytes(b'session %d' % number)
+                mark.write_bytes(b'RRSAVE1 none')
+                os.utime(last, (day + (number == 2),) * 2)
+                kept[f'quick.rrstate.last.{name}.old'] = b'session %d' % number
+                self.assertEqual((ask(), held()), (aside, kept))
+            if os.name == 'nt':                                                             # held by another program: marked, for the next start
+                last.write_bytes(b'session')
+                with last.open('rb'):
+                    self.assertEqual((ask(), last.read_bytes(), mark.read_bytes()), (aside, b'session', b''))
 
 
 if __name__ == '__main__':

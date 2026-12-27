@@ -436,6 +436,11 @@ static void a_disks(void) {
    unsigned at;
    char text[96];
    if (rrc_save_held_notice(rr_amiga_saves_refused(session), false)) rrc_start_told = true;      /* this one is worth more than the hint of the start */
+   else if (other_core_left && ca.windowed && !rrhk_session_active()) {
+      rrhk_notice(rr_tr("Last session is from another version: new start"), 4000);
+      rrc_start_told = true;
+   }
+   other_core_left = false;
    if (rrhk_session_active() || count < 2) { want_eject = want_swap = false; return; }
    /* The game's own « insert disk » screen asks the player to act: say that the disk changes by itself, and the keys for a request that stays (a game that
     * writes on the disk it asks for: disk_trial), or, when the drive is left to the player (amiga_player.c), the keys alone. Never for a game of one disk
