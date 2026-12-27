@@ -142,6 +142,9 @@ by the exact content of its four system files (`retrorecomp/neogeo_neofree.py`).
   ends. With the coin 100 frames later on the usual BIOS, no byte differs. A game
   of Pulstar closed in the middle of a play keeps its scores, as with the usual BIOS. The other games of the library
   were not played with this release here.
+- **Checked on release 0.3.1**, on Windows, on one converted game, Blazing Star, which restarts the board by itself at its first start in Arcade: one opening
+  (two with 0.3), a short black, then the game; one opening and no restart at the next start with its save, and in Home; F11 to Home and back.
+  No interpreted instruction on the checked route. The other games were seen with 0.3.1 in MAME only.
 
 **CPU timing.** The native 68000 keeps Geolith's instruction-boundary schedule
 with operand-dependent costs and disabled prefetch; the Mega Drive bus and prefetch timing is not
