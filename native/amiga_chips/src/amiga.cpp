@@ -427,11 +427,13 @@ inline int Machine::ahead(const RrMemory &memory, uint32_t address, uint32_t clo
         return 0;
     }
     // How far the bus is certain, and the first clock it is free in.
-    const int certain = std::min(agnus.steady_left(), static_cast<int>(quiet - late));
-    if (clocks == 0 || static_cast<int>(clocks) > certain || agnus.blitter.running() || agnus.blitter.lingers()) return -1;
+    const int certain = std::min(agnus.steady(MOST_CLOCKS), static_cast<int>(quiet - late));
+    if (static_cast<int>(clocks) > certain || agnus.blitter.running() || agnus.blitter.lingers()) return -1;
     // An Amiga 1200's CPU has had this clock already.
-    const uint32_t had = aga && ahead_at == agnus.now + clocks;
-    const uint32_t waited = had + agnus.planes_in_a_row(clocks + had), at = clocks + waited;
+    uint32_t had = aga && ahead_at == agnus.now + clocks;
+    // The present one is there for the taking, or not.
+    if (clocks == 0 && !ahead_at) had = bus.owner != OWNER_FREE;
+    const uint32_t waited = clocks + had ? had + agnus.planes_in_a_row(clocks + had) : 0, at = clocks + waited;
     if (static_cast<int>(at) > certain) return -1;
     if (where == Place::Chip) {
         const uint32_t place = address & (memory.chip_size - 1);
@@ -480,7 +482,7 @@ RR_APART uint32_t Machine::access_now(const RrMemory &memory, uint32_t address, 
             went_ahead();
         }
     }
-    if (clocks) run_some(memory, clocks);
+    run_some(memory, clocks);
     waited += wait(memory, where);
     // The 68EC020 sees at once what its access changes.
     if (!aga) with.state = state() | (address < 0xa00000 ? still() << 8 : 0);
@@ -497,7 +499,7 @@ RR_APART uint32_t Machine::access_now(const RrMemory &memory, uint32_t address, 
 }
 
 // A read or a write of RAM: 1, 2 or 4 bytes. Returns the last word on the bus.
-uint16_t Machine::touch(uint8_t *ram, uint32_t address, uint32_t bytes, bool write, uint32_t &value) {
+RR_INTO_CALLER uint16_t Machine::touch(uint8_t *ram, uint32_t address, uint32_t bytes, bool write, uint32_t &value) {
     if (write) {
         if (bytes == 1) return *ram = static_cast<uint8_t>(value), static_cast<uint16_t>((value & 0xff) * 0x101);
         if (bytes == 4) *ram++ = static_cast<uint8_t>(value >> 24), *ram++ = static_cast<uint8_t>(value >> 16);

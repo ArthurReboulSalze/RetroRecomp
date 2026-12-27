@@ -91,7 +91,11 @@ public:
         return row < 32 ? static_cast<uint32_t>(row) : MOST_CLOCKS;
     }
     bool will_fetch_from(uint32_t address, uint32_t clocks, uint32_t chip_size) const {
-        return fetching && std::any_of(std::begin(plane), std::end(plane), [=](uint32_t first) { return ((address - (first & ~7u)) & (chip_size - 1)) < clocks + 16; });
+        if (!fetching) return false;
+        // All eight at once: a compiler makes two steps of it.
+        uint32_t hit = 0;
+        for (const uint32_t first : plane) hit |= ((address - (first & ~7u)) & (chip_size - 1)) < clocks + 16;
+        return hit;
     }
     int leap(ChipRam ram, int count, Leap &leap);
     // A write to a custom register ($000 to $1FE), by the CPU or the Copper, in the present colour clock.
