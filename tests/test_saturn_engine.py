@@ -136,6 +136,37 @@ class SplitTests(unittest.TestCase):
         self.assertEqual(files[1].stat().st_mtime_ns, kept)                   # unchanged: not compiled again
 
 
+class SwitchTableTests(unittest.TestCase):
+    """The reader of the compilers' switches that patch 42 adds to the engine, run on a program written here."""
+    BASE = 0x06004000
+
+    def setUp(self):
+        patch = (saturn_engine.PATCHES / '42-switch-tables.patch').read_text(encoding='utf-8')
+        added = '\n'.join(line[1:] for line in patch.splitlines() if line.startswith('+') and not line.startswith('+++'))
+        scope: dict = {}
+        exec(added[added.index('def found_tables('):added.index('    return edges\n') + len('    return edges\n')], scope)
+        self.found = scope['found_tables']
+
+    def image(self, *words):
+        return b''.join((word & 0xFFFF).to_bytes(2, 'big') for word in words)
+
+    def test_both_compilers_forms_are_read_whole(self):
+        # mov #2,r1; cmp/hi r1,r4; bf/s; mov r4,r1; add r1,r1; mova table,r0; mov.w @(r0,r1),r1; add r1,r0; jmp @r0; nop; table; three cases
+        words = [0xE102, 0x3416, 0x8F02, 0x6143, 0x311C, 0xC702, 0x011D, 0x301C, 0x402B, 0x0009, 6, 8, 10, 0x000B, 0x0009, 0x000B, 0x0009]
+        at = self.BASE + 16
+        self.assertEqual(self.found(self.image(*words), self.BASE), {(at, self.BASE + 26), (at, self.BASE + 28), (at, self.BASE + 30)})
+        # mov #2,r1; cmp/hs r1,r0; bf; shll r0; mov r0,r1; mova table,r0; mov.w @(r0,r1),r0; braf r0; nop: from the branch's own address
+        words = [0xE102, 0x3012, 0x8B00, 0x4000, 0x6103, 0xC702, 0x001D, 0x0023, 0x0009, 0x0009, 6, 8, 0x000B, 0x0009, 0x0009]
+        at = self.BASE + 14
+        self.assertEqual(self.found(self.image(*words), self.BASE), {(at, self.BASE + 24), (at, self.BASE + 26)})
+
+    def test_a_switch_without_a_bound_or_with_an_impossible_case_is_left_out(self):
+        words = [0xE102, 0x3416, 0x8F02, 0x6143, 0x311C, 0xC702, 0x011D, 0x301C, 0x402B, 0x0009, 6, 8, 10, 0x000B, 0x0009, 0x000B, 0x0009]
+        self.assertEqual(self.found(self.image(0x0009, 0x0009, *words[2:]), self.BASE), set())
+        for wrong in (7, 0x7000, 2):                   # odd, outside the image, in the table itself
+            self.assertEqual(self.found(self.image(*words[:11], wrong, *words[12:]), self.BASE), set())
+
+
 class ProjectTests(unittest.TestCase):
     def setUp(self):
         self.root = Path(tempfile.mkdtemp(prefix='saturn-project-'))
