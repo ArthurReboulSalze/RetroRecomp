@@ -61,7 +61,7 @@ fn shelf(ui: &mut Ui, data: &Json, shelf: &str, title: &str, columns: usize) {
         wall.covers.paths.insert(key.clone(), Some(String::new()));
         wall.covers.keep(key, Cover { normal: icon.clone(), grown: icon, bound: (-1, -1) });
     }
-    wall.settle_aspect(&ui.games.list);
+    wall.settle_aspect();
 }
 
 /// The Actions menu of the chosen game, as the window builds it for a game with nothing particular.

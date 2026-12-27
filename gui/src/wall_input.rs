@@ -59,6 +59,7 @@ impl App {
     /// before or after (Recomp., Play, Multiplayer), Start opens the front-end and Y switches « Visible on the network »; in a
     /// list the directions move, L2 and R2 a page, and A plays the chosen game in Play.
     pub(crate) fn pad_event(&mut self, button: &str, dx: i32, dy: i32) {
+        self.ui.wall.other.by_pad = true;
         let target = pad_target(&self.ui);
         // as a click on another button does (app.rs, Action::Btn): the bar on its way to the front-end's tile gives it up
         if !matches!(target, PadTarget::Wall | PadTarget::Nothing) && matches!(button, "lb" | "rb" | "y" | "a" | "quit") {
@@ -88,7 +89,12 @@ impl App {
 
     /// A dialog of the window (the closing card, a question): the directions move, A answers, B is Escape.
     fn pad_dialog(&mut self, button: &str, dx: i32, dy: i32) {
+        let files = matches!(self.ui.overlay, Some(Overlay::Picker(_)));
         let key = match button {
+            // the window's own file picker: left is the folder above, right goes into the one chosen, LB and RB another place
+            "move" if files && dx < 0 => NamedKey::Backspace,
+            "move" if files && dx > 0 => NamedKey::Enter,
+            "lb" | "rb" if files => NamedKey::Tab,
             "move" if dx < 0 => NamedKey::ArrowLeft,
             "move" if dx > 0 => NamedKey::ArrowRight,
             "move" if dy < 0 => NamedKey::ArrowUp,
@@ -177,7 +183,7 @@ impl App {
                 let wall = &mut self.ui.wall;
                 if wall.menu.is_none() && !wall.games.is_empty() {
                     wall.on_tab = false;
-                    wall.selected = wall.games.iter().map(|&at| self.ui.games.list[at].key.clone()).collect();
+                    wall.selected = wall.games.iter().map(|&at| wall.list[at].key.clone()).filter(|key| key != crate::wall::ADD).collect();
                 }
             }
             Key::Character(text) if text == "-" => self.change_columns(-1),
@@ -348,7 +354,7 @@ impl App {
                         self.ui.games.working = true;
                         self.ui.games.note = Some(self.ui.tr("scanning_games"));
                         // the machine shown only; every machine on « All machines » (Arthur, 17 Dec 2026)
-                        let systems = self.ui.wall.shown_machines(&self.ui.games.list).map_or(Json::Null, |machines| machines.into());
+                        let systems = self.ui.wall.shown_machines(&self.ui.wall.list).map_or(Json::Null, |machines| machines.into());
                         self.games_request("games_scan", obj([("folder", Json::Null), ("systems", systems)]), GPending::Started);
                     }
                 }
@@ -366,7 +372,7 @@ impl App {
                 }
             }
             WHit::Tile(index) => {
-                let key = self.ui.games.list[self.ui.wall.games[index]].key.clone();
+                let key = self.ui.wall.list[self.ui.wall.games[index]].key.clone();
                 if right {
                     if !self.ui.wall.selected.contains(&key) {
                         self.ui.wall.selected.clear();
@@ -376,19 +382,20 @@ impl App {
                     self.open_menu();
                     return;
                 }
+                let (control, shift) = if key == crate::wall::ADD { (false, false) } else { (control, shift) };
                 let double = self.ui.wall.last_click.is_some_and(|(at, when)| at == index && when.elapsed() < Duration::from_millis(450));
                 self.ui.wall.last_click = Some((index, now));
                 let wall = &mut self.ui.wall;
                 if control || shift {
                     if wall.selected.is_empty() && !shift {
                         if let Some(&at) = wall.games.get(wall.focus) {
-                            wall.selected.insert(self.ui.games.list[at].key.clone());
+                            wall.selected.insert(wall.list[at].key.clone());
                         }
                     }
                     if shift {
                         let (low, high) = (wall.anchor.min(index), wall.anchor.max(index));
                         for &at in &wall.games[low..=high.min(wall.games.len() - 1)] {
-                            wall.selected.insert(self.ui.games.list[at].key.clone());
+                            wall.selected.insert(wall.list[at].key.clone());
                         }
                     } else {
                         if !wall.selected.remove(&key) {
@@ -400,8 +407,9 @@ impl App {
                     wall.selected.clear();
                     wall.anchor = index;
                 }
+                let add = self.ui.wall.games.get(index).is_some_and(|&at| self.ui.wall.list[at].key == crate::wall::ADD);
                 self.wall_go(index);
-                if double && !control && !shift {
+                if (double || add) && !control && !shift {
                     self.wall_act(WAct::Play);
                 }
             }
@@ -552,6 +560,8 @@ pub(crate) fn pad_target(ui: &Ui) -> PadTarget {
 pub(crate) fn question_shown(ui: &Ui) -> Option<String> {
     match (&ui.overlay, &ui.wall.menu) {
         (Some(Overlay::Dialog(dialog)), _) => Some(format!("{}\n{}", dialog.title, dialog.message)),
+        (Some(Overlay::Program(card)), _) => Some(format!("program {}", card.draft)),
+        (Some(Overlay::Picker(picker)), _) => Some(picker.words.title.clone()),
         (None, Some(menu)) if ui.wall.open => Some(menu.heading.clone()),
         _ => None,
     }

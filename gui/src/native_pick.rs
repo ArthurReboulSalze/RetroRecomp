@@ -63,6 +63,7 @@ impl App {
             ("multiple", self.ui.picker_for.is_none().into()),
             ("owner", Json::Num(self.owner_handle())),
             ("all_files", picker.words.all_files.clone().into()),
+            ("shortcuts", picker.shortcuts.into()),
         ]);
         self.native.waiting = Some((picker, start));
         self.native.asked = Some(Instant::now());
@@ -72,6 +73,9 @@ impl App {
     /// The window's own picker, in `start`.
     pub(crate) fn builtin_picker(&mut self, picker: Picker, start: String) {
         let folders = picker.folders_only;
+        if let Some(Overlay::Program(card)) = self.ui.overlay.take() {
+            self.ui.wall.other.aside = Some(card);          // back once the picker closes (other.rs)
+        }
         self.ui.overlay = Some(Overlay::Picker(picker));
         self.list_dir(start, folders);
     }
