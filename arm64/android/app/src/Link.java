@@ -61,7 +61,9 @@ final class Link {
     private final List<Offer> offers = new ArrayList<>();
     private final Map<String, Offer> wanted = new LinkedHashMap<>();
     private final List<String> failed = new ArrayList<>();
-    private int count, received, pairs;
+    private int count, received, pairs, arrived;
+    private String owner = "";                                          // the computer this page is about: the first that called, or the one just paired
+    private boolean listed;                                             // its games came
 
     Link(Context c, Library library, File root, Heard heard) {
         this.library = library; this.root = root; this.heard = heard;
@@ -74,6 +76,7 @@ final class Link {
         try {
             ServerSocket s = new ServerSocket(); s.setReuseAddress(true); s.bind(new InetSocketAddress(PORT), 4);
             calls = s;
+            sweep();
             DatagramSocket d = new DatagramSocket(null); d.setReuseAddress(true); d.bind(new InetSocketAddress(PORT));
             asks = d;
             lock.acquire();
@@ -81,6 +84,11 @@ final class Link {
             new Thread(() -> answer(d), "computer-asks").start();
             return true;
         } catch (IOException e) { Log.w("Retro-Recomp", "the transfer cannot listen", e); close(); return false; }
+    }
+    /** What an app closed in the middle of a transfer left. */
+    private void sweep() {
+        File[] consoles = new File(root, "Games").listFiles(File::isDirectory);
+        if (consoles != null) for (File one : consoles) { File[] parts = one.listFiles((d, n) -> n.startsWith(".arriving")); if (parts != null) for (File p : parts) p.delete(); }
     }
     void close() {
         try { if (calls != null) calls.close(); } catch (IOException e) { /* it is closed */ }
@@ -98,6 +106,8 @@ final class Link {
     synchronized boolean going() { return !wanted.isEmpty(); }
     synchronized List<Offer> offers() { return new ArrayList<>(offers); }
     synchronized List<String> failed() { return new ArrayList<>(failed); }
+    /** Every game put in place, asked for or no more. */
+    synchronized int arrived() { return arrived; }
     synchronized int pairs() { return pairs; }
     synchronized int count() { return count; }
     synchronized int received() { return received; }
@@ -172,14 +182,17 @@ final class Link {
         JSONObject told = body.length == 0 ? new JSONObject() : new JSONObject(new String(body, StandardCharsets.UTF_8));
         if (path.equals("/pair")) { pair(out, told); return; }
         if (!library.knows(heads.get("x-token"))) { say(out, 401, new JSONObject()); return; }
+        String token = heads.get("x-token");
+        JSONArray list = new JSONArray();
+        synchronized (this) { if (owner.isEmpty()) owner = token; if (!owner.equals(token)) { say(out, 200, new JSONObject().put("wanted", list).put("listed", true)); return; } }      // another computer: this page is not about it
         if (path.equals("/games")) games(told);
         if (path.equals("/told")) told(told);
-        JSONArray list = new JSONArray();
+        boolean has;
         synchronized (this) {
-            last = System.currentTimeMillis();
+            last = System.currentTimeMillis(); has = listed;
             for (Offer o : wanted.values()) list.put(new JSONObject().put("console", o.console).put("file", o.file));
         }
-        say(out, 200, new JSONObject().put("wanted", list).put("going", list.length() > 0));
+        say(out, 200, new JSONObject().put("wanted", list).put("listed", has));
         tell();
     }
     private void pair(OutputStream out, JSONObject told) throws IOException, JSONException {
@@ -191,7 +204,7 @@ final class Link {
         StringBuilder token = new StringBuilder();
         for (byte b : word) token.append(String.format(Locale.ROOT, "%02x", b));
         library.know(token.toString(), told.optString("pc", "PC"));
-        synchronized (this) { ++pairs; }
+        synchronized (this) { ++pairs; owner = token.toString(); computer = ""; offers.clear(); listed = false; }
         say(out, 200, new JSONObject().put("id", library.phone()).put("name", library.phoneName).put("token", token.toString()));
         tell();
     }
@@ -209,7 +222,7 @@ final class Link {
             o.state = here == null ? "new" : here.equals(o.made) ? "same" : "update";
             found.add(o);
         }
-        synchronized (this) { computer = told.optString("pc", "PC"); offers.clear(); offers.addAll(found); }
+        synchronized (this) { computer = told.optString("pc", "PC"); offers.clear(); offers.addAll(found); listed = true; }
     }
     private synchronized void told(JSONObject told) {
         String key = told.optString("console") + "/" + told.optString("file");
@@ -221,38 +234,56 @@ final class Link {
     /** A name of one folder or file: never a way out of it. */
     private static boolean plain(String name) { return !name.isEmpty() && name.length() < 200 && !name.startsWith(".") && name.indexOf('/') < 0 && name.indexOf('\0') < 0 && !name.equals("datas") && !name.endsWith(".part"); }
 
+    static final String OWN_COVER = "own-cover";                         // beside a cover the player chose: no update replaces it
+    /** No room: the rest is read and left, or the computer would never hear the answer; the game is not asked for again. */
+    private void full(InputStream in, OutputStream out, long left, String console, String file) throws IOException {
+        synchronized (this) { Offer o = wanted.remove(console + "/" + file); if (o != null) failed.add(o.title); }
+        byte[] some = new byte[1 << 16];
+        for (int n; left > 0 && (n = in.read(some, 0, (int)Math.min(some.length, left))) > 0; ) left -= n;
+        say(out, 507, new JSONObject());
+        tell();
+    }
     private void put(InputStream in, OutputStream out, String console, String file, String part, long length, String digest) throws IOException, JSONException {
         File games = new File(root, "Games/" + console), card = new File(root, "Cards/" + console + "/" + file);
         boolean game = part.equals("game");
         if (!plain(console) || !plain(file) || !game && !part.equals("card") && !part.equals("cover")) { say(out, 404, new JSONObject()); return; }
         games.mkdirs(); card.mkdirs();
-        if (root.getUsableSpace() < length + (32L << 20)) { say(out, 507, new JSONObject()); return; }
-        File made = game ? new File(games, ".arriving.part") : new File(card, part + ".part");
+        if (root.getUsableSpace() < length + (32L << 20)) { full(in, out, length, console, file); return; }
+        File made = game ? new File(games, ".arriving" + System.nanoTime() + ".part") : new File(card, part + "." + System.nanoTime() + ".part");
         Offer o;
         synchronized (this) { o = wanted.get(console + "/" + file); if (game && o != null) { now = o.title; state = "sending"; size = length; done = 0; } }
         String got;
+        long left = length;
+        boolean writing = false;
         try (FileOutputStream to = new FileOutputStream(made)) {
             MessageDigest sum = MessageDigest.getInstance("SHA-256");
             byte[] some = new byte[1 << 16];
-            long left = length, shown = 0;
+            long shown = 0;
             while (left > 0) {
                 int n = in.read(some, 0, (int)Math.min(some.length, left));
                 if (n < 0) throw new IOException("cut");
-                sum.update(some, 0, n); to.write(some, 0, n); left -= n;
+                left -= n;
+                if (game && o != null) synchronized (this) { if (!wanted.containsKey(o.key())) throw new IOException("stopped here"); }
+                sum.update(some, 0, n); writing = true; to.write(some, 0, n); writing = false;
                 if (game) synchronized (this) { done = length - left; last = System.currentTimeMillis(); }
                 if (game && length - left - shown > length / 50) { shown = length - left; tell(); }
             }
-            to.getFD().sync();
+            writing = true; to.getFD().sync(); writing = false;
             StringBuilder hex = new StringBuilder();
             for (byte b : sum.digest()) hex.append(String.format(Locale.ROOT, "%02x", b));
             got = hex.toString();
-        } catch (NoSuchAlgorithmException e) { throw new IOException(e); } catch (IOException e) { made.delete(); throw e; }
+        } catch (NoSuchAlgorithmException e) { throw new IOException(e); } catch (IOException e) { made.delete(); if (!writing) throw e; full(in, out, left, console, file); return; }
         if (!got.equals(digest)) { made.delete(); say(out, 422, new JSONObject()); return; }
         if (game) {                                                     // whole: it takes its place, then its cover, then its card, which says which one it is
             if (!made.renameTo(new File(games, file))) { made.delete(); say(out, 500, new JSONObject()); return; }
-            for (String one : new String[] {"cover", "card"}) { File p = new File(card, one + ".part"); if (p.isFile()) p.renameTo(new File(card, one.equals("cover") ? "cover.png" : "card.json")); }
-            synchronized (this) { if (wanted.remove(console + "/" + file) != null) ++received; state = ""; last = System.currentTimeMillis(); }
+            for (String one : new String[] {"cover", "card"}) {
+                File p = new File(card, one + ".new");
+                if (one.equals("cover") && new File(card, OWN_COVER).exists()) p.delete();                // the player chose another
+                else if (p.isFile()) p.renameTo(new File(card, one.equals("cover") ? "cover.png" : "card.json"));
+            }
+            synchronized (this) { ++arrived; if (wanted.remove(console + "/" + file) != null) ++received; state = ""; last = System.currentTimeMillis(); }
         }
+        else if (!made.renameTo(new File(card, part + ".new"))) { made.delete(); say(out, 500, new JSONObject()); return; }
         say(out, 201, new JSONObject().put("sha256", got));
         tell();
     }

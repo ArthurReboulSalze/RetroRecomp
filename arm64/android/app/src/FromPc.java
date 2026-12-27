@@ -31,6 +31,7 @@ final class FromPc extends LinearLayout {
     private final Set<String> ticked;
     private boolean listed, another;                                     // its games are shown; the player asked for the number of another computer
     private int pairs;
+    private String address;                                              // the one drawn: a Wi-Fi that comes brings the number
     private TextView get;
     private BaseAdapter list;
 
@@ -53,6 +54,8 @@ final class FromPc extends LinearLayout {
         changed();
     }
     Set<String> ticked() { return ticked; }
+    /** A pad's Start: past a long list, to its button. */
+    void end() { if (foot.getVisibility() == VISIBLE) get.requestFocus(); }
     void clear(android.graphics.Insets edges) {
         bar.setPadding(edges.left, edges.top, edges.right, 0); body.setPadding(edges.left, 0, edges.right, foot.getVisibility() == VISIBLE ? 0 : edges.bottom);
         foot.setPadding(dp(getContext(), 16) + edges.left, dp(getContext(), 8), dp(getContext(), 16) + edges.right, dp(getContext(), 8) + edges.bottom);
@@ -63,14 +66,14 @@ final class FromPc extends LinearLayout {
         if (link.pairs() != pairs) { pairs = link.pairs(); another = false; }          // the number was typed: its games come
         boolean here = link.here();
         computer.setText(here ? link.computer() : "");
-        if (here && !another) { if (!listed) games(); } else if (listed || body.getChildCount() == 0) waiting();
+        if (here && !another) { if (!listed) games(); } else if (listed || body.getChildCount() == 0 || !java.util.Objects.equals(address, Link.address())) waiting();
     }
 
     private void waiting() {
         Context c = getContext();
         listed = false; foot.setVisibility(GONE); body.removeAllViews();
         LinearLayout all = Sheet.column(c); all.setGravity(Gravity.CENTER); all.setPadding(dp(c, 28), dp(c, 12), dp(c, 28), dp(c, 12));
-        String address = Link.address();
+        address = Link.address();
         boolean number = another || !link.known();
         ImageView mark = new ImageView(c); mark.setImageResource(R.drawable.i_pc); mark.setColorFilter(Shared.gold); all.addView(mark, new LayoutParams(dp(c, 44), dp(c, 44)));
         TextView what = words(c, Shared.say(address == null ? "pc_wifi" : number ? "pc_number" : "pc_wait"), 16, Shared.text);

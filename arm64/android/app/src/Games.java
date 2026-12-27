@@ -134,6 +134,7 @@ public class Games extends Activity {
         if (link != null && link.count() > 0) { flow = new Flow(this, link, this::heard, this::unlink); all.addView(flow, new LinearLayout.LayoutParams(-1, -2)); }
         root.addView(all, new FrameLayout.LayoutParams(-1, -1));
         root.setOnApplyWindowInsetsListener((v, in) -> { edges = in.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime()); fit(); return WindowInsets.CONSUMED; });
+        root.setKeepScreenOn(link != null && link.going());
         setContentView(root);
         getWindow().setDecorFitsSystemWindows(false);
         typed = null;
@@ -363,7 +364,11 @@ public class Games extends Activity {
             if (key == KeyEvent.KEYCODE_ESCAPE) { if (once) onBackPressed(); return true; }
             return super.dispatchKeyEvent(e);
         }
-        if (page != null) { if (key == KeyEvent.KEYCODE_ESCAPE) { if (once) onBackPressed(); return true; } return super.dispatchKeyEvent(e); }
+        if (page != null) {
+            if (key == KeyEvent.KEYCODE_ESCAPE) { if (once) onBackPressed(); return true; }
+            if (key == KeyEvent.KEYCODE_BUTTON_START || key == KeyEvent.KEYCODE_BUTTON_Y) { if (once) page.end(); return true; }
+            return super.dispatchKeyEvent(e);
+        }
         switch (key) {
             case KeyEvent.KEYCODE_BUTTON_Y: case KeyEvent.KEYCODE_BUTTON_START: case KeyEvent.KEYCODE_MENU:
                 if (once) { Library.Game g = wall.hasFocus() ? wall.game(wall.getSelectedItemPosition()) : null; if (g == null) menu(); else actions(g); }
@@ -499,6 +504,7 @@ public class Games extends Activity {
                 card.mkdirs();
                 try (FileOutputStream out = new FileOutputStream(made)) { good = picture.compress(Bitmap.CompressFormat.PNG, 100, out); }
                 good = good && made.renameTo(new File(card, "cover.png"));
+                if (good) new File(card, Link.OWN_COVER).createNewFile();
             } catch (IOException | SecurityException e) { android.util.Log.w("Retro-Recomp", "a cover", e); }
             made.delete();
             boolean ok = good;
@@ -511,7 +517,7 @@ public class Games extends Activity {
     /** The page « My PC »: the phone listens from here on, and only then (Arthur, 27 December 2026: started by hand each time, even with a computer it knows). */
     private void fromPc(java.util.Set<String> ticked) {
         keyboard(false);
-        if (page == null && link != null) { if (link.going()) return; unlink(); }        // games are coming: their bar says it
+        if (page == null && link != null) { if (link.going()) return; if (ticked == null) unlink(); }        // games are coming: their bar says it; `ticked`: the same page on a screen turned
         if (link == null) { heard = 0; link = new Link(this, library, getFilesDir(), this::heard); if (!link.open()) { link = null; refused(); return; } }
         root.setKeepScreenOn(true);
         page = new FromPc(this, link, ticked, this::leavePage, () -> { leavePage(false); build(); fill(false); });
@@ -548,8 +554,8 @@ public class Games extends Activity {
     private void heard() {
         if (link == null || isDestroyed()) return;
         if (page != null) page.changed();
-        if (flow != null && !flow.changed()) link.close();                 // all came: its bar stays until it is closed
-        if (link.received() != heard) { heard = link.received(); if (heard > 0) look(); }
+        if (flow != null && !flow.changed()) { link.close(); root.setKeepScreenOn(false); }        // all came: its bar stays until it is closed
+        if (link.arrived() != heard) { heard = link.arrived(); look(); }
         turn();
     }
     private final Runnable tick = new Runnable() { @Override public void run() { if (link == null) return; heard(); root.postDelayed(this, 1000); } };

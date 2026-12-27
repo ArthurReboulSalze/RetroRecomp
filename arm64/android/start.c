@@ -4,6 +4,7 @@
  * computer), and what it prints goes to `logs/last-game.log` of the app's folder. */
 #include <dlfcn.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -32,6 +33,15 @@ __attribute__((visibility("default"))) int rr_start(int argc, char **argv) {
     const char *log = getenv("RR_ANDROID_LOG");
     if (log && freopen(log, "w", stderr)) { setvbuf(stderr, NULL, _IONBF, 0); /* the system may end the app at any time */ dup2(fileno(stderr), 1); }
 #endif
+    /* A match: the two pipes of its worker (retrorecomp/netplay) are files with a name here, since another process holds it. Each side opens « in » first, then « out ». */
+    const char *match = getenv("RR_ANDROID_MATCH");
+    if (match) {
+        char name[4200], both[32];
+        snprintf(name, sizeof name, "%s/in", match); int in = open(name, O_RDONLY);
+        snprintf(name, sizeof name, "%s/out", match); int out = in < 0 ? -1 : open(name, O_WRONLY);
+        if (out < 0) { SAY("%s: %s", name, strerror(errno)); return 4; }
+        snprintf(both, sizeof both, "%d,%d", in, out); setenv("RETRORECOMP_NETPLAY_PIPE", both, 1);
+    }
     void *game = dlopen(argv[1], RTLD_NOW | RTLD_LOCAL);
     if (!game) { const char *why = dlerror(); SAY("%s", why); fprintf(stderr, "[android] %s\n", why); return 3; }
     Main start = (Main)dlsym(game, "main");

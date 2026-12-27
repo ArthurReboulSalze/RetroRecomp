@@ -225,6 +225,9 @@ impl App {
         let done = answer.get("paired").opt_str().map(|name| self.ui.strings.f("phone_paired", &[("name", Arg::S(name.to_string()))]));
         let close = self.ui.tr("close");
         let Some(card) = self.prompt() else { return };
+        if !card.busy || !card.buttons.iter().any(|button| matches!(button.action, Action::Account(AAct::PhoneGo))) {
+            return; // closed meanwhile, or another card stands there
+        }
         card.busy = false;
         if let Some(words) = words {
             card.message = words;

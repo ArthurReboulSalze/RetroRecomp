@@ -9,8 +9,8 @@ player's own network, nothing encrypted (his choice). The saves are in no reques
 
 UDP PORT  computer: ASK                phone: {"rr": 1, "id", "name"}
 TCP PORT  POST /pair {code, pc}        {id, name, token}, or 403
-          POST /games {pc, games}      {wanted, going}: what the computer has; what the player ticked
-          GET  /wanted                 the same answer, asked every second
+          POST /games {pc, games}      {wanted, listed}: what the computer has; what the player ticked
+          GET  /wanted                 the same answer, asked every second; not `listed`: a page opened since, which asks for the games again
           POST /told {console, file, state, why}      `making`, `failed`
           PUT  /file/<console>/<file>/<card|cover|game>      X-SHA256; 201 once the file is whole. The game comes last and puts the three in place
 """
@@ -45,6 +45,10 @@ class Refused(RuntimeError):
 
 class Lost(RuntimeError):
     """The phone does not answer any more."""
+
+
+class Stopped(RuntimeError):
+    """The player stopped the conversions here: no other game of this request is made."""
 
 
 @dataclass
@@ -142,16 +146,25 @@ class Link:
             for name, value in told.items():
                 connection.putheader(name, value)
             connection.endheaders()
-            if isinstance(data, bytes):
-                connection.send(data)
-            elif data is not None:
-                done = 0
-                while block := data.read(BLOCK):
-                    connection.send(block)
-                    done += len(block)
-                    if sent:
-                        sent(done)
-            answer = connection.getresponse()
+            broken = None
+            try:
+                if isinstance(data, bytes):
+                    connection.send(data)
+                elif data is not None:
+                    done = 0
+                    while block := data.read(BLOCK):
+                        connection.send(block)
+                        done += len(block)
+                        if sent:
+                            sent(done)
+            except OSError as error:            # it may have answered before the end: no room left
+                broken = error
+            try:
+                answer = connection.getresponse()
+            except (OSError, http.client.HTTPException):
+                if broken is not None:
+                    raise broken from None
+                raise
             text = answer.read(1 << 20)
         except (OSError, http.client.HTTPException) as error:
             raise Lost(str(error) or type(error).__name__) from error
@@ -237,19 +250,26 @@ class Transfer:
 
     def run(self) -> int:
         """Until the phone's page closes, or `stop`. The number of games it received."""
-        rows = {(row['console'], row['file']): row for row in self.games()}
-        received, failed = 0, set()
+        received, failed, rows, answer = 0, set(), {}, {}
         try:
-            answer = self.link.offer(list(rows.values()))
-            self.told('connected')
             while not self.stop.is_set():
+                if not answer.get('listed'):            # the first time, and for a page opened again since
+                    rows, failed = {(row['console'], row['file']): row for row in self.games()}, set()
+                    answer = {**self.link.offer(list(rows.values())), 'listed': True}
+                    self.told('connected')
                 row = next((rows[key] for one in answer.get('wanted') or () if (key := (one.get('console'), one.get('file'))) in rows and key not in failed), None)
                 if row is None:
                     self.stop.wait(self.pause)
-                    answer = self.link.wanted() if not self.stop.is_set() else answer
+                    if not self.stop.is_set():
+                        answer = self._patiently(self.link.wanted)
                     continue
-                if self._one(row, failed):
-                    received += 1
+                try:
+                    received += self._one(row, failed)
+                except Stopped as error:
+                    for one in self._patiently(self.link.wanted).get('wanted') or ():
+                        failed.add((one.get('console'), one.get('file')))
+                        self._patiently(lambda: self.link.tell(one.get('console'), one.get('file'), 'failed', str(error)))
+                    self.told('failed', row, why=str(error))
                 answer = self._patiently(self.link.wanted)
         except Lost:
             self.told('ended')           # the page was closed, or the phone went away
@@ -277,7 +297,7 @@ class Transfer:
                     raise RuntimeError(f'{name}: the phone did not receive it whole.')
             self.told('received', row)
             return True
-        except (Lost, Refused):
+        except (Lost, Refused, Stopped):
             raise
         except Exception as error:              # this game's trouble is not the next one's
             failed.add((console, file))
@@ -302,9 +322,6 @@ def offered(games, report_of) -> list[dict]:
         row = {'system': game.system, 'identity': game.identity, 'console': console, 'file': android_build.file_name(game.executable), 'title': game.title, 'ready': ready}
         if ready:
             report = report_of(game)
-            key = game.system, (report.get('simulation_identity') or {}).get('identity'), report.get('core')
-            if key not in marks:
-                marks[key] = android_build.made(game.system, report)
-            row['made'] = marks[key]
+            row['made'] = android_build.made(game.system, report, marks)
         rows.append(row)
     return sorted(rows, key=lambda row: (row['title'].casefold(), row['console']))

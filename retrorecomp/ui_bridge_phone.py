@@ -17,6 +17,8 @@ class PhoneServices:
     """Mixin of ui_bridge.Bridge: op_phone, op_phone_pair, op_phone_forget, and the thread that waits for the phone."""
 
     phone_thread = None
+    phone_halted = False                            # Stop was chosen while a phone's game was made: the ones after it are not
+    phone_served: frozenset = frozenset()           # the phones whose page is open, each with a thread of its own
 
     def phone_setup(self):
         self.phone_stop = threading.Event()
@@ -70,17 +72,19 @@ class PhoneServices:
 
     def phone_wait(self):
         try:
+            android_build.clean()                   # what a converter closed in the middle left
             while not self.phone_stop.wait(EVERY):
                 known = {one.id: one for one in phone_link.known()}
                 if not known:
                     return
                 for found in phone_link.search([one.address for one in known.values()]):
-                    if found.id in known and not self.phone_stop.is_set():
+                    if found.id in known and found.id not in self.phone_served and not self.phone_stop.is_set():
                         phone = known[found.id]
                         if phone.address != found.address:
                             phone.address = found.address
                             phone_link.keep(phone)
-                        self.phone_serve(phone)
+                        self.phone_served |= {phone.id}
+                        threading.Thread(target=self.phone_serve, args=(phone,), daemon=True, name='retro-recomp-phone-games').start()
         except Exception as error:                  # never the window's trouble
             from .game_logs import swallowed
             swallowed('the phone', error)
@@ -115,6 +119,16 @@ class PhoneServices:
             elif state == 'connected':
                 self.log_tr('phone_connected', name=phone.name)
         try:
+            self.phone_games_of(phone, games, rows, told)
+        except Exception as error:                  # never the window's trouble
+            from .game_logs import swallowed
+            swallowed('the phone', error)
+        finally:
+            self.phone_served -= {phone.id}
+            self.channel.event('transfer', kind='phone', name='', done=0, total=0, on=False)         # a transfer cut in the middle leaves no bar
+
+    def phone_games_of(self, phone, games, rows, told):
+        try:
             phone_link.Transfer(phone_link.Link(phone), rows, lambda row: self.phone_make(games[row['console'], row['file']]), told, self.phone_stop).run()
         except phone_link.Refused:                  # the app was installed again, or its data erased: the number is asked again
             phone_link.forget(phone.id)
@@ -135,11 +149,17 @@ class PhoneServices:
             import tempfile
             from . import recovered, rom_from_export
             from .rom_sources import RomSources
-            source = RomSources().resolve([game], preferences, known=self.compiled_inventory.snapshot())[0][1]
+            pairs = RomSources().resolve([game], preferences, known=self.compiled_inventory.snapshot(), cancel=self.cancel)
+            if not pairs:
+                raise phone_link.Stopped(self.tr('phone_stopped'))
+            source = pairs[0][1]
             with tempfile.TemporaryDirectory(prefix='rr-rom-', ignore_cleanup_errors=True) as folder:
                 try:
                     if source is None:              # its dump is not in the player's folders: the PC's game gives it back
-                        source = rom_from_export.write(game, folder)
+                        try:
+                            source = rom_from_export.write(game, folder)
+                        except rom_from_export.CannotGiveBack as why:
+                            raise android_build.NotForPhone(self.tr(why.key, title=game.title, **why.values)) from None
                     if source is None:
                         raise android_build.NotForPhone(self.tr('phone_no_original'))
                     return android_build.make(game, source, preferences, gun=gun, emit=self.log).folder
@@ -152,6 +172,9 @@ class PhoneServices:
         from .ui_bridge import conversion_preferences
         from .ui_bridge_games import LINE_LOCK
         done, out = threading.Event(), {}
+        if self.phone_halted:
+            self.phone_halted = False
+            raise phone_link.Stopped(self.tr('phone_stopped'))
 
         def task():
             try:
@@ -180,9 +203,12 @@ class PhoneServices:
                     break
             self.phone_stop.wait(1)                  # a line that ends, or folders being removed: the next one takes it
         self.counts()
-        while not done.wait(1):
+        stopped = False
+        while not done.wait(0.5):
+            stopped = stopped or self.line is line and self.cancel.is_set()
             if self.line is not line and not done.wait(1):
-                raise android_build.NotForPhone(self.tr('phone_stopped'))
+                raise phone_link.Stopped(self.tr('phone_stopped'))
         if 'error' in out:
-            raise out['error']
+            raise phone_link.Stopped(self.tr('phone_stopped')) if stopped else out['error']
+        self.phone_halted = stopped                 # « finish the running games »: this one goes to the phone, no other is begun
         return out['value']

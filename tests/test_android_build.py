@@ -68,7 +68,7 @@ class MakeTests(Folder):
         self.game = Game(str(self.exe), 'nes', 'a' * 64, 'Duck Hunt', report=str(self.report))
         self.place, self.levels = self.root / 'android/nes-a', []
 
-    def make(self, fails=(), learned=True):
+    def make(self, fails=(), learned=True, trouble=None):
         def convert(at_once, index, item, total, profile, output, reports, target, previous, emit, options):
             self.levels.append(options.get('scan_level'))
             self.assertTrue(output.is_relative_to(self.place) and reports.is_relative_to(self.place) and target.parent == output)
@@ -79,13 +79,15 @@ class MakeTests(Folder):
             return {'status': 'success'}
 
         def build(system, report, folder, emit=print):
+            if trouble:
+                raise trouble
             folder.mkdir(parents=True)
             (folder / 'game.so').write_bytes(b'\x7fELF phone')
             return folder / 'game.so'
         item = batch.BatchItem(self.root / 'duck.nes', 'duck', 'nes', 'a' * 64)
         before = {path: path.read_bytes() for path in self.export.rglob('*') if path.is_file()}
         with patch.object(batch, 'identify', return_value=item), patch.object(batch, '_convert_in_budget', convert), patch.object(android_build, 'build', build), \
-                patch.object(android_build, 'folder_of', return_value=self.place), patch.object(android_kit, 'install'), patch.object(android_build, 'cover', return_value=b'png'), \
+                patch.object(android_build, 'folder_of', return_value=self.place), patch.object(android_kit, 'install'), patch.object(android_kit, 'compiler'), patch.object(android_kit, 'cmake'), patch.object(android_build, 'cover', return_value=b'png'), \
                 patch.object(batch._Conversion, 'is_current', return_value=learned), patch('retrorecomp.freshness.upgradable', return_value=None), \
                 patch('retrorecomp.firmware_back.complete', side_effect=lambda game, options, *rest: SimpleNamespace(options=options)):
             try:
@@ -104,6 +106,11 @@ class MakeTests(Folder):
     def test_the_quick_check_that_fails_is_followed_by_the_whole_conversion(self):
         self.make(fails=('quick',))
         self.assertEqual(self.levels, ['quick', None])
+
+    def test_the_android_build_that_fails_is_not_the_conversions_fault(self):
+        with self.assertRaisesRegex(RuntimeError, 'the linker'):
+            self.make(trouble=RuntimeError('the linker'))
+        self.assertEqual((self.levels, self.place.exists()), (['quick'], False))
 
     def test_paths_that_may_be_missing_are_looked_for(self):
         self.make(learned=False)
@@ -183,12 +190,20 @@ class BridgeTests(unittest.TestCase):
                 threading.Thread(target=tasks[0][2]).start()
                 return True
         line = Line()
-        owner = self.host(line=line, joinable=lambda: True, cleaning=False, counts=Mock())
+        owner = self.host(line=line, joinable=lambda: True, cleaning=False, counts=Mock(), cancel=threading.Event())
         game = Game('/x/Duck Hunt', 'nes', 'a' * 64, 'Duck Hunt')
         self.assertEqual(owner.phone_on_the_line(game, lambda: 'made'), 'made')
         self.assertEqual(line.keys, [(('id', 'nes', 'a' * 64),)])
         with self.assertRaisesRegex(RuntimeError, 'no original'):
             owner.phone_on_the_line(game, Mock(side_effect=RuntimeError('no original')))
+
+        def stopped():
+            owner.cancel.set()
+            threading.Event().wait(1.2)
+            return 'made'
+        self.assertEqual(owner.phone_on_the_line(game, stopped), 'made')
+        with self.assertRaises(phone_link.Stopped):
+            owner.phone_on_the_line(game, lambda: 'made')
 
 
 if __name__ == '__main__':

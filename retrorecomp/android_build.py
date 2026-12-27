@@ -50,18 +50,26 @@ def file_name(executable) -> str:
     return name[:-4] if name.lower().endswith('.exe') else name
 
 
-def made(system: str, report: dict) -> str:
-    """The mark of a phone's game: another one means that a newer game can be made. The machine's stamps, what turns its C into a game of
-    the app, and what the PC's game computes (its simulation identity)."""
+def _of_the_machine(system: str, unit: str) -> str:
+    """What every game of a machine has in its mark: its stamps, and what turns its C into a game of the app."""
     from .compilation_inputs import role_stamps
-    from .machine_cores import cores, unit_of_report
-    from .simulation_identity import REPORT_KEY
-    unit = unit_of_report(system, report) if cores(system) else ''
-    digest = hashlib.sha256(json.dumps([CONTRACT, android_kit.KIT, role_stamps(system, unit), (report.get(REPORT_KEY) or {}).get('identity')], sort_keys=True).encode())
+    digest = hashlib.sha256(json.dumps([CONTRACT, android_kit.KIT, role_stamps(system, unit)], sort_keys=True).encode())
     for path in sorted(HERE.rglob('*')):
         if path.is_file():
             digest.update(path.relative_to(HERE).as_posix().encode() + b'\0' + path.read_bytes().replace(b'\r\n', b'\n') + b'\0')
-    return digest.hexdigest()[:32]
+    return digest.hexdigest()
+
+
+def made(system: str, report: dict, kept: dict | None = None) -> str:
+    """The mark of a phone's game: another one means that a newer game can be made. The machine's stamps, what turns its C into a game of
+    the app, and what the PC's game computes (its simulation identity). `kept`: the machines' part, for a list of thousands."""
+    from .machine_cores import cores, unit_of_report
+    from .simulation_identity import REPORT_KEY
+    unit = unit_of_report(system, report) if cores(system) else ''
+    kept = {} if kept is None else kept
+    if (system, unit) not in kept:
+        kept[system, unit] = _of_the_machine(system, unit)
+    return hashlib.sha256(f"{kept[system, unit]}:{(report.get(REPORT_KEY) or {}).get('identity')}".encode()).hexdigest()[:32]
 
 
 # ---- the project of a conversion, built for Android
@@ -177,6 +185,7 @@ def make(game, source: Path, preferences: dict, *, gun: bool = False, emit=print
     """`game` (compiled_games.Game) made for the phone from `source`, its dump. Raises what stopped it; the PC's game is not touched."""
     from .batch import _Conversion, _convert_in_budget, identify
     from .compiled_games import read_json
+    from .core import StopRequested
     from . import firmware_back, freshness, machine_cores
     from .reconvert_run import reconvert_options
     from .simulation_identity import forced_in
@@ -184,6 +193,7 @@ def make(game, source: Path, preferences: dict, *, gun: bool = False, emit=print
     if not supported(game):
         raise NotForPhone('Games of this machine do not run on the phone yet.')
     android_kit.install()
+    android_kit.compiler(), android_kit.cmake()         # what is missing is said before an hour of conversions
     report = read_json(game.report) if game.report else {}
     profile, target = get_profile(game.system), Path(game.executable)
     item = identify(source, game.system, identity=game.identity)
@@ -208,15 +218,25 @@ def make(game, source: Path, preferences: dict, *, gun: bool = False, emit=print
             known.settle_cover()
             known.resolve_settings()
             learned = known.is_current() or bool(freshness.upgradable(known.item, target, known.report_path, known.parts, lambda text: None))
-            library, last = [], {}
-            item.also_build = lambda finished: library.append((build(game.system, finished, place / 'build', emit), finished))
+            library, trouble, last = [], [], {}
+
+            def also(finished):
+                try:
+                    library.append((build(game.system, finished, place / 'build', emit), finished))
+                except StopRequested:
+                    raise
+                except Exception as error:          # the conversion itself is good: neither tried again nor held against its paths
+                    trouble.append(error)
+            item.also_build = also
             for level in ('quick', None) if learned else (None,):
                 library.clear()
                 reports = world / 'datas/reports/game'
                 reports.mkdir(parents=True, exist_ok=True)
                 last = _convert_in_budget(1, 0, item, 1, profile, world, reports, world / target.name, [], emit, {**options, 'force': True, **({'scan_level': level} if level else {})})
-                if library or last.get('status') == 'stopped':
+                if library or trouble or last.get('status') == 'stopped':
                     break
+        if trouble:
+            raise trouble[0]
         if not library:
             raise NotForPhone(last.get('message') or 'The conversion did not finish.')
         made_so, finished = library[0]

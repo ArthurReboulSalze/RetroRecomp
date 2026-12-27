@@ -18,7 +18,7 @@ class FakePhone:
 
     def __init__(self, code='482915', wanted=()):
         self.code, self.token, self.wanted, self.offered = code, 'word', [list(one) for one in wanted], None
-        self.files, self.told, self.pieces, self.cut, self.spoil, self.lose = {}, [], {}, 0, 0, 0
+        self.files, self.told, self.pieces, self.cut, self.spoil, self.lose, self.full = {}, [], {}, 0, 0, 0, False
         phone = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -36,7 +36,7 @@ class FakePhone:
                 return json.loads(self.rfile.read(int(self.headers['Content-Length'])))
 
             def asked(self):
-                return {'wanted': [{'console': c, 'file': f} for c, f in phone.wanted], 'going': bool(phone.wanted)}
+                return {'wanted': [{'console': c, 'file': f} for c, f in phone.wanted], 'listed': phone.offered is not None}
 
             def known(self):
                 if self.headers.get('X-Token') == phone.token:
@@ -53,9 +53,10 @@ class FakePhone:
                     return None
                 if self.path == '/games':
                     phone.offered = body['games']
+                    phone.lists = getattr(phone, 'lists', 0) + 1
                     return self.answer(200, self.asked())
                 phone.told.append((body['state'], body['file'], body['why']))
-                if body['state'] == 'failed':
+                if body['state'] == 'failed' and [body['console'], body['file']] in phone.wanted:
                     phone.wanted.remove([body['console'], body['file']])
                 return self.answer(200, {})
 
@@ -68,6 +69,12 @@ class FakePhone:
                     return
                 console, file, part = (unquote(one) for one in self.path.split('/')[2:])
                 size = int(self.headers['Content-Length'])
+                if part == 'game' and phone.full:       # an answer before the end of what is sent
+                    phone.wanted.remove([console, file])
+                    self.answer(507, {})
+                    self.wfile.flush()
+                    self.rfile.read(size)
+                    return
                 if part == 'game' and phone.cut:
                     phone.cut -= 1
                     self.rfile.read(size // 2)
@@ -194,6 +201,32 @@ class PhoneLinkTests(unittest.TestCase):
         self.assertEqual(self.transfer(phone, make=make), 1)
         self.assertIn(('failed', 'Dr. Mario', 'no original'), phone.told)
         self.assertEqual(list(phone.files), [('Nintendo NES', 'Pokémon')])
+
+    def test_a_phone_without_room_is_said_and_its_next_game_goes_on(self):
+        phone = self.phone(('Nintendo NES', 'Dr. Mario'))
+        phone.full = True
+        self.assertEqual(self.transfer(phone), 0)
+        self.assertIn(('failed', 'Dr. Mario'), self.seen)
+        self.assertEqual((len(self.made), self.left()), (1, []))
+
+    def test_a_page_opened_again_is_given_the_games_again(self):
+        phone = self.phone(('Nintendo NES', 'Dr. Mario'))
+
+        def make(row):
+            if phone.lists == 1:                # Stop on the phone, then its page opened again, while the game is made
+                phone.wanted, phone.offered = [], None
+            return self.make(row)
+        self.transfer(phone, make=make)
+        self.assertEqual((phone.lists, [row['file'] for row in phone.offered]), (2, ['Dr. Mario', 'Pokémon']))
+
+    def test_stop_ends_every_game_asked_for(self):
+        phone = self.phone(('Nintendo NES', 'Dr. Mario'), ('Nintendo NES', 'Pokémon'))
+
+        def make(row):
+            self.made.append(row['file'])
+            raise phone_link.Stopped('stopped')
+        self.assertEqual(self.transfer(phone, make=make), 0)
+        self.assertEqual((self.made, [told[:2] for told in phone.told if told[0] == 'failed']), (['Dr. Mario'], [('failed', 'Dr. Mario'), ('failed', 'Pokémon')]))
 
     def test_a_game_taken_back_while_it_is_made_is_not_sent(self):
         phone = self.phone(('Nintendo NES', 'Dr. Mario'))
