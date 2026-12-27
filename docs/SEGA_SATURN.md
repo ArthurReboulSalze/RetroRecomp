@@ -23,10 +23,12 @@ Status: **experimental**, from 1.15.7, on Windows and Linux. Some discs play wel
 | Sega Rally Championship (USA) | plays: the demo, then races |
 | Sonic R (USA) | plays: the menus and a race |
 | Street Fighter Alpha 2 (USA) | plays: the opening movie, the menus and fights |
+| Virtua Fighter Remix (USA) | plays: the demo and a whole fight; from a lone image, so its music tracks are a guess |
 | Panzer Dragoon II Zwei (USA) | **refused**: its pictures cannot be drawn after « New game » |
 | Virtual On: Cyber Troopers (USA) | **refused**: it writes data into the CD drive's own memory (command 64), which the engine does not do yet |
 
-« Plays » means that a script reached the parts named here and that their pictures were looked at. The owner played the last games made in December 2026 for a while, without naming a fault. No game was played to its end.
+« Plays » means that a script reached the parts named here and that their pictures were looked at. The owner played most of the games made in December 2026 for a while and named one fault, a slowdown in
+PowerSlave that did not end; it is corrected, and he has not played the corrected game yet. No game was played to its end.
 
 ## 2. What you need
 
@@ -99,7 +101,7 @@ after the vertical blank waits for the change of picture, and a processor that r
 What the route never reached is interpreted during play, and counted, and the native functions that called it wait for it (patch 41). The game comes back to native code at the next function it knows, at the head of a loop
 that lasts (patch 40), or when the unknown code returns. The cases of a `switch` are compiled whole, also those the route never took, where the program's table has a bound the converter can read (patch 42).
 
-**Interpreted instructions on that route**, by processor. Conversions of 25 to 27 December 2026; but for Guardian Heroes, PowerSlave, Quake, Sega Rally and Sonic R, by a version that checked the first
+**Interpreted instructions on that route**, by processor. Conversions of 25 to 27 December 2026; but for Guardian Heroes, PowerSlave, Quake, Sega Rally, Sonic R and Virtua Fighter Remix, by a version that checked the first
 3,600 of the 6,400 fields only:
 
 | Game | Main SH-2 | Second SH-2 | Sound 68000 |
@@ -111,6 +113,7 @@ that lasts (patch 40), or when the unknown code returns. The cases of a `switch`
 | Sega Rally Championship (all 6,400 fields) | 0.01 % | 0 | 0.01 % |
 | Sonic R (all 6,400 fields) | 0.07 % | 3,520 instructions | 0.02 % |
 | Street Fighter Alpha 2 | 0.05 % | 20 instructions | 0.54 % |
+| Virtua Fighter Remix (all 6,400 fields) | 15 instructions | 262 instructions | 0 |
 
 These shares are of the route only: another level, or another character, can meet code the route never saw. The two DSPs are counted apart. Radiant Silvergun's first SH-2 stays at about 85 % native
 whatever the number of passes; the cause is not known yet. Quake leaves the 68000 in a loop of two instructions that does nothing:
