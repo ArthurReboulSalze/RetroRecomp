@@ -1485,7 +1485,7 @@ def _convert_once(path, *, title=None, output=None, cover=None, use_cover=True, 
                                     'universal_zero_fallback_claim': False},
             'conversion_wall_seconds': round(time.perf_counter() - started, 3)}
         report = machine.checked(report, base=base, core=core, stamp=stamp, game=packed, checks=checks, install=work / 'install', scripts=scripts, ended=ended,
-                                 emit=emit)
+                                 pad=pad, emit=emit)
         report['conversion_wall_seconds'] = round(time.perf_counter() - started, 3)
         write_report(output / 'conversion-report.json', report)
         # The private memory: the observations of this conversion's own runs (fresh reference and native), for the next one.

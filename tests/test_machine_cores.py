@@ -396,7 +396,7 @@ class BatchTests(unittest.TestCase):
         self.assertEqual(report['core'], 'banked')
 
 
-def takes_none(path, variant):
+def takes_none(system, path, variant):
     return 'needs a disk drive' if Path(path).name.startswith('Game') else ''
 
 

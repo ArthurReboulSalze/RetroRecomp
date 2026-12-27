@@ -1,4 +1,4 @@
-"""A finished game on the Amiga 500's second core, RR-Chips (retrorecomp/amiga_chips_game.py): what the core takes, what it keeps apart from
+"""A finished game on the second core of the two Amigas, RR-Chips (retrorecomp/amiga_chips_game.py): what the core takes, what it keeps apart from
 vAmiga's games, and what its report says. No game, no ROM, no compiler."""
 from pathlib import Path
 import re
@@ -16,7 +16,7 @@ IDENTITY = 'ab' * 32
 
 
 class RefusalTests(unittest.TestCase):
-    def reason(self, *, floppy=False, kickstart='', pad=False, error=None):
+    def reason(self, *, system='amiga', floppy=False, kickstart='', pad=False, sixty_hz=False, error=None):
         game._refusal.cache_clear()
         self.addCleanup(game._refusal.cache_clear)
         source = SimpleNamespace(slave_path='Game.Slave', data=lambda: b'archive')
@@ -27,10 +27,11 @@ class RefusalTests(unittest.TestCase):
                 patch('retrorecomp.amiga_media.members', return_value=[SimpleNamespace(name='Game.Slave')]), \
                 patch('retrorecomp.amiga_media.extract', return_value=b'WHDLOADS'), \
                 patch('retrorecomp.amiga_kickstart.request_of_slave', return_value=SimpleNamespace(mode=kickstart)), \
+                patch('retrorecomp.amiga_conversion.ntsc_install', return_value=sixty_hz), \
                 patch('retrorecomp.amiga_conversion.cd32_pad', return_value=pad):
             path = Path(folder) / 'Game.lha'
             path.write_bytes(b'archive')
-            return game.refusal(path)
+            return game.refusal(system, path)
 
     def test_each_reason_is_a_sentence_of_its_own(self):
         self.assertEqual(self.reason(), '')
@@ -41,9 +42,15 @@ class RefusalTests(unittest.TestCase):
         self.assertNotIn('CD32', said[0])
         self.assertNotIn('Kickstart', said[1])
 
+    def test_each_machine_refuses_what_it_has_not(self):
+        self.assertEqual(self.reason(sixty_hz=True), '')
+        aga = {'system': 'a1200'}
+        self.assertEqual([self.reason(**aga), self.reason(**aga, kickstart='header'), self.reason(**aga, pad=True)], ['', '', ''])
+        self.assertEqual([self.reason(**aga, sixty_hz=True), self.reason(**aga, floppy=True)], [game.SIXTY_HZ, game.FLOPPY])
+
     def test_a_file_that_cannot_be_read_is_left_to_its_conversion(self):
         self.assertEqual(self.reason(error=ValueError('no slave')), '')
-        self.assertEqual(game.refusal('nowhere/Game.lha'), '')
+        self.assertEqual(game.refusal('amiga', 'nowhere/Game.lha'), '')
 
     def test_such_a_game_is_vamiga_s_and_says_so(self):
         settings = {'amiga_core': 'chips', 'frames': 3000}
@@ -62,7 +69,7 @@ class RefusalTests(unittest.TestCase):
 
 class ApartTests(unittest.TestCase):
     """Nothing one core learned or saved is read by the other."""
-    chips = game.Chips()
+    chips = game.Chips('amiga')
 
     def test_what_it_learns(self):
         self.assertFalse(self.chips.shares)
@@ -77,7 +84,7 @@ class ApartTests(unittest.TestCase):
         with TemporaryDirectory() as folder:
             config = Path(folder) / 'runtime_feedback_config.h'
             config.write_text(f'#define RR_FEEDBACK_SYSTEM "amiga"\n#define RR_FEEDBACK_IDENTITY "{IDENTITY}"\n', encoding='ascii')
-            chips = game.Chips()
+            chips = game.Chips('amiga')
             chips.identity = IDENTITY
             with patch.object(game, 'build_player', return_value=Path('player')):
                 for _ in range(2):              # a second pass of the conversion builds again
@@ -88,6 +95,7 @@ class ApartTests(unittest.TestCase):
         base, source = Path('amiga/win-llvm/0123456789ab'), SimpleNamespace(sha256=IDENTITY)
         theirs, ours = (machine.work(base, source, A500) for machine in (amiga_conversion.VAMIGA, self.chips))
         self.assertNotEqual(theirs, ours)
+        self.assertNotEqual(ours, game.Chips('a1200').work(base, source, A500))         # one archive may be converted for both machines
         for folder in (theirs, ours):           # both are a game's project for the cleanup; the machine built beside them is not
             self.assertEqual(build_cleanup.classify(folder.parts), ('amiga', folder.name))
         self.assertIsNone(build_cleanup.classify((base / 'core-0123456789ab').parts))
@@ -140,7 +148,7 @@ class ReportTests(unittest.TestCase):
     def test_what_the_report_says_of_the_machine(self):
         before = {'machine': {'model': 'x', 'reference': 'vAmiga Core', 'boot_rom': 'authored'}, 'game_states': {'supported': True, 'schema': 'RRAMIGA-STATE-8'},
                   'final_checks': [{'route': 'main', 'interpreted_opcodes': 4, 'blitter': {}, 'agnus_denise': {}}], 'input_players': 2}
-        done = game.completed(before, [self.SAME, self.OTHER], 6.5)
+        done = game.completed('amiga', before, [self.SAME, self.OTHER], 6.5)
         self.assertEqual(done['final_checks'], [{'route': 'main', 'interpreted_opcodes': 4}])       # the counted interpreter stays
         self.assertNotIn('vAmiga', done['machine']['reference'])
         self.assertEqual({device['mode'] for device in done['hardware_devices']}, {'emulated'})
@@ -159,7 +167,7 @@ class ReportTests(unittest.TestCase):
         self.assertIn('Mozilla', amiga_conversion.VAMIGA.notices('amiga'))
 
     def notices(self):
-        return game.Chips().notices('amiga')
+        return game.Chips('amiga').notices('amiga')
 
     def test_a_notice_that_moved_is_an_error(self):
         with patch.object(type(get_profile('amiga')), 'notice_files', ('licenses/copperscreen.md',)), \

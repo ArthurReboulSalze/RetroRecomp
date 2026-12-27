@@ -58,7 +58,7 @@ class Core:
     that the converter of a `developer_only` core returns all the same is never published (batch._Conversion.convert);
     `imported`: whether its converter reads the discoveries other players shared: a core that does not is never converted a
     second time without them; `refusal`: 'module:function', for a core that cannot run every game of its machine: it receives the
-    game's file and its variant and answers why not, in words a player reads after « it » (« needs a Kickstart »), '' when it can.
+    machine's id, the game's file and its variant and answers why not, in words a player reads after « it » (« needs a Kickstart »), '' when it can.
     Such a game is converted with the primary core and its request is the primary's (`for_game`), so an export it already has stays
     as it is."""
     id: str
@@ -308,7 +308,7 @@ def for_game(system: str, settings: dict, path, variant: str = '') -> tuple[Core
     core = resolve(system, settings)
     if core is None or not core.refusal:
         return core, ''
-    reason = _function(core.refusal)(path, variant)
+    reason = _function(core.refusal)(system, path, variant)
     if not reason:
         return core, ''
     first = primary(system)

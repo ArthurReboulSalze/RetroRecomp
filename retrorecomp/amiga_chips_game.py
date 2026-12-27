@@ -1,5 +1,5 @@
-"""A game of the Amiga 500's second core, RR-Chips (machine_cores.py): what that core takes, and what it gives the machine's own
-conversion (`amiga_conversion.VAmiga`, the interface) so that the finished game runs on our chips (native/amiga_chips) and not on vAmiga.
+"""A game of the second core of the Amiga 500 and of the Amiga 1200, RR-Chips (machine_cores.py): what that core takes on each (`MACHINES`),
+and what it gives the machine's own conversion (`amiga_conversion.VAmiga`, the interface) so that the finished game runs on our chips (native/amiga_chips) and not on vAmiga.
 
 The conversion and its proofs are the ones every Amiga game has: a fresh reference run, here of our own machine with every instruction
 interpreted, then the native game, its compressed copy and its quick state against it. What this module adds is one comparison: the
@@ -8,6 +8,7 @@ the report (`vamiga_comparison`) and are told. They say how near the two emulate
 """
 from __future__ import annotations
 
+from dataclasses import dataclass
 from functools import lru_cache
 import json
 import os
@@ -19,49 +20,68 @@ from .amiga_conversion import VAmiga
 CORE = 'chips'
 STATES = 'RRCHIPS-STATE-5'             # session.cpp's STATE_MAGIC
 KICKSTART = 'needs a Kickstart, which this core does not run yet'
+SIXTY_HZ = 'is made for 60 Hz, which this core has not on this machine yet'
 CD32_PAD = 'is played with a CD32 pad, which this core does not have yet'
 FLOPPY = 'is on floppy disks, and this core has no disk drive yet'
 NOTICE = 'licenses/rr-chips.md'             # in the place of vAmiga's page: of vAmiga, its games hold Moira alone
 NO_MATCH = 'the RR-Chips core has no multiplayer yet: convert the game with vAmiga to play a match'
 
 
-def core():
-    """This core, as the machine declares it."""
+@dataclass(frozen=True)
+class Machine:
+    """What one of the two machines is on this core: the name its report gives it, its CPU, and what it runs."""
+    name: str
+    cpu: str
+    video: str                  # the chip that draws
+    kickstart: bool = False
+    sixty_hz: bool = True
+    cd32_pads: bool = False
+
+
+MACHINES = {'amiga': Machine('Amiga 500 (OCS, 68000)', '68000', 'Denise'),
+            'a1200': Machine('Amiga 1200 (AGA, 68EC020)', '68EC020', 'Lisa', kickstart=True, sixty_hz=False, cd32_pads=True)}
+
+
+def core(system: str):
+    """This core, as a machine declares it."""
     from .machine_cores import cores
-    return next(core for core in cores('amiga') if core.id == CORE)
+    return next(core for core in cores(system) if core.id == CORE)
 
 
 # ---- what it takes
 
-def refusal(path, variant: str = '') -> str:
-    """Why this core cannot run a game, in words after « it », '' when it can (`Core.refusal`). An unreadable file is no refusal: its
+def refusal(system: str, path, variant: str = '') -> str:
+    """Why this core cannot run a game of a machine, in words after « it », '' when it can (`Core.refusal`). An unreadable file is no refusal: its
     conversion says what is wrong with it."""
     path = Path(path)
     try:
         state = path.stat()
     except OSError:
         return ''
-    return _refusal(str(path), variant, state.st_size, state.st_mtime_ns)
+    return _refusal(system, str(path), variant, state.st_size, state.st_mtime_ns)
 
 
 @lru_cache(maxsize=4096)
-def _refusal(path: str, variant: str, _size: int, _changed: int) -> str:
+def _refusal(system: str, path: str, variant: str, _size: int, _changed: int) -> str:
     from . import amiga_media, amiga_whdload
     from .amiga import read_input
-    from .amiga_conversion import cd32_pad, is_floppy
+    from .amiga_conversion import cd32_pad, is_floppy, ntsc_install
     from .amiga_kickstart import request_of_slave
+    machine = MACHINES[system]
     try:
         source = read_input(path, variant)
         if is_floppy(source):
             return FLOPPY
+        if ntsc_install(source) and not machine.sixty_hz:
+            return SIXTY_HZ
         blob = source.data()
         chosen = amiga_whdload.install(blob, choose=source.slave_path).slave_path
         slave = amiga_media.extract(blob, next(member for member in amiga_media.members(blob) if member.name == chosen))
-        if request_of_slave(slave).mode:
+        if request_of_slave(slave).mode and not machine.kickstart:
             return KICKSTART
     except Exception:       # the readers raise what they meet: the conversion that follows meets the same, and says it
         return ''
-    return CD32_PAD if cd32_pad(source, slave) else ''
+    return CD32_PAD if cd32_pad(source, slave) and not machine.cd32_pads else ''
 
 
 # ---- what it gives the conversion
@@ -70,7 +90,8 @@ class Chips(VAmiga):
     """One game's conversion on our machine."""
     shares = False      # a core that is not the primary reads no path of other players and sends none
 
-    def __init__(self):
+    def __init__(self, system: str):
+        self.system = system
         self.vamiga: Path | None = None         # vAmiga's reference player, for `checked`
 
     def reference(self, base, core_folder, stamp, emit, model):
@@ -79,7 +100,7 @@ class Chips(VAmiga):
         from .library import atomic_json, entry_lock
         self.vamiga, table = super().reference(base, core_folder, stamp, emit, model)
         import hashlib
-        own = hashlib.sha256(repr([row for row in input_fingerprints('amiga', CORE) if row[0].startswith('native/')]).encode()).hexdigest()
+        own = hashlib.sha256(repr([row for row in input_fingerprints(self.system, CORE) if row[0].startswith('native/')]).encode()).hexdigest()
         folder = base / f'core-{own[:12]}'
         with entry_lock(folder / 'lock', timeout=3600):
             ready = folder / 'ready.json'
@@ -97,18 +118,18 @@ class Chips(VAmiga):
     def work(self, base, source, model):
         """A folder of its own, of the same shape: the same install may be converted on both cores."""
         import hashlib
-        return base / hashlib.sha256(f'{source.sha256}:{CORE}'.encode()).hexdigest()[:16]
+        return base / hashlib.sha256(f'{source.sha256}:{CORE}:{self.system}'.encode()).hexdigest()[:16]
 
     def play_record(self, model, source, output, emit):
         from . import core_records
         from .amiga_conversion import FEEDBACK_KIND
         self.identity = source.sha256
-        return (core_records.ingest(model.system, source.sha256, core(), output, emit=emit),
-                core_records.records(model.system, source.sha256, core(), FEEDBACK_KIND))
+        return (core_records.ingest(self.system, source.sha256, core(self.system), output, emit=emit),
+                core_records.records(self.system, source.sha256, core(self.system), FEEDBACK_KIND))
 
     def library(self, system):
         from .machine_cores import library_root
-        return library_root(system, core())
+        return library_root(system, core(system))
 
     def notices(self, system):
         from .notices import notice_text
@@ -126,19 +147,19 @@ class Chips(VAmiga):
         from . import core_records
         config = payload / 'runtime_feedback_config.h'
         if f'{self.identity}.{CORE}"' not in config.read_text(encoding='ascii'):
-            core_records.tag(payload, 'amiga', self.identity, core())         # the player's record of this core, and of no other
+            core_records.tag(payload, self.system, self.identity, core(self.system))         # the player's record of this core, and of no other
         return build_player(build, core_folder, generated, payload)
 
-    def checked(self, report, *, checks, game, install, scripts, ended, emit, **_):
+    def checked(self, report, *, checks, game, install, scripts, ended, pad, emit, **_):
         import time
         from . import timings
         began = time.perf_counter()
         with timings.phase('reference_runs'):
-            compared = self._compare(report['final_checks'], checks, game, install, scripts, ended)
+            compared = self._compare(report['final_checks'], checks, game, install, scripts, ended, pad)
         emit('Amiga (RR-Chips): ' + told(compared))
-        return completed(report, compared, round(time.perf_counter() - began, 1))
+        return completed(self.system, report, compared, round(time.perf_counter() - began, 1))
 
-    def _compare(self, routes, checks, game, install, scripts, ended) -> list[dict]:
+    def _compare(self, routes, checks, game, install, scripts, ended, pad) -> list[dict]:
         """Every route once more, side by side: the delivered game with the chips « like vAmiga », and vAmiga's interpreted reference."""
         from . import amiga_chips
         from .amiga_conversion import replay, route_workers
@@ -153,7 +174,8 @@ class Chips(VAmiga):
             folder.mkdir(parents=True)
             try:
                 if not ours:
-                    return replay(self.vamiga, folder, frames, scripts[name], install=install, reference=True, game_may_quit=True)
+                    return replay(self.vamiga, folder, frames, scripts[name], install=install, reference=True, game_may_quit=True,
+                                  extra=['--cd32-pad'] if pad else [])
                 exported = folder / 'game.exe'
                 shutil.copy2(game, exported)
                 if os.name != 'nt':
@@ -197,26 +219,27 @@ def told(rows: list[dict]) -> str:
 CHIP = 'emulated clock by clock by RR-Chips, our own code: not translated from a program'
 
 
-def completed(report: dict, compared: list[dict], seconds: float) -> dict:
+def completed(system: str, report: dict, compared: list[dict], seconds: float) -> dict:
     """The report of a game on our machine: what it says of vAmiga replaced, and what this core does not have."""
-    machine, states = report['machine'], report['game_states']
-    return {**report, 'status': core().status,           # the core's, not its machine's
-            'machine': {**machine, 'model': 'Amiga 500 (OCS, 68000), memory laid out as WHDLoad lays it out',
+    machine, states, here = report['machine'], report['game_states'], MACHINES[system]
+    return {**report, 'status': core(system).status,           # the core's, not its machine's
+            'machine': {**machine, 'model': f'{here.name}, memory laid out as WHDLoad lays it out',
+                        'boot_rom': machine.get('boot_rom', '').removesuffix(' (vAmiga WOM)'),
                         'reference': 'RR-Chips (native/amiga_chips, MIT) with every instruction on Moira (MIT)',
                         'as_shipped': 'where the published hardware and vAmiga differ the chips follow the hardware (native/amiga_chips/README.md)'},
             # vAmiga's own counters (its Blitter's routines, its batches of slots) say nothing of chips that have none.
             'final_checks': [{key: value for key, value in row.items() if key not in ('blitter', 'agnus_denise')} for row in report['final_checks']],
             'hardware_devices': [{'id': name, 'kind': kind, 'mode': 'emulated', 'details': {'by': CHIP}}
-                                 for name, kind in (('blitter', 'video_unit'), ('agnus_copper', 'video_unit'), ('denise', 'video_unit'),
+                                 for name, kind in (('blitter', 'video_unit'), ('agnus_copper', 'video_unit'), (here.video.lower(), 'video_unit'),
                                                     ('paula', 'audio_unit'))],
             'vamiga_comparison': {'routes': compared, 'same': all(row['same'] for row in compared), 'seconds': seconds,
                                   'chips': 'the delivered game with RR_LIKE_VAMIGA=1; the game itself runs without it',
                                   'against': 'vAmiga Core at its pinned revision, interpreted CPU',
                                   'sound': 'counted, never the same sample for sample: two mixers, two filters',
                                   'means': 'how near two emulated machines are, not how near the real one'},
-            'game_states': {**states, 'schema': STATES, 'machine': 'amiga500-rr-chips'},
+            'game_states': {**states, 'schema': STATES, 'machine': states.get('machine', '') + '-rr-chips'},
             'multiplayer': {'session': False, 'reason': NO_MATCH},
-            'cpu_speed': "the 68000's own only"}
+            'cpu_speed': f"the {here.cpu}'s own only"}
 
 
 def build_player(build: Path, core_folder: Path, generated: Path | None = None, payload: Path | None = None) -> Path:
@@ -235,12 +258,17 @@ def build_player(build: Path, core_folder: Path, generated: Path | None = None, 
     return build_executable(build, 'player')
 
 
-def convert(path, *, profile=None, **options) -> Path:
+def convert(path, *, profile=None, system='amiga', **options) -> Path:
     """The machine's conversion, on our machine (`Core.converter`)."""
     from .amiga_conversion import convert as machine_convert
     from .core import ConversionError
     if profile is not None:
         raise ConversionError('Amiga installs are read from their content; TOML cartridge profiles do not apply.')
-    if reason := refusal(path, options.get('variant') or ''):
-        raise ConversionError(f'{core().label} cannot run this game: it {reason}.')
-    return machine_convert(path, machine=Chips(), **options)
+    if reason := refusal(system, path, options.get('variant') or ''):
+        raise ConversionError(f'{core(system).label} cannot run this game: it {reason}.')
+    return machine_convert(path, machine=Chips(system), system=system, **options)
+
+
+def convert_1200(path, **options) -> Path:
+    """The same on the Amiga 1200, whose Kickstart has an option of its own (systems/amiga.py)."""
+    return convert(path, system='a1200', amiga_kickstart=options.pop('a1200_kickstart', None), **options)
