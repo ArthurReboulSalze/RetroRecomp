@@ -23,8 +23,6 @@ import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
-import android.view.WindowInsets;
-import android.view.WindowInsetsController;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
@@ -52,6 +50,7 @@ import java.util.concurrent.Executors;
 /** The front-end of the PC, made for a finger: the machines in a strip, their covers under it. A tap plays, a long press opens the game's actions; a pad or a keyboard has the PC's buttons. */
 public class Games extends Activity {
     private static final int GAME = 1, PICTURE = 2;
+    static final int CONTRACT = 1;                                   // android_build.CONTRACT: the games this app can start
     private static final ExecutorService behind = Executors.newSingleThreadExecutor();
     private Library library;
     private FrameLayout root;
@@ -133,10 +132,9 @@ public class Games extends Activity {
         page = null; flow = null;
         if (link != null && link.count() > 0) { flow = new Flow(this, link, this::heard, this::unlink); all.addView(flow, new LinearLayout.LayoutParams(-1, -2)); }
         root.addView(all, new FrameLayout.LayoutParams(-1, -1));
-        root.setOnApplyWindowInsetsListener((v, in) -> { edges = in.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime()); fit(); return WindowInsets.CONSUMED; });
+        root.setOnApplyWindowInsetsListener((v, in) -> { edges = Bars.edges(in); fit(); return Bars.taken(in); });
         root.setKeepScreenOn(link != null && link.going());
         setContentView(root);
-        getWindow().setDecorFitsSystemWindows(false);
         typed = null;
         if (asked == null) strip(); else search(asked);
         bars();
@@ -157,14 +155,7 @@ public class Games extends Activity {
         if (flow != null) { flow.clear(edges); info.setPadding(dp(20) + edges.left, 0, dp(20) + edges.right, 0); info.getLayoutParams().height = dp(50); }
     }
     /** A phone lying down has little height: its bars leave it to the covers, and come back at a slide from the edge. */
-    private void bars() {
-        WindowInsetsController c = getWindow().getDecorView().getWindowInsetsController();
-        if (c == null) return;
-        c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
-        if (getResources().getConfiguration().screenHeightDp < 480) c.hide(WindowInsets.Type.statusBars()); else c.show(WindowInsets.Type.systemBars());
-        int dark = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
-        c.setSystemBarsAppearance(Shared.light() ? dark : 0, dark);
-    }
+    private void bars() { Bars.set(getWindow(), getResources().getConfiguration().screenHeightDp >= 480, true, Shared.light()); }
     @Override public void onWindowFocusChanged(boolean focus) { super.onWindowFocusChanged(focus); if (focus) bars(); }
 
     private ImageView tool(int icon, String what, Runnable act) {
@@ -477,9 +468,29 @@ public class Games extends Activity {
     private void about() {
         String version = "";
         try { version = getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (PackageManager.NameNotFoundException e) { /* it is this app */ }
-        Sheet a = new Sheet(this, true, null, "Retro-Recomp " + version, Shared.say("about_text") + "\nretro-recomp.com", this::shut);
-        a.buttons(null, Shared.say("close"), a::close);
+        Sheet a = new Sheet(this, false, null, "Retro-Recomp " + version, Shared.say("about_text") + "\nretro-recomp.com", this::shut);
+        a.row(R.drawable.i_info, Shared.say("report"), null, false, this::report);
+        a.row(R.drawable.i_page, Shared.say("licences"), null, false, this::licences);
         open(a, this::about);
+    }
+    /** What a player's report needs, given to the app of his choice: nothing leaves the phone by itself. */
+    private void report() {
+        Sheet q = new Sheet(this, true, null, Shared.say("report"), Shared.say("report_text"), this::shut);
+        q.buttons(Shared.say("cancel"), Shared.say("share"), () -> {
+            q.close();
+            StringBuilder text = new StringBuilder("Retro-Recomp for Android\n");
+            try { text.append("App: ").append(getPackageManager().getPackageInfo(getPackageName(), 0).versionName); } catch (PackageManager.NameNotFoundException e) { /* it is this app */ }
+            text.append("\nPhone: ").append(android.os.Build.MANUFACTURER).append(' ').append(android.os.Build.MODEL).append(", Android ").append(android.os.Build.VERSION.RELEASE).append("\n\nThe last game:\n");
+            try (java.io.InputStream in = new java.io.FileInputStream(new File(getFilesDir(), "logs/last-game.log"))) { String log = Shared.text(in); text.append(log.substring(Math.max(0, log.length() - 20000)).replace(getFilesDir().getPath(), "")); }
+            catch (IOException e) { text.append("none was played"); }
+            startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_SUBJECT, "Retro-Recomp for Android").putExtra(Intent.EXTRA_TEXT, text.toString()), Shared.say("report")));
+        });
+        open(q, this::report);
+    }
+    private void licences() {
+        Sheet l = new Sheet(this, false, null, Shared.say("licences"), null, this::shut);
+        try (java.io.InputStream in = getAssets().open("licences.txt")) { l.note(Shared.text(in)).setFocusable(true); } catch (IOException e) { throw new IllegalStateException("the app is not whole", e); }
+        open(l, this::licences);
     }
     private TextView mark(Sheet s, String text, boolean on, Runnable act) {
         TextView set = s.row(on ? R.drawable.i_check : R.drawable.i_none, text, null, false, act);
@@ -574,6 +585,7 @@ public class Games extends Activity {
 
     private void play(Library.Game g) {
         if (g == null || starting || launched) return;
+        if (g.contract > CONTRACT) { say("newer"); return; }            // made by a computer that is ahead of this app
         library.played(g);
         play(g.file.getPath(), null, 60);
     }

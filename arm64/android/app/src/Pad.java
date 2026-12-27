@@ -26,8 +26,8 @@ final class Pad extends View {
     private static final int ID = 0x5252;
     private static final String NAME = "Retro-Recomp touch pad";      // rrhk_touch.inc knows it
     /** Light and see-through: seen when looked for, never in the way (its owner, 26 December 2026); the keys lighter still, a menu's two buttons a little stronger. */
-    private static final int EDGE = 0x4DFFFFFF, WORD = 0x73FFFFFF, HELD = 0x40FFFFFF, SHADE = 0x59000000, KEY_EDGE = 0x2BFFFFFF, KEY_WORD = 0x61FFFFFF, KEY_FILL = 0x09FFFFFF,
-        MENU_EDGE = 0x6BFFFFFF, MENU_WORD = 0xB3FFFFFF, FAINT = 0x2BFFFFFF;
+    private static final int EDGE = 0x66FFFFFF, WORD = 0x8CFFFFFF, HELD = 0x59FFFFFF, SHADE = 0x59000000, KEY_EDGE = 0x45FFFFFF, KEY_WORD = 0x7AFFFFFF, KEY_FILL = 0x12FFFFFF,
+        MENU_EDGE = 0x85FFFFFF, MENU_WORD = 0xCCFFFFFF, FAINT = 0x45FFFFFF;
     /** The kinds of a part, after Console's of a button. */
     private static final int CROSS = 20, MENU = 21, BOARD = 22, KEY = 23, LAND = 24;
 
@@ -148,7 +148,7 @@ final class Pad extends View {
             if (pad) add(MENU, W - 78, 87, 57, 57, null, HOME, 0);
         } else {                                         // standing: the picture on top, the pad under it, then the keys: nothing covers the game
             unit = width / 1080f;
-            float H = height / unit, h = 1080 / console.ratio, from = Math.min(H / 4 + h / 2, H / 2), base = 600 + h / 2, k = Math.min(1, (H - from) / (2400 - base));
+            float H = height / unit, h = 1080 / console.upright(), from = Math.min(H / 4 + h / 2, H / 2), base = 600 + h / 2, k = Math.min(1, (H - from) / (2400 - base));
             if (pad) hole.set(0, Math.max(0, Math.round((from - h) * unit)), width, Math.round(from * unit)); else { hole.set(0, 0, width, height); from = H / 2 + h / 2; }
             thumb.land.set(0, from * unit, width / 2f, height);
             if (keyboard() && laid == 0) add(BOARD, 90, 70, 54, 54, null, 0, 0);

@@ -151,7 +151,7 @@ impl App {
 
     fn take_games(&mut self, list: &[Json]) {
         // the front-end's chosen game, read before the list changes under its indices
-        let chosen = self.ui.wall.focused(&self.ui.games.list).map(|game| (game.key.clone(), self.ui.wall.focus));
+        let chosen = self.ui.wall.focused().map(|game| (game.key.clone(), self.ui.wall.focus));
         let games = &mut self.ui.games;
         games.list = list.iter().map(Game::from_json).collect();
         games.loaded = true;
@@ -168,7 +168,7 @@ impl App {
         if let (true, Some((key, place))) = (self.ui.wall.open, chosen) {
             // it left: the one that took its place
             let wall = &mut self.ui.wall;
-            wall.focus = wall.games.iter().position(|&at| self.ui.games.list[at].key == key)
+            wall.focus = wall.games.iter().position(|&at| wall.list[at].key == key)
                 .unwrap_or(place.min(wall.games.len().saturating_sub(1)));
             self.wall_see(self.ui.wall.focus);
         }

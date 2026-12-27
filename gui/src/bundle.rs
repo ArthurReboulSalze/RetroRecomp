@@ -22,7 +22,7 @@ const LEFT_OUT: usize = 3;
 #[derive(Default)]
 pub struct Picture {
     image: Option<Image>,
-    drawn: Option<(i32, Image)>,
+    drawn: Option<((i32, i32), Image)>,
 }
 
 impl Picture {
@@ -31,13 +31,23 @@ impl Picture {
         Picture { image: path.opt_str().and_then(|path| std::fs::read(path).ok()).and_then(|file| crate::png::decode(&file)), drawn: None }
     }
 
+    #[cfg(test)]
+    pub(crate) fn of(image: Image) -> Picture {
+        Picture { image: Some(image), drawn: None }
+    }
+
     /// At most `edge` px a side, its own shape kept.
     fn at(&mut self, edge: i32) -> Option<&Image> {
+        self.within((edge, edge))
+    }
+
+    /// As large as it can be in `bound`, its own shape kept.
+    pub(crate) fn within(&mut self, bound: (i32, i32)) -> Option<&Image> {
         let image = self.image.as_ref()?;
-        if self.drawn.as_ref().is_none_or(|(size, _)| *size != edge) {
-            let fit = (edge as f64 / image.width as f64).min(edge as f64 / image.height as f64);
+        if self.drawn.as_ref().is_none_or(|(size, _)| *size != bound) {
+            let fit = (bound.0 as f64 / image.width as f64).min(bound.1 as f64 / image.height as f64);
             let side = |length: usize| ((length as f64 * fit) as usize).max(1);
-            self.drawn = Some((edge, crate::png::resize(image, side(image.width), side(image.height))));
+            self.drawn = Some((bound, crate::png::resize(image, side(image.width), side(image.height))));
         }
         self.drawn.as_ref().map(|(_, image)| image)
     }

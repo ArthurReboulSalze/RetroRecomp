@@ -820,14 +820,16 @@ class ExtrasServices:
 
     # --- the system's dialog to choose a folder or files ---------------------------------------------------------------
     @background
-    def op_native_pick(self, kind='folder', title='', start='', patterns=None, multiple=False, owner=0, all_files='All files'):
+    def op_native_pick(self, kind='folder', title='', start='', patterns=None, multiple=False, owner=0, all_files='All files', shortcuts=False):
         """The system's own dialog (Explorer on Windows, with the network places a NAS sits in; zenity or kdialog on Linux)
         for a folder (`kind` 'folder') or files ('files', `patterns` like ['*.nes'], `multiple`), over the window whose handle
         is `owner`. The answer: {'available': False} when there is none (the window shows its own picker), else
-        {'available': True, 'paths': [...]}, empty when the player cancelled (native_dialog.py)."""
+        {'available': True, 'paths': [...]}, empty when the player cancelled (native_dialog.py). `shortcuts`: a shortcut chosen is
+        given as itself, not as the file it points to."""
         from . import native_dialog
         return native_dialog.pick(kind, str(title or ''), str(start or ''), patterns if isinstance(patterns, list) else [],
-                                  bool(multiple), int(owner) if isinstance(owner, (int, float)) else 0, str(all_files or 'All files'))
+                                  bool(multiple), int(owner) if isinstance(owner, (int, float)) else 0, str(all_files or 'All files'),
+                                  shortcuts=bool(shortcuts))
 
     @background
     def op_native_pick_close(self):

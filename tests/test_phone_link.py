@@ -1,11 +1,13 @@
 """The transfer of a game to the phone, against a phone that is a small server on this computer: what is sent, what is checked, and that the computer's
 own copy goes in the end and never before the phone holds the game whole."""
 import hashlib
+import hmac
 import json
 import socket
 import tempfile
 import threading
 import unittest
+import unittest.mock
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote
@@ -13,12 +15,15 @@ from urllib.parse import unquote
 from retrorecomp import phone_link
 
 
+WORD = 'c0de' * 8
+
+
 class FakePhone:
-    """What Receive.java answers. `cut`: closes the connection in the middle of a game, that many times; `spoil`: writes a wrong byte, that many times."""
+    """What the phone's Calls.java answers (arm64/android/app/check_link.py runs that file itself). `cut`: closes the connection in the middle of a game, that many times; `spoil`: writes a wrong byte, that many times."""
 
     def __init__(self, code='482915', wanted=()):
-        self.code, self.token, self.wanted, self.offered = code, 'word', [list(one) for one in wanted], None
-        self.files, self.told, self.pieces, self.cut, self.spoil, self.lose, self.full = {}, [], {}, 0, 0, 0, False
+        self.code, self.token, self.wanted, self.offered = code, WORD, [list(one) for one in wanted], None
+        self.steps, self.files, self.told, self.pieces, self.cut, self.spoil, self.lose, self.full = [], {}, [], {}, 0, 0, 0, False
         phone = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -56,6 +61,7 @@ class FakePhone:
                     phone.lists = getattr(phone, 'lists', 0) + 1
                     return self.answer(200, self.asked())
                 phone.told.append((body['state'], body['file'], body['why']))
+                phone.steps.append((body['step'], body['lines']) if 'step' in body else None)
                 if body['state'] == 'failed' and [body['console'], body['file']] in phone.wanted:
                     phone.wanted.remove([body['console'], body['file']])
                 return self.answer(200, {})
@@ -120,7 +126,7 @@ class PhoneLinkTests(unittest.TestCase):
         self.addCleanup(phone.close)
         return phone
 
-    def link(self, phone, token='word'):
+    def link(self, phone, token=WORD):
         return phone_link.Link(phone_link.Phone('phone-1', 'Galaxy', token, '127.0.0.1'), phone.port, timeout=5)
 
     def make(self, row):
@@ -140,12 +146,13 @@ class PhoneLinkTests(unittest.TestCase):
             self.seen.append((state, row and row['file']))
             if state == 'connected':
                 self.addCleanup(stop.set)
-        transfer = phone_link.Transfer(self.link(phone), lambda: rows, make or self.make, told, stop, find=lambda: '127.0.0.1', pause=0.02, lost_seconds=1)
+        transfer = phone_link.Transfer(self.link(phone), lambda: rows, make or self.make, told, stop, find=lambda: '127.0.0.1', pause=0.02, lost_seconds=10, progress=getattr(self, 'progress', dict))
         out = []
         thread = threading.Thread(target=lambda: out.append(transfer.run()), daemon=True)
         thread.start()
         for _ in range(500):
-            if not phone.wanted and not thread.join(0.02) and phone.offered is not None:
+            thread.join(0.02)
+            if not phone.wanted and phone.offered is not None:
                 break
         thread.join(0.2)
         stop.set()
@@ -162,9 +169,23 @@ class PhoneLinkTests(unittest.TestCase):
             self.link(phone, '').pair('000000')
         paired = self.link(phone, '').pair('482 915')
         phone_link.keep(paired, path)
-        self.assertEqual([(one.id, one.token, one.address) for one in phone_link.known(path)], [('phone-1', 'word', '127.0.0.1')])
+        self.assertEqual([(one.id, one.token, one.address) for one in phone_link.known(path)], [('phone-1', WORD, '127.0.0.1')])
         phone_link.forget('phone-1', path)
         self.assertEqual(phone_link.known(path), [])
+
+    def test_a_phone_that_says_nothing_is_left_soon_and_a_slow_answer_is_waited_for(self):
+        """No page listens: some phones drop the call without a word. A page that listens may take a while to answer: its memory is slow."""
+        link = self.link(self.phone())
+        with unittest.mock.patch.object(phone_link.http.client, 'HTTPConnection') as connection:
+            link.timeout = 20.0
+            connection.return_value.connect.side_effect = TimeoutError('timed out')
+            with self.assertRaises(phone_link.Lost):
+                link.wanted()
+            self.assertEqual(connection.call_args.kwargs['timeout'], phone_link.REACH_SECONDS)
+            connection.return_value.connect.side_effect = None
+            connection.return_value.getresponse.return_value.configure_mock(status=200, **{'read.return_value': b'{}'})
+            link.wanted()
+            connection.return_value.sock.settimeout.assert_called_once_with(20.0)
 
     def test_a_computer_the_phone_does_not_know_is_told(self):
         with self.assertRaises(phone_link.Refused):
@@ -228,6 +249,17 @@ class PhoneLinkTests(unittest.TestCase):
         self.assertEqual(self.transfer(phone, make=make), 0)
         self.assertEqual((self.made, [told[:2] for told in phone.told if told[0] == 'failed']), (['Dr. Mario'], [('failed', 'Dr. Mario'), ('failed', 'Pokémon')]))
 
+    def test_the_phone_is_told_where_its_game_stands(self):
+        phone = self.phone(('Nintendo NES', 'Dr. Mario'))
+        said = [{'step': 0, 'lines': ['one']}, {'step': 1, 'lines': []}]
+
+        def make(row):
+            threading.Event().wait(2.6)
+            return self.make(row)
+        self.progress = lambda: said.pop(0) if said else {'step': 1, 'lines': []}
+        self.assertEqual(self.transfer(phone, make=make), 1)
+        self.assertEqual([told for told in phone.steps if told], [(0, ['one']), (1, [])])
+
     def test_a_game_taken_back_while_it_is_made_is_not_sent(self):
         phone = self.phone(('Nintendo NES', 'Dr. Mario'))
 
@@ -237,21 +269,25 @@ class PhoneLinkTests(unittest.TestCase):
         self.assertEqual(self.transfer(phone, make=make), 0)
         self.assertEqual((phone.files, self.left()), ({}, []))
 
-    def test_the_phone_that_answers_is_found(self):
+    def test_a_known_phone_is_found_by_its_proof_and_not_by_its_name(self):
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as answers:
             answers.bind(('127.0.0.1', 0))
             answers.settimeout(5)
 
             def reply():
                 data, back = answers.recvfrom(100)
-                self.assertEqual(data, phone_link.ASK)
+                self.assertRegex(data, phone_link.ASK.replace(b'?', b'[?]') + b'[0-9a-f]{32}$')
+                asked = data[len(phone_link.ASK):]
+                proof = lambda word, address: hmac.new(word.encode(), asked + b'|' + address, hashlib.sha256).hexdigest()
                 answers.sendto(b'not json', back)
-                answers.sendto(json.dumps({'rr': 1, 'id': 'phone-1', 'name': 'Galaxy'}).encode(), back)
+                for one, proofs in (('phone-1', [proof(WORD, b'127.0.0.1')]), ('elsewhere', [proof(WORD, b'127.0.0.9')]), ('liar', [proof('f' * 32, b'127.0.0.1'), 3]), ('silent', None), ('old', 'x')):
+                    answers.sendto(json.dumps({'rr': 2, 'id': one, 'name': one, 'proofs': proofs}).encode(), back)
             thread = threading.Thread(target=reply)
             thread.start()
-            found = phone_link.search(seconds=0.5, port=answers.getsockname()[1], targets=[('127.0.0.1', '127.0.0.1')])
+            known = [phone_link.Phone(one, one, WORD) for one in ('phone-1', 'elsewhere', 'liar', 'silent', 'old')]
+            found = phone_link.search(known, seconds=0.5, port=answers.getsockname()[1], targets=[('127.0.0.1', '127.0.0.1')])
             thread.join(5)
-        self.assertEqual([(one.id, one.name, one.address) for one in found], [('phone-1', 'Galaxy', '127.0.0.1')])
+        self.assertEqual({one.id: one.token for one in found}, {'phone-1': WORD, 'elsewhere': '', 'liar': '', 'silent': '', 'old': ''})
 
 
 if __name__ == '__main__':

@@ -333,13 +333,13 @@ impl App {
             None => {
                 if let Some(system) = done.key.strip_prefix(&icon_key("")) {
                     let cartridge = self.assets.join(CARTRIDGE).to_string_lossy().into_owned();
-                    wall.covers.icons.insert(system.to_string(), Some(cartridge));
+                    wall.covers.icons.insert(system.to_string(), (!system.starts_with("other:")).then_some(cartridge));
                 } else if wall.covers.unreadable(&done.key, done.missing) {
                     wall.asked_view = None;
                 }
             }
         }
-        if wall.settle_aspect(&self.ui.games.list) {
+        if wall.settle_aspect() {
             self.ui.wall.see_after_layout = true;
         }
         self.redraw();
@@ -348,7 +348,7 @@ impl App {
     /// Ask the services for the shelf's covers (the ones on screen first) and decode the ones on screen.
     pub(crate) fn wall_covers(&mut self, bound: (i32, i32)) {
         let wall = &self.ui.wall;
-        let list = &self.ui.games.list;
+        let list = &self.ui.wall.list;
         let visible = wall.grid.visible(wall.scroll, wall.view_h, wall.games.len());
         let view = (wall.shelf_id().to_string(), visible.start, wall.games.len());
         let unknown = |key: &String| !wall.covers.paths.contains_key(key);
@@ -368,10 +368,10 @@ impl App {
                 self.request("wall_covers", obj([("keys", keys.into())]), Pending::Ignore);
             }
         }
-        let (wall, list) = (&self.ui.wall, &self.ui.games.list);
+        let (wall, list) = (&self.ui.wall, &self.ui.wall.list);
         // the machines whose games on screen have no cover: their icons stand in
         let bare: HashSet<String> = visible.clone().filter_map(|index| list.get(wall.games[index]))
-            .filter(|game| matches!(wall.covers.paths.get(&game.key), Some(None))).map(|game| game.system.clone()).collect();
+            .filter(|game| matches!(wall.covers.paths.get(&game.key), Some(None))).map(|game| crate::wall::stand_in_of(game).to_string()).collect();
         let unasked: Vec<String> = bare.iter().filter(|system| !wall.covers.icons.contains_key(*system)).cloned().collect();
         let icons: Vec<(String, String)> = bare.iter().filter_map(|system| wall.covers.icons.get(system).cloned().flatten().map(|path| (icon_key(system), path)))
             .filter(|(key, _)| !wall.covers.fresh(key, bound) && !wall.covers.decoding.contains(key)).collect();
@@ -398,7 +398,7 @@ impl App {
                 }
             }
         }
-        let (wall, list) = (&self.ui.wall, &self.ui.games.list);
+        let (wall, list) = (&self.ui.wall, &self.ui.wall.list);
         let wanted = |at: usize| -> Option<(String, String)> {
             let game = list.get(*wall.games.get(at)?)?;
             if wall.covers.fresh(&game.key, bound) || wall.covers.decoding.contains(&game.key) {

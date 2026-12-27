@@ -50,7 +50,10 @@ arm64/.gitignore
 arm64/README.md
 arm64/android/android.sh
 arm64/android/app/AndroidManifest.xml
+arm64/android/app/check_link.py
 arm64/android/app/shared.py
+arm64/android/app/src/Bars.java
+arm64/android/app/src/Calls.java
 arm64/android/app/src/Console.java
 arm64/android/app/src/FromPc.java
 arm64/android/app/src/Games.java
@@ -66,6 +69,7 @@ arm64/android/build_app.sh
 arm64/android/build_game.sh
 arm64/android/build_sdl.sh
 arm64/android/build_start.sh
+arm64/android/fetch_kit.sh
 arm64/android/pack_kit.py
 arm64/android/start.c
 arm64/bench/apt.sh
@@ -229,6 +233,7 @@ docs/AMIGA.md
 docs/AMIGA_CD32.md
 docs/AMIGA_CDTV.md
 docs/AMSTRAD_CPC.md
+docs/ANDROID.md
 docs/ARCADE_PLAYER.md
 docs/ARCHITECTURE.md
 docs/ATARI_ST.md
@@ -258,6 +263,7 @@ docs/CPU_Z80.md
 docs/CREDITS.md
 docs/FAQ.md
 docs/FORMATS.md
+docs/FRONT_END_OTHER.md
 docs/GAME_BOY.md
 docs/GAME_BOY_ADVANCE.md
 docs/GAME_BOY_COLOR.md
@@ -380,6 +386,10 @@ gui/src/native_pick.rs
 gui/src/options.rs
 gui/src/options_app.rs
 gui/src/options_page.rs
+gui/src/other.rs
+gui/src/other_card.rs
+gui/src/other_scenes.rs
+gui/src/other_tests.rs
 gui/src/overlay.rs
 gui/src/paint.rs
 gui/src/pictures.rs
@@ -420,6 +430,7 @@ licenses/SingleStepTests-sm83.md
 licenses/SingleStepTests-z80.md
 licenses/UPX.md
 licenses/amstrad-cpc-roms.md
+licenses/android.md
 licenses/audio-decoders.md
 licenses/beetle-psx.md
 licenses/cbios.md
@@ -2014,6 +2025,10 @@ retrorecomp/online_link.py
 retrorecomp/online_reports.py
 retrorecomp/online_sharing.py
 retrorecomp/options_service.py
+retrorecomp/other_covers.py
+retrorecomp/other_programs.py
+retrorecomp/other_shortcuts.py
+retrorecomp/other_start.py
 retrorecomp/packing.py
 retrorecomp/path_profiles.py
 retrorecomp/path_records.py
@@ -2217,6 +2232,7 @@ retrorecomp/ui_bridge_nearby.py
 retrorecomp/ui_bridge_online.py
 retrorecomp/ui_bridge_options.py
 retrorecomp/ui_bridge_phone.py
+retrorecomp/ui_bridge_programs.py
 retrorecomp/ui_bridge_roms.py
 retrorecomp/updater.py
 retrorecomp/upstreams.py
@@ -2678,6 +2694,7 @@ tests/test_observed_index_contract.py
 tests/test_offered_hints.py
 tests/test_online.py
 tests/test_options_restart.py
+tests/test_other_programs.py
 tests/test_packaging_excludes.py
 tests/test_packed_fallback.py
 tests/test_packing.py
