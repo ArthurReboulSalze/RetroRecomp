@@ -89,10 +89,14 @@ impl App {
 
     /// A dialog of the window (the closing card, a question): the directions move, A answers, B is Escape.
     fn pad_dialog(&mut self, button: &str, dx: i32, dy: i32) {
-        let files = matches!(self.ui.overlay, Some(Overlay::Picker(_)));
+        let (files, folder) = match &self.ui.overlay {
+            Some(Overlay::Picker(picker)) => (true, picker.on_folder()),
+            _ => (false, false),
+        };
         let key = match button {
             // the window's own file picker: left is the folder above, right goes into the one chosen, LB and RB another place
             "move" if files && dx < 0 => NamedKey::Backspace,
+            "move" if files && dx > 0 && !folder => return,
             "move" if files && dx > 0 => NamedKey::Enter,
             "lb" | "rb" if files => NamedKey::Tab,
             "move" if dx < 0 => NamedKey::ArrowLeft,
@@ -354,7 +358,7 @@ impl App {
                         self.ui.games.working = true;
                         self.ui.games.note = Some(self.ui.tr("scanning_games"));
                         // the machine shown only; every machine on « All machines » (Arthur, 17 Dec 2026)
-                        let systems = self.ui.wall.shown_machines(&self.ui.wall.list).map_or(Json::Null, |machines| machines.into());
+                        let systems = self.ui.wall.shown_machines().map_or(Json::Null, |machines| machines.into());
                         self.games_request("games_scan", obj([("folder", Json::Null), ("systems", systems)]), GPending::Started);
                     }
                 }
@@ -821,7 +825,7 @@ mod tests {
         let answer = |titles: &[(&str, &str)]| Json::parse(&format!("{{\"games\":[{}]}}", titles.iter().map(|(title, status)| format!(
             r#"{{"key":"/sms/{title}","title":"{title}","system":"sms","status":"{status}"}}"#)).collect::<Vec<_>>().join(","))).unwrap();
         let told = |app: &mut crate::app::App, titles: &[(&str, &str)]| app.games_answer(crate::games_app::GPending::Games, &answer(titles), None);
-        let chosen = |app: &crate::app::App| app.ui.wall.focused(&app.ui.games.list).unwrap().title.clone();
+        let chosen = |app: &crate::app::App| app.ui.wall.focused().unwrap().title.clone();
         told(&mut app, &[("A", "covered"), ("B", "covered"), ("C", "covered"), ("D", "covered")]);
         app.ui.wall.focus = 2;
         assert_eq!(chosen(&app), "C");
@@ -1044,9 +1048,9 @@ mod tests {
         }
         app.wall_pad("start", 0, 0);
         found(&app, "the pad");
-        assert_eq!(app.ui.wall.focused(&app.ui.games.list).map(|game| game.title.as_str()), Some("Zelda"));
+        assert_eq!(app.ui.wall.focused().map(|game| game.title.as_str()), Some("Zelda"));
         app.wall_pad("move", 0, -1);
-        assert!(app.ui.wall.on_magnifier() && app.ui.wall.focused(&app.ui.games.list).is_none(), "up: the tab, no game to play");
+        assert!(app.ui.wall.on_magnifier() && app.ui.wall.focused().is_none(), "up: the tab, no game to play");
         app.wall_pad("a", 0, 0);
         assert!(app.ui.wall.editing);
         app.wall_pad("x", 0, 0);

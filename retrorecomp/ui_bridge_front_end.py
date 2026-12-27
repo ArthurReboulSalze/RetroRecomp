@@ -122,12 +122,13 @@ class FrontEndServices:
                 key = self.wall_wanted.pop(0)
             game = self.compiled_inventory.games.get(key)
             path, removed = None, False
-            if key.startswith(OTHER):               # a program of the player's own: the picture they gave (ui_bridge_programs.py)
-                path = thumbnail(self.program_picture(key))
-            elif game is not None:
-                try:
-                    path = thumbnail(self.wall_cards().cached_cover(game))
-                    removed = path is None and self.wall_cards().removed(game)
+            if game is not None or key.startswith(OTHER):
+                try:                                # whatever one picture is: the next ones are read
+                    if key.startswith(OTHER):       # a program of the player's own: the picture they gave (ui_bridge_programs.py)
+                        path = self.program_thumbnail(self.program_picture(key))
+                    else:
+                        path = thumbnail(self.wall_cards().cached_cover(game))
+                        removed = path is None and self.wall_cards().removed(game)
                 except Exception as error:
                     swallowed('wall cover', error, ValueError)
                     path = None
@@ -139,7 +140,7 @@ class FrontEndServices:
         the set does not know, or nothing cached while offline or with online covers off). A program of « Other » is asked by its key."""
         from . import machine_icons
         if str(system).startswith(OTHER):
-            return {'path': thumbnail(self.program_icon(str(system)))}
+            return {'path': self.program_thumbnail(self.program_icon(str(system)))}
         return {'path': thumbnail(machine_icons.icon(str(system), bool(self.saved.get('online_cover', True))))}
 
     def op_wall_find(self, keys, typed=''):

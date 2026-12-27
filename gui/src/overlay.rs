@@ -717,6 +717,11 @@ impl Picker {
         self.refilter();
     }
 
+    /// The one entry chosen is a folder: what the gamepad's right goes into.
+    pub fn on_folder(&self) -> bool {
+        matches!(self.selected[..], [position] if self.shown.get(position).is_some_and(|&index| self.entries[index].dir))
+    }
+
     fn matches(&self, entry: &Entry) -> bool {
         if entry.dir {
             return true;

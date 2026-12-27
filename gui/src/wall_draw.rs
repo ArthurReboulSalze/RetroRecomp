@@ -1113,7 +1113,7 @@ fn hints(ui: &Ui) -> Vec<(Vec<String>, &'static str)> {
     let screen = if wall.fullscreen { "front_end_windowed" } else { "front_end_fullscreen" };
     let key = |name: &str| ui.tr(name);
     let one = |glyph: &str| vec![glyph.to_string()];
-    let play = match wall.focused(&wall.list) {
+    let play = match wall.focused() {
         Some(game) if game.key == ADD => "other_add_go",
         Some(game) if is_other(game) && game.status == "missing" => "other_find_hint",
         Some(game) if is_other(game) => "other_start",
@@ -1178,8 +1178,7 @@ fn paint_details(ui: &Ui, l: &WallLayout, z: &Sizes, p: &mut Paint) {
         }
         x -= z.cx(13.0);
     }
-    let list = &ui.wall.list;
-    let Some(game) = wall.focused(list) else { return };
+    let Some(game) = wall.focused() else { return };
     let order = ui.tr(&format!("front_end_order_{}", wall.memory.order));
     let mut facts = vec![ui.systems.get(&game.system).map_or(String::new(), |system| system.name.clone())];
     facts.extend(wall.facts.get(&game.key).cloned().unwrap_or_default());

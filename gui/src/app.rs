@@ -1715,6 +1715,7 @@ impl App {
     pub(crate) fn message(&mut self, text: String) {
         let ok = self.ui.tr("dialog_ok");
         if let Some(dialog) = Dialog::notice("Retro-Recomp".into(), text, ok) {
+            self.other_go_on();         // a card of « Other » keeps what was typed, and comes back after it
             self.ui.overlay = Some(Overlay::Dialog(dialog));
         }
     }
@@ -3208,6 +3209,7 @@ impl App {
         }
         self.firmware_go_on();
         self.copies_go_on();
+        self.other_go_on();
         match self.next_wake() {
             Some(at) => event_loop.set_control_flow(ControlFlow::WaitUntil(at)),
             None => event_loop.set_control_flow(ControlFlow::Wait),

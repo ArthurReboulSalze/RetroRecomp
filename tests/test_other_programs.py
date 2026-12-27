@@ -70,7 +70,52 @@ class FileTests(Case):
             self.assertEqual((programs.all(), programs.unreadable), ([], True), text[:40])
         programs.save(Choice('One', 'file', PATH), 'One')
         self.assertEqual(len(Programs(self.root).all()), 1)
-        self.assertEqual((self.root / 'front-end-other.unreadable.json').read_text(encoding='utf-8'), '[' * 100000, 'the player\'s file is not lost')
+        aside, = self.root.glob('front-end-other.unreadable-*.json')
+        self.assertEqual(aside.read_text(encoding='utf-8'), '[' * 100000, 'the player\'s file is not lost')
+        # and a second one never takes its place
+        self.write('{')
+        Programs(self.root).save(Choice('One', 'file', PATH), 'One')
+        self.assertEqual(sorted(path.stat().st_size for path in self.root.glob('front-end-other.unreadable-*.json')), [1, 100000])
+
+    def test_a_file_held_by_another_program_is_not_a_damaged_one(self):
+        self.write({'format': 1, 'programs': [entry(1), entry(2), entry(3)]})
+        with mock.patch('retrorecomp.other_programs.read_json', side_effect=PermissionError(13, 'held')):
+            programs = Programs(self.root)
+            self.assertEqual((programs.all(), programs.held, programs.unreadable), ([], True, False))
+            for change in (lambda: programs.save(Choice('New', 'file', PATH), 'New'), lambda: programs.remove(f'other:{1:064x}'), lambda: programs.favorite([], True)):
+                with self.assertRaisesRegex(Refused, 'other_not_kept'):
+                    change()
+        self.assertEqual((len(self.kept()['programs']), list(self.root.glob('*unreadable*'))), (3, []))
+        programs.save(Choice('New', 'file', PATH), 'New')
+        self.assertEqual([program.name for program in programs.all()], ['Game 1', 'Game 2', 'Game 3', 'New'])
+
+    @unittest.skipUnless(WINDOWS, 'Windows')
+    def test_a_file_opened_without_sharing_is_waited_for(self):
+        self.write({'format': 1, 'programs': [entry(1)]})
+        import ctypes
+        kernel = ctypes.WinDLL('kernel32')
+        kernel.CreateFileW.restype = ctypes.c_void_p
+        kernel.CreateFileW.argtypes = [ctypes.c_wchar_p, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_void_p, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_void_p]
+        held = kernel.CreateFileW(str(self.root / 'front-end-other.json'), 0x80000000, 0, None, 3, 0, None)
+        programs = Programs(self.root)
+        self.assertTrue(programs.held)
+        kernel.CloseHandle(ctypes.c_void_p(held))
+        programs.read()
+        self.assertEqual(([program.name for program in programs.all()], programs.held), (['Game 1'], False))
+
+    def test_two_windows_on_one_folder_keep_what_the_other_added(self):
+        one, two = Programs(self.root), Programs(self.root)
+        one.save(Choice('A', 'file', PATH), 'from A')
+        two.save(Choice('B', 'file', PATH), 'from B')
+        self.assertEqual([program.name for program in Programs(self.root).all()], ['from A', 'from B'])
+
+    def test_another_program_without_an_icon_does_not_keep_the_first_ones(self):
+        programs = Programs(self.root)
+        added = programs.save(Choice('One', 'file', PATH), 'One', icon=PIXEL)
+        programs.save(Choice('One', 'file', PATH), 'One', identity=added.id)
+        self.assertEqual(programs.icon(added), PIXEL, 'the same program')
+        programs.save(Choice('Two', 'file', PATH), 'Two', icon=b'', identity=added.id)
+        self.assertIsNone(programs.icon(added))
 
     def test_a_later_format_is_never_written_over(self):
         programs = self.write({'format': 2, 'programs': [entry()]})
@@ -95,9 +140,11 @@ class FileTests(Case):
 
     def test_only_a_launchers_address_is_taken_and_never_a_web_page(self):
         good = ('steam://rungameid/440', 'steam://run/440/', 'com.epicgames.launcher://apps/ab12%3Acd%3AGame?action=launch&silent=true', 'uplay://launch/123/0',
-                'origin2://game/launch?offerIds=OFB-EAST:1', 'battlenet://WTCG')
+                'origin2://game/launch?offerIds=OFB-EAST:1', 'origin2://game/launch/?offerIds=OFB-EAST:1,2&autoDownload=1', 'link2ea://launchgame/1182480?platform=steam&theme=x',
+                'battlenet://WTCG')
         bad = ('https://example.org', 'http://example.org/steam://rungameid/1', 'steam://uninstall/440', 'steam://openurl/https://example.org', 'steam://run/440//--evil/',
-               'file:///C:/x.exe', 'javascript:alert(1)', 'com.epicgames.launcher://apps/x?action=uninstall', 'steam://rungameid/440\nhttps://example.org', 'ms-settings:', '', None)
+               'file:///C:/x.exe', 'javascript:alert(1)', 'com.epicgames.launcher://apps/x?action=uninstall', 'origin2://game/launch?offerIds=1&cmdParams=-evil', 'link2ea://launchgame/1?cmdParams=-evil',
+               'link2ea://launchgame/1&cmdParams=-evil', 'steam://rungameid/440\nhttps://example.org', 'ms-settings:', '', None)
         self.assertEqual([link for link in good if not other_programs.link_allowed(link)], [])
         self.assertEqual([link for link in bad if other_programs.link_allowed(link)], [])
         shown = other_programs.read_entry(entry(kind='link', target=good[0]))
@@ -147,6 +194,14 @@ class ShortcutTests(Case):
         choice = other_shortcuts.read(shortcut('My game.lnk', sys.executable, '-c "print(1)"', str(self.root)))
         self.assertEqual((choice.name, choice.target.lower(), choice.arguments, choice.folder), ('My game', sys.executable.lower(), '-c "print(1)"', str(self.root)))
         self.assertTrue(choice.icon)
+        # Windows replaces %NAME%, and nothing else of the text
+        odd = self.root / 'Ca$$h $HOME' / 'game.exe'
+        odd.parent.mkdir()
+        odd.write_bytes(b'MZ')
+        said = '--rate 50%% --money $$5 --who $USERNAME ${PATH} 100% --at %SystemRoot%'
+        choice = other_shortcuts.read(shortcut('Odd.lnk', str(odd), said, str(odd.parent)))
+        self.assertEqual((choice.target, choice.folder), (str(odd), str(odd.parent)))
+        self.assertEqual(choice.arguments.lower(), said.replace('%SystemRoot%', os.environ['SystemRoot']).lower())
         gone = shortcut('Gone.lnk', str(self.root / 'gone.exe'))
         with self.assertRaisesRegex(Refused, 'other_no_file'):
             other_shortcuts.read(gone)
@@ -165,6 +220,27 @@ class ShortcutTests(Case):
         for address in ('https://store.steampowered.com/app/220', 'steam://uninstall/220', ''):
             with self.assertRaisesRegex(Refused, 'other_not_launcher'):
                 other_shortcuts.read(url(address))
+
+    def test_a_text_cut_in_the_middle_of_a_letter_is_only_refused(self):
+        for text in ('[InternetShortcut]\nURL=https://example.org\n', '[Desktop Entry]\nType=Application\nExec=\n'):
+            for name in ('a.url', 'a.desktop'):
+                path = self.root / name
+                path.write_bytes(text.encode('utf-16')[:-1])
+                with self.assertRaises(Refused):
+                    (other_shortcuts._windows if name == 'a.url' else other_shortcuts.read_desktop)(path)
+
+    def test_an_icon_beyond_the_bounds_or_of_another_kind_is_not_read(self):
+        from io import BytesIO
+        from PIL import Image
+        eps = BytesIO()
+        Image.new('RGB', (4, 4)).save(eps, format='EPS')
+        wide = BytesIO()
+        Image.new('1', (17000, 1000)).save(wide, format='PNG')
+        self.assertEqual([other_shortcuts.image_png(payload, 64) for payload in (eps.getvalue(), wide.getvalue(), PIXEL[:40], b'')], [None] * 4)
+        self.assertTrue(other_shortcuts.image_png(PIXEL, 64))
+        (self.root / 'big.png').write_bytes(PIXEL + bytes(other_shortcuts.MOST_BYTES))
+        with mock.patch.object(Path, 'read_bytes', side_effect=AssertionError('read')):
+            self.assertIsNone(other_shortcuts.desktop_icon((self.root / 'big.png').as_posix() if not WINDOWS else '/none', roots=[]))
 
     @unittest.skipIf(WINDOWS, 'Linux')
     def test_a_linux_program_needs_the_right_to_run(self):
@@ -222,6 +298,25 @@ class StartTests(Case):
         folder, names = eval((self.root / 'said.txt').read_text())
         self.assertEqual((os.path.realpath(folder).lower(), names), (os.path.realpath(self.root).lower(), ['KEPT']))
 
+    def test_our_build_tools_are_not_given_to_it(self):
+        from retrorecomp.toolchain import tools_directory
+        tools, own = tools_directory(), str(self.root / 'their tools')
+        given = {'Path' if WINDOWS else 'PATH': os.pathsep.join([str(tools / 'llvm-mingw/bin'), own, str(tools / 'cmake/bin'), str(tools) + ' of mine']), 'PYTHONIOENCODING': 'utf-8',
+                 'ZIG_GLOBAL_CACHE_DIR': str(tools / 'zig'), 'RETRO_RECOMP_ANVIL_PROGRAM': 'x', 'HOME': 'h'}
+        self.assertEqual(other_start.environment(given), {'Path' if WINDOWS else 'PATH': os.pathsep.join([own, str(tools) + ' of mine']), 'HOME': 'h'})
+
+    @unittest.skipUnless(WINDOWS, 'Windows')
+    def test_a_program_left_running_keeps_no_handle(self):
+        stop = self.root / 'stop'
+        self.addCleanup(stop.touch)
+        follow = other_start.start(self.program(f'while not os.path.exists({str(stop)!r}): time.sleep(0.05)'))
+        self.assertTrue(follow.job)
+        follow.leave()
+        self.assertIsNone(follow.job)
+        self.assertIsNone(follow.process.poll(), 'it runs on')
+        stop.touch()
+        follow.process.wait(20)
+
     def test_a_launcher_that_leaves_before_its_game_is_followed_to_the_games_end(self):
         """The launcher ends at once; its game, which has a session of its own on Linux, goes on until it is told to end."""
         stop = self.root / 'stop'
@@ -266,8 +361,11 @@ class StartTests(Case):
         program = self.program('')
         refused = OSError(22, 'elevation', None, other_start.ELEVATION_REQUIRED)
         with mock.patch('subprocess.Popen', side_effect=refused), mock.patch.object(other_start, '_shell_execute', return_value=0) as asked:
-            follow = other_start.start(program)
+            free = []
+            asked.side_effect = lambda request: free.append(other_start._starting.acquire(blocking=False) and other_start._starting.release() is None) or 0
+            follow = other_start.start(program, 1234)
             request = asked.call_args.args[0]
+            self.assertEqual((request.window, free), (1234, [True]), 'over our window, and nothing of ours held while Windows waits for the player')
             self.assertEqual((request.file, request.parameters, request.directory, request.verb), (program.target, program.arguments, str(self.root), None))
             self.assertTrue(follow.ended(), 'Windows gave no process to follow')
         with mock.patch('subprocess.Popen', side_effect=refused), mock.patch.object(other_start, '_shell_execute', return_value=other_start.CANCELLED), \
@@ -276,7 +374,7 @@ class StartTests(Case):
 
     @unittest.skipUnless(WINDOWS, 'Windows')
     def test_a_batch_file_goes_through_cmd_and_keeps_its_words(self):
-        folder = self.root / 'a & b (1)'
+        folder = self.root / 'a & b (1) %OS% x%CD%y'
         folder.mkdir()
         batch = folder / 'go now.bat'
         batch.write_text('@echo off\r\necho %~1>"%~dp0said.txt"\r\n')
@@ -288,12 +386,19 @@ class StartTests(Case):
     @unittest.skipUnless(WINDOWS, 'Windows')
     def test_a_launchers_address_is_opened_by_the_system_alone(self):
         link = self.program('', kind='link', target='steam://rungameid/440')
-        with mock.patch('os.startfile') as opened:
+        with mock.patch('winreg.OpenKey'), mock.patch('winreg.QueryValueEx'), mock.patch('subprocess.Popen') as opened, \
+                mock.patch.dict(os.environ, {'RETRO_RECOMP_DATA_DIR': 'x', '_PYI_ARCHIVE_FILE': 'x'}):
             self.assertTrue(other_start.start(link).ended())
-            opened.assert_called_once_with('steam://rungameid/440')
+            line, given = opened.call_args.args[0], opened.call_args.kwargs['env']
+            self.assertTrue(line.lower().endswith('\\system32\\rundll32.exe" url.dll,fileprotocolhandler steam://rungameid/440'), line)
+            self.assertFalse({'RETRO_RECOMP_DATA_DIR', '_PYI_ARCHIVE_FILE'} & set(given), 'a launcher it wakes keeps what it is given')
             with self.assertRaises(Refused):
                 other_start.start(self.program('', kind='link', target='https://example.org'))
             opened.assert_called_once()
+        with mock.patch('winreg.OpenKey', side_effect=FileNotFoundError), mock.patch('subprocess.Popen') as opened:
+            with self.assertRaisesRegex(Refused, 'other_no_launcher'):
+                other_start.start(link)
+            opened.assert_not_called()
 
 
 class Bridge(ui_bridge_programs.ProgramServices):
@@ -402,7 +507,8 @@ class ServiceTests(Case):
         key = self.add()
         for how in ('it ends', 'the player is back'):
             over = threading.Event()
-            follow = SimpleNamespace(ended=over.is_set, followed=True)
+            left = []
+            follow = SimpleNamespace(ended=over.is_set, followed=True, leave=lambda: left.append(1))
             self.bridge.events.clear()
             with mock.patch.object(other_start, 'start', return_value=follow), mock.patch.object(ui_bridge_programs, 'LEAST_HELD', 0.3), \
                     mock.patch.object(ui_bridge_programs, 'ASKED_EVERY', 0.02):
@@ -410,11 +516,66 @@ class ServiceTests(Case):
                 self.assertEqual(self.bridge.op_program_start(key), {'started': True, 'followed': True})
                 self.assertEqual(self.bridge.op_program_start(key), {'started': False}, 'one at a time')
                 over.set() if how == 'it ends' else self.bridge.op_program_left()
-                self.assertEqual(self.told('played'), {'key': key}, how)
+                self.assertEqual((self.told('played'), left), ({'key': key}, [1]), how)
                 self.assertGreaterEqual(time.monotonic() - began, 0.29, 'its window is on its way: never at once')
         self.assertEqual([program.key for program in self.bridge.marked], [key, key])
         self.bridge.game_process = SimpleNamespace(poll=lambda: None)
         self.assertEqual(self.bridge.op_program_start(key), {'started': False}, 'a game of ours runs')
+
+    def test_nothing_else_starts_while_windows_asks_about_one(self):
+        from retrorecomp.ui_bridge_games import GamesServices
+        key, asking, answered = self.add(), threading.Event(), threading.Event()
+        self.addCleanup(answered.set)
+
+        def ask(program, owner):
+            self.assertEqual(owner, 77)
+            asking.set()
+            answered.wait(20)
+            raise other_start.Cancelled
+        self.bridge.bundles, self.bridge.game = {}, lambda key: SimpleNamespace(target='x', status='covered')
+        with mock.patch.object(other_start, 'start', side_effect=ask):
+            thread = threading.Thread(target=self.bridge.op_program_start, args=(key, 77))
+            thread.start()
+            self.assertTrue(asking.wait(20))
+            self.assertEqual(GamesServices.op_play(self.bridge, '/game'), {'started': False})
+            self.assertEqual(self.bridge.op_program_start(key, 77), {'started': False})
+            answered.set()
+            thread.join(20)
+        self.assertIsNone(self.bridge.program_running, 'refused by the player: the next start is free')
+
+    def test_a_damaged_picture_stops_no_other_cover(self):
+        from retrorecomp.ui_bridge_front_end import FrontEndServices
+        import struct
+        import zlib
+
+        class Wall(Bridge, FrontEndServices):
+            compiled_inventory = SimpleNamespace(games={})
+        wall = Wall(self.root)
+        wall.front_end_setup()
+        self.addCleanup(lambda: (wall.wall_stop.set(), wall.op_wall_covers([])))
+        programs = wall.programs()
+        keys = [programs.save(Choice(name, 'file', PATH), name, PIXEL, PIXEL).key for name in 'abc']
+        chunk = lambda kind, data: struct.pack('>I', len(data)) + kind + data + struct.pack('>I', zlib.crc32(kind + data))
+        huge = b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', 20000, 20000, 8, 6, 0, 0, 0)) + chunk(b'IDAT', zlib.compress(b'x')) + chunk(b'IEND', b'')
+        for damaged in (huge, PIXEL[:40] + b'\xff' * 10 + PIXEL[50:], b'x'):
+            programs.picture_path(programs.get(keys[1]).id).write_bytes(damaged)
+            wall.events.clear()
+            wall.op_wall_covers(keys)
+            deadline = time.monotonic() + 10
+            while len(wall.events) < 3 and time.monotonic() < deadline:
+                time.sleep(0.02)
+            self.assertEqual([(fields['key'], bool(fields['path'])) for _, fields in wall.events], [(keys[0], True), (keys[1], False), (keys[2], True)])
+        programs.icon_path(programs.get(keys[1]).id).write_bytes(huge)
+        self.assertIsNone(Wall.op_wall_icon(wall, keys[1])['path'])
+
+    def test_a_list_that_was_held_is_asked_for_again(self):
+        self.add()
+        with mock.patch('retrorecomp.other_programs.read_json', side_effect=PermissionError(13, 'held')), mock.patch.object(ui_bridge_programs, 'ASKED_AGAIN', 0.05):
+            self.bridge.programs_file = Programs(self.root)
+            self.bridge.events.clear()
+            self.assertEqual(self.bridge.op_programs()['programs'], [])
+            self.told('programs_changed')
+        self.assertEqual(len(self.bridge.op_programs()['programs']), 1)
 
     def test_a_refused_start_leaves_the_next_one_free(self):
         key = self.add()

@@ -5,7 +5,7 @@
 use crate::app::{App, Pending};
 use crate::games::Game;
 use crate::json::{obj, Json};
-use crate::other_card::{Card, Doing};
+use crate::other_card::{Card, Doing, Kept};
 use crate::overlay::{Overlay, Picker, PickerWords};
 use crate::wall::{icon_key, MenuRow, WAct, WallMenu, ADD, OTHER};
 use crate::wall_app::WPending;
@@ -70,8 +70,8 @@ pub struct Programs {
     /// What the line under the wall says of each: its file.
     pub files: HashMap<String, String>,
     pub running: Option<Running>,
-    /// The card, while the window's own picker shows in its place.
-    pub aside: Option<Box<Card>>,
+    /// The card that is open, as last seen: the window's own picker or a message can take its place, and it comes back after them (`other_go_on`).
+    pub kept: Option<Kept>,
     /// The program just added or changed: its tile is chosen once the list has it.
     pub chosen: Option<String>,
     /// The last thing pressed was the gamepad's: a file is then chosen in the window's own picker, which the pad moves.
@@ -106,7 +106,7 @@ impl App {
     pub(crate) fn other_card(&mut self) -> Option<&mut Card> {
         match &mut self.ui.overlay {
             Some(Overlay::Program(card)) => Some(card),
-            _ => self.ui.wall.other.aside.as_deref_mut(),
+            _ => None,
         }
     }
 
@@ -148,7 +148,7 @@ impl App {
                 let (draft, name) = (card.draft, card.name.trim().to_string());
                 self.other_request("program_save", obj([("draft", Json::Num(draft)), ("name", name.into())]), OPending::Saved(draft));
             }
-            OAct::Close => self.ui.overlay = None,
+            OAct::Close => (self.ui.overlay, self.ui.wall.other.kept) = (None, None),
             OAct::PlaceCursor => {
                 let (x, shift, scale) = (self.mouse.0, self.mods.shift_key(), crate::paint::Scale(self.scale));
                 if let (Some(Overlay::Program(card)), Some(text)) = (&mut self.ui.overlay, &mut self.text) {
@@ -176,14 +176,17 @@ impl App {
             return;
         }
         if self.ui.games.playing.is_none() {
-            self.other_request("program_start", obj([("key", key.into())]), OPending::Start(key.into()));
+            // from the press on: Windows may ask the player for administrator rights before the converter answers
+            self.ui.games.playing = Some(key.into());
+            let owner = Json::Num(self.owner_handle());
+            self.other_request("program_start", obj([("key", key.into()), ("owner", owner)]), OPending::Start(key.into()));
         }
     }
 
     /// The actions menu of a program, or of the tile that adds one.
     pub(crate) fn other_menu(&mut self) {
         let ui = &self.ui;
-        let Some(game) = ui.wall.focused(&ui.wall.list) else { return };
+        let Some(game) = ui.wall.focused() else { return };
         let row = |label: &str, act: WAct| MenuRow { label: ui.tr(label), enabled: true, act, note: None };
         let tv = if ui.wall.fullscreen { "front_end_tv_leave" } else { "front_end_tv" };
         let look = vec![row("front_end_search_open", WAct::OpenSearch), row(tv, WAct::Tv)];
@@ -223,12 +226,11 @@ impl App {
         }
     }
 
-    /// The card that gave its place to the window's own picker comes back.
+    /// The card whose place was taken comes back, once nothing is there.
     pub(crate) fn other_card_back(&mut self) {
-        if let Some(card) = self.ui.wall.other.aside.take() {
-            if self.ui.overlay.is_none() {
-                self.ui.overlay = Some(Overlay::Program(card));
-            }
+        if let (Some(kept), None) = (&self.ui.wall.other.kept, &self.ui.overlay) {
+            self.ui.overlay = Some(Overlay::Program(Box::new(kept.card())));
+            self.redraw();
         }
     }
 
@@ -280,7 +282,10 @@ impl App {
             }
             OPending::Card => match error {
                 Some(error) => self.message(error),
-                None if self.ui.overlay.is_none() && self.ui.wall.open => self.ui.overlay = Some(Overlay::Program(Box::new(Card::new(answer)))),
+                None if self.ui.overlay.is_none() && self.ui.wall.open => {
+                    self.ui.overlay = Some(Overlay::Program(Box::new(Card::new(answer))));
+                    self.other_go_on();
+                }
                 None => {}
             },
             OPending::Draft(draft) => {
@@ -290,22 +295,30 @@ impl App {
                         Some(error) => card.error = error,
                         None => card.read(answer),
                     }
+                } else if let Some(kept) = self.ui.wall.other.kept.as_mut().filter(|kept| kept.draft == draft) {
+                    (kept.doing, kept.error) = (Doing::Nothing, error.clone().unwrap_or_default());
+                    if error.is_none() {
+                        kept.answer = answer.clone();
+                    }
                 }
             }
             OPending::Saved(draft) => {
-                let Some(card) = self.other_card().filter(|card| card.draft == draft) else { return };
-                card.doing = Doing::Nothing;
                 if let Some(error) = error {
-                    card.error = error;
-                    return;
+                    return self.other_answer(OPending::Draft(draft), &Json::Null, Some(error));
                 }
-                self.ui.overlay = None;
+                if self.other_card().is_some_and(|card| card.draft == draft) {
+                    self.ui.overlay = None;
+                }
+                self.ui.wall.other.kept.take_if(|kept| kept.draft == draft);
                 let key = answer.get("key").str().to_string();
                 self.other_pictures_again(&key);
                 self.ui.wall.other.chosen = Some(key);
             }
             OPending::Start(key) => match error {
-                Some(error) => self.message(error),
+                Some(error) => {
+                    self.ui.games.playing.take_if(|playing| *playing == key);
+                    self.message(error);
+                }
                 None if answer.get("started").bool() => {
                     let now = self.now();
                     let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |since| since.as_secs_f64());
@@ -315,7 +328,8 @@ impl App {
                     self.ui.games.playing = Some(key.clone());
                     self.ui.wall.other.running = Some(Running { key, since: now, left: false, front: None, told: false });
                 }
-                None => {}
+                // the player said no to Windows, or something runs already
+                None => drop(self.ui.games.playing.take_if(|playing| *playing == key)),
             },
             OPending::Plain => {
                 if let Some(error) = error {
@@ -335,6 +349,17 @@ impl App {
         covers.icons.remove(key);
         covers.drop_image(&icon_key(key));
         self.ui.wall.asked_view = None;
+    }
+
+    /// At every turn of the event loop: a card whose place was taken comes back once nothing is in it.
+    pub(crate) fn other_go_on(&mut self) {
+        if !self.ui.wall.open {
+            self.ui.wall.other.kept = None;
+        } else if let Some(Overlay::Program(card)) = &self.ui.overlay {
+            self.ui.wall.other.kept = Some(card.kept());
+        } else {
+            self.other_card_back();
+        }
     }
 
     /// While a program runs: the player who comes back to this window has the front-end again, a launcher still running or not. When to look next.

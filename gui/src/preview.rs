@@ -1076,7 +1076,7 @@ fn front_end(ui: &mut Ui, root: &std::path::Path, name: &str) {
     wall.query = if search && name != "wall-magnifier" { "alex".into() } else { String::new() };
     wall.build_shelves(&ui.games.list, &order, &names, words.each_ref().map(String::as_str), &[]);
     wall.shelf = wall.index_of(if search { crate::wall::SEARCH } else if name == "wall-icons" { crate::wall::ALL } else { "sms" });
-    wall.games = wall.sorted(&wall.shelves[wall.shelf].games.clone(), &ui.games.list);
+    wall.games = wall.sorted(&wall.shelves[wall.shelf].games.clone());
     wall.focus = if name == "wall-away" { 0 } else { 1.min(wall.games.len().saturating_sub(1)) };
     wall.pad = name != "wall";
     if let Some(&at) = wall.games.get(wall.focus) {

@@ -21,6 +21,8 @@ from .other_programs import FILE, LINK, Refused, WINDOWS_PROGRAMS, file_allowed,
 
 MOST_TEXT = 256 * 1024
 ICON_SIDE = 256
+PICTURES = ('PNG', 'JPEG', 'WEBP', 'BMP', 'ICO')
+MOST_BYTES, MOST_PIXELS = 8 << 20, 16 << 20         # the bounds of the box art's reader (artwork.py)
 
 
 @dataclass(frozen=True)
@@ -52,8 +54,9 @@ def read(path) -> Choice:
 
 def _ini(path, section) -> dict:
     """The entries of `[section]`, their names in lower case."""
-    raw = path.read_bytes()[:MOST_TEXT]
-    text = raw.decode('utf-16') if raw.startswith((b'\xff\xfe', b'\xfe\xff')) else raw.decode('utf-8-sig', 'replace')
+    with path.open('rb') as file:
+        raw = file.read(MOST_TEXT)
+    text = raw.decode('utf-16' if raw.startswith((b'\xff\xfe', b'\xfe\xff')) else 'utf-8-sig', 'replace')
     parser = configparser.RawConfigParser(strict=False, delimiters=('=',), comment_prefixes=('#', ';'), empty_lines_in_values=False)
     try:
         parser.read_string(text)
@@ -112,6 +115,14 @@ def shell_link():
     return link, file
 
 
+def expanded(text) -> str:
+    """`%NAME%` replaced as Windows does, and nothing else: `$NAME`, `$$` and `%%` are the text's own (os.path.expandvars reads them too)."""
+    room = ctypes.create_unicode_buffer(32768)
+    expand = ctypes.WinDLL('kernel32').ExpandEnvironmentStringsW
+    expand.argtypes = [ctypes.c_wchar_p, ctypes.c_wchar_p, ctypes.c_uint32]
+    return room.value if 0 < expand(text, room, len(room)) <= len(room) else text
+
+
 def read_link(path) -> dict:
     """The program, arguments, folder and icon of a `.lnk`, as it holds them: nothing is searched for one that moved."""
     from .native_dialog import _method, _release
@@ -128,7 +139,7 @@ def read_link(path) -> dict:
             text.value = ''
             types = [ctypes.c_wchar_p, ctypes.c_int, *(kind for kind, _ in before_and_after)]
             failed = _method(link, slot, *types)(text, len(text), *(value for _, value in before_and_after)) & 0x80000000
-            return '' if failed else os.path.expandvars(text.value)
+            return '' if failed else expanded(text.value)
         return {'target': said(_GET_PATH, (ctypes.c_void_p, None), (ctypes.c_uint32, 0)), 'folder': said(_GET_FOLDER),
                 'arguments': said(_GET_ARGUMENTS), 'icon': said(_GET_ICON, (ctypes.POINTER(ctypes.c_int), ctypes.byref(index))), 'index': index.value}
     finally:
@@ -251,7 +262,7 @@ def desktop_icon(name, roots=None) -> bytes | None:
         return None
     for place in places:
         try:
-            if place.is_file():
+            if place.is_file() and place.stat().st_size <= MOST_BYTES:
                 return image_png(place.read_bytes(), ICON_SIDE)
         except OSError:
             pass
@@ -267,10 +278,12 @@ def _png(image) -> bytes:
 
 
 def image_png(payload, side) -> bytes | None:
-    """An image's bytes as a PNG of at most `side` px; None when it is not one."""
+    """An image's bytes as a PNG of at most `side` px; None when it is not one, or beyond what the box art's reader takes."""
     from PIL import Image
     try:
-        with Image.open(BytesIO(payload)) as source:
+        with Image.open(BytesIO(payload), formats=PICTURES) as source:
+            if source.width * source.height > MOST_PIXELS:
+                return None
             image = source.convert('RGBA')
     except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
         return None

@@ -37,7 +37,29 @@ pub enum Place {
 /// The rows the frame goes through, up and down; left and right inside one.
 const ROWS: [&[Place]; 4] = [&[Place::Program], &[Place::Name], &[Place::Picture, Place::Cover], &[Place::Cancel, Place::Go]];
 
+/// What a card holds that is not in the converter's draft: enough to show it again when something else took its place on the screen.
+#[derive(Clone)]
+pub struct Kept {
+    pub draft: f64,
+    pub answer: Json,
+    pub name: String,
+    pub error: String,
+    pub doing: Doing,
+    focus: Place,
+}
+
+impl Kept {
+    pub fn card(&self) -> Card {
+        let mut card = Card::new(&self.answer);
+        (card.name, card.error, card.doing, card.focus) = (self.name.clone(), self.error.clone(), self.doing, self.focus);
+        card.editing = Editing::new("other".into(), &card.name);
+        card
+    }
+}
+
 pub struct Card {
+    /// The converter's last words on it (`read`).
+    answer: Json,
     pub draft: f64,
     /// A program of the list is changed, not one added.
     pub edit: bool,
@@ -66,7 +88,7 @@ impl Card {
     pub fn new(answer: &Json) -> Card {
         let name = answer.get("name").str().to_string();
         let edit = !answer.get("key").is_null();
-        let mut card = Card { draft: answer.get("draft").num(), edit, program: String::new(), editing: Editing::new("other".into(), &name), name, error: String::new(),
+        let mut card = Card { answer: Json::Null, draft: answer.get("draft").num(), edit, program: String::new(), editing: Editing::new("other".into(), &name), name, error: String::new(),
                               doing: Doing::Nothing, focus: Place::Go, picture: Picture::default(), own_icon: true, hover: None, since: None, frame: Rect::default(), rects: Vec::new() };
         card.read(answer);
         card
@@ -74,6 +96,7 @@ impl Card {
 
     /// Another program or another picture; the name typed stays, and follows the program only while it was still its.
     pub fn read(&mut self, answer: &Json) {
+        self.answer = answer.clone();
         self.program = answer.get("program").str().into();
         self.own_icon = answer.get("picture").is_null();
         self.picture = Picture::read(answer.get(if self.own_icon { "icon" } else { "picture" }));
@@ -83,6 +106,10 @@ impl Card {
     #[cfg(test)]
     pub(crate) fn show(&mut self, image: crate::gfx::Image) {
         self.picture = Picture::of(image);
+    }
+
+    pub fn kept(&self) -> Kept {
+        Kept { draft: self.draft, answer: self.answer.clone(), name: self.name.clone(), error: self.error.clone(), doing: self.doing, focus: self.focus }
     }
 
     fn ready(&self) -> bool {

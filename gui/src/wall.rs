@@ -728,7 +728,7 @@ impl FrontEnd {
     /// The machines of the shelf shown, for a refresh limited to them (the services scan only their folders; the search: the
     /// machines of the games it found): None, every machine, on « All machines » only (Arthur, 17 Dec 2026: « All » is
     /// refreshed only when the player is on it and asks).
-    pub fn shown_machines(&self, list: &[Game]) -> Option<Vec<String>> {
+    pub fn shown_machines(&self) -> Option<Vec<String>> {
         let shelf = self.shelves.get(self.shelf)?;
         if shelf.id == ALL {
             return None;
@@ -736,7 +736,7 @@ impl FrontEnd {
         if is_machine(&shelf.id) {
             return Some(vec![shelf.id.clone()]);
         }
-        let mut machines: Vec<String> = shelf.games.iter().filter_map(|&index| list.get(index)).filter(|game| !is_other(game)).map(|game| game.system.clone()).collect();
+        let mut machines: Vec<String> = shelf.games.iter().filter_map(|&index| self.list.get(index)).filter(|game| !is_other(game)).map(|game| game.system.clone()).collect();
         machines.sort();
         machines.dedup();
         Some(machines)
@@ -789,8 +789,8 @@ impl FrontEnd {
     }
 
     /// The games of a shelf in the memory's order: the last played first, by title, or the newest export first.
-    pub fn sorted(&self, games: &[usize], list: &[Game]) -> Vec<usize> {
-        let mut games = games.to_vec();
+    pub fn sorted(&self, games: &[usize]) -> Vec<usize> {
+        let (mut games, list) = (games.to_vec(), &self.list);
         let title = |index: usize| (list[index].title.to_lowercase(), list[index].executable.clone());
         match self.memory.order.as_str() {
             "title" => games.sort_by_cached_key(|&index| title(index)),
@@ -809,22 +809,22 @@ impl FrontEnd {
         self.shelf_id() == SEARCH && !self.editing && (self.on_tab || self.games.is_empty())
     }
 
-    pub fn focused<'a>(&self, list: &'a [Game]) -> Option<&'a Game> {
-        self.games.get(self.focus).filter(|_| !self.on_magnifier()).and_then(|&index| list.get(index))
+    pub fn focused(&self) -> Option<&Game> {
+        self.games.get(self.focus).filter(|_| !self.on_magnifier()).and_then(|&index| self.list.get(index))
     }
 
     /// The games the menu acts on: the selection, else the focused game.
-    pub fn chosen(&self, list: &[Game]) -> Vec<String> {
+    pub fn chosen(&self) -> Vec<String> {
         if !self.selected.is_empty() {
-            return self.games.iter().filter_map(|&index| list.get(index)).filter(|game| self.selected.contains(&game.key))
+            return self.games.iter().filter_map(|&index| self.list.get(index)).filter(|game| self.selected.contains(&game.key))
                 .map(|game| game.key.clone()).collect();
         }
-        self.focused(list).map(|game| vec![game.key.clone()]).unwrap_or_default()
+        self.focused().map(|game| vec![game.key.clone()]).unwrap_or_default()
     }
 
     /// The shelf's games whose saved cover was looked for and is not there.
-    pub fn missing(&self, list: &[Game]) -> Vec<String> {
-        self.games.iter().filter_map(|&index| list.get(index))
+    pub fn missing(&self) -> Vec<String> {
+        self.games.iter().filter_map(|&index| self.list.get(index))
             .filter(|game| !is_other(game) && matches!(self.covers.paths.get(&game.key), Some(None)) && !self.covers.removed.contains(&game.key)).map(|game| game.key.clone()).collect()
     }
 
@@ -923,7 +923,7 @@ mod tests {
         let start = Instant::now();
         for machine in &machines {
             let index = wall.index_of(machine);
-            wall.games = wall.sorted(&wall.shelves[index].games, &list);
+            wall.games = wall.sorted(&wall.shelves[index].games);
         }
         let each = start.elapsed() / machines.len() as u32;
         println!("6,000 games: shelves built in {built:?}, one machine shown in {each:?} (development timing)");
@@ -1053,7 +1053,7 @@ mod tests {
         assert_eq!(wall.shelves[4].games, vec![1]);
         wall.build_shelves(&list, &["nes".into(), "sms".into()], &names, WORDS, &[]);
         wall.memory.order = "title".into();
-        assert_eq!(wall.sorted(&wall.shelves[4].games, &list), vec![2, 0]);
+        assert_eq!(wall.sorted(&wall.shelves[4].games), vec![2, 0]);
         wall.query = "kid".into();
         wall.build_shelves(&list, &["nes".into(), "sms".into()], &names, WORDS, &[]);
         assert_eq!(wall.shelves[0].id, SEARCH);
@@ -1071,12 +1071,12 @@ mod tests {
         assert_eq!(wall.opening_index("sms"), wall.shelves.iter().position(|shelf| shelf.id == "sms").unwrap());
         // the machines a refresh is limited to: the one shown, a family's or the favourites' machines; every one on « All »
         wall.shelf = first_machine;
-        assert_eq!(wall.shown_machines(&list), Some(vec!["nes".to_string()]));
+        assert_eq!(wall.shown_machines(), Some(vec!["nes".to_string()]));
         wall.shelf = wall.index_of(ALL);
-        assert_eq!(wall.shown_machines(&list), None);
+        assert_eq!(wall.shown_machines(), None);
         wall.shelf = wall.index_of(FAVORITES);
         let favourites: Vec<String> = wall.shelves[wall.shelf].games.iter().map(|&at| list[at].system.clone()).collect();
-        assert_eq!(wall.shown_machines(&list).unwrap().len(), { let mut f = favourites; f.sort(); f.dedup(); f.len() });
+        assert_eq!(wall.shown_machines().unwrap().len(), { let mut f = favourites; f.sort(); f.dedup(); f.len() });
     }
 
     #[test]
@@ -1087,7 +1087,8 @@ mod tests {
             wall.covers.paths.insert(list[at].key.clone(), path);
         }
         wall.covers.removed.insert(list[1].key.clone());
-        assert_eq!(wall.missing(&list), [list[0].key.clone()]);
+        wall.list = list.clone();
+        assert_eq!(wall.missing(), [list[0].key.clone()]);
         wall.covers.forget(&list[1].key);       // read again: the services say it anew
         assert!(wall.covers.removed.is_empty());
     }

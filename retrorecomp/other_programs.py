@@ -33,8 +33,9 @@ LINKS = tuple(re.compile(pattern, re.IGNORECASE) for pattern in (
     r'steam://(?:rungameid|run)/\d{1,20}/?',
     r'com\.epicgames\.launcher://apps/[\w.%:-]{1,300}\?action=launch(?:&silent=(?:true|false))?',
     r'uplay://launch/\d{1,10}(?:/\d{1,3})?/?',
-    r'origin2?://(?:game/launch|launchgame)[/?][\w.,=&%:-]{1,300}',
-    r'link2ea://launchgame/[\w.,=&?%:-]{1,300}',
+    # the game's number alone: EA's addresses can also carry a command line for the game (`cmdParams`)
+    r'origin2?://game/launch/?\?offerIds=[\w.,:%-]{1,200}(?:&autoDownload=[01])?',
+    r'(?:origin2?|link2ea)://launchgame/[\w.:%-]{1,200}(?:\?platform=\w{1,20}(?:&theme=\w{1,20})?)?',
     r'amazon-games://play/[\w.-]{1,120}',
     r'battlenet://[\w]{1,40}/?'))
 
@@ -129,27 +130,41 @@ def _cuts(arguments) -> bool:
 
 
 class Programs:
-    """The file, read once and written whole at each change. The entries it does not understand are written back as they were."""
+    """The file, read again before each change and written whole. The entries it does not understand are written back as they were."""
 
     def __init__(self, directory=None):
         self.directory = Path(directory) if directory else data_directory()
         self.path = self.directory / NAME
         self.lock = threading.RLock()
         self.data, self.newer, self.unreadable = {'format': FORMAT, 'programs': []}, False, False
-        try:
-            data = read_json(self.path, MOST_BYTES)
-        except FileNotFoundError:
-            return
-        except (OSError, ValueError, RecursionError):
-            self.unreadable = True
-            return
-        number = data.get('format')
-        if type(number) is int and number > FORMAT:
-            self.newer = True               # a later converter's: never read, never written over
-        elif number == FORMAT and isinstance(data.get('programs'), list):
-            self.data = data
-        else:
-            self.unreadable = True
+        self.held = False                   # it is there and cannot be opened now: nothing is known of it, and nothing is written
+        self.read()
+
+    def read(self):
+        """What the file says now. One held by another program (an antivirus, a backup) is not a damaged one: `held`, and what was known stays."""
+        with self.lock:
+            for again in (0.05, 0.15, None):
+                try:
+                    data = read_json(self.path, MOST_BYTES)
+                    break
+                except FileNotFoundError:
+                    self.held = self.newer = self.unreadable = False
+                    return
+                except (ValueError, RecursionError):
+                    self.held, self.newer, self.unreadable = False, False, True
+                    self.data = {'format': FORMAT, 'programs': []}
+                    return
+                except OSError:
+                    if again is None:
+                        self.held = True
+                        return
+                    time.sleep(again)
+            number = data.get('format')
+            good = number == FORMAT and type(number) is int and isinstance(data.get('programs'), list)
+            self.held = False
+            self.newer = type(number) is int and number > FORMAT        # a later converter's: never shown, never written over
+            self.unreadable = not good and not self.newer
+            self.data = data if good else {'format': FORMAT, 'programs': []}
 
     def all(self) -> list:
         """The programs to show, each id once."""
@@ -164,14 +179,30 @@ class Programs:
     def get(self, key) -> Program | None:
         return next((program for program in self.all() if program.key == key), None)
 
-    def _write(self, entries):
+    def _put_aside(self):
+        """A file that was read and says nothing: the player's, whatever is in it. Beside it under a name of its own, never over an earlier one."""
+        stamp = time.strftime('%Y%m%d-%H%M%S')
+        for number in range(100):
+            aside = self.path.with_name(f'{self.path.stem}.unreadable-{stamp}{f"-{number}" if number else ""}.json')
+            if not aside.exists():
+                os.rename(self.path, aside)
+                self.unreadable = False
+                return
+        raise OSError('no free name')
+
+    def _before_change(self):
+        """The file as it is now, another window's changes included; Refused when it may not be written."""
+        self.read()
         if self.newer:
             raise Refused('other_newer')
+        if self.held:
+            raise Refused('other_not_kept')
+
+    def _write(self, entries):
         try:
             self.directory.mkdir(parents=True, exist_ok=True)
-            if self.unreadable:             # the player's, whatever is in it: put aside, never lost
-                os.replace(self.path, self.path.with_suffix('.unreadable.json'))
-                self.unreadable = False
+            if self.unreadable:
+                self._put_aside()
             data = {**self.data, 'programs': entries}
             atomic_json(self.path, data)
         except OSError:
@@ -196,9 +227,13 @@ class Programs:
         return self.directory / FOLDER / f'{identity}.icon.png'
 
     def _keep(self, path, payload):
+        """`payload` as this picture; None: as it was; empty: none any more."""
         if payload is None:
             return
         try:
+            if not payload:
+                path.unlink(missing_ok=True)
+                return
             path.parent.mkdir(parents=True, exist_ok=True)
             partial = path.with_suffix('.part')
             partial.write_bytes(payload)
@@ -208,9 +243,10 @@ class Programs:
 
     def save(self, choice, name, picture=None, icon=None, identity=None) -> Program:
         """A program added, or the one of `identity` changed: `choice` (other_shortcuts.Choice), its name, and the PNG of a picture given and of its
-        icon (None: as it was)."""
+        icon (None: as it was; empty: it has none)."""
         name = ' '.join(str(name or '').split())[:200]
         with self.lock:
+            self._before_change()
             fields = {'platform': here(), 'kind': choice.kind, 'target': choice.target, 'name': name}
             fields.update({key: value for key, value in (('arguments', choice.arguments), ('folder', choice.folder)) if value})
             new = identity is None
@@ -233,6 +269,7 @@ class Programs:
 
     def favorite(self, keys, value):
         with self.lock:
+            self._before_change()
             entries = self.data['programs']
             wanted = {key.partition(':')[2] for key in keys if isinstance(key, str)}
             entries = [{**entry, 'favorite': bool(value)} if isinstance(entry, dict) and entry.get('id') in wanted else entry for entry in entries]
@@ -241,6 +278,7 @@ class Programs:
     def remove(self, key):
         """Out of the list, with the two pictures kept for it. The program itself is not touched."""
         with self.lock:
+            self._before_change()
             program = self.get(key)
             if program is None:
                 return

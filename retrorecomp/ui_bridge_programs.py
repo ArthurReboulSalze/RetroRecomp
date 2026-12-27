@@ -22,6 +22,7 @@ PICTURE_SIDE = 1024
 # A start holds the pad and the next start at least this long: the program's window is on its way, whether or not it can be followed.
 LEAST_HELD = 4.0
 ASKED_EVERY = 0.5
+ASKED_AGAIN = 2.0       # the list could not be opened: the window is told to ask for it again after this
 
 
 class ProgramServices:
@@ -53,7 +54,14 @@ class ProgramServices:
     # --- the list -----------------------------------------------------------------------------------------------------
     def op_programs(self):
         """The programs, as the window's games are told (ui_bridge_games.game_record), and whether each was there when last asked."""
-        found = self.programs().all()
+        programs = self.programs()
+        if programs.held or programs.unreadable:
+            programs.read()                         # held by another program a moment ago: again
+            if programs.held:
+                again = threading.Timer(ASKED_AGAIN, self.channel.event, ('programs_changed',))
+                again.daemon = True
+                again.start()
+        found = programs.all()
         self.programs_present(found)
         return {'programs': [{'key': program.key, 'executable': program.target, 'system': SYSTEM, 'identity': program.id, 'title': program.name,
                               'file': program.shown, 'favorite': program.favorite, 'modified': int(program.added * 1e9),
@@ -93,9 +101,14 @@ class ProgramServices:
         return {}
 
     # --- the card -----------------------------------------------------------------------------------------------------
-    def draft_shown(self) -> dict:
+    @staticmethod
+    def program_thumbnail(payload):
+        """The PNG the window reads for one of these pictures; None for one that is damaged or beyond the bounds."""
         from .ui_bridge_games import thumbnail
-        draft = self.program_draft
+        return thumbnail(other_shortcuts.image_png(payload, PICTURE_SIDE)) if payload else None
+
+    def draft_shown(self) -> dict:
+        thumbnail, draft = self.program_thumbnail, self.program_draft
         return {'draft': draft.number, 'key': draft.key, 'program': draft.choice.target, 'name': draft.choice.name,
                 'picture': thumbnail(draft.picture), 'icon': thumbnail(draft.icon)}
 
@@ -116,7 +129,7 @@ class ProgramServices:
             self.program_draft = SimpleNamespace(number=self.program_number, key=None, choice=choice, picture=None, icon=choice.icon, new_picture=False)
         else:
             now = self.draft(draft)
-            now.choice, now.icon = choice, choice.icon
+            now.choice, now.icon = choice, choice.icon or b''       # another program: never the icon of the one before
         return self.draft_shown()
 
     @background
@@ -135,7 +148,7 @@ class ProgramServices:
         program = self.program(key)
         try:
             choice = other_shortcuts.read(path)
-            self.programs().save(choice, program.name, icon=choice.icon, identity=program.id)
+            self.programs().save(choice, program.name, icon=choice.icon or b'', identity=program.id)
         except Refused as error:
             raise self.refuse(error) from None
         self.programs_told([self.program(key)], {choice.target: THERE})
@@ -201,8 +214,9 @@ class ProgramServices:
 
     # --- its start and its end ---------------------------------------------------------------------------------------
     @background
-    def op_program_start(self, key):
-        """Start one: `played` once it and what it started have ended, or once the window says it is back in front (op_program_left)."""
+    def op_program_start(self, key, owner=0):
+        """Start one: `played` once it and what it started have ended, or once the window says it is back in front (op_program_left). `owner`: the
+        window's handle, over which Windows asks for administrator rights; nothing else starts while it asks."""
         program = self.program(key)
         if self.game_process is not None and self.game_process.poll() is None:
             return {'started': False}
@@ -211,7 +225,7 @@ class ProgramServices:
                 return {'started': False}
             running = self.program_running = SimpleNamespace(key=key, left=threading.Event())
         try:
-            follow = other_start.start(program)
+            follow = other_start.start(program, int(owner) if isinstance(owner, (int, float)) else 0)
         except other_start.Cancelled:
             self.program_running = None
             return {'started': False}
@@ -235,6 +249,8 @@ class ProgramServices:
                     time.sleep(ASKED_EVERY)
             except Exception as error:
                 swallowed('following a program', error)
+            finally:
+                follow.leave()
             time.sleep(max(0.0, LEAST_HELD - (time.monotonic() - began)))
             self.program_running = None
             self.channel.event('played', key=key)

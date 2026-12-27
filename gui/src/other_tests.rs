@@ -106,6 +106,37 @@ fn it_stands_beside_the_favourites_and_none_is_a_compiled_game() {
     assert_eq!((titles(&app), app.ui.wall.shelf_id()), (vec!["Add a program…".to_string()], OTHER));
 }
 
+/// A game that ended, a scan, a conversion: the games are read again while the front-end shows a program among them (review, F1: the window closed).
+#[test]
+fn the_games_read_again_leave_the_chosen_tile_where_it_was() {
+    let read = |app: &mut App, titles: &[(&str, &str)]| {
+        let rows: Vec<String> = titles.iter().map(|(key, title)| format!(
+            r#"{{"key":"{key}","system":"md","title":"{title}","identity":"{key}","status":"covered","favorite":true}}"#)).collect();
+        app.games_answer(crate::games_app::GPending::Games, &json(&format!(r#"{{"games":[{}]}}"#, rows.join(","))), None);
+    };
+    let chosen = |app: &App| app.ui.wall.focused().map(|game| game.title.clone());
+    for shelf in [FAVORITES, SEARCH] {
+        let Some(mut app) = front_end() else { return };
+        read(&mut app, &[("/b", "Sonic")]);
+        app.ui.wall.query = "o".into();
+        app.wall_rebuild(true);
+        show(&mut app, shelf);
+        app.ui.wall.on_tab = false;
+        app.ui.wall.focus = titles(&app).iter().position(|title| title == "Sonic").unwrap();
+        assert!(app.ui.wall.focus > 0, "a program stands before it");
+        read(&mut app, &[("/b", "Sonic")]);
+        assert_eq!(chosen(&app).as_deref(), Some("Sonic"), "{shelf}");
+        read(&mut app, &[("/a", "Golden Axe"), ("/b", "Sonic")]);
+        assert_eq!(chosen(&app).as_deref(), Some("Sonic"), "{shelf}: one more before it");
+        // the chosen game is gone: the one that took its place
+        read(&mut app, &[]);
+        assert_eq!(chosen(&app).as_deref(), Some("OutRun"), "{shelf}");
+        // a program stays chosen too
+        read(&mut app, &[("/a", "Golden Axe")]);
+        assert_eq!(chosen(&app).as_deref(), Some("OutRun"), "{shelf}");
+    }
+}
+
 #[test]
 fn nothing_of_a_machine_is_asked_for_a_program() {
     let Some(mut app) = front_end() else { return };
@@ -118,7 +149,7 @@ fn nothing_of_a_machine_is_asked_for_a_program() {
             }
         }
     }
-    assert_eq!(app.ui.wall.shown_machines(&app.ui.wall.list), Some(vec!["md".into()]));
+    assert_eq!(app.ui.wall.shown_machines(), Some(vec!["md".into()]));
     show(&mut app, FAVORITES);
     app.ui.wall.selected = ["other:1", "/b"].map(str::to_string).into();
     app.open_menu();
@@ -151,6 +182,74 @@ fn a_tile_starts_its_program_and_the_pad_waits_until_it_ends() {
     app.other_answer(OPending::Start("other:1".into()), &Json::Null, Some("it could not".into()));
     assert!(matches!(&app.ui.overlay, Some(Overlay::Dialog(dialog)) if dialog.message == "it could not"));
     assert!(app.ui.games.playing.is_none());
+}
+
+/// Windows asks for administrator rights before it answers (review, F4): from the press on, the pad waits and nothing else starts.
+#[test]
+fn nothing_else_starts_while_a_start_waits_for_its_answer() {
+    let Some(mut app) = front_end() else { return };
+    show(&mut app, OTHER);
+    app.ui.wall.focus = 1;
+    for refused in [None, Some("it could not".to_string())] {
+        app.sent.clear();
+        app.ui.overlay = None;
+        app.wall_act(WAct::Play);
+        assert_eq!(sent(&app, "program_start").len(), 1);
+        assert!(matches!(sent(&app, "program_start")[0].get("owner"), Json::Num(_)), "the window Windows asks over");
+        assert!(!crate::wall_input::pad_acts(&app.ui), "the pad waits");
+        show(&mut app, "sms");
+        app.wall_act(WAct::Play);
+        assert!(sent(&app, "play").is_empty());
+        show(&mut app, OTHER);
+        app.ui.wall.focus = 1;
+        app.wall_act(WAct::Play);
+        assert_eq!(sent(&app, "program_start").len(), 1);
+        // the player said no, or it failed: everything is free again
+        app.other_answer(OPending::Start("other:1".into()), &json(r#"{"started":false}"#), refused);
+        assert!(app.ui.games.playing.is_none());
+    }
+}
+
+/// In the window's own picker, right goes into a folder and never takes a file.
+#[test]
+fn right_never_chooses_a_file() {
+    let Some(mut app) = front_end() else { return };
+    app.ui.wall.other.by_pad = true;
+    app.other_act(OAct::Add);
+    for (index, (dir, key)) in [(true, Some(NamedKey::Enter)), (false, None)].into_iter().enumerate() {
+        let Some(Overlay::Picker(picker)) = &mut app.ui.overlay else { panic!("no picker") };
+        picker.only_roms = false;
+        picker.show("/home".into(), "/".into(), vec![crate::overlay::Entry { name: format!("e{index}"), dir, size: 1 }], Vec::new());
+        app.pad_event("move", 1, 0);
+        assert_eq!(app.ui.wall.pad_keys.pop(), None, "nothing is chosen yet");
+        give(&mut app, NamedKey::ArrowDown);
+        app.pad_event("move", 1, 0);
+        assert_eq!(app.ui.wall.pad_keys.pop(), key);
+    }
+}
+
+/// A message of the converter's takes the place of the card, or of the picker opened from it: once it is read, the card is back with what was typed.
+#[test]
+fn a_message_never_loses_the_card() {
+    for picking in [false, true] {
+        let Some(mut app) = front_end() else { return };
+        app.other_answer(OPending::Card, &json(DRAFT), None);
+        card(&mut app).name = "Typed".into();
+        if picking {
+            app.ui.wall.other.by_pad = true;
+            app.other_act(OAct::Program);
+        }
+        app.message("a conversion ended".into());
+        app.other_go_on();
+        assert!(matches!(&app.ui.overlay, Some(Overlay::Dialog(dialog)) if dialog.message == "a conversion ended"), "{picking}");
+        app.ui.overlay = None;
+        app.other_go_on();
+        assert!(matches!(&app.ui.overlay, Some(Overlay::Program(card)) if card.name == "Typed"), "{picking}");
+        // closed by the player, it does not come back
+        app.other_act(OAct::Close);
+        app.other_go_on();
+        assert!(app.ui.overlay.is_none());
+    }
 }
 
 #[test]
@@ -236,7 +335,7 @@ fn the_card_is_filled_changed_and_saved_with_the_keys_or_the_pad() {
     assert!(app.ui.overlay.is_none());
     show(&mut app, OTHER);
     app.other_answer(OPending::List, &json(LISTED), None);
-    assert_eq!(app.ui.wall.focused(&app.ui.wall.list).map(|game| game.title.as_str()), Some("OutRun"), "its tile is chosen");
+    assert_eq!(app.ui.wall.focused().map(|game| game.title.as_str()), Some("OutRun"), "its tile is chosen");
     // with no name there is nothing to save; Escape, and B, close it
     app.other_answer(OPending::Card, &json(DRAFT), None);
     paint(&mut app, (1120, 940), 1.0);
@@ -263,7 +362,7 @@ fn with_the_pad_a_file_is_chosen_in_the_windows_own_picker_and_the_card_comes_ba
         picker.show("/home".into(), "/".into(), entries(), vec!["/home".into(), "/media".into()]);
     };
     shown(&mut app);
-    for (button, dx, dy, key) in [("move", 0, 1, NamedKey::ArrowDown), ("move", 1, 0, NamedKey::Enter), ("move", -1, 0, NamedKey::Backspace), ("rb", 0, 0, NamedKey::Tab),
+    for (button, dx, dy, key) in [("move", 0, 1, NamedKey::ArrowDown), ("move", -1, 0, NamedKey::Backspace), ("rb", 0, 0, NamedKey::Tab),
                                   ("a", 0, 0, NamedKey::Enter), ("b", 0, 0, NamedKey::Escape)] {
         app.pad_event(button, dx, dy);
         assert_eq!(app.ui.wall.pad_keys.pop(), Some(key));
@@ -278,7 +377,7 @@ fn with_the_pad_a_file_is_chosen_in_the_windows_own_picker_and_the_card_comes_ba
     app.other_answer(OPending::Card, &json(DRAFT), None);
     for chosen in [false, true] {
         app.other_act(OAct::Program);
-        assert!(app.ui.wall.other.aside.is_some());
+        assert!(app.ui.wall.other.kept.is_some());
         shown(&mut app);
         if chosen {
             give(&mut app, NamedKey::ArrowDown);
@@ -287,7 +386,7 @@ fn with_the_pad_a_file_is_chosen_in_the_windows_own_picker_and_the_card_comes_ba
         } else {
             give(&mut app, NamedKey::Escape);
         }
-        assert!(matches!(app.ui.overlay, Some(Overlay::Program(_))) && app.ui.wall.other.aside.is_none(), "{chosen}");
+        assert!(matches!(app.ui.overlay, Some(Overlay::Program(_))), "{chosen}");
     }
     assert_eq!(sent(&app, "program_read").len(), 2);
     assert_eq!(sent(&app, "program_read")[1].get("draft").num(), 7.0);

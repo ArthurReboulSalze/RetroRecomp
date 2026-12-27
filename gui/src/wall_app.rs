@@ -157,7 +157,7 @@ impl App {
     /// The games of the machine shown read again where their files changed (a scan of its folder when it changed), at most
     /// every 20 s for one machine; every machine's on « All machines ».
     fn wall_games_refresh(&mut self) {
-        let machines = self.ui.wall.shown_machines(&self.ui.wall.list);
+        let machines = self.ui.wall.shown_machines();
         if machines.as_ref().is_some_and(Vec::is_empty) {
             return;                         // « Other », or no game: nothing of a machine is shown
         }
@@ -176,7 +176,7 @@ impl App {
         }
         let index = index % wall.shelves.len();
         let stays = keep_focus && index == wall.shelf;
-        let previous = if keep_focus { wall.focused(&wall.list).map(|game| game.key.clone()) } else { None };
+        let previous = if keep_focus { wall.focused().map(|game| game.key.clone()) } else { None };
         if slide && index != wall.shelf {
             let count = wall.shelves.len();
             let forward = (index + count - wall.shelf) % count;
@@ -199,7 +199,7 @@ impl App {
             wall.memory.console = id.clone();
         }
         wall.selected.clear();
-        wall.games = wall.sorted(&wall.shelves[index].games, &wall.list);
+        wall.games = wall.sorted(&wall.shelves[index].games);
         wall.focus = previous.and_then(|key| wall.games.iter().position(|&at| wall.list[at].key == key)).unwrap_or(0);
         wall.menu = None;
         wall.scroll = 0;
@@ -305,8 +305,8 @@ impl App {
     fn set_order(&mut self, order: &str) {
         let wall = &mut self.ui.wall;
         wall.memory.order = order.to_string();
-        let focused = wall.focused(&wall.list).map(|game| game.key.clone());
-        wall.games = wall.sorted(&wall.games, &wall.list);
+        let focused = wall.focused().map(|game| game.key.clone());
+        wall.games = wall.sorted(&wall.games);
         if let Some(key) = focused {
             wall.focus = wall.games.iter().position(|&at| wall.list[at].key == key).unwrap_or(0);
         }
@@ -446,7 +446,7 @@ impl App {
             self.ui.wall.menu = None;
             return;
         }
-        let chosen = wall.chosen(&self.ui.wall.list);
+        let chosen = wall.chosen();
         if chosen.len() == 1 && wall.game(&chosen[0]).is_some_and(crate::wall::is_other) {
             self.other_menu();
         } else if chosen.len() == 1 {
@@ -461,13 +461,12 @@ impl App {
     fn show_menu(&mut self, info: Option<&Json>) {
         let ui = &self.ui;
         let wall = &ui.wall;
-        let list = &ui.wall.list;
-        let Some(game) = wall.focused(list) else { return };
-        let chosen = wall.chosen(list);
+        let Some(game) = wall.focused() else { return };
+        let chosen = wall.chosen();
         let idle = self.can_reconvert();
         let free = !ui.games.working && !ui.converting;
         let covered = chosen.iter().any(|key| matches!(wall.covers.paths.get(key), Some(Some(_))));
-        let missing = wall.missing(list);
+        let missing = wall.missing();
         let row = |label: String, enabled: bool, act: WAct| MenuRow { label, enabled, act, note: None };
         let noted = |label: String, enabled: bool, act: WAct, note: &str| MenuRow { label, enabled, act, note: Some(ui.tr(note)) };
         let tv = ui.tr(if wall.fullscreen { "front_end_tv_leave" } else { "front_end_tv" });
@@ -619,7 +618,7 @@ impl App {
     pub(crate) fn wall_act(&mut self, act: WAct) {
         match act {
             WAct::Play => {
-                let Some(game) = self.ui.wall.focused(&self.ui.wall.list) else { return };
+                let Some(game) = self.ui.wall.focused() else { return };
                 let (key, played) = (game.key.clone(), played_key(game));
                 if crate::wall::is_other(game) {
                     return self.other_play(&key);
@@ -671,7 +670,7 @@ impl App {
                 }
             }
             WAct::FindMissing => {
-                let missing = self.ui.wall.missing(&self.ui.wall.list);
+                let missing = self.ui.wall.missing();
                 let shelf = self.ui.wall.shelf_id().to_string();
                 self.find_covers(missing, Some(shelf), String::new());
             }
@@ -849,7 +848,7 @@ impl App {
             self.wall_covers(bound);
         }
         // the facts of the chosen game's saved card
-        if let Some(game) = self.ui.wall.focused(&self.ui.wall.list) {
+        if let Some(game) = self.ui.wall.focused() {
             let key = game.key.clone();
             if !crate::wall::is_other(game) && !self.ui.wall.facts.contains_key(&key) {
                 self.ui.wall.facts.insert(key.clone(), Vec::new());
@@ -911,7 +910,7 @@ impl App {
                 }
             }
             WPending::Menu(key) => {
-                if error.is_none() && self.ui.wall.open && self.ui.wall.focused(&self.ui.wall.list).is_some_and(|game| game.key == key) {
+                if error.is_none() && self.ui.wall.open && self.ui.wall.focused().is_some_and(|game| game.key == key) {
                     self.show_menu(Some(answer));
                 }
             }

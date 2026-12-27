@@ -442,8 +442,8 @@ class GamesServices(BundleServices, CoverApplier):
         """Start one compiled game or one bundle (one at a time); `played` when it ends, a game's discoveries then read again."""
         bundle = self.bundles.get(key)
         game = bundle or self.game(key)
-        if self.game_process is not None and self.game_process.poll() is None:
-            return {'started': False}
+        if self.game_process is not None and self.game_process.poll() is None or getattr(self, 'program_running', None) is not None:
+            return {'started': False}           # one at a time, a program of « Other » included (ui_bridge_programs.py)
         if game.target != target_id():
             raise ValueError(self.tr('game_other_platform'))
         if game.status == 'missing':            # its drive is away: said without waiting for it, and asked again
