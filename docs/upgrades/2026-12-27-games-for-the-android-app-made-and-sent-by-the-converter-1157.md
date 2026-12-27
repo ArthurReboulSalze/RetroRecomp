@@ -16,4 +16,5 @@ published yet.
 - **In a gun game,** the pad drawn on a phone's screen has no cross, by default; Options, Misc, « Touch pad » brings it back.
 - **What moves:** the **host stamp** of every machine, for the « Touch pad » row (with the menus by finger, above). Nothing else: the new
   modules and `assets/android/` are in no stamp.
+- **Tried** from the real window, on Windows and on Linux, to a real phone; each of the twelve machines made on Windows and started there.
 - **Not tried:** a phone older than Android 15, games on several discs, the machines outside `android_build.MACHINES`.

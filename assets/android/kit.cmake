@@ -6,6 +6,7 @@ set(ANDROID TRUE)
 list(APPEND CMAKE_TRY_COMPILE_PLATFORM_VARIABLES RR_KIT RR_LLVM)
 set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
 set(CMAKE_SYSROOT ${RR_KIT}/sysroot)
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)      # an engine's own library too: it ends in the game's, which is a shared one
 if(CMAKE_HOST_WIN32)
   set(rr_exe .exe)
 endif()
