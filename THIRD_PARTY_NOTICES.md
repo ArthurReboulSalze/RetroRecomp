@@ -78,6 +78,8 @@ shipped; you supply your own IPL and font ROM.
 | Portable compiler runtime (llvm-mingw 20261006: libc++, libc++abi, libunwind, compiler-rt, MinGW-w64 runtime, winpthreads) | Apache-2.0 with LLVM exceptions; MinGW-w64 and winpthreads permissive licences; statically linked into games built with the portable build tools | [Full text](licenses/llvm-mingw.md) |
 | Retro-Anvil for Linux, the converter's build kit (`retro-anvil-1-linux-x86_64.tar.xz`, an asset of the release `anvil-1` of github.com/ArthurReboulSalze/RetroRecomp-anvil, not part of the converter or of any game): Zig 0.17.1 with its clang, lld, libc++, libc++abi, libunwind, compiler-rt and the glibc, musl and kernel headers it carries; LLVM compiler-rt 22.1.8's builtins and profile runtime and llvm-profdata 22.1.8, compiled by the kit; CMake 4.4.4; Ninja 1.13.2; the kit's own scripts; the X11 protocol and library headers (xorgproto, libX11, libXi, libXext, libXfixes); SDL2 as above | Zig MIT; LLVM parts Apache-2.0 with LLVM exceptions; glibc headers LGPL-2.1-or-later (headers and symbol lists only, no compiled glibc); CMake BSD-3-Clause; Ninja Apache-2.0; the kit's scripts MIT; X11 headers MIT/X11 terms | Each component's own licence text in the archive's `licenses/` folder, indexed in its `licenses/README.md` ([BUILDING.md](docs/BUILDING.md#retro-anvil)) |
 | C++ runtime in Linux games built with Retro-Anvil (Zig's libc++, libc++abi, libunwind and LLVM's compiler-rt builtins, linked statically; glibc linked dynamically from the player's system) | Apache-2.0 with LLVM exceptions: the exception lifts the attribution duties for these parts when they are embedded in a compiled program; glibc LGPL-2.1-or-later, not distributed | Not required in the games; named here |
+| Retro-Anvil's Android kit (`retro-anvil-android-1.zip`, fetched when a phone asks for its first game; not part of the converter): the headers and libraries of Android's C library and the C++ library of the NDK r28c for 64-bit ARM, taken from Android's public source repositories, with the kernel headers they read; SDL2 for Android | BSD, MIT, ISC, Apache-2.0 (Android); Apache-2.0 with LLVM exceptions (C++ library, compiler runtime); GPL-2.0 with the Linux-syscall-note, which leaves programs free (kernel headers); zlib, BSD-3-Clause (SDL2 and yuv2rgb in it) | In the archive, `licences/` |
+| Android's start files and the C++ runtime in games made for the Android app | BSD-2-Clause; Apache-2.0 with LLVM exceptions | [Full text](licenses/android.md), shown by the app |
 | ccache 4.14.3, the compiled-code cache's program (Windows and, with Retro-Anvil, Linux) | GPL-3.0-or-later; a separate program the converter starts, downloaded from ccache's own release, never linked into a game or redistributed by Retro-Recomp | Its licence file is kept beside it in `datas/tools/ccache` |
 | xBR-lv2 pixel-art filter | MIT; copyright Hyllian; CPU/SDL adaptation by RetroRecomp | [Full text and pinned source](licenses/xbr.md) |
 | CRTS (crt-lottes-fast) CRT shader, the CRT looks' graphics-card pass in every game on the host kit and in the Adventure (ScummVM) executables; ported to HLSL and GLSL by Retro-Recomp | Unlicense (public domain); Timothy Lottes, RetroArch adaptation by hunterk; why no GPL shader, and why not crt-geom-mini, on the page | [Text, pinned source and rationale](licenses/crt-lottes.md) |
@@ -206,6 +208,14 @@ A game with no cover takes its machine's icon from
 [retro-machines-icons](https://github.com/ArthurReboulSalze/retro-machines-icons), by Arthur Reboul Salze, MIT licence.
 No file of the set is in this repository, the converter or its installers: the player's converter fetches the one it
 needs from a pinned commit, checks it and keeps it in its cache ([BOXART.md](docs/BOXART.md#the-machines-icon-when-there-is-no-cover)).
+The Android app carries the set.
+
+## The Android app
+
+A download of its own, beside the converter: Retro-Recomp's code (MIT), SDL2 and its Java classes (zlib; the parts of others inside it are in
+[licenses/android.md](licenses/android.md)), Android's start files (BSD-2-Clause), the machines' icons (MIT) and the font of the interface in Japanese
+(SIL OFL 1.1). It holds no engine of a machine and no game. About › Licences shows these texts on the phone. A game made for it embeds the notices of
+the PC's game, whose engine it shares.
 
 ## Linux menu bitmap font
 
@@ -222,7 +232,7 @@ and https://sources.debian.org/src/xfonts-base/1%3A1.0.5%2Bnmu1/font-misc-misc/6
 
 ## Multilingual menu fonts
 
-The interface uses renamed subsets of Noto Sans CJK; generated games contain
+The interface and the Android app use renamed subsets of Noto Sans CJK; generated games contain
 no Noto-derived glyphs. Copyright Adobe and Google;
 SIL Open Font License 1.1. The complete notice is retained in
 [licenses/Noto.md](licenses/Noto.md). Full source fonts are not bundled.

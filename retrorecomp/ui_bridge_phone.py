@@ -18,17 +18,21 @@ class PhoneServices:
 
     phone_thread = None
     phone_halted = False                            # Stop was chosen while a phone's game was made: the ones after it are not
-    phone_served: frozenset = frozenset()           # the phones whose page is open, each with a thread of its own
+    phone_served: dict = {}                         # the phones whose page is open, each with a thread of its own and what stops it
+    phone_clean = False
 
     def phone_setup(self):
         self.phone_stop = threading.Event()
         self.phone_lock = threading.Lock()
+        self.phone_served = {}
         self.phone_watch()
 
     def phone_close(self):
         stop = getattr(self, 'phone_stop', None)
         if stop is not None:
             stop.set()
+            for one in list(self.phone_served.values()):
+                one.set()
 
     def op_phone(self):
         """What the card shows. `available`: this converter can make a phone's game (its kit is here, or can be fetched)."""
@@ -36,29 +40,37 @@ class PhoneServices:
 
     @background
     def op_phone_pair(self, code, address=''):
-        """The number the phone shows. {'paired': its name} or {'error': what to say}: `phone_not_found` asks for its address."""
-        address = str(address).strip()
-        found = phone_link.search([address] if address else [], seconds=1.5)
-        candidates = found or ([phone_link.Phone('', '', '', address)] if address else [])
-        if not candidates:
+        """The number the phone shows. {'paired': its name} or {'error': what to say}: `phone_not_found` and `phone_several` ask for its address.
+        Six digits, then the end of the phone's address: they are said to that address only, for they open the phone to whoever has them."""
+        address, digits = str(address).strip(), ''.join(c for c in str(code) if c.isdigit())
+        if len(digits) != 9:
+            return {'error': 'phone_wrong_number'}
+        found = [phone_link.Phone('', '', '', address)] if address else phone_link.search(seconds=1.5)
+        found = [one for one in found if one.address.rpartition('.')[2] == str(int(digits[6:]))]
+        if address and not found:
+            return {'error': 'phone_wrong_number'}
+        if len(found) != 1:
+            return {'error': 'phone_several' if found else 'phone_not_found'}
+        try:
+            paired = phone_link.Link(found[0]).pair(digits[:6])
+        except phone_link.Refused:
+            return {'error': 'phone_wrong_number'}
+        except phone_link.Lost:
             return {'error': 'phone_not_found'}
-        said = 'phone_not_found'
-        for phone in candidates:
-            try:
-                paired = phone_link.Link(phone).pair(str(code))
-            except phone_link.Refused:
-                said = 'phone_wrong_number'
-            except phone_link.Lost:
-                continue
-            else:
-                phone_link.keep(paired)
-                self.log_tr('phone_paired', name=paired.name)
-                self.phone_watch()
-                return {'paired': paired.name}
-        return {'error': said}
+        with self.phone_lock:
+            phone_link.keep(paired)
+        if (old := self.phone_served.get(paired.id)) is not None:
+            old.set()                               # it goes on under the word just given
+        self.log_tr('phone_paired', name=paired.name)
+        self.phone_watch()
+        return {'paired': paired.name}
 
     def op_phone_forget(self, id):
-        phone_link.forget(str(id))
+        with self.phone_lock:
+            phone_link.forget(str(id))
+        stop = self.phone_served.get(str(id))
+        if stop is not None:
+            stop.set()                              # what is being sent to it ends too
         return self.op_phone()
 
     # --- the thread
@@ -71,22 +83,32 @@ class PhoneServices:
                 self.phone_thread.start()
 
     def phone_wait(self):
+        from .game_logs import swallowed
+        told = ''
         try:
-            android_build.clean()                   # what a converter closed in the middle left
+            if not self.phone_clean:                # once: what a converter closed in the middle left
+                self.phone_clean = True
+                android_build.clean()
             while not self.phone_stop.wait(EVERY):
-                known = {one.id: one for one in phone_link.known()}
-                if not known:
-                    return
-                for found in phone_link.search([one.address for one in known.values()]):
-                    if found.id in known and found.id not in self.phone_served and not self.phone_stop.is_set():
-                        phone = known[found.id]
-                        if phone.address != found.address:
-                            phone.address = found.address
-                            phone_link.keep(phone)
-                        self.phone_served |= {phone.id}
+                try:
+                    known = {one.id: one for one in phone_link.known()}
+                    if not known:
+                        return
+                    for phone in phone_link.search(known.values()):
+                        if not phone.token or phone.id in self.phone_served or self.phone_stop.is_set():
+                            continue                    # an unknown phone, or one that only says it is a known one
+                        with self.phone_lock:
+                            if not any((one.id, one.token) == (phone.id, phone.token) for one in phone_link.known()):
+                                continue                # forgotten here since
+                            if known[phone.id] != phone:
+                                phone_link.keep(phone)
+                            self.phone_served[phone.id] = threading.Event()
                         threading.Thread(target=self.phone_serve, args=(phone,), daemon=True, name='retro-recomp-phone-games').start()
+                except Exception as error:          # a network or a file that is busy for a moment: the next time will do
+                    if str(error) != told:
+                        told = str(error)
+                        swallowed('the phone', error)
         except Exception as error:                  # never the window's trouble
-            from .game_logs import swallowed
             swallowed('the phone', error)
         finally:
             self.phone_thread = None
@@ -95,6 +117,7 @@ class PhoneServices:
         """The phone's page is open: one transfer, to its end."""
         from .compiled_games import read_json
         games = {}
+        self.phone_halted = False                   # a Stop of another day says nothing of these games
 
         def rows():
             def report_of(game):
@@ -102,11 +125,21 @@ class PhoneServices:
                     return read_json(game.report) if game.report else {}
                 except (OSError, ValueError):
                     return {}
-            present = [game for game in self.compiled_inventory.snapshot() if Path(game.executable).is_file() and not android_build.other_target(game)]
-            offered = phone_link.offered(present, report_of)
-            by_file = {(android_build.console(game), android_build.file_name(game.executable)): game for game in present}
-            games.update({(row['console'], row['file']): by_file[row['console'], row['file']] for row in offered})
-            return offered
+            present, by_file = [], {}
+            for game in sorted(self.compiled_inventory.snapshot(), key=lambda game: str(game.executable)):
+                if not Path(game.executable).is_file() or android_build.other_target(game):
+                    continue
+                try:
+                    place = android_build.console(game), android_build.file_name(game.executable)
+                except (KeyError, ValueError):
+                    continue
+                if place in by_file:                # two files of one name on this computer (a hack in its own folder) would take one place, and one save, there
+                    self.log(f'My phone: {game.executable} is not offered, {by_file[place].executable} has the same name.')
+                    continue
+                by_file[place] = game
+                present.append(game)
+            games.update(by_file)
+            return phone_link.offered(present, report_of)
 
         def told(state, row=None, **values):
             if state == 'sending':
@@ -124,14 +157,17 @@ class PhoneServices:
             from .game_logs import swallowed
             swallowed('the phone', error)
         finally:
-            self.phone_served -= {phone.id}
+            self.phone_served.pop(phone.id, None)
             self.channel.event('transfer', kind='phone', name='', done=0, total=0, on=False)         # a transfer cut in the middle leaves no bar
 
     def phone_games_of(self, phone, games, rows, told):
         try:
-            phone_link.Transfer(phone_link.Link(phone), rows, lambda row: self.phone_make(games[row['console'], row['file']]), told, self.phone_stop).run()
+            phone_link.Transfer(phone_link.Link(phone), rows, lambda row: self.phone_make(games[row['console'], row['file']]), told, self.phone_served[phone.id]).run()
         except phone_link.Refused:                  # the app was installed again, or its data erased: the number is asked again
-            phone_link.forget(phone.id)
+            with self.phone_lock:
+                if not any((one.id, one.token) == (phone.id, phone.token) for one in phone_link.known()):
+                    return                          # paired again meanwhile: this word is an old one
+                phone_link.forget(phone.id)
             self.log_tr('phone_forgotten', name=phone.name)
 
     def phone_make(self, game) -> Path:

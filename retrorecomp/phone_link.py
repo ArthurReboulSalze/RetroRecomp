@@ -5,22 +5,28 @@ word that the file is whole, then removes its own. An update is the same thing a
 
 The phone listens, only while its « My PC » page or a transfer is on its screen, and the computer calls it: a computer that listened would
 need a rule in its firewall. The first time the phone shows a number, typed here once; it answers with a word both keep. Plain HTTP on the
-player's own network, nothing encrypted (his choice). The saves are in no request.
+player's own network, nothing encrypted (his choice): what is said can be overheard there. A stranger that only speaks gets nothing: the phone
+takes a number once, and files only from a computer it knows; this computer says its word, and sends, only to a phone that has just proved
+that it holds the same word at that very address, and the number, whose three last digits are the end of the phone's address, to that address only. The saves are in no request.
 
-UDP PORT  computer: ASK                phone: {"rr": 1, "id", "name"}
+UDP PORT  computer: ASK, 32 hexadecimal digits      phone: {"rr": 2, "id", "name", "proofs": [HMAC-SHA256(word, digits|address)...]}
 TCP PORT  POST /pair {code, pc}        {id, name, token}, or 403
           POST /games {pc, games}      {wanted, listed}: what the computer has; what the player ticked
           GET  /wanted                 the same answer, asked every second; not `listed`: a page opened since, which asks for the games again
           POST /told {console, file, state, why}      `making`, `failed`
-          PUT  /file/<console>/<file>/<card|cover|game>      X-SHA256; 201 once the file is whole. The game comes last and puts the three in place
+          PUT  /file/<console>/<file>/<card|cover|game>      X-SHA256; 201 once the file is whole. The game comes last and puts the three in place.
+                                       404: not ticked there (any more), 507: no room
 """
 from __future__ import annotations
 
 import contextlib
 import hashlib
+import hmac
 import http.client
 import json
 import platform
+import re
+import secrets
 import selectors
 import shutil
 import socket
@@ -31,8 +37,8 @@ from pathlib import Path
 from urllib.parse import quote
 
 PORT = 24613                        # 24611 and 24612 are the rooms' and « Nearby » (netplay)
-ASK = b'RETRO-RECOMP PHONE 1?'
-VERSION = 1
+ASK = b'RETRO-RECOMP PHONE 2? '
+VERSION = 2
 SEARCH_SECONDS = 0.6
 TIMEOUT = 20.0                      # a phone that writes a large file to its memory may take a moment to answer
 LOST_SECONDS = 45.0                 # how long a phone that went silent is looked for before the transfer is given up
@@ -45,6 +51,10 @@ class Refused(RuntimeError):
 
 class Lost(RuntimeError):
     """The phone does not answer any more."""
+
+
+class Unwanted(RuntimeError):
+    """The phone does not ask for this game any more."""
 
 
 class Stopped(RuntimeError):
@@ -101,11 +111,13 @@ def _targets(extra=()) -> list[tuple[str, str]]:
     return found or [('', target) for target in extra]
 
 
-def search(addresses=(), seconds: float = SEARCH_SECONDS, port: int = PORT, targets=None) -> list[Phone]:
-    """The phones whose page is open, as they answer. Never raises: a network that cannot be asked is skipped."""
-    selector, sockets, heard = selectors.DefaultSelector(), [], {}
+def search(phones=(), seconds: float = SEARCH_SECONDS, port: int = PORT, targets=None) -> list[Phone]:
+    """The phones whose page is open, one for each address that answers. `phones`: those known; one that proves it is the same comes back with its
+    word (`token`), any other without. Never raises: a network that cannot be asked is skipped."""
+    selector, sockets, heard, asked = selectors.DefaultSelector(), [], {}, secrets.token_hex(16)
+    words = {one.id: one.token for one in phones if one.token}
     try:
-        for source, target in targets if targets is not None else _targets([one for one in addresses if one]):
+        for source, target in targets if targets is not None else _targets([one.address for one in phones if one.address]):
             with contextlib.suppress(OSError):
                 sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
                 sockets.append(sock)
@@ -113,15 +125,20 @@ def search(addresses=(), seconds: float = SEARCH_SECONDS, port: int = PORT, targ
                 sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
                 sock.bind((source, 0))
                 selector.register(sock, selectors.EVENT_READ)
-                sock.sendto(ASK, (target, port))
+                sock.sendto(ASK + asked.encode(), (target, port))
         end = time.monotonic() + seconds
         while selector.get_map() and (left := end - time.monotonic()) > 0:
             for key, _ in selector.select(left):
                 with contextlib.suppress(OSError, ValueError, AttributeError):
-                    data, (address, _port) = key.fileobj.recvfrom(1024)
+                    data, (address, _port) = key.fileobj.recvfrom(8192)
                     told = json.loads(data)
                     if told.get('rr') == VERSION and told.get('id'):
-                        heard.setdefault(str(told['id'])[:64], Phone(str(told['id'])[:64], str(told.get('name') or 'Android')[:60], '', address))
+                        one, word = str(told['id'])[:64], words.get(str(told['id']), '')
+                        proof = hmac.new(word.encode(), f'{asked}|{address}'.encode(), hashlib.sha256).hexdigest()
+                        proofs = told.get('proofs')
+                        proven = bool(word) and isinstance(proofs, list) and any(isinstance(p, str) and hmac.compare_digest(p.encode(), proof.encode()) for p in proofs[:64])
+                        if proven or (one, address) not in heard and len(heard) < 64:
+                            heard[one, address] = Phone(one, str(told.get('name') or 'Android')[:60], word if proven else '', address)
     finally:
         selector.close()
         for sock in sockets:
@@ -179,9 +196,11 @@ class Link:
 
     def pair(self, code: str) -> Phone:
         status, told = self._call('POST', '/pair', {'code': ''.join(c for c in code if c.isdigit()), 'pc': this_computer()})
-        if status != 200 or not told.get('token'):
+        told = told if status == 200 and isinstance(told, dict) else {}
+        one, token = told.get('id'), told.get('token')
+        if not (isinstance(one, str) and 0 < len(one) <= 64 and isinstance(token, str) and re.fullmatch('[0-9a-f]{32}', token)) or self.phone.id not in ('', one):
             raise Refused('code')
-        self.phone = Phone(str(told['id']), str(told.get('name') or self.phone.name), str(told['token']), self.phone.address)
+        self.phone = Phone(one, str(told.get('name') or self.phone.name)[:60], token, self.phone.address)
         return self.phone
 
     def offer(self, games: list[dict]) -> dict:
@@ -202,6 +221,8 @@ class Link:
                                       {'X-SHA256': digest, 'Content-Length': str(path.stat().st_size)}, sent)
         if status == 507:
             raise RuntimeError('The phone has no room left.')
+        if status == 404:
+            raise Unwanted(file)
         return status == 201 and told.get('sha256') == digest
 
 
@@ -215,21 +236,33 @@ class Transfer:
                  find=None, pause: float = 1.0, lost_seconds: float = LOST_SECONDS):
         self.link, self.games, self.make, self.told = link, games, make, told
         self.stop, self.pause, self.lost_seconds = stop or threading.Event(), pause, lost_seconds
-        self.find = find or (lambda: next((one.address for one in search([link.phone.address]) if one.id == link.phone.id), None))
+        self.find = find or (lambda: next((one.address for one in search([link.phone]) if one.id == link.phone.id and one.token), None))
+        self.gone = False               # it went silent: nothing is said to its address before it has proved again that it is there
+
+    def _ask(self, call):
+        if self.gone:
+            address = self.find()
+            if not address:
+                raise Lost('not found')
+            self.link.phone.address, self.gone = address, False
+        try:
+            return call()
+        except Lost:
+            self.gone = True
+            raise
 
     def _patiently(self, call):
         """`call`, tried again while the phone is looked for: a Wi-Fi that hiccups loses nothing."""
         end = None
         while True:
             try:
-                return call()
+                return self._ask(call)
             except Lost:
                 now = time.monotonic()
                 end = end or now + self.lost_seconds
                 if self.stop.is_set() or now >= end:
                     raise
                 self.stop.wait(self.pause)
-                self.link.phone.address = self.find() or self.link.phone.address
 
     @contextlib.contextmanager
     def _heard(self, every: float = 3.0):
@@ -239,7 +272,7 @@ class Transfer:
         def speak():
             while not over.wait(every):
                 with contextlib.suppress(Lost, Refused):
-                    self.link.wanted()
+                    self._ask(self.link.wanted)
         thread = threading.Thread(target=speak, daemon=True, name='retro-recomp-phone')
         thread.start()
         try:
@@ -284,6 +317,8 @@ class Transfer:
                 folder = Path(self.make(row))
             if not any((one.get('console'), one.get('file')) == (console, file) for one in self._patiently(self.link.wanted).get('wanted') or ()):
                 return False                    # taken back on the phone while it was made
+            if self.stop.is_set():
+                return False                    # the phone was forgotten here, or the converter closes
             game = folder / file
             size = game.stat().st_size
             for part, name in (('card', 'card.json'), ('cover', 'cover.png'), ('game', file)):
@@ -297,6 +332,8 @@ class Transfer:
                     raise RuntimeError(f'{name}: the phone did not receive it whole.')
             self.told('received', row)
             return True
+        except Unwanted:                        # taken back while it was sent
+            return False
         except (Lost, Refused, Stopped):
             raise
         except Exception as error:              # this game's trouble is not the next one's

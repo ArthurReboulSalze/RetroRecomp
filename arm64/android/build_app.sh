@@ -3,13 +3,16 @@
 # arm64/phone/build_app.sh (RR_ANDROID_TOOLS, RR_ANDROID_JAR, RR_APK_KEY, RR_PILLOW_PYTHON), and
 #   RR_ANDROID_CLASSES  a jar of Android's own classes to compile against (an SDK's android.jar, or a phone's framework.jar)
 #   RR_ANDROID_ICONS    the machines' icons (the converter's datas/BoxArt/MachineIcons); without it a game without a cover shows the cartridge
+#   RR_ANDROID_BETA     which beta of the converter's version this is (1)
 #   RR_ANDROID_LIBS     the folder build_start.sh filled (lib/arm64-v8a and java), seen from here      RR_ANDROID_DEBUG=true: a trial build that can be looked into
 . "$(dirname "$(readlink -f "$0")")/../settings.sh"; set -e
 PY=${RR_PILLOW_PYTHON:-python3}; J=${RR_ANDROID_TOOLS:?}; X=$J/aapt2; [ -f "$X" ] || X=$J/aapt2.exe; L=${RR_ANDROID_LIBS:?}; C=${RR_ANDROID_CLASSES:?}; W=$TOP/.build/arm64-android/app
-VERSION=$(sed -n 's/^__version__ = "\(.*\)"/\1/p' "$TOP/retrorecomp/__init__.py")
+# Its version: the converter's, and which beta of it. The number Android compares grows with both (1.20.0-beta.2: 1200002), so an update is never taken for an older app.
+VERSION=$(sed -n 's/^__version__ = "\(.*\)"/\1/p' "$TOP/retrorecomp/__init__.py"); BETA=${RR_ANDROID_BETA:-1}
+CODE=${RR_ANDROID_CODE:-$(echo "$VERSION" | awk -F. -v b="$BETA" '{print $1 * 1000000 + $2 * 10000 + $3 * 100 + b}')}; VERSION=$VERSION-beta.$BETA
 rm -rf "$W"; mkdir -p "$W"/{src,classes,dex,res/mipmap-anydpi-v26,res/mipmap-xxxhdpi,res/values,lib/arm64-v8a,R}
 cp "$ARM64"/android/app/src/*.java "$W/src/"; cp -r "$L/java" "$W/sdl"; cp "$L"/lib/arm64-v8a/*.so "$W/lib/arm64-v8a/"; cp "$TOP/assets/Retro-Recomp-icon-256.png" "$W/icon.png"; cp "$PHONE/app/Sign.java" "$W/"
-sed -e "s/@CODE@/${RR_ANDROID_CODE:-1}/; s/@VERSION@/$VERSION/; s/@LABEL@/${RR_ANDROID_LABEL:-Retro-Recomp}/; s/@DEBUG@/${RR_ANDROID_DEBUG:-false}/" "$ARM64/android/app/AndroidManifest.xml" > "$W/AndroidManifest.xml"; cd "$W"
+sed -e "s/@CODE@/$CODE/; s/@VERSION@/$VERSION/; s/@LABEL@/${RR_ANDROID_LABEL:-Retro-Recomp Beta}/; s/@DEBUG@/${RR_ANDROID_DEBUG:-false}/" "$ARM64/android/app/AndroidManifest.xml" > "$W/AndroidManifest.xml"; cd "$W"
 $PY -I -c "
 from PIL import Image
 i=Image.open('icon.png').convert('RGBA').resize((272,272),Image.LANCZOS)

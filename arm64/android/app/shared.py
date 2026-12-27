@@ -47,6 +47,19 @@ OWN = {
     'about_text': ('Your own games, converted to run by themselves.', 'Tes propres jeux, convertis pour tourner tout seuls.', 'I tuoi giochi, convertiti per funzionare da soli.',
                    'Tus propios juegos, convertidos para funcionar solos.', 'Deine eigenen Spiele, konvertiert, damit sie allein laufen.', '你自己的游戏，转换后可独立运行。',
                    'あなたのゲームを、単体で動くように変換。', 'Твои собственные игры, преобразованные для самостоятельной работы.'),
+    'report': ('Report a problem…', 'Signaler un problème…', 'Segnala un problema…', 'Informar de un problema…', 'Problem melden…', '报告问题…', '問題を報告…', 'Сообщить о проблеме…'),
+    'report_text': ('This prepares a text: the phone’s model, its Android and what the last game said. Share it where you report, on Discord or GitHub. Nothing leaves by itself.',
+                    'Un texte est préparé : le modèle du téléphone, son Android et ce que le dernier jeu a dit. Partage-le là où tu signales, sur Discord ou GitHub. Rien ne part tout seul.',
+                    'Viene preparato un testo: il modello del telefono, il suo Android e cosa ha detto l’ultimo gioco. Condividilo dove segnali, su Discord o GitHub. Niente parte da solo.',
+                    'Se prepara un texto: el modelo del teléfono, su Android y lo que dijo el último juego. Compártelo donde informes, en Discord o GitHub. Nada sale por sí solo.',
+                    'Ein Text wird vorbereitet: das Telefonmodell, sein Android und was das letzte Spiel gemeldet hat. Teile ihn dort, wo du meldest, auf Discord oder GitHub. Nichts wird von selbst gesendet.',
+                    '将准备一段文字：手机型号、Android 版本和上一个游戏的信息。请在 Discord 或 GitHub 上报告时分享它。不会自动发送任何内容。',
+                    '機種名、Androidのバージョン、最後のゲームの記録を文章にまとめます。DiscordやGitHubで報告するときに共有してください。自動では何も送信されません。',
+                    'Готовится текст: модель телефона, версия Android и сообщения последней игры. Поделись им там, где сообщаешь: в Discord или на GitHub. Само ничего не отправляется.'),
+    'share': ('Share', 'Partager', 'Condividi', 'Compartir', 'Teilen', '分享', '共有', 'Поделиться'),
+    'licences': ('Licences', 'Licences', 'Licenze', 'Licencias', 'Lizenzen', '许可', 'ライセンス', 'Лицензии'),
+    'newer': ('This game needs a newer version of the app.', 'Ce jeu demande une version plus récente de l’app.', 'Questo gioco richiede una versione più recente dell’app.', 'Este juego necesita una versión más reciente de la app.',
+              'Dieses Spiel braucht eine neuere Version der App.', '此游戏需要更新版本的应用。', 'このゲームには新しいバージョンのアプリが必要です。', 'Этой игре нужна более новая версия приложения.'),
     'free': ('{size} free', '{size} libres', '{size} liberi', '{size} libres', '{size} frei', '剩余 {size}', '空き {size}', 'свободно {size}'),
     'menu': ('Menu', 'Menu', 'Menu', 'Menú', 'Menü', '菜单', 'メニュー', 'Меню'),
     'pc': ('My PC', 'Mon PC', 'Il mio PC', 'Mi PC', 'Mein PC', '我的电脑', 'マイPC', 'Мой компьютер'),
@@ -62,6 +75,7 @@ OWN = {
     'pc_address': ('Not found? The address of this phone: {address}', 'Introuvable ? L’adresse de ce téléphone : {address}', 'Non trovato? Indirizzo di questo telefono: {address}', '¿No aparece? Dirección de este teléfono: {address}',
                    'Nicht gefunden? Adresse dieses Telefons: {address}', '找不到？此手机的地址：{address}', '見つからない場合のアドレス：{address}', 'Не найден? Адрес этого телефона: {address}'),
     'pc_other': ('Connect another PC', 'Connecter un autre PC', 'Collega un altro PC', 'Conectar otro PC', 'Anderen PC verbinden', '连接另一台电脑', '別のPCを接続', 'Подключить другой компьютер'),
+    'pc_forget': ('Forget my PCs', 'Oublier mes PC', 'Dimentica i miei PC', 'Olvidar mis PC', 'Meine PCs vergessen', '忘记我的电脑', '登録したPCを削除', 'Забыть мои ПК'),
     'pc_refused': ('This phone does not let Retro-Recomp use the network. Allow it in the settings of the app (mobile data and Wi-Fi), then try again.',
                    'Ce téléphone interdit le réseau à Retro-Recomp. Autorise-le dans les réglages de l’app (données mobiles et Wi-Fi), puis réessaie.',
                    'Questo telefono non lascia usare la rete a Retro-Recomp. Consentila nelle impostazioni dell’app (dati mobili e Wi-Fi), poi riprova.',
@@ -106,7 +120,7 @@ LINES = {
     'globe': (circle(12, 12, 8.5) + 'M3.5,12h17M12,3.5c3.2,3 3.2,14 0,17M12,3.5c-3.2,3 -3.2,14 0,17', False),
     'theme': ('M12,3.5a8.5,8.5 0 1,0 0,17c1.6,0 2,-1.2 1.4,-2.3c-0.8,-1.5 0.2,-2.7 1.8,-2.7h2.3c2,0 3,-1.4 3,-3.3C20.500,7.2 16.7,3.5 12,3.5zM7.500,11.500h0.1M10.5,7.600h0.1M15,8h0.1', False),
     'sync': ('M19.5,11a7.6,7.6 0 0,0 -13.6,-3.6M4.5,13a7.6,7.6 0 0,0 13.6,3.6M5.4,3.6v4.1h4.1M18.6,20.4v-4.1h-4.1', False), 'pc': ('M3.5,5h17v11h-17zM12,16v3.500M8,19.5h8', False),
-    'box': ('M5,5h14v14h-14z', False), 'boxed': ('M5,5h14v14h-14zM8,12.2l3,3 5,-6', False),
+    'page': ('M6,3.500h8.500l4,4v13H6zM14,3.500v4.500h4.500M9,12h6.500M9,15.500h6.500', False), 'box': ('M5,5h14v14h-14z', False), 'boxed': ('M5,5h14v14h-14zM8,12.2l3,3 5,-6', False),
     'close': ('M6,6l12,12M18,6L6,18', False), 'check': ('M5,12.5l4.5,4.5L19,7.5', False), 'none': ('M0,0', False),
 }
 
@@ -155,6 +169,10 @@ def main(folder: Path, icons: Path | None) -> None:
     save('themes.json', looks)
     save('words.json', {'languages': dict(zip(LANGUAGES, LANGUAGE_NAMES)), 'words': words})
     shutil.copyfile(TOP / 'assets/RetroRecomp-UI-JP.otf', assets / 'ui.otf')
+    texts = [(title, (TOP / name).read_text(encoding='utf-8').strip()) for title, name in (
+        ('Retro-Recomp, and the machines’ icons', 'LICENSE'), ('SDL2', 'licenses/SDL2.md'), ('Android and SDL2, parts of others', 'licenses/android.md'), ('Font', 'licenses/Noto.md'))]
+    page = 'Every game holds the notices of its own machine\'s engine as well.\n\n' + '\n\n\n'.join(f'{title.upper()}\n\n{text}' for title, text in texts)
+    (assets / 'licences.txt').write_text(page + '\n', encoding='utf-8', newline='\n')
     with Image.open(TOP / 'assets/Retro-Recomp-cartridge-256.png') as picture:           # a machine without an icon, and a phone without a game
         picture.convert('RGBA').save(assets / 'icon.webp', quality=90)
     for name, (path, filled) in LINES.items():

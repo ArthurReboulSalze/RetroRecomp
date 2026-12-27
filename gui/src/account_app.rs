@@ -221,7 +221,7 @@ impl App {
         card.busy = false;
         if let Some(words) = words {
             card.message = words;
-            if said.as_deref() == Some("phone_not_found") {
+            if matches!(said.as_deref(), Some("phone_not_found" | "phone_several")) {
                 card.fields[1].shown = true;
                 card.focus(1);
             } else {

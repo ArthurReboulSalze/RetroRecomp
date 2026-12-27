@@ -2395,6 +2395,7 @@
     "phone_paired": "{name} è collegato. Scegli i giochi sul telefono.",
     "phone_received": "{title}: trasferito su {name}.",
     "phone_sending": "Verso il telefono: {name}",
+    "phone_several": "Rispondono più telefoni. Scrivi l’indirizzo mostrato sul tuo sotto il numero.",
     "phone_stopped": "fermato",
     "phone_title": "Il mio telefono",
     "phone_wrong_number": "Non è il numero mostrato sul telefono.",

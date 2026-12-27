@@ -187,12 +187,21 @@ class BridgeTests(unittest.TestCase):
 
     def test_the_number_and_the_address_asked_only_when_the_phone_is_not_found(self):
         owner, phone = self.host(), phone_link.Phone('p', 'Galaxy', '', '192.0.2.7')
+        stranger, twin = phone_link.Phone('p', 'Galaxy', '', '192.0.2.8'), phone_link.Phone('q', 'Galaxy', '', '198.51.100.7')
+        for found, code, address, said in (([stranger], '482915007', '', 'phone_not_found'), ([phone, twin], '482915007', '', 'phone_several'), ([], '482915007', '192.0.2.8', 'phone_wrong_number'), ([phone], '482915', '', 'phone_wrong_number')):
+            with self.subTest(code=code, found=found), patch.object(phone_link, 'search', return_value=found), patch.object(phone_link.Link, 'pair') as pair:
+                self.assertEqual(owner.op_phone_pair(code, address), {'error': said})
+                pair.assert_not_called()            # the six digits are said to nobody else
+        with patch.object(phone_link, 'search', return_value=[stranger, phone]), patch.object(phone_link, 'keep'), patch.object(phone_link.Link, '_call', autospec=True, return_value=(200, {'id': 'p', 'token': 'a' * 32})) as call:
+            self.assertEqual(owner.op_phone_pair('482 915 007'), {'paired': 'Galaxy'})
+        self.assertEqual([(one.args[0].phone.address, one.args[3]['code']) for one in call.call_args_list], [('192.0.2.7', '482915')])
+        owner.phone_watch.reset_mock()
         with patch.object(phone_link, 'search', return_value=[]):
-            self.assertEqual(owner.op_phone_pair('482915'), {'error': 'phone_not_found'})
+            self.assertEqual(owner.op_phone_pair('482915007'), {'error': 'phone_not_found'})
         with patch.object(phone_link, 'search', return_value=[phone]), patch.object(phone_link.Link, 'pair', side_effect=phone_link.Refused('code')):
-            self.assertEqual(owner.op_phone_pair('111111'), {'error': 'phone_wrong_number'})
+            self.assertEqual(owner.op_phone_pair('111 111 007'), {'error': 'phone_wrong_number'})
         with patch.object(phone_link, 'search', return_value=[]), patch.object(phone_link.Link, 'pair', return_value=phone), patch.object(phone_link, 'keep') as keep:
-            self.assertEqual(owner.op_phone_pair('482915', '192.0.2.7'), {'paired': 'Galaxy'})
+            self.assertEqual(owner.op_phone_pair('482915007', '192.0.2.7'), {'paired': 'Galaxy'})
         keep.assert_called_once_with(phone)
         owner.phone_watch.assert_called_once()
 

@@ -1,6 +1,7 @@
 """The transfer of a game to the phone, against a phone that is a small server on this computer: what is sent, what is checked, and that the computer's
 own copy goes in the end and never before the phone holds the game whole."""
 import hashlib
+import hmac
 import json
 import socket
 import tempfile
@@ -13,11 +14,14 @@ from urllib.parse import unquote
 from retrorecomp import phone_link
 
 
+WORD = 'c0de' * 8
+
+
 class FakePhone:
-    """What Receive.java answers. `cut`: closes the connection in the middle of a game, that many times; `spoil`: writes a wrong byte, that many times."""
+    """What the phone's Calls.java answers (arm64/android/app/check_link.py runs that file itself). `cut`: closes the connection in the middle of a game, that many times; `spoil`: writes a wrong byte, that many times."""
 
     def __init__(self, code='482915', wanted=()):
-        self.code, self.token, self.wanted, self.offered = code, 'word', [list(one) for one in wanted], None
+        self.code, self.token, self.wanted, self.offered = code, WORD, [list(one) for one in wanted], None
         self.files, self.told, self.pieces, self.cut, self.spoil, self.lose, self.full = {}, [], {}, 0, 0, 0, False
         phone = self
 
@@ -120,7 +124,7 @@ class PhoneLinkTests(unittest.TestCase):
         self.addCleanup(phone.close)
         return phone
 
-    def link(self, phone, token='word'):
+    def link(self, phone, token=WORD):
         return phone_link.Link(phone_link.Phone('phone-1', 'Galaxy', token, '127.0.0.1'), phone.port, timeout=5)
 
     def make(self, row):
@@ -162,7 +166,7 @@ class PhoneLinkTests(unittest.TestCase):
             self.link(phone, '').pair('000000')
         paired = self.link(phone, '').pair('482 915')
         phone_link.keep(paired, path)
-        self.assertEqual([(one.id, one.token, one.address) for one in phone_link.known(path)], [('phone-1', 'word', '127.0.0.1')])
+        self.assertEqual([(one.id, one.token, one.address) for one in phone_link.known(path)], [('phone-1', WORD, '127.0.0.1')])
         phone_link.forget('phone-1', path)
         self.assertEqual(phone_link.known(path), [])
 
@@ -237,21 +241,25 @@ class PhoneLinkTests(unittest.TestCase):
         self.assertEqual(self.transfer(phone, make=make), 0)
         self.assertEqual((phone.files, self.left()), ({}, []))
 
-    def test_the_phone_that_answers_is_found(self):
+    def test_a_known_phone_is_found_by_its_proof_and_not_by_its_name(self):
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as answers:
             answers.bind(('127.0.0.1', 0))
             answers.settimeout(5)
 
             def reply():
                 data, back = answers.recvfrom(100)
-                self.assertEqual(data, phone_link.ASK)
+                self.assertRegex(data, phone_link.ASK.replace(b'?', b'[?]') + b'[0-9a-f]{32}$')
+                asked = data[len(phone_link.ASK):]
+                proof = lambda word, address: hmac.new(word.encode(), asked + b'|' + address, hashlib.sha256).hexdigest()
                 answers.sendto(b'not json', back)
-                answers.sendto(json.dumps({'rr': 1, 'id': 'phone-1', 'name': 'Galaxy'}).encode(), back)
+                for one, proofs in (('phone-1', [proof(WORD, b'127.0.0.1')]), ('elsewhere', [proof(WORD, b'127.0.0.9')]), ('liar', [proof('f' * 32, b'127.0.0.1'), 3]), ('silent', None), ('old', 'x')):
+                    answers.sendto(json.dumps({'rr': 2, 'id': one, 'name': one, 'proofs': proofs}).encode(), back)
             thread = threading.Thread(target=reply)
             thread.start()
-            found = phone_link.search(seconds=0.5, port=answers.getsockname()[1], targets=[('127.0.0.1', '127.0.0.1')])
+            known = [phone_link.Phone(one, one, WORD) for one in ('phone-1', 'elsewhere', 'liar', 'silent', 'old')]
+            found = phone_link.search(known, seconds=0.5, port=answers.getsockname()[1], targets=[('127.0.0.1', '127.0.0.1')])
             thread.join(5)
-        self.assertEqual([(one.id, one.name, one.address) for one in found], [('phone-1', 'Galaxy', '127.0.0.1')])
+        self.assertEqual({one.id: one.token for one in found}, {'phone-1': WORD, 'elsewhere': '', 'liar': '', 'silent': '', 'old': ''})
 
 
 if __name__ == '__main__':

@@ -8,7 +8,7 @@
   <uses-permission android:name="android.permission.INTERNET"/>
   <uses-permission android:name="android.permission.ACCESS_WIFI_STATE"/>
   <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE"/>
-  <application android:label="@LABEL@" android:icon="@mipmap/icon" android:isGame="true" android:appCategory="game" android:allowBackup="false" android:extractNativeLibs="true"
+  <application android:label="@LABEL@" android:icon="@mipmap/icon" android:isGame="true" android:appCategory="game" android:allowBackup="false" android:hasFragileUserData="true" android:extractNativeLibs="true"
       android:hasCode="true" android:debuggable="@DEBUG@" android:theme="@style/App">
     <activity android:name=".Games" android:exported="true" android:screenOrientation="fullUser"
         android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|fontScale">

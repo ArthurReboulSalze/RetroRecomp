@@ -2395,6 +2395,7 @@
     "phone_paired": "{name} 已连接。请在手机上选择游戏。",
     "phone_received": "{title}：已传到 {name}。",
     "phone_sending": "传到手机：{name}",
+    "phone_several": "找到多部手机。请输入号码下方显示的地址。",
     "phone_stopped": "已停止",
     "phone_title": "我的手机",
     "phone_wrong_number": "与手机上的号码不符。",

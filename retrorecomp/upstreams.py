@@ -363,6 +363,12 @@ LLVM_MINGW = Upstream(
     'Apache-2.0 with LLVM exceptions; MinGW-w64 and winpthreads permissive licences',
     'the release archive (clang, libc++, MinGW-w64 runtime), checked by SHA-256',
     _py('retrorecomp/toolchain.py', 'LLVM_MINGW_VERSION'), tag='{}', shared_by=('*',))
+ANDROID_NDK = Upstream(
+    'android-ndk', 'prebuilts/ndk', 'main', "Android's C and C++ libraries for the games of the Android app",
+    'BSD, MIT, ISC, Apache-2.0; Apache-2.0 with LLVM exceptions; kernel headers GPL-2.0 WITH Linux-syscall-note',
+    'headers, start files and libraries for 64-bit ARM, packed by arm64/android/pack_kit.py out of the public repositories at this tag',
+    _py('retrorecomp/android_kit.py', 'NDK_VERSION'), tag='ndk-r{}', shared_by=('sms', 'gg', 'sg1000', 'coleco', 'zxs', 'cpc', 'msx', 'msx2', 'gb', 'gbc', 'nes', 'pce'),
+    home='https://android.googlesource.com/platform/prebuilts/ndk')
 CMAKE = Upstream(
     'CMake', 'Kitware/CMake', 'master', 'build generator downloaded with the portable toolchain', 'BSD-3-Clause',
     'the Windows release archive, checked by SHA-256',
@@ -440,7 +446,7 @@ LIBMAD = Upstream(
     _py('retrorecomp/scummvm_build.py', 'LIBMAD_VERSION'), tag='{}',
     home='https://sourceforge.net/projects/mad/')
 
-COMMON: tuple[Upstream, ...] = (SDL, LLVM_MINGW, CMAKE, NINJA, CCACHE, UPX, SST_Z80, SST_SM83, SST_HUC6280, SST_M68000, SST_65816, SST_SPC700)
+COMMON: tuple[Upstream, ...] = (SDL, LLVM_MINGW, ANDROID_NDK, CMAKE, NINJA, CCACHE, UPX, SST_Z80, SST_SM83, SST_HUC6280, SST_M68000, SST_65816, SST_SPC700)
 
 # --- the machines ------------------------------------------------------------------------------------------------
 # A new machine adds its key here, in the same change as its profile (tests/test_upstreams.py fails otherwise),

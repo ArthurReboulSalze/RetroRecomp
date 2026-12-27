@@ -29,15 +29,16 @@ final class FromPc extends LinearLayout {
     private final TextView computer;
     private final List<Link.Offer> rows = new ArrayList<>();
     private final Set<String> ticked;
-    private boolean listed, another;                                     // its games are shown; the player asked for the number of another computer
+    private boolean listed;                                              // its games are shown
     private int pairs;
-    private String address;                                              // the one drawn: a Wi-Fi that comes brings the number
+    private String address, number;                                      // the ones drawn: a Wi-Fi that comes brings the number, and a number serves once
     private TextView get;
     private BaseAdapter list;
 
     /** `ticked`: kept by the caller, for a screen that is drawn again. null: nothing chosen yet. */
     FromPc(Context c, Link link, Set<String> ticked, Runnable leave, Runnable start) {
         super(c);
+        pairs = link.pairs();
         this.link = link; this.leave = leave; this.start = start; this.ticked = ticked == null ? new HashSet<>() : ticked;
         setOrientation(VERTICAL); setBackgroundColor(Shared.background); setClickable(true); setFocusable(false);
         bar = new LinearLayout(c); bar.setGravity(Gravity.CENTER_VERTICAL); bar.setBackgroundColor(Shared.header);
@@ -63,10 +64,10 @@ final class FromPc extends LinearLayout {
 
     /** The computer called, or went. */
     void changed() {
-        if (link.pairs() != pairs) { pairs = link.pairs(); another = false; }          // the number was typed: its games come
+        if (link.pairs() != pairs) { pairs = link.pairs(); link.another = false; }          // the number was typed: its games come
         boolean here = link.here();
         computer.setText(here ? link.computer() : "");
-        if (here && !another) { if (!listed) games(); } else if (listed || body.getChildCount() == 0 || !java.util.Objects.equals(address, Link.address())) waiting();
+        if (here && !link.another) { if (!listed) games(); } else if (listed || body.getChildCount() == 0 || !java.util.Objects.equals(address, Link.address()) || !java.util.Objects.equals(number, link.number())) waiting();
     }
 
     private void waiting() {
@@ -74,23 +75,30 @@ final class FromPc extends LinearLayout {
         listed = false; foot.setVisibility(GONE); body.removeAllViews();
         LinearLayout all = Sheet.column(c); all.setGravity(Gravity.CENTER); all.setPadding(dp(c, 28), dp(c, 12), dp(c, 28), dp(c, 12));
         address = Link.address();
-        boolean number = another || !link.known();
+        number = link.number(address != null && (link.another || !link.known()));
         ImageView mark = new ImageView(c); mark.setImageResource(R.drawable.i_pc); mark.setColorFilter(Shared.gold); all.addView(mark, new LayoutParams(dp(c, 44), dp(c, 44)));
-        TextView what = words(c, Shared.say(address == null ? "pc_wifi" : number ? "pc_number" : "pc_wait"), 16, Shared.text);
+        TextView what = words(c, Shared.say(address == null ? "pc_wifi" : number != null ? "pc_number" : "pc_wait"), 16, Shared.text);
         what.setGravity(Gravity.CENTER); what.setLineSpacing(0, 1.15f); what.setPadding(0, dp(c, 14), 0, dp(c, 12)); all.addView(what, new LayoutParams(Math.min(dp(c, 440), getResources().getDisplayMetrics().widthPixels - dp(c, 56)), -2));
-        if (address != null && number) {
-            TextView code = words(c, link.code.substring(0, 3) + " " + link.code.substring(3), 44, Shared.gold); code.setLetterSpacing(.12f); code.setGravity(Gravity.CENTER); all.addView(code);
+        if (number != null) {
+            String end = String.format(java.util.Locale.ROOT, "%03d", Integer.parseInt(address.substring(address.lastIndexOf('.') + 1)));             // the end of this phone's address: the computer says the number there and nowhere else
+            TextView code = words(c, number.substring(0, 3) + " " + number.substring(3) + " " + end, 40, Shared.gold); code.setLetterSpacing(.12f); code.setGravity(Gravity.CENTER); all.addView(code);
             TextView where = words(c, Shared.say("pc_address", "address", address), 13, Shared.muted); where.setPadding(0, dp(c, 12), 0, 0); where.setGravity(Gravity.CENTER); all.addView(where);
         } else if (address != null) {
-            TextView other = words(c, Shared.say("pc_other"), 15, Shared.gold); other.setGravity(Gravity.CENTER); other.setMinHeight(dp(c, 48)); other.setPadding(dp(c, 16), 0, dp(c, 16), 0);
-            other.setFocusable(true); other.setBackground(Sheet.states(c, 0, false)); other.setOnClickListener(v -> { another = true; body.removeAllViews(); waiting(); }); all.addView(other);
+            choice(all, "pc_other", Shared.gold, () -> link.another = true);
+            choice(all, "pc_forget", Shared.muted, link::forget);
         }
         body.addView(all, new FrameLayout.LayoutParams(-1, -1));
         requestApplyInsets();
     }
 
+    private void choice(LinearLayout all, String word, int color, Runnable act) {
+        TextView t = words(getContext(), Shared.say(word), 15, color); t.setGravity(Gravity.CENTER); t.setMinHeight(dp(getContext(), 48)); t.setPadding(dp(getContext(), 16), 0, dp(getContext(), 16), 0);
+        t.setFocusable(true); t.setBackground(Sheet.states(getContext(), 0, false)); t.setOnClickListener(v -> { act.run(); waiting(); }); all.addView(t);
+    }
+
     private void games() {
         Context c = getContext();
+        number = link.number(false);
         listed = true; body.removeAllViews(); rows.clear();
         int same = 0, later = 0;
         for (String state : new String[] {"update", "new"}) for (Link.Offer o : link.offers()) if (o.ready && o.state.equals(state)) rows.add(o);
