@@ -51,7 +51,7 @@ NOT_INPUTS = (
     'assets/release-stamps.json',
     # NeoFree BIOS, the free system ROM of the Neo Geo (neogeo_neofree.py). The identity of the archive a game is made with is in that
     # game's own request, so another release of it moves nothing of a game made with a player's own BIOS.
-    'assets/neofree-bios/neofree-bios-0.3.zip',
+    'assets/neofree-bios/neofree-bios-0.3.1.zip',
     'assets/credits/', 'assets/locales/', 'assets/tools/',
     # emu2413's own licence file, kept beside the vendored sources (its text is licenses/emu2413.md, which games embed).
     'native/msx_machine/emu2413/LICENSE',

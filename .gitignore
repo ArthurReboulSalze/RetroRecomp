@@ -40,7 +40,7 @@ __pycache__/
 *.bin
 *.zip
 # The one ROM of the repository, ours and MIT (retrorecomp/neogeo_neofree.py).
-!assets/neofree-bios/neofree-bios-0.3.zip
+!assets/neofree-bios/neofree-bios-0.3.1.zip
 *.7z
 *.iso
 *.chd

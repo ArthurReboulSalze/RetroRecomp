@@ -85,7 +85,8 @@ reported, not fatal; the report records `scan_level`.
 **Enhanced mode (F5).** It doubles the virtual 68000 capacity (12 to 24 MHz) and
 raises the sprite limit from 96 to 381 columns per line. Video, Z80/YM audio and
 watchdog time stay on the master clocks. Two sound commands sent less than 12 ms apart in one frame keep the spacing they have at 12 MHz (1.15.0,
-`retrorecomp/neogeo_enhanced_sound.py`): Street Hoop and Blazing Star lost their sound without it. It is the fresh-install default since
+`retrorecomp/neogeo_enhanced_sound.py`): Street Hoop and Blazing Star lost their sound without it. Since 1.15.7 the sound runs at most one frame ahead
+and its buffer holds two frames (a long burst overflowed it and closed Blazing Star). Enhanced mode is the fresh-install default since
 1.0.2; an explicit choice is respected and saved in `NeoGeo.Runtime/enhanced` of
 the shared `datas/Retro-Recomp.ini`. Headless qualification uses standard clocks
 unless `--enhanced` is given. It is a deliberate extension of the machine's
@@ -109,7 +110,7 @@ ROMs. Without the mark, so with a player's own BIOS, the bit is never touched. A
 ### NeoFree BIOS
 
 [NeoFree BIOS](https://github.com/ArthurReboulSalze/NeoFree-BIOS) is a free system ROM written from nothing, MIT, by its own project. Release
-0.3 is inside the converter and is the only ROM of this repository ([notice](../licenses/neofree-bios.md)); one release is accepted at a time,
+0.3.1 is inside the converter and is the only ROM of this repository ([notice](../licenses/neofree-bios.md)); one release is accepted at a time,
 by the exact content of its four system files (`retrorecomp/neogeo_neofree.py`).
 
 - **Which BIOS a conversion takes** (`retrorecomp/bios_choice.py`): `--ng-bios` when given; else the answer saved for the machine; else the
@@ -142,6 +143,9 @@ by the exact content of its four system files (`retrorecomp/neogeo_neofree.py`).
   ends. With the coin 100 frames later on the usual BIOS, no byte differs. A game
   of Pulstar closed in the middle of a play keeps its scores, as with the usual BIOS. The other games of the library
   were not played with this release here.
+- **Checked on release 0.3.1**, on Windows, on one converted game, Blazing Star, which restarts the board by itself at its first start in Arcade: one opening
+  (two with 0.3), a short black, then the game; one opening and no restart at the next start with its save, and in Home; F11 to Home and back.
+  No interpreted instruction on the checked route. The other games were seen with 0.3.1 in MAME only.
 
 **CPU timing.** The native 68000 keeps Geolith's instruction-boundary schedule
 with operand-dependent costs and disabled prefetch; the Mega Drive bus and prefetch timing is not
