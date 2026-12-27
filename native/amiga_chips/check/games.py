@@ -7,7 +7,7 @@ through the Blitter's cookie-cut or lines, four channels of sound, and a 68000 t
 players are builds that take `--install`: vAmiga's is the reference one a conversion makes (.build/amiga/<system>/<key>/reference/build), ours is `session` built without
 RR_AMIGA_GENERATED. All the instructions run on the interpreter, Moira in both. The players run at the same time, a core each, so that a busy
 machine slows all of them alike; the start of the program is not counted. Build all of them with the same compiler. The last picture of each has to be the same
-(RR_ECS=1 in the environment gives ours the ECS Denise). With `--a1200` the installs are an Amiga 1200's: the same scenes on Lisa, but for the 60 Hz one,
+(RR_ECS=1 in the environment gives ours the ECS Denise). With `--a1200` the installs are an Amiga 1200's: the same scenes on Lisa,
 and six with what only she has. The players run at a low priority, without a console window on Windows, and one that takes longer than `--limit` seconds is
 stopped, and the check with it.
 """
@@ -58,7 +58,7 @@ SCENES = {
     'hold and modify, still': Scene(planes=6, mode=HAM, sprites=0, colours_every=0, bobs=0, channels=0, wait='stop', work=0, scroll=False),
     'still picture with music': Scene(sprites=0, colours_every=0, bobs=0, wait='stop', work=0, scroll=False),
     '64 colours, 8 sprites': Scene(planes=6, colours_every=2, bobs=6),
-    'action at 60 Hz': Scene(ntsc=True, a1200=False),
+    'action at 60 Hz': Scene(ntsc=True),
     'AGA: 256 colours, 8 sprites': Scene(planes=8, fetch=3, a1200=True),
     'AGA: 256 colours, 20 bobs': Scene(planes=8, fetch=3, sprites=2, colours_every=0, bobs=20, wait='stop', a1200=True),
     'AGA: two playfields of 16 colours': Scene(planes=8, mode=DUAL, fetch=3, sprites=6, colours_every=8, bobs=8, a1200=True),

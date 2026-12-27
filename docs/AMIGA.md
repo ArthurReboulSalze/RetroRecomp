@@ -460,9 +460,9 @@ not equal to the hardware: where our chips follow the published description and 
 `tools/amiga_chips_selftest.py` does all this with an authored install, without a game or a ROM.
 
 What it takes: WHDLoad installs for the Amiga 500, PAL or NTSC, that need no Kickstart; the others are refused with the reason. `RR_ECS=1` gives the machine the ECS Denise (Amiga 500 Plus and 600), which the vAmiga
-reference does not have: a program that asks which Denise it runs on may then part from it. And WHDLoad installs for the Amiga 1200, PAL, with the player's
+reference does not have: a program that asks which Denise it runs on may then part from it. And WHDLoad installs for the Amiga 1200, PAL or NTSC, with the player's
 Kickstart 3.1 where they ask for it (`--a1200-core chips`). CD32 pads where an install gets them today
-(`tools/amiga_cd32_pad_selftest.py --chips`). Not there yet: a Kickstart on the Amiga 500, a 60 Hz Amiga 1200, floppy
+(`tools/amiga_cd32_pad_selftest.py --chips`). Not there yet: a Kickstart on the Amiga 500, floppy
 disks, multiplayer. Its quick states are its own, and those of
 another build are refused.
 

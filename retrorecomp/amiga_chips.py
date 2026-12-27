@@ -1,4 +1,4 @@
-"""The second core of the Amiga 500 (OCS or ECS, 50 or 60 Hz) and of the Amiga 1200 (AGA, PAL), RR-Chips: a machine of our own (native/amiga_chips) in the place of vAmiga's. In development,
+"""The second core of the Amiga 500 (OCS or ECS) and of the Amiga 1200 (AGA), 50 or 60 Hz, RR-Chips: a machine of our own (native/amiga_chips) in the place of vAmiga's. In development,
 offered nowhere and publishing nothing (machine_cores.py, docs/AMIGA.md « A second core in development »).
 
 `convert` is the converter the batch calls for this core (machine_cores.Core.converter). It runs the machine's own conversion, unchanged, in a
@@ -43,12 +43,10 @@ def offered() -> bool:
 
 def refused(source, kick, system: str = 'amiga') -> str:
     """Why this machine cannot take an install, '' when it can: said before the long part of the conversion."""
-    from .amiga_conversion import is_floppy, ntsc_install
+    from .amiga_conversion import is_floppy
     if is_floppy(source):
         return 'RR-Chips has no floppy drive yet.'
-    if system == A1200:
-        return 'RR-Chips has no 60 Hz Amiga 1200 yet.' if ntsc_install(source) else ''
-    if kick is not None:
+    if system != A1200 and kick is not None:
         return 'RR-Chips has not run an Amiga 500 install that needs a Kickstart yet.'
     return ''
 
