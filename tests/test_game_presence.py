@@ -85,6 +85,7 @@ class InTheWindow(Case):
         self.owner = bridge(compiled_inventory=self.inventory, line=None, saved={}, game_process=None, op_games_refresh=Mock(),
                             status_before={})
         self.owner.presence = presence.Presence(self.owner.games_told)
+        self.owner.programs_setup()                 # « Other »'s programs are asked with the games
         self.addCleanup(lambda: until(lambda: not self.owner.presence.asked))
 
     def changed(self, times=1):

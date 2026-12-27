@@ -20,6 +20,7 @@ NOT_INPUTS = (
     # A game built once more for the Android app (retrorecomp/android_build.py): no game of the PC reads them, so no stamp of theirs moves.
     # A phone's game has a mark of its own, which hashes them (android_build.made).
     'assets/android/',
+    'licenses/android.md',                          # shown by the app and packed in its kit
     # The bundle's launcher (retrorecomp/bundle.py builds it with the converter's toolchain, docs/BUNDLES.md): it is put in front of
     # the games of a bundle, never compiled into a game, and a bundle records its own stamp (bundle.launcher_stamp).
     'native/bundle/bundle_launcher.c',

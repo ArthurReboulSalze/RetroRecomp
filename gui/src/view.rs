@@ -764,6 +764,7 @@ fn paint_overlays(ui: &mut Ui, l: &Layout, p: &mut Paint) {
             Overlay::Sheet(sheet) => sheet.paint(p, size),
             Overlay::Prompt(card) => card.paint(p, size),
             Overlay::Bundle(card) => card.paint(p, &ui.strings, &ui.language, size),
+            Overlay::Program(card) => card.paint(p, &ui.strings, size),
         }
     }
     if let Some((text, at)) = ui.tooltip.clone() {

@@ -213,6 +213,8 @@ class ChoiceTests(unittest.TestCase):
         self.assertEqual([(core.label, core.status) for core in machine_cores.cores('sms')],
                          [('RR-Banked', 'supported'), ('Functions (smsggrecomp, mstan)', 'experimental')])
         self.assertEqual(machine_cores.option_key(get_profile('gg')).hint, 'option_core_hint_sega8')
+        for machine in ('amiga', 'a1200'):          # what RR-Chips lacks is said where it is chosen
+            self.assertEqual(machine_cores.option_key(get_profile(machine)).hint, 'option_core_hint_amiga')
 
 
 class RequestTests(unittest.TestCase):

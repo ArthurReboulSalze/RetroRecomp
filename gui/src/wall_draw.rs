@@ -10,7 +10,7 @@ use crate::icons::Icon;
 use crate::paint::{Paint, Scale};
 use crate::text::{Style, Text};
 use crate::theme::{mix, Palette, Rgb};
-use crate::wall::{carousel, grid, menu_fade, menu_rows, menu_slots, menu_window, Grid, FAVORITES, FOCUS_GROWTH, KEYBOARD,
+use crate::wall::{carousel, is_other, grid, menu_fade, menu_rows, menu_slots, menu_window, Grid, ADD, FAVORITES, FOCUS_GROWTH, KEYBOARD, OTHER,
                   MAX_COLUMNS, MIN_COLUMNS, SCALE_TV, SEARCH};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
@@ -156,7 +156,7 @@ fn entry_width(ui: &Ui, text: &mut Text, z: &Sizes, index: usize, chosen: bool) 
     let font = if chosen { z.bar_bold(12.0) } else { z.bar_ui(10.0) };
     let icon = if shelf.id == FAVORITES || shelf.id == SEARCH { z.cx(20.0) } else { 0 };
     let caret = if shelf.id == SEARCH && ui.wall.editing { z.cx(6.0) } else { 0 };
-    icon + text.width(&entry_label(ui, index), font) + caret + text.width(&format!("  {}", shelf.games.len()), z.bar_ui(8.0))
+    icon + text.width(&entry_label(ui, index), font) + caret + text.width(&format!("  {}", shelf.count()), z.bar_ui(8.0))
 }
 
 /// `text` in at most `lines` lines of `room` px, the last one cut with « … » (front_end.clamp_lines).
@@ -612,7 +612,7 @@ fn paint_strip(ui: &Ui, l: &WallLayout, z: &Sizes, p: &mut Paint) {
         let mut label = entry_label(ui, index);
         if chosen && shelf.id == SEARCH {
             let caret = if wall.editing { z.cx(6.0) } else { 0 };
-            let room = rect.right() - x - caret - p.text.width(&format!("  {}", shelf.games.len()), z.bar_ui(8.0));
+            let room = rect.right() - x - caret - p.text.width(&format!("  {}", shelf.count()), z.bar_ui(8.0));
             label = p.text.elide(&label, room.max(1), font);
         }
         let line = p.text.line_height(font);
@@ -623,7 +623,7 @@ fn paint_strip(ui: &Ui, l: &WallLayout, z: &Sizes, p: &mut Paint) {
         }
         let count = z.bar_ui(8.0);
         let count_line = p.text.line_height(count);
-        p.text.draw(p.c, &format!("  {}", shelf.games.len()), x, middle + z.cx(1.0) - count_line / 2, count,
+        p.text.draw(p.c, &format!("  {}", shelf.count()), x, middle + z.cx(1.0) - count_line / 2, count,
                     if chosen { pal.gold } else { pal.disabled });
         if chosen {
             p.c.fill(Rect::new(rect.x, strip.bottom() - z.cx(5.0), rect.w, z.cx(3.0)), pal.gold);
@@ -690,11 +690,11 @@ fn pill_size(p: &mut Paint, z: &Sizes, text: &str) -> (i32, i32) {
 fn paint_wall(ui: &Ui, l: &WallLayout, z: &Sizes, p: &mut Paint) {
     let pal = p.pal;
     let wall = &ui.wall;
-    let list = &ui.games.list;
+    let list = &ui.wall.list;
     if let Some(rect) = l.magnifier {
         paint_magnifier(ui, z, p, rect);
     } else if wall.games.is_empty() {
-        let message = if !wall.shelves.iter().any(|shelf| shelf.id != FAVORITES && shelf.id != SEARCH) {
+        let message = if !wall.shelves.iter().any(|shelf| ![FAVORITES, SEARCH, OTHER].contains(&shelf.id.as_str())) {
             ui.tr("front_end_empty")
         } else if wall.shelf_id() == FAVORITES {
             ui.tr("front_end_favorites_empty")
@@ -749,7 +749,7 @@ fn paint_magnifier(ui: &Ui, z: &Sizes, p: &mut Paint, rect: Rect) {
 fn paint_tile(ui: &Ui, l: &WallLayout, z: &Sizes, p: &mut Paint, index: usize, focus: bool) {
     let pal = p.pal;
     let wall = &ui.wall;
-    let Some(game) = wall.games.get(index).and_then(|&at| ui.games.list.get(at)) else { return };
+    let Some(game) = wall.games.get(index).and_then(|&at| ui.wall.list.get(at)) else { return };
     let grid = &l.grid;
     let (ox, oy) = grid.origin(index);
     let (tile_x, tile_y) = (l.wall.x + ox, l.wall.y + oy - wall.scroll);
@@ -763,6 +763,7 @@ fn paint_tile(ui: &Ui, l: &WallLayout, z: &Sizes, p: &mut Paint, index: usize, f
         (width, height) = (grown_w, grown_h);
     }
     let bottom = y + height;
+    let other = is_other(game);
     let cover = wall.covers.images.get(&game.key);
     let frame = match cover {
         Some(cover) => {
@@ -776,10 +777,11 @@ fn paint_tile(ui: &Ui, l: &WallLayout, z: &Sizes, p: &mut Paint, index: usize, f
             }
             Rect::new(left, bottom - h, w, h)
         }
+        None if game.key == ADD => paint_add(z, p, Rect::new(x, y, width, height), focus),
         None => {
             let rect = Rect::new(x, y, width, height);
             if matches!(wall.covers.paths.get(&game.key), Some(None)) {
-                match wall.covers.images.get(&crate::wall::icon_key(&game.system)) {
+                match wall.covers.images.get(&crate::wall::icon_key(crate::wall::stand_in_of(game))) {
                     Some(icon) => {
                         let image = if focus { &icon.grown } else { &icon.normal };
                         stand_in(ui, z, p, game, image, drawn_size(icon, image, grid), rect, focus, grid.title_lines > 0)
@@ -796,6 +798,13 @@ fn paint_tile(ui: &Ui, l: &WallLayout, z: &Sizes, p: &mut Paint, index: usize, f
     let away = game.status == "missing";
     if away {
         p.c.fill_alpha(frame, pal.background, 170);      // its drive does not answer: greyed, the line at the bottom says why
+        if other {
+            let style = z.bold(9.0);
+            let line = p.text.line_height(style);
+            let band = Rect::new(frame.x + 1, frame.y + frame.h / 2 - line, frame.w - 2, 2 * line);
+            p.c.fill(band, pal.panel);
+            p.text_centred(band, &ui.tr("other_missing"), style, pal.error);
+        }
     }
     if wall.selected.contains(&game.key) {
         p.c.frame(frame, pal.gold_hover, z.px(3.0));
@@ -827,6 +836,31 @@ fn paint_tile(ui: &Ui, l: &WallLayout, z: &Sizes, p: &mut Paint, index: usize, f
         p.text.draw(p.c, &text, tile_x + (grid.tile_w - w) / 2, text_y, style, if focus { pal.gold_hover } else if away { pal.disabled } else { pal.text });
         text_y += line;
     }
+}
+
+/// The last tile of « Other »: a dashed place and a plus.
+fn paint_add(z: &Sizes, p: &mut Paint, rect: Rect, focus: bool) -> Rect {
+    let ink = if focus { p.pal.gold } else { p.pal.border };
+    let (dash, thick) = (z.px(8.0).max(1), z.px(2.0));
+    let mut at = 0;
+    while at < rect.w.max(rect.h) {
+        let (w, h) = (dash.min(rect.w - at), dash.min(rect.h - at));
+        if w > 0 {
+            p.c.fill(Rect::new(rect.x + at, rect.y, w, thick), ink);
+            p.c.fill(Rect::new(rect.x + at, rect.bottom() - thick, w, thick), ink);
+        }
+        if h > 0 {
+            p.c.fill(Rect::new(rect.x, rect.y + at, thick, h), ink);
+            p.c.fill(Rect::new(rect.right() - thick, rect.y + at, thick, h), ink);
+        }
+        at += 2 * dash;
+    }
+    let (cx, cy) = rect.centre();
+    let (arm, thick) = (z.px(18.0).min(rect.w / 4), z.px(4.0));
+    let ink = if focus { p.pal.gold_hover } else { p.pal.muted };
+    p.c.fill(Rect::new(cx - arm, cy - thick / 2, 2 * arm, thick), ink);
+    p.c.fill(Rect::new(cx - thick / 2, cy - arm, thick, 2 * arm), ink);
+    rect
 }
 
 /// The size a cover's picture is drawn at: its own, or, made for slots of another size (the wall changed size, the new one is
@@ -862,7 +896,8 @@ fn stand_in(ui: &Ui, z: &Sizes, p: &mut Paint, game: &crate::games::Game, icon: 
     }
     let system = ui.systems.get(&game.system).map_or(String::new(), |system| system.label.to_uppercase());
     let top = if titled { system } else { game.title.clone() };
-    let add = format!("+ {}", ui.tr("front_end_add_cover"));
+    // a program that is gone: its tile says so
+    let add = if is_other(game) && game.status == "missing" { String::new() } else { format!("+ {}", ui.tr("front_end_add_cover")) };
     for (words, y, ink) in [(top, rect.y + z.px(8.0), pal.gold), (add, rect.bottom() - z.px(8.0) - line, if focus { pal.gold_hover } else { pal.muted })] {
         let words = p.text.elide(&words, inner, small);
         let width = p.text.width(&words, small);
@@ -1078,6 +1113,12 @@ fn hints(ui: &Ui) -> Vec<(Vec<String>, &'static str)> {
     let screen = if wall.fullscreen { "front_end_windowed" } else { "front_end_fullscreen" };
     let key = |name: &str| ui.tr(name);
     let one = |glyph: &str| vec![glyph.to_string()];
+    let play = match wall.focused() {
+        Some(game) if game.key == ADD => "other_add_go",
+        Some(game) if is_other(game) && game.status == "missing" => "other_find_hint",
+        Some(game) if is_other(game) => "other_start",
+        _ => "play",
+    };
     if wall.on_magnifier() {
         // no game is chosen: what opens the search, and what leaves
         return if wall.pad { vec![(one("A"), "front_end_search"), (one("B"), "front_end_back"), (one("X"), screen),
@@ -1089,11 +1130,11 @@ fn hints(ui: &Ui) -> Vec<(Vec<String>, &'static str)> {
         (true, true) => vec![(one("A"), "front_end_kb_type"), (one("B"), "front_end_cancel"), (one("X"), "front_end_kb_delete"),
                              (one("Y"), "front_end_key_space"), (one("MENU"), "front_end_kb_done")],
         (true, false) => vec![(vec![key("front_end_key_enter")], "front_end_kb_done"), (vec![key("front_end_key_escape")], "front_end_cancel")],
-        (false, true) => vec![(one("A"), "play"), (one("B"), "front_end_back"), (one("X"), screen), (one("Y"), "front_end_actions"),
+        (false, true) => vec![(one("A"), play), (one("B"), "front_end_back"), (one("X"), screen), (one("Y"), "front_end_actions"),
                               (one("VIEW"), "front_end_search"), (vec!["X".into(), CHORD.into(), "Y".into()], "front_end_consoles"),
                               (vec!["L2".into(), "R2".into()], "front_end_density"),
                               (vec!["L3".into(), CHORD.into(), "R3".into()], "front_end_hint_quit")],
-        (false, false) => vec![(vec![key("front_end_key_enter")], "play"), (vec![key("front_end_key_escape")], "front_end_back"),
+        (false, false) => vec![(vec![key("front_end_key_enter")], play), (vec![key("front_end_key_escape")], "front_end_back"),
                                (one("F11"), screen), (vec![key("front_end_key_space")], "front_end_actions"),
                                (one("Ctrl+F"), "front_end_search"), (vec!["-".into(), "+".into()], "front_end_density")],
     }
@@ -1137,8 +1178,7 @@ fn paint_details(ui: &Ui, l: &WallLayout, z: &Sizes, p: &mut Paint) {
         }
         x -= z.cx(13.0);
     }
-    let list = &ui.games.list;
-    let Some(game) = wall.focused(list) else { return };
+    let Some(game) = wall.focused() else { return };
     let order = ui.tr(&format!("front_end_order_{}", wall.memory.order));
     let mut facts = vec![ui.systems.get(&game.system).map_or(String::new(), |system| system.name.clone())];
     facts.extend(wall.facts.get(&game.key).cloned().unwrap_or_default());
@@ -1147,15 +1187,25 @@ fn paint_details(ui: &Ui, l: &WallLayout, z: &Sizes, p: &mut Paint) {
     if lit > 0 {
         facts.push(format!("{}{}", "★".repeat(lit), "☆".repeat(3 - lit.min(3))));
     }
+    if is_other(game) {
+        // a program of the player's own: its file, whole when it is gone
+        let file = if game.status == "missing" { game.executable.clone() } else { wall.other.files.get(&game.key).cloned().unwrap_or_default() };
+        facts.insert(0, file);
+        if game.key == ADD {
+            facts = vec![ui.tr("other_add_note")];
+        }
+    }
     if game.status == "missing" {
-        facts.insert(0, ui.tr("game_missing"));
+        facts.insert(0, ui.tr(if is_other(game) { "other_missing" } else { "game_missing" }));
     }
     if game.status == "fallback" {
         facts.push(ui.tr("front_end_fallback"));
     } else if game.status == "chip" {
         facts.push(ui.tr("front_end_chip"));
     }
-    facts.push(ui.strings.f("front_end_sorted", &[("order", order.into())]));
+    if game.key != ADD {
+        facts.push(ui.strings.f("front_end_sorted", &[("order", order.into())]));
+    }
     if let Some((done, total, _)) = wall.searching {
         let mut text = ui.strings.f("front_end_searching", &[("done", done.into()), ("total", total.into())]);
         if !wall.search_queue.is_empty() {
