@@ -88,7 +88,7 @@ static bool run_frame(uint16_t p1, uint16_t p2) {
     if (++played == AFTER) {                   /* this case's screen, measured again as when the player changes it */
         if (after_lock) false_holds += held_long() - held_before;
         at_screen = at_case;
-        screen_hz = cases[at_case].hz; screen_queues = cases[at_case].screen == QUEUED;
+        screen_hz = cases[at_case].hz; screen_holds = cases[at_case].screen == QUEUED;
         machine.frame_seconds = 1.0 / cases[at_case].machine_hz;
         rrhk_sync.active = rrhk_sync.remeasure = true;
         rrhk_sync.mode = cases[at_case].mode;

@@ -404,6 +404,10 @@ typedef struct RrhkMachine {
      * correction); exactly 1.0 otherwise, the output then as before. Called when the value changes. NULL: a machine that
      * opens its own device and cannot follow is never locked. */
     void (*audio_ratio)(double base);
+    /* With it, for the machine's own device: a number that changes each time that output was silent for want of sound and made its
+     * reserve again. A late frame's time is not won back then (rrhk_main.c late_frame). NULL: never told, as for an output that goes on
+     * without a new reserve (the Mega Drive's bridge repeats its last sound: the time won back is what fills it again). */
+    unsigned (*audio_gaps)(void);
     /* Called once the preferences and the sound controls are read, after the kit opened its own sound output: a machine that
      * opened its device before that (Mega Drive) attaches the kit's sound stage (rrhk_options_audio) to it here. */
     void (*sound_ready)(void);

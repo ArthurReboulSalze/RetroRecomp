@@ -3,9 +3,13 @@
  * calls here (tools/hostkit_fast_selftest.py MADE_UP_PC). Nothing is seen or heard. Included once, by the check itself.
  *
  * The clock moves by what the kit sleeps, by the waits for the screen, by the work the check gives (`pass`) and by a microsecond each
- * time it is read. Two screens, as drivers have them:
+ * time it is read. The screens, as drivers have them (`screen_is`):
  *   direct   a present returns when its picture is shown, at the next refresh;
- *   queued   a present returns at once while one picture may wait, and waits when one already does (Direct3D's flip, latency 1).
+ *   queued   a present returns at once while one picture may wait, and waits when one already does (Direct3D's flip, latency 1);
+ *   two      the same with two pictures waiting (OpenGL's drivers, which may keep two or three);
+ *   flushed  « two », but turning vsync off first waits until those are shown;
+ *   wayland  a present waits for the refresh after the last one that waited: one given without waiting leaves it unused, and the next
+ *            present returns at once (SDL's wait for a frame callback, SDL_waylandopengles.c).
  * The sound device takes a period of its samples at exactly its rate, from the callback or the queue the kit opened, and gives the
  * check what it plays (`played_period`). Original RetroRecomp code: MIT. */
 #ifndef HOSTKIT_MADE_UP_PC_H
@@ -101,20 +105,38 @@ int __wrap_SDL_QueueAudio(SDL_AudioDeviceID id, const void *data, Uint32 bytes) 
 
 /* ---- the screen ---- */
 static int screen_hz = 60;
-static bool screen_queues, vsync = true;        /* vsync: as the kit's renderer opens; the kit then measures this screen like any other */
-static Uint64 waiting_until;
+static int screen_holds;                        /* the pictures that may wait; 0: a present returns with its picture shown */
+static bool screen_flushes, screen_wayland, vsync = true;        /* vsync: as the kit's renderer opens; the kit then measures this screen like any other */
+static Uint64 waiting_until, armed;             /* the refresh that shows the last picture given; Wayland's last present that waited */
 static Uint64 refresh_after(Uint64 t) { return (t * (Uint64)screen_hz / 1000000u + 1) * 1000000u / (Uint64)screen_hz + 1; }
 static void presented(Uint64 shown);            /* the check's: a picture was given, and the refresh that shows it */
+static bool screen_is(const char *name) {
+    screen_flushes = !strcmp(name, "flushed"); screen_wayland = !strcmp(name, "wayland");
+    screen_holds = !strcmp(name, "queued") ? 1 : !strcmp(name, "two") || screen_flushes ? 2 : 0;
+    return screen_holds || screen_wayland || !strcmp(name, "direct");
+}
 static unsigned vsync_switches;
-int __wrap_SDL_RenderSetVSync(SDL_Renderer *renderer, int on) { (void)renderer; vsync_switches += vsync != (on != 0); vsync = on != 0; return 0; }
+int __wrap_SDL_RenderSetVSync(SDL_Renderer *renderer, int on) {
+    (void)renderer;
+    if (vsync && !on && screen_flushes && waiting_until > clock_us) pass(waiting_until - clock_us);
+    vsync_switches += vsync != (on != 0); vsync = on != 0;
+    return 0;
+}
 void __real_SDL_RenderPresent(SDL_Renderer *renderer);
 void __wrap_SDL_RenderPresent(SDL_Renderer *renderer) {
     __real_SDL_RenderPresent(renderer);
-    if (vsync && waiting_until > clock_us) pass(waiting_until - clock_us);      /* a picture already waits for its refresh */
-    const Uint64 shown = refresh_after(clock_us);
-    if (vsync && screen_queues) waiting_until = shown;
-    else if (vsync) pass(shown - clock_us);
-    else if (screen_queues) waiting_until = shown;      /* shown in the place of one that waited */
+    if (vsync && screen_wayland) {
+        const Uint64 called = refresh_after(armed);
+        if (called > clock_us) pass(called - clock_us);
+        armed = clock_us;
+    } else if (vsync && screen_holds) {                 /* as many as may wait already do: until one of them is shown */
+        const Uint64 others = (Uint64)(screen_holds - 1) * 1000000u / (Uint64)screen_hz;
+        if (waiting_until > clock_us + others) pass(waiting_until - others - clock_us);
+    }
+    Uint64 shown = refresh_after(clock_us);
+    if (vsync && screen_holds && shown <= waiting_until) shown = refresh_after(waiting_until);
+    if (vsync && !screen_holds && !screen_wayland) pass(shown - clock_us);
+    waiting_until = shown;                              /* without vsync: in the place of those that waited */
     presented(shown);
 }
 

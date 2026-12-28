@@ -713,8 +713,11 @@ X68000 too, without asking again**.
     Locked, a frame ready just after its refresh waited for the whole of the next one and nothing won that refresh back, so the game ran
     below its speed and the sound it makes ran out. Its present is now given without waiting: the next frame starts at once and the short
     frames win the time back. Its picture is shown at the next refresh as before, unless the one after is ready by then and takes its
-    place. Time is not won back once the sound was silent for it, nor beyond four refreshes. A machine that is never late presents
-    exactly as before. A game whose average frame is longer than a refresh runs at its own speed and its sound still cuts: no reserve can
+    place. Time is not won back once the sound was silent for it, nor beyond four refreshes, nor over a restart or a loaded state. A
+    machine with its own device says so with `RrhkMachine.audio_gaps`; the Mega Drive's bridge does not, since it repeats its last sound
+    instead of making its reserve again. Where the screen keeps two or three pictures (OpenGL, a Wayland frame callback), a late frame
+    takes one of them and loses nothing: the kit counts that lead, up to three refreshes, and wins nothing back. A machine that is never
+    late presents exactly as before. A game whose average frame is longer than a refresh runs at its own speed and its sound still cuts: no reserve can
     help it. `RETRORECOMP_LATE_FRAMES=wait` keeps the plain wait; the timing report and stderr count the late frames.
     `tools/hostkit_late_frames_selftest.py` counts the silences on a made-up clock, screen and sound device (no latency is measured). On
     X11 without a compositor a late picture may tear.

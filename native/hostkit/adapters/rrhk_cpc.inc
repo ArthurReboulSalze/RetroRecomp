@@ -300,6 +300,7 @@ const RrhkMachine *rrhk_adapter(void) {
       t->audio = c_no_audio; t->interpreted = c_interpreted; t->audio_interpreted = c_zero;
       t->audio_reopen = host_audio_reopen; t->audio_device_id = host_audio_device_id;
       t->audio_ratio = host_audio_ratio;
+      t->audio_gaps = host_audio_gaps;
       t->state_ready = c_state_ready; t->state_file = c_state_file; t->resume = true; t->state_path = c_state_path;
       /* Multiplayer: the game's in-process snapshots, its digest (the board's, with the boot sequence's frame), its effects. */
       t->snap_bound = cpc_snap_bound; t->snap_save = cpc_snap_save; t->snap_load = cpc_snap_load;

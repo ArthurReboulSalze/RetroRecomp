@@ -15,7 +15,7 @@ class LateFrames(unittest.TestCase):
             self.skipTest(reason)
         wrong, output = selftest.run_checks(ROOT / '.build/hostkit-late-frames-selftest')
         self.assertEqual(wrong, 0, output)
-        self.assertIn('62 cases, 0 faults', output)
+        self.assertIn('106 cases, 0 faults', output)
 
     def test_no_adapter_has_its_own_answer_to_a_late_frame(self):
         for adapter in (ROOT / 'native/hostkit/adapters').iterdir():
