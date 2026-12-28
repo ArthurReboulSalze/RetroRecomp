@@ -614,7 +614,8 @@ static void rewind_forget(void);
 static void rewind_reload(void);
 /* A state was loaded (F9, a resumed session, the save menu): the sound and the pacing start again
  * from now, and no rewind copy from before it is kept. */
-static void state_loaded(RrhkRun *r) { rrhk_audio_pause_output(r); r->next = now_ticks(); rewind_forget(); }
+#include "rrhk_heavy.inc"         /* D72: a resolution too heavy for this PC, said once */
+static void state_loaded(RrhkRun *r) { rrhk_audio_pause_output(r); r->next = now_ticks(); rewind_forget(); load_restart(); }
 #include "rrhk_pack.inc"          /* deflate for the screenshots, the quick states and the save menu's pictures */
 #include "rrhk_resume.inc"
 
@@ -636,7 +637,6 @@ void rrhk_main_settings_reload(void) {
 #endif
 #include "rrhk_rewind.inc"        /* D53: rewind */
 #include "rrhk_refresh.inc"       /* D54: the screen's rate in full screen */
-#include "rrhk_heavy.inc"         /* D72: a resolution too heavy for this PC, said once */
 #ifdef __clang__
 #pragma clang attribute push(__attribute__((minsize)), apply_to = function)
 #endif
@@ -762,7 +762,7 @@ static bool begin_frame(RrhkRun *r) {
         if ((restart || rrhk_hub_take_restart()) && !rrhk_bundle_start_open()) {     /* D70: not under a bundle's start screen */
             /* In multiplayer the host's restart goes to everyone at the same frame (a guest is told only the host can). The
              * F2 Restart tile (1.9.0) comes this way too. */
-            if (!rrhk_session_on) { m->reset(); rrhk_audio_pause_output(r); rrhk.menu = 0; rewind_forget(); }
+            if (!rrhk_session_on) { m->reset(); rrhk_audio_pause_output(r); rrhk.menu = 0; rewind_forget(); load_restart(); }
             else if (rrhk_session_restart()) rrhk.menu = 0;
         }
     }
@@ -879,10 +879,10 @@ static bool begin_frame(RrhkRun *r) {
         if (!silent) {
             ++r->frame;
             r->ran_frame = true;
-            watch_load(m);
             if (!rewound && speed == 100 && !session) rewind_keep(r);     /* D53: a copy every few live frames */
         }
     }
+    watch_load(r, r->ran && !silent);
     return true;
 }
 

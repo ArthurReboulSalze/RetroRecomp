@@ -2580,6 +2580,7 @@ tests/test_hostkit_capabilities.py
 tests/test_hostkit_f1.py
 tests/test_hostkit_fast.py
 tests/test_hostkit_guns.py
+tests/test_hostkit_heavy.py
 tests/test_hostkit_keypad.py
 tests/test_hostkit_late_frames.py
 tests/test_hostkit_menu_pace.py
@@ -3146,6 +3147,8 @@ tools/hostkit_fast_selftest.py
 tools/hostkit_guns/checks.c
 tools/hostkit_guns/motion.inc
 tools/hostkit_guns_selftest.py
+tools/hostkit_heavy/checks.c
+tools/hostkit_heavy_selftest.py
 tools/hostkit_keypad/checks.c
 tools/hostkit_keypad_selftest.py
 tools/hostkit_late_frames/checks.c

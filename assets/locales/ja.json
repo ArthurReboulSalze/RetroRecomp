@@ -635,6 +635,7 @@
     "Save unreadable: set aside": "セーブを読めません：別名で保管",
     "Save updated": "セーブを更新しました",
     "Saved in slot %d": "スロット %d にセーブしました",
+    "Saved since the last session: new start": "前回のセッション以降にセーブされました: 最初から開始",
     "Saves": "セーブ",
     "Saving fallback hints...": "フォールバック情報を保存中…",
     "Saving the session...": "セッションを保存しています...",

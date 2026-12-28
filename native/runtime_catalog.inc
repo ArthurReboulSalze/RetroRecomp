@@ -637,6 +637,7 @@ static const char *const rr_translations[][5] = {
     {"Save unreadable: set aside","Sauvegarde illisible : mise de cote","Salvataggio illeggibile: messo da parte","Guardado ilegible: apartado","Spielstand unlesbar: beiseite gelegt"},
     {"Save updated","Sauvegarde mise a jour","Salvataggio aggiornato","Partida guardada actualizada","Spielstand aktualisiert"},
     {"Saved in slot %d","Sauvegarde dans l'emplacement %d","Salvato nello slot %d","Guardado en la ranura %d","In Platz %d gespeichert"},
+    {"Saved since the last session: new start","Sauvegarde depuis la derniere session : nouveau depart","Salvato dopo l'ultima sessione: nuovo inizio","Guardado desde la ultima sesion: nuevo comienzo","Seit der letzten Sitzung gespeichert: Neustart"},
     {"Saves","Sauvegardes","Salvataggi","Partidas","Spielstaende"},
     {"Saving fallback hints...","Enregistrement des recours...","Salvataggio indizi fallback...","Guardando pistas de fallback...","Fallback-Hinweise speichern..."},
     {"Saving the session...","Enregistrement de la session...","Salvataggio della sessione...","Guardando la sesion...","Sitzung wird gespeichert..."},
