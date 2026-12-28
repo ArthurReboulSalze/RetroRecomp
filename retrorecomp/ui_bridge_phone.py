@@ -115,7 +115,7 @@ class PhoneServices:
             stat = Path(game.report).stat()
         except (OSError, ValueError):
             return False
-        mark, kept = (copy.sha256, game.report, stat.st_mtime_ns, stat.st_size), self.phone_judged.get(copy.key)
+        mark, kept = (copy.beside, game.report, stat.st_mtime_ns, stat.st_size), self.phone_judged.get(copy.key)
         if kept is None or kept[0] != mark:         # a report is read once
             kept = self.phone_judged[copy.key] = mark, copy.beside != android_build.beside(self.phone_report(game))
         return kept[1]

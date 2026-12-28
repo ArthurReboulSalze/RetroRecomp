@@ -291,6 +291,8 @@ class BridgeTests(Kept):
         self.assertEqual(self.owner.phone_games(), {game.key: 'ready'})
         report('h2')
         self.assertEqual((self.owner.phone_games(), self.owner.op_phone_copies()['copies'][0]['older']), ({game.key: 'older'}, True))
+        self.put('a', beside=android_build.beside(self.owner.phone_report(game)))         # made again, to the same bytes
+        self.assertEqual(self.owner.phone_games(), {game.key: 'ready'})
 
     def test_both_lists_are_told_what_changed_and_no_more(self):
         game, item = self.game('a'), self.row()
