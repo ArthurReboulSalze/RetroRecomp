@@ -6,7 +6,8 @@ engine and a card with OpenGL 3.3. Windows only, as this core is.
 In a game of ours the CPU draws the console's memory and the card draws beside it, only to be shown (native/psxr_machine/psxr_video.c). The checks of
 a conversion compare the CPU's picture, so a wrong picture of the card is seen by none of them. Here the engine's renderer, with our corrections
 (psxr_engine.FIXES), is given pictures, veils, lights and copies (tools/psxr_card/check.c), at 1x and 4x: each point the card shows must be the console's.
-The same with the engine's renderer as it is at the pin, where a veil over a picture just sent was drawn twice: the check must see it."""
+The same with the engine's renderer as it is at the pin, where a veil over a picture just sent was drawn twice: the check must see it.
+At 8x on a card said to have textures of 4,096 points at most, the renderer must settle at 4x, with the setting the game gives it (psxr_main.c), and be right there."""
 from __future__ import annotations
 
 import argparse
@@ -21,6 +22,7 @@ sys.path.insert(0, str(ROOT))
 FILE, TEST = 'runtime/src/gpu_gl_renderer.c', 'runtime/tests/test_gl_readback_region.c'
 BESIDE = ('gpu_sw_renderer', 'render_pass_plan', 'psx_openxr', 'host_time', 'render_thread', 'present_thread', 'host_overlay')
 WAYS = ('corrected', 'as_it_is')
+SMALL = {'PSX_GL_MAX_DIM': '4096', 'PSX_GL_HIRES_WINDOW': '0'}         # a smaller card; what psxr_main.c gives the engine
 # What those files ask for and no scene here reaches.
 STUBS = '''#include <stdint.h>
 int g_psx_render_pass_active;
@@ -102,7 +104,9 @@ def main() -> int:
                 return 0
             print(f'{way}, {scale}x: exit {code}\n  ' + '\n  '.join(f'{scene}: {what}' for scene, what in said.items()))
             right &= code == (0 if way == 'corrected' else 1)
-    return 0 if right else 1
+    code, said = drawn(ways['corrected'], 8, **SMALL)
+    print(f'corrected, 8x on a card of 4,096 points: exit {code}, drawn at {said["scale"]}x')
+    return 0 if right and (code, said['scale']) == (0, '4') else 1
 
 
 if __name__ == '__main__':

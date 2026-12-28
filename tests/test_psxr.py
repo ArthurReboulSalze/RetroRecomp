@@ -876,6 +876,10 @@ class Corrections(unittest.TestCase):
             self.assertEqual({scene: what for scene, what in said.items() if what.endswith('apart') and not what.startswith('0 ')}, {})
             self.assertEqual((code, said['scale']), (0, '4'))
             self.assertEqual(selftest.drawn(ways['as_it_is'], 1)[0], 1)       # the check sees what it is for
+            code, said = selftest.drawn(ways['corrected'], 8, **selftest.SMALL)
+            self.assertEqual((code, said['scale']), (0, '4'))       # 8x on a smaller card
+        name, value = 'PSX_GL_HIRES_WINDOW', selftest.SMALL['PSX_GL_HIRES_WINDOW']
+        self.assertIn(f'_putenv("{name}={value}");', (psxr_engine.ROOT / 'native' / psxr_window.MAIN).read_text(encoding='utf-8'))
 
     def test_the_checkout_is_never_written(self):
         with tempfile.TemporaryDirectory() as folder, self.fixes():
