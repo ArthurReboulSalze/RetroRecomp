@@ -11,7 +11,7 @@
  * The card draws in a window of its own that never shows, and its picture is read back for the kit, which shows it as any other. Without a
  * card, without OpenGL 3.3, or when it stops answering, the CPU draws and the game says so: it goes on.
  *
- * Not here: supersampling (later), the engine's FXAA, its widescreen, its textures in high definition. */
+ * Not here: MSAA (later), the engine's FXAA, its widescreen, its textures in high definition. */
 #include <SDL.h>
 #include <SDL_opengl.h>
 #include <stdlib.h>
@@ -24,15 +24,23 @@
 #include "gpu_render.h"
 #include "gpu_sw_renderer.h"
 
+/* native/psxr_machine/psxr_card.h, a part of the engine's OpenGL renderer */
+void rr_card_opened(void);
+int rr_card_picture(uint32_t *out, int pitch, int x, int y, int w, int h, int by);
+
 static const char *const renderers[] = {"Graphics card (OpenGL)", "CPU"};
 static const char *const resolutions[] = {"1x (native)", "2x", "4x", "8x (graphics card)"};
+/* One row for both, as on the other core: Supersampling draws at twice the internal resolution and shows it reduced by two (psxr_card.h). MSAA waits. */
+static const char *const antialiasing[] = {"Off", "MSAA 2x", "MSAA 4x", "MSAA 8x", "Supersampling"};
+enum { SUPERSAMPLING = 4 };
 static const char *const texture_filters[] = {"Off", "Bilinear"};
 static const char *const switches[] = {"Off", "On"};
 static const char *const dithering[] = {"Native", "At the internal resolution", "Off"};
-enum { RENDERER, RESOLUTION, TEXTURE_FILTER, PGXP, PGXP_TEXTURE, DITHERING, ROWS };
+enum { RENDERER, RESOLUTION, ANTIALIASING, TEXTURE_FILTER, PGXP, PGXP_TEXTURE, DITHERING, ROWS };
 const RrhkGfxOption video_options[ROWS] = {
     {"Renderer", L"renderer", renderers, 2, 0},
     {"Internal resolution", L"resolution", resolutions, 4, 0},
+    {"Anti-aliasing (GPU)", L"antialiasing", antialiasing, 5, 0},
     {"Texture filtering (GPU)", L"texture_filter", texture_filters, 2, 0},
     {"Geometry precision (PGXP)", L"pgxp", switches, 2, 1},
     {"Perspective-correct textures", L"pgxp_texture", switches, 2, 1},
@@ -46,7 +54,8 @@ static bool settled;            /* the rows were read once: a change is now the 
 static SDL_Window *hidden;
 static SDL_GLContext context;           /* not NULL: the card draws */
 static bool refused;                    /* it could not, or stopped: the CPU until the player asks for the card again */
-static int card_scale, scale = 1;       /* what the context was opened for; what is drawn */
+static int card_scale, scale = 1;       /* what the context was opened for; the size of the picture shown */
+static int reduced = 1;                 /* 2: the card draws at twice that, and its picture is shown reduced by two */
 static int unread;                      /* pictures in a row the card did not give */
 /* A card that was lost (its driver started again, the PC changed cards) keeps answering: every call is accepted and does nothing, and the engine counts the
  * points it asked for, not those it was given. OpenGL says it when it is asked, and only for a context that was opened to be told. */
@@ -92,6 +101,7 @@ static bool card_open(int wanted) {
         gl_renderer_set_cpu_auth_dual(1);
         gr_set_scale(wanted);
         if (gl_renderer_init_context(hidden)) context = SDL_GL_GetCurrentContext();
+        rr_card_opened();
         card_status = NULL;
         if (context) *(void **)&card_status = RR_GL_ADDRESS("glGetGraphicsResetStatus");
         if (context && !card_status) *(void **)&card_status = RR_GL_ADDRESS("glGetGraphicsResetStatusARB");
@@ -135,6 +145,10 @@ void video_apply(int option, int value) {
     const bool cpu = chosen[RENDERER] == 1 || refused;
     if (cpu && option <= RESOLUTION && chosen[RESOLUTION] == 3)
         rrhk_notice(rrhk_tr("8x needs the graphics card: 4x on the CPU", "8x demande la carte graphique : 4x sur le CPU"), 4000);
+    else if (!cpu && option == ANTIALIASING && value && value != SUPERSAMPLING)
+        rrhk_notice(rrhk_tr("MSAA: not on this core yet", "MSAA : pas encore sur ce coeur"), 4000);
+    else if (!cpu && (option == ANTIALIASING || option == RESOLUTION) && chosen[ANTIALIASING] == SUPERSAMPLING && chosen[RESOLUTION] == 3)
+        rrhk_notice(rrhk_tr("Supersampling: nothing larger than 8x to draw", "Surechantillonnage : rien de plus grand que 8x a dessiner"), 4000);
     else if (option == PGXP_TEXTURE && value && !chosen[PGXP])
         rrhk_notice(rrhk_tr("Needs geometry precision (PGXP) On", "Demande la precision geometrique (PGXP) activee"), 4000);
     else if (cpu && (option == DITHERING || (option > RESOLUTION && value)))
@@ -146,11 +160,14 @@ static void draw_as_asked(void) {
     if (rrhk_picture_limit(&widest, &highest))
         while (wanted > 1 && ((widest && VIDEO_WIDTH * wanted > widest) || (highest && VIDEO_HEIGHT * wanted > highest))) wanted /= 2;
     if (chosen[RENDERER] == 0 && !refused) {
-        if ((!context || card_scale != wanted) && !card_open(wanted)) refused = true;
+        const int drawn_at = chosen[ANTIALIASING] == SUPERSAMPLING && wanted < 8 ? 2 * wanted : wanted;
+        if ((!context || card_scale != drawn_at) && !card_open(drawn_at)) refused = true;
         if (refused) rrhk_notice(rrhk_tr("No usable graphics card: the CPU draws the picture", "Pas de carte graphique utilisable : le CPU dessine l'image"), 6000);
     } else if (context) card_close();
     if (!context && wanted > SW_MAX_INTERNAL_SCALE) wanted = SW_MAX_INTERNAL_SCALE;
-    scale = context ? gr_scale() : wanted;
+    /* A card too small for twice the resolution draws what it can: reduced only when it is the double. */
+    reduced = context && chosen[ANTIALIASING] == SUPERSAMPLING && gr_scale() == 2 * wanted ? 2 : 1;
+    scale = context ? gr_scale() / reduced : wanted;
     const int larger = context ? 1 : wanted;
     if (sw_renderer_scale() != larger) {        /* the CPU's larger copy starts from what the console holds */
         sw_renderer_set_scale(larger);
@@ -201,8 +218,12 @@ static bool larger_picture(const GpuDisplayInfo *d) {
         room = size;
     }
     if (!context) return sw_render_display_hires(canvas, (int)w * 4, (int)d->display_x, (int)d->display_y, (int)d->width, (int)d->height) == (int)size;
+#ifndef RR_REFERENCE
+    /* The card fills the colours, reduces the picture and gives it: nothing is left to do here. */
+    if (rr_card_picture(canvas, (int)w, (int)d->display_x, (int)d->display_y, (int)d->width, (int)d->height, reduced) == (int)size) { unread = 0; return true; }
+#endif
     const bool inside = d->display_x + d->width <= 1024 && d->display_y + d->height <= 512;     /* the card's surface does not go round */
-    if (gl_renderer_capture_display_hires(canvas, (int)w * 4, (int)d->display_x, (int)d->display_y, (int)d->width, (int)d->height) != (int)size) {
+    if (reduced != 1 || gl_renderer_capture_display_hires(canvas, (int)w * 4, (int)d->display_x, (int)d->display_y, (int)d->width, (int)d->height) != (int)size) {
         unread += inside;
         return false;
     }

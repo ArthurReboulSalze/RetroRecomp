@@ -80,6 +80,8 @@ void gl_renderer_set_swap_interval(int interval) { (void)interval; }
 void gl_renderer_set_cpu_auth_dual(int on) { (void)on; }
 void gl_renderer_set_dithering(int mode) { (void)mode; }
 int gl_renderer_capture_display_hires(uint32_t *out, int pitch, int x, int y, int w, int h) { (void)out; (void)pitch; (void)x; (void)y; ++card_pictures; return w * h * card_scale * card_scale; }
+void rr_card_opened(void) {}
+int rr_card_picture(uint32_t *out, int pitch, int x, int y, int w, int h, int by) { (void)out; (void)pitch; (void)x; (void)y; ++card_pictures; return w * h * card_scale * card_scale / (by * by); }
 void sw_set_faithful_authority(int on) { (void)on; }
 void sw_renderer_set_scale(int scale) { cpu_scale = scale; }
 int sw_renderer_scale(void) { return cpu_scale; }

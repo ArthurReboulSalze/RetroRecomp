@@ -1234,6 +1234,7 @@ native/psx_machine/psx_session.h
 native/psx_machine/psx_spirv_reflect.c
 native/psx_vector_checks/psx_hardware.c
 native/psx_vector_checks/psx_vectors.c
+native/psxr_machine/psxr_card.h
 native/psxr_machine/psxr_main.c
 native/psxr_machine/psxr_pack.cpp
 native/psxr_machine/psxr_pack.hpp

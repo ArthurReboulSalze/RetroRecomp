@@ -31,6 +31,29 @@ static void compare(const char *what, int scale) {
     if (first >= 0) printf(", the first is %d and must be %d", first & 31, first >> 16 & 31);
     printf("\n");
 }
+#ifdef PSXR_CARD_H
+/* Our picture (psxr_card.h) against every point the card drew, filled, and reduced by two, by the CPU. */
+static uint32_t drawn[SIDE * 8 * SIDE * 8], ours[SIDE * 8 * SIDE * 8];
+static uint32_t filled(uint32_t p) { return 0xFF000000u | p | (p >> 5 & 0x070707u); }
+static void given(const char *what, int scale, int by) {
+    const int n = SIDE * scale, w = n / by;
+    int apart = gl_renderer_capture_display_hires(drawn, n * 4, 100, 100, SIDE, SIDE) != n * n;
+    memset(ours, 0, sizeof ours);
+    apart |= rr_card_picture(ours, w, 100, 100, SIDE, SIDE, by) != w * w;
+    if (apart) apart = w * w;
+    else for (int y = 0; y < w; ++y) for (int x = 0; x < w; ++x) {
+        uint32_t must = filled(drawn[y * n + x]);
+        if (by == 2) {
+            uint32_t c[3] = {2, 2, 2};
+            for (int i = 0; i < 4; ++i) { const uint32_t p = filled(drawn[(2 * y + i / 2) * n + 2 * x + i % 2]); for (int k = 0; k < 3; ++k) c[k] += p >> 8 * k & 255; }
+            must = 0xFF000000u | c[2] >> 2 << 16 | c[1] >> 2 << 8 | c[0] >> 2;
+        }
+        apart += ours[y * w + x] != must;
+    }
+    wrong += apart != 0;
+    printf("%s: %d points apart\n", what, apart);
+}
+#endif
 int main(int argc, char **argv) {
     const int scale = argc > 1 ? atoi(argv[1]) : 1;
     if (SDL_Init(SDL_INIT_VIDEO)) return 3;
@@ -65,6 +88,15 @@ int main(int argc, char **argv) {
     glb_draw_flat_rect(110, 110, 20, 20, grey(9)); veil(1, 5); compare("a rectangle, then a light", real);
     /* the card is opened in the middle of a game: it takes the whole memory, then a veil */
     gl_renderer_restage_vram_after_savestate(); veil(0, 4); compare("the whole memory sent again, then a veil", real);
+#ifdef PSXR_CARD_H
+    /* Noise, a shaded triangle and slanted edges; then a scene drawn after our picture was taken: the renderer must have its own state back. */
+    for (int i = 0; i < SIDE * SIDE; ++i) sent[i] = (uint16_t)(i * 7919 & 0x7FFF);
+    glb_vram_transfer_in(100, 100, SIDE, SIDE, sent);
+    glb_draw_gouraud_triangle(102, 103, 0x2040F0, 160, 110, 0xF0A010, 120, 161, 0x10F080);
+    given("our picture, filled by the card", real, 1);
+    if (real % 2 == 0) given("our picture, reduced by two by the card", real, 2);
+    send(24); veil(0, 0); compare("a veil after our picture was taken", real);
+#endif
     gl_renderer_shutdown();
     SDL_DestroyWindow(window);
     SDL_Quit();

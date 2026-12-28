@@ -67,7 +67,8 @@ def _by_rows(draw: str, when: str = '1', first: str = '', y: str = 'y', end: str
 # The CPU picture's rows (native/psxr_machine/psxr_rows.h, one of `OURS`): only quicker, the same points (tools/psxr_speed_selftest.py).
 # The count of translated instructions: only quicker, translated code keeps its own sum (psxr_translated.h).
 # With the CPU and the card both drawing, a veil over a picture just sent was drawn twice by the card: it was given that picture after the CPU had
-# drawn the veil in it (the review of 28 December 2026; tools/psxr_card_selftest.py).
+# drawn the veil in it (the review of 28 December 2026; tools/psxr_card_selftest.py). The last line of that file takes in ours, which gives our window the
+# picture the card drew (native/psxr_machine/psxr_card.h).
 FIXES = (
     ('runtime/src/dirty_ram_interp.c', '751324dc8c71a61008a04cb35009cd9d08ba296c8fafba118ec01beb1b44586e', (
         (422, 'static int ld_instruction_writes(uint32_t, uint32_t);\n'),
@@ -112,11 +113,12 @@ FIXES = (
         (6, '_Atomic(uint64_t) rr_native_instructions;       /* what translated code counted itself (psxr_translated.h) */\n'),
         (28, '    if (native_count) *native_count += atomic_load_explicit(&rr_native_instructions, memory_order_relaxed);\n'))),
     ('runtime/src/gpu_gl_renderer.c', '0299ec67d618f84765c6c9d18d7aaa6db2fb7b02ca37b77144a0829c9def3848', (
-        (5745, '    if (s_cpu_auth_dual) flush_cpu_upload();       /* the card is given a picture sent before this draw as it was before it */\n'),)),
+        (5745, '    if (s_cpu_auth_dual) flush_cpu_upload();       /* the card is given a picture sent before this draw as it was before it */\n'),
+        (12773, '#include "psxr_card.h"\n'))),
 )
-# Files of ours put beside the engine's in the copy our builds read: one its sources include, one given before each file of translated code.
+# Files of ours put beside the engine's in the copy our builds read: two its sources include, one given before each file of translated code.
 TRANSLATED = 'runtime/include/psxr_translated.h'
-OURS = {'runtime/src/psxr_rows.h': 'native/psxr_machine/psxr_rows.h', TRANSLATED: 'native/psxr_machine/psxr_translated.h'}
+OURS = {'runtime/src/psxr_rows.h': 'native/psxr_machine/psxr_rows.h', 'runtime/src/psxr_card.h': 'native/psxr_machine/psxr_card.h', TRANSLATED: 'native/psxr_machine/psxr_translated.h'}
 # A developer's switch: the game is made with the engine's own way of everything we made quicker (each such change is left out under RR_REFERENCE).
 REFERENCE = 'RETRO_RECOMP_PSXR_REFERENCE'
 

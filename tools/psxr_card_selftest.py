@@ -63,7 +63,7 @@ def build(out: Path) -> dict[str, Path]:
     # Without `-w`: it is the engine's own C, not ours.
     lines = ['cmake_minimum_required(VERSION 3.24)', 'project(PsxrCard C)', 'set(CMAKE_C_STANDARD 11)', 'add_compile_options(-w -ffunction-sections)', 'find_package(SDL2 CONFIG REQUIRED)',
              'include_directories(' + ' '.join(f'"{folder.as_posix()}"' for folder in (
-                 engine / 'runtime/tests', engine / 'runtime/include', engine / 'runtime/src', engine / psxr_engine.SUBMODULES / 'recomp-presentation-core/include', sdl / 'include/SDL2')) + ')',
+                 engine / 'runtime/tests', engine / 'runtime/include', engine / 'runtime/src', ROOT / 'native/psxr_machine', engine / psxr_engine.SUBMODULES / 'recomp-presentation-core/include', sdl / 'include/SDL2')) + ')',
              'add_compile_definitions(PSX_NO_DEBUG_TOOLS=1 SDL_MAIN_HANDLED ' + ' '.join(f'{old}={new}' for old, new in psxr_engine.SDL2_NAMES.items()) + ')']
     beside = ' '.join(f'"{(engine / "runtime/src" / name).as_posix()}.c"' for name in BESIDE)
     for way in WAYS:
