@@ -39,8 +39,6 @@ class PhoneServices:
         self.phone_lock = threading.Lock()
         self.phone_served, self.phone_asks = {}, {}
         self.phone_copies = android_copies.Copies()
-        if self.phone_available():
-            android_build.clean()                   # before any line opens
         self.phone_watch()
 
     def phone_close(self):
@@ -199,7 +197,7 @@ class PhoneServices:
         """The cross of a line: a game that has not begun is not made, for its row of the queue neither; one that failed or arrived just leaves the card. One
         that is being made or sent stays: Stop is the line's, or the phone's."""
         key = str(key)
-        if self.phone_ask_end(key, 'waiting', 'failed', 'there'):
+        if not self.phone_ask_end(key, 'failed', 'there') and self.phone_ask_end(key, 'waiting'):
             for item in list(self.items.values()):
                 if item.also_for and android_copies.key_of(item.system, item.sha256) == key:
                     item.also_for = ()
@@ -257,7 +255,7 @@ class PhoneServices:
             with self.phone_state_lock:
                 if self.phone_asks.get(game, {}).get('state') in PENDING:
                     continue
-            self.phone_ask_set(game, item.title, item.system, 'waiting')
+            self.phone_ask_set(game, item.title, item.system, 'waiting', line=None)
             asked.append(game)
         return asked
 
@@ -284,6 +282,8 @@ class PhoneServices:
 
     def android_beside(self, item, key, report, path):
         """The PC's game is published: nothing here may spoil its conversion."""
+        if 'android' not in item.also_for and self.phone_copies.get(key) is None:
+            return                                  # its cross was touched since the line took it
         def make():
             from .compiled_games import game_from_report
             from .special_controls import is_gun_game
@@ -300,7 +300,7 @@ class PhoneServices:
         if self.phone_copies is None or 'android' not in item.also_for:
             return
         key = android_copies.key_of(item.system, item.sha256)
-        if result.get('status') not in ('success', 'current', 'existing') or not result.get('report'):
+        if result.get('status') not in ('success', 'current', 'existing') or self.cancel.is_set():      # after a Stop nothing is begun again
             self.phone_ask_end(key, *PENDING)
             return
         with self.phone_state_lock:
@@ -310,9 +310,12 @@ class PhoneServices:
         def ask():
             from .compiled_games import game_from_report
             try:
-                game = game_from_report(Path(result['report']), Path(result['executable']).parent, source=str(item.path))
+                if result.get('report'):
+                    game = game_from_report(Path(result['report']), Path(result['executable']).parent, source=str(item.path))
+                else:                               # left as it was: « overwrite » is off
+                    game = next((game for game in self.compiled_inventory.snapshot() if (game.system, game.identity) == (item.system, item.sha256)), None)
                 self.phone_ask_end(key, 'waiting')
-                if not self.phone_fresh(game):
+                if game is not None and not self.phone_fresh(game):
                     self.phone_ask([game])
             except (OSError, ValueError, KeyError, TypeError):
                 self.phone_ask_end(key, *PENDING)
@@ -430,7 +433,7 @@ class PhoneServices:
         finally:
             self.phone_served.pop(phone.id, None)
             with self.phone_state_lock:             # what was on its way when the phone went
-                for key in [key for key, ask in self.phone_asks.items() if ask['state'] == 'sending' and ask.get('phone') == phone.id]:
+                for key in [key for key, ask in self.phone_asks.items() if ask['state'] in ('making', 'sending') and ask.get('phone') == phone.id]:
                     del self.phone_asks[key]
             self.phone_changed()
             self.channel.event('transfer', kind='phone', name='', done=0, total=0, on=False)         # a transfer cut in the middle leaves no bar
@@ -454,16 +457,22 @@ class PhoneServices:
 
         def told(state, row=None, **values):
             key = row and row['key']
+
+            def show(state, **more):
+                with self.phone_state_lock:         # asked for here too, and still to be made: that line stays
+                    if state != 'making' and (ask := self.phone_asks.get(key)) is not None and ask['state'] in PENDING:
+                        return
+                self.phone_ask_set(key, row['title'], row['system'], state, phone=phone.id, **more)
             if state == 'sending':
-                self.phone_ask_set(key, row['title'], row['system'], 'sending', share=values['done'] / max(1, values['size']), phone=phone.id)
+                show('sending', share=values['done'] / max(1, values['size']))
                 self.channel.event('transfer', kind='phone', name=row['title'], done=values['done'], total=values['size'], on=values['done'] < values['size'])
             elif state == 'making':
-                self.phone_ask_set(key, row['title'], row['system'], 'making')
+                show('making')
             elif state == 'received':
-                self.phone_ask_set(key, row['title'], row['system'], 'there')
+                show('there')
                 self.log_tr('phone_received', title=row['title'], name=phone.name)
             elif state == 'failed':
-                self.phone_ask_set(key, row['title'], row['system'], 'failed', why=values.get('why', ''))
+                show('failed', why=values.get('why', ''))
                 self.channel.event('transfer', kind='phone', name=row['title'], done=0, total=0, on=False)
                 self.log_tr('phone_failed', title=row['title'], reason=values.get('why', ''))
             elif state == 'connected':
@@ -567,6 +576,7 @@ class PhoneServices:
 
     def phone_on_the_line(self, game, work):
         """One game made while its phone waits: what `work` gives, or what stopped it."""
+        from .core import StopRequested
         done, out = threading.Event(), {}
         if self.phone_halted:
             self.phone_halted = False
@@ -586,6 +596,6 @@ class PhoneServices:
             if self.line is not line and not done.wait(1):
                 raise phone_link.Stopped(self.tr('phone_stopped'))
         if 'error' in out:
-            raise phone_link.Stopped(self.tr('phone_stopped')) if stopped else out['error']
+            raise phone_link.Stopped(self.tr('phone_stopped')) if stopped or isinstance(out['error'], StopRequested) else out['error']
         self.phone_halted = stopped                 # « finish the running games »: this one goes to the phone, no other is begun
         return out['value']

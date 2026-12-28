@@ -43,7 +43,7 @@ class Calls {
     static final Pattern ASK = Pattern.compile("RETRO-RECOMP PHONE \\d{1,4}\\? ([0-9a-f]{32})");         // a computer of any version is answered: one of the two can then say which is to be updated
     private static final long MB = 1 << 20;
     /** What the computer has that this phone can take: `state` new, update or same; `here`: its Android version is made already; `tick`: ticked at first. `place`: its file on this phone. */
-    static final class Offer { String system, identity, console, file, title, state, place; boolean ready, here, tick; String key() { return console + "/" + file; } }
+    static final class Offer { String system, identity, console, file, title, state, place; boolean ready, here, tick; String key() { return console + "/" + file; } String dump() { return system + ":" + identity; } }
     /** What the app keeps, and what it knows of its phone. */
     interface Keeper {
         String phone();
@@ -209,6 +209,7 @@ class Calls {
     static boolean plain(String name) {
         return !name.isEmpty() && name.getBytes(StandardCharsets.UTF_8).length <= 240 && !name.startsWith(".") && name.indexOf('/') < 0 && name.indexOf('\0') < 0 && !name.equals("datas") && !name.endsWith(".part");
     }
+    static final String FORMER = "former.json";                         // what was said of a game deleted here: its saves stay, under the name it gave them
     static final String OWN_COVER = "own-cover";                         // beside a cover the player chose: no update replaces it
 
     private final class Call {
@@ -278,7 +279,7 @@ class Calls {
             boolean has;
             synchronized (Calls.this) {
                 last = System.currentTimeMillis(); has = listed;
-                for (Offer o : wanted.values()) list.put(new JSONObject().put("console", o.console).put("file", o.file));
+                for (Offer o : wanted.values()) list.put(new JSONObject().put("console", o.console).put("file", o.file).put("identity", o.identity));
             }
             say(200, new JSONObject().put("wanted", list).put("listed", has).put("contract", keeper.contract()));
             keeper.changed();
@@ -416,7 +417,10 @@ class Calls {
         /** A game names its saves by the title it was converted under, then its dump. The same game under another title: they take the name the new one looks for. None is ever written over. */
         private void saves(File card, Offer o, File datas) throws IOException, JSONException {
             if (o.identity.length() < 12) return;
-            JSONArray old = saves(new File(card, "card.json")), now = saves(new File(card, "card.new"));
+            File former = new File(card, "card.json");
+            for (File one : folders(card.getParentFile())) if (!former.isFile()) { File left = new File(one, FORMER); if (left.isFile() && o.identity.equals(said(left).optString("identity"))) former = left; }       // deleted here, and back
+            JSONArray old = saves(former), now = saves(new File(card, "card.new"));
+            if (former.getName().equals(FORMER)) former.delete();
             if (old == null || now == null) return;
             String dump = "-" + o.identity.substring(0, 12);
             for (int i = 0; i < Math.min(old.length(), now.length()); ++i) {
@@ -430,7 +434,8 @@ class Calls {
                 }
             }
         }
-        private JSONArray saves(File card) throws IOException, JSONException { if (!card.isFile()) return null; try (InputStream f = new FileInputStream(card)) { return new JSONObject(new String(all(f), StandardCharsets.UTF_8)).optJSONArray("saves"); } }
+        private JSONArray saves(File card) throws IOException, JSONException { return said(card).optJSONArray("saves"); }
+        private JSONObject said(File card) throws IOException, JSONException { if (!card.isFile()) return new JSONObject(); try (InputStream f = new FileInputStream(card)) { return new JSONObject(new String(all(f), StandardCharsets.UTF_8)); } }
         private void drain(long left) throws IOException { byte[] some = new byte[1 << 16]; while (left > 0) left -= read(some, 0, (int)Math.min(some.length, left)); }
         private String held(File card) {
             try (InputStream f = new FileInputStream(new File(card, "card.json"))) { return new JSONObject(new String(all(f), StandardCharsets.UTF_8)).optString("sha256"); } catch (IOException | JSONException none) { return ""; }

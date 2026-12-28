@@ -623,6 +623,8 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
             if server:
                 self.instance_server = server
                 serve_instance(server, lambda: self.channel.event('raise'))
+        if self.phone_available():
+            android_build.clean()               # this converter is the one that runs: what another left in the middle, before any line opens
         from .console_menu import alphabetical, family, machine_tip, maker, menu_label
         output, _ = preferred_games_root(self.saved)
         from .multiplayer_services import handheld

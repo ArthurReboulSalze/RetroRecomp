@@ -64,6 +64,19 @@ class FolderTests(Kept):
             self.copies.put(broken)
         self.assertEqual(self.copies.get(key('a')), one)
 
+    def test_a_folder_windows_holds_loses_no_copy(self):
+        from retrorecomp import anvil
+        one, real = self.put('a'), anvil._rename_retrying
+
+        def held(source, target, *seconds):
+            if source.name.endswith('.new'):
+                raise PermissionError('in use')
+            real(source, target, *seconds)
+        fresh = self.made('a', mark='n')
+        with patch.object(anvil, '_rename_retrying', held), self.assertRaises(PermissionError):
+            self.copies.put(fresh)
+        self.assertEqual((self.copies.get(key('a')), (one.folder / 'Duck Hunt').is_file()), (one, True))
+
     def test_a_converter_closed_in_the_middle_loses_no_copy(self):
         one = self.put('a')
         os.replace(one.folder, one.folder.with_name(one.folder.name + '.old'))
@@ -107,6 +120,8 @@ class RowTests(Kept):
 
     def test_two_games_of_one_name_are_two_games(self):
         self.assertEqual([(row['identity'][0], row['file']) for row in self.copies.rows([self.game('b', 'Sonic'), self.game('a', 'Sonic')])], [('a', 'Sonic'), ('b', 'Sonic (2)')])
+        self.put('b', title='Sonic')                # ready: first in the list, under the name it had
+        self.assertEqual([(row['identity'][0], row['file']) for row in self.copies.rows([self.game('b', 'Sonic'), self.game('a', 'Sonic')])], [('b', 'Sonic (2)'), ('a', 'Sonic')])
 
 
 class Line:
@@ -202,12 +217,19 @@ class BridgeTests(Kept):
             self.owner.op_phone_drop(key('a'))
             self.assertEqual(self.states(), left)
 
-    def test_the_cross_of_a_row_takes_its_choice_too(self):
+    def test_the_cross_of_a_row_that_waits_takes_its_choice_too(self):
         item = self.row()
         self.owner.op_row_android(['r1'])
         self.owner.phone_rows_asked(['r1'])
+        self.owner.android_also(item)               # the line has taken it already
         self.owner.op_phone_drop(key('a'))
         self.assertEqual((item.also_for, self.states()), ((), {}))
+        item.also_build({}, None)
+        self.assertEqual((self.copies.all(), self.states()), ({}, {}))
+        self.owner.op_row_android(['r1'])
+        self.owner.phone_ask_set(key('a'), 'A', 'nes', 'failed')
+        self.owner.op_phone_drop(key('a'))
+        self.assertEqual(item.also_for, ('android',), 'it only leaves the card')
 
     def test_the_switch_is_off_at_first_turned_on_by_a_number_and_remembered(self):
         self.assertFalse(self.owner.op_phone()['serving'])
@@ -331,6 +353,40 @@ class BridgeTests(Kept):
         self.owner.android_after(item, {'status': 'error'})
         self.assertEqual(self.states(), {})
 
+    def threads(self):
+        for name in ('row', 'line'):
+            for thread in threading.enumerate():
+                if thread.name == 'retro-recomp-phone-' + name:
+                    thread.join(5)
+
+    def test_after_a_stop_nothing_is_begun_again(self):
+        item = self.row()
+        self.game('a')
+        self.owner.op_row_android(['r1'])
+        self.owner.phone_rows_asked(['r1'])
+        self.owner.cancel.set()
+        self.owner.android_after(item, {'status': 'success', 'report': 'r', 'executable': 'x'})
+        self.threads()
+        self.assertEqual((self.states(), self.line.tasks), ({}, []))
+
+    def test_a_row_left_as_it_was_gets_its_android_version(self):
+        item = self.row()                           # « overwrite » is off: no report comes with it
+        self.game('a')
+        self.owner.op_row_android(['r1'])
+        self.owner.phone_rows_asked(['r1'])
+        self.owner.android_after(item, {'status': 'existing', 'executable': 'x'})
+        self.threads()
+        self.line.run()
+        self.assertEqual(list(self.copies.all()), [key('a')])
+
+    def test_a_row_asked_again_waits_on_the_new_line(self):
+        self.row()
+        self.owner.op_row_android(['r1'])
+        self.owner.phone_ask_set(key('a'), 'A', 'nes', 'failed', line=object())
+        self.owner.phone_rows_joined(self.owner.phone_rows_asked(['r1']), self.line)
+        self.owner.phone_line_over(self.line)
+        self.assertEqual(self.states(), {})
+
     def test_rows_no_line_took_wait_for_nothing(self):
         self.row()
         self.owner.op_row_android(['r1'])
@@ -383,6 +439,32 @@ class BridgeTests(Kept):
         self.assertEqual(self.visit(during), {'A': 'there'})
         self.assertEqual((seen, self.owner.op_phone()['ready']), ([0.25, {'A': 'there', 'B': 'making'}, {'A': 'there'}], 2))
         self.assertEqual(self.visit(lambda *parts: None), {}, 'seen the last time')
+
+    def test_a_phone_that_goes_leaves_nothing_on_the_card(self):
+        self.game('b')
+
+        class Transfer:
+            def __init__(this, link, rows, copy, make, told, *more, **named):
+                this.told, this.rows = told, rows
+
+            def run(this):
+                this.told('making', this.rows()[0])         # and the phone is gone before anything is made
+        with patch.object(phone_link, 'Transfer', Transfer):
+            self.owner.phone_served['A'] = threading.Event()
+            self.owner.phone_serve(phone_link.Phone('A', 'Galaxy', 'w', '192.0.2.7'))
+        self.assertEqual((self.states(), self.owner.phone_served), ({}, {}))
+
+    def test_what_was_asked_for_here_is_made_though_a_phone_fetches_the_older_one(self):
+        self.game('a')
+        self.put('a', title='A', mark='old')
+        self.convert('a')
+
+        def during(told, rows, copy, make):
+            told('sending', rows()[0], done=1, size=4)
+            told('received', rows()[0])
+        self.assertEqual(self.visit(during), {'A': 'waiting'})
+        self.line.run()
+        self.assertEqual((self.states(), self.copies.get(key('a')).made), ({}, 'm'))
 
     def test_an_app_that_starts_fewer_games_is_to_be_updated(self):
         self.visit(lambda *parts: None, contract=0)

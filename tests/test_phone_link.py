@@ -26,6 +26,7 @@ class FakePhone:
     def __init__(self, code='482915', wanted=()):
         self.code, self.token, self.wanted, self.offered = code, WORD, [list(one) for one in wanted], None
         self.steps, self.files, self.told, self.pieces, self.cut, self.spoil, self.lose, self.full = [], {}, [], {}, 0, 0, 0, False
+        self.dumps = {}                 # which game a name was when it was ticked, when the list says another since
         phone = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -40,7 +41,7 @@ class FakePhone:
                 self.wfile.write(data)
 
             def asked(self):
-                return {'wanted': [{'console': c, 'file': f} for c, f in phone.wanted], 'listed': phone.offered is not None}
+                return {'wanted': [{'console': c, 'file': f, 'identity': phone.dumps.get(f, f)} for c, f in phone.wanted], 'listed': phone.offered is not None}
 
             def known(self, digest):
                 number, _, proof = self.headers.get('X-Proof', ' ').partition(' ')
@@ -65,10 +66,12 @@ class FakePhone:
                     phone.lists = getattr(phone, 'lists', 0) + 1
                     return self.answer(200, self.asked())
                 phone.told.append((body['state'], body['file'], body['why']))
+                if body['state'] == 'making' and getattr(phone, 'reopened', False):
+                    phone.offered, phone.reopened = None, False
                 phone.steps.append((body['step'], body['lines']) if 'step' in body else None)
                 if body['state'] == 'failed' and [body['console'], body['file']] in phone.wanted:
                     phone.wanted.remove([body['console'], body['file']])
-                return self.answer(200, {})
+                return self.answer(200, self.asked())
 
             def do_GET(self):
                 if self.known(hashlib.sha256(b'').hexdigest()):
@@ -146,7 +149,7 @@ class PhoneLinkTests(unittest.TestCase):
         yield self.root / row['key'] if (self.root / row['key']).is_dir() else None
 
     def rows(self, **more):
-        return [{'key': f'nes-{number}', 'system': 'nes', 'console': 'Nintendo NES', 'file': name, 'title': name, 'ready': True, 'size': 0, **more} for number, name in enumerate(('Dr. Mario', 'Pokémon'))]
+        return [{'key': f'nes-{number}', 'system': 'nes', 'identity': name, 'console': 'Nintendo NES', 'file': name, 'title': name, 'ready': True, 'size': 0, **more} for number, name in enumerate(('Dr. Mario', 'Pokémon'))]
 
     def transfer(self, phone, rows=None, make=None, **more):
         rows = rows or self.rows()
@@ -227,6 +230,37 @@ class PhoneLinkTests(unittest.TestCase):
         phone = self.phone(('Nintendo NES', 'Dr. Mario'))
         self.assertEqual(self.transfer(phone, self.rows(size=9)), 0)
         self.assertEqual(phone.told[-1], ('failed', 'Dr. Mario', 'its Android version is not here any more'))
+
+    def test_a_game_is_the_one_that_was_ticked_whatever_the_list_calls_it_now(self):
+        phone = self.phone(('Nintendo NES', 'Sonic (2)'))
+        phone.dumps = {'Sonic (2)': 'Dr. Mario'}
+        self.assertEqual(self.transfer(phone, make=lambda row: self.make({**row, 'file': row['identity']})), 1)
+        self.assertEqual({file: parts['game'][4:13] for (_, file), parts in phone.files.items()}, {'Sonic (2)': b'Dr. Mario'})
+
+    def test_a_ticked_game_that_left_the_computer_is_said(self):
+        phone = self.phone(('Nintendo NES', 'Gone'), ('Nintendo NES', 'Pokémon'))
+        self.assertEqual(self.transfer(phone), 1)
+        self.assertIn(('failed', 'Gone', 'it is not on the computer any more'), phone.told)
+
+    def test_a_page_opened_again_while_a_game_is_made_has_its_list(self):
+        phone = self.phone(('Nintendo NES', 'Dr. Mario'))
+
+        def make(row):
+            phone.reopened = True
+            for _ in range(80):
+                if phone.lists > 1:
+                    return self.make(row)
+                threading.Event().wait(0.1)
+            raise AssertionError('it waits for the end of the making')
+        self.assertEqual(self.transfer(phone, make=make), 1)
+
+    def test_a_phone_that_came_back_is_first_asked_a_small_thing(self):
+        link, calls = self.link(self.phone()), []
+        transfer = phone_link.Transfer(link, list, None, None, find=lambda: '127.0.0.1')
+        transfer.gone = True
+        with unittest.mock.patch.object(link, 'wanted', side_effect=lambda: calls.append('small')):
+            transfer._ask(lambda: calls.append('large'))
+        self.assertEqual(calls, ['small', 'large'])
 
     def test_a_phone_that_takes_no_proof_is_not_forgotten(self):
         link = self.link(self.phone())

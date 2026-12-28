@@ -443,6 +443,21 @@ class LinkTests(unittest.TestCase):
             f'games/Sonic_the_Hedgehog-{start}/Sonic_the_Hedgehog.srm': 'one', f'games/Sonic_the_Hedgehog-{start}.sav': 'two', f'saves/Sonic the Hedgehog-{start}.rrsram': 'three',
             'games/Sonic-ffffffffffff.sav': 'another dump', f'states/Sonic-{start}.rrstate': 'old', f'states/Sonic_the_Hedgehog-{start}.rrstate': 'there'})
 
+    def test_a_game_deleted_and_back_under_another_title_finds_its_saves(self):
+        link, start, console = self.paired(), dump('Duck Hunt')[:12], self.root / f'Cards/{CONSOLE}'
+        save = self.root / f'Games/{CONSOLE}/datas/games/Duck-{start}.sav'
+        save.parent.mkdir(parents=True)
+        save.write_text('mine')
+        (console / 'Duck').mkdir(parents=True)              # Library.delete: the card stays under this name
+        (console / 'Duck/former.json').write_bytes(card('Duck Hunt', saves=['Duck', 'Duck']))
+        self.here(link, 'Duck Hunt', saves=['Duck_Hunt', 'Duck Hunt'])
+        self.assertEqual(([path.name for path in save.parent.iterdir()], (console / 'Duck/former.json').exists()), ([f'Duck_Hunt-{start}.sav'], False))
+
+    def test_the_phone_says_which_game_it_wants(self):
+        link = self.paired()
+        self.asked(link, 'Duck Hunt')
+        self.assertEqual(link.wanted()['wanted'], [{'console': CONSOLE, 'file': 'Duck Hunt', 'identity': dump('Duck Hunt')}])
+
     def test_a_computer_of_another_version_is_answered(self):
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as one:
             one.settimeout(5)

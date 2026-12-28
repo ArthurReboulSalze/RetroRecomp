@@ -323,6 +323,8 @@ def make(game, source: Path, preferences: dict, *, gun: bool = False, emit=print
                     break
         if trouble:
             raise trouble[0]
+        if last.get('status') == 'stopped':
+            raise StopRequested(last.get('message') or 'Stopped.')
         if not library:
             raise NotForPhone(last.get('message') or 'The conversion did not finish.')
         made_so, finished = library[0]

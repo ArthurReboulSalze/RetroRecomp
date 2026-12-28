@@ -98,7 +98,7 @@ class MakeTests(Folder):
             return folder / 'game.so'
         item = batch.BatchItem(self.root / 'duck.nes', 'duck', 'nes', 'a' * 64)
         before = {path: path.read_bytes() for path in self.export.rglob('*') if path.is_file()}
-        with patch.object(batch, 'identify', return_value=item), patch.object(batch, '_convert_in_budget', convert), patch.object(android_build, 'build', build), \
+        with patch.object(batch, 'identify', return_value=item), patch.object(batch, '_convert_in_budget', getattr(self, 'stopped', convert)), patch.object(android_build, 'build', build), \
                 patch.object(android_build, 'folder_of', return_value=self.place), patch.object(android_kit, 'install'), patch.object(android_kit, 'compiler'), patch.object(android_kit, 'cmake'), patch.object(android_build, 'cover', return_value=b'png'), \
                 patch.object(batch._Conversion, 'is_current', return_value=learned), patch('retrorecomp.freshness.upgradable', return_value=None), \
                 patch('retrorecomp.firmware_back.complete', side_effect=lambda game, options, *rest: SimpleNamespace(options=options)):
@@ -132,6 +132,13 @@ class MakeTests(Folder):
     def test_nothing_is_left_of_a_game_that_cannot_be_made(self):
         with self.assertRaisesRegex(android_build.NotForPhone, 'did not pass'):
             self.make(fails=('quick', None))
+        self.assertFalse(self.place.exists())
+
+    def test_a_stop_is_no_failure_of_the_game(self):
+        from retrorecomp.core import StopRequested
+        with patch.object(batch, '_convert_in_budget', return_value={'status': 'stopped'}) as convert, self.assertRaises(StopRequested):
+            self.stopped = convert
+            self.make()
         self.assertFalse(self.place.exists())
 
     def test_a_machine_the_app_does_not_play(self):

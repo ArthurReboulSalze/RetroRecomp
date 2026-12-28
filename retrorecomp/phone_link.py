@@ -14,7 +14,7 @@ UDP PORT  computer: ASK with its own version, 32 hexadecimal digits      phone, 
 TCP PORT  POST /pair {code, pc, rr}    {id, name, token, rr, app}, or 403
           every other call says who calls, X-Pc, and X-Proof: `<n> <HMAC-SHA256(word, nonce|n|method|path|SHA-256 of what is sent)>`; n grows with each call.
           401 {nonce, last, known}     the phone's nonce, another one each time it listens, and the last n it took: the call is made again with them. Not `known`: the word was forgotten there
-          POST /games {pc, games}      {wanted, listed, contract}: what the computer has (Copies.rows); what the player ticked; the games the app can start
+          POST /games {pc, games}      {wanted, listed, contract}: what the computer has (Copies.rows); what the player ticked, by console, file and identity; the games the app can start
           GET  /wanted                 the same answer, asked every second; not `listed`: a page opened since, which asks for the games again
           POST /told {console, file, state, why, step, lines}      `making`, `failed`; while it is made: 0 converted, 1 checked, 2 built for Android, and the log's new lines
           PUT  /file/<console>/<file>/<card|cover|game>      X-SHA256; 201 once the file is whole. The game comes last and puts the three in place.
@@ -244,8 +244,8 @@ class Link:
     def wanted(self) -> dict:
         return self._call('GET', '/wanted')[1]
 
-    def tell(self, console: str, file: str, state: str, why: str = '', **more) -> None:
-        self._call('POST', '/told', {'console': console, 'file': file, 'state': state, 'why': why[:300], **more})
+    def tell(self, console: str, file: str, state: str, why: str = '', **more) -> dict:
+        return self._call('POST', '/told', {'console': console, 'file': file, 'state': state, 'why': why[:300], **more})[1]
 
     def send(self, console: str, file: str, part: str, path: Path, sent=None) -> bool:
         """One file; True once the phone holds it whole, under the digest given here."""
@@ -273,15 +273,19 @@ class Transfer:
         self.link, self.rows, self.copy, self.make, self.told, self.progress, self.version = link, rows, copy, make, told, progress, version
         self.stop, self.pause, self.lost_seconds = stop or threading.Event(), pause, lost_seconds
         self.find = find or (lambda: next((one.address for one in search([link.phone]) if one.id == link.phone.id and one.token), None))
+        self.listing: list[dict] = []   # the rows last given
         self.gone = False               # it went silent: nothing is said to its address before it has proved again that it is there
 
     def _ask(self, call):
+        again = self.gone
         if self.gone:
             address = self.find()
             if not address:
                 raise Lost('not found')
             self.link.phone.address, self.gone = address, False
         try:
+            if again:
+                self.link.wanted()      # a small call first: a page opened again wants new proofs, and a large file refused half-way could not learn it
             return call()
         except Lost:
             self.gone = True
@@ -313,7 +317,8 @@ class Transfer:
                 if now.get('lines') or now.get('step') != step or time.monotonic() - last >= every:
                     step, last = now.get('step'), time.monotonic()
                     with contextlib.suppress(Lost, Refused):
-                        self._ask(lambda: self.link.tell(row['console'], row['file'], 'making', **now))
+                        if self._ask(lambda: self.link.tell(row['console'], row['file'], 'making', **now)).get('listed') is False:
+                            self._ask(lambda: self.link.offer(self.listing))        # its page was opened again: it shows the games without waiting for this one
         thread = threading.Thread(target=speak, daemon=True, name='retro-recomp-phone')
         thread.start()
         try:
@@ -330,12 +335,22 @@ class Transfer:
                 now = self.version()
                 if not answer.get('listed') or now != seen:             # the first time, for a page opened again since, and when an Android version is ready or gone here
                     opened = not answer.get('listed')
-                    rows, seen = {(row['console'], row['file']): row for row in self.rows()}, now
-                    answer = {**self._patiently(lambda: self.link.offer(list(rows.values()))), 'listed': True}
+                    self.listing, seen = self.rows(), now
+                    rows = {(row['console'], row['identity']): row for row in self.listing}
+                    answer = {**self._patiently(lambda: self.link.offer(self.listing)), 'listed': True}
                     if opened:
                         failed = set()
                         self.told('connected', contract=answer.get('contract'))
-                asked = [rows[key] for one in answer.get('wanted') or () if (key := (one.get('console'), one.get('file'))) in rows and key not in failed]
+                asked = []
+                for one in answer.get('wanted') or ():
+                    console, file, row = one.get('console'), one.get('file'), rows.get((one.get('console'), one.get('identity')))
+                    if (console, file) in failed:
+                        continue
+                    if row is None:                 # its PC game and its Android version left since it was ticked
+                        failed.add((console, file))
+                        self._patiently(lambda: self.link.tell(console, file, 'failed', 'it is not on the computer any more'))
+                    else:
+                        asked.append({**row, 'file': file})         # under the name it was ticked by, whatever the list calls it now
                 row = next((row for row in asked if row.get('size')), asked[0] if asked else None)      # what is here goes before what is still to be made
                 if row is None:
                     self.stop.wait(self.pause)

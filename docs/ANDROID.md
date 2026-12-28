@@ -41,7 +41,7 @@ The app is called **Retro-Recomp Beta**.
 ROM of the queue, then « Convert for Android ». It is marked « ready » on the phone, at the top of the list. The PC keeps these versions, for the next phone too: about 3 MB a game.
 
 **What is where.** The phone's list says what is new and what has a newer version. A newer version that is ready is ticked for you, and your save stays with its game.
-A game deleted on one side stays on the other. After an update of Retro-Recomp on the PC nothing is made again by itself: the version you have still plays.
+A game deleted on one side stays on the other. The page shows the games of one PC, the first that answers: with two, turn « My phone » off on the other. After an update of Retro-Recomp on the PC nothing is made again by itself: the version you have still plays.
 
 If the PC does not find the phone, it asks for the address that the phone shows under the number. The three last digits of the number are the end of that
 address. If the phone finds no network, look at its settings: some phones (LineageOS) can forbid the network to one app.

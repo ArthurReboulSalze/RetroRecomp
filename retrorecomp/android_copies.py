@@ -94,6 +94,7 @@ class Copies:
 
     def put(self, made: Path) -> Copy:
         """The folder android_build left becomes this game's copy; the one before stays whole until then."""
+        from .anvil import _rename_retrying
         fresh = read(made)
         if fresh is None:
             raise RuntimeError('The Android version of this game is not whole.')
@@ -107,8 +108,13 @@ class Copies:
             self._free(fresh.key)
             shutil.rmtree(former, ignore_errors=True)
             if place.exists():
-                os.replace(place, former)
-            os.replace(coming, place)
+                _rename_retrying(place, former)
+            try:
+                _rename_retrying(coming, place)
+            except OSError:
+                if former.exists():
+                    _rename_retrying(former, place)
+                raise
             shutil.rmtree(former, ignore_errors=True)
             copy = self._copies[fresh.key] = read(place)
             self.version += 1
@@ -154,11 +160,11 @@ class Copies:
         alone = [{'key': copy.key, 'system': copy.system, 'identity': copy.identity, 'console': copy.console, 'file': copy.file, 'title': copy.title, 'ready': True, 'made': copy.made}
                  for key, copy in copies.items() if key not in known]
         rows, taken = [], set()
-        for row in sorted([*games, *alone], key=lambda row: (row['key'] not in copies, row['title'].casefold(), row['console'], row['key'])):
+        for row in sorted([*games, *alone], key=lambda row: row['key']):        # the names do not depend on what is ready: a game keeps its own while the phone waits for it
             copy, name, number = copies.get(row['key']), row['file'], 2
             while (row['console'], name) in taken:              # two games of one name, a hack in a folder of its own: two games there too
                 name, number = f"{row['file']} ({number})", number + 1
             taken.add((row['console'], name))
             rows.append({**row, 'file': name, 'size': copy.size if copy else 0, 'sha256': copy.sha256 if copy else '', 'converted': copy.converted if copy else 0,
                          'contract': copy.contract if copy else CONTRACT})
-        return rows
+        return sorted(rows, key=lambda row: (not row['size'], row['title'].casefold(), row['console'], row['key']))
