@@ -58,6 +58,13 @@ def _by_rows(draw: str, when: str = '1', first: str = '', y: str = 'y', end: str
             + f'            if (rr_row_limits(t, {y}, &sx, &{end})) {draw}\n            continue;\n        }}\n#endif\n')
 
 
+def _whole(shade: str, light: str = '') -> str:
+    """Before the engine's loop over the rows of a textured triangle, its vertices sorted: the triangle drawn whole by ours, when it can be."""
+    vertices = ',\n            '.join(f'{{(float)u{i}, (float)v{i}, q{i}, (float)u{i} * q{i}, (float)v{i} * q{i}{light.format(i=i)}}}' for i in range(3))
+    return ('#ifndef RR_REFERENCE\n    {\n        const RowTriangle in = {x0, y0, x1, y1, x2, y2, {\n            ' + vertices + '},\n            clut_x, clut_y, texpage};\n'
+            f'        if (rr_triangle(t, &in, perspective, {shade})) return;\n    }}\n#endif\n')
+
+
 # A branch of the card's shader beside the engine's nearest and bilinear: the 3-point filter of the other core's row, from its public description (the
 # Nintendo 64's: the three texels of the triangle the point is in, weighed by its place in it). tools/psxr_card_selftest.py.
 THREE_POINT = ''.join(f'    "{line}\\n"\n' for line in (
@@ -130,8 +137,10 @@ FIXES = (
         (777, '#ifndef RR_REFERENCE\n#include "psxr_rows.h"\n#endif\n'),
         (803, _by_rows('rr_plain_row(t, y, sx, ex, NULL, color);')),
         (910, _by_rows('rr_shaded_row(t, y, sx, ex, xa, span, ra, rb, ga, gb, ba, bb);', 'span > 0')),
+        (989, _whole('g_raw_texture ? 0 : 1')),
         (1044, _by_rows('rr_row_for(texpage, perspective, g_raw_texture ? 0 : 1)(t, y, sx, ex, &in, clut_x, clut_y, texpage);', '!g_texture_filter',
                         'const RowIn in = {xa, span, ua, ub, va, vb, qa, qb, uqa, uqb, vqa, vqb, 0, 0, 0, 0, 0, 0};')),
+        (1156, _whole('raw_texture ? 0 : 2', ', (float)r{i}, (float)g{i}, (float)b{i}')),
         (1223, _by_rows('rr_row_for(texpage, perspective, raw_texture ? 0 : 2)(t, y, sx, ex, &in, clut_x, clut_y, texpage);', '!g_texture_filter',
                         'const RowIn in = {xa, span, ua, ub, va, vb, qa, qb, uqa, uqb, vqa, vqb, ra, rb, ga, gb, ba, bb};')),
         (1322, _by_rows('rr_plain_row(t, py, sx, end, NULL, color);', '1', 'int end = ex + 1;', 'py', 'end')),
