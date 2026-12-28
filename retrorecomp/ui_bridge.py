@@ -19,7 +19,7 @@ import threading
 import time
 import types
 
-from . import core_budget, run_priority, version_text
+from . import android_build, core_budget, run_priority, version_text
 from .batch import BatchItem
 from .conversion_run import BatchSide, RunHost, check_firmware
 from .cover_requests import COVER_EXTENSIONS
@@ -661,7 +661,7 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
                 'multi_open': self.saved.get('multi_open') is True,
                 'queue_columns': columns(self.saved.get('queue_columns')), 'games_columns': columns(self.saved.get('games_columns')),
                 'roms': str(ROOT / 'ROMS'), 'home': str(Path.home()), 'assets': str(ASSETS / 'assets'),
-                'rom_patterns': rom_patterns().split(), 'sending_available': SENDING_AVAILABLE, 'phone': self.op_phone()['available'],
+                'rom_patterns': rom_patterns().split(), 'sending_available': SENDING_AVAILABLE, 'phone': self.phone_available(), 'android_systems': list(android_build.MACHINES),
                 'max_jobs': core_budget.max_conversions(), 'target': target_id(), 'boxart': str(ROOT / 'BoxArt'),
                 'cover_patterns': ['*' + suffix for suffix in COVER_EXTENSIONS],
                 'ready_en': tr('ready', 'en'), 'start_front_end': self.saved.get('start_front_end') is True,
@@ -975,6 +975,7 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
                 item.cover = Path(choice['cover'])
             if choice.get('replace_earlier') is True:
                 item.replace_earlier = True
+            item.also_for = tuple(choice.get('also_for') or ())
         return kept
 
     def forget_restored(self, item):
@@ -1061,6 +1062,7 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
         row = {name: getattr(item, name, None) for name in ITEM_FIELDS}
         row.update(key=key, path=str(item.path), status=prepared['status'], result=prepared.get('result'),
                    cover=bool(item.cover), set_aside=prepared.get('set_aside'), reported=self.reported(item),
+                   **({'android': True} if 'android' in item.also_for else {}),
                    files=grouped_files(item.path))         # the discs of a set grouped here: where the game is, for the player
         return row
 
@@ -1242,14 +1244,20 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
         return {'options': options, 'output': output, 'per_console': per_console, 'jobs': shared_jobs,
                 'use_shared': use_shared, 'pad_light': pad_light_choice(self.saved)}
 
-    def op_convert(self, keys, new_only=False, copies=None, remove_copies=False):
+    def op_convert(self, keys, new_only=False, copies=None, remove_copies=False, android=False):
         """Convert these rows (the window's order): a new line, or the rows join the running one. `new_only` (« Convert all »
         during a run): a running line takes only the rows it does not hold yet, or that failed in it. `copies`: the question asked
-        before (op_copies), `remove_copies`: it was answered « Remove them »."""
+        before (op_copies), `remove_copies`: it was answered « Remove them ». `android`: « Convert for Android », these rows make both."""
+        for_phone = []
+        if android:
+            self.op_row_android(keys, True)
+            for_phone = self.phone_rows_asked(keys)
         asked = self.copies_answered(copies, remove_copies)
         try:
             return self.convert_rows(keys, new_only, asked)
         finally:
+            if for_phone:
+                self.phone_rows_joined(for_phone, self.line)
             asked.rest(self.log)            # nothing left in it when a line took the rows
 
     def convert_rows(self, keys, new_only, asked):
@@ -1391,6 +1399,7 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
             self.send_discoveries_soon()     # this account's new discoveries leave (at most every SEND_EVERY)
             self.send_counts()               # and the number of games recompiled with them
         self.apply_dropped_covers()          # the images given during the run reach their games now
+        self.phone_line_over(line)           # what was asked for the phone and never began
         self.start_deferred()
 
     def announce(self, record):

@@ -14,6 +14,7 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -59,6 +60,7 @@ final class Library {
     void take(List<Game> found) {
         games.clear();
         for (Game g : found) if (g.file.exists()) { g.favorite = part("favorites").optBoolean(g.key); g.played = part("played").optLong(g.key); name(g, part("names").optString(g.key)); games.add(g); }
+        back(games);
     }
     /** By what it holds: a title may well have a dot in it (« Dr. Mario »), and a file still arriving is no game. */
     private static boolean isGame(File file) {
@@ -160,12 +162,26 @@ final class Library {
     /** The eight last ones: the word of a computer that is gone does not stay for ever. */
     synchronized void know(String token, String name) { List<String> old = computers(); if (old.size() >= 8) part("computers").remove(old.get(0)); mark("computers", token, name); }
     synchronized void forgetComputers() { player.remove("computers"); save(); }
-    /** The mark of a game received, null when it is not here; a game put here by hand has none, so it can always be made again. */
-    String made(String console, String file) {
-        if (!new File(root, "Games/" + console + "/" + file).isFile()) return null;
-        try (FileInputStream in = new FileInputStream(new File(root, "Cards/" + console + "/" + file + "/card.json"))) { return new JSONObject(Shared.text(in)).optString("made"); }
-        catch (IOException | JSONException none) { return ""; }
+    String app = "";
+    /** The games that came from a computer, as it asks for them (Calls); one put here by hand says nothing of its dump. */
+    JSONArray held() throws JSONException {
+        JSONArray out = new JSONArray();
+        File[] consoles = new File(root, "Games").listFiles(File::isDirectory);
+        if (consoles != null) for (File console : consoles) {
+            File[] found = console.listFiles(Library::isGame);
+            if (found != null) for (File file : found) try (FileInputStream in = new FileInputStream(new File(root, "Cards/" + console.getName() + "/" + file.getName() + "/card.json"))) {
+                JSONObject card = new JSONObject(Shared.text(in));
+                String system = said(card, "system", ""), identity = said(card, "identity", "");
+                if (system.isEmpty() || identity.isEmpty()) continue;
+                out.put(new JSONObject().put("system", system).put("identity", identity).put("console", console.getName()).put("file", file.getName())
+                    .put("made", card.optString("made")).put("sha256", card.optString("sha256")).put("converted", card.optLong("converted")));
+            } catch (IOException | JSONException none) { /* a game put here by hand */ }
+        }
+        return out;
     }
+    /** Deleted here by the player, by machine and dump: no computer sends them by itself. One that is ticked again, or asked for again on a computer, is none of them any more. */
+    synchronized List<String> without() { List<String> out = new ArrayList<>(); part("without").keys().forEachRemaining(out::add); return out; }
+    private void back(List<Game> here) { List<String> without = without(); for (Game g : here) if (without.contains(g.key)) mark("without", g.key, null); }
 
     /** The game and what the PC said of it go; its saves (`datas`) stay, and so do its favourite and its name, for the day it comes back. */
     boolean delete(Game g) {
@@ -174,6 +190,7 @@ final class Library {
         if (card != null) for (File one : card) one.delete();
         g.card.delete();
         games.removeIf(one -> one.file.equals(g.file));
+        mark("without", g.key, Boolean.TRUE);
         return true;
     }
 }

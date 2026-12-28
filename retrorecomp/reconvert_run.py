@@ -271,6 +271,8 @@ class ReconvertSide:
                 target.parent, item.sha256, executable=target.name, fallback=item.key)
             folder.mkdir(parents=True,exist_ok=True)
             games_at_once=console_jobs(jobs,per_console,game.system)
+            if (also := getattr(window, 'android_also', None)) is not None:
+                also(item)                          # its Android version, when there is one, never falls behind it
             try:
                 result = _convert_in_budget(games_at_once,0,item,len(chosen),get_profile(item.system),target.parent,
                     folder,target,[],lambda text:window.messages.put(('log',text)),

@@ -1643,6 +1643,7 @@ retrorecomp/amiga_vamiga_ports.py
 retrorecomp/amiga_vamiga_session.py
 retrorecomp/amiga_whdload.py
 retrorecomp/android_build.py
+retrorecomp/android_copies.py
 retrorecomp/android_kit.py
 retrorecomp/announcement.py
 retrorecomp/anvil.py
@@ -2363,6 +2364,7 @@ tests/test_amiga_vamiga_display.py
 tests/test_amiga_vectors.py
 tests/test_amiga_whdload.py
 tests/test_android_build.py
+tests/test_android_copies.py
 tests/test_announcement.py
 tests/test_anvil.py
 tests/test_anvil_git.py

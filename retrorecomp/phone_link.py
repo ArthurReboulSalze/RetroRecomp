@@ -1,21 +1,23 @@
-"""The transfer of games to the Android app, from the computer's side (Arthur, 27 December 2026).
+"""The transfer of games to the Android app, from the computer's side (Arthur, 27 and 28 December 2026).
 
-A transfer, not a copy: the phone asks, the computer makes the phone's version of the game (android_build), sends it, waits for the phone's
-word that the file is whole, then removes its own. An update is the same thing again and takes the place of the one on the phone.
+The phone's version of a game is made here (android_build) and kept (android_copies). The phone gets by itself those that were asked for here, newer ones
+in the place of the older; for anything else its player ticks it on the page « My PC », and it is made then. Each file is checked at its arrival.
 
-The phone listens, only while its « My PC » page or a transfer is on its screen, and the computer calls it: a computer that listened would
+The phone listens while the app is on its screen, never while a game is played, and the computer calls it: a computer that listened would
 need a rule in its firewall. The first time the phone shows a number, typed here once; it answers with a word both keep. Plain HTTP on the
 player's own network, nothing encrypted (his choice): what is said can be overheard there. A stranger that only speaks gets nothing: the phone
 takes a number once, and files only from a computer it knows; this computer says its word, and sends, only to a phone that has just proved
 that it holds the same word at that very address, and the number, whose three last digits are the end of the phone's address, to that address only. The saves are in no request.
 
-UDP PORT  computer: ASK, 32 hexadecimal digits      phone: {"rr": 2, "id", "name", "proofs": [HMAC-SHA256(word, digits|address)...]}
-TCP PORT  POST /pair {code, pc}        {id, name, token}, or 403
-          POST /games {pc, games}      {wanted, listed}: what the computer has; what the player ticked
-          GET  /wanted                 the same answer, asked every second; not `listed`: a page opened since, which asks for the games again
+UDP PORT  computer: ASK with its own version, 32 hexadecimal digits      phone, to any version: {"rr": its version, "app", "id", "name", "proofs": [HMAC-SHA256(word, digits|address)...]}
+TCP PORT  POST /pair {code, pc, rr}    {id, name, token, rr, app}, or 403
+          GET  /have                   {games: [{system, identity, console, file, made, sha256, converted}], without: [machine:dump deleted there], room, contract, app}
+          POST /games {pc, games}      {wanted, listed, page}: what the computer has; what comes: the rows with `send`, and what the player ticked (`tick`: ticked at first)
+          GET  /wanted                 the same answer, asked every second or two; not `listed`: the app was opened since, and asks for the games again
           POST /told {console, file, state, why, step, lines}      `making`, `failed`; while it is made: 0 converted, 1 checked, 2 built for Android, and the log's new lines
           PUT  /file/<console>/<file>/<card|cover|game>      X-SHA256; 201 once the file is whole. The game comes last and puts the three in place.
-                                       404: not ticked there (any more), 507: no room
+                                       404: not wanted there (any more), 507: no room
+Every answer but /pair's may be {"turn": false}: another computer is served now. `X-Waits: 1` in a call: this one has something for the phone.
 """
 from __future__ import annotations
 
@@ -28,17 +30,16 @@ import platform
 import re
 import secrets
 import selectors
-import shutil
 import socket
 import threading
 import time
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import quote
 
 PORT = 24613                        # 24611 and 24612 are the rooms' and « Nearby » (netplay)
-ASK = b'RETRO-RECOMP PHONE 2? '
-VERSION = 2
+VERSION = 3                         # of the requests: a phone answers a computer of any version, so that one of them can say which is to be updated
+ASK = b'RETRO-RECOMP PHONE %d? ' % VERSION
 SEARCH_SECONDS = 0.6
 REACH_SECONDS = 4.0                 # to reach it: some phones (MIUI) say nothing at all when no page listens, and one that comes back must not wait for the old call's end
 TIMEOUT = 20.0                      # a phone that writes a large file to its memory may take a moment to answer
@@ -68,6 +69,10 @@ class Phone:
     name: str
     token: str = ''
     address: str = ''
+    version: int = field(default=VERSION, compare=False)        # of its requests; never written down
+
+    def kept(self) -> dict:
+        return {name: getattr(self, name) for name in ('id', 'name', 'token', 'address')}
 
 
 def this_computer() -> str:
@@ -94,13 +99,13 @@ def keep(phone: Phone, path: Path | None = None) -> None:
     path = path or _file()
     others = [one for one in known(path) if one.id != phone.id]
     path.parent.mkdir(parents=True, exist_ok=True)
-    atomic_json(path, {'schema': 1, 'phones': [asdict(one) for one in (phone, *others)][:8]})
+    atomic_json(path, {'schema': 1, 'phones': [one.kept() for one in (phone, *others)][:8]})
 
 
 def forget(phone_id: str, path: Path | None = None) -> None:
     from .library import atomic_json
     path = path or _file()
-    atomic_json(path, {'schema': 1, 'phones': [asdict(one) for one in known(path) if one.id != phone_id]})
+    atomic_json(path, {'schema': 1, 'phones': [one.kept() for one in known(path) if one.id != phone_id]})
 
 
 # ---- to find a phone
@@ -133,13 +138,13 @@ def search(phones=(), seconds: float = SEARCH_SECONDS, port: int = PORT, targets
                 with contextlib.suppress(OSError, ValueError, AttributeError):
                     data, (address, _port) = key.fileobj.recvfrom(8192)
                     told = json.loads(data)
-                    if told.get('rr') == VERSION and told.get('id'):
+                    if type(told.get('rr')) is int and told.get('id'):
                         one, word = str(told['id'])[:64], words.get(str(told['id']), '')
                         proof = hmac.new(word.encode(), f'{asked}|{address}'.encode(), hashlib.sha256).hexdigest()
                         proofs = told.get('proofs')
                         proven = bool(word) and isinstance(proofs, list) and any(isinstance(p, str) and hmac.compare_digest(p.encode(), proof.encode()) for p in proofs[:64])
                         if proven or (one, address) not in heard and len(heard) < 64:
-                            heard[one, address] = Phone(one, str(told.get('name') or 'Android')[:60], word if proven else '', address)
+                            heard[one, address] = Phone(one, str(told.get('name') or 'Android')[:60], word if proven else '', address, told['rr'])
     finally:
         selector.close()
         for sock in sockets:
@@ -154,6 +159,11 @@ class Link:
 
     def __init__(self, phone: Phone, port: int = PORT, timeout: float = TIMEOUT):
         self.phone, self.port, self.timeout = phone, port, timeout
+        self.waits = False              # this computer has something for the phone: said while another one is served
+
+    def _word(self) -> dict:
+        """How this computer says who it is, in every call but the first: the only place that knows (Calls.java, `known`)."""
+        return {'X-Token': self.phone.token, **({'X-Waits': '1'} if self.waits else {})}
 
     def _call(self, method: str, path: str, body=None, headers=None, sent=None):
         connection = http.client.HTTPConnection(self.phone.address, self.port, timeout=min(self.timeout, REACH_SECONDS))
@@ -162,7 +172,7 @@ class Link:
             connection.connect()
             connection.sock.settimeout(self.timeout)
             connection.putrequest(method, path, skip_accept_encoding=True)
-            told = {'X-Token': self.phone.token, 'Connection': 'close', **({} if data is None else {'Content-Length': str(len(data) if isinstance(data, bytes) else 0)}), **(headers or {})}
+            told = {**self._word(), 'Connection': 'close', **({} if data is None else {'Content-Length': str(len(data) if isinstance(data, bytes) else 0)}), **(headers or {})}
             for name, value in told.items():
                 connection.putheader(name, value)
             connection.endheaders()
@@ -198,13 +208,16 @@ class Link:
             return answer.status, {}
 
     def pair(self, code: str) -> Phone:
-        status, told = self._call('POST', '/pair', {'code': ''.join(c for c in code if c.isdigit()), 'pc': this_computer()})
+        status, told = self._call('POST', '/pair', {'code': ''.join(c for c in code if c.isdigit()), 'pc': this_computer(), 'rr': VERSION})
         told = told if status == 200 and isinstance(told, dict) else {}
         one, token = told.get('id'), told.get('token')
         if not (isinstance(one, str) and 0 < len(one) <= 64 and isinstance(token, str) and re.fullmatch('[0-9a-f]{32}', token)) or self.phone.id not in ('', one):
             raise Refused('code')
-        self.phone = Phone(one, str(told.get('name') or self.phone.name)[:60], token, self.phone.address)
+        self.phone = Phone(one, str(told.get('name') or self.phone.name)[:60], token, self.phone.address, told['rr'] if type(told.get('rr')) is int else 0)
         return self.phone
+
+    def have(self) -> dict:
+        return self._call('GET', '/have')[1]
 
     def offer(self, games: list[dict]) -> dict:
         return self._call('POST', '/games', {'pc': this_computer(), 'games': games})[1]
@@ -230,17 +243,18 @@ class Link:
 
 
 class Transfer:
-    """The computer's part while a phone's page is open: says what it has, makes what is ticked, sends it, removes it here.
+    """The computer's part while the app is on a phone's screen: hears what it has, says what is here, sends what goes by itself and what was ticked.
 
-    `games()` gives the list offered; `make(row)` a folder holding the game, card.json and cover.png (android_build.Made.folder), removed here in every
-    case; `told(state, row, **values)` follows: connected, making, sending, received, failed, lost, ended. `progress()`: what the phone is told meanwhile
-    (android_build.Progress.told)."""
+    `rows(have, refused)` gives the list offered after the phone's own word (android_copies.Copies.rows); `copy(row)` a context that gives the folder with the
+    game, card.json and cover.png, or None; `make(row)` makes it first when there is none; `told(state, row, **values)` follows: connected, making, sending,
+    received, failed, ended. `version()` changes when the list does. `progress()`: what the phone is told while a game is made (android_build.Progress.told)."""
 
-    def __init__(self, link: Link, games, make, told=lambda state, row=None, **values: None, stop: threading.Event | None = None,
-                 find=None, pause: float = 1.0, lost_seconds: float = LOST_SECONDS, progress=lambda: {}):
-        self.link, self.games, self.make, self.told, self.progress = link, games, make, told, progress
+    def __init__(self, link: Link, rows, copy, make, told=lambda state, row=None, **values: None, stop: threading.Event | None = None,
+                 find=None, pause: float = 1.0, lost_seconds: float = LOST_SECONDS, progress=lambda: {}, version=lambda: 0):
+        self.link, self.rows, self.copy, self.make, self.told, self.progress, self.version = link, rows, copy, make, told, progress, version
         self.stop, self.pause, self.lost_seconds = stop or threading.Event(), pause, lost_seconds
         self.find = find or (lambda: next((one.address for one in search([link.phone]) if one.id == link.phone.id and one.token), None))
+        self.refused: set[str] = set()  # the games whose sending failed during this visit: not sent again by themselves
         self.gone = False               # it went silent: nothing is said to its address before it has proved again that it is there
 
     def _ask(self, call):
@@ -291,83 +305,106 @@ class Transfer:
             thread.join(self.link.timeout)
 
     def run(self) -> int:
-        """Until the phone's page closes, or `stop`. The number of games it received."""
-        received, failed, rows, answer = 0, set(), {}, {}
+        """Until the app is left, or `stop`. The number of games the phone received."""
+        received, failed, rows, answer, seen = 0, set(), {}, {}, None
+        self.link.waits = True
         try:
             while not self.stop.is_set():
-                if not answer.get('listed'):            # the first time, and for a page opened again since
-                    rows, failed = {(row['console'], row['file']): row for row in self.games()}, set()
-                    answer = {**self.link.offer(list(rows.values())), 'listed': True}
-                    self.told('connected')
-                row = next((rows[key] for one in answer.get('wanted') or () if (key := (one.get('console'), one.get('file'))) in rows and key not in failed), None)
+                now = self.version()
+                if not answer.get('listed') or now != seen:             # the first time, for an app opened again since, and when a game is ready or asked for here
+                    self.link.waits = now != seen                       # one that had its turn, with nothing new, asks for no other
+                    have = self._patiently(self.link.have)
+                    if have.get('turn') is False:                       # another computer is served: this one waits for its turn
+                        answer = {}
+                        self.stop.wait(self.pause * 2)
+                        continue
+                    if not answer.get('listed'):
+                        self.refused.clear()
+                        self.told('connected')
+                    rows, seen, failed = {(row['console'], row['file']): row for row in self.rows(have, set(self.refused))}, now, set()
+                    answer = self._patiently(lambda: self.link.offer(list(rows.values())))
+                    if answer.get('turn') is False:
+                        answer = {}
+                        continue
+                    self.link.waits = False
+                asked = [rows[key] for one in answer.get('wanted') or () if (key := (one.get('console'), one.get('file'))) in rows and key not in failed]
+                row = next((row for row in asked if row.get('size')), asked[0] if asked else None)      # what is ready goes before what is still to be made
                 if row is None:
-                    self.stop.wait(self.pause)
-                    if not self.stop.is_set():
-                        answer = self._patiently(self.link.wanted)
-                    continue
-                try:
-                    received += self._one(row, failed)
-                except Stopped as error:
-                    for one in self._patiently(self.link.wanted).get('wanted') or ():
-                        failed.add((one.get('console'), one.get('file')))
-                        self._patiently(lambda: self.link.tell(one.get('console'), one.get('file'), 'failed', str(error)))
-                    self.told('failed', row, why=str(error))
-                answer = self._patiently(self.link.wanted)
+                    self.stop.wait(self.pause if answer.get('page') else self.pause * 2)
+                else:
+                    try:
+                        received += self._one(row, failed)
+                    except Stopped as error:
+                        self.refused.add(row['key'])
+                        for one in self._patiently(self.link.wanted).get('wanted') or ():
+                            failed.add((one.get('console'), one.get('file')))
+                            self._patiently(lambda: self.link.tell(one.get('console'), one.get('file'), 'failed', str(error)))
+                        self.told('failed', row, why=str(error))
+                if not self.stop.is_set():
+                    answer = self._patiently(self.link.wanted)
+                    if answer.get('turn') is False:
+                        answer = {}
         except Lost:
-            self.told('ended')           # the page was closed, or the phone went away
+            self.told('ended')           # the app was left, or the phone went away
         return received
 
     def _one(self, row: dict, failed: set) -> bool:
-        console, file, folder = row['console'], row['file'], None
+        console, file = row['console'], row['file']
         try:
-            self.told('making', row)
-            self._patiently(lambda: self.link.tell(console, file, 'making'))
-            with self._heard(row):
-                folder = Path(self.make(row))
-            if not any((one.get('console'), one.get('file')) == (console, file) for one in self._patiently(self.link.wanted).get('wanted') or ()):
-                return False                    # taken back on the phone while it was made
+            if not row.get('size'):
+                self.told('making', row)
+                self._patiently(lambda: self.link.tell(console, file, 'making'))
+                with self._heard(row):
+                    self.make(row)
+                if not any((one.get('console'), one.get('file')) == (console, file) for one in self._patiently(self.link.wanted).get('wanted') or ()):
+                    return False                # taken back on the phone while it was made: the copy stays here
             if self.stop.is_set():
                 return False                    # the phone was forgotten here, or the converter closes
-            game = folder / file
-            size = game.stat().st_size
-            for part, name in (('card', 'card.json'), ('cover', 'cover.png'), ('game', file)):
-                if not (folder / name).is_file():
-                    continue
-                follow = (lambda done: self.told('sending', row, done=done, size=size)) if part == 'game' else None
-                for _ in range(3):              # a file that did not arrive whole goes again
-                    if self._patiently(lambda: self.link.send(console, file, part, folder / name, follow)):
-                        break
-                else:
-                    raise RuntimeError(f'{name}: the phone did not receive it whole.')
-            self.told('received', row)
+            with self.copy(row) as folder:
+                if folder is None:
+                    raise RuntimeError('its Android version is not here any more')
+                self._send(row, folder)
             return True
-        except Unwanted:                        # taken back while it was sent
+        except Unwanted:                        # taken back while it was sent, here or there
             return False
         except (Lost, Refused, Stopped):
             raise
         except Exception as error:              # this game's trouble is not the next one's
             failed.add((console, file))
+            self.refused.add(row['key'])
             self.told('failed', row, why=str(error))
             self._patiently(lambda: self.link.tell(console, file, 'failed', str(error)))
             return False
-        finally:
-            if folder is not None:
-                shutil.rmtree(folder.parent if folder.name == 'phone' else folder, ignore_errors=True)
+
+    def _send(self, row: dict, folder: Path) -> None:
+        console, file = row['console'], row['file']
+        game = folder / json.loads((folder / 'card.json').read_text(encoding='utf-8'))['file']
+        size = game.stat().st_size
+        self.told('sending', row, done=0, size=size)
+        for part, path in (('card', folder / 'card.json'), ('cover', folder / 'cover.png'), ('game', game)):
+            if not path.is_file():
+                continue
+            follow = (lambda done: self.told('sending', row, done=done, size=size)) if part == 'game' else None
+            for _ in range(3):                  # a file that did not arrive whole goes again
+                if self._patiently(lambda: self.link.send(console, file, part, path, follow)):
+                    break
+            else:
+                raise RuntimeError(f'{path.name}: the phone did not receive it whole.')
+        self.told('received', row)
 
 
-def offered(games, report_of) -> list[dict]:
-    """The rows of `POST /games` for the collection's games: what the phone lists, compares and asks for."""
-    from . import android_build
-    rows, marks = [], {}
+def offered(games, report_of, judged) -> list[dict]:
+    """The collection's games for android_copies.Copies.rows: what the phone lists and asks for. One dump converted twice here is one game there. `judged`: the
+    games whose mark is asked for, on the phone and with no version kept here: their reports are read, no other."""
+    from . import android_build, android_copies
+    rows, marks = {}, {}
     for game in games:
         try:
             console = android_build.console(game)
         except (KeyError, ValueError):
             continue
-        ready = android_build.supported(game)
-        row = {'system': game.system, 'identity': game.identity, 'console': console, 'file': android_build.file_name(game.executable), 'title': game.title, 'ready': ready}
-        if ready:
-            report = report_of(game)
-            row['made'] = android_build.made(game.system, report, marks)
-        rows.append(row)
-    return sorted(rows, key=lambda row: (row['title'].casefold(), row['console']))
+        key, ready = android_copies.key_of(game.system, game.identity), android_build.supported(game)
+        if key not in rows:
+            rows[key] = {'key': key, 'system': game.system, 'identity': game.identity, 'console': console, 'file': android_build.file_name(game.executable), 'title': game.title,
+                         'ready': ready, 'made': android_build.made(game.system, report_of(game), marks) if key in judged else ''}
+    return list(rows.values())

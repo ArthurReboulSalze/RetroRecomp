@@ -2,13 +2,15 @@
 
 A phone's game is a second product of the ordinary conversion: the same C, from the same dump, core, firmware and video standard as the game
 of the PC, compiled by the same tools for Android (android_kit). The conversion runs whole in a folder of its own, `.build/android/<game>`,
-and what it publishes stays there and goes: the PC's game, its report and its receipt are never written. What is left is a folder with three
-files for the phone: the game, `card.json` (what the app shows and compares) and `cover.png`.
+and what it publishes stays there and goes: the PC's game, its report and its receipt are never written. « PC and Android » makes both from one
+conversion (`make_beside`). What is left is a folder with three files for the phone: the game, `card.json` (what the app shows and compares) and `cover.png`;
+android_copies keeps it.
 
 An interface module: no game of the PC is built with it, so it is in no stamp of theirs. A phone's game carries its own mark, `made`.
 """
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import os
@@ -41,8 +43,14 @@ def folder_of(system: str, identity: str) -> Path:
 
 
 def clean(root: Path | None = None) -> None:
-    """At the converter's start: what a stopped transfer left behind."""
-    shutil.rmtree(root or ROOT / '.build/android', ignore_errors=True)
+    """At the converter's start, before anything is made: what a converter closed in the middle left behind. Its name is freed at once, its files go meanwhile."""
+    root = root or ROOT / '.build/android'
+    aside = root.with_name(f'{root.name}-{os.getpid()}.old')
+    with contextlib.suppress(OSError):
+        os.replace(root, aside)
+    left = list(root.parent.glob(root.name + '-*.old')) if root.parent.is_dir() else []
+    if left:
+        threading.Thread(target=lambda: [shutil.rmtree(folder, ignore_errors=True) for folder in left], daemon=True, name='retro-recomp-phone-clean').start()
 
 
 def file_name(executable) -> str:
@@ -162,6 +170,13 @@ def supported(game) -> bool:
     return game.system in MACHINES
 
 
+def save_names(title: str) -> list[str]:
+    """How the saves of a game converted under this title begin, before `-<dump>`: by machine, the title's plain form or its file name. A phone that gets
+    the game again under another title gives its saves the new names (Calls.java)."""
+    from .core import executable_name, slug
+    return [slug(title), file_name(executable_name(title))]
+
+
 def card(game, report: dict, gun: bool, language: str = 'en') -> dict:
     """What the app is told of a game; every field but the first two may be missing there."""
     from .game_details import Cards
@@ -220,6 +235,36 @@ class Progress:
         return {'step': self._step, 'lines': lines}
 
 
+def _delivered(game, made_so: Path, finished: dict, title: str, gun: bool, language: str, out: Path, ours: dict | None = None) -> Made:
+    """The three files, in the empty folder `out`. `finished`: the report of the very conversion this game comes from; `title`: what it was converted under;
+    `ours`: the report of the PC's game, whose mark this one takes, when that was another conversion."""
+    out.mkdir(parents=True)
+    name = file_name(game.executable)
+    shutil.move(made_so, out / name)
+    with (out / name).open('rb') as stream:
+        digest = hashlib.file_digest(stream, 'sha256').hexdigest()
+    told = {**card(game, ours or finished, gun, language), 'simulation': finished.get('simulation_identity'), 'file': name, 'console': console(game), 'saves': save_names(title), 'converted': int(time.time() * 1000), 'sha256': digest}
+    (out / 'card.json').write_text(json.dumps(told, ensure_ascii=False), encoding='utf-8', newline='\n')
+    if picture := cover(game):
+        (out / 'cover.png').write_bytes(picture)
+    return Made(out, name, (out / name).stat().st_size, digest)
+
+
+def make_beside(game, report: dict, title: str, *, gun: bool = False, language: str = 'en', emit=print) -> Made:
+    """`game`, just converted for this computer, built for the phone too from the same project: `also_build` of its conversion."""
+    if not supported(game):
+        raise NotForPhone('Games of this machine do not run on the phone yet.')
+    place = folder_of(game.system, game.identity)
+    shutil.rmtree(place, ignore_errors=True)
+    try:
+        return _delivered(game, build(game.system, report, place / 'build', emit), report, title, gun, language, place / 'phone')
+    except BaseException:
+        shutil.rmtree(place, ignore_errors=True)
+        raise
+    finally:
+        shutil.rmtree(place / 'build', ignore_errors=True)
+
+
 def make(game, source: Path, preferences: dict, *, gun: bool = False, emit=print, building=lambda: None) -> Made:
     """`game` (compiled_games.Game) made for the phone from `source`, its dump. `building()` is called when the conversion is over and Android's
     turn comes. Raises what stopped it; the PC's game is not touched."""
@@ -260,7 +305,7 @@ def make(game, source: Path, preferences: dict, *, gun: bool = False, emit=print
             learned = known.is_current() or bool(freshness.upgradable(known.item, target, known.report_path, known.parts, lambda text: None))
             library, trouble, last = [], [], {}
 
-            def also(finished):
+            def also(finished, path=None):
                 building()
                 try:
                     library.append((build(game.system, finished, place / 'build', emit), finished))
@@ -281,18 +326,7 @@ def make(game, source: Path, preferences: dict, *, gun: bool = False, emit=print
         if not library:
             raise NotForPhone(last.get('message') or 'The conversion did not finish.')
         made_so, finished = library[0]
-        out.mkdir()
-        name = file_name(target)
-        shutil.move(made_so, out / name)
-        with (out / name).open('rb') as stream:
-            digest = hashlib.file_digest(stream, 'sha256').hexdigest()
-        told = {**card(game, report, gun, preferences.get('language') or 'en'), 'converted': int(time.time() * 1000), 'sha256': digest}
-        if finished.get('simulation_identity'):
-            told['simulation'] = finished['simulation_identity']        # what this very game computes, which a match compares
-        (out / 'card.json').write_text(json.dumps(told, ensure_ascii=False), encoding='utf-8', newline='\n')
-        if picture := cover(game):
-            (out / 'cover.png').write_bytes(picture)
-        return Made(out, name, (out / name).stat().st_size, digest)
+        return _delivered(game, made_so, finished, item.title, gun, preferences.get('language') or 'en', out, ours=report)
     except BaseException:
         shutil.rmtree(place, ignore_errors=True)
         raise

@@ -30,7 +30,8 @@ final class FromPc extends LinearLayout {
     private final List<Link.Offer> rows = new ArrayList<>();
     private final Set<String> ticked;
     private boolean listed;                                              // its games are shown
-    private int pairs;
+    private int pairs, lists;
+    private final Set<String> seen = new HashSet<>();                     // the games offered already: a new list ticks none of them again
     private String address, number;                                      // the ones drawn: a Wi-Fi that comes brings the number, and a number serves once
     private TextView get;
     private BaseAdapter list;
@@ -40,6 +41,7 @@ final class FromPc extends LinearLayout {
         super(c);
         pairs = link.pairs();
         this.link = link; this.leave = leave; this.start = start; this.ticked = ticked == null ? new HashSet<>() : ticked;
+        if (ticked != null) for (Link.Offer o : link.offers()) seen.add(o.key());
         setOrientation(VERTICAL); setBackgroundColor(Shared.background); setClickable(true); setFocusable(false);
         bar = new LinearLayout(c); bar.setGravity(Gravity.CENTER_VERTICAL); bar.setBackgroundColor(Shared.header);
         ImageView back = new ImageView(c); back.setImageResource(R.drawable.i_back); back.setColorFilter(Shared.text); back.setScaleType(ImageView.ScaleType.CENTER);
@@ -67,7 +69,7 @@ final class FromPc extends LinearLayout {
         if (link.pairs() != pairs) { pairs = link.pairs(); link.another = false; }          // the number was typed: its games come
         boolean here = link.here();
         computer.setText(here ? link.computer() : "");
-        if (here && !link.another) { if (!listed) games(); } else if (listed || body.getChildCount() == 0 || !java.util.Objects.equals(address, Link.address()) || !java.util.Objects.equals(number, link.number())) waiting();
+        if (here && !link.another) { if (!listed || lists != link.lists()) games(); } else if (listed || body.getChildCount() == 0 || !java.util.Objects.equals(address, Link.address()) || !java.util.Objects.equals(number, link.number())) waiting();
     }
 
     private void waiting() {
@@ -96,14 +98,18 @@ final class FromPc extends LinearLayout {
         t.setFocusable(true); t.setBackground(Sheet.states(getContext(), 0, false)); t.setOnClickListener(v -> { act.run(); waiting(); }); all.addView(t);
     }
 
+    /** Its games are known, and none is to be ticked. */
+    boolean nothing() { return listed && rows.isEmpty(); }
+
     private void games() {
         Context c = getContext();
         number = link.number(false);
-        listed = true; body.removeAllViews(); rows.clear();
+        android.os.Parcelable place = body.getChildCount() == 1 && body.getChildAt(0) instanceof ListView ? ((ListView)body.getChildAt(0)).onSaveInstanceState() : null;       // a new list, under the same finger
+        listed = true; lists = link.lists(); body.removeAllViews(); rows.clear();
         int same = 0, later = 0;
-        for (String state : new String[] {"update", "new"}) for (Link.Offer o : link.offers()) if (o.ready && o.state.equals(state)) rows.add(o);
+        for (String state : new String[] {"update", "new"}) for (Link.Offer o : link.offers()) if (o.ready && !o.send && o.state.equals(state)) rows.add(o);
         for (Link.Offer o : link.offers()) if (!o.ready) ++later; else if (o.state.equals("same")) ++same;
-        if (ticked.isEmpty()) for (Link.Offer o : rows) if (o.state.equals("update")) ticked.add(o.key());          // what is here already is brought up to date unless told otherwise
+        for (Link.Offer o : rows) if (seen.add(o.key()) && o.tick) ticked.add(o.key());          // ready on the computer, and this phone was just paired
         String rest = (same > 0 ? Shared.say("pc_same", "count", same) : "") + (same > 0 && later > 0 ? " · " : "") + (later > 0 ? Shared.say("pc_later", "count", later) : "");
         TextView note = words(c, rest, 13, Shared.muted); note.setPadding(dp(c, 20), dp(c, 14), dp(c, 20), dp(c, 18));
         if (rows.isEmpty()) {
@@ -120,6 +126,7 @@ final class FromPc extends LinearLayout {
             @Override public View getView(int at, View old, ViewGroup parent) { Row r = old instanceof Row ? (Row)old : new Row(c); r.show(at == 0 ? null : rows.get(at - 1)); return r; }
         };
         all.setAdapter(list);
+        if (place != null) all.onRestoreInstanceState(place);
         all.setOnItemClickListener((l, v, at, id) -> {
             if (at == 0) { boolean on = ticked.size() < rows.size(); ticked.clear(); if (on) for (Link.Offer o : rows) ticked.add(o.key()); }
             else if (at <= rows.size() && !ticked.remove(rows.get(at - 1).key())) ticked.add(rows.get(at - 1).key());
