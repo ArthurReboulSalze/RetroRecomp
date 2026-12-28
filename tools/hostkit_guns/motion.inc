@@ -4,7 +4,7 @@
  * file stands in for it (which pad has what, the gyro turned on and off with a count of the calls, the touchpad pressed); SDL's own
  * sensor and touchpad events are pushed for the virtual pads' ids, in the loop, as SDL gives them. What this proves: the integration
  * on the pad's clock, the rest taken off after half a second still, invert, the hold button, recentre, precision, the touchpad's
- * movement (none when a finger is put down) and its clicks, a touchpad button bound to the game, the gyro off at a menu, with its row
+ * movement (none when a finger is put down) and its clicks, a touchpad button bound to the game, the gyro unused but left on at a menu, off with its row
  * off, and its pad unplugged and plugged back or changed in the middle of a game, two pads with a gyro each, the page's rows, the
  * pad's aim turned on and given back (a game whose gun is an option), the Bluetooth hint only on the player's word, and the mouse of a
  * mouse game (rrhk_motion_mouse, the « Pointer » page). It does not prove that SDL turns a real sensor on, nor the signs of a real
@@ -17,7 +17,7 @@
  *   - "pictures": the gun page's motion rows and the Pointer page, in French, saved as BMP files beside the executable. */
 
 static bool motion_two, motion_optional, bluetooth, mouse_case, pictures, lone;   /* motion_case: checks.c */
-static int enables[2], enabled_on[2];
+static int enables[2], enabled_on[2], enables_before_menu;
 static bool fake_simple, clicked[2];
 static Uint64 pad_clock[2];
 static int sx, sy, mouse_sum_x, mouse_sum_y;
@@ -175,11 +175,12 @@ static void gyro_script(void) {
         if (!wait_frames(2)) break;
         CHECK(!seen[0].fire && !seen[0].aux);
         clicked[0] = false; ui->buttons[0][A_FIRE] = SDL_CONTROLLER_BUTTON_A; finger(0, 0, SDL_CONTROLLERTOUCHPADUP, 0.1f, 0.5f);
-        sx = g.x; ui->menu = RRHK_MENU_QUIT; ++step; break;
+        sx = g.x; enables_before_menu = enables[0]; ui->menu = RRHK_MENU_QUIT; ++step; break;
     /* 22 and 23: a menu is up, no frame runs: motion_present goes on */
     case 24:
         if (!wait_frames(2)) break;
         CHECK(enabled_on[0] == 1); CHECK(g.x == sx);
+        CHECK(enables[0] == enables_before_menu);      /* back from the menu: the pad is asked nothing */
         ui->gyro = 0; ++step; break;
     case 25:  /* its row off: off */
         if (!wait_frames(2)) break;
@@ -370,14 +371,14 @@ static void mouse_script(void) {
     case 8:
         if (!wait_frames(2)) break;
         CHECK(mouse_buttons_seen == 3);
-        clicked[0] = false; ui->menu = RRHK_MENU_QUIT; ++step; break;
+        clicked[0] = false; enables_before_menu = enables[0]; ui->menu = RRHK_MENU_QUIT; ++step; break;
     /* 9: a menu is up, no frame runs: motion_present goes on */
     default: break;
     }
 }
 
-/* While a menu is up no frame runs: the steps of a menu go on here, before each picture is shown. A menu turns the gyro off, and what
- * it turns meanwhile is not the gun's (nor the mouse's). */
+/* While a menu is up no frame runs: the steps of a menu go on here, before each picture is shown. A menu leaves the gyro on
+ * (turning it on again asks the pad for its calibration), and what it turns meanwhile is not the gun's (nor the mouse's). */
 static void motion_present(void) {
     RrhkUi *ui = rrhk_ui();
     int dx, dy;
@@ -385,11 +386,11 @@ static void motion_present(void) {
     if (!ui->menu) return;
     if (mouse_case && step == 9) {
         if (!wait_frames(2)) return;
-        CHECK(enabled_on[0] == 0 && !rrhk_motion_mouse(0, &dx, &dy, &buttons));
+        CHECK(enabled_on[0] == 1 && enables[0] == enables_before_menu && !rrhk_motion_mouse(0, &dx, &dy, &buttons));
         ui->menu = 0; ++step;
     } else if (!mouse_case && !motion_two && !motion_optional && !bluetooth && step == 22) {
         if (!wait_frames(2)) return;
-        CHECK(enabled_on[0] == 0);
+        CHECK(enabled_on[0] == 1 && enables[0] == enables_before_menu);
         turn_right(0); ++step;
     } else if (!mouse_case && !motion_two && !motion_optional && !bluetooth && step == 23) {
         if (!wait_frames(2)) return;

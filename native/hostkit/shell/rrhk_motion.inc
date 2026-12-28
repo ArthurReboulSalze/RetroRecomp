@@ -7,8 +7,10 @@
  * The gyro: SDL's sensor events (radians a second, on the pad's own microsecond clock where it gives one) integrated between two
  * reads; turning the pad left and right (its yaw) or tilting it to a side (its roll) moves x, tilting it up and down (its pitch) moves y. The average while the pad
  * has been still for half a second is taken off the next readings: every gyro drifts a little. A gun's recentre button puts its
- * crosshair back in the middle. On only while its row is on, the game has a gun this pad aims or a mouse, the window has the focus
- * and no menu or pause is up; off otherwise (SDL turns it off when the pad is closed, at the end).
+ * crosshair back in the middle. Turned on the first time its row is on, the game has a gun this pad aims or a mouse, the window has
+ * the focus and no menu or pause is up; then on until its row is off or nothing of the game reads it (SDL turns it off when the pad is
+ * closed, at the end). A menu, a pause or another window in front only leaves its readings unused: turning it on again makes SDL ask the
+ * pad for its calibration and wait for the answer, on the thread of the game, over Bluetooth too (28 December 2026).
  * The touchpad (DualShock 4, DualSense): a finger's movement moves the pointer, as a laptop's does; a finger put down moves nothing.
  * Pressing the pad clicks: with one finger the left button (a gun's trigger), with two the right one (a gun's second button). A
  * touchpad button bound to one of the game's controls stays that control.
@@ -177,8 +179,10 @@ void rrhk_motion_sync(void) {
             if (pad) fprintf(stderr, "[host] pad %d: gyro %s, touchpad %s\n", p + 1, rrhk_motion_device.has_gyro(pad) ? "yes" : "no",
                              rrhk_motion_device.has_touchpad(pad) ? "yes" : "no");
         }
-        s->active = live && motion_reader(p);
-        const bool gyro = pad && s->active && rrhk.gyro > 0 && rrhk_motion_device.has_gyro(pad);
+        const bool reader = motion_reader(p);
+        s->active = live && reader;
+        /* once on, it stays on at a menu: see the head of this file */
+        const bool gyro = pad && reader && (s->active || s->sensor) && rrhk.gyro > 0 && rrhk_motion_device.has_gyro(pad);
         if (!gyro) s->refused = false;
         if (pad && gyro != s->sensor && !s->refused) {
             if (rrhk_motion_device.gyro_enable(pad, gyro) == 0 || !gyro) {
