@@ -57,6 +57,8 @@ SDL2_NAMES = {'SDL_LockSpinlock': 'SDL_AtomicLock', 'SDL_UnlockSpinlock': 'SDL_A
 # SCPH-5501 and 5502 does that at 0x80047268 (`beq; lw ra; jal`), so its introduction lost 40 bytes of stack and stopped (22 December 2026).
 # GetlocP said track 1, index 1 wherever the drive was when it was not playing: Tomb Raider II seeks into the gap before a track of music and
 # waits for that track and index 0 before it plays it, so it stayed on a black screen (26 December 2026).
+# With the CPU and the card both drawing, a veil over a picture just sent was drawn twice by the card: it was given that picture after the CPU had
+# drawn the veil in it (the review of 28 December 2026; tools/psxr_card_selftest.py).
 FIXES = (
     ('runtime/src/dirty_ram_interp.c', '751324dc8c71a61008a04cb35009cd9d08ba296c8fafba118ec01beb1b44586e', (
         (422, 'static int ld_instruction_writes(uint32_t, uint32_t);\n'),
@@ -86,6 +88,8 @@ FIXES = (
                '                g_psx_dispatch_depth = 1;\n'
                '                if (!psx_game_text_native_ok(run_pc))\n'),
         (1055, '                g_psx_dispatch_depth = 0;\n'))),
+    ('runtime/src/gpu_gl_renderer.c', '0299ec67d618f84765c6c9d18d7aaa6db2fb7b02ca37b77144a0829c9def3848', (
+        (5745, '    if (s_cpu_auth_dual) flush_cpu_upload();       /* the card is given a picture sent before this draw as it was before it */\n'),)),
 )
 
 

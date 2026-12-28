@@ -853,11 +853,29 @@ class Corrections(unittest.TestCase):
         second, the quick states of Metal Gear Solid with the third."""
         tried = {'runtime/src/dirty_ram_interp.c': '262513ac32f6b0df437db47fe5d92e80d36346dbdaacfcb89e8a969c437077e8',
                  'runtime/src/cdrom.c': '4a80e6b8b52ee93f7553f70ec061a7a9a205536c92f4955ac83ea0ca81e72525',
-                 'runtime/src/traps.c': 'b30b5ad63642fb84f2ff459e2d3134609ac5889a0890f1fbbd3762b2af72f3e8'}
+                 'runtime/src/traps.c': 'b30b5ad63642fb84f2ff459e2d3134609ac5889a0890f1fbbd3762b2af72f3e8',
+                 'runtime/src/gpu_gl_renderer.c': '85f222c23865f30e2fc839c82af7af1b98ef0990fc18f6e3383f619522dcd014'}     # tools/psxr_card_selftest.py, 28 December
         self.assertEqual({name for name, _, _ in psxr_engine.FIXES}, set(tried))
         for name, digest in tried.items():
             text = (psxr_engine.checkout() / name).read_bytes().decode('utf-8').replace('\r\n', '\n')
             self.assertEqual(hashlib.sha256(psxr_engine.corrected(name, text).encode('utf-8')).hexdigest(), digest)
+
+    def test_the_card_shows_what_the_console_drew(self):
+        """A veil over a picture just sent, on a real card in a window that never shows: tools/psxr_card_selftest.py."""
+        spec = importlib.util.spec_from_file_location('psxr_card_selftest', psxr_window.ASSETS / 'tools' / 'psxr_card_selftest.py')
+        selftest = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(selftest)
+        reason = selftest.ready()
+        if reason:
+            self.skipTest(reason)
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+            ways = selftest.build(Path(folder).resolve())
+            code, said = selftest.drawn(ways['corrected'], 4)
+            if code == 3:
+                self.skipTest('no card with OpenGL 3.3 here')
+            self.assertEqual({scene: what for scene, what in said.items() if what.endswith('apart') and not what.startswith('0 ')}, {})
+            self.assertEqual((code, said['scale']), (0, '4'))
+            self.assertEqual(selftest.drawn(ways['as_it_is'], 1)[0], 1)       # the check sees what it is for
 
     def test_the_checkout_is_never_written(self):
         with tempfile.TemporaryDirectory() as folder, self.fixes():
