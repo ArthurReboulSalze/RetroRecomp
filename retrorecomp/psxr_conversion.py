@@ -232,6 +232,8 @@ def project_cmake(engine: Path, project: Path, boot: str, sdl: Path, bios: Path,
     """`PSX_NATIVE_CPU_SPANS` is off: by default the engine gives its translated code an approximate clock (a cycle an instruction, nothing for
     the instruction cache, `psx_native_span.h`) while its interpreter counts them, so the same code took another time once translated, and the
     whole console with it (found on 26 December 2026: Tomba!'s introduction, translated, parted from the interpreted one before frame 60).
+    `PSX_NATIVE_STATIC_CALLS` and `PSX_NATIVE_TAIL_CHAINS`, the engine's own and off by default there, change no timing: a function whose code was
+    compared with the RAM is not compared again before a write to its pages, and a call goes to the next function without a return to the dispatcher.
 
     `images`: the player's BIOS by its profile's name ({} for the free one); the engine's build leaves out a profile whose image it is not
     shown, with a warning only, and the game would then run on the free BIOS (found on 22 December 2026: `linked_bioses` checks it). `checked`:
@@ -242,14 +244,16 @@ def project_cmake(engine: Path, project: Path, boot: str, sdl: Path, bios: Path,
     windows = ('mingw32', (sdl / 'lib' / 'libSDL2main.a').as_posix(), (sdl / sdl_library()).as_posix(), 'm', 'kernel32', 'user32', 'gdi32', 'winmm',
                'imm32', 'ole32', 'oleaut32', 'version', 'uuid', 'advapi32', 'setupapi', 'shell32', 'dinput8')
     names = ' '.join(f'{old}={new}' for old, new in psxr_engine.SDL2_NAMES.items())
+    reference = os.environ.get(psxr_engine.REFERENCE) == '1'
     return '\n'.join((
         'cmake_minimum_required(VERSION 3.24)', f'project({EXE} LANGUAGES C CXX)', 'set(CMAKE_C_STANDARD 11)', 'set(CMAKE_CXX_STANDARD 17)',
         # An image of a disc is read out of the game's own file (native/psxr_machine/psxr_pack.hpp).
         f'add_compile_options("$<$<COMPILE_LANGUAGE:CXX>:SHELL:-include \\"{(project / "window" / "psxr_pack.hpp").as_posix()}\\">")',
-        *(['add_compile_definitions(RR_REFERENCE=1)'] if os.environ.get(psxr_engine.REFERENCE) == '1' else []),
+        *(['add_compile_definitions(RR_REFERENCE=1)'] if reference else []),
         *(f'set({name} {value} CACHE {kind} "" FORCE)' for name, value, kind in (
             ('PSX_BUILD_MODE', 'quick' if checked else 'release', 'STRING'), ('PSX_REWIND', 'OFF', 'BOOL'), ('PSX_NETPLAY', 'OFF', 'BOOL'), ('PSX_RECOMP_UI', 'OFF', 'BOOL'), ('PSX_ENABLE_VULKAN', 'OFF', 'BOOL'), ('PSX_HD_TEXTURE_LZ4', 'OFF', 'BOOL'),
             ('PSX_SDL_BACKEND', 'SDL2', 'STRING'), ('PSX_SHELLWIN_INTERP', 'ON' if images else 'OFF', 'BOOL'), ('PSX_NATIVE_CPU_SPANS', 'OFF', 'BOOL'),
+            *((name, 'OFF' if reference else 'ON', 'BOOL') for name in ('PSX_NATIVE_STATIC_CALLS', 'PSX_NATIVE_TAIL_CHAINS')),
             ('PSXRECOMP_BIOS_STEMS', f'"{";".join([psxr_engine.OPEN_BIOS, *images])}"', 'STRING'),
             *((f'PSXRECOMP_BIOS_{name}_IMAGE', f'"{path.as_posix()}"', 'FILEPATH') for name, path in images.items()), ('PSXRECOMP_BIOS_GENERATED_DIR', f'"{bios.as_posix()}"', 'PATH'),
             ('SDL2_INCLUDE_DIRS', f'"{(sdl / "include" / "SDL2").as_posix()}"', 'STRING'), ('SDL2_LIBRARIES', f'"{";".join(windows)}"', 'STRING'))),
