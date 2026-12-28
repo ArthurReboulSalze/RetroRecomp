@@ -23,7 +23,7 @@ ready = shared.ready_made_up_pc
 
 def run_checks(out: Path) -> tuple[int, str]:
     """Build in `out`, run once, return (exit code, output)."""
-    return shared.run_checks(out, name='menu_pace', options=shared.wrapped('menu_pace', 'PollEvent'),
+    return shared.run_checks(out, name='menu_pace', options=shared.wrapped('menu_pace', 'PollEvent', 'PumpEvents'),
                              RETRORECOMP_HOST_TEST_FRAMES='100000', RETRORECOMP_HOST_TEST_NO_AUDIO='1',
                              SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS='1')
 

@@ -4,8 +4,8 @@
  * machine: no adapter, no ROM).
  * Each case plays a little, opens the options and presses Down many times, at as many moments of the refresh, on a key, a
  * gamepad's D-pad or its left stick. Checked, from the press to the refresh that shows the new row: a menu, its game locked to the screen
- * or not, answers in about one refresh on average (locked, it took one and a half or two and a half; on Linux two when it was not), and
- * a pad as a key. A menu closed adds nothing to the cadence of the locked frames.
+ * or not, reads it within a millisecond or two and shows it at the first refresh its picture can reach (it waited for the screen, then for
+ * the end of a sleep: up to 60 ms at 50 Hz), and a pad as a key. A menu closed adds nothing to the cadence of the locked frames.
  * No visible window, no sound. Original RetroRecomp code: MIT. */
 #include "../hostkit_made_up_pc.h"
 
@@ -13,7 +13,7 @@ enum { KEY, PAD, STICK, INPUTS };
 enum { DIRECT, QUEUED };
 typedef struct { int hz, screen, mode, machine_hz; } Case;      /* the screen, « Sync to display », the machine */
 static const Case cases[] = {{50, DIRECT, RRHK_SYNC_LOCKED, 50}, {50, QUEUED, RRHK_SYNC_LOCKED, 50}, {60, DIRECT, RRHK_SYNC_LOCKED, 60}, {60, QUEUED, RRHK_SYNC_LOCKED, 60},
-                             {50, QUEUED, RRHK_SYNC_FREE, 50}, {60, DIRECT, RRHK_SYNC_AUTO, 50}};      /* the last: a PAL game on a 60 Hz screen, never locked */
+                             {144, QUEUED, RRHK_SYNC_FREE, 60}, {50, QUEUED, RRHK_SYNC_FREE, 50}, {60, DIRECT, RRHK_SYNC_AUTO, 50}};      /* the last: a PAL game on a 60 Hz screen, never locked */
 #define CASES (int)(sizeof cases / sizeof cases[0])
 #define PRESSES 24
 #define PLAY 90                 /* the frames played before each menu */
@@ -24,7 +24,8 @@ static const char *const input_name[INPUTS] = {"key", "pad", "stick"};
 static int at_case, at_screen, input, presses, row_before;      /* at_screen: the case whose screen is there (at_case once AFTER is played) */
 static bool in_menu, asked;
 static Uint64 press_at, release_at;
-static double total[CASES][INPUTS], worst[CASES][INPUTS];
+static double total[CASES][INPUTS], worst[CASES][INPUTS], read_ms[CASES][INPUTS];
+static bool counted;
 static int answered[CASES][INPUTS];
 static SDL_Joystick *stick;
 
@@ -60,12 +61,13 @@ static void next_press(void) {          /* at no fixed moment of the refresh, no
     press_at = clock_us + 150000 + (Uint64)presses * 7919 % 40000;
 }
 static int SDLCALL no_flood(void *data, SDL_Event *event) { (void)data; return event->type != SDL_MOUSEMOTION; }
-int __real_SDL_PollEvent(SDL_Event *event);
-int __wrap_SDL_PollEvent(SDL_Event *event) {
+/* The player acts whenever SDL looks, in the loop as in the menu's wait. */
+static void player(void) {
+    if (in_menu && asked && !counted && rrhk_option_selected() != row_before) { read_ms[at_case][input] += (double)(clock_us - press_at) / 1000.0; counted = true; }
     if (in_menu) {
         if (press_at && !asked && !release_at && clock_us >= press_at) {
             row_before = rrhk_option_selected();
-            asked = true; release_at = press_at + 60000;
+            asked = true; counted = false; release_at = press_at + 60000;
             act(true);
         } else if (release_at && clock_us >= release_at && !asked) {
             act(false);
@@ -80,8 +82,11 @@ int __wrap_SDL_PollEvent(SDL_Event *event) {
             }
         }
     }
-    return __real_SDL_PollEvent(event);
 }
+int __real_SDL_PollEvent(SDL_Event *event);
+int __wrap_SDL_PollEvent(SDL_Event *event) { player(); return __real_SDL_PollEvent(event); }
+void __real_SDL_PumpEvents(void);
+void __wrap_SDL_PumpEvents(void) { player(); __real_SDL_PumpEvents(); }
 
 static bool run_frame(uint16_t p1, uint16_t p2) {
     (void)p1; (void)p2;
@@ -116,14 +121,16 @@ int main(void) {
     for (int c = 0; c < CASES; ++c) {
         const double refresh = 1000.0 / cases[c].hz;
         const bool locked = cases[c].mode == RRHK_SYNC_LOCKED;
+        const double soonest = WORK_US / 1000.0 + refresh / 2;      /* the picture drawn, then half a refresh on average */
         double mean[INPUTS];
         for (int i = 0; i < INPUTS; ++i) {
             mean[i] = answered[c][i] ? total[c][i] / answered[c][i] : 1e9;
-            printf("%d Hz %s %s, %d Hz machine, %s: %d answers, mean %.1f ms, worst %.1f ms\n", cases[c].hz, cases[c].screen == QUEUED ? "queued" : "direct",
-                   locked ? "locked" : "not locked", cases[c].machine_hz, input_name[i], answered[c][i], mean[i], worst[c][i]);
+            printf("%d Hz %s %s, %d Hz machine, %s: %d answers, read %.1f ms, shown mean %.1f ms, worst %.1f ms\n", cases[c].hz, cases[c].screen == QUEUED ? "queued" : "direct",
+                   locked ? "locked" : "not locked", cases[c].machine_hz, input_name[i], answered[c][i], answered[c][i] ? read_ms[c][i] / answered[c][i] : -1.0, mean[i], worst[c][i]);
             check(answered[c][i] == PRESSES, "every press moves the row");
-            check(mean[i] <= (locked ? 1.35 : 1.5) * refresh, "a menu answers within about one refresh");
-            check(worst[c][i] <= 2.2 * refresh, "and never much later than the second one");
+            check(read_ms[c][i] <= 2.5 * PRESSES, "a press ends the menu's wait");
+            check(mean[i] <= soonest + 3.0, "and is shown at the first refresh its picture can reach");
+            check(worst[c][i] <= refresh + 2 * WORK_US / 1000.0 + 3.0, "or never much later");
             check(SDL_fabs(mean[i] - mean[KEY]) <= 0.2 * refresh, "a pad is answered as a key is");
         }
     }

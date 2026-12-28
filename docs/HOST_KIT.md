@@ -723,6 +723,8 @@ X68000 too, without asking again**.
     X11 without a compositor a late picture may tear.
   * **A menu or the pause never waits for the screen**, locked or not, on every system (28 December 2026: until then a locked
     game's did, and every game's on Linux, and a press was answered one and a half to three refreshes later).
+    Its own wait between two pictures (`rrhk_menu_wait`, 16 ms) ends on a key, a pad's button, a stick pushed or let go, a mouse button or
+    a finger; a key's repeats and a stick's noise do not end it.
     `tools/hostkit_menu_pace_selftest.py` checks it on a made-up clock and screen, key, D-pad and stick alike. The price, accepted:
     on X11 without a compositor a menu may tear. Wayland and Windows' Direct3D 11 never do.
   * Never locked: a hidden-window test run (the conversion's checks), `SDL_RENDER_VSYNC` set (a diagnostic: the kit then leaves
@@ -1623,7 +1625,9 @@ X68000 too, without asking again**.
     (6 December 2026) found no exact path a player could select then but the Atari ST's timer D row, which stays its machine's own;
     each machine joins with its specialist when its exact path is behind a runtime option.
     **A held direction repeats** (Arthur, 13 December 2026; `rrhk_events.c`): an arrow key, a D-pad button or the left stick (about half
-    way; it moved nothing in the menus before) moves once, then every 110 ms after 400 ms, in every menu. What repeats is the press
+    way; it moved nothing in the menus before) moves once, then again after 350 ms, every 100 ms, and every 50 ms after the eighth: the pace
+    of the converter's front-end (Arthur, 28 December 2026; it was 110 ms after 400). Left and Right on a value (graphics, wheel, fit)
+    keep 100 ms, to stop on the one wanted. What repeats is the press
     itself, given to the loop like a real one, so no page changes. Never in play, never A, B or Start, never while a key or button is
     being captured, a wheel is set up, the chat is open or « Quit? » is asked. Left and Right repeat only where they move within a
     page (graphics, wheel, the F2 tiles, the saves, Give); elsewhere they turn the F2 pages once. A repeat, and a stick's press, is the
@@ -1631,6 +1635,12 @@ X68000 too, without asking again**.
     it. A lost focus stops it, and what is still held then waits to be let go. A diagonal keeps the direction first taken until the
     other axis is half as much again. (The self-test drives the repeat's clock itself, `rrhk_test_clock`.) As with a keyboard, the last direction pressed repeats and letting it go does not bring an
     earlier one back. Checked by the capabilities self-test's held-direction script.
+    These times count from the moment each repeat was due, so the pace is the same whatever a picture lasts (28 December 2026). Some
+    keyboards send a held key as a release and a press again (a Cooler Master MasterKeys L, 300 times a second), which the system does not mark as repeats: in a menu, an arrow that comes
+    back within 24 ms of the last reading that saw it down gets that mark (`keys_watch`), moves nothing, and the hold goes on. Never in
+    play, never another key, and never an event a program makes up. In a match a menu reads the keys once a frame, so some of these
+    pairs still pass there. `tools/hostkit_menu_held_selftest.py` holds each direction on each page by a key, such a keyboard, a D-pad and
+    a stick, on three screens.
     - **The Mega Drive** (with the 32X's Mega Drive half): the per-pixel picture and the sound CPU's immediate rendezvous, kept per
       game ([UPGRADES.md](UPGRADES.md#mega-drive-precision-mode-1150)).
     - **The row's note.** `RrhkMachine.precision_note`: a machine whose row leaves part of it on its shortcuts gives its own note,
