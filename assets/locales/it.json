@@ -2428,8 +2428,6 @@
     "phone_forgotten": "{name} non riconosce più questo PC: collegalo di nuovo.",
     "phone_intro": "Sul telefono, tocca il segno di sincronizzazione in Retro-Recomp, poi scrivi qui il numero mostrato. È chiesto una volta sola.",
     "phone_kit": "Primo gioco per un telefono: recupero dei file Android…",
-    "phone_known": "{name} è già collegato. Tocca il suo segno di sincronizzazione per ricevere i giochi.",
-    "phone_menu": "Il mio telefono…",
     "phone_no_original": "file originale non trovato",
     "phone_not_found": "Telefono non trovato. Scrivi l’indirizzo mostrato sotto il numero.",
     "phone_not_made": "{title}: la versione Android non è stata creata ({reason})",

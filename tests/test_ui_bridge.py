@@ -411,6 +411,11 @@ class BridgeTest(unittest.TestCase):
         self.assertTrue(0.05 <= answer['log_split'] <= 0.95)
         self.assertIn(answer['system_mode'], ['auto', *(system['id'] for system in answer['systems'])])
 
+    def test_what_games_are_made_for_is_kept(self):
+        self.assertIs(self.window.ask('hello')['convert_android'], False)
+        self.window.ask('preferences', values={'convert_android': True})
+        self.assertIs(self.window.ask('hello')['convert_android'], True)
+
     def test_strings_follow_the_language_and_keep_their_fields(self):
         french = self.window.ask('strings', language='fr')['strings']
         self.assertEqual(french['ready'], STRINGS['ready'][1])

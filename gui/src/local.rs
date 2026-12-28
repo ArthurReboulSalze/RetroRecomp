@@ -91,6 +91,7 @@ pub fn start_answer(data: &Path, protocol: f64) -> Option<Json> {
     for key in ["queue_columns", "games_columns"] {
         set(&mut answer, key, saved.get(key).clone());
     }
+    set(&mut answer, crate::phone::BOTH_KEY, matches!(saved.get(crate::phone::BOTH_KEY), Json::Bool(true)).into());
     set(&mut answer, "multi_open", matches!(saved.get("multi_open"), Json::Bool(true)).into());
     let mode = saved.get("system_mode").opt_str().unwrap_or("auto");
     let known = mode == "auto" || answer.get("systems").arr().iter().any(|system| system.get("id").str() == mode);

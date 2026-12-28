@@ -8,7 +8,11 @@ published yet.
 - **Fetched by the phone.** Its page lists the computer's games, those that are ready first; the others are made when they are ticked. A newer version that is
   ready is ticked, takes the place of the older one, and the save stays. What is deleted on one side stays on the other, and after an update of the converter
   nothing is made again by itself.
-- **A switch on the computer:** off, no phone is looked for. Off at first, turned on by the number.
+- **A switch on the computer,** under a phone beside the antenna at the top of the window: off, no phone is looked for. Off at first, turned on by the number. The phone itself
+  opens « My phone »: what is ready, what is on its way, and a cross that removes a version from the computer. The Knowledge menu no longer has it.
+- **« For: PC » or « PC + Android »,** a third list at the left: with the second, every conversion makes both games. In the queue a sign for each then says where it stands, and in
+  Compiled Games a small phone marks a game whose Android version is there, in gold when it is older than the game.
+- **The upright window** is at least 520 wide instead of 480.
 - **A number, once.** The phone shows it, the player types it in « My phone ». It serves once and ends with the phone's address, the only place the
   computer says it to. A computer that was not paired sends nothing to the phone and gets nothing from it; a known phone proves that it is the same
   before anything is said to it. The word the two share is said once, then

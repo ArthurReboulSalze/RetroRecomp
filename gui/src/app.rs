@@ -46,6 +46,7 @@ pub enum Action {
     SystemPicked(usize),
     LanguagePicked(usize),
     VideoPicked(usize),
+    FormatPicked(usize),
     SetVideo(Option<String>),
     Retry,
     AutoCover,
@@ -77,6 +78,8 @@ pub enum Action {
     Bundle(crate::bundle_app::BAct),
     /// A sheet's button, with what was ticked and chosen in its list.
     Sheet(Box<Action>, crate::sheet::Answer),
+    /// « My phone » and « Convert for Android » (phone_app.rs).
+    Phone(crate::phone_app::PAct),
     /// The account, the Knowledge menu and the leaderboard (account_app.rs, board.rs).
     Account(crate::account_app::AAct),
     /// Something of the front-end (wall_app.rs).
@@ -99,7 +102,7 @@ pub(crate) enum Pending {
     ListDir,
     /// The system's dialog for a folder or files (native_pick.rs).
     NativePick,
-    Convert { before: Vec<(String, String)>, new_line: bool, keys: Vec<String> },
+    Convert { before: Vec<(String, String)>, new_line: bool, keys: Vec<String>, android: bool },
     RowMenu((i32, i32)),
     SetVideo(String),
     Options,
@@ -112,6 +115,7 @@ pub(crate) enum Pending {
     SpaceFree(String),
     Games(crate::games_app::GPending),
     Account(crate::account_app::APending),
+    Phone(crate::phone_app::PPending),
     Announcement,
     Wall(crate::wall_app::WPending),
     Mp(crate::mp_app::MPending),
@@ -182,8 +186,8 @@ pub struct Ui {
     pub version: String,
     pub platform: String,
     pub sending_available: bool,
-    /// This converter makes games for the Android app (« My phone » in the Knowledge menu).
-    pub phone: bool,
+    /// « My phone »: the Android versions kept on this PC and the phones that fetch them (phone.rs).
+    pub phone: crate::phone::Phone,
     pub ready: bool,
     pub failure: Option<String>,
     pub queue: Queue,
@@ -295,7 +299,7 @@ impl Ui {
             band_focus: None, band_motion: Default::default(), convert_play: None, carded: Default::default(), logged_status: String::new(), shared_said: false, import_pending: None, import_said: None, portrait_since: None, names: Default::default(),
             strings: Strings::default(), log_strings: Strings::default(), pal: Palette::first(), theme: String::new(), systems: HashMap::new(), system_order: Vec::new(),
             languages: Vec::new(), language: "en".into(), system_mode: "auto".into(), version: String::new(), platform: String::new(),
-            sending_available: false, phone: false, ready: false, failure: None, queue: Queue::default(), log: Log::default(),
+            sending_available: false, phone: Default::default(), ready: false, failure: None, queue: Queue::default(), log: Log::default(),
             status: ("ready".into(), Vec::new()), before_prep: None, converting: false, stopping: false, paused: false, held: false, counts: (0, 0, 0),
             scanning: None, scan: ScanWatch::default(), log_share: crate::grip::LOG_USUAL, queue_columns: Default::default(), log_hidden: false, tip: seed % DAILY_TIPS, table_first: 0, hover: None, pressed: None, overlay: None,
             tooltip: None, spin: 0.0, discord: None, logo: None, options: Options::default(), options_open: false, then_front_end: false, then_home: false, corners: crate::gfx::CORNERS_SQUARE, tips: true, picker_for: None,
@@ -619,7 +623,7 @@ impl Ui {
             Btn::Board => self.player.available,
             Btn::FrontEnd => true,
             Btn::Sign => self.player.available && !self.busy(),
-            Btn::Multiplayer | Btn::Visible | Btn::Help | Btn::Credits => true,
+            Btn::Multiplayer | Btn::Visible | Btn::Phone | Btn::PhoneServe | Btn::Help | Btn::Credits => true,
             Btn::Update => !self.extras.updating && !self.busy(),
             Btn::Report => self.sending_available,
         }
@@ -682,6 +686,7 @@ impl Ui {
             Target::SystemField => format!("{}\n{}", crate::view::system_display(self)[0], self.tr("tip_console_format")),
             Target::SystemInfo => self.system_info_text(),
             Target::VideoInfo => self.video_info_text(),
+            Target::FormatField => format!("{}\n{}", crate::phone::format_display(self)[0], self.tr("tip_format")),
             Target::LanguageField => format!("{}\n{}", self.tr("language"), self.tr("tip_language")),
             Target::VideoField => {
                 let key = if self.converting { "tip_video_busy" } else if self.queue.selected.len() != 1 { "tip_video_one_row" } else { "tip_video_timing" };
@@ -1018,6 +1023,7 @@ impl App {
                 }
                 self.request("announcement", Json::Obj(Vec::new()), Pending::Announcement);
                 self.account_start();
+                self.phone_start();
                 self.extras_start(&answer);
             }
             Pending::Strings(code) => {
@@ -1089,7 +1095,7 @@ impl App {
                     }
                 }
             }
-            Pending::Convert { before, new_line, keys } => match error {
+            Pending::Convert { before, new_line, keys, android } => match error {
                 Some(error) => {
                     if new_line {
                         self.ui.converting = false;
@@ -1105,16 +1111,17 @@ impl App {
                 None if !new_line => {
                     if answer.get("joined").num() > 0.0 {
                         let taken: Vec<&str> = answer.get("keys").arr().iter().map(Json::str).collect();
-                        for key in keys.into_iter().filter(|key| taken.is_empty() || taken.contains(&key.as_str())) {
-                            if let Some(row) = self.ui.queue.get_mut(&key) {
+                        for key in keys.iter().filter(|key| taken.is_empty() || taken.contains(&key.as_str())) {
+                            if let Some(row) = self.ui.queue.get_mut(key) {
                                 if row.status != "converting" {
                                     row.status = "waiting".into();
                                 }
                             }
                         }
                     }
+                    self.phone_asked_with(android, &keys);
                 }
-                None => {}
+                None => self.phone_asked_with(android, &keys),
             },
             Pending::RowMenu(at) => {
                 let info = if error.is_none() { answer } else { Json::Null };
@@ -1138,6 +1145,7 @@ impl App {
             Pending::Games(pending) => self.games_answer(pending, &answer, error),
             Pending::Wall(pending) => self.wall_answer(pending, &answer, error),
             Pending::Account(pending) => self.account_answer(pending, &answer, error),
+            Pending::Phone(pending) => self.phone_answer(pending, &answer, error),
             Pending::Extra(pending) => self.extra_answer(pending, &answer, error),
             Pending::Mp(pending) => self.mp_answer(pending, &answer, error),
             Pending::Ignore => {}
@@ -1185,7 +1193,9 @@ impl App {
             ui.multi.height = answer.get("multi_height").opt_num().filter(|height| (100.0..=4000.0).contains(height)).unwrap_or(0.0) as f32;
         }
         ui.sending_available = answer.get("sending_available").bool();
-        ui.phone = answer.get("phone").bool();
+        ui.phone.offered = answer.get("phone").bool();
+        ui.phone.systems = answer.get("android_systems").arr().iter().map(|id| id.str().to_string()).collect();
+        ui.phone.both = answer.get(crate::phone::BOTH_KEY).bool();
         self.rom_patterns = answer.get("rom_patterns").arr().iter().map(|pattern| pattern.str().to_string()).collect();
         self.roms_dir = answer.get("roms").str().to_string();
         self.home_dir = answer.get("home").str().to_string();
@@ -1335,7 +1345,7 @@ impl App {
                 }
             }
             _ => {
-                if !self.extra_event(name, event) && !self.mp_event(name, event) && !self.account_event(name, event) && !self.wall_event(name, event)
+                if !self.extra_event(name, event) && !self.mp_event(name, event) && !self.account_event(name, event) && !self.phone_event(name, event) && !self.wall_event(name, event)
                     && !self.games_event(name, event) {
                     self.options_event(name, event);
                 }
@@ -1470,7 +1480,7 @@ impl App {
                     Btn::Discord => crate::local::open_page(crate::extras::DISCORD_URL),
                     Btn::ConvertAll => {
                         let keys = self.ui.queue.rows.iter().map(|row| row.key.clone()).collect();
-                        self.convert_rows(keys, true, true);
+                        self.convert_rows(keys, true, true, false);
                     }
                     Btn::Convert => {
                         let keys = self.ui.queue.selected_keys();
@@ -1493,6 +1503,8 @@ impl App {
                     Btn::Sign => self.account_act(crate::account_app::AAct::Sign),
                     Btn::Multiplayer => self.mp_tile(),
                     Btn::Visible => self.mp_visible(),
+                    Btn::Phone => self.phone_act(crate::phone_app::PAct::Open),
+                    Btn::PhoneServe => self.phone_act(crate::phone_app::PAct::Switch),
                     Btn::Help | Btn::Credits | Btn::Update | Btn::Report => self.extra_button(btn),
                     _ => self.games_button(btn),
                 }
@@ -1640,16 +1652,23 @@ impl App {
             Action::Copies(_) => self.sheet_answer(action, crate::sheet::Answer::default()),      // Escape, a click beside the card
             Action::Firmware(choice) => self.firmware_answered(choice),
             Action::Extra(act) => self.extra_act(act),
+            Action::Phone(act) => self.phone_act(act),
+            Action::FormatPicked(index) => self.phone_act(crate::phone_app::PAct::Format(index)),
             Action::ToolsInstall(keys, missing) => self.tools_install(keys, missing),
         }
     }
 
     pub(crate) fn convert(&mut self, keys: Vec<String>, new_request: bool) {
-        self.convert_rows(keys, new_request, false);
+        self.convert_rows(keys, new_request, false, false);
+    }
+
+    /// « Convert for Android »: these rows make both games, whatever « For » says.
+    pub(crate) fn convert_for_android(&mut self, keys: Vec<String>) {
+        self.convert_rows(keys, true, false, true);
     }
 
     /// `all` (« Convert all »): a running line is given only what it does not hold yet.
-    fn convert_rows(&mut self, keys: Vec<String>, new_request: bool, all: bool) {
+    fn convert_rows(&mut self, keys: Vec<String>, new_request: bool, all: bool, android: bool) {
         if keys.is_empty() {
             let need = self.ui.tr("need_rom");
             self.message(need);
@@ -1661,14 +1680,15 @@ impl App {
             return;
         }
         if new_line {
-            self.ask_firmware(crate::firmware_app::Start::Line(crate::copies::Waiting::Queue { keys, all }));     // then the copies, then convert_now
+            self.ask_firmware(crate::firmware_app::Start::Line(crate::copies::Waiting::Queue { keys, all, android }));     // then the copies, then convert_now
         } else if new_request || !self.ui.stopping {
-            self.convert_now(keys, all, None);
+            self.convert_now(keys, all, android, None);
         }
     }
 
     /// These rows go to the converter. `reply`: the answer to the question about the player's copies (copies.rs).
-    pub(crate) fn convert_now(&mut self, keys: Vec<String>, all: bool, reply: Option<crate::copies::Reply>) {
+    /// `android`: asked for these rows; « For: PC + Android » asks it for all.
+    pub(crate) fn convert_now(&mut self, keys: Vec<String>, all: bool, android: bool, reply: Option<crate::copies::Reply>) {
         let new_line = !self.ui.converting;
         let mut before = Vec::new();
         if new_line {
@@ -1684,9 +1704,10 @@ impl App {
             self.ui.log.clear();
             self.ui.set_status("starting", vec![("count", keys.len().into())]);
         }
-        let pending = Pending::Convert { before, new_line, keys: keys.clone() };
+        let android = self.ui.phone.offered && (android || self.ui.phone.both);
+        let pending = Pending::Convert { before, new_line, keys: keys.clone(), android };
         let [copies, remove] = crate::copies::reply_fields(reply);
-        self.request("convert", obj([("keys", keys.into()), ("new_only", Json::Bool(all && !new_line)), copies, remove]), pending);
+        self.request("convert", obj([("keys", keys.into()), ("new_only", Json::Bool(all && !new_line)), copies, remove, ("android", android.into())]), pending);
     }
 
     pub(crate) fn reload_queue(&mut self) {
@@ -1739,7 +1760,7 @@ impl App {
         self.request("list_dir", obj([("path", path.into()), ("files", (!folders).into())]), Pending::ListDir);
     }
 
-    fn open_row_menu(&mut self, at: (i32, i32), info: &Json) {
+    pub(crate) fn open_row_menu(&mut self, at: (i32, i32), info: &Json) {
         let has_log = info.get("conversion_log").bool();
         let ui = &self.ui;
         let selection = ui.queue.selection();
@@ -1751,6 +1772,7 @@ impl App {
         let row = if one { Some(selection[0]) } else { None };
         let command = |label: String, enabled: bool, action: Action| Item::Command { label, enabled, action };
         let mut items = vec![command(ui.tr("start_selected"), ui.enabled(Btn::Convert), Action::Btn(Btn::Convert))];
+        items.extend(crate::phone::queue_items(ui, &selection));
         if selection.iter().any(|row| matches!(row.status.as_str(), "error" | "stopped")) {
             items.push(command(ui.tr("retry"), ui.may_add(), Action::Retry));
         }
@@ -1964,6 +1986,11 @@ impl App {
                     }
                     changed
                 }
+                Overlay::Phone(card) => {
+                    let changed = card.hover(x, y);
+                    list_tip = Some(card.tip().map(str::to_string));
+                    changed
+                }
                 Overlay::Bundle(card) => {
                     let changed = card.hover(x, y);
                     if let Some(window) = &self.window {
@@ -2096,6 +2123,7 @@ impl App {
             (Overlay::Sheet(sheet), MouseButton::Left) => sheet.click(x, y),
             (Overlay::Prompt(card), MouseButton::Left) => card.click(x, y),
             (Overlay::Bundle(card), MouseButton::Left) => card.click(x, y),
+            (Overlay::Phone(card), MouseButton::Left) => card.click(x, y),
             (Overlay::Program(card), MouseButton::Left) => card.click(x, y),
             _ => Outcome::Nothing,
         })
@@ -2297,6 +2325,10 @@ impl App {
                     self.ui.overlay = Some(Overlay::Dropdown(Dropdown::new(l.video_field, entries, chosen, Action::VideoPicked)));
                 }
             }
+            Target::FormatField => {
+                let (entries, chosen) = crate::phone::formats(&self.ui);
+                self.ui.overlay = Some(Overlay::Dropdown(Dropdown::new(l.format_field, entries, chosen, Action::FormatPicked)));
+            }
             Target::Heading(index) => self.sort_by(index),
             Target::HeadingEdge(edge) => self.columns_pressed(false, edge, self.mouse.0),
             Target::Row(index) => self.click_row(index),
@@ -2377,6 +2409,7 @@ impl App {
                 Overlay::Picker(picker) => picker.wheel(lines),
                 Overlay::Sheet(sheet) => sheet.wheel(lines),
                 Overlay::Bundle(card) => card.wheel(lines),
+                Overlay::Phone(card) => card.wheel(lines),
                 _ => {}
             }
             self.redraw();
@@ -2504,6 +2537,7 @@ impl App {
             Overlay::Dialog(dialog) => dialog.key(key),
             Overlay::Picker(picker) => picker.key(key, typed, self.mods.control_key() || self.mods.super_key(), self.mods.shift_key()),
             Overlay::Sheet(sheet) => sheet.key(key),
+            Overlay::Phone(card) => card.key(key),
             Overlay::Prompt(card) => card.key(key, typed, self.mods.control_key() || self.mods.super_key(), self.mods.shift_key()),
             Overlay::Bundle(card) => card.key(key, typed, self.mods.control_key() || self.mods.super_key(), self.mods.shift_key()),
             Overlay::Program(card) => card.key(key, typed, self.mods.control_key() || self.mods.super_key(), self.mods.shift_key()),
@@ -2599,7 +2633,7 @@ impl App {
     fn band_key(&mut self, key: &Key, event_loop: &ActiveEventLoop) -> bool {
         let Key::Named(named) = key else { return false };
         match (named, self.ui.band_focus) {
-            (NamedKey::Tab, at) => self.ui.band_focus = crate::band::next(at, self.mods.shift_key()),
+            (NamedKey::Tab, at) => self.ui.band_focus = crate::band::next(at, self.mods.shift_key(), self.ui.phone.offered),
             (NamedKey::Enter | NamedKey::Space, Some(btn)) if self.ui.enabled(btn) => self.act(Action::Btn(btn), event_loop),
             (NamedKey::Escape, Some(_)) => self.ui.band_focus = None,
             _ => return false,
@@ -2859,8 +2893,8 @@ impl App {
             if at <= Instant::now() {
                 if let Some(target) = self.ui.hover {
                     let text = match target {
-                        Target::Row(index) => self.row_hint(index),
-                        Target::GRow(_) => None,
+                        Target::Row(index) => self.phone_hint(false, index).or_else(|| self.row_hint(index)),
+                        Target::GRow(index) => self.phone_hint(true, index),
                         Target::Heading(index) => self.column_tip(false, index),
                         Target::GHeading(index) => self.column_tip(true, index),
                         Target::Opt(column, index) => self.layout.options.as_ref().and_then(|placed| placed.widget(column, index))
@@ -3032,14 +3066,17 @@ impl App {
     }
 }
 
-/// The fields of a record as format values: numbers and texts.
+/// The least width of the upright window: its header holds the tiles, the radio sign, the phone and the two buttons (band.rs).
+const UPRIGHT_LEAST: f64 = 520.0;
+
 /// The window's least size in the room of the first screen. A screen higher than wide, or one that turns (a phone: RETRO_RECOMP_TURNING_SCREEN,
 /// set by whoever starts the window there), lets it be narrow enough for the upright layout (view.rs, `narrow`).
 fn least_size(room_w: f64, room_h: f64, turns: bool) -> LogicalSize<f64> {
-    let width: f64 = if turns || room_h > room_w { 480.0 } else { 1060.0 };
+    let width: f64 = if turns || room_h > room_w { UPRIGHT_LEAST } else { 1060.0 };
     LogicalSize::new(width.min(room_w), 530f64.min(room_h))
 }
 
+/// The fields of a record as format values: numbers and texts.
 pub(crate) fn json_args(value: &Json) -> Vec<(String, Arg)> {
     value.obj().iter().filter_map(|(name, value)| match value {
         Json::Num(number) => Some((name.clone(), Arg::N(*number))),

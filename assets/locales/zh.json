@@ -2428,8 +2428,6 @@
     "phone_forgotten": "{name} 不再识别此电脑，请重新连接。",
     "phone_intro": "在手机的 Retro-Recomp 中点按同步图标，然后在此输入显示的号码。只需输入一次。",
     "phone_kit": "首个手机游戏：正在获取 Android 文件…",
-    "phone_known": "{name} 已连接过。点按手机上的同步图标即可接收游戏。",
-    "phone_menu": "我的手机…",
     "phone_no_original": "未找到原始文件",
     "phone_not_found": "未找到手机。请输入号码下方显示的地址。",
     "phone_not_made": "{title}：未能制作 Android 版（{reason}）",

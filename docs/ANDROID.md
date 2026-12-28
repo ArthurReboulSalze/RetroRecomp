@@ -32,13 +32,14 @@ The app is called **Retro-Recomp Beta**.
 ## Get your games
 
 1. On the phone, tap the round arrows, then « Get games from my PC ». A number appears.
-2. On the PC, open Retro-Recomp, then « My phone », and type the number. Once is enough: next time the two find each other. It also turns « My phone » on; turned off, your PC
+2. On the PC, open Retro-Recomp, click the phone beside the antenna, at the top (« My phone »), and type the number. Once is enough: next time the two find each other. It also turns the switch under the phone on; turned off, your PC
    looks for no phone and sends nothing.
 3. On the phone, tick the games you want, then « Get ». Keep the app in front until the end: the phone stops listening when another app, or a dark screen, takes its place,
    and goes on when you are back. A bar shows where each game stands; touch it to read what the PC says.
 
 **Ready in advance.** A game that is not ready is made when you ask for it: one to a few minutes, by machine. To have it at once, prepare it on the PC: right-click a game, or a
-ROM of the queue, then « Convert for Android ». It is marked « ready » on the phone, at the top of the list. The PC keeps these versions, for the next phone too: about 3 MB a game.
+ROM of the queue, then « Convert for Android »; or choose « For: PC + Android » at the left, and every conversion makes both. It is marked « ready » on the phone, at the top of the list. The PC keeps these versions, for the next phone too: about 3 MB a game. A small phone beside a game's
+name says that its version is there; « My phone » lists them, and a cross removes one from the PC.
 
 **What is where.** The phone's list says what is new and what has a newer version. A newer version that is ready is ticked for you, and your save stays with its game.
 A game deleted on one side stays on the other. The page shows the games of one PC, the first that answers: with two, turn « My phone » off on the other. After an update of Retro-Recomp on the PC nothing is made again by itself: the version you have still plays.

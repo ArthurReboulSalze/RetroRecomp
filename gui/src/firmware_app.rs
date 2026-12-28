@@ -172,7 +172,7 @@ impl App {
         match start {
             // one that is being stopped takes nothing more: once it has ended
             start if self.ui.converting && self.ui.stopping => self.ui.extras.bios.next.push_front(start),
-            Start::Line(Waiting::Queue { keys, all }) if self.ui.converting => self.convert_now(keys, all, None),
+            Start::Line(Waiting::Queue { keys, all, android }) if self.ui.converting => self.convert_now(keys, all, android, None),
             Start::Line(Waiting::Games { keys, level, skip_missing }) if self.ui.converting && self.can_reconvert() => {
                 self.reconvert_now(keys, level, skip_missing, None);
             }

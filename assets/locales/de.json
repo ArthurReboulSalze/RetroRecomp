@@ -2428,8 +2428,6 @@
     "phone_forgotten": "{name} kennt diesen PC nicht mehr: verbinde es erneut.",
     "phone_intro": "Tippe auf dem Telefon in Retro-Recomp auf das Sync-Zeichen und gib hier die angezeigte Nummer ein. Sie wird nur einmal verlangt.",
     "phone_kit": "Erstes Spiel für ein Telefon: Android-Dateien werden geholt…",
-    "phone_known": "{name} ist bekannt. Tippe dort auf das Sync-Zeichen, um Spiele zu holen.",
-    "phone_menu": "Mein Telefon…",
     "phone_no_original": "die Originaldatei wurde nicht gefunden",
     "phone_not_found": "Telefon nicht gefunden. Gib die Adresse ein, die unter der Nummer steht.",
     "phone_not_made": "{title}: Android-Version nicht erstellt ({reason})",

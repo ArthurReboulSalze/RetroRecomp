@@ -823,6 +823,7 @@ impl App {
         items.push(Item::Separator);
         let reconvert = !games.working && self.can_reconvert();
         items.push(command(ui.tr("reconvert"), reconvert, GAct::Reconvert));
+        items.extend(crate::phone::games_items(ui, &chosen));
         items.push(command(ui.tr("rescan"), !games.working, GAct::Rescan));
         for (level, stars) in [("extended", 2), ("thorough", 3)] {
             let deeper: Vec<&&Game> = chosen.iter().filter(|game| game.stars().max(1) < stars).collect();

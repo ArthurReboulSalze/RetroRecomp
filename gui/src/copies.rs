@@ -24,7 +24,7 @@ pub(crate) struct Copy {
 /// What waits for the answer: the queue's rows of Convert or Convert all, or the games of Reconvert.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Waiting {
-    Queue { keys: Vec<String>, all: bool },
+    Queue { keys: Vec<String>, all: bool, android: bool },
     Games { keys: Vec<String>, level: Option<String>, skip_missing: bool },
 }
 
@@ -107,7 +107,7 @@ impl App {
         self.ui.extras.copies.number = answer.get("id").num();
         let copies: Vec<Copy> = answer.get("copies").arr().iter()
             .map(|copy| Copy { path: copy.get("path").str().into(), machine: copy.get("machine").str().into() }).collect();
-        let busy = matches!(self.ui.overlay, Some(Overlay::Dialog(_) | Overlay::Sheet(_) | Overlay::Picker(_) | Overlay::Prompt(_) | Overlay::Bundle(_) | Overlay::Program(_)));
+        let busy = matches!(self.ui.overlay, Some(Overlay::Dialog(_) | Overlay::Sheet(_) | Overlay::Picker(_) | Overlay::Prompt(_) | Overlay::Bundle(_) | Overlay::Program(_) | Overlay::Phone(_)));
         if error.is_some() || copies.is_empty() || busy {
             self.copies_answered(false);
             return;
@@ -126,7 +126,7 @@ impl App {
 
     fn send_waiting(&mut self, waiting: Waiting, reply: Option<Reply>) {
         match waiting {
-            Waiting::Queue { keys, all } => self.convert_now(keys, all, reply),
+            Waiting::Queue { keys, all, android } => self.convert_now(keys, all, android, reply),
             Waiting::Games { keys, level, skip_missing } if self.can_reconvert() => self.reconvert_now(keys, level, skip_missing, reply),
             // a scan of ROMs, a cleaning or another search began meanwhile: once it ends
             games => self.ui.extras.copies.next.push_front((games, reply)),

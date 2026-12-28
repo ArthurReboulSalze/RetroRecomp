@@ -57,6 +57,11 @@ mod options_app;
 mod options_page;
 mod overlay;
 mod paint;
+mod phone;
+mod phone_app;
+mod phone_card;
+#[cfg(test)]
+mod phone_tests;
 mod png;
 mod process;
 mod progress;
