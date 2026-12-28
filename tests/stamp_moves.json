@@ -1579,6 +1579,19 @@
    ],
    "why": "A menu of a game locked to the screen no longer waits for it (rrhk_main.c sync_frame, end_frame): the keys and the pads are answered as soon as in a free game's menu. The game's own frames are paced as before.",
    "change": "docs/UPGRADES.md#in-game-menus-answer-at-once-on-a-screen-locked-to-the-game-1200"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "a1200",
+    "amiga"
+   ],
+   "roles": [
+    "game",
+    "host"
+   ],
+   "why": "What a floppy game wrote on a disk whose file another program took in the middle of the game is told after five to ten seconds, and tried two seconds more when the game closes.",
+   "change": "docs/UPGRADES.md#commodore-amiga-a-disk-that-cannot-be-saved-is-told-1157"
   }
  ]
 }

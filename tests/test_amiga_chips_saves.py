@@ -84,6 +84,17 @@ class SavedDiskTests(unittest.TestCase):
         self.assertTrue((self.saves / (SAVED + '.damaged')).is_file())
 
     @unittest.skipUnless(os.name == 'nt', 'a file another program holds is of Windows')
+    def test_a_disk_that_cannot_be_saved_is_told(self):
+        def held(free: int) -> str:
+            return subprocess.run([self.program, 'HELD', self.install, self.saves, str(free)], capture_output=True, text=True, timeout=600, creationflags=subprocess.CREATE_NO_WINDOW).stdout.strip()
+        self.assertEqual(held(0), '1 0')            # to the end: once, and not as a save held at the start, which would set the last session aside
+        self.assertEqual((self.saves / SAVED).stat().st_size, 0)
+        self.assertFalse((self.saves / 'disk2.rrdisk').exists())        # nothing was written on that one
+        (self.saves / SAVED).unlink()
+        self.assertEqual(held(740), '0 0')          # a moment: the write reaches the file, and nobody is told
+        self.assertGreater((self.saves / SAVED).stat().st_size, 0)
+
+    @unittest.skipUnless(os.name == 'nt', 'a file another program holds is of Windows')
     def test_a_held_disk_says_nothing(self):
         import ctypes
         self.play(700)

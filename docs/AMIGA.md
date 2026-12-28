@@ -219,6 +219,8 @@ validation routes are longer (9,000 frames at least; 12,000 for a game of severa
   depend on how vAmiga lays a track out; only a track the game formats its own way is kept as the drive held it (`amiga_disksave.h`). The player's images are never changed. A damaged file is set aside (`.damaged`, `.damaged2`...) and the game starts from its
   original disk. A file that another program holds (a backup, an antivirus) is tried for two seconds; still held, the game starts from its original disk, writes nothing over
   the file during that run and says so on the screen, at the start and at each save.
+  A file taken in the middle of the game is tried again until the end, and for two seconds more when the game closes; after five to ten seconds the screen says that it is in use elsewhere. What was
+  written on a disk that is no longer in the drive is lost if the file is still held then; what was written on the one in the drive is in the last session too.
 - **Quick states** hold the disk in the drive: loading one puts that disk back, as it was then; the other disks keep what they hold now. None is
   saved during the two seconds of a change.
 - **ADZ and DMS are supported, not guaranteed to work in every case**, alone or in a `.zip` or an `.m3u`: the files tried so far

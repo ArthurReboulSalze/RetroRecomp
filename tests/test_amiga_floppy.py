@@ -490,8 +490,14 @@ static void saves(const std::filesystem::path &folder) {
     {   // held while the game plays: the write is tried again, and reaches the file once it is free
         Slot slot;
         CHECK(slot.start(file, 5, back, tries) == Start::READ);
-        { Holder holder(file); CHECK(!slot.write(file, 5, second) && slot.unsaved); }
-        CHECK(bytes(file) == kept && slot.write(file, 5, second) && !slot.unsaved);
+        {
+            Holder holder(file);
+            CHECK(!slot.late() && !slot.write(file, 5, second) && slot.unsaved);
+            CHECK(!slot.late() && !slot.write(file, 5, second) && slot.late() && !slot.late());     // told once, and not of a moment
+        }
+        CHECK(bytes(file) == kept && slot.write(file, 5, second) && !slot.unsaved && !slot.late());
+        { Holder holder(file); CHECK(!slot.write(file, 5, second) && !slot.late() && slot.late()); }  // another time is told again
+        CHECK(slot.write(file, 5, second) && !slot.late());
         Slot next;
         CHECK(next.start(file, 5, back, tries) == Start::READ && back == second);
     }

@@ -654,7 +654,7 @@ extern "C" int rr_amiga_quit(const RrAmigaSession *s) { return s->quit; }
 extern "C" unsigned rr_amiga_saves_refused(const RrAmigaSession *s) { return s->held_refused + (s->floppy ? rr_floppy_saves_refused(s) : 0); }
 extern "C" int rr_amiga_saves_mark(RrAmigaSession *s, uint64_t *mark) {
     if (s->folder_gone || !s->held_files.empty() || (s->floppy && rr_floppy_held(s))) return 0;
-    rr_amiga_finish(s);
+    if (s->floppy) rr_floppy_keep(s);
     *mark = s->known.mark();
     return 1;
 }
