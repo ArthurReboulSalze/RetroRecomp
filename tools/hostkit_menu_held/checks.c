@@ -1,9 +1,11 @@
 /* A direction held in the menus, by a key, a gamepad's D-pad and its left stick, on the kit's real loop and a made-up clock and screen
  * (tools/hostkit_menu_held_selftest.py; the made-up PC is tools/hostkit_made_up_pc.h: no adapter, no ROM).
  *
- *   held    each page, each direction, three seconds: the three move the same number of times, first after REPEAT_DELAY_MS, then one every
- *           REPEAT_MS on a fast screen as on a slow one. The key has the system's own repeats on top, as SDL marks them, or comes as a
- *           keyboard that repeats by letting go and pressing again: neither moves anything more. A hand's two presses stay two.
+ *   held    each page, each direction, three seconds: the three move the same number of times, at the pace of the converter's
+ *           front-end (350 ms, then 100 ms, then 50 ms after the eighth; 100 ms all along for a value), on a fast screen as on a slow one. The key has the system's own repeats on top, as SDL marks them, or comes as a
+ *           keyboard that repeats by letting go and pressing again, 30 times a second or 300 from the first instant (a Cooler Master
+ *           MasterKeys L, counted on 28 December 2026): none moves anything more, nor turns the menu's loop more often, and nothing moves
+ *           once the key is let go. A hand's two presses stay two.
  *   noise   a stick that shakes at rest, or held, by hundreds of reports a second: the menu's loop turns no more often.
  *   play    a key and a pad's button pressed together are in the same frame, the first that starts after them; a keyboard's pairs reach
  *           the game as they come.
@@ -12,8 +14,8 @@
 
 int SDL_SendKeyboardKey(Uint8 state, SDL_Scancode scancode);      /* SDL's own entry for the system's keys: it marks the repeats, and keeps the keys' state */
 
-enum { KEY, PAIRS, PAD, STICK, INPUTS };
-static const char *const input_name[INPUTS] = {"key", "key in pairs", "D-pad", "stick"};
+enum { KEY, PAIRS, FAST, PAD, STICK, INPUTS };
+static const char *const input_name[INPUTS] = {"key", "key in pairs", "key in 300 pairs a second", "D-pad", "stick"};
 enum { LEFT, RIGHT, UP, DOWN, DIRS };
 static const char *const way_name[DIRS] = {"Left", "Right", "Up", "Down"};
 static const SDL_Scancode way_key[DIRS] = {SDL_SCANCODE_LEFT, SDL_SCANCODE_RIGHT, SDL_SCANCODE_UP, SDL_SCANCODE_DOWN};
@@ -29,23 +31,26 @@ static const struct { int hz, screen, mode; unsigned drawing_us; } screens[] = {
 #define SYSTEM_DELAY_US 500000u         /* Windows' own repeats: 30 a second after half a second */
 #define SYSTEM_EVERY_US 33000u
 #define PAIR_US 8000u                   /* a keyboard's report later, the key is down again */
+#define FAST_EVERY_US 3300u
+#define FAST_UP_US 1700u
 static SDL_Joystick *stick;
 static int input, way;
 static bool held, system_up, noisy;
 static Uint64 began, next_system, noise_at;
 static unsigned noise;
 static void hold(bool down) {
-    held = down; began = clock_us; next_system = began + SYSTEM_DELAY_US; system_up = false;
+    held = down; began = clock_us; next_system = began + (input == FAST ? FAST_UP_US : SYSTEM_DELAY_US); system_up = false;
     if (input == PAD) SDL_JoystickSetVirtualButton(stick, way_button[way], down);
     else if (input == STICK) SDL_JoystickSetVirtualAxis(stick, way < UP ? SDL_CONTROLLER_AXIS_LEFTX : SDL_CONTROLLER_AXIS_LEFTY, !down ? 0 : way == LEFT || way == UP ? -30000 : 30000);
     else SDL_SendKeyboardKey(down ? SDL_PRESSED : SDL_RELEASED, way_key[way]);
 }
 static void hands(void) {
     if (held && input == KEY) while (clock_us >= next_system) { SDL_SendKeyboardKey(SDL_PRESSED, way_key[way]); next_system += SYSTEM_EVERY_US; }
-    if (held && input == PAIRS) while (clock_us >= next_system) {
+    if (held && (input == PAIRS || input == FAST)) while (clock_us >= next_system) {
         system_up = !system_up;
         SDL_SendKeyboardKey(system_up ? SDL_RELEASED : SDL_PRESSED, way_key[way]);
-        next_system += system_up ? PAIR_US : SYSTEM_EVERY_US - PAIR_US;
+        if (input == FAST) next_system += system_up ? FAST_UP_US : FAST_EVERY_US - FAST_UP_US;
+        else next_system += system_up ? PAIR_US : SYSTEM_EVERY_US - PAIR_US;
     }
     if (noisy && clock_us >= noise_at) {        /* a report every millisecond, each a little elsewhere */
         noise_at = clock_us + 1000; ++noise;
@@ -68,11 +73,12 @@ static Shown shown_now(void) {
 }
 static Shown last;
 static int moves;
-static Uint64 first_repeat, last_move;
+static Uint64 first_repeat, moved_at[128];
 static void watch(void) {
     const Shown s = shown_now();
     if (!memcmp(&s, &last, sizeof s)) return;
-    last = s; last_move = clock_us;
+    last = s;
+    if (moves < 128) moved_at[moves] = clock_us;
     if (++moves == 2) first_repeat = clock_us - began;
 }
 static void open_page(int page) {
@@ -89,8 +95,9 @@ static void open_page(int page) {
 
 /* ---- the scenes, one after the other, each started from play ---- */
 enum { S_HELD, S_TAPS, S_NOISE, S_PLAY, S_PLAY_PAIRS, S_END };
-static int scene, step, screen_at, page, count[INPUTS];
-static double wait_ms[INPUTS];
+static int scene, step, screen_at, page, count[INPUTS], after[INPUTS];
+static unsigned turns[INPUTS];
+static double wait_ms[INPUTS], worst_gap[INPUTS], late_gap[INPUTS];     /* between two repeats: the longest, and the longest after the ninth */
 static Uint64 due, pressed;
 static unsigned loops, loops_from, quiet_loops, frames, key_events;
 static bool play_key, play_pad, given, with_pad;
@@ -99,26 +106,41 @@ static void rest(Uint64 us) { due = clock_us + us; }
 static void judge(void) {
     char what[160];
     const bool still = count[KEY] <= 1;
-    printf("%3d Hz %-16s %-5s: key %d, in pairs %d, D-pad %d, stick %d; first repeat after %.0f, %.0f, %.0f, %.0f ms\n", screens[screen_at].hz, page_name[page], way_name[way],
-           count[KEY], count[PAIRS], count[PAD], count[STICK], wait_ms[KEY], wait_ms[PAIRS], wait_ms[PAD], wait_ms[STICK]);
+    printf("%3d Hz %-16s %-5s:", screens[screen_at].hz, page_name[page], way_name[way]);
+    for (int i = 0; i < INPUTS; ++i) printf(" %s %d (first repeat %.0f ms, %u loops)%s", input_name[i], count[i], wait_ms[i], turns[i], i + 1 < INPUTS ? "," : "\n");
     for (int i = 1; i < INPUTS; ++i) {
         snprintf(what, sizeof what, "%s, %s: %s moves as the key does (%d, %d)", page_name[page], way_name[way], input_name[i], count[i], count[KEY]);
         check(SDL_abs(count[i] - count[KEY]) <= 1, what);
+        snprintf(what, sizeof what, "%s, %s: %s turns the menu's loop no more often (%u, %u)", page_name[page], way_name[way], input_name[i], turns[i], turns[KEY]);
+        check(turns[i] <= turns[KEY] + 3, what);
     }
-    /* a page that does not end before the hold does: one move, then REPEAT_DELAY_MS, then one every REPEAT_MS: 1 + 1 + 2600 / 110 */
-    if ((page == OPTIONS && way >= UP) || (page == PICTURE && way >= UP) || (page == FIT && way < UP)) {
-        snprintf(what, sizeof what, "%s, %s: nine moves a second on every screen (%d)", page_name[page], way_name[way], count[KEY]);
-        check(count[KEY] >= 24 && count[KEY] <= 26, what);
-        for (int i = 0; i < INPUTS; ++i) check(wait_ms[i] >= 399.0 && wait_ms[i] <= 440.0, "the first repeat comes after its delay");
+    for (int i = 0; i < INPUTS; ++i) {
+        /* a keyboard that repeats by pairs is let go once it stays up: one step may still come */
+        snprintf(what, sizeof what, "%s, %s: nothing moves once the %s is let go (%d)", page_name[page], way_name[way], input_name[i], after[i]);
+        check(after[i] <= (i == PAIRS || i == FAST), what);
+    }
+    /* a page that does not end before the hold does. A line: one move, eight from 350 to 1,050 ms, then 39 to 3,000. A value: one, one, 26. */
+    if ((page == OPTIONS && way >= UP) || page == PICTURE || (page == FIT && way < UP)) {
+        const int due_moves = way < UP ? 28 : 48;
+        snprintf(what, sizeof what, "%s, %s: the front-end's pace on every screen (%d, %d)", page_name[page], way_name[way], count[KEY], due_moves);
+        check(SDL_abs(count[KEY] - due_moves) <= 1, what);
+        for (int i = 0; i < INPUTS; ++i) check(wait_ms[i] >= 349.0 && wait_ms[i] <= 368.0, "the first repeat comes after its delay");
+        for (int i = 0; i < INPUTS; ++i) check(worst_gap[i] <= 118.0 && late_gap[i] <= (way < UP ? 118.0 : 68.0), "and the others one by one, none late");
     }
     if (page == QUIT) check(still, "an answer to « Quit? » never repeats");
 }
 static void held_scene(void) {
     if (step == 0) { open_page(page); rest(300000 + (Uint64)(page * 911 + way * 3571 + input * 1777) % 16000); step = 1; }
-    else if (step == 1) { last = shown_now(); moves = 0; first_repeat = 0; hold(true); rest(HOLD_US); step = 2; }
-    else if (step == 2) { hold(false); rest(200000); step = 3; }
+    else if (step == 1) { last = shown_now(); moves = 0; first_repeat = 0; loops_from = loops; hold(true); rest(HOLD_US); step = 2; }
+    else if (step == 2) { hold(false); count[input] = moves; turns[input] = loops - loops_from; rest(700000); step = 3; }      /* longer than the delay of a repeat */
     else {
-        count[input] = moves; wait_ms[input] = moves > 1 ? (double)first_repeat / 1000.0 : 0;
+        after[input] = moves - count[input];
+        worst_gap[input] = late_gap[input] = 0;
+        for (int i = 2; i < count[input] && i < 128; ++i) {
+            const double gap = (double)(moved_at[i] - moved_at[i - 1]) / 1000.0;
+            if (gap > worst_gap[input]) worst_gap[input] = gap;
+            if (i > 9 && gap > late_gap[input]) late_gap[input] = gap;
+        } wait_ms[input] = moves > 1 ? (double)first_repeat / 1000.0 : 0;
         RrhkUi *ui = rrhk_ui();
         ui->menu = 0; ui->parent_menu = 0;
         if (ui->fit_w[0] != 100 || ui->fit_h[0] != 100) rrhk_fit_set(100, 100);
@@ -153,7 +175,7 @@ static void noise_scene(void) {
     } else {
         const unsigned pushed = loops - loops_from;
         printf(", %u with one held around the push that counts\n", pushed);
-        check(pushed <= quiet_loops + 6, "nor one that shakes around the push that counts");
+        check(pushed <= quiet_loops + 14, "nor one that shakes around the push that counts, but for the repeats of a held direction");
         noisy = held = false;
         SDL_JoystickSetVirtualAxis(stick, SDL_CONTROLLER_AXIS_LEFTX, 0); SDL_JoystickSetVirtualAxis(stick, SDL_CONTROLLER_AXIS_LEFTY, 0);
         SDL_JoystickSetVirtualAxis(stick, SDL_CONTROLLER_AXIS_RIGHTX, 0);

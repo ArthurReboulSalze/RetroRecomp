@@ -16,7 +16,7 @@ class MenuHeld(unittest.TestCase):
             self.skipTest(reason)
         code, output = selftest.run_checks(ROOT / '.build/hostkit-menu-held-selftest')
         self.assertEqual(code, 0, output)
-        self.assertEqual(output.count('125 checks, 0 failures'), selftest.SCREENS, output)
+        self.assertEqual(output.count('463 checks, 0 failures'), selftest.SCREENS, output)
 
 
 if __name__ == '__main__':
