@@ -147,6 +147,33 @@ TEST(keyboard_key_nobody_answered_comes_again) {
     SAME(desk.received(10000), -1);
 }
 
+// Brian the Lion answers with two short pulses, 93 microseconds apart: the next code is on its way when the second one comes, and a bit of it is lost.
+TEST(keyboard_answered_twice_loses_no_code) {
+    for (const bool like_vamiga : {false, true}) {
+        Desk desk(true);
+        for (const uint8_t key : {0x45, 0x20, 0x33}) desk.keyboard.key(key, true);
+        desk.keyboard.like_vamiga = like_vamiga;
+        SAME(desk.received(2000), 0x45);
+        SAME(desk.received(100), -1);
+        for (const int clocks : {25, 330, 20}) {
+            desk.cia.write(14, clocks == 330 ? 0x00 : 0x40);
+            SAME(desk.received(clocks), -1);
+        }
+        desk.cia.write(14, 0x00);
+        // vAmiga takes the second pulse for the answer to the code it cuts, which is then lost.
+        SAME(desk.received(2000), like_vamiga ? 0x33 : 0x20);
+    }
+}
+
+// The byte is there with its last bit, 20 microseconds before the keyboard has done with it.
+TEST(keyboard_answered_at_once_goes_on) {
+    Desk desk(true);
+    desk.keyboard.key(0x45, true), desk.keyboard.key(0x20, true);
+    SAME(desk.received(2000), 0x45);
+    desk.cia.write(14, 0x40), desk.received(10), desk.cia.write(14, 0x00);
+    SAME(desk.received(2000), 0x20);
+}
+
 TEST(keyboard_made_like_vamiga_with_ten_keys_waiting_loses_the_next) {
     Desk desk(true);
     for (uint8_t key = 0; key < 10; key++) desk.keyboard.key(key, true);

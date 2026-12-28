@@ -42,6 +42,9 @@ public:
     void write(const Word &write) { put(write.reg, words_of(write)); }
     // CLXDAT, which reading clears.
     uint16_t collisions();
+    // BPLCON2's RDRAM: the colour registers are read, by BPLCON3's bank and halves, and not written.
+    bool colours_are_read() const { return half & 0x0100; }
+    uint16_t colour_read(uint16_t reg);
     // The first pixel inside the display window and the first after it, in super high resolution, as DIWSTRT, DIWSTOP and DIWHIGH name them.
     uint16_t window_start() const { return window[0]; }
     uint16_t window_stop() const { return window[1]; }
@@ -79,7 +82,7 @@ private:
     uint16_t con[5] = {0, 0, 0, 0x0c00, 0x0011};
     uint16_t mode = 0;          // BPLCON0 as the colour decoder sees it: at once, before the converters do
     uint16_t bank = 0x0c00;     // BPLCON3 as the colour registers and the border see it: at once
-    uint16_t half = 0;          // BPLCON2, for half-brite: earlier than for the priorities
+    uint16_t half = 0;          // BPLCON2, for half-brite and RDRAM: earlier than for the priorities
     uint16_t fmode = 0;
     uint16_t diw[3]{};
     uint16_t window[2]{};

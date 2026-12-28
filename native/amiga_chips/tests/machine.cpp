@@ -462,6 +462,28 @@ TEST(machine_alice_is_busy_from_the_write_that_starts_the_blit) {
     CHECK(board.read(0xdff002) & 0x4000);
 }
 
+// BPLCON2's RDRAM. Death Mask knows an Amiga 1200 by it: it writes four colours and reads them back.
+TEST(machine_of_the_amiga_1200_reads_its_colours_back) {
+    Board board = Board::amiga_1200();
+    // Colour 33: the high halves of its red, green and blue, then the low ones.
+    board.custom(0x106, 0x2000), board.custom(0x182, 0x0d4e);
+    board.custom(0x106, 0x2200), board.custom(0x182, 0x0123);
+    board.custom(0x106, 0x0000), board.custom(0x182, 0x0fff);
+    board.custom(0x104, 0x0100);
+    SAME(board.read(0xdff182), 0x0fff);
+    // They are not written then.
+    board.custom(0x106, 0x2000), board.custom(0x182, 0x0777);
+    SAME(board.read(0xdff182), 0x0d4e);
+    board.custom(0x106, 0x2200);
+    SAME(board.read(0xdff182), 0x0123);
+    // Without RDRAM, and on an Amiga 500, the bus answers.
+    board.custom(0x104, 0x0000);
+    CHECK(board.read(0xdff182) != 0x0123);
+    Board other;
+    other.custom(0x182, 0x0d4e), other.custom(0x104, 0x0100);
+    CHECK(other.read(0xdff182) != 0x0d4e);
+}
+
 TEST(machine_reads_and_writes_32_bits_in_one_slot_of_the_1200) {
     Board board = Board::amiga_1200();
     for (const uint32_t address : {0x1000u, 0x201000u}) {
