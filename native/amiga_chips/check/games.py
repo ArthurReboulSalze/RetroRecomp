@@ -1,13 +1,15 @@
 """What a frame costs on two players or more, in scenes made like games: no ROM, no Kickstart, no game (MIT).
 
-    python -B check/games.py --rr <Retro-Recomp source folder> vAmiga=<player> chips=<player> [--frames 500] [--repeats 9] [--work DIR]
+    python -B check/games.py --rr <Retro-Recomp source folder> vAmiga=<player> chips=<player> [--a1200] [--frames 500] [--repeats 9] [--limit 120] [--work DIR]
 
 Each scene is an authored WHDLoad install: bitplanes full of a random picture, sprites used three times, a Copper list with colours at every few lines, bobs
 through the Blitter's cookie-cut or lines, four channels of sound, and a 68000 that works, waits for the Blitter and waits for the frame, in chip RAM. The
 players are builds that take `--install`: vAmiga's is the reference one a conversion makes (.build/amiga/<system>/<key>/reference/build), ours is `session` built without
 RR_AMIGA_GENERATED. All the instructions run on the interpreter, Moira in both. The players run at the same time, a core each, so that a busy
 machine slows all of them alike; the start of the program is not counted. Build all of them with the same compiler. The last picture of each has to be the same
-(RR_ECS=1 in the environment gives ours the ECS Denise).
+(RR_ECS=1 in the environment gives ours the ECS Denise). With `--a1200` the installs are an Amiga 1200's: the same scenes on Lisa,
+and six with what only she has. The players run at a low priority, without a console window on Windows, and one that takes longer than `--limit` seconds is
+stopped, and the check with it.
 """
 import argparse
 import os
@@ -41,6 +43,9 @@ class Scene:
     work: int = 40
     scroll: bool = True
     ntsc: bool = False
+    fetch: int = 0          # FMODE's bitplane bits: 0 one word, 1 two, 3 four
+    wide: int = 0           # sprites of 16 << wide pixels (0, 1 or 2)
+    a1200: bool | None = None       # for one machine only
 
 
 HIGH, HAM, DUAL = 0x8000, 0x0800, 0x0400
@@ -54,10 +59,16 @@ SCENES = {
     'still picture with music': Scene(sprites=0, colours_every=0, bobs=0, wait='stop', work=0, scroll=False),
     '64 colours, 8 sprites': Scene(planes=6, colours_every=2, bobs=6),
     'action at 60 Hz': Scene(ntsc=True),
+    'AGA: 256 colours, 8 sprites': Scene(planes=8, fetch=3, a1200=True),
+    'AGA: 256 colours, 20 bobs': Scene(planes=8, fetch=3, sprites=2, colours_every=0, bobs=20, wait='stop', a1200=True),
+    'AGA: two playfields of 16 colours': Scene(planes=8, mode=DUAL, fetch=3, sprites=6, colours_every=8, bobs=8, a1200=True),
+    'AGA: HAM8, still': Scene(planes=8, mode=HAM, fetch=3, sprites=0, colours_every=0, bobs=0, channels=0, wait='stop', work=0, scroll=False, a1200=True),
+    'AGA: high resolution, 256 colours': Scene(planes=8, mode=HIGH, fetch=3, sprites=1, colours_every=0, bobs=4, wait='beam', scroll=False, a1200=True),
+    'AGA: sprites 64 pixels wide': Scene(planes=5, fetch=3, wide=2, a1200=True),
 }
 
 
-def program(scene: Scene, authored) -> bytes:
+def program(scene: Scene, a1200: bool, authored) -> bytes:
     code = authored.Program(authored.PROGRAM)
 
     def word(register: int, value: int) -> None:
@@ -85,6 +96,8 @@ def program(scene: Scene, authored) -> bytes:
     code.words[1] = (code.here - (authored.PROGRAM + 2)) & 0xFFFF
     for register in (0x09A, 0x096, 0x09C):
         word(register, 0x7FFF)
+    if a1200:
+        code.w(0x7001, 0x4E7B, 0x0002)                          # moveq #1,d0 ; movec d0,cacr: the instruction cache, as most of its games have it
     code.move_l_imm_abs(interrupt, 0x6C)
     code.move_l_imm_abs(0, COUNTER)
     width = 80 if scene.mode & HIGH else 40
@@ -106,22 +119,38 @@ def program(scene: Scene, authored) -> bytes:
     copper += [0xFFFF, 0xFFFE]
     for n in range(0, len(copper), 2):
         code.move_l_imm_abs(copper[n] << 16 | copper[n + 1], COPPER + 2 * n)
+    step = 4 << scene.wide
     for n in range(scene.sprites):
         at = SPRITES + n * 0x200
-        for use in range(3):
+        for use in range(3 if scene.wide == 0 else 1):
             top = 0x30 + use * 0x40 + n * 3
-            code.move_l_imm_abs((top << 8 | 0x50 + n * 0x10) << 16 | top + 24 << 8, at)
+            control = (top << 8 | 0x50 + n * 0x10) << 16 | top + 24 << 8
+            if scene.wide == 2:                                  # a control word at the start of each group of four
+                code.move_l_imm_abs(control & 0xFFFF0000, at), code.move_l_imm_abs(0, at + 4)
+                code.move_l_imm_abs(control << 16 & 0xFFFFFFFF, at + 8), code.move_l_imm_abs(0, at + 12)
+            else:
+                code.move_l_imm_abs(control, at)
             for line in range(24):
-                code.move_l_imm_abs(random.Random(n * 99 + line).getrandbits(32), at + 4 + 4 * line)
-            at += 4 * 25
+                for part in range(1 << scene.wide):
+                    code.move_l_imm_abs(random.Random(n * 99 + line + part * 7).getrandbits(32), at + step + step * line + 4 * part)
+            at += step * 25
         code.move_l_imm_abs(0, at)
-    code.move_l_imm_abs(0, NO_SPRITE)
+    for n in range(4 if a1200 else 1):
+        code.move_l_imm_abs(0, NO_SPRITE + 4 * n)
+    if scene.planes == 8:
+        for n in range(256):
+            if not n & 31:
+                word(0x106, n >> 5 << 13)
+            word(0x180 + 2 * (n & 31), n * 0x1B7 + 0x123 & 0xFFF)
+        word(0x106, 0)
 
     pointer(0x080, COPPER)
     word(0x088, 0)
-    first, last = (0x3C, 0xD4) if scene.mode & HIGH else (0x38, 0xD0)
+    first, last = (0x38, 0xD0) if scene.fetch else (0x3C, 0xD4) if scene.mode & HIGH else (0x38, 0xD0)
     skip = width * (scene.planes - 1)
-    for register, value in ((0x08E, 0x2C81), (0x090, 0x2CC1), (0x092, first), (0x094, last), (0x100, scene.planes << 12 | 0x200 | scene.mode), (0x102, 0),
+    for register, value in ((0x08E, 0x2C81), (0x090, 0x2CC1), (0x092, first), (0x094, last),
+                            *([(0x1FC, scene.fetch | (3 if scene.wide == 2 else scene.wide) << 2)] if a1200 else []),
+                            (0x100, (scene.planes & 7) << 12 | (scene.planes & 8) << 1 | 0x200 | scene.mode), (0x102, 0),
                             (0x104, 0x24), (0x108, skip), (0x10A, skip)):
         word(register, value)
     for n, period in enumerate((214, 339, 428, 570)[:scene.channels]):
@@ -175,11 +204,11 @@ def program(scene: Scene, authored) -> bytes:
     return code.data()
 
 
-def install(scene: Scene, folder: Path, authored) -> Path:
+def install(scene: Scene, a1200: bool, folder: Path, authored) -> Path:
     (folder / 'files').mkdir(parents=True)
-    (folder / 'game.slave').write_bytes(authored.slave(program(scene, authored)))
+    (folder / 'game.slave').write_bytes(authored.slave(program(scene, a1200, authored)))
     (folder / 'files' / '00000.bin').write_bytes(bytes(64))
-    (folder / 'install.txt').write_text(f'slave game.slave\nntsc {scene.ntsc:d}\nfile score\tfiles/00000.bin\n', encoding='utf-8', newline='\n')
+    (folder / 'install.txt').write_text(f'slave game.slave\n{"model 1200" + chr(10) if a1200 else ""}ntsc {scene.ntsc:d}\nfile score\tfiles/00000.bin\n', encoding='utf-8', newline='\n')
     return folder
 
 
@@ -189,18 +218,26 @@ def main() -> int:
     parser.add_argument('--rr', type=Path, required=True)
     parser.add_argument('--frames', type=int, default=500)
     parser.add_argument('--repeats', type=int, default=9)
+    parser.add_argument('--limit', type=float, default=120, help='seconds a player may take for one run')
     parser.add_argument('--work', type=Path)
+    parser.add_argument('--a1200', action='store_true')
+    parser.add_argument('--only', default='', metavar='TEXT', help='the scenes with this in their name')
+    parser.add_argument('--shots', type=Path, metavar='DIR', help='keep the last pictures there')
     arguments = parser.parse_args()
     for folder in (arguments.rr.resolve(), arguments.rr.resolve() / 'tools'):
         sys.path.insert(0, str(folder))
     import amiga_rollback_selftest as authored
     players = {name: Path(path).resolve() for name, path in (one.split('=', 1) for one in arguments.players)}
     different = 0
+    # A low priority: a class of its own on Windows; on Linux the players take it from this process.
+    hidden = subprocess.CREATE_NO_WINDOW | subprocess.BELOW_NORMAL_PRIORITY_CLASS if os.name == 'nt' else 0
+    if os.name != 'nt':
+        os.nice(10)
     with tempfile.TemporaryDirectory(dir=arguments.work) as work, ThreadPoolExecutor(len(players)) as pool:
         def seconds(name: str, game: Path, frames: int, *more: str) -> float:
             start = time.perf_counter()
             subprocess.run([players[name], '--headless', '--reference-cpu', '--install', game, '--saves', Path(work) / f'saves-{name}', '--frames', str(frames), *more],
-                           cwd=work, check=True, capture_output=True, env={**os.environ, 'SDL_AUDIODRIVER': 'dummy'})
+                           cwd=work, check=True, capture_output=True, timeout=arguments.limit, creationflags=hidden, env={**os.environ, 'SDL_AUDIODRIVER': 'dummy'})
             return time.perf_counter() - start
 
         def all_at_once(game: Path, frames: int) -> list[float]:
@@ -209,7 +246,9 @@ def main() -> int:
         first = next(iter(players))
         print(f'{"ms a frame (and of " + first + "), median of " + str(arguments.repeats):42}' + ''.join(f'{name:>16}' for name in players))
         for number, (title, scene) in enumerate(SCENES.items()):
-            game = install(scene, Path(work) / str(number), authored)
+            if scene.a1200 not in (None, arguments.a1200) or arguments.only not in title:
+                continue
+            game = install(scene, arguments.a1200, Path(work) / str(number), authored)
             turns = []
             for _ in range(arguments.repeats):
                 before = all_at_once(game, START)
@@ -219,6 +258,8 @@ def main() -> int:
                 shot = Path(work) / 'last.ppm'
                 seconds(name, game, START, '--capture', str(shot))
                 pictures.add(shot.read_bytes())
+                if arguments.shots:
+                    (arguments.shots / f'{number}-{name}.ppm').write_bytes(shot.read_bytes())
             different += len(pictures) > 1
             cells = [(statistics.median(turn[n] for turn in turns), statistics.median(turn[n] / turn[0] for turn in turns)) for n in range(len(players))]
             print(f'{title:42}' + ''.join(f'{took:9.2f} {part:5.0%}' + ' ' for took, part in cells) + ('' if len(pictures) == 1 else '   the pictures differ'), flush=True)
@@ -226,4 +267,7 @@ def main() -> int:
 
 
 if __name__ == '__main__':
-    raise SystemExit(main())
+    try:
+        raise SystemExit(main())
+    except subprocess.TimeoutExpired as slow:
+        raise SystemExit(f'{slow.cmd[0]} took longer than {slow.timeout:g} seconds (--limit): stopped.') from None

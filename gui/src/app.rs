@@ -1226,7 +1226,7 @@ impl App {
         }
     }
 
-    fn on_event(&mut self, name: &str, event: &Json) {
+    pub(crate) fn on_event(&mut self, name: &str, event: &Json) {
         match name {
             "raise" => {
                 // a second start of this installation's converter: this window comes to the front
@@ -1715,6 +1715,7 @@ impl App {
     pub(crate) fn message(&mut self, text: String) {
         let ok = self.ui.tr("dialog_ok");
         if let Some(dialog) = Dialog::notice("Retro-Recomp".into(), text, ok) {
+            self.other_go_on();         // a card of « Other » keeps what was typed, and comes back after it
             self.ui.overlay = Some(Overlay::Dialog(dialog));
         }
     }
@@ -1956,6 +1957,13 @@ impl App {
                     }
                     changed
                 }
+                Overlay::Program(card) => {
+                    let changed = card.hover(x, y);
+                    if let Some(window) = &self.window {
+                        window.set_cursor(if card.over_field() { CursorIcon::Text } else { CursorIcon::Default });
+                    }
+                    changed
+                }
                 Overlay::Bundle(card) => {
                     let changed = card.hover(x, y);
                     if let Some(window) = &self.window {
@@ -2088,6 +2096,7 @@ impl App {
             (Overlay::Sheet(sheet), MouseButton::Left) => sheet.click(x, y),
             (Overlay::Prompt(card), MouseButton::Left) => card.click(x, y),
             (Overlay::Bundle(card), MouseButton::Left) => card.click(x, y),
+            (Overlay::Program(card), MouseButton::Left) => card.click(x, y),
             _ => Outcome::Nothing,
         })
     }
@@ -2460,6 +2469,7 @@ impl App {
     /// A picker (the window's or the system's) was closed with nothing chosen.
     pub(crate) fn picker_closed(&mut self) {
         // a reconversion's ROM lookup waits for its folder: a closed picker cancels it
+        self.other_card_back();
         if let Some(purpose) = self.ui.picker_for.take() {
             if purpose == "lookup" {
                 self.games_act(crate::games_app::GAct::LookupCancel);
@@ -2471,6 +2481,7 @@ impl App {
     /// Folders or files were chosen in a picker, for what `picker_for` says (no purpose: games to add).
     pub(crate) fn picker_picked(&mut self, paths: Vec<String>) {
         match self.ui.picker_for.take() {
+            Some(key) if self.other_picked(&key, &paths) => {}
             Some(key) if self.extras_picked(&key, paths.clone()) => {}
             Some(key) if self.games_picked(&key, Some(paths.clone())) => {}
             Some(key) if self.knowledge_picked(&key, paths.clone()) => {}
@@ -2495,6 +2506,7 @@ impl App {
             Overlay::Sheet(sheet) => sheet.key(key),
             Overlay::Prompt(card) => card.key(key, typed, self.mods.control_key() || self.mods.super_key(), self.mods.shift_key()),
             Overlay::Bundle(card) => card.key(key, typed, self.mods.control_key() || self.mods.super_key(), self.mods.shift_key()),
+            Overlay::Program(card) => card.key(key, typed, self.mods.control_key() || self.mods.super_key(), self.mods.shift_key()),
         })
     }
 
@@ -2760,7 +2772,7 @@ impl App {
         if self.geometry_due.is_some_and(|due| Instant::now() >= due) {
             self.keep_geometry();
         }
-        let mut wake: Option<Instant> = self.games_tick().into_iter().chain(self.geometry_due).chain(self.presence_tick()).min();
+        let mut wake: Option<Instant> = self.games_tick().into_iter().chain(self.geometry_due).chain(self.presence_tick()).chain(self.other_tick()).min();
         // what moves by itself asks for its frame when it is due, at the fastest period asked: a redraw asked on every turn
         // of the loop drew as fast as the processor could (Arthur, 13 Dec 2026)
         let mut every: Option<u64> = None;
@@ -3098,7 +3110,10 @@ impl ApplicationHandler<UserEvent> for App {
                     self.redraw();
                 }
             }
-            WindowEvent::MouseInput { state: ElementState::Pressed, button, .. } => self.pointer_pressed(button, event_loop),
+            WindowEvent::MouseInput { state: ElementState::Pressed, button, .. } => {
+                self.ui.wall.other.by_pad = false;
+                self.pointer_pressed(button, event_loop);
+            }
             WindowEvent::MouseInput { state: ElementState::Released, button: MouseButton::Left, .. } => self.pointer_released(event_loop),
             WindowEvent::MouseWheel { delta, .. } => {
                 let lines = match delta {
@@ -3111,9 +3126,13 @@ impl ApplicationHandler<UserEvent> for App {
                 }
             }
             WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed => {
+                self.ui.wall.other.by_pad = false;
                 self.key(&event.logical_key, event.text.as_deref(), event.repeat, event_loop);
             }
-            WindowEvent::Touch(touch) => self.touched(touch, event_loop),
+            WindowEvent::Touch(touch) => {
+                self.ui.wall.other.by_pad = false;
+                self.touched(touch, event_loop);
+            }
             WindowEvent::DroppedFile(path) => self.dropped.push(path.to_string_lossy().into_owned()),
             _ => {}
         }
@@ -3190,6 +3209,7 @@ impl App {
         }
         self.firmware_go_on();
         self.copies_go_on();
+        self.other_go_on();
         match self.next_wake() {
             Some(at) => event_loop.set_control_flow(ControlFlow::WaitUntil(at)),
             None => event_loop.set_control_flow(ControlFlow::Wait),

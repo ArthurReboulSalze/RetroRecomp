@@ -99,7 +99,9 @@ sound processor in the project: its YM2151 and ADPCM are part of the reference m
 - [LANGUAGES.md](LANGUAGES.md) — interface and generated-game languages.
 - [BOXART.md](BOXART.md) — box art and game icons.
 - [COMPILED_GAMES.md](COMPILED_GAMES.md) — the compiled-games list and controller browsing.
+- [FRONT_END_OTHER.md](FRONT_END_OTHER.md) — the front-end's « Other » category: the player's own programs, how they are started, their file.
 - [BUNDLES.md](BUNDLES.md) — bundles (« Coffret »): several converted games of one small machine in one executable.
+- [ANDROID.md](ANDROID.md) — the Android app (beta): install it, get your games from the PC, what it does and does not.
 - [LINUX.md](LINUX.md) — Linux package, launchers, build tools and cover accounts.
 - [AUDIO.md](AUDIO.md) — audio output per machine.
 - [VIDEO.md](VIDEO.md) — video presentation and timing: filters, scanlines, display modes.
@@ -182,6 +184,7 @@ qualification, known limits), often a `_LOG` companion with the dated evidence, 
 - **Sega System 24** — [SEGA_SYSTEM24.md](SEGA_SYSTEM24.md) (supported from 1.15.0: scope, disks, keys, what is measured and what is not).
 - **Sega X Board** — [SEGA_XBOARD.md](SEGA_XBOARD.md) (supported from 1.15.0: scope, keys, controls, the five measures, what « supported » means here).
 - **Sega Y Board** — [SEGA_YBOARD.md](SEGA_YBOARD.md) (supported from 1.15.0: scope, board, what is measured and what is not).
+- **Sega Saturn** — [SEGA_SATURN.md](SEGA_SATURN.md) (experimental: the discs tried, what you need, what is refused, the engine, the five measures).
 - **Amiga CD32** — [AMIGA_CD32.md](AMIGA_CD32.md) (experimental: which discs are recognised and how, what is missing)
 - **Commodore CDTV** — [AMIGA_CDTV.md](AMIGA_CDTV.md) (experimental: the discs, the machine, what is missing)
 - **Commodore 64** — [COMMODORE_64.md](COMMODORE_64.md) (D64 and G64 disks and single programs on VirtualC64's core with your own four ROMs, the 6510 on generated code counted from a table of shapes; scope, the ROMs, the start command, controls, the five measures, known limits).

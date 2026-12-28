@@ -151,6 +151,7 @@ STRINGS = {
     'credits_megacd_genesis': ('Mega Drive picture and sound', 'Image et son de la Mega Drive'),
     'credits_disc_decoders': ('Disc decoders it bundles (Zstandard, dr_flac)', 'Décodeurs de disque inclus (Zstandard, dr_flac)'),
     'credits_sh2': ('SH-2 core', 'Cœur SH-2'),
+    'credits_saturn_machine': ('The whole machine (VDP1, VDP2, SCSP, CD block) and its recompiler', 'Toute la machine (VDP1, VDP2, SCSP, bloc CD) et son recompilateur'),
     'credits_s32x_ares': ('32X adapter our board follows (registers, picture, PWM) · ares team, Near', 'Adaptateur 32X suivi par notre carte (registres, image, PWM) · équipe d’ares, Near'),
     'credits_s32x_mame': ('32X data port and frame buffer, followed too · David Haywood', 'Port de données et tampon d’image du 32X, suivis aussi · David Haywood'),
     'credits_s32x_boot': ('What the 32X start leaves, described there', 'Ce que laisse le démarrage du 32X, décrit là'),

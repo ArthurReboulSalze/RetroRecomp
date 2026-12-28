@@ -50,7 +50,10 @@ arm64/.gitignore
 arm64/README.md
 arm64/android/android.sh
 arm64/android/app/AndroidManifest.xml
+arm64/android/app/check_link.py
 arm64/android/app/shared.py
+arm64/android/app/src/Bars.java
+arm64/android/app/src/Calls.java
 arm64/android/app/src/Console.java
 arm64/android/app/src/FromPc.java
 arm64/android/app/src/Games.java
@@ -66,6 +69,7 @@ arm64/android/build_app.sh
 arm64/android/build_game.sh
 arm64/android/build_sdl.sh
 arm64/android/build_start.sh
+arm64/android/fetch_kit.sh
 arm64/android/pack_kit.py
 arm64/android/start.c
 arm64/bench/apt.sh
@@ -229,6 +233,7 @@ docs/AMIGA.md
 docs/AMIGA_CD32.md
 docs/AMIGA_CDTV.md
 docs/AMSTRAD_CPC.md
+docs/ANDROID.md
 docs/ARCADE_PLAYER.md
 docs/ARCHITECTURE.md
 docs/ATARI_ST.md
@@ -258,6 +263,7 @@ docs/CPU_Z80.md
 docs/CREDITS.md
 docs/FAQ.md
 docs/FORMATS.md
+docs/FRONT_END_OTHER.md
 docs/GAME_BOY.md
 docs/GAME_BOY_ADVANCE.md
 docs/GAME_BOY_COLOR.md
@@ -306,6 +312,7 @@ docs/RUNTIME_PERFORMANCE.md
 docs/SCREENSHOTS.md
 docs/SCUMMVM.md
 docs/SEGA_32X.md
+docs/SEGA_SATURN.md
 docs/SEGA_SYSTEM16.md
 docs/SEGA_SYSTEM24.md
 docs/SEGA_XBOARD.md
@@ -379,6 +386,10 @@ gui/src/native_pick.rs
 gui/src/options.rs
 gui/src/options_app.rs
 gui/src/options_page.rs
+gui/src/other.rs
+gui/src/other_card.rs
+gui/src/other_scenes.rs
+gui/src/other_tests.rs
 gui/src/overlay.rs
 gui/src/paint.rs
 gui/src/pictures.rs
@@ -419,6 +430,7 @@ licenses/SingleStepTests-sm83.md
 licenses/SingleStepTests-z80.md
 licenses/UPX.md
 licenses/amstrad-cpc-roms.md
+licenses/android.md
 licenses/audio-decoders.md
 licenses/beetle-psx.md
 licenses/cbios.md
@@ -507,14 +519,24 @@ native/amiga_cdtv/tpi6525.h
 native/amiga_chips/CMakeLists.txt
 native/amiga_chips/README.md
 native/amiga_chips/check/CMakeLists.txt
+native/amiga_chips/check/aga_alice.cpp
+native/amiga_chips/check/aga_colours.h
+native/amiga_chips/check/aga_lisa.cpp
+native/amiga_chips/check/aga_lisa_scenes.h
+native/amiga_chips/check/aga_machine.cpp
+native/amiga_chips/check/aga_oracle.h
+native/amiga_chips/check/aga_scenes.h
 native/amiga_chips/check/agnus.cpp
 native/amiga_chips/check/blitter.cpp
 native/amiga_chips/check/cia.cpp
 native/amiga_chips/check/cias.cpp
 native/amiga_chips/check/colours.h
 native/amiga_chips/check/cpu68000/SubComponent.h
+native/amiga_chips/check/cpu68000/hooks.h
 native/amiga_chips/check/cpu68000/host.cpp
 native/amiga_chips/check/cpu68000/host.h
+native/amiga_chips/check/cpu68000/host1200.cpp
+native/amiga_chips/check/cpu68000/host1200.h
 native/amiga_chips/check/cpu68000/utl/hints.h
 native/amiga_chips/check/cpu68000/utl/support/Bits.h
 native/amiga_chips/check/cpu68000/vaconfig.h
@@ -553,6 +575,8 @@ native/amiga_chips/src/denise.cpp
 native/amiga_chips/src/denise.h
 native/amiga_chips/src/keyboard.cpp
 native/amiga_chips/src/keyboard.h
+native/amiga_chips/src/lisa.cpp
+native/amiga_chips/src/lisa.h
 native/amiga_chips/src/paula.cpp
 native/amiga_chips/src/paula.h
 native/amiga_chips/src/ports.h
@@ -562,6 +586,7 @@ native/amiga_chips/tests/agnus.cpp
 native/amiga_chips/tests/blitter.cpp
 native/amiga_chips/tests/cia.cpp
 native/amiga_chips/tests/denise.cpp
+native/amiga_chips/tests/lisa.cpp
 native/amiga_chips/tests/machine.cpp
 native/amiga_chips/tests/main.cpp
 native/amiga_chips/tests/paula.cpp
@@ -880,6 +905,7 @@ native/hostkit/words/cpc.inc
 native/hostkit/words/msx.inc
 native/hostkit/words/ng.inc
 native/hostkit/words/psx.inc
+native/hostkit/words/saturn.inc
 native/icon.c
 native/icon.h
 native/icon_checks.c
@@ -1253,7 +1279,13 @@ native/saturn_machine/patches/35-cell-scroll-corrections.patch
 native/saturn_machine/patches/36-sh2-signals.patch
 native/saturn_machine/patches/37-vdp1-change-of-field.patch
 native/saturn_machine/patches/38-reserved-reads.patch
+native/saturn_machine/patches/39-external-media.patch
+native/saturn_machine/patches/40-loop-entries.patch
+native/saturn_machine/patches/41-callers-wait.patch
+native/saturn_machine/patches/42-switch-tables.patch
 native/saturn_machine/saturn_bands.c
+native/saturn_machine/saturn_disc.c
+native/saturn_machine/saturn_disc_checks.c
 native/saturn_machine/saturn_game.c
 native/saturn_machine/saturn_host.c
 native/saturn_machine/saturn_host.h
@@ -1991,6 +2023,10 @@ retrorecomp/online_link.py
 retrorecomp/online_reports.py
 retrorecomp/online_sharing.py
 retrorecomp/options_service.py
+retrorecomp/other_covers.py
+retrorecomp/other_programs.py
+retrorecomp/other_shortcuts.py
+retrorecomp/other_start.py
 retrorecomp/packing.py
 retrorecomp/path_profiles.py
 retrorecomp/path_records.py
@@ -2194,6 +2230,7 @@ retrorecomp/ui_bridge_nearby.py
 retrorecomp/ui_bridge_online.py
 retrorecomp/ui_bridge_options.py
 retrorecomp/ui_bridge_phone.py
+retrorecomp/ui_bridge_programs.py
 retrorecomp/ui_bridge_roms.py
 retrorecomp/updater.py
 retrorecomp/upstreams.py
@@ -2655,6 +2692,7 @@ tests/test_observed_index_contract.py
 tests/test_offered_hints.py
 tests/test_online.py
 tests/test_options_restart.py
+tests/test_other_programs.py
 tests/test_packaging_excludes.py
 tests/test_packed_fallback.py
 tests/test_packing.py
@@ -3265,6 +3303,8 @@ tools/runtime_feedback_selftest.py
 tools/runtime_payload.py
 tools/s32x_board_selftest.py
 tools/s32x_join_selftest.py
+tools/saturn_disc_selftest.py
+tools/saturn_engine_selftest.py
 tools/sega16_selftest.py
 tools/sega8_pgo_profile.py
 tools/sega_bank_dispatch_check.py

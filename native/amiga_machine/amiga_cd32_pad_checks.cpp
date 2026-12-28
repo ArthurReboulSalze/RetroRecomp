@@ -96,7 +96,9 @@ int main(int argc, char **argv) {
     memset(&game, 0, sizeof game);
     game.slave = slave.data(); game.slave_size = (uint32_t)slave.size();
     game.model = model;
+#ifndef RR_NO_SESSION     // RR-Chips has no multiplayer; a snapshot is whole there without one
     game.session = 1;
+#endif
     char error[512] = {0};
     RrAmigaSession *s = rr_amiga_open(&game, error, sizeof error);
     if (!s) { fprintf(stderr, "open: %s\n", error); return 2; }

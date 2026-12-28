@@ -26,6 +26,7 @@ final class Library {
         String console, key, name, title = "", sort = "";
         float shape;                                        // the cover's width by its height, 0 without one
         long size, converted, played;
+        int contract;                                       // what it asks of the app (android_build.CONTRACT), 0 when it does not say
         boolean favorite, gun;
         String year = "", developer = "";
     }
@@ -76,7 +77,7 @@ final class Library {
         String identity = said(card, "identity", "");
         g.key = (g.machine == null ? console : g.machine.id) + ":" + (identity.isEmpty() ? file.getName() : identity);
         g.name = said(card, "title", g.name); g.year = said(card, "year", ""); g.developer = said(card, "developer", "");
-        g.gun = card.optBoolean("gun"); g.converted = card.optLong("converted", g.converted);
+        g.gun = card.optBoolean("gun"); g.contract = card.optInt("contract"); g.converted = card.optLong("converted", g.converted);
         g.cover = new File(g.card, "cover.png");
         BitmapFactory.Options size = new BitmapFactory.Options();
         size.inJustDecodeBounds = true;
@@ -155,9 +156,10 @@ final class Library {
         if (id.isEmpty()) keep("phone", id = java.util.UUID.randomUUID().toString());
         return id;
     }
-    synchronized boolean knows(String token) { return token != null && !token.isEmpty() && part("computers").has(token); }
-    synchronized boolean knowsOne() { return part("computers").length() > 0; }
-    synchronized void know(String token, String name) { mark("computers", token, name); }
+    synchronized List<String> computers() { List<String> out = new ArrayList<>(); part("computers").keys().forEachRemaining(out::add); return out; }
+    /** The eight last ones: the word of a computer that is gone does not stay for ever. */
+    synchronized void know(String token, String name) { List<String> old = computers(); if (old.size() >= 8) part("computers").remove(old.get(0)); mark("computers", token, name); }
+    synchronized void forgetComputers() { player.remove("computers"); save(); }
     /** The mark of a game received, null when it is not here; a game put here by hand has none, so it can always be made again. */
     String made(String console, String file) {
         if (!new File(root, "Games/" + console + "/" + file).isFile()) return null;

@@ -15,8 +15,6 @@ import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.SurfaceHolder;
 import android.view.View;
-import android.view.WindowInsets;
-import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.widget.RelativeLayout;
 import java.io.File;
@@ -48,7 +46,7 @@ public class Play extends SDLActivity implements InputManager.InputDeviceListene
         nativeSetenv("RR_ANDROID_LOG", new File(logs, "last-game.log").getPath());
         nativeSetenv("HOME", getFilesDir().getPath());
         nativeSetenv("TMPDIR", getCacheDir().getPath());
-        if (getDisplay() != null) nativeSetenv("RR_ANDROID_REFRESH_HZ", String.valueOf(getDisplay().getRefreshRate()));      // the game follows the screen from its first picture
+        nativeSetenv("RR_ANDROID_REFRESH_HZ", String.valueOf(getWindowManager().getDefaultDisplay().getRefreshRate()));      // the game follows the screen from its first picture
         String console = new File(game).getParentFile().getName();
         for (String one : new String[] {"MSX", "MSX2", "MSX2+", "ZX Spectrum", "Amstrad CPC"})      // a computer takes the mouse at a click: a finger is none there
             if (one.equals(console)) nativeSetenv("SDL_TOUCH_MOUSE_EVENTS", "0");
@@ -123,8 +121,16 @@ public class Play extends SDLActivity implements InputManager.InputDeviceListene
     private static boolean realPad() {
         for (int id : InputDevice.getDeviceIds()) {
             InputDevice d = InputDevice.getDevice(id);
-            if (d != null && !d.isVirtual() && (d.getSources() & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD && d.hasKeys(KeyEvent.KEYCODE_BUTTON_A)[0]) return true;
+            if (d != null && !d.isVirtual() && isPad(d)) return true;
         }
+        return false;
+    }
+    /** What SDL may take for a pad (build_app.sh asks this in its SDLControllerManager): something with a pad's buttons. A Xiaomi's fingerprint reader says it is a joystick,
+     *  and was player 1 in the place of the pad on the screen (Redmi Note 8 Pro, « uinput-fpc », 27 December 2026). */
+    public static boolean isPad(InputDevice d) {
+        int s = d.getSources();
+        if ((s & InputDevice.SOURCE_GAMEPAD) != InputDevice.SOURCE_GAMEPAD && (s & InputDevice.SOURCE_JOYSTICK) != InputDevice.SOURCE_JOYSTICK) return false;
+        for (boolean has : d.hasKeys(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_1)) if (has) return true;
         return false;
     }
     @Override public void onInputDeviceAdded(int id) { arrange(); }
@@ -147,7 +153,7 @@ public class Play extends SDLActivity implements InputManager.InputDeviceListene
             @Override public void surfaceChanged(SurfaceHolder holder, int format, int w, int h) {
                 super.surfaceChanged(holder, format, w, h);
                 if (isFinishing()) return;
-                Rect all = getWindowManager().getCurrentWindowMetrics().getBounds();
+                Rect all = Bars.screen(getWindowManager());
                 nativeSetScreenResolution(w, h, all.width(), all.height(), mDisplay.getRefreshRate());
                 onNativeResize();
             }
@@ -157,13 +163,7 @@ public class Play extends SDLActivity implements InputManager.InputDeviceListene
     /** SDL asks for an orientation that fits its window: the phone's owner decides here. */
     @Override public void setOrientationBis(int w, int h, boolean resizable, String hint) { }
     @Override public void onWindowFocusChanged(boolean focus) { super.onWindowFocusChanged(focus); if (focus) whole(); }
-    private void whole() { hideBars(getWindow().getDecorView()); getWindow().setDecorFitsSystemWindows(false); }
-    static void hideBars(View v) {
-        WindowInsetsController c = v.getWindowInsetsController();
-        if (c == null) return;
-        c.hide(WindowInsets.Type.systemBars());
-        c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
-    }
+    private void whole() { Bars.set(getWindow(), false, false, false); }
 
     /** A game that must start again another way (the Neo Geo's « Arcade -> Home ») says how: the list does it once this process is gone. */
     @Override public void finish() {

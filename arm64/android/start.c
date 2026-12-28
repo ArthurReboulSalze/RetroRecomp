@@ -74,6 +74,10 @@ JNIEXPORT jboolean JNICALL Java_com_retrorecomp_app_Pad_opened(JNIEnv *env, jcla
     static int32_t (*id_of)(int);
     static const char *(*name_of)(int);
     static void *(*from_id)(int32_t);
+    static char *(*mapping_of)(int);
+    static int (*add_mapping)(const char *);
+    static void (*let_go)(void *);
+    static int whole;
     (void)pad;
     if (!from_id) {
         void *sdl = dlopen("libSDL2.so", RTLD_NOW | RTLD_NOLOAD);
@@ -81,6 +85,9 @@ JNIEXPORT jboolean JNICALL Java_com_retrorecomp_app_Pad_opened(JNIEnv *env, jcla
         count = (int (*)(void))dlsym(sdl, "SDL_NumJoysticks");
         id_of = (int32_t (*)(int))dlsym(sdl, "SDL_JoystickGetDeviceInstanceID");
         name_of = (const char *(*)(int))dlsym(sdl, "SDL_JoystickNameForIndex");
+        mapping_of = (char *(*)(int))dlsym(sdl, "SDL_GameControllerMappingForDeviceIndex");
+        add_mapping = (int (*)(const char *))dlsym(sdl, "SDL_GameControllerAddMapping");
+        let_go = (void (*)(void *))dlsym(sdl, "SDL_free");
         from_id = (void *(*)(int32_t))dlsym(sdl, "SDL_JoystickFromInstanceID");
         if (!count || !id_of || !name_of || !from_id) { from_id = NULL; return JNI_FALSE; }
     }
@@ -88,7 +95,14 @@ JNIEXPORT jboolean JNICALL Java_com_retrorecomp_app_Pad_opened(JNIEnv *env, jcla
     jboolean held = JNI_FALSE;
     for (int i = 0; name && i < count() && !held; ++i) {
         const char *one = name_of(i);
-        if (one && !strcmp(one, name)) held = from_id(id_of(i)) != NULL;
+        if (!one || strcmp(one, name)) continue;
+        held = from_id(id_of(i)) != NULL;
+        /* Before Android 11 SDL leaves every pad's guide button out (« generally isn't functional »): ours opens the game's menu. */
+        if (held && !whole && mapping_of && add_mapping && let_go) {
+            char *now = mapping_of(i), more[1200];
+            if (now && *now && !strstr(now, "guide:") && (size_t)snprintf(more, sizeof(more), "%s%sguide:b5,", now, now[strlen(now) - 1] == ',' ? "" : ",") < sizeof(more)) add_mapping(more);
+            if (now) { let_go(now); whole = 1; }
+        }
     }
     if (name) (*env)->ReleaseStringUTFChars(env, wanted, name);
     return held;

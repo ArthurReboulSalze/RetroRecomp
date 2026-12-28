@@ -1,0 +1,62 @@
+diff --git a/tools/function-inputs.py b/tools/function-inputs.py
+index d17bc6d..f4074bb 100644
+--- a/tools/function-inputs.py
++++ b/tools/function-inputs.py
+@@ -50,6 +50,48 @@ def table_edges(image, base, address, count):
+     return result
+ 
+ 
++def found_tables(image, base):
++    """The switches of the two C compilers seen on this machine, whole: a bound (`mov #n,rK`; `cmp/hi rK,rX` or `cmp/hs rK,rX`) a few
++    instructions before `mova @(disp,pc),r0` and the read of a displacement in the table there. One compiler adds it to r0, the table's address
++    (`add rN,r0; jmp @r0`), the other to the branch's own address (`mov.w @(r0,rN),r0; braf r0`). Every case is then known, also the ones no
++    run has taken yet. A table with a target that cannot be code is left to what the runs observe."""
++    words = [image[at] << 8 | image[at + 1] for at in range(0, len(image) - 1, 2)]
++    edges = set()
++    for at in range(len(words)):
++        if words[at] == 0x402B and at > 3 and words[at - 3] >> 8 == 0xC7:
++            mova, load, origin = at - 3, words[at - 2], None
++            register = (load >> 8) & 15
++            if load >> 12 or (load >> 4) & 15 != register or not register or words[at - 1] != 0x300C | register << 4:
++                continue
++        elif words[at] == 0x0023 and at > 2 and words[at - 2] >> 8 == 0xC7:
++            mova, load, origin = at - 2, words[at - 1], base + at * 2 + 4
++            if load >> 8:
++                continue
++        else:
++            continue
++        size = {0xC: 1, 0xD: 2}.get(load & 15)
++        count = None
++        for test in range(mova - 1, max(mova - 13, 0), -1):
++            kind = words[test] & 0xF00F
++            if kind in (0x3006, 0x3002):               # cmp/hi rm,rn: rn > rm; cmp/hs rm,rn: rn >= rm
++                bound = 0xE0 | (words[test] >> 4) & 15
++                limit = next((words[n] & 255 for n in range(test - 1, max(test - 7, -1), -1) if words[n] >> 8 == bound), 128)
++                count = limit + (kind == 0x3006) if limit < 128 else None
++                break
++        if not size or not count:
++            continue
++        table = ((base + mova * 2 + 4) & ~3) + (words[mova] & 255) * 4
++        first = table - base
++        if first + count * size > len(image):
++            continue
++        targets = {(origin or table) + int.from_bytes(image[n:n + size], "big", signed=True)
++                   for n in range(first, first + count * size, size)}
++        if all(base <= target < base + len(image) and not target & 1 and not table <= target < table + count * size and
++               words[(target - base) // 2] not in (0x0000, 0xFFFF) for target in targets):
++            edges.update((base + at * 2, target) for target in targets)
++    return edges
++
++
+ def absolute_jump_table(text):
+     try:
+         address, table, count = (int(value, 0) for value in text.split(":"))
+@@ -165,6 +207,8 @@ def prepare(args):
+     if not roots or not all(observed(pc) or (args.follow_static and pc in declared) for pc in roots):
+         missing = sorted(pc for pc in roots if not observed(pc) and not (args.follow_static and pc in declared))
+         raise ValueError(f"Missing observed entry evidence for {args.symbol}: {missing!r}")
++    if args.follow_static:
++        indirect.update(found_tables(image, base))
+     for address, count in args.relative_jump_tables:
+         indirect.update(table_edges(image, base, canonical(address), count))
+ 

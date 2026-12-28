@@ -7,6 +7,7 @@
 #pragma once
 #include "bus.h"
 
+#include <algorithm>
 #include <cstdint>
 
 namespace rr_chips {
@@ -22,35 +23,42 @@ public:
     uint16_t adkcon = 0, intreq = 0, intena = 0;
     // Buttons held, as POTGOR's data bits (8, 10, 12, 14).
     uint16_t buttons = 0;
+    // POTGO as last written: which of those lines a program drives, and how.
+    uint16_t pot_pins() const { return potgo; }
     // The buttons' lines cannot be driven low, as vAmiga has it with a mouse or a stick there: for comparisons with it only.
     bool like_vamiga = false;
+    // An Amiga 1200's, whose CPU acts on the level at once, without the 68000's delay; there its own write to INTENA counts from the next clock,
+    // as observed on vAmiga.
+    bool prompt = false;
 
     // One colour clock. `h`: Agnus's; `reg` and `value`: what is on the register bus (a DMA word, or a Copper MOVE);
     // `raised`: interrupts the other chips ask for in this clock, as INTREQ bits.
     Requests clock(uint16_t h, uint16_t reg, uint16_t value, uint16_t raised) {
         // Most clocks: nobody has anything for her, and no byte is over.
-        if (reg == NO_REGISTER && !(raised | held | coming | waiting) && h && now + 1 != soonest && settled()) {
+        if (reg == NO_REGISTER && !(raised | held | coming | waiting) && h && now + 1 != soonest && now + 1 != serial_over && settled()) {
             now++;
             return {};
         }
         return work(h, reg, value, raised);
     }
     // Whether a register on the bus is anything to her.
-    static bool hears(uint16_t reg) { return reg >= 0x034 && reg <= 0x0df && (reg >= 0x0a0 || reg == 0x034 || reg == 0x096 || (reg >= 0x09a && reg <= 0x09e)); }
+    static bool hears(uint16_t reg) { return reg >= 0x030 && reg <= 0x0df && (reg >= 0x0a0 || reg <= 0x034 || reg == 0x096 || (reg >= 0x09a && reg <= 0x09e)); }
     // How many clocks from now on nothing happens in, when nobody has anything for her and the CIAs' lines (`raised`) stay as they are;
     // and those clocks at once. The first clock of a line is never among them: that is the caller's.
     uint64_t quiet_clocks(uint16_t raised) const {
         if (coming | waiting || raised != held || (raised & ~intreq) || !settled()) return 0;
-        return soonest - now - 1;
+        return std::min(soonest, serial_over ? serial_over : UINT64_MAX) - now - 1;
     }
     void pass(uint32_t clocks) { now += clocks; }
     // A CPU write, in the clock that has just passed.
     Requests write(uint16_t reg, uint16_t value);
     // INTREQR, INTENAR, ADKCONR and POTGOR; 0 for what this Paula does not answer.
     uint16_t read(uint16_t reg) const;
-    // The interrupt level on the 68000's pins, 0 to 6.
-    int interrupt_level() const { return static_cast<int>(levels >> (4 * LEVEL_DELAY) & 7); }
-    // In how many clocks from now on the level on the pins is certain to stay: news take three to come there.
+    // SERDATR: room for a word, and nothing on its way.
+    uint16_t serial() const { return static_cast<uint16_t>(!(serial_next & 0x8000) << 13 | (serial_over == 0) << 12); }
+    // The interrupt level on the CPU's pins, 0 to 6.
+    int interrupt_level() const { return prompt ? level() : static_cast<int>(levels >> (4 * LEVEL_DELAY) & 7); }
+    // In how many clocks from now on a 68000's pins are certain to show the same level: news take three to come there.
     int level_stays() const {
         const uint32_t changes = levels ^ static_cast<uint32_t>(interrupt_level()) * 0x1111;
         return changes & 0x0f00 ? 0 : changes & 0x00f0 ? 1 : changes & 0x000f ? 2 : 3;
@@ -93,6 +101,10 @@ private:
     uint16_t held = 0;          // the CIAs' lines that are down
     uint16_t coming = 0;        // sound interrupts of the next clock
     uint16_t potgo = 0;
+    // The serial port's rate, the word that waits (bit 15: there is one), and when the one on its way is over (0: none is). Nothing is connected,
+    // so nothing ever comes.
+    uint16_t serial_period = 0, serial_next = 0;
+    uint64_t serial_over = 0;
     uint32_t level_of = 0;      // INTREQ and INTENA when the level was last worked out, and what it was
     uint8_t level_now = 0;
     uint32_t levels = 0;        // the interrupt level of the last clocks, four bits each
@@ -103,6 +115,7 @@ private:
     // The level on the pins is the one INTREQ and INTENA ask for, and has been for a while.
     bool settled() const { return level_of == (uint32_t{intreq} << 16 | intena) && levels == level_now * 0x11111111u; }
     void write_as(uint16_t reg, uint16_t value, bool by_bus, Requests &out);
+    void send();
     void later(uint64_t clocks, uint16_t reg, uint16_t value);
     void apply_pending();
     void apply(uint16_t reg, uint16_t value);

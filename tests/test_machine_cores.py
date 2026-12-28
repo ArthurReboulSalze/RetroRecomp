@@ -69,13 +69,14 @@ class StampTests(unittest.TestCase):
         registry.unregister(DUMMY)
         importlib.reload(stamp_inputs)
 
-    def test_only_four_machines_have_cores(self):
-        self.assertEqual(set(machine_cores.CORES), {'sms', 'gg', 'psx', 'amiga'})
-        for system in sorted(inputs.SYSTEMS - {DUMMY, 'sms', 'gg', 'psx', 'amiga'}):
+    def test_only_five_machines_have_cores(self):
+        self.assertEqual(set(machine_cores.CORES), {'sms', 'gg', 'psx', 'amiga', 'a1200'})
+        for system in sorted(inputs.SYSTEMS - {DUMMY, 'sms', 'gg', 'psx', 'amiga', 'a1200'}):
             self.assertNotIn('', stamp_units.units(system), system)
         self.assertEqual(stamp_units.units('sms'), ('', 'functions'))
         self.assertEqual(stamp_units.units('psx'), ('', 'psxrecomp'))
-        self.assertEqual(stamp_units.units('amiga'), ('', 'chips'))
+        for system in ('amiga', 'a1200'):
+            self.assertEqual(stamp_units.units(system), ('', 'chips'))
 
     def test_the_playstation_s_core_in_development_moves_none_of_its_games(self):
         # PSXRecomp (22 December 2026): declaring it, its modules and its upstream leave Beetle PSX's stamps and identity as they were.
@@ -86,11 +87,13 @@ class StampTests(unittest.TestCase):
         self.assertEqual(set(machine_cores.foreign_upstreams('psx')), {'psxrecomp'})
 
     def test_the_amiga_s_core_in_development_moves_none_of_its_games(self):
-        now = {unit: inputs.role_stamps('amiga', unit) for unit in ('', 'chips')}
-        with patch.dict(machine_cores.CORES, clear=True):
-            self.assertEqual(now[''], inputs.role_stamps('amiga'))
-        self.assertNotEqual(now['chips']['game'], now['']['game'])
-        self.assertEqual(set(machine_cores.foreign_upstreams('amiga')), set())
+        for system in ('amiga', 'a1200'):
+            with self.subTest(system):
+                now = {unit: inputs.role_stamps(system, unit) for unit in ('', 'chips')}
+                with patch.dict(machine_cores.CORES, clear=True):
+                    self.assertEqual(now[''], inputs.role_stamps(system))
+                self.assertNotEqual(now['chips']['game'], now['']['game'])
+                self.assertEqual(set(machine_cores.foreign_upstreams(system)), set())
 
     def test_the_banked_core_is_the_machine_as_it_was(self):
         for system in ('sms', 'gg'):

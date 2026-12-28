@@ -32,6 +32,7 @@ FOS_FORCEFILESYSTEM = 0x40
 FOS_ALLOWMULTISELECT = 0x200
 FOS_PATHMUSTEXIST = 0x800
 FOS_FILEMUSTEXIST = 0x1000
+FOS_NODEREFERENCELINKS = 0x100000
 SIGDN_FILESYSPATH = 0x80058000
 ERROR_CANCELLED = 0x800704C7
 
@@ -60,15 +61,16 @@ def filter_pairs(patterns, all_files='All files') -> list[tuple[str, str]]:
 
 
 def pick(kind: str, title: str = '', start: str = '', patterns=(), multiple: bool = False, owner: int = 0,
-         all_files: str = 'All files') -> dict:
+         all_files: str = 'All files', shortcuts: bool = False) -> dict:
     """Ask the player for a folder (`kind` 'folder') or files ('files'). The answer: {'available': False} when there is no
-    dialog to show, else {'available': True, 'paths': [...]} (empty when the player cancelled)."""
+    dialog to show, else {'available': True, 'paths': [...]} (empty when the player cancelled). `shortcuts`: Windows gives the
+    shortcut chosen, not the file it points to."""
     if kind not in ('folder', 'files') or not available():
         return {'available': False, 'paths': []}
     start = start if isinstance(start, str) and os.path.isdir(start) else ''
     try:
         if sys.platform == 'win32':
-            chosen = _windows(kind, title, start, filter_pairs(patterns, all_files), multiple, int(owner or 0))
+            chosen = _windows(kind, title, start, filter_pairs(patterns, all_files), multiple, int(owner or 0), shortcuts)
         else:
             chosen = _linux(kind, title, start, patterns, multiple, all_files)
     except Exception:  # a broken COM call or a tool that failed to start: the window's own picker takes over
@@ -209,7 +211,7 @@ def _item_path(item) -> str:
         ctypes.windll.ole32.CoTaskMemFree(ctypes.c_void_p(text.value))
 
 
-def make_dialog(kind: str, title: str, start: str, types, multiple: bool):
+def make_dialog(kind: str, title: str, start: str, types, multiple: bool, shortcuts: bool = False):
     """The open dialog, set up and not shown: (interface pointer, the filter specs kept alive until it is released)."""
     ole32 = ctypes.windll.ole32
     ole32.CoInitializeEx(None, 2)  # apartment; S_FALSE or "already another mode" are fine for a dialog
@@ -227,6 +229,8 @@ def make_dialog(kind: str, title: str, start: str, types, multiple: bool):
     flags |= FOS_PICKFOLDERS if kind == 'folder' else FOS_FILEMUSTEXIST
     if multiple and kind != 'folder':
         flags |= FOS_ALLOWMULTISELECT
+    if shortcuts:
+        flags |= FOS_NODEREFERENCELINKS
     _method(dialog, _SET_OPTIONS, ctypes.c_uint32)(flags)
     if title:
         _method(dialog, _SET_TITLE, wintypes.LPCWSTR)(title)
@@ -244,8 +248,8 @@ def make_dialog(kind: str, title: str, start: str, types, multiple: bool):
     return dialog, keep
 
 
-def _windows(kind: str, title: str, start: str, types, multiple: bool, owner: int) -> list[str]:
-    dialog, _keep = make_dialog(kind, title, start, types, multiple)
+def _windows(kind: str, title: str, start: str, types, multiple: bool, owner: int, shortcuts: bool = False) -> list[str]:
+    dialog, _keep = make_dialog(kind, title, start, types, multiple, shortcuts)
     try:
         shown = _method(dialog, _SHOW, ctypes.c_void_p)(owner or None)
         if shown == ERROR_CANCELLED:

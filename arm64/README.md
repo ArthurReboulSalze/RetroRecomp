@@ -21,8 +21,8 @@ Nothing of one computer or one phone is written in the scripts. Put it in `arm64
 | `RR_PHONE_SCREEN`, `RR_PHONE_SCALE`, `RR_PHONE_PACKAGE`, `RR_PHONE_DNS` | the screen's size, how large the window's words and icons are, the icon's package name, the DNS servers | 1280x720, 1.3, `com.retrorecomp.phone`, two public ones |
 | `RR_PHONE_OTHER`, `_DISPLAY`, `_FOLDER` | another program of the phone that uses the same display app: its name, its display's process name, its folder with a `joue.sh ferme` that closes it | none |
 | `RR_PHONE_OUT` | what is prepared for the phone | `.build/arm64-phone` |
-| `RR_ANDROID`, `RR_ANDROID_NDK`, `RR_ANDROID_API` | for the Android app: where its games and libraries are made, Google's NDK (r28c), the oldest Android it starts on | `android` in the bench's folder, `ndk` in it, 30 |
-| `RR_ANDROID_LIBS`, `RR_ANDROID_CLASSES`, `RR_ANDROID_ICONS`, `RR_ANDROID_CODE`, `RR_ANDROID_LABEL`, `RR_ANDROID_DEBUG` | for the Android app: `android/build_app.sh` says what each one is | the first two are asked for |
+| `RR_ANDROID`, `RR_ANDROID_NDK`, `RR_ANDROID_API` | for the Android app: where its games and libraries are made, Google's NDK (r28c), the oldest Android it starts on | `android` in the bench's folder, `ndk` in it, 29 (Android 10) |
+| `RR_ANDROID_LIBS`, `RR_ANDROID_CLASSES`, `RR_ANDROID_ICONS`, `RR_ANDROID_BETA`, `RR_ANDROID_CODE`, `RR_ANDROID_LABEL`, `RR_ANDROID_DEBUG` | for the Android app: `android/build_app.sh` says what each one is | the first two are asked for |
 | `RR_ANDROID_TOOLS`, `RR_ANDROID_JAR`, `RR_APK_KEY`, `RR_APK_KEY_PASSWORD`, `RR_PILLOW_PYTHON` | for the icon: `phone/build_app.sh` says what each one is | asked for |
 
 Your own games go in `bench/programs.local.txt` (ignored) and, as files, in the bench's `roms` folder, outside the repository.
@@ -56,7 +56,7 @@ bash arm64/bench/enter.sh bash "$PWD/arm64/bench/witness.sh" arm authzx      # r
 RR_ARM64_WORK=~/arm64 python3 arm64/bench/compare.py authzx
 ```
 
-## `android/`: converted games as an Android app (in development)
+## `android/`: converted games as an Android app (beta; for players: [ANDROID.md](../docs/ANDROID.md))
 
 An app that holds no game: the covers of the games in its own folder, as in the PC's front-end, and each game drawn by the phone's graphics chip through SDL2, without Termux and
 without X11. A game is one file, read by the app, with its settings and saves in `datas` beside it. It is built from the C of a conversion made
@@ -67,13 +67,16 @@ on a PC, unchanged. Nothing here is released, signed for others or offered to pl
 | `android.sh` | what the scripts share: the NDK, the folders, the number of compilers |
 | `build_sdl.sh`, `build_start.sh`, `build_app.sh` | the pinned SDL2 for Android; the starter; the app |
 | `build_game.sh` | a converted game's own project built for Android with Google's NDK, by hand; the converter does it by itself (below). What turns the project into a game of the app is in `assets/android/`, which the converter carries |
-| `pack_kit.py` | the one archive a computer needs to do the same with its own compiler (`retrorecomp/android_kit.py`), out of the NDK and `build_sdl.sh` |
+| `fetch_kit.sh`, `pack_kit.py` | the one archive a computer needs to do the same with its own compiler (`retrorecomp/android_kit.py`): Android's headers and libraries out of its public source repositories, the SDL2 of `build_sdl.sh`, and the terms of each. The same bytes each time |
+| `check_link.py`, in `app/` | the app's own network code (`Calls.java`) run on a computer against the converter's: what a computer that was not paired can do, where a file can land. Needs a JDK and org.json |
 | `start.c` | starts a game inside the app, or from a shell for a trial |
 | `Games.java`, `Wall.java`, `Sheet.java` | the front-end: the machines in a strip, their covers, the panels (a game's actions, the menu, the questions) |
 | `Link.java`, `FromPc.java` | the transfer from the computer: the phone's side of `retrorecomp/phone_link.py`; its page and the bar under the covers |
 | `Library.java` | the games found, what the PC says of each one, and what belongs to the player: favourites, names, last played, order |
 | `shared.py`, `Shared.java` | what the app takes from the converter as it is: the machines, the words in eight languages, the themes, the font; and the app's own words |
 | `AndroidManifest.xml`, `Play.java` | the app; a game's screen, turned or upright, made brighter while a CRT or LCD look darkens the picture (nothing is written in the phone's settings) |
+| (in `build_app.sh`) | one line added to SDL's `SDLControllerManager.java`, marked there: only what has a pad's buttons is a pad (`Play.isPad`). A Xiaomi's fingerprint reader says it is a joystick |
+| `Bars.java` | the phone's own bars, asked for in the way of Android 10 or of the later ones |
 | `Pad.java`, `Console.java`, `Keys.java` | the buttons on the screen, given to the game as a pad, hidden when a real pad is there; each console's own shapes and names; the computers' keyboards and the ColecoVision's keypad |
 
 **The front-end.** A tap plays, a long press opens the game's actions, a slide to the left or to

@@ -158,3 +158,17 @@ TEST(agnus_beam_is_programmed_by_htotal_and_vtotal) {
     frame(vga(0x0020), 313, 227, 227);
     frame(vga(0x0000), 263, 227, 228);
 }
+
+// A program that goes to 50 Hz in a long line ends that line after 227 clocks.
+TEST(agnus_has_no_long_line_at_50_hz) {
+    std::vector<uint8_t> chip(1 << 20);
+    Agnus agnus;
+    agnus.make_ntsc();
+    const auto clock = [&] { agnus.clock({chip.data(), static_cast<uint32_t>(chip.size())}); };
+    while (!agnus.long_line() || agnus.h != 100) clock();
+    const uint16_t line = agnus.v;
+    agnus.write(0x1dc, 0x0020);
+    uint16_t last = 0;
+    for (; agnus.v == line; clock()) last = agnus.h;
+    SAME(last, 226);
+}

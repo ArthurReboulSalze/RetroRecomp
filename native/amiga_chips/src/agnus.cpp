@@ -7,7 +7,7 @@
 namespace rr_chips {
 namespace {
 
-constexpr uint16_t DMAEN = 0x0200, BPLEN = 0x0100, COPEN = 0x0080, BLTEN = 0x0040, BLTPRI = 0x0400, SPREN = 0x0020;
+constexpr uint16_t DMAEN = 0x0200, BPLEN = 0x0100, COPEN = 0x0080, BLTEN = 0x0040, BLTPRI = 0x0400, SPREN = 0x0020, DSKEN = 0x0010;
 // Lines of a long frame. NTSC has lines of 227 and 228 clocks in turn.
 constexpr uint16_t PAL_LINES = 313, NTSC_LINES = 263;
 // The shortest line that still has its four refresh slots.
@@ -17,10 +17,12 @@ constexpr uint16_t FEWEST_CLOCKS = 16;
 constexpr uint16_t BEAM_PAL = 0x0020, VARBEAM = 0x0080, NO_LONG_LINES = 0x0800, VARVB = 0x1000, HARD_OFF = 0x4000;
 // BPLCON0: long frames and short ones in turn; super high and high resolution.
 constexpr uint16_t LACE = 0x0004, SUPER_FETCH = 0x0040, HIGH_FETCH = 0x8000;
+// FMODE: scan doubling of the sprites whose position has bit 7.
+constexpr uint16_t SSCAN2 = 0x8000;
 // Where the hardware lets bitplane fetches begin, and where it ends them.
 constexpr uint16_t FETCH_FIRST = 0x18, FETCH_LAST = 0xd8;
-// Not registers: DDFSTRT is being changed; the Blitter begins.
-constexpr uint16_t NO_START = 0x1092, START_BLIT = 0x1058;
+// Not registers: DDFSTRT is being changed; Alice's fetch units take up BPLCON0's resolution, two clocks after the write; the Blitter begins.
+constexpr uint16_t NO_START = 0x1092, NEW_RESOLUTION = 0x1100, START_BLIT = 0x1058;
 // INTREQ: a new frame, a blit done.
 constexpr uint16_t VERTICAL_BLANK = 0x0020, BLIT_DONE = 0x0040;
 // First line of sprite DMA, PAL and NTSC.
@@ -30,6 +32,10 @@ constexpr uint16_t SPRITE_NEXT = 0xe1;
 
 // The plane fetched at each clock of a fetch unit (0: none), in low, high and super high resolution.
 constexpr uint8_t FETCHES[3][8] = {{0, 4, 6, 2, 0, 3, 5, 1}, {4, 2, 3, 1, 4, 2, 3, 1}, {2, 1, 2, 1, 2, 1, 2, 1}};
+// Alice's eight planes.
+constexpr uint8_t ALL_PLANES[8] = {8, 4, 6, 2, 7, 3, 5, 1};
+
+int resolution_of(uint16_t con0) { return con0 & SUPER_FETCH ? 2 : con0 & HIGH_FETCH ? 1 : 0; }
 
 void set_high(uint32_t &pointer, uint16_t value) { pointer = ((pointer & 0xffff) | uint32_t{value} << 16) & POINTER_MASK; }
 void set_low(uint32_t &pointer, uint16_t value) { pointer = ((pointer & 0xffff0000) | value) & POINTER_MASK; }
@@ -56,22 +62,41 @@ void Agnus::measure() {
     blocked_now = clocks_now & 1 ? static_cast<uint16_t>(clocks_now - 3) : UINT16_MAX;
     sprite_first = beamcon0 & VARVB ? vbstop : pal ? SPRITE_LINE : SPRITE_LINE_NTSC;
     no_limits = beamcon0 & HARD_OFF;
-    int planes = bplcon0 >> 12 & 7, kind = 0;
-    if (bplcon0 & SUPER_FETCH)
-        kind = 2, planes = planes > 2 ? 0 : planes;
-    else if (bplcon0 & HIGH_FETCH)
-        kind = 1, planes = planes > 4 ? 0 : planes;
-    else
-        planes = planes > 6 ? 4 : planes;
-    per_plane = static_cast<uint8_t>(8 >> kind);
+}
+
+// What a fetch unit does in each of its clocks: BPLCON0 and, in Alice, FMODE say it.
+void Agnus::plan_fetches() {
+    int planes = bplcon0 >> 12 & 7;
+    const uint8_t *order;
+    if (aga) {
+        plane_words = WORDS[fmode & 3], sprite_words = WORDS[fmode >> 2 & 3];
+        planes |= bplcon0 >> 1 & 8;
+        const int period = (8 >> resolution_of(resolution)) * plane_words;
+        // The planes that fit are the new resolution's at once.
+        if (planes > std::min((8 >> resolution_of(bplcon0)) * plane_words, 8)) planes = 0;
+        order = period == 2 ? FETCHES[2] : period == 4 ? FETCHES[1] : ALL_PLANES;
+        per_plane = static_cast<uint8_t>(period);
+    } else {
+        const int kind = resolution_of(bplcon0);
+        if (kind == 0)
+            planes = planes > 6 ? 4 : planes;
+        else if (planes > (kind == 1 ? 4 : 2))
+            planes = 0;
+        order = FETCHES[kind];
+        per_plane = static_cast<uint8_t>(8 >> kind);
+    }
+    planes_fetched = static_cast<uint8_t>(planes);
+    unit_last = static_cast<uint8_t>(std::max<int>(per_plane, 8) - 1);
     fetches = 0;
-    for (int at = 0; at < 8; at++) {
-        unit[at] = FETCHES[kind][at] <= planes ? FETCHES[kind][at] : uint8_t{0};
-        if (unit[at]) fetches |= 1 << at;
+    for (int at = 0; at < 32; at++) {
+        const int place = at % per_plane;
+        unit[at] = place < 8 && order[place] <= planes ? order[place] : uint8_t{0};
+        if (unit[at]) fetches |= 1u << at;
     }
 }
 
 Bus Agnus::clock(ChipRam ram) {
+    if (blitter.owes()) blitter.pay(ram);
     now++;
     raised = raised_next[0], raised_next[0] = raised_next[1], raised_next[1] = 0;
     h++;
@@ -84,6 +109,8 @@ Bus Agnus::clock(ChipRam ram) {
         if (odd) fetch_step();
         fetch_limits(past);
         if (fetch_edge && fetch_start == past && !fetching && fetch_enabled) begin_fetching();
+        // Alice's long units end with the line (observed on vAmiga).
+        if (unit_last > 7) fetching = false, last_unit = false;
         h = 0;
         next_line();
     }
@@ -112,49 +139,153 @@ Bus Agnus::clock(ChipRam ram) {
             copper.passed_over(*this, h);
     }
     if (blitter.running()) {
-        const bool working = blitter.busy_for_copper();
+        const bool working = blitter.before_last_write();
         const Bus blit = blitter_slot(ram, bus.owner == OWNER_FREE && dma(BLTEN) && !holds_blitter());
         if (bus.owner == OWNER_FREE) bus = blit;
-        if (working && !blitter.busy_for_copper()) raised_next[1] = BLIT_DONE, steady_end = 0;
+        if (working && !blitter.before_last_write()) raised_next[1] = BLIT_DONE, restless();
+    } else {
+        blitter.rest();
     }
     return bus;
 }
 
 int Agnus::leap(ChipRam ram, int count, Leap &leap) {
     raised = 0;
-    fetch_edge = window_opened = false;
-    if (fetching) sprites_barred = true;
-    if (blitter.running()) return leap_with_blitter(ram, count, leap);
-    const uint16_t end = static_cast<uint16_t>(h + count);
+    if (blitter.running()) {
+        fetch_edge = window_opened = false;
+        if (fetching) sprites_barred = true;
+        return leap_with_blitter(ram, count, leap);
+    }
+    blitter.rest();
+    const uint16_t first = h;
+    uint16_t end = static_cast<uint16_t>(h + count);
+    // The clock a CPU that waits can have at the earliest.
+    const int waits_from = leap.missed ? first + std::max(1, leap.before) : MOST_CLOCKS;
     leap.last = {};
+    while (h != end) {
+        if (int even = steady(end - h); even > 0) {
+            // A CPU that waits has the first clock behind the bitplanes' row.
+            if (const int from = std::max(1, waits_from - h); from <= even)
+                if (const int had = from + static_cast<int>(planes_in_a_row(static_cast<uint32_t>(from))); had <= even) even = had, end = static_cast<uint16_t>(h + even);
+            leap_by_units(ram, even, leap);
+            // The last clock's word is not for the list, any other is.
+            if (h != end)
+                leap.last = {};
+            else if (leap.last.owner != OWNER_FREE)
+                leap.words--;
+            continue;
+        }
+        // A clock some comparator of the bitplanes is due in, or refresh.
+        h++;
+        const int number = fetch_step();
+        Bus bus;
+        if (number) {
+            bus = fetch_plane(ram, number);
+            if (h == 1) bus = {}, bus.owner = OWNER_REFRESH;
+        } else if (h == clocks_now - 1 || (h <= 0x05 && (h & 1))) {
+            bus.owner = OWNER_REFRESH;
+        }
+        if (bus.owner == OWNER_FREE) {
+            if (h >= waits_from) break;
+            continue;
+        }
+        leap.owners[h] = bus.owner, leap.data = bus.data, leap.data_h = h;
+        if (h == end)
+            leap.last = bus;
+        else if (bus.owner != OWNER_REFRESH)
+            *leap.words++ = {h, bus.reg, bus.data, true, true, bus.all};
+    }
+    now += static_cast<uint64_t>(h - first);
+    return h - first;
+}
+
+// Steady clocks with a Blitter that stands still: the bitplanes' words, by their places in the units.
+void Agnus::leap_by_units(ChipRam ram, int count, Leap &leap) {
+    fetch_edge = window_opened = false;
+    const uint16_t end = static_cast<uint16_t>(h + count);
     if (fetching) {
+        sprites_barred = true;
         Word *to = leap.words;
         uint8_t *const owners = leap.owners;
         const unsigned past = fetch_clock + static_cast<unsigned>(count);
         const uint16_t base = static_cast<uint16_t>(h + 1 - fetch_clock);
-        unsigned slots = fetches & (0xffu << fetch_clock);
-        for (unsigned begin = 0;; begin += 8, slots = fetches) {
-            if (begin + 8 > past) slots &= (1u << (past - begin)) - 1;
+        // A unit of 8 or 16 clocks is in the table more than once.
+        uint32_t slots = fetches & (~0u << fetch_clock);
+        for (unsigned begin = 0;; begin += 32, slots = fetches) {
+            if (begin + 32 > past) slots &= (1u << (past - begin)) - 1;
             for (; slots; slots &= slots - 1) {
                 const int at = std::countr_zero(slots);
-                const Bus word = plane_word(ram, unit[at] - 1, at);
+                const Bus word = plane_word(ram, unit[at] - 1, at & unit_last);
                 const auto here = static_cast<uint16_t>(base + begin + static_cast<unsigned>(at));
                 owners[here] = word.owner;
-                *to++ = {here, word.reg, word.data, true};
+                *to++ = {here, word.reg, word.data, true, true, word.all};
                 if (here == end) leap.last = word;
             }
-            if (begin + 8 >= past) break;
+            if (begin + 32 >= past) break;
         }
         if (to != leap.words) leap.data = to[-1].value, leap.data_h = to[-1].h;
-        leap.words = leap.last.owner == OWNER_FREE ? to : to - 1;
-        fetch_clock = past % 8;
+        leap.words = to;
+        fetch_clock = past & unit_last;
     }
     h = end;
-    now += static_cast<uint64_t>(count);
-    return count;
+}
+
+// Nothing the bitplanes can still fetch in this line is what the blit writes.
+bool Agnus::planes_apart(ChipRam ram) {
+    if (!fetching) return true;
+    const uint32_t now_of = blitter.area_number() << 11 | v;
+    if (apart == now_of) return true;
+    // A line's words, and with FMODE the ones before in their group.
+    constexpr uint32_t LINE = 512, GROUP = 8;
+    for (int n = 0; n < planes_fetched; n++) {
+        const uint32_t from = plane[n] & static_cast<uint32_t>(ram.size - 1);
+        if (from + LINE > ram.size || blitter.will_write(from & ~(GROUP - 1), from + LINE)) return false;
+    }
+    apart = now_of;
+    return true;
+}
+
+// `leap_with_blitter` where the Blitter's words can wait.
+int Agnus::leap_owing(ChipRam ram, int count, Leap &leap) {
+    const bool on = dma(BLTEN), greedy = dmacon & BLTPRI;
+    bool granted = on && !holds_blitter();
+    Blitter::Steps steps = blitter.steps_ahead();
+    Word *words = leap.words;
+    const int first = h, end = first + std::min(count, blitter.may_owe()), waits_from = leap.missed ? first + leap.before : MOST_CLOCKS;
+    int at = first, slots = 0, clock = fetch_clock, data_at = 0, missed = leap.missed ? *leap.missed : 0;
+    uint8_t owner;
+    Bus last;
+    while (true) {
+        at++;
+        const int number = fetching ? unit[clock] : 0;
+        owner = OWNER_FREE;
+        if (number) {
+            last = plane_word(ram, number - 1, clock), owner = last.owner;
+        } else if (granted) {
+            slots++;
+            if (steps.pass()) owner = OWNER_BLITTER;
+        }
+        clock = (clock + fetching) & unit_last;
+        if (owner != OWNER_FREE) leap.owners[at] = owner, data_at = at;
+        if (at == end || (at >= waits_from && owner == OWNER_FREE)) break;
+        if (number) *words++ = {static_cast<uint16_t>(at), last.reg, last.data, true, true, last.all};
+        if (at < waits_from) continue;
+        missed = std::min(missed + 1, CPU_PATIENCE);
+        granted = on && (greedy || missed < CPU_PATIENCE);
+    }
+    if (leap.missed) *leap.missed = static_cast<uint8_t>(missed);
+    if (missed && at > waits_from) hold_blitter = missed >= CPU_PATIENCE;
+    if (data_at) leap.data = last.data, leap.data_h = static_cast<uint16_t>(data_at), leap.data_owed = leap.owners[data_at] == OWNER_BLITTER;
+    leap.words = words;
+    leap.last = owner == last.owner ? last : Bus{};
+    leap.last.owner = owner;
+    fetch_clock = static_cast<uint8_t>(clock), h = static_cast<uint16_t>(at), now += static_cast<uint64_t>(at - first);
+    blitter.owe(slots, steps);
+    return at - first;
 }
 
 int Agnus::leap_with_blitter(ChipRam ram, int count, Leap &leap) {
+    if (blitter.can_owe(ram.size) && planes_apart(ram)) return leap_owing(ram, count, leap);
     const uint16_t first = h;
     const bool on = dma(BLTEN);
     bool granted = on && !holds_blitter();
@@ -162,30 +293,36 @@ int Agnus::leap_with_blitter(ChipRam ram, int count, Leap &leap) {
     while (true) {
         h++;
         const int number = fetching ? unit[fetch_clock] : 0;
-        const bool working = blitter.busy_for_copper();
-        const Slot slot = blitter.slot(ram, !number && granted);
-        last = {};
+        const bool gets_slot = !number && granted;
+        bool done = false;
         if (number)
             last = plane_word(ram, number - 1, fetch_clock);
-        else if (slot.kind >= RR_BLIT_TAKEN)
-            last.owner = OWNER_BLITTER, last.address = slot.address, last.data = slot.data;
-        fetch_clock = (fetch_clock + fetching) & 7;
+        else
+            last = {};
+        // Without a slot it stands still, but for the end of a blit.
+        if (gets_slot || !blitter.fetches()) {
+            const bool working = blitter.before_last_write();
+            const Slot slot = blitter.slot(ram, gets_slot);
+            if (!number && slot.kind >= RR_BLIT_TAKEN) last.owner = OWNER_BLITTER, last.address = slot.address, last.data = slot.data;
+            done = working && !blitter.before_last_write();
+        }
+        fetch_clock = (fetch_clock + fetching) & unit_last;
         if (last.owner != OWNER_FREE) leap.owners[h] = last.owner, leap.data = last.data, leap.data_h = h;
-        if (working && !blitter.busy_for_copper()) {
-            raised_next[1] = BLIT_DONE, steady_end = 0;
+        if (done) {
+            raised_next[1] = BLIT_DONE, restless();
             break;
         }
-        if (h - first == count || (leap.missed && last.owner == OWNER_FREE)) break;
-        if (number) *leap.words++ = {h, last.reg, last.data, true};
-        if (!leap.missed) continue;
+        const bool waits = leap.missed && h - first >= leap.before;
+        if (h - first == count || (waits && last.owner == OWNER_FREE)) break;
+        if (number) *leap.words++ = {h, last.reg, last.data, true, true, last.all};
+        if (!waits) continue;
         if (*leap.missed < CPU_PATIENCE) ++*leap.missed;
         hold_blitter = *leap.missed >= CPU_PATIENCE;
         granted = on && !holds_blitter();
     }
     leap.last = last;
-    const int done = h - first;
-    now += static_cast<uint64_t>(done);
-    return done;
+    now += static_cast<uint64_t>(h - first);
+    return h - first;
 }
 
 // The next clock of this line that a sprite wants.
@@ -202,26 +339,36 @@ int Agnus::next_sprite_slot() const {
 // From the next clock on, how far everything stays as it is. `steady_end` is the present clock where nothing does.
 void Agnus::find_steady() {
     steady_end = 0;
-    if (waiting || (raised_next[0] | raised_next[1]) || h < 5 || silent || h >= clocks_now - 2) return;
-    if (dmacon_before[0] != dmacon || dmacon_before[1] != dmacon) return;
+    if (h + 1 >= calm_end) find_calm();
+    if (calm_end == 0 || h < 5 || silent || h >= clocks_now - 2) return;
     // The fetch units, as in `fetch_step`'s common case.
     const bool on = dma(BPLEN);
     if (dma_past != (on ? 0xff : 0) || window_past != (window_open ? 0xff : 0) || fetch_enabled != (on && window_open)) return;
     if (fetching && (!fetch_enabled || fetch_ends)) return;
-    int end = clocks_now - 1;
+    int end = std::min(calm_end, clocks_now - 1);
     // The last unit of the line, and the one before it, up to the clock before the next begins.
-    if (fetching && (stop_asked || last_unit)) end = std::min(end, h + 8 - (fetch_clock ? fetch_clock : last_unit ? 0 : 8));
-    for (const int edge : {int{FETCH_FIRST}, int{FETCH_LAST}, int{fetch_start}, int{fetch_stop}, int{sprite_next}})
+    if (fetching && (stop_asked || last_unit)) end = std::min(end, h + unit_last + 1 - (fetch_clock ? fetch_clock : last_unit ? 0 : unit_last + 1));
+    for (const int edge : {int{FETCH_FIRST}, int{FETCH_LAST}, int{fetch_start}, int{fetch_stop}})
         if (edge > h) end = std::min(end, edge);
-    // The slots of the sound and of the sprites.
-    if (sound_wanted && h < 0x13) end = std::min(end, std::max(h + 1, 0x0d));
-    if (h < 0x33) end = std::min(end, next_sprite_slot());
-    end = std::min(end, copper.sleeps_until(*this));
     if (end > h + 1) steady_end = end;
 }
 
+// What `find_steady` looks for beside the fetch units.
+void Agnus::find_calm() {
+    calm_end = 0;
+    if (waiting || (raised_next[0] | raised_next[1])) return;
+    if (dmacon_before[0] != dmacon || dmacon_before[1] != dmacon) return;
+    int end = clocks_now;
+    if (sprite_next > h) end = std::min(end, int{sprite_next});
+    // The slots of the sound and of the sprites.
+    if (sound_wanted) end = std::min(end, next_sound_slot());
+    if (h < 0x33) end = std::min(end, next_sprite_slot());
+    end = std::min(end, copper.sleeps_until(*this));
+    if (end > h + 1) calm_end = end;
+}
+
 void Agnus::next_line() {
-    steady_end = 0;
+    restless();
     copper.line_ends(clocks_now);
     // In NTSC lines come long and short in turn.
     is_long_line = !is_long_line && !(beamcon0 & (BEAM_PAL | NO_LONG_LINES));
@@ -298,7 +445,7 @@ int Agnus::fetch_step() {
                 fetch_edge = window_opened = false;
                 sprites_barred = true;
                 const int at = fetch_clock;
-                fetch_clock = (fetch_clock + 1) & 7;
+                fetch_clock = (fetch_clock + 1) & unit_last;
                 return unit[at];
             }
         }
@@ -308,6 +455,7 @@ int Agnus::fetch_step() {
     if (h == 0) fetch_allowed = no_limits;
     if (h == FETCH_FIRST) fetch_allowed = true;
     fetch_limits(h);
+    if (h == 0) dmacon_changed = UINT16_MAX;
     const bool first = h == FETCH_FIRST && !no_limits;
     if (first) fetch_edge = fetch_wanted;
     fetch_gate();
@@ -328,16 +476,26 @@ int Agnus::fetch_step() {
         silent = began = true;
     }
     // Observed on vAmiga: a DDFSTRT before $18 gives the first line of the window one unit more, at its very beginning.
-    if (h == 0 && !fetching && window_opened && fetch_start < FETCH_FIRST) fetching = true, fetch_ends = false, fetch_clock = 0, last_unit = true;
+    if (h == 0 && !fetching && window_opened && fetch_start < FETCH_FIRST && unit_last == 7) fetching = true, fetch_ends = false, fetch_clock = 0, last_unit = true;
     if (h == FETCH_LAST && !no_limits && fetching && !began) stop_asked = true, fetch_allowed = false;
     if (!fetching) return 0;
     sprites_barred |= !silent;
     const int at = fetch_clock;
     if (at == 0 && stop_asked && !began) last_unit = true;
-    fetch_clock = (fetch_clock + 1) & 7;
+    fetch_clock = (fetch_clock + 1) & unit_last;
     if (fetch_clock == 0 && last_unit) fetch_ends = true;
     // DMA has the last word on every slot, three clocks after a change.
     return dma_past & window_past & (silent ? 1 : 8) ? unit[at] : 0;
+}
+
+// The words of a wide fetch, the first one on top. The Amiga 1200's chip RAM is a 32-bit bus: a pointer in the middle of a long word gets that word twice,
+// page mode without the wide bus gets one word twice too, and both together the long word at the pointer and the second of the same eight
+// bytes (seen on vAmiga and Amiberry alike).
+uint64_t Agnus::wide_words(ChipRam ram, uint32_t address, int mode) {
+    const auto word = [=](uint32_t at) { return uint64_t{ram.read(at)}; };
+    if (mode == 1) return word(address) << 48 | word(address | 2) << 32;
+    if (mode == 2) return word(address) * 0x0001000100000000;
+    return word(address) << 48 | word(address | 2) << 32 | word(address | 4) << 16 | word(address | 6);
 }
 
 Bus Agnus::fetch_plane(ChipRam ram, int number) {
@@ -346,13 +504,13 @@ Bus Agnus::fetch_plane(ChipRam ram, int number) {
     // In clock 1 the refresh has the bus, and the write stays.
     if (h != 1) lose_pending(static_cast<uint16_t>(0x0e0 + 4 * n), true);
     // `fetch_clock` is already the next one: 0 after the unit's last clock.
-    return plane_word(ram, n, (fetch_clock - 1) & 7);
+    return plane_word(ram, n, (fetch_clock - 1) & unit_last);
 }
 
 // ---- sound
 
 void Agnus::sound_requests(uint8_t words, uint8_t restarts) {
-    if (words) steady_end = 0;
+    if (words) restless();
     sound_wanted |= words;
     for (int n = 0; restarts; n++, restarts >>= 1)
         if (restarts & 1) sound[n] = sound_start[n];
@@ -400,7 +558,7 @@ Bus Agnus::sprite_slot(ChipRam ram) {
     const bool second = h & 2;
     Sprite &s = sprite[n];
     const bool last = v == s.stop;
-    if (!last && !s.on) return {};
+    if (!last && (!s.on || ((fmode & SSCAN2) && s.doubled && ((v ^ s.start) & 1)))) return {};
     // Observed on vAmiga: the word fetched right after a write to SPRxCTL took effect is not taken for a control word.
     const bool control = last && s.written + 1 != now;
     Bus bus;
@@ -409,10 +567,10 @@ Bus Agnus::sprite_slot(ChipRam ram) {
         return bus;
     }
     lose_pending(static_cast<uint16_t>(0x120 + 4 * n), true);
+    bus = wide_read(ram, s.pointer, fmode >> 2);
     bus.owner = static_cast<uint8_t>(OWNER_SPRITE + n);
-    bus.address = s.pointer, bus.data = ram.read(s.pointer);
     bus.reg = static_cast<uint16_t>(0x140 + 8 * n + (control ? 0 : 4) + 2 * second);
-    s.pointer = (s.pointer + 2) & POINTER_MASK;
+    s.pointer = (s.pointer + 2u * sprite_words) & POINTER_MASK;
     if (control) {
         // As with the pointers: the word fetched wins over one written just before.
         lose_pending(bus.reg, false);
@@ -431,6 +589,7 @@ void Agnus::sprite_control(int number, bool second, uint16_t value) {
         s.stop = static_cast<uint16_t>(value >> 8 | (value & 2) << 7 | (value & 0x20) << 4);
     } else {
         s.start = static_cast<uint16_t>((s.start & 0x100) | value >> 8);
+        s.doubled = value & 0x80;
     }
     // Observed on vAmiga: a sprite does not begin on the very line DMA starts on.
     if (line == s.start && line != sprite_first) s.on = true;
@@ -454,6 +613,15 @@ Bus Agnus::copper_slot(ChipRam ram) {
 // The CPU has waited long enough, and DMACON does not let the Blitter pass over it.
 bool Agnus::holds_blitter() const { return hold_blitter && !(dmacon & BLTPRI); }
 
+// A blit is asked for (`asked`: by a write that has not come through yet, too) and has not begun.
+bool Agnus::starts_blit(bool asked) const {
+    for (int n = 0; n < waiting; n++)
+        if (pending[n].reg == START_BLIT || (asked && (pending[n].reg == 0x058 || pending[n].reg == 0x05e))) return true;
+    return false;
+}
+bool Agnus::blitter_works() const { return blitter.busy_for_copper() || starts_blit(false) || (blitter.owes_a_word() && holds_blitter()); }
+bool Agnus::blitter_busy() const { return blitter.busy() || (aga && starts_blit(true)); }
+
 Bus Agnus::blitter_slot(ChipRam ram, bool free) {
     const Slot slot = blitter.slot(ram, free);
     Bus bus;
@@ -464,7 +632,7 @@ Bus Agnus::blitter_slot(ChipRam ram, bool free) {
 // ---- registers
 
 void Agnus::write(uint16_t reg, uint16_t value) {
-    steady_end = 0;
+    restless(), apart = UINT32_MAX;
     // A sprite's control word fetched in this very clock wins too.
     if (sprite_loaded == reg && sprite_loaded_at == now) return;
     int delay = 0;
@@ -474,7 +642,10 @@ void Agnus::write(uint16_t reg, uint16_t value) {
         delay = 2;
     } else {
         switch (reg) {
-        case 0x100: delay = 4; break;
+        case 0x100:
+            if (aga) later(NEW_RESOLUTION, value, 2);
+            delay = aga ? 2 : 4;
+            break;
         // Between the old value and the new one DDFSTRT's comparator sees nothing for a clock.
         case 0x092: later(NO_START, 0, 4), delay = 5; break;
         case 0x094: delay = 5; break;
@@ -520,14 +691,15 @@ void Agnus::apply_pending() {
 void Agnus::apply(uint16_t reg, uint16_t value) {
     if (reg >= 0x040 && reg <= 0x074) {
         blitter.write_register(reg, value);
-        if (reg == 0x058 || reg == 0x05e) later(START_BLIT, 0, 2);
+        // vAmiga starts a blit one clock sooner after BLTSIZH than after BLTSIZE.
+        if (reg == 0x058 || reg == 0x05e) later(START_BLIT, 0, reg == 0x05e && like_vamiga ? 1 : 2);
         return;
     }
     if (reg >= 0x0a0 && reg <= 0x0d2) {
         if (!(reg & 0xc)) set_half(sound_start[(reg - 0x0a0) >> 4], reg, value);
         return;
     }
-    if (reg >= 0x0e0 && reg <= 0x0f6) return set_half(plane[(reg - 0x0e0) / 4], reg, value);
+    if (reg >= 0x0e0 && reg <= (aga ? 0x0fe : 0x0f6)) return set_half(plane[(reg - 0x0e0) / 4], reg, value);
     if (reg >= 0x120 && reg <= 0x13e) return set_half(sprite[(reg - 0x120) / 4].pointer, reg, value);
     if (reg >= 0x140 && reg <= 0x17e) {
         if (reg & 4) return;
@@ -559,7 +731,8 @@ void Agnus::apply(uint16_t reg, uint16_t value) {
         window[1] = static_cast<uint16_t>((window[1] & 0xff) | (value & 0x700));
         if (h < clocks_now - 1) window_edges();
         break;
-    case 0x1dc: beamcon0 = value, measure(); break;
+    // In PAL no line is long, the present one included.
+    case 0x1dc: beamcon0 = value, is_long_line = is_long_line && !(value & BEAM_PAL), measure(); break;
     case 0x1c0: htotal = value & 0xff, measure(); break;
     case 0x1c8: vtotal = value & 0x7ff, measure(); break;
     case 0x1ce: vbstop = value & 0x7ff, measure(); break;
@@ -575,10 +748,14 @@ void Agnus::apply(uint16_t reg, uint16_t value) {
         } else {
             dmacon &= ~(value & 0x07ff);
         }
-        if (dmacon != before) dmacon_changed = v, dmacon_changed_at = now;
+        if ((dmacon ^ before) & (DMAEN | SPREN | DSKEN)) dmacon_changed = v, dmacon_changed_at = now;
         break;
     }
-    case 0x100: bplcon0 = value, measure(); break;
+    case 0x100: bplcon0 = value, measure(), plan_fetches(); break;
+    case NEW_RESOLUTION: resolution = value, plan_fetches(); break;
+    case 0x1fc:
+        if (aga) fmode = value, plan_fetches();
+        break;
     case 0x02a: is_long = value & 0x8000, measure(); break;
     case 0x108: modulo[0] = static_cast<int16_t>(value & 0xfffe); break;
     case 0x10a: modulo[1] = static_cast<int16_t>(value & 0xfffe); break;

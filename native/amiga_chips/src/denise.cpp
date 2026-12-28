@@ -76,9 +76,9 @@ void add_word(uint8_t *planes, uint16_t word, int plane) {
 bool Denise::splits() const { return ecs && (mode & SUPER); }
 bool Denise::black_border() const { return (mode & ECSENA) && (con[3] & BRDRBLNK); }
 
-template <int N> void Denise::run(uint16_t h, int count, const Write *writes, int write_count, uint16_t *out) {
+template <int N> void Denise::run(uint16_t h, int count, const Word *writes, int write_count, uint16_t *out) {
     const uint16_t end = static_cast<uint16_t>(h + count);
-    for (const Write *last = writes + write_count; writes != last; writes++) {
+    for (const Word *last = writes + write_count; writes != last; writes++) {
         if (writes->reg >= 0x110 && writes->reg <= 0x11a && writes->by_bus && (writes = words<N>(h, end, writes, last, out)) == last) break;
         // A word for a plane but the first waits in its register, and nobody sees it until the first one's comes.
         if (writes->reg >= 0x112 && writes->reg <= 0x11a) {
@@ -96,19 +96,19 @@ template <int N> void Denise::run(uint16_t h, int count, const Write *writes, in
     }
     clocks<N>(h, end - h, out);
 }
-template void Denise::run<PIXELS>(uint16_t, int, const Write *, int, uint16_t *);
-template void Denise::run<FINE_PIXELS>(uint16_t, int, const Write *, int, uint16_t *);
+template void Denise::run<PIXELS>(uint16_t, int, const Word *, int, uint16_t *);
+template void Denise::run<FINE_PIXELS>(uint16_t, int, const Word *, int, uint16_t *);
 
 // A stretch of the line in which nothing is written but the words the bitplanes fetch: all of it at once. Returns the first write after it, or
 // `writes` where it is not that simple.
-template <int N> const Denise::Write *Denise::words(uint16_t &h, uint16_t end, const Write *writes, const Write *last, uint16_t *&out) {
+template <int N> const Word *Denise::words(uint16_t &h, uint16_t end, const Word *writes, const Word *last, uint16_t *&out) {
     if (!planes_seen || h <= BLANKING_ENDS || super() || resolution == Resolution::Super || fine[0] != resolution || fine[1] != resolution) return writes;
     // What is still on its way: the words before, at most.
     const bool one_waits = waiting == 1 && pending[0].reg == 0x110;
     if ((waiting && !one_waits) || (one_waits && (ready[0] || ready[1]))) return writes;
     // How far: a word has to be in the converters when the next one comes.
     const int phases = phases_of(resolution), apart = (phases + 1) / 2;
-    const Write *stop = writes;
+    const Word *stop = writes;
     int before = one_waits ? static_cast<int>(pending[0].at - now) - 3 + 2 * h : ready[0] || ready[1] ? 2 * h - 3 : -2 * phases;
     for (; stop != last && stop->reg >= 0x110 && stop->reg <= 0x11a && stop->by_bus; stop++) {
         if (stop->reg != 0x110) continue;
