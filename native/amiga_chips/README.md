@@ -1,6 +1,6 @@
 # The Amiga's OCS, ECS and AGA chips in C++ (RR-Chips)
 
-The Amiga's second core, in development and offered to no player (`retrorecomp/machine_cores.py`, [AMIGA.md](../../docs/AMIGA.md)). One small MIT library of our own in C++20, no
+The second core of the Amiga 500 and of the Amiga 1200, experimental (`retrorecomp/machine_cores.py`, [AMIGA.md](../../docs/AMIGA.md)). One small MIT library of our own in C++20, no
 dependency, with a C interface (`include/rr_amiga_chipset.h`): Agnus (OCS/ECS) or the Amiga 1200's Alice, PAL and NTSC, with their Copper and their Blitter, Denise (OCS/ECS) or Lisa, Paula with the Amiga 500's two filters, the two
 CIAs, the keyboard and the control ports, and `machine`, which joins them with the memory map and the CPU's bus. Written with an AI (Claude) for Lorenzo Castelletta.
 
@@ -19,7 +19,7 @@ These chips are emulated, clock by clock, in our own code: they are not a transl
 - `python -B check/run.py --rr <Retro-Recomp source folder>`: each chip and the whole machine against vAmiga (Retro-Recomp's pinned one) on random scenes and programs. It writes
   only in `--work`. `--scenes` and `--first` choose how many scenes, and which. The numbers name the same scenes with clang only: GCC works out a call's arguments in another order.
 - `python -B check/games.py --rr <Retro-Recomp source folder> vAmiga=<player> chips=<player>`: what a frame costs, in scenes made like games: nine for the Amiga 500, and with `--a1200` fifteen for the Amiga 1200.
-- A game: set `RETRO_RECOMP_AMIGA_CHIPS=1` and convert it with `--amiga-core chips`. It is measured and not published. An install whose name says NTSC gets the 60 Hz machine, an Amiga 1200's too; `RR_ECS=1` gives any of them the ECS Denise. For an Amiga 1200 install: `--a1200-core chips`.
+- A game: convert it with `--amiga-core chips`. An install whose name says NTSC gets the 60 Hz machine, an Amiga 1200's too; `RR_ECS=1` gives any of them the ECS Denise. For an Amiga 1200 install: `--a1200-core chips`.
 - `RR_CLOCK_BY_CLOCK=1` makes such a game run its machine clock by clock instead of in stretches (`rr_machine_by_clock`): the same picture, sound and RAM, much slower. When a game goes wrong, it tells a fault of the stretches from one of the chips.
 
 ## Two versions, one behaviour

@@ -44,8 +44,8 @@ TO_REVIEW = {
     ('native/md_backend.c', 'md'): 'staged by a computed name',
     # emu2413's pin record (upstreams.py reads it; the build compiles the two sources beside it).
     **{('native/msx_machine/emu2413/revision.json', system): 'upstream pin' for system in ('msx', 'msx2', 'msx2plus')},
-    # The core in development of the two Amigas is one folder of C++, which amiga_chips.py names whole (CHIPS); its CMakeLists.txt the scan does see.
-    **{(name, system): 'built as a folder' for name in inputs.INPUTS[('amiga/chips', 'a1200/chips')] if name.startswith('native/') and name != 'native/amiga_chips/CMakeLists.txt' for system in ('amiga', 'a1200')},
+    # The second core of the two Amigas is one folder of C++, which amiga_chips.py names whole (CHIPS); its CMakeLists.txt and its session the scan does see.
+    **{(name, system): 'built as a folder' for name in inputs.INPUTS[('amiga/chips', 'a1200/chips')] if name.startswith('native/') and name != 'native/amiga_chips/CMakeLists.txt' and ('/session/' not in name or name.endswith('RrBlitterShape.h')) for system in ('amiga', 'a1200')},
 }
 # Modules shared by several machines that take a machine's own branch: what they name or import for one machine is that machine's
 # (reviewed, 1 December 2026). Their files are still owned by one of their runners (checked).

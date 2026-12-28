@@ -94,7 +94,7 @@ struct RrAmigaSession {
     std::vector<uint32_t> field, held, prior;
     RrFields fields;
     bool native = false, observing = false, effects = true;
-    std::set<std::pair<uint32_t, std::string>> observed;
+    std::set<std::pair<uint32_t, std::string>> observed, kick_observed;    // the Kickstart's apart, at its ROM addresses
     uint64_t interpreted = 0, kick_interpreted = 0;
     std::vector<uint8_t> kick;              // the player's Kickstart
     uint32_t kick_base = 0, kick_size = 0;  // where its copy is in ExpMem, once loaded
@@ -226,6 +226,19 @@ static FILE *open_file(const char *path, const char *mode) {
 }
 
 // ---- the CPU's instructions ----------------------------------------------------------------------------------------------------
+// The instruction at an address, for the conversion: `size` bytes hold it. What was last seen at an address is not looked up again: a loop runs
+// the same one millions of times.
+static void observe(std::set<std::pair<uint32_t, std::string>> &seen, uint32_t pc, uint32_t size) {
+    struct Window { uint32_t pc; uint8_t bytes[16]; };
+    static std::vector<Window> last(1u << 16, Window{0xFFFFFFFF, {}});
+    Window now{pc, {}}, &was = last[pc >> 1 & 0xFFFF];
+    for (uint32_t i = 0; i < size; i++) now.bytes[i] = peek(nullptr, pc + i);
+    if (!memcmp(&now, &was, sizeof now)) return;
+    was = now;
+    char hex[33];
+    for (uint32_t i = 0; i < size; i++) snprintf(hex + 2 * i, 3, "%02x", now.bytes[i]);
+    seen.insert({pc, hex});
+}
 static bool instruction_hook(moira::Moira &m, u32 pc, u16 op) {
 #ifdef RR_AMIGA_NATIVE
     if (S->native)
@@ -235,18 +248,17 @@ static bool instruction_hook(moira::Moira &m, u32 pc, u16 op) {
 #endif
     S->interpreted++;
     const uint32_t bus = pc & 0xFFFFFF;
-    if (S->kick_size && (bus >= 0xF80000 || bus - S->kick_base < S->kick_size)) return S->kick_interpreted++, false;
+    if (S->kick_size && (bus >= 0xF80000 || bus - S->kick_base < S->kick_size)) {
+        if (S->observing && bus >= 0xF80000) observe(S->kick_observed, bus, std::min(S->a1200 ? 16u : 12u, 0x1000000 - bus) & ~1u);
+        return S->kick_interpreted++, false;
+    }
     if (!in_ram(pc)) return false;
     if (S->recorder && S->effects) {
         uint8_t window[16];
         for (uint32_t i = 0; i < 16; i++) window[i] = peek(nullptr, pc + i);
         S->recorder(pc, window, 16);
     }
-    if (S->observing) {
-        char hex[33];
-        for (uint32_t i = 0; i < (S->a1200 ? 16u : 12u); i++) snprintf(hex + 2 * i, 3, "%02x", peek(nullptr, pc + i));
-        S->observed.insert({pc, hex});
-    }
+    if (S->observing) observe(S->observed, pc, S->a1200 ? 16 : 12);
     return false;
 }
 static void update_hook() { moira::rr_moira_native = S->native || S->observing ? instruction_hook : nullptr; }
@@ -764,8 +776,10 @@ extern "C" int rr_amiga_write_observations(const RrAmigaSession *s, const char *
     if (!o) return 0;
     for (auto &e : s->observed) fprintf(o, "%06x %s\n", e.first, e.second.c_str());
     if (fclose(o) != 0) return 0;
-    FILE *k = open_file((std::string(path) + ".kick").c_str(), "wb"); // no Kickstart, so none of its instructions
-    return k && fclose(k) == 0;
+    FILE *k = open_file((std::string(path) + ".kick").c_str(), "wb");
+    if (!k) return 0;
+    for (auto &e : s->kick_observed) fprintf(k, "%06x %s\n", e.first, e.second.c_str());
+    return fclose(k) == 0;
 }
 
 // ---- snapshots ----------------------------------------------------------------------------------------------------------------------

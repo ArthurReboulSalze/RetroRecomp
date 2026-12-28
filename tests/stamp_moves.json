@@ -1431,6 +1431,19 @@
    ],
    "why": "The engine is given no SDL2 to find: on Linux it took the system's shared library, and the link failed (retrorecomp/gba_build.py, gba_player.py).",
    "change": "docs/UPGRADES.md#game-boy-advance-on-linux-the-systems-sdl2-no-longer-stops-a-conversion-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "a1200",
+    "amiga"
+   ],
+   "roles": [
+    "game",
+    "host"
+   ],
+   "why": "The conversion asks the machine it converts for (amiga_conversion.VAmiga), so that the second core of the two Amigas, RR-Chips, uses the same one; the CPU speed row and the quick state's file name can be set by the build, and a game moves the other core's last session aside before it plays and when it closes, and says so, so that no older save comes back (amiga_two_cores.h). The generated text and every frame of vAmiga's games are the same.",
+   "change": "docs/UPGRADES.md#commodore-amiga-500-and-1200-rr-chips-a-second-core-experimental-1157"
   }
  ]
 }

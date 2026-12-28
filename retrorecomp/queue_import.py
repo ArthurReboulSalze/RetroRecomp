@@ -93,6 +93,9 @@ def export_result(item, export) -> tuple[dict, str]:
     result.update(summary)
     if isinstance(report.get('route_verdict'), dict):
         result['route_verdict'] = report['route_verdict']
+    from .machine_cores import told_core
+    if name := told_core(item.system, report):
+        result['core'] = name
     if report.get('missing_hardware'):
         result['missing_hardware'] = report['missing_hardware']
     return result, ('pending_install' if pending else 'created_look' if 'route_verdict' in result else

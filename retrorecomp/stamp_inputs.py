@@ -836,6 +836,7 @@ SHARED_INPUTS = {
         'native/amiga_machine/amiga_player.c',
         'native/amiga_machine/amiga_savefile.h',
         'native/amiga_machine/amiga_session.cpp',
+        'native/amiga_machine/amiga_two_cores.h',
         'native/amiga_machine/moira_map.cpp',
         'native/amiga_whdload/rr_decrunch.c',
         'native/amiga_whdload/rr_decrunch.h',
@@ -1099,7 +1100,9 @@ SHARED_INPUTS = {
     # What the Amiga CD32 shares with the other two: vAmiga as they adapt it, the pad's bits, the reading of a ROM file and the generator of native code.
     # RR-Chips, the second core of the Amiga 500 and the Amiga 1200 (machine_cores.py): its stamps only, never the primary core's.
     ('amiga/chips', 'a1200/chips'): (
+        'licenses/rr-chips.md',
         'retrorecomp.amiga_chips',
+        'retrorecomp.amiga_chips_game',
         'native/amiga_chips/CMakeLists.txt',
         'native/amiga_chips/check/cpu68000/SubComponent.h',
         'native/amiga_chips/check/cpu68000/utl/hints.h',

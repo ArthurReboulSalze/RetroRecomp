@@ -467,6 +467,7 @@ licenses/nesrecomp.md
 licenses/pcenginerecomp.md
 licenses/psxrecomp-game.md
 licenses/psxrecomp.md
+licenses/rr-chips.md
 licenses/s32x-machine.md
 licenses/saturn-engine.md
 licenses/scummvm.md
@@ -604,6 +605,7 @@ native/amiga_machine/amiga_rollback_checks.cpp
 native/amiga_machine/amiga_savefile.h
 native/amiga_machine/amiga_session.cpp
 native/amiga_machine/amiga_session.h
+native/amiga_machine/amiga_two_cores.h
 native/amiga_machine/amiga_vector_checks.cpp
 native/amiga_machine/m68020_vector_checks.cpp
 native/amiga_machine/moira_map.cpp
@@ -1598,6 +1600,7 @@ retrorecomp/amiga_cd32_disc.py
 retrorecomp/amiga_cd32_rom.py
 retrorecomp/amiga_cd32_vamiga.py
 retrorecomp/amiga_chips.py
+retrorecomp/amiga_chips_game.py
 retrorecomp/amiga_codegen.py
 retrorecomp/amiga_conversion.py
 retrorecomp/amiga_disk.py
@@ -2311,6 +2314,7 @@ tests/test_amiga_cd32_disc.py
 tests/test_amiga_cd32_machine.py
 tests/test_amiga_cd32_pad.py
 tests/test_amiga_chips.py
+tests/test_amiga_chips_game.py
 tests/test_amiga_codegen.py
 tests/test_amiga_disk.py
 tests/test_amiga_display.py

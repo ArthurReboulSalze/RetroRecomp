@@ -145,7 +145,8 @@ class CoverageTests(unittest.TestCase):
 
 
 # The notice page only the games of one core of a machine embed, by the stamp unit of that core (machine_cores.py).
-CORE_PAGES = {'licenses/psxrecomp-game.md': stamp_inputs.unit_owner('psx', 'psxrecomp')}
+CORE_PAGES = {'licenses/psxrecomp-game.md': (stamp_inputs.unit_owner('psx', 'psxrecomp'),),
+              'licenses/rr-chips.md': (stamp_inputs.unit_owner('amiga', 'chips'), stamp_inputs.unit_owner('a1200', 'chips'))}
 
 
 class OwnershipTests(unittest.TestCase):
@@ -165,8 +166,8 @@ class OwnershipTests(unittest.TestCase):
         listed = {name for name in inputs.manifest_names() if name.startswith('licenses/')}
         self.assertEqual(listed, {*(name for name in embedders if name.startswith('licenses/')), *CORE_PAGES},
                          'a licence file is a stamp input only through a profile that embeds it, or the one core that does')
-        for name, unit in CORE_PAGES.items():
-            self.assertEqual([key for key, names in stamp_inputs.INPUTS.items() if name in names], [(unit,)], name)
+        for name, units in CORE_PAGES.items():
+            self.assertEqual([key for key, names in stamp_inputs.INPUTS.items() if name in names], [units], name)
         self.assertNotIn(stamp_inputs.ALL, [key for key, names in stamp_inputs.INPUTS.items()
                                             if any(name.startswith('licenses/') for name in names)])
 

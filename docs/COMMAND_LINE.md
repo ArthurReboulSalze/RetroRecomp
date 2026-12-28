@@ -53,14 +53,16 @@ unchecked one is named after the file it is for (« 36.11f.ips »); the new set 
 that name in the folder wins). Without it: the choice saved in Options, else your own BIOS when one is set, else NeoFree BIOS. A game already
 made with your own BIOS, when none is set any more and nothing was chosen, is left as it is ([below](#a-game-left-as-it-is)).
 
-**Cores.** Some machines can be converted with more than one core (today the Master System and the Game Gear: `banked`, shown
-as RR-Banked and recommended, and `functions`, shown as « Functions (smsggrecomp, mstan) », experimental). `convert` and `batch`
+**Cores.** Some machines can be converted with more than one core (the Master System and the Game Gear: `banked`, shown
+as RR-Banked and recommended, and `functions`, shown as « Functions (smsggrecomp, mstan) », experimental; the Amiga 500 and the Amiga 1200:
+`vamiga`, recommended, and `chips`, shown as RR-Chips, experimental, [AMIGA.md](AMIGA.md)). `convert` and `batch`
 use the core chosen in Options, as the window does. `--core NAME` asks for another, by its id or its name; in a mixed batch it
-applies to the machines that have it, and a command none of whose games has it is refused (exit code 2). `--sms-core` and
-`--gg-core` choose one machine's core and win over `--core`; `--backend banked|functions` is the former name of `--core` for
-these two machines. In a mixed batch, the note that `--core` is left aside for other machines is written on stderr only (not in
+applies to the machines that have it, and a command none of whose games has it is refused (exit code 2). `--sms-core`,
+`--gg-core`, `--amiga-core` and `--a1200-core` choose one machine's core and win over `--core`; `--backend banked|functions` is the former
+name of `--core` for the first two machines. A game the chosen core cannot run (RR-Chips: floppy disks, an Amiga 500 install that needs a Kickstart) is
+converted with the primary one: the log says why, and the row (`core`, `core_instead`) and the report say it too. In a mixed batch, the note that `--core` is left aside for other machines is written on stderr only (not in
 the `--json` envelope). `games` shows each game's core, none when its report cannot be read or names a core this version does
-not have. `memory` reads the library of every core (`cores` for one ROM, `core_games` in the list);
+not have. `memory` reads the library of every core (`cores` for one ROM, and for each game of an Amiga install; `core_games` in the list);
 `memory ROM --import-manifest FILE` writes into one of them: `--core`'s, else that of the export the manifest comes from (the
 report beside it), else the core chosen in Options. A core saved in Options that this version no longer has never refuses a
 command: the machine's primary core converts, one line on stderr says so, and the next save of the Options page replaces it
