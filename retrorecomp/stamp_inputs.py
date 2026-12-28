@@ -273,12 +273,18 @@ JUDGE_MODULES = frozenset((
     # A disc's digest, computed by several threads and remembered between scans: the same value as psx_disc's own (a test compares
     # them). It says which disc a file is; it puts nothing into a game.
     'disc_digests',
+    # What a scan reads of one file, read once and forgotten with that file: the same answers, for a scan alone (outside it, it reads).
+    'one_reading',
     # The identity of a source rebuilt from a game's own export (rom_from_export), for this process only: it says which game
     # a rebuilt archive stands for, once its pieces are proved; it puts nothing into a game.
     'recovered',
     # The label that tells apart editions of one game in the queue and in their executables' names (« A-Train (De) »), and
     # the Amiga's reader of it (language, chipset, video): they name files; they put nothing into a game.
     'editions', 'amiga_edition',
+    # The same game in another file (an Amiga install packed again: another collection, another LHA tool, an .hdf of an .lha),
+    # asked by the batch just before a build, and the Amiga's reader of it (its reports' recovery records): they decide what is
+    # built; they put nothing into a game.
+    'same_game', 'amiga_same_game',
     # Where the converter keeps other players' paths, one file per game (Arthur's go of 1 December 2026), and the readers
     # it binds in knowledge.py's place: the same record and rows for the same paths, checked the same way (a test
     # compares them before and after the migration). It locates and records; it puts nothing into a game.
@@ -465,7 +471,7 @@ HOST_NATIVE = frozenset((
     'hostkit/shell/rrhk_pointer.c', 'hostkit/shell/rrhk_ring.c', 'hostkit/shell/rrhk_session.inc', 'hostkit/shell/rrhk_chat.inc',
     'hostkit/shell/rrhk_crt_shader.inc', 'hostkit/shell/rrhk_crts.inc', 'hostkit/shell/rrhk_lcd_sameboy.inc', 'hostkit/shell/rrhk_lcd_gbc.inc', 'hostkit/shell/rrhk_crt_hyllian.inc',
     'hostkit/shell/rrhk_mice.inc', 'hostkit/shell/rrhk_motion.inc',
-    'hostkit/shell/rrhk_resume.inc', 'hostkit/shell/rrhk_icon.inc', 'hostkit/shell/rrhk_script.inc', 'hostkit/shell/rrhk_wheel.inc', 'hostkit/shell/rrhk_light.inc', 'hostkit/shell/rrhk_flash.inc', 'hostkit/shell/rrhk_fit.inc', 'hostkit/shell/rrhk_help.inc', 'hostkit/shell/rrhk_padkeys.inc', 'hostkit/shell/rrhk_touch.inc', 'hostkit/shell/rrhk_profile_switch.inc', 'hostkit/shell/rrhk_refresh.inc', 'hostkit/shell/rrhk_rewind.inc', 'hostkit/shell/rrhk_shot.inc', 'hostkit/shell/rrhk_saves.inc', 'hostkit/shell/rrhk_pack.inc', 'hostkit/shell/rrhk_bundle.inc',
+    'hostkit/shell/rrhk_resume.inc', 'hostkit/shell/rrhk_last_session.inc', 'hostkit/shell/rrhk_icon.inc', 'hostkit/shell/rrhk_script.inc', 'hostkit/shell/rrhk_wheel.inc', 'hostkit/shell/rrhk_light.inc', 'hostkit/shell/rrhk_flash.inc', 'hostkit/shell/rrhk_fit.inc', 'hostkit/shell/rrhk_help.inc', 'hostkit/shell/rrhk_padkeys.inc', 'hostkit/shell/rrhk_touch.inc', 'hostkit/shell/rrhk_profile_switch.inc', 'hostkit/shell/rrhk_refresh.inc', 'hostkit/shell/rrhk_rewind.inc', 'hostkit/shell/rrhk_shot.inc', 'hostkit/shell/rrhk_saves.inc', 'hostkit/shell/rrhk_pack.inc', 'hostkit/shell/rrhk_bundle.inc',
     'hostkit/shell/rrhk_timing.c',
     'hostkit/shell/rrhk_video.c',
     # (the adapters of the machines on the kit are added from their profiles below)
@@ -616,6 +622,7 @@ SHARED_INPUTS = {
         'native/hostkit/shell/rrhk_ring.c',
         'native/hostkit/shell/rrhk_session.inc',
         'native/hostkit/shell/rrhk_resume.inc',
+        'native/hostkit/shell/rrhk_last_session.inc',
         'native/hostkit/shell/rrhk_script.inc',
         'native/hostkit/shell/rrhk_wheel.inc',
         'native/hostkit/shell/rrhk_light.inc',
@@ -836,6 +843,7 @@ SHARED_INPUTS = {
         'native/amiga_machine/amiga_player.c',
         'native/amiga_machine/amiga_savefile.h',
         'native/amiga_machine/amiga_session.cpp',
+        'native/amiga_machine/amiga_two_cores.h',
         'native/amiga_machine/moira_map.cpp',
         'native/amiga_whdload/rr_decrunch.c',
         'native/amiga_whdload/rr_decrunch.h',
@@ -1099,7 +1107,9 @@ SHARED_INPUTS = {
     # What the Amiga CD32 shares with the other two: vAmiga as they adapt it, the pad's bits, the reading of a ROM file and the generator of native code.
     # RR-Chips, the second core of the Amiga 500 and the Amiga 1200 (machine_cores.py): its stamps only, never the primary core's.
     ('amiga/chips', 'a1200/chips'): (
+        'licenses/rr-chips.md',
         'retrorecomp.amiga_chips',
+        'retrorecomp.amiga_chips_game',
         'native/amiga_chips/CMakeLists.txt',
         'native/amiga_chips/check/cpu68000/SubComponent.h',
         'native/amiga_chips/check/cpu68000/utl/hints.h',

@@ -690,7 +690,8 @@ def main() -> int:
                         raise ConversionError(rows[0].error)
                     emit_json(json.dumps({'system': system.id, 'games': [
                         {'title': row.title, 'sha256': row.sha256, 'variant': row.variant,
-                         'paths_record': library_record(row.sha256, system.id) is not None} for row in rows if not row.error],
+                         'paths_record': library_record(row.sha256, system.id) is not None,
+                         **({'cores': each} if (each := cli_commands.core_entries(system.id, row.sha256)) else {})} for row in rows if not row.error],
                         'runtime_learning': False}, indent=2, ensure_ascii=False))
                     return 0
                 if system.id == 'nes':

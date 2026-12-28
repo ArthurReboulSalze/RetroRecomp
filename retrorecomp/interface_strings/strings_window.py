@@ -200,6 +200,7 @@ STRINGS = {
     'error': ('Error', 'Erreur'),
     'stopped': ('Stopped', 'Arrêté'),
     'duplicate': ('Identical ROM skipped', 'ROM identique ignorée'),
+    'same_game': ('Same game as {title}', 'Même jeu que {title}'),
     'same_rom': ('Same ROM as {title}', 'Même ROM que {title}'),
     'converting': ('Converting…', 'Conversion…'),
     'auto': ('Auto', 'Auto'),

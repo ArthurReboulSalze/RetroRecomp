@@ -33,11 +33,12 @@ ENTRIES = ('retrorecomp.batch:identify_all', 'retrorecomp.queue_import:prepare_p
 # The questions a scan asks of a machine's profile (systems/*.py), whoever answers them.
 HOOKS = ('identify_path', 'identify_content', 'identify_playlist', 'identify_image', 'refine_match', 'read_rom', 'variants',
          'default_video_mode', 'identify', 'extensions', 'claimed_by_content', 'title_from_romset', 'media_kinds', 'available')
-# Followed no further: what they do is not how a file is recognised (the export a row already has, its readable title, the words said,
+# Followed no further: what they do is not how a file is recognised (the export a row already has and the core it runs on, its readable title, the words said,
 # the building of a reader's tool, how many processors it takes).
 OUTSIDE = frozenset('retrorecomp' + ('.' + name if name else '') for name in (
     '', 'report_folders', 'game_titles', 'i18n', 'library', 'publishing', 'report_schema', 'paths', 'compilation_inputs', 'toolchain',
-    'conversion_common', 'core_budget', 'updater', 'platforms', 'timings', 'anvil', 'pcecd_build'))
+    'conversion_common', 'core_budget', 'updater', 'platforms', 'timings', 'anvil', 'pcecd_build',
+    'machine_cores'))
 # Of these, only what reads a file or says which reader is built.
 ONLY = {'retrorecomp.core': ('ConversionError', 'Rom', '_read_rom', 'read_rom', 'read_game_gear_rom'),
         'retrorecomp.scummvm_build': ('SCUMMVM_REV',)}

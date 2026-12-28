@@ -44,8 +44,8 @@ TO_REVIEW = {
     ('native/md_backend.c', 'md'): 'staged by a computed name',
     # emu2413's pin record (upstreams.py reads it; the build compiles the two sources beside it).
     **{('native/msx_machine/emu2413/revision.json', system): 'upstream pin' for system in ('msx', 'msx2', 'msx2plus')},
-    # The core in development of the two Amigas is one folder of C++, which amiga_chips.py names whole (CHIPS); its CMakeLists.txt the scan does see.
-    **{(name, system): 'built as a folder' for name in inputs.INPUTS[('amiga/chips', 'a1200/chips')] if name.startswith('native/') and name != 'native/amiga_chips/CMakeLists.txt' for system in ('amiga', 'a1200')},
+    # The second core of the two Amigas is one folder of C++, which amiga_chips.py names whole (CHIPS); its CMakeLists.txt and its session the scan does see.
+    **{(name, system): 'built as a folder' for name in inputs.INPUTS[('amiga/chips', 'a1200/chips')] if name.startswith('native/') and name != 'native/amiga_chips/CMakeLists.txt' and ('/session/' not in name or name.endswith('RrBlitterShape.h')) for system in ('amiga', 'a1200')},
 }
 # Modules shared by several machines that take a machine's own branch: what they name or import for one machine is that machine's
 # (reviewed, 1 December 2026). Their files are still owned by one of their runners (checked).
@@ -711,8 +711,10 @@ class JudgeModuleTests(unittest.TestCase):
         # report_folders (17 December 2026, F-V11): where a game's report folder is (by its ROM identity, older title-based names
         # accepted) and the merge of duplicate folders; it locates and moves folders, never what a report holds
         # (tests/test_report_folders.py, an export of 1.15.3 stays current).
-        self.assertEqual(stamp_inputs.JUDGE_MODULES, {'freshness', 'batch', 'scan_levels', 'random_routes', 'paths',
-                                                     'imported_store', 'route_verdict', 'format_routing', 'recovered', 'editions', 'amiga_edition',
+        # one_reading (28 December 2026): what a scan reads of one file serves all it asks of it, and goes with that file; a conversion
+        # reads what it converts (tests/test_one_reading.py compares the rows with and without it).
+        self.assertEqual(stamp_inputs.JUDGE_MODULES, {'one_reading', 'freshness', 'batch', 'scan_levels', 'random_routes', 'paths',
+                                                     'imported_store', 'route_verdict', 'format_routing', 'recovered', 'editions', 'amiga_edition', 'same_game', 'amiga_same_game',
                                                      'machine_icon_pins', 'request_rows', 'disc_digests', 'neogeo_homebrew', 'neogeo_neofree',
                                                      'report_folders'})
         # The identity trailer is bytes of the published file: a host input of every machine, beside publishing.

@@ -173,7 +173,9 @@ def converted(rows) -> None:
     """A batch's result rows (batch.convert_batch): the games converted join the PC's list, signed in or not. Never
     fails nor holds a conversion."""
     try:
-        keys = _keys((row.get('system'), row.get('sha256')) for row in rows if row.get('status') in CONVERTED)
+        # a row found to be the same game as one converted from another file (same_game.py) made nothing: it is not counted
+        keys = _keys((row.get('system'), row.get('sha256')) for row in rows
+                     if row.get('status') in CONVERTED and not row.get('same_game_as'))
         if keys:
             note(keys, wait=BRIEF_WAIT)
     except Exception:       # whatever it is, the batch goes on

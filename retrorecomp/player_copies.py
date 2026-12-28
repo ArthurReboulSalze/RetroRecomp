@@ -237,13 +237,13 @@ class Folder:
         ends = [_end(self.folder / each, self.files[each]) for each in (name, own)]
         if None in (ends[0][1], ends[1][1]):
             return ''
-        from .machine_cores import cores, option_name, primary
+        from .machine_cores import cores, option_name, primary, short_name
         option, first = option_name(self.system), primary(self.system)
         core = [options.get(option) or (first.id if first is not None else '') for _, options in ends]
         standard = [str(options.get('standard') or '') for _, options in ends]
         said = []
         if core[0] != core[1]:
-            said += [each.label.removesuffix(f' ({each.origin})') for each in cores(self.system) if each.id == core[0]]
+            said += [short_name(each) for each in cores(self.system) if each.id == core[0]]
         if standard[0] != standard[1] and all(standard):
             said.append(standard[0].upper())
         return ' \u00b7 '.join(said)

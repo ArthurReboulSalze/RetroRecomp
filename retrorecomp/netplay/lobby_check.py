@@ -181,6 +181,18 @@ def option_differences(host: str, mine: str) -> list:
             if ours.get(name) != theirs.get(name)]
 
 
+def cores_named(option: str, here, there) -> tuple | None:
+    """The two sides of a « Core » option as the player reads them (machine_cores.short_name; no value: the machine's primary core), or None for
+    another option."""
+    from .. import machine_cores
+    system = next((system for system in machine_cores.CORES if machine_cores.option_name(system) == option), None)
+    if system is None:
+        return None
+    names = {core.id: machine_cores.short_name(core) for core in machine_cores.cores(system)}
+    first = machine_cores.short_name(machine_cores.primary(system))
+    return tuple(first if value in (None, '') else names.get(value, value) for value in (here, there))
+
+
 def clean_title(title, machine: str) -> str:
     from .lobby import clean_chat
     line = clean_chat(title if isinstance(title, str) else '', 64)
@@ -216,11 +228,20 @@ class Candidate:
     reason: str = ''
     version: tuple = (0, 0, 0)
     rebuilt: bool = False           # the report was rebuilt from the executable (`rebuilt`), not written by its conversion
+    other_core: control.Game | None = None      # the game as compared, for one whose core plays no match: never picked nor « the same », it names the core that differs
 
 
-def game_from_report(raw, title: str = '', *, seats_max: int | None = None, game_options: str = '') -> Candidate:
+def _no_match_core(raw) -> bool:
+    """The game plays no match for its core alone (machine_cores.Core.no_match): made with another, it would."""
+    from ..machine_cores import core_of_report
+    core = core_of_report(raw['system']['id'], raw)
+    return core is not None and bool(core.no_match)
+
+
+def game_from_report(raw, title: str = '', *, seats_max: int | None = None, game_options: str = '', matched: bool = False) -> Candidate:
     """The comparable game of one conversion report (the JSON a conversion wrote, already read). Never raises on a report that
-    lacks something: it answers `Candidate(None, why)`, and a report that lacks the identity is one to reconvert."""
+    lacks something: it answers `Candidate(None, why)`, and a report that lacks the identity is one to reconvert. `matched`: whether the game plays a
+    match is not asked."""
     from .. import simulation_identity
     if not isinstance(raw, dict):
         return Candidate(None, 'the report is not a record')
@@ -231,8 +252,9 @@ def game_from_report(raw, title: str = '', *, seats_max: int | None = None, game
         return Candidate(None, 'the report names no machine')
     if version is None:
         return Candidate(None, 'the report does not name the converter version of the export')
-    if no_session(raw):
-        return Candidate(None, no_session(raw), version)
+    if not matched and no_session(raw):
+        compared = game_from_report(raw, title, seats_max=seats_max, game_options=game_options, matched=True).game if _no_match_core(raw) else None
+        return Candidate(None, no_session(raw), version, other_core=compared)
     record = raw.get('simulation_identity')
     if not isinstance(record, dict) or record.get('schema') != simulation_identity.SCHEMA:
         return Candidate(None, 'the export carries no simulation identity (reconvert it with this version)', version)
@@ -371,7 +393,11 @@ class LocalLibrary:
             return CheckAnswer(status, text=check_text(game, status))
         best, only_rebuilt = None, True
         for entry, candidate in found:
-            if candidate.game is None:
+            if candidate.other_core is not None:
+                # Made with a core that plays no match: never the same game, and the options that differ name the core the host's has.
+                outcome = (compare(game, candidate.other_core) | R_OPTIONS, entry, candidate.version, candidate.other_core.run_options)
+                only_rebuilt = False
+            elif candidate.game is None:
                 outcome = (R_NO_IDENTITY, entry, candidate.version, '')
                 only_rebuilt &= candidate.rebuilt
             else:
@@ -385,7 +411,11 @@ class LocalLibrary:
         if reasons and only_rebuilt:          # nothing but reports rebuilt from executables that do not say what to compare
             return CheckAnswer(CHECK_REBUILT, 0, version, None, check_text(game, CHECK_REBUILT), entry=entry)
         status = CHECK_SAME if reasons == 0 else CHECK_OTHER
-        return CheckAnswer(status, reasons, version, entry, check_text(game, status, reasons, version), run_options, entry)
+        text = check_text(game, status, reasons, version)
+        for name, here, there in option_differences(game.run_options, run_options):
+            if cores_named(name, here, there) is not None:
+                text += '; its core is {}, the host\'s {}'.format(*cores_named(name, here, there))
+        return CheckAnswer(status, reasons, version, entry, text, run_options, entry)
 
     def hostable(self) -> list:
         """(inventory entry, control.Game or Stale) of every export that could be picked as the host: a second player, and an

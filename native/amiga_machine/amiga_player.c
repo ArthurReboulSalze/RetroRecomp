@@ -13,6 +13,7 @@
 #include <string.h>
 #include "amiga_session.h"
 #include "platform_io.h"
+#include "amiga_two_cores.h"
 #ifdef _WIN32
 #include <windows.h>
 #endif
@@ -40,6 +41,11 @@
 /* 1: a CD32 install (the conversion decides, amiga_conversion.cd32_pad): CD32 pads in both ports and the CD32 table of controls. */
 #ifndef RR_AMIGA_CD32_PAD
 #define RR_AMIGA_CD32_PAD 0
+#endif
+/* The quick state's file in the game's folder: the Amiga 500's second core has a name of its own, so that neither writes over the other's. */
+#ifndef RR_AMIGA_STATE_FILE
+#define RR_AMIGA_STATE_FILE "quick.rrstate"
+#define RR_AMIGA_OTHER_STATE_FILE "quick-rr-chips.rrstate"     /* the second core's (native/amiga_chips/session/CMakeLists.txt) */
 #endif
 
 #define PATH_CAP 2048
@@ -635,7 +641,13 @@ int main(int argc, char **argv) {
 #endif
    if (save_dir_arg) snprintf(saves, sizeof saves, "%s", save_dir_arg);
    snprintf(state_slot, sizeof state_slot, "%s", slot ? slot : "");
-   if (!slot) snprintf(state_slot, sizeof state_slot, "%s/quick.rrstate", game_dir);
+   if (!slot) snprintf(state_slot, sizeof state_slot, "%s/" RR_AMIGA_STATE_FILE, game_dir);
+   /* This run plays on the player's own saves: a last session of the other core may no longer bring back older ones. */
+   if (!slot && !save_dir_arg) {
+      const int aside = rr_amiga_other_session(game_dir, RR_AMIGA_OTHER_STATE_FILE);
+      other_core_left = aside > 0 && !rr_amiga_has_session(game_dir, RR_AMIGA_STATE_FILE);
+      if (aside) fprintf(stderr, aside > 0 ? "The other core's last session is set aside\n" : "The other core's last session could not be set aside\n");
+   }
    snprintf(player_config, sizeof player_config, "%s/player.cfg", game_dir);
    snprintf(port1_config, sizeof port1_config, "%s/port1.cfg", game_dir);
    snprintf(cpu_config, sizeof cpu_config, "%s/cpu.cfg", game_dir);
@@ -682,6 +694,7 @@ int main(int argc, char **argv) {
 #else
       result = player_run_windowed("Retro-Recomp Amiga (development)", game.ntsc);
 #endif
+      if (!slot && !save_dir_arg) rr_amiga_other_session(game_dir, RR_AMIGA_OTHER_STATE_FILE);     /* one it left while this game was open */
       player_store_exit();
       rr_amiga_finish(session);     /* what a floppy game wrote on its disks just before the window closed */
       rr_feedback_finish();

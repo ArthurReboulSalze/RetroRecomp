@@ -53,6 +53,7 @@ void rr_floppy_before(RrAmigaSession *s);                               // befor
 bool rr_floppy_after(RrAmigaSession *s);                                // after it; false: it is one of a trial, nobody sees it or hears it
 void rr_floppy_shown(RrAmigaSession *s);                                // its picture and its sound are there
 void rr_floppy_leave(RrAmigaSession *s);                                // another disk is about to be the one in the drive: what is there is kept
+bool rr_floppy_held(const RrAmigaSession *s);                           // whether another program held a disk's save at the start
 unsigned rr_floppy_saves_refused(const RrAmigaSession *s);
 // The disk in the drive, at the end of a snapshot: its tracks that differ from the original's, and what is waited for.
 size_t rr_floppy_snap_bound(const RrAmigaSession *s);
