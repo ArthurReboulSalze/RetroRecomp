@@ -272,6 +272,9 @@ def project_cmake(engine: Path, project: Path, boot: str, sdl: Path, bios: Path,
         f'        set_property(SOURCE "${{rr_file}}" APPEND PROPERTY COMPILE_OPTIONS -include "${{PSXRECOMP_ROOT}}/{psxr_engine.TRANSLATED}"' + (' -DRR_CLOCK_CHECKED=1' if checked else '') + ')',
         '        math(EXPR rr_translated "${rr_translated} + 1")', '    endif()', 'endforeach()',
         'message(STATUS "Retro-Recomp: ${rr_translated} files of translated code")',
+        # The engine and the translated code are optimised together when they are linked. How many files at once is this PC's matter (`make` gives it), not the game's.
+        *([] if reference else ['if(CMAKE_C_COMPILER_ID MATCHES "Clang")', f'    target_compile_options({TARGET} PRIVATE -flto=thin)',
+                                f'    target_link_options({TARGET} PRIVATE -flto=thin "-Wl,--thinlto-jobs=${{RR_LINK_JOBS}}")', 'endif()']),
         # The notices travel in the executable, where every machine's game keeps them.
         'if(WIN32)', '    enable_language(RC)', f'    target_sources({TARGET} PRIVATE "{(project / NOTICES_RC).as_posix()}")',
         *([] if checked else [f'    target_sources({TARGET} PRIVATE "{(project / BIOS_RC).as_posix()}")']), 'endif()', ''))
@@ -810,7 +813,7 @@ def trial(path: Path, *, title=None, psx_bios=None, frames: int = 3600, scan_lev
             text = project_cmake(engine, project, boot, sdl, code, images, overlays, checked=checked) + '\n'.join(
                 psxr_window.cmake(window, sdl, TARGET, checked=checked)) + '\n'
             write_if_changed(source / 'CMakeLists.txt', text.encode('utf-8'))
-            said = run([cmake, '-S', source, '-B', build, '-G', generator, *psxr_engine.cmake_values(psxr_engine.cache())], log=log, timeout=1200)
+            said = run([cmake, '-S', source, '-B', build, '-G', generator, *psxr_engine.cmake_values(psxr_engine.cache()), f'-DRR_LINK_JOBS={build_jobs()}'], log=log, timeout=1200)
             if linked_bioses(said) != {psxr_engine.OPEN_BIOS, *images}:
                 raise ConversionError(f'PSXRecomp: the build left out the BIOS {name}.')
             if translated_files(said) <= len(sources):      # the game's own, its dispatcher and the BIOS's at the least

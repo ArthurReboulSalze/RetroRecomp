@@ -901,6 +901,7 @@ class Corrections(unittest.TestCase):
         def made():
             text = psxr_conversion.project_cmake(Path('e'), Path('p'), 'BOOT', Path('sdl'), Path('b'), {}, checked=False)
             calls = [re.search(rf'set\({name} (\w+) ', text)[1] for name in ('PSX_NATIVE_STATIC_CALLS', 'PSX_NATIVE_TAIL_CHAINS')]
+            self.assertEqual('-flto=thin' in text, 'RR_REFERENCE' not in text)
             return ('RR_REFERENCE' in text, *calls), psxr_conversion.state_build()
         with patch.dict(os.environ):
             os.environ.pop(psxr_engine.REFERENCE, None)

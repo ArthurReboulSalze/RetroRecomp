@@ -13,6 +13,7 @@ Nothing changes for a player: Beetle PSX stays the PlayStation's core and the on
 - The count of translated instructions no longer needs a locked addition each time; the counts are the same.
 - The engine's own direct calls are on: a function goes to the next one without a return to the dispatcher, and its code is compared with the RAM
   again only after a write to its pages.
+- The engine and the translated code are optimised together when they are linked (Clang's thin LTO).
 - The picture at the console's own size is handed to the window a row at a time (`psxr_video.c`), with the same colours.
 - With `RETRO_RECOMP_PSXR_REFERENCE=1`, a game is made with the engine's own way of everything made quicker here, to compare the two.
 
