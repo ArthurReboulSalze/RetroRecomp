@@ -25,6 +25,9 @@ Strict on purpose: two installs that differ in one of these stay two games, and 
 case is the old behaviour, never a game left out that is not converted. The queued file's data files are decompressed only when a
 converted game has the same slave. A file that cannot be read (cut short, damaged) is not compared, and its conversion says why.
 
+Only a game of this system (the report's `target`) whose executable still holds it (its marker) is answered. A game found
+out of date is not built again either: Compiled Games updates it, as any other.
+
 A judge module: it says which converted game a queued file holds; it puts nothing into a game (stamp_inputs.JUDGE_MODULES).
 """
 from __future__ import annotations
@@ -117,13 +120,16 @@ def same_game_export(system: str, reading, machine_folder, reports, core: str = 
     except UNREADABLE:
         return None
     slave_sha = hashlib.sha256(slave).hexdigest()
+    from .platforms import target_id
+    here = target_id()
     candidates = []
     for path, report in reports:
-        rom = report.get('rom') if isinstance(report, dict) else None
-        if not isinstance(rom, dict) or rom.get('sha256') == reading.sha256:
-            continue
+        if _slave_of(report) != slave_sha:
+            continue                # the slave first: most reports end here, before their key is built (Arthur, 28 December)
+        if report['rom'].get('sha256') == reading.sha256 or report.get('target', here) != here:
+            continue                # the file's own game, or a game built for another system in a folder they share
         keyed = report_key(report, system)
-        if keyed is not None and keyed[0] == slave_sha:
+        if keyed is not None:
             candidates.append((str(path), report, keyed[1]))
     if not candidates:
         return None             # no converted game has this slave: nothing more is read
@@ -138,6 +144,26 @@ def same_game_export(system: str, reading, machine_folder, reports, core: str = 
         name = report.get('executable')
         if found == wanted and isinstance(name, str) and name and Path(name).name == name:
             executable = Path(machine_folder) / name
-            if report_folders.is_there(executable):
+            if report_folders.is_there(executable) and _holds(executable, report['rom'].get('sha256')):
                 return executable
     return None
+
+
+def _slave_of(report) -> str | None:
+    """The slave's SHA-256 a report's recovery record holds, None for any other report; nothing else of it is read."""
+    try:
+        if isinstance(report, dict) and isinstance(report.get('rom'), dict):
+            value = report['recovery']['slave'][1]
+            return value if isinstance(value, str) else None
+    except UNREADABLE:
+        pass
+    return None
+
+
+def _holds(executable: Path, identity) -> bool:
+    """Whether the executable is still the report's game: a game deleted by hand whose name another game took since names
+    that game in its marker (batch._embedded_export_identity), and is not a match. An executable without a marker is the
+    report's, as the batch's own lookups take it."""
+    from .batch import _embedded_export_identity
+    marker = _embedded_export_identity(executable)
+    return marker is None or marker == identity

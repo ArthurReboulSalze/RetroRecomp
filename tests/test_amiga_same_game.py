@@ -151,6 +151,38 @@ class KeyTests(unittest.TestCase):
         again = amiga.read_input(self.machine.write('amigavision/Game.lha', whole))
         self.assertIsNone(amiga_same_game.same_game_export('amiga', again, self.machine.folder, damaged))
 
+    def test_an_executable_that_now_holds_another_game_is_not_found(self):
+        # Game.exe deleted by hand, and another game took its name since: its marker names that game
+        again = self.machine.write('amigavision/Game.lha', archive('Game AV'))
+        exe = self.machine.folder / 'Game.exe'
+        exe.write_bytes(b'MZ' + b'\0' * 64 + b'[Retro-Recomp]\0' + b'e' * 64 + b'\0')
+        self.assertIsNone(self.machine.same(again))
+        own = hashlib.sha256(self.first.read_bytes()).hexdigest().encode()
+        exe.write_bytes(b'MZ' + b'\0' * 64 + b'[Retro-Recomp]\0' + own + b'\0')
+        self.assertEqual(self.machine.same(again), exe)
+
+    def test_a_game_built_for_another_system_is_not_found(self):
+        # a folder shared by Windows and Linux: the report of the other system's build names its target
+        from retrorecomp.platforms import target_id
+        again = self.machine.write('amigavision/Game.lha', archive('Game AV'))
+        (path, report), = self.machine.reports()
+        report['target'] = 'another-target'
+        path.write_text(json.dumps(report), encoding='utf-8')
+        self.assertIsNone(self.machine.same(again))
+        report['target'] = target_id()
+        path.write_text(json.dumps(report), encoding='utf-8')
+        self.assertEqual(self.machine.same(again), self.machine.folder / 'Game.exe')
+
+    def test_a_report_of_another_slave_is_not_keyed(self):
+        again = self.machine.write('amigavision/Game.lha', archive('Game AV'))
+        other = self.machine.write('other/Other.lha', archive(slave=hunk_file(slave_code(kick='kick34005.A500'))))
+        self.machine.converted(other, 'Other.exe')
+        keyed = []
+        original = amiga_same_game.report_key
+        with patch.object(amiga_same_game, 'report_key', lambda *args: keyed.append(args) or original(*args)):
+            self.assertEqual(self.machine.same(again), self.machine.folder / 'Game.exe')
+        self.assertEqual([args[0]['executable'] for args in keyed], ['Game.exe'])
+
     def test_the_game_own_file_is_not_answered(self):
         self.assertIsNone(self.machine.same(self.first))
 
@@ -182,6 +214,17 @@ class BatchTests(unittest.TestCase):
         self.assertEqual((game['status'], game['duplicate_of'], game['same_game_as']), ('duplicate', 'Game', 'Game.exe'))
         self.assertIn('Game', game['message'])
         self.assertFalse((self.machine.folder / 'Game (2).exe').exists())
+
+    def test_the_same_game_is_not_counted_as_converted(self):
+        from retrorecomp import conversion_counts
+        again = self.machine.write('amigavision/Game.lha', archive('Game AV'))
+        _, games = self.run_batch(again)
+        noted = []
+        with patch.object(conversion_counts, 'note', lambda keys, **_: noted.append(keys)):
+            conversion_counts.converted(games)
+            self.assertEqual(noted, [])
+            conversion_counts.converted([dict(games[0], same_game_as=None)])        # a duplicate of the same identity counts
+        self.assertEqual(len(noted), 1)
 
     def test_another_game_is_built_as_before(self):
         other = self.machine.write('amigavision/Other.lha', archive(data=DATA[:1]))
