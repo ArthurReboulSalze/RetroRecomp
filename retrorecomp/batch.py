@@ -16,7 +16,7 @@ from .core import slug, executable_name, ConversionError, StopRequested, reset_s
 from .i18n import tr
 from .library import atomic_json, file_sha256
 from .build_cleanup import release_build
-from . import bios_choice, conversion_counts, core_budget, disc_digests, export_identity, report_folders
+from . import bios_choice, conversion_counts, core_budget, disc_digests, export_identity, one_reading, report_folders
 from . import __version__, timings
 from .publishing import publish_build, stage_build
 from .report_schema import fallback_summary, with_schema_v2
@@ -117,7 +117,11 @@ def identify_all(path: Path, selected_system: str | None = None) -> list[BatchIt
     """Every game of `path`: one item, or one per game of a file that holds several (`source_variants`), each with its own
     identity, title and export. Use it wherever a file becomes rows; `identify` with `identity` finds one of them again.
     The file is recognised once: its games are asked for only when the machine's reader refused it as several (`refusal`)."""
-    path = path.resolve()
+    with one_reading.one_file():
+        return _identify_all(path.resolve(), selected_system)
+
+
+def _identify_all(path: Path, selected_system: str | None) -> list[BatchItem]:
     first, system = _identified(path, selected_system, scan=True)
     if not first.refusal or system is None:
         return [first]

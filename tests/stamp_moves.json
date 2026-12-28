@@ -1512,6 +1512,18 @@
    ],
    "why": "Every last session goes with the saves it knew (rr_amiga_saves_mark): one written since by the other core, another game of the archive or a headless run sets it aside. The machine and its frames are the same.",
    "change": "docs/UPGRADES.md#amiga-a-last-session-never-goes-over-a-newer-save-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "a1200",
+    "amiga"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "A scan reads each archive once (one_reading.py): amiga.py, amiga_floppy.py and amiga_whdload.py answer from one reading. A conversion reads and makes the same.",
+   "change": "docs/UPGRADES.md#amiga-a-scan-reads-each-archive-once-1157"
   }
  ]
 }

@@ -312,9 +312,9 @@ class SeveralGamesTests(unittest.TestCase):
         with self.assertRaisesRegex(ConversionError, 'no game'):
             amiga.read_input(self.path, 'Pack/Other.Slave')
 
-    def test_a_file_is_recognised_once_and_read_no_more_than_before(self):
+    def test_a_file_is_recognised_once_and_read_once(self):
         # Review H1 (6 Dec 2026): identify_all recognised every file twice. One recognition per file, for every machine; an
-        # archive of one game is read 4 times, as by lead/wave3 3f9cffac (the two Amiga detections, then the reader).
+        # archive of one game of several too, is read once (28 December 2026: one_reading.py; it was 4 times).
         import pathlib
         from retrorecomp import batch
         cartridge = self.folder / 'Game.sms'
@@ -332,14 +332,13 @@ class SeveralGamesTests(unittest.TestCase):
             detections.append(args[0])
             return recognise(*args, **kwargs)
         with patch.object(pathlib.Path, 'read_bytes', counted), patch.object(batch, 'profile_for_path', detect):
-            for path, rows, most in ((cartridge, 1, 1), (one, 1, 4), (self.path, 2, None)):
+            for path, rows, most in ((cartridge, 1, 1), (one, 1, 1), (self.path, 2, 1)):
                 with self.subTest(path.name):
                     reads.clear()
                     detections.clear()
                     self.assertEqual(len(batch.identify_all(path)), rows)
                     self.assertEqual(len(detections), 1)
-                    if most is not None:
-                        self.assertLessEqual(reads.count(path.resolve()), most)
+                    self.assertLessEqual(reads.count(path.resolve()), most)
 
     def test_each_game_of_an_archive_has_a_box_of_its_own(self):
         # Review M1: the saved box is keyed by the SHA-256 of the file the search reads; the games of one archive shared it.
