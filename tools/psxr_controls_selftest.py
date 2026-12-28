@@ -19,6 +19,8 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 BUILDS = {'whole': '', 'broken': 'RR_BREAK_CROSS', 'russian': 'RR_RUSSIAN_KEYBOARD'}      # tools/psxr_controls/engine.c
+# Corrected: the 2,560 clocks of the picture out of the 2,800 a television shows in 4:3. With its edges the whole of them.
+SHAPES = {'aspect=0': (320, 240, 293), 'aspect=1': (320, 240, 320), 'aspect=2': (320, 240, 320), 'aspect=0,crop=2': (350, 240, 320), 'aspect=0,crop=1,resolution=1': (640, 480, 293)}
 HEADERS = ('boot_state.h', 'cdrom.h', 'execution_counts.h', 'fntrace.h', 'gpu.h', 'memcard.h', 'psx_video_timing.h', 'savestate.h', 'sio.h', 'spu.h',
            'cpu_state.h', 'gpu_gl_renderer.h', 'gpu_render.h', 'gpu_sw_renderer.h')
 
@@ -87,6 +89,14 @@ def check(out: Path) -> dict:
         folder.mkdir()
         done, said = psxr_conversion.hidden_game(out / 'build' / 'whole.exe', folder, '--report', 'report.json', 90, 120, RR_PSXR_GFX='renderer=0,resolution=3', **files, **card)
         answer[name] = {'exit': done.returncode, **{key: value for key, value in json.loads(said).items() if key in ('renderer', 'card_refused', 'scale', 'drawn', 'frames')}}
+    # The shape and the edges the graphics rows give a picture of 320 dots and 240 rows: (its points and rows, the width it is shown at for those rows).
+    answer['shapes'] = {}
+    for rows in SHAPES:
+        folder = out / 'run-shape'
+        shutil.rmtree(folder, ignore_errors=True)
+        folder.mkdir()
+        done, said = psxr_conversion.hidden_game(out / 'build' / 'whole.exe', folder, '--report', 'report.json', 30, 120, RR_PSXR_GFX=rows, **files)
+        answer['shapes'][rows] = tuple(json.loads(said)[key] for key in ('width', 'height', 'shown_width')) if not done.returncode else f'exit {done.returncode}'
     return {**answer, 'log': next((out / 'run-whole').rglob('controls.txt')).read_text(encoding='utf-8')}
 
 
@@ -101,7 +111,7 @@ def main() -> int:
     answer = check(out)
     print('\n'.join(f'{name}: {said}' for name, said in answer.items()))
     cpu = {'exit': 0, 'renderer': 'cpu', 'card_refused': True, 'scale': 4, 'drawn': 4, 'frames': 90}
-    return 0 if answer['no card'] == answer['lost card'] == cpu and isinstance(answer['whole'], dict) and isinstance(answer['russian'], dict) and 'Cross' in answer['broken'] else 1
+    return 0 if answer['shapes'] == SHAPES and answer['no card'] == answer['lost card'] == cpu and isinstance(answer['whole'], dict) and isinstance(answer['russian'], dict) and 'Cross' in answer['broken'] else 1
 
 
 if __name__ == '__main__':

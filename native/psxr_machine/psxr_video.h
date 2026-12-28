@@ -5,7 +5,7 @@
 #include <stdio.h>
 #include "hostkit/hostkit.h"
 
-enum { VIDEO_WIDTH = 640, VIDEO_HEIGHT = 576 };         /* the console's largest picture, at 1x */
+enum { VIDEO_WIDTH = 700, VIDEO_HEIGHT = 576 };         /* the console's largest picture, at 1x, with a television's edges around it */
 /* Our own words, in the game's five languages; the rest is the kit's catalogue. */
 #define VIDEO_WORDS {"Graphics card (OpenGL)", "Carte graphique (OpenGL)", "Scheda grafica (OpenGL)", "Tarjeta grafica (OpenGL)", "Grafikkarte (OpenGL)"}
 
@@ -21,4 +21,4 @@ extern const int video_option_count;
 extern bool video_dark;         /* the display is off: the picture is black in the last one's shape, which is no state of the console */
 const uint32_t *video_pixels(void);
 int video_pitch(void), video_width(void), video_height(void);           /* the picture drawn, at the internal resolution */
-int video_raster_height(void), video_display_width(void);               /* the console's rows; the width that shows them at 4:3 */
+int video_raster_height(void), video_display_width(void);               /* the console's rows; the width they are shown at */

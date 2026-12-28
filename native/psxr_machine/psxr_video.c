@@ -25,6 +25,7 @@
 #include "gpu_sw_renderer.h"
 
 /* native/psxr_machine/psxr_card.h, a part of the engine's OpenGL renderer */
+void rr_display_place(int place[7]);     /* psxr_display.h, a part of its display chip */
 void rr_card_opened(void);
 void rr_card_texture_filter(int mode);
 int rr_card_picture(uint32_t *out, int pitch, int x, int y, int w, int h, int by);
@@ -37,7 +38,9 @@ enum { SUPERSAMPLING = 4 };
 static const char *const texture_filters[] = {"Off", "Bilinear", "3-point"};
 static const char *const switches[] = {"Off", "On"};
 static const char *const dithering[] = {"Native", "At the internal resolution", "Off"};
-enum { RENDERER, RESOLUTION, ANTIALIASING, TEXTURE_FILTER, PGXP, PGXP_TEXTURE, DITHERING, ROWS };
+static const char *const aspects[] = {"Corrected", "Uncorrected", "4:3", "NTSC"};
+static const char *const crops[] = {"Horizontal and vertical", "Horizontal", "Off"};
+enum { RENDERER, RESOLUTION, ANTIALIASING, TEXTURE_FILTER, PGXP, PGXP_TEXTURE, DITHERING, ASPECT, CROP, ROWS };
 const RrhkGfxOption video_options[ROWS] = {
     {"Renderer", L"renderer", renderers, 2, 0},
     {"Internal resolution", L"resolution", resolutions, 4, 0},
@@ -45,7 +48,9 @@ const RrhkGfxOption video_options[ROWS] = {
     {"Texture filtering (GPU)", L"texture_filter", texture_filters, 3, 0},
     {"Geometry precision (PGXP)", L"pgxp", switches, 2, 1},
     {"Perspective-correct textures", L"pgxp_texture", switches, 2, 1},
-    {"Dithering", L"dithering", dithering, 3, 0}};
+    {"Dithering", L"dithering", dithering, 3, 0},
+    {"Aspect ratio", L"aspect", aspects, 4, 0},
+    {"Overscan crop", L"crop", crops, 3, 0}};
 const int video_option_count = ROWS;
 static int chosen[ROWS];        /* the rows' values */
 static bool changed;            /* a row did since video_settle */
@@ -125,7 +130,7 @@ void video_start(void) {
 }
 
 void video_checks(const RrhkMachine *machine) {
-    static const char *const values[] = {"renderer=1", "pgxp=0", "pgxp_texture=0"};
+    static const char *const values[] = {"renderer=1", "pgxp=0", "pgxp_texture=0", "aspect=2"};
     for (size_t i = 0; i < sizeof values / sizeof *values; ++i) rrhk_gfx_override(machine, values[i]);
     const char *asked = getenv("RR_PSXR_GFX");          /* « renderer=0,resolution=2 »: one run drawn in another way */
     char one[64];
@@ -152,7 +157,7 @@ void video_apply(int option, int value) {
         rrhk_notice(rrhk_tr("Supersampling: nothing larger than 8x to draw", "Surechantillonnage : rien de plus grand que 8x a dessiner"), 4000);
     else if (option == PGXP_TEXTURE && value && !chosen[PGXP])
         rrhk_notice(rrhk_tr("Needs geometry precision (PGXP) On", "Demande la precision geometrique (PGXP) activee"), 4000);
-    else if (cpu && (option == DITHERING || (option > RESOLUTION && value)))
+    else if (cpu && (option == DITHERING || (option > RESOLUTION && option < DITHERING && value)))
         rrhk_notice(rrhk_tr("Graphics card only: no effect while the CPU draws", "Carte graphique seulement : sans effet quand le CPU dessine"), 4000);
 }
 
@@ -205,32 +210,50 @@ int video_pitch(void) { return width * drawn; }
 int video_width(void) { return width * drawn; }
 int video_height(void) { return height * drawn; }
 int video_raster_height(void) { return height; }
-/* 4:3 for the rows shown, whatever their number and the dot clock, as the other core (hostkit/adapters/rrhk_psx.c); a picture of more than
- * 288 rows is two fields of the same screen. */
-int video_display_width(void) { return (int)(4.0 / 3.0 * (height > 288 ? height / 2 : height) + 0.5) * (height > 288 ? 2 : 1); }
+/* The shape the picture is shown at, for its rows (Aspect ratio): what a television shows of a line is 2,800 clocks of the console, 4:3 with 240 rows (NTSC) or
+ * 288 (PAL), psxr_display.h. « Uncorrected » gives a dot of the 320-dot picture the same height and width, whatever the picture's own dots. */
+static double shape = 4.0 / 3.0;
+static int fields = 1;                  /* 2: the rows are two fields of the same screen */
+int video_display_width(void) { return (int)(shape * (height / fields) + 0.5) * fields; }
+static double shape_of(const int *place) {
+    enum { DOT, PAL = 5 };
+    const double clocks = (double)width * place[DOT], rows = (double)height / fields;
+    if (chosen[ASPECT] == 1) return clocks / 8.0 / rows;
+    if (chosen[ASPECT] == 2) return 4.0 / 3.0;
+    return 4.0 / 3.0 * clocks / 2800.0 * (place[PAL] && chosen[ASPECT] == 0 ? 288.0 : 240.0) / rows;
+}
 
-static bool larger_picture(const GpuDisplayInfo *d) {
-    const size_t w = d->width * (size_t)scale, h = d->height * (size_t)scale, size = w * h;
-    if (size > room) {
-        uint32_t *more = malloc(size * sizeof *more);
-        if (!more) return false;
-        if (canvas != first_canvas) free(canvas);
-        canvas = more;
-        room = size;
-    }
-    if (!context) return sw_render_display_hires(canvas, (int)w * 4, (int)d->display_x, (int)d->display_y, (int)d->width, (int)d->height) == (int)size;
+static bool canvas_for(size_t points) {
+    if (points <= room) return true;
+    uint32_t *more = malloc(points * sizeof *more);
+    if (!more) return false;
+    if (canvas != first_canvas) free(canvas);
+    canvas = more;
+    room = points;
+    return true;
+}
+static void blacken(void) { for (size_t i = 0; i < (size_t)width * drawn * height * drawn; ++i) canvas[i] = 0xFF000000u; }
+
+/* The console's rectangle in the larger picture, the television's edges around it black when they are shown. */
+static bool larger_picture(const GpuDisplayInfo *d, int left, int above) {
+    const int w = (int)d->width * scale, h = (int)d->height * scale, size = w * h, pitch = width * scale;
+    if (!canvas_for((size_t)pitch * height * scale)) return false;
+    drawn = scale;
+    if (width != (int)d->width || height != (int)d->height) blacken();
+    uint32_t *to = canvas + (size_t)above * scale * pitch + (size_t)left * scale;
+    if (!context) return sw_render_display_hires(to, pitch * 4, (int)d->display_x, (int)d->display_y, (int)d->width, (int)d->height) == size;
 #ifndef RR_REFERENCE
     /* The card fills the colours, reduces the picture and gives it: nothing is left to do here. */
-    if (rr_card_picture(canvas, (int)w, (int)d->display_x, (int)d->display_y, (int)d->width, (int)d->height, reduced) == (int)size) { unread = 0; return true; }
+    if (rr_card_picture(to, pitch, (int)d->display_x, (int)d->display_y, (int)d->width, (int)d->height, reduced) == size) { unread = 0; return true; }
 #endif
     const bool inside = d->display_x + d->width <= 1024 && d->display_y + d->height <= 512;     /* the card's surface does not go round */
-    if (reduced != 1 || gl_renderer_capture_display_hires(canvas, (int)w * 4, (int)d->display_x, (int)d->display_y, (int)d->width, (int)d->height) != (int)size) {
+    if (reduced != 1 || gl_renderer_capture_display_hires(to, pitch * 4, (int)d->display_x, (int)d->display_y, (int)d->width, (int)d->height) != size) {
         unread += inside;
         return false;
     }
     unread = 0;
     /* The card holds a colour of 5 bits as 8 with three empty ones, 248 for white: filled as the CPU's picture fills them. */
-    for (size_t i = 0; i < size; ++i) canvas[i] |= canvas[i] >> 5 & 0x070707u;
+    for (int y = 0; y < h; ++y) for (int x = 0; x < w; ++x) to[(size_t)y * pitch + x] |= to[(size_t)y * pitch + x] >> 5 & 0x070707u;
     return true;
 }
 
@@ -252,23 +275,43 @@ static void console_row(const uint16_t *memory, uint32_t from, uint32_t *to, uin
 void video_frame(void) {
     GpuDisplayInfo d;
     gpu_get_display_info(&d);
-    if ((video_dark = d.disabled || !d.width || !d.height)) {
-        for (size_t i = 0; i < (size_t)width * drawn * height * drawn; ++i) canvas[i] = 0xFF000000u;
+    if ((video_dark = d.disabled || !d.width || !d.height)) { blacken(); return; }
+    /* What is shown around the picture (Overscan crop): nothing, the rows a television shows, or its whole screen. A film is given with its rows already. */
+    int place[7], left = 0, above = 0, w = (int)d.width, h = (int)(d.depth24 && d.screen_height ? d.screen_height : d.height);
+    rr_display_place(place);
+    if (chosen[CROP] == 2) { left = place[1]; w = place[2]; }
+    if (chosen[CROP] && !d.depth24) {
+        above = place[3];
+        h = place[4] > above + h ? place[4] : above + h;
+    }
+    if (w > VIDEO_WIDTH || h > VIDEO_HEIGHT) return;
+    width = w;
+    height = h;
+    drawn = 1;
+    fields = h > 288 ? 2 : 1;
+    shape = shape_of(place);
+    if (d.depth24) {        /* a film: the console's own points, whatever the row */
+        gpu_depth24_stage_scanout(&d, canvas, d.width, 0);
+        for (int y = h - 1; w != (int)d.width && y >= 0; --y) {
+            uint32_t *to = canvas + y * w;
+            memmove(to + left, canvas + y * (int)d.width, d.width * sizeof *to);
+            for (int x = 0; x < w; ++x) if (x < left || x >= left + (int)d.width) to[x] = 0xFF000000u;
+        }
         return;
     }
-    const uint32_t rows = d.depth24 && d.screen_height ? d.screen_height : d.height;
-    if (d.width > VIDEO_WIDTH || rows > VIDEO_HEIGHT) return;
-    width = (int)d.width;
-    height = (int)rows;
-    drawn = 1;
-    if (d.depth24) { gpu_depth24_stage_scanout(&d, canvas, d.width, 0); return; }       /* a film: the console's own points, whatever the row */
-    if ((context || scale > 1) && larger_picture(&d)) { drawn = scale; return; }
+    if (context || scale > 1) {
+        if (larger_picture(&d, left, above)) return;
+        drawn = 1;
+    }
+    if (w != (int)d.width || h != (int)d.height) blacken();
+    for (int y = 0; y < (int)d.height; ++y) {
+        uint32_t *to = canvas + (above + y) * w + left;
 #ifdef RR_REFERENCE      /* the engine's own way, a point at a time */
-    for (uint32_t y = 0; y < rows; ++y)
-        for (uint32_t x = 0; x < d.width; ++x) canvas[y * d.width + x] = gpu_display_pixel_argb(&d, x, y) | 0xFF000000u;
+        for (uint32_t x = 0; x < d.width; ++x) to[x] = gpu_display_pixel_argb(&d, x, (uint32_t)y) | 0xFF000000u;
 #else
-    for (uint32_t y = 0; y < rows; ++y) console_row(gpu_get_vram() + (size_t)((d.display_y + y) & 511u) * 1024u, d.display_x, canvas + y * d.width, d.width);
+        console_row(gpu_get_vram() + (size_t)((d.display_y + (uint32_t)y) & 511u) * 1024u, d.display_x, to, d.width);
 #endif
+    }
 }
 
 void video_close(void) { card_close(); }

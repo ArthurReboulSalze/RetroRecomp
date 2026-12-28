@@ -10,5 +10,7 @@ Nothing changes for a player: Beetle PSX stays the PlayStation's core and the on
 - Supersampling, in the other core's Anti-aliasing row: the card draws at twice the internal resolution and gives the picture already reduced by two. The card
   also fills the colours itself now, which the CPU did point by point after reading the picture. MSAA is not there yet: the row says so.
 - The 3-point texture filter, beside Bilinear, as in the other core's row.
+- Aspect ratio and Overscan crop, with the other core's words and starting values. The picture starts « Corrected » now, a little narrower than 4:3, as the
+  other core shows it.
 
 **What moves:** no stamp a player has; only `psx/psxrecomp`, which is in no release. Quick states of a PSXRecomp game made before this are refused.

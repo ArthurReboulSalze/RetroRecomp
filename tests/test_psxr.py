@@ -499,6 +499,7 @@ class OurWindow(unittest.TestCase):
         # no graphics card, or one that stops giving pictures: the CPU draws and the game goes on to its last frame
         for name in ('no card', 'lost card'):
             self.assertEqual(answer[name], {'exit': 0, 'renderer': 'cpu', 'card_refused': True, 'scale': 4, 'drawn': 4, 'frames': 90}, name)
+        self.assertEqual(answer['shapes'], selftest.SHAPES)       # Aspect ratio and Overscan crop
         # a pad that loses a button, and a pad whose mode never changes, are seen
         self.assertIn('player 1 Cross, player 1 Analog, player 2 Cross,', answer['broken'])
         # what a player's own run says of itself; a hidden window is never in front
@@ -515,7 +516,7 @@ class OurWindow(unittest.TestCase):
         native = psxr_window.ASSETS / 'native'
         ours = rows((native / psxr_window.VIDEO[1]).read_text(encoding='utf-8'))
         theirs = rows((native / 'hostkit/adapters/rrhk_psx.c').read_text(encoding='utf-8'))
-        self.assertEqual([*ours], ['renderer', 'resolution', 'antialiasing', 'texture_filter', 'pgxp', 'pgxp_texture', 'dithering'])
+        self.assertEqual([*ours], ['renderer', 'resolution', 'antialiasing', 'texture_filter', 'pgxp', 'pgxp_texture', 'dithering', 'aspect', 'crop'])
         self.assertEqual([*ours], [key for key in theirs if key in ours])                   # and in the same order
         for key, (name, values, start) in ours.items():
             self.assertEqual((name, start), (theirs[key][0], theirs[key][2]))
@@ -524,7 +525,7 @@ class OurWindow(unittest.TestCase):
     def test_the_checks_draw_with_the_cpu_and_nothing_else(self):
         """What a conversion compares is the reference: its CPU at 1x (each row's own start), without the card or PGXP; a player's game starts with both."""
         text = (psxr_window.ASSETS / 'native' / psxr_window.VIDEO[1]).read_text(encoding='utf-8')
-        self.assertIn('values[] = {"renderer=1", "pgxp=0", "pgxp_texture=0"};', text)
+        self.assertIn('values[] = {"renderer=1", "pgxp=0", "pgxp_texture=0", "aspect=2"};', text)
         self.assertIn('if (getenv("RETRORECOMP_HOST_TEST_FRAMES")) video_checks(rrhk_adapter());', self.MAIN)
         self.assertLess(self.MAIN.index('video_checks(rrhk_adapter())'), self.MAIN.index('rrhk_open(rrhk_adapter()'))
         # the console's own memory is drawn by the CPU, without an enhancement, whatever the rows ask
@@ -854,6 +855,7 @@ class Corrections(unittest.TestCase):
         tried = {'runtime/src/dirty_ram_interp.c': '262513ac32f6b0df437db47fe5d92e80d36346dbdaacfcb89e8a969c437077e8',
                  'runtime/src/cdrom.c': '4a80e6b8b52ee93f7553f70ec061a7a9a205536c92f4955ac83ea0ca81e72525',
                  'runtime/src/traps.c': 'b30b5ad63642fb84f2ff459e2d3134609ac5889a0890f1fbbd3762b2af72f3e8',
+                 'runtime/src/gpu.c': '17abccfa1b7e794db76538f81162a0bebe1421c12d5b3455c7fdc90f70c874e3',       # one line, after its last: psxr_display.h
                  'runtime/src/gpu_gl_renderer.c': '5d660d03c12f783062452b729c7097bbf652ab09c3d5c7d3c52c52635262f908',      # tools/psxr_card_selftest.py, 28 December
                  # the race of WipEout 2097 and a fight of Tekken 3 on the evening of the same day, RAM, sound and picture against the engine's own loops
                  'runtime/src/execution_counts.c': '6573983c82710b2fd158b5c866e52cef23c054d3c058741d4c84fe0511861e4c',

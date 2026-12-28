@@ -86,7 +86,7 @@ THREE_POINT = ''.join(f'    "{line}\\n"\n' for line in (
 # The count of translated instructions: only quicker, translated code keeps its own sum (psxr_translated.h).
 # With the CPU and the card both drawing, a veil over a picture just sent was drawn twice by the card: it was given that picture after the CPU had
 # drawn the veil in it (the review of 28 December 2026; tools/psxr_card_selftest.py). The last line of that file takes in ours, which gives our window the
-# picture the card drew (native/psxr_machine/psxr_card.h).
+# picture the card drew (native/psxr_machine/psxr_card.h); so does the last of gpu.c, for where the picture stands on the screen (psxr_display.h).
 FIXES = (
     ('runtime/src/dirty_ram_interp.c', '751324dc8c71a61008a04cb35009cd9d08ba296c8fafba118ec01beb1b44586e', (
         (422, 'static int ld_instruction_writes(uint32_t, uint32_t);\n'),
@@ -134,10 +134,12 @@ FIXES = (
         (2408, THREE_POINT),
         (5745, '    if (s_cpu_auth_dual) flush_cpu_upload();       /* the card is given a picture sent before this draw as it was before it */\n'),
         (12773, '#include "psxr_card.h"\n'))),
+    ('runtime/src/gpu.c', 'e24353b6200c2069ad11e5ec275852cc378ea1134777749e95d91714e94ed3d9', ((9508, '#include "psxr_display.h"\n'),)),
 )
-# Files of ours put beside the engine's in the copy our builds read: two its sources include, one given before each file of translated code.
+# Files of ours put beside the engine's in the copy our builds read: three its sources include, one given before each file of translated code.
 TRANSLATED = 'runtime/include/psxr_translated.h'
-OURS = {'runtime/src/psxr_rows.h': 'native/psxr_machine/psxr_rows.h', 'runtime/src/psxr_card.h': 'native/psxr_machine/psxr_card.h', TRANSLATED: 'native/psxr_machine/psxr_translated.h'}
+OURS = {'runtime/src/psxr_rows.h': 'native/psxr_machine/psxr_rows.h', 'runtime/src/psxr_card.h': 'native/psxr_machine/psxr_card.h',
+        'runtime/src/psxr_display.h': 'native/psxr_machine/psxr_display.h', TRANSLATED: 'native/psxr_machine/psxr_translated.h'}
 # A developer's switch: the game is made with the engine's own way of everything we made quicker (each such change is left out under RR_REFERENCE).
 REFERENCE = 'RETRO_RECOMP_PSXR_REFERENCE'
 
