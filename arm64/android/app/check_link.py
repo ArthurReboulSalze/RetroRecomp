@@ -6,6 +6,7 @@ import hashlib
 import http.client
 import json
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -26,6 +27,7 @@ package com.retrorecomp.app;
 import java.io.*; import java.util.*; import java.nio.file.*; import org.json.*;
 class Harness {
     static final Map<String, String> known = Collections.synchronizedMap(new LinkedHashMap<>());
+    static boolean over(File from, File to) { try { Files.move(from.toPath(), to.toPath(), StandardCopyOption.REPLACE_EXISTING); return true; } catch (IOException e) { return false; } }
     public static void main(String[] a) throws Exception {
         File root = new File(a[0]);
         Calls c = new Calls(new Calls.Keeper() {
@@ -70,7 +72,11 @@ class LinkTests(unittest.TestCase):
         cls.addClassCleanup(shutil.rmtree, cls.built, True)
         jar = os.environ['RR_JSON_JAR']
         (cls.built / 'Harness.java').write_text(HARNESS, encoding='utf-8')
-        subprocess.run(['javac', '-encoding', 'UTF-8', '-cp', jar, '-d', str(cls.built), str(HERE / 'src/Calls.java'), str(cls.built / 'Harness.java')], check=True)
+        source = (HERE / 'src/Calls.java').read_text(encoding='utf-8')
+        if os.name == 'nt':                 # a phone renames over the file that is there; Java on Windows does not
+            source = re.sub(r'\b(\w+)\.renameTo\(', r'Harness.over(\1, ', source)
+        (cls.built / 'Calls.java').write_text(source, encoding='utf-8')
+        subprocess.run(['javac', '-encoding', 'UTF-8', '-cp', jar, '-d', str(cls.built), str(cls.built / 'Calls.java'), str(cls.built / 'Harness.java')], check=True)
         cls.path = os.pathsep.join((str(cls.built), str(Path(jar).resolve())))
 
     def setUp(self):
@@ -378,6 +384,15 @@ class LinkTests(unittest.TestCase):
         self.assertEqual((self.put(link, data=b'\x7fELF hack'), self.put(link, 'Zelda')), (201, 201))
         self.assertEqual([(self.root / f'Games/{CONSOLE}' / name).read_bytes() for name in ('Duck Hunt', 'Duck Hunt (2)')], [b'\x7fELF', b'\x7fELF hack'])
 
+    def test_a_newer_version_takes_the_place_of_the_one_that_is_here(self):
+        link, newer = self.paired(), b'\x7fELF newer'
+        self.here(link, 'Duck Hunt')
+        link.offer([self.row(size=9, sha256=hashlib.sha256(newer).hexdigest(), converted=9)])
+        self.do('want', f'{CONSOLE}/Duck Hunt')
+        self.assertEqual((self.put(link, part='card', data=card('Duck Hunt', newer, converted=9)), self.put(link, data=newer)), (201, 201))
+        link.offer([self.row(size=9, sha256=hashlib.sha256(newer).hexdigest(), converted=9)])
+        self.assertEqual((self.state()['states'], (self.root / f'Games/{CONSOLE}/Duck Hunt').read_bytes()), (['Duck Hunt:same'], newer))
+
     def test_a_new_list_comes_while_the_page_is_open_and_takes_nothing_back(self):
         link = self.paired()
         self.asked(link, 'Zelda')
@@ -437,7 +452,6 @@ class LinkTests(unittest.TestCase):
             link.offer([self.row(size=9, sha256=str(number), converted=number)])
             self.do('want', f'{CONSOLE}/Duck Hunt')
             self.put(link, part='card', data=card('Duck Hunt', saves=names))
-            (self.root / f'Games/{CONSOLE}/Duck Hunt').unlink(missing_ok=True)       # Java on Windows renames over no file; a phone does
             self.assertEqual(self.put(link, data=data), 201)
         self.assertEqual({path.relative_to(datas).as_posix(): path.read_text() for path in datas.rglob('*') if path.is_file()}, {
             f'games/Sonic_the_Hedgehog-{start}/Sonic_the_Hedgehog.srm': 'one', f'games/Sonic_the_Hedgehog-{start}.sav': 'two', f'saves/Sonic the Hedgehog-{start}.rrsram': 'three',
