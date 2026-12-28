@@ -2,10 +2,10 @@
 
 An interface module, in no stamp: it only says which archive a conversion is given. The archive's identity is in the game's request:
 changing the setting marks no game « to reconvert », and a game that is converted again takes the BIOS chosen. The setting's values: `free`, the free BIOS; `own`, the player's.
-No answer saved: the player's BIOS when one is set (its field, or our BIOS folder), the free one otherwise (Arthur, 26 December 2026:
-« pour les nouveaux seulement »). A player with a BIOS set is asked once (ui_bridge_bios.py); the command line never asks. With no
-BIOS set and no answer, a game already made with the player's own BIOS is never made again with the free one (`waits`): the window asks,
-the command line leaves the game and says how to choose. A game never made takes the free one.
+No answer saved: the free one, also when the player has a BIOS set (its field, or our BIOS folder; Arthur, 27 December 2026). A game
+already made with the player's own BIOS is never made again with the free one without their agreement: it takes the BIOS set (`kept`);
+with none set it is left as it is (`waits`), and the command line says how to choose. The window asks once, before such a game is made
+again (ui_bridge_bios.py); the command line never asks.
 Original work: MIT."""
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ from pathlib import Path
 
 OWN = 'own'
 SCORES = 'own_bios_scores'      # the report's record of what became of the scores made with the player's own BIOS
-UNASKED = 'bios_unasked'        # a run's option: the machines given the free BIOS by the rule, with no answer; no conversion sees it
+UNASKED = 'bios_unasked'        # a run's option, no conversion sees it: {machine given the free BIOS with no answer: the player's own archive, '' = none set}
 
 
 @dataclass(frozen=True)
@@ -59,15 +59,9 @@ def answer(choice: Choice, saved: dict) -> str | None:
     return value if value in choice.values() else None
 
 
-def own_set(choice: Choice, saved: dict) -> bool:
-    """Whether the player's own BIOS is set: its field, or our BIOS folder (bios_tree.fill_options)."""
-    from .bios_tree import lookup
-    return bool(str(saved.get(choice.path) or '').strip()) or choice.path in lookup([choice.path])
-
-
 def used(choice: Choice, saved: dict) -> str:
-    """The value a conversion takes: the answer, else the rule of the players who gave none."""
-    return answer(choice, saved) or (OWN if own_set(choice, saved) else choice.free)
+    """The value the conversion of a game never made takes: the answer, else the free one."""
+    return answer(choice, saved) or choice.free
 
 
 def apply(options: dict, saved: dict, given=()) -> dict:
@@ -82,11 +76,11 @@ def apply(options: dict, saved: dict, given=()) -> dict:
             if named.name.casefold() == choice.free and not named.exists():
                 options = {**options, choice.path: str(choice.source().archive())}
             continue
-        own, answered = str(options.get(choice.path) or '').strip(), answer(choice, saved)
-        if (answered or (OWN if own else choice.free)) == choice.free:
+        own = str(options.get(choice.path) or '').strip()
+        if used(choice, saved) == choice.free:
             options = {**options, choice.path: str(choice.source().archive())}
-            if answered is None:
-                options[UNASKED] = (*options.get(UNASKED, ()), system)
+            if answer(choice, saved) is None:
+                options[UNASKED] = {**options.get(UNASKED, {}), system: own}
     return options
 
 
@@ -96,13 +90,24 @@ def saved_change(choice: Choice, saved: dict, shown) -> dict:
     return {choice.option: shown} if shown in choice.values() and shown != used(choice, saved) else {}
 
 
-def waits(system: str, options: dict, unasked, report: dict | None, executables=()) -> bool:
-    """Whether a run must leave the game of `report` as it is: made with the player's own BIOS, and given the free one with no answer.
+def unagreed(system: str, options: dict, unasked: dict, report: dict | None, executables=()) -> bool:
+    """Whether the game of `report` was made with the player's own BIOS, and is given the free one with no answer.
     `executables`: its exes, read when the report is missing or does not say (`of_export`)."""
     choice = of(system) if system in unasked else None
     if choice is None or options.get(choice.path) != str(choice.source().archive()):
         return False
     return (of_report(system, report or {}) or next(filter(None, (of_export(system, path) for path in executables)), None)) == OWN
+
+
+def kept(system: str, options: dict, unasked: dict, report: dict | None, executables=()) -> dict:
+    """`options` for the game of `report`: where it is `unagreed`, with the player's own BIOS when one is set."""
+    own = unasked.get(system)
+    return {**options, CHOICES[system].path: own} if own and unagreed(system, options, unasked, report, executables) else options
+
+
+def waits(system: str, options: dict, unasked: dict, report: dict | None, executables=()) -> bool:
+    """Whether a run must leave the game of `report` as it is: `unagreed`, and no BIOS of the player is set to make it with."""
+    return not unasked.get(system) and unagreed(system, options, unasked, report, executables)
 
 
 def needed(system: str) -> str:
@@ -111,17 +116,18 @@ def needed(system: str) -> str:
 
 
 def own_of_export(game, options: dict) -> dict:
-    """`options` for one game made again from Compiled Games: where `waits` would leave it, the field is emptied, so that the game's own
-    firmware is taken back from its export (firmware_back.complete)."""
+    """`options` for one game made again from Compiled Games: where it is `unagreed`, the field is the player's own BIOS, or empty when
+    none is set; empty, or naming a file that is gone, the game's own firmware is taken back from its export (firmware_back.complete)."""
     from .compiled_games import read_json
-    if game.system not in options.get(UNASKED, ()):
+    unasked = options.get(UNASKED, {})
+    if game.system not in unasked:
         return options
     try:
         report = read_json(game.report) if game.report else None
     except (OSError, ValueError):
         report = None
-    left = waits(game.system, options, options[UNASKED], report if isinstance(report, dict) else None, [game.executable])
-    return {**options, CHOICES[game.system].path: ''} if left else options
+    own = unagreed(game.system, options, unasked, report if isinstance(report, dict) else None, [game.executable])
+    return {**options, CHOICES[game.system].path: unasked[game.system]} if own else options
 
 
 def _saves(system: str):

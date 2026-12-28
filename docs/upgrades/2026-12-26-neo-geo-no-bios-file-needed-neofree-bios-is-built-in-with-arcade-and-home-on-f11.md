@@ -3,13 +3,15 @@
 **A Neo Geo game needs no BIOS file any more.** [NeoFree BIOS](https://github.com/ArthurReboulSalze/NeoFree-BIOS) 0.3.1, our own free system ROM (MIT),
 is inside Retro-Recomp. Drop a game, press Convert.
 
-- **You already use your own BIOS?** It stays yours, and nothing you converted changes by itself. A card asks you once, at your next Neo Geo
-  conversion, whatever starts it (Convert, Reconvert, the front-end, a multiplayer room): **Keep my BIOS** or **Switch to NeoFree**. Close it and nothing is
-  converted; it asks again the next time. You can change your mind in **Options → Machines → Neo Geo**, where your archive's field shows with
-  "My own BIOS" only: no game is marked "to reconvert" because of it, and a game you convert again takes the BIOS chosen. The card of a game in
+- **NeoFree BIOS is the BIOS of every new Neo Geo game**, even if you have set a BIOS of your own. Prefer yours? Choose **My own BIOS** in
+  **Options → Machines → Neo Geo**; your archive's field shows there with that choice only.
+- **The games you made with your own BIOS keep it.** Nothing you converted changes by itself. The first time you convert one of them again, a card asks you
+  once, whatever starts it (Convert, Reconvert, the front-end, a multiplayer room): **Keep my BIOS** or **Switch to NeoFree**. Close it and nothing is
+  converted; it asks again the next time. Your answer is the setting for your new games too, and you can change it in Options: no game is marked "to
+  reconvert" because of it, and a game you convert again takes the BIOS chosen. The card of a game in
   Compiled Games names its BIOS. The command line never asks; `--ng-bios` still takes your archive, or `neofree`.
-- **A game made with your BIOS is never made again with NeoFree BIOS unasked.** If no BIOS is set any more and you chose nothing, the window
-  asks, and the command line leaves that game as it is and says how to choose.
+- **A game made with your BIOS is never made again with NeoFree BIOS unasked.** If you chose nothing, the command line makes it again with the BIOS
+  you have set; if none is set any more, it leaves that game as it is and says how to choose.
 - **F11 changes between Arcade and Home** in a game made with NeoFree BIOS: the game restarts as on an arcade board or as on a console, and the choice
   is kept for the Neo Geo games of the folder. With your own BIOS, F11 is what it was (arcade MVS, and console AES with `neo-epo.bin`). If your BIOS has that console
   mode, the card says that Home takes its place. An arcade-only cartridge still says "Arcade Only". In a match, the host's mode is every seat's.

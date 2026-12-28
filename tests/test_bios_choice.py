@@ -45,15 +45,22 @@ class ConversionTests(ChoiceCase):
     def test_a_new_player_has_the_free_bios(self):
         self.assertEqual(self.given(ng_bios=''), str(self.archive))
 
-    def test_a_bios_already_set_is_kept(self):
-        self.assertEqual(self.given(ng_bios='own.zip'), 'own.zip')
+    def test_a_player_with_a_bios_set_has_it_too_and_the_run_remembers_theirs(self):
+        self.assertEqual(self.given(ng_bios='own.zip'), str(self.archive))
+        self.assertEqual(run_options({'ng_bios': 'own.zip'})[bios_choice.UNASKED], {'ng': 'own.zip'})
         self.tree = {'ng_bios': 'folder/neogeo.zip'}
-        self.assertEqual(self.given(ng_bios=''), 'folder/neogeo.zip')
+        self.assertEqual(self.given(ng_bios=''), str(self.archive))
+        self.assertEqual(run_options({'ng_bios': ''})[bios_choice.UNASKED], {'ng': 'folder/neogeo.zip'})
 
     def test_the_answer_wins(self):
         self.assertEqual(self.given(ng_bios='own.zip', ng_firmware=FREE), str(self.archive))
         self.assertEqual(self.given(ng_bios='', ng_firmware='own'), '')          # then the conversion says that a BIOS is needed
-        self.assertEqual(self.given(ng_bios='own.zip', ng_firmware='unknown'), 'own.zip')
+        self.assertEqual(self.given(ng_bios='own.zip', ng_firmware='own'), 'own.zip')
+        self.tree = {'ng_bios': 'folder/neogeo.zip'}
+        self.assertEqual(self.given(ng_bios='', ng_firmware='own'), 'folder/neogeo.zip')
+        self.assertEqual(self.given(ng_bios='own.zip', ng_firmware='unknown'), str(self.archive))       # no answer
+        for value in (FREE, 'own'):
+            self.assertNotIn(bios_choice.UNASKED, run_options({'ng_bios': 'own.zip', 'ng_firmware': value}))
 
     def test_the_setting_never_reaches_a_conversion(self):
         self.assertNotIn('ng_firmware', run_options({'ng_bios': '', 'ng_firmware': FREE}))
@@ -71,7 +78,9 @@ class ConversionTests(ChoiceCase):
             with mock.patch.object(RetroRecomp, 'load_preferences', return_value=saved):
                 return RetroRecomp.machine_keywords(argparse.Namespace(**{**flags, 'backend': None, **named}))['ng_bios']
         self.assertEqual(given({}), str(self.archive))
-        self.assertEqual(given({'ng_bios': 'own.zip'}), 'own.zip')
+        self.assertEqual(given({'ng_bios': 'own.zip'}), str(self.archive))
+        self.assertEqual(given({'ng_bios': 'own.zip', 'ng_firmware': 'own'}), 'own.zip')
+        self.assertEqual(given({'ng_bios': 'own.zip'}, ng_bios=self.root / 'named.zip'), (self.root / 'named.zip').resolve())
         self.assertEqual(given({'ng_firmware': FREE}, ng_bios=self.root / 'named.zip'), (self.root / 'named.zip').resolve())
 
 
@@ -81,15 +90,26 @@ class UnaskedTests(ChoiceCase):
 
     def left(self, saved, report, options=None):
         options = run_options(saved) if options is None else options
-        return bios_choice.waits('ng', options, options.get(bios_choice.UNASKED, ()), report)
+        return bios_choice.waits('ng', options, options.get(bios_choice.UNASKED, {}), report)
 
     def test_which_games_are_left(self):
         self.assertTrue(self.left({}, self.OWN_REPORT))                                 # --ng-bios always, or the field was emptied
         self.assertFalse(self.left({}, self.FREE_REPORT))
         self.assertFalse(self.left({}, None))                                           # never made: the free one
         self.assertFalse(self.left({'ng_firmware': FREE}, self.OWN_REPORT))             # answered
-        self.assertFalse(self.left({'ng_bios': 'own.zip'}, self.OWN_REPORT))
+        self.assertFalse(self.left({'ng_bios': 'own.zip'}, self.OWN_REPORT))            # made again with it (the next test)
         self.assertFalse(self.left({}, {'bios': {'sha256': neogeo_neofree.IDENTITY}}))  # a report rebuilt from the exe names no family
+
+    def test_which_games_keep_the_bios_set(self):
+        def bios(saved, report):
+            options = run_options(saved)
+            return bios_choice.kept('ng', options, options.pop(bios_choice.UNASKED, {}), report)['ng_bios']
+        self.assertEqual(bios({'ng_bios': 'own.zip'}, self.OWN_REPORT), 'own.zip')
+        for report in (None, {}, self.FREE_REPORT):                                     # never made, or made with the free one
+            self.assertEqual(bios({'ng_bios': 'own.zip'}, report), str(self.archive))
+        self.assertEqual(bios({'ng_bios': 'own.zip', 'ng_firmware': FREE}, self.OWN_REPORT), str(self.archive))         # answered
+        self.assertEqual(bios({'ng_bios': 'own.zip', 'ng_firmware': 'own'}, self.FREE_REPORT), 'own.zip')
+        self.assertEqual(bios({}, self.OWN_REPORT), str(self.archive))                  # none set: `waits`
 
     def test_a_missing_report_asks_the_exe(self):
         exe = self.root / 'Game.exe'
@@ -101,14 +121,14 @@ class UnaskedTests(ChoiceCase):
                     mock.patch('retrorecomp.firmware_back.complete', return_value=outcome) as read, \
                     mock.patch('retrorecomp.neogeo.validate_bios', return_value=held):
                 self.read = read
-                return bios_choice.waits('ng', options, ('ng',), None, [exe])
+                return bios_choice.waits('ng', options, {'ng': ''}, None, [exe])
         self.assertTrue(left(self.OWN_REPORT))                          # its identity record, and nothing more is read
         self.read.assert_not_called()
         self.assertFalse(left({'bios': {'sha256': neogeo_neofree.IDENTITY}}))
         self.assertTrue(left(None, {'sha256': 'a' * 64}))               # an older export: the BIOS it holds
         self.assertFalse(left(None, {'sha256': 'b' * 64, 'family': FREE}))
         self.assertFalse(left(None))                                    # nothing says it
-        self.assertFalse(bios_choice.waits('ng', run_options({'ng_firmware': FREE}), (), None, [exe]))
+        self.assertFalse(bios_choice.waits('ng', run_options({'ng_firmware': FREE}), {}, None, [exe]))
 
     def test_the_command_line_can_name_the_free_one(self):
         given = bios_choice.apply({'ng_bios': self.root / 'neofree'}, {}, {'ng_bios'})
@@ -121,6 +141,9 @@ class UnaskedTests(ChoiceCase):
         options = run_options({})
         self.assertEqual(bios_choice.own_of_export(own, options)['ng_bios'], '')
         self.assertIs(bios_choice.own_of_export(free, options), options)
+        set_one = run_options({'ng_bios': 'own.zip'})
+        self.assertEqual(bios_choice.own_of_export(own, set_one)['ng_bios'], 'own.zip')         # a file that is gone: firmware_back's own rule
+        self.assertIs(bios_choice.own_of_export(free, set_one), set_one)
         answered = run_options({'ng_firmware': FREE})
         self.assertIs(bios_choice.own_of_export(own, answered), answered)
 
@@ -131,10 +154,31 @@ class UnaskedTests(ChoiceCase):
         with mock.patch('retrorecomp.freshness.request_parts', side_effect=lambda item, settings: seen.append(dict(settings)) or {'request': 'r'}):
             one = batch._Conversion('1/1', item, get_profile('ng'), self.root, self.root, self.root / 'Game.exe', [], print, run_options({}), {})
             one.resolve_settings()
-        self.assertEqual(one.bios_unasked, ('ng',))
+        self.assertEqual(one.bios_unasked, {'ng': ''})
         for settings in (*seen, one.settings, one.run_settings):
             self.assertNotIn(bios_choice.UNASKED, settings)
             self.assertEqual(settings['ng_bios'], str(self.archive))
+
+    def test_a_batch_makes_each_game_with_its_own_bios(self):
+        """A BIOS set and no answer: the request of a game made with it is the one a player who chose « My own BIOS » has, so it stays up to
+        date; a game never made, or made with the free one, takes the free one."""
+        from retrorecomp.systems import get_profile
+        item, target = batch.BatchItem(path=self.root / 'game.zip', title='Game', system='ng', sha256='a' * 64), self.root / 'Game.exe'
+        def request(saved, report):
+            with mock.patch('retrorecomp.freshness.request_parts', side_effect=lambda item, settings: {'request': dict(settings)}):
+                one = batch._Conversion('1/1', item, get_profile('ng'), self.root, self.root, target, [], print, run_options(saved), {})
+                one.report_path = Path(self.report('conversion', report['bios']).report)
+                one.resolve_settings()
+            self.assertFalse(one.left_for_choice())
+            self.assertEqual(one.run_settings, one.parts['request'])
+            return one.parts['request']
+        saved = {'ng_bios': 'own.zip'}
+        own, free = request({**saved, 'ng_firmware': 'own'}, self.OWN_REPORT), request({**saved, 'ng_firmware': FREE}, self.OWN_REPORT)
+        self.assertEqual((own['ng_bios'], free['ng_bios']), ('own.zip', str(self.archive)))
+        self.assertEqual(request(saved, self.OWN_REPORT), free)                 # its exe is gone: a game never made
+        target.write_bytes(b'authored')
+        self.assertEqual(request(saved, self.OWN_REPORT), own)
+        self.assertEqual(request(saved, self.FREE_REPORT), free)
 
     def test_the_batch_leaves_the_game_and_says_how_to_choose(self):
         target = self.root / 'Game.exe'
@@ -177,23 +221,21 @@ class QuestionTests(ChoiceCase):
         bridge.compiled_inventory = SimpleNamespace(snapshot=lambda: games)
         return bridge.op_ng_firmware_question(['one', 'never made'], where)
 
-    def test_it_is_asked_once_of_a_player_whose_own_bios_is_set(self):
+    def test_it_is_asked_once_before_a_game_made_with_the_own_bios_is_made_again(self):
         own, free = self.report('one', {'sha256': 'a' * 64}), self.report('two', {'sha256': 'b' * 64, 'family': FREE})
         saved = {'ng_bios': 'own.zip'}
         told = {'ask': True, 'games': 1, 'saves': 'carried', 'console': True}           # that archive cannot be read: the console mode is named
         self.assertEqual(self.ask([own, free], saved), told)
         self.assertEqual(self.ask([own, free], saved, where='queue'), told)
-        fresh = {**told, 'games': 0, 'saves': ''}               # a first conversion, or games made with the free one only
-        self.assertEqual(self.ask([free], saved), fresh)
-        self.assertEqual(self.ask([], saved, where='queue'), fresh)
         self.assertEqual(self.ask([own, free], {}), {**told, 'console': False})         # none set, and a game made with one
-        for games, preferences, line in (([free], {}, None), ([own], saved, object()), ([], saved, None),
+        self.assertEqual(self.ask([], saved, where='queue'), NO_QUESTION)               # a first conversion: the free one
+        for games, preferences, line in (([free], {}, None), ([free], saved, None), ([own], saved, object()), ([], saved, None),
                                          ([own], {**saved, 'ng_firmware': 'own'}, None), ([own], {**saved, 'ng_firmware': FREE}, None)):
             self.assertEqual(self.ask(games, preferences, line), NO_QUESTION)
 
     def test_a_report_that_cannot_be_read_counts_for_no_game(self):
         broken = SimpleNamespace(system='ng', identity='one', report=str(self.root / 'missing.json'), executable='')
-        self.assertEqual(self.ask([broken], {'ng_bios': 'own.zip'}), {'ask': True, 'games': 0, 'saves': '', 'console': True})
+        self.assertEqual(self.ask([broken], {'ng_bios': 'own.zip'}), NO_QUESTION)
 
     def test_the_console_mode_is_named_to_a_player_who_has_it(self):
         mode = lambda made, **found: self.with_archive(made, found)
@@ -248,9 +290,9 @@ class QuestionTests(ChoiceCase):
 
 class OptionsTests(ChoiceCase):
     def test_a_save_that_did_not_touch_it_is_no_answer(self):
-        self.assertEqual(bios_choice.saved_change(CHOICE, {'ng_bios': 'own.zip'}, 'own'), {})
         self.assertEqual(bios_choice.saved_change(CHOICE, {}, FREE), {})
-        self.assertEqual(bios_choice.saved_change(CHOICE, {'ng_bios': 'own.zip'}, FREE), {'ng_firmware': FREE})
+        self.assertEqual(bios_choice.saved_change(CHOICE, {'ng_bios': 'own.zip'}, FREE), {})
+        self.assertEqual(bios_choice.saved_change(CHOICE, {'ng_bios': 'own.zip'}, 'own'), {'ng_firmware': 'own'})
         self.assertEqual(bios_choice.saved_change(CHOICE, {'ng_firmware': FREE}, 'own'), {'ng_firmware': 'own'})
         self.assertEqual(bios_choice.saved_change(CHOICE, {}, ''), {})
 
@@ -270,13 +312,15 @@ class OptionsTests(ChoiceCase):
             self.assertEqual((options[0]['name'], options[0]['kind'], options[0]['top']), ('ng_firmware', 'choice', True))
             self.assertEqual([choice['value'] for choice in options[0]['choices']], [FREE, 'own'])
             self.assertEqual([(option['name'], option['when']) for option in options if 'when' in option], [('ng_bios', ['ng_firmware', 'own'])])
-            self.assertEqual(values['ng_firmware'], 'own')
+            self.assertEqual(values['ng_firmware'], FREE)                   # what the next new game takes
             self.assertNotIn('error', window.ask('save_options', values=values))
             from retrorecomp.paths import load_preferences
             self.assertNotIn('ng_firmware', load_preferences())
-            self.assertNotIn('error', window.ask('save_options', values={**values, 'ng_firmware': FREE}))
-            self.assertEqual(load_preferences()['ng_firmware'], FREE)
-            self.assertEqual(self.page(window)[0]['ng_firmware'], FREE)
+            self.assertEqual(load_preferences()['ng_bios'], 'own.zip')
+            for value in ('own', FREE):
+                self.assertNotIn('error', window.ask('save_options', values={**values, 'ng_firmware': value}))
+                self.assertEqual(load_preferences()['ng_firmware'], value)
+                self.assertEqual(self.page(window)[0]['ng_firmware'], value)
             with mock.patch.object(neogeo_neofree, 'archive', lambda: None):
                 values, options = self.page(window)
                 self.assertNotIn('ng_firmware', values)

@@ -573,6 +573,10 @@ class WindowTests(unittest.TestCase):
             keys = self.owner.shared_rom_keys(entries, {'ng_bios': 'bios.zip'})
             self.assertEqual(keys, [GAME_KEY, GAME_KEY, 'gb:' + 'f' * 64])
             self.assertEqual(self.owner.shared_rom_keys([('gb', 'f' * 64, Path('c.gb'))], {}), ['gb:' + 'f' * 64])
+        with patch('retrorecomp.shared_batch.selected_bios_path', side_effect=Path), \
+                patch('retrorecomp.neogeo.validate_bios', side_effect=lambda path: {'sha256': BIOS if path.name == 'own.zip' else 'd' * 64}):
+            keys = self.owner.shared_rom_keys(entries[2:], {'ng_bios': 'free.zip', 'bios_unasked': {'ng': 'own.zip'}})
+            self.assertEqual((len(keys), keys[1:]), (3, [GAME_KEY, 'gb:' + 'f' * 64]), 'a game made with the own BIOS keeps it: both are asked for')
         with patch('retrorecomp.shared_batch.selected_bios_path', return_value=None):
             self.assertEqual(self.owner.shared_rom_keys(entries, {}), ['gb:' + 'f' * 64], 'no BIOS: no Neo Geo game is asked for')
         with patch('retrorecomp.shared_batch.selected_bios_path', return_value=Path('bios.zip')), \

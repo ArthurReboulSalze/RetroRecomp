@@ -641,7 +641,7 @@ class _Conversion:
         self.reports, self.target, self.previous_executables = reports, target, previous_executables
         self.emit, self.options, self.result = emit, options, result
         self.report_path = reports / report_folders.REPORT
-        self.pending, self.scores_record, self.bios_unasked = False, None, ()
+        self.pending, self.scores_record, self.bios_unasked = False, None, {}
         self.core_instead = ''                  # why this game is not converted with the core the player chose (machine_cores.for_game)
         self.shown = set()                      # what the conversion said: the publication does not repeat it
         self.inherited = self.legacy = self.shared_used = self.known_used = None
@@ -684,7 +684,9 @@ class _Conversion:
         self.force = settings.pop('force', False)
         # Forcing from the queue rediscovers; Reconvert may still upgrade.
         self.rediscover = settings.pop('rediscover', self.force)
-        self.bios_unasked = settings.pop(bios_choice.UNASKED, ())         # never part of the request: bios_choice.apply
+        self.bios_unasked = settings.pop(bios_choice.UNASKED, {})         # never part of the request: bios_choice.apply
+        if self.bios_unasked.get(system.id):                              # a game made with the player's own BIOS keeps it
+            settings = self.settings = bios_choice.kept(system.id, settings, self.bios_unasked, *self.made_before())
         # What the shared base gave this ROM before the batch (online.prepare_batch):
         # it may choose the quick plan below and is never part of the request.
         self.shared = (settings.pop('shared_paths', None) or {}).get(f'{system.id}:{item.sha256}')
@@ -1085,9 +1087,12 @@ class _Conversion:
     def waits_for_choice(self) -> bool:
         """The export there was made with the player's own BIOS, none is set any more and the player chose nothing: it is never made
         again with the free one unasked (bios_choice.py)."""
-        exes = [path for path in (self.target, *self.previous_executables) if path.is_file()] if self.system.id in self.bios_unasked else []
-        return bool(exes) and bios_choice.waits(self.system.id, self.settings, self.bios_unasked,
-                                                report_folders.read_report(self.report_path), exes)
+        return self.system.id in self.bios_unasked and bios_choice.waits(self.system.id, self.settings, self.bios_unasked, *self.made_before())
+
+    def made_before(self) -> tuple:
+        """The report and the exes of the export there; (None, []) for a game never made, or whose exe is gone."""
+        exes = [path for path in (self.target, *self.previous_executables) if path.is_file()]
+        return (report_folders.read_report(self.report_path), exes) if exes else (None, [])
 
     def left_for_choice(self) -> bool:
         if not self.waits_for_choice():

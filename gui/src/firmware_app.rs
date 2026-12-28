@@ -1,5 +1,5 @@
-//! « A free BIOS for your Neo Geo games »: asked once, before the first conversion of a Neo Geo game by a player who has a BIOS of their
-//! own (Arthur, 26 December 2026), whatever starts it: Convert, Convert all, Reconvert in Compiled Games and in the front-end, and the
+//! « A free BIOS for your Neo Geo games »: asked once, before a Neo Geo game made with the player's own BIOS is made again (Arthur, 26 and
+//! 27 December 2026; a game never made takes the free one unasked), whatever starts it: Convert, Convert all, Reconvert in Compiled Games and in the front-end, and the
 //! multiplayer's. The converter says whether to ask and keeps the answer (ui_bridge_bios.py, bios_choice.py); this file asks, then lets
 //! the conversion go on to the next question (copies.rs).
 //!

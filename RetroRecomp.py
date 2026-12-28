@@ -793,11 +793,12 @@ def main() -> int:
                 ng_bios = machine.get('ng_bios')
                 # The shared base, as the window applies it: its qualified paths let a known game take the
                 # quick check; with the option on it is first brought up to date (at most once a day).
-                from retrorecomp import shared_batch, online
+                from retrorecomp import bios_choice, shared_batch, online
                 use_shared = (args.shared_base if args.shared_base is not None
                               else load_preferences().get('use_shared_base', True) is not False)
                 keys = shared_batch.rom_keys([(item.system, item.sha256, item.path) for item in items
-                                              if item.system and item.sha256 and not item.error], ng_bios)
+                                              if item.system and item.sha256 and not item.error], ng_bios,
+                                             machine.get(bios_choice.UNASKED, {}).get('ng'))
                 outcome = shared_batch.prepare(keys, use_shared)
                 say = lambda key, **values: tr(key, args.language, **values)
                 def problem(error):

@@ -292,7 +292,7 @@ STRINGS = {
                            'Choisis son BIOS dans Options → Machines → Neo Geo (--ng-bios) : il a été fait avec le tien.'),
     'ng_firmware_choice_neofree': ('NeoFree BIOS · built in', 'NeoFree BIOS · intégré'),
     'ng_firmware_choice_own': ('My own BIOS', 'Mon propre BIOS'),
-    # The question before the first conversion of a player who has a BIOS of their own (gui/src/firmware_app.rs).
+    # The question before a game made with the player's own BIOS is made again (gui/src/firmware_app.rs).
     'ng_firmware_title': ('A free BIOS for your Neo Geo games', 'Un BIOS libre pour tes jeux Neo Geo'),
     'ng_firmware_message': ('Retro-Recomp now comes with NeoFree BIOS: free, open, and with the home console mode (F11). Your games can use it from this conversion on.',
                            'Retro-Recomp est maintenant fourni avec NeoFree BIOS : gratuit, ouvert, et avec le mode console de salon (F11). Tes jeux peuvent s’en servir dès cette conversion.'),
