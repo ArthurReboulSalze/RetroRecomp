@@ -709,13 +709,30 @@ X68000 too, without asking again**.
     resampling step and keeps its own fill controller, without `rr_drc_ratio` on top; all through `RrhkMachine.audio_ratio`).
     A machine that opens its own sound device without that hook stays free and the row says why. The notice names the
     refresh, the game's rate and the speed difference ("Locked: 60.00 Hz, game 59.92 Hz (+0.13 %)").
+  * **A late frame does not wait for the screen** (28 December 2026, `late_frame` in `rrhk_main.c`; the Saturn's adapter had it alone).
+    Locked, a frame ready just after its refresh waited for the whole of the next one and nothing won that refresh back, so the game ran
+    below its speed and the sound it makes ran out. Its present is now given without waiting: the next frame starts at once and the short
+    frames win the time back. Its picture is shown at the next refresh as before, unless the one after is ready by then and takes its
+    place. Time is not won back once the sound was silent for it, nor beyond four refreshes, nor over a restart or a loaded state. A
+    machine with its own device says so with `RrhkMachine.audio_gaps`; the Mega Drive's bridge does not, since it repeats its last sound
+    instead of making its reserve again. Where the screen keeps two or three pictures (OpenGL, a Wayland frame callback), a late frame
+    takes one of them and loses nothing: the kit counts that lead, up to three refreshes, and wins nothing back. A machine that is never
+    late presents exactly as before. A game whose average frame is longer than a refresh runs at its own speed and its sound still cuts: no reserve can
+    help it. `RETRORECOMP_LATE_FRAMES=wait` keeps the plain wait; the timing report and stderr count the late frames.
+    `tools/hostkit_late_frames_selftest.py` counts the silences on a made-up clock, screen and sound device (no latency is measured). On
+    X11 without a compositor a late picture may tear.
+  * **A menu or the pause never waits for the screen**, locked or not, on every system (28 December 2026: until then a locked
+    game's did, and every game's on Linux, and a press was answered one and a half to three refreshes later).
+    `tools/hostkit_menu_pace_selftest.py` checks it on a made-up clock and screen, key, D-pad and stick alike. The price, accepted:
+    on X11 without a compositor a menu may tear. Wayland and Windows' Direct3D 11 never do.
   * Never locked: a hidden-window test run (the conversion's checks), `SDL_RENDER_VSYNC` set (a diagnostic: the kit then leaves
-    vsync alone), the menus and pause (vsync stays on, their presents wait for the refresh), fast forward and every speed but
-    100 % (vsync off meanwhile). A locked machine's rate change (PAL/NTSC, a computer's screen mode) is decided again.
+    vsync alone), the menus and pause, fast forward and every speed but 100 % (vsync off
+    meanwhile). A locked machine's rate change (PAL/NTSC, a computer's screen mode) is decided again.
   * What this is not: no latency figure. Locked adds no wait over Windows' composed present (it aligns the frame to the refresh
     instead of letting it land anywhere in it); physical latency stays unmeasured, and the five measures stay separate. The
     timing report (`RETRORECOMP_TIMING_REPORT`) and stderr give the mode, the measured refresh, the decision and the cadence of
-    the locked frames (how many refreshes each was held), never a latency. A 2:1 lock for 120 Hz screens, frame delay and
+    the locked frames (how many refreshes each was held), never a latency. The report's `vsync` is the renderer's as the game
+    closed: false when it was left from a menu, whatever play used (`sync.locked` says it). A 2:1 lock for 120 Hz screens, frame delay and
     run-ahead are not part of 1.7.7 (`vsync-study-177`, sections 5 to 7).
   * 1.9.0: the kit's ring no longer bypasses at a base of 1.0; it is always regulated ([D33](#d33)).
 
@@ -1817,6 +1834,11 @@ X68000 too, without asking again**.
     included, so the machine ran the same. On the nine Master System and NES games above, sudden changes of the picture within 20 frames of a shot: 407 shown, 34 hidden before
     the rule of the scene, the fades and cuts of the games themselves for most.
     A test run's script takes a gun's shots since: `FRAME gunN X Y trigger` (`rrhk_script.inc`), and `RETRORECOMP_HOST_TEST_CAPTURE_FRAMES=<a>-<b>` keeps every frame of a range.
+* <a id="d72"></a>**D72 — A resolution too heavy for this PC is said** (28 December 2026; the PlayStation's own notice since 1.7.7, asked for its second core by the
+  review of its graphics rows). A machine that draws above the console's resolution, by the player's choice, says how much in `RrhkMachine.drawn_scale`. The kit
+  (`native/hostkit/shell/rrhk_heavy.inc`) counts five seconds of play: 8 % behind the console's rate, and one notice per resolution asks to lower it, with F2, where the
+  rows are since 1.15 (the old words said F3). A menu, a pause or a speed change starts the count again. It reads the clock, never the machine. Beetle PSX and
+  PSXRecomp say theirs; the other machines are not watched. Self-test: `tools/psxr_controls_selftest.py`, a game made too slow on purpose.
 * <a id="d70"></a>**D70 — A bundle's game: the screen of covers, its window, and where its files live** (Arthur, 6 December 2026,
   way C of the plan U16; resumed 24 December 2026 for the very small machines; the screen from his preview of 24 December, « Oui, il
   me va »; [BUNDLES.md](BUNDLES.md)).

@@ -1,7 +1,10 @@
 /* Host-only adaptive output reserve shared by the console players.
  * A device period that finds no PCM while the guest is still producing raises
- * the start/keep reserve by one step. A step comes back after a clean wait of
- * twice the interval between the last two gaps (4 s minimum, 2 min maximum):
+ * the start/keep reserve by one step, three when the last gap was a few seconds
+ * ago. A step comes back after a clean wait of twice the interval between the
+ * last two gaps (4 s minimum, 2 min maximum; a gap close to the last one keeps
+ * the interval already learned, for 10 s of it at most: the game's own pattern,
+ * never one old gap that would hold the reserve for minutes):
  * a machine with headroom returns to +0 ms within seconds, whereas recurring
  * scheduling hitches or a borderline machine keep the reserve they need.
  * Guest audio, its sample rate and its timeline never change. The reserve adds
@@ -14,6 +17,8 @@
 
 #define RR_CUSHION_STEP_MS 5
 #define RR_CUSHION_MAX_MS 60
+#define RR_CUSHION_CLOSE_MS 5000u        /* a gap this soon after the last one: the reserve is far from what this game needs */
+#define RR_CUSHION_CLOSE_STEP_MS 15
 #ifdef __ANDROID__
 #define RR_CUSHION_BASE_MS 10     /* a phone's cores change clock while the game plays: the reserve never comes back below this */
 #else
@@ -21,14 +26,15 @@
 #endif
 #define RR_CUSHION_RELAX_SECONDS 4u
 #define RR_CUSHION_RELAX_MAX_SECONDS 120u
+#define RR_CUSHION_PATTERN_SECONDS 10u   /* the interval kept through a close gap, at most */
 /* A block pushed this recently means the guest is running: a paused menu,
  * a load or shutdown also empties the queue and must not raise the reserve. */
 #define RR_CUSHION_ACTIVE_MS 100u
 
 typedef struct {
     SDL_atomic_t extra_ms, last_push, raises;
-    Uint32 clean_frames, since_gap, interval;
-    bool seen_gap;
+    Uint32 clean_frames, since_gap, interval, gap_ms;
+    bool seen_gap, close;
 } RrAudioCushion;
 
 /* Milliseconds from the performance counter: SDL_GetTicks needs the timer
@@ -51,11 +57,13 @@ static inline bool rr_cushion_gap(RrAudioCushion *c) {
     c->clean_frames = 0;
     /* Signed: the stored stamp is odd, possibly one millisecond ahead. */
     if (!last || (Sint32)(rr_cushion_now_ms() - last) > (Sint32)RR_CUSHION_ACTIVE_MS) return false;
-    if (c->seen_gap) c->interval = c->since_gap;
-    c->seen_gap = true; c->since_gap = 0;
-    int extra = SDL_AtomicGet(&c->extra_ms);
-    if (extra + RR_CUSHION_STEP_MS > RR_CUSHION_MAX_MS) return false;
-    SDL_AtomicSet(&c->extra_ms, extra + RR_CUSHION_STEP_MS);
+    const Uint32 now = rr_cushion_now_ms();
+    const bool close = c->seen_gap && now - c->gap_ms < RR_CUSHION_CLOSE_MS;
+    if (c->seen_gap && !(close && c->since_gap < c->interval)) c->interval = c->since_gap;
+    c->seen_gap = true; c->close = close; c->since_gap = 0; c->gap_ms = now;
+    const int extra = SDL_AtomicGet(&c->extra_ms);
+    if (extra >= RR_CUSHION_MAX_MS) return false;
+    SDL_AtomicSet(&c->extra_ms, SDL_min(extra + (close ? RR_CUSHION_CLOSE_STEP_MS : RR_CUSHION_STEP_MS), RR_CUSHION_MAX_MS));
     SDL_AtomicIncRef(&c->raises);
     return true;
 }
@@ -66,6 +74,7 @@ static inline bool rr_cushion_clean(RrAudioCushion *c, Uint32 frames, Uint32 rat
     if (!extra) { c->clean_frames = 0; return false; }
     c->clean_frames += frames;
     Uint64 wait = (Uint64)rate * RR_CUSHION_RELAX_SECONDS, twice = 2ull * c->interval;
+    if (c->close) twice = SDL_min(twice, 2ull * rate * RR_CUSHION_PATTERN_SECONDS);
     if (twice > wait) wait = SDL_min(twice, (Uint64)rate * RR_CUSHION_RELAX_MAX_SECONDS);
     if (c->clean_frames < wait) return false;
     c->clean_frames = 0;

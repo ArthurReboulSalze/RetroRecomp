@@ -305,27 +305,7 @@ static void follow_frame_rate(void) {
     if (fps > 45.0 && fps < 65.0) machine.frame_seconds = 1.0 / fps;
 }
 
-/* A raised internal resolution this PC does not draw in time makes the game slow and its sound break up, and nothing tells the
- * player why. Over five seconds of play, 8 % behind the console's rate: one notice per resolution. Only a menu, a pause or a
- * speed change (a long frame, or the kit holding the sound) restarts the count. It reads the clock, never the machine. */
-enum { LOAD_FRAMES = 300 };
-static void watch_load(void) {
-    static Uint64 window_start, last;
-    static int frames, warned_scale;
-    const Uint64 now = SDL_GetPerformanceCounter(), hz = SDL_GetPerformanceFrequency();
-    const bool interrupted = !last || now - last > hz / 4 || rrhk_audio_held();
-    last = now;
-    if (scale == 1 || warned_scale == scale || interrupted) { window_start = now; frames = 0; return; }
-    if (++frames < LOAD_FRAMES) return;
-    const double behind = (double)(now - window_start) / (double)hz / (frames * machine.frame_seconds);
-    if (behind > 1.08) {
-        warned_scale = scale;
-        fprintf(stderr, "[host] internal resolution %dx: %.0f%% of the console's speed on this PC\n", scale, 100.0 / behind);
-        rrhk_notice(rrhk_tr("Resolution too heavy for this PC: lower it with F3", "Resolution trop lourde pour ce PC : baisse-la avec F3"), 6000);
-    }
-    window_start = now;
-    frames = 0;
-}
+static int drawn_scale(void) { return scale; }     /* D72: the kit says when this PC does not follow it */
 
 /* A light-gun game (psx_game.h: RR_PSX_GUN1, RR_PSX_GUN2): each player's pointer (the kit's: the mouse or a pad as a light gun
  * reads it, in the shape the picture is shown at) aims the gun of that player's port; the fire button is the trigger, the aux one
@@ -381,7 +361,6 @@ static bool run_frame(uint16_t p1, uint16_t p2) {
     const bool ran = rr_psx_host_frame(pads, axes) != 0;
     auto_disc_notice();
     follow_frame_rate();
-    watch_load();
     rumble();
     return ran;
 }
@@ -625,7 +604,7 @@ const RrhkMachine *rrhk_adapter(void) {
             .state_path = rr16_state_path, .state_ready = rr16_state_ready, .state_file = rr16_state_file,
             .input_frame = input_frame, .event = event,
             .analog_sticks = 2, .digital_pad = digital_pad, .rumble = true, .native_caption = RRHK_CORE_CAPTION,
-            .gfx_options = gfx_options, .gfx_option_count = GFX_COUNT, .gfx_apply = gfx_apply,
+            .gfx_options = gfx_options, .gfx_option_count = GFX_COUNT, .gfx_apply = gfx_apply, .drawn_scale = drawn_scale,
             /* Some games have their own 16:9 option and draw a squeezed (anamorphic) picture: the options page offers "Screen
              * format: 4:3 / 16:9", kept per game (D27). At 16:9 the kit shows the picture 16 wide for 9 high, whatever the
              * Aspect ratio row says; the machine and its picture are untouched. */

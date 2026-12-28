@@ -20,5 +20,6 @@ extern const RrhkGfxOption video_options[];
 extern const int video_option_count;
 extern bool video_dark;         /* the display is off: the picture is black in the last one's shape, which is no state of the console */
 const uint32_t *video_pixels(void);
+int video_scale(void);                                                 /* the internal resolution in force */
 int video_pitch(void), video_width(void), video_height(void);           /* the picture drawn, at the internal resolution */
 int video_raster_height(void), video_display_width(void);               /* the console's rows; the width they are shown at */

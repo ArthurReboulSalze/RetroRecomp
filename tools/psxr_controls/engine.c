@@ -28,7 +28,9 @@ int SDL_main(int argc, char *argv[]) {
     wchar_t own[1024];
     if (!rr_psxr_module(NULL, own, 1024)) return 8;             /* dropped by the linker once: psxr_main.c, module_kept */
     rr_psxr_vblank(end_of_frame);
-    for (int frame = 0; frame < 8000; ++frame) vblank();        /* psxr_main.c ends the process at the last frame of a check */
+    /* RR_SLOW: how long each frame takes, in thousandths of a second: a PC that does not follow */
+    const int slow = SDL_getenv("RR_SLOW") ? SDL_atoi(SDL_getenv("RR_SLOW")) : 0;
+    for (int frame = 0; frame < 8000; ++frame, SDL_Delay((Uint32)slow)) vblank();        /* psxr_main.c ends the process at the last frame of a check */
     return 9;
 }
 void gpu_set_vblank_callback(gpu_vblank_cb callback) { vblank = callback; }

@@ -232,3 +232,10 @@ void rrhk_ring_start(void) {
 }
 
 SDL_AudioDeviceID rrhk_ring_device(void) { return rrhk_ring.id; }
+unsigned rrhk_ring_gaps(void) {
+    if (!rrhk_ring.id) return 0;
+    SDL_LockAudioDevice(rrhk_ring.id);
+    const unsigned gaps = (unsigned)rrhk_ring.gaps;
+    SDL_UnlockAudioDevice(rrhk_ring.id);
+    return gaps;
+}

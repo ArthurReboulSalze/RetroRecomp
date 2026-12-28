@@ -97,6 +97,14 @@ def check(out: Path) -> dict:
         folder.mkdir()
         done, said = psxr_conversion.hidden_game(out / 'build' / 'whole.exe', folder, '--report', 'report.json', 30, 120, RR_PSXR_GFX=rows, **files)
         answer['shapes'][rows] = tuple(json.loads(said)[key] for key in ('width', 'height', 'shown_width')) if not done.returncode else f'exit {done.returncode}'
+    # A PC that is a third too slow: the kit (rrhk_heavy.inc, HOST_KIT D72) says once that the resolution is too heavy, and nothing at the console's own.
+    answer['heavy'] = {}
+    for rows in ('resolution=0', 'resolution=1'):
+        folder = out / 'run-heavy'
+        shutil.rmtree(folder, ignore_errors=True)
+        folder.mkdir()
+        psxr_conversion.hidden_game(out / 'build' / 'whole.exe', folder, '--report', 'report.json', 640, 120, RR_PSXR_GFX=rows, RR_SLOW='22', **files)
+        answer['heavy'][rows] = (folder / 'run.log').read_text(errors='replace').count("[host] internal resolution 2x: ")
     return {**answer, 'log': next((out / 'run-whole').rglob('controls.txt')).read_text(encoding='utf-8')}
 
 
@@ -111,7 +119,7 @@ def main() -> int:
     answer = check(out)
     print('\n'.join(f'{name}: {said}' for name, said in answer.items()))
     cpu = {'exit': 0, 'renderer': 'cpu', 'card_refused': True, 'scale': 4, 'drawn': 4, 'frames': 90}
-    return 0 if answer['shapes'] == SHAPES and answer['no card'] == answer['lost card'] == cpu and isinstance(answer['whole'], dict) and isinstance(answer['russian'], dict) and 'Cross' in answer['broken'] else 1
+    return 0 if answer['shapes'] == SHAPES and answer['heavy'] == {'resolution=0': 0, 'resolution=1': 1} and answer['no card'] == answer['lost card'] == cpu and isinstance(answer['whole'], dict) and isinstance(answer['russian'], dict) and 'Cross' in answer['broken'] else 1
 
 
 if __name__ == '__main__':

@@ -381,6 +381,31 @@ static void cushion_checks(void) {
     assert(!rr_cushion_clean(&rr_audio.cushion, 48000u * RR_CUSHION_RELAX_SECONDS - 1u, 48000u));
     assert(rr_cushion_clean(&rr_audio.cushion, 1u, 48000u));
     assert(rr_cushion_ms(&rr_audio.cushion) == RR_CUSHION_MAX_MS - RR_CUSHION_STEP_MS);
+    // Far apart, a gap adds one step; close to the last one, three, and it does not shorten the interval learned.
+    {
+        RrAudioCushion c; memset(&c, 0, sizeof c);
+        rr_cushion_pushed(&c); assert(rr_cushion_gap(&c) && rr_cushion_ms(&c) == RR_CUSHION_STEP_MS);
+        c.gap_ms -= RR_CUSHION_CLOSE_MS; c.since_gap = 48000u * 7u;
+        rr_cushion_pushed(&c); assert(rr_cushion_gap(&c) && rr_cushion_ms(&c) == 2 * RR_CUSHION_STEP_MS && c.interval == 48000u * 7u);
+        c.since_gap = 48000u;
+        rr_cushion_pushed(&c); assert(rr_cushion_gap(&c) && rr_cushion_ms(&c) == 2 * RR_CUSHION_STEP_MS + RR_CUSHION_CLOSE_STEP_MS && c.interval == 48000u * 7u);
+        for (int n = 0; n < 3; ++n) { rr_cushion_pushed(&c); rr_cushion_gap(&c); }
+        assert(rr_cushion_ms(&c) == RR_CUSHION_MAX_MS && SDL_AtomicGet(&c.raises) == 6);
+        // Learned from one old gap, a long interval does not hold what a bad moment raised (it was kept for minutes a step: the
+        // independent read of 28 December 2026): 10 s of it count. A gap that is not close learns its own again, whole.
+        memset(&c, 0, sizeof c);
+        rr_cushion_pushed(&c); rr_cushion_gap(&c);
+        c.gap_ms -= 300000u; c.since_gap = 48000u * 300u;
+        for (int n = 0; n < 3; ++n) { rr_cushion_pushed(&c); rr_cushion_gap(&c); }
+        const int raised = rr_cushion_ms(&c);
+        unsigned seconds = 0;
+        while (rr_cushion_ms(&c) > RR_CUSHION_BASE_MS) { rr_cushion_clean(&c, 48000u, 48000u); ++seconds; }
+        assert(raised == RR_CUSHION_BASE_MS + 2 * RR_CUSHION_STEP_MS + 2 * RR_CUSHION_CLOSE_STEP_MS);
+        assert(seconds == (unsigned)(raised - RR_CUSHION_BASE_MS) / RR_CUSHION_STEP_MS * 2u * RR_CUSHION_PATTERN_SECONDS);
+        c.gap_ms -= RR_CUSHION_CLOSE_MS; c.since_gap = 48000u * 50u;
+        rr_cushion_pushed(&c); rr_cushion_gap(&c);
+        assert(!rr_cushion_clean(&c, 48000u * 100u - 1u, 48000u) && rr_cushion_clean(&c, 1u, 48000u));
+    }
     // The next wait is twice the interval between the last two gaps.
     audio_output_clear(); host_audio_submit(source, 1); rr_audio.started = true;
     audio_callback(NULL, (Uint8 *)output, sizeof(output));
@@ -389,8 +414,8 @@ static void cushion_checks(void) {
     assert(rr_cushion_clean(&rr_audio.cushion, 1u, 48000u));
     virtual_clock = false;
     audio_output_clear(); memset(&rr_audio.cushion, 0, sizeof(rr_audio.cushion));
-    printf("adaptive reserve: pauses ignored, +%d ms per missed period (restart and trim), max %d ms, -%d ms after %u s clean, then twice the last gap interval\n",
-        RR_CUSHION_STEP_MS, RR_CUSHION_MAX_MS, RR_CUSHION_STEP_MS, RR_CUSHION_RELAX_SECONDS);
+    printf("adaptive reserve: pauses ignored, +%d ms per missed period (+%d ms close to the last one), max %d ms, -%d ms after %u s clean, then twice the last gap interval\n",
+        RR_CUSHION_STEP_MS, RR_CUSHION_CLOSE_STEP_MS, RR_CUSHION_MAX_MS, RR_CUSHION_STEP_MS, RR_CUSHION_RELAX_SECONDS);
 }
 
 static void burst_check(void) {
