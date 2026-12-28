@@ -125,7 +125,7 @@ static void open_page(int page) {
 }
 
 /* ---- the scenes, one after the other, each started from play ---- */
-enum { S_HELD, S_OTHERS, S_TAPS, S_HAND, S_NOISE, S_PLAY, S_PLAY_PAIRS, S_END };
+enum { S_HELD, S_OTHERS, S_TAPS, S_HAND, S_CLOSE, S_NOISE, S_PLAY, S_PLAY_PAIRS, S_END };
 static int scene, step, screen_at, page, count[INPUTS], after[INPUTS];
 static unsigned turns[INPUTS];
 static double wait_ms[INPUTS], worst_gap[INPUTS], late_gap[INPUTS];     /* between two repeats: the longest, and the longest after the ninth */
@@ -263,6 +263,24 @@ static void hand_scene(void) {
         if (++round == 24) ++scene;
     }
 }
+/* F2 closes the menu and is let go a little later, at any moment of a frame of play, on the keyboard that repeats by pairs: the menu stays closed. */
+static void close_scene(void) {
+    static int round, again;
+    if (VERY_SLOW) { ++scene; return; }
+    if (step == 0) { open_page(OPTIONS); input = FAST; other = SDL_SCANCODE_F2; mid_frame = round % 2; rest(200000); step = 1; }
+    else if (step == 1) {
+        finger.on = true; finger.down = false; finger.left = 1; finger.hold = 90000 + (unsigned)round * 1237; finger.rest = 1000; finger.next = clock_us;
+        rest(400000); step = 2;
+    } else {
+        if (rrhk_ui()->menu) ++again;
+        rrhk_ui()->menu = 0; rrhk_ui()->parent_menu = 0; step = 0; rest(100000);
+        if (++round < 60) return;
+        char what[120];
+        snprintf(what, sizeof what, "F2 closes the menu and does not open it again (%d of %d did)", again, round);
+        check(again == 0, what);
+        other = 0; mid_frame = false; ++scene;
+    }
+}
 static void noise_scene(void) {
     if (step == 0) { open_page(OPTIONS); input = STICK; way = DOWN; rest(500000); step = 1; }
     else if (step == 1) { loops_from = loops; rest(2000000); step = 2; }
@@ -313,6 +331,7 @@ static void player(void) {
     else if (scene == S_OTHERS) others_scene();
     else if (scene == S_TAPS) taps_scene();
     else if (scene == S_HAND) hand_scene();
+    else if (scene == S_CLOSE) close_scene();
     else if (scene == S_NOISE) noise_scene();
     else if (scene == S_PLAY) play_scene();
     else if (scene == S_PLAY_PAIRS) play_pairs_scene();
@@ -351,7 +370,8 @@ static bool run_frame(uint16_t p1, uint16_t p2) {
         play_key = (p1 & 8) != 0; play_pad = (p1 & 16) != 0;
         if (play_key || play_pad) { ++answers; if (play_key && play_pad && frames == 1) ++together; }
     }
-    if (mid_frame) for (int i = 0; i < 12; ++i) { pass(1000); SDL_PumpEvents(); }
+    /* fewer milliseconds where drawing takes ten: a game at its speed */
+    if (mid_frame) for (int i = 0; i < (drawing_us > 5000 ? 5 : 12); ++i) { pass(1000); SDL_PumpEvents(); }
     else pass(3000);
     return true;
 }

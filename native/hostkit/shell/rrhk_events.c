@@ -74,10 +74,11 @@ static Uint64 repeat_clock(void) { return rrhk_test_clock ? rrhk_test_clock : SD
  * are after the reading before (`reading_before`) and before now. UP_MS is our choice of the shortest time a finger lets a key go between
  * two presses; nobody measured it. A press whose key cannot have been up that long is the same hold. With a slow picture between two
  * readings the time alone no longer says so, but the presses found together do: each took its share of that time, PAIR_US at least (also
- * our choice: a keyboard of more than 400 pairs a second would be misread there), and what is left has to hold the finger's pause. So a
- * hand's press always goes through; a keyboard of few pairs a second is recognised only with readings half of UP_MS apart. */
+ * our choice: a keyboard of more than 333 pairs a second would need a finger's pause a little longer there), and what is left has to hold
+ * the finger's pause. So a hand's press always goes through; a keyboard of few pairs a second is recognised only with readings half of
+ * UP_MS apart. */
 #define UP_MS 24
-#define PAIR_US 2500
+#define PAIR_US 3000
 #define JUDGED 0x4a                         /* SDL_KeyboardEvent.padding2, as TOUCH_MARK: a press counted by keys_watch */
 static Uint64 reading, reading_before;      /* when SDL was last asked for what happened, and the time before */
 static struct {
