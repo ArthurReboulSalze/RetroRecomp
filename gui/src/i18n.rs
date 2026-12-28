@@ -85,8 +85,16 @@ impl Strings {
             }
             None
         }
-        for line in converter_strings().lines() {
-            let pair = literal(line.trim_start()).and_then(|(key, rest)| {
+        let (all, mut entry) = (converter_strings(), String::new());
+        for line in all.lines() {
+            // an entry over two lines: its French on the second
+            entry.push_str(if entry.is_empty() { line.trim() } else { line.trim_start() });
+            if entry.ends_with("',") || entry.ends_with("\",") {
+                entry.push(' ');
+                continue;
+            }
+            let line = std::mem::take(&mut entry);
+            let pair = literal(&line).and_then(|(key, rest)| {
                 let (english, rest) = literal(rest.strip_prefix(": (")?)?;
                 let (french, _) = literal(rest.strip_prefix(", ")?)?;
                 Some((key, if language == "fr" { french } else { english }))

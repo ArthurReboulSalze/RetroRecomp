@@ -6,7 +6,7 @@ from retrorecomp import amiga_whdload as W
 from tests.test_amiga_lha import level1
 
 
-def slave_code(version=17, flags=0x1002, base=0x80000, exp=0x1000, kick=None, current='data/'):
+def slave_code(version=17, flags=0x1002, base=0x80000, exp=0x1000, kick=None, current='data/', name=b'Synthetic Game'):
     """A slave's first hunk: the ws_ header, its strings, a two-instruction game loader."""
     strings = bytearray()
     out = {}
@@ -15,7 +15,7 @@ def slave_code(version=17, flags=0x1002, base=0x80000, exp=0x1000, kick=None, cu
         out[key] = 0x60 + len(strings)
         strings.extend(value + b'\x00')
     text('dir', current.encode())
-    text('name', b'Synthetic Game')
+    text('name', name)
     text('copy', b'2026 Retro-Recomp tests')
     text('info', b'installed by\xffthe test')
     kick_ptr = kick_size = kick_crc = 0
@@ -25,8 +25,8 @@ def slave_code(version=17, flags=0x1002, base=0x80000, exp=0x1000, kick=None, cu
             text('kick', kick[0].encode())
             kick_ptr, kick_crc = out['kick'], 0x1234
         else:
-            for k, name in enumerate(kick):
-                text('k%d' % k, name.encode())
+            for k, image in enumerate(kick):
+                text('k%d' % k, image.encode())
             out['list'] = 0x60 + len(strings) + (-(0x60 + len(strings)) % 2)
             strings.extend(b'\x00' * (out['list'] - 0x60 - len(strings)))
             for k, _ in enumerate(kick):

@@ -73,6 +73,8 @@ static int player_blocked(void) {
    const RrhkUi *ui = rrhk_ui();
    return ca.windowed && !rrc_session() && (ui->menu || ui->paused || rrhk_refresh_asking());
 }
+/* The mouse is the menu's while one is open, in a match too: there the rest of this PC still plays. */
+static bool mouse_with_game(void) { return mouse_grab && input_focus && !player_blocked() && !(ca.windowed && rrhk_ui()->menu); }
 static int player_escape_held(void) { return ca.windowed && ca.escape_held; }
 
 static void player_notice(const char *message) { if (ca.windowed) rrhk_notice(rr_tr(message), 3500); }
@@ -164,7 +166,7 @@ static bool x_session_mouse(RrhkPointer *mouse) {
    int dx = 0, dy = 0, travel_x = 0, travel_y = 0, turned_x, turned_y;
    unsigned clicked;
    Uint32 buttons = rrhk_mouse_shown(SDL_GetRelativeMouseState(&dx, &dy));     /* D54: not the click that answered the question */
-   const bool grabbed = mouse_grab && input_focus && !player_blocked();
+   const bool grabbed = mouse_with_game();
    const bool pad = mouse_game && input_focus && !player_blocked();
    const bool turned = rrhk_motion_mouse(0, &turned_x, &turned_y, &clicked);     /* D47: read every LOCAL, so nothing piles up */
    bool left, right;
@@ -424,9 +426,9 @@ static bool x_key_event(RrhkUi *ui, SDL_Scancode key, bool *running) {
 
 /* The mouse is captured (relative) only while the game runs in a focused window. */
 static void x_sync_mouse(void) {
-   bool wanted = mouse_grab && input_focus && !player_blocked();
+   bool wanted = mouse_with_game();
    if (wanted != ca.relative) { SDL_SetRelativeMouseMode(wanted ? SDL_TRUE : SDL_FALSE); ca.relative = wanted; }
-   if (player_blocked()) SDL_GetRelativeMouseState(NULL, NULL);   /* motion during a menu is not the guest's */
+   if (player_blocked() || rrhk_ui()->menu) SDL_GetRelativeMouseState(NULL, NULL);   /* motion during a menu is not the guest's */
 }
 static void x_frame_start(void *window, void *renderer) {
    (void)renderer;
@@ -495,7 +497,7 @@ static bool x_event(const SDL_Event *e, bool *running) {
    /* A click on an unknown computer game captures its mouse; menus and an unfocused window never do. That click is the host's: it never
     * reaches the guest (the guest's left button stays up until it is released), on every computer machine (lead, 12 November 2026:
     * Another World's protection screen locked on it). */
-   if (e->type == SDL_MOUSEBUTTONDOWN && e->button.button == SDL_BUTTON_LEFT && input_focus && !player_blocked() && !mouse_grab) {
+   if (e->type == SDL_MOUSEBUTTONDOWN && e->button.button == SDL_BUTTON_LEFT && input_focus && !player_blocked() && !ui->menu && !mouse_grab) {
       mouse_grab = true; player_notice(RRC_MOUSE_CAPTURED);
       ca.capture_click = true;
       return true;

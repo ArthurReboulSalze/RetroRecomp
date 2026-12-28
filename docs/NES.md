@@ -134,6 +134,21 @@ they contain neither an executable RAM dump nor a generated game image. See the
 [shared compilation library](COMPILATION_LIBRARY.md). The dated campaigns that
 introduced these mechanisms are in [NES_LOG.md](NES_LOG.md).
 
+### Old dumps with a text in their header
+
+The iNES header first used bytes 4 to 6 only, and old dumping tools signed the rest (« DiskDude! » from byte 7 is the best known). Read as
+a board, that « D » adds 64 to the mapper. One rule, `nes.board_header`, reads bytes 7 to 15 as zero, so that byte 6 alone names the
+mapper, when the header is not NES 2.0 and:
+
+- byte 7 has bit 2 or 3 set, which no iNES header has; or
+- byte 8 counts more than 128 KiB of work RAM, which no board has; or
+- byte 7 names a cabinet (Vs., PlayChoice) and bytes 12 to 15, unused, are not zero.
+
+The reader and the image given to the engine (`nes.engine_image`) both use it, and the log says it. The player's file is not changed, and
+its SHA-256 stays the game's identity. A clean header of any mapper and every NES 2.0 header read as they are written. A text that starts
+later (« Ni03 » at byte 10) leaves byte 7 as it is. If the signature covered the high half of a real mapper above 15, that half is
+lost: such a dump needs a corrected header.
+
 ### PAL and NTSC timing
 
 NES 2.0 timing metadata takes priority. A clean legacy iNES PAL flag is also
@@ -714,8 +729,8 @@ The risk cases that campaigns should always include (`tools/campaign-risk-cases.
 - A game whose picture never changes on the main route is refused as stuck, unless the reference interpreter shows the same still
   picture over the whole route (a Family BASIC cartridge waiting for its keyboard): then it is delivered and the log says it,
   `still_picture` in the report's `final_checks`, and a route warning; nobody has played the game.
-- iNES mapper 6 (dumps made by a Front Fareast « Magic Card » copier, with a 512-byte trainer) is refused: « unsupported mapper 6 ». It is a
-  copier's image, not the cartridge's board; a dump of the cartridge itself is the one to use.
+- Mappers 6, 8 and 17 (dumps made by a Front Fareast « Magic Card » copier, often with a 512-byte trainer) are refused, in an iNES or a NES 2.0
+  header, and the refusal says why. They are a copier's images, not the cartridge's board; a dump of the cartridge itself is the one to use.
 - Only one Zapper is implemented, as an approximate optical response; dual guns, the Famicom's four-player adapter and
   other special controllers are not (the Four Score is).
 - Fine 2C07 register races, complete OAM-refresh circuitry, analogue PAL colour reproduction and

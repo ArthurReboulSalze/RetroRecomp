@@ -10,6 +10,7 @@ cores are patched in. No ROM, no window, no sound.
 import importlib
 import json
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -69,12 +70,14 @@ class StampTests(unittest.TestCase):
         registry.unregister(DUMMY)
         importlib.reload(stamp_inputs)
 
-    def test_only_three_machines_have_cores(self):
-        self.assertEqual(set(machine_cores.CORES), {'sms', 'gg', 'psx'})
-        for system in sorted(inputs.SYSTEMS - {DUMMY, 'sms', 'gg', 'psx'}):
+    def test_only_five_machines_have_cores(self):
+        self.assertEqual(set(machine_cores.CORES), {'sms', 'gg', 'psx', 'amiga', 'a1200'})
+        for system in sorted(inputs.SYSTEMS - {DUMMY, 'sms', 'gg', 'psx', 'amiga', 'a1200'}):
             self.assertNotIn('', stamp_units.units(system), system)
         self.assertEqual(stamp_units.units('sms'), ('', 'functions'))
         self.assertEqual(stamp_units.units('psx'), ('', 'psxrecomp'))
+        for system in ('amiga', 'a1200'):
+            self.assertEqual(stamp_units.units(system), ('', 'chips'))
 
     def test_the_playstation_s_core_in_development_moves_none_of_its_games(self):
         # PSXRecomp (22 December 2026): declaring it, its modules and its upstream leave Beetle PSX's stamps and identity as they were.
@@ -83,6 +86,15 @@ class StampTests(unittest.TestCase):
             self.assertEqual(now[''], inputs.role_stamps('psx'))
         self.assertNotEqual(now['psxrecomp']['game'], now['']['game'])
         self.assertEqual(set(machine_cores.foreign_upstreams('psx')), {'psxrecomp'})
+
+    def test_the_amiga_s_core_in_development_moves_none_of_its_games(self):
+        for system in ('amiga', 'a1200'):
+            with self.subTest(system):
+                now = {unit: inputs.role_stamps(system, unit) for unit in ('', 'chips')}
+                with patch.dict(machine_cores.CORES, clear=True):
+                    self.assertEqual(now[''], inputs.role_stamps(system))
+                self.assertNotEqual(now['chips']['game'], now['']['game'])
+                self.assertEqual(set(machine_cores.foreign_upstreams(system)), set())
 
     def test_the_banked_core_is_the_machine_as_it_was(self):
         for system in ('sms', 'gg'):
@@ -201,6 +213,8 @@ class ChoiceTests(unittest.TestCase):
         self.assertEqual([(core.label, core.status) for core in machine_cores.cores('sms')],
                          [('RR-Banked', 'supported'), ('Functions (smsggrecomp, mstan)', 'experimental')])
         self.assertEqual(machine_cores.option_key(get_profile('gg')).hint, 'option_core_hint_sega8')
+        for machine in ('amiga', 'a1200'):          # what RR-Chips lacks is said where it is chosen
+            self.assertEqual(machine_cores.option_key(get_profile(machine)).hint, 'option_core_hint_amiga')
 
 
 class RequestTests(unittest.TestCase):
@@ -385,6 +399,45 @@ class BatchTests(unittest.TestCase):
         arguments, report = self.convert(backend='banked', sms_core='banked')
         self.assertEqual(arguments['backend'], 'banked')
         self.assertEqual(report['core'], 'banked')
+
+
+def takes_none(system, path, variant):
+    return 'needs a disk drive' if Path(path).name.startswith('Game') else ''
+
+
+class CoreInsteadTests(BatchTests):
+    """A game the chosen core cannot run is the primary core's: told before it is converted, and the same request as without the choice."""
+    SECOND = replace(machine_cores.SEGA8[1], refusal=f'{__name__}:takes_none')
+
+    def setUp(self):
+        super().setUp()
+        cores = patch.dict(machine_cores.CORES, {'sms': (machine_cores.SEGA8[0], self.SECOND)})
+        cores.start()
+        self.addCleanup(cores.stop)
+
+    def test_the_functions_core_converts_through_the_batch(self):
+        arguments, report = self.convert(sms_core='functions', backend='banked')
+        self.assertEqual((arguments['backend'], report['core']), ('banked', 'banked'))
+        self.assertIn('it needs a disk drive. It is converted with RR-Banked', report['core_instead'])
+        plain, usual = self.convert(backend='banked')
+        self.assertNotIn('core_instead', usual)
+        self.assertEqual(report['export_receipt']['request'] if 'export_receipt' in report else None,
+                         usual['export_receipt']['request'] if 'export_receipt' in usual else None)
+
+    def test_its_request_is_the_primary_s_and_another_game_keeps_the_choice(self):
+        chosen, usual = {'sms_core': 'functions', 'backend': 'banked'}, {'backend': 'banked'}
+        core, reason = machine_cores.for_game('sms', chosen, 'Game.sms')
+        self.assertEqual(core, machine_cores.primary('sms'))
+        self.assertTrue(reason.startswith('Functions (smsggrecomp, mstan) cannot run this game: it needs a disk drive.'), reason)
+        self.assertEqual(machine_cores.for_game('sms', usual, 'Game.sms'), (core, ''))
+        self.assertEqual(chosen, usual)
+        kept = {'sms_core': 'functions', 'backend': 'banked'}
+        self.assertEqual(machine_cores.for_game('sms', kept, 'Other.sms'), (self.SECOND, ''))
+        self.assertEqual(kept, {'sms_core': 'functions', 'backend': 'functions'})
+
+    test_the_recording_choice_of_a_1_15_1_game_follows_it_to_its_core = None
+    test_no_path_gives_a_converter_a_core_keyword = None
+    test_the_banked_core_keeps_its_arguments = None
 
 
 class CommandLineTests(unittest.TestCase):

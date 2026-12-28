@@ -546,9 +546,11 @@ class MultiplayerServices:
         return english if self.language == 'en' else catalog(self.language).get('runtime', {}).get(english, english)
 
     def mp_differs(self, differs, machine):
+        from .netplay import lobby_check
         out = []
         for name, here, there in differs:
             kind, label = services.option_label(name, machine)
+            here, there = lobby_check.cores_named(name, here, there) or (here, there)
             out.append({'name': name, 'label': label, 'label_is_key': kind == 'key', 'here': here, 'there': there})
         return out
 

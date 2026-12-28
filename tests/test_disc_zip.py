@@ -18,6 +18,7 @@ from retrorecomp.systems import UnsupportedConsoleError, get_profile, profile_fo
 from tests import test_cdi_disc as cdi_fixtures
 from tests import test_pcecd_disc as pcecd_fixtures
 from tests import test_psx_disc as psx_fixtures
+from tests import test_saturn_disc as saturn_fixtures
 from tests.test_megacd import Discs
 from tests.test_pc_engine import card as pce_card
 
@@ -61,6 +62,8 @@ class ZippedDiscs(Discs):
                 return self.disc('megacdgame')
             finally:
                 self.root = root
+        if machine == 'saturn':
+            return saturn_fixtures.write_disc(self.loose, 'saturngame', saturn_fixtures.header())
         sectors, _ = psx_fixtures.user_sectors()
         (self.loose / 'psxgame.bin').write_bytes(b''.join(psx_fixtures.raw_sector(n, user) for n, user in enumerate(sectors)))
         sheet = self.loose / 'psxgame.cue'
@@ -115,7 +118,7 @@ class RecordTests(ZippedDiscs):
 
 class RecognitionTests(ZippedDiscs):
     def test_each_machines_zipped_disc_is_its_own_and_the_same_game_as_unzipped(self):
-        for machine in ('psx', 'pcecd', 'megacd', 'cdi'):
+        for machine in ('psx', 'pcecd', 'megacd', 'cdi', 'saturn'):
             with self.subTest(machine=machine):
                 sheet = self.sheet(machine)
                 archive = zip_disc(sheet, self.player / f'{machine} (Japan).zip', folder='Disc/',
@@ -132,7 +135,7 @@ class RecognitionTests(ZippedDiscs):
 
     def test_a_disc_larger_than_any_cartridge_set_is_still_a_disc(self):
         # The Neo Geo is asked before the disc machines: its bound on a set's members (128 MiB) is not for a CD's track file.
-        for machine in ('psx', 'pcecd', 'megacd', 'cdi'):
+        for machine in ('psx', 'pcecd', 'megacd', 'cdi', 'saturn'):
             with self.subTest(machine=machine):
                 archive = zip_disc(self.sheet(machine), self.player / f'{machine}.zip')
                 with patch.object(neogeo, 'MAX_MEMBER_BYTES', 1024), patch.object(neogeo, 'MAX_SET_BYTES', 1024), \
@@ -142,7 +145,7 @@ class RecognitionTests(ZippedDiscs):
 
     def test_no_other_machine_claims_a_zipped_disc(self):
         from retrorecomp.systems import registry
-        for machine in ('psx', 'pcecd', 'megacd', 'cdi'):
+        for machine in ('psx', 'pcecd', 'megacd', 'cdi', 'saturn'):
             with self.subTest(machine=machine):
                 archive = zip_disc(self.sheet(machine), self.player / f'{machine}.zip')
                 claims = [profile.id for profile in registry.path_stage()

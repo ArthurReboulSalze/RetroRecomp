@@ -1,0 +1,202 @@
+"""shared.py <folder of the app being built> [folder of the machines' icons]: what the app takes from the converter as it is, so that both say and show the same:
+the machines (order, short names, families, folders, icons), the words already translated, the themes, the font. And the app's own words and line icons, below.
+Writes assets/{machines,words,themes}.json, assets/ui.otf, assets/icons/<machine>.webp and res/drawable/i_<name>.xml. MIT, Retro-Recomp."""
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+import shutil
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+TOP = HERE.parents[2]
+sys.path.insert(0, str(TOP))
+
+from retrorecomp.console_menu import alphabetical, family, menu_label          # noqa: E402
+from retrorecomp.i18n import STRINGS, catalog                                 # noqa: E402
+from retrorecomp.languages import LANGUAGES, LANGUAGE_NAMES                   # noqa: E402
+from retrorecomp.machine_icon_pins import ICONS                               # noqa: E402
+from retrorecomp.systems.lookup import convertible_profiles                   # noqa: E402
+
+# The app's name of a word -> the converter's key: the same words in the same eight languages, never translated twice.
+SAME = {
+    'favorites': 'front_end_favorites', 'all': 'front_end_all_machines', 'shoot': 'front_end_shoot', 'favorites_empty': 'front_end_favorites_empty',
+    'search': 'front_end_search', 'search_hint': 'front_end_search_hint', 'search_none': 'front_end_search_none',
+    'play': 'tile_play', 'favorite_add': 'favorite_add', 'favorite_remove': 'favorite_remove', 'rename': 'game_rename', 'rename_title': 'game_rename_title',
+    'cover': 'card_choose_cover', 'delete': 'delete_game', 'delete_question': 'front_end_delete_question', 'delete_yes': 'delete_game_confirm',
+    'by_played': 'front_end_order_last_played', 'by_title': 'front_end_order_title', 'by_date': 'front_end_order_converted', 'sorted': 'front_end_sorted',
+    'never': 'front_end_never_played', 'today': 'front_end_played_today', 'yesterday': 'front_end_played_yesterday', 'days': 'front_end_played_days',
+    'back': 'front_end_back', 'actions': 'front_end_actions', 'cancel': 'front_end_cancel', 'ok': 'front_end_ok', 'games': 'games_count', 'game': 'games_count_one',
+    'language': 'language', 'close': 'close',
+}
+# The words the PC does not have, in the order of LANGUAGES: en, fr, it, es, de, zh, ja, ru.
+OWN = {
+    'none': ('No game yet', 'Aucun jeu', 'Ancora nessun gioco', 'Aún no hay juegos', 'Noch kein Spiel', '还没有游戏', 'ゲームはまだありません', 'Игр пока нет'),
+    'none_text': ('Your PC converts your games, then sends them here.', 'Ton PC convertit tes jeux, puis les envoie ici.', 'Il tuo PC converte i giochi, poi li invia qui.',
+                  'Tu PC convierte tus juegos y luego los envía aquí.', 'Dein PC konvertiert deine Spiele und sendet sie dann hierher.', '电脑转换你的游戏，然后发送到这里。',
+                  'PCでゲームを変換し、ここに送ります。', 'Компьютер преобразует игры, затем отправляет их сюда.'),
+    'sort': ('Sort by', 'Trier par', 'Ordina per', 'Ordenar por', 'Sortieren nach', '排序方式', '並べ替え', 'Сортировка'),
+    'delete_note': ('It leaves this phone. Its saves stay, for the day you send it again.', 'Il quitte ce téléphone. Ses sauvegardes restent, pour le jour où tu le renverras.',
+                    'Lascia questo telefono. I salvataggi restano, per quando lo invierai di nuovo.', 'Se va de este teléfono. Sus partidas se quedan, para cuando lo envíes de nuevo.',
+                    'Es verschwindet von diesem Telefon. Die Spielstände bleiben, falls du es wieder sendest.', '它会从这部手机中删除。存档会保留，供以后再次发送时使用。',
+                    'この電話から削除します。セーブは残り、また送れば続きから遊べます。', 'Игра удаляется с телефона. Сохранения остаются — на случай, если отправишь её снова.'),
+    'theme': ('Theme', 'Thème', 'Tema', 'Tema', 'Design', '主题', 'テーマ', 'Тема'),
+    'about': ('About', 'À propos', 'Informazioni', 'Acerca de', 'Über', '关于', 'このアプリについて', 'О программе'),
+    'about_text': ('Your own games, converted to run by themselves.', 'Tes propres jeux, convertis pour tourner tout seuls.', 'I tuoi giochi, convertiti per funzionare da soli.',
+                   'Tus propios juegos, convertidos para funcionar solos.', 'Deine eigenen Spiele, konvertiert, damit sie allein laufen.', '你自己的游戏，转换后可独立运行。',
+                   'あなたのゲームを、単体で動くように変換。', 'Твои собственные игры, преобразованные для самостоятельной работы.'),
+    'report': ('Report a problem…', 'Signaler un problème…', 'Segnala un problema…', 'Informar de un problema…', 'Problem melden…', '报告问题…', '問題を報告…', 'Сообщить о проблеме…'),
+    'report_text': ('This prepares a text: the phone’s model, its Android and what the last game said. Share it where you report, on Discord or GitHub. Nothing leaves by itself.',
+                    'Un texte est préparé : le modèle du téléphone, son Android et ce que le dernier jeu a dit. Partage-le là où tu signales, sur Discord ou GitHub. Rien ne part tout seul.',
+                    'Viene preparato un testo: il modello del telefono, il suo Android e cosa ha detto l’ultimo gioco. Condividilo dove segnali, su Discord o GitHub. Niente parte da solo.',
+                    'Se prepara un texto: el modelo del teléfono, su Android y lo que dijo el último juego. Compártelo donde informes, en Discord o GitHub. Nada sale por sí solo.',
+                    'Ein Text wird vorbereitet: das Telefonmodell, sein Android und was das letzte Spiel gemeldet hat. Teile ihn dort, wo du meldest, auf Discord oder GitHub. Nichts wird von selbst gesendet.',
+                    '将准备一段文字：手机型号、Android 版本和上一个游戏的信息。请在 Discord 或 GitHub 上报告时分享它。不会自动发送任何内容。',
+                    '機種名、Androidのバージョン、最後のゲームの記録を文章にまとめます。DiscordやGitHubで報告するときに共有してください。自動では何も送信されません。',
+                    'Готовится текст: модель телефона, версия Android и сообщения последней игры. Поделись им там, где сообщаешь: в Discord или на GitHub. Само ничего не отправляется.'),
+    'share': ('Share', 'Partager', 'Condividi', 'Compartir', 'Teilen', '分享', '共有', 'Поделиться'),
+    'licences': ('Licences', 'Licences', 'Licenze', 'Licencias', 'Lizenzen', '许可', 'ライセンス', 'Лицензии'),
+    'newer': ('This game needs a newer version of the app.', 'Ce jeu demande une version plus récente de l’app.', 'Questo gioco richiede una versione più recente dell’app.', 'Este juego necesita una versión más reciente de la app.',
+              'Dieses Spiel braucht eine neuere Version der App.', '此游戏需要更新版本的应用。', 'このゲームには新しいバージョンのアプリが必要です。', 'Этой игре нужна более новая версия приложения.'),
+    'free': ('{size} free', '{size} libres', '{size} liberi', '{size} libres', '{size} frei', '剩余 {size}', '空き {size}', 'свободно {size}'),
+    'menu': ('Menu', 'Menu', 'Menu', 'Menú', 'Menü', '菜单', 'メニュー', 'Меню'),
+    'pc': ('My PC', 'Mon PC', 'Il mio PC', 'Mi PC', 'Mein PC', '我的电脑', 'マイPC', 'Мой компьютер'),
+    'pc_games': ('Get games from my PC', 'Recevoir les jeux de mon PC', 'Ricevi i giochi dal PC', 'Recibir juegos de mi PC', 'Spiele von meinem PC holen', '从电脑接收游戏', 'PCからゲームを受け取る', 'Получить игры с компьютера'),
+    'pc_number': ('On your PC, open Retro-Recomp, choose « My phone » and type this number.', 'Sur ton PC, ouvre Retro-Recomp, choisis « Mon téléphone » et tape ce numéro.',
+                  'Sul PC, apri Retro-Recomp, scegli « Il mio telefono » e scrivi questo numero.', 'En tu PC, abre Retro-Recomp, elige « Mi teléfono » y escribe este número.',
+                  'Öffne Retro-Recomp auf deinem PC, wähle « Mein Telefon » und gib diese Nummer ein.', '在电脑上打开 Retro-Recomp，选择「我的手机」，输入此号码。',
+                  'PCでRetro-Recompを開き、「スマートフォン」を選んで、この番号を入力してください。', 'На компьютере открой Retro-Recomp, выбери « Мой телефон » и введи этот номер.'),
+    'pc_wait': ('Looking for your PC. Open Retro-Recomp on it.', 'Je cherche ton PC. Ouvre Retro-Recomp dessus.', 'Cerco il PC. Apri Retro-Recomp sul PC.', 'Buscando tu PC. Abre Retro-Recomp en él.',
+                'Dein PC wird gesucht. Öffne dort Retro-Recomp.', '正在寻找电脑。请在电脑上打开 Retro-Recomp。', 'PCを探しています。PCでRetro-Recompを開いてください。', 'Поиск компьютера. Открой на нём Retro-Recomp.'),
+    'pc_wifi': ('Connect this phone to your home Wi-Fi.', 'Connecte ce téléphone au Wi-Fi de la maison.', 'Collega questo telefono al Wi-Fi di casa.', 'Conecta este teléfono al Wi-Fi de casa.',
+                'Verbinde dieses Telefon mit deinem WLAN.', '请将手机连接到家中的 Wi-Fi。', 'スマートフォンを自宅のWi-Fiに接続してください。', 'Подключи телефон к домашнему Wi-Fi.'),
+    'pc_address': ('Not found? The address of this phone: {address}', 'Introuvable ? L’adresse de ce téléphone : {address}', 'Non trovato? Indirizzo di questo telefono: {address}', '¿No aparece? Dirección de este teléfono: {address}',
+                   'Nicht gefunden? Adresse dieses Telefons: {address}', '找不到？此手机的地址：{address}', '見つからない場合のアドレス：{address}', 'Не найден? Адрес этого телефона: {address}'),
+    'pc_other': ('Connect another PC', 'Connecter un autre PC', 'Collega un altro PC', 'Conectar otro PC', 'Anderen PC verbinden', '连接另一台电脑', '別のPCを接続', 'Подключить другой компьютер'),
+    'pc_forget': ('Forget my PCs', 'Oublier mes PC', 'Dimentica i miei PC', 'Olvidar mis PC', 'Meine PCs vergessen', '忘记我的电脑', '登録したPCを削除', 'Забыть мои ПК'),
+    'pc_refused': ('This phone does not let Retro-Recomp use the network. Allow it in the settings of the app (mobile data and Wi-Fi), then try again.',
+                   'Ce téléphone interdit le réseau à Retro-Recomp. Autorise-le dans les réglages de l’app (données mobiles et Wi-Fi), puis réessaie.',
+                   'Questo telefono non lascia usare la rete a Retro-Recomp. Consentila nelle impostazioni dell’app (dati mobili e Wi-Fi), poi riprova.',
+                   'Este teléfono no deja a Retro-Recomp usar la red. Permítelo en los ajustes de la app (datos móviles y Wi-Fi) y vuelve a intentarlo.',
+                   'Dieses Telefon lässt Retro-Recomp nicht ins Netz. Erlaube es in den Einstellungen der App (mobile Daten und WLAN) und versuche es erneut.',
+                   '此手机不允许 Retro-Recomp 使用网络。请在应用设置（移动数据和 Wi-Fi）中允许，然后重试。',
+                   'このスマートフォンではRetro-Recompのネットワーク利用が許可されていません。アプリの設定（モバイルデータとWi-Fi）で許可してから、もう一度お試しください。',
+                   'Телефон не пускает Retro-Recomp в сеть. Разреши это в настройках приложения (мобильный интернет и Wi-Fi) и попробуй снова.'),
+    'pc_settings': ('Settings', 'Réglages', 'Impostazioni', 'Ajustes', 'Einstellungen', '设置', '設定', 'Настройки'),
+    'pc_new': ('New', 'Nouveau', 'Nuovo', 'Nuevo', 'Neu', '新', '新規', 'Новая'), 'pc_update': ('Update', 'Mise à jour', 'Aggiornamento', 'Actualización', 'Update', '更新', '更新', 'Обновление'),
+    'pc_all': ('All ({count})', 'Tous ({count})', 'Tutti ({count})', 'Todos ({count})', 'Alle ({count})', '全部（{count}）', 'すべて（{count}）', 'Все ({count})'),
+    'pc_same': ('{count} up to date', '{count} à jour', '{count} aggiornati', '{count} al día', '{count} aktuell', '{count} 个已是最新', '最新：{count}', 'актуальных: {count}'),
+    'pc_later': ('{count} not on Android yet', '{count} pas encore sur Android', '{count} non ancora su Android', '{count} aún no en Android', '{count} noch nicht auf Android', '{count} 个暂不支持 Android', 'Android未対応：{count}', 'пока нет на Android: {count}'),
+    'pc_none': ('Everything is up to date.', 'Tout est à jour.', 'È tutto aggiornato.', 'Todo está al día.', 'Alles ist aktuell.', '全部都是最新的。', 'すべて最新です。', 'Всё обновлено.'),
+    'pc_get': ('Get {count} games', 'Recevoir {count} jeux', 'Ricevi {count} giochi', 'Recibir {count} juegos', '{count} Spiele holen', '接收 {count} 个游戏', '{count}本を受け取る', 'Получить игры: {count}'),
+    'pc_get_one': ('Get {count} game', 'Recevoir {count} jeu', 'Ricevi {count} gioco', 'Recibir {count} juego', '{count} Spiel holen', '接收 {count} 个游戏', '{count}本を受け取る', 'Получить игры: {count}'),
+    'pc_step': ('Game {number} of {count}', 'Jeu {number} sur {count}', 'Gioco {number} di {count}', 'Juego {number} de {count}', 'Spiel {number} von {count}', '第 {number} 个，共 {count} 个', '{number} / {count}', 'Игра {number} из {count}'),
+    'pc_step0': ('your PC is converting it', 'ton PC le convertit', 'il PC lo converte', 'tu PC lo convierte', 'dein PC konvertiert es', '电脑正在转换', 'PCで変換中', 'компьютер конвертирует её'),
+    'pc_step1': ('your PC is checking it', 'ton PC le vérifie', 'il PC lo controlla', 'tu PC lo comprueba', 'dein PC prüft es', '电脑正在检查', 'PCで確認中', 'компьютер проверяет её'),
+    'pc_step2': ('your PC is building it for Android', 'ton PC le fabrique pour Android', 'il PC lo prepara per Android', 'tu PC lo prepara para Android', 'dein PC baut es für Android', '电脑正在为 Android 构建', 'PCでAndroid用に作成中', 'компьютер собирает её для Android'),
+    'pc_coming': ('it is coming', 'il arrive', 'in arrivo', 'está llegando', 'wird übertragen', '正在传输', '受信中', 'передаётся'),
+    'stop': ('Stop', 'Arrêter', 'Ferma', 'Parar', 'Stopp', '停止', '停止', 'Стоп'),
+    'pc_lost': ('Connection lost', 'Connexion perdue', 'Connessione persa', 'Conexión perdida', 'Verbindung verloren', '连接中断', '接続が切れました', 'Соединение потеряно'),
+    'pc_lost_text': ('Received: {count}. The rest goes on when your PC is back.', 'Reçus : {count}. Le reste reprend quand ton PC revient.', 'Ricevuti: {count}. Il resto continua quando torna il PC.', 'Recibidos: {count}. El resto sigue cuando vuelva tu PC.',
+                     'Empfangen: {count}. Der Rest folgt, wenn dein PC wieder da ist.', '已接收：{count}。电脑恢复后会继续。', '受信済み：{count}。PCが戻ると続きます。', 'Получено: {count}. Остальное продолжится, когда компьютер вернётся.'),
+    'pc_again': ('Try again', 'Réessayer', 'Riprova', 'Reintentar', 'Erneut', '重试', '再試行', 'Повторить'), 'pc_not_now': ('Not now', 'Plus tard', 'Più tardi', 'Más tarde', 'Später', '以后再说', 'あとで', 'Позже'),
+    'pc_done': ('{count} games received', '{count} jeux reçus', '{count} giochi ricevuti', '{count} juegos recibidos', '{count} Spiele empfangen', '已接收 {count} 个游戏', '{count}本を受信しました', 'Получено игр: {count}'),
+    'pc_done_one': ('{count} game received', '{count} jeu reçu', '{count} gioco ricevuto', '{count} juego recibido', '{count} Spiel empfangen', '已接收 {count} 个游戏', '{count}本を受信しました', 'Получено игр: {count}'),
+    'pc_failed': ('Not made: {titles}', 'Pas préparés : {titles}', 'Non preparati: {titles}', 'No preparados: {titles}', 'Nicht erstellt: {titles}', '未能制作：{titles}', '作成できませんでした：{titles}', 'Не удалось: {titles}'),
+    'busy': ('The last game is still closing. Try again in a moment.', 'Le jeu précédent se ferme encore. Réessaie dans un instant.', 'Il gioco precedente si sta ancora chiudendo. Riprova tra poco.',
+             'El juego anterior aún se está cerrando. Prueba de nuevo en un momento.', 'Das letzte Spiel wird noch beendet. Versuch es gleich noch einmal.', '上一个游戏仍在关闭，请稍后再试。',
+             '前のゲームを終了中です。少し待ってからもう一度お試しください。', 'Предыдущая игра ещё закрывается. Попробуй чуть позже.'),
+    'bad_picture': ('This picture cannot be read.', 'Cette image est illisible.', 'Questa immagine non è leggibile.', 'No se puede leer esta imagen.', 'Dieses Bild ist nicht lesbar.',
+                    '无法读取这张图片。', 'この画像は読み込めません。', 'Не удалось прочитать это изображение.'),
+}
+circle = lambda x, y, r: f'M{x - r},{y}a{r},{r} 0 1,0 {2 * r},0a{r},{r} 0 1,0 {-2 * r},0'
+STAR = 'M12,3.6l2.6,5.4 5.9,0.8 -4.3,4.1 1.1,5.9L12,17l-5.3,2.8 1.1,-5.9L3.5,9.8l5.9,-0.8z'
+# name: (path on a square of 24, filled or drawn as a line)
+LINES = {
+    'search': (circle(10.5, 10.5, 6) + 'M15,15l5.5,5.5', False), 'menu': ('M4,7h16M4,12h16M4,17h16', False), 'star': (STAR, True), 'back': ('M14.5,5l-7,7 7,7', False),
+    'play': ('M7,4.5l12,7.5 -12,7.5z', True), 'trash': ('M4.5,7h15M9.5,7V4.5h5V7M6.5,7l1,13h9l1,-13M10,10.5v6M14,10.5v6', False),
+    'sort': ('M7,5v14M4,16l3,3 3,-3M13,7h7M13,12h5M13,17h3', False), 'pen': ('M5,19l1,-4L16,5l3,3L9,18z', False),
+    'picture': ('M4,5h16v14H4zM4,16l5,-5 4,4 2.5,-2.5L20,17M15,9h0.5', False), 'info': (circle(12, 12, 8.5) + 'M12,11v5.5M12,7.6v0.4', False),
+    'globe': (circle(12, 12, 8.5) + 'M3.5,12h17M12,3.5c3.2,3 3.2,14 0,17M12,3.5c-3.2,3 -3.2,14 0,17', False),
+    'theme': ('M12,3.5a8.5,8.5 0 1,0 0,17c1.6,0 2,-1.2 1.4,-2.3c-0.8,-1.5 0.2,-2.7 1.8,-2.7h2.3c2,0 3,-1.4 3,-3.3C20.500,7.2 16.7,3.5 12,3.5zM7.500,11.500h0.1M10.5,7.600h0.1M15,8h0.1', False),
+    'sync': ('M19.5,11a7.6,7.6 0 0,0 -13.6,-3.6M4.5,13a7.6,7.6 0 0,0 13.6,3.6M5.4,3.6v4.1h4.1M18.6,20.4v-4.1h-4.1', False), 'pc': ('M3.5,5h17v11h-17zM12,16v3.500M8,19.5h8', False),
+    'up': ('M7,14.500l5,-5l5,5', False), 'down': ('M7,9.500l5,5l5,-5', False),
+    'page': ('M6,3.500h8.500l4,4v13H6zM14,3.500v4.500h4.500M9,12h6.500M9,15.500h6.500', False), 'box': ('M5,5h14v14h-14z', False), 'boxed': ('M5,5h14v14h-14zM8,12.2l3,3 5,-6', False),
+    'close': ('M6,6l12,12M18,6L6,18', False), 'check': ('M5,12.5l4.5,4.5L19,7.5', False), 'none': ('M0,0', False),
+}
+
+
+def flowing(text: str) -> str:
+    """A licence written for 80 columns, for a phone's: the lines of one paragraph are joined, no word is changed."""
+    out = []
+    for line in text.splitlines():
+        line = line.strip().removeprefix('# ').removeprefix('## ')
+        apart = not line or not out or not out[-1] or re.match(r'[*(]|\d+[.)] |-{3}|(?:All rights|Copyright|Source|Developed|Permission is hereby)', line) or re.match('-{3}|All rights|Copyright.*[a-zA-Z>)]$', out[-1])
+        if apart:
+            out.append(line)
+        else:
+            out[-1] += ' ' + line
+    return '\n'.join(out)
+
+
+def said(key: str, code: str) -> str:
+    """The converter's text as it is written, its {places} kept for the app to fill (i18n.tr fills them)."""
+    english, french = STRINGS[key]
+    return english if code == 'en' else french if code == 'fr' else catalog(code)['ui'][key]
+
+
+def themes() -> list[dict]:
+    """The window's presets (gui/src/theme.rs), the 18 colours by their names there."""
+    text = (TOP / 'gui/src/theme.rs').read_text(encoding='utf-8')
+    fields = re.findall(r'^    pub (\w+): Rgb,', text, re.M)[:18]
+    found = re.findall(r'\("(\w+)", \[([^\]]*)\]\)', text[text.index('const PRESETS'):])
+    out = [dict(zip(fields, (int(c, 16) for c in re.findall(r'0x([0-9a-fA-F]{6})', colours)), strict=True), name=name) for name, colours in found]
+    if len(out) < 10 or fields[0] != 'background':
+        raise SystemExit('gui/src/theme.rs is not read as before')
+    return out
+
+
+def main(folder: Path, icons: Path | None) -> None:
+    from PIL import Image
+    assets, drawn = folder / 'assets', folder / 'res/drawable'
+    (assets / 'icons').mkdir(parents=True, exist_ok=True)
+    drawn.mkdir(parents=True, exist_ok=True)
+    looks = themes()
+    words = {code: {name: said(key, code) for name, key in SAME.items()} | {name: texts[i] for name, texts in OWN.items()} | {f"theme_{t['name']}": said(f"theme_{t['name']}", code) for t in looks}
+             for i, code in enumerate(LANGUAGES)}
+    machines, missing = [], []
+    for profile in alphabetical(convertible_profiles()):
+        name, digest = ICONS.get(profile.id, ('', ''))
+        path = icons / name if icons and name else None
+        has = bool(path and path.is_file() and hashlib.sha256(path.read_bytes()).hexdigest() == digest)
+        if has:
+            with Image.open(path) as picture:
+                picture = picture.convert('RGBA')
+                picture.thumbnail((320, 320), Image.LANCZOS)
+                picture.save(assets / 'icons' / f'{profile.id}.webp', quality=88)
+        else:
+            missing.append(profile.id)
+        machines.append({'id': profile.id, 'folder': profile.export_folder, 'family': family(profile), 'icon': has,
+                         'label': {code: menu_label(profile, code) for code in LANGUAGES} if menu_label(profile, 'fr') != menu_label(profile, 'en') else menu_label(profile, 'en')})
+    save = lambda name, value: (assets / name).write_text(json.dumps(value, ensure_ascii=False, separators=(',', ':')), encoding='utf-8', newline='\n')
+    save('machines.json', machines)
+    save('themes.json', looks)
+    save('words.json', {'languages': dict(zip(LANGUAGES, LANGUAGE_NAMES)), 'words': words})
+    shutil.copyfile(TOP / 'assets/RetroRecomp-UI-JP.otf', assets / 'ui.otf')
+    texts = [(title, (TOP / name).read_text(encoding='utf-8').strip()) for title, name in (
+        ('Retro-Recomp, and the machines’ icons', 'LICENSE'), ('SDL2', 'licenses/SDL2.md'), ('Android and SDL2, parts of others', 'licenses/android.md'), ('Font', 'licenses/Noto.md'))]
+    page = 'Every game holds the notices of its own machine\'s engine as well.\n\n' + '\n\n\n'.join(f'{title.upper()}\n\n{flowing(text)}' for title, text in texts)
+    (assets / 'licences.txt').write_text(page + '\n', encoding='utf-8', newline='\n')
+    with Image.open(TOP / 'assets/Retro-Recomp-cartridge-256.png') as picture:           # a machine without an icon, and a phone without a game
+        picture.convert('RGBA').save(assets / 'icon.webp', quality=90)
+    for name, (path, filled) in LINES.items():
+        how = 'android:fillColor="#fff"' if filled else 'android:strokeColor="#fff" android:strokeWidth="1.8" android:strokeLineCap="round" android:strokeLineJoin="round"'
+        (drawn / f'i_{name}.xml').write_text('<?xml version="1.0" encoding="utf-8"?><vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" '
+                                            f'android:viewportWidth="24" android:viewportHeight="24"><path android:pathData="{path}" {how}/></vector>\n', encoding='utf-8', newline='\n')
+    print(f"{len(machines)} machines, {len(looks)} themes, {len(words['en'])} words in {len(words)} languages; no icon for: {', '.join(missing) or 'none'}")
+
+
+if __name__ == '__main__':
+    main(Path(sys.argv[1]), Path(sys.argv[2]) if len(sys.argv) > 2 and sys.argv[2] else None)

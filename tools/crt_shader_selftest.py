@@ -83,7 +83,7 @@ LCD_CARD_FLOOR = {'sameboy': 0.6, 'gbc': 0.4}     # their brightness against the
 
 
 def probe_run(exe: Path, box: Path, driver: str, look: int, stage1: bool = False, crt_style: int = 0, lcd_style: int = 0,
-              flicker: bool = False, scale: int = 1, crt_picture: int = 0) -> tuple[dict | None, str]:
+              flicker: bool = False, scale: int = 1, crt_picture: int = 0, crt_mask: int = 0, true: int = 0, size: str = '') -> tuple[dict | None, str]:
     shutil.rmtree(box / 'datas', ignore_errors=True)
     env = dict(os.environ, SDL_AUDIODRIVER='dummy', SDL_RENDER_DRIVER=driver, RETRORECOMP_HOST_TEST_FRAMES='1000',
                SDL_RENDER_VSYNC='0', RETRORECOMP_HOST_TEST_UNPACED='1', **REAL_PADS_OFF)
@@ -95,6 +95,10 @@ def probe_run(exe: Path, box: Path, driver: str, look: int, stage1: bool = False
     env['RETRORECOMP_HOST_TEST_CRT_STYLE'] = str(crt_style)
     env['RETRORECOMP_HOST_TEST_LCD_STYLE'] = str(lcd_style)
     env['RETRORECOMP_HOST_TEST_CRT_PICTURE'] = str(crt_picture)
+    env['RETRORECOMP_HOST_TEST_CRT_MASK'] = str(crt_mask)
+    if size:
+        env['RETRORECOMP_HOST_TEST_WINDOW'] = size
+    env['RETRORECOMP_TRUE_COLOURS'] = str(true)
     if look:
         env['RETRORECOMP_HOST_TEST_FILTER'] = str(look)
     if stage1:
@@ -192,6 +196,22 @@ def run_checks(project: Path | None = None) -> dict:
                     runs[style] = run_
                     result['blocks'][f'{driver}-{name}-{style}'] = run_['block']
             style_checks(f'{driver} {name}', runs, plain)
+    # « CRT mask » (26 December 2026): the stripes of each size make another picture of the same light, by the card and without it
+    for driver in DRIVERS:
+        for stage1 in (False, True) if driver in result['drawn'] else (True,) if driver not in result['fallback'] else ():
+            for style, name in ((0, 'soft'), (HYLLIAN, 'hyllian')):
+                sizes = [probe_run(exe, box, driver, 4, stage1=stage1, crt_style=style, crt_mask=mask, size='1600x1344')[0] for mask in range(2)]
+                label = f'{driver} {name} {"stage 1" if stage1 else "card"} mask'
+                if not all(one and one.get('read') for one in sizes):
+                    check(False, f'{label}: read back')
+                    continue
+                check(len({one['block'] for one in sizes}) == 2, f'{label}: each size its own picture')
+                check(all(abs(one['mean'] / sizes[0]['mean'] - 1) < 0.03 for one in sizes),
+                      f'{label}: the same light ({[round(one["mean"], 1) for one in sizes]})')
+            true, _ = probe_run(exe, box, driver, 4, stage1=True, true=1)      # a phone's one gain for the three colours: another picture, a little darker
+            usual, _ = probe_run(exe, box, driver, 4, stage1=True)
+            check(bool(true and usual and true.get('read') and usual.get('read')) and true['block'] != usual['block'] and
+                  0.75 < true['mean'] / usual['mean'] <= 1.0, f'{driver} true colours ({true and true.get("mean")} for {usual and usual.get("mean")})')
     # the LCD styles on the card (16 December 2026): SameBoy and Authentic GBC
     for driver in result['drawn']:
         plain, _ = probe_run(exe, box, driver, 0)

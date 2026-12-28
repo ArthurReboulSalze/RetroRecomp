@@ -62,12 +62,12 @@ MULTIPLAYER_NOTE = (
     "far player does not slow it down. Standard: the game waits one or two frames for every player's buttons.")
 # The machines on the list that are not yet machines of the converter (no profile, no column in the matrix), in the owner's order
 # of 1 December 2026 (docs/ROADMAP.md, « Next machines »). The README lists them after the others with their status: no gauge, no
-# multiplayer, no figure. A machine leaves this list when its experimental profile joins the registry. The Saturn is in
-# development (Arthur, 6 December 2026: work started in December, a first game runs in private tests, it is in no installation).
+# multiplayer, no figure. A machine leaves this list when its experimental profile joins the registry. The Saturn is
+# experimental from 1.15.7 (Arthur, 26 December 2026).
 # The Commodore 64 left it on 13 December 2026, when its profile joined the registry. Nothing is on the list now; the rows stay for the next machine that is only studied.
 COMING_MACHINES: dict[str, str] = {}
 # How far a machine in development is, as the maintainer judges it (Arthur, 14 December 2026): a rough figure, never a count of the gates.
-COMING_PROGRESS = {'Sega Saturn': 60}
+COMING_PROGRESS: dict[str, int] = {}          # the Saturn (60) left it when it opened, on 26 December 2026
 # In development and not judged yet: its row says « no figure yet ». It leaves this list with its first figure, or when it opens.
 WITHOUT_FIGURE: frozenset[str] = frozenset()
 COMING_PROGRESS_NOTE = '† A rough estimate of the way to a first public version, by the maintainer: not a count of the qualification gates.'

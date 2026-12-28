@@ -138,6 +138,8 @@ def _sha256(path: Path) -> str:
 def _neogeo(path: Path) -> list:
     from .neogeo import validate_bios
     info = validate_bios(path)
+    if info.get('family'):
+        return []         # NeoFree BIOS: the converter has its own copy, and it is not the player's BIOS
     aes = 'aes' in info
     digest = info['sha256'] + (f":{info['aes'].get('crc32')}" if aes else '')
     return [('ng_bios', 'MVS BIOS (Europe)' + (' + AES' if aes else ''), (0 if aes else 1,), digest)]

@@ -585,6 +585,9 @@ static void help_tabs(const RrhkMenuCtx *c, int now) {
 #undef HELP_TABS_WIDTH
     for (int s = 0; s < HELP_SECTIONS; ++s) {
         const int w = rr_menu_text_width(name[s]) + 2 * margin;
+        int first = 0;
+        while (first < help.count && help.line[first].section != s) ++first;
+        rr_menu_hot(c->ox, c->oy, c->unit, x, HELP_TABS_Y - 4, w + gap, 18, &help_first, first < help_most(&help) ? first : help_most(&help), 0);
         if (s == now) {
             rr_menu_box(HELP_AT, x, HELP_TABS_Y, w, 10, RR_MENU_SELECT, 255);
             rr_menu_text_plain(HELP_AT, x + margin, HELP_TABS_Y, w, name[s], RR_MENU_ACCENT);

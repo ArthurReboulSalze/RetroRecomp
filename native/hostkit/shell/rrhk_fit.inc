@@ -208,7 +208,7 @@ static void fit_button_draw(SDL_Renderer *ren, int ox, int oy, int unit, int x, 
 void rrhk_fit_draw(SDL_Renderer *ren) {
     int ox, oy, unit;
     if (SDL_GetRendererOutputSize(ren, &fit_out_w, &fit_out_h) != 0) return;
-    rr_menu_panel_layout(ren, RRHK_PANEL_PERCENT, &ox, &oy, &unit);     /* the letters of the other menus */
+    rr_menu_panel_layout(ren, RRHK_BAR_PERCENT, &ox, &oy, &unit);     /* the letters of the other menus */
     oy = fit_out_h - rrhk_border_room(fit_out_h) - FIT_BAR_H * unit;
     /* the picture's edges, so that a size is seen against the black */
     const SDL_Rect edge = rrhk_game_rect(ren);
@@ -225,6 +225,7 @@ void rrhk_fit_draw(SDL_Renderer *ren) {
         snprintf(scope, sizeof scope, rr_tr("Settings: %s"), rr_tr(rrhk_profile_switch_on() ? "This game" : "Shared"));
         int width = rr_menu_text_width(scope); if (width > 112) width = 112;
         const bool selected = fit_row == FIT_ROW_SCOPE;
+        rr_menu_hot(ox, oy, unit, 240 - width - 3, 3, width + 6, 15, &fit_row, FIT_ROW_SCOPE, SDL_SCANCODE_RETURN);
         if (selected) rr_menu_box(ren, ox, oy, unit, 240 - width - 3, 6, width + 6, 12, RR_MENU_SELECT, 255);
         fit_text(ren, ox, oy, unit, 240 - width, 7, width, scope, selected, false);
         room = 240 - width - 24;
@@ -232,6 +233,12 @@ void rrhk_fit_draw(SDL_Renderer *ren) {
     rr_menu_text_fit(ren, ox, oy, unit, 16, 7, room, "Fit the picture", RR_MENU_ACCENT);
     int wide, tall;
     rrhk_fit_now(&wide, &tall);
+    for (int row = FIT_ROW_WIDTH; row <= FIT_ROW_SCALE; ++row)
+        rr_menu_hot(ox, oy, unit, 10, 18 + 12 * (row - FIT_ROW_WIDTH), 236, 12, &fit_row, row, 0);
+    for (int i = 0; i < 2; ++i) {
+        rr_menu_hot(ox, oy, unit, i ? 156 : 14, 55, i ? 86 : 138, 16, &fit_row, FIT_ROW_BUTTONS, SDL_SCANCODE_RETURN);
+        rr_menu_hot_also(&fit_button, i);
+    }
     fit_slider(ren, ox, oy, unit, 19, "Width", wide, fit_row == FIT_ROW_WIDTH);
     fit_slider(ren, ox, oy, unit, 31, "Height", tall, fit_row == FIT_ROW_HEIGHT);
     fit_slider(ren, ox, oy, unit, 43, "Scale", fit_scale_value(wide, tall), fit_row == FIT_ROW_SCALE);
@@ -246,7 +253,7 @@ void rrhk_fit_draw(SDL_Renderer *ren) {
               fit_button ? (rrhk_fit_game() ? "Clears this game's framing" : "Width and height back to 100 %") :
               "Drops the black borders, no distortion");
     fit_text(ren, ox, oy, unit, 16, 71, 228, line, told || fit_note[0] != 0, false);
-    rr_menu_hints(ren, ox, oy, unit, 16, 83, 228, rrhk.pads[0] ? "R stick: width/height | L2/R2: scale" :
+    rr_menu_hints(ren, ox, oy, unit, 16, 83, 228, rrhk.pads[0] && !rr_menu_touch() ? "R stick: width/height | L2/R2: scale" :
                                                     "Arrows: adjust | Enter: apply | Esc: close", RR_MENU_HINT);
     SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_NONE);
 }

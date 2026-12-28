@@ -65,6 +65,7 @@ uint64_t rr_c64_drive_jams(const RrC64Session *s);        /* the same of the dis
  * started by itself), 0 before. */
 int rr_c64_starting(const RrC64Session *s);
 uint64_t rr_c64_started_frame(const RrC64Session *s);
+int rr_c64_basic_line(const RrC64Session *s);             /* the line of the BASIC program that runs, -1 when none does */
 
 /* The picture of the last frame, 0x00RRGGBB, RR_C64_PICTURE_WIDTH pixels a row; its height is the model's (PAL 284, NTSC 234). */
 const uint32_t *rr_c64_picture(const RrC64Session *s);
@@ -80,6 +81,7 @@ int rr_c64_insert_disk(RrC64Session *s, unsigned index);
 unsigned rr_c64_disk_index(const RrC64Session *s);       /* the disk in the drive, or the one going in */
 unsigned rr_c64_disk_count(const RrC64Session *s);
 int rr_c64_drive_turning(const RrC64Session *s);
+double rr_c64_drive_track(const RrC64Session *s);        /* where its head is, 1 to 42 by halves */
 /* The game is loading and its picture stands still: a host may run the frames unpaced (nothing changes in the machine). And how many did. */
 int rr_c64_loading(const RrC64Session *s);
 uint64_t rr_c64_loading_frames(const RrC64Session *s);

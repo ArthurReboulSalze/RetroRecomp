@@ -35,7 +35,7 @@ recognised Light Phaser, Zapper, Menacer and Super Scope games: see
 | Gamepad | Since 1.7.6 a control can also be bound to a stick direction (left or right stick), on every machine |
 | Gamepad | Since 1.7.6, **Fast forward** (held, R2 by default) and **Max speed** (a press toggles it, L2 by default) are rows of player 1's gamepad page too: move them, or clear them (Delete) to leave L2 and R2 to the game. Tab and ` stay the keys |
 | F10 | **Screenshot**: the picture as you see it (the game's area, its size on the screen, the F3 look; no menu) goes to the system's Pictures folder ([Screenshots](#screenshots)); the key can be moved or cleared, and a gamepad button added. Games exported by an earlier release: free |
-| F11 | Neo Geo: switch arcade MVS / console AES and restart (compatible cartridge and AES BIOS required); arcade-only cartridges show "Arcade Only" without restarting |
+| F11 | Neo Geo: switch Arcade / Home and restart (a game made with NeoFree BIOS), or arcade MVS / console AES (compatible cartridge and AES BIOS required); arcade-only cartridges show "Arcade Only" without restarting |
 | F12 | Toggle shutdown-only fallback recording; on by default, remembered for this exact game. On the machines of the shared Z80 chain (MSX, MSX2, MSX2+, SG-1000, ColecoVision, ZX Spectrum, Amstrad CPC) the kind is reserved and nothing is recorded from play: the key does nothing, F1 shows it dim and F2 has no row for it (the same on the Game Boy Advance, the PC Engine CD and the Sega 32X) ([RUNTIME_FEEDBACK.md](RUNTIME_FEEDBACK.md)) |
 | Enter / keypad Enter / P | Pause/resume: the Master System uses Enter, its default Start/Menu key (its Pause button is on the console). Game Gear and Game Boy use P. On Mega Drive, SNES, NES, Neo Geo and CPS-1, P is free: Enter (the cartridge Start) pauses the game itself |
 | Tab (held) / right trigger | Fast-forward at 2.5 times the speed, on every machine since 1.6.3 (see [Speed and sound](#speed-and-sound)); the trigger of player 1's controller |
@@ -103,6 +103,7 @@ F1 in a game lists the keys of that game, as you set them (its last section, **T
 | Mega Drive |  | [MEGADRIVE.md](MEGADRIVE.md#controls-and-options) |
 | Sega 32X | the Mega Drive's keys and pads, up to four players on the games that read the Team Player | [MEGADRIVE.md](MEGADRIVE.md#controls-and-options) |
 | Mega-CD | the Mega Drive's keys and pad | [MEGADRIVE.md](MEGADRIVE.md#controls-and-options) |
+| Sega Saturn |  | [SEGA_SATURN.md](SEGA_SATURN.md#3-the-game-you-get) |
 | Super Nintendo |  | [SNES.md](SNES.md#controls-and-options) |
 | Neo Geo | [defaults](#neo-geo-defaults) | [NEOGEO.md](NEOGEO.md#controls-and-options) |
 | Capcom CPS-1 | [here](#capcom-cps-1) |  |
@@ -392,7 +393,7 @@ first:
   sets its own). Over Bluetooth it turns on the pad's full mode, as the gyro does; a pad behind Steam Input keeps Steam's colour
   ([HOST_KIT D61](HOST_KIT.md#d61)).
 - **The Graphics part of the options** (F2, Options; a page of its own before 1.15.0, which F3 opened until 1.15: F3 now walks the looks here too, as on every machine).
-  One row per option of the machine's renderer (internal resolution and the like; Enter/A the next value, - the one before), the **Filter** row (above), the **CRT style** row,
+  One row per option of the machine's renderer (internal resolution and the like; Enter/A the next value, - the one before), the **Filter** row (above), the **CRT style** row, the **CRT mask** row while a CRT look is on ([VIDEO](VIDEO.md#crt-and-lcd-looks)),
   the **CRT picture** row (since 1.11.1: **Internal resolution**, the default, keeps the picture as drawn at 2x, 4x or 8x under
   the CRT look; **Console resolution** reduces it to the machine's lines first, a television picture), and **Restore graphics
   defaults**.

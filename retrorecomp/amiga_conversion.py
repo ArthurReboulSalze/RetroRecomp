@@ -333,6 +333,45 @@ def reference_build(base: Path, core: Path, stamp: str, emit, model: Model = A50
         return player, table
 
 
+class VAmiga:
+    """The machine a game is converted for: everything the conversion asks of it. This one is vAmiga's; the Amiga 500's second core
+    (machine_cores.py) gives its own, `amiga_chips_game.Chips`, to the same conversion."""
+    shares = True       # whether its paths are shared with other players, and others' read
+
+    def reference(self, base: Path, core: Path, stamp: str, emit, model: Model) -> tuple[Path, Path]:
+        """The player of the reference runs (every instruction interpreted) and the opcode table of the model's CPU."""
+        return reference_build(base, core, stamp, emit, model)
+
+    def work(self, base: Path, source, model: Model) -> Path:
+        """The work folder: the archive's identity, or for the A1200 one derived from it and the model (the same archive may be converted as both)."""
+        return base / (source.sha256[:16] if model is A500 else hashlib.sha256(f'{source.sha256}:{model.number}'.encode()).hexdigest()[:16])
+
+    def play_record(self, model: Model, source, output: Path, emit) -> tuple[dict, list]:
+        """The player's own record of this game (F12): the report's `runtime_feedback`, and the rows."""
+        from .feedback import ingest, records
+        return ingest(model.feedback, source.sha256, output, emit=emit), records(model.feedback, source.sha256, FEEDBACK_KIND)
+
+    def library(self, system: str) -> Path:
+        """Where it keeps what its conversions learned."""
+        return library_root(system)
+
+    def notices(self, system: str) -> str:
+        """The licence notices its games embed."""
+        from .notices import notice_text
+        return notice_text(system)
+
+    def build(self, build: Path, base: Path, core: Path, *, emit, generated: Path, payload: Path, stamp: str) -> Path:
+        """The game: its translated code and its install, on this machine."""
+        return cmake_build(build, core, emit=emit, generated=generated, payload=payload, stamp=stamp, prebuilt=core_targets(base))
+
+    def checked(self, report: dict, **run) -> dict:
+        """The finished report as this machine completes it, before it is written."""
+        return report
+
+
+VAMIGA = VAmiga()
+
+
 def extract_install(source, folder: Path, model: Model = A500) -> dict:
     """The slave and the data files, extracted from the archive into `folder` with an `install.txt` the reference player reads."""
     from . import amiga_floppy, amiga_media, amiga_whdload
@@ -407,7 +446,7 @@ def display_window(results) -> tuple[int, int, int, int] | None:
 
 
 def payload(project: Path, source, extracted: dict, folder: Path, title: str, mouse_game: bool, artwork,
-            view: tuple[int, int, int, int] | None = None, kickstart: Path | None = None, model: Model = A500) -> dict:
+            view: tuple[int, int, int, int] | None = None, kickstart: Path | None = None, model: Model = A500, machine: VAmiga = VAMIGA) -> dict:
     """The resources of the exported game: its install (as embedded files) and the Windows metadata."""
     from .metadata import write_game_metadata
     from .resources import embed_resources
@@ -418,8 +457,7 @@ def payload(project: Path, source, extracted: dict, folder: Path, title: str, mo
     branding.write_bytes(marker)
     resources[299] = branding
     notices = project / 'notices.txt'
-    from .notices import notice_text
-    notices.write_text(notice_text(model.system), encoding='utf-8')
+    notices.write_text(machine.notices(model.system), encoding='utf-8')
     resources[NOTICE_RESOURCE] = notices
     if kickstart is not None:
         resources[KICKSTART_RESOURCE] = kickstart
@@ -648,6 +686,16 @@ def no_picture_hint(source, model: Model) -> str:
 MIN_ENDED_ROUTE_FRAMES = 1000
 
 
+def read_result(path: Path) -> dict:
+    """The player's report of a run. Its error may name a file of the install, written as the Amiga holds it, in Latin-1 (Cogans Run's
+    program has a no-break space in its name): read as such when the report is not UTF-8, so that the error itself is told."""
+    data = Path(path).read_bytes()
+    try:
+        return json.loads(data.decode('utf-8'))
+    except UnicodeDecodeError:
+        return json.loads(data.decode('latin-1'))
+
+
 def replay(binary: Path, folder: Path, frames: int, events: Path, *, install: Path | None = None, reference: bool = False,
            observe: bool = False, extra=(), game_may_quit: bool = False) -> dict:
     folder.mkdir(parents=True, exist_ok=True)
@@ -664,7 +712,7 @@ def replay(binary: Path, folder: Path, frames: int, events: Path, *, install: Pa
         result = spawn(args, cwd=folder, timeout=max(600, frames // 4), stdout=out, stderr=err)
     if result.returncode not in (0, 2):
         raise ConversionError(replay_failure(folder, result.returncode, frames))
-    report = json.loads((folder / 'result.json').read_text(encoding='utf-8'))
+    report = read_result(folder / 'result.json')
     if report.get('stopped') and game_may_quit and report.get('quit') and report.get('frames', 0) >= MIN_ENDED_ROUTE_FRAMES:
         report['ended_by_game'] = True
         return report
@@ -810,10 +858,10 @@ def trace_table(path: Path) -> list[tuple]:
     return [tuple(line.split('\t')[i] for i in keep) for line in lines[1:]]
 
 
-def game_entry(source, kick=None, system: str = 'amiga') -> Path:
+def game_entry(source, kick=None, system: str = 'amiga', machine: VAmiga = VAMIGA) -> Path:
     """The private memory of a game; an install run with a Kickstart keeps its own per Kickstart (its SHA-256's first 16
     digits), so two players' different images never mix observations."""
-    entry = library_root(system) / source.game_key
+    entry = machine.library(system) / source.game_key
     return entry / f'kick-{kick.sha256[:16]}' if kick is not None else entry
 
 
@@ -1056,7 +1104,8 @@ def remembered_report(added_instructions: int, added_kick_addresses: int, droppe
 
 
 def _convert_once(path, *, title=None, output=None, cover=None, use_cover=True, online_cover=True, passes=3, frames=3000, scan_level=None,
-                  emit=print, qualification_events=None, use_remembered=True, dropped_reason=None, trace=None, system='amiga', variant='', **unused):
+                  emit=print, qualification_events=None, use_remembered=True, dropped_reason=None, trace=None, system='amiga', variant='', machine: VAmiga = VAMIGA,
+                  **unused):
     from .amiga import converter_available, read_input
     from . import amiga_whdload
     if not converter_available():
@@ -1095,15 +1144,13 @@ def _convert_once(path, *, title=None, output=None, cover=None, use_cover=True, 
     emit(f'Amiga: reading the game\'s floppy disks ({len(source.disks)}).' if floppy else 'Amiga: reading the WHDLoad install (slave and data files).')
     # The player's own record: only an interpreted instruction of a real session. It carries the same guard and counts apart; the routes below prove the game as usual.
     # The instruction each window starts with, once this conversion has made it native and passed, joins the shared record (`promoted_record`, 1.7.9).
-    from .feedback import ingest, records
-    feedback = ingest(model.feedback, source.sha256, output, emit=emit)
-    windows = [(row.address, row.data) for row in records(model.feedback, source.sha256, FEEDBACK_KIND)] if use_remembered else []
+    feedback, played = machine.play_record(model, source, output, emit)
+    windows = [(row.address, row.data) for row in played] if use_remembered else []
     from .engine_checkouts import dependencies16
     dependencies16('md', emit)   # SDL and the shared 68000 decoder of the generator
     core = machine_core(base, emit)
-    reference_player, table = reference_build(base, core, stamp, emit, model)
-    # The work folder: the archive's identity, or for the A1200 one derived from it and the model (the same archive may be converted as both).
-    work = base / (source.sha256[:16] if model is A500 else hashlib.sha256(f'{source.sha256}:{model.number}'.encode()).hexdigest()[:16])
+    reference_player, table = machine.reference(base, core, stamp, emit, model)
+    work = machine.work(base, source, model)
     with entry_lock(work / 'lock', timeout=3600):
         checks = Path(tempfile.mkdtemp(prefix='qa-', dir=work))
         extracted = extract_install(source, work / 'install', model)
@@ -1172,7 +1219,7 @@ def _convert_once(path, *, title=None, output=None, cover=None, use_cover=True, 
                     raise ConversionError(f'Amiga {name}: the Kickstart addresses of the reference run are unreadable: {error}') from error
         # The fresh reference runs' own observations: with the player's play record that this conversion makes native, the sources of the shared record (`promoted_record`).
         fresh_observed, fresh_kick = set(samples), set(kick_observed)
-        memory = game_entry(source, kick, model.system)
+        memory = game_entry(source, kick, model.system, machine)
         remembered = memory / OBSERVATIONS
         kick_addresses = {pc for pc, _ in kick_observed}
         before = (len(samples), len(kick_addresses))
@@ -1186,7 +1233,7 @@ def _convert_once(path, *, title=None, output=None, cover=None, use_cover=True, 
             trace['remembered_used'] = True
         if dropped_reason is not None:
             emit('Amiga: the remembered observations are left out of this conversion; its own replace them in the library.')
-        media = install_media(source)
+        media = install_media(source) if machine.shares else None
         received_ram, received_kick, hints_used = shared_hints(source, media, kick_image or None, use_library=use_remembered, model=model, moved=moved)
         received_all = set(received_ram)           # for `knowledge.received`
         received_ram -= exact_pairs(samples, model.isa)      # what this conversion observed itself is generated from its own window
@@ -1203,7 +1250,7 @@ def _convert_once(path, *, title=None, output=None, cover=None, use_cover=True, 
                                enabled=use_cover, system_id=model.system, cache_directory=boxart_cache_directory(model.system), emit=emit)
         view = display_window(expected.values())
         metadata = payload(payload_dir, source, extracted, work / 'install', title, mouse_game, artwork, view,
-                           kickstart=work / 'install' / 'kickstart.rom' if kick is not None else None, model=model)
+                           kickstart=work / 'install' / 'kickstart.rom' if kick is not None else None, model=model, machine=machine)
         project = work / 'native'
         candidate = generation = None
         results = {}
@@ -1217,8 +1264,7 @@ def _convert_once(path, *, title=None, output=None, cover=None, use_cover=True, 
                     generation['kickstart_addresses'] = len(kick_addresses)
             emit(f'Amiga: {generation["instructions"]} observed instructions and {generation["swept_instructions"]} swept, in {generation["forms"]} native forms; compiling the game.')
             with timings.phase('compile'):
-                candidate = cmake_build(work / 'build', core, emit=emit, generated=project, payload=payload_dir, stamp=stamp,
-                                        prebuilt=core_targets(base))
+                candidate = machine.build(work / 'build', base, core, emit=emit, generated=project, payload=payload_dir, stamp=stamp)
             run_dir = checks / f'native-{attempt + 1}'
             results = {}
             more = set()
@@ -1438,6 +1484,9 @@ def _convert_once(path, *, title=None, output=None, cover=None, use_cover=True, 
                                     else 'WHDLoad installs (.lha), with the player-supplied Kickstart 1.x for the installs that ask for one',
                                     'universal_zero_fallback_claim': False},
             'conversion_wall_seconds': round(time.perf_counter() - started, 3)}
+        report = machine.checked(report, base=base, core=core, stamp=stamp, game=packed, checks=checks, install=work / 'install', scripts=scripts, ended=ended,
+                                 pad=pad, emit=emit)
+        report['conversion_wall_seconds'] = round(time.perf_counter() - started, 3)
         write_report(output / 'conversion-report.json', report)
         # The private memory: the observations of this conversion's own runs (fresh reference and native), for the next one.
         memory.mkdir(parents=True, exist_ok=True)

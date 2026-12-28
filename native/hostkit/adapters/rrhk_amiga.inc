@@ -227,7 +227,9 @@ static const char *a_cpu_value(void) {
 
 static void a_option_rows(int slot, RrhkOptionRows *rows) {
    x_option_rows(slot, rows);
+#ifndef RR_AMIGA_NO_CPU_ROW          /* a machine with one speed only: the Amiga 500's second core (native/amiga_chips/session) */
    if (slot == 1) rrhk_option_row_run(rows, A_ROW_CPU, RR_ICON_ROW_SPEED, "CPU speed: %s", a_cpu_value());
+#endif
 }
 
 /* The row cycles Normal, x2, x4; a plate says the new speed (or, for a game listed as needing it, that it stays at Normal). */
@@ -426,6 +428,7 @@ static size_t a_audio(int16_t *pcm, size_t capacity) {
 }
 
 /* The disks of a floppy game by Ctrl+Alt+Page Up/Down, the one asked for going into df0 (rr_amiga_insert_disk). */
+static bool other_core_left;     /* set by the player: the last session was the other core's, set aside (amiga_two_cores.h), and this game starts anew */
 static void a_disks(void) {
    static unsigned changes;
    uint64_t frame;
@@ -434,6 +437,11 @@ static void a_disks(void) {
    unsigned at;
    char text[96];
    if (rrc_save_held_notice(rr_amiga_saves_refused(session), false)) rrc_start_told = true;      /* this one is worth more than the hint of the start */
+   else if (other_core_left && ca.windowed && !rrhk_session_active()) {
+      rrhk_notice(rr_tr("Last session is from another version: new start"), 4000);
+      rrc_start_told = true;
+   }
+   other_core_left = false;
    if (rrhk_session_active() || count < 2) { want_eject = want_swap = false; return; }
    /* The game's own « insert disk » screen asks the player to act: say that the disk changes by itself, and the keys for a request that stays (a game that
     * writes on the disk it asks for: disk_trial), or, when the drive is left to the player (amiga_player.c), the keys alone. Never for a game of one disk
@@ -548,6 +556,7 @@ static uint64_t a_zero(void) { return 0; }
 static uint64_t a_input_frame(void) { return frame_number; }
 static bool a_state_ready(void) { return !rr_amiga_disk_changing(session); }
 /* D38: a windowed run of the converter's (--frames) never resumes and never writes a last session. */
+static bool a_resume_save(uint64_t *saves) { return rr_amiga_saves_mark(session, saves) != 0; }
 static bool a_unattended(void) { return frame_limit != 0; }
 static bool a_state_path(wchar_t *path, size_t capacity) { return rr_from_utf8(state_slot, path, capacity) != 0; }
 static bool a_state_file(const wchar_t *path, bool load) {
@@ -607,7 +616,7 @@ const RrhkMachine *rrhk_adapter(void) {
       machine.display_width = a_display_width;
       machine.audio = a_audio; machine.interpreted = a_interpreted; machine.audio_interpreted = a_zero;
       machine.native_caption = RRHK_CORE_CAPTION;
-      machine.state_path = a_state_path; machine.state_ready = a_state_ready; machine.state_file = a_state_file; machine.resume = true; machine.unattended = a_unattended; machine.input_frame = a_input_frame;
+      machine.state_path = a_state_path; machine.state_ready = a_state_ready; machine.state_file = a_state_file; machine.resume = true; machine.resume_save = a_resume_save; machine.unattended = a_unattended; machine.input_frame = a_input_frame;
       machine.settings_loaded = x_settings_loaded; machine.help_rows = a_help_rows;
       /* The F2 row "Keyboard (Ctrl+Alt+K): game controls / computer only" of rrhk_computer.inc, kept per game in player.cfg. */
       machine.option_rows = a_option_rows; machine.key_event = a_key_event;   /* the computers' keyboard row, then the CPU's speed */

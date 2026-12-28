@@ -7,6 +7,9 @@
 
 /* menu and options */
 #ifndef RRHK_STUBS_LINK_RETRO_MENU     /* a check that links native/retro_menu.c has the real one */
+void rr_menu_hot(int ox,int oy,int unit,int x,int y,int w,int h,int *row,int value,int key)
+    {(void)ox;(void)oy;(void)unit;(void)x;(void)y;(void)w;(void)h;(void)row;(void)value;(void)key;}
+void rr_menu_hot_flag(bool *flag,bool on) {(void)flag;(void)on;}
 const char *rr_menu_pad_name(int button) {(void)button;return "";}
 /* the wheel's page, compiled with the input module and never drawn here */
 void rr_menu_box(SDL_Renderer *r,int ox,int oy,int unit,int x,int y,int w,int h,int red,int green,int blue,int alpha)
@@ -48,6 +51,7 @@ bool rrhk_fit_kept(int p) {(void)p;return false;}
 /* the CRT and LCD looks (HOST_KIT D35) */
 const char *rrhk_crt_picture_name(int picture) {(void)picture;return "";}
 const char *rrhk_crt_style_name(int style) {(void)style;return "";}
+const char *rrhk_crt_mask_name(int mask) {(void)mask;return "";}
 const char *rrhk_lcd_style_name(int style) {(void)style;return "";}
 /* multiplayer */
 bool rrhk_session_on;

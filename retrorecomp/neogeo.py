@@ -298,16 +298,20 @@ def validate_bios(path: Path | None) -> dict:
                          'then convert again.')
     members = archive_members(path, hash_contents=True)
     by_name = {item['name']: item for item in members}
+    from . import neogeo_neofree
+    free = neogeo_neofree.recognised([by_name.get(name) for name in BIOS_MEMBERS])
     selected = []
     for name, (size, crc) in BIOS_MEMBERS.items():
         item = by_name.get(name)
         if not item:
             raise ValueError(f'MVS Europe BIOS requires {name} in the selected archive.')
-        if item['bytes'] != size or item['crc32'] != crc:
+        if not free and (item['bytes'] != size or item['crc32'] != crc):
             raise ValueError(f'Incorrect BIOS revision/content: {name}.')
         selected.append(item)
     identity = hashlib.sha256(json.dumps(selected, sort_keys=True).encode()).hexdigest()
     result = {'system': 'mvs', 'region': 'eu', 'members': selected, 'sha256': identity}
+    if free:                # a player's own BIOS has no such field: its games' requests stay as they are
+        result['family'] = neogeo_neofree.FAMILY
     aes = by_name.get('neo-epo.bin')
     if aes:
         if aes['bytes'] != 0x20000 or aes['crc32'] != 0xd27a71f1:

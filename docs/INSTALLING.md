@@ -60,18 +60,19 @@ button again: Retro-Recomp's own list opens.
 <!-- The README and the index link to this heading: keep its words, or change the links with it (check_doc_links.py). -->
 ### Files some machines need from you
 
-Nothing in this table comes with Retro-Recomp. You choose the file in **Options**, on the
+Except for the Neo Geo, nothing in this table comes with Retro-Recomp. You choose the file in **Options**, on the
 page of the machine (the list at the top right), or let **Find firmware in a folder…** fill the paths. Each
 machine's page gives the accepted images.
 
 | Machine | What it needs |
 | --- | --- |
-| [Neo Geo](NEOGEO.md) | your BIOS ZIP |
+| [Neo Geo](NEOGEO.md) | nothing: NeoFree BIOS comes with Retro-Recomp; your own BIOS ZIP if you prefer it |
 | [Game Boy Advance](GAME_BOY_ADVANCE.md) | your BIOS |
 | [ColecoVision](COLECOVISION.md) | your BIOS |
 | [PC Engine CD](PC_ENGINE_CD.md) | your Super System Card 3.0 (USA or Japan) |
 | [Philips CD-i](CDI.md) | your player ROM (CD-i 220 F2 or CD-i 200) |
 | [Mega-CD](MEGACD.md) | your BIOS of the disc's zone (USA, Europe or Japan); for a Japanese disc, a Mega-CD 2 BIOS (2.00 or later) |
+| [Sega Saturn](SEGA_SATURN.md) | your BIOS of the disc's region: MPR-17933 (North America), 1.00 or 1.01 (Japan) |
 | [Sharp X68000](X68000.md) | your IPL ROM and your font ROM |
 | [Capcom CPS-1](CPS1.md) | nothing, except for its 18 QSound boards (CPS-1.5): your QSound DSP ROM |
 | [Capcom CPS-2](CPS2.md) | your QSound DSP ROM, and a romset that holds its key file |
@@ -98,7 +99,7 @@ romset. Six Konami games need their EEPROM file too, which recent romsets hold (
 the folder you choose and its subfolders once and proposes, machine by machine
 and option by option, the files that fill the firmware paths: the Neo Geo BIOS
 archive, the QSound DSP ROM (CPS-1.5 and CPS-2), the Game Boy Advance BIOS, the
-PlayStation BIOS, the Mega-CD BIOS of each zone, the CD-i player ROM, the PC Engine CD
+PlayStation BIOS, the Mega-CD BIOS of each zone, the Saturn BIOS, the CD-i player ROM, the PC Engine CD
 System Card, the ColecoVision BIOS, the Amiga 500 and Amiga 1200 Kickstarts, the ROMs of the Amiga CD32
 and of the Commodore CDTV, the Atari ST TOS, the X68000 IPL and font ROM, the ZX Spectrum and Amstrad CPC system ROMs, and the MSX,
 MSX2 and MSX2+ BIOS files (with the MSX2+ sub-ROM, disk ROM, MSX-MUSIC BIOS and kanji ROM).

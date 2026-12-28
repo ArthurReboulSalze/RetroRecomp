@@ -10,7 +10,8 @@ instruction at a time:
     spaced sample (`--stride`, `--max-per-file`).
 
 R0-R15, every register bank, CPSR, the SPSRs and the ordered data reads and writes are compared. Not compared: instruction
-fetches, cycle counts, bus conflicts, prefetch. The vectors are the behaviour of NanoBoyAdvance's model of the ARM7TDMI, not
+fetches, cycle counts, bus conflicts, prefetch, and the two low bits of R15 when an instruction ends in ARM state (undefined on the
+ARM7TDMI; the model keeps bit 1 of a jump's target, the staged engine aligns it). The vectors are the behaviour of NanoBoyAdvance's model of the ARM7TDMI, not
 hardware, so this is independent CPU evidence against one other implementation and says nothing about hardware fidelity.
 
 Each failure is put in one category, from its opcode and its failing words (`classify`), so that a change moves a named number:

@@ -26,7 +26,7 @@ read this module; never name a machine, a core id or a `backend` value in the co
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import importlib
 
 STATUSES = ('supported', 'experimental')
@@ -37,7 +37,7 @@ HINT_KEY = 'option_core_hint'
 RECOMMENDED_KEY = 'option_core_recommended'
 EXPERIMENTAL_KEY = 'option_core_experimental'
 # A machine whose cores differ in a way one line can say has a tooltip of its own instead of HINT_KEY.
-HINTS = {'sms': 'option_core_hint_sega8', 'gg': 'option_core_hint_sega8'}
+HINTS = {'sms': 'option_core_hint_sega8', 'gg': 'option_core_hint_sega8', 'amiga': 'option_core_hint_amiga', 'a1200': 'option_core_hint_amiga'}
 
 
 @dataclass(frozen=True)
@@ -57,7 +57,10 @@ class Core:
     exception that has `nothing_published` true: the batch says its sentence and converts nothing again (batch.MEASURED). A game
     that the converter of a `developer_only` core returns all the same is never published (batch._Conversion.convert);
     `imported`: whether its converter reads the discoveries other players shared: a core that does not is never converted a
-    second time without them."""
+    second time without them; `refusal`: 'module:function', for a core that cannot run every game of its machine: it receives the
+    machine's id, the game's file and its variant and answers why not, in words a player reads after « it » (« needs a Kickstart »), '' when it can.
+    Such a game is converted with the primary core and its request is the primary's (`for_game`), so an export it already has stays
+    as it is; `no_match`: why a game of this core plays no multiplayer match, '' when it does (compiled_games.no_session)."""
     id: str
     label: str
     status: str = 'supported'
@@ -69,6 +72,8 @@ class Core:
     origin: str = ''
     converter: str = ''
     imported: bool = True
+    refusal: str = ''
+    no_match: str = ''
 
 
 # The Master System and the Game Gear (1.15.2, Arthur's decision of 15 December 2026): their two engines, built from one generator
@@ -86,7 +91,16 @@ PLAYSTATION = (Core('beetle', 'Beetle PSX (libretro)', origin='libretro', upstre
                Core('psxrecomp', 'PSXRecomp (RetroPortingToolKit, mstan)', status='experimental', developer_only=True,
                     available='retrorecomp.psxr_engine:offered', upstreams=('psxrecomp',), origin='RetroPortingToolKit, mstan',
                     converter='retrorecomp.psxr_conversion:convert', imported=False))
-CORES: dict[str, tuple[Core, ...]] = {'sms': SEGA8, 'gg': SEGA8, 'psx': PLAYSTATION}
+# The Amiga 500 (25 December 2026, proposed by Lorenzo Castelletta): vAmiga stays the primary core. RR-Chips is a machine of our own
+# (native/amiga_chips), offered as experimental since 27 December 2026 (Arthur). Its converter is the machine's own conversion on our chips
+# (amiga_chips_game), which compares each game with vAmiga: vAmiga is its upstream too. The games it cannot run stay vAmiga's (`refusal`).
+AMIGA = (Core('vamiga', 'vAmiga (Dirk W. Hoffmann)', origin='Dirk W. Hoffmann'),
+         Core('chips', 'RR-Chips', status='experimental', converter='retrorecomp.amiga_chips_game:convert', imported=False, refusal='retrorecomp.amiga_chips_game:refusal',
+              no_match='the RR-Chips core has no multiplayer yet: convert the game with vAmiga to play a match'))
+# The Amiga 1200 has the same two: one machine of ours, with Alice, Lisa and a 68EC020 in the place of the first chips. A switch of its own:
+# `developer_only=True, available='retrorecomp.amiga_chips:offered'` here takes it from the players and leaves the Amiga 500's.
+AMIGA_1200 = (AMIGA[0], replace(AMIGA[1], converter='retrorecomp.amiga_chips_game:convert_1200'))
+CORES: dict[str, tuple[Core, ...]] = {'sms': SEGA8, 'gg': SEGA8, 'psx': PLAYSTATION, 'amiga': AMIGA, 'a1200': AMIGA_1200}
 
 
 def cores(system: str) -> tuple[Core, ...]:
@@ -221,6 +235,20 @@ def label(system: str, core_id: str, tr=None) -> str:
     return f'{core.label} · {tr(note)}' if tr and note else core.label
 
 
+def short_name(core: Core | None) -> str:
+    """A core's name in a row of the window: its label without whose it is."""
+    return core.label.removesuffix(f' ({core.origin})') if core is not None else ''
+
+
+def told_core(system: str, report) -> str:
+    """The core a row names for a finished game, from its report: the one that is not the machine's primary, and the primary when it took
+    the place of the chosen one (`core_instead`, `for_game`); '' for every other game."""
+    if not isinstance(report, dict) or not cores(system):
+        return ''
+    core = core_of_report(system, report)
+    return short_name(core) if core is not None and (core != primary(system) or report.get('core_instead')) else ''
+
+
 def chosen(system: str, options: dict) -> Core | None:
     """The core a request converts with: the one its options name, else the core of its `backend` setting (`Core.backend`),
     else the primary (None for a machine without cores). A core the machine does not declare, or one this installation does
@@ -279,6 +307,22 @@ def resolve(system: str, settings: dict) -> Core | None:
     return core
 
 
+def for_game(system: str, settings: dict, path, variant: str = '') -> tuple[Core | None, str]:
+    """(the core one game is converted with, why it is not the chosen one or ''), its request's settings made to name it (`resolve`):
+    the chosen core, or the primary for a game that core cannot run (`Core.refusal`). Decided before anything is converted."""
+    core = resolve(system, settings)
+    if core is None or not core.refusal:
+        return core, ''
+    reason = _function(core.refusal)(system, path, variant)
+    if not reason:
+        return core, ''
+    first = primary(system)
+    settings.pop(option_name(system), None)
+    if core.backend:
+        settings['backend'] = first.backend
+    return first, f'{core.label} cannot run this game: it {reason}. It is converted with {first.label}.'
+
+
 def unit(system: str, settings: dict) -> str:
     """The stamp unit of a request: '' for the primary core (and for a machine without cores), else the core's id."""
     core = chosen(system, settings)
@@ -294,11 +338,16 @@ def unit_of_report(system: str, report: dict) -> str:
 
 def core_of_report(system: str, report: dict) -> Core | None:
     """The core a finished conversion was built with; None for a machine without cores, and for a report that names a core
-    (or, in 1.15.1 or before, only its mode, `backend`) the machine no longer declares: an unknown core, never the primary."""
+    (or, in 1.15.1 or before, only its mode, `backend`) the machine no longer declares: an unknown core, never the primary.
+    A report rebuilt from the executable alone names none: the executable's own identity record does (`simulation_identity.options`)."""
     declared = cores(system)
     if not declared:
         return None
     name = report.get('core')
+    if not isinstance(name, str):
+        identity = report.get('simulation_identity')
+        options = identity.get('options') if isinstance(identity, dict) else None
+        name = options.get(option_name(system)) if isinstance(options, dict) else None
     if isinstance(name, str):
         return next((core for core in declared if core.id == name), None)
     mode = report.get('backend')

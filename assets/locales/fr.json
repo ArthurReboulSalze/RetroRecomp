@@ -89,6 +89,7 @@
     "CPU speed: %s": "Vitesse du processeur : %s",
     "CRT curved": "CRT bombé",
     "CRT flat": "CRT plat",
+    "CRT mask: %s": "Masque CRT : %s",
     "CRT picture: %s": "Image CRT : %s",
     "CRT style: %s": "Style CRT : %s",
     "Cannot read/write game state": "Impossible de lire/ecrire l'etat",
@@ -257,6 +258,7 @@
     "Fit the picture...": "Ajuster l’image...",
     "Fit to screen": "Ajusté à l'écran",
     "Fixed key": "Touche fixe",
+    "Floating stick": "Stick flottant",
     "For a real gun on a CRT": "Pour un vrai pistolet sur un tube (CRT)",
     "Forget this set-up": "Oublier ce réglage",
     "Four controllers (Four Score)": "Quatre manettes (Four Score)",
@@ -286,6 +288,7 @@
     "Game Start": "Start jeu",
     "Game controls on the keyboard": "Commandes de jeu au clavier",
     "Game paused": "Jeu en pause",
+    "Game pixels": "Pixels du jeu",
     "Game restarted": "Jeu redemarre",
     "Game state incompatible": "Etat du jeu incompatible",
     "Game state invalid; game unchanged": "Etat invalide ; jeu inchange",
@@ -437,6 +440,7 @@
     "Next disk": "Disque suivant",
     "No": "Non",
     "No %d Hz mode on this screen: borderless": "Pas de mode %d Hz sur cet écran : sans bordure",
+    "No D-pad": "Sans croix",
     "No combination set": "Aucune combinaison",
     "No compatible quick state to load": "Aucune sauvegarde compatible",
     "No gamepad connected": "Aucune manette connectee",
@@ -637,6 +641,7 @@
     "Scanlines": "Scanlines",
     "Scope turbo: %s": "Turbo du Scope : %s",
     "Screen format: %s": "Format d'écran : %s",
+    "Screen pixels": "Pixels de l'écran",
     "Screenshot": "Capture",
     "Screenshot not saved": "Capture non enregistrée",
     "Screenshot saved in Pictures": "Capture enregistrée dans Images",
@@ -724,6 +729,7 @@
     "Threshold": "Seuil",
     "To change them: %s, Controls": "Pour les changer : %s, Commandes",
     "Too many messages: wait a moment": "Trop de messages : attends un peu",
+    "Touch pad: %s": "Manette tactile : %s",
     "Touchpad sensitivity: %s": "Sensibilité du pavé tactile : %s",
     "Triangle": "Triangle",
     "Turn badge: %s": "Badge du tour : %s",
@@ -885,5 +891,8 @@
     "Automatic disc change: %s": "Changement de disque auto : %s",
     "Disc %d/%d (automatic)": "Disque %d/%d (auto)",
     "Select + R1 held": "Select + R1 maintenus"
+  },
+  "runtime:saturn": {
+    "The disc in this game file is damaged: convert it again.": "Le disque de ce fichier de jeu est abîmé : reconvertissez-le."
   }
 }

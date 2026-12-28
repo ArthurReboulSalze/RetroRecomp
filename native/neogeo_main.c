@@ -29,6 +29,9 @@
 #ifndef RR_NG_HOME_AVAILABLE
 #define RR_NG_HOME_AVAILABLE 0      /* 1: this BIOS lets the program hold Home (retrorecomp/neogeo_home.py) */
 #endif
+#ifndef RR_NG_START_SHOWN
+#define RR_NG_START_SHOWN 0         /* 1: a free system ROM, its start screen is seen from the first image (retrorecomp/neogeo_home.py) */
+#endif
 #include "miniz.h"
 #include "neogeo_host.h"
 #include "neogeo_fixmask.h"
@@ -214,6 +217,7 @@ static void step_frame(void) {
 }
 uint32_t *rr_ng_visible_pixels(void) {return video+320*24;}
 bool rr_ng_boot_video_hidden(void) {
+    if(RR_NG_START_SHOWN && !aes_mode)return false;
     return rr_ng_boot_cover(&boot_cover,frame,aes_mode!=0,rr_ng_visible_pixels(),320*224);
 }
 const int16_t *rr_ng_pcm(size_t *count) {*count=audio_count;return audio;}
@@ -577,6 +581,10 @@ int main(void) {
 #else
 int main(int argc,char **argv) {
     int result=execute(argc,argv);
+#ifdef __ANDROID__
+    /* The running program is the system's own there: the app starts the game again once this process has ended (arm64/android, Play.java). */
+    if(!result && restart_requested)setenv("RR_ANDROID_AGAIN",aes_mode||home_mode?"--mvs":RR_NG_HOME_AVAILABLE?"--home":"--aes",1);
+#else
     if(!result && restart_requested) {
         /* Reopen this exact image even if a new generation has atomically
          * replaced its pathname while the game was running. */
@@ -584,6 +592,7 @@ int main(int argc,char **argv) {
         if(child<0)result=3;
         else if(!child){execl("/proc/self/exe",argv[0],aes_mode||home_mode?"--mvs":RR_NG_HOME_AVAILABLE?"--home":"--aes",(char*)NULL);_exit(127);}
     }
+#endif
     tell_failure(result,argc);
     return result;
 }

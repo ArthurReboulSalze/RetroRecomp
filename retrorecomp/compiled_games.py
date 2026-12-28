@@ -90,6 +90,8 @@ class Game:
     missing_hardware: list | None = None
     # Its report says it plays no match though its machine does (no_session). Written only when True.
     no_session: bool = False
+    # The core the game runs on, where its row says it (machine_cores.told_core). Written only when it does.
+    core: str = ''
 
     @property
     def key(self):
@@ -145,7 +147,7 @@ class Inventory:
                             and type(game.favorite) is bool and type(game.custom_settings) is bool
                             and type(game.rebuilt) is bool and type(game.no_session) is bool
                             and all(isinstance(getattr(game,key),str) for key in
-                                    ('title','report','version','target','source','digest','level','compatible'))):
+                                    ('title','report','version','target','source','digest','level','compatible','core'))):
                         if previous is not None:
                             for field in ('executable', 'report', 'source'):
                                 setattr(game, field, _rebase(getattr(game, field), previous, self.base))
@@ -172,7 +174,7 @@ class Inventory:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             atomic_json(self.path, {'schema': 1, 'base': str(self.base), 'roots': self.roots,
                 'games': [{key: value for key, value in asdict(game).items()
-                           if key not in ('custom_settings', 'rebuilt', 'missing_hardware', 'no_session') or value}
+                           if key not in ('custom_settings', 'rebuilt', 'missing_hardware', 'no_session', 'core') or value}
                           for game in self.games.values()], **({'left': self.left} if self.left else {})})
 
     def snapshot(self):
@@ -388,6 +390,7 @@ def _platform(path):
 
 
 def game_from_report(path, folder=None, *, source=''):
+    from . import machine_cores
     data = read_json(path)
     if data.get('tool') != 'Retro-Recomp':
         raise ValueError('Unrecognized conversion report.')
@@ -413,16 +416,21 @@ def game_from_report(path, folder=None, *, source=''):
                 source or str(data.get('source_rom','')),
                 status='fallback' if fallback else 'chip' if chip else 'no_hints', tested_fallback=fallback, tested_chip=chip,
                 level='' if data.get('rebuilt') else report_level(data), rebuilt=bool(data.get('rebuilt')),
-                missing_hardware=report_missing_hardware(data), no_session=bool(no_session(data)))
+                missing_hardware=report_missing_hardware(data), no_session=bool(no_session(data)),
+                core=machine_cores.told_core(system, data))
 
 
 def no_session(raw) -> str:
-    """Why this very game plays no match though its machine does, as its own report says (`multiplayer`: {'session': False, 'reason'}); '' for
-    every game whose report says nothing of the kind. The executable's trailer does not carry it (export_identity.py is in every machine's
-    stamp): a game copied without its report is offered like the others, and refuses the match itself."""
+    """Why this very game plays no match though its machine does, as its own report says (`multiplayer`: {'session': False, 'reason'}), or the
+    core it was made with (`Core.no_match`), which a report rebuilt from the executable alone knows too; '' for every other game. A floppy
+    game copied without its report is offered like the others, and refuses the match itself."""
+    from . import machine_cores
     said = raw.get('multiplayer') if isinstance(raw, dict) else None
     if not isinstance(said, dict) or said.get('session') is not False:
-        return ''
+        system = raw.get('system') if isinstance(raw, dict) else None
+        machine = system.get('id') if isinstance(system, dict) else None
+        core = machine_cores.core_of_report(machine, raw) if isinstance(machine, str) else None
+        return core.no_match if core is not None else ''
     reason = said.get('reason')
     return reason if isinstance(reason, str) and reason else 'this game has no multiplayer session'
 
@@ -587,6 +595,7 @@ def _refresh(game, preferences=None, *, verify_binary=False):
         # A rebuilt report measured nothing: its level stays unknown, never « standard ».
         game.level = '' if report.get('rebuilt') else report_level(report)
         game.missing_hardware, game.no_session = report_missing_hardware(report), bool(no_session(report))
+        game.core = machine_cores.told_core(game.system, report)
         if not report.get('rebuilt'):
             game.tested_fallback, game.tested_chip = report_fallbacks(report)
     receipt = report.get('export_receipt', {})

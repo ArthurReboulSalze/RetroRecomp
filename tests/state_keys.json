@@ -102,6 +102,14 @@
    ],
    "why": "The writer of the save file, which the key hashes, tries a held file again and says that it is held (cart_save.c, pce_backup.c); the state's layout is the same.",
    "change": "docs/UPGRADES.md#cartridges-consoles-memories-and-arcade-boards-a-save-that-another-program-holds-is-read-again-and-never-lost-to-the-last-session-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "megacd"
+   ],
+   "why": "Two answers of the machine that The Terminator needs: the 68000's program counter keeps its upper byte where a program sees it, and the Z80's bus is not granted while the Z80 is held in reset. An instruction past the last address stays with the interpreter.",
+   "change": "docs/UPGRADES.md#mega-cd-the-terminator-starts-1157"
   }
  ]
 }

@@ -110,6 +110,7 @@ static void rewind_reload(void) {
     if (!rewind_alloc(m)) rw.seconds = 0;
 }
 bool rrhk_rewind_offered(void) { return rw.offered && !rrhk_session_on; }
+bool rrhk_rewinding(void) { return rw.active; }
 bool rrhk_rewind_on(void) { return rrhk_rewind_offered() && rw.ring != NULL; }
 /* The row's value: Off, 30 s, 1 min, or the seconds the memory holds when a copy is too large for the choice. */
 const char *rrhk_rewind_value(void) {

@@ -106,24 +106,34 @@ int rr_ng_code_matches(const RrM68000CodeLocation *loc,const uint16_t *words,uns
 /* The pinned serializer omits the SMA PRN and cannot reconstruct a KOF98
  * overlay after an unrelated last protection write. Store device latches,
  * never P-ROM bytes or host pointers, in the frame-state extension. */
+/* The enhanced mode's last sound command (retrorecomp/neogeo_enhanced_sound.py, which alone moves them): clocks since it, and the lead
+ * of the Z80 when it got it, the wait for its reply. Bytes 9 to 15; zero without the rule, at the original clock and in a state of before 1.15.7. */
+uint32_t rr_ng_sound_since,rr_ng_sound_lead;
+uint8_t rr_ng_sound_reply_wait;
+enum { SOUND_SINCE_END=288000+4*405504,SOUND_LEAD_END=2*405504 };
+static uint32_t extra24(const uint8_t *data) {return data[0]|(uint32_t)data[1]<<8|(uint32_t)data[2]<<16;}
 size_t rr_ng_board_extra_save(uint8_t *data,size_t size) {
     if(!data || size<16)return 0;
     memset(data,0,16);memcpy(data,"NGB1",4);data[4]=(uint8_t)boardtype;
     if(boardtype==BOARD_KOF98)data[5]=rr_ng_kof98_overlay;
     if(boardtype==BOARD_SMA) {data[6]=(uint8_t)sma_prn;data[7]=(uint8_t)(sma_prn>>8);}
     data[8]=(uint8_t)rr_ng_sound_latch();
+    for(unsigned n=0;n<3;++n) {data[9+n]=(uint8_t)(rr_ng_sound_since>>(8*n));data[12+n]=(uint8_t)(rr_ng_sound_lead>>(8*n));}
+    data[15]=rr_ng_sound_reply_wait;
     return 16;
 }
 bool rr_ng_board_extra_valid(const uint8_t *data,size_t size) {
     if(!data || size!=16 || memcmp(data,"NGB1",4) || data[4]!=boardtype || data[5]>1 ||
        (boardtype!=BOARD_KOF98 && data[5]) || (boardtype!=BOARD_SMA && (data[6] || data[7])))return false;
     if(data[8]>1)return false;
-    for(unsigned n=9;n<16;++n)if(data[n])return false;
+    if(extra24(data+9)>=SOUND_SINCE_END || extra24(data+12)>=SOUND_LEAD_END || 
+       ((extra24(data+12) || data[15]) && !extra24(data+9)) || data[15]>3)return false;
     return true;
 }
 bool rr_ng_board_extra_restore(const uint8_t *data,size_t size) {
     if(!rr_ng_board_extra_valid(data,size))return false;
     rr_ng_sound_latch_restore(data[8]);
+    rr_ng_sound_since=extra24(data+9);rr_ng_sound_lead=extra24(data+12);rr_ng_sound_reply_wait=data[15];
     if(boardtype==BOARD_SMA)sma_prn=(uint16_t)(data[6]|((unsigned)data[7]<<8));
     if(boardtype==BOARD_KOF98) {
         uint16_t last_write=cartreg[0];

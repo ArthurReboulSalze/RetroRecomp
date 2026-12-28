@@ -119,6 +119,12 @@ pub const REPOSITORIES: &[(&str, &[Project])] = &[
         ("mamedev/mame", "https://github.com/mamedev/mame", "credits_s32x_mame"),
         ("YuutaTsubasa/ChaotixRecompiled", "https://github.com/YuutaTsubasa/ChaotixRecompiled", "credits_s32x_boot"),
     ]),
+    ("Sega Saturn", &[
+        ("mstan/saturnllr", "https://github.com/mstan/saturnllr", "credits_saturn_machine"),
+        ("mstan/sh2-recomp-core", "https://github.com/mstan/sh2-recomp-core", "credits_sh2"),
+        ("mstan/m68k-recomp-core", "https://github.com/mstan/m68k-recomp-core", "credits_68000"),
+        ("rtissera/libchdr", "https://github.com/rtissera/libchdr", "credits_disc_decoders"),
+    ]),
     ("Philips CD-i", &[
         ("vs-sr-dev/cdipc", "https://github.com/vs-sr-dev/cdipc", "credits_cdi_machine"),
         ("mstan/m68k-recomp-core", "https://github.com/mstan/m68k-recomp-core", "credits_cdi_rules"),
@@ -142,6 +148,12 @@ pub const REPOSITORIES: &[(&str, &[Project])] = &[
         ("dirkwhoffmann/vAmiga", "https://github.com/dirkwhoffmann/vAmiga", "credits_amiga_hardware"),
         ("temisu/ancient", "https://github.com/temisu/ancient", "credits_amiga_crunchmania"),
         ("mstan/m68k-recomp-core", "https://github.com/mstan/m68k-recomp-core", "credits_68000"),
+    ]),
+    ("Amiga CD32 · Commodore CDTV", &[
+        ("dirkwhoffmann/vAmiga", "https://github.com/dirkwhoffmann/vAmiga", "credits_amiga_hardware"),
+        ("ilehtoranta/CopperScreen", "https://github.com/ilehtoranta/CopperScreen", "credits_cd32_drive"),
+        ("mamedev/mame", "https://github.com/mamedev/mame", "credits_cdtv_drive"),
+        ("rtissera/libchdr", "https://github.com/rtissera/libchdr", "credits_disc_decoders"),
     ]),
     ("Atari ST", &[
         ("hatari/hatari", "https://github.com/hatari/hatari", "credits_atarist_hardware"),

@@ -47,6 +47,8 @@ pub struct Game {
     pub rebuilt: bool,
     /// Hardware its report says the game needs and is not emulated (`missing_<id>` in the strings).
     pub missing_hardware: Vec<String>,
+    /// The core it runs on, where its row says it (« RR-Chips »): a name, never translated.
+    pub core: String,
     /// Its machine plays matches over the network, and this game does not.
     pub no_session: bool,
     pub target: String,
@@ -75,6 +77,7 @@ impl Game {
             status: text("status"), favorite: value.get("favorite").bool(), gun: value.get("gun").bool(), reportless: value.get("reportless").bool(),
             missing_hardware: value.get("missing_hardware").arr().iter().map(|id| id.str().to_string()).collect(),
             no_session: value.get("no_session").bool(),
+            core: text("core"),
             rebuilt: value.get("rebuilt").bool(), target: text("target"), modified: value.get("modified").num() as i64, base_key: value.get("base_key").opt_str().map(str::to_string),
             bundle: value.get("bundle").arr().iter().map(|title| title.str().to_string()).collect(),
         }
@@ -201,6 +204,10 @@ pub struct Card {
     pub cover: Option<Image>,
     pub scaled: Option<(i32, i32, Image)>,
     pub metadata: Json,
+    /// The BIOS the game was made with, on a machine that has the choice (the Neo Geo).
+    pub firmware: String,
+    /// The scores of the player's own BIOS were left for later (bios_choice.scores_wait).
+    pub scores_wait: bool,
     /// A passing word under the cover (« Loading… », « Box art saved »…).
     pub message: String,
     /// A search of its own runs (Find cover, Fetch info): its buttons wait.
@@ -456,7 +463,7 @@ pub fn cell_text(game: &Game, column: GCol, strings: &Strings, systems: &HashMap
             format!("{}  ·  {}", strings.t("bundle_word"), strings.f("games_count", &[("count", game.bundle.len().into())]))
         }
         GCol::Status => game.missing_hardware.iter()
-            .fold(strings.t(&game.status_key()), |text, id| format!("{text} · {}", strings.t(&format!("missing_{id}")))),
+            .fold(strings.t(&game.status_key()) + &if game.core.is_empty() { String::new() } else { format!(" · {}", game.core) }, |text, id| format!("{text} · {}", strings.t(&format!("missing_{id}")))),
     }
 }
 
@@ -553,6 +560,12 @@ pub fn card_info(ui: &Ui) -> String {
     }
     let data = &games.card.metadata;
     let mut lines = vec![ui.systems.get(&game.system).map_or(game.system.clone(), |system| system.name.clone()), String::new()];
+    if !games.card.firmware.is_empty() {
+        lines.insert(1, format!("{}: {}", ui.strings.t("ng_firmware_label"), games.card.firmware));
+        if games.card.scores_wait {
+            lines.insert(2, ui.strings.t("ng_scores_waiting_card"));
+        }
+    }
     let known = !data.obj().is_empty();
     for key in ["release", "developer", "publisher", "genre", "players"] {
         let value = data.get(key).str();
@@ -1150,6 +1163,8 @@ mod tests {
         let row = Game::from_json(&Json::parse(r#"{"status":"covered","missing_hardware":["digital_video"]}"#).unwrap());
         let cell = cell_text(&row, GCol::Status, &Strings::default(), &HashMap::new());
         assert_eq!(cell, "game_covered · missing_digital_video");
+        let row = Game::from_json(&Json::parse(r#"{"status":"no_hints","core":"RR-Chips"}"#).unwrap());
+        assert_eq!(cell_text(&row, GCol::Status, &Strings::default(), &HashMap::new()), "game_no_hints · RR-Chips");
     }
 
     /// The Play view at `size`, the cover `width` units wide (0: the usual), a cover of `cover` pixels, in `language`.

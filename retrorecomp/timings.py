@@ -129,6 +129,10 @@ class Recorder:
         self._seconds[label] = self._seconds.get(label, 0.0) + max(0.0, now - self._last)
         self._last = now
 
+    def now(self) -> str:
+        """The phase that runs at this moment, from any thread (a progress bar's: retrorecomp/android_build.py)."""
+        return self._label()
+
     @contextlib.contextmanager
     def phase(self, name: str):
         """The time inside belongs to ``name`` (to ``discovery`` inside a learning pass)."""

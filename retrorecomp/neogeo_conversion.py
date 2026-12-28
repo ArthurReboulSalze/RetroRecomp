@@ -349,7 +349,7 @@ def _convert(path: Path, *, ng_bios=None, bios=None, title=None, output=None, co
         'switch_restarts_game':bool(second),'enhanced_default':True}
     if home:report['runtime_modes'].update(home_by_program=True,home_default=False)
     report['scan_level']=level
-    report['qualification_scope']={'system':'MVS','region':'Europe','bios':'four verified user-supplied components',
+    report['qualification_scope']={'system':'MVS','region':'Europe','bios':'NeoFree BIOS' if 'family' in bios_info else 'four verified user-supplied components',
         'controls':'ordinary two-player joysticks' if manifest['prepared'].get('ngh')!=0x236 else 'MVS trackball mapping not yet qualified',
         'native_board_families':['standard','LINKABLE','CT0','KOF98','SMA','MSLUGX','PVC'],
         'hardware_specification_checks':136,'independent_game_hardware_implementation':False,

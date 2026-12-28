@@ -300,11 +300,34 @@ class AfterTheConversion(Scratch):
         with self.copy.open('rb'):
             self.kept('running, locked or protected')
 
+    def test_an_open_game_is_found_on_both_systems(self):
+        """A small program of the system, copied: what `game_running` says of it before, during and after its run."""
+        import shutil, subprocess, tempfile, time
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+            source = Path(os.environ['SystemRoot'], 'System32', 'PING.EXE') if os.name == 'nt' else Path(shutil.which('sleep'))
+            # The copy keeps its name: where coreutils is one program for every command (Ubuntu 26.04), it reads its own name.
+            game = Path(folder) / ('ping.exe' if os.name == 'nt' else 'sleep')
+            shutil.copy2(source, game)
+            self.assertFalse(player_copies.game_running([game]))
+            command = [str(game), '-n', '30', '127.0.0.1'] if os.name == 'nt' else [str(game), '30']
+            process = subprocess.Popen(command, stdout=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
+            try:
+                time.sleep(0.3)
+                self.assertTrue(player_copies.game_running([Path(folder) / 'other', game]))
+                if os.name != 'nt':                                     # Linux replaces the file of a running program
+                    shutil.copy2(source, game.with_name('next'))
+                    os.replace(game.with_name('next'), game)
+                    self.assertTrue(player_copies.game_running([game]))
+            finally:
+                process.kill()
+                process.wait()
+            self.assertFalse(player_copies.game_running([game]))
+
     @unittest.skipUnless(os.path.exists('/proc/self/exe'), 'Linux: a running program is found by /proc')
     def test_a_running_program_is_found(self):
         import shutil
         import subprocess
-        program_copy = self.root / 'sleeper'
+        program_copy = self.root / 'sleep'
         shutil.copy2('/bin/sleep', program_copy)
         self.assertFalse(player_copies._running(program_copy))
         process = subprocess.Popen([str(program_copy), '30'])

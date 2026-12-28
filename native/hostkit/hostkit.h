@@ -157,6 +157,9 @@ typedef struct RrhkUi {
     int crt_style, lcd_style;  /* D35: the CRT looks' style (scanlines.h RR_CRT_*) and the LCD's (RR_LCD_*), in [<Console>.Video] */
     int fit_w[2], fit_h[2];    /* D65: the picture's width and height, per cent (100: unchanged): [0] in the window, [1] in full screen */
     int crt_picture;           /* D35, a 3D machine's « CRT picture »: 0 the internal resolution (default), 1 the console's (crt_picture) */
+    int touch_stick;           /* « Touch pad » (Android): the pad drawn on the screen has 0 its cross, 1 a stick where the thumb lands (touch_stick) */
+    int touch_gun;             /* the same in a game whose gun a finger aims: 0 no cross, 1 its cross (touch_gun) */
+    int crt_mask;              /* D35, « CRT mask »: the stripes' size, the screen's pixels or the game's (scanlines.h RR_CRT_MASK_*; crt_mask) */
     /* parent_menu: the menu a menu opened from the Pause menu returns to (Help or F2 from Pause, then back to Pause) */
     int paused;                /* F11 (X68000): the machine does not run, the picture stays, "Paused" is drawn */
     /* The sound and speed controls of every console (decision D12). The sound values are those read at start, from the
@@ -348,6 +351,11 @@ typedef struct RrhkMachine {
     bool (*state_file)(const wchar_t *path, bool load);
     /* D38, optional: false when this game's last session must not be loaded now (the X68000: its disks were written since). */
     bool (*resume_allowed)(const wchar_t *last_path);
+    /* D38, optional: the game's saves as this run knows them (read at the start, written since), in one number, for a machine whose save files another
+     * program of ours may write (another core, another game of the archive). With it a last session always goes with its saves, and a start that finds
+     * others sets it aside. Asked at the start and when the session is saved, which first puts what waits in memory in its file. False: not known, a save
+     * is held by another program (rrhk_save_held); the session then waits for a start that can read it. NULL: `session_save`, compared only after a run that never resumes. */
+    bool (*resume_save)(uint64_t *saves);
     /* D38, optional: true in a run of the converter's own that has no hidden-window frame limit of the kit (a computer's
      * --frames, a script): such a run never resumes and never writes a last session. */
     bool (*unattended)(void);

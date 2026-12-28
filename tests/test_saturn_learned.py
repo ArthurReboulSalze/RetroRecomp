@@ -32,10 +32,16 @@ class LearnedTests(unittest.TestCase):
         self.assertEqual((scsp, scu), ([], []))
 
     def test_vectors_that_are_no_driver_give_no_span(self):
-        for stack, start in ((0xA000, 0x1001), (0x1000, 0x1000), (0x90000, 0x1000), (0xA000, 0x100), (0x60000, 0x1000)):
+        for stack, start in ((0xA000, 0x1001), (0x1000, 0x1000), (0x90000, 0x1000), (0xA000, 0x100)):
             self.assertEqual(learned_programs(self.folder, image(stack, start, b'code'))[0], [], (hex(stack), hex(start)))
         self.assertEqual(learned_programs(self.folder, image(0xA000, 0x1000))[0], [])      # an empty memory
         self.assertEqual(learned_programs(self.folder, b'')[0], [])
+
+    def test_a_driver_with_its_stack_at_the_end_of_the_memory_keeps_its_first_64_kib(self):
+        idle = image(0x7FFFC, 0x1000, bytes.fromhex('4e7160fc'))       # NOP, then a jump to itself: a game that plays its sounds from the SH-2
+        self.assertEqual(learned_programs(self.folder, idle)[0], [(0x1000, idle[0x1000:0x11000])])
+        whole = image(0x41000, 0x1000, b'code')
+        self.assertEqual(learned_programs(self.folder, whole)[0], [(0x1000, whole[0x1000:0x41000])])
 
     def test_the_dsp_programs_are_listed_in_the_order_they_were_met(self):
         for name in ('learned-scsp-01.dsp', 'learned-scsp-00.dsp', 'learned-scu-00.dsp'):

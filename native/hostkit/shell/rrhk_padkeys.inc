@@ -30,6 +30,10 @@ int rrhk_pad_key(int p, int action) {
     if (!rrhk.machine || !rrhk.machine->guest_keys || p < 0 || p >= RRHK_MAX_PLAYERS || action < 0 || action >= RRHK_MAX_ACTIONS) return 0;
     return (rrhk_session_on ? match_keys : own_keys)[p][action];
 }
+/* A keyboard drawn on the screen (arm64/android) holds the machine's keys as a pad's controls do: the game's and nobody else's, whatever the PC's keys are bound to.
+ * Player 1's; not in a match, where the pad words alone decide. */
+static volatile uint8_t screen_keys[SDL_NUM_SCANCODES];
+void rrhk_screen_key(int scan, bool down) { if (scan > 0 && scan < SDL_NUM_SCANCODES) screen_keys[scan] = down; }
 uint16_t rrhk_pad_keys(int p, uint16_t word, uint8_t *held) {
     const RrhkMachine *m = rrhk.machine;
     if (!m || !m->guest_keys) return word;      /* a headless run (the X68000's reference replay) has no machine on the kit */
@@ -40,6 +44,7 @@ uint16_t rrhk_pad_keys(int p, uint16_t word, uint8_t *held) {
         if (word & m->actions[a].bit) held[scan] = 1;
         rest &= (uint16_t)~m->actions[a].bit;
     }
+    if (!p && !rrhk_session_on) for (int i = 0; i < m->guest_key_count; ++i) if (screen_keys[m->guest_keys[i].scan]) held[m->guest_keys[i].scan] = 1;
     return rest;
 }
 
@@ -164,6 +169,7 @@ void rrhk_pad_key_open(void) {
     if (now) { key_grid.row = (int)(now - m->guest_keys) / m->guest_key_columns; key_grid.column = (int)(now - m->guest_keys) % m->guest_key_columns; }
 }
 void rrhk_pad_key_close(void) { key_grid.open = false; }
+bool rrhk_pad_key_choosing(void) { return key_grid.open; }
 static void grid_choose(int scan) {
     own_keys[rrhk.player][rrhk_action_row()] = (uint8_t)scan;
     rrhk.status[0] = 0;
@@ -244,9 +250,13 @@ static void grid_draw(const RrhkMenuCtx *c) {
     const int name_w = SDL_min(rr_menu_text_width(name), 92);
     rr_menu_text_plain(c->renderer, c->ox, c->oy, c->unit, LEFT + WIDTH - name_w, RR_MENU_FIRST_LINE, name_w, name, RR_MENU_ACCENT);
     grid_box(c, left, 36, SDL_max(rr_menu_text_width(none) + 8, 2 * step), none, key_grid.row < 0);
+    rr_menu_hot(c->ox, c->oy, c->unit, left, 35, SDL_max(rr_menu_text_width(none) + 8, 2 * step), 13, &key_grid.row, -1, RR_MENU_HOT_PAD(SDL_CONTROLLER_BUTTON_A));
     for (int r = 0; r < grid_rows(); ++r) for (int k = 0; k < m->guest_key_columns; ++k) {
         const RrhkGuestKey *key = grid_cell(r, k);
-        if (key) grid_box(c, left + k * step, TOP + r * STEP, step - 1, key->label, r == key_grid.row && k == key_grid.column);
+        if (!key) continue;
+        grid_box(c, left + k * step, TOP + r * STEP, step - 1, key->label, r == key_grid.row && k == key_grid.column);
+        rr_menu_hot(c->ox, c->oy, c->unit, left + k * step, TOP + r * STEP, step, STEP, &key_grid.row, r, RR_MENU_HOT_PAD(SDL_CONTROLLER_BUTTON_A));
+        rr_menu_hot_also(&key_grid.column, k);
     }
     rr_menu_hints(c->renderer, c->ox, c->oy, c->unit, LEFT, RR_MENU_HINT_LINE, WIDTH, rr_tr("Press the key | A: choose | B: back"), RR_MENU_HINT);
 }

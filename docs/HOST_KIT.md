@@ -187,6 +187,19 @@ core is wrapped by a small `rrhk_libretro_machine()` helper so future
 libretro-shaped machines provide a core and a short action table only
 (`hosts.md:298-303`).
 
+### 2.3b The menus by finger and with the mouse (1.15.7)
+
+A page says where a press counts **while it draws**: `rr_menu_hot(ox, oy, unit, x, y, w, h, &row, value, key)` in the menu's units (`native/retro_menu.h`).
+A press let go there puts `value` in `row` (NULL: no row), then sends `key` as the keyboard would (`RR_MENU_HOT_PAD(button)`: as a pad would; 0: nothing), so
+a page keeps one way of doing things and needs no code for the pointer. `rr_menu_hints` makes each hint whose key it knows a button by itself, and
+`rr_menu_scroll_marks` tells which way a list still moves. `native/hostkit/shell/rrhk_touch.inc` reads the finger and the mouse for every menu. An adapter's
+own page (`pause_page`, `RrhkPage.draw`) adds one `rr_menu_hot` per row; without it the page only answers to its hints, keys and pads.
+`rrhk_touched` is true while the player uses a finger: the panel takes 94 % of the window instead of 66 %, and the hints lose their key names.
+Where the app draws a pad on the screen (`rrhk_drawn_pad`: Android), Misc has the row **« Touch pad: D-pad / Floating stick »** (Arthur, 27 December
+2026), kept in `[<Console>.Video] touch_stick` (0 the cross, the default). While a gun is plugged the row says **« No D-pad / D-pad »** instead, kept in
+`touch_gun` (0 no cross, the default): the finger that aims has the whole screen. `rrhk_touch_ways` tells the app, which reads it from its own thread. The
+pad's drawing and its gestures belong to the app ([arm64](../arm64/README.md)).
+
 ### 2.4 Sticks, the graphics page, larger pictures, rumble and discs (1.7.0)
 
 What the PlayStation needs (spec of 6 November 2026), written for every machine. Every field below is **off when an
@@ -949,6 +962,16 @@ X68000 too, without asking again**.
       one-pixel stripes of a 4x picture kept a contrast of 0.0000 before and keep 0.07 (soft), 0.23 (sharp) and 0.07 (arcade)
       now, flat; the brightness is the 1x run's within 1 %. CRTS' horizontal blur now acts per column of the picture drawn,
       so the soft and arcade styles still soften one-pixel detail (stage 1 keeps 0.30 of it); the sharp style keeps most.
+    * **« CRT mask »** (26 December 2026; Arthur on a phone, where the mask could not be seen: « s'adapter aux pixels du jeu ou aux pixels de
+      l'écran … que ça soit au choix »): **Screen pixels** (a cell of `rr_crt_mask_scale`, as before: PC pictures unchanged) or **Game pixels**
+      (a red, a green and a blue stripe for a line of the machine), in whole output pixels and never finer than the style's own
+      (`rr_crt_mask_cell`), in both stages and in Hyllian's shader. The row is there while a CRT look is shown. Kept in `[<Console>.Video]
+      crt_mask` (0 or 1); the default is Game pixels where a game has no window (Android), Screen pixels elsewhere. While the bar of « Fit the
+      picture » moves, the mask is drawn again once its size rests. Test switch `RETRORECOMP_HOST_TEST_CRT_MASK`.
+    * **« True colours »** (26 December 2026; the same phone: the looks « dénaturent trop les couleurs »): stage 1's boost is one gain for the
+      three colours of a pixel (`rr_lit_gains`), put in the picture before it is uploaded, where the added copy clips each colour alone. On by
+      itself where a game has no window (Android); a PC keeps the looks its players know (`RETRORECOMP_TRUE_COLOURS=1` tries it).
+      `rrhk_look_light` says about how much light a look keeps, and the Android app raises the screen by as much.
     * **« CRT picture »**, a row of the graphics page after « CRT style » (the owner's yes of 30 November 2026, « Oui, avec
       ce nom »; French « Image CRT »): **Internal resolution** (the default, the paragraph above) or **Console resolution**:
       the picture is first reduced to the machine's lines by halvings, each pixel the mean of four (Direct3D 11: a mipmapped
@@ -1128,18 +1151,24 @@ X68000 too, without asking again**.
     restart). One exception: a start that does not offer the row (the runs of « Never in » below but a match, a build without
     states) keeps the waiting file, which is the player's, and since 1.15.7 leaves `<last>.save` beside it: the hash of the game's
     save as that start found it (`session_save`, the image a match carries; the first such run's stays). The next start that would
-    resume compares it with the save it finds: the same, the session loads; written since, `.last` is set aside as `.last.old` and
-    the game starts from the newer save (the log says so); a mark that cannot be read counts as a save that moved. Nothing is
-    compared when no such run came between, nor when the machine gives no image on both sides: a game without a save, the Amiga,
+    resume compares it with the save it finds: the same, the session loads; written since, `.last` is set aside as `.last.<date it was left>.old`
+    (`rrhk_last_session.inc`: the five most recent stay) and the game starts from the newer save, with one notice (none after an empty mark: nothing says that the game was saved). A `.last` that another
+    program has open can be neither moved nor removed: it is not loaded, keeps the empty mark, and is set aside once it is free; a mark that cannot be read counts as a save that moved. Nothing is
+    compared when no such run came between, nor when the machine gives no image on both sides: a game without a save,
     or a save too large for a match (disks rewritten beyond 64 KiB on the Atari ST, 2 MiB elsewhere): the session then loads, and brings an older disk back
     when that run wrote on it (GAME_STATES.md says it to the player). A game whose image
     holds the time (a clock in its save memory) loses the waiting session to such a run, never its save. A session that ends without its save (a crash, a kill, the bound, a failed write) leaves nothing to resume, and
     the next start begins from the saves as they are.
+  * **Saves that other programs of ours write too** (1.15.7, `RrhkMachine.resume_save`). The Amiga's games of one archive share their saves folder, and one game may be made on
+    two cores, each with quick states of its own: « the start that comes just after » says nothing there. Such a machine gives its saves in one number, as this run knows them (read at its
+    start, written since: not as the folder is when it closes, or a save made by another program meanwhile would pass for known). The session always goes with that number as its
+    `<last>.save`, and a start that finds another one sets it aside. It never reads the image of a match.
+    When a save is held by another program the number is not known (false): the session and its mark stay, nothing is loaded in this run and a later start compares.
   * **A run without the game's save writes none** (1.15.7). Another program held the save file at the start (`native/save_read.h`): the game plays from
     its own disks, so its session holds none of the player's saves and the next start would put it over the file. The adapter says so
     (`rrhk_save_held`, called by `rrc_save_held_notice` on the computers, the X68000 and the NES), and the close writes nothing. Exception: the run resumed a last
     session, which brought the saves, and the adapter says that its states hold all of them (`whole`: the Atari ST, the Commodore 64, the Amstrad CPC,
-    the X68000, the NES, a game of one disk on the MSX2+; not the Amiga, which gives no image of its saves outside a match). Such a session is written after its `<last>.save`, the
+    the X68000, the NES, a game of one disk on the MSX2+; not the Amiga, whose states hold the disk in the drive only). Such a session is written after its `<last>.save`, the
     hash of the save it resumed, so that the next start sets it aside when the file holds another one; with no image to hash, none is written. A held run that
     leaves the session waiting (the row not offered, or closed before the load) leaves an empty mark as soon as the machine says that its save is held: it matches
     no save, whether or not the machine gives an image of it, and the next start sets the session aside, since the program at the file may have been bringing

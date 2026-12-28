@@ -17,12 +17,17 @@ NOT_INPUTS = (
     # and is already in the game key (the disc's digest) and in the packed game's bytes; listed as a game input it moved the
     # PlayStation's simulation identity (its engine files) without changing any game.
     'native/chd_sectors/chd_sectors.c',
+    # A game built once more for the Android app (retrorecomp/android_build.py): no game of the PC reads them, so no stamp of theirs moves.
+    # A phone's game has a mark of its own, which hashes them (android_build.made).
+    'assets/android/',
+    'licenses/android.md',                          # shown by the app and packed in its kit
     # The bundle's launcher (retrorecomp/bundle.py builds it with the converter's toolchain, docs/BUNDLES.md): it is put in front of
     # the games of a bundle, never compiled into a game, and a bundle records its own stamp (bundle.launcher_stamp).
     'native/bundle/bundle_launcher.c',
     # The same for a whole disc at once, by several threads (retrorecomp/disc_digests.py): the same digest, in the converter only.
     'native/disc_stream/disc_stream.c',
     'native/disc_pack_checks.c',                    # tools/disc_pack_selftest.py: prints what the pack reader reads, never in a game
+    'native/saturn_machine/saturn_disc_checks.c',   # tools/saturn_disc_selftest.py: the disc a game holds against the engine's reader, never in a game
     # The converter's helper that writes a game's disc out again, to take an original back from its export (retrorecomp/disc_unpack.py):
     # it runs in the converter only, around the reader the game already has; no game compiles it.
     'native/disc_pack_unpack.c',
@@ -36,6 +41,8 @@ NOT_INPUTS = (
     'assets/discord-symbol-white.png',
     # The logo in Help and the credits, which the window colours as its theme: read by the interface only.
     'assets/Retro-Recomp-mark.png',
+    # NeoFree BIOS's logo on the question about the Neo Geo's BIOS (gui/src/firmware_app.rs): read by the interface only.
+    'assets/neofree-bios-logo.png',
     'assets/compilation-knowledge.json.gz', 'assets/cover-references.json', 'assets/font-coverage.json',
     # The window's conversion time estimates (time_estimates.py): read by the interface only.
     'assets/conversion-times.json',
@@ -46,6 +53,9 @@ NOT_INPUTS = (
     'assets/rom-folders.json',
     # Each release's role stamps (compatibility.py, tools/release_stamps.py): read by the library only.
     'assets/release-stamps.json',
+    # NeoFree BIOS, the free system ROM of the Neo Geo (neogeo_neofree.py). The identity of the archive a game is made with is in that
+    # game's own request, so another release of it moves nothing of a game made with a player's own BIOS.
+    'assets/neofree-bios/neofree-bios-0.3.1.zip',
     'assets/credits/', 'assets/locales/', 'assets/tools/',
     # emu2413's own licence file, kept beside the vendored sources (its text is licenses/emu2413.md, which games embed).
     'native/msx_machine/emu2413/LICENSE',
@@ -65,6 +75,40 @@ NOT_INPUTS = (
     'licenses/m68k-recomp-core-scc68070.md', 'licenses/xdms.md',
     # The PlayStation's core in development (psxr_engine.py): no game embeds it yet.
     'licenses/psxrecomp.md',
+    # The chips of the Amiga's core in development: their own tests and comparison with vAmiga, never in a game.
+    'native/amiga_chips/README.md', 'native/amiga_chips/tests/',
+    'native/amiga_chips/check/CMakeLists.txt',
+    'native/amiga_chips/check/aga_alice.cpp',
+    'native/amiga_chips/check/aga_colours.h',
+    'native/amiga_chips/check/aga_lisa.cpp',
+    'native/amiga_chips/check/aga_lisa_scenes.h',
+    'native/amiga_chips/check/aga_machine.cpp',
+    'native/amiga_chips/check/aga_oracle.h',
+    'native/amiga_chips/check/aga_scenes.h',
+    'native/amiga_chips/check/agnus.cpp',
+    'native/amiga_chips/check/blitter.cpp',
+    'native/amiga_chips/check/cia.cpp',
+    'native/amiga_chips/check/cias.cpp',
+    'native/amiga_chips/check/colours.h',
+    'native/amiga_chips/check/cpu68000/hooks.h',
+    'native/amiga_chips/check/cpu68000/host.cpp',
+    'native/amiga_chips/check/cpu68000/host.h',
+    'native/amiga_chips/check/cpu68000/host1200.cpp',
+    'native/amiga_chips/check/cpu68000/host1200.h',
+    'native/amiga_chips/check/denise.cpp',
+    'native/amiga_chips/check/denise_scenes.h',
+    'native/amiga_chips/check/disks.h',
+    'native/amiga_chips/check/floppy.py',
+    'native/amiga_chips/check/games.py',
+    'native/amiga_chips/check/machine.cpp',
+    'native/amiga_chips/check/oracle.h',
+    'native/amiga_chips/check/paula.cpp',
+    'native/amiga_chips/check/paula_scenes.h',
+    'native/amiga_chips/check/programs.h',
+    'native/amiga_chips/check/run.py',
+    'native/amiga_chips/check/scenes.h',
+    'native/amiga_chips/check/speed.cpp',
+    'native/amiga_chips/check/vamiga_last_word.cpp',
     # tools/cdi_translate_selftest.py: the checking build of the CD-i's translated regions, never in a game.
     'native/cdi_machine/cdi_regions_check.inc', 'native/cdi_translate_checks.inc',
     # The older harnesses of tools/megadrive_*_selftest.py, neogeo_*_selftest.py, gameboy_*_selftest.py and gg_ext_selftest.py, game inputs until 1.15.7:

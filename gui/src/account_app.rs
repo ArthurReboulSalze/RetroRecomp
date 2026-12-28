@@ -30,6 +30,10 @@ pub enum AAct {
     Export,
     Memory,
     MemoryPick(usize),
+    /// « My phone »: its card, the number typed, a phone forgotten.
+    Phone,
+    PhoneGo,
+    PhoneForget(String),
     /// The achievement card's action, or the plain question's « Yes »: the step that waited for it.
     Go,
 }
@@ -56,6 +60,8 @@ pub(crate) enum APending {
     Send,
     Sync,
     PromptPaste,
+    Phone,
+    PhonePair,
     Due,
     Board,
     Memory(String),
@@ -154,6 +160,9 @@ impl App {
                 self.open_folder_picker("knowledge_import", title, start, vec!["*.rrknowledge".into()], "knowledge_file");
             }
             AAct::Memory => self.open_memory(),
+            AAct::Phone => self.account_request("phone", Json::Obj(Vec::new()), APending::Phone),
+            AAct::PhoneGo => self.phone_go(),
+            AAct::PhoneForget(id) => self.account_request("phone_forget", obj([("id", id.into())]), APending::Phone),
             AAct::MemoryPick(index) => self.memory_pick(index),
             AAct::Go => {
                 if matches!(self.ui.overlay, Some(Overlay::Prompt(_))) {
@@ -183,15 +192,49 @@ impl App {
     pub(crate) fn knowledge_menu(&mut self) {
         let Some(rect) = self.layout.buttons.iter().find(|(btn, _)| *btn == Btn::Knowledge).map(|(_, rect)| *rect) else { return };
         let ui = &self.ui;
-        let items = vec![
-            Item::Command { label: ui.tr("knowledge_sync"), enabled: ui.player.available, action: Action::Account(AAct::Sync) },
-            Item::Command { label: ui.tr("knowledge_import"), enabled: true, action: Action::Account(AAct::Import) },
-            Item::Command { label: ui.tr("knowledge_export"), enabled: true, action: Action::Account(AAct::Export) },
-            Item::Command { label: ui.tr("memory"), enabled: true, action: Action::Account(AAct::Memory) },
-        ];
-        let mut menu = Menu::new((rect.x, rect.bottom()), items);
+        let mut menu = Menu::new((rect.x, rect.bottom()), knowledge_items(ui));
         menu.accent = Some(0);
         self.ui.overlay = Some(Overlay::Menu(menu));
+    }
+
+    // --- « My phone » ----------------------------------------------------------------------------------------------------
+
+    fn phone_go(&mut self) {
+        let Some(card) = self.prompt() else { return };
+        let (code, address) = (card.field(0).trim().to_string(), card.field(1).trim().to_string());
+        if code.is_empty() || card.busy {
+            return;
+        }
+        card.busy = true;
+        self.account_request("phone_pair", obj([("code", code.into()), ("address", address.into())]), APending::PhonePair);
+    }
+
+    fn phone_paired(&mut self, answer: &Json, error: Option<String>) {
+        let said = answer.get("said").opt_str().map(str::to_string);
+        let words = error.or_else(|| said.as_ref().map(|key| self.ui.tr(key)));
+        let done = answer.get("paired").opt_str().map(|name| self.ui.strings.f("phone_paired", &[("name", Arg::S(name.to_string()))]));
+        let close = self.ui.tr("close");
+        let Some(card) = self.prompt() else { return };
+        if !card.busy || !card.buttons.iter().any(|button| matches!(button.action, Action::Account(AAct::PhoneGo))) {
+            return; // closed meanwhile, or another card stands there
+        }
+        card.busy = false;
+        if let Some(words) = words {
+            card.message = words;
+            if matches!(said.as_deref(), Some("phone_not_found" | "phone_several")) {
+                card.fields[1].shown = true;
+                card.focus(1);
+            } else {
+                card.focus(0);
+            }
+        } else if let Some(done) = done {
+            card.intro = done;
+            card.fields.clear();
+            card.editing = None;
+            card.note.clear();
+            card.message.clear();
+            card.buttons = vec![Button { label: close, primary: true, action: Action::Account(AAct::Close) }];
+        }
     }
 
     // --- signing in, the pseudonym, signing out ---------------------------------------------------------------------------
@@ -371,6 +414,9 @@ impl App {
                 let wait = if error.is_none() { answer.get("wait").num() } else { 0.0 };
                 self.close_deadline = Some(std::time::Instant::now() + std::time::Duration::from_secs_f64(wait.max(0.0)));
             }
+            APending::Phone if error.is_none() => self.ui.overlay = Some(Overlay::Prompt(phone_prompt(&self.ui, answer))),
+            APending::Phone => {}
+            APending::PhonePair => self.phone_paired(answer, error),
             APending::SignCode => {
                 let sent = self.ui.tr("signin_submit");
                 let code_sent = |email: &str| self.ui.strings.f("signin_code_sent", &[("email", Arg::S(email.to_string()))]);
@@ -451,6 +497,8 @@ impl App {
                     card.paste(&text);
                 } else if let Some(Overlay::Picker(picker)) = &mut self.ui.overlay {
                     picker.paste(&text);
+                } else if let Some(Overlay::Program(card)) = &mut self.ui.overlay {
+                    card.paste(&text);
                 } else if let Some(Overlay::Bundle(card)) = &mut self.ui.overlay {
                     card.paste(&text);
                     self.bundle_named();
@@ -692,5 +740,55 @@ impl App {
             self.reload_games(); // their titles, for the rows (memory_retitle)
         }
         self.memory_load();
+    }
+}
+
+/// The Knowledge menu's lines. « My phone » only where this converter makes games for the Android app (its kit is there, or can be fetched).
+fn knowledge_items(ui: &crate::app::Ui) -> Vec<Item> {
+    let mut items = vec![
+        Item::Command { label: ui.tr("knowledge_sync"), enabled: ui.player.available, action: Action::Account(AAct::Sync) },
+        Item::Command { label: ui.tr("knowledge_import"), enabled: true, action: Action::Account(AAct::Import) },
+        Item::Command { label: ui.tr("knowledge_export"), enabled: true, action: Action::Account(AAct::Export) },
+        Item::Command { label: ui.tr("memory"), enabled: true, action: Action::Account(AAct::Memory) },
+    ];
+    if ui.phone {
+        items.push(Item::Separator);
+        items.push(Item::Command { label: ui.tr("phone_menu"), enabled: true, action: Action::Account(AAct::Phone) });
+    }
+    items
+}
+
+/// « My phone »: the number the phone shows, typed once; its address too, asked when the phone was not found by itself. `answer`: op_phone's.
+pub(crate) fn phone_prompt(ui: &crate::app::Ui, answer: &Json) -> Prompt {
+    let known = answer.get("known").arr().first().map(|one| (one.get("id").str().to_string(), one.get("name").str().to_string()));
+    let mut buttons = vec![Button { label: ui.tr("phone_connect"), primary: true, action: Action::Account(AAct::PhoneGo) }];
+    if let Some((id, _)) = &known {
+        buttons.push(Button { label: ui.tr("phone_forget"), primary: false, action: Action::Account(AAct::PhoneForget(id.clone())) });
+    }
+    buttons.push(Button { label: ui.tr("knowledge_cancel"), primary: false, action: Action::Account(AAct::Close) });
+    let mut card = Prompt::new(ui.tr("phone_title"), ui.tr("phone_intro"), buttons, Action::Account(AAct::Close));
+    card.fields = vec![
+        Field { label: ui.tr("phone_number"), text: String::new(), shown: true, width: 140.0 },
+        Field { label: ui.tr("phone_address"), text: String::new(), shown: false, width: 220.0 },
+    ];
+    if let Some((_, name)) = known {
+        card.note = ui.strings.f("phone_known", &[("name", Arg::S(name))]);
+    }
+    card.focus(0);
+    card
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn my_phone_is_in_the_menu_only_where_the_kit_can_be_had() {
+        let mut ui = crate::app::Ui::new();
+        let offered = |ui: &crate::app::Ui| knowledge_items(ui).iter().any(|item| matches!(item, Item::Command { action: Action::Account(AAct::Phone), .. }));
+        assert!(!offered(&ui), "a converter that says nothing of it does not offer it");
+        let before = knowledge_items(&ui).len();
+        ui.phone = true;
+        assert!(offered(&ui) && knowledge_items(&ui).len() == before + 2);
     }
 }

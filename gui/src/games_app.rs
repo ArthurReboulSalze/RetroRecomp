@@ -151,7 +151,7 @@ impl App {
 
     fn take_games(&mut self, list: &[Json]) {
         // the front-end's chosen game, read before the list changes under its indices
-        let chosen = self.ui.wall.focused(&self.ui.games.list).map(|game| (game.key.clone(), self.ui.wall.focus));
+        let chosen = self.ui.wall.focused().map(|game| (game.key.clone(), self.ui.wall.focus));
         let games = &mut self.ui.games;
         games.list = list.iter().map(Game::from_json).collect();
         games.loaded = true;
@@ -168,7 +168,7 @@ impl App {
         if let (true, Some((key, place))) = (self.ui.wall.open, chosen) {
             // it left: the one that took its place
             let wall = &mut self.ui.wall;
-            wall.focus = wall.games.iter().position(|&at| self.ui.games.list[at].key == key)
+            wall.focus = wall.games.iter().position(|&at| wall.list[at].key == key)
                 .unwrap_or(place.min(wall.games.len().saturating_sub(1)));
             self.wall_see(self.ui.wall.focus);
         }
@@ -398,6 +398,8 @@ impl App {
                 if card.key.as_deref() == Some(key) {
                     card.message.clear();
                     card.metadata = event.get("metadata").clone();
+                    card.firmware = event.get("firmware").get("label").str().to_string();
+                    card.scores_wait = event.get("firmware").get("scores_wait").bool();
                     card.info_first = 0;
                     card.info_touched = Some(Instant::now());
                     self.show_cover(event.get("cover").opt_str().map(str::to_string));
@@ -511,6 +513,8 @@ impl App {
         let card = &mut self.ui.games.card;
         card.key = key.clone();
         card.metadata = Json::Null;
+        card.firmware.clear();
+        card.scores_wait = false;
         card.cover = None;
         card.cover_path = None;
         card.scaled = None;
@@ -727,7 +731,7 @@ impl App {
         if self.ui.converting {
             self.reconvert_now(keys, level, skip_missing, None);        // joins the line: not asked about
         } else {
-            self.ask_copies(crate::copies::Waiting::Games { keys, level, skip_missing });
+            self.ask_firmware(crate::firmware_app::Start::Line(crate::copies::Waiting::Games { keys, level, skip_missing }));
         }
     }
 
