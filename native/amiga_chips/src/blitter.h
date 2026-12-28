@@ -73,7 +73,13 @@ public:
     // Slots of a copy it has had and not used yet. While nobody looks, only who has the bus matters: the words can move later, many at a time.
     // `can_owe`: that is so now, as long as nobody reads what it writes (`will_write`) or writes what it reads (`uses`), or asks for the zero
     // flag (`zero_waits`) or for the last word on the bus. `pay` does the work.
-    bool owes() const { return debt; }
+    // Off since it was measured (README, « Speed »): the slots the CPU leaves in a row are too few. RR_CHIPS_OWED_WORDS brings it back.
+#ifdef RR_CHIPS_OWED_WORDS
+    static constexpr bool OWING = true;
+#else
+    static constexpr bool OWING = false;
+#endif
+    bool owes() const { return OWING && debt; }
     bool can_owe(size_t size) {
         if (!is_busy || lead || (registers.con1 & 1) || (!d_full && uses(0x0100))) return false;
         if (area_known != size) find_area(size);

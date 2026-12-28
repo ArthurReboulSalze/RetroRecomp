@@ -292,7 +292,7 @@ int Agnus::leap_owing(ChipRam ram, int count, Leap &leap) {
 }
 
 int Agnus::leap_with_blitter(ChipRam ram, int count, Leap &leap) {
-    if (blitter.can_owe(ram.size) && planes_apart(ram)) return leap_owing(ram, count, leap);
+    if (Blitter::OWING && blitter.can_owe(ram.size) && planes_apart(ram)) return leap_owing(ram, count, leap);
     const uint16_t first = h;
     const bool on = dma(BLTEN);
     bool granted = on && !holds_blitter();
