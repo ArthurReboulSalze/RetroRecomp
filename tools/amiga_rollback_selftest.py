@@ -1,7 +1,7 @@
 """Check the Amiga's in-process snapshot (a multiplayer session's rollback) without a game.
 
     python -B tools/amiga_rollback_selftest.py [--work .build/amiga-rollback-selftest] [--vamiga PATH] [--warm 100] [--frames 200]
-                                             [--sanitize] [--mutations N]
+                                             [--sanitize] [--mutations N] [--chips]
 
 Authors a WHDLoad slave of its own (no game, no ROM, no Kickstart): its 68000 program shows one bitplane through a copper list, blits
 in a loop whose size follows the frame count, plays a sample on audio channel 0, takes the VBL, copper, blitter, CIA-A timer and audio
@@ -310,9 +310,24 @@ endif()
     return build_executable(folder, 'amiga_rollback_checks')
 
 
+def build_chips(work: Path, core: Path, sanitize: bool = False) -> Path:
+    """The same checks on RR-Chips' session."""
+    from retrorecomp.core import run, toolchain
+    from retrorecomp.platforms import build_executable, build_jobs, cmake_target_args
+    native, folder = ROOT / 'native', work / 'build'
+    cmake, generator = toolchain()
+    flags = ['-DCMAKE_C_FLAGS=-fsanitize=address -gline-tables-only', '-DCMAKE_CXX_FLAGS=-fsanitize=address -gline-tables-only'] if sanitize else []
+    run([cmake, '-S', native / 'amiga_chips/session', '-B', folder, '-G', generator, *cmake_target_args(), '-DCMAKE_BUILD_TYPE=Release', f'-DRR_NATIVE={native.as_posix()}',
+         f'-DRR_MOIRA={(core / "Components/CPU/Moira").as_posix()}', f'-DRR_SESSION_CHECK={(native / "amiga_machine/amiga_rollback_checks.cpp").as_posix()}', *flags],
+        log=work / 'build.log', cwd=work)
+    run([cmake, '--build', folder, '--parallel', build_jobs(), '--target', 'session_check'], log=work / 'build.log', timeout=7200, cwd=work)
+    return build_executable(folder, 'session_check')
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument('--work', type=Path, default=ROOT / '.build' / 'amiga-rollback-selftest')
+    parser.add_argument('--work', type=Path, help='default: .build/amiga-rollback-selftest, with -chips for --chips')
+    parser.add_argument('--chips', action='store_true', help="check RR-Chips' session in place of vAmiga's")
     parser.add_argument('--vamiga', type=Path, help='the pinned vAmiga checkout (default: the workspace .deps)')
     parser.add_argument('--warm', type=int, default=100)
     parser.add_argument('--frames', type=int, default=200)
@@ -320,10 +335,10 @@ def main() -> int:
     parser.add_argument('--mutations', type=int, default=0, help='real images with bytes changed at random, loaded after the checks')
     args = parser.parse_args()
     from retrorecomp import amiga_vamiga, amiga_vamiga_session
-    work = args.work.resolve()
+    work = (args.work or ROOT / '.build' / ('amiga-rollback-selftest' + '-chips' * args.chips)).resolve()
     work.mkdir(parents=True, exist_ok=True)
     core = amiga_vamiga_session.adapt(args.vamiga or amiga_vamiga.source(), work / 'vamiga')
-    checks = build(work, core, args.sanitize)
+    checks = (build_chips if args.chips else build)(work, core, args.sanitize)
     if args.sanitize and sys.platform == 'win32':
         from retrorecomp.toolchain import tools_directory                # the sanitizer's runtime is a DLL beside the compiler
         os.environ['PATH'] = str(tools_directory() / 'llvm-mingw' / 'bin') + os.pathsep + os.environ['PATH']
@@ -356,7 +371,9 @@ def main() -> int:
             result = json.loads(line) if line else {'model': model, 'role': role, 'passed': False, 'error': done.stderr[-1500:]}
             result['exit'] = done.returncode
             results.append(result)
-        for role, played, limit, *more in (('sixty', 'sixty', 1800, str(SIXTY_AT)), ('sides', 'sides', 1800), ('images', 'rollback', 7200, str(args.mutations))):
+        # How far vAmiga pans its sides, and the parts of its images, are its own.
+        for role, played, limit, *more in (('sixty', 'sixty', 1800, str(SIXTY_AT)),
+                                           *(() if args.chips else (('sides', 'sides', 1800), ('images', 'rollback', 7200, str(args.mutations))))):
             folder = work / f'{role}-{model}'
             shutil.rmtree(folder, ignore_errors=True)
             folder.mkdir()

@@ -19,7 +19,7 @@ extern "C" {
 }
 #include "amiga_disksave.h"
 #include "amiga_disk_wait.h"
-#include "amiga_savefile.h"
+#include "amiga_match_saves.h"
 #include "amiga_session.h"
 #include "../wide_digest.h"
 #include "../disk_loading.h"
@@ -149,11 +149,10 @@ struct RrAmigaSession {
     // some). Written beside the observations, in the conversion's private work folder only; the library keeps the addresses alone.
     std::set<std::pair<uint32_t, std::string>> kick_observed;
     // A multiplayer session (RrAmigaGame.session): every seat starts from the install's own files, and what the game saves stays in
-    // memory (`overlay`, entries appended, the last one of a name wins), part of the in-process snapshot, never written to disk. The
+    // memory (`match`), part of the in-process snapshot, never written to disk before the match's clean end. The
     // recorder notes nothing while side effects are off (a silent frame, a guest).
     bool session = false, effects = true;
-    std::vector<uint8_t> overlay;    // OVERLAY_CAP bytes, sized once at the start; `overlay_used` of them hold entries
-    size_t overlay_used = 0;
+    rr_amiga_savefile::MatchSaves match;
     // A floppy game: its disks, the one in df0 (or going in: `disk_wait`, the frames before it does), and since when that disk holds
     // something its save file does not.
     bool floppy = false;
@@ -180,86 +179,6 @@ struct RrAmigaSession {
 };
 
 static RrAmigaSession *S;   // the hooks of Moira and of the resload layer reach the one session of the process
-
-// The saves of a session (RrAmigaSession.overlay): each entry is the name's length (2 bytes, little-endian), the name (lower case), 1
-// when the file was removed, the size (4 bytes) and the bytes. 2 MiB hold a WHDLoad install's high-score files and a saved disk image
-// (880 KiB) twice; a save that still does not fit once the older entries of each name are dropped is told the disk is full, the same
-// on every seat.
-static constexpr size_t OVERLAY_CAP = 2u << 20;
-
-static uint32_t le32(const uint8_t *p) { return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
-
-// The entry at `at`, when it is whole inside the `used` bytes: the length of its name and the size of its bytes. false: it is not.
-static bool overlay_entry(const uint8_t *p, size_t used, size_t at, size_t &length, uint32_t &size) {
-    if (at > used || used - at < 7) return false;
-    length = (size_t)p[at] | (size_t)p[at + 1] << 8;
-    if (used - at - 7 < length) return false;
-    size = le32(p + at + 3 + length);
-    return used - at - 7 - length >= size;
-}
-
-// Each entry in order: its name, removed, size, bytes. It stops at an entry that is not whole.
-template <class F> static void overlay_walk(const uint8_t *p, size_t used, F &&f) {
-    size_t length = 0;
-    uint32_t size = 0;
-    for (size_t at = 0; overlay_entry(p, used, at, length, size); at += 7 + length + size)
-        f(std::string((const char *)p + at + 2, length), p[at + 2 + length] != 0, p + at + 7 + length, size);
-}
-
-// Saves that come from outside (the host's, or those of a state image): whole entries only, to the last byte, each a name the save
-// folder could hold, and no more than the session's memory holds. Checked before a byte is kept; no allocation (a rollback loads too).
-static bool overlay_valid(const uint8_t *p, size_t used, size_t capacity) {
-    if (used > capacity) return false;
-    size_t at = 0, length = 0;
-    uint32_t size = 0;
-    while (at < used) {
-        if (!overlay_entry(p, used, at, length, size) || p[at + 2 + length] > 1) return false;
-        if (!rr_amiga_savefile::inside_folder(std::string_view((const char *)p + at + 2, length))) return false;
-        at += 7 + length + size;
-    }
-    return true;
-}
-
-// The last entry of `key`: -1 none, 0 removed, 1 there (its bytes in `data`, `size`).
-static int overlay_find(const std::string &key, const uint8_t **data, uint32_t *size) {
-    int found = -1;
-    overlay_walk(S->overlay.data(), S->overlay_used, [&](const std::string &name, bool removed, const uint8_t *bytes, uint32_t n) {
-        if (name != key) return;
-        found = removed ? 0 : 1; *data = bytes; *size = n;
-    });
-    return found;
-}
-
-// Appends an entry; when it does not fit, the older entries of each name go first. false: the disk is full.
-static bool overlay_put(const std::string &key, const uint8_t *data, uint32_t size, bool removed) {
-    const size_t need = 7 + key.size() + size;
-    if (key.size() > 0xFFFF) return false;
-    if (S->overlay_used + need > S->overlay.size()) {
-        std::map<std::string, std::vector<uint8_t>> last;
-        overlay_walk(S->overlay.data(), S->overlay_used, [&](const std::string &name, bool gone, const uint8_t *bytes, uint32_t n) {
-            std::vector<uint8_t> entry;
-            entry.push_back((uint8_t)name.size()); entry.push_back((uint8_t)(name.size() >> 8));
-            entry.insert(entry.end(), name.begin(), name.end());
-            entry.push_back(gone ? 1 : 0);
-            for (int b = 0; b < 4; b++) entry.push_back((uint8_t)(n >> (8 * b)));
-            entry.insert(entry.end(), bytes, bytes + n);
-            last[name] = std::move(entry);
-        });
-        last.erase(key);
-        size_t at = 0;
-        for (auto &e : last) { memcpy(S->overlay.data() + at, e.second.data(), e.second.size()); at += e.second.size(); }
-        S->overlay_used = at;
-        if (at + need > S->overlay.size()) return false;
-    }
-    uint8_t *p = S->overlay.data() + S->overlay_used;
-    p[0] = (uint8_t)key.size(); p[1] = (uint8_t)(key.size() >> 8);
-    memcpy(p + 2, key.data(), key.size());
-    p[2 + key.size()] = removed ? 1 : 0;
-    for (int b = 0; b < 4; b++) p[3 + key.size() + b] = (uint8_t)(size >> (8 * b));
-    if (size) memcpy(p + 7 + key.size(), data, size);
-    S->overlay_used += need;
-    return true;
-}
 
 // UTF-8 text to a path (std::filesystem::u8path is deprecated in C++20).
 static fs::path upath(const std::string &s) { return fs::path(std::u8string(s.begin(), s.end())); }
@@ -328,7 +247,7 @@ static void note_viewport(RrAmigaSession *s, const ViewportMsg &v) {
 static int file_cb(void *, const char *name, const uint8_t **data, uint32_t *size) {
     const std::string key = key_of(name);
     if (S->session) {
-        const int saved = overlay_find(key, data, size);
+        const int saved = S->match.find(key, data, size);
         if (saved >= 0) return saved;
     }
     auto it = S->files.find(key);
@@ -346,7 +265,7 @@ static int list_cb(void *, uint32_t index, const char **name, uint32_t *size) {
         // A session's saves: the last entry of each name, over the install's files (in name order, as the map gives them).
         std::map<std::string, std::pair<bool, uint32_t>> saved;
         if (S->session)
-            overlay_walk(S->overlay.data(), S->overlay_used, [&](const std::string &key, bool removed, const uint8_t *, uint32_t n) {
+            S->match.walk([&](const std::string &key, bool removed, const uint8_t *, uint32_t n) {
                 saved[key] = {removed, n};
             });
         std::map<std::string, uint32_t> all;
@@ -457,7 +376,7 @@ static int save_cb(void *, const char *name, uint32_t offset, const uint8_t *dat
         if (next.size() < (size_t)offset + size) next.resize((size_t)offset + size, 0);
         std::copy(data, data + size, next.begin() + offset);
     }
-    if (S->session) return overlay_put(key, next.data(), (uint32_t)next.size(), false) ? 0 : RR_DOS_DISK_FULL;
+    if (S->session) return S->match.put(key, next.data(), (uint32_t)next.size(), false) ? 0 : RR_DOS_DISK_FULL;
     if (S->saves && (S->folder_gone || S->held_files.count(key))) S->held_refused++;
     else if (S->saves) {
         if (!rr_amiga_savefile::replace_file(S->save_dir / upath(key), next)) return RR_DOS_DISK_FULL;
@@ -469,8 +388,8 @@ static int save_cb(void *, const char *name, uint32_t offset, const uint8_t *dat
 
 static int remove_cb(void *, const char *name) {
     const std::string key = key_of(name);
-    // A name the folder could not hold names no file: there is nothing to note, and every entry of the overlay stays one `overlay_valid` takes.
-    if (S->session) { if (rr_amiga_savefile::inside_folder(key)) overlay_put(key, nullptr, 0, true); return 0; }
+    // A name the folder could not hold names no file: there is nothing to note, and every entry of the match's saves stays one `MatchSaves::valid` takes.
+    if (S->session) { if (rr_amiga_savefile::inside_folder(key)) S->match.put(key, nullptr, 0, true); return 0; }
     S->files.erase(key);
     if (S->saves && (S->folder_gone || S->held_files.count(key))) S->held_refused++;
     else if (S->saves && rr_amiga_savefile::inside_folder(key)) { std::error_code ec; fs::remove(S->save_dir / upath(key), ec); if (!ec) S->known.drop(key); }
@@ -671,7 +590,7 @@ static bool enter_slave(const RrAmigaGame *game, char *error, size_t error_size)
     for (size_t i = 0; i < n; i++) poke(nullptr, slave_area + (uint32_t)i, slave[i]);
     for (uint32_t k = 0; k < RR_RESLOAD_ENTRIES; k++) poke32(S->resload_table + 4 * k, 0x4E754E71);
 
-    const bool writable = game->save_dir || S->session;     // a session's saves stay in memory (RrAmigaSession.overlay)
+    const bool writable = game->save_dir || S->session;     // a session's saves stay in memory (RrAmigaSession.match)
     S->host = RrResloadHost{nullptr, peek, poke, file_cb, writable ? save_cb : nullptr, writable ? remove_cb : nullptr, nullptr};
     S->host.list = list_cb;
     S->host.kickstart = kick_cb;
@@ -936,11 +855,11 @@ extern "C" RrAmigaSession *rr_amiga_open(const RrAmigaGame *game, char *error, s
     if (game->kickstart && game->kickstart_size) S->kick.assign(game->kickstart, game->kickstart + game->kickstart_size);
     S->session = game->session != 0;
     if (S->session) {
-        // A session: this player's own saves go into the session's memory (the overlay, in name order), never back to the folder during
+        // A session: this player's own saves go into the session's memory (`match`, in name order), never back to the folder during
         // the match. The host plays on them, and a guest's are replaced by the host's before the match (rr_amiga_session_save_put); one
         // that does not fit is left out, and the boot digest tells two different saves apart. The folder is kept for the host's write
         // back at the match's clean end (rr_amiga_session_save_commit); `saves` stays false, so nothing else writes there.
-        S->overlay.assign(OVERLAY_CAP, 0);
+        S->match.start();
         std::map<std::string, std::vector<uint8_t>> own;
         std::error_code ec;
         const fs::path folder = game->save_dir && *game->save_dir ? upath(game->save_dir) : fs::path();
@@ -953,7 +872,7 @@ extern "C" RrAmigaSession *rr_amiga_open(const RrAmigaGame *game, char *error, s
             });
         if (S->folder_gone) S->held_refused = 1;
         for (auto &f : own)
-            if (rr_amiga_savefile::inside_folder(f.first)) overlay_put(f.first, f.second.data(), (uint32_t)f.second.size(), false);
+            if (rr_amiga_savefile::inside_folder(f.first)) S->match.put(f.first, f.second.data(), (uint32_t)f.second.size(), false);
     } else if (game->save_dir && *game->save_dir) {
         S->saves = true;
         S->save_dir = upath(game->save_dir);
@@ -2021,7 +1940,7 @@ extern "C" size_t rr_amiga_snap_bound(RrAmigaSession *s) {
     kick_window(false);
     const size_t machine = (size_t)s->amiga->size();
     kick_window(true);
-    return sizeof(SnapHead) + sizeof(RrResload) + machine + s->amiga->audioPort.rrAudioBound() + s->overlay.size() +
+    return sizeof(SnapHead) + sizeof(RrResload) + machine + s->amiga->audioPort.rrAudioBound() + s->match.bytes.size() +
            next_bytes((uint32_t)s->lines);
 }
 
@@ -2046,10 +1965,10 @@ extern "C" size_t rr_amiga_snap_save(RrAmigaSession *s, void *buffer, size_t cap
     if (!audio) return 0;
     head.audio = (uint32_t)audio;
     at += audio;
-    if (s->overlay_used > capacity - at) return 0;
-    memcpy(out + at, s->overlay.data(), s->overlay_used);
-    head.overlay = (uint32_t)s->overlay_used;
-    at += s->overlay_used;
+    if (s->match.used > capacity - at) return 0;
+    memcpy(out + at, s->match.bytes.data(), s->match.used);
+    head.overlay = (uint32_t)s->match.used;
+    at += s->match.used;
     // The rows of the next picture already drawn, as a quick state.
     head.rows = next_picture(s);
     const size_t rows = next_bytes(head.rows);
@@ -2081,13 +2000,12 @@ extern "C" int rr_amiga_snap_load(RrAmigaSession *s, const void *buffer, size_t 
     // The parts are inside the image; each is checked before the first one is loaded, so a refused image changes nothing.
     const uint8_t *machine = in + sizeof head + sizeof rl, *audio = machine + head.vamiga, *saves = audio + head.audio, *rows = saves + head.overlay;
     if (!inputs_fit(head.joy, head.joy2, head.mouse_left, head.mouse_right, head.port1_joystick, head.keys) || !flags_only(head.keys_down, 128) ||
-        !resload_fits(s, rl) || !overlay_valid(saves, head.overlay, s->overlay.size()) || !audio_fits(s, audio, head.audio) ||
+        !resload_fits(s, rl) || !s->match.valid(saves, head.overlay) || !audio_fits(s, audio, head.audio) ||
         !machine_fits(s, machine, head.vamiga)) return 0;
     leave_disk(s);
     if (!machine_load(s, machine, head.vamiga, true, audio, head.audio)) return 0;
     s->disk_at = head.disk;
-    memcpy(s->overlay.data(), saves, head.overlay);
-    s->overlay_used = head.overlay;
+    s->match.load(saves, head.overlay);
     rows_load(s, rows, head.rows);
     after_load(s, rl, head.frame, head.joy, head.joy2, (int)head.mouse_left, (int)head.mouse_right, (int)head.port1_joystick, head.keys);
     s->amiga->keyboard.rrSetKeysDown(head.keys_down);   // exactly the keyboard's (a full queue may not have taken a held key)
@@ -2310,49 +2228,18 @@ extern "C" uint64_t rr_amiga_digest(RrAmigaSession *s) {
     } catch (std::exception &) {
         put_le(h, 0, 8);
     }
-    put_le(h, s->overlay_used, 8);
-    return fnv(h, s->overlay.data(), s->overlay_used);
+    put_le(h, s->match.used, 8);
+    return fnv(h, s->match.bytes.data(), s->match.used);
 }
 
 extern "C" void rr_amiga_side_effects(RrAmigaSession *s, int allowed) { s->effects = allowed != 0; }
 
-// The session's saves as one image: "RRSV", then the overlay's entries (amiga_session.cpp, overlay_walk). Never empty, so a host
-// without saves still sends one, and a guest then plays without its own.
-static constexpr uint8_t SAVES_MAGIC[4] = {'R', 'R', 'S', 'V'};
+// The session's saves as one image, those of the host in their place, and the host's written back at the match's clean end (amiga_match_saves.h).
+extern "C" size_t rr_amiga_session_save(RrAmigaSession *s, void *out, size_t capacity) { return s->session ? s->match.image(out, capacity) : 0; }
 
-extern "C" size_t rr_amiga_session_save(RrAmigaSession *s, void *out, size_t capacity) {
-    const size_t need = sizeof SAVES_MAGIC + s->overlay_used;
-    if (!s->session) return 0;
-    if (!out) return need;
-    if (capacity < need) return 0;
-    memcpy(out, SAVES_MAGIC, sizeof SAVES_MAGIC);
-    memcpy((uint8_t *)out + sizeof SAVES_MAGIC, s->overlay.data(), s->overlay_used);
-    return need;
-}
-
-// The host's saves written back at the match's clean end: the overlay's last entry of every name, to the save folder, the previous
-// files kept in "<save folder>.bak" (amiga_savefile.h, commit_folder). The overlay stays as it is.
 extern "C" int rr_amiga_session_save_commit(RrAmigaSession *s) {
     if (!s->session || s->save_dir.empty() || s->folder_gone) return 0;
-    std::map<std::string, std::optional<std::vector<uint8_t>>> last;
-    overlay_walk(s->overlay.data(), s->overlay_used, [&](const std::string &name, bool removed, const uint8_t *bytes, uint32_t n) {
-        if (removed) last[name] = std::nullopt;
-        else last[name] = std::vector<uint8_t>(bytes, bytes + n);
-    });
-    fs::path backup = s->save_dir;
-    backup += ".bak";
-    size_t held = 0;                                       // a file held at the start: the match began without it, so its save is not this one
-    for (const std::string &name : s->held_files) held += last.erase(name);
-    return rr_amiga_savefile::commit_folder(s->save_dir, backup, last) && !held ? 1 : 0;
+    return s->match.commit(s->save_dir, s->held_files) ? 1 : 0;
 }
 
-extern "C" int rr_amiga_session_save_put(RrAmigaSession *s, const void *in, size_t size) {
-    const uint8_t *p = (const uint8_t *)in;
-    if (!s->session || !in || size < sizeof SAVES_MAGIC || memcmp(p, SAVES_MAGIC, sizeof SAVES_MAGIC)) return 0;
-    p += sizeof SAVES_MAGIC;
-    size -= sizeof SAVES_MAGIC;
-    if (!overlay_valid(p, size, s->overlay.size())) return 0;
-    memcpy(s->overlay.data(), p, size);
-    s->overlay_used = size;
-    return 1;
-}
+extern "C" int rr_amiga_session_save_put(RrAmigaSession *s, const void *in, size_t size) { return s->session && s->match.take(in, size) ? 1 : 0; }

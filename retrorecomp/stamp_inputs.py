@@ -841,6 +841,7 @@ SHARED_INPUTS = {
         'native/amiga_machine/amiga_disk_wait.h',
         'native/amiga_machine/amiga_disksave.h',
         'native/amiga_machine/amiga_player.c',
+        'native/amiga_machine/amiga_match_saves.h',
         'native/amiga_machine/amiga_savefile.h',
         'native/amiga_machine/amiga_session.cpp',
         'native/amiga_machine/amiga_two_cores.h',
