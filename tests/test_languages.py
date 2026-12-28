@@ -98,6 +98,28 @@ class LanguageTests(unittest.TestCase):
         self.assertIn(b'"Schliessen"',catalogue)
         self.assertFalse((ASSETS/'native/runtime_glyphs.inc').exists())
 
+    def test_the_game_catalogue_is_the_one_the_locales_make(self):
+        # A row written by hand in the table is lost the next time it is generated, and its notice then stays in English (« Saved since the last session », December 2026).
+        import sys
+        sys.path.insert(0, str(ASSETS / 'tools'))
+        import build_languages
+        data={code:catalog(code) for code in LANGUAGES[1:]}
+        self.assertEqual((ASSETS/'native/runtime_catalog.inc').read_bytes().decode('ascii'),build_languages.catalogue_text(data),
+                         'write the words in assets/locales, then run python -B tools/build_languages.py')
+
+    def test_a_word_the_games_ask_for_has_its_translations(self):
+        # rr_tr names an English word alone: without a row it stays in English. A row is one of the locales, or of a table beside the code (rr_words_add).
+        known={word for section,rows in catalog('fr').items() if section.startswith('runtime') for word in rows}
+        literal=r'"((?:[^"\\\n]|\\.)*)"'
+        texts={path:path.read_text(encoding='utf-8',errors='replace') for path in sorted((ASSETS/'native').rglob('*'))
+               if path.suffix in ('.c','.h','.inc','.cpp','.hpp') and path.name not in ('runtime_catalog.inc','language_checks.c')}
+        missing=[]
+        for path,text in texts.items():
+            own=set(re.findall(r'\{'+literal+r'\s*,\s*"',text))
+            for call in re.findall(r'\brr_tr\(([^;]*?)\)',text):
+                missing+=[(path.name,word) for word in re.findall(literal,call) if re.search(r'[A-Za-z]{2}',word) and word not in own and json.loads(f'"{word}"') not in known]
+        self.assertEqual(missing,[])
+
     def test_word_groups_are_generated_from_their_sections(self):
         # A machine's own game-menu words (stamps after 1.15.0, P4): the locales' section runtime:<group> becomes
         # native/hostkit/words/<group>.inc, a table of its own, and no file there is anything else.
