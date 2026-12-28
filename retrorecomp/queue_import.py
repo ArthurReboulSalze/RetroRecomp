@@ -112,44 +112,11 @@ def prepare_item(item, set_aside, output, known=None, listing=None):
     if item.error:
         return prepared
     # « Is this game converted » is asked in one place (report_folders.find_export): its machine's folder, then the library index.
-    machine_folder = system_output(output, item.system)
-    found = report_folders.find_export(machine_folder, item.sha256, listing=listing,
+    found = report_folders.find_export(system_output(output, item.system), item.sha256, listing=listing,
                                        rows=known.get((item.system, item.sha256), ()) if known else ())
-    if found is None:
-        found = same_game_export(item, machine_folder, listing)
-        if found is not None:
-            prepared['result'], prepared['status'] = export_result(item, found)
-            prepared['result']['same_game_as'] = found.executable.name
-            return prepared
     if found is not None:
         prepared['result'], prepared['status'] = export_result(item, found)
     return prepared
-
-
-# The machines' readers of « the same game in another file », by the kind of media a profile declares (`media_kinds`), as
-# batch._remembers reads its discs: the module's `same_game_export(item, machine_folder, listing)`. A WHDLoad install packed
-# again has other archive bytes, so another identity, for the same game (amiga_same_game). A table here, not a profile
-# method: a profile's module is hashed as code into its machine's game stamps, and a queue lookup must move no export.
-SAME_GAME_READERS = {'whdload': 'amiga_same_game'}
-
-
-def same_game_export(item, machine_folder, listing=None):
-    """The export of the same game converted from another file (SAME_GAME_READERS), None for a machine without such a reader.
-    The row then shows the game converted, as for its own file, and a batch leaves it out: the player converts it again by
-    hand when wanted."""
-    from importlib import import_module
-    from .systems import get_profile
-    try:
-        kinds = getattr(get_profile(item.system), 'media_kinds', None) or ()
-    except (KeyError, ValueError):
-        return None
-    for kind in kinds:
-        if kind in SAME_GAME_READERS:
-            try:
-                return import_module('.' + SAME_GAME_READERS[kind], __package__).same_game_export(item, machine_folder, listing)
-            except (OSError, ValueError):
-                return None
-    return None
 
 
 def expand_paths(paths, tr, found=lambda count: None, cancel=None, notice=lambda key: None, suspects=None):

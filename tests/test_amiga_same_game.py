@@ -1,5 +1,6 @@
-"""The same Amiga install packed again (another collection, another LHA tool) is found converted in the queue, on synthetic
-archives written by the test (authored words, no game, no ROM, no Kickstart)."""
+"""The same Amiga game in another file (an install packed again, an .hdf of an .lha) is not converted a second time by the batch, on
+synthetic installs written by the test (authored words, no game, no ROM, no Kickstart). Arthur's review of 27 December 2026: decided
+at the conversion from the reports' recovery records, never during the scan, the old archives never opened."""
 import hashlib
 import json
 from pathlib import Path
@@ -7,9 +8,9 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from retrorecomp import amiga, amiga_same_game  # noqa: F401 (amiga: patched below)
+from retrorecomp import amiga, amiga_conversion, amiga_same_game
 from tests.test_amiga_lha import level1, level2
-from tests.test_amiga_media import volume
+from tests.test_amiga_media import icon, volume
 from tests.test_amiga_whdload import hunk_file, slave_code
 
 SLAVE = hunk_file(slave_code())
@@ -24,116 +25,175 @@ def archive(folder='Game', data=DATA, extra=(), slave=SLAVE, writer=level1):
     return b''.join(writer(name, content) for name, content in members) + b'\x00'
 
 
-class ContentKeyTests(unittest.TestCase):
-    def test_the_same_game_packed_again_has_the_same_key(self):
-        first = archive()
-        again = archive('Game Folder', data=tuple(reversed(DATA)), writer=level2,
-                        extra=(('Game Folder/ReadMe', b'another collection'), ('Game Folder/igame.iff', b'FORM'),
-                               ('Game Folder.info', b'icon'), ('Game Folder/Game.info', b'icon')))
-        self.assertNotEqual(hashlib.sha256(first).digest(), hashlib.sha256(again).digest())
-        self.assertTrue(amiga_same_game.content_key(first))
-        self.assertEqual(amiga_same_game.content_key(first), amiga_same_game.content_key(again))
+class Machine:
+    """A machine's folder of exports, with a report written as the conversion writes its recovery record."""
 
-    def test_another_data_file_or_another_slave_is_another_game(self):
-        key = amiga_same_game.content_key(archive())
-        self.assertNotEqual(key, amiga_same_game.content_key(archive(data=(DATA[0], ('data/Disk.2', b'\x03' * 32)))))
-        self.assertNotEqual(key, amiga_same_game.content_key(archive(data=DATA[:1])))
-        self.assertNotEqual(key, amiga_same_game.content_key(archive(data=DATA + (('data/Save', b'x'),))))
-        self.assertNotEqual(key, amiga_same_game.content_key(archive(slave=hunk_file(slave_code(kick='kick34005.A500')))))
-
-    def test_a_hard_disk_image_is_read_too_and_matched_with_images_only(self):
-        image = volume()
-        self.assertTrue(amiga_same_game.content_key(image))
-        self.assertEqual(amiga_same_game.content_key(image), amiga_same_game.content_key(volume('Superfrog AV',
-                                                                                                files=(('ReadMe', b'x'),))))
-        self.assertNotEqual(amiga_same_game.content_key(image), amiga_same_game.content_key(volume(files=(('data/Disk.2', b'y'),))))
-        # an image's files carry a CRC-32, an archive's a CRC-16: an .hdf never stands for an .lha already converted
-        lha = level1('Superfrog/Superfrog.Slave', SLAVE) + level1('Superfrog/data/Disk.1', b'\x01' * 64) + b'\x00'
-        self.assertNotEqual(amiga_same_game.content_key(image), amiga_same_game.content_key(lha))
-
-    def test_an_archive_that_is_no_install_has_no_key(self):
-        self.assertEqual(amiga_same_game.content_key(b'not an archive'), '')
-        self.assertEqual(amiga_same_game.content_key(level1('Game/data/Disk.1', b'\x01') + b'\x00'), '')
-
-
-class QueueTests(unittest.TestCase):
-    def setUp(self):
+    def __init__(self, test):
         folder = TemporaryDirectory()
-        self.addCleanup(folder.cleanup)
-        self.folder = Path(folder.name)
-        available = patch('retrorecomp.amiga.converter_available', return_value=True)
-        available.start()
-        self.addCleanup(available.stop)
-        amiga_same_game._store = None           # each test reads the scratch data folder's store afresh
-        self.addCleanup(setattr, amiga_same_game, '_store', None)
-        self.output = self.folder / 'Export'
-        self.machine = self.output / 'Amiga'
-        self.first = self.write('first/Game_v1.0_0001.lha', archive())
-        self.converted('Game.exe', self.first)
+        test.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        self.output = self.root / 'Games'
+        self.folder = self.output / 'Amiga'
 
     def write(self, name, blob):
-        path = self.folder / name
+        path = self.root / 'roms' / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(blob)
         return path
 
-    def converted(self, executable, source):
-        identity = hashlib.sha256(source.read_bytes()).hexdigest()
-        reports = self.machine / 'datas' / 'reports' / identity
-        reports.mkdir(parents=True)
-        (reports / 'conversion-report.json').write_text(json.dumps({
-            'executable': executable, 'rom': {'name': source.name, 'path': str(source), 'sha256': identity,
-                                              'format': 'whdload-lha', 'slave': 'Game/Game.Slave'}}), encoding='utf-8')
-        (self.machine / executable).write_bytes(b'MZ')
+    def report(self, source, executable='Game.exe', core=None):
+        reading = amiga.read_input(source)
+        work = self.root / 'work'
+        extracted = amiga_conversion.extract_install(reading, work)
+        pad = amiga_conversion.cd32_pad(reading, extracted['slave'])
+        report = {'executable': executable, 'rom': reading.metadata(), 'source_rom': str(source),
+                  'recovery': amiga_conversion.recovery_record(reading, extracted, work),
+                  'whdload': {'video': 'NTSC' if amiga_conversion.ntsc_install(reading) else 'PAL',
+                              'pad': 'CD32 pad' if pad else 'joystick'}, **({'core': core} if core else {})}
+        return report
 
-    def row(self, path):
-        from retrorecomp.batch import identify
-        from retrorecomp.queue_import import prepare_item
-        from retrorecomp.report_folders import Listing
-        return prepare_item(identify(path), None, self.output, listing=Listing())
+    def converted(self, source, executable='Game.exe', **options):
+        report = self.report(source, executable, **options)
+        folder = self.folder / 'datas' / 'reports' / f'{Path(executable).stem}-{report["rom"]["sha256"][:12]}'
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / 'conversion-report.json').write_text(json.dumps(report), encoding='utf-8')
+        (self.folder / executable).write_bytes(b'MZ')
+        return report
 
-    def test_the_same_game_from_another_collection_shows_converted(self):
-        again = self.write('amigavision/Game.lha', archive('Game AV', extra=(('Game AV/ReadMe', b'collection'),)))
-        row = self.row(again)
-        self.assertEqual(row['status'], 'created')
-        self.assertEqual(row['result']['same_game_as'], 'Game.exe')
-        self.assertEqual(Path(row['result']['executable']), (self.machine / 'Game.exe').resolve())
+    def reports(self):
+        from retrorecomp.batch import _read_reports
+        return _read_reports(self.folder)
 
-    def test_another_game_waits(self):
-        other = self.write('amigavision/Other.lha', archive(data=DATA[:1]))
-        self.assertEqual(self.row(other)['status'], 'waiting')
+    def same(self, source, core=''):
+        return amiga_same_game.same_game_export('amiga', amiga.read_input(source), self.folder, self.reports(), core)
 
-    def test_an_export_whose_archive_is_gone_or_changed_is_not_matched(self):
-        again = self.write('amigavision/Game.lha', archive('Game AV'))
-        self.first.write_bytes(archive(data=DATA[:1]))
-        self.assertEqual(self.row(again)['status'], 'waiting')
+
+class KeyTests(unittest.TestCase):
+    def setUp(self):
+        self.machine = Machine(self)
+        self.first = self.machine.write('first/Game_v1.0_0001.lha', archive())
+        self.machine.converted(self.first)
+
+    def test_the_same_game_packed_again_is_found(self):
+        again = self.machine.write('amigavision/Game.lha', archive(
+            'Game Folder', data=tuple(reversed(DATA)), writer=level2,
+            extra=(('Game Folder/ReadMe', b'another collection'), ('Game Folder/igame.iff', b'FORM'), ('Game Folder.info', b'icon'))))
+        self.assertNotEqual(hashlib.sha256(self.first.read_bytes()).digest(), hashlib.sha256(again.read_bytes()).digest())
+        self.assertEqual(self.machine.same(again), self.machine.folder / 'Game.exe')
+
+    def test_the_old_archive_is_never_needed(self):
+        again = self.machine.write('amigavision/Game.lha', archive('Game AV'))
         self.first.unlink()
-        self.assertEqual(self.row(again)['status'], 'waiting')
+        self.assertEqual(self.machine.same(again), self.machine.folder / 'Game.exe')
 
-    def test_an_export_whose_executable_is_gone_is_not_matched(self):
-        again = self.write('amigavision/Game.lha', archive('Game AV'))
-        (self.machine / 'Game.exe').unlink()
-        self.assertEqual(self.row(again)['status'], 'waiting')
+    def test_the_report_key_is_the_queued_file_key(self):
+        report = self.machine.reports()[0][1]
+        slave, found = amiga_same_game.report_key(report, 'amiga')
+        self.assertEqual(slave, hashlib.sha256(SLAVE).hexdigest())
+        files = [(name, hashlib.sha256(data).hexdigest()) for name, data in DATA]
+        self.assertEqual(found, amiga_same_game.key(slave, [(n.removeprefix('data/'), s) for n, s in files], (), False, False, ''))
 
-    def test_the_game_own_archive_is_answered_as_before(self):
-        row = self.row(self.first)
-        self.assertEqual(row['status'], 'created')
-        self.assertNotIn('same_game_as', row['result'])
+    def test_another_data_file_or_slave_is_another_game(self):
+        for name, blob in (('changed.lha', archive(data=(DATA[0], ('data/Disk.2', b'\x03' * 32)))),
+                           ('fewer.lha', archive(data=DATA[:1])), ('more.lha', archive(data=DATA + (('data/Save', b'x'),))),
+                           ('slave.lha', archive(slave=hunk_file(slave_code(kick='kick34005.A500'))))):
+            with self.subTest(name):
+                self.assertIsNone(self.machine.same(self.machine.write(f'other/{name}', blob)))
 
-    def test_an_amiga_1200_conversion_is_not_the_amiga_500s(self):
-        again = self.write('amiga1200/Game.lha', archive('Game AV'))
-        self.assertEqual(self.row(again)['status'], 'waiting')
+    def test_ntsc_cd32_and_custom_lines_make_another_game(self):
+        ntsc = self.machine.write('other/Game NTSC.lha', archive('Game AV'))
+        cd32 = self.machine.write('cd32/Game.lha', archive('Game AV'))
+        custom = self.machine.write('other/Game.lha', archive('Game AV', extra=(('Game AV/Game.info', icon('CUSTOM1=1')),)))
+        for path in (ntsc, cd32, custom):
+            with self.subTest(path.name):
+                self.assertIsNone(self.machine.same(path))
+        # and the same lines on both sides are the same game
+        self.machine.converted(custom, 'Game Custom.exe')
+        again = self.machine.write('again/Game.lha', archive('Game X', extra=(('Game X/Game.info', icon('CUSTOM1=1')),)))
+        self.assertEqual(self.machine.same(again), self.machine.folder / 'Game Custom.exe')
 
-    def test_keys_are_remembered_and_archives_not_read_again(self):
-        again = self.write('amigavision/Game.lha', archive('Game AV'))
-        self.assertEqual(self.row(again)['status'], 'created')
-        amiga_same_game.save()
-        amiga_same_game._store = None
-        reads = []
-        original = amiga_same_game.content_key
-        with patch.object(amiga_same_game, 'content_key', lambda *args: reads.append(args) or original(*args)):
-            self.assertEqual(self.row(again)['status'], 'created')
-        self.assertEqual(reads, [])
+    def test_another_core_is_another_game(self):
+        from retrorecomp import machine_cores
+        again = self.machine.write('amigavision/Game.lha', archive('Game AV'))
+        declared = machine_cores.cores('amiga')
+        if len(declared) > 1:
+            self.assertIsNone(self.machine.same(again, core=declared[1].id))
+        with patch('retrorecomp.amiga_same_game.report_core', return_value='rr-chips'):
+            self.assertIsNone(self.machine.same(again))
+            self.assertEqual(self.machine.same(again, core='rr-chips'), self.machine.folder / 'Game.exe')
+
+    def test_a_hard_disk_image_of_the_same_install_is_found(self):
+        image = self.machine.write('hdf/Game.hdf', volume('Game', files=(('data/Disk.2', b'\x02' * 32),)))
+        self.machine.converted(image, 'Game HDF.exe')
+        lha = self.machine.write('lha/Game.lha', level1('Game/game.slave', SLAVE) + level1('Game/data/Disk.1', b'\x01' * 64)
+                                 + level1('Game/data/Disk.2', b'\x02' * 32) + b'\x00')
+        self.assertIn(self.machine.same(lha), (self.machine.folder / 'Game.exe', self.machine.folder / 'Game HDF.exe'))
+        (self.machine.folder / 'Game.exe').unlink()
+        self.assertEqual(self.machine.same(lha), self.machine.folder / 'Game HDF.exe')
+
+    def test_a_game_whose_executable_is_gone_is_not_found(self):
+        again = self.machine.write('amigavision/Game.lha', archive('Game AV'))
+        (self.machine.folder / 'Game.exe').unlink()
+        self.assertIsNone(self.machine.same(again))
+
+    def test_a_queued_file_cut_short_or_a_damaged_report_answers_none(self):
+        whole = archive('Game AV')
+        for cut in (len(whole) // 2, 30, 5):
+            with self.subTest(cut):
+                path = self.machine.write(f'cut/Game{cut}.lha', whole[:cut])
+                try:
+                    reading = amiga.read_input(path)
+                except Exception:      # noqa: BLE001 - refused by the reader before the batch: nothing to compare
+                    continue
+                self.assertIsNone(amiga_same_game.same_game_export('amiga', reading, self.machine.folder, self.machine.reports()))
+        damaged = [(Path('x'), {'rom': {'format': 'whdload-lha', 'sha256': 'x'}, 'recovery': {'slave': None, 'files': 3},
+                                'whdload': {}, 'executable': 'Game.exe'}), (Path('y'), 'not a report')]
+        again = amiga.read_input(self.machine.write('amigavision/Game.lha', whole))
+        self.assertIsNone(amiga_same_game.same_game_export('amiga', again, self.machine.folder, damaged))
+
+    def test_the_game_own_file_is_not_answered(self):
+        self.assertIsNone(self.machine.same(self.first))
+
+
+class BatchTests(unittest.TestCase):
+    def setUp(self):
+        self.machine = Machine(self)
+        self.first = self.machine.write('first/Game_v1.0_0001.lha', archive())
+        self.machine.converted(self.first)
+        available = patch('retrorecomp.amiga.converter_available', return_value=True)
+        available.start()
+        self.addCleanup(available.stop)
+
+    def run_batch(self, path):
+        from retrorecomp.batch import convert_batch, identify_all
+        built = []
+
+        def compiler(path, *, output, title, **options):
+            built.append(title)
+            raise AssertionError('built')
+        with patch('retrorecomp.systems.amiga.AmigaProfile.convert', side_effect=compiler):
+            record = convert_batch(identify_all(path), self.machine.output, emit=lambda _: None)
+        return built, record['games']
+
+    def test_convert_all_leaves_the_same_game_out(self):
+        again = self.machine.write('amigavision/Game.lha', archive('Game AV', extra=(('Game AV/ReadMe', b'collection'),)))
+        built, (game,) = self.run_batch(again)
+        self.assertEqual(built, [])
+        self.assertEqual((game['status'], game['duplicate_of'], game['same_game_as']), ('duplicate', 'Game', 'Game.exe'))
+        self.assertIn('Game', game['message'])
+        self.assertFalse((self.machine.folder / 'Game (2).exe').exists())
+
+    def test_another_game_is_built_as_before(self):
+        other = self.machine.write('amigavision/Other.lha', archive(data=DATA[:1]))
+        built, (game,) = self.run_batch(other)
+        self.assertEqual(len(built), 1)
+        self.assertNotIn('same_game_as', game)
+
+    def test_a_lookup_that_fails_builds_the_game(self):
+        again = self.machine.write('amigavision/Game.lha', archive('Game AV'))
+        with patch('retrorecomp.amiga_same_game.same_game_export', side_effect=RuntimeError('lookup')):
+            built, _ = self.run_batch(again)
+        self.assertEqual(len(built), 1)
 
 
 if __name__ == '__main__':

@@ -2588,6 +2588,7 @@
     "route_verdict_needs_tos": "Braucht Ataris TOS 1.04 (mit EmuTOS läuft es nicht): Wähle deins unter Optionen > Geräte > Atari ST und konvertiere erneut.",
     "route_verdict_still": "Prüfe dieses Spiel, bevor du dich darauf verlässt: Das Bild bewegt sich auf jeder Testroute sehr früh nicht mehr (Routen: {log}).",
     "route_verdict_tracks_guessed": "Diese Disc kam ohne ihre .cue: Ihre Musikspuren wurden aus den Pausen dazwischen ermittelt. Sicher ist nur der Anfang der ersten. Ist Musik falsch oder abgeschnitten, nimm einen Dump mit seiner .cue.",
+    "same_game": "Gleiches Spiel wie {title}",
     "same_rom": "Gleiche ROM wie {title}",
     "saturn_bios": "Sega-Saturn-BIOS (Datei oder Ordner)",
     "saturn_bios_japan": "Diese japanische Disc braucht ein japanisches Saturn-BIOS, 1.00 oder 1.01 (eine Datei mit 512 KiB).",

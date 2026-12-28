@@ -2092,6 +2092,7 @@ retrorecomp/s32x_build.py
 retrorecomp/s32x_conversion.py
 retrorecomp/s32x_patch.py
 retrorecomp/s32x_sh2.py
+retrorecomp/same_game.py
 retrorecomp/saturn.py
 retrorecomp/saturn_bios.py
 retrorecomp/saturn_build.py

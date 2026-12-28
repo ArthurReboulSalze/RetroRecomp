@@ -2588,6 +2588,7 @@
     "route_verdict_needs_tos": "Atari の TOS 1.04 が必要です（EmuTOS では動きません）：オプション > 機種 > Atari ST でお持ちの TOS を指定して、もう一度変換してください。",
     "route_verdict_still": "このゲームは使う前に確認してください：すべてのテスト経路で画面がすぐに動かなくなります（経路：{log}）。",
     "route_verdict_tracks_guessed": "このディスクには .cue がありません。音楽トラックはトラック間の無音部分から割り出しました。確実なのは最初の音楽トラックの開始位置だけです。音楽が違ったり途切れたりする場合は、.cue 付きのダンプを使ってください。",
+    "same_game": "{title} と同じゲーム",
     "same_rom": "{title}と同じROM",
     "saturn_bios": "セガサターン BIOS（ファイルまたはフォルダー）",
     "saturn_bios_japan": "この日本版ディスクには日本版のサターン BIOS 1.00 か 1.01（512 KiB のファイル）が必要です。",

@@ -279,9 +279,10 @@ JUDGE_MODULES = frozenset((
     # The label that tells apart editions of one game in the queue and in their executables' names (« A-Train (De) »), and
     # the Amiga's reader of it (language, chipset, video): they name files; they put nothing into a game.
     'editions', 'amiga_edition',
-    # The same Amiga install packed again (another collection, another LHA tool): which converted game a queued archive holds,
-    # from its slave and its game files, so the queue shows it converted. It locates; it puts nothing into a game.
-    'amiga_same_game',
+    # The same game in another file (an Amiga install packed again: another collection, another LHA tool, an .hdf of an .lha),
+    # asked by the batch just before a build, and the Amiga's reader of it (its reports' recovery records): they decide what is
+    # built; they put nothing into a game.
+    'same_game', 'amiga_same_game',
     # Where the converter keeps other players' paths, one file per game (Arthur's go of 1 December 2026), and the readers
     # it binds in knowledge.py's place: the same record and rows for the same paths, checked the same way (a test
     # compares them before and after the migration). It locates and records; it puts nothing into a game.
