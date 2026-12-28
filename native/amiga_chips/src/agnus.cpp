@@ -171,7 +171,7 @@ int Agnus::leap(ChipRam ram, int count, Leap &leap) {
             // A CPU that waits has the first clock behind the bitplanes' row.
             if (const int from = std::max(1, waits_from - h); from <= even)
                 if (const int had = from + static_cast<int>(planes_in_a_row(static_cast<uint32_t>(from))); had <= even) even = had, end = static_cast<uint16_t>(h + even);
-            leap_by_units(ram, even, leap);
+            fmode ? leap_by_units<false>(ram, even, leap) : leap_by_units<true>(ram, even, leap);
             // The last clock's word is not for the list, any other is.
             if (h != end)
                 leap.last = {};
@@ -205,7 +205,7 @@ int Agnus::leap(ChipRam ram, int count, Leap &leap) {
 }
 
 // Steady clocks with a Blitter that stands still: the bitplanes' words, by their places in the units.
-void Agnus::leap_by_units(ChipRam ram, int count, Leap &leap) {
+template <bool one> RR_APART void Agnus::leap_by_units(ChipRam ram, int count, Leap &leap) {
     fetch_edge = window_opened = false;
     const uint16_t end = static_cast<uint16_t>(h + count);
     if (fetching) {
@@ -220,7 +220,7 @@ void Agnus::leap_by_units(ChipRam ram, int count, Leap &leap) {
             if (begin + 32 > past) slots &= (1u << (past - begin)) - 1;
             for (; slots; slots &= slots - 1) {
                 const int at = std::countr_zero(slots);
-                const Bus word = plane_word(ram, unit[at] - 1, at & unit_last);
+                const Bus word = plane_word<one>(ram, unit[at] - 1, at & unit_last);
                 const auto here = static_cast<uint16_t>(base + begin + static_cast<unsigned>(at));
                 owners[here] = word.owner;
                 *to++ = {here, word.reg, word.data, true, true, word.all};
@@ -251,7 +251,7 @@ bool Agnus::planes_apart(ChipRam ram) {
 }
 
 // `leap_with_blitter` where the Blitter's words can wait.
-int Agnus::leap_owing(ChipRam ram, int count, Leap &leap) {
+RR_APART int Agnus::leap_owing(ChipRam ram, int count, Leap &leap) {
     const bool on = dma(BLTEN), greedy = dmacon & BLTPRI;
     bool granted = on && !holds_blitter();
     Blitter::Steps steps = blitter.steps_ahead();
@@ -289,7 +289,7 @@ int Agnus::leap_owing(ChipRam ram, int count, Leap &leap) {
     return at - first;
 }
 
-int Agnus::leap_with_blitter(ChipRam ram, int count, Leap &leap) {
+RR_APART int Agnus::leap_with_blitter(ChipRam ram, int count, Leap &leap) {
     if (blitter.can_owe(ram.size) && planes_apart(ram)) return leap_owing(ram, count, leap);
     const uint16_t first = h;
     const bool on = dma(BLTEN);
@@ -342,7 +342,7 @@ int Agnus::next_sprite_slot() const {
 }
 
 // From the next clock on, how far everything stays as it is. `steady_end` is the present clock where nothing does.
-void Agnus::find_steady() {
+RR_APART void Agnus::find_steady() {
     steady_end = 0;
     if (h + 1 >= calm_end) find_calm();
     if (calm_end == 0 || h < 5 || silent || h >= clocks_now - 2) return;
@@ -359,7 +359,7 @@ void Agnus::find_steady() {
 }
 
 // What `find_steady` looks for beside the fetch units.
-void Agnus::find_calm() {
+RR_APART void Agnus::find_calm() {
     calm_end = 0;
     if (waiting || (raised_next[0] | raised_next[1])) return;
     if (dmacon_before[0] != dmacon || dmacon_before[1] != dmacon) return;

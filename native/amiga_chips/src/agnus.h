@@ -233,7 +233,7 @@ private:
     void find_steady();
     void find_calm();
     void restless() { steady_end = calm_end = 0; }
-    void leap_by_units(ChipRam ram, int count, Leap &leap);
+    template <bool one> void leap_by_units(ChipRam ram, int count, Leap &leap);
     int next_sprite_slot() const;
     // The next clock of this line that a sound channel wants.
     int next_sound_slot() const {
@@ -248,14 +248,15 @@ private:
     int fetch_step();
     Bus fetch_plane(ChipRam ram, int number);
     // The next word of plane `n`, from 0 on, at clock `at` of a fetch unit. The line's last one takes the pointer to the next line.
-    Bus plane_word(ChipRam ram, int n, int at) {
+    // `one`: FMODE asks for nothing but one word, as ever on the Amiga 500.
+    template <bool one = false> Bus plane_word(ChipRam ram, int n, int at) {
         // With FMODE's scan doubling all planes take BPL1MOD on the lines that are as even as the window's first, and BPL2MOD on the others.
-        const int set = fmode & PLANES_TWICE ? (v ^ window[0]) & 1 : n & 1;
+        const int set = !one && fmode & PLANES_TWICE ? (v ^ window[0]) & 1 : n & 1;
         const int skip = last_unit && at >= unit_last + 1 - per_plane ? modulo[set] : 0;
-        Bus bus = wide_read(ram, plane[n], fmode);
+        Bus bus = wide_read(ram, plane[n], one ? 0 : fmode);
         bus.owner = static_cast<uint8_t>(OWNER_BITPLANE + n);
         bus.reg = static_cast<uint16_t>(0x110 + 2 * n);
-        plane[n] = (plane[n] + static_cast<uint32_t>(2 * plane_words + skip)) & POINTER_MASK;
+        plane[n] = (plane[n] + static_cast<uint32_t>(2 * (one ? 1 : plane_words) + skip)) & POINTER_MASK;
         return bus;
     }
     Bus sound_slot(ChipRam ram);
